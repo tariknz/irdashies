@@ -21,6 +21,7 @@ export default defineWidgetManifest({
       includeBrake: true,
       includeAbs: true,
       includeSteer: true,
+      includeYawRate: false,
       includeClutch: false,
       strokeWidth: 3,
       maxSamples: 400,
@@ -93,6 +94,12 @@ export default defineWidgetManifest({
     'trace.includeBrake': { type: 'boolean', label: 'Show Brake Trace' },
     'trace.includeAbs': { type: 'boolean', label: 'Show ABS' },
     'trace.includeSteer': { type: 'boolean', label: 'Show Steering Trace' },
+    'trace.includeYawRate': {
+      type: 'boolean',
+      label: 'Show Yaw Rate Trace',
+      description:
+        'Rotation rate around the vertical axis, clamped to +/-1.0 rad/s',
+    },
     'trace.strokeWidth': {
       type: 'number',
       label: 'Stroke Width',

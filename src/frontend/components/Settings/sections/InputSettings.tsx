@@ -302,6 +302,7 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                       )}
 
                       <SettingProp path="trace.includeSteer" />
+                      <SettingProp path="trace.includeYawRate" />
 
                       <SettingProp path="trace.strokeWidth" />
 

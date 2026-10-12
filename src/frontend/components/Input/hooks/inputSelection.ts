@@ -15,6 +15,7 @@ export interface InputValues {
   unit?: number;
   steer?: number;
   brakeAbsActive?: boolean;
+  yawRate?: number;
   /** Keep sampling a visible trace even when every control is held steady. */
   traceTick?: number;
 }
@@ -46,6 +47,7 @@ export function createInputSelector(config: InputConfig) {
     (trace && config.trace.includeBrake && config.trace.includeAbs) ||
     (bar && config.bar.includeBrake && config.bar.includeAbs);
   const steerWanted = steer || (trace && (config.trace.includeSteer ?? true));
+  const yawRateWanted = trace && (config.trace.includeYawRate ?? false);
   const gearWanted = gear || !!config.gearFlash?.enabled;
   const speedWanted = gear && config.gear.showspeed;
   const brakeKey = config.useRawValues ? 'brakeRaw' : 'brake';
@@ -61,6 +63,7 @@ export function createInputSelector(config: InputConfig) {
     const clutch = clutchRaw === undefined ? undefined : 1 - clutchRaw;
     const angle = steerWanted ? snapshot.steeringWheelAngle : undefined;
     const brakeAbsActive = absWanted ? snapshot.brakeAbsActive : undefined;
+    const yawRate = yawRateWanted ? snapshot.yawRate : undefined;
     const currentGear = gearWanted ? snapshot.gear : undefined;
     const unit =
       speedWanted && config.gear.unit === 'auto'
@@ -81,6 +84,7 @@ export function createInputSelector(config: InputConfig) {
       previous.clutch === clutch &&
       previous.steer === angle &&
       previous.brakeAbsActive === brakeAbsActive &&
+      previous.yawRate === yawRate &&
       previous.gear === currentGear &&
       previous.unit === unit &&
       previousSpeedText === speedText &&
@@ -96,6 +100,7 @@ export function createInputSelector(config: InputConfig) {
       clutch,
       steer: angle,
       brakeAbsActive,
+      yawRate,
       gear: currentGear,
       unit,
       speed,
