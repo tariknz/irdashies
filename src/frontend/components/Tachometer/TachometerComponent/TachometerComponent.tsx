@@ -398,7 +398,7 @@ export const Tachometer = ({
             }}
           >
             <div
-              className="rounded-full w-full h-full border border-gray-600 transition-all duration-300"
+              className="rounded-full w-full h-full border border-gray-600 transition-all duration-100"
               style={{
                 backgroundColor: getLedColor(i),
                 boxShadow: isLedActive(i)
