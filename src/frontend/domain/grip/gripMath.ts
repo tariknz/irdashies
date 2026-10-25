@@ -23,6 +23,14 @@ export const msToG = (accelMs2: number): number =>
  */
 export const GRIP_ENVELOPE_BUCKET_COUNT = 72;
 
+/**
+ * Converts a raw LatAccel (m/s^2) to g on the plot's lateral axis. iRacing
+ * reports lateral acceleration positive to the left; the plot reads like the
+ * driver does, with a right-hand corner pushing the dot right, so the sign is
+ * flipped here. This is the one place that convention lives.
+ */
+export const latAccelToG = (latAccelMs2: number): number => -msToG(latAccelMs2);
+
 const TWO_PI = Math.PI * 2;
 
 /** Angle of a lat/long g-force pair, radians; 0 = forward, clockwise positive. */

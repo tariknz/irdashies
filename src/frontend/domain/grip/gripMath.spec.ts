@@ -5,6 +5,7 @@ import {
   bucketForAngle,
   gForceAngle,
   gForceMagnitude,
+  latAccelToG,
   msToG,
   projectEnvelopePoint,
   projectGPoint,
@@ -17,6 +18,20 @@ describe('msToG', () => {
 
   it('converts zero to zero', () => {
     expect(msToG(0)).toBe(0);
+  });
+});
+
+describe('latAccelToG', () => {
+  it('flips the sign so leftward iRacing acceleration plots to the left', () => {
+    expect(latAccelToG(9.80665)).toBeCloseTo(-1, 10);
+  });
+
+  it('flips the sign so rightward iRacing acceleration plots to the right', () => {
+    expect(latAccelToG(-9.80665)).toBeCloseTo(1, 10);
+  });
+
+  it('keeps zero at zero', () => {
+    expect(latAccelToG(0)).toBeCloseTo(0, 10);
   });
 });
 
