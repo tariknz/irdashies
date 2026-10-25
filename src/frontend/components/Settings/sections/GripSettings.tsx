@@ -17,6 +17,12 @@ const SettingProp = settingPropFor(SETTING_ID);
 
 const defaultConfig = getWidgetDefaultConfig('grip');
 
+const toSettings = (saved?: GripWidgetSettings): GripWidgetSettings => ({
+  id: SETTING_ID,
+  enabled: saved?.enabled ?? false,
+  config: saved?.config ?? defaultConfig,
+});
+
 export const GripSettings = () => {
   const { currentDashboard } = useDashboard();
 
@@ -24,26 +30,14 @@ export const GripSettings = () => {
     (w) => w.id === SETTING_ID
   ) as GripWidgetSettings | undefined;
 
-  const [settings, setSettings] = useState<GripWidgetSettings>({
-    id: SETTING_ID,
-    enabled: savedSettings?.enabled ?? false,
-    config: (savedSettings?.config as GripWidgetSettings['config']) ?? defaultConfig,
-  });
+  const [settings, setSettings] = useState(() => toSettings(savedSettings));
 
   // Re-seed when the saved widget changes (late dashboard load, profile
   // switch) so the next edit does not write stale defaults over saved config.
   const [prevSaved, setPrevSaved] = useState(savedSettings);
   if (JSON.stringify(savedSettings) !== JSON.stringify(prevSaved)) {
     setPrevSaved(savedSettings);
-    if (savedSettings) {
-      setSettings({
-        id: SETTING_ID,
-        enabled: savedSettings.enabled ?? false,
-        config:
-          (savedSettings.config as GripWidgetSettings['config']) ??
-          defaultConfig,
-      });
-    }
+    if (savedSettings) setSettings(toSettings(savedSettings));
   }
 
   const [activeTab, setActiveTab] = useState<SettingsTabType>(
