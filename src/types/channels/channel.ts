@@ -385,6 +385,8 @@ export interface DriverControlsSnapshot {
   engineWarnings?: number;
   shiftRpm?: number;
   blinkRpm?: number;
+  latAccel?: number;
+  longAccel?: number;
   version: number;
 }
 

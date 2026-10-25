@@ -7,6 +7,7 @@ import { useFuelStore } from '../FuelStore/FuelStore';
 import { useFuelBasisStore } from '../FuelBasisStore/FuelBasisStore';
 import { useLapTraceStore } from '../LapTraceStore/LapTraceStore';
 import { useReplayContextStore } from '../ReplayContextStore/ReplayContextStore';
+import { useGripEnvelopeStore } from '../GripEnvelopeStore/GripEnvelopeStore';
 import logger from '@irdashies/utils/logger';
 
 export const useResetOnDisconnect = (running: boolean) => {
@@ -25,6 +26,7 @@ export const useResetOnDisconnect = (running: boolean) => {
       useFuelBasisStore.getState().reset();
       useLapTraceStore.getState().reset();
       useReplayContextStore.getState().reset();
+      useGripEnvelopeStore.getState().reset();
       // Keep Race Control incidents available for post-session review. Its
       // bridge clears them when the next non-empty session ID arrives.
     }

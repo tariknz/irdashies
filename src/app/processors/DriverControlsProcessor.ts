@@ -64,6 +64,9 @@ export class DriverControlsProcessor implements TelemetryProcessor<DriverControl
     changed =
       this.set('engineWarnings', numberValue(frame, 'EngineWarnings')) ||
       changed;
+    changed = this.set('latAccel', numberValue(frame, 'LatAccel')) || changed;
+    changed =
+      this.set('longAccel', numberValue(frame, 'LongAccel')) || changed;
     if (changed) this.latest.version += 1;
   }
 
@@ -88,6 +91,8 @@ export class DriverControlsProcessor implements TelemetryProcessor<DriverControl
     this.latest.engineWarnings = undefined;
     this.latest.shiftRpm = undefined;
     this.latest.blinkRpm = undefined;
+    this.latest.latAccel = undefined;
+    this.latest.longAccel = undefined;
     this.latest.version += 1;
   }
 

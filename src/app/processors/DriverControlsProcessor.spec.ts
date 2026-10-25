@@ -23,6 +23,8 @@ describe('DriverControlsProcessor', () => {
         BrakeABSactive: true,
         YawRate: 0.05678,
         RPM: 6342,
+        LatAccel: -3.21,
+        LongAccel: 6.54,
       })
     );
 
@@ -37,6 +39,8 @@ describe('DriverControlsProcessor', () => {
       brakeAbsActive: true,
       yawRate: 0.05678,
       rpm: 6342,
+      latAccel: -3.21,
+      longAccel: 6.54,
       version: 1,
     });
   });
@@ -54,6 +58,8 @@ describe('DriverControlsProcessor', () => {
       gear: undefined,
       rpm: undefined,
       yawRate: undefined,
+      latAccel: undefined,
+      longAccel: undefined,
       version: 2,
     });
   });

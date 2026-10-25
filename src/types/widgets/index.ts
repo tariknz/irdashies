@@ -42,6 +42,7 @@ export const WIDGET_ORDER: readonly WidgetId[] = [
   'sectordelta',
   'carsystems',
   'deltaspeed',
+  'grip',
   'heartrate',
   'cornername',
   'laptrace',
