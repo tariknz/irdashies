@@ -51,6 +51,7 @@ import { drivingMetricSettingsPages } from './sections/DrivingMetricSettings';
 import { DamageSettings } from './sections/DamageSettings';
 import { StintPlanSettings } from './sections/StintPlanSettings';
 import { StrategyTimelineSettings } from './sections/StrategyTimelineSettings';
+import { GripSettings } from './sections/GripSettings';
 
 /**
  * Settings page per widget type. Telemetry Inspector has none of its own: its
@@ -83,6 +84,7 @@ export const WIDGET_SETTINGS: Record<
   slowcarahead: SlowCarAheadSettings,
   sectordelta: SectorDeltaSettings,
   deltaspeed: DeltaSpeedSettings,
+  grip: GripSettings,
   carsystems: CarSystemsSettings,
   heartrate: HeartRateSettings,
   cornername: CornerNameSettings,
