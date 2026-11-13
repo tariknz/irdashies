@@ -59,6 +59,11 @@ import {
 } from './app/storage/referenceLaps';
 import { flushLapTracesOnShutdown } from './app/storage/lapTraces';
 import {
+  flushPitStopModelOnShutdown,
+  loadPitStopModel,
+} from './app/storage/pitStopModel';
+import { flushPitStopReportsOnShutdown } from './app/storage/pitStopReports';
+import {
   flushGarage61SearchSessionOnShutdown,
   saveGarage61SearchSession,
 } from './app/storage/garage61SearchSession';
@@ -512,6 +517,7 @@ void app.whenReady().then(async () => {
     getSessionLifecycle(),
     channelBus
   );
+  void loadPitStopModel();
   await iRacingSDKSetup(overlayManager, channelBus);
   setupTapeReplayBridge(getCurrentBridge);
   if (process.env.IRDASHIES_TELEMETRY_REPLAY) createTapeReplayWindow();
@@ -772,6 +778,8 @@ const handleBeforeQuit = createBeforeQuitHandler({
     await Promise.all([
       flushLapTracesOnShutdown(),
       pitLaneRuntime?.flush(),
+      flushPitStopModelOnShutdown(),
+      flushPitStopReportsOnShutdown(),
       flushReferenceLapsOnShutdown(),
       fuelDatabase?.flush(),
       personalBestDatabase?.flush(),

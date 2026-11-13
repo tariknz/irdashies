@@ -6,6 +6,7 @@ import { useTrackMapSettings } from './hooks/useTrackMapSettings';
 import { useHighlightColor } from './hooks/useHighlightColor';
 import { useGhostSectorColors } from './hooks/useGhostSectorColors';
 import { usePlayerIconImage } from './hooks/usePlayerIconImage';
+import { usePitExitMarker } from './hooks/usePitExitMarker';
 import { TrackCanvas } from './TrackCanvas';
 import { useDriverLivePositions } from '@irdashies/domain';
 import {
@@ -68,6 +69,7 @@ export const TrackMap = ({ embedded = false }: { embedded?: boolean }) => {
     selectDriverStatus,
     { enabled: !!trackId && !!showMap && settings?.showDriverStatus === true }
   );
+  const pitExit = usePitExitMarker(settings?.pitExitEstimate);
 
   if (!trackId || !showMap) return <></>;
 
@@ -104,6 +106,7 @@ export const TrackMap = ({ embedded = false }: { embedded?: boolean }) => {
         driverLivePositions={driverLivePositions}
         debug={debug}
         maxFps={embedded ? EMBEDDED_MAX_FPS : undefined}
+        pitExit={pitExit}
       />
     </div>
   );

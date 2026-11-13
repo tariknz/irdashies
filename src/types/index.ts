@@ -7,6 +7,7 @@ export * from './widgetReactiveColumns';
 export * from './session';
 export * from './telemetry';
 export * from './pitLane';
+export * from './pitStop';
 export * from './fuelCalculatorBridge';
 export * from './fuelBasis';
 export * from './fuelLayout';
