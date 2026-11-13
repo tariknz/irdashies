@@ -97,6 +97,7 @@ const PROCESSOR_CHANNELS: Readonly<Record<string, string>> = {
   lapTimesProcessing: 'lap-times.snapshot',
   lapTraceSampleProcessing: 'lap-trace.sample',
   sessionBestLapProcessing: 'lap-trace.session-best',
+  pitStopEstimateProcessing: 'pit-stop-estimate.snapshot',
   radarProcessing: 'radar.snapshot',
   radioProcessing: 'radio.snapshot',
   referenceLapProcessing: 'reference-laps.snapshot',
