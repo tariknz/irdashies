@@ -39,6 +39,8 @@ const MIN_FUELLING_LITRES = 1;
 const WHOLE_LAP_TOLERANCE_SECONDS = 1e-6;
 const DEFAULT_OVERHEAD_SPREAD_SECONDS = 1;
 const LEARNED_OVERHEAD_SPREAD_SECONDS = 0.5;
+const MAX_LEARNED_OVERHEAD_SECONDS = 10;
+const MAX_TYRE_SAMPLE_RATIO = 3;
 /** Longer stops are usually repairs, with the car driven slowly; not learned. */
 export const MAX_LANE_SAMPLE_STATIONARY_SECONDS = 60;
 /** Lanes longer than this fraction of a lap are treated as bad detections. */
@@ -326,8 +328,20 @@ const learnedFuelRate = (samples: readonly PitServiceSample[]) =>
   );
 
 /**
- * The fixed time per stop, from fuel-only stops: time stopped minus fuelling
- * and repairs. Stops with tyres cannot separate it from tyre time.
+ * How long the driver waited for optional repairs is unknown, so stops with
+ * any repair cannot separate the overhead or tyre time from the repair.
+ */
+const hadRepairs = (sample: PitServiceSample) =>
+  sample.repairSeconds > 0 || (sample.optionalRepairSeconds ?? 0) > 0;
+
+const isPlausibleOverhead = (seconds: number) =>
+  seconds >= 0 && seconds <= MAX_LEARNED_OVERHEAD_SECONDS;
+
+/**
+ * The fixed time per stop, from fuel-only stops: time stopped minus fuelling.
+ * Stops with tyres cannot separate it from tyre time. Anything left over
+ * beyond a plausible overhead is a wait, a driver change or an unreported
+ * repair, and would otherwise be added to every later stop.
  */
 const learnedOverhead = (samples: readonly PitServiceSample[]) =>
   median(
@@ -336,49 +350,62 @@ const learnedOverhead = (samples: readonly PitServiceSample[]) =>
         (sample) =>
           sample.stationarySeconds !== undefined &&
           sample.tyresChanged === 0 &&
+          !hadRepairs(sample) &&
           sample.fuelSeconds !== null &&
-          sample.fuelSeconds > 0
+          sample.fuelSeconds > 0 &&
+          isPlausibleOverhead(
+            (sample.stationarySeconds as number) - sample.fuelSeconds
+          )
       )
+    ).map(
+      (sample) =>
+        (sample.stationarySeconds as number) - (sample.fuelSeconds as number)
     )
-      .map(
-        (sample) =>
-          (sample.stationarySeconds as number) -
-          (sample.fuelSeconds as number) -
-          sample.repairSeconds
-      )
-      .filter((value) => value >= 0)
   );
 
 /**
  * Four-tyre time from stops where all four were changed, net of the fixed
  * overhead when the time stopped is known. Under simultaneous rules it is
- * only visible when tyres finished after fuel.
+ * only visible when tyres finished after fuel. Samples far above the table
+ * or generic time are waits, not tyre changes.
  */
 const learnedTyreSeconds = (
   samples: readonly PitServiceSample[],
   sequencing: PitServiceRule['sequencing'],
-  overheadSeconds: number
-) =>
-  median(
+  overheadSeconds: number,
+  baseTyreSeconds: number
+) => {
+  const tyreSecondsOf = (sample: PitServiceSample) => {
+    const working =
+      sample.stationarySeconds !== undefined
+        ? sample.stationarySeconds - overheadSeconds
+        : sample.serviceSeconds;
+    const fuel = sample.fuelSeconds ?? 0;
+    const seconds =
+      sequencing === 'fuelThenTyres'
+        ? working - fuel
+        : working > fuel + 1
+          ? working
+          : null;
+    return seconds !== null &&
+      seconds > 0 &&
+      seconds <= baseTyreSeconds * MAX_TYRE_SAMPLE_RATIO
+      ? seconds
+      : null;
+  };
+  return median(
     recent(
       samples.filter(
         (sample) =>
           sample.tyresChanged === ALL_TYRES &&
+          !hadRepairs(sample) &&
           (sample.fuelSeconds !== null ||
-            sample.fuelAddedLitres <= MIN_FUELLING_LITRES)
+            sample.fuelAddedLitres <= MIN_FUELLING_LITRES) &&
+          tyreSecondsOf(sample) !== null
       )
-    )
-      .map((sample) => {
-        const working =
-          sample.stationarySeconds !== undefined
-            ? sample.stationarySeconds - overheadSeconds - sample.repairSeconds
-            : sample.serviceSeconds - sample.repairSeconds;
-        const fuel = sample.fuelSeconds ?? 0;
-        if (sequencing === 'fuelThenTyres') return working - fuel;
-        return working > fuel + 1 ? working : null;
-      })
-      .filter((value): value is number => value !== null && value > 0)
+    ).map((sample) => tyreSecondsOf(sample) as number)
   );
+};
 
 export const resolveServiceRule = (
   input: ServiceRuleInput
@@ -434,14 +461,21 @@ export const resolveServiceRule = (
   }
   if (override?.sequencing !== undefined) rule.sequencing = override.sequencing;
 
+  const baseTyreSeconds = rule.fourTyreSeconds;
   const ownTyres = learnedTyreSeconds(
     own,
     rule.sequencing,
-    rule.overheadSeconds
+    rule.overheadSeconds,
+    baseTyreSeconds
   );
   const classTyres =
     ownTyres === null
-      ? learnedTyreSeconds(sameClass, rule.sequencing, rule.overheadSeconds)
+      ? learnedTyreSeconds(
+          sameClass,
+          rule.sequencing,
+          rule.overheadSeconds,
+          baseTyreSeconds
+        )
       : null;
   if (ownTyres !== null) {
     rule.fourTyreSeconds = ownTyres;

@@ -66,6 +66,8 @@ export interface PitServiceSample extends PitSampleContext {
   /** Bitmask LF=1, RF=2, LR=4, RR=8. */
   tyresChanged: number;
   repairSeconds: number;
+  /** Absent on samples from before it was recorded. */
+  optionalRepairSeconds?: number;
   fastRepair: boolean;
   tearOff: boolean;
 }

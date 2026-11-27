@@ -336,6 +336,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       fuelLevel: numberAt(frame, 'FuelLevel') ?? 0,
       pitSvFlags,
       repairLeft: numberAt(frame, 'PitRepairLeft') ?? 0,
+      optRepairLeft: numberAt(frame, 'PitOptRepairLeft') ?? 0,
       playerTowing: (numberAt(frame, 'PlayerCarTowTime') ?? 0) > 0,
       playerReversing: (numberAt(frame, 'Gear') ?? 0) < 0,
       beforePct: window.before,
@@ -522,6 +523,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
         tankPct: this.tankPct,
         tyresChanged: service.tyresChanged,
         repairSeconds: service.repairSeconds,
+        optionalRepairSeconds: service.optionalRepairSeconds,
         fastRepair: service.fastRepair,
         tearOff: service.tearOff,
       });

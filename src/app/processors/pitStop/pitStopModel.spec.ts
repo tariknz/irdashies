@@ -315,6 +315,84 @@ describe('resolveServiceRule and serviceSeconds', () => {
     ).toBeCloseTo(9.6);
   });
 
+  it('does not learn a long unexplained wait as overhead', () => {
+    const file = emptyFile();
+    // 195.9 s stopped with 6.1 s of fuelling, no tyres and no repair reported.
+    file.service['default:20'] = [
+      service({
+        tyresChanged: 0,
+        fuelAddedLitres: 15,
+        fuelSeconds: 6.1,
+        serviceSeconds: 194,
+        stationarySeconds: 195.9,
+      }),
+    ];
+    const resolved = resolveServiceRule({ ...base, file });
+    expect(resolved.overheadSource).toBe('generic');
+    expect(resolved.rule.overheadSeconds).toBeCloseTo(2.5);
+  });
+
+  it('learns the overhead from normal stops alongside a long one', () => {
+    const file = emptyFile();
+    file.service['default:20'] = [
+      service({
+        at: 1,
+        tyresChanged: 0,
+        fuelSeconds: 6.1,
+        stationarySeconds: 195.9,
+      }),
+      service({
+        at: 2,
+        tyresChanged: 0,
+        fuelSeconds: 6.9,
+        stationarySeconds: 9.6,
+      }),
+    ];
+    const resolved = resolveServiceRule({ ...base, file });
+    expect(resolved.overheadSource).toBe('learnedCar');
+    expect(resolved.rule.overheadSeconds).toBeCloseTo(2.7);
+  });
+
+  it.each([
+    ['mandatory', { repairSeconds: 40 }],
+    ['optional', { optionalRepairSeconds: 150 }],
+  ])(
+    'learns neither overhead nor tyre time from a stop with %s repairs',
+    (_kind, repair) => {
+      const file = emptyFile();
+      file.service['default:20'] = [
+        service({
+          at: 1,
+          tyresChanged: 0,
+          fuelSeconds: 6,
+          stationarySeconds: 14,
+          ...repair,
+        }),
+        service({
+          at: 2,
+          fuelSeconds: 30,
+          stationarySeconds: 60,
+          ...repair,
+        }),
+      ];
+      const resolved = resolveServiceRule({ ...base, file });
+      expect(resolved.overheadSource).toBe('generic');
+      expect(resolved.tyreSource).toBe('table');
+      expect(resolved.rule.fourTyreSeconds).toBe(20);
+    }
+  );
+
+  it('does not learn a long wait after a tyre change as tyre time', () => {
+    const file = emptyFile();
+    // 20 s table time: 150 s of tyre work is a wait, not a tyre change.
+    file.service['default:20'] = [
+      service({ fuelSeconds: 30, stationarySeconds: 182.5 }),
+    ];
+    const resolved = resolveServiceRule({ ...base, file });
+    expect(resolved.tyreSource).toBe('table');
+    expect(resolved.rule.fourTyreSeconds).toBe(20);
+  });
+
   it('learns tyre time net of the overhead when the time stopped is known', () => {
     const file = emptyFile();
     file.service['default:20'] = [

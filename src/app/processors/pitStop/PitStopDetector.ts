@@ -30,6 +30,7 @@ export interface DetectorFrame {
   fuelLevel: number;
   pitSvFlags: number;
   repairLeft: number;
+  optRepairLeft: number;
   playerTowing: boolean;
   playerReversing: boolean;
   /** Window margins around the lane, as lap fractions. */
@@ -43,6 +44,7 @@ export interface ServiceObservation {
   fuelSeconds: number | null;
   tyresChanged: number;
   repairSeconds: number;
+  optionalRepairSeconds: number;
   fastRepair: boolean;
   tearOff: boolean;
 }
@@ -112,6 +114,7 @@ interface ServiceState {
   lastRise: number | null;
   flags: number;
   repair: number;
+  optRepair: number;
   result: ServiceObservation | null;
 }
 
@@ -164,6 +167,7 @@ export class PitStopDetector {
       lastRise: null,
       flags: 0,
       repair: 0,
+      optRepair: 0,
       result: null,
     };
   }
@@ -419,6 +423,7 @@ export class PitStopDetector {
       state.lastRise = null;
       state.flags = frame.pitSvFlags;
       state.repair = Math.max(0, frame.repairLeft);
+      state.optRepair = Math.max(0, frame.optRepairLeft);
       state.result = null;
       this.lastServiceFrame = frame.time;
       return;
@@ -430,6 +435,8 @@ export class PitStopDetector {
         state.lastRise = frame.time;
       }
       state.lastFuel = Math.max(state.lastFuel, frame.fuelLevel);
+      state.repair = Math.max(state.repair, frame.repairLeft);
+      state.optRepair = Math.max(state.optRepair, frame.optRepairLeft);
       this.lastServiceFrame = frame.time;
       return;
     }
@@ -452,6 +459,7 @@ export class PitStopDetector {
             : null,
         tyresChanged: state.flags & TYRE_BITS,
         repairSeconds: state.repair,
+        optionalRepairSeconds: state.optRepair,
         fastRepair: (state.flags & PitSvFlags.FastRepair) !== 0,
         tearOff: (state.flags & PitSvFlags.WindshieldTearoff) !== 0,
       };

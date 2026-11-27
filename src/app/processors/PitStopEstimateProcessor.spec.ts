@@ -606,6 +606,59 @@ describe('PitStopEstimateProcessor', () => {
     });
   });
 
+  it('does not carry a long unexplained stop into the next prediction', () => {
+    // Stop 1: 195.9 s stationary, 6 s of fuelling, no tyres, no repairs
+    // reported. Stop 2 starts from 0.5 once the car is back up to speed.
+    const stallEnd = 50 + 195.9;
+    const backOnTrack = stallEnd + 20;
+    const secondStop = backOnTrack + 45;
+    const player = (t: number): CarState => {
+      if (t < 50) return pittingCar(t);
+      if (t < stallEnd) {
+        return {
+          pct: 0.95,
+          onPitRoad: true,
+          surface: TrackLocation.InPitStall,
+        };
+      }
+      if (t < backOnTrack) return pittingCar(t - stallEnd + 70);
+      if (t < secondStop) {
+        return {
+          pct: (0.05 + (t - backOnTrack) * TRACK_SPEED) % 1,
+          onPitRoad: false,
+          surface: TrackLocation.OnTrack,
+        };
+      }
+      return pittingCar(t - secondStop);
+    };
+    const fuel = (t: number) => {
+      if (t < secondStop) {
+        if (t < 52) return 20;
+        if (t < 58) return 20 + 2.5 * (t - 52);
+        return t < backOnTrack ? 35 : 20;
+      }
+      const s = t - secondStop;
+      return s < 52 ? 20 : s < 68 ? 20 + 2.5 * (s - 52) : 60;
+    };
+    const report = vi.fn();
+    const processor = create(memoryStore(learnedFile()), report);
+    for (let i = 0; i <= Math.round((secondStop + 110) * 10); i++) {
+      const t = i / 10;
+      processor.onFrame({
+        ...frame(t, player(t), drivingCar(0.2)(t)),
+        FuelLevel: { value: [fuel(t)] },
+        PitSvFlags: { value: [t < backOnTrack ? 0x10 : 0b1111 | 0x10] },
+      } as unknown as Telemetry);
+    }
+
+    expect(report).toHaveBeenCalledTimes(2);
+    const second = report.mock.calls[1][0] as PitStopReport;
+    // The same 61.5 s as with no earlier stop: lane 15 s, 2.5 s overhead,
+    // 60 L at 2.5 L/s and four tyres (24 + 20).
+    expect(second.predicted?.lossSeconds).toBeCloseTo(61.5, 0);
+    expect(second.actualLossSeconds).toBeCloseTo(66 - 31, 0);
+  });
+
   it('places the rejoin point lane loss plus service behind the player', () => {
     const processor = create(memoryStore(learnedFile()));
     drive(processor, drivingCar(0.7), drivingCar(0.2), 1);

@@ -58,6 +58,8 @@ const run = (options: {
   reversedAt?: number;
   reversedFor?: number;
   fuel?: (t: number) => number;
+  repairLeft?: (t: number) => number;
+  optRepairLeft?: (t: number) => number;
   until?: number;
   car?: (t: number) => CarState;
   /** Called after each frame, for looking at a stop in progress. */
@@ -85,7 +87,8 @@ const run = (options: {
       pitstopActive: state.surface === TrackLocation.InPitStall,
       fuelLevel: (options.fuel ?? fuelAt)(t),
       pitSvFlags: 0b1111 | 0x10,
-      repairLeft: 0,
+      repairLeft: options.repairLeft?.(t) ?? 0,
+      optRepairLeft: options.optRepairLeft?.(t) ?? 0,
       playerTowing:
         options.towedAt !== undefined &&
         t >= options.towedAt &&
@@ -131,6 +134,16 @@ describe('PitStopDetector', () => {
     expect(service?.fuelSeconds).toBeCloseTo(16, 0);
     expect(service?.tyresChanged).toBe(0b1111);
     expect(service?.fastRepair).toBe(false);
+  });
+
+  it('records mandatory and optional repair time, even when it shows after service starts', () => {
+    // The stall runs from 50 to 70 s; repair times appear a second late.
+    const service = run({
+      repairLeft: (t) => (t >= 51 && t < 55 ? 55 - t : 0),
+      optRepairLeft: (t) => (t >= 51 && t < 68 ? 68 - t : 0),
+    }).completed[0].service;
+    expect(service?.repairSeconds).toBeCloseTo(4, 0);
+    expect(service?.optionalRepairSeconds).toBeCloseTo(17, 0);
   });
 
   it('measures a drive-through with no stall time', () => {
