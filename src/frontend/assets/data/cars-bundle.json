@@ -1,11 +1,11 @@
 {
   "version": "1.0",
-  "timestamp": 1793827713808,
+  "timestamp": 1795850514250,
   "cars": {
     "acuraarx06gtp": {
       "carName": "Acura ARX-06 GTP ",
       "carId": "acuraarx06gtp",
-      "carClass": "GTP",
+      "carClass": "gtp",
       "ledNumber": 10,
       "redlineBlinkInterval": 250,
       "ledColor": [
@@ -146,7 +146,7 @@
     "acuransxevo22gt3": {
       "carName": "Acura NSX GT3 EVO22",
       "carId": "acuransxevo22gt3",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 250,
       "ledColor": [
@@ -292,7 +292,7 @@
     "amvalkyriegtp": {
       "carName": "Aston Martin Valkyrie GTP",
       "carId": "amvalkyriegtp",
-      "carClass": "GTP",
+      "carClass": "gtp",
       "ledNumber": 10,
       "redlineBlinkInterval": 250,
       "ledColor": [
@@ -433,7 +433,7 @@
     "amvantageevogt3": {
       "carName": "AM Vantage EVO GT3",
       "carId": "amvantageevogt3",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 8,
       "redlineBlinkInterval": 150,
       "ledColor": [
@@ -543,7 +543,7 @@
     "amvantagegt4": {
       "carName": "AM Vantage GT4",
       "carId": "amvantagegt4",
-      "carClass": "GT4",
+      "carClass": "gt4",
       "ledNumber": 12,
       "redlineBlinkInterval": 250,
       "ledColor": [
@@ -689,7 +689,7 @@
     "astonmartin dbr9": {
       "carName": "Aston Martin DBR9 GT1",
       "carId": "astonmartin dbr9",
-      "carClass": "GT1",
+      "carClass": "gt1",
       "ledNumber": 5,
       "redlineBlinkInterval": 500,
       "ledColor": [
@@ -772,7 +772,7 @@
     "audir18": {
       "carName": "Audi R18",
       "carId": "audir18",
-      "carClass": "LMP1",
+      "carClass": "lmp1",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -948,7 +948,7 @@
     "audir8lmsevo2gt3": {
       "carName": "Audi R8 LMS EVO2",
       "carId": "audir8lmsevo2gt3",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 250,
       "ledColor": [
@@ -1094,7 +1094,7 @@
     "audirs3lms": {
       "carName": "Audi RS3 LMS",
       "carId": "audirs3lms",
-      "carClass": "TCR",
+      "carClass": "tcr",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -1248,7 +1248,7 @@
     "audirs3lmsgen2": {
       "carName": "Audi RS3 LMS Gen2",
       "carId": "audirs3lmsgen2",
-      "carClass": "TCR",
+      "carClass": "tcr",
       "ledNumber": 9,
       "redlineBlinkInterval": 250,
       "ledColor": [
@@ -1391,7 +1391,7 @@
     "bmwlmdh": {
       "carName": "BMW M Hybrid V8",
       "carId": "bmwlmdh",
-      "carClass": "GTP",
+      "carClass": "gtp",
       "ledNumber": 15,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -1600,7 +1600,7 @@
     "bmwm2csr": {
       "carName": "BMW M2 CSR",
       "carId": "bmwm2csr",
-      "carClass": "M2C",
+      "carClass": "m2c",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -1741,7 +1741,7 @@
     "bmwm2g87": {
       "carName": "BMW M2 G87",
       "carId": "bmwm2g87",
-      "carClass": "M2",
+      "carClass": "m2",
       "ledNumber": 16,
       "redlineBlinkInterval": 250,
       "ledColor": [
@@ -1961,7 +1961,7 @@
     "bmwm4evogt4": {
       "carName": "BMW M4 EVO GT4",
       "carId": "bmwm4evogt4",
-      "carClass": "GT4",
+      "carClass": "gt4",
       "ledNumber": 10,
       "redlineBlinkInterval": 200,
       "ledColor": [
@@ -2102,7 +2102,7 @@
     "bmwm4gt3": {
       "carName": "BMW M4 GT3",
       "carId": "bmwm4gt3",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -2248,7 +2248,7 @@
     "bmwm4gt4": {
       "carName": "BMW M4 GT4",
       "carId": "bmwm4gt4",
-      "carClass": "GT4",
+      "carClass": "gt4",
       "ledNumber": 10,
       "redlineBlinkInterval": 250,
       "ledColor": [
@@ -2389,7 +2389,7 @@
     "bmwm8gte": {
       "carName": "BMW M8 GTE",
       "carId": "bmwm8gte",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -2565,7 +2565,7 @@
     "c6r": {
       "carName": "Chevrolet Corvette C6.R GT1",
       "carId": "c6r",
-      "carClass": "GT1",
+      "carClass": "gt1",
       "ledNumber": 6,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -2657,7 +2657,7 @@
     "c8rvettegte": {
       "carName": "Corvette C8 GTE",
       "carId": "c8rvettegte",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -2833,7 +2833,7 @@
     "cadillacctsvr": {
       "carName": "Cadillac CTS-V",
       "carId": "cadillacctsvr",
-      "carClass": "CTS",
+      "carClass": "cts",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -2961,7 +2961,7 @@
     "cadillacvseriesrgtp": {
       "carName": "Cadillac V-Series GTP",
       "carId": "cadillacvseriesrgtp",
-      "carClass": "GTP",
+      "carClass": "gtp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -3102,7 +3102,7 @@
     "caterham caterham420r": {
       "carName": "Caterham 420R",
       "carId": "caterham caterham420r",
-      "carClass": "CAT",
+      "carClass": "cat",
       "ledNumber": 5,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -3185,7 +3185,7 @@
     "caterham caterhamacademy": {
       "carName": "Caterham Academy",
       "carId": "caterham caterhamacademy",
-      "carClass": "CAT",
+      "carClass": "cat",
       "ledNumber": 5,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -3268,7 +3268,7 @@
     "chevyvettez06rgt3": {
       "carName": "Corvette Z06 GT3",
       "carId": "chevyvettez06rgt3",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 8,
       "redlineBlinkInterval": 300,
       "ledColor": [
@@ -3400,7 +3400,7 @@
     "dallaradw12": {
       "carName": "Dallara DW12",
       "carId": "dallaradw12",
-      "carClass": "INDY",
+      "carClass": "indy",
       "ledNumber": 10,
       "redlineBlinkInterval": 500,
       "ledColor": [
@@ -3554,7 +3554,7 @@
     "dallaraf3": {
       "carName": "Dallara F3",
       "carId": "dallaraf3",
-      "carClass": "F3",
+      "carClass": "f3",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -3686,7 +3686,7 @@
     "dallarail15": {
       "carName": "Dallara IL15 Indy NXT",
       "carId": "dallarail15",
-      "carClass": "NXT",
+      "carClass": "nxt",
       "ledNumber": 8,
       "redlineBlinkInterval": 250,
       "ledColor": [
@@ -3796,7 +3796,7 @@
     "dallarair01": {
       "carName": "Dallara iR01",
       "carId": "dallarair01",
-      "carClass": "iR01",
+      "carClass": "ir01",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -3950,7 +3950,7 @@
     "dallarair18": {
       "carName": "Dallara iR18",
       "carId": "dallarair18",
-      "carClass": "INDY",
+      "carClass": "indy",
       "ledNumber": 10,
       "redlineBlinkInterval": 300,
       "ledColor": [
@@ -4104,7 +4104,7 @@
     "dallarap217": {
       "carName": "Dallara P217",
       "carId": "dallarap217",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -4230,9 +4230,9 @@
       ]
     },
     "euronascar": {
-      "carName": "EURO NASCAR V8GP",
+      "carName": "Euro NASCAR V8GP",
       "carId": "euronascar",
-      "carClass": "ENAS",
+      "carClass": "enas",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -4347,7 +4347,7 @@
     "ferrari296challenge": {
       "carName": "Ferrari 296 Challenge",
       "carId": "ferrari296challenge",
-      "carClass": "F296",
+      "carClass": "f296",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -4501,7 +4501,7 @@
     "ferrari296gt3": {
       "carName": "Ferrari 296 GT3",
       "carId": "ferrari296gt3",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 6,
       "redlineBlinkInterval": 250,
       "ledColor": [
@@ -4593,7 +4593,7 @@
     "ferrari488gte": {
       "carName": "Ferrari 488 GTE",
       "carId": "ferrari488gte",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 6,
       "redlineBlinkInterval": 250,
       "ledColor": [
@@ -4703,7 +4703,7 @@
     "ferrari499p": {
       "carName": "Ferrari 499P",
       "carId": "ferrari499p",
-      "carClass": "GTP",
+      "carClass": "gtp",
       "ledNumber": 10,
       "redlineBlinkInterval": 250,
       "ledColor": [
@@ -4844,7 +4844,7 @@
     "fordgt2017": {
       "carName": "Ford GT GTE",
       "carId": "fordgt2017",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -4976,7 +4976,7 @@
     "fordmustanggt3": {
       "carName": "Ford Mustang GT3",
       "carId": "fordmustanggt3",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 10,
       "redlineBlinkInterval": 250,
       "ledColor": [
@@ -5104,7 +5104,7 @@
     "fordmustanggt4": {
       "carName": "Ford Mustang GT4",
       "carId": "fordmustanggt4",
-      "carClass": "GT4",
+      "carClass": "gt4",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -5232,7 +5232,7 @@
     "formulair04": {
       "carName": "Formula iR04",
       "carId": "formulair04",
-      "carClass": "F4",
+      "carClass": "f4",
       "ledNumber": 6,
       "redlineBlinkInterval": 250,
       "ledColor": [
@@ -5342,7 +5342,7 @@
     "formularenault20": {
       "carName": "Formula Renault 2.0",
       "carId": "formularenault20",
-      "carClass": "F2.0",
+      "carClass": "f2-0",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -5474,7 +5474,7 @@
     "formularenault35": {
       "carName": "Formula Renault 3.5",
       "carId": "formularenault35",
-      "carClass": "F3.5",
+      "carClass": "f3-5",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -5606,7 +5606,7 @@
     "formulavee formulavee2": {
       "carName": "Formula Vee - Cutlass",
       "carId": "formulavee formulavee2",
-      "carClass": "FVEE",
+      "carClass": "fvee",
       "ledNumber": 5,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -5705,7 +5705,7 @@
     "formulavee formulavee3": {
       "carName": "Formula Vee - Conqueror",
       "carId": "formulavee formulavee3",
-      "carClass": "FVEE",
+      "carClass": "fvee",
       "ledNumber": 5,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -5804,7 +5804,7 @@
     "formulavee": {
       "carName": "Formula Vee - Classic",
       "carId": "formulavee",
-      "carClass": "FVEE",
+      "carClass": "fvee",
       "ledNumber": 5,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -5903,7 +5903,7 @@
     "hondacivictyper": {
       "carName": "Honda Civic Type R",
       "carId": "hondacivictyper",
-      "carClass": "TCR",
+      "carClass": "tcr",
       "ledNumber": 10,
       "redlineBlinkInterval": 50,
       "ledColor": [
@@ -6057,7 +6057,7 @@
     "hpdarx01c": {
       "carName": "HPX ARX-01C",
       "carId": "hpdarx01c",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 15,
       "redlineBlinkInterval": 250,
       "ledColor": [
@@ -6230,7 +6230,7 @@
     "hyundaielantracn7": {
       "carName": "Hyundai Elantra N",
       "carId": "hyundaielantracn7",
-      "carClass": "TCR",
+      "carClass": "tcr",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -6362,7 +6362,7 @@
     "hyundaivelostern": {
       "carName": "Hyundai Veloster N",
       "carId": "hyundaivelostern",
-      "carClass": "TCR",
+      "carClass": "tcr",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -6494,7 +6494,7 @@
     "lamborghinievogt3": {
       "carName": "Lamborghini Huracán EVO GT3",
       "carId": "lamborghinievogt3",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -6670,7 +6670,7 @@
     "ligierjsp320": {
       "carName": "Ligier JS P320",
       "carId": "ligierjsp320",
-      "carClass": "LMP3",
+      "carClass": "lmp3",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -6798,7 +6798,7 @@
     "mclaren570sgt4": {
       "carName": "McLaren 570S GT4",
       "carId": "mclaren570sgt4",
-      "carClass": "GT4",
+      "carClass": "gt4",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -6908,7 +6908,7 @@
     "mclaren720sgt3": {
       "carName": "McLaren 720S GT3",
       "carId": "mclaren720sgt3",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -7054,7 +7054,7 @@
     "mclarenmp4": {
       "carName": "McLaren MP4-12C",
       "carId": "mclarenmp4",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 250,
       "ledColor": [
@@ -7230,7 +7230,7 @@
     "mercedesamgevogt3": {
       "carName": "Mercedes AMG EVO GT3",
       "carId": "mercedesamgevogt3",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 300,
       "ledColor": [
@@ -7376,7 +7376,7 @@
     "mercedesamggt4": {
       "carName": "Mercedes AMG GT4",
       "carId": "mercedesamggt4",
-      "carClass": "GT4",
+      "carClass": "gt4",
       "ledNumber": 12,
       "redlineBlinkInterval": 300,
       "ledColor": [
@@ -7522,7 +7522,7 @@
     "mercedesw12": {
       "carName": "Mercedes W12",
       "carId": "mercedesw12",
-      "carClass": "F1",
+      "carClass": "f1",
       "ledNumber": 15,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -7731,7 +7731,7 @@
     "mercedesw13": {
       "carName": "Mercedes W13",
       "carId": "mercedesw13",
-      "carClass": "F1",
+      "carClass": "f1",
       "ledNumber": 15,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -7940,7 +7940,7 @@
     "mx5 mx52016": {
       "carName": "Mazda MX-5 Cup",
       "carId": "mx5 mx52016",
-      "carClass": "MX5",
+      "carClass": "mx5",
       "ledNumber": 10,
       "redlineBlinkInterval": 500,
       "ledColor": [
@@ -8094,7 +8094,7 @@
     "porsche718gt4": {
       "carName": "Porsche 718 GT4",
       "carId": "porsche718gt4",
-      "carClass": "GT4",
+      "carClass": "gt4",
       "ledNumber": 8,
       "redlineBlinkInterval": 250,
       "ledColor": [
@@ -8226,7 +8226,7 @@
     "porsche919": {
       "carName": "Porsche 919",
       "carId": "porsche919",
-      "carClass": "LMP1",
+      "carClass": "lmp1",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -8380,7 +8380,7 @@
     "porsche963gtp": {
       "carName": "Porsche 963",
       "carId": "porsche963gtp",
-      "carClass": "GTP",
+      "carClass": "gtp",
       "ledNumber": 10,
       "redlineBlinkInterval": 250,
       "ledColor": [
@@ -8534,7 +8534,7 @@
     "porsche991rsr": {
       "carName": "Porsche 991RSR",
       "carId": "porsche991rsr",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 16,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -8754,7 +8754,7 @@
     "porsche9922cup": {
       "carName": "Porsche 911 Cup (992.2)",
       "carId": "porsche9922cup",
-      "carClass": "CUP",
+      "carClass": "cup",
       "ledNumber": 16,
       "redlineBlinkInterval": 200,
       "ledColor": [
@@ -8936,7 +8936,7 @@
     "porsche992cup": {
       "carName": "Porsche 992 Cup",
       "carId": "porsche992cup",
-      "carClass": "CUP",
+      "carClass": "cup",
       "ledNumber": 16,
       "redlineBlinkInterval": 200,
       "ledColor": [
@@ -9118,7 +9118,7 @@
     "porsche992rgt3": {
       "carName": "Porsche 992R GT3",
       "carId": "porsche992rgt3",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 16,
       "redlineBlinkInterval": 250,
       "ledColor": [
@@ -9300,7 +9300,7 @@
     "radical sr8": {
       "carName": "Radical SR8",
       "carId": "radical sr8",
-      "carClass": "SR8",
+      "carClass": "sr8",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -9432,7 +9432,7 @@
     "radicalsr10": {
       "carName": "Radical SR10",
       "carId": "radicalsr10",
-      "carClass": "SR10",
+      "carClass": "sr10",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -9564,7 +9564,7 @@
     "raygr22": {
       "carName": "Ray FF1600",
       "carId": "raygr22",
-      "carClass": "F1.6",
+      "carClass": "f1-6",
       "ledNumber": 5,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -9663,7 +9663,7 @@
     "renaultcliocup": {
       "carName": "Renault Clio Cup",
       "carId": "renaultcliocup",
-      "carClass": "CUP",
+      "carClass": "cup",
       "ledNumber": 16,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -9883,7 +9883,7 @@
     "specracer": {
       "carName": "SCCA Spec Racer Ford",
       "carId": "specracer",
-      "carClass": "SCCA",
+      "carClass": "scca",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -10037,7 +10037,7 @@
     "stockcars chevycamarozl12022": {
       "carName": "NASCAR Cup Next Gen Chevrolet Camaro ZL1",
       "carId": "stockcars chevycamarozl12022",
-      "carClass": "NXG",
+      "carClass": "nxg",
       "ledNumber": 9,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -10144,7 +10144,7 @@
     "stockcars chevymontecarlo03": {
       "carName": "NASCAR Gen 4 Chevrolet Monte Carlo (2003)",
       "carId": "stockcars chevymontecarlo03",
-      "carClass": "Gen4",
+      "carClass": "gen4",
       "ledNumber": 1,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -10183,7 +10183,7 @@
     "stockcars fordmustang2022": {
       "carName": "NASCAR Cup Next Gen Ford Mustang Dark Horse",
       "carId": "stockcars fordmustang2022",
-      "carClass": "NXG",
+      "carClass": "nxg",
       "ledNumber": 9,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -10290,7 +10290,7 @@
     "stockcars fordtaurus03": {
       "carName": "NASCAR Gen 4 Ford Taurus (2003)",
       "carId": "stockcars fordtaurus03",
-      "carClass": "Gen4",
+      "carClass": "gen4",
       "ledNumber": 1,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -10328,7 +10328,7 @@
     "stockcars toyotacamry2022": {
       "carName": "NASCAR Cup Next Gen Toyota Camry",
       "carId": "stockcars toyotacamry2022",
-      "carClass": "NXG",
+      "carClass": "nxg",
       "ledNumber": 9,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -10435,7 +10435,7 @@
     "stockcars2 camaro2019": {
       "carName": "NASCAR O'Reilly Chevrolet Camaro",
       "carId": "stockcars2 camaro2019",
-      "carClass": "ORE",
+      "carClass": "ore",
       "ledNumber": 1,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -10474,7 +10474,7 @@
     "stockcars2 mustang2019": {
       "carName": "NASCAR O'Reilly Ford Mustang",
       "carId": "stockcars2 mustang2019",
-      "carClass": "ORE",
+      "carClass": "ore",
       "ledNumber": 1,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -10513,7 +10513,7 @@
     "stockcars2 supra2019": {
       "carName": "NASCAR O'Reilly Toyota Supra",
       "carId": "stockcars2 supra2019",
-      "carClass": "ORE",
+      "carClass": "ore",
       "ledNumber": 1,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -10552,7 +10552,7 @@
     "supercars chevycamarogen3": {
       "carName": "Chevrolet Camaro Gen3 Supercar",
       "carId": "supercars chevycamarogen3",
-      "carClass": "SUP",
+      "carClass": "sup",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -10662,7 +10662,7 @@
     "supercars fordmustanggen3": {
       "carName": "Ford Mustang Gen3 Supercar",
       "carId": "supercars fordmustanggen3",
-      "carClass": "SUP",
+      "carClass": "sup",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -10772,7 +10772,7 @@
     "superformulalights324": {
       "carName": "Super Formula Lights",
       "carId": "superformulalights324",
-      "carClass": "SFL",
+      "carClass": "sfl",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -10904,7 +10904,7 @@
     "superformulasf23 honda": {
       "carName": "Super Formula - Honda",
       "carId": "superformulasf23 honda",
-      "carClass": "SF",
+      "carClass": "sf",
       "ledNumber": 10,
       "redlineBlinkInterval": 300,
       "ledColor": [
@@ -11032,7 +11032,7 @@
     "superformulasf23 toyota": {
       "carName": "Super Formula - Toyota",
       "carId": "superformulasf23 toyota",
-      "carClass": "SF",
+      "carClass": "sf",
       "ledNumber": 10,
       "redlineBlinkInterval": 300,
       "ledColor": [
@@ -11160,7 +11160,7 @@
     "toyotagr86": {
       "carName": "Toyota GR86",
       "carId": "toyotagr86",
-      "carClass": "GR86",
+      "carClass": "gr86",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -11292,7 +11292,7 @@
     "usf2000usf17": {
       "carName": "USF2000",
       "carId": "usf2000usf17",
-      "carClass": "USF",
+      "carClass": "usf",
       "ledNumber": 8,
       "redlineBlinkInterval": 250,
       "ledColor": [
