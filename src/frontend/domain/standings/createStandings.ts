@@ -934,17 +934,19 @@ const calculateLiveRaceInterval = (
   carIdxOnPitRoad: boolean[],
   refLapStore: ReturnType<typeof useReferenceLapStore.getState>
 ): number | Gap | undefined => {
-  const aheadLap = laps[ahead.carIdx];
-  const behindLap = laps[behind.carIdx];
-  const aheadPct = pcts[ahead.carIdx];
-  const behindPct = pcts[behind.carIdx];
+  const aheadOnLine = pcts[ahead.carIdx] === 1;
+  const behindOnLine = pcts[behind.carIdx] === 1;
+  const aheadLap = laps[ahead.carIdx] + (aheadOnLine ? 1 : 0);
+  const behindLap = laps[behind.carIdx] + (behindOnLine ? 1 : 0);
+  const aheadPct = aheadOnLine ? 0 : pcts[ahead.carIdx];
+  const behindPct = behindOnLine ? 0 : pcts[behind.carIdx];
   if (
     !ahead.onTrack ||
     !behind.onTrack ||
     !Number.isInteger(aheadLap) ||
-    aheadLap < 0 ||
+    aheadLap < -1 ||
     !Number.isInteger(behindLap) ||
-    behindLap < 0 ||
+    behindLap < -1 ||
     !Number.isFinite(aheadPct) ||
     aheadPct < 0 ||
     aheadPct >= 1 ||

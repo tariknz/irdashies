@@ -146,6 +146,31 @@ describe.each(['reference', 'distance'] as const)(
       expect(run(data, true)[10].interval).toBeCloseTo(3, 3);
     });
 
+    it.each([
+      ['ahead', 9, 10, 1, 10, 0.97],
+      ['behind', 10, 11, 0.03, 10, 1],
+    ] as const)(
+      'keeps the interval with the car %s exactly on the line',
+      (_, __, aheadLap, aheadPct, behindLap, behindPct) => {
+        const data = setup();
+        data.laps[9] = aheadLap;
+        data.pcts[9] = aheadPct;
+        data.laps[10] = behindLap;
+        data.pcts[10] = behindPct;
+        expect(run(data)[10].interval).toBeCloseTo(3, 3);
+        expect(run(data, true)[10].interval).toBeCloseTo(3, 3);
+      }
+    );
+
+    it('keeps the interval for a car still short of the line after the green', () => {
+      const data = setup();
+      data.laps[9] = 0;
+      data.pcts[9] = 0.02;
+      data.laps[10] = -1;
+      data.pcts[10] = 0.99;
+      expect(run(data)[10].interval).toBeCloseTo(3, 3);
+    });
+
     it('retains whole laps when both cars have the same track percentage', () => {
       const data = setup();
       data.pcts[10] = data.pcts[9];
