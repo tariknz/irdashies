@@ -197,6 +197,7 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
       'LmuCarIdxFinishStatus',
       this.latest.carIdxFinishStatus
     );
+    copyNumberArray(frame, 'LmuCarIdxPitState', this.latest.carIdxPitState);
     this.latest.penaltySeconds =
       numberValue(frame, 'LmuPenaltySeconds') ?? undefined;
     copyBooleanArray(frame, 'CarIdxP2P_Status', this.latest.carIdxP2PStatus);
@@ -222,13 +223,22 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
       carIdxTrackSurface.length
     );
     this.latest.lastPitLap.length = maxLength;
+    this.latest.firstObservedLap.length = maxLength;
     this.latest.previousCarTrackSurface.length = maxLength;
     this.actualTrackSurface.length = maxLength;
     for (let carIdx = 0; carIdx < maxLength; carIdx += 1) {
-      if (carIdxOnPitRoad[carIdx]) {
-        this.latest.lastPitLap[carIdx] = carIdxLap[carIdx];
-      }
+      const lap = carIdxLap[carIdx];
       const surface = carIdxTrackSurface[carIdx] ?? -1;
+      if (
+        surface > TrackLocation.NotInWorld &&
+        this.latest.firstObservedLap[carIdx] === undefined &&
+        lap >= 0
+      ) {
+        this.latest.firstObservedLap[carIdx] = lap;
+      }
+      if (carIdxOnPitRoad[carIdx]) {
+        this.latest.lastPitLap[carIdx] = lap;
+      }
       if (
         surface >= 0 &&
         sessionState < SessionState.Checkered &&
@@ -299,6 +309,7 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
     this.latest.carIdxPenaltyKind.length = 0;
     this.latest.carIdxPenaltySeconds.length = 0;
     this.latest.carIdxFinishStatus.length = 0;
+    this.latest.carIdxPitState.length = 0;
     this.latest.penaltySeconds = undefined;
     this.latest.trackLimitsPointsMax = 0;
     this.latest.carIdxP2PStatus.length = 0;
@@ -307,6 +318,7 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
     this.latest.sessionTime = 0;
     this.latest.sessionState = 0;
     this.latest.lastPitLap.length = 0;
+    this.latest.firstObservedLap.length = 0;
     this.latest.previousCarTrackSurface.length = 0;
     this.latest.liveClassPosition.length = 0;
     this.latest.version = version;
@@ -335,6 +347,7 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
       carIdxPenaltyKind: [],
       carIdxPenaltySeconds: [],
       carIdxFinishStatus: [],
+      carIdxPitState: [],
       penaltySeconds: undefined,
       trackLimitsPointsMax: 0,
       carIdxP2PStatus: [],
@@ -343,6 +356,7 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
       sessionTime: 0,
       sessionState: 0,
       lastPitLap: [],
+      firstObservedLap: [],
       previousCarTrackSurface: [],
       liveClassPosition: [],
       version: 0,

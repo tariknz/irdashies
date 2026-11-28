@@ -19,6 +19,7 @@ import { lmuCarNumber, lmuCarNumberRaw, lmuTeamName } from './entryName';
 import { lmuDriverTires } from './tireCompound';
 import { lmuSessionUniqueId, type LmuSessionIdentity } from './sessionIdentity';
 import { lmuShiftPointRpm } from './shiftPoints';
+import { lmuNationalityFor } from './nationalityWatch';
 
 /**
  * LMU's pit and rolling-start speed limit, km/h.
@@ -293,14 +294,12 @@ function resolveLmuFuelCapacityLtr(
  * the standings and the relative cannot disagree about who is ahead.
  */
 function buildLmuResults(raw: Raw, isRace: boolean): SessionResults[] {
-  const contenders = raw.drivers.filter(
-    (d) => isRace || (d.bestLapTime ?? 0) > 0
-  );
+  const contenders = raw.drivers.filter((d) => isRace || (d.place ?? 0) > 0);
 
   const ordered = [...contenders].sort((a, b) =>
     compareLmuOrder(
-      lmuOrderingKey(isRace, a.place, a.bestLapTime),
-      lmuOrderingKey(isRace, b.place, b.bestLapTime),
+      lmuOrderingKey(a.place),
+      lmuOrderingKey(b.place),
       a.id,
       b.id
     )
@@ -510,7 +509,7 @@ export function mapLmuSession(
     // `control === 1` only: an entry whose control the sim did not report
     // stays eligible rather than silently losing its rank.
     LmuRating: mergeRating(
-      nationalities?.[d.name],
+      lmuNationalityFor(nationalities, d.name),
       d.name && !isAiEntry(d) ? ratingFor?.(d.name) : undefined
     ),
   }));
