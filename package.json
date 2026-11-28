@@ -122,7 +122,6 @@
     "node": ">=24"
   },
   "dependencies": {
-    "@phosphor-icons/core": "^2.1.1",
     "@phosphor-icons/react": "^2.1.10",
     "@tmi.js/chat": "^0.8.0",
     "d3-dsv": "^3.0.2",
