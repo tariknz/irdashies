@@ -1,8 +1,8 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { loadAssetEnvironment } from './login';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadAssetEnvironment, login } from './login';
 
 describe('asset login environment', () => {
   let directory: string;
@@ -12,7 +12,36 @@ describe('asset login environment', () => {
   });
 
   afterEach(async () => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     await rm(directory, { recursive: true, force: true });
+  });
+
+  it('loads credentials before requesting an asset token', async () => {
+    const file = path.join(directory, 'credentials.env');
+    const credentials = {
+      IRACING_USERNAME: 'driver',
+      IRACING_PASSWORD: 'test-password',
+      APP_SECRET: 'test-secret',
+    };
+    await writeFile(
+      file,
+      Object.entries(credentials)
+        .map(([key, value]) => `${key}=${value}`)
+        .join('\n')
+    );
+    for (const key of Object.keys(credentials)) vi.stubEnv(key, undefined);
+    vi.stubEnv('DOTENV_PATH', file);
+    vi.spyOn(process, 'cwd').mockReturnValue(directory);
+    vi.stubGlobal('fetch', () => {
+      for (const [key, value] of Object.entries(credentials)) {
+        expect(process.env[key]).toBe(value);
+      }
+      return Response.json({ access_token: 'test-token', expires_in: 60 });
+    });
+
+    await expect(login()).resolves.toBe('test-token');
   });
 
   it.each(['DOTENV_PATH', 'DOTENV_CONFIG_PATH'])(
