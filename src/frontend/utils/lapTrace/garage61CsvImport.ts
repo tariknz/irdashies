@@ -1,4 +1,4 @@
-import { csvParse } from 'd3-dsv';
+import { csvParseRows } from 'd3-dsv';
 import type { LapTraceRecord } from '@irdashies/types';
 import { LAP_TRACE_SCHEMA_VERSION } from '@irdashies/types';
 import { SampleBuffer, normalisePct } from './lapSamples';
@@ -154,10 +154,13 @@ export function parseGarage61Csv(
   fileName: string,
   importedAt: number = Date.now()
 ): Garage61ParseResult {
-  const parsed = csvParse(csvText);
-  const columns = parsed.columns ?? [];
+  const parsed = csvParseRows(csvText);
+  const columns = parsed.shift() ?? [];
+  const column = Object.fromEntries(
+    columns.map((name, index) => [name, index])
+  );
   const missing = REQUIRED_HEADERS.filter(
-    (header) => !columns.includes(header)
+    (header) => !Object.hasOwn(column, header)
   );
   if (missing.length > 0) {
     return {
@@ -173,14 +176,14 @@ export function parseGarage61Csv(
   }
 
   const rows: Garage61Row[] = parsed.map((row) => ({
-    pct: normalisePct(Number(row.LapDistPct)),
-    throttle: Number(row.Throttle),
-    brake: Number(row.Brake),
-    speed: Number(row.Speed),
-    gear: Number(row.Gear),
-    absActive: row.ABSActive === 'true',
-    lat: Number(row.Lat),
-    lon: Number(row.Lon),
+    pct: normalisePct(Number(row[column.LapDistPct] ?? '')),
+    throttle: Number(row[column.Throttle] ?? ''),
+    brake: Number(row[column.Brake] ?? ''),
+    speed: Number(row[column.Speed] ?? ''),
+    gear: Number(row[column.Gear] ?? ''),
+    absActive: row[column.ABSActive] === 'true',
+    lat: Number(row[column.Lat] ?? ''),
+    lon: Number(row[column.Lon] ?? ''),
   }));
 
   // Pass 1: track length from GPS distance. Distance is summed between every
