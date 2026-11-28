@@ -1,4 +1,3 @@
-import { scaleLinear } from 'd3-scale';
 import { area, curveBasis, line } from 'd3-shape';
 import { getColor } from '@irdashies/utils/colors';
 
@@ -56,10 +55,12 @@ export class InputTraceDrawing {
   private indices: number[] = [];
   private writeIndex = 0;
   private values: number[] = [];
-  private readonly x = scaleLinear().range([0, TRACE_WIDTH]);
-  private readonly y = scaleLinear()
-    .domain([-0.05, 1.05])
-    .range([TRACE_HEIGHT, 0]);
+  private x(index: number) {
+    return (index / (this.indices.length - 1)) * TRACE_WIDTH;
+  }
+  private y(value: number) {
+    return (1 - (value + 0.05) / 1.1) * TRACE_HEIGHT;
+  }
   private readonly sampleIndex = (index: number) =>
     (this.writeIndex + index) % this.indices.length;
   private readonly brakeY = (index: number) =>
@@ -129,7 +130,6 @@ export class InputTraceDrawing {
     this.clutch = Array<number>(count).fill(0);
     this.steer = Array<number>(count).fill(0.5);
     this.indices = Array.from({ length: count }, (_, index) => index);
-    this.x.domain([0, count - 1]);
     this.writeIndex = 0;
     this.values = this.brake;
   }

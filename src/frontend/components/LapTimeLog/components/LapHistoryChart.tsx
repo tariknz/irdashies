@@ -1,5 +1,4 @@
 import { memo, useMemo } from 'react';
-import { scaleLinear, scalePoint } from 'd3-scale';
 import { curveMonotoneX, line } from 'd3-shape';
 import { formatTime } from '@irdashies/utils/time';
 import { getColor } from '@irdashies/utils/colors';
@@ -25,7 +24,13 @@ const isSameLapTime = (left?: number, right?: number) =>
   Math.abs(left - right) < 0.001;
 
 export const LapHistoryChart = memo(
-  ({ history, best, overall, alltime, foregroundOpacity }: LapHistoryChartProps) => {
+  ({
+    history,
+    best,
+    overall,
+    alltime,
+    foregroundOpacity,
+  }: LapHistoryChartProps) => {
     // chronological order: oldest lap on the left, newest on the right
     const laps = useMemo(
       () => [...history].sort((a, b) => a.lap - b.lap),
@@ -40,16 +45,18 @@ export const LapHistoryChart = memo(
       const max = Math.max(...times);
       const domainPad = (max - min) * 0.15 || 0.5;
 
-      const xScale = scalePoint<number>()
-        .domain(laps.map((_, i) => i) as unknown as number[])
-        .range([PADDING_X, WIDTH - PADDING_X]);
-
-      const yScale = scaleLinear()
-        .domain([min - domainPad, max + domainPad])
-        .range([HEIGHT - PADDING_Y, PADDING_Y]);
+      const xScale = (index: number) =>
+        laps.length === 1
+          ? WIDTH / 2
+          : PADDING_X + (index / (laps.length - 1)) * (WIDTH - 2 * PADDING_X);
+      const fastest = min - domainPad;
+      const slowest = max + domainPad;
+      const yScale = (time: number) =>
+        PADDING_Y +
+        ((slowest - time) / (slowest - fastest)) * (HEIGHT - 2 * PADDING_Y);
 
       const lapLine = line<LapEntry>()
-        .x((_, i) => xScale(i) ?? 0)
+        .x((_, i) => xScale(i))
         .y((d) => yScale(d.time))
         .curve(curveMonotoneX);
 
@@ -60,7 +67,7 @@ export const LapHistoryChart = memo(
         yScale,
         average,
         points: laps.map((entry, i) => ({
-          x: xScale(i) ?? 0,
+          x: xScale(i),
           y: yScale(entry.time),
           entry,
         })),
@@ -117,7 +124,13 @@ export const LapHistoryChart = memo(
             strokeWidth={1.5}
           />
           {chart.points.map(({ x, y, entry }) => (
-            <circle key={entry.lap} cx={x} cy={y} r={2.5} fill={pointColor(entry)} />
+            <circle
+              key={entry.lap}
+              cx={x}
+              cy={y}
+              r={2.5}
+              fill={pointColor(entry)}
+            />
           ))}
         </svg>
         <div className="flex justify-between text-[0.65em] text-zinc-400 tabular-nums px-1">
@@ -126,7 +139,8 @@ export const LapHistoryChart = memo(
           </span>
           <span className="text-sky-400">AVG {formatTime(chart.average)}</span>
           <span>
-            L{laps[laps.length - 1].lap} · {formatTime(laps[laps.length - 1].time)}
+            L{laps[laps.length - 1].lap} ·{' '}
+            {formatTime(laps[laps.length - 1].time)}
           </span>
         </div>
       </div>
