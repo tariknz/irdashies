@@ -1,5 +1,6 @@
 import { memo, useMemo } from 'react';
-import * as d3 from 'd3';
+import { scaleLinear, scalePoint } from 'd3-scale';
+import { curveMonotoneX, line } from 'd3-shape';
 import { formatTime } from '@irdashies/utils/time';
 import { getColor } from '@irdashies/utils/colors';
 import type { LapEntry } from '../demoData';
@@ -39,26 +40,23 @@ export const LapHistoryChart = memo(
       const max = Math.max(...times);
       const domainPad = (max - min) * 0.15 || 0.5;
 
-      const xScale = d3
-        .scalePoint<number>()
+      const xScale = scalePoint<number>()
         .domain(laps.map((_, i) => i) as unknown as number[])
         .range([PADDING_X, WIDTH - PADDING_X]);
 
-      const yScale = d3
-        .scaleLinear()
+      const yScale = scaleLinear()
         .domain([min - domainPad, max + domainPad])
         .range([HEIGHT - PADDING_Y, PADDING_Y]);
 
-      const line = d3
-        .line<LapEntry>()
+      const lapLine = line<LapEntry>()
         .x((_, i) => xScale(i) ?? 0)
         .y((d) => yScale(d.time))
-        .curve(d3.curveMonotoneX);
+        .curve(curveMonotoneX);
 
       const average = times.reduce((sum, t) => sum + t, 0) / times.length;
 
       return {
-        pathD: line(laps) ?? '',
+        pathD: lapLine(laps) ?? '',
         yScale,
         average,
         points: laps.map((entry, i) => ({

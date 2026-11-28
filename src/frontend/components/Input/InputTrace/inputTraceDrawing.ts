@@ -1,4 +1,5 @@
-import { area, curveBasis, line, scaleLinear } from 'd3';
+import { scaleLinear } from 'd3-scale';
+import { area, curveBasis, line } from 'd3-shape';
 import { getColor } from '@irdashies/utils/colors';
 
 export interface InputTraceInput {

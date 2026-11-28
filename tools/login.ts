@@ -1,7 +1,13 @@
 import fs from 'fs';
 import path from 'path';
-import 'dotenv/config';
+import { loadEnvFile } from 'node:process';
 import { maskSecret, type TokenData } from './auth';
+
+try {
+  loadEnvFile();
+} catch (error) {
+  if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+}
 
 export const login = async () => {
   const username = process.env.IRACING_USERNAME;
