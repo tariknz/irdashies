@@ -62,10 +62,8 @@ export interface DriverTagEntry {
 export interface DriverTagSettings {
   /** Array of user-created tag groups */
   groups: TagGroup[];
-  /** Driver tag entries (preferred over legacy mapping) */
+  /** Driver tag entries */
   entries?: DriverTagEntry[];
-  /** @deprecated Use entries instead */
-  mapping: Record<string, string>;
   /** Display config for the tag */
   display: {
     enabled: boolean;
@@ -117,8 +115,10 @@ export interface GeneralSettingsType {
   startMinimized?: boolean;
   closeToTray?: boolean;
   /**
-   * Left on older profiles. The app simulator preference lives in config.json;
-   * loading a profile must not copy this field over it.
+   * Which simulator to read telemetry from. 'auto' picks whichever available
+   * simulator is publishing, and defaults to 'auto' when unset. A `--sim=`
+   * argument or IRDASHIES_SIM overrides it. A simulator this build cannot talk
+   * to falls back to 'auto' rather than leaving the app with no source.
    */
   simulator?: SimulatorPreference;
   compactMode?: 'off' | 'compact' | 'ultra';
@@ -135,7 +135,7 @@ export interface GeneralSettingsType {
     pixelDistances?: boolean;
     snapToGrid?: boolean;
   };
-  /** Driver tag groups and mappings for overlays */
+  /** Driver tag groups and assignments for overlays */
   driverTagSettings?: DriverTagSettings;
 }
 

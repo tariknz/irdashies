@@ -5,7 +5,10 @@ import { getWidgetDefaultConfig } from '@irdashies/types';
 import { mountFixture } from '../../../testing/renderWithFixture';
 import type { ReplayFixture } from '../../../testing/replayFixture';
 import roadAmerica from '../../../../test-data/fixtures/multiclass-road-america.json';
-import { useDriverStandings } from './useDriverStandings';
+import {
+  useDriverStandings,
+  useDriverStandingsWithExcluded,
+} from './useDriverStandings';
 import { useDriverLivePositions } from './useDriverLivePositions';
 
 const fixture = roadAmerica as unknown as ReplayFixture;
@@ -19,6 +22,171 @@ const config = (
 
 const flatten = <T,>(grouped: [string, T[]][]): T[] =>
   grouped.flatMap(([, drivers]) => drivers);
+
+it.each([
+  {
+    pct: 0.53,
+    livePositions: true,
+    displayMode: 'time' as const,
+    expected: 97,
+  },
+  {
+    pct: 0.53,
+    livePositions: true,
+    displayMode: 'laps' as const,
+    expected: 97,
+  },
+  {
+    pct: 0.49,
+    livePositions: true,
+    displayMode: 'time' as const,
+    expected: 101,
+  },
+  {
+    pct: 0.49,
+    livePositions: true,
+    displayMode: 'laps' as const,
+    expected: { value: undefined, laps: -1 },
+  },
+  {
+    pct: 0.49,
+    livePositions: false,
+    displayMode: 'time' as const,
+    expected: 97,
+  },
+])(
+  'assembles the P10/P11 interval with P11 at $pct, display $displayMode and live positions $livePositions',
+  ({ pct, livePositions, displayMode, expected }) => {
+    const drivers = Array.from({ length: 11 }, (_, i) => ({
+      CarIdx: i,
+      UserName: `Driver ${i}`,
+      CarNumber: `${i + 1}`,
+      CarClassID: 1,
+      CarClassShortName: 'GT3',
+      CarClassEstLapTime: 100,
+    }));
+    const pcts = drivers.map((_, i) => (i === 10 ? pct : 0.8 - i / 30));
+    const laps = drivers.map((_, i) => (i === 10 ? 9 : 10));
+    const capture: ReplayFixture = {
+      ...fixture,
+      driverInfo: { DriverCarIdx: '9', PaceCarIdx: '-1' },
+      drivers,
+      sessions: [
+        {
+          SessionNum: 0,
+          SessionType: 'Race',
+          ResultsPositions: drivers.map((_, i) => ({
+            CarIdx: i,
+            Position: i + 1,
+            ClassPosition: i,
+            LapsComplete: laps[i] - 1,
+            FastestTime: 100,
+            LastTime: 100,
+          })),
+        },
+      ],
+      frames: [
+        {
+          SessionTime: 1000,
+          SessionNum: 0,
+          SessionState: 4,
+          CamCarIdx: 9,
+          CarIdxLap: laps,
+          CarIdxLapCompleted: laps.map((lap) => lap - 1),
+          CarIdxLapDistPct: pcts,
+          CarIdxEstTime: pcts.map((pct) => pct * 100),
+          CarIdxF2Time: drivers.map((_, i) => (i === 10 ? 127 : (i * 30) / 9)),
+          CarIdxClass: drivers.map(() => 1),
+          CarIdxTrackSurface: drivers.map(() => 3),
+          CarIdxOnPitRoad: drivers.map(() => false),
+        },
+      ],
+    };
+    const harness = mountFixture(capture);
+    const { result } = renderHook(
+      () =>
+        useDriverStandings(
+          config({
+            gap: { enabled: false },
+            interval: { enabled: true, displayMode },
+          }),
+          { showAll: true, livePositions }
+        ),
+      { wrapper: harness.wrapper }
+    );
+    const rows = flatten(result.current);
+    expect(rows.find((driver) => driver.carIdx === 9)?.classPosition).toBe(10);
+    expect(rows.find((driver) => driver.carIdx === 10)?.classPosition).toBe(11);
+    const interval = rows.find((driver) => driver.carIdx === 10)?.interval;
+    if (typeof expected === 'number') expect(interval).toBeCloseTo(expected, 3);
+    else expect(interval).toEqual(expected);
+  }
+);
+
+it('keeps the grid interval while the race has no live order yet', () => {
+  const drivers = Array.from({ length: 11 }, (_, i) => ({
+    CarIdx: i,
+    UserName: `Driver ${i}`,
+    CarNumber: `${i + 1}`,
+    CarClassID: 1,
+    CarClassShortName: 'GT3',
+    CarClassEstLapTime: 100,
+  }));
+  const pcts = drivers.map((_, i) => 0.6 - i / 400);
+  const staleLaps = drivers.map((_, i) => (i === 9 ? 4 : 0));
+  const capture: ReplayFixture = {
+    ...fixture,
+    driverInfo: { DriverCarIdx: '9', PaceCarIdx: '-1' },
+    drivers,
+    sessions: [
+      {
+        SessionNum: 0,
+        SessionType: 'Race',
+        ResultsPositions: drivers.map((_, i) => ({
+          CarIdx: i,
+          Position: i + 1,
+          ClassPosition: i,
+          LapsComplete: 0,
+          FastestTime: -1,
+          LastTime: -1,
+        })),
+      },
+    ],
+    frames: [
+      {
+        SessionTime: 1000,
+        SessionNum: 0,
+        SessionState: 3,
+        CamCarIdx: 9,
+        CarIdxLap: staleLaps,
+        CarIdxLapCompleted: drivers.map(() => -1),
+        CarIdxLapDistPct: pcts,
+        CarIdxEstTime: pcts.map((pct) => pct * 100),
+        CarIdxF2Time: drivers.map(() => 0),
+        CarIdxClass: drivers.map(() => 1),
+        CarIdxTrackSurface: drivers.map(() => 3),
+        CarIdxOnPitRoad: drivers.map(() => false),
+      },
+    ],
+  };
+  const harness = mountFixture(capture);
+  const { result } = renderHook(
+    () =>
+      useDriverStandings(
+        config({
+          gap: { enabled: true },
+          interval: { enabled: true, displayMode: 'time' },
+        }),
+        { showAll: true, livePositions: true }
+      ),
+    { wrapper: harness.wrapper }
+  );
+  const interval = flatten(result.current).find(
+    (driver) => driver.carIdx === 10
+  )?.interval;
+  expect(interval).toBeTypeOf('number');
+  expect(interval).toBeLessThan(5);
+});
 
 /**
  * The standings assembly behind the Standings widget and Gantry. It groups by
@@ -229,7 +397,7 @@ describe('class standings over a real multiclass field', () => {
     expect(player.some((d) => (d.gap?.value ?? 0) > 0)).toBe(true);
   });
 
-  it('records player gap work through the existing performance bridge', () => {
+  it('records player gaps and intervals through the performance bridge', () => {
     const previous = window.rendererPerfBridge;
     const recordMeasure = vi.fn();
     window.rendererPerfBridge = { recordMeasure };
@@ -237,13 +405,20 @@ describe('class standings over a real multiclass field', () => {
       renderHook(
         () =>
           useDriverStandings(
-            config({ gap: { enabled: true, reference: 'player' } }),
-            { showAll: true }
+            config({
+              gap: { enabled: true, reference: 'player' },
+              interval: { enabled: true },
+            }),
+            { showAll: true, livePositions: true }
           ),
         { wrapper: harness.wrapper }
       );
       expect(recordMeasure).toHaveBeenCalledWith(
         'standingsPlayerGaps',
+        expect.any(Number)
+      );
+      expect(recordMeasure).toHaveBeenCalledWith(
+        'standingsIntervals',
         expect.any(Number)
       );
     } finally {
@@ -333,5 +508,186 @@ describe('class standings over a real multiclass field', () => {
 
     const carIdxs = flatten(result.current).map((d) => d.carIdx);
     expect(carIdxs).not.toContain(paceCarIdx);
+  });
+});
+
+describe('excluded cars over a real multiclass field', () => {
+  let harness: ReturnType<typeof mountFixture>;
+  const gapConfig = () =>
+    config({ gap: { enabled: true }, interval: { enabled: true } });
+
+  beforeEach(() => {
+    harness = mountFixture(fixture);
+  });
+
+  const leaders = () => {
+    const { result } = renderHook(
+      () => useDriverStandings(gapConfig(), { showAll: true }),
+      { wrapper: harness.wrapper }
+    );
+    return result.current;
+  };
+
+  it('gives identical output with no set or an empty one', () => {
+    const { result } = renderHook(
+      () => ({
+        none: useDriverStandings(gapConfig(), { showAll: true }),
+        empty: useDriverStandings(gapConfig(), {
+          showAll: true,
+          excludedCarIdxs: new Set<number>(),
+        }),
+      }),
+      { wrapper: harness.wrapper }
+    );
+    expect(result.current.empty).toEqual(result.current.none);
+  });
+
+  it('drops the excluded car and renumbers the field behind it', () => {
+    const before = flatten(leaders());
+    const overallLeader = before.find((d) => d.position === 1);
+    expect(overallLeader).toBeTruthy();
+    const excluded = new Set([overallLeader?.carIdx ?? -1]);
+
+    const { result } = renderHook(
+      () =>
+        useDriverStandingsWithExcluded(gapConfig(), {
+          showAll: true,
+          excludedCarIdxs: excluded,
+        }),
+      { wrapper: harness.wrapper }
+    );
+
+    const after = flatten(result.current.groups);
+    expect(after.map((d) => d.carIdx)).not.toContain(overallLeader?.carIdx);
+    expect(after.length).toBe(before.length - 1);
+
+    const ranked = after
+      .map((d) => d.position)
+      .filter((p): p is number => typeof p === 'number')
+      .sort((a, b) => a - b);
+    expect(ranked).toEqual(ranked.map((_, i) => i + 1));
+
+    const leaderClass = result.current.groups.find(([classId]) =>
+      before.some(
+        (d) =>
+          d.carIdx === overallLeader?.carIdx &&
+          String(d.carClass.id) === classId
+      )
+    );
+    const classPositions = (leaderClass?.[1] ?? [])
+      .map((d) => d.classPosition)
+      .filter((p): p is number => typeof p === 'number');
+    expect(classPositions).toEqual(classPositions.map((_, i) => i + 1));
+
+    expect(result.current.excluded.map((d) => d.carIdx)).toEqual([
+      overallLeader?.carIdx,
+    ]);
+    const [safetyCar] = result.current.excluded;
+    expect(safetyCar.position).toBeUndefined();
+    expect(safetyCar.classPosition).toBeUndefined();
+    expect(safetyCar.gap).toBeUndefined();
+    expect(safetyCar.interval).toBeUndefined();
+  });
+
+  it('measures gaps to the first real competitor', () => {
+    const before = leaders();
+    const [classId, classRows] =
+      before.find(([, rows]) => rows.length > 2) ?? before[0];
+    const classLeader = classRows[0];
+    const excluded = new Set([classLeader.carIdx]);
+
+    const { result } = renderHook(
+      () =>
+        useDriverStandings(gapConfig(), {
+          showAll: true,
+          excludedCarIdxs: excluded,
+        }),
+      { wrapper: harness.wrapper }
+    );
+
+    const rows = result.current.find(([id]) => id === classId)?.[1] ?? [];
+    expect(rows[0].carIdx).toBe(classRows[1].carIdx);
+    expect(rows[0].classPosition).toBe(1);
+    expect(rows[0].gap?.value).toBeUndefined();
+    expect(classRows[1].gap?.value).toBeDefined();
+  });
+
+  it('works out places gained against a renumbered grid', () => {
+    const before = leaders();
+    const { result: withChange } = renderHook(
+      () =>
+        useDriverStandings(config({ positionChange: { enabled: true } }), {
+          showAll: true,
+        }),
+      { wrapper: harness.wrapper }
+    );
+    const changed = flatten(withChange.current);
+    const [classId, classRows] =
+      before.find(([, rows]) => rows.length > 2) ?? before[0];
+    const excluded = new Set([classRows[0].carIdx]);
+
+    const { result } = renderHook(
+      () =>
+        useDriverStandings(config({ positionChange: { enabled: true } }), {
+          showAll: true,
+          excludedCarIdxs: excluded,
+        }),
+      { wrapper: harness.wrapper }
+    );
+
+    const rows = result.current.find(([id]) => id === classId)?.[1] ?? [];
+    for (const row of rows) {
+      const original = changed.find((d) => d.carIdx === row.carIdx);
+      if (
+        row.positionChange === undefined ||
+        original?.positionChange === undefined ||
+        original.classPosition === undefined ||
+        row.classPosition === undefined
+      )
+        continue;
+      const gridBefore = original.classPosition + original.positionChange;
+      const gridAfter = row.classPosition + row.positionChange;
+      expect(gridBefore - gridAfter).toBeGreaterThanOrEqual(0);
+      expect(gridBefore - gridAfter).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('marks no row as focus when the focus car is excluded', () => {
+    const { result } = renderHook(
+      () =>
+        useDriverStandingsWithExcluded(gapConfig(), {
+          showAll: true,
+          excludedCarIdxs: new Set([harness.focusCarIdx]),
+        }),
+      { wrapper: harness.wrapper }
+    );
+    expect(flatten(result.current.groups).some((d) => d.isPlayer)).toBe(false);
+    expect(result.current.excluded[0]?.carIdx).toBe(harness.focusCarIdx);
+  });
+
+  it('re-ranks live class positions around the excluded car', () => {
+    const { result: live } = renderHook(
+      () =>
+        useDriverStandings(gapConfig(), { showAll: true, livePositions: true }),
+      { wrapper: harness.wrapper }
+    );
+    const [classId, classRows] =
+      live.current.find(([, rows]) => rows.length > 2) ?? live.current[0];
+    const excluded = new Set([classRows[1].carIdx]);
+
+    const { result } = renderHook(
+      () =>
+        useDriverStandings(gapConfig(), {
+          showAll: true,
+          livePositions: true,
+          excludedCarIdxs: excluded,
+        }),
+      { wrapper: harness.wrapper }
+    );
+    const rows = result.current.find(([id]) => id === classId)?.[1] ?? [];
+    expect(rows.map((d) => d.classPosition)).toEqual(rows.map((_, i) => i + 1));
+    expect(rows.map((d) => d.carIdx)).toEqual(
+      classRows.filter((d) => !excluded.has(d.carIdx)).map((d) => d.carIdx)
+    );
   });
 });

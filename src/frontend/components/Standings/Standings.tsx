@@ -1,4 +1,5 @@
 import { Fragment, useMemo } from 'react';
+import { shallow } from 'zustand/shallow';
 import { DriverClassHeader } from './components/DriverClassHeader/DriverClassHeader';
 import { DriverInfoRow } from './components/DriverInfoRow/DriverInfoRow';
 import { SessionBar } from './components/SessionBar/SessionBar';
@@ -24,7 +25,8 @@ import {
   useCarIdxRollingAvgLapTime,
   usePitStopDuration,
   usePitLaneStore,
-  useFirstObservedLap,
+  standingsSelectors,
+  useStandingsSelector,
   useActiveSimulator,
 } from '@irdashies/context';
 import {
@@ -134,6 +136,7 @@ export const getOrderedColumns = (
 };
 
 const isEmptyList = (value: readonly unknown[]) => value.length === 0;
+const EMPTY_OBSERVED_LAPS: readonly (number | undefined)[] = [];
 const isEmptyRecord = (value: object | undefined) =>
   !value || Object.keys(value).length === 0;
 const isEmptyMap = (value: ReadonlyMap<unknown, unknown>) => value.size === 0;
@@ -212,7 +215,12 @@ export const Standings = () => {
   );
 
   const pitStopDurations = useHeld(usePitStopDuration(), isEmptyList);
-  const firstObservedLaps = useHeld(useFirstObservedLap(), isEmptyList);
+  const firstObservedLaps = useHeld(
+    useStandingsSelector(standingsSelectors.firstObservedLap, {
+      equality: shallow,
+    }) ?? EMPTY_OBSERVED_LAPS,
+    isEmptyList
+  );
   const pitExitPct = useHeld(
     usePitLaneStore((s) => s.pitExitPct),
     isUnset
@@ -232,7 +240,6 @@ export const Standings = () => {
     settings?.driverStandings?.topDriverDivider ?? 'none';
   const numTopDrivers = settings?.driverStandings?.numTopDrivers ?? 0;
 
-  // Check if this is a team racing session
   const isTeamRacing = useHeld(useWeekendInfoTeamRacing(), isUnset);
   const trackLimitsMax = useTrackLimitsMax();
 
@@ -247,8 +254,9 @@ export const Standings = () => {
   const hasDriverRatings = simulatorHasDriverRatings(simulator);
   const hiddenColumns = useMemo<ReadonlySet<string>>(
     () =>
-      // Per column: both sims fill `badge` and `iratingChange` (iRating or
-      // approximate LMU DR gain); `lmuBadge` is LMU-only.
+      // Per column: both sims fill `badge` -- an iRacing licence or an LMU
+      // rank pair -- while iratingChange is iRacing's alone and lmuBadge is
+      // LMU's. One flag per simulator could not say that, and hid LMU's ranks.
       hiddenRatingColumns(simulator),
     [simulator]
   );
@@ -275,7 +283,6 @@ export const Standings = () => {
     ]
   );
 
-  // Determine table border spacing based on compact mode
   const isCompact =
     generalSettings?.compactMode === 'compact' ||
     generalSettings?.compactMode === 'ultra';
@@ -285,7 +292,6 @@ export const Standings = () => {
 
   if (!isSessionVisible) return <></>;
 
-  // Show only when on track setting
   if (settings?.showOnlyWhenOnTrack && !isDriving) {
     return <></>;
   }
@@ -426,9 +432,6 @@ export const Standings = () => {
                           position={result.classPosition}
                           lap={result.lastLap}
                           iratingChangeValue={result.iratingChange}
-                          ratingChangeSuffix={
-                            simulator === 'lmu' ? '%' : undefined
-                          }
                           positionChange={result.positionChange}
                           lastTime={
                             settings?.lastTime?.enabled

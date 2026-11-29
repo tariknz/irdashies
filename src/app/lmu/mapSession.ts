@@ -19,6 +19,7 @@ import { lmuCarNumber, lmuCarNumberRaw, lmuTeamName } from './entryName';
 import { lmuDriverTires } from './tireCompound';
 import { lmuSessionUniqueId, type LmuSessionIdentity } from './sessionIdentity';
 import { lmuShiftPointRpm } from './shiftPoints';
+import { lmuNationalityFor } from './nationalityWatch';
 
 /**
  * LMU's pit and rolling-start speed limit, km/h.
@@ -293,14 +294,12 @@ function resolveLmuFuelCapacityLtr(
  * the standings and the relative cannot disagree about who is ahead.
  */
 function buildLmuResults(raw: Raw, isRace: boolean): SessionResults[] {
-  const contenders = raw.drivers.filter(
-    (d) => isRace || (d.bestLapTime ?? 0) > 0
-  );
+  const contenders = raw.drivers.filter((d) => isRace || (d.place ?? 0) > 0);
 
   const ordered = [...contenders].sort((a, b) =>
     compareLmuOrder(
-      lmuOrderingKey(isRace, a.place, a.bestLapTime),
-      lmuOrderingKey(isRace, b.place, b.bestLapTime),
+      lmuOrderingKey(a.place),
+      lmuOrderingKey(b.place),
       a.id,
       b.id
     )
@@ -387,19 +386,7 @@ export function mapLmuSession(
 
   // Keyed by the name the sim reports, which is the only handle
   // /rest/multiplayer/teams gives us. Absent outside multiplayer.
-  // Case-insensitive: the teams payload and scoring do not always agree on
-  // capitalisation, and a miss leaves that driver without a flag.
-  const nationalityByLower = (() => {
-    const codes = rest?.nationalities;
-    if (!codes) return undefined;
-    const map = new Map<string, string>();
-    for (const [name, code] of Object.entries(codes)) {
-      map.set(name.toLowerCase(), code);
-    }
-    return map;
-  })();
-  const nationalityFor = (name: string): string | undefined =>
-    nationalityByLower?.get(name.toLowerCase());
+  const nationalities = rest?.nationalities;
   // Keyed by CarIdx, from /rest/watch/standings. Absent until that endpoint
   // has answered, which is what the entry-name parse below covers.
   const teamNames = rest?.teamNames;
@@ -522,7 +509,7 @@ export function mapLmuSession(
     // `control === 1` only: an entry whose control the sim did not report
     // stays eligible rather than silently losing its rank.
     LmuRating: mergeRating(
-      nationalityFor(d.name),
+      lmuNationalityFor(nationalities, d.name),
       d.name && !isAiEntry(d) ? ratingFor?.(d.name) : undefined
     ),
   }));

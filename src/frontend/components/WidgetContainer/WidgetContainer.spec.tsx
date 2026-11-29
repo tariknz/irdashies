@@ -189,11 +189,51 @@ describe('WidgetContainer center line', () => {
     dragTo(310);
     release();
 
-    expect(recordMeasure).toHaveBeenCalledTimes(2);
-    expect(recordMeasure).toHaveBeenCalledWith(
-      'widgetDrag',
-      expect.any(Number)
+    const dragMeasures = recordMeasure.mock.calls.filter(
+      ([name]) => name === 'widgetDrag'
     );
+    expect(dragMeasures).toHaveLength(2);
+    expect(dragMeasures[0]).toEqual(['widgetDrag', expect.any(Number)]);
+  });
+
+  it('saves the last drag once and accepts subsequent external layout changes', () => {
+    vi.useFakeTimers();
+    try {
+      const save = vi.fn();
+      const widgetAt = (x: number) => (
+        <WidgetContainer
+          widget={{
+            id: 'standings',
+            enabled: true,
+            layout: { x, y: 40, width: 400, height: 300 },
+          }}
+          editMode
+          zIndex={1}
+          onLayoutChange={save}
+        >
+          Standings content
+        </WidgetContainer>
+      );
+      const view = render(widgetAt(100));
+      grab();
+      dragTo(10);
+      dragTo(75);
+      expect(save).not.toHaveBeenCalled();
+      release();
+      expect(save).toHaveBeenCalledExactlyOnceWith('standings', {
+        x: 175,
+        y: 40,
+        width: 400,
+        height: 300,
+      });
+      vi.advanceTimersByTime(1000);
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(position()).toBe('translate(175px, 40px)');
+      view.rerender(widgetAt(25));
+      expect(position()).toBe('translate(25px, 40px)');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('saves a dragged position in whole pixels', () => {

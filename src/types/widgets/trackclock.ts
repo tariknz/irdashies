@@ -2,6 +2,7 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'trackclock',
+  simulators: ['iracing'],
   name: 'Track Clock',
   category: 'Session & Weather',
   enabled: false,

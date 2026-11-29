@@ -74,6 +74,7 @@ export interface ProcessorDefinition<K extends ProcessorChannel> {
   readonly channel: K;
   readonly dependencies?: readonly ProcessorChannel[];
   readonly retainWhenInactive?: boolean;
+  readonly processWhileUnsubscribed?: boolean;
   /**
    * Keep processing frames while every subscribed window is hidden. Demand then
    * follows registered subscriptions instead of visible ones, so state built up
@@ -223,6 +224,7 @@ export class ProcessorHost {
   private readonly states: readonly RuntimeState[];
   private readonly statesByChannel = new Map<ProcessorChannel, RuntimeState>();
   private readonly directDemand = new Set<ProcessorChannel>();
+  private readonly forceDemand: boolean;
   private activeDemand = new Set<ProcessorChannel>();
   /** Last visible subscriber count per channel, to spot a window being shown. */
   private readonly activeCounts = new Map<ProcessorChannel, number>();
@@ -242,6 +244,7 @@ export class ProcessorHost {
     this.aggregateReplay = options.aggregateReplay ?? false;
     this.frameClock = options.frameClock ?? iracingFrameClock;
     this.logError = options.logError ?? (() => undefined);
+    this.forceDemand = process.env.PERF_FORCE_PROCESSOR_DEMAND === '1';
 
     const definitions = this.sortDefinitions(options.definitions);
     this.states = definitions.map((definition) => ({
@@ -254,7 +257,10 @@ export class ProcessorHost {
       const activeCount = this.bus.subscriberCount(channel);
       this.activeCounts.set(channel, activeCount);
       const registeredCount = this.bus.registeredSubscriberCount(channel);
-      if (hasDirectDemand(state.definition, activeCount, registeredCount)) {
+      if (
+        this.forceDemand ||
+        hasDirectDemand(state.definition, activeCount, registeredCount)
+      ) {
         this.directDemand.add(channel);
       }
     }
@@ -267,7 +273,10 @@ export class ProcessorHost {
           if (!state) return;
           const wasVisible = (this.activeCounts.get(processorChannel) ?? 0) > 0;
           this.activeCounts.set(processorChannel, activeCount);
-          if (hasDirectDemand(state.definition, activeCount, registeredCount)) {
+          if (
+            this.forceDemand ||
+            hasDirectDemand(state.definition, activeCount, registeredCount)
+          ) {
             this.directDemand.add(processorChannel);
           } else {
             this.directDemand.delete(processorChannel);
@@ -284,13 +293,7 @@ export class ProcessorHost {
 
     if (options.lifecycle) {
       this.disconnects.push(
-        options.lifecycle.onEnter(({ replay }) => {
-          this.sourceReplay = replay;
-          this.dispatchLifecycle({
-            type: 'enter',
-            replay: replay && !this.aggregateReplay,
-          });
-        }),
+        options.lifecycle.onEnter(({ replay }) => this.enterSession(replay)),
         options.lifecycle.onSessionNumChange(() =>
           this.dispatchLifecycle({ type: 'sessionNumChange' })
         ),
@@ -307,6 +310,15 @@ export class ProcessorHost {
       const state = this.statesByChannel.get(channel);
       if (state?.processor) this.publishIfChanged(state, true);
     }
+  }
+
+  enterSession(replay: boolean): void {
+    if (this.disposed) return;
+    this.sourceReplay = replay;
+    this.dispatchLifecycle({
+      type: 'enter',
+      replay: replay && !this.aggregateReplay,
+    });
   }
 
   onSession(session: Session): void {
@@ -371,8 +383,9 @@ export class ProcessorHost {
     this.sourceReplay = undefined;
   }
 
-  private reconcileDemand(): void {
+  private reconcileDemand(keepUnsubscribed = true): void {
     if (this.disposed) return;
+    const previousDemand = this.activeDemand;
     const desired = new Set<ProcessorChannel>();
     const include = (channel: ProcessorChannel): void => {
       if (desired.has(channel)) return;
@@ -383,12 +396,24 @@ export class ProcessorHost {
       }
     };
     for (const channel of this.directDemand) include(channel);
+    for (const { definition, processor } of this.states) {
+      if (
+        keepUnsubscribed &&
+        processor &&
+        definition.processWhileUnsubscribed
+      ) {
+        include(definition.channel);
+      }
+    }
     this.activeDemand = desired;
 
     for (const state of [...this.states].reverse()) {
       if (state.processor && !desired.has(state.definition.channel)) {
-        if (state.definition.retainWhenInactive) this.suspend(state);
-        else this.deactivate(state);
+        if (state.definition.retainWhenInactive) {
+          if (previousDemand.has(state.definition.channel)) this.suspend(state);
+        } else {
+          this.deactivate(state);
+        }
       }
     }
     for (const state of this.states) {
@@ -443,9 +468,7 @@ export class ProcessorHost {
   }
 
   private suspend(state: RuntimeState): void {
-    const pausable = state.processor as
-      (TelemetryProcessor<unknown> & { pause?: () => void }) | undefined;
-    this.runSafely(state, 'suspend', () => pausable?.pause?.());
+    this.runSafely(state, 'suspend', () => state.processor?.pause?.());
     state.tickSchedule = {};
     state.lastPublishedToken = undefined;
     this.bus.clearSnapshot(state.definition.channel);
@@ -468,6 +491,7 @@ export class ProcessorHost {
       state.tickSchedule = {};
       if (succeeded) this.publishIfChanged(state);
     }
+    if (event.type === 'disconnect') this.reconcileDemand(false);
   }
 
   private publishIfChanged(state: RuntimeState, force = false): void {

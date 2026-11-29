@@ -6,7 +6,6 @@ import type { FuelLapData } from '@irdashies/types';
 import logger from '../logger';
 
 export const setupFuelCalculatorBridge = () => {
-  // Initialize Fuel Database
   const fuelDb = new FuelDatabase();
 
   ipcMain.handle(

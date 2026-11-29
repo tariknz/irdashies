@@ -4,8 +4,9 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'gantry',
+  simulators: ['iracing', 'lmu'],
   name: 'The Gantry',
-  category: 'Broadcast & Streaming',
+  category: 'Pitwall',
   menuLabel: 'Gantry',
   enabled: false,
   usesLapHistory: true,

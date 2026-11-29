@@ -6,6 +6,7 @@ import {
   emptyCarTracker,
   eventFromIncident,
   flagKind,
+  withClassBestOf,
 } from './eventDetection';
 import type { Standings } from '@irdashies/domain';
 
@@ -108,6 +109,24 @@ describe('flagKind finish flags', () => {
   });
 });
 
+describe('withClassBestOf', () => {
+  it('rebuilds each class best from the given field and keeps the cars', () => {
+    const tracker = emptyCarTracker();
+    tracker.classBest.set(1, 90);
+    tracker.cars.set(4, { onPitRoad: true, repair: false, dnf: false });
+    const field = [
+      { carIdx: 4, fastestTime: 95, carClass: { id: 1 } },
+      { carIdx: 5, fastestTime: 93, carClass: { id: 1 } },
+      { carIdx: 6, fastestTime: 0, carClass: { id: 2 } },
+    ] as Standings[];
+
+    const next = withClassBestOf(tracker, field);
+
+    expect([...next.classBest]).toEqual([[1, 93]]);
+    expect(next.cars).toBe(tracker.cars);
+  });
+});
+
 describe('carEvents', () => {
   const car = (over: Partial<Standings> = {}) =>
     ({
@@ -171,5 +190,23 @@ describe('carEvents', () => {
       [{ repair: true, dnf: true }],
     ]);
     expect(kinds).toEqual([[], ['meatball'], ['disqualified'], []]);
+  });
+
+  it('does not report a DNF finish as a disqualification', () => {
+    const { kinds } = run([
+      [{}],
+      [{ dnf: true, finishState: 'DNF' }],
+      [{ dnf: true, finishState: 'DNF' }],
+    ]);
+    expect(kinds).toEqual([[], [], []]);
+  });
+
+  it('reports a DQ finish state as a disqualification', () => {
+    const { kinds } = run([
+      [{}],
+      [{ dnf: true, finishState: 'DQ' }],
+      [{ dnf: true, finishState: 'DQ' }],
+    ]);
+    expect(kinds).toEqual([[], ['disqualified'], []]);
   });
 });

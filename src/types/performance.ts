@@ -35,10 +35,12 @@ export interface RendererPerfSample {
   inputTraceFrameMs?: NumericSampleStats;
   radarFrameMs?: NumericSampleStats;
   standingsPlayerGapsMs?: NumericSampleStats;
+  standingsIntervalsMs?: NumericSampleStats;
   standingsFinalTimingMs?: NumericSampleStats;
   lapTraceFrameMs?: NumericSampleStats;
   lapTraceBrakeCueMs?: NumericSampleStats;
   widgetDragMs?: NumericSampleStats;
+  widgetRenderMs?: NumericSampleStats;
   telemetryWakeups?: number;
   channelWakeups?: number;
   framesOver25Ms: number;
@@ -53,10 +55,12 @@ export const RENDERER_PERF_MEASURE_NAMES = [
   'inputTraceFrame',
   'radarFrame',
   'standingsPlayerGaps',
+  'standingsIntervals',
   'standingsFinalTiming',
   'lapTraceFrame',
   'lapTraceBrakeCue',
   'widgetDrag',
+  'widgetRender',
 ] as const;
 
 export type RendererPerfMeasureName =

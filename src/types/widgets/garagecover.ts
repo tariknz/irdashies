@@ -2,8 +2,9 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'garagecover',
+  simulators: ['iracing', 'lmu'],
   name: 'Garage Cover',
-  category: 'Broadcast & Streaming',
+  category: 'Streaming',
   enabled: false,
   layout: {
     x: 50,

@@ -1,0 +1,42 @@
+import * as fsp from 'node:fs/promises';
+import path from 'node:path';
+import logger from '../logger';
+import { writeFileAtomically } from './atomicFile';
+
+export function openCachedJsonFile<T>(
+  filePath: string,
+  empty: T,
+  decode: (value: unknown) => T
+) {
+  let value = empty;
+  const ready = fsp
+    .readFile(filePath, 'utf8')
+    .then((text) => {
+      value = decode(JSON.parse(text));
+    })
+    .catch((error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        logger.warn(
+          'Failed to load saved data',
+          path.basename(filePath),
+          (error as NodeJS.ErrnoException).code ?? 'Invalid data'
+        );
+      }
+    });
+  let pending = ready;
+  return {
+    ready,
+    get: () => value,
+    flush: () => pending,
+    update(change: (current: T) => T) {
+      const save = pending.then(async () => {
+        const next = change(value);
+        if (next === value) return;
+        await writeFileAtomically(filePath, JSON.stringify(next));
+        value = next;
+      });
+      pending = save.catch(() => undefined);
+      return save;
+    },
+  };
+}

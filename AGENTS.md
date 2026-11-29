@@ -178,6 +178,8 @@ Widgets register themselves. `WIDGET_MAP` (`WidgetIndex.tsx`), the settings menu
 export default defineWidgetManifest({
   id: 'mywidget',
   name: 'My Widget',
+  category: 'Lap Timing',
+  simulators: ['iracing', 'lmu'],
   enabled: false,
   layout: { x: 0, y: 0, width: 300, height: 100 },
   config: { background: { opacity: 80 } },

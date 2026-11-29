@@ -189,7 +189,6 @@ export const Weather = () => {
     }
   };
 
-  // Hide if showOnlyWhenOnTrack is enabled and player is not on track
   if (settings?.showOnlyWhenOnTrack && !isOnTrack) {
     return null;
   }

@@ -4,7 +4,8 @@ import type {
   LogLevel,
   PitLaneBridge,
   PitLaneTrackData,
-  TrackNotesBridge,
+  ProfileSwitchBridge,
+  ProfileTransition,
 } from '@irdashies/types';
 import { defineBridge } from './bridge/defineBridge';
 
@@ -50,19 +51,18 @@ export function exposeInMainWorld() {
     },
   });
 
-  contextBridge.exposeInMainWorld('profileSwitch', {
-    onTransition: (
-      cb: (data: {
-        hidden: boolean;
-        name: string;
-        showBanner?: boolean;
-      }) => void
-    ) => {
+  let pendingTransition: ProfileTransition | undefined;
+  ipcRenderer.on('profileTransition', (_event, data: ProfileTransition) => {
+    pendingTransition = data.hidden ? data : undefined;
+  });
+  defineBridge<ProfileSwitchBridge>('profileSwitch', {
+    onTransition: (cb) => {
       const listener = (
         _: Electron.IpcRendererEvent,
-        data: { hidden: boolean; name: string; showBanner?: boolean }
+        data: ProfileTransition
       ) => cb(data);
       ipcRenderer.on('profileTransition', listener);
+      if (pendingTransition) cb(pendingTransition);
       return () => ipcRenderer.removeListener('profileTransition', listener);
     },
   });
@@ -92,10 +92,4 @@ export function exposeInMainWorld() {
   };
 
   defineBridge<PitLaneBridge>('pitLaneBridge', pitLaneBridge);
-
-  const trackNotesBridge: TrackNotesBridge = {
-    getNotes: () => ipcRenderer.invoke('trackNotes:get'),
-    saveNotes: (notes) => ipcRenderer.invoke('trackNotes:save', notes),
-  };
-  defineBridge<TrackNotesBridge>('trackNotesBridge', trackNotesBridge);
 }

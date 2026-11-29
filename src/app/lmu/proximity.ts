@@ -1,11 +1,19 @@
 import { CarLeftRight } from '@irdashies/types';
 import type { LmuRawTelemetry } from './native';
+import {
+  alignOpponentPosition,
+  createPositionHistory,
+  type AlignedPosition,
+  type PositionHistory,
+} from './positionAlignment';
 
 export interface LmuRelativePositions {
   available: boolean[];
   lateral: number[];
   longitudinal: number[];
   heading: number[];
+  playerYaw: number;
+  history: PositionHistory;
 }
 
 const VEHICLE_WIDTH = 2.2;
@@ -14,22 +22,18 @@ const MAX_LATERAL_DISTANCE = VEHICLE_WIDTH * 1.9;
 const MAX_LONGITUDINAL_DISTANCE = VEHICLE_LENGTH * 1.2;
 
 /**
- * Default gate, in metres, when the caller does not pass one.
+ * Cars further away than this in plain world distance are not computed.
  *
- * Blind-spot classification only needs a few metres, so a caller that omits
- * the radius skips the rotation for everyone else. The mapper passes
- * `LMU_RADAR_RADIUS_M` instead, because the radar draws that far.
- */
-const RELEVANT_RADIUS_M = 20;
-
-/**
- * How far the radar looks, in metres.
+ * The radar draws everything inside its range, which the widget caps at
+ * 100 m, so positions are published that far out; the blind spot
+ * classification below applies its own, much tighter, thresholds and is
+ * unaffected. Beyond the radius a car is of no use to either, and skipping it
+ * avoids a rotation and an atan2 for most of the grid on a long straight.
  *
- * The 20 m default above is the blind-spot window. The radar draws rivals
- * out to the same bound as RadarProcessor, so the mapper asks for this
- * instead. Blind-spot classification still applies its own tighter window.
+ * It is tested on the squared distance so no square root is taken either.
  */
-export const LMU_RADAR_RADIUS_M = 120;
+export const LMU_RELATIVE_RADIUS_M = 120;
+const RELEVANT_RADIUS_SQ = LMU_RELATIVE_RADIUS_M * LMU_RELATIVE_RADIUS_M;
 
 /**
  * Reusable output buffers.
@@ -43,6 +47,8 @@ export const createLmuRelativePositionsBuffer = (): LmuRelativePositions => ({
   lateral: [],
   longitudinal: [],
   heading: [],
+  playerYaw: Number.NaN,
+  history: createPositionHistory(),
 });
 
 /**
@@ -66,12 +72,12 @@ export function lmuRelativePositionsAvailable(raw: LmuRawTelemetry): boolean {
   );
 }
 
+const alignedScratch: AlignedPosition = { x: 0, z: 0 };
+
 export function deriveLmuRelativePositions(
   raw: LmuRawTelemetry,
   /** Reused when given; a fresh buffer is allocated when it is not. */
-  out: LmuRelativePositions = createLmuRelativePositionsBuffer(),
-  /** Cars further than this are left unavailable. Defaults to the blind-spot window. */
-  maxRadiusM = RELEVANT_RADIUS_M
+  out: LmuRelativePositions = createLmuRelativePositionsBuffer()
 ): LmuRelativePositions | null {
   const playerIdx = raw.playerHasVehicle ? raw.playerVehicleIdx : -1;
   if (
@@ -89,7 +95,10 @@ export function deriveLmuRelativePositions(
   const playerZ = raw.vehPosZ[playerIdx];
   const playerYaw = Math.atan2(raw.vehOriX[playerIdx], raw.vehOriZ[playerIdx]);
   if (![playerX, playerZ, playerYaw].every(Number.isFinite)) return null;
+  out.playerYaw = playerYaw;
 
+  const playerTime = raw.vehElapsedTime?.[playerIdx] ?? raw.elapsedTime;
+  const aligned = alignedScratch;
   const sin = Math.sin(playerYaw - Math.PI);
   const cos = Math.cos(playerYaw - Math.PI);
   const length = raw.vehTelemetryAvailable.length;
@@ -102,18 +111,26 @@ export function deriveLmuRelativePositions(
   longitudinal.length = length;
   heading.length = length;
   available.fill(false);
-  const radiusSq = maxRadiusM * maxRadiusM;
 
   for (let carIdx = 0; carIdx < length; carIdx += 1) {
     if (carIdx === playerIdx || raw.vehTelemetryAvailable[carIdx] !== 1) {
       continue;
     }
 
-    const deltaX = raw.vehPosX[carIdx] - playerX;
-    const deltaZ = -(raw.vehPosZ[carIdx] - playerZ);
+    alignOpponentPosition(
+      out.history,
+      carIdx,
+      raw.vehPosX[carIdx],
+      raw.vehPosZ[carIdx],
+      raw.vehElapsedTime?.[carIdx],
+      playerTime,
+      aligned
+    );
+    const deltaX = aligned.x - playerX;
+    const deltaZ = -(aligned.z - playerZ);
     // Cheap gate before the trig. Two multiplies and an add against a squared
     // radius, rather than a rotation and an atan2 per car per frame.
-    if (deltaX * deltaX + deltaZ * deltaZ > radiusSq) continue;
+    if (deltaX * deltaX + deltaZ * deltaZ > RELEVANT_RADIUS_SQ) continue;
 
     const carLateral = cos * deltaX - sin * deltaZ;
     // Negated: positive is ahead.

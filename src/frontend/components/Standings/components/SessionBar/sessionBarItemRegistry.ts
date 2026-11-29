@@ -22,11 +22,8 @@ import { BestLapItem } from './components/BestLapItem/BestLapItem';
 import { ManufacturerPositionItem } from './components/ManufacturerPositionItem/ManufacturerPositionItem';
 import { ClassRankItem } from './components/ClassRankItem/ClassRankItem';
 import { TopSpeedItem } from './components/TopSpeedItem/TopSpeedItem';
-import { isSessionBarItemKey } from './sessionBarItemTypes';
-import type {
-  SessionBarItemKey,
-  SessionBarItemProps,
-} from './sessionBarItemTypes';
+import { isSessionBarItemKey, type SessionBarItemKey } from '@irdashies/types';
+import type { SessionBarItemProps } from './sessionBarItemTypes';
 
 export const SESSION_BAR_ITEM_COMPONENTS: Record<
   SessionBarItemKey,
@@ -94,7 +91,7 @@ export const isSessionBarItemEnabled = (
   settings: SessionBarConfig | undefined,
   position: 'header' | 'footer'
 ): boolean => {
-  if (!isSessionBarItemKey(key) || !Object.hasOwn(DEFAULT_ENABLED, key)) {
+  if (!isSessionBarItemKey(key)) {
     return false;
   }
   const slice = settings?.[key];

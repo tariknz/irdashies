@@ -48,6 +48,7 @@ class FakeBrowserWindow {
   loadURL = vi.fn();
   loadFile = vi.fn();
   setBounds = vi.fn();
+  getBounds = () => ({ x: 0, y: 0, width: 1920, height: 1080 });
   setAlwaysOnTop = vi.fn();
   setIgnoreMouseEvents = vi.fn();
   setVisibleOnAllWorkspaces = vi.fn();
@@ -94,7 +95,7 @@ vi.mock('./storage/chromiumFlags', () => ({
   parseCustomSwitches: vi.fn(() => []),
 }));
 vi.mock('./trackWindowMovement', () => ({
-  flushWindowMovementOnShutdown: vi.fn(),
+  flushWindowMovementSaves: vi.fn(),
   markCorrectedBounds: vi.fn(),
   trackSettingsWindowMovement: vi.fn(),
   trackGantryWindowMovement: vi.fn(),
@@ -117,7 +118,7 @@ vi.mock('./logger', () => ({
 const { OverlayManager } = await import('./overlayManager');
 const { hardenWindow } = await import('./hardenWindow');
 const {
-  flushWindowMovementOnShutdown,
+  flushWindowMovementSaves,
   markCorrectedBounds,
   trackGantryWindowMovement,
 } = await import('./trackWindowMovement');
@@ -586,10 +587,13 @@ describe('OverlayManager Gantry always on top', () => {
 
   it('keeps the overlays above a pinned Gantry when it is pinned or focused', () => {
     const manager = new OverlayManager();
-    const overlay = new FakeBrowserWindow({ title: 'overlay' });
-    (
-      manager as unknown as { displayWindows: Map<number, FakeBrowserWindow> }
-    ).displayWindows.set(1, overlay);
+    const bounds = { x: 0, y: 0, width: 1920, height: 1080 };
+    const display = { id: 1, bounds, workArea: bounds };
+    electronScreen.getAllDisplays.mockReturnValueOnce([display]);
+    manager.ensureDisplayWindows({
+      widgets: [{ id: 'standings', enabled: true, layout: bounds }],
+    });
+    const [overlay] = createdWindows;
 
     manager.syncGantryWindow(pinned(false));
     const [window] = gantryWindows();
@@ -702,9 +706,9 @@ describe('OverlayManager Gantry window placement', () => {
 
     manager.quitApp();
 
-    expect(flushWindowMovementOnShutdown).toHaveBeenCalledOnce();
+    expect(flushWindowMovementSaves).toHaveBeenCalledOnce();
     expect(
-      vi.mocked(flushWindowMovementOnShutdown).mock.invocationCallOrder[0]
+      vi.mocked(flushWindowMovementSaves).mock.invocationCallOrder[0]
     ).toBeLessThan(window.destroy.mock.invocationCallOrder[0]);
   });
 

@@ -3,6 +3,7 @@ import {
   useDashboard,
   useRacePlanProgressSnapshot,
   useRacePlanState,
+  useDemoFrame,
 } from '@irdashies/context';
 import {
   buildStintPlanView,
@@ -12,7 +13,6 @@ import {
   progressNotice,
 } from '@irdashies/domain';
 import type { StintPlanConfig } from '@irdashies/types';
-import { useDemoFrame } from '@irdashies/utils/useDemoFrame';
 import {
   BoxRow,
   DriftRow,

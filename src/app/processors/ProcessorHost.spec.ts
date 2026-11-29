@@ -7,6 +7,7 @@ import type {
 } from '@irdashies/types';
 import { CHANNEL_DELIVERY, ChannelBus } from '../bridge/channelBridge';
 import { createSessionLifecycle } from '../sessionLifecycle';
+import { StandingsProcessor } from './StandingsProcessor';
 import type { TelemetryProcessor } from './TelemetryProcessor';
 import {
   iracingFrameClock,
@@ -21,6 +22,7 @@ const metrics = () => ({ markStart: vi.fn(), markEnd: vi.fn() });
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 const target = (id: number, isVisible: () => boolean = () => true) => ({
@@ -72,6 +74,25 @@ const definition = <K extends ProcessorChannel>(
 });
 
 describe('ProcessorHost', () => {
+  it('runs benchmark processors without renderer subscribers when forced', () => {
+    vi.stubEnv('PERF_FORCE_PROCESSOR_DEMAND', '1');
+    const bus = new ChannelBus();
+    const processor = fakeProcessor('standings.snapshot', 5);
+    let now = 0;
+    const host = new ProcessorHost({
+      bus,
+      metrics: metrics(),
+      frameClock: () => now,
+      definitions: [definition('standings.snapshot', () => processor)],
+    });
+
+    now = 0.2;
+    host.onFrame({} as Telemetry);
+
+    expect(processor.onFrame).toHaveBeenCalledTimes(1);
+    expect(bus.metricsSnapshot().channelPublications['standings.snapshot']).toBeGreaterThan(0);
+  });
+
   it('enforces numeric processor cadence using an injected frame clock', () => {
     const bus = new ChannelBus();
     bus.subscribe(target(1), 'standings.snapshot');
@@ -354,11 +375,15 @@ describe('ProcessorHost', () => {
       metrics: metrics(),
       definitions: [
         definition('reference-laps.snapshot', create, undefined, true),
+        definition('standings.snapshot', () =>
+          fakeProcessor('standings.snapshot', 'event')
+        ),
       ],
     });
     host.onFrame({} as Telemetry);
 
     bus.unsubscribe(firstRenderer.id, 'reference-laps.snapshot');
+    bus.subscribe(target(14), 'standings.snapshot');
     host.onFrame({} as Telemetry);
     const secondRenderer = target(13);
     bus.subscribe(secondRenderer, 'reference-laps.snapshot');
@@ -366,6 +391,46 @@ describe('ProcessorHost', () => {
     expect(pause).toHaveBeenCalledOnce();
     expect(create).toHaveBeenCalledOnce();
     expect(secondRenderer.send).toHaveBeenCalledOnce();
+  });
+
+  it('records a pit stop completed entirely while no overlay subscribes', () => {
+    const bus = new ChannelBus();
+    const lifecycle = createSessionLifecycle();
+    const first = target(1);
+    bus.subscribe(first, 'standings.snapshot');
+    const host = new ProcessorHost({
+      bus,
+      lifecycle,
+      metrics: metrics(),
+      definitions: [
+        {
+          ...definition('standings.snapshot', () => new StandingsProcessor()),
+          processWhileUnsubscribed: true,
+        },
+      ],
+    });
+    const feed = (time: number, lap: number, onPitRoad: boolean) =>
+      host.onFrame({
+        SessionTime: { value: [time] },
+        CarIdxLap: { value: [lap] },
+        CarIdxOnPitRoad: { value: [onPitRoad] },
+        CarIdxTrackSurface: { value: [onPitRoad ? 1 : 3] },
+      } as unknown as Telemetry);
+    feed(10, 1, false);
+    bus.unsubscribe(first.id, 'standings.snapshot');
+    feed(1200, 12, true);
+    feed(1300, 13, false);
+    const second = target(2);
+    bus.subscribe(second, 'standings.snapshot');
+    expect(second.send.mock.calls[0]?.[2]).toMatchObject({
+      carIdxLap: [13],
+      lastPitLap: [12],
+      firstObservedLap: [1],
+    });
+
+    bus.unsubscribe(second.id, 'standings.snapshot');
+    lifecycle._onDisconnect();
+    expect(host.snapshot('standings.snapshot')).toBeUndefined();
   });
 
   it('disposes a processor it drops for lack of subscribers', () => {

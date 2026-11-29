@@ -43,7 +43,6 @@ describe('app updates', () => {
     Object.defineProperty(process, 'platform', { value: 'win32' });
     electron.app.getName.mockReturnValue('irdashies');
     electron.app.getPath.mockReturnValue(dir);
-    electron.dialog.showMessageBox.mockResolvedValue({ response: 1 });
   });
 
   afterEach(async () => {
@@ -97,8 +96,8 @@ describe('app updates', () => {
     await writeFile(path.join(dir, 'auto-update.json'), 'false');
     updates = await createAppUpdates(vi.fn());
 
-    updates.install();
-    updates.install();
+    updates.install('download');
+    updates.install('download');
     expect(updater.checkForUpdates).toHaveBeenCalledOnce();
     expect(updater.quitAndInstall).not.toHaveBeenCalled();
     updater.emit('update-available');
@@ -107,11 +106,15 @@ describe('app updates', () => {
     expect(updates.snapshot()).toMatchObject({
       phase: 'ready',
       latestVersion: '3.1.2',
+      restartNotice: false,
     });
-    expect(electron.dialog.showMessageBox).not.toHaveBeenCalled();
 
-    updates.install();
-    updates.install();
+    updates.install('download');
+    expect(updater.quitAndInstall).not.toHaveBeenCalled();
+    expect(updates.snapshot().phase).toBe('ready');
+
+    updates.install('restart');
+    updates.install('restart');
     expect(updater.quitAndInstall).toHaveBeenCalledOnce();
     expect(updates.snapshot().phase).toBe('restarting');
   });
@@ -122,8 +125,10 @@ describe('app updates', () => {
     updates.setAutoUpdate(false);
     updater.emit('update-downloaded', {}, '', '3.1.2');
 
-    expect(electron.dialog.showMessageBox).not.toHaveBeenCalled();
-    expect(updates.snapshot().phase).toBe('ready');
+    expect(updates.snapshot()).toMatchObject({
+      phase: 'ready',
+      restartNotice: false,
+    });
   });
 
   it('starts checking again when automatic updates are enabled', async () => {
@@ -135,22 +140,31 @@ describe('app updates', () => {
     updater.emit('update-not-available');
     vi.advanceTimersByTime(10 * 60 * 1000);
     expect(updater.checkForUpdates).toHaveBeenCalledTimes(2);
-    updater.emit('update-downloaded', {}, '', '3.1.2');
-    expect(electron.dialog.showMessageBox).toHaveBeenCalledOnce();
   });
 
-  it('prompts for an automatic download after a manual check finds no update', async () => {
+  it('publishes a notice without opening a dialog or restarting for an automatic download', async () => {
     await writeFile(path.join(dir, 'auto-update.json'), 'false');
-    updates = await createAppUpdates(vi.fn());
+    const publish = vi.fn();
+    updates = await createAppUpdates(publish);
 
-    updates.install();
+    updates.install('download');
     updater.emit('update-not-available');
     updates.setAutoUpdate(true);
     expect(updater.checkForUpdates).toHaveBeenCalledTimes(2);
     updater.emit('update-available');
     updater.emit('update-downloaded', {}, '', '3.1.2');
 
-    expect(electron.dialog.showMessageBox).toHaveBeenCalledOnce();
+    expect(publish).toHaveBeenLastCalledWith(
+      expect.objectContaining({ phase: 'ready', restartNotice: true })
+    );
+    expect(electron.dialog.showMessageBox).not.toHaveBeenCalled();
+    expect(updater.quitAndInstall).not.toHaveBeenCalled();
+
+    updates.setAutoUpdate(false);
+    expect(updates.snapshot()).toMatchObject({
+      phase: 'ready',
+      restartNotice: false,
+    });
   });
 
   it('uses the default and logs safe diagnostics for a corrupt preference', async () => {
@@ -214,7 +228,7 @@ describe('app updates', () => {
   it('keeps side-by-side builds off the production update feed', async () => {
     electron.app.getName.mockReturnValue('irdashies-beta');
     updates = await createAppUpdates(vi.fn());
-    updates.install();
+    updates.install('download');
 
     expect(updates.snapshot().canUpdate).toBe(false);
     expect(updater.setFeedURL).not.toHaveBeenCalled();

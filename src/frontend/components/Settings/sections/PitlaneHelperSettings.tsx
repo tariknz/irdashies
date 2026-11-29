@@ -53,7 +53,6 @@ export const PitlaneHelperSettings = () => {
           onChange={handleConfigChange}
         >
           <div className="space-y-4">
-            {/* Tabs */}
             <SettingsTabBar>
               <TabButton
                 id="options"
@@ -79,10 +78,8 @@ export const PitlaneHelperSettings = () => {
             </SettingsTabBar>
 
             <div>
-              {/* OPTIONS TAB */}
               {activeTab === 'options' && (
                 <>
-                  {/* Display Settings */}
                   <SettingsSection
                     title="Widget options"
                     scaleWidgetId={SETTING_ID}
@@ -137,7 +134,6 @@ export const PitlaneHelperSettings = () => {
                     <SettingProp path="background.opacity" />
                   </SettingsSection>
 
-                  {/* Warning Settings */}
                   <SettingsSection title="Warnings">
                     <SettingProp path="enablePitLimiterWarning" />
 
@@ -152,7 +148,6 @@ export const PitlaneHelperSettings = () => {
                     )}
                   </SettingsSection>
 
-                  {/* Pit Exit Inputs Settings */}
                   <SettingsSection title="Pit Exit Inputs">
                     <SettingProp path="showPitExitInputs" />
 
@@ -196,7 +191,6 @@ export const PitlaneHelperSettings = () => {
                 </>
               )}
 
-              {/* VISIBILITY TAB */}
               {activeTab === 'visibility' && (
                 <SettingsSection title="Session Visibility">
                   <SessionVisibility

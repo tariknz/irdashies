@@ -1,7 +1,9 @@
+import { DEFAULT_FUEL_LAYOUT_TREE } from '../fuelLayout';
 import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'fuel',
+  simulators: ['iracing', 'lmu'],
   name: 'Fuel Calculator',
   category: 'Fuel',
   enabled: false,
@@ -54,19 +56,7 @@ export default defineWidgetManifest({
       offlineTesting: true,
     },
     layoutConfig: [],
-    layoutTree: {
-      id: 'root-fuel-default',
-      type: 'split',
-      direction: 'col',
-      children: [
-        {
-          id: 'box-1',
-          type: 'box',
-          direction: 'col',
-          widgets: ['fuelHeader', 'fuelGauge', 'fuelGrid'],
-        },
-      ],
-    },
+    layoutTree: DEFAULT_FUEL_LAYOUT_TREE,
     consumptionGridOrder: [
       'curr',
       'avg',

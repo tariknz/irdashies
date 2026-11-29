@@ -3,6 +3,7 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'damage',
+  simulators: ['lmu'],
   name: 'Damage',
   menuLabel: 'Damage',
   category: 'Car & Controls',
@@ -21,6 +22,9 @@ export default defineWidgetManifest({
     showOnlyWhenDamaged: false,
     showIntegrity: true,
     showStats: false,
+    showTyreWear: true,
+    showCornerBadges: true,
+    showCornerPct: false,
     sessionVisibility: {
       race: true,
       loneQualify: true,
@@ -48,7 +52,25 @@ export default defineWidgetManifest({
       type: 'boolean',
       label: 'Show Integrity Bars',
       description:
-        'Legacy setting; damage is shown on the silhouette. Bars are no longer displayed.',
+        'Show aero, body, suspension and tyre integrity bars and repair times under the silhouette.',
+    },
+    showTyreWear: {
+      type: 'boolean',
+      label: 'Show Tyre Wear',
+      description:
+        'Colour each wheel by its remaining tread. A puncture or a lost wheel still shows when off.',
+    },
+    showCornerBadges: {
+      type: 'boolean',
+      label: 'Show Corner Badges',
+      description:
+        'Show the LF, RF, LR and RR badges under the car, coloured by each wheel and its suspension.',
+    },
+    showCornerPct: {
+      type: 'boolean',
+      label: 'Show Tyre % In Corner Badges',
+      description:
+        'Show the remaining tread next to LF, RF, LR and RR, when the sim reports it.',
     },
     showOnlyWhenOnTrack: {
       type: 'boolean',

@@ -195,19 +195,16 @@ export interface RadarCar {
    */
   lane: number;
   /**
-   * Metres left of the focus car, from a true relative position.
-   *
-   * Set when the sim publishes one (LMU). The display uses it instead of
-   * turning `lane` into a guess. Positive is left, matching the projector.
-   */
-  lateralM?: number;
-  /**
    * Where `lane` came from: the standing-start grid or the pace line (both
    * known from the sim), the spotter calling this car alongside, a side
    * remembered after the overlap ended, a guess that two rivals level with
-   * each other must be side by side, or nothing (drawn in our lane).
+   * each other must be side by side, a measured world position, or nothing
+   * (drawn in our lane).
    */
-  laneSource: 'none' | 'grid' | 'pace' | 'spotter' | 'memory' | 'pair';
+  laneSource:
+    'none' | 'grid' | 'pace' | 'spotter' | 'memory' | 'pair' | 'world';
+  lateralM?: number;
+  headingRad?: number;
   onPitRoad: boolean;
   offTrack: boolean;
 }
@@ -269,6 +266,8 @@ export interface RadarSnapshot {
    * is half a lane over. 0 outside formations.
    */
   roadLane: number;
+  mapFrame?: readonly number[] | null;
+  roadEdges?: readonly number[] | null;
   /** Only cars within the processor's range, nearest first. */
   cars: readonly RadarCar[];
   /**
@@ -371,14 +370,6 @@ export interface DriverControlsSnapshot {
   engineWarnings?: number;
   shiftRpm?: number;
   blinkRpm?: number;
-  steeringWheelAngleMax?: number;
-  lateralAccel?: number;
-  longitudinalAccel?: number;
-  tyreTemperature?: readonly (number | null)[];
-  tyrePressure?: readonly (number | null)[];
-  tyreWear?: readonly (number | null)[];
-  brakeLinePressure?: readonly (number | null)[];
-  suspensionDeflection?: readonly (number | null)[];
   version: number;
 }
 
@@ -508,6 +499,22 @@ export interface SessionTimingSnapshot {
   version: number;
 }
 
+export const EMPTY_SESSION_TIMING: Readonly<SessionTimingSnapshot> = {
+  state: 0,
+  currentLap: 0,
+  totalLaps: 0,
+  time: 0,
+  timeTotal: 0,
+  timeRemaining: 0,
+  greenFlagTimestamp: 0,
+  isFixedLapRace: true,
+  totalRaceLaps: 0,
+  totalRaceTime: 0,
+  adjustedRaceTime: 0,
+  sessionNum: null,
+  version: 0,
+};
+
 export interface RadioSnapshot {
   /** Cars transmitting on the current SDK frame, excluding the idle sentinel. */
   transmittingCarIdxs: readonly number[];
@@ -534,6 +541,7 @@ export interface StandingsSnapshot {
   carIdxEstTime: number[];
   carIdxOnPitRoad: boolean[];
   carIdxLap: number[];
+  carIdxLapCompleted: number[];
   carIdxLapDistPct: number[];
   carIdxTrackSurface: number[];
   carIdxTireCompound: number[];
@@ -577,10 +585,6 @@ export interface StandingsSnapshot {
    * `lmuFinishStateFromCode` turns an entry into something to draw.
    */
   carIdxFinishStatus: number[];
-  /**
-   * Each car's pit state, as an LMU_PIT_STATE. Empty under iRacing.
-   * State 1 is a pit request still on track (TinyPedal's pitRequested).
-   */
   carIdxPitState: number[];
   /**
    * Seconds a time penalty will add, per car. 0 for a clean car and for the
@@ -604,6 +608,7 @@ export interface StandingsSnapshot {
   sessionTime: number;
   sessionState: number;
   lastPitLap: (number | undefined)[];
+  firstObservedLap: (number | undefined)[];
   previousCarTrackSurface: (number | undefined)[];
   /** Current calculated in-class position, indexed by CarIdx. */
   liveClassPosition: (number | undefined)[];
@@ -867,6 +872,22 @@ export const channelRegistry = {
     maxRateHz: 2,
   },
 } as const satisfies ChannelRegistry;
+
+export function requestedChannelRate(
+  channel: ChannelName,
+  consumers: Iterable<{ readonly rateHz?: number }>
+): number | undefined {
+  const definition = channelRegistry[channel];
+  const defaultRate =
+    definition.kind === 'snapshot' ? definition.defaultRateHz : undefined;
+  let highest: number | undefined;
+  for (const consumer of consumers) {
+    const rate = consumer.rateHz ?? defaultRate;
+    if (rate !== undefined)
+      highest = highest === undefined ? rate : Math.max(highest, rate);
+  }
+  return highest;
+}
 
 export interface ChannelBridge {
   subscribe<K extends ChannelName>(

@@ -25,10 +25,12 @@ import {
 import { CarManufacturer } from '../shared/CarManufacturer/CarManufacturer';
 import { BroadcastEnter } from '../shared/Broadcast/BroadcastEnter';
 import { useBroadcastConfig } from '@irdashies/domain/broadcast/useBroadcastConfig';
+import { useBroadcastExcludedCarIdxs } from '@irdashies/domain/broadcast/useBroadcastExcludedCarIdxs';
 import {
   carEvents,
   demoEvent,
   emptyCarTracker,
+  withClassBestOf,
   eventFromIncident,
   flagKind,
   type BroadcastEvent,
@@ -123,6 +125,11 @@ const useEventQueue = (showSeconds: number) => {
       ),
     []
   );
+  const drop = useCallback(
+    (unwanted: (event: BroadcastEvent) => boolean) =>
+      setQueue((q) => (q.some(unwanted) ? q.filter((e) => !unwanted(e)) : q)),
+    []
+  );
   const current = queue[0];
   useEffect(() => {
     if (!current) return;
@@ -132,8 +139,16 @@ const useEventQueue = (showSeconds: number) => {
     );
     return () => clearTimeout(id);
   }, [current, showSeconds]);
-  return { current, push };
+  return { current, push, drop };
 };
+
+const isExcludedEvent = (
+  event: BroadcastEvent,
+  excludedCarIdxs: ReadonlySet<number>
+) => event.carIdx !== undefined && excludedCarIdxs.has(event.carIdx);
+
+const sortedKey = (idxs: ReadonlySet<number>) =>
+  [...idxs].sort((a, b) => a - b).join(',');
 
 const DriverCard = ({
   event,
@@ -187,45 +202,64 @@ export const BroadcastEvents = () => {
   const { isDemoMode } = useDashboard();
   const settings = useBroadcastConfig('broadcastevents');
   const isSessionVisible = useSessionVisibility(settings?.sessionVisibility);
-  const groups = useDriverStandings(undefined, { showAll: true });
+  const excludedCarIdxs = useBroadcastExcludedCarIdxs();
+  const groups = useDriverStandings(undefined, {
+    showAll: true,
+    excludedCarIdxs,
+  });
   const byCarIdx = useMemo(
     () => new Map(groups.flatMap(([, d]) => d).map((s) => [s.carIdx, s])),
     [groups]
   );
   const showSeconds = clampSetting(settings?.showSeconds, 3, 20, 8);
-  const { current, push } = useEventQueue(showSeconds);
+  const { current, push, drop } = useEventQueue(showSeconds);
+  const excludedKey = useMemo(
+    () => sortedKey(excludedCarIdxs),
+    [excludedCarIdxs]
+  );
+  useEffect(() => {
+    drop((event) => isExcludedEvent(event, excludedCarIdxs));
+  }, [drop, excludedCarIdxs]);
   const kinds = settings?.kinds;
   const lastIncident = useRef<{ event: BroadcastEvent; at: number }>(undefined);
 
   useEffect(
     () =>
       window.channelBridge?.subscribe('raceControl.incidents', (incident) => {
+        if (excludedCarIdxs.has(incident.carIdx)) return;
         const event = eventFromIncident(incident);
         if (!event) return;
         lastIncident.current = { event, at: Date.now() };
         if (kinds?.[event.kind] !== false) push(event);
       }),
-    [kinds, push]
+    [kinds, push, excludedCarIdxs]
   );
 
   // Pit stops, fastest laps, meatballs and DQs come from the standings.
   // A new session starts from a fresh baseline: last session's best lap
   // would otherwise hide every fastest lap of this one.
   const sessionNum = useTrackStateSelector(trackStateSelectors.sessionNum);
-  const tracker = useRef({ sessionNum, state: emptyCarTracker() });
+  const tracker = useRef({
+    sessionNum,
+    excludedKey,
+    state: emptyCarTracker(),
+  });
   useEffect(() => {
+    const standings = [...byCarIdx.values()];
     if (tracker.current.sessionNum !== sessionNum) {
-      tracker.current = { sessionNum, state: emptyCarTracker() };
+      tracker.current = { sessionNum, excludedKey, state: emptyCarTracker() };
+    } else if (tracker.current.excludedKey !== excludedKey) {
+      tracker.current = {
+        sessionNum,
+        excludedKey,
+        state: withClassBestOf(tracker.current.state, standings),
+      };
     }
     // Pit lane time is wall-clock, so it is only right for live or 1x replay.
-    const out = carEvents(
-      tracker.current.state,
-      [...byCarIdx.values()],
-      Date.now()
-    );
+    const out = carEvents(tracker.current.state, standings, Date.now());
     tracker.current.state = out.tracker;
     out.events.filter((e) => kinds?.[e.kind] !== false).forEach((e) => push(e));
-  }, [byCarIdx, kinds, push, sessionNum]);
+  }, [byCarIdx, kinds, push, sessionNum, excludedKey]);
 
   const sessionFlags = useTrackStateSelector(trackStateSelectors.sessionFlags);
   const prevFlags = useRef<number | undefined>(undefined);
@@ -246,9 +280,13 @@ export const BroadcastEvents = () => {
     }
     const recent = lastIncident.current;
     const linked =
-      recent && Date.now() - recent.at < FLAG_LINK_MS ? recent.event : {};
+      recent &&
+      Date.now() - recent.at < FLAG_LINK_MS &&
+      !isExcludedEvent(recent.event, excludedCarIdxs)
+        ? recent.event
+        : {};
     push({ ...linked, kind, id });
-  }, [sessionFlags, kinds, push, byCarIdx]);
+  }, [sessionFlags, kinds, push, byCarIdx, excludedCarIdxs]);
 
   // Demo telemetry never crashes or flags, so make events up on real cars.
   const carIdxs = useRef<number[]>([]);
@@ -271,6 +309,7 @@ export const BroadcastEvents = () => {
   }, [isDemoMode, kinds, push, showSeconds]);
 
   if ((!isDemoMode && !isSessionVisible) || !current) return null;
+  if (isExcludedEvent(current, excludedCarIdxs)) return null;
 
   return (
     <EventCard

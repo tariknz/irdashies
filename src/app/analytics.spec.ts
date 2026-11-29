@@ -70,11 +70,7 @@ vi.mock('./storage/simulatorUsage', async (importOriginal) => {
   };
 });
 
-import {
-  Analytics,
-  withSimulatorOnException,
-  type AnalyticsProvider,
-} from './analytics';
+import { Analytics, withSimulatorOnException } from './analytics';
 import logger from './logger';
 import { getAnalyticsOptOut } from './storage/analytics';
 import { readData, writeData } from './storage/storage';
@@ -100,6 +96,8 @@ const emit = (level: LogMessage['level'], ...data: unknown[]): void => {
   ) => void;
   transport({ level, data, date: new Date() } as LogMessage);
 };
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('Analytics.setupLogTransport', () => {
   let provider: ReturnType<typeof makeProvider>;
@@ -215,11 +213,8 @@ describe('Analytics.setupLogTransport', () => {
   });
 
   it('does nothing when the provider is absent', () => {
-    const noopAnalytics = new Analytics(provider);
-    // Force provider to null by going through the public surface
-    (
-      noopAnalytics as unknown as { provider: AnalyticsProvider | null }
-    ).provider = null;
+    vi.stubGlobal('POSTHOG_KEY', '');
+    const noopAnalytics = new Analytics();
     delete logger.transports.posthog;
     noopAnalytics.setupLogTransport('2.0.0+test');
     expect(logger.transports.posthog).toBeUndefined();
@@ -468,7 +463,6 @@ describe('Analytics startup pit lane calibration', () => {
   afterEach(async () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
-    vi.unstubAllGlobals();
     await fs.rm(userDataPath.value, { recursive: true, force: true });
   });
 
@@ -1224,9 +1218,9 @@ describe('Analytics simulator usage', () => {
   });
 
   it('stores nothing without a provider', async () => {
-    const analytics = watchingAnalytics();
-    (analytics as unknown as { provider: AnalyticsProvider | null }).provider =
-      null;
+    vi.stubGlobal('POSTHOG_KEY', '');
+    const analytics = new Analytics();
+    analytics.setWatchingTrack(true);
     analytics.setConnectedSimulator('iracing');
     await getSimulatorUsageStore().ready();
     expect(getSimulatorUsageStore().takeForReport()).toEqual({});

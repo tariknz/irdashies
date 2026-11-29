@@ -2,8 +2,9 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'heartrate',
+  simulators: ['iracing', 'lmu'],
   name: 'Heart Rate',
-  category: 'Driver Health',
+  category: 'Streaming',
   alwaysEnabled: true,
   enabled: false,
   layout: {

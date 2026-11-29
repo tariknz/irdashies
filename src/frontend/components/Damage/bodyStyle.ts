@@ -81,35 +81,32 @@ function haystack(
 }
 
 function resolveGtLayout(h: string): 'gtFront' | 'gtMid' | 'gtRear' {
-  // 911 family — rear engine (exclude mid-engine Cayman / prototypes).
+  if (/\brsr\b|991rsr/.test(h)) return 'gtMid';
+
   if (
-    /\b(911|992|991|993|996|997|rsr)\b/.test(h) ||
-    (/\bporsche\b/.test(h) && !/\b(718|cayman|963|919|gtp|lmp)\b/.test(h))
+    /\b(911|992|991|993|996|997)\b/.test(h) ||
+    (/porsche/.test(h) && !/718|cayman|963|919|gtp|lmp/.test(h))
   ) {
     return 'gtRear';
   }
 
-  // Mid-engine GT / GTE.
   if (
-    /\b(ferrari|296|488|mclaren|720|570|mp4|lamborghini|huracan|lambo|audi|r8|nsx|c8|z06|718|cayman|fordgt|ford.?gt.?2017)\b/.test(
+    /ferrari|mclaren|lamborghini|huracan|cayman|fordgt|\b(296|488|720|570|mp4|lambo|audi|r8|nsx|c8|c8r|z06|718)\b|audir8/.test(
       h
     )
   ) {
     return 'gtMid';
   }
 
-  // Front-engine GT.
-  if (/\b(bmw|m4|m8|mercedes|amg|mustang|vantage|dbr9|c6|corvette)\b/.test(h)) {
+  if (
+    /bmw|mercedes|mustang|vantage|dbr9|corvette|\b(m4|m8|amg|c6|c6r)\b/.test(h)
+  ) {
     return 'gtFront';
   }
 
   return 'gtMid';
 }
 
-/**
- * Pick a top-down silhouette family from session / lovely-car-data class.
- * GT is split into front / mid / rear engine layouts.
- */
 export function resolveDamageBodyStyle(
   carPath?: string,
   carClass?: string,
@@ -150,33 +147,5 @@ export function resolveDamageBodyStyle(
   if (/\b(mx.?5|miata|gr86|clio|tcr|tour.?2|m2|caterham|gr.?86)\b/.test(h)) {
     return 'hatch';
   }
-  if (
-    /\b(gt3|gt4|gte|gt1|911|296|lambo|mclaren|ferrari|porsche|bmw|mustang)\b/.test(
-      h
-    )
-  ) {
-    return resolveGtLayout(h);
-  }
-  return 'gtMid';
-}
-
-export function damageBodyStyleLabel(style: DamageBodyStyle): string {
-  switch (style) {
-    case 'gtFront':
-      return 'GT front-engine';
-    case 'gtMid':
-      return 'GT mid-engine';
-    case 'gtRear':
-      return 'GT rear-engine';
-    case 'prototype':
-      return 'Prototype';
-    case 'openwheel':
-      return 'Open wheel';
-    case 'hatch':
-      return 'Street';
-    case 'stock':
-      return 'Stock car';
-    case 'truck':
-      return 'Truck';
-  }
+  return resolveGtLayout(h);
 }

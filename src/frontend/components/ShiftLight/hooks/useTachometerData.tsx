@@ -19,7 +19,6 @@ export const useTachometerData = () => {
   const brake = snapshot?.brakeRaw ?? snapshot?.brake ?? 0;
   const { carData, gearRpmThresholds, hasCarData } = useCarTachometerData(gear);
 
-  // Get car-specific redline from session data
   const driverCarRedLine = useSessionStore(
     (state) => state.session?.DriverInfo?.DriverCarRedLine
   );
@@ -65,7 +64,6 @@ export const useTachometerData = () => {
     oilTemp,
     waterTemp,
     engineWarnings,
-    // Car-specific data
     carData,
     gearRpmThresholds,
     hasCarData,

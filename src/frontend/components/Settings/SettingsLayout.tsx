@@ -19,6 +19,8 @@ import {
 import { simulatorDisplayName, widgetDisabledMessage } from '@irdashies/types';
 import { SettingsLoader, WIDGET_SETTINGS } from './SettingsLoader';
 import { SettingsMenu } from './SettingsMenu';
+import { AppUpdateStatusProvider } from './AppUpdateStatusContext';
+import { AppUpdateNotice } from './components/AppUpdateNotice';
 import { HeaderProfilePicker } from './components/HeaderProfilePicker';
 import { settingsPageKind, type SettingsPageKind } from './settingsPageKind';
 import { widgetSettingsType } from './widgetSettingsType';
@@ -43,18 +45,22 @@ const RESTORED = { restoredWidgetPage: true };
 const PAGE_HEADINGS: Record<SettingsPageKind, string> = {
   app: 'App settings',
   tool: 'Tools',
-  broadcast: 'Broadcast Settings',
   overlay: 'Overlay Settings',
 };
 
 const MAIN_LABELS: Record<SettingsPageKind, string> = {
   app: 'App settings page',
   tool: 'Tools page',
-  broadcast: 'Broadcast settings page',
   overlay: 'Overlay settings page',
 };
 
-export const SettingsLayout = () => {
+export const SettingsLayout = () => (
+  <AppUpdateStatusProvider>
+    <SettingsLayoutContent />
+  </AppUpdateStatusProvider>
+);
+
+const SettingsLayoutContent = () => {
   const previewPanelWidth = useState(420);
   const { bridge, isDemoMode, toggleDemoMode, currentDashboard } =
     useDashboard();
@@ -67,12 +73,10 @@ export const SettingsLayout = () => {
   const pageKind = settingsPageKind(pathname);
   const appPage = pageKind === 'app';
   const toolPage = pageKind === 'tool';
-  const broadcastPage = pageKind === 'broadcast';
   const lastApp = useRef('/settings/general');
   // Tool pages are neither overlays nor app settings: they keep their own
   // last page, so Back to overlays never lands on one.
   const lastTool = useRef('/settings/profiles');
-  const lastBroadcast = useRef('/settings/broadcast');
   // The widget page open when irDashies last quit, read once at start.
   const [storedWidgetPage] = useState(readLastWidgetPage);
   // The overlay pages visited this session, oldest first.
@@ -108,8 +112,7 @@ export const SettingsLayout = () => {
   useEffect(() => {
     if (appPage) lastApp.current = pathname;
     else if (toolPage) lastTool.current = pathname;
-    else if (broadcastPage) lastBroadcast.current = pathname;
-  }, [appPage, toolPage, broadcastPage, pathname]);
+  }, [appPage, toolPage, pathname]);
   // Only a page that counts goes on the way back or is kept to reopen:
   // passing through the Telemetry Inspector changes neither.
   useEffect(() => {
@@ -195,14 +198,10 @@ export const SettingsLayout = () => {
   // Back to overlays: the latest overlay page visited this session that
   // still exists. A profile switch can take a layout copy away without
   // remounting this, and then the one before it is the way back.
-  const leavesForOverlays = (path: string) =>
-    !broadcastPage || settingsPageKind(path) !== 'broadcast';
   const overlayReturn =
     visitedOverlays.current.findLast(
-      (path) =>
-        existingWidgetPage(path, hasWidgetPage) !== undefined &&
-        leavesForOverlays(path)
-    ) ?? (leavesForOverlays(startPage) ? startPage : DEFAULT_WIDGET_PAGE);
+      (path) => existingWidgetPage(path, hasWidgetPage) !== undefined
+    ) ?? startPage;
 
   return (
     <ReleaseNotesStatusProvider>
@@ -291,17 +290,15 @@ export const SettingsLayout = () => {
             </button>
           </div>
         </header>
+        <AppUpdateNotice />
         <StorageStatusNotice />
         <div className="flex min-h-0 flex-1">
-          {/* Left Column - Widget Menu */}
           <SettingsMenu
             appTo={lastApp.current}
             toolsTo={lastTool.current}
-            broadcastTo={lastBroadcast.current}
             returnTo={overlayReturn}
           />
 
-          {/* Right Column - Widget Settings */}
           <main
             id="settings-content"
             ref={mainRef}

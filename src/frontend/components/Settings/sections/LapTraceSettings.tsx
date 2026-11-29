@@ -1,3 +1,4 @@
+import { importedLapSlots } from '@irdashies/utils/lapTrace/importedLapSlots';
 import { useStoredTab } from '../hooks/useStoredTab';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { ArrowSquareOutIcon, UploadSimpleIcon } from '@phosphor-icons/react';
@@ -9,6 +10,7 @@ import {
   DEFAULT_AUDIO_OUTPUT_DEVICE_ID,
   DEFAULT_LAP_TRACE_LAYOUT_TREE,
   DEFAULT_LAP_TRACE_COLORS,
+  normalizeLastCornerDisplayOrder,
   DEFAULT_LAP_TRACE_SOUND,
 } from '@irdashies/types';
 import type {
@@ -19,10 +21,6 @@ import type {
   BrakeCueSound,
 } from '@irdashies/types';
 import { useDashboard, useLapTraceStore } from '@irdashies/context';
-import {
-  GARAGE61_IMPORT_CAR_PATH,
-  GARAGE61_IMPORT_TRACK_ID,
-} from '@irdashies/utils/lapTrace/garage61CsvImport';
 import { MAX_METERS_BEHIND } from '@irdashies/utils/lapTrace/lapTraceWindow';
 import { BRAKE_CUE_MIN_PEAK_DEFAULT } from '../../../domain/lapTrace/brakeCuePoints';
 import { SettingDivider } from '../components/SettingDivider';
@@ -118,34 +116,12 @@ const TABS = [
   'help',
 ] as const;
 
-const LAST_CORNER_DISPLAY_ORDER = [
-  'corner',
-  'cornerTimeDelta',
-  'brakePointDelta',
-  'apexSpeedDelta',
-] as const;
-
 const LAST_CORNER_DISPLAY_LABELS = {
   corner: 'Corner Label',
   cornerTimeDelta: 'Corner Time Delta',
   brakePointDelta: 'Brake Point Delta',
   apexSpeedDelta: 'Min Speed Delta',
 } as const;
-
-type LastCornerDisplayColumn = (typeof LAST_CORNER_DISPLAY_ORDER)[number];
-
-const normalizeLastCornerDisplayOrder = (
-  order: readonly string[] | undefined
-): LastCornerDisplayColumn[] => [
-  ...(order ?? []).filter(
-    (column, index, values): column is LastCornerDisplayColumn =>
-      LAST_CORNER_DISPLAY_ORDER.includes(column as LastCornerDisplayColumn) &&
-      values.indexOf(column) === index
-  ),
-  ...LAST_CORNER_DISPLAY_ORDER.filter(
-    (column) => !(order ?? []).includes(column)
-  ),
-];
 
 /** A compact labelled colour swatch, two of which sit per row in the grid. */
 const ColorField = ({
@@ -343,8 +319,8 @@ export const LapTraceSettings = () => {
     if (!bridge) return;
     bridge
       .getLapTrace(
-        GARAGE61_IMPORT_TRACK_ID,
-        GARAGE61_IMPORT_CAR_PATH,
+        importedLapSlots.garage61.trackId,
+        importedLapSlots.garage61.carPath,
         'garage61'
       )
       .then((record) => {
@@ -1215,7 +1191,6 @@ export const LapTraceSettings = () => {
                 </>
               )}
 
-              {/* VISIBILITY TAB */}
               {activeTab === 'visibility' && (
                 <SettingsSection title="Session Visibility">
                   <SessionVisibility

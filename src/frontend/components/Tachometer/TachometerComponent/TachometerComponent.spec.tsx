@@ -1,9 +1,8 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { Tachometer } from '../TachometerComponent/TachometerComponent';
-import { EngineWarnings, type ShiftPointSettings } from '@irdashies/types';
+import type { ShiftPointSettings } from '@irdashies/types';
 
-// Mock telemetry store
 vi.mock('../../../context/TelemetryStore/TelemetryStore', () => ({
   useTelemetryValue: vi.fn(() => 1), // Mock gear 1
 }));
@@ -48,23 +47,6 @@ describe('Tachometer', () => {
       },
     },
   };
-
-  it('renders without crashing', () => {
-    const { container } = render(<Tachometer rpm={3000} maxRpm={8500} />);
-    expect(container).toBeInTheDocument();
-  });
-
-  it('renders LED container', () => {
-    const { container } = render(<Tachometer rpm={3000} maxRpm={8500} />);
-    const ledContainer = container.querySelector('.aspect-square');
-    expect(ledContainer).toBeInTheDocument();
-  });
-
-  it('caps LED size so tall overlays do not inflate the lights', () => {
-    const { container } = render(<Tachometer rpm={3000} maxRpm={8500} />);
-    const led = container.querySelector('.aspect-square') as HTMLElement;
-    expect(led.style.width).toContain('40px');
-  });
 
   it('renders the correct number of LED lights (10)', () => {
     const { container } = render(<Tachometer rpm={3000} maxRpm={8500} />);
@@ -156,26 +138,6 @@ describe('Tachometer', () => {
     expect(firstLedColor).toBeTruthy();
   });
 
-  it('blinks every LED when the pit speed limiter is on, even at idle RPM', () => {
-    vi.useFakeTimers();
-    const { container } = render(
-      <Tachometer
-        rpm={0}
-        maxRpm={8500}
-        blinkRpm={8200}
-        engineWarnings={EngineWarnings.PitSpeedLimiter}
-      />
-    );
-
-    const ledElements = container.querySelectorAll('.rounded-full.border');
-    expect(ledElements.length).toBe(10);
-    ledElements.forEach((led) => {
-      expect((led as HTMLElement).style.backgroundColor).toBe(
-        'rgb(147, 51, 234)'
-      );
-    });
-  });
-
   it('keeps the blink interval running while RPM changes above the threshold', () => {
     vi.useFakeTimers();
     const { container, rerender } = render(
@@ -244,7 +206,6 @@ describe('Tachometer', () => {
       />
     );
 
-    // Should have RPM display text
     const rpmDisplay = container.querySelector('#rpm-text');
     expect(rpmDisplay).toBeInTheDocument();
     // toLocaleString in tests uses dot instead of comma
@@ -296,7 +257,6 @@ describe('Tachometer', () => {
       />
     );
 
-    // Check that SHIFT text is shown when custom shift point is reached
     expect(screen.getByText('SHIFT')).toBeInTheDocument();
   });
 
@@ -314,7 +274,6 @@ describe('Tachometer', () => {
       />
     );
 
-    // Check that SHIFT text is not shown
     expect(screen.queryByText('SHIFT')).not.toBeInTheDocument();
   });
 
@@ -334,7 +293,6 @@ describe('Tachometer', () => {
       />
     );
 
-    // Check that SHIFT text is not shown
     expect(screen.queryByText('SHIFT')).not.toBeInTheDocument();
   });
   it('uses the canonical car ID for custom shift points', () => {

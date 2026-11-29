@@ -4,7 +4,10 @@ import {
   GasPumpIcon,
   ThermometerSimpleIcon,
 } from '@phosphor-icons/react';
+import { useRef } from 'react';
 import { EngineWarnings } from '@irdashies/types';
+import { useElementSize } from '@irdashies/context';
+import { useWidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
 import type { DamageBodyStyle } from '../bodyStyle';
 import type { DamageSnapshot } from '../logic';
 import {
@@ -12,9 +15,12 @@ import {
   CORNER_LABELS,
   CORNER_OK_BG,
   SUSP_FILL,
+  aeroIntegrity,
+  bodyIntegrity,
   bodyTier,
   cornerIntegrity,
   formatDamagedPct,
+  formatIntegrityPct,
   iracingBodyTier,
   isPunctured,
   LMU_DENT_PANELS,
@@ -22,6 +28,8 @@ import {
   REAR_PANEL,
   panelsIntegrity,
   suspTier,
+  suspensionIntegrity,
+  tyreIntegrity,
   tyreWearTier,
   worstBodyTier,
 } from '../logic';
@@ -32,11 +40,89 @@ export interface DamageDisplayProps {
   opacity: number;
   showIntegrity: boolean;
   showStats: boolean;
+  showTyreWear?: boolean;
+  showCornerBadges?: boolean;
+  showCornerPct?: boolean;
   bodyStyle?: DamageBodyStyle;
-  carLabel?: string;
+  warningIcons?: readonly WarningIcon[];
 }
 
-function StatusIcons({ warnings }: { warnings: number }) {
+export type WarningIcon = 'oil' | 'fuel' | 'engine' | 'temp';
+
+export const ALL_WARNING_ICONS: readonly WarningIcon[] = [
+  'oil',
+  'fuel',
+  'engine',
+  'temp',
+];
+
+export const LMU_WARNING_ICONS: readonly WarningIcon[] = ['temp'];
+
+const DESIGN_WIDTH = 170;
+const DESIGN_HEIGHT = 240;
+const DESIGN_HEIGHT_WITH_STATS = 330;
+
+export const damageZoom = (
+  frame: { width: number; height: number },
+  designHeight: number,
+  widgetScale: number
+): number => {
+  const shrink = Math.min(widgetScale, 1);
+  if (!(frame.width > 0) || !(frame.height > 0)) return shrink;
+  return (
+    Math.min(frame.width / DESIGN_WIDTH, frame.height / designHeight) * shrink
+  );
+};
+
+export const cornerBadgeText = (
+  label: string,
+  tyreWear: number | undefined,
+  detached: boolean,
+  showPct: boolean
+): string =>
+  showPct && !detached && tyreWear !== undefined && Number.isFinite(tyreWear)
+    ? `${label} ${Math.round(Math.max(0, Math.min(1, tyreWear)) * 100)}%`
+    : label;
+
+function IntegrityRow({
+  label,
+  value,
+  warnAt,
+}: {
+  label: string;
+  value: number | null;
+  warnAt: number;
+}) {
+  if (value === null) return null;
+  const warn = value <= warnAt;
+  return (
+    <div className="flex items-center gap-1 text-[10px] leading-tight">
+      <span className="w-8 shrink-0 text-slate-400">{label}</span>
+      <div className="h-1.5 flex-1 overflow-hidden rounded-sm bg-slate-700">
+        <div
+          className={`h-full ${warn ? 'bg-red-500' : 'bg-slate-300'}`}
+          style={{ width: `${value * 100}%` }}
+        />
+      </div>
+      <span
+        className={`w-8 shrink-0 text-right font-mono ${warn ? 'text-red-400' : 'text-slate-100'}`}
+      >
+        {formatIntegrityPct(value)}
+      </span>
+    </div>
+  );
+}
+
+export const engineWarningText = (name: string, active: boolean): string =>
+  active ? `${name} warning active` : name;
+
+function StatusIcons({
+  warnings,
+  shown,
+}: {
+  warnings: number;
+  shown: readonly WarningIcon[];
+}) {
   const oil =
     !!(warnings & EngineWarnings.OilPressureWarning) ||
     !!(warnings & EngineWarnings.OilTempWarning);
@@ -45,33 +131,41 @@ function StatusIcons({ warnings }: { warnings: number }) {
   const engine = !!(warnings & EngineWarnings.EngineStalled);
 
   const items = [
-    { key: 'oil', Icon: DropIcon, active: oil, title: 'Oil' },
-    { key: 'fuel', Icon: GasPumpIcon, active: fuel, title: 'Fuel pressure' },
-    { key: 'engine', Icon: EngineIcon, active: engine, title: 'Engine' },
+    { key: 'oil', Icon: DropIcon, active: oil, name: 'Oil' },
+    { key: 'fuel', Icon: GasPumpIcon, active: fuel, name: 'Fuel pressure' },
+    { key: 'engine', Icon: EngineIcon, active: engine, name: 'Engine' },
     {
       key: 'temp',
       Icon: ThermometerSimpleIcon,
       active: water,
-      title: 'Water temp',
+      name: 'Water temp',
     },
   ] as const;
 
   return (
     <div className="flex shrink-0 flex-col gap-1 self-center">
-      {items.map(({ key, Icon, active, title }) => (
-        <div
-          key={key}
-          title={title}
-          className={[
-            'flex h-5 w-5 items-center justify-center rounded-sm border',
-            active
-              ? 'border-amber-400 bg-slate-900 text-amber-300'
-              : 'border-slate-700 bg-slate-900/80 text-slate-600',
-          ].join(' ')}
-        >
-          <Icon size={12} weight={active ? 'fill' : 'regular'} />
-        </div>
-      ))}
+      {items
+        .filter(({ key }) => shown.includes(key))
+        .map(({ key, Icon, active, name }) => (
+          <div
+            key={key}
+            role="img"
+            title={engineWarningText(name, active)}
+            aria-label={engineWarningText(name, active)}
+            className={[
+              'flex h-5 w-5 items-center justify-center rounded-sm border',
+              active
+                ? 'border-amber-400 bg-slate-900 text-amber-300'
+                : 'border-slate-700 bg-slate-900/80 text-slate-600',
+            ].join(' ')}
+          >
+            <Icon
+              size={12}
+              weight={active ? 'fill' : 'regular'}
+              aria-hidden="true"
+            />
+          </div>
+        ))}
     </div>
   );
 }
@@ -83,27 +177,28 @@ function cornerStyle(fill: string): {
   if (fill === SUSP_FILL.ok) {
     return { backgroundColor: CORNER_OK_BG, className: 'text-teal-300' };
   }
-  if (fill === SUSP_FILL.detached) {
+  if (fill === SUSP_FILL.detached || fill === BODY_FILL.ok) {
     return { backgroundColor: fill, className: 'text-slate-200' };
   }
   return { backgroundColor: fill, className: 'text-slate-950' };
-}
-
-function iracingBodyIntegrity(
-  repairNeeded: boolean,
-  optRepairNeeded: boolean
-): number {
-  if (repairNeeded) return 0.5;
-  if (optRepairNeeded) return 0.75;
-  return 1;
 }
 
 export const DamageDisplay = ({
   data,
   opacity,
   showIntegrity,
+  showStats,
+  showTyreWear = true,
+  showCornerBadges = true,
+  showCornerPct = false,
   bodyStyle = 'gtMid',
+  warningIcons = ALL_WARNING_ICONS,
 }: DamageDisplayProps) => {
+  const frameRef = useRef<HTMLDivElement>(null);
+  const frame = useElementSize(frameRef);
+  const widgetScale = useWidgetScale();
+  const designHeight = showStats ? DESIGN_HEIGHT_WITH_STATS : DESIGN_HEIGHT;
+  const zoom = damageZoom(frame, designHeight, widgetScale);
   const repairNeeded = data.repairNeeded || (data.repairTime ?? 0) > 0;
   const optRepairNeeded = data.optRepairNeeded || (data.optRepairTime ?? 0) > 0;
   const hasDents = data.dentSeverity.length === 8;
@@ -141,6 +236,10 @@ export const DamageDisplay = ({
 
   const wheelFill = [0, 1, 2, 3].map((index) => {
     if (data.wheelDetached[index]) return SUSP_FILL.detached;
+    if (isPunctured(data.tyreWear[index], data.tyrePressure?.[index])) {
+      return SUSP_FILL.detached;
+    }
+    if (!showTyreWear) return BODY_FILL.ok;
     return SUSP_FILL[tyreWearTier(data.tyreWear[index])];
   });
 
@@ -162,6 +261,7 @@ export const DamageDisplay = ({
 
   const labels: DamageAreaLabels = {};
   if (showIntegrity) {
+    labels.centre = formatDamagedPct(aeroIntegrity(data.aeroDamage));
     if (hasDents) {
       labels.front = formatDamagedPct(
         panelsIntegrity([dents[0], dents[1], dents[2]])
@@ -175,14 +275,6 @@ export const DamageDisplay = ({
       labels.left = formatDamagedPct(
         panelsIntegrity([dents[0], dents[3], dents[5]])
       );
-    } else {
-      const bodyPct = formatDamagedPct(
-        iracingBodyIntegrity(repairNeeded, optRepairNeeded)
-      );
-      if (bodyPct) {
-        labels.front = bodyPct;
-        labels.rear = bodyPct;
-      }
     }
 
     const cornerKeys = ['fl', 'fr', 'rl', 'rr'] as const;
@@ -200,49 +292,119 @@ export const DamageDisplay = ({
 
   return (
     <div
-      className="flex h-full w-full flex-col gap-1.5 overflow-hidden rounded-md p-2 text-slate-100 bg-slate-800/(--bg-opacity)"
+      ref={frameRef}
+      className="flex h-full w-full items-center justify-center overflow-hidden rounded-md bg-slate-800/(--bg-opacity)"
       style={{ ['--bg-opacity' as string]: `${opacity}%` }}
     >
-      <div className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-amber-300">
-        Vehicle Damage
-      </div>
-
-      <div className="flex min-h-0 flex-1 gap-1.5">
-        <div className="relative min-h-0 min-w-0 flex-1">
-          <CarSilhouette
-            style={bodyStyle}
-            bodyStroke={bodyStroke}
-            wingFill={wingFill}
-            wheelFill={wheelFill}
-            suspFill={suspFill}
-            labels={labels}
-          />
+      <div
+        className="flex shrink-0 flex-col gap-1.5 p-2 text-slate-100"
+        style={{
+          width: DESIGN_WIDTH,
+          height: designHeight,
+          transform: zoom === 1 ? undefined : `scale(${zoom})`,
+        }}
+      >
+        <div className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-amber-300">
+          Vehicle Damage
         </div>
-        <StatusIcons warnings={data.engineWarnings ?? 0} />
-      </div>
 
-      <div className="grid shrink-0 grid-cols-2 gap-1">
-        {CORNER_LABELS.map((label, index) => {
-          const badgeFill =
-            hasSusp || data.wheelDetached[index]
-              ? suspFill[index]
-              : wheelFill[index];
-          const style = cornerStyle(badgeFill);
-          const hole = punctured[index];
-          return (
-            <div
-              key={label}
-              className={[
-                'rounded-sm px-1 py-0.5 text-center text-[10px] font-bold tracking-wide',
-                style.className,
-                hole ? 'outline outline-1 outline-red-500' : '',
-              ].join(' ')}
-              style={{ backgroundColor: style.backgroundColor }}
-            >
-              {label}
-            </div>
-          );
-        })}
+        <div className="flex min-h-0 flex-1 gap-1.5 overflow-hidden">
+          <div className="relative min-h-0 min-w-0 flex-1">
+            <CarSilhouette
+              style={bodyStyle}
+              bodyStroke={bodyStroke}
+              wingFill={wingFill}
+              wheelFill={wheelFill}
+              suspFill={suspFill}
+              labels={labels}
+            />
+          </div>
+          {warningIcons.length > 0 && (
+            <StatusIcons
+              warnings={data.engineWarnings ?? 0}
+              shown={warningIcons}
+            />
+          )}
+        </div>
+
+        {showCornerBadges && (
+          <div className="grid shrink-0 grid-cols-2 gap-1">
+            {CORNER_LABELS.map((label, index) => {
+              const badgeFill =
+                hasSusp || data.wheelDetached[index]
+                  ? suspFill[index]
+                  : wheelFill[index];
+              const style = cornerStyle(badgeFill);
+              const hole = punctured[index];
+              return (
+                <div
+                  key={label}
+                  className={[
+                    'rounded-sm px-1 py-0.5 text-center text-[10px] font-bold tracking-wide',
+                    style.className,
+                    hole ? 'outline outline-1 outline-red-500' : '',
+                  ].join(' ')}
+                  style={{ backgroundColor: style.backgroundColor }}
+                >
+                  {cornerBadgeText(
+                    label,
+                    data.tyreWear[index],
+                    !!data.wheelDetached[index],
+                    showCornerPct
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {showStats && (
+          <div className="flex shrink-0 flex-col gap-0.5">
+            <IntegrityRow
+              label="Aero"
+              value={aeroIntegrity(data.aeroDamage)}
+              warnAt={0.5}
+            />
+            <IntegrityRow
+              label="Body"
+              value={bodyIntegrity(hasDents ? dents : [])}
+              warnAt={0.5}
+            />
+            <IntegrityRow
+              label="Susp"
+              value={suspensionIntegrity(
+                data.suspensionDamage,
+                data.wheelDetached
+              )}
+              warnAt={0.7}
+            />
+            <IntegrityRow
+              label="Tyre"
+              value={tyreIntegrity(
+                data.tyreWear,
+                [0, 1, 2, 3].map(
+                  (index) => !!data.wheelDetached[index] || punctured[index]
+                )
+              )}
+              warnAt={0.2}
+            />
+            {data.repairTime !== undefined && data.repairTime > 0 && (
+              <div className="mt-0.5 text-center font-mono text-[10px] text-slate-400">
+                Repair {data.repairTime.toFixed(1)}s
+              </div>
+            )}
+            {data.optRepairTime !== undefined && data.optRepairTime > 0 && (
+              <div className="text-center font-mono text-[10px] text-slate-500">
+                Opt {data.optRepairTime.toFixed(1)}s
+              </div>
+            )}
+            {!hasDents && (repairNeeded || optRepairNeeded) && (
+              <div className="text-center text-[10px] text-amber-400">
+                {repairNeeded ? 'Repair needed' : 'Optional repair'}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

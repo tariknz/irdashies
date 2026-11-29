@@ -78,6 +78,21 @@ export const emptyCarTracker = (): CarTracker => ({
   classBest: new Map(),
 });
 
+export const withClassBestOf = (
+  tracker: CarTracker,
+  standings: readonly Standings[]
+): CarTracker => {
+  const classBest = new Map<number, number>();
+  for (const s of standings) {
+    if (!(s.fastestTime > 0)) continue;
+    const best = classBest.get(s.carClass.id);
+    if (best === undefined || s.fastestTime < best) {
+      classBest.set(s.carClass.id, s.fastestTime);
+    }
+  }
+  return { cars: tracker.cars, classBest };
+};
+
 /**
  * Events from comparing two standings updates: a new class fastest lap, a
  * finished pit stop (with its pit lane time), a meatball or a disqualification.
@@ -104,6 +119,8 @@ export const carEvents = (
 
   for (const s of standings) {
     const was = tracker.cars.get(s.carIdx);
+    const disqualified =
+      s.finishState === 'DQ' || (s.dnf && s.finishState !== 'DNF');
     let pitSince = s.onPitRoad ? was?.pitSince : undefined;
     if (was) {
       if (s.onPitRoad && !was.onPitRoad) pitSince = now;
@@ -112,12 +129,12 @@ export const carEvents = (
         event(s, 'pitStop', `Pit lane ${seconds.toFixed(1)}s`);
       }
       if (s.repair && !was.repair) event(s, 'meatball');
-      if (s.dnf && !was.dnf) event(s, 'disqualified');
+      if (disqualified && !was.dnf) event(s, 'disqualified');
     }
     next.cars.set(s.carIdx, {
       onPitRoad: s.onPitRoad,
       repair: s.repair,
-      dnf: s.dnf,
+      dnf: disqualified,
       pitSince,
     });
 

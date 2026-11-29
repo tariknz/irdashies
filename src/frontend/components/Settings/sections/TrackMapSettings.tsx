@@ -8,7 +8,7 @@ import {
 } from '@irdashies/types';
 import type { SectorDeltaConfig } from '@irdashies/types';
 import { useDashboard } from '@irdashies/context';
-import { getSectorDeltaThresholdPercentages } from '../../SectorDelta/sectorColorUtils';
+import { getSectorDeltaThresholdPercentages } from '@irdashies/domain/sectors/sectorColorUtils';
 import { TabButton } from '../components/TabButton';
 import { SettingsTabBar } from '../components/SettingsTabBar';
 import { SessionVisibility } from '../components/SessionVisibility';
@@ -206,7 +206,6 @@ export const TrackMapSettings = () => {
             onChange={handleConfigChange}
           >
             <div className="space-y-4">
-              {/* Tabs */}
               <SettingsTabBar>
                 <TabButton
                   id="track"
@@ -239,7 +238,6 @@ export const TrackMapSettings = () => {
               </SettingsTabBar>
 
               <div>
-                {/* TRACK TAB */}
                 {activeTab === 'track' && (
                   <SettingsSection title="Track Settings">
                     <SettingProp path="trackLineWidth" />
@@ -291,7 +289,6 @@ export const TrackMapSettings = () => {
                   </SettingsSection>
                 )}
 
-                {/* DRIVERS TAB */}
                 {activeTab === 'drivers' && (
                   <SettingsSection title="Driver Circles">
                     <SettingToggleRow
@@ -450,7 +447,6 @@ export const TrackMapSettings = () => {
                   </SettingsSection>
                 )}
 
-                {/* STYLING TAB */}
                 {activeTab === 'styling' && (
                   <>
                     <SettingsSection title="Styling" scaleWidgetId="map">
@@ -463,7 +459,6 @@ export const TrackMapSettings = () => {
                   </>
                 )}
 
-                {/* VISIBILITY TAB */}
                 {activeTab === 'visibility' && (
                   <SettingsSection title="Session Visibility">
                     <SessionVisibility

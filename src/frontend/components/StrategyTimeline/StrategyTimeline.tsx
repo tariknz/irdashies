@@ -4,6 +4,7 @@ import {
   useDriverUserId,
   useRacePlanProgressSnapshot,
   useRacePlanState,
+  useDemoFrame,
 } from '@irdashies/context';
 import {
   DEMO_DRIVER_IDS,
@@ -14,7 +15,6 @@ import {
   progressNotice,
 } from '@irdashies/domain';
 import type { StrategyTimelineConfig } from '@irdashies/types';
-import { useDemoFrame } from '@irdashies/utils/useDemoFrame';
 import { StintRow } from './components/StintRow';
 import { TimelineStrip } from './components/TimelineStrip';
 import {

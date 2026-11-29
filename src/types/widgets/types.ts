@@ -1,6 +1,6 @@
+import type { ActiveSimulator } from '../simulators';
 import type { WidgetLayout } from '../dashboardLayout';
 import type { WidgetConfigMap } from '../widgetConfigs';
-import type { WidgetId } from '../widgetId';
 import type { PropertySpecsOf } from './properties';
 
 /** Display order of categories in the overlay settings menu. */
@@ -12,8 +12,9 @@ export const WIDGET_CATEGORIES = [
   'Fuel',
   'Spotter & Safety',
   'Session & Weather',
-  'Broadcast & Streaming',
-  'Driver Health',
+  'Pitwall',
+  'Broadcast',
+  'Streaming',
 ] as const;
 
 export type WidgetCategory = (typeof WIDGET_CATEGORIES)[number];
@@ -26,6 +27,7 @@ export interface WidgetManifest<
   K extends keyof WidgetConfigMap = keyof WidgetConfigMap,
 > {
   id: K;
+  simulators: readonly ActiveSimulator[];
   /** Display name, e.g. in Edit Mode. */
   name: string;
   /** Settings-menu label when it differs from `name`. */
@@ -38,8 +40,6 @@ export interface WidgetManifest<
    * label and a place in widget lists such as Key Bindings.
    */
   hideInMenu?: boolean;
-  /** Widgets that share this item's settings page; it shows On while any of them is. */
-  groupTypes?: WidgetId[];
   enabled: boolean;
   alwaysEnabled?: boolean;
   /**

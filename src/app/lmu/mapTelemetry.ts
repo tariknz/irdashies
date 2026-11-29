@@ -9,7 +9,6 @@ import {
 import {
   createLmuRelativePositionsBuffer,
   deriveLmuRelativePositions,
-  LMU_RADAR_RADIUS_M,
   summariseLmuBlindSpot,
 } from './proximity';
 import { lapTimeOrAbsent } from './sentinels';
@@ -20,7 +19,9 @@ import { lmuEnergyChannel } from './fuelEnergy';
 import { lmuSessionUniqueId, type LmuSessionIdentity } from './sessionIdentity';
 import {
   estimateLmuLapDistPct,
+  LMU_PHASE_BEFORE_START_LINE,
   lmuCompletedLaps,
+  lmuProgressLaps,
   type LmuLapDistanceState,
 } from './lapDistance';
 import {
@@ -35,6 +36,7 @@ import {
   createLmuClassPositionState,
   updateLmuClassPositions,
 } from './classPosition';
+import { lmuOffTrackFlags } from './trackWidth';
 
 type Raw = import('./native').LmuRawTelemetry;
 
@@ -431,6 +433,8 @@ export function mapLmuTelemetry(
           completedLaps: raw.vehTotalLaps[playerIdx],
           speedMs: raw.speed ?? 0,
           trackLengthM: raw.lapDist ?? 0,
+          beforeStartLine:
+            raw.vehIndividualPhase?.[playerIdx] === LMU_PHASE_BEFORE_START_LINE,
         })
       : scoringLapDistPct;
   // The player's completed laps to go with that position, for LapCompleted
@@ -439,6 +443,10 @@ export function mapLmuTelemetry(
     lapDistanceState && playerIdx >= 0
       ? lmuCompletedLaps(lapDistanceState)
       : null;
+  const playerProgressLaps =
+    lapDistanceState && playerIdx >= 0
+      ? lmuProgressLaps(lapDistanceState)
+      : null;
   // The estimator passes the negative "no car here" sentinel straight through;
   // clamping here keeps the published value inside the [0, 1] contract this
   // mapper has always had.
@@ -446,8 +454,7 @@ export function mapLmuTelemetry(
   const steeringMaxRad = ((raw.visualSteeringWheelRange ?? 0) * Math.PI) / 360;
   const relativePositions = deriveLmuRelativePositions(
     raw,
-    relativePositionsBuffer,
-    LMU_RADAR_RADIUS_M
+    relativePositionsBuffer
   );
   const blindSpot = summariseLmuBlindSpot(relativePositions);
 
@@ -495,9 +502,9 @@ export function mapLmuTelemetry(
     estimatedLapDistPct >= 0
   ) {
     carIdxLapDistPct[playerIdx] = lapDistPct;
-    if (playerCompletedLaps !== null) {
+    if (playerProgressLaps !== null) {
       for (const laps of carIdxLaps) {
-        if (playerIdx < laps.length) laps[playerIdx] = playerCompletedLaps;
+        if (playerIdx < laps.length) laps[playerIdx] = playerProgressLaps;
       }
     }
   }
@@ -516,6 +523,7 @@ export function mapLmuTelemetry(
         completedLaps: raw.vehTotalLaps,
         elapsedTimes: raw.vehElapsedTime,
         telemetryAvailable: raw.vehTelemetryAvailable,
+        individualPhases: raw.vehIndividualPhase,
         trackLengthM: raw.lapDist,
         playerCarIdx: playerIdx,
       },
@@ -529,9 +537,7 @@ export function mapLmuTelemetry(
   updateLmuClassPositions(classPositionState, {
     classes: raw.vehClass,
     places: raw.vehPlaces,
-    bestLapTimes: raw.vehBestLapTime,
     lapDistPcts: raw.vehLapDistPct,
-    isRace: isLmuRaceSession(raw.session),
   });
   // Boundary note: a handful of generated Telemetry keys (e.g. SessionTime) are
   // typed with an `undefined[]` value shape although the iRacing native layer
@@ -721,7 +727,6 @@ export function mapLmuTelemetry(
       raw.vehFinishStatus,
       copyNumbers
     ),
-    // Pit request / enter / stop / exit. TinyPedal treats state 1 as requested.
     LmuCarIdxPitState: holdArray(
       'LmuCarIdxPitState',
       raw.vehPitState,
@@ -786,6 +791,18 @@ export function mapLmuTelemetry(
     LmuBlindSpotRightLongitudinal: hold(
       'LmuBlindSpotRightLongitudinal',
       blindSpot?.rightLongitudinalM ?? null
+    ),
+    LmuPlayerYaw: hold('LmuPlayerYaw', relativePositions?.playerYaw ?? null),
+    LmuCarIdxOffTrack: holdArray(
+      'LmuCarIdxOffTrack',
+      lmuOffTrackFlags(
+        raw.vehPathLateral,
+        raw.vehTrackEdge,
+        raw.vehInPits,
+        raw.vehInGarageStall,
+        scratch('LmuCarIdxOffTrack')
+      ),
+      copyNumbers
     ),
   };
   if (raw.vehSpeed) {
@@ -1088,9 +1105,9 @@ export function mapLmuTelemetry(
   );
   t.EngineWarnings = num(
     'EngineWarnings',
-    raw.speedLimiterActive || raw.speedLimiter
+    (raw.speedLimiterActive || raw.speedLimiter
       ? EngineWarnings.PitSpeedLimiter
-      : 0
+      : 0) | (raw.overheating ? EngineWarnings.WaterTempWarning : 0)
   );
   t.ShiftGrindRPM = num('ShiftGrindRPM', raw.engineMaxRPM ?? 0);
   t.ThrottleRaw = num('ThrottleRaw', raw.unfilteredThrottle);

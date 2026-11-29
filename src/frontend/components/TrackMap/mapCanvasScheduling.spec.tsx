@@ -1,11 +1,8 @@
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
-import {
-  TrackCanvas,
-  type TrackDrawing,
-  type TrackDriver,
-} from './TrackCanvas';
+import type { TrackDrawing } from '@irdashies/domain/track';
+import { TrackCanvas, type TrackDriver } from './TrackCanvas';
 import { FlatTrackMapCanvas } from './FlatTrackMapCanvas';
 
 const drawing: TrackDrawing = {
@@ -33,7 +30,9 @@ const turnLabels = {
   labelFontSize: 100,
 } as const;
 
-vi.mock('@irdashies/domain/track', () => ({ useTrackDrawing: () => drawing }));
+vi.mock('@irdashies/domain/track', () => ({
+  useSessionTrackDrawing: () => drawing,
+}));
 vi.mock('@irdashies/context', () => ({
   useTrackStateSnapshot: () => ({ carIdxOnPitRoad: pitState }),
   useCarIdxOffTrack: () => offTrack,

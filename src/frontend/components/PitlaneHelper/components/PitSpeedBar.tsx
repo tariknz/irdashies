@@ -41,13 +41,11 @@ export const PitSpeedBar = memo(
             {speed.toFixed(1)}
           </span>
 
-          {/* Bar */}
           <div className="relative w-full min-w-10 min-h-10 bg-slate-700/50 rounded overflow-hidden h-full">
             <div
               className="absolute bottom-0 w-full transition-all duration-150 ease-out"
               style={{ height: `${fillPercent}%`, backgroundColor: fillColor }}
             />
-            {/* Limit marker at midpoint */}
             <div
               className="absolute w-full border-t-2 border-white/70"
               style={{ bottom: '50%' }}
@@ -70,13 +68,11 @@ export const PitSpeedBar = memo(
             {speed.toFixed(1)}
           </span>
         </div>
-        {/* Horizontal bar */}
         <div className="relative min-h-5 h-full bg-slate-700/50 rounded overflow-hidden flex-1">
           <div
             className="absolute left-0 top-0 h-full transition-all duration-150 ease-out"
             style={{ width: `${fillPercent}%`, backgroundColor: fillColor }}
           />
-          {/* Midpoint marker */}
           <div className="absolute left-1/2 top-0 h-full border-l-2 border-white/70" />
         </div>
       </div>

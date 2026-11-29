@@ -11,6 +11,7 @@ import {
   useTrackLength,
   useTrackStateSelector,
   trackStateSelectors,
+  useDemoFrame,
 } from '@irdashies/context';
 import type {
   CarConditionSnapshot,
@@ -23,7 +24,6 @@ import type {
   WidgetConfigMap,
 } from '@irdashies/types';
 import { formatTime } from '@irdashies/utils/time';
-import { useDemoFrame } from '@irdashies/utils/useDemoFrame';
 import { groupStints, integrateDistance, mapGForce } from './logic';
 import { getDemoStintLaps } from './stintHistoryDemo';
 

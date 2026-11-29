@@ -7,6 +7,8 @@ export * from './session';
 export * from './telemetry';
 export * from './pitLane';
 export * from './fuelCalculatorBridge';
+export * from './fuelLayout';
+export * from './sessionBar';
 export * from './widgetId';
 export * from './referenceLaps';
 export * from './raceControl';
@@ -33,14 +35,17 @@ export * from './telemetryInspectorBridge';
 export * from './carClass';
 export * from './carSystems';
 export * from './sessionProfiles';
-export * from './trackNotes';
 export * from './simulators';
 export * from './simWidgetSupport';
 export * from './displayFallback';
 export * from './lapHistoryBridge';
 export * from './widgets';
 export * from './releaseNotes';
-export type { AppUpdatesBridge, AppUpdateStatus } from './appUpdates';
+export type {
+  AppUpdateAction,
+  AppUpdatesBridge,
+  AppUpdateStatus,
+} from './appUpdates';
 export * from './releaseNotesFixture';
 export * from './tapeReplay';
 export * from './radarPoleSideSettings';

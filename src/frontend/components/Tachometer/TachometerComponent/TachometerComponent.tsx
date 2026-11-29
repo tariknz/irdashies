@@ -73,7 +73,6 @@ export const Tachometer = ({
   const [flash, setFlash] = useState(false);
   const [customShiftFlash, setCustomShiftFlash] = useState(false);
 
-  // Ensure RPM is within valid range
   const clampedRpm = Math.max(0, Math.min(rpm || 0, maxRpm));
 
   // Calculate effective thresholds with fallbacks
@@ -83,9 +82,7 @@ export const Tachometer = ({
   const effectiveBlinkRpm = gearRpmThresholds
     ? gearRpmThresholds[0]
     : blinkRpm || maxRpm * 0.97; // Use redline from car data
-  const pitLimiterOn = !!(engineWarnings & EngineWarnings.PitSpeedLimiter);
-  // Pit limiter must light the whole bar — idle RPM would leave every LED dark.
-  const shouldBlink = clampedRpm >= effectiveBlinkRpm || pitLimiterOn;
+  const shouldBlink = clampedRpm >= effectiveBlinkRpm;
 
   // Use car-specific LED count if available
   const effectiveNumLights =
@@ -109,7 +106,6 @@ export const Tachometer = ({
 
   // Calculate activation thresholds for each light with distinct values
   const getActivationThreshold = (ledIndex: number) => {
-    // Use car-specific thresholds if available
     if (gearRpmThresholds && gearRpmThresholds[ledIndex + 1]) {
       return gearRpmThresholds[ledIndex + 1]; // Skip first element (redline), LEDs start at index 1
     }
@@ -141,7 +137,6 @@ export const Tachometer = ({
     // Always show all lights when at or above shift point
     if (clampedRpm >= effectiveShiftRpm) return effectiveNumLights;
 
-    // Use car-specific thresholds if available
     if (gearRpmThresholds && gearRpmThresholds.length > 1) {
       // Count how many thresholds are met (skip first element which is redline)
       let activeCount = 0;
@@ -170,8 +165,6 @@ export const Tachometer = ({
 
   // Determine if a specific LED should be active (handles center-out pattern)
   const isLedActive = (ledIndex: number): boolean => {
-    if (pitLimiterOn) return true;
-
     if (!gearRpmThresholds || gearRpmThresholds.length <= 1) {
       // Fallback: simple left-to-right
       return ledIndex < activeLights;
@@ -188,7 +181,6 @@ export const Tachometer = ({
 
   const activeLights = getActiveLights();
 
-  // Get custom shift indicator style for RPM text box
   const getRpmBoxStyle = () => {
     if (!shouldShowCustomShift) return {};
 
@@ -365,13 +357,12 @@ export const Tachometer = ({
     <div
       className={`@container-[size] flex ${rpmOrientation === 'horizontal' ? 'flex-row' : rpmOrientation === 'top' ? 'flex-col-reverse' : 'flex-col'} justify-center items-center w-full h-full gap-2`}
     >
-      {/* LED lights */}
       <div
         id="ledcontainer"
         className={`bg-slate-800/(--bg-opacity) flex relative items-center justify-center rounded-full`}
         style={{
           ['--bg-opacity' as string]: `${opacity ?? 80}%`,
-          padding: `4px min(20px, 40cqh, ${(42.5 / effectiveNumLights).toFixed(2)}cqw)`,
+          padding: `4px min(40cqh, ${(42.5 / effectiveNumLights).toFixed(2)}cqw)`,
         }}
       >
         {/* OIL — defaults to the left of the bar, swappable */}
@@ -403,7 +394,7 @@ export const Tachometer = ({
             key={i}
             className="aspect-square p-0.5"
             style={{
-              width: `min(40px, 80cqh, ${(85 / effectiveNumLights).toFixed(2)}cqw)`,
+              width: `min(80cqh, ${(85 / effectiveNumLights).toFixed(2)}cqw)`,
             }}
           >
             <div
@@ -419,7 +410,6 @@ export const Tachometer = ({
           </div>
         ))}
 
-        {/* RPM display - Horinztonal - shows when showRpmText is true OR when custom shift points exist */}
         {shouldShowRpmBox && rpmOrientation === 'horizontal' && (
           <div
             id="rpm-text"
@@ -449,7 +439,6 @@ export const Tachometer = ({
         )}
       </div>
 
-      {/* RPM display - Vertical - shows when showRpmText is true OR when custom shift points exist */}
       {shouldShowRpmBox && rpmOrientation !== 'horizontal' && (
         <div
           id="rpm-text"

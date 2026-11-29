@@ -214,14 +214,12 @@ function copyTelemData<
 }
 
 export class IRacingSDK {
-  // Public
   /**
    * Enable attempting to auto-start telemetry when starting the SDK (if it is not running).
    * @default false
    */
   public autoEnableTelemetry = false;
 
-  // Private
   private _dataVer = -1;
 
   private _sessionData: SessionData | null = null;
@@ -669,7 +667,6 @@ export class IRacingSDK {
           this._telemetryVarTypes
         );
       }
-      // Update cache with the new data
       this._telemetryCache = data;
     }
 
@@ -699,7 +696,6 @@ export class IRacingSDK {
     >;
   }
 
-  // Broadcast commands
   public enableTelemetry(enabled: boolean): void {
     const command = enabled ? TelemetryCommand.Start : TelemetryCommand.Stop;
     this._sdk?.broadcast(BroadcastMessages.TelemCommand, command);

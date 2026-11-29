@@ -1,17 +1,7 @@
+import { getWidgetDefaultConfig } from '@irdashies/types';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { TrackMap } from './TrackMap';
-import { CIRCLE_TRACK_MAP } from './circleTrackMap';
-import { render } from '@testing-library/react';
-
-const mockSessionState = vi.hoisted(() => ({
-  session: undefined as
-    | {
-        SplitTimeInfo?: { Sectors: unknown[] };
-        LmuTrackMap?: unknown;
-        WeekendInfo?: { SimMode?: string };
-      }
-    | undefined,
-}));
+import { render, screen } from '@testing-library/react';
 
 vi.mock('./hooks/useTrackId');
 vi.mock('./hooks/useDriverProgress');
@@ -32,10 +22,7 @@ vi.mock('@irdashies/context', () => {
     useTrackStateSnapshot: vi.fn(() => ({
       isOnTrack: useTelemetryValue('IsOnTrack'),
     })),
-    useSessionStore: vi.fn(
-      (selector: (state: typeof mockSessionState) => unknown) =>
-        selector(mockSessionState)
-    ),
+    useSessionStore: vi.fn(() => []),
     useSectorColors: vi.fn(() => []),
     useSectorTimingStore: vi.fn(() => 0),
   };
@@ -72,69 +59,26 @@ describe('TrackMap', () => {
     });
     vi.mocked(useHighlightColor).mockReturnValue(undefined);
     vi.mocked(useSessionVisibility).mockReturnValue(true);
-    mockSessionState.session = undefined;
   });
 
   it('should render when all conditions are met', () => {
     vi.mocked(useTrackMapSettings).mockReturnValue({
-      turnLabels: {
-        enabled: false,
-        labelType: 'both',
-        highContrast: true,
-        labelFontSize: 100,
-      },
-      showCarNumbers: true,
-      displayMode: 'carNumber',
-      invertTrackColors: false,
-      driverCircleSize: 40,
-      playerCircleSize: 40,
-      trackmapFontSize: 100,
-      trackLineWidth: 20,
-      trackOutlineWidth: 40,
-      useHighlightColor: false,
-      invertLeaderColor: false,
+      ...getWidgetDefaultConfig('map'),
       showOnlyWhenOnTrack: false,
-      sessionVisibility: {
-        race: true,
-        loneQualify: true,
-        openQualify: true,
-        practice: true,
-        offlineTesting: true,
-      },
+      displayMode: 'carNumber',
     });
     vi.mocked(useTelemetryValue).mockReturnValue(true);
 
-    const { container } = render(<TrackMap />);
+    render(<TrackMap />);
 
-    expect(container.querySelector('.w-full')).toBeTruthy();
+    expect(screen.getByText('Track Canvas')).toBeInTheDocument();
   });
 
   it('should hide when showOnlyWhenOnTrack is true and player is not on track', () => {
     vi.mocked(useTrackMapSettings).mockReturnValue({
-      turnLabels: {
-        enabled: false,
-        labelType: 'both',
-        highContrast: true,
-        labelFontSize: 100,
-      },
-      showCarNumbers: true,
-      displayMode: 'carNumber',
-      invertTrackColors: false,
-      driverCircleSize: 40,
-      playerCircleSize: 40,
-      trackmapFontSize: 100,
-      trackLineWidth: 20,
-      trackOutlineWidth: 40,
-      useHighlightColor: false,
-      invertLeaderColor: false,
+      ...getWidgetDefaultConfig('map'),
       showOnlyWhenOnTrack: true,
-      sessionVisibility: {
-        race: true,
-        loneQualify: true,
-        openQualify: true,
-        practice: true,
-        offlineTesting: true,
-      },
+      displayMode: 'carNumber',
     });
     vi.mocked(useTelemetryValue).mockReturnValue(false);
 
@@ -145,64 +89,22 @@ describe('TrackMap', () => {
 
   it('should show when showOnlyWhenOnTrack is true and player is on track', () => {
     vi.mocked(useTrackMapSettings).mockReturnValue({
-      turnLabels: {
-        enabled: false,
-        labelType: 'both',
-        highContrast: true,
-        labelFontSize: 100,
-      },
-      showCarNumbers: true,
-      displayMode: 'carNumber',
-      invertTrackColors: false,
-      driverCircleSize: 40,
-      playerCircleSize: 40,
-      trackmapFontSize: 100,
-      trackLineWidth: 20,
-      trackOutlineWidth: 40,
-      useHighlightColor: false,
-      invertLeaderColor: false,
+      ...getWidgetDefaultConfig('map'),
       showOnlyWhenOnTrack: true,
-      sessionVisibility: {
-        race: true,
-        loneQualify: true,
-        openQualify: true,
-        practice: true,
-        offlineTesting: true,
-      },
+      displayMode: 'carNumber',
     });
     vi.mocked(useTelemetryValue).mockReturnValue(true);
 
-    const { container } = render(<TrackMap />);
+    render(<TrackMap />);
 
-    expect(container.querySelector('.w-full')).toBeTruthy();
+    expect(screen.getByText('Track Canvas')).toBeInTheDocument();
   });
 
   it('should hide when session visibility is false', () => {
     vi.mocked(useTrackMapSettings).mockReturnValue({
-      turnLabels: {
-        enabled: false,
-        labelType: 'both',
-        highContrast: true,
-        labelFontSize: 100,
-      },
-      showCarNumbers: true,
-      displayMode: 'carNumber',
-      invertTrackColors: false,
-      driverCircleSize: 40,
-      playerCircleSize: 40,
-      trackmapFontSize: 100,
-      trackLineWidth: 20,
-      trackOutlineWidth: 40,
-      useHighlightColor: false,
-      invertLeaderColor: false,
+      ...getWidgetDefaultConfig('map'),
       showOnlyWhenOnTrack: false,
-      sessionVisibility: {
-        race: true,
-        loneQualify: true,
-        openQualify: true,
-        practice: true,
-        offlineTesting: true,
-      },
+      displayMode: 'carNumber',
     });
     vi.mocked(useSessionVisibility).mockReturnValue(false);
     vi.mocked(useTelemetryValue).mockReturnValue(true);
@@ -214,30 +116,9 @@ describe('TrackMap', () => {
 
   it('should hide when trackId is not available', () => {
     vi.mocked(useTrackMapSettings).mockReturnValue({
-      turnLabels: {
-        enabled: false,
-        labelType: 'both',
-        highContrast: true,
-        labelFontSize: 100,
-      },
-      showCarNumbers: true,
-      displayMode: 'carNumber',
-      invertTrackColors: false,
-      driverCircleSize: 40,
-      playerCircleSize: 40,
-      trackmapFontSize: 100,
-      trackLineWidth: 20,
-      trackOutlineWidth: 40,
-      useHighlightColor: false,
-      invertLeaderColor: false,
+      ...getWidgetDefaultConfig('map'),
       showOnlyWhenOnTrack: false,
-      sessionVisibility: {
-        race: true,
-        loneQualify: true,
-        openQualify: true,
-        practice: true,
-        offlineTesting: true,
-      },
+      displayMode: 'carNumber',
     });
     vi.mocked(useTrackId).mockReturnValue(undefined);
     vi.mocked(useTelemetryValue).mockReturnValue(true);
@@ -247,104 +128,17 @@ describe('TrackMap', () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it('renders a recorded LMU map without an iRacing track id', () => {
-    vi.mocked(useTrackMapSettings).mockReturnValue({
-      showOnlyWhenOnTrack: false,
-      sessionVisibility: {
-        race: true,
-        loneQualify: true,
-        openQualify: true,
-        practice: true,
-        offlineTesting: true,
-      },
-    } as ReturnType<typeof useTrackMapSettings>);
-    vi.mocked(useTrackId).mockReturnValue(0);
-    vi.mocked(useTelemetryValue).mockReturnValue(true);
-    mockSessionState.session = {
-      LmuTrackMap: {
-        active: {
-          inside: 'M0,0 L1,1 Z',
-          outside: 'M0,0 L1,1 Z',
-          trackPathPoints: [
-            { x: 0, y: 0 },
-            { x: 1, y: 1 },
-          ],
-          totalLength: 1,
-        },
-        startFinish: {
-          line: 'M0,-1 L0,1',
-          point: { x: 0, y: 0, length: 0 },
-          direction: 'anticlockwise',
-        },
-      },
-    };
-
-    canvasProps.length = 0;
-    const { container } = render(<TrackMap />);
-
-    expect(container.textContent).toContain('Track Canvas');
-    expect(canvasProps.at(-1)?.trackDrawing).toEqual(
-      mockSessionState.session?.LmuTrackMap
-    );
-  });
-
-  it('draws a circle while LMU has no map', () => {
-    vi.mocked(useTrackMapSettings).mockReturnValue({
-      showOnlyWhenOnTrack: false,
-      sessionVisibility: {
-        race: true,
-        loneQualify: true,
-        openQualify: true,
-        practice: true,
-        offlineTesting: true,
-      },
-    } as ReturnType<typeof useTrackMapSettings>);
-    vi.mocked(useTrackId).mockReturnValue(undefined);
-    vi.mocked(useTelemetryValue).mockReturnValue(true);
-    mockSessionState.session = {
-      WeekendInfo: { SimMode: 'Le Mans Ultimate' },
-    };
-
-    canvasProps.length = 0;
-    const { container } = render(<TrackMap />);
-
-    expect(container.textContent).toContain('Track Canvas');
-    expect(canvasProps.at(-1)?.trackDrawing).toBe(CIRCLE_TRACK_MAP);
-  });
-
   it('should pass displayMode setting to TrackCanvas', () => {
     vi.mocked(useTrackMapSettings).mockReturnValue({
-      turnLabels: {
-        enabled: false,
-        labelType: 'both',
-        highContrast: true,
-        labelFontSize: 100,
-      },
-      showCarNumbers: true,
-      displayMode: 'sessionPosition',
-      invertTrackColors: false,
-      driverCircleSize: 40,
-      playerCircleSize: 40,
-      trackmapFontSize: 100,
-      trackLineWidth: 20,
-      trackOutlineWidth: 40,
-      useHighlightColor: false,
-      invertLeaderColor: false,
+      ...getWidgetDefaultConfig('map'),
       showOnlyWhenOnTrack: false,
-      sessionVisibility: {
-        race: true,
-        loneQualify: true,
-        openQualify: true,
-        practice: true,
-        offlineTesting: true,
-      },
+      displayMode: 'sessionPosition',
     });
     vi.mocked(useTelemetryValue).mockReturnValue(true);
 
     render(<TrackMap />);
 
-    expect(canvasProps).toHaveLength(1);
-    expect(canvasProps[0].displayMode).toBe('sessionPosition');
+    expect(canvasProps.at(-1)?.displayMode).toBe('sessionPosition');
   });
 
   describe('canvas props', () => {

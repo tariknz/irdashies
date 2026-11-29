@@ -5,7 +5,7 @@ import { defaultFuelCalculatorSettings } from '../defaults';
 import { useFuelStore } from '@irdashies/context';
 import { FuelHistory } from './FuelHistory';
 import { demoFuelData } from '../demoData';
-import { formatFuel } from '../fuelCalculations';
+import { formatFuel } from '@irdashies/domain/units/fuel';
 
 const dashboard = vi.hoisted(() => ({ isDemoMode: false }));
 vi.mock('@irdashies/context', async (importOriginal) => ({

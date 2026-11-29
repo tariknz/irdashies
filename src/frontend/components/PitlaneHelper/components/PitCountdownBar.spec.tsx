@@ -4,19 +4,6 @@ import { PitCountdownBar } from './PitCountdownBar';
 
 describe('PitCountdownBar', () => {
   describe('Vertical Orientation', () => {
-    it('renders without crashing', () => {
-      const { container } = render(
-        <PitCountdownBar
-          distance={100}
-          maxDistance={200}
-          orientation="vertical"
-          color="rgb(34, 197, 94)"
-          targetName="Pit Entry"
-        />
-      );
-      expect(container).toBeInTheDocument();
-    });
-
     it('displays distance in meters when distance > 0', () => {
       const { getByText } = render(
         <PitCountdownBar
@@ -40,7 +27,6 @@ describe('PitCountdownBar', () => {
           targetName="Pit Entry"
         />
       );
-      // When distance is 0, value label shows "here"
       expect(getByText('here')).toBeInTheDocument();
     });
 
@@ -142,19 +128,6 @@ describe('PitCountdownBar', () => {
   });
 
   describe('Horizontal Orientation', () => {
-    it('renders without crashing', () => {
-      const { container } = render(
-        <PitCountdownBar
-          distance={100}
-          maxDistance={200}
-          orientation="horizontal"
-          color="rgb(34, 197, 94)"
-          targetName="Pit Entry"
-        />
-      );
-      expect(container).toBeInTheDocument();
-    });
-
     it('displays distance in meters when distance > 0', () => {
       const { getByText } = render(
         <PitCountdownBar

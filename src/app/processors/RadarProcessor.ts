@@ -30,6 +30,13 @@ import {
   type PoleSituation,
 } from '@irdashies/types';
 import { wrapDelta } from './radarMath';
+import {
+  applyWorldOffset,
+  hasWorldChannels,
+  radarDistanceOf,
+  worldRelativeSpeed,
+  type RadarWorldChannels,
+} from './radarWorld';
 
 /**
  * Metres either side of the focus car that still reach the renderer. The
@@ -69,9 +76,11 @@ const POLE_NOTICE_S = 3;
  */
 const SMOOTHING_STEP_S = 1 / RADAR_TICK_HZ;
 
+const NO_VALUES: readonly unknown[] = Object.freeze([]);
+
 const valuesOf = (frame: Telemetry, key: string): readonly unknown[] =>
   (frame as unknown as Record<string, { value?: unknown[] } | undefined>)[key]
-    ?.value ?? [];
+    ?.value ?? NO_VALUES;
 
 const numberAt = (
   values: readonly unknown[],
@@ -80,6 +89,84 @@ const numberAt = (
 ): number => {
   const value = values[index];
   return typeof value === 'number' ? value : fallback;
+};
+
+const MAP_FRAME_LENGTH = 6;
+
+const isMapFrame = (
+  values: readonly unknown[]
+): values is readonly number[] => {
+  if (values.length !== MAP_FRAME_LENGTH) return false;
+  for (const value of values) {
+    if (typeof value !== 'number' || !Number.isFinite(value)) return false;
+  }
+  return true;
+};
+
+const readMapFrame = (
+  values: readonly unknown[],
+  previous: readonly number[] | null | undefined
+): readonly number[] | null => {
+  if (!isMapFrame(values)) return null;
+  return previous && sameMapFrame(previous, values) ? previous : values.slice();
+};
+
+const sameMapFrame = (
+  a: readonly number[] | null | undefined,
+  b: readonly number[] | null | undefined
+): boolean => {
+  if (!a || !b) return !a && !b;
+  for (let index = 0; index < MAP_FRAME_LENGTH; index += 1) {
+    if (a[index] !== b[index]) return false;
+  }
+  return true;
+};
+
+const ROAD_EDGES_HEADER = 3;
+
+const isRoadEdges = (
+  values: readonly unknown[]
+): values is readonly number[] => {
+  if (values.length < ROAD_EDGES_HEADER) return false;
+  const [start, step, count] = values;
+  if (
+    typeof start !== 'number' ||
+    typeof step !== 'number' ||
+    typeof count !== 'number' ||
+    !Number.isFinite(start) ||
+    !(step > 0) ||
+    !Number.isInteger(count) ||
+    count < 2 ||
+    values.length !== ROAD_EDGES_HEADER + count * 2
+  ) {
+    return false;
+  }
+  for (const value of values) {
+    if (typeof value !== 'number') return false;
+  }
+  return true;
+};
+
+const readRoadEdges = (
+  values: readonly unknown[],
+  previous: readonly number[] | null | undefined
+): readonly number[] | null => {
+  if (!isRoadEdges(values)) return null;
+  return previous && sameRoadEdges(previous, values)
+    ? previous
+    : values.slice();
+};
+
+const sameRoadEdges = (
+  a: readonly number[] | null | undefined,
+  b: readonly number[] | null | undefined
+): boolean => {
+  if (!a || !b) return !a && !b;
+  if (a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index += 1) {
+    if (!Object.is(a[index], b[index])) return false;
+  }
+  return true;
 };
 
 const scalarNumber = (frame: Telemetry, key: string, fallback = -1): number =>
@@ -99,12 +186,9 @@ export const parseTrackLength = (raw: string | undefined): number => {
  * Publishes the rivals around the focus car in metres.
  *
  * iRacing gives every car's lap progress but no world position, so distance is
- * measured along the track. LMU also publishes offsets from the player's car
- * (TinyPedal's rotated horizontal/longitudinal axes); while the focus is the
- * player those place and range-check the cars they cover. Track order,
- * formation, follow and hazards still use lap progress. Per-car speed comes
- * from progress deltas because the SDK reports speed for the player only, and
- * the renderer needs it to extrapolate between 25 Hz snapshots.
+ * measured along the track. Per-car speed comes from progress deltas because
+ * the SDK reports speed for the player only, and the renderer needs it to
+ * extrapolate between 25 Hz snapshots.
  */
 export class RadarProcessor implements TelemetryProcessor<RadarSnapshot> {
   readonly channel = 'radar.snapshot';
@@ -115,6 +199,12 @@ export class RadarProcessor implements TelemetryProcessor<RadarSnapshot> {
   /** The cars on the focus car's side of the pit wall, reused every tick. */
   private readonly sameSide: RadarCar[] = [];
   private readonly distances: number[] = [];
+  private readonly world: RadarWorldChannels = {
+    available: [],
+    lateral: [],
+    longitudinal: [],
+    heading: [],
+  };
   private previousPcts: number[] = [];
   private speeds: number[] = [];
   private previousTime = -1;
@@ -214,6 +304,23 @@ export class RadarProcessor implements TelemetryProcessor<RadarSnapshot> {
     const onPitRoad = valuesOf(frame, 'CarIdxOnPitRoad');
     const surfaces = valuesOf(frame, 'CarIdxTrackSurface');
     const isOnTrack = valuesOf(frame, 'IsOnTrack')[0] === true;
+    const { world } = this;
+    world.available = valuesOf(frame, 'LmuCarIdxRelativeAvailable');
+    world.lateral = valuesOf(frame, 'LmuCarIdxRelativeLateral');
+    world.longitudinal = valuesOf(frame, 'LmuCarIdxRelativeLongitudinal');
+    world.heading = valuesOf(frame, 'LmuCarIdxRelativeHeading');
+    const worldFocus =
+      focus === scalarNumber(frame, 'PlayerCarIdx') && hasWorldChannels(world);
+    const mapFrame = worldFocus
+      ? readMapFrame(valuesOf(frame, 'LmuRadarMapFrame'), this.latest.mapFrame)
+      : null;
+    const roadEdges = mapFrame
+      ? readRoadEdges(
+          valuesOf(frame, 'LmuRadarRoadEdges'),
+          this.latest.roadEdges
+        )
+      : null;
+    const lmuOffTrack = valuesOf(frame, 'LmuCarIdxOffTrack');
 
     const cars: RadarCar[] = [];
     let formation: Formation | null = null;
@@ -267,52 +374,33 @@ export class RadarProcessor implements TelemetryProcessor<RadarSnapshot> {
         };
       }
 
-      // Offsets are player-relative (TinyPedal local frame). A camera car
-      // must keep lap-distance placement.
-      const offsetsFollowFocus = focus === scalarNumber(frame, 'PlayerCarIdx');
-      const relativeAvailable = offsetsFollowFocus
-        ? valuesOf(frame, 'LmuCarIdxRelativeAvailable')
-        : [];
-      const relativeLateral = valuesOf(frame, 'LmuCarIdxRelativeLateral');
-      const relativeLongitudinal = valuesOf(
-        frame,
-        'LmuCarIdxRelativeLongitudinal'
-      );
-      const hasWorld = relativeAvailable.length > 0;
-
       for (let carIdx = 0; carIdx < pcts.length; carIdx += 1) {
         if (carIdx === focus || this.excluded.has(carIdx)) continue;
-        let dist = dists[carIdx];
-        let lateralM: number | undefined;
-        if (hasWorld && relativeAvailable[carIdx] === true) {
-          // TinyPedal places rivals from the rotated world position, not a
-          // lane guess. Negative lateral there is left; the projector wants
-          // positive left.
-          const lon = numberAt(relativeLongitudinal, carIdx, NaN);
-          const lat = numberAt(relativeLateral, carIdx, NaN);
-          if (!Number.isFinite(lon) || !Number.isFinite(lat)) continue;
-          dist = lon;
-          lateralM = -lat;
-        }
-        // available=false: scoring-only car (no world pose) or outside the
-        // world radius. Keep lap-distance `dist` so scoring-only rivals still
-        // appear; the range check below still applies.
-        const span =
-          lateralM === undefined ? Math.abs(dist) : Math.hypot(dist, lateralM);
+        const dist = dists[carIdx];
         const surface = numberAt(surfaces, carIdx);
-        if (!Number.isFinite(dist) || span > RADAR_MAX_RANGE_M) {
-          continue;
-        }
-        cars.push({
+        if (!Number.isFinite(dist)) continue;
+        if (!worldFocus && Math.abs(dist) > RADAR_MAX_RANGE_M) continue;
+        const car: RadarCar = {
           carIdx,
           dist,
-          lateralM,
           relativeSpeed: (this.speeds[carIdx] ?? playerSpeed) - playerSpeed,
           lane: 0,
           laneSource: 'none',
           onPitRoad: onPitRoad[carIdx] === true,
-          offTrack: surface === TrackLocation.OffTrack,
-        });
+          offTrack:
+            surface === TrackLocation.OffTrack || lmuOffTrack[carIdx] === 1,
+        };
+        if (worldFocus) {
+          if (applyWorldOffset(car, world, carIdx)) {
+            car.relativeSpeed = worldRelativeSpeed(
+              this.speeds[carIdx] ?? playerSpeed,
+              car.headingRad ?? 0,
+              playerSpeed
+            );
+          }
+          if (radarDistanceOf(car) > RADAR_MAX_RANGE_M) continue;
+        }
+        cars.push(car);
       }
       cars.sort((a, b) => Math.abs(a.dist) - Math.abs(b.dist));
       // Cars across the pit wall are beside the track, not in a lane of it.
@@ -320,7 +408,9 @@ export class RadarProcessor implements TelemetryProcessor<RadarSnapshot> {
       const sameSide = this.sameSide;
       sameSide.length = 0;
       for (const car of cars) {
-        if (car.onPitRoad === focusOnPit) sameSide.push(car);
+        if (car.laneSource !== 'world' && car.onPitRoad === focusOnPit) {
+          sameSide.push(car);
+        }
       }
       const spotterSpeaks = this.assignLanes(
         frame,
@@ -328,8 +418,14 @@ export class RadarProcessor implements TelemetryProcessor<RadarSnapshot> {
         focus,
         isOnTrack,
         sameSide,
-        formation
+        formation,
+        worldFocus
       );
+      for (const car of cars) {
+        if (car.laneSource === 'world') {
+          this.lanes.remember(time, car.carIdx, car.lane);
+        }
+      }
       // Without the spotter nobody says a car is not alongside: cars side by
       // side on a replay or a camera car must not be pulled apart.
       if (spotterSpeaks) separateInLaneCars(sameSide);
@@ -375,6 +471,8 @@ export class RadarProcessor implements TelemetryProcessor<RadarSnapshot> {
         ? poleSign(this.poleLeft) *
           ((formation.columns - 1) / 2 - formation.ownColumn)
         : 0,
+      mapFrame,
+      roadEdges,
       poleSideNotice: this.poleNoticeShown(time)
         ? this.poleLeft
           ? 'left'
@@ -422,14 +520,15 @@ export class RadarProcessor implements TelemetryProcessor<RadarSnapshot> {
     focus: number,
     isOnTrack: boolean,
     cars: RadarCar[],
-    formation: Formation | null
+    formation: Formation | null,
+    worldFocus: boolean
   ): boolean {
     if (focus !== this.laneFocus) {
       this.lanes.reset();
       this.laneFocus = focus;
     }
     const spotter =
-      isOnTrack && focus === scalarNumber(frame, 'PlayerCarIdx')
+      !worldFocus && isOnTrack && focus === scalarNumber(frame, 'PlayerCarIdx')
         ? scalarNumber(frame, 'CarLeftRight', CarLeftRight.Off)
         : null;
     const lanes = this.lanes.update(time, cars, spotter, formation);
@@ -536,6 +635,8 @@ const emptySnapshot = (version: number): RadarSnapshot => ({
   caution: false,
   poleSideNotice: null,
   roadLane: 0,
+  mapFrame: null,
+  roadEdges: null,
   cars: [],
   hazards: [],
   version,
@@ -562,6 +663,8 @@ const sameSnapshot = (
   previous.caution === next.caution &&
   previous.poleSideNotice === next.poleSideNotice &&
   previous.roadLane === next.roadLane &&
+  sameMapFrame(previous.mapFrame, next.mapFrame) &&
+  sameRoadEdges(previous.roadEdges, next.roadEdges) &&
   previous.trackLength === next.trackLength &&
   previous.focusOnPitRoad === next.focusOnPitRoad &&
   previous.focusInPitBox === next.focusInPitBox &&

@@ -53,7 +53,6 @@ export const LapTimeLogSettings = () => {
           onChange={handleConfigChange}
         >
           <div className="space-y-4">
-            {/* Tabs */}
             <SettingsTabBar>
               <TabButton
                 id="display"
@@ -79,7 +78,6 @@ export const LapTimeLogSettings = () => {
             </SettingsTabBar>
 
             <div>
-              {/* DISPLAY TAB */}
               {activeTab === 'display' && (
                 <>
                   <SettingsSection title="Display" scaleWidgetId={SETTING_ID}>
@@ -118,16 +116,12 @@ export const LapTimeLogSettings = () => {
                 </>
               )}
 
-              {/* OPTIONS TAB */}
               {activeTab === 'options' && (
                 <SettingsSection title="Options">
-                  {/* Background Opacity */}
                   <SettingProp path="background.opacity" />
 
-                  {/* Foreground Opacity */}
                   <SettingProp path="foreground.opacity" />
 
-                  {/* Scale */}
                   <SettingProp path="scale" />
 
                   <SettingProp path="reverse" />
@@ -136,7 +130,6 @@ export const LapTimeLogSettings = () => {
                 </SettingsSection>
               )}
 
-              {/* VISIBILITY TAB */}
               {activeTab === 'visibility' && (
                 <SettingsSection title="Session Visibility">
                   <SessionVisibility

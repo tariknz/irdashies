@@ -8,7 +8,13 @@ const ctx = vi.hoisted(() => ({ isDemoMode: false, state: 0 }));
 
 vi.mock('@irdashies/context', () => ({
   useDashboard: () => ({ isDemoMode: ctx.isDemoMode }),
+  useDemoFrame: <T,>(enabled: boolean, at: (elapsedSec: number) => T) =>
+    enabled ? at(0) : null,
   useSessionTimeTiming: () => ({ sessionType: 'Race', state: ctx.state }),
+}));
+vi.mock('@irdashies/domain/broadcast/useBroadcastExcludedCarIdxs', () => ({
+  useBroadcastExcludedCarIdxs: () => new Set<number>(),
+  useBroadcastExcludedCarsKey: () => '',
 }));
 vi.mock('@irdashies/domain/standings/useDriverStandings', () => ({
   useDriverStandings: () => [

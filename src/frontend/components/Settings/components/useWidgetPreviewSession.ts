@@ -182,13 +182,10 @@ export function useWidgetPreviewSession(
           )?.config;
         const playerIcon = config?.playerIcon as
           { fileName?: unknown } | undefined;
-        const steerConfig = (
-          config?.steer as { config?: { customImage?: unknown } } | undefined
-        )?.config;
         const expected =
           request.kind === 'garageCover'
             ? config?.imageFilename
-            : (playerIcon?.fileName ?? steerConfig?.customImage);
+            : playerIcon?.fileName;
         const assets = latest.current.dashboardBridge;
         const read =
           request.kind === 'garageCover'

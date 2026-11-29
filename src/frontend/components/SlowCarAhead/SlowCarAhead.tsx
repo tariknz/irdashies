@@ -58,7 +58,6 @@ export const SlowCarAheadDisplay = ({
 
   return (
     <div className="flex flex-row items-center justify-center gap-1">
-      {/*Left line*/}
       <div
         className="w-full grid"
         style={{ height: `${settings.barThickness}px` }}
@@ -70,13 +69,11 @@ export const SlowCarAheadDisplay = ({
           style={{ width: `${lineWidthPct}%` }}
         />
       </div>
-      {/*Distance in the middle*/}
       <div className="bg-black px-2 rounded-full">
         <div className="text-base tabular-nums text-center min-w-[3ch]">
           {Math.round(distance)}
         </div>
       </div>
-      {/*Right line*/}
       <div
         className="w-full grid"
         style={{ height: `${settings.barThickness}px` }}

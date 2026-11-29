@@ -1,16 +1,8 @@
-import {
-  useState,
-  useCallback,
-  useEffect,
-  useRef,
-  memo,
-  type ReactNode,
-  type CSSProperties,
-} from 'react';
+import { memo, type ReactNode, type CSSProperties } from 'react';
 import { ResizeIcon, GearIcon, XIcon } from '@phosphor-icons/react';
 import { useDashboard, useGeneralSettings } from '@irdashies/context';
 import { WidgetRuntimeProvider } from '@irdashies/frontend/widgetRuntime';
-import { Gantry } from '@irdashies/frontend/components/Gantry/Gantry';
+import gantryWidget from '@irdashies/frontend/components/Gantry/widget';
 import {
   GantryDockHost,
   useGantryDock,
@@ -18,8 +10,7 @@ import {
 import { GantrySessionHoldProvider } from '@irdashies/frontend/components/Gantry/hooks/useGantrySessionHold';
 import { WidgetErrorBoundary } from '../components/WidgetErrorBoundary';
 import {
-  useDragWidget,
-  useResizeWidget,
+  useWidgetLayoutEditor,
   ResizeHandles,
 } from '@irdashies/frontend/components/WidgetContainer';
 
@@ -68,6 +59,8 @@ export function useWidgetConfig(widgetId: string): Record<string, unknown> {
   const widget = currentDashboard?.widgets?.find((w) => w.id === widgetId);
   return (widget?.config ?? {}) as Record<string, unknown>;
 }
+
+const Gantry = gantryWidget.component;
 
 function PreviewGantry() {
   const dock = useGantryDock();
@@ -120,62 +113,16 @@ export const PreviewWidgetItem = memo(function PreviewWidgetItem({
   onDisable: (id: string) => void;
   onOpenSettings: (id: string) => void;
 }) {
-  const [localLayout, setLocalLayout] = useState(position);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined
-  );
-
-  useEffect(() => {
-    setLocalLayout(position);
-  }, [position]);
-
-  const handleLayoutChange = useCallback(
-    (newLayout: WidgetPosition) => {
-      setLocalLayout(newLayout);
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-      debounceRef.current = setTimeout(() => {
-        onPositionChange(widgetId, newLayout);
-      }, 100);
-    },
-    [widgetId, onPositionChange]
-  );
-
-  const flushPendingSave = useCallback(() => {
-    if (debounceRef.current) {
-      clearTimeout(debounceRef.current);
-      debounceRef.current = undefined;
-    }
-    onPositionChange(widgetId, localLayout);
-  }, [widgetId, localLayout, onPositionChange]);
-
-  const { isDragging, dragHandleProps } = useDragWidget({
-    layout: localLayout,
-    onLayoutChange: handleLayoutChange,
+  const {
+    displayedLayout: localLayout,
+    dragHandleProps,
+    getResizeHandleProps,
+  } = useWidgetLayoutEditor({
+    id: widgetId,
+    layout: position,
     enabled: true,
+    onLayoutChange: onPositionChange,
   });
-
-  const { isResizing, getResizeHandleProps } = useResizeWidget({
-    layout: localLayout,
-    onLayoutChange: handleLayoutChange,
-    enabled: true,
-  });
-
-  const isInteracting = isDragging || isResizing;
-  const prevInteractingRef = useRef(isInteracting);
-
-  useEffect(() => {
-    const wasInteracting = prevInteractingRef.current;
-    prevInteractingRef.current = isInteracting;
-    if (wasInteracting && !isInteracting) {
-      flushPendingSave();
-    }
-  }, [isInteracting, flushPendingSave]);
-
-  useEffect(() => {
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    };
-  }, []);
 
   const containerStyle: CSSProperties = {
     position: 'absolute',

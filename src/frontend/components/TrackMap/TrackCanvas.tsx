@@ -1,9 +1,11 @@
 import { useCanvasCleanup } from '@irdashies/domain/canvas/useCanvasCleanup';
 import { useWidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Driver } from '@irdashies/types';
-import { useTrackDrawing, type TrackDrawing } from '@irdashies/domain/track';
-export type { TrackDrawing } from '@irdashies/domain/track';
+import type { Driver, Sector, TrackMapConfig } from '@irdashies/types';
+import {
+  useSessionTrackDrawing,
+  type TrackDrawing,
+} from '@irdashies/domain/track';
 import { getColor, getTailwindStyle } from '@irdashies/utils/colors';
 import { validateImageDataUrl } from '@irdashies/utils/imageDataUrl';
 import { shouldShowTrack } from '@irdashies/domain/track/tracks/brokenTracks';
@@ -25,12 +27,12 @@ import {
   useProgressAnimation,
 } from './useProgressAnimation';
 
-const EMPTY_PIT_STATE: readonly boolean[] = [];
 import type { SectorColor } from '@irdashies/context';
-import type { Sector } from '@irdashies/types';
 import { useTrackStateSnapshot, useCarIdxOffTrack } from '@irdashies/context';
 
-export interface DriverIdentity {
+const EMPTY_PIT_STATE: readonly boolean[] = [];
+
+interface DriverIdentity {
   driver: Driver;
   isPlayer: boolean;
   classPosition?: number;
@@ -38,15 +40,9 @@ export interface DriverIdentity {
 
 export interface TrackProps {
   trackId: number;
-  trackDrawing?: TrackDrawing;
   drivers: TrackDriver[];
   driverIdentities?: DriverIdentity[];
-  turnLabels?: {
-    enabled: boolean;
-    labelType: 'names' | 'numbers' | 'both';
-    highContrast: boolean;
-    labelFontSize: number;
-  };
+  turnLabels?: TrackMapConfig['turnLabels'];
   showCarNumbers?: boolean;
   displayMode?: 'carNumber' | 'sessionPosition' | 'livePosition';
   invertTrackColors?: boolean;
@@ -69,23 +65,13 @@ export interface TrackProps {
   maxFps?: number;
 }
 
-export interface TrackDriver {
-  driver: Driver;
+export interface TrackDriver extends DriverIdentity {
   progress: number;
-  isPlayer: boolean;
-  classPosition?: number;
-}
-
-export interface TurnLabels {
-  enabled: boolean;
-  labelType: 'names' | 'numbers' | 'both';
-  highContrast: boolean;
-  labelFontSize: number;
 }
 
 const TRACK_DRAWING_WIDTH = 1920;
 const TRACK_DRAWING_HEIGHT = 1080;
-const DEFAULT_TURN_LABELS: TurnLabels = {
+const DEFAULT_TURN_LABELS: TrackMapConfig['turnLabels'] = {
   enabled: false,
   labelType: 'both',
   highContrast: true,
@@ -94,16 +80,21 @@ const DEFAULT_TURN_LABELS: TurnLabels = {
 
 /** Mount canvas effects only once the requested drawing is available. */
 export const TrackCanvas = (props: TrackProps) => {
-  const override = props.trackDrawing;
-  const loaded = useTrackDrawing(override ? undefined : props.trackId);
-  const drawing = override ?? loaded;
+  const turnLabels = props.turnLabels ?? DEFAULT_TURN_LABELS;
+  const drawnTrackWidth = props.isMinimalTrack
+    ? (props.trackLineWidth ?? 20)
+    : Math.max(props.trackLineWidth ?? 20, props.trackOutlineWidth ?? 40);
+  const drawing = useSessionTrackDrawing(
+    props.trackId,
+    turnLabels.enabled
+      ? {
+          fontScale: turnLabels.labelFontSize / 100,
+          trackWidth: drawnTrackWidth,
+        }
+      : undefined
+  );
   return drawing ? (
-    <LoadedTrackCanvas
-      key={props.trackId}
-      {...props}
-      trackDrawing={drawing}
-      hasDrawingOverride={override !== undefined}
-    />
+    <LoadedTrackCanvas key={props.trackId} {...props} trackDrawing={drawing} />
   ) : null;
 };
 
@@ -132,11 +123,7 @@ const LoadedTrackCanvas = ({
   driverLivePositions = {},
   maxFps,
   trackDrawing,
-  hasDrawingOverride,
-}: TrackProps & {
-  trackDrawing: TrackDrawing;
-  hasDrawingOverride: boolean;
-}) => {
+}: TrackProps & { trackDrawing: TrackDrawing }) => {
   const playerIconDataUrl = useMemo(
     () => validateImageDataUrl(rawPlayerIconDataUrl),
     [rawPlayerIconDataUrl]
@@ -153,9 +140,7 @@ const LoadedTrackCanvas = ({
   const playerIconElRef = useRef<HTMLImageElement>(null);
   const playerPitBadgeRef = useRef<HTMLDivElement>(null);
 
-  const shouldShow = hasDrawingOverride
-    ? !!trackDrawing.active?.inside && !!trackDrawing.startFinish?.line
-    : shouldShowTrack(trackId, trackDrawing);
+  const shouldShow = shouldShowTrack(trackId, trackDrawing);
 
   const driversOffTrack = useCarIdxOffTrack();
   const carIdxIsOnPitRoad =
@@ -272,7 +257,6 @@ const LoadedTrackCanvas = ({
       setCanvasSize({ width, height });
     };
 
-    // Initial resize
     resize();
 
     // Use ResizeObserver to watch the canvas container
@@ -387,7 +371,7 @@ const LoadedTrackCanvas = ({
     }
 
     drawStartFinishLine(cacheCtx, startFinishLine);
-    drawTurnNames(cacheCtx, trackDrawing?.turns, turnLabels);
+    drawTurnNames(cacheCtx, trackDrawing.turns, turnLabels);
 
     cacheCtx.restore();
 
@@ -461,7 +445,6 @@ const LoadedTrackCanvas = ({
       ctx.drawImage(cacheCanvasRef.current, 0, 0);
       ctx.restore();
 
-      // Draw drivers
       const maxCircleSize = Math.max(driverCircleSize, playerCircleSize);
       const scaleX =
         canvasSize.width / (TRACK_DRAWING_WIDTH + 2 * maxCircleSize);

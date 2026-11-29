@@ -3,11 +3,11 @@ import {
   useDashboard,
   useReplayContextSnapshot,
   useTrackStateSelector,
+  useDemoFrame,
 } from '@irdashies/context';
 import { getTailwindStyle } from '@irdashies/utils/colors';
 import type { PitStopRow } from '@irdashies/domain';
 import type { TrackStateSnapshot } from '@irdashies/types';
-import { useDemoFrame } from '@irdashies/utils/useDemoFrame';
 import { GantryPanel } from '../GantryPanel/GantryPanel';
 import { Tooltip } from '../Tooltip/Tooltip';
 import { LiveSeconds, PitTimersPaused } from './LiveSeconds';

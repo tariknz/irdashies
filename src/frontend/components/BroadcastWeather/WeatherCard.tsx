@@ -6,9 +6,12 @@ import {
   SunIcon,
   WindIcon,
 } from '@phosphor-icons/react';
-import { useDashboard, useSessionBarSelector } from '@irdashies/context';
+import {
+  useDashboard,
+  useSessionBarSelector,
+  useDemoFrame,
+} from '@irdashies/context';
 import type { SessionBarSnapshot } from '@irdashies/types';
-import { useDemoFrame } from '@irdashies/utils/useDemoFrame';
 import {
   describeWeatherChange,
   RAIN_STOP,

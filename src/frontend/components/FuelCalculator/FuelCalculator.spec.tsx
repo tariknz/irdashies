@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { FuelCalculator } from './FuelCalculator';
 import { FuelCalculatorDisplay } from './FuelCalculatorDisplay';
 import { useFuelCalculation } from './useFuelCalculation';
-import { getDemoFuelData } from './demoData';
+import { demoFuelData } from './demoData';
 
 const mode = vi.hoisted(() => ({ isDemoMode: true }));
 vi.mock('@irdashies/context', () => ({ useDashboard: () => mode }));
@@ -18,9 +18,9 @@ describe('Fuel Calculator demo', () => {
   it('shares demo data without mounting the live calculation or persistence, then restores live', () => {
     mode.isDemoMode = true;
     const { rerender, unmount } = render(<FuelCalculator />);
-    const demoFuel = vi.mocked(FuelCalculatorDisplay).mock.lastCall?.[0]
-      .fuelData;
-    expect(demoFuel?.fuelLevel).toBe(getDemoFuelData(0).fuelLevel);
+    expect(vi.mocked(FuelCalculatorDisplay).mock.lastCall?.[0].fuelData).toBe(
+      demoFuelData
+    );
     expect(useFuelCalculation).not.toHaveBeenCalled();
     mode.isDemoMode = false;
     rerender(<FuelCalculator />);

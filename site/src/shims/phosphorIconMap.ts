@@ -7,12 +7,12 @@ import {
 import type { PhosphorIconEntry } from '@irdashies/utils/phosphorIconMap';
 
 // The site has no custom driver-tag editor. Ship only the preset icons rather
-// than the app's complete catalog and search metadata in every demo download.
+// than the app's complete catalog in every demo download.
 export const PHOSPHOR_ICON_ENTRIES: PhosphorIconEntry[] = [
-  { name: 'Star', component: StarIcon, tags: [] },
-  { name: 'TwitchLogo', component: TwitchLogoIcon, tags: [] },
-  { name: 'Warning', component: WarningIcon, tags: [] },
-  { name: 'YoutubeLogo', component: YoutubeLogoIcon, tags: [] },
+  { name: 'Star', component: StarIcon },
+  { name: 'TwitchLogo', component: TwitchLogoIcon },
+  { name: 'Warning', component: WarningIcon },
+  { name: 'YoutubeLogo', component: YoutubeLogoIcon },
 ];
 
 export const PHOSPHOR_ICON_MAP = new Map(

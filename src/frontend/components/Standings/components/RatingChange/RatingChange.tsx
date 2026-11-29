@@ -4,15 +4,12 @@ interface RatingChangeProps {
   value?: number;
   justify?: 'start' | 'center';
   showZero?: boolean;
-  /** Appended after the number; LMU DR gain uses '%'. */
-  suffix?: string;
 }
 
 export const RatingChange = ({
   value,
   justify = 'center',
   showZero = false,
-  suffix = '',
 }: RatingChangeProps) => {
   if (value === undefined || isNaN(value)) {
     return (
@@ -28,15 +25,15 @@ export const RatingChange = ({
   let icon: React.ReactNode;
 
   if (roundedChange > 0) {
-    text = `${roundedChange}${suffix}`;
+    text = `${roundedChange}`;
     color = 'text-green-400';
     icon = <CaretUpIcon size={10} />;
   } else if (roundedChange < 0) {
-    text = `${Math.abs(roundedChange)}${suffix}`;
+    text = `${Math.abs(roundedChange)}`;
     color = 'text-red-400';
     icon = <CaretDownIcon size={10} />;
   } else if (showZero) {
-    text = `0${suffix}`;
+    text = '0';
     icon = <MinusIcon size={10} />;
   } else {
     justify = 'center';

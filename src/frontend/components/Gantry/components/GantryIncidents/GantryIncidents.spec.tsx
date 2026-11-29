@@ -43,6 +43,8 @@ const sessionStore = vi.hoisted(() => {
 
 vi.mock('@irdashies/context', () => ({
   useDashboard: () => ({ isDemoMode: false }),
+  useDemoFrame: <T,>(enabled: boolean, at: (elapsedSec: number) => T) =>
+    enabled ? at(0) : null,
   useRaceControlStore: (selector: (state: unknown) => unknown) =>
     selector({
       activeTypeFilters: new Set(Object.values(IncidentType)),
@@ -82,11 +84,20 @@ vi.mock('@irdashies/context', () => ({
     subSessionId: '',
   }),
   useArchivedLapHistory: () => null,
+  useSessionDrivers: () => undefined,
 }));
 
+vi.mock('@irdashies/domain/broadcast/useBroadcastExcludedCarIdxs', () => ({
+  useBroadcastExcludedCarIdxs: () => new Set<number>(),
+  useBroadcastExcludedCarsKey: () => '',
+}));
 vi.mock('@irdashies/domain/standings/useDriverStandings', () => {
   const none: unknown[] = [];
-  return { useDriverStandings: () => none };
+  const empty = { groups: none, excluded: none };
+  return {
+    useDriverStandings: () => none,
+    useDriverStandingsWithExcluded: () => empty,
+  };
 });
 
 vi.mock('@irdashies/domain/standings/useQualifyingGrid', () => ({

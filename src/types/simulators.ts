@@ -10,20 +10,15 @@
  * unavailable rather than pretending it does not exist.
  */
 
-/** The simulator the user has pinned, or 'auto' to detect it at runtime. */
-export type SimulatorPreference = 'auto' | 'iracing' | 'lmu';
-
-/** A simulator actually selected — 'auto' has been resolved away. */
-export type ActiveSimulator = 'iracing' | 'lmu';
+export const SIMULATOR_IDS = ['iracing', 'lmu'] as const;
+export type ActiveSimulator = (typeof SIMULATOR_IDS)[number];
+export type SimulatorPreference = 'auto' | ActiveSimulator;
 
 /** Human-readable names, used in the settings dropdown and header. */
 export const SIMULATOR_LABELS: Record<ActiveSimulator, string> = {
   iracing: 'iRacing',
   lmu: 'Le Mans Ultimate',
 };
-
-/** Every known simulator id, in the order the settings dropdown lists them. */
-export const SIMULATOR_IDS: ActiveSimulator[] = ['iracing', 'lmu'];
 
 /**
  * Whether a simulator reports an iRacing-style numeric rating.
@@ -66,24 +61,27 @@ export const RATING_COLUMN_IDS = [
  * alone and `lmuBadge` is LMU's. A single boolean could not say that, and
  * hid LMU's ranks for as long as LMU had none to show.
  *
- * LMU fills `badge` (rank pair + progress), `iratingChange` (approximate DR
- * gain, same column id as iRacing's iRating delta), and `lmuBadge` (RaceOS
- * achievement marker).
+ * `lmuBadge` is listed under no simulator while RaceOS, its only source, is
+ * switched off (src/app/lmu/raceos/enabled.ts). The LMU half of `badge` is
+ * empty for the same reason, but the column stays: it still marks AI entries.
  */
 export const SIMULATOR_RATING_COLUMNS: Record<
   ActiveSimulator,
   readonly string[]
 > = {
   iracing: ['badge', 'iratingChange'],
-  lmu: ['badge', 'iratingChange', 'lmuBadge'],
+  lmu: ['badge'],
 };
 
 /**
  * Rating columns no simulator can fill, hidden even before one is detected.
  *
- * Empty while every rating column has at least one sim that can fill it.
+ * A saved column order still lists `lmuBadge`, and with nothing to draw it
+ * would otherwise leave an empty column whenever no sim is running.
  */
-const UNAVAILABLE_RATING_COLUMNS: readonly string[] = [];
+const UNAVAILABLE_RATING_COLUMNS = RATING_COLUMN_IDS.filter((id) =>
+  SIMULATOR_IDS.every((sim) => !SIMULATOR_RATING_COLUMNS[sim].includes(id))
+);
 
 /**
  * The rating columns to hide for the running simulator.
@@ -114,66 +112,7 @@ export const simulatorHasDriverRatings = (
 export const isActiveSimulator = (value: unknown): value is ActiveSimulator =>
   typeof value === 'string' && SIMULATOR_IDS.includes(value as ActiveSimulator);
 
-export const isSimulatorPreference = (
-  value: unknown
-): value is SimulatorPreference => value === 'auto' || isActiveSimulator(value);
-
 /** The display name for a simulator, or null when none is running. */
 export const simulatorDisplayName = (
   simulator: ActiveSimulator | null | undefined
 ): string | null => (simulator ? SIMULATOR_LABELS[simulator] : null);
-
-/**
- * Which game the process watcher last saw, and whether that process is still
- * running. `game` stays set after the process exits so the dashboard can keep
- * showing the last profile instead of going blank.
- */
-export interface GameDetectionStatus {
-  game: ActiveSimulator | null;
-  running: boolean;
-}
-
-/**
- * Profile id each game loads when it starts. A missing key, or a stored id
- * that is not assigned to that game, means the default profile.
- */
-export type GameProfileDefaults = Partial<Record<ActiveSimulator, string>>;
-
-/**
- * Games a profile is cycled with while that game is running. Keyed by
- * profile id. The default profile is assigned to every game without an
- * entry. A built-in profile whose id equals a game id is assigned to that
- * game without an entry.
- */
-export type GameProfileAssignments = Partial<Record<string, ActiveSimulator[]>>;
-
-/** Assigned without a stored row, so the user cannot unassign it. */
-export const isProfileAssignmentLocked = (
-  profileId: string,
-  game: ActiveSimulator
-): boolean => profileId === 'default' || profileId === game;
-
-export const isProfileAssignedToGame = (
-  profileId: string,
-  game: ActiveSimulator,
-  assignments: GameProfileAssignments | undefined
-): boolean =>
-  isProfileAssignmentLocked(profileId, game) ||
-  (assignments?.[profileId]?.includes(game) ?? false);
-
-/** Stored id when it still exists and is assigned; otherwise the default profile. */
-export const profileIdForGame = (
-  game: ActiveSimulator,
-  stored: string | undefined,
-  profileExists: (profileId: string) => boolean,
-  assignments: GameProfileAssignments | undefined
-): string | undefined => {
-  if (
-    stored &&
-    profileExists(stored) &&
-    isProfileAssignedToGame(stored, game, assignments)
-  ) {
-    return stored;
-  }
-  return profileExists('default') ? 'default' : undefined;
-};

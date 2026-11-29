@@ -44,8 +44,8 @@ interface StoryProps {
   simulator?: ActiveSimulator;
 }
 
-// The header selects the simulator and profile itself. This bridge only
-// satisfies providers the settings tree still reads.
+// The header reads the running state to decide whether to name a simulator.
+// Nothing here drives a sim, so this only has to satisfy the provider.
 const runningBridge: IrSdkBridge = {
   onSessionData: () => () => undefined,
   onRunningState: (callback) => {
@@ -99,7 +99,6 @@ const driverTagsFixture: DriverTagSettings = {
     { id: '10001', name: 'Alex Morgan', label: 'TEAM', groupId: 'team' },
     { id: '10002', name: 'Jamie Taylor', label: 'LEAGUE', groupId: 'league' },
   ],
-  mapping: {},
   display: { enabled: true, displayStyle: 'badge', iconWeight: 'regular' },
 };
 
@@ -496,7 +495,6 @@ export const WeatherRoute: Story = {
   },
 };
 
-/** The Broadcast menu, with the Tower's Look tab. */
 export const BroadcastTowerRoute: Story = {
   args: {
     initialPath: '/settings/broadcast',
@@ -584,10 +582,11 @@ export const ReleaseNotesPage: Story = {
 };
 
 const withUpdatesStatus =
-  (initial: Partial<AppUpdateStatus> = {}) =>
+  (initial: Partial<AppUpdateStatus> = {}, downloadDelay = 0) =>
   () => {
     const previous = window.appUpdatesBridge;
     let notify: (status: AppUpdateStatus) => void;
+    let timer: number | undefined;
     let status: AppUpdateStatus = {
       currentVersion: '3.0.0',
       latestVersion: '3.1.0',
@@ -597,6 +596,7 @@ const withUpdatesStatus =
       newerVersionAvailable: true,
       checkingLatest: false,
       latestCheckFailed: false,
+      restartNotice: false,
       phase: 'idle',
       ...initial,
     };
@@ -612,19 +612,25 @@ const withUpdatesStatus =
       },
       checkLatest: async () => notify(status),
       setAutoUpdate: async (autoUpdate) => update({ autoUpdate }),
-      install: async () => {
-        if (status.phase === 'ready') {
-          update({ phase: 'restarting' });
-        } else {
+      install: async (action) => {
+        if (action === 'restart') {
+          if (status.phase === 'ready') update({ phase: 'restarting' });
+          return;
+        }
+        if (status.phase !== 'idle') return;
+        update({ phase: 'downloading' });
+        const finish = () =>
           update({
             phase: 'ready',
             latestVersion: '3.1.0',
             newerVersionAvailable: true,
           });
-        }
+        if (downloadDelay) timer = window.setTimeout(finish, downloadDelay);
+        else finish();
       },
     };
     return () => {
+      window.clearTimeout(timer);
       window.appUpdatesBridge = previous;
     };
   };
@@ -641,6 +647,16 @@ export const UpdatesCurrentRelease: Story = {
     autoUpdate: false,
     newerVersionAvailable: false,
   }),
+};
+
+export const SidebarUpdate: Story = {
+  args: { initialPath: '/settings/relative' },
+  beforeEach: withUpdatesStatus({ autoUpdate: false }, 2_000),
+};
+
+export const UpdateReadyNotice: Story = {
+  args: { initialPath: '/settings/general' },
+  beforeEach: withUpdatesStatus({ phase: 'ready', restartNotice: true }),
 };
 
 // Controlled disk-full bridge response; no disk space is consumed.

@@ -4,8 +4,11 @@ import { useGarageCoverImage } from './hooks/useGarageCoverImage';
 import logoSvg from '../../assets/icons/logo.svg';
 import type { TrackStateSnapshot } from '@irdashies/types';
 import { shallow } from 'zustand/shallow';
-import { useDashboard, useTrackStateSelector } from '@irdashies/context';
-import { useDemoFrame } from '@irdashies/utils/useDemoFrame';
+import {
+  useDashboard,
+  useTrackStateSelector,
+  useDemoFrame,
+} from '@irdashies/context';
 
 /** Visible for 5s, hidden for 3s so the cover can be placed in demo mode. */
 const getDemoGarageVisible = (elapsedSec = 0): boolean => elapsedSec % 8 < 5;

@@ -22,6 +22,7 @@ import {
   isFinalLap,
   isCheckeredFlag,
 } from './fuelCalculations';
+import { gallonsToLiters } from '@irdashies/domain/units/fuel';
 import logger from '@irdashies/utils/logger';
 
 /** Enable debug logging (set to true for testing/troubleshooting) */
@@ -747,8 +748,6 @@ export function useFuelCalculation(
       }
     }
 
-    // Enhanced confidence calculation
-    // Enhanced confidence calculation
     const calculateConfidence = () => {
       if (validLaps.length >= 8) return 'high';
       if (validLaps.length >= 4) return 'medium';
@@ -771,10 +770,12 @@ export function useFuelCalculation(
 
     // Calculate fuel needed with dynamic safety margin
     const marginAmount =
-      settings?.fuelUnits === 'gal' ? safetyMargin * 3.78541 : safetyMargin;
+      settings?.fuelUnits === 'gal'
+        ? gallonsToLiters(safetyMargin)
+        : safetyMargin;
     const intrinsicMargin =
       settings?.fuelUnits === 'gal'
-        ? INTRINSIC_MARGIN_VALUE * 3.78541
+        ? gallonsToLiters(INTRINSIC_MARGIN_VALUE)
         : INTRINSIC_MARGIN_VALUE;
 
     const adjustedMargin =

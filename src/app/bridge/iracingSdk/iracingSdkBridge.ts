@@ -218,6 +218,7 @@ export async function publishIRacingSDKEvents(
             lifecycle,
             metrics: perfMetrics,
             aggregateReplay: isTapeReplay,
+            fuelClock: isTapeReplay ? undefined : Date.now,
             logError: (message, error) => logger.error(message, error),
             referenceLapPersistence: {
               load: referenceLapStorage.getReferenceLap,
@@ -364,7 +365,6 @@ export async function publishIRacingSDKEvents(
       });
     disposers.push(finishDelay);
 
-    // Start the telemetry loop in the background
     (async () => {
       while (!shouldStop) {
         let lastSessionVersion = -1;

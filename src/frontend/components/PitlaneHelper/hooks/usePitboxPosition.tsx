@@ -111,7 +111,6 @@ export const usePitboxPosition = (
     let distanceToPitEntry = 0;
     if (pitEntryPct !== null) {
       distanceToPitEntry = (pitEntryPct - playerPct) * trackLength;
-      // Handle wrap-around
       if (Math.abs(distanceToPitEntry) > wrapThreshold) {
         distanceToPitEntry =
           distanceToPitEntry > 0
@@ -124,7 +123,6 @@ export const usePitboxPosition = (
     let distanceToPitExit = 0;
     if (pitExitPct !== null) {
       distanceToPitExit = (pitExitPct - playerPct) * trackLength;
-      // Handle wrap-around
       if (Math.abs(distanceToPitExit) > wrapThreshold) {
         distanceToPitExit =
           distanceToPitExit > 0

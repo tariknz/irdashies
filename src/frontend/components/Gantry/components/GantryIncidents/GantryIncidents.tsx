@@ -10,6 +10,7 @@ import {
   useRaceControlStore,
   useFilteredIncidents,
   useTrackStateSelector,
+  useDemoFrame,
 } from '@irdashies/context';
 import {
   buildDriverFilterOptions,
@@ -18,7 +19,6 @@ import {
   type IncidentSessionInfo,
 } from '@irdashies/domain';
 import type { TrackStateSnapshot } from '@irdashies/types';
-import { useDemoFrame } from '@irdashies/utils/useDemoFrame';
 import { IncidentRow } from './IncidentRow';
 import { SessionSeparatorRow } from './SessionSeparatorRow';
 import { GantryPanel } from '../GantryPanel/GantryPanel';

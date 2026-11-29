@@ -147,7 +147,6 @@ export const WeatherSettings = () => {
             onChange={handleConfigChange}
           >
             <div className="space-y-4">
-              {/* Tabs */}
               <SettingsTabBar>
                 <TabButton
                   id="display"
@@ -173,7 +172,6 @@ export const WeatherSettings = () => {
               </SettingsTabBar>
 
               <div>
-                {/* DISPLAY TAB */}
                 {activeTab === 'display' && (
                   <>
                     <SettingsSection title="Display" scaleWidgetId={SETTING_ID}>
@@ -201,7 +199,6 @@ export const WeatherSettings = () => {
                   </>
                 )}
 
-                {/* OPTIONS TAB */}
                 {activeTab === 'options' && (
                   <SettingsSection title="Options">
                     <SettingProp path="background.opacity" />
@@ -216,7 +213,6 @@ export const WeatherSettings = () => {
                   </SettingsSection>
                 )}
 
-                {/* VISIBILITY TAB */}
                 {activeTab === 'visibility' && (
                   <SettingsSection title="Session Visibility">
                     <SessionVisibility
