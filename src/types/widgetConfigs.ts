@@ -1397,12 +1397,13 @@ export type BroadcastPage =
 export type BroadcastHeaderClock =
   'session' | 'session-track' | 'session-local' | 'laps-time';
 
-/** TV-style leaderboard and focus-car card, meant for OBS capture. */
 export interface ExcludedCar {
   carId: number;
   name: string;
+  model?: string;
 }
 
+/** TV-style leaderboard and focus-car card, meant for OBS capture. */
 export interface BroadcastConfig {
   theme: BroadcastTheme;
   /**

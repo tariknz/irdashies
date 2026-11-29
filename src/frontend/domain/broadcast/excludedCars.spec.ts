@@ -21,6 +21,15 @@ const result = (
 const driver = (CarIdx: number, CarID: number, CarClassID = 1): Driver =>
   ({ CarIdx, CarID, CarClassID }) as Driver;
 
+const lmuDriver = (CarIdx: number, CarModel: string): Driver =>
+  ({ CarIdx, CarID: 10006, CarClassID: 1, CarModel }) as Driver;
+
+const FERRARI_499P = {
+  carId: 10006,
+  name: 'Ferrari 499P',
+  model: 'Ferrari 499P',
+};
+
 const sameClass = () => 1;
 
 describe('sanitizeExcludedCars', () => {
@@ -49,7 +58,61 @@ describe('sanitizeExcludedCars', () => {
   });
 });
 
+describe('sanitizeExcludedCars with LMU models', () => {
+  it('keeps the model and dedupes by car and model', () => {
+    expect(
+      sanitizeExcludedCars([
+        FERRARI_499P,
+        { carId: 10006, name: 'Ferrari 296 GT3', model: 'Ferrari 296 GT3' },
+        { ...FERRARI_499P, name: 'Duplicate' },
+        { carId: 7, name: 'No model', model: '' },
+      ])
+    ).toEqual([
+      FERRARI_499P,
+      { carId: 10006, name: 'Ferrari 296 GT3', model: 'Ferrari 296 GT3' },
+      { carId: 7, name: 'No model' },
+    ]);
+  });
+});
+
 describe('excludedCarIdxs', () => {
+  it('tells apart two LMU models that share a manufacturer id', () => {
+    const drivers = [
+      lmuDriver(0, 'Ferrari 499P'),
+      lmuDriver(1, 'Ferrari 296 GT3'),
+      lmuDriver(2, 'Ferrari 499P'),
+    ];
+
+    expect([...excludedCarIdxs(drivers, [FERRARI_499P])]).toEqual([0, 2]);
+  });
+
+  it('keeps the 296 GT3 classified when only the 499P is excluded', () => {
+    const drivers = [
+      lmuDriver(0, 'Ferrari 499P'),
+      lmuDriver(1, 'Ferrari 296 GT3'),
+    ];
+    const results = [result(0, 1, 0), result(1, 2, 1)];
+
+    expect(
+      competitorsOnly(
+        results,
+        excludedCarIdxs(drivers, [FERRARI_499P]),
+        drivers
+      )
+    ).toEqual([{ ...result(1, 2, 1), Position: 1, ClassPosition: 0 }]);
+  });
+
+  it('still matches every car of a saved entry without a model', () => {
+    const drivers = [
+      lmuDriver(0, 'Ferrari 499P'),
+      lmuDriver(1, 'Ferrari 296 GT3'),
+    ];
+
+    expect([
+      ...excludedCarIdxs(drivers, [{ carId: 10006, name: 'Ferrari' }]),
+    ]).toEqual([0, 1]);
+  });
+
   it('matches every car of an excluded model', () => {
     const drivers = [
       driver(0, 10),
@@ -159,6 +222,23 @@ describe('withoutExcluded', () => {
       [6, 2, 0],
       [7, 3, 1],
       [8, 4, 1],
+    ]);
+  });
+});
+
+describe('withoutExcluded with unranked qualifying rows', () => {
+  it('keeps an unranked row unranked and renumbers only its overall place', () => {
+    const results = [
+      result(0, 1, 0),
+      result(9, 2, 1),
+      result(1, 3, -1),
+      result(2, 4, 2),
+    ];
+
+    expect(withoutExcluded(results, new Set([9]), sameClass)).toEqual([
+      { ...results[0], Position: 1, ClassPosition: 0 },
+      { ...results[2], Position: 2, ClassPosition: -1 },
+      { ...results[3], Position: 3, ClassPosition: 1 },
     ]);
   });
 });

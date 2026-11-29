@@ -1,25 +1,31 @@
 import { useMemo } from 'react';
 import { useSessionDrivers } from '@irdashies/context';
+import type { ExcludedCar } from '@irdashies/types';
 import { useBroadcastConfig } from './useBroadcastConfig';
-import { excludedCarIdxs, sanitizeExcludedCars } from './excludedCars';
+import {
+  excludedCarIdxs,
+  excludedCarsKey,
+  sanitizeExcludedCars,
+} from './excludedCars';
+
+const useExcludedCarsJson = (): string =>
+  JSON.stringify(
+    sanitizeExcludedCars(useBroadcastConfig('broadcast')?.excludedCars)
+  );
+
+export const useBroadcastExcludedCarsKey = (): string => {
+  const json = useExcludedCarsJson();
+  return useMemo(
+    () => excludedCarsKey(JSON.parse(json) as ExcludedCar[]),
+    [json]
+  );
+};
 
 export const useBroadcastExcludedCarIdxs = (): ReadonlySet<number> => {
-  const towerConfig = useBroadcastConfig('broadcast');
+  const json = useExcludedCarsJson();
   const drivers = useSessionDrivers();
-  const excludedKey = sanitizeExcludedCars(towerConfig?.excludedCars)
-    .map((car) => car.carId)
-    .join(',');
-
   return useMemo(
-    () =>
-      excludedCarIdxs(
-        drivers,
-        excludedKey
-          ? excludedKey
-              .split(',')
-              .map((carId) => ({ carId: Number(carId), name: '' }))
-          : []
-      ),
-    [drivers, excludedKey]
+    () => excludedCarIdxs(drivers, JSON.parse(json) as ExcludedCar[]),
+    [drivers, json]
   );
 };

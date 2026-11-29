@@ -12,6 +12,7 @@ vi.mock('@irdashies/context', () => ({
 }));
 vi.mock('@irdashies/domain/broadcast/useBroadcastExcludedCarIdxs', () => ({
   useBroadcastExcludedCarIdxs: () => new Set<number>(),
+  useBroadcastExcludedCarsKey: () => '',
 }));
 vi.mock('@irdashies/domain/standings/useDriverStandings', () => ({
   useDriverStandings: () => [

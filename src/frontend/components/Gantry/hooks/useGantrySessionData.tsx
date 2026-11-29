@@ -7,7 +7,10 @@ import {
 } from '@irdashies/domain/standings/useDriverStandings';
 import { useQualifyingResults } from '@irdashies/domain/standings/useQualifyingGrid';
 import { competitorsOnly } from '@irdashies/domain/broadcast/excludedCars';
-import { useBroadcastExcludedCarIdxs } from '@irdashies/domain/broadcast/useBroadcastExcludedCarIdxs';
+import {
+  useBroadcastExcludedCarIdxs,
+  useBroadcastExcludedCarsKey,
+} from '@irdashies/domain/broadcast/useBroadcastExcludedCarIdxs';
 import {
   trackStateSelectors,
   useArchivedLapHistory,
@@ -85,7 +88,12 @@ export const GantrySessionDataProvider = ({
     excludedCarIdxs,
   });
   const standingsByClass = useHeld(standings.groups, isEmptyStandings);
-  const excludedCars = useHeld(standings.excluded, isEmptyStandings);
+  const excludedCarsKey = useBroadcastExcludedCarsKey();
+  const excludedCars = useHeld(
+    standings.excluded,
+    isEmptyStandings,
+    excludedCarsKey
+  );
   const drivers = useSessionDrivers();
   const allQualifyingResults = useQualifyingResults();
   const competitorQualifyingResults = useMemo(

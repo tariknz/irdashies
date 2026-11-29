@@ -12,10 +12,12 @@ const dashboard = vi.hoisted(() => ({ isDemoMode: true, visible: false }));
 const excluded = vi.hoisted(() => ({
   idxs: new Set<number>() as ReadonlySet<number>,
   standingsOptions: [] as unknown[],
+  standings: undefined as unknown,
 }));
 
 vi.mock('@irdashies/domain/broadcast/useBroadcastExcludedCarIdxs', () => ({
   useBroadcastExcludedCarIdxs: () => excluded.idxs,
+  useBroadcastExcludedCarsKey: () => '',
 }));
 
 vi.mock('@irdashies/context', () => ({
@@ -39,7 +41,7 @@ vi.mock('@irdashies/context', () => ({
 vi.mock('@irdashies/domain/standings/useDriverStandings', () => ({
   useDriverStandings: (_settings: unknown, options: unknown) => {
     excluded.standingsOptions.push(options);
-    return STANDINGS;
+    return excluded.standings ?? STANDINGS;
   },
 }));
 
@@ -98,6 +100,7 @@ describe('BroadcastEvents', () => {
     afterEach(() => {
       dashboard.visible = false;
       excluded.idxs = new Set();
+      excluded.standings = undefined;
       window.channelBridge =
         undefined as unknown as typeof window.channelBridge;
     });
@@ -127,6 +130,49 @@ describe('BroadcastEvents', () => {
       act(() => listener?.(crash(4)));
       act(() => vi.advanceTimersByTime(1000));
       expect(screen.queryByText('Incident')).toBeNull();
+    });
+
+    it('drops a queued incident once its car is excluded', () => {
+      const { rerender } = render(<BroadcastEvents />);
+      act(() => listener?.(crash(4)));
+      expect(screen.getByText('Incident')).toBeTruthy();
+
+      excluded.idxs = new Set([4]);
+      rerender(<BroadcastEvents />);
+
+      expect(screen.queryByText('Incident')).toBeNull();
+    });
+
+    it('measures fastest laps against the remaining field after an exclusion', () => {
+      const field = (cars: [number, number][]) => [
+        [
+          '1',
+          cars.map(([carIdx, fastestTime]) => ({
+            carIdx,
+            fastestTime,
+            lap: 5,
+            onPitRoad: false,
+            repair: false,
+            dnf: false,
+            classPosition: 1,
+            driver: { name: `Driver ${carIdx}`, carNum: `${carIdx}` },
+            carClass: { id: 1, color: 0xffda59, name: 'GT3' },
+          })),
+        ],
+      ];
+      excluded.standings = field([
+        [4, 95],
+        [7, 90],
+      ]);
+      const { rerender } = render(<BroadcastEvents />);
+
+      excluded.idxs = new Set([7]);
+      excluded.standings = field([[4, 95]]);
+      rerender(<BroadcastEvents />);
+      excluded.standings = field([[4, 94]]);
+      rerender(<BroadcastEvents />);
+
+      expect(screen.getByText('Fastest Lap')).toBeTruthy();
     });
 
     it('still shows an incident on a competitor', () => {

@@ -66,6 +66,26 @@ describe('BroadcastExcludedCarsSettings', () => {
     expect(screen.getByText(/No cars excluded/)).toBeInTheDocument();
   });
 
+  it('lists LMU models that share a manufacturer id separately', () => {
+    state.drivers = [
+      driver(0, 10006, 'Ferrari AF Corse #50', { CarModel: 'Ferrari 499P' }),
+      driver(1, 10006, 'Vista AF Corse #21', { CarModel: 'Ferrari 296 GT3' }),
+      driver(2, 10006, 'Ferrari AF Corse #51', { CarModel: 'Ferrari 499P' }),
+    ];
+    render(<BroadcastExcludedCarsSettings />);
+
+    expect(
+      screen.getAllByRole('button', { name: /^Add / }).map((b) => b.textContent)
+    ).toEqual(['Add Ferrari 296 GT3 (1)', 'Add Ferrari 499P (2)']);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add Ferrari 499P (2)' })
+    );
+    expect(savedTower().config.excludedCars).toEqual([
+      { carId: 10006, name: 'Ferrari 499P', model: 'Ferrari 499P' },
+    ]);
+  });
+
   it('saves a chosen model in the tower config, leaving the rest', () => {
     render(<BroadcastExcludedCarsSettings />);
 

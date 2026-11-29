@@ -47,6 +47,20 @@ describe('useBroadcastExcludedCarIdxs', () => {
     expect(result.current).toBe(first);
   });
 
+  it('excludes only the chosen LMU model of a shared manufacturer id', () => {
+    state.drivers = [
+      { CarIdx: 0, CarID: 10006, CarModel: 'Ferrari 499P' },
+      { CarIdx: 1, CarID: 10006, CarModel: 'Ferrari 296 GT3' },
+    ] as Driver[];
+    state.towerConfig = {
+      excludedCars: [
+        { carId: 10006, name: 'Ferrari 499P', model: 'Ferrari 499P' },
+      ],
+    };
+    const { result } = renderHook(() => useBroadcastExcludedCarIdxs());
+    expect([...result.current]).toEqual([0]);
+  });
+
   it('changes when the setting changes', () => {
     const { result, rerender } = renderHook(() =>
       useBroadcastExcludedCarIdxs()

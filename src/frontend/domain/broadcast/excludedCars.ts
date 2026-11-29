@@ -3,31 +3,61 @@ import type { Driver, ExcludedCar, SessionResults } from '@irdashies/types';
 
 export const EMPTY_EXCLUDED_IDXS: ReadonlySet<number> = new Set<number>();
 
+export const excludedCarKey = (car: {
+  carId: number;
+  model?: string;
+}): string => (car.model ? `${car.carId}:${car.model}` : `${car.carId}`);
+
+export const driverCarKey = (
+  driver: Pick<Driver, 'CarID' | 'CarModel'>
+): string =>
+  excludedCarKey({ carId: driver.CarID, model: driver.CarModel || undefined });
+
 export const sanitizeExcludedCars = (value: unknown): ExcludedCar[] => {
   if (!Array.isArray(value)) return [];
-  const seen = new Set<number>();
+  const seen = new Set<string>();
   const cars: ExcludedCar[] = [];
   for (const entry of value) {
     if (typeof entry !== 'object' || entry === null) continue;
-    const { carId, name } = entry as { carId?: unknown; name?: unknown };
+    const { carId, name, model } = entry as {
+      carId?: unknown;
+      name?: unknown;
+      model?: unknown;
+    };
     if (typeof carId !== 'number' || !Number.isInteger(carId)) continue;
     if (typeof name !== 'string') continue;
-    if (seen.has(carId)) continue;
-    seen.add(carId);
-    cars.push({ carId, name });
+    const car: ExcludedCar =
+      typeof model === 'string' && model
+        ? { carId, name, model }
+        : { carId, name };
+    const key = excludedCarKey(car);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    cars.push(car);
   }
   return cars;
 };
+
+export const excludedCarsKey = (cars: readonly ExcludedCar[]): string =>
+  cars.map(excludedCarKey).sort().join('|');
+
+const isExcludedDriver = (
+  driver: Pick<Driver, 'CarID' | 'CarModel'>,
+  car: ExcludedCar
+): boolean =>
+  driver.CarID === car.carId &&
+  (car.model === undefined || car.model === driver.CarModel);
 
 export const excludedCarIdxs = (
   drivers: readonly Driver[] | undefined,
   excluded: readonly ExcludedCar[]
 ): ReadonlySet<number> => {
   if (!drivers?.length || excluded.length === 0) return EMPTY_EXCLUDED_IDXS;
-  const carIds = new Set(excluded.map((car) => car.carId));
   const idxs = new Set<number>();
   for (const driver of drivers) {
-    if (carIds.has(driver.CarID)) idxs.add(driver.CarIdx);
+    if (excluded.some((car) => isExcludedDriver(driver, car))) {
+      idxs.add(driver.CarIdx);
+    }
   }
   return idxs.size > 0 ? idxs : EMPTY_EXCLUDED_IDXS;
 };
@@ -43,6 +73,7 @@ export const withoutExcluded = <
   return results
     .filter((result) => !excludedIdxs.has(result.CarIdx))
     .map((result, index) => {
+      if (result.ClassPosition < 0) return { ...result, Position: index + 1 };
       const classId = classOf(result.CarIdx);
       const classPosition = classCounts.get(classId) ?? 0;
       classCounts.set(classId, classPosition + 1);
