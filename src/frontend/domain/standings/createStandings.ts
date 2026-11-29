@@ -3,6 +3,7 @@ import type { LmuDriverRating } from '@irdashies/types';
 import {
   lmuFinishStateFromCode,
   lmuPenaltyBadge,
+  lmuPitRequested,
   type LmuFinishState,
   type LmuPenaltyKind,
 } from '@irdashies/types';
@@ -107,6 +108,7 @@ export interface Standings {
   carTrackSurface?: number;
   currentSessionType?: string;
   dnf: boolean;
+  pitRequested?: boolean;
   repair: boolean;
   penalty: boolean;
   slowdown: boolean;
@@ -205,6 +207,15 @@ const getLastTimeState = (
  * It will calculate the delta to the leader
  * It will also determine if the driver has the fastest time
  */
+export const lapForProgress = (
+  lap: number | undefined,
+  lapDistPct: number | undefined
+): number => {
+  if (!lap) return 1;
+  if (lap < 0 && lapDistPct !== undefined && lapDistPct >= 0) return lap + 1;
+  return lap;
+};
+
 export const createDriverStandings = (
   session: {
     playerIdx?: number;
@@ -244,6 +255,7 @@ export const createDriverStandings = (
     carIdxPenaltySecondsValue?: number[];
     /** Each car's finish status, as LMU_FINISH_STATUS. Empty under iRacing. */
     carIdxFinishStatusValue?: number[];
+    carIdxPitStateValue?: number[];
     /** Seconds the player's next stop spends serving penalties. */
     penaltySeconds?: number;
     isOnTrack?: boolean;
@@ -425,6 +437,9 @@ export const createDriverStandings = (
           (telemetry?.carIdxSessionFlags?.[result.CarIdx] ?? 0) &
           GlobalFlags.Disqualify
         ),
+        pitRequested: lmuPitRequested(
+          telemetry?.carIdxPitStateValue?.[result.CarIdx]
+        ),
         repair: !!(
           (telemetry?.carIdxSessionFlags?.[result.CarIdx] ?? 0) &
           GlobalFlags.Repair
@@ -534,6 +549,9 @@ export const createDriverStandings = (
           telemetry?.carIdxTrackSurfaceValue?.[driver.CarIdx] ?? undefined,
         currentSessionType: currentSession.sessionType,
         dnf: false,
+        pitRequested: lmuPitRequested(
+          telemetry?.carIdxPitStateValue?.[driver.CarIdx]
+        ),
         repair: false,
         penalty: false,
         slowdown: false,
@@ -788,12 +806,14 @@ export const augmentStandingsWithGap = (
         }
 
         const classLeaderTrackPctForLaps = carIdxLapDistPct[classLeader.carIdx];
-        const driverLapNumber = !carIdxLap[driverStanding.carIdx]
-          ? 1
-          : carIdxLap[driverStanding.carIdx];
-        const classLeaderLapNumber = !carIdxLap[classLeader.carIdx]
-          ? 1
-          : carIdxLap[classLeader.carIdx];
+        const driverLapNumber = lapForProgress(
+          carIdxLap[driverStanding.carIdx],
+          carIdxLapDistPct[driverStanding.carIdx]
+        );
+        const classLeaderLapNumber = lapForProgress(
+          carIdxLap[classLeader.carIdx],
+          classLeaderTrackPctForLaps
+        );
 
         const gap = {
           value: gapValue ? Math.abs(gapValue) : undefined,
@@ -849,7 +869,7 @@ export const augmentStandingsWithPlayerGap = (
     const lap = carIdxLap[driver.carIdx];
     const pct = carIdxLapDistPct[driver.carIdx];
     return Number.isFinite(lap) &&
-      lap >= 0 &&
+      lap >= -1 &&
       Number.isFinite(pct) &&
       pct >= 0 &&
       pct <= 1
@@ -1024,9 +1044,10 @@ export const augmentStandingsWithInterval = (
           aheadPct >= 0 &&
           driverPct >= 0
             ? Math.floor(
-                (carIdxLap[driverAhead.carIdx] || 1) +
+                lapForProgress(carIdxLap[driverAhead.carIdx], aheadPct) +
                   aheadPct -
-                  ((carIdxLap[driverStanding.carIdx] || 1) + driverPct)
+                  (lapForProgress(carIdxLap[driverStanding.carIdx], driverPct) +
+                    driverPct)
               )
             : 0;
 
