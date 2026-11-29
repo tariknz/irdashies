@@ -947,6 +947,12 @@ export const augmentStandingsWithPlayerGap = (
   ]);
 };
 
+const onStartingLap = (
+  lapsCompleted: number | undefined,
+  lap: number | undefined
+): boolean =>
+  lapsCompleted === undefined ? (lap ?? -1) <= 1 : lapsCompleted < 1;
+
 const calculateLiveRaceInterval = (
   ahead: Standings,
   behind: Standings,
@@ -954,7 +960,8 @@ const calculateLiveRaceInterval = (
   pcts: number[],
   showLapDifferences: boolean,
   carIdxOnPitRoad: boolean[],
-  refLapStore: ReturnType<typeof useReferenceLapStore.getState>
+  refLapStore: ReturnType<typeof useReferenceLapStore.getState>,
+  lapsCompleted: number[]
 ): number | Gap | undefined => {
   const aheadOnLine = pcts[ahead.carIdx] === 1;
   const behindOnLine = pcts[behind.carIdx] === 1;
@@ -987,7 +994,7 @@ const calculateLiveRaceInterval = (
   const refLap = refLapStore.getReferenceLap(
     behind.carIdx,
     behind.carClass.id,
-    laps[behind.carIdx] <= 1
+    onStartingLap(lapsCompleted[behind.carIdx], laps[behind.carIdx])
   );
   const refLapTime = refLap.finishTime - refLap.startTime;
   let lapTime: number;
@@ -1021,7 +1028,8 @@ export const augmentStandingsWithInterval = (
   carIdxLap: number[] = [],
   carIdxLapDistPct: number[] = [],
   showLapDifferences = false,
-  carIdxOnPitRoad?: boolean[]
+  carIdxOnPitRoad?: boolean[],
+  carIdxLapCompleted: number[] = []
 ): [string, Standings[]][] => {
   const refLapStore = carIdxOnPitRoad
     ? useReferenceLapStore.getState()
@@ -1064,7 +1072,8 @@ export const augmentStandingsWithInterval = (
             carIdxLapDistPct,
             showLapDifferences,
             carIdxOnPitRoad,
-            refLapStore
+            refLapStore,
+            carIdxLapCompleted
           );
         } else if (
           lapsBehind > 0 &&

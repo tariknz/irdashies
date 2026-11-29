@@ -149,6 +149,8 @@ export const useDriverStandingsWithExcluded = (
   const carIdxEstTime = standingsSnapshot?.carIdxEstTime ?? EMPTY_NUMBERS;
   const carIdxOnPitRoad = standingsSnapshot?.carIdxOnPitRoad ?? EMPTY_BOOLEANS;
   const carIdxLap = standingsSnapshot?.carIdxLap ?? EMPTY_NUMBERS;
+  const carIdxLapCompleted =
+    standingsSnapshot?.carIdxLapCompleted ?? EMPTY_NUMBERS;
   const carIdxLapDistPct = standingsSnapshot?.carIdxLapDistPct ?? EMPTY_NUMBERS;
   const carIdxTrackSurface = (standingsSnapshot?.carIdxTrackSurface ??
     EMPTY_TRACK_LOCATIONS) as TrackLocation[];
@@ -327,7 +329,8 @@ export const useDriverStandingsWithExcluded = (
                 intervalDisplayMode === 'laps',
                 useLivePositionStandings && hasLiveOrder(driverLivePositions)
                   ? carIdxOnPitRoad
-                  : undefined
+                  : undefined,
+                carIdxLapCompleted
               )
             )
           : gapAugmentedGroupedByClass;
@@ -421,6 +424,7 @@ export const useDriverStandingsWithExcluded = (
       intervalEnabled,
       intervalDisplayMode,
       carIdxLap,
+      carIdxLapCompleted,
       carIdxLapDistPct,
       carIdxEstTime,
       driverClass,

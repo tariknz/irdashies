@@ -69,7 +69,8 @@ type Field = ReturnType<typeof field>;
 function calculate(
   data: Field,
   showLaps = false,
-  estimates = data.pcts.map((pct) => pct * 100)
+  estimates = data.pcts.map((pct) => pct * 100),
+  lapsCompleted?: number[]
 ) {
   const grouped: [string, Standings[]][] = [['1', data.standings]];
   const gaps = augmentStandingsWithGap(
@@ -86,7 +87,8 @@ function calculate(
     data.laps,
     data.pcts,
     showLaps,
-    data.pits
+    data.pits,
+    lapsCompleted
   )[0][1];
 }
 
@@ -240,11 +242,15 @@ it.each([false, true])(
 );
 
 it.each([
-  [10, 3.6],
-  [1, 3],
-])(
-  'times a car on lap %i against its own best lap once past its first lap',
-  (lap, expected) => {
+  ['iRacing past its first lap', 10, 9, 3.6],
+  ['iRacing on its first lap', 1, 0, 3],
+  ['LMU on its second lap', 1, 1, 3.6],
+  ['LMU on its first lap', 0, 0, 3],
+  ['no completed laps published, past lap 1', 10, undefined, 3.6],
+  ['no completed laps published, on lap 1', 1, undefined, 3],
+] as const)(
+  'chooses the trailing car reference for %s',
+  (_, lap, completed, expected) => {
     const ownBest: ReferenceLap = {
       ...referenceLap,
       finishTime: 120,
@@ -261,7 +267,11 @@ it.each([
     data.laps[10] = lap;
     data.pcts[9] = 0.5;
     data.pcts[10] = 0.47;
-    expect(calculate(data)[10].interval).toBeCloseTo(expected, 3);
+    const lapsCompleted =
+      completed === undefined ? undefined : data.laps.map(() => completed);
+    expect(
+      calculate(data, false, undefined, lapsCompleted)[10].interval
+    ).toBeCloseTo(expected, 3);
   }
 );
 
