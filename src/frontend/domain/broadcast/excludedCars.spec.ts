@@ -274,7 +274,7 @@ describe('reRankClassPositions', () => {
     const unchanged = row(1, 1);
     const ranked = reRankClassPositions([
       ['1', [unchanged, row(2, 3), row(3, 4)]],
-      ['2', [row(4, 2), row(5, undefined)]],
+      ['2', [row(4, 2), row(5, 5)]],
     ]);
     expect(
       ranked.map(([id, rows]) => [id, rows.map((r) => r.classPosition)])
@@ -283,6 +283,22 @@ describe('reRankClassPositions', () => {
       ['2', [1, 2]],
     ]);
     expect(ranked[0][1][0]).toBe(unchanged);
+  });
+});
+
+describe('reRankClassPositions with unranked rows', () => {
+  it('leaves an unranked row unranked and keeps the ranked places', () => {
+    const row = (carIdx: number, classPosition?: number) =>
+      ({ carIdx, classPosition }) as Standings;
+    const ranked = reRankClassPositions([
+      ['1', [row(1, 0), row(2, 1), row(3, 3), row(4, undefined)]],
+    ]);
+    expect(ranked[0][1].map((r) => r.classPosition)).toEqual([
+      0,
+      1,
+      2,
+      undefined,
+    ]);
   });
 });
 

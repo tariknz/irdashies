@@ -7,6 +7,7 @@ import {
   driverCarKey,
   excludedCarIdxs,
   excludedCarKey,
+  isExcludedDriver,
 } from '@irdashies/domain/broadcast/excludedCars';
 import { broadcastExcludedCars } from '../broadcastModules';
 
@@ -56,8 +57,12 @@ export const BroadcastExcludedCarsSettings = () => {
   )?.config;
   const excludedCars = broadcastExcludedCars(towerConfig);
   const models = useMemo(() => sessionCarModels(drivers), [drivers]);
-  const excludedKeys = new Set(excludedCars.map(excludedCarKey));
-  const missing = models.filter((m) => !excludedKeys.has(m.key));
+  const missing = models.filter(
+    (m) =>
+      !excludedCars.some((car) =>
+        isExcludedDriver({ CarID: m.car.carId, CarModel: m.car.model }, car)
+      )
+  );
 
   const save = (next: ExcludedCar[]) => {
     if (!currentDashboard || !onDashboardUpdated) return;

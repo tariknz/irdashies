@@ -41,7 +41,7 @@ export const sanitizeExcludedCars = (value: unknown): ExcludedCar[] => {
 export const excludedCarsKey = (cars: readonly ExcludedCar[]): string =>
   cars.map(excludedCarKey).sort().join('|');
 
-const isExcludedDriver = (
+export const isExcludedDriver = (
   driver: Pick<Driver, 'CarID' | 'CarModel'>,
   car: ExcludedCar
 ): boolean =>
@@ -98,14 +98,19 @@ export const competitorsOnly = (
 export const reRankClassPositions = (
   grouped: [string, Standings[]][]
 ): [string, Standings[]][] =>
-  grouped.map(([classId, classStandings]) => [
-    classId,
-    classStandings.map((standing, index) =>
-      standing.classPosition === index + 1
-        ? standing
-        : { ...standing, classPosition: index + 1 }
-    ),
-  ]);
+  grouped.map(([classId, classStandings]) => {
+    let rank = 0;
+    return [
+      classId,
+      classStandings.map((standing) => {
+        if ((standing.classPosition ?? 0) < 1) return standing;
+        rank += 1;
+        return standing.classPosition === rank
+          ? standing
+          : { ...standing, classPosition: rank };
+      }),
+    ];
+  });
 
 export const excludedStandings = (rows: readonly Standings[]): Standings[] =>
   rows.map((row) => ({

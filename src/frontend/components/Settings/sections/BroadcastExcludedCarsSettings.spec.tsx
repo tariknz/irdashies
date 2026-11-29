@@ -86,6 +86,39 @@ describe('BroadcastExcludedCarsSettings', () => {
     ]);
   });
 
+  it('offers no model an id-only entry already excludes', () => {
+    state.drivers = [
+      driver(0, 10006, 'Ferrari AF Corse #50', { CarModel: 'Ferrari 499P' }),
+      driver(1, 10006, 'Vista AF Corse #21', { CarModel: 'Ferrari 296 GT3' }),
+    ];
+    state.dashboard.widgets[0].config = {
+      excludedCars: [{ carId: 10006, name: 'Ferrari' }],
+    };
+    render(<BroadcastExcludedCarsSettings />);
+
+    expect(
+      screen.queryByRole('button', { name: /^Add / })
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('2 cars in this session')).toBeInTheDocument();
+  });
+
+  it('still offers the other models beside a model-specific entry', () => {
+    state.drivers = [
+      driver(0, 10006, 'Ferrari AF Corse #50', { CarModel: 'Ferrari 499P' }),
+      driver(1, 10006, 'Vista AF Corse #21', { CarModel: 'Ferrari 296 GT3' }),
+    ];
+    state.dashboard.widgets[0].config = {
+      excludedCars: [
+        { carId: 10006, name: 'Ferrari 499P', model: 'Ferrari 499P' },
+      ],
+    };
+    render(<BroadcastExcludedCarsSettings />);
+
+    expect(
+      screen.getAllByRole('button', { name: /^Add / }).map((b) => b.textContent)
+    ).toEqual(['Add Ferrari 296 GT3 (1)']);
+  });
+
   it('saves a chosen model in the tower config, leaving the rest', () => {
     render(<BroadcastExcludedCarsSettings />);
 
