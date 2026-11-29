@@ -120,6 +120,70 @@ it.each([
   }
 );
 
+it('keeps the grid interval while the race has no live order yet', () => {
+  const drivers = Array.from({ length: 11 }, (_, i) => ({
+    CarIdx: i,
+    UserName: `Driver ${i}`,
+    CarNumber: `${i + 1}`,
+    CarClassID: 1,
+    CarClassShortName: 'GT3',
+    CarClassEstLapTime: 100,
+  }));
+  const pcts = drivers.map((_, i) => 0.6 - i / 400);
+  const staleLaps = drivers.map((_, i) => (i === 9 ? 4 : 0));
+  const capture: ReplayFixture = {
+    ...fixture,
+    driverInfo: { DriverCarIdx: '9', PaceCarIdx: '-1' },
+    drivers,
+    sessions: [
+      {
+        SessionNum: 0,
+        SessionType: 'Race',
+        ResultsPositions: drivers.map((_, i) => ({
+          CarIdx: i,
+          Position: i + 1,
+          ClassPosition: i,
+          LapsComplete: 0,
+          FastestTime: -1,
+          LastTime: -1,
+        })),
+      },
+    ],
+    frames: [
+      {
+        SessionTime: 1000,
+        SessionNum: 0,
+        SessionState: 3,
+        CamCarIdx: 9,
+        CarIdxLap: staleLaps,
+        CarIdxLapCompleted: drivers.map(() => -1),
+        CarIdxLapDistPct: pcts,
+        CarIdxEstTime: pcts.map((pct) => pct * 100),
+        CarIdxF2Time: drivers.map(() => 0),
+        CarIdxClass: drivers.map(() => 1),
+        CarIdxTrackSurface: drivers.map(() => 3),
+        CarIdxOnPitRoad: drivers.map(() => false),
+      },
+    ],
+  };
+  const harness = mountFixture(capture);
+  const { result } = renderHook(
+    () =>
+      useDriverStandings(
+        config({
+          gap: { enabled: true },
+          interval: { enabled: true, displayMode: 'time' },
+        }),
+        { showAll: true, livePositions: true }
+      ),
+    { wrapper: harness.wrapper }
+  );
+  const interval = flatten(result.current).find(
+    (driver) => driver.carIdx === 10
+  )?.interval;
+  expect(typeof interval === 'number' ? interval : 0).toBeLessThan(5);
+});
+
 /**
  * The standings assembly behind the Standings widget and Gantry. It groups by
  * class, slices the field down to what a widget shows, and augments with gap,

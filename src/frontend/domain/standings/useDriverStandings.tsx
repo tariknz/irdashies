@@ -50,6 +50,13 @@ export const shouldCalculateIRatingChange = (
  * The Standings widget's rows: every driver with position, gaps, lap times
  * and car state, grouped by class and trimmed to the widget's settings.
  */
+const hasLiveOrder = (positions: Record<number, number>): boolean => {
+  for (const carIdx in positions) {
+    if (positions[carIdx] > 0) return true;
+  }
+  return false;
+};
+
 export const useDriverStandings = (
   settings?: StandingsWidgetSettings['config'],
   options?: { showAll?: boolean; livePositions?: boolean }
@@ -250,7 +257,9 @@ export const useDriverStandings = (
                 carIdxLap,
                 carIdxLapDistPct,
                 intervalDisplayMode === 'laps',
-                useLivePositionStandings ? carIdxOnPitRoad : undefined
+                useLivePositionStandings && hasLiveOrder(driverLivePositions)
+                  ? carIdxOnPitRoad
+                  : undefined
               )
             )
           : gapAugmentedGroupedByClass;
