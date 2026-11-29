@@ -6,7 +6,6 @@ import {
   useSessionDrivers,
   useSessionIsOfficial,
   useCurrentSessionType,
-  useCarLap,
   useFocusCarIdx,
   useDriverCarIdx,
   useSessionPositions,
@@ -24,6 +23,7 @@ import { GlobalFlags, SessionState } from '@irdashies/types';
 import { useDriverLivePositions } from './useDriverLivePositions';
 import {
   lmuFinishStateFromCode,
+  lmuPitRequested,
   lmuPenaltyBadge,
   lmuPenaltyKindFromCode,
 } from '@irdashies/types';
@@ -63,7 +63,6 @@ export const useDriverPositions = () => {
   const prevCarTrackSurface =
     snapshot?.previousCarTrackSurface ?? EMPTY_OPTIONAL_NUMBERS;
   const lastPitLap = snapshot?.lastPitLap ?? EMPTY_OPTIONAL_NUMBERS;
-  const lastLap = useCarLap();
   const carIdxLapDstPct = snapshot?.carIdxLapDistPct ?? EMPTY_NUMBERS;
 
   const positions = useMemo(() => {
@@ -74,7 +73,7 @@ export const useDriverPositions = () => {
         classPosition: carIdxClassPosition[carIdx],
         delta: carIdxF2Time[carIdx], // only to leader currently, need to handle non-race sessions
         bestLap: carIdxBestLap[carIdx],
-        lastLap: lastLap[carIdx] ?? -1,
+        lastLap: carIdxLapNum[carIdx] ?? -1,
         lastLapTime: carIdxLastLapTime[carIdx] ?? -1,
         lapNum: carIdxLapNum[carIdx],
         lapDstPct: carIdxLapDstPct[carIdx] ?? 0,
@@ -88,7 +87,6 @@ export const useDriverPositions = () => {
     carIdxClassPosition,
     carIdxBestLap,
     carIdxLastLapTime,
-    lastLap,
     carIdxF2Time,
     carIdxLapNum,
     carIdxLapDstPct,
@@ -181,6 +179,7 @@ export const useCarState = () => {
   const carIdxPenaltyKind = snapshot?.carIdxPenaltyKind ?? EMPTY_NUMBERS;
   const carIdxPenaltySeconds = snapshot?.carIdxPenaltySeconds ?? EMPTY_NUMBERS;
   const carIdxFinishStatus = snapshot?.carIdxFinishStatus ?? EMPTY_NUMBERS;
+  const carIdxPitState = snapshot?.carIdxPitState ?? EMPTY_NUMBERS;
   const carIdxSessionFlags = snapshot?.carIdxSessionFlags ?? EMPTY_NUMBERS;
 
   return useMemo(() => {
@@ -197,6 +196,7 @@ export const useCarState = () => {
         penaltyKind: lmuPenaltyKindFromCode(carIdxPenaltyKind[index]),
         penaltySeconds: carIdxPenaltySeconds[index],
         finishState: lmuFinishStateFromCode(carIdxFinishStatus[index]),
+        pitRequested: lmuPitRequested(carIdxPitState[index]),
         dnf: !!((carIdxSessionFlags[index] ?? 0) & GlobalFlags.Disqualify),
         repair: !!((carIdxSessionFlags[index] ?? 0) & GlobalFlags.Repair),
         penalty: !!((carIdxSessionFlags[index] ?? 0) & GlobalFlags.Black),
@@ -214,6 +214,7 @@ export const useCarState = () => {
     carIdxPenaltyKind,
     carIdxPenaltySeconds,
     carIdxFinishStatus,
+    carIdxPitState,
     carIdxSessionFlags,
   ]);
 };
@@ -395,6 +396,7 @@ export const useDriverStandings = () => {
             carTrackSurface: driverPos.carTrackSurface,
             currentSessionType: sessionType,
             dnf: carState?.dnf ?? false,
+            pitRequested: carState?.pitRequested ?? false,
             repair: carState?.repair ?? false,
             penalty: carState?.penalty ?? false,
             slowdown: carState?.slowdown ?? false,

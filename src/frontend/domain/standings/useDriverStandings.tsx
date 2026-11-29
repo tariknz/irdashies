@@ -165,6 +165,7 @@ export const useDriverStandingsWithExcluded = (
     standingsSnapshot?.carIdxPenaltySeconds ?? EMPTY_NUMBERS;
   const carIdxFinishStatus =
     standingsSnapshot?.carIdxFinishStatus ?? EMPTY_NUMBERS;
+  const carIdxPitState = standingsSnapshot?.carIdxPitState ?? EMPTY_NUMBERS;
   const penaltySeconds = standingsSnapshot?.penaltySeconds;
   const isOfficial = useSessionIsOfficial();
   const eventType = useWeekendInfoEventType();
@@ -216,6 +217,7 @@ export const useDriverStandingsWithExcluded = (
               carIdxPenaltyKindValue: carIdxPenaltyKind,
               carIdxPenaltySecondsValue: carIdxPenaltySeconds,
               carIdxFinishStatusValue: carIdxFinishStatus,
+              carIdxPitStateValue: carIdxPitState,
               penaltySeconds,
               carIdxSessionFlags: carIdxSessionFlags,
             },
@@ -385,6 +387,7 @@ export const useDriverStandingsWithExcluded = (
       carIdxPenaltyKind,
       carIdxPenaltySeconds,
       carIdxFinishStatus,
+      carIdxPitState,
       penaltySeconds,
       ownCarIdx,
       positions,

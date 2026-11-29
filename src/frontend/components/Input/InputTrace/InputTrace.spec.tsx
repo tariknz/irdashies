@@ -1,5 +1,5 @@
 import { act, cleanup, render } from '@testing-library/react';
-import { pathRound } from 'd3';
+import { pathRound } from 'd3-path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
 import { InputTrace, type InputTraceProps } from './InputTrace';

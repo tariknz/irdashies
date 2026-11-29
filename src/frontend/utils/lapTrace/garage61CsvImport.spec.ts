@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { hydrateLapTrace } from './hydrateLapTrace';
 import {
   GARAGE61_IMPORT_CAR_PATH,
@@ -11,6 +11,38 @@ import {
 } from '../../domain/lapTrace/fixtures/sampleGarage61Csv';
 
 describe('parseGarage61Csv', () => {
+  it('imports telemetry when the renderer blocks dynamic code generation', () => {
+    const constructor = vi
+      .spyOn(globalThis, 'Function')
+      .mockImplementation(function () {
+        throw new EvalError('Dynamic code generation is disabled');
+      });
+    try {
+      expect(
+        parseGarage61Csv(sampleGarage61Csv, sampleGarage61FileName).ok
+      ).toBe(true);
+    } finally {
+      constructor.mockRestore();
+    }
+  });
+
+  it('preserves telemetry with reordered headers and quoted multiline fields', () => {
+    const csv = sampleGarage61Csv
+      .split('\n')
+      .map((row, index) => {
+        const note = index === 0 ? 'Note' : '"Turn 1,\r\n""apex"""';
+        return [note, ...row.split(',').reverse()].join(',');
+      })
+      .join('\r\n');
+    const expected = parseGarage61Csv(
+      sampleGarage61Csv,
+      sampleGarage61FileName,
+      0
+    );
+    expect(expected.ok).toBe(true);
+    expect(parseGarage61Csv(csv, sampleGarage61FileName, 0)).toEqual(expected);
+  });
+
   it('parses a well-formed export into a LapTraceRecord', () => {
     const result = parseGarage61Csv(sampleGarage61Csv, sampleGarage61FileName);
     expect(result.ok).toBe(true);
