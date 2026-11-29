@@ -538,9 +538,9 @@ export const RelativeSettings = () => {
                             handleConfigChange({
                               headerBar: {
                                 ...settings.config.headerBar,
-                                displayOrder: [
-                                  ...DEFAULT_SESSION_BAR_DISPLAY_ORDER,
-                                ],
+                                displayOrder:
+                                  getWidgetDefaultConfig(SETTING_ID).headerBar
+                                    .displayOrder,
                               },
                             });
                           }}

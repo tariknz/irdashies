@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Session, Telemetry } from '@irdashies/types';
+import type { Driver, Session, Telemetry } from '@irdashies/types';
 import { SessionBarProcessor } from './SessionBarProcessor';
 
 describe('SessionBarProcessor', () => {
@@ -114,5 +114,89 @@ describe('SessionBarProcessor', () => {
       sessionNum: null,
       incidents: 0,
     });
+  });
+});
+
+describe('SessionBarProcessor strength of field', () => {
+  const player = { CarIdx: 0, CarClassID: 1, IRating: 1000 };
+  const teammate = { CarIdx: 1, CarClassID: 1, IRating: 2000, UserID: 10 };
+  const opponent = { CarIdx: 2, CarClassID: 1, IRating: 3000 };
+  const session = (drivers: Partial<Driver>[], subSessionId = 1) =>
+    ({
+      WeekendInfo: { SubSessionID: subSessionId },
+      DriverInfo: { DriverCarIdx: 0, Drivers: drivers },
+    }) as Session;
+  const frame = (time: number, sessionNum = 2) =>
+    ({
+      SessionTime: { value: [time] },
+      SessionNum: { value: [sessionNum] },
+      CamCarIdx: { value: [3] },
+    }) as unknown as Telemetry;
+
+  it('uses only rated participants in the player’s class', () => {
+    const processor = new SessionBarProcessor();
+    processor.init(
+      session([
+        player,
+        teammate,
+        { CarIdx: 3, CarClassID: 2, IRating: 5000 },
+        { CarIdx: 4, CarClassID: 1, IRating: 3000, IsSpectator: 1 },
+        { CarIdx: 5, CarClassID: 1, IRating: 3000, CarIsPaceCar: 1 },
+        { CarIdx: 6, CarClassID: 1, IRating: 3000, CarIsAI: 1 },
+        { CarIdx: 7, CarClassID: 1, IRating: -1 },
+      ])
+    );
+    processor.onFrame(frame(1));
+
+    expect(processor.snapshot().playerStrengthOfField).toBe(1446);
+  });
+
+  it('retains a retiring car and replaces the rating for a swapped driver', () => {
+    const processor = new SessionBarProcessor();
+    processor.init(session([player, teammate, opponent]));
+    processor.onFrame(frame(1));
+    expect(processor.snapshot().playerStrengthOfField).toBe(1858);
+
+    processor.init(session([player, teammate, { ...opponent, IRating: -1 }]));
+    processor.onFrame(frame(2));
+    expect(processor.snapshot().playerStrengthOfField).toBe(1858);
+
+    processor.init(
+      session([player, { ...teammate, UserID: 11, IRating: 4000 }])
+    );
+    processor.onFrame(frame(3));
+    expect(processor.snapshot().playerStrengthOfField).toBe(2321);
+  });
+
+  it.each(['session number', 'subsession', 'rewind', 'disconnect'] as const)(
+    'clears retained ratings on %s',
+    (boundary) => {
+      const processor = new SessionBarProcessor();
+      processor.init(session([player, teammate]));
+      processor.onFrame(frame(10));
+      expect(processor.snapshot().playerStrengthOfField).toBe(1446);
+
+      if (boundary === 'disconnect') {
+        processor.onLifecycle({ type: 'disconnect' });
+        expect(processor.snapshot().playerStrengthOfField).toBeUndefined();
+      }
+      processor.init(session([player], boundary === 'subsession' ? 2 : 1));
+      processor.onFrame(
+        frame(
+          boundary === 'rewind' ? 1 : 11,
+          boundary === 'session number' ? 3 : 2
+        )
+      );
+
+      expect(processor.snapshot().playerStrengthOfField).toBe(1000);
+    }
+  );
+
+  it('omits the value when no iRatings are available', () => {
+    const processor = new SessionBarProcessor();
+    processor.init(session([{ ...player, IRating: 0 }]));
+    processor.onFrame(frame(1));
+
+    expect(processor.snapshot().playerStrengthOfField).toBeUndefined();
   });
 });

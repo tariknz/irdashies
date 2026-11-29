@@ -26,11 +26,12 @@ export const DEFAULT_SESSION_BAR_DISPLAY_ORDER = [
 ] as const;
 
 export type SessionBarItemKey =
-  (typeof DEFAULT_SESSION_BAR_DISPLAY_ORDER)[number];
+  (typeof DEFAULT_SESSION_BAR_DISPLAY_ORDER)[number] | 'strengthOfField';
 
-const SESSION_BAR_ITEM_KEY_SET = new Set<string>(
-  DEFAULT_SESSION_BAR_DISPLAY_ORDER
-);
+const SESSION_BAR_ITEM_KEY_SET = new Set<string>([
+  ...DEFAULT_SESSION_BAR_DISPLAY_ORDER,
+  'strengthOfField',
+]);
 
 export const isSessionBarItemKey = (
   value: unknown

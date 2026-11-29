@@ -1,9 +1,11 @@
 import type {
+  Driver,
   Session,
   SessionBarSnapshot,
   SessionLifecycleEvent,
   Telemetry,
 } from '@irdashies/types';
+import { calculateStrengthOfField } from '../../types/strengthOfField';
 import type { TelemetryProcessor } from './TelemetryProcessor';
 
 type MutableSessionBarSnapshot = Omit<
@@ -39,6 +41,11 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
   // channel bus still limits renderer delivery to its configured 5 Hz.
   readonly tickRateHz = 25;
   private session?: Session;
+  private readonly fieldRatings = new Map<
+    number,
+    Pick<Driver, 'CarClassID' | 'IRating'>
+  >();
+  private playerStrengthOfField?: number;
   private lastTime = -Infinity;
   private lap = -1;
   private lapTop = 0;
@@ -46,7 +53,15 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
   private readonly latest = this.empty();
 
   init(session: Session): void {
+    if (
+      this.session?.WeekendInfo?.SubSessionID !==
+        session.WeekendInfo?.SubSessionID ||
+      this.session?.WeekendInfo?.SessionID !== session.WeekendInfo?.SessionID
+    ) {
+      this.fieldRatings.clear();
+    }
     this.session = session;
+    this.updateStrengthOfField();
   }
   onFrame(frame: Telemetry): void {
     if (!this.enabled) return;
@@ -75,7 +90,10 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
     this.lapTop = Math.max(this.lapTop, speed);
     // A restart can rewind the clock without changing SessionNum. Let the
     // current telemetry through immediately, then resume the normal cadence.
-    if (time < this.lastTime) this.lastTime = -Infinity;
+    if (time < this.lastTime) {
+      this.lastTime = -Infinity;
+      this.resetStrengthOfField();
+    }
     if (time - this.lastTime < 0.2 - 1e-6) return;
     this.lastTime = time;
     const info = this.session?.SessionInfo?.Sessions?.find(
@@ -156,6 +174,7 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
           ? (classPositions[playerCarIdx ?? -1] as number)
           : 0,
       playerClassSize: classSize,
+      playerStrengthOfField: this.playerStrengthOfField,
       sessionNum,
       version: this.latest.version + 1,
     });
@@ -164,7 +183,10 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
     if (event.type === 'enter') {
       this.enabled = !event.replay;
       if (event.replay) this.reset(null);
-    } else this.reset(null);
+    } else {
+      if (event.type === 'disconnect') this.session = undefined;
+      this.reset(null);
+    }
   }
   snapshot(): SessionBarSnapshot {
     return {
@@ -177,11 +199,47 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
     return this.latest.version;
   }
   private reset(sessionNum: number | null): void {
+    this.resetStrengthOfField();
     const version = this.latest.version + 1;
     Object.assign(this.latest, this.empty(), { sessionNum, version });
     this.lastTime = -Infinity;
     this.lap = -1;
     this.lapTop = 0;
+  }
+  private resetStrengthOfField(): void {
+    this.fieldRatings.clear();
+    this.updateStrengthOfField();
+  }
+  private updateStrengthOfField(): void {
+    const driverInfo = this.session?.DriverInfo;
+    this.playerStrengthOfField = undefined;
+    if (!this.enabled || !driverInfo) return;
+
+    const playerCarIdx = driverInfo.DriverCarIdx;
+    let playerClass = this.fieldRatings.get(playerCarIdx)?.CarClassID;
+    for (const driver of driverInfo.Drivers ?? []) {
+      if (!driver || !Number.isInteger(driver.CarIdx) || driver.CarIdx < 0) {
+        continue;
+      }
+      const eligible =
+        !driver.IsSpectator && !driver.CarIsPaceCar && !driver.CarIsAI;
+      if (driver.CarIdx === playerCarIdx) {
+        playerClass = eligible ? driver.CarClassID : undefined;
+      }
+      if (eligible && Number.isFinite(driver.IRating) && driver.IRating > 0) {
+        this.fieldRatings.set(driver.CarIdx, {
+          CarClassID: driver.CarClassID,
+          IRating: driver.IRating,
+        });
+      }
+    }
+
+    if (playerClass === undefined) return;
+    const ratings: number[] = [];
+    for (const driver of this.fieldRatings.values()) {
+      if (driver.CarClassID === playerClass) ratings.push(driver.IRating);
+    }
+    this.playerStrengthOfField = calculateStrengthOfField(ratings);
   }
   private empty(): MutableSessionBarSnapshot {
     return {
@@ -215,6 +273,7 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
       playerOverallPosition: 0,
       playerClassPosition: 0,
       playerClassSize: 0,
+      playerStrengthOfField: undefined,
       competitorCarIds: [],
       competitorPositions: [],
       lastLapTopSpeed: null,

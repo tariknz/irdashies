@@ -170,6 +170,7 @@ export const createProcessorDefinitions = ({
   }),
   defineProcessor({
     channel: 'session-bar.snapshot',
+    retainWhenInactive: true,
     metricsPrefix: 'sessionBar',
     create: () => new SessionBarProcessor(),
   }),

@@ -8,6 +8,8 @@ import {
 export const sessionBarSelectors = {
   airTemp: (snapshot: SessionBarSnapshot) => snapshot.airTemp,
   displayUnits: (snapshot: SessionBarSnapshot) => snapshot.displayUnits,
+  playerStrengthOfField: (snapshot: SessionBarSnapshot) =>
+    snapshot.playerStrengthOfField,
   sessionNum: (snapshot: SessionBarSnapshot) => snapshot.sessionNum,
   trackTemp: (snapshot: SessionBarSnapshot) => snapshot.trackTemp,
 } as const;
