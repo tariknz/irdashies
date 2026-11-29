@@ -10,6 +10,10 @@ vi.mock('@irdashies/context', () => ({
   useDashboard: () => ({ isDemoMode: ctx.isDemoMode }),
   useSessionTimeTiming: () => ({ sessionType: 'Race', state: ctx.state }),
 }));
+vi.mock('@irdashies/domain/broadcast/useBroadcastExcludedCarIdxs', () => ({
+  useBroadcastExcludedCarIdxs: () => new Set<number>(),
+  useBroadcastExcludedCarsKey: () => '',
+}));
 vi.mock('@irdashies/domain/standings/useDriverStandings', () => ({
   useDriverStandings: () => [
     [
