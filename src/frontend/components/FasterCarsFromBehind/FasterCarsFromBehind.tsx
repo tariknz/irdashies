@@ -84,7 +84,6 @@ export const FasterCarsFromBehind = () => {
   if (!isSessionVisible) return <></>;
   if (!isDemoMode && settings?.showOnlyWhenOnTrack && !isDriving) return <></>;
 
-  // Generate demo data when in demo mode
   const demoCarsBehind = isDemoMode
     ? getDemoCarsBehind(settings?.numberDriversBehind || 1)
     : carsBehind;

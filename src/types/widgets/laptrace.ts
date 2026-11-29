@@ -3,11 +3,15 @@ import {
   DEFAULT_LAP_TRACE_COLORS,
   DEFAULT_LAP_TRACE_SOUND,
 } from '../lapTrace';
-import { DEFAULT_LAP_TRACE_LAYOUT_TREE } from '../lapTraceLayout';
+import {
+  DEFAULT_LAP_TRACE_LAYOUT_TREE,
+  LAST_CORNER_DISPLAY_ORDER,
+} from '../lapTraceLayout';
 import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'laptrace',
+  simulators: ['iracing', 'lmu'],
   name: 'Lap Trace',
   category: 'Lap Timing',
   enabled: false,
@@ -41,12 +45,7 @@ export default defineWidgetManifest({
     showLastCornerTime: true,
     showLastCornerBrakeDelta: true,
     showLastCornerApexSpeed: true,
-    lastCornerDisplayOrder: [
-      'corner',
-      'cornerTimeDelta',
-      'brakePointDelta',
-      'apexSpeedDelta',
-    ],
+    lastCornerDisplayOrder: [...LAST_CORNER_DISPLAY_ORDER],
     lastCornerSpeedUnit: 'auto',
     lastCornerLabelStyle: 'name',
     lastCornerFontSize: 10,

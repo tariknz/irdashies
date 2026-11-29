@@ -25,7 +25,6 @@ export const FuelCalculatorTimeEmpty: React.FC<FuelCalculatorWidgetProps> = ({
   customStyles,
   compactMode,
 }) => {
-  // Custom style handling for separate label/value sizes
   const widgetStyle =
     customStyles || (widgetId && settings?.widgetStyles?.[widgetId]) || {};
   const labelFontSize = widgetStyle.labelFontSize

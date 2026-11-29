@@ -157,7 +157,9 @@ describe('exportLmuTrackGeometry', () => {
     expect(result.report[0]).toBe(
       'Test Oval: kept the bundled entry with track widths; the new files have only the shape'
     );
-    expect(result.bundle.tracks['Test Oval'].width).toBeDefined();
+    expect(result.bundle.tracks['Test Oval'].width).toEqual(
+      committed.bundle.tracks['Test Oval'].width
+    );
   });
 
   it('takes each track sector boundaries from logs, as the median', () => {

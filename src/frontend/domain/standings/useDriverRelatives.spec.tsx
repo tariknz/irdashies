@@ -2,15 +2,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { useDriverRelatives } from './useDriverRelatives';
 import type { Standings } from './createStandings';
-import {
-  calculateClassEstimatedDelta,
-  calculateReferenceDelta,
-  getStats,
-  getTimeAtPosition,
-} from './relativeGapHelpers';
+import { calculateReferenceDelta, getStats } from './relativeGapHelpers';
 import { ReferenceLap, TrackLocation } from '@irdashies/types';
 
-// Mock the context hooks
 vi.mock('@irdashies/context', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@irdashies/context')>();
   return {
@@ -224,10 +218,6 @@ describe('useDriverRelatives', () => {
         },
         setSession: vi.fn(),
         resetSession: vi.fn(),
-        setGreenFlagTimestamp: vi.fn(),
-        greenFlagTimestamp: null,
-        checkeredLap: null,
-        setCheckeredLap: vi.fn(),
       })
     );
   });
@@ -555,155 +545,6 @@ describe('getStats', () => {
       estTime: 50,
       classEstTime: 90, // FALLBACK_LAPTIME
     });
-  });
-});
-
-describe('calculateClassEstimatedGap', () => {
-  describe('Same Class (1:1 scaling)', () => {
-    it('should calculate positive gap for car ahead (same class)', () => {
-      const carAhead = { estTime: 60, classEstTime: 100 };
-      const carBehind = { estTime: 50, classEstTime: 100 };
-
-      const result = calculateClassEstimatedDelta(carAhead, carBehind, true);
-
-      // Delta = 60 - 50 = +10s
-      expect(result).toBeCloseTo(10);
-    });
-
-    it('should calculate negative gap for car behind (same class)', () => {
-      const carAhead = { estTime: 50, classEstTime: 100 };
-      const carBehind = { estTime: 40, classEstTime: 100 };
-
-      const result = calculateClassEstimatedDelta(carAhead, carBehind, false);
-
-      // Delta = 40 - 50 = -10s
-      expect(result).toBeCloseTo(-10);
-    });
-
-    it('should handle wrap-around for car ahead (same class)', () => {
-      // Car ahead just crossed finish (1s), car behind finishing lap (99s)
-      const carAhead = { estTime: 1, classEstTime: 100 };
-      const carBehind = { estTime: 99, classEstTime: 100 };
-
-      const result = calculateClassEstimatedDelta(carAhead, carBehind, true);
-
-      // Raw: 1 - 99 = -98s
-      // Wrapped: -98 + 100 = +2s (ahead just crossed)
-      expect(result).toBeCloseTo(2);
-    });
-
-    it('should handle wrap-around for car behind (same class)', () => {
-      // Car ahead finishing lap (99s), car behind just crossed (1s)
-      const carAhead = { estTime: 99, classEstTime: 100 };
-      const carBehind = { estTime: 1, classEstTime: 100 };
-
-      const result = calculateClassEstimatedDelta(carAhead, carBehind, false);
-
-      // Raw: 1 - 99 = -98s
-      // This is already negative, no wrap needed
-      expect(result).toBeCloseTo(-98);
-    });
-  });
-
-  describe('Multi-Class: Faster Car Ahead (GTP ahead of GT3)', () => {
-    it('should scale gap correctly when faster car is ahead', () => {
-      // GT3 (player) at 50% = 50s into 100s lap
-      // GTP (ahead) at 60% = 48s into 80s lap
-      const carAhead = { estTime: 48, classEstTime: 80 }; // GTP
-      const carBehind = { estTime: 50, classEstTime: 100 }; // GT3
-
-      const result = calculateClassEstimatedDelta(carAhead, carBehind, true);
-
-      // Scaling: 100/80 = 1.25
-      // Scaled ahead: 48 * 1.25 = 60s
-      // Delta: 60 - 50 = +10s
-      expect(result).toBeCloseTo(10);
-    });
-  });
-
-  describe('Multi-Class: Faster Car Behind (GTP behind GT3)', () => {
-    it('should scale gap correctly when faster car is behind', () => {
-      // GT3 (player) at 50% = 50s into 100s lap
-      // GTP (behind) at 40% = 32s into 80s lap
-      const carAhead = { estTime: 50, classEstTime: 100 }; // GT3
-      const carBehind = { estTime: 32, classEstTime: 80 }; // GTP
-
-      const result = calculateClassEstimatedDelta(carAhead, carBehind, false);
-
-      // Scaling: 80/100 = 0.8
-      // Scaled ahead: 50 * 0.8 = 40s
-      // Delta: 32 - 40 = -8s
-      expect(result).toBeCloseTo(-8);
-    });
-  });
-
-  describe('Multi-Class: Slower Car Ahead (GT3 ahead of GTP)', () => {
-    it('should scale gap correctly when slower car is ahead', () => {
-      // GTP (player) at 40% = 32s into 80s lap
-      // GT3 (ahead) at 50% = 50s into 100s lap
-      const carAhead = { estTime: 50, classEstTime: 100 }; // GT3
-      const carBehind = { estTime: 32, classEstTime: 80 }; // GTP
-
-      const result = calculateClassEstimatedDelta(carAhead, carBehind, true);
-
-      // Scaling: 80/100 = 0.8
-      // Scaled ahead: 50 * 0.8 = 40s
-      // Delta: 40 - 32 = +8s
-      expect(result).toBeCloseTo(8);
-    });
-  });
-
-  describe('Multi-Class: Slower Car Behind (GT3 behind GTP)', () => {
-    it('should scale gap correctly when slower car is behind', () => {
-      // GTP (player) at 60% = 48s into 80s lap
-      // GT3 (behind) at 50% = 50s into 100s lap
-      const carAhead = { estTime: 48, classEstTime: 80 }; // GTP
-      const carBehind = { estTime: 50, classEstTime: 100 }; // GT3
-
-      const result = calculateClassEstimatedDelta(carAhead, carBehind, false);
-
-      // Scaling: 100/80 = 1.25
-      // Scaled ahead: 48 * 1.25 = 60s
-      // Delta: 50 - 60 = -10s
-      expect(result).toBeCloseTo(-10);
-    });
-  });
-});
-
-describe('getTimeAtPosition', () => {
-  it('should interpolate time at exact reference point', () => {
-    const refLap = generateReferenceLap(100);
-
-    // At 50% through 100s lap = 50s
-    const result = getTimeAtPosition(refLap, 0.5);
-
-    expect(result).toBeCloseTo(50);
-  });
-
-  it('should interpolate time between reference points', () => {
-    const refLap = generateReferenceLap(100);
-
-    // At 50.125% (halfway between 50% and 50.25%)
-    // Should be 50.125s
-    const result = getTimeAtPosition(refLap, 0.50125);
-
-    expect(result).toBeCloseTo(50.125);
-  });
-
-  it('should handle position near start (0%)', () => {
-    const refLap = generateReferenceLap(100);
-
-    const result = getTimeAtPosition(refLap, 0.01);
-
-    expect(result).toBeCloseTo(1);
-  });
-
-  it('should handle position near finish (100%)', () => {
-    const refLap = generateReferenceLap(100);
-
-    const result = getTimeAtPosition(refLap, 0.99);
-
-    expect(result).toBeCloseTo(99);
   });
 });
 

@@ -51,7 +51,6 @@ export const RejoinIndicatorSettings = () => {
           onChange={handleConfigChange}
         >
           <div className="space-y-4">
-            {/* Tabs */}
             <SettingsTabBar>
               <TabButton
                 id="options"
@@ -70,7 +69,6 @@ export const RejoinIndicatorSettings = () => {
             </SettingsTabBar>
 
             <div>
-              {/* DISPLAY TAB */}
               {activeTab === 'options' && (
                 <>
                   <SettingsSection
@@ -84,7 +82,6 @@ export const RejoinIndicatorSettings = () => {
                 </>
               )}
 
-              {/* VISIBILITY TAB */}
               {activeTab === 'visibility' && (
                 <SettingsSection title="Session Visibility">
                   <SessionVisibility

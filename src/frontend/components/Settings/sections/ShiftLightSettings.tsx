@@ -112,7 +112,6 @@ export const ShiftLightSettings = () => {
             onChange={handleConfigChange}
           >
             <div className="space-y-6">
-              {/* Tabs */}
               <SettingsTabBar>
                 <TabButton
                   id="display"
@@ -137,7 +136,6 @@ export const ShiftLightSettings = () => {
                 </TabButton>
               </SettingsTabBar>
 
-              {/* DISPLAY TAB */}
               {activeTab === 'display' && (
                 <>
                   <SettingsSection title="Display" scaleWidgetId="shiftlight">
@@ -148,7 +146,6 @@ export const ShiftLightSettings = () => {
                 </>
               )}
 
-              {/* OPTIONS TAB */}
               {activeTab === 'options' && (
                 <SettingsSection title="Custom Shift Points">
                   <ShiftLightShiftPoints
@@ -160,7 +157,6 @@ export const ShiftLightSettings = () => {
                 </SettingsSection>
               )}
 
-              {/* VISIBILITY TAB */}
               {activeTab === 'visibility' && (
                 <SettingsSection title="Session Visibility">
                   <SessionVisibility

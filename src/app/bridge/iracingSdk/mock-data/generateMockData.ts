@@ -115,7 +115,6 @@ export function generateMockData(sessionData?: {
   const P2P_DEMO_CAR_IDXS = [1, 2, 3, 4];
   const P2P_IR18_CAR_ID = 99;
 
-  // P2P demo telemetry state
   const p2pDemo = {
     frame: 0,
     activeCount: 100, // carIdx 2: slowly decreasing while active
@@ -144,7 +143,6 @@ export function generateMockData(sessionData?: {
       const jitteredThrottleValue = jitterValue(throttleValue);
 
       if (demoRpm >= shiftRpm) {
-        // Hold at redline for a moment
         if (holdAtRedlineCounter < holdAtRedlineTicks) {
           holdAtRedlineCounter++;
           demoRpm = shiftRpm; // Keep at exactly shift RPM
@@ -152,17 +150,14 @@ export function generateMockData(sessionData?: {
           demoGear = Math.min(6, demoGear + 1);
           demoRpm = minRpm + 1000; // Drop RPM after shift
           holdAtRedlineCounter = 0; // Reset counter
-          // After reaching 6th gear, loop back to 1st
           if (demoGear > 6) {
             demoGear = 1;
           }
         }
       } else {
-        // Normal RPM increase
         demoRpm += rpmStep;
       }
 
-      // --- Fuel Calculator Mock Logic Start ---
       // Constants for simulation
       const FUEL_TANK_MAX = 60.0;
       const FUEL_PER_LAP = 2.2;
@@ -178,7 +173,6 @@ export function generateMockData(sessionData?: {
       mockState.lapDistPct +=
         LAP_DISTANCE_INC * playerSectorMultipliers[playerCurrentSectorIdx];
 
-      // Handle Lap Completion
       if (mockState.lapDistPct >= 1.0) {
         mockState.lapDistPct = 0.0;
         mockState.currentLap += 1;
@@ -186,7 +180,6 @@ export function generateMockData(sessionData?: {
           0,
           mockState.sessionLapsRemain - 1
         );
-        // Pick new per-sector multipliers for the next lap
         playerSectorMultipliers = newSectorMultipliers();
         playerCurrentSectorIdx = 0;
       }
@@ -200,12 +193,8 @@ export function generateMockData(sessionData?: {
         mockState.fuelLevel - fuelConsumedThisTick
       );
 
-      // Update Session Time
       mockState.sessionTime += SESSION_TIME_INC;
 
-      // --- Fuel Calculator Mock Logic End ---
-
-      // Animate all on-track cars forward; sync player car with mockState
       for (let i = 0; i < carLapDistPcts.length; i++) {
         if (carLapDistPcts[i] < 0) continue; // not on track
         if (i === playerCarIdx) {
@@ -218,12 +207,10 @@ export function generateMockData(sessionData?: {
 
       const state = mockState;
 
-      // Enable ABS when brake force is above 80% in demo mode
       const absActive = jitteredBrakeValue > 0.8;
       const prevAbs =
         prevTelemetry.BrakeABSactive ?? ({ value: [false] } as const);
 
-      // P2P demo: advance frame counter and update state
       p2pDemo.frame++;
       // carIdx 2 (active): count decreases 1/s, resets to 100 when exhausted
       if (p2pDemo.frame % 60 === 0) {
@@ -295,7 +282,6 @@ export function generateMockData(sessionData?: {
           ...prevTelemetry.RPM,
           value: [demoRpm],
         },
-        // Inject Fuel Calculator Mock Values
         FuelLevel: {
           ...prevTelemetry.FuelLevel,
           value: [state.fuelLevel],

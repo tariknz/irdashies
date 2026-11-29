@@ -3,6 +3,7 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'radar',
+  simulators: ['iracing', 'lmu'],
   name: 'Radar',
   category: 'Spotter & Safety',
   enabled: false,

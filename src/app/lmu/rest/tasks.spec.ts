@@ -301,9 +301,9 @@ describe('sessions task', () => {
   it('targets the session, so it forces a republish', () => {
     // These only reach widgets through the session snapshot, which is gated by
     // the signature -- so a telemetry target here would never be published.
-    LMU_REST_TASKS.find((task) => task.id === 'sessions')?.outputs.forEach(
-      (output) => expect(output.target).toBe('session')
-    );
+    expect(
+      new Set(taskById('sessions').outputs.map((output) => output.target))
+    ).toEqual(new Set(['session']));
   });
 
   it('applies nothing for a payload missing the settings', () => {
@@ -402,8 +402,11 @@ describe('car-setup-overview task', () => {
   });
 
   it('targets the session, since a setup value is not per-frame', () => {
-    const task = LMU_REST_TASKS.find((t) => t.id === 'car-setup-overview');
-    task?.outputs.forEach((output) => expect(output.target).toBe('session'));
+    expect(
+      new Set(
+        taskById('car-setup-overview').outputs.map((output) => output.target)
+      )
+    ).toEqual(new Set(['session']));
   });
 
   it('repeats, because a setup can be edited mid-session', () => {

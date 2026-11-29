@@ -5,7 +5,6 @@ import {
   useResetOnDisconnect,
   useWidgetsForThisDisplay,
   rendersInOwnWindow,
-  SessionTimingUpdater,
   SectorTimingUpdater,
   useHiddenWidgetIds,
 } from '@irdashies/context';
@@ -19,8 +18,13 @@ import { PitLapUpdater } from './PitLapUpdater';
 import { WidgetRuntimeProvider } from '../../widgetRuntime';
 
 export const OverlayContainer = memo(() => {
-  const { currentDashboard, editMode, onDashboardUpdated, bridge } =
-    useDashboard();
+  const {
+    currentDashboard,
+    dashboardProfileId,
+    editMode,
+    onDashboardUpdated,
+    bridge,
+  } = useDashboard();
   const { running } = useRunningState();
   useResetOnDisconnect(running);
 
@@ -31,27 +35,24 @@ export const OverlayContainer = memo(() => {
     bridge.toggleLockOverlays();
   }, [bridge]);
 
-  // Use refs so handleLayoutChange is stable and doesn't cause all
-  // WidgetContainers to re-render when any single widget is moved
   const dashboardRef = useRef(currentDashboard);
-  const onDashboardUpdatedRef = useRef(onDashboardUpdated);
   useEffect(() => {
     dashboardRef.current = currentDashboard;
   }, [currentDashboard]);
-  useEffect(() => {
-    onDashboardUpdatedRef.current = onDashboardUpdated;
-  }, [onDashboardUpdated]);
-
-  const handleDisableWidget = useCallback((widgetId: string) => {
-    const dashboard = dashboardRef.current;
-    const updateFn = onDashboardUpdatedRef.current;
-    if (!dashboard || !updateFn) return;
-
-    const updatedWidgets = dashboard.widgets.map((w) =>
-      w.id === widgetId ? { ...w, enabled: false } : w
-    );
-    updateFn({ ...dashboard, widgets: updatedWidgets });
-  }, []);
+  const handleDisableWidget = useCallback(
+    (widgetId: string) => {
+      onDashboardUpdated?.(
+        (latest) => ({
+          ...latest,
+          widgets: latest.widgets.map((widget) =>
+            widget.id === widgetId ? { ...widget, enabled: false } : widget
+          ),
+        }),
+        { profileId: dashboardProfileId }
+      );
+    },
+    [onDashboardUpdated, dashboardProfileId]
+  );
 
   const handleOpenWidgetSettings = useCallback(
     (widgetId: string) => {
@@ -65,20 +66,21 @@ export const OverlayContainer = memo(() => {
 
   const handleLayoutChange = useCallback(
     (widgetId: string, layout: WidgetLayout) => {
-      const dashboard = dashboardRef.current;
-      const updateFn = onDashboardUpdatedRef.current;
-      if (!dashboard || !updateFn) return;
-
-      const updatedWidgets = dashboard.widgets.map((widget) =>
-        widget.id === widgetId ? { ...widget, layout } : widget
-      );
-
-      updateFn(
-        { ...dashboard, widgets: updatedWidgets },
-        { skipWindowRefresh: true }
+      onDashboardUpdated?.(
+        (latest) => {
+          if (!latest.widgets.some((widget) => widget.id === widgetId))
+            return latest;
+          return {
+            ...latest,
+            widgets: latest.widgets.map((widget) =>
+              widget.id === widgetId ? { ...widget, layout } : widget
+            ),
+          };
+        },
+        { profileId: dashboardProfileId, skipWindowRefresh: true }
       );
     },
-    []
+    [onDashboardUpdated, dashboardProfileId]
   );
 
   const enabledForThisDisplay = useWidgetsForThisDisplay();
@@ -119,7 +121,6 @@ export const OverlayContainer = memo(() => {
       />
       <PushToPassUpdater />
       <PitLapUpdater />
-      <SessionTimingUpdater />
       {widgetsForThisDisplay.map((widget, index) => {
         // Transiently hidden via a per-widget hotkey — skip rendering.
         if (hiddenWidgetIds.has(widget.id)) {
@@ -133,7 +134,7 @@ export const OverlayContainer = memo(() => {
 
         return (
           <WidgetContainer
-            key={widget.id}
+            key={JSON.stringify([dashboardProfileId, widget.id])}
             widget={widget}
             siblingLayouts={siblingLayoutsByWidgetId.get(widget.id)}
             editMode={editMode}
@@ -156,7 +157,6 @@ export const OverlayContainer = memo(() => {
         );
       })}
 
-      {/* Exit edit mode button - centered, 50px from top */}
       {editMode && (
         <button
           onClick={handleExitEditMode}

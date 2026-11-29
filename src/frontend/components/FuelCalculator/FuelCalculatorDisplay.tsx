@@ -14,7 +14,7 @@ import {
 } from './widgets/FuelCalculatorWidgets';
 import type { FuelCalculatorSettings, FuelCalculation } from './types';
 import type { LayoutNode } from '@irdashies/types';
-import { DEFAULT_FUEL_LAYOUT_TREE } from './defaults';
+import { DEFAULT_FUEL_LAYOUT_TREE } from '@irdashies/types';
 
 const EMPTY_DATA: FuelCalculation = {
   fuelLevel: 0,

@@ -1,5 +1,5 @@
 import React from 'react';
-import { fuelDisplayValue } from '../fuelCalculations';
+import { fuelDisplayValue } from '@irdashies/domain/units/fuel';
 import type { FuelCalculation, FuelCalculatorSettings } from '../types';
 
 interface FuelCalculatorWidgetProps {
@@ -27,7 +27,6 @@ export const FuelCalculatorEconomyPredict: React.FC<
   customStyles,
   compactMode,
 }) => {
-  // Custom style handling for separate label/value sizes
   const widgetStyle =
     customStyles || (widgetId && settings?.widgetStyles?.[widgetId]) || {};
   // Use slightly larger default value font size for readability

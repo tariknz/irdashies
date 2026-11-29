@@ -156,7 +156,6 @@ export const BattleSettings = () => {
           onChange={handleConfigChange}
         >
           <div className="space-y-4">
-            {/* Tabs */}
             <SettingsTabBar>
               <TabButton
                 id="display"
@@ -182,7 +181,6 @@ export const BattleSettings = () => {
             </SettingsTabBar>
 
             <div>
-              {/* DISPLAY TAB */}
               {activeTab === 'display' && (
                 <>
                   <SettingsSection title="Display" scaleWidgetId={SETTING_ID}>
@@ -204,7 +202,6 @@ export const BattleSettings = () => {
                 </>
               )}
 
-              {/* OPTIONS TAB */}
               {activeTab === 'options' && (
                 <SettingsSection title="Options">
                   <SettingProp path="background.opacity" />
@@ -215,7 +212,6 @@ export const BattleSettings = () => {
                 </SettingsSection>
               )}
 
-              {/* VISIBILITY TAB */}
               {activeTab === 'visibility' && (
                 <SettingsSection title="Session Visibility">
                   <SessionVisibility

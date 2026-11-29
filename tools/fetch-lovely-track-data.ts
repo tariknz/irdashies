@@ -89,7 +89,6 @@ const GAMES: readonly { game: string; output: string }[] = [
   { game: 'lmu', output: 'lmu-tracks-bundle.json' },
 ];
 
-// Check if force flag is passed
 const FORCE_FETCH = process.argv.includes('--force');
 
 // Abort an HTTPS request after this many ms of no progress

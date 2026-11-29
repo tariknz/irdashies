@@ -1,3 +1,4 @@
+import { nonnegativeCarReading, wheelCompoundsFor } from './carReadings';
 import { SessionResults, Driver, TrackLocation } from '@irdashies/types';
 import type { LmuDriverRating } from '@irdashies/types';
 import {
@@ -115,53 +116,6 @@ export interface Standings {
   relativePct: number;
   positionChange?: number;
 }
-
-/**
- * One car's four wheel compounds, or undefined when the sim reports one.
- *
- * Undefined rather than four copies of the single value, so the renderer can
- * tell "this sim has per-wheel data" from "all four happen to match" -- the
- * first picks the single-glyph path, the second is a real reading.
- */
-const wheelCompoundsFor = (
-  flat: number[] | undefined,
-  carIdx: number
-): number[] | undefined => {
-  if (!flat || flat.length === 0) return undefined;
-  const base = carIdx * 4;
-  if (base + 4 > flat.length) return undefined;
-  return [flat[base], flat[base + 1], flat[base + 2], flat[base + 3]];
-};
-
-/**
- * One car's track-limits points, or undefined where there is no reading.
- *
- * Undefined rather than 0, because 0 is a clean car and a car the sim has not
- * reported is not clean -- it is unknown, and a cell showing 0.00 for it would
- * be an assertion nobody made.
- */
-const trackLimitsFor = (
-  points: number[] | undefined,
-  carIdx: number
-): number | undefined => {
-  const value = points?.[carIdx];
-  return typeof value === 'number' && value >= 0 ? value : undefined;
-};
-
-/**
- * One car's remaining budget, or undefined where there is no reading.
- *
- * Undefined rather than 0, because 0 is an empty tank and a car the sim has
- * not reported is not empty -- it is unknown, and a cell reading 0% for it
- * would be an assertion nobody made.
- */
-const energyFor = (
-  energy: number[] | undefined,
-  carIdx: number
-): number | undefined => {
-  const value = energy?.[carIdx];
-  return typeof value === 'number' && value >= 0 ? value : undefined;
-};
 
 const calculateDelta = (
   carIdx: number,
@@ -306,7 +260,6 @@ export const createDriverStandings = (
     }
   });
 
-  // Per-class fastest car index map for hasFastestTime
   const classFastestCarIdxMap = new Map<number, number>();
   results.forEach((result) => {
     if (result.FastestTime <= 0) return;
@@ -341,7 +294,6 @@ export const createDriverStandings = (
       const classFastestCarIdx = classFastestCarIdxMap.get(driver.CarClassID);
       const isClassFastest = result.CarIdx === classFastestCarIdx;
 
-      // Ensure we always produce numeric fastest/last times (fallback to -1)
       const bestLapTime = telemetry?.carIdxBestLapTime?.[result.CarIdx] ?? 0;
       const computedBestTime =
         bestLapTime > 1 ? bestLapTime : (result.FastestTime ?? -1);
@@ -391,11 +343,11 @@ export const createDriverStandings = (
           telemetry?.carIdxWheelCompoundsValue,
           result.CarIdx
         ),
-        trackLimitsPoints: trackLimitsFor(
+        trackLimitsPoints: nonnegativeCarReading(
           telemetry?.carIdxTrackLimitsPointsValue,
           result.CarIdx
         ),
-        energyRemaining: energyFor(
+        energyRemaining: nonnegativeCarReading(
           telemetry?.carIdxEnergyRemainingValue,
           result.CarIdx
         ),
@@ -463,7 +415,6 @@ export const createDriverStandings = (
   // Keep them visible at the bottom, sorted by car number.
   const mappedCarIdxs = new Set(mapped.map((s) => s.carIdx));
 
-  // Build per-class position counts from drivers who have completed laps
   const classPositionCounts = new Map<number, number>();
   mapped.forEach((standing) => {
     const classId = standing.carClass.id;
@@ -483,7 +434,6 @@ export const createDriverStandings = (
     )
     .sort(sortByCarNumber)
     .map((driver, index) => {
-      // Assign per-class position: count of drivers in their class + 1
       const classId = driver.CarClassID;
       const classPosition = (classPositionCounts.get(classId) ?? 0) + 1;
       classPositionCounts.set(classId, classPosition);
@@ -516,11 +466,11 @@ export const createDriverStandings = (
           telemetry?.carIdxWheelCompoundsValue,
           driver.CarIdx
         ),
-        trackLimitsPoints: trackLimitsFor(
+        trackLimitsPoints: nonnegativeCarReading(
           telemetry?.carIdxTrackLimitsPointsValue,
           driver.CarIdx
         ),
-        energyRemaining: energyFor(
+        energyRemaining: nonnegativeCarReading(
           telemetry?.carIdxEnergyRemainingValue,
           driver.CarIdx
         ),
@@ -618,7 +568,6 @@ export const groupStandingsBySpeed = (
       .filter(
         (d) =>
           d.position !== undefined && //Check for valid position
-          //Check for valid time to filter qualifying positions with no set time
           ((d.fastestTime !== undefined && d.fastestTime > 0) ||
             (d.lastTime !== undefined && d.lastTime > 0))
       )
@@ -649,19 +598,15 @@ export const groupStandingsBySpeed = (
     const statsA = statsByClass.get(idA);
     const statsB = statsByClass.get(idB);
 
-    // Primary sort: average top-1 position
     if (statsA && statsB) {
-      // Better Class Leader Position Overall
       if (statsA.bestPosition !== statsB.bestPosition) {
         return statsA.bestPosition - statsB.bestPosition;
       }
-      // Prefer classes with valid timing data
     } else if (statsA) {
       return -1;
     } else if (statsB) {
       return 1;
     }
-    // Final fallback: relative speed
     return classB[0].carClass.relativeSpeed - classA[0].carClass.relativeSpeed;
   });
   return sorted;
@@ -731,7 +676,6 @@ export const augmentStandingsWithGap = (
     : null;
 
   return groupedStandings.map(([classId, classStandings]) => {
-    // Find class leader (lowest class position)
     const classLeader = classStandings[0];
     if (!classLeader) {
       return [classId, classStandings];
@@ -743,14 +687,12 @@ export const augmentStandingsWithGap = (
       return [classId, classStandings];
     }
 
-    // Calculate gap for each driver: gap = driver_delta - class_leader_delta
     const augmentedClassStandings = classStandings.map((driverStanding) => {
       // Class leader always shows as dash (undefined gap)
       if (driverStanding.carIdx === classLeader.carIdx) {
         return { ...driverStanding, gap: { value: undefined, laps: 0 } };
       }
 
-      // For race sessions, require both drivers to be on track for live gap
       if (isRace && (!classLeader.onTrack || !driverStanding.onTrack)) {
         return { ...driverStanding, gap: { value: undefined, laps: 0 } };
       }
@@ -758,7 +700,6 @@ export const augmentStandingsWithGap = (
       let gapValue: number | undefined;
 
       if (isRace) {
-        // Race gap: use live position or delta-based calculation
         const classLeaderTrackPct = carIdxLapDistPct[classLeader.carIdx];
         const driverIdx = driverStanding.carIdx;
         const driverTrackPct = carIdxLapDistPct[driverIdx];
@@ -1061,7 +1002,6 @@ export const augmentStandingsWithInterval = (
               )
             : 0;
 
-        // If there's no one ahead (P1 in class), the interval is typically undefined or 0
         if (!driverAhead) {
           interval = undefined;
         } else if (isRace && refLapStore && carIdxOnPitRoad) {
@@ -1090,7 +1030,6 @@ export const augmentStandingsWithInterval = (
             interval = driverStanding.gap?.value;
           }
         }
-        // Standard case: Interval = Current Driver's Gap - Driver Ahead's Gap
         // onTrack is only required for race sessions — in practice/qualifying
         // gaps are based on static fastest-lap times so onTrack doesn't matter.
         else if (
@@ -1140,11 +1079,9 @@ export const sliceRelevantDrivers = <T extends { isPlayer?: boolean }>(
   return groupedStandings.map(([classIdx, standings]) => {
     const playerIndex = standings.findIndex((driver) => driver.isPlayer);
     if (String(driverClass) !== classIdx) {
-      // if player is not in this class, return only top N drivers in that class
       return [classIdx, standings.slice(0, numNonClassDrivers)];
     }
 
-    // if there are less than minPlayerClassDrivers drivers, return all of them
     if (standings.length <= minPlayerClassDrivers) {
       return [classIdx, standings];
     }
@@ -1169,27 +1106,23 @@ export const sliceRelevantDrivers = <T extends { isPlayer?: boolean }>(
       }
     }
 
-    // Ensure we have at least `minPlayerClassDrivers` by expanding from both ends of the buffer range
     let expandBefore = start - 1;
     let expandAfter = end;
     while (relevantDrivers.size < minPlayerClassDrivers) {
       let added = false;
 
-      // Try to add from before the buffer range
       if (expandBefore >= 0 && standings[expandBefore]) {
         relevantDrivers.add(standings[expandBefore]);
         expandBefore--;
         added = true;
       }
 
-      // Try to add from after the buffer range
       if (expandAfter < standings.length && standings[expandAfter]) {
         relevantDrivers.add(standings[expandAfter]);
         expandAfter++;
         added = true;
       }
 
-      // If we couldn't add in either direction, we're done
       if (!added) break;
     }
 
@@ -1214,7 +1147,6 @@ export const augmentStandingsWithPositionChange = (
     return groupedStandings;
   }
 
-  // Build a map of carIdx -> qualifying class position (1-based)
   const qualifyingClassPositionByCarIdx = new Map<number, number>();
   qualifyingResults.forEach((result) => {
     qualifyingClassPositionByCarIdx.set(

@@ -1,7 +1,8 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
+import { getWidgetDefaultConfig } from '@irdashies/types';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import type { FlatTrackMapCanvasProps } from './FlatTrackMapCanvas';
 import { FlatTrackMap } from './FlatTrackMap';
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 
 vi.mock('./hooks/useTrackId');
 vi.mock('./hooks/useDriverProgress');
@@ -19,7 +20,9 @@ vi.mock('@irdashies/context', () => {
   };
 });
 vi.mock('./FlatTrackMapCanvas', () => ({
-  FlatTrackMapCanvas: () => <div>Flat Track Canvas</div>,
+  FlatTrackMapCanvas: ({ displayMode }: FlatTrackMapCanvasProps) => (
+    <canvas aria-label="Flat track map" data-display-mode={displayMode} />
+  ),
 }));
 vi.mock('@irdashies/domain/track', () => ({
   useSessionTrackDrawing: vi.fn(),
@@ -52,52 +55,22 @@ describe('FlatTrackMap', () => {
 
   it('should render when all conditions are met', () => {
     vi.mocked(useFlatTrackMapSettings).mockReturnValue({
-      showCarNumbers: true,
-      displayMode: 'carNumber',
-      driverCircleSize: 40,
-      playerCircleSize: 40,
-      trackmapFontSize: 100,
-      trackLineWidth: 20,
-      trackOutlineWidth: 40,
-      invertTrackColors: false,
-      useHighlightColor: false,
-      invertLeaderColor: false,
+      ...getWidgetDefaultConfig('flatmap'),
       showOnlyWhenOnTrack: false,
-      sessionVisibility: {
-        race: true,
-        loneQualify: true,
-        openQualify: true,
-        practice: true,
-        offlineTesting: true,
-      },
+      displayMode: 'carNumber',
     });
     vi.mocked(useTelemetryValue).mockReturnValue(true);
 
-    const { container } = render(<FlatTrackMap />);
+    render(<FlatTrackMap />);
 
-    expect(container.querySelector('.w-full')).toBeTruthy();
+    expect(screen.getByLabelText('Flat track map')).toBeInTheDocument();
   });
 
   it('should hide when showOnlyWhenOnTrack is true and player is not on track', () => {
     vi.mocked(useFlatTrackMapSettings).mockReturnValue({
-      showCarNumbers: true,
-      displayMode: 'carNumber',
-      driverCircleSize: 40,
-      playerCircleSize: 40,
-      trackmapFontSize: 100,
-      trackLineWidth: 20,
-      trackOutlineWidth: 40,
-      invertTrackColors: false,
-      useHighlightColor: false,
-      invertLeaderColor: false,
+      ...getWidgetDefaultConfig('flatmap'),
       showOnlyWhenOnTrack: true,
-      sessionVisibility: {
-        race: true,
-        loneQualify: true,
-        openQualify: true,
-        practice: true,
-        offlineTesting: true,
-      },
+      displayMode: 'carNumber',
     });
     vi.mocked(useTelemetryValue).mockReturnValue(false);
 
@@ -108,52 +81,22 @@ describe('FlatTrackMap', () => {
 
   it('should show when showOnlyWhenOnTrack is true and player is on track', () => {
     vi.mocked(useFlatTrackMapSettings).mockReturnValue({
-      showCarNumbers: true,
-      displayMode: 'carNumber',
-      driverCircleSize: 40,
-      playerCircleSize: 40,
-      trackmapFontSize: 100,
-      trackLineWidth: 20,
-      trackOutlineWidth: 40,
-      invertTrackColors: false,
-      useHighlightColor: false,
-      invertLeaderColor: false,
+      ...getWidgetDefaultConfig('flatmap'),
       showOnlyWhenOnTrack: true,
-      sessionVisibility: {
-        race: true,
-        loneQualify: true,
-        openQualify: true,
-        practice: true,
-        offlineTesting: true,
-      },
+      displayMode: 'carNumber',
     });
     vi.mocked(useTelemetryValue).mockReturnValue(true);
 
-    const { container } = render(<FlatTrackMap />);
+    render(<FlatTrackMap />);
 
-    expect(container.querySelector('.w-full')).toBeTruthy();
+    expect(screen.getByLabelText('Flat track map')).toBeInTheDocument();
   });
 
   it('should hide when session visibility is false', () => {
     vi.mocked(useFlatTrackMapSettings).mockReturnValue({
-      showCarNumbers: true,
-      displayMode: 'carNumber',
-      driverCircleSize: 40,
-      playerCircleSize: 40,
-      trackmapFontSize: 100,
-      trackLineWidth: 20,
-      trackOutlineWidth: 40,
-      invertTrackColors: false,
-      useHighlightColor: false,
-      invertLeaderColor: false,
+      ...getWidgetDefaultConfig('flatmap'),
       showOnlyWhenOnTrack: false,
-      sessionVisibility: {
-        race: true,
-        loneQualify: true,
-        openQualify: true,
-        practice: true,
-        offlineTesting: true,
-      },
+      displayMode: 'carNumber',
     });
     vi.mocked(useSessionVisibility).mockReturnValue(false);
     vi.mocked(useTelemetryValue).mockReturnValue(true);
@@ -165,131 +108,31 @@ describe('FlatTrackMap', () => {
 
   it('should hide when trackId is not available', () => {
     vi.mocked(useFlatTrackMapSettings).mockReturnValue({
-      showCarNumbers: true,
-      displayMode: 'carNumber',
-      driverCircleSize: 40,
-      playerCircleSize: 40,
-      trackmapFontSize: 100,
-      trackLineWidth: 20,
-      trackOutlineWidth: 40,
-      invertTrackColors: false,
-      useHighlightColor: false,
-      invertLeaderColor: false,
+      ...getWidgetDefaultConfig('flatmap'),
       showOnlyWhenOnTrack: false,
-      sessionVisibility: {
-        race: true,
-        loneQualify: true,
-        openQualify: true,
-        practice: true,
-        offlineTesting: true,
-      },
+      displayMode: 'carNumber',
     });
     vi.mocked(useTrackId).mockReturnValue(undefined);
     vi.mocked(useTelemetryValue).mockReturnValue(true);
 
-    const { container } = render(<FlatTrackMap />);
+    render(<FlatTrackMap />);
 
-    // When trackId is null, it returns empty in non-debug mode, but we're in test mode
-    // so it will show the debug message or nothing
-    expect(container.firstChild).toBeDefined();
+    expect(screen.queryByLabelText('Flat track map')).not.toBeInTheDocument();
   });
 
-  it('should pass displayMode sessionPosition to canvas in multi-class race', () => {
-    vi.mocked(useFlatTrackMapSettings).mockReturnValue({
-      showCarNumbers: true,
-      displayMode: 'sessionPosition',
-      driverCircleSize: 40,
-      playerCircleSize: 40,
-      trackmapFontSize: 100,
-      trackLineWidth: 20,
-      trackOutlineWidth: 40,
-      invertTrackColors: false,
-      useHighlightColor: false,
-      invertLeaderColor: false,
-      showOnlyWhenOnTrack: false,
-      sessionVisibility: {
-        race: true,
-        loneQualify: true,
-        openQualify: true,
-        practice: true,
-        offlineTesting: true,
-      },
-    });
-    vi.mocked(useTrackId).mockReturnValue(1);
-    vi.mocked(useDriverProgress).mockReturnValue({
-      drivers: [
-        {
-          driver: { CarIdx: 0, CarNumber: '1', CarClassID: 1 } as any,
-          progress: 0.5,
-          isPlayer: true,
-          position: 1,
-        },
-        {
-          driver: { CarIdx: 1, CarNumber: '2', CarClassID: 2 } as any,
-          progress: 0.4,
-          isPlayer: false,
-          position: 2,
-        },
-        {
-          driver: { CarIdx: 2, CarNumber: '3', CarClassID: 1 } as any,
-          progress: 0.6,
-          isPlayer: false,
-          position: 3,
-        },
-      ],
-      identities: [],
-    } as any);
-    vi.mocked(useTelemetryValue).mockReturnValue(true);
-
-    const { container } = render(<FlatTrackMap />);
-
-    expect(container.querySelector('.w-full')).toBeTruthy();
-    // Verify the component rendered - the FlatTrackMapCanvas mock renders this text
-    expect(container.textContent).toContain('Flat Track Canvas');
-  });
-
-  it('should pass displayMode carNumber to canvas', () => {
-    vi.mocked(useFlatTrackMapSettings).mockReturnValue({
-      showCarNumbers: true,
-      displayMode: 'carNumber',
-      driverCircleSize: 40,
-      playerCircleSize: 40,
-      trackmapFontSize: 100,
-      trackLineWidth: 20,
-      trackOutlineWidth: 40,
-      invertTrackColors: false,
-      useHighlightColor: false,
-      invertLeaderColor: false,
-      showOnlyWhenOnTrack: false,
-      sessionVisibility: {
-        race: true,
-        loneQualify: true,
-        openQualify: true,
-        practice: true,
-        offlineTesting: true,
-      },
-    });
-    vi.mocked(useTrackId).mockReturnValue(1);
-    vi.mocked(useDriverProgress).mockReturnValue({
-      drivers: [
-        {
-          driver: { CarIdx: 0, CarNumber: '1', CarClassID: 1 } as any,
-          progress: 0.5,
-          isPlayer: true,
-        },
-        {
-          driver: { CarIdx: 1, CarNumber: '2', CarClassID: 1 } as any,
-          progress: 0.4,
-          isPlayer: false,
-        },
-      ],
-      identities: [],
-    } as any);
-    vi.mocked(useTelemetryValue).mockReturnValue(true);
-
-    const { container } = render(<FlatTrackMap />);
-
-    expect(container.querySelector('.w-full')).toBeTruthy();
-    expect(container.textContent).toContain('Flat Track Canvas');
-  });
+  it.each(['sessionPosition', 'carNumber', 'livePosition'] as const)(
+    'draws the map using the configured %s labels',
+    (displayMode) => {
+      vi.mocked(useFlatTrackMapSettings).mockReturnValue({
+        ...getWidgetDefaultConfig('flatmap'),
+        showOnlyWhenOnTrack: false,
+        displayMode,
+      });
+      render(<FlatTrackMap />);
+      expect(screen.getByLabelText('Flat track map')).toHaveAttribute(
+        'data-display-mode',
+        displayMode
+      );
+    }
+  );
 });

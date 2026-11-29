@@ -345,7 +345,6 @@ export const ProfileSettings = () => {
           </div>
         )}
 
-        {/* Create New Profile */}
         <div className="bg-slate-800/50 border border-slate-700 rounded-lg p-4 space-y-3">
           <h3 className="text-lg font-semibold text-white">
             Create New Profile
@@ -373,7 +372,6 @@ export const ProfileSettings = () => {
           </div>
         </div>
 
-        {/* Profiles List */}
         <div className="bg-slate-800/50 border border-slate-700 rounded-lg overflow-hidden">
           <div className="px-4 py-3 bg-slate-700/50 border-b border-settings-boundary">
             <h3 className="text-lg font-semibold text-white">Your Profiles</h3>
@@ -479,7 +477,6 @@ export const ProfileSettings = () => {
                             </button>
                           )}
 
-                          {/* Actions dropdown */}
                           <div className="relative">
                             <button
                               aria-expanded={openDropdownId === profile.id}
@@ -569,7 +566,6 @@ export const ProfileSettings = () => {
           </div>
         </div>
 
-        {/* Profile Switching Options */}
         <div className="bg-slate-800/50 border border-slate-700 rounded-lg p-4 space-y-4">
           <div className="flex items-center justify-between gap-4">
             <div>
@@ -612,7 +608,6 @@ export const ProfileSettings = () => {
           </div>
         </div>
 
-        {/* Session mapping */}
         <div className="bg-slate-800/50 border border-slate-700 rounded-lg p-4 space-y-3">
           <div>
             <h3 className="text-lg font-semibold text-white mb-2">
@@ -763,7 +758,6 @@ export const ProfileSettings = () => {
           </div>
         )}
 
-        {/* Info Box */}
         <div className="bg-slate-800/40 border border-slate-700 rounded-lg p-4">
           <h4 className="text-slate-200 font-semibold mb-2">About Profiles</h4>
           <ul className="text-sm text-slate-400 space-y-1 list-disc list-inside">
@@ -774,7 +768,6 @@ export const ProfileSettings = () => {
           </ul>
         </div>
 
-        {/* Confirmation Dialog */}
         <ConfirmDialog
           isOpen={confirmDelete.isOpen}
           title="Delete Profile"

@@ -4,7 +4,6 @@ import {
   DashboardProvider,
   RunningStateProvider,
   SectorTimingUpdater,
-  SessionTimingUpdater,
   useContainerOffset,
   useHiddenWidgetIds,
   usePitLapStoreUpdater,
@@ -58,7 +57,6 @@ export const IndividualWidgetView = ({
         {needs.sectorTiming && <SectorTimingUpdater />}
         {needs.pushToPass && <PushToPassUpdater />}
         {needs.pitLap && <PitLapUpdater />}
-        <SessionTimingUpdater soloWidgetType={type} />
         <div
           data-widget-id={widget.id}
           className="absolute pointer-events-none [contain:layout_style_paint]"

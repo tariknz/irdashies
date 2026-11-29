@@ -1,12 +1,11 @@
 import { useCanvasCleanup } from '@irdashies/domain/canvas/useCanvasCleanup';
 import { useWidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Driver } from '@irdashies/types';
+import type { Driver, Sector, TrackMapConfig } from '@irdashies/types';
 import {
   useSessionTrackDrawing,
   type TrackDrawing,
 } from '@irdashies/domain/track';
-export type { TrackDrawing } from '@irdashies/domain/track';
 import { getColor, getTailwindStyle } from '@irdashies/utils/colors';
 import { validateImageDataUrl } from '@irdashies/utils/imageDataUrl';
 import { shouldShowTrack } from '@irdashies/domain/track/tracks/brokenTracks';
@@ -28,12 +27,12 @@ import {
   useProgressAnimation,
 } from './useProgressAnimation';
 
-const EMPTY_PIT_STATE: readonly boolean[] = [];
 import type { SectorColor } from '@irdashies/context';
-import type { Sector } from '@irdashies/types';
 import { useTrackStateSnapshot, useCarIdxOffTrack } from '@irdashies/context';
 
-export interface DriverIdentity {
+const EMPTY_PIT_STATE: readonly boolean[] = [];
+
+interface DriverIdentity {
   driver: Driver;
   isPlayer: boolean;
   classPosition?: number;
@@ -43,12 +42,7 @@ export interface TrackProps {
   trackId: number;
   drivers: TrackDriver[];
   driverIdentities?: DriverIdentity[];
-  turnLabels?: {
-    enabled: boolean;
-    labelType: 'names' | 'numbers' | 'both';
-    highContrast: boolean;
-    labelFontSize: number;
-  };
+  turnLabels?: TrackMapConfig['turnLabels'];
   showCarNumbers?: boolean;
   displayMode?: 'carNumber' | 'sessionPosition' | 'livePosition';
   invertTrackColors?: boolean;
@@ -71,23 +65,13 @@ export interface TrackProps {
   maxFps?: number;
 }
 
-export interface TrackDriver {
-  driver: Driver;
+export interface TrackDriver extends DriverIdentity {
   progress: number;
-  isPlayer: boolean;
-  classPosition?: number;
-}
-
-export interface TurnLabels {
-  enabled: boolean;
-  labelType: 'names' | 'numbers' | 'both';
-  highContrast: boolean;
-  labelFontSize: number;
 }
 
 const TRACK_DRAWING_WIDTH = 1920;
 const TRACK_DRAWING_HEIGHT = 1080;
-const DEFAULT_TURN_LABELS: TurnLabels = {
+const DEFAULT_TURN_LABELS: TrackMapConfig['turnLabels'] = {
   enabled: false,
   labelType: 'both',
   highContrast: true,
@@ -273,7 +257,6 @@ const LoadedTrackCanvas = ({
       setCanvasSize({ width, height });
     };
 
-    // Initial resize
     resize();
 
     // Use ResizeObserver to watch the canvas container
@@ -462,7 +445,6 @@ const LoadedTrackCanvas = ({
       ctx.drawImage(cacheCanvasRef.current, 0, 0);
       ctx.restore();
 
-      // Draw drivers
       const maxCircleSize = Math.max(driverCircleSize, playerCircleSize);
       const scaleX =
         canvasSize.width / (TRACK_DRAWING_WIDTH + 2 * maxCircleSize);

@@ -16,6 +16,8 @@ vi.mock('@irdashies/context', () => ({
 }));
 
 const baseProps = {
+  hasDriverRatings: true,
+  isAI: false,
   carIdx: 3,
   classColor: 0xff0000,
   name: 'A Driver',
@@ -136,6 +138,8 @@ describe('DriverInfoRow', () => {
         <table>
           <tbody>
             <DriverInfoRow
+              hasDriverRatings
+              isAI={false}
               carIdx={0}
               classColor={0}
               name="Alice Smith"

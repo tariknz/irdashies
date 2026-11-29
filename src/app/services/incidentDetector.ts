@@ -789,7 +789,6 @@ export class IncidentDetector {
         state.impactPendingSince = null;
       }
 
-      // Update state
       state.prevOnPitRoad = onPitRoad;
       state.prevLapDistPct = snap.carIdxLapDistPct[carIdx] ?? 0;
       state.prevSessionTime = snap.sessionTime;

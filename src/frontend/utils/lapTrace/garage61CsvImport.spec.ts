@@ -1,10 +1,7 @@
+import { importedLapSlots } from './importedLapSlots';
 import { describe, it, expect, vi } from 'vitest';
 import { hydrateLapTrace } from './hydrateLapTrace';
-import {
-  GARAGE61_IMPORT_CAR_PATH,
-  GARAGE61_IMPORT_TRACK_ID,
-  parseGarage61Csv,
-} from './garage61CsvImport';
+import { parseGarage61Csv } from './garage61CsvImport';
 import {
   sampleGarage61Csv,
   sampleGarage61FileName,
@@ -62,8 +59,8 @@ describe('parseGarage61Csv', () => {
     expect(record.source.ref).toBe('01TESTULID12345678901234');
     expect(record.lapTimeSec).toBeCloseTo(60.895, 5);
 
-    expect(record.trackId).toBe(GARAGE61_IMPORT_TRACK_ID);
-    expect(record.carPath).toBe(GARAGE61_IMPORT_CAR_PATH);
+    expect(record.trackId).toBe(importedLapSlots.garage61.trackId);
+    expect(record.carPath).toBe(importedLapSlots.garage61.carPath);
     expect(record.trackConfigName).toBe('');
   });
 

@@ -1,10 +1,7 @@
+import { importedLapSlots } from './importedLapSlots';
 import { describe, it, expect } from 'vitest';
 import type { IbtImportResult } from '@irdashies/types';
-import {
-  IBT_IMPORT_CAR_PATH,
-  IBT_IMPORT_TRACK_ID,
-  ibtSamplesToLapTrace,
-} from './ibtLapImport';
+import { ibtSamplesToLapTrace } from './ibtLapImport';
 import { hydrateLapTrace } from './hydrateLapTrace';
 
 const makeResult = (
@@ -56,8 +53,8 @@ describe('ibtSamplesToLapTrace', () => {
     // Stored in one global slot rather than under the track and car it was
     // driven on, so the imported lap shows whatever session is running. The
     // real identity survives on `source` for the widget's label.
-    expect(record.trackId).toBe(IBT_IMPORT_TRACK_ID);
-    expect(record.carPath).toBe(IBT_IMPORT_CAR_PATH);
+    expect(record.trackId).toBe(importedLapSlots.manual.trackId);
+    expect(record.carPath).toBe(importedLapSlots.manual.carPath);
     // Blank, or the load-time layout guard would reject it off its own track.
     expect(record.trackConfigName).toBe('');
     expect(record.source.track).toBe('Spa');

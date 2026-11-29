@@ -2,6 +2,7 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'carsystems',
+  simulators: ['iracing', 'lmu'],
   name: 'Car Systems',
   category: 'Car & Controls',
   enabled: false,

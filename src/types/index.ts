@@ -7,6 +7,8 @@ export * from './session';
 export * from './telemetry';
 export * from './pitLane';
 export * from './fuelCalculatorBridge';
+export * from './fuelLayout';
+export * from './sessionBar';
 export * from './widgetId';
 export * from './referenceLaps';
 export * from './raceControl';

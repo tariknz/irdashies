@@ -137,13 +137,11 @@ export const ConfirmDialog = ({
         isOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
       }`}
     >
-      {/* Backdrop */}
       <div
         className="absolute inset-0 bg-black/60 transition-opacity duration-200"
         onClick={onCancel}
       />
 
-      {/* Dialog */}
       <div
         ref={dialogRef}
         role="dialog"
@@ -156,7 +154,6 @@ export const ConfirmDialog = ({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="p-6">
-          {/* Header */}
           <div className="flex items-center mb-4">
             {styles.icon && (
               <span className="text-2xl mr-3">{styles.icon}</span>
@@ -164,14 +161,12 @@ export const ConfirmDialog = ({
             <h3 className="text-lg font-semibold text-white">{title}</h3>
           </div>
 
-          {/* Content */}
           <div className="mb-6">
             <p id={messageId} className="text-slate-300 leading-relaxed">
               {message}
             </p>
           </div>
 
-          {/* Actions */}
           <div className="flex justify-end space-x-3">
             <button
               ref={cancelButtonRef}

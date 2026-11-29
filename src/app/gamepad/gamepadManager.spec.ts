@@ -12,7 +12,11 @@ vi.mock('../logger', () => ({
   },
 }));
 
-const hostSpies = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn() }));
+type ButtonListener = (token: string, down: boolean, initial: boolean) => void;
+const hostSpies = vi.hoisted(() => ({
+  start: vi.fn<(listener: ButtonListener) => void>(),
+  stop: vi.fn(),
+}));
 
 // Keep electron (pulled in transitively by gamepadHost) out of the test graph;
 // these tests drive the manager's logic, never the host window. A `function`
@@ -35,25 +39,14 @@ const gamepadBinding = (): KeybindingsMap =>
     },
   }) as unknown as KeybindingsMap;
 
-// handleButton is private; the WebHID host callback is its only caller,
-// passing a ready-made gamepad token, its press/release state and whether it
-// is the control's first edge since its device was opened.
-const fireButton = (
-  manager: GamepadManager,
-  token: string,
-  down = true,
-  initial = false
-) =>
-  (
-    manager as unknown as {
-      handleButton: (token: string, down: boolean, initial: boolean) => void;
-    }
-  ).handleButton(token, down, initial);
+const fireButton = (token: string, down = true, initial = false) => {
+  const listener = hostSpies.start.mock.lastCall?.[0];
+  if (!listener) throw new Error('Gamepad host has no button listener');
+  listener(token, down, initial);
+};
 
-const press = (manager: GamepadManager, token: string) =>
-  fireButton(manager, token, true);
-const release = (manager: GamepadManager, token: string) =>
-  fireButton(manager, token, false);
+const press = (token: string) => fireButton(token, true);
+const release = (token: string) => fireButton(token, false);
 
 describe('GamepadManager', () => {
   beforeEach(() => {
@@ -149,9 +142,10 @@ describe('GamepadManager', () => {
   it('triggers the mapped action when its bound pad button is pressed', () => {
     const trigger = vi.fn();
     const manager = new GamepadManager(trigger);
+    manager.start();
     manager.syncBindings(gamepadBinding());
 
-    press(manager, 'gamepad:btn0');
+    press('gamepad:btn0');
 
     expect(trigger).toHaveBeenCalledWith('toggle-edit-mode');
   });
@@ -159,9 +153,10 @@ describe('GamepadManager', () => {
   it('does not trigger an action for an unbound pad button', () => {
     const trigger = vi.fn();
     const manager = new GamepadManager(trigger);
+    manager.start();
     manager.syncBindings(gamepadBinding());
 
-    press(manager, 'gamepad:btn1');
+    press('gamepad:btn1');
 
     expect(trigger).not.toHaveBeenCalled();
   });
@@ -169,35 +164,38 @@ describe('GamepadManager', () => {
   it('does not retrigger a held binding when an unbound status bit changes', () => {
     const trigger = vi.fn();
     const manager = new GamepadManager(trigger);
+    manager.start();
     manager.syncBindings(gamepadBinding());
-    press(manager, 'gamepad:btn0');
-    press(manager, 'gamepad:btn7');
-    release(manager, 'gamepad:btn7');
+    press('gamepad:btn0');
+    press('gamepad:btn7');
+    release('gamepad:btn7');
     expect(trigger).toHaveBeenCalledExactlyOnceWith('toggle-edit-mode');
   });
 
   it('forwards the captured combo to the capture callback on first release, instead of triggering', () => {
     const trigger = vi.fn();
     const manager = new GamepadManager(trigger);
+    manager.start();
     manager.syncBindings(gamepadBinding());
 
     const captured: string[] = [];
     manager.startCapture((token) => captured.push(token));
-    press(manager, 'gamepad:btn0');
+    press('gamepad:btn0');
     expect(captured).toEqual([]); // not yet committed — waiting for a release
-    release(manager, 'gamepad:btn0');
+    release('gamepad:btn0');
 
     expect(captured).toEqual(['gamepad:btn0']);
     expect(trigger).not.toHaveBeenCalled();
 
     manager.stopCapture();
-    press(manager, 'gamepad:btn0');
+    press('gamepad:btn0');
     expect(trigger).toHaveBeenCalledWith('toggle-edit-mode');
   });
 
   it('rebuilds the token map on syncBindings, dropping stale tokens', () => {
     const trigger = vi.fn();
     const manager = new GamepadManager(trigger);
+    manager.start();
     manager.syncBindings(gamepadBinding());
 
     // Rebind the action to a different button.
@@ -210,18 +208,19 @@ describe('GamepadManager', () => {
       },
     } as unknown as KeybindingsMap);
 
-    press(manager, 'gamepad:btn0');
-    release(manager, 'gamepad:btn0');
+    press('gamepad:btn0');
+    release('gamepad:btn0');
     expect(trigger).not.toHaveBeenCalled();
 
-    press(manager, 'gamepad:btn0'); // Old binding must no longer block the new one.
-    press(manager, 'gamepad:btn5');
+    press('gamepad:btn0'); // Old binding must no longer block the new one.
+    press('gamepad:btn5');
     expect(trigger).toHaveBeenCalledWith('toggle-edit-mode');
   });
 
   it('maps device-specific tokens (gamepad:<device>:btn<N>)', () => {
     const trigger = vi.fn();
     const manager = new GamepadManager(trigger);
+    manager.start();
     manager.syncBindings({
       'toggle-edit-mode': {
         accelerator: 'gamepad:B66E:btn10',
@@ -231,7 +230,7 @@ describe('GamepadManager', () => {
       },
     } as unknown as KeybindingsMap);
 
-    press(manager, 'gamepad:B66E:btn10');
+    press('gamepad:B66E:btn10');
 
     expect(trigger).toHaveBeenCalledWith('toggle-edit-mode');
   });
@@ -250,22 +249,24 @@ describe('GamepadManager', () => {
     it('fires when the second button completes the bound chord, regardless of press order', () => {
       const trigger = vi.fn();
       const manager = new GamepadManager(trigger);
+      manager.start();
       manager.syncBindings(comboBinding());
 
-      press(manager, 'gamepad:btn1');
+      press('gamepad:btn1');
       expect(trigger).not.toHaveBeenCalled();
-      press(manager, 'gamepad:btn0');
+      press('gamepad:btn0');
       expect(trigger).toHaveBeenCalledWith('toggle-edit-mode');
     });
 
     it('ignores unbound held controls when matching a chord', () => {
       const trigger = vi.fn();
       const manager = new GamepadManager(trigger);
+      manager.start();
       manager.syncBindings(comboBinding());
 
-      press(manager, 'gamepad:btn2');
-      press(manager, 'gamepad:btn0');
-      press(manager, 'gamepad:btn1');
+      press('gamepad:btn2');
+      press('gamepad:btn0');
+      press('gamepad:btn1');
 
       expect(trigger).toHaveBeenCalledExactlyOnceWith('toggle-edit-mode');
     });
@@ -273,6 +274,7 @@ describe('GamepadManager', () => {
     it('does not match a subset when the extra control belongs to another binding', () => {
       const trigger = vi.fn();
       const manager = new GamepadManager(trigger);
+      manager.start();
       manager.syncBindings({
         ...comboBinding(),
         'toggle-hide-ui': {
@@ -280,49 +282,52 @@ describe('GamepadManager', () => {
           accelerator: 'gamepad:btn2',
         },
       });
-      press(manager, 'gamepad:btn2');
+      press('gamepad:btn2');
       trigger.mockClear();
-      press(manager, 'gamepad:btn0');
-      press(manager, 'gamepad:btn1');
+      press('gamepad:btn0');
+      press('gamepad:btn1');
       expect(trigger).not.toHaveBeenCalled();
     });
 
     it('re-fires after releasing and re-pressing one button of the chord', () => {
       const trigger = vi.fn();
       const manager = new GamepadManager(trigger);
+      manager.start();
       manager.syncBindings(comboBinding());
 
-      press(manager, 'gamepad:btn0');
-      press(manager, 'gamepad:btn1');
+      press('gamepad:btn0');
+      press('gamepad:btn1');
       expect(trigger).toHaveBeenCalledTimes(1);
 
-      release(manager, 'gamepad:btn1');
-      press(manager, 'gamepad:btn1');
+      release('gamepad:btn1');
+      press('gamepad:btn1');
       expect(trigger).toHaveBeenCalledTimes(2);
     });
 
     it('captures a chord and commits it as a canonical, order-independent combo', () => {
       const trigger = vi.fn();
       const manager = new GamepadManager(trigger);
+      manager.start();
 
       const captured: string[] = [];
       manager.startCapture((token) => captured.push(token));
-      press(manager, 'gamepad:btn1');
-      press(manager, 'gamepad:btn0');
-      release(manager, 'gamepad:btn1');
+      press('gamepad:btn1');
+      press('gamepad:btn0');
+      release('gamepad:btn1');
 
       expect(captured).toEqual(['gamepad:btn0+gamepad:btn1']);
     });
 
     it('does not record controls that were already held when recording started', () => {
       const manager = new GamepadManager(vi.fn());
+      manager.start();
 
       const captured: string[] = [];
       manager.startCapture((token) => captured.push(token));
       // A shifter in gear reports its held button in the first report.
-      fireButton(manager, 'gamepad:Gear:btn1', true, true);
-      press(manager, 'gamepad:Wheel:btn4');
-      release(manager, 'gamepad:Wheel:btn4');
+      fireButton('gamepad:Gear:btn1', true, true);
+      press('gamepad:Wheel:btn4');
+      release('gamepad:Wheel:btn4');
 
       expect(captured).toEqual(['gamepad:Wheel:btn4']);
     });
@@ -330,9 +335,10 @@ describe('GamepadManager', () => {
     it('still triggers a bound action from an initial edge outside recording', () => {
       const trigger = vi.fn();
       const manager = new GamepadManager(trigger);
+      manager.start();
       manager.syncBindings(gamepadBinding());
 
-      fireButton(manager, 'gamepad:btn0', true, true);
+      fireButton('gamepad:btn0', true, true);
 
       expect(trigger).toHaveBeenCalledExactlyOnceWith('toggle-edit-mode');
     });
@@ -340,6 +346,7 @@ describe('GamepadManager', () => {
     it('fires a button + hat-direction combo once both are held', () => {
       const trigger = vi.fn();
       const manager = new GamepadManager(trigger);
+      manager.start();
       manager.syncBindings({
         'toggle-edit-mode': {
           accelerator: 'gamepad:btn0+gamepad:hat0_up',
@@ -349,9 +356,9 @@ describe('GamepadManager', () => {
         },
       } as unknown as KeybindingsMap);
 
-      press(manager, 'gamepad:btn0');
+      press('gamepad:btn0');
       expect(trigger).not.toHaveBeenCalled();
-      press(manager, 'gamepad:hat0_up');
+      press('gamepad:hat0_up');
 
       expect(trigger).toHaveBeenCalledWith('toggle-edit-mode');
     });
@@ -359,6 +366,7 @@ describe('GamepadManager', () => {
     it('releasing a hat direction (centering) drops it from the held set', () => {
       const trigger = vi.fn();
       const manager = new GamepadManager(trigger);
+      manager.start();
       manager.syncBindings({
         'toggle-edit-mode': {
           accelerator: 'gamepad:btn0+gamepad:hat0_up',
@@ -368,9 +376,9 @@ describe('GamepadManager', () => {
         },
       } as unknown as KeybindingsMap);
 
-      press(manager, 'gamepad:hat0_up');
-      release(manager, 'gamepad:hat0_up'); // centered
-      press(manager, 'gamepad:btn0');
+      press('gamepad:hat0_up');
+      release('gamepad:hat0_up'); // centered
+      press('gamepad:btn0');
 
       expect(trigger).not.toHaveBeenCalled();
     });

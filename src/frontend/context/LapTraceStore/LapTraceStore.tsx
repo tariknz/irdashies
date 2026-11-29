@@ -1,4 +1,8 @@
-import { create } from 'zustand';
+import {
+  importedLapSlots,
+  type ImportedLapSource,
+} from '@irdashies/utils/lapTrace/importedLapSlots';
+import { create, type StoreApi } from 'zustand';
 import type {
   LapInvalidReason,
   LapTraceBridge,
@@ -22,15 +26,7 @@ import {
   pedalEventTrackerPush,
   resetPedalEventTracker,
 } from '@irdashies/utils/lapTrace/pedalEvents';
-import {
-  IBT_IMPORT_CAR_PATH,
-  IBT_IMPORT_TRACK_ID,
-} from '@irdashies/utils/lapTrace/ibtLapImport';
-import {
-  GARAGE61_IMPORT_CAR_PATH,
-  GARAGE61_IMPORT_TRACK_ID,
-  parseGarage61Csv,
-} from '@irdashies/utils/lapTrace/garage61CsvImport';
+import { parseGarage61Csv } from '@irdashies/utils/lapTrace/garage61CsvImport';
 import { ibtSamplesToLapTrace } from '@irdashies/utils/lapTrace/ibtLapImport';
 import { detectPositionJump } from '@irdashies/utils/lapTrace/positionJump';
 
@@ -52,20 +48,6 @@ declare global {
  * a new personal best, at which point its samples are copied out so the active
  * buffer can keep being reused.
  */
-
-const SOURCE_LABELS: Record<LapTraceSource, string> = {
-  best: 'Personal Best',
-  manual: 'Imported Lap',
-  garage61: 'Garage 61',
-};
-
-/** Shown when 'garage61' is selected but nothing has been imported yet. */
-export const GARAGE61_NOT_IMPORTED_MESSAGE =
-  'Import a Garage 61 lap in Settings to use this';
-
-/** Shown when '.ibt' (manual) is selected but nothing has been imported. */
-export const IBT_NOT_IMPORTED_MESSAGE =
-  'Import an .ibt lap in Settings to use this';
 
 /**
  * Shown in a renderer with no lap-trace bridge behind it — the OBS/browser
@@ -341,7 +323,7 @@ export interface LapTraceState {
    */
   discardImportedLap: (
     bridge: LapTraceBridge,
-    kind: 'garage61' | 'manual'
+    kind: ImportedLapSource
   ) => Promise<void>;
 
   /**
@@ -471,7 +453,7 @@ function snapshotActiveLap(
     schemaVersion: LAP_TRACE_SCHEMA_VERSION,
     source: {
       kind: 'best',
-      label: SOURCE_LABELS.best,
+      label: 'Personal Best',
       importedAt: Date.now(),
     },
     trackId: state.trackId ?? -1,
@@ -547,6 +529,97 @@ function adaptStoredRecord(
  */
 let sessionGeneration = 0;
 let referenceGeneration = 0;
+
+function createLapImportActions(
+  set: StoreApi<LapTraceState>['setState'],
+  get: StoreApi<LapTraceState>['getState']
+): Pick<LapTraceState, 'importGarage61Lap' | 'importIbtLap'> {
+  const saveImportedLap = async (
+    bridge: LapTraceBridge,
+    kind: ImportedLapSource,
+    record: LapTraceRecord
+  ) => {
+    try {
+      await bridge.saveLapTrace(record.trackId, record.carPath, kind, record);
+    } catch (error) {
+      logger.error(`[LapTrace] Failed to save imported ${kind} lap`, error);
+      await get().discardImportedLap(bridge, kind);
+      return {
+        ok: false as const,
+        error: unwrapIpcError(error, 'Could not save the imported lap'),
+      };
+    }
+    const state = get();
+    if (state.referenceSource === kind) {
+      const adapted = adaptStoredRecord(record, state) ?? record;
+      referenceGeneration++;
+      set({ referenceLap: hydrateLapTrace(adapted), referenceError: null });
+    }
+    bridge.notifyReferenceUpdated?.();
+    const { label, driver, car, track } = record.source;
+    return {
+      ok: true as const,
+      label,
+      lapTimeSec: record.lapTimeSec,
+      driver,
+      car,
+      track,
+    };
+  };
+
+  return {
+    importGarage61Lap: async (bridge) => {
+      const fail = async (error: string) => {
+        await get().discardImportedLap(bridge, 'garage61');
+        return { ok: false as const, error };
+      };
+
+      let picked;
+      try {
+        picked = await bridge.pickGarage61Csv();
+      } catch (e) {
+        logger.warn('[LapTrace] Garage 61 file picker failed', e);
+        return fail(unwrapIpcError(e, 'Could not open the file picker'));
+      }
+      if (!picked) return { ok: 'cancelled' };
+
+      const result = parseGarage61Csv(picked.csvText, picked.fileName);
+      if (!result.ok) {
+        logger.warn(`[LapTrace] Garage 61 CSV parse failed: ${result.message}`);
+        return fail(result.message);
+      }
+
+      return saveImportedLap(bridge, 'garage61', result.record);
+    },
+
+    importIbtLap: async (bridge) => {
+      const fail = async (error: string) => {
+        await get().discardImportedLap(bridge, 'manual');
+        return { ok: false as const, error };
+      };
+
+      let result;
+      try {
+        result = await bridge.pickAndParseIbtLap();
+      } catch (e) {
+        logger.warn('[LapTrace] .ibt import failed', e);
+        return fail(unwrapIpcError(e, 'Could not import the .ibt file'));
+      }
+      if (!result) return { ok: 'cancelled' };
+
+      let record: LapTraceRecord;
+      try {
+        record = ibtSamplesToLapTrace(result);
+      } catch (e) {
+        logger.warn('[LapTrace] Failed to build lap from .ibt samples', e);
+        return fail(unwrapIpcError(e, 'The .ibt lap could not be processed'));
+      }
+
+      const saved = await saveImportedLap(bridge, 'manual', record);
+      return saved.ok ? { ...saved, fileName: result.fileName } : saved;
+    },
+  };
+}
 
 export const useLapTraceStore = create<LapTraceState>((set, get) => ({
   trackId: null,
@@ -940,30 +1013,12 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     // session's track/car, so they are reachable even before a session has
     // ever initialized this store. Only 'best' is keyed to what is being
     // driven, because only 'best' was driven here.
-    const isGarage61 = kind === 'garage61';
-    const isIbt = kind === 'manual';
-    const state = get();
-    if (!isGarage61 && !isIbt && (state.trackId === null || !state.carPath)) {
-      return;
-    }
-
-    const lookupTrackId = isGarage61
-      ? GARAGE61_IMPORT_TRACK_ID
-      : isIbt
-        ? IBT_IMPORT_TRACK_ID
-        : state.trackId;
-    const lookupCarPath = isGarage61
-      ? GARAGE61_IMPORT_CAR_PATH
-      : isIbt
-        ? IBT_IMPORT_CAR_PATH
-        : state.carPath;
+    const importedSlot = kind === 'best' ? undefined : importedLapSlots[kind];
+    const { trackId, carPath } = importedSlot ?? get();
+    if (trackId === null || !carPath) return;
 
     try {
-      const stored = await bridge.getLapTrace(
-        lookupTrackId as number,
-        lookupCarPath,
-        kind
-      );
+      const stored = await bridge.getLapTrace(trackId, carPath, kind);
       if (generation !== referenceGeneration) return;
       if (stored) {
         const adapted = adaptStoredRecord(stored, get());
@@ -978,11 +1033,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       }
       set({
         referenceLap: null,
-        referenceError: isGarage61
-          ? GARAGE61_NOT_IMPORTED_MESSAGE
-          : kind === 'manual'
-            ? IBT_NOT_IMPORTED_MESSAGE
-            : null,
+        referenceError: importedSlot?.missingMessage ?? null,
         referenceSource: kind,
       });
     } catch (e) {
@@ -990,11 +1041,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       logger.warn(`[LapTrace] Failed to load ${kind} reference lap`, e);
       set({
         referenceLap: null,
-        referenceError: isGarage61
-          ? GARAGE61_NOT_IMPORTED_MESSAGE
-          : kind === 'manual'
-            ? IBT_NOT_IMPORTED_MESSAGE
-            : 'Could not load lap',
+        referenceError: importedSlot?.missingMessage ?? 'Could not load lap',
         referenceSource: kind,
       });
     }
@@ -1010,10 +1057,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
    * to show the "nothing imported" message and the error beside it.
    */
   discardImportedLap: async (bridge, kind) => {
-    const trackId =
-      kind === 'garage61' ? GARAGE61_IMPORT_TRACK_ID : IBT_IMPORT_TRACK_ID;
-    const carPath =
-      kind === 'garage61' ? GARAGE61_IMPORT_CAR_PATH : IBT_IMPORT_CAR_PATH;
+    const { trackId, carPath, missingMessage } = importedLapSlots[kind];
     try {
       await bridge.clearLapTrace(trackId, carPath, kind);
     } catch (e) {
@@ -1024,10 +1068,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       referenceGeneration++;
       set({
         referenceLap: null,
-        referenceError:
-          kind === 'garage61'
-            ? GARAGE61_NOT_IMPORTED_MESSAGE
-            : IBT_NOT_IMPORTED_MESSAGE,
+        referenceError: missingMessage,
       });
     }
     // Always, not just when this window was showing it: the lap is gone from
@@ -1036,134 +1077,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     bridge.notifyReferenceUpdated?.();
   },
 
-  importGarage61Lap: async (bridge) => {
-    const fail = async (error: string) => {
-      await get().discardImportedLap(bridge, 'garage61');
-      return { ok: false as const, error };
-    };
-
-    let picked;
-    try {
-      picked = await bridge.pickGarage61Csv();
-    } catch (e) {
-      logger.warn('[LapTrace] Garage 61 file picker failed', e);
-      return fail(unwrapIpcError(e, 'Could not open the file picker'));
-    }
-    if (!picked) return { ok: 'cancelled' };
-
-    const result = parseGarage61Csv(picked.csvText, picked.fileName);
-    if (!result.ok) {
-      logger.warn(`[LapTrace] Garage 61 CSV parse failed: ${result.message}`);
-      return fail(result.message);
-    }
-
-    const { record } = result;
-    try {
-      await bridge.saveLapTrace(
-        GARAGE61_IMPORT_TRACK_ID,
-        GARAGE61_IMPORT_CAR_PATH,
-        'garage61',
-        record
-      );
-    } catch (e) {
-      logger.error('[LapTrace] Failed to save imported Garage 61 lap', e);
-      return fail(unwrapIpcError(e, 'Could not save the imported lap'));
-    }
-
-    // If garage61 is already selected (with or without a prior import),
-    // refresh the visible reference immediately.
-    const state = get();
-    if (
-      state.referenceLap?.source.kind === 'garage61' ||
-      state.referenceError === GARAGE61_NOT_IMPORTED_MESSAGE
-    ) {
-      const adapted = adaptStoredRecord(record, state) ?? record;
-      referenceGeneration++;
-      set({
-        referenceLap: hydrateLapTrace(adapted),
-        referenceError: null,
-        referenceSource: 'garage61',
-      });
-    }
-
-    // Tell the overlay (a separate window/store) to reload its reference.
-    bridge.notifyReferenceUpdated?.();
-
-    return {
-      ok: true,
-      label: record.source.label,
-      lapTimeSec: record.lapTimeSec,
-      driver: record.source.driver,
-      car: record.source.car,
-      track: record.source.track,
-    };
-  },
-
-  importIbtLap: async (bridge) => {
-    const fail = async (error: string) => {
-      await get().discardImportedLap(bridge, 'manual');
-      return { ok: false as const, error };
-    };
-
-    let result;
-    try {
-      result = await bridge.pickAndParseIbtLap();
-    } catch (e) {
-      logger.warn('[LapTrace] .ibt import failed', e);
-      return fail(unwrapIpcError(e, 'Could not import the .ibt file'));
-    }
-    if (!result) return { ok: 'cancelled' };
-
-    let record: LapTraceRecord;
-    try {
-      record = ibtSamplesToLapTrace(result);
-    } catch (e) {
-      logger.warn('[LapTrace] Failed to build lap from .ibt samples', e);
-      return fail(unwrapIpcError(e, 'The .ibt lap could not be processed'));
-    }
-
-    try {
-      await bridge.saveLapTrace(
-        IBT_IMPORT_TRACK_ID,
-        IBT_IMPORT_CAR_PATH,
-        'manual',
-        record
-      );
-    } catch (e) {
-      logger.error('[LapTrace] Failed to save imported .ibt lap', e);
-      return fail(unwrapIpcError(e, 'Could not save the imported lap'));
-    }
-
-    // Refresh the visible reference immediately when .ibt is the active
-    // source, or when it is selected and waiting on an import. The slot is
-    // global, so the lap shows whatever session is running.
-    const state = get();
-    if (
-      state.referenceSource === 'manual' ||
-      state.referenceError === IBT_NOT_IMPORTED_MESSAGE
-    ) {
-      const adapted = adaptStoredRecord(record, state) ?? record;
-      referenceGeneration++;
-      set({
-        referenceLap: hydrateLapTrace(adapted),
-        referenceError: null,
-        referenceSource: 'manual',
-      });
-    }
-
-    // Tell the overlay (a separate window/store) to reload its reference.
-    bridge.notifyReferenceUpdated?.();
-
-    return {
-      ok: true,
-      label: record.source.label,
-      lapTimeSec: result.lapTimeSec,
-      fileName: result.fileName,
-      driver: record.source.driver,
-      car: record.source.car,
-      track: record.source.track,
-    };
-  },
+  ...createLapImportActions(set, get),
 
   clearBestLap: async (bridge) => {
     const { trackId, carPath, referenceSource } = get();

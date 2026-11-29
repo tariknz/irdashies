@@ -286,7 +286,6 @@ export const useDriverStandingsWithExcluded = (
           }
         }
 
-        // Calculate position changes vs qualifying grid for race sessions
         const positionChangeAugmentedGroupedByClass =
           sessionType === 'Race'
             ? augmentStandingsWithPositionChange(

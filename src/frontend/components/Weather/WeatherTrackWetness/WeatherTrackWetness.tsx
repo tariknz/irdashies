@@ -67,7 +67,6 @@ export const WeatherTrackWetness = memo(
 
     return (
       <div className="bg-slate-800/70 p-2 rounded-sm w-full min-w-0">
-        {/* Header row with consistency label styling */}
         <div className="flex flex-row gap-x-2 items-center text-sm mb-2">
           <WavesIcon className="flex-none" />
           <div className="flex-1 min-w-0 truncate capitalize">
@@ -75,7 +74,6 @@ export const WeatherTrackWetness = memo(
           </div>
         </div>
 
-        {/* Detail row with progress bar */}
         <div className="flex items-center flex-row gap-x-2 px-1">
           <SunIcon size={14} className="text-gray-400 flex-none" />
           <div className="grow bg-gray-700/50 rounded-full h-2">

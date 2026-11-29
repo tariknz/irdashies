@@ -14,7 +14,6 @@ import type {
 import { RendererDataProviders } from './frontend/components/RendererDataProviders/RendererDataProviders';
 import { LapTraceUpdater } from './frontend/components/OverlayContainer/LapTraceUpdater';
 
-// Get profileId from URL params
 const urlParams = new URLSearchParams(window.location.search);
 const profileId = urlParams.get('profile') || undefined;
 logger.info('[DashboardView] URL profile parameter:', profileId);
@@ -32,6 +31,10 @@ async function initializeDashboardView() {
   const { WebSocketBridge } = await import('./app/webserver/componentRenderer');
   const bridge = new WebSocketBridge();
 
+  const closeBridge = (event: PageTransitionEvent) => {
+    if (!event.persisted) bridge.stop();
+  };
+  window.addEventListener('pagehide', closeBridge);
   await bridge.connect(wsUrl);
   window.irsdkBridge = bridge;
   window.channelBridge = bridge;

@@ -11,7 +11,6 @@ import { defaultDashboard } from '@irdashies/types';
 import type { TypedDashboardWidget } from '@irdashies/types';
 import {
   createPreviewChannelRuntime,
-  shieldSourceFromStop,
   type PreviewChannelRuntime,
 } from './previewChannelRuntime';
 import { createPreviewStorage } from './previewStorage';
@@ -29,7 +28,6 @@ import { createPreviewDashboardBridge } from '@irdashies/domain/widgetPreview/da
  */
 let previewSource: IrSdkSourceBridge | undefined;
 let previewRuntime: PreviewChannelRuntime | undefined;
-let rawSource: IrSdkSourceBridge | undefined;
 let stopStorageSession: (() => void) | undefined;
 
 function getPreviewSource(): IrSdkSourceBridge {
@@ -38,9 +36,7 @@ function getPreviewSource(): IrSdkSourceBridge {
     window.fuelCalculatorBridge = storage.fuel;
     window.lapTraceBridge = storage.lapTrace;
     window.raceControlBridge = storage.raceControl;
-    rawSource = generateMockData();
-    const source = rawSource;
-    previewSource = shieldSourceFromStop(source);
+    previewSource = generateMockData();
     stopStorageSession = previewSource.onSessionData(storage.updateSession);
     previewRuntime = createPreviewChannelRuntime(previewSource);
     window.channelBridge = previewRuntime.bridge;
@@ -48,16 +44,11 @@ function getPreviewSource(): IrSdkSourceBridge {
   return previewSource;
 }
 
-// Vite Fast Refresh re-evaluates this module on edit, resetting the
-// singletons above. Without an HMR dispose hook the replaced runtime keeps
-// running forever — its stop() is deliberately shielded from consumers and
-// the dispose handle would be gone — stacking an extra 60Hz ticker and
-// ProcessorHost per edit during site development.
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     previewRuntime?.dispose();
     stopStorageSession?.();
-    rawSource?.stop();
+    previewSource?.stop();
   });
 }
 

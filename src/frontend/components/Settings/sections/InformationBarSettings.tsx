@@ -14,7 +14,7 @@ import {
   SessionBarItemConfig,
 } from '../components/SessionBarItemsList';
 import { SessionVisibility } from '../components/SessionVisibility';
-import { DEFAULT_SESSION_BAR_DISPLAY_ORDER } from '../sessionBarConstants';
+import { DEFAULT_SESSION_BAR_DISPLAY_ORDER } from '@irdashies/types';
 import { SettingDivider } from '../components/SettingDivider';
 import { SettingProps, settingPropFor } from '../components/SettingProp';
 

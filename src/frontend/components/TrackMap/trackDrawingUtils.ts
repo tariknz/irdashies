@@ -1,6 +1,7 @@
 import { getColor } from '@irdashies/utils/colors';
-import { TrackDrawing, TrackDriver, TurnLabels } from './TrackCanvas';
-import type { Sector } from '@irdashies/types';
+import type { TrackDriver } from './TrackCanvas';
+import type { TrackDrawing } from '@irdashies/domain/track';
+import type { Sector, TrackMapConfig } from '@irdashies/types';
 import type { SectorColor } from '@irdashies/context';
 
 export interface TextMetricsCache {
@@ -102,7 +103,7 @@ export const drawStartFinishLine = (
 export const drawTurnNames = (
   ctx: CanvasRenderingContext2D,
   turns: TrackDrawing['turns'],
-  turnLabels: TurnLabels
+  turnLabels: TrackMapConfig['turnLabels']
 ) => {
   if (!turnLabels.enabled || !turns) return;
 

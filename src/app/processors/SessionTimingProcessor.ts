@@ -4,6 +4,7 @@ import type {
   SessionTimingSnapshot,
   Telemetry,
 } from '@irdashies/types';
+import { EMPTY_SESSION_TIMING } from '../../types/channels/channel';
 import { SessionState } from '../../types/irSdk/enums';
 import type { TelemetryProcessor } from './TelemetryProcessor';
 
@@ -39,7 +40,7 @@ export class SessionTimingProcessor implements TelemetryProcessor<SessionTimingS
   private greenFlagTimestamp: number | null = null;
   private checkeredLap: number | null = null;
   private enabled = true;
-  private latest = this.emptySnapshot();
+  private latest: SessionTimingSnapshot = { ...EMPTY_SESSION_TIMING };
 
   constructor(private readonly lapTimes: () => readonly number[] = () => []) {}
 
@@ -306,24 +307,6 @@ export class SessionTimingProcessor implements TelemetryProcessor<SessionTimingS
     this.previousLeaderLap = null;
     this.greenFlagTimestamp = null;
     this.checkeredLap = null;
-    this.latest = { ...this.emptySnapshot(), sessionNum, version };
-  }
-
-  private emptySnapshot(): SessionTimingSnapshot {
-    return {
-      state: 0,
-      currentLap: 0,
-      totalLaps: 0,
-      time: 0,
-      timeTotal: 0,
-      timeRemaining: 0,
-      greenFlagTimestamp: 0,
-      isFixedLapRace: true,
-      totalRaceLaps: 0,
-      totalRaceTime: 0,
-      adjustedRaceTime: 0,
-      sessionNum: null,
-      version: 0,
-    };
+    this.latest = { ...EMPTY_SESSION_TIMING, sessionNum, version };
   }
 }

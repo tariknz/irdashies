@@ -1,6 +1,5 @@
 import { svgPathProperties } from 'svg-path-properties';
 
-// Function to find the intersection of two lines
 export const lineIntersection = (
   p1: { x: number; y: number },
   p2: { x: number; y: number },
@@ -76,7 +75,6 @@ const extractSegmentsFromPath = (
         break;
       }
       case 'A': {
-        // Arc: approximate as chord from current to endpoint
         const nx = rel ? cx + nums[5] : nums[5];
         const ny = rel ? cy + nums[6] : nums[6];
         segments.push({ x1: cx, y1: cy, x2: nx, y2: ny });
@@ -120,7 +118,6 @@ const extractSegmentsFromPath = (
   return segments;
 };
 
-// Find the intersection point using a more efficient approach
 export const findIntersectionPoint = (
   path1: string, // Inside path
   path2: string // Start/Finish path
@@ -189,7 +186,6 @@ export const findIntersectionPoint = (
         const point3 = p2.getPointAtLength(j);
         const point4 = p2.getPointAtLength(Math.min(j + step2, path2Length));
 
-        // Skip if bounding boxes don't overlap
         const bbox2 = {
           xMin: Math.min(point3.x, point4.x),
           xMax: Math.max(point3.x, point4.x),
@@ -206,7 +202,6 @@ export const findIntersectionPoint = (
           continue; // No overlap, skip
         }
 
-        // Check intersection if bounding boxes overlap
         const intersection = lineIntersection(point1, point2, point3, point4);
 
         if (intersection) {
@@ -261,8 +256,6 @@ export const getLengthAtPoint = (
   return best;
 };
 
-// Function to find the direction of the track based on the order of turns
-// looks at the position of the first two turns to determine the direction
 export const findDirection = (trackId: number) => {
   // Track IDs that run anticlockwise (in reference to the SVG path, not necessarily the real track's direction)
   const anticlockwiseTracks = [
@@ -294,7 +287,6 @@ export const preCalculatePoints = (
   const path = new svgPathProperties(pathData);
   const totalLength = path.getTotalLength();
 
-  // Calculate number of points based on path length
   // Aim for roughly 1 point per 2-3 pixels of path length for good resolution
   const pointsPerPixel = 0.4; // Adjust this value to control density
   const calculatedPoints = Math.max(
@@ -313,7 +305,6 @@ export const preCalculatePoints = (
   return points;
 };
 
-// Convert line element to path data
 export const lineToPath = (line: SVGLineElement): string => {
   const x1 = parseFloat(line.getAttribute('x1') || '0');
   const y1 = parseFloat(line.getAttribute('y1') || '0');
@@ -322,7 +313,6 @@ export const lineToPath = (line: SVGLineElement): string => {
   return `M${x1},${y1}L${x2},${y2}`;
 };
 
-// Convert rect element to path data
 export const rectToPath = (rect: SVGRectElement): string => {
   const x = parseFloat(rect.getAttribute('x') || '0');
   const y = parseFloat(rect.getAttribute('y') || '0');
@@ -339,7 +329,6 @@ export const rectToPath = (rect: SVGRectElement): string => {
     ? { x: x + width, y: centerY }
     : { x: centerX, y: y + height };
 
-  // Handle transform if present - apply the full transform matrix to the line endpoints
   const transform = rect.getAttribute('transform');
   if (transform) {
     const mat = parseTransformMatrix(transform);
@@ -416,14 +405,12 @@ const applyMatrix = (
   y: mat[1] * x + mat[3] * y + mat[5],
 });
 
-// Extract start-finish line data from various SVG element types
 export const extractStartFinishData = (
   svg: SVGSVGElement
 ): { line: string; arrow: string } | null => {
   // Try to find use elements with symbol references first (for complex SVGs)
   const useElements = svg.querySelectorAll('use');
   if (useElements.length >= 2) {
-    // Look for start-finish line and arrow symbols
     let linePath = '';
     let arrowPath = '';
 
@@ -439,7 +426,6 @@ export const extractStartFinishData = (
         if (symbol) {
           const mat = parseTransformMatrix(transform);
 
-          // Check if this is a line (rect) or arrow (polygon)
           const rect = symbol.querySelector('rect');
           const polygon = symbol.querySelector('polygon');
 
@@ -494,7 +480,6 @@ export const extractStartFinishData = (
     }
   }
 
-  // Try to find path elements (existing logic)
   const paths = svg.querySelectorAll('path');
   if (paths.length >= 2) {
     const line = paths[0]?.getAttribute('d')?.replace(/\s/g, '') || '';
@@ -514,14 +499,12 @@ export const extractStartFinishData = (
     }
   }
 
-  // Try to find rect + polygon combination
   const rect = svg.querySelector('rect');
   const polygon = svg.querySelector('polygon');
   if (rect && polygon) {
     const rectPath = rectToPath(rect);
     const polygonPath = polygon.getAttribute('points');
     if (rectPath && polygonPath) {
-      // Convert polygon points to path
       // Points are space-separated pairs like "x1 y1 x2 y2 x3 y3"
       const coords = polygonPath
         .trim()
@@ -545,7 +528,6 @@ export const extractStartFinishData = (
     }
   }
 
-  // Try to find rect + path combination
   if (rect && pathArrow) {
     const rectPath = rectToPath(rect);
     const arrowPath = pathArrow.getAttribute('d')?.replace(/\s/g, '') || '';

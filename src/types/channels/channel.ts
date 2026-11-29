@@ -499,6 +499,22 @@ export interface SessionTimingSnapshot {
   version: number;
 }
 
+export const EMPTY_SESSION_TIMING: Readonly<SessionTimingSnapshot> = {
+  state: 0,
+  currentLap: 0,
+  totalLaps: 0,
+  time: 0,
+  timeTotal: 0,
+  timeRemaining: 0,
+  greenFlagTimestamp: 0,
+  isFixedLapRace: true,
+  totalRaceLaps: 0,
+  totalRaceTime: 0,
+  adjustedRaceTime: 0,
+  sessionNum: null,
+  version: 0,
+};
+
 export interface RadioSnapshot {
   /** Cars transmitting on the current SDK frame, excluding the idle sentinel. */
   transmittingCarIdxs: readonly number[];
@@ -856,6 +872,22 @@ export const channelRegistry = {
     maxRateHz: 2,
   },
 } as const satisfies ChannelRegistry;
+
+export function requestedChannelRate(
+  channel: ChannelName,
+  consumers: Iterable<{ readonly rateHz?: number }>
+): number | undefined {
+  const definition = channelRegistry[channel];
+  const defaultRate =
+    definition.kind === 'snapshot' ? definition.defaultRateHz : undefined;
+  let highest: number | undefined;
+  for (const consumer of consumers) {
+    const rate = consumer.rateHz ?? defaultRate;
+    if (rate !== undefined)
+      highest = highest === undefined ? rate : Math.max(highest, rate);
+  }
+  return highest;
+}
 
 export interface ChannelBridge {
   subscribe<K extends ChannelName>(

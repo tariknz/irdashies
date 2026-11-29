@@ -59,7 +59,6 @@ export const TrackMap = ({ embedded = false }: { embedded?: boolean }) => {
 
   if (!useSessionVisibility(settings?.sessionVisibility)) return <></>;
 
-  // Hide if showOnlyWhenOnTrack is enabled and player is not on track
   if (settings?.showOnlyWhenOnTrack && !isOnTrack) {
     return <></>;
   }

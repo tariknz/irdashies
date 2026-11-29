@@ -1,3 +1,4 @@
+import { gallonsToLiters } from '@irdashies/domain/units/fuel';
 import React from 'react';
 import type { FuelCalculation, FuelCalculatorSettings } from '../types';
 import { useFuelProjectionSnapshot } from '@irdashies/context';
@@ -123,7 +124,6 @@ export const FuelCalculatorPitScenarios: React.FC<
   customStyles,
   compactMode,
 }) => {
-  // Custom style handling for separate label/value sizes
   const widgetStyle =
     customStyles || (widgetId && settings?.widgetStyles?.[widgetId]) || {};
   const labelFontSize = widgetStyle.labelFontSize
@@ -214,7 +214,7 @@ export const FuelCalculatorPitScenarios: React.FC<
           // Additive Safety Margin logic (value is in Liters/Gallons)
           const marginAmount =
             settings?.fuelUnits === 'gal'
-              ? safetyMargin * 3.78541
+              ? gallonsToLiters(safetyMargin)
               : safetyMargin;
           const calculationFuelNeeded =
             lapsLeftAfterPit * consumption + marginAmount;
@@ -288,7 +288,6 @@ export const FuelCalculatorPitScenarios: React.FC<
           );
         })}
 
-        {/* Optional 4th Row for Fixed Target */}
         {settings?.enableTargetPitLap && settings.targetPitLap && (
           <TargetScenarioRow
             targetLap={settings.targetPitLap}

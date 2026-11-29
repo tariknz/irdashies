@@ -1,11 +1,8 @@
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
-import {
-  TrackCanvas,
-  type TrackDrawing,
-  type TrackDriver,
-} from './TrackCanvas';
+import type { TrackDrawing } from '@irdashies/domain/track';
+import { TrackCanvas, type TrackDriver } from './TrackCanvas';
 import { FlatTrackMapCanvas } from './FlatTrackMapCanvas';
 
 const drawing: TrackDrawing = {

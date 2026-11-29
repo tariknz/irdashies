@@ -12,8 +12,10 @@
  * Update with: npm run fetch-lovely-track-data
  */
 
+import { lmuTrackDataId } from '@irdashies/types';
 import trackDataBundle from '../assets/data/tracks-bundle.json';
 import lmuTrackDataBundle from '../assets/data/lmu-tracks-bundle.json';
+import { createLovelyIdLookup } from './lovelyBundleIds';
 import logger from '@irdashies/utils/logger';
 
 export interface LovelyTurn {
@@ -62,35 +64,7 @@ interface TrackDataBundleType {
   tracks: Record<string, LovelyTrack>;
 }
 
-/**
- * Map of track ID variations to normalized track ID for lookup.
- * Handles iRacing's WeekendInfo.TrackName ↔ Lovely's trackId drift
- * (e.g. iRacing "silverstone gp" vs Lovely "silverstone 2019 gp").
- */
-let trackIdNormalizations: Record<string, string> | null = null;
-
-/**
- * Initialize the track ID normalization map.
- * Maps various track ID formats to the canonical Lovely trackId.
- */
-function initializeNormalizations(): void {
-  if (trackIdNormalizations !== null) return;
-
-  trackIdNormalizations = {};
-  const bundle = trackDataBundle as unknown as TrackDataBundleType;
-
-  for (const trackId of Object.keys(bundle.tracks)) {
-    // Store original
-    trackIdNormalizations[trackId] = trackId;
-
-    // Store lowercase
-    trackIdNormalizations[trackId.toLowerCase()] = trackId;
-
-    // Store normalized (lowercase, no special chars)
-    const normalized = trackId.toLowerCase().replace(/[^a-z0-9]/g, '');
-    trackIdNormalizations[normalized] = trackId;
-  }
-}
+const findTrackId = createLovelyIdLookup(trackDataBundle.tracks);
 
 /**
  * Normalize an iRacing TrackName to find the matching bundled Lovely track.
@@ -101,20 +75,8 @@ function initializeNormalizations(): void {
  * handles the rare drift cases.
  */
 function normalizeTrackId(trackName: string): string | null {
-  initializeNormalizations();
-  if (!trackIdNormalizations) return null;
-
-  const variations = [
-    trackName,
-    trackName.toLowerCase(),
-    trackName.toLowerCase().replace(/[^a-z0-9]/g, ''),
-  ];
-
-  for (const variation of variations) {
-    if (variation in trackIdNormalizations) {
-      return trackIdNormalizations[variation];
-    }
-  }
+  const exact = findTrackId(trackName);
+  if (exact) return exact;
 
   // Token-overlap fallback: e.g. iRacing "silverstone gp" → Lovely "silverstone 2019 gp"
   //
@@ -225,35 +187,11 @@ export const loadLmuTrackData = (trackName: string): LovelyTrack | null => {
   }
 };
 
-/**
- * Returns every bundled track (used for storybook fixtures, debug pickers).
- */
-export const getAvailableTracks = (): {
-  trackId: string;
-  trackName: string;
-}[] => {
-  const bundle = trackDataBundle as unknown as TrackDataBundleType;
-  return Object.values(bundle.tracks).map((t) => ({
-    trackId: t.trackId,
-    trackName: t.name,
-  }));
-};
-
-/**
- * Every bundled LMU layout.
- *
- * `trackId` is the key, and it is LMU's own name lowercased. `trackName` is
- * the dataset's prettier label for the same circuit -- "Fuji International
- * Speedway" against an id of "fuji speedway" -- so it is the id, not the name,
- * that loadLmuTrackData is given.
- */
-export const getAvailableLmuTracks = (): {
-  trackId: string;
-  trackName: string;
-}[] => {
-  const bundle = lmuTrackDataBundle as unknown as TrackDataBundleType;
-  return Object.entries(bundle.tracks).map(([trackId, t]) => ({
-    trackId,
-    trackName: t.name,
-  }));
-};
+export function loadSessionTrackData(trackName: string): LovelyTrack | null {
+  const alias = lmuTrackDataId(trackName);
+  return (
+    loadLmuTrackData(trackName) ??
+    (alias ? loadTrackData(alias) : null) ??
+    loadTrackData(trackName)
+  );
+}

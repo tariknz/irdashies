@@ -1,5 +1,6 @@
 import {
   channelRegistry,
+  requestedChannelRate,
   type ChannelBridge,
   type ChannelName,
   type ChannelPayloads,
@@ -227,7 +228,7 @@ export class ChannelSnapshotStore<K extends ChannelName> {
       return;
     }
 
-    const requestedRateHz = this.aggregateRateHz();
+    const requestedRateHz = requestedChannelRate(this.channel, this.selections);
     if (this.unsubscribeBridge && this.subscribedRateHz === requestedRateHz) {
       return;
     }
@@ -241,23 +242,6 @@ export class ChannelSnapshotStore<K extends ChannelName> {
     this.unsubscribeBridge = nextUnsubscribe;
     this.subscribedRateHz = requestedRateHz;
     previousUnsubscribe?.();
-  }
-
-  private aggregateRateHz(): number | undefined {
-    const definition = channelRegistry[this.channel];
-    const defaultRateHz =
-      definition.kind === 'snapshot' ? definition.defaultRateHz : undefined;
-    let requestedRateHz: number | undefined;
-    for (const selection of this.selections) {
-      const currentRateHz = selection.rateHz ?? defaultRateHz;
-      if (
-        currentRateHz !== undefined &&
-        (requestedRateHz === undefined || currentRateHz > requestedRateHz)
-      ) {
-        requestedRateHz = currentRateHz;
-      }
-    }
-    return requestedRateHz;
   }
 }
 

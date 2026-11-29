@@ -21,7 +21,6 @@ const isDev =
 
 declare const MAIN_WINDOW_VITE_NAME: string;
 
-// Get the local IP address dynamically
 function getLocalIPAddress(): string {
   const interfaces = os.networkInterfaces();
   const candidates: string[] = [];
@@ -417,7 +416,6 @@ export async function startComponentServer(
       const wsUrl = `http://${SERVER_IP}:${actualPort}`;
       const debug = url.searchParams.get('debug') || 'false';
 
-      // Get profile ID from URL param (check both 'profile' and 'profileId')
       const profileIdParam =
         url.searchParams.get('profile') || url.searchParams.get('profileId');
       let profileId = profileIdParam;

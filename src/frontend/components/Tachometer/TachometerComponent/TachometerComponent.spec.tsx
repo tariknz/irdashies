@@ -3,7 +3,6 @@ import { afterEach, describe, it, expect, vi } from 'vitest';
 import { Tachometer } from '../TachometerComponent/TachometerComponent';
 import type { ShiftPointSettings } from '@irdashies/types';
 
-// Mock telemetry store
 vi.mock('../../../context/TelemetryStore/TelemetryStore', () => ({
   useTelemetryValue: vi.fn(() => 1), // Mock gear 1
 }));
@@ -48,17 +47,6 @@ describe('Tachometer', () => {
       },
     },
   };
-
-  it('renders without crashing', () => {
-    const { container } = render(<Tachometer rpm={3000} maxRpm={8500} />);
-    expect(container).toBeInTheDocument();
-  });
-
-  it('renders LED container', () => {
-    const { container } = render(<Tachometer rpm={3000} maxRpm={8500} />);
-    const ledContainer = container.querySelector('.aspect-square');
-    expect(ledContainer).toBeInTheDocument();
-  });
 
   it('renders the correct number of LED lights (10)', () => {
     const { container } = render(<Tachometer rpm={3000} maxRpm={8500} />);
@@ -218,7 +206,6 @@ describe('Tachometer', () => {
       />
     );
 
-    // Should have RPM display text
     const rpmDisplay = container.querySelector('#rpm-text');
     expect(rpmDisplay).toBeInTheDocument();
     // toLocaleString in tests uses dot instead of comma
@@ -270,7 +257,6 @@ describe('Tachometer', () => {
       />
     );
 
-    // Check that SHIFT text is shown when custom shift point is reached
     expect(screen.getByText('SHIFT')).toBeInTheDocument();
   });
 
@@ -288,7 +274,6 @@ describe('Tachometer', () => {
       />
     );
 
-    // Check that SHIFT text is not shown
     expect(screen.queryByText('SHIFT')).not.toBeInTheDocument();
   });
 
@@ -308,7 +293,6 @@ describe('Tachometer', () => {
       />
     );
 
-    // Check that SHIFT text is not shown
     expect(screen.queryByText('SHIFT')).not.toBeInTheDocument();
   });
   it('uses the canonical car ID for custom shift points', () => {

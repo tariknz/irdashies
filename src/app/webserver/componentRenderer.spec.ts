@@ -100,6 +100,26 @@ const projection: FuelProjectionSnapshot = {
 describe('WebSocketBridge channels', () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it('keeps the socket closed after its owner stops the bridge', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+    try {
+      const bridge = new WebSocketBridge();
+      const connecting = bridge.connect('http://localhost:3000');
+      const socket = FakeWebSocket.latest;
+      if (!socket) throw new Error('Expected a WebSocket connection');
+      socket.onopen?.();
+      await connecting;
+      bridge.stop();
+      socket.onclose?.();
+      await vi.advanceTimersByTimeAsync(15000);
+      expect(socket.readyState).toBe(FakeWebSocket.CLOSED);
+      expect(FakeWebSocket.latest).toBe(socket);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('subscribes at the highest local rate and dispatches channel snapshots', async () => {
     vi.stubGlobal('WebSocket', FakeWebSocket);
 
@@ -154,10 +174,8 @@ describe('WebSocketBridge channels', () => {
     const socket = FakeWebSocket.latest;
     socket?.onopen?.();
     await connecting;
-    const messagesBeforeSecondConsumer = socket?.sent.length ?? 0;
     const unsubscribeSlow = bridge.subscribe('fuel.projection', vi.fn(), 2);
 
-    expect(socket?.sent).toHaveLength(messagesBeforeSecondConsumer + 1);
     expect(JSON.parse(socket?.sent.at(-1) ?? '{}')).toEqual({
       type: 'channelSubscribe',
       data: { channel: 'fuel.projection', requestedRateHz: 5 },

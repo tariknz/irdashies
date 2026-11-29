@@ -2,6 +2,7 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'strategytimeline',
+  simulators: ['iracing'],
   name: 'Strategy Timeline',
   category: 'Session & Weather',
   enabled: false,

@@ -324,12 +324,10 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
               readable text size.
             </p>
           </div>
-          {/* Font Settings */}
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] items-center gap-x-5 gap-y-2">
             <div className="flex items-center justify-between">
               <h4 className="text-md font-medium text-slate-200">Font</h4>
             </div>
-            {/* Font Weight Dropdown */}
             <div className="min-w-0">
               <select
                 aria-label="Overlay font"
@@ -352,14 +350,12 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
             </div>
           </div>
 
-          {/* Font Weight Settings */}
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] items-center gap-x-5 gap-y-2">
             <div className="flex items-center justify-between">
               <h4 className="text-md font-medium text-slate-200">
                 Font Weight
               </h4>
             </div>
-            {/* Font Weight Dropdown */}
             <div className="min-w-0">
               <select
                 aria-label="Overlay font weight"
@@ -382,7 +378,6 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
             </div>
           </div>
 
-          {/* Font Size Settings */}
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] items-center gap-x-5 gap-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="text-md font-medium text-slate-200">Font Size</h4>
@@ -393,7 +388,6 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
               </div>
             </div>
 
-            {/* Font Size Slider */}
             <div className="min-w-0">
               <input
                 aria-label="Overlay font size"
@@ -427,7 +421,6 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
             </p>
           </figure>
 
-          {/* Compact Mode Setting */}
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] items-center gap-x-5 gap-y-2">
             <div className="flex items-center justify-between">
               <h4 className="text-md font-medium text-slate-200">
@@ -454,7 +447,6 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
             </div>
           </div>
 
-          {/* Color Theme Settings */}
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] items-center gap-x-5 gap-y-2">
             <h4 className="text-md font-medium text-slate-200">Color Theme</h4>
             <select
@@ -496,7 +488,6 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
             </select>
           </div>
         </section>
-        {/* Edit Mode Settings */}
         <BaseSettingsSection
           title="Edit Mode"
           description="Controls for positioning and sizing widgets while editing the overlay layout."
@@ -587,7 +578,6 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
               </div>
             </div>
 
-            {/* Hide from Taskbar Setting */}
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div>
@@ -611,7 +601,6 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
               </div>
             </div>
 
-            {/* Overlay Always On Top Setting */}
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div>
@@ -636,7 +625,6 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
               </div>
             </div>
 
-            {/* Web Server Setting */}
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div>
@@ -662,7 +650,6 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
               </div>
             </div>
 
-            {/* Network Access Setting */}
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div>
@@ -687,7 +674,6 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
               </div>
             </div>
 
-            {/* Hardware Acceleration Setting */}
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div>
@@ -713,7 +699,6 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
               </div>
             </div>
 
-            {/* Autostart Setting */}
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div>
@@ -736,7 +721,6 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
               </div>
             </div>
 
-            {/* Start Minimized Setting */}
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div>
@@ -759,7 +743,6 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
               </div>
             </div>
 
-            {/* Close To Tray Setting */}
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div>
@@ -782,7 +765,6 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
               </div>
             </div>
 
-            {/* Simulator Setting */}
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div>

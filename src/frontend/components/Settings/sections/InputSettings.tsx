@@ -152,7 +152,6 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
             onChange={handleConfigChange}
           >
             <div className="space-y-4">
-              {/* Instance manager */}
               <div className="bg-slate-800 p-3 rounded flex items-center justify-between border border-slate-700">
                 <div className="flex items-center gap-3">
                   <span className="text-sm font-bold text-slate-200">
@@ -197,7 +196,6 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                 </div>
               </div>
 
-              {/* Tabs */}
               <SettingsTabBar>
                 <TabButton
                   id="layout"
@@ -223,7 +221,6 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
               </SettingsTabBar>
 
               <div>
-                {/* LAYOUT TAB */}
                 {activeTab === 'layout' && (
                   <SettingsSection title="Layout Editor">
                     {isEmptyLayoutTree(currentTree) ? (
@@ -248,7 +245,6 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                   </SettingsSection>
                 )}
 
-                {/* OPTIONS TAB */}
                 {activeTab === 'options' && (
                   <div className="space-y-5">
                     <SettingsSection
@@ -259,7 +255,6 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                       <SettingProp path="background.opacity" />
                     </SettingsSection>
 
-                    {/* Shift Flash Settings */}
                     <SettingsSection title="Shift Flash">
                       <SettingToggleRow
                         title="Flash Layout at Shift Point"
@@ -312,7 +307,6 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                       )}
                     </SettingsSection>
 
-                    {/* Gear Flash Settings */}
                     <SettingsSection title="Gear Flash">
                       <SettingToggleRow
                         title="Flash Gear on Shift"
@@ -359,7 +353,6 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                       )}
                     </SettingsSection>
 
-                    {/* Trace Settings */}
                     <SettingsSection title="Trace">
                       <SettingProp path="trace.includeClutch" />
 
@@ -402,7 +395,6 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                       <SettingProp path="trace.maxSamples" />
                     </SettingsSection>
 
-                    {/* Bar Settings */}
                     <SettingsSection title="Bar">
                       <SettingProp path="bar.includeClutch" />
 
@@ -413,14 +405,12 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                       <SettingProp path="bar.includeAbs" />
                     </SettingsSection>
 
-                    {/* Steer Settings */}
                     <SettingsSection title="Steer">
                       <SettingProp path="steer.config.style" />
 
                       <SettingProp path="steer.config.color" />
                     </SettingsSection>
 
-                    {/* Gear Settings */}
                     <SettingsSection title="Gear">
                       <SettingProp path="gear.size" />
 
@@ -439,7 +429,6 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                   </div>
                 )}
 
-                {/* VISIBILITY TAB */}
                 {activeTab === 'visibility' && (
                   <SettingsSection title="Session Visibility">
                     <SessionVisibility

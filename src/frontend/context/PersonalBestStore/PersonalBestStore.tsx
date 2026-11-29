@@ -9,10 +9,8 @@ declare global {
 }
 
 export interface PersonalBestStore {
-  // Data
   personalBests: Record<string, number>; // key: "${trackId}:${carName}", value: time
 
-  // Actions
   getPersonalBest: (
     trackId: string | number,
     carName: string
@@ -139,7 +137,6 @@ export const usePersonalBestStore = create<PersonalBestStore>((set, get) => {
         ) {
           return;
         }
-        // Update local store from authoritative persisted value
         set((state) => {
           const currentBest = state.personalBests[key];
           if (currentBest == null || persistedBest < currentBest) {

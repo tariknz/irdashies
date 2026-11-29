@@ -3,6 +3,7 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'fastercarsfrombehind',
+  simulators: ['iracing', 'lmu'],
   name: 'Faster Cars From Behind',
   category: 'Spotter & Safety',
   menuLabel: 'Faster Cars Behind',

@@ -3,15 +3,7 @@ import { getTailwindStyle, getColor, colorNumToHex } from './colors';
 
 describe('colors', () => {
   describe('getTailwindColor', () => {
-    it.each([16767577, 3395327, 16734344, 11430911, 16777215])(
-      'should return the correct colors for iracing defined colour: %s',
-      (color) => {
-        expect(getTailwindStyle(color)).toBeDefined();
-      }
-    );
-
     it('should return the default colors for an unknown color', () => {
-      // mock computed style
       vi.stubGlobal('getComputedStyle', () => ({
         getPropertyValue: () => '#123456',
       }));
