@@ -78,6 +78,21 @@ export const emptyCarTracker = (): CarTracker => ({
   classBest: new Map(),
 });
 
+export const withClassBestOf = (
+  tracker: CarTracker,
+  standings: readonly Standings[]
+): CarTracker => {
+  const classBest = new Map<number, number>();
+  for (const s of standings) {
+    if (!(s.fastestTime > 0)) continue;
+    const best = classBest.get(s.carClass.id);
+    if (best === undefined || s.fastestTime < best) {
+      classBest.set(s.carClass.id, s.fastestTime);
+    }
+  }
+  return { cars: tracker.cars, classBest };
+};
+
 /**
  * Events from comparing two standings updates: a new class fastest lap, a
  * finished pit stop (with its pit lane time), a meatball or a disqualification.
