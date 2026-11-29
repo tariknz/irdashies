@@ -171,6 +171,15 @@ describe.each(['reference', 'distance'] as const)(
       expect(run(data)[10].interval).toBeCloseTo(3, 3);
     });
 
+    it('keeps the interval between two cars both short of the line after the green', () => {
+      const data = setup();
+      data.laps[9] = -1;
+      data.pcts[9] = 0.98;
+      data.laps[10] = -1;
+      data.pcts[10] = 0.97;
+      expect(run(data)[10].interval).toBeCloseTo(1, 3);
+    });
+
     it('retains whole laps when both cars have the same track percentage', () => {
       const data = setup();
       data.pcts[10] = data.pcts[9];
