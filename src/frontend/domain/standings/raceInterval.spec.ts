@@ -239,6 +239,32 @@ it.each([false, true])(
   }
 );
 
+it.each([
+  [10, 3.6],
+  [1, 3],
+])(
+  'times a car on lap %i against its own best lap once past its first lap',
+  (lap, expected) => {
+    const ownBest: ReferenceLap = {
+      ...referenceLap,
+      finishTime: 120,
+      times: Float32Array.from({ length: 100 }, (_, i) => i * 1.2),
+      tangents: new Float32Array(100).fill(120),
+    };
+    useReferenceLapStore.setState({
+      getReferenceLap: (_carIdx, _classId, usePersistence) =>
+        usePersistence ? referenceLap : ownBest,
+    });
+    const data = field();
+    data.standings[10].lap = undefined;
+    data.laps[9] = lap;
+    data.laps[10] = lap;
+    data.pcts[9] = 0.5;
+    data.pcts[10] = 0.47;
+    expect(calculate(data)[10].interval).toBeCloseTo(expected, 3);
+  }
+);
+
 it('uses track progress on pit road even when a reference lap is available', () => {
   useReferenceLapStore.setState({ getReferenceLap: () => referenceLap });
   const data = field();

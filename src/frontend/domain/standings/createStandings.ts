@@ -985,7 +985,7 @@ const calculateLiveRaceInterval = (
   const refLap = refLapStore.getReferenceLap(
     behind.carIdx,
     behind.carClass.id,
-    (behind.lap ?? -1) <= 1
+    laps[behind.carIdx] <= 1
   );
   const refLapTime = refLap.finishTime - refLap.startTime;
   let lapTime: number;
