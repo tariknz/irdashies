@@ -181,7 +181,8 @@ it('keeps the grid interval while the race has no live order yet', () => {
   const interval = flatten(result.current).find(
     (driver) => driver.carIdx === 10
   )?.interval;
-  expect(typeof interval === 'number' ? interval : 0).toBeLessThan(5);
+  expect(interval).toBeTypeOf('number');
+  expect(interval).toBeLessThan(5);
 });
 
 /**
