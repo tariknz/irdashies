@@ -60,7 +60,6 @@ export function useDragWidget({
   const layoutRef = useRef(layout);
   const snapStateRef = useRef<ViewportGridSnapState>({});
 
-  // Keep layout ref updated
   useEffect(() => {
     layoutRef.current = layout;
   }, [layout]);

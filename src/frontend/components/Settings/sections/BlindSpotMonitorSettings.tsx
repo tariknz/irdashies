@@ -54,7 +54,6 @@ export const BlindSpotMonitorSettings = () => {
           onChange={handleConfigChange}
         >
           <div className="space-y-4">
-            {/* Tabs */}
             <SettingsTabBar>
               <TabButton
                 id="display"
@@ -80,14 +79,11 @@ export const BlindSpotMonitorSettings = () => {
             </SettingsTabBar>
 
             <div>
-              {/* DISPLAY TAB */}
               {activeTab === 'display' && (
                 <>
                   <SettingsSection title="Display" scaleWidgetId={SETTING_ID}>
-                    {/* Display Mode */}
                     <SettingProp path="displayMode" />
 
-                    {/* Standard settings */}
                     {(settings.config.displayMode ?? 'standard') ===
                       'standard' && (
                       <>
@@ -132,7 +128,6 @@ export const BlindSpotMonitorSettings = () => {
                       </>
                     )}
 
-                    {/* Simple settings */}
                     {settings.config.displayMode === 'simple' && (
                       <>
                         <SettingProp path="simpleSize" />
@@ -259,18 +254,14 @@ export const BlindSpotMonitorSettings = () => {
                 </>
               )}
 
-              {/* OPTIONS TAB */}
               {activeTab === 'options' && (
                 <SettingsSection title="Options">
-                  {/* Distance Ahead */}
                   <SettingProp path="distAhead" />
 
-                  {/* Distance Behind */}
                   <SettingProp path="distBehind" />
                 </SettingsSection>
               )}
 
-              {/* VISIBILITY TAB */}
               {activeTab === 'visibility' && (
                 <SettingsSection title="Session Visibility">
                   <SessionVisibility

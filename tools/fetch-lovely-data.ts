@@ -46,7 +46,6 @@ const GAMES: readonly { game: string; output: string }[] = [
   { game: 'lmu', output: 'lmu-cars-bundle.json' },
 ];
 
-// Check if force flag is passed
 const FORCE_FETCH = process.argv.includes('--force');
 
 /**

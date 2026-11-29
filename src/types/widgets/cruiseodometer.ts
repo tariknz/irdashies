@@ -2,6 +2,7 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'cruiseodometer',
+  simulators: [],
   name: 'Cruise / Odometer',
   category: 'Car & Controls',
   enabled: false,

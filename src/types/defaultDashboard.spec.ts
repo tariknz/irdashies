@@ -7,9 +7,12 @@ describe('average lap time defaults', () => {
     'backfills %s without enabling the column or losing the saved order',
     (widget) => {
       const defaults = getWidgetDefaultConfig(widget);
-    const merged = deepMergeConfig({ ...defaults }, {
-        displayOrder: ['driverName', 'position'],
-      });
+      const merged = deepMergeConfig(
+        { ...defaults },
+        {
+          displayOrder: ['driverName', 'position'],
+        }
+      );
       expect(merged.avgLapTime).toEqual({
         enabled: false,
         numLaps: 5,
@@ -230,17 +233,15 @@ describe('deepMergeConfig', () => {
 describe('getWidgetDefaultConfig', () => {
   it('returns the standings config', () => {
     const config = getWidgetDefaultConfig('standings');
-    expect(config).toBeDefined();
-    expect(config.background).toBeDefined();
-    expect(config.displayOrder).toBeDefined();
+    expect(config.background.opacity).toBe(80);
+    expect(config.displayOrder).toContain('driverName');
     expect(config.iratingChange.estimateInPractice).toBe(false);
   });
 
   it('returns the fuel config', () => {
     const config = getWidgetDefaultConfig('fuel');
-    expect(config).toBeDefined();
-    expect(config.fuelUnits).toBeDefined();
-    expect(config.safetyMargin).toBeDefined();
+    expect(config.fuelUnits).toBe('L');
+    expect(config.safetyMargin).toBe(0);
     expect(config.showCurrentLap).toBe(true);
     expect(config.consumptionGridOrder).toEqual([
       'curr',
@@ -295,7 +296,7 @@ describe('getWidgetDefaultConfig', () => {
       getWidgetDefaultConfig('laptrace') as unknown as Record<string, unknown>,
       oldSaved
     );
-    expect(merged.strokeWidth).toBe(4); // saved value preserved
+    expect(merged.strokeWidth).toBe(4);
     expect(merged.colors).toEqual(DEFAULT_LAP_TRACE_COLORS);
     expect(merged.sound).toEqual(DEFAULT_LAP_TRACE_SOUND);
   });

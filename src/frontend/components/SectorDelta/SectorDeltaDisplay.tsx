@@ -12,7 +12,7 @@ import type { SectorColor } from '@irdashies/context';
 import { useCarouselWindow } from './hooks/useCarouselWindow';
 import { LiveDelta } from './components/LiveDelta';
 import { SectorProgressIndicator } from './components/SectorProgressIndicator';
-import { computeGhostSectorColor } from './sectorColorUtils';
+import { computeGhostSectorColor } from '@irdashies/domain/sectors/sectorColorUtils';
 
 type SectorDeltaProps = SectorDeltaConfig;
 

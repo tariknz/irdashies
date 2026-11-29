@@ -348,34 +348,19 @@ export const GantryDecorator = (
       [configKey]
     );
 
-    // Held across arg changes, or every control tweak restarts playback. Each
-    // provider gets its own bridge, matching TelemetryDecorator, so one
-    // unmounting cannot stop the feed the others are reading.
-    const bridges = useMemo(
-      () =>
-        session
-          ? {
-              session: staticSessionBridge(session),
-              telemetry: undefined,
-              running: staticSessionBridge(session),
-            }
-          : {
-              session: generateMockDataFromPath(telemetryPath),
-              telemetry: generateMockDataFromPath(telemetryPath),
-              running: generateMockDataFromPath(telemetryPath),
-            },
-      // Both come from the factory's options, which never change.
-      []
-    );
+    const { source, telemetry } = useMemo(() => {
+      if (session)
+        return { source: staticSessionBridge(session), telemetry: undefined };
+      const source = generateMockDataFromPath(telemetryPath);
+      return { source, telemetry: source };
+    }, [session, telemetryPath]);
 
     return (
       <>
-        <SessionProvider bridge={bridges.session} />
-        {bridges.telemetry && (
-          <StoryTelemetryProvider bridge={bridges.telemetry} />
-        )}
+        <SessionProvider bridge={source} />
+        {telemetry && <StoryTelemetryProvider bridge={telemetry} />}
         <DashboardProvider bridge={dashboardBridge}>
-          <RunningStateProvider bridge={bridges.running}>
+          <RunningStateProvider bridge={source}>
             <Story />
           </RunningStateProvider>
         </DashboardProvider>

@@ -190,7 +190,6 @@ export const GantryStandings = memo(({ followedCarIdx }: Props) => {
                 : '#94a3b8';
             return (
               <div key={classId}>
-                {/* Class header */}
                 <div
                   className="flex h-[26px] items-center gap-2 border-b border-slate-700 bg-slate-900 px-2"
                   style={{
@@ -211,7 +210,6 @@ export const GantryStandings = memo(({ followedCarIdx }: Props) => {
                     </span>
                   </Tooltip>
                 </div>
-                {/* Driver rows */}
                 {classDrivers.map((driver) => (
                   <GantryDriverRow
                     key={driver.carIdx}
@@ -316,21 +314,17 @@ const GantryDriverRow = memo(
           .filter(Boolean)
           .join(' ')}
       >
-        {/* P */}
         <span
           className={`${COL.position} font-semibold ${isPlayer ? 'text-amber-300' : 'text-white'}`}
         >
           {driver.classPosition ?? driver.position}
         </span>
-        {/* # */}
         <span
           className={`${COL.carNumber} flex items-center justify-center self-stretch ${tailwindStyles.driverIcon} text-white`}
         >
           #{driver.driver.carNum}
         </span>
-        {/* Driver Name */}
         <span className={COL.name}>{displayName}</span>
-        {/* Tyre */}
         <span className={`${COL.compound} flex items-center justify-center`}>
           {driver.tireCompound !== undefined && driver.carId !== undefined && (
             <Compound tireCompound={driver.tireCompound} />
@@ -349,7 +343,6 @@ const GantryDriverRow = memo(
             />
           )}
         </span>
-        {/* Pit */}
         <span className={`${COL.pit} text-xs font-semibold`}>
           {pitLabel && (
             <span className={driver.dnf ? 'text-red-400' : 'text-yellow-400'}>
@@ -357,24 +350,20 @@ const GantryDriverRow = memo(
             </span>
           )}
         </span>
-        {/* Gap */}
         <span className={`${COL.gap} text-right`}>
           {formatGap(driver.gap, driver.classPosition ?? driver.position)}
         </span>
-        {/* Interval */}
         <span className={`${COL.interval} text-right`}>
           {formatInterval(
             driver.interval,
             driver.classPosition ?? driver.position
           )}
         </span>
-        {/* Best */}
         <span
           className={`${COL.best} text-right tabular-nums ${driver.hasFastestTime ? 'text-purple-400' : ''}`}
         >
           {bestTimeStr}
         </span>
-        {/* Last */}
         <span
           className={`${COL.last} text-right tabular-nums ${
             driver.lastTimeState === 'session-fastest'
@@ -386,7 +375,6 @@ const GantryDriverRow = memo(
         >
           {lastTimeStr}
         </span>
-        {/* L-3, L-2, L-1 */}
         {deltaSlots.map((delta, i) => (
           <span
             key={i}

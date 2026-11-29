@@ -293,14 +293,12 @@ const SettingsLayoutContent = () => {
         <AppUpdateNotice />
         <StorageStatusNotice />
         <div className="flex min-h-0 flex-1">
-          {/* Left Column - Widget Menu */}
           <SettingsMenu
             appTo={lastApp.current}
             toolsTo={lastTool.current}
             returnTo={overlayReturn}
           />
 
-          {/* Right Column - Widget Settings */}
           <main
             id="settings-content"
             ref={mainRef}

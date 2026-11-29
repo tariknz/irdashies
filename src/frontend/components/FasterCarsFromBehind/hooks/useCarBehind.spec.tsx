@@ -8,7 +8,6 @@ import * as fasterCarsSettingsModule from './useFasterCarsSettings';
 
 type DriverRelative = Standings & { relativePct: number; delta: number };
 
-// Mock the hooks
 vi.mock('@irdashies/domain/standings/useDriverRelatives');
 vi.mock('@irdashies/domain/standings/useDriverPositions');
 vi.mock('./useFasterCarsSettings');

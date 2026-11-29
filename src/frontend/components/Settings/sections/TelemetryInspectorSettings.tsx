@@ -148,7 +148,6 @@ export const TelemetryInspectorSettings = ({
 
         return (
           <div className="space-y-4">
-            {/* Current Properties */}
             <SettingsSection
               title={`Watched Properties (${properties.length})`}
               headingLevel={GroupHeading}
@@ -198,7 +197,6 @@ export const TelemetryInspectorSettings = ({
               )}
             </SettingsSection>
 
-            {/* Add Custom Property */}
             <div className="space-y-2 border-t border-settings-boundary pt-4">
               <GroupHeading className="text-sm font-semibold text-slate-200">
                 Add Custom Property
@@ -259,7 +257,6 @@ export const TelemetryInspectorSettings = ({
               </div>
             </div>
 
-            {/* Quick Add Common Properties */}
             <div className="space-y-2 border-t border-settings-boundary pt-4">
               <GroupHeading className="text-sm font-semibold text-slate-200">
                 Quick Add - Telemetry
@@ -316,7 +313,6 @@ export const TelemetryInspectorSettings = ({
               </div>
             </div>
 
-            {/* Background Opacity */}
             <div className="flex items-center justify-between border-t border-settings-boundary pt-4">
               <span className="text-sm text-slate-300">Background Opacity</span>
               <div className="flex items-center gap-2">

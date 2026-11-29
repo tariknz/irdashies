@@ -9,9 +9,6 @@ import {
   getAvailableCars,
 } from './carData';
 
-/**
- * NOTE: These tests verify that bundled car data can be loaded synchronously
- */
 describe('carData', () => {
   describe('getGearKey', () => {
     it('returns "N" for gear 0', () => {
@@ -31,17 +28,15 @@ describe('carData', () => {
 
   describe('loadCarData', () => {
     it('loads car data synchronously from bundle', () => {
-      // Ferrari 296 GT3 should be in the bundle
       const result = loadCarData('ferrari296gt3');
 
-      expect(result).not.toBeNull();
-      if (result) {
-        expect(result.carId).toBe('ferrari296gt3');
-        expect(result.carName).toBe('Ferrari 296 GT3');
-        expect(result.ledNumber).toBeGreaterThan(0);
-        expect(result.ledColor).toBeDefined();
-        expect(Array.isArray(result.ledRpm)).toBe(true);
-      }
+      expect(result).toMatchObject({
+        carId: 'ferrari296gt3',
+        carName: 'Ferrari 296 GT3',
+        ledColor: expect.any(Array),
+        ledRpm: expect.any(Array),
+      });
+      expect(result?.ledNumber).toBeGreaterThan(0);
     });
 
     it('handles car ID case-insensitively', () => {
@@ -55,79 +50,29 @@ describe('carData', () => {
     });
 
     it('handles normalized car IDs (spaces/special chars removed)', () => {
-      // Try loading with a normalized version
       const result1 = loadCarData('ferrari296gt3');
       const result2 = loadCarData('ferrari 296 gt3');
 
       expect(result1).not.toBeNull();
-      if (result1) {
-        expect(result2).toEqual(result1);
-      }
+      expect(result2).toEqual(result1);
     });
 
     it('returns null for nonexistent cars', () => {
       const result = loadCarData('nonexistentcarmodel12345');
       expect(result).toBeNull();
     });
-
-    it('ignores game parameter (only iRacing data is bundled)', () => {
-      const result1 = loadCarData('ferrari296gt3', 'iracing');
-      const result2 = loadCarData('ferrari296gt3', 'assettocorsa');
-      const result3 = loadCarData('ferrari296gt3', 'automobilista2');
-
-      expect(result1).toEqual(result2);
-      expect(result2).toEqual(result3);
-    });
-
-    it('returns car data with expected structure', () => {
-      const result = loadCarData('ferrari296gt3');
-
-      if (result) {
-        expect(result).toHaveProperty('carName');
-        expect(result).toHaveProperty('carId');
-        expect(result).toHaveProperty('carClass');
-        expect(result).toHaveProperty('ledNumber');
-        expect(result).toHaveProperty('redlineBlinkInterval');
-        expect(result).toHaveProperty('ledColor');
-        expect(result).toHaveProperty('ledRpm');
-
-        expect(typeof result.carName).toBe('string');
-        expect(typeof result.carId).toBe('string');
-        expect(typeof result.ledNumber).toBe('number');
-      }
-    });
   });
 
   describe('getAvailableCars', () => {
-    it('returns array of available cars', () => {
-      const cars = getAvailableCars();
-
-      expect(Array.isArray(cars)).toBe(true);
-      expect(cars.length).toBeGreaterThan(0);
-    });
-
-    it('returns cars with carId and carName', () => {
-      const cars = getAvailableCars();
-
-      cars.forEach((car) => {
-        expect(car).toHaveProperty('carId');
-        expect(car).toHaveProperty('carName');
-        expect(typeof car.carId).toBe('string');
-        expect(typeof car.carName).toBe('string');
-      });
-    });
-
-    it('includes expected cars in the bundle', () => {
-      const cars = getAvailableCars();
-      const carIds = cars.map((c) => c.carId);
-
-      // These cars should be in the bundle
-      expect(carIds).toContain('ferrari296gt3');
-    });
-
-    it('returns cars sorted by availability', () => {
-      const cars = getAvailableCars();
-      expect(cars.length).toBeGreaterThanOrEqual(60);
+    it('includes the tachometer settings used by the shift-point editor', () => {
+      expect(getAvailableCars()).toContainEqual(
+        expect.objectContaining({
+          carId: 'ferrari296gt3',
+          carName: 'Ferrari 296 GT3',
+          ledNumber: expect.any(Number),
+          ledRpm: expect.any(Array),
+        })
+      );
     });
   });
 

@@ -1,11 +1,9 @@
 import { useStoredTab } from '../hooks/useStoredTab';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
-import {
-  FasterCarsFromBehindWidgetSettings,
-  type StandingsBadgeFormat,
-} from '@irdashies/types';
+import { FasterCarsFromBehindWidgetSettings } from '@irdashies/types';
 import { SessionVisibility } from '../components/SessionVisibility';
 import { BadgeFormatPreview } from '../components/BadgeFormatPreview';
+import { IRACING_BADGE_FORMATS } from '../components/badgeFormats';
 import { FormatSelect } from '../components/FormatSelect';
 import { DraggableSettingItem } from '../components/DraggableSettingItem';
 import { SettingActionButton } from '../components/SettingActionButton';
@@ -28,21 +26,6 @@ const SETTING_ID = 'fastercarsfrombehind';
 const SettingProp = settingPropFor(SETTING_ID);
 
 type FasterCarsConfig = FasterCarsFromBehindWidgetSettings['config'];
-
-const IRACING_BADGE_FORMATS = [
-  'license-color-fullrating-combo',
-  'fullrating-color-no-license',
-  'rating-color-no-license',
-  'license-color-fullrating-bw',
-  'license-color-rating-bw',
-  'rating-only-color-rating-bw',
-  'license-color-rating-bw-no-license',
-  'license-bw-rating-bw',
-  'rating-only-bw-rating-bw',
-  'license-bw-rating-bw-no-license',
-  'rating-bw-no-license',
-  'fullrating-bw-no-license',
-] as const satisfies readonly StandingsBadgeFormat[];
 
 type IRacingBadgeFormat = (typeof IRACING_BADGE_FORMATS)[number];
 
@@ -153,7 +136,6 @@ export const FasterCarsFromBehindSettings = () => {
           onChange={handleConfigChange}
         >
           <div className="space-y-4">
-            {/* Tabs */}
             <SettingsTabBar>
               <TabButton
                 id="display"
@@ -172,7 +154,6 @@ export const FasterCarsFromBehindSettings = () => {
             </SettingsTabBar>
 
             <div>
-              {/* DISPLAY TAB */}
               {activeTab === 'display' && (
                 <>
                   <SettingsSection title="Display" scaleWidgetId={SETTING_ID}>
@@ -193,7 +174,6 @@ export const FasterCarsFromBehindSettings = () => {
                       }
                     />
 
-                    {/* Distance Threshold */}
                     <SettingSliderRow
                       title="Distance Threshold"
                       description="Minimum gap to a faster car before it is displayed. Smaller values
@@ -214,13 +194,11 @@ export const FasterCarsFromBehindSettings = () => {
 
                     <SettingProp path="closestDriverBox" />
 
-                    {/* Only Show Faster Classes Section */}
                     <SettingProp path="onlyShowFasterClasses" />
                   </SettingsSection>
                 </>
               )}
 
-              {/* VISIBILITY TAB */}
               {activeTab === 'visibility' && (
                 <SettingsSection title="Session Visibility">
                   <SessionVisibility

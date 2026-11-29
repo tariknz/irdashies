@@ -201,7 +201,6 @@ export const LapTimeLogDisplay = ({
           className={`w-full flex gap-0.5 ${reverse}`}
           style={{ fontSize: `${settings.scale}%` } as React.CSSProperties}
         >
-          {/* Current Lap Timer (The Big One) */}
           {settings.showCurrentLap && (
             <div
               id="current-lap"
@@ -235,7 +234,6 @@ export const LapTimeLogDisplay = ({
             />
           )}
 
-          {/* Predicted (With Delta) */}
           {settings.showPredictedLap && (
             <div
               id="predicted-lap"
@@ -278,7 +276,6 @@ export const LapTimeLogDisplay = ({
             </div>
           )}
 
-          {/* Main Stats */}
           <div className="flex w-full gap-1">
             {settings.showAllTimeLap && (
               <LapTimeCell
@@ -310,7 +307,6 @@ export const LapTimeLogDisplay = ({
             )}
           </div>
 
-          {/* History List / Chart */}
           {settings.history.enabled &&
             (settings.history.style === 'chart' ? (
               <LapHistoryChart

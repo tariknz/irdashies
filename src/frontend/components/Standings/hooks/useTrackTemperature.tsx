@@ -19,7 +19,6 @@ export const useTrackTemperature = (
   const trackTemp = useMemo(() => {
     if (trackTempVal === undefined) return '';
 
-    // Convert to Fahrenheit if Imperial unit is selected
     const displayTemp =
       trackTempUnit === 'Imperial' ? (trackTempVal * 9) / 5 + 32 : trackTempVal;
 
@@ -30,7 +29,6 @@ export const useTrackTemperature = (
   const airTemp = useMemo(() => {
     if (airTempVal === undefined) return '';
 
-    // Convert to Fahrenheit if Imperial unit is selected
     const displayTemp =
       airTempUnit === 'Imperial' ? (airTempVal * 9) / 5 + 32 : airTempVal;
 

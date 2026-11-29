@@ -1,7 +1,6 @@
-import * as fsp from 'node:fs/promises';
+import { createSessionHistoryStore } from './sessionHistoryStore';
 import path from 'node:path';
 import type { RacePlanStop } from '@irdashies/types';
-import logger from '../logger';
 
 /**
  * What the team car actually did in a race, per `SubSessionID`, so a restart
@@ -212,79 +211,20 @@ export function createRacePlanHistoryStore(
   filePath: string,
   now: () => number = Date.now
 ): RacePlanHistoryStore {
-  const fileName = path.basename(filePath);
-  let records: StoredRecord[] = [];
-  let loaded: Promise<void> | undefined;
-  let timer: NodeJS.Timeout | undefined;
-  let dirty = false;
-  let writes = Promise.resolve();
-
-  const describeError = (error: unknown) =>
-    error instanceof Error
-      ? error.message.replaceAll(filePath, fileName)
-      : String(error);
-
-  const load = () =>
-    (loaded ??= (async () => {
-      try {
-        if ((await fsp.stat(filePath)).size > MAX_FILE_BYTES)
-          throw new Error('File too large');
-        const stored = sanitizeRacePlanHistory(
-          JSON.parse(await fsp.readFile(filePath, 'utf8'))
-        );
-        if (!stored) {
-          logger.warn('[RacePlan] Invalid race plan history file', fileName);
-          return;
-        }
-        // Sessions saved while the read was in flight stay newest.
-        const saved = new Set(records.map((record) => record.subSessionId));
-        records = [
-          ...records,
-          ...stored.filter((record) => !saved.has(record.subSessionId)),
-        ].slice(0, MAX_RACE_PLAN_HISTORY_SESSIONS);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-          logger.warn(
-            '[RacePlan] Failed to read race plan history',
-            fileName,
-            describeError(error)
-          );
-        }
-      }
-    })());
-
-  const write = async () => {
-    await load();
-    if (!dirty) return;
-    dirty = false;
-    const temp = `${filePath}.${process.pid}.tmp`;
-    const payload: StoredFile = { version: FILE_VERSION, sessions: records };
-    try {
-      await fsp.mkdir(path.dirname(filePath), { recursive: true });
-      await fsp.writeFile(temp, JSON.stringify(payload), 'utf8');
-      await fsp.rename(temp, filePath);
-    } catch (error) {
-      dirty = true;
-      logger.warn(
-        '[RacePlan] Failed to save race plan history',
-        fileName,
-        describeError(error)
-      );
-      await fsp.unlink(temp).catch(() => undefined);
-    }
-  };
-
-  const flush = () => {
-    clearTimeout(timer);
-    timer = undefined;
-    writes = writes.then(write);
-    return writes;
-  };
-
+  const history = createSessionHistoryStore<StoredRecord>({
+    filePath,
+    version: FILE_VERSION,
+    maxBytes: MAX_FILE_BYTES,
+    maxSessions: MAX_RACE_PLAN_HISTORY_SESSIONS,
+    debounceMs: WRITE_DEBOUNCE_MS,
+    sanitize: sanitizeRacePlanHistory,
+    sameSession: (a, b) => a.subSessionId === b.subSessionId,
+  });
   return {
-    load,
+    load: history.load,
+    flush: history.flush,
     get(subSessionId) {
-      const record = records.find(
+      const record = history.find(
         (candidate) => candidate.subSessionId === subSessionId
       );
       return record ? copyRecord(record) : null;
@@ -292,17 +232,8 @@ export function createRacePlanHistoryStore(
     save(record) {
       if (!isId(record.subSessionId)) return;
       const next: StoredRecord = { ...copyRecord(record), savedAt: now() };
-      records = [
-        next,
-        ...records.filter(
-          (candidate) => candidate.subSessionId !== record.subSessionId
-        ),
-      ].slice(0, MAX_RACE_PLAN_HISTORY_SESSIONS);
-      dirty = true;
-      clearTimeout(timer);
-      timer = setTimeout(() => void flush(), WRITE_DEBOUNCE_MS);
+      history.save(next);
     },
-    flush,
   };
 }
 

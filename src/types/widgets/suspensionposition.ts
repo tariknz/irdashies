@@ -2,6 +2,7 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'suspensionposition',
+  simulators: ['lmu'],
   name: 'Suspension Position',
   category: 'Car & Controls',
   enabled: false,

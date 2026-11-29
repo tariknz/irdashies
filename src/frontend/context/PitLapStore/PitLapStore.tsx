@@ -60,7 +60,6 @@ export const usePitLapStore = create<PitLapState>((set, get) => ({
       entryLap,
     } = get();
 
-    // reset store when session was changed
     if (
       (sessionUniqId !== 0 && currentSessionUniqId !== sessionUniqId) ||
       sessionTime > currentSessionTime

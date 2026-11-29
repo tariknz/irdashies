@@ -3,6 +3,7 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'damage',
+  simulators: ['lmu'],
   name: 'Damage',
   menuLabel: 'Damage',
   category: 'Car & Controls',

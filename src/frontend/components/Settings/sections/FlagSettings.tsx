@@ -49,7 +49,6 @@ export const FlagSettings = () => {
           onChange={handleConfigChange}
         >
           <div className="space-y-4">
-            {/* Tabs */}
             <SettingsTabBar>
               <TabButton
                 id="options"
@@ -68,7 +67,6 @@ export const FlagSettings = () => {
             </SettingsTabBar>
 
             <div>
-              {/* OPTIONS TAB */}
               {activeTab === 'options' && (
                 <>
                   <SettingsSection title="Display" scaleWidgetId={SETTING_ID}>
@@ -91,7 +89,6 @@ export const FlagSettings = () => {
                 </>
               )}
 
-              {/* VISIBILITY TAB */}
               {activeTab === 'visibility' && (
                 <SettingsSection title="Session Visibility">
                   <SessionVisibility

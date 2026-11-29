@@ -25,6 +25,8 @@ type Story = StoryObj<typeof DriverInfoRow>;
 
 export const Primary: Story = {
   args: {
+    hasDriverRatings: true,
+    isAI: false,
     carIdx: 1,
     carNumber: '999',
     name: 'John Doe',
@@ -534,6 +536,8 @@ const Relative = () => {
         <tbody>
           {standings.map((result) => (
             <DriverInfoRow
+              hasDriverRatings
+              isAI={false}
               key={result.carIdx}
               carIdx={result.carIdx}
               classColor={result.carClass.color}
@@ -625,6 +629,8 @@ const AllBadgeFormats = () => {
         <tbody>
           {badgeFormats.map((badgeFormat, index) => (
             <DriverInfoRow
+              hasDriverRatings
+              isAI={false}
               key={index}
               carIdx={index + 1}
               carNumber={`${index + 1}`}
@@ -1487,6 +1493,8 @@ const AllFlagCombinations = () => {
         <tbody>
           {flagCombinations.map((combo, index) => (
             <DriverInfoRow
+              hasDriverRatings
+              isAI={false}
               key={index}
               carIdx={index + 1}
               carNumber={`${index + 1}`}
@@ -1573,6 +1581,8 @@ const LmuFinishBadges = () => {
         <tbody>
           {rows.map((row, index) => (
             <DriverInfoRow
+              hasDriverRatings
+              isAI={false}
               key={row.label}
               carIdx={index + 1}
               carNumber={`${index + 10}`}
@@ -1628,6 +1638,8 @@ const AllCarsComponent = () => {
         <tbody>
           {carEntries.map(({ id, name }, index) => (
             <DriverInfoRow
+              hasDriverRatings
+              isAI={false}
               key={id}
               carIdx={index + 1}
               carNumber={`${id}`}
@@ -1692,6 +1704,8 @@ const IMSACarsComponent = () => {
         <tbody>
           {imsaCars.map((car, index) => (
             <DriverInfoRow
+              hasDriverRatings
+              isAI={false}
               key={car.id}
               carIdx={index + 1}
               carNumber={`${car.id}`}

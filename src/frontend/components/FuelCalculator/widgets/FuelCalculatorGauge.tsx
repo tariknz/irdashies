@@ -1,5 +1,5 @@
 import React from 'react';
-import { formatFuel } from '../fuelCalculations';
+import { formatFuel } from '@irdashies/domain/units/fuel';
 import type { FuelCalculation, FuelCalculatorSettings } from '../types';
 
 interface FuelCalculatorWidgetProps {
@@ -65,7 +65,6 @@ export const FuelCalculatorGauge: React.FC<FuelCalculatorWidgetProps> = ({
   customStyles,
   compactMode = 'off',
 }) => {
-  // Custom style handling for separate label/value sizes
   const widgetStyle =
     customStyles || (widgetId && settings?.widgetStyles?.[widgetId]) || {};
   const labelFontSize = widgetStyle.labelFontSize

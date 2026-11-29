@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { ChannelSubscriptions } from '../../shared/channelSubscriptions';
 import {
-  channelRegistry,
   DEFAULT_SIM_WIDGET_SUPPORT,
   type ActiveSimulator,
   type ChannelBridge,
@@ -40,13 +40,23 @@ export class WebSocketBridge
   private telemetryCallbacks: Set<(data: Telemetry) => void>;
   private sessionCallbacks: Set<(data: Session) => void>;
   private runningCallbacks: Set<(running: boolean) => void>;
-  private channelCallbacks = new Map<
-    ChannelName,
-    Set<{
-      callback: (data: ChannelPayloads[ChannelName]) => void;
-      rate?: number;
-    }>
-  >();
+  private readonly channelSubscriptions = new ChannelSubscriptions(
+    (channel, requestedRateHz) => {
+      if (this.socket?.readyState === WebSocket.OPEN)
+        this.socket.send(
+          JSON.stringify({
+            type: 'channelSubscribe',
+            data: { channel, requestedRateHz },
+          })
+        );
+    },
+    (channel) => {
+      if (this.socket?.readyState === WebSocket.OPEN)
+        this.socket.send(
+          JSON.stringify({ type: 'channelUnsubscribe', data: { channel } })
+        );
+    }
+  );
   private isConnecting: boolean;
   private connectionPromise: Promise<void> | null;
   private isConnected: boolean;
@@ -236,13 +246,7 @@ export class WebSocketBridge
           break;
         case 'channel': {
           const channel = data?.channel as ChannelName;
-          this.channelCallbacks.get(channel)?.forEach((consumer) => {
-            try {
-              consumer.callback(data.payload);
-            } catch (e) {
-              logger.error('Error in channel callback:', e);
-            }
-          });
+          this.channelSubscriptions.deliver(channel, data.payload);
           break;
         }
         case 'sessionData':
@@ -322,6 +326,7 @@ export class WebSocketBridge
   }
 
   private attemptReconnect() {
+    if (!this.wsUrl) return;
     if (this.reconnectAttempts >= this.maxReconnectAttempts) {
       logger.error('Max reconnection attempts reached');
       return;
@@ -372,14 +377,22 @@ export class WebSocketBridge
         const ws = new WebSocket(wsUrlConverted);
         this.socket = ws;
 
+        const connectionTimeout = setTimeout(() => {
+          if (this.socket === ws && this.isConnecting) {
+            this.isConnecting = false;
+            ws.close();
+            reject(new Error('Connection timeout'));
+          }
+        }, 10000);
+
         ws.onopen = () => {
+          clearTimeout(connectionTimeout);
+          if (this.socket !== ws) return;
           debugLog('Connected to bridge');
           this.isConnecting = false;
           this.isConnected = true;
           this.reconnectAttempts = 0;
-          for (const channel of this.channelCallbacks.keys()) {
-            this.sendChannelSubscription(channel);
-          }
+          this.channelSubscriptions.reconnect();
           if (this.telemetryCallbacks.size > 0) {
             this.sendTelemetryInspectorSubscription('telemetryInspector', true);
           }
@@ -400,7 +413,7 @@ export class WebSocketBridge
               }
             });
           }
-          if (this.channelCallbacks.has('pit-lane.reset')) {
+          if (this.channelSubscriptions.has('pit-lane.reset')) {
             // A reset can happen while this browser is disconnected. Events
             // cannot be replayed, so seed the current calibration on reconnect.
             void this.getCurrentTrackPitLaneInfo()
@@ -409,9 +422,10 @@ export class WebSocketBridge
               )
               .then((calibration) => {
                 if (!calibration || this.socket !== ws) return;
-                this.channelCallbacks
-                  .get('pit-lane.reset')
-                  ?.forEach((consumer) => consumer.callback(calibration));
+                this.channelSubscriptions.deliver(
+                  'pit-lane.reset',
+                  calibration
+                );
               })
               .catch((error) =>
                 logger.warn(
@@ -424,10 +438,12 @@ export class WebSocketBridge
         };
 
         ws.onmessage = (event) => {
-          this.handleMessage(event);
+          if (this.socket === ws) this.handleMessage(event);
         };
 
         ws.onerror = (error) => {
+          clearTimeout(connectionTimeout);
+          if (this.socket !== ws) return;
           logger.error('WebSocket error:', error);
           if (this.isConnecting) {
             this.isConnecting = false;
@@ -437,23 +453,17 @@ export class WebSocketBridge
         };
 
         ws.onclose = () => {
+          clearTimeout(connectionTimeout);
+          reject(new Error('WebSocket closed before connecting'));
+          if (this.socket !== ws) return;
           debugLog('Disconnected from bridge');
           this.isConnected = false;
           this.socket = null;
           this.connectionPromise = null;
 
-          if (!this.isConnecting) {
-            this.attemptReconnect();
-          }
+          this.isConnecting = false;
+          this.attemptReconnect();
         };
-
-        setTimeout(() => {
-          if (this.isConnecting) {
-            this.isConnecting = false;
-            ws.close();
-            reject(new Error('Connection timeout'));
-          }
-        }, 10000);
       } catch (error) {
         this.isConnecting = false;
         reject(error);
@@ -468,49 +478,16 @@ export class WebSocketBridge
     callback: (payload: ChannelPayloads[K]) => void,
     requestedRateHz?: number
   ): () => void {
-    let callbacks = this.channelCallbacks.get(channel);
-    if (!callbacks) {
-      callbacks = new Set();
-      this.channelCallbacks.set(channel, callbacks);
-    }
-    const consumer = {
-      callback: callback as (data: ChannelPayloads[ChannelName]) => void,
-      rate: requestedRateHz,
-    };
-    callbacks.add(consumer);
-    this.sendChannelSubscription(channel);
-    let active = true;
-    return () => {
-      if (!active) return;
-      active = false;
-      callbacks?.delete(consumer);
-      if (callbacks?.size === 0) {
-        this.channelCallbacks.delete(channel);
-        if (this.socket?.readyState === WebSocket.OPEN) {
-          this.socket.send(
-            JSON.stringify({ type: 'channelUnsubscribe', data: { channel } })
-          );
+    return this.channelSubscriptions.subscribe(
+      channel,
+      (payload) => {
+        try {
+          callback(payload);
+        } catch (error) {
+          logger.error('Error in channel callback:', error);
         }
-      } else {
-        this.sendChannelSubscription(channel);
-      }
-    };
-  }
-
-  private sendChannelSubscription(channel: ChannelName): void {
-    if (this.socket?.readyState !== WebSocket.OPEN) return;
-    const definition = channelRegistry[channel];
-    const defaultRate =
-      definition.kind === 'snapshot' ? definition.defaultRateHz : undefined;
-    const rates = [...(this.channelCallbacks.get(channel) ?? [])]
-      .map((consumer) => consumer.rate ?? defaultRate)
-      .filter((rate): rate is number => rate !== undefined);
-    const requestedRateHz = rates.length > 0 ? Math.max(...rates) : undefined;
-    this.socket.send(
-      JSON.stringify({
-        type: 'channelSubscribe',
-        data: { channel, requestedRateHz },
-      })
+      },
+      requestedRateHz
     );
   }
 
@@ -600,19 +577,23 @@ export class WebSocketBridge
   }
 
   stop(): void {
+    this.wsUrl = '';
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
     if (this.socket) {
-      this.socket.close();
+      const socket = this.socket;
       this.socket = null;
+      this.connectionPromise = null;
       this.isConnected = false;
+      this.isConnecting = false;
+      socket.close();
     }
     this.telemetryCallbacks.clear();
     this.sessionCallbacks.clear();
     this.runningCallbacks.clear();
-    this.channelCallbacks.clear();
+    this.channelSubscriptions.clear();
     this.dashboardUpdateCallbacks.clear();
     this.demoModeCallbacks.clear();
     this.simulatorCallbacks.clear();

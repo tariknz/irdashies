@@ -3,11 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DriverTagSettings } from '@irdashies/types';
-import {
-  getDriverTagSettings,
-  normalizeDriverTagSettings,
-  saveDriverTagSettings,
-} from './driverTagSettings';
+import { normalizeDriverTagSettings } from './driverTagSettings';
 
 let userData: string;
 vi.mock('electron', () => ({ app: { getPath: () => userData } }));
@@ -44,6 +40,7 @@ it.each([
 
 describe('driver tag storage', () => {
   beforeEach(async () => {
+    vi.resetModules();
     userData = await fs.mkdtemp(join(tmpdir(), 'irdashies-driver-tags-'));
   });
 
@@ -58,6 +55,12 @@ describe('driver tag storage', () => {
       JSON.stringify(storedTags)
     );
 
+    const {
+      getDriverTagSettings,
+      saveDriverTagSettings,
+      initializeDriverTagSettings,
+    } = await import('./driverTagSettings');
+    await initializeDriverTagSettings();
     const settings = getDriverTagSettings();
     expect(settings).toEqual(savedTags);
     if (!settings) throw new Error('Expected saved driver tags');
@@ -66,8 +69,11 @@ describe('driver tag storage', () => {
       ...settings,
       entries: [...(settings.entries ?? []), { id: '456', groupId: 'team' }],
     };
-    saveDriverTagSettings(updated);
+    await saveDriverTagSettings(updated);
     expect(getDriverTagSettings()).toEqual(updated);
+    expect(
+      JSON.parse(await fs.readFile(join(userData, 'driver-tags.json'), 'utf8'))
+    ).toEqual(updated);
   });
 
   it('ignores top-level driver tags in config.json', async () => {
@@ -76,6 +82,9 @@ describe('driver tag storage', () => {
       JSON.stringify({ driverTagSettings: savedTags })
     );
 
+    const { getDriverTagSettings, initializeDriverTagSettings } =
+      await import('./driverTagSettings');
+    await initializeDriverTagSettings();
     expect(getDriverTagSettings()).toBeUndefined();
   });
 });

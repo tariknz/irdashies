@@ -1,45 +1,40 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Session, TrackStateSnapshot } from '@irdashies/types';
+import { trackStateStorySnapshot } from '../../../../.storybook/trackStateSnapshot';
+import { useSessionStore } from '../SessionStore/SessionStore';
 import { useCurrentSessionType } from './useCurrentSessionType';
-import { useSessionType } from '@irdashies/context';
-import { useTrackStateSelector } from '../ChannelStore';
 
-// Mock the context hooks
-vi.mock('@irdashies/context', () => ({
-  useSessionType: vi.fn(),
-}));
-
-vi.mock('../ChannelStore', () => ({
-  trackStateSelectors: { sessionNum: vi.fn() },
-  useTrackStateSelector: vi.fn(),
-}));
-
-describe('useCurrentSession', () => {
-  beforeEach(() => {
-    vi.resetAllMocks();
+describe('useCurrentSessionType', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    useSessionStore.getState().resetSession();
   });
 
-  it('should return the session type when session number is available', () => {
-    vi.mocked(useTrackStateSelector).mockReturnValue(1);
-    // Mock the session type
-    vi.mocked(useSessionType).mockReturnValue('Race');
-
-    const { result } = renderHook(() => useCurrentSessionType());
-
-    expect(result.current).toBe('Race');
-    expect(useTrackStateSelector).toHaveBeenCalledOnce();
-    expect(useSessionType).toHaveBeenCalledWith(1);
-  });
-
-  it('should return undefined when session number is not available', () => {
-    vi.mocked(useTrackStateSelector).mockReturnValue(undefined);
-    // Mock the session type
-    vi.mocked(useSessionType).mockReturnValue(undefined);
-
-    const { result } = renderHook(() => useCurrentSessionType());
-
+  it('resolves the session named by the latest track snapshot', () => {
+    let publish: ((snapshot: TrackStateSnapshot) => void) | undefined;
+    vi.stubGlobal('channelBridge', {
+      subscribe(
+        channel: string,
+        receive: (snapshot: TrackStateSnapshot) => void
+      ) {
+        if (channel === 'track-state.snapshot') publish = receive;
+        return () => undefined;
+      },
+    });
+    useSessionStore.getState().setSession({
+      SessionInfo: {
+        Sessions: [
+          { SessionNum: 0, SessionType: 'Practice' },
+          { SessionNum: 1, SessionType: 'Race' },
+        ],
+      },
+    } as Session);
+    const { result } = renderHook(useCurrentSessionType);
     expect(result.current).toBeUndefined();
-    expect(useTrackStateSelector).toHaveBeenCalledOnce();
-    expect(useSessionType).toHaveBeenCalledWith(undefined);
+    act(() => publish?.({ ...trackStateStorySnapshot, sessionNum: 1 }));
+    expect(result.current).toBe('Race');
+    act(() => publish?.({ ...trackStateStorySnapshot, sessionNum: 0 }));
+    expect(result.current).toBe('Practice');
   });
 });

@@ -209,7 +209,6 @@ export const useDriverStandings = (
           ]) as [string, typeof initialStandings][];
         }
 
-        // Calculate position changes vs qualifying grid for race sessions
         const positionChangeAugmentedGroupedByClass =
           sessionType === 'Race'
             ? augmentStandingsWithPositionChange(

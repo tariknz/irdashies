@@ -6,7 +6,6 @@ import {
   ReferenceStoreProvider,
   RunningStateProvider,
   SectorTimingUpdater,
-  SessionTimingUpdater,
   useLapTraceRecorder,
   useSessionStore,
   useTelemetryStore,
@@ -136,7 +135,6 @@ function renderPreview(config: WidgetPreviewConfig, session?: Session) {
         <ThemeManager>
           <WidgetRuntimeProvider widgetType={type}>
             <ReferenceStoreProvider bridge={channels.bridge} />
-            <SessionTimingUpdater soloWidgetType={type} />
             <SectorTimingUpdater enabled={['map', 'flatmap'].includes(type)} />
             {type === 'laptrace' && (
               <LapTraceRecorder

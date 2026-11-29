@@ -69,7 +69,6 @@ export const TachometerSettings = () => {
             onChange={handleConfigChange}
           >
             <div className="space-y-6">
-              {/* Tabs */}
               <SettingsTabBar>
                 <TabButton
                   id="display"
@@ -94,7 +93,6 @@ export const TachometerSettings = () => {
                 </TabButton>
               </SettingsTabBar>
 
-              {/* DISPLAY TAB */}
               {activeTab === 'display' && (
                 <>
                   <SettingsSection title="Display" scaleWidgetId={SETTING_ID}>
@@ -230,7 +228,6 @@ export const TachometerSettings = () => {
                 </>
               )}
 
-              {/* OPTIONS TAB */}
               {activeTab === 'options' && (
                 <SettingsSection title="Custom Shift Points">
                   <CustomShiftPointsSection
@@ -243,7 +240,6 @@ export const TachometerSettings = () => {
                 </SettingsSection>
               )}
 
-              {/* VISIBILITY TAB */}
               {activeTab === 'visibility' && (
                 <SettingsSection title="Session Visibility">
                   <SessionVisibility

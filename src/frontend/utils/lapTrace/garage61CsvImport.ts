@@ -1,3 +1,4 @@
+import { importedLapSlots } from './importedLapSlots';
 import { csvParseRows } from 'd3-dsv';
 import type { LapTraceRecord } from '@irdashies/types';
 import { LAP_TRACE_SCHEMA_VERSION } from '@irdashies/types';
@@ -19,8 +20,6 @@ import { SampleBuffer, normalisePct } from './lapSamples';
  * time is integrated from speed and distance and then normalised to the lap
  * time in the filename, which is the sim's own figure.
  */
-export const GARAGE61_IMPORT_TRACK_ID = -61;
-export const GARAGE61_IMPORT_CAR_PATH = '__garage61_import__';
 
 const EARTH_RADIUS_M = 6_371_000;
 
@@ -277,12 +276,12 @@ export function parseGarage61Csv(
   const record: LapTraceRecord = {
     schemaVersion: LAP_TRACE_SCHEMA_VERSION,
     source: { kind: 'garage61', label, driver, car, track, ref, importedAt },
-    trackId: GARAGE61_IMPORT_TRACK_ID,
+    trackId: importedLapSlots.garage61.trackId,
     // Deliberately empty: LapTraceStore's adaptStoredRecord only rejects a
     // mismatch when BOTH sides are non-empty, so this always short-circuits
     // to "allow" regardless of the live session's actual track config.
     trackConfigName: '',
-    carPath: GARAGE61_IMPORT_CAR_PATH,
+    carPath: importedLapSlots.garage61.carPath,
     trackLengthM,
     lapTimeSec,
     samples: buffer.toRecordSamples(),

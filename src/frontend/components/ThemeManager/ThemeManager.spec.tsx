@@ -3,7 +3,6 @@ import { render, screen } from '@testing-library/react';
 import { ThemeManager } from './ThemeManager';
 import { useGeneralSettings } from '@irdashies/context';
 
-// Mock the hooks
 vi.mock('@irdashies/context', () => ({
   useGeneralSettings: vi.fn(),
 }));
@@ -50,7 +49,6 @@ describe('ThemeManager', () => {
 
     const { container } = render(<ThemeManager>{mockChildren}</ThemeManager>);
 
-    // Should render with default classes
     const wrapper = container.querySelector('.overlay-window');
     expect(wrapper).toBeInTheDocument();
     expect(wrapper).toHaveClass('overlay-theme-sm');
@@ -62,7 +60,6 @@ describe('ThemeManager', () => {
 
     const { container } = render(<ThemeManager>{mockChildren}</ThemeManager>);
 
-    // Should render with default classes
     const wrapper = container.querySelector('.overlay-window');
     expect(wrapper).toBeInTheDocument();
     expect(wrapper).toHaveClass('overlay-theme-sm');

@@ -207,7 +207,6 @@ export const CustomShiftPointsSection = ({
 
       {customShiftPoints.enabled && (
         <div className="space-y-4 border-slate-700 pl-4">
-          {/* Demo Mode Info */}
           <div className="bg-slate-800/40 border border-slate-700 rounded p-3 text-xs">
             <div className="flex items-start gap-2">
               <div className="flex-1">
@@ -221,7 +220,6 @@ export const CustomShiftPointsSection = ({
             </div>
           </div>
 
-          {/* Indicator Settings */}
           <div className="space-y-2">
             <label
               htmlFor={`${fieldId}-type`}
@@ -263,7 +261,6 @@ export const CustomShiftPointsSection = ({
             />
           </div>
 
-          {/* Add Car */}
           <div className="space-y-2">
             <label
               htmlFor={`${fieldId}-car`}
@@ -302,7 +299,6 @@ export const CustomShiftPointsSection = ({
             {error && <p className="text-xs text-red-400">{error}</p>}
           </div>
 
-          {/* Configured Cars */}
           {configuredCars.length > 0 && (
             <div className="space-y-2">
               <label className="text-xs text-slate-400">Configured Cars</label>

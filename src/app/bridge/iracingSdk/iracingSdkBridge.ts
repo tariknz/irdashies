@@ -365,7 +365,6 @@ export async function publishIRacingSDKEvents(
       });
     disposers.push(finishDelay);
 
-    // Start the telemetry loop in the background
     (async () => {
       while (!shouldStop) {
         let lastSessionVersion = -1;

@@ -1,7 +1,6 @@
 import { memo, useCallback, useMemo } from 'react';
 import { WarningIcon } from '@phosphor-icons/react';
 import {
-  SessionTimingUpdater,
   useDashboard,
   usePitLapStoreUpdater,
   usePushToPassStoreUpdater,
@@ -68,7 +67,7 @@ export const useGantryStandings = (): ResolvedGantryStandings => {
 const StandingsUpdaters = ({ config }: { config: StandingsConfig }) => {
   usePitLapStoreUpdater(!!config.pitStatus?.enabled);
   usePushToPassStoreUpdater(!!config.pushToPass?.enabled);
-  return <SessionTimingUpdater soloWidgetType="standings" />;
+  return null;
 };
 
 const STANDINGS_ERROR = (

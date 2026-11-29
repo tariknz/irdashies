@@ -17,11 +17,9 @@ export const FuelStatusAlertsSection = ({
 }: FuelStatusAlertsSectionProps) => {
   return (
     <SettingsSection title="Fuel Status Alerts">
-      {/* Border Color Toggle */}
       <SettingProp path="showFuelStatusBorder" />
 
       <div className="space-y-3">
-        {/* Green Threshold */}
         <div className="flex items-center justify-between">
           <span className="text-sm text-slate-300">Green Threshold (%)</span>
           <div className="flex items-center gap-2">
@@ -52,7 +50,6 @@ export const FuelStatusAlertsSection = ({
           </div>
         </div>
 
-        {/* Amber Threshold */}
         <div className="flex items-center justify-between ">
           <span className="text-sm text-slate-300">Amber Threshold (%)</span>
           <div className="flex items-center gap-2">
