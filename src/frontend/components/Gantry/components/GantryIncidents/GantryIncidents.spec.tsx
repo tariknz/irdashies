@@ -19,6 +19,8 @@ const trackState = vi.hoisted(() => ({
 }));
 
 const feed = vi.hoisted(() => ({
+  isDemoMode: false,
+  activeTypes: undefined as Set<string> | undefined,
   incidents: [] as Incident[],
   filtered: [] as Incident[],
   sessionFilter: 'all' as IncidentSessionFilter,
@@ -41,13 +43,19 @@ const sessionStore = vi.hoisted(() => {
   };
 });
 
-vi.mock('@irdashies/context', () => ({
-  useDashboard: () => ({ isDemoMode: false }),
+vi.mock('@irdashies/context', async () => ({
+  filterIncidents: (
+    await vi.importActual<
+      typeof import('../../../../context/RaceControlStore/RaceControlStore')
+    >('../../../../context/RaceControlStore/RaceControlStore')
+  ).filterIncidents,
+  useDashboard: () => ({ isDemoMode: feed.isDemoMode }),
   useDemoFrame: <T,>(enabled: boolean, at: (elapsedSec: number) => T) =>
     enabled ? at(0) : null,
   useRaceControlStore: (selector: (state: unknown) => unknown) =>
     selector({
-      activeTypeFilters: new Set(Object.values(IncidentType)),
+      activeTypeFilters:
+        feed.activeTypes ?? new Set(Object.values(IncidentType)),
       toggleTypeFilter: vi.fn(),
       driverFilter: null,
       setDriverFilter: vi.fn(),
@@ -169,6 +177,8 @@ const headings = () =>
     .map((h) => h.textContent ?? '');
 
 beforeEach(() => {
+  feed.isDemoMode = false;
+  feed.activeTypes = undefined;
   trackState.snapshot = undefined;
   feed.incidents = [incident];
   feed.filtered = [incident];
@@ -204,6 +214,26 @@ describe('GantryIncidents replay state', () => {
     render(<GantryIncidents />);
 
     replayButtons().forEach((button) => expect(button.disabled).toBe(true));
+  });
+});
+
+describe('GantryIncidents demo feed', () => {
+  const feedRowsNaming = (name: RegExp) =>
+    screen
+      .queryAllByText(name)
+      .filter((element) => element.tagName !== 'OPTION');
+
+  it('shows the demo incidents the filters allow', () => {
+    feed.isDemoMode = true;
+    render(<GantryIncidents />);
+    expect(feedRowsNaming(/Grosjean/).length).toBeGreaterThan(0);
+  });
+
+  it('applies the type filters to the demo incidents', () => {
+    feed.isDemoMode = true;
+    feed.activeTypes = new Set();
+    render(<GantryIncidents />);
+    expect(feedRowsNaming(/Grosjean/)).toHaveLength(0);
   });
 });
 

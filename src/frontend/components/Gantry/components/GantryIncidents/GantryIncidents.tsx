@@ -8,6 +8,7 @@ import {
 import {
   useDashboard,
   useRaceControlStore,
+  filterIncidents,
   useFilteredIncidents,
   useTrackStateSelector,
   useDemoFrame,
@@ -104,12 +105,24 @@ export const GantryIncidents = memo(() => {
   const demoIncidents = useDemoFrame(isDemoMode, getDemoIncidents);
   const allIncidents =
     isDemoMode && demoIncidents ? demoIncidents : liveAllIncidents;
-  const incidents = isDemoMode && demoIncidents ? demoIncidents : liveIncidents;
 
   const selectedSessionNum = resolveSessionFilter(
     sessionFilter,
     currentSessionNum
   );
+  const filteredDemoIncidents = useMemo(
+    () =>
+      demoIncidents
+        ? filterIncidents(
+            demoIncidents,
+            { activeTypeFilters, driverFilter },
+            selectedSessionNum
+          )
+        : null,
+    [demoIncidents, activeTypeFilters, driverFilter, selectedSessionNum]
+  );
+  const incidents =
+    isDemoMode && filteredDemoIncidents ? filteredDemoIncidents : liveIncidents;
 
   const rows = useMemo(
     () =>

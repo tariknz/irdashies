@@ -36,6 +36,75 @@ describe('generateMockData', () => {
     bridge.stop();
   });
 
+  describe('demo race order', () => {
+    const lastFrame = () => {
+      const bridge = generateMockData();
+      const frames: Telemetry[] = [];
+      bridge.onTelemetry((frame) => frames.push(frame));
+      vi.advanceTimersByTime(500);
+      bridge.stop();
+      return frames[frames.length - 1];
+    };
+    const values = (frame: Telemetry, key: keyof Telemetry) =>
+      (frame[key] as { value: number[] }).value;
+    const drivers = recordedSession.DriverInfo.Drivers;
+
+    it('keeps each car estimated time within its current lap', () => {
+      const frame = lastFrame();
+      const pcts = values(frame, 'CarIdxLapDistPct');
+      const estTimes = values(frame, 'CarIdxEstTime');
+      for (const driver of drivers) {
+        if (!(pcts[driver.CarIdx] >= 0)) continue;
+        expect(estTimes[driver.CarIdx]).toBeGreaterThanOrEqual(0);
+        expect(estTimes[driver.CarIdx]).toBeLessThanOrEqual(
+          driver.CarClassEstLapTime > 0 ? driver.CarClassEstLapTime : 90
+        );
+      }
+    });
+
+    it('gives every classified car its own overall position', () => {
+      const positions = values(lastFrame(), 'CarIdxPosition').filter(
+        (position) => position > 0
+      );
+      expect(new Set(positions).size).toBe(positions.length);
+      expect([...positions].sort((a, b) => a - b)).toEqual(
+        positions.map((_, index) => index + 1)
+      );
+    });
+
+    it('numbers each class from 1, separately from the overall order', () => {
+      const frame = lastFrame();
+      const positions = values(frame, 'CarIdxPosition');
+      const classPositions = values(frame, 'CarIdxClassPosition');
+      const byClass = new Map<number, number[]>();
+      for (const driver of drivers) {
+        if (!(positions[driver.CarIdx] > 0)) continue;
+        const list = byClass.get(driver.CarClassID) ?? [];
+        list.push(classPositions[driver.CarIdx]);
+        byClass.set(driver.CarClassID, list);
+      }
+      expect(byClass.size).toBeGreaterThan(1);
+      for (const list of byClass.values()) {
+        expect([...list].sort((a, b) => a - b)).toEqual(
+          list.map((_, index) => index + 1)
+        );
+      }
+    });
+
+    it('reports laps started in CarIdxLap, matching the player Lap', () => {
+      const frame = lastFrame();
+      const playerIdx = recordedSession.DriverInfo.DriverCarIdx;
+      expect(values(frame, 'CarIdxLap')[playerIdx]).toBe(
+        values(frame, 'Lap')[0]
+      );
+      const pcts = values(frame, 'CarIdxLapDistPct');
+      const laps = values(frame, 'CarIdxLap');
+      pcts.forEach((pct, idx) => {
+        if (pct < 0) expect(laps[idx]).toBe(-1);
+      });
+    });
+  });
+
   it('moves the raw pedals with the processed ones, as a car without assists would', () => {
     const bridge = generateMockData();
     const frames: Telemetry[] = [];

@@ -18,7 +18,7 @@ export const getDemoStintLaps = (elapsedSec = 0): FuelLapData[] => {
         lapTime: 90 + Math.sin(elapsedSec * 0.2 + i) * 0.8,
         isGreenFlag: true,
         isValidForCalc: true,
-        isOutLap: false,
+        isOutLap: i === 0,
         isHistorical: false,
       });
     }

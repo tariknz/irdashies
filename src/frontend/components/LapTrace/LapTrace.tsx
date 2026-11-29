@@ -110,6 +110,7 @@ export const LapTrace = (props: LapTraceProps) => {
   // so re-seed whenever demo is on and the reference is missing.
   useEffect(() => {
     if (!isDemoMode) return;
+    let seededReference: ReturnType<typeof hydrateLapTrace> | null = null;
     const seed = () => {
       const state = useLapTraceStore.getState();
       if (state.referenceLap) return;
@@ -119,18 +120,27 @@ export const LapTrace = (props: LapTraceProps) => {
         trackId: state.trackId ?? 465,
         carPath: state.carPath || 'bmwm4gt4',
       });
+      seededReference = hydrateLapTrace(record);
       useLapTraceStore.setState({
         trackId: record.trackId,
         trackConfigName: record.trackConfigName,
         carPath: record.carPath,
         trackLengthM: record.trackLengthM,
-        referenceLap: hydrateLapTrace(record),
+        referenceLap: seededReference,
         referenceError: null,
       });
     };
     seed();
     const timer = setInterval(seed, 400);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      if (
+        seededReference &&
+        useLapTraceStore.getState().referenceLap === seededReference
+      ) {
+        useLapTraceStore.setState({ referenceLap: null, referenceError: null });
+      }
+    };
   }, [isDemoMode]);
 
   const referenceError = useLapTraceStore((s) => s.referenceError);

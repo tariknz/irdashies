@@ -190,9 +190,9 @@ export const WeatherCard = ({
   const metric = live.metric;
   const rubber = useTrackRubberedState();
   const popup = useWeatherPopup(
-    sample ?? undefined,
-    isDemoMode ? 0.1 : intervalMinutes,
-    isDemoMode ? Math.max(showSeconds, 8) : showSeconds
+    live.sample ?? undefined,
+    intervalMinutes,
+    showSeconds
   );
   const demoPopup = isDemoMode
     ? { headline: 'Conditions', id: Math.floor((sample?.wetness ?? 0) + 1) }

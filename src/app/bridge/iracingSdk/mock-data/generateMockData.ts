@@ -254,6 +254,15 @@ export function generateMockData(sessionData?: {
     carOnPitRoad[idx] = false;
   }
   carLapCompleted[playerCarIdx] = Math.max(3, mockState.lapCompleted);
+  const carClassIds = carLapDistPcts.map(() => -1);
+  const carEstLapSecs = carLapDistPcts.map(() => 90);
+  for (const driver of mockSessionInfo.DriverInfo.Drivers) {
+    if (driver.CarIdx < 0 || driver.CarIdx >= carLapDistPcts.length) continue;
+    carClassIds[driver.CarIdx] = driver.CarClassID;
+    if (driver.CarClassEstLapTime > 0) {
+      carEstLapSecs[driver.CarIdx] = driver.CarClassEstLapTime;
+    }
+  }
   // Per-car speed multipliers: 1-3% variation so gaps are realistic
   const carSpeedMultipliers = carLapDistPcts.map((pct, idx) => {
     if (pct < 0) return 0; // not on track
@@ -388,8 +397,7 @@ export function generateMockData(sessionData?: {
             carLapDistPcts[i] = next;
           }
         }
-        carEstTimes[i] =
-          (Math.max(0, carLapCompleted[i]) + carLapDistPcts[i]) * EST_LAP_SEC;
+        carEstTimes[i] = carLapDistPcts[i] * carEstLapSecs[i];
       }
 
       // Overall / class order from race progress — drives Standings without
@@ -403,9 +411,23 @@ export function generateMockData(sessionData?: {
         .filter((entry) => entry.progress > Number.NEGATIVE_INFINITY)
         .sort((a, b) => b.progress - a.progress);
       const leaderProgress = racing[0]?.progress ?? 0;
+      const racingIdxs = new Set(racing.map((entry) => entry.idx));
+      const classified = [
+        ...racing.map((entry) => entry.idx),
+        ...carPositions
+          .map((position, idx) => ({ position, idx }))
+          .filter(({ position, idx }) => position > 0 && !racingIdxs.has(idx))
+          .sort((a, b) => a.position - b.position)
+          .map(({ idx }) => idx),
+      ];
+      const classCounts = new Map<number, number>();
+      classified.forEach((idx, place) => {
+        const classPosition = (classCounts.get(carClassIds[idx]) ?? 0) + 1;
+        classCounts.set(carClassIds[idx], classPosition);
+        carPositions[idx] = place + 1;
+        carClassPositions[idx] = classPosition;
+      });
       racing.forEach((entry, place) => {
-        carPositions[entry.idx] = place + 1;
-        carClassPositions[entry.idx] = place + 1;
         carF2Times[entry.idx] =
           place === 0 ? 0 : (leaderProgress - entry.progress) * EST_LAP_SEC;
       });
@@ -533,7 +555,7 @@ export function generateMockData(sessionData?: {
         CarIdxLap: {
           ...prevTelemetry.CarIdxLap,
           value: carLapCompleted.map((laps, idx) =>
-            carLapDistPcts[idx] < 0 ? -1 : Math.max(0, laps)
+            carLapDistPcts[idx] < 0 ? -1 : Math.max(0, laps) + 1
           ),
         },
         CarIdxEstTime: {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DEMO_STINT_LAPS,
   getDemoRacePlanSnapshot,
   getDemoStrategyTimelineSnapshot,
 } from './demoData';
@@ -10,6 +11,19 @@ describe('animated race-plan demos', () => {
     const b = getDemoRacePlanSnapshot(40);
     expect(a.lapsInStint).not.toBe(b.lapsInStint);
     expect(a.driftSec).not.toBe(b.driftSec);
+  });
+
+  it('moves to the next stint when the laps run out, never past them', () => {
+    for (let elapsedSec = 0; elapsedSec <= 300; elapsedSec += 1) {
+      const snapshot = getDemoRacePlanSnapshot(elapsedSec);
+      expect(snapshot.lapsInStint).toBeLessThan(DEMO_STINT_LAPS);
+      if (snapshot.fuelLevel !== null) {
+        expect(snapshot.fuelLevel).toBeGreaterThanOrEqual(0);
+      }
+    }
+    expect(getDemoRacePlanSnapshot(77).currentStintIndex).toBe(2);
+    expect(getDemoRacePlanSnapshot(78).currentStintIndex).toBe(3);
+    expect(getDemoRacePlanSnapshot(78).lapsInStint).toBe(0);
   });
 
   it('keeps a repair stop on the strategy timeline snapshot', () => {

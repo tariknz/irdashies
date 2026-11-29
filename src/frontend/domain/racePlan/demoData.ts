@@ -214,8 +214,9 @@ export const demoRacePlanSnapshot = ({
 export const getDemoRacePlanSnapshot = (
   elapsedSec = 0
 ): RacePlanProgressSnapshot => {
-  const lapsInStint = 8 + (Math.floor(elapsedSec / 3) % DEMO_STINT_LAPS);
-  const stintAdvance = Math.floor(elapsedSec / (3 * DEMO_STINT_LAPS));
+  const lapsDone = 8 + Math.floor(elapsedSec / 3);
+  const lapsInStint = lapsDone % DEMO_STINT_LAPS;
+  const stintAdvance = Math.floor(lapsDone / DEMO_STINT_LAPS);
   return demoRacePlanSnapshot({
     currentStint: 3 + (stintAdvance % 4),
     lapsInStint,

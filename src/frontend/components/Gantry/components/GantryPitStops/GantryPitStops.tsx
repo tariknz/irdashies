@@ -13,14 +13,11 @@ import { Tooltip } from '../Tooltip/Tooltip';
 import { LiveSeconds, PitTimersPaused } from './LiveSeconds';
 import { PitStopLog, type PitStopReplay } from './PitStopLog';
 import { PitTeamTable } from './PitTeamTable';
-import { demoPitStopData } from './pitStopsDemo';
+import { demoPitStopFrame } from './pitStopsDemo';
 import { usePitStopData, type PitStopData } from './usePitStopData';
 
-/** Refresh receivedAt so in-progress timers keep counting in demo. */
-const getDemoPitStopFrame = (elapsedSec = 0): PitStopData => ({
-  ...demoPitStopData({ inProgress: elapsedSec % 16 < 10 }),
-  receivedAt: performance.now(),
-});
+const getDemoPitStopFrame = (elapsedSec = 0): PitStopData =>
+  demoPitStopFrame(elapsedSec, performance.now());
 
 export type PitStopsMode = 'stops' | 'teams';
 /** A class id, or every class. */
