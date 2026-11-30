@@ -150,6 +150,24 @@ function demoCornerTelemetry(
   return out;
 }
 
+function publishedArrayCell<T>(
+  source: readonly T[],
+  template: TelemetryBag | undefined
+): () => TelemetryBag {
+  let value = [...source];
+  let cell: TelemetryBag = { ...template, value };
+  return () => {
+    for (let i = 0; i < source.length; i++) {
+      if (value[i] !== source[i]) {
+        value = [...source];
+        cell = { ...cell, value };
+        break;
+      }
+    }
+    return cell;
+  };
+}
+
 function createMockFeed<T>(intervalMs: number, sample: () => T) {
   const subscribers = new Set<(value: T) => void>();
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -314,6 +332,43 @@ export function generateMockData(sessionData?: {
   const classCounts = new Map<number, number>();
   const byRaceOrder = (a: number, b: number) =>
     raceGroup[a] - raceGroup[b] || raceKey[a] - raceKey[b];
+  const carLaps = carLapDistPcts.map(() => -1);
+  const telemetryCells = prevTelemetry as unknown as Record<
+    string,
+    TelemetryBag | undefined
+  >;
+  const publishedCarCells = {
+    CarIdxLapDistPct: publishedArrayCell(
+      carLapDistPcts,
+      telemetryCells.CarIdxLapDistPct
+    ),
+    CarIdxLapCompleted: publishedArrayCell(
+      carLapCompleted,
+      telemetryCells.CarIdxLapCompleted
+    ),
+    CarIdxLap: publishedArrayCell(carLaps, telemetryCells.CarIdxLap),
+    CarIdxEstTime: publishedArrayCell(
+      carEstTimes,
+      telemetryCells.CarIdxEstTime
+    ),
+    CarIdxF2Time: publishedArrayCell(carF2Times, telemetryCells.CarIdxF2Time),
+    CarIdxPosition: publishedArrayCell(
+      carPositions,
+      telemetryCells.CarIdxPosition
+    ),
+    CarIdxClassPosition: publishedArrayCell(
+      carClassPositions,
+      telemetryCells.CarIdxClassPosition
+    ),
+    CarIdxTrackSurface: publishedArrayCell(
+      carTrackSurfaces,
+      telemetryCells.CarIdxTrackSurface
+    ),
+    CarIdxOnPitRoad: publishedArrayCell(
+      carOnPitRoad,
+      telemetryCells.CarIdxOnPitRoad
+    ),
+  };
   let cornerTelemetry: Record<string, TelemetryBag> = {};
   let cornerTick = 0;
 
@@ -401,6 +456,8 @@ export function generateMockData(sessionData?: {
       }
 
       for (let idx = 0; idx < carCount; idx++) {
+        carLaps[idx] =
+          carLapDistPcts[idx] < 0 ? -1 : Math.max(0, carLapCompleted[idx]) + 1;
         if (carLapDistPcts[idx] >= 0 && idx !== paceCarIdx) {
           raceGroup[idx] = 0;
           raceKey[idx] = -(carLapCompleted[idx] + carLapDistPcts[idx]);
@@ -547,44 +604,15 @@ export function generateMockData(sessionData?: {
           ...prevTelemetry.LapDistPct,
           value: [state.lapDistPct],
         },
-        CarIdxLapDistPct: {
-          ...prevTelemetry.CarIdxLapDistPct,
-          value: [...carLapDistPcts],
-        },
-        CarIdxLapCompleted: {
-          ...prevTelemetry.CarIdxLapCompleted,
-          value: [...carLapCompleted],
-        },
-        CarIdxLap: {
-          ...prevTelemetry.CarIdxLap,
-          value: carLapCompleted.map((laps, idx) =>
-            carLapDistPcts[idx] < 0 ? -1 : Math.max(0, laps) + 1
-          ),
-        },
-        CarIdxEstTime: {
-          ...prevTelemetry.CarIdxEstTime,
-          value: [...carEstTimes],
-        },
-        CarIdxF2Time: {
-          ...prevTelemetry.CarIdxF2Time,
-          value: [...carF2Times],
-        },
-        CarIdxPosition: {
-          ...prevTelemetry.CarIdxPosition,
-          value: [...carPositions],
-        },
-        CarIdxClassPosition: {
-          ...prevTelemetry.CarIdxClassPosition,
-          value: [...carClassPositions],
-        },
-        CarIdxTrackSurface: {
-          ...prevTelemetry.CarIdxTrackSurface,
-          value: [...carTrackSurfaces],
-        },
-        CarIdxOnPitRoad: {
-          ...prevTelemetry.CarIdxOnPitRoad,
-          value: [...carOnPitRoad],
-        },
+        CarIdxLapDistPct: publishedCarCells.CarIdxLapDistPct(),
+        CarIdxLapCompleted: publishedCarCells.CarIdxLapCompleted(),
+        CarIdxLap: publishedCarCells.CarIdxLap(),
+        CarIdxEstTime: publishedCarCells.CarIdxEstTime(),
+        CarIdxF2Time: publishedCarCells.CarIdxF2Time(),
+        CarIdxPosition: publishedCarCells.CarIdxPosition(),
+        CarIdxClassPosition: publishedCarCells.CarIdxClassPosition(),
+        CarIdxTrackSurface: publishedCarCells.CarIdxTrackSurface(),
+        CarIdxOnPitRoad: publishedCarCells.CarIdxOnPitRoad(),
         SessionTime: {
           ...prevTelemetry.SessionTime,
           value: [state.sessionTime],

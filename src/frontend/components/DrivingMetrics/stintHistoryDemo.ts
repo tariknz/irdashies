@@ -10,7 +10,7 @@ export const getDemoStintLaps = (elapsedSec = 0): FuelLapData[] => {
       laps.push({
         lapNumber,
         sessionNum: 0,
-        timestamp: lapNumber * 90_000 + Math.floor(elapsedSec * 1000),
+        timestamp: lapNumber * 90_000,
         fuelUsed: Number(
           (2.2 + Math.sin(elapsedSec * 0.3 + i) * 0.15).toFixed(2)
         ),

@@ -208,6 +208,23 @@ describe('generateMockData', () => {
     }
   });
 
+  it('republishes a car array only when one of its values changes', () => {
+    const bridge = generateMockData();
+    const frames: Telemetry[] = [];
+    bridge.onTelemetry((frame) => frames.push(frame));
+    vi.advanceTimersByTime(200);
+    bridge.stop();
+    const [, second, third] = frames;
+    expect(third.CarIdxTrackSurface).toBe(second.CarIdxTrackSurface);
+    expect(third.CarIdxOnPitRoad).toBe(second.CarIdxOnPitRoad);
+    expect(third.CarIdxLap).toBe(second.CarIdxLap);
+    expect(third.CarIdxLapCompleted).toBe(second.CarIdxLapCompleted);
+    expect(third.CarIdxLapDistPct).not.toBe(second.CarIdxLapDistPct);
+    expect(third.CarIdxLapDistPct.value).not.toEqual(
+      second.CarIdxLapDistPct.value
+    );
+  });
+
   it('rebuilds the tyre and car-system cells at 10 Hz and reuses them in between', () => {
     const bridge = generateMockData();
     const frames: Telemetry[] = [];

@@ -25,7 +25,16 @@ import type {
 } from '@irdashies/types';
 import { formatTime } from '@irdashies/utils/time';
 import { groupStints, integrateDistance, mapGForce } from './logic';
+import {
+  everySeconds,
+  steppedDemoFrame,
+} from '@irdashies/utils/steppedDemoFrame';
 import { getDemoStintLaps } from './stintHistoryDemo';
+
+const getDemoStintLapsFrame = steppedDemoFrame(
+  everySeconds(1),
+  getDemoStintLaps
+);
 
 const emptyVisibility = {
   race: true,
@@ -75,7 +84,7 @@ export function StintHistory() {
   const { isDemoMode } = useDashboard();
   const config = useSettings('stinthistory') as StintHistoryConfig | undefined;
   const fuel = useFuelProjectionSnapshot();
-  const demoLaps = useDemoFrame(isDemoMode, getDemoStintLaps);
+  const demoLaps = useDemoFrame(isDemoMode, getDemoStintLapsFrame);
   const stints = useMemo(
     () =>
       groupStints(
