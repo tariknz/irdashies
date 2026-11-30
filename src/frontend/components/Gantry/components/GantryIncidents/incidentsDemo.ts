@@ -51,7 +51,6 @@ const TYPES = [
   IncidentType.BlackFlag,
 ] as const;
 
-/** Grows the incident feed and refreshes timestamps while demo mode runs. */
 export const getDemoIncidents = (elapsedSec = 0): Incident[] => {
   const count = Math.min(BASE.length, 1 + Math.floor(elapsedSec / 5));
   const now = Date.now();

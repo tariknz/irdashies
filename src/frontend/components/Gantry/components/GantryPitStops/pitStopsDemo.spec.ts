@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { demoPitStopFrame } from './pitStopsDemo';
+import { demoPitStopFrame, demoPitStopPhaseStart } from './pitStopsDemo';
 
 describe('demoPitStopFrame', () => {
   it('keeps the same timestamp through a phase so running timers count up', () => {
@@ -14,5 +14,15 @@ describe('demoPitStopFrame', () => {
     const finished = demoPitStopFrame(11, 111_000);
     expect(finished.receivedAt).toBe(110_000);
     expect(finished.receivedAt).not.toBe(inProgress.receivedAt);
+  });
+});
+
+describe('demoPitStopPhaseStart', () => {
+  it('names the start of the in-progress and finished phases of each cycle', () => {
+    expect(demoPitStopPhaseStart(0)).toBe(0);
+    expect(demoPitStopPhaseStart(9.9)).toBe(0);
+    expect(demoPitStopPhaseStart(10)).toBe(10);
+    expect(demoPitStopPhaseStart(15.9)).toBe(10);
+    expect(demoPitStopPhaseStart(16)).toBe(16);
   });
 });

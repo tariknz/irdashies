@@ -131,10 +131,16 @@ export const demoPitStopData = ({
 const DEMO_CYCLE_S = 16;
 const DEMO_IN_PROGRESS_S = 10;
 
-export const demoPitStopFrame = (elapsedSec: number, now: number) => {
+export const demoPitStopPhaseStart = (elapsedSec: number) => {
   const cycleStart = Math.floor(elapsedSec / DEMO_CYCLE_S) * DEMO_CYCLE_S;
-  const inProgress = elapsedSec - cycleStart < DEMO_IN_PROGRESS_S;
-  const phaseStart = inProgress ? cycleStart : cycleStart + DEMO_IN_PROGRESS_S;
+  return elapsedSec - cycleStart < DEMO_IN_PROGRESS_S
+    ? cycleStart
+    : cycleStart + DEMO_IN_PROGRESS_S;
+};
+
+export const demoPitStopFrame = (elapsedSec: number, now: number) => {
+  const phaseStart = demoPitStopPhaseStart(elapsedSec);
+  const inProgress = phaseStart % DEMO_CYCLE_S === 0;
   return {
     ...demoPitStopData({ inProgress }),
     receivedAt: now - (elapsedSec - phaseStart) * 1000,

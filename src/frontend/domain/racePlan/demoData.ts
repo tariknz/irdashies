@@ -210,7 +210,6 @@ export const demoRacePlanSnapshot = ({
   };
 };
 
-/** Advances stint / drift / laps for StintPlan demo animation. */
 export const getDemoRacePlanSnapshot = (
   elapsedSec = 0
 ): RacePlanProgressSnapshot => {
@@ -220,11 +219,10 @@ export const getDemoRacePlanSnapshot = (
   return demoRacePlanSnapshot({
     currentStint: 3 + (stintAdvance % 4),
     lapsInStint,
-    driftSec: Math.round(40 + Math.sin(elapsedSec / 8) * 90 + elapsedSec * 0.4),
+    driftSec: Math.round(40 + Math.sin(elapsedSec / 8) * 90),
   });
 };
 
-/** Same race plan with a repair stop for StrategyTimeline. */
 export const getDemoStrategyTimelineSnapshot = (
   elapsedSec = 0
 ): RacePlanProgressSnapshot => {

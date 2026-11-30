@@ -36,9 +36,12 @@ export async function generateMockDataFromPath(
 
 type TelemetryBag = { value?: unknown[] } & Record<string, unknown>;
 
+const MOCK_TICKS_PER_SEC = 60;
+const LAP_DISTANCE_INC = 0.0007;
+const MOCK_LAP_SEC = 1 / (LAP_DISTANCE_INC * MOCK_TICKS_PER_SEC);
+
 const CORNERS = ['LF', 'RF', 'LR', 'RR'] as const;
 
-/** Keep existing var metadata when present; invent a minimal cell otherwise. */
 const numCell = (
   prev: Telemetry | Record<string, unknown>,
   key: string,
@@ -50,10 +53,6 @@ const numCell = (
     : ({ value: [value] } as TelemetryBag);
 };
 
-/**
- * Animated tyre/brake/suspension/clock/dc* cells for demo mode.
- * Values are synthetic — enough for the widgets to move, not a real car.
- */
 function demoCornerTelemetry(
   prev: Telemetry,
   sessionTime: number,
@@ -63,7 +62,6 @@ function demoCornerTelemetry(
   const out: Record<string, TelemetryBag> = {};
 
   CORNERS.forEach((corner, i) => {
-    // Large swings so 5 Hz car-condition snapshots and rounded °C still move.
     const phase = t * 1.2 + i * 0.9;
     const tempMid = 75 + Math.sin(phase) * 28 + i * 3;
     out[`${corner}tempCL`] = numCell(prev, `${corner}tempCL`, tempMid - 5);
@@ -97,11 +95,10 @@ function demoCornerTelemetry(
     );
   });
 
-  // Start mid-afternoon and advance in real time with the demo clock.
   out.SessionTimeOfDay = numCell(
     prev,
     'SessionTimeOfDay',
-    54_000 + (sessionTime % 86_400)
+    (54_000 + sessionTime) % 86_400
   );
 
   const step = Math.floor(sessionTime / 4);
@@ -119,7 +116,6 @@ function demoCornerTelemetry(
     Math.sin(sessionTime * 0.4) * 0.8
   );
 
-  // Weather — step whole °C so rounded displays move every few seconds.
   const weatherPhase = Math.floor(sessionTime / 5) % 4;
   out.AirTemp = numCell(prev, 'AirTemp', 16 + weatherPhase * 4);
   out.TrackTemp = numCell(prev, 'TrackTemp', 20 + weatherPhase * 5);
@@ -200,8 +196,8 @@ export function generateMockData(sessionData?: {
     sessionLaps: 15,
     sessionLapsRemain: 12,
     lapCompleted: 2,
-    lastLapTime: 90.5,
-    lapStartSessionTime: 600.0,
+    lastLapTime: MOCK_LAP_SEC,
+    lapStartSessionTime: 600.0 - 0.1 * MOCK_LAP_SEC,
   };
 
   // Animate all cars around the track — seed initial positions from mock telemetry
@@ -237,7 +233,6 @@ export function generateMockData(sessionData?: {
     ...((prevTelemetry.CarIdxOnPitRoad?.value as boolean[]) ??
       carLapDistPcts.map(() => false)),
   ];
-  // Put a pack of cars on track near the player so Relative/Battle have neighbours.
   const paceCarIdx = mockSessionInfo.DriverInfo.PaceCarIdx ?? -1;
   const DEMO_PACK = [
     playerCarIdx,
@@ -249,7 +244,7 @@ export function generateMockData(sessionData?: {
     const idx = DEMO_PACK[packIndex];
     if (idx < 0 || idx >= carLapDistPcts.length) continue;
     carLapDistPcts[idx] = (0.05 + packIndex * 0.07) % 1;
-    carTrackSurfaces[idx] = 3; // OnTrack
+    carTrackSurfaces[idx] = 3;
     carOnPitRoad[idx] = false;
   }
   carLapDistPcts.forEach((pct, idx) => {
@@ -269,7 +264,7 @@ export function generateMockData(sessionData?: {
   // Per-car speed multipliers: 1-3% variation so gaps are realistic
   const carSpeedMultipliers = carLapDistPcts.map((pct, idx) => {
     if (pct < 0) return 0; // not on track
-    return 1 + (((idx * 7) % 7) - 3) / 100; // -3% to +3% variation
+    return 1 + ((idx % 7) - 3) / 100;
   });
 
   const sectorStarts = mockSessionInfo.SplitTimeInfo.Sectors.map(
@@ -312,6 +307,13 @@ export function generateMockData(sessionData?: {
   const rpmStep = 15; // RPM change per update
   const holdAtRedlineTicks = 15; // Hold for 1.5 seconds (15 ticks * 100ms)
   const CORNER_REFRESH_TICKS = 6;
+  const carCount = carLapDistPcts.length;
+  const raceOrder = carLapDistPcts.map((_, idx) => idx);
+  const raceGroup = new Uint8Array(carCount);
+  const raceKey = new Float64Array(carCount);
+  const classCounts = new Map<number, number>();
+  const byRaceOrder = (a: number, b: number) =>
+    raceGroup[a] - raceGroup[b] || raceKey[a] - raceKey[b];
   let cornerTelemetry: Record<string, TelemetryBag> = {};
   let cornerTick = 0;
 
@@ -344,8 +346,6 @@ export function generateMockData(sessionData?: {
       // Constants for simulation
       const FUEL_TANK_MAX = 60.0;
       const FUEL_PER_LAP = 2.2;
-      const LAP_DISTANCE_INC = 0.0007; // Increment per tick for ~24s lap at 60Hz (fast mock lap)
-      const SESSION_TIME_INC = 1 / 60; // Seconds per tick
 
       // Update Lap Distance — apply this sector's speed multiplier so
       // sector times vary by ±1% of baseline, changing each lap.
@@ -357,10 +357,8 @@ export function generateMockData(sessionData?: {
         LAP_DISTANCE_INC * playerSectorMultipliers[playerCurrentSectorIdx];
 
       if (mockState.lapDistPct >= 1.0) {
-        mockState.lastLapTime = Math.max(
-          60,
-          mockState.sessionTime - mockState.lapStartSessionTime
-        );
+        mockState.lastLapTime =
+          mockState.sessionTime - mockState.lapStartSessionTime;
         mockState.lapCompleted += 1;
         mockState.lapStartSessionTime = mockState.sessionTime;
         mockState.lapDistPct = 0.0;
@@ -382,12 +380,8 @@ export function generateMockData(sessionData?: {
         mockState.fuelLevel - fuelConsumedThisTick
       );
 
-      mockState.sessionTime += SESSION_TIME_INC;
+      mockState.sessionTime += 1 / MOCK_TICKS_PER_SEC;
 
-      // --- Fuel Calculator Mock Logic End ---
-
-      // Animate on-track cars; bump LapCompleted on wrap so live positions move.
-      const EST_LAP_SEC = 90;
       for (let i = 0; i < carLapDistPcts.length; i++) {
         if (carLapDistPcts[i] < 0) continue; // not on track
         if (i === playerCarIdx) {
@@ -406,41 +400,32 @@ export function generateMockData(sessionData?: {
         carEstTimes[i] = carLapDistPcts[i] * carEstLapSecs[i];
       }
 
-      // Overall / class order from race progress — drives Standings without
-      // needing useLivePosition, and F2 gaps for the tower.
-      const racing = carLapDistPcts
-        .map((pct, idx) => ({
-          idx,
-          progress:
-            pct < 0 ? Number.NEGATIVE_INFINITY : carLapCompleted[idx] + pct,
-        }))
-        .filter(
-          (entry) =>
-            entry.progress > Number.NEGATIVE_INFINITY &&
-            entry.idx !== paceCarIdx
-        )
-        .sort((a, b) => b.progress - a.progress);
-      const leaderProgress = racing[0]?.progress ?? 0;
-      const racingIdxs = new Set(racing.map((entry) => entry.idx));
-      const classified = [
-        ...racing.map((entry) => entry.idx),
-        ...carPositions
-          .map((position, idx) => ({ position, idx }))
-          .filter(({ position, idx }) => position > 0 && !racingIdxs.has(idx))
-          .sort((a, b) => a.position - b.position)
-          .map(({ idx }) => idx),
-      ];
-      const classCounts = new Map<number, number>();
-      classified.forEach((idx, place) => {
+      for (let idx = 0; idx < carCount; idx++) {
+        if (carLapDistPcts[idx] >= 0 && idx !== paceCarIdx) {
+          raceGroup[idx] = 0;
+          raceKey[idx] = -(carLapCompleted[idx] + carLapDistPcts[idx]);
+        } else if (carPositions[idx] > 0) {
+          raceGroup[idx] = 1;
+          raceKey[idx] = carPositions[idx];
+        } else {
+          raceGroup[idx] = 2;
+          raceKey[idx] = idx;
+        }
+      }
+      raceOrder.sort(byRaceOrder);
+      classCounts.clear();
+      const leaderKey = raceKey[raceOrder[0]];
+      for (let place = 0; place < carCount; place++) {
+        const idx = raceOrder[place];
+        if (raceGroup[idx] === 2) break;
         const classPosition = (classCounts.get(carClassIds[idx]) ?? 0) + 1;
         classCounts.set(carClassIds[idx], classPosition);
         carPositions[idx] = place + 1;
         carClassPositions[idx] = classPosition;
-      });
-      racing.forEach((entry, place) => {
-        carF2Times[entry.idx] =
-          place === 0 ? 0 : (leaderProgress - entry.progress) * EST_LAP_SEC;
-      });
+        if (raceGroup[idx] === 0) {
+          carF2Times[idx] = (raceKey[idx] - leaderKey) * carEstLapSecs[idx];
+        }
+      }
 
       const state = mockState;
 
@@ -643,8 +628,6 @@ export function generateMockData(sessionData?: {
           ...prevTelemetry.CarIdxP2P_Count,
           value: demoP2PCount,
         },
-        // Drive friction circle / steering meter — frozen JSON values
-        // left those widgets looking dead in demo mode.
         LatAccel: {
           ...prevTelemetry.LatAccel,
           value: [
@@ -669,15 +652,11 @@ export function generateMockData(sessionData?: {
         CarLeftRight: {
           ...prevTelemetry.CarLeftRight,
           value: [
-            // Cycle clear / left / right / both every ~3s
             ([1, 2, 3, 4, 1, 5, 6] as const)[
               Math.floor(state.sessionTime / 3) % 7
             ],
           ],
         },
-        // Tyre / brake / suspension / clock / car systems — frozen JSON
-        // left TyrePanel, BrakePressure, Suspension, TrackClock and
-        // CarSystems looking dead in demo mode.
         ...cornerTelemetry,
       } as unknown as Telemetry;
       prevTelemetry = t;

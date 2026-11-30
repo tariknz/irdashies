@@ -122,7 +122,6 @@ export const FuelHistory: React.FC<FuelCalculatorWidgetProps> = ({
     } as ConsumptionGraphData;
   }, [lapHistory, fuelHistoryType]);
 
-  // Stable `at` identities — changing deps would reset useDemoFrame's clock.
   const tableOpts = useRef({
     count: tableLapCount,
     sessionNum: currentSessionNum,
@@ -224,6 +223,7 @@ export const FuelHistory: React.FC<FuelCalculatorWidgetProps> = ({
     >
       <ConsumptionGraphWidget
         graphData={isDemoMode ? demoGraph : graphData}
+        preview={isDemoMode}
         consumptionGraphType={fuelHistoryType}
         fuelUnits={fuelUnits}
         showConsumptionGraph={true}

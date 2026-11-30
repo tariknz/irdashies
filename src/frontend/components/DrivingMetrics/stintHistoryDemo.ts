@@ -1,6 +1,5 @@
 import type { FuelLapData } from '@irdashies/types';
 
-/** Synthetic completed laps that group into a few advancing stints. */
 export const getDemoStintLaps = (elapsedSec = 0): FuelLapData[] => {
   const stintShift = Math.floor(elapsedSec / 20);
   const laps: FuelLapData[] = [];

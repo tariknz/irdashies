@@ -10,7 +10,6 @@ import {
   useDemoFrame,
 } from '@irdashies/context';
 
-/** Visible for 5s, hidden for 3s so the cover can be placed in demo mode. */
 const getDemoGarageVisible = (elapsedSec = 0): boolean => elapsedSec % 8 < 5;
 
 const EMPTY_GARAGE_STATE: readonly [boolean, boolean, boolean] = [

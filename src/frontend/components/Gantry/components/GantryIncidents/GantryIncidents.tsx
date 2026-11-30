@@ -25,7 +25,16 @@ import { SessionSeparatorRow } from './SessionSeparatorRow';
 import { GantryPanel } from '../GantryPanel/GantryPanel';
 import { Tooltip } from '../Tooltip/Tooltip';
 import { useGantrySessionData } from '../../hooks/useGantrySessionData';
+import {
+  everySeconds,
+  steppedDemoFrame,
+} from '@irdashies/utils/steppedDemoFrame';
 import { getDemoIncidents } from './incidentsDemo';
+
+const getDemoIncidentsFrame = steppedDemoFrame(
+  everySeconds(1),
+  getDemoIncidents
+);
 
 const SETTINGS_HINT =
   'Thresholds live in Settings > Gantry > Incident Detection.';
@@ -102,7 +111,7 @@ export const GantryIncidents = memo(() => {
   const currentSessionNum = useTrackStateSelector(selectSessionNum) ?? null;
   const sessions = useGantrySessionData().sessions ?? NO_SESSIONS;
   const liveIncidents = useFilteredIncidents(currentSessionNum);
-  const demoIncidents = useDemoFrame(isDemoMode, getDemoIncidents);
+  const demoIncidents = useDemoFrame(isDemoMode, getDemoIncidentsFrame);
   const allIncidents =
     isDemoMode && demoIncidents ? demoIncidents : liveAllIncidents;
 

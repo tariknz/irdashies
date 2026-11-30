@@ -260,6 +260,8 @@ describe('FuelHistory table', () => {
     expect(
       screen.getByText(formatFuel(demoFuelData.avgAllGreenLaps, 'L'))
     ).toBeInTheDocument();
+    expect(screen.getByText('Preview')).toBeInTheDocument();
+    expect(screen.queryByText('TRACKING...')).not.toBeInTheDocument();
     expect(useFuelStore.getState().lapHistory.size).toBe(0);
   });
 });

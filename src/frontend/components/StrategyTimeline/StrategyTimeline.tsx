@@ -15,6 +15,10 @@ import {
   progressNotice,
 } from '@irdashies/domain';
 import type { StrategyTimelineConfig } from '@irdashies/types';
+import {
+  everySeconds,
+  steppedDemoFrame,
+} from '@irdashies/utils/steppedDemoFrame';
 import { StintRow } from './components/StintRow';
 import { TimelineStrip } from './components/TimelineStrip';
 import {
@@ -30,6 +34,10 @@ export type StrategyTimelineProps = Partial<StrategyTimelineConfig> & {
 };
 
 const DEMO_USER_ID = DEMO_DRIVER_IDS[1];
+const getDemoSnapshot = steppedDemoFrame(
+  everySeconds(1),
+  getDemoStrategyTimelineSnapshot
+);
 
 export const StrategyTimeline = ({
   background,
@@ -42,10 +50,7 @@ export const StrategyTimeline = ({
   const liveSnapshot = useRacePlanProgressSnapshot();
   const livePlan = useRacePlanState();
   const liveUserId = useDriverUserId();
-  const demoSnapshot = useDemoFrame(
-    isDemoMode,
-    getDemoStrategyTimelineSnapshot
-  );
+  const demoSnapshot = useDemoFrame(isDemoMode, getDemoSnapshot);
   const snapshot = isDemoMode ? demoSnapshot : liveSnapshot;
   const planState = isDemoMode ? demoRacePlanState : livePlan;
   const userId = isDemoMode ? DEMO_USER_ID : liveUserId;

@@ -81,12 +81,17 @@ interface Popup {
 const useWeatherPopup = (
   sample: WeatherSample | undefined,
   intervalMinutes: number,
-  showSeconds: number
+  showSeconds: number,
+  paused = false
 ) => {
   const [popup, setPopup] = useState<Popup | null>(null);
   // Conditions as viewers last saw them; slow drifts add up against this.
   const seen = useRef<WeatherSample | undefined>(undefined);
   const latest = useRef(sample);
+
+  useEffect(() => {
+    seen.current = undefined;
+  }, [paused]);
 
   useEffect(() => {
     latest.current = sample;
@@ -190,9 +195,10 @@ export const WeatherCard = ({
   const metric = live.metric;
   const rubber = useTrackRubberedState();
   const popup = useWeatherPopup(
-    live.sample ?? undefined,
+    isDemoMode ? undefined : (live.sample ?? undefined),
     intervalMinutes,
-    showSeconds
+    showSeconds,
+    isDemoMode
   );
   const demoPopup = isDemoMode
     ? { headline: 'Conditions', id: Math.floor((sample?.wetness ?? 0) + 1) }

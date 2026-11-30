@@ -32,3 +32,12 @@ describe('animated race-plan demos', () => {
     expect(snapshot.stints.some((stint) => stint.rebuilt)).toBe(true);
   });
 });
+
+describe('demo plan drift', () => {
+  it('stays within a fixed range however long the demo runs', () => {
+    for (let elapsedSec = 0; elapsedSec <= 7200; elapsedSec += 7) {
+      const drift = getDemoRacePlanSnapshot(elapsedSec).driftSec ?? 0;
+      expect(Math.abs(drift)).toBeLessThanOrEqual(130);
+    }
+  });
+});

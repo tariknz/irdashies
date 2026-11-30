@@ -100,11 +100,6 @@ export const useRaceControlStore = create<RaceControlState>((set, get) => ({
 export const currentHydrationEpoch = () =>
   useRaceControlStore.getState().hydrationEpoch;
 
-/**
- * Incidents that pass the type, driver and session filters. The caller passes
- * the live session number so "current session" resolves without this store
- * reading telemetry.
- */
 export const filterIncidents = (
   incidents: readonly Incident[],
   filters: {
@@ -120,6 +115,11 @@ export const filterIncidents = (
       (sessionNum === null || i.sessionNum === sessionNum)
   );
 
+/**
+ * Incidents that pass the type, driver and session filters. The caller passes
+ * the live session number so "current session" resolves without this store
+ * reading telemetry.
+ */
 export const useFilteredIncidents = (currentSessionNum: number | null = null) =>
   useStoreWithEqualityFn(
     useRaceControlStore,

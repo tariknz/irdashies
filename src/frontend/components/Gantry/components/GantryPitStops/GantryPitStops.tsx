@@ -13,11 +13,14 @@ import { Tooltip } from '../Tooltip/Tooltip';
 import { LiveSeconds, PitTimersPaused } from './LiveSeconds';
 import { PitStopLog, type PitStopReplay } from './PitStopLog';
 import { PitTeamTable } from './PitTeamTable';
-import { demoPitStopFrame } from './pitStopsDemo';
+import { steppedDemoFrame } from '@irdashies/utils/steppedDemoFrame';
+import { demoPitStopFrame, demoPitStopPhaseStart } from './pitStopsDemo';
 import { usePitStopData, type PitStopData } from './usePitStopData';
 
-const getDemoPitStopFrame = (elapsedSec = 0): PitStopData =>
-  demoPitStopFrame(elapsedSec, performance.now());
+const getDemoPitStopFrame = steppedDemoFrame(
+  demoPitStopPhaseStart,
+  (elapsedSec): PitStopData => demoPitStopFrame(elapsedSec, performance.now())
+);
 
 export type PitStopsMode = 'stops' | 'teams';
 /** A class id, or every class. */

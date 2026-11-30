@@ -106,8 +106,6 @@ export const LapTrace = (props: LapTraceProps) => {
 
   const referenceLap = useLapTraceStore((s) => s.referenceLap);
 
-  // Demo has no stored best. The recorder's initialize() clears referenceLap,
-  // so re-seed whenever demo is on and the reference is missing.
   useEffect(() => {
     if (!isDemoMode) return;
     let seededReference: ReturnType<typeof hydrateLapTrace> | null = null;

@@ -31,6 +31,5 @@ const DEMO_WEATHER: WeatherSample[] = [
   },
 ];
 
-/** Cycles dry → wet every ~6s for the Broadcast Weather card. */
 export const getDemoWeatherSample = (elapsedSec = 0): WeatherSample =>
   DEMO_WEATHER[Math.floor(elapsedSec / 6) % DEMO_WEATHER.length];

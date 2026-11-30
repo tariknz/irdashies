@@ -15,6 +15,7 @@ interface ConsumptionGraphWidgetProps {
   consumptionGraphType: 'line' | 'histogram';
   fuelUnits: 'L' | 'gal';
   showConsumptionGraph: boolean;
+  preview?: boolean;
   editMode?: boolean;
   manualTarget?: number;
   height?: number;
@@ -28,6 +29,7 @@ export const ConsumptionGraphWidget = ({
   consumptionGraphType,
   fuelUnits,
   showConsumptionGraph,
+  preview = false,
   manualTarget,
   height,
   labelFontSize,
@@ -79,6 +81,14 @@ export const ConsumptionGraphWidget = ({
             style={{ fontSize: axisLabelSize }}
           >
             TRACKING...
+          </span>
+        )}
+        {!isDummy && preview && (
+          <span
+            className="text-amber-400 font-bold"
+            style={{ fontSize: axisLabelSize }}
+          >
+            Preview
           </span>
         )}
       </div>
