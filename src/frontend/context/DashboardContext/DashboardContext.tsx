@@ -27,6 +27,7 @@ interface DashboardContextProps {
   editMode: boolean;
   currentDashboard: DashboardLayout | undefined;
   currentProfile: DashboardProfile | null;
+  dashboardProfileId?: string;
   profiles: DashboardProfile[];
   onDashboardUpdated?: (
     update: DashboardUpdate,
@@ -78,52 +79,38 @@ export const DashboardProvider: React.FC<{
   );
   const [profiles, setProfiles] = useState<DashboardProfile[]>([]);
 
-  // Store the initial profileId from URL to always use it
-  const initialProfileIdRef = React.useRef(profileId);
+  const profileRequest = React.useRef<symbol>(undefined);
+  const loadProfiles = React.useCallback(async () => {
+    const request = Symbol();
+    profileRequest.current = request;
+    const allProfiles = await bridge.listProfiles();
+    if (request !== profileRequest.current) return;
 
-  const loadProfiles = React.useCallback(
-    async (specificProfileId?: string) => {
-      const allProfiles = await bridge.listProfiles();
+    const timestamp = new Date().toISOString();
+    const profile = profileId
+      ? (allProfiles.find((candidate) => candidate.id === profileId) ?? {
+          id: profileId,
+          name: profileId,
+          createdAt: timestamp,
+          lastModified: timestamp,
+        })
+      : await bridge.getCurrentProfile();
+
+    if (request === profileRequest.current) {
       setProfiles(allProfiles);
-
-      // Always use the initial profileId from URL if it was provided
-      const profileIdToUse = specificProfileId || initialProfileIdRef.current;
-
-      // If a specific profile ID is provided, use that; otherwise get current profile
-      let profileToLoad: DashboardProfile | null;
-      if (profileIdToUse) {
-        profileToLoad =
-          allProfiles.find((p) => p.id === profileIdToUse) || null;
-        if (!profileToLoad) {
-          // For browser views with a specific profileId, create a minimal profile object
-          // The profile exists, but might not be in the active list
-          if (initialProfileIdRef.current === profileIdToUse) {
-            profileToLoad = {
-              id: profileIdToUse,
-              name: profileIdToUse, // Use ID as name until we can fetch the real name
-              createdAt: new Date().toISOString(),
-              lastModified: new Date().toISOString(),
-            };
-          } else {
-            // This is a different profile, fall back to current
-            profileToLoad = await bridge.getCurrentProfile();
-          }
-        }
-      } else {
-        profileToLoad = await bridge.getCurrentProfile();
-      }
-
-      // Deep clone to ensure React detects nested changes
-      setCurrentProfile(
-        profileToLoad ? JSON.parse(JSON.stringify(profileToLoad)) : null
-      );
-    },
-    [bridge]
-  );
+      setCurrentProfile(profile);
+    }
+  }, [bridge, profileId]);
 
   useEffect(() => {
+    let disposed = false;
+    const previousDashboard = latestDashboard.current;
+    const canApplyInitialDashboard = () =>
+      !disposed && latestDashboard.current === previousDashboard;
+
     const unsubDashboard = bridge.dashboardUpdated(
       (updatedDashboard, updatedProfileId, saveId) => {
+        if (disposed) return;
         const source = saveSource.current;
         if (
           source &&
@@ -136,16 +123,7 @@ export const DashboardProvider: React.FC<{
           return;
         }
 
-        const contextProfileId = initialProfileIdRef.current;
-
-        // If this context is for a specific profile (i.e., a browser view)
-        if (contextProfileId) {
-          // Only accept updates that are specifically for our profile
-          if (updatedProfileId === contextProfileId) {
-            setDashboard(updatedDashboard, updatedProfileId);
-          }
-        } else {
-          // Otherwise, this is the main Electron app context, so we should accept any update
+        if (!profileId || updatedProfileId === profileId) {
           setDashboard(updatedDashboard, updatedProfileId);
         }
 
@@ -156,19 +134,19 @@ export const DashboardProvider: React.FC<{
       }
     );
 
-    // Initial load logic
     if (profileId && bridge.getDashboardForProfile) {
       bridge
         .getDashboardForProfile(profileId)
         .then((dashboard) => {
+          if (!canApplyInitialDashboard()) return;
           if (dashboard) {
             setDashboard(dashboard, profileId);
           } else {
-            // Fallback for safety, should not be hit in normal operation
             bridge.reloadDashboard();
           }
         })
         .catch((error) => {
+          if (!canApplyInitialDashboard()) return;
           logger.error(
             'Error loading dashboard for profile:',
             profileId,
@@ -184,7 +162,9 @@ export const DashboardProvider: React.FC<{
     const unsubEditMode = bridge.onEditModeToggled((editMode) =>
       setEditMode(editMode)
     );
-    bridge.getAppVersion?.().then((version) => setVersion(version));
+    bridge.getAppVersion?.().then((version) => {
+      if (!disposed) setVersion(version);
+    });
     // Toggling demo mode can rebuild the overlay windows after the change
     // was announced, so a new window asks for the current state; an event
     // that lands first is newer than the answer and wins.
@@ -194,64 +174,63 @@ export const DashboardProvider: React.FC<{
       setIsDemoMode(demoMode);
     });
     bridge.getIsDemoMode?.().then((demoMode) => {
-      if (!demoModeHeard) setIsDemoMode(demoMode);
+      if (!disposed && !demoModeHeard) setIsDemoMode(demoMode);
     });
     const unsubContainerBounds = bridge.onContainerBoundsInfo?.((info) => {
       setContainerBoundsInfo(info);
     });
 
-    // Cleanup
     return () => {
+      disposed = true;
       if (unsubDashboard) unsubDashboard();
       if (unsubEditMode) unsubEditMode();
       if (unsubDemoMode) unsubDemoMode();
       if (unsubContainerBounds) unsubContainerBounds();
-      bridge.stop();
     };
   }, [bridge, profileId, loadProfiles, setDashboard]);
 
-  // Load profiles after mount to avoid cascading renders
   useEffect(() => {
-    // Use setTimeout for all cases to avoid cascading renders
-    // For browser views, use immediate tick (0ms), for main app use deferred
-    const timeoutId = setTimeout(() => {
-      loadProfiles(profileId);
-    }, 0);
+    void loadProfiles().catch((error) =>
+      logger.error('Failed to load profiles:', error)
+    );
+    return () => {
+      profileRequest.current = undefined;
+    };
+  }, [loadProfiles]);
 
-    return () => clearTimeout(timeoutId);
-  }, [loadProfiles, profileId]);
-
-  const saveDashboard = (
-    update: DashboardUpdate,
-    options?: SaveDashboardOptions
-  ) => {
-    const latest = latestDashboard.current;
-    const renderedProfileId = dashboardState?.profileId ?? currentProfile?.id;
-    const targetProfileId = options?.profileId ?? renderedProfileId;
-    if (
-      (pendingProfile.current && pendingProfile.current !== targetProfileId) ||
-      (latest?.profileId && latest.profileId !== targetProfileId)
-    ) {
-      return;
-    }
-    let dashboard: DashboardLayout;
-    if (typeof update === 'function') {
-      if (!latest) return;
-      dashboard = update(latest.dashboard);
-      if (dashboard === latest.dashboard) return;
-    } else {
-      dashboard = update;
-    }
-    const source =
-      (saveSource.current ??= `${crypto.getRandomValues(new Uint32Array(4)).join('-')}:`);
-    const saveId = `${source}${++saveSequence.current}`;
-    setDashboard(dashboard, targetProfileId);
-    bridge.saveDashboard(dashboard, {
-      ...options,
-      profileId: targetProfileId,
-      saveId,
-    });
-  };
+  const dashboardProfileId =
+    profileId ?? dashboardState?.profileId ?? currentProfile?.id;
+  const saveDashboard = React.useCallback(
+    (update: DashboardUpdate, options?: SaveDashboardOptions) => {
+      const latest = latestDashboard.current;
+      const targetProfileId = options?.profileId ?? dashboardProfileId;
+      if (
+        (pendingProfile.current &&
+          pendingProfile.current !== targetProfileId) ||
+        (latest?.profileId && latest.profileId !== targetProfileId)
+      ) {
+        return;
+      }
+      let dashboard: DashboardLayout;
+      if (typeof update === 'function') {
+        if (!latest) return;
+        dashboard = update(latest.dashboard);
+        if (dashboard === latest.dashboard) return;
+      } else {
+        dashboard = update;
+      }
+      const source =
+        (saveSource.current ??= `${crypto.getRandomValues(new Uint32Array(4)).join('-')}:`);
+      const saveId = `${source}${++saveSequence.current}`;
+      setDashboard(dashboard, targetProfileId);
+      bridge.saveDashboard(dashboard, {
+        ...options,
+        profileId: targetProfileId,
+        saveId,
+      });
+    },
+    [bridge, dashboardProfileId, setDashboard]
+  );
 
   const resetDashboard = async (resetEverything: boolean) => {
     const result = await bridge.resetDashboard(resetEverything);
@@ -313,14 +292,9 @@ export const DashboardProvider: React.FC<{
     }
   };
 
-  const refreshProfiles = async () => {
-    await loadProfiles();
-  };
-
   const toggleDemoMode = () => {
     const newDemoMode = !isDemoMode;
     setIsDemoMode(newDemoMode);
-    // Notify the bridge about demo mode change
     bridge.toggleDemoMode?.(newDemoMode);
   };
 
@@ -328,7 +302,11 @@ export const DashboardProvider: React.FC<{
     <DashboardContext.Provider
       value={{
         editMode: editMode,
-        currentDashboard: dashboardState?.dashboard,
+        currentDashboard:
+          !profileId || dashboardState?.profileId === profileId
+            ? dashboardState?.dashboard
+            : undefined,
+        dashboardProfileId,
         currentProfile,
         profiles,
         onDashboardUpdated: saveDashboard,
@@ -338,7 +316,7 @@ export const DashboardProvider: React.FC<{
         deleteProfile,
         renameProfile,
         switchProfile,
-        refreshProfiles,
+        refreshProfiles: loadProfiles,
         bridge,
         version,
         isDemoMode,

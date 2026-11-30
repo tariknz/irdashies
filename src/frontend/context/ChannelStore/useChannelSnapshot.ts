@@ -16,6 +16,8 @@ import {
 } from './ChannelSnapshotStore';
 import { useWidgetChannelRate } from '../../widgetRuntime';
 
+const emptyBridge: ChannelBridge = { subscribe: () => () => undefined };
+
 export interface ChannelSelectorOptions<Selected> {
   rateHz?: number;
   bridge?: ChannelBridge;
@@ -30,7 +32,7 @@ export const useChannelSelector = <K extends ChannelName, Selected>(
 ): Selected | undefined => {
   const configuredRateHz = useWidgetChannelRate(channel);
   const effectiveRateHz = options.rateHz ?? configuredRateHz;
-  const effectiveBridge = options.bridge ?? window.channelBridge;
+  const effectiveBridge = options.bridge ?? window.channelBridge ?? emptyBridge;
   const enabled = options.enabled ?? true;
   const equality = options.equality ?? Object.is;
   const store = useMemo(
@@ -56,7 +58,7 @@ export const useChannelListener = <K extends ChannelName, Selected>(
 ): void => {
   const configuredRateHz = useWidgetChannelRate(channel);
   const effectiveRateHz = options.rateHz ?? configuredRateHz;
-  const effectiveBridge = options.bridge ?? window.channelBridge;
+  const effectiveBridge = options.bridge ?? window.channelBridge ?? emptyBridge;
   const enabled = options.enabled ?? true;
   const select = useEffectEvent(selector);
   const isEqual = useEffectEvent(options.equality ?? Object.is);

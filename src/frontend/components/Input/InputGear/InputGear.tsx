@@ -64,7 +64,6 @@ export const InputGear = memo(
           </div>
           {settings.swapSpeedUnit ? (
             <>
-              {/* Swapped: unit on top (same size as default unit), speed on bottom (same size as default speed) */}
               {settings.showspeed && settings.showspeedunit && (
                 <div
                   className="text-gray-400 leading-none"
@@ -88,7 +87,6 @@ export const InputGear = memo(
             </>
           ) : (
             <>
-              {/* Default: speed on top, unit on bottom */}
               {settings.showspeed && (
                 <div
                   className="text-gray-200 leading-none"

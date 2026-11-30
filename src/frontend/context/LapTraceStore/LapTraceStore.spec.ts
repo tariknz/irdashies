@@ -1,3 +1,4 @@
+import { importedLapSlots } from '@irdashies/utils/lapTrace/importedLapSlots';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 vi.mock('@irdashies/utils/logger', () => ({
@@ -5,18 +6,7 @@ vi.mock('@irdashies/utils/logger', () => ({
 }));
 
 import type { LapTraceSampleSnapshot } from '@irdashies/types';
-import {
-  GARAGE61_NOT_IMPORTED_MESSAGE,
-  useLapTraceStore,
-} from './LapTraceStore';
-import {
-  GARAGE61_IMPORT_CAR_PATH,
-  GARAGE61_IMPORT_TRACK_ID,
-} from '@irdashies/utils/lapTrace/garage61CsvImport';
-import {
-  IBT_IMPORT_CAR_PATH,
-  IBT_IMPORT_TRACK_ID,
-} from '@irdashies/utils/lapTrace/ibtLapImport';
+import { useLapTraceStore } from './LapTraceStore';
 import {
   sampleGarage61Csv,
   sampleGarage61FileName,
@@ -1307,8 +1297,8 @@ describe('LapTraceStore import failures', () => {
     // rescaled onto whatever track is loaded and read as the file that just
     // failed, drawn wrong.
     expect(bridge.clearLapTrace).toHaveBeenCalledWith(
-      IBT_IMPORT_TRACK_ID,
-      IBT_IMPORT_CAR_PATH,
+      importedLapSlots.manual.trackId,
+      importedLapSlots.manual.carPath,
       'manual'
     );
     expect(useLapTraceStore.getState().referenceLap).toBeNull();
@@ -1325,8 +1315,8 @@ describe('LapTraceStore import failures', () => {
     await useLapTraceStore.getState().importGarage61Lap(bridge);
 
     expect(bridge.clearLapTrace).toHaveBeenCalledWith(
-      GARAGE61_IMPORT_TRACK_ID,
-      GARAGE61_IMPORT_CAR_PATH,
+      importedLapSlots.garage61.trackId,
+      importedLapSlots.garage61.carPath,
       'garage61'
     );
     expect(useLapTraceStore.getState().referenceLap).toBeNull();
@@ -1477,8 +1467,8 @@ describe('LapTraceStore.setReferenceFromSource', () => {
       .setReferenceFromSource(bridge, 'garage61');
 
     expect(bridge.getLapTrace).toHaveBeenCalledWith(
-      GARAGE61_IMPORT_TRACK_ID,
-      GARAGE61_IMPORT_CAR_PATH,
+      importedLapSlots.garage61.trackId,
+      importedLapSlots.garage61.carPath,
       'garage61'
     );
     expect(useLapTraceStore.getState().referenceLap?.source.label).toBe(
@@ -1509,7 +1499,7 @@ describe('LapTraceStore.setReferenceFromSource', () => {
 
     const state = useLapTraceStore.getState();
     expect(state.referenceLap).toBeNull();
-    expect(state.referenceError).toBe(GARAGE61_NOT_IMPORTED_MESSAGE);
+    expect(state.referenceError).toBe(importedLapSlots.garage61.missingMessage);
   });
 });
 
@@ -1614,7 +1604,7 @@ describe('LapTraceStore stale async results', () => {
     const state = useLapTraceStore.getState();
     expect(state.referenceSource).toBe('garage61');
     expect(state.referenceLap).toBeNull();
-    expect(state.referenceError).toBe(GARAGE61_NOT_IMPORTED_MESSAGE);
+    expect(state.referenceError).toBe(importedLapSlots.garage61.missingMessage);
   });
 });
 
@@ -1641,8 +1631,8 @@ describe('LapTraceStore.importGarage61Lap', () => {
       track: 'Test Track (Full)',
     });
     expect(bridge.saveLapTrace).toHaveBeenCalledWith(
-      GARAGE61_IMPORT_TRACK_ID,
-      GARAGE61_IMPORT_CAR_PATH,
+      importedLapSlots.garage61.trackId,
+      importedLapSlots.garage61.carPath,
       'garage61',
       expect.objectContaining({
         schemaVersion: 2,
@@ -1677,9 +1667,9 @@ describe('LapTraceStore.importGarage61Lap', () => {
       fileName: sampleGarage61FileName,
       csvText: sampleGarage61Csv,
     });
-    useLapTraceStore.setState({
-      referenceError: GARAGE61_NOT_IMPORTED_MESSAGE,
-    });
+    await useLapTraceStore
+      .getState()
+      .setReferenceFromSource(bridge, 'garage61');
 
     await useLapTraceStore.getState().importGarage61Lap(bridge);
 
@@ -1791,8 +1781,8 @@ describe('LapTraceStore.importIbtLap', () => {
     // picked is the one on screen wherever they happen to be.
     expect(result).toMatchObject({ ok: true, fileName: 'other-track.ibt' });
     expect(bridge.saveLapTrace).toHaveBeenLastCalledWith(
-      IBT_IMPORT_TRACK_ID,
-      IBT_IMPORT_CAR_PATH,
+      importedLapSlots.manual.trackId,
+      importedLapSlots.manual.carPath,
       'manual',
       expect.anything()
     );

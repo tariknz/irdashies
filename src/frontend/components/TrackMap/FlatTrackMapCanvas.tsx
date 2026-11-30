@@ -1,7 +1,8 @@
 import { useCanvasCleanup } from '@irdashies/domain/canvas/useCanvasCleanup';
 import { useWidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { TrackDriver, TrackDrawing } from './TrackCanvas';
+import type { TrackDriver } from './TrackCanvas';
+import type { TrackDrawing } from '@irdashies/domain/track';
 import { getColor, getTailwindStyle } from '@irdashies/utils/colors';
 import { useCarIdxOffTrack } from '@irdashies/context';
 import { progressToFlatX, useProgressAnimation } from './useProgressAnimation';
@@ -115,7 +116,6 @@ export const FlatTrackMapCanvas = ({
       setCanvasSize({ width, height });
     };
 
-    // Initial resize
     resize();
 
     const handleResize = () => {
@@ -214,7 +214,6 @@ export const FlatTrackMapCanvas = ({
     ctx.lineWidth = 1;
     ctx.strokeRect(flagX, flagY, flagSize * 2, flagSize * 2);
 
-    // Draw drivers
     // Apply scale factor to match curved track map proportions
     for (const orderedDriver of orderedDrivers) {
       const { driver, isPlayer, classPosition, interpolationIndex } =

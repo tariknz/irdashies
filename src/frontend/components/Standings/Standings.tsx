@@ -240,7 +240,6 @@ export const Standings = () => {
     settings?.driverStandings?.topDriverDivider ?? 'none';
   const numTopDrivers = settings?.driverStandings?.numTopDrivers ?? 0;
 
-  // Check if this is a team racing session
   const isTeamRacing = useHeld(useWeekendInfoTeamRacing(), isUnset);
   const trackLimitsMax = useTrackLimitsMax();
 
@@ -284,7 +283,6 @@ export const Standings = () => {
     ]
   );
 
-  // Determine table border spacing based on compact mode
   const isCompact =
     generalSettings?.compactMode === 'compact' ||
     generalSettings?.compactMode === 'ultra';
@@ -294,7 +292,6 @@ export const Standings = () => {
 
   if (!isSessionVisible) return <></>;
 
-  // Show only when on track setting
   if (settings?.showOnlyWhenOnTrack && !isDriving) {
     return <></>;
   }
@@ -507,6 +504,7 @@ export const Standings = () => {
                           config={settings}
                           highlightColor={highlightColor}
                           dnf={result.dnf}
+                          pitRequested={result.pitRequested}
                           repair={result.repair}
                           penalty={result.penalty}
                           slowdown={result.slowdown}

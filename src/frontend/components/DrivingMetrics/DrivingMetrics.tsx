@@ -11,6 +11,7 @@ import {
   useTrackLength,
   useTrackStateSelector,
   trackStateSelectors,
+  useDemoFrame,
 } from '@irdashies/context';
 import type {
   CarConditionSnapshot,
@@ -24,6 +25,16 @@ import type {
 } from '@irdashies/types';
 import { formatTime } from '@irdashies/utils/time';
 import { groupStints, integrateDistance, mapGForce } from './logic';
+import {
+  everySeconds,
+  steppedDemoFrame,
+} from '@irdashies/utils/steppedDemoFrame';
+import { getDemoStintLaps } from './stintHistoryDemo';
+
+const getDemoStintLapsFrame = steppedDemoFrame(
+  everySeconds(1),
+  getDemoStintLaps
+);
 
 const emptyVisibility = {
   race: true,
@@ -70,14 +81,16 @@ function MetricFrame({
 }
 
 export function StintHistory() {
+  const { isDemoMode } = useDashboard();
   const config = useSettings('stinthistory') as StintHistoryConfig | undefined;
   const fuel = useFuelProjectionSnapshot();
+  const demoLaps = useDemoFrame(isDemoMode, getDemoStintLapsFrame);
   const stints = useMemo(
     () =>
-      groupStints(fuel?.completedLaps ?? []).slice(
-        -Math.max(1, config?.maxStints ?? 3)
-      ),
-    [config?.maxStints, fuel?.completedLaps]
+      groupStints(
+        isDemoMode ? (demoLaps ?? []) : (fuel?.completedLaps ?? [])
+      ).slice(-Math.max(1, config?.maxStints ?? 3)),
+    [config?.maxStints, demoLaps, fuel?.completedLaps, isDemoMode]
   );
   return (
     <MetricFrame config={config} title="Stint history">

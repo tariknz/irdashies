@@ -4,11 +4,7 @@ import { widgetItems } from '../frontend/components/Settings/menuItems';
 import { SIMULATOR_IDS } from './simulators';
 import {
   DEFAULT_SIM_WIDGET_SUPPORT,
-  IRACING_DISABLED_WIDGETS,
-  LMU_DISABLED_WIDGETS,
-  LMU_SUPPORTED_WIDGETS,
   isWidgetDisabledForSim,
-  KNOWN_WIDGET_IDS,
   normalizeSimWidgetSupport,
   normalizeSimWidgetSupportVerbose,
   widgetDisabledMessage,
@@ -16,13 +12,6 @@ import {
   type SimWidgetSupportConfig,
 } from './simWidgetSupport';
 
-/**
- * A config that actually disables something.
- *
- * The shipped defaults disable nothing for any simulator, so they cannot
- * demonstrate the lookup -- these specs are about the function, not about
- * which widgets happen to be listed today.
- */
 const configured: SimWidgetSupportConfig = {
   message: DEFAULT_SIM_WIDGET_SUPPORT.message,
   disabledWidgets: { iracing: [], lmu: ['blindspotmonitor'] },
@@ -35,27 +24,11 @@ const allDefaultIds = SIMULATOR_IDS.flatMap(
 );
 
 describe('per-simulator widget support', () => {
-  it('names only widgets that actually exist', () => {
-    // A typo here would silently disable nothing at all, which is the one
-    // failure mode of a hand-maintained list of ids. This is also what stops
-    // the defaults naming a widget that only exists on another branch.
-    const known = new Set(Object.keys(WIDGET_MAP));
-    expect(allDefaultIds.filter((id) => !known.has(id))).toEqual([]);
-  });
-
   it('names only widgets the settings menu can grey out', () => {
     const inMenu = new Set(
       widgetItems.map((item) => item.widgetType).filter(Boolean)
     );
     expect(allDefaultIds.filter((id) => !inMenu.has(id))).toEqual([]);
-  });
-
-  it('covers every known simulator', () => {
-    // A sim id with no entry would throw on lookup rather than simply
-    // disabling nothing.
-    SIMULATOR_IDS.forEach((simulator) => {
-      expect(Array.isArray(config.disabledWidgets[simulator])).toBe(true);
-    });
   });
 
   it('disables a widget only under the sim that lists it', () => {
@@ -71,35 +44,35 @@ describe('per-simulator widget support', () => {
     );
   });
 
-  it('hides the LMU-only widgets under iRacing', () => {
-    expect(config.disabledWidgets.iracing).toEqual([
-      ...IRACING_DISABLED_WIDGETS,
-    ]);
-    IRACING_DISABLED_WIDGETS.forEach((id) => {
-      expect(isWidgetDisabledForSim(config, id, 'iracing')).toBe(true);
-      expect(isWidgetDisabledForSim(config, id, 'lmu')).toBe(false);
+  it('preserves the shipped simulator compatibility defaults', () => {
+    expect(config.disabledWidgets).toEqual({
+      iracing: [
+        'brakepressure',
+        'cruiseodometer',
+        'damage',
+        'frictioncircle',
+        'steeringmeter',
+        'stinthistory',
+        'suspensionposition',
+        'tyrepanel',
+      ],
+      lmu: [
+        'blindspotmonitor',
+        'brakepressure',
+        'cruiseodometer',
+        'steeringmeter',
+        'stinthistory',
+        'stintplan',
+        'strategytimeline',
+        'trackclock',
+        'wind',
+      ],
     });
-    expect(isWidgetDisabledForSim(config, 'standings', 'iracing')).toBe(false);
   });
 
-  it('hides everything under LMU that is not on its supported list', () => {
-    expect(config.disabledWidgets.lmu).toEqual([...LMU_DISABLED_WIDGETS]);
-    LMU_SUPPORTED_WIDGETS.forEach((id) => {
-      expect(isWidgetDisabledForSim(config, id, 'lmu')).toBe(false);
-    });
-    LMU_DISABLED_WIDGETS.forEach((id) => {
-      expect(isWidgetDisabledForSim(config, id, 'lmu')).toBe(true);
-    });
-  });
-
-  it('accounts for every widget in the build under LMU', () => {
-    // The guard that makes two hand-kept lists safe. A widget added to the app
-    // and to neither list would quietly appear under LMU unverified; one added
-    // to both would be hidden while claiming to be supported.
-    const all = Object.keys(WIDGET_MAP).sort();
-    const listed = [...LMU_SUPPORTED_WIDGETS, ...LMU_DISABLED_WIDGETS].sort();
-
-    expect(listed).toEqual(all);
+  it('keeps Damage for LMU only, as iRacing reports no panel damage', () => {
+    expect(isWidgetDisabledForSim(config, 'damage', 'iracing')).toBe(true);
+    expect(isWidgetDisabledForSim(config, 'damage', 'lmu')).toBe(false);
   });
 
   it('disables nothing while no simulator is known', () => {
@@ -130,8 +103,6 @@ describe('per-simulator widget support', () => {
   });
 
   it('uses whatever the file says, not the defaults', () => {
-    // The point of the JSON: an edited file changes behaviour without a
-    // rebuild, including for widgets the defaults never mention.
     const edited = normalizeSimWidgetSupport({
       message: 'Nope',
       disabledWidgets: { iracing: ['standings'], lmu: [] },
@@ -144,8 +115,6 @@ describe('per-simulator widget support', () => {
   });
 
   it('repairs a hand-edited file rather than crashing on it', () => {
-    // Someone editing JSON by hand will eventually delete a key or leave a
-    // stray value; none of that may take the app down.
     expect(normalizeSimWidgetSupport(undefined)).toEqual(
       DEFAULT_SIM_WIDGET_SUPPORT
     );
@@ -156,14 +125,12 @@ describe('per-simulator widget support', () => {
     const partial = normalizeSimWidgetSupport({
       disabledWidgets: { iracing: ['standings', 42, null] },
     });
-    // Missing sim falls back to defaults; non-strings are dropped.
     expect(partial.disabledWidgets.iracing).toEqual(['standings']);
     expect(partial.disabledWidgets.lmu).toEqual(
       DEFAULT_SIM_WIDGET_SUPPORT.disabledWidgets.lmu
     );
     expect(partial.message).toBe(DEFAULT_SIM_WIDGET_SUPPORT.message);
 
-    // An empty list is a deliberate "disable nothing", not a missing key.
     expect(
       normalizeSimWidgetSupport({ disabledWidgets: { iracing: [], lmu: [] } })
         .disabledWidgets.lmu
@@ -173,9 +140,12 @@ describe('per-simulator widget support', () => {
 
 describe('a hand-edited file with a mistake in it', () => {
   it('knows every widget in the build', () => {
-    expect([...KNOWN_WIDGET_IDS].sort()).toEqual(
-      Object.keys(WIDGET_MAP).sort()
-    );
+    const ids = Object.keys(WIDGET_MAP);
+    const { config, problems } = normalizeSimWidgetSupportVerbose({
+      disabledWidgets: { iracing: ids, lmu: [] },
+    });
+    expect(problems.unknownWidgets).toEqual([]);
+    expect(config.disabledWidgets.iracing).toEqual(ids);
   });
 
   it('drops an id no widget answers to, and says which', () => {
@@ -214,7 +184,6 @@ describe('a hand-edited file with a mistake in it', () => {
   });
 
   it('still disables nothing for an empty list', () => {
-    // An empty list is a deliberate choice, not a mistake.
     const { config, problems } = normalizeSimWidgetSupportVerbose({
       disabledWidgets: { iracing: [], lmu: [] },
     });

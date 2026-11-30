@@ -19,9 +19,17 @@ const trackState = vi.hoisted(() => ({
 }));
 
 const feed = vi.hoisted(() => ({
+  isDemoMode: false,
+  activeTypes: undefined as Set<string> | undefined,
   incidents: [] as Incident[],
   filtered: [] as Incident[],
   sessionFilter: 'all' as IncidentSessionFilter,
+  driverFilter: null as number | null,
+  driverFilterDemo: false,
+  setDriverFilter: (() => undefined) as (
+    carIdx: number | null,
+    demo?: boolean
+  ) => void,
   setSessionFilter: (() => undefined) as (f: IncidentSessionFilter) => void,
   sessions: undefined as
     | { SessionNum: number; SessionName: string; SessionType: string }[]
@@ -41,13 +49,23 @@ const sessionStore = vi.hoisted(() => {
   };
 });
 
-vi.mock('@irdashies/context', () => ({
+vi.mock('@irdashies/context', async () => ({
+  filterIncidents: (
+    await vi.importActual<
+      typeof import('../../../../context/RaceControlStore/RaceControlStore')
+    >('../../../../context/RaceControlStore/RaceControlStore')
+  ).filterIncidents,
+  useDashboard: () => ({ isDemoMode: feed.isDemoMode }),
+  useDemoFrame: <T,>(enabled: boolean, at: (elapsedSec: number) => T) =>
+    enabled ? at(0) : null,
   useRaceControlStore: (selector: (state: unknown) => unknown) =>
     selector({
-      activeTypeFilters: new Set(Object.values(IncidentType)),
+      activeTypeFilters:
+        feed.activeTypes ?? new Set(Object.values(IncidentType)),
       toggleTypeFilter: vi.fn(),
-      driverFilter: null,
-      setDriverFilter: vi.fn(),
+      driverFilter: feed.driverFilter,
+      driverFilterDemo: feed.driverFilterDemo,
+      setDriverFilter: feed.setDriverFilter,
       sessionFilter: feed.sessionFilter,
       setSessionFilter: feed.setSessionFilter,
       incidents: feed.incidents,
@@ -81,11 +99,20 @@ vi.mock('@irdashies/context', () => ({
     subSessionId: '',
   }),
   useArchivedLapHistory: () => null,
+  useSessionDrivers: () => undefined,
 }));
 
+vi.mock('@irdashies/domain/broadcast/useBroadcastExcludedCarIdxs', () => ({
+  useBroadcastExcludedCarIdxs: () => new Set<number>(),
+  useBroadcastExcludedCarsKey: () => '',
+}));
 vi.mock('@irdashies/domain/standings/useDriverStandings', () => {
   const none: unknown[] = [];
-  return { useDriverStandings: () => none };
+  const empty = { groups: none, excluded: none };
+  return {
+    useDriverStandings: () => none,
+    useDriverStandingsWithExcluded: () => empty,
+  };
 });
 
 vi.mock('@irdashies/domain/standings/useQualifyingGrid', () => ({
@@ -157,11 +184,16 @@ const headings = () =>
     .map((h) => h.textContent ?? '');
 
 beforeEach(() => {
+  feed.isDemoMode = false;
+  feed.activeTypes = undefined;
   trackState.snapshot = undefined;
   feed.incidents = [incident];
   feed.filtered = [incident];
   feed.sessionFilter = 'all';
   feed.setSessionFilter = vi.fn();
+  feed.driverFilter = null;
+  feed.driverFilterDemo = false;
+  feed.setDriverFilter = vi.fn();
   feed.sessions = undefined;
 });
 
@@ -192,6 +224,66 @@ describe('GantryIncidents replay state', () => {
     render(<GantryIncidents />);
 
     replayButtons().forEach((button) => expect(button.disabled).toBe(true));
+  });
+});
+
+describe('GantryIncidents demo feed', () => {
+  const feedRowsNaming = (name: RegExp) =>
+    screen
+      .queryAllByText(name)
+      .filter((element) => element.tagName !== 'OPTION');
+
+  it('shows the demo incidents the filters allow', () => {
+    feed.isDemoMode = true;
+    render(<GantryIncidents />);
+    expect(feedRowsNaming(/Grosjean/).length).toBeGreaterThan(0);
+  });
+
+  it('clears a driver picked in demo mode once demo mode is off', () => {
+    feed.driverFilter = 1;
+    feed.driverFilterDemo = true;
+    render(<GantryIncidents />);
+    expect(feed.setDriverFilter).toHaveBeenCalledWith(null);
+  });
+
+  it('clears a live driver pick when demo mode starts', () => {
+    feed.isDemoMode = true;
+    feed.driverFilter = 4;
+    render(<GantryIncidents />);
+    expect(feed.setDriverFilter).toHaveBeenCalledWith(null);
+  });
+
+  it('keeps a driver picked in the current mode', () => {
+    feed.isDemoMode = true;
+    feed.driverFilter = 1;
+    feed.driverFilterDemo = true;
+    render(<GantryIncidents />);
+    expect(feed.setDriverFilter).not.toHaveBeenCalled();
+  });
+
+  it('records a driver picked in demo mode as a demo pick', () => {
+    feed.isDemoMode = true;
+    render(<GantryIncidents />);
+    fireEvent.change(
+      screen.getByRole('combobox', { name: 'Filter incidents by driver' }),
+      { target: { value: '0' } }
+    );
+    expect(feed.setDriverFilter).toHaveBeenCalledWith(0, true);
+  });
+
+  it('keeps the demo feed under Current session while a live session has another number', () => {
+    feed.isDemoMode = true;
+    feed.sessionFilter = 'current';
+    trackState.snapshot = { isReplayPlaying: false, sessionNum: 0 };
+    render(<GantryIncidents />);
+    expect(feedRowsNaming(/Grosjean/).length).toBeGreaterThan(0);
+  });
+
+  it('applies the type filters to the demo incidents', () => {
+    feed.isDemoMode = true;
+    feed.activeTypes = new Set();
+    render(<GantryIncidents />);
+    expect(feedRowsNaming(/Grosjean/)).toHaveLength(0);
   });
 });
 

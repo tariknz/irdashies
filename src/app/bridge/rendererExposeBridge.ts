@@ -329,7 +329,6 @@ export function exposeBridge() {
     setShowProfileBanner: (enabled: boolean) => {
       return ipcRenderer.invoke('setShowProfileBanner', enabled);
     },
-    // Profile management
     listProfiles: () => {
       return ipcRenderer.invoke('listProfiles');
     },

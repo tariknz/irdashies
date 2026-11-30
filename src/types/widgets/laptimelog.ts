@@ -3,6 +3,7 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'laptimelog',
+  simulators: ['iracing', 'lmu'],
   name: 'Lap Timer',
   category: 'Lap Timing',
   enabled: false,

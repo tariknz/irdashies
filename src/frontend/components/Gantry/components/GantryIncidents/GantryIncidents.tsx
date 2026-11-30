@@ -1,4 +1,4 @@
-import { memo, useId, useMemo } from 'react';
+import { memo, useEffect, useId, useMemo } from 'react';
 import { Check } from '@phosphor-icons/react';
 import {
   IncidentType,
@@ -6,9 +6,12 @@ import {
   type IncidentSessionFilter,
 } from '@irdashies/types';
 import {
+  useDashboard,
   useRaceControlStore,
+  filterIncidents,
   useFilteredIncidents,
   useTrackStateSelector,
+  useDemoFrame,
 } from '@irdashies/context';
 import {
   buildDriverFilterOptions,
@@ -22,6 +25,16 @@ import { SessionSeparatorRow } from './SessionSeparatorRow';
 import { GantryPanel } from '../GantryPanel/GantryPanel';
 import { Tooltip } from '../Tooltip/Tooltip';
 import { useGantrySessionData } from '../../hooks/useGantrySessionData';
+import {
+  everySeconds,
+  steppedDemoFrame,
+} from '@irdashies/utils/steppedDemoFrame';
+import { DEMO_INCIDENT_SESSION_NUM, getDemoIncidents } from './incidentsDemo';
+
+const getDemoIncidentsFrame = steppedDemoFrame(
+  everySeconds(1),
+  getDemoIncidents
+);
 
 const SETTINGS_HINT =
   'Thresholds live in Settings > Gantry > Incident Detection.';
@@ -86,22 +99,49 @@ const CHIP_ORDER: IncidentType[] = [
 ];
 
 export const GantryIncidents = memo(() => {
+  const { isDemoMode } = useDashboard();
   const activeTypeFilters = useRaceControlStore((s) => s.activeTypeFilters);
   const toggleTypeFilter = useRaceControlStore((s) => s.toggleTypeFilter);
   const driverFilter = useRaceControlStore((s) => s.driverFilter);
+  const driverFilterDemo = useRaceControlStore((s) => s.driverFilterDemo);
   const setDriverFilter = useRaceControlStore((s) => s.setDriverFilter);
   const sessionFilter = useRaceControlStore((s) => s.sessionFilter);
   const setSessionFilter = useRaceControlStore((s) => s.setSessionFilter);
-  const allIncidents = useRaceControlStore((s) => s.incidents);
+  const liveAllIncidents = useRaceControlStore((s) => s.incidents);
   const isReplayPlaying = Boolean(useTrackStateSelector(selectIsReplayPlaying));
-  const currentSessionNum = useTrackStateSelector(selectSessionNum) ?? null;
+  const liveSessionNum = useTrackStateSelector(selectSessionNum) ?? null;
+  const currentSessionNum = isDemoMode
+    ? DEMO_INCIDENT_SESSION_NUM
+    : liveSessionNum;
   const sessions = useGantrySessionData().sessions ?? NO_SESSIONS;
-  const incidents = useFilteredIncidents(currentSessionNum);
+  const liveIncidents = useFilteredIncidents(liveSessionNum);
+  const demoIncidents = useDemoFrame(isDemoMode, getDemoIncidentsFrame);
+
+  useEffect(() => {
+    if (driverFilter !== null && driverFilterDemo !== isDemoMode) {
+      setDriverFilter(null);
+    }
+  }, [driverFilter, driverFilterDemo, isDemoMode, setDriverFilter]);
+  const allIncidents =
+    isDemoMode && demoIncidents ? demoIncidents : liveAllIncidents;
 
   const selectedSessionNum = resolveSessionFilter(
     sessionFilter,
     currentSessionNum
   );
+  const filteredDemoIncidents = useMemo(
+    () =>
+      demoIncidents
+        ? filterIncidents(
+            demoIncidents,
+            { activeTypeFilters, driverFilter },
+            selectedSessionNum
+          )
+        : null,
+    [demoIncidents, activeTypeFilters, driverFilter, selectedSessionNum]
+  );
+  const incidents =
+    isDemoMode && filteredDemoIncidents ? filteredDemoIncidents : liveIncidents;
 
   const rows = useMemo(
     () =>
@@ -128,7 +168,6 @@ export const GantryIncidents = memo(() => {
       buildDriverFilterOptions(allIncidents, selectedSessionNum, driverFilter),
     [allIncidents, selectedSessionNum, driverFilter]
   );
-
   const sessionId = useId();
   const driverId = useId();
 
@@ -226,7 +265,8 @@ export const GantryIncidents = memo(() => {
             value={driverFilter ?? ''}
             onChange={(e) =>
               setDriverFilter(
-                e.target.value === '' ? null : Number(e.target.value)
+                e.target.value === '' ? null : Number(e.target.value),
+                isDemoMode
               )
             }
             className="settings-field"

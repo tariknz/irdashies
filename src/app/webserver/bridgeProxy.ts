@@ -124,7 +124,6 @@ export function createBridgeProxy(
 
   const resubscribeToBridge = (newBridge: IrSdkSourceBridge) => {
     logger.info('Bridge proxy: Re-subscribing to new bridge...');
-    // Unsubscribe from old bridge first
     unsubscribeFromBridge();
     currentTelemetry = null;
     currentSession = null;

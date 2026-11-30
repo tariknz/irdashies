@@ -136,6 +136,7 @@ export interface LmuRawTelemetry {
   engineRPM?: number;
   engineWaterTemp?: number;
   engineOilTemp?: number;
+  overheating?: boolean;
   clutchRPM?: number;
   unfilteredThrottle?: number;
   unfilteredBrake?: number;
@@ -219,6 +220,10 @@ export interface LmuRawTelemetry {
   vehIsPlayer: Uint8Array;
   vehPlaces: Int32Array;
   vehLapDistPct: Float64Array;
+  vehPathLateral?: ArrayLike<number>;
+  vehTrackEdge?: ArrayLike<number>;
+  vehScoringPosX?: ArrayLike<number>;
+  vehScoringPosZ?: ArrayLike<number>;
   vehTotalLaps: Int32Array;
   vehBestLapTime: Float64Array;
   vehLastLapTime: Float64Array;

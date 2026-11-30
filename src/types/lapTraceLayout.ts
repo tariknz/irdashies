@@ -1,4 +1,4 @@
-import type { LayoutNode } from './widgetConfigs';
+import type { LastCornerDisplayColumn, LayoutNode } from './widgetConfigs';
 
 /**
  * The lap trace's layout elements: the plot, the last-corner panel and the
@@ -94,3 +94,19 @@ export const DEFAULT_LAP_TRACE_LAYOUT_TREE: LayoutNode = lapTraceTreeFromLegacy(
     brakeCueBarSide: 'right',
   }
 );
+
+export const LAST_CORNER_DISPLAY_ORDER = [
+  'corner',
+  'cornerTimeDelta',
+  'brakePointDelta',
+  'apexSpeedDelta',
+] as const satisfies readonly LastCornerDisplayColumn[];
+
+export const normalizeLastCornerDisplayOrder = (
+  saved: readonly LastCornerDisplayColumn[] | undefined
+): LastCornerDisplayColumn[] => {
+  const ordered: LastCornerDisplayColumn[] = Array.isArray(saved)
+    ? saved.filter((column) => LAST_CORNER_DISPLAY_ORDER.includes(column))
+    : [];
+  return [...new Set([...ordered, ...LAST_CORNER_DISPLAY_ORDER])];
+};

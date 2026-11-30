@@ -1,9 +1,23 @@
 import fs from 'fs';
 import path from 'path';
-import 'dotenv/config';
+import { parseEnv } from 'node:util';
 import { maskSecret, type TokenData } from './auth';
 
+export async function loadAssetEnvironment(env = process.env) {
+  const file = env.DOTENV_PATH ?? env.DOTENV_CONFIG_PATH ?? '.env';
+  try {
+    const contents = await fs.promises.readFile(file, 'utf8');
+    const values = parseEnv(contents.replace(/^\uFEFF/, ''));
+    for (const [name, value] of Object.entries(values)) {
+      env[name] ??= value;
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+}
+
 export const login = async () => {
+  await loadAssetEnvironment();
   const username = process.env.IRACING_USERNAME;
   const password = process.env.IRACING_PASSWORD;
   const clientSecret = process.env.APP_SECRET;

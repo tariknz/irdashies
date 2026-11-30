@@ -1,11 +1,11 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FuelLapData } from '@irdashies/types';
 import { defaultFuelCalculatorSettings } from '../defaults';
 import { useFuelStore } from '@irdashies/context';
 import { FuelHistory } from './FuelHistory';
 import { demoFuelData } from '../demoData';
-import { formatFuel } from '../fuelCalculations';
+import { formatFuel } from '@irdashies/domain/units/fuel';
 
 const dashboard = vi.hoisted(() => ({ isDemoMode: false }));
 vi.mock('@irdashies/context', async (importOriginal) => ({
@@ -237,7 +237,24 @@ describe('FuelHistory table', () => {
     expect(view.container).toBeEmptyDOMElement();
   });
 
-  it('labels demo values as a preview and never records them', () => {
+  it('runs no demo timer while the history is hidden', () => {
+    dashboard.isDemoMode = true;
+    const setIntervalSpy = vi.spyOn(globalThis, 'setInterval');
+    for (const fuelHistoryType of ['table', 'line'] as const) {
+      const view = render(
+        <FuelHistory
+          fuelUnits="L"
+          settings={{ ...settings, fuelHistoryType, showFuelHistory: false }}
+        />
+      );
+      expect(view.container).toBeEmptyDOMElement();
+      view.unmount();
+    }
+    expect(setIntervalSpy).not.toHaveBeenCalled();
+    setIntervalSpy.mockRestore();
+  });
+
+  it('labels demo values as a preview and never records them', async () => {
     dashboard.isDemoMode = true;
     const view = render(<FuelHistory fuelUnits="L" settings={settings} />);
     expect(screen.getByText('Preview')).toBeInTheDocument();
@@ -249,7 +266,7 @@ describe('FuelHistory table', () => {
         settings={{ ...settings, fuelHistoryLapCount: 8 }}
       />
     );
-    expect(rows()).toHaveLength(8);
+    await waitFor(() => expect(rows()).toHaveLength(8));
     expect(useFuelStore.getState().lapHistory.size).toBe(0);
     view.rerender(
       <FuelHistory
@@ -260,6 +277,8 @@ describe('FuelHistory table', () => {
     expect(
       screen.getByText(formatFuel(demoFuelData.avgAllGreenLaps, 'L'))
     ).toBeInTheDocument();
+    expect(screen.getByText('Preview')).toBeInTheDocument();
+    expect(screen.queryByText('TRACKING...')).not.toBeInTheDocument();
     expect(useFuelStore.getState().lapHistory.size).toBe(0);
   });
 });

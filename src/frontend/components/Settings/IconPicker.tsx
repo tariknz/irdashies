@@ -30,15 +30,8 @@ export const IconPicker = memo(function IconPicker({
   const filteredIcons = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return PHOSPHOR_ICON_ENTRIES.slice(0, 120);
-    return PHOSPHOR_ICON_ENTRIES.filter(
-      (e) =>
-        e.name.toLowerCase().includes(q) ||
-        e.tags.some((t) =>
-          t
-            .replace(/^\*|\*$/g, '')
-            .toLowerCase()
-            .includes(q)
-        )
+    return PHOSPHOR_ICON_ENTRIES.filter(({ name }) =>
+      name.toLowerCase().includes(q)
     ).slice(0, 240);
   }, [search]);
 
@@ -91,17 +84,17 @@ export const IconPicker = memo(function IconPicker({
           <div className="p-2 border-b border-settings-boundary space-y-1">
             <input
               ref={searchRef}
-              aria-label="Search driver group icons"
+              aria-label="Search driver group icons by name"
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search icons..."
+              placeholder="Search by name..."
               className="settings-field w-full placeholder-slate-400"
             />
             <p className="text-xs text-slate-500">
               {search.trim()
                 ? `${filteredIcons.length} result${filteredIcons.length !== 1 ? 's' : ''}`
-                : `Showing first 120 of ${PHOSPHOR_ICON_ENTRIES.length} — search to filter`}
+                : `Showing first 120 of ${PHOSPHOR_ICON_ENTRIES.length} — search by name`}
             </p>
           </div>
 

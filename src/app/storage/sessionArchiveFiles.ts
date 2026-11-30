@@ -1,12 +1,28 @@
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import logger from '../logger';
+import { writeFileAtomically } from './atomicFile';
+import { createDebouncedWrite } from './debouncedAtomicWriter';
 
-interface ArchiveWriteState {
-  deleting: boolean;
-  writeTimer: NodeJS.Timeout | null;
-  writeInFlight: Promise<void> | null;
+export function createArchiveWriter(
+  filePath: string,
+  debounceMs: number,
+  serialize: () => string | null | Promise<string | null>,
+  logLabel: string
+) {
+  return createDebouncedWrite(
+    debounceMs,
+    async () => {
+      const payload = await serialize();
+      if (payload === null) return;
+      await fsp.mkdir(path.dirname(filePath), { recursive: true });
+      await writeFileAtomically(filePath, payload);
+    },
+    (error) => logger.error(`${logLabel} Failed to write session file:`, error)
+  );
 }
+
+export type ArchiveWriter = ReturnType<typeof createArchiveWriter>;
 
 export async function listArchiveFiles(
   storageDir: string,
@@ -47,40 +63,44 @@ export async function listArchiveFiles(
     .map(({ fullPath }) => fullPath);
 }
 
-export async function pruneArchiveFile<T extends ArchiveWriteState>(
+export async function removeArchiveFile<T extends { writer: ArchiveWriter }>(
   filePath: string,
   caches: Map<string, T>,
-  removals: Map<string, Promise<void>>,
-  logLabel: string
+  removals: Map<string, Promise<void>>
 ): Promise<void> {
   const pending = removals.get(filePath);
   if (pending) return pending;
 
   const entry = caches.get(filePath);
-  if (entry) {
-    entry.deleting = true;
-    if (entry.writeTimer) {
-      clearTimeout(entry.writeTimer);
-      entry.writeTimer = null;
-    }
-  }
-
   const removal = (async () => {
-    if (entry?.writeInFlight) await entry.writeInFlight;
+    await entry?.writer.pause();
     try {
       await fsp.unlink(filePath);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
-        logger.error(`${logLabel} Failed to delete old session file:`, err);
+        entry?.writer.resume();
+        throw err;
       }
-    } finally {
-      if (caches.get(filePath) === entry) caches.delete(filePath);
     }
+    if (caches.get(filePath) === entry) caches.delete(filePath);
   })();
   removals.set(filePath, removal);
   try {
     await removal;
   } finally {
     if (removals.get(filePath) === removal) removals.delete(filePath);
+  }
+}
+
+export async function pruneArchiveFile<T extends { writer: ArchiveWriter }>(
+  filePath: string,
+  caches: Map<string, T>,
+  removals: Map<string, Promise<void>>,
+  logLabel: string
+): Promise<void> {
+  try {
+    await removeArchiveFile(filePath, caches, removals);
+  } catch (error) {
+    logger.error(`${logLabel} Failed to delete old session file:`, error);
   }
 }

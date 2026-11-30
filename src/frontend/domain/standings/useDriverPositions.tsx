@@ -1,3 +1,4 @@
+import { nonnegativeCarReading, wheelCompoundsFor } from './carReadings';
 import { useMemo } from 'react';
 import {
   useStandingsSelector,
@@ -13,7 +14,7 @@ import {
 } from '@irdashies/context';
 
 import {
-  Standings,
+  type Standings,
   augmentStandingsWithIRating,
   augmentStandingsWithPositionChange,
   groupStandingsByClass,
@@ -23,6 +24,7 @@ import { GlobalFlags, SessionState } from '@irdashies/types';
 import { useDriverLivePositions } from './useDriverLivePositions';
 import {
   lmuFinishStateFromCode,
+  lmuPitRequested,
   lmuPenaltyBadge,
   lmuPenaltyKindFromCode,
 } from '@irdashies/types';
@@ -126,41 +128,6 @@ export const useDrivers = () => {
 };
 
 /**
- * One car's four wheel compounds, or undefined when the sim reports one.
- *
- * Mirrors the helper in createStandings, which the other standings path uses.
- * Undefined rather than four copies of a single value, so the renderer can
- * tell "no per-wheel data" from "all four match".
- */
-const wheelCompoundsFor = (
-  flat: readonly number[],
-  carIdx: number
-): number[] | undefined => {
-  if (flat.length === 0) return undefined;
-  const base = carIdx * 4;
-  if (base + 4 > flat.length) return undefined;
-  return [flat[base], flat[base + 1], flat[base + 2], flat[base + 3]];
-};
-
-/** One car's remaining budget, or undefined where there is no reading. */
-const energyFor = (
-  energy: readonly number[],
-  carIdx: number
-): number | undefined => {
-  const value = energy[carIdx];
-  return typeof value === 'number' && value >= 0 ? value : undefined;
-};
-
-/** One car's track-limits points, or undefined where there is no reading. */
-const trackLimitsFor = (
-  points: readonly number[],
-  carIdx: number
-): number | undefined => {
-  const value = points[carIdx];
-  return typeof value === 'number' && value >= 0 ? value : undefined;
-};
-
-/**
  * Each car's state from the standings snapshot -- pit road, tyres, penalties,
  * finish status and session flags -- one entry per car slot.
  */
@@ -178,6 +145,7 @@ export const useCarState = () => {
   const carIdxPenaltyKind = snapshot?.carIdxPenaltyKind ?? EMPTY_NUMBERS;
   const carIdxPenaltySeconds = snapshot?.carIdxPenaltySeconds ?? EMPTY_NUMBERS;
   const carIdxFinishStatus = snapshot?.carIdxFinishStatus ?? EMPTY_NUMBERS;
+  const carIdxPitState = snapshot?.carIdxPitState ?? EMPTY_NUMBERS;
   const carIdxSessionFlags = snapshot?.carIdxSessionFlags ?? EMPTY_NUMBERS;
 
   return useMemo(() => {
@@ -188,12 +156,16 @@ export const useCarState = () => {
         onPitRoad: carIdxOnPitRoad[index],
         tireCompound: carIdxTireCompound[index],
         wheelCompounds: wheelCompoundsFor(carIdxWheelCompounds, index),
-        trackLimitsPoints: trackLimitsFor(carIdxTrackLimitsPoints, index),
-        energyRemaining: energyFor(carIdxEnergyRemaining, index),
+        trackLimitsPoints: nonnegativeCarReading(
+          carIdxTrackLimitsPoints,
+          index
+        ),
+        energyRemaining: nonnegativeCarReading(carIdxEnergyRemaining, index),
         penalties: carIdxPenalties[index] ?? 0,
         penaltyKind: lmuPenaltyKindFromCode(carIdxPenaltyKind[index]),
         penaltySeconds: carIdxPenaltySeconds[index],
         finishState: lmuFinishStateFromCode(carIdxFinishStatus[index]),
+        pitRequested: lmuPitRequested(carIdxPitState[index]),
         dnf: !!((carIdxSessionFlags[index] ?? 0) & GlobalFlags.Disqualify),
         repair: !!((carIdxSessionFlags[index] ?? 0) & GlobalFlags.Repair),
         penalty: !!((carIdxSessionFlags[index] ?? 0) & GlobalFlags.Black),
@@ -211,6 +183,7 @@ export const useCarState = () => {
     carIdxPenaltyKind,
     carIdxPenaltySeconds,
     carIdxFinishStatus,
+    carIdxPitState,
     carIdxSessionFlags,
   ]);
 };
@@ -255,7 +228,6 @@ export const useDriverStandings = () => {
   const driverStandings: Standings[] = useMemo(
     () =>
       measureStandingsRebuild('relative', drivers.length, () => {
-        // Create Map lookups for O(1) access instead of O(n) find() calls
         const driverPositionsByCarIdx = new Map(
           driverPositions.map((pos) => [pos.carIdx, pos])
         );
@@ -392,6 +364,7 @@ export const useDriverStandings = () => {
             carTrackSurface: driverPos.carTrackSurface,
             currentSessionType: sessionType,
             dnf: carState?.dnf ?? false,
+            pitRequested: carState?.pitRequested ?? false,
             repair: carState?.repair ?? false,
             penalty: carState?.penalty ?? false,
             slowdown: carState?.slowdown ?? false,

@@ -34,7 +34,6 @@ export const RejoinIndicator = () => {
   const { isDriving } = useDrivingState();
   const drivers = useDriverRelatives({ buffer: 3 });
 
-  // Generate demo data when in demo mode
   if (isDemoMode) {
     const demoData = getDemoRejoinData(settings);
     return (

@@ -57,12 +57,17 @@ import {
   flushGarage61SearchSessionOnShutdown,
   saveGarage61SearchSession,
 } from './app/storage/garage61SearchSession';
+import {
+  initializeDriverTagSettings,
+  flushDriverTagSettings,
+} from './app/storage/driverTagSettings';
 import { flushStorageWritesOnShutdown } from './app/storage/storage';
 import {
   initializeSettingsWindowBounds,
   flushSettingsWindowBoundsOnShutdown,
 } from './app/storage/settingsWindowBounds';
 import { flushSimulatorUsageOnShutdown } from './app/storage/simulatorUsage';
+import { flushJsonFileStoresOnShutdown } from './app/lmu/jsonFileStore';
 import { setupChromiumFlagsBridge } from './app/bridge/chromiumFlagsBridge';
 import { getHiddenWidgets } from './app/widgetVisibility';
 import { setupRaceControlBridge } from './app/bridge/raceControlBridge';
@@ -180,6 +185,8 @@ const channelBus = new ChannelBus({
 let disconnectLifecycleChannel: (() => void) | undefined;
 let sessionProfileSwitcher: SessionProfileSwitcher | undefined;
 let incidentRuntime: IncidentRuntime | undefined;
+let personalBestDatabase:
+  ReturnType<typeof setupPersonalBestLapTimesBridge> | undefined;
 let disposeLapHistoryRuntime: (() => void) | undefined;
 let disposePitStopRuntime: (() => void) | undefined;
 let disposeStreamChat: (() => void) | undefined;
@@ -277,9 +284,8 @@ function setupLapHistoryRuntime(
     runtimePerfMetrics,
     lapHistoryPersistence
   );
-  runtime.updateReplayPaused(replayContext.isReplayFile());
-  const unsubscribeReplayContext = replayContext.onChange((context) =>
-    runtime.updateReplayPaused(context.mode === 'replayFile')
+  const unsubscribeReplayContext = replayContext.watchReplayFile((paused) =>
+    runtime.updateReplayPaused(paused)
   );
   setupLapHistoryBridge({
     getCurrentSessionId: () => runtime.getCurrentSessionId(),
@@ -344,9 +350,8 @@ function setupPitStopRuntime(
     runtimePerfMetrics,
     pitStopPersistence
   );
-  runtime.updateReplayPaused(replayContext.isReplayFile());
-  const unsubscribeReplayContext = replayContext.onChange((context) =>
-    runtime.updateReplayPaused(context.mode === 'replayFile')
+  const unsubscribeReplayContext = replayContext.watchReplayFile((paused) =>
+    runtime.updateReplayPaused(paused)
   );
 
   const applyDashboard = (layout: DashboardLayout | undefined) => {
@@ -478,7 +483,10 @@ void app.whenReady().then(async () => {
   }
 
   appUpdates = await setupAppUpdatesBridge();
-  await initializeSettingsWindowBounds();
+  await Promise.all([
+    initializeSettingsWindowBounds(),
+    initializeDriverTagSettings(),
+  ]);
 
   if (perfRun.enabled) {
     log.info('[PerfRun] Configuration', perfRun);
@@ -534,7 +542,7 @@ void app.whenReady().then(async () => {
   app.once('will-quit', disposeWidgetPreviews);
   fuelDatabase = setupFuelCalculatorBridge();
   const pitLaneBridge = setupPitLaneBridge(overlayManager, channelBus);
-  setupPersonalBestLapTimesBridge();
+  personalBestDatabase = setupPersonalBestLapTimesBridge();
   setupLapTraceBridge(overlayManager);
   setupGarage61SearchSession(dashboard);
   setupChromiumFlagsBridge();
@@ -549,9 +557,8 @@ void app.whenReady().then(async () => {
     { isDev: !app.isPackaged }
   );
   incidentRuntime = incidents;
-  incidents.updateReplayPaused(replayContextRuntime.isReplayFile());
-  replayContextRuntime.onChange((context) =>
-    incidents.updateReplayPaused(context.mode === 'replayFile')
+  replayContextRuntime.watchReplayFile((paused) =>
+    incidents.updateReplayPaused(paused)
   );
   setupRaceControlBridge(incidents, dashboard, replayContextRuntime);
   setupLapHistoryRuntime(dashboard, replayContextRuntime);
@@ -768,6 +775,8 @@ const handleBeforeQuit = createBeforeQuitHandler({
       flushPitLaneDataOnShutdown(),
       flushReferenceLapsOnShutdown(),
       fuelDatabase?.flush(),
+      personalBestDatabase?.flush(),
+      flushDriverTagSettings(),
       flushIncidentsOnShutdown(),
       flushLapHistoryOnShutdown(),
       knownLocalUserIds.flush(),
@@ -781,6 +790,7 @@ const handleBeforeQuit = createBeforeQuitHandler({
       flushStorageWritesOnShutdown(),
       flushSettingsWindowBoundsOnShutdown(),
       flushSimulatorUsageOnShutdown(),
+      flushJsonFileStoresOnShutdown(),
     ]);
   },
   quit: () => app.quit(),

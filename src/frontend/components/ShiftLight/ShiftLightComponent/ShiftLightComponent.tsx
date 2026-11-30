@@ -51,7 +51,6 @@ export const ShiftLight = ({
 }: ShiftLightProps) => {
   const [customShiftFlash, setCustomShiftFlash] = useState(false);
 
-  // Ensure RPM is within valid range
   const clampedRpm = Math.max(0, Math.min(rpm || 0, maxRpm));
 
   const {
@@ -85,7 +84,6 @@ export const ShiftLight = ({
       ? shouldShowCustomShift
       : gear > 0 && automaticShiftRpm > 0 && rpm >= automaticShiftRpm);
 
-  // Get custom shift indicator style for RPM text box
   const getRpmBoxStyle = () => {
     if (!shouldShowShift) return {};
 
@@ -157,8 +155,6 @@ export const ShiftLight = ({
             padding: `1px`,
           }}
         >
-          {/* ShiftPoint/RPM display - shows when showRpmText is true OR when custom shift points exist */}
-
           <div
             id="rpm-text"
             className={`bg-slate-800/(--bg-opacity) text-2xl flex relative font-mono font-bold text-white px-4 mx-2 rounded-lg transition-colors duration-200 whitespace-nowrap justify-center items-center`}

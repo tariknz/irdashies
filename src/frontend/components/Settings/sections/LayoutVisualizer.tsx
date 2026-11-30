@@ -184,7 +184,6 @@ const RecursiveRenderer = ({
           </button>
         </div>
 
-        {/* Content: List of Widgets in Box */}
         <div
           className={`p-1 flex-1 flex gap-2 overflow-auto ${node.direction === 'row' ? 'flex-row' : 'flex-col'}`}
         >
@@ -200,7 +199,6 @@ const RecursiveRenderer = ({
                 key={`${node.id}-${wId}`}
                 className="relative flex min-w-28 shrink-0 items-center group/widget-container"
               >
-                {/* Insertion Ghost Indicator */}
                 {isTargetWidget && isReordering && (
                   <div
                     className={`absolute ${node.direction === 'row' ? '-left-1 top-0 bottom-0 w-0.5' : '-top-1 left-0 right-0 h-0.5'} bg-accent-400 shadow-[0_0_8px_var(--color-accent-400)] z-20`}
@@ -257,7 +255,6 @@ const RecursiveRenderer = ({
                   </button>
                 </div>
 
-                {/* End Indicator if we are dropping after the last widget */}
                 {isTargetWidget &&
                   isReordering &&
                   idx === node.widgets.length - 1 &&
@@ -274,7 +271,6 @@ const RecursiveRenderer = ({
           )}
         </div>
 
-        {/* Drop Indicators */}
         {dropZone === 'top' && (
           <div className="absolute top-0 left-0 right-0 h-1/4 bg-accent-500/30 border-b-2 border-accent-500 animate-pulse pointer-events-none rounded-t" />
         )}
@@ -929,7 +925,6 @@ export const LayoutVisualizer = ({
   return (
     <div className="@container/layout-editor space-y-4">
       <div className="flex min-h-[450px] flex-col gap-4 @[40rem]/layout-editor:h-[450px] @[40rem]/layout-editor:flex-row">
-        {/* Visual Editor */}
         <div
           data-layout-editor
           className="min-h-[300px] shrink-0 flex-1 bg-slate-900 border border-slate-700 rounded overflow-hidden flex flex-col @[40rem]/layout-editor:min-h-0 @[40rem]/layout-editor:shrink"
@@ -951,7 +946,6 @@ export const LayoutVisualizer = ({
           </div>
         </div>
 
-        {/* Sidebar Pool */}
         <div
           data-layout-pool
           className={`max-h-60 w-full shrink-0 bg-slate-800 border box-border rounded p-3 flex flex-col gap-3 overflow-y-auto transition-colors @[40rem]/layout-editor:max-h-none @[40rem]/layout-editor:w-48 ${

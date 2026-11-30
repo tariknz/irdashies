@@ -8,7 +8,6 @@ const mocks = vi.hoisted(() => ({
   pitLap: vi.fn(),
   push: vi.fn(),
   sector: vi.fn(),
-  timing: vi.fn(),
 }));
 vi.mock('@irdashies/context', () => ({
   useContainerOffset: () => ({ x: -180, y: -80 }),
@@ -17,10 +16,6 @@ vi.mock('@irdashies/context', () => ({
   usePushToPassStoreUpdater: mocks.push,
   SectorTimingUpdater: () => {
     mocks.sector();
-    return null;
-  },
-  SessionTimingUpdater: (props: unknown) => {
-    mocks.timing(props);
     return null;
   },
 }));
@@ -61,7 +56,6 @@ describe('individual widget presentation', () => {
     expect(mocks.pitLap).not.toHaveBeenCalled();
     expect(mocks.push).not.toHaveBeenCalled();
     expect(mocks.sector).not.toHaveBeenCalled();
-    expect(mocks.timing).toHaveBeenCalledWith({ soloWidgetType: 'flag' });
   });
   it('honours simulator disconnect and always-visible widgets', () => {
     const { rerender } = render(

@@ -36,7 +36,6 @@ export interface INativeSDK {
   startSDK(): boolean;
   stopSDK(): void;
 
-  // State
   isRunning(): boolean;
   waitForData(timeout?: number): boolean;
   getSessionData(): string; // full yaml
@@ -127,7 +126,6 @@ export class NativeSDK implements INativeSDK {
 
   public stopSDK(): void;
 
-  // State
   public isRunning(): boolean;
 
   public waitForData(timeout?: number): boolean;
@@ -217,5 +215,3 @@ export class NativeSDK implements INativeSDK {
     command: VideoCaptureCommand
   ): void;
 }
-
-// export const DebugSDK: typeof NativeSDK;

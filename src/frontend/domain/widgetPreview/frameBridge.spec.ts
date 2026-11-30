@@ -45,4 +45,25 @@ describe('preview frame bridge', () => {
       channel: 'driver-controls.snapshot',
     });
   });
+
+  it('keeps a replacement listener active after a stale cleanup', () => {
+    const send = vi.fn();
+    const frame = createPreviewFrameBridge(send);
+    const stopOld = frame.bridge.subscribe('driver-controls.snapshot', vi.fn());
+    stopOld();
+    const onFrame = vi.fn();
+    frame.bridge.subscribe('driver-controls.snapshot', onFrame);
+    send.mockClear();
+
+    stopOld();
+    frame.receive('driver-controls.snapshot', {
+      throttle: 0.2,
+      brake: 0,
+      gear: 2,
+      brakeAbsActive: false,
+      version: 1,
+    });
+    expect(onFrame).toHaveBeenCalledOnce();
+    expect(send).not.toHaveBeenCalled();
+  });
 });

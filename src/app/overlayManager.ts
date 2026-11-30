@@ -286,33 +286,11 @@ export class OverlayManager {
     if (this.individualWindows) {
       this.syncWidgetWindows(dashboardLayout);
     } else {
-      // Determine which displays have widgets assigned (by center-point)
-      const displaysWithWidgets = new Set<number>();
-      for (const widget of dashboardLayout.widgets) {
-        if (!this.isOnOverlay(widget)) continue;
-        const centerX = widget.layout.x + widget.layout.width / 2;
-        const centerY = widget.layout.y + widget.layout.height / 2;
-        for (const display of allDisplays) {
-          const { x, y, width, height } = display.bounds;
-          if (
-            centerX >= x &&
-            centerX < x + width &&
-            centerY >= y &&
-            centerY < y + height
-          ) {
-            displaysWithWidgets.add(display.id);
-            break;
-          }
-        }
-      }
-
-      if (
-        !this.isLocked ||
-        dashboardLayout.widgets.some((widget) => this.isOnOverlay(widget))
-      ) {
-        displaysWithWidgets.add(primaryDisplay.id);
-      }
-
+      const displaysWithWidgets = this.overlayDisplayIds(
+        dashboardLayout,
+        allDisplays,
+        primaryDisplay.id
+      );
       for (const display of allDisplays) {
         if (!displaysWithWidgets.has(display.id)) {
           logger.info(
@@ -557,7 +535,6 @@ export class OverlayManager {
         cb(widget ? String(windowId) : `display-${display.id}`)
       );
 
-      // Apply shrink-wrap after initial setup when not in edit mode
       if (this.isLocked) {
         this.updateOverlayBounds();
       }
@@ -752,7 +729,6 @@ export class OverlayManager {
       maxY = Math.max(maxY, widget.layout.y + widget.layout.height);
     }
 
-    // Clamp to display bounds
     const x = Math.max(displayBounds.x, Math.floor(minX - pad));
     const y = Math.max(displayBounds.y, Math.floor(minY - pad));
     const right = Math.min(
@@ -796,10 +772,8 @@ export class OverlayManager {
         if (info) info.widgetLayout = layout;
         targetBounds = this.individualWidgetBounds(layout);
       } else if (!this.isLocked) {
-        // Edit mode: expand to full display
         targetBounds = fullBounds;
       } else {
-        // Locked: shrink-wrap to widget bounding box
         const widgetBounds = this.computeWidgetBounds(
           displayId,
           this.currentDashboard,
@@ -929,7 +903,6 @@ export class OverlayManager {
     if (key === 'sessionData') this.latestSessionData = value;
     if (key === 'runningState') this.latestRunningState = Boolean(value);
 
-    // Send to all display overlay windows
     for (const win of this.displayWindows.values()) {
       this.sendToOverlayWindow(win, key, value, false, ...args);
     }
@@ -946,7 +919,6 @@ export class OverlayManager {
       return;
     }
 
-    // Send to settings window
     if (
       this.currentSettingsWindow &&
       !this.currentSettingsWindow.isDestroyed()
@@ -1116,6 +1088,24 @@ export class OverlayManager {
     app.quit();
   }
 
+  private overlayDisplayIds(
+    dashboard: DashboardLayout,
+    displays: Electron.Display[],
+    primaryId: number
+  ): Set<number> {
+    const ids = new Set<number>();
+    if (!this.isLocked) ids.add(primaryId);
+    for (const widget of dashboard.widgets) {
+      if (!this.isOnOverlay(widget)) continue;
+      ids.add(primaryId);
+      const assigned = displays.find((display) =>
+        isLayoutOnDisplay(widget.layout, display.bounds)
+      );
+      if (assigned) ids.add(assigned.id);
+    }
+    return ids;
+  }
+
   public ensureDisplayWindows(dashboardLayout: DashboardLayout): void {
     dashboardLayout = this.windowLayoutOverride ?? dashboardLayout;
     const individual =
@@ -1135,31 +1125,11 @@ export class OverlayManager {
     const allDisplays = screen.getAllDisplays();
     const primaryDisplay = screen.getPrimaryDisplay();
 
-    const displaysWithWidgets = new Set<number>();
-    for (const widget of dashboardLayout.widgets) {
-      if (!this.isOnOverlay(widget)) continue;
-      const centerX = widget.layout.x + widget.layout.width / 2;
-      const centerY = widget.layout.y + widget.layout.height / 2;
-      for (const display of allDisplays) {
-        const { x, y, width, height } = display.bounds;
-        if (
-          centerX >= x &&
-          centerX < x + width &&
-          centerY >= y &&
-          centerY < y + height
-        ) {
-          displaysWithWidgets.add(display.id);
-          break;
-        }
-      }
-    }
-    if (
-      !this.isLocked ||
-      dashboardLayout.widgets.some((widget) => this.isOnOverlay(widget))
-    ) {
-      displaysWithWidgets.add(primaryDisplay.id);
-    }
-
+    const displaysWithWidgets = this.overlayDisplayIds(
+      dashboardLayout,
+      allDisplays,
+      primaryDisplay.id
+    );
     if (this.isLocked) {
       for (const [displayId, window] of this.displayWindows) {
         if (typeof displayId !== 'number' || displaysWithWidgets.has(displayId))
@@ -1179,7 +1149,6 @@ export class OverlayManager {
       this.createWindowForDisplay(display, isPrimary);
     }
 
-    // Shrink-wrap windows when not in edit mode
     if (this.isLocked) {
       this.updateOverlayBounds();
     }
@@ -1613,7 +1582,6 @@ export class OverlayManager {
 
     const startHidden = options?.startHidden ?? false;
 
-    // Load saved window bounds
     const savedBounds = loadWindowBounds();
     const defaultOptions: BrowserWindowConstructorOptions = {
       title: `irDashies - Settings`,
@@ -1635,7 +1603,6 @@ export class OverlayManager {
       },
     };
 
-    // Create the browser window with saved bounds if available
     const browserWindow = new BrowserWindow(
       savedBounds ? { ...defaultOptions, ...savedBounds } : defaultOptions
     );
@@ -1663,10 +1630,8 @@ export class OverlayManager {
       browserWindow.setAlwaysOnTop(true, 'screen-saver', 2);
     }
 
-    // Track window movement and resizing to save bounds
     trackSettingsWindowMovement(browserWindow);
 
-    // and load the index.html of the app.
     const hash = widgetType ? `/settings/${widgetType}` : `/settings`;
     if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
       browserWindow.loadURL(`${MAIN_WINDOW_VITE_DEV_SERVER_URL}#${hash}`);

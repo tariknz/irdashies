@@ -55,7 +55,6 @@ export const FlatTrackMapSettings = () => {
           onChange={handleConfigChange}
         >
           <div className="space-y-4">
-            {/* Tabs */}
             <SettingsTabBar>
               <TabButton
                 id="track"
@@ -81,7 +80,6 @@ export const FlatTrackMapSettings = () => {
             </SettingsTabBar>
 
             <div>
-              {/* TRACK TAB */}
               {activeTab === 'track' && (
                 <>
                   <SettingsSection
@@ -97,7 +95,6 @@ export const FlatTrackMapSettings = () => {
                 </>
               )}
 
-              {/* DRIVERS TAB */}
               {activeTab === 'drivers' && (
                 <SettingsSection title="Driver Circles">
                   <SettingProp path="showCarNumbers" />
@@ -120,7 +117,6 @@ export const FlatTrackMapSettings = () => {
                 </SettingsSection>
               )}
 
-              {/* VISIBILITY TAB */}
               {activeTab === 'visibility' && (
                 <SettingsSection title="Session Visibility">
                   <SessionVisibility

@@ -1,5 +1,5 @@
 import React from 'react';
-import { formatFuel } from '../fuelCalculations';
+import { formatFuel, gallonsToLiters } from '@irdashies/domain/units/fuel';
 import type { FuelCalculation, FuelCalculatorSettings } from '../types';
 import { useFuelProjectionSnapshot } from '@irdashies/context';
 
@@ -69,7 +69,7 @@ export const FuelCalculatorTargetMessage: React.FC<
     consumption || displayData.avgLaps || displayData.avg10Laps || 0;
   // Additive Safety Margin logic
   const marginAmount =
-    fuelUnits === 'gal' ? safetyMargin * 3.78541 : safetyMargin;
+    fuelUnits === 'gal' ? gallonsToLiters(safetyMargin) : safetyMargin;
   const fuelNeeded = lapsLeftAfterPit * consumption + marginAmount;
   const fuelToAddHypothetical = Math.max(0, fuelNeeded);
 

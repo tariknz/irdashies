@@ -211,6 +211,16 @@ describe('StandingsProcessor', () => {
     });
   });
 
+  it('publishes completed laps per car, and drops them on disconnect', () => {
+    const processor = new StandingsProcessor();
+    processor.init(session);
+    processor.onFrame(frame(10, { CarIdxLapCompleted: { value: [3, -1] } }));
+    expect(processor.snapshot().carIdxLapCompleted).toEqual([3, -1]);
+
+    processor.onLifecycle({ type: 'disconnect' });
+    expect(processor.snapshot().carIdxLapCompleted).toEqual([]);
+  });
+
   it("carries LMU's per-car finish status, and drops it on disconnect", () => {
     const processor = new StandingsProcessor();
     processor.init(session);

@@ -1,14 +1,17 @@
-import type { Session, Telemetry } from '@irdashies/types';
+import type { IrSdkSourceBridge, Session, Telemetry } from '@irdashies/types';
 import { ChannelBus, type RendererTarget } from './channelBus';
 import { generateMockData } from './iracingSdk/mock-data/generateMockData';
 import { createDefaultProcessorHost } from '../processors/processorRegistry';
 import type { ProcessorMetrics } from '../processors/ProcessorHost';
 
-/** Each settings renderer owns a disposable demo pipeline with its own bus. */
 export function createWidgetPreviewRuntime(
   target: RendererTarget,
   metrics: ProcessorMetrics,
-  logError: (message: string, error: unknown) => void
+  logError: (message: string, error: unknown) => void,
+  source: Pick<
+    IrSdkSourceBridge,
+    'onSessionData' | 'onTelemetry'
+  > = generateMockData()
 ) {
   const bus = new ChannelBus();
   const host = createDefaultProcessorHost({
@@ -17,14 +20,15 @@ export function createWidgetPreviewRuntime(
     logError,
     referenceLapPersistence: { load: () => null, save: () => undefined },
   });
-  const source = generateMockData();
+  host.enterSession(false);
+  bus.publish('session.lifecycle', { type: 'enter', replay: false });
   let session: Session | undefined;
   let telemetry: Telemetry | null = null;
-  source.onSessionData((value) => {
+  const unsubscribeSession = source.onSessionData((value) => {
     session = value;
     host.onSession(value);
   });
-  source.onTelemetry((frame) => {
+  const unsubscribeTelemetry = source.onTelemetry((frame) => {
     metrics.markStart('widgetPreviewProcessing');
     host.onFrame(frame);
     telemetry = frame;
@@ -43,7 +47,8 @@ export function createWidgetPreviewRuntime(
     show: () => bus.rendererBecameVisible(target.id),
     hide: () => bus.rendererBecameHidden(target.id),
     dispose: () => {
-      source.stop();
+      unsubscribeTelemetry?.();
+      unsubscribeSession?.();
       host.dispose();
       bus.dispose();
     },

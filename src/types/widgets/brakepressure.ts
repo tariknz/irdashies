@@ -2,6 +2,7 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'brakepressure',
+  simulators: [],
   name: 'Brake Pressure',
   category: 'Car & Controls',
   enabled: false,

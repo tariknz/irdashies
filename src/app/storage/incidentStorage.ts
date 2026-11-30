@@ -2,7 +2,13 @@ import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import { IncidentType, type Incident } from '../../types/raceControl';
 import logger from '../logger';
-import { listArchiveFiles, pruneArchiveFile } from './sessionArchiveFiles';
+import {
+  createArchiveWriter,
+  listArchiveFiles,
+  pruneArchiveFile,
+  removeArchiveFile,
+  type ArchiveWriter,
+} from './sessionArchiveFiles';
 
 function getStorageDir(): string {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -32,29 +38,15 @@ function hasSessionId(sessionId: string): boolean {
 const WRITE_DEBOUNCE_MS = 250;
 /** Matches the renderer cap and bounds serialization cost in long sessions. */
 const MAX_INCIDENTS_PER_SESSION = 2_000;
-let tempFileSequence = 0;
-
-function getTempFilePath(filePath: string): string {
-  tempFileSequence += 1;
-  return `${filePath}.${process.pid}.${tempFileSequence}.tmp`;
-}
-
 interface SessionCache {
-  filePath: string;
   incidents: Incident[];
-  writeTimer: NodeJS.Timeout | null;
-  writeInFlight: Promise<void> | null;
-  deleting: boolean;
+  loaded: Promise<void>;
+  writer: ArchiveWriter;
 }
 
 const caches = new Map<string, SessionCache>();
 const removals = new Map<string, Promise<void>>();
 const pendingAppends = new Set<Promise<void>>();
-
-// Dedupes concurrent first-loads of the same file so two appendIncident
-// calls racing before the cache is populated don't both read the file and
-// clobber each other's in-memory push.
-const loadingPromises = new Map<string, Promise<SessionCache>>();
 
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
@@ -110,85 +102,29 @@ async function readIncidentsFile(filePath: string): Promise<Incident[]> {
   }
 }
 
-async function writeToDisk(
-  filePath: string,
-  incidents: Incident[]
-): Promise<void> {
-  const tempFilePath = getTempFilePath(filePath);
-  try {
-    await fsp.mkdir(path.dirname(filePath), { recursive: true });
-    await fsp.writeFile(tempFilePath, JSON.stringify(incidents));
-    await fsp.rename(tempFilePath, filePath);
-  } catch (err) {
-    logger.error('[IncidentStorage] Failed to write incident file:', err);
-    await fsp.unlink(tempFilePath).catch(() => undefined);
-  }
-}
-
-/** Writes whatever is currently cached, tracked so callers can wait on it. */
-function runFlush(entry: SessionCache): Promise<void> {
-  const incidents = [...entry.incidents];
-  const task = (entry.writeInFlight ?? Promise.resolve()).then(() =>
-    writeToDisk(entry.filePath, incidents)
-  );
-  const trackedTask = task.finally(() => {
-    if (entry.writeInFlight === trackedTask) entry.writeInFlight = null;
-  });
-  entry.writeInFlight = trackedTask;
-  return trackedTask;
-}
-
-async function flushPending(entry: SessionCache): Promise<void> {
-  if (entry.writeTimer) {
-    clearTimeout(entry.writeTimer);
-    entry.writeTimer = null;
-    await runFlush(entry);
-    return;
-  }
-  if (entry.writeInFlight) {
-    await entry.writeInFlight;
-  }
-}
-
-function scheduleWrite(entry: SessionCache): void {
-  if (entry.deleting) return;
-  if (entry.writeTimer) clearTimeout(entry.writeTimer);
-  entry.writeTimer = setTimeout(() => {
-    entry.writeTimer = null;
-    void runFlush(entry);
-  }, WRITE_DEBOUNCE_MS);
-}
-
 async function ensureCache(filePath: string): Promise<SessionCache> {
   const removal = removals.get(filePath);
-  if (removal) await removal;
+  if (removal) await Promise.allSettled([removal]);
   const cached = caches.get(filePath);
-  if (cached) return cached;
-  const loading = loadingPromises.get(filePath);
-  if (loading) return loading;
-
-  const promise = (async (): Promise<SessionCache> => {
-    const incidents = (await readIncidentsFile(filePath)).slice(
-      -MAX_INCIDENTS_PER_SESSION
-    );
-    const entry: SessionCache = {
-      filePath,
-      incidents,
-      writeTimer: null,
-      writeInFlight: null,
-      deleting: false,
-    };
-    caches.set(filePath, entry);
-    return entry;
-  })();
-  loadingPromises.set(filePath, promise);
-  try {
-    return await promise;
-  } finally {
-    if (loadingPromises.get(filePath) === promise) {
-      loadingPromises.delete(filePath);
-    }
+  if (cached) {
+    await cached.loaded;
+    return cached;
   }
+  const entry: SessionCache = {
+    incidents: [],
+    loaded: readIncidentsFile(filePath).then((incidents) => {
+      entry.incidents = incidents.slice(-MAX_INCIDENTS_PER_SESSION);
+    }),
+    writer: createArchiveWriter(
+      filePath,
+      WRITE_DEBOUNCE_MS,
+      () => JSON.stringify(entry.incidents),
+      '[IncidentStorage]'
+    ),
+  };
+  caches.set(filePath, entry);
+  await entry.loaded;
+  return entry;
 }
 
 export async function loadIncidents(
@@ -201,19 +137,15 @@ export async function loadIncidents(
   return [...entry.incidents];
 }
 
-/**
- * Session numbers with stored incidents, lowest first. Reads without caching
- * the file: a cached file is rewritten at shutdown, which would leave an empty
- * archive behind for every replay that was only checked.
- */
 export async function listArchivedIncidentSessions(
   sessionId: string,
   storageDir = getStorageDir()
 ): Promise<number[]> {
   if (!hasSessionId(sessionId)) return [];
   const filePath = getFilePath(sessionId, storageDir);
-  const incidents =
-    caches.get(filePath)?.incidents ?? (await readIncidentsFile(filePath));
+  const entry = caches.get(filePath);
+  if (entry) await entry.loaded;
+  const incidents = entry?.incidents ?? (await readIncidentsFile(filePath));
   return [...new Set(incidents.map((incident) => incident.sessionNum))].sort(
     (a, b) => a - b
   );
@@ -234,7 +166,7 @@ async function appendIncidentInternal(
       entry.incidents.length - MAX_INCIDENTS_PER_SESSION
     );
   }
-  scheduleWrite(entry);
+  entry.writer.schedule();
 }
 
 export function appendIncident(
@@ -254,19 +186,7 @@ export async function clearIncidents(
   if (!hasSessionId(sessionId)) return;
   const filePath = getFilePath(sessionId, storageDir);
 
-  const entry = caches.get(filePath);
-  if (entry) {
-    await flushPending(entry);
-    entry.incidents = [];
-  }
-
-  try {
-    await fsp.unlink(filePath);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
-      logger.error('[IncidentStorage] Failed to delete incident file:', err);
-    }
-  }
+  await removeArchiveFile(filePath, caches, removals);
 }
 
 export function listSessionFiles(
@@ -297,18 +217,8 @@ export async function flushIncidentsOnShutdown(): Promise<void> {
   while (pendingAppends.size > 0) {
     await Promise.all([...pendingAppends]);
   }
-  for (const entry of caches.values()) {
-    if (entry.writeTimer) {
-      clearTimeout(entry.writeTimer);
-      entry.writeTimer = null;
-    }
-  }
-  await Promise.all(
-    [...caches.values()].map(async (entry) => {
-      if (entry.writeInFlight) await entry.writeInFlight;
-      await writeToDisk(entry.filePath, [...entry.incidents]);
-    })
-  );
+  await Promise.all([...caches.values()].map((entry) => entry.writer.flush()));
+  await Promise.allSettled(removals.values());
 }
 
 /**
@@ -316,17 +226,15 @@ export async function flushIncidentsOnShutdown(): Promise<void> {
  * assert on-disk state without depending on the real debounce delay.
  */
 export async function __awaitPendingWrite(): Promise<void> {
-  await Promise.all([...caches.values()].map(flushPending));
+  await Promise.all([...caches.values()].map((entry) => entry.writer.flush()));
 }
 
 /** Test-only: resets module state between specs. */
 export function __resetForTests(): void {
   for (const entry of caches.values()) {
-    if (entry.writeTimer) clearTimeout(entry.writeTimer);
+    void entry.writer.pause();
   }
   caches.clear();
-  loadingPromises.clear();
   removals.clear();
   pendingAppends.clear();
-  tempFileSequence = 0;
 }

@@ -3,7 +3,6 @@ import { describe, it, expect, vi } from 'vitest';
 import { ShiftLight } from '../ShiftLightComponent/ShiftLightComponent';
 import type { ShiftPointSettings } from '@irdashies/types';
 
-// Mock telemetry store
 vi.mock('../../../context/TelemetryStore/TelemetryStore', () => ({
   useTelemetryValue: vi.fn(() => 1), // Mock gear 1
 }));
@@ -37,17 +36,11 @@ describe('ShiftLight', () => {
     },
   };
 
-  it('renders without crashing', () => {
-    const { container } = render(<ShiftLight rpm={3000} maxRpm={8500} />);
-    expect(container).toBeInTheDocument();
-  });
-
   it('renders RPM text display', () => {
     const { container } = render(
       <ShiftLight rpm={3000} maxRpm={8500} showRpmText={true} />
     );
 
-    // Should have RPM display text
     const rpmDisplay = container.querySelector('#rpm-text');
     expect(rpmDisplay).toBeInTheDocument();
     // toLocaleString in tests uses dot instead of comma
@@ -81,7 +74,6 @@ describe('ShiftLight', () => {
       />
     );
 
-    // Check that SHIFT text is shown when custom shift point is reached
     expect(screen.getByText('SHIFT')).toBeInTheDocument();
   });
 
@@ -98,7 +90,6 @@ describe('ShiftLight', () => {
       />
     );
 
-    // Check that SHIFT text is not shown
     expect(screen.queryByText('SHIFT')).not.toBeInTheDocument();
   });
 
@@ -117,7 +108,6 @@ describe('ShiftLight', () => {
       />
     );
 
-    // Check that SHIFT text is not shown
     expect(screen.queryByText('SHIFT')).not.toBeInTheDocument();
   });
   it('respects the per-car enable switch in the rendered cue', () => {

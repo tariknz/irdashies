@@ -319,6 +319,8 @@ class FuelProjectionProcessor implements TelemetryProcessor<FuelProjectionSnapsh
 export default defineWidgetManifest({
   id: 'mywidget',
   name: 'My Widget',
+  category: 'Lap Timing',
+  simulators: ['iracing', 'lmu'],
   enabled: false,
   layout,
   config,

@@ -1,4 +1,4 @@
-import { formatFuel } from '../fuelCalculations';
+import { formatFuel } from '@irdashies/domain/units/fuel';
 import { FuelLapData } from '../types';
 import { demoFuelGraph } from '../demoData';
 
@@ -15,6 +15,7 @@ interface ConsumptionGraphWidgetProps {
   consumptionGraphType: 'line' | 'histogram';
   fuelUnits: 'L' | 'gal';
   showConsumptionGraph: boolean;
+  preview?: boolean;
   editMode?: boolean;
   manualTarget?: number;
   height?: number;
@@ -28,6 +29,7 @@ export const ConsumptionGraphWidget = ({
   consumptionGraphType,
   fuelUnits,
   showConsumptionGraph,
+  preview = false,
   manualTarget,
   height,
   labelFontSize,
@@ -81,6 +83,14 @@ export const ConsumptionGraphWidget = ({
             TRACKING...
           </span>
         )}
+        {!isDummy && preview && (
+          <span
+            className="text-amber-400 font-bold"
+            style={{ fontSize: axisLabelSize }}
+          >
+            Preview
+          </span>
+        )}
       </div>
 
       <div
@@ -95,7 +105,6 @@ export const ConsumptionGraphWidget = ({
 
               return (
                 <div className="w-full h-full flex items-end justify-center gap-px relative px-1">
-                  {/* Average Line */}
                   <div
                     className="absolute left-0 right-0 border-t border-dashed border-yellow-400/80 z-10 pointer-events-none"
                     style={{ bottom: `${avgYPct}%` }}
@@ -108,7 +117,6 @@ export const ConsumptionGraphWidget = ({
                     </span>
                   </div>
 
-                  {/* Target Line */}
                   {manualTarget && manualTarget > 0 && (
                     <div
                       className="absolute left-0 right-0 border-t border-cyan-400/80 z-20 pointer-events-none"
@@ -123,7 +131,6 @@ export const ConsumptionGraphWidget = ({
                     </div>
                   )}
 
-                  {/* Histogram Bars */}
                   {displayValues.map((fuel: number, i: number) => {
                     const heightPct = Math.max((fuel / yMax) * 100, 4);
                     // Use target for color comparison if available, else average
@@ -142,7 +149,6 @@ export const ConsumptionGraphWidget = ({
                         style={{ height: `${heightPct}%` }}
                       >
                         <div className="w-full h-full bg-white/10" />
-                        {/* Difference Label */}
                         {manualTarget && manualTarget > 0 && (
                           <div className="absolute inset-0 flex items-center justify-center overflow-hidden pointer-events-none">
                             <span
@@ -184,7 +190,6 @@ export const ConsumptionGraphWidget = ({
                     className="absolute left-0 right-0 border-t border-dashed border-yellow-400/30 z-0"
                     style={{ bottom: `${(avgFuel / yMax) * 100}%` }}
                   />
-                  {/* Target Line - Line Chart */}
                   {manualTarget && manualTarget > 0 && (
                     <div
                       className="absolute left-0 right-0 border-t border-cyan-400/50 z-0"

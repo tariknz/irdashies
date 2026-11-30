@@ -1,4 +1,5 @@
-import { csvParse } from 'd3';
+import { importedLapSlots } from './importedLapSlots';
+import { csvParseRows } from 'd3-dsv';
 import type { LapTraceRecord } from '@irdashies/types';
 import { LAP_TRACE_SCHEMA_VERSION } from '@irdashies/types';
 import { SampleBuffer, normalisePct } from './lapSamples';
@@ -19,8 +20,6 @@ import { SampleBuffer, normalisePct } from './lapSamples';
  * time is integrated from speed and distance and then normalised to the lap
  * time in the filename, which is the sim's own figure.
  */
-export const GARAGE61_IMPORT_TRACK_ID = -61;
-export const GARAGE61_IMPORT_CAR_PATH = '__garage61_import__';
 
 const EARTH_RADIUS_M = 6_371_000;
 
@@ -154,10 +153,13 @@ export function parseGarage61Csv(
   fileName: string,
   importedAt: number = Date.now()
 ): Garage61ParseResult {
-  const parsed = csvParse(csvText);
-  const columns = parsed.columns ?? [];
+  const parsed = csvParseRows(csvText);
+  const columns = parsed.shift() ?? [];
+  const column = Object.fromEntries(
+    columns.map((name, index) => [name, index])
+  );
   const missing = REQUIRED_HEADERS.filter(
-    (header) => !columns.includes(header)
+    (header) => !Object.hasOwn(column, header)
   );
   if (missing.length > 0) {
     return {
@@ -173,14 +175,14 @@ export function parseGarage61Csv(
   }
 
   const rows: Garage61Row[] = parsed.map((row) => ({
-    pct: normalisePct(Number(row.LapDistPct)),
-    throttle: Number(row.Throttle),
-    brake: Number(row.Brake),
-    speed: Number(row.Speed),
-    gear: Number(row.Gear),
-    absActive: row.ABSActive === 'true',
-    lat: Number(row.Lat),
-    lon: Number(row.Lon),
+    pct: normalisePct(Number(row[column.LapDistPct] ?? '')),
+    throttle: Number(row[column.Throttle] ?? ''),
+    brake: Number(row[column.Brake] ?? ''),
+    speed: Number(row[column.Speed] ?? ''),
+    gear: Number(row[column.Gear] ?? ''),
+    absActive: row[column.ABSActive] === 'true',
+    lat: Number(row[column.Lat] ?? ''),
+    lon: Number(row[column.Lon] ?? ''),
   }));
 
   // Pass 1: track length from GPS distance. Distance is summed between every
@@ -274,12 +276,12 @@ export function parseGarage61Csv(
   const record: LapTraceRecord = {
     schemaVersion: LAP_TRACE_SCHEMA_VERSION,
     source: { kind: 'garage61', label, driver, car, track, ref, importedAt },
-    trackId: GARAGE61_IMPORT_TRACK_ID,
+    trackId: importedLapSlots.garage61.trackId,
     // Deliberately empty: LapTraceStore's adaptStoredRecord only rejects a
     // mismatch when BOTH sides are non-empty, so this always short-circuits
     // to "allow" regardless of the live session's actual track config.
     trackConfigName: '',
-    carPath: GARAGE61_IMPORT_CAR_PATH,
+    carPath: importedLapSlots.garage61.carPath,
     trackLengthM,
     lapTimeSec,
     samples: buffer.toRecordSamples(),

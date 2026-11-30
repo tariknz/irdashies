@@ -20,7 +20,6 @@ export const InformationBar = () => {
     return null;
   }
 
-  // Show only when on track setting
   if (settings?.showOnlyWhenOnTrack && !isDriving) {
     return null;
   }

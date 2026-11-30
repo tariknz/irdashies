@@ -395,8 +395,6 @@ export const DriverTagsSettings = () => {
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto space-y-6 pt-5 pr-1 [scrollbar-gutter:stable]">
-        {/* Display style */}
-
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-medium text-slate-200">
@@ -404,7 +402,6 @@ export const DriverTagsSettings = () => {
             </h3>
           </div>
 
-          {/* Display Style Dropdown */}
           <div className="mt-4">
             <select
               value={
@@ -446,13 +443,11 @@ export const DriverTagsSettings = () => {
           </div>
         </div>
 
-        {/* Groups section */}
         <div className="space-y-4 pt-4">
           <div className="flex items-center justify-between">
             <h3 className="text-lg">Default Groups</h3>
           </div>
 
-          {/* Preset tag preview */}
           <div className="flex items-center justify-between gap-3 ps-4">
             {PRESET_DRIVER_TAGS.map((preset) => (
               <div
@@ -788,7 +783,6 @@ export const DriverTagsSettings = () => {
           </div>
         </div>
 
-        {/* Driver assignments */}
         <div className="pt-4">
           <h3 className="text-lg">Driver Assignments</h3>
           <p className="text-sm text-slate-400">
@@ -797,7 +791,6 @@ export const DriverTagsSettings = () => {
           </p>
 
           <div className="space-y-4 pt-4">
-            {/* Group filter buttons */}
             <div className="flex items-center justify-center gap-2 mb-3 flex-wrap">
               <button
                 onClick={() => setActiveGroupFilter(null)}
@@ -1113,7 +1106,6 @@ export const DriverTagsSettings = () => {
           </div>
         </div>
 
-        {/* Name display settings */}
         <div className="pt-4">
           <h3 className="text-lg">Name Display</h3>
           <p className="text-sm text-slate-400">

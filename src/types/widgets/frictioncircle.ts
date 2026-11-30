@@ -2,6 +2,7 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'frictioncircle',
+  simulators: ['lmu'],
   name: 'Friction Circle',
   category: 'Car & Controls',
   enabled: false,

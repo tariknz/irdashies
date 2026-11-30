@@ -1,7 +1,9 @@
 import { memo, useMemo } from 'react';
 import {
+  useDashboard,
   useReplayContextSnapshot,
   useTrackStateSelector,
+  useDemoFrame,
 } from '@irdashies/context';
 import { getTailwindStyle } from '@irdashies/utils/colors';
 import type { PitStopRow } from '@irdashies/domain';
@@ -11,7 +13,14 @@ import { Tooltip } from '../Tooltip/Tooltip';
 import { LiveSeconds, PitTimersPaused } from './LiveSeconds';
 import { PitStopLog, type PitStopReplay } from './PitStopLog';
 import { PitTeamTable } from './PitTeamTable';
+import { steppedDemoFrame } from '@irdashies/utils/steppedDemoFrame';
+import { demoPitStopFrame, demoPitStopPhaseStart } from './pitStopsDemo';
 import { usePitStopData, type PitStopData } from './usePitStopData';
+
+const getDemoPitStopFrame = steppedDemoFrame(
+  demoPitStopPhaseStart,
+  (elapsedSec): PitStopData => demoPitStopFrame(elapsedSec, performance.now())
+);
 
 export type PitStopsMode = 'stops' | 'teams';
 /** A class id, or every class. */
@@ -296,7 +305,10 @@ PitStopsView.displayName = 'PitStopsView';
 
 /** The Gantry's Pit Stops tab. View choices are owned by the Gantry. */
 export const GantryPitStops = memo((props: ViewState) => {
-  const data = usePitStopData();
+  const { isDemoMode } = useDashboard();
+  const liveData = usePitStopData();
+  const demoData = useDemoFrame(isDemoMode, getDemoPitStopFrame);
+  const data = isDemoMode && demoData ? demoData : liveData;
   const isReplayPlaying = Boolean(useTrackStateSelector(selectIsReplayPlaying));
   // Matches when the main process stops recording stops.
   const timersPaused = useReplayContextSnapshot().mode === 'replayFile';

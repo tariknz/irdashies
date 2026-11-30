@@ -18,6 +18,13 @@ vi.mock('@irdashies/utils/logger', () => ({
   default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
+const dashboard = vi.hoisted(() => ({ isDemoMode: false }));
+
+vi.mock('@irdashies/context', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@irdashies/context')>()),
+  useDashboard: () => ({ isDemoMode: dashboard.isDemoMode }),
+}));
+
 // The widget reads its config from the dashboard context; these tests drive it
 // through props instead, which take precedence over the stored settings.
 vi.mock('./hooks/useLapTraceSettings', async () => {
@@ -139,11 +146,63 @@ describe('LapTrace', () => {
   });
 
   afterEach(() => {
+    dashboard.isDemoMode = false;
     cleanup();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     delete (window as any).channelBridge;
     useLapTraceStore.getState().reset();
     useSessionStore.getState().resetSession();
+  });
+
+  it('clears the demo reference lap when Demo Mode ends', () => {
+    dashboard.isDemoMode = true;
+    const { rerender } = render(<LapTrace {...baseProps} />);
+    expect(useLapTraceStore.getState().referenceLap).not.toBeNull();
+
+    dashboard.isDemoMode = false;
+    rerender(<LapTrace {...baseProps} />);
+
+    expect(useLapTraceStore.getState().referenceLap).toBeNull();
+  });
+
+  it('leaves the recorder track identity untouched by the demo lap', () => {
+    useLapTraceStore.setState({
+      trackId: 12,
+      trackConfigName: 'Grand Prix',
+      carPath: 'porsche992cup',
+      trackLengthM: 0,
+    });
+    dashboard.isDemoMode = true;
+    const { rerender } = render(<LapTrace {...baseProps} />);
+    expect(useLapTraceStore.getState()).toMatchObject({
+      trackId: 12,
+      trackConfigName: 'Grand Prix',
+      carPath: 'porsche992cup',
+    });
+
+    dashboard.isDemoMode = false;
+    rerender(<LapTrace {...baseProps} />);
+
+    expect(useLapTraceStore.getState()).toMatchObject({
+      trackId: 12,
+      trackConfigName: 'Grand Prix',
+      carPath: 'porsche992cup',
+      trackLengthM: 0,
+      referenceLap: null,
+      demoReference: null,
+    });
+  });
+
+  it('leaves a stored reference lap in place when Demo Mode ends', () => {
+    seedReference();
+    const stored = useLapTraceStore.getState().referenceLap;
+    dashboard.isDemoMode = true;
+    const { rerender } = render(<LapTrace {...baseProps} />);
+
+    dashboard.isDemoMode = false;
+    rerender(<LapTrace {...baseProps} />);
+
+    expect(useLapTraceStore.getState().referenceLap).toBe(stored);
   });
 
   it('renders the trace once a reference lap is loaded', () => {

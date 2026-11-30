@@ -32,7 +32,6 @@ const IRACING_CLASS_COLOR_MAP: Record<number, string> = Object.fromEntries(
   ])
 );
 
-// Color names to hex values for classColorMap lookup
 const COLOR_NAME_TO_HEX: Record<string, string> = {
   yellow: '#ffda59',
   blue: '#33ceff',

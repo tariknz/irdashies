@@ -1,3 +1,4 @@
+import { isGreenFlag, validateLap } from './lapValidity';
 import type { FuelLapData } from '@irdashies/types';
 
 const MIN_LAP_TIME = 10;
@@ -56,12 +57,6 @@ export interface FuelProjectionInput {
   lastLapUsage: number;
   qualifyConsumption: number | null;
 }
-
-export type FuelLapValidator = (
-  fuelUsed: number,
-  lapTime: number,
-  recentLaps: FuelLapData[]
-) => boolean;
 
 const defaultState = (): FuelEngineState => ({
   accumulatedRefuel: 0,
@@ -144,8 +139,6 @@ export class FuelProjectionEngine {
   onFrame(
     frame: FuelEngineFrame,
     history: FuelEngineHistory,
-    validateLap: FuelLapValidator,
-    isGreenFlag: (flags: number) => boolean,
     settings: FuelEngineSettings
   ): readonly FuelEngineCommand[] {
     const commands: FuelEngineCommand[] = [];
@@ -230,9 +223,11 @@ export class FuelProjectionEngine {
       lapTime >= MIN_LAP_TIME
     ) {
       const wasTowed = this.wasTowedDuringLap;
-      const isOutlier = !validateLap(fuelUsed, lapTime, [
-        ...history.getRecentLaps(10),
-      ]);
+      const isOutlier = !validateLap(
+        fuelUsed,
+        lapTime,
+        history.getRecentLaps(10)
+      );
       const lap: FuelLapData = {
         lapNumber: completedLap,
         fuelUsed,

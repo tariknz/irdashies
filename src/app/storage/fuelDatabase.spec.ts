@@ -72,7 +72,6 @@ describe('FuelDatabase', () => {
     const trackId = 123;
     const carName = 'test-car';
 
-    // Save 12 laps
     for (let i = 1; i <= 12; i++) {
       db.saveLap(trackId, carName, {
         lapNumber: i,

@@ -2,6 +2,7 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'map',
+  simulators: ['iracing', 'lmu'],
   name: 'Track Map',
   category: 'Track & Navigation',
   enabled: true,

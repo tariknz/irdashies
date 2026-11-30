@@ -83,7 +83,6 @@ describe('irsdk-node', () => {
     sdk = new IRacingSDK();
     // Wait for SDK to be ready
     await sdk.ready();
-    // Get the mock SDK instance
     mockSdk = await getSdkOrMock();
     delete mockSdk.getTelemetryDataView;
     vi.clearAllMocks();
@@ -172,8 +171,6 @@ DriverInfo:
 
     const result = sdk.getSessionData();
 
-    expect(result).toBeDefined();
-    expect(result?.WeekendInfo).toBeDefined();
     expect(result?.WeekendInfo?.TrackName).toBe('test track');
     expect(result?.DriverInfo?.Drivers[0]?.UserName).toBe('test');
   });
@@ -196,7 +193,6 @@ DriverInfo:
 
     const result = sdk.getSessionData();
 
-    expect(result).toBeDefined();
     expect(result?.DriverInfo?.Drivers[0]?.UserName).toBe(null);
     expect(result?.DriverInfo?.Drivers[0]?.AbbrevName).toBe(null);
     expect(result?.DriverInfo?.Drivers[0]?.Initials).toBe(null);
@@ -220,7 +216,6 @@ DriverInfo:
 
     const result = sdk.getSessionData();
 
-    expect(result).toBeDefined();
     expect(result?.DriverInfo?.Drivers[0]?.UserName).toBe(null);
     expect(result?.DriverInfo?.Drivers[0]?.AbbrevName).toBe(null);
     expect(result?.DriverInfo?.Drivers[0]?.Initials).toBe(null);
@@ -245,7 +240,6 @@ folderB\\carSetupDir\\setup_name.sto
 
     const result = sdk.getSessionData();
 
-    expect(result).toBeDefined();
     expect(result?.WeekendInfo?.TrackName).toBe('nurburgring combinedlong');
     expect(result?.DriverInfo?.DriverSetupName).toContain('setupRoot');
     expect(result?.DriverInfo?.DriverSetupName).toContain('setup_name.sto');
@@ -269,7 +263,6 @@ DriverInfo:
 
     const result = sdk.getSessionData();
 
-    expect(result).toBeDefined();
     expect(result?.DriverInfo?.Drivers[0]?.TeamName).toBe("Mike's Team");
     expect(result?.DriverInfo?.Drivers[0]?.UserName).toBe("Coolio O'Brien");
   });
@@ -288,7 +281,6 @@ DriverInfo:
 
     const result = sdk.getSessionData();
 
-    expect(result).toBeDefined();
     expect(result?.DriverInfo?.Drivers[0]?.UserName).toBe('? ?');
     expect(result?.DriverInfo?.Drivers[0]?.AbbrevName).toBe(null);
   });
@@ -307,7 +299,6 @@ DriverInfo:
 
     const result = sdk.getSessionData();
 
-    expect(result).toBeDefined();
     expect(result?.DriverInfo?.Drivers[0]?.UserName).toBe('? ?');
     expect(result?.DriverInfo?.Drivers[0]?.AbbrevName).toBe('?? ?');
     expect(result?.DriverInfo?.Drivers[0]?.Initials).toBe('?');
@@ -328,7 +319,6 @@ DriverInfo:
 
     const result = sdk.getSessionData();
 
-    expect(result).toBeDefined();
     expect(result?.DriverInfo?.Drivers[0]?.TeamName).toBe(
       '- BLACKSUIT - Catteam Agency'
     );
@@ -349,7 +339,6 @@ DriverInfo:
 
     const result = sdk.getSessionData();
 
-    expect(result).toBeDefined();
     expect(result?.DriverInfo?.Drivers[0]?.UserName).toBe('?');
     expect(result?.DriverInfo?.Drivers[0]?.AbbrevName).toBe('Anonymous');
     expect(result?.DriverInfo?.Drivers[0]?.Initials).toBe('A');
@@ -741,7 +730,10 @@ CarSetup:
   });
 
   describe('getTelemetry', () => {
-    const TelemetryVar = (varType: number, value: ArrayBuffer | Uint8Array) => ({
+    const TelemetryVar = (
+      varType: number,
+      value: ArrayBuffer | Uint8Array
+    ) => ({
       name: 'Speed',
       description: '',
       unit: '',

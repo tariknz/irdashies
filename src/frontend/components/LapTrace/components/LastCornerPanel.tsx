@@ -2,7 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { GaugeIcon, RulerIcon, TimerIcon } from '@phosphor-icons/react';
 import { formatDelta } from '@irdashies/utils/time';
 import type { SpeedUnit } from '@irdashies/utils/units';
-import type { LastCornerDisplayColumn } from '@irdashies/types';
+import {
+  normalizeLastCornerDisplayOrder,
+  type LastCornerDisplayColumn,
+} from '@irdashies/types';
 
 /** One line in the panel. Deltas are null while the corner is still being driven. */
 export interface LastCornerPanelEntry {
@@ -166,27 +169,6 @@ const formatSpeedDelta = (value: number): string =>
 /** Whole metres — the underlying value is already rounded, this just signs it. */
 const formatBrakePointDelta = (value: number): string =>
   `${value > 0 ? '+' : ''}${value}`;
-
-const DEFAULT_DISPLAY_ORDER: LastCornerDisplayColumn[] = [
-  'corner',
-  'cornerTimeDelta',
-  'brakePointDelta',
-  'apexSpeedDelta',
-];
-
-const normalizeDisplayOrder = (
-  displayOrder: LastCornerDisplayColumn[] | undefined
-): LastCornerDisplayColumn[] => {
-  const order = displayOrder ?? DEFAULT_DISPLAY_ORDER;
-  return [
-    ...order.filter(
-      (column, index) =>
-        DEFAULT_DISPLAY_ORDER.includes(column) &&
-        order.indexOf(column) === index
-    ),
-    ...DEFAULT_DISPLAY_ORDER.filter((column) => !order.includes(column)),
-  ];
-};
 
 /**
  * The columns that actually get drawn: the name plus the metrics switched on.
@@ -520,7 +502,7 @@ export const LastCornerPanel = ({
   // Keyed on its content: a new array every render would restart the
   // measurement below on every render.
   const columnsKey = visibleColumnsFor(
-    normalizeDisplayOrder(configuredDisplayOrder),
+    normalizeLastCornerDisplayOrder(configuredDisplayOrder),
     showTime,
     showBrakeDelta,
     showApexSpeed

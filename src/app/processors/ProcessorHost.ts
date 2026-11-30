@@ -293,13 +293,7 @@ export class ProcessorHost {
 
     if (options.lifecycle) {
       this.disconnects.push(
-        options.lifecycle.onEnter(({ replay }) => {
-          this.sourceReplay = replay;
-          this.dispatchLifecycle({
-            type: 'enter',
-            replay: replay && !this.aggregateReplay,
-          });
-        }),
+        options.lifecycle.onEnter(({ replay }) => this.enterSession(replay)),
         options.lifecycle.onSessionNumChange(() =>
           this.dispatchLifecycle({ type: 'sessionNumChange' })
         ),
@@ -316,6 +310,15 @@ export class ProcessorHost {
       const state = this.statesByChannel.get(channel);
       if (state?.processor) this.publishIfChanged(state, true);
     }
+  }
+
+  enterSession(replay: boolean): void {
+    if (this.disposed) return;
+    this.sourceReplay = replay;
+    this.dispatchLifecycle({
+      type: 'enter',
+      replay: replay && !this.aggregateReplay,
+    });
   }
 
   onSession(session: Session): void {

@@ -12,10 +12,11 @@ import { SettingsTabBar } from '../components/SettingsTabBar';
 import { SortableList } from '../../SortableList';
 import { DraggableSettingItem } from '../components/DraggableSettingItem';
 import { BadgeFormatPreview } from '../components/BadgeFormatPreview';
+import { IRACING_BADGE_FORMATS } from '../components/badgeFormats';
 import { FormatSelect } from '../components/FormatSelect';
 import { type StandingsBadgeFormat } from '@irdashies/types';
 import { DriverNamePreview } from '../components/DriverNamePreview';
-import { DEFAULT_SESSION_BAR_DISPLAY_ORDER } from '../sessionBarConstants';
+import { DEFAULT_SESSION_BAR_DISPLAY_ORDER } from '@irdashies/types';
 import { SessionVisibility } from '../components/SessionVisibility';
 import { SettingDivider } from '../components/SettingDivider';
 import { SettingsSection } from '../components/SettingSection';
@@ -37,27 +38,6 @@ interface SortableSetting {
   configKey: keyof StandingsWidgetSettings['config'];
   hasSubSetting?: boolean;
 }
-
-/**
- * The iRacing rating formats, in the order the dropdown lists them.
- *
- * Named here rather than inline so the list is not duplicated between
- * the two widgets that offer it.
- */
-const IRACING_BADGE_FORMATS = [
-  'license-color-fullrating-combo',
-  'fullrating-color-no-license',
-  'rating-color-no-license',
-  'license-color-fullrating-bw',
-  'license-color-rating-bw',
-  'rating-only-color-rating-bw',
-  'license-color-rating-bw-no-license',
-  'license-bw-rating-bw',
-  'rating-only-bw-rating-bw',
-  'license-bw-rating-bw-no-license',
-  'rating-bw-no-license',
-  'fullrating-bw-no-license',
-] as const;
 
 const sortableSettings: SortableSetting[] = [
   { id: 'position', label: 'Position', configKey: 'position' },
@@ -489,7 +469,6 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                   </button>
                 </div>
               )}
-              {/* Tabs */}
               <SettingsTabBar>
                 <TabButton
                   id="display"
@@ -538,7 +517,6 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
               </SettingsTabBar>
 
               <div>
-                {/* DISPLAY TAB */}
                 {shownTab === 'display' && (
                   <>
                     <SettingsSection title="Display" scaleWidgetId={widgetId}>
@@ -565,7 +543,6 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                   </>
                 )}
 
-                {/* OPTIONS TAB */}
                 {shownTab === 'options' && (
                   <>
                     <SettingsSection title="Multiclass Standings">
@@ -613,7 +590,6 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                   </>
                 )}
 
-                {/* HEADER TAB */}
                 {shownTab === 'header' && (
                   <SettingsSection title="Header Bar">
                     <SettingProp path="headerBar.enabled" />
@@ -685,7 +661,6 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                   </SettingsSection>
                 )}
 
-                {/* FOOTER TAB */}
                 {shownTab === 'footer' && (
                   <SettingsSection title="Footer Bar">
                     <SettingProp path="footerBar.enabled" />
@@ -757,7 +732,6 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                   </SettingsSection>
                 )}
 
-                {/* STYLING TAB */}
                 {shownTab === 'styling' && (
                   <div className="space-y-5">
                     <SettingsSection title="Class Header">
@@ -1054,7 +1028,6 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                   </div>
                 )}
 
-                {/* VISIBILITY TAB */}
                 {shownTab === 'visibility' && (
                   <SettingsSection title="Session Visibility">
                     <SessionVisibility

@@ -2,6 +2,7 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'broadcastticker',
+  simulators: ['iracing', 'lmu'],
   name: 'Broadcast Ticker',
   category: 'Broadcast',
   // Reached through the Broadcast menu.

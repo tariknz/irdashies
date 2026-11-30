@@ -9,8 +9,10 @@ import { SessionVisibility } from '../../components/SessionVisibility';
 import { TabButton } from '../../components/TabButton';
 import { SettingsTabBar } from '../../components/SettingsTabBar';
 import { LayoutVisualizer, migrateToTree } from '../LayoutVisualizer';
-import { DEFAULT_FUEL_LAYOUT_TREE } from '../../../FuelCalculator/defaults';
-import { getWidgetDefaultConfig } from '@irdashies/types';
+import {
+  DEFAULT_FUEL_LAYOUT_TREE,
+  getWidgetDefaultConfig,
+} from '@irdashies/types';
 import { GridOrderSettingsList } from './GridOrderSettingsList';
 import { AVAILABLE_WIDGETS_FUEL, generateId } from './utils';
 import { FuelStatusAlertsSection } from './FuelStatusAlertsSection';
@@ -25,7 +27,6 @@ import { SettingProps, settingPropFor } from '../../components/SettingProp';
 const SettingProp = settingPropFor('fuel');
 
 const defaultConfig = getWidgetDefaultConfig('fuel');
-const DEFAULT_TREE_FUEL = DEFAULT_FUEL_LAYOUT_TREE;
 
 export const SingleFuelWidgetSettings = ({
   widgetId,
@@ -86,7 +87,7 @@ export const SingleFuelWidgetSettings = ({
   const settings: FuelWidgetSettings = {
     enabled: savedSettings?.enabled ?? false,
     config: needsDefaultTree
-      ? { ...savedConfig, layoutTree: DEFAULT_TREE_FUEL }
+      ? { ...savedConfig, layoutTree: DEFAULT_FUEL_LAYOUT_TREE }
       : savedConfig,
   };
 
@@ -136,7 +137,6 @@ export const SingleFuelWidgetSettings = ({
             onChange={handleConfigChange}
           >
             <div className="space-y-4">
-              {/* Tabs */}
               <SettingsTabBar>
                 <TabButton
                   id="layout"
@@ -176,10 +176,8 @@ export const SingleFuelWidgetSettings = ({
               </SettingsTabBar>
 
               <div>
-                {/* LAYOUT TAB */}
                 {activeTab === 'layout' && (
                   <>
-                    {/* Top Manager Bar */}
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-700 bg-slate-800/40 p-3">
                       <div className="flex min-w-0 flex-wrap items-center gap-3">
                         <span className="text-sm font-bold text-slate-200">
@@ -258,38 +256,30 @@ export const SingleFuelWidgetSettings = ({
                   </>
                 )}
 
-                {/* DISPLAY TAB */}
                 {activeTab === 'display' && (
                   <div className="space-y-5">
                     <SettingsSection title="Display" scaleWidgetId={widgetId}>
                       <SettingProp path="useGeneralCompactMode" />
 
-                      {/* Background Opacity */}
                       <SettingProp path="background.opacity" />
                     </SettingsSection>
                   </div>
                 )}
 
-                {/* OPTIONS TAB */}
                 {activeTab === 'options' && (
                   <div className="space-y-8">
                     <SettingsSection title="Options">
-                      {/* Fuel Units */}
                       <SettingProp path="fuelUnits" />
 
-                      {/* Safety Margin */}
                       <SettingProp path="safetyMargin" />
                     </SettingsSection>
 
-                    {/* Fuel Status Alerts */}
                     <FuelStatusAlertsSection
                       settings={settings}
                       onChange={handleConfigChange}
                     />
 
-                    {/* Consumption Details Section */}
                     <SettingsSection title="Fuel Consumption">
-                      {/* Fuel 2 Grid Reordering */}
                       <GridOrderSettingsList
                         itemsOrder={
                           settings.config.consumptionGridOrder ||
@@ -304,13 +294,11 @@ export const SingleFuelWidgetSettings = ({
                       />
                     </SettingsSection>
 
-                    {/* Fuel History */}
                     <FuelHistorySection
                       settings={settings}
                       onChange={handleConfigChange}
                     />
 
-                    {/* Pit Strategy Section */}
                     <PitStrategySection
                       settings={settings}
                       onChange={handleConfigChange}
@@ -318,15 +306,12 @@ export const SingleFuelWidgetSettings = ({
                   </div>
                 )}
 
-                {/* HISTORY TAB */}
                 {activeTab === 'history' && (
                   <>
-                    {/* Historical Storage Section */}
                     <HistoricalStorageSection />
                   </>
                 )}
 
-                {/* VISIBILITY TAB */}
                 {activeTab === 'visibility' && (
                   <SettingsSection title="Session Visibility">
                     <SessionVisibility

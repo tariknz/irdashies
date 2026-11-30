@@ -9,6 +9,15 @@ import recordedTelemetry from '../../../irsdk/node/utils/mock-data/telemetry.jso
 import recordedSession from '../../../irsdk/node/utils/mock-data/session.json';
 import { generateMockData } from './generateMockData';
 
+const DEMO_FLAG_CYCLE = [
+  GlobalFlags.Green,
+  GlobalFlags.Green,
+  GlobalFlags.Yellow,
+  GlobalFlags.Green,
+  GlobalFlags.Blue,
+  GlobalFlags.White,
+];
+
 describe('generateMockData', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -27,13 +36,231 @@ describe('generateMockData', () => {
     expect(frames.length).toBeGreaterThan(0);
     for (const frame of frames) {
       expect(frame.SessionState.value[0]).toBe(SessionState.Racing);
-      expect(frame.SessionFlags.value[0]).toBe(GlobalFlags.Green);
+      expect(frame.SessionFlags.value[0]).toBe(
+        DEMO_FLAG_CYCLE[Math.floor((frame.SessionTime?.value[0] ?? 0) / 8) % 6]
+      );
       expect(frame.SessionLapsRemainEx.value).toEqual(
         frame.SessionLapsRemain.value
       );
     }
     expect(recordedTelemetry.SessionState.value[0]).toBe(originalState);
     bridge.stop();
+  });
+
+  describe('demo race order', () => {
+    const lastFrame = () => {
+      const bridge = generateMockData();
+      const frames: Telemetry[] = [];
+      bridge.onTelemetry((frame) => frames.push(frame));
+      vi.advanceTimersByTime(500);
+      bridge.stop();
+      return frames[frames.length - 1];
+    };
+    const values = (frame: Telemetry, key: keyof Telemetry) =>
+      (frame[key] as { value: number[] }).value;
+    const drivers = recordedSession.DriverInfo.Drivers;
+
+    it('keeps each car estimated time within its current lap', () => {
+      const frame = lastFrame();
+      const pcts = values(frame, 'CarIdxLapDistPct');
+      const estTimes = values(frame, 'CarIdxEstTime');
+      for (const driver of drivers) {
+        if (!(pcts[driver.CarIdx] >= 0)) continue;
+        expect(estTimes[driver.CarIdx]).toBeGreaterThanOrEqual(0);
+        expect(estTimes[driver.CarIdx]).toBeLessThanOrEqual(
+          driver.CarClassEstLapTime > 0 ? driver.CarClassEstLapTime : 90
+        );
+      }
+    });
+
+    it('gives every classified car its own overall position', () => {
+      const positions = values(lastFrame(), 'CarIdxPosition').filter(
+        (position) => position > 0
+      );
+      expect(new Set(positions).size).toBe(positions.length);
+      expect([...positions].sort((a, b) => a - b)).toEqual(
+        positions.map((_, index) => index + 1)
+      );
+    });
+
+    it('numbers each class from 1, separately from the overall order', () => {
+      const frame = lastFrame();
+      const positions = values(frame, 'CarIdxPosition');
+      const classPositions = values(frame, 'CarIdxClassPosition');
+      const byClass = new Map<number, number[]>();
+      for (const driver of drivers) {
+        if (!(positions[driver.CarIdx] > 0)) continue;
+        const list = byClass.get(driver.CarClassID) ?? [];
+        list.push(classPositions[driver.CarIdx]);
+        byClass.set(driver.CarClassID, list);
+      }
+      expect(byClass.size).toBeGreaterThan(1);
+      for (const list of byClass.values()) {
+        expect([...list].sort((a, b) => a - b)).toEqual(
+          list.map((_, index) => index + 1)
+        );
+      }
+    });
+
+    it('races the player on the same lap as the field so the order can change', () => {
+      const frame = lastFrame();
+      const pcts = values(frame, 'CarIdxLapDistPct');
+      const positions = values(frame, 'CarIdxPosition');
+      const f2 = values(frame, 'CarIdxF2Time');
+      const paceIdx = recordedSession.DriverInfo.PaceCarIdx;
+      expect(positions[paceIdx]).toBe(0);
+      const estLaps = new Map(
+        drivers.map((driver) => [driver.CarIdx, driver.CarClassEstLapTime])
+      );
+      pcts.forEach((pct, idx) => {
+        if (pct < 0 || idx === paceIdx) return;
+        expect(f2[idx]).toBeLessThan(estLaps.get(idx) ?? 90);
+      });
+    });
+
+    it('moves the AI cars at different speeds so they change places', () => {
+      const bridge = generateMockData();
+      const frames: Telemetry[] = [];
+      bridge.onTelemetry((frame) => frames.push(frame));
+      vi.advanceTimersByTime(1000);
+      bridge.stop();
+      const playerIdx = recordedSession.DriverInfo.DriverCarIdx;
+      const paceIdx = recordedSession.DriverInfo.PaceCarIdx;
+      const first = values(frames[0], 'CarIdxLapDistPct');
+      const last = values(frames[frames.length - 1], 'CarIdxLapDistPct');
+      const advances = new Set(
+        first
+          .map((pct, idx) => ({ pct, idx }))
+          .filter(
+            ({ pct, idx }) =>
+              pct >= 0 &&
+              idx !== playerIdx &&
+              idx !== paceIdx &&
+              last[idx] > pct
+          )
+          .map(({ pct, idx }) => (last[idx] - pct).toFixed(6))
+      );
+      expect(advances.size).toBeGreaterThan(1);
+    });
+
+    it('measures the gap to the leader in the trailing car lap time, as EstTime does', () => {
+      const frame = lastFrame();
+      const pcts = values(frame, 'CarIdxLapDistPct');
+      const laps = values(frame, 'CarIdxLapCompleted');
+      const f2 = values(frame, 'CarIdxF2Time');
+      const positions = values(frame, 'CarIdxPosition');
+      const leaderIdx = positions.indexOf(1);
+      const leaderProgress = laps[leaderIdx] + pcts[leaderIdx];
+      const estLaps = new Map(
+        drivers.map((driver) => [driver.CarIdx, driver.CarClassEstLapTime])
+      );
+      const playerIdx = recordedSession.DriverInfo.DriverCarIdx;
+      expect(f2[playerIdx]).toBeCloseTo(
+        (leaderProgress - laps[playerIdx] - pcts[playerIdx]) *
+          (estLaps.get(playerIdx) ?? 90),
+        6
+      );
+    });
+
+    it('reports laps started in CarIdxLap, matching the player Lap', () => {
+      const frame = lastFrame();
+      const playerIdx = recordedSession.DriverInfo.DriverCarIdx;
+      expect(values(frame, 'CarIdxLap')[playerIdx]).toBe(
+        values(frame, 'Lap')[0]
+      );
+      const pcts = values(frame, 'CarIdxLapDistPct');
+      const laps = values(frame, 'CarIdxLap');
+      pcts.forEach((pct, idx) => {
+        if (pct < 0) expect(laps[idx]).toBe(-1);
+      });
+    });
+  });
+
+  it('reports the time each completed player lap took', () => {
+    const bridge = generateMockData();
+    const frames: Telemetry[] = [];
+    bridge.onTelemetry((frame) => frames.push(frame));
+    vi.advanceTimersByTime(60_000);
+    bridge.stop();
+    const value = (frame: Telemetry, key: keyof Telemetry) =>
+      (frame[key] as { value: number[] }).value[0];
+    const lapTimes = [
+      ...new Set(frames.map((frame) => value(frame, 'LapLastLapTime'))),
+    ];
+    expect(lapTimes.length).toBeGreaterThan(2);
+    for (const lapTime of lapTimes) {
+      expect(lapTime).toBeGreaterThan(23);
+      expect(lapTime).toBeLessThan(25);
+    }
+  });
+
+  it('keeps the time of day within one day', () => {
+    const bridge = generateMockData();
+    const frames: Telemetry[] = [];
+    bridge.onTelemetry((frame) => frames.push(frame));
+    vi.advanceTimersByTime(100);
+    bridge.stop();
+    for (const frame of frames) {
+      const timeOfDay = (frame.SessionTimeOfDay as { value: number[] })
+        .value[0];
+      expect(timeOfDay).toBeGreaterThanOrEqual(0);
+      expect(timeOfDay).toBeLessThan(86_400);
+    }
+  });
+
+  it('keeps the lap and blind-spot cells until their value changes', () => {
+    const bridge = generateMockData();
+    const frames: Telemetry[] = [];
+    bridge.onTelemetry((frame) => frames.push(frame));
+    vi.advanceTimersByTime(200);
+    bridge.stop();
+    const [first, second] = frames;
+    expect(second.LapCompleted).toBe(first.LapCompleted);
+    expect(second.LapLastLapTime).toBe(first.LapLastLapTime);
+    expect(second.CarLeftRight).toBe(first.CarLeftRight);
+  });
+
+  it('times the race order as its own perf section', () => {
+    const metrics = { markStart: vi.fn(), markEnd: vi.fn() };
+    const bridge = generateMockData(undefined, { metrics });
+    bridge.onTelemetry(() => undefined);
+    vi.advanceTimersByTime(100);
+    bridge.stop();
+    expect(metrics.markStart).toHaveBeenCalledWith('mockRaceOrder');
+    expect(metrics.markEnd).toHaveBeenCalledWith('mockRaceOrder');
+    expect(metrics.markEnd).toHaveBeenCalledTimes(
+      metrics.markStart.mock.calls.length
+    );
+  });
+
+  it('republishes a car array only when one of its values changes', () => {
+    const bridge = generateMockData();
+    const frames: Telemetry[] = [];
+    bridge.onTelemetry((frame) => frames.push(frame));
+    vi.advanceTimersByTime(200);
+    bridge.stop();
+    const [, second, third] = frames;
+    expect(third.CarIdxTrackSurface).toBe(second.CarIdxTrackSurface);
+    expect(third.CarIdxOnPitRoad).toBe(second.CarIdxOnPitRoad);
+    expect(third.CarIdxLap).toBe(second.CarIdxLap);
+    expect(third.CarIdxLapCompleted).toBe(second.CarIdxLapCompleted);
+    expect(third.CarIdxLapDistPct).not.toBe(second.CarIdxLapDistPct);
+    expect(third.CarIdxLapDistPct.value).not.toEqual(
+      second.CarIdxLapDistPct.value
+    );
+  });
+
+  it('rebuilds the tyre and car-system cells at 10 Hz and reuses them in between', () => {
+    const bridge = generateMockData();
+    const frames: Telemetry[] = [];
+    bridge.onTelemetry((frame) => frames.push(frame));
+    vi.advanceTimersByTime(200);
+    bridge.stop();
+    const cells = frames.map((frame) => frame.LFtempCM);
+    expect(cells[1]).toBe(cells[0]);
+    expect(cells[5]).toBe(cells[0]);
+    expect(cells[6]).not.toBe(cells[0]);
+    expect(cells[6].value[0]).not.toBe(cells[0].value[0]);
   });
 
   it('moves the raw pedals with the processed ones, as a car without assists would', () => {

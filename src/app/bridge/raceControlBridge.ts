@@ -170,7 +170,6 @@ export const setupRaceControlBridge = (
   let unsubscribeTelemetry: (() => void) | undefined;
 
   const wireToTelemetryBridge = () => {
-    // Clean up previous subscriptions before re-wiring
     unsubscribeSession?.();
     unsubscribeTelemetry?.();
 
