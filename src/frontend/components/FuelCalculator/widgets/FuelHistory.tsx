@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useMemo } from 'react';
 import type { FuelCalculatorSettings, FuelCalculation } from '../types';
 import {
   MAX_LAP_HISTORY,
@@ -8,6 +8,10 @@ import {
 } from '@irdashies/context';
 import { formatFuel } from '@irdashies/domain/units/fuel';
 import { demoFuelHistory, getDemoFuelGraph } from '../demoData';
+import {
+  everySeconds,
+  steppedDemoFrame,
+} from '@irdashies/utils/steppedDemoFrame';
 import {
   ConsumptionGraphWidget,
   ConsumptionGraphData,
@@ -122,29 +126,28 @@ export const FuelHistory: React.FC<FuelCalculatorWidgetProps> = ({
     } as ConsumptionGraphData;
   }, [lapHistory, fuelHistoryType]);
 
-  const tableOpts = useRef({
-    count: tableLapCount,
-    sessionNum: currentSessionNum,
-  });
-  tableOpts.current = { count: tableLapCount, sessionNum: currentSessionNum };
-  const graphOpts = useRef({ line: fuelHistoryType === 'line' });
-  graphOpts.current = { line: fuelHistoryType === 'line' };
-  const demoTableAt = useRef((elapsedSec: number) =>
-    demoFuelHistory(
-      tableOpts.current.count,
-      tableOpts.current.sessionNum,
-      elapsedSec
-    )
-  ).current;
-  const demoGraphAt = useRef((elapsedSec: number) =>
-    getDemoFuelGraph(elapsedSec, graphOpts.current.line ? 30 : 15)
-  ).current;
+  const historyVisible = settings?.showFuelHistory !== false;
+  const graphLapCount = fuelHistoryType === 'line' ? 30 : 15;
+  const demoTableAt = useMemo(
+    () =>
+      steppedDemoFrame(everySeconds(1), (elapsedSec) =>
+        demoFuelHistory(tableLapCount, currentSessionNum, elapsedSec)
+      ),
+    [tableLapCount, currentSessionNum]
+  );
+  const demoGraphAt = useMemo(
+    () =>
+      steppedDemoFrame(everySeconds(1), (elapsedSec) =>
+        getDemoFuelGraph(elapsedSec, graphLapCount)
+      ),
+    [graphLapCount]
+  );
   const demoTable = useDemoFrame(
-    isDemoMode && fuelHistoryType === 'table',
+    isDemoMode && historyVisible && fuelHistoryType === 'table',
     demoTableAt
   );
   const demoGraph = useDemoFrame(
-    isDemoMode && fuelHistoryType !== 'table',
+    isDemoMode && historyVisible && fuelHistoryType !== 'table',
     demoGraphAt
   );
 

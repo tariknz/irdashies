@@ -271,6 +271,14 @@ describe('GantryIncidents demo feed', () => {
     expect(feed.setDriverFilter).toHaveBeenCalledWith(0, true);
   });
 
+  it('keeps the demo feed under Current session while a live session has another number', () => {
+    feed.isDemoMode = true;
+    feed.sessionFilter = 'current';
+    trackState.snapshot = { isReplayPlaying: false, sessionNum: 0 };
+    render(<GantryIncidents />);
+    expect(feedRowsNaming(/Grosjean/).length).toBeGreaterThan(0);
+  });
+
   it('applies the type filters to the demo incidents', () => {
     feed.isDemoMode = true;
     feed.activeTypes = new Set();

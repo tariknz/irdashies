@@ -237,6 +237,23 @@ describe('FuelHistory table', () => {
     expect(view.container).toBeEmptyDOMElement();
   });
 
+  it('runs no demo timer while the history is hidden', () => {
+    dashboard.isDemoMode = true;
+    const setIntervalSpy = vi.spyOn(globalThis, 'setInterval');
+    for (const fuelHistoryType of ['table', 'line'] as const) {
+      const view = render(
+        <FuelHistory
+          fuelUnits="L"
+          settings={{ ...settings, fuelHistoryType, showFuelHistory: false }}
+        />
+      );
+      expect(view.container).toBeEmptyDOMElement();
+      view.unmount();
+    }
+    expect(setIntervalSpy).not.toHaveBeenCalled();
+    setIntervalSpy.mockRestore();
+  });
+
   it('labels demo values as a preview and never records them', async () => {
     dashboard.isDemoMode = true;
     const view = render(<FuelHistory fuelUnits="L" settings={settings} />);

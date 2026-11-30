@@ -29,7 +29,7 @@ import {
   everySeconds,
   steppedDemoFrame,
 } from '@irdashies/utils/steppedDemoFrame';
-import { getDemoIncidents } from './incidentsDemo';
+import { DEMO_INCIDENT_SESSION_NUM, getDemoIncidents } from './incidentsDemo';
 
 const getDemoIncidentsFrame = steppedDemoFrame(
   everySeconds(1),
@@ -109,9 +109,12 @@ export const GantryIncidents = memo(() => {
   const setSessionFilter = useRaceControlStore((s) => s.setSessionFilter);
   const liveAllIncidents = useRaceControlStore((s) => s.incidents);
   const isReplayPlaying = Boolean(useTrackStateSelector(selectIsReplayPlaying));
-  const currentSessionNum = useTrackStateSelector(selectSessionNum) ?? null;
+  const liveSessionNum = useTrackStateSelector(selectSessionNum) ?? null;
+  const currentSessionNum = isDemoMode
+    ? DEMO_INCIDENT_SESSION_NUM
+    : liveSessionNum;
   const sessions = useGantrySessionData().sessions ?? NO_SESSIONS;
-  const liveIncidents = useFilteredIncidents(currentSessionNum);
+  const liveIncidents = useFilteredIncidents(liveSessionNum);
   const demoIncidents = useDemoFrame(isDemoMode, getDemoIncidentsFrame);
 
   useEffect(() => {

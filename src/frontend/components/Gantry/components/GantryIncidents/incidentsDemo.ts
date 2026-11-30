@@ -1,12 +1,14 @@
 import { IncidentType, type Incident } from '@irdashies/types';
 
+export const DEMO_INCIDENT_SESSION_NUM = 2;
+
 const BASE: Omit<Incident, 'id' | 'timestamp' | 'sessionTime' | 'type'>[] = [
   {
     carIdx: 0,
     driverName: 'R. Grosjean',
     carNumber: '77',
     teamName: 'Alpine Racing',
-    sessionNum: 2,
+    sessionNum: DEMO_INCIDENT_SESSION_NUM,
     lapNum: 12,
     replayFrameNum: 109410,
     lapDistPct: 0.482,
@@ -16,7 +18,7 @@ const BASE: Omit<Incident, 'id' | 'timestamp' | 'sessionTime' | 'type'>[] = [
     driverName: 'O. Jarvis',
     carNumber: '60',
     teamName: 'JOTA',
-    sessionNum: 2,
+    sessionNum: DEMO_INCIDENT_SESSION_NUM,
     lapNum: 12,
     replayFrameNum: 108072,
     lapDistPct: 0.97,
@@ -26,7 +28,7 @@ const BASE: Omit<Incident, 'id' | 'timestamp' | 'sessionTime' | 'type'>[] = [
     driverName: 'F. Albuquerque',
     carNumber: '22',
     teamName: 'United Autosports',
-    sessionNum: 2,
+    sessionNum: DEMO_INCIDENT_SESSION_NUM,
     lapNum: 11,
     replayFrameNum: 105000,
     lapDistPct: 0.312,
@@ -36,7 +38,7 @@ const BASE: Omit<Incident, 'id' | 'timestamp' | 'sessionTime' | 'type'>[] = [
     driverName: 'N. Mueller',
     carNumber: '31',
     teamName: 'WRT',
-    sessionNum: 2,
+    sessionNum: DEMO_INCIDENT_SESSION_NUM,
     lapNum: 11,
     replayFrameNum: 102144,
     lapDistPct: 0.655,

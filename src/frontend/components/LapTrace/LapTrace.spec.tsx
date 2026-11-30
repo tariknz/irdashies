@@ -165,6 +165,34 @@ describe('LapTrace', () => {
     expect(useLapTraceStore.getState().referenceLap).toBeNull();
   });
 
+  it('leaves the recorder track identity untouched by the demo lap', () => {
+    useLapTraceStore.setState({
+      trackId: 12,
+      trackConfigName: 'Grand Prix',
+      carPath: 'porsche992cup',
+      trackLengthM: 0,
+    });
+    dashboard.isDemoMode = true;
+    const { rerender } = render(<LapTrace {...baseProps} />);
+    expect(useLapTraceStore.getState()).toMatchObject({
+      trackId: 12,
+      trackConfigName: 'Grand Prix',
+      carPath: 'porsche992cup',
+    });
+
+    dashboard.isDemoMode = false;
+    rerender(<LapTrace {...baseProps} />);
+
+    expect(useLapTraceStore.getState()).toMatchObject({
+      trackId: 12,
+      trackConfigName: 'Grand Prix',
+      carPath: 'porsche992cup',
+      trackLengthM: 0,
+      referenceLap: null,
+      demoReference: null,
+    });
+  });
+
   it('leaves a stored reference lap in place when Demo Mode ends', () => {
     seedReference();
     const stored = useLapTraceStore.getState().referenceLap;

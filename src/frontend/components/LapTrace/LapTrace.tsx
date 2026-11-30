@@ -17,7 +17,6 @@ import {
 } from '@irdashies/context';
 import { formatTime } from '@irdashies/utils/time';
 import { resolveSpeedUnit, speedFromMs } from '@irdashies/utils/units';
-import { hydrateLapTrace } from '@irdashies/utils/lapTrace/hydrateLapTrace';
 import { makeSyntheticLapTrace } from './fixtures/syntheticLap';
 import {
   BRAKE_CUE_MIN_PEAK_DEFAULT,
@@ -108,36 +107,22 @@ export const LapTrace = (props: LapTraceProps) => {
 
   useEffect(() => {
     if (!isDemoMode) return;
-    let seededReference: ReturnType<typeof hydrateLapTrace> | null = null;
     const seed = () => {
       const state = useLapTraceStore.getState();
       if (state.referenceLap) return;
-      const trackLengthM = state.trackLengthM > 0 ? state.trackLengthM : 5220;
-      const record = makeSyntheticLapTrace({
-        trackLengthM,
-        trackId: state.trackId ?? 465,
-        carPath: state.carPath || 'bmwm4gt4',
-      });
-      seededReference = hydrateLapTrace(record);
-      useLapTraceStore.setState({
-        trackId: record.trackId,
-        trackConfigName: record.trackConfigName,
-        carPath: record.carPath,
-        trackLengthM: record.trackLengthM,
-        referenceLap: seededReference,
-        referenceError: null,
-      });
+      state.showDemoReference(
+        makeSyntheticLapTrace({
+          trackLengthM: state.trackLengthM > 0 ? state.trackLengthM : 5220,
+          trackId: state.trackId ?? 465,
+          carPath: state.carPath || 'bmwm4gt4',
+        })
+      );
     };
     seed();
     const timer = setInterval(seed, 400);
     return () => {
       clearInterval(timer);
-      if (
-        seededReference &&
-        useLapTraceStore.getState().referenceLap === seededReference
-      ) {
-        useLapTraceStore.setState({ referenceLap: null, referenceError: null });
-      }
+      useLapTraceStore.getState().hideDemoReference();
     };
   }, [isDemoMode]);
 
