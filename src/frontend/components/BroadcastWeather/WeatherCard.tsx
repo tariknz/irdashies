@@ -6,18 +6,13 @@ import {
   SunIcon,
   WindIcon,
 } from '@phosphor-icons/react';
-import {
-  useDashboard,
-  useSessionBarSelector,
-  useDemoFrame,
-} from '@irdashies/context';
+import { useDashboard, useSessionBarSelector } from '@irdashies/context';
 import type { SessionBarSnapshot } from '@irdashies/types';
 import {
   describeWeatherChange,
   RAIN_STOP,
   type WeatherSample,
 } from './weatherChange';
-import { getDemoWeatherSample } from './demoWeather';
 import { BroadcastEnter } from '../shared/Broadcast/BroadcastEnter';
 import { useTrackRubberedState } from '@irdashies/domain/weather/useTrackRubberedState';
 
@@ -189,13 +184,10 @@ export const WeatherCard = ({
   showSeconds: number;
 }) => {
   const { isDemoMode } = useDashboard();
-  const live = useWeatherSample();
-  const demoSample = useDemoFrame(isDemoMode, getDemoWeatherSample);
-  const sample = isDemoMode ? demoSample : live.sample;
-  const metric = live.metric;
+  const { sample, metric } = useWeatherSample();
   const rubber = useTrackRubberedState();
   const popup = useWeatherPopup(
-    isDemoMode ? undefined : (live.sample ?? undefined),
+    isDemoMode ? undefined : sample,
     intervalMinutes,
     showSeconds,
     isDemoMode

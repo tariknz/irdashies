@@ -2,6 +2,9 @@ import type { IrSdkSourceBridge, Session, Telemetry } from '@irdashies/types';
 import { GlobalFlags, SessionState } from '@irdashies/types';
 import mockSessionInfo from '../../../irsdk/node/utils/mock-data/session.json';
 import mockTelemetry from '../../../irsdk/node/utils/mock-data/telemetry.json';
+import type { TelemetryPerfMetrics } from '../../../perfMetrics';
+
+type MockPerfMetrics = Pick<TelemetryPerfMetrics, 'markStart' | 'markEnd'>;
 
 const MOCK_TEAM_NAMES = [
   'Apex Racing',
@@ -168,6 +171,18 @@ function publishedArrayCell<T>(
   };
 }
 
+function publishedScalarCell<T>(
+  template: TelemetryBag | undefined
+): (value: T) => TelemetryBag {
+  let cell: TelemetryBag | undefined;
+  return (value) => {
+    if (!cell || cell.value?.[0] !== value) {
+      cell = { ...template, value: [value] };
+    }
+    return cell;
+  };
+}
+
 function createMockFeed<T>(intervalMs: number, sample: () => T) {
   const subscribers = new Set<(value: T) => void>();
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -194,10 +209,13 @@ function createMockFeed<T>(intervalMs: number, sample: () => T) {
   };
 }
 
-export function generateMockData(sessionData?: {
-  telemetry: Telemetry | Telemetry[];
-  sessionInfo: Session | Session[];
-}): IrSdkSourceBridge {
+export function generateMockData(
+  sessionData?: {
+    telemetry: Telemetry | Telemetry[];
+    sessionInfo: Session | Session[];
+  },
+  { metrics }: { metrics?: MockPerfMetrics } = {}
+): IrSdkSourceBridge {
   const telemetry = sessionData?.telemetry;
   const sessionInfo = sessionData?.sessionInfo;
 
@@ -369,6 +387,15 @@ export function generateMockData(sessionData?: {
       telemetryCells.CarIdxOnPitRoad
     ),
   };
+  const publishedLapCompleted = publishedScalarCell<number>(
+    telemetryCells.LapCompleted
+  );
+  const publishedLastLapTime = publishedScalarCell<number>(
+    telemetryCells.LapLastLapTime
+  );
+  const publishedCarLeftRight = publishedScalarCell<number>(
+    telemetryCells.CarLeftRight
+  );
   let cornerTelemetry: Record<string, TelemetryBag> = {};
   let cornerTick = 0;
 
@@ -455,6 +482,7 @@ export function generateMockData(sessionData?: {
         carEstTimes[i] = carLapDistPcts[i] * carEstLapSecs[i];
       }
 
+      metrics?.markStart('mockRaceOrder');
       for (let idx = 0; idx < carCount; idx++) {
         carLaps[idx] =
           carLapDistPcts[idx] < 0 ? -1 : Math.max(0, carLapCompleted[idx]) + 1;
@@ -483,6 +511,7 @@ export function generateMockData(sessionData?: {
           carF2Times[idx] = (raceKey[idx] - leaderKey) * carEstLapSecs[idx];
         }
       }
+      metrics?.markEnd('mockRaceOrder');
 
       const state = mockState;
 
@@ -592,14 +621,8 @@ export function generateMockData(sessionData?: {
           ...prevTelemetry.Lap,
           value: [state.currentLap],
         },
-        LapCompleted: {
-          ...prevTelemetry.LapCompleted,
-          value: [state.lapCompleted],
-        },
-        LapLastLapTime: {
-          ...prevTelemetry.LapLastLapTime,
-          value: [state.lastLapTime],
-        },
+        LapCompleted: publishedLapCompleted(state.lapCompleted),
+        LapLastLapTime: publishedLastLapTime(state.lastLapTime),
         LapDistPct: {
           ...prevTelemetry.LapDistPct,
           value: [state.lapDistPct],
@@ -677,14 +700,11 @@ export function generateMockData(sessionData?: {
               Math.sin(state.sessionTime * 2.3) * 0.25,
           ],
         },
-        CarLeftRight: {
-          ...prevTelemetry.CarLeftRight,
-          value: [
-            ([1, 2, 3, 4, 1, 5, 6] as const)[
-              Math.floor(state.sessionTime / 3) % 7
-            ],
-          ],
-        },
+        CarLeftRight: publishedCarLeftRight(
+          ([1, 2, 3, 4, 1, 5, 6] as const)[
+            Math.floor(state.sessionTime / 3) % 7
+          ]
+        ),
         ...cornerTelemetry,
       } as unknown as Telemetry;
       prevTelemetry = t;

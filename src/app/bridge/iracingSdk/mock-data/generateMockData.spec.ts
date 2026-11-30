@@ -208,6 +208,31 @@ describe('generateMockData', () => {
     }
   });
 
+  it('keeps the lap and blind-spot cells until their value changes', () => {
+    const bridge = generateMockData();
+    const frames: Telemetry[] = [];
+    bridge.onTelemetry((frame) => frames.push(frame));
+    vi.advanceTimersByTime(200);
+    bridge.stop();
+    const [first, second] = frames;
+    expect(second.LapCompleted).toBe(first.LapCompleted);
+    expect(second.LapLastLapTime).toBe(first.LapLastLapTime);
+    expect(second.CarLeftRight).toBe(first.CarLeftRight);
+  });
+
+  it('times the race order as its own perf section', () => {
+    const metrics = { markStart: vi.fn(), markEnd: vi.fn() };
+    const bridge = generateMockData(undefined, { metrics });
+    bridge.onTelemetry(() => undefined);
+    vi.advanceTimersByTime(100);
+    bridge.stop();
+    expect(metrics.markStart).toHaveBeenCalledWith('mockRaceOrder');
+    expect(metrics.markEnd).toHaveBeenCalledWith('mockRaceOrder');
+    expect(metrics.markEnd).toHaveBeenCalledTimes(
+      metrics.markStart.mock.calls.length
+    );
+  });
+
   it('republishes a car array only when one of its values changes', () => {
     const bridge = generateMockData();
     const frames: Telemetry[] = [];

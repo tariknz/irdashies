@@ -16,7 +16,7 @@ export async function publishIRacingSDKEvents(
   let lastInspectorTelemetryPublishTime = Number.NEGATIVE_INFINITY;
   perfMetrics.startReporting();
 
-  const bridge = generateMockData();
+  const bridge = generateMockData(undefined, { metrics: perfMetrics });
   const processorHost = channelBus
     ? createDefaultProcessorHost({
         bus: channelBus,
