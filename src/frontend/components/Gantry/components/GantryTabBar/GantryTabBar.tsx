@@ -1,7 +1,9 @@
 import { memo } from 'react';
 import { PushPin } from '@phosphor-icons/react';
 import logo from '../../../../assets/icons/logo.svg';
+import { useWidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
 import { Tooltip } from '../Tooltip/Tooltip';
+import { titleBarClearance } from './titleBarClearance';
 type GantryView = 'standings-incidents' | 'lap-graph' | 'pit-stops';
 
 interface GantryTabBarProps {
@@ -50,15 +52,12 @@ export const GantryTabBar = memo(
     alwaysOnTop,
     onAlwaysOnTopChange,
   }: GantryTabBarProps) => {
+    const widgetScale = useWidgetScale();
     return (
       <div className="settings-shell @container shrink-0 bg-slate-950 text-slate-200">
         <header
-          className="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 border-b border-slate-700 py-1 [-webkit-app-region:drag] @min-[64rem]:grid @min-[64rem]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
-          style={{
-            paddingLeft: 'calc(env(titlebar-area-x, 0px) + 1rem)',
-            paddingRight:
-              'calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 1rem)',
-          }}
+          className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-slate-700 py-1 [-webkit-app-region:drag] @min-[64rem]:grid @min-[64rem]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
+          style={titleBarClearance(widgetScale)}
         >
           <div className="flex min-w-0 items-center gap-3">
             <img src={logo} alt="" className="h-7 w-7 shrink-0" />
