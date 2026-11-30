@@ -1,4 +1,4 @@
-import { memo, useId, useMemo } from 'react';
+import { memo, useEffect, useId, useMemo } from 'react';
 import { Check } from '@phosphor-icons/react';
 import {
   IncidentType,
@@ -103,6 +103,7 @@ export const GantryIncidents = memo(() => {
   const activeTypeFilters = useRaceControlStore((s) => s.activeTypeFilters);
   const toggleTypeFilter = useRaceControlStore((s) => s.toggleTypeFilter);
   const driverFilter = useRaceControlStore((s) => s.driverFilter);
+  const driverFilterDemo = useRaceControlStore((s) => s.driverFilterDemo);
   const setDriverFilter = useRaceControlStore((s) => s.setDriverFilter);
   const sessionFilter = useRaceControlStore((s) => s.sessionFilter);
   const setSessionFilter = useRaceControlStore((s) => s.setSessionFilter);
@@ -112,6 +113,12 @@ export const GantryIncidents = memo(() => {
   const sessions = useGantrySessionData().sessions ?? NO_SESSIONS;
   const liveIncidents = useFilteredIncidents(currentSessionNum);
   const demoIncidents = useDemoFrame(isDemoMode, getDemoIncidentsFrame);
+
+  useEffect(() => {
+    if (driverFilter !== null && driverFilterDemo !== isDemoMode) {
+      setDriverFilter(null);
+    }
+  }, [driverFilter, driverFilterDemo, isDemoMode, setDriverFilter]);
   const allIncidents =
     isDemoMode && demoIncidents ? demoIncidents : liveAllIncidents;
 
@@ -255,7 +262,8 @@ export const GantryIncidents = memo(() => {
             value={driverFilter ?? ''}
             onChange={(e) =>
               setDriverFilter(
-                e.target.value === '' ? null : Number(e.target.value)
+                e.target.value === '' ? null : Number(e.target.value),
+                isDemoMode
               )
             }
             className="settings-field"

@@ -24,6 +24,12 @@ const feed = vi.hoisted(() => ({
   incidents: [] as Incident[],
   filtered: [] as Incident[],
   sessionFilter: 'all' as IncidentSessionFilter,
+  driverFilter: null as number | null,
+  driverFilterDemo: false,
+  setDriverFilter: (() => undefined) as (
+    carIdx: number | null,
+    demo?: boolean
+  ) => void,
   setSessionFilter: (() => undefined) as (f: IncidentSessionFilter) => void,
   sessions: undefined as
     | { SessionNum: number; SessionName: string; SessionType: string }[]
@@ -57,8 +63,9 @@ vi.mock('@irdashies/context', async () => ({
       activeTypeFilters:
         feed.activeTypes ?? new Set(Object.values(IncidentType)),
       toggleTypeFilter: vi.fn(),
-      driverFilter: null,
-      setDriverFilter: vi.fn(),
+      driverFilter: feed.driverFilter,
+      driverFilterDemo: feed.driverFilterDemo,
+      setDriverFilter: feed.setDriverFilter,
       sessionFilter: feed.sessionFilter,
       setSessionFilter: feed.setSessionFilter,
       incidents: feed.incidents,
@@ -184,6 +191,9 @@ beforeEach(() => {
   feed.filtered = [incident];
   feed.sessionFilter = 'all';
   feed.setSessionFilter = vi.fn();
+  feed.driverFilter = null;
+  feed.driverFilterDemo = false;
+  feed.setDriverFilter = vi.fn();
   feed.sessions = undefined;
 });
 
@@ -227,6 +237,38 @@ describe('GantryIncidents demo feed', () => {
     feed.isDemoMode = true;
     render(<GantryIncidents />);
     expect(feedRowsNaming(/Grosjean/).length).toBeGreaterThan(0);
+  });
+
+  it('clears a driver picked in demo mode once demo mode is off', () => {
+    feed.driverFilter = 1;
+    feed.driverFilterDemo = true;
+    render(<GantryIncidents />);
+    expect(feed.setDriverFilter).toHaveBeenCalledWith(null);
+  });
+
+  it('clears a live driver pick when demo mode starts', () => {
+    feed.isDemoMode = true;
+    feed.driverFilter = 4;
+    render(<GantryIncidents />);
+    expect(feed.setDriverFilter).toHaveBeenCalledWith(null);
+  });
+
+  it('keeps a driver picked in the current mode', () => {
+    feed.isDemoMode = true;
+    feed.driverFilter = 1;
+    feed.driverFilterDemo = true;
+    render(<GantryIncidents />);
+    expect(feed.setDriverFilter).not.toHaveBeenCalled();
+  });
+
+  it('records a driver picked in demo mode as a demo pick', () => {
+    feed.isDemoMode = true;
+    render(<GantryIncidents />);
+    fireEvent.change(
+      screen.getByRole('combobox', { name: 'Filter incidents by driver' }),
+      { target: { value: '0' } }
+    );
+    expect(feed.setDriverFilter).toHaveBeenCalledWith(0, true);
   });
 
   it('applies the type filters to the demo incidents', () => {

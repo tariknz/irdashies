@@ -121,10 +121,27 @@ describe('RaceControlStore', () => {
     });
   });
 
+  describe('setDriverFilter', () => {
+    it('records whether the driver was picked in demo mode', () => {
+      useRaceControlStore.getState().setDriverFilter(7, true);
+      expect(useRaceControlStore.getState()).toMatchObject({
+        driverFilter: 7,
+        driverFilterDemo: true,
+      });
+      useRaceControlStore.getState().setDriverFilter(3);
+      expect(useRaceControlStore.getState()).toMatchObject({
+        driverFilter: 3,
+        driverFilterDemo: false,
+      });
+      useRaceControlStore.getState().setDriverFilter(null, true);
+      expect(useRaceControlStore.getState().driverFilterDemo).toBe(false);
+    });
+  });
+
   describe('resetForSession', () => {
     it('clears incidents and the session-scoped driver and session filters', () => {
       useRaceControlStore.getState().addIncident(incident('old', 100));
-      useRaceControlStore.getState().setDriverFilter(7);
+      useRaceControlStore.getState().setDriverFilter(7, true);
       useRaceControlStore.getState().setSessionFilter(2);
 
       useRaceControlStore.getState().resetForSession();
@@ -132,6 +149,7 @@ describe('RaceControlStore', () => {
       expect(useRaceControlStore.getState()).toMatchObject({
         incidents: [],
         driverFilter: null,
+        driverFilterDemo: false,
         sessionFilter: 'all',
         hydrationEpoch: 1,
       });
@@ -188,13 +206,11 @@ describe('RaceControlStore', () => {
 
     it('combines with the driver filter', () => {
       seed();
-      useRaceControlStore
-        .getState()
-        .addIncident({
-          ...incident('other-car', 400),
-          sessionNum: 2,
-          carIdx: 9,
-        });
+      useRaceControlStore.getState().addIncident({
+        ...incident('other-car', 400),
+        sessionNum: 2,
+        carIdx: 9,
+      });
       useRaceControlStore.getState().setSessionFilter(2);
       useRaceControlStore.getState().setDriverFilter(9);
       expect(ids(2)).toEqual(['other-car']);
