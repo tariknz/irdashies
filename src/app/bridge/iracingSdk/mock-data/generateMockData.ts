@@ -249,11 +249,14 @@ export function generateMockData(sessionData?: {
     const idx = DEMO_PACK[packIndex];
     if (idx < 0 || idx >= carLapDistPcts.length) continue;
     carLapDistPcts[idx] = (0.05 + packIndex * 0.07) % 1;
-    carLapCompleted[idx] = Math.max(3, carLapCompleted[idx] ?? 3);
     carTrackSurfaces[idx] = 3; // OnTrack
     carOnPitRoad[idx] = false;
   }
-  carLapCompleted[playerCarIdx] = Math.max(3, mockState.lapCompleted);
+  carLapDistPcts.forEach((pct, idx) => {
+    if (pct >= 0 && idx !== paceCarIdx) {
+      carLapCompleted[idx] = mockState.lapCompleted;
+    }
+  });
   const carClassIds = carLapDistPcts.map(() => -1);
   const carEstLapSecs = carLapDistPcts.map(() => 90);
   for (const driver of mockSessionInfo.DriverInfo.Drivers) {
@@ -308,6 +311,9 @@ export function generateMockData(sessionData?: {
   const minRpm = 2000;
   const rpmStep = 15; // RPM change per update
   const holdAtRedlineTicks = 15; // Hold for 1.5 seconds (15 ticks * 100ms)
+  const CORNER_REFRESH_TICKS = 6;
+  let cornerTelemetry: Record<string, TelemetryBag> = {};
+  let cornerTick = 0;
 
   const telemetryFeed = createMockFeed(1000 / 60, () => {
     let t = Array.isArray(telemetry)
@@ -408,7 +414,11 @@ export function generateMockData(sessionData?: {
           progress:
             pct < 0 ? Number.NEGATIVE_INFINITY : carLapCompleted[idx] + pct,
         }))
-        .filter((entry) => entry.progress > Number.NEGATIVE_INFINITY)
+        .filter(
+          (entry) =>
+            entry.progress > Number.NEGATIVE_INFINITY &&
+            entry.idx !== paceCarIdx
+        )
         .sort((a, b) => b.progress - a.progress);
       const leaderProgress = racing[0]?.progress ?? 0;
       const racingIdxs = new Set(racing.map((entry) => entry.idx));
@@ -433,6 +443,14 @@ export function generateMockData(sessionData?: {
       });
 
       const state = mockState;
+
+      if (cornerTick++ % CORNER_REFRESH_TICKS === 0) {
+        cornerTelemetry = demoCornerTelemetry(
+          prevTelemetry,
+          state.sessionTime,
+          { brake: jitteredBrakeValue }
+        );
+      }
 
       const absActive = jitteredBrakeValue > 0.8;
       const prevAbs =
@@ -660,9 +678,7 @@ export function generateMockData(sessionData?: {
         // Tyre / brake / suspension / clock / car systems — frozen JSON
         // left TyrePanel, BrakePressure, Suspension, TrackClock and
         // CarSystems looking dead in demo mode.
-        ...demoCornerTelemetry(prevTelemetry, state.sessionTime, {
-          brake: jitteredBrakeValue,
-        }),
+        ...cornerTelemetry,
       } as unknown as Telemetry;
       prevTelemetry = t;
     }

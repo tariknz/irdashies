@@ -91,6 +91,22 @@ describe('generateMockData', () => {
       }
     });
 
+    it('races the player on the same lap as the field so the order can change', () => {
+      const frame = lastFrame();
+      const pcts = values(frame, 'CarIdxLapDistPct');
+      const positions = values(frame, 'CarIdxPosition');
+      const f2 = values(frame, 'CarIdxF2Time');
+      const paceIdx = recordedSession.DriverInfo.PaceCarIdx;
+      expect(positions[paceIdx]).toBe(0);
+      const estLaps = new Map(
+        drivers.map((driver) => [driver.CarIdx, driver.CarClassEstLapTime])
+      );
+      pcts.forEach((pct, idx) => {
+        if (pct < 0 || idx === paceIdx) return;
+        expect(f2[idx]).toBeLessThan(estLaps.get(idx) ?? 90);
+      });
+    });
+
     it('reports laps started in CarIdxLap, matching the player Lap', () => {
       const frame = lastFrame();
       const playerIdx = recordedSession.DriverInfo.DriverCarIdx;
@@ -103,6 +119,19 @@ describe('generateMockData', () => {
         if (pct < 0) expect(laps[idx]).toBe(-1);
       });
     });
+  });
+
+  it('rebuilds the tyre and car-system cells at 10 Hz and reuses them in between', () => {
+    const bridge = generateMockData();
+    const frames: Telemetry[] = [];
+    bridge.onTelemetry((frame) => frames.push(frame));
+    vi.advanceTimersByTime(200);
+    bridge.stop();
+    const cells = frames.map((frame) => frame.LFtempCM);
+    expect(cells[1]).toBe(cells[0]);
+    expect(cells[5]).toBe(cells[0]);
+    expect(cells[6]).not.toBe(cells[0]);
+    expect(cells[6].value[0]).not.toBe(cells[0].value[0]);
   });
 
   it('moves the raw pedals with the processed ones, as a car without assists would', () => {

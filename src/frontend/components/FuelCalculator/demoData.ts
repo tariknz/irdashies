@@ -25,7 +25,7 @@ export const demoFuelHistory = (
     return {
       lapNumber,
       sessionNum,
-      timestamp: lapNumber * 90000 + Math.floor(elapsedSec * 1000),
+      timestamp: lapNumber * 90000,
       fuelUsed: Number((DEMO_FUEL_USAGE[usageIndex] + wobble).toFixed(2)),
       lapTime: 90,
       isGreenFlag: true,

@@ -9,6 +9,14 @@ describe('animated fuel history demos', () => {
     expect(a.some((lap, i) => lap.fuelUsed !== b[i].fuelUsed)).toBe(true);
   });
 
+  it('keeps each lap timestamp fixed between frames of the same lap', () => {
+    const a = demoFuelHistory(5, -1, 1);
+    const b = demoFuelHistory(5, -1, 1.05);
+    expect(b.map((lap) => lap.timestamp)).toEqual(
+      a.map((lap) => lap.timestamp)
+    );
+  });
+
   it('builds a graph with moving values', () => {
     const a = getDemoFuelGraph(0, 10);
     const b = getDemoFuelGraph(30, 10);
