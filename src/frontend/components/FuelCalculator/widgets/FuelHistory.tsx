@@ -4,9 +4,14 @@ import {
   MAX_LAP_HISTORY,
   useDashboard,
   useFuelStore,
+  useDemoFrame,
 } from '@irdashies/context';
 import { formatFuel } from '@irdashies/domain/units/fuel';
-import { demoFuelHistory } from '../demoData';
+import { demoFuelHistory, getDemoFuelGraph } from '../demoData';
+import {
+  everySeconds,
+  steppedDemoFrame,
+} from '@irdashies/utils/steppedDemoFrame';
 import {
   ConsumptionGraphWidget,
   ConsumptionGraphData,
@@ -121,6 +126,31 @@ export const FuelHistory: React.FC<FuelCalculatorWidgetProps> = ({
     } as ConsumptionGraphData;
   }, [lapHistory, fuelHistoryType]);
 
+  const historyVisible = settings?.showFuelHistory !== false;
+  const graphLapCount = fuelHistoryType === 'line' ? 30 : 15;
+  const demoTableAt = useMemo(
+    () =>
+      steppedDemoFrame(everySeconds(1), (elapsedSec) =>
+        demoFuelHistory(tableLapCount, currentSessionNum, elapsedSec)
+      ),
+    [tableLapCount, currentSessionNum]
+  );
+  const demoGraphAt = useMemo(
+    () =>
+      steppedDemoFrame(everySeconds(1), (elapsedSec) =>
+        getDemoFuelGraph(elapsedSec, graphLapCount)
+      ),
+    [graphLapCount]
+  );
+  const demoTable = useDemoFrame(
+    isDemoMode && historyVisible && fuelHistoryType === 'table',
+    demoTableAt
+  );
+  const demoGraph = useDemoFrame(
+    isDemoMode && historyVisible && fuelHistoryType !== 'table',
+    demoGraphAt
+  );
+
   if (settings && settings.showFuelHistory === false) return null;
 
   const paddingClass =
@@ -130,9 +160,7 @@ export const FuelHistory: React.FC<FuelCalculatorWidgetProps> = ({
     const labelFontSize = widgetStyle.labelFontSize || widgetStyle.fontSize;
     const valueFontSize = widgetStyle.valueFontSize || widgetStyle.fontSize;
     // Demo values stay explicitly labelled and never enter the lap store.
-    const rows = isDemoMode
-      ? demoFuelHistory(tableLapCount, currentSessionNum)
-      : tableLaps;
+    const rows = isDemoMode ? (demoTable ?? []) : tableLaps;
 
     return (
       <div
@@ -197,7 +225,8 @@ export const FuelHistory: React.FC<FuelCalculatorWidgetProps> = ({
       className={`${paddingClass} ${compactMode !== 'off' ? 'mt-1 mb-0.5' : 'mt-2 mb-1'} w-full flex-1 min-h-[60px] flex flex-col`}
     >
       <ConsumptionGraphWidget
-        graphData={isDemoMode ? null : graphData}
+        graphData={isDemoMode ? demoGraph : graphData}
+        preview={isDemoMode}
         consumptionGraphType={fuelHistoryType}
         fuelUnits={fuelUnits}
         showConsumptionGraph={true}

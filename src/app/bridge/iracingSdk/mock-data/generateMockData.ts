@@ -2,6 +2,9 @@ import type { IrSdkSourceBridge, Session, Telemetry } from '@irdashies/types';
 import { GlobalFlags, SessionState } from '@irdashies/types';
 import mockSessionInfo from '../../../irsdk/node/utils/mock-data/session.json';
 import mockTelemetry from '../../../irsdk/node/utils/mock-data/telemetry.json';
+import type { TelemetryPerfMetrics } from '../../../perfMetrics';
+
+type MockPerfMetrics = Pick<TelemetryPerfMetrics, 'markStart' | 'markEnd'>;
 
 const MOCK_TEAM_NAMES = [
   'Apex Racing',
@@ -34,6 +37,152 @@ export async function generateMockDataFromPath(
   });
 }
 
+type TelemetryBag = { value?: unknown[] } & Record<string, unknown>;
+
+const MOCK_TICKS_PER_SEC = 60;
+const LAP_DISTANCE_INC = 0.0007;
+const MOCK_LAP_SEC = 1 / (LAP_DISTANCE_INC * MOCK_TICKS_PER_SEC);
+
+const CORNERS = ['LF', 'RF', 'LR', 'RR'] as const;
+
+const numCell = (
+  prev: Telemetry | Record<string, unknown>,
+  key: string,
+  value: number
+): TelemetryBag => {
+  const existing = (prev as Record<string, TelemetryBag | undefined>)[key];
+  return existing
+    ? { ...existing, value: [value] }
+    : ({ value: [value] } as TelemetryBag);
+};
+
+function demoCornerTelemetry(
+  prev: Telemetry,
+  sessionTime: number,
+  opts: { brake: number }
+): Record<string, TelemetryBag> {
+  const t = sessionTime;
+  const out: Record<string, TelemetryBag> = {};
+
+  CORNERS.forEach((corner, i) => {
+    const phase = t * 1.2 + i * 0.9;
+    const tempMid = 75 + Math.sin(phase) * 28 + i * 3;
+    out[`${corner}tempCL`] = numCell(prev, `${corner}tempCL`, tempMid - 5);
+    out[`${corner}tempCM`] = numCell(prev, `${corner}tempCM`, tempMid);
+    out[`${corner}tempCR`] = numCell(prev, `${corner}tempCR`, tempMid + 4);
+    const wear = Math.max(
+      0.2,
+      0.95 - (t % 60) * 0.008 - i * 0.03 + Math.sin(phase) * 0.04
+    );
+    out[`${corner}wearL`] = numCell(prev, `${corner}wearL`, wear);
+    out[`${corner}wearM`] = numCell(prev, `${corner}wearM`, wear);
+    out[`${corner}wearR`] = numCell(prev, `${corner}wearR`, wear);
+    out[`${corner}coldPressure`] = numCell(
+      prev,
+      `${corner}coldPressure`,
+      155 + Math.sin(phase * 0.8) * 18 + i * 2
+    );
+    const brakePress =
+      opts.brake > 0.05
+        ? opts.brake * (2.8 + i * 0.15) + Math.sin(t * 8 + i) * 0.05
+        : Math.max(0, Math.sin(t * 0.5 + i) * 0.1);
+    out[`${corner}brakeLinePress`] = numCell(
+      prev,
+      `${corner}brakeLinePress`,
+      brakePress
+    );
+    out[`${corner}shockDefl`] = numCell(
+      prev,
+      `${corner}shockDefl`,
+      0.04 + Math.sin(t * 3.2 + i * 1.1) * 0.025 + opts.brake * 0.02
+    );
+  });
+
+  out.SessionTimeOfDay = numCell(
+    prev,
+    'SessionTimeOfDay',
+    (54_000 + sessionTime) % 86_400
+  );
+
+  const step = Math.floor(sessionTime / 4);
+  out.dcBrakeBias = numCell(prev, 'dcBrakeBias', 48 + (step % 7));
+  out.dcABS = numCell(prev, 'dcABS', 1 + (step % 5));
+  out.dcTractionControl = numCell(prev, 'dcTractionControl', 2 + (step % 6));
+  out.dcTractionControl2 = numCell(prev, 'dcTractionControl2', step % 5);
+  out.dcThrottleShape = numCell(prev, 'dcThrottleShape', 1 + (step % 4));
+  out.dcFuelMixture = numCell(prev, 'dcFuelMixture', 1 + (step % 3));
+  out.dcAntiRollFront = numCell(prev, 'dcAntiRollFront', 2 + (step % 5));
+  out.dcAntiRollRear = numCell(prev, 'dcAntiRollRear', 1 + (step % 5));
+  out.dcBrakeBiasFine = numCell(
+    prev,
+    'dcBrakeBiasFine',
+    Math.sin(sessionTime * 0.4) * 0.8
+  );
+
+  const weatherPhase = Math.floor(sessionTime / 5) % 4;
+  out.AirTemp = numCell(prev, 'AirTemp', 16 + weatherPhase * 4);
+  out.TrackTemp = numCell(prev, 'TrackTemp', 20 + weatherPhase * 5);
+  out.TrackTempCrew = numCell(prev, 'TrackTempCrew', 20 + weatherPhase * 5);
+  out.WindVel = numCell(prev, 'WindVel', 2 + weatherPhase * 4);
+  out.Precipitation = numCell(
+    prev,
+    'Precipitation',
+    weatherPhase >= 2 ? 0.2 + (weatherPhase - 2) * 0.25 : 0.02
+  );
+  out.TrackWetness = numCell(
+    prev,
+    'TrackWetness',
+    weatherPhase === 0 ? 1 : weatherPhase === 1 ? 2 : weatherPhase === 2 ? 4 : 6
+  );
+  out.RelativeHumidity = numCell(
+    prev,
+    'RelativeHumidity',
+    0.35 + weatherPhase * 0.12
+  );
+  out.OilTemp = numCell(
+    prev,
+    'OilTemp',
+    90 + Math.sin(sessionTime * 0.3) * 12 + weatherPhase * 2
+  );
+  out.WaterTemp = numCell(
+    prev,
+    'WaterTemp',
+    82 + Math.sin(sessionTime * 0.25) * 8 + weatherPhase
+  );
+
+  return out;
+}
+
+function publishedArrayCell<T>(
+  source: readonly T[],
+  template: TelemetryBag | undefined
+): () => TelemetryBag {
+  let value = [...source];
+  let cell: TelemetryBag = { ...template, value };
+  return () => {
+    for (let i = 0; i < source.length; i++) {
+      if (value[i] !== source[i]) {
+        value = [...source];
+        cell = { ...cell, value };
+        break;
+      }
+    }
+    return cell;
+  };
+}
+
+function publishedScalarCell<T>(
+  template: TelemetryBag | undefined
+): (value: T) => TelemetryBag {
+  let cell: TelemetryBag | undefined;
+  return (value) => {
+    if (!cell || cell.value?.[0] !== value) {
+      cell = { ...template, value: [value] };
+    }
+    return cell;
+  };
+}
+
 function createMockFeed<T>(intervalMs: number, sample: () => T) {
   const subscribers = new Set<(value: T) => void>();
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -60,10 +209,13 @@ function createMockFeed<T>(intervalMs: number, sample: () => T) {
   };
 }
 
-export function generateMockData(sessionData?: {
-  telemetry: Telemetry | Telemetry[];
-  sessionInfo: Session | Session[];
-}): IrSdkSourceBridge {
+export function generateMockData(
+  sessionData?: {
+    telemetry: Telemetry | Telemetry[];
+    sessionInfo: Session | Session[];
+  },
+  { metrics }: { metrics?: MockPerfMetrics } = {}
+): IrSdkSourceBridge {
   const telemetry = sessionData?.telemetry;
   const sessionInfo = sessionData?.sessionInfo;
 
@@ -79,6 +231,9 @@ export function generateMockData(sessionData?: {
     sessionTime: 600.0, // Start 10 mins in
     sessionLaps: 15,
     sessionLapsRemain: 12,
+    lapCompleted: 2,
+    lastLapTime: MOCK_LAP_SEC,
+    lapStartSessionTime: 600.0 - 0.1 * MOCK_LAP_SEC,
   };
 
   // Animate all cars around the track — seed initial positions from mock telemetry
@@ -86,10 +241,66 @@ export function generateMockData(sessionData?: {
   const carLapDistPcts = [
     ...(prevTelemetry.CarIdxLapDistPct.value as number[]),
   ];
+  const carLapCompleted = [
+    ...((prevTelemetry.CarIdxLapCompleted?.value as number[]) ??
+      carLapDistPcts.map(() => -1)),
+  ];
+  const carEstTimes = [
+    ...((prevTelemetry.CarIdxEstTime?.value as number[]) ??
+      carLapDistPcts.map(() => 0)),
+  ];
+  const carF2Times = [
+    ...((prevTelemetry.CarIdxF2Time?.value as number[]) ??
+      carLapDistPcts.map(() => 0)),
+  ];
+  const carPositions = [
+    ...((prevTelemetry.CarIdxPosition?.value as number[]) ??
+      carLapDistPcts.map(() => 0)),
+  ];
+  const carClassPositions = [
+    ...((prevTelemetry.CarIdxClassPosition?.value as number[]) ??
+      carLapDistPcts.map(() => 0)),
+  ];
+  const carTrackSurfaces = [
+    ...((prevTelemetry.CarIdxTrackSurface?.value as number[]) ??
+      carLapDistPcts.map(() => -1)),
+  ];
+  const carOnPitRoad = [
+    ...((prevTelemetry.CarIdxOnPitRoad?.value as boolean[]) ??
+      carLapDistPcts.map(() => false)),
+  ];
+  const paceCarIdx = mockSessionInfo.DriverInfo.PaceCarIdx ?? -1;
+  const DEMO_PACK = [
+    playerCarIdx,
+    ...[1, 2, 3, 5, 6, 7, 8, 9].filter(
+      (idx) => idx !== playerCarIdx && idx !== paceCarIdx
+    ),
+  ].slice(0, 8);
+  for (let packIndex = 0; packIndex < DEMO_PACK.length; packIndex++) {
+    const idx = DEMO_PACK[packIndex];
+    if (idx < 0 || idx >= carLapDistPcts.length) continue;
+    carLapDistPcts[idx] = (0.05 + packIndex * 0.07) % 1;
+    carTrackSurfaces[idx] = 3;
+    carOnPitRoad[idx] = false;
+  }
+  carLapDistPcts.forEach((pct, idx) => {
+    if (pct >= 0 && idx !== paceCarIdx) {
+      carLapCompleted[idx] = mockState.lapCompleted;
+    }
+  });
+  const carClassIds = carLapDistPcts.map(() => -1);
+  const carEstLapSecs = carLapDistPcts.map(() => 90);
+  for (const driver of mockSessionInfo.DriverInfo.Drivers) {
+    if (driver.CarIdx < 0 || driver.CarIdx >= carLapDistPcts.length) continue;
+    carClassIds[driver.CarIdx] = driver.CarClassID;
+    if (driver.CarClassEstLapTime > 0) {
+      carEstLapSecs[driver.CarIdx] = driver.CarClassEstLapTime;
+    }
+  }
   // Per-car speed multipliers: 1-3% variation so gaps are realistic
   const carSpeedMultipliers = carLapDistPcts.map((pct, idx) => {
     if (pct < 0) return 0; // not on track
-    return 1 + (((idx * 7) % 7) - 3) / 100; // -3% to +3% variation
+    return 1 + ((idx % 7) - 3) / 100;
   });
 
   const sectorStarts = mockSessionInfo.SplitTimeInfo.Sectors.map(
@@ -131,6 +342,62 @@ export function generateMockData(sessionData?: {
   const minRpm = 2000;
   const rpmStep = 15; // RPM change per update
   const holdAtRedlineTicks = 15; // Hold for 1.5 seconds (15 ticks * 100ms)
+  const CORNER_REFRESH_TICKS = 6;
+  const carCount = carLapDistPcts.length;
+  const raceOrder = carLapDistPcts.map((_, idx) => idx);
+  const raceGroup = new Uint8Array(carCount);
+  const raceKey = new Float64Array(carCount);
+  const classCounts = new Map<number, number>();
+  const byRaceOrder = (a: number, b: number) =>
+    raceGroup[a] - raceGroup[b] || raceKey[a] - raceKey[b];
+  const carLaps = carLapDistPcts.map(() => -1);
+  const telemetryCells = prevTelemetry as unknown as Record<
+    string,
+    TelemetryBag | undefined
+  >;
+  const publishedCarCells = {
+    CarIdxLapDistPct: publishedArrayCell(
+      carLapDistPcts,
+      telemetryCells.CarIdxLapDistPct
+    ),
+    CarIdxLapCompleted: publishedArrayCell(
+      carLapCompleted,
+      telemetryCells.CarIdxLapCompleted
+    ),
+    CarIdxLap: publishedArrayCell(carLaps, telemetryCells.CarIdxLap),
+    CarIdxEstTime: publishedArrayCell(
+      carEstTimes,
+      telemetryCells.CarIdxEstTime
+    ),
+    CarIdxF2Time: publishedArrayCell(carF2Times, telemetryCells.CarIdxF2Time),
+    CarIdxPosition: publishedArrayCell(
+      carPositions,
+      telemetryCells.CarIdxPosition
+    ),
+    CarIdxClassPosition: publishedArrayCell(
+      carClassPositions,
+      telemetryCells.CarIdxClassPosition
+    ),
+    CarIdxTrackSurface: publishedArrayCell(
+      carTrackSurfaces,
+      telemetryCells.CarIdxTrackSurface
+    ),
+    CarIdxOnPitRoad: publishedArrayCell(
+      carOnPitRoad,
+      telemetryCells.CarIdxOnPitRoad
+    ),
+  };
+  const publishedLapCompleted = publishedScalarCell<number>(
+    telemetryCells.LapCompleted
+  );
+  const publishedLastLapTime = publishedScalarCell<number>(
+    telemetryCells.LapLastLapTime
+  );
+  const publishedCarLeftRight = publishedScalarCell<number>(
+    telemetryCells.CarLeftRight
+  );
+  let cornerTelemetry: Record<string, TelemetryBag> = {};
+  let cornerTick = 0;
 
   const telemetryFeed = createMockFeed(1000 / 60, () => {
     let t = Array.isArray(telemetry)
@@ -161,8 +428,6 @@ export function generateMockData(sessionData?: {
       // Constants for simulation
       const FUEL_TANK_MAX = 60.0;
       const FUEL_PER_LAP = 2.2;
-      const LAP_DISTANCE_INC = 0.0007; // Increment per tick for ~24s lap at 60Hz (fast mock lap)
-      const SESSION_TIME_INC = 1 / 60; // Seconds per tick
 
       // Update Lap Distance — apply this sector's speed multiplier so
       // sector times vary by ±1% of baseline, changing each lap.
@@ -174,6 +439,10 @@ export function generateMockData(sessionData?: {
         LAP_DISTANCE_INC * playerSectorMultipliers[playerCurrentSectorIdx];
 
       if (mockState.lapDistPct >= 1.0) {
+        mockState.lastLapTime =
+          mockState.sessionTime - mockState.lapStartSessionTime;
+        mockState.lapCompleted += 1;
+        mockState.lapStartSessionTime = mockState.sessionTime;
         mockState.lapDistPct = 0.0;
         mockState.currentLap += 1;
         mockState.sessionLapsRemain = Math.max(
@@ -193,19 +462,66 @@ export function generateMockData(sessionData?: {
         mockState.fuelLevel - fuelConsumedThisTick
       );
 
-      mockState.sessionTime += SESSION_TIME_INC;
+      mockState.sessionTime += 1 / MOCK_TICKS_PER_SEC;
 
       for (let i = 0; i < carLapDistPcts.length; i++) {
         if (carLapDistPcts[i] < 0) continue; // not on track
         if (i === playerCarIdx) {
           carLapDistPcts[i] = mockState.lapDistPct;
+          carLapCompleted[i] = mockState.lapCompleted;
         } else {
-          carLapDistPcts[i] =
-            (carLapDistPcts[i] + LAP_DISTANCE_INC * carSpeedMultipliers[i]) % 1;
+          const next =
+            carLapDistPcts[i] + LAP_DISTANCE_INC * carSpeedMultipliers[i];
+          if (next >= 1) {
+            carLapCompleted[i] = Math.max(0, carLapCompleted[i]) + 1;
+            carLapDistPcts[i] = next % 1;
+          } else {
+            carLapDistPcts[i] = next;
+          }
         }
+        carEstTimes[i] = carLapDistPcts[i] * carEstLapSecs[i];
       }
 
+      metrics?.markStart('mockRaceOrder');
+      for (let idx = 0; idx < carCount; idx++) {
+        carLaps[idx] =
+          carLapDistPcts[idx] < 0 ? -1 : Math.max(0, carLapCompleted[idx]) + 1;
+        if (carLapDistPcts[idx] >= 0 && idx !== paceCarIdx) {
+          raceGroup[idx] = 0;
+          raceKey[idx] = -(carLapCompleted[idx] + carLapDistPcts[idx]);
+        } else if (carPositions[idx] > 0) {
+          raceGroup[idx] = 1;
+          raceKey[idx] = carPositions[idx];
+        } else {
+          raceGroup[idx] = 2;
+          raceKey[idx] = idx;
+        }
+      }
+      raceOrder.sort(byRaceOrder);
+      classCounts.clear();
+      const leaderKey = raceKey[raceOrder[0]];
+      for (let place = 0; place < carCount; place++) {
+        const idx = raceOrder[place];
+        if (raceGroup[idx] === 2) break;
+        const classPosition = (classCounts.get(carClassIds[idx]) ?? 0) + 1;
+        classCounts.set(carClassIds[idx], classPosition);
+        carPositions[idx] = place + 1;
+        carClassPositions[idx] = classPosition;
+        if (raceGroup[idx] === 0) {
+          carF2Times[idx] = (raceKey[idx] - leaderKey) * carEstLapSecs[idx];
+        }
+      }
+      metrics?.markEnd('mockRaceOrder');
+
       const state = mockState;
+
+      if (cornerTick++ % CORNER_REFRESH_TICKS === 0) {
+        cornerTelemetry = demoCornerTelemetry(
+          prevTelemetry,
+          state.sessionTime,
+          { brake: jitteredBrakeValue }
+        );
+      }
 
       const absActive = jitteredBrakeValue > 0.8;
       const prevAbs =
@@ -244,7 +560,18 @@ export function generateMockData(sessionData?: {
         },
         SessionFlags: {
           ...prevTelemetry.SessionFlags,
-          value: [GlobalFlags.Green],
+          value: [
+            (
+              [
+                GlobalFlags.Green,
+                GlobalFlags.Green,
+                GlobalFlags.Yellow,
+                GlobalFlags.Green,
+                GlobalFlags.Blue,
+                GlobalFlags.White,
+              ] as const
+            )[Math.floor(state.sessionTime / 8) % 6],
+          ],
         },
         Brake: {
           ...prevTelemetry.Brake,
@@ -294,14 +621,21 @@ export function generateMockData(sessionData?: {
           ...prevTelemetry.Lap,
           value: [state.currentLap],
         },
+        LapCompleted: publishedLapCompleted(state.lapCompleted),
+        LapLastLapTime: publishedLastLapTime(state.lastLapTime),
         LapDistPct: {
           ...prevTelemetry.LapDistPct,
           value: [state.lapDistPct],
         },
-        CarIdxLapDistPct: {
-          ...prevTelemetry.CarIdxLapDistPct,
-          value: [...carLapDistPcts],
-        },
+        CarIdxLapDistPct: publishedCarCells.CarIdxLapDistPct(),
+        CarIdxLapCompleted: publishedCarCells.CarIdxLapCompleted(),
+        CarIdxLap: publishedCarCells.CarIdxLap(),
+        CarIdxEstTime: publishedCarCells.CarIdxEstTime(),
+        CarIdxF2Time: publishedCarCells.CarIdxF2Time(),
+        CarIdxPosition: publishedCarCells.CarIdxPosition(),
+        CarIdxClassPosition: publishedCarCells.CarIdxClassPosition(),
+        CarIdxTrackSurface: publishedCarCells.CarIdxTrackSurface(),
+        CarIdxOnPitRoad: publishedCarCells.CarIdxOnPitRoad(),
         SessionTime: {
           ...prevTelemetry.SessionTime,
           value: [state.sessionTime],
@@ -345,6 +679,33 @@ export function generateMockData(sessionData?: {
           ...prevTelemetry.CarIdxP2P_Count,
           value: demoP2PCount,
         },
+        LatAccel: {
+          ...prevTelemetry.LatAccel,
+          value: [
+            Math.sin(state.sessionTime * 1.4) * 9.5 +
+              Math.sin(state.sessionTime * 0.35) * 3,
+          ],
+        },
+        LongAccel: {
+          ...prevTelemetry.LongAccel,
+          value: [
+            (jitteredThrottleValue - jitteredBrakeValue) * 8 -
+              Math.sin(state.sessionTime * 0.9) * 2,
+          ],
+        },
+        SteeringWheelAngle: {
+          ...prevTelemetry.SteeringWheelAngle,
+          value: [
+            Math.sin(state.sessionTime * 0.85) * 1.1 +
+              Math.sin(state.sessionTime * 2.3) * 0.25,
+          ],
+        },
+        CarLeftRight: publishedCarLeftRight(
+          ([1, 2, 3, 4, 1, 5, 6] as const)[
+            Math.floor(state.sessionTime / 3) % 7
+          ]
+        ),
+        ...cornerTelemetry,
       } as unknown as Telemetry;
       prevTelemetry = t;
     }

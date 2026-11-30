@@ -221,6 +221,11 @@ export interface LapTraceState {
   activeLap: ActiveLap | null;
   referenceLap: LapTraceView | null;
   referenceError: string | null;
+  demoReference: {
+    lap: LapTraceView;
+    previousTrackLengthM: number | null;
+    previousReferenceError: string | null;
+  } | null;
   /**
    * Which source the displayed reference came from. Promotion only swaps the
    * reference when this is 'best' — a driver comparing against an imported lap
@@ -333,6 +338,9 @@ export interface LapTraceState {
    * no-op when no track/car is loaded (nothing is being driven).
    */
   clearBestLap: (bridge: LapTraceBridge | undefined) => Promise<void>;
+
+  showDemoReference: (record: LapTraceRecord) => void;
+  hideDemoReference: () => void;
 
   reset: () => void;
 }
@@ -630,6 +638,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
   activeLap: null,
   referenceLap: null,
   referenceError: null,
+  demoReference: null,
   referenceSource: 'best',
   bestLapTimeSec: Number.POSITIVE_INFINITY,
   bestLapLoaded: false,
@@ -1114,12 +1123,49 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       activeLap: null,
       referenceLap: null,
       referenceError: null,
+      demoReference: null,
       referenceSource: 'best',
       bestLapTimeSec: Number.POSITIVE_INFINITY,
       bestLapLoaded: false,
       pendingBest: null,
     });
   },
+
+  showDemoReference: (record) =>
+    set((state) => {
+      if (state.referenceLap) return state;
+      const lap = hydrateLapTrace(record);
+      const fillTrackLength = !(state.trackLengthM > 0);
+      return {
+        referenceLap: lap,
+        referenceError: null,
+        trackLengthM: fillTrackLength
+          ? record.trackLengthM
+          : state.trackLengthM,
+        demoReference: {
+          lap,
+          previousTrackLengthM: fillTrackLength ? state.trackLengthM : null,
+          previousReferenceError: state.referenceError,
+        },
+      };
+    }),
+
+  hideDemoReference: () =>
+    set((state) => {
+      const demo = state.demoReference;
+      if (!demo) return state;
+      if (state.referenceLap !== demo.lap) return { demoReference: null };
+      return {
+        demoReference: null,
+        referenceLap: null,
+        referenceError: demo.previousReferenceError,
+        trackLengthM:
+          demo.previousTrackLengthM !== null &&
+          state.trackLengthM === demo.lap.trackLengthM
+            ? demo.previousTrackLengthM
+            : state.trackLengthM,
+      };
+    }),
 }));
 
 /**
