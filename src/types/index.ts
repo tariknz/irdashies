@@ -2,6 +2,14 @@ export * from './enum';
 export * from './irSdkBridge';
 export * from './dashboardBridge';
 export * from './dashboardLayout';
+export {
+  FONT_OPTIONS,
+  DEFAULT_FONT_TYPE,
+  isFontType,
+  getFontOption,
+  getMissingFontWeights,
+} from './fonts';
+export type { FontOption, FontWeightName } from './fonts';
 export * from './widgetScale';
 export * from './session';
 export * from './telemetry';
