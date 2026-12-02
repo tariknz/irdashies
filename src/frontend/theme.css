@@ -5,6 +5,45 @@ layer(base);
 @import url('https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,100..900;1,100..900&display=swap');
 @import url('https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,100..900;1,100..900&display=swap');
 
+@import '@fontsource/barlow-condensed/300.css';
+@import '@fontsource/barlow-condensed/400.css';
+@import '@fontsource/barlow-condensed/500.css';
+@import '@fontsource/barlow-condensed/600.css';
+@import '@fontsource/barlow-condensed/700.css';
+@import '@fontsource/barlow-condensed/800.css';
+@import '@fontsource/chakra-petch/300.css';
+@import '@fontsource/chakra-petch/400.css';
+@import '@fontsource/chakra-petch/500.css';
+@import '@fontsource/chakra-petch/600.css';
+@import '@fontsource/chakra-petch/700.css';
+@import '@fontsource-variable/exo-2/wght.css';
+@import '@fontsource-variable/jetbrains-mono/wght.css';
+@import '@fontsource-variable/montserrat/wght.css';
+@import '@fontsource-variable/open-sans/wght.css';
+@import '@fontsource-variable/orbitron/wght.css';
+@import '@fontsource-variable/oswald/wght.css';
+@import '@fontsource/poppins/300.css';
+@import '@fontsource/poppins/400.css';
+@import '@fontsource/poppins/500.css';
+@import '@fontsource/poppins/600.css';
+@import '@fontsource/poppins/700.css';
+@import '@fontsource/poppins/800.css';
+@import '@fontsource/rajdhani/300.css';
+@import '@fontsource/rajdhani/400.css';
+@import '@fontsource/rajdhani/500.css';
+@import '@fontsource/rajdhani/600.css';
+@import '@fontsource/rajdhani/700.css';
+@import '@fontsource-variable/roboto-mono/wght.css';
+@import '@fontsource-variable/saira/wght.css';
+@import '@fontsource/share-tech-mono/400.css';
+@import '@fontsource-variable/source-sans-3/wght.css';
+@import '@fontsource-variable/teko/wght.css';
+@import '@fontsource/titillium-web/300.css';
+@import '@fontsource/titillium-web/400.css';
+@import '@fontsource/titillium-web/600.css';
+@import '@fontsource/titillium-web/700.css';
+@import '@fontsource/titillium-web/900.css';
+
 @import 'tailwindcss';
 
 .overlay-window.overlay-theme-font-weight-light {
@@ -313,6 +352,70 @@ html {
 
 .overlay-window.overlay-theme-font-face-roboto {
   font-family: 'Roboto', sans-serif;
+}
+
+.overlay-window.overlay-theme-font-face-barlowcondensed {
+  font-family: 'Barlow Condensed', sans-serif;
+}
+
+.overlay-window.overlay-theme-font-face-chakrapetch {
+  font-family: 'Chakra Petch', sans-serif;
+}
+
+.overlay-window.overlay-theme-font-face-exo2 {
+  font-family: 'Exo 2 Variable', sans-serif;
+}
+
+.overlay-window.overlay-theme-font-face-jetbrainsmono {
+  font-family: 'JetBrains Mono Variable', monospace;
+}
+
+.overlay-window.overlay-theme-font-face-montserrat {
+  font-family: 'Montserrat Variable', sans-serif;
+}
+
+.overlay-window.overlay-theme-font-face-opensans {
+  font-family: 'Open Sans Variable', sans-serif;
+}
+
+.overlay-window.overlay-theme-font-face-orbitron {
+  font-family: 'Orbitron Variable', sans-serif;
+}
+
+.overlay-window.overlay-theme-font-face-oswald {
+  font-family: 'Oswald Variable', sans-serif;
+}
+
+.overlay-window.overlay-theme-font-face-poppins {
+  font-family: 'Poppins', sans-serif;
+}
+
+.overlay-window.overlay-theme-font-face-rajdhani {
+  font-family: 'Rajdhani', sans-serif;
+}
+
+.overlay-window.overlay-theme-font-face-robotomono {
+  font-family: 'Roboto Mono Variable', monospace;
+}
+
+.overlay-window.overlay-theme-font-face-saira {
+  font-family: 'Saira Variable', sans-serif;
+}
+
+.overlay-window.overlay-theme-font-face-sharetechmono {
+  font-family: 'Share Tech Mono', monospace;
+}
+
+.overlay-window.overlay-theme-font-face-sourcesans3 {
+  font-family: 'Source Sans 3 Variable', sans-serif;
+}
+
+.overlay-window.overlay-theme-font-face-teko {
+  font-family: 'Teko Variable', sans-serif;
+}
+
+.overlay-window.overlay-theme-font-face-titilliumweb {
+  font-family: 'Titillium Web', sans-serif;
 }
 
 /* Theme classes for different font sizes */
