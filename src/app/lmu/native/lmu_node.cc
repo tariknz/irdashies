@@ -263,6 +263,17 @@ void LmuSdkNode::FillVehicleArrays(Napi::Object &out) const
   auto vehSpeed = Napi::Float64Array::New(env, cap);
   auto lapNumber = Napi::Int32Array::New(env, cap);
   auto elapsedTime = Napi::Float64Array::New(env, cap);
+  auto unfilteredThrottle = Napi::Float64Array::New(env, cap);
+  auto unfilteredBrake = Napi::Float64Array::New(env, cap);
+  if (cap > 0)
+  {
+    std::fill(unfilteredThrottle.Data(), unfilteredThrottle.Data() + cap, -1.0);
+    std::fill(unfilteredBrake.Data(), unfilteredBrake.Data() + cap, -1.0);
+  }
+  auto gear = Napi::Int32Array::New(env, cap);
+  auto absActive = Napi::Uint8Array::New(env, cap);
+  auto lapInvalidated = Napi::Uint8Array::New(env, cap);
+  auto countLapFlag = Napi::Uint8Array::New(env, cap);
   // Four entries per slot, at id * 4 + wheel, in the sim's own wheel order
   // (FL, FR, RL, RR). Pre-filled with -1 rather than 0, because 0 is a real
   // compound: a car with no telemetry block this frame has to be
@@ -326,6 +337,7 @@ void LmuSdkNode::FillVehicleArrays(Napi::Object &out) const
     flag[id] = v.mFlag;
     underYellow[id] = v.mUnderYellow ? 1 : 0;
     fuelFraction[id] = v.mFuelFraction;
+    countLapFlag[id] = v.mCountLapFlag;
     numPenalties[id] = v.mNumPenalties;
     bestSector1[id] = v.mBestSector1;
     bestSector2[id] = v.mBestSector2;
@@ -347,6 +359,11 @@ void LmuSdkNode::FillVehicleArrays(Napi::Object &out) const
       vehSpeed[id] = std::sqrt(vx * vx + vy * vy + vz * vz);
       lapNumber[id] = telemetryVehicle->mLapNumber;
       elapsedTime[id] = telemetryVehicle->mElapsedTime;
+      unfilteredThrottle[id] = telemetryVehicle->mUnfilteredThrottle;
+      unfilteredBrake[id] = telemetryVehicle->mUnfilteredBrake;
+      gear[id] = telemetryVehicle->mGear;
+      absActive[id] = telemetryVehicle->mABSActive ? 1 : 0;
+      lapInvalidated[id] = telemetryVehicle->mLapInvalidated ? 1 : 0;
       for (int wheel = 0; wheel < 4; ++wheel)
         wheelCompounds[id * 4 + wheel] =
             telemetryVehicle->mWheels[wheel].mCompoundIndex;
@@ -397,6 +414,12 @@ void LmuSdkNode::FillVehicleArrays(Napi::Object &out) const
   out.Set("vehSpeed", vehSpeed);
   out.Set("vehLapNumber", lapNumber);
   out.Set("vehElapsedTime", elapsedTime);
+  out.Set("vehUnfilteredThrottle", unfilteredThrottle);
+  out.Set("vehUnfilteredBrake", unfilteredBrake);
+  out.Set("vehGear", gear);
+  out.Set("vehAbsActive", absActive);
+  out.Set("vehLapInvalidated", lapInvalidated);
+  out.Set("vehCountLapFlag", countLapFlag);
   out.Set("vehWheelCompounds", wheelCompounds);
   out.Set("vehTrackLimitsSteps", trackLimitsSteps);
   out.Set("vehNumPenalties", numPenalties);

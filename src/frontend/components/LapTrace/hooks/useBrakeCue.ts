@@ -14,7 +14,7 @@ import type { LapTraceSamples } from '@irdashies/types';
 import {
   normalisePct,
   valueAtDistance,
-} from '@irdashies/utils/lapTrace/lapSamples';
+} from '@irdashies/shared/lapTrace/lapSamples';
 import {
   createBrakeCueLatch,
   createBrakeCueOutput,

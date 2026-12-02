@@ -520,6 +520,7 @@ export function exposeBridge() {
       ipcRenderer.invoke('lapTrace:getCurrentBestLapInfo'),
     getGarage61SearchInfo: () =>
       ipcRenderer.invoke('lapTrace:getGarage61SearchInfo'),
+    getSessionBestLap: () => ipcRenderer.invoke('lapTrace:getSessionBestLap'),
   } as LapTraceBridge);
 
   contextBridge.exposeInMainWorld('chromiumFlagsBridge', {

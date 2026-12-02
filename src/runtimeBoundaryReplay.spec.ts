@@ -62,6 +62,7 @@ const SNAPSHOT_CHANNELS = [
   'standings.snapshot',
   'track-state.snapshot',
   'lap-trace.sample',
+  'lap-trace.session-best',
   'race-plan.progress',
 ] as const satisfies readonly SnapshotChannelName[];
 
@@ -581,6 +582,11 @@ const summarize = (snapshots: SnapshotRecord) => ({
     sessionNum: snapshots['lap-trace.sample'].sessionNum,
     version: snapshots['lap-trace.sample'].version,
   },
+  'lap-trace.session-best': {
+    best: snapshots['lap-trace.session-best'].best,
+    watchedCarIdxs: snapshots['lap-trace.session-best'].watchedCarIdxs,
+    version: snapshots['lap-trace.session-best'].version,
+  },
   'race-plan.progress': {
     status: snapshots['race-plan.progress'].status,
     raceStartMs: snapshots['race-plan.progress'].raceStartMs,
@@ -823,6 +829,11 @@ const FIXED_GOLDEN = {
     brake: 0.11,
     sessionNum: 1,
     version: 5,
+  },
+  'lap-trace.session-best': {
+    best: null,
+    watchedCarIdxs: [],
+    version: 0,
   },
   'race-plan.progress': {
     status: 'no-plan',

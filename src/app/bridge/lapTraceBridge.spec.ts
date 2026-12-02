@@ -74,7 +74,8 @@ vi.mock('node:fs/promises', () => ({
   readFile: mockReadFile,
 }));
 
-import { setupLapTraceBridge } from './lapTraceBridge';
+import { sessionBestLapRecord, setupLapTraceBridge } from './lapTraceBridge';
+import { sessionBestLapHolder } from '../services/sessionBestLapHolder';
 
 const call = (channel: string, ...args: unknown[]) => {
   const handler = handlers.get(channel);
@@ -126,6 +127,7 @@ describe('lapTraceBridge', () => {
       'lapTrace:get',
       'lapTrace:getCurrentBestLapInfo',
       'lapTrace:getGarage61SearchInfo',
+      'lapTrace:getSessionBestLap',
       'lapTrace:pickAndParseIbt',
       'lapTrace:pickGarage61Csv',
       'lapTrace:save',
@@ -521,6 +523,50 @@ describe('lapTraceBridge', () => {
         expect.stringContaining('lap.csv'),
         expect.any(Error)
       );
+    });
+  });
+
+  describe('lapTrace:getSessionBestLap', () => {
+    const lap = {
+      carIdx: 30,
+      driverName: 'Alice',
+      carName: 'Ferrari 488 GTE EVO',
+      lapTimeSec: 79.871,
+      trackId: 42,
+      trackConfigName: 'Full',
+      carPath: 'ferrari_488_30',
+      trackLengthM: 4083.5,
+      samples: {
+        length: 0,
+        distanceM: new Float32Array(),
+        timeSec: new Float32Array(),
+        throttle: new Float32Array(),
+        brake: new Float32Array(),
+        speed: new Float32Array(),
+        gear: new Float32Array(),
+        absActive: new Float32Array(),
+      },
+      recordedAt: 1000,
+    };
+
+    it('returns null before a session best exists', async () => {
+      sessionBestLapHolder.clear();
+      expect(await call('lapTrace:getSessionBestLap')).toBeNull();
+    });
+
+    it('serves the held lap as a session reference record', async () => {
+      sessionBestLapHolder.enterSession('s');
+      sessionBestLapHolder.offer('s', lap);
+
+      expect(await call('lapTrace:getSessionBestLap')).toEqual(
+        sessionBestLapRecord(lap)
+      );
+      expect(sessionBestLapRecord(lap)).toMatchObject({
+        source: { kind: 'session', label: 'Session Best', driver: 'Alice' },
+        lapTimeSec: 79.871,
+        trackLengthM: 4083.5,
+      });
+      sessionBestLapHolder.clear();
     });
   });
 });

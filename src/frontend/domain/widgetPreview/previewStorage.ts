@@ -85,6 +85,7 @@ export function createPreviewStorage() {
       };
     },
     getGarage61SearchInfo: async () => null,
+    getSessionBestLap: async () => null,
   };
 
   const raceControl: RaceControlBridge = {

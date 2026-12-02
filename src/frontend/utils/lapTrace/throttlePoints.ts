@@ -21,7 +21,7 @@
  */
 
 import type { LapTraceSamples } from '@irdashies/types';
-import { indexAtOrBefore } from './lapSamples';
+import { indexAtOrBefore } from '@irdashies/shared/lapTrace/lapSamples';
 import { PEDAL_OFF_THRESHOLD, PEDAL_ON_THRESHOLD } from './pedalEvents';
 
 /**

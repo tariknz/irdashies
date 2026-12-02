@@ -261,6 +261,12 @@ export interface LmuRawTelemetry {
   vehLapNumber?: ArrayLike<number>;
   /** 100 Hz per-car telemetry clock, seconds. */
   vehElapsedTime?: ArrayLike<number>;
+  vehUnfilteredThrottle?: ArrayLike<number>;
+  vehUnfilteredBrake?: ArrayLike<number>;
+  vehGear?: ArrayLike<number>;
+  vehAbsActive?: ArrayLike<number>;
+  vehLapInvalidated?: ArrayLike<number>;
+  vehCountLapFlag?: ArrayLike<number>;
   /**
    * Compound index per wheel, per car: four entries per slot at
    * `id * 4 + wheel`, in the sim's wheel order (FL, FR, RL, RR).

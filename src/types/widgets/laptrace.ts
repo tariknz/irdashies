@@ -24,6 +24,7 @@ export default defineWidgetManifest({
   config: {
     version: 1,
     referenceSource: 'best',
+    sessionBestMaxDrivers: 5,
     metersBehind: 200,
     metersAhead: 200,
     showThrottle: true,
@@ -86,8 +87,18 @@ export default defineWidgetManifest({
         { value: 'best', label: 'My best lap' },
         { value: 'manual', label: 'Imported .ibt lap' },
         { value: 'garage61', label: 'Garage 61 (imported lap)' },
+        { value: 'session', label: 'Session best, same car (LMU)' },
       ],
       control: 'select',
+    },
+    sessionBestMaxDrivers: {
+      type: 'number',
+      label: 'Drivers Observed',
+      description:
+        'How many other drivers in your car are recorded at most: the quickest of them. Fewer drivers use less CPU in a race.',
+      min: 1,
+      max: 20,
+      step: 1,
     },
     metersAhead: {
       type: 'number',

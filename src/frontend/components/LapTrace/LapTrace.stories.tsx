@@ -642,3 +642,49 @@ export const SourceComingSoon: Story = {
     ),
   ],
 };
+
+const seedSessionBest = () => {
+  const record = makeSyntheticLapTrace({ trackLengthM: TRACK_LENGTH_M });
+  useLapTraceStore.setState({
+    trackId: record.trackId,
+    trackConfigName: record.trackConfigName,
+    carPath: record.carPath,
+    trackLengthM: record.trackLengthM,
+    referenceLap: hydrateLapTrace({
+      ...record,
+      source: {
+        kind: 'session',
+        label: 'Session Best',
+        importedAt: 0,
+        driver: 'Alice Martin',
+      },
+    }),
+    referenceError: null,
+    sessionBestNotice: {
+      driverName: 'Alice Martin',
+      lapTimeSec: record.lapTimeSec,
+      serial: 1,
+    },
+  });
+};
+
+/**
+ * LMU's session best by another driver in the same car, just captured: the
+ * header names whose lap it is, and the notice shows for a few seconds.
+ */
+export const SessionBest: Story = {
+  args: { carDistanceMOverride: 650, referenceSource: 'session' },
+  loaders: [async () => (seedSessionBest(), {})],
+};
+
+/** The session best chosen before anyone in the car has set a clean lap. */
+export const SessionBestWaiting: Story = {
+  args: { referenceSource: 'session' },
+  loaders: [
+    async () => (
+      clearReference('Waiting for a clean lap by a driver in your car'),
+      useLapTraceStore.setState({ sessionBestNotice: null }),
+      {}
+    ),
+  ],
+};

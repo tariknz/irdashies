@@ -2,6 +2,8 @@ import {
   CarLeftRight,
   EngineWarnings,
   GlobalFlags,
+  LMU_CAR_INPUT,
+  LMU_CAR_INPUTS_STRIDE,
   SessionState,
   TIMED_SESSION_LAPS,
   type Telemetry,
@@ -274,6 +276,27 @@ function carSpeeds(
     out[carIdx] = raw.vehTelemetryAvailable[carIdx] ? speeds[carIdx] : -1;
   }
   out.length = speeds.length;
+  return out;
+}
+
+function carInputs(raw: Raw, out: number[]): number[] {
+  const cars = raw.vehIds.length;
+  for (let carIdx = 0; carIdx < cars; carIdx += 1) {
+    const base = carIdx * LMU_CAR_INPUTS_STRIDE;
+    const available = raw.vehTelemetryAvailable[carIdx] === 1;
+    out[base + LMU_CAR_INPUT.elapsedTime] = available
+      ? (raw.vehElapsedTime?.[carIdx] ?? -1)
+      : -1;
+    out[base + LMU_CAR_INPUT.throttle] = available
+      ? (raw.vehUnfilteredThrottle?.[carIdx] ?? -1)
+      : -1;
+    out[base + LMU_CAR_INPUT.brake] = available
+      ? (raw.vehUnfilteredBrake?.[carIdx] ?? -1)
+      : -1;
+    out[base + LMU_CAR_INPUT.absActive] =
+      available && raw.vehAbsActive?.[carIdx] === 1 ? 1 : 0;
+  }
+  out.length = cars * LMU_CAR_INPUTS_STRIDE;
   return out;
 }
 
@@ -687,7 +710,7 @@ export function mapLmuTelemetry(
       lapTimes(scratch('CarIdxBestLapTime'), raw.vehBestLapTime),
       copyNumbers
     ),
-    CarIdxGear: holdArray('CarIdxGear', undefined, copyNumbers),
+    CarIdxGear: holdArray('CarIdxGear', raw.vehGear, copyNumbers),
     // The front-left of each car, which is all a one-value-per-car channel can
     // say about a grid that may be on four different compounds. The whole set
     // goes out beside it as LmuCarIdxWheelCompounds.
@@ -809,6 +832,27 @@ export function mapLmuTelemetry(
     t.LmuCarIdxSpeed = holdArray(
       'LmuCarIdxSpeed',
       carSpeeds(raw, raw.vehSpeed, scratch('LmuCarIdxSpeed')),
+      copyNumbers
+    );
+  }
+  if (raw.vehUnfilteredThrottle) {
+    t.LmuCarIdxInputs = holdArray(
+      'LmuCarIdxInputs',
+      carInputs(raw, scratch('LmuCarIdxInputs')),
+      copyNumbers
+    );
+  }
+  if (raw.vehLapInvalidated) {
+    t.LmuCarIdxLapInvalidated = holdArray(
+      'LmuCarIdxLapInvalidated',
+      raw.vehLapInvalidated,
+      copyNumbers
+    );
+  }
+  if (raw.vehCountLapFlag) {
+    t.LmuCarIdxCountLapFlag = holdArray(
+      'LmuCarIdxCountLapFlag',
+      raw.vehCountLapFlag,
       copyNumbers
     );
   }

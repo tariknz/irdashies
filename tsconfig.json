@@ -21,7 +21,8 @@
       "@irdashies/domain": ["./src/frontend/domain"],
       "@irdashies/domain/*": ["./src/frontend/domain/*"],
       "@irdashies/types": ["./src/types"],
-      "@irdashies/shared": ["./src/shared"]
+      "@irdashies/shared": ["./src/shared"],
+      "@irdashies/shared/*": ["./src/shared/*"]
     },
     "types": ["node", "vite/client", "w3c-web-hid"]
   },

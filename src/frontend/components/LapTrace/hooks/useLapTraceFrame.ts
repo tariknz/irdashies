@@ -5,7 +5,7 @@ import {
   MAX_SAMPLE_GAP_M,
   indexAtOrBefore,
   normalisePct,
-} from '@irdashies/utils/lapTrace/lapSamples';
+} from '@irdashies/shared/lapTrace/lapSamples';
 import { xForMetres } from '@irdashies/utils/lapTrace/lapTraceWindow';
 import {
   REFERENCE_SPAN_SLOTS,

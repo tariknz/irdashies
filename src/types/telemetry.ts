@@ -22,6 +22,9 @@ export type Telemetry = {
   LmuRadarRoadEdges?: TelemetryVar<number[]>;
   LmuCarIdxOffTrack?: TelemetryVar<number[]>;
   LmuCarIdxSpeed?: TelemetryVar<number[]>;
+  LmuCarIdxInputs?: TelemetryVar<number[]>;
+  LmuCarIdxLapInvalidated?: TelemetryVar<number[]>;
+  LmuCarIdxCountLapFlag?: TelemetryVar<number[]>;
   /**
    * Compound index per wheel, for every car: four entries per slot at
    * `carIdx * 4 + wheel`, in the sim's wheel order (FL, FR, RL, RR).
@@ -169,3 +172,12 @@ export type TelemetryVar<T extends (number | boolean | null)[]> = Pick<
   TelemetryVariable<T>,
   'value'
 >;
+
+export const LMU_CAR_INPUTS_STRIDE = 4;
+
+export const LMU_CAR_INPUT = {
+  elapsedTime: 0,
+  throttle: 1,
+  brake: 2,
+  absActive: 3,
+} as const;

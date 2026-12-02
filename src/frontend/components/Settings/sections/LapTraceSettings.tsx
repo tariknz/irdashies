@@ -513,6 +513,9 @@ export const LapTraceSettings = () => {
               {activeTab === 'trace' && (
                 <SettingsSection title="Reference Lap">
                   <SettingProp path="referenceSource" />
+                  {settings.config.referenceSource === 'session' && (
+                    <SettingProp path="sessionBestMaxDrivers" />
+                  )}
 
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-sm text-slate-500">

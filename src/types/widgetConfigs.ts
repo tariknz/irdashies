@@ -1109,6 +1109,7 @@ export interface LapTraceConfig {
    * implemented yet and are shown disabled in settings.
    */
   referenceSource: LapTraceSource;
+  sessionBestMaxDrivers: number;
   /**
    * Metres of track visible behind/ahead of the car. Equal values centre the
    * car; an uneven split shifts it toward whichever side is smaller.

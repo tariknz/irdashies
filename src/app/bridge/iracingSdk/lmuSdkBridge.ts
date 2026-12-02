@@ -12,6 +12,8 @@ import logger from '../../logger';
 import type { SessionLifecycle } from '../../sessionLifecycle';
 import type { ChannelBus } from '../channelBridge';
 import { createDefaultProcessorHost } from '../../processors/processorRegistry';
+import { sessionBestLapHolder } from '../../services/sessionBestLapHolder';
+import { getSessionBestMaxDrivers } from '../../storage/sessionBestSettings';
 import { sessionSecondsFrameClock } from '../../processors/ProcessorHost';
 import { mapLmuSession } from '../../lmu/mapSession';
 import { isLmuAiEntry, lmuPlayerSlot } from '../../lmu/aiControl';
@@ -352,6 +354,10 @@ export async function publishLmuSDKEvents(
           referenceLapPersistence: {
             load: referenceLapStorage.getReferenceLap,
             save: referenceLapStorage.saveReferenceLap,
+          },
+          sessionBest: {
+            store: sessionBestLapHolder,
+            maxDrivers: getSessionBestMaxDrivers,
           },
         })
       : undefined;

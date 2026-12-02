@@ -107,6 +107,7 @@ const makeBridge = (record: unknown = null, picked: unknown = null) => ({
   onClearBestLap: vi.fn(() => () => undefined),
   getCurrentBestLapInfo: vi.fn().mockResolvedValue(null),
   getGarage61SearchInfo: vi.fn().mockResolvedValue(null),
+  getSessionBestLap: vi.fn().mockResolvedValue(null),
 });
 
 /**
@@ -1814,5 +1815,232 @@ describe('LapTraceStore.importIbtLap', () => {
 
     expect(useLapTraceStore.getState().referenceLap).toBeNull();
     expect(bridge.notifyReferenceUpdated).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('LapTraceStore session best', () => {
+  const sessionRecord = (lapTimeSec: number, driver: string) => {
+    const n = STEPS;
+    return {
+      schemaVersion: 2,
+      source: {
+        kind: 'session',
+        label: 'Session Best',
+        importedAt: 0,
+        driver,
+      },
+      trackId: 1,
+      trackConfigName: 'Grand Prix',
+      carPath: 'othercar',
+      trackLengthM: TRACK_LENGTH_M,
+      lapTimeSec,
+      samples: {
+        length: n,
+        distanceM: Float32Array.from({ length: n }, (_, i) => i * 5),
+        timeSec: Float32Array.from({ length: n }, (_, i) => i * 4.4),
+        throttle: new Float32Array(n).fill(1),
+        brake: new Float32Array(n),
+        speed: new Float32Array(n).fill(40),
+        gear: new Float32Array(n).fill(3),
+        absActive: new Float32Array(n),
+      },
+      recordedAt: 0,
+    };
+  };
+  const best = (lapTimeSec: number, driverName: string) => ({
+    carIdx: 3,
+    driverName,
+    lapTimeSec,
+  });
+
+  const setup = async (current: unknown = null) => {
+    useLapTraceStore.getState().reset();
+    clock = 0;
+    const bridge = makeBridge();
+    bridge.getSessionBestLap.mockResolvedValue(current);
+    await useLapTraceStore
+      .getState()
+      .initialize(bridge, 1, 'Grand Prix', 'testcar', TRACK_LENGTH_M);
+    await useLapTraceStore.getState().setReferenceFromSource(bridge, 'session');
+    return bridge;
+  };
+
+  beforeEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('waits for a lap when nobody has set one', async () => {
+    await setup();
+    const state = useLapTraceStore.getState();
+    expect(state.referenceSource).toBe('session');
+    expect(state.referenceLap).toBeNull();
+    expect(state.referenceError).toBe(
+      'Waiting for a clean lap by a driver in your car'
+    );
+  });
+
+  it('shows the first session best at once, with a notice', async () => {
+    const bridge = await setup();
+    bridge.getSessionBestLap.mockResolvedValue(sessionRecord(80, 'Alice'));
+
+    await useLapTraceStore
+      .getState()
+      .receiveSessionBest(bridge, best(80, 'Alice'), true);
+
+    const state = useLapTraceStore.getState();
+    expect(state.referenceLap?.lapTimeSec).toBe(80);
+    expect(state.referenceLap?.source.driver).toBe('Alice');
+    expect(state.sessionBestNotice).toMatchObject({ driverName: 'Alice' });
+  });
+
+  it('holds a faster lap until the driver starts a new lap', async () => {
+    const bridge = await setup(sessionRecord(80, 'Alice'));
+    feed({ pct: 0.5, time: 0 });
+    feed({ pct: 0.55, time: 0.5 });
+    bridge.getSessionBestLap.mockResolvedValue(sessionRecord(79, 'Bruno'));
+
+    await useLapTraceStore
+      .getState()
+      .receiveSessionBest(bridge, best(79, 'Bruno'), true);
+
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBe(80);
+    expect(useLapTraceStore.getState().pendingReference?.lapTimeSec).toBe(79);
+
+    feed({ pct: 0.6, time: 1 });
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBe(80);
+
+    feed({ pct: 0.97, time: 4 });
+    feed({ pct: 0.01, time: 4.5 });
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBe(79);
+    expect(useLapTraceStore.getState().pendingReference).toBeNull();
+  });
+
+  it('swaps a held lap in while the car is off track', async () => {
+    const bridge = await setup(sessionRecord(80, 'Alice'));
+    feed({ pct: 0.5, time: 0 });
+    bridge.getSessionBestLap.mockResolvedValue(sessionRecord(79, 'Bruno'));
+    await useLapTraceStore
+      .getState()
+      .receiveSessionBest(bridge, best(79, 'Bruno'), true);
+
+    feed({ pct: 0.5, time: 1, onTrack: false });
+
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBe(79);
+  });
+
+  it('does not announce what was already there when it subscribes', async () => {
+    const bridge = await setup(sessionRecord(80, 'Alice'));
+
+    await useLapTraceStore
+      .getState()
+      .receiveSessionBest(bridge, best(80, 'Alice'), false);
+
+    expect(useLapTraceStore.getState().sessionBestNotice).toBeNull();
+  });
+
+  it('clears the notice after a few seconds', async () => {
+    const bridge = await setup();
+    bridge.getSessionBestLap.mockResolvedValue(sessionRecord(80, 'Alice'));
+    vi.useFakeTimers();
+    await useLapTraceStore
+      .getState()
+      .receiveSessionBest(bridge, best(80, 'Alice'), true);
+    expect(useLapTraceStore.getState().sessionBestNotice).not.toBeNull();
+
+    vi.advanceTimersByTime(4000);
+
+    expect(useLapTraceStore.getState().sessionBestNotice).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it('drops the reference when the session best is cleared', async () => {
+    const bridge = await setup(sessionRecord(80, 'Alice'));
+
+    await useLapTraceStore.getState().receiveSessionBest(bridge, null, true);
+
+    const state = useLapTraceStore.getState();
+    expect(state.referenceLap).toBeNull();
+    expect(state.referenceError).toBe(
+      'Waiting for a clean lap by a driver in your car'
+    );
+  });
+
+  it('drops a lap fetched before the recorder entered this session', async () => {
+    const bridge = await setup(sessionRecord(80, 'Alice'));
+
+    await useLapTraceStore.getState().receiveSessionBest(bridge, null, false);
+
+    const state = useLapTraceStore.getState();
+    expect(state.referenceLap).toBeNull();
+    expect(state.referenceError).toBe(
+      'Waiting for a clean lap by a driver in your car'
+    );
+  });
+
+  it('shows a faster lap at once while the car is parked', async () => {
+    const bridge = await setup(sessionRecord(80, 'Alice'));
+    feed({ pct: 0.5, time: 0, onTrack: false });
+    bridge.getSessionBestLap.mockResolvedValue(sessionRecord(79, 'Bruno'));
+
+    await useLapTraceStore
+      .getState()
+      .receiveSessionBest(bridge, best(79, 'Bruno'), true);
+
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBe(79);
+    expect(useLapTraceStore.getState().pendingReference).toBeNull();
+  });
+
+  it('takes the notice down when another source is chosen', async () => {
+    const bridge = await setup();
+    bridge.getSessionBestLap.mockResolvedValue(sessionRecord(80, 'Alice'));
+    await useLapTraceStore
+      .getState()
+      .receiveSessionBest(bridge, best(80, 'Alice'), true);
+    expect(useLapTraceStore.getState().sessionBestNotice).not.toBeNull();
+
+    await useLapTraceStore.getState().setReferenceFromSource(bridge, 'best');
+
+    expect(useLapTraceStore.getState().sessionBestNotice).toBeNull();
+  });
+
+  it('ignores session bests while another source is chosen', async () => {
+    const bridge = makeBridge();
+    useLapTraceStore.getState().reset();
+    await useLapTraceStore
+      .getState()
+      .initialize(bridge, 1, 'Grand Prix', 'testcar', TRACK_LENGTH_M);
+    await useLapTraceStore.getState().setReferenceFromSource(bridge, 'best');
+    bridge.getSessionBestLap.mockResolvedValue(sessionRecord(80, 'Alice'));
+
+    await useLapTraceStore
+      .getState()
+      .receiveSessionBest(bridge, best(80, 'Alice'), true);
+
+    expect(useLapTraceStore.getState().referenceLap).toBeNull();
+    expect(bridge.getSessionBestLap).not.toHaveBeenCalled();
+  });
+
+  it('reports that a browser source cannot show it', async () => {
+    useLapTraceStore.getState().reset();
+    await useLapTraceStore
+      .getState()
+      .setReferenceFromSource(undefined, 'session');
+
+    expect(useLapTraceStore.getState().referenceError).toBe(
+      'The session best is only shown in the desktop overlay'
+    );
+  });
+
+  it('lets a browser source go back to its own best', async () => {
+    useLapTraceStore.getState().reset();
+    await useLapTraceStore
+      .getState()
+      .setReferenceFromSource(undefined, 'session');
+
+    await useLapTraceStore.getState().setReferenceFromSource(undefined, 'best');
+
+    const state = useLapTraceStore.getState();
+    expect(state.referenceSource).toBe('best');
+    expect(state.referenceError).toBeNull();
   });
 });

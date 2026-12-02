@@ -214,6 +214,38 @@ describe('LapTrace', () => {
     expect(screen.getByTestId('gear-labels')).toBeTruthy();
   });
 
+  it('names the driver of a session best and announces a new one', () => {
+    const record = makeSyntheticLapTrace({ trackLengthM: TRACK_LENGTH_M });
+    useLapTraceStore.setState({
+      trackLengthM: record.trackLengthM,
+      referenceLap: hydrateLapTrace({
+        ...record,
+        source: {
+          kind: 'session',
+          label: 'Session Best',
+          importedAt: 0,
+          driver: 'Alice Martin',
+        },
+      }),
+      referenceError: null,
+      sessionBestNotice: {
+        driverName: 'Alice Martin',
+        lapTimeSec: record.lapTimeSec,
+        serial: 1,
+      },
+    });
+
+    render(<LapTrace {...baseProps} />);
+
+    expect(screen.getByText('Session Best · Alice Martin')).toBeTruthy();
+    expect(
+      screen.getByText('New best lap captured by Alice Martin')
+    ).toBeTruthy();
+
+    act(() => useLapTraceStore.setState({ sessionBestNotice: null }));
+    expect(screen.queryByText(/New best lap captured/)).toBeNull();
+  });
+
   it('prompts for a clean lap before a reference exists', () => {
     useLapTraceStore.setState({
       trackLengthM: TRACK_LENGTH_M,

@@ -39,6 +39,7 @@ const mockBridge = {
   }),
   getCurrentBestLapInfo: vi.fn().mockResolvedValue(null),
   getGarage61SearchInfo: vi.fn().mockResolvedValue(null),
+  getSessionBestLap: vi.fn().mockResolvedValue(null),
 };
 
 type ChannelCallback = (payload: unknown) => void;
@@ -122,6 +123,76 @@ describe('useLapTraceRecorder', () => {
     delete window.lapTraceBridge;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     delete (window as any).channelBridge;
+  });
+
+  it('subscribes to the session best only while it is the chosen source', () => {
+    const subscribe = window.channelBridge?.subscribe as ReturnType<
+      typeof vi.fn
+    >;
+    const subscribedTo = () =>
+      subscribe.mock.calls.map(([channel]) => channel as string);
+
+    const view = renderHook(({ source }) => useLapTraceRecorder(source), {
+      initialProps: { source: 'best' as 'best' | 'session' },
+    });
+    expect(subscribedTo()).not.toContain('lap-trace.session-best');
+
+    view.rerender({ source: 'session' });
+    expect(subscribedTo()).toContain('lap-trace.session-best');
+  });
+
+  it('hands session-best changes to the store, announcing all but the first', () => {
+    const callbacks: Record<string, ChannelCallback> = {};
+    window.channelBridge = {
+      subscribe: vi.fn((channel: string, callback: ChannelCallback) => {
+        callbacks[channel] = callback;
+        return () => undefined;
+      }),
+    } as unknown as ChannelBridge;
+    const receive = vi
+      .spyOn(useLapTraceStore.getState(), 'receiveSessionBest')
+      .mockResolvedValue(undefined);
+    renderHook(() => useLapTraceRecorder('session'));
+
+    const publish = (lapTimeSec: number) =>
+      callbacks['lap-trace.session-best']?.({
+        version: lapTimeSec,
+        best: { carIdx: 3, driverName: 'Alice', lapTimeSec },
+        watchedCarIdxs: [1, 3],
+      });
+    const publishNotStarted = () =>
+      callbacks['lap-trace.session-best']?.({
+        version: 0,
+        best: null,
+        watchedCarIdxs: [],
+      });
+    publishNotStarted();
+    publish(80);
+    publishNotStarted();
+    publish(80);
+    publish(79);
+
+    expect(
+      receive.mock.calls.map(([, best, announce]) => [best, announce])
+    ).toEqual([
+      [{ carIdx: 3, driverName: 'Alice', lapTimeSec: 80 }, false],
+      [{ carIdx: 3, driverName: 'Alice', lapTimeSec: 80 }, true],
+      [{ carIdx: 3, driverName: 'Alice', lapTimeSec: 79 }, true],
+    ]);
+    receive.mockRestore();
+  });
+
+  it('leaves the session best alone where no lap-trace bridge can fetch it', () => {
+    delete window.lapTraceBridge;
+    const subscribe = window.channelBridge?.subscribe as ReturnType<
+      typeof vi.fn
+    >;
+
+    renderHook(() => useLapTraceRecorder('session'));
+
+    expect(subscribe.mock.calls.map(([channel]) => channel)).not.toContain(
+      'lap-trace.session-best'
+    );
   });
 
   it('initializes with the track length parsed to metres', () => {
