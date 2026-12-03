@@ -12,6 +12,7 @@ import type {
   AppUpdateStatus,
   DashboardBridge,
   DriverTagSettings,
+  LapTraceBridge,
   PitLaneBridge,
   IrSdkBridge,
   ReleaseNotesBridge,
@@ -381,6 +382,61 @@ export const LapTraceLayout: Story = {
     initialPath: '/settings/laptrace',
     initialTab: { key: 'lapTraceTab', value: 'layout' },
   },
+};
+
+export const LapTraceSessionBestReset: Story = {
+  args: {
+    initialPath: '/settings/laptrace',
+    initialTab: { key: 'lapTraceTab', value: 'trace' },
+  },
+  beforeEach: () => {
+    const previous = window.lapTraceBridge;
+    window.lapTraceBridge = {
+      getCurrentBestLapInfo: async () => ({
+        trackName: 'Imola',
+        carName: 'Ferrari 296 LMGT3',
+        hasBest: true,
+        hasSessionBest: true,
+      }),
+      getGarage61SearchInfo: async () => null,
+      getLapTrace: async () => null,
+      clearSessionBest: async () => true,
+    } as unknown as LapTraceBridge;
+    return () => {
+      window.lapTraceBridge = previous;
+    };
+  },
+  decorators: [
+    (Story) => (
+      <DashboardProvider
+        bridge={{
+          ...settingsPreviewBridge,
+          dashboardUpdated: (callback) =>
+            settingsPreviewBridge.dashboardUpdated((dashboard, profileId) =>
+              callback(
+                {
+                  ...dashboard,
+                  widgets: dashboard.widgets.map((widget) =>
+                    widget.id === 'laptrace'
+                      ? {
+                          ...widget,
+                          config: {
+                            ...widget.config,
+                            referenceSource: 'session',
+                          },
+                        }
+                      : widget
+                  ),
+                },
+                profileId
+              )
+            ),
+        }}
+      >
+        <Story />
+      </DashboardProvider>
+    ),
+  ],
 };
 
 export const StandingsDockedScale: Story = {
