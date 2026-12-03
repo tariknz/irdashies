@@ -147,6 +147,7 @@ const SplitDivider = ({
     pair: number;
     pairIds: [string, string];
     last: number;
+    moved: boolean;
   } | null>(null);
   const row = split.direction === 'row';
   const before = split.children[index];
@@ -206,11 +207,13 @@ const SplitDivider = ({
           pair,
           pairIds,
           last: first,
+          moved: false,
         };
       }}
       onPointerMove={(e) => {
         const state = drag.current;
-        if (!state) return;
+        if (!state || position(e) === state.start) return;
+        state.moved = true;
         state.last = resize(
           state.first +
             ((position(e) - state.start) / state.size) * state.total,
@@ -222,7 +225,8 @@ const SplitDivider = ({
         const state = drag.current;
         if (!state) return;
         drag.current = null;
-        resize(state.last, true, state);
+        if (state.moved) resize(state.last, true, state);
+        else onResize(split.id, state.pairIds, null, false);
       }}
       onPointerCancel={() => {
         const state = drag.current;

@@ -256,6 +256,33 @@ describe('resizing groups', () => {
     expect(divider).toHaveAttribute('aria-valuenow', '50');
   });
 
+  it('saves nothing when a handle is clicked without dragging', () => {
+    const onChange = vi.fn();
+    const squeezed: LayoutNode = {
+      ...row,
+      children: [
+        { ...row.children[0], weight: 4.5 },
+        { ...row.children[1], weight: 0.15 },
+      ],
+    } as LayoutNode;
+    render(
+      <LayoutVisualizer
+        tree={squeezed}
+        availableWidgets={widgets}
+        onChange={onChange}
+        resizable
+      />
+    );
+    const divider = screen.getByRole('separator');
+    wide(divider);
+
+    fireEvent.pointerDown(divider, { clientX: 300, pointerId: 1 });
+    fireEvent.pointerMove(divider, { clientX: 300, pointerId: 1 });
+    fireEvent.pointerUp(divider, { clientX: 300, pointerId: 1 });
+
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('keeps a small group at a tenth of the pair without rounding it away', async () => {
     const onChange = vi.fn();
     const small: LayoutNode = {
