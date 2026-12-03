@@ -83,6 +83,7 @@ export function createPreviewStorage() {
             `${session.WeekendInfo.TrackID}:${driver.CarPath}:best`
           ) !== null,
         hasSessionBest: false,
+        sessionBestKey: null,
       };
     },
     getGarage61SearchInfo: async () => null,

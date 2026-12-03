@@ -521,7 +521,8 @@ export function exposeBridge() {
     getGarage61SearchInfo: () =>
       ipcRenderer.invoke('lapTrace:getGarage61SearchInfo'),
     getSessionBestLap: () => ipcRenderer.invoke('lapTrace:getSessionBestLap'),
-    clearSessionBest: () => ipcRenderer.invoke('lapTrace:clearSessionBest'),
+    clearSessionBest: (keyId: string) =>
+      ipcRenderer.invoke('lapTrace:clearSessionBest', keyId),
   } as LapTraceBridge);
 
   contextBridge.exposeInMainWorld('chromiumFlagsBridge', {

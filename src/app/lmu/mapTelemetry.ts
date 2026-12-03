@@ -68,6 +68,10 @@ interface HeldCell<T> {
 }
 
 const heldCells = new Map<string, HeldCell<unknown>>();
+const heldRings = new Map<
+  string,
+  { cells: [HeldCell<number>, HeldCell<number>]; current: number }
+>();
 const scratchArrays = new Map<string, unknown[]>();
 const NO_VALUES: readonly never[] = [];
 
@@ -132,6 +136,28 @@ const holdArray = <T>(
   const next: HeldCell<T> = { value: copy(source) };
   heldCells.set(key, next);
   return next;
+};
+
+const holdNumbersInPlace = (
+  key: string,
+  values: ArrayLike<number>
+): HeldCell<number> => {
+  let ring = heldRings.get(key);
+  if (!ring) {
+    ring = { cells: [{ value: [] }, { value: [] }], current: -1 };
+    heldRings.set(key, ring);
+  }
+  if (ring.current >= 0 && sameValues(ring.cells[ring.current].value, values)) {
+    return ring.cells[ring.current];
+  }
+  const next = ring.current === 0 ? 1 : 0;
+  const target = ring.cells[next].value;
+  for (let index = 0; index < values.length; index += 1) {
+    target[index] = values[index];
+  }
+  target.length = values.length;
+  ring.current = next;
+  return ring.cells[next];
 };
 
 const fillWith = <T>(
@@ -836,10 +862,9 @@ export function mapLmuTelemetry(
     );
   }
   if (raw.vehUnfilteredThrottle) {
-    t.LmuCarIdxInputs = holdArray(
+    t.LmuCarIdxInputs = holdNumbersInPlace(
       'LmuCarIdxInputs',
-      carInputs(raw, scratch('LmuCarIdxInputs')),
-      copyNumbers
+      carInputs(raw, scratch('LmuCarIdxInputs'))
     );
   }
   if (raw.vehLapInvalidated) {

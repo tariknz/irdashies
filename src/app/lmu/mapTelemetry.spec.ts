@@ -1491,6 +1491,24 @@ describe('mapLmuTelemetry per-car inputs', () => {
     ]);
   });
 
+  it('reuses two arrays for the inputs instead of allocating each poll', () => {
+    const at = (elapsed: number) =>
+      mapLmuTelemetry({
+        ...withInputs(),
+        vehElapsedTime: Float64Array.from([elapsed, 101.25, 99]),
+      }).LmuCarIdxInputs;
+
+    const first = at(200);
+    expect(at(200)).toBe(first);
+    const second = at(201);
+    expect(second).not.toBe(first);
+    expect(second?.value[0]).toBe(201);
+    const third = at(202);
+    expect(third).toBe(first);
+    expect(third?.value[0]).toBe(202);
+    expect(at(203)?.value).toBe(second?.value);
+  });
+
   it("publishes each car's gear, lap-void flag and count-lap flag", () => {
     const t = mapLmuTelemetry(withInputs());
     expect(t.CarIdxGear?.value).toEqual([5, 2, -1]);

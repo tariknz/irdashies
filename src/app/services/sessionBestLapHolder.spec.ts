@@ -127,6 +127,26 @@ describe('SessionBestLapHolder', () => {
       expect(holder.current()).toMatchObject({ lapTimeSec: 79, carIdx: 1 });
     });
 
+    it('saves the stored lap back when it replaces a slower one captured during the load', async () => {
+      const store = persistence(lap(78, 9));
+      const holder = new SessionBestLapHolder(store);
+      holder.enterSession(key('a'));
+      holder.offer('a', lap(80));
+      await Promise.resolve();
+
+      expect(holder.current()).toMatchObject({ lapTimeSec: 78, carIdx: 9 });
+      expect(store.save).toHaveBeenLastCalledWith(42, 'car-a', lap(78, 9));
+    });
+
+    it('does not save a restored lap that replaced nothing', async () => {
+      const store = persistence(lap(78, 9));
+      const holder = new SessionBestLapHolder(store);
+      holder.enterSession(key('a'));
+      await Promise.resolve();
+
+      expect(store.save).not.toHaveBeenCalled();
+    });
+
     it('ignores a load that finishes after leaving for another car', async () => {
       const store = persistence(null);
       store.load.mockImplementation((_trackId, carRef) =>

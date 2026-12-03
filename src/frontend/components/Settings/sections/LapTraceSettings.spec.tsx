@@ -98,6 +98,7 @@ describe('LapTraceSettings', () => {
         carName: 'Ferrari 296',
         hasBest: false,
         hasSessionBest: true,
+        sessionBestKey: '7:model:Ferrari 296@',
       }),
       getGarage61SearchInfo: vi.fn().mockResolvedValue(null),
       getLapTrace: vi.fn().mockResolvedValue(null),
@@ -116,10 +117,54 @@ describe('LapTraceSettings', () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByText('Delete'));
 
-    expect(clearSessionBest).toHaveBeenCalledTimes(1);
     expect(
-      screen.getByText('No session best stored for Imola — Ferrari 296.')
+      await screen.findByText('No session best stored for Imola — Ferrari 296.')
     ).toBeInTheDocument();
+    expect(clearSessionBest).toHaveBeenCalledWith('7:model:Ferrari 296@');
     delete window.lapTraceBridge;
   });
+
+  it.each([
+    [
+      'the live key changed',
+      vi.fn().mockResolvedValue(false),
+      'Nothing was deleted: the track or car changed. Check the name above and try again.',
+    ],
+    [
+      'the request fails',
+      vi.fn().mockRejectedValue(new Error('ipc')),
+      'Could not delete the session best.',
+    ],
+  ])(
+    'keeps the session best status and shows an error when %s',
+    async (_case, clearSessionBest, message) => {
+      localStorage.setItem('lapTraceTab', 'trace');
+      window.lapTraceBridge = {
+        getCurrentBestLapInfo: vi.fn().mockResolvedValue({
+          trackName: 'Imola',
+          carName: 'Ferrari 296',
+          hasBest: false,
+          hasSessionBest: true,
+          sessionBestKey: '7:model:Ferrari 296@',
+        }),
+        getGarage61SearchInfo: vi.fn().mockResolvedValue(null),
+        getLapTrace: vi.fn().mockResolvedValue(null),
+        clearSessionBest,
+      } as unknown as LapTraceBridge;
+      withLayout(lapTraceManifest.config.layoutTree as LayoutNode, {
+        referenceSource: 'session',
+      });
+
+      render(<LapTraceSettings />);
+      fireEvent.click(await screen.findByText('Reset session best'));
+      fireEvent.click(screen.getByText('Delete'));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(message);
+      expect(
+        screen.queryByText('No session best stored for Imola — Ferrari 296.')
+      ).not.toBeInTheDocument();
+      expect(screen.getByText('Reset session best')).toBeInTheDocument();
+      delete window.lapTraceBridge;
+    }
+  );
 });

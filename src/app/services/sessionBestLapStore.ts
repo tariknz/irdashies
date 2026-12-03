@@ -74,6 +74,14 @@ export const lapTraceSessionBestPersistence: SessionBestLapPersistence = {
   },
 };
 
+const readOnlyPersistence: SessionBestLapPersistence = {
+  load: lapTraceSessionBestPersistence.load,
+  save: () => undefined,
+  remove: () => undefined,
+};
+
 export const sessionBestLapHolder = new SessionBestLapHolder(
-  lapTraceSessionBestPersistence
+  process.env.IRDASHIES_LMU_REPLAY
+    ? readOnlyPersistence
+    : lapTraceSessionBestPersistence
 );

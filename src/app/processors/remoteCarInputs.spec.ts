@@ -17,9 +17,11 @@ describe('interpolateHeldRuns', () => {
   });
 
   it('keeps a long hold flat before a large change', () => {
-    const throttle = values(...new Array(20).fill(1), 0.3, 0.2);
+    const throttle = values(...new Array(20).fill(0.8), 0.3, 0.2);
     interpolateHeldRuns(throttle, throttle.length);
-    expect(throttle.slice(0, 20).every((value) => value === 1)).toBe(true);
+    expect(
+      throttle.slice(0, 20).every((value) => value === Math.fround(0.8))
+    ).toBe(true);
     expect(rounded(throttle).slice(20)).toEqual([0.3, 0.2]);
   });
 

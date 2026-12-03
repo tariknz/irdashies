@@ -42,6 +42,10 @@ export class SessionBestLapHolder {
     return this.lap;
   }
 
+  keyId(): string | null {
+    return this.key?.id ?? null;
+  }
+
   revision(): number {
     return this.changes;
   }
@@ -71,8 +75,12 @@ export class SessionBestLapHolder {
       (stored) => {
         if (!stored || this.key !== key || this.loads !== load) return;
         if (this.lap && this.lap.lapTimeSec <= stored.lapTimeSec) return;
+        const replacesSavedLap = this.lap !== null;
         this.lap = { ...stored, restored: true };
         this.changes += 1;
+        if (replacesSavedLap) {
+          this.persistence?.save(key.trackId, key.carRef, stored);
+        }
       },
       () => undefined
     );

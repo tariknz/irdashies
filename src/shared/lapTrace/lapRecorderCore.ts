@@ -144,6 +144,7 @@ export interface PendingLap<T> {
 
 export interface LapRecorderOptions<T, L extends RecorderLap> {
   carryOverM: number;
+  timeFirstLapFromLine?: boolean;
   capture: (lap: L) => T;
   shouldCapture?: (lap: L, frame: LapRecorderFrame) => boolean;
   onLapReset?: (lap: L) => void;
@@ -344,7 +345,8 @@ export function recordLapFrame<T, L extends RecorderLap>(
   if (lap.lastTrackedPct < 0) {
     // First frame after initialize: only start timing the lap if we happen
     // to be at the line, otherwise this is a partial lap we cannot time.
-    const atLine = pct < LAP_START_PCT;
+    const atLine =
+      (options.timeFirstLapFromLine ?? true) && pct < LAP_START_PCT;
     resetRecorderLap(
       lap,
       atLine ? sessionTime : Number.MAX_SAFE_INTEGER,

@@ -391,16 +391,22 @@ export const LapTraceSessionBestReset: Story = {
   },
   beforeEach: () => {
     const previous = window.lapTraceBridge;
+    let hasSessionBest = true;
     window.lapTraceBridge = {
       getCurrentBestLapInfo: async () => ({
         trackName: 'Imola',
         carName: 'Ferrari 296 LMGT3',
         hasBest: true,
-        hasSessionBest: true,
+        hasSessionBest,
+        sessionBestKey: '1:model:Ferrari 296 LMGT3@',
       }),
       getGarage61SearchInfo: async () => null,
       getLapTrace: async () => null,
-      clearSessionBest: async () => true,
+      clearSessionBest: async () => {
+        const had = hasSessionBest;
+        hasSessionBest = false;
+        return had;
+      },
     } as unknown as LapTraceBridge;
     return () => {
       window.lapTraceBridge = previous;

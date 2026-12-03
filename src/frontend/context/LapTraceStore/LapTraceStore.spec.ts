@@ -1961,6 +1961,56 @@ describe('LapTraceStore session best', () => {
     expect(useLapTraceStore.getState().pendingReference?.lapTimeSec).toBe(79);
   });
 
+  it('keeps holding a faster lap through an on-track position jump', async () => {
+    const bridge = await setup(sessionRecord(80, 'Alice'));
+    feed({ pct: 0.5, time: 0 });
+    feed({ pct: 0.55, time: 0.5 });
+    bridge.getSessionBestLap.mockResolvedValue(sessionRecord(79, 'Bruno'));
+    await useLapTraceStore
+      .getState()
+      .receiveSessionBest(bridge, best(79, 'Bruno'), true);
+
+    feed({ pct: 0.2, time: 0.6 });
+
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBe(80);
+    expect(useLapTraceStore.getState().pendingReference?.lapTimeSec).toBe(79);
+
+    feed({ pct: 0.6, time: 1.6 });
+    feed({ pct: 0.97, time: 4 });
+    feed({ pct: 0.01, time: 4.5 });
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBe(79);
+  });
+
+  it('applies a session best that arrives while the stored one loads', async () => {
+    useLapTraceStore.getState().reset();
+    const bridge = makeBridge();
+    await useLapTraceStore
+      .getState()
+      .initialize(bridge, 1, 'Grand Prix', 'testcar', TRACK_LENGTH_M);
+    let finishLoad: (record: unknown) => void = () => undefined;
+    bridge.getSessionBestLap.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishLoad = resolve;
+        })
+    );
+    const selecting = useLapTraceStore
+      .getState()
+      .setReferenceFromSource(bridge, 'session');
+
+    bridge.getSessionBestLap.mockResolvedValue(sessionRecord(79, 'Bruno'));
+    await useLapTraceStore
+      .getState()
+      .receiveSessionBest(bridge, best(79, 'Bruno'), true);
+    finishLoad(sessionRecord(80, 'Alice'));
+    await selecting;
+
+    const state = useLapTraceStore.getState();
+    expect(state.referenceSource).toBe('session');
+    expect(state.referenceLap?.lapTimeSec).toBe(79);
+    expect(state.sessionBestNotice).toMatchObject({ driverName: 'Bruno' });
+  });
+
   it('swaps a held lap in while the car is off track', async () => {
     const bridge = await setup(sessionRecord(80, 'Alice'));
     feed({ pct: 0.5, time: 0 });

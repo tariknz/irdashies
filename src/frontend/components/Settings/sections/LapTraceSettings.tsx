@@ -218,6 +218,9 @@ export const LapTraceSettings = () => {
   const [ibtImporting, setIbtImporting] = useState(false);
   const [confirmingResetBest, setConfirmingResetBest] = useState(false);
   const [confirmingResetSession, setConfirmingResetSession] = useState(false);
+  const [resetSessionError, setResetSessionError] = useState<string | null>(
+    null
+  );
   const [bestLapInfo, setBestLapInfo] = useState<LapTraceBestInfo | null>(null);
   // Null until a session names a track and car that both appear in the
   // bundled id table; the link falls back to the unfiltered search until then.
@@ -407,12 +410,28 @@ export const LapTraceSettings = () => {
     setBestLapInfo((info) => (info ? { ...info, hasBest: false } : info));
   };
 
-  const handleResetSessionBest = () => {
+  const handleResetSessionBest = async () => {
     setConfirmingResetSession(false);
-    setBestLapInfo((info) =>
-      info ? { ...info, hasSessionBest: false } : info
-    );
-    window.lapTraceBridge?.clearSessionBest?.().catch(() => undefined);
+    const keyId = bestLapInfo?.sessionBestKey;
+    const bridge = window.lapTraceBridge;
+    if (!keyId || !bridge?.clearSessionBest) return;
+    try {
+      const cleared = await bridge.clearSessionBest(keyId);
+      if (!cleared) {
+        setResetSessionError(
+          'Nothing was deleted: the track or car changed. Check the name above and try again.'
+        );
+        return;
+      }
+      setResetSessionError(null);
+      setBestLapInfo((info) =>
+        info?.sessionBestKey === keyId
+          ? { ...info, hasSessionBest: false }
+          : info
+      );
+    } catch {
+      setResetSessionError('Could not delete the session best.');
+    }
   };
 
   if (!currentDashboard) return <>Loading...</>;
@@ -541,7 +560,7 @@ export const LapTraceSettings = () => {
                             <>
                               <button
                                 type="button"
-                                onClick={handleResetSessionBest}
+                                onClick={() => void handleResetSessionBest()}
                                 className="text-xs text-red-400 hover:text-red-300 underline underline-offset-2 transition-colors cursor-pointer"
                               >
                                 Delete
@@ -566,6 +585,11 @@ export const LapTraceSettings = () => {
                           )}
                         </div>
                       </div>
+                      {resetSessionError && (
+                        <p role="alert" className="text-xs text-red-400">
+                          {resetSessionError}
+                        </p>
+                      )}
                     </>
                   )}
 

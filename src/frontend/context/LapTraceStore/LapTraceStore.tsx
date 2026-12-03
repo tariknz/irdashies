@@ -383,6 +383,14 @@ let noticeSerial = 0;
 let playerOnTrack = false;
 let playerSessionTime = Number.NEGATIVE_INFINITY;
 const SESSION_BEST_SWAP_WINDOW_SEC = 1;
+let sessionLoadInFlight = false;
+let queuedSessionBest: Parameters<LapTraceState['receiveSessionBest']> | null =
+  null;
+const takeQueuedSessionBest = () => {
+  const queued = queuedSessionBest;
+  queuedSessionBest = null;
+  return queued;
+};
 
 function createLapImportActions(
   set: StoreApi<LapTraceState>['setState'],
@@ -611,7 +619,8 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     const pendingReference = state.pendingReference;
     if (
       pendingReference &&
-      (lap.lapSerial !== lapSerialBefore || !sample.isOnTrack)
+      ((lap.lapSerial !== lapSerialBefore && !step.positionJumped) ||
+        !sample.isOnTrack)
     ) {
       set({
         referenceLap: pendingReference,
@@ -622,7 +631,12 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
   },
 
   receiveSessionBest: async (bridge, best, announce, ownLap = false) => {
-    if (get().referenceSource !== 'session') return;
+    if (get().referenceSource !== 'session') {
+      if (sessionLoadInFlight) {
+        queuedSessionBest = [bridge, best, announce, ownLap];
+      }
+      return;
+    }
     if (!best) {
       referenceGeneration++;
       set({
@@ -681,6 +695,8 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
   },
 
   setReferenceFromSource: async (bridge, kind) => {
+    sessionLoadInFlight = false;
+    queuedSessionBest = null;
     if (get().pendingReference) set({ pendingReference: null });
     if (kind !== 'session' && get().sessionBestNotice) {
       set({ sessionBestNotice: null });
@@ -695,6 +711,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
         });
         return;
       }
+      sessionLoadInFlight = true;
       try {
         const lap = await loadSessionBest(bridge, get);
         if (generation !== referenceGeneration) return;
@@ -712,6 +729,9 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
           referenceSource: kind,
         });
       }
+      sessionLoadInFlight = false;
+      const queued = takeQueuedSessionBest();
+      if (queued) await get().receiveSessionBest(...queued);
       return;
     }
 
@@ -839,6 +859,8 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     referenceGeneration++;
     playerOnTrack = false;
     playerSessionTime = Number.NEGATIVE_INFINITY;
+    sessionLoadInFlight = false;
+    queuedSessionBest = null;
     set({
       trackId: null,
       trackConfigName: '',

@@ -27,7 +27,11 @@ const baseFrame = (): LapRecorderFrame => ({
   simLapInvalidated: false,
 });
 
-const driveOneLap = (shouldCapture?: () => boolean) => {
+const driveOneLap = (
+  shouldCapture?: () => boolean,
+  startM = TRACK_M / 2,
+  timeFirstLapFromLine?: boolean
+) => {
   const lap = createRecorderLap(null);
   const step = createLapRecorderStep<number>();
   const frame = baseFrame();
@@ -37,8 +41,9 @@ const driveOneLap = (shouldCapture?: () => boolean) => {
     carryOverM: 0,
     capture: () => ++captured,
     shouldCapture,
+    timeFirstLapFromLine,
   };
-  let distanceM = TRACK_M / 2;
+  let distanceM = startM;
   for (let i = 0; i < (TRACK_M * 1.6) / (SPEED * DT); i += 1) {
     distanceM = (distanceM + SPEED * DT) % TRACK_M;
     frame.lapDistPct = distanceM / TRACK_M;
@@ -59,6 +64,19 @@ describe('recordLapFrame', () => {
 
   it('skips the copy of a lap the caller does not want', () => {
     const { pending, captured } = driveOneLap(() => false);
+    expect(pending).toBeNull();
+    expect(captured).toBe(0);
+  });
+});
+
+describe('recordLapFrame first lap', () => {
+  it('times a lap first seen just past the line from the line by default', () => {
+    const { pending } = driveOneLap(undefined, 20);
+    expect(pending?.payload).toBe(1);
+  });
+
+  it('waits for a crossing when told not to time the first lap from the line', () => {
+    const { pending, captured } = driveOneLap(undefined, 20, false);
     expect(pending).toBeNull();
     expect(captured).toBe(0);
   });

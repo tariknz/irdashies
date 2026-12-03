@@ -45,6 +45,7 @@ interface SimCar {
   pitLaps?: number[];
   throttleCeiling?: number;
   stoppedUntil?: number;
+  silent?: boolean;
   distanceM: number;
   lap: number;
   lastLapTime: number;
@@ -94,7 +95,7 @@ class Sim {
     for (const car of this.cars) {
       const i = car.carIdx;
       const lapTime = lapTimeOf(car, Math.max(1, car.lap));
-      inputs[i * LMU_CAR_INPUTS_STRIDE] = this.time;
+      inputs[i * LMU_CAR_INPUTS_STRIDE] = car.silent ? -1 : this.time;
       const stopped = this.time < (car.stoppedUntil ?? -1);
       inputs[i * LMU_CAR_INPUTS_STRIDE + 1] = stopped
         ? 1
@@ -330,6 +331,66 @@ describe('SessionBestLapProcessor', () => {
 
     sim.run(90 * 3.5);
     expect(watched()).toEqual([0, 2, 5]);
+  });
+
+  it('lets go of watched cars whose telemetry stopped so faster ones can enter', () => {
+    const { processor, sim } = setup(
+      [simCar(0, [500]), simCar(1, [500]), simCar(2, [500]), simCar(4, [500])],
+      gteGrid(),
+      1
+    );
+    const watched = () => [...processor.snapshot().watchedCarIdxs].sort();
+    sim.run(1);
+    expect(watched()).toEqual([0, 1]);
+
+    sim.cars[1].silent = true;
+    sim.cars[2].bestLapTime = 80;
+    sim.run(1.5);
+    expect(watched()).toEqual([0, 1, 2]);
+
+    sim.cars[2].silent = true;
+    sim.cars[3].bestLapTime = 79;
+    sim.run(1.5);
+    expect(watched()).not.toContain(4);
+
+    sim.run(12);
+    expect(watched()).toContain(4);
+  });
+
+  it('keeps a slower car that still sends telemetry until its lap ends', () => {
+    const { processor, sim } = setup(
+      [
+        simCar(0, [500]),
+        simCar(1, [500], { distanceM: 995 }),
+        simCar(2, [500]),
+      ],
+      gteGrid(),
+      1
+    );
+    sim.run(4);
+    sim.cars[2].bestLapTime = 80;
+    sim.run(15);
+
+    expect([...processor.snapshot().watchedCarIdxs].sort()).toEqual([0, 1, 2]);
+  });
+
+  it('does not keep a lap that was already under way when watching began', () => {
+    const { processor, sim } = setup(
+      [
+        simCar(0, [90, 90, 90]),
+        simCar(1, [82, 81.5, 81.5], { distanceM: 20, lap: 1 }),
+      ],
+      gteGrid()
+    );
+
+    sim.run(82);
+    expect(processor.snapshot().best).toBeNull();
+
+    sim.run(83);
+    expect(processor.snapshot().best).toMatchObject({
+      carIdx: 1,
+      lapTimeSec: 81.5,
+    });
   });
 
   it('lets go of a car that has left the session', () => {

@@ -378,6 +378,7 @@ export interface LapTraceBestInfo {
   carName: string;
   hasBest: boolean;
   hasSessionBest: boolean;
+  sessionBestKey: string | null;
 }
 
 /**
@@ -474,5 +475,5 @@ export interface LapTraceBridge {
   getGarage61SearchInfo: () => Promise<Garage61SearchInfo | null>;
 
   getSessionBestLap: () => Promise<LapTraceRecord | null>;
-  clearSessionBest: () => Promise<boolean>;
+  clearSessionBest: (keyId: string) => Promise<boolean>;
 }

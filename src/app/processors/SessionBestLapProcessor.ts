@@ -22,6 +22,10 @@ import {
 } from '@irdashies/shared/lapTrace/lapRecorderCore';
 import type { TelemetryProcessor } from './TelemetryProcessor';
 import {
+  sessionBestCarKey,
+  sessionBestKeyOf,
+} from '../services/sessionBestKey';
+import {
   dropBrakeNoise,
   interpolateHeldRuns,
   removeShiftThrottleSpikes,
@@ -32,6 +36,7 @@ export const DEFAULT_SESSION_BEST_MAX_DRIVERS = 5;
 export const MAX_SESSION_BEST_DRIVERS = 20;
 
 const RANK_INTERVAL_SEC = 1;
+const RETIRED_SILENCE_SEC = 10;
 
 const CAPTURE_MARGIN_SEC = 1;
 
@@ -59,6 +64,7 @@ interface WatchedCar {
   lap: RecorderLap;
   pending: PendingLap<LapTraceSamples> | null;
   lastElapsed: number;
+  lastSampleAt: number;
   releaseSerial: number;
 }
 
@@ -75,9 +81,6 @@ const booleans = (frame: Telemetry, key: string): ArrayLike<boolean> | null => {
   )[key]?.value;
   return Array.isArray(values) ? (values as boolean[]) : null;
 };
-
-const carKeyOf = (driver: Driver): string =>
-  driver.CarModel ? `model:${driver.CarModel}` : `path:${driver.CarPath}`;
 
 const trackLengthMetres = (session: Session): number => {
   const [value, unit] = session.WeekendInfo?.TrackLength?.split(' ') ?? [];
@@ -151,6 +154,7 @@ export class SessionBestLapProcessor implements TelemetryProcessor<
     this.now = options.now ?? Date.now;
     this.recorderOptions = {
       carryOverM: 0,
+      timeFirstLapFromLine: false,
       capture: (lap) => lap.samples.toRecordSamples(),
       shouldCapture: (lap, frame) => {
         const best = this.currentBest();
@@ -177,20 +181,25 @@ export class SessionBestLapProcessor implements TelemetryProcessor<
       return;
     }
 
-    const playerCarKey = carKeyOf(player);
+    const playerCarKey = sessionBestCarKey(player);
     this.sameCar.clear();
     for (const driver of drivers) {
       if (driver.CarIsPaceCar || driver.IsSpectator) continue;
-      if (carKeyOf(driver) === playerCarKey) this.sameCar.add(driver.CarIdx);
+      if (sessionBestCarKey(driver) === playerCarKey) {
+        this.sameCar.add(driver.CarIdx);
+      }
     }
 
-    const carRef = `${playerCarKey}@${weekend?.TrackConfigName ?? ''}`;
-    const keyId = `${trackId}:${carRef}`;
-    if (keyId !== this.sessionKey) {
+    const key = sessionBestKeyOf(
+      trackId,
+      playerCarKey,
+      weekend?.TrackConfigName ?? ''
+    );
+    if (key.id !== this.sessionKey) {
       this.dropWatched();
       this.throttleCeilings.clear();
-      this.sessionKey = keyId;
-      this.store.enterSession({ id: keyId, trackId, carRef });
+      this.sessionKey = key.id;
+      this.store.enterSession(key);
     }
     this.trackId = trackId;
     this.trackConfigName = weekend?.TrackConfigName ?? '';
@@ -212,7 +221,7 @@ export class SessionBestLapProcessor implements TelemetryProcessor<
       sessionTime - this.lastRankAt >= RANK_INTERVAL_SEC
     ) {
       this.lastRankAt = sessionTime;
-      this.rank(frame);
+      this.rank(frame, sessionTime);
     }
 
     const speeds = numbers(frame, 'LmuCarIdxSpeed');
@@ -231,6 +240,7 @@ export class SessionBestLapProcessor implements TelemetryProcessor<
       const elapsed = inputs[base + LMU_CAR_INPUT.elapsedTime] ?? -1;
       if (elapsed < 0 || elapsed === car.lastElapsed) continue;
       car.lastElapsed = elapsed;
+      car.lastSampleAt = sessionTime;
 
       const f = this.carFrame;
       f.lapDistPct = lapDistPcts[carIdx] ?? -1;
@@ -357,7 +367,7 @@ export class SessionBestLapProcessor implements TelemetryProcessor<
     }
   }
 
-  private rank(frame: Telemetry): void {
+  private rank(frame: Telemetry, sessionTime: number): void {
     const bestLapTimes = numbers(frame, 'CarIdxBestLapTime');
     const positions = numbers(frame, 'CarIdxPosition');
     const candidates: number[] = [];
@@ -385,24 +395,27 @@ export class SessionBestLapProcessor implements TelemetryProcessor<
       const car = this.watched[index];
       if (wanted.has(car.carIdx)) car.releaseSerial = -1;
       else if (!this.sameCar.has(car.carIdx)) this.release(car);
-      else if (car.releaseSerial < 0) car.releaseSerial = car.lap.lapSerial;
+      else if (sessionTime - car.lastSampleAt > RETIRED_SILENCE_SEC) {
+        this.release(car);
+      } else if (car.releaseSerial < 0) car.releaseSerial = car.lap.lapSerial;
     }
     const cap = limit * 2 + 1;
     for (const carIdx of wanted) {
       if (this.watched.length >= cap) break;
       if (!this.watched.some((car) => car.carIdx === carIdx)) {
-        this.watch(carIdx);
+        this.watch(carIdx, sessionTime);
       }
     }
   }
 
-  private watch(carIdx: number): void {
+  private watch(carIdx: number, sessionTime: number): void {
     const samples = this.bufferPool.pop() ?? new SampleBuffer();
     this.watched.push({
       carIdx,
       lap: createRecorderLap(null, samples),
       pending: null,
       lastElapsed: -1,
+      lastSampleAt: sessionTime,
       releaseSerial: -1,
     });
   }
