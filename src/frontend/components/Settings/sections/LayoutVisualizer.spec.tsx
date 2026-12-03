@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -113,5 +113,128 @@ describe('layout arrangement without dragging', () => {
       'Steering (available) moved last in Group 2'
     );
     expect(apply).toHaveFocus();
+  });
+});
+
+describe('resizing groups', () => {
+  const row: LayoutNode = {
+    id: 'input-root',
+    type: 'split',
+    direction: 'row',
+    children: [
+      {
+        id: 'bar',
+        type: 'box',
+        direction: 'col',
+        widgets: ['brake'],
+        weight: 1,
+      },
+      {
+        id: 'trace',
+        type: 'box',
+        direction: 'col',
+        widgets: ['throttle'],
+        weight: 1,
+      },
+    ],
+  };
+  const weights = (node: LayoutNode) =>
+    node.type === 'split' ? node.children.map((child) => child.weight) : [];
+
+  it('widens a group added back at the default width by dragging its edge', () => {
+    const onChange = vi.fn();
+    render(
+      <LayoutVisualizer
+        tree={row}
+        availableWidgets={widgets}
+        onChange={onChange}
+        resizable
+      />
+    );
+    const divider = screen.getByRole('separator', {
+      name: 'Resize Brake and Throttle',
+    });
+    vi.spyOn(
+      divider.parentElement as HTMLElement,
+      'getBoundingClientRect'
+    ).mockReturnValue({ width: 500, height: 200 } as DOMRect);
+
+    fireEvent.pointerDown(divider, { clientX: 300, pointerId: 1 });
+    fireEvent.pointerMove(divider, { clientX: 200, pointerId: 1 });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(divider).toHaveAttribute('aria-valuenow', '30');
+
+    fireEvent.pointerUp(divider, { clientX: 200, pointerId: 1 });
+    expect(weights(onChange.mock.calls[0][0])).toEqual([0.6, 1.4]);
+  });
+
+  it('keeps each group at least a tenth of the pair', () => {
+    const onChange = vi.fn();
+    render(
+      <LayoutVisualizer
+        tree={row}
+        availableWidgets={widgets}
+        onChange={onChange}
+        resizable
+      />
+    );
+    const divider = screen.getByRole('separator');
+    vi.spyOn(
+      divider.parentElement as HTMLElement,
+      'getBoundingClientRect'
+    ).mockReturnValue({ width: 500, height: 200 } as DOMRect);
+
+    fireEvent.pointerDown(divider, { clientX: 300, pointerId: 1 });
+    fireEvent.pointerMove(divider, { clientX: 2000, pointerId: 1 });
+    fireEvent.pointerUp(divider, { clientX: 2000, pointerId: 1 });
+
+    expect(weights(onChange.mock.calls[0][0])).toEqual([1.8, 0.2]);
+  });
+
+  it('resizes with the arrow keys', async () => {
+    const onChange = vi.fn();
+    render(
+      <LayoutVisualizer
+        tree={row}
+        availableWidgets={widgets}
+        onChange={onChange}
+        resizable
+      />
+    );
+    screen.getByRole('separator').focus();
+    await userEvent.keyboard('{ArrowLeft}');
+
+    expect(weights(onChange.mock.calls[0][0])).toEqual([0.9, 1.1]);
+  });
+
+  it('resizes nested groups along their own direction', async () => {
+    const onChange = vi.fn();
+    render(
+      <LayoutVisualizer
+        tree={tree}
+        availableWidgets={widgets}
+        onChange={onChange}
+        resizable
+      />
+    );
+    const divider = screen.getByRole('separator', {
+      name: 'Resize Throttle, Brake and Gear',
+    });
+    expect(divider).toHaveAttribute('aria-orientation', 'horizontal');
+    divider.focus();
+    await userEvent.keyboard('{ArrowDown}');
+
+    expect(weights(onChange.mock.calls[0][0])).toEqual([1.1, 0.9]);
+  });
+
+  it('shows no resize handles unless asked to', () => {
+    render(
+      <LayoutVisualizer
+        tree={row}
+        availableWidgets={widgets}
+        onChange={vi.fn()}
+      />
+    );
+    expect(screen.queryByRole('separator')).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { Fragment, useId, useRef, useState } from 'react';
 import { LayoutNode, BoxConfig } from '@irdashies/types';
 import { DotsSixVerticalIcon, TrashIcon } from '@phosphor-icons/react';
 
@@ -87,6 +87,152 @@ const calculateDropZone = (
   return 'center';
 };
 
+type ResizeHandler = (
+  splitId: string,
+  index: number,
+  weights: [number, number],
+  commit: boolean
+) => void;
+
+const MIN_SHARE = 0.1;
+const KEYBOARD_STEP = 0.05;
+
+const roundWeight = (weight: number) => Math.round(weight * 100) / 100;
+
+const setSiblingWeights = (
+  node: LayoutNode,
+  splitId: string,
+  index: number,
+  [first, second]: [number, number]
+): LayoutNode => {
+  if (node.type !== 'split') return node;
+  if (node.id !== splitId) {
+    return {
+      ...node,
+      children: node.children.map((child) =>
+        setSiblingWeights(child, splitId, index, [first, second])
+      ),
+    };
+  }
+  return {
+    ...node,
+    children: node.children.map((child, i) =>
+      i === index
+        ? { ...child, weight: first }
+        : i === index + 1
+          ? { ...child, weight: second }
+          : child
+    ),
+  };
+};
+
+const SplitDivider = ({
+  split,
+  index,
+  onResize,
+  availableWidgets,
+}: {
+  split: Extract<LayoutNode, { type: 'split' }>;
+  index: number;
+  onResize: ResizeHandler;
+  availableWidgets: { id: string; label: string }[];
+}) => {
+  const drag = useRef<{
+    start: number;
+    size: number;
+    total: number;
+    first: number;
+    last: number;
+  } | null>(null);
+  const row = split.direction === 'row';
+  const before = split.children[index];
+  const after = split.children[index + 1];
+  const first = before.weight || 1;
+  const pair = first + (after.weight || 1);
+  const nodeLabel = (node: LayoutNode) =>
+    getUsedWidgetIds(node)
+      .map((id) => getWidgetLabel(id, availableWidgets))
+      .join(', ') || 'empty group';
+
+  const resize = (nextFirst: number, commit: boolean) => {
+    const clamped = Math.min(
+      pair * (1 - MIN_SHARE),
+      Math.max(pair * MIN_SHARE, nextFirst)
+    );
+    onResize(
+      split.id,
+      index,
+      [roundWeight(clamped), roundWeight(pair - clamped)],
+      commit
+    );
+    return clamped;
+  };
+
+  const position = (e: React.PointerEvent) => (row ? e.clientX : e.clientY);
+
+  return (
+    <div
+      role="separator"
+      tabIndex={0}
+      aria-orientation={row ? 'vertical' : 'horizontal'}
+      aria-label={`Resize ${nodeLabel(before)} and ${nodeLabel(after)}`}
+      aria-valuemin={MIN_SHARE * 100}
+      aria-valuemax={(1 - MIN_SHARE) * 100}
+      aria-valuenow={Math.round((first / pair) * 100)}
+      className={`flex-none touch-none rounded-sm outline-none transition-colors hover:bg-accent-400/60 focus-visible:bg-accent-400 ${row ? 'w-1.5 cursor-col-resize' : 'h-1.5 cursor-row-resize'}`}
+      onPointerDown={(e) => {
+        const rect = e.currentTarget.parentElement?.getBoundingClientRect();
+        const size = rect ? (row ? rect.width : rect.height) : 0;
+        if (!(size > 0)) return;
+        e.preventDefault();
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        drag.current = {
+          start: position(e),
+          size,
+          total: split.children.reduce(
+            (sum, child) => sum + (child.weight || 1),
+            0
+          ),
+          first,
+          last: first,
+        };
+      }}
+      onPointerMove={(e) => {
+        const state = drag.current;
+        if (!state) return;
+        state.last = resize(
+          state.first +
+            ((position(e) - state.start) / state.size) * state.total,
+          false
+        );
+      }}
+      onPointerUp={() => {
+        const state = drag.current;
+        if (!state) return;
+        drag.current = null;
+        resize(state.last, true);
+      }}
+      onPointerCancel={() => {
+        const state = drag.current;
+        if (!state) return;
+        drag.current = null;
+        resize(state.first, true);
+      }}
+      onKeyDown={(e) => {
+        const step =
+          e.key === (row ? 'ArrowLeft' : 'ArrowUp')
+            ? -1
+            : e.key === (row ? 'ArrowRight' : 'ArrowDown')
+              ? 1
+              : 0;
+        if (!step) return;
+        e.preventDefault();
+        resize(first + step * KEYBOARD_STEP * pair, true);
+      }}
+    />
+  );
+};
+
 // --- Recursive Renderer ---
 const getUsedWidgetIds = (node: LayoutNode): string[] => {
   if (!node) return [];
@@ -108,6 +254,7 @@ const RecursiveRenderer = ({
   onRemoveWidgetFromBox,
   dragState,
   availableWidgets,
+  onResize,
 }: {
   node: LayoutNode;
   onDragStart: (
@@ -127,6 +274,7 @@ const RecursiveRenderer = ({
   onRemoveWidgetFromBox: (boxId: string, widgetIndex: number) => void;
   dragState: DragState;
   availableWidgets: { id: string; label: string }[];
+  onResize?: ResizeHandler;
 }) => {
   const isTarget = dragState.targetId === node.id;
   const dropZone = isTarget ? dragState.dropZone : null;
@@ -301,18 +449,28 @@ const RecursiveRenderer = ({
       onDragLeave={handleDragLeave}
       onDrop={(e) => onDrop(e, node)}
     >
-      {node.children?.map((child) => (
-        <RecursiveRenderer
-          key={child.id}
-          node={child}
-          onDragStart={onDragStart}
-          onDragOver={onDragOver}
-          onDrop={onDrop}
-          onRemoveBox={onRemoveBox}
-          onRemoveWidgetFromBox={onRemoveWidgetFromBox}
-          dragState={dragState}
-          availableWidgets={availableWidgets}
-        />
+      {node.children?.map((child, index) => (
+        <Fragment key={child.id}>
+          {onResize && index > 0 && (
+            <SplitDivider
+              split={node}
+              index={index - 1}
+              onResize={onResize}
+              availableWidgets={availableWidgets}
+            />
+          )}
+          <RecursiveRenderer
+            node={child}
+            onDragStart={onDragStart}
+            onDragOver={onDragOver}
+            onDrop={onDrop}
+            onRemoveBox={onRemoveBox}
+            onRemoveWidgetFromBox={onRemoveWidgetFromBox}
+            dragState={dragState}
+            availableWidgets={availableWidgets}
+            onResize={onResize}
+          />
+        </Fragment>
       ))}
     </div>
   );
@@ -698,11 +856,23 @@ export const LayoutVisualizer = ({
   tree,
   onChange,
   availableWidgets,
+  resizable = false,
 }: {
   tree: LayoutNode;
   onChange: (newTree: LayoutNode) => void;
   availableWidgets: { id: string; label: string }[];
+  resizable?: boolean;
 }) => {
+  const [resizePreview, setResizePreview] = useState<LayoutNode | null>(null);
+  const handleResize: ResizeHandler = (splitId, index, weights, commit) => {
+    const next = setSiblingWeights(tree, splitId, index, weights);
+    if (!commit) {
+      setResizePreview(next);
+      return;
+    }
+    setResizePreview(null);
+    onChange(next);
+  };
   const [dragState, setDragState] = useState<DragState>({
     draggedNode: null,
     targetId: null,
@@ -931,7 +1101,7 @@ export const LayoutVisualizer = ({
         >
           <div className="flex-1 flex p-2 overflow-hidden relative">
             <RecursiveRenderer
-              node={tree}
+              node={resizePreview ?? tree}
               onDragStart={handleDragStart}
               onDragOver={handleDragOver}
               onDrop={handleDrop}
@@ -939,10 +1109,14 @@ export const LayoutVisualizer = ({
               onRemoveWidgetFromBox={handleRemoveWidgetFromBox}
               dragState={dragState}
               availableWidgets={availableWidgets}
+              onResize={resizable ? handleResize : undefined}
             />
           </div>
           <div className="p-2 bg-slate-800 text-xs text-slate-400 border-t border-slate-700 flex justify-between items-center">
-            <span>Drag items to split. Drop in CENTER to join group.</span>
+            <span>
+              Drag items to split. Drop in CENTER to join group.
+              {resizable && ' Drag the lines between groups to resize them.'}
+            </span>
           </div>
         </div>
 
