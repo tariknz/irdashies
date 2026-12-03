@@ -67,12 +67,18 @@ export const lapTraceSessionBestPersistence: SessionBestLapPersistence = {
       logger.error('[Main] Failed to save the session best', error)
     );
   },
-  remove: (trackId, carRef) => {
-    clearLapTrace(trackId, carRef, 'session').catch((error) =>
-      logger.error('[Main] Failed to delete the session best', error)
-    );
+  remove: async (trackId, carRef) => {
+    try {
+      await clearLapTrace(trackId, carRef, 'session');
+    } catch (error) {
+      logger.error('[Main] Failed to delete the session best', error);
+      throw error;
+    }
   },
 };
+
+export const isSessionBestReadOnly = () =>
+  Boolean(process.env.IRDASHIES_LMU_REPLAY);
 
 const readOnlyPersistence: SessionBestLapPersistence = {
   load: lapTraceSessionBestPersistence.load,
@@ -81,7 +87,5 @@ const readOnlyPersistence: SessionBestLapPersistence = {
 };
 
 export const sessionBestLapHolder = new SessionBestLapHolder(
-  process.env.IRDASHIES_LMU_REPLAY
-    ? readOnlyPersistence
-    : lapTraceSessionBestPersistence
+  isSessionBestReadOnly() ? readOnlyPersistence : lapTraceSessionBestPersistence
 );

@@ -707,6 +707,40 @@ describe('lapTraceBridge', () => {
       sessionBestLapHolder.clear();
     });
 
+    it('does not delete a saved session best during an LMU replay', async () => {
+      setupLapTraceBridge(ferrariAtFull);
+      sessionBestLapHolder.clear();
+      mockGetLapTrace.mockResolvedValue(sessionBestLapRecord(lap));
+      vi.stubEnv('IRDASHIES_LMU_REPLAY', '1');
+      try {
+        expect(await call('lapTrace:clearSessionBest', ferrariKey)).toBe(false);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+      expect(mockClearLapTrace).not.toHaveBeenCalled();
+    });
+
+    it('reports a failed delete instead of success', async () => {
+      setupLapTraceBridge(ferrariAtFull);
+      sessionBestLapHolder.clear();
+      mockGetLapTrace.mockResolvedValue(null);
+      mockSaveLapTrace.mockResolvedValue(undefined);
+      mockClearLapTrace.mockRejectedValue(new Error('disk'));
+      sessionBestLapHolder.enterSession({
+        id: ferrariKey,
+        trackId: 42,
+        carRef: 'model:Ferrari@Full',
+      });
+      await Promise.resolve();
+      sessionBestLapHolder.offer(ferrariKey, lap);
+
+      await expect(
+        call('lapTrace:clearSessionBest', ferrariKey)
+      ).rejects.toThrow('disk');
+      expect(await call('lapTrace:getSessionBestLap')).not.toBeNull();
+      sessionBestLapHolder.clear();
+    });
+
     it('reads a stored record back as a session best lap', () => {
       const withSamples = {
         ...lap,

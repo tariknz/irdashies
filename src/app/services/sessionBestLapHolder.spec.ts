@@ -167,16 +167,28 @@ describe('SessionBestLapHolder', () => {
       holder.enterSession(key('a'));
       const before = holder.revision();
 
-      expect(holder.reset()).toBe(false);
+      expect(await holder.reset()).toBe(false);
       await Promise.resolve();
       expect(holder.current()).toBeNull();
       expect(store.remove).toHaveBeenCalledWith(42, 'car-a');
 
       expect(holder.offer('a', lap(80))).toBe(true);
-      expect(holder.reset()).toBe(true);
+      expect(await holder.reset()).toBe(true);
       expect(holder.current()).toBeNull();
       expect(holder.revision()).toBe(before + 2);
       expect(holder.offer('a', lap(81))).toBe(true);
+    });
+
+    it('keeps the lap and reports the failure when deleting it from disk fails', async () => {
+      const store = persistence(null);
+      store.remove.mockRejectedValue(new Error('disk'));
+      const holder = new SessionBestLapHolder(store);
+      holder.enterSession(key('a'));
+      await Promise.resolve();
+      holder.offer('a', lap(80));
+
+      await expect(holder.reset()).rejects.toThrow('disk');
+      expect(holder.current()).toMatchObject({ lapTimeSec: 80 });
     });
   });
 });

@@ -418,8 +418,12 @@ export const LapTraceSettings = () => {
     try {
       const cleared = await bridge.clearSessionBest(keyId);
       if (!cleared) {
+        const info = await bridge.getCurrentBestLapInfo().catch(() => null);
+        setBestLapInfo(info);
         setResetSessionError(
-          'Nothing was deleted: the track or car changed. Check the name above and try again.'
+          info?.sessionBestKey === keyId && !info.hasSessionBest
+            ? null
+            : 'Nothing was deleted. Check the track and car above and try again.'
         );
         return;
       }
@@ -577,7 +581,10 @@ export const LapTraceSettings = () => {
                             <button
                               type="button"
                               disabled={!bestLapInfo?.hasSessionBest}
-                              onClick={() => setConfirmingResetSession(true)}
+                              onClick={() => {
+                                setResetSessionError(null);
+                                setConfirmingResetSession(true);
+                              }}
                               className="text-xs text-slate-300 hover:text-white hover:bg-settings-hover rounded px-2 py-1 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-slate-300"
                             >
                               Reset session best

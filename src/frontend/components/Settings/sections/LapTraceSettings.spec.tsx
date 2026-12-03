@@ -128,7 +128,7 @@ describe('LapTraceSettings', () => {
     [
       'the live key changed',
       vi.fn().mockResolvedValue(false),
-      'Nothing was deleted: the track or car changed. Check the name above and try again.',
+      'Nothing was deleted. Check the track and car above and try again.',
     ],
     [
       'the request fails',
@@ -167,4 +167,39 @@ describe('LapTraceSettings', () => {
       delete window.lapTraceBridge;
     }
   );
+
+  it('shows the session best as gone, without an error, when another window already deleted it', async () => {
+    localStorage.setItem('lapTraceTab', 'trace');
+    const stored = {
+      trackName: 'Imola',
+      carName: 'Ferrari 296',
+      hasBest: false,
+      hasSessionBest: true,
+      sessionBestKey: '7:model:Ferrari 296@',
+    };
+    const getCurrentBestLapInfo = vi.fn().mockResolvedValue(stored);
+    window.lapTraceBridge = {
+      getCurrentBestLapInfo,
+      getGarage61SearchInfo: vi.fn().mockResolvedValue(null),
+      getLapTrace: vi.fn().mockResolvedValue(null),
+      clearSessionBest: vi.fn().mockResolvedValue(false),
+    } as unknown as LapTraceBridge;
+    withLayout(lapTraceManifest.config.layoutTree as LayoutNode, {
+      referenceSource: 'session',
+    });
+
+    render(<LapTraceSettings />);
+    fireEvent.click(await screen.findByText('Reset session best'));
+    getCurrentBestLapInfo.mockResolvedValue({
+      ...stored,
+      hasSessionBest: false,
+    });
+    fireEvent.click(screen.getByText('Delete'));
+
+    expect(
+      await screen.findByText('No session best stored for Imola — Ferrari 296.')
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    delete window.lapTraceBridge;
+  });
 });

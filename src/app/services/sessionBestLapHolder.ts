@@ -3,7 +3,7 @@ import type { SessionBestKey, SessionBestLap } from '@irdashies/types';
 export interface SessionBestLapPersistence {
   load(trackId: number, carRef: string): Promise<SessionBestLap | null>;
   save(trackId: number, carRef: string, lap: SessionBestLap): void;
-  remove(trackId: number, carRef: string): void;
+  remove(trackId: number, carRef: string): Promise<void> | void;
 }
 
 export class SessionBestLapHolder {
@@ -50,15 +50,23 @@ export class SessionBestLapHolder {
     return this.changes;
   }
 
-  reset(): boolean {
+  async reset(): Promise<boolean> {
     const key = this.key;
     if (!key) return false;
     this.loads += 1;
-    const had = this.lap !== null;
+    const lap = this.lap;
     this.lap = null;
-    if (had) this.changes += 1;
-    this.persistence?.remove(key.trackId, key.carRef);
-    return had;
+    if (lap) this.changes += 1;
+    try {
+      await this.persistence?.remove(key.trackId, key.carRef);
+    } catch (error) {
+      if (lap && this.key === key && this.lap === null) {
+        this.lap = lap;
+        this.changes += 1;
+      }
+      throw error;
+    }
+    return lap !== null;
   }
 
   clear(): void {

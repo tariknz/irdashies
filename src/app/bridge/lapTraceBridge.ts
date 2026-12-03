@@ -24,6 +24,7 @@ import type { OverlayManager } from '../overlayManager';
 import logger from '../logger';
 import { sessionBestKeyForSession } from '../services/sessionBestKey';
 import {
+  isSessionBestReadOnly,
   sessionBestLapHolder,
   sessionBestLapRecord,
 } from '../services/sessionBestLapStore';
@@ -208,6 +209,7 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
     if (sessionBestLapHolder.keyId() === key.id) {
       return sessionBestLapHolder.reset();
     }
+    if (isSessionBestReadOnly()) return false;
     if (!(await getLapTrace(key.trackId, key.carRef, 'session'))) return false;
     await clearLapTrace(key.trackId, key.carRef, 'session');
     return true;
