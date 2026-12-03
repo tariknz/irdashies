@@ -388,6 +388,52 @@ describe('resizing groups', () => {
     ).toBeInTheDocument();
   });
 
+  it('does not let a pointer release undo a keyboard resize made during the drag', async () => {
+    const onChange = vi.fn();
+    const three: LayoutNode = {
+      ...row,
+      children: [
+        ...(row.type === 'split' ? row.children : []),
+        {
+          id: 'gear',
+          type: 'box',
+          direction: 'col',
+          widgets: ['gear'],
+          weight: 1,
+        },
+      ],
+    } as LayoutNode;
+    function Editor() {
+      const [value, setValue] = useState(three);
+      return (
+        <LayoutVisualizer
+          tree={value}
+          availableWidgets={widgets}
+          onChange={(next) => {
+            setValue(next);
+            onChange(next);
+          }}
+          resizable
+        />
+      );
+    }
+    render(<Editor />);
+    const dragged = screen.getByRole('separator', {
+      name: 'Resize Brake and Throttle',
+    });
+    wide(dragged);
+    fireEvent.pointerDown(dragged, { clientX: 300, pointerId: 1 });
+    fireEvent.pointerMove(dragged, { clientX: 250, pointerId: 1 });
+
+    screen.getByRole('separator', { name: 'Resize Throttle and Gear' }).focus();
+    await userEvent.keyboard('{ArrowRight}');
+    const afterKeyboard = weights(onChange.mock.calls[0][0]);
+    fireEvent.pointerUp(dragged, { clientX: 250, pointerId: 1 });
+
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(afterKeyboard[0]).toBe(1);
+  });
+
   it('keeps a small group at a tenth of the pair without rounding it away', async () => {
     const onChange = vi.fn();
     const small: LayoutNode = {
