@@ -286,8 +286,8 @@ export const FuelCalculatorDisplay = ({
       const isHorizontalBox = node.direction === 'row';
       return (
         <div
-          className="flex-1 flex flex-col w-full"
-          style={{ flexGrow: node.weight || 1 }}
+          className="flex flex-col w-full min-w-0"
+          style={{ flex: `${node.weight || 1} 1 0%` }}
         >
           <div
             className={`flex flex-1 ${isHorizontalBox ? 'flex-row items-center justify-around' : 'flex-col'} w-full`}
@@ -308,7 +308,8 @@ export const FuelCalculatorDisplay = ({
     if (node.type === 'split') {
       return (
         <div
-          className={`flex flex-1 gap-1 ${node.direction === 'row' ? 'flex-row items-center' : 'flex-col'} h-full`}
+          className={`flex gap-1 min-w-0 ${node.direction === 'row' ? 'flex-row items-center' : 'flex-col'} h-full`}
+          style={{ flex: `${node.weight || 1} 1 0%` }}
         >
           {node.children?.map((child: LayoutNode) => (
             <RecursiveWidgetRenderer key={child.id} node={child} />

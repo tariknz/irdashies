@@ -74,6 +74,41 @@ const fuelAtFinishLayout: LayoutNode = {
   widgets: ['fuelHeader', 'fuelGauge', 'fuelAtFinish'],
 };
 
+const sideBySideLayout: LayoutNode = {
+  id: 'fuel-side-by-side',
+  type: 'split',
+  direction: 'row',
+  children: [
+    {
+      id: 'fuel-side-by-side-main',
+      type: 'split',
+      direction: 'col',
+      weight: 2,
+      children: [
+        {
+          id: 'fuel-side-by-side-gauge',
+          type: 'box',
+          direction: 'col',
+          widgets: ['fuelHeader', 'fuelGauge'],
+        },
+        {
+          id: 'fuel-side-by-side-grid',
+          type: 'box',
+          direction: 'col',
+          widgets: ['fuelGrid'],
+        },
+      ],
+    },
+    {
+      id: 'fuel-side-by-side-finish',
+      type: 'box',
+      direction: 'col',
+      weight: 1,
+      widgets: ['fuelAtFinish'],
+    },
+  ],
+};
+
 const baselineArgs = {
   ...defaultFuelCalculatorSettings,
   showOnlyWhenOnTrack: false,
@@ -352,6 +387,11 @@ export const FuelAtFinish: Story = {
 };
 
 /** Confirms unit formatting without changing the strategy layout. */
+/** Two columns sized two to one from the layout editor's resize handles. */
+export const SideBySideGroups: Story = {
+  args: { layoutTree: sideBySideLayout },
+};
+
 export const Gallons: Story = {
   decorators: [
     (Story) => (

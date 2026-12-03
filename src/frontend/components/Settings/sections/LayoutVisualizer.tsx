@@ -179,7 +179,7 @@ const SplitDivider = ({
       aria-valuemin={MIN_SHARE * 100}
       aria-valuemax={(1 - MIN_SHARE) * 100}
       aria-valuenow={Math.round((first / pair) * 100)}
-      className={`flex-none touch-none rounded-sm outline-none transition-colors hover:bg-accent-400/60 focus-visible:bg-accent-400 ${row ? 'w-1.5 cursor-col-resize' : 'h-1.5 cursor-row-resize'}`}
+      className={`group/divider flex flex-none touch-none items-center justify-center outline-none ${row ? '-mx-1 w-3 cursor-col-resize py-2' : '-my-1 h-3 cursor-row-resize px-2'}`}
       onPointerDown={(e) => {
         const rect = e.currentTarget.parentElement?.getBoundingClientRect();
         const size = rect ? (row ? rect.width : rect.height) : 0;
@@ -229,7 +229,11 @@ const SplitDivider = ({
         e.preventDefault();
         resize(first + step * KEYBOARD_STEP * pair, true);
       }}
-    />
+    >
+      <span
+        className={`rounded-full bg-slate-600 transition-colors group-hover/divider:bg-accent-400 group-focus-visible/divider:bg-accent-400 ${row ? 'h-full w-0.5' : 'h-0.5 w-full'}`}
+      />
+    </div>
   );
 };
 
