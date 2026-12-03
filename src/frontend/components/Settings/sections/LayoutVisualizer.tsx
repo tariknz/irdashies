@@ -212,7 +212,7 @@ const SplitDivider = ({
       }}
       onPointerMove={(e) => {
         const state = drag.current;
-        if (!state || position(e) === state.start) return;
+        if (!state || (!state.moved && position(e) === state.start)) return;
         state.moved = true;
         state.last = resize(
           state.first +

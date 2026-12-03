@@ -283,6 +283,27 @@ describe('resizing groups', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it('restores the weights when a drag returns to where it started', () => {
+    const onChange = vi.fn();
+    render(
+      <LayoutVisualizer
+        tree={row}
+        availableWidgets={widgets}
+        onChange={onChange}
+        resizable
+      />
+    );
+    const divider = screen.getByRole('separator');
+    wide(divider);
+
+    fireEvent.pointerDown(divider, { clientX: 300, pointerId: 1 });
+    fireEvent.pointerMove(divider, { clientX: 350, pointerId: 1 });
+    fireEvent.pointerMove(divider, { clientX: 300, pointerId: 1 });
+    fireEvent.pointerUp(divider, { clientX: 300, pointerId: 1 });
+
+    expect(weights(onChange.mock.calls[0][0])).toEqual([1, 1]);
+  });
+
   it('keeps a small group at a tenth of the pair without rounding it away', async () => {
     const onChange = vi.fn();
     const small: LayoutNode = {
