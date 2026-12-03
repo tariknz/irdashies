@@ -204,6 +204,62 @@ describe('resizing groups', () => {
     expect(weights(onChange.mock.calls[0][0])).toEqual([0.6, 1.4]);
   });
 
+  it('lets only the pointer that started a drag move or end it', () => {
+    const onChange = vi.fn();
+    render(
+      <LayoutVisualizer
+        tree={row}
+        availableWidgets={widgets}
+        onChange={onChange}
+        resizable
+      />
+    );
+    const divider = screen.getByRole('separator', {
+      name: 'Resize Brake and Throttle',
+    });
+    wide(divider);
+
+    fireEvent.pointerDown(divider, { clientX: 300, pointerId: 1 });
+    fireEvent.pointerDown(divider, { clientX: 300, pointerId: 2 });
+    fireEvent.pointerMove(divider, { clientX: 100, pointerId: 2 });
+    expect(divider).toHaveAttribute('aria-valuenow', '50');
+
+    fireEvent.pointerMove(divider, { clientX: 200, pointerId: 1 });
+    fireEvent.pointerUp(divider, { clientX: 100, pointerId: 2 });
+    fireEvent.lostPointerCapture(divider, { pointerId: 2 });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(divider).toHaveAttribute('aria-valuenow', '30');
+
+    fireEvent.pointerUp(divider, { clientX: 200, pointerId: 1 });
+    expect(weights(onChange.mock.calls[0][0])).toEqual([0.6, 1.4]);
+  });
+
+  it('cancels a drag when the pointer capture is lost', () => {
+    const onChange = vi.fn();
+    render(
+      <LayoutVisualizer
+        tree={row}
+        availableWidgets={widgets}
+        onChange={onChange}
+        resizable
+      />
+    );
+    const divider = screen.getByRole('separator', {
+      name: 'Resize Brake and Throttle',
+    });
+    wide(divider);
+
+    fireEvent.pointerDown(divider, { clientX: 300, pointerId: 1 });
+    fireEvent.pointerMove(divider, { clientX: 200, pointerId: 1 });
+    fireEvent.lostPointerCapture(divider, { pointerId: 1 });
+    expect(divider).toHaveAttribute('aria-valuenow', '50');
+
+    fireEvent.pointerDown(divider, { clientX: 300, pointerId: 3 });
+    fireEvent.pointerMove(divider, { clientX: 200, pointerId: 3 });
+    fireEvent.pointerUp(divider, { clientX: 200, pointerId: 3 });
+    expect(weights(onChange.mock.calls[0][0])).toEqual([0.6, 1.4]);
+  });
+
   it('ignores drags with any button but the main one', () => {
     const onChange = vi.fn();
     render(
@@ -506,7 +562,7 @@ describe('resizing groups', () => {
     fireEvent.pointerUp(dragged, { clientX: 250, pointerId: 1 });
 
     expect(onChange).toHaveBeenCalledTimes(1);
-    expect(afterKeyboard[0]).toBe(1);
+    expect(afterKeyboard).toEqual([1, 1.1, 0.9]);
   });
 
   it('keeps a small group at a tenth of the pair without rounding it away', async () => {

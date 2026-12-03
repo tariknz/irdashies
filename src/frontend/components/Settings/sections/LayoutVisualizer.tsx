@@ -93,11 +93,37 @@ type ResizeHandler = (
   phase: ResizePhase,
   splitId: string,
   pairIds: [string, string],
-  weights?: [number, number]
+  weights?:
+    [number, number] | ((first: number, pair: number) => [number, number])
 ) => void;
 
 const MIN_SHARE = 0.1;
 const KEYBOARD_STEP = 0.05;
+
+const clampFirst = (nextFirst: number, first: number, pair: number) =>
+  Math.min(
+    Math.max(pair * (1 - MIN_SHARE), first),
+    Math.max(Math.min(pair * MIN_SHARE, first), nextFirst)
+  );
+
+const siblingWeights = (
+  node: LayoutNode,
+  splitId: string,
+  [firstId, secondId]: [string, string]
+): [number, number] | null => {
+  if (node.type !== 'split') return null;
+  if (node.id === splitId) {
+    const index = node.children.findIndex((child) => child.id === firstId);
+    const next = node.children[index + 1];
+    if (index < 0 || next?.id !== secondId) return null;
+    return [node.children[index].weight || 1, next.weight || 1];
+  }
+  for (const child of node.children) {
+    const found = siblingWeights(child, splitId, [firstId, secondId]);
+    if (found) return found;
+  }
+  return null;
+};
 
 const setSiblingWeights = (
   node: LayoutNode,
@@ -142,6 +168,7 @@ const SplitDivider = ({
   availableWidgets: { id: string; label: string }[];
 }) => {
   const drag = useRef<{
+    pointerId: number;
     start: number;
     size: number;
     total: number;
@@ -165,17 +192,14 @@ const SplitDivider = ({
 
   const resize = (
     nextFirst: number,
-    phase: 'preview' | 'commit' | 'set',
+    phase: 'preview' | 'commit',
     target: { pair: number; pairIds: [string, string]; first: number } = {
       pair,
       pairIds,
       first,
     }
   ) => {
-    const clamped = Math.min(
-      Math.max(target.pair * (1 - MIN_SHARE), target.first),
-      Math.max(Math.min(target.pair * MIN_SHARE, target.first), nextFirst)
-    );
+    const clamped = clampFirst(nextFirst, target.first, target.pair);
     onResize(phase, split.id, target.pairIds, [clamped, target.pair - clamped]);
     return clamped;
   };
@@ -193,7 +217,7 @@ const SplitDivider = ({
       aria-valuenow={share}
       className={`group/divider flex flex-none touch-none items-center justify-center outline-none ${row ? '-mx-1 w-3 cursor-col-resize py-2' : '-my-1 h-3 cursor-row-resize px-2'}`}
       onPointerDown={(e) => {
-        if (e.button !== 0) return;
+        if (e.button !== 0 || drag.current) return;
         const size = Array.from(e.currentTarget.parentElement?.children ?? [])
           .filter((element) => element.getAttribute('role') !== 'separator')
           .reduce((sum, element) => {
@@ -204,6 +228,7 @@ const SplitDivider = ({
         e.preventDefault();
         e.currentTarget.setPointerCapture?.(e.pointerId);
         drag.current = {
+          pointerId: e.pointerId,
           start: position(e),
           size,
           total: split.children.reduce(
@@ -220,7 +245,8 @@ const SplitDivider = ({
       }}
       onPointerMove={(e) => {
         const state = drag.current;
-        if (!state || (!state.moved && position(e) === state.start)) return;
+        if (!state || e.pointerId !== state.pointerId) return;
+        if (!state.moved && position(e) === state.start) return;
         state.moved = true;
         state.last = resize(
           state.first +
@@ -229,16 +255,22 @@ const SplitDivider = ({
           state
         );
       }}
-      onPointerUp={() => {
+      onPointerUp={(e) => {
         const state = drag.current;
-        if (!state) return;
+        if (!state || e.pointerId !== state.pointerId) return;
         drag.current = null;
         if (state.moved) resize(state.last, 'commit', state);
         else onResize('cancel', split.id, state.pairIds);
       }}
-      onPointerCancel={() => {
+      onPointerCancel={(e) => {
         const state = drag.current;
-        if (!state) return;
+        if (!state || e.pointerId !== state.pointerId) return;
+        drag.current = null;
+        onResize('cancel', split.id, state.pairIds);
+      }}
+      onLostPointerCapture={(e) => {
+        const state = drag.current;
+        if (!state || e.pointerId !== state.pointerId) return;
         drag.current = null;
         onResize('cancel', split.id, state.pairIds);
       }}
@@ -251,7 +283,14 @@ const SplitDivider = ({
               : 0;
         if (!step) return;
         e.preventDefault();
-        resize(first + step * KEYBOARD_STEP * pair, 'set');
+        onResize('set', split.id, pairIds, (savedFirst, savedPair) => {
+          const clamped = clampFirst(
+            savedFirst + step * KEYBOARD_STEP * savedPair,
+            savedFirst,
+            savedPair
+          );
+          return [clamped, savedPair - clamped];
+        });
       }}
     >
       <span
@@ -907,9 +946,17 @@ export const LayoutVisualizer = ({
       return;
     }
     const stale = phase !== 'set' && dragSource.current !== tree;
+    const saved =
+      typeof weights === 'function'
+        ? siblingWeights(tree, splitId, pairIds)
+        : null;
+    const resolved =
+      typeof weights === 'function'
+        ? saved && weights(saved[0], saved[0] + saved[1])
+        : weights;
     const next =
-      !stale && weights
-        ? setSiblingWeights(tree, splitId, pairIds, weights)
+      !stale && resolved
+        ? setSiblingWeights(tree, splitId, pairIds, resolved)
         : null;
     if (phase === 'preview' && next) {
       setResizePreview({ source: tree, tree: next });
