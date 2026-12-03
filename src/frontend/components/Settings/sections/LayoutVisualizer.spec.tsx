@@ -304,6 +304,90 @@ describe('resizing groups', () => {
     expect(weights(onChange.mock.calls[0][0])).toEqual([1, 1]);
   });
 
+  it('never moves a handle the wrong way after a neighbour squeezed its pair', async () => {
+    const onChange = vi.fn();
+    const squeezed: LayoutNode = {
+      ...row,
+      children: [
+        { ...row.children[0], weight: 1.8 },
+        { ...row.children[1], weight: 0.12 },
+      ],
+    } as LayoutNode;
+    render(
+      <LayoutVisualizer
+        tree={squeezed}
+        availableWidgets={widgets}
+        onChange={onChange}
+        resizable
+      />
+    );
+    const divider = screen.getByRole('separator');
+    divider.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(weights(onChange.mock.calls[0][0])).toEqual([1.8, 0.12]);
+
+    wide(divider);
+    fireEvent.pointerDown(divider, { clientX: 300, pointerId: 1 });
+    fireEvent.pointerMove(divider, { clientX: 310, pointerId: 1 });
+    fireEvent.pointerUp(divider, { clientX: 310, pointerId: 1 });
+    expect(weights(onChange.mock.calls[1][0])).toEqual([1.8, 0.12]);
+  });
+
+  it('shows an arrangement made during a drag instead of the old preview', () => {
+    const three: LayoutNode = {
+      ...row,
+      children: [
+        ...(row.type === 'split' ? row.children : []),
+        {
+          id: 'gear',
+          type: 'box',
+          direction: 'col',
+          widgets: ['gear'],
+          weight: 1,
+        },
+      ],
+    } as LayoutNode;
+    const view = render(
+      <LayoutVisualizer
+        tree={three}
+        availableWidgets={widgets}
+        onChange={vi.fn()}
+        resizable
+      />
+    );
+    const divider = screen.getByRole('separator', {
+      name: 'Resize Brake and Throttle',
+    });
+    wide(divider);
+    fireEvent.pointerDown(divider, { clientX: 300, pointerId: 1 });
+    fireEvent.pointerMove(divider, { clientX: 250, pointerId: 1 });
+
+    view.rerender(
+      <LayoutVisualizer
+        tree={
+          {
+            ...three,
+            children:
+              three.type === 'split'
+                ? [
+                    three.children[0],
+                    three.children[1],
+                    { ...three.children[2], widgets: ['gear', 'steer'] },
+                  ]
+                : [],
+          } as LayoutNode
+        }
+        availableWidgets={widgets}
+        onChange={vi.fn()}
+        resizable
+      />
+    );
+
+    expect(
+      screen.getByRole('button', { name: 'Remove Steering from group' })
+    ).toBeInTheDocument();
+  });
+
   it('keeps a small group at a tenth of the pair without rounding it away', async () => {
     const onChange = vi.fn();
     const small: LayoutNode = {

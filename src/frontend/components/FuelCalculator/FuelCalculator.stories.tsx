@@ -386,12 +386,11 @@ export const FuelAtFinish: Story = {
   },
 };
 
-/** Confirms unit formatting without changing the strategy layout. */
-/** Two columns sized two to one from the layout editor's resize handles. */
 export const SideBySideGroups: Story = {
   args: { layoutTree: sideBySideLayout },
 };
 
+/** Confirms unit formatting without changing the strategy layout. */
 export const Gallons: Story = {
   decorators: [
     (Story) => (

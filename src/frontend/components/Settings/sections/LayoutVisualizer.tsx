@@ -163,11 +163,15 @@ const SplitDivider = ({
   const resize = (
     nextFirst: number,
     commit: boolean,
-    target: { pair: number; pairIds: [string, string] } = { pair, pairIds }
+    target: { pair: number; pairIds: [string, string]; first: number } = {
+      pair,
+      pairIds,
+      first,
+    }
   ) => {
     const clamped = Math.min(
-      target.pair * (1 - MIN_SHARE),
-      Math.max(target.pair * MIN_SHARE, nextFirst)
+      Math.max(target.pair * (1 - MIN_SHARE), target.first),
+      Math.max(Math.min(target.pair * MIN_SHARE, target.first), nextFirst)
     );
     onResize(
       split.id,
@@ -888,11 +892,14 @@ export const LayoutVisualizer = ({
   availableWidgets: { id: string; label: string }[];
   resizable?: boolean | 'columns';
 }) => {
-  const [resizePreview, setResizePreview] = useState<LayoutNode | null>(null);
+  const [resizePreview, setResizePreview] = useState<{
+    source: LayoutNode;
+    tree: LayoutNode;
+  } | null>(null);
   const handleResize: ResizeHandler = (splitId, pairIds, weights, commit) => {
     const next = weights && setSiblingWeights(tree, splitId, pairIds, weights);
     if (!commit && next) {
-      setResizePreview(next);
+      setResizePreview({ source: tree, tree: next });
       return;
     }
     setResizePreview(null);
@@ -1126,7 +1133,7 @@ export const LayoutVisualizer = ({
         >
           <div className="flex-1 flex p-2 overflow-hidden relative">
             <RecursiveRenderer
-              node={resizePreview ?? tree}
+              node={resizePreview?.source === tree ? resizePreview.tree : tree}
               onDragStart={handleDragStart}
               onDragOver={handleDragOver}
               onDrop={handleDrop}
