@@ -139,7 +139,15 @@ describe('resizing groups', () => {
     ],
   };
   const weights = (node: LayoutNode) =>
-    node.type === 'split' ? node.children.map((child) => child.weight) : [];
+    node.type === 'split'
+      ? node.children.map(
+          (child) => Math.round((child.weight ?? 1) * 1e6) / 1e6
+        )
+      : [];
+  const wide = (divider: HTMLElement) =>
+    vi
+      .spyOn(divider.parentElement as HTMLElement, 'getBoundingClientRect')
+      .mockReturnValue({ width: 500, height: 200 } as DOMRect);
 
   it('widens a group added back at the default width by dragging its edge', () => {
     const onChange = vi.fn();
@@ -225,6 +233,125 @@ describe('resizing groups', () => {
     await userEvent.keyboard('{ArrowDown}');
 
     expect(weights(onChange.mock.calls[0][0])).toEqual([1.1, 0.9]);
+  });
+
+  it('keeps the layout as it was when a drag is cancelled', () => {
+    const onChange = vi.fn();
+    render(
+      <LayoutVisualizer
+        tree={row}
+        availableWidgets={widgets}
+        onChange={onChange}
+        resizable
+      />
+    );
+    const divider = screen.getByRole('separator');
+    wide(divider);
+
+    fireEvent.pointerDown(divider, { clientX: 300, pointerId: 1 });
+    fireEvent.pointerMove(divider, { clientX: 200, pointerId: 1 });
+    fireEvent.pointerCancel(divider, { pointerId: 1 });
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(divider).toHaveAttribute('aria-valuenow', '50');
+  });
+
+  it('keeps a small group at a tenth of the pair without rounding it away', async () => {
+    const onChange = vi.fn();
+    const small: LayoutNode = {
+      ...row,
+      children: [
+        { ...row.children[0], weight: 0.0433 },
+        { ...row.children[1], weight: 0.3897 },
+      ],
+    } as LayoutNode;
+    render(
+      <LayoutVisualizer
+        tree={small}
+        availableWidgets={widgets}
+        onChange={onChange}
+        resizable
+      />
+    );
+    screen.getByRole('separator').focus();
+    await userEvent.keyboard('{ArrowLeft}');
+
+    const [first, second] = weights(onChange.mock.calls[0][0]);
+    expect(first).toBeGreaterThan(0);
+    expect(first / (first + second)).toBeCloseTo(0.1, 6);
+    expect(first + second).toBeCloseTo(0.433, 6);
+  });
+
+  it('does not move a resize onto other groups when the layout changes mid-drag', () => {
+    const onChange = vi.fn();
+    const three: LayoutNode = {
+      ...row,
+      children: [
+        ...(row.type === 'split' ? row.children : []),
+        {
+          id: 'gear',
+          type: 'box',
+          direction: 'col',
+          widgets: ['gear'],
+          weight: 1,
+        },
+      ],
+    } as LayoutNode;
+    const view = render(
+      <LayoutVisualizer
+        tree={three}
+        availableWidgets={widgets}
+        onChange={onChange}
+        resizable
+      />
+    );
+    const divider = screen.getByRole('separator', {
+      name: 'Resize Throttle and Gear',
+    });
+    wide(divider);
+    fireEvent.pointerDown(divider, { clientX: 300, pointerId: 1 });
+
+    view.rerender(
+      <LayoutVisualizer
+        tree={
+          {
+            ...three,
+            children:
+              three.type === 'split'
+                ? [three.children[0], three.children[2]]
+                : [],
+          } as LayoutNode
+        }
+        availableWidgets={widgets}
+        onChange={onChange}
+        resizable
+      />
+    );
+    fireEvent.pointerMove(divider, { clientX: 200, pointerId: 1 });
+    fireEvent.pointerUp(divider, { clientX: 200, pointerId: 1 });
+
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('offers only the handles between columns when asked for columns', () => {
+    render(
+      <LayoutVisualizer
+        tree={
+          {
+            id: 'root',
+            type: 'split',
+            direction: 'row',
+            children: [tree, row.type === 'split' ? row.children[1] : row],
+          } as LayoutNode
+        }
+        availableWidgets={widgets}
+        onChange={vi.fn()}
+        resizable="columns"
+      />
+    );
+    const dividers = screen.getAllByRole('separator');
+    expect(dividers).toHaveLength(1);
+    expect(dividers[0]).toHaveAttribute('aria-orientation', 'vertical');
   });
 
   it('shows no resize handles unless asked to', () => {

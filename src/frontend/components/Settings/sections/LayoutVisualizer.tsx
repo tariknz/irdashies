@@ -89,41 +89,43 @@ const calculateDropZone = (
 
 type ResizeHandler = (
   splitId: string,
-  index: number,
-  weights: [number, number],
+  pairIds: [string, string],
+  weights: [number, number] | null,
   commit: boolean
 ) => void;
 
 const MIN_SHARE = 0.1;
 const KEYBOARD_STEP = 0.05;
 
-const roundWeight = (weight: number) => Math.round(weight * 100) / 100;
-
 const setSiblingWeights = (
   node: LayoutNode,
   splitId: string,
-  index: number,
+  [firstId, secondId]: [string, string],
   [first, second]: [number, number]
-): LayoutNode => {
-  if (node.type !== 'split') return node;
+): LayoutNode | null => {
+  if (node.type !== 'split') return null;
   if (node.id !== splitId) {
-    return {
-      ...node,
-      children: node.children.map((child) =>
-        setSiblingWeights(child, splitId, index, [first, second])
-      ),
-    };
+    for (const [i, child] of node.children.entries()) {
+      const updated = setSiblingWeights(
+        child,
+        splitId,
+        [firstId, secondId],
+        [first, second]
+      );
+      if (updated) {
+        const children = [...node.children];
+        children[i] = updated;
+        return { ...node, children };
+      }
+    }
+    return null;
   }
-  return {
-    ...node,
-    children: node.children.map((child, i) =>
-      i === index
-        ? { ...child, weight: first }
-        : i === index + 1
-          ? { ...child, weight: second }
-          : child
-    ),
-  };
+  const index = node.children.findIndex((child) => child.id === firstId);
+  if (index < 0 || node.children[index + 1]?.id !== secondId) return null;
+  const children = [...node.children];
+  children[index] = { ...children[index], weight: first };
+  children[index + 1] = { ...children[index + 1], weight: second };
+  return { ...node, children };
 };
 
 const SplitDivider = ({
@@ -142,6 +144,8 @@ const SplitDivider = ({
     size: number;
     total: number;
     first: number;
+    pair: number;
+    pairIds: [string, string];
     last: number;
   } | null>(null);
   const row = split.direction === 'row';
@@ -149,20 +153,25 @@ const SplitDivider = ({
   const after = split.children[index + 1];
   const first = before.weight || 1;
   const pair = first + (after.weight || 1);
+  const pairIds: [string, string] = [before.id, after.id];
   const nodeLabel = (node: LayoutNode) =>
     getUsedWidgetIds(node)
       .map((id) => getWidgetLabel(id, availableWidgets))
       .join(', ') || 'empty group';
 
-  const resize = (nextFirst: number, commit: boolean) => {
+  const resize = (
+    nextFirst: number,
+    commit: boolean,
+    target: { pair: number; pairIds: [string, string] } = { pair, pairIds }
+  ) => {
     const clamped = Math.min(
-      pair * (1 - MIN_SHARE),
-      Math.max(pair * MIN_SHARE, nextFirst)
+      target.pair * (1 - MIN_SHARE),
+      Math.max(target.pair * MIN_SHARE, nextFirst)
     );
     onResize(
       split.id,
-      index,
-      [roundWeight(clamped), roundWeight(pair - clamped)],
+      target.pairIds,
+      [clamped, target.pair - clamped],
       commit
     );
     return clamped;
@@ -194,6 +203,8 @@ const SplitDivider = ({
             0
           ),
           first,
+          pair,
+          pairIds,
           last: first,
         };
       }}
@@ -203,20 +214,21 @@ const SplitDivider = ({
         state.last = resize(
           state.first +
             ((position(e) - state.start) / state.size) * state.total,
-          false
+          false,
+          state
         );
       }}
       onPointerUp={() => {
         const state = drag.current;
         if (!state) return;
         drag.current = null;
-        resize(state.last, true);
+        resize(state.last, true, state);
       }}
       onPointerCancel={() => {
         const state = drag.current;
         if (!state) return;
         drag.current = null;
-        resize(state.first, true);
+        onResize(split.id, state.pairIds, null, false);
       }}
       onKeyDown={(e) => {
         const step =
@@ -259,6 +271,7 @@ const RecursiveRenderer = ({
   dragState,
   availableWidgets,
   onResize,
+  resizeColumnsOnly = false,
 }: {
   node: LayoutNode;
   onDragStart: (
@@ -279,6 +292,7 @@ const RecursiveRenderer = ({
   dragState: DragState;
   availableWidgets: { id: string; label: string }[];
   onResize?: ResizeHandler;
+  resizeColumnsOnly?: boolean;
 }) => {
   const isTarget = dragState.targetId === node.id;
   const dropZone = isTarget ? dragState.dropZone : null;
@@ -455,14 +469,16 @@ const RecursiveRenderer = ({
     >
       {node.children?.map((child, index) => (
         <Fragment key={child.id}>
-          {onResize && index > 0 && (
-            <SplitDivider
-              split={node}
-              index={index - 1}
-              onResize={onResize}
-              availableWidgets={availableWidgets}
-            />
-          )}
+          {onResize &&
+            index > 0 &&
+            (!resizeColumnsOnly || node.direction === 'row') && (
+              <SplitDivider
+                split={node}
+                index={index - 1}
+                onResize={onResize}
+                availableWidgets={availableWidgets}
+              />
+            )}
           <RecursiveRenderer
             node={child}
             onDragStart={onDragStart}
@@ -473,6 +489,7 @@ const RecursiveRenderer = ({
             dragState={dragState}
             availableWidgets={availableWidgets}
             onResize={onResize}
+            resizeColumnsOnly={resizeColumnsOnly}
           />
         </Fragment>
       ))}
@@ -865,17 +882,17 @@ export const LayoutVisualizer = ({
   tree: LayoutNode;
   onChange: (newTree: LayoutNode) => void;
   availableWidgets: { id: string; label: string }[];
-  resizable?: boolean;
+  resizable?: boolean | 'columns';
 }) => {
   const [resizePreview, setResizePreview] = useState<LayoutNode | null>(null);
-  const handleResize: ResizeHandler = (splitId, index, weights, commit) => {
-    const next = setSiblingWeights(tree, splitId, index, weights);
-    if (!commit) {
+  const handleResize: ResizeHandler = (splitId, pairIds, weights, commit) => {
+    const next = weights && setSiblingWeights(tree, splitId, pairIds, weights);
+    if (!commit && next) {
       setResizePreview(next);
       return;
     }
     setResizePreview(null);
-    onChange(next);
+    if (commit && next) onChange(next);
   };
   const [dragState, setDragState] = useState<DragState>({
     draggedNode: null,
@@ -1114,12 +1131,15 @@ export const LayoutVisualizer = ({
               dragState={dragState}
               availableWidgets={availableWidgets}
               onResize={resizable ? handleResize : undefined}
+              resizeColumnsOnly={resizable === 'columns'}
             />
           </div>
           <div className="p-2 bg-slate-800 text-xs text-slate-400 border-t border-slate-700 flex justify-between items-center">
             <span>
               Drag items to split. Drop in CENTER to join group.
-              {resizable && ' Drag the lines between groups to resize them.'}
+              {resizable === 'columns'
+                ? ' Drag the lines between columns to resize them.'
+                : resizable && ' Drag the lines between groups to resize them.'}
             </span>
           </div>
         </div>

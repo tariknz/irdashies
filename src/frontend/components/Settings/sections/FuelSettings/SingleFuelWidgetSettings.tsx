@@ -250,7 +250,7 @@ export const SingleFuelWidgetSettings = ({
                           tree={currentTree}
                           onChange={handleTreeUpdate}
                           availableWidgets={availableWidgets}
-                          resizable
+                          resizable="columns"
                         />
                       )}
                     </div>
