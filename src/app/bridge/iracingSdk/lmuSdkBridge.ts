@@ -12,7 +12,7 @@ import logger from '../../logger';
 import type { SessionLifecycle } from '../../sessionLifecycle';
 import type { ChannelBus } from '../channelBridge';
 import { createDefaultProcessorHost } from '../../processors/processorRegistry';
-import { sessionBestLapHolder } from '../../services/sessionBestLapHolder';
+import { sessionBestLapHolder } from '../../services/sessionBestLapStore';
 import { getSessionBestMaxDrivers } from '../../storage/sessionBestSettings';
 import { sessionSecondsFrameClock } from '../../processors/ProcessorHost';
 import { mapLmuSession } from '../../lmu/mapSession';

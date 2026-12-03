@@ -37,6 +37,8 @@ const seedReference = () => {
     trackLengthM: record.trackLengthM,
     referenceLap: hydrateLapTrace(record),
     referenceError: null,
+    pendingReference: null,
+    sessionBestNotice: null,
   });
 };
 
@@ -47,6 +49,8 @@ const seedGarage61Reference = () => {
   useLapTraceStore.setState({
     referenceLap: hydrateLapTrace(result.record),
     referenceError: null,
+    pendingReference: null,
+    sessionBestNotice: null,
   });
 };
 
@@ -57,6 +61,8 @@ const clearReference = (referenceError: string | null = null) => {
     trackLengthM: record.trackLengthM,
     referenceLap: null,
     referenceError,
+    pendingReference: null,
+    sessionBestNotice: null,
   });
 };
 
@@ -660,6 +666,7 @@ const seedSessionBest = () => {
       },
     }),
     referenceError: null,
+    pendingReference: null,
     sessionBestNotice: {
       driverName: 'Alice Martin',
       lapTimeSec: record.lapTimeSec,
@@ -675,6 +682,26 @@ const seedSessionBest = () => {
 export const SessionBest: Story = {
   args: { carDistanceMOverride: 650, referenceSource: 'session' },
   loaders: [async () => (seedSessionBest(), {})],
+};
+
+export const SessionBestPending: Story = {
+  args: { carDistanceMOverride: 650, referenceSource: 'session' },
+  loaders: [
+    async () => {
+      seedSessionBest();
+      const { referenceLap } = useLapTraceStore.getState();
+      if (referenceLap) {
+        useLapTraceStore.setState({
+          sessionBestNotice: null,
+          pendingReference: {
+            ...referenceLap,
+            lapTimeSec: referenceLap.lapTimeSec - 1.25,
+          },
+        });
+      }
+      return {};
+    },
+  ],
 };
 
 /** The session best chosen before anyone in the car has set a clean lap. */

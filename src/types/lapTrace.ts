@@ -347,6 +347,13 @@ export interface SessionBestLap {
   trackLengthM: number;
   samples: LapTraceSamples;
   recordedAt: number;
+  restored?: boolean;
+}
+
+export interface SessionBestKey {
+  id: string;
+  trackId: number;
+  carRef: string;
 }
 
 export interface SessionBestLapSnapshot {
@@ -355,6 +362,7 @@ export interface SessionBestLapSnapshot {
     carIdx: number;
     driverName: string;
     lapTimeSec: number;
+    restored: boolean;
   } | null;
   watchedCarIdxs: number[];
 }
@@ -369,6 +377,7 @@ export interface LapTraceBestInfo {
   trackName: string;
   carName: string;
   hasBest: boolean;
+  hasSessionBest: boolean;
 }
 
 /**
@@ -465,4 +474,5 @@ export interface LapTraceBridge {
   getGarage61SearchInfo: () => Promise<Garage61SearchInfo | null>;
 
   getSessionBestLap: () => Promise<LapTraceRecord | null>;
+  clearSessionBest: () => Promise<boolean>;
 }

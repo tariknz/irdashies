@@ -108,6 +108,7 @@ const makeBridge = (record: unknown = null, picked: unknown = null) => ({
   getCurrentBestLapInfo: vi.fn().mockResolvedValue(null),
   getGarage61SearchInfo: vi.fn().mockResolvedValue(null),
   getSessionBestLap: vi.fn().mockResolvedValue(null),
+  clearSessionBest: vi.fn().mockResolvedValue(false),
 });
 
 /**
@@ -1851,6 +1852,7 @@ describe('LapTraceStore session best', () => {
     carIdx: 3,
     driverName,
     lapTimeSec,
+    restored: false,
   });
 
   const setup = async (current: unknown = null) => {
@@ -1913,6 +1915,50 @@ describe('LapTraceStore session best', () => {
     feed({ pct: 0.01, time: 4.5 });
     expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBe(79);
     expect(useLapTraceStore.getState().pendingReference).toBeNull();
+  });
+
+  it('swaps the driver own new best in at once mid-lap', async () => {
+    const bridge = await setup(sessionRecord(80, 'Alice'));
+    feed({ pct: 0.5, time: 0 });
+    feed({ pct: 0.55, time: 0.5 });
+    bridge.getSessionBestLap.mockResolvedValue(sessionRecord(79, 'Me'));
+
+    await useLapTraceStore
+      .getState()
+      .receiveSessionBest(bridge, best(79, 'Me'), true, true);
+
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBe(79);
+    expect(useLapTraceStore.getState().pendingReference).toBeNull();
+  });
+
+  it('swaps a new best in at once within a second of the line', async () => {
+    const bridge = await setup(sessionRecord(80, 'Alice'));
+    feed({ pct: 0.97, time: 0 });
+    feed({ pct: 0.01, time: 0.5 });
+    feed({ pct: 0.02, time: 1.2 });
+    bridge.getSessionBestLap.mockResolvedValue(sessionRecord(79, 'Bruno'));
+
+    await useLapTraceStore
+      .getState()
+      .receiveSessionBest(bridge, best(79, 'Bruno'), true);
+
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBe(79);
+    expect(useLapTraceStore.getState().pendingReference).toBeNull();
+  });
+
+  it('holds a new best that arrives over a second after the line', async () => {
+    const bridge = await setup(sessionRecord(80, 'Alice'));
+    feed({ pct: 0.97, time: 0 });
+    feed({ pct: 0.01, time: 0.5 });
+    feed({ pct: 0.03, time: 1.6 });
+    bridge.getSessionBestLap.mockResolvedValue(sessionRecord(79, 'Bruno'));
+
+    await useLapTraceStore
+      .getState()
+      .receiveSessionBest(bridge, best(79, 'Bruno'), true);
+
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBe(80);
+    expect(useLapTraceStore.getState().pendingReference?.lapTimeSec).toBe(79);
   });
 
   it('swaps a held lap in while the car is off track', async () => {

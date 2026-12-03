@@ -246,6 +246,42 @@ describe('LapTrace', () => {
     expect(screen.queryByText(/New best lap captured/)).toBeNull();
   });
 
+  it('shows a waiting session best until it is applied', () => {
+    const record = makeSyntheticLapTrace({ trackLengthM: TRACK_LENGTH_M });
+    const session = (lapTimeSec: number) =>
+      hydrateLapTrace({
+        ...record,
+        lapTimeSec,
+        source: {
+          kind: 'session',
+          label: 'Session Best',
+          importedAt: 0,
+          driver: 'Alice Martin',
+        },
+      });
+    const pending = session(81.604);
+    useLapTraceStore.setState({
+      trackLengthM: record.trackLengthM,
+      referenceLap: session(83.722),
+      pendingReference: pending,
+      referenceError: null,
+    });
+
+    render(<LapTrace {...baseProps} />);
+
+    expect(
+      screen.getByText('New session best: 1:21.604 (waiting for next lap)')
+    ).toBeTruthy();
+
+    act(() =>
+      useLapTraceStore.setState({
+        referenceLap: pending,
+        pendingReference: null,
+      })
+    );
+    expect(screen.queryByText(/waiting for next lap/)).toBeNull();
+  });
+
   it('prompts for a clean lap before a reference exists', () => {
     useLapTraceStore.setState({
       trackLengthM: TRACK_LENGTH_M,

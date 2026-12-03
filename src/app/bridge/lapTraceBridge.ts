@@ -22,34 +22,15 @@ import { parseIbtFile } from '../ibt/ibtImport';
 import { IbtImportError } from '../ibt/ibtErrors';
 import type { OverlayManager } from '../overlayManager';
 import logger from '../logger';
-import { sessionBestLapHolder } from '../services/sessionBestLapHolder';
-import type { SessionBestLap } from '@irdashies/types';
+import {
+  sessionBestLapHolder,
+  sessionBestLapRecord,
+} from '../services/sessionBestLapStore';
 
 const VALID_SOURCES: readonly LapTraceSource[] = ['best', 'manual', 'garage61'];
 
 const isValidSource = (value: unknown): value is LapTraceSource =>
   typeof value === 'string' && VALID_SOURCES.includes(value as LapTraceSource);
-
-export const sessionBestLapRecord = (
-  lap: SessionBestLap | null
-): LapTraceRecord | null =>
-  lap && {
-    schemaVersion: LAP_TRACE_SCHEMA_VERSION,
-    source: {
-      kind: 'session',
-      label: 'Session Best',
-      importedAt: lap.recordedAt,
-      driver: lap.driverName || undefined,
-      car: lap.carName || undefined,
-    },
-    trackId: lap.trackId,
-    trackConfigName: lap.trackConfigName,
-    carPath: lap.carPath,
-    trackLengthM: lap.trackLengthM,
-    lapTimeSec: lap.lapTimeSec,
-    samples: lap.samples,
-    recordedAt: lap.recordedAt,
-  };
 
 const isTrackId = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
@@ -192,11 +173,16 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
         weekend?.TrackDisplayName || weekend?.TrackName || 'this track',
       carName: player?.CarScreenName || 'this car',
       hasBest,
+      hasSessionBest: sessionBestLapHolder.current() !== null,
     };
   });
 
   ipcMain.handle('lapTrace:getSessionBestLap', () =>
     sessionBestLapRecord(sessionBestLapHolder.current())
+  );
+
+  ipcMain.handle('lapTrace:clearSessionBest', () =>
+    sessionBestLapHolder.reset()
   );
 
   // Garage 61 numbers tracks and cars in its own id space, so the renderer is

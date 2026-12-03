@@ -268,9 +268,16 @@ export const useLapTraceRecorder = (referenceSource: LapTraceSource) => {
     return selection.subscribe(() => {
       const best = selection.getSnapshot();
       if (best === undefined) return;
+      const playerCarIdx =
+        useSessionStore.getState().session?.DriverInfo?.DriverCarIdx;
       void useLapTraceStore
         .getState()
-        .receiveSessionBest(lapTraceBridge, best, !first);
+        .receiveSessionBest(
+          lapTraceBridge,
+          best,
+          !first && !best?.restored,
+          !!best && !best.restored && best.carIdx === playerCarIdx
+        );
       first = false;
     });
   }, [referenceSource]);
@@ -285,4 +292,5 @@ const sameSessionBest = (
     !!b &&
     a.carIdx === b.carIdx &&
     a.lapTimeSec === b.lapTimeSec &&
-    a.driverName === b.driverName);
+    a.driverName === b.driverName &&
+    a.restored === b.restored);

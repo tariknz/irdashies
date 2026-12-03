@@ -91,6 +91,24 @@ const SessionBestNoticeBanner = () => {
   );
 };
 
+const PendingSessionBest = () => {
+  const lapTimeSec = useLapTraceStore((s) =>
+    s.pendingReference?.source.kind === 'session'
+      ? s.pendingReference.lapTimeSec
+      : null
+  );
+  if (lapTimeSec === null || !(lapTimeSec > 0)) return null;
+  const text = `New session best: ${formatTime(lapTimeSec)} (waiting for next lap)`;
+  return (
+    <span
+      className="min-w-0 truncate text-[10px] text-sky-300 tabular-nums"
+      title={text}
+    >
+      {text}
+    </span>
+  );
+};
+
 /**
  * Plots a saved reference lap's inputs against position on track, in a window
  * that slides with the car. The reference is drawn pastel, as a washed-out
@@ -300,6 +318,7 @@ export const LapTrace = (props: LapTraceProps) => {
             {formatTime(referenceLap.lapTimeSec)}
           </span>
         )}
+        <PendingSessionBest />
         <SessionBestNoticeBanner />
       </div>
 

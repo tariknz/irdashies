@@ -4,6 +4,7 @@ import {
   type Driver,
   type LapTraceSamples,
   type Session,
+  type SessionBestKey,
   type SessionBestLap,
   type SessionBestLapSnapshot,
   type SessionLifecycleEvent,
@@ -20,6 +21,11 @@ import {
   recordLapFrame,
 } from '@irdashies/shared/lapTrace/lapRecorderCore';
 import type { TelemetryProcessor } from './TelemetryProcessor';
+import {
+  dropBrakeNoise,
+  interpolateHeldRuns,
+  removeShiftThrottleSpikes,
+} from './remoteCarInputs';
 
 export const SESSION_BEST_CHANNEL = 'lap-trace.session-best';
 export const DEFAULT_SESSION_BEST_MAX_DRIVERS = 5;
@@ -31,10 +37,14 @@ const CAPTURE_MARGIN_SEC = 1;
 
 const TRACK_PIT_STALL = 1;
 
+const MIN_THROTTLE_CEILING = 0.5;
+const FULL_THROTTLE = 0.999;
+const CEILING_MIN_SPEED_MS = 10;
+
 export interface SessionBestLapStore {
-  enterSession(key: string): boolean;
-  bestFor(key: string): SessionBestLap | null;
-  offer(key: string, lap: SessionBestLap): boolean;
+  enterSession(key: SessionBestKey): boolean;
+  bestFor(keyId: string): SessionBestLap | null;
+  offer(keyId: string, lap: SessionBestLap): boolean;
   revision(): number;
 }
 
@@ -99,16 +109,14 @@ export class SessionBestLapProcessor implements TelemetryProcessor<
   };
   private publishedRevision = -1;
 
-  private baseKey: string | null = null;
   private sessionKey: string | null = null;
-  private sessionKeyBase: string | null = null;
-  private sessionKeyNum = Number.NaN;
   private trackId = -1;
   private trackConfigName = '';
   private trackLengthM = -1;
   private playerCarIdx = -1;
   private readonly sameCar = new Set<number>();
   private readonly drivers = new Map<number, Driver>();
+  private readonly throttleCeilings = new Map<number, number>();
 
   private readonly watched: WatchedCar[] = [];
   private readonly bufferPool: SampleBuffer[] = [];
@@ -176,13 +184,14 @@ export class SessionBestLapProcessor implements TelemetryProcessor<
       if (carKeyOf(driver) === playerCarKey) this.sameCar.add(driver.CarIdx);
     }
 
-    this.baseKey = [
-      weekend?.SubSessionID ?? -1,
-      trackId,
-      weekend?.TrackConfigName ?? '',
-      trackLengthM,
-      playerCarKey,
-    ].join('|');
+    const carRef = `${playerCarKey}@${weekend?.TrackConfigName ?? ''}`;
+    const keyId = `${trackId}:${carRef}`;
+    if (keyId !== this.sessionKey) {
+      this.dropWatched();
+      this.throttleCeilings.clear();
+      this.sessionKey = keyId;
+      this.store.enterSession({ id: keyId, trackId, carRef });
+    }
     this.trackId = trackId;
     this.trackConfigName = weekend?.TrackConfigName ?? '';
     this.trackLengthM = trackLengthM;
@@ -192,27 +201,10 @@ export class SessionBestLapProcessor implements TelemetryProcessor<
   }
 
   onFrame(frame: Telemetry): void {
-    if (this.replay || this.baseKey === null) return;
+    if (this.replay || this.sessionKey === null) return;
     const inputs = numbers(frame, 'LmuCarIdxInputs');
     const lapDistPcts = numbers(frame, 'CarIdxLapDistPct');
     if (!inputs || !lapDistPcts) return;
-
-    const sessionNum = numbers(frame, 'SessionNum')?.[0] ?? -1;
-    if (
-      this.sessionKey === null ||
-      sessionNum !== this.sessionKeyNum ||
-      this.baseKey !== this.sessionKeyBase
-    ) {
-      const key = `${this.baseKey}|${sessionNum}`;
-      this.sessionKeyBase = this.baseKey;
-      this.sessionKeyNum = sessionNum;
-      if (key !== this.sessionKey) {
-        this.dropWatched();
-        this.sessionKey = key;
-        this.store.enterSession(key);
-        this.lastRankAt = Number.NEGATIVE_INFINITY;
-      }
-    }
 
     const sessionTime = numbers(frame, 'SessionTime')?.[0] ?? -1;
     if (
@@ -254,6 +246,14 @@ export class SessionBestLapProcessor implements TelemetryProcessor<
       f.lapCompleted = lapsCompleted?.[carIdx] ?? 0;
       const countLapFlag = countLapFlags?.[carIdx] ?? 2;
       f.simLapInvalidated = lapInvalidated?.[carIdx] === 1 || countLapFlag < 2;
+      if (
+        f.speed > CEILING_MIN_SPEED_MS &&
+        f.isOnTrack &&
+        !f.onPitRoad &&
+        f.throttle > (this.throttleCeilings.get(carIdx) ?? 0)
+      ) {
+        this.throttleCeilings.set(carIdx, f.throttle);
+      }
 
       recordLapFrame(
         car.lap,
@@ -319,6 +319,17 @@ export class SessionBestLapProcessor implements TelemetryProcessor<
     if (this.sessionKey === null || !(lapTimeSec > 0)) return;
     const best = this.currentBest();
     if (best && best.lapTimeSec <= lapTimeSec) return;
+    this.scaleToThrottleCeiling(carIdx, samples);
+    if (carIdx !== this.playerCarIdx) {
+      dropBrakeNoise(samples.brake, samples.length);
+      removeShiftThrottleSpikes(
+        samples.throttle,
+        samples.brake,
+        samples.length
+      );
+      interpolateHeldRuns(samples.throttle, samples.length);
+      interpolateHeldRuns(samples.brake, samples.length);
+    }
     const driver = this.drivers.get(carIdx);
     this.store.offer(this.sessionKey, {
       carIdx,
@@ -332,6 +343,18 @@ export class SessionBestLapProcessor implements TelemetryProcessor<
       samples,
       recordedAt: this.now(),
     });
+  }
+
+  private scaleToThrottleCeiling(
+    carIdx: number,
+    samples: LapTraceSamples
+  ): void {
+    const ceiling = this.throttleCeilings.get(carIdx) ?? 0;
+    if (ceiling < MIN_THROTTLE_CEILING || ceiling >= FULL_THROTTLE) return;
+    const { throttle } = samples;
+    for (let i = 0; i < samples.length; i++) {
+      throttle[i] = Math.min(1, throttle[i] / ceiling);
+    }
   }
 
   private rank(frame: Telemetry): void {
@@ -396,9 +419,9 @@ export class SessionBestLapProcessor implements TelemetryProcessor<
   }
 
   private leaveSession(): void {
-    this.baseKey = null;
     this.sessionKey = null;
     this.dropWatched();
+    this.throttleCeilings.clear();
     this.syncSnapshot();
   }
 
@@ -417,7 +440,8 @@ export class SessionBestLapProcessor implements TelemetryProcessor<
     const bestChanged = best
       ? current?.carIdx !== best.carIdx ||
         current.lapTimeSec !== best.lapTimeSec ||
-        current.driverName !== best.driverName
+        current.driverName !== best.driverName ||
+        current.restored !== (best.restored === true)
       : current !== null;
     if (!watchedChanged && !bestChanged) return;
 
@@ -430,6 +454,7 @@ export class SessionBestLapProcessor implements TelemetryProcessor<
             carIdx: best.carIdx,
             driverName: best.driverName,
             lapTimeSec: best.lapTimeSec,
+            restored: best.restored === true,
           }
         : null;
     }

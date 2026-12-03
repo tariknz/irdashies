@@ -163,7 +163,8 @@ export interface LapTraceState {
   receiveSessionBest: (
     bridge: LapTraceBridge | undefined,
     best: SessionBestLapSnapshot['best'],
-    announce: boolean
+    announce: boolean,
+    ownLap?: boolean
   ) => Promise<void>;
 
   /**
@@ -380,6 +381,8 @@ let sessionGeneration = 0;
 let referenceGeneration = 0;
 let noticeSerial = 0;
 let playerOnTrack = false;
+let playerSessionTime = Number.NEGATIVE_INFINITY;
+const SESSION_BEST_SWAP_WINDOW_SEC = 1;
 
 function createLapImportActions(
   set: StoreApi<LapTraceState>['setState'],
@@ -549,6 +552,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
 
   collectPlayerFrame: (bridge, sample) => {
     playerOnTrack = sample.isOnTrack;
+    playerSessionTime = sample.sessionTime;
     const state = get();
     const lap = state.activeLap;
     if (!lap || !(state.trackLengthM > 0)) return;
@@ -617,7 +621,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     }
   },
 
-  receiveSessionBest: async (bridge, best, announce) => {
+  receiveSessionBest: async (bridge, best, announce, ownLap = false) => {
     if (get().referenceSource !== 'session') return;
     if (!best) {
       referenceGeneration++;
@@ -665,9 +669,15 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
         }
       }, SESSION_BEST_NOTICE_MS);
     }
-    if (state.referenceLap && playerOnTrack) set({ pendingReference: lap });
-    else
+    const lapStart = state.activeLap?.startTime ?? Number.MAX_SAFE_INTEGER;
+    const lapJustStarted =
+      lapStart <= playerSessionTime &&
+      playerSessionTime - lapStart < SESSION_BEST_SWAP_WINDOW_SEC;
+    if (state.referenceLap && playerOnTrack && !ownLap && !lapJustStarted) {
+      set({ pendingReference: lap });
+    } else {
       set({ referenceLap: lap, referenceError: null, pendingReference: null });
+    }
   },
 
   setReferenceFromSource: async (bridge, kind) => {
@@ -828,6 +838,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     sessionGeneration++;
     referenceGeneration++;
     playerOnTrack = false;
+    playerSessionTime = Number.NEGATIVE_INFINITY;
     set({
       trackId: null,
       trackConfigName: '',

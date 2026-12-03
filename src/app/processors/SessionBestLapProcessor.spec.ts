@@ -43,7 +43,8 @@ interface SimCar {
   lapTimes: number[];
   invalidLaps?: number[];
   pitLaps?: number[];
-  throttle?: number;
+  throttleCeiling?: number;
+  stoppedUntil?: number;
   distanceM: number;
   lap: number;
   lastLapTime: number;
@@ -94,11 +95,14 @@ class Sim {
       const i = car.carIdx;
       const lapTime = lapTimeOf(car, Math.max(1, car.lap));
       inputs[i * LMU_CAR_INPUTS_STRIDE] = this.time;
-      inputs[i * LMU_CAR_INPUTS_STRIDE + 1] = car.throttle ?? 0.8;
+      const stopped = this.time < (car.stoppedUntil ?? -1);
+      inputs[i * LMU_CAR_INPUTS_STRIDE + 1] = stopped
+        ? 1
+        : (car.throttleCeiling ?? 1) * (car.distanceM < TRACK_M / 2 ? 1 : 0.5);
       inputs[i * LMU_CAR_INPUTS_STRIDE + 2] = 0;
       inputs[i * LMU_CAR_INPUTS_STRIDE + 3] = 0;
       pct[i] = car.distanceM / TRACK_M;
-      speed[i] = TRACK_M / lapTime;
+      speed[i] = stopped ? 0.5 : TRACK_M / lapTime;
       onPit[i] = car.pitLaps?.includes(car.lap) ?? false;
       surface[i] = onPit[i] ? 2 : 3;
       last[i] = car.lastLapTime;
@@ -197,14 +201,65 @@ describe('SessionBestLapProcessor', () => {
       carIdx: 1,
       driverName: 'Alice',
       lapTimeSec: 81.5,
+      restored: false,
     });
     const lap = holder.current();
     expect(lap?.carName).toBe(GTE);
     expect(lap?.trackLengthM).toBe(TRACK_M);
     expect(lap?.recordedAt).toBe(1234);
     expect(lap?.samples.length).toBeGreaterThan(3000);
-    expect(lap?.samples.throttle[100]).toBeCloseTo(0.8);
+    expect(lap?.samples.throttle[100]).toBeCloseTo(1);
+    expect(lap?.samples.throttle[lap.samples.length - 100]).toBeCloseTo(0.5);
     expect(lap?.samples.distanceM[0]).toBeLessThan(5);
+  });
+
+  it("scales a car's throttle to the ceiling it is held under", () => {
+    const { holder, sim } = setup(
+      [
+        simCar(0, [84.0, 84.1]),
+        simCar(1, [82.0, 81.5], { throttleCeiling: 0.881 }),
+      ],
+      gteGrid()
+    );
+
+    sim.run(84 * 3);
+
+    const lap = holder.current();
+    expect(lap?.carIdx).toBe(1);
+    const throttle = Array.from(lap?.samples.throttle ?? []);
+    expect(Math.max(...throttle)).toBeCloseTo(1);
+    expect(Math.min(...throttle)).toBeCloseTo(0.5);
+  });
+
+  it('ignores a full-throttle blip while the car is stopped', () => {
+    const { holder, sim } = setup(
+      [
+        simCar(0, [84.0, 84.1]),
+        simCar(1, [82.0, 81.5], { throttleCeiling: 0.926, stoppedUntil: 102 }),
+      ],
+      gteGrid()
+    );
+
+    sim.run(84 * 3);
+
+    const throttle = Array.from(holder.current()?.samples.throttle ?? []);
+    expect(Math.max(...throttle)).toBeCloseTo(1);
+    expect(Math.min(...throttle)).toBeCloseTo(0.5);
+  });
+
+  it('leaves a throttle trace alone when the car never gets near full', () => {
+    const { holder, sim } = setup(
+      [
+        simCar(0, [84.0, 84.1]),
+        simCar(1, [82.0, 81.5], { throttleCeiling: 0.4 }),
+      ],
+      gteGrid()
+    );
+
+    sim.run(84 * 3);
+
+    const throttle = Array.from(holder.current()?.samples.throttle ?? []);
+    expect(Math.max(...throttle)).toBeCloseTo(0.4);
   });
 
   it('replaces the best only with a faster lap', () => {
@@ -309,7 +364,19 @@ describe('SessionBestLapProcessor', () => {
     expect(processor.snapshot().watchedCarIdxs).toContain(2);
   });
 
-  it('drops the best when the session changes', () => {
+  it('keeps the best into the next session on the same track and car', () => {
+    const { processor, sim } = setup([simCar(0, [84.0, 84.1])], gteGrid());
+    sim.run(84 * 2.6);
+    expect(processor.snapshot().best).not.toBeNull();
+
+    sim.sessionNum = 2;
+    processor.init(session(gteGrid(), 8));
+    sim.run(1);
+
+    expect(processor.snapshot().best?.lapTimeSec).toBe(84.0);
+  });
+
+  it('drops the best for another car or track config', () => {
     const { processor, holder, sim } = setup(
       [simCar(0, [84.0, 84.1])],
       gteGrid()
@@ -317,11 +384,20 @@ describe('SessionBestLapProcessor', () => {
     sim.run(84 * 2.6);
     expect(processor.snapshot().best).not.toBeNull();
 
-    sim.sessionNum = 2;
+    processor.init(session([driver(0, LMP2, 'Player')]));
     sim.run(1);
-
     expect(processor.snapshot().best).toBeNull();
     expect(holder.current()).toBeNull();
+
+    processor.init({
+      ...session(gteGrid()),
+      WeekendInfo: {
+        ...session(gteGrid()).WeekendInfo,
+        TrackConfigName: 'Short',
+      },
+    } as Session);
+    sim.run(1);
+    expect(processor.snapshot().best).toBeNull();
   });
 
   it('keeps the best across a new processor for the same session', () => {

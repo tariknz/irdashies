@@ -1,28 +1,40 @@
-import type { SessionBestLap } from '@irdashies/types';
+import type { SessionBestKey, SessionBestLap } from '@irdashies/types';
+
+export interface SessionBestLapPersistence {
+  load(trackId: number, carRef: string): Promise<SessionBestLap | null>;
+  save(trackId: number, carRef: string, lap: SessionBestLap): void;
+  remove(trackId: number, carRef: string): void;
+}
 
 export class SessionBestLapHolder {
-  private key: string | null = null;
+  private key: SessionBestKey | null = null;
   private lap: SessionBestLap | null = null;
   private changes = 0;
+  private loads = 0;
 
-  enterSession(key: string): boolean {
-    if (key === this.key) return false;
+  constructor(private readonly persistence?: SessionBestLapPersistence) {}
+
+  enterSession(key: SessionBestKey): boolean {
+    if (key.id === this.key?.id) return false;
     this.key = key;
     const dropped = this.lap !== null;
     this.lap = null;
     if (dropped) this.changes += 1;
+    this.restore(key);
     return dropped;
   }
 
-  bestFor(key: string): SessionBestLap | null {
-    return key === this.key ? this.lap : null;
+  bestFor(keyId: string): SessionBestLap | null {
+    return keyId === this.key?.id ? this.lap : null;
   }
 
-  offer(key: string, lap: SessionBestLap): boolean {
-    if (key !== this.key) return false;
+  offer(keyId: string, lap: SessionBestLap): boolean {
+    const key = this.key;
+    if (!key || keyId !== key.id) return false;
     if (this.lap && this.lap.lapTimeSec <= lap.lapTimeSec) return false;
     this.lap = lap;
     this.changes += 1;
+    this.persistence?.save(key.trackId, key.carRef, lap);
     return true;
   }
 
@@ -34,11 +46,35 @@ export class SessionBestLapHolder {
     return this.changes;
   }
 
+  reset(): boolean {
+    const key = this.key;
+    if (!key) return false;
+    this.loads += 1;
+    const had = this.lap !== null;
+    this.lap = null;
+    if (had) this.changes += 1;
+    this.persistence?.remove(key.trackId, key.carRef);
+    return had;
+  }
+
   clear(): void {
     this.key = null;
+    this.loads += 1;
     if (this.lap) this.changes += 1;
     this.lap = null;
   }
-}
 
-export const sessionBestLapHolder = new SessionBestLapHolder();
+  private restore(key: SessionBestKey): void {
+    if (!this.persistence) return;
+    const load = ++this.loads;
+    this.persistence.load(key.trackId, key.carRef).then(
+      (stored) => {
+        if (!stored || this.key !== key || this.loads !== load) return;
+        if (this.lap && this.lap.lapTimeSec <= stored.lapTimeSec) return;
+        this.lap = { ...stored, restored: true };
+        this.changes += 1;
+      },
+      () => undefined
+    );
+  }
+}
