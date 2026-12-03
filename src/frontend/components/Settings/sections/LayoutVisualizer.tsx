@@ -157,6 +157,7 @@ const SplitDivider = ({
   const first = before.weight || 1;
   const pair = first + (after.weight || 1);
   const pairIds: [string, string] = [before.id, after.id];
+  const share = Math.round((first / pair) * 100);
   const nodeLabel = (node: LayoutNode) =>
     getUsedWidgetIds(node)
       .map((id) => getWidgetLabel(id, availableWidgets))
@@ -187,13 +188,18 @@ const SplitDivider = ({
       tabIndex={0}
       aria-orientation={row ? 'vertical' : 'horizontal'}
       aria-label={`Resize ${nodeLabel(before)} and ${nodeLabel(after)}`}
-      aria-valuemin={MIN_SHARE * 100}
-      aria-valuemax={(1 - MIN_SHARE) * 100}
-      aria-valuenow={Math.round((first / pair) * 100)}
+      aria-valuemin={Math.min(MIN_SHARE * 100, share)}
+      aria-valuemax={Math.max((1 - MIN_SHARE) * 100, share)}
+      aria-valuenow={share}
       className={`group/divider flex flex-none touch-none items-center justify-center outline-none ${row ? '-mx-1 w-3 cursor-col-resize py-2' : '-my-1 h-3 cursor-row-resize px-2'}`}
       onPointerDown={(e) => {
-        const rect = e.currentTarget.parentElement?.getBoundingClientRect();
-        const size = rect ? (row ? rect.width : rect.height) : 0;
+        if (e.button !== 0) return;
+        const size = Array.from(e.currentTarget.parentElement?.children ?? [])
+          .filter((element) => element.getAttribute('role') !== 'separator')
+          .reduce((sum, element) => {
+            const rect = element.getBoundingClientRect();
+            return sum + (row ? rect.width : rect.height);
+          }, 0);
         if (!(size > 0)) return;
         e.preventDefault();
         e.currentTarget.setPointerCapture?.(e.pointerId);

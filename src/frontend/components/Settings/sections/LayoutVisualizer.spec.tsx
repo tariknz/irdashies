@@ -144,10 +144,17 @@ describe('resizing groups', () => {
           (child) => Math.round((child.weight ?? 1) * 1e6) / 1e6
         )
       : [];
-  const wide = (divider: HTMLElement) =>
-    vi
-      .spyOn(divider.parentElement as HTMLElement, 'getBoundingClientRect')
-      .mockReturnValue({ width: 500, height: 200 } as DOMRect);
+  const wide = (divider: HTMLElement) => {
+    const items = Array.from(divider.parentElement?.children ?? []).filter(
+      (element) => element.getAttribute('role') !== 'separator'
+    );
+    items.forEach((element) =>
+      vi.spyOn(element, 'getBoundingClientRect').mockReturnValue({
+        width: 500 / items.length,
+        height: 200 / items.length,
+      } as DOMRect)
+    );
+  };
 
   it('widens a group added back at the default width by dragging its edge', () => {
     const onChange = vi.fn();
@@ -162,10 +169,7 @@ describe('resizing groups', () => {
     const divider = screen.getByRole('separator', {
       name: 'Resize Brake and Throttle',
     });
-    vi.spyOn(
-      divider.parentElement as HTMLElement,
-      'getBoundingClientRect'
-    ).mockReturnValue({ width: 500, height: 200 } as DOMRect);
+    wide(divider);
 
     fireEvent.pointerDown(divider, { clientX: 300, pointerId: 1 });
     fireEvent.pointerMove(divider, { clientX: 200, pointerId: 1 });
@@ -176,7 +180,31 @@ describe('resizing groups', () => {
     expect(weights(onChange.mock.calls[0][0])).toEqual([0.6, 1.4]);
   });
 
-  it('keeps each group at least a tenth of the pair', () => {
+  it('converts a drag over the groups own span, not the padding and handles', () => {
+    const onChange = vi.fn();
+    render(
+      <LayoutVisualizer
+        tree={row}
+        availableWidgets={widgets}
+        onChange={onChange}
+        resizable
+      />
+    );
+    const divider = screen.getByRole('separator');
+    vi.spyOn(
+      divider.parentElement as HTMLElement,
+      'getBoundingClientRect'
+    ).mockReturnValue({ width: 600, height: 200 } as DOMRect);
+    wide(divider);
+
+    fireEvent.pointerDown(divider, { clientX: 300, pointerId: 1 });
+    fireEvent.pointerMove(divider, { clientX: 200, pointerId: 1 });
+    fireEvent.pointerUp(divider, { clientX: 200, pointerId: 1 });
+
+    expect(weights(onChange.mock.calls[0][0])).toEqual([0.6, 1.4]);
+  });
+
+  it('ignores drags with any button but the main one', () => {
     const onChange = vi.fn();
     render(
       <LayoutVisualizer
@@ -191,6 +219,53 @@ describe('resizing groups', () => {
       divider.parentElement as HTMLElement,
       'getBoundingClientRect'
     ).mockReturnValue({ width: 500, height: 200 } as DOMRect);
+    wide(divider);
+
+    fireEvent.pointerDown(divider, { clientX: 300, pointerId: 1, button: 2 });
+    fireEvent.pointerMove(divider, { clientX: 200, pointerId: 1 });
+    fireEvent.pointerUp(divider, { clientX: 200, pointerId: 1, button: 2 });
+
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('keeps the announced range around a handle a neighbour pushed past 90%', () => {
+    render(
+      <LayoutVisualizer
+        tree={
+          {
+            ...row,
+            children:
+              row.type === 'split'
+                ? [
+                    { ...row.children[0], weight: 1.8 },
+                    { ...row.children[1], weight: 0.12 },
+                  ]
+                : [],
+          } as LayoutNode
+        }
+        availableWidgets={widgets}
+        onChange={vi.fn()}
+        resizable
+      />
+    );
+    const divider = screen.getByRole('separator');
+    expect(divider).toHaveAttribute('aria-valuenow', '94');
+    expect(divider).toHaveAttribute('aria-valuemax', '94');
+    expect(divider).toHaveAttribute('aria-valuemin', '10');
+  });
+
+  it('keeps each group at least a tenth of the pair', () => {
+    const onChange = vi.fn();
+    render(
+      <LayoutVisualizer
+        tree={row}
+        availableWidgets={widgets}
+        onChange={onChange}
+        resizable
+      />
+    );
+    const divider = screen.getByRole('separator');
+    wide(divider);
 
     fireEvent.pointerDown(divider, { clientX: 300, pointerId: 1 });
     fireEvent.pointerMove(divider, { clientX: 2000, pointerId: 1 });
