@@ -168,6 +168,41 @@ describe('SessionBarProcessor strength of field', () => {
     expect(processor.snapshot().playerStrengthOfField).toBe(2321);
   });
 
+  it('clears lap speeds and retains field ratings across a pause', () => {
+    const processor = new SessionBarProcessor();
+    const speedFrame = (time: number, lap: number, speed: number) =>
+      ({
+        ...frame(time),
+        Lap: { value: [lap] },
+        Speed: { value: [speed] },
+      }) as Telemetry;
+    processor.init(session([player, teammate]));
+    processor.onFrame(speedFrame(1, 1, 70));
+    processor.onFrame(speedFrame(2, 2, 90));
+    expect(processor.snapshot().lastLapTopSpeed).toBe(70);
+
+    processor.pause();
+    expect(processor.snapshot()).toMatchObject({
+      lastLapTopSpeed: null,
+      sessionBestTopSpeed: null,
+    });
+
+    processor.init(session([player]));
+    processor.onFrame(speedFrame(100, 4, 60));
+    expect(processor.snapshot()).toMatchObject({
+      lastLapTopSpeed: null,
+      sessionBestTopSpeed: null,
+      playerStrengthOfField: 1446,
+    });
+
+    processor.onFrame(speedFrame(101, 5, 50));
+    expect(processor.snapshot()).toMatchObject({
+      lastLapTopSpeed: 60,
+      sessionBestTopSpeed: 60,
+      playerStrengthOfField: 1446,
+    });
+  });
+
   it.each(['session number', 'subsession', 'rewind', 'disconnect'] as const)(
     'clears retained ratings on %s',
     (boundary) => {

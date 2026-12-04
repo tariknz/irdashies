@@ -188,6 +188,13 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
       this.reset(null);
     }
   }
+  pause(): void {
+    this.lap = -1;
+    this.lapTop = 0;
+    this.latest.lastLapTopSpeed = null;
+    this.latest.sessionBestTopSpeed = null;
+    this.latest.version += 1;
+  }
   snapshot(): SessionBarSnapshot {
     return {
       ...this.latest,
