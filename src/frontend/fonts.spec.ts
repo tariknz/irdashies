@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
@@ -28,6 +28,12 @@ const bundledFontFamilies = new Set(
 const bundledFontFiles = [...bundledFontsCss.matchAll(/url\('([^']+)'\)/g)].map(
   ([, file]) => file
 );
+
+const bundledFontFolders = [
+  ...new Set(bundledFontFiles.map((file) => path.basename(path.dirname(file)))),
+];
+const fontLicensesDir = path.join(frontendDir, 'assets/font-licenses');
+const fontLicenseFiles = readdirSync(fontLicensesDir);
 
 const primaryFamily = (family: string) =>
   family.split(',')[0].trim().replace(/^'|'$/g, '');
@@ -65,6 +71,27 @@ describe('overlay fonts', () => {
       (file) => !existsSync(path.join(frontendDir, file))
     );
     expect(missing).toEqual([]);
+  });
+
+  it.each(bundledFontFolders)('ships the licence for %s', (folder) => {
+    expect(fontLicenseFiles).toContain(`${folder}.txt`);
+    expect(
+      readFileSync(path.join(fontLicensesDir, `${folder}.txt`), 'utf8')
+    ).toContain('SIL Open Font License, Version 1.1');
+  });
+
+  it('only keeps licences for bundled fonts', () => {
+    expect(fontLicenseFiles.toSorted()).toEqual(
+      bundledFontFolders.map((folder) => `${folder}.txt`).toSorted()
+    );
+  });
+
+  it('packages the font licences with the app', () => {
+    const forgeConfig = readFileSync(
+      path.resolve(process.cwd(), 'forge.config.mts'),
+      'utf8'
+    );
+    expect(forgeConfig).toContain("'src/frontend/assets/font-licenses'");
   });
 
   it('recognises registered fonts only', () => {
