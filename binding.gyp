@@ -80,6 +80,7 @@
                             "src/app/lmu/native/lmu_node.cc",
                             "src/app/lmu/native/lmu_source_shm.cpp",
                             "src/app/lmu/native/lmu_source.h",
+                            "src/app/lmu/native/typed_array_pool.h",
                             "src/app/lmu/native/lmu_struct.h",
                         ]
                     },
@@ -138,6 +139,7 @@
                 "src/app/lmu/native/replay/lmu_tape.cpp",
                 "src/app/lmu/native/replay/lmu_tape.h",
                 "src/app/lmu/native/lmu_source.h",
+                "src/app/lmu/native/typed_array_pool.h",
                 "src/app/lmu/native/lmu_struct.h",
             ],
             "defines": [

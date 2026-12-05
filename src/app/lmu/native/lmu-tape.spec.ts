@@ -197,6 +197,35 @@ describeIfBuilt('lmu_replay tape', () => {
     expect(second.lastImpactPos).toBe(first.lastImpactPos);
   });
 
+  it('refills the same per-car arrays on every read', () => {
+    const tape = tapeFor('vehicle-arrays');
+    writeFixture(tape, 400);
+    const sdk = openTape(tape);
+    sdk.start();
+
+    const frames: Record<string, unknown>[] = [];
+    const elapsed: number[] = [];
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline && frames.length < 2) {
+      const frame = sdk.read();
+      if (!frame?.running || !frame.playerHasVehicle) continue;
+      if (elapsed.length > 0 && frame.elapsedTime === elapsed[0]) continue;
+      frames.push(frame);
+      elapsed.push(frame.elapsedTime as number);
+    }
+    sdk.stop();
+
+    expect(frames).toHaveLength(2);
+    const [first, second] = frames;
+    const player = second.playerVehicleIdx as number;
+    expect(second.vehIds).toBe(first.vehIds);
+    expect(second.vehElapsedTime).toBe(first.vehElapsedTime);
+    expect(second.vehWheelCompounds).toBe(first.vehWheelCompounds);
+    expect(Array.from(second.vehIds as Int32Array)).toEqual([0, 1]);
+    expect((second.vehElapsedTime as Float64Array)[player]).toBe(elapsed[1]);
+    expect((second.vehLapDistPct as Float64Array).length).toBe(2);
+  });
+
   it('serves a session snapshot with its drivers and classes', () => {
     const tape = tapeFor('session');
     writeFixture(tape, 200);
