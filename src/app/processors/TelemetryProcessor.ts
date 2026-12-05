@@ -7,7 +7,7 @@ import type {
 export interface TelemetryProcessor<Snapshot, Channel extends string = string> {
   readonly channel: Channel;
   readonly tickRateHz: number | 'event';
-  init(session: Session): void;
+  init(session: Session, sessionNum?: number): void;
   onFrame(frame: Telemetry): void;
   onLifecycle(event: SessionLifecycleEvent): void;
   snapshot(): Snapshot;
