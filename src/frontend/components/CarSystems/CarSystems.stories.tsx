@@ -1,9 +1,16 @@
 import { Meta, StoryObj } from '@storybook/react-vite';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   ChannelSnapshotDecorator,
   TelemetryDecoratorWithConfig,
 } from '@irdashies/storybook';
-import type { CarSystemAdjustment, CarSystemsSnapshot } from '@irdashies/types';
+import type {
+  CarSystemAdjustment,
+  CarSystemsSnapshot,
+  ChannelBridge,
+  ChannelName,
+  ChannelPayloads,
+} from '@irdashies/types';
 import { CarSystems } from './CarSystems';
 
 const adjustment = (
@@ -70,17 +77,95 @@ export default meta;
 
 type Story = StoryObj<typeof CarSystems>;
 
-/** A GT3 car: every configured row is supported. */
-export const Gt3: Story = {
-  ...story(
-    snapshot([
-      brakeBias(54.5),
-      adjustment('dcABS', 'ABS', 2),
-      adjustment('dcTractionControl', 'TC', 3),
-      adjustment('dcTractionControl2', 'TC2', 5),
-      adjustment('dcThrottleShape', 'Throttle Shape', 1),
-    ])
-  ),
+const gt3 = snapshot([
+  brakeBias(54.5),
+  adjustment('dcABS', 'ABS', 2),
+  adjustment('dcTractionControl', 'TC', 3),
+  adjustment('dcTractionControl2', 'TC2', 5),
+  adjustment('dcThrottleShape', 'Throttle Shape', 1),
+]);
+
+export const Gt3: Story = story(gt3);
+
+const createAdjustmentDemo = () => {
+  let latest = gt3;
+  const listeners = new Set<(next: CarSystemsSnapshot) => void>();
+  const bridge: ChannelBridge = {
+    subscribe: <K extends ChannelName>(
+      channel: K,
+      callback: (payload: ChannelPayloads[K]) => void
+    ) => {
+      if (channel !== 'car-systems.snapshot') return () => undefined;
+      const listener = (next: CarSystemsSnapshot) =>
+        callback(next as ChannelPayloads[K]);
+      listeners.add(listener);
+      listener(latest);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+
+  return {
+    bridge,
+    change: () => {
+      const initial = latest.version % 2 === 0;
+      const adjustments = initial
+        ? gt3.adjustments
+        : [
+            brakeBias(55),
+            adjustment('dcABS', 'ABS', 1),
+            adjustment('dcTractionControl', 'TC', 4),
+            adjustment('dcTractionControl2', 'TC2', 4),
+            adjustment('dcThrottleShape', 'Throttle Shape', 2),
+          ];
+      latest = { ...gt3, version: latest.version + 1, adjustments };
+      listeners.forEach((listener) => listener(latest));
+    },
+  };
+};
+
+function AdjustmentDemo({ children }: { children: ReactNode }) {
+  const [{ previous, demo }] = useState(() => ({
+    previous: window.channelBridge,
+    demo: createAdjustmentDemo(),
+  }));
+  window.channelBridge = demo.bridge;
+
+  useEffect(
+    () => () => {
+      if (previous === undefined)
+        Reflect.deleteProperty(window, 'channelBridge');
+      else window.channelBridge = previous;
+    },
+    [previous]
+  );
+
+  return (
+    <div className="w-[420px] space-y-12">
+      {children}
+      <button
+        type="button"
+        className="rounded bg-slate-800 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-700"
+        onClick={demo.change}
+      >
+        Change settings
+      </button>
+    </div>
+  );
+}
+
+export const AdjustmentFeedback: Story = {
+  decorators: [
+    TelemetryDecoratorWithConfig('/test-data/1747384033336', {
+      carsystems: { rows: ROWS, showUnsupportedRows: true },
+    }),
+    (Story) => (
+      <AdjustmentDemo>
+        <Story />
+      </AdjustmentDemo>
+    ),
+  ],
 };
 
 /**

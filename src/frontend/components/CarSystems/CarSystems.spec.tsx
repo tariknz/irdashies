@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CarSystemsSnapshot } from '@irdashies/types';
 import * as Context from '@irdashies/context';
@@ -210,5 +210,74 @@ describe('CarSystems per-car labels', () => {
     render(<CarSystems />);
 
     expect(screen.getByText('ABS')).toBeInTheDocument();
+  });
+
+  it('colors each changed value by direction and expires fields independently', () => {
+    vi.useFakeTimers();
+    try {
+      inCar('bmwm4gt3');
+      const { rerender } = render(<CarSystems />);
+      expect(screen.queryByText('Increased')).not.toBeInTheDocument();
+      expect(screen.queryByText('Decreased')).not.toBeInTheDocument();
+
+      const changed = {
+        ...snapshot,
+        version: 2,
+        adjustments: [
+          { ...snapshot.adjustments[0], value: 55 },
+          { ...snapshot.adjustments[1], value: 2 },
+        ],
+      };
+      vi.mocked(Context.useCarSystemsSnapshot).mockReturnValue(changed);
+      rerender(<CarSystems />);
+      expect(screen.getByText('55.0%')).toHaveClass('text-green-300');
+      expect(screen.getByText('2')).toHaveClass('text-red-300');
+      expect(screen.getByText('Increased')).toBeInTheDocument();
+      expect(screen.getByText('Decreased')).toBeInTheDocument();
+
+      act(() => vi.advanceTimersByTime(1000));
+      vi.mocked(Context.useCarSystemsSnapshot).mockReturnValue({
+        ...changed,
+        version: 3,
+        adjustments: [
+          changed.adjustments[0],
+          { ...changed.adjustments[1], value: 3 },
+        ],
+      });
+      rerender(<CarSystems />);
+      expect(screen.getByText('3')).toHaveClass('text-green-300');
+      expect(screen.queryByText('Decreased')).not.toBeInTheDocument();
+
+      act(() => vi.advanceTimersByTime(2000));
+      expect(screen.getByText('55.0%')).not.toHaveClass('text-green-300');
+      expect(screen.getByText('3')).toHaveClass('text-green-300');
+
+      act(() => vi.advanceTimersByTime(1000));
+      expect(screen.getByText('3')).not.toHaveClass('text-green-300');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps first readings, session resets, and changes below display precision neutral', () => {
+    inCar('bmwm4gt3');
+    const { rerender } = render(<CarSystems />);
+
+    vi.mocked(Context.useCarSystemsSnapshot).mockReturnValue({
+      ...snapshot,
+      version: 2,
+      adjustments: [{ ...snapshot.adjustments[0], value: 54.51 }],
+    });
+    rerender(<CarSystems />);
+    expect(screen.getByText('54.5%')).not.toHaveClass('text-green-300');
+
+    vi.mocked(Context.useCarSystemsSnapshot).mockReturnValue({
+      ...snapshot,
+      version: 3,
+      sessionNum: 1,
+      adjustments: [{ ...snapshot.adjustments[0], value: 56 }],
+    });
+    rerender(<CarSystems />);
+    expect(screen.getByText('56.0%')).not.toHaveClass('text-green-300');
   });
 });
