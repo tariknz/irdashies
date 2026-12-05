@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
@@ -8,10 +8,29 @@ import {
   isFontType,
 } from '@irdashies/types';
 
-const themeCss = readFileSync(
-  path.resolve(process.cwd(), 'src/frontend/theme.css'),
+const frontendDir = path.resolve(process.cwd(), 'src/frontend');
+const themeCss = readFileSync(path.join(frontendDir, 'theme.css'), 'utf8');
+const bundledFontsCss = readFileSync(
+  path.join(frontendDir, 'fonts.css'),
   'utf8'
 );
+
+const googleFontFamilies = new Set(
+  [...themeCss.matchAll(/fonts\.googleapis\.com\/css2\?family=([^:&']+)/g)].map(
+    ([, family]) => family.replaceAll('+', ' ')
+  )
+);
+const bundledFontFamilies = new Set(
+  [...bundledFontsCss.matchAll(/font-family:\s*'([^']+)'/g)].map(
+    ([, family]) => family
+  )
+);
+const bundledFontFiles = [...bundledFontsCss.matchAll(/url\('([^']+)'\)/g)].map(
+  ([, file]) => file
+);
+
+const primaryFamily = (family: string) =>
+  family.split(',')[0].trim().replace(/^'|'$/g, '');
 
 const fontFamilyFor = (id: string) =>
   new RegExp(
@@ -30,6 +49,23 @@ describe('overlay fonts', () => {
       expect(fontFamilyFor(id)).toBe(family);
     }
   );
+
+  it.each(FONT_OPTIONS.map((font) => [font.id, primaryFamily(font.family)]))(
+    'loads %s (%s) from Google Fonts or the bundled font files',
+    (_id, family) => {
+      expect(
+        googleFontFamilies.has(family) || bundledFontFamilies.has(family)
+      ).toBe(true);
+    }
+  );
+
+  it('ships every bundled font file it declares', () => {
+    expect(bundledFontFiles.length).toBeGreaterThan(0);
+    const missing = bundledFontFiles.filter(
+      (file) => !existsSync(path.join(frontendDir, file))
+    );
+    expect(missing).toEqual([]);
+  });
 
   it('recognises registered fonts only', () => {
     expect(isFontType('teko')).toBe(true);
