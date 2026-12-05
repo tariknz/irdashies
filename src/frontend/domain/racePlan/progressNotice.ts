@@ -3,7 +3,7 @@ import type {
   RacePlanProgressSnapshot,
 } from '@irdashies/types';
 
-export const NO_PLAN_HINT = 'Set up a race plan in Settings → Race Plan';
+export const NO_PLAN_HINT = 'Set up a race plan in Tools → Race Plan';
 
 export interface RacePlanNotice {
   kind: 'loading' | 'no-plan' | 'replay';
