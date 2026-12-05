@@ -1,12 +1,13 @@
+import { classifySessionDrivers } from './classifySessionDrivers';
 import { nonnegativeCarReading, wheelCompoundsFor } from './carReadings';
 import { useMemo } from 'react';
 import {
   useStandingsSelector,
   useStandingsSnapshot,
-  useSessionTimingSnapshot,
+  standingsSelectors,
   useSessionDrivers,
   useSessionIsOfficial,
-  useCurrentSessionType,
+  useSessionType,
   useFocusCarIdx,
   useDriverCarIdx,
   useSessionPositions,
@@ -215,13 +216,42 @@ export const useDriverStandings = () => {
   // The player's own car, which penaltySeconds describes. playerCarIdx
   // follows the camera, and a spectated car's penalty is not the player's.
   const ownCarIdx = useDriverCarIdx();
-  const sessionType = useCurrentSessionType();
+  const sessionNum =
+    useStandingsSelector(standingsSelectors.sessionNum) ?? undefined;
+  const sessionType = useSessionType(sessionNum);
+  const sessionDrivers = useSessionDrivers();
   const qualifyingResults = useQualifyingResults();
-  const timing = useSessionTimingSnapshot();
-  const sessionState = timing?.state ?? 0;
-  const sessionNum = timing?.sessionNum;
-  const sessionPositions = useSessionPositions(sessionNum ?? undefined);
-  const sessionFastestLaps = useSessionFastestLaps(sessionNum ?? undefined);
+  const sessionPositions = useSessionPositions(sessionNum);
+  const sessionState = useStandingsSelector(
+    (snapshot) => snapshot.sessionState
+  );
+  const fallbackPositions = useMemo(() => {
+    if (sessionType !== 'Race') {
+      return classifySessionDrivers(
+        sessionDrivers,
+        sessionPositions,
+        qualifyingResults
+      );
+    }
+    const isGridding =
+      sessionState === SessionState.GetInCar ||
+      sessionState === SessionState.Warmup ||
+      sessionState === SessionState.ParadeLaps;
+    const results = isGridding ? qualifyingResults : sessionPositions;
+    return new Map(
+      results?.map((result) => [
+        result.CarIdx,
+        { classPosition: result.ClassPosition + 1 },
+      ])
+    );
+  }, [
+    sessionType,
+    sessionState,
+    sessionDrivers,
+    sessionPositions,
+    qualifyingResults,
+  ]);
+  const sessionFastestLaps = useSessionFastestLaps(sessionNum);
   const fastestLapCarIdx = sessionFastestLaps?.[0]?.CarIdx;
   const isOfficial = useSessionIsOfficial();
 
@@ -234,14 +264,6 @@ export const useDriverStandings = () => {
         const carStatesByCarIdx = new Map(
           carStates.map((state) => [state.carIdx, state])
         );
-        const sessionPositionsMap = new Map(
-          sessionPositions?.map((position) => [position.CarIdx, position]) ?? []
-        );
-        const qualifyingPositionsByCarIdx =
-          qualifyingResults && Array.isArray(qualifyingResults)
-            ? new Map(qualifyingResults.map((q) => [q.CarIdx, q]))
-            : new Map();
-
         const playerLap =
           playerCarIdx !== undefined
             ? (driverPositionsByCarIdx.get(playerCarIdx)?.lapNum ?? 0)
@@ -270,42 +292,14 @@ export const useDriverStandings = () => {
             if (lapDiff === 0) lappedState = 'same';
           }
 
-          // If the driver is not in the standings, use the qualifying position
-          let classPosition: number | undefined = driverPos.classPosition;
-
-          if (useLivePositionStandings) {
-            // Override position with live position based on telemetry
-            const livePosition = driverLivePositions[driver.carIdx];
-            if (livePosition !== undefined) classPosition = livePosition;
-          }
-
-          if (
-            !classPosition ||
-            !isFinite(classPosition) ||
-            classPosition <= 0
-          ) {
-            // Class position can become 0 or negative in some edge cases
-            // Only fall back to qualifying before race start
-            // During the race class position should be available
-            // After the race we can fallback to session position
-            if (
-              sessionState === SessionState.GetInCar ||
-              sessionState === SessionState.Warmup ||
-              sessionState === SessionState.ParadeLaps
-            ) {
-              const qualifyingPosition = qualifyingPositionsByCarIdx.get(
-                driver.carIdx
-              );
-              classPosition = qualifyingPosition
-                ? qualifyingPosition.ClassPosition + 1
-                : undefined;
-            } else {
-              const sessionPosition = sessionPositionsMap.get(driver.carIdx);
-              classPosition = sessionPosition
-                ? sessionPosition.ClassPosition + 1
-                : undefined;
-            }
-          }
+          const racePosition =
+            driverLivePositions[driver.carIdx] ?? driverPos.classPosition;
+          const classPosition =
+            sessionType === 'Race' &&
+            Number.isFinite(racePosition) &&
+            racePosition > 0
+              ? racePosition
+              : fallbackPositions.get(driver.carIdx)?.classPosition;
 
           const hasFastestTime =
             fastestLapCarIdx !== undefined &&
@@ -396,8 +390,7 @@ export const useDriverStandings = () => {
           .sort((a, b) => (a?.position ?? 0) - (b?.position ?? 0));
       }),
     [
-      sessionPositions,
-      sessionState,
+      fallbackPositions,
       driverPositions,
       carStates,
       penaltySeconds,
@@ -406,7 +399,6 @@ export const useDriverStandings = () => {
       ownCarIdx,
       drivers,
       sessionType,
-      useLivePositionStandings,
       radioActiveCarIdxs,
       driverLivePositions,
       fastestLapCarIdx,

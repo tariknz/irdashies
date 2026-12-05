@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { useSessionStore } from '@irdashies/context';
 import {
+  defaultDashboard,
   getWidgetDefaultConfig,
   type SessionQualifyPosition,
   type StandingsWidgetSettings,
@@ -15,6 +16,80 @@ import { useDriverStandings as useClassStandings } from './useDriverStandings';
 import type { Standings } from './createStandings';
 
 const fixture = roadAmerica as unknown as ReplayFixture;
+
+it.each([28, 30])(
+  'shows a spectated practice car at P30 with %i timed drivers',
+  (timedDrivers) => {
+    const drivers = fixture.drivers.slice(0, 30).map((driver, index) => ({
+      ...driver,
+      CarIdx: index,
+      CarNumber: String(index + 1),
+      CarClassID: 1,
+    }));
+    const harness = mountFixture(
+      {
+        ...fixture,
+        driverInfo: { DriverCarIdx: '0', PaceCarIdx: '-1' },
+        drivers: [...drivers].reverse(),
+        sessions: [
+          {
+            SessionNum: 0,
+            SessionType: 'Practice',
+            ResultsPositions: drivers
+              .slice(0, timedDrivers)
+              .map((driver, index) => ({
+                CarIdx: driver.CarIdx,
+                Position: index + 1,
+                ClassPosition: index,
+                FastestTime: 100 + index,
+              })),
+          },
+        ],
+        frames: [
+          {
+            ...fixture.frames[0],
+            SessionNum: 0,
+            CamCarIdx: 29,
+            CarIdxPosition: drivers.map((_, i) => i + 1),
+            CarIdxClassPosition: drivers.map((_, i) => (i === 29 ? 1 : i + 1)),
+            CarIdxLapDistPct: drivers.map((_, i) => i / 30),
+            CarIdxTrackSurface: drivers.map(() => 3),
+          },
+        ],
+      },
+      {
+        dashboard: {
+          ...defaultDashboard,
+          widgets: defaultDashboard.widgets.map((widget) =>
+            widget.id === 'relative' || widget.id === 'standings'
+              ? {
+                  ...widget,
+                  config: { ...widget.config, useLivePosition: true },
+                }
+              : widget
+          ),
+        },
+      }
+    );
+
+    const { result } = renderHook(
+      () => ({
+        relative: useDriverRelatives({ buffer: 3 }),
+        standings: useClassStandings(standingsConfig, { showAll: true }),
+      }),
+      { wrapper: harness.wrapper }
+    );
+    const expected = { carIdx: 29, classPosition: 30, isPlayer: true };
+    expect(
+      result.current.standings
+        .flatMap(([, rows]) => rows)
+        .find((row) => row.isPlayer)
+    ).toMatchObject(expected);
+    expect(result.current.relative.find((row) => row.isPlayer)).toMatchObject(
+      expected
+    );
+  }
+);
 
 const standingsConfig: StandingsWidgetSettings['config'] = {
   ...(getWidgetDefaultConfig('standings') as StandingsWidgetSettings['config']),
