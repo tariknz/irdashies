@@ -2,8 +2,6 @@ import { defaultSessionBar } from '../sessionBar';
 import { numberOptions, timeFormatOptions } from './properties';
 import { defineWidgetManifest } from './types';
 
-const defaultHeaderBar = defaultSessionBar('header');
-
 export default defineWidgetManifest({
   id: 'relative',
   simulators: ['iracing', 'lmu'],
@@ -131,16 +129,7 @@ export default defineWidgetManifest({
         enabled: true,
       },
     },
-    headerBar: {
-      ...defaultHeaderBar,
-      brakeBias: { enabled: true },
-      strengthOfField: { enabled: false },
-      displayOrder: defaultHeaderBar.displayOrder.toSpliced(
-        1,
-        0,
-        'strengthOfField'
-      ),
-    },
+    headerBar: { ...defaultSessionBar('header'), brakeBias: { enabled: true } },
     footerBar: defaultSessionBar('footer'),
     showOnlyWhenOnTrack: false,
     hideDriversInPitStall: false,

@@ -2,6 +2,7 @@ import type { SessionBarConfig } from './widgetConfigs';
 
 export const DEFAULT_SESSION_BAR_DISPLAY_ORDER = [
   'sessionName',
+  'strengthOfField',
   'sessionTime',
   'sessionLaps',
   'incidentCount',
@@ -25,14 +26,12 @@ export const DEFAULT_SESSION_BAR_DISPLAY_ORDER = [
   'trackLimits',
 ] as const;
 
-const SESSION_BAR_ITEM_KEYS = [
-  ...DEFAULT_SESSION_BAR_DISPLAY_ORDER,
-  'strengthOfField',
-] as const;
+export type SessionBarItemKey =
+  (typeof DEFAULT_SESSION_BAR_DISPLAY_ORDER)[number];
 
-export type SessionBarItemKey = (typeof SESSION_BAR_ITEM_KEYS)[number];
-
-const SESSION_BAR_ITEM_KEY_SET = new Set<string>(SESSION_BAR_ITEM_KEYS);
+const SESSION_BAR_ITEM_KEY_SET = new Set<string>(
+  DEFAULT_SESSION_BAR_DISPLAY_ORDER
+);
 
 export const isSessionBarItemKey = (
   value: unknown
@@ -46,6 +45,7 @@ export function defaultSessionBar(
   return {
     enabled: true,
     sessionName: { enabled: header },
+    ...(header && { strengthOfField: { enabled: false } }),
     sessionTime: { enabled: header, mode: 'Remaining' },
     sessionLaps: { enabled: true },
     incidentCount: { enabled: header },
