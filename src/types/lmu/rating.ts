@@ -9,7 +9,7 @@
  * separate safety rank on the same scale.
  *
  * Kept in `src/types` rather than beside the fetcher because the renderer
- * needs the shape and must never import from `src/app` (ARCHITECTURE_RULES N2).
+ * needs the shape and must never import from `src/app`.
  */
 
 /**
