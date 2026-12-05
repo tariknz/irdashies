@@ -36,9 +36,16 @@ export function checkPullRequest(title, body, template) {
   if (!hasDescription(description)) {
     errors.push('Describe the change in the Description section.');
   }
-  const types =
-    body.split('## Type of Change')[1]?.split('## Checklist')[0] ?? '';
-  if (!/^- \[[xX]\] /m.test(types))
+  const typeSection =
+    /^## Type of Change[ \t]*\r?$([\s\S]*?)^## Checklist[ \t]*\r?$/m;
+  const typeLabels = (markdown, pattern) =>
+    Array.from(
+      (markdown.match(typeSection)?.[1] ?? '').matchAll(pattern),
+      (match) => match[1]
+    );
+  const allowedTypes = typeLabels(template, /^- \[ \] (.+)$/gm);
+  const checkedTypes = typeLabels(body, /^- \[[xX]\] (.+)$/gm);
+  if (!checkedTypes.some((label) => allowedTypes.includes(label)))
     errors.push('Select the applicable type of change.');
   return errors;
 }
