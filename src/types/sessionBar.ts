@@ -25,13 +25,14 @@ export const DEFAULT_SESSION_BAR_DISPLAY_ORDER = [
   'trackLimits',
 ] as const;
 
-export type SessionBarItemKey =
-  (typeof DEFAULT_SESSION_BAR_DISPLAY_ORDER)[number] | 'strengthOfField';
-
-const SESSION_BAR_ITEM_KEY_SET = new Set<string>([
+const SESSION_BAR_ITEM_KEYS = [
   ...DEFAULT_SESSION_BAR_DISPLAY_ORDER,
   'strengthOfField',
-]);
+] as const;
+
+export type SessionBarItemKey = (typeof SESSION_BAR_ITEM_KEYS)[number];
+
+const SESSION_BAR_ITEM_KEY_SET = new Set<string>(SESSION_BAR_ITEM_KEYS);
 
 export const isSessionBarItemKey = (
   value: unknown
