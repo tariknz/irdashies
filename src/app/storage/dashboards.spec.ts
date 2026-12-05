@@ -849,6 +849,33 @@ describe('dashboards', () => {
     });
   });
 
+  it.each(['relative', 'standings'] as const)(
+    'adds Strength of Field to a saved %s header order',
+    (id) => {
+      const displayOrder = ['incidentCount', 'sessionTime', 'sessionLaps'];
+      const dashboard = withDashboardDefaults({
+        widgets: [
+          {
+            id,
+            enabled: true,
+            layout: { x: 0, y: 0, width: 402, height: 300 },
+            config: { headerBar: { displayOrder } },
+          },
+        ],
+      });
+      const widget = dashboard.widgets.find((widget) => widget.id === id);
+      const header = widget?.config?.headerBar as {
+        displayOrder: string[];
+        strengthOfField: { enabled: boolean };
+      };
+      expect(header.strengthOfField).toEqual({ enabled: false });
+      expect(header.displayOrder).toContain('strengthOfField');
+      expect(
+        header.displayOrder.filter((id) => displayOrder.includes(id))
+      ).toEqual(displayOrder);
+    }
+  );
+
   describe('Lap trace layout migration', () => {
     const layout = { x: 20, y: 40, width: 400, height: 120 };
     const lapTraceIn = (dashboard: DashboardLayout) =>

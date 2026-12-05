@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
 const session = { WeekendInfo: {} } as Session;
 const telemetry = {
   SessionTime: { value: [42] },
+  SessionNum: { value: [2] },
 };
 
 vi.mock('../../irsdk', () => ({
@@ -158,7 +159,7 @@ describe('paused tape processor demand', () => {
 
   it('initializes session data before the destination frame and refreshes new demand once while paused', async () => {
     const { bus, bridge } = await startBridge();
-    expect(mocks.onSession).toHaveBeenCalledWith(session);
+    expect(mocks.onSession).toHaveBeenCalledWith(session, 2);
     expect(mocks.onFrame).toHaveBeenCalledWith(telemetry);
     expect(mocks.onSession.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.onFrame.mock.invocationCallOrder[0]

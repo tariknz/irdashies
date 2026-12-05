@@ -86,6 +86,7 @@ export interface SessionBarConfig {
     hideIfSingleDriver?: boolean;
   };
   classRank?: { enabled: boolean };
+  strengthOfField?: { enabled: boolean };
   /** LMU's track-limits penalty points for the player. */
   trackLimits?: { enabled: boolean };
   displayOrder: string[];

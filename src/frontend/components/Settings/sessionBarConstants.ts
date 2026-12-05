@@ -24,4 +24,5 @@ export const SESSION_BAR_ITEM_LABELS: Record<string, string> = {
   topSpeed: 'Top Speed',
   manufacturerPosition: 'Manufacturer Position',
   classRank: 'Class Rank',
+  strengthOfField: 'Strength of Field',
 } satisfies Record<SessionBarItemKey, string>;
