@@ -1,0 +1,9 @@
+**irDashies v3.1.1**
+
+- **Relative:** The header now shows class strength of field, including on single-class grids.
+- **Le Mans Ultimate beta:** Relative and Standings now support LMU. Enable the shared-memory plugin, then restart the simulator.
+- **iRacing Standings:** Fixed an interval that could incorrectly show a full lap.
+
+Thanks to Mika for their first contribution, returning contributors Ren (3 PRs) and Sol (1 PR), and maintainer tarik.
+
+https://github.com/tariknz/irdashies/releases/tag/v3.1.1

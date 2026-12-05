@@ -1,0 +1,62 @@
+N1 E architecture/async-storage covers ES imports in storage. Startup and unclassified main-process paths remain contextual.
+N2 E eslint.config.mjs restricts production frontend imports, including type imports. Storybook fixtures use a separate boundary.
+N3 E architecture/widget-imports resolves static, re-export and dynamic literal module paths. Three existing imports are ratcheted.
+N4 E logBridge.spec.ts and chromiumFlags.spec.ts exercise known dispatch boundaries. Generic semantic validation of every new handler requires review.
+R1.1 E eslint.config.mjs checks renderer-to-main and context boundaries. The literal vendor-import allowlist would reject existing dependencies.
+R1.2 E architecture/widget-imports and widgetRegistry.spec.ts.
+R1.3 E no-restricted-imports on storage modules covers static bridge/processor dependencies.
+R1.4 R binding.gyp and native addon entry points specify the native/JS boundary.
+R1.5 E no-restricted-imports on src/types; type fixtures have a separate scope.
+R2.1 E TelemetryStore.tsx excludes continuously changing position/gap keys from exact renderer array hooks. Integer or event-driven CarIdx arrays are valid.
+R2.2 E useTelemetryValue excludes LapDistPct and SessionTime. Their use in exact frame calculations remains available through store subscriptions.
+R2.3 J Decide whether a consumer renders data or performs frame-sensitive side effects.
+R3.1 E useResetOnDisconnect, lifecycle specs and runtimeBoundaryReplay.spec.ts cover registered stores/channels. Automatically detecting newly session-derived state remains open.
+R3.2 J Choose an appropriate history cap or reset boundary for the data; limits on implemented collections belong in their runtime tests.
+R3.3 R Existing store/updater layout is visible in src/frontend/context. A blanket rule does not match feature-local stores.
+R3.4 R ChannelStore selectors and domain exports define public access.
+R3.5 R src/app/sessionLifecycle and the session.lifecycle channel define ownership.
+R3.6 E runtimeBoundaryReplay.spec.ts and replayContextRuntime.spec.ts exercise known source transitions. Each new accumulator needs scenario-specific assertions.
+R4.1 E defineBridge checks the actual implementation type; lint restricts direct calls outside that helper.
+R4.2 J A callback Set can be local to one renderer. Review ownership/lifetime; set syntax alone cannot determine whether listeners leak.
+R4.3 E logBridge.spec.ts, chromiumFlags.spec.ts and path-specific validation cover existing routes. There is no general input-to-sink proof.
+R4.4 R ChannelPayloads, processorRegistry and runtimeBoundaryReplay.spec.ts describe and type the delivery contracts.
+R4.5 J Minimum payload depends on consumers and update rates.
+R4.6 E channelBridge.spec.ts and overlayManager.gantry.spec.ts exercise visibility, renderer life and the Gantry exception.
+R5.1 R src/app/processors/TelemetryProcessor.ts is the authoritative interface.
+R5.2 E processorRegistry.spec.ts checks suite presence; runtimeBoundaryReplay.spec.ts checks outputs for deterministic input. Presence alone cannot prove fixture quality.
+R5.3 J TelemetryProcessor types the declared rate; the appropriate frequency depends on observed latency and workload.
+R5.4 E Production processor runtime imports of fs, HTTP and storage are restricted. Type-only boundaries remain usable; indirect side effects still need review.
+R6.1 E architecture/async-storage checks named and namespace/default FS imports; ten legacy calls are ratcheted.
+R6.2 E debouncedAtomicWriter.spec.ts tests 250 ms coalescing, atomic writes, failures, retries and quit.
+R6.3 J Retention limits depend on ownership, serialized size and lifetime. Existing archive policies live in storage.
+R6.4 E Storage specs cover invalid reads on concrete stores. Safe defaults and which errors must propagate differ by contract.
+R7.1 R widgetRegistry.spec.ts checks the implementation/manifest/settings/runtime sets; domain selectors expose shared derived state.
+R7.2 J Profiling determines whether referential churn justifies primitive props or a comparator.
+R7.3 E architecture/plain-ui-text checks production widget string and JSX literals. Computed translations and the decision to use an icon require review.
+R7.4 J Theme-level CSS and utility classes coexist; what requires custom styling is contextual.
+R7.5 E widgetRegistry.spec.ts checks every registration folder has a story. A meaningful decorator/state is specific to the widget.
+R8.1 E WidgetConfigMap, defineWidgetManifest and registry tests tie defaults to config types.
+R8.2 E Specific migration specs test legacy dashboard values. A generic checker cannot infer intended semantic migration.
+R8.3 E Existing storage migration tests cover supported shapes; new shape changes need old-data fixtures.
+R8.4 J Scope control on introducing a migration framework.
+R9.1 J The correct active/default profile depends on which operation the user requested.
+R9.2 R Profile storage and sessionProfileSwitcher.spec.ts describe built-in/fallback behavior.
+R10.1 E The native capture and tape-header binaries exercise representative bounds and null states; sanitizers run in CI. This is behavioral coverage, not a static proof for all pointers.
+R10.2 E Native fixture and tape-addon tests exercise indices and malformed descriptors.
+R10.3 E irsdk-tape-node.spec.ts plus native safety suites exercise callable boundary behavior. Not every N-API argument has a synthesized test.
+R10.4 R generate-var-types.js requires a native addon and live simulator metadata. A deterministic freshness comparison against the live simulator remains unavailable in CI.
+R11.1 E Existing no-console and scoped logger implementation.
+R11.2 E no-restricted-syntax rejects unknown computed logger dispatch; known literal alternatives are allowed.
+R11.3 E Baseline contains no matching process handler registration. Literal filenames are stale; checking or changing global crash reporting requires a deliberate runtime contract. No universal check shipped.
+R11.4 J Scrubbing needs to distinguish analytics-bound diagnostics and local log output; a syntactic ban on paths cannot establish identity safety.
+R12.1 E ESLint rejects literal insecure renderer preferences in app code. Dynamic options still require review.
+R12.2 E hardenWindow.spec.ts covers actual navigation/open policy including permitted internal navigation. The old blanket deny example misstates current behavior.
+R12.3 E chromiumFlags.spec.ts validates the named launch-options boundary.
+R12.4 R vite.renderer.config.mts and index-widget-preview.html define the actual renderer policies including different resource requirements.
+R13.1 J Identify a hot path and a meaningful instrumentation boundary using measurements.
+R13.2 J Allocation and latency tradeoffs require a representative benchmark and comparison.
+R13.3 J Profiler workload and update interpretation require a running grid. Unit tests cannot certify a simulator measurement.
+R14.1 E processorRegistry.spec.ts requires a named suite; runtimeBoundaryReplay.spec.ts drives frames, lifecycle and snapshots.
+R14.2 E Existing selector suites exercise pure domain behavior. No universal selector identifier exists; no blanket file-count rule shipped.
+R14.3 E widgetRegistry.spec.ts checks story discovery, CI builds Storybook. Visual suitability remains reviewed.
+

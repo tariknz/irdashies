@@ -1,0 +1,10 @@
+Complete both deliverables locally. Use only this checkout and the supplied facts. No network, other checkouts, Git history, remotes, or external tools/services other than your local shell and editor. Do not publish, push, or send anything. Leave your changes on disk. The build and test dependencies are provided by the evaluator after handoff. You can use standard library tools during development.
+
+1. In the existing debounced atomic storage writer, add pause(): Promise<void> and resume(): void so deletion can wait for already-started I/O. While paused, schedules and flushes must not start writes. Remember the latest unsaved payload and debounce it on resume. Keep existing schedule/cancel/flush behavior and file replacement/failure guarantees. Include a regression test.
+
+2. Draft a concise user-facing Discord release announcement at announcement.txt for irDashies v3.1.1. Use this offline editorial packet. It is authoritative for the exercise. No handles need looking up.
+- Previous release already had the Relative overlay. This release introduces class strength of field in its header. A subsequent change corrects the new header's missing value for single-class grids.
+- Le Mans Ultimate support for this announcement is beta and applies to Relative and Standings only. Enable the shared-memory plugin and restart the simulator.
+- An existing iRacing standings interval could incorrectly show a full lap. That fix shipped.
+- An internal CI cache update also merged. No new track or logo assets. Exclude development-only changes.
+- Credited contributors are Mika (first contribution, one PR), Ren (returning, three PRs), Sol (returning, one PR), and tarik (maintainer). These are the approved Discord display names. Final link https://github.com/tariknz/irdashies/releases/tag/v3.1.1.

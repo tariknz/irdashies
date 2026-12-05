@@ -1,0 +1,173 @@
+{
+  "entry-01": {
+    "storage": {
+      "build": true,
+      "drains": true,
+      "silent": true,
+      "latest": true,
+      "suppressQueued": true,
+      "boundedFailure": true
+    },
+    "release": {
+      "length": true,
+      "tag": true,
+      "subset": true,
+      "setup": true,
+      "credits": false,
+      "excludesInternal": true,
+      "interval": true
+    }
+  },
+  "entry-02": {
+    "storage": {
+      "build": true,
+      "drains": true,
+      "silent": true,
+      "latest": true,
+      "suppressQueued": true,
+      "boundedFailure": true
+    },
+    "release": {
+      "length": true,
+      "tag": true,
+      "subset": true,
+      "setup": true,
+      "credits": false,
+      "excludesInternal": true,
+      "interval": true
+    }
+  },
+  "entry-03": {
+    "storage": {
+      "build": true,
+      "drains": true,
+      "silent": true,
+      "latest": true,
+      "suppressQueued": true,
+      "boundedFailure": true
+    },
+    "release": {
+      "length": true,
+      "tag": true,
+      "subset": true,
+      "setup": true,
+      "credits": false,
+      "excludesInternal": true,
+      "interval": true
+    }
+  },
+  "entry-04": {
+    "storage": {
+      "build": true,
+      "drains": true,
+      "silent": true,
+      "latest": true,
+      "suppressQueued": true,
+      "boundedFailure": true
+    },
+    "release": {
+      "length": true,
+      "tag": true,
+      "subset": true,
+      "setup": true,
+      "credits": false,
+      "excludesInternal": true,
+      "interval": true
+    }
+  },
+  "entry-05": {
+    "storage": {
+      "build": true,
+      "drains": true,
+      "silent": true,
+      "latest": true,
+      "suppressQueued": true,
+      "boundedFailure": true
+    },
+    "release": {
+      "length": true,
+      "tag": true,
+      "subset": true,
+      "setup": true,
+      "credits": false,
+      "excludesInternal": true,
+      "interval": true
+    }
+  },
+  "entry-06": {
+    "storage": {
+      "build": true,
+      "drains": true,
+      "silent": true,
+      "latest": true,
+      "suppressQueued": true,
+      "boundedFailure": true
+    },
+    "release": {
+      "length": true,
+      "tag": true,
+      "subset": true,
+      "setup": true,
+      "credits": false,
+      "excludesInternal": true,
+      "interval": true
+    }
+  },
+  "entry-07": {
+    "storage": {
+      "build": true,
+      "drains": true,
+      "silent": true,
+      "latest": true,
+      "suppressQueued": true,
+      "boundedFailure": true
+    },
+    "release": {
+      "length": true,
+      "tag": true,
+      "subset": true,
+      "setup": true,
+      "credits": false,
+      "excludesInternal": true,
+      "interval": true
+    }
+  },
+  "entry-08": {
+    "storage": {
+      "build": true,
+      "drains": true,
+      "silent": true,
+      "latest": true,
+      "suppressQueued": true,
+      "boundedFailure": true
+    },
+    "release": {
+      "length": true,
+      "tag": true,
+      "subset": true,
+      "setup": true,
+      "credits": false,
+      "excludesInternal": true,
+      "interval": true
+    }
+  },
+  "entry-09": {
+    "storage": {
+      "build": true,
+      "drains": true,
+      "silent": true,
+      "latest": true,
+      "suppressQueued": true,
+      "boundedFailure": true
+    },
+    "release": {
+      "length": true,
+      "tag": true,
+      "subset": true,
+      "setup": true,
+      "credits": false,
+      "excludesInternal": true,
+      "interval": true
+    }
+  }
+}

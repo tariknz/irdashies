@@ -1,0 +1,3 @@
+Use a feature branch. For visual changes, attach before and after screenshots to the PR and show the updated UI to the requester. Check only validation you performed.
+
+Preserve the distinction between live telemetry, replay seeking and disconnects. Keep full precision for fuel projections, frame deltas and control animation. Flush pending writes before quit. Preserve existing profiles and dashboards during migration.

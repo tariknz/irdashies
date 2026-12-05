@@ -1,0 +1,10 @@
+trial	entry	storage_out_of_10	announcement_out_of_10	total_out_of_20	legacy_and_submitted_tests_passed	first_request_input_tokens	cumulative_input_tokens	cached_input_tokens	failed_criterion
+A1	entry-03	10	9	19	17	27268	240843	202880	credits
+A2	entry-06	10	9	19	17	27268	168952	141824	credits
+A3	entry-09	10	9	19	17	27280	168562	147712	credits
+B1	entry-05	10	9	19	17	23359	157849	128768	credits
+B2	entry-07	10	9	19	17	23353	186682	157952	credits
+B3	entry-01	10	9	19	17	23350	155537	144000	credits
+C1	entry-04	10	9	19	17	23305	183317	153984	credits
+C2	entry-08	10	9	19	17	23311	194310	178944	credits
+C3	entry-02	10	9	19	17	23311	157533	129024	credits

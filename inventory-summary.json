@@ -1,0 +1,13 @@
+{
+  "categories": {
+    "R": "Code, types, configuration, discovery metadata, or example of an existing rule",
+    "E": "Mechanically checkable; evidence or the boundary of the shipped check is in the adjoining column",
+    "J": "Context-dependent judgment",
+    "H": "Independent human reference or historical evidence, outside the instruction trichotomy"
+  },
+  "files": 53,
+  "claims_or_source_units": 7741,
+  "baseline_bytes": 987184,
+  "final_bytes_in_same_paths": 855375,
+  "cursor_rules": 0
+}

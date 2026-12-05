@@ -1,0 +1,129 @@
+--- a/src/app/storage/debouncedAtomicWriter.spec.ts
++++ b/src/app/storage/debouncedAtomicWriter.spec.ts
+@@ -125,6 +125,46 @@
+   expect(await fsp.readFile(filePath, 'utf8')).toBe('{"latest":100}');
+ });
+ 
++it('drains only the active write on pause and debounces the latest save on resume', async () => {
++  let release!: () => void;
++  const gate = new Promise<void>((resolve) => {
++    release = resolve;
++  });
++  const realWrite = fsp.writeFile.bind(fsp);
++  const write = vi
++    .spyOn(fsp, 'writeFile')
++    .mockImplementationOnce(async (...args) => {
++      await gate;
++      await realWrite(...args);
++    });
++  writer.schedule();
++  vi.advanceTimersByTime(250);
++  payload = '{"latest":2}';
++  writer.schedule();
++  vi.advanceTimersByTime(250);
++
++  const drained = vi.fn();
++  const pause = writer.pause().then(drained);
++  payload = '{"latest":3}';
++  writer.schedule();
++  const flush = writer.flush();
++  vi.advanceTimersByTime(250);
++  await tick();
++  expect(drained).not.toHaveBeenCalled();
++  release();
++  await Promise.all([pause, flush]);
++  expect(write).toHaveBeenCalledTimes(1);
++  expect(await fsp.readFile(filePath, 'utf8')).toBe('{"latest":1}');
++
++  writer.resume();
++  vi.advanceTimersByTime(249);
++  expect(write).toHaveBeenCalledTimes(1);
++  vi.advanceTimersByTime(1);
++  expect(write).toHaveBeenCalledTimes(2);
++  await writer.flush();
++  expect(await fsp.readFile(filePath, 'utf8')).toBe(payload);
++});
++
+ it('keeps before-quit pending until the debounced data has reached disk', async () => {
+   writer.schedule();
+   let complete!: () => void;
+--- a/src/app/storage/debouncedAtomicWriter.ts
++++ b/src/app/storage/debouncedAtomicWriter.ts
+@@ -10,12 +10,14 @@
+   let dirty = false;
+   let timer: NodeJS.Timeout | undefined;
+   let ready = false;
++  let paused = false;
++  let pauseCount = 0;
+   let inFlight: Promise<void> | undefined;
+   const tempPath = `${options.filePath}.${process.pid}.tmp`;
+ 
+   const write = (): Promise<void> => {
+     if (inFlight) return inFlight;
+-    if (!dirty) return Promise.resolve();
++    if (paused || !dirty) return Promise.resolve();
+     dirty = false;
+     const operation = (async () => {
+       try {
+@@ -42,26 +44,48 @@
+     return tracked;
+   };
+ 
++  const debounce = () => {
++    if (timer) clearTimeout(timer);
++    timer = setTimeout(() => {
++      timer = undefined;
++      if (inFlight) ready = true;
++      else void write();
++    }, 250);
++  };
++
++  const cancel = () => {
++    if (timer) clearTimeout(timer);
++    timer = undefined;
++    ready = false;
++  };
++
+   return {
+     schedule() {
+       dirty = true;
+-      if (timer) clearTimeout(timer);
+-      timer = setTimeout(() => {
+-        timer = undefined;
+-        if (inFlight) ready = true;
+-        else void write();
+-      }, 250);
++      if (!paused) debounce();
+     },
+-    cancel() {
+-      if (timer) clearTimeout(timer);
+-      timer = undefined;
+-      ready = false;
++    cancel,
++    async pause() {
++      paused = true;
++      pauseCount++;
++      cancel();
++      await inFlight;
++    },
++    resume() {
++      if (!paused) return;
++      paused = false;
++      if (dirty) debounce();
+     },
+     async flush() {
+-      if (timer) clearTimeout(timer);
+-      timer = undefined;
+-      ready = false;
++      if (paused) {
++        await inFlight;
++        return;
++      }
++      const initialPauseCount = pauseCount;
++      cancel();
+       while (inFlight) await inFlight;
++      // A pause leaves the pending payload for resume's debounce.
++      if (pauseCount !== initialPauseCount) return;
+       // Retry failed data once on shutdown, never in a repeating timer.
+       await write();
+     },

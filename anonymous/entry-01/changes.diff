@@ -1,0 +1,129 @@
+--- a/src/app/storage/debouncedAtomicWriter.spec.ts
++++ b/src/app/storage/debouncedAtomicWriter.spec.ts
+@@ -125,6 +125,55 @@
+   expect(await fsp.readFile(filePath, 'utf8')).toBe('{"latest":100}');
+ });
+ 
++it('waits for an active replacement and debounces the latest paused save on resume', async () => {
++  let release!: () => void;
++  const gate = new Promise<void>((resolve) => {
++    release = resolve;
++  });
++  const realRename = fsp.rename.bind(fsp);
++  const reachedRename = new Promise<void>((resolve) => {
++    vi.spyOn(fsp, 'rename').mockImplementationOnce(async (...args) => {
++      resolve();
++      await gate;
++      await realRename(...args);
++    });
++  });
++  const write = vi.spyOn(fsp, 'writeFile');
++  writer.schedule();
++  vi.advanceTimersByTime(250);
++  await reachedRename;
++
++  try {
++    payload = '{"latest":2}';
++    writer.schedule();
++    vi.advanceTimersByTime(250);
++    const paused = vi.fn();
++    const pause = writer.pause().then(paused);
++    await tick();
++    expect(paused).not.toHaveBeenCalled();
++    release();
++    await pause;
++    expect(await fsp.readFile(filePath, 'utf8')).toBe('{"latest":1}');
++
++    payload = '{"latest":3}';
++    writer.schedule();
++    vi.advanceTimersByTime(1000);
++    await writer.flush();
++    expect(write).toHaveBeenCalledTimes(1);
++
++    writer.resume();
++    vi.advanceTimersByTime(249);
++    expect(write).toHaveBeenCalledTimes(1);
++    vi.advanceTimersByTime(1);
++    expect(write).toHaveBeenCalledTimes(2);
++    await writer.flush();
++    expect(await fsp.readFile(filePath, 'utf8')).toBe(payload);
++  } finally {
++    release();
++    await writer.pause();
++  }
++});
++
+ it('keeps before-quit pending until the debounced data has reached disk', async () => {
+   writer.schedule();
+   let complete!: () => void;
+--- a/src/app/storage/debouncedAtomicWriter.ts
++++ b/src/app/storage/debouncedAtomicWriter.ts
+@@ -10,12 +10,13 @@
+   let dirty = false;
+   let timer: NodeJS.Timeout | undefined;
+   let ready = false;
++  let paused = false;
+   let inFlight: Promise<void> | undefined;
+   const tempPath = `${options.filePath}.${process.pid}.tmp`;
+ 
+   const write = (): Promise<void> => {
+     if (inFlight) return inFlight;
+-    if (!dirty) return Promise.resolve();
++    if (paused || !dirty) return Promise.resolve();
+     dirty = false;
+     const operation = (async () => {
+       try {
+@@ -42,25 +43,40 @@
+     return tracked;
+   };
+ 
++  const debounce = () => {
++    if (timer) clearTimeout(timer);
++    timer = setTimeout(() => {
++      timer = undefined;
++      if (inFlight) ready = true;
++      else void write();
++    }, 250);
++  };
++
++  const cancel = () => {
++    if (timer) clearTimeout(timer);
++    timer = undefined;
++    ready = false;
++  };
++
+   return {
+     schedule() {
+       dirty = true;
+-      if (timer) clearTimeout(timer);
+-      timer = setTimeout(() => {
+-        timer = undefined;
+-        if (inFlight) ready = true;
+-        else void write();
+-      }, 250);
++      if (!paused) debounce();
+     },
+-    cancel() {
+-      if (timer) clearTimeout(timer);
+-      timer = undefined;
+-      ready = false;
++    cancel,
++    async pause() {
++      paused = true;
++      cancel();
++      await inFlight;
++    },
++    resume() {
++      if (!paused) return;
++      paused = false;
++      if (dirty) debounce();
+     },
+     async flush() {
+-      if (timer) clearTimeout(timer);
+-      timer = undefined;
+-      ready = false;
++      if (paused) return;
++      cancel();
+       while (inFlight) await inFlight;
+       // Retry failed data once on shutdown, never in a repeating timer.
+       await write();

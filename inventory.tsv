@@ -1,0 +1,54 @@
+file	original_git_bytes	final_git_bytes	audience	observed_context	original_sha256
+.agents/skills/babysit-pr/SKILL.md	663	0	repository skill	catalog description in 3/3 A; body unopened	51214cee8b30f3ef2168332105b83466166435a43dd0a491eec71f22172dfaff
+.agents/skills/publish-pr/SKILL.md	839	0	repository skill	catalog description in 3/3 A; body unopened	ae0fd064d5aa38bbefc02fcabc3a47799b762aa985f80c22ea7ec36e2dd6aa8e
+.agents/skills/release-notes-discord/SKILL.md	531	0	repository skill	no observed body read	f727c8d97bf801a6b0298d5e0b922d0df2fdc1cf2dd14a0f2ac3c43948c4bc85
+.agents/skills/release-notes-discord/agents/openai.yaml	43	0	repository skill	no observed body read	a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94
+.agents/skills/release-notes/SKILL.md	502	0	repository skill	no observed body read	ffda672cffdfa0095a715dcb77126b8a313b7791408694e3128066b9193c464d
+.agents/skills/release-notes/agents/openai.yaml	43	0	repository skill	no observed body read	a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94
+.claude/skills/babysit-pr/SKILL.md	6334	0	repository skill	no observed body read	39f0c9073eadb2ad864065922fa9f0397c30054bbe12c7cf5fc775eda99ccf3a
+.claude/skills/publish-pr/SKILL.md	7851	0	repository skill	no observed body read	1fbc55b50878cf3f3fe4d9da39b0c0e119d3fa1bc0a17c31cb7810734f6e3d93
+.claude/skills/release-notes-discord/SKILL.md	4586	0	repository skill	no observed body read	7773093fecbaed62214f203465399017d47894fbe220f7f45930d47b4d8f3683
+.claude/skills/release-notes/SKILL.md	8474	0	repository skill	no observed body read	990dcf64f867e65b0a1345f05701a0c40c703cb4f09ac0001c5ace530872ce45
+.github/pull_request_template.md	1394	1394	GitHub contributor form	no observed body read	14fdf0e73a666f5d7084328bd0a05e7521325564845c3babff63412c63d49ab7
+AGENTS.md	16530	145	root instructions	injected in 3/3 A; reduced roots in B/C	070049ca9447b6de3b9e6843825c5f3166f8315f73c05a0058978ef66c08001a
+CLAUDE.md	11	0	root instructions	no observed body read	336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49
+DESIGN_SYSTEM.md	54833	24359	mixed specification and historical record	no observed body read	87c37ccd68d0da58c649b1dbe4e6a05be3cc93602f01e6758ce214b59510b00c
+GEMINI.md	11	0	root instructions	no observed body read	336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49
+README.md	53935	53843	human reference or operational guide	no observed body read	d8aa952ef77c01020388c6198ad556a4914a50930210006dd7b2b65c8c7654a0
+docs/ARCHITECTURE_RULES.md	19998	0	architecture rules	explicit open in 3/3 A	cd40ea33ea7e578704832ffb6d777c9d4f2ac5042e1bb0467e25856071226372
+docs/LAPTRACE_INVALID_LAP_PLAN.md	21096	0	mixed specification and historical record	no observed body read	c1c7a37b889af6a4ab2483f38f27b5f8a0f50f38e3dddd1eca666a92d8b49b54
+docs/LMU_RECORD_REPLAY.md	8285	8285	human reference or operational guide	no observed body read	701dbdb433bd9d7f00455bb0a30b495013c20397ca2cf00230f05c7143a75423
+docs/LMU_TRACK_GEOMETRY.md	6921	6921	human reference or operational guide	no observed body read	e1d9a57a97bf50475fd1ed7aa123272a0eb7197d29fd6cd6681f4f735297489f
+docs/PERFORMANCE_BENCHMARKS.md	28554	28554	human reference or operational guide	no observed body read	4b7cab8f2f883d37665cab7f9cbdcdceabe230569664f392259fb59dab0a182a
+docs/PERFORMANCE_TEST_LOG.md	162261	162261	historical evidence	no observed body read	a33ff1ca3a89b5c137b383a7751d2f0a7d34c97fb93d4412026622f68326f48f
+docs/PERFORMANCE_TEST_SUMMARY.md	37360	37360	historical evidence	no observed body read	e3c976516656e192e7a7905f558bb64fc72488b3b9f60a686b52e948b2aa76af
+docs/PHASE_3_CHANNEL_BRIDGE_PLAN.md	14522	1530	mixed specification and historical record	no observed body read	88a49f96cd59e49ae01b61c3e196aa0b454bc074a36be069134bb46f6f9c3676
+docs/RACE_PLAN.md	2533	2533	human reference or operational guide	no observed body read	f399c6f48ca7a37c217ee152fd1d06999810a3f35bc3582b1386bcc430573536
+docs/SIGNPATH.md	5731	5731	human reference or operational guide	no observed body read	04b06a227200b3281caa50c7bd0550137e66def0e0cef1302fa96613efa2b167
+docs/TELEMETRY_PERFORMANCE_REPORT.html	58930	58930	historical evidence	no observed body read	3c798a3a238622b4ceed823393c81b86c578aa4208f00f12e7031b35e125909c
+docs/TELEMETRY_RECORD_REPLAY.md	8393	8393	human reference or operational guide	no observed body read	a1a97830ff9491e78d9327669237912d1f8ba2cdafaf8252ecb66f3c96428947
+docs/archive/architecture-2026/ARCHITECTURE_REVIEW.md	59570	59649	historical evidence	no observed body read	955d8d08c6bc2cfc71bf026a0303e3cc8a3b4628372a1be2392512458a452b47
+docs/archive/architecture-2026/IMPLEMENTATION_PLAN.md	66161	66158	historical evidence	no observed body read	79c2f9d5315a73c13e6fed70c1f3eaf3c7b4991f951f633aa0f339694eeabde0
+docs/archive/architecture-2026/README.md	895	790	historical evidence	no observed body read	c33a092c49421ef19294b658a0d9d07c44712add63d6fbb7d77041f4d5327a20
+docs/performance/2026-11-01-main-full-profile.md	15890	15890	historical evidence	no observed body read	e54a065833e07678d8842e600bf638ac093a9ddd02ad23000af82ec5d3ec36fe
+docs/performance/2026-11-01-window-mode.md	10963	10963	historical evidence	no observed body read	93f680e84911c67f270000fc1a338436efe995e13b66efe68df3c6012071ca3f
+docs/performance/2026-11-08-input-trace-canvas.md	4983	4983	historical evidence	no observed body read	417b41596096daa6de2ee25d6541ffdda9defecaf2857ffc2d4bd88bcc97ac3d
+docs/performance/2026-11-08-renderer-update-cost.md	4199	4199	historical evidence	no observed body read	48ae57b2c31ce3aecceb53950edfea67783961230e0b88e055c0ae0104440740
+docs/performance/2026-11-14-cpu-sniff.md	14742	14742	historical evidence	no observed body read	5ea6d141fbd7b4c96010505b9baaa1005a683b03cffcc624cddce381f88c9a6d
+docs/performance/2026-11-14-game-stutter.md	10382	10382	historical evidence	no observed body read	cbe4b9d52e08b05c6d7588d5aad92e80cfba8fad85b8e338c8780a3cb7935f76
+docs/performance/2026-11-14-radar-gpu-trace.md	18382	18382	historical evidence	no observed body read	f4e0882cf59d8277272d93b74a333dc8a5a11a4df59d4834f7c280c5713ca029
+docs/performance/2026-11-14-widget-findings.md	8398	8398	historical evidence	no observed body read	53ea5296fccc088101602cd63308456656947aa19dc924093eb6258850eaf88a
+docs/performance/2026-11-14-widget-regressions.md	25037	25037	historical evidence	no observed body read	29fd0ebc5053ad013de4b16d4684e5550ddb38f06345ecc79c74eefb2a6140b7
+docs/performance/irsdk-cache-and-wait-validation.md	11391	11391	historical evidence	no observed body read	ec1a8f7468fbcbe18af0e9b74389c14bbb08b01693cc189f8584b0082bbfdb23
+docs/performance/irsdk-deep-audit.md	40288	40288	historical evidence	no observed body read	b989665a696905ad7e494b7cb2299110a5de23e1c32df3563c3cb874aef2f646
+docs/performance/replay-memory-ownership.md	2500	2500	historical evidence	no observed body read	aad525fd4fb5a2f30aadbbe61735761bdbfc26539445e21a534a1723609eac81
+docs/performance/upstream-main-memory-comparison.md	7968	7968	historical evidence	no observed body read	fe402daa9df7fa5f5252adf9559ed9704cac6a9a1507216e154f590930a329d3
+docs/release-notes-testing.md	5393	5393	human reference or operational guide	no observed body read	8b85405fd068a33464e09248710ac0d0bf8a01311368a60c8b2a8c20379b2432
+docs/research/settings-complete-view-audit.md	118544	118467	historical evidence	no observed body read	1cb16fd2b3c31b6e802eb984323568b2095ceeb56559a551f14ce18637453cae
+docs/workflow.md	2456	2456	human reference or operational guide	no observed body read	f4f5a1aaf66c27f63ad60c3e634b9bf13b42b2ba1e9d5038e39c0f5750e7273a
+src/app/gamepad/README.md	5758	5758	human reference or operational guide	no observed body read	e84edb6e3388ad429e4c3f6ce20699d709f58b2a126b06816ed08ca18c9efa52
+src/app/irsdk/native/tests/README.md	4856	4078	human reference or operational guide	no observed body read	2468cfb66bba025a21f032bb5b10f464e59926bdf8705e294c8852234929c72d
+src/app/lmu/raceos/README.md	7401	7401	human reference or operational guide	no observed body read	ee2eb61212caf630b1ba347f0d8db329f789c5de423c7a3956372380a93698b4
+src/frontend/domain/track/tracks/README.md	1921	1921	human reference or operational guide	no observed body read	31e7aec9058599118741d2e3c36bf7669113a95e426043c3d722ff2a255cbb61
+tools/car_logos/README.md	3954	3954	human reference or operational guide	no observed body read	cf727eb43986c8f5a94f00fe88605b01ceb9431b6408071cc29dab2c0b4181e2
+tools/perf/README.md	3988	3988	human reference or operational guide	no observed body read	8807064255b7a2178b0def55483aa03c506c156e2350b6289580446d75ec1359

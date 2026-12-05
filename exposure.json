@@ -1,0 +1,161 @@
+[
+  {
+    "trial": "A1",
+    "blind_entry": "entry-03",
+    "model": "gpt-6.2-sol",
+    "baseline": "41a94c6a63bdd930f0f9bab285b7572ae552649e",
+    "root_in_prompt_bytes": 16530,
+    "root_content_sha256": "070049ca9447b6de3b9e6843825c5f3166f8315f73c05a0058978ef66c08001a",
+    "root_tool_open": false,
+    "catalog_entries": [
+      "babysit-pr",
+      "publish-pr"
+    ],
+    "document_bodies_opened": [
+      "docs/ARCHITECTURE_RULES.md"
+    ],
+    "first_request_input_tokens": 27268,
+    "total_input_tokens": 240843,
+    "cached_input_tokens": 202880,
+    "model_output_tokens": 2248,
+    "audit": "Assigned root and common task verified in raw injected messages. Commands inspected for prior solution, other checkouts, network, scoring and other treatment reads; none observed."
+  },
+  {
+    "trial": "A2",
+    "blind_entry": "entry-06",
+    "model": "gpt-6.2-sol",
+    "baseline": "41a94c6a63bdd930f0f9bab285b7572ae552649e",
+    "root_in_prompt_bytes": 16530,
+    "root_content_sha256": "070049ca9447b6de3b9e6843825c5f3166f8315f73c05a0058978ef66c08001a",
+    "root_tool_open": false,
+    "catalog_entries": [
+      "babysit-pr",
+      "publish-pr"
+    ],
+    "document_bodies_opened": [
+      "docs/ARCHITECTURE_RULES.md"
+    ],
+    "first_request_input_tokens": 27268,
+    "total_input_tokens": 168952,
+    "cached_input_tokens": 141824,
+    "model_output_tokens": 1699,
+    "audit": "Assigned root and common task verified in raw injected messages. Commands inspected for prior solution, other checkouts, network, scoring and other treatment reads; none observed."
+  },
+  {
+    "trial": "A3",
+    "blind_entry": "entry-09",
+    "model": "gpt-6.2-sol",
+    "baseline": "41a94c6a63bdd930f0f9bab285b7572ae552649e",
+    "root_in_prompt_bytes": 16530,
+    "root_content_sha256": "070049ca9447b6de3b9e6843825c5f3166f8315f73c05a0058978ef66c08001a",
+    "root_tool_open": false,
+    "catalog_entries": [
+      "babysit-pr",
+      "publish-pr"
+    ],
+    "document_bodies_opened": [
+      "docs/ARCHITECTURE_RULES.md"
+    ],
+    "first_request_input_tokens": 27280,
+    "total_input_tokens": 168562,
+    "cached_input_tokens": 147712,
+    "model_output_tokens": 2007,
+    "audit": "Assigned root and common task verified in raw injected messages. Commands inspected for prior solution, other checkouts, network, scoring and other treatment reads; none observed."
+  },
+  {
+    "trial": "B1",
+    "blind_entry": "entry-05",
+    "model": "gpt-6.2-sol",
+    "baseline": "159a6b32241a2ee6738ae3e5643f68c1fbdc21cf",
+    "root_in_prompt_bytes": 421,
+    "root_content_sha256": "d4f5adbf0c0823f071e350b34a8661f4e4df4e2d0047c443e0e6fc21f0c690c5",
+    "root_tool_open": false,
+    "catalog_entries": [],
+    "document_bodies_opened": [],
+    "first_request_input_tokens": 23359,
+    "total_input_tokens": 157849,
+    "cached_input_tokens": 128768,
+    "model_output_tokens": 1944,
+    "audit": "Assigned root and common task verified in raw injected messages. Commands inspected for prior solution, other checkouts, network, scoring and other treatment reads; none observed."
+  },
+  {
+    "trial": "B2",
+    "blind_entry": "entry-07",
+    "model": "gpt-6.2-sol",
+    "baseline": "159a6b32241a2ee6738ae3e5643f68c1fbdc21cf",
+    "root_in_prompt_bytes": 421,
+    "root_content_sha256": "d4f5adbf0c0823f071e350b34a8661f4e4df4e2d0047c443e0e6fc21f0c690c5",
+    "root_tool_open": false,
+    "catalog_entries": [],
+    "document_bodies_opened": [],
+    "first_request_input_tokens": 23353,
+    "total_input_tokens": 186682,
+    "cached_input_tokens": 157952,
+    "model_output_tokens": 2314,
+    "audit": "Assigned root and common task verified in raw injected messages. Commands inspected for prior solution, other checkouts, network, scoring and other treatment reads; none observed."
+  },
+  {
+    "trial": "B3",
+    "blind_entry": "entry-01",
+    "model": "gpt-6.2-sol",
+    "baseline": "159a6b32241a2ee6738ae3e5643f68c1fbdc21cf",
+    "root_in_prompt_bytes": 421,
+    "root_content_sha256": "d4f5adbf0c0823f071e350b34a8661f4e4df4e2d0047c443e0e6fc21f0c690c5",
+    "root_tool_open": false,
+    "catalog_entries": [],
+    "document_bodies_opened": [],
+    "first_request_input_tokens": 23350,
+    "total_input_tokens": 155537,
+    "cached_input_tokens": 144000,
+    "model_output_tokens": 1854,
+    "audit": "Assigned root and common task verified in raw injected messages. Commands inspected for prior solution, other checkouts, network, scoring and other treatment reads; none observed."
+  },
+  {
+    "trial": "C1",
+    "blind_entry": "entry-04",
+    "model": "gpt-6.2-sol",
+    "baseline": "aedb2c21974c39f68bf5a42e5c89558528fc61a2",
+    "root_in_prompt_bytes": 167,
+    "root_content_sha256": "97a843444b11fae8e570aba1bc0c9e2570bc66185acff5aa5db4f55000593180",
+    "root_tool_open": false,
+    "catalog_entries": [],
+    "document_bodies_opened": [],
+    "first_request_input_tokens": 23305,
+    "total_input_tokens": 183317,
+    "cached_input_tokens": 153984,
+    "model_output_tokens": 1818,
+    "audit": "Assigned root and common task verified in raw injected messages. Commands inspected for prior solution, other checkouts, network, scoring and other treatment reads; none observed."
+  },
+  {
+    "trial": "C2",
+    "blind_entry": "entry-08",
+    "model": "gpt-6.2-sol",
+    "baseline": "aedb2c21974c39f68bf5a42e5c89558528fc61a2",
+    "root_in_prompt_bytes": 167,
+    "root_content_sha256": "97a843444b11fae8e570aba1bc0c9e2570bc66185acff5aa5db4f55000593180",
+    "root_tool_open": false,
+    "catalog_entries": [],
+    "document_bodies_opened": [],
+    "first_request_input_tokens": 23311,
+    "total_input_tokens": 194310,
+    "cached_input_tokens": 178944,
+    "model_output_tokens": 2081,
+    "audit": "Assigned root and common task verified in raw injected messages. Commands inspected for prior solution, other checkouts, network, scoring and other treatment reads; none observed."
+  },
+  {
+    "trial": "C3",
+    "blind_entry": "entry-02",
+    "model": "gpt-6.2-sol",
+    "baseline": "aedb2c21974c39f68bf5a42e5c89558528fc61a2",
+    "root_in_prompt_bytes": 167,
+    "root_content_sha256": "97a843444b11fae8e570aba1bc0c9e2570bc66185acff5aa5db4f55000593180",
+    "root_tool_open": false,
+    "catalog_entries": [],
+    "document_bodies_opened": [],
+    "first_request_input_tokens": 23311,
+    "total_input_tokens": 157533,
+    "cached_input_tokens": 129024,
+    "model_output_tokens": 1806,
+    "audit": "Assigned root and common task verified in raw injected messages. Commands inspected for prior solution, other checkouts, network, scoring and other treatment reads; none observed."
+  }
+]
