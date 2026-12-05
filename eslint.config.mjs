@@ -1,5 +1,6 @@
 import { defineConfig } from 'eslint/config';
 import globals from 'globals';
+import architecture from './tools/architecture-lint.mjs';
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import eslintReact from '@eslint-react/eslint-plugin';
@@ -56,6 +57,20 @@ export default defineConfig([
   {
     files: ['**/*.{js,mjs,cjs,ts,jsx,tsx}'],
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
+  },
+  { plugins: { architecture } },
+  {
+    files: ['src/frontend/components/**/*.{ts,tsx}'],
+    ignores: ['**/*.spec.*', '**/*.stories.*'],
+    rules: {
+      'architecture/widget-imports': 'error',
+      'architecture/plain-ui-text': 'error',
+    },
+  },
+  {
+    files: ['src/app/storage/**/*.{ts,tsx}'],
+    ignores: ['**/*.spec.*'],
+    rules: { 'architecture/async-storage': 'error' },
   },
   js.configs.recommended,
   tseslint.configs.strict,
@@ -116,6 +131,20 @@ export default defineConfig([
       'no-restricted-imports': [
         'error',
         { patterns: [FRONTEND_CONTEXT_VIA_ALIAS] },
+      ],
+    },
+  },
+  {
+    files: ['src/app/**/*.ts', 'src/preload.ts'],
+    ignores: ['src/app/bridge/defineBridge.ts', '**/*.spec.ts'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'contextBridge',
+          property: 'exposeInMainWorld',
+          message: 'Use the typed defineBridge helper.',
+        },
       ],
     },
   },

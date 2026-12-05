@@ -120,3 +120,13 @@ describe('processor registry', () => {
     ]);
   });
 });
+
+it('ships a regression suite for every concrete processor', () => {
+  const implementations = Object.keys(import.meta.glob('./*Processor.ts'));
+  const suites = import.meta.glob('./*Processor.spec.ts');
+  for (const file of implementations.filter(
+    (file) => file !== './TelemetryProcessor.ts'
+  )) {
+    expect(suites, file).toHaveProperty([file.replace(/\.ts$/, '.spec.ts')]);
+  }
+});
