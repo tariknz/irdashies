@@ -53,12 +53,12 @@ describe('StintPlan', () => {
     ).toBeTruthy();
   });
 
-  it('points to the settings without a plan', () => {
+  it('points to Race Plan in Tools without a plan', () => {
     mocks.snapshot = { ...demoRacePlanSnapshot(), status: 'no-plan' };
     render(<StintPlan />);
     expect(screen.getByText('No race plan loaded')).toBeTruthy();
     expect(
-      screen.getByText('Set up a race plan in Settings → Race Plan')
+      screen.getByText('Set up a race plan in Tools → Race Plan')
     ).toBeTruthy();
   });
 

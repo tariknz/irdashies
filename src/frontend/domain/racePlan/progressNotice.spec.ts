@@ -6,7 +6,7 @@ describe('progressNotice', () => {
     expect(progressNotice(undefined)?.kind).toBe('loading');
   });
 
-  it('points to the settings without a plan', () => {
+  it('shows the setup hint without a plan', () => {
     expect(progressNotice({ status: 'no-plan' })).toEqual({
       kind: 'no-plan',
       title: 'No race plan loaded',
