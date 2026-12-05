@@ -1,17 +1,7 @@
 {
-  "src/app/storage/driverTagSettings.ts": {
-    "architecture/async-storage": {
-      "count": 2
-    }
-  },
   "src/app/storage/fuelDatabase.ts": {
     "architecture/async-storage": {
       "count": 2
-    }
-  },
-  "src/app/storage/personalBestLapTimes.ts": {
-    "architecture/async-storage": {
-      "count": 3
     }
   },
   "src/app/storage/referenceLaps.ts": {
@@ -25,16 +15,6 @@
     }
   },
   "src/frontend/components/InformationBar/InformationBar.tsx": {
-    "architecture/widget-imports": {
-      "count": 1
-    }
-  },
-  "src/frontend/components/Standings/components/SessionBar/components/FuelLevelItem/FuelLevelItem.tsx": {
-    "architecture/widget-imports": {
-      "count": 1
-    }
-  },
-  "src/frontend/components/TrackMap/hooks/useGhostSectorColors.tsx": {
     "architecture/widget-imports": {
       "count": 1
     }
