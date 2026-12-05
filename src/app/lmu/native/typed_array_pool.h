@@ -24,13 +24,14 @@ public:
       auto array = _arrays[slot].Value();
       if (array.ElementLength() == length)
       {
-        std::fill(array.Data(), array.Data() + length, fill);
+        if (length > 0)
+          std::fill(array.Data(), array.Data() + length, fill);
         return array;
       }
     }
 
     auto array = Napi::TypedArrayOf<T>::New(env, length);
-    if (fill != T{})
+    if (length > 0 && fill != T{})
       std::fill(array.Data(), array.Data() + length, fill);
     auto held = Napi::Persistent(array);
     if (slot < _arrays.size())
