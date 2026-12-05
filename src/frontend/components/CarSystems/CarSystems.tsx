@@ -1,8 +1,10 @@
 import { memo, useMemo } from 'react';
+import { ArrowDownIcon, ArrowUpIcon } from '@phosphor-icons/react';
 import {
   useCarSystemsSnapshot,
   useDrivingState,
   useSessionVisibility,
+  useSessionStore,
   useGeneralSettings,
 } from '@irdashies/context';
 import {
@@ -10,6 +12,7 @@ import {
   resolveCarSystemDefinition,
   type CarSystemAdjustment,
 } from '@irdashies/types';
+import { useAdjustmentFeedback } from './hooks/useAdjustmentFeedback';
 import { useCarSystemsSettings } from './hooks/useCarSystemsSettings';
 import { usePlayerCarPath } from './hooks/usePlayerCarPath';
 
@@ -22,45 +25,86 @@ const formatValue = (adjustment: CarSystemAdjustment): string => {
 };
 
 interface SystemColumnProps {
-  short: string;
+  label: string;
   chip: string;
-  adjustment?: CarSystemAdjustment;
+  value: string;
+  subdued: boolean;
   isCompact: boolean;
+  layout: 'strip' | 'bias' | 'assist';
+  direction?: 'up' | 'down';
+  changeVersion?: number;
 }
 
-export const SystemColumn = memo(
-  ({ short, chip, adjustment, isCompact }: SystemColumnProps) => {
-    const unsupported = adjustment === undefined;
-    // Off and unsupported look alike on purpose - both are "nothing to read
-    // here" - and the value below tells them apart: a number the driver set to
-    // zero, or a blank for a system the car does not have.
-    const subdued = unsupported || adjustment.isOff;
+const SystemColumn = memo(
+  ({
+    label,
+    chip,
+    value,
+    subdued,
+    isCompact,
+    layout,
+    direction,
+    changeVersion,
+  }: SystemColumnProps) => {
+    const strip = layout === 'strip';
+    const lead = layout === 'bias';
+    const DirectionIcon = direction === 'down' ? ArrowDownIcon : ArrowUpIcon;
+    const tone =
+      direction === 'up'
+        ? 'text-green-300'
+        : direction === 'down'
+          ? 'text-red-300'
+          : subdued
+            ? 'text-white/40'
+            : 'text-white';
+    const size = lead
+      ? isCompact
+        ? 'text-xl'
+        : 'text-[1.75rem]'
+      : isCompact
+        ? 'text-sm'
+        : 'text-base';
 
-    // flex-auto rather than flex-1: equal-width columns size to the widest
-    // possible content, so a percentage like 53.5% got the same room as a
-    // single digit and crowded its neighbours. Sizing from content lets the
-    // brake bias column take the width it actually needs.
     return (
-      <div className="flex flex-auto min-w-0 flex-col items-center gap-0.5">
-        {/* px-1 rather than the Pitlane Helper's px-2: its chips are standalone
-            status pills, these are packed side by side, and the wider padding
-            truncated a three-letter label once the column count got high. */}
+      <div
+        className={
+          strip
+            ? 'flex min-w-0 flex-auto flex-col items-center gap-0.5'
+            : lead
+              ? 'flex min-w-0 flex-col items-start gap-1'
+              : 'flex min-w-0 items-baseline justify-between gap-1'
+        }
+      >
         <div
-          className={`w-full text-center text-xs font-bold py-1 px-1 rounded truncate ${
-            subdued ? 'bg-slate-600/60 text-white/60' : `${chip} text-white`
-          }`}
+          className={
+            strip
+              ? `w-full truncate rounded px-1 py-1 text-center text-xs font-bold ${subdued ? 'bg-slate-600/60 text-white/60' : chip}`
+              : `truncate text-xs font-semibold leading-none ${subdued ? 'text-white/40' : 'text-white/75'}`
+          }
+          title={label}
         >
-          {short}
+          {label}
         </div>
-        {/* The value carries the glance, so it outweighs its own label - the
-            same balance the Pitlane Helper strikes between its big readouts
-            and their small captions. */}
         <div
-          className={`${isCompact ? 'text-base' : 'text-[1.35em] py-0.5'} px-2 text-center font-semibold tabular-nums whitespace-nowrap leading-none ${
-            subdued ? 'text-white/40' : 'text-white'
-          }`}
+          className={`inline-flex shrink-0 items-baseline gap-0.5 whitespace-nowrap font-bold leading-none tabular-nums ${strip ? (isCompact ? 'text-base' : 'py-0.5 text-[1.35em]') : size} ${tone}`}
         >
-          {unsupported ? BLANK : formatValue(adjustment)}
+          {value}
+          <span className="relative inline-flex w-2.5 self-center">
+            {direction && (
+              <DirectionIcon
+                key={changeVersion}
+                aria-hidden
+                size={10}
+                weight="bold"
+                className={`motion-safe:transition-[opacity,translate] motion-safe:duration-200 motion-safe:starting:opacity-0 ${direction === 'up' ? 'motion-safe:starting:translate-y-1' : 'motion-safe:starting:-translate-y-1'}`}
+              />
+            )}
+          </span>
+          {direction && (
+            <span className="sr-only">
+              {direction === 'up' ? 'Increased' : 'Decreased'}
+            </span>
+          )}
         </div>
       </div>
     );
@@ -75,6 +119,16 @@ export const CarSystems = () => {
   const carPath = usePlayerCarPath();
   const { isDriving } = useDrivingState();
   const isSessionVisible = useSessionVisibility(settings?.sessionVisibility);
+  const eventId = useSessionStore(
+    (state) => state.session?.WeekendInfo?.SubSessionID
+  );
+  const isVisible =
+    isSessionVisible && (!settings?.showOnlyWhenOnTrack || isDriving);
+  const feedback = useAdjustmentFeedback(
+    isVisible ? snapshot : undefined,
+    carPath,
+    eventId
+  );
 
   const isCompact =
     generalSettings?.compactMode === 'compact' ||
@@ -107,6 +161,7 @@ export const CarSystems = () => {
           return {
             key,
             short: definition.short,
+            label: definition.label,
             chip: definition.chip,
             adjustment: byColumn.get(key),
           };
@@ -135,28 +190,53 @@ export const CarSystems = () => {
     carPath,
   ]);
 
-  if (!isSessionVisible) return <></>;
-  if (settings?.showOnlyWhenOnTrack && !isDriving) return <></>;
-  if (columns.length === 0) return <></>;
+  if (!isVisible || columns.length === 0) return null;
+
+  const [first, ...otherColumns] = columns;
+  const biasFirst =
+    first.key === 'dcBrakeBias' &&
+    first.adjustment &&
+    columns.length >= 2 &&
+    columns.length <= 5;
+  const renderColumn = (
+    column: (typeof columns)[number],
+    layout: SystemColumnProps['layout']
+  ) => {
+    const change = feedback.get(column.key);
+    return (
+      <SystemColumn
+        key={column.key}
+        label={layout === 'bias' ? column.label : column.short}
+        chip={column.chip}
+        value={column.adjustment ? formatValue(column.adjustment) : BLANK}
+        subdued={!column.adjustment || column.adjustment.isOff}
+        isCompact={isCompact}
+        layout={layout}
+        direction={change?.direction}
+        changeVersion={change?.version}
+      />
+    );
+  };
 
   return (
     <div
-      className={`w-full bg-slate-800/(--bg-opacity) rounded text-white font-medium ${isCompact ? 'p-1' : 'p-2'}`}
+      className={`w-full rounded bg-slate-800/(--bg-opacity) text-white ${isCompact ? 'p-1' : 'p-2'}`}
       style={{
         ['--bg-opacity' as string]: `${settings?.background?.opacity ?? 80}%`,
       }}
     >
-      <div className={`flex w-full ${isCompact ? 'gap-1' : 'gap-2'}`}>
-        {columns.map((column) => (
-          <SystemColumn
-            key={column.key}
-            short={column.short}
-            chip={column.chip}
-            adjustment={column.adjustment}
-            isCompact={isCompact}
-          />
-        ))}
-      </div>
+      {biasFirst ? (
+        <div className="grid grid-cols-[minmax(min-content,2fr)_minmax(0,3fr)] items-center gap-2">
+          {renderColumn(first, 'bias')}
+          <div className="grid min-w-0 grid-cols-2 gap-x-2 gap-y-1">
+            {otherColumns.map((column) => renderColumn(column, 'assist'))}
+          </div>
+        </div>
+      ) : (
+        <div className={`flex w-full ${isCompact ? 'gap-1' : 'gap-2'}`}>
+          {columns.map((column) => renderColumn(column, 'strip'))}
+        </div>
+      )}
     </div>
   );
 };
