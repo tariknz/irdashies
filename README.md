@@ -799,6 +799,7 @@ TV-style overlays for iRacing streams, configured together in **Settings > Broad
   - Per-widget scaling: Scale any widget's text and content from 50% to 200% independently in its settings, then resize its container to fit your layout.
   - Color themes: Choose from built-in themes or create your own custom look.
   - Highlight color: Pick a custom color that is used across all widgets to match your branding or preference.
+  - Fonts: Lato, Noto Sans, Figtree, Inter and Roboto, plus 16 bundled fonts (Barlow Condensed, Chakra Petch, Exo 2, JetBrains Mono, Montserrat, Open Sans, Orbitron, Oswald, Poppins, Rajdhani, Roboto Mono, Saira, Share Tech Mono, Source Sans 3, Teko and Titillium Web) that work without an internet connection.
   - Font sizes: Multiple font size options (including 2x Small, 3x Small, and Tiny for large or ultra-wide monitors) to ensure readability on any screen.
   - Font weight: Choose between Normal, Bold, or Extra Bold text for improved readability.
 - Ease of Use
