@@ -227,6 +227,45 @@ describe('SessionBarProcessor strength of field', () => {
     }
   );
 
+  it.each([
+    ['the frame', false],
+    ['the lifecycle event', true],
+  ] as const)(
+    'waits for new driver data when %s arrives before it',
+    (_, emitLifecycleEvent) => {
+      const processor = new SessionBarProcessor();
+      processor.init(session([player, teammate]));
+      processor.onFrame(frame(10));
+      expect(processor.snapshot().playerStrengthOfField).toBe(1446);
+
+      if (emitLifecycleEvent) {
+        processor.onLifecycle({ type: 'sessionNumChange' });
+      }
+      processor.onFrame(frame(11, 3));
+      expect(processor.snapshot().playerStrengthOfField).toBeUndefined();
+
+      processor.init(session([player, opponent]));
+      processor.onFrame(frame(12, 3));
+      expect(processor.snapshot().playerStrengthOfField).toBe(1790);
+    }
+  );
+
+  it('restores live field strength after replay without receiving new driver data', () => {
+    const processor = new SessionBarProcessor();
+    processor.init(session([player, teammate]));
+    processor.onFrame(frame(1));
+    processor.init(session([player]));
+    processor.onFrame(frame(2));
+
+    processor.onLifecycle({ type: 'enter', replay: true });
+    processor.onFrame(frame(3));
+    expect(processor.snapshot().playerStrengthOfField).toBeUndefined();
+
+    processor.onLifecycle({ type: 'enter', replay: false });
+    processor.onFrame(frame(4));
+    expect(processor.snapshot().playerStrengthOfField).toBe(1446);
+  });
+
   it('omits the value when no iRatings are available', () => {
     const processor = new SessionBarProcessor();
     processor.init(session([{ ...player, IRating: 0 }]));
