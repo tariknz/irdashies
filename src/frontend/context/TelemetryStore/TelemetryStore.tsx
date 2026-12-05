@@ -8,6 +8,16 @@ import {
   telemetryCompare,
 } from './telemetryCompare';
 
+type FullPrecisionInput =
+  | 'Throttle'
+  | 'Brake'
+  | 'Clutch'
+  | 'SteeringWheelAngle'
+  | 'FuelLevel'
+  | 'FuelLevelPct';
+
+type RoundedTelemetryKey = Exclude<keyof Telemetry, FullPrecisionInput>;
+
 interface TelemetryState {
   telemetry: Telemetry | null;
   setTelemetry: (telemetry: Telemetry | null) => void;
@@ -48,7 +58,10 @@ export const useTelemetryValue = <T extends number | boolean = number>(
  * @returns the first telemetry value
  */
 export const useTelemetryValues = <T extends number[] | boolean[] = number[]>(
-  key: keyof Telemetry
+  key: Exclude<
+    keyof Telemetry,
+    'CarIdxLapDistPct' | 'CarIdxEstTime' | 'CarIdxF2Time'
+  >
 ): T =>
   useStoreWithEqualityFn(
     useTelemetryStore,
@@ -63,7 +76,7 @@ export const useTelemetryValues = <T extends number[] | boolean[] = number[]>(
  * produce meaningful UI updates.
  */
 export const useTelemetryValuesRounded = (
-  key: keyof Telemetry,
+  key: RoundedTelemetryKey,
   precision: number
 ): number[] =>
   useStoreWithEqualityFn(
@@ -79,7 +92,7 @@ export const useTelemetryValuesRounded = (
  * sub-threshold changes don't produce meaningful UI updates.
  */
 export const useTelemetryValueRounded = (
-  key: keyof Telemetry,
+  key: RoundedTelemetryKey,
   precision: number
 ): number | undefined =>
   useStoreWithEqualityFn(
