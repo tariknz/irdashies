@@ -1,3 +1,4 @@
+import { classifySessionDrivers } from './classifySessionDrivers';
 import { nonnegativeCarReading, wheelCompoundsFor } from './carReadings';
 import { SessionResults, Driver, TrackLocation } from '@irdashies/types';
 import type { LmuDriverRating } from '@irdashies/types';
@@ -231,28 +232,19 @@ export const createDriverStandings = (
   numLapsToShow?: number,
   lapDeltasVsPlayer?: number[][] // NEW: Pre-calculated deltas from LapTimesStore
 ): Standings[] => {
-  const resultsPositions = Array.isArray(currentSession.resultsPositions)
-    ? currentSession.resultsPositions
-    : [];
-  const qualifyingResults = Array.isArray(session.qualifyingResults)
-    ? session.qualifyingResults
-    : [];
-  const results =
-    resultsPositions.length > 0 ? resultsPositions : qualifyingResults;
-
-  // O(1) carIdx -> Driver lookup; previously we did session.drivers.find() per
-  // result row, which is O(N) per call and O(N²) overall in driver count.
-  const driversByCarIdx = new Map<number, Driver>();
-  session.drivers?.forEach((d) => driversByCarIdx.set(d.CarIdx, d));
+  const classification = classifySessionDrivers(
+    currentSession,
+    session.drivers,
+    session.qualifyingResults,
+    session.excludedCarIdxs
+  );
 
   // Build a per-class fastest time map for qualifying/practice delta calculations.
   // resultsFastestLap is session-wide only (no class info), so we derive class
   // leaders from results + driver class info instead.
   const classFastestTimeMap = new Map<number, number>();
-  results.forEach((result) => {
-    if (result.FastestTime <= 0) return;
-    const driver = driversByCarIdx.get(result.CarIdx);
-    if (!driver) return;
+  classification.forEach(({ driver, result }) => {
+    if (!result || result.FastestTime <= 0) return;
     const classId = driver.CarClassID;
     const current = classFastestTimeMap.get(classId);
     if (current === undefined || result.FastestTime < current) {
@@ -261,10 +253,8 @@ export const createDriverStandings = (
   });
 
   const classFastestCarIdxMap = new Map<number, number>();
-  results.forEach((result) => {
-    if (result.FastestTime <= 0) return;
-    const driver = driversByCarIdx.get(result.CarIdx);
-    if (!driver) return;
+  classification.forEach(({ driver, result }) => {
+    if (!result || result.FastestTime <= 0) return;
     const classId = driver.CarClassID;
     const classBest = classFastestTimeMap.get(classId);
     if (result.FastestTime === classBest) {
@@ -274,173 +264,133 @@ export const createDriverStandings = (
     }
   });
 
-  const sortByCarNumber = (a: Driver, b: Driver) => {
-    const numA = parseInt(a.CarNumber, 10);
-    const numB = parseInt(b.CarNumber, 10);
-    if (isNaN(numA) && isNaN(numB))
-      return a.CarNumber.localeCompare(b.CarNumber);
-    if (isNaN(numA)) return 1;
-    if (isNaN(numB)) return -1;
-    return numA - numB;
-  };
+  return Array.from(
+    classification.values(),
+    ({ driver, result, position, classPosition }): Standings => {
+      if (result) {
+        const classLeaderFastestTime = classFastestTimeMap.get(
+          driver.CarClassID
+        );
+        const classFastestCarIdx = classFastestCarIdxMap.get(driver.CarClassID);
+        const isClassFastest = result.CarIdx === classFastestCarIdx;
 
-  const mapped = results
-    .map((result) => {
-      const driver = driversByCarIdx.get(result.CarIdx);
+        const bestLapTime = telemetry?.carIdxBestLapTime?.[result.CarIdx] ?? 0;
+        const computedBestTime =
+          bestLapTime > 1 ? bestLapTime : (result.FastestTime ?? -1);
 
-      if (!driver) return null;
+        const lastLapTime = telemetry?.carIdxLastLapTime?.[result.CarIdx] ?? 0;
+        const computedLastTime =
+          lastLapTime > 1 ? lastLapTime : (result.LastTime ?? -1);
 
-      const classLeaderFastestTime = classFastestTimeMap.get(driver.CarClassID);
-      const classFastestCarIdx = classFastestCarIdxMap.get(driver.CarClassID);
-      const isClassFastest = result.CarIdx === classFastestCarIdx;
-
-      const bestLapTime = telemetry?.carIdxBestLapTime?.[result.CarIdx] ?? 0;
-      const computedBestTime =
-        bestLapTime > 1 ? bestLapTime : (result.FastestTime ?? -1);
-
-      const lastLapTime = telemetry?.carIdxLastLapTime?.[result.CarIdx] ?? 0;
-      const computedLastTime =
-        lastLapTime > 1 ? lastLapTime : (result.LastTime ?? -1);
-
-      return {
-        carIdx: result.CarIdx,
-        position: result.Position,
-        classPosition: isFinite(result.ClassPosition)
-          ? result.ClassPosition + 1
-          : undefined,
-        delta: calculateDelta(
-          result.CarIdx,
-          result.FastestTime,
-          telemetry.carIdxF2TimeValue ?? [],
-          currentSession?.sessionType,
-          classLeaderFastestTime
-        ),
-        isPlayer: result.CarIdx === session.playerIdx,
-        driver: {
-          name: driver.UserName,
-          carNum: driver.CarNumber,
-          license: driver.LicString,
-          rating: driver.IRating,
-          flairId: driver.FlairID,
-          lmuRating: driver.LmuRating,
-          teamName: driver.TeamName,
-          isAI: driver.CarIsAIControlled,
-        },
-        fastestTime: computedBestTime,
-        hasFastestTime: isClassFastest,
-        lastTime: computedLastTime,
-        lastTimeState: getLastTimeState(
-          computedLastTime,
-          result.FastestTime,
-          isClassFastest
-        ),
-        onPitRoad: telemetry?.carIdxOnPitRoadValue?.[result.CarIdx] ?? false,
-        onTrack:
-          (telemetry?.carIdxTrackSurfaceValue?.[result.CarIdx] ??
-            TrackLocation.NotInWorld) > TrackLocation.NotInWorld,
-        tireCompound: telemetry?.carIdxTireCompoundValue?.[result.CarIdx] ?? 0,
-        wheelCompounds: wheelCompoundsFor(
-          telemetry?.carIdxWheelCompoundsValue,
-          result.CarIdx
-        ),
-        trackLimitsPoints: nonnegativeCarReading(
-          telemetry?.carIdxTrackLimitsPointsValue,
-          result.CarIdx
-        ),
-        energyRemaining: nonnegativeCarReading(
-          telemetry?.carIdxEnergyRemainingValue,
-          result.CarIdx
-        ),
-        penaltyKind: lmuPenaltyBadge(
-          telemetry?.carIdxPenaltyKindValue?.[result.CarIdx],
-          result.CarIdx === session?.ownCarIdx,
-          telemetry?.carIdxPenaltiesValue?.[result.CarIdx],
-          telemetry?.penaltySeconds
-        ),
-        penaltySeconds: telemetry?.carIdxPenaltySecondsValue?.[result.CarIdx],
-        finishState: lmuFinishStateFromCode(
-          telemetry?.carIdxFinishStatusValue?.[result.CarIdx]
-        ),
-        carClass: {
-          id: driver.CarClassID,
-          color: driver.CarClassColor,
-          name: driver.CarClassShortName,
-          relativeSpeed: driver.CarClassRelSpeed,
-          estLapTime: driver.CarClassEstLapTime,
-        },
-        radioActive: telemetry.radioTransmitCarIdx?.includes(result.CarIdx),
-        carId: driver.CarID,
-        lapTimeDeltas:
-          result.CarIdx === session.playerIdx
-            ? undefined // Don't show deltas for player (comparing to themselves)
-            : lapDeltasVsPlayer &&
-                lapDeltasVsPlayer[result.CarIdx] &&
-                lapDeltasVsPlayer[result.CarIdx].length > 0
-              ? lapDeltasVsPlayer[result.CarIdx].slice(
-                  -(numLapsToShow ?? lapDeltasVsPlayer[result.CarIdx].length)
-                ) // Use most recent laps
-              : undefined,
-        lastPitLap: lastPitLap[result.CarIdx] ?? undefined,
-        lastLap: lastLap[result.CarIdx] ?? undefined,
-        prevCarTrackSurface: prevCarTrackSurface[result.CarIdx] ?? undefined,
-        carTrackSurface:
-          telemetry?.carIdxTrackSurfaceValue?.[result.CarIdx] ?? undefined,
-        currentSessionType: currentSession.sessionType,
-        dnf: !!(
-          (telemetry?.carIdxSessionFlags?.[result.CarIdx] ?? 0) &
-          GlobalFlags.Disqualify
-        ),
-        pitRequested: lmuPitRequested(
-          telemetry?.carIdxPitStateValue?.[result.CarIdx]
-        ),
-        repair: !!(
-          (telemetry?.carIdxSessionFlags?.[result.CarIdx] ?? 0) &
-          GlobalFlags.Repair
-        ),
-        penalty: !!(
-          (telemetry?.carIdxSessionFlags?.[result.CarIdx] ?? 0) &
-          GlobalFlags.Black
-        ),
-        slowdown: !!(
-          (telemetry?.carIdxSessionFlags?.[result.CarIdx] ?? 0) &
-          GlobalFlags.Furled
-        ),
-        relativePct: 0,
-      };
-    })
-    .filter((s) => s !== null) as Standings[];
-
-  // In practice/warmup sessions, drivers only appear in resultsPositions once
-  // they complete a lap. Drivers yet to set a time won't be in results at all.
-  // Keep them visible at the bottom, sorted by car number.
-  const mappedCarIdxs = new Set(mapped.map((s) => s.carIdx));
-
-  const classPositionCounts = new Map<number, number>();
-  mapped.forEach((standing) => {
-    const classId = standing.carClass.id;
-    classPositionCounts.set(
-      classId,
-      (classPositionCounts.get(classId) ?? 0) + 1
-    );
-  });
-
-  const notYetInResults = (session.drivers ?? [])
-    .filter(
-      (driver) =>
-        !driver.CarIsPaceCar &&
-        !driver.IsSpectator &&
-        !mappedCarIdxs.has(driver.CarIdx) &&
-        !session.excludedCarIdxs?.has(driver.CarIdx)
-    )
-    .sort(sortByCarNumber)
-    .map((driver, index) => {
-      const classId = driver.CarClassID;
-      const classPosition = (classPositionCounts.get(classId) ?? 0) + 1;
-      classPositionCounts.set(classId, classPosition);
+        return {
+          carIdx: result.CarIdx,
+          position,
+          classPosition,
+          delta: calculateDelta(
+            result.CarIdx,
+            result.FastestTime,
+            telemetry.carIdxF2TimeValue ?? [],
+            currentSession?.sessionType,
+            classLeaderFastestTime
+          ),
+          isPlayer: result.CarIdx === session.playerIdx,
+          driver: {
+            name: driver.UserName,
+            carNum: driver.CarNumber,
+            license: driver.LicString,
+            rating: driver.IRating,
+            flairId: driver.FlairID,
+            lmuRating: driver.LmuRating,
+            teamName: driver.TeamName,
+            isAI: driver.CarIsAIControlled,
+          },
+          fastestTime: computedBestTime,
+          hasFastestTime: isClassFastest,
+          lastTime: computedLastTime,
+          lastTimeState: getLastTimeState(
+            computedLastTime,
+            result.FastestTime,
+            isClassFastest
+          ),
+          onPitRoad: telemetry?.carIdxOnPitRoadValue?.[result.CarIdx] ?? false,
+          onTrack:
+            (telemetry?.carIdxTrackSurfaceValue?.[result.CarIdx] ??
+              TrackLocation.NotInWorld) > TrackLocation.NotInWorld,
+          tireCompound:
+            telemetry?.carIdxTireCompoundValue?.[result.CarIdx] ?? 0,
+          wheelCompounds: wheelCompoundsFor(
+            telemetry?.carIdxWheelCompoundsValue,
+            result.CarIdx
+          ),
+          trackLimitsPoints: nonnegativeCarReading(
+            telemetry?.carIdxTrackLimitsPointsValue,
+            result.CarIdx
+          ),
+          energyRemaining: nonnegativeCarReading(
+            telemetry?.carIdxEnergyRemainingValue,
+            result.CarIdx
+          ),
+          penaltyKind: lmuPenaltyBadge(
+            telemetry?.carIdxPenaltyKindValue?.[result.CarIdx],
+            result.CarIdx === session?.ownCarIdx,
+            telemetry?.carIdxPenaltiesValue?.[result.CarIdx],
+            telemetry?.penaltySeconds
+          ),
+          penaltySeconds: telemetry?.carIdxPenaltySecondsValue?.[result.CarIdx],
+          finishState: lmuFinishStateFromCode(
+            telemetry?.carIdxFinishStatusValue?.[result.CarIdx]
+          ),
+          carClass: {
+            id: driver.CarClassID,
+            color: driver.CarClassColor,
+            name: driver.CarClassShortName,
+            relativeSpeed: driver.CarClassRelSpeed,
+            estLapTime: driver.CarClassEstLapTime,
+          },
+          radioActive: telemetry.radioTransmitCarIdx?.includes(result.CarIdx),
+          carId: driver.CarID,
+          lapTimeDeltas:
+            result.CarIdx === session.playerIdx
+              ? undefined // Don't show deltas for player (comparing to themselves)
+              : lapDeltasVsPlayer &&
+                  lapDeltasVsPlayer[result.CarIdx] &&
+                  lapDeltasVsPlayer[result.CarIdx].length > 0
+                ? lapDeltasVsPlayer[result.CarIdx].slice(
+                    -(numLapsToShow ?? lapDeltasVsPlayer[result.CarIdx].length)
+                  ) // Use most recent laps
+                : undefined,
+          lastPitLap: lastPitLap[result.CarIdx] ?? undefined,
+          lastLap: lastLap[result.CarIdx] ?? undefined,
+          prevCarTrackSurface: prevCarTrackSurface[result.CarIdx] ?? undefined,
+          carTrackSurface:
+            telemetry?.carIdxTrackSurfaceValue?.[result.CarIdx] ?? undefined,
+          currentSessionType: currentSession.sessionType,
+          dnf: !!(
+            (telemetry?.carIdxSessionFlags?.[result.CarIdx] ?? 0) &
+            GlobalFlags.Disqualify
+          ),
+          pitRequested: lmuPitRequested(
+            telemetry?.carIdxPitStateValue?.[result.CarIdx]
+          ),
+          repair: !!(
+            (telemetry?.carIdxSessionFlags?.[result.CarIdx] ?? 0) &
+            GlobalFlags.Repair
+          ),
+          penalty: !!(
+            (telemetry?.carIdxSessionFlags?.[result.CarIdx] ?? 0) &
+            GlobalFlags.Black
+          ),
+          slowdown: !!(
+            (telemetry?.carIdxSessionFlags?.[result.CarIdx] ?? 0) &
+            GlobalFlags.Furled
+          ),
+          relativePct: 0,
+        };
+      }
 
       return {
         carIdx: driver.CarIdx,
-        position: mapped.length + index + 1,
+        position,
         classPosition,
         isPlayer: driver.CarIdx === session.playerIdx,
         driver: {
@@ -509,9 +459,8 @@ export const createDriverStandings = (
         slowdown: false,
         relativePct: 0,
       };
-    });
-
-  return [...mapped, ...notYetInResults];
+    }
+  );
 };
 
 /**

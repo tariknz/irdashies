@@ -79,6 +79,43 @@ describe('createStandings', () => {
   const mockCurrentSession: SessionInfo =
     mockSessionData.SessionInfo.Sessions[0];
 
+  it('assigns unranked cars by number after the highest known class position', () => {
+    const baseDriver = mockSessionData.DriverInfo.Drivers[0];
+    const drivers = ['42', '7', '12', '3'].map((CarNumber, index) => ({
+      ...baseDriver,
+      CarIdx: index + 1,
+      CarNumber,
+    }));
+    const baseResult = mockCurrentSession.ResultsPositions?.[0];
+    if (!baseResult) throw new Error('Missing fixture result');
+    const results = [0, 1, 3, 2].map((CarIdx) => ({
+      ...baseResult,
+      CarIdx,
+      Position: CarIdx + 2,
+      ClassPosition: CarIdx < 2 ? CarIdx : -1,
+      LastTime: 100 + CarIdx,
+    }));
+    const standings = createDriverStandings(
+      { drivers },
+      {},
+      {
+        sessionType: 'Practice',
+        resultsPositions: results,
+      },
+      [],
+      [],
+      []
+    );
+    expect(
+      standings.map((s) => [s.carIdx, s.position, s.classPosition, s.lastTime])
+    ).toEqual([
+      [1, 3, 2, 101],
+      [4, 6, 3, -1],
+      [2, 4, 4, 102],
+      [3, 5, 5, 103],
+    ]);
+  });
+
   it('should create standings with correct data', () => {
     const standings = createStandings(
       mockSessionData,
