@@ -10,17 +10,49 @@ function structure(body) {
     .map((line) => line.replace(/^- \[[xX]\] /, '- [ ] '));
 }
 
-function hasDescription(section = '') {
+function skipLeadingComments(section = '') {
   let text = section.trimStart();
   while (text.startsWith('<!--')) {
     const end = text.indexOf('-->', 4);
-    if (end === -1) return false;
+    if (end === -1) return '';
     text = text.slice(end + 3).trimStart();
   }
-  return text.length > 0;
+  return text;
 }
 
-export function checkPullRequest(title, body, template) {
+function hasScreenshot(section) {
+  const firstLine = section.split(/\r?\n/, 1)[0];
+  const source =
+    /^!\[[^\]]*\]\((https:\/\/[^ )]+)\)\s*$/.exec(firstLine)?.[1] ??
+    /^<img\b[^>]*?\ssrc=["'](https:\/\/[^"']+)["'][^>]*\/?>\s*$/i.exec(
+      firstLine
+    )?.[1];
+  return /^https:\/\/(?:github\.com\/user-attachments\/assets\/[\w-]+|user-images\.githubusercontent\.com\/[\w./-]+)$/.test(
+    source ?? ''
+  );
+}
+
+function hasScreenshotEvidence(body) {
+  const sections =
+    /^### Before[ \t]*\r?$([\s\S]*?)^### After[ \t]*\r?$([\s\S]*?)^## Type of Change[ \t]*\r?$/m.exec(
+      body
+    );
+  if (!sections) return false;
+  const before = skipLeadingComments(sections[1]);
+  const after = skipLeadingComments(sections[2]);
+  if (!before && /^No visual change\.\s+\S/i.test(after)) return true;
+  return (
+    (hasScreenshot(before) || /^New UI\.\s*$/i.test(before)) &&
+    hasScreenshot(after)
+  );
+}
+
+export function checkPullRequest(
+  title,
+  body,
+  template,
+  { draft = false } = {}
+) {
   const errors = [];
   if (!conventionalTitle.test(title))
     errors.push('Use a conventional PR title.');
@@ -33,9 +65,13 @@ export function checkPullRequest(title, body, template) {
   const description = body
     .split(/^## Description\s*$/m)[1]
     ?.split(/^## Screenshots\s*$/m)[0];
-  if (!hasDescription(description)) {
+  if (!skipLeadingComments(description)) {
     errors.push('Describe the change in the Description section.');
   }
+  if (!draft && !hasScreenshotEvidence(body))
+    errors.push(
+      'Attach GitHub screenshots under Before and After. For new UI, enter "New UI." under Before. For nonvisual changes, leave Before empty and give the reason after "No visual change." under After.'
+    );
   const typeSection =
     /^## Type of Change[ \t]*\r?$([\s\S]*?)^## Checklist[ \t]*\r?$/m;
   const typeLabels = (markdown, pattern) =>
@@ -61,7 +97,9 @@ if (
     new URL('../.github/pull_request_template.md', import.meta.url),
     'utf8'
   );
-  const errors = checkPullRequest(pr.title, pr.body ?? '', template);
+  const errors = checkPullRequest(pr.title, pr.body ?? '', template, {
+    draft: pr.draft,
+  });
   if (errors.length) {
     process.stderr.write(errors.join('\n') + '\n');
     process.exitCode = 1;

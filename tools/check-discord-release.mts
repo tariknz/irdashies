@@ -19,7 +19,7 @@ export function checkDiscordRelease(text: string, tag: string): string[] {
       )
     ) {
       inCredits = true;
-    } else if (/^#{1,6}\s/.test(firstLine)) {
+    } else if (/^(?:#{1,6}\s|\*\*[^*]+\*\*:?\s*$)/.test(firstLine)) {
       inCredits = false;
     }
     if (
