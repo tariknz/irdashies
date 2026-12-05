@@ -216,6 +216,7 @@ export const createProcessorDefinitions = ({
   }),
   defineProcessor({
     channel: 'lap-trace.session-best',
+    processWhileHidden: true,
     metricsPrefix: 'sessionBestLap',
     create: ({ aggregateReplay }) =>
       new SessionBestLapProcessor({

@@ -56,6 +56,21 @@ describe('processor registry', () => {
     }
   });
 
+  it('keeps recording the session best while Lap Trace is hidden', () => {
+    const definitions = createProcessorDefinitions({
+      referenceLapPersistence: {
+        load: () => null,
+        save: () => undefined,
+      },
+    });
+    const sessionBest = definitions.find(
+      ({ channel }) => channel === 'lap-trace.session-best'
+    );
+
+    expect(sessionBest?.processWhileHidden).toBe(true);
+    expect(sessionBest?.processWhileUnsubscribed).toBeFalsy();
+  });
+
   it('retains race-long state when the last subscriber switches profile', () => {
     const definitions = createProcessorDefinitions({
       referenceLapPersistence: {
