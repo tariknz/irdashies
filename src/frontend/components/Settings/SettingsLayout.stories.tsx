@@ -384,6 +384,13 @@ export const LapTraceLayout: Story = {
   },
 };
 
+export const LapTraceHelp: Story = {
+  args: {
+    initialPath: '/settings/laptrace',
+    initialTab: { key: 'lapTraceTab', value: 'help' },
+  },
+};
+
 export const LapTraceSessionBestReset: Story = {
   args: {
     initialPath: '/settings/laptrace',

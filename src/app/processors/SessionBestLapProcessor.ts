@@ -331,7 +331,7 @@ export class SessionBestLapProcessor implements TelemetryProcessor<
     if (best && best.lapTimeSec <= lapTimeSec) return;
     this.scaleToThrottleCeiling(carIdx, samples);
     if (carIdx !== this.playerCarIdx) {
-      dropBrakeNoise(samples.brake, samples.length);
+      dropBrakeNoise(samples.brake, samples.timeSec, samples.length);
       removeShiftThrottleSpikes(
         samples.throttle,
         samples.brake,

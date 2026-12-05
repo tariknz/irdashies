@@ -5,10 +5,31 @@ const SHIFT_JUMP = 0.1;
 const SHIFT_RETURN = 0.05;
 const BRAKE_ON = 0.05;
 const BRAKE_NOISE = 0.025;
+const BRAKE_STEP_MAX_SEC = 0.1;
 
-export const dropBrakeNoise = (brake: Float32Array, length: number): void => {
-  for (let i = 0; i < length; i++) {
-    if (brake[i] < BRAKE_NOISE) brake[i] = 0;
+const isBrakeStep = (value: number) => value > 0 && value < BRAKE_NOISE;
+
+export const dropBrakeNoise = (
+  brake: Float32Array,
+  timeSec: Float32Array,
+  length: number
+): void => {
+  let start = 0;
+  while (start < length) {
+    if (!isBrakeStep(brake[start])) {
+      start += 1;
+      continue;
+    }
+    let end = start + 1;
+    while (end < length && isBrakeStep(brake[end])) end += 1;
+    const touchesPress =
+      (start > 0 && brake[start - 1] >= BRAKE_NOISE) ||
+      (end < length && brake[end] >= BRAKE_NOISE);
+    const lastedSec = timeSec[Math.min(end, length - 1)] - timeSec[start];
+    if (!touchesPress || lastedSec > BRAKE_STEP_MAX_SEC) {
+      brake.fill(0, start, end);
+    }
+    start = end;
   }
 };
 

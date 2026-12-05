@@ -91,9 +91,44 @@ describe('removeShiftThrottleSpikes', () => {
 });
 
 describe('dropBrakeNoise', () => {
-  it('clears brake readings below one quantisation step', () => {
-    const brake = values(0, 0.0159, 0.02, 0.032, 0.5);
-    dropBrakeNoise(brake, brake.length);
-    expect(rounded(brake)).toEqual([0, 0, 0, 0.032, 0.5]);
+  const STEP = 1 / 63;
+  const every = (seconds: number, length: number) =>
+    Float32Array.from({ length }, (_, i) => i * seconds);
+  const filtered = (...items: number[]) => {
+    const brake = values(...items);
+    dropBrakeNoise(brake, every(0.016, brake.length), brake.length);
+    return rounded(brake);
+  };
+
+  it('clears a single step that comes and goes without a press', () => {
+    expect(filtered(0, 0, STEP, STEP, 0, 0)).toEqual([0, 0, 0, 0, 0, 0]);
+  });
+
+  it('keeps a single step that leads into a press', () => {
+    expect(filtered(0, 0, STEP, STEP, 0.095, 0.24)).toEqual([
+      0, 0, 0.016, 0.016, 0.095, 0.24,
+    ]);
+  });
+
+  it('keeps a single step at the end of a release', () => {
+    expect(filtered(0.3, 0.12, 0.048, STEP, STEP, 0)).toEqual([
+      0.3, 0.12, 0.048, 0.016, 0.016, 0,
+    ]);
+  });
+
+  it('clears a foot resting on one step for longer than 100 ms before a press', () => {
+    const brake = values(0, ...new Array(10).fill(STEP), 0.095, 0.24);
+    dropBrakeNoise(brake, every(0.016, brake.length), brake.length);
+    expect(rounded(brake)).toEqual([0, ...new Array(10).fill(0), 0.095, 0.24]);
+  });
+
+  it('clears a single step cut off by the start or end of the lap', () => {
+    expect(filtered(STEP, STEP, 0, 0.5, 0, STEP)).toEqual([0, 0, 0, 0.5, 0, 0]);
+  });
+
+  it('leaves real pressure alone', () => {
+    expect(filtered(0, 0.032, 0.5, 0.032, 0)).toEqual([
+      0, 0.032, 0.5, 0.032, 0,
+    ]);
   });
 });
