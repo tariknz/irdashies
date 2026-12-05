@@ -10,6 +10,24 @@ const valid = template
     '## Description\n\nPreserve the latest saved laps.'
   );
 describe('PR format', () => {
+  it('accepts inline references to the template headings', () => {
+    const body = valid.replace(
+      'Preserve the latest saved laps.',
+      'Validate the ## Type of Change and ## Checklist sections.'
+    );
+    expect(
+      checkPullRequest('fix: preserve saved laps', body, template)
+    ).toEqual([]);
+  });
+  it('requires a checked type from the template', () => {
+    const body = valid.replace(
+      '- [x] Bug fix',
+      '- [x] Ran tests\n- [ ] Bug fix'
+    );
+    expect(
+      checkPullRequest('fix: preserve saved laps', body, template)
+    ).toEqual(['Select the applicable type of change.']);
+  });
   it('allows details in the description and unchecked manual validation', () => {
     expect(
       checkPullRequest(
