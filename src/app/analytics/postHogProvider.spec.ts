@@ -12,10 +12,11 @@ vi.mock('../logger', () => ({ default: { warn: vi.fn() } }));
 
 import { PostHogProvider } from '../analytics';
 
+const eventUuid = 'a1111111-1111-4111-8111-111111111111';
 const event: EventMessage = {
   distinctId: 'test-installation',
   event: 'pit_lane_calibration',
-  uuid: 'a1111111-1111-4111-8111-111111111111',
+  uuid: eventUuid,
   timestamp: new Date('2026-01-01T00:00:00.000Z'),
   properties: { data_hash: 'a'.repeat(64), track_count: 0, tracks: {} },
 };
@@ -23,7 +24,9 @@ const clients: PostHog[] = [];
 const makeClient = (options: Partial<PostHogOptions> = {}) => {
   const fetch = vi
     .fn<NonNullable<PostHogOptions['fetch']>>()
-    .mockResolvedValue(new Response('{"status":"Ok"}', { status: 200 }));
+    .mockImplementation(async () =>
+      Response.json({ results: { [eventUuid]: { result: 'ok' } } })
+    );
   const client = new PostHog('test-key', {
     host: 'https://posthog.invalid',
     fetch,
@@ -76,11 +79,38 @@ describe('PostHogProvider acknowledged delivery (real SDK, mocked HTTP)', () => 
     expect(fetch).toHaveBeenCalledOnce();
   });
 
+  it('rejects when a successful HTTP response reports the event was dropped', async () => {
+    const { provider, fetch } = makeClient();
+    fetch.mockResolvedValue(
+      Response.json({ results: { [eventUuid]: { result: 'drop' } } })
+    );
+    await expect(provider.captureConfirmed(event)).rejects.toThrow(
+      'not acknowledged'
+    );
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
   it('rejects actual SDK network failures', async () => {
     const { provider, fetch } = makeClient();
     fetch.mockRejectedValue(new Error('Network unavailable'));
     await expect(provider.captureConfirmed(event)).rejects.toBeDefined();
     expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it('confirms a retry when the server accepts one queued copy of the event', async () => {
+    const { provider, fetch } = makeClient();
+    fetch.mockRejectedValueOnce(new Error('Network unavailable'));
+    await expect(provider.captureConfirmed(event)).rejects.toThrow(
+      'not acknowledged'
+    );
+
+    fetch.mockResolvedValueOnce(
+      Response.json({
+        results: { [eventUuid]: { result: 'ok', duplicates_dropped: 1 } },
+      })
+    );
+    await expect(provider.captureConfirmed(event)).resolves.toBeUndefined();
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it('rejects when the SDK is disabled', async () => {
@@ -101,7 +131,7 @@ describe('PostHogProvider acknowledged delivery (real SDK, mocked HTTP)', () => 
   });
 
   it('rejects a dropped event rather than acknowledging an empty successful flush', async () => {
-    const { provider, fetch } = makeClient({ before_send: () => null });
+    const { provider, fetch } = makeClient({ beforeSend: () => null });
     await expect(provider.captureConfirmed(event)).rejects.toThrow(
       'not acknowledged'
     );

@@ -1,4 +1,4 @@
-import { PostHog } from 'posthog-node';
+import { CaptureError, PostHog } from 'posthog-node';
 import type { EventMessage, IdentifyMessage } from 'posthog-node';
 import { app, screen } from 'electron';
 import { physicalScreenSize } from './analytics/screenResolution';
@@ -79,14 +79,13 @@ export class PostHogProvider implements AnalyticsProvider {
   }
 
   async captureConfirmed(event: EventMessage): Promise<void> {
-    if (!event.uuid || this.posthog.isDisabled || this.posthog.optedOut) {
+    const { uuid } = event;
+    if (!uuid || this.posthog.isDisabled || this.posthog.optedOut) {
       throw new Error('Analytics event cannot be delivered');
     }
     let confirmed = false;
-    // captureImmediate swallows HTTP failures in the installed SDK. Public
-    // flush reports successful messages; require our UUID, not just an empty
-    // queue or a resolved promise, before recording a delivery checkpoint.
-    const unsubscribe = this.posthog.on('flush', (messages: unknown) => {
+    let failed = false;
+    const unsubscribeFlush = this.posthog.on('flush', (messages: unknown) => {
       if (
         Array.isArray(messages) &&
         messages.some(
@@ -94,18 +93,33 @@ export class PostHogProvider implements AnalyticsProvider {
             typeof message === 'object' &&
             message !== null &&
             'uuid' in message &&
-            message.uuid === event.uuid
+            message.uuid === uuid
         )
       ) {
         confirmed = true;
       }
     });
+    const unsubscribeError = this.posthog.on('error', (error: unknown) => {
+      if (
+        error instanceof CaptureError &&
+        (error.drops.some(
+          (drop) =>
+            drop.uuid === uuid && drop.details !== 'duplicate_event_uuid'
+        ) ||
+          error.retryExhausted.includes(uuid))
+      ) {
+        failed = true;
+      }
+    });
     try {
       this.posthog.capture(event);
       await this.posthog.flush();
-      if (!confirmed) throw new Error('Analytics event was not acknowledged');
+      if (!confirmed || failed) {
+        throw new Error('Analytics event was not acknowledged');
+      }
     } finally {
-      unsubscribe();
+      unsubscribeFlush();
+      unsubscribeError();
     }
   }
 
@@ -170,7 +184,7 @@ export class Analytics {
       host: 'https://eu.i.posthog.com',
       disableGeoip: false,
       enableExceptionAutocapture: true,
-      before_send: (event) =>
+      beforeSend: (event) =>
         withSimulatorOnException(event, this.connectedSimulator),
     });
 
