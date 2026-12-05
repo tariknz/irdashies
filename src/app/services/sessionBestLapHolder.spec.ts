@@ -179,6 +179,31 @@ describe('SessionBestLapHolder', () => {
       expect(holder.offer('a', lap(81))).toBe(true);
     });
 
+    it('does not bring a lap back when a later reset has already deleted it', async () => {
+      const store = persistence(null);
+      let failFirst: (error: Error) => void = () => undefined;
+      store.remove
+        .mockImplementationOnce(
+          () =>
+            new Promise<void>((_resolve, reject) => {
+              failFirst = reject;
+            })
+        )
+        .mockResolvedValueOnce(undefined);
+      const holder = new SessionBestLapHolder(store);
+      holder.enterSession(key('a'));
+      await Promise.resolve();
+      holder.offer('a', lap(80));
+
+      const first = holder.reset();
+      holder.offer('a', lap(79));
+      expect(await holder.reset()).toBe(true);
+      failFirst(new Error('disk'));
+
+      await expect(first).rejects.toThrow('disk');
+      expect(holder.current()).toBeNull();
+    });
+
     it('keeps the lap and reports the failure when deleting it from disk fails', async () => {
       const store = persistence(null);
       store.remove.mockRejectedValue(new Error('disk'));

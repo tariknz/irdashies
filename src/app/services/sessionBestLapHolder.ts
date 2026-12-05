@@ -11,6 +11,7 @@ export class SessionBestLapHolder {
   private lap: SessionBestLap | null = null;
   private changes = 0;
   private loads = 0;
+  private resets = 0;
 
   constructor(private readonly persistence?: SessionBestLapPersistence) {}
 
@@ -54,13 +55,19 @@ export class SessionBestLapHolder {
     const key = this.key;
     if (!key) return false;
     this.loads += 1;
+    const reset = ++this.resets;
     const lap = this.lap;
     this.lap = null;
     if (lap) this.changes += 1;
     try {
       await this.persistence?.remove(key.trackId, key.carRef);
     } catch (error) {
-      if (lap && this.key === key && this.lap === null) {
+      if (
+        lap &&
+        this.resets === reset &&
+        this.key === key &&
+        this.lap === null
+      ) {
         this.lap = lap;
         this.changes += 1;
       }
