@@ -55,6 +55,12 @@ jobs:
           node-version: '26'
           cache: 'npm'
 
+      - name: Test native telemetry reads with sanitizers
+        if: matrix.check.name == 'Lint'
+        run: |
+          clang++ -std=c++17 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-omit-frame-pointer src/app/irsdk/native/tests/irsdk_capture_test.cpp -o "$RUNNER_TEMP/irsdk_capture_test"
+          UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/irsdk_capture_test"
+
       - name: Cache node_modules and native builds
         uses: actions/cache@v5
         id: cache-deps

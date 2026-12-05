@@ -31,6 +31,18 @@ const DEMO_BRANCH_NAMES =
 const DEMO_BRANCH_MESSAGE =
   'Widgets must not branch on demo mode. Put widget-specific demo data in widgetDemo.ts: see docs/DEMO_DATA.md.';
 
+const serverImportPatterns = [
+  {
+    group: [
+      '**/frontend/**',
+      '@irdashies/frontend/*',
+      '@irdashies/utils/*',
+      '@irdashies/context',
+    ],
+    message: 'Use the main-process bridge or shared types.',
+  },
+];
+
 export default defineConfig([
   {
     ignores: [
@@ -179,22 +191,73 @@ export default defineConfig([
       'no-restricted-imports': [
         'error',
         {
+          patterns: serverImportPatterns,
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/app/storage/**/*.ts'],
+    ignores: ['**/*.spec.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
           patterns: [
+            ...serverImportPatterns,
             {
-              group: ['**/frontend/**', '../frontend/**', '../../frontend/**'],
-              message:
-                'App code cannot import from frontend/. Use IPC bridges and import types from @irdashies/types instead.',
-            },
-            {
-              group: [
-                '@irdashies/frontend/*',
-                '@irdashies/utils/*',
-                '@irdashies/context',
-              ],
-              message:
-                'App code cannot import frontend aliases. Use IPC bridges and import types from @irdashies/types instead.',
+              group: ['**/bridge/**', '**/processors/**'],
+              message: 'Inject storage dependencies from the calling layer.',
             },
           ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/app/processors/**/*Processor.ts'],
+    rules: {
+      'no-restricted-imports': 'off',
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...serverImportPatterns,
+            {
+              group: [
+                'fs',
+                'fs/**',
+                'node:fs',
+                'node:fs/**',
+                'http',
+                'https',
+                'node:http',
+                'node:https',
+                '**/storage/**',
+              ],
+              allowTypeImports: true,
+              message: 'Inject processor I/O through the constructor.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/app/**/*.ts'],
+    ignores: ['**/*.spec.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'Property[key.name=/^(nodeIntegration)$/][value.value=true], Property[key.name=/^(contextIsolation|webSecurity|sandbox)$/][value.value=false]',
+          message: 'Keep renderer isolation enabled.',
+        },
+        {
+          selector:
+            'MemberExpression[object.name=logger][computed=true]:not([property.type=Literal]):not([property.type=ConditionalExpression][property.consequent.type=Literal][property.alternate.type=Literal])',
+          message: 'Dispatch to a known log level.',
         },
       ],
     },
