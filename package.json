@@ -10,6 +10,7 @@
   "main": ".vite/build/main.cjs",
   "scripts": {
     "start": "electron-forge start --enable-logging",
+    "release-notes:check-discord": "tsx tools/check-discord-release.ts",
     "release-notes:preview": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/preview-release-notes.mjs",
     "generate-assets": "npx tsx ./tools/index.ts",
     "generate-track-json": "npx tsx ./tools/generate-track-json.ts",
@@ -36,7 +37,7 @@
     "make:zip": "electron-forge make --targets=@electron-forge/maker-zip",
     "publish:ci": "electron-forge publish",
     "publish": "npx env-cmd electron-forge publish",
-    "lint": "tsc --project ./tsconfig.json --noEmit && eslint . --max-warnings 0",
+    "lint": "tsc --project ./tsconfig.json --noEmit && eslint . --max-warnings 0 && node --test tools/architecture-lint.node-test.mjs",
     "site": "vite --config site/vite.config.mts site",
     "site:build": "vite build --config site/vite.config.mts site",
     "storybook": "storybook dev -p 6006",

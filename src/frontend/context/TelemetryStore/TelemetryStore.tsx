@@ -45,7 +45,7 @@ export const useTelemetry = <T extends number[] | boolean[] = number[]>(
  * @returns the first telemetry value
  */
 export const useTelemetryValue = <T extends number | boolean = number>(
-  key: keyof Telemetry
+  key: Exclude<keyof Telemetry, 'LapDistPct' | 'SessionTime'>
 ): T | undefined =>
   useStore(
     useTelemetryStore,
