@@ -24,12 +24,19 @@ describe('Discord release announcement', () => {
     'Thanks to Mika and maintainer tarik.',
     'Contributors\n- @tariknz',
     '## Contributors\n\n- Mika\n\n- @tariknz',
+    '**Contributors**\n\n- Mika\n\n- @tariknz',
   ])('rejects self-credit in %s', (credits) => {
     expect(check(credits + '\n\n' + url)).toContain(
       'Omit the maintainer from contributor credits.'
     );
   });
   it('checks the Discord limit and final release link', () => {
+    expect(
+      check(
+        '**Contributors**\n\n- Mika\n\n**Fixes**\n\nReported by tarik.\n\n' +
+          url
+      )
+    ).toEqual([]);
     expect(check('x'.repeat(1999 - url.length) + '\n' + url)).toEqual([]);
     expect(check('x'.repeat(2000 - url.length) + '\n' + url)).toHaveLength(1);
     expect(check('https://example.org/?next=' + url)).toHaveLength(1);

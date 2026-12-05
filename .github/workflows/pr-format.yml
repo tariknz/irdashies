@@ -2,7 +2,7 @@ name: Pull request format
 
 on:
   pull_request:
-    types: [opened, reopened, edited, synchronize, ready_for_review]
+    types: [opened, reopened, edited, synchronize, ready_for_review, converted_to_draft]
 
 permissions:
   contents: read

@@ -3,13 +3,56 @@ import { describe, it, expect } from 'vitest';
 import { checkPullRequest } from './check-pr.mjs';
 
 const template = readFileSync('.github/pull_request_template.md', 'utf8');
-const valid = template
+const filled = template
   .replace('- [ ] Bug fix', '- [x] Bug fix')
   .replace(
     '## Description',
     '## Description\n\nPreserve the latest saved laps.'
   );
+const screenshots = (before: string, after: string) =>
+  filled
+    .replace('### After', before + '\n\n### After')
+    .replace('## Type of Change', after + '\n\n## Type of Change');
+const valid = screenshots(
+  '',
+  'No visual change. Only the storage writer changed.'
+);
+const attachment =
+  'https://github.com/user-attachments/assets/12345678-abcd-4321-bbbb-123456789abc';
+const beforeImage = '![Before](' + attachment + ')';
+const afterImage = '<img width="480" src="' + attachment + '" alt="After" />';
 describe('PR format', () => {
+  it.each([
+    [beforeImage, afterImage, true],
+    ['New UI.', afterImage, true],
+    ['', 'No visual change. Only tests changed.', true],
+    ['', 'No visual change.', false],
+    ['', afterImage, false],
+    [beforeImage, 'Looks correct.', false],
+    ['![Before](./before.png)', afterImage, false],
+    ['New UI.', '<!-- ' + afterImage + ' -->', false],
+  ] as const)(
+    'checks published screenshot evidence %#',
+    (before, after, accepted) => {
+      expect(
+        checkPullRequest(
+          'fix: preserve saved laps',
+          screenshots(before, after),
+          template
+        )
+      ).toHaveLength(accepted ? 0 : 1);
+    }
+  );
+  it('permits pending screenshot uploads while a PR is a draft', () => {
+    expect(
+      checkPullRequest('fix: preserve saved laps', filled, template, {
+        draft: true,
+      })
+    ).toEqual([]);
+    expect(
+      checkPullRequest('fix: preserve saved laps', filled, template)
+    ).toHaveLength(1);
+  });
   it('accepts inline references to the template headings', () => {
     const body = valid.replace(
       'Preserve the latest saved laps.',
@@ -40,7 +83,7 @@ describe('PR format', () => {
   it('requires a conventional title, template sections and a selected type', () => {
     expect(
       checkPullRequest('update', template.replace('### Before', ''), template)
-    ).toHaveLength(4);
+    ).toHaveLength(5);
   });
   it.each([
     ['<!-- first -->\n<!-- second\nline -->', false],
