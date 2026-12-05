@@ -3,7 +3,7 @@ import type { Driver, SessionResults } from '@irdashies/types';
 interface ClassifiedDriver {
   driver: Driver;
   result?: SessionResults;
-  classPosition?: number;
+  classPosition: number;
 }
 
 const sortByCarNumber = (a: Driver, b: Driver) => {
@@ -32,20 +32,20 @@ export const classifySessionDrivers = (
     drivers.map((driver) => [driver.CarIdx, driver])
   );
   const classification = new Map<number, ClassifiedDriver>();
-  const classCounts = new Map<number, number>();
+  const lastClassPosition = new Map<number, number>();
+  const unrankedResults = new Map<number, SessionResults>();
   for (const result of results) {
     const driver = driversByCarIdx.get(result.CarIdx);
     if (!driver) continue;
-    classification.set(driver.CarIdx, {
-      driver,
-      result,
-      classPosition: isFinite(result.ClassPosition)
-        ? result.ClassPosition + 1
-        : undefined,
-    });
-    classCounts.set(
+    if (!Number.isInteger(result.ClassPosition) || result.ClassPosition < 0) {
+      unrankedResults.set(driver.CarIdx, result);
+      continue;
+    }
+    const classPosition = result.ClassPosition + 1;
+    classification.set(driver.CarIdx, { driver, result, classPosition });
+    lastClassPosition.set(
       driver.CarClassID,
-      (classCounts.get(driver.CarClassID) ?? 0) + 1
+      Math.max(lastClassPosition.get(driver.CarClassID) ?? 0, classPosition)
     );
   }
 
@@ -59,9 +59,13 @@ export const classifySessionDrivers = (
     )
     .sort(sortByCarNumber);
   for (const driver of unclassified) {
-    const classPosition = (classCounts.get(driver.CarClassID) ?? 0) + 1;
-    classCounts.set(driver.CarClassID, classPosition);
-    classification.set(driver.CarIdx, { driver, classPosition });
+    const classPosition = (lastClassPosition.get(driver.CarClassID) ?? 0) + 1;
+    lastClassPosition.set(driver.CarClassID, classPosition);
+    classification.set(driver.CarIdx, {
+      driver,
+      result: unrankedResults.get(driver.CarIdx),
+      classPosition,
+    });
   }
   return classification;
 };

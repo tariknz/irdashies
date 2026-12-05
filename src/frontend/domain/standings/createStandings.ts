@@ -235,7 +235,9 @@ export const createDriverStandings = (
   const classification = classifySessionDrivers(
     session.drivers,
     currentSession.resultsPositions,
-    session.qualifyingResults,
+    currentSession.sessionType === 'Race'
+      ? session.qualifyingResults
+      : undefined,
     session.excludedCarIdxs
   );
 

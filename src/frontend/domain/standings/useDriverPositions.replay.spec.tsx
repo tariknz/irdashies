@@ -17,30 +17,33 @@ import type { Standings } from './createStandings';
 
 const fixture = roadAmerica as unknown as ReplayFixture;
 
-it.each([28, 30])(
-  'shows a spectated practice car at P30 with %i timed drivers',
+it.each([0, 28, 30])(
+  'shows a spectated practice car at P30 with %i timed drivers in class',
   (timedDrivers) => {
-    const drivers = fixture.drivers.slice(0, 30).map((driver, index) => ({
+    const drivers = fixture.drivers.slice(0, 31).map((driver, index) => ({
       ...driver,
       CarIdx: index,
       CarNumber: String(index + 1),
-      CarClassID: 1,
+      CarClassID: index === 0 ? 2 : 1,
     }));
     const harness = mountFixture(
       {
         ...fixture,
         driverInfo: { DriverCarIdx: '0', PaceCarIdx: '-1' },
         drivers: [...drivers].reverse(),
+        qualifying: [
+          { CarIdx: 30, Position: 1, ClassPosition: 0, FastestTime: 99 },
+        ],
         sessions: [
           {
             SessionNum: 0,
             SessionType: 'Practice',
             ResultsPositions: drivers
-              .slice(0, timedDrivers)
+              .slice(0, timedDrivers === 0 ? 0 : timedDrivers + 1)
               .map((driver, index) => ({
                 CarIdx: driver.CarIdx,
                 Position: index + 1,
-                ClassPosition: index,
+                ClassPosition: Math.max(0, index - 1),
                 FastestTime: 100 + index,
               })),
           },
@@ -49,10 +52,12 @@ it.each([28, 30])(
           {
             ...fixture.frames[0],
             SessionNum: 0,
-            CamCarIdx: 29,
+            CamCarIdx: 30,
             CarIdxPosition: drivers.map((_, i) => i + 1),
-            CarIdxClassPosition: drivers.map((_, i) => (i === 29 ? 1 : i + 1)),
-            CarIdxLapDistPct: drivers.map((_, i) => i / 30),
+            CarIdxClassPosition: drivers.map((_, i) =>
+              i === 30 ? 1 : Math.max(1, i)
+            ),
+            CarIdxLapDistPct: drivers.map((_, i) => i / 31),
             CarIdxTrackSurface: drivers.map(() => 3),
           },
         ],
@@ -79,7 +84,12 @@ it.each([28, 30])(
       }),
       { wrapper: harness.wrapper }
     );
-    const expected = { carIdx: 29, classPosition: 30, isPlayer: true };
+    const expected = {
+      carIdx: 30,
+      position: 31,
+      classPosition: 30,
+      isPlayer: true,
+    };
     expect(
       result.current.standings
         .flatMap(([, rows]) => rows)
