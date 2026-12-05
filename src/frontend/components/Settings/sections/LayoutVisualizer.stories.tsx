@@ -37,3 +37,49 @@ export const InputLayout: Story = {
     );
   },
 };
+export const ResizableGroups: Story = {
+  render: () => {
+    const [tree, setTree] = useState<LayoutNode>({
+      id: 'input-root',
+      type: 'split',
+      direction: 'row',
+      children: [
+        {
+          id: 'input-box-trace',
+          type: 'box',
+          direction: 'col',
+          widgets: ['trace'],
+          weight: 4,
+        },
+        {
+          id: 'input-box-bar',
+          type: 'box',
+          direction: 'col',
+          widgets: ['bar'],
+          weight: 1,
+        },
+        {
+          id: 'input-box-gear',
+          type: 'box',
+          direction: 'col',
+          widgets: ['gear'],
+          weight: 1,
+        },
+      ],
+    });
+    return (
+      <LayoutVisualizer
+        tree={tree}
+        onChange={setTree}
+        resizable
+        availableWidgets={[
+          { id: 'trace', label: 'Trace' },
+          { id: 'bar', label: 'Bar' },
+          { id: 'gear', label: 'Gear' },
+          { id: 'abs', label: 'ABS' },
+          { id: 'steer', label: 'Steer' },
+        ]}
+      />
+    );
+  },
+};

@@ -233,6 +233,7 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                         tree={currentTree}
                         onChange={handleTreeUpdate}
                         availableWidgets={INPUT_ELEMENTS}
+                        resizable
                       />
                     )}
 
