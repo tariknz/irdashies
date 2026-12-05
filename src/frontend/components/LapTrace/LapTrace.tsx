@@ -1,4 +1,5 @@
 import { useEffect, useMemo, type ReactNode } from 'react';
+import { TrophyIcon } from '@phosphor-icons/react';
 import type { LapTraceConfig } from '@irdashies/types';
 import {
   DEFAULT_AUDIO_OUTPUT_DEVICE_ID,
@@ -74,6 +75,40 @@ const RecordingProgress = () => {
   );
 };
 
+const SessionBestNoticeBanner = () => {
+  const notice = useLapTraceStore((s) => s.sessionBestNotice);
+  if (!notice) return null;
+  return (
+    <span
+      className="ml-auto flex min-w-0 items-center gap-1 text-[10px] text-emerald-300"
+      title={`New best lap captured by ${notice.driverName}`}
+    >
+      <TrophyIcon size={10} weight="fill" className="flex-none" />
+      <span className="truncate">
+        New best lap captured by {notice.driverName}
+      </span>
+    </span>
+  );
+};
+
+const PendingSessionBest = () => {
+  const lapTimeSec = useLapTraceStore((s) =>
+    s.pendingReference?.source.kind === 'session'
+      ? s.pendingReference.lapTimeSec
+      : null
+  );
+  if (lapTimeSec === null || !(lapTimeSec > 0)) return null;
+  const text = `New session best: ${formatTime(lapTimeSec)} (waiting for next lap)`;
+  return (
+    <span
+      className="min-w-0 truncate text-[10px] text-sky-300 tabular-nums"
+      title={text}
+    >
+      {text}
+    </span>
+  );
+};
+
 /**
  * Plots a saved reference lap's inputs against position on track, in a window
  * that slides with the car. The reference is drawn pastel, as a washed-out
@@ -104,6 +139,10 @@ export const LapTrace = (props: LapTraceProps) => {
   const isSessionVisible = useSessionVisibility(config.sessionVisibility);
 
   const referenceLap = useLapTraceStore((s) => s.referenceLap);
+  const referenceLabel =
+    referenceLap?.source.kind === 'session' && referenceLap.source.driver
+      ? `${referenceLap.source.label} · ${referenceLap.source.driver}`
+      : referenceLap?.source.label;
 
   useEffect(() => {
     if (!isDemoMode) return;
@@ -270,15 +309,17 @@ export const LapTrace = (props: LapTraceProps) => {
             width so lap time stays readable. */}
         <span
           className="text-slate-400 uppercase tracking-wide max-w-[65%] truncate text-[9px]"
-          title={referenceLap?.source.label ?? undefined}
+          title={referenceLabel ?? undefined}
         >
-          {referenceLap?.source.label ?? 'Lap Trace'}
+          {referenceLabel ?? 'Lap Trace'}
         </span>
         {referenceLap && referenceLap.lapTimeSec > 0 && (
           <span className="text-amber-300 font-semibold tabular-nums">
             {formatTime(referenceLap.lapTimeSec)}
           </span>
         )}
+        <PendingSessionBest />
+        <SessionBestNoticeBanner />
       </div>
 
       {referenceLap ? (

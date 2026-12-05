@@ -29,8 +29,8 @@ export const LAP_TRACE_SCHEMA_VERSION = 2;
  */
 export const MAX_LAP_SAMPLES = 80_000;
 
-/** Where a stored lap came from. Only 'best' is populated today. */
-export type LapTraceSource = 'best' | 'manual' | 'garage61';
+/** Where a reference lap came from. */
+export type LapTraceSource = 'best' | 'manual' | 'garage61' | 'session';
 
 /**
  * Why the lap currently being driven can no longer become the reference.
@@ -336,6 +336,37 @@ export interface IbtImportResult {
   samples: IbtLapSamples;
 }
 
+export interface SessionBestLap {
+  carIdx: number;
+  driverName: string;
+  carName: string;
+  lapTimeSec: number;
+  trackId: number;
+  trackConfigName: string;
+  carPath: string;
+  trackLengthM: number;
+  samples: LapTraceSamples;
+  recordedAt: number;
+  restored?: boolean;
+}
+
+export interface SessionBestKey {
+  id: string;
+  trackId: number;
+  carRef: string;
+}
+
+export interface SessionBestLapSnapshot {
+  version: number;
+  best: {
+    carIdx: number;
+    driverName: string;
+    lapTimeSec: number;
+    restored: boolean;
+  } | null;
+  watchedCarIdxs: number[];
+}
+
 /**
  * The current session's track/car and whether a personal best is stored for
  * it — resolved in the main process (the only place that knows the live
@@ -346,6 +377,8 @@ export interface LapTraceBestInfo {
   trackName: string;
   carName: string;
   hasBest: boolean;
+  hasSessionBest: boolean;
+  sessionBestKey: string | null;
 }
 
 /**
@@ -440,4 +473,7 @@ export interface LapTraceBridge {
 
   /** Current, or most recently driven, session identity for Garage 61 search. */
   getGarage61SearchInfo: () => Promise<Garage61SearchInfo | null>;
+
+  getSessionBestLap: () => Promise<LapTraceRecord | null>;
+  clearSessionBest: (keyId: string) => Promise<boolean>;
 }

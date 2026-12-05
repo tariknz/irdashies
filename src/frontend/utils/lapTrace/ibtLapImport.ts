@@ -1,7 +1,10 @@
 import { importedLapSlots } from './importedLapSlots';
 import type { IbtImportResult, LapTraceRecord } from '@irdashies/types';
 import { LAP_TRACE_SCHEMA_VERSION } from '@irdashies/types';
-import { SampleBuffer, normalisePct } from './lapSamples';
+import {
+  SampleBuffer,
+  normalisePct,
+} from '@irdashies/shared/lapTrace/lapSamples';
 
 /**
  * Converts the fastest-lap samples returned by the main-process .ibt parser

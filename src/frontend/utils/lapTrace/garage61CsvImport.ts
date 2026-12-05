@@ -2,7 +2,10 @@ import { importedLapSlots } from './importedLapSlots';
 import { csvParseRows } from 'd3-dsv';
 import type { LapTraceRecord } from '@irdashies/types';
 import { LAP_TRACE_SCHEMA_VERSION } from '@irdashies/types';
-import { SampleBuffer, normalisePct } from './lapSamples';
+import {
+  SampleBuffer,
+  normalisePct,
+} from '@irdashies/shared/lapTrace/lapSamples';
 
 /**
  * Converts a Garage 61 CSV lap export into a LapTraceRecord.

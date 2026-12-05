@@ -171,6 +171,50 @@ export const LapTraceHelp = () => (
       </Note>
     </SettingsSection>
 
+    <SettingsSection title="Brake point precision">
+      <Note>
+        A brake point is placed where the pedal passes 1%. The exact spot is
+        worked out between two telemetry samples, so it is finer than the gap
+        between samples, which is about 0.9 m at 200 km/h.
+      </Note>
+
+      <ul className="space-y-1.5 text-sm text-slate-400">
+        <li>
+          <span className="text-slate-300">
+            Your own lap, iRacing: within 0.6 m.
+          </span>
+        </li>
+        <li>
+          <span className="text-slate-300">
+            Your own lap, Le Mans Ultimate: within 1.2 m.
+          </span>{' '}
+          LMU publishes a car&apos;s position only five times a second, so the
+          positions in between are worked out from its speed.
+        </li>
+        <li>
+          <span className="text-slate-300">
+            Session best by another driver, Le Mans Ultimate: within 2.5 m, and
+            on average about 1 m late.
+          </span>{' '}
+          Their pedals reach irDashies over the network, about 40 times a second
+          and in steps of 1.6%, so the very start of a press can fall between
+          two updates.
+        </li>
+      </ul>
+
+      <Note>
+        These hold for 95% of brake points. A brake-point delta compares two
+        laps, so against your own best it is good to about 0.5 m in iRacing and
+        1.2 m in LMU, and against another driver&apos;s session best to about
+        2.5 m.
+      </Note>
+
+      <Note>
+        On another driver&apos;s lap, a single 1.6% step that is not part of a
+        press, or a foot resting on the pedal, is not counted as braking.
+      </Note>
+    </SettingsSection>
+
     <SettingsSection title="Limitations">
       <Topic title="Corner names come from bundled track data">
         <Note>

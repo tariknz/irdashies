@@ -39,6 +39,8 @@ const mockBridge = {
   }),
   getCurrentBestLapInfo: vi.fn().mockResolvedValue(null),
   getGarage61SearchInfo: vi.fn().mockResolvedValue(null),
+  getSessionBestLap: vi.fn().mockResolvedValue(null),
+  clearSessionBest: vi.fn().mockResolvedValue(false),
 };
 
 type ChannelCallback = (payload: unknown) => void;
@@ -122,6 +124,116 @@ describe('useLapTraceRecorder', () => {
     delete window.lapTraceBridge;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     delete (window as any).channelBridge;
+  });
+
+  it('subscribes to the session best only while it is the chosen source', () => {
+    const subscribe = window.channelBridge?.subscribe as ReturnType<
+      typeof vi.fn
+    >;
+    const subscribedTo = () =>
+      subscribe.mock.calls.map(([channel]) => channel as string);
+
+    const view = renderHook(({ source }) => useLapTraceRecorder(source), {
+      initialProps: { source: 'best' as 'best' | 'session' },
+    });
+    expect(subscribedTo()).not.toContain('lap-trace.session-best');
+
+    view.rerender({ source: 'session' });
+    expect(subscribedTo()).toContain('lap-trace.session-best');
+  });
+
+  it('hands session-best changes to the store, announcing only new captures after the first', () => {
+    const callbacks: Record<string, ChannelCallback> = {};
+    window.channelBridge = {
+      subscribe: vi.fn((channel: string, callback: ChannelCallback) => {
+        callbacks[channel] = callback;
+        return () => undefined;
+      }),
+    } as unknown as ChannelBridge;
+    const receive = vi
+      .spyOn(useLapTraceStore.getState(), 'receiveSessionBest')
+      .mockResolvedValue(undefined);
+    renderHook(() => useLapTraceRecorder('session'));
+
+    const publish = (lapTimeSec: number, restored = false) =>
+      callbacks['lap-trace.session-best']?.({
+        version: lapTimeSec,
+        best: { carIdx: 3, driverName: 'Alice', lapTimeSec, restored },
+        watchedCarIdxs: [1, 3],
+      });
+    const publishNotStarted = () =>
+      callbacks['lap-trace.session-best']?.({
+        version: 0,
+        best: null,
+        watchedCarIdxs: [],
+      });
+    publishNotStarted();
+    publish(80);
+    publishNotStarted();
+    publish(80);
+    publish(79);
+    publish(78, true);
+
+    const best = (lapTimeSec: number, restored = false) => ({
+      carIdx: 3,
+      driverName: 'Alice',
+      lapTimeSec,
+      restored,
+    });
+    expect(
+      receive.mock.calls.map(([, received, announce]) => [received, announce])
+    ).toEqual([
+      [best(80), false],
+      [best(80), true],
+      [best(79), true],
+      [best(78, true), false],
+    ]);
+    receive.mockRestore();
+  });
+
+  it('tells the store when the new session best is the driver own lap', () => {
+    const callbacks: Record<string, ChannelCallback> = {};
+    window.channelBridge = {
+      subscribe: vi.fn((channel: string, callback: ChannelCallback) => {
+        callbacks[channel] = callback;
+        return () => undefined;
+      }),
+    } as unknown as ChannelBridge;
+    const receive = vi
+      .spyOn(useLapTraceStore.getState(), 'receiveSessionBest')
+      .mockResolvedValue(undefined);
+    renderHook(() => useLapTraceRecorder('session'));
+    setSession();
+
+    const publish = (carIdx: number, lapTimeSec: number, restored = false) =>
+      callbacks['lap-trace.session-best']?.({
+        version: lapTimeSec,
+        best: { carIdx, driverName: 'Driver', lapTimeSec, restored },
+        watchedCarIdxs: [1, 3],
+      });
+    publish(3, 80);
+    publish(1, 79);
+    publish(1, 78, true);
+
+    expect(receive.mock.calls.map(([, , , ownLap]) => ownLap)).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    receive.mockRestore();
+  });
+
+  it('leaves the session best alone where no lap-trace bridge can fetch it', () => {
+    delete window.lapTraceBridge;
+    const subscribe = window.channelBridge?.subscribe as ReturnType<
+      typeof vi.fn
+    >;
+
+    renderHook(() => useLapTraceRecorder('session'));
+
+    expect(subscribe.mock.calls.map(([channel]) => channel)).not.toContain(
+      'lap-trace.session-best'
+    );
   });
 
   it('initializes with the track length parsed to metres', () => {

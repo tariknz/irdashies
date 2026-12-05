@@ -1471,3 +1471,56 @@ describe('mapLmuTelemetry per-car speed', () => {
     expect(mapLmuTelemetry(fixture()).LmuCarIdxSpeed).toBeUndefined();
   });
 });
+
+describe('mapLmuTelemetry per-car inputs', () => {
+  const withInputs = () => ({
+    ...fixture(),
+    vehElapsedTime: Float64Array.from([100.5, 101.25, 99]),
+    vehUnfilteredThrottle: Float64Array.from([1, 0.25, 0.5]),
+    vehUnfilteredBrake: Float64Array.from([0, 0.75, 0.5]),
+    vehGear: Int32Array.from([5, 2, -1]),
+    vehAbsActive: Uint8Array.from([0, 1, 1]),
+    vehLapInvalidated: Uint8Array.from([0, 1, 0]),
+    vehCountLapFlag: Uint8Array.from([2, 2, 1]),
+    vehTelemetryAvailable: Uint8Array.from([1, 1, 0]),
+  });
+
+  it("packs each car's clock, pedals and ABS, with -1 where it reported no telemetry", () => {
+    expect(mapLmuTelemetry(withInputs()).LmuCarIdxInputs?.value).toEqual([
+      100.5, 1, 0, 0, 101.25, 0.25, 0.75, 1, -1, -1, -1, 0,
+    ]);
+  });
+
+  it('reuses two arrays for the inputs instead of allocating each poll', () => {
+    const at = (elapsed: number) =>
+      mapLmuTelemetry({
+        ...withInputs(),
+        vehElapsedTime: Float64Array.from([elapsed, 101.25, 99]),
+      }).LmuCarIdxInputs;
+
+    const first = at(200);
+    expect(at(200)).toBe(first);
+    const second = at(201);
+    expect(second).not.toBe(first);
+    expect(second?.value[0]).toBe(201);
+    const third = at(202);
+    expect(third).toBe(first);
+    expect(third?.value[0]).toBe(202);
+    expect(at(203)?.value).toBe(second?.value);
+  });
+
+  it("publishes each car's gear, lap-void flag and count-lap flag", () => {
+    const t = mapLmuTelemetry(withInputs());
+    expect(t.CarIdxGear?.value).toEqual([5, 2, -1]);
+    expect(t.LmuCarIdxLapInvalidated?.value).toEqual([0, 1, 0]);
+    expect(t.LmuCarIdxCountLapFlag?.value).toEqual([2, 2, 1]);
+  });
+
+  it('leaves the channels absent, and gears empty, without per-car inputs', () => {
+    const t = mapLmuTelemetry(fixture());
+    expect(t.LmuCarIdxInputs).toBeUndefined();
+    expect(t.LmuCarIdxLapInvalidated).toBeUndefined();
+    expect(t.LmuCarIdxCountLapFlag).toBeUndefined();
+    expect(t.CarIdxGear?.value).toEqual([]);
+  });
+});

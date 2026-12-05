@@ -14,7 +14,7 @@ import {
   resetPedalEventTracker,
   signedLapDelta,
 } from './pedalEvents';
-import { SampleBuffer } from './lapSamples';
+import { SampleBuffer } from '@irdashies/shared/lapTrace/lapSamples';
 
 describe('interpolateCrossingM', () => {
   it('lands halfway when the signal crosses halfway between samples', () => {

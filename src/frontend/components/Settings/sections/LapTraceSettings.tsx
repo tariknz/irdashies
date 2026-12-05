@@ -217,6 +217,10 @@ export const LapTraceSettings = () => {
   const [ibtStatus, setIbtStatus] = useState<IbtStatus>(null);
   const [ibtImporting, setIbtImporting] = useState(false);
   const [confirmingResetBest, setConfirmingResetBest] = useState(false);
+  const [confirmingResetSession, setConfirmingResetSession] = useState(false);
+  const [resetSessionError, setResetSessionError] = useState<string | null>(
+    null
+  );
   const [bestLapInfo, setBestLapInfo] = useState<LapTraceBestInfo | null>(null);
   // Null until a session names a track and car that both appear in the
   // bundled id table; the link falls back to the unfiltered search until then.
@@ -406,6 +410,34 @@ export const LapTraceSettings = () => {
     setBestLapInfo((info) => (info ? { ...info, hasBest: false } : info));
   };
 
+  const handleResetSessionBest = async () => {
+    setConfirmingResetSession(false);
+    const keyId = bestLapInfo?.sessionBestKey;
+    const bridge = window.lapTraceBridge;
+    if (!keyId || !bridge?.clearSessionBest) return;
+    try {
+      const cleared = await bridge.clearSessionBest(keyId);
+      if (!cleared) {
+        const info = await bridge.getCurrentBestLapInfo().catch(() => null);
+        setBestLapInfo(info);
+        setResetSessionError(
+          info?.sessionBestKey === keyId && !info.hasSessionBest
+            ? null
+            : 'Nothing was deleted. Check the track and car above and try again.'
+        );
+        return;
+      }
+      setResetSessionError(null);
+      setBestLapInfo((info) =>
+        info?.sessionBestKey === keyId
+          ? { ...info, hasSessionBest: false }
+          : info
+      );
+    } catch {
+      setResetSessionError('Could not delete the session best.');
+    }
+  };
+
   if (!currentDashboard) return <>Loading...</>;
 
   return (
@@ -513,6 +545,60 @@ export const LapTraceSettings = () => {
               {activeTab === 'trace' && (
                 <SettingsSection title="Reference Lap">
                   <SettingProp path="referenceSource" />
+                  {settings.config.referenceSource === 'session' && (
+                    <>
+                      <SettingProp path="sessionBestMaxDrivers" />
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm text-slate-500">
+                          {!bestLapInfo
+                            ? 'Start driving to manage the session best for the current track and car.'
+                            : !bestLapInfo.hasSessionBest
+                              ? `No session best stored for ${bestLapInfo.trackName} — ${bestLapInfo.carName}.`
+                              : confirmingResetSession
+                                ? `Delete the session best for ${bestLapInfo.trackName} — ${bestLapInfo.carName}? This cannot be undone.`
+                                : 'Reset the session best for the track and car you are driving now. The next clean lap by a driver in your car becomes the new one.'}
+                        </p>
+                        <div className="flex items-center gap-2 flex-none">
+                          {confirmingResetSession &&
+                          bestLapInfo?.hasSessionBest ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => void handleResetSessionBest()}
+                                className="text-xs text-red-400 hover:text-red-300 underline underline-offset-2 transition-colors cursor-pointer"
+                              >
+                                Delete
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmingResetSession(false)}
+                                className="text-xs text-slate-400 hover:text-white transition-colors cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={!bestLapInfo?.hasSessionBest}
+                              onClick={() => {
+                                setResetSessionError(null);
+                                setConfirmingResetSession(true);
+                              }}
+                              className="text-xs text-slate-300 hover:text-white hover:bg-settings-hover rounded px-2 py-1 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-slate-300"
+                            >
+                              Reset session best
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      {resetSessionError && (
+                        <p role="alert" className="text-xs text-red-400">
+                          {resetSessionError}
+                        </p>
+                      )}
+                    </>
+                  )}
 
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-sm text-slate-500">

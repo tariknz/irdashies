@@ -1,6 +1,6 @@
 import type { LapTraceSource } from '@irdashies/types';
 
-export type ImportedLapSource = Exclude<LapTraceSource, 'best'>;
+export type ImportedLapSource = Exclude<LapTraceSource, 'best' | 'session'>;
 
 /**
  * An imported lap is stored globally rather than under the track and car it

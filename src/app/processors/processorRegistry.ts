@@ -12,6 +12,11 @@ import { FuelProjectionProcessor } from './FuelProjectionProcessor';
 import { LapLogProcessor } from './LapLogProcessor';
 import { LapTimesProcessor } from './LapTimesProcessor';
 import { LapTraceSampleProcessor } from './LapTraceSampleProcessor';
+import {
+  SessionBestLapProcessor,
+  type SessionBestLapStore,
+} from './SessionBestLapProcessor';
+import { SessionBestLapHolder } from '../services/sessionBestLapHolder';
 import type {
   AnyProcessorDefinition,
   ProcessorMetrics,
@@ -47,6 +52,10 @@ interface ProcessorRegistryOptions {
   radarTuning?: () => RadarProcessorTuning;
   /** The player's own pole side per track; the table's without. */
   radarPoleSides?: PoleSideSettings;
+  sessionBest?: {
+    store: SessionBestLapStore;
+    maxDrivers: () => number;
+  };
   /** The race plan in use and its history; without it there is no plan. */
   racePlan?: {
     getPlan: () => RacePlanSelection | null;
@@ -89,6 +98,7 @@ export const createProcessorDefinitions = ({
   radarTuning,
   radarPoleSides,
   racePlan,
+  sessionBest,
 }: ProcessorRegistryOptions): readonly AnyProcessorDefinition[] => [
   defineProcessor({
     channel: 'blind-spot.snapshot',
@@ -203,6 +213,19 @@ export const createProcessorDefinitions = ({
     channel: 'lap-trace.sample',
     metricsPrefix: 'lapTraceSample',
     create: () => new LapTraceSampleProcessor(),
+  }),
+  defineProcessor({
+    channel: 'lap-trace.session-best',
+    processWhileHidden: true,
+    metricsPrefix: 'sessionBestLap',
+    create: ({ aggregateReplay }) =>
+      new SessionBestLapProcessor({
+        store:
+          sessionBest && !aggregateReplay
+            ? sessionBest.store
+            : new SessionBestLapHolder(),
+        maxDrivers: sessionBest?.maxDrivers,
+      }),
   }),
   defineProcessor({
     channel: 'lap-log.snapshot',

@@ -12,6 +12,7 @@ import type {
   AppUpdateStatus,
   DashboardBridge,
   DriverTagSettings,
+  LapTraceBridge,
   PitLaneBridge,
   IrSdkBridge,
   ReleaseNotesBridge,
@@ -381,6 +382,74 @@ export const LapTraceLayout: Story = {
     initialPath: '/settings/laptrace',
     initialTab: { key: 'lapTraceTab', value: 'layout' },
   },
+};
+
+export const LapTraceHelp: Story = {
+  args: {
+    initialPath: '/settings/laptrace',
+    initialTab: { key: 'lapTraceTab', value: 'help' },
+  },
+};
+
+export const LapTraceSessionBestReset: Story = {
+  args: {
+    initialPath: '/settings/laptrace',
+    initialTab: { key: 'lapTraceTab', value: 'trace' },
+  },
+  beforeEach: () => {
+    const previous = window.lapTraceBridge;
+    let hasSessionBest = true;
+    window.lapTraceBridge = {
+      getCurrentBestLapInfo: async () => ({
+        trackName: 'Imola',
+        carName: 'Ferrari 296 LMGT3',
+        hasBest: true,
+        hasSessionBest,
+        sessionBestKey: '1:model:Ferrari 296 LMGT3@',
+      }),
+      getGarage61SearchInfo: async () => null,
+      getLapTrace: async () => null,
+      clearSessionBest: async () => {
+        const had = hasSessionBest;
+        hasSessionBest = false;
+        return had;
+      },
+    } as unknown as LapTraceBridge;
+    return () => {
+      window.lapTraceBridge = previous;
+    };
+  },
+  decorators: [
+    (Story) => (
+      <DashboardProvider
+        bridge={{
+          ...settingsPreviewBridge,
+          dashboardUpdated: (callback) =>
+            settingsPreviewBridge.dashboardUpdated((dashboard, profileId) =>
+              callback(
+                {
+                  ...dashboard,
+                  widgets: dashboard.widgets.map((widget) =>
+                    widget.id === 'laptrace'
+                      ? {
+                          ...widget,
+                          config: {
+                            ...widget.config,
+                            referenceSource: 'session',
+                          },
+                        }
+                      : widget
+                  ),
+                },
+                profileId
+              )
+            ),
+        }}
+      >
+        <Story />
+      </DashboardProvider>
+    ),
+  ],
 };
 
 export const StandingsDockedScale: Story = {

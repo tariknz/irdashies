@@ -37,6 +37,8 @@ const seedReference = () => {
     trackLengthM: record.trackLengthM,
     referenceLap: hydrateLapTrace(record),
     referenceError: null,
+    pendingReference: null,
+    sessionBestNotice: null,
   });
 };
 
@@ -47,6 +49,8 @@ const seedGarage61Reference = () => {
   useLapTraceStore.setState({
     referenceLap: hydrateLapTrace(result.record),
     referenceError: null,
+    pendingReference: null,
+    sessionBestNotice: null,
   });
 };
 
@@ -57,6 +61,8 @@ const clearReference = (referenceError: string | null = null) => {
     trackLengthM: record.trackLengthM,
     referenceLap: null,
     referenceError,
+    pendingReference: null,
+    sessionBestNotice: null,
   });
 };
 
@@ -638,6 +644,73 @@ export const SourceComingSoon: Story = {
   loaders: [
     async () => (
       clearReference('Importing a saved .ibt lap is not available yet'),
+      {}
+    ),
+  ],
+};
+
+const seedSessionBest = () => {
+  const record = makeSyntheticLapTrace({ trackLengthM: TRACK_LENGTH_M });
+  useLapTraceStore.setState({
+    trackId: record.trackId,
+    trackConfigName: record.trackConfigName,
+    carPath: record.carPath,
+    trackLengthM: record.trackLengthM,
+    referenceLap: hydrateLapTrace({
+      ...record,
+      source: {
+        kind: 'session',
+        label: 'Session Best',
+        importedAt: 0,
+        driver: 'Alice Martin',
+      },
+    }),
+    referenceError: null,
+    pendingReference: null,
+    sessionBestNotice: {
+      driverName: 'Alice Martin',
+      lapTimeSec: record.lapTimeSec,
+      serial: 1,
+    },
+  });
+};
+
+/**
+ * LMU's session best by another driver in the same car, just captured: the
+ * header names whose lap it is, and the notice shows for a few seconds.
+ */
+export const SessionBest: Story = {
+  args: { carDistanceMOverride: 650, referenceSource: 'session' },
+  loaders: [async () => (seedSessionBest(), {})],
+};
+
+export const SessionBestPending: Story = {
+  args: { carDistanceMOverride: 650, referenceSource: 'session' },
+  loaders: [
+    async () => {
+      seedSessionBest();
+      const { referenceLap } = useLapTraceStore.getState();
+      if (referenceLap) {
+        useLapTraceStore.setState({
+          sessionBestNotice: null,
+          pendingReference: {
+            ...referenceLap,
+            lapTimeSec: referenceLap.lapTimeSec - 1.25,
+          },
+        });
+      }
+      return {};
+    },
+  ],
+};
+
+/** The session best chosen before anyone in the car has set a clean lap. */
+export const SessionBestWaiting: Story = {
+  args: { referenceSource: 'session' },
+  loaders: [
+    async () => (
+      clearReference('Waiting for a clean lap by a driver in your car'),
+      useLapTraceStore.setState({ sessionBestNotice: null }),
       {}
     ),
   ],

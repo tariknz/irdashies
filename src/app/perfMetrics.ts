@@ -93,6 +93,7 @@ const PROCESSOR_CHANNELS: Readonly<Record<string, string>> = {
   lapLogProcessing: 'lap-log.snapshot',
   lapTimesProcessing: 'lap-times.snapshot',
   lapTraceSampleProcessing: 'lap-trace.sample',
+  sessionBestLapProcessing: 'lap-trace.session-best',
   radarProcessing: 'radar.snapshot',
   radioProcessing: 'radio.snapshot',
   referenceLapProcessing: 'reference-laps.snapshot',
@@ -545,8 +546,7 @@ export class TelemetryPerfMetrics {
         const cpuPercent = metric.cpu.percentCPUUsage;
         const memoryMB = metric.memory.workingSetSize / 1024;
         const bytes = privateBytes[index];
-        const privateMemoryMB =
-          bytes === undefined ? undefined : bytes / 1024;
+        const privateMemoryMB = bytes === undefined ? undefined : bytes / 1024;
 
         totalCpu += cpuPercent;
         totalMemory += memoryMB;

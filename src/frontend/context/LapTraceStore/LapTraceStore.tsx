@@ -9,6 +9,7 @@ import type {
   LapTraceRecord,
   LapTraceSampleSnapshot,
   LapTraceSource,
+  SessionBestLapSnapshot,
   LapTraceView,
 } from '@irdashies/types';
 import { LAP_TRACE_SCHEMA_VERSION } from '@irdashies/types';
@@ -17,7 +18,15 @@ import {
   SampleBuffer,
   normalisePct,
   scaleDistances,
-} from '@irdashies/utils/lapTrace/lapSamples';
+} from '@irdashies/shared/lapTrace/lapSamples';
+import {
+  type LapRecorderOptions,
+  type PendingLap,
+  type RecorderLap,
+  createLapRecorderStep,
+  createRecorderLap,
+  recordLapFrame,
+} from '@irdashies/shared/lapTrace/lapRecorderCore';
 import { MAX_METERS_BEHIND } from '@irdashies/utils/lapTrace/lapTraceWindow';
 import { hydrateLapTrace } from '@irdashies/utils/lapTrace/hydrateLapTrace';
 import {
@@ -28,7 +37,6 @@ import {
 } from '@irdashies/utils/lapTrace/pedalEvents';
 import { parseGarage61Csv } from '@irdashies/utils/lapTrace/garage61CsvImport';
 import { ibtSamplesToLapTrace } from '@irdashies/utils/lapTrace/ibtLapImport';
-import { detectPositionJump } from '@irdashies/utils/lapTrace/positionJump';
 
 declare global {
   interface Window {
@@ -40,14 +48,29 @@ declare global {
  * Records the player's inputs sample by sample and holds the saved reference
  * lap the widget plots against.
  *
- * MEMORY CAP (R3.2): exactly two laps are ever resident — the one being driven
- * and the reference. The active lap's SampleBuffer grows by doubling up to
+ * MEMORY CAP (R3.2): at most three laps are ever resident — the one being
+ * driven, the reference and, with the session-best source, the next reference
+ * waiting to be swapped in. The active lap's SampleBuffer grows by doubling up to
  * MAX_LAP_SAMPLES during the first lap on a track and is then reset in place
  * at every lap boundary, so a session of any length allocates no more than its
  * first lap did. The only per-lap allocation happens when a lap is promoted to
  * a new personal best, at which point its samples are copied out so the active
  * buffer can keep being reused.
  */
+
+export const SESSION_BEST_WAITING_MESSAGE =
+  'Waiting for a clean lap by a driver in your car';
+
+export const SESSION_BEST_NEEDS_APP_MESSAGE =
+  'The session best is only shown in the desktop overlay';
+
+export const SESSION_BEST_NOTICE_MS = 4000;
+
+export interface SessionBestNotice {
+  driverName: string;
+  lapTimeSec: number;
+  serial: number;
+}
 
 /**
  * Shown in a renderer with no lap-trace bridge behind it — the OBS/browser
@@ -71,18 +94,6 @@ const unwrapIpcError = (error: unknown, fallback: string): string => {
   return (unwrapped?.[1] ?? error.message).trim() || fallback;
 };
 
-/** Lap-complete detection window, matching ReferenceLapStore. */
-const LAP_END_PCT = 0.95;
-const LAP_START_PCT = 0.05;
-
-/**
- * How far the car travels between `set({ activeLap })` notifications. The
- * plot reads the buffer directly from its frame loop and needs none; this is
- * for React consumers (recording progress, the corner panel), which must not
- * re-render at telemetry rate.
- */
-const NOTIFY_INTERVAL_M = 5;
-
 /**
  * How much of a finished lap is carried past the start/finish line for the
  * plot to draw behind the car. The widest window the settings allow, so the
@@ -97,120 +108,13 @@ const GHOST_CARRYOVER_M = MAX_METERS_BEHIND;
  */
 const CARRY_OVER_CAPACITY = 1024;
 
-export interface ActiveLap {
-  /** Every accepted frame of this lap, in order. */
-  samples: SampleBuffer;
-  /**
-   * The tail of the lap before this one, carried across the start/finish line
-   * so the plot can draw the driver's own trace behind the car just after a
-   * crossing. Empty on the first lap of a session, and after anything that
-   * breaks the line's continuity (a reset to the pits, a tow, a replay
-   * scrub) — the road behind the line was not driven into it in those cases.
-   */
+export interface ActiveLap extends RecorderLap {
   carryOver: SampleBuffer;
   /** Pedal application points, kept in step with `samples`. */
   events: PedalEventTracker;
-
-  startTime: number;
-  /** SessionTime of the lap's first sample; `samples.timeSec` is relative to it. */
-  firstSampleTime: number;
-  lastTrackedPct: number;
-  /**
-   * SessionTime of the last frame recorded, or -1 before the first. Paired
-   * with `lastTrackedPct` to tell driving from a teleport: a move is only a
-   * jump relative to the time it had to happen in.
-   */
-  lastTrackedTime: number;
-  isCleanLap: boolean;
-  /**
-   * Why this lap stopped being a candidate, or null while it still is. Always
-   * the mirror of `isCleanLap` — one is never set without the other — and
-   * always the *first* cause recorded for the lap (see `invalidate`).
-   *
-   * Exists to be shown: the widget reports it while no reference lap is
-   * stored, so a progress bar does not keep filling for a lap that was
-   * written off at turn 2.
-   */
-  invalidReason: LapInvalidReason | null;
-  /**
-   * PlayerCarMyIncidentCount as it stood when this lap began. Compared against
-   * the live count every frame — a rise means this lap picked up an incident
-   * (off track, contact, etc.) and can never be promoted, however fast.
-   */
-  incidentCountAtStart: number;
-  /**
-   * LapLastLapTime as it stood on the last frame before LAP_END_PCT: what the
-   * official time was showing while this lap was being driven, which a
-   * crossing compares against to recognise the lap's own time.
-   *
-   * Not the frame before the crossing. The finished lap's time can arrive
-   * before the crossing frame -- iRacing can publish it in that very frame,
-   * and on LMU the lap counter, and the time with it, flips a couple of
-   * metres before the distance the recorder follows reaches the line -- and
-   * any baseline taken after it would make the lap wait for a change that only
-   * the next lap's time can supply. By 95% of the lap the previous lap's time,
-   * however late, has long arrived.
-   *
-   * Frame memory, not lap state: left alone by `resetActiveLap`.
-   */
-  lastLapTimeOnLap: number;
-  /** LapCompleted as it stood on the previous frame. */
-  prevLapCompleted: number;
-  /**
-   * The sim's lap-void flag as it stood on the previous frame. Frame memory
-   * like the two above, and for a related reason: the flag is acted on when it
-   * comes on, not for as long as it stays on. Nothing says LMU clears it on
-   * the very frame the line is crossed, and a flag still showing the lap just
-   * finished would otherwise write off the clean lap that follows.
-   */
-  prevSimLapInvalidated: boolean;
-  /**
-   * Running speed range for this lap. Tracked incrementally so the plot has a
-   * stable vertical scale before any reference lap exists, without rescanning
-   * every sample each frame.
-   */
-  speedMinMs: number;
-  speedMaxMs: number;
-
-  /** Distance at the last subscriber notification. */
-  lastNotifiedM: number;
-  /**
-   * Bumps on every lap reset, so a frame loop holding the (reused) buffer can
-   * tell "new lap" from "more samples of the same lap".
-   */
-  lapSerial: number;
 }
 
-interface PendingBest {
-  /** Samples already copied out of the active lap; lapTimeSec is a placeholder
-   *  until the official LapLastLapTime arrives. */
-  record: LapTraceRecord;
-  /** LapLastLapTime as seen at the crossing — still the *previous* lap's time.
-   *  The official time for this lap is the next value that differs from it. */
-  lastLapTimeAtBoundary: number;
-  /**
-   * PlayerCarMyIncidentCount as seen at the crossing. An incident picked up in
-   * the last instants before the line can be reported a tick or two late —
-   * after this lap was already snapshotted as clean and the next one started
-   * — so finalisation re-checks the count against this baseline rather than
-   * trusting isCleanLap alone.
-   */
-  incidentCountAtBoundary: number;
-  /**
-   * Set when the sim's void flag comes on after the crossing, before the lap
-   * is finalised. The same late-report allowance as the incident count: the
-   * flag can describe the lap just finished a tick or two after the line, so
-   * a pending lap is not promoted past it.
-   */
-  simInvalidatedLate: boolean;
-  /**
-   * LapCompleted as seen at the crossing, which is this lap's identity. The
-   * counter can lag the line by a tick, so the lap that just finished is
-   * either this number or one more; anything beyond that means a further lap
-   * has completed and LapLastLapTime no longer describes the pending one.
-   */
-  lapCompletedAtBoundary: number;
-}
+type PendingBest = PendingLap<LapTraceRecord>;
 
 export interface LapTraceState {
   trackId: number | null;
@@ -252,6 +156,16 @@ export interface LapTraceState {
    * telemetry precision rather than the coarse sessionTime delta. Not rendered.
    */
   pendingBest: PendingBest | null;
+
+  pendingReference: LapTraceView | null;
+  sessionBestNotice: SessionBestNotice | null;
+
+  receiveSessionBest: (
+    bridge: LapTraceBridge | undefined,
+    best: SessionBestLapSnapshot['best'],
+    announce: boolean,
+    ownLap?: boolean
+  ) => Promise<void>;
 
   /**
    * Bootstrap for a track/car combination. Allocates the active lap and loads
@@ -347,108 +261,12 @@ export interface LapTraceState {
 
 function createActiveLap(): ActiveLap {
   return {
-    samples: new SampleBuffer(),
+    ...createRecorderLap(null),
     // Only ever holds GHOST_CARRYOVER_M of track, so it starts far smaller
     // than a lap buffer and grows only if a lap ends at a crawl.
     carryOver: new SampleBuffer(CARRY_OVER_CAPACITY),
     events: createPedalEventTracker(),
-    startTime: -1,
-    firstSampleTime: -1,
-    lastTrackedPct: -1,
-    lastTrackedTime: -1,
-    isCleanLap: false,
-    // Nothing has been driven yet, so there is nothing to report a cause for.
-    // The first frame classifies the lap properly (out-lap, partial, clean).
-    invalidReason: null,
-    incidentCountAtStart: 0,
-    lastLapTimeOnLap: -1,
-    prevLapCompleted: -1,
-    prevSimLapInvalidated: false,
-    speedMinMs: Number.POSITIVE_INFINITY,
-    speedMaxMs: Number.NEGATIVE_INFINITY,
-    lastNotifiedM: Number.NEGATIVE_INFINITY,
-    lapSerial: 0,
   };
-}
-
-/**
- * Rewind the active lap in place, ready for the next lap. No allocation.
- *
- * `carryTail` says whether the lap being rewound ran into the start/finish
- * line. At a genuine crossing its last stretch is the road immediately behind
- * the new lap's start, and is kept so the plot can draw it; anywhere else
- * (a session starting mid-lap, a reset, a tow) it is not, and the carry-over
- * is dropped rather than drawn somewhere the car never went.
- *
- * `startReason` is why the lap is doomed before it has been driven — an
- * out-lap, a partial lap, a reset — or null when it starts as a candidate.
- * Taking the reason rather than a boolean is what keeps `isCleanLap` and
- * `invalidReason` from ever disagreeing: both are derived from this one
- * argument.
- */
-function resetActiveLap(
-  lap: ActiveLap,
-  startTime: number,
-  startPct: number,
-  startReason: LapInvalidReason | null,
-  incidentCountAtStart: number,
-  carryTail = false
-): void {
-  if (carryTail) lap.samples.copyTailInto(lap.carryOver, GHOST_CARRYOVER_M);
-  else lap.carryOver.reset();
-  lap.samples.reset();
-  resetPedalEventTracker(lap.events);
-  lap.startTime = startTime;
-  lap.firstSampleTime = -1;
-  lap.lastTrackedPct = startPct;
-  // Not `startTime`: an un-timeable lap carries MAX_SAFE_INTEGER, and seeding
-  // the jump detector's clock with it would read the next frame as time going
-  // backwards. Every caller sets it from the live SessionTime instead.
-  lap.lastTrackedTime = -1;
-  lap.isCleanLap = startReason === null;
-  lap.invalidReason = startReason;
-  lap.incidentCountAtStart = incidentCountAtStart;
-  lap.speedMinMs = Number.POSITIVE_INFINITY;
-  lap.speedMaxMs = Number.NEGATIVE_INFINITY;
-  lap.lastNotifiedM = Number.NEGATIVE_INFINITY;
-  lap.lapSerial += 1;
-}
-
-/**
- * Write the lap off, naming the cause.
- *
- * The first cause wins. A driver who picks up an incident at turn 2 and then
- * comes into the pits should be told about the incident — that is the thing
- * they can do something about — not about the pit entry that followed from
- * it.
- */
-function invalidate(lap: ActiveLap, reason: LapInvalidReason): void {
-  if (lap.invalidReason !== null) return;
-  lap.isCleanLap = false;
-  lap.invalidReason = reason;
-}
-
-/**
- * Classify a lap at the moment it starts: null if it begins as a candidate,
- * otherwise why it cannot be one.
- *
- * Pit road and the garage are reported ahead of the partial-lap case. A
- * session almost always begins stopped in the box, and the useful thing to
- * say about that is "out-lap", not "joined mid-lap" — both are true, only one
- * tells the driver what to do next.
- *
- * Note this is the same `onPitRoad` bit that invalidates a lap mid-way
- * through, read at a different moment and reported differently: at the start
- * of a lap it means leaving the pits, part-way through it means entering
- * them.
- */
-function lapStartReason(
-  atLine: boolean,
-  isOnTrack: boolean,
-  onPitRoad: boolean
-): LapInvalidReason | null {
-  if (onPitRoad || !isOnTrack) return 'out-lap';
-  return atLine ? null : 'partial-lap';
 }
 
 /** Copy the active lap's samples out so its buffer can keep being reused. */
@@ -525,6 +343,30 @@ function adaptStoredRecord(
   return record;
 }
 
+const recorderOptions: LapRecorderOptions<LapTraceRecord, ActiveLap> = {
+  carryOverM: GHOST_CARRYOVER_M,
+  capture: (lap) => snapshotActiveLap(lap, useLapTraceStore.getState(), -1),
+  onLapReset: (lap) => resetPedalEventTracker(lap.events),
+  onSampleStored: (lap, distanceM, throttle, brake) =>
+    pedalEventTrackerPush(lap.events, distanceM, throttle, brake),
+};
+
+const step = createLapRecorderStep<LapTraceRecord>();
+
+async function loadSessionBest(
+  bridge: LapTraceBridge,
+  state: () => LapTraceState
+): Promise<LapTraceView | null> {
+  const record = await bridge.getSessionBestLap();
+  if (!record) return null;
+  const current = state();
+  if (current.trackId !== null && record.trackId !== current.trackId) {
+    return null;
+  }
+  const adapted = adaptStoredRecord(record, current);
+  return adapted ? hydrateLapTrace(adapted) : null;
+}
+
 /*
  * Both `initialize` and `setReferenceFromSource` read from disk across an
  * await, and either can be called again (a track change, a flick through the
@@ -537,6 +379,18 @@ function adaptStoredRecord(
  */
 let sessionGeneration = 0;
 let referenceGeneration = 0;
+let noticeSerial = 0;
+let playerOnTrack = false;
+let playerSessionTime = Number.NEGATIVE_INFINITY;
+const SESSION_BEST_SWAP_WINDOW_SEC = 1;
+let sessionLoadInFlight = false;
+let queuedSessionBest: Parameters<LapTraceState['receiveSessionBest']> | null =
+  null;
+const takeQueuedSessionBest = () => {
+  const queued = queuedSessionBest;
+  queuedSessionBest = null;
+  return queued;
+};
 
 function createLapImportActions(
   set: StoreApi<LapTraceState>['setState'],
@@ -643,6 +497,8 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
   bestLapTimeSec: Number.POSITIVE_INFINITY,
   bestLapLoaded: false,
   pendingBest: null,
+  pendingReference: null,
+  sessionBestNotice: null,
 
   initialize: async (
     bridge,
@@ -671,6 +527,8 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       bestLapTimeSec: Number.POSITIVE_INFINITY,
       bestLapLoaded: false,
       pendingBest: null,
+      pendingReference: null,
+      sessionBestNotice: null,
     });
 
     // Seed the promotion threshold from the stored best, independently of
@@ -701,305 +559,182 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
   },
 
   collectPlayerFrame: (bridge, sample) => {
+    playerOnTrack = sample.isOnTrack;
+    playerSessionTime = sample.sessionTime;
     const state = get();
     const lap = state.activeLap;
     if (!lap || !(state.trackLengthM > 0)) return;
 
-    const {
-      lapDistPct,
-      sessionTime,
-      throttle,
-      brake,
-      speed,
-      gear,
-      brakeAbsActive,
-      onPitRoad,
-      isOnTrack,
-      lastLapTime,
-      lapCompleted,
-      incidentCount,
-      simLapInvalidated,
-    } = sample;
-    if (lapDistPct < 0 || sessionTime < 0) return;
-
-    const pct = normalisePct(lapDistPct);
-
-    // Watched across the whole frame so the store can be republished the
-    // moment the cause changes. The regular notify below only fires every
-    // NOTIFY_INTERVAL_M metres, and a car sitting in the garage or stopped in
-    // its pit box covers no distance at all — exactly the cases this reporting
-    // exists for would otherwise never reach the widget.
-    const reasonBefore = lap.invalidReason;
-
-    // The void flag coming on, as opposed to still being on. Which lap it
-    // belongs to is decided below: on a crossing frame it is the lap
-    // finishing, and the crossing consumes it so the new lap is not charged.
-    const simInvalidationRose = simLapInvalidated && !lap.prevSimLapInvalidated;
-    let simInvalidationConsumed = false;
-
-    // A lap waiting for its official time is told about the flag on every
-    // kind of frame, before the branches below. Inside them, a tow or reset
-    // just after the line took the position-jump branch, the rise was
-    // remembered as the previous value, and the lap could still be promoted.
-    // Remembered rather than tested on the finalising frame alone: the flag
-    // can come on a few frames before the official time arrives.
-    if (state.pendingBest && simInvalidationRose) {
-      state.pendingBest.simInvalidatedLate = true;
-    }
-
-    if (lap.lastTrackedPct < 0) {
-      // First frame after initialize: only start timing the lap if we happen
-      // to be at the line, otherwise this is a partial lap we cannot time.
-      const atLine = pct < LAP_START_PCT;
-      resetActiveLap(
-        lap,
-        atLine ? sessionTime : Number.MAX_SAFE_INTEGER,
-        pct,
-        lapStartReason(atLine, isOnTrack, onPitRoad),
-        incidentCount
-      );
-    } else if (
-      detectPositionJump(
-        lap.lastTrackedPct * state.trackLengthM,
-        pct * state.trackLengthM,
-        lap.lastTrackedTime,
-        sessionTime,
-        state.trackLengthM
-      ) !== 'none'
-    ) {
-      // An Active Reset (or a tow, or a replay scrub): the car did not drive
-      // here. Everything recorded so far belongs to a lap that no longer
-      // exists, and the buffer's tail now sits ahead of the car, so nothing
-      // driven from here would be stored until the old furthest distance was
-      // passed again. Rewind and resynchronise at the new position — this
-      // frame becomes the restarted lap's first sample, as at a crossing.
-      //
-      // MAX_SAFE_INTEGER marks the restarted lap un-timeable and it starts
-      // dirty, so this partial can never be promoted however fast it is; the
-      // next genuine start/finish crossing begins a normal lap again. The
-      // crossing test in the branch below is deliberately not reached on this
-      // frame — a reset point just past the line would otherwise snapshot a
-      // lap whose last stretch was never driven.
-      //
-      // pendingBest is left alone: it is an already-completed lap whose
-      // official LapLastLapTime lands a few ticks after the line, long before
-      // any realistic reset.
-      resetActiveLap(
-        lap,
-        Number.MAX_SAFE_INTEGER,
-        pct,
-        // A reset or a tow that lands the car in the pits is reported as the
-        // out-lap it leaves the driver on, which says more about what happens
-        // next than "a reset happened" does.
-        onPitRoad || !isOnTrack ? 'out-lap' : 'reset',
-        incidentCount
-      );
-      logger.info(
-        `[LapTrace] Position jump to ${(pct * 100).toFixed(1)}% — restarting the lap in progress`
-      );
-    } else {
-      // Whether this frame is itself a start/finish crossing. Computed before
-      // the finalisation below rather than inside the block that acts on it,
-      // because an unresolved pending lap has to be let go *before* this
-      // frame's LapLastLapTime is considered: from this crossing on, that
-      // value describes the lap which has just finished, not the one waiting.
-      const isCrossing =
-        lap.lastTrackedPct > LAP_END_PCT && pct < LAP_START_PCT;
-
-      // Finalise a lap captured at the previous crossing once its official
-      // LapLastLapTime has arrived. That value lags the line by a few ticks,
-      // so the fresh time is the first one that differs from what was showing
-      // when the lap crossed. Telemetry-only: a lap whose time never differs
-      // is left pending and dropped at the next crossing rather than
-      // mis-timed.
-      const pending = state.pendingBest;
-      // A pending lap survives only until the next lap finishes. Its own time
-      // never arrived — if LapLastLapTime had not moved by now it is not going
-      // to — and the next value to appear belongs to the lap crossing now.
-      // Losing a lap costs the driver one recording; timing it from another
-      // lap would store the wrong trace under a time it never set.
-      if (
-        pending &&
-        (isCrossing || lapCompleted > pending.lapCompletedAtBoundary + 1)
-      ) {
-        set({ pendingBest: null });
-      } else if (
-        pending &&
-        lastLapTime > 0 &&
-        lastLapTime !== pending.lastLapTimeAtBoundary
-      ) {
-        // An incident right at the line can be reported a tick or two late —
-        // after the lap was already snapshotted as clean and the next one
-        // started — so this is re-checked here rather than trusting the
-        // snapshot's isCleanLap alone.
-        const invalidatedLate =
-          incidentCount > pending.incidentCountAtBoundary ||
-          pending.simInvalidatedLate;
-        if (
-          !invalidatedLate &&
-          state.bestLapLoaded &&
-          lastLapTime < state.bestLapTimeSec
-        ) {
-          const record = pending.record;
-          record.lapTimeSec = lastLapTime;
-          // The new best is saved, but only becomes the displayed reference
-          // when the driver is comparing against their best — swapping it in
-          // under an imported Garage 61 lap would replace their chosen target
-          // silently.
-          const isShowingBest = state.referenceSource === 'best';
-          set({
-            bestLapTimeSec: lastLapTime,
-            pendingBest: null,
-            ...(isShowingBest
-              ? { referenceLap: hydrateLapTrace(record), referenceError: null }
-              : {}),
-          });
-          bridge
-            ?.saveLapTrace(record.trackId, record.carPath, 'best', record)
-            .catch((e: Error) =>
-              logger.error('[LapTrace] Failed to save best lap', e)
-            );
-          logger.info(
-            `[LapTrace] New best lap recorded (${lastLapTime.toFixed(3)}s, lap ${lapCompleted})`
-          );
-        } else {
-          set({ pendingBest: null });
-        }
-      }
-
-      if (isCrossing) {
-        // A clean lap just crossed the line: capture it now (its samples are
-        // copied out immediately) and wait for its official LapLastLapTime.
-        // The placeholder time is patched in on finalise. Any still-unresolved
-        // pending lap was already dropped above, before this frame's time was
-        // looked at.
-        // The cleanliness check that compares the live incident count against
-        // the lap's baseline runs below this block, so an incident registered
-        // on the crossing frame itself is not in `isCleanLap` yet — and the
-        // reset a few lines down moves the baseline on to this frame's count,
-        // putting it out of reach. Compare it here, against the baseline of
-        // the lap that is finishing.
-        //
-        // The sim's void flag coming on at the line is the same case: it is
-        // the finishing lap's, so it stops that lap here and is consumed, and
-        // the lap starting on this frame is not charged with it.
-        const finishedClean =
-          lap.isCleanLap &&
-          incidentCount <= lap.incidentCountAtStart &&
-          !simInvalidationRose;
-        simInvalidationConsumed = simInvalidationRose;
-        if (finishedClean) {
-          const record = snapshotActiveLap(lap, state, -1);
-          set({
-            pendingBest: {
-              record,
-              // The value from before the end of the lap, not this frame's:
-              // the finished lap's official time can already be showing
-              // here, and a baseline taken after it would hide the very
-              // change being waited for. See `lastLapTimeOnLap`.
-              lastLapTimeAtBoundary: lap.lastLapTimeOnLap,
-              incidentCountAtBoundary: incidentCount,
-              simInvalidatedLate: false,
-              lapCompletedAtBoundary: lapCompleted,
-            },
-          });
-        }
-
-        // The crossing frame is the new lap's first sample, and the lap just
-        // finished is the road behind it.
-        resetActiveLap(
-          lap,
-          sessionTime,
-          pct,
-          lapStartReason(true, isOnTrack, onPitRoad),
-          incidentCount,
-          true
-        );
-      }
-    }
-
-    if (lap.isCleanLap) {
-      // Ordered by what the driver can act on. An incident is tested first
-      // because an incident is often what sends the car down the pit lane a
-      // moment later, and the incident is the cause worth reporting.
-      //
-      // The two sims report through different channels and neither has the
-      // other's: iRacing counts incidents and publishes no void flag, LMU
-      // publishes the flag and counts nothing. Both are read here, and
-      // whichever the running sim supplies is the one that fires.
-      //
-      // The flag counts when it comes on. Still being on from the lap before
-      // says nothing about this one. Coming on just after the line charges
-      // this lap and the pending one alike, as a late incident does, because
-      // nothing tells the two apart.
-      const reason: LapInvalidReason | null =
-        incidentCount > lap.incidentCountAtStart
-          ? 'incident'
-          : simInvalidationRose && !simInvalidationConsumed
-            ? 'sim-invalidated'
-            : onPitRoad
-              ? 'pitted'
-              : !isOnTrack
-                ? 'off-world'
-                : null;
-      if (reason) invalidate(lap, reason);
-    }
-
-    const distanceM = pct * state.trackLengthM;
-    if (lap.firstSampleTime < 0) lap.firstSampleTime = sessionTime;
-    const pushed = lap.samples.push(
-      distanceM,
-      sessionTime - lap.firstSampleTime,
-      throttle,
-      brake,
-      speed,
-      gear,
-      brakeAbsActive ? 1 : 0
+    const lapSerialBefore = lap.lapSerial;
+    recordLapFrame(
+      lap,
+      state.pendingBest,
+      sample,
+      state.trackLengthM,
+      recorderOptions,
+      step
     );
 
-    if (pushed === 'backward' || pushed === 'full') {
-      // A spin, a reset, or a lap too long to hold — none of them a lap that
-      // can stand as a reference.
-      invalidate(lap, pushed === 'backward' ? 'spin' : 'too-long');
-    } else if (pushed !== 'dropped') {
-      // A teleport is stored (the trace shows where the car reappeared) but
-      // continuity is gone: every metre must be driven for the lap to count.
-      if (pushed === 'gap') invalidate(lap, 'discontinuity');
-
-      // Feed the tracker the value the buffer stored, not the raw double, so
-      // the live events and deriveEvents() over the saved lap are identical.
-      pedalEventTrackerPush(
-        lap.events,
-        lap.samples.distanceM[lap.samples.length - 1],
-        throttle,
-        brake
+    if (step.positionJumped) {
+      logger.info(
+        `[LapTrace] Position jump to ${(normalisePct(sample.lapDistPct) * 100).toFixed(1)}% — restarting the lap in progress`
       );
-
-      if (speed < lap.speedMinMs) lap.speedMinMs = speed;
-      if (speed > lap.speedMaxMs) lap.speedMaxMs = speed;
-
-      if (distanceM - lap.lastNotifiedM >= NOTIFY_INTERVAL_M) {
-        lap.lastNotifiedM = distanceM;
-        set({ activeLap: lap });
-      }
     }
 
-    // Republish the moment the cause changes, in either direction — a lap
-    // being written off, or a new lap starting clean. The distance-gated
-    // notify above cannot carry this: a car stopped in the garage or sitting
-    // in its pit box covers no distance, so the out-lap this reporting exists
-    // for would never reach the widget. At most twice per lap against sixty
-    // frames a second, so it costs nothing worth measuring.
-    if (lap.invalidReason !== reasonBefore) set({ activeLap: lap });
+    const finalised = step.finalised;
+    const lastLapTime = step.finalisedLapTimeSec;
+    if (
+      finalised &&
+      state.bestLapLoaded &&
+      lastLapTime < state.bestLapTimeSec
+    ) {
+      const record = finalised.payload;
+      record.lapTimeSec = lastLapTime;
+      // The new best is saved, but only becomes the displayed reference
+      // when the driver is comparing against their best — swapping it in
+      // under an imported Garage 61 lap would replace their chosen target
+      // silently.
+      const isShowingBest = state.referenceSource === 'best';
+      set({
+        bestLapTimeSec: lastLapTime,
+        pendingBest: step.pending,
+        ...(isShowingBest
+          ? { referenceLap: hydrateLapTrace(record), referenceError: null }
+          : {}),
+      });
+      bridge
+        ?.saveLapTrace(record.trackId, record.carPath, 'best', record)
+        .catch((e: Error) =>
+          logger.error('[LapTrace] Failed to save best lap', e)
+        );
+      logger.info(
+        `[LapTrace] New best lap recorded (${lastLapTime.toFixed(3)}s, lap ${sample.lapCompleted})`
+      );
+    } else if (step.pending !== state.pendingBest) {
+      set({ pendingBest: step.pending });
+    }
 
-    lap.lastTrackedPct = pct;
-    lap.lastTrackedTime = sessionTime;
-    if (pct < LAP_END_PCT) lap.lastLapTimeOnLap = lastLapTime;
-    lap.prevLapCompleted = lapCompleted;
-    lap.prevSimLapInvalidated = simLapInvalidated;
+    if (step.notify) set({ activeLap: lap });
+
+    const pendingReference = state.pendingReference;
+    if (
+      pendingReference &&
+      ((lap.lapSerial !== lapSerialBefore && !step.positionJumped) ||
+        !sample.isOnTrack)
+    ) {
+      set({
+        referenceLap: pendingReference,
+        referenceError: null,
+        pendingReference: null,
+      });
+    }
+  },
+
+  receiveSessionBest: async (bridge, best, announce, ownLap = false) => {
+    if (get().referenceSource !== 'session') {
+      if (sessionLoadInFlight) {
+        queuedSessionBest = [bridge, best, announce, ownLap];
+      }
+      return;
+    }
+    if (!best) {
+      referenceGeneration++;
+      set({
+        referenceLap: null,
+        pendingReference: null,
+        referenceError: SESSION_BEST_WAITING_MESSAGE,
+      });
+      return;
+    }
+    if (!bridge) return;
+
+    const generation = ++referenceGeneration;
+    let lap: LapTraceView | null;
+    try {
+      lap = await loadSessionBest(bridge, get);
+    } catch (e) {
+      logger.warn('[LapTrace] Failed to load the session best', e);
+      return;
+    }
+    if (!lap || generation !== referenceGeneration) return;
+
+    const state = get();
+    const shown = state.pendingReference ?? state.referenceLap;
+    if (
+      shown?.source.kind === 'session' &&
+      shown.lapTimeSec === lap.lapTimeSec &&
+      shown.source.driver === lap.source.driver
+    ) {
+      return;
+    }
+
+    if (announce) {
+      const serial = ++noticeSerial;
+      set({
+        sessionBestNotice: {
+          driverName: best.driverName,
+          lapTimeSec: best.lapTimeSec,
+          serial,
+        },
+      });
+      setTimeout(() => {
+        if (get().sessionBestNotice?.serial === serial) {
+          set({ sessionBestNotice: null });
+        }
+      }, SESSION_BEST_NOTICE_MS);
+    }
+    const lapStart = state.activeLap?.startTime ?? Number.MAX_SAFE_INTEGER;
+    const lapJustStarted =
+      lapStart <= playerSessionTime &&
+      playerSessionTime - lapStart < SESSION_BEST_SWAP_WINDOW_SEC;
+    if (state.referenceLap && playerOnTrack && !ownLap && !lapJustStarted) {
+      set({ pendingReference: lap });
+    } else {
+      set({ referenceLap: lap, referenceError: null, pendingReference: null });
+    }
   },
 
   setReferenceFromSource: async (bridge, kind) => {
+    sessionLoadInFlight = false;
+    queuedSessionBest = null;
+    if (get().pendingReference) set({ pendingReference: null });
+    if (kind !== 'session' && get().sessionBestNotice) {
+      set({ sessionBestNotice: null });
+    }
+    if (kind === 'session') {
+      const generation = ++referenceGeneration;
+      if (!bridge) {
+        set({
+          referenceLap: null,
+          referenceError: SESSION_BEST_NEEDS_APP_MESSAGE,
+          referenceSource: kind,
+        });
+        return;
+      }
+      sessionLoadInFlight = true;
+      try {
+        const lap = await loadSessionBest(bridge, get);
+        if (generation !== referenceGeneration) return;
+        set({
+          referenceLap: lap,
+          referenceError: lap ? null : SESSION_BEST_WAITING_MESSAGE,
+          referenceSource: kind,
+        });
+      } catch (e) {
+        if (generation !== referenceGeneration) return;
+        logger.warn('[LapTrace] Failed to load the session best', e);
+        set({
+          referenceLap: null,
+          referenceError: 'Could not load lap',
+          referenceSource: kind,
+        });
+      }
+      sessionLoadInFlight = false;
+      const queued = takeQueuedSessionBest();
+      if (queued) await get().receiveSessionBest(...queued);
+      return;
+    }
+
     if (!bridge) {
       // The browser source has no way to read a stored lap. For 'best' that is
       // survivable — a lap driven in this view is promoted in memory and drawn
@@ -1010,6 +745,13 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
         set({
           referenceLap: null,
           referenceError: IMPORTED_LAP_NEEDS_APP_MESSAGE,
+          referenceSource: kind,
+        });
+      } else if (get().referenceSource !== 'best') {
+        referenceGeneration++;
+        set({
+          referenceLap: null,
+          referenceError: null,
           referenceSource: kind,
         });
       }
@@ -1115,6 +857,10 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
   reset: () => {
     sessionGeneration++;
     referenceGeneration++;
+    playerOnTrack = false;
+    playerSessionTime = Number.NEGATIVE_INFINITY;
+    sessionLoadInFlight = false;
+    queuedSessionBest = null;
     set({
       trackId: null,
       trackConfigName: '',
@@ -1128,6 +874,8 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       bestLapTimeSec: Number.POSITIVE_INFINITY,
       bestLapLoaded: false,
       pendingBest: null,
+      pendingReference: null,
+      sessionBestNotice: null,
     });
   },
 

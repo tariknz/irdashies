@@ -82,9 +82,13 @@ export function createPreviewStorage() {
           traces.get(
             `${session.WeekendInfo.TrackID}:${driver.CarPath}:best`
           ) !== null,
+        hasSessionBest: false,
+        sessionBestKey: null,
       };
     },
     getGarage61SearchInfo: async () => null,
+    getSessionBestLap: async () => null,
+    clearSessionBest: async () => false,
   };
 
   const raceControl: RaceControlBridge = {

@@ -20,7 +20,8 @@ const isLapTraceConfig = (
   return (
     (referenceSource === 'best' ||
       referenceSource === 'manual' ||
-      referenceSource === 'garage61') &&
+      referenceSource === 'garage61' ||
+      referenceSource === 'session') &&
     typeof metersBehind === 'number' &&
     typeof metersAhead === 'number' &&
     typeof showGhost === 'boolean'
