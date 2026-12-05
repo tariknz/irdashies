@@ -28,7 +28,10 @@ import { useIsSingleMake } from './hooks/useIsSingleMake';
 import { calculateLapDeltas } from './hooks';
 import { FlagContour } from '@irdashies/utils/FlagContour';
 import { getFlag } from '@irdashies/utils/getFlag';
-import { getFlagColor } from '@irdashies/utils/getFlagColor';
+import {
+  getFlagColor,
+  getFlagContourStyle,
+} from '@irdashies/utils/getFlagColor';
 
 /** Stable identity, so the iRacing path never invalidates dependent memos. */
 const EMPTY_HIDDEN_COLUMNS: ReadonlySet<string> = new Set<string>();
@@ -69,7 +72,8 @@ export const Relative = () => {
     (flagContourSetting?.enabled ?? false) && flagInfo.label !== 'NO FLAG';
   const borderWidth = flagContourSetting?.borderWidth ?? 5;
 
-  const flagColor = getFlagColor(getFlag(sessionFlags).label);
+  const flagColor = getFlagColor(flagInfo.label);
+  const flagContourStyle = getFlagContourStyle(flagInfo.label);
 
   const p2pDisplayStates = useP2PDisplayStates();
 
@@ -338,6 +342,7 @@ export const Relative = () => {
         compactMode={isCompact}
         flags={{ enabled: flagContourEnabled }}
         flagColor={flagColor}
+        {...flagContourStyle}
         backgroundOpacity={settings?.background?.opacity ?? 0}
         borderWidth={borderWidth}
       >
@@ -370,6 +375,7 @@ export const Relative = () => {
       compactMode={isCompact}
       flags={{ enabled: flagContourEnabled }}
       flagColor={flagColor}
+      {...flagContourStyle}
       backgroundOpacity={settings?.background?.opacity ?? 0}
       borderWidth={borderWidth}
     >
