@@ -14,8 +14,7 @@ const selectRoundedLapDistPct = (snapshot: TrackStateSnapshot) =>
 /**
  * Determines the current track section from LapDistPct. Returns the matched
  * section, progress through it, and the normalized lap-distance value — the
- * widget reuses `lapDistPct` from this hook to avoid a second subscription
- * (per ARCHITECTURE_RULES.md R2.3).
+ * widget reuses `lapDistPct` from this hook to avoid a second subscription.
  */
 export const useCurrentSection = (): CurrentSectionResult => {
   const { sections } = useLovelyTrackData();

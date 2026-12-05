@@ -1,145 +1,4 @@
-# irDashies settings design system
-
-Iteration 03 and UX pass - 5 November 2026. Parent aesthetic review: 9/10 in all seven categories for the reviewed settings UI. Research-backed task checks: 6/10 before UX fixes, 10/10 afterwards. Iteration 01 and 02 parent reviews and scores are preserved below.
-
-## Purpose and principles
-
-Settings is a calm control station for preparing a racing overlay. Make the current task obvious, keep controls close to their labels, and preserve the useful density of a desktop utility. Use precision in proportions and the existing red irDashies identity. Avoid racing textures, promotional imagery, ornamental statistics and empty preview panels.
-
-This document is continuously maintained with each implementation iteration. The parent reviewer owns the aesthetic scores. Implementation evidence and accessibility measurements are not aesthetic scores or a usability study.
-
-## Scope and compatibility
-
-The `.settings-shell` root owns its font, type scale and neutral/accent tokens in `src/frontend/theme.css`. Local token aliases let existing settings pages participate without fragile descendant class overrides. The only shared descendant rule is keyboard `:focus-visible` for native interactive elements.
-
-Do not change global overlay typography, telemetry colours or user preferences to style settings. Overlay themes remain independently configurable. No persistence shape, profile resolution, keyboard binding, IPC bridge, telemetry subscription or calculation changes belong to this redesign. The existing native-titlebar drag region, no-drag actions and `titlebar-area-*` clearance formula are retained. Storybook cannot certify native window-control clearance; native verification remains a separate review concern.
-
-## Palette and real tokens
-
-Neutral/accent aliases are scoped to `.settings-shell`. Settings-prefixed semantic roles are registered in Tailwind @theme for opt-in utilities and are only consumed by settings controls; they do not remap overlay tokens. Opaque surfaces remain the foundation. Alpha is used only for selected backgrounds and light panel differentiation.
-
-| Semantic role                            | Existing utility token      | Value     |
-| ---------------------------------------- | --------------------------- | --------- |
-| Shell/navigation canvas                  | `--color-slate-950`         | `#141a21` |
-| Page surface / field contrast            | `--color-slate-900`         | `#1b222b` |
-| Raised control/panel                     | `--color-slate-800`         | `#242c36` |
-| Quiet grouping rule / off switch track   | `--color-slate-700`         | `#343d49` |
-| Legacy neutral stop (not a control fill) | `--color-slate-600`         | `#768394` |
-| Page behind overlay content (Gantry)     | `--color-settings-page`     | `#1b222b` |
-| Neutral filled control                   | `--color-settings-control`  | `#242c36` |
-| Neutral hover fill                       | `--color-settings-hover`    | `#343d49` |
-| Interactive boundary                     | `--color-settings-boundary` | `#8794a6` |
-| Legacy range track                       | `--color-settings-track`    | `#8794a6` |
-| Secondary legacy copy                    | `--color-slate-500`         | `#9aa5b4` |
-| Helper/navigation copy                   | `--color-slate-400`         | `#a5afbd` |
-| Secondary labels                         | `--color-slate-300`         | `#c5cdd7` |
-| Main text                                | `--color-slate-200`         | `#e0e5eb` |
-| Selection/focus/slider signal            | `--color-accent-400`        | `#f87171` |
-| Selected label                           | `--color-accent-200`        | `#fecaca` |
-| Filled action / on switch track          | `--color-accent-500`        | `#dc2626` |
-| Filled action hover                      | `--color-accent-600`        | `#b91c1c` |
-| Text on filled action                    | `--color-on-accent`         | `#ffffff` |
-
-Remaining slate stops: 50 `#f6f7f9`, 100 `#edf0f4`. Remaining accent stops: 100 `#fee2e2`, 300 `#fca5a5`, 700 `#991b1b`, 900 `#450a0a`. Semantic warning amber, destructive red, and existing telemetry-specific colours retain their meanings. Selection also has a left rule, tab underline or changed position: colour is not its sole cue.
-
-Rendered iteration 02 contrast samples (WCAG sRGB relative luminance, including ancestor alpha compositing; not a complete accessibility certification):
-
-| Pair/state                                      | Ratio   |
-| ----------------------------------------------- | ------- |
-| Neutral control text / default                  | 11.14:1 |
-| Neutral control text / hover                    | 8.68:1  |
-| Neutral boundary / default interior             | 4.58:1  |
-| Neutral boundary / hover or outer group         | 3.57:1  |
-| Selected Icon text / composited group           | 6.66:1  |
-| Selected Icon boundary / interior               | 3.48:1  |
-| Name selection text / composited panel          | 9.07:1  |
-| Name selection boundary / interior              | 4.74:1  |
-| Name selection keyboard focus / panel           | 5.50:1  |
-| White / primary red normal                      | 4.83:1  |
-| White / primary red hover                       | 6.47:1  |
-| Destructive confirmation text / composited tint | 10.77:1 |
-
-The full measured CSS colours, effective foreground/background and unrounded ratios are in `artifacts/settings-design/iteration-02/browser-evidence.json`. The old iteration 01 solid-token table did not cover legacy fill usage; it is superseded by rendered state evidence.
-
-Quiet grouping rules are decorative, not interactive boundaries. The semantic settings-boundary stroke identifies controls independently of neutral fill roles. Actual translucent pairs and existing specialised visualisations still need case-by-case review.
-
-## Type roles and font availability
-
-Settings uses `'Segoe UI', system-ui, sans-serif`, 14px / 1.5, normal weight. Segoe UI comes from the Windows installation; no new remote font request or redistributed Microsoft font file is introduced. Microsoft owns the font and supplies licensing/redistribution terms; this project does not relicense it. On other platforms the local system UI font is the fallback. The existing Lato/Google Fonts path and overlay font preferences are unchanged.
-
-| Role                   | Size        | Treatment                                        |
-| ---------------------- | ----------- | ------------------------------------------------ |
-| Brand                  | 24px        | Bold, tight tracking, actual irDashies logo      |
-| Window context/profile | 13px / 12px | Secondary, subordinate to page task              |
-| Page heading           | 24px        | Semibold, tight tracking                         |
-| Section heading        | 17px        | Semibold                                         |
-| Control label/body     | 14px        | Normal or medium                                 |
-| Helper/control/nav     | 13px        | Normal, 1.5 line height                          |
-| Group caption/key hint | 12px        | Group captions use restrained uppercase tracking |
-
-The scoped `--text-xs/sm/md/base/lg/xl/2xl` tokens are 12/13/14/14/17/24/26px. Numeric values use tabular numerals where useful. Storybook explicitly wraps settings in an Extra Small overlay ancestor and supplies Lato/Normal/Extra Small fixture preferences to expose inheritance regressions. These are the observed user's settings, not claimed factory defaults.
-
-## Spacing, widths and recomposition
-
-Use a 4px rhythm: 8px related gaps, 12px compact gutters, 16px section padding, 20px row/section separation, 24px between major groups. Most controls are at least 36px high. Small navigation switches are 36 × 24px inside 36px rows; standard switches are 44 × 24px.
-
-The sidebar is 232px below the 1280px Tailwind `xl` breakpoint and 252px above it. Labels wrap instead of truncating. The main page flexes with `min-width: 0`; its inner form column is bounded at 960px and centred in the remaining area. Main gutters are 16px, increasing to 28px at 1024px (`lg`). Extra wide windows retain deliberate quiet margins instead of separating labels and controls by metres of empty row space.
-
-The persistent header is at least 80px and can wrap its actions if needed. Native control clearance uses environment values, not a guessed button width. Navigation and page content have independent vertical scroll areas. Navigation service links remain at the bottom. Workspace access stays outside the scrolling overlay list. Route reveal is limited to that scroller; ordinary rerenders preserve manual scroll. Search stays outside the scroller too. Page tabs wrap at compact widths, preserving every action without horizontal scrolling. Select/number/button rows wrap when necessary. Fuel's existing editor and widget pool stack below 1024px, and sit side by side above it. Supported evidence sizes are 808 × 656, 1280 × 800, 1920 × 1080 and 2560 × 1440; this iteration does not claim a phone layout.
-
-## Settings window geometry and one-time transition
-
-The preferred native Settings **outer window** is 1280 × 800 logical pixels
-(Electron DIP). For the PRIMARY monitor's usable `workArea`, independently set
-`width = min(1280, floor(workArea.width × 0.9))` and
-`height = min(800, floor(workArea.height × 0.9))`. Centre it with
-`x = round(workArea.x + (workArea.width - width) / 2)` and the equivalent `y`
-formula. Include taskbar/dock offsets and negative origins. Do not multiply by
-`scaleFactor` or use full/physical display bounds. The cap applies to defaults;
-users may resize and move the window and later restore their saved rectangle.
-
-This separately authorized bounds transition discards every pre-update saved
-Settings size **and** position once, including custom old rectangles. A dedicated
-`settings-window-bounds.json` in application user data atomically stores
-`defaultSizeApplied: true` alongside any later user bounds. The legacy
-`config.json.settingsWindowBounds` key is ignored; shared config, dashboards,
-profiles and overlays are untouched. Initialization is asynchronous and awaited
-before Settings can open. Future window construction reads only the cache;
-existing off-screen rescue, start-minimized, window reuse and native titlebar
-options remain in place.
-
-There is no app-imposed minimum that could exceed a small screen. The only
-integer floor is one logical pixel when 90% rounds to zero. Extremely small
-logical work areas cannot accommodate the desktop form and native controls;
-the OS may enforce a larger native frame. This sizing change does not claim a
-new compact UI layout. It preserves the actual irDashies logo and red identity.
-
-## Shell and information hierarchy
-
-1. Window header: irDashies identity, settings context, active profile, existing Demo and Edit Layout actions.
-2. Navigation: persistent Workspace disclosure, searchable alphabetical Overlays, then service links. Do not invent a permanent widget taxonomy yet; search preserves established names/order and simulator support filtering.
-3. Page header: one task title, concise description, existing enable state where appropriate.
-4. Page tabs: retain established specialised settings areas; selected label, background and underline make the active area clear.
-5. Sections: quiet bordered surfaces with meaningful headings. General now groups overlay appearance, edit mode and application/connectivity. Sortable Display Order items use simple separators within their section instead of nested cards.
-
-## Forms and states
-
-- Use existing `Setting*Row`, `SettingsSection`, `BaseSettingsSection`, `TabButton` and `ToggleSwitch` primitives. Preserve manifest-backed settings and existing save callbacks.
-- Fields: opaque dark surface, 1px interactive border, readable value, 36px minimum height in shared rows. New accessible labels tie the visible purpose to switches and number inputs.
-- Sliders: native range input, red brand signal, explicit value and units when supplied. Keep native keyboard behaviour.
-- Buttons: neutral raised surfaces for secondary actions; brand red and white for primary create actions. Destructive actions use explicit labels/icons and an outlined tint; warnings use amber text/tint rather than low-contrast white on yellow. Filled button colours meet text contrast targets.
-- Hover: brighten the boundary or raise the neutral surface. Selected: light red rule/underline plus text/background; name formats include a check mark and aria-pressed. `aria-current` identifies the page; tab-like buttons retain native button semantics with `aria-pressed` rather than claiming a tablist implementation without its keyboard pattern.
-- Focus: 2px light red `:focus-visible` outline, 3px offset, scoped to settings. Switches retain their focus ring.
-- Disabled: native `disabled` plus existing explanations, reduced emphasis, no invented value changes. Simulator support messages remain intact. Error/warning copy keeps its existing meaning and uses text alongside semantic colour.
-- Search: local UI state only; case-insensitive, trimmed name match; workspace/service routes stay available; no-match status; native clear behaviour. It never persists or changes enabled widgets.
-
-## Preview policy
-
-Only show previews backed by real component/configuration architecture. Retain Fuel's real layout editor; it is a structure editor, not a live fuel telemetry preview. No fake Relative/Standings screenshot, decorative adjacent panel or new telemetry plumbing is added in iteration 01. Existing specialised previews remain available. A future adjacent live preview requires a separate architecture-aware decision and evidence at compact widths.
-
-## Accessibility targets and evidence limits
-
-Target normal text ≥4.5:1 and applicable interactive boundaries/state cues ≥3:1. Preserve semantic native inputs, labels, keyboard activation, visible focus, and multi-cue selected states. Aim for ≥24px targets, ideally 36px for desktop controls. Do not infer full WCAG conformance from selected token ratios. Review zoom, long content, keyboard order, native titlebar clearance and drag-only legacy editors separately. The existing Fuel drag editor has no new keyboard rearrangement model in this iteration. Iteration 01: the preview tool saved the valid 1920 × 1080 viewport capture as a downsampled 1280 × 720 PNG. The attempted 2560 × 1440 image was incomplete and discarded; its independently measured DOM dimensions remain in the manifest as viewport checks only. The manifest records both CSS viewport and actual PNG dimensions. Iteration 02 now supplies native full-resolution captures and direct original-resolution browser PNGs; use those and the running stories for typography review.
+# Settings design review record
 
 ## Research findings → implementation decisions
 
@@ -190,24 +49,6 @@ The bounded layout and settings-specific type scale materially improve hierarchy
 
 Native Electron titlebar/drag/control clearance and high-quality full-size wide screenshot evidence remain outstanding. Keep testing compact, medium and wide layouts, long labels and active/focus/disabled/error states. The parent's evidence and exact feedback are in `artifacts/settings-design/iteration-01/parent-review.json`. Preserve this review when appending iteration 02 decisions and evidence.
 
-## Brand identity — user correction in iteration 02
-
-The user explicitly corrected the amber/orange assumption and invented flag: irDashies already has a logo and a red brand. The settings header now imports `src/frontend/assets/icons/logo.svg` unchanged. The same artwork exists at `docs/assets/icons/logo.svg` / `logo.png` and `site/public/logo.svg`. Its red, orange and blue artwork colours are preserved; no tint, replacement symbol or invented logo is applied.
-
-Existing `site/src/sections/Hero.tsx` uses the real `/logo.svg`, a white “ir” / red-600 “Dashies” wordmark, and red-600/red-700 actions. Settings follows that identity while retaining opaque charcoal form surfaces. The logo itself is the identity mark. `site/src/theme.css` supplies site context; its decorative textures/stripes are not imported into settings. The UI still uses installed Segoe UI and offline system fallback.
-
-Brand actions use #dc2626 with white text and #b91c1c hover; selection/focus use lighter #f87171 and #fecaca text over a subtle red tint. This avoids using bright red solids everywhere. Destructive confirmation uses an outlined red-tinted treatment, an explicit destructive verb and trash icon; errors remain labelled messages. Amber is reserved for meaningful warnings/status and existing telemetry semantics. Historical iteration 01 amber is a superseded assumption, not research-backed branding.
-
-## Iteration 02 decisions and research
-
-- **Contrast discovery:** the iteration 01 solid-token table was insufficient: repurposed slate-600 also appeared as enabled legacy fills. Parent measurements were 2.40:1 for slate-300, 3.86:1 for white and 3.04:1 for slate-200 on #768394. Settings `bg-slate-600`, `hover:bg-slate-600` and `hover:bg-slate-500` usages now use explicit dark fill roles. Borders use `settings-boundary`. The reusable `settings-button` utility supplies 36px sizing, normal-weight 13px action text, border, fill and hover states. Selected controls have a separate pressed variant.
-- **Boundary refinement:** rendered Driver Tags Cancel on a #343d49 group showed the previous #768394 border at only 2.85:1 against its outer neighbour. The semantic border #8794a6 is brighter to handle both raised and hover surfaces. This did not darken borders to mask the fill bug.
-- **Navigation alternatives:** five fixed Workspace rows consumed about 180px before their heading. A select would be compact but model route navigation as value selection and conceal ordinary link affordances. We chose a compact persistent disclosure containing normal links, following the [WAI disclosure pattern](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/) (Enter/Space button, aria-expanded/aria-controls). The [combobox pattern](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/) describes choosing input values, a weaker fit here. The comparison and choice are ours, not a research mandate. Escape dismisses and returns focus, outside clicks dismiss, and route selection closes it. The overlay scroller remains separate, preserving search and support filtering.
-- **Grouping:** `SettingsSection` supports explicit `panel` and `inline` variants. Titleless groups default inline. Relative/Standings Header, Footer and nested title-bar controls share one outer panel with a light inset rule. Session rows have a 36px rhythm, normal labels and smaller indented secondary controls.
-- **Name formats:** the original fixture omitted nameFormat, matching the manifest default. Production DriverNameCell and TeamNameCell already fall back to name-middlename-surname. This was a settings presentation omission, not a renderer name-format bug. Settings now displays that default without writing it to storage; an explicit click saves the choice. Each option has aria-pressed, a bright selection border and a check mark.
-- **Complex coverage:** shell stories supply isolated Driver Tags, keyboard and calibration bridges, so navigation through Workspace loads those pages too. Calibration actions modify fixture memory only; Reload intentionally returns an error for review. Driver Tags group editing wraps, assignments recompose into labelled compact cards, and wide forms retain alignment. No real profile/file writes occur through fixtures.
-- **Native:** use existing supported `--user-data-dir` forwarding documented by `tools/perf/run.ts`. A task-owned profile outside the Vite watch tree disables browser-source serving and widgets to avoid installed-app port/window collisions. The native settings control overlay colour matches the charcoal header. No isolation architecture was added. Exact capture dimensions, outcomes and limitations belong in the evidence manifest.
-
 ### Iteration 02 parent review
 
 The category definitions and weights above are unchanged. These scores are reserved for the independent parent.
@@ -223,10 +64,6 @@ The category definitions and weights above are unchanged. These scores are reser
 | Distinctiveness and character | 10%    | 9            |
 | Weighted total                | 100%   | 8.4          |
 
-### 02 — semantic control roles and faithful brand
-
-Corrected existing-logo/red identity after user steering; separated boundary and fill roles across legacy settings; added persistent Workspace access; refined nested grouping, accessible name-format defaults/selection, Driver Tags compact forms and calibration states. Parent scores were pending at implementation handoff; the independent review below now supplies them. Preserve the iteration 01 scores and review above. Evidence, rendered contrast samples, native limitations and exact checks are maintained under `artifacts/settings-design/iteration-02/`.
-
 ### Iteration 02 verification and capture provenance
 
 The prescribed preview click/type actions repeatedly timed out; the alternative browser connector reported "The browser access host is unavailable". An isolated non-persistent Playwright/Chrome context then exercised the actual Storybook component tree and exported PNGs at CSS pixel scale. [Playwright screenshots](https://playwright.dev/docs/screenshots) documents page screenshots; [BrowserContext isolation](https://playwright.dev/docs/api/class-browsercontext) documents non-persistent contexts. These are actual rendered components, without image resizing or generated mockup content. Script and per-capture dimensions/URLs/states are in the iteration 02 artifacts.
@@ -240,30 +77,6 @@ The parent awards **8.4/10** under the unchanged settings rubric. Typography, re
 Hierarchy, composition, colour and consistency remain at 8. Header secondary selects need visible contextual labels and closer grouping with their parent row. Compact name-format choices need more even composition, and Driver Tags removal should be a quieter row-associated action rather than a full-width footer. Most importantly, Driver Tags assignment inputs still use borderless `#343d49` fills. The parent's rendered DOM inspection confirmed 0px borders for ID/name/label fields. Fill contrast against `#1b222b` is only 1.46:1, or 1.28:1 against raised `#242c36`. Bring legacy fields into the semantic control system and verify actual field boundaries/focus/errors, not just button samples.
 
 Consider an honest, small font sample driven by the chosen overlay font/weight/size in General appearance: the settings font is deliberately independent, so the user currently has no immediate sample within that form. This is a targeted configuration preview, not a reason to invent telemetry panels. Full review details and the exact scores are preserved in `artifacts/settings-design/iteration-02/parent-review.json`. Native free dragging remains an explicitly unverified implementation concern; it is not being used to invent a visual-score failure.
-
-## Iteration 03 - fields and related options
-
-### Field role and states
-
-`settings-field` is an explicit opt-in Tailwind utility in `src/frontend/theme.css`, parallel to `settings-button`. It applies to settings text/number/search inputs, textareas, native selects and the custom Driver Tags group trigger. It is not a descendant override, and does not style ranges, colour pickers, checkboxes or racing overlays. Fields use existing semantic fill `#242c36`, boundary `#8794a6`, 36px minimum height, 13px normal text `#e0e5eb`, 12px horizontal / 6px vertical inset and 6px radius. Keep width/layout at the call site. Hover brightens the border to `#c5cdd7`, rather than the fill. Disabled fields retain native semantics and use 45% opacity; disabled samples do not certify enabled contrast.
-
-Invalid fields use `aria-invalid`, a red-400 boundary (Tailwind's error red, distinct from the scoped brand accent), an adjacent written error and `aria-describedby`. Invalid hover retains that boundary. Keyboard focus retains the settings-wide 2px light red outline with 3px offset; errors must not erase it. Driver Tags keeps existing duplicate rejection/clear behavior and save callbacks. Its error is now announced as an alert and associated with the conflicting field. Brand and destructive/error meanings still rely on wording and icons as well as red.
-
-The earlier button audit did not cover assignment fields: parent measured zero borders with fill separation 1.46:1 on the page and 1.28:1 on a raised surface. Assignment ID/name/label and group controls now use the same outlined role as General and shared number/select rows. Comparable legacy fields in Profiles, Broadcast, Chromium flags, widget settings and developer tools opt in explicitly. Composite sidebar search keeps one surrounding boundary, avoiding a second box inside it.
-
-[W3C non-text contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) explains measuring meaningful control/state cues against adjacent colours. This motivates checking the actual external surface, including the raised group editor, rather than an abstract token pair. The choice to delineate ordinary fields is ours. Rendered audits measure text, inside/outside boundaries and visible focus after alpha compositing. These are representative samples, not a whole-app conformance claim. Full values and provenance are in the iteration 03 manifest and `browser-evidence.json`.
-
-### Secondary hierarchy and composition
-
-Header/Footer Session Time controls now carry visible **Mode**, **Format** and **Labels** captions in one left-aligned subgrid, indented to the parent label after its drag handle. Session Laps **Mode** and temperature **Units** use the same column rhythm. Wind has a visible **Speed position** caption. Related options stay close to the parent within a 576px maximum subrow. The grid reflows to two columns below the small breakpoint; the reviewed 808px shell fits three time fields. Reorder/enable callbacks and the light inline section rule remain.
-
-[W3C labels or instructions](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html) distinguishes visible instructions from accessible naming alone. This supports adding short visible labels to ambiguous secondary selects; it does not prescribe this exact grid. Captions are normal-weight subordinate text, preserving the established type hierarchy.
-
-Name choices have explicit **Name format** context and a consistent two-column compact / three-column wide grid. Options align left, reserve one check slot and use 48px minimum height. Default fallback, selected check and `aria-pressed` remain. Assignment removal is a compact labelled trash action within its own row; the red outlined full-width footer is removed. It has a driver-specific accessible name and 36px target. Its medium grid column is 96px so icon and label fit without overflow.
-
-### Honest appearance sample
-
-General includes a small **Overlay font sample** after font/weight/size. It uses existing `overlay-window`, font-face, font-weight and size classes locally and renders plain text/numerals. It has no telemetry, cross-widget import, store, bridge or persistence change. The caption names the selected configuration. Fixture Lato / Normal / Extra Small yields 12px sample text; Inter / Bold / Large yields 15px / 700. Settings labels retain their own Segoe UI roles. This makes a preference concrete while settings intentionally does not inherit it. There is no new font source: overlay fonts retain existing Google Fonts imports and system fallbacks; the sample does not promise offline delivery of web fonts. Settings remains offline through its installed system font.
 
 ### Verification and native limitation
 
@@ -297,26 +110,6 @@ The aesthetic loop stops here for the reviewed settings scope. Weighted progress
 Native free dragging remains **unverified**: supported automation moved the pointer without changing the window origin. This evidence does not distinguish an automation limitation from application behavior. Prior native window-control checks remain recorded separately; no live iRacing session is claimed. The twenty exact-resolution browser captures and seventeen rendered contrast samples cover representative states, not every possible custom colour or control. Existing overlay web-font loading and fallback behavior remain.
 
 The visual iteration handoff was uncommitted on `t3/settings-ui-redesign`. Publication preparation and the subsequent UX pass use a feature branch. Keep the token roles, brand constraints, fixture states and score history as the baseline for subsequent user-directed changes.
-
-## UX interaction rules and measured pass
-
-The [PR audit record](https://github.com/tariknz/irdashies/pull/880) records the research, ten predeclared tasks, before/after results and limits. Scripted task checks improved from 6/10 to 10/10; modal focus/recovery checks improved from 2/5 to 5/5. These are deterministic workflow checks, not participant success rates or an aesthetic-score revision.
-
-Use **App settings** for the persistent disclosure of app-wide routes. Workspace was an ambiguous metaphor, confirmed by the user's request for its meaning. Existing historical reviews above retain their original term.
-
-Put **Skip to settings** first in keyboard order; reveal it on focus and send focus to the main region. On a settings route change, focus main so navigation does not strand focus in a hidden disclosure. Do not focus main on initial mount or while merely filtering overlays. The measured Relative fixture had 66 focusable controls before main; the shortcut reaches main with Tab and Enter.
-
-Every settings reorder row has a single-pointer/keyboard alternative to dragging: quiet, always-available 36px native Move up/Move down buttons using the existing reorder callback. Retain the drag handle. Disable unavailable directions; at a boundary keep focus on the other direction in the same row and announce the move. Do not hide these actions behind hover or require a drag gesture.
-
-Destructive confirmations start on Cancel, contain forward/backward Tab, make background branches inert, dismiss with Escape and restore the connected invoker. If confirmation removes or disables the invoker, focus main as the logical recovery point. Preserve prior inert state when closing or unmounting. Short confirmation messages are associated using `aria-describedby`.
-
-Driver group choices retain native buttons and selected-state feedback. Escape closes and restores trigger focus; selecting closes and returns focus; tabbing outside closes without stealing focus. Expose the current value as the trigger's accessible description. Do not add a combobox/listbox role without implementing its complete keyboard contract.
-
-Maintain the existing red/logo identity and typography. Keyboard improvements do not justify decorative panels or prominent repeated reorder chrome. This pass adds no telemetry, storage, bridge, dependency or persisted-schema changes. Research references and remaining real-user/native verification needs are in the PR audit record. Review media and machine-specific audit scripts are local evidence, excluded from source commits.
-
-Publication self-review preserves the intent of upstream PR #873: do not add a redundant sidebar widget count. The Overlays heading supplies context; filtering and the no-results status communicate search outcomes without a persistent total.
-
-The parent inspected the final compact Header/Display, focus-only skip link, General, wide Footer and confirmation captures after the UX changes. Quiet, borderless reorder arrows preserve the form hierarchy and restraint. All seven aesthetic categories retain 9/10 in this representative settings review; the separate UX result remains 10/10 scripted tasks rather than an invented usability rating.
 
 ## PR review follow-up — 6 November 2026
 
@@ -352,44 +145,3 @@ The full ledger has 479 rows: 406 inspected view/state rows, 54 shared menu/cont
 The parent subsequently supplied `6cbc1fe5d7759be9bcba9ed96af691b7ce9978c0`. Its source diff fixes Reset Position's dialog family, reorder announcements/focus, compact Fuel sizing, selected range tracks/naming, persistent Fuel instance identity, appearance heading ranks, driver-specific group names, same-route focus and a shortcut fixture reset. The audit records these as newer-head corrections pending a rendered integration re-check; its baseline evidence and scores are not erased or presented as current-head validation. Widget Scale and navigation changes remain owned by their separate threads.
 
 This audit makes no production UI or startup-size change. Keep the actual logo artwork, red identity, settings-owned typography, overlay preferences and telemetry/profile/storage/IPC semantics intact when addressing the findings. A future all-view claim requires rechecking the affected inventory rows, including compact and expanded/error states, rather than extending representative scores to unreviewed views.
-
-## Widget Scale ownership
-
-Widget Scale belongs inside the first relevant widget configuration section,
-in its existing route and tab. Use `SettingsSection.scaleWidgetId` for shared
-containment and spacing, not a standalone scale card or caller padding. Keep
-specific Display Order, Columns and Minimal Styling names as subordinate
-headings under Display/Styling. Use Widget options for general widget controls.
-Radar retains its existing Look section and search/level rules; the shared
-row's `separated` option supplies the same quiet rule when controls follow.
-
-Keep the visible label, percentage, native slider and labelled Reset action
-together. Reset remains disabled at 100% and returns focus to the slider after
-activation. Preserve the existing scale setter, normalization, 50-200% range,
-5% steps, default, instance targeting and persistence callback. Specialised
-font, gear, graph, physical-distance and nested Gantry scale models remain
-independent.
-
-Reuse existing settings colour/type roles. The scale label uses the 14px
-control role, percentage uses 13px tabular numerals, and Reset uses a 16px
-Phosphor icon plus visible 13px text. Disabled Reset uses slate-500 text without
-opacity, retaining legibility while its native disabled state communicates
-availability. Enabled text uses slate-300 and hover uses slate-200 on slate-700;
-the existing red keyboard outline remains.
-
-Bound the shared row to 36rem (`max-w-xl`) with a 7rem label column, flexible
-slider, 3rem value and 5rem Reset column. Use 12px column gaps and an 8px row
-gap. Below a 24rem container width, place the label above slider/value/reset.
-This responds to narrow Radar/Broadcast forms even inside a wide window.
-The range target is 24px high and Reset is 80 by 36px. Scale-owning panels use
-8px heading separation, a 12px inset before the quiet rule and 16px separation
-before following controls. Other panels retain their established spacing.
-
-[WAI grouping controls](https://www.w3.org/WAI/tutorials/forms/grouping/)
-supports visual and programmatic relationships: the visible label names both
-the native range and its enclosing group. Reusing an existing panel instead
-of adding a card is the local design choice. The
-[WAI slider pattern](https://www.w3.org/WAI/ARIA/apg/patterns/slider/)
-informs percentage semantics, arrow steps and Home/End behavior. Keep native
-keyboard handling. [WCAG target-size guidance](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)
-informs the slider/reset targets without changing scale values or semantics.
