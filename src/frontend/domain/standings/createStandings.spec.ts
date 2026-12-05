@@ -91,6 +91,7 @@ describe('createStandings', () => {
     const results = [0, 1, 3, 2].map((CarIdx) => ({
       ...baseResult,
       CarIdx,
+      Position: CarIdx + 2,
       ClassPosition: CarIdx < 2 ? CarIdx : -1,
       LastTime: 100 + CarIdx,
     }));
@@ -106,12 +107,12 @@ describe('createStandings', () => {
       []
     );
     expect(
-      standings.map((s) => [s.carIdx, s.classPosition, s.lastTime])
+      standings.map((s) => [s.carIdx, s.position, s.classPosition, s.lastTime])
     ).toEqual([
-      [1, 2, 101],
-      [4, 3, -1],
-      [2, 4, 102],
-      [3, 5, 103],
+      [1, 3, 2, 101],
+      [4, 6, 3, -1],
+      [2, 4, 4, 102],
+      [3, 5, 5, 103],
     ]);
   });
 

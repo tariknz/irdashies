@@ -233,11 +233,9 @@ export const createDriverStandings = (
   lapDeltasVsPlayer?: number[][] // NEW: Pre-calculated deltas from LapTimesStore
 ): Standings[] => {
   const classification = classifySessionDrivers(
+    currentSession,
     session.drivers,
-    currentSession.resultsPositions,
-    currentSession.sessionType === 'Race'
-      ? session.qualifyingResults
-      : undefined,
+    session.qualifyingResults,
     session.excludedCarIdxs
   );
 
@@ -268,7 +266,7 @@ export const createDriverStandings = (
 
   return Array.from(
     classification.values(),
-    ({ driver, result, classPosition }, index): Standings => {
+    ({ driver, result, position, classPosition }): Standings => {
       if (result) {
         const classLeaderFastestTime = classFastestTimeMap.get(
           driver.CarClassID
@@ -286,7 +284,7 @@ export const createDriverStandings = (
 
         return {
           carIdx: result.CarIdx,
-          position: result.Position,
+          position,
           classPosition,
           delta: calculateDelta(
             result.CarIdx,
@@ -392,7 +390,7 @@ export const createDriverStandings = (
 
       return {
         carIdx: driver.CarIdx,
-        position: index + 1,
+        position,
         classPosition,
         isPlayer: driver.CarIdx === session.playerIdx,
         driver: {

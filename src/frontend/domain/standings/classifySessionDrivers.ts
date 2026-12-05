@@ -3,6 +3,7 @@ import type { Driver, SessionResults } from '@irdashies/types';
 interface ClassifiedDriver {
   driver: Driver;
   result?: SessionResults;
+  position: number;
   classPosition: number;
 }
 
@@ -16,16 +17,23 @@ const sortByCarNumber = (a: Driver, b: Driver) => {
 };
 
 export const classifySessionDrivers = (
+  {
+    sessionType,
+    resultsPositions,
+  }: { sessionType?: string; resultsPositions?: SessionResults[] },
   sessionDrivers?: Driver[],
-  sessionPositions?: SessionResults[],
   qualifyingResults?: SessionResults[],
   excludedCarIdxs?: ReadonlySet<number>
 ) => {
   const drivers = sessionDrivers ?? [];
+  const usesQualifyingResults =
+    sessionType === 'Race' ||
+    sessionType === 'Lone Qualify' ||
+    sessionType === 'Open Qualify';
   const results =
-    Array.isArray(sessionPositions) && sessionPositions.length
-      ? sessionPositions
-      : Array.isArray(qualifyingResults)
+    Array.isArray(resultsPositions) && resultsPositions.length
+      ? resultsPositions
+      : usesQualifyingResults && Array.isArray(qualifyingResults)
         ? qualifyingResults
         : [];
   const driversByCarIdx = new Map(
@@ -34,7 +42,14 @@ export const classifySessionDrivers = (
   const classification = new Map<number, ClassifiedDriver>();
   const lastClassPosition = new Map<number, number>();
   const unrankedResults = new Map<number, SessionResults>();
+  let lastOverallPosition = results.length;
   for (const result of results) {
+    if (
+      Number.isInteger(result.Position) &&
+      result.Position > lastOverallPosition
+    ) {
+      lastOverallPosition = result.Position;
+    }
     const driver = driversByCarIdx.get(result.CarIdx);
     if (!driver) continue;
     if (!Number.isInteger(result.ClassPosition) || result.ClassPosition < 0) {
@@ -42,7 +57,12 @@ export const classifySessionDrivers = (
       continue;
     }
     const classPosition = result.ClassPosition + 1;
-    classification.set(driver.CarIdx, { driver, result, classPosition });
+    classification.set(driver.CarIdx, {
+      driver,
+      result,
+      position: result.Position,
+      classPosition,
+    });
     lastClassPosition.set(
       driver.CarClassID,
       Math.max(lastClassPosition.get(driver.CarClassID) ?? 0, classPosition)
@@ -59,11 +79,13 @@ export const classifySessionDrivers = (
     )
     .sort(sortByCarNumber);
   for (const driver of unclassified) {
+    const result = unrankedResults.get(driver.CarIdx);
     const classPosition = (lastClassPosition.get(driver.CarClassID) ?? 0) + 1;
     lastClassPosition.set(driver.CarClassID, classPosition);
     classification.set(driver.CarIdx, {
       driver,
-      result: unrankedResults.get(driver.CarIdx),
+      result,
+      position: result ? result.Position : ++lastOverallPosition,
       classPosition,
     });
   }

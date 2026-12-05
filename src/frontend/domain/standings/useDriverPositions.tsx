@@ -227,7 +227,11 @@ export const useDriverStandings = () => {
   );
   const fallbackPositions = useMemo(() => {
     if (sessionType !== 'Race') {
-      return classifySessionDrivers(sessionDrivers, sessionPositions);
+      return classifySessionDrivers(
+        { sessionType, resultsPositions: sessionPositions },
+        sessionDrivers,
+        qualifyingResults
+      );
     }
     const isGridding =
       sessionState === SessionState.GetInCar ||

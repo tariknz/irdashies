@@ -17,9 +17,15 @@ import type { Standings } from './createStandings';
 
 const fixture = roadAmerica as unknown as ReplayFixture;
 
-it.each([0, 28, 30])(
-  'shows a spectated practice car at P30 with %i timed drivers in class',
-  (timedDrivers) => {
+it.each([
+  { sessionType: 'Practice', timedDrivers: 0, expectedClassPosition: 30 },
+  { sessionType: 'Practice', timedDrivers: 28, expectedClassPosition: 30 },
+  { sessionType: 'Practice', timedDrivers: 30, expectedClassPosition: 30 },
+  { sessionType: 'Lone Qualify', timedDrivers: 0, expectedClassPosition: 1 },
+  { sessionType: 'Open Qualify', timedDrivers: 0, expectedClassPosition: 1 },
+])(
+  'shows the spectated car at class P$expectedClassPosition in $sessionType with $timedDrivers drivers in the class results',
+  ({ sessionType, timedDrivers, expectedClassPosition }) => {
     const drivers = fixture.drivers.slice(0, 31).map((driver, index) => ({
       ...driver,
       CarIdx: index,
@@ -37,7 +43,7 @@ it.each([0, 28, 30])(
         sessions: [
           {
             SessionNum: 0,
-            SessionType: 'Practice',
+            SessionType: sessionType,
             ResultsPositions: drivers
               .slice(0, timedDrivers === 0 ? 0 : timedDrivers + 1)
               .map((driver, index) => ({
@@ -53,6 +59,7 @@ it.each([0, 28, 30])(
             ...fixture.frames[0],
             SessionNum: 0,
             CamCarIdx: 30,
+            CarIdxBestLapTime: drivers.map(() => -1),
             CarIdxPosition: drivers.map((_, i) => i + 1),
             CarIdxClassPosition: drivers.map((_, i) =>
               i === 30 ? 1 : Math.max(1, i)
@@ -86,15 +93,19 @@ it.each([0, 28, 30])(
     );
     const expected = {
       carIdx: 30,
-      position: 31,
-      classPosition: 30,
+      classPosition: expectedClassPosition,
       isPlayer: true,
     };
     expect(
       result.current.standings
         .flatMap(([, rows]) => rows)
         .find((row) => row.isPlayer)
-    ).toMatchObject(expected);
+    ).toMatchObject({
+      ...expected,
+      ...(sessionType === 'Practice'
+        ? { position: 31 }
+        : { position: 1, fastestTime: 99 }),
+    });
     expect(result.current.relative.find((row) => row.isPlayer)).toMatchObject(
       expected
     );
