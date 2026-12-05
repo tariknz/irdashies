@@ -140,5 +140,10 @@
     "ws": "^8.23.0",
     "youtubei.js": "18.3.0",
     "zustand": "^5.1.0"
+  },
+  "overrides": {
+    "@storybook/react-vite": {
+      "@joshwooding/vite-plugin-react-docgen-typescript": "^0.9.1"
+    }
   }
 }
