@@ -409,6 +409,7 @@ export interface SessionBarSnapshot {
   playerOverallPosition: number;
   playerClassPosition: number;
   playerClassSize: number;
+  playerStrengthOfField?: number;
   competitorCarIds: readonly number[];
   competitorPositions: readonly number[];
   lastLapTopSpeed: number | null;

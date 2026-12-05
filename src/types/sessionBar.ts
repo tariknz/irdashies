@@ -2,6 +2,7 @@ import type { SessionBarConfig } from './widgetConfigs';
 
 export const DEFAULT_SESSION_BAR_DISPLAY_ORDER = [
   'sessionName',
+  'strengthOfField',
   'sessionTime',
   'sessionLaps',
   'incidentCount',
@@ -44,6 +45,7 @@ export function defaultSessionBar(
   return {
     enabled: true,
     sessionName: { enabled: header },
+    ...(header && { strengthOfField: { enabled: false } }),
     sessionTime: { enabled: header, mode: 'Remaining' },
     sessionLaps: { enabled: true },
     incidentCount: { enabled: header },

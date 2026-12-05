@@ -1,6 +1,7 @@
 import { Meta, StoryObj } from '@storybook/react-vite';
 import { Standings } from './Standings';
 import {
+  CaptureChannelDecorator,
   TelemetryDecorator,
   DynamicTelemetrySelector,
   TelemetryDecoratorWithConfig,
@@ -257,6 +258,27 @@ export const MultiClassPCC: Story = {
 
 export const MultiClassPCCWithClio: Story = {
   decorators: [TelemetryDecorator('/test-data/1731637331038')],
+};
+
+const strengthOfFieldCapture = '/test-data/1767346240219';
+
+export const StrengthOfField: StoryObj<{ showStrengthOfField: boolean }> = {
+  args: { showStrengthOfField: true },
+  argTypes: { showStrengthOfField: { control: 'boolean' } },
+  decorators: [
+    CaptureChannelDecorator(strengthOfFieldCapture),
+    (Story, context) =>
+      TelemetryDecoratorWithConfig(strengthOfFieldCapture, {
+        standings: {
+          headerBar: {
+            ...getWidgetDefaultConfig('standings').headerBar,
+            strengthOfField: {
+              enabled: context.args.showStrengthOfField === true,
+            },
+          },
+        },
+      })(Story, context),
+  ],
 };
 
 // Component that calculates irating change for the standings (demo only)
