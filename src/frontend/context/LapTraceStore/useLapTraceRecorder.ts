@@ -18,13 +18,10 @@ import { useLapTraceStore } from './LapTraceStore';
  * pedals from one channel with a position from another would tag every sample
  * with a position up to a delivery interval stale.)
  *
- * Subscribes to the stores directly rather than through hooks (R2.3): this runs
+ * Subscribes to the stores directly rather than through hooks: this runs
  * at telemetry rate and a hook subscription would re-run as a React dependency
  * on every frame. All mutable state lives in a ref, and the per-frame body does
  * no allocation — it appends to typed arrays and compares a few scalars.
- *
- * Pedal inputs are deliberately not rounded (the no-round list in
- * ARCHITECTURE_RULES §2.3) — this is a recorder, not a render path.
  */
 export const useLapTraceRecorder = (referenceSource: LapTraceSource) => {
   const sourceRef = useRef(referenceSource);

@@ -913,8 +913,6 @@ irdashies/
 
 > Note: Frontend components should NOT import anything from ./app as these are Electron-specific modules. Any communication should be done via IPC and types exposed via the types folder.
 
-Read [Architecture Rules](./docs/ARCHITECTURE_RULES.md) before making non-trivial changes.
-
 ## Storybook
 
 To view the components in Storybook, run the following command:

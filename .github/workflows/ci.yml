@@ -55,6 +55,10 @@ jobs:
           node-version: '26'
           cache: 'npm'
 
+      - name: Test native telemetry reads with sanitizers
+        if: matrix.check.name == 'Lint'
+        run: bash tools/test-native-capture.sh
+
       - name: Cache node_modules and native builds
         uses: actions/cache@v5
         id: cache-deps

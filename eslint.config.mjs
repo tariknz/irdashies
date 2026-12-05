@@ -1,5 +1,6 @@
 import { defineConfig } from 'eslint/config';
 import globals from 'globals';
+import architecture from './tools/architecture-lint.mjs';
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import eslintReact from '@eslint-react/eslint-plugin';
@@ -26,6 +27,18 @@ const FRONTEND_CONTEXT_VIA_ALIAS = {
     "Import from '@irdashies/context' instead of importing context internals directly.",
 };
 
+const serverImportPatterns = [
+  {
+    group: [
+      '**/frontend/**',
+      '@irdashies/frontend/*',
+      '@irdashies/utils/*',
+      '@irdashies/context',
+    ],
+    message: 'Use the main-process bridge or shared types.',
+  },
+];
+
 export default defineConfig([
   {
     ignores: [
@@ -44,6 +57,20 @@ export default defineConfig([
   {
     files: ['**/*.{js,mjs,cjs,ts,jsx,tsx}'],
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
+  },
+  { plugins: { architecture } },
+  {
+    files: ['src/frontend/components/**/*.{ts,tsx}'],
+    ignores: ['**/*.spec.*', '**/*.stories.*'],
+    rules: {
+      'architecture/widget-imports': 'error',
+      'architecture/plain-ui-text': 'error',
+    },
+  },
+  {
+    files: ['src/app/storage/**/*.{ts,tsx}'],
+    ignores: ['**/*.spec.*'],
+    rules: { 'architecture/async-storage': 'error' },
   },
   js.configs.recommended,
   tseslint.configs.strict,
@@ -107,7 +134,21 @@ export default defineConfig([
       ],
     },
   },
-  // Disallow console.* — use logger utilities instead
+  {
+    files: ['src/app/**/*.ts', 'src/preload.ts'],
+    ignores: ['src/app/bridge/defineBridge.ts', '**/*.spec.ts'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'contextBridge',
+          property: 'exposeInMainWorld',
+          message: 'Use the typed defineBridge helper.',
+        },
+      ],
+    },
+  },
+  // Disallow console.* Ã¢â‚¬â€ use logger utilities instead
   {
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/frontend/utils/logger.ts'],
@@ -147,22 +188,73 @@ export default defineConfig([
       'no-restricted-imports': [
         'error',
         {
+          patterns: serverImportPatterns,
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/app/storage/**/*.ts'],
+    ignores: ['**/*.spec.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
           patterns: [
+            ...serverImportPatterns,
             {
-              group: ['**/frontend/**', '../frontend/**', '../../frontend/**'],
-              message:
-                'App code cannot import from frontend/. Use IPC bridges and import types from @irdashies/types instead.',
-            },
-            {
-              group: [
-                '@irdashies/frontend/*',
-                '@irdashies/utils/*',
-                '@irdashies/context',
-              ],
-              message:
-                'App code cannot import frontend aliases. Use IPC bridges and import types from @irdashies/types instead.',
+              group: ['**/bridge/**', '**/processors/**'],
+              message: 'Inject storage dependencies from the calling layer.',
             },
           ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/app/processors/**/*Processor.ts'],
+    rules: {
+      'no-restricted-imports': 'off',
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...serverImportPatterns,
+            {
+              group: [
+                'fs',
+                'fs/**',
+                'node:fs',
+                'node:fs/**',
+                'http',
+                'https',
+                'node:http',
+                'node:https',
+                '**/storage/**',
+              ],
+              allowTypeImports: true,
+              message: 'Inject processor I/O through the constructor.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/app/**/*.ts'],
+    ignores: ['**/*.spec.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'Property[key.name=/^(nodeIntegration)$/][value.value=true], Property[key.name=/^(contextIsolation|webSecurity|sandbox)$/][value.value=false]',
+          message: 'Keep renderer isolation enabled.',
+        },
+        {
+          selector:
+            'MemberExpression[object.name=logger][computed=true]:not([property.type=Literal]):not([property.type=ConditionalExpression][property.consequent.type=Literal][property.alternate.type=Literal])',
+          message: 'Dispatch to a known log level.',
         },
       ],
     },
