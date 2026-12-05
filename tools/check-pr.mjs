@@ -1,3 +1,4 @@
+import { conventionalTitle } from './conventional-title.mjs';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
@@ -11,11 +12,7 @@ function structure(body) {
 
 export function checkPullRequest(title, body, template) {
   const errors = [];
-  if (
-    !/^(?:feat|fix|perf|refactor|docs|test|build|ci|chore|style|revert)(?:\([^)]+\))?!?: \S/.test(
-      title
-    )
-  )
+  if (!conventionalTitle.test(title))
     errors.push('Use a conventional PR title.');
   const expected = structure(template);
   const actual = structure(body).filter((line) => expected.includes(line));
