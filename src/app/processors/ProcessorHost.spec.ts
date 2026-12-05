@@ -90,7 +90,9 @@ describe('ProcessorHost', () => {
     host.onFrame({} as Telemetry);
 
     expect(processor.onFrame).toHaveBeenCalledTimes(1);
-    expect(bus.metricsSnapshot().channelPublications['standings.snapshot']).toBeGreaterThan(0);
+    expect(
+      bus.metricsSnapshot().channelPublications['standings.snapshot']
+    ).toBeGreaterThan(0);
   });
 
   it('enforces numeric processor cadence using an injected frame clock', () => {
@@ -469,18 +471,36 @@ describe('ProcessorHost', () => {
     });
     const session = {} as Session;
 
-    host.onSession(session);
+    host.onSession(session, 2);
     lifecycle._onEnter({ replay: true });
     host.dispose();
     host.dispose();
 
-    expect(processor.init).toHaveBeenCalledWith(session);
+    expect(processor.init).toHaveBeenCalledWith(session, 2);
     expect(processor.onLifecycle).toHaveBeenCalledWith({
       type: 'enter',
       replay: false,
     });
     expect(setSourceReplay).toHaveBeenCalledWith(true);
     expect(processor.onLifecycle).toHaveBeenCalledTimes(2);
+  });
+
+  it('initializes late subscribers with the session number of the stored metadata', () => {
+    const bus = new ChannelBus();
+    const processor = fakeProcessor('session-bar.snapshot', 25);
+    const host = new ProcessorHost({
+      bus,
+      metrics: metrics(),
+      definitions: [definition('session-bar.snapshot', () => processor)],
+    });
+    const session = {} as Session;
+
+    host.onSession(session, 2);
+    expect(processor.init).not.toHaveBeenCalled();
+
+    bus.subscribe(target(1), 'session-bar.snapshot');
+    expect(processor.init).toHaveBeenCalledExactlyOnceWith(session, 2);
+    host.dispose();
   });
 
   it('continues processing when performance instrumentation fails', () => {

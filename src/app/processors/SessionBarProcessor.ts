@@ -41,7 +41,8 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
   // channel bus still limits renderer delivery to its configured 5 Hz.
   readonly tickRateHz = 25;
   private session?: Session;
-  private lastFrameSession?: Session;
+  private rosterSessionNum?: number;
+  private fieldSessionNum?: number;
   private waitingForFieldRoster = false;
   private readonly fieldRatings = new Map<
     number,
@@ -54,15 +55,18 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
   private enabled = true;
   private readonly latest = this.empty();
 
-  init(session: Session): void {
+  init(session: Session, sessionNum?: number): void {
     if (
       this.session?.WeekendInfo?.SubSessionID !==
         session.WeekendInfo?.SubSessionID ||
       this.session?.WeekendInfo?.SessionID !== session.WeekendInfo?.SessionID
     ) {
       this.clearStrengthOfField();
+      this.fieldSessionNum = undefined;
     }
     this.session = session;
+    this.rosterSessionNum = sessionNum;
+    if (!this.rosterMatchesFieldSession()) return;
     this.waitingForFieldRoster = false;
     this.updateStrengthOfField();
   }
@@ -75,8 +79,10 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
       this.latest.sessionNum !== null &&
       sessionNum !== this.latest.sessionNum
     )
-      this.resetForSessionChange(sessionNum);
-    this.lastFrameSession = this.session;
+      this.reset(sessionNum);
+    if (sessionNum !== null && sessionNum !== this.fieldSessionNum) {
+      this.syncFieldSession(sessionNum);
+    }
     const currentLap = n(frame, 'Lap') ?? 0;
     const speed = n(frame, 'Speed') ?? 0;
     if (this.lap >= 0 && currentLap > this.lap) {
@@ -192,11 +198,12 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
       return;
     }
     if (event.type === 'sessionNumChange') {
-      this.resetForSessionChange(null);
+      this.reset(null);
       return;
     }
     this.session = undefined;
-    this.lastFrameSession = undefined;
+    this.rosterSessionNum = undefined;
+    this.fieldSessionNum = undefined;
     this.waitingForFieldRoster = false;
     this.clearStrengthOfField();
     this.reset(null);
@@ -225,11 +232,20 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
     this.lap = -1;
     this.lapTop = 0;
   }
-  private resetForSessionChange(sessionNum: number | null): void {
+  private syncFieldSession(sessionNum: number): void {
+    const hadFieldSession = this.fieldSessionNum !== undefined;
+    this.fieldSessionNum = sessionNum;
+    if (!hadFieldSession && this.rosterMatchesFieldSession()) return;
     this.clearStrengthOfField();
-    this.waitingForFieldRoster = this.session === this.lastFrameSession;
+    this.waitingForFieldRoster = this.rosterSessionNum !== sessionNum;
     this.updateStrengthOfField();
-    this.reset(sessionNum);
+  }
+  private rosterMatchesFieldSession(): boolean {
+    return (
+      this.rosterSessionNum === undefined ||
+      this.fieldSessionNum === undefined ||
+      this.rosterSessionNum === this.fieldSessionNum
+    );
   }
   private clearStrengthOfField(): void {
     this.fieldRatings.clear();
@@ -238,7 +254,13 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
   private updateStrengthOfField(): void {
     const driverInfo = this.session?.DriverInfo;
     this.playerStrengthOfField = undefined;
-    if (!this.enabled || this.waitingForFieldRoster || !driverInfo) return;
+    if (
+      !this.enabled ||
+      this.waitingForFieldRoster ||
+      !driverInfo ||
+      !this.rosterMatchesFieldSession()
+    )
+      return;
 
     const playerCarIdx = driverInfo.DriverCarIdx;
     let playerClass = this.fieldRatings.get(playerCarIdx)?.CarClassID;

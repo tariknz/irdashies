@@ -207,7 +207,7 @@ describe('SessionBarProcessor strength of field', () => {
     'clears retained ratings on %s',
     (boundary) => {
       const processor = new SessionBarProcessor();
-      processor.init(session([player, teammate]));
+      processor.init(session([player, teammate]), 2);
       processor.onFrame(frame(10));
       expect(processor.snapshot().playerStrengthOfField).toBe(1446);
 
@@ -215,13 +215,12 @@ describe('SessionBarProcessor strength of field', () => {
         processor.onLifecycle({ type: 'disconnect' });
         expect(processor.snapshot().playerStrengthOfField).toBeUndefined();
       }
-      processor.init(session([player], boundary === 'subsession' ? 2 : 1));
-      processor.onFrame(
-        frame(
-          boundary === 'rewind' ? 1 : 11,
-          boundary === 'session number' ? 3 : 2
-        )
+      const nextSessionNum = boundary === 'session number' ? 3 : 2;
+      processor.init(
+        session([player], boundary === 'subsession' ? 2 : 1),
+        nextSessionNum
       );
+      processor.onFrame(frame(boundary === 'rewind' ? 1 : 11, nextSessionNum));
 
       expect(processor.snapshot().playerStrengthOfField).toBe(1000);
     }
@@ -234,21 +233,44 @@ describe('SessionBarProcessor strength of field', () => {
     'waits for new driver data when %s arrives before it',
     (_, emitLifecycleEvent) => {
       const processor = new SessionBarProcessor();
-      processor.init(session([player, teammate]));
+      processor.init(session([player, teammate]), 2);
       processor.onFrame(frame(10));
       expect(processor.snapshot().playerStrengthOfField).toBe(1446);
 
+      processor.init(session([player, { ...teammate, IRating: 2200 }]), 2);
       if (emitLifecycleEvent) {
         processor.onLifecycle({ type: 'sessionNumChange' });
       }
       processor.onFrame(frame(11, 3));
       expect(processor.snapshot().playerStrengthOfField).toBeUndefined();
 
-      processor.init(session([player, opponent]));
+      processor.init(session([player, opponent]), 3);
       processor.onFrame(frame(12, 3));
       expect(processor.snapshot().playerStrengthOfField).toBe(1790);
     }
   );
+
+  it('uses a matching roster already received before the lifecycle transition', () => {
+    const processor = new SessionBarProcessor();
+    processor.init(session([player, teammate]), 2);
+    processor.onFrame(frame(10));
+
+    processor.init(session([player, opponent]), 3);
+    processor.onLifecycle({ type: 'sessionNumChange' });
+    processor.onFrame(frame(11, 3));
+    expect(processor.snapshot().playerStrengthOfField).toBe(1790);
+  });
+
+  it('waits for a matching roster when activated after a phase change', () => {
+    const processor = new SessionBarProcessor();
+    processor.init(session([player, teammate]), 2);
+    processor.onFrame(frame(10, 3));
+    expect(processor.snapshot().playerStrengthOfField).toBeUndefined();
+
+    processor.init(session([player]), 3);
+    processor.onFrame(frame(11, 3));
+    expect(processor.snapshot().playerStrengthOfField).toBe(1000);
+  });
 
   it('restores live field strength after replay without receiving new driver data', () => {
     const processor = new SessionBarProcessor();
