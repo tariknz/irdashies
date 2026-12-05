@@ -24,4 +24,23 @@ describe('PR format', () => {
       checkPullRequest('update', template.replace('### Before', ''), template)
     ).toHaveLength(4);
   });
+  it.each([
+    ['<!-- first -->\n<!-- second\nline -->', false],
+    ['<!-- unfinished', false],
+    ['<!-- first --><!-- second --> Fixed saved laps.', true],
+    ['Fixed saved laps. <!-- implementation detail -->', true],
+  ] as const)(
+    'recognizes visible description content in %s',
+    (content, visible) => {
+      const body = valid.replace('Preserve the latest saved laps.', content);
+      const errors = checkPullRequest(
+        'fix: preserve saved laps',
+        body,
+        template
+      );
+      expect(
+        errors.includes('Describe the change in the Description section.')
+      ).toBe(!visible);
+    }
+  );
 });

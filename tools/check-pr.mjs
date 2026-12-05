@@ -10,6 +10,16 @@ function structure(body) {
     .map((line) => line.replace(/^- \[[xX]\] /, '- [ ] '));
 }
 
+function hasDescription(section = '') {
+  let text = section.trimStart();
+  while (text.startsWith('<!--')) {
+    const end = text.indexOf('-->', 4);
+    if (end === -1) return false;
+    text = text.slice(end + 3).trimStart();
+  }
+  return text.length > 0;
+}
+
 export function checkPullRequest(title, body, template) {
   const errors = [];
   if (!conventionalTitle.test(title))
@@ -23,7 +33,7 @@ export function checkPullRequest(title, body, template) {
   const description = body
     .split(/^## Description\s*$/m)[1]
     ?.split(/^## Screenshots\s*$/m)[0];
-  if (!description?.replace(/<!--[\s\S]*?-->/g, '').trim()) {
+  if (!hasDescription(description)) {
     errors.push('Describe the change in the Description section.');
   }
   const types =
