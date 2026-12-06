@@ -28,7 +28,6 @@ import {
   nextAutoHideVisible,
   selectRadarCars,
 } from './radarModel';
-import { demoAppearance } from './radarDemo';
 import { useDemoRadarFrame } from './hooks/useDemoRadarFrame';
 import { paler, rivalFill, textColorFor } from './radarColors';
 import { hazardWanted, type RadarStyle } from './radarDraw';
@@ -90,7 +89,7 @@ export const Radar = () => {
   const demoFrame = useDemoRadarFrame(isDemoMode);
   // iRacing's DisplayUnits: 0 is imperial. Unknown (no sim) reads metric.
   const displayUnits = useSessionBarSelector(sessionBarSelectors.displayUnits);
-  const metric = isDemoMode || displayUnits !== 0;
+  const metric = displayUnits !== 0;
 
   const trackDrawing = useSessionTrackDrawing(
     sessionVisible ? trackId : undefined
@@ -121,9 +120,6 @@ export const Radar = () => {
   );
   const appearance = useMemo(() => {
     const map = new Map<number, RadarCarAppearance>();
-    if (isDemoMode) {
-      return demoAppearance(colorMode, customFill, sizeOptions.fallback);
-    }
     for (const driver of drivers ?? []) {
       const fill = rivalFill(colorMode, customFill, {
         license: driver.LicString,
@@ -138,11 +134,11 @@ export const Radar = () => {
       map.set(driver.CarIdx, appearanceFor(fill, driver.CarNumber ?? '', size));
     }
     return map;
-  }, [drivers, isDemoMode, customFill, colorMode, sizeOptions]);
+  }, [drivers, customFill, colorMode, sizeOptions]);
 
   // Our own size: the focus car's class, so overlap is judged on both cars.
   const focusSize =
-    (snapshot.focusCarIdx !== null && !isDemoMode
+    (snapshot.focusCarIdx !== null
       ? appearance.get(snapshot.focusCarIdx)
       : undefined) ?? sizeOptions.fallback;
 

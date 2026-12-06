@@ -55,7 +55,6 @@ const DEMO_BRANCH_ALLOWLIST = [
   'src/frontend/components/StintPlan/StintPlan.tsx',
   'src/frontend/components/StrategyTimeline/StrategyTimeline.tsx',
   'src/frontend/components/StreamChat/StreamChat.tsx',
-  'src/frontend/components/Weather/Weather.tsx',
   'src/frontend/components/Wind/Wind.tsx',
 ];
 

@@ -38,10 +38,8 @@ export const Damage = () => {
       showTyreWear={settings.showTyreWear}
       showCornerBadges={settings.showCornerBadges}
       showCornerPct={settings.showCornerPct}
-      bodyStyle={isDemoMode ? 'gtMid' : car.bodyStyle}
-      warningIcons={
-        !isDemoMode && simulator === 'lmu' ? LMU_WARNING_ICONS : undefined
-      }
+      bodyStyle={car.bodyStyle}
+      warningIcons={simulator === 'lmu' ? LMU_WARNING_ICONS : undefined}
     />
   );
 };
