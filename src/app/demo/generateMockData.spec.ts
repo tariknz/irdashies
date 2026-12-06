@@ -5,8 +5,8 @@ import {
   type Session,
   type Telemetry,
 } from '@irdashies/types';
-import recordedTelemetry from '../../../irsdk/node/utils/mock-data/telemetry.json';
-import recordedSession from '../../../irsdk/node/utils/mock-data/session.json';
+import recordedTelemetry from '../irsdk/node/utils/mock-data/telemetry.json';
+import recordedSession from '../irsdk/node/utils/mock-data/session.json';
 import { generateMockData } from './generateMockData';
 
 const DEMO_FLAG_CYCLE = [

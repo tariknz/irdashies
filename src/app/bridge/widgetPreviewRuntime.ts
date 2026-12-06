@@ -1,6 +1,6 @@
 import type { IrSdkSourceBridge, Session, Telemetry } from '@irdashies/types';
 import { ChannelBus, type RendererTarget } from './channelBus';
-import { generateMockData } from './iracingSdk/mock-data/generateMockData';
+import { generateMockData } from '../demo/generateMockData';
 import { createDefaultProcessorHost } from '../processors/processorRegistry';
 import type { ProcessorMetrics } from '../processors/ProcessorHost';
 
