@@ -34,7 +34,7 @@ widget reads is filled in demo too.
 - **The switch.** `src/app/bridge/iracingSdk/setup.ts` holds the demo flag
   (`toggleDemoMode` IPC, `demoModeChanged` broadcast). When it is on, setup
   loads `mock-data/mockSdkBridge.ts` in place of the sim bridge.
-- **The source.** `mock-data/generateMockData.ts` animates one recorded
+- **The source.** `src/app/demo/generateMockData.ts` animates one recorded
   snapshot (`src/app/irsdk/node/utils/mock-data/telemetry.json` and
   `session.json`) at 60 frames a second: cars circling, RPM and gears, fuel,
   tyres, flags and weather.

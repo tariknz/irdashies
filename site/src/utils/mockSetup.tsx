@@ -5,7 +5,7 @@ import {
   RunningStateProvider,
   DashboardProvider,
 } from '@irdashies/context';
-import { generateMockData } from '../../../src/app/bridge/iracingSdk/mock-data/generateMockData';
+import { generateMockData } from '../../../src/app/demo/generateMockData';
 import type { DashboardLayout, IrSdkSourceBridge } from '@irdashies/types';
 import { defaultDashboard } from '@irdashies/types';
 import type { TypedDashboardWidget } from '@irdashies/types';

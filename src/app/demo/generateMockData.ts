@@ -1,8 +1,8 @@
 import type { IrSdkSourceBridge, Session, Telemetry } from '@irdashies/types';
 import { GlobalFlags, SessionState } from '@irdashies/types';
-import mockSessionInfo from '../../../irsdk/node/utils/mock-data/session.json';
-import mockTelemetry from '../../../irsdk/node/utils/mock-data/telemetry.json';
-import type { TelemetryPerfMetrics } from '../../../perfMetrics';
+import mockSessionInfo from '../irsdk/node/utils/mock-data/session.json';
+import mockTelemetry from '../irsdk/node/utils/mock-data/telemetry.json';
+import type { TelemetryPerfMetrics } from '../perfMetrics';
 
 type MockPerfMetrics = Pick<TelemetryPerfMetrics, 'markStart' | 'markEnd'>;
 
