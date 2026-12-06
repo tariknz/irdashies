@@ -1,4 +1,4 @@
-import type { Session, Telemetry } from '@irdashies/types';
+import type { Session, Telemetry, TrackLocation } from '@irdashies/types';
 
 export type DemoTelemetryPatch = {
   [K in keyof Telemetry]?: NonNullable<Telemetry[K]>['value'];
@@ -11,6 +11,26 @@ export interface DemoBeatContext {
   progress: number;
 }
 
+export type DemoCarSide = 'left' | 'right';
+
+export interface DemoCarCommand {
+  carIdx: number;
+  offset?: number;
+  pace?: number;
+  minPace?: number;
+  maxPace?: number;
+  side?: DemoCarSide;
+  surface?: TrackLocation;
+}
+
+export interface DemoWorld {
+  trackLength: number;
+  playerCarIdx: number;
+  carLapDistPct: readonly number[];
+  paceCarIdx: number;
+  escorts: ReadonlyMap<number, number>;
+}
+
 export interface DemoBeat {
   id: string;
   start: number;
@@ -20,11 +40,17 @@ export interface DemoBeat {
     context: DemoBeatContext
   ) => DemoTelemetryPatch;
   session?: (session: Session, context: DemoBeatContext) => Session;
+  playerPace?: (context: DemoBeatContext) => number;
+  cars?: (
+    world: DemoWorld,
+    context: DemoBeatContext
+  ) => readonly DemoCarCommand[];
 }
 
 export interface DemoTimeline {
   loopSeconds: number;
   beats: readonly DemoBeat[];
+  escorts: ReadonlyMap<number, number>;
 }
 
 export interface ActiveDemoBeat {
@@ -34,7 +60,8 @@ export interface ActiveDemoBeat {
 
 export function defineDemoTimeline(
   loopSeconds: number,
-  beats: readonly DemoBeat[]
+  beats: readonly DemoBeat[],
+  escorts: ReadonlyMap<number, number> = new Map()
 ): DemoTimeline {
   if (!Number.isFinite(loopSeconds) || loopSeconds <= 0) {
     throw new Error(`Demo loop length must be positive, got ${loopSeconds}`);
@@ -60,7 +87,16 @@ export function defineDemoTimeline(
   return {
     loopSeconds,
     beats: [...beats].sort((a, b) => a.start - b.start),
+    escorts,
   };
+}
+
+export function demoTrackOffset(world: DemoWorld, carIdx: number): number {
+  let delta =
+    world.carLapDistPct[carIdx] - world.carLapDistPct[world.playerCarIdx];
+  if (delta > 0.5) delta -= 1;
+  else if (delta < -0.5) delta += 1;
+  return delta * world.trackLength;
 }
 
 export function activeDemoBeats(
@@ -87,13 +123,39 @@ export function activeDemoBeats(
   return active;
 }
 
+export function demoPlayerPace(active: readonly ActiveDemoBeat[]): number {
+  let pace = 1;
+  for (const { beat, context } of active) {
+    if (beat.playerPace) pace *= beat.playerPace(context);
+  }
+  return pace;
+}
+
+export function demoCarCommands(
+  active: readonly ActiveDemoBeat[],
+  world: DemoWorld,
+  apply: (command: DemoCarCommand) => void
+): void {
+  for (const { beat, context } of active) {
+    if (!beat.cars) continue;
+    for (const command of beat.cars(world, context)) apply(command);
+  }
+}
+
 export function applyDemoTelemetry(
   timeline: DemoTimeline,
   frame: Telemetry,
   elapsed: number
 ): Telemetry {
+  return patchDemoTelemetry(activeDemoBeats(timeline, elapsed), frame);
+}
+
+export function patchDemoTelemetry(
+  active: readonly ActiveDemoBeat[],
+  frame: Telemetry
+): Telemetry {
   let next: Telemetry | undefined;
-  for (const { beat, context } of activeDemoBeats(timeline, elapsed)) {
+  for (const { beat, context } of active) {
     if (!beat.telemetry) continue;
     const patch = beat.telemetry(next ?? frame, context);
     const keys = Object.keys(patch) as (keyof Telemetry)[];
