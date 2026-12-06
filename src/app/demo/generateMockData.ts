@@ -3,21 +3,15 @@ import { GlobalFlags, SessionState } from '@irdashies/types';
 import mockSessionInfo from '../irsdk/node/utils/mock-data/session.json';
 import mockTelemetry from '../irsdk/node/utils/mock-data/telemetry.json';
 import type { TelemetryPerfMetrics } from '../perfMetrics';
+import { createDemoSession, DEMO_DISPLAY_UNITS_METRIC } from './demoSession';
+import { demoTimeline } from './demoScenario';
+import {
+  applyDemoSession,
+  applyDemoTelemetry,
+  type DemoTimeline,
+} from './timeline';
 
 type MockPerfMetrics = Pick<TelemetryPerfMetrics, 'markStart' | 'markEnd'>;
-
-const MOCK_TEAM_NAMES = [
-  'Apex Racing',
-  'Northstar Motorsport',
-  'Pacific Coast Endurance Racing',
-  'Cornerstone Esports',
-  'Velocity Works',
-  'Blue Flag Racing',
-  'Redline Motorsport',
-  'Silver Arrow Racing',
-  'Gridline Engineering',
-  'Summit Racing',
-];
 
 export async function generateMockDataFromPath(
   path?: string
@@ -214,7 +208,10 @@ export function generateMockData(
     telemetry: Telemetry | Telemetry[];
     sessionInfo: Session | Session[];
   },
-  { metrics }: { metrics?: MockPerfMetrics } = {}
+  {
+    metrics,
+    timeline = demoTimeline,
+  }: { metrics?: MockPerfMetrics; timeline?: DemoTimeline } = {}
 ): IrSdkSourceBridge {
   const telemetry = sessionData?.telemetry;
   const sessionInfo = sessionData?.sessionInfo;
@@ -235,6 +232,7 @@ export function generateMockData(
     lastLapTime: MOCK_LAP_SEC,
     lapStartSessionTime: 600.0 - 0.1 * MOCK_LAP_SEC,
   };
+  const scenarioStartTime = mockState.sessionTime;
 
   // Animate all cars around the track — seed initial positions from mock telemetry
   const playerCarIdx = mockSessionInfo.DriverInfo.DriverCarIdx;
@@ -322,10 +320,6 @@ export function generateMockData(
   let playerSectorMultipliers = newSectorMultipliers();
   let playerCurrentSectorIdx = getPlayerSectorIdx(mockState.lapDistPct);
 
-  // P2P demo: carIdx 1-4 are overridden to Dallara IR18 (CarID 99) in demo session
-  const P2P_DEMO_CAR_IDXS = [1, 2, 3, 4];
-  const P2P_IR18_CAR_ID = 99;
-
   const p2pDemo = {
     frame: 0,
     activeCount: 100, // carIdx 2: slowly decreasing while active
@@ -396,6 +390,10 @@ export function generateMockData(
   const publishedCarLeftRight = publishedScalarCell<number>(
     telemetryCells.CarLeftRight
   );
+  const displayUnitsCell: TelemetryBag = {
+    ...telemetryCells.DisplayUnits,
+    value: [DEMO_DISPLAY_UNITS_METRIC],
+  };
   let cornerTelemetry: Record<string, TelemetryBag> = {};
   let cornerTick = 0;
 
@@ -705,9 +703,17 @@ export function generateMockData(
             Math.floor(state.sessionTime / 3) % 7
           ]
         ),
+        DisplayUnits: displayUnitsCell,
         ...cornerTelemetry,
       } as unknown as Telemetry;
       prevTelemetry = t;
+      metrics?.markStart('mockScenario');
+      t = applyDemoTelemetry(
+        timeline,
+        t,
+        state.sessionTime - scenarioStartTime
+      );
+      metrics?.markEnd('mockScenario');
     }
 
     telemetryIdx = telemetryIdx + 1;
@@ -720,33 +726,11 @@ export function generateMockData(
       : sessionInfo;
 
     if (!s) {
-      const base = mockSessionInfo as unknown as Session;
-      // Demo mode: override CarID for P2P demo drivers
-      s = {
-        ...base,
-        WeekendInfo: {
-          ...base.WeekendInfo,
-          TeamRacing: 1,
-          MinDrivers: 1,
-          MaxDrivers: 4,
-        },
-        DriverInfo: {
-          ...base.DriverInfo,
-          Drivers: base.DriverInfo.Drivers.map((driver) => {
-            if (driver.CarIsPaceCar) return driver;
-
-            const teamIndex = (driver.CarIdx - 1) % MOCK_TEAM_NAMES.length;
-            return {
-              ...driver,
-              TeamID: teamIndex + 1,
-              TeamName: MOCK_TEAM_NAMES[teamIndex],
-              CarID: P2P_DEMO_CAR_IDXS.includes(driver.CarIdx)
-                ? P2P_IR18_CAR_ID
-                : driver.CarID,
-            };
-          }),
-        },
-      };
+      s = applyDemoSession(
+        timeline,
+        createDemoSession(mockSessionInfo as unknown as Session),
+        mockState.sessionTime - scenarioStartTime
+      );
     }
     sessionIdx = sessionIdx + 1;
     return s;
