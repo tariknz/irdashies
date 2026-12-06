@@ -1,4 +1,8 @@
-import { defineDemoTimeline, type DemoBeat } from './timeline';
+import {
+  defineDemoTimeline,
+  type DemoBeat,
+  type DemoTimeline,
+} from './timeline';
 
 export const DEMO_LOOP_SECONDS = 240;
 
@@ -22,6 +26,5 @@ export const windShiftBeat: DemoBeat = {
   },
 };
 
-export const demoTimeline = defineDemoTimeline(DEMO_LOOP_SECONDS, [
-  windShiftBeat,
-]);
+export const createDemoTimeline = (): DemoTimeline =>
+  defineDemoTimeline(DEMO_LOOP_SECONDS, [windShiftBeat]);

@@ -7,7 +7,10 @@ import {
 } from '@irdashies/types';
 import recordedTelemetry from '../irsdk/node/utils/mock-data/telemetry.json';
 import recordedSession from '../irsdk/node/utils/mock-data/session.json';
+import { createDemoSession } from './demoSession';
 import { generateMockData } from './generateMockData';
+
+const demoSession = createDemoSession(recordedSession as unknown as Session);
 
 const DEMO_FLAG_CYCLE = [
   GlobalFlags.Green,
@@ -58,7 +61,7 @@ describe('generateMockData', () => {
     };
     const values = (frame: Telemetry, key: keyof Telemetry) =>
       (frame[key] as { value: number[] }).value;
-    const drivers = recordedSession.DriverInfo.Drivers;
+    const drivers = demoSession.DriverInfo.Drivers;
 
     it('keeps each car estimated time within its current lap', () => {
       const frame = lastFrame();
@@ -180,17 +183,18 @@ describe('generateMockData', () => {
     const bridge = generateMockData();
     const frames: Telemetry[] = [];
     bridge.onTelemetry((frame) => frames.push(frame));
-    vi.advanceTimersByTime(60_000);
+    vi.advanceTimersByTime(230_000);
     bridge.stop();
     const value = (frame: Telemetry, key: keyof Telemetry) =>
       (frame[key] as { value: number[] }).value[0];
     const lapTimes = [
       ...new Set(frames.map((frame) => value(frame, 'LapLastLapTime'))),
     ];
+    const estimate = demoSession.DriverInfo.DriverCarEstLapTime;
     expect(lapTimes.length).toBeGreaterThan(2);
     for (const lapTime of lapTimes) {
-      expect(lapTime).toBeGreaterThan(23);
-      expect(lapTime).toBeLessThan(25);
+      expect(lapTime).toBeGreaterThan(estimate * 0.97);
+      expect(lapTime).toBeLessThan(estimate * 1.2);
     }
   });
 

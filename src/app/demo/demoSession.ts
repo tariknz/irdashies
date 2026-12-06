@@ -1,4 +1,4 @@
-import type { Session } from '@irdashies/types';
+import type { Driver, Session } from '@irdashies/types';
 
 export const DEMO_DISPLAY_UNITS_METRIC = 1;
 
@@ -19,19 +19,54 @@ const DEMO_TEAM_NAMES = [
 const P2P_DEMO_CAR_IDXS = [1, 2, 3, 4];
 const P2P_IR18_CAR_ID = 99;
 
+export const DEMO_GT3_CAR_IDXS: readonly number[] = [
+  20, 21, 22, 23, 24, 25, 26, 27,
+];
+
+export const DEMO_GT3_CLASS = {
+  CarClassID: 2708,
+  CarClassShortName: 'GT3',
+  CarClassRelSpeed: 58,
+  CarClassEstLapTime: 104.5,
+  CarClassColor: 0x33ceff,
+  CarID: 156,
+  CarPath: 'mercedesamgevogt3',
+  CarScreenName: 'Mercedes-AMG GT3 2020',
+  CarScreenNameShort: 'AMG GT3 2020',
+} as const satisfies Partial<Driver>;
+
+const classEstimates = (drivers: readonly Driver[], playerCarIdx: number) => {
+  const estimates = new Map<number, number>();
+  for (const driver of drivers) {
+    if (driver.CarIdx === playerCarIdx || estimates.has(driver.CarClassID)) {
+      continue;
+    }
+    estimates.set(driver.CarClassID, driver.CarClassEstLapTime);
+  }
+  return estimates;
+};
+
 export function createDemoSession(base: Session): Session {
+  const playerCarIdx = base.DriverInfo.DriverCarIdx;
+  const drivers = base.DriverInfo.Drivers.map((driver) =>
+    DEMO_GT3_CAR_IDXS.includes(driver.CarIdx)
+      ? { ...driver, ...DEMO_GT3_CLASS }
+      : driver
+  );
+  const estimates = classEstimates(drivers, playerCarIdx);
   // Demo mode: override CarID for P2P demo drivers
   return {
     ...base,
     WeekendInfo: {
       ...base.WeekendInfo,
+      NumCarClasses: new Set(drivers.map((driver) => driver.CarClassID)).size,
       TeamRacing: 1,
       MinDrivers: 1,
       MaxDrivers: 4,
     },
     DriverInfo: {
       ...base.DriverInfo,
-      Drivers: base.DriverInfo.Drivers.map((driver) => {
+      Drivers: drivers.map((driver) => {
         if (driver.CarIsPaceCar) return driver;
 
         const teamIndex = (driver.CarIdx - 1) % DEMO_TEAM_NAMES.length;
@@ -42,6 +77,10 @@ export function createDemoSession(base: Session): Session {
           CarID: P2P_DEMO_CAR_IDXS.includes(driver.CarIdx)
             ? P2P_IR18_CAR_ID
             : driver.CarID,
+          CarClassEstLapTime:
+            driver.CarIdx === playerCarIdx
+              ? base.DriverInfo.DriverCarEstLapTime
+              : (estimates.get(driver.CarClassID) ?? driver.CarClassEstLapTime),
         };
       }),
     },
