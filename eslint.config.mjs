@@ -26,6 +26,39 @@ const FRONTEND_CONTEXT_VIA_ALIAS = {
     "Import from '@irdashies/context' instead of importing context internals directly.",
 };
 
+const DEMO_BRANCH_NAMES = /^(isDemoMode|useDemoFrame|steppedDemoFrame)$/;
+const DEMO_BRANCH_MESSAGE =
+  'Widgets must not branch on demo mode. Demo is a data source: see docs/DEMO_DATA.md.';
+
+const DEMO_BRANCH_ALLOWLIST = [
+  'src/frontend/components/BlindSpotMonitor/BlindSpotMonitor.tsx',
+  'src/frontend/components/BroadcastEvents/BroadcastEvents.tsx',
+  'src/frontend/components/BroadcastPodium/BroadcastPodium.tsx',
+  'src/frontend/components/BroadcastWeather/WeatherCard.tsx',
+  'src/frontend/components/Damage/Damage.tsx',
+  'src/frontend/components/DeltaSpeed/DeltaSpeed.tsx',
+  'src/frontend/components/DrivingMetrics/DrivingMetrics.tsx',
+  'src/frontend/components/FasterCarsFromBehind/FasterCarsFromBehind.tsx',
+  'src/frontend/components/FuelCalculator/FuelCalculator.tsx',
+  'src/frontend/components/FuelCalculator/widgets/FuelHistory.tsx',
+  'src/frontend/components/Gantry/components/GantryIncidents/GantryIncidents.tsx',
+  'src/frontend/components/Gantry/components/GantryPitStops/GantryPitStops.tsx',
+  'src/frontend/components/GarageCover/GarageCover.tsx',
+  'src/frontend/components/HeartRate/HeartRate.tsx',
+  'src/frontend/components/LapTimeLog/LapTimeLog.tsx',
+  'src/frontend/components/LapTrace/LapTrace.tsx',
+  'src/frontend/components/PitlaneHelper/PitlaneHelper.tsx',
+  'src/frontend/components/Radar/Radar.tsx',
+  'src/frontend/components/RejoinIndicator/RejoinIndicator.tsx',
+  'src/frontend/components/SectorDelta/SectorDelta.tsx',
+  'src/frontend/components/SlowCarAhead/hooks/useSlowCarAheadDemo.tsx',
+  'src/frontend/components/StintPlan/StintPlan.tsx',
+  'src/frontend/components/StrategyTimeline/StrategyTimeline.tsx',
+  'src/frontend/components/StreamChat/StreamChat.tsx',
+  'src/frontend/components/Weather/Weather.tsx',
+  'src/frontend/components/Wind/Wind.tsx',
+];
+
 export default defineConfig([
   {
     ignores: [
@@ -104,6 +137,33 @@ export default defineConfig([
       'no-restricted-imports': [
         'error',
         { patterns: [FRONTEND_CONTEXT_VIA_ALIAS] },
+      ],
+    },
+  },
+  {
+    files: ['src/frontend/components/**/*.{ts,tsx}'],
+    ignores: [
+      '**/*.spec.{ts,tsx}',
+      '**/*.stories.{ts,tsx}',
+      'src/frontend/components/Settings/**',
+      'src/frontend/components/OverlayContainer/**',
+      ...DEMO_BRANCH_ALLOWLIST,
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: `Identifier[name=${DEMO_BRANCH_NAMES}]`,
+          message: DEMO_BRANCH_MESSAGE,
+        },
+        {
+          selector: `Literal[value=${DEMO_BRANCH_NAMES}]`,
+          message: DEMO_BRANCH_MESSAGE,
+        },
+        {
+          selector: 'ImportDeclaration[source.value=/steppedDemoFrame/]',
+          message: DEMO_BRANCH_MESSAGE,
+        },
       ],
     },
   },
