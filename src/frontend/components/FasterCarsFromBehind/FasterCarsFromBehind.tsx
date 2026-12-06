@@ -70,7 +70,7 @@ const CARD_DENSITY = {
 export const FasterCarsFromBehind = () => {
   const { isDemoMode } = useDashboard();
   const numCarClasses = useWeekendInfoNumCarClasses();
-  const isMultiClass = isDemoMode || (numCarClasses ?? 0) > 1;
+  const isMultiClass = (numCarClasses ?? 0) > 1;
   const settings = useFasterCarsSettings();
   const density = CARD_DENSITY[useGeneralSettings()?.compactMode ?? 'off'];
   const carsBehind = useCarBehind({
@@ -78,7 +78,7 @@ export const FasterCarsFromBehind = () => {
   });
   const { isDriving } = useDrivingState();
   const simulator = useActiveSimulator();
-  const hasDriverRatings = isDemoMode || simulatorHasDriverRatings(simulator);
+  const hasDriverRatings = simulatorHasDriverRatings(simulator);
   const isSessionVisible = useSessionVisibility(settings?.sessionVisibility);
 
   if (!isSessionVisible) return <></>;

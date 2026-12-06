@@ -322,9 +322,9 @@ describe('FasterCarsFromBehind', () => {
       expect(within(ai).getByText('AI')).toBeInTheDocument();
     });
 
-    it('shows iRacing-style sample badges in demo mode under LMU', () => {
+    it('shows sample badges in demo mode, which runs with no simulator', () => {
       dashboard.isDemoMode = true;
-      vi.mocked(useActiveSimulator).mockReturnValue('lmu');
+      vi.mocked(useActiveSimulator).mockReturnValue(null);
       render(<FasterCarsFromBehind />);
       const [first] = screen.getAllByRole('listitem');
       expect(within(first).getByText('Tarik Alani')).toBeInTheDocument();
