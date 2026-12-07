@@ -1,12 +1,10 @@
 ﻿import { useSlowCarAhead } from './hooks/useSlowCarAhead';
 import { SlowCarAheadConfig } from '@irdashies/types';
 import { useSlowCarAheadSettings } from './hooks/useSlowCarAheadSettings';
-import { useSlowCarAheadDemo } from './hooks/useSlowCarAheadDemo';
 import { useDrivingState, useSessionVisibility } from '@irdashies/context';
 
 export const SlowCarAhead = () => {
   const slowCarAhead = useSlowCarAhead();
-  const demoSlowCarAhead = useSlowCarAheadDemo();
   const settings = useSlowCarAheadSettings();
   const { isDriving } = useDrivingState();
   const isVisible = useSessionVisibility(settings.sessionVisibility);
@@ -19,16 +17,15 @@ export const SlowCarAhead = () => {
     return null;
   }
 
-  const data = demoSlowCarAhead != null ? demoSlowCarAhead : slowCarAhead;
-  if (data === null) {
+  if (slowCarAhead === null) {
     return null;
   }
 
   return (
     <SlowCarAheadDisplay
-      isOffTrack={data.isOffTrack}
-      isStopped={data.isStopped}
-      distance={data.distance}
+      isOffTrack={slowCarAhead.isOffTrack}
+      isStopped={slowCarAhead.isStopped}
+      distance={slowCarAhead.distance}
       settings={settings}
     />
   );

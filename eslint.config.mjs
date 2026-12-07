@@ -51,7 +51,6 @@ const DEMO_BRANCH_ALLOWLIST = [
   'src/frontend/components/Radar/Radar.tsx',
   'src/frontend/components/RejoinIndicator/RejoinIndicator.tsx',
   'src/frontend/components/SectorDelta/SectorDelta.tsx',
-  'src/frontend/components/SlowCarAhead/hooks/useSlowCarAheadDemo.tsx',
   'src/frontend/components/StintPlan/StintPlan.tsx',
   'src/frontend/components/StrategyTimeline/StrategyTimeline.tsx',
   'src/frontend/components/StreamChat/StreamChat.tsx',
