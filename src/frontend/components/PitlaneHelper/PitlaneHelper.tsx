@@ -9,13 +9,10 @@ import {
   useDashboard,
   useSessionVisibility,
 } from '@irdashies/context';
-import {
-  getDemoPitlaneData,
-  PitSpeedResult,
-  PitboxPositionResult,
-  PitLimiterWarningResult,
-  PitlaneTrafficResult,
-} from './demoData';
+import type { PitSpeedResult } from './hooks/usePitSpeed';
+import type { PitboxPositionResult } from './hooks/usePitboxPosition';
+import type { PitLimiterWarningResult } from './hooks/usePitLimiterWarning';
+import type { PitlaneTrafficResult } from './hooks/usePitlaneTraffic';
 import type {
   PitlaneHelperWidgetSettings,
   TrackStateSnapshot,
@@ -66,12 +63,7 @@ export const PitlaneHelper = () => {
   const limiterWarning = usePitLimiterWarning(config.enablePitLimiterWarning);
   const traffic = usePitlaneTraffic(config.showPitlaneTraffic);
 
-  if (isDemoMode) {
-    const demoData = getDemoPitlaneData();
-    return <PitlaneHelperDisplay {...demoData} config={config} />;
-  }
-
-  if (!isVisible || !isSessionVisible) {
+  if (!isDemoMode && (!isVisible || !isSessionVisible)) {
     return null;
   }
 
@@ -117,71 +109,6 @@ export const PitlaneHelper = () => {
   );
 };
 
-// Display component for demo data
-interface PitlaneHelperDisplayProps {
-  speed: PitSpeedResult;
-  position: PitboxPositionResult;
-  isVisible: boolean;
-  limiterWarning: PitLimiterWarningResult;
-  traffic: PitlaneTrafficResult;
-  surface: number;
-  config: PitlaneHelperWidgetSettings['config'];
-}
-
-const PitlaneHelperDisplay = ({
-  speed,
-  position,
-  isVisible,
-  limiterWarning,
-  traffic,
-  surface,
-  config,
-}: PitlaneHelperDisplayProps) => {
-  if (!isVisible) {
-    return null;
-  }
-
-  // Demo mode doesn't have telemetry, so 'auto' falls back to km/h (iRacing default)
-  const speedUnit = config?.speedUnit ?? 'auto';
-  const displayKph = speedUnit !== 'mph';
-
-  // Early pitbox warning: show when on pit road AND pitbox is within threshold of pit entry
-  const onPitRoad = surface === 2;
-  const showEarlyPitboxWarning = config.enableEarlyPitboxWarning; // always show for demo
-
-  // Toggle for demo
-  const demoLimiter = {
-    showWarning: config.enablePitLimiterWarning,
-    warningText: limiterWarning.warningText,
-    isTeamRaceWarning: limiterWarning.isTeamRaceWarning,
-  };
-
-  const atPitbox = Math.abs(position.distanceToPit) < 10;
-  const afterPitbox = position.distanceToPit < -10;
-  const shouldShowInputs =
-    config.showPitExitInputs &&
-    onPitRoad &&
-    (config.showInputsPhase === 'always' ||
-      (config.showInputsPhase === 'atPitbox' && atPitbox) ||
-      (config.showInputsPhase === 'afterPitbox' && afterPitbox));
-
-  return (
-    <PitlaneHelperBody
-      speed={speed}
-      position={position}
-      config={config}
-      displayKph={displayKph}
-      onPitRoad={onPitRoad}
-      inBlendZone={false}
-      limiterWarning={demoLimiter}
-      shouldShowInputs={shouldShowInputs}
-      showEarlyPitboxWarning={showEarlyPitboxWarning}
-      traffic={traffic}
-    />
-  );
-};
-
-// Shared inner content used by both runtime and demo displays
 interface PitlaneHelperBodyProps {
   speed: PitSpeedResult;
   position: PitboxPositionResult;

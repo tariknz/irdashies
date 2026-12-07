@@ -63,15 +63,36 @@ describe('BroadcastEvents', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it('shows made-up events on real cars in demo mode', () => {
+  it('makes no events up in demo mode', () => {
     dashboard.isDemoMode = true;
     render(<BroadcastEvents />);
+    act(() => vi.advanceTimersByTime(20_000));
     expect(screen.queryByText('Incident')).toBeNull();
+  });
 
-    act(() => vi.advanceTimersByTime(1000));
-
+  it('shows an incident the demo world raises', () => {
+    dashboard.isDemoMode = true;
+    let listener: ((incident: Incident) => void) | undefined;
+    window.channelBridge = {
+      subscribe: (_channel: string, cb: (incident: Incident) => void) => {
+        listener = cb;
+        return () => undefined;
+      },
+    } as unknown as typeof window.channelBridge;
+    render(<BroadcastEvents />);
+    act(() =>
+      listener?.({
+        id: 'crash-4',
+        type: IncidentType.Crash,
+        carIdx: 4,
+        carNumber: '44',
+        driverName: 'Max Driver',
+        lapNum: 3,
+      } as unknown as Incident)
+    );
     expect(screen.getByText('Incident')).toBeTruthy();
     expect(screen.getByText('MAX DRIVER', { exact: false })).toBeTruthy();
+    window.channelBridge = undefined as unknown as typeof window.channelBridge;
   });
 
   it('stays empty outside demo mode until something happens', () => {

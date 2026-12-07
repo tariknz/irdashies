@@ -5,7 +5,7 @@ import {
   type PitStopsClassFilter,
   type PitStopsMode,
 } from './GantryPitStops';
-import { demoPitStopData } from './pitStopsDemo';
+import { samplePitStopData } from './pitStopsSample';
 
 interface StoryArgs {
   mode: PitStopsMode;
@@ -28,7 +28,7 @@ const Interactive = ({
   return (
     <div className="h-screen overflow-hidden bg-settings-page p-3 text-white">
       <PitStopsView
-        data={demoPitStopData({ inProgress, empty })}
+        data={samplePitStopData({ inProgress, empty })}
         followedCarIdx={5}
         classFilter={classFilter}
         onClassFilterChange={setClassFilter}
