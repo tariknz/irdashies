@@ -28,7 +28,6 @@ import { useBroadcastConfig } from '@irdashies/domain/broadcast/useBroadcastConf
 import { useBroadcastExcludedCarIdxs } from '@irdashies/domain/broadcast/useBroadcastExcludedCarIdxs';
 import {
   carEvents,
-  demoEvent,
   emptyCarTracker,
   withClassBestOf,
   eventFromIncident,
@@ -287,26 +286,6 @@ export const BroadcastEvents = () => {
         : {};
     push({ ...linked, kind, id });
   }, [sessionFlags, kinds, push, byCarIdx, excludedCarIdxs]);
-
-  // Demo telemetry never crashes or flags, so make events up on real cars.
-  const carIdxs = useRef<number[]>([]);
-  useEffect(() => {
-    carIdxs.current = [...byCarIdx.keys()];
-  }, [byCarIdx]);
-  useEffect(() => {
-    if (!isDemoMode) return;
-    let n = 0;
-    const fire = () => {
-      const event = demoEvent(n++, carIdxs.current, kinds);
-      if (event) push(event);
-    };
-    const first = setTimeout(fire, 1000);
-    const next = setInterval(fire, (showSeconds + 1) * 1000);
-    return () => {
-      clearTimeout(first);
-      clearInterval(next);
-    };
-  }, [isDemoMode, kinds, push, showSeconds]);
 
   if ((!isDemoMode && !isSessionVisible) || !current) return null;
   if (isExcludedEvent(current, excludedCarIdxs)) return null;

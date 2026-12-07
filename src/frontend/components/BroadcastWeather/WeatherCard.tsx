@@ -6,7 +6,7 @@ import {
   SunIcon,
   WindIcon,
 } from '@phosphor-icons/react';
-import { useDashboard, useSessionBarSelector } from '@irdashies/context';
+import { useSessionBarSelector, useSessionStore } from '@irdashies/context';
 import type { SessionBarSnapshot } from '@irdashies/types';
 import {
   describeWeatherChange,
@@ -77,7 +77,7 @@ const useWeatherPopup = (
   sample: WeatherSample | undefined,
   intervalMinutes: number,
   showSeconds: number,
-  paused = false
+  sessionId: number | undefined
 ) => {
   const [popup, setPopup] = useState<Popup | null>(null);
   // Conditions as viewers last saw them; slow drifts add up against this.
@@ -86,7 +86,7 @@ const useWeatherPopup = (
 
   useEffect(() => {
     seen.current = undefined;
-  }, [paused]);
+  }, [sessionId]);
 
   useEffect(() => {
     latest.current = sample;
@@ -183,24 +183,22 @@ export const WeatherCard = ({
   intervalMinutes: number;
   showSeconds: number;
 }) => {
-  const { isDemoMode } = useDashboard();
   const { sample, metric } = useWeatherSample();
   const rubber = useTrackRubberedState();
+  const sessionId = useSessionStore(
+    (state) => state.session?.WeekendInfo?.SubSessionID
+  );
   const popup = useWeatherPopup(
-    isDemoMode ? undefined : sample,
+    sample,
     intervalMinutes,
     showSeconds,
-    isDemoMode
+    sessionId
   );
-  const demoPopup = isDemoMode
-    ? { headline: 'Conditions', id: Math.floor((sample?.wetness ?? 0) + 1) }
-    : null;
-  const shown = isDemoMode ? demoPopup : popup;
-  if (!shown || !sample) return null;
+  if (!popup || !sample) return null;
 
   return (
     <WeatherView
-      popup={shown}
+      popup={popup}
       sample={sample}
       metric={metric}
       rubber={rubber}
