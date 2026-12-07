@@ -1,18 +1,16 @@
-import { useDashboard } from '@irdashies/context';
-import { useHeartRateSettings } from './hooks/useHeartRateSettings';
+import { useHeartRateSource } from './hooks/useHeartRateSource';
 import { HeartRateEmbed } from './components/HeartRateEmbed';
-import { HeartRatePreview } from './HeartRatePreview';
+import { HeartRateSample } from './HeartRateSample';
 
 // Registered widget roots are plain function components (see WIDGET_MAP's type
 // and the other widgets); they are not memo-wrapped.
 export const HeartRate = () => {
-  const { isDemoMode } = useDashboard();
-  const { enabled, config } = useHeartRateSettings();
+  const source = useHeartRateSource();
 
-  if (isDemoMode) return <HeartRatePreview />;
-  if (!enabled || !config.deviceId.trim()) return null;
+  if (!source) return null;
+  if (source.kind === 'sample') return <HeartRateSample bpm={source.bpm} />;
 
   return (
-    <HeartRateEmbed deviceId={config.deviceId} widgetUrl={config.widgetUrl} />
+    <HeartRateEmbed deviceId={source.deviceId} widgetUrl={source.widgetUrl} />
   );
 };
