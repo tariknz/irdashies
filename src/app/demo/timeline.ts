@@ -19,14 +19,19 @@ export interface DemoCarCommand {
   pace?: number;
   minPace?: number;
   maxPace?: number;
+  speed?: number;
   side?: DemoCarSide;
   surface?: TrackLocation;
+  onPitRoad?: boolean;
 }
 
 export interface DemoWorld {
   trackLength: number;
   playerCarIdx: number;
   carLapDistPct: readonly number[];
+  carTrackSurfaces: readonly number[];
+  carOnPitRoad: readonly boolean[];
+  carEstLapSecs: readonly number[];
   paceCarIdx: number;
   escorts: ReadonlyMap<number, number>;
 }
@@ -41,6 +46,7 @@ export interface DemoBeat {
   ) => DemoTelemetryPatch;
   session?: (session: Session, context: DemoBeatContext) => Session;
   playerPace?: (context: DemoBeatContext) => number;
+  playerRefuel?: (context: DemoBeatContext) => number;
   cars?: (
     world: DemoWorld,
     context: DemoBeatContext
@@ -129,6 +135,14 @@ export function demoPlayerPace(active: readonly ActiveDemoBeat[]): number {
     if (beat.playerPace) pace *= beat.playerPace(context);
   }
   return pace;
+}
+
+export function demoPlayerRefuel(active: readonly ActiveDemoBeat[]): number {
+  let litresPerSecond = 0;
+  for (const { beat, context } of active) {
+    if (beat.playerRefuel) litresPerSecond += beat.playerRefuel(context);
+  }
+  return litresPerSecond;
 }
 
 export function demoCarCommands(

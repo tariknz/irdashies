@@ -1,6 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   CarLeftRight,
+  EngineWarnings,
+  GlobalFlags,
+  IncidentType,
+  TrackLocation,
+  type Incident,
+  type PitStopRecord,
   type RadarHazard,
   type RadarSnapshot,
   type Session,
@@ -9,16 +15,27 @@ import {
 import { BlindSpotProcessor } from '../processors/BlindSpotProcessor';
 import { CarConditionProcessor } from '../processors/CarConditionProcessor';
 import { CarSpeedsProcessor } from '../processors/CarSpeedsProcessor';
+import { IncidentProcessor } from '../processors/IncidentProcessor';
+import { PitStopProcessor } from '../processors/PitStopProcessor';
 import { RadarProcessor } from '../processors/RadarProcessor';
 import { ReferenceLapProcessor } from '../processors/ReferenceLapProcessor';
 import { RelativeGapProcessor } from '../processors/RelativeGapProcessor';
+import { SessionBarProcessor } from '../processors/SessionBarProcessor';
 import { TrackStateProcessor } from '../processors/TrackStateProcessor';
 import type { TelemetryProcessor } from '../processors/TelemetryProcessor';
 import {
   DEMO_DAMAGE_REPAIRED_AT,
   DEMO_DAMAGE_REPAIR_START,
 } from './demoDamage';
+import { DEMO_PIT_BOX_PCT } from './demoPitLane';
+import { DEMO_PACK_LEAVES_BOX_AT, DEMO_PIT_STOP_FROM } from './demoPitStop';
 import { DEMO_LOOP_SECONDS } from './demoScenario';
+import {
+  DEMO_RAIN_STARTS_AT,
+  DEMO_RAIN_STOPS_AT,
+  DEMO_TRACK_DRIER_AT,
+  DEMO_TRACK_WETTER_AT,
+} from './demoWeather';
 import {
   CHASER_SPINS_AT,
   DEMO_CHASER,
@@ -43,6 +60,18 @@ interface Sample {
   speedKmh: number;
   dentSeverity: number[];
   repairLeft: number;
+  onPitRoad: boolean;
+  playerSurface: number;
+  inPitStall: boolean;
+  pitstopActive: boolean;
+  limiterEngaged: boolean;
+  carOnPitRoad: boolean[];
+  carSessionFlags: number[];
+  sessionFlags: number;
+  fuel: number;
+  precipitation: number;
+  wetness: number;
+  trackTemp: number;
 }
 
 const SAMPLE_HZ = 5;
@@ -75,6 +104,9 @@ const runDemo = (seconds: number) => {
   const relative = new RelativeGapProcessor(referenceLaps);
   const condition = new CarConditionProcessor();
   const trackState = new TrackStateProcessor();
+  const sessionBar = new SessionBarProcessor();
+  const pitStops = new PitStopProcessor();
+  const incidentDetector = new IncidentProcessor();
   const processors: TelemetryProcessor<unknown>[] = [
     referenceLaps,
     blindSpot,
@@ -83,11 +115,15 @@ const runDemo = (seconds: number) => {
     relative,
     condition,
     trackState,
+    sessionBar,
+    pitStops,
   ];
   for (const processor of processors) processor.init(session);
+  incidentDetector.init(session);
   const feeds = processors.map((processor) => fed(processor));
 
   const samples: Sample[] = [];
+  const incidents: (Incident & { t: number })[] = [];
   let start: number | undefined;
   let lastSample = -Infinity;
   bridge.onTelemetry((frame) => {
@@ -95,9 +131,15 @@ const runDemo = (seconds: number) => {
     start ??= time - 1 / 60;
     feeds.forEach((feed) => feed(frame, time));
     const t = time - start;
+    incidentDetector.onFrame(frame);
+    for (const incident of incidentDetector.snapshot()) {
+      incidents.push({ ...incident, t });
+    }
     if (t - lastSample < 1 / SAMPLE_HZ - 1e-6) return;
     lastSample = t;
     const condition_ = condition.snapshot();
+    const track = trackState.snapshot();
+    const weather = sessionBar.snapshot();
     samples.push({
       t,
       carLeftRight: blindSpot.snapshot().carLeftRight,
@@ -111,11 +153,32 @@ const runDemo = (seconds: number) => {
       speedKmh: (trackState.snapshot().speed ?? 0) * 3.6,
       dentSeverity: [...(condition_.dentSeverity ?? [])],
       repairLeft: condition_.pitRepairLeft ?? 0,
+      onPitRoad: track.onPitRoad,
+      playerSurface: track.playerTrackSurface,
+      inPitStall: track.playerCarInPitStall,
+      pitstopActive: track.pitstopActive,
+      limiterEngaged:
+        (track.engineWarnings & EngineWarnings.PitSpeedLimiter) !== 0,
+      carOnPitRoad: [...(frame.CarIdxOnPitRoad.value as boolean[])],
+      carSessionFlags: [...(frame.CarIdxSessionFlags.value as number[])],
+      sessionFlags: frame.SessionFlags.value[0] ?? 0,
+      fuel: frame.FuelLevel.value[0] ?? 0,
+      precipitation: weather.precipitation ?? 0,
+      wetness: weather.trackWetness,
+      trackTemp: weather.trackTemp ?? 0,
     });
   });
   vi.advanceTimersByTime(seconds * 1000);
   bridge.stop();
-  return { session, samples };
+  const toLoopTime = (sessionTime: number | null) =>
+    sessionTime === null ? null : sessionTime - (start ?? 0);
+  const stops = pitStops.snapshot().stops.map((stop): PitStopRecord => ({
+    ...stop,
+    entryTime: toLoopTime(stop.entryTime) ?? 0,
+    exitTime: toLoopTime(stop.exitTime),
+    stallTime: toLoopTime(stop.stallTime),
+  }));
+  return { session, samples, incidents, stops };
 };
 
 let demo: ReturnType<typeof runDemo>;
@@ -198,11 +261,13 @@ describe('demo beats through the real processors', () => {
 
   it('only calls a car alongside while one overlaps the player', () => {
     for (const sample of demo.samples) {
+      if (sample.carOnPitRoad[player()]) continue;
       const overlapping = sample.pcts.some(
         (pct, carIdx) =>
           pct >= 0 &&
           carIdx !== player() &&
           carIdx !== demo.session.DriverInfo.PaceCarIdx &&
+          !sample.carOnPitRoad[carIdx] &&
           Math.abs(offsetOf(sample, carIdx)) < 5
       );
       expect(sample.carLeftRight > CarLeftRight.Clear).toBe(overlapping);
@@ -257,6 +322,7 @@ describe('demo beats through the real processors', () => {
       return sample.pcts.flatMap((pct, carIdx) => {
         if (pct < 0 || carIdx === player()) return [];
         if (carIdx === demo.session.DriverInfo.PaceCarIdx) return [];
+        if (sample.carOnPitRoad[carIdx]) return [];
         const distance = offsetOf(sample, carIdx);
         const speed = sample.carSpeeds[carIdx];
         if (distance <= 0 || distance > 250) return [];
@@ -298,7 +364,10 @@ describe('demo beats through the real processors', () => {
       DEMO_DAMAGE_REPAIRED_AT
     ).map(({ repairLeft }) => repairLeft);
     expect(repairing.at(-1)).toBeLessThan(repairing[0]);
-    for (const sample of during(DEMO_DAMAGE_REPAIRED_AT + 0.5, 240)) {
+    for (const sample of during(
+      DEMO_DAMAGE_REPAIRED_AT + 0.5,
+      DEMO_LOOP_SECONDS
+    )) {
       expect(sample.dentSeverity.every((severity) => severity === 0)).toBe(
         true
       );
@@ -313,5 +382,130 @@ describe('demo beats through the real processors', () => {
         expect(offsetOf(sample, carIdx)).toBeCloseTo(station, 0);
       }
     }
+  });
+
+  it('pits the player with the limiter, a stop in the box and a clean exit', () => {
+    const stop = during(DEMO_PIT_STOP_FROM, DEMO_LOOP_SECONDS);
+    const approach = stop.filter(
+      (sample) =>
+        sample.playerSurface === TrackLocation.ApproachingPits &&
+        !sample.onPitRoad &&
+        !sample.inPitStall
+    );
+    expect(approach.length).toBeGreaterThan(5);
+    const unlimited = stop.filter(
+      (sample) => sample.onPitRoad && !sample.limiterEngaged
+    );
+    expect(unlimited.length).toBeGreaterThan(0);
+    expect(unlimited.every(({ speedKmh }) => speedKmh > 60)).toBe(true);
+    const limited = stop.filter(
+      (sample) =>
+        sample.onPitRoad && sample.limiterEngaged && !sample.inPitStall
+    );
+    expect(limited.length).toBeGreaterThan(20);
+    expect(limited.every(({ speedKmh }) => speedKmh <= 60)).toBe(true);
+    expect(limited.some(({ speedKmh }) => speedKmh > 55)).toBe(true);
+
+    const stalled = stop.filter(({ inPitStall }) => inPitStall);
+    expect(stalled.length).toBeGreaterThan(25 * SAMPLE_HZ);
+    for (const sample of stalled) {
+      expect(sample.speedKmh).toBe(0);
+      expect(sample.playerSurface).toBe(TrackLocation.InPitStall);
+      expect(sample.pcts[player()]).toBeCloseTo(DEMO_PIT_BOX_PCT, 3);
+      for (const carIdx of DEMO_ESCORT_STATIONS.keys()) {
+        expect(sample.carOnPitRoad[carIdx]).toBe(true);
+        expect(sample.surfaces[carIdx]).toBe(TrackLocation.InPitStall);
+      }
+    }
+    const serviced = stalled.filter(({ pitstopActive }) => pitstopActive);
+    expect(serviced.length).toBeGreaterThan(stalled.length - 2 * SAMPLE_HZ);
+    expect(stalled.at(-1)?.t).toBeLessThan(DEMO_PACK_LEAVES_BOX_AT + 0.2);
+    const [first] = stalled;
+    expect(stalled[0].fuel).toBeLessThan(stalled.at(-1)?.fuel ?? 0);
+    expect(first.t).toBeLessThan(DEMO_DAMAGE_REPAIR_START);
+
+    const [end] = during(DEMO_LOOP_SECONDS - 1, DEMO_LOOP_SECONDS);
+    expect(end.onPitRoad).toBe(false);
+    expect(end.playerSurface).toBe(TrackLocation.OnTrack);
+    expect(end.pcts[player()]).toBeCloseTo(demo.samples[0].pcts[player()], 1);
+  });
+
+  it('records the pack stop, a free car stop and a drive-through', () => {
+    const pack = [player(), ...DEMO_ESCORT_STATIONS.keys()];
+    for (const carIdx of pack) {
+      const stop = demo.stops.find((entry) => entry.carIdx === carIdx);
+      expect(stop?.exitTime).not.toBeNull();
+      expect(stop?.stallSeconds).toBeGreaterThan(25);
+      expect(stop?.entryTime).toBeGreaterThan(DEMO_PIT_STOP_FROM);
+    }
+    const others = demo.stops.filter((stop) => !pack.includes(stop.carIdx));
+    expect(others.some((stop) => stop.stallTime !== null)).toBe(true);
+    expect(others.some((stop) => stop.stallTime === null)).toBe(true);
+    expect(others.every((stop) => stop.exitTime !== null)).toBe(true);
+  });
+
+  it('raises incidents and flags on other cars for race control', () => {
+    const types = new Set(demo.incidents.map(({ type }) => type));
+    for (const type of Object.values(IncidentType)) {
+      expect(types).toContain(type);
+    }
+    const pack = new Set([player(), ...DEMO_ESCORT_STATIONS.keys()]);
+    for (const type of [IncidentType.Slowdown, IncidentType.BlackFlag]) {
+      expect(
+        demo.incidents.filter((incident) => incident.type === type)
+      ).toHaveLength(1);
+      expect(
+        demo.incidents.some(
+          (incident) => incident.type === type && !pack.has(incident.carIdx)
+        )
+      ).toBe(true);
+    }
+    const pitEntries = demo.incidents.filter(
+      ({ type }) => type === IncidentType.PitEntry
+    );
+    for (const carIdx of pack) {
+      expect(pitEntries.some((incident) => incident.carIdx === carIdx)).toBe(
+        true
+      );
+    }
+  });
+
+  it('flags the damaged diver for repair until its stop', () => {
+    const meatball = (sample: Sample) =>
+      (sample.carSessionFlags[DEMO_DIVER] & GlobalFlags.Repair) !== 0;
+    expect(during(0, DEMO_CONTACT_AT).some(meatball)).toBe(false);
+    expect(
+      during(DEMO_CONTACT_AT + 2, DEMO_DAMAGE_REPAIRED_AT).every(meatball)
+    ).toBe(true);
+    expect(
+      during(DEMO_DAMAGE_REPAIRED_AT + 0.5, DEMO_LOOP_SECONDS).some(meatball)
+    ).toBe(false);
+  });
+
+  it('waves a local yellow only around the wreck', () => {
+    const yellow = (sample: Sample) =>
+      (sample.sessionFlags & GlobalFlags.Yellow) !== 0;
+    const flagged = demo.samples.filter(yellow);
+    expect(flagged.length).toBeGreaterThan(0);
+    expect(flagged.every(({ t }) => t >= 45 && t < 59.1)).toBe(true);
+    expect(
+      demo.samples.every(
+        (sample) => (sample.sessionFlags & GlobalFlags.Green) !== 0
+      )
+    ).toBe(true);
+  });
+
+  it('brings a rain shower that wets the track and dries out by the end', () => {
+    const at = (time: number) => during(time, time + 0.4)[0];
+    expect(at(1).precipitation).toBe(0);
+    expect(at(1).wetness).toBe(1);
+    expect(at(DEMO_RAIN_STARTS_AT + 5).precipitation).toBeGreaterThan(0.02);
+    expect(at(DEMO_TRACK_WETTER_AT[0] + 1).wetness).toBe(2);
+    expect(at(DEMO_TRACK_WETTER_AT[1] + 1).wetness).toBe(3);
+    expect(at(DEMO_RAIN_STOPS_AT + 1).precipitation).toBeLessThan(0.005);
+    expect(at(DEMO_TRACK_DRIER_AT[0] + 1).wetness).toBe(2);
+    expect(at(DEMO_TRACK_DRIER_AT[1] + 1).wetness).toBe(1);
+    expect(at(DEMO_RAIN_STOPS_AT).trackTemp).toBeLessThan(at(1).trackTemp - 3);
+    expect(at(DEMO_LOOP_SECONDS - 1).trackTemp).toBeCloseTo(at(1).trackTemp, 1);
   });
 });

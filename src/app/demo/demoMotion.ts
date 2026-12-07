@@ -32,6 +32,7 @@ interface DemoMotionCars {
   carLapDistPcts: number[];
   carLapCompleted: number[];
   carTrackSurfaces: number[];
+  carOnPitRoad: boolean[];
   carEstLapSecs: readonly number[];
   carSpeedMultipliers: number[];
 }
@@ -42,17 +43,22 @@ export class DemoMotion {
   private readonly commandSlot: number[];
   private readonly commands: DemoCarCommand[] = [];
   private readonly baseSurfaces: number[];
+  private readonly baseOnPitRoad: boolean[];
 
   constructor(private readonly cars: DemoMotionCars) {
     const count = cars.carLapDistPcts.length;
     this.sides = new Array<DemoCarSide | undefined>(count).fill(undefined);
     this.commandSlot = new Array<number>(count).fill(NO_COMMAND);
     this.baseSurfaces = [...cars.carTrackSurfaces];
+    this.baseOnPitRoad = [...cars.carOnPitRoad];
     this.world = {
       trackLength: cars.trackLength,
       playerCarIdx: cars.playerCarIdx,
       paceCarIdx: cars.paceCarIdx,
       carLapDistPct: cars.carLapDistPcts,
+      carTrackSurfaces: cars.carTrackSurfaces,
+      carOnPitRoad: cars.carOnPitRoad,
+      carEstLapSecs: cars.carEstLapSecs,
       escorts: cars.timeline.escorts,
     };
     for (const carIdx of cars.timeline.escorts.keys()) {
@@ -70,6 +76,8 @@ export class DemoMotion {
       cars.carLapDistPcts[carIdx] = progress - Math.floor(progress);
       cars.carTrackSurfaces[carIdx] = TrackLocation.OnTrack;
       this.baseSurfaces[carIdx] = TrackLocation.OnTrack;
+      cars.carOnPitRoad[carIdx] = false;
+      this.baseOnPitRoad[carIdx] = false;
     }
   }
 
@@ -92,6 +100,8 @@ export class DemoMotion {
       const command = slot === NO_COMMAND ? undefined : commands[slot];
       cars.carTrackSurfaces[carIdx] =
         command?.surface ?? this.baseSurfaces[carIdx];
+      cars.carOnPitRoad[carIdx] =
+        command?.onPitRoad ?? this.baseOnPitRoad[carIdx];
       if (command?.side) this.sides[carIdx] = command.side;
       if (pct < 0 || carIdx === cars.playerCarIdx) continue;
 
@@ -108,6 +118,8 @@ export class DemoMotion {
           ),
           (command.maxPace ?? DEFAULT_MAX_PACE) * ownSpeed
         );
+      } else if (command?.speed !== undefined) {
+        speed = Math.min(command.speed, ownSpeed);
       } else if (command?.pace !== undefined) {
         speed = command.pace * ownSpeed;
       } else if (cars.timeline.escorts.has(carIdx)) {

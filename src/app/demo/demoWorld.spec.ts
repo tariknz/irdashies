@@ -3,7 +3,7 @@ import type { Session, Telemetry } from '@irdashies/types';
 import recordedTelemetry from '../irsdk/node/utils/mock-data/telemetry.json';
 import { SessionBarProcessor } from '../processors/SessionBarProcessor';
 import { generateMockData } from './generateMockData';
-import { windShiftBeat } from './demoScenario';
+import { windShiftBeat } from './demoWeather';
 
 const run = (seconds: number) => {
   const bridge = generateMockData();
