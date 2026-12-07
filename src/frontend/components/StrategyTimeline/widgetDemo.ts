@@ -1,4 +1,4 @@
-import { useDemoFrame } from '@irdashies/context';
+import { useDemoFrame } from '@irdashies/frontend/widgetDemo/demoFrame';
 import {
   DEMO_DRIVER_IDS,
   demoRacePlanState,
@@ -11,7 +11,7 @@ import {
 import {
   everySeconds,
   steppedDemoFrame,
-} from '@irdashies/utils/steppedDemoFrame';
+} from '@irdashies/frontend/widgetDemo/demoFrame';
 import {
   useStrategyTimelineData,
   type StrategyTimelineData,

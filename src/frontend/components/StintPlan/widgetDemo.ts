@@ -1,4 +1,4 @@
-import { useDemoFrame } from '@irdashies/context';
+import { useDemoFrame } from '@irdashies/frontend/widgetDemo/demoFrame';
 import { demoRacePlanState, getDemoRacePlanSnapshot } from '@irdashies/domain';
 import {
   defineWidgetDemo,
@@ -7,7 +7,7 @@ import {
 import {
   everySeconds,
   steppedDemoFrame,
-} from '@irdashies/utils/steppedDemoFrame';
+} from '@irdashies/frontend/widgetDemo/demoFrame';
 import { useStintPlanData, type StintPlanData } from './hooks/useStintPlanData';
 
 const getDemoSnapshot = steppedDemoFrame(

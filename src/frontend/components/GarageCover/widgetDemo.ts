@@ -1,4 +1,4 @@
-import { useDemoFrame } from '@irdashies/context';
+import { useDemoFrame } from '@irdashies/frontend/widgetDemo/demoFrame';
 import {
   defineWidgetDemo,
   demoValue,

@@ -1,14 +1,11 @@
 import { useEffect, useMemo } from 'react';
 import { resolveSessionFilter } from '@irdashies/types';
-import {
-  filterIncidents,
-  useDemoFrame,
-  useRaceControlStore,
-} from '@irdashies/context';
+import { filterIncidents, useRaceControlStore } from '@irdashies/context';
+import { useDemoFrame } from '@irdashies/frontend/widgetDemo/demoFrame';
 import {
   everySeconds,
   steppedDemoFrame,
-} from '@irdashies/utils/steppedDemoFrame';
+} from '@irdashies/frontend/widgetDemo/demoFrame';
 import {
   defineWidgetDemo,
   demoValue,

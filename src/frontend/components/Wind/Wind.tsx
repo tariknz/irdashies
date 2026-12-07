@@ -1,22 +1,23 @@
 import { memo } from 'react';
 import {
-  useDashboard,
-  useSessionVisibility,
   sessionBarSelectors,
   trackStateSelectors,
   useSessionBarSelector,
   useTrackStateSelector,
   useThrottledWeather,
 } from '@irdashies/context';
+import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
 import { useWindSettings } from './hooks/useWindSettings';
 import { WindDirection } from './WindDirection/WindDirection';
 
 export const Wind = memo(() => {
-  const { isDemoMode } = useDashboard();
   const settings = useWindSettings();
   const displayUnits = useSessionBarSelector(sessionBarSelectors.displayUnits);
   const isOnTrack = useTrackStateSelector(trackStateSelectors.isOnTrack);
-  const isSessionVisible = useSessionVisibility(settings?.sessionVisibility);
+  const visible = useWidgetVisibility(
+    settings?.sessionVisibility,
+    !settings?.showOnlyWhenOnTrack || !!isOnTrack
+  );
 
   const unitSetting = settings?.units ?? 'auto';
   const isMetric =
@@ -34,11 +35,7 @@ export const Wind = memo(() => {
     ['--bg-opacity' as string]: `${settings?.background?.opacity ?? 80}%`,
   };
 
-  if (!isDemoMode && settings?.showOnlyWhenOnTrack && !isOnTrack) {
-    return null;
-  }
-
-  if (!isDemoMode && !isSessionVisible) return <></>;
+  if (!visible) return null;
 
   return (
     <div className={containerClassName} style={containerStyle}>

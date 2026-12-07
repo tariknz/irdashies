@@ -8,21 +8,16 @@ import {
   useTrackStateSnapshot,
   useFocusCarIdx,
   useDrivingState,
-  useSessionVisibility,
-  useDashboard,
 } from '@irdashies/context';
+import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
 import { useRejoinSettings } from './hooks/useRejoinSettings';
 import { useCarBehindGap } from './hooks/useCarBehindGap';
 import { speedFromMs } from '@irdashies/utils/units';
 
 export const RejoinIndicator = () => {
-  const { isDemoMode } = useDashboard();
   const settings = useRejoinSettings();
 
   // Must call all hooks in same order every render
-  const isSessionVisible = useSessionVisibility(
-    settings?.config?.sessionVisibility
-  );
   const playerIndex = useFocusCarIdx();
   const trackState = useTrackStateSnapshot();
   const playerInPitStall = trackState?.playerCarInPitStall ?? false;
@@ -33,16 +28,37 @@ export const RejoinIndicator = () => {
   const { isDriving } = useDrivingState();
   const gap = useCarBehindGap(playerIndex);
 
-  // If we don't have dashboard settings or no focused player, hide
-  if (!settings) return null;
-  if (!isDemoMode && !settings.enabled) return null;
-  if (playerIndex === undefined) return null;
-
-  if (!isDemoMode && !isSessionVisible) return null;
-
-  if (!isDemoMode && !isDriving) return null;
   // Read telemetry and computed car speed for the focused car index
   const speedKmH = speedFromMs(carSpeedForPlayer ?? 0, 'km/h');
+
+  // Player on pit road uses previously read telemetry
+  const playerOnPitRoad =
+    playerIndex !== undefined ? !!carIdxOnPitRoad?.[playerIndex] : false;
+
+  // Decide visibility based on configured speed (km/h)
+  const isHiddenBySpeed = speedKmH > (settings?.config.showAtSpeed ?? 0);
+
+  // Decide visibility based on player location (garage / pit stall / on pit road)
+  const isHiddenByLocation = playerInPitStall || playerOnPitRoad;
+
+  // Hide during standing start: pre-race session states (< 4) or session time < 3 seconds during racing
+  // SessionState 2 = WarmUp/ParadeLaps (pre-race), 3 = GetInCar (unlikely), 4 = Racing
+  const isHiddenBySessionStart =
+    sessionState < 4 || (sessionState === 4 && sessionTime < 3);
+
+  const visible = useWidgetVisibility(
+    settings?.config?.sessionVisibility,
+    settings?.enabled ?? false,
+    isDriving,
+    !isHiddenBySpeed,
+    !isHiddenByLocation,
+    !isHiddenBySessionStart
+  );
+
+  // If we don't have dashboard settings or no focused player, hide
+  if (!settings) return null;
+  if (playerIndex === undefined) return null;
+  if (!visible) return null;
 
   const gapLabel = Number.isFinite(gap) ? gap.toFixed(1) : '--';
 
@@ -57,28 +73,10 @@ export const RejoinIndicator = () => {
         ? { label: 'Caution', color: 'amber' }
         : { label: 'Do Not Rejoin', color: 'red' };
 
-  // Player on pit road uses previously read telemetry
-  const playerOnPitRoad =
-    playerIndex !== undefined ? !!carIdxOnPitRoad?.[playerIndex] : false;
-
-  // Decide visibility based on configured speed (km/h)
-  const isHiddenBySpeed = speedKmH > settings.config.showAtSpeed;
-
-  // Decide visibility based on player location (garage / pit stall / on pit road)
-  const isHiddenByLocation = playerInPitStall || playerOnPitRoad;
-
   // Decide visibility when there is no valid on-track car behind
   const isHiddenByNoCarBehind = !Number.isFinite(gap);
 
-  // Hide during standing start: pre-race session states (< 4) or session time < 3 seconds during racing
-  // SessionState 2 = WarmUp/ParadeLaps (pre-race), 3 = GetInCar (unlikely), 4 = Racing
-  const isHiddenBySessionStart =
-    sessionState < 4 || (sessionState === 4 && sessionTime < 3);
-
-  if (!isDemoMode && isHiddenBySpeed) return null;
-  if (!isDemoMode && isHiddenByLocation) return null;
   if (isHiddenByNoCarBehind) return null;
-  if (!isDemoMode && isHiddenBySessionStart) return null;
 
   const statusBg =
     status.color === 'green'
