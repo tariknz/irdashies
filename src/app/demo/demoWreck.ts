@@ -15,7 +15,12 @@ const LIFT_FULL_AT_M = 100;
 const LIFT_PACE = 0.6;
 const LIFT_RECOVERY_S = 4;
 
-export const pickWreckCar = (world: DemoWorld): number => {
+const NO_RESERVED: ReadonlySet<number> = new Set();
+
+export const pickWreckCar = (
+  world: DemoWorld,
+  reserved: ReadonlySet<number> = NO_RESERVED
+): number => {
   let picked = -1;
   let pickedOffset = Infinity;
   let fallback = -1;
@@ -25,6 +30,8 @@ export const pickWreckCar = (world: DemoWorld): number => {
       carIdx === world.playerCarIdx ||
       carIdx === world.paceCarIdx ||
       world.escorts.has(carIdx) ||
+      reserved.has(carIdx) ||
+      world.carOnPitRoad[carIdx] ||
       world.carLapDistPct[carIdx] < 0
     ) {
       continue;
@@ -44,7 +51,9 @@ export const pickWreckCar = (world: DemoWorld): number => {
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 
-export const createWreckBeat = (): DemoBeat => {
+export const createWreckBeat = (
+  reserved: ReadonlySet<number> = NO_RESERVED
+): DemoBeat => {
   let loop = -1;
   let carIdx = -1;
   let passedAt = -1;
@@ -73,7 +82,7 @@ export const createWreckBeat = (): DemoBeat => {
     cars: (world, context) => {
       if (context.loop !== loop) {
         loop = context.loop;
-        carIdx = pickWreckCar(world);
+        carIdx = pickWreckCar(world, reserved);
         passedAt = -1;
       }
       if (carIdx < 0) return [];

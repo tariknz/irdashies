@@ -33,7 +33,6 @@ import {
   type EventKind,
 } from './eventDetection';
 
-/** Events waiting beyond this are dropped; a pile-up shows its first cars. */
 /** A flag that follows an incident this soon is shown with that car. */
 const FLAG_LINK_MS = 15_000;
 

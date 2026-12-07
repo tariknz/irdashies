@@ -6,11 +6,11 @@ import {
   useChannelSelector,
   useDashboard,
   useSessionBarSnapshot,
-  useSessionVisibility,
   useTrackLength,
   useTrackStateSelector,
   trackStateSelectors,
 } from '@irdashies/context';
+import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
 import type {
   CarConditionSnapshot,
   CarDynamicsSnapshot,
@@ -50,10 +50,11 @@ function MetricFrame({
   children: ReactNode;
 }) {
   const isOnTrack = useTrackStateSelector(trackStateSelectors.isOnTrack);
-  const visible = useSessionVisibility(
-    config?.sessionVisibility ?? emptyVisibility
+  const visible = useWidgetVisibility(
+    config?.sessionVisibility ?? emptyVisibility,
+    !config?.showOnlyWhenOnTrack || !!isOnTrack
   );
-  if (!visible || (config?.showOnlyWhenOnTrack && !isOnTrack)) return null;
+  if (!visible) return null;
   return (
     <div
       className="h-full w-full overflow-hidden rounded border border-slate-600/60 bg-slate-900/(--bg-opacity) p-2 text-slate-100"

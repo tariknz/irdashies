@@ -6,9 +6,9 @@ import React, { useMemo } from 'react';
 import {
   useFocusCarIdx,
   useDrivingState,
-  useSessionVisibility,
   useGeneralSettings,
 } from '@irdashies/context';
+import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
 import { useLapTimeLog } from './hooks/useLapTimeLog';
 import type { LapEntry } from './demoData';
 import { TimerIcon, TargetIcon, XIcon } from '@phosphor-icons/react';
@@ -40,13 +40,12 @@ export const LapTimeLog = ({ embedded = false }: { embedded?: boolean }) => {
         : data.settings,
     [embedded, data.settings]
   );
-  const isSessionVisible = useSessionVisibility(settings?.sessionVisibility);
+  const visible = useWidgetVisibility(
+    settings?.sessionVisibility,
+    !settings?.showOnlyWhenOnTrack || isDriving
+  );
 
-  if (!settings || playerIndex === undefined || !isSessionVisible) {
-    return null;
-  }
-
-  if (settings.showOnlyWhenOnTrack && !isDriving) {
+  if (!settings || playerIndex === undefined || !visible) {
     return null;
   }
 

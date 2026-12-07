@@ -1,6 +1,6 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { render, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { DemoModeContext } from './demoable';
 import { loadDemoRegistry, WidgetDemoProvider } from './WidgetDemoProvider';
 import { useGarageState } from '../components/GarageCover/hooks/useGarageState';
@@ -44,4 +44,26 @@ describe('WidgetDemoProvider', () => {
     await settle();
     expect(result.current).toEqual([false, false, false]);
   });
+
+  it('renders nothing in demo mode until the demo data has loaded', async () => {
+    vi.resetModules();
+    const fresh = await import('./WidgetDemoProvider');
+    const freshDemoable = await import('./demoable');
+    const rendered = vi.fn();
+    const Child = () => {
+      rendered();
+      return null;
+    };
+    render(
+      <freshDemoable.DemoModeContext.Provider value>
+        <fresh.WidgetDemoProvider widgetType="garagecover">
+          <Child />
+        </fresh.WidgetDemoProvider>
+      </freshDemoable.DemoModeContext.Provider>
+    );
+    expect(rendered).not.toHaveBeenCalled();
+    await waitFor(() => expect(rendered).toHaveBeenCalled(), {
+      timeout: 30_000,
+    });
+  }, 60_000);
 });

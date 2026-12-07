@@ -117,7 +117,11 @@ export const createPitLaneBridge = (
     async getCurrentTrackPitLaneInfo() {
       const track = currentTrack();
       if (!track) return null;
-      const data = await serialize(() => getPitLaneDataForTrack(track.trackId));
+      const data = isDemoMode()
+        ? track.trackId === DEMO_TRACK_ID
+          ? DEMO_PIT_LANE
+          : null
+        : await serialize(() => getPitLaneDataForTrack(track.trackId));
       return {
         ...track,
         hasCalibration: data?.pitEntryPct != null || data?.pitExitPct != null,

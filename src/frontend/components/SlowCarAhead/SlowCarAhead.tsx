@@ -1,19 +1,19 @@
 ﻿import { useSlowCarAhead } from './hooks/useSlowCarAhead';
 import { SlowCarAheadConfig } from '@irdashies/types';
 import { useSlowCarAheadSettings } from './hooks/useSlowCarAheadSettings';
-import { useDrivingState, useSessionVisibility } from '@irdashies/context';
+import { useDrivingState } from '@irdashies/context';
+import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
 
 export const SlowCarAhead = () => {
   const slowCarAhead = useSlowCarAhead();
   const settings = useSlowCarAheadSettings();
   const { isDriving } = useDrivingState();
-  const isVisible = useSessionVisibility(settings.sessionVisibility);
+  const visible = useWidgetVisibility(
+    settings.sessionVisibility,
+    !settings.showOnlyWhenOnTrack || isDriving
+  );
 
-  if (!isVisible) {
-    return null;
-  }
-
-  if (settings.showOnlyWhenOnTrack && !isDriving) {
+  if (!visible) {
     return null;
   }
 

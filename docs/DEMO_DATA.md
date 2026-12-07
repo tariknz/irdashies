@@ -51,7 +51,7 @@ if (!visible) return null;
 
 It returns true when the session visibility setting and every condition allow
 the widget, and always in demo. The widget keeps its real data while shown:
-Damage shows the demo world's damage, BroadcastPodium the current standings.
+BroadcastPodium shows the current standings.
 A condition about the data itself, such as having no car behind to show, is
 not a show condition: leave it out, so the widget stays empty rather than
 inventing data.
@@ -243,16 +243,16 @@ player carries the damage until the repair in the pits.
 
 In Demo Mode the pit lane bridge serves the demo world's pit lane
 (`DEMO_PIT_LANE`) for the demo track and drops what the overlays learn, and
-pit stops and incidents are not saved, so the demo never writes the user's
-pit lane calibration, pit stop history or incident log. The Settings previews
+pit stops, incidents and lap history are not saved, so the demo never writes
+the user's pit lane calibration, pit stop history, incident log or lap
+history archive. The Settings previews
 run the pit stop and incident detection on their own demo world, like the
 overlays.
 
-Some widget states are not part of the loop: a fastest lap (the demo does not
-time the field's laps), a full course yellow, a disqualification, the final
-lap and the checkered flag. The checkered flag would end the race for every
-widget, so BroadcastPodium shows in Demo Mode through `useWidgetVisibility`
-instead.
+Some widget states are not part of the loop: a full course yellow, a
+disqualification, the final lap and the checkered flag. The checkered flag
+would end the race for every widget, so BroadcastPodium shows in Demo Mode
+through `useWidgetVisibility` instead.
 
 ### Adding a beat
 

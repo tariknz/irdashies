@@ -12,9 +12,9 @@ import {
   useLapTraceInvalidReason,
   useLapTraceRecordingPercent,
   useLapTraceStore,
-  useSessionVisibility,
   useTrackStateSelector,
 } from '@irdashies/context';
+import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
 import { formatTime } from '@irdashies/utils/time';
 import { resolveSpeedUnit, speedFromMs } from '@irdashies/utils/units';
 import {
@@ -134,7 +134,11 @@ export const LapTrace = (props: LapTraceProps) => {
   const barSide = lapTraceElementSide(tree, 'brakeCue') ?? 'right';
 
   const { isDriving } = useDrivingState();
-  const isSessionVisible = useSessionVisibility(config.sessionVisibility);
+  const isSessionVisible = useWidgetVisibility(config.sessionVisibility);
+  const visible = useWidgetVisibility(
+    config.sessionVisibility,
+    !config.showOnlyWhenOnTrack || isDriving
+  );
 
   const referenceLap = useReferenceLap();
   const referenceLabel =
@@ -267,8 +271,7 @@ export const LapTrace = (props: LapTraceProps) => {
     }
   };
 
-  if (!isSessionVisible) return null;
-  if (config.showOnlyWhenOnTrack && !isDriving) return null;
+  if (!visible) return null;
 
   return (
     <div

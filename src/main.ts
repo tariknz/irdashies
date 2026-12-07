@@ -210,16 +210,19 @@ const incidentPersistence: IncidentPersistence = {
 };
 const lapHistoryPersistence: LapHistoryPersistence = {
   save: (sessionId, snapshot) => {
+    if (getIsDemoMode()) return;
     saveLapHistory(sessionId, snapshot).catch((err) =>
       log.error('[LapHistory] Failed to persist lap history:', err)
     );
   },
   seal: (sessionId, snapshot) => {
+    if (getIsDemoMode()) return;
     sealLapHistorySession(sessionId, snapshot).catch((err) =>
       log.error('[LapHistory] Failed to persist lap history:', err)
     );
   },
   load: async (sessionId) => {
+    if (getIsDemoMode()) return null;
     const stored = await loadLapHistory(sessionId);
     if (!stored) return null;
     return {
@@ -311,7 +314,7 @@ function setupLapHistoryRuntime(
   const unsubscribeSessionId = runtime.onSessionIdChanged((sessionId) => {
     // A replay's event is not the newest race, so pruning around it would
     // delete a newer archive.
-    if (!sessionId || replayContext.isReplayFile()) return;
+    if (!sessionId || replayContext.isReplayFile() || getIsDemoMode()) return;
     pruneOldLapHistorySessions(sessionId).catch((err) =>
       log.error('[LapHistory] Failed to prune old sessions:', err)
     );
