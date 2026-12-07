@@ -2,8 +2,8 @@ import { useMemo } from 'react';
 import type { RadarConfig } from '@irdashies/types';
 import { colorNumToHex } from '@irdashies/utils/colors';
 import { RadarDisplay } from '../../../Radar/components/RadarDisplay';
-import { useRadarPreviewFrame } from './useRadarPreviewFrame';
-import { previewAppearance } from './radarPreviewScene';
+import { useRadarPreviewFrame } from '../../../Radar/hooks/useRadarPreviewFrame';
+import { previewAppearance } from '../../../Radar/radarPreviewScene';
 import { paler } from '../../../Radar/radarColors';
 import { radarStyleFrom } from '../../../Radar/radarStyle';
 

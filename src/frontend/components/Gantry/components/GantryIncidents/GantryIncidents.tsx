@@ -5,11 +5,7 @@ import {
   resolveSessionFilter,
   type IncidentSessionFilter,
 } from '@irdashies/types';
-import {
-  useRaceControlStore,
-  useFilteredIncidents,
-  useTrackStateSelector,
-} from '@irdashies/context';
+import { useRaceControlStore, useTrackStateSelector } from '@irdashies/context';
 import {
   buildDriverFilterOptions,
   buildIncidentFeedRows,
@@ -22,6 +18,7 @@ import { SessionSeparatorRow } from './SessionSeparatorRow';
 import { GantryPanel } from '../GantryPanel/GantryPanel';
 import { Tooltip } from '../Tooltip/Tooltip';
 import { useGantrySessionData } from '../../hooks/useGantrySessionData';
+import { useIncidentFeed } from './useIncidentFeed';
 
 const SETTINGS_HINT =
   'Thresholds live in Settings > Gantry > Incident Detection.';
@@ -33,8 +30,6 @@ const NO_SESSIONS: readonly IncidentSessionInfo[] = [];
 
 const selectIsReplayPlaying = (snapshot: TrackStateSnapshot) =>
   snapshot.isReplayPlaying;
-
-const selectSessionNum = (snapshot: TrackStateSnapshot) => snapshot.sessionNum;
 
 const parseSessionFilter = (value: string): IncidentSessionFilter =>
   value === 'all' || value === 'current' ? value : Number(value);
@@ -92,11 +87,9 @@ export const GantryIncidents = memo(() => {
   const setDriverFilter = useRaceControlStore((s) => s.setDriverFilter);
   const sessionFilter = useRaceControlStore((s) => s.sessionFilter);
   const setSessionFilter = useRaceControlStore((s) => s.setSessionFilter);
-  const allIncidents = useRaceControlStore((s) => s.incidents);
   const isReplayPlaying = Boolean(useTrackStateSelector(selectIsReplayPlaying));
-  const currentSessionNum = useTrackStateSelector(selectSessionNum) ?? null;
   const sessions = useGantrySessionData().sessions ?? NO_SESSIONS;
-  const incidents = useFilteredIncidents(currentSessionNum);
+  const { allIncidents, currentSessionNum, incidents } = useIncidentFeed();
 
   const selectedSessionNum = resolveSessionFilter(
     sessionFilter,
