@@ -4,13 +4,7 @@ import { useGarageCoverImage } from './hooks/useGarageCoverImage';
 import logoSvg from '../../assets/icons/logo.svg';
 import type { TrackStateSnapshot } from '@irdashies/types';
 import { shallow } from 'zustand/shallow';
-import {
-  useDashboard,
-  useTrackStateSelector,
-  useDemoFrame,
-} from '@irdashies/context';
-
-const getDemoGarageVisible = (elapsedSec = 0): boolean => elapsedSec % 8 < 5;
+import { useDashboard, useTrackStateSelector } from '@irdashies/context';
 
 const EMPTY_GARAGE_STATE: readonly [boolean, boolean, boolean] = [
   false,
@@ -23,7 +17,6 @@ const selectGarageState = (snapshot: TrackStateSnapshot) =>
 
 export const GarageCover = () => {
   const { isDemoMode } = useDashboard();
-  const demoVisible = useDemoFrame(isDemoMode, getDemoGarageVisible);
   const [isInGarageDirect, isGarageVisible, isOnTrack] =
     useTrackStateSelector(selectGarageState, { equality: shallow }) ??
     EMPTY_GARAGE_STATE;
@@ -40,7 +33,6 @@ export const GarageCover = () => {
   );
 
   useEffect(() => {
-    if (isDemoMode) return;
     let timer: NodeJS.Timeout;
 
     if (isOnTrack) {
@@ -57,12 +49,12 @@ export const GarageCover = () => {
     return () => {
       if (timer) clearTimeout(timer);
     };
-  }, [finalShow, isOnTrack, isDemoMode]);
+  }, [finalShow, isOnTrack]);
 
   const settings = useGarageCoverSettings();
   const imageUrl = useGarageCoverImage(settings.imageFilename);
 
-  if (isDemoMode ? !demoVisible : !actuallyShow) {
+  if (!isDemoMode && !actuallyShow) {
     return <></>;
   }
 

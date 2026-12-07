@@ -13,7 +13,6 @@ import {
 } from '@irdashies/context';
 import { useDriverRelatives, type Standings } from '@irdashies/domain';
 import { useRejoinSettings } from './hooks/useRejoinSettings';
-import { getDemoRejoinData } from './demoData';
 import { speedFromMs } from '@irdashies/utils/units';
 
 export const RejoinIndicator = () => {
@@ -34,24 +33,14 @@ export const RejoinIndicator = () => {
   const { isDriving } = useDrivingState();
   const drivers = useDriverRelatives({ buffer: 3 });
 
-  if (isDemoMode) {
-    const demoData = getDemoRejoinData(settings);
-    return (
-      <RejoinIndicatorDisplay
-        gap={demoData.gap}
-        status={demoData.status as 'Clear' | 'Caution' | 'Do Not Rejoin'}
-      />
-    );
-  }
-
   // If we don't have dashboard settings or no focused player, hide
   if (!settings) return null;
-  if (!settings.enabled) return null;
+  if (!isDemoMode && !settings.enabled) return null;
   if (playerIndex === undefined) return null;
 
-  if (!isSessionVisible) return null;
+  if (!isDemoMode && !isSessionVisible) return null;
 
-  if (!isDriving) return null;
+  if (!isDemoMode && !isDriving) return null;
   // Choose the first car behind the player that is not in the pit lane or off-track
   let carBehind: Standings | undefined = undefined;
   let behindList: Standings[];
@@ -110,10 +99,10 @@ export const RejoinIndicator = () => {
   const isHiddenBySessionStart =
     sessionState < 4 || (sessionState === 4 && sessionTime < 3);
 
-  if (isHiddenBySpeed) return null;
-  if (isHiddenByLocation) return null;
+  if (!isDemoMode && isHiddenBySpeed) return null;
+  if (!isDemoMode && isHiddenByLocation) return null;
   if (isHiddenByNoCarBehind) return null;
-  if (isHiddenBySessionStart) return null;
+  if (!isDemoMode && isHiddenBySessionStart) return null;
 
   const statusBg =
     status.color === 'green'
