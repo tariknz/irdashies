@@ -40,6 +40,31 @@ describe('generateMockData', () => {
     bridge.stop();
   });
 
+  it("reports the player's speed as the distance it covers", () => {
+    const bridge = generateMockData();
+    const frames: Telemetry[] = [];
+    bridge.onTelemetry((frame) => frames.push(frame));
+    vi.advanceTimersByTime((DEMO_LOOP_SECONDS + 5) * 1000);
+    bridge.stop();
+    const trackLength = 5220;
+    const mismatches: string[] = [];
+    for (let index = 1; index < frames.length; index += 1) {
+      const before = frames[index - 1];
+      const frame = frames[index];
+      let travelled =
+        (frame.LapDistPct.value[0] ?? 0) - (before.LapDistPct.value[0] ?? 0);
+      if (travelled < -0.5) travelled += 1;
+      const seconds =
+        (frame.SessionTime.value[0] ?? 0) - (before.SessionTime.value[0] ?? 0);
+      const speed = frame.Speed.value[0] ?? 0;
+      const covered = (travelled * trackLength) / seconds;
+      if (Math.abs(speed - covered) > 0.5) {
+        mismatches.push(`frame ${index}: ${speed} vs ${covered}`);
+      }
+    }
+    expect(mismatches.slice(0, 5)).toEqual([]);
+  });
+
   describe('demo race order', () => {
     const lastFrame = () => {
       const bridge = generateMockData();

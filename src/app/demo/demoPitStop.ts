@@ -119,7 +119,6 @@ export const createPackPitStopBeat = (): DemoBeat => {
           run.limiterOn ? warnings | EngineWarnings.PitSpeedLimiter : warnings,
         ],
         PitSvFlags: [SERVICE_REQUEST],
-        Speed: [speed],
         Gear: [gear],
         RPM: [rpmFor(speed, gear)],
       };

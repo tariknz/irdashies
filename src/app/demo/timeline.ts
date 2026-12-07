@@ -105,28 +105,57 @@ export function demoTrackOffset(world: DemoWorld, carIdx: number): number {
   return delta * world.trackLength;
 }
 
-export function activeDemoBeats(
+const newActiveBeat = (beat: DemoBeat): ActiveDemoBeat => ({
+  beat,
+  context: { loop: 0, loopTime: 0, beatTime: 0, progress: 0 },
+});
+
+function collectActiveBeats(
   timeline: DemoTimeline,
-  elapsed: number
+  elapsed: number,
+  into: ActiveDemoBeat[],
+  slotFor: (beat: DemoBeat) => ActiveDemoBeat
 ): ActiveDemoBeat[] {
   const { loopSeconds } = timeline;
   const loop = Math.floor(elapsed / loopSeconds);
   const loopTime = elapsed - loop * loopSeconds;
-  const active: ActiveDemoBeat[] = [];
+  into.length = 0;
   for (const beat of timeline.beats) {
     const beatTime = loopTime - beat.start;
     if (beatTime < 0 || beatTime >= beat.duration) continue;
-    active.push({
-      beat,
-      context: {
-        loop,
-        loopTime,
-        beatTime,
-        progress: beatTime / beat.duration,
-      },
-    });
+    const slot = slotFor(beat);
+    slot.context.loop = loop;
+    slot.context.loopTime = loopTime;
+    slot.context.beatTime = beatTime;
+    slot.context.progress = beatTime / beat.duration;
+    into.push(slot);
   }
-  return active;
+  return into;
+}
+
+export function activeDemoBeats(
+  timeline: DemoTimeline,
+  elapsed: number
+): ActiveDemoBeat[] {
+  return collectActiveBeats(timeline, elapsed, [], newActiveBeat);
+}
+
+export function createActiveDemoBeats(): (
+  timeline: DemoTimeline,
+  elapsed: number
+) => readonly ActiveDemoBeat[] {
+  const active: ActiveDemoBeat[] = [];
+  const slots = new Map<DemoBeat, ActiveDemoBeat>();
+  const slotFor = (beat: DemoBeat) => {
+    let slot = slots.get(beat);
+    if (!slot) {
+      slot = newActiveBeat(beat);
+      slots.set(beat, slot);
+    }
+    return slot;
+  };
+  return (timeline, elapsed) =>
+    collectActiveBeats(timeline, elapsed, active, slotFor);
 }
 
 export function demoPlayerPace(active: readonly ActiveDemoBeat[]): number {

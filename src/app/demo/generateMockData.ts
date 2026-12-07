@@ -10,8 +10,8 @@ import { DemoMotion, parseDemoTrackLength } from './demoMotion';
 import { DEMO_PACE_CAR_PARKED_PCT } from './demoPitLane';
 import { demoSpotter } from './demoSpotter';
 import {
-  activeDemoBeats,
   applyDemoSession,
+  createActiveDemoBeats,
   demoPlayerPace,
   demoPlayerRefuel,
   patchDemoTelemetry,
@@ -345,6 +345,7 @@ export function generateMockData(
   const CORNER_REFRESH_TICKS = 6;
   const carCount = carLapDistPcts.length;
   const raceOrder = carLapDistPcts.map((_, idx) => idx);
+  const activeDemoBeatsOf = createActiveDemoBeats();
   const raceGroup = new Uint8Array(carCount);
   const raceKey = new Float64Array(carCount);
   const classCounts = new Map<number, number>();
@@ -481,7 +482,7 @@ export function generateMockData(
       const FUEL_PER_LAP = 2.2;
 
       const elapsed = mockState.sessionTime + MOCK_TICK_SEC - scenarioStartTime;
-      const activeBeats = activeDemoBeats(timeline, elapsed);
+      const activeBeats = activeDemoBeatsOf(timeline, elapsed);
       const playerPace = demoPlayerPace(activeBeats);
       const playerPctBefore = mockState.lapDistPct;
 
@@ -639,7 +640,7 @@ export function generateMockData(
         },
         Speed: {
           ...prevTelemetry.Speed,
-          value: [(44 + demoGear * 10) * playerPace],
+          value: [(playerStep * trackLength) / MOCK_TICK_SEC],
         },
         RPM: {
           ...prevTelemetry.RPM,

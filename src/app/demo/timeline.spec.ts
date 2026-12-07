@@ -4,6 +4,7 @@ import {
   activeDemoBeats,
   applyDemoSession,
   applyDemoTelemetry,
+  createActiveDemoBeats,
   defineDemoTimeline,
   type DemoBeat,
 } from './timeline';
@@ -99,6 +100,26 @@ describe('activeDemoBeats', () => {
     expect(activeDemoBeats(overlapping, 7).map(({ beat }) => beat.id)).toEqual([
       'long',
       'short',
+    ]);
+  });
+});
+
+describe('createActiveDemoBeats', () => {
+  it('finds the same beats as activeDemoBeats while reusing its entries', () => {
+    const timeline = defineDemoTimeline(60, [
+      beat('a', 0, 30),
+      beat('b', 10, 30),
+    ]);
+    const activeAt = createActiveDemoBeats();
+    const first = activeAt(timeline, 15);
+    const firstEntry = first[0];
+    expect(first).toEqual(activeDemoBeats(timeline, 15));
+    const second = activeAt(timeline, 75);
+    expect(second).toBe(first);
+    expect(second[0]).toBe(firstEntry);
+    expect(second).toEqual(activeDemoBeats(timeline, 75));
+    expect(activeAt(timeline, 35).map((active) => active.beat.id)).toEqual([
+      'b',
     ]);
   });
 });
