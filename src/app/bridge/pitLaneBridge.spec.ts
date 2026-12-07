@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PitLaneTrackData } from '@irdashies/types';
 import { createPitLaneBridge, setupPitLaneBridge } from './pitLaneBridge';
 import { ChannelBus } from './channelBus';
+import { DEMO_PIT_LANE, DEMO_TRACK_ID } from '../demo/demoPitLane';
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
@@ -417,5 +418,44 @@ describe('native calibration editing lifecycle', () => {
         'test-source'
       )
     ).toBe(true);
+  });
+});
+
+describe('pit lane bridge in Demo Mode', () => {
+  let demo: ReturnType<typeof createPitLaneBridge>;
+
+  beforeEach(() => {
+    manager.getLatestSessionData.mockReturnValue({
+      WeekendInfo: { TrackID: Number(DEMO_TRACK_ID) },
+    });
+    demo = createPitLaneBridge(manager, bus, () => true);
+  });
+
+  it("serves the demo world's pit lane without reading the user's file", async () => {
+    expect(await demo.getPitLaneData(DEMO_TRACK_ID)).toMatchObject({
+      trackId: DEMO_TRACK_ID,
+      data: DEMO_PIT_LANE,
+    });
+    expect((await demo.getPitLaneData('47')).data).toBeNull();
+    expect(mocks.get).not.toHaveBeenCalled();
+  });
+
+  it('accepts learned values without writing them', async () => {
+    expect(
+      await demo.updatePitLaneData(
+        DEMO_TRACK_ID,
+        { pitEntryPct: 0.5 },
+        0,
+        'test-source'
+      )
+    ).toBe(true);
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses to reset a calibration', async () => {
+    await expect(demo.resetPitLaneData(DEMO_TRACK_ID)).rejects.toThrow(
+      'Demo Mode'
+    );
+    expect(mocks.clear).not.toHaveBeenCalled();
   });
 });

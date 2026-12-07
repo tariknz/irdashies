@@ -202,6 +202,7 @@ const runtimePerfMetrics: PerformanceSections = {
 };
 const incidentPersistence: IncidentPersistence = {
   save: (sessionId, incident) => {
+    if (getIsDemoMode()) return;
     appendIncident(sessionId, incident).catch((err) =>
       log.error('[RaceControl] Failed to persist incident:', err)
     );
@@ -329,11 +330,14 @@ function setupLapHistoryRuntime(
 
 const pitStopPersistence: PitStopPersistence = {
   load: async (key) => {
+    if (getIsDemoMode()) return null;
     const store = getPitStopHistoryStore();
     await store.load();
     return store.get(key);
   },
-  save: (key, stops) => getPitStopHistoryStore().save(key, stops),
+  save: (key, stops) => {
+    if (!getIsDemoMode()) getPitStopHistoryStore().save(key, stops);
+  },
 };
 
 /**
@@ -541,7 +545,11 @@ void app.whenReady().then(async () => {
   );
   app.once('will-quit', disposeWidgetPreviews);
   fuelDatabase = setupFuelCalculatorBridge();
-  const pitLaneBridge = setupPitLaneBridge(overlayManager, channelBus);
+  const pitLaneBridge = setupPitLaneBridge(
+    overlayManager,
+    channelBus,
+    getIsDemoMode
+  );
   personalBestDatabase = setupPersonalBestLapTimesBridge();
   setupLapTraceBridge(overlayManager);
   setupGarage61SearchSession(dashboard);
@@ -560,7 +568,10 @@ void app.whenReady().then(async () => {
   replayContextRuntime.watchReplayFile((paused) =>
     incidents.updateReplayPaused(paused)
   );
-  setupRaceControlBridge(incidents, dashboard, replayContextRuntime);
+  setupRaceControlBridge(incidents, dashboard, {
+    canReadArchive: () =>
+      !getIsDemoMode() && replayContextRuntime.canReadArchive(),
+  });
   setupLapHistoryRuntime(dashboard, replayContextRuntime);
   setupPitStopRuntime(dashboard, replayContextRuntime);
   disposeStreamChat = setupStreamChat(channelBus, listDashboards);

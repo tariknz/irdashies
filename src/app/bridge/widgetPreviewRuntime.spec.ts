@@ -1,4 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  IncidentType,
+  type Incident,
+  type PitStopsSnapshot,
+} from '@irdashies/types';
 import { createWidgetPreviewRuntime } from './widgetPreviewRuntime';
 import fixture from '../irsdk/node/utils/mock-data/telemetry.json';
 
@@ -52,6 +57,35 @@ describe('widget preview runtime', () => {
     await vi.advanceTimersByTimeAsync(300);
     expect(firstSend).not.toHaveBeenCalled();
     second.dispose();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('publishes the pit stops and incidents of the demo world', async () => {
+    vi.useFakeTimers();
+    const send = vi.fn();
+    const runtime = createWidgetPreviewRuntime(
+      { id: 1, isDestroyed: () => false, isVisible: () => true, send },
+      { markStart: vi.fn(), markEnd: vi.fn() },
+      vi.fn()
+    );
+    runtime.subscribe('pit-stops.snapshot');
+    runtime.subscribe('raceControl.incidents');
+    await vi.advanceTimersByTimeAsync(20_000);
+    const published = (channel: string) =>
+      send.mock.calls
+        .filter((call) => call[1] === channel)
+        .map((call) => call[2]);
+    expect(
+      published('pit-stops.snapshot').some(
+        (snapshot) => (snapshot as PitStopsSnapshot).stops.length > 0
+      )
+    ).toBe(true);
+    expect(
+      published('raceControl.incidents').some(
+        (incident) => (incident as Incident).type === IncidentType.PitEntry
+      )
+    ).toBe(true);
+    runtime.dispose();
     expect(vi.getTimerCount()).toBe(0);
   });
 });
