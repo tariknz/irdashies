@@ -88,6 +88,11 @@ The demo world lives in `src/app/demo/`:
 - `demoMotion.ts` moves the cars. Each car laps at its class lap time
   estimate, give or take 3 per cent, so speeds are real: about 166 km/h for
   the GT4s at Virginia. The player laps at the GT4 estimate.
+- The demo world runs `DEMO_SPEED` (4) times faster than the wall clock:
+  each 60 Hz frame advances `SessionTime` by 4/60 s, so a 114 s lap passes in
+  about 28 s. Lap times, speeds and beat timings stay in session seconds.
+  Specs that time beats against the wall clock pass `{ speed: 1 }` to
+  `generateMockData`.
 - `demoSpotter.ts` sets `CarLeftRight` from where the cars are: a car less
   than 5 m along the track from the player is alongside, on the side its last
   command gave, or on a side picked from its car index.

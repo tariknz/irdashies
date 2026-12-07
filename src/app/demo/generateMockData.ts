@@ -41,7 +41,7 @@ export async function generateMockDataFromPath(
 type TelemetryBag = { value?: unknown[] } & Record<string, unknown>;
 
 const MOCK_TICKS_PER_SEC = 60;
-const MOCK_TICK_SEC = 1 / MOCK_TICKS_PER_SEC;
+export const DEMO_SPEED = 4;
 
 const CORNERS = ['LF', 'RF', 'LR', 'RR'] as const;
 
@@ -193,14 +193,20 @@ export function generateMockData(
   {
     metrics,
     timeline = createDemoTimeline(),
-  }: { metrics?: MockPerfMetrics; timeline?: DemoTimeline } = {}
+    speed = DEMO_SPEED,
+  }: {
+    metrics?: MockPerfMetrics;
+    timeline?: DemoTimeline;
+    speed?: number;
+  } = {}
 ): IrSdkSourceBridge {
+  const tickSec = speed / MOCK_TICKS_PER_SEC;
   const telemetry = sessionData?.telemetry;
   const sessionInfo = sessionData?.sessionInfo;
   const demoSession = createDemoSession(mockSessionInfo as unknown as Session);
   const trackLength = parseDemoTrackLength(demoSession.WeekendInfo.TrackLength);
   const playerLapSec = demoSession.DriverInfo.DriverCarEstLapTime;
-  const playerLapInc = 1 / (playerLapSec * MOCK_TICKS_PER_SEC);
+  const playerLapInc = tickSec / playerLapSec;
 
   let telemetryIdx = 0;
   let sessionIdx = 0;
@@ -454,7 +460,7 @@ export function generateMockData(
   let cornerTelemetry: Record<string, TelemetryBag> = {};
   let cornerTick = 0;
 
-  const telemetryFeed = createMockFeed(1000 / 60, () => {
+  const telemetryFeed = createMockFeed(1000 / MOCK_TICKS_PER_SEC, () => {
     let t = Array.isArray(telemetry)
       ? telemetry[telemetryIdx % telemetry.length]
       : telemetry;
@@ -484,7 +490,7 @@ export function generateMockData(
       const FUEL_TANK_MAX = 60.0;
       const FUEL_PER_LAP = 2.2;
 
-      const elapsed = mockState.sessionTime + MOCK_TICK_SEC - scenarioStartTime;
+      const elapsed = mockState.sessionTime + tickSec - scenarioStartTime;
       metrics?.markStart('mockMotion');
       const activeBeats = activeDemoBeatsOf(timeline, elapsed);
       const playerPace = demoPlayerPace(activeBeats);
@@ -523,12 +529,12 @@ export function generateMockData(
       mockState.fuelLevel = Math.min(
         FUEL_TANK_MAX,
         Math.max(0, mockState.fuelLevel - fuelConsumedThisTick) +
-          demoPlayerRefuel(activeBeats) * MOCK_TICK_SEC
+          demoPlayerRefuel(activeBeats) * tickSec
       );
 
-      mockState.sessionTime += MOCK_TICK_SEC;
+      mockState.sessionTime += tickSec;
 
-      motion.step(activeBeats, playerPctBefore, playerStep, MOCK_TICK_SEC);
+      motion.step(activeBeats, playerPctBefore, playerStep, tickSec);
       metrics?.markEnd('mockMotion');
       carLapDistPcts[playerCarIdx] = mockState.lapDistPct;
       carLapCompleted[playerCarIdx] = mockState.lapCompleted;
@@ -645,7 +651,7 @@ export function generateMockData(
         },
         Speed: {
           ...prevTelemetry.Speed,
-          value: [(playerStep * trackLength) / MOCK_TICK_SEC],
+          value: [(playerStep * trackLength) / tickSec],
         },
         RPM: {
           ...prevTelemetry.RPM,
