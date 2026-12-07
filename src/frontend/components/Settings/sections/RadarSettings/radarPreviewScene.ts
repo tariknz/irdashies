@@ -1,16 +1,23 @@
-import { rivalFill, textColorFor, type RivalColorSource } from './radarColors';
-import type { RadarCarAppearance, RadarFrame } from './components/RadarDisplay';
+import {
+  rivalFill,
+  textColorFor,
+  type RivalColorSource,
+} from '../../../Radar/radarColors';
+import type {
+  RadarCarAppearance,
+  RadarFrame,
+} from '../../../Radar/components/RadarDisplay';
 import type { CarSize } from '@irdashies/domain/radar/carSizes';
 import type { RadarConfig } from '@irdashies/types';
 
 /**
- * A scripted pack for demo mode and stories: one car dives up the left
+ * A scripted pack for the settings preview and stories: one car dives up the left
  * while we brake, sits alongside and drops back, one drops back on the
  * right, two run nose to tail ahead, and a wreck sits by the road ahead
  * that we come up on and pass.
  */
-const DEMO_SPEED_MS = 40;
-const DEMO_CYCLE_S = 12;
+const PREVIEW_SPEED_MS = 40;
+const PREVIEW_CYCLE_S = 12;
 
 /** The diving car: where it is and how fast it closes, at `t` seconds. */
 const diver = (t: number) => {
@@ -27,26 +34,26 @@ const WRECK_ON_DISC_M = 45;
 
 const clamp01 = (value: number) => Math.min(Math.max(value, 0), 1);
 
-export const demoRadarFrame = (seconds: number): RadarFrame => {
-  const t = seconds % DEMO_CYCLE_S;
-  const cycle = t / DEMO_CYCLE_S;
+export const radarPreviewFrame = (seconds: number): RadarFrame => {
+  const t = seconds % PREVIEW_CYCLE_S;
+  const cycle = t / PREVIEW_CYCLE_S;
   const wave = Math.sin(cycle * Math.PI * 2);
   const dive = diver(t);
   // Moves out to the left once it is close, back in once it falls away.
   const diverLane =
     t < 8 ? -clamp01((dive.dist + 12) / 3) : -clamp01((dive.dist + 14) / 4);
-  const wreckDist = WRECK_START_M - DEMO_SPEED_MS * t;
+  const wreckDist = WRECK_START_M - PREVIEW_SPEED_MS * t;
   const wreck = {
     carIdx: 5,
     dist: wreckDist,
-    relativeSpeed: -DEMO_SPEED_MS,
+    relativeSpeed: -PREVIEW_SPEED_MS,
     lane: 2,
     offTrack: false,
   };
   return {
     playerPct: 0,
     // Moving, so the dashes of the line ahead run past as on track.
-    playerSpeed: DEMO_SPEED_MS,
+    playerSpeed: PREVIEW_SPEED_MS,
     trackLength: 0,
     // Braking for a corner while the diver comes in.
     focusBrake: t > 1.5 && t < 4.5 ? 0.8 : 0,
@@ -90,7 +97,7 @@ export const demoRadarFrame = (seconds: number): RadarFrame => {
   };
 };
 
-export const DEMO_LABELS: Readonly<Record<number, string>> = {
+export const PREVIEW_LABELS: Readonly<Record<number, string>> = {
   1: '7',
   2: '24',
   3: '3',
@@ -99,7 +106,7 @@ export const DEMO_LABELS: Readonly<Record<number, string>> = {
 };
 
 /** Made-up licences and classes so every colour mode has something to show. */
-export const DEMO_RIVALS: Readonly<Record<number, RivalColorSource>> = {
+export const PREVIEW_RIVALS: Readonly<Record<number, RivalColorSource>> = {
   1: { license: 'A 3.12', rating: 2400, classColor: '#ffda59' },
   2: { license: 'B 2.45', rating: 1800, classColor: '#33ceff' },
   3: { license: 'C 3.80', rating: 1500, classColor: '#ffda59' },
@@ -107,15 +114,15 @@ export const DEMO_RIVALS: Readonly<Record<number, RivalColorSource>> = {
   5: { license: 'R 2.50', rating: 900, classColor: '#ffda59' },
 };
 
-/** How the demo pack looks under the current colour settings. */
-export const demoAppearance = (
+/** How the preview pack looks under the current colour settings. */
+export const previewAppearance = (
   colorMode: RadarConfig['rivalColorMode'],
   customFill: string,
   size: CarSize
 ): Map<number, RadarCarAppearance> => {
   const map = new Map<number, RadarCarAppearance>();
-  for (const [carIdx, label] of Object.entries(DEMO_LABELS)) {
-    const fill = rivalFill(colorMode, customFill, DEMO_RIVALS[+carIdx]);
+  for (const [carIdx, label] of Object.entries(PREVIEW_LABELS)) {
+    const fill = rivalFill(colorMode, customFill, PREVIEW_RIVALS[+carIdx]);
     map.set(Number(carIdx), {
       fill,
       textColor: textColorFor(fill),

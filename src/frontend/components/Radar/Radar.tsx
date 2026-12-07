@@ -28,7 +28,6 @@ import {
   nextAutoHideVisible,
   selectRadarCars,
 } from './radarModel';
-import { useDemoRadarFrame } from './hooks/useDemoRadarFrame';
 import { paler, rivalFill, textColorFor } from './radarColors';
 import { hazardWanted, type RadarStyle } from './radarDraw';
 import { radarStyleFrom } from './radarStyle';
@@ -86,7 +85,6 @@ export const Radar = () => {
   const trackType = useSessionStore(
     (state) => state.session?.WeekendInfo?.TrackType
   );
-  const demoFrame = useDemoRadarFrame(isDemoMode);
   // iRacing's DisplayUnits: 0 is imperial. Unknown (no sim) reads metric.
   const displayUnits = useSessionBarSelector(sessionBarSelectors.displayUnits);
   const metric = displayUnits !== 0;
@@ -153,26 +151,25 @@ export const Radar = () => {
   );
 
   const frame: RadarFrame = useMemo(
-    () =>
-      demoFrame ?? {
-        playerPct: snapshot.playerPct,
-        playerSpeed: snapshot.playerSpeed,
-        trackLength: snapshot.trackLength,
-        cars,
-        follow: snapshot.follow,
-        focusBrake: snapshot.focusBrake,
-        quiet:
-          snapshot.caution ||
-          snapshot.formation !== null ||
-          snapshot.focusOnPitRoad,
-        // From pit road the cars on track are none of our business.
-        hazards: snapshot.focusOnPitRoad ? [] : snapshot.hazards,
-        poleSideNotice: snapshot.poleSideNotice,
-        roadLane: snapshot.roadLane,
-        mapFrame: snapshot.mapFrame ?? null,
-        roadEdges: snapshot.roadEdges ?? null,
-      },
-    [demoFrame, snapshot, cars]
+    () => ({
+      playerPct: snapshot.playerPct,
+      playerSpeed: snapshot.playerSpeed,
+      trackLength: snapshot.trackLength,
+      cars,
+      follow: snapshot.follow,
+      focusBrake: snapshot.focusBrake,
+      quiet:
+        snapshot.caution ||
+        snapshot.formation !== null ||
+        snapshot.focusOnPitRoad,
+      // From pit road the cars on track are none of our business.
+      hazards: snapshot.focusOnPitRoad ? [] : snapshot.hazards,
+      poleSideNotice: snapshot.poleSideNotice,
+      roadLane: snapshot.roadLane,
+      mapFrame: snapshot.mapFrame ?? null,
+      roadEdges: snapshot.roadEdges ?? null,
+    }),
+    [snapshot, cars]
   );
 
   // On an oval a car can come by on either side, so no corner guess there.
@@ -252,7 +249,7 @@ export const Radar = () => {
         <RadarDisplay
           frame={frame}
           appearance={appearance}
-          geometry={isDemoMode ? null : geometry}
+          geometry={geometry}
           style={style}
           active={visible || painting}
           extrapolationS={settings.tuning.extrapolationS}
