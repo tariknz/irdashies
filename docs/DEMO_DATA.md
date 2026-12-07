@@ -8,19 +8,27 @@ where demo data comes from and the one rule widget authors must follow.
 A widget reads its data through the same hooks in demo and live. It never asks
 whether demo mode is on.
 
-Do not, in a widget under `src/frontend/components/`:
+Do not, in a widget component under `src/frontend/components/`:
 
 - read `isDemoMode` from `useDashboard()`;
 - use `useDemoFrame` or `steppedDemoFrame`;
-- add a `demoData.ts` with made-up values for the widget to show.
+- swap in made-up values when demo mode is on.
 
-If a widget looks empty or wrong in Demo Mode, the demo world is missing
-something. Fix the demo world (see below), not the widget.
+Demo data reaches a widget in one of two ways:
+
+1. **The demo world** (below) is a simulated session in the main process. It
+   feeds every widget through the real telemetry, session and processors.
+   Start here: most widgets need nothing else.
+2. **Widget-specific demo data** (see
+   [Widget-specific demo data](#widget-specific-demo-data)) replaces what one
+   of a widget's own hooks returns, for that widget only. Use it when the
+   widget should show something the shared world cannot, such as a fixed
+   showcase state.
 
 ESLint enforces the rule with `no-restricted-syntax` in `eslint.config.mjs`.
 The Settings window, which holds the Demo Mode switch and the previews, and
-`OverlayContainer`, which hosts the widgets, are exempt. Specs and stories are
-exempt too.
+`OverlayContainer`, which hosts the widgets, are exempt. Specs, stories and
+`widgetDemo.ts` files are exempt too.
 
 Some widgets still break the rule. They are listed in `DEMO_BRANCH_ALLOWLIST`
 in `eslint.config.mjs` while they are moved over. Never add a file to that
@@ -239,3 +247,70 @@ main process:
 3. Never read or write the user's files from a demo source.
 
 The widget keeps calling the same hook and does not change.
+
+## Widget-specific demo data
+
+A widget can have its own demo data, without any demo code in the widget
+itself:
+
+1. Wrap the hook that gives the widget its data with `demoable`, from
+   `@irdashies/frontend/widgetDemo/demoable`:
+
+   ```ts
+   const useLiveDamage = (): DamageSnapshot => {
+     /* the live hook, unchanged */
+   };
+
+   export const useDamage = demoable(useLiveDamage);
+   ```
+
+   Outside demo, and in every other widget, the hook behaves exactly as
+   before.
+
+2. Add `widgetDemo.ts` to the widget's folder. Its default export names the
+   widget ids it serves and, for each wrapped hook, a demo hook with the same
+   arguments and result:
+
+   ```ts
+   const useDemoDamage = (): DamageSnapshot =>
+     useDemoFrame(true, getDemoDamage) ?? getDemoDamage();
+
+   export default defineWidgetDemo('damage', [
+     demoValue(useDamage, useDemoDamage),
+   ]);
+   ```
+
+   A demo hook is an ordinary hook: it can read settings, animate with
+   `useDemoFrame` or `steppedDemoFrame`, or start from the live value with
+   `useDamage.live()`.
+
+How it works: `WidgetRuntimeProvider`, which wraps every widget in the
+overlays, the Settings previews, browser sources and the Gantry dock, adds a
+`WidgetDemoProvider`. In Demo Mode it loads the `widgetDemo.ts` files, once,
+and gives the widget the values of its own file. Turning Demo Mode on or off
+remounts the widget, so hooks are never swapped while it is mounted. The files
+are only loaded in Demo Mode.
+
+When a hook has widget-specific demo data, that widget shows it instead of
+what the demo world produces for that hook. Other widgets reading the same
+hook keep the demo world's data.
+
+These widgets have widget-specific demo data:
+
+| Widget           | Hook                                | Demo data                                                  |
+| ---------------- | ----------------------------------- | ---------------------------------------------------------- |
+| BlindSpotMonitor | `useBlindSpotMonitor`               | A car on the left and two on the right                     |
+| BroadcastEvents  | `useEventQueue`                     | A made-up event on a real car every few seconds            |
+| BroadcastWeather | `useWeatherPopup`                   | The weather card always up                                 |
+| Damage           | `useDamage`, `useDamageCar`         | Animated damage, repairs and warnings on a mid-engined car |
+| FasterCars       | `useCarBehind`                      | Ten GTP and LMP2 cars behind                               |
+| Gantry           | `usePitStopData`, `useIncidentFeed` | A cycling pit stop log and a growing incident feed         |
+| GarageCover      | `useGarageState`                    | In the garage 5 s out of every 8                           |
+| PitlaneHelper    | `usePitlaneHelperView`              | On pit road 45 m before the box, slightly too fast         |
+| Radar            | `useRadarScene`                     | The scripted pack and wreck of the Radar settings preview  |
+| RejoinIndicator  | `useCarBehindGap`                   | A car 1.5 s behind                                         |
+| SlowCarAhead     | `useSlowCarAhead`                   | A car ahead closing, stopping and going off track          |
+| Weather, Wind    | `useThrottledWeather`               | Wind cycling through five speeds and directions            |
+
+`src/frontend/widgetDemo/widgetDemos.spec.ts` checks every `widgetDemo.ts`:
+it must name registered widgets and replace only `demoable` hooks.

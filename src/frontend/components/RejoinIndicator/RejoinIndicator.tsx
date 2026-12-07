@@ -11,8 +11,8 @@ import {
   useSessionVisibility,
   useDashboard,
 } from '@irdashies/context';
-import { useDriverRelatives, type Standings } from '@irdashies/domain';
 import { useRejoinSettings } from './hooks/useRejoinSettings';
+import { useCarBehindGap } from './hooks/useCarBehindGap';
 import { speedFromMs } from '@irdashies/utils/units';
 
 export const RejoinIndicator = () => {
@@ -31,7 +31,7 @@ export const RejoinIndicator = () => {
   const sessionTime = trackState?.sessionTime ?? 0;
   const sessionState = trackState?.sessionState ?? 0;
   const { isDriving } = useDrivingState();
-  const drivers = useDriverRelatives({ buffer: 3 });
+  const gap = useCarBehindGap(playerIndex);
 
   // If we don't have dashboard settings or no focused player, hide
   if (!settings) return null;
@@ -41,33 +41,9 @@ export const RejoinIndicator = () => {
   if (!isDemoMode && !isSessionVisible) return null;
 
   if (!isDemoMode && !isDriving) return null;
-  // Choose the first car behind the player that is not in the pit lane or off-track
-  let carBehind: Standings | undefined = undefined;
-  let behindList: Standings[];
-  if (drivers && drivers.length) {
-    const playerArrIndex = drivers.findIndex((d) => d.carIdx === playerIndex);
-    if (playerArrIndex >= 0) {
-      behindList = drivers.slice(playerArrIndex + 1);
-      // Prefer the nearest car that is explicitly on-track (onTrack !== false) and not on pit road.
-      // This skips pit-road/off-track cars and uses the next on-track car further back if present.
-      const candidate = behindList.find(
-        (d) => d.onTrack !== false && !d.onPitRoad
-      );
-
-      // If we found a non-pit, on-track car behind the player, use it.
-      // Otherwise, set carBehind to undefined so we don't fall back to a pit car.
-      if (candidate) {
-        carBehind = candidate;
-      } else {
-        carBehind = undefined;
-      }
-    }
-  }
-
   // Read telemetry and computed car speed for the focused car index
   const speedKmH = speedFromMs(carSpeedForPlayer ?? 0, 'km/h');
 
-  const gap = Math.abs(carBehind?.delta ?? Number.POSITIVE_INFINITY);
   const gapLabel = Number.isFinite(gap) ? gap.toFixed(1) : '--';
 
   const cfg = settings

@@ -1,12 +1,5 @@
-import {
-  rivalFill,
-  textColorFor,
-  type RivalColorSource,
-} from '../../../Radar/radarColors';
-import type {
-  RadarCarAppearance,
-  RadarFrame,
-} from '../../../Radar/components/RadarDisplay';
+import { rivalFill, textColorFor, type RivalColorSource } from './radarColors';
+import type { RadarCarAppearance, RadarFrame } from './components/RadarDisplay';
 import type { CarSize } from '@irdashies/domain/radar/carSizes';
 import type { RadarConfig } from '@irdashies/types';
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import {
   FlagCheckeredIcon,
   FlagIcon,
@@ -26,6 +26,7 @@ import { CarManufacturer } from '../shared/CarManufacturer/CarManufacturer';
 import { BroadcastEnter } from '../shared/Broadcast/BroadcastEnter';
 import { useBroadcastConfig } from '@irdashies/domain/broadcast/useBroadcastConfig';
 import { useBroadcastExcludedCarIdxs } from '@irdashies/domain/broadcast/useBroadcastExcludedCarIdxs';
+import { useEventQueue } from './hooks/useEventQueue';
 import {
   carEvents,
   emptyCarTracker,
@@ -37,7 +38,6 @@ import {
 } from './eventDetection';
 
 /** Events waiting beyond this are dropped; a pile-up shows its first cars. */
-const MAX_QUEUE = 4;
 /** A flag that follows an incident this soon is shown with that car. */
 const FLAG_LINK_MS = 15_000;
 
@@ -112,33 +112,6 @@ const KIND_STYLE: Record<EventKind, KindStyle> = {
     icon: FlagCheckeredIcon,
     flag: 'text-slate-900',
   },
-};
-
-/** Shows queued events one at a time, each for `showSeconds`. */
-const useEventQueue = (showSeconds: number) => {
-  const [queue, setQueue] = useState<BroadcastEvent[]>([]);
-  const push = useCallback(
-    (event: BroadcastEvent) =>
-      setQueue((q) =>
-        q.some((e) => e.id === event.id) ? q : [...q, event].slice(0, MAX_QUEUE)
-      ),
-    []
-  );
-  const drop = useCallback(
-    (unwanted: (event: BroadcastEvent) => boolean) =>
-      setQueue((q) => (q.some(unwanted) ? q.filter((e) => !unwanted(e)) : q)),
-    []
-  );
-  const current = queue[0];
-  useEffect(() => {
-    if (!current) return;
-    const id = setTimeout(
-      () => setQueue((q) => q.slice(1)),
-      showSeconds * 1000
-    );
-    return () => clearTimeout(id);
-  }, [current, showSeconds]);
-  return { current, push, drop };
 };
 
 const isExcludedEvent = (

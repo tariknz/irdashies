@@ -26,9 +26,10 @@ const FRONTEND_CONTEXT_VIA_ALIAS = {
     "Import from '@irdashies/context' instead of importing context internals directly.",
 };
 
-const DEMO_BRANCH_NAMES = /^(isDemoMode|useDemoFrame|steppedDemoFrame)$/;
+const DEMO_BRANCH_NAMES =
+  /^(isDemoMode|DemoModeContext|useDemoFrame|steppedDemoFrame)$/;
 const DEMO_BRANCH_MESSAGE =
-  'Widgets must not branch on demo mode. Demo is a data source: see docs/DEMO_DATA.md.';
+  'Widgets must not branch on demo mode. Put widget-specific demo data in widgetDemo.ts: see docs/DEMO_DATA.md.';
 
 const DEMO_BRANCH_ALLOWLIST = [
   'src/frontend/components/BlindSpotMonitor/BlindSpotMonitor.tsx',
@@ -40,7 +41,6 @@ const DEMO_BRANCH_ALLOWLIST = [
   'src/frontend/components/FasterCarsFromBehind/FasterCarsFromBehind.tsx',
   'src/frontend/components/FuelCalculator/FuelCalculator.tsx',
   'src/frontend/components/FuelCalculator/widgets/FuelHistory.tsx',
-  'src/frontend/components/GarageCover/GarageCover.tsx',
   'src/frontend/components/HeartRate/HeartRate.tsx',
   'src/frontend/components/LapTimeLog/LapTimeLog.tsx',
   'src/frontend/components/LapTrace/LapTrace.tsx',
@@ -140,6 +140,7 @@ export default defineConfig([
     ignores: [
       '**/*.spec.{ts,tsx}',
       '**/*.stories.{ts,tsx}',
+      '**/widgetDemo.ts',
       'src/frontend/components/Settings/**',
       'src/frontend/components/OverlayContainer/**',
       ...DEMO_BRANCH_ALLOWLIST,

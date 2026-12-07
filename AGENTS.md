@@ -171,7 +171,7 @@ ComponentName/
 
 ### Demo Mode
 
-Widgets contain no demo code: no `isDemoMode`, no demo data, no demo hooks. Demo is a main-process data source that feeds the same hooks as a live sim, and ESLint enforces this. See [`docs/DEMO_DATA.md`](docs/DEMO_DATA.md).
+Widget components contain no demo code: no `isDemoMode`, no demo branches. Demo is a main-process data source that feeds the same hooks as a live sim, and ESLint enforces this. A widget that needs its own demo data wraps its data hook with `demoable` and adds a `widgetDemo.ts` next to it. See [`docs/DEMO_DATA.md`](docs/DEMO_DATA.md).
 
 ### Widget Registration
 

@@ -1,7 +1,4 @@
-import type {
-  BroadcastEvent,
-  EventKind,
-} from '../../BroadcastEvents/eventDetection';
+import type { BroadcastEvent, EventKind } from './eventDetection';
 
 const DEMO_KINDS: readonly EventKind[] = [
   'crash',

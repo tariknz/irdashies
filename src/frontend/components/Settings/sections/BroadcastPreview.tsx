@@ -10,7 +10,7 @@ import type {
 import { TowerView } from '../../Broadcast/Broadcast';
 import { TickerView } from '../../BroadcastTicker/BroadcastTicker';
 import { EventCard } from '../../BroadcastEvents/BroadcastEvents';
-import { previewEvent } from './broadcastPreviewEvents';
+import { previewEvent } from '../../BroadcastEvents/previewEvents';
 import { WeatherView } from '../../BroadcastWeather/WeatherCard';
 import { PodiumCard } from '../../BroadcastPodium/PodiumCard';
 import { DEMO_GROUPS as GROUPS } from '@irdashies/domain/broadcast/demoField';

@@ -15,10 +15,7 @@ import {
   type RadarFrame,
   type RadarFrameCar,
 } from './components/RadarDisplay';
-import {
-  PREVIEW_LABELS,
-  radarPreviewFrame,
-} from '../Settings/sections/RadarSettings/radarPreviewScene';
+import { PREVIEW_LABELS, radarPreviewFrame } from './radarPreviewScene';
 import type { RadarStyle } from './radarDraw';
 import { radarStyleFrom } from './radarStyle';
 import { getWidgetDefaultConfig } from '@irdashies/types';

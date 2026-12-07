@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { RadarFrame } from '../../../Radar/components/RadarDisplay';
-import { radarPreviewFrame } from './radarPreviewScene';
+import type { RadarFrame } from '../components/RadarDisplay';
+import { radarPreviewFrame } from '../radarPreviewScene';
 
 /** The scripted preview pack, moving, while `enabled`. */
 export const useRadarPreviewFrame = (enabled: boolean): RadarFrame | null => {

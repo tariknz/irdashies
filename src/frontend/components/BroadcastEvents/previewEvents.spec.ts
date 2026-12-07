@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { previewEvent } from './broadcastPreviewEvents';
+import { previewEvent } from './previewEvents';
 
 describe('previewEvent', () => {
   it('cycles kinds and cars, skipping disabled kinds', () => {
