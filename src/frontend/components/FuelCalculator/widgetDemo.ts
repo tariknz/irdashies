@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { useDemoFrame, useFuelStore } from '@irdashies/context';
+import { useFuelStore } from '@irdashies/context';
+import { useDemoFrame } from '@irdashies/frontend/widgetDemo/demoFrame';
 import {
   defineWidgetDemo,
   demoValue,
@@ -7,7 +8,7 @@ import {
 import {
   everySeconds,
   steppedDemoFrame,
-} from '@irdashies/utils/steppedDemoFrame';
+} from '@irdashies/frontend/widgetDemo/demoFrame';
 import { demoFuelData, demoFuelHistory, getDemoFuelGraph } from './demoData';
 import type { FuelCalculation } from './types';
 import { useFuelCalculation } from './useFuelCalculation';

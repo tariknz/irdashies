@@ -31,18 +31,6 @@ const DEMO_BRANCH_NAMES =
 const DEMO_BRANCH_MESSAGE =
   'Widgets must not branch on demo mode. Put widget-specific demo data in widgetDemo.ts: see docs/DEMO_DATA.md.';
 
-const DEMO_BRANCH_ALLOWLIST = [
-  'src/frontend/components/BlindSpotMonitor/BlindSpotMonitor.tsx',
-  'src/frontend/components/BroadcastEvents/BroadcastEvents.tsx',
-  'src/frontend/components/BroadcastPodium/BroadcastPodium.tsx',
-  'src/frontend/components/Damage/Damage.tsx',
-  'src/frontend/components/FasterCarsFromBehind/FasterCarsFromBehind.tsx',
-  'src/frontend/components/PitlaneHelper/PitlaneHelper.tsx',
-  'src/frontend/components/Radar/Radar.tsx',
-  'src/frontend/components/RejoinIndicator/RejoinIndicator.tsx',
-  'src/frontend/components/Wind/Wind.tsx',
-];
-
 export default defineConfig([
   {
     ignores: [
@@ -132,7 +120,6 @@ export default defineConfig([
       '**/widgetDemo.ts',
       'src/frontend/components/Settings/**',
       'src/frontend/components/OverlayContainer/**',
-      ...DEMO_BRANCH_ALLOWLIST,
     ],
     rules: {
       'no-restricted-syntax': [

@@ -1,6 +1,6 @@
 ﻿import { usePitlaneHelperSettings } from './hooks/usePitlaneHelperSettings';
 import { usePitlaneHelperView } from './hooks/usePitlaneHelperView';
-import { useDashboard, useSessionVisibility } from '@irdashies/context';
+import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
 import type { PitSpeedResult } from './hooks/usePitSpeed';
 import type { PitboxPositionResult } from './hooks/usePitboxPosition';
 import type { PitLimiterWarningResult } from './hooks/usePitLimiterWarning';
@@ -19,14 +19,11 @@ const getCountdownColor = (distance: number, maxDistance: number): string => {
 };
 
 export const PitlaneHelper = () => {
-  const { isDemoMode } = useDashboard();
   const config = usePitlaneHelperSettings();
-  const isSessionVisible = useSessionVisibility(config?.sessionVisibility);
   const { isVisible, ...view } = usePitlaneHelperView(config);
+  const visible = useWidgetVisibility(config?.sessionVisibility, isVisible);
 
-  if (!isDemoMode && (!isVisible || !isSessionVisible)) {
-    return null;
-  }
+  if (!visible) return null;
 
   return <PitlaneHelperBody {...view} config={config} />;
 };

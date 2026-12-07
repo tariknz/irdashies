@@ -12,7 +12,9 @@ Do not, in a widget component under `src/frontend/components/`:
 
 - read `isDemoMode` from `useDashboard()`;
 - use `useDemoFrame` or `steppedDemoFrame`;
-- swap in made-up values when demo mode is on.
+- swap in made-up values when demo mode is on;
+- skip a show condition when demo mode is on. Use
+  [`useWidgetVisibility`](#showing-a-widget-in-demo) instead.
 
 Demo data reaches a widget in one of two ways:
 
@@ -30,9 +32,29 @@ The Settings window, which holds the Demo Mode switch and the previews, and
 `OverlayContainer`, which hosts the widgets, are exempt. Specs, stories and
 `widgetDemo.ts` files are exempt too.
 
-Some widgets still break the rule. They are listed in `DEMO_BRANCH_ALLOWLIST`
-in `eslint.config.mjs` while they are moved over. Never add a file to that
-list. When you remove the last demo branch from a file, delete its entry.
+## Showing a widget in demo
+
+Demo Mode and the Settings previews show every widget, so it can be placed in
+Edit Layout and styled, whatever the demo world is doing. A widget that hides
+itself in some conditions (a session type, off track, undamaged, not on pit
+road) asks `useWidgetVisibility` whether to show, from
+`@irdashies/domain/widgetPresentation/useWidgetVisibility`:
+
+```ts
+const visible = useWidgetVisibility(
+  settings.sessionVisibility,
+  !settings.showOnlyWhenOnTrack || isOnTrack,
+  !settings.showOnlyWhenDamaged || hasCarDamage(data)
+);
+if (!visible) return null;
+```
+
+It returns true when the session visibility setting and every condition allow
+the widget, and always in demo. The widget keeps its real data while shown:
+Damage shows the demo world's damage, BroadcastPodium the current standings.
+A condition about the data itself, such as having no car behind to show, is
+not a show condition: leave it out, so the widget stays empty rather than
+inventing data.
 
 ## The demo world
 
@@ -214,8 +236,8 @@ overlays.
 Some widget states are not part of the loop: a fastest lap (the demo does not
 time the field's laps), a full course yellow, a disqualification, the final
 lap and the checkered flag. The checkered flag would end the race for every
-widget, so BroadcastPodium still shows in Demo Mode through its race-phase
-check until the visibility hook arrives.
+widget, so BroadcastPodium shows in Demo Mode through `useWidgetVisibility`
+instead.
 
 ### Adding a beat
 
@@ -278,7 +300,8 @@ itself:
    ```
 
    A demo hook is an ordinary hook: it can read settings, animate with
-   `useDemoFrame` or `steppedDemoFrame`, or start from the live value with
+   `useDemoFrame` or `steppedDemoFrame` from
+   `@irdashies/frontend/widgetDemo/demoFrame`, or start from the live value with
    `useDamage.live()`.
 
 How it works: `WidgetRuntimeProvider`, which wraps every widget in the
