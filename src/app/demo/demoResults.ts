@@ -1,19 +1,20 @@
 import type { Session, SessionInfo, SessionResults } from '@irdashies/types';
+import { demoLapPace } from './demoMotion';
 
 export interface DemoResultsWorld {
   carLapCompleted: readonly number[];
   carLapDistPcts: readonly number[];
-  carEstLapSecs: readonly number[];
+  carExpectedLapSecs: readonly number[];
   carClassIds: readonly number[];
 }
 
 export class DemoResults {
+  readonly carLastLapTime: number[];
+  readonly carBestLapTime: number[];
+  readonly carBestLapNum: number[];
   private readonly carIdxs: number[];
   private readonly laps: number[] = [];
   private readonly crossedAt: number[] = [];
-  private readonly lastTime: number[] = [];
-  private readonly fastestTime: number[] = [];
-  private readonly fastestLap: number[] = [];
   private readonly lapsLed: number[] = [];
   private readonly incidents: number[] = [];
   private results: SessionResults[] = [];
@@ -27,6 +28,10 @@ export class DemoResults {
     private readonly sessionNum: number,
     sessionTime: number
   ) {
+    const carCount = world.carLapCompleted.length;
+    this.carLastLapTime = new Array<number>(carCount).fill(-1);
+    this.carBestLapTime = new Array<number>(carCount).fill(-1);
+    this.carBestLapNum = new Array<number>(carCount).fill(-1);
     const recorded = new Map(
       (this.raceSession(session)?.ResultsPositions ?? []).map((result) => [
         result.CarIdx,
@@ -41,11 +46,9 @@ export class DemoResults {
       this.laps[carIdx] = Math.max(0, world.carLapCompleted[carIdx] ?? 0);
       this.crossedAt[carIdx] =
         pct >= 0
-          ? sessionTime - pct * world.carEstLapSecs[carIdx]
+          ? sessionTime - pct * world.carExpectedLapSecs[carIdx]
           : Number.POSITIVE_INFINITY;
-      this.lastTime[carIdx] = -1;
-      this.fastestTime[carIdx] = -1;
-      this.fastestLap[carIdx] = 0;
+      if (pct >= 0) this.seedLapTimes(carIdx);
       this.lapsLed[carIdx] = 0;
       this.incidents[carIdx] = recorded.get(carIdx)?.Incidents ?? 0;
     }
@@ -58,16 +61,7 @@ export class DemoResults {
       const completed = this.world.carLapCompleted[carIdx] ?? -1;
       if (completed <= this.laps[carIdx]) continue;
       const lapTime = sessionTime - this.crossedAt[carIdx];
-      if (Number.isFinite(lapTime)) {
-        this.lastTime[carIdx] = lapTime;
-        if (
-          this.fastestTime[carIdx] < 0 ||
-          lapTime < this.fastestTime[carIdx]
-        ) {
-          this.fastestTime[carIdx] = lapTime;
-          this.fastestLap[carIdx] = completed;
-        }
-      }
+      if (Number.isFinite(lapTime)) this.recordLap(carIdx, completed, lapTime);
       this.laps[carIdx] = completed;
       this.crossedAt[carIdx] = sessionTime;
       crossed.push(carIdx);
@@ -107,6 +101,22 @@ export class DemoResults {
     return session;
   }
 
+  private seedLapTimes(carIdx: number): void {
+    const expected = this.world.carExpectedLapSecs[carIdx];
+    for (let lap = 1; lap <= this.laps[carIdx]; lap += 1) {
+      this.recordLap(carIdx, lap, expected / demoLapPace(carIdx, lap - 1));
+    }
+  }
+
+  private recordLap(carIdx: number, lap: number, lapTime: number): void {
+    this.carLastLapTime[carIdx] = lapTime;
+    const best = this.carBestLapTime[carIdx];
+    if (best < 0 || lapTime < best) {
+      this.carBestLapTime[carIdx] = lapTime;
+      this.carBestLapNum[carIdx] = lap;
+    }
+  }
+
   private raceSession(session: Session) {
     return session.SessionInfo.Sessions.find(
       (entry) => entry.SessionNum === this.sessionNum
@@ -131,9 +141,9 @@ export class DemoResults {
         CarIdx: carIdx,
         Lap: this.laps[carIdx],
         Time: 0,
-        FastestLap: this.fastestLap[carIdx],
-        FastestTime: this.fastestTime[carIdx],
-        LastTime: this.lastTime[carIdx],
+        FastestLap: Math.max(0, this.carBestLapNum[carIdx]),
+        FastestTime: this.carBestLapTime[carIdx],
+        LastTime: this.carLastLapTime[carIdx],
         LapsLed: this.lapsLed[carIdx],
         LapsComplete: this.laps[carIdx],
         JokerLapsComplete: 0,
@@ -144,16 +154,16 @@ export class DemoResults {
       };
     });
     const fastestCar = this.carIdxs
-      .filter((carIdx) => this.fastestTime[carIdx] > 0)
-      .sort((a, b) => this.fastestTime[a] - this.fastestTime[b])[0];
+      .filter((carIdx) => this.carBestLapTime[carIdx] > 0)
+      .sort((a, b) => this.carBestLapTime[a] - this.carBestLapTime[b])[0];
     this.fastest =
       fastestCar === undefined
         ? []
         : [
             {
               CarIdx: fastestCar,
-              FastestLap: this.fastestLap[fastestCar],
-              FastestTime: this.fastestTime[fastestCar],
+              FastestLap: this.carBestLapNum[fastestCar],
+              FastestTime: this.carBestLapTime[fastestCar],
             },
           ];
     this.cachedBase = undefined;

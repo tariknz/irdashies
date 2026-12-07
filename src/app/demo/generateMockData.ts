@@ -222,8 +222,6 @@ export function generateMockData(
     sessionLaps: 15,
     sessionLapsRemain: 12,
     lapCompleted: 2,
-    lastLapTime: playerLapSec,
-    lapStartSessionTime: 600.0 - 0.1 * playerLapSec,
   };
   const scenarioStartTime = mockState.sessionTime;
 
@@ -313,8 +311,13 @@ export function generateMockData(
     carSpeedMultipliers,
   });
   motion.seedEscorts(mockState.lapDistPct, mockState.lapCompleted);
+  const carExpectedLapSecs = carEstLapSecs.map((lapSecs, idx) =>
+    idx === playerCarIdx || timeline.escorts.has(idx)
+      ? playerLapSec
+      : lapSecs / (carSpeedMultipliers[idx] || 1)
+  );
   const results = new DemoResults(
-    { carLapCompleted, carLapDistPcts, carEstLapSecs, carClassIds },
+    { carLapCompleted, carLapDistPcts, carExpectedLapSecs, carClassIds },
     demoSession,
     Number(prevTelemetry.SessionNum?.value?.[0] ?? 0),
     mockState.sessionTime
@@ -399,12 +402,30 @@ export function generateMockData(
       carOnPitRoad,
       telemetryCells.CarIdxOnPitRoad
     ),
+    CarIdxLastLapTime: publishedArrayCell(
+      results.carLastLapTime,
+      telemetryCells.CarIdxLastLapTime
+    ),
+    CarIdxBestLapTime: publishedArrayCell(
+      results.carBestLapTime,
+      telemetryCells.CarIdxBestLapTime
+    ),
+    CarIdxBestLapNum: publishedArrayCell(
+      results.carBestLapNum,
+      telemetryCells.CarIdxBestLapNum
+    ),
   };
   const publishedLapCompleted = publishedScalarCell<number>(
     telemetryCells.LapCompleted
   );
   const publishedLastLapTime = publishedScalarCell<number>(
     telemetryCells.LapLastLapTime
+  );
+  const publishedBestLapTime = publishedScalarCell<number>(
+    telemetryCells.LapBestLapTime
+  );
+  const publishedBestLap = publishedScalarCell<number>(
+    telemetryCells.LapBestLap
   );
   const publishedCarLeftRight = publishedScalarCell<number>(
     telemetryCells.CarLeftRight
@@ -511,10 +532,7 @@ export function generateMockData(
       mockState.lapDistPct += playerStep;
 
       if (mockState.lapDistPct >= 1.0) {
-        mockState.lastLapTime =
-          mockState.sessionTime - mockState.lapStartSessionTime;
         mockState.lapCompleted += 1;
-        mockState.lapStartSessionTime = mockState.sessionTime;
         mockState.lapDistPct -= 1;
         mockState.currentLap += 1;
         mockState.sessionLapsRemain = Math.max(
@@ -672,7 +690,13 @@ export function generateMockData(
           value: [state.currentLap],
         },
         LapCompleted: publishedLapCompleted(state.lapCompleted),
-        LapLastLapTime: publishedLastLapTime(state.lastLapTime),
+        LapLastLapTime: publishedLastLapTime(
+          results.carLastLapTime[playerCarIdx]
+        ),
+        LapBestLapTime: publishedBestLapTime(
+          results.carBestLapTime[playerCarIdx]
+        ),
+        LapBestLap: publishedBestLap(results.carBestLapNum[playerCarIdx]),
         LapDistPct: {
           ...prevTelemetry.LapDistPct,
           value: [state.lapDistPct],
@@ -686,6 +710,9 @@ export function generateMockData(
         CarIdxClassPosition: publishedCarCells.CarIdxClassPosition(),
         CarIdxTrackSurface: publishedCarCells.CarIdxTrackSurface(),
         CarIdxOnPitRoad: publishedCarCells.CarIdxOnPitRoad(),
+        CarIdxLastLapTime: publishedCarCells.CarIdxLastLapTime(),
+        CarIdxBestLapTime: publishedCarCells.CarIdxBestLapTime(),
+        CarIdxBestLapNum: publishedCarCells.CarIdxBestLapNum(),
         SessionTime: {
           ...prevTelemetry.SessionTime,
           value: [state.sessionTime],
