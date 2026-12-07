@@ -686,6 +686,10 @@ export interface FuelProjectionEngineSnapshot {
   lastLapDistPct: number;
   lastSessionFlags: number;
   wasOnPitRoad: boolean;
+  /** Virtual energy at the start of the current lap, percent. 0 = no VE car. */
+  lapStartVirtualEnergy: number;
+  /** Virtual energy topped up during the current lap, percent. */
+  accumulatedEnergyRefill: number;
 }
 
 export interface FuelProjectionSnapshot {
@@ -716,6 +720,20 @@ export interface FuelProjectionSnapshot {
   fuelTankCapacity?: number;
   completedLaps: readonly FuelLapData[];
   engine: FuelProjectionEngineSnapshot;
+  /**
+   * Virtual energy remaining, as a percent of the car's budget. Only set for
+   * LMU cars whose shared-memory block exports it; undefined everywhere else.
+   * A fuel-limited LMU car reports 0, so "> 0" is the energy-car test.
+   */
+  virtualEnergyPct?: number;
+  /** The budget virtualEnergyPct counts down from (LMU REST, usually 100). */
+  maxVirtualEnergy?: number;
+  /** Setup fuel ratio in litres per percent of virtual energy (LMU garage). */
+  fuelRatio?: number;
+  /** Virtual energy used so far in the current lap, percent. */
+  currentLapVirtualEnergyUsage?: number;
+  /** Virtual energy used on the most recent completed lap, percent. */
+  lastLapVirtualEnergyUsage?: number;
 }
 
 export type ChannelName = keyof ChannelPayloads;

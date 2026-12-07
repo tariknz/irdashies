@@ -109,6 +109,17 @@ export class FuelProjectionProcessor implements TelemetryProcessor<FuelProjectio
     const driverInfo = this.session?.DriverInfo;
     const maxFuel = driverInfo?.DriverCarFuelMaxLtr;
     const maxFuelPct = driverInfo?.DriverCarMaxFuelPct;
+    // Virtual energy arrives as a fraction of the budget the REST API states
+    // as maxVirtualEnergy; the percent is what the garage and pit menu show.
+    // A fuel-limited LMU car reports 0, which the engine treats like absent.
+    const maxVirtualEnergy = this.session?.LmuRest?.maxVirtualEnergy;
+    const veFraction = frame.LmuVirtualEnergy?.value?.[0];
+    const virtualEnergyPct =
+      typeof veFraction === 'number' &&
+      Number.isFinite(veFraction) &&
+      veFraction >= 0
+        ? veFraction * (maxVirtualEnergy ?? 100)
+        : undefined;
     this.updateClassLapTimes(frame);
     const raceProjection = this.calculateRaceProjection(
       frame,
@@ -125,6 +136,7 @@ export class FuelProjectionProcessor implements TelemetryProcessor<FuelProjectio
         sessionFlags: value(frame, 'SessionFlags'),
         sessionNum,
         sessionTime,
+        virtualEnergy: virtualEnergyPct,
       },
       { getRecentLaps: (count) => this.laps.slice(0, count) },
       { persistLaps: this.persistLaps }
@@ -185,6 +197,14 @@ export class FuelProjectionProcessor implements TelemetryProcessor<FuelProjectio
           : maxFuel,
       completedLaps: this.laps,
       engine,
+      virtualEnergyPct,
+      maxVirtualEnergy,
+      fuelRatio: this.session?.LmuRest?.fuelRatio,
+      currentLapVirtualEnergyUsage:
+        engine.lapStartVirtualEnergy > 0 && virtualEnergyPct !== undefined
+          ? Math.max(0, engine.lapStartVirtualEnergy - virtualEnergyPct)
+          : undefined,
+      lastLapVirtualEnergyUsage: this.laps[0]?.virtualEnergyUsed,
     };
   }
 
