@@ -93,6 +93,10 @@ The demo world lives in `src/app/demo/`:
   about 28 s. Lap times, speeds and beat timings stay in session seconds.
   Specs that time beats against the wall clock pass `{ speed: 1 }` to
   `generateMockData`.
+- `demoResults.ts` keeps the race session's `ResultsPositions` with the demo
+  race, as iRacing does: a car's laps, last and fastest lap change when it
+  crosses the line, and the order is laps completed, then who crossed first.
+  The recorded finishing order is not used.
 - `demoSpotter.ts` sets `CarLeftRight` from where the cars are: a car less
   than 5 m along the track from the player is alongside, on the side its last
   command gave, or on a side picked from its car index.

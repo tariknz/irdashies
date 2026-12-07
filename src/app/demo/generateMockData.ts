@@ -7,6 +7,7 @@ import { createDemoSession, DEMO_DISPLAY_UNITS_METRIC } from './demoSession';
 import { createDemoTimeline } from './demoScenario';
 import { DEMO_WEATHER } from './demoWeather';
 import { DemoMotion, parseDemoTrackLength } from './demoMotion';
+import { DemoResults } from './demoResults';
 import { DEMO_PACE_CAR_PARKED_PCT } from './demoPitLane';
 import { demoSpotter } from './demoSpotter';
 import {
@@ -312,6 +313,12 @@ export function generateMockData(
     carSpeedMultipliers,
   });
   motion.seedEscorts(mockState.lapDistPct, mockState.lapCompleted);
+  const results = new DemoResults(
+    { carLapCompleted, carLapDistPcts, carEstLapSecs, carClassIds },
+    demoSession,
+    Number(prevTelemetry.SessionNum?.value?.[0] ?? 0),
+    mockState.sessionTime
+  );
 
   const sectorStarts = mockSessionInfo.SplitTimeInfo.Sectors.map(
     (sector) => sector.SectorStartPct
@@ -538,6 +545,7 @@ export function generateMockData(
       metrics?.markEnd('mockMotion');
       carLapDistPcts[playerCarIdx] = mockState.lapDistPct;
       carLapCompleted[playerCarIdx] = mockState.lapCompleted;
+      results.update(mockState.sessionTime);
       for (let i = 0; i < carLapDistPcts.length; i++) {
         if (carLapDistPcts[i] < 0) continue; // not on track
         carEstTimes[i] = carLapDistPcts[i] * carEstLapSecs[i];
@@ -786,7 +794,7 @@ export function generateMockData(
     if (!s) {
       s = applyDemoSession(
         timeline,
-        demoSession,
+        results.apply(demoSession),
         mockState.sessionTime - scenarioStartTime
       );
     }
