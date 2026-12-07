@@ -20,6 +20,7 @@ import { onDashboardUpdated } from '../../storage/dashboardEvents';
 
 let isDemoMode = false;
 let currentBridge: IrSdkSourceBridge | undefined;
+let isMockSource = false;
 /**
  * The simulator currently feeding telemetry, or undefined while auto-detection
  * is still probing. Published to the renderer so the settings window can name
@@ -65,6 +66,10 @@ export function getCurrentBridge(): IrSdkSourceBridge | undefined {
 
 export function getIsDemoMode(): boolean {
   return isDemoMode;
+}
+
+export function getIsMockSource(): boolean {
+  return isMockSource;
 }
 
 export function getActiveSimulator(): ActiveSimulator | undefined {
@@ -298,6 +303,7 @@ async function setupBridge(
       currentBridge.stop();
       currentBridge = undefined;
     }
+    isMockSource = isMock;
 
     logger.info(
       isMock

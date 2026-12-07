@@ -274,3 +274,54 @@ describe('onConnectedSimulatorChanged', () => {
     expect(connected.mock.calls).toEqual([['iracing'], [undefined]]);
   });
 });
+
+describe('getIsMockSource', () => {
+  beforeEach(() => {
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    vi.resetModules();
+    ipcMain.on.mockClear();
+    storage.profileId = 'a';
+    storage.simulatorFor = { a: 'iracing', b: 'lmu' };
+    bridges.running = {};
+    bridges.listeners = {};
+    probes.active = {};
+  });
+
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', { value: realPlatform });
+  });
+
+  it('keeps a stopping bridge on its own source when Demo Mode changes', async () => {
+    const setup = await import('./setup');
+    await setup.iRacingSDKSetup(overlayManager);
+    expect(setup.getIsMockSource()).toBe(false);
+    const toggleDemoMode = ipcMain.on.mock.calls.find(
+      ([channel]) => channel === 'toggleDemoMode'
+    )?.[1] as (event: unknown, value: boolean) => Promise<void>;
+    const seenWhileStopping: boolean[] = [];
+    const recordOnStop = () => {
+      const bridge = setup.getCurrentBridge();
+      if (!bridge) throw new Error('No bridge is running');
+      vi.mocked(bridge.stop).mockImplementation(() =>
+        seenWhileStopping.push(setup.getIsMockSource())
+      );
+    };
+
+    recordOnStop();
+    await toggleDemoMode({}, true);
+    expect(setup.getIsMockSource()).toBe(true);
+
+    recordOnStop();
+    await toggleDemoMode({}, false);
+    expect(setup.getIsMockSource()).toBe(false);
+    expect(seenWhileStopping).toEqual([false, true]);
+  });
+
+  it('counts the mock fallback of a build without a sim as mock', async () => {
+    Object.defineProperty(process, 'platform', { value: 'linux' });
+    const setup = await import('./setup');
+    await setup.iRacingSDKSetup(overlayManager);
+    expect(setup.getIsDemoMode()).toBe(false);
+    expect(setup.getIsMockSource()).toBe(true);
+  });
+});

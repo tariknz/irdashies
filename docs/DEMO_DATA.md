@@ -173,13 +173,17 @@ From 120 to 220 s the scripted cars hold their stations. A GT3 is then
 within 1.5 s behind the player, the rival is just ahead on the radar, and the
 player carries the damage until the repair in the pits.
 
-In Demo Mode the pit lane bridge serves the demo world's pit lane
+While the demo data runs, the pit lane bridge serves the demo world's pit lane
 (`DEMO_PIT_LANE`) for the demo track and drops what the overlays learn, and
-pit stops, incidents and lap history are not saved, so the demo never writes
-the user's pit lane calibration, pit stop history, incident log or lap
-history archive. The Settings previews
-run the pit stop and incident detection on their own demo world, like the
-overlays.
+pit stops, incidents and lap history are neither saved nor read, so the demo
+never touches the user's pit lane calibration, pit stop history, incident log
+or lap history archive. This follows the running source
+(`getIsMockSource()`), not the switch: a live session that ends for Demo Mode
+still saves its last laps, and a build without a sim runs the demo data and
+saves nothing either. When the source changes, the pit lane bridge republishes
+every calibration the windows know, so none keeps the other source's values.
+The Settings previews run the pit stop and incident detection on their own
+demo world, like the overlays.
 
 Some widget states are not part of the loop: a full course yellow, a
 disqualification, the final lap and the checkered flag. The checkered flag
