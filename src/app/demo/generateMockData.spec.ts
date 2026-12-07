@@ -8,18 +8,10 @@ import {
 import recordedTelemetry from '../irsdk/node/utils/mock-data/telemetry.json';
 import recordedSession from '../irsdk/node/utils/mock-data/session.json';
 import { createDemoSession } from './demoSession';
+import { DEMO_LOOP_SECONDS } from './demoScenario';
 import { generateMockData } from './generateMockData';
 
 const demoSession = createDemoSession(recordedSession as unknown as Session);
-
-const DEMO_FLAG_CYCLE = [
-  GlobalFlags.Green,
-  GlobalFlags.Green,
-  GlobalFlags.Yellow,
-  GlobalFlags.Green,
-  GlobalFlags.Blue,
-  GlobalFlags.White,
-];
 
 describe('generateMockData', () => {
   beforeEach(() => {
@@ -39,9 +31,7 @@ describe('generateMockData', () => {
     expect(frames.length).toBeGreaterThan(0);
     for (const frame of frames) {
       expect(frame.SessionState.value[0]).toBe(SessionState.Racing);
-      expect(frame.SessionFlags.value[0]).toBe(
-        DEMO_FLAG_CYCLE[Math.floor((frame.SessionTime?.value[0] ?? 0) / 8) % 6]
-      );
+      expect(frame.SessionFlags.value[0]).toBe(GlobalFlags.Green);
       expect(frame.SessionLapsRemainEx.value).toEqual(
         frame.SessionLapsRemain.value
       );
@@ -185,13 +175,13 @@ describe('generateMockData', () => {
     bridge.onTelemetry((frame) => {
       lapTimes.add((frame.LapLastLapTime as { value: number[] }).value[0]);
     });
-    vi.advanceTimersByTime(230_000);
+    vi.advanceTimersByTime((DEMO_LOOP_SECONDS + 10) * 1000);
     bridge.stop();
     const estimate = demoSession.DriverInfo.DriverCarEstLapTime;
     expect(lapTimes.size).toBeGreaterThan(2);
     for (const lapTime of lapTimes) {
       expect(lapTime).toBeGreaterThan(estimate * 0.97);
-      expect(lapTime).toBeLessThan(estimate * 1.2);
+      expect(lapTime).toBeLessThan(estimate * 1.5);
     }
   }, 30_000);
 

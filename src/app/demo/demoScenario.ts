@@ -1,51 +1,61 @@
 import { contactDamageBeat } from './demoDamage';
+import { createCarPitStopBeat, createPackPitStopBeat } from './demoPitStop';
 import { playerOffBeat } from './demoPlayerOff';
+import {
+  createDiverMeatballBeat,
+  createSlowdownBeat,
+  wreckYellowBeat,
+} from './demoRaceControl';
 import {
   DEMO_ESCORT_STATIONS,
   diveBeat,
   regroupBeat,
   threeWideBeat,
 } from './demoTraffic';
+import { rainShowerBeat, windShiftBeat } from './demoWeather';
 import { createWreckBeat } from './demoWreck';
-import {
-  defineDemoTimeline,
-  type DemoBeat,
-  type DemoTimeline,
-} from './timeline';
+import { defineDemoTimeline, type DemoTimeline } from './timeline';
+import { GlobalFlags } from '@irdashies/types';
 
-export const DEMO_LOOP_SECONDS = 240;
+export const DEMO_LOOP_SECONDS = 300;
 
-const FULL_TURN = Math.PI * 2;
-const WIND_VEER = Math.PI / 2;
-const WIND_GUST = 0.5;
-
-export const windShiftBeat: DemoBeat = {
-  id: 'wind-shift',
-  start: 0,
-  duration: 60,
-  telemetry: (frame, { progress }) => {
-    const direction = frame.WindDir?.value[0] ?? 0;
-    const velocity = frame.WindVel?.value[0] ?? 0;
-    const swing = Math.sin(progress * FULL_TURN);
-    const veered = direction + swing * WIND_VEER;
-    return {
-      WindDir: [((veered % FULL_TURN) + FULL_TURN) % FULL_TURN],
-      WindVel: [velocity * (1 + WIND_GUST * Math.sin(progress * Math.PI))],
-    };
-  },
-};
-
-export const createDemoTimeline = (): DemoTimeline =>
-  defineDemoTimeline(
+export const createDemoTimeline = (): DemoTimeline => {
+  const reserved = new Set<number>();
+  return defineDemoTimeline(
     DEMO_LOOP_SECONDS,
     [
       windShiftBeat,
+      createCarPitStopBeat({
+        id: 'early-pit-stop',
+        start: 2,
+        duration: 98,
+        nearestM: 100,
+        furthestM: 1200,
+        boxOffsetM: 60,
+        serviceSeconds: 14,
+        reserved,
+      }),
       diveBeat,
       contactDamageBeat,
+      createDiverMeatballBeat(),
       threeWideBeat,
       createWreckBeat(),
+      wreckYellowBeat,
       playerOffBeat,
       regroupBeat,
+      rainShowerBeat,
+      createSlowdownBeat(reserved),
+      createCarPitStopBeat({
+        id: 'black-flag',
+        start: 140,
+        duration: 75,
+        nearestM: 600,
+        furthestM: 1800,
+        flags: GlobalFlags.Black,
+        reserved,
+      }),
+      createPackPitStopBeat(),
     ],
     DEMO_ESCORT_STATIONS
   );
+};

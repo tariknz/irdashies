@@ -1,8 +1,8 @@
 import { DEMO_CONTACT_AT } from './demoTraffic';
 import type { DemoBeat, DemoTelemetryPatch } from './timeline';
 
-export const DEMO_DAMAGE_REPAIR_START = 150;
-export const DEMO_DAMAGE_REPAIRED_AT = 172;
+export const DEMO_DAMAGE_REPAIR_START = 240;
+export const DEMO_DAMAGE_REPAIRED_AT = 257;
 
 const REPAIR_S = 12.5;
 const OPTIONAL_REPAIR_S = 4;

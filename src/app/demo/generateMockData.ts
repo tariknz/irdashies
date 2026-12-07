@@ -5,12 +5,15 @@ import mockTelemetry from '../irsdk/node/utils/mock-data/telemetry.json';
 import type { TelemetryPerfMetrics } from '../perfMetrics';
 import { createDemoSession, DEMO_DISPLAY_UNITS_METRIC } from './demoSession';
 import { createDemoTimeline } from './demoScenario';
+import { DEMO_WEATHER } from './demoWeather';
 import { DemoMotion, parseDemoTrackLength } from './demoMotion';
+import { DEMO_PACE_CAR_PARKED_PCT } from './demoPitLane';
 import { demoSpotter } from './demoSpotter';
 import {
   activeDemoBeats,
   applyDemoSession,
   demoPlayerPace,
+  demoPlayerRefuel,
   patchDemoTelemetry,
   type DemoTimeline,
 } from './timeline';
@@ -116,35 +119,11 @@ function demoCornerTelemetry(
     Math.sin(sessionTime * 0.4) * 0.8
   );
 
-  const weatherPhase = Math.floor(sessionTime / 5) % 4;
-  out.AirTemp = numCell(prev, 'AirTemp', 16 + weatherPhase * 4);
-  out.TrackTemp = numCell(prev, 'TrackTemp', 20 + weatherPhase * 5);
-  out.TrackTempCrew = numCell(prev, 'TrackTempCrew', 20 + weatherPhase * 5);
-  out.WindVel = numCell(prev, 'WindVel', 2 + weatherPhase * 4);
-  out.Precipitation = numCell(
-    prev,
-    'Precipitation',
-    weatherPhase >= 2 ? 0.2 + (weatherPhase - 2) * 0.25 : 0.02
-  );
-  out.TrackWetness = numCell(
-    prev,
-    'TrackWetness',
-    weatherPhase === 0 ? 1 : weatherPhase === 1 ? 2 : weatherPhase === 2 ? 4 : 6
-  );
-  out.RelativeHumidity = numCell(
-    prev,
-    'RelativeHumidity',
-    0.35 + weatherPhase * 0.12
-  );
-  out.OilTemp = numCell(
-    prev,
-    'OilTemp',
-    90 + Math.sin(sessionTime * 0.3) * 12 + weatherPhase * 2
-  );
+  out.OilTemp = numCell(prev, 'OilTemp', 90 + Math.sin(sessionTime * 0.3) * 12);
   out.WaterTemp = numCell(
     prev,
     'WaterTemp',
-    82 + Math.sin(sessionTime * 0.25) * 8 + weatherPhase
+    82 + Math.sin(sessionTime * 0.25) * 8
   );
 
   return out;
@@ -309,6 +288,10 @@ export function generateMockData(
     if (pct < 0) return 0; // not on track
     return 1 + ((idx % 7) - 3) / 100;
   });
+  if (paceCarIdx >= 0 && paceCarIdx < carLapDistPcts.length) {
+    carLapDistPcts[paceCarIdx] = DEMO_PACE_CAR_PARKED_PCT;
+    carSpeedMultipliers[paceCarIdx] = 0;
+  }
 
   const motion = new DemoMotion({
     timeline,
@@ -318,6 +301,7 @@ export function generateMockData(
     carLapDistPcts,
     carLapCompleted,
     carTrackSurfaces,
+    carOnPitRoad,
     carEstLapSecs,
     carSpeedMultipliers,
   });
@@ -425,6 +409,38 @@ export function generateMockData(
       carClassIds[idx] >= 0 ? carClassIds[idx] : classId
     ),
   };
+  const weatherCells = {
+    AirTemp: numCell(prevTelemetry, 'AirTemp', DEMO_WEATHER.airTemp),
+    TrackTemp: numCell(prevTelemetry, 'TrackTemp', DEMO_WEATHER.trackTemp),
+    TrackTempCrew: numCell(
+      prevTelemetry,
+      'TrackTempCrew',
+      DEMO_WEATHER.trackTemp
+    ),
+    WindVel: numCell(prevTelemetry, 'WindVel', DEMO_WEATHER.windVelocity),
+    Precipitation: numCell(
+      prevTelemetry,
+      'Precipitation',
+      DEMO_WEATHER.precipitation
+    ),
+    TrackWetness: numCell(prevTelemetry, 'TrackWetness', DEMO_WEATHER.wetness),
+    RelativeHumidity: numCell(
+      prevTelemetry,
+      'RelativeHumidity',
+      DEMO_WEATHER.humidity
+    ),
+  };
+  const sessionFlagsCell = numCell(
+    prevTelemetry,
+    'SessionFlags',
+    GlobalFlags.Green
+  );
+  const carSessionFlagsCell: TelemetryBag = {
+    ...telemetryCells.CarIdxSessionFlags,
+    value: (telemetryCells.CarIdxSessionFlags?.value ?? []).map((flags) =>
+      typeof flags === 'number' ? flags & GlobalFlags.Servicible : 0
+    ),
+  };
   const undamagedCells = {
     LmuDentSeverity: { value: [0, 0, 0, 0, 0, 0, 0, 0] },
     LmuSuspensionDamage: { value: [0, 0, 0, 0] },
@@ -499,9 +515,10 @@ export function generateMockData(
       // Update Fuel (consume based on distance)
       // Fuel consumed = (Fuel Per Lap) * (Distance Fraction traveled this tick)
       const fuelConsumedThisTick = FUEL_PER_LAP * playerStep;
-      mockState.fuelLevel = Math.max(
-        0,
-        mockState.fuelLevel - fuelConsumedThisTick
+      mockState.fuelLevel = Math.min(
+        FUEL_TANK_MAX,
+        Math.max(0, mockState.fuelLevel - fuelConsumedThisTick) +
+          demoPlayerRefuel(activeBeats) * MOCK_TICK_SEC
       );
 
       mockState.sessionTime += MOCK_TICK_SEC;
@@ -590,21 +607,8 @@ export function generateMockData(
           ...prevTelemetry.SessionState,
           value: [SessionState.Racing],
         },
-        SessionFlags: {
-          ...prevTelemetry.SessionFlags,
-          value: [
-            (
-              [
-                GlobalFlags.Green,
-                GlobalFlags.Green,
-                GlobalFlags.Yellow,
-                GlobalFlags.Green,
-                GlobalFlags.Blue,
-                GlobalFlags.White,
-              ] as const
-            )[Math.floor(state.sessionTime / 8) % 6],
-          ],
-        },
+        SessionFlags: sessionFlagsCell,
+        CarIdxSessionFlags: carSessionFlagsCell,
         Brake: {
           ...prevTelemetry.Brake,
           value: [jitteredBrakeValue],
@@ -748,6 +752,7 @@ export function generateMockData(
         ),
         CarIdxClass: carClassCell,
         DisplayUnits: displayUnitsCell,
+        ...weatherCells,
         ...undamagedCells,
         ...cornerTelemetry,
       } as unknown as Telemetry;
