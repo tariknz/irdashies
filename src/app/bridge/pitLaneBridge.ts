@@ -12,6 +12,7 @@ import {
 import type { PitLaneBridge, Session } from '@irdashies/types';
 import type { OverlayManager } from '../overlayManager';
 import type { ChannelBus } from './channelBus';
+import { DEMO_PIT_LANE, DEMO_TRACK_ID } from '../demo/demoPitLane';
 
 const isTrackId = (value: unknown): value is string =>
   typeof value === 'string' && /^[1-9]\d{0,9}$/.test(value);
@@ -39,7 +40,8 @@ export const createPitLaneBridge = (
     OverlayManager,
     'getLatestSessionData' | 'getRunningState'
   >,
-  channelBus: ChannelBus
+  channelBus: ChannelBus,
+  isDemoMode: () => boolean = () => false
 ): PitLaneBridge => {
   const sourceId = randomUUID();
   const revisions = new Map<string, number>();
@@ -83,7 +85,11 @@ export const createPitLaneBridge = (
           trackId,
           sourceId,
           revision: revisions.get(trackId) ?? 0,
-          data: await getPitLaneDataForTrack(trackId),
+          data: isDemoMode()
+            ? trackId === DEMO_TRACK_ID
+              ? { ...DEMO_PIT_LANE }
+              : null
+            : await getPitLaneDataForTrack(trackId),
         };
       });
     },
@@ -104,6 +110,7 @@ export const createPitLaneBridge = (
           revision !== (revisions.get(trackId) ?? 0)
         )
           return false;
+        if (isDemoMode()) return true;
         return updatePitLaneDataForTrack(trackId, data);
       });
     },
@@ -120,6 +127,10 @@ export const createPitLaneBridge = (
     async resetPitLaneData(trackId) {
       if (!isTrackId(trackId)) throw new TypeError('Invalid pit lane track ID');
       await serialize(async () => {
+        if (isDemoMode())
+          throw new Error(
+            'Turn off Demo Mode to reset a pit lane calibration.'
+          );
         if (isPitLaneDataEditing())
           throw new Error(
             'Reload the calibration file before resetting while editing.'
@@ -187,9 +198,10 @@ export const createPitLaneBridge = (
 
 export const setupPitLaneBridge = (
   overlayManager: Parameters<typeof createPitLaneBridge>[0],
-  channelBus: ChannelBus
+  channelBus: ChannelBus,
+  isDemoMode?: () => boolean
 ): PitLaneBridge => {
-  const bridge = createPitLaneBridge(overlayManager, channelBus);
+  const bridge = createPitLaneBridge(overlayManager, channelBus, isDemoMode);
   ipcMain.handle('pitLane:getData', (_, trackId) =>
     bridge.getPitLaneData(trackId)
   );
