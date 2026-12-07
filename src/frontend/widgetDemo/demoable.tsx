@@ -52,14 +52,17 @@ export const defineWidgetDemo = (
   values,
 });
 
+export const demoValuesOf = (demo: WidgetDemo): DemoValues =>
+  new Map<unknown, unknown>(
+    demo.values.map((value) => [value.hook, value.useValue])
+  );
+
 export const buildDemoRegistry = (
   demos: readonly WidgetDemo[]
 ): DemoRegistry => {
   const registry = new Map<string, DemoValues>();
   for (const demo of demos) {
-    const values = new Map<unknown, unknown>(
-      demo.values.map((value) => [value.hook, value.useValue])
-    );
+    const values = demoValuesOf(demo);
     for (const widget of demo.widgets) registry.set(widget, values);
   }
   return registry;
@@ -75,4 +78,16 @@ export const WidgetDemoValuesProvider = ({
   <WidgetDemoContext.Provider key={values ? 'demo' : 'live'} value={values}>
     {children}
   </WidgetDemoContext.Provider>
+);
+
+export const WithWidgetDemo = ({
+  demo,
+  children,
+}: {
+  demo: WidgetDemo;
+  children: ReactNode;
+}) => (
+  <WidgetDemoValuesProvider values={demoValuesOf(demo)}>
+    {children}
+  </WidgetDemoValuesProvider>
 );

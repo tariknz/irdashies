@@ -8,6 +8,7 @@ import {
 import { TrackLocation } from '@irdashies/types';
 import type { LapEntry } from '../demoData';
 import { useLapTimeLogSettings } from './useLapTimeLogSettings';
+import { demoable } from '@irdashies/frontend/widgetDemo/demoable';
 
 /**
  * A lap counts as pitted if the car was in the pit lane or its box at any point
@@ -45,7 +46,7 @@ export const isOffTrackSurface = (surface: number): boolean =>
 const MAX_HISTORY_ENTRIES = 60;
 const FREEZE_TIME = 5;
 
-export const useLapTimeLog = (embedded = false) => {
+const useLiveLapTimeLog = (embedded = false) => {
   // reset functions
   const resetSessionState = () => {
     setHistory([]);
@@ -307,3 +308,7 @@ export const useLapTimeLog = (embedded = false) => {
     settings: settings,
   };
 };
+
+export type LapTimeLogData = ReturnType<typeof useLiveLapTimeLog>;
+
+export const useLapTimeLog = demoable(useLiveLapTimeLog);

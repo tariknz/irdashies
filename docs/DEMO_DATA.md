@@ -234,19 +234,16 @@ Keep beats short and apart from each other: every widget shares one world, so
 a beat for one widget can disturb another. For example, a pit stop takes the
 player off the racing line that the radar shows.
 
-## Adding a demo source for a non-sim bridge
+## Data that does not come from the sim
 
 Some widgets get data from somewhere other than the sim, such as a heart-rate
-monitor, stream chat or the race plan. Give such a bridge a demo source in the
-main process:
+monitor, stream chat or the race plan. The demo world has no such data, and the
+Settings previews have no bridge for it. Give these widgets
+[widget-specific demo data](#widget-specific-demo-data) instead. The same
+applies to history built over many laps (fuel use, lap times, stints), which
+the demo world does not build up before the widget is shown.
 
-1. Write the source next to the bridge in `src/app/`. It publishes the same
-   messages, with the same types, as the live source.
-2. Swap it in from the demo toggle in `setup.ts`, the same way the mock SDK
-   bridge is swapped in, and swap the live source back when demo turns off.
-3. Never read or write the user's files from a demo source.
-
-The widget keeps calling the same hook and does not change.
+Never read or write the user's files from demo data.
 
 ## Widget-specific demo data
 
@@ -297,20 +294,30 @@ hook keep the demo world's data.
 
 These widgets have widget-specific demo data:
 
-| Widget           | Hook                                | Demo data                                                  |
-| ---------------- | ----------------------------------- | ---------------------------------------------------------- |
-| BlindSpotMonitor | `useBlindSpotMonitor`               | A car on the left and two on the right                     |
-| BroadcastEvents  | `useEventQueue`                     | A made-up event on a real car every few seconds            |
-| BroadcastWeather | `useWeatherPopup`                   | The weather card always up                                 |
-| Damage           | `useDamage`, `useDamageCar`         | Animated damage, repairs and warnings on a mid-engined car |
-| FasterCars       | `useCarBehind`                      | Ten GTP and LMP2 cars behind                               |
-| Gantry           | `usePitStopData`, `useIncidentFeed` | A cycling pit stop log and a growing incident feed         |
-| GarageCover      | `useGarageState`                    | In the garage 5 s out of every 8                           |
-| PitlaneHelper    | `usePitlaneHelperView`              | On pit road 45 m before the box, slightly too fast         |
-| Radar            | `useRadarScene`                     | The scripted pack and wreck of the Radar settings preview  |
-| RejoinIndicator  | `useCarBehindGap`                   | A car 1.5 s behind                                         |
-| SlowCarAhead     | `useSlowCarAhead`                   | A car ahead closing, stopping and going off track          |
-| Weather, Wind    | `useThrottledWeather`               | Wind cycling through five speeds and directions            |
+| Widget           | Hook                                   | Demo data                                                  |
+| ---------------- | -------------------------------------- | ---------------------------------------------------------- |
+| BlindSpotMonitor | `useBlindSpotMonitor`                  | A car on the left and two on the right                     |
+| BroadcastEvents  | `useEventQueue`                        | A made-up event on a real car every few seconds            |
+| BroadcastWeather | `useWeatherPopup`                      | The weather card always up                                 |
+| Damage           | `useDamage`, `useDamageCar`            | Animated damage, repairs and warnings on a mid-engined car |
+| DeltaSpeed       | `useDeltaSpeed`                        | A speed delta swinging between faster and slower           |
+| FasterCars       | `useCarBehind`                         | Ten GTP and LMP2 cars behind                               |
+| Fuel             | `useFuelCalculation`, `useFuelHistory` | A full fuel strategy and a labelled sample history         |
+| Gantry           | `usePitStopData`, `useIncidentFeed`    | A cycling pit stop log and a growing incident feed         |
+| GarageCover      | `useGarageState`                       | In the garage 5 s out of every 8                           |
+| HeartRate        | `useHeartRateSource`                   | A sample heart rate instead of the HypeRate embed          |
+| LapTimeLog       | `useLapTimeLog`                        | A running lap, a live delta and 20 laps of history         |
+| LapTrace         | `useReferenceLap`                      | A synthetic reference lap while no real one is loaded      |
+| PitlaneHelper    | `usePitlaneHelperView`                 | On pit road 45 m before the box, slightly too fast         |
+| Radar            | `useRadarScene`                        | The scripted pack and wreck of the Radar settings preview  |
+| RejoinIndicator  | `useCarBehindGap`                      | A car 1.5 s behind                                         |
+| SectorDelta      | `useSectorDeltaData`                   | Sample sector times cycling through the colours            |
+| SlowCarAhead     | `useSlowCarAhead`                      | A car ahead closing, stopping and going off track          |
+| StintHistory     | `useStintLaps`                         | Three stints of laps                                       |
+| StintPlan        | `useStintPlanData`                     | A team race plan in progress                               |
+| StrategyTimeline | `useStrategyTimelineData`              | The same race plan, seen by the second driver              |
+| StreamChat       | `useStreamChatFeed`                    | Sample Twitch and YouTube messages                         |
+| Weather, Wind    | `useThrottledWeather`                  | Wind cycling through five speeds and directions            |
 
 `src/frontend/widgetDemo/widgetDemos.spec.ts` checks every `widgetDemo.ts`:
 it must name registered widgets and replace only `demoable` hooks.
