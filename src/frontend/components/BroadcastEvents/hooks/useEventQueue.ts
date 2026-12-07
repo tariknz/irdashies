@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { demoable } from '@irdashies/frontend/widgetDemo/demoable';
 import type { BroadcastEvent } from '../eventDetection';
 
+/** Events waiting beyond this are dropped; a pile-up shows its first cars. */
 const MAX_QUEUE = 4;
 
 export interface EventQueue {

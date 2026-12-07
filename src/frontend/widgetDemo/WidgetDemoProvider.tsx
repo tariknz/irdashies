@@ -12,14 +12,25 @@ const demoModules = import.meta.glob<{ default: WidgetDemo }>(
   '../components/**/widgetDemo.ts'
 );
 
+const EMPTY_REGISTRY: DemoRegistry = new Map();
+
 let loadedRegistry: Promise<DemoRegistry> | undefined;
+let resolvedRegistry: DemoRegistry | undefined;
 
 export const loadDemoRegistry = (): Promise<DemoRegistry> => {
   loadedRegistry ??= Promise.all(
     Object.values(demoModules).map((load) => load())
-  ).then((modules) =>
-    buildDemoRegistry(modules.map((module) => module.default))
-  );
+  )
+    .then((modules) => {
+      resolvedRegistry = buildDemoRegistry(
+        modules.map((module) => module.default)
+      );
+      return resolvedRegistry;
+    })
+    .catch((error: unknown) => {
+      loadedRegistry = undefined;
+      throw error;
+    });
   return loadedRegistry;
 };
 
@@ -31,22 +42,26 @@ export const WidgetDemoProvider = ({
   children: ReactNode;
 }) => {
   const isDemoMode = useContext(DemoModeContext);
-  const [registry, setRegistry] = useState<DemoRegistry | null>(null);
+  const [loaded, setLoaded] = useState<DemoRegistry | null>(null);
+  const registry = loaded ?? resolvedRegistry ?? null;
 
   useEffect(() => {
     if (!isDemoMode || registry) return;
     let cancelled = false;
     loadDemoRegistry()
-      .then((loaded) => {
-        if (!cancelled) setRegistry(loaded);
+      .then((result) => {
+        if (!cancelled) setLoaded(result);
       })
-      .catch((error: unknown) =>
-        logger.error('[widgetDemo] Failed to load widget demo data', error)
-      );
+      .catch((error: unknown) => {
+        logger.error('[widgetDemo] Failed to load widget demo data', error);
+        if (!cancelled) setLoaded(EMPTY_REGISTRY);
+      });
     return () => {
       cancelled = true;
     };
   }, [isDemoMode, registry]);
+
+  if (isDemoMode && !registry) return null;
 
   const values = isDemoMode ? (registry?.get(widgetType) ?? null) : null;
   return (
