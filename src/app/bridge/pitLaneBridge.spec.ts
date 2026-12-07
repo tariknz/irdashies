@@ -458,4 +458,12 @@ describe('pit lane bridge in Demo Mode', () => {
     );
     expect(mocks.clear).not.toHaveBeenCalled();
   });
+
+  it("reports the demo world's calibration for the current track", async () => {
+    expect(await demo.getCurrentTrackPitLaneInfo()).toMatchObject({
+      trackId: DEMO_TRACK_ID,
+      hasCalibration: true,
+    });
+    expect(mocks.get).not.toHaveBeenCalled();
+  });
 });

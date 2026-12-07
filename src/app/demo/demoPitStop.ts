@@ -192,7 +192,12 @@ export const createCarPitStopBeat = ({
   const commands = [command];
   let loop = -1;
   let carIdx = -1;
+  let holding = false;
   let flagged = false;
+  const release = () => {
+    if (holding) reserved.delete(carIdx);
+    holding = false;
+  };
   return {
     id,
     start,
@@ -207,10 +212,13 @@ export const createCarPitStopBeat = ({
       });
       if (context.loop !== loop) {
         loop = context.loop;
-        if (carIdx >= 0) reserved.delete(carIdx);
+        release();
         run.reset();
         carIdx = pickPitCar(world, nearestM, furthestM, reserved);
-        if (carIdx >= 0) reserved.add(carIdx);
+        if (carIdx >= 0) {
+          reserved.add(carIdx);
+          holding = true;
+        }
       }
       if (carIdx < 0) return NO_COMMANDS;
       run.step(
@@ -221,9 +229,7 @@ export const createCarPitStopBeat = ({
       );
       flagged =
         flags !== 0 && run.phase !== 'rejoining' && run.phase !== 'done';
-      if (run.phase === 'done' && reserved.has(carIdx)) {
-        reserved.delete(carIdx);
-      }
+      if (run.phase === 'done') release();
       if (!run.active) return NO_COMMANDS;
       command.carIdx = carIdx;
       command.speed = run.speed;

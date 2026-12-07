@@ -39,7 +39,7 @@ export const createDemoTimeline = (): DemoTimeline => {
       contactDamageBeat,
       createDiverMeatballBeat(),
       threeWideBeat,
-      createWreckBeat(),
+      createWreckBeat(reserved),
       wreckYellowBeat,
       playerOffBeat,
       regroupBeat,
