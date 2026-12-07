@@ -21,6 +21,16 @@ export const parseDemoTrackLength = (raw: string | undefined): number => {
   return parsed;
 };
 
+export const DEMO_LAP_PACE_SPREAD = 0.005;
+
+export const demoLapVariation = (carIdx: number, lap: number): number => {
+  const x = Math.sin(carIdx * 12.9898 + lap * 78.233) * 43758.5453;
+  return (x - Math.floor(x)) * 2 - 1;
+};
+
+export const demoLapPace = (carIdx: number, lap: number): number =>
+  1 + demoLapVariation(carIdx, lap) * DEMO_LAP_PACE_SPREAD;
+
 const wrapPct = (delta: number): number =>
   delta > 0.5 ? delta - 1 : delta < -0.5 ? delta + 1 : delta;
 
@@ -44,6 +54,7 @@ export class DemoMotion {
   private readonly commands: DemoCarCommand[] = [];
   private readonly baseSurfaces: number[];
   private readonly baseOnPitRoad: boolean[];
+  private readonly lapPace: number[];
 
   constructor(private readonly cars: DemoMotionCars) {
     const count = cars.carLapDistPcts.length;
@@ -51,6 +62,9 @@ export class DemoMotion {
     this.commandSlot = new Array<number>(count).fill(NO_COMMAND);
     this.baseSurfaces = [...cars.carTrackSurfaces];
     this.baseOnPitRoad = [...cars.carOnPitRoad];
+    this.lapPace = cars.carLapCompleted.map((lap, carIdx) =>
+      demoLapPace(carIdx, lap)
+    );
     this.world = {
       trackLength: cars.trackLength,
       playerCarIdx: cars.playerCarIdx,
@@ -107,7 +121,8 @@ export class DemoMotion {
 
       const ownSpeed =
         (length / cars.carEstLapSecs[carIdx]) *
-        cars.carSpeedMultipliers[carIdx];
+        cars.carSpeedMultipliers[carIdx] *
+        this.lapPace[carIdx];
       let speed: number;
       if (command?.offset !== undefined) {
         const offset = wrapPct(pct - playerPctBefore) * length;
@@ -133,6 +148,10 @@ export class DemoMotion {
         cars.carLapCompleted[carIdx] =
           Math.max(0, cars.carLapCompleted[carIdx]) + 1;
         cars.carLapDistPcts[carIdx] = next % 1;
+        this.lapPace[carIdx] = demoLapPace(
+          carIdx,
+          cars.carLapCompleted[carIdx]
+        );
       } else {
         cars.carLapDistPcts[carIdx] = next;
       }
