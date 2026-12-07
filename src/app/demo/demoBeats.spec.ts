@@ -88,7 +88,7 @@ const fed = (processor: TelemetryProcessor<unknown>) => {
 };
 
 const runDemo = (seconds: number) => {
-  const bridge = generateMockData();
+  const bridge = generateMockData(undefined, { speed: 1 });
   let session: Session | undefined;
   bridge.onSessionData((value) => {
     session = value;

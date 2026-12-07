@@ -9,7 +9,7 @@ import recordedTelemetry from '../irsdk/node/utils/mock-data/telemetry.json';
 import recordedSession from '../irsdk/node/utils/mock-data/session.json';
 import { createDemoSession } from './demoSession';
 import { DEMO_LOOP_SECONDS } from './demoScenario';
-import { generateMockData } from './generateMockData';
+import { DEMO_SPEED, generateMockData } from './generateMockData';
 
 const demoSession = createDemoSession(recordedSession as unknown as Session);
 
@@ -38,6 +38,24 @@ describe('generateMockData', () => {
     }
     expect(recordedTelemetry.SessionState.value[0]).toBe(originalState);
     bridge.stop();
+  });
+
+  it('runs the demo clock and the player lap at the demo speed', () => {
+    const bridge = generateMockData();
+    const frames: Telemetry[] = [];
+    bridge.onTelemetry((frame) => frames.push(frame));
+    vi.advanceTimersByTime(1000);
+    bridge.stop();
+    const first = frames[0];
+    const last = frames[frames.length - 1];
+    const wallSeconds = (frames.length - 1) / 60;
+    const sessionSeconds =
+      (last.SessionTime.value[0] ?? 0) - (first.SessionTime.value[0] ?? 0);
+    const lapFraction = last.LapDistPct.value[0] - first.LapDistPct.value[0];
+    const lapSeconds = demoSession.DriverInfo.DriverCarEstLapTime;
+    expect(DEMO_SPEED).toBeGreaterThan(1);
+    expect(sessionSeconds / wallSeconds).toBeCloseTo(DEMO_SPEED, 5);
+    expect((lapFraction * lapSeconds) / sessionSeconds).toBeCloseTo(1, 1);
   });
 
   describe('demo race order', () => {
