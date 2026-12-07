@@ -32,5 +32,8 @@ export const getFlagContourStyle = (
   if (flag === 'DISQUALIFIED') {
     return { pattern: 'outlined', accentColor: getColor('red', 500) };
   }
+  if (flag === 'DEBRIS') {
+    return { pattern: 'striped', accentColor: getColor('red', 500) };
+  }
   return { pattern: 'solid' };
 };
