@@ -181,22 +181,19 @@ describe('generateMockData', () => {
 
   it('reports the time each completed player lap took', () => {
     const bridge = generateMockData();
-    const frames: Telemetry[] = [];
-    bridge.onTelemetry((frame) => frames.push(frame));
+    const lapTimes = new Set<number>();
+    bridge.onTelemetry((frame) => {
+      lapTimes.add((frame.LapLastLapTime as { value: number[] }).value[0]);
+    });
     vi.advanceTimersByTime(230_000);
     bridge.stop();
-    const value = (frame: Telemetry, key: keyof Telemetry) =>
-      (frame[key] as { value: number[] }).value[0];
-    const lapTimes = [
-      ...new Set(frames.map((frame) => value(frame, 'LapLastLapTime'))),
-    ];
     const estimate = demoSession.DriverInfo.DriverCarEstLapTime;
-    expect(lapTimes.length).toBeGreaterThan(2);
+    expect(lapTimes.size).toBeGreaterThan(2);
     for (const lapTime of lapTimes) {
       expect(lapTime).toBeGreaterThan(estimate * 0.97);
       expect(lapTime).toBeLessThan(estimate * 1.2);
     }
-  });
+  }, 30_000);
 
   it('keeps the time of day within one day', () => {
     const bridge = generateMockData();

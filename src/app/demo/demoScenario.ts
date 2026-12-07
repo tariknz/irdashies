@@ -1,3 +1,12 @@
+import { contactDamageBeat } from './demoDamage';
+import { playerOffBeat } from './demoPlayerOff';
+import {
+  DEMO_ESCORT_STATIONS,
+  diveBeat,
+  regroupBeat,
+  threeWideBeat,
+} from './demoTraffic';
+import { createWreckBeat } from './demoWreck';
 import {
   defineDemoTimeline,
   type DemoBeat,
@@ -27,4 +36,16 @@ export const windShiftBeat: DemoBeat = {
 };
 
 export const createDemoTimeline = (): DemoTimeline =>
-  defineDemoTimeline(DEMO_LOOP_SECONDS, [windShiftBeat]);
+  defineDemoTimeline(
+    DEMO_LOOP_SECONDS,
+    [
+      windShiftBeat,
+      diveBeat,
+      contactDamageBeat,
+      threeWideBeat,
+      createWreckBeat(),
+      playerOffBeat,
+      regroupBeat,
+    ],
+    DEMO_ESCORT_STATIONS
+  );
