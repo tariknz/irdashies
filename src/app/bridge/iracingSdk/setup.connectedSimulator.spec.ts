@@ -317,6 +317,30 @@ describe('getIsMockSource', () => {
     expect(seenWhileStopping).toEqual([false, true]);
   });
 
+  it('announces a source change before the new bridge starts', async () => {
+    const setup = await import('./setup');
+    await setup.iRacingSDKSetup(overlayManager);
+    const liveListeners = bridges.listeners.iracing;
+    const changes: { isMock: boolean; newBridgeStarted: boolean }[] = [];
+    setup.onMockSourceChanged((isMock) =>
+      changes.push({
+        isMock,
+        newBridgeStarted: isMock
+          ? bridges.listeners.demo !== undefined
+          : bridges.listeners.iracing !== liveListeners,
+      })
+    );
+    const toggleDemoMode = ipcMain.on.mock.calls.find(
+      ([channel]) => channel === 'toggleDemoMode'
+    )?.[1] as (event: unknown, value: boolean) => Promise<void>;
+    await toggleDemoMode({}, true);
+    await toggleDemoMode({}, false);
+    expect(changes).toEqual([
+      { isMock: true, newBridgeStarted: false },
+      { isMock: false, newBridgeStarted: false },
+    ]);
+  });
+
   it('counts the mock fallback of a build without a sim as mock', async () => {
     Object.defineProperty(process, 'platform', { value: 'linux' });
     const setup = await import('./setup');

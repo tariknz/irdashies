@@ -492,13 +492,13 @@ describe('pit lane bridge in Demo Mode', () => {
     expect(publish).toHaveBeenCalledWith('pit-lane.reset', {
       trackId: DEMO_TRACK_ID,
       sourceId: 'test-source',
-      revision: 1,
+      revision: 2,
       data: { pitEntryPct: 0.9, pitExitPct: 0.1 },
     });
     expect(publish).toHaveBeenCalledWith('pit-lane.reset', {
       trackId: '47',
       sourceId: 'test-source',
-      revision: 1,
+      revision: 2,
       data: { pitEntryPct: 0.92, pitExitPct: 0.05 },
     });
     demoMode = true;
@@ -506,14 +506,39 @@ describe('pit lane bridge in Demo Mode', () => {
     expect(publish).toHaveBeenLastCalledWith('pit-lane.reset', {
       trackId: '47',
       sourceId: 'test-source',
-      revision: 2,
+      revision: 4,
       data: null,
     });
     expect(publish).toHaveBeenCalledWith('pit-lane.reset', {
       trackId: DEMO_TRACK_ID,
       sourceId: 'test-source',
-      revision: 2,
+      revision: 4,
       data: DEMO_PIT_LANE,
     });
+  });
+  it('rejects a demo save still queued when the source turns live', async () => {
+    let demoMode = true;
+    const switching = createPitLaneBridge(manager, bus, () => demoMode);
+    await switching.getPitLaneData('47');
+    let finishReload: (changes: []) => void = () => undefined;
+    mocks.reload.mockReturnValue(
+      new Promise<[]>((resolve) => {
+        finishReload = resolve;
+      })
+    );
+    const reload = switching.reloadPitLaneDataFile?.();
+    const save = switching.updatePitLaneData(
+      '47',
+      { pitEntryPct: 0.5 },
+      0,
+      'test-source'
+    );
+    demoMode = false;
+    const refresh = switching.refreshCalibrations();
+    finishReload([]);
+    await reload;
+    await refresh;
+    expect(await save).toBe(false);
+    expect(mocks.update).not.toHaveBeenCalled();
   });
 });

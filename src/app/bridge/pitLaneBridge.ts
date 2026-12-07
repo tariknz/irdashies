@@ -202,6 +202,9 @@ export const createPitLaneBridge = (
       });
     },
     async refreshCalibrations() {
+      for (const [trackId, revision] of revisions) {
+        revisions.set(trackId, revision + 1);
+      }
       await serialize(async () => {
         for (const trackId of [...revisions.keys()]) {
           publishReset(trackId, await calibrationFor(trackId));

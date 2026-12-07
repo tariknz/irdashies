@@ -12,6 +12,7 @@ import {
   getSessionLifecycle,
   onBridgeChanged,
   onConnectedSimulatorChanged,
+  onMockSourceChanged,
 } from './app/bridge/iracingSdk/setup';
 import {
   applyDefaultsToAllProfiles,
@@ -553,10 +554,7 @@ void app.whenReady().then(async () => {
     channelBus,
     getIsMockSource
   );
-  let pitLaneSourceIsMock = getIsMockSource();
-  onBridgeChanged(() => {
-    if (getIsMockSource() === pitLaneSourceIsMock) return;
-    pitLaneSourceIsMock = getIsMockSource();
+  onMockSourceChanged(() => {
     pitLaneBridge
       .refreshCalibrations()
       .catch((err) =>

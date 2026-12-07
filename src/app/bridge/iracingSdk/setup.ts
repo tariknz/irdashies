@@ -30,6 +30,7 @@ let activeSimulator: ActiveSimulator | undefined;
 /** Tail of the serialised rebuild chain. See queueBridgeSetup. */
 let bridgeSetupQueue: Promise<void> = Promise.resolve();
 const onBridgeChangedCallbacks = new Set<(bridge: IrSdkSourceBridge) => void>();
+const onMockSourceChangedCallbacks = new Set<(isMock: boolean) => void>();
 /**
  * Main-process listeners for the running simulator. The overlay windows are
  * told through OverlayManager; this is for the parts of main that have no
@@ -70,6 +71,11 @@ export function getIsDemoMode(): boolean {
 
 export function getIsMockSource(): boolean {
   return isMockSource;
+}
+
+export function onMockSourceChanged(callback: (isMock: boolean) => void) {
+  onMockSourceChangedCallbacks.add(callback);
+  return () => onMockSourceChangedCallbacks.delete(callback);
 }
 
 export function getActiveSimulator(): ActiveSimulator | undefined {
@@ -303,7 +309,10 @@ async function setupBridge(
       currentBridge.stop();
       currentBridge = undefined;
     }
-    isMockSource = isMock;
+    if (isMockSource !== isMock) {
+      isMockSource = isMock;
+      notifyEach(onMockSourceChangedCallbacks, isMock, 'mock source changed');
+    }
 
     logger.info(
       isMock
