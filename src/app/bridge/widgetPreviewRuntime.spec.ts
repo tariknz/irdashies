@@ -62,7 +62,10 @@ describe('widget preview runtime', () => {
 
   it('publishes the pit stops and incidents of the demo world', async () => {
     vi.useFakeTimers();
-    const send = vi.fn();
+    const delivered: { channel: unknown; payload: unknown }[] = [];
+    const send = vi.fn((_event: unknown, channel: unknown, payload: unknown) =>
+      delivered.push({ channel, payload: structuredClone(payload) })
+    );
     const runtime = createWidgetPreviewRuntime(
       { id: 1, isDestroyed: () => false, isVisible: () => true, send },
       { markStart: vi.fn(), markEnd: vi.fn() },
@@ -72,9 +75,9 @@ describe('widget preview runtime', () => {
     runtime.subscribe('raceControl.incidents');
     await vi.advanceTimersByTimeAsync(20_000);
     const published = (channel: string) =>
-      send.mock.calls
-        .filter((call) => call[1] === channel)
-        .map((call) => call[2]);
+      delivered
+        .filter((delivery) => delivery.channel === channel)
+        .map((delivery) => delivery.payload);
     expect(
       published('pit-stops.snapshot').some(
         (snapshot) => (snapshot as PitStopsSnapshot).stops.length > 0
