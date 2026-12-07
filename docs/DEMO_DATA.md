@@ -3,6 +3,17 @@
 Demo Mode lets people try irDashies without a sim running. This page explains
 where demo data comes from.
 
+Demo data reaches a widget in one of two ways:
+
+1. **The demo world** (below) is a simulated session in the main process. It
+   feeds every widget through the real telemetry, session and processors.
+   Start here: most widgets need nothing else.
+2. **Widget-specific demo data** (see
+   [Widget-specific demo data](#widget-specific-demo-data)) replaces what one
+   of a widget's own hooks returns, for that widget only. Use it when the
+   widget should show something the shared world cannot, such as a fixed
+   showcase state.
+
 ## The demo world
 
 Demo data is made in the main process and sent to the windows over the same
@@ -209,3 +220,91 @@ session fields the widget's live path already reads:
 Keep beats short and apart from each other: every widget shares one world, so
 a beat for one widget can disturb another. For example, a pit stop takes the
 player off the racing line that the radar shows.
+
+## Data that does not come from the sim
+
+Some widgets get data from somewhere other than the sim, such as a heart-rate
+monitor, stream chat or the race plan. The demo world has no such data, and the
+Settings previews have no bridge for it. Give these widgets
+[widget-specific demo data](#widget-specific-demo-data) instead. The same
+applies to history built over many laps (fuel use, lap times, stints), which
+the demo world does not build up before the widget is shown.
+
+Never read or write the user's files from demo data.
+
+## Widget-specific demo data
+
+A widget can have its own demo data, without any demo code in the widget
+itself:
+
+1. Wrap the hook that gives the widget its data with `demoable`, from
+   `@irdashies/frontend/widgetDemo/demoable`:
+
+   ```ts
+   const useLiveDamage = (): DamageSnapshot => {
+     /* the live hook, unchanged */
+   };
+
+   export const useDamage = demoable(useLiveDamage);
+   ```
+
+   Outside demo, and in every other widget, the hook behaves exactly as
+   before.
+
+2. Add `widgetDemo.ts` to the widget's folder. Its default export names the
+   widget ids it serves and, for each wrapped hook, a demo hook with the same
+   arguments and result:
+
+   ```ts
+   const useDemoDamage = (): DamageSnapshot =>
+     useDemoFrame(true, getDemoDamage) ?? getDemoDamage();
+
+   export default defineWidgetDemo('damage', [
+     demoValue(useDamage, useDemoDamage),
+   ]);
+   ```
+
+   A demo hook is an ordinary hook: it can read settings, animate with
+   `useDemoFrame` or `steppedDemoFrame`, or start from the live value with
+   `useDamage.live()`.
+
+How it works: `WidgetRuntimeProvider`, which wraps every widget in the
+overlays, the Settings previews, browser sources and the Gantry dock, adds a
+`WidgetDemoProvider`. In Demo Mode it loads the `widgetDemo.ts` files, once,
+and gives the widget the values of its own file. Turning Demo Mode on or off
+remounts the widget, so hooks are never swapped while it is mounted. The files
+are only loaded in Demo Mode.
+
+When a hook has widget-specific demo data, that widget shows it instead of
+what the demo world produces for that hook. Other widgets reading the same
+hook keep the demo world's data.
+
+These widgets have widget-specific demo data:
+
+| Widget           | Hook                                   | Demo data                                                  |
+| ---------------- | -------------------------------------- | ---------------------------------------------------------- |
+| BlindSpotMonitor | `useBlindSpotMonitor`                  | A car on the left and two on the right                     |
+| BroadcastEvents  | `useEventQueue`                        | A made-up event on a real car every few seconds            |
+| BroadcastWeather | `useWeatherPopup`                      | The weather card always up                                 |
+| Damage           | `useDamage`, `useDamageCar`            | Animated damage, repairs and warnings on a mid-engined car |
+| DeltaSpeed       | `useDeltaSpeed`                        | A speed delta swinging between faster and slower           |
+| FasterCars       | `useCarBehind`                         | Ten GTP and LMP2 cars behind                               |
+| Fuel             | `useFuelCalculation`, `useFuelHistory` | A full fuel strategy and a labelled sample history         |
+| Gantry           | `usePitStopData`, `useIncidentFeed`    | A cycling pit stop log and a growing incident feed         |
+| GarageCover      | `useGarageState`                       | In the garage 5 s out of every 8                           |
+| HeartRate        | `useHeartRateSource`                   | A sample heart rate instead of the HypeRate embed          |
+| LapTimeLog       | `useLapTimeLog`                        | A running lap, a live delta and 20 laps of history         |
+| LapTrace         | `useReferenceLap`                      | A synthetic reference lap while no real one is loaded      |
+| PitlaneHelper    | `usePitlaneHelperView`                 | On pit road 45 m before the box, slightly too fast         |
+| Radar            | `useRadarScene`                        | The scripted pack and wreck of the Radar settings preview  |
+| RejoinIndicator  | `useCarBehindGap`                      | A car 1.5 s behind                                         |
+| SectorDelta      | `useSectorDeltaData`                   | Sample sector times cycling through the colours            |
+| SlowCarAhead     | `useSlowCarAhead`                      | A car ahead closing, stopping and going off track          |
+| StintHistory     | `useStintLaps`                         | Three stints of laps                                       |
+| StintPlan        | `useStintPlanData`                     | A team race plan in progress                               |
+| StrategyTimeline | `useStrategyTimelineData`              | The same race plan, seen by the second driver              |
+| StreamChat       | `useStreamChatFeed`                    | Sample Twitch and YouTube messages                         |
+| Weather, Wind    | `useThrottledWeather`                  | Wind cycling through five speeds and directions            |
+
+`src/frontend/widgetDemo/widgetDemos.spec.ts` checks every `widgetDemo.ts`:
+it must name registered widgets and replace only `demoable` hooks.
