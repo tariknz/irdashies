@@ -19,7 +19,6 @@ import {
   RatingBadge,
   type RatingBadgeProps,
 } from '../shared/DriverRatingBadge/RatingBadge';
-import { getDemoCarsBehind } from './demoData';
 import { formatClassLabel } from './formatClassLabel';
 import {
   normalizeFasterCarsDisplayOrder,
@@ -84,11 +83,7 @@ export const FasterCarsFromBehind = () => {
   if (!isSessionVisible) return <></>;
   if (!isDemoMode && settings?.showOnlyWhenOnTrack && !isDriving) return <></>;
 
-  const demoCarsBehind = isDemoMode
-    ? getDemoCarsBehind(settings?.numberDriversBehind || 1)
-    : carsBehind;
-
-  if (demoCarsBehind.length === 0) return null;
+  if (carsBehind.length === 0) return null;
 
   // Apply alignment based on alignDriverBoxes setting
   const containerAlignment =
@@ -97,8 +92,8 @@ export const FasterCarsFromBehind = () => {
   // Apply ordering based on closestDriverBox setting
   const orderedCars =
     settings.closestDriverBox === 'Reverse'
-      ? [...demoCarsBehind].reverse()
-      : demoCarsBehind;
+      ? [...carsBehind].reverse()
+      : carsBehind;
 
   return (
     <div
@@ -112,7 +107,7 @@ export const FasterCarsFromBehind = () => {
           {...car}
           hasDriverRatings={hasDriverRatings}
           isMultiClass={isMultiClass}
-          isClosest={car.carIdx === demoCarsBehind[0]?.carIdx}
+          isClosest={car.carIdx === carsBehind[0]?.carIdx}
         />
       ))}
     </div>

@@ -322,13 +322,13 @@ describe('FasterCarsFromBehind', () => {
       expect(within(ai).getByText('AI')).toBeInTheDocument();
     });
 
-    it('shows sample badges in demo mode, which runs with no simulator', () => {
+    it('shows the car behind with its badge in demo mode, which runs with no simulator', () => {
       dashboard.isDemoMode = true;
       vi.mocked(useActiveSimulator).mockReturnValue(null);
       render(<FasterCarsFromBehind />);
       const [first] = screen.getAllByRole('listitem');
-      expect(within(first).getByText('Tarik Alani')).toBeInTheDocument();
-      expect(within(first).getByText('1.2k')).toBeInTheDocument();
+      expect(within(first).getByText(car.name)).toBeInTheDocument();
+      expect(within(first).getByText('2.4k')).toBeInTheDocument();
     });
   });
 
@@ -359,12 +359,12 @@ describe('FasterCarsFromBehind', () => {
       expect(screen.getByRole('listitem')).toBeInTheDocument();
     });
 
-    it('keeps showing sample cars in demo mode', () => {
+    it('keeps showing the cars behind in demo mode', () => {
       withSetting(true);
       dashboard.isDemoMode = true;
       vi.mocked(useDrivingState).mockReturnValue({ isDriving: false });
       render(<FasterCarsFromBehind />);
-      expect(screen.getByText('Tarik Alani')).toBeInTheDocument();
+      expect(screen.getByText(car.name)).toBeInTheDocument();
     });
   });
 });

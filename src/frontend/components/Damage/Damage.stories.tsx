@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { DamageDisplay } from './components/DamageDisplay';
-import { DEMO_DAMAGE, UNDAMAGED } from './logic';
+import { SAMPLE_DAMAGE, UNDAMAGED } from './logic';
 
 export default {
   component: DamageDisplay,
@@ -52,7 +52,7 @@ export const GtRearUndamaged: Story = {
 
 export const GtFrontDamaged: Story = {
   args: {
-    data: DEMO_DAMAGE,
+    data: SAMPLE_DAMAGE,
     opacity: 80,
     showIntegrity: true,
     showStats: false,
@@ -63,7 +63,7 @@ export const GtFrontDamaged: Story = {
 
 export const GtMidDamaged: Story = {
   args: {
-    data: DEMO_DAMAGE,
+    data: SAMPLE_DAMAGE,
     opacity: 80,
     showIntegrity: true,
     showStats: false,
@@ -74,7 +74,7 @@ export const GtMidDamaged: Story = {
 
 export const GtRearDamaged: Story = {
   args: {
-    data: DEMO_DAMAGE,
+    data: SAMPLE_DAMAGE,
     opacity: 80,
     showIntegrity: true,
     showStats: false,
@@ -96,7 +96,7 @@ export const PrototypeUndamaged: Story = {
 
 export const OpenWheel: Story = {
   args: {
-    data: DEMO_DAMAGE,
+    data: SAMPLE_DAMAGE,
     opacity: 80,
     showIntegrity: true,
     showStats: false,
@@ -118,7 +118,7 @@ export const Hatch: Story = {
 
 export const WithIntegrityBars: Story = {
   args: {
-    data: DEMO_DAMAGE,
+    data: SAMPLE_DAMAGE,
     opacity: 80,
     showIntegrity: true,
     showStats: true,
@@ -129,7 +129,7 @@ export const WithIntegrityBars: Story = {
 
 export const TyrePercentInBadges: Story = {
   args: {
-    data: DEMO_DAMAGE,
+    data: SAMPLE_DAMAGE,
     opacity: 80,
     showIntegrity: true,
     showStats: false,
@@ -142,7 +142,7 @@ export const TyrePercentInBadges: Story = {
 
 export const WithoutTyreWear: Story = {
   args: {
-    data: DEMO_DAMAGE,
+    data: SAMPLE_DAMAGE,
     opacity: 80,
     showIntegrity: true,
     showStats: false,
@@ -154,7 +154,7 @@ export const WithoutTyreWear: Story = {
 
 export const WithoutCornerBadges: Story = {
   args: {
-    data: DEMO_DAMAGE,
+    data: SAMPLE_DAMAGE,
     opacity: 80,
     showIntegrity: true,
     showStats: false,
@@ -167,7 +167,7 @@ export const WithoutCornerBadges: Story = {
 
 export const ScaledUpFrame: Story = {
   args: {
-    data: DEMO_DAMAGE,
+    data: SAMPLE_DAMAGE,
     opacity: 80,
     showIntegrity: true,
     showStats: false,
