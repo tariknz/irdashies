@@ -7,6 +7,7 @@ import { createDemoSession, DEMO_DISPLAY_UNITS_METRIC } from './demoSession';
 import { createDemoTimeline } from './demoScenario';
 import { DEMO_WEATHER } from './demoWeather';
 import { DemoMotion, parseDemoTrackLength } from './demoMotion';
+import { DemoResults } from './demoResults';
 import { DEMO_PACE_CAR_PARKED_PCT } from './demoPitLane';
 import { demoSpotter } from './demoSpotter';
 import {
@@ -41,7 +42,7 @@ export async function generateMockDataFromPath(
 type TelemetryBag = { value?: unknown[] } & Record<string, unknown>;
 
 const MOCK_TICKS_PER_SEC = 60;
-const MOCK_TICK_SEC = 1 / MOCK_TICKS_PER_SEC;
+export const DEMO_SPEED = 4;
 
 const CORNERS = ['LF', 'RF', 'LR', 'RR'] as const;
 
@@ -193,14 +194,20 @@ export function generateMockData(
   {
     metrics,
     timeline = createDemoTimeline(),
-  }: { metrics?: MockPerfMetrics; timeline?: DemoTimeline } = {}
+    speed = DEMO_SPEED,
+  }: {
+    metrics?: MockPerfMetrics;
+    timeline?: DemoTimeline;
+    speed?: number;
+  } = {}
 ): IrSdkSourceBridge {
+  const tickSec = speed / MOCK_TICKS_PER_SEC;
   const telemetry = sessionData?.telemetry;
   const sessionInfo = sessionData?.sessionInfo;
   const demoSession = createDemoSession(mockSessionInfo as unknown as Session);
   const trackLength = parseDemoTrackLength(demoSession.WeekendInfo.TrackLength);
   const playerLapSec = demoSession.DriverInfo.DriverCarEstLapTime;
-  const playerLapInc = 1 / (playerLapSec * MOCK_TICKS_PER_SEC);
+  const playerLapInc = tickSec / playerLapSec;
 
   let telemetryIdx = 0;
   let sessionIdx = 0;
@@ -215,8 +222,6 @@ export function generateMockData(
     sessionLaps: 15,
     sessionLapsRemain: 12,
     lapCompleted: 2,
-    lastLapTime: playerLapSec,
-    lapStartSessionTime: 600.0 - 0.1 * playerLapSec,
   };
   const scenarioStartTime = mockState.sessionTime;
 
@@ -306,6 +311,17 @@ export function generateMockData(
     carSpeedMultipliers,
   });
   motion.seedEscorts(mockState.lapDistPct, mockState.lapCompleted);
+  const carExpectedLapSecs = carEstLapSecs.map((lapSecs, idx) =>
+    idx === playerCarIdx || timeline.escorts.has(idx)
+      ? playerLapSec
+      : lapSecs / (carSpeedMultipliers[idx] || 1)
+  );
+  const results = new DemoResults(
+    { carLapCompleted, carLapDistPcts, carExpectedLapSecs, carClassIds },
+    demoSession,
+    Number(prevTelemetry.SessionNum?.value?.[0] ?? 0),
+    mockState.sessionTime
+  );
 
   const sectorStarts = mockSessionInfo.SplitTimeInfo.Sectors.map(
     (sector) => sector.SectorStartPct
@@ -390,12 +406,30 @@ export function generateMockData(
       carOnPitRoad,
       telemetryCells.CarIdxOnPitRoad
     ),
+    CarIdxLastLapTime: publishedArrayCell(
+      results.carLastLapTime,
+      telemetryCells.CarIdxLastLapTime
+    ),
+    CarIdxBestLapTime: publishedArrayCell(
+      results.carBestLapTime,
+      telemetryCells.CarIdxBestLapTime
+    ),
+    CarIdxBestLapNum: publishedArrayCell(
+      results.carBestLapNum,
+      telemetryCells.CarIdxBestLapNum
+    ),
   };
   const publishedLapCompleted = publishedScalarCell<number>(
     telemetryCells.LapCompleted
   );
   const publishedLastLapTime = publishedScalarCell<number>(
     telemetryCells.LapLastLapTime
+  );
+  const publishedBestLapTime = publishedScalarCell<number>(
+    telemetryCells.LapBestLapTime
+  );
+  const publishedBestLap = publishedScalarCell<number>(
+    telemetryCells.LapBestLap
   );
   const publishedCarLeftRight = publishedScalarCell<number>(
     telemetryCells.CarLeftRight
@@ -454,7 +488,7 @@ export function generateMockData(
   let cornerTelemetry: Record<string, TelemetryBag> = {};
   let cornerTick = 0;
 
-  const telemetryFeed = createMockFeed(1000 / 60, () => {
+  const telemetryFeed = createMockFeed(1000 / MOCK_TICKS_PER_SEC, () => {
     let t = Array.isArray(telemetry)
       ? telemetry[telemetryIdx % telemetry.length]
       : telemetry;
@@ -484,7 +518,7 @@ export function generateMockData(
       const FUEL_TANK_MAX = 60.0;
       const FUEL_PER_LAP = 2.2;
 
-      const elapsed = mockState.sessionTime + MOCK_TICK_SEC - scenarioStartTime;
+      const elapsed = mockState.sessionTime + tickSec - scenarioStartTime;
       metrics?.markStart('mockMotion');
       const activeBeats = activeDemoBeatsOf(timeline, elapsed);
       const playerPace = demoPlayerPace(activeBeats);
@@ -503,10 +537,7 @@ export function generateMockData(
       mockState.lapDistPct += playerStep;
 
       if (mockState.lapDistPct >= 1.0) {
-        mockState.lastLapTime =
-          mockState.sessionTime - mockState.lapStartSessionTime;
         mockState.lapCompleted += 1;
-        mockState.lapStartSessionTime = mockState.sessionTime;
         mockState.lapDistPct -= 1;
         mockState.currentLap += 1;
         mockState.sessionLapsRemain = Math.max(
@@ -523,15 +554,16 @@ export function generateMockData(
       mockState.fuelLevel = Math.min(
         FUEL_TANK_MAX,
         Math.max(0, mockState.fuelLevel - fuelConsumedThisTick) +
-          demoPlayerRefuel(activeBeats) * MOCK_TICK_SEC
+          demoPlayerRefuel(activeBeats) * tickSec
       );
 
-      mockState.sessionTime += MOCK_TICK_SEC;
+      mockState.sessionTime += tickSec;
 
-      motion.step(activeBeats, playerPctBefore, playerStep, MOCK_TICK_SEC);
+      motion.step(activeBeats, playerPctBefore, playerStep, tickSec);
       metrics?.markEnd('mockMotion');
       carLapDistPcts[playerCarIdx] = mockState.lapDistPct;
       carLapCompleted[playerCarIdx] = mockState.lapCompleted;
+      results.update(mockState.sessionTime);
       for (let i = 0; i < carLapDistPcts.length; i++) {
         if (carLapDistPcts[i] < 0) continue; // not on track
         carEstTimes[i] = carLapDistPcts[i] * carEstLapSecs[i];
@@ -645,7 +677,7 @@ export function generateMockData(
         },
         Speed: {
           ...prevTelemetry.Speed,
-          value: [(playerStep * trackLength) / MOCK_TICK_SEC],
+          value: [(playerStep * trackLength) / tickSec],
         },
         RPM: {
           ...prevTelemetry.RPM,
@@ -664,7 +696,13 @@ export function generateMockData(
           value: [state.currentLap],
         },
         LapCompleted: publishedLapCompleted(state.lapCompleted),
-        LapLastLapTime: publishedLastLapTime(state.lastLapTime),
+        LapLastLapTime: publishedLastLapTime(
+          results.carLastLapTime[playerCarIdx]
+        ),
+        LapBestLapTime: publishedBestLapTime(
+          results.carBestLapTime[playerCarIdx]
+        ),
+        LapBestLap: publishedBestLap(results.carBestLapNum[playerCarIdx]),
         LapDistPct: {
           ...prevTelemetry.LapDistPct,
           value: [state.lapDistPct],
@@ -678,6 +716,9 @@ export function generateMockData(
         CarIdxClassPosition: publishedCarCells.CarIdxClassPosition(),
         CarIdxTrackSurface: publishedCarCells.CarIdxTrackSurface(),
         CarIdxOnPitRoad: publishedCarCells.CarIdxOnPitRoad(),
+        CarIdxLastLapTime: publishedCarCells.CarIdxLastLapTime(),
+        CarIdxBestLapTime: publishedCarCells.CarIdxBestLapTime(),
+        CarIdxBestLapNum: publishedCarCells.CarIdxBestLapNum(),
         SessionTime: {
           ...prevTelemetry.SessionTime,
           value: [state.sessionTime],
@@ -780,7 +821,7 @@ export function generateMockData(
     if (!s) {
       s = applyDemoSession(
         timeline,
-        demoSession,
+        results.apply(demoSession),
         mockState.sessionTime - scenarioStartTime
       );
     }

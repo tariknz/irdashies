@@ -87,7 +87,22 @@ The demo world lives in `src/app/demo/`:
   Display units are metric.
 - `demoMotion.ts` moves the cars. Each car laps at its class lap time
   estimate, give or take 3 per cent, so speeds are real: about 166 km/h for
-  the GT4s at Virginia. The player laps at the GT4 estimate.
+  the GT4s at Virginia. The player laps at the GT4 estimate. Each lap a car
+  also picks a pace within half a per cent of its own (`demoLapPace`), so its
+  lap times differ from lap to lap.
+- The demo world runs `DEMO_SPEED` (4) times faster than the wall clock:
+  each 60 Hz frame advances `SessionTime` by 4/60 s, so a 114 s lap passes in
+  about 28 s. Lap times, speeds and beat timings stay in session seconds.
+  Specs that time beats against the wall clock pass `{ speed: 1 }` to
+  `generateMockData`.
+- `demoResults.ts` keeps the race session's `ResultsPositions` with the demo
+  race, as iRacing does: a car's laps, last and fastest lap change when it
+  crosses the line, and the order is laps completed, then who crossed first.
+  The recorded finishing order is not used. The same lap times go out as
+  `CarIdxLastLapTime`, `CarIdxBestLapTime`, `CarIdxBestLapNum`,
+  `LapLastLapTime`, `LapBestLapTime` and `LapBestLap`. Every car on track
+  starts with the laps it has already done timed, so the columns are filled
+  from the first frame.
 - `demoSpotter.ts` sets `CarLeftRight` from where the cars are: a car less
   than 5 m along the track from the player is alongside, on the side its last
   command gave, or on a side picked from its car index.
