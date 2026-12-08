@@ -20,6 +20,10 @@ import { lmuTrackLimitsChannel, lmuTrackLimitsMax } from './trackLimits';
 import { lmuEnergyChannel } from './fuelEnergy';
 import { lmuSessionUniqueId, type LmuSessionIdentity } from './sessionIdentity';
 import {
+  lmuSessionTimeTotal,
+  type LmuSessionLengthState,
+} from './sessionLength';
+import {
   estimateLmuLapDistPct,
   LMU_PHASE_BEFORE_START_LINE,
   lmuCompletedLaps,
@@ -456,7 +460,8 @@ export function mapLmuTelemetry(
    * inferences from shared memory stand, as they did before. See
    * gameState.ts.
    */
-  gameState?: LmuGameState
+  gameState?: LmuGameState,
+  sessionLengthState?: LmuSessionLengthState
 ): Telemetry {
   const playerIdx =
     raw.playerHasVehicle && raw.playerVehicleIdx >= 0
@@ -609,7 +614,10 @@ export function mapLmuTelemetry(
     ),
     SessionTime: num('SessionTime', sessionClock),
     SessionTimeRemain: num('SessionTimeRemain', raw.sessionTimeRemaining),
-    SessionTimeTotal: num('SessionTimeTotal', raw.endET),
+    SessionTimeTotal: num(
+      'SessionTimeTotal',
+      lmuSessionTimeTotal(raw, sessionLengthState)
+    ),
     SessionLapsRemain: num(
       'SessionLapsRemain',
       hasLapLimit

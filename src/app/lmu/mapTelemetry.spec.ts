@@ -9,6 +9,8 @@ import type { LmuRawTelemetry } from './native';
 import { mapLmuSectorTimes, mapLmuTelemetry } from './mapTelemetry';
 import { fixture } from './rawFixture';
 import { createLmuLapDistanceState } from './lapDistance';
+import { createLmuSessionLengthState } from './sessionLength';
+import { createLmuSessionIdentity } from './sessionIdentity';
 
 describe('mapLmuTelemetry', () => {
   it('maps session scalars', () => {
@@ -27,6 +29,92 @@ describe('mapLmuTelemetry', () => {
     expect(t.SessionNum.value[0]).toBe(1);
     expect(t.SessionState.value[0]).toBe(3);
     expect(t.SessionTimeOfDay.value[0]).toBe(0.45);
+  });
+
+  it('reports the race length as SessionTimeTotal through the green', () => {
+    const state = createLmuSessionLengthState();
+    const frame = (
+      gamePhase: number,
+      currentET: number,
+      endET: number,
+      sessionTimeRemaining: number
+    ): LmuRawTelemetry => ({
+      ...fixture(),
+      session: 10,
+      gamePhase,
+      currentET,
+      elapsedTime: currentET,
+      endET,
+      sessionTimeRemaining,
+    });
+    const totals = [
+      frame(3, 67, -2147483648, 1800),
+      frame(3, 127.2, 128, 1800),
+      frame(5, 127.8, 1928, 1799.8),
+      frame(5, 237.8, 1928, 1689.8),
+    ].map(
+      (raw) =>
+        mapLmuTelemetry(
+          raw,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          state
+        ).SessionTimeTotal.value[0]
+    );
+
+    expect(totals).toEqual([1800, 1800, 1800, 1800]);
+  });
+
+  it('keeps the race length through the green with the bridge session identity', () => {
+    const state = createLmuSessionLengthState();
+    const identity = createLmuSessionIdentity();
+    const frame = (
+      gamePhase: number,
+      currentET: number,
+      endET: number,
+      sessionTimeRemaining: number
+    ): LmuRawTelemetry => ({
+      ...fixture(),
+      session: 10,
+      gamePhase,
+      currentET,
+      elapsedTime: currentET,
+      endET,
+      sessionTimeRemaining,
+    });
+    const totals = [
+      frame(0, 10, 64, 1800),
+      frame(3, 67, -2147483648, 1800),
+      frame(3, 127.2, 128, 1800),
+      frame(5, 127.8, 1928, 1799.8),
+      frame(5, 237.8, 1928, 1689.8),
+    ].map((raw) => {
+      identity.observe({
+        trackName: raw.trackName,
+        session: raw.session,
+        serverName: raw.serverName,
+        endET: raw.endET,
+        currentET: raw.currentET,
+      });
+      return mapLmuTelemetry(
+        raw,
+        undefined,
+        undefined,
+        undefined,
+        identity,
+        undefined,
+        undefined,
+        undefined,
+        state
+      ).SessionTimeTotal.value[0];
+    });
+
+    expect(totals).toEqual([1800, 1800, 1800, 1800, 1800]);
   });
 
   it('maps game phase to iRacing session state', () => {
