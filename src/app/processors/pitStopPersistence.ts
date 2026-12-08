@@ -22,7 +22,7 @@ export const createPitStopPersistence = (
   const bindings = new Map<string, Binding>();
   const endGrace = (binding: Binding) => {
     binding.grace = false;
-    binding.isMock = isMockSource();
+    binding.isMock = binding.isMock || isMockSource();
   };
   return {
     load: async (key) => {
@@ -54,11 +54,13 @@ export const createPitStopPersistence = (
     },
     sourceChanged: (isMock) => {
       for (const binding of bindings.values()) {
-        if (binding.loading && !binding.isMock && isMock) {
+        if (!isMock) {
+          binding.grace = false;
+        } else if (binding.loading && !binding.isMock) {
           binding.grace = true;
         } else {
           binding.grace = false;
-          binding.isMock = isMock;
+          binding.isMock = true;
         }
       }
     },

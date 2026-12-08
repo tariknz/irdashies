@@ -181,8 +181,9 @@ or lap history archive. This follows the running source (`getIsMockSource()`),
 not the switch: a live session that ends for Demo Mode still saves its last
 laps, and a build without a sim runs the demo data and saves nothing either. A
 live session whose pit stop history was still loading when Demo Mode turned on
-still saves the stops it was holding back; after that, its saves follow the
-running source too. When the source changes, the pit lane bridge at once
+still saves the stops it was holding back. A session that has run under the
+demo saves no pit stops, even after Demo Mode ends, until a live session loads
+its history again. When the source changes, the pit lane bridge at once
 refuses saves the windows made under the previous source, then republishes
 every calibration they know, so none keeps the other source's values. The
 Settings previews run the pit stop and incident detection on their own demo

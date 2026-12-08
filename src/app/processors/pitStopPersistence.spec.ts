@@ -78,10 +78,35 @@ describe('createPitStopPersistence', () => {
     await persistence.load(liveKey);
     switchSource(true);
     persistence.save(liveKey, stops);
-    expect(store.save).not.toHaveBeenCalled();
     switchSource(false);
     persistence.save(liveKey, stops);
+    expect(store.save).not.toHaveBeenCalled();
+    await persistence.load(liveKey);
+    persistence.save(liveKey, stops);
     expect(store.save).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a session bound in Demo Mode blocked after the source returns to live', async () => {
+    const { store, persistence, switchSource } = setup();
+    switchSource(true);
+    await persistence.load(liveKey);
+    switchSource(false);
+    persistence.save(liveKey, stops);
+    expect(store.save).not.toHaveBeenCalled();
+  });
+
+  it('keeps a pending live load live when the source returns before it settles', async () => {
+    const { store, persistence, switchSource, holdLoads, finishLoad } = setup();
+    holdLoads();
+    const load = persistence.load(liveKey);
+    switchSource(true);
+    switchSource(false);
+    finishLoad();
+    await load;
+    await vi.runAllTimersAsync();
+    persistence.save(liveKey, stops);
+    persistence.save(liveKey, stops);
+    expect(store.save).toHaveBeenCalledTimes(2);
   });
 
   it('never reads or saves a session bound under the demo', async () => {
