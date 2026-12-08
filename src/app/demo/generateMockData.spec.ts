@@ -5,18 +5,14 @@ import {
   type Session,
   type Telemetry,
 } from '@irdashies/types';
-import recordedTelemetry from '../../../irsdk/node/utils/mock-data/telemetry.json';
-import recordedSession from '../../../irsdk/node/utils/mock-data/session.json';
+import recordedTelemetry from '../irsdk/node/utils/mock-data/telemetry.json';
+import recordedSession from '../irsdk/node/utils/mock-data/session.json';
+import { createDemoSession } from './demoSession';
+import { DEMO_LOOP_SECONDS } from './demoScenario';
 import { generateMockData } from './generateMockData';
+import { defineDemoTimeline } from './timeline';
 
-const DEMO_FLAG_CYCLE = [
-  GlobalFlags.Green,
-  GlobalFlags.Green,
-  GlobalFlags.Yellow,
-  GlobalFlags.Green,
-  GlobalFlags.Blue,
-  GlobalFlags.White,
-];
+const demoSession = createDemoSession(recordedSession as unknown as Session);
 
 describe('generateMockData', () => {
   beforeEach(() => {
@@ -36,15 +32,60 @@ describe('generateMockData', () => {
     expect(frames.length).toBeGreaterThan(0);
     for (const frame of frames) {
       expect(frame.SessionState.value[0]).toBe(SessionState.Racing);
-      expect(frame.SessionFlags.value[0]).toBe(
-        DEMO_FLAG_CYCLE[Math.floor((frame.SessionTime?.value[0] ?? 0) / 8) % 6]
-      );
+      expect(frame.SessionFlags.value[0]).toBe(GlobalFlags.Green);
       expect(frame.SessionLapsRemainEx.value).toEqual(
         frame.SessionLapsRemain.value
       );
     }
     expect(recordedTelemetry.SessionState.value[0]).toBe(originalState);
     bridge.stop();
+  });
+
+  it("reports the player's speed as the distance it covers", () => {
+    const bridge = generateMockData();
+    const frames: Telemetry[] = [];
+    bridge.onTelemetry((frame) => frames.push(frame));
+    vi.advanceTimersByTime((DEMO_LOOP_SECONDS + 5) * 1000);
+    bridge.stop();
+    const trackLength = 5220;
+    const mismatches: string[] = [];
+    for (let index = 1; index < frames.length; index += 1) {
+      const before = frames[index - 1];
+      const frame = frames[index];
+      let travelled =
+        (frame.LapDistPct.value[0] ?? 0) - (before.LapDistPct.value[0] ?? 0);
+      if (travelled < -0.5) travelled += 1;
+      const seconds =
+        (frame.SessionTime.value[0] ?? 0) - (before.SessionTime.value[0] ?? 0);
+      const speed = frame.Speed.value[0] ?? 0;
+      const covered = (travelled * trackLength) / seconds;
+      if (Math.abs(speed - covered) > 0.5) {
+        mismatches.push(`frame ${index}: ${speed} vs ${covered}`);
+      }
+    }
+    expect(mismatches.slice(0, 5)).toEqual([]);
+  });
+
+  it("keeps a beat's patched values out of the next tick's inputs", () => {
+    const timeline = defineDemoTimeline(30, [
+      {
+        id: 'clutch-in',
+        start: 0,
+        duration: 1,
+        telemetry: () => ({ Clutch: [0.9] }),
+      },
+    ]);
+    const bridge = generateMockData(undefined, { timeline });
+    const frames: Telemetry[] = [];
+    bridge.onTelemetry((frame) => frames.push(frame));
+    vi.advanceTimersByTime(2000);
+    bridge.stop();
+    const recordedClutch = recordedTelemetry.Clutch.value[0];
+    expect(frames.some((frame) => frame.Clutch.value[0] === 0.9)).toBe(true);
+    expect(
+      frames.filter((frame) => frame.ClutchRaw.value[0] !== recordedClutch)
+    ).toHaveLength(0);
+    expect(frames[frames.length - 1].Clutch.value[0]).toBe(recordedClutch);
   });
 
   describe('demo race order', () => {
@@ -58,7 +99,7 @@ describe('generateMockData', () => {
     };
     const values = (frame: Telemetry, key: keyof Telemetry) =>
       (frame[key] as { value: number[] }).value;
-    const drivers = recordedSession.DriverInfo.Drivers;
+    const drivers = demoSession.DriverInfo.Drivers;
 
     it('keeps each car estimated time within its current lap', () => {
       const frame = lastFrame();
@@ -178,21 +219,19 @@ describe('generateMockData', () => {
 
   it('reports the time each completed player lap took', () => {
     const bridge = generateMockData();
-    const frames: Telemetry[] = [];
-    bridge.onTelemetry((frame) => frames.push(frame));
-    vi.advanceTimersByTime(60_000);
+    const lapTimes = new Set<number>();
+    bridge.onTelemetry((frame) => {
+      lapTimes.add((frame.LapLastLapTime as { value: number[] }).value[0]);
+    });
+    vi.advanceTimersByTime((DEMO_LOOP_SECONDS + 10) * 1000);
     bridge.stop();
-    const value = (frame: Telemetry, key: keyof Telemetry) =>
-      (frame[key] as { value: number[] }).value[0];
-    const lapTimes = [
-      ...new Set(frames.map((frame) => value(frame, 'LapLastLapTime'))),
-    ];
-    expect(lapTimes.length).toBeGreaterThan(2);
+    const estimate = demoSession.DriverInfo.DriverCarEstLapTime;
+    expect(lapTimes.size).toBeGreaterThan(2);
     for (const lapTime of lapTimes) {
-      expect(lapTime).toBeGreaterThan(23);
-      expect(lapTime).toBeLessThan(25);
+      expect(lapTime).toBeGreaterThan(estimate * 0.97);
+      expect(lapTime).toBeLessThan(estimate * 1.5);
     }
-  });
+  }, 30_000);
 
   it('keeps the time of day within one day', () => {
     const bridge = generateMockData();
@@ -228,6 +267,8 @@ describe('generateMockData', () => {
     bridge.stop();
     expect(metrics.markStart).toHaveBeenCalledWith('mockRaceOrder');
     expect(metrics.markEnd).toHaveBeenCalledWith('mockRaceOrder');
+    expect(metrics.markStart).toHaveBeenCalledWith('mockMotion');
+    expect(metrics.markEnd).toHaveBeenCalledWith('mockMotion');
     expect(metrics.markEnd).toHaveBeenCalledTimes(
       metrics.markStart.mock.calls.length
     );

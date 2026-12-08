@@ -8,10 +8,11 @@ import log from './app/logger';
 import {
   iRacingSDKSetup,
   getCurrentBridge,
-  getIsDemoMode,
+  getIsMockSource,
   getSessionLifecycle,
   onBridgeChanged,
   onConnectedSimulatorChanged,
+  onMockSourceChanged,
 } from './app/bridge/iracingSdk/setup';
 import {
   applyDefaultsToAllProfiles,
@@ -77,10 +78,8 @@ import {
   flushPitStopHistoryOnShutdown,
   getPitStopHistoryStore,
 } from './app/storage/pitStopHistory';
-import {
-  PitStopRuntime,
-  type PitStopPersistence,
-} from './app/processors/pitStopRuntime';
+import { PitStopRuntime } from './app/processors/pitStopRuntime';
+import { createPitStopPersistence } from './app/processors/pitStopPersistence';
 import {
   flushIncidentsOnShutdown,
   appendIncident,
@@ -202,6 +201,7 @@ const runtimePerfMetrics: PerformanceSections = {
 };
 const incidentPersistence: IncidentPersistence = {
   save: (sessionId, incident) => {
+    if (getIsMockSource()) return;
     appendIncident(sessionId, incident).catch((err) =>
       log.error('[RaceControl] Failed to persist incident:', err)
     );
@@ -209,16 +209,19 @@ const incidentPersistence: IncidentPersistence = {
 };
 const lapHistoryPersistence: LapHistoryPersistence = {
   save: (sessionId, snapshot) => {
+    if (getIsMockSource()) return;
     saveLapHistory(sessionId, snapshot).catch((err) =>
       log.error('[LapHistory] Failed to persist lap history:', err)
     );
   },
   seal: (sessionId, snapshot) => {
+    if (getIsMockSource()) return;
     sealLapHistorySession(sessionId, snapshot).catch((err) =>
       log.error('[LapHistory] Failed to persist lap history:', err)
     );
   },
   load: async (sessionId) => {
+    if (getIsMockSource()) return null;
     const stored = await loadLapHistory(sessionId);
     if (!stored) return null;
     return {
@@ -289,7 +292,7 @@ function setupLapHistoryRuntime(
   );
   setupLapHistoryBridge({
     getCurrentSessionId: () => runtime.getCurrentSessionId(),
-    canReadArchive: () => replayContext.canReadArchive(),
+    canReadArchive: () => !getIsMockSource() && replayContext.canReadArchive(),
     load: (sessionId, sessionNum) =>
       loadArchivedLapHistory(sessionId, sessionNum),
   });
@@ -310,7 +313,7 @@ function setupLapHistoryRuntime(
   const unsubscribeSessionId = runtime.onSessionIdChanged((sessionId) => {
     // A replay's event is not the newest race, so pruning around it would
     // delete a newer archive.
-    if (!sessionId || replayContext.isReplayFile()) return;
+    if (!sessionId || replayContext.isReplayFile() || getIsMockSource()) return;
     pruneOldLapHistorySessions(sessionId).catch((err) =>
       log.error('[LapHistory] Failed to prune old sessions:', err)
     );
@@ -327,14 +330,10 @@ function setupLapHistoryRuntime(
   };
 }
 
-const pitStopPersistence: PitStopPersistence = {
-  load: async (key) => {
-    const store = getPitStopHistoryStore();
-    await store.load();
-    return store.get(key);
-  },
-  save: (key, stops) => getPitStopHistoryStore().save(key, stops),
-};
+const pitStopPersistence = createPitStopPersistence(
+  getPitStopHistoryStore,
+  getIsMockSource
+);
 
 /**
  * Hosts pit stop recording like lap history: gated on the Gantry widget, and
@@ -353,6 +352,9 @@ function setupPitStopRuntime(
   const unsubscribeReplayContext = replayContext.watchReplayFile((paused) =>
     runtime.updateReplayPaused(paused)
   );
+  const unsubscribeMockSource = onMockSourceChanged((isMock) =>
+    pitStopPersistence.sourceChanged(isMock)
+  );
 
   const applyDashboard = (layout: DashboardLayout | undefined) => {
     const widget = layout?.widgets.find((w) => w.id === 'gantry');
@@ -367,6 +369,7 @@ function setupPitStopRuntime(
   );
 
   disposePitStopRuntime = () => {
+    unsubscribeMockSource();
     unsubscribeSource();
     unsubscribeDashboard?.();
     unsubscribeReplayContext();
@@ -392,7 +395,7 @@ function setupReplayContextRuntime(
     knownLocalUserIds,
     {
       isLiveSource: () =>
-        !getIsDemoMode() &&
+        !getIsMockSource() &&
         !process.env.IRDASHIES_TELEMETRY_REPLAY &&
         !process.env.IRDASHIES_LMU_REPLAY &&
         process.env.IRDASHIES_IRSDK_REPLAY !== '1',
@@ -541,7 +544,18 @@ void app.whenReady().then(async () => {
   );
   app.once('will-quit', disposeWidgetPreviews);
   fuelDatabase = setupFuelCalculatorBridge();
-  const pitLaneBridge = setupPitLaneBridge(overlayManager, channelBus);
+  const pitLaneBridge = setupPitLaneBridge(
+    overlayManager,
+    channelBus,
+    getIsMockSource
+  );
+  onMockSourceChanged(() => {
+    pitLaneBridge
+      .refreshCalibrations()
+      .catch((err) =>
+        log.error('[PitLane] Failed to refresh calibrations:', err)
+      );
+  });
   personalBestDatabase = setupPersonalBestLapTimesBridge();
   setupLapTraceBridge(overlayManager);
   setupGarage61SearchSession(dashboard);
@@ -560,7 +574,10 @@ void app.whenReady().then(async () => {
   replayContextRuntime.watchReplayFile((paused) =>
     incidents.updateReplayPaused(paused)
   );
-  setupRaceControlBridge(incidents, dashboard, replayContextRuntime);
+  setupRaceControlBridge(incidents, dashboard, {
+    canReadArchive: () =>
+      !getIsMockSource() && replayContextRuntime.canReadArchive(),
+  });
   setupLapHistoryRuntime(dashboard, replayContextRuntime);
   setupPitStopRuntime(dashboard, replayContextRuntime);
   disposeStreamChat = setupStreamChat(channelBus, listDashboards);
