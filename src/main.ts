@@ -352,6 +352,9 @@ function setupPitStopRuntime(
   const unsubscribeReplayContext = replayContext.watchReplayFile((paused) =>
     runtime.updateReplayPaused(paused)
   );
+  const unsubscribeMockSource = onMockSourceChanged((isMock) =>
+    pitStopPersistence.sourceChanged(isMock)
+  );
 
   const applyDashboard = (layout: DashboardLayout | undefined) => {
     const widget = layout?.widgets.find((w) => w.id === 'gantry');
@@ -366,6 +369,7 @@ function setupPitStopRuntime(
   );
 
   disposePitStopRuntime = () => {
+    unsubscribeMockSource();
     unsubscribeSource();
     unsubscribeDashboard?.();
     unsubscribeReplayContext();

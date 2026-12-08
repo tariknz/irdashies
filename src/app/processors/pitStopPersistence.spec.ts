@@ -1,14 +1,21 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PitStopRecord } from '@irdashies/types';
 import { createPitStopPersistence } from './pitStopPersistence';
 
 const liveKey = { subSessionId: 1, sessionNum: 2 };
-const demoKey = { subSessionId: 9, sessionNum: 2 };
 const stops = [] as PitStopRecord[];
 
 const setup = () => {
+  let finishLoad: () => void = () => undefined;
+  let holdLoad = false;
   const store = {
-    load: vi.fn(async () => undefined),
+    load: vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishLoad = resolve;
+          if (!holdLoad) resolve();
+        })
+    ),
     get: vi.fn(() => null),
     save: vi.fn(),
   };
@@ -17,40 +24,81 @@ const setup = () => {
     () => store,
     () => mock
   );
+  const switchSource = (isMock: boolean) => {
+    mock = isMock;
+    persistence.sourceChanged(isMock);
+  };
   return {
     store,
     persistence,
-    setMock: (value: boolean) => {
-      mock = value;
+    switchSource,
+    holdLoads: () => {
+      holdLoad = true;
     },
+    finishLoad: () => finishLoad(),
   };
 };
 
 describe('createPitStopPersistence', () => {
-  it('saves a live session bound before the source turned to demo', async () => {
-    const { store, persistence, setMock } = setup();
-    await persistence.load(liveKey);
-    setMock(true);
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('saves the stops of a live session whose load was pending at the switch to demo', async () => {
+    const { store, persistence, switchSource, holdLoads, finishLoad } = setup();
+    holdLoads();
+    const load = persistence.load(liveKey);
+    switchSource(true);
+    finishLoad();
+    await load;
     persistence.save(liveKey, stops);
     expect(store.save).toHaveBeenCalledWith(liveKey, stops);
+    persistence.save(liveKey, stops);
+    expect(store.save).toHaveBeenCalledOnce();
+  });
+
+  it('ends that grace once the load has settled, even without a save', async () => {
+    const { store, persistence, switchSource, holdLoads, finishLoad } = setup();
+    holdLoads();
+    const load = persistence.load(liveKey);
+    switchSource(true);
+    finishLoad();
+    await load;
+    await vi.runAllTimersAsync();
+    persistence.save(liveKey, stops);
+    expect(store.save).not.toHaveBeenCalled();
+  });
+
+  it('never writes demo stops under a key a live session loaded first', async () => {
+    const { store, persistence, switchSource } = setup();
+    await persistence.load(liveKey);
+    switchSource(true);
+    persistence.save(liveKey, stops);
+    expect(store.save).not.toHaveBeenCalled();
+    switchSource(false);
+    persistence.save(liveKey, stops);
+    expect(store.save).toHaveBeenCalledOnce();
   });
 
   it('never reads or saves a session bound under the demo', async () => {
-    const { store, persistence, setMock } = setup();
-    setMock(true);
-    expect(await persistence.load(demoKey)).toBeNull();
-    setMock(false);
-    persistence.save(demoKey, stops);
+    const { store, persistence, switchSource } = setup();
+    switchSource(true);
+    expect(await persistence.load(liveKey)).toBeNull();
+    persistence.save(liveKey, stops);
     expect(store.load).not.toHaveBeenCalled();
     expect(store.save).not.toHaveBeenCalled();
   });
 
   it('follows the running source for a session it never bound', () => {
-    const { store, persistence, setMock } = setup();
-    setMock(true);
+    const { store, persistence, switchSource } = setup();
+    switchSource(true);
     persistence.save(liveKey, stops);
     expect(store.save).not.toHaveBeenCalled();
-    setMock(false);
+    switchSource(false);
     persistence.save(liveKey, stops);
     expect(store.save).toHaveBeenCalledOnce();
   });
