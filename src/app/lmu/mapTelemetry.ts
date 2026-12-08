@@ -20,6 +20,10 @@ import { lmuTrackLimitsChannel, lmuTrackLimitsMax } from './trackLimits';
 import { lmuEnergyChannel } from './fuelEnergy';
 import { lmuSessionUniqueId, type LmuSessionIdentity } from './sessionIdentity';
 import {
+  lmuSessionTimeTotal,
+  type LmuSessionLengthState,
+} from './sessionLength';
+import {
   estimateLmuLapDistPct,
   LMU_PHASE_BEFORE_START_LINE,
   lmuCompletedLaps,
@@ -456,7 +460,8 @@ export function mapLmuTelemetry(
    * inferences from shared memory stand, as they did before. See
    * gameState.ts.
    */
-  gameState?: LmuGameState
+  gameState?: LmuGameState,
+  sessionLengthState?: LmuSessionLengthState
 ): Telemetry {
   const playerIdx =
     raw.playerHasVehicle && raw.playerVehicleIdx >= 0
@@ -592,6 +597,7 @@ export function mapLmuTelemetry(
   // typed with an `undefined[]` value shape although the iRacing native layer
   // emits numbers there at runtime. Building into a plain record and casting is
   // the same boundary trick; values match iRacing's observable behaviour.
+  const sessionUniqueId = sessionIdentity?.current() ?? lmuSessionUniqueId(raw);
   const t: Frame = {
     // Session-level
     SessionTick: num('SessionTick', sessionClock),
@@ -599,17 +605,17 @@ export function mapLmuTelemetry(
     // Derived, because LMU has no unique id and the session type is not one.
     // Must agree with WeekendInfo.SubSessionID: consumers compare the two
     // halves of the same fact. See sessionIdentity.ts.
-    SessionUniqueID: num(
-      'SessionUniqueID',
-      sessionIdentity?.current() ?? lmuSessionUniqueId(raw)
-    ),
+    SessionUniqueID: num('SessionUniqueID', sessionUniqueId),
     SessionState: num(
       'SessionState',
       PHASE_TO_SESSION_STATE[raw.gamePhase] ?? 0
     ),
     SessionTime: num('SessionTime', sessionClock),
     SessionTimeRemain: num('SessionTimeRemain', raw.sessionTimeRemaining),
-    SessionTimeTotal: num('SessionTimeTotal', raw.endET),
+    SessionTimeTotal: num(
+      'SessionTimeTotal',
+      lmuSessionTimeTotal(raw, sessionUniqueId, sessionLengthState)
+    ),
     SessionLapsRemain: num(
       'SessionLapsRemain',
       hasLapLimit
