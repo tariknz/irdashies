@@ -180,10 +180,12 @@ never touches the user's pit lane calibration, pit stop history, incident log
 or lap history archive. This follows the running source (`getIsMockSource()`),
 not the switch: a live session that ends for Demo Mode still saves its last
 laps, and a build without a sim runs the demo data and saves nothing either.
-When the source changes, the pit lane bridge at once refuses saves the windows
-made under the previous source, then republishes every calibration they know,
-so none keeps the other source's values. The Settings previews run the pit
-stop and incident detection on their own demo world, like the overlays.
+Pit stops follow the source their session started under, so a live stop whose
+save was still waiting when Demo Mode turned on is kept. When the source
+changes, the pit lane bridge at once refuses saves the windows made under the
+previous source, then republishes every calibration they know, so none keeps
+the other source's values. The Settings previews run the pit stop and incident
+detection on their own demo world, like the overlays.
 
 Some widget states are not part of the loop: a full course yellow, a
 disqualification, the final lap and the checkered flag. The checkered flag

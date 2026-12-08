@@ -78,10 +78,8 @@ import {
   flushPitStopHistoryOnShutdown,
   getPitStopHistoryStore,
 } from './app/storage/pitStopHistory';
-import {
-  PitStopRuntime,
-  type PitStopPersistence,
-} from './app/processors/pitStopRuntime';
+import { PitStopRuntime } from './app/processors/pitStopRuntime';
+import { createPitStopPersistence } from './app/processors/pitStopPersistence';
 import {
   flushIncidentsOnShutdown,
   appendIncident,
@@ -332,17 +330,10 @@ function setupLapHistoryRuntime(
   };
 }
 
-const pitStopPersistence: PitStopPersistence = {
-  load: async (key) => {
-    if (getIsMockSource()) return null;
-    const store = getPitStopHistoryStore();
-    await store.load();
-    return store.get(key);
-  },
-  save: (key, stops) => {
-    if (!getIsMockSource()) getPitStopHistoryStore().save(key, stops);
-  },
-};
+const pitStopPersistence = createPitStopPersistence(
+  getPitStopHistoryStore,
+  getIsMockSource
+);
 
 /**
  * Hosts pit stop recording like lap history: gated on the Gantry widget, and
