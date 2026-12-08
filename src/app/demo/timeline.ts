@@ -212,42 +212,54 @@ export function patchDemoTelemetry(
   return next ?? frame;
 }
 
-export function createDemoTelemetryPatcher(): (
-  active: readonly ActiveDemoBeat[],
-  frame: Telemetry
-) => Telemetry {
+export interface DemoTelemetryPatcher {
+  apply(active: readonly ActiveDemoBeat[], frame: Telemetry): Telemetry;
+  base<Key extends keyof Telemetry>(frame: Telemetry, key: Key): Telemetry[Key];
+}
+
+export function createDemoTelemetryPatcher(): DemoTelemetryPatcher {
   const keys: string[] = [];
   const patchedCells: unknown[] = [];
   const baseCells: unknown[] = [];
-  return (active, frame) => {
-    const cells = frame as unknown as Record<string, unknown>;
-    for (let index = 0; index < keys.length; index += 1) {
-      if (cells[keys[index]] === patchedCells[index]) {
-        cells[keys[index]] = baseCells[index];
-      }
-    }
-    keys.length = 0;
-    patchedCells.length = 0;
-    baseCells.length = 0;
-    for (const { beat, context } of active) {
-      if (!beat.telemetry) continue;
-      const patch = beat.telemetry(frame, context);
-      for (const key in patch) {
-        let index = keys.indexOf(key);
-        if (index < 0) {
-          index = keys.length;
-          keys.push(key);
-          baseCells.push(cells[key]);
+  let patchedFrame: Telemetry | undefined;
+  return {
+    apply(active, frame) {
+      const cells = frame as unknown as Record<string, unknown>;
+      for (let index = 0; index < keys.length; index += 1) {
+        if (cells[keys[index]] === patchedCells[index]) {
+          cells[keys[index]] = baseCells[index];
         }
-        const cell = {
-          ...(baseCells[index] as object),
-          value: patch[key as keyof DemoTelemetryPatch],
-        };
-        patchedCells[index] = cell;
-        cells[key] = cell;
       }
-    }
-    return frame;
+      keys.length = 0;
+      patchedCells.length = 0;
+      baseCells.length = 0;
+      patchedFrame = frame;
+      for (const { beat, context } of active) {
+        if (!beat.telemetry) continue;
+        const patch = beat.telemetry(frame, context);
+        for (const key in patch) {
+          let index = keys.indexOf(key);
+          if (index < 0) {
+            index = keys.length;
+            keys.push(key);
+            baseCells.push(cells[key]);
+          }
+          const cell = {
+            ...(baseCells[index] as object),
+            value: patch[key as keyof DemoTelemetryPatch],
+          };
+          patchedCells[index] = cell;
+          cells[key] = cell;
+        }
+      }
+      return frame;
+    },
+    base(frame, key) {
+      const index = frame === patchedFrame ? keys.indexOf(key) : -1;
+      return (
+        index < 0 ? frame[key] : baseCells[index]
+      ) as Telemetry[typeof key];
+    },
   };
 }
 

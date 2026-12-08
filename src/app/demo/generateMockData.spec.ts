@@ -10,6 +10,7 @@ import recordedSession from '../irsdk/node/utils/mock-data/session.json';
 import { createDemoSession } from './demoSession';
 import { DEMO_LOOP_SECONDS } from './demoScenario';
 import { generateMockData } from './generateMockData';
+import { defineDemoTimeline } from './timeline';
 
 const demoSession = createDemoSession(recordedSession as unknown as Session);
 
@@ -63,6 +64,28 @@ describe('generateMockData', () => {
       }
     }
     expect(mismatches.slice(0, 5)).toEqual([]);
+  });
+
+  it("keeps a beat's patched values out of the next tick's inputs", () => {
+    const timeline = defineDemoTimeline(30, [
+      {
+        id: 'clutch-in',
+        start: 0,
+        duration: 1,
+        telemetry: () => ({ Clutch: [0.9] }),
+      },
+    ]);
+    const bridge = generateMockData(undefined, { timeline });
+    const frames: Telemetry[] = [];
+    bridge.onTelemetry((frame) => frames.push(frame));
+    vi.advanceTimersByTime(2000);
+    bridge.stop();
+    const recordedClutch = recordedTelemetry.Clutch.value[0];
+    expect(frames.some((frame) => frame.Clutch.value[0] === 0.9)).toBe(true);
+    expect(
+      frames.filter((frame) => frame.ClutchRaw.value[0] !== recordedClutch)
+    ).toHaveLength(0);
+    expect(frames[frames.length - 1].Clutch.value[0]).toBe(recordedClutch);
   });
 
   describe('demo race order', () => {

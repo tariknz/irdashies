@@ -347,6 +347,8 @@ export function generateMockData(
   const raceOrder = carLapDistPcts.map((_, idx) => idx);
   const activeDemoBeatsOf = createActiveDemoBeats();
   const patchTelemetry = createDemoTelemetryPatcher();
+  const prevBase = <Key extends keyof Telemetry>(key: Key) =>
+    patchTelemetry.base(prevTelemetry, key);
   const raceGroup = new Uint8Array(carCount);
   const raceKey = new Float64Array(carCount);
   const classCounts = new Map<number, number>();
@@ -457,8 +459,8 @@ export function generateMockData(
       ? telemetry[telemetryIdx % telemetry.length]
       : telemetry;
     if (!t) {
-      const throttleValue = prevTelemetry.Throttle.value[0];
-      const brakeValue = prevTelemetry.Brake.value[0];
+      const throttleValue = prevBase('Throttle').value[0];
+      const brakeValue = prevBase('Brake').value[0];
       const jitteredBrakeValue = jitterValue(brakeValue);
       const jitteredThrottleValue = jitterValue(throttleValue);
 
@@ -578,7 +580,7 @@ export function generateMockData(
 
       const absActive = jitteredBrakeValue > 0.8;
       const prevAbs =
-        prevTelemetry.BrakeABSactive ?? ({ value: [false] } as const);
+        prevBase('BrakeABSactive') ?? ({ value: [false] } as const);
 
       p2pDemo.frame++;
       // carIdx 2 (active): count decreases 1/s, resets to 100 when exhausted
@@ -591,9 +593,9 @@ export function generateMockData(
       const cooldownCarActive = cycleFrame < P2P_ACTIVE_FRAMES;
 
       const demoP2PStatus = [
-        ...prevTelemetry.CarIdxP2P_Status.value,
+        ...prevBase('CarIdxP2P_Status').value,
       ] as boolean[];
-      const demoP2PCount = [...prevTelemetry.CarIdxP2P_Count.value] as number[];
+      const demoP2PCount = [...prevBase('CarIdxP2P_Count').value] as number[];
       demoP2PStatus[1] = false; // inactive
       demoP2PCount[1] = 150;
       demoP2PStatus[2] = true; // active
@@ -635,7 +637,7 @@ export function generateMockData(
         },
         ClutchRaw: {
           ...prevTelemetry.ClutchRaw,
-          value: [prevTelemetry.Clutch.value[0]],
+          value: [prevBase('Clutch').value[0]],
         },
         Gear: {
           ...prevTelemetry.Gear,
@@ -762,7 +764,7 @@ export function generateMockData(
       } as unknown as Telemetry;
       prevTelemetry = t;
       metrics?.markStart('mockScenario');
-      t = patchTelemetry(activeBeats, t);
+      t = patchTelemetry.apply(activeBeats, t);
       metrics?.markEnd('mockScenario');
     }
 

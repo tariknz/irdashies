@@ -145,22 +145,32 @@ describe('createDemoTelemetryPatcher', () => {
     const base = frame({ WindVel: 2, Speed: 40 });
     const expected = applyDemoTelemetry(timeline, { ...base }, 5);
     const fresh = { ...base };
-    expect(patch(activeDemoBeats(timeline, 5), fresh)).toBe(fresh);
+    expect(patch.apply(activeDemoBeats(timeline, 5), fresh)).toBe(fresh);
     expect(values(fresh)).toEqual(values(expected));
     expect(base.WindVel.value).toEqual([2]);
   });
 
   it("puts back the base values once the beat ends, keeping the base's own updates", () => {
     const patch = createDemoTelemetryPatcher();
-    const first = patch(activeDemoBeats(timeline, 5), {
+    const first = patch.apply(activeDemoBeats(timeline, 5), {
       ...frame({ WindVel: 2, Speed: 40 }),
     });
-    const next = patch(activeDemoBeats(timeline, 35), {
+    const next = patch.apply(activeDemoBeats(timeline, 35), {
       ...first,
       Speed: frame({ Speed: 41 }).Speed,
     });
     expect(values(next)).toEqual({ WindVel: 2, Speed: 41 });
     expect(values(first)).toEqual({ WindVel: 9, Speed: 41 });
+  });
+
+  it('gives the unpatched cell of the frame it last patched', () => {
+    const patch = createDemoTelemetryPatcher();
+    const base = frame({ WindVel: 2, Speed: 40 });
+    const patched = patch.apply(activeDemoBeats(timeline, 5), { ...base });
+    expect(patch.base(patched, 'WindVel')).toBe(base.WindVel);
+    expect(patch.base(patched, 'Speed')).toBe(base.Speed);
+    expect(patch.base(base, 'WindVel')).toBe(base.WindVel);
+    expect(patched.WindVel.value).toEqual([9]);
   });
 });
 
