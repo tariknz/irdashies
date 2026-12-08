@@ -2,110 +2,102 @@ import { describe, expect, it } from 'vitest';
 import {
   createLmuSessionLengthState,
   lmuSessionTimeTotal,
+  resetLmuSessionLengthState,
 } from './sessionLength';
 
 const SENTINEL = -2147483648;
+
+const frame = (
+  gamePhase: number,
+  currentET: number,
+  endET: number,
+  sessionTimeRemaining: number,
+  session = 10
+) => ({
+  trackName: 'Imola',
+  session,
+  serverName: 'Server',
+  gamePhase,
+  currentET,
+  endET,
+  sessionTimeRemaining,
+});
 
 describe('lmuSessionTimeTotal', () => {
   it('reports the race length, not the clock time it ends at', () => {
     const state = createLmuSessionLengthState();
     const frames = [
-      { gamePhase: 0, endET: 64, sessionTimeRemaining: 1800 },
-      { gamePhase: 3, endET: SENTINEL, sessionTimeRemaining: 1800 },
-      { gamePhase: 3, endET: 128, sessionTimeRemaining: 1800 },
-      { gamePhase: 5, endET: 1928, sessionTimeRemaining: 1799.8 },
-      { gamePhase: 5, endET: 1928, sessionTimeRemaining: 1689.8 },
-      { gamePhase: 8, endET: 1928, sessionTimeRemaining: -12 },
+      frame(0, 10, 64, 1800),
+      frame(3, 67, SENTINEL, 1800),
+      frame(3, 127.2, 128, 1800),
+      frame(5, 127.8, 1928, 1799.8),
+      frame(5, 237.8, 1928, 1689.8),
+      frame(8, 1940, 1928, -12),
     ];
 
-    expect(frames.map((raw) => lmuSessionTimeTotal(raw, 7, state))).toEqual([
+    expect(frames.map((raw) => lmuSessionTimeTotal(raw, state))).toEqual([
       1800, 1800, 1800, 1800, 1800, 1800,
     ]);
   });
 
   it('forgets the length when the session changes', () => {
     const state = createLmuSessionLengthState();
-    lmuSessionTimeTotal(
-      { gamePhase: 3, endET: SENTINEL, sessionTimeRemaining: 1800 },
-      7,
-      state
-    );
+    lmuSessionTimeTotal(frame(3, 67, SENTINEL, 1800), state);
 
-    expect(
-      lmuSessionTimeTotal(
-        { gamePhase: 5, endET: 3630, sessionTimeRemaining: 3342 },
-        8,
-        state
-      )
-    ).toBe(3630);
+    expect(lmuSessionTimeTotal(frame(5, 300, 3630, 3342, 11), state)).toBe(
+      3630
+    );
+  });
+
+  it('forgets the length when the session clock goes backwards', () => {
+    const state = createLmuSessionLengthState();
+    lmuSessionTimeTotal(frame(3, 127.2, 128, 1800), state);
+    lmuSessionTimeTotal(frame(5, 900, 1928, 1028), state);
+
+    expect(lmuSessionTimeTotal(frame(5, 400, 2100, 1700), state)).toBe(2100);
   });
 
   it('takes the new length when a race is restarted', () => {
     const state = createLmuSessionLengthState();
-    lmuSessionTimeTotal(
-      { gamePhase: 3, endET: SENTINEL, sessionTimeRemaining: 1800 },
-      7,
-      state
-    );
-    lmuSessionTimeTotal(
-      { gamePhase: 3, endET: SENTINEL, sessionTimeRemaining: 300 },
-      7,
-      state
-    );
+    lmuSessionTimeTotal(frame(3, 67, SENTINEL, 1800), state);
+    lmuSessionTimeTotal(frame(3, 5, SENTINEL, 300), state);
 
-    expect(
-      lmuSessionTimeTotal(
-        { gamePhase: 5, endET: 366, sessionTimeRemaining: 290 },
-        7,
-        state
-      )
-    ).toBe(300);
+    expect(lmuSessionTimeTotal(frame(5, 76, 366, 290), state)).toBe(300);
+  });
+
+  it('forgets the length when reset', () => {
+    const state = createLmuSessionLengthState();
+    lmuSessionTimeTotal(frame(3, 127.2, 128, 1800), state);
+    resetLmuSessionLengthState(state);
+
+    expect(lmuSessionTimeTotal(frame(5, 900, 1928, 1028), state)).toBe(1928);
   });
 
   it('falls back to mEndET when it joined after the green', () => {
     const state = createLmuSessionLengthState();
 
-    expect(
-      lmuSessionTimeTotal(
-        { gamePhase: 5, endET: 1928, sessionTimeRemaining: 1000 },
-        7,
-        state
-      )
-    ).toBe(1928);
+    expect(lmuSessionTimeTotal(frame(5, 928, 1928, 1000), state)).toBe(1928);
   });
 
   it('ignores a remaining time that is not a session length', () => {
     const state = createLmuSessionLengthState();
 
-    expect(
-      lmuSessionTimeTotal(
-        { gamePhase: 3, endET: 128, sessionTimeRemaining: 604800 },
-        7,
-        state
-      )
-    ).toBe(128);
+    expect(lmuSessionTimeTotal(frame(3, 127, 128, 604800), state)).toBe(128);
+  });
+
+  it('leaves practice and qualifying on mEndET', () => {
+    const state = createLmuSessionLengthState();
+
+    expect(lmuSessionTimeTotal(frame(0, 250, 3600, 2349.5, 1), state)).toBe(
+      3600
+    );
+    expect(lmuSessionTimeTotal(frame(4, 250, 3600, 2349.5, 5), state)).toBe(
+      3600
+    );
   });
 
   it('uses the remaining time before the green without state', () => {
-    expect(
-      lmuSessionTimeTotal(
-        {
-          gamePhase: 3,
-          endET: SENTINEL,
-          sessionTimeRemaining: 1800,
-        },
-        7
-      )
-    ).toBe(1800);
-    expect(
-      lmuSessionTimeTotal(
-        {
-          gamePhase: 5,
-          endET: 1928,
-          sessionTimeRemaining: 1799.8,
-        },
-        7
-      )
-    ).toBe(1928);
+    expect(lmuSessionTimeTotal(frame(3, 67, SENTINEL, 1800))).toBe(1800);
+    expect(lmuSessionTimeTotal(frame(5, 127.8, 1928, 1799.8))).toBe(1928);
   });
 });

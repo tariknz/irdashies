@@ -23,7 +23,10 @@ import {
 } from '../../lmu/sessionSignature';
 import { createRosterGate } from '../../lmu/rosterSettle';
 import { createLmuSessionIdentity } from '../../lmu/sessionIdentity';
-import { createLmuSessionLengthState } from '../../lmu/sessionLength';
+import {
+  createLmuSessionLengthState,
+  resetLmuSessionLengthState,
+} from '../../lmu/sessionLength';
 import { createLmuDataFreeze } from '../../lmu/dataFreeze';
 import { describeLmuGameState, type LmuGameState } from '../../lmu/gameState';
 import {
@@ -583,6 +586,7 @@ export async function publishLmuSDKEvents(
           lastSessionSignature = null;
           resetLmuLapDistanceState(lapDistanceState);
           resetLmuOpponentLapDistanceState(opponentLapDistanceState);
+          resetLmuSessionLengthState(sessionLengthState);
           sectorBoundaries.reset(activeTrackName, activeLapDistM);
           rosterGate.reset();
           sessionIdentity.reset();

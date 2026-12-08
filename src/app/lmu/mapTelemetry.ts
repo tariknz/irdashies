@@ -597,7 +597,6 @@ export function mapLmuTelemetry(
   // typed with an `undefined[]` value shape although the iRacing native layer
   // emits numbers there at runtime. Building into a plain record and casting is
   // the same boundary trick; values match iRacing's observable behaviour.
-  const sessionUniqueId = sessionIdentity?.current() ?? lmuSessionUniqueId(raw);
   const t: Frame = {
     // Session-level
     SessionTick: num('SessionTick', sessionClock),
@@ -605,7 +604,10 @@ export function mapLmuTelemetry(
     // Derived, because LMU has no unique id and the session type is not one.
     // Must agree with WeekendInfo.SubSessionID: consumers compare the two
     // halves of the same fact. See sessionIdentity.ts.
-    SessionUniqueID: num('SessionUniqueID', sessionUniqueId),
+    SessionUniqueID: num(
+      'SessionUniqueID',
+      sessionIdentity?.current() ?? lmuSessionUniqueId(raw)
+    ),
     SessionState: num(
       'SessionState',
       PHASE_TO_SESSION_STATE[raw.gamePhase] ?? 0
@@ -614,7 +616,7 @@ export function mapLmuTelemetry(
     SessionTimeRemain: num('SessionTimeRemain', raw.sessionTimeRemaining),
     SessionTimeTotal: num(
       'SessionTimeTotal',
-      lmuSessionTimeTotal(raw, sessionUniqueId, sessionLengthState)
+      lmuSessionTimeTotal(raw, sessionLengthState)
     ),
     SessionLapsRemain: num(
       'SessionLapsRemain',
