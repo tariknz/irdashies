@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { resolveSessionFilter } from '@irdashies/types';
 import {
   filterIncidents,
@@ -68,6 +68,11 @@ const useDemoIncidentFeed = (): IncidentFeed => {
   const activeTypeFilters = useRaceControlStore((s) => s.activeTypeFilters);
   const driverFilter = useRaceControlStore((s) => s.driverFilter);
   const sessionFilter = useRaceControlStore((s) => s.sessionFilter);
+  const setDriverFilter = useRaceControlStore((s) => s.setDriverFilter);
+  useEffect(() => {
+    setDriverFilter(null);
+    return () => setDriverFilter(null);
+  }, [setDriverFilter]);
   const incidents = useMemo(
     () =>
       filterIncidents(
