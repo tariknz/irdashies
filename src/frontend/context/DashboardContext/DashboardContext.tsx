@@ -14,6 +14,7 @@ import type {
   ContainerBoundsInfo,
 } from '@irdashies/types';
 import logger from '@irdashies/utils/logger';
+import { DemoModeContext } from '@irdashies/frontend/widgetDemo/demoable';
 
 type DashboardUpdate =
   DashboardLayout | ((dashboard: DashboardLayout) => DashboardLayout);
@@ -324,7 +325,9 @@ export const DashboardProvider: React.FC<{
         containerBoundsInfo,
       }}
     >
-      {children}
+      <DemoModeContext.Provider value={isDemoMode}>
+        {children}
+      </DemoModeContext.Provider>
     </DashboardContext.Provider>
   );
 };

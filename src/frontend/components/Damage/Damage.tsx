@@ -1,7 +1,6 @@
 import {
   useActiveSimulator,
   useDashboard,
-  useDemoFrame,
   useSessionVisibility,
   trackStateSelectors,
   useTrackStateSelector,
@@ -10,18 +9,16 @@ import { DamageDisplay, LMU_WARNING_ICONS } from './components/DamageDisplay';
 import { useDamage } from './hooks/useDamage';
 import { useDamageCar } from './hooks/useDamageCar';
 import { useDamageSettings } from './hooks/useDamageSettings';
-import { getDemoDamage, hasCarDamage } from './logic';
+import { hasCarDamage } from './logic';
 
 export const Damage = () => {
   const { isDemoMode } = useDashboard();
   const simulator = useActiveSimulator();
   const settings = useDamageSettings();
-  const live = useDamage();
+  const data = useDamage();
   const car = useDamageCar();
   const isOnTrack = useTrackStateSelector(trackStateSelectors.isOnTrack);
   const sessionVisible = useSessionVisibility(settings.sessionVisibility);
-  const demo = useDemoFrame(isDemoMode, getDemoDamage);
-  const data = isDemoMode && demo ? demo : live;
 
   if (!isDemoMode && !sessionVisible) return null;
   if (!isDemoMode && settings.showOnlyWhenOnTrack && !isOnTrack) return null;
@@ -38,10 +35,8 @@ export const Damage = () => {
       showTyreWear={settings.showTyreWear}
       showCornerBadges={settings.showCornerBadges}
       showCornerPct={settings.showCornerPct}
-      bodyStyle={isDemoMode ? 'gtMid' : car.bodyStyle}
-      warningIcons={
-        !isDemoMode && simulator === 'lmu' ? LMU_WARNING_ICONS : undefined
-      }
+      bodyStyle={car.bodyStyle}
+      warningIcons={simulator === 'lmu' ? LMU_WARNING_ICONS : undefined}
     />
   );
 };

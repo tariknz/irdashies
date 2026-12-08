@@ -10,6 +10,7 @@ import { useCallback, useMemo } from 'react';
 import { Driver, TrackLocation } from '@irdashies/types';
 import { useCarIdxSpeed } from '@irdashies/context';
 import { useSlowCarAheadSettings } from './useSlowCarAheadSettings';
+import { demoable } from '@irdashies/frontend/widgetDemo/demoable';
 
 const EMPTY_POSITIONS: readonly number[] = [];
 const EMPTY_PIT_STATE: readonly boolean[] = [];
@@ -23,7 +24,7 @@ const LMU_IGNORED_SURFACES: readonly number[] = [
 /**
  * Determines the closest slow car ahead, if one exists.
  */
-export const useSlowCarAhead = () => {
+const useLiveSlowCarAhead = () => {
   const trackLength = useTrackLength();
   const driverIdx = useFocusCarIdx();
   const drivers = useSessionDrivers();
@@ -145,3 +146,5 @@ export const useSlowCarAhead = () => {
     calculateRelativeDist,
   ]);
 };
+
+export const useSlowCarAhead = demoable(useLiveSlowCarAhead);

@@ -169,6 +169,10 @@ ComponentName/
 - `useMemo()` for expensive calculations
 - Custom equality comparators for Zustand array selectors
 
+### Demo Mode
+
+A widget that needs its own data in Demo Mode wraps its data hook with `demoable` and adds a `widgetDemo.ts` next to it, instead of branching on `isDemoMode`. Everything else comes from the demo world, a main-process data source that feeds the same hooks as a live sim. See [`docs/DEMO_DATA.md`](docs/DEMO_DATA.md).
+
 ### Widget Registration
 
 Widgets register themselves. `WIDGET_MAP` (`WidgetIndex.tsx`), the settings menu, `WIDGET_NAMES` and `defaultDashboard` are built from two files per widget:

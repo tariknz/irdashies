@@ -24,6 +24,7 @@ import {
 } from './fuelCalculations';
 import { gallonsToLiters } from '@irdashies/domain/units/fuel';
 import logger from '@irdashies/utils/logger';
+import { demoable } from '@irdashies/frontend/widgetDemo/demoable';
 
 /** Enable debug logging (set to true for testing/troubleshooting) */
 const DEBUG_LOGGING = false;
@@ -44,7 +45,7 @@ const LAP_DIST_SEGMENTS = [0.1, 0.25, 0.5, 0.75, 1.0];
  * `embedded` turns off every disk write (lap history, qualify max, logs) so a
  * second copy, such as the one docked in the Gantry, never saves a lap twice.
  */
-export function useFuelCalculation(
+function useLiveFuelCalculation(
   safetyMargin = 0.3,
   settings?: FuelCalculatorSettings,
   embedded = false
@@ -1104,3 +1105,5 @@ export function useFuelCalculation(
 
   return calculation;
 }
+
+export const useFuelCalculation = demoable(useLiveFuelCalculation);

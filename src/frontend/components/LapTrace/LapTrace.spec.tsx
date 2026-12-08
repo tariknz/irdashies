@@ -1,4 +1,4 @@
-import { Profiler } from 'react';
+import { Profiler, type ReactNode } from 'react';
 import { act, render, screen, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type {
@@ -13,17 +13,27 @@ import { hydrateLapTrace } from '@irdashies/utils/lapTrace/hydrateLapTrace';
 import { lapTraceTreeFromLegacy } from '@irdashies/types';
 import { LapTrace } from './LapTrace';
 import { makeSyntheticLapTrace } from './fixtures/syntheticLap';
+import {
+  demoValuesOf,
+  WidgetDemoValuesProvider,
+} from '@irdashies/frontend/widgetDemo/demoable';
+import lapTraceDemo from './widgetDemo';
 
 vi.mock('@irdashies/utils/logger', () => ({
   default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
-const dashboard = vi.hoisted(() => ({ isDemoMode: false }));
-
-vi.mock('@irdashies/context', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@irdashies/context')>()),
-  useDashboard: () => ({ isDemoMode: dashboard.isDemoMode }),
-}));
+const DemoHost = ({
+  demo,
+  children,
+}: {
+  demo: boolean;
+  children: ReactNode;
+}) => (
+  <WidgetDemoValuesProvider values={demo ? demoValuesOf(lapTraceDemo) : null}>
+    {children}
+  </WidgetDemoValuesProvider>
+);
 
 // The widget reads its config from the dashboard context; these tests drive it
 // through props instead, which take precedence over the stored settings.
@@ -146,7 +156,6 @@ describe('LapTrace', () => {
   });
 
   afterEach(() => {
-    dashboard.isDemoMode = false;
     cleanup();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     delete (window as any).channelBridge;
@@ -155,12 +164,18 @@ describe('LapTrace', () => {
   });
 
   it('clears the demo reference lap when Demo Mode ends', () => {
-    dashboard.isDemoMode = true;
-    const { rerender } = render(<LapTrace {...baseProps} />);
+    const { rerender } = render(
+      <DemoHost demo>
+        <LapTrace {...baseProps} />
+      </DemoHost>
+    );
     expect(useLapTraceStore.getState().referenceLap).not.toBeNull();
 
-    dashboard.isDemoMode = false;
-    rerender(<LapTrace {...baseProps} />);
+    rerender(
+      <DemoHost demo={false}>
+        <LapTrace {...baseProps} />
+      </DemoHost>
+    );
 
     expect(useLapTraceStore.getState().referenceLap).toBeNull();
   });
@@ -172,16 +187,22 @@ describe('LapTrace', () => {
       carPath: 'porsche992cup',
       trackLengthM: 0,
     });
-    dashboard.isDemoMode = true;
-    const { rerender } = render(<LapTrace {...baseProps} />);
+    const { rerender } = render(
+      <DemoHost demo>
+        <LapTrace {...baseProps} />
+      </DemoHost>
+    );
     expect(useLapTraceStore.getState()).toMatchObject({
       trackId: 12,
       trackConfigName: 'Grand Prix',
       carPath: 'porsche992cup',
     });
 
-    dashboard.isDemoMode = false;
-    rerender(<LapTrace {...baseProps} />);
+    rerender(
+      <DemoHost demo={false}>
+        <LapTrace {...baseProps} />
+      </DemoHost>
+    );
 
     expect(useLapTraceStore.getState()).toMatchObject({
       trackId: 12,
@@ -196,11 +217,17 @@ describe('LapTrace', () => {
   it('leaves a stored reference lap in place when Demo Mode ends', () => {
     seedReference();
     const stored = useLapTraceStore.getState().referenceLap;
-    dashboard.isDemoMode = true;
-    const { rerender } = render(<LapTrace {...baseProps} />);
+    const { rerender } = render(
+      <DemoHost demo>
+        <LapTrace {...baseProps} />
+      </DemoHost>
+    );
 
-    dashboard.isDemoMode = false;
-    rerender(<LapTrace {...baseProps} />);
+    rerender(
+      <DemoHost demo={false}>
+        <LapTrace {...baseProps} />
+      </DemoHost>
+    );
 
     expect(useLapTraceStore.getState().referenceLap).toBe(stored);
   });

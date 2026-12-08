@@ -19,7 +19,6 @@ vi.mock('@irdashies/context', async () => {
   return {
     ...actual,
     useGeneralSettings: vi.fn(),
-    useDashboard: () => ({ isDemoMode: false }),
   };
 });
 import { DeltaSpeed } from './DeltaSpeed';
