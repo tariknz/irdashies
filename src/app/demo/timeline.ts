@@ -64,6 +64,8 @@ export interface ActiveDemoBeat {
   context: DemoBeatContext;
 }
 
+export const NO_DEMO_COMMANDS: readonly DemoCarCommand[] = [];
+
 export function defineDemoTimeline(
   loopSeconds: number,
   beats: readonly DemoBeat[],

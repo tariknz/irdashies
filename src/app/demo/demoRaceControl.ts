@@ -4,6 +4,7 @@ import { createDemoFlagPatch } from './demoFlags';
 import { DEMO_CONTACT_AT, DEMO_DIVER } from './demoTraffic';
 import {
   demoTrackOffset,
+  NO_DEMO_COMMANDS,
   type DemoBeat,
   type DemoCarCommand,
   type DemoTelemetryPatch,
@@ -114,7 +115,7 @@ export const createSlowdownBeat = (reserved: Set<number>): DemoBeat => {
         carIdx = pickSlowdownCar(world, reserved);
         if (carIdx >= 0) reserved.add(carIdx);
       }
-      if (carIdx < 0 || beatTime >= penalisedUntil) return [];
+      if (carIdx < 0 || beatTime >= penalisedUntil) return NO_DEMO_COMMANDS;
       command.carIdx = carIdx;
       command.pace = slowdownPace(beatTime);
       command.surface =

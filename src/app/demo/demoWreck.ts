@@ -1,5 +1,11 @@
 import { TrackLocation } from '@irdashies/types';
-import { demoTrackOffset, type DemoBeat, type DemoWorld } from './timeline';
+import {
+  demoTrackOffset,
+  NO_DEMO_COMMANDS,
+  type DemoBeat,
+  type DemoCarCommand,
+  type DemoWorld,
+} from './timeline';
 
 const NEAREST_M = 150;
 const FURTHEST_M = 700;
@@ -59,6 +65,8 @@ export const createWreckBeat = (
   let passedAt = -1;
   let lastOffset = Infinity;
   let lastBeatTime = 0;
+  const command: DemoCarCommand = { carIdx: -1 };
+  const commands: readonly DemoCarCommand[] = [command];
   return {
     id: 'wreck-ahead',
     start: 42,
@@ -85,28 +93,27 @@ export const createWreckBeat = (
         carIdx = pickWreckCar(world, reserved);
         passedAt = -1;
       }
-      if (carIdx < 0) return [];
+      if (carIdx < 0) return NO_DEMO_COMMANDS;
       const { beatTime } = context;
       lastBeatTime = beatTime;
       lastOffset = demoTrackOffset(world, carIdx);
       if (passedAt < 0 && lastOffset < PASSED_AT_M) passedAt = beatTime;
+      command.carIdx = carIdx;
       if (passedAt >= 0) {
         const since = beatTime - passedAt;
-        return [
-          {
-            carIdx,
-            pace: Math.min(1, CRAWL_PACE + since * RECOVERY_PER_S),
-            surface:
-              since < BACK_ON_TRACK_S
-                ? TrackLocation.OffTrack
-                : TrackLocation.OnTrack,
-          },
-        ];
+        command.pace = Math.min(1, CRAWL_PACE + since * RECOVERY_PER_S);
+        command.surface =
+          since < BACK_ON_TRACK_S
+            ? TrackLocation.OffTrack
+            : TrackLocation.OnTrack;
+      } else if (lastOffset <= PULLS_OFF_AT_M) {
+        command.pace = CRAWL_PACE;
+        command.surface = TrackLocation.OffTrack;
+      } else {
+        command.pace = Math.max(0, 1 - beatTime / CRASH_S);
+        command.surface = undefined;
       }
-      if (lastOffset <= PULLS_OFF_AT_M) {
-        return [{ carIdx, pace: CRAWL_PACE, surface: TrackLocation.OffTrack }];
-      }
-      return [{ carIdx, pace: Math.max(0, 1 - beatTime / CRASH_S) }];
+      return commands;
     },
   };
 };

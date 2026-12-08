@@ -35,6 +35,21 @@ const PASSING: readonly DemoCarCommand[] = [
   { carIdx: DEMO_CHASER, offset: -45, maxPace: 1, side: 'right' },
 ];
 
+let playerOff: { carIdx: number; commands: readonly DemoCarCommand[] } = {
+  carIdx: -1,
+  commands: PASSING,
+};
+
+const passingWithPlayerOff = (carIdx: number): readonly DemoCarCommand[] => {
+  if (playerOff.carIdx !== carIdx) {
+    playerOff = {
+      carIdx,
+      commands: [...PASSING, { carIdx, surface: TrackLocation.OffTrack }],
+    };
+  }
+  return playerOff.commands;
+};
+
 export const playerOffBeat: DemoBeat = {
   id: 'player-off',
   start: 66,
@@ -42,9 +57,6 @@ export const playerOffBeat: DemoBeat = {
   playerPace: ({ beatTime }) => playerOffPace(beatTime),
   cars: (world, { beatTime }) =>
     beatTime >= OFF_TRACK_FROM_S && beatTime < BACK_ON_TRACK_AT_S
-      ? [
-          ...PASSING,
-          { carIdx: world.playerCarIdx, surface: TrackLocation.OffTrack },
-        ]
+      ? passingWithPlayerOff(world.playerCarIdx)
       : PASSING,
 };

@@ -10,11 +10,12 @@ import {
   isInDemoPitLane,
 } from './demoPitLane';
 import { DEMO_ESCORT_STATIONS } from './demoTraffic';
-import type {
-  DemoBeat,
-  DemoCarCommand,
-  DemoTelemetryPatch,
-  DemoWorld,
+import {
+  NO_DEMO_COMMANDS,
+  type DemoBeat,
+  type DemoCarCommand,
+  type DemoTelemetryPatch,
+  type DemoWorld,
 } from './timeline';
 
 export const DEMO_PIT_STOP_FROM = 200;
@@ -52,8 +53,6 @@ const rpmFor = (speed: number, gear: number): number => {
 const racingSpeedOf = (world: DemoWorld, carIdx: number): number =>
   world.trackLength / world.carEstLapSecs[carIdx];
 
-const NO_COMMANDS: readonly DemoCarCommand[] = [];
-
 export const createPackPitStopBeat = (): DemoBeat => {
   const run = new DemoPitRun({
     boxPct: DEMO_PIT_BOX_PCT,
@@ -63,7 +62,14 @@ export const createPackPitStopBeat = (): DemoBeat => {
     leaveAt: () => DEMO_PACK_LEAVES_BOX_AT,
   });
   const escorts = [...DEMO_ESCORT_STATIONS.keys()];
-  const commands: DemoCarCommand[] = [];
+  const playerCommand: DemoCarCommand = { carIdx: -1 };
+  const escortCommands: DemoCarCommand[] = escorts.map((carIdx) => ({
+    carIdx,
+  }));
+  const commands: readonly DemoCarCommand[] = [
+    playerCommand,
+    ...escortCommands,
+  ];
   let loop = -1;
   let racingSpeed = 1;
   return {
@@ -85,23 +91,17 @@ export const createPackPitStopBeat = (): DemoBeat => {
         trackLength,
         racingSpeed
       );
-      if (!run.active) return NO_COMMANDS;
-      commands.length = 0;
-      commands.push({
-        carIdx: playerCarIdx,
-        surface: run.surface,
-        onPitRoad: run.onPitRoad,
-      });
-      for (const carIdx of escorts) {
-        const pct = world.carLapDistPct[carIdx];
-        const stalled = run.phase === 'stall';
-        commands.push({
-          carIdx,
-          surface: stalled
-            ? TrackLocation.InPitStall
-            : demoPitSurface(pct, trackLength),
-          onPitRoad: stalled || isInDemoPitLane(pct, trackLength),
-        });
+      if (!run.active) return NO_DEMO_COMMANDS;
+      playerCommand.carIdx = playerCarIdx;
+      playerCommand.surface = run.surface;
+      playerCommand.onPitRoad = run.onPitRoad;
+      const stalled = run.phase === 'stall';
+      for (const command of escortCommands) {
+        const pct = world.carLapDistPct[command.carIdx];
+        command.surface = stalled
+          ? TrackLocation.InPitStall
+          : demoPitSurface(pct, trackLength);
+        command.onPitRoad = stalled || isInDemoPitLane(pct, trackLength);
       }
       return commands;
     },
@@ -219,7 +219,7 @@ export const createCarPitStopBeat = ({
           holding = true;
         }
       }
-      if (carIdx < 0) return NO_COMMANDS;
+      if (carIdx < 0) return NO_DEMO_COMMANDS;
       run.step(
         world.carLapDistPct[carIdx],
         context.loopTime,
@@ -229,7 +229,7 @@ export const createCarPitStopBeat = ({
       flagged =
         flags !== 0 && run.phase !== 'rejoining' && run.phase !== 'done';
       if (run.phase === 'done') release();
-      if (!run.active) return NO_COMMANDS;
+      if (!run.active) return NO_DEMO_COMMANDS;
       command.carIdx = carIdx;
       command.speed = run.speed;
       command.surface = run.surface;
