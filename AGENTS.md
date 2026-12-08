@@ -171,7 +171,7 @@ ComponentName/
 
 ### Demo Mode
 
-A widget that needs its own data in Demo Mode wraps its data hook with `demoable` and adds a `widgetDemo.ts` next to it, instead of branching on `isDemoMode`. Everything else comes from the demo world, a main-process data source that feeds the same hooks as a live sim. See [`docs/DEMO_DATA.md`](docs/DEMO_DATA.md).
+Widget components contain no demo code: no `isDemoMode`, no demo branches. Demo is a main-process data source that feeds the same hooks as a live sim, and ESLint enforces this. A widget that needs its own demo data wraps its data hook with `demoable` and adds a `widgetDemo.ts` next to it. A widget that hides itself in some conditions decides with `useWidgetVisibility`, which always shows it in demo. See [`docs/DEMO_DATA.md`](docs/DEMO_DATA.md).
 
 ### Widget Registration
 

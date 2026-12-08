@@ -8,12 +8,8 @@ import {
   WrenchIcon,
   type Icon,
 } from '@phosphor-icons/react';
-import {
-  trackStateSelectors,
-  useDashboard,
-  useSessionVisibility,
-  useTrackStateSelector,
-} from '@irdashies/context';
+import { trackStateSelectors, useTrackStateSelector } from '@irdashies/context';
+import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
 import { useDriverStandings } from '@irdashies/domain/standings/useDriverStandings';
 import type { Standings } from '@irdashies/domain';
 import { getTailwindStyle } from '@irdashies/utils/colors';
@@ -170,9 +166,8 @@ const DriverCard = ({
 };
 
 export const BroadcastEvents = () => {
-  const { isDemoMode } = useDashboard();
   const settings = useBroadcastConfig('broadcastevents');
-  const isSessionVisible = useSessionVisibility(settings?.sessionVisibility);
+  const visible = useWidgetVisibility(settings?.sessionVisibility);
   const excludedCarIdxs = useBroadcastExcludedCarIdxs();
   const groups = useDriverStandings(undefined, {
     showAll: true,
@@ -259,7 +254,7 @@ export const BroadcastEvents = () => {
     push({ ...linked, kind, id });
   }, [sessionFlags, kinds, push, byCarIdx, excludedCarIdxs]);
 
-  if ((!isDemoMode && !isSessionVisible) || !current) return null;
+  if (!visible || !current) return null;
   if (isExcludedEvent(current, excludedCarIdxs)) return null;
 
   return (

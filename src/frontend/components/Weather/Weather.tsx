@@ -3,10 +3,10 @@ import {
   trackStateSelectors,
   useSessionBarSelector,
   useTrackStateSelector,
-  useSessionVisibility,
   useThrottledWeather,
   useActiveSimulator,
 } from '@irdashies/context';
+import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
 import { useTrackTemperature } from './hooks/useTrackTemperature';
 import { WeatherTemp } from './WeatherTemp/WeatherTemp';
 import { WeatherTrackWetness } from './WeatherTrackWetness/WeatherTrackWetness';
@@ -32,7 +32,10 @@ export const Weather = () => {
   const settings = useWeatherSettings();
   const displayUnits = useSessionBarSelector(sessionBarSelectors.displayUnits);
   const isOnTrack = useTrackStateSelector(trackStateSelectors.isOnTrack);
-  const isSessionVisible = useSessionVisibility(settings?.sessionVisibility);
+  const visible = useWidgetVisibility(
+    settings?.sessionVisibility,
+    !settings?.showOnlyWhenOnTrack || !!isOnTrack
+  );
   // LMU simulates no wind: its wind vector is always zero, so the cell could
   // only ever show 0 with the arrow fixed on a headwind.
   const simulatesWind = useActiveSimulator() !== 'lmu';
@@ -183,11 +186,7 @@ export const Weather = () => {
     }
   };
 
-  if (settings?.showOnlyWhenOnTrack && !isOnTrack) {
-    return null;
-  }
-
-  if (!isSessionVisible) return <></>;
+  if (!visible) return null;
 
   return (
     <div

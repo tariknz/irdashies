@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useDashboard, useSessionVisibility } from '@irdashies/context';
+import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
 import { RadarDisplay } from './components/RadarDisplay';
 import { useRadarSettings } from './hooks/useRadarSettings';
 import { useRadarScene } from './hooks/useRadarScene';
@@ -10,8 +10,7 @@ import { isOvalTrack } from '@irdashies/domain/radar/radarProfile';
 
 export const Radar = () => {
   const settings = useRadarSettings();
-  const { isDemoMode } = useDashboard();
-  const sessionVisible = useSessionVisibility(settings.sessionVisibility);
+  const sessionVisible = useWidgetVisibility(settings.sessionVisibility);
   const {
     snapshot,
     frame,
@@ -66,12 +65,12 @@ export const Radar = () => {
 
   const onTrackOk = !settings.showOnlyWhenOnTrack || snapshot.isOnTrack;
   const inPitBox = settings.hideInPitBox && snapshot.focusInPitBox;
-  const visible =
-    isDemoMode ||
-    (sessionVisible &&
-      onTrackOk &&
-      !inPitBox &&
-      (!settings.autoHide || autoVisible));
+  const visible = useWidgetVisibility(
+    settings.sessionVisibility,
+    onTrackOk,
+    !inPitBox,
+    !settings.autoHide || autoVisible
+  );
 
   // Keep painting through the fade-out, then stop.
   const fadeMs = Math.max(0, settings.fadeSeconds * 1000);
@@ -85,7 +84,7 @@ export const Radar = () => {
     return () => clearTimeout(timer);
   }, [visible, fadeMs]);
 
-  if (!isDemoMode && !sessionVisible) return null;
+  if (!sessionVisible) return null;
 
   return (
     <div

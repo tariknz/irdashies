@@ -1,5 +1,5 @@
 import type { FuelLapData } from '@irdashies/types';
-import { useDemoFrame } from '@irdashies/context';
+import { useDemoFrame } from '@irdashies/frontend/widgetDemo/demoFrame';
 import {
   defineWidgetDemo,
   demoValue,
@@ -7,7 +7,7 @@ import {
 import {
   everySeconds,
   steppedDemoFrame,
-} from '@irdashies/utils/steppedDemoFrame';
+} from '@irdashies/frontend/widgetDemo/demoFrame';
 import { useStintLaps } from './hooks/useStintLaps';
 import { getDemoStintLaps } from './stintHistoryDemo';
 

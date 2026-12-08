@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { everySeconds, steppedDemoFrame } from './steppedDemoFrame';
+import { everySeconds, steppedDemoFrame } from './demoFrame';
 
 describe('steppedDemoFrame', () => {
   it('returns the same frame until the step changes', () => {
