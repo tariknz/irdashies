@@ -119,22 +119,12 @@ export const BlindSpotMonitorDisplay = ({
   );
 };
 
-const DEMO_STATE_SIMPLE = {
-  show: true,
-  leftState: CarLeftRight.CarLeft,
-  rightState: CarLeftRight.Cars2Right,
-  leftPercent: 0,
-  rightPercent: 0,
-  disableTransition: true,
-};
-
 export const BlindSpotMonitor = () => {
   const state = useBlindSpotMonitor();
   const settings = useBlindSpotMonitorSettings();
   const { isDemoMode } = useDashboard();
 
   const sessionVisible = useSessionVisibility(settings?.sessionVisibility);
-  const activeState = isDemoMode ? DEMO_STATE_SIMPLE : state;
 
   if (!isDemoMode && !sessionVisible) return <></>;
   if (!isDemoMode && settings?.showOnlyWhenOnTrack && !state.isOnTrack)
@@ -142,12 +132,12 @@ export const BlindSpotMonitor = () => {
 
   return (
     <BlindSpotMonitorDisplay
-      show={activeState.show}
-      leftState={activeState.leftState}
-      rightState={activeState.rightState}
-      leftPercent={activeState.leftPercent}
-      rightPercent={activeState.rightPercent}
-      disableTransition={activeState.disableTransition}
+      show={state.show}
+      leftState={state.leftState}
+      rightState={state.rightState}
+      leftPercent={state.leftPercent}
+      rightPercent={state.rightPercent}
+      disableTransition={state.disableTransition}
       bgOpacity={settings?.background?.opacity}
       width={settings?.width}
       borderSize={settings?.borderSize}

@@ -1,17 +1,14 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
 import type { FuelLapData } from '@irdashies/types';
 import { defaultFuelCalculatorSettings } from '../defaults';
 import { useFuelStore } from '@irdashies/context';
 import { FuelHistory } from './FuelHistory';
 import { demoFuelData } from '../demoData';
+import { WithWidgetDemo } from '@irdashies/frontend/widgetDemo/demoable';
+import fuelDemo from '../widgetDemo';
 import { formatFuel } from '@irdashies/domain/units/fuel';
-
-const dashboard = vi.hoisted(() => ({ isDemoMode: false }));
-vi.mock('@irdashies/context', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@irdashies/context')>()),
-  useDashboard: () => dashboard,
-}));
 
 const lap = (
   lapNumber: number,
@@ -41,8 +38,11 @@ const rows = () =>
         .map((cell) => cell.textContent)
     );
 
+const DemoHost = ({ children }: { children: ReactNode }) => (
+  <WithWidgetDemo demo={fuelDemo}>{children}</WithWidgetDemo>
+);
+
 beforeEach(() => {
-  dashboard.isDemoMode = false;
   useFuelStore.getState().clearAllData();
   useFuelStore.getState().updateSessionInfo(-1);
 });
@@ -238,14 +238,14 @@ describe('FuelHistory table', () => {
   });
 
   it('runs no demo timer while the history is hidden', () => {
-    dashboard.isDemoMode = true;
     const setIntervalSpy = vi.spyOn(globalThis, 'setInterval');
     for (const fuelHistoryType of ['table', 'line'] as const) {
       const view = render(
         <FuelHistory
           fuelUnits="L"
           settings={{ ...settings, fuelHistoryType, showFuelHistory: false }}
-        />
+        />,
+        { wrapper: DemoHost }
       );
       expect(view.container).toBeEmptyDOMElement();
       view.unmount();
@@ -255,8 +255,9 @@ describe('FuelHistory table', () => {
   });
 
   it('labels demo values as a preview and never records them', async () => {
-    dashboard.isDemoMode = true;
-    const view = render(<FuelHistory fuelUnits="L" settings={settings} />);
+    const view = render(<FuelHistory fuelUnits="L" settings={settings} />, {
+      wrapper: DemoHost,
+    });
     expect(screen.getByText('Preview')).toBeInTheDocument();
     expect(rows()).toHaveLength(5);
     expect(rows()[0][1]).toBe(formatFuel(demoFuelData.lastLapUsage, 'L'));

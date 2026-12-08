@@ -20,6 +20,7 @@ import { onDashboardUpdated } from '../../storage/dashboardEvents';
 
 let isDemoMode = false;
 let currentBridge: IrSdkSourceBridge | undefined;
+let isMockSource = false;
 /**
  * The simulator currently feeding telemetry, or undefined while auto-detection
  * is still probing. Published to the renderer so the settings window can name
@@ -29,6 +30,7 @@ let activeSimulator: ActiveSimulator | undefined;
 /** Tail of the serialised rebuild chain. See queueBridgeSetup. */
 let bridgeSetupQueue: Promise<void> = Promise.resolve();
 const onBridgeChangedCallbacks = new Set<(bridge: IrSdkSourceBridge) => void>();
+const onMockSourceChangedCallbacks = new Set<(isMock: boolean) => void>();
 /**
  * Main-process listeners for the running simulator. The overlay windows are
  * told through OverlayManager; this is for the parts of main that have no
@@ -65,6 +67,15 @@ export function getCurrentBridge(): IrSdkSourceBridge | undefined {
 
 export function getIsDemoMode(): boolean {
   return isDemoMode;
+}
+
+export function getIsMockSource(): boolean {
+  return isMockSource;
+}
+
+export function onMockSourceChanged(callback: (isMock: boolean) => void) {
+  onMockSourceChangedCallbacks.add(callback);
+  return () => onMockSourceChangedCallbacks.delete(callback);
 }
 
 export function getActiveSimulator(): ActiveSimulator | undefined {
@@ -297,6 +308,10 @@ async function setupBridge(
       unwatchCurrentConnection();
       currentBridge.stop();
       currentBridge = undefined;
+    }
+    if (isMockSource !== isMock) {
+      isMockSource = isMock;
+      notifyEach(onMockSourceChangedCallbacks, isMock, 'mock source changed');
     }
 
     logger.info(

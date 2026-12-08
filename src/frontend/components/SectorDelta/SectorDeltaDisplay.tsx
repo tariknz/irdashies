@@ -79,8 +79,8 @@ export const SectorDeltaDisplay = ({
   maxSectorsShown,
   alwaysScroll = false,
   data,
-  demo = false,
-}: SectorDeltaProps & { data: SectorDeltaData; demo?: boolean }) => {
+  sample = false,
+}: SectorDeltaProps & { data: SectorDeltaData; sample?: boolean }) => {
   const {
     sectors,
     sectorColors,
@@ -96,7 +96,7 @@ export const SectorDeltaDisplay = ({
   const { refSectorTimes, hasReferenceLap } = useReferenceLapSectorTimes();
 
   const useGhost =
-    !demo && ghostComparison === 'prefer-ghost' && hasReferenceLap;
+    !sample && ghostComparison === 'prefer-ghost' && hasReferenceLap;
 
   const currentSectorStart = sectors[currentSectorIdx]?.SectorStartPct ?? 0;
   const currentSectorEnd = sectors[currentSectorIdx + 1]?.SectorStartPct ?? 1;
@@ -181,7 +181,7 @@ export const SectorDeltaDisplay = ({
           ].join(' ')}
         >
           <span>
-            {isCurrent && !demo ? (
+            {isCurrent && !sample ? (
               <LiveDelta dp={dp} fallback={fallback} />
             ) : (
               fallback

@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useContext, useMemo } from 'react';
 import type { ChannelName } from '@irdashies/types';
+import { WidgetDemoProvider } from './widgetDemo/WidgetDemoProvider';
 
 export type WidgetRatePreset =
   'driverFocused' | 'gapTiming' | 'informational' | 'static';
@@ -102,7 +103,9 @@ export const WidgetRuntimeProvider = ({
   const definition = getWidgetRuntimeDefinition(widgetType);
   return (
     <WidgetRuntimeContext.Provider value={definition}>
-      {children}
+      <WidgetDemoProvider widgetType={widgetType}>
+        {children}
+      </WidgetDemoProvider>
     </WidgetRuntimeContext.Provider>
   );
 };

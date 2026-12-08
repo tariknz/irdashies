@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { TrophyIcon } from '@phosphor-icons/react';
 import type { LapTraceConfig } from '@irdashies/types';
 import {
@@ -8,7 +8,6 @@ import {
 } from '@irdashies/types';
 import {
   trackStateSelectors,
-  useDashboard,
   useDrivingState,
   useLapTraceInvalidReason,
   useLapTraceRecordingPercent,
@@ -18,12 +17,12 @@ import {
 } from '@irdashies/context';
 import { formatTime } from '@irdashies/utils/time';
 import { resolveSpeedUnit, speedFromMs } from '@irdashies/utils/units';
-import { makeSyntheticLapTrace } from './fixtures/syntheticLap';
 import {
   BRAKE_CUE_MIN_PEAK_DEFAULT,
   selectBrakeCuePoints,
 } from '../../domain/lapTrace/brakeCuePoints';
 import { LapTracePlot } from './LapTracePlot';
+import { useReferenceLap } from './hooks/useReferenceLap';
 import { BrakeCue } from './components/BrakeCue';
 import { isBrakeCueHorizontal } from './components/BrakeCueBars';
 import { LapTraceLayout } from './components/LapTraceLayout';
@@ -118,7 +117,6 @@ const PendingSessionBest = () => {
 export const LapTrace = (props: LapTraceProps) => {
   const settings = useLapTraceSettings();
   const config = { ...settings, ...props };
-  const { isDemoMode } = useDashboard();
 
   // Which elements show, and where, comes from the layout tree. Configs saved
   // before the layout editor got theirs from the dashboard-load migration.
@@ -138,32 +136,11 @@ export const LapTrace = (props: LapTraceProps) => {
   const { isDriving } = useDrivingState();
   const isSessionVisible = useSessionVisibility(config.sessionVisibility);
 
-  const referenceLap = useLapTraceStore((s) => s.referenceLap);
+  const referenceLap = useReferenceLap();
   const referenceLabel =
     referenceLap?.source.kind === 'session' && referenceLap.source.driver
       ? `${referenceLap.source.label} · ${referenceLap.source.driver}`
       : referenceLap?.source.label;
-
-  useEffect(() => {
-    if (!isDemoMode) return;
-    const seed = () => {
-      const state = useLapTraceStore.getState();
-      if (state.referenceLap) return;
-      state.showDemoReference(
-        makeSyntheticLapTrace({
-          trackLengthM: state.trackLengthM > 0 ? state.trackLengthM : 5220,
-          trackId: state.trackId ?? 465,
-          carPath: state.carPath || 'bmwm4gt4',
-        })
-      );
-    };
-    seed();
-    const timer = setInterval(seed, 400);
-    return () => {
-      clearInterval(timer);
-      useLapTraceStore.getState().hideDemoReference();
-    };
-  }, [isDemoMode]);
 
   const referenceError = useLapTraceStore((s) => s.referenceError);
   const trackLengthM = useLapTraceStore((s) => s.trackLengthM);

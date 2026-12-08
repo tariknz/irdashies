@@ -5,6 +5,7 @@ import {
 } from '@irdashies/context';
 import type { TrackStateSnapshot } from '@irdashies/types';
 import type { DamageSnapshot } from '../logic';
+import { demoable } from '@irdashies/frontend/widgetDemo/demoable';
 
 const selectEngineWarnings = (snapshot: TrackStateSnapshot) =>
   snapshot.engineWarnings;
@@ -12,7 +13,7 @@ const selectEngineWarnings = (snapshot: TrackStateSnapshot) =>
 const positive = (value: number | undefined) =>
   value !== undefined && value > 0 ? value : undefined;
 
-export const useDamage = (): DamageSnapshot => {
+const useLiveDamage = (): DamageSnapshot => {
   const car = useCarConditionSnapshot();
   const engineWarnings = useTrackStateSelector(selectEngineWarnings);
   return useMemo(
@@ -39,3 +40,5 @@ export const useDamage = (): DamageSnapshot => {
     [car, engineWarnings]
   );
 };
+
+export const useDamage = demoable(useLiveDamage);
