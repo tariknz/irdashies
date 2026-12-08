@@ -244,6 +244,8 @@ describe('generateMockData', () => {
     bridge.stop();
     expect(metrics.markStart).toHaveBeenCalledWith('mockRaceOrder');
     expect(metrics.markEnd).toHaveBeenCalledWith('mockRaceOrder');
+    expect(metrics.markStart).toHaveBeenCalledWith('mockMotion');
+    expect(metrics.markEnd).toHaveBeenCalledWith('mockMotion');
     expect(metrics.markEnd).toHaveBeenCalledTimes(
       metrics.markStart.mock.calls.length
     );

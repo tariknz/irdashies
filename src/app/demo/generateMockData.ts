@@ -12,9 +12,9 @@ import { demoSpotter } from './demoSpotter';
 import {
   applyDemoSession,
   createActiveDemoBeats,
+  createDemoTelemetryPatcher,
   demoPlayerPace,
   demoPlayerRefuel,
-  patchDemoTelemetry,
   type DemoTimeline,
 } from './timeline';
 
@@ -346,6 +346,7 @@ export function generateMockData(
   const carCount = carLapDistPcts.length;
   const raceOrder = carLapDistPcts.map((_, idx) => idx);
   const activeDemoBeatsOf = createActiveDemoBeats();
+  const patchTelemetry = createDemoTelemetryPatcher();
   const raceGroup = new Uint8Array(carCount);
   const raceKey = new Float64Array(carCount);
   const classCounts = new Map<number, number>();
@@ -482,6 +483,7 @@ export function generateMockData(
       const FUEL_PER_LAP = 2.2;
 
       const elapsed = mockState.sessionTime + MOCK_TICK_SEC - scenarioStartTime;
+      metrics?.markStart('mockMotion');
       const activeBeats = activeDemoBeatsOf(timeline, elapsed);
       const playerPace = demoPlayerPace(activeBeats);
       const playerPctBefore = mockState.lapDistPct;
@@ -525,6 +527,7 @@ export function generateMockData(
       mockState.sessionTime += MOCK_TICK_SEC;
 
       motion.step(activeBeats, playerPctBefore, playerStep, MOCK_TICK_SEC);
+      metrics?.markEnd('mockMotion');
       carLapDistPcts[playerCarIdx] = mockState.lapDistPct;
       carLapCompleted[playerCarIdx] = mockState.lapCompleted;
       for (let i = 0; i < carLapDistPcts.length; i++) {
@@ -759,7 +762,7 @@ export function generateMockData(
       } as unknown as Telemetry;
       prevTelemetry = t;
       metrics?.markStart('mockScenario');
-      t = patchDemoTelemetry(activeBeats, t);
+      t = patchTelemetry(activeBeats, t);
       metrics?.markEnd('mockScenario');
     }
 

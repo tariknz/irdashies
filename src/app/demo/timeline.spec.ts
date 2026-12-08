@@ -5,6 +5,7 @@ import {
   applyDemoSession,
   applyDemoTelemetry,
   createActiveDemoBeats,
+  createDemoTelemetryPatcher,
   defineDemoTimeline,
   type DemoBeat,
 } from './timeline';
@@ -121,6 +122,45 @@ describe('createActiveDemoBeats', () => {
     expect(activeAt(timeline, 35).map((active) => active.beat.id)).toEqual([
       'b',
     ]);
+  });
+});
+
+describe('createDemoTelemetryPatcher', () => {
+  const timeline = defineDemoTimeline(60, [
+    {
+      ...beat('wind', 0, 30),
+      telemetry: (current) => ({
+        WindVel: [9],
+        Speed: [(current.Speed.value[0] ?? 0) + 1],
+      }),
+    },
+  ]);
+  const values = (frame: Telemetry) => ({
+    WindVel: frame.WindVel.value[0],
+    Speed: frame.Speed.value[0],
+  });
+
+  it('patches the fresh frame as applyDemoTelemetry would', () => {
+    const patch = createDemoTelemetryPatcher();
+    const base = frame({ WindVel: 2, Speed: 40 });
+    const expected = applyDemoTelemetry(timeline, { ...base }, 5);
+    const fresh = { ...base };
+    expect(patch(activeDemoBeats(timeline, 5), fresh)).toBe(fresh);
+    expect(values(fresh)).toEqual(values(expected));
+    expect(base.WindVel.value).toEqual([2]);
+  });
+
+  it("puts back the base values once the beat ends, keeping the base's own updates", () => {
+    const patch = createDemoTelemetryPatcher();
+    const first = patch(activeDemoBeats(timeline, 5), {
+      ...frame({ WindVel: 2, Speed: 40 }),
+    });
+    const next = patch(activeDemoBeats(timeline, 35), {
+      ...first,
+      Speed: frame({ Speed: 41 }).Speed,
+    });
+    expect(values(next)).toEqual({ WindVel: 2, Speed: 41 });
+    expect(values(first)).toEqual({ WindVel: 9, Speed: 41 });
   });
 });
 
