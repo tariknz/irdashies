@@ -1,5 +1,6 @@
 import { exposeWindowVisibilityBridge } from './app/bridge/windowVisibilityRendererBridge';
 import { exposeStorageStatusBridge } from './app/bridge/storageStatusRendererBridge';
+import { exposeNativeModuleStatusBridge } from './app/bridge/nativeModuleStatusRendererBridge';
 // See the Electron documentation for details on how to use preload scripts:
 // https://www.electronjs.org/docs/latest/tutorial/process-model#preload-scripts
 import { exposeBridge } from './app/bridge/rendererExposeBridge';
@@ -14,6 +15,7 @@ exposeInMainWorld();
 exposeChannelBridge();
 exposeWidgetPreviewBridge();
 exposeStorageStatusBridge();
+exposeNativeModuleStatusBridge();
 exposeWindowVisibilityBridge();
 
 // Local-only feature bridges (git-excluded src/local/). Empty glob => no-op.

@@ -1,4 +1,5 @@
 import { StorageStatusNotice } from './StorageStatus/StorageStatusNotice';
+import { NativeModuleStatusNotice } from './NativeModuleStatus/NativeModuleStatusNotice';
 import logo from '../../assets/icons/logo.svg';
 import { useEffect, useRef, useState } from 'react';
 import { LockIcon, PresentationChartIcon } from '@phosphor-icons/react';
@@ -292,6 +293,7 @@ const SettingsLayoutContent = () => {
         </header>
         <AppUpdateNotice />
         <StorageStatusNotice />
+        <NativeModuleStatusNotice />
         <div className="flex min-h-0 flex-1">
           <SettingsMenu
             appTo={lastApp.current}

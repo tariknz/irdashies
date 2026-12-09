@@ -1,4 +1,5 @@
 import { setupStorageStatusBridge } from './app/bridge/storageStatusBridge';
+import { setupNativeModuleStatusBridge } from './app/bridge/nativeModuleStatusBridge';
 import { setupWidgetPreviewBridge } from './app/bridge/widgetPreviewBridge';
 import { setupWindowVisibilityBridge } from './app/bridge/windowVisibilityBridge';
 import { app, autoUpdater, BrowserWindow, ipcMain } from 'electron';
@@ -537,6 +538,7 @@ void app.whenReady().then(async () => {
 
   setupLogBridge();
   setupStorageStatusBridge();
+  setupNativeModuleStatusBridge();
   setupWindowVisibilityBridge();
   const disposeWidgetPreviews = setupWidgetPreviewBridge(
     runtimePerfMetrics,

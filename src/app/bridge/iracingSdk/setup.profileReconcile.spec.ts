@@ -6,6 +6,15 @@ import logger from '../../logger';
 const ipcMain = vi.hoisted(() => ({ on: vi.fn(), handle: vi.fn() }));
 vi.mock('electron', () => ({ ipcMain }));
 
+vi.mock('node:child_process', () => ({
+  execFile: (
+    _file: string,
+    _args: string[],
+    _options: unknown,
+    cb: (error: Error | null, stdout: string) => void
+  ) => cb(new Error('no registry'), ''),
+}));
+
 vi.mock('../../logger', () => ({
   default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
@@ -85,6 +94,14 @@ describe('simulator selection across profiles', () => {
   });
 
   it('logs the underlying bridge loader exception before rethrowing it', async () => {
+    const failure = new Error('Bridge module threw while loading');
+    registry.failure = failure;
+    const { iRacingSDKSetup } = await import('./setup');
+    await expect(iRacingSDKSetup(overlayManager)).rejects.toBe(failure);
+    expect(logger.error).toHaveBeenCalledWith('Failed to load bridge', failure);
+  });
+
+  it('reports a native module that fails to load as a module problem, not a bridge failure', async () => {
     const failure = Object.assign(
       new Error('Native module dependency not found'),
       {
@@ -93,8 +110,23 @@ describe('simulator selection across profiles', () => {
     );
     registry.failure = failure;
     const { iRacingSDKSetup } = await import('./setup');
+    const { getNativeModuleStatus } = await import('./nativeModuleStatus');
     await expect(iRacingSDKSetup(overlayManager)).rejects.toBe(failure);
-    expect(logger.error).toHaveBeenCalledWith('Failed to load bridge', failure);
+    expect(logger.error).toHaveBeenCalledWith(
+      '[nativeModule] Could not load the iracing telemetry module',
+      {
+        module: undefined,
+        smartAppControl: 'unknown',
+        reason: 'Native module dependency not found',
+      }
+    );
+    expect(logger.error).not.toHaveBeenCalledWith(
+      'Failed to load bridge',
+      failure
+    );
+    expect(getNativeModuleStatus()).toEqual({
+      problems: { iracing: 'failed' },
+    });
   });
 
   it('selects the LMU tape on macOS despite an iRacing profile preference', async () => {

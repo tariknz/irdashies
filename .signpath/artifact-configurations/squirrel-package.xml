@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Sign the app and Squirrel-generated launcher together, after make.
+  Sign the app, its native modules and the Squirrel-generated launcher
+  together, after make.
 
   squirrel-package.zip is the full .nupkg with a fixed ZIP filename. GitHub
   wraps it in another ZIP, so both archive levels are represented here.
@@ -16,6 +17,12 @@
         <authenticode-sign />
       </pe-file>
       <pe-file path="lib/net45/irdashies_ExecutionStub.exe" min-matches="1" max-matches="1">
+        <authenticode-sign />
+      </pe-file>
+      <pe-file path="lib/net45/resources/app.asar.unpacked/.vite/build/Release/*.node" min-matches="2" max-matches="unbounded">
+        <authenticode-sign />
+      </pe-file>
+      <pe-file path="lib/net45/resources/lmu_replay.exe" min-matches="0" max-matches="1">
         <authenticode-sign />
       </pe-file>
     </zip-file>

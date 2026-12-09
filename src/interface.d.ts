@@ -24,6 +24,7 @@ declare global {
     };
     widgetPreviewBridge?: import('./types/widgetPreview').WidgetPreviewBridge;
     storageStatusBridge?: import('./types/storageStatus').StorageStatusBridge;
+    nativeModuleStatusBridge?: import('./types/nativeModuleStatus').NativeModuleStatusBridge;
     channelBridge: ChannelBridge;
     windowVisibilityBridge?: import('./types/windowVisibility').WindowVisibilityBridge;
     irsdkBridge: IrSdkBridge;

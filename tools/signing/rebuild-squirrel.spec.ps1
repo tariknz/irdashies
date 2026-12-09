@@ -75,6 +75,48 @@ try {
     }
     Write-Output 'PASS: manifest refresh uses the final package without changing it.'
 
+    $contents = Join-Path $workspace 'signed-contents'
+    $addonDirectory = Join-Path $contents $NativeAddonDirectory
+    New-Item -ItemType Directory -Path $addonDirectory -Force | Out-Null
+    foreach ($relative in $RequiredSignedFiles | Where-Object { $_ -ne "$NativeAddonDirectory/lmu_node.node" }) {
+        [System.IO.File]::WriteAllText((Join-Path $contents $relative), 'fixture')
+    }
+    $missing = $null
+    try { Get-SignedPackageFiles -ExtractDirectory $contents | Out-Null } catch { $missing = $_.Exception.Message }
+    if ($missing -notlike '*missing*lmu_node.node*') {
+        throw "A package without lmu_node.node was not rejected: $missing"
+    }
+    [System.IO.File]::WriteAllText((Join-Path $addonDirectory 'lmu_node.node'), 'fixture')
+    [System.IO.File]::WriteAllText((Join-Path $addonDirectory 'irsdk_tape_node.node'), 'fixture')
+    [System.IO.File]::WriteAllText((Join-Path $contents $LmuRecorderPath), 'fixture')
+    $expectedFiles = @($RequiredSignedFiles) + @(
+        "$NativeAddonDirectory/irsdk_tape_node.node",
+        $LmuRecorderPath
+    )
+    $signedFiles = Get-SignedPackageFiles -ExtractDirectory $contents
+    if (Compare-Object ($signedFiles | Sort-Object) ($expectedFiles | Sort-Object)) {
+        throw "Signed file list is incorrect: $($signedFiles -join ', ')"
+    }
+    Write-Output 'PASS: every native addon and the LMU recorder are checked for a signature.'
+
+    if ($IsWindows) {
+        $signedSample = (Resolve-Path -LiteralPath 'node_modules/electron/dist/d3dcompiler_47.dll').Path
+        if ((Get-AuthenticodeSignature -LiteralPath $signedSample).Status -ne 'Valid') {
+            throw 'The signed sample binary is not validly signed.'
+        }
+        foreach ($relative in $expectedFiles) {
+            Copy-Item -LiteralPath $signedSample -Destination (Join-Path $contents $relative) -Force
+        }
+        Assert-SignedPackageContents -ExtractDirectory $contents | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $addonDirectory 'irsdk_tape_node.node'), 'unsigned')
+        $unsigned = $null
+        try { Assert-SignedPackageContents -ExtractDirectory $contents | Out-Null } catch { $unsigned = $_.Exception.Message }
+        if ($unsigned -notlike '*irsdk_tape_node.node*') {
+            throw "An unsigned native addon was not rejected: $unsigned"
+        }
+        Write-Output 'PASS: an unsigned native addon fails signature verification.'
+    }
+
     if ($IsWindows) {
         $installerRoot = node -p "require('node:path').dirname(require.resolve('electron-winstaller/package.json'))"
         if ($LASTEXITCODE -ne 0) { throw 'Could not locate electron-winstaller.' }

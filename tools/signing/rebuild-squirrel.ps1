@@ -55,6 +55,49 @@ function Invoke-SquirrelInstallerRebuild {
     }
 }
 
+$NativeAddonDirectory = 'lib/net45/resources/app.asar.unpacked/.vite/build/Release'
+$LmuRecorderPath = 'lib/net45/resources/lmu_replay.exe'
+$RequiredSignedFiles = @(
+    'lib/net45/irdashies.exe',
+    'lib/net45/irdashies_ExecutionStub.exe',
+    "$NativeAddonDirectory/irsdk_node.node",
+    "$NativeAddonDirectory/lmu_node.node"
+)
+
+function Get-SignedPackageFiles {
+    param([Parameter(Mandatory)] [string] $ExtractDirectory)
+
+    $files = [System.Collections.Generic.List[string]]::new()
+    foreach ($relative in $RequiredSignedFiles) {
+        if (-not (Test-Path -LiteralPath (Join-Path $ExtractDirectory $relative) -PathType Leaf)) {
+            throw "Squirrel package is missing $relative."
+        }
+        $files.Add($relative)
+    }
+    $addons = Get-ChildItem -LiteralPath (Join-Path $ExtractDirectory $NativeAddonDirectory) `
+        -Filter '*.node' -File
+    foreach ($addon in $addons) {
+        $relative = "$NativeAddonDirectory/$($addon.Name)"
+        if (-not $files.Contains($relative)) { $files.Add($relative) }
+    }
+    if (Test-Path -LiteralPath (Join-Path $ExtractDirectory $LmuRecorderPath) -PathType Leaf) {
+        $files.Add($LmuRecorderPath)
+    }
+    return , $files.ToArray()
+}
+
+function Assert-SignedPackageContents {
+    param([Parameter(Mandatory)] [string] $ExtractDirectory)
+
+    foreach ($relative in (Get-SignedPackageFiles -ExtractDirectory $ExtractDirectory)) {
+        $signature = Get-AuthenticodeSignature -LiteralPath (Join-Path $ExtractDirectory $relative)
+        if ($signature.Status -ne 'Valid') {
+            throw "Squirrel package contains $relative with signature status $($signature.Status)."
+        }
+        Write-Output "Verified signed $relative."
+    }
+}
+
 # Dot-sourcing exposes the manifest helper for the fixture checks.
 if ($MyInvocation.InvocationName -eq '.') { return }
 
@@ -85,17 +128,7 @@ try {
 
     $extractDirectory = Join-Path $workspace 'verify'
     [System.IO.Compression.ZipFile]::ExtractToDirectory($packagePath, $extractDirectory)
-    foreach ($name in @('irdashies.exe', 'irdashies_ExecutionStub.exe')) {
-        $executable = Join-Path $extractDirectory "lib/net45/$name"
-        if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) {
-            throw "Squirrel package is missing $name."
-        }
-        $signature = Get-AuthenticodeSignature -LiteralPath $executable
-        if ($signature.Status -ne 'Valid') {
-            throw "Squirrel package contains $name with signature status $($signature.Status)."
-        }
-        Write-Output "Verified signed $name in $($packages[0].Name)."
-    }
+    Assert-SignedPackageContents -ExtractDirectory $extractDirectory
 
     Invoke-SquirrelInstallerRebuild -PackagePath $packagePath `
         -ReleaseDirectory $releaseDirectory -SquirrelPath $squirrel `

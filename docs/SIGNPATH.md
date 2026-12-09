@@ -1,8 +1,9 @@
 # Code Signing with SignPath
 
 irDashies uses the [SignPath Foundation](https://signpath.org/) OSS program to
-Authenticode-sign three Windows executables: the Electron application, Squirrel's
-generated launcher, and the final installer. Signing identifies the publisher;
+Authenticode-sign the Windows binaries it ships: the Electron application,
+Squirrel's generated launcher, the native telemetry addons, the LMU recorder,
+and the final installer. Signing identifies the publisher;
 it does not guarantee that antivirus software will accept a release.
 
 ## How it works
@@ -12,10 +13,13 @@ The [release workflow](../.github/workflows/ci.yml) uses two SignPath requests:
 1. Forge packages the app and makes the Squirrel artifacts, saving its make
    manifest. This generates `irdashies_ExecutionStub.exe` inside the full `.nupkg`.
 2. CI copies that full package to `squirrel-package.zip` and uploads it. SignPath
-   signs both `lib/net45/irdashies.exe` and
-   `lib/net45/irdashies_ExecutionStub.exe` inside the package in one request.
-3. [rebuild-squirrel.ps1](../tools/signing/rebuild-squirrel.ps1) verifies both
-   signatures, restores the `.nupkg` filename, and writes a new `RELEASES` entry
+   signs `lib/net45/irdashies.exe`, `lib/net45/irdashies_ExecutionStub.exe`,
+   every `*.node` addon under
+   `lib/net45/resources/app.asar.unpacked/.vite/build/Release/` and
+   `lib/net45/resources/lmu_replay.exe` inside the package in one request.
+3. [rebuild-squirrel.ps1](../tools/signing/rebuild-squirrel.ps1) verifies every
+   one of those signatures (and that `irsdk_node.node` and `lmu_node.node` are
+   present), restores the `.nupkg` filename, and writes a new `RELEASES` entry
    using the signed package's SHA1 and byte count.
 4. Squirrel rebuilds `Setup.exe` from that signed **full** package and manifest.
    Full packages skip Squirrel's package transformation, so the signed launcher
@@ -27,6 +31,16 @@ The final artifacts retain the paths recorded by Forge. Fresh installs receive
 the same signed package as auto-updates. The pipeline currently produces a
 single full package; the rebuild script rejects delta packages rather than
 publishing a delta derived from different bytes.
+
+### Why the native modules need signing
+
+The `.node` addons and `lmu_replay.exe` are compiled for every release, so
+Windows has no reputation for their hashes. Unlike Electron's own DLLs, which
+are byte-identical across many apps, an unsigned addon is refused by Smart App
+Control and by application control policies: loading fails with
+`ERR_DLOPEN_FAILED` ("An Application Control policy has blocked this file", or
+`error: 4551`) and irDashies cannot read the simulator. A trusted Authenticode
+signature lets them load.
 
 ### Why the launcher needs signing
 

@@ -8,6 +8,7 @@ import type { OverlayManager } from '../../overlayManager';
 import logger from '../../logger';
 import type { SessionLifecycle } from '../../sessionLifecycle';
 import type { ChannelBus } from '../channelBridge';
+import { reportNativeModuleError } from './nativeModuleStatus';
 import { getSimDefinitions } from './sims/registry';
 import { selectDetectedSimulator } from './simSelection';
 import type { SimDefinition, SimProbe } from './sims/types';
@@ -69,10 +70,12 @@ export async function publishAutoDetectedSdkEvents(
           try {
             return { id: definition.id, probe: await definition.createProbe() };
           } catch (error) {
-            logger.error(
-              `[autoDetectSdkBridge] Failed to create ${definition.id} probe`,
-              error
-            );
+            if (!(await reportNativeModuleError(definition.id, error))) {
+              logger.error(
+                `[autoDetectSdkBridge] Failed to create ${definition.id} probe`,
+                error
+              );
+            }
             return undefined;
           }
         })

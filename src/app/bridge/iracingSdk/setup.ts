@@ -10,6 +10,10 @@ import type { ChannelBus } from '../channelBridge';
 import type { ActiveSimulator } from '@irdashies/types';
 import { getAvailableSimulators, getSimDefinition } from './sims/registry';
 import {
+  reportNativeModuleError,
+  wasNativeModuleErrorReported,
+} from './nativeModuleStatus';
+import {
   getSimulatorOverride,
   resolveSimulatorPreference,
   resolveWithoutProbing,
@@ -350,7 +354,9 @@ async function setupBridge(
       onBridgeChangedCallbacks.forEach((cb) => cb(bridge));
     }
   } catch (err) {
-    logger.error('Failed to load bridge', err);
+    if (!wasNativeModuleErrorReported(err)) {
+      logger.error('Failed to load bridge', err);
+    }
     throw err;
   }
 }
@@ -362,5 +368,10 @@ async function loadSimBridge(simulator: ActiveSimulator) {
       `No telemetry source for simulator '${simulator}' in this build`
     );
   }
-  return definition.loadBridge();
+  try {
+    return await definition.loadBridge();
+  } catch (error) {
+    await reportNativeModuleError(simulator, error);
+    throw error;
+  }
 }

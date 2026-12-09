@@ -97,6 +97,44 @@ describe('publishAutoDetectedSdkEvents', () => {
     ]);
   });
 
+  it('reports a blocked native module and keeps detecting the other simulators', async () => {
+    const iracing = fakeSim('iracing', 100);
+    const lmu = fakeSim('lmu', 90);
+    lmu.probe.active = true;
+    const blocked = Object.assign(
+      new Error('An Application Control policy has blocked this file.'),
+      { code: 'ERR_DLOPEN_FAILED' }
+    );
+    iracing.definition.createProbe = () => Promise.reject(blocked);
+    vi.doMock('./sims/registry', () => ({
+      getSimDefinitions: () => [iracing.definition, lmu.definition],
+    }));
+
+    const { publishAutoDetectedSdkEvents } =
+      await import('./autoDetectSdkBridge');
+    const { getNativeModuleStatus } = await import('./nativeModuleStatus');
+    const { default: logger } = await import('../../logger');
+    await publishAutoDetectedSdkEvents(overlayManager);
+
+    await vi.waitFor(() =>
+      expect(setup.setActiveSimulator).toHaveBeenCalledWith(
+        overlayManager,
+        'lmu'
+      )
+    );
+    expect(logger.warn).toHaveBeenCalledWith(
+      '[nativeModule] Windows Application Control blocked the iracing telemetry module',
+      expect.objectContaining({ smartAppControl: expect.any(String) })
+    );
+    expect(logger.error).not.toHaveBeenCalledWith(
+      '[autoDetectSdkBridge] Failed to create iracing probe',
+      blocked
+    );
+    expect(getNativeModuleStatus()).toEqual({
+      problems: { iracing: 'blocked' },
+    });
+  });
+
   it('switches to another simulator once the active one stops running', async () => {
     const iracing = fakeSim('iracing', 100);
     const lmu = fakeSim('lmu', 90);
