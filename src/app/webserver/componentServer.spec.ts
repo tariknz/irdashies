@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { GeneralSettingsType } from '@irdashies/types';
+import type { GeneralSettingsType, IrSdkSourceBridge } from '@irdashies/types';
 
 const listen = vi.fn();
 const createServer = vi.fn();
@@ -21,11 +21,22 @@ vi.mock('../logger', () => ({
 const bridgeProxyState: { currentDashboard: unknown } = {
   currentDashboard: null,
 };
+const createBridgeProxy = vi.fn();
 vi.mock('./bridgeProxy', () => ({
   get currentDashboard() {
     return bridgeProxyState.currentDashboard;
   },
-  createBridgeProxy: vi.fn(),
+  createBridgeProxy: (...args: unknown[]) => createBridgeProxy(...args),
+}));
+
+const bridgeChanged = vi.hoisted(() => ({
+  callbacks: [] as ((bridge: unknown) => void)[],
+}));
+vi.mock('../bridge/iracingSdk/setup', () => ({
+  onBridgeChanged: (callback: (bridge: unknown) => void) => {
+    bridgeChanged.callbacks.push(callback);
+    return () => undefined;
+  },
 }));
 
 const getDashboard = vi.fn();
@@ -93,8 +104,12 @@ async function request(path: string): Promise<FakeResponse> {
   return res;
 }
 
-async function startWith(generalSettings: GeneralSettingsType | undefined) {
+async function startWith(
+  generalSettings: GeneralSettingsType | undefined,
+  irsdkBridge?: IrSdkSourceBridge
+) {
   vi.resetModules();
+  bridgeChanged.callbacks = [];
   // Injected by the Vite/Forge build at compile time; absent under vitest.
   vi.stubGlobal('MAIN_WINDOW_VITE_NAME', 'main_window');
   listen.mockClear();
@@ -103,8 +118,49 @@ async function startWith(generalSettings: GeneralSettingsType | undefined) {
   getDashboard.mockReturnValue({ widgets: [], generalSettings });
 
   const { startComponentServer } = await import('./componentServer');
-  await startComponentServer();
+  await startComponentServer(irsdkBridge);
 }
+
+const fakeBridge = (name: string) => ({ name }) as unknown as IrSdkSourceBridge;
+const changeBridge = (bridge: IrSdkSourceBridge) =>
+  bridgeChanged.callbacks.forEach((callback) => callback(bridge));
+
+describe('startComponentServer browser bridge', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    createBridgeProxy.mockImplementation(() => ({
+      resubscribeToBridge: resubscribe,
+    }));
+  });
+  const resubscribe = vi.fn();
+
+  it('serves browser overlays from the startup bridge and follows later bridges', async () => {
+    const first = fakeBridge('first');
+    const second = fakeBridge('second');
+    await startWith(undefined, first);
+    expect(createBridgeProxy).toHaveBeenCalledOnce();
+    expect(createBridgeProxy.mock.calls[0][1]).toBe(first);
+
+    changeBridge(second);
+    expect(createBridgeProxy).toHaveBeenCalledOnce();
+    expect(resubscribe).toHaveBeenCalledExactlyOnceWith(second);
+  });
+
+  it('starts serving browser overlays once a bridge exists after a failed startup', async () => {
+    await startWith(undefined);
+    expect(createBridgeProxy).not.toHaveBeenCalled();
+
+    const recovered = fakeBridge('recovered');
+    changeBridge(recovered);
+    expect(createBridgeProxy).toHaveBeenCalledOnce();
+    expect(createBridgeProxy.mock.calls[0][1]).toBe(recovered);
+
+    const next = fakeBridge('next');
+    changeBridge(next);
+    expect(createBridgeProxy).toHaveBeenCalledOnce();
+    expect(resubscribe).toHaveBeenCalledExactlyOnceWith(next);
+  });
+});
 
 describe('startComponentServer web server flag', () => {
   beforeEach(() => vi.clearAllMocks());

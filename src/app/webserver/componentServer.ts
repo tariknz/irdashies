@@ -533,24 +533,33 @@ export async function startComponentServer(
     res.end('Not Found');
   });
 
-  if (irsdkBridge) {
-    try {
-      const { createBridgeProxy } = await import('./bridgeProxy');
-      const { resubscribeToBridge } = createBridgeProxy(
+  try {
+    const { createBridgeProxy } = await import('./bridgeProxy');
+    const { onBridgeChanged } = await import('../bridge/iracingSdk/setup');
+    let resubscribeToBridge: ((bridge: IrSdkSourceBridge) => void) | undefined;
+    const attachBridge = (bridge: IrSdkSourceBridge) => {
+      if (resubscribeToBridge) {
+        resubscribeToBridge(bridge);
+        return;
+      }
+      resubscribeToBridge = createBridgeProxy(
         httpServer,
-        irsdkBridge,
+        bridge,
         dashboardBridge,
         channelBus,
         pitLaneBridge
-      );
-
-      const { onBridgeChanged } = await import('../bridge/iracingSdk/setup');
-      onBridgeChanged((newBridge) => {
-        resubscribeToBridge(newBridge);
-      });
-    } catch (err) {
-      logger.warn('Failed to initialize WebSocket bridge:', err);
-    }
+      ).resubscribeToBridge;
+    };
+    if (irsdkBridge) attachBridge(irsdkBridge);
+    onBridgeChanged((newBridge) => {
+      try {
+        attachBridge(newBridge);
+      } catch (err) {
+        logger.warn('Failed to initialize WebSocket bridge:', err);
+      }
+    });
+  } catch (err) {
+    logger.warn('Failed to initialize WebSocket bridge:', err);
   }
   httpServer.on('error', (error: NodeJS.ErrnoException) => {
     logger.error('Server error:', error);
