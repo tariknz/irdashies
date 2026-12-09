@@ -122,7 +122,6 @@ const SAVE_MIN_COVERAGE_GAIN = 0.02;
 const MAX_INTERPOLATION_M = 20;
 const MAX_INTERPOLATION_GAP_S = 0.5;
 const PIT_EXIT_SKIP_M = 800;
-const PIT_EXIT_BACKWARD_M = 50;
 const IN_PIT_LANE = -1;
 const INTERPOLATED_WEIGHT = 0.5;
 
@@ -545,6 +544,7 @@ export class LmuTrackWidthProfile {
   private readonly previousHalfWidth = new Float64Array(MAX_CARS);
   private readonly previousScoringTime = new Float64Array(MAX_CARS);
   private readonly pitExitPct = new Float64Array(MAX_CARS).fill(Number.NaN);
+  private readonly pitExitTravelledM = new Float64Array(MAX_CARS);
   private pitTraffic = 0;
   private interpolated = 0;
   private readonly asymmetryBuckets = new Uint32Array(
@@ -654,6 +654,7 @@ export class LmuTrackWidthProfile {
     this.carsWithEdge.fill(0);
     this.previousSide.fill(0);
     this.pitExitPct.fill(Number.NaN);
+    this.pitExitTravelledM.fill(0);
     this.pitTraffic = 0;
     this.interpolated = 0;
     this.asymmetry = 0;
@@ -880,19 +881,16 @@ export class LmuTrackWidthProfile {
   }
 
   private leavingPitLane(carIdx: number, pct: number): boolean {
-    const exitPct = this.pitExitPct[carIdx];
-    if (Number.isNaN(exitPct)) return false;
-    if (exitPct === IN_PIT_LANE) {
-      this.pitExitPct[carIdx] = pct;
+    const lastPct = this.pitExitPct[carIdx];
+    if (Number.isNaN(lastPct)) return false;
+    this.pitExitPct[carIdx] = pct;
+    if (lastPct === IN_PIT_LANE) {
+      this.pitExitTravelledM[carIdx] = 0;
       return true;
     }
-    const travelledM = wrap01(pct - exitPct) * this.lapDistM;
-    if (
-      travelledM < PIT_EXIT_SKIP_M ||
-      travelledM > this.lapDistM - PIT_EXIT_BACKWARD_M
-    ) {
-      return true;
-    }
+    const stepM = (wrap01(pct - lastPct + 0.5) - 0.5) * this.lapDistM;
+    this.pitExitTravelledM[carIdx] += stepM;
+    if (this.pitExitTravelledM[carIdx] < PIT_EXIT_SKIP_M) return true;
     this.pitExitPct[carIdx] = Number.NaN;
     return false;
   }

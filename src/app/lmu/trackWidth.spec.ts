@@ -842,6 +842,24 @@ describe('smoothed road edges', () => {
       expect(profile.samples).toBe(0);
       expect(profile.diagnostics().pitTraffic).toBe(2);
     });
+
+    it('counts only forward progress after a car reverses far behind the pit exit', () => {
+      const profile = fresh();
+      const exitPct = 0.3;
+      let time = 0;
+      const at = (metres: number) => {
+        time += 0.2;
+        profile.update(oneCarAt(wrap(exitPct + metres / LAP), 4, time));
+      };
+      profile.update({ ...oneCarAt(exitPct, 4, time), inPits: [1] });
+      for (let metres = 0; metres >= -150; metres -= 10) at(metres);
+      for (let metres = -150; metres <= 790; metres += 10) at(metres);
+      const beforeRelease = profile.samples;
+      for (let metres = 800; metres <= 900; metres += 10) at(metres);
+
+      expect(beforeRelease).toBe(0);
+      expect(profile.samples).toBeGreaterThan(0);
+    });
   });
 
   it('refuses a cached profile from before the scoring position was used', () => {
