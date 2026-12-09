@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
 import { useDriverRelatives, useDriverStandings } from '@irdashies/domain';
 import { useFasterCarsSettings } from './useFasterCarsSettings';
+import { demoable } from '@irdashies/frontend/widgetDemo/demoable';
 
-export const useCarBehind = ({
+const useLiveCarBehind = ({
   distanceThreshold,
 }: {
   distanceThreshold?: number;
@@ -56,8 +57,11 @@ export const useCarBehind = ({
       .sort((a, b) => b.delta - a.delta) // Sort by closest first (least negative delta)
       .slice(0, settings.numberDriversBehind) // Take only the configured number
       .map((car) => {
-        const percent = parseInt(
-          (100 - (Math.abs(car.delta ?? 0) / 3) * 100).toFixed(0)
+        // Keep sub-percent changes for the animated bar. Only the displayed
+        // number is rounded, and the configured detection range sets the scale.
+        const percent = Math.max(
+          0,
+          Math.min(100, (1 - Math.abs(car.delta) / Math.abs(threshold)) * 100)
         );
 
         return {
@@ -65,8 +69,12 @@ export const useCarBehind = ({
           name: car.driver?.name,
           license: car.driver?.license,
           rating: car.driver?.rating,
-          distance: parseFloat(car.delta?.toFixed(1) ?? '0'),
+          lmuRating: car.driver?.lmuRating,
+          isAI: car.driver?.isAI,
+          distance: car.delta,
           classColor: car.carClass?.color,
+          className: car.carClass?.name,
+          classPosition: car.classPosition,
           percent: percent,
         };
       });
@@ -80,3 +88,5 @@ export const useCarBehind = ({
 
   return fasterCarsFromBehind;
 };
+
+export const useCarBehind = demoable(useLiveCarBehind);

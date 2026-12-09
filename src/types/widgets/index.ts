@@ -37,7 +37,7 @@ export const WIDGET_ORDER: readonly WidgetId[] = [
   'broadcastevents',
   'telemetryinspector',
   'pitlanehelper',
-  'twitchchat',
+  'streamchat',
   'infobar',
   'sectordelta',
   'carsystems',
@@ -46,6 +46,8 @@ export const WIDGET_ORDER: readonly WidgetId[] = [
   'cornername',
   'laptrace',
   'gantry',
+  'stintplan',
+  'strategytimeline',
 ];
 
 const rank = (id: string) => {

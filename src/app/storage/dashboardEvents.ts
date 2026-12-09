@@ -3,8 +3,19 @@ import { DashboardLayout } from '@irdashies/types';
 
 const dashboardEvents = new EventEmitter();
 
+export const onBeforeProfileChange = (listener: () => void) => {
+  dashboardEvents.on('beforeProfileChange', listener);
+  return () => {
+    dashboardEvents.removeListener('beforeProfileChange', listener);
+  };
+};
+
+export const emitBeforeProfileChange = () => {
+  dashboardEvents.emit('beforeProfileChange');
+};
+
 export const onDashboardUpdated = (
-  listener: (dashboard: DashboardLayout) => void
+  listener: (dashboard: DashboardLayout, saveId?: string) => void
 ) => {
   dashboardEvents.on('dashboardUpdated', listener);
   return () => {
@@ -12,6 +23,21 @@ export const onDashboardUpdated = (
   };
 };
 
-export const emitDashboardUpdated = (dashboard: DashboardLayout) => {
-  dashboardEvents.emit('dashboardUpdated', dashboard);
+export const emitDashboardUpdated = (
+  dashboard: DashboardLayout,
+  saveId?: string
+) => {
+  dashboardEvents.emit('dashboardUpdated', dashboard, saveId);
+};
+
+/** Fires on every persisted dashboard change, whichever profile it belongs to. */
+export const onDashboardsSaved = (listener: () => void) => {
+  dashboardEvents.on('dashboardsSaved', listener);
+  return () => {
+    dashboardEvents.removeListener('dashboardsSaved', listener);
+  };
+};
+
+export const emitDashboardsSaved = () => {
+  dashboardEvents.emit('dashboardsSaved');
 };

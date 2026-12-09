@@ -1,6 +1,8 @@
 import type { DashboardWidget } from './dashboardLayout';
+import type { GantryPitStopsConfig } from './gantryPitStops';
 import type { CornerNameOverlayConfig } from './cornerName';
 import type { LapTraceColors, LapTraceSound, LapTraceSource } from './lapTrace';
+import type { LmuBadgeFormat } from './lmu';
 
 // ===========================
 // Shared primitive types
@@ -67,6 +69,7 @@ export interface SessionBarConfig {
   localTime: { enabled: boolean };
   sessionClockTime: { enabled: boolean };
   trackWetness: { enabled: boolean };
+  trackState?: { enabled: boolean };
   precipitation?: { enabled: boolean };
   humidity?: { enabled: boolean };
   airTemperature: { enabled: boolean; unit: TemperatureUnit };
@@ -83,6 +86,9 @@ export interface SessionBarConfig {
     hideIfSingleDriver?: boolean;
   };
   classRank?: { enabled: boolean };
+  strengthOfField?: { enabled: boolean };
+  /** LMU's track-limits penalty points for the player. */
+  trackLimits?: { enabled: boolean };
   displayOrder: string[];
   foreground?: { opacity: number };
 }
@@ -156,18 +162,37 @@ export interface StandingsConfig {
   customClassOrdering: boolean;
   iratingChange: { enabled: boolean; estimateInPractice?: boolean };
   positionChange: { enabled: boolean };
-  badge: { enabled: boolean; badgeFormat: StandingsBadgeFormat };
+  /**
+   * The LMU achievement badge, as its own column.
+   *
+   * Separate from `badge`, which is the rank pair: this is the single marker
+   * the rating service reports in `profile.badge` (`sr-saint` and the like),
+   * and it is drawn from bundled artwork. Absent on every other sim, so the
+   * column simply renders nothing there.
+   */
+  lmuBadge: { enabled: boolean };
+  badge: {
+    enabled: boolean;
+    badgeFormat: StandingsBadgeFormat;
+    /** How the LMU rank pair is drawn; see LmuBadgeFormat. */
+    lmuFormat?: LmuBadgeFormat;
+  };
   delta: { enabled: boolean };
   gap: {
     enabled: boolean;
     decimalPlaces?: number;
     reference?: 'classLeader' | 'player';
   };
-  interval: { enabled: boolean; decimalPlaces?: number };
+  interval: {
+    enabled: boolean;
+    decimalPlaces?: number;
+    displayMode?: 'time' | 'laps';
+  };
   lastTime: { enabled: boolean; timeFormat: TimeFormat };
   fastestTime: { enabled: boolean; timeFormat: TimeFormat };
   background: { opacity: number };
   foreground?: { opacity: number };
+  driverRow?: { opacity: number };
   countryFlags: { enabled: boolean };
   carNumber: { enabled: boolean };
   driverStandings: {
@@ -176,13 +201,22 @@ export interface StandingsConfig {
     minPlayerClassDrivers: number;
     numTopDrivers: number;
     topDriverDivider?: 'none' | 'theme' | 'highlight';
+    /** Lists every driver instead of the slice around the player. */
+    showAll?: boolean;
   };
   compound: { enabled: boolean };
   carManufacturer: { enabled: boolean; hideIfSingleMake?: boolean };
   radio?: { persistenceSeconds: number };
   lapTimeDeltas: { enabled: boolean; numLaps: number; decimalPlaces: number };
-  avgLapTime: { enabled: boolean; numLaps: number; timeFormat: TimeFormat };
+  avgLapTime: AverageLapTimeConfig;
   lapCount: { enabled: boolean };
+  /** LMU's track-limits penalty points. Absent on sims without them. */
+  trackLimits: { enabled: boolean };
+  /**
+   * LMU's remaining virtual energy, or fuel for a car without it.
+   * Absent on sims with neither.
+   */
+  lmuVirtualEnergy: { enabled: boolean };
   titleBar: { enabled: boolean; progressBar: { enabled: boolean } };
   headerBar: SessionBarConfig;
   footerBar: SessionBarConfig;
@@ -198,6 +232,13 @@ export interface StandingsConfig {
   sessionVisibility: SessionVisibilitySettings;
   stylingOptions?: StylingOptions;
   classHeaderStyle?: ClassHeaderStyle;
+}
+
+export interface AverageLapTimeConfig {
+  enabled: boolean;
+  numLaps: number;
+  timeFormat: TimeFormat;
+  excludePitLaps?: boolean;
 }
 
 export interface RelativeConfig {
@@ -221,7 +262,21 @@ export interface RelativeConfig {
    * repairs. Drivers driving down pit road (entering or exiting) still show.
    */
   hideDriversInPitStall?: boolean;
-  badge: { enabled: boolean; badgeFormat: RelativeBadgeFormat };
+  /**
+   * The LMU achievement badge, as its own column.
+   *
+   * Separate from `badge`, which is the rank pair: this is the single marker
+   * the rating service reports in `profile.badge` (`sr-saint` and the like),
+   * and it is drawn from bundled artwork. Absent on every other sim, so the
+   * column simply renders nothing there.
+   */
+  lmuBadge: { enabled: boolean };
+  badge: {
+    enabled: boolean;
+    badgeFormat: RelativeBadgeFormat;
+    /** How the LMU rank pair is drawn; see LmuBadgeFormat. */
+    lmuFormat?: LmuBadgeFormat;
+  };
   iratingChange: { enabled: boolean };
   positionChange?: { enabled: boolean };
   delta: { enabled: boolean; precision: number };
@@ -232,6 +287,14 @@ export interface RelativeConfig {
   pushToPass: { enabled: boolean };
   driverTag: { enabled: boolean; widthPx?: number };
   lapTimeDeltas: { enabled: boolean; numLaps: number; decimalPlaces: number };
+  avgLapTime: AverageLapTimeConfig;
+  /** LMU's track-limits penalty points. Absent on sims without them. */
+  trackLimits: { enabled: boolean };
+  /**
+   * LMU's remaining virtual energy, or fuel for a car without it.
+   * Absent on sims with neither.
+   */
+  lmuVirtualEnergy: { enabled: boolean };
   displayOrder: string[];
   useLivePosition?: boolean;
   sessionVisibility: SessionVisibilitySettings;
@@ -580,7 +643,7 @@ export interface RadarConfig {
   showCarNumbers: boolean;
   /** Draw the road under the cars. */
   showTrackMap: boolean;
-  /** Drawn road width in metres; the drawings carry no width. */
+  /** Drawn road width in metres wherever the real road edges are not known. */
   trackWidth: number;
   /** Road opacity, 0-100. */
   mapOpacity: number;
@@ -819,6 +882,7 @@ export interface FasterCarsFromBehindConfig {
   showDistance?: boolean;
   showBadge?: boolean;
   badgeFormat?: string;
+  displayOrder?: string[];
   onlyShowFasterClasses: boolean;
   sessionVisibility: SessionVisibilitySettings;
 }
@@ -846,11 +910,21 @@ export interface PitlaneHelperConfig {
   sessionVisibility: SessionVisibilitySettings;
 }
 
-export interface TwitchChatConfig {
-  fontSize: number;
-  channel: string;
-  background: { opacity: number };
-  autoHide: { enabled: boolean; intervalSeconds: number };
+export interface StreamChatConfig {
+  display: {
+    fontSize: number;
+    background: { opacity: number };
+    autoHide: { enabled: boolean; intervalSeconds: number };
+    showPlatformIcons: boolean;
+  };
+  twitch: {
+    /** Twitch channel name; empty disables Twitch chat. */
+    channel: string;
+  };
+  youtube: {
+    /** YouTube handle including the leading `@`; empty disables YouTube chat. */
+    channel: string;
+  };
 }
 
 export interface HeartRateConfig {
@@ -875,6 +949,7 @@ export interface LapTimeLogConfig {
   delta: {
     enabled: boolean;
     method: 'lastlap' | 'bestlap';
+    showOnCurrentLap?: boolean;
   };
   history: {
     enabled: boolean;
@@ -886,6 +961,8 @@ export interface LapTimeLogConfig {
      * average, which flattens the laps you are actually comparing.
      */
     hidePittedLaps?: boolean;
+    /** Leave laps driven under full-course cautions out of the history. */
+    hideCautionLaps?: boolean;
   };
   scale: number;
   alignment: 'top' | 'bottom';
@@ -1033,6 +1110,7 @@ export interface LapTraceConfig {
    * implemented yet and are shown disabled in settings.
    */
   referenceSource: LapTraceSource;
+  sessionBestMaxDrivers: number;
   /**
    * Metres of track visible behind/ahead of the car. Equal values centre the
    * car; an uneven split shifts it toward whichever side is smaller.
@@ -1082,13 +1160,6 @@ export interface LapTraceConfig {
   carLineColor: string;
   /** User-editable plot colours (reference/ghost traces, fills, ABS, markers, grid). */
   colors: LapTraceColors;
-  /**
-   * Compact row under the plot summarising the corner just completed against
-   * the reference lap. Appears on corner exit and clears on the next corner's
-   * entry. Needs the bundled track data for the circuit; silently absent
-   * without it.
-   */
-  showLastCorner: boolean;
   /** Corner time delta in the last-corner row. Negative (green) is faster. */
   showLastCornerTime: boolean;
   /**
@@ -1122,8 +1193,6 @@ export interface LapTraceConfig {
    * time to read the last one's result.
    */
   lastCornerCount: number;
-  /** Which edge of the graph the last-corner panel sits on. */
-  lastCornerPosition: 'top' | 'bottom' | 'left' | 'right';
   /**
    * Beeps 3, 2 and 1 seconds before the reference lap's brake point, and a
    * distinct tone at the point itself. Needs a reference lap carrying recorded
@@ -1144,26 +1213,33 @@ export interface LapTraceConfig {
   brakeCueLeadSec: number;
   /**
    * Peak brake pressure a reference application must reach to count as a braking
-   * zone, 0.05..0.25. Anything softer is treated as a stabilising brush and gets
-   * neither a countdown nor a brake-distance delta. Car-dependent (brake bias,
-   * pedal travel, and some cars log force rather than travel), hence a setting.
+   * zone, 0..0.25. Anything softer is treated as a stabilising brush and gets
+   * neither a countdown nor a brake-distance delta. At 0 every application that
+   * slows the car counts. Car-dependent (brake bias, pedal travel, and some cars
+   * log force rather than travel), hence a setting.
    */
   brakeCueMinPeak: number;
   /** Per-cue synthesis of the countdown tones (frequency/type/duration/peak). */
   sound: LapTraceSound;
-  /** A four-bar countdown strip on the edge of the widget. */
-  brakeCueBars: boolean;
-  /**
-   * Which edge of the widget the countdown strip sits on. 'left'/'right' are
-   * a vertical column of 4 discrete bars running the full height of the
-   * plot; 'top'/'bottom' are a single continuous bar running the full width.
-   */
-  brakeCueBarSide: 'left' | 'right' | 'top' | 'bottom';
   /**
    * Which end of the strip the final bar sits at — the one that turns red at
    * the brake point. 'top' drains downwards, 'bottom' drains upwards.
    */
   brakeCueLastBar: 'top' | 'bottom';
+  /**
+   * Where the plot ('plot'), the last-corner panel ('corners') and the
+   * countdown strip ('brakeCue') sit, as edited on the Layout tab. An element
+   * shows only while the layout holds it. The last-corner panel summarises
+   * each corner just completed against the reference lap, and needs the
+   * bundled track data for the circuit. The countdown strip runs as a column
+   * of 4 bars beside the trace, or one continuous bar above or below it.
+   *
+   * Replaced four settings (showLastCorner, lastCornerPosition, brakeCueBars,
+   * brakeCueBarSide): the dashboard-load migration builds a tree from them
+   * and drops them. Stored trees are still validated where they are read, and
+   * a damaged one falls back to the default.
+   */
+  layoutTree?: LayoutNode;
   background: { opacity: number };
   showOnlyWhenOnTrack: boolean;
   sessionVisibility: SessionVisibilitySettings;
@@ -1177,6 +1253,9 @@ export type SessionRetention = 'all' | 5 | 10 | 20;
 /** Which quantity the lap graph's y axis measures. */
 export type LapGraphYAxisMode = 'trace' | 'position' | 'gap';
 
+/** Whether the trace and gap y axis fits the bold lines or every car. */
+export type LapGraphAxisFit = 'shown' | 'all';
+
 export interface LapGraphConfig {
   /** Which y axis the graph opens on. */
   yAxisMode: LapGraphYAxisMode;
@@ -1184,13 +1263,25 @@ export interface LapGraphConfig {
   lapWindow: number;
   /** Auto-pin the player, the class leader, and the cars around the player. */
   autoPin: boolean;
+  /** Which cars the trace and gap y axis is sized to. */
+  axisFit: LapGraphAxisFit;
+  /** Gap mode ceiling in seconds. 0 means no cap. */
+  gapMaxSeconds: number;
 }
 
 /** The recorder keeps 300 laps per car, so a wider window has nothing to show. */
 export const LAP_GRAPH_LAP_WINDOW_BOUNDS = { min: 5, max: 300 } as const;
 
+export const LAP_GRAPH_GAP_MAX_BOUNDS = { min: 0, max: 600 } as const;
+
 /** Overlay widgets that can be docked under the Gantry incident feed. */
-export const GANTRY_DOCK_WIDGET_TYPES = ['fuel', 'map', 'flatmap'] as const;
+export const GANTRY_DOCK_WIDGET_TYPES = [
+  'fuel',
+  'map',
+  'flatmap',
+  'strategytimeline',
+  'laptimelog',
+] as const;
 export type GantryDockWidgetType = (typeof GANTRY_DOCK_WIDGET_TYPES)[number];
 
 export const GANTRY_DOCK_MAX_PANELS = 3;
@@ -1208,6 +1299,22 @@ export interface GantryDockConfig {
   arrangement: 'row' | 'tabs';
   /** At most GANTRY_DOCK_MAX_PANELS. */
   panels: GantryDockPanel[];
+}
+
+export const GANTRY_STANDINGS_SOURCES = [
+  'builtin',
+  'overlay',
+  'gantry',
+] as const;
+export type GantryStandingsSource = (typeof GANTRY_STANDINGS_SOURCES)[number];
+
+export interface GantryStandingsConfig {
+  /**
+   * builtin: the Gantry's own table. overlay: the Standings widget's settings.
+   * gantry: a Gantry-only Standings layout, named by `widgetId`.
+   */
+  source: GantryStandingsSource;
+  widgetId?: string;
 }
 
 export interface GantryConfig {
@@ -1241,11 +1348,24 @@ export interface GantryConfig {
   window: GantryWindowConfig;
   /** Panels shown under the incident feed. Sanitise with sanitizeGantryDock. */
   dock: GantryDockConfig;
+  /** Which standings the left pane shows. Sanitise with sanitizeGantryStandings. */
+  standings: GantryStandingsConfig;
+  /** Pit service timings per car. Sanitise with sanitizeGantryPitStops. */
+  pitStops: GantryPitStopsConfig;
 }
 
 export interface GantryWindowConfig {
   /** Keep the Gantry window above iRacing and other apps. */
   alwaysOnTop: boolean;
+  bounds?: GantryWindowBounds;
+  maximized?: boolean;
+}
+
+export interface GantryWindowBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 /** Chase camera far enough back to show what happened around the car. */
@@ -1269,7 +1389,8 @@ export type BroadcastTransition =
   | 'checker';
 
 /** What the right-hand column of the tower can show. */
-export type BroadcastPage = 'names' | 'gaps' | 'gained' | 'pits' | 'tyres';
+export type BroadcastPage =
+  'names' | 'gaps' | 'lastLap' | 'bestLap' | 'gained' | 'pits' | 'tyres';
 
 /**
  * The tower clock: the session clock alone, with the time of day at the
@@ -1277,6 +1398,12 @@ export type BroadcastPage = 'names' | 'gaps' | 'gained' | 'pits' | 'tyres';
  */
 export type BroadcastHeaderClock =
   'session' | 'session-track' | 'session-local' | 'laps-time';
+
+export interface ExcludedCar {
+  carId: number;
+  name: string;
+  model?: string;
+}
 
 /** TV-style leaderboard and focus-car card, meant for OBS capture. */
 export interface BroadcastConfig {
@@ -1306,10 +1433,15 @@ export interface BroadcastConfig {
   pageTransition: BroadcastTransition;
   /** Lower-third card for the car the camera is on. */
   showFocusCard: boolean;
+  /** Show the focus car's last lap time in the lower-third card. */
+  showLastLap: boolean;
+  /** Show the focus car's best lap time in the lower-third card. */
+  showBestLap: boolean;
   /** Starting grid before the green flag (the podium is its own widget). */
   phaseScreens: boolean;
   driverNameFormat: NameFormat;
   sessionVisibility: SessionVisibilitySettings;
+  excludedCars: ExcludedCar[];
 }
 
 export type BroadcastWidgetSettings = BaseWidgetSettings<BroadcastConfig>;
@@ -1389,6 +1521,66 @@ export interface InformationBarConfig extends SessionBarConfig {
   sessionVisibility: SessionVisibilitySettings;
 }
 
+export interface CompactTelemetryWidgetConfig {
+  background: { opacity: number };
+  showOnlyWhenOnTrack: boolean;
+  sessionVisibility: SessionVisibilitySettings;
+}
+
+export interface StintHistoryConfig extends CompactTelemetryWidgetConfig {
+  maxStints: number;
+}
+
+export interface TyrePanelConfig extends CompactTelemetryWidgetConfig {
+  pressureUnit: 'kPa' | 'psi';
+  temperatureUnit: 'C' | 'F';
+  temperatureThresholds: {
+    cold: number;
+    hot: number;
+  };
+  wearThresholds: {
+    worn: number;
+    replace: number;
+  };
+}
+
+export interface CruiseOdometerConfig extends CompactTelemetryWidgetConfig {
+  distanceUnit: 'km' | 'mi';
+}
+
+export interface DamageConfig {
+  background: { opacity: number };
+  showOnlyWhenOnTrack: boolean;
+  showOnlyWhenDamaged: boolean;
+  showIntegrity: boolean;
+  showStats: boolean;
+  showTyreWear: boolean;
+  showCornerBadges: boolean;
+  showCornerPct: boolean;
+  sessionVisibility: SessionVisibilitySettings;
+}
+
+/** Where the car stands against the race plan, for the driver in it. */
+export interface StintPlanConfig {
+  background: { opacity: number };
+  /** Add race elapsed time to clock times, e.g. "01:42 (+12:42)". */
+  showElapsedTime: boolean;
+  showFuel: boolean;
+  showNextDriver: boolean;
+}
+
+/** The team's view of who drives when. */
+export interface StrategyTimelineConfig {
+  background: { opacity: number };
+  /** Add race elapsed time to clock times, e.g. "01:42 (+12:42)". */
+  showElapsedTime: boolean;
+  /** The whole race as a strip with a "now" marker. */
+  showStrip: boolean;
+  showDoneStints: boolean;
+  /** Recent unplanned stops under the stint list. */
+  showStops: boolean;
+}
+
 export interface WidgetConfigMap {
   standings: StandingsConfig;
   relative: RelativeConfig;
@@ -1408,7 +1600,7 @@ export interface WidgetConfigMap {
   telemetryinspector: TelemetryInspectorConfig;
   fastercarsfrombehind: FasterCarsFromBehindConfig;
   pitlanehelper: PitlaneHelperConfig;
-  twitchchat: TwitchChatConfig;
+  streamchat: StreamChatConfig;
   laptimelog: LapTimeLogConfig;
   infobar: InformationBarConfig;
   slowcarahead: SlowCarAheadConfig;
@@ -1425,6 +1617,17 @@ export interface WidgetConfigMap {
   broadcastevents: BroadcastEventsConfig;
   broadcastweather: BroadcastWeatherConfig;
   broadcastpodium: BroadcastPodiumConfig;
+  stinthistory: StintHistoryConfig;
+  frictioncircle: CompactTelemetryWidgetConfig;
+  tyrepanel: TyrePanelConfig;
+  brakepressure: CompactTelemetryWidgetConfig;
+  suspensionposition: CompactTelemetryWidgetConfig;
+  trackclock: CompactTelemetryWidgetConfig;
+  steeringmeter: CompactTelemetryWidgetConfig;
+  cruiseodometer: CruiseOdometerConfig;
+  damage: DamageConfig;
+  stintplan: StintPlanConfig;
+  strategytimeline: StrategyTimelineConfig;
 }
 
 export type TypedDashboardWidget<
@@ -1450,6 +1653,8 @@ export interface BaseWidgetSettings<T = Record<string, unknown>> {
 /** Available settings tabs */
 export type SettingsTabType =
   | 'display'
+  | 'twitch'
+  | 'youtube'
   | 'options'
   | 'visibility'
   | 'styling'
@@ -1467,7 +1672,9 @@ export type SettingsTabType =
   | 'corner'
   | 'braking'
   | 'help'
-  | 'dock';
+  | 'dock'
+  | 'standings'
+  | 'pitstops';
 
 /** Available widgets for the Fuel Calculator */
 export type FuelWidgetType =
@@ -1525,7 +1732,7 @@ export type FasterCarsFromBehindWidgetSettings =
   BaseWidgetSettings<FasterCarsFromBehindConfig>;
 export type PitlaneHelperWidgetSettings =
   BaseWidgetSettings<PitlaneHelperConfig>;
-export type TwitchChatWidgetSettings = BaseWidgetSettings<TwitchChatConfig>;
+export type StreamChatWidgetSettings = BaseWidgetSettings<StreamChatConfig>;
 export type LapTimeLogWidgetSettings = BaseWidgetSettings<LapTimeLogConfig>;
 export type InformationBarWidgetSettings =
   BaseWidgetSettings<InformationBarConfig>;
@@ -1538,3 +1745,7 @@ export type CornerNameWidgetSettings =
   BaseWidgetSettings<CornerNameOverlayConfig>;
 export type BattleWidgetSettings = BaseWidgetSettings<BattleConfig>;
 export type LapTraceWidgetSettings = BaseWidgetSettings<LapTraceConfig>;
+export type DamageWidgetSettings = BaseWidgetSettings<DamageConfig>;
+export type StintPlanWidgetSettings = BaseWidgetSettings<StintPlanConfig>;
+export type StrategyTimelineWidgetSettings =
+  BaseWidgetSettings<StrategyTimelineConfig>;

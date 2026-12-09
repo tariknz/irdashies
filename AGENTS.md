@@ -46,6 +46,19 @@ git cherry-pick -n <hash>           # Partial: then reset/checkout unwanted file
 
 When opening a PR, follow `.github/pull_request_template.md` exactly. Fill in the **Description** and **Screenshots** (Before / After) sections, tick the matching **Type of Change** box, and only check **Checklist** items you've actually done — don't tick iRacing testing if you only verified in Storybook.
 
+**Every visual change requires screenshots.** Show the updated UI to the user in
+the final response and upload actual screenshots as GitHub attachments in the PR
+body. Include Before / After images when changing existing UI, and at least an
+After image for new UI. A prose description, Storybook link, or local file path
+does not satisfy this requirement. Verify the uploaded images render in the PR.
+
+Keep review media outside the repository and never commit screenshots just to
+host them. If the installed GitHub CLI lacks `--attach`, check the current
+official release and use an updated CLI (a verified portable release is fine)
+before falling back to an authenticated browser upload. If uploads remain
+blocked, keep the visual PR in draft, report the exact blocker, and do not claim
+publication is complete until screenshots are attached.
+
 ---
 
 ## Project Structure
@@ -156,6 +169,10 @@ ComponentName/
 - `useMemo()` for expensive calculations
 - Custom equality comparators for Zustand array selectors
 
+### Demo Mode
+
+Widget components contain no demo code: no `isDemoMode`, no demo branches. Demo is a main-process data source that feeds the same hooks as a live sim, and ESLint enforces this. A widget that needs its own demo data wraps its data hook with `demoable` and adds a `widgetDemo.ts` next to it. A widget that hides itself in some conditions decides with `useWidgetVisibility`, which always shows it in demo. See [`docs/DEMO_DATA.md`](docs/DEMO_DATA.md).
+
 ### Widget Registration
 
 Widgets register themselves. `WIDGET_MAP` (`WidgetIndex.tsx`), the settings menu, `WIDGET_NAMES` and `defaultDashboard` are built from two files per widget:
@@ -165,14 +182,22 @@ Widgets register themselves. `WIDGET_MAP` (`WidgetIndex.tsx`), the settings menu
 export default defineWidgetManifest({
   id: 'mywidget',
   name: 'My Widget',
+  category: 'Lap Timing',
+  simulators: ['iracing', 'lmu'],
   enabled: false,
   layout: { x: 0, y: 0, width: 300, height: 100 },
   config: { background: { opacity: 80 } },
 });
 
 // src/frontend/components/MyWidget/widget.ts — component
+import { lazyWidget } from '@irdashies/domain/lazyWidget';
 import type { WidgetModule } from '@irdashies/domain';
-export default { id: 'mywidget', component: MyWidget } satisfies WidgetModule;
+export default {
+  id: 'mywidget',
+  component: lazyWidget(() =>
+    import('./MyWidget').then((module) => ({ default: module.MyWidget }))
+  ),
+} satisfies WidgetModule;
 ```
 
 ---
@@ -183,6 +208,7 @@ export default { id: 'mywidget', component: MyWidget } satisfies WidgetModule;
 
 - Emojis are not allowed in any JSX, component text, labels, buttons, tooltips, or user-facing strings
 - For icons, use the **Phosphor icon pack** included in the project
+  - Exception: the finished-car checkered flag in `DriverStatusBadges.tsx` is a hand-drawn SVG, because Phosphor's `FlagCheckered` is not visible enough at badge size
 - Only use emojis in code comments, commit messages, or documentation if explicitly requested by the user
 
 ### Using Phosphor Icons
@@ -321,7 +347,7 @@ Widgets are auto-discovered from their manifest and `widget.ts`; only the config
 
 1. Add the config type to `WidgetConfigMap` in `src/types/widgetConfigs.ts`
 2. Create the manifest `src/types/widgets/<id>.ts` (`defineWidgetManifest`: name, menu label, enabled, layout, default config)
-3. Create the widget folder `src/frontend/components/MyWidget/` with `MyWidget.tsx`, `widget.ts` (`export default { id, component } satisfies WidgetModule`, or an array when the folder hosts several widgets), `widgetRuntimeDefinition.ts` and `MyWidget.stories.tsx`
+3. Create the widget folder `src/frontend/components/MyWidget/` with `MyWidget.tsx`, `widget.ts` (`export default { id, component } satisfies WidgetModule`, or an array when the folder hosts several widgets), `widgetRuntimeDefinition.ts` and `MyWidget.stories.tsx`. Use `lazyWidget` from `@irdashies/domain/lazyWidget` for the component, as above: registration is eager, implementation loading is deferred until the widget renders.
 4. Create `Settings/sections/MyWidgetSettings.tsx` and add one line to `WIDGET_SETTINGS` in `src/frontend/components/Settings/SettingsLoader.tsx`
 
 Standard single-value settings are described once in the manifest's `properties` (label, limits, options), keyed by config path. On the settings page, wrap the rows in `<SettingProps widget="mywidget" ...>` and render them with `const SettingProp = settingPropFor('mywidget')`, then `<SettingProp path="background.opacity" />`. TypeScript checks both sides against the widget's config type: a path that isn't in the config, or a spec that doesn't fit the value (for example a slider on a boolean), fails to compile.
@@ -352,6 +378,7 @@ npm run package        # Create installer
 
 ### Code Quality
 
+- Do not add code comments unless the user explicitly requests them. Prefer clear names and straightforward code.
 - ESLint before committing
 - Prettier: single quotes, 80 chars, trailing commas (ES5)
 

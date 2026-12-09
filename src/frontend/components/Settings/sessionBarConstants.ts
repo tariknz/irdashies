@@ -1,26 +1,4 @@
-// Valid keys for headerBar and footerBar items (session bar components)
-export const VALID_SESSION_BAR_ITEM_KEYS = [
-  'sessionName',
-  'sessionTime',
-  'sessionLaps',
-  'incidentCount',
-  'brakeBias',
-  'localTime',
-  'sessionClockTime',
-  'trackWetness',
-  'precipitation',
-  'humidity',
-  'airTemperature',
-  'trackTemperature',
-  'wind',
-  'trackName',
-  'fuelLevel',
-  'lastLap',
-  'bestLap',
-  'topSpeed',
-  'manufacturerPosition',
-  'classRank',
-] as const;
+import type { SessionBarItemKey } from '@irdashies/types';
 
 // Labels for session bar items
 export const SESSION_BAR_ITEM_LABELS: Record<string, string> = {
@@ -32,6 +10,8 @@ export const SESSION_BAR_ITEM_LABELS: Record<string, string> = {
   localTime: 'Local Time',
   sessionClockTime: 'Session Clock Time',
   trackWetness: 'Track Wetness',
+  trackState: 'Track State',
+  trackLimits: 'Track Limits',
   precipitation: 'Precipitation',
   humidity: 'Humidity',
   airTemperature: 'Air Temperature',
@@ -44,9 +24,5 @@ export const SESSION_BAR_ITEM_LABELS: Record<string, string> = {
   topSpeed: 'Top Speed',
   manufacturerPosition: 'Manufacturer Position',
   classRank: 'Class Rank',
-};
-
-// Default display order for session bar items (same for headerBar and footerBar)
-export const DEFAULT_SESSION_BAR_DISPLAY_ORDER = [
-  ...VALID_SESSION_BAR_ITEM_KEYS,
-];
+  strengthOfField: 'Strength of Field',
+} satisfies Record<SessionBarItemKey, string>;

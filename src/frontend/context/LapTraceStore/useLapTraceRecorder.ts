@@ -1,5 +1,9 @@
 import { useEffect, useRef } from 'react';
-import type { LapTraceSource, Session } from '@irdashies/types';
+import type {
+  LapTraceSource,
+  Session,
+  SessionBestLapSnapshot,
+} from '@irdashies/types';
 import logger from '@irdashies/utils/logger';
 import { useSessionStore } from '../SessionStore/SessionStore';
 import { getChannelSnapshotStore } from '../ChannelStore/ChannelSnapshotStore';
@@ -188,8 +192,16 @@ export const useLapTraceRecorder = (referenceSource: LapTraceSource) => {
         return;
       }
 
-      const sessionNum = sample.sessionNum ?? -1;
-      if (sessionNum !== s.sessionNum) {
+      // Re-showing a window reactivates its processor, whose initial snapshot
+      // has no session number yet. Unknown values are not session transitions:
+      // keep the last known identity until an actual telemetry frame arrives.
+      const sessionNum = sample.sessionNum;
+      if (
+        sessionNum !== null &&
+        Number.isInteger(sessionNum) &&
+        sessionNum >= 0 &&
+        sessionNum !== s.sessionNum
+      ) {
         if (s.sessionNum !== -1) {
           logger.info(
             `[LapTrace] SessionNum changed to ${sessionNum}, restarting recorder...`
@@ -238,4 +250,47 @@ export const useLapTraceRecorder = (referenceSource: LapTraceSource) => {
       .getState()
       .setReferenceFromSource(bridge, referenceSource);
   }, [referenceSource]);
+
+  useEffect(() => {
+    if (referenceSource !== 'session') return;
+    const channelBridge = window.channelBridge;
+    const lapTraceBridge = window.lapTraceBridge;
+    if (!channelBridge || !lapTraceBridge) return;
+    const selection = getChannelSnapshotStore(
+      'lap-trace.session-best',
+      channelBridge
+    ).createSelection(
+      (snapshot) =>
+        snapshot.watchedCarIdxs.length > 0 ? snapshot.best : undefined,
+      sameSessionBest
+    );
+    let first = true;
+    return selection.subscribe(() => {
+      const best = selection.getSnapshot();
+      if (best === undefined) return;
+      const playerCarIdx =
+        useSessionStore.getState().session?.DriverInfo?.DriverCarIdx;
+      void useLapTraceStore
+        .getState()
+        .receiveSessionBest(
+          lapTraceBridge,
+          best,
+          !first && !best?.restored,
+          !!best && !best.restored && best.carIdx === playerCarIdx
+        );
+      first = false;
+    });
+  }, [referenceSource]);
 };
+
+const sameSessionBest = (
+  a: SessionBestLapSnapshot['best'] | undefined,
+  b: SessionBestLapSnapshot['best'] | undefined
+): boolean =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.carIdx === b.carIdx &&
+    a.lapTimeSec === b.lapTimeSec &&
+    a.driverName === b.driverName &&
+    a.restored === b.restored);

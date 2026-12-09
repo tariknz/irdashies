@@ -6,62 +6,52 @@ import React, { useMemo } from 'react';
 import {
   useFocusCarIdx,
   useDrivingState,
-  useSessionVisibility,
-  useDashboard,
   useGeneralSettings,
 } from '@irdashies/context';
+import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
 import { useLapTimeLog } from './hooks/useLapTimeLog';
-import { getDemoLapTimeLogData, LapEntry } from './demoData';
+import type { LapEntry } from './demoData';
 import { TimerIcon, TargetIcon, XIcon } from '@phosphor-icons/react';
 import { LapTimeRow } from './components/LapTimeRow';
 import { LapHistoryChart } from './components/LapHistoryChart';
 import type { LapTimeLogConfig } from '@irdashies/types';
 import { formatTime, formatDelta } from '@irdashies/utils/time';
 import { LapTimeCell } from './components/LapTimeCell';
+import { LiveDeltaBar } from './components/LiveDeltaBar';
 
 const FREEZE_TIME = 5;
+const EMBEDDED_HISTORY_LAPS = 20;
 
-export const LapTimeLog = () => {
-  const { isDemoMode } = useDashboard();
+export const LapTimeLog = ({ embedded = false }: { embedded?: boolean }) => {
   const { isDriving } = useDrivingState();
   const playerIndex = useFocusCarIdx();
-  const data = useLapTimeLog();
-  const isSessionVisible = useSessionVisibility(
-    data.settings?.sessionVisibility
+  const data = useLapTimeLog(embedded);
+  const settings = useMemo(
+    () =>
+      embedded && data.settings
+        ? {
+            ...data.settings,
+            history: {
+              ...data.settings.history,
+              enabled: true,
+              count: EMBEDDED_HISTORY_LAPS,
+            },
+          }
+        : data.settings,
+    [embedded, data.settings]
+  );
+  const visible = useWidgetVisibility(
+    settings?.sessionVisibility,
+    !settings?.showOnlyWhenOnTrack || isDriving
   );
 
-  // session visible?
-  if (!data.settings || playerIndex === undefined || !isSessionVisible) {
+  if (!settings || playerIndex === undefined || !visible) {
     return null;
-  }
-
-  // Show only when on track setting
-  if (data.settings?.showOnlyWhenOnTrack && !isDriving) {
-    return null;
-  }
-
-  // demo mode
-  if (isDemoMode) {
-    const demoData = getDemoLapTimeLogData();
-    return (
-      <LapTimeLogDisplay
-        settings={data.settings}
-        current={demoData.current}
-        lastlap={demoData.lastlap}
-        bestlap={demoData.bestlap}
-        alltimelap={demoData.alltimelap}
-        reference={demoData.reference}
-        delta={demoData.delta}
-        overall={demoData.overall}
-        dirty={demoData.dirty}
-        history={demoData.history}
-      />
-    );
   }
 
   return (
     <LapTimeLogDisplay
-      settings={data.settings}
+      settings={settings}
       current={isDriving ? data.current : undefined}
       lastlap={data.lastlap}
       bestlap={data.bestlap}
@@ -71,6 +61,7 @@ export const LapTimeLog = () => {
       overall={data.overall}
       dirty={data.dirty}
       history={data.history}
+      embedded={embedded}
     />
   );
 };
@@ -86,6 +77,7 @@ export const LapTimeLogDisplay = ({
   overall,
   dirty,
   history,
+  embedded = false,
 }: {
   settings: LapTimeLogConfig;
   current?: number;
@@ -97,19 +89,27 @@ export const LapTimeLogDisplay = ({
   overall?: number;
   dirty?: boolean;
   history?: LapEntry[];
+  embedded?: boolean;
 }) => {
   // sort laps
   const sortedHistory = useMemo(() => {
     if (!history) return [];
-    // Filtered before the slice, so hiding pit laps still shows the configured
+    // Filtered before the slice, so hiding laps still shows the configured
     // number of laps rather than silently shortening the list.
-    const laps = settings.history.hidePittedLaps
-      ? history.filter((entry) => !entry.pitted)
-      : history;
+    const laps = history.filter(
+      (entry) =>
+        !(settings.history.hidePittedLaps && entry.pitted) &&
+        !(settings.history.hideCautionLaps && entry.caution)
+    );
     return [...laps]
       .sort((a, b) => b.lap - a.lap)
       .slice(0, settings.history.count);
-  }, [history, settings.history.count, settings.history.hidePittedLaps]);
+  }, [
+    history,
+    settings.history.count,
+    settings.history.hidePittedLaps,
+    settings.history.hideCautionLaps,
+  ]);
 
   // predicted lap time
   const predicted =
@@ -155,10 +155,19 @@ export const LapTimeLogDisplay = ({
     settings.alignment === 'bottom' ? 'items-end' : 'items-start';
   const reverse = settings.reverse ? 'flex-col-reverse' : 'flex-col';
 
+  const embeddedAlignment =
+    settings.alignment === 'bottom' ? 'mt-auto shrink-0' : 'shrink-0';
+
   return (
-    <div className={`h-full flex ${alignment}`}>
+    <div
+      className={
+        embedded
+          ? 'h-full overflow-y-auto flex flex-col'
+          : `h-full flex ${alignment}`
+      }
+    >
       <div
-        className={`w-full text-sm bg-slate-800/[var(--bg-opacity)] rounded-md text-white ${!isCompact ? 'p-2' : 'p-0.5'}`}
+        className={`w-full text-sm bg-slate-800/[var(--bg-opacity)] rounded-md text-white ${!isCompact ? 'p-2' : 'p-0.5'} ${embedded ? embeddedAlignment : ''}`}
         style={
           {
             '--bg-opacity': `${settings.background.opacity}%`,
@@ -169,7 +178,6 @@ export const LapTimeLogDisplay = ({
           className={`w-full flex gap-0.5 ${reverse}`}
           style={{ fontSize: `${settings.scale}%` } as React.CSSProperties}
         >
-          {/* Current Lap Timer (The Big One) */}
           {settings.showCurrentLap && (
             <div
               id="current-lap"
@@ -195,7 +203,14 @@ export const LapTimeLogDisplay = ({
             </div>
           )}
 
-          {/* Predicted (With Delta) */}
+          {settings.delta.enabled && settings.delta.showOnCurrentLap && (
+            <LiveDeltaBar
+              delta={delta}
+              active={hasPredictedDelta}
+              dirty={dirty}
+            />
+          )}
+
           {settings.showPredictedLap && (
             <div
               id="predicted-lap"
@@ -238,7 +253,6 @@ export const LapTimeLogDisplay = ({
             </div>
           )}
 
-          {/* Main Stats */}
           <div className="flex w-full gap-1">
             {settings.showAllTimeLap && (
               <LapTimeCell
@@ -270,7 +284,6 @@ export const LapTimeLogDisplay = ({
             )}
           </div>
 
-          {/* History List / Chart */}
           {settings.history.enabled &&
             (settings.history.style === 'chart' ? (
               <LapHistoryChart

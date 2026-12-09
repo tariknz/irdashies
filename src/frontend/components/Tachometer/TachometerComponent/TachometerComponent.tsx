@@ -73,7 +73,6 @@ export const Tachometer = ({
   const [flash, setFlash] = useState(false);
   const [customShiftFlash, setCustomShiftFlash] = useState(false);
 
-  // Ensure RPM is within valid range
   const clampedRpm = Math.max(0, Math.min(rpm || 0, maxRpm));
 
   // Calculate effective thresholds with fallbacks
@@ -107,7 +106,6 @@ export const Tachometer = ({
 
   // Calculate activation thresholds for each light with distinct values
   const getActivationThreshold = (ledIndex: number) => {
-    // Use car-specific thresholds if available
     if (gearRpmThresholds && gearRpmThresholds[ledIndex + 1]) {
       return gearRpmThresholds[ledIndex + 1]; // Skip first element (redline), LEDs start at index 1
     }
@@ -139,7 +137,6 @@ export const Tachometer = ({
     // Always show all lights when at or above shift point
     if (clampedRpm >= effectiveShiftRpm) return effectiveNumLights;
 
-    // Use car-specific thresholds if available
     if (gearRpmThresholds && gearRpmThresholds.length > 1) {
       // Count how many thresholds are met (skip first element which is redline)
       let activeCount = 0;
@@ -184,7 +181,6 @@ export const Tachometer = ({
 
   const activeLights = getActiveLights();
 
-  // Get custom shift indicator style for RPM text box
   const getRpmBoxStyle = () => {
     if (!shouldShowCustomShift) return {};
 
@@ -361,7 +357,6 @@ export const Tachometer = ({
     <div
       className={`@container-[size] flex ${rpmOrientation === 'horizontal' ? 'flex-row' : rpmOrientation === 'top' ? 'flex-col-reverse' : 'flex-col'} justify-center items-center w-full h-full gap-2`}
     >
-      {/* LED lights */}
       <div
         id="ledcontainer"
         className={`bg-slate-800/(--bg-opacity) flex relative items-center justify-center rounded-full`}
@@ -415,7 +410,6 @@ export const Tachometer = ({
           </div>
         ))}
 
-        {/* RPM display - Horinztonal - shows when showRpmText is true OR when custom shift points exist */}
         {shouldShowRpmBox && rpmOrientation === 'horizontal' && (
           <div
             id="rpm-text"
@@ -445,7 +439,6 @@ export const Tachometer = ({
         )}
       </div>
 
-      {/* RPM display - Vertical - shows when showRpmText is true OR when custom shift points exist */}
       {shouldShowRpmBox && rpmOrientation !== 'horizontal' && (
         <div
           id="rpm-text"

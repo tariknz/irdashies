@@ -359,7 +359,10 @@ const RelativeWithReorderableConfig = () => {
       teamName: { enabled: true },
       pitStatus: { enabled: true, pitLapDisplayMode: 'lapsSinceLastPit' },
       pushToPass: { enabled: false },
+      trackLimits: { enabled: false },
+      lmuVirtualEnergy: { enabled: false },
       carManufacturer: { enabled: true },
+      lmuBadge: { enabled: true },
       badge: { enabled: true, badgeFormat: 'license-color-rating-bw' },
       iratingChange: { enabled: true },
       delta: { enabled: true, precision: 2 },
@@ -369,6 +372,7 @@ const RelativeWithReorderableConfig = () => {
       brakeBias: { enabled: false },
       driverTag: { enabled: false },
       lapTimeDeltas: { enabled: false, numLaps: 3, decimalPlaces: 1 },
+      avgLapTime: { enabled: false, numLaps: 5, timeFormat: 'mixed' },
       displayOrder: displayOrder,
       titleBar: { enabled: true, progressBar: { enabled: true } },
       headerBar: {
@@ -460,6 +464,8 @@ const RelativeWithReorderableConfig = () => {
           <tbody>
             {standings.map((result) => (
               <DriverInfoRow
+                hasDriverRatings
+                isAI={false}
                 key={result.carIdx}
                 carIdx={result.carIdx}
                 classColor={result.carClass.color}

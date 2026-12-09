@@ -16,6 +16,7 @@ import type {
 } from '@irdashies/types';
 import { clampSetting } from '@irdashies/utils/clampSetting';
 import { useBroadcastConfig } from '@irdashies/domain/broadcast/useBroadcastConfig';
+import { useBroadcastExcludedCarIdxs } from '@irdashies/domain/broadcast/useBroadcastExcludedCarIdxs';
 import { usePageRotation } from './hooks/usePageRotation';
 import { usePositionChanges } from './hooks/usePositionChanges';
 import {
@@ -52,9 +53,11 @@ export const Broadcast = () => {
   const settings = useBroadcastConfig('broadcast');
   const isSessionVisible = useSessionVisibility(settings?.sessionVisibility);
   const trackName = useTrackDisplayName();
+  const excludedCarIdxs = useBroadcastExcludedCarIdxs();
   const groups = useDriverStandings(STANDINGS_OPTIONS, {
     showAll: true,
     livePositions: true,
+    excludedCarIdxs,
   });
   const standings = useMemo(() => groups.flatMap(([, d]) => d), [groups]);
   const sessionNum = useSessionBarSelector(sessionBarSelectors.sessionNum);
@@ -118,6 +121,8 @@ export const TowerView = ({
     ])
   );
   // Positions gained only exist in a race, against the qualifying grid.
+  const hasLastLap = standings.some((s) => s.lastTime > 0);
+  const hasBestLap = standings.some((s) => s.fastestTime > 0);
   const hasGained = standings.some((s) => s.positionChange !== undefined);
   const hasPits = standings.some((s) => s.lastPitLap);
   const pageMode = settings?.pageMode;
@@ -133,6 +138,8 @@ export const TowerView = ({
         },
         {
           classes: JSON.parse(classList) as [string, string][],
+          hasLastLap,
+          hasBestLap,
           hasGained,
           hasPits,
           hasTyreChoice,
@@ -143,6 +150,8 @@ export const TowerView = ({
       staticPage,
       pageSet,
       classList,
+      hasLastLap,
+      hasBestLap,
       hasGained,
       hasPits,
       hasTyreChoice,
@@ -170,6 +179,10 @@ export const TowerView = ({
       : 'imsa';
   const look = THEMES[theme];
 
+  const rowsByKey = rows
+    .map((row, index) => [row, index] as const)
+    .sort(([a], [b]) => (a.key < b.key ? -1 : 1));
+
   if (rows.length === 0) return null;
 
   return (
@@ -194,7 +207,10 @@ export const TowerView = ({
           className="relative"
           style={{ height: rows.length * ROW_HEIGHT + 4 }}
         >
-          {rows.map((row, index) => {
+          {/* Rendered in key order, not rank order: React moves a reordered
+              element in the DOM, which cancels its slide and makes it jump
+              on top of the row that is still sliding. */}
+          {rowsByKey.map(([row, index]) => {
             const change =
               row.kind === 'driver'
                 ? changes.get(row.standing.carIdx)
@@ -209,7 +225,7 @@ export const TowerView = ({
                 }}
               >
                 <div
-                  key={tick}
+                  key={`page-${tick}`}
                   className="relative h-full"
                   style={rowAnimation(effect, index)}
                 >
@@ -226,7 +242,10 @@ export const TowerView = ({
                   )}
                 </div>
                 {change && (
-                  <PositionArrow key={change.seq} delta={change.delta} />
+                  <PositionArrow
+                    key={`arrow-${change.seq}`}
+                    delta={change.delta}
+                  />
                 )}
               </div>
             );
@@ -255,7 +274,11 @@ export const TowerView = ({
       )}
       {settings?.showFocusCard !== false && focus && (
         <BroadcastEnter id={focus.carIdx}>
-          <FocusCard standing={focus} />
+          <FocusCard
+            standing={focus}
+            showLastLap={settings?.showLastLap !== false}
+            showBestLap={settings?.showBestLap !== false}
+          />
         </BroadcastEnter>
       )}
     </div>

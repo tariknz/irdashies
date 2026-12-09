@@ -7,11 +7,24 @@ import type {
 } from './dashboardLayout';
 import type { SessionProfileMap } from './sessionProfiles';
 
+export interface ProfileTransition {
+  hidden: boolean;
+  name: string;
+  showBanner?: boolean;
+}
+
+export interface ProfileSwitchBridge {
+  onTransition: (
+    callback: (transition: ProfileTransition) => void
+  ) => () => void;
+}
+
 export interface SaveDashboardOptions {
   forceReload?: boolean;
   /** Skip window refresh - used for layout-only changes in container mode */
   skipWindowRefresh?: boolean;
   profileId?: string;
+  saveId?: string;
 }
 
 /**
@@ -25,6 +38,10 @@ export interface ContainerBoundsInfo {
   actual: { x: number; y: number; width: number; height: number };
   /** Offset to compensate for OS constraints (actual - expected) */
   offset: { x: number; y: number };
+  /** The single widget assigned to an individual overlay window. */
+  widgetId?: string;
+  /** Effective layout after recovering a disconnected monitor, without saving it. */
+  widgetLayout?: DashboardLayout['widgets'][number]['layout'];
   /** Which display this window belongs to */
   displayId?: number;
   /** True for the primary display window */
@@ -35,12 +52,18 @@ export interface ContainerBoundsInfo {
   allDisplayBounds?: { x: number; y: number; width: number; height: number }[];
 }
 
+export type DashboardUpdateListener = (
+  dashboard: DashboardLayout,
+  profileId?: string,
+  saveId?: string
+) => void;
+
 export interface DashboardBridge {
   onEditModeToggled: (
     callback: (value: boolean) => void
   ) => (() => void) | undefined;
   dashboardUpdated: (
-    callback: (dashboard: DashboardLayout, profileId?: string) => void
+    callback: DashboardUpdateListener
   ) => (() => void) | undefined;
   reloadDashboard: () => void;
   saveDashboard: (

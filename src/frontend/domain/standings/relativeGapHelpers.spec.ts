@@ -2,9 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { ReferenceLap } from '@irdashies/types';
 import {
   getStats,
-  calculateClassEstimatedDelta,
   calculateClassEstimatedGap,
-  getTimeAtPosition,
   calculateReferenceDelta,
   calculateReferenceGap,
 } from './relativeGapHelpers';
@@ -55,67 +53,6 @@ describe('getStats', () => {
   });
 });
 
-describe('calculateClassEstimatedDelta', () => {
-  const gtp = { estTime: 30, classEstTime: 100 };
-  const gt3 = { estTime: 20, classEstTime: 120 };
-
-  it('is positive for the car ahead', () => {
-    const delta = calculateClassEstimatedDelta(gtp, gt3, true);
-
-    expect(delta).toBeGreaterThan(0);
-  });
-
-  it('is negative for the car behind', () => {
-    const delta = calculateClassEstimatedDelta(gtp, gt3, false);
-
-    expect(delta).toBeLessThan(0);
-  });
-
-  it('scales the car ahead into the chasing class', () => {
-    // The chasing car is the ruler: a slower class chasing a faster one sees a
-    // larger gap than the raw time difference, because it will take longer to
-    // cover the same ground.
-    const slowChaser = calculateClassEstimatedDelta(
-      { estTime: 30, classEstTime: 100 },
-      { estTime: 20, classEstTime: 120 },
-      true
-    );
-    const sameClass = calculateClassEstimatedDelta(
-      { estTime: 30, classEstTime: 100 },
-      { estTime: 20, classEstTime: 100 },
-      true
-    );
-
-    expect(slowChaser).toBeGreaterThan(sameClass);
-  });
-
-  it('wraps when the car ahead has actually lapped the car behind', () => {
-    // Ahead is just past the line, behind is near the end of the lap, so the
-    // raw difference is a large negative that has to wrap forward.
-    const delta = calculateClassEstimatedDelta(
-      { estTime: 2, classEstTime: 100 },
-      { estTime: 95, classEstTime: 100 },
-      true
-    );
-
-    expect(delta).toBeGreaterThan(0);
-    expect(delta).toBeCloseTo(7, 5);
-  });
-
-  it('wraps the other way when asking for the car behind', () => {
-    // Same pair as above, asked from the other side: the answer is the same
-    // seven seconds, signed negative because the target is behind.
-    const delta = calculateClassEstimatedDelta(
-      { estTime: 2, classEstTime: 100 },
-      { estTime: 95, classEstTime: 100 },
-      false
-    );
-
-    expect(delta).toBeLessThan(0);
-    expect(delta).toBeCloseTo(-7, 5);
-  });
-});
-
 describe('calculateClassEstimatedGap', () => {
   it('always looks forward, so it is never negative', () => {
     const gap = calculateClassEstimatedGap(
@@ -146,26 +83,6 @@ describe('calculateClassEstimatedGap', () => {
     // 50s at 100s pace is half a lap; half a lap at 200s pace is 100s, minus
     // the chaser's own 25s.
     expect(gap).toBeCloseTo(75, 5);
-  });
-});
-
-describe('getTimeAtPosition', () => {
-  const lap = linearLap(120);
-
-  it('reads the start of the lap as zero elapsed', () => {
-    expect(getTimeAtPosition(lap, 0)).toBeCloseTo(0, 3);
-  });
-
-  it('interpolates between grid points', () => {
-    // Half way round a linear 120s lap is 60s.
-    expect(getTimeAtPosition(lap, 0.5)).toBeCloseTo(60, 1);
-  });
-
-  it('interpolates within a single bucket rather than snapping to it', () => {
-    const between = getTimeAtPosition(lap, 0.5 + lap.interval / 2);
-    const onGrid = getTimeAtPosition(lap, 0.5);
-
-    expect(between).toBeGreaterThan(onGrid);
   });
 });
 

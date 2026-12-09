@@ -3,7 +3,6 @@ import { usePitLaneStore, detectPitTransitions } from './PitLaneStore';
 
 describe('PitLaneStore', () => {
   beforeEach(() => {
-    // Reset store state and module-level previous frame data before each test
     usePitLaneStore.getState().reset();
   });
 
@@ -46,7 +45,7 @@ describe('PitLaneStore', () => {
       detectPitTransitions(
         [false, false], // carIdxOnPitRoad
         [3, 3], // carIdxTrackSurface - both on track
-        [0.90, 0.85] // carIdxLapDistPct
+        [0.9, 0.85] // carIdxLapDistPct
       );
 
       // Second frame: car 0 enters pit road
@@ -57,7 +56,7 @@ describe('PitLaneStore', () => {
       );
 
       const state = usePitLaneStore.getState();
-      expect(state.pitEntryPct).toBe(0.90); // Uses previous frame position
+      expect(state.pitEntryPct).toBe(0.9); // Uses previous frame position
     });
 
     it('should NOT detect pit entry when car leaves pitbox (surface 1→2)', () => {
@@ -84,7 +83,7 @@ describe('PitLaneStore', () => {
       detectPitTransitions(
         [false], // carIdxOnPitRoad
         [3], // carIdxTrackSurface - on track
-        [0.10] // carIdxLapDistPct - low position
+        [0.1] // carIdxLapDistPct - low position
       );
 
       // Second frame: car enters pit at still low position (wrapped)
@@ -168,7 +167,7 @@ describe('PitLaneStore', () => {
       detectPitTransitions(
         [false, true], // carIdxOnPitRoad
         [3, 2], // carIdxTrackSurface
-        [0.10, 0.04] // carIdxLapDistPct
+        [0.1, 0.04] // carIdxLapDistPct
       );
 
       // Second car pit exit
@@ -239,7 +238,7 @@ describe('PitLaneStore', () => {
       detectPitTransitions(
         [false], // carIdxOnPitRoad
         [3], // carIdxTrackSurface
-        [0.50] // carIdxLapDistPct
+        [0.5] // carIdxLapDistPct
       );
 
       // Pass empty arrays (simulating missing telemetry)
@@ -260,7 +259,7 @@ describe('PitLaneStore', () => {
       detectPitTransitions(
         [false], // carIdxOnPitRoad
         [-1], // carIdxTrackSurface - NotInWorld
-        [0.50] // carIdxLapDistPct
+        [0.5] // carIdxLapDistPct
       );
 
       // Second frame: car enters pit road
@@ -271,7 +270,7 @@ describe('PitLaneStore', () => {
       );
 
       // Should detect because NotInWorld is not InPitStall
-      expect(usePitLaneStore.getState().pitEntryPct).toBe(0.50);
+      expect(usePitLaneStore.getState().pitEntryPct).toBe(0.5);
     });
   });
 });

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { COLUMN_LABELS } from '../frontend/components/Standings/Standings';
 import {
+  hiddenRatingColumns,
   RATING_COLUMN_IDS,
-  SIMULATOR_IDS,
   simulatorHasDriverRatings,
 } from './simulators';
 
@@ -19,14 +19,6 @@ describe('simulatorHasDriverRatings', () => {
     expect(simulatorHasDriverRatings(null)).toBe(true);
     expect(simulatorHasDriverRatings(undefined)).toBe(true);
   });
-
-  it('answers for every known simulator', () => {
-    // A new simulator added to SIMULATOR_IDS without an entry here would read
-    // as undefined and silently hide the column.
-    for (const id of SIMULATOR_IDS) {
-      expect(typeof simulatorHasDriverRatings(id)).toBe('boolean');
-    }
-  });
 });
 
 describe('RATING_COLUMN_IDS', () => {
@@ -36,6 +28,38 @@ describe('RATING_COLUMN_IDS', () => {
     const known = new Set(Object.keys(COLUMN_LABELS));
     for (const id of RATING_COLUMN_IDS) {
       expect(known).toContain(id);
+    }
+  });
+});
+
+/**
+ * Which rating columns each simulator may show.
+ *
+ * This was one boolean per simulator, and LMU's was false because LMU had no
+ * ratings. Once it did, the flag still hid the column that holds them -- so
+ * the ranks were fetched, matched, published and then filtered out of the row
+ * before any ordering ran. Nothing logged it, every setting looked right, and
+ * the flags beside them rendered from the same object.
+ */
+describe('hiddenRatingColumns', () => {
+  it('shows the rating column on LMU and hides iRacing-only ones', () => {
+    const hidden = hiddenRatingColumns('lmu');
+
+    // `badge` holds the LMU rank pair, and marks AI entries without it.
+    expect([...hidden].sort()).toEqual(['iratingChange', 'lmuBadge']);
+  });
+
+  it('hides the LMU-only column on iRacing', () => {
+    const hidden = hiddenRatingColumns('iracing');
+
+    expect([...hidden]).toEqual(['lmuBadge']);
+  });
+
+  it('hides only columns no simulator fills before one is detected', () => {
+    // With no sim to be incompatible with, hiding anything else would be
+    // guessing; the LMU badge has no source at all while RaceOS is off.
+    for (const sim of [undefined, null]) {
+      expect([...hiddenRatingColumns(sim)]).toEqual(['lmuBadge']);
     }
   });
 });

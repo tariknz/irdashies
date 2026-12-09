@@ -30,6 +30,11 @@ export function fixture(): LmuRawTelemetry {
     sessionTimeRemaining: 2349.5,
     timeOfDay: 0.45,
     trackGripLevel: 1,
+    sessionStartEvents: 1,
+    sessionEndEvents: 0,
+    scoringUpdates: 1200,
+    trackLimitsStepsPerPoint: 4,
+    trackLimitsStepsPerPenalty: 12,
     cloudCoverage: 20,
     raining: 0,
     darkCloud: 0,
@@ -38,7 +43,7 @@ export function fixture(): LmuRawTelemetry {
     minPathWetness: 0,
     maxPathWetness: 0,
     avgPathWetness: 0.05,
-    wind: [2, 0, -3],
+    wind: new Float64Array([2, 0, -3]),
     playerVehicleIdx: 1,
     playerHasVehicle: true,
     activeVehicles: 2,
@@ -78,18 +83,29 @@ export function fixture(): LmuRawTelemetry {
     frontTireCompoundName: 'Dry',
     vehicleName: 'Ferrari 296 GT3',
     speed: 51.234,
-    localVel: [50, 0, 11],
-    localAccel: [9.80665, 0, -19.6133],
-    pos: [0, 0, 0],
-    tyreTemperature: new Float64Array([80, 81, 82, 83]),
+    localVel: new Float64Array([50, 0, 11]),
+    localAccel: new Float64Array([9.80665, 0, -19.6133]),
+    pos: new Float64Array([0, 0, 0]),
+    tyreTemperature: new Float64Array([
+      78, 80, 82, 79, 81, 83, 80, 82, 84, 81, 83, 85,
+    ]),
     tyrePressure: new Float64Array([180, 181, 182, 183]),
     tyreWear: new Float64Array([0.9, 0.8, 0.7, 0.6]),
     brakePressure: new Float64Array([0.4, 0.5, 0.3, 0.35]),
     suspensionDeflection: new Float64Array([0.04, 0.05, 0.06, 0.07]),
+    wheelDetached: new Uint8Array([0, 0, 0, 0]),
+    dentSeverity: new Uint8Array([0, 1, 0, 0, 0, 0, 2, 0]),
+    bodyDetached: false,
+    lastImpactET: 240.1,
+    lastImpactPos: new Float64Array([0.4, 0, -1.2]),
     vehIds: [0, 1, 1],
     vehIsPlayer: [0, 1, 0],
     vehPlaces: [2, 1, 3],
     vehLapDistPct: [0.4, 0.6, 0.2],
+    vehPathLateral: [1.5, -2, 9],
+    vehTrackEdge: [6, -6.5, 5],
+    vehScoringPosX: [3, 0, 20],
+    vehScoringPosZ: [0, 0, 20],
     vehTotalLaps: [2, 3, 1],
     vehBestLapTime: [134.5, 132.8, 137.1],
     vehLastLapTime: [135.6, 133.4, 138.9],
@@ -121,5 +137,18 @@ export function fixture(): LmuRawTelemetry {
     vehPosZ: [0, 0, 20],
     vehOriX: [0, 0, 0],
     vehOriZ: [1, 1, 1],
+    // Three cars, four wheels each, at carIdx * 4 + wheel. Car 0 is uniform
+    // on compound 1, car 1 runs a wet front and a dry rear -- a real LMU
+    // choice, and the case the split rendering exists for -- and car 2 is
+    // uniform on 0.
+    vehWheelCompounds: [1, 1, 1, 1, 3, 3, 0, 0, 0, 0, 0, 0],
+    // Infringement steps per car. Four to a point and twelve to a penalty, so
+    // car 0 reads 0.25 of three, car 1 is clean, and car 2 is one step from a
+    // drive-through.
+    vehTrackLimitsSteps: [1, 0, 11],
+    // Car 0 is energy-limited and runs on virtual energy; car 1 has none, so
+    // its fuel byte is what counts; car 2 reports neither.
+    vehFuelFraction: [255, 51, 0],
+    vehVirtualEnergy: [0.42, 0, 0],
   } as unknown as LmuRawTelemetry;
 }

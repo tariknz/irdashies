@@ -13,13 +13,18 @@ export * from './ReferenceLapStore/ReferenceLapStore';
 export * from './PitLaneStore/PitLaneProvider';
 export * from './PitLaneStore/usePitLaneDetection';
 export * from './ReferenceLapStore/ReferenceLapStoreProvider';
-export { useReferenceLapStore } from './ReferenceLapStore/ReferenceLapStore';
+export {
+  MAX_LAP_HISTORY,
+  selectLapHistorySize,
+  useFuelStore,
+} from './FuelStore/FuelStore';
 export * from './LapTimesStore/LapTimesStore';
 export * from './LapTimesStore/LapTimesStoreUpdater';
 export * from './SectorTimingStore/SectorTimingStore';
 export * from './SectorTimingStore/SectorTimingUpdater';
 export * from './RaceControlStore';
 export * from './ReplayContextStore';
+export * from './RacePlanStore';
 export * from './LapHistoryArchive';
 export * from './PushToPassStore/PushToPassStore';
 export * from './PushToPassStore/PushToPassStoreUpdater';
@@ -29,10 +34,7 @@ export * from './LapTraceStore/LapTraceStore';
 export * from './LapTraceStore/useLapTraceRecorder';
 export * from './CarSpeedStore/TopSpeedStore';
 export * from './CarSpeedStore/TopSpeedStoreUpdater';
-export * from './SessionTimingStore/SessionTimingStore';
-export * from './SessionTimingStore/SessionTimingStoreUpdater';
-export * from './SessionTimingStore/SessionTimingUpdater';
 export * from './TrackTemperatureStore/TrackTemperatureStore';
 export * from './TrackTemperatureStore/TrackTemperatureStoreUpdater';
-export * from './SessionBestLapStore/SessionBestLapStore';
-export * from './SessionBestLapStore/SessionBestLapStoreUpdater';
+
+export { useNativeWindowVisibility } from './shared/useNativeWindowVisibility';

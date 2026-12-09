@@ -1,3 +1,4 @@
+import { importedLapSlots } from '@irdashies/utils/lapTrace/importedLapSlots';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 vi.mock('@irdashies/utils/logger', () => ({
@@ -5,18 +6,7 @@ vi.mock('@irdashies/utils/logger', () => ({
 }));
 
 import type { LapTraceSampleSnapshot } from '@irdashies/types';
-import {
-  GARAGE61_NOT_IMPORTED_MESSAGE,
-  useLapTraceStore,
-} from './LapTraceStore';
-import {
-  GARAGE61_IMPORT_CAR_PATH,
-  GARAGE61_IMPORT_TRACK_ID,
-} from '../../domain/lapTrace/garage61CsvImport';
-import {
-  IBT_IMPORT_CAR_PATH,
-  IBT_IMPORT_TRACK_ID,
-} from '../../domain/lapTrace/ibtLapImport';
+import { useLapTraceStore } from './LapTraceStore';
 import {
   sampleGarage61Csv,
   sampleGarage61FileName,
@@ -40,6 +30,8 @@ interface Frame {
   lapCompleted?: number;
   /** PlayerCarMyIncidentCount at this instant — cumulative, not per-frame. */
   incidents?: number;
+  /** LMU's own lap-void flag. iRacing never sets it. */
+  simInvalid?: boolean;
 }
 
 let version = 0;
@@ -58,6 +50,7 @@ const sample = (frame: Frame): LapTraceSampleSnapshot => ({
   lastLapTime: frame.lastLapTime ?? 0,
   lapCompleted: frame.lapCompleted ?? 0,
   incidentCount: frame.incidents ?? 0,
+  simLapInvalidated: frame.simInvalid ?? false,
   version: ++version,
 });
 
@@ -114,6 +107,8 @@ const makeBridge = (record: unknown = null, picked: unknown = null) => ({
   onClearBestLap: vi.fn(() => () => undefined),
   getCurrentBestLapInfo: vi.fn().mockResolvedValue(null),
   getGarage61SearchInfo: vi.fn().mockResolvedValue(null),
+  getSessionBestLap: vi.fn().mockResolvedValue(null),
+  clearSessionBest: vi.fn().mockResolvedValue(false),
 });
 
 /**
@@ -309,6 +304,131 @@ describe('LapTraceStore', () => {
       });
   });
 
+  describe('why a lap cannot be recorded', () => {
+    const reason = () => activeLap()?.invalidReason ?? null;
+
+    it('leaves the reason unset while the lap is still a candidate', () => {
+      feed({ pct: 0, time: 0 });
+      feed({ pct: 0.01, time: 1 });
+      expect(reason()).toBeNull();
+      expect(activeLap()?.isCleanLap).toBe(true);
+    });
+
+    it('reports an incident picked up mid-lap', () => {
+      feed({ pct: 0, time: 0, incidents: 2 });
+      feed({ pct: 0.01, time: 1, incidents: 3 });
+      expect(reason()).toBe('incident');
+    });
+
+    it('reports a pit entry part-way through a clean lap', () => {
+      feed({ pct: 0, time: 0 });
+      feed({ pct: 0.01, time: 1, onPitRoad: true });
+      expect(reason()).toBe('pitted');
+    });
+
+    it('reports an out-lap when the lap begins on pit road', () => {
+      // The same OnPitRoad bit as the test above, read at the start of a lap
+      // rather than part-way through: leaving the pits, not entering them.
+      feed({ pct: 0, time: 0, onPitRoad: true });
+      expect(reason()).toBe('out-lap');
+    });
+
+    it('reports an out-lap when the car is still in the garage', () => {
+      feed({ pct: 0, time: 0, onTrack: false });
+      expect(reason()).toBe('out-lap');
+    });
+
+    it('reports an out-lap on the lap that starts as the car leaves the pits', () => {
+      feed({ pct: 0, time: 0 });
+      feed({ pct: 0.96, time: 1 });
+      // Crossing the line while still on pit road: the new lap is an out-lap.
+      feed({ pct: 0.01, time: 2, onPitRoad: true });
+      expect(reason()).toBe('out-lap');
+    });
+
+    it('reports a partial lap when recording joins mid-way round', () => {
+      feed({ pct: 0.5, time: 10 });
+      expect(reason()).toBe('partial-lap');
+    });
+
+    it('reports a reset when the car is moved mid-track', () => {
+      feed({ pct: 0, time: 0 });
+      feed({ pct: 0.5, time: 1 });
+      // 50 m back in a tenth of a second: nothing on wheels does that.
+      feed({ pct: 0.1, time: 1.1 });
+      expect(reason()).toBe('reset');
+    });
+
+    it('reports a reset to the pit box as the out-lap it leaves behind', () => {
+      feed({ pct: 0, time: 0 });
+      feed({ pct: 0.5, time: 1 });
+      // The same teleport, but it lands the car in the pits. What matters
+      // next is that the lap out of them is an out-lap.
+      feed({ pct: 0.1, time: 1.1, onPitRoad: true });
+      expect(reason()).toBe('out-lap');
+    });
+
+    it('reports a spin', () => {
+      feed({ pct: 0, time: 0 });
+      feed({ pct: 0.5, time: 1 });
+      feed({ pct: 0.4, time: 2 });
+      expect(reason()).toBe('spin');
+    });
+
+    it('reports a teleport the jump detector lets through', () => {
+      feed({ pct: 0, time: 0 });
+      // Under the jump detector's threshold for the time elapsed, but a wider
+      // step than a driven sample: continuity is gone even so.
+      feed({ pct: 0.6, time: 30 });
+      expect(reason()).toBe('discontinuity');
+    });
+
+    it("reports the sim's own verdict, with no incident count at all", () => {
+      // The LMU shape: PlayerCarMyIncidentCount is always 0 there, so this
+      // must fire on the void flag alone.
+      feed({ pct: 0, time: 0, incidents: 0 });
+      feed({ pct: 0.01, time: 1, incidents: 0, simInvalid: true });
+      expect(reason()).toBe('sim-invalidated');
+      expect(activeLap()?.isCleanLap).toBe(false);
+    });
+
+    it('keeps the first cause when a later one follows', () => {
+      feed({ pct: 0, time: 0, incidents: 1 });
+      feed({ pct: 0.01, time: 1, incidents: 2 });
+      // The incident is usually what sent the car down the pit lane; it is
+      // the cause worth reporting.
+      feed({ pct: 0.02, time: 2, incidents: 2, onPitRoad: true });
+      expect(reason()).toBe('incident');
+    });
+
+    it('clears the reason when the next lap starts clean', () => {
+      feed({ pct: 0, time: 0 });
+      feed({ pct: 0.01, time: 1, onPitRoad: true });
+      expect(reason()).toBe('pitted');
+
+      feed({ pct: 0.96, time: 2 });
+      feed({ pct: 0.01, time: 3 });
+      expect(reason()).toBeNull();
+      expect(activeLap()?.isCleanLap).toBe(true);
+    });
+
+    it('republishes the store when a car that is not moving invalidates its lap', () => {
+      feed({ pct: 0, time: 0 });
+
+      const published = vi.fn();
+      const unsubscribe = useLapTraceStore.subscribe(published);
+      // Same position, so the sample is dropped and the distance-gated notify
+      // never runs. A car stopped in its pit box or sitting in the garage is
+      // exactly this case, and it is the one this reporting exists for:
+      // without the explicit republish the widget would never hear about it.
+      feed({ pct: 0, time: 1, onPitRoad: true });
+      unsubscribe();
+
+      expect(reason()).toBe('pitted');
+      expect(published).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('promotes a clean lap to the reference', () => {
     driveCleanLap(90);
 
@@ -409,6 +529,39 @@ describe('LapTraceStore', () => {
     // The settled LapLastLapTime, a beat later, is what promotes.
     feed({ pct: 0.02, time: clock, lastLapTime: 90 });
     expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBe(90);
+  });
+
+  it('promotes a lap whose official time arrives just before the crossing', () => {
+    // LMU's lap counter, and the official time with it, flips a couple of
+    // metres before the distance the recorder follows reaches the line. The
+    // time is then already showing on the crossing frame and the one before,
+    // and a baseline taken from either would wait for a change that never
+    // comes.
+    feed({ pct: 0, time: 0 });
+    for (let i = 0; i < STEPS; i++) {
+      feed({ pct: 0.01 + i * 0.0485, time: 1 + i * 4 });
+    }
+    feed({ pct: 0.98, time: 89.9, lastLapTime: 90.1, lapCompleted: 1 });
+    feed({ pct: 0.01, time: 90.2, lastLapTime: 90.1, lapCompleted: 1 });
+    feed({ pct: 0.02, time: 90.3, lastLapTime: 90.1, lapCompleted: 1 });
+
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBe(90.1);
+    expect(useLapTraceStore.getState().bestLapTimeSec).toBe(90.1);
+  });
+
+  it('does not take a late time for the previous lap as this one', () => {
+    // iRacing publishes LapLastLapTime a few ticks after the line. That late
+    // value belongs to the lap before, and must not promote the next one when
+    // it crosses.
+    driveLapAndCross(90);
+    feed({ pct: 0.02, time: clock, lastLapTime: 90 });
+    expect(useLapTraceStore.getState().bestLapTimeSec).toBe(90);
+
+    driveLapAndCross(85);
+    feed({ pct: 0.02, time: clock });
+    expect(useLapTraceStore.getState().bestLapTimeSec).toBe(90);
+    feed({ pct: 0.03, time: clock, lastLapTime: 85 });
+    expect(useLapTraceStore.getState().bestLapTimeSec).toBe(85);
   });
 
   it('records the telemetry lap time, not the coarse sessionTime delta', () => {
@@ -922,6 +1075,114 @@ describe('LapTraceStore best-lap promotion', () => {
     );
   });
 
+  it('does not promote a lap the sim voids on the crossing frame', async () => {
+    const bridge = makeBridge(null);
+    await initWith(bridge);
+
+    driveToTheLine(90);
+    // LMU's flag comes on at the line: it is the finishing lap's verdict.
+    feed({ pct: 0.01, time: clock, simInvalid: true, lapCompleted: 1 });
+    expect(useLapTraceStore.getState().pendingBest).toBeNull();
+    // And the lap starting on that frame is not charged with it.
+    expect(activeLap()?.invalidReason).toBeNull();
+
+    feed({
+      pct: 0.02,
+      time: clock + 0.1,
+      simInvalid: true,
+      lastLapTime: 90,
+      lapCompleted: 1,
+    });
+    expect(useLapTraceStore.getState().bestLapTimeSec).toBe(
+      Number.POSITIVE_INFINITY
+    );
+    expect(activeLap()?.invalidReason).toBeNull();
+  });
+
+  it('does not promote a lap the sim voids just after the line', async () => {
+    const bridge = makeBridge(null);
+    await initWith(bridge);
+
+    driveToTheLine(90);
+    feed({ pct: 0.01, time: clock, lapCompleted: 1 });
+    expect(useLapTraceStore.getState().pendingBest).not.toBeNull();
+    // The flag arrives a tick after the line, before the official time. It
+    // may describe either lap, so neither is allowed to stand -- the same
+    // allowance a late incident gets.
+    feed({ pct: 0.015, time: clock + 0.05, simInvalid: true, lapCompleted: 1 });
+    feed({
+      pct: 0.02,
+      time: clock + 0.1,
+      simInvalid: true,
+      lastLapTime: 90,
+      lapCompleted: 1,
+    });
+
+    expect(useLapTraceStore.getState().bestLapTimeSec).toBe(
+      Number.POSITIVE_INFINITY
+    );
+    expect(activeLap()?.invalidReason).toBe('sim-invalidated');
+  });
+
+  it('does not promote a lap the sim voids on a reset just after the line', async () => {
+    const bridge = makeBridge(null);
+    await initWith(bridge);
+
+    driveToTheLine(90);
+    feed({ pct: 0.01, time: clock, lapCompleted: 1 });
+    expect(useLapTraceStore.getState().pendingBest).not.toBeNull();
+    // A tow or Active Reset lands with the flag coming on. That frame takes
+    // the position-jump path, which must still tell the pending lap.
+    feed({ pct: 0.7, time: clock + 0.05, simInvalid: true, lapCompleted: 1 });
+    feed({
+      pct: 0.7,
+      time: clock + 0.1,
+      simInvalid: true,
+      lastLapTime: 90,
+      lapCompleted: 1,
+    });
+
+    expect(useLapTraceStore.getState().bestLapTimeSec).toBe(
+      Number.POSITIVE_INFINITY
+    );
+  });
+
+  it('does not charge the next lap with a flag still showing the last one', async () => {
+    const bridge = makeBridge(null);
+    await initWith(bridge);
+
+    // Lap 1 is voided early, and the flag stays on through the line and the
+    // first frames of lap 2 before LMU clears it.
+    feed({ pct: 0, time: clock });
+    const step = 90 / (STEPS + 1);
+    for (let i = 0; i < STEPS; i++) {
+      feed({
+        pct: 0.01 + i * 0.05,
+        time: clock + step * (i + 1),
+        simInvalid: i >= 2,
+      });
+    }
+    clock += 90;
+    feed({ pct: 0.01, time: clock, simInvalid: true, lapCompleted: 1 });
+    feed({
+      pct: 0.02,
+      time: clock + 0.1,
+      simInvalid: true,
+      lastLapTime: 90,
+      lapCompleted: 1,
+    });
+    feed({ pct: 0.02, time: clock + 0.15, lastLapTime: 90, lapCompleted: 1 });
+    expect(activeLap()?.invalidReason).toBeNull();
+    clock += 0.2;
+
+    // Lap 2 is clean, and is recorded.
+    driveToTheLine(88, 0, 1, 90);
+    feed({ pct: 0.01, time: clock, lastLapTime: 90, lapCompleted: 2 });
+    feed({ pct: 0.02, time: clock + 0.1, lastLapTime: 88, lapCompleted: 2 });
+
+    expect(useLapTraceStore.getState().bestLapTimeSec).toBe(88);
+  });
+
   it('never gives a pending lap the next lap time to arrive', async () => {
     const bridge = makeBridge(null);
     await initWith(bridge);
@@ -1038,8 +1299,8 @@ describe('LapTraceStore import failures', () => {
     // rescaled onto whatever track is loaded and read as the file that just
     // failed, drawn wrong.
     expect(bridge.clearLapTrace).toHaveBeenCalledWith(
-      IBT_IMPORT_TRACK_ID,
-      IBT_IMPORT_CAR_PATH,
+      importedLapSlots.manual.trackId,
+      importedLapSlots.manual.carPath,
       'manual'
     );
     expect(useLapTraceStore.getState().referenceLap).toBeNull();
@@ -1056,8 +1317,8 @@ describe('LapTraceStore import failures', () => {
     await useLapTraceStore.getState().importGarage61Lap(bridge);
 
     expect(bridge.clearLapTrace).toHaveBeenCalledWith(
-      GARAGE61_IMPORT_TRACK_ID,
-      GARAGE61_IMPORT_CAR_PATH,
+      importedLapSlots.garage61.trackId,
+      importedLapSlots.garage61.carPath,
       'garage61'
     );
     expect(useLapTraceStore.getState().referenceLap).toBeNull();
@@ -1208,8 +1469,8 @@ describe('LapTraceStore.setReferenceFromSource', () => {
       .setReferenceFromSource(bridge, 'garage61');
 
     expect(bridge.getLapTrace).toHaveBeenCalledWith(
-      GARAGE61_IMPORT_TRACK_ID,
-      GARAGE61_IMPORT_CAR_PATH,
+      importedLapSlots.garage61.trackId,
+      importedLapSlots.garage61.carPath,
       'garage61'
     );
     expect(useLapTraceStore.getState().referenceLap?.source.label).toBe(
@@ -1240,7 +1501,7 @@ describe('LapTraceStore.setReferenceFromSource', () => {
 
     const state = useLapTraceStore.getState();
     expect(state.referenceLap).toBeNull();
-    expect(state.referenceError).toBe(GARAGE61_NOT_IMPORTED_MESSAGE);
+    expect(state.referenceError).toBe(importedLapSlots.garage61.missingMessage);
   });
 });
 
@@ -1345,7 +1606,7 @@ describe('LapTraceStore stale async results', () => {
     const state = useLapTraceStore.getState();
     expect(state.referenceSource).toBe('garage61');
     expect(state.referenceLap).toBeNull();
-    expect(state.referenceError).toBe(GARAGE61_NOT_IMPORTED_MESSAGE);
+    expect(state.referenceError).toBe(importedLapSlots.garage61.missingMessage);
   });
 });
 
@@ -1372,8 +1633,8 @@ describe('LapTraceStore.importGarage61Lap', () => {
       track: 'Test Track (Full)',
     });
     expect(bridge.saveLapTrace).toHaveBeenCalledWith(
-      GARAGE61_IMPORT_TRACK_ID,
-      GARAGE61_IMPORT_CAR_PATH,
+      importedLapSlots.garage61.trackId,
+      importedLapSlots.garage61.carPath,
       'garage61',
       expect.objectContaining({
         schemaVersion: 2,
@@ -1408,9 +1669,9 @@ describe('LapTraceStore.importGarage61Lap', () => {
       fileName: sampleGarage61FileName,
       csvText: sampleGarage61Csv,
     });
-    useLapTraceStore.setState({
-      referenceError: GARAGE61_NOT_IMPORTED_MESSAGE,
-    });
+    await useLapTraceStore
+      .getState()
+      .setReferenceFromSource(bridge, 'garage61');
 
     await useLapTraceStore.getState().importGarage61Lap(bridge);
 
@@ -1522,8 +1783,8 @@ describe('LapTraceStore.importIbtLap', () => {
     // picked is the one on screen wherever they happen to be.
     expect(result).toMatchObject({ ok: true, fileName: 'other-track.ibt' });
     expect(bridge.saveLapTrace).toHaveBeenLastCalledWith(
-      IBT_IMPORT_TRACK_ID,
-      IBT_IMPORT_CAR_PATH,
+      importedLapSlots.manual.trackId,
+      importedLapSlots.manual.carPath,
       'manual',
       expect.anything()
     );
@@ -1555,5 +1816,327 @@ describe('LapTraceStore.importIbtLap', () => {
 
     expect(useLapTraceStore.getState().referenceLap).toBeNull();
     expect(bridge.notifyReferenceUpdated).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('LapTraceStore session best', () => {
+  const sessionRecord = (lapTimeSec: number, driver: string) => {
+    const n = STEPS;
+    return {
+      schemaVersion: 2,
+      source: {
+        kind: 'session',
+        label: 'Session Best',
+        importedAt: 0,
+        driver,
+      },
+      trackId: 1,
+      trackConfigName: 'Grand Prix',
+      carPath: 'othercar',
+      trackLengthM: TRACK_LENGTH_M,
+      lapTimeSec,
+      samples: {
+        length: n,
+        distanceM: Float32Array.from({ length: n }, (_, i) => i * 5),
+        timeSec: Float32Array.from({ length: n }, (_, i) => i * 4.4),
+        throttle: new Float32Array(n).fill(1),
+        brake: new Float32Array(n),
+        speed: new Float32Array(n).fill(40),
+        gear: new Float32Array(n).fill(3),
+        absActive: new Float32Array(n),
+      },
+      recordedAt: 0,
+    };
+  };
+  const best = (lapTimeSec: number, driverName: string) => ({
+    carIdx: 3,
+    driverName,
+    lapTimeSec,
+    restored: false,
+  });
+
+  const setup = async (current: unknown = null) => {
+    useLapTraceStore.getState().reset();
+    clock = 0;
+    const bridge = makeBridge();
+    bridge.getSessionBestLap.mockResolvedValue(current);
+    await useLapTraceStore
+      .getState()
+      .initialize(bridge, 1, 'Grand Prix', 'testcar', TRACK_LENGTH_M);
+    await useLapTraceStore.getState().setReferenceFromSource(bridge, 'session');
+    return bridge;
+  };
+
+  beforeEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('waits for a lap when nobody has set one', async () => {
+    await setup();
+    const state = useLapTraceStore.getState();
+    expect(state.referenceSource).toBe('session');
+    expect(state.referenceLap).toBeNull();
+    expect(state.referenceError).toBe(
+      'Waiting for a clean lap by a driver in your car'
+    );
+  });
+
+  it('shows the first session best at once, with a notice', async () => {
+    const bridge = await setup();
+    bridge.getSessionBestLap.mockResolvedValue(sessionRecord(80, 'Alice'));
+
+    await useLapTraceStore
+      .getState()
+      .receiveSessionBest(bridge, best(80, 'Alice'), true);
+
+    const state = useLapTraceStore.getState();
+    expect(state.referenceLap?.lapTimeSec).toBe(80);
+    expect(state.referenceLap?.source.driver).toBe('Alice');
+    expect(state.sessionBestNotice).toMatchObject({ driverName: 'Alice' });
+  });
+
+  it('holds a faster lap until the driver starts a new lap', async () => {
+    const bridge = await setup(sessionRecord(80, 'Alice'));
+    feed({ pct: 0.5, time: 0 });
+    feed({ pct: 0.55, time: 0.5 });
+    bridge.getSessionBestLap.mockResolvedValue(sessionRecord(79, 'Bruno'));
+
+    await useLapTraceStore
+      .getState()
+      .receiveSessionBest(bridge, best(79, 'Bruno'), true);
+
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBe(80);
+    expect(useLapTraceStore.getState().pendingReference?.lapTimeSec).toBe(79);
+
+    feed({ pct: 0.6, time: 1 });
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBe(80);
+
+    feed({ pct: 0.97, time: 4 });
+    feed({ pct: 0.01, time: 4.5 });
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBe(79);
+    expect(useLapTraceStore.getState().pendingReference).toBeNull();
+  });
+
+  it('swaps the driver own new best in at once mid-lap', async () => {
+    const bridge = await setup(sessionRecord(80, 'Alice'));
+    feed({ pct: 0.5, time: 0 });
+    feed({ pct: 0.55, time: 0.5 });
+    bridge.getSessionBestLap.mockResolvedValue(sessionRecord(79, 'Me'));
+
+    await useLapTraceStore
+      .getState()
+      .receiveSessionBest(bridge, best(79, 'Me'), true, true);
+
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBe(79);
+    expect(useLapTraceStore.getState().pendingReference).toBeNull();
+  });
+
+  it('swaps a new best in at once within a second of the line', async () => {
+    const bridge = await setup(sessionRecord(80, 'Alice'));
+    feed({ pct: 0.97, time: 0 });
+    feed({ pct: 0.01, time: 0.5 });
+    feed({ pct: 0.02, time: 1.2 });
+    bridge.getSessionBestLap.mockResolvedValue(sessionRecord(79, 'Bruno'));
+
+    await useLapTraceStore
+      .getState()
+      .receiveSessionBest(bridge, best(79, 'Bruno'), true);
+
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBe(79);
+    expect(useLapTraceStore.getState().pendingReference).toBeNull();
+  });
+
+  it('holds a new best that arrives over a second after the line', async () => {
+    const bridge = await setup(sessionRecord(80, 'Alice'));
+    feed({ pct: 0.97, time: 0 });
+    feed({ pct: 0.01, time: 0.5 });
+    feed({ pct: 0.03, time: 1.6 });
+    bridge.getSessionBestLap.mockResolvedValue(sessionRecord(79, 'Bruno'));
+
+    await useLapTraceStore
+      .getState()
+      .receiveSessionBest(bridge, best(79, 'Bruno'), true);
+
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBe(80);
+    expect(useLapTraceStore.getState().pendingReference?.lapTimeSec).toBe(79);
+  });
+
+  it('keeps holding a faster lap through an on-track position jump', async () => {
+    const bridge = await setup(sessionRecord(80, 'Alice'));
+    feed({ pct: 0.5, time: 0 });
+    feed({ pct: 0.55, time: 0.5 });
+    bridge.getSessionBestLap.mockResolvedValue(sessionRecord(79, 'Bruno'));
+    await useLapTraceStore
+      .getState()
+      .receiveSessionBest(bridge, best(79, 'Bruno'), true);
+
+    feed({ pct: 0.2, time: 0.6 });
+
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBe(80);
+    expect(useLapTraceStore.getState().pendingReference?.lapTimeSec).toBe(79);
+
+    feed({ pct: 0.6, time: 1.6 });
+    feed({ pct: 0.97, time: 4 });
+    feed({ pct: 0.01, time: 4.5 });
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBe(79);
+  });
+
+  it('applies a session best that arrives while the stored one loads', async () => {
+    useLapTraceStore.getState().reset();
+    const bridge = makeBridge();
+    await useLapTraceStore
+      .getState()
+      .initialize(bridge, 1, 'Grand Prix', 'testcar', TRACK_LENGTH_M);
+    let finishLoad: (record: unknown) => void = () => undefined;
+    bridge.getSessionBestLap.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishLoad = resolve;
+        })
+    );
+    const selecting = useLapTraceStore
+      .getState()
+      .setReferenceFromSource(bridge, 'session');
+
+    bridge.getSessionBestLap.mockResolvedValue(sessionRecord(79, 'Bruno'));
+    await useLapTraceStore
+      .getState()
+      .receiveSessionBest(bridge, best(79, 'Bruno'), true);
+    finishLoad(sessionRecord(80, 'Alice'));
+    await selecting;
+
+    const state = useLapTraceStore.getState();
+    expect(state.referenceSource).toBe('session');
+    expect(state.referenceLap?.lapTimeSec).toBe(79);
+    expect(state.sessionBestNotice).toMatchObject({ driverName: 'Bruno' });
+  });
+
+  it('swaps a held lap in while the car is off track', async () => {
+    const bridge = await setup(sessionRecord(80, 'Alice'));
+    feed({ pct: 0.5, time: 0 });
+    bridge.getSessionBestLap.mockResolvedValue(sessionRecord(79, 'Bruno'));
+    await useLapTraceStore
+      .getState()
+      .receiveSessionBest(bridge, best(79, 'Bruno'), true);
+
+    feed({ pct: 0.5, time: 1, onTrack: false });
+
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBe(79);
+  });
+
+  it('does not announce what was already there when it subscribes', async () => {
+    const bridge = await setup(sessionRecord(80, 'Alice'));
+
+    await useLapTraceStore
+      .getState()
+      .receiveSessionBest(bridge, best(80, 'Alice'), false);
+
+    expect(useLapTraceStore.getState().sessionBestNotice).toBeNull();
+  });
+
+  it('clears the notice after a few seconds', async () => {
+    const bridge = await setup();
+    bridge.getSessionBestLap.mockResolvedValue(sessionRecord(80, 'Alice'));
+    vi.useFakeTimers();
+    await useLapTraceStore
+      .getState()
+      .receiveSessionBest(bridge, best(80, 'Alice'), true);
+    expect(useLapTraceStore.getState().sessionBestNotice).not.toBeNull();
+
+    vi.advanceTimersByTime(4000);
+
+    expect(useLapTraceStore.getState().sessionBestNotice).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it('drops the reference when the session best is cleared', async () => {
+    const bridge = await setup(sessionRecord(80, 'Alice'));
+
+    await useLapTraceStore.getState().receiveSessionBest(bridge, null, true);
+
+    const state = useLapTraceStore.getState();
+    expect(state.referenceLap).toBeNull();
+    expect(state.referenceError).toBe(
+      'Waiting for a clean lap by a driver in your car'
+    );
+  });
+
+  it('drops a lap fetched before the recorder entered this session', async () => {
+    const bridge = await setup(sessionRecord(80, 'Alice'));
+
+    await useLapTraceStore.getState().receiveSessionBest(bridge, null, false);
+
+    const state = useLapTraceStore.getState();
+    expect(state.referenceLap).toBeNull();
+    expect(state.referenceError).toBe(
+      'Waiting for a clean lap by a driver in your car'
+    );
+  });
+
+  it('shows a faster lap at once while the car is parked', async () => {
+    const bridge = await setup(sessionRecord(80, 'Alice'));
+    feed({ pct: 0.5, time: 0, onTrack: false });
+    bridge.getSessionBestLap.mockResolvedValue(sessionRecord(79, 'Bruno'));
+
+    await useLapTraceStore
+      .getState()
+      .receiveSessionBest(bridge, best(79, 'Bruno'), true);
+
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBe(79);
+    expect(useLapTraceStore.getState().pendingReference).toBeNull();
+  });
+
+  it('takes the notice down when another source is chosen', async () => {
+    const bridge = await setup();
+    bridge.getSessionBestLap.mockResolvedValue(sessionRecord(80, 'Alice'));
+    await useLapTraceStore
+      .getState()
+      .receiveSessionBest(bridge, best(80, 'Alice'), true);
+    expect(useLapTraceStore.getState().sessionBestNotice).not.toBeNull();
+
+    await useLapTraceStore.getState().setReferenceFromSource(bridge, 'best');
+
+    expect(useLapTraceStore.getState().sessionBestNotice).toBeNull();
+  });
+
+  it('ignores session bests while another source is chosen', async () => {
+    const bridge = makeBridge();
+    useLapTraceStore.getState().reset();
+    await useLapTraceStore
+      .getState()
+      .initialize(bridge, 1, 'Grand Prix', 'testcar', TRACK_LENGTH_M);
+    await useLapTraceStore.getState().setReferenceFromSource(bridge, 'best');
+    bridge.getSessionBestLap.mockResolvedValue(sessionRecord(80, 'Alice'));
+
+    await useLapTraceStore
+      .getState()
+      .receiveSessionBest(bridge, best(80, 'Alice'), true);
+
+    expect(useLapTraceStore.getState().referenceLap).toBeNull();
+    expect(bridge.getSessionBestLap).not.toHaveBeenCalled();
+  });
+
+  it('reports that a browser source cannot show it', async () => {
+    useLapTraceStore.getState().reset();
+    await useLapTraceStore
+      .getState()
+      .setReferenceFromSource(undefined, 'session');
+
+    expect(useLapTraceStore.getState().referenceError).toBe(
+      'The session best is only shown in the desktop overlay'
+    );
+  });
+
+  it('lets a browser source go back to its own best', async () => {
+    useLapTraceStore.getState().reset();
+    await useLapTraceStore
+      .getState()
+      .setReferenceFromSource(undefined, 'session');
+
+    await useLapTraceStore.getState().setReferenceFromSource(undefined, 'best');
+
+    const state = useLapTraceStore.getState();
+    expect(state.referenceSource).toBe('best');
+    expect(state.referenceError).toBeNull();
   });
 });

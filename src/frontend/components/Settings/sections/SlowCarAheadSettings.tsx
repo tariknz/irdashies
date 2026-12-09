@@ -1,13 +1,12 @@
-import { useState, useEffect } from 'react';
+import { useStoredTab } from '../hooks/useStoredTab';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
-import { WidgetScaleSettings } from '../components/WidgetScaleSettings';
 import {
   SlowCarAheadWidgetSettings,
-  SettingsTabType,
   getWidgetDefaultConfig,
 } from '@irdashies/types';
 import { useDashboard } from '@irdashies/context';
 import { TabButton } from '../components/TabButton';
+import { SettingsTabBar } from '../components/SettingsTabBar';
 import { SessionVisibility } from '../components/SessionVisibility';
 import { SettingsSection } from '../components/SettingSection';
 import { SettingDivider } from '../components/SettingDivider';
@@ -25,23 +24,18 @@ export const SlowCarAheadSettings = () => {
     (w) => w.id === SETTING_ID
   ) as SlowCarAheadWidgetSettings | undefined;
 
-  const [settings, setSettings] = useState<SlowCarAheadWidgetSettings>({
+  const settings: SlowCarAheadWidgetSettings = {
     id: SETTING_ID,
     enabled: savedSettings?.enabled ?? true,
     config:
       (savedSettings?.config as SlowCarAheadWidgetSettings['config']) ??
       defaultConfig,
-  });
+  };
 
-  // Tab state with persistence
-  const [activeTab, setActiveTab] = useState<SettingsTabType>(
-    () =>
-      (localStorage.getItem('slowCarAheadTab') as SettingsTabType) || 'options'
-  );
-
-  useEffect(() => {
-    localStorage.setItem('slowCarAheadTab', activeTab);
-  }, [activeTab]);
+  const [activeTab, setActiveTab] = useStoredTab('slowCarAheadTab', [
+    'options',
+    'visibility',
+  ]);
 
   if (!currentDashboard) return <>Loading...</>;
 
@@ -50,7 +44,6 @@ export const SlowCarAheadSettings = () => {
       title="Slow Car Ahead"
       description="Display indicator for slow cars ahead"
       settings={settings as SlowCarAheadWidgetSettings}
-      onSettingsChange={(s) => setSettings(s as SlowCarAheadWidgetSettings)}
       widgetId={SETTING_ID}
     >
       {(handleConfigChange) => (
@@ -60,8 +53,7 @@ export const SlowCarAheadSettings = () => {
           onChange={handleConfigChange}
         >
           <div className="space-y-4">
-            {/* Tabs */}
-            <div className="flex border-b border-slate-700/50">
+            <SettingsTabBar>
               <TabButton
                 id="options"
                 activeTab={activeTab}
@@ -76,14 +68,12 @@ export const SlowCarAheadSettings = () => {
               >
                 Visibility
               </TabButton>
-            </div>
+            </SettingsTabBar>
 
             <div>
-              {/* OPTIONS TAB */}
               {activeTab === 'options' && (
                 <>
-                  <WidgetScaleSettings widgetId={SETTING_ID} className="px-4" />
-                  <SettingsSection title="Display">
+                  <SettingsSection title="Display" scaleWidgetId={SETTING_ID}>
                     <SettingProp path="maxDistance" />
                     <SettingProp path="slowSpeedThreshold" />
                     <SettingProp path="stoppedSpeedThreshold" />
@@ -92,7 +82,6 @@ export const SlowCarAheadSettings = () => {
                 </>
               )}
 
-              {/* VISIBILITY TAB */}
               {activeTab === 'visibility' && (
                 <SettingsSection title="Session Visibility">
                   <SessionVisibility

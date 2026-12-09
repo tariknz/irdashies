@@ -1,8 +1,11 @@
+import { DEFAULT_SESSION_BAR_DISPLAY_ORDER } from '../sessionBar';
 import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'infobar',
+  simulators: ['iracing', 'lmu'],
   name: 'Information Bar',
+  category: 'Session & Weather',
   enabled: false,
   layout: {
     x: 0,
@@ -25,12 +28,14 @@ export default defineWidgetManifest({
     localTime: { enabled: true },
     sessionClockTime: { enabled: false },
     trackWetness: { enabled: false },
+    trackState: { enabled: false },
     precipitation: { enabled: false },
     humidity: { enabled: false },
     airTemperature: { enabled: false, unit: 'Metric' },
     trackTemperature: { enabled: true, unit: 'Metric' },
     wind: { enabled: false, speedPosition: 'right' },
     trackName: { enabled: false },
+    trackLimits: { enabled: false },
     fuelLevel: { enabled: false },
     lastLap: { enabled: false },
     bestLap: { enabled: false },
@@ -47,28 +52,7 @@ export default defineWidgetManifest({
       practice: true,
       offlineTesting: true,
     },
-    displayOrder: [
-      'sessionName',
-      'sessionTime',
-      'sessionLaps',
-      'incidentCount',
-      'brakeBias',
-      'localTime',
-      'sessionClockTime',
-      'trackWetness',
-      'precipitation',
-      'humidity',
-      'airTemperature',
-      'trackTemperature',
-      'wind',
-      'trackName',
-      'fuelLevel',
-      'lastLap',
-      'bestLap',
-      'topSpeed',
-      'manufacturerPosition',
-      'classRank',
-    ],
+    displayOrder: [...DEFAULT_SESSION_BAR_DISPLAY_ORDER],
   },
   properties: {
     'background.opacity': {

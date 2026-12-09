@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <string>
 
 namespace
 {
@@ -17,6 +18,22 @@ std::string ReadCString(const char *ptr, size_t maxLen)
 void SetString(Napi::Object &obj, const char *key, const char *ptr, size_t maxLen)
 {
   obj.Set(key, Napi::String::New(obj.Env(), ReadCString(ptr, maxLen).c_str()));
+}
+
+template <typename Array, typename Value>
+Array HeldArray(Napi::Env env, Napi::Reference<Array> &held, const Value *values, size_t length)
+{
+  if (!held.IsEmpty())
+  {
+    Array array = held.Value();
+    if (array.ElementLength() == length &&
+        std::memcmp(array.Data(), values, length * sizeof(Value)) == 0)
+      return array;
+  }
+  Array array = Array::New(env, length);
+  std::memcpy(array.Data(), values, length * sizeof(Value));
+  held = Napi::Persistent(array);
+  return array;
 }
 
 void SetVect3(Napi::Object &obj, const char *key, const LMUVect3 &v)
@@ -175,9 +192,10 @@ const LMUVehicleTelemetry *LmuSdkNode::GetVehicleTelemetryById(int id) const
   return NULL;
 }
 
-void LmuSdkNode::FillVehicleArrays(Napi::Object &out) const
+void LmuSdkNode::FillVehicleArrays(Napi::Object &out)
 {
   auto env = out.Env();
+  _vehicleArrays.Rewind();
   const auto &scoring = _snapshot.scoring;
   const int count = VehicleCount();
 
@@ -192,49 +210,76 @@ void LmuSdkNode::FillVehicleArrays(Napi::Object &out) const
       cap = id + 1;
   }
 
-  auto ids = Napi::Int32Array::New(env, cap);
-  auto isPlayer = Napi::Uint8Array::New(env, cap);
-  auto places = Napi::Int32Array::New(env, cap);
-  auto lapDistPct = Napi::Float64Array::New(env, cap);
-  if (cap > 0)
-    std::fill(lapDistPct.Data(), lapDistPct.Data() + cap, -1.0);
-  auto totalLaps = Napi::Int32Array::New(env, cap);
-  auto bestLapTime = Napi::Float64Array::New(env, cap);
-  auto lastLapTime = Napi::Float64Array::New(env, cap);
-  auto inPits = Napi::Uint8Array::New(env, cap);
-  auto inGarageStall = Napi::Uint8Array::New(env, cap);
-  auto pitState = Napi::Uint8Array::New(env, cap);
-  auto classId = Napi::Int32Array::New(env, cap);
-  auto timeIntoLap = Napi::Float64Array::New(env, cap);
-  auto estimatedLapTime = Napi::Float64Array::New(env, cap);
-  auto timeBehindNext = Napi::Float64Array::New(env, cap);
-  auto timeBehindLeader = Napi::Float64Array::New(env, cap);
-  auto lapsBehindNext = Napi::Int32Array::New(env, cap);
-  auto lapsBehindLeader = Napi::Int32Array::New(env, cap);
-  auto qualification = Napi::Float64Array::New(env, cap);
-  auto finishStatus = Napi::Int32Array::New(env, cap);
-  auto individualPhase = Napi::Int32Array::New(env, cap);
-  auto lapStartET = Napi::Float64Array::New(env, cap);
-  auto sector = Napi::Int32Array::New(env, cap);
-  auto flag = Napi::Uint8Array::New(env, cap);
-  auto underYellow = Napi::Uint8Array::New(env, cap);
-  auto bestSector1 = Napi::Float64Array::New(env, cap);
-  auto bestSector2 = Napi::Float64Array::New(env, cap);
-  auto lastSector1 = Napi::Float64Array::New(env, cap);
-  auto lastSector2 = Napi::Float64Array::New(env, cap);
-  auto curSector1 = Napi::Float64Array::New(env, cap);
-  auto curSector2 = Napi::Float64Array::New(env, cap);
-  auto telemetryAvailable = Napi::Uint8Array::New(env, cap);
-  auto posX = Napi::Float64Array::New(env, cap);
-  auto posZ = Napi::Float64Array::New(env, cap);
-  auto oriX = Napi::Float64Array::New(env, cap);
-  auto oriZ = Napi::Float64Array::New(env, cap);
+  auto ids = _vehicleArrays.Take<int32_t>(env, cap);
+  auto isPlayer = _vehicleArrays.Take<uint8_t>(env, cap);
+  auto places = _vehicleArrays.Take<int32_t>(env, cap);
+  auto lapDistPct = _vehicleArrays.Take<double>(env, cap, -1.0);
+  auto pathLateral = _vehicleArrays.Take<double>(env, cap, NAN);
+  auto trackEdge = _vehicleArrays.Take<double>(env, cap, NAN);
+  auto scoringPosX = _vehicleArrays.Take<double>(env, cap, NAN);
+  auto scoringPosZ = _vehicleArrays.Take<double>(env, cap, NAN);
+  auto totalLaps = _vehicleArrays.Take<int32_t>(env, cap);
+  auto bestLapTime = _vehicleArrays.Take<double>(env, cap);
+  auto lastLapTime = _vehicleArrays.Take<double>(env, cap);
+  auto inPits = _vehicleArrays.Take<uint8_t>(env, cap);
+  auto inGarageStall = _vehicleArrays.Take<uint8_t>(env, cap);
+  auto pitState = _vehicleArrays.Take<uint8_t>(env, cap);
+  auto classId = _vehicleArrays.Take<int32_t>(env, cap);
+  auto timeIntoLap = _vehicleArrays.Take<double>(env, cap);
+  auto estimatedLapTime = _vehicleArrays.Take<double>(env, cap);
+  auto timeBehindNext = _vehicleArrays.Take<double>(env, cap);
+  auto timeBehindLeader = _vehicleArrays.Take<double>(env, cap);
+  auto lapsBehindNext = _vehicleArrays.Take<int32_t>(env, cap);
+  auto lapsBehindLeader = _vehicleArrays.Take<int32_t>(env, cap);
+  auto qualification = _vehicleArrays.Take<double>(env, cap);
+  auto finishStatus = _vehicleArrays.Take<int32_t>(env, cap);
+  auto individualPhase = _vehicleArrays.Take<int32_t>(env, cap);
+  auto lapStartET = _vehicleArrays.Take<double>(env, cap);
+  auto sector = _vehicleArrays.Take<int32_t>(env, cap);
+  auto flag = _vehicleArrays.Take<uint8_t>(env, cap);
+  auto underYellow = _vehicleArrays.Take<uint8_t>(env, cap);
+  auto bestSector1 = _vehicleArrays.Take<double>(env, cap);
+  auto bestSector2 = _vehicleArrays.Take<double>(env, cap);
+  auto lastSector1 = _vehicleArrays.Take<double>(env, cap);
+  auto lastSector2 = _vehicleArrays.Take<double>(env, cap);
+  auto curSector1 = _vehicleArrays.Take<double>(env, cap);
+  auto curSector2 = _vehicleArrays.Take<double>(env, cap);
+  auto telemetryAvailable = _vehicleArrays.Take<uint8_t>(env, cap);
+  auto posX = _vehicleArrays.Take<double>(env, cap);
+  auto posZ = _vehicleArrays.Take<double>(env, cap);
+  auto oriX = _vehicleArrays.Take<double>(env, cap);
+  auto oriZ = _vehicleArrays.Take<double>(env, cap);
   // From the 100 Hz telemetry block, unlike everything above it, which comes
   // from 5 Hz scoring. These are what let a consumer integrate an opponent's
   // lap position between scoring updates the way the player's already is.
-  auto vehSpeed = Napi::Float64Array::New(env, cap);
-  auto lapNumber = Napi::Int32Array::New(env, cap);
-  auto elapsedTime = Napi::Float64Array::New(env, cap);
+  auto vehSpeed = _vehicleArrays.Take<double>(env, cap);
+  auto lapNumber = _vehicleArrays.Take<int32_t>(env, cap);
+  auto elapsedTime = _vehicleArrays.Take<double>(env, cap);
+  auto unfilteredThrottle = _vehicleArrays.Take<double>(env, cap, -1.0);
+  auto unfilteredBrake = _vehicleArrays.Take<double>(env, cap, -1.0);
+  auto gear = _vehicleArrays.Take<int32_t>(env, cap);
+  auto absActive = _vehicleArrays.Take<uint8_t>(env, cap);
+  auto lapInvalidated = _vehicleArrays.Take<uint8_t>(env, cap);
+  auto countLapFlag = _vehicleArrays.Take<uint8_t>(env, cap);
+  // Four entries per slot, at id * 4 + wheel, in the sim's own wheel order
+  // (FL, FR, RL, RR). Pre-filled with -1 rather than 0, because 0 is a real
+  // compound: a car with no telemetry block this frame has to be
+  // distinguishable from one on the first compound in the list.
+  auto wheelCompounds = _vehicleArrays.Take<int16_t>(env, cap * 4, static_cast<int16_t>(-1));
+  // Track-limit infringements, counted in the sim's own steps rather than in
+  // points: the divisor is mTrackLimitsStepsPerPoint on the scoring block.
+  // -1 for a car with no telemetry block, since 0 steps is a clean car.
+  auto trackLimitsSteps = _vehicleArrays.Take<int16_t>(env, cap, static_cast<int16_t>(-1));
+  // Fuel as the sim quantises it: a byte over 255, not a percentage. From
+  // scoring, so every car in this loop has one and no sentinel is needed.
+  // Outstanding penalties per car. A count, not a kind: scoring has no
+  // field for which penalty it is. See lmu/penalty.ts for where the kind
+  // comes from (see types/lmu/penalty.ts).
+  auto numPenalties = _vehicleArrays.Take<int32_t>(env, cap);
+  auto fuelFraction = _vehicleArrays.Take<uint8_t>(env, cap);
+  // Virtual energy, already a fraction. From the telemetry block, so -1 where
+  // a car has none this frame -- 0 is an empty battery, not a missing one.
+  auto virtualEnergy = _vehicleArrays.Take<double>(env, cap, -1.0);
 
   for (int i = 0; i < count; ++i)
   {
@@ -248,6 +293,10 @@ void LmuSdkNode::FillVehicleArrays(Napi::Object &out) const
     lapDistPct[id] = scoring.scoringInfo.mLapDist > 0.0
         ? std::clamp(v.mLapDist / scoring.scoringInfo.mLapDist, 0.0, 1.0)
         : 0.0;
+    pathLateral[id] = v.mPathLateral;
+    trackEdge[id] = v.mTrackEdge;
+    scoringPosX[id] = v.mPos.x;
+    scoringPosZ[id] = v.mPos.z;
     totalLaps[id] = v.mTotalLaps;
     bestLapTime[id] = v.mBestLapTime;
     lastLapTime[id] = v.mLastLapTime;
@@ -268,6 +317,9 @@ void LmuSdkNode::FillVehicleArrays(Napi::Object &out) const
     sector[id] = v.mSector;
     flag[id] = v.mFlag;
     underYellow[id] = v.mUnderYellow ? 1 : 0;
+    fuelFraction[id] = v.mFuelFraction;
+    countLapFlag[id] = v.mCountLapFlag;
+    numPenalties[id] = v.mNumPenalties;
     bestSector1[id] = v.mBestSector1;
     bestSector2[id] = v.mBestSector2;
     lastSector1[id] = v.mLastSector1;
@@ -288,6 +340,16 @@ void LmuSdkNode::FillVehicleArrays(Napi::Object &out) const
       vehSpeed[id] = std::sqrt(vx * vx + vy * vy + vz * vz);
       lapNumber[id] = telemetryVehicle->mLapNumber;
       elapsedTime[id] = telemetryVehicle->mElapsedTime;
+      unfilteredThrottle[id] = telemetryVehicle->mUnfilteredThrottle;
+      unfilteredBrake[id] = telemetryVehicle->mUnfilteredBrake;
+      gear[id] = telemetryVehicle->mGear;
+      absActive[id] = telemetryVehicle->mABSActive ? 1 : 0;
+      lapInvalidated[id] = telemetryVehicle->mLapInvalidated ? 1 : 0;
+      for (int wheel = 0; wheel < 4; ++wheel)
+        wheelCompounds[id * 4 + wheel] =
+            telemetryVehicle->mWheels[wheel].mCompoundIndex;
+      trackLimitsSteps[id] = telemetryVehicle->mTrackLimitsSteps;
+      virtualEnergy[id] = telemetryVehicle->mVirtualEnergy;
     }
   }
 
@@ -295,6 +357,10 @@ void LmuSdkNode::FillVehicleArrays(Napi::Object &out) const
   out.Set("vehIsPlayer", isPlayer);
   out.Set("vehPlaces", places);
   out.Set("vehLapDistPct", lapDistPct);
+  out.Set("vehPathLateral", pathLateral);
+  out.Set("vehTrackEdge", trackEdge);
+  out.Set("vehScoringPosX", scoringPosX);
+  out.Set("vehScoringPosZ", scoringPosZ);
   out.Set("vehTotalLaps", totalLaps);
   out.Set("vehBestLapTime", bestLapTime);
   out.Set("vehLastLapTime", lastLapTime);
@@ -329,6 +395,17 @@ void LmuSdkNode::FillVehicleArrays(Napi::Object &out) const
   out.Set("vehSpeed", vehSpeed);
   out.Set("vehLapNumber", lapNumber);
   out.Set("vehElapsedTime", elapsedTime);
+  out.Set("vehUnfilteredThrottle", unfilteredThrottle);
+  out.Set("vehUnfilteredBrake", unfilteredBrake);
+  out.Set("vehGear", gear);
+  out.Set("vehAbsActive", absActive);
+  out.Set("vehLapInvalidated", lapInvalidated);
+  out.Set("vehCountLapFlag", countLapFlag);
+  out.Set("vehWheelCompounds", wheelCompounds);
+  out.Set("vehTrackLimitsSteps", trackLimitsSteps);
+  out.Set("vehNumPenalties", numPenalties);
+  out.Set("vehFuelFraction", fuelFraction);
+  out.Set("vehVirtualEnergy", virtualEnergy);
 }
 
 Napi::Value LmuSdkNode::Read(const Napi::CallbackInfo &info)
@@ -344,6 +421,14 @@ Napi::Value LmuSdkNode::Read(const Napi::CallbackInfo &info)
   const auto &scoring = _snapshot.scoring.scoringInfo;
 
   out.Set("gameVersion", _snapshot.generic.gameVersion);
+  // The sim's own session callbacks, as counters it bumps. LMU calls
+  // EndSession when a session finishes -- which is the only unambiguous
+  // statement that it did, and nothing was reading it.
+  out.Set("sessionStartEvents", _snapshot.generic.events.SME_START_SESSION);
+  out.Set("sessionEndEvents", _snapshot.generic.events.SME_END_SESSION);
+  // Scoring's write counter, for telling a session that has stopped being
+  // scored from one that is simply quiet.
+  out.Set("scoringUpdates", _snapshot.generic.events.SME_UPDATE_SCORING);
   SetString(out, "trackName", scoring.mTrackName, sizeof(scoring.mTrackName));
   SetString(out, "playerName", scoring.mPlayerName, sizeof(scoring.mPlayerName));
   SetString(out, "serverName", scoring.mServerName, sizeof(scoring.mServerName));
@@ -366,6 +451,12 @@ Napi::Value LmuSdkNode::Read(const Napi::CallbackInfo &info)
   out.Set("sessionTimeRemaining", scoring.mSessionTimeRemaining);
   out.Set("timeOfDay", scoring.mTimeOfDay);
   out.Set("trackGripLevel", scoring.mTrackGripLevel);
+  // The scale of the track-limits penalty system: how many infringement steps
+  // make one point, and how many make a penalty. Both are needed to read
+  // mTrackLimitsSteps -- the steps alone have no meaning.
+  out.Set("trackLimitsStepsPerPoint", scoring.mTrackLimitsStepsPerPoint);
+  out.Set(
+      "trackLimitsStepsPerPenalty", scoring.mTrackLimitsStepsPerPenalty);
   out.Set("cloudCoverage", scoring.mCloudCoverage);
   out.Set("raining", scoring.mRaining);
   out.Set("darkCloud", scoring.mDarkCloud);
@@ -389,6 +480,7 @@ Napi::Value LmuSdkNode::Read(const Napi::CallbackInfo &info)
     out.Set("engineRPM", player->mEngineRPM);
     out.Set("engineWaterTemp", player->mEngineWaterTemp);
     out.Set("engineOilTemp", player->mEngineOilTemp);
+    out.Set("overheating", player->mOverheating);
     out.Set("clutchRPM", player->mClutchRPM);
     out.Set("unfilteredThrottle", player->mUnfilteredThrottle);
     out.Set("unfilteredBrake", player->mUnfilteredBrake);
@@ -453,26 +545,36 @@ Napi::Value LmuSdkNode::Read(const Napi::CallbackInfo &info)
     SetString(out, "vehicleName", player->mVehicleName, sizeof(player->mVehicleName));
     SetVect3(out, "localAccel", player->mLocalAccel);
 
-    auto tyreTemperature = Napi::Float64Array::New(env, 4);
+    auto tyreTemperature = Napi::Float64Array::New(env, 12);
     auto tyrePressure = Napi::Float64Array::New(env, 4);
     auto tyreWear = Napi::Float64Array::New(env, 4);
     auto brakePressure = Napi::Float64Array::New(env, 4);
     auto suspensionDeflection = Napi::Float64Array::New(env, 4);
+    uint8_t wheelDetached[4];
     for (size_t i = 0; i < 4; ++i)
     {
       const auto &wheel = player->mWheels[i];
-      tyreTemperature[i] =
-          (wheel.mTemperature[0] + wheel.mTemperature[1] + wheel.mTemperature[2]) / 3.0 - 273.15;
+      for (size_t zone = 0; zone < 3; ++zone)
+      {
+        tyreTemperature[i * 3 + zone] = wheel.mTemperature[zone] - 273.15;
+      }
       tyrePressure[i] = wheel.mPressure;
       tyreWear[i] = wheel.mWear;
       brakePressure[i] = wheel.mBrakePressure;
       suspensionDeflection[i] = wheel.mSuspensionDeflection;
+      wheelDetached[i] = wheel.mDetached ? 1 : 0;
     }
     out.Set("tyreTemperature", tyreTemperature);
     out.Set("tyrePressure", tyrePressure);
     out.Set("tyreWear", tyreWear);
     out.Set("brakePressure", brakePressure);
     out.Set("suspensionDeflection", suspensionDeflection);
+    out.Set("wheelDetached", HeldArray(env, _wheelDetached, wheelDetached, 4));
+    out.Set("dentSeverity", HeldArray(env, _dentSeverity, player->mDentSeverity, 8));
+    out.Set("bodyDetached", player->mDetached);
+    out.Set("lastImpactET", player->mLastImpactET);
+    const double lastImpactPos[3] = {player->mLastImpactPos.x, player->mLastImpactPos.y, player->mLastImpactPos.z};
+    out.Set("lastImpactPos", HeldArray(env, _lastImpactPos, lastImpactPos, 3));
 
     double vx = player->mLocalVel.x;
     double vy = player->mLocalVel.y;
@@ -523,7 +625,16 @@ Napi::Value LmuSdkNode::ReadSession(const Napi::CallbackInfo &info)
     SetString(d, "vehicleName", v.mVehicleName, sizeof(v.mVehicleName));
     const auto *telemetryVehicle = GetVehicleTelemetryById(v.mID);
     if (telemetryVehicle != NULL)
+    {
       SetString(d, "vehicleModel", telemetryVehicle->mVehicleModel, sizeof(telemetryVehicle->mVehicleModel));
+      // The index and the name of the same compound, together. That pairing is
+      // the only place the sim states what an index means, which is what lets
+      // DriverTires be built without asking the REST API.
+      SetString(d, "frontTireCompoundName", telemetryVehicle->mFrontTireCompoundName, sizeof(telemetryVehicle->mFrontTireCompoundName));
+      SetString(d, "rearTireCompoundName", telemetryVehicle->mRearTireCompoundName, sizeof(telemetryVehicle->mRearTireCompoundName));
+      d.Set("frontTireCompoundIndex", telemetryVehicle->mFrontTireCompoundIndex);
+      d.Set("rearTireCompoundIndex", telemetryVehicle->mRearTireCompoundIndex);
+    }
     SetString(d, "className", v.mVehicleClass, sizeof(v.mVehicleClass));
     SetString(d, "vehFilename", v.mVehFilename, sizeof(v.mVehFilename));
     d.Set("classId", GetClassId(v.mVehicleClass));
@@ -554,7 +665,10 @@ Napi::Value LmuSdkNode::ReadSession(const Napi::CallbackInfo &info)
     d.Set("countLapFlag", v.mCountLapFlag);
     d.Set("inGarageStall", v.mInGarageStall);
     d.Set("pitLapDist", v.mPitLapDist);
-    d.Set("steamId", static_cast<double>(v.mSteamID));
+    // As a string: a Steam64 id is up to ~7.7e16 and a JS number holds
+    // integers exactly only to 2^53, so a double silently corrupts the last
+    // few digits -- which is fatal for an id used as a lookup key.
+    d.Set("steamId", std::to_string(v.mSteamID));
     d.Set("fuelFraction", v.mFuelFraction);
     SetVect3(d, "pos", v.mPos);
     SetVect3(d, "localVel", v.mLocalVel);

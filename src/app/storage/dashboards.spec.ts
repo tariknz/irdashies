@@ -33,9 +33,12 @@ vi.mock('../logger', () => ({
 }));
 
 const mockEmitDashboardUpdated = vi.hoisted(() => vi.fn());
+const mockEmitBeforeProfileChange = vi.hoisted(() => vi.fn());
 
 vi.mock('./dashboardEvents', () => ({
+  emitBeforeProfileChange: mockEmitBeforeProfileChange,
   emitDashboardUpdated: mockEmitDashboardUpdated,
+  emitDashboardsSaved: vi.fn(),
 }));
 
 describe('dashboards', () => {
@@ -43,6 +46,7 @@ describe('dashboards', () => {
     mockReadData.mockReset();
     mockWriteData.mockReset();
     mockEmitDashboardUpdated.mockReset();
+    mockEmitBeforeProfileChange.mockReset();
     mockLoggerWarn.mockReset();
     // Setup intelligent mock for readData that handles different keys
     mockReadData.mockImplementation((key: string) => {
@@ -54,6 +58,86 @@ describe('dashboards', () => {
       }
       // For 'dashboards' key and others, return null by default
       return null;
+    });
+  });
+
+  describe('Twitch Chat to Stream Chat migration', () => {
+    it('migrates twitchchat next to a null entry instead of throwing', () => {
+      const result = withDashboardDefaults({
+        ...defaultDashboard,
+        widgets: [
+          null,
+          { id: 'twitchchat', enabled: true, config: { channel: 'old' } },
+        ] as unknown as typeof defaultDashboard.widgets,
+      });
+
+      expect(result.widgets.some((w) => w.id === 'twitchchat')).toBe(false);
+      const streamChats = result.widgets.filter((w) => w.id === 'streamchat');
+      expect(streamChats).toHaveLength(1);
+      expect(streamChats[0].enabled).toBe(true);
+      expect(streamChats[0].config).toMatchObject({
+        twitch: { channel: 'old' },
+      });
+    });
+
+    it('migrates twitchchat in withDashboardDefaults, as used for inactive profiles and imports', () => {
+      const layout = { x: 5, y: 6, width: 300, height: 200 };
+      const result = withDashboardDefaults({
+        ...defaultDashboard,
+        widgets: [
+          {
+            id: 'twitchchat',
+            enabled: true,
+            layout,
+            config: { channel: 'oldchannel' },
+          },
+        ],
+      });
+
+      expect(result.widgets.some((w) => w.id === 'twitchchat')).toBe(false);
+      const streamChats = result.widgets.filter((w) => w.id === 'streamchat');
+      expect(streamChats).toHaveLength(1);
+      expect(streamChats[0].enabled).toBe(true);
+      expect(streamChats[0].layout).toEqual(layout);
+      expect(streamChats[0].config).toMatchObject({
+        twitch: { channel: 'oldchannel' },
+      });
+    });
+
+    it('loads a saved twitchchat widget as streamchat with its settings', () => {
+      const layout = { x: 11, y: 22, width: 333, height: 444 };
+      const saved = {
+        ...defaultDashboard,
+        widgets: [
+          ...defaultDashboard.widgets.filter((w) => w.id !== 'streamchat'),
+          {
+            id: 'twitchchat',
+            enabled: true,
+            layout,
+            config: { fontSize: 24, channel: 'oldchannel' },
+          },
+        ],
+      };
+      mockReadData.mockImplementation((key: string) => {
+        if (key === 'currentProfile') return 'default';
+        if (key === 'profiles')
+          return { default: { id: 'default', name: 'Default' } };
+        if (key === 'dashboards') return { default: saved };
+        return null;
+      });
+
+      const result = getOrCreateDefaultDashboard();
+
+      expect(result.widgets.some((w) => w.id === 'twitchchat')).toBe(false);
+      const streamChats = result.widgets.filter((w) => w.id === 'streamchat');
+      expect(streamChats).toHaveLength(1);
+      expect(streamChats[0].enabled).toBe(true);
+      expect(streamChats[0].layout).toEqual(layout);
+      expect(streamChats[0].config).toMatchObject({
+        display: { fontSize: 24, showPlatformIcons: true },
+        twitch: { channel: 'oldchannel' },
+        youtube: { channel: '' },
+      });
     });
   });
 
@@ -609,6 +693,13 @@ describe('dashboards', () => {
         background: { ...(defaults.background as object), opacity: 40 },
       });
       expect(mockWriteData).toHaveBeenCalledWith('currentProfile', 'race');
+      expect(mockEmitBeforeProfileChange).toHaveBeenCalledExactlyOnceWith();
+      const switchWrite = mockWriteData.mock.calls.findIndex(
+        ([key]) => key === 'currentProfile'
+      );
+      expect(
+        mockEmitBeforeProfileChange.mock.invocationCallOrder[0]
+      ).toBeLessThan(mockWriteData.mock.invocationCallOrder[switchWrite]);
     });
   });
 
@@ -729,6 +820,103 @@ describe('dashboards', () => {
       expect(migrated.widgets.slice(0, 5).map((w) => w.scale)).toEqual([
         80, 200, 50, 100, 100,
       ]);
+    });
+  });
+
+  describe('custom instance defaults', () => {
+    const layout = { x: 20, y: 40, width: 400, height: 300 };
+
+    it('fills a second instance from the defaults of its type', () => {
+      const migrated = withDashboardDefaults({
+        widgets: [
+          {
+            id: 'standings-g1',
+            type: 'standings',
+            enabled: true,
+            placement: 'gantry',
+            layout,
+            config: { background: { opacity: 40 } },
+          },
+        ],
+      });
+      const instance = migrated.widgets.find((w) => w.id === 'standings-g1');
+      const defaults = defaultDashboard.widgets.find(
+        (w) => w.id === 'standings'
+      )?.config as Record<string, unknown>;
+      expect(instance?.config?.background).toEqual({ opacity: 40 });
+      expect(instance?.config?.displayOrder).toEqual(defaults.displayOrder);
+      expect(instance?.placement).toBe('gantry');
+    });
+  });
+
+  it.each(['relative', 'standings'] as const)(
+    'adds Strength of Field to a saved %s header order',
+    (id) => {
+      const displayOrder = ['incidentCount', 'sessionTime', 'sessionLaps'];
+      const dashboard = withDashboardDefaults({
+        widgets: [
+          {
+            id,
+            enabled: true,
+            layout: { x: 0, y: 0, width: 402, height: 300 },
+            config: { headerBar: { displayOrder } },
+          },
+        ],
+      });
+      const widget = dashboard.widgets.find((widget) => widget.id === id);
+      const header = widget?.config?.headerBar as {
+        displayOrder: string[];
+        strengthOfField: { enabled: boolean };
+      };
+      expect(header.strengthOfField).toEqual({ enabled: false });
+      expect(header.displayOrder).toContain('strengthOfField');
+      expect(
+        header.displayOrder.filter((id) => displayOrder.includes(id))
+      ).toEqual(displayOrder);
+    }
+  );
+
+  describe('Lap trace layout migration', () => {
+    const layout = { x: 20, y: 40, width: 400, height: 120 };
+    const lapTraceIn = (dashboard: DashboardLayout) =>
+      dashboard.widgets.find((w) => w.id === 'laptrace')?.config as Record<
+        string,
+        unknown
+      >;
+
+    it('builds the layout from the old settings before the defaults fill in', () => {
+      const migrated = withDashboardDefaults({
+        widgets: [
+          {
+            id: 'laptrace',
+            enabled: true,
+            layout,
+            config: {
+              showLastCorner: true,
+              lastCornerPosition: 'bottom',
+              brakeCueBars: false,
+              brakeCueBarSide: 'right',
+            },
+          },
+        ],
+      });
+      const config = lapTraceIn(migrated);
+      // The panel below the trace and no strip, as the old settings had it,
+      // not the three-column default.
+      expect(JSON.stringify(config.layoutTree)).toContain('corners');
+      expect(JSON.stringify(config.layoutTree)).not.toContain('brakeCue');
+      expect(config).not.toHaveProperty('showLastCorner');
+      expect(config).not.toHaveProperty('brakeCueBarSide');
+      // Everything else still comes from the defaults.
+      expect(config.metersAhead).toBe(200);
+      expect(withDashboardDefaults(migrated)).toEqual(migrated);
+    });
+
+    it('starts a new lap trace from the default layout', () => {
+      const migrated = withDashboardDefaults({ widgets: [] });
+      const defaults = defaultDashboard.widgets.find((w) => w.id === 'laptrace')
+        ?.config as Record<string, unknown>;
+      expect(lapTraceIn(migrated).layoutTree).toEqual(defaults.layoutTree);
     });
   });
 
@@ -896,6 +1084,49 @@ describe('dashboards', () => {
         ...defaultDashboard.generalSettings,
         fontSize: 'sm',
       });
+    });
+    it('removes legacy settingsTheme and persists palette normalization idempotently', () => {
+      const dashboard = {
+        ...defaultDashboard,
+        generalSettings: {
+          ...defaultDashboard.generalSettings,
+          settingsTheme: 'legacy',
+          colorPalette: 'legacy-palette',
+        },
+      } as unknown as DashboardLayout;
+      mockReadData.mockImplementation((key: string) => {
+        if (key === 'currentProfile') return 'default';
+        if (key === 'profiles')
+          return { default: { id: 'default', name: 'Default' } };
+        if (key === 'dashboards') return { default: dashboard };
+        return null;
+      });
+
+      getOrCreateDefaultDashboard();
+
+      const firstWrite = mockWriteData.mock.calls.find(
+        ([key]) => key === 'dashboards'
+      )?.[1] as Record<string, DashboardLayout>;
+      expect(firstWrite.default.generalSettings).not.toHaveProperty(
+        'settingsTheme'
+      );
+      expect(firstWrite.default.generalSettings?.colorPalette).toBe('default');
+
+      mockReadData.mockImplementation((key: string) => {
+        if (key === 'currentProfile') return 'default';
+        if (key === 'profiles')
+          return { default: { id: 'default', name: 'Default' } };
+        if (key === 'dashboards') return firstWrite;
+        return null;
+      });
+      mockWriteData.mockReset();
+
+      getOrCreateDefaultDashboard();
+
+      expect(mockWriteData).not.toHaveBeenCalled();
+      expect(getDashboard('default')?.generalSettings?.colorPalette).toBe(
+        'default'
+      );
     });
   });
 

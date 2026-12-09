@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DashboardLayout } from '@irdashies/types';
 
 // `declare const` globals injected by the Forge/Vite plugin.
@@ -44,9 +44,11 @@ class FakeBrowserWindow {
   isVisible = vi.fn(() => this.shown);
   isMinimized = vi.fn(() => false);
   restore = vi.fn();
+  maximize = vi.fn();
   loadURL = vi.fn();
   loadFile = vi.fn();
   setBounds = vi.fn();
+  getBounds = () => ({ x: 0, y: 0, width: 1920, height: 1080 });
   setAlwaysOnTop = vi.fn();
   setIgnoreMouseEvents = vi.fn();
   setVisibleOnAllWorkspaces = vi.fn();
@@ -59,29 +61,44 @@ class FakeBrowserWindow {
   }
 }
 
+const electronScreen = vi.hoisted(() => ({
+  getAllDisplays: vi.fn((): { workArea: unknown }[] => []),
+  getPrimaryDisplay: vi.fn(
+    (): { id: number; bounds: unknown; workArea?: unknown } => ({
+      id: 1,
+      bounds: {},
+    })
+  ),
+}));
+
 vi.mock('electron', () => ({
   app: {
     getVersion: () => '0.0.0',
     getPath: () => '/tmp/irdashies-test',
     disableHardwareAcceleration: vi.fn(),
     commandLine: { appendSwitch: vi.fn() },
+    quit: vi.fn(),
   },
   BrowserWindow: FakeBrowserWindow,
   Notification: vi.fn(),
-  screen: {
-    getAllDisplays: vi.fn(() => []),
-    getPrimaryDisplay: vi.fn(() => ({ id: 1, bounds: {} })),
-  },
+  screen: electronScreen,
 }));
 
 vi.mock('./storage/storage', () => ({ readData: vi.fn(), writeData: vi.fn() }));
-vi.mock('./storage/dashboards', () => ({ getDashboard: vi.fn() }));
+vi.mock('./storage/dashboards', () => ({
+  getDashboard: vi.fn(),
+  getCurrentProfileId: vi.fn(() => 'profile-1'),
+  saveDashboard: vi.fn(),
+}));
 vi.mock('./storage/chromiumFlags', () => ({
   getChromiumFlags: vi.fn(() => ({})),
   parseCustomSwitches: vi.fn(() => []),
 }));
 vi.mock('./trackWindowMovement', () => ({
+  flushWindowMovementSaves: vi.fn(),
+  markCorrectedBounds: vi.fn(),
   trackSettingsWindowMovement: vi.fn(),
+  trackGantryWindowMovement: vi.fn(),
 }));
 vi.mock('./perfRendererArguments', () => ({
   createRendererPerfArguments: vi.fn(() => []),
@@ -100,6 +117,12 @@ vi.mock('./logger', () => ({
 
 const { OverlayManager } = await import('./overlayManager');
 const { hardenWindow } = await import('./hardenWindow');
+const {
+  flushWindowMovementSaves,
+  markCorrectedBounds,
+  trackGantryWindowMovement,
+} = await import('./trackWindowMovement');
+const { getDashboard, saveDashboard } = await import('./storage/dashboards');
 
 const dashboard = (enabled: boolean, config: Record<string, unknown> = {}) =>
   ({ widgets: [{ id: 'gantry', enabled, config }] }) as DashboardLayout;
@@ -157,6 +180,21 @@ describe('OverlayManager Gantry window', () => {
 
     manager.syncGantryWindow(dashboard(true));
     expect(gantryWindows()).toHaveLength(1);
+  });
+
+  it('uses the app header with native window controls, like settings', () => {
+    const manager = new OverlayManager();
+    manager.syncGantryWindow(dashboard(true));
+
+    expect(gantryWindows()[0].options).toMatchObject({
+      frame: true,
+      titleBarStyle: 'hidden',
+      titleBarOverlay: {
+        color: '#141a21',
+        symbolColor: '#cad5e2',
+        height: 47,
+      },
+    });
   });
 
   it('closes the window when the widget is switched off', () => {
@@ -221,7 +259,7 @@ describe('OverlayManager Gantry window', () => {
     );
   });
 
-  it('forwards bulk data only while visible and subscribed', () => {
+  it('forwards session data while hidden, but only once subscribed', () => {
     const manager = new OverlayManager();
     const subscriptions = {
       has: vi.fn(() => false),
@@ -234,16 +272,105 @@ describe('OverlayManager Gantry window', () => {
     manager.publishMessage('sessionData', { revision: 1 });
     expect(window.webContents.send).not.toHaveBeenCalled();
 
-    window.shown = true;
-    manager.publishMessage('sessionData', { revision: 2 });
-    expect(window.webContents.send).not.toHaveBeenCalled();
-
+    // Still hidden: the Gantry has to keep the session while off screen.
     subscriptions.has.mockReturnValue(true);
-    manager.publishMessage('sessionData', { revision: 3 });
+    manager.publishMessage('sessionData', { revision: 2 });
     expect(window.webContents.send).toHaveBeenCalledWith('sessionData', {
-      revision: 3,
+      revision: 2,
     });
     expect(subscriptions.has).toHaveBeenCalledWith(42, 'sessionData');
+  });
+
+  it('forwards inspector telemetry only while visible', () => {
+    const manager = new OverlayManager();
+    manager.setRendererDataSubscriptions({
+      has: vi.fn(() => true),
+      hasAny: vi.fn(() => true),
+    });
+    manager.createGantryWindow(dashboard(true));
+    const [window] = gantryWindows();
+
+    manager.publishMessage('telemetryInspector:telemetry', { tick: 1 });
+    expect(window.webContents.send).not.toHaveBeenCalled();
+
+    window.shown = true;
+    manager.publishMessage('telemetryInspector:telemetry', { tick: 2 });
+    expect(window.webContents.send).toHaveBeenCalledWith(
+      'telemetryInspector:telemetry',
+      { tick: 2 }
+    );
+  });
+
+  it('identifies only its own renderer as the Gantry', () => {
+    const manager = new OverlayManager();
+    manager.createGantryWindow(dashboard(true));
+    const [window] = gantryWindows();
+    const other = new FakeWebContents();
+    other.id = 7;
+
+    expect(
+      manager.isGantryWebContents(
+        window.webContents as unknown as Electron.WebContents
+      )
+    ).toBe(true);
+    expect(
+      manager.isGantryWebContents(other as unknown as Electron.WebContents)
+    ).toBe(false);
+
+    window.destroyed = true;
+    expect(
+      manager.isGantryWebContents(
+        window.webContents as unknown as Electron.WebContents
+      )
+    ).toBe(false);
+  });
+
+  it('hides instead of closing while the widget is enabled', () => {
+    const manager = new OverlayManager();
+    manager.createGantryWindow(dashboard(true));
+    const [window] = gantryWindows();
+    const closeHandler = window.on.mock.calls.find(
+      ([event]) => event === 'close'
+    )?.[1] as (event: { preventDefault: () => void }) => void;
+    const event = { preventDefault: vi.fn() };
+
+    closeHandler(event);
+
+    expect(event.preventDefault).toHaveBeenCalledOnce();
+    expect(window.hide).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [
+      'quitting',
+      (manager: InstanceType<typeof OverlayManager>) => manager.markQuitting(),
+    ],
+    [
+      'the Windows session ends',
+      (
+        _manager: InstanceType<typeof OverlayManager>,
+        window: FakeBrowserWindow
+      ) =>
+        (
+          window.on.mock.calls.find(
+            ([event]) => event === 'session-end'
+          )?.[1] as () => void
+        )(),
+    ],
+  ])('lets the window close when %s', (_label, prepare) => {
+    const manager = new OverlayManager();
+    manager.createGantryWindow(dashboard(true));
+    const [window] = gantryWindows();
+    const closeHandler = window.on.mock.calls.find(
+      ([event]) => event === 'close'
+    )?.[1] as (event: { preventDefault: () => void }) => void;
+    const event = { preventDefault: vi.fn() };
+
+    prepare(manager, window);
+    closeHandler(event);
+
+    expect(event.preventDefault).not.toHaveBeenCalled();
+    expect(window.hide).not.toHaveBeenCalled();
   });
 
   it.each(['show', 'restore'])(
@@ -298,7 +425,31 @@ describe('OverlayManager Gantry window', () => {
     expect(onReady).not.toHaveBeenCalled();
   });
 
-  it('seeds the cached session only to a visible subscribed window', () => {
+  it('seeds the cached session to a visible subscribed window', () => {
+    const manager = new OverlayManager();
+    const subscriptions = {
+      has: vi.fn(() => true),
+      hasAny: vi.fn(() => false),
+    };
+    manager.setRendererDataSubscriptions(subscriptions);
+    manager.publishMessage('sessionData', { revision: 1 });
+    const overlay = new FakeBrowserWindow({ title: 'overlay' });
+    overlay.webContents.id = 7;
+    const overlaySender =
+      overlay.webContents as unknown as Electron.WebContents;
+
+    // Hidden: nothing is sent.
+    expect(manager.seedSessionData(overlaySender)).toBe(false);
+    expect(overlay.webContents.send).not.toHaveBeenCalled();
+
+    overlay.shown = true;
+    expect(manager.seedSessionData(overlaySender)).toBe(true);
+    expect(overlay.webContents.send).toHaveBeenCalledWith('sessionData', {
+      revision: 1,
+    });
+  });
+
+  it('seeds the cached session to the Gantry while it is hidden', () => {
     const manager = new OverlayManager();
     const subscriptions = {
       has: vi.fn(() => true),
@@ -310,11 +461,6 @@ describe('OverlayManager Gantry window', () => {
     const [window] = gantryWindows();
     const sender = window.webContents as unknown as Electron.WebContents;
 
-    // Hidden: nothing is sent.
-    expect(manager.seedSessionData(sender)).toBe(false);
-    expect(window.webContents.send).not.toHaveBeenCalled();
-
-    window.shown = true;
     expect(manager.seedSessionData(sender)).toBe(true);
     expect(window.webContents.send).toHaveBeenCalledWith('sessionData', {
       revision: 1,
@@ -329,6 +475,27 @@ describe('OverlayManager Gantry window', () => {
     // No owning window.
     const orphan = new FakeWebContents() as unknown as Electron.WebContents;
     expect(manager.seedSessionData(orphan)).toBe(false);
+  });
+
+  it('targets hidden Gantry session initialization without bypassing subscriptions', () => {
+    const manager = new OverlayManager();
+    const subscriptions = {
+      has: vi.fn(() => true),
+      hasAny: vi.fn(() => false),
+    };
+    manager.setRendererDataSubscriptions(subscriptions);
+    manager.createGantryWindow(dashboard(true));
+    const [window] = gantryWindows();
+
+    manager.publishMessageToOverlay('gantry', 'sessionData', { revision: 1 });
+    expect(window.webContents.send).toHaveBeenCalledWith('sessionData', {
+      revision: 1,
+    });
+
+    window.webContents.send.mockClear();
+    subscriptions.has.mockReturnValue(false);
+    manager.publishMessageToOverlay('gantry', 'sessionData', { revision: 2 });
+    expect(window.webContents.send).not.toHaveBeenCalled();
   });
 
   it('drops its reference when the renderer crashes so it can be recreated', () => {
@@ -435,10 +602,13 @@ describe('OverlayManager Gantry always on top', () => {
 
   it('keeps the overlays above a pinned Gantry when it is pinned or focused', () => {
     const manager = new OverlayManager();
-    const overlay = new FakeBrowserWindow({ title: 'overlay' });
-    (
-      manager as unknown as { displayWindows: Map<number, FakeBrowserWindow> }
-    ).displayWindows.set(1, overlay);
+    const bounds = { x: 0, y: 0, width: 1920, height: 1080 };
+    const display = { id: 1, bounds, workArea: bounds };
+    electronScreen.getAllDisplays.mockReturnValueOnce([display]);
+    manager.ensureDisplayWindows({
+      widgets: [{ id: 'standings', enabled: true, layout: bounds }],
+    });
+    const [overlay] = createdWindows;
 
     manager.syncGantryWindow(pinned(false));
     const [window] = gantryWindows();
@@ -450,5 +620,149 @@ describe('OverlayManager Gantry always on top', () => {
 
     focusHandler(window)();
     expect(overlay.moveTop).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('OverlayManager Gantry window placement', () => {
+  const PRIMARY = { x: 0, y: 0, width: 1920, height: 1040 };
+  const SECOND = { x: 1920, y: 0, width: 2560, height: 1400 };
+  const SAVED = { x: 2100, y: 150, width: 1300, height: 760 };
+
+  const connect = (...workAreas: (typeof PRIMARY)[]) => {
+    electronScreen.getAllDisplays.mockReturnValue(
+      workAreas.map((workArea) => ({ workArea }))
+    );
+    electronScreen.getPrimaryDisplay.mockReturnValue({
+      id: 1,
+      bounds: workAreas[0],
+      workArea: workAreas[0],
+    });
+  };
+
+  const placed = (window: Record<string, unknown>) =>
+    dashboard(true, { window: { alwaysOnTop: false, ...window } });
+
+  const readyToShow = (window: FakeBrowserWindow) =>
+    window.once.mock.calls.find(
+      ([event]) => event === 'ready-to-show'
+    )?.[1] as () => void;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    createdWindows.length = 0;
+  });
+
+  afterEach(() => {
+    electronScreen.getAllDisplays.mockImplementation(() => []);
+    electronScreen.getPrimaryDisplay.mockImplementation(() => ({
+      id: 1,
+      bounds: {},
+    }));
+  });
+
+  it('reopens where it was last placed', () => {
+    connect(PRIMARY, SECOND);
+    new OverlayManager().createGantryWindow(placed({ bounds: SAVED }));
+    const [window] = gantryWindows();
+
+    expect(window.options).toMatchObject(SAVED);
+  });
+
+  it('opens at the default size when nothing has been saved', () => {
+    connect(PRIMARY, SECOND);
+    new OverlayManager().createGantryWindow(dashboard(true));
+    const [window] = gantryWindows();
+
+    expect(window.options).toMatchObject({ width: 1400, height: 800 });
+    expect(window.options.x).toBeUndefined();
+  });
+
+  it('brings a window saved on a disconnected monitor back onto the primary display', () => {
+    connect(PRIMARY);
+    new OverlayManager().createGantryWindow(placed({ bounds: SAVED }));
+    const [window] = gantryWindows();
+    const { x, y, width, height } = window.options as typeof SAVED;
+
+    expect(x).toBeGreaterThanOrEqual(PRIMARY.x);
+    expect(y).toBeGreaterThanOrEqual(PRIMARY.y);
+    expect(x + width).toBeLessThanOrEqual(PRIMARY.x + PRIMARY.width);
+    expect(y + height).toBeLessThanOrEqual(PRIMARY.y + PRIMARY.height);
+  });
+
+  it('does not save the rescued position over the one on the missing monitor', () => {
+    connect(PRIMARY);
+    new OverlayManager().createGantryWindow(
+      placed({ bounds: SAVED, maximized: true })
+    );
+    const [window] = gantryWindows();
+
+    expect(markCorrectedBounds).toHaveBeenCalledWith(
+      window,
+      expect.objectContaining({
+        x: window.options.x,
+        y: window.options.y,
+        width: window.options.width,
+        height: window.options.height,
+      })
+    );
+  });
+
+  it('marks nothing as corrected when the saved position is still on screen', () => {
+    connect(PRIMARY, SECOND);
+    new OverlayManager().createGantryWindow(placed({ bounds: SAVED }));
+
+    expect(markCorrectedBounds).not.toHaveBeenCalled();
+  });
+
+  it('saves a pending move before quitting destroys the window', () => {
+    const manager = new OverlayManager();
+    manager.createGantryWindow(placed({ bounds: SAVED }));
+    const [window] = gantryWindows();
+
+    manager.quitApp();
+
+    expect(flushWindowMovementSaves).toHaveBeenCalledOnce();
+    expect(
+      vi.mocked(flushWindowMovementSaves).mock.invocationCallOrder[0]
+    ).toBeLessThan(window.destroy.mock.invocationCallOrder[0]);
+  });
+
+  it('reopens maximised when it was left maximised', () => {
+    connect(PRIMARY, SECOND);
+    new OverlayManager().createGantryWindow(
+      placed({ bounds: SAVED, maximized: true })
+    );
+    const [window] = gantryWindows();
+    readyToShow(window)();
+
+    expect(window.maximize).toHaveBeenCalledOnce();
+    expect(window.show).toHaveBeenCalledOnce();
+  });
+
+  it('saves a move to the active profile', () => {
+    const current = placed({ bounds: SAVED });
+    vi.mocked(getDashboard).mockReturnValue(current);
+    new OverlayManager().createGantryWindow(current);
+    const save = vi.mocked(trackGantryWindowMovement).mock.calls[0][1];
+
+    save({ bounds: { ...SAVED, x: 300 }, maximized: false });
+
+    expect(getDashboard).toHaveBeenCalledWith('profile-1');
+    const [profileId, updated] = vi.mocked(saveDashboard).mock.calls[0];
+    expect(profileId).toBe('profile-1');
+    expect(updated.widgets[0].config).toMatchObject({
+      window: { bounds: { ...SAVED, x: 300 }, maximized: false },
+    });
+  });
+
+  it('does not save when the window ends up where it already was', () => {
+    const current = placed({ bounds: SAVED, maximized: false });
+    vi.mocked(getDashboard).mockReturnValue(current);
+    new OverlayManager().createGantryWindow(current);
+    const save = vi.mocked(trackGantryWindowMovement).mock.calls[0][1];
+
+    save({ bounds: SAVED, maximized: false });
+
+    expect(saveDashboard).not.toHaveBeenCalled();
   });
 });

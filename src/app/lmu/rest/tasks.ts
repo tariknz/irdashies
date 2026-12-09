@@ -1,5 +1,12 @@
 import type { LmuWeatherNode } from '@irdashies/types';
+import {
+  parseLmuGameState,
+  readLmuGameStateFailure,
+  type ParsedLmuGameState,
+} from '../gameState';
+import { readTeamNationalities, type UnknownNationality } from '../nationality';
 import type { LmuRestData } from './state';
+import { parseLmuWorldTrack, type LmuWorldTrack } from '../worldTrack';
 
 /**
  * What to fetch from LMU's REST API, and how to read it.
@@ -27,6 +34,38 @@ export interface LmuRestOutput {
   readonly parse: (payload: unknown) => unknown;
   /** Writes a parsed value into the data object. */
   readonly apply: (data: LmuRestData, value: unknown) => void;
+  /**
+   * True when the parsed value is already what the data holds, so neither the
+   * write nor the republish is needed.
+   *
+   * Only matters for a `session` target: those bump `revision`, which costs a
+   * full snapshot rebuild and a whole-object IPC broadcast. An output whose
+   * *body* changes on every poll -- `/rest/watch/standings` carries live
+   * positions -- would otherwise force one every poll however static the
+   * field it actually reads.
+   *
+   * Absent for every other output, which means the same as "always changed"
+   * and is exactly how they behaved before this existed.
+   */
+  readonly unchanged?: (data: LmuRestData, value: unknown) => boolean;
+  /**
+   * Drops the value when an optional task stops answering.
+   *
+   * For a value that only means something while the path answers. Left in
+   * place, the last answer outlives the state that produced it -- the
+   * spectator camera's car stays focused after the viewer leaves the
+   * spectator view. Absent, the value is kept, as it always was.
+   */
+  readonly clear?: (data: LmuRestData) => void;
+  /**
+   * A line for the log about a value just parsed, or undefined for nothing
+   * to say. Logged by the poller, which owns the IO, so parsers stay pure;
+   * and only for a changed body, so a value is reported once, not per poll.
+   *
+   * `previous` is what this output parsed last in the activation, undefined
+   * at first, so a report can name only what is new.
+   */
+  readonly report?: (value: unknown, previous: unknown) => string | undefined;
 }
 
 export interface LmuRestTask {
@@ -35,10 +74,56 @@ export interface LmuRestTask {
   /**
    * `once` runs a single time per activation -- session settings and the
    * forecast cannot change mid-session. `repeat` polls, backing off while the
-   * response is unchanged.
+   * response is unchanged. `burst` polls only when the bridge asks, through
+   * `LmuRestPoller.burst`: every `baseIntervalMs` until the bridge's own
+   * check passes or `burstMs` has gone by.
    */
-  readonly mode: 'once' | 'repeat';
+  readonly mode: 'once' | 'repeat' | 'burst';
   readonly baseIntervalMs: number;
+  /** How long one burst may poll for. Read only for a `burst` task. */
+  readonly burstMs?: number;
+  /**
+   * Reads a failed request as an answer, for a path whose errors mean
+   * something; returns true when it was one.
+   *
+   * The poller then treats the failure as a poll that answered: no retry is
+   * spent, nothing is reported absent, and the task polls on at its base
+   * interval.
+   */
+  readonly answerFailure?: (
+    data: LmuRestData,
+    failure: { readonly status?: number; readonly body?: string }
+  ) => boolean;
+  /**
+   * The ceiling this task's interval backs off to, if not REST_MAX_INTERVAL_MS.
+   *
+   * For a task where noticing a change promptly *is* the feature, rather than
+   * one reading a value that sits still for a stint.
+   */
+  readonly maxIntervalMs?: number;
+  /**
+   * True when an error response is an ordinary state rather than a fault.
+   *
+   * Every other path here is one LMU serves whenever the sim is up, so three
+   * failures in a row mean something is wrong and the task latches off for the
+   * activation. That is exactly wrong for a path whose availability depends on
+   * what the viewer is *doing*: the app activates the moment LMU is running,
+   * which is usually the main menu, and an endpoint that only answers from the
+   * spectator view would be given up on seconds after launch and never
+   * retried -- so the feature would appear to do nothing at all.
+   *
+   * An optional task therefore never latches off. A failure costs no retry and
+   * is rescheduled on the same backing-off interval an unchanged body gets, so
+   * a path that is absent all session is one cheap loopback probe per ceiling
+   * and one log line.
+   */
+  readonly optional?: boolean;
+  /**
+   * How many failures in a row an optional task takes before it reports
+   * itself absent and clears its outputs. One if unset: the last answer goes
+   * the moment the path stops answering.
+   */
+  readonly clearAfterFailures?: number;
   readonly outputs: readonly LmuRestOutput[];
 }
 
@@ -51,6 +136,9 @@ export const at = (payload: unknown, keys: readonly string[]): unknown => {
   }
   return current;
 };
+
+/** LMU's scoring array length, which bounds a slot id. See lmu_struct.h. */
+const LMU_MAX_VEHICLES = 104;
 
 /** A finite number, or undefined. Rejects NaN, Infinity, and numeric strings. */
 export const finiteNumber = (value: unknown): number | undefined =>
@@ -225,6 +313,267 @@ const sessionSetting = (
 const garageNumber = (payload: unknown, key: string): number | undefined =>
   firstNumber(at(payload, ['carSetup', 'garageValues', key, 'stringValue']));
 
+interface ParsedNationalities {
+  codes: Record<string, string>;
+  unknown: UnknownNationality[];
+}
+
+/** Whether two flag maps name the same code for the same drivers. */
+const sameCodes = (
+  current: Readonly<Record<string, string>> | undefined,
+  next: Readonly<Record<string, string>>
+): boolean => {
+  if (!current) return false;
+  const names = Object.keys(next);
+  if (names.length !== Object.keys(current).length) return false;
+  return names.every((name) => current[name] === next[name]);
+};
+
+/**
+ * Driver nationalities, which only multiplayer reports.
+ *
+ * A payload with no flag at all leaves any previous value alone instead of
+ * wiping the flags -- the same contract every other output here follows --
+ * but is still reported: the drivers it names without a usable country are
+ * logged, with what the sim sent, since otherwise a missing flag says nothing
+ * about why.
+ */
+const nationalities: LmuRestOutput = {
+  id: 'nationalities',
+  target: 'session',
+  /** The flags found and the drivers without one; nothing if neither. */
+  parse: (payload): ParsedNationalities | undefined => {
+    const { found, unknown } = readTeamNationalities(payload);
+    if (found.size === 0 && unknown.length === 0) return undefined;
+    return { codes: Object.fromEntries(found), unknown };
+  },
+  /**
+   * The body moves on nearly every poll -- each driver's isConnected flips
+   * constantly -- while the flags move only when the grid does. Republishing
+   * on the body would rebuild and broadcast the whole session every poll of a
+   * burst; this republishes only when a flag is gained, lost or changed.
+   */
+  unchanged: (data, value) => {
+    const { codes } = value as ParsedNationalities;
+    return (
+      Object.keys(codes).length === 0 ||
+      sameCodes(data.session.nationalities, codes)
+    );
+  },
+  apply: (data, value) => {
+    data.session.nationalities = (value as ParsedNationalities).codes;
+  },
+  /**
+   * Only the drivers who were not already without a flag in the last body, so
+   * a burst names each one once rather than on every poll.
+   */
+  report: (value, previous) => {
+    const { codes, unknown } = value as ParsedNationalities;
+    const already = new Set(
+      (previous as ParsedNationalities | undefined)?.unknown.map(
+        ({ name }) => name
+      )
+    );
+    const newly = unknown.filter(({ name }) => !already.has(name));
+    if (newly.length === 0) return undefined;
+    const total = Object.keys(codes).length + unknown.length;
+    const drivers = newly
+      .map(
+        ({ name, nationality }) =>
+          `${JSON.stringify(name)} (${nationality ? nationality : 'empty'})`
+      )
+      .join(', ');
+    return (
+      `[lmuRest] No country flag for ${drivers}; ` +
+      `${unknown.length} of ${total} drivers have none`
+    );
+  },
+};
+
+/**
+ * Where the player is: in the car, at the monitor, or out of any session.
+ *
+ * A telemetry target only so that it forces no republish -- it is not a
+ * channel. The bridge reads it on every frame. See ../gameState.ts.
+ */
+const gameState: LmuRestOutput = {
+  id: 'gameState',
+  target: 'telemetry',
+  parse: parseLmuGameState,
+  apply: (data, value) => {
+    data.gameState = (value as ParsedLmuGameState).state;
+  },
+  // Unknown again once the path stops answering, so the bridge goes back to
+  // shared memory rather than trusting the last answer for ever.
+  clear: (data) => {
+    data.gameState = undefined;
+  },
+  /** Logs an unrecognised answer when it first appears, not every poll. */
+  report: (value, previous) => {
+    const { unrecognised } = value as ParsedLmuGameState;
+    if (
+      !unrecognised ||
+      unrecognised ===
+        (previous as ParsedLmuGameState | undefined)?.unrecognised
+    ) {
+      return undefined;
+    }
+    return (
+      `[lmuRest] Unrecognised GetGameState ${unrecognised}; ` +
+      'reading in-car and in-session from shared memory'
+    );
+  },
+};
+
+/** The teams task, which the bridge starts bursts of by this id. */
+export const LMU_TEAMS_TASK_ID = 'multiplayer-teams';
+
+export const LMU_TRACKMAP_TASK_ID = 'watch-trackmap';
+
+/**
+ * The session's tyre compounds, in the order the sim indexes them.
+ *
+ * `optimalCompoundConditions.compounds` is a list, and a compound's position
+ * in it is the index per-wheel telemetry reports -- which makes this the
+ * catalogue that turns an index into a name. Each entry also carries an
+ * optimal temperature; only the type is taken, since nothing reads the rest.
+ *
+ * More complete than what the grid states, because it includes compounds
+ * nobody has fitted, and less authoritative for the same reason: what a car is
+ * actually on comes from its own telemetry block. `lmuDriverTires` merges the
+ * grid over this.
+ *
+ * Returns undefined rather than [] when nothing parses, so a payload this
+ * build does not recognise leaves the previous catalogue alone.
+ */
+const compoundCatalogue: LmuRestOutput = {
+  id: 'compoundCatalogue',
+  // Session, not telemetry: the catalogue is fixed for a session, and a
+  // telemetry target would rebuild the session on every poll.
+  target: 'session',
+  parse: (payload) => {
+    const compounds = at(payload, ['optimalCompoundConditions', 'compounds']);
+    if (!Array.isArray(compounds)) return undefined;
+    const names = compounds.map((entry) => {
+      const type = at(entry, ['type']);
+      return typeof type === 'string' ? type : '';
+    });
+    // Holes are kept rather than filtered: position in this array *is* the
+    // compound index, so dropping an unparseable entry would renumber every
+    // compound after it.
+    return names.some((name) => name.length > 0) ? names : undefined;
+  },
+  apply: (data, value) => {
+    data.session.tireCompounds = value as string[];
+  },
+};
+
+/**
+ * The slot the spectator camera is on, or -1 for none.
+ *
+ * LMU's shared memory has no camera field at all -- `LMUTelemetryData` carries
+ * `playerVehicleIdx` and nothing else, and while spectating `playerHasVehicle`
+ * is false, so the player index is -1 and there is nothing for the focus to
+ * fall back to. This endpoint is the only route to the watched car.
+ *
+ * Found in LMUTraceHUB, which reads `/rest/watch/focus` alongside
+ * `focusForward` and `focusBackward` and keeps the result in a `CameraInfo`
+ * carrying a `FocusSlot`. The literal `mID` sits next to the path in its
+ * string table, which matters: `mID` is the scoring slot id, and that is this
+ * app's CarIdx (lmu_node.cc indexes every per-vehicle array by `v.mID`). So
+ * the answer needs no join -- it drops straight into CamCarIdx.
+ *
+ * doX reaches the same fact the long way round, from the `focus` flag on each
+ * `/rest/watch/standings` entry, then matching driver names. That works and is
+ * confirmed by two implementations, but it pays for the whole field to learn
+ * one integer.
+ *
+ * Several spellings are accepted because the response shape is known from a
+ * string table rather than a schema, and a bare number is accepted too.
+ *
+ * -1 is a value, not a failure: it means nothing is focused, and the mapper
+ * falls back to the player. Anything unrecognised returns undefined so the
+ * previous value stands, which is the contract every parser here follows --
+ * a hiccup must not drop the camera back to the player's empty slot mid-lap.
+ */
+const FOCUS_KEYS = ['mID', 'mid', 'id', 'slot', 'focusSlot', 'carIdx', 'index'];
+
+const focusSlot = (payload: unknown): number | undefined => {
+  let found: unknown = typeof payload === 'number' ? payload : undefined;
+  if (found === undefined && payload !== null && typeof payload === 'object') {
+    const node = payload as Record<string, unknown>;
+    const keys = Object.keys(node);
+    for (const name of FOCUS_KEYS) {
+      const key = keys.find(
+        (candidate) => candidate.toLowerCase() === name.toLowerCase()
+      );
+      if (key !== undefined) {
+        found = node[key];
+        break;
+      }
+    }
+  }
+
+  const slot = typeof found === 'string' ? Number(found) : found;
+  if (typeof slot !== 'number' || !Number.isInteger(slot)) return undefined;
+  return slot >= -1 && slot < LMU_MAX_VEHICLES ? slot : undefined;
+};
+
+/**
+ * The entrant each car is run by, from `/rest/watch/standings`.
+ *
+ * `fullTeamName` is the only authoritative source. Shared memory has no team
+ * field at all, and the fallback -- parsing the prefix of the entry name --
+ * carries the season with it: an entry named "Proton Competition 2026 #77:LM"
+ * parses as "Proton Competition 2026" where this endpoint states "Proton
+ * Competition".
+ *
+ * Keyed by `slotID`, which is the scoring slot id and so this app's CarIdx --
+ * confirmed by the spectator camera, whose `/rest/watch/focus` answer is a
+ * slotID and lands on the right car when published as CamCarIdx.
+ *
+ * By slot rather than by driver name, unlike `nationalities` next door, and
+ * the difference is not arbitrary: a team runs a *car*, while the driver in it
+ * changes at every stop of an endurance race. A name key would go stale on
+ * each swap until the next poll, and would collide between two AI given the
+ * same name. The slot is the thing the team belongs to.
+ *
+ * Returns undefined rather than an empty map when nothing parses, so a build
+ * whose payload this does not recognise keeps the previous answer instead of
+ * clearing every team name.
+ */
+const teamNames = (payload: unknown): Record<number, string> | undefined => {
+  if (!Array.isArray(payload)) return undefined;
+
+  const found: Record<number, string> = {};
+  for (const entry of payload) {
+    const slot = at(entry, ['slotID']);
+    const team = at(entry, ['fullTeamName']);
+    if (typeof team !== 'string') continue;
+    // Bounded like the focus slot, and for the same reason: anything outside
+    // the scoring array cannot be a car, and would key an entry nothing reads.
+    if (typeof slot !== 'number' || !Number.isInteger(slot)) continue;
+    if (slot < 0 || slot >= LMU_MAX_VEHICLES) continue;
+    const value = team.trim();
+    if (value.length === 0) continue;
+    found[slot] = value;
+  }
+  return Object.keys(found).length > 0 ? found : undefined;
+};
+
+/** Whether two slot->team maps say the same thing. */
+const sameTeams = (
+  a: Record<number, string> | undefined,
+  b: Record<number, string>
+): boolean => {
+  if (!a) return false;
+  const keys = Object.keys(a);
+  // The count as well as the values: every slot already held still matches
+  // when a car joins, so only the count says one has appeared.
+  if (keys.length !== Object.keys(b).length) return false;
+  return keys.every((key) => a[Number(key)] === b[Number(key)]);
+};
+
 export const LMU_REST_TASKS: readonly LmuRestTask[] = [
   {
     id: 'repair-and-refuel',
@@ -368,6 +717,130 @@ export const LMU_REST_TASKS: readonly LmuRestTask[] = [
     ],
   },
   {
+    id: LMU_TEAMS_TASK_ID,
+    path: '/rest/multiplayer/teams',
+    // Polled in bursts, never on a timer of its own. The sim lists a driver
+    // here before it has their country -- the nationality arrives empty and
+    // is filled in a little later -- so the single fetch per activation this
+    // used to be caught most of a grid before its flags existed and never
+    // asked again. The bridge starts a burst a second after a new driver
+    // appears in an online session, and it runs until every driver on the
+    // grid has a flag or sixteen seconds have gone by. Offline sessions have
+    // no nationalities and never start one.
+    mode: 'burst',
+    baseIntervalMs: 2000,
+    burstMs: 16_000,
+    outputs: [nationalities],
+  },
+  {
+    id: 'game-state',
+    path: '/rest/sessions/GetGameState',
+    mode: 'repeat',
+    // Once a second, with no backoff: this decides whether the player is in
+    // the car, so a change has to show promptly, and the body moves every
+    // poll in any case -- it carries the time of day.
+    baseIntervalMs: 1000,
+    maxIntervalMs: 1000,
+    // Never given up on. Its errors are answers -- 404 outside a game -- and
+    // anything else just means the bridge reads shared memory until it
+    // answers again.
+    optional: true,
+    // But not after one miss. A request that times out behind another on the
+    // single socket says nothing about the player, and dropping to shared
+    // memory for it would flicker a paused player out of the car -- the
+    // frozen block reads as out. Three in a row, about three seconds.
+    clearAfterFailures: 3,
+    /** A 404 or an `unavailable` body still says where the player is. */
+    answerFailure: (data, failure) => {
+      const parsed = readLmuGameStateFailure(failure);
+      if (!parsed) return false;
+      data.gameState = parsed.state;
+      return true;
+    },
+    outputs: [gameState],
+  },
+  {
+    id: 'tire-management',
+    path: '/rest/garage/UIScreen/TireManagement',
+    // Once per activation, like the other session-fixed payloads: the
+    // compounds a car can run do not change inside a session.
+    mode: 'once',
+    baseIntervalMs: 2000,
+    outputs: [compoundCatalogue],
+  },
+  {
+    id: 'watch-standings',
+    path: '/rest/watch/standings',
+    mode: 'repeat',
+    // Ten seconds, which is far slower than anything else here, and
+    // deliberately so. This payload is the whole field with live positions,
+    // velocities and lap fractions in it, so its body differs on every poll
+    // however static the team names are -- the hash compare that makes the
+    // other repeating tasks nearly free can never match, and the backoff can
+    // never climb. Every poll therefore pays for a JSON.parse of tens of
+    // kilobytes, and the only lever left is how often.
+    //
+    // Ten seconds is also enough to pick up a driver swap, which is the one
+    // thing a `once` task would miss: the team is fixed per entry, but which
+    // driver is in the car is not.
+    baseIntervalMs: 10_000,
+    // LMU serves this only once a session is live.
+    optional: true,
+    outputs: [
+      {
+        id: 'teamNames',
+        target: 'session',
+        parse: teamNames,
+        // Almost always true: the teams are static for a session while the
+        // body around them moves constantly. Without this, a session target
+        // on such a body would rebuild the whole snapshot and broadcast it
+        // every ten seconds, which is the hitch this endpoint is known for.
+        unchanged: (data, value) =>
+          sameTeams(data.session.teamNames, value as Record<number, string>),
+        apply: (data, value) => {
+          data.session.teamNames = value as Record<number, string>;
+        },
+      },
+    ],
+  },
+  {
+    id: 'watch-focus',
+    path: '/rest/watch/focus',
+    mode: 'repeat',
+    // Fast, because this is the only channel that says which car the overlays
+    // are about and it changes the instant the viewer presses a key. Cheap
+    // enough to afford: the payload is one integer and the hash compare
+    // rejects an unchanged body before any parsing.
+    baseIntervalMs: 250,
+    // A second, not the usual five. The backoff exists to stop re-reading a
+    // pit menu nobody is touching; here, noticing the change promptly is the
+    // whole feature, and taking five seconds to follow the camera would read
+    // as not following it.
+    maxIntervalMs: 1000,
+    // LMU answers this only from the spectator view. Without this the task
+    // would latch off three seconds after launch -- at the main menu, long
+    // before anyone starts watching -- and never poll again.
+    optional: true,
+    outputs: [
+      {
+        id: 'focusCarIdx',
+        // Telemetry, not session: the camera moves during a session, and a
+        // session target would rebuild the whole snapshot on every change.
+        target: 'telemetry',
+        parse: focusSlot,
+        apply: (data, value) => {
+          data.cells.focusCarIdx = { value: [value as number] };
+        },
+        // The path stops answering when the viewer leaves the spectator view,
+        // and the last slot it named is not theirs. Keeping it would hold
+        // every overlay on that car while the player drives their own.
+        clear: (data) => {
+          delete data.cells.focusCarIdx;
+        },
+      },
+    ],
+  },
+  {
     id: 'pitstop-estimate',
     path: '/rest/strategy/pitstop-estimate',
     mode: 'repeat',
@@ -381,6 +854,26 @@ export const LMU_REST_TASKS: readonly LmuRestTask[] = [
       numberCell('repairTime', ['damage'], (data, value) => {
         data.cells.repairTime = value;
       }),
+      numberCell('penaltySeconds', ['penalties'], (data, value) => {
+        data.cells.penaltySeconds = value;
+      }),
+    ],
+  },
+  {
+    id: LMU_TRACKMAP_TASK_ID,
+    path: '/rest/watch/trackmap',
+    mode: 'burst',
+    baseIntervalMs: 2000,
+    burstMs: 60_000,
+    outputs: [
+      {
+        id: 'worldTrack',
+        target: 'telemetry',
+        parse: parseLmuWorldTrack,
+        apply: (data, value) => {
+          data.worldTrack = value as LmuWorldTrack;
+        },
+      },
     ],
   },
 ];

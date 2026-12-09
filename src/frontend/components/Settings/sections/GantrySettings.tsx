@@ -1,16 +1,19 @@
-import { memo, useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useStoredTab } from '../hooks/useStoredTab';
+import { memo } from 'react';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
-import { WidgetScaleSettings } from '../components/WidgetScaleSettings';
 import {
   GantryWidgetSettings,
   GantryConfig,
+  LapGraphAxisFit,
   LapGraphYAxisMode,
   SessionRetention,
-  SettingsTabType,
   INCIDENT_THRESHOLD_BOUNDS,
+  LAP_GRAPH_GAP_MAX_BOUNDS,
   LAP_GRAPH_LAP_WINDOW_BOUNDS,
   DEFAULT_INCIDENT_CAMERA_GROUP,
   getWidgetDefaultConfig,
+  resolveGantryStandings,
 } from '@irdashies/types';
 import {
   useDashboard,
@@ -19,6 +22,7 @@ import {
 } from '@irdashies/context';
 import type { CameraGroup, TrackStateSnapshot } from '@irdashies/types';
 import { TabButton } from '../components/TabButton';
+import { SettingsTabBar } from '../components/SettingsTabBar';
 import { SettingsSection } from '../components/SettingSection';
 import { SettingActionButton } from '../components/SettingActionButton';
 import { SettingButtonGroupRow } from '../components/SettingButtonGroupRow';
@@ -28,6 +32,8 @@ import { SettingSelectRow } from '../components/SettingSelectRow';
 import { SettingToggleRow } from '../components/SettingToggleRow';
 import { DriverNamePreview } from '../components/DriverNamePreview';
 import { GantryDockSettings } from './GantryDockSettings';
+import { GantryStandingsSettings } from './GantryStandingsSettings';
+import { GantryPitStopSettings } from './GantryPitStopSettings';
 import {
   kphFromSpeed,
   resolveSpeedUnit,
@@ -173,7 +179,7 @@ const cameraGroupOptions = (
     ...new Set([DEFAULT_INCIDENT_CAMERA_GROUP, selected, ...names]),
   ]
     .filter(Boolean)
-    .sort((a, b) => a.localeCompare(b));
+    .sort((a, b) => a.localeCompare(b, 'en'));
   return unique.map((name) => ({ label: name, value: name }));
 };
 
@@ -209,7 +215,10 @@ const yAxisModeButtons = Y_AXIS_MODES.map(({ value, label }) => ({
   label,
 }));
 
-const thresholdKeys = thresholdFields.map((f) => f.key);
+const axisFitButtons: { value: LapGraphAxisFit; label: string }[] = [
+  { value: 'shown', label: 'Shown drivers' },
+  { value: 'all', label: 'All drivers' },
+];
 
 export const GantrySettings = memo(() => {
   const { currentDashboard } = useDashboard();
@@ -217,41 +226,22 @@ export const GantrySettings = memo(() => {
   const savedSettings = currentDashboard?.widgets.find(
     (w) => w.id === SETTING_ID
   ) as GantryWidgetSettings | undefined;
-  const [settings, setSettings] = useState<GantryWidgetSettings>({
+  const settings: GantryWidgetSettings = {
     enabled: savedSettings?.enabled ?? true,
     config:
       (savedSettings?.config as GantryWidgetSettings['config']) ??
       defaultConfig,
-  });
+  };
 
-  // `useState` only reads its initialiser on the first render. If this mounts
-  // before the dashboard has loaded — or the user switches profile — the local
-  // copy keeps the defaults, so the fields below show defaults and the next
-  // edit writes them back over the persisted config. Re-seed whenever the
-  // saved widget changes, using the same guarded set-during-render sync as
-  // BaseSettingsSection so there is no stale first paint.
-  const [prevSaved, setPrevSaved] = useState(savedSettings);
-  if (JSON.stringify(savedSettings) !== JSON.stringify(prevSaved)) {
-    setPrevSaved(savedSettings);
-    if (savedSettings) {
-      setSettings({
-        enabled: savedSettings.enabled ?? true,
-        config:
-          (savedSettings.config as GantryWidgetSettings['config']) ??
-          defaultConfig,
-      });
-    }
-  }
-
-  const [activeTab, setActiveTab] = useState<SettingsTabType>(
-    () => (localStorage.getItem('gantryTab') as SettingsTabType) || 'options'
-  );
+  const [activeTab, setActiveTab] = useStoredTab('gantryTab', [
+    'options',
+    'standings',
+    'incidents',
+    'dock',
+    'pitstops',
+  ]);
   const [showDisabledHint, setShowDisabledHint] = useState(false);
   const cameraGroups = useSessionCameraGroups();
-
-  useEffect(() => {
-    localStorage.setItem('gantryTab', activeTab);
-  }, [activeTab]);
 
   if (!currentDashboard) return <>Loading...</>;
 
@@ -272,27 +262,7 @@ export const GantrySettings = memo(() => {
       title="Gantry"
       description="Race control window with live standings, an incident feed and a lap gap graph."
       settings={settings}
-      onSettingsChange={setSettings}
       widgetId={SETTING_ID}
-      onConfigChange={(newConfig) => {
-        const merged = { ...config, ...newConfig };
-
-        if (thresholdKeys.some((key) => key in newConfig)) {
-          window.raceControlBridge?.updateThresholds({
-            slowSpeedThreshold: merged.slowSpeedThreshold,
-            slowDurationSeconds: merged.slowDurationSeconds,
-            impactDecelKmhPerSec: merged.impactDecelKmhPerSec,
-            impactMinSpeed: merged.impactMinSpeed,
-            offTrackDurationSeconds: merged.offTrackDurationSeconds,
-            pitEntryDurationSeconds: merged.pitEntryDurationSeconds,
-            cooldownSeconds: merged.cooldownSeconds,
-          });
-        }
-
-        if ('sessionRetention' in newConfig) {
-          window.raceControlBridge?.updateRetention(merged.sessionRetention);
-        }
-      }}
     >
       {(handleConfigChange) => (
         <SettingProps
@@ -301,13 +271,20 @@ export const GantrySettings = memo(() => {
           onChange={handleConfigChange}
         >
           <div className="space-y-4">
-            <div className="flex border-b border-slate-700/50">
+            <SettingsTabBar>
               <TabButton
                 id="options"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
                 Options
+              </TabButton>
+              <TabButton
+                id="standings"
+                activeTab={activeTab}
+                setActiveTab={setActiveTab}
+              >
+                Standings
               </TabButton>
               <TabButton
                 id="incidents"
@@ -323,13 +300,22 @@ export const GantrySettings = memo(() => {
               >
                 Docked Panels
               </TabButton>
-            </div>
+              <TabButton
+                id="pitstops"
+                activeTab={activeTab}
+                setActiveTab={setActiveTab}
+              >
+                Pit Stops
+              </TabButton>
+            </SettingsTabBar>
 
             <div>
               {activeTab === 'options' && (
                 <>
-                  <WidgetScaleSettings widgetId={SETTING_ID} className="px-4" />
-                  <SettingsSection title="Options">
+                  <SettingsSection
+                    title="Widget options"
+                    scaleWidgetId={SETTING_ID}
+                  >
                     <SettingActionButton
                       title="Gantry Window"
                       description={`The Gantry runs in its own resizable window rather than as an on-screen overlay. Use this to bring it back if you closed it.${
@@ -367,28 +353,34 @@ export const GantrySettings = memo(() => {
 
                     <SettingDivider />
 
-                    <div className="py-2">
-                      <div className="text-sm text-slate-300">Driver Name</div>
-                      <div className="text-xs text-slate-400 mt-1">
-                        How names are written in the Gantry standings list.
-                        Surname only keeps the column narrow, which is what the
-                        panel is sized for.
+                    {resolveGantryStandings(currentDashboard).status !==
+                      'ready' && (
+                      <div className="py-2">
+                        <div className="text-sm text-slate-300">
+                          Driver Name
+                        </div>
+                        <div className="text-xs text-slate-400 mt-1">
+                          How names are written in the built-in Gantry standings
+                          list. Surname only keeps the column narrow, which is
+                          what the panel is sized for.
+                        </div>
+                        <div className="grid grid-cols-2 xl:grid-cols-3 gap-2 mt-3">
+                          {NAME_FORMATS.map((format) => (
+                            <DriverNamePreview
+                              key={format}
+                              format={format}
+                              selected={
+                                (config.driverNameFormat ?? 'surname') ===
+                                format
+                              }
+                              onClick={() =>
+                                handleConfigChange({ driverNameFormat: format })
+                              }
+                            />
+                          ))}
+                        </div>
                       </div>
-                      <div className="flex flex-wrap gap-3 justify-end mt-3">
-                        {NAME_FORMATS.map((format) => (
-                          <DriverNamePreview
-                            key={format}
-                            format={format}
-                            selected={
-                              (config.driverNameFormat ?? 'surname') === format
-                            }
-                            onClick={() =>
-                              handleConfigChange({ driverNameFormat: format })
-                            }
-                          />
-                        ))}
-                      </div>
-                    </div>
+                    )}
 
                     <SettingSelectRow
                       title="Incident Camera"
@@ -455,6 +447,36 @@ export const GantrySettings = memo(() => {
 
                   <SettingDivider />
 
+                  <SettingButtonGroupRow<LapGraphAxisFit>
+                    title="Y-axis range"
+                    description="What the Race Trace and Gap axes are sized to. Shown drivers fits your car and the pinned cars, so a car far behind rides along the edge instead of flattening the battle you are watching. All drivers fits every car in the class."
+                    value={lapGraph.axisFit === 'all' ? 'all' : 'shown'}
+                    options={axisFitButtons}
+                    onChange={(v) =>
+                      handleConfigChange({
+                        lapGraph: { ...lapGraph, axisFit: v },
+                      })
+                    }
+                  />
+
+                  <SettingDivider />
+
+                  <SettingNumberRow
+                    title="Max gap shown (s)"
+                    description={`Caps the top of the Gap axis at this many seconds. Cars further back ride along the top edge and the readout still shows their true gap. 0 turns the cap off. ${LAP_GRAPH_GAP_MAX_BOUNDS.min} to ${LAP_GRAPH_GAP_MAX_BOUNDS.max} seconds.`}
+                    value={lapGraph.gapMaxSeconds ?? 0}
+                    min={LAP_GRAPH_GAP_MAX_BOUNDS.min}
+                    max={LAP_GRAPH_GAP_MAX_BOUNDS.max}
+                    step={5}
+                    onChange={(v) =>
+                      handleConfigChange({
+                        lapGraph: { ...lapGraph, gapMaxSeconds: v },
+                      })
+                    }
+                  />
+
+                  <SettingDivider />
+
                   <SettingNumberRow
                     title="Laps Shown"
                     description={`How many laps fit on the graph at once. It follows the latest lap, so earlier laps scroll off the left; you can still pan back to them. ${LAP_GRAPH_LAP_WINDOW_BOUNDS.min} to ${LAP_GRAPH_LAP_WINDOW_BOUNDS.max} laps.`}
@@ -504,7 +526,12 @@ export const GantrySettings = memo(() => {
                       <SettingNumberRow
                         key={field.key}
                         title={`${field.label}${suffix}`}
-                        description={field.description}
+                        description={field.description.split('. ')[0]}
+                        details={
+                          field.description.includes('. ')
+                            ? field.description
+                            : undefined
+                        }
                         value={
                           converts
                             ? toDisplay(config[field.key], speedUnit)
@@ -534,7 +561,11 @@ export const GantrySettings = memo(() => {
                 </SettingsSection>
               )}
 
+              {activeTab === 'standings' && <GantryStandingsSettings />}
+
               {activeTab === 'dock' && <GantryDockSettings />}
+
+              {activeTab === 'pitstops' && <GantryPitStopSettings />}
             </div>
           </div>
         </SettingProps>

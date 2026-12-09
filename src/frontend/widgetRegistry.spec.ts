@@ -7,10 +7,9 @@ import {
 import { WIDGET_MAP, getWidget } from './WidgetIndex';
 import { WIDGET_SETTINGS } from './components/Settings/SettingsLoader';
 
-const runtimeModules = import.meta.glob<{ default: { id: string } }>(
-  './components/*/widgetRuntimeDefinition.ts',
-  { eager: true }
-);
+const runtimeModules = import.meta.glob<{
+  default: { id: string; channels?: readonly string[] };
+}>('./components/*/widgetRuntimeDefinition.ts', { eager: true });
 const widgetModules = import.meta.glob<{
   default: { id: string } | readonly { id: string }[];
 }>('./components/*/widget.ts', { eager: true });
@@ -40,11 +39,39 @@ describe('widget registry', () => {
     ).toEqual(manifestIds);
   });
 
+  it('flags every lap-history reader in its manifest', () => {
+    // Lap history is only recorded for widgets whose manifest says so.
+    const readers = Object.values(runtimeModules)
+      .filter((m) => m.default.channels?.includes('lap-history.snapshot'))
+      .map((m) => m.default.id);
+    const flagged = WIDGET_MANIFESTS.filter((m) => m.usesLapHistory).map(
+      (m) => m.id
+    );
+    expect(sorted(flagged)).toEqual(sorted(readers));
+  });
+
   it('declares each widget id exactly once across widget.ts files', () => {
     const ids = Object.values(widgetModules).flatMap(({ default: m }) =>
       (Array.isArray(m) ? m : [m]).map((w) => w.id)
     );
     expect(sorted(ids)).toEqual(manifestIds);
+  });
+
+  it('keeps eager registration files free of static implementation imports', () => {
+    for (const [path, source] of Object.entries(widgetSources)) {
+      expect(
+        source.match(/import\s+(?!type\b)[^;]*?\sfrom\s*['"]\./g) ?? [],
+        path
+      ).toEqual([]);
+      const components = [...source.matchAll(/component:\s*([\w$]+)/g)].map(
+        (match) => match[1]
+      );
+      expect(components.length, path).toBeGreaterThan(0);
+      expect(
+        components.every((name) => name === 'lazyWidget'),
+        path
+      ).toBe(true);
+    }
   });
 
   it('keeps widget.ts files from importing other widget folders (N3)', () => {
@@ -77,5 +104,13 @@ describe('widget registry', () => {
   it('ignores prototype keys', () => {
     expect(getWidgetManifest('__proto__')).toBeUndefined();
     expect(getWidget('toString')).toBeUndefined();
+  });
+
+  it('uses one registered component for live and demo hosts', () => {
+    for (const manifest of WIDGET_MANIFESTS)
+      expect(getWidget(manifest.id), manifest.id).toBeDefined();
+    for (const { default: module } of Object.values(widgetModules))
+      for (const widget of Array.isArray(module) ? module : [module])
+        expect(widget).not.toHaveProperty('preview');
   });
 });

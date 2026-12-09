@@ -2,7 +2,9 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'deltaspeed',
+  simulators: ['iracing', 'lmu'],
   name: 'Delta Speed',
+  category: 'Lap Timing',
   enabled: false,
   layout: {
     x: 6,

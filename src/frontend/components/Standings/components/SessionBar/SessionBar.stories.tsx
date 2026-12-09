@@ -1,5 +1,4 @@
 import { Meta, StoryObj } from '@storybook/react-vite';
-import type { ComponentType } from 'react';
 import { SessionBar } from './SessionBar';
 import { getIncidentDisplay } from './getIncidentDisplay';
 import {
@@ -7,7 +6,6 @@ import {
   TelemetryDecorator,
 } from '@irdashies/storybook';
 import { getWidgetDefaultConfig } from '@irdashies/types';
-import { SessionTimingStoreUpdater } from '@irdashies/context';
 
 export default {
   component: SessionBar,
@@ -65,12 +63,6 @@ export default {
         version: 1,
       },
     }),
-    (Story: ComponentType) => (
-      <>
-        <SessionTimingStoreUpdater enabled={true} />
-        <Story />
-      </>
-    ),
   ],
 } as Meta;
 
@@ -164,6 +156,16 @@ export const LapTimesWithOtherItems: Story = {
 export const Footer: Story = {
   args: {
     settings: standingsDefaults.footerBar,
+    position: 'footer',
+  },
+};
+
+export const FooterWithTrackState: Story = {
+  args: {
+    settings: {
+      ...standingsDefaults.footerBar,
+      trackState: { enabled: true },
+    },
     position: 'footer',
   },
 };

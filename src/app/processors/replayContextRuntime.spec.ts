@@ -91,14 +91,18 @@ describe('ReplayContextRuntime', () => {
 
   it('notifies listeners so recording can pause for a replay file', async () => {
     const { runtime } = setup();
-    const modes: string[] = [];
-    runtime.onChange((snapshot) => modes.push(snapshot.mode));
-
+    const listener = vi.fn();
+    const unsubscribe = runtime.watchReplayFile(listener);
+    expect(listener).toHaveBeenLastCalledWith(false);
     runtime.onSession(session('replay'));
     await settle();
+    expect(listener).toHaveBeenLastCalledWith(true);
 
-    expect(modes).toContain('replayFile');
-    expect(runtime.isReplayFile()).toBe(true);
+    unsubscribe();
+    listener.mockClear();
+    runtime.onSession(session('full'));
+    await settle();
+    expect(listener).not.toHaveBeenCalled();
   });
 
   it('measures frame handling', () => {

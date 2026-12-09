@@ -1,11 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useStoredTab } from '../hooks/useStoredTab';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
-import { WidgetScaleSettings } from '../components/WidgetScaleSettings';
 import { useDashboard } from '@irdashies/context';
 import { TabButton } from '../components/TabButton';
+import { SettingsTabBar } from '../components/SettingsTabBar';
 import {
   FlatTrackMapWidgetSettings,
-  SettingsTabType,
   getWidgetDefaultConfig,
 } from '@irdashies/types';
 import { SessionVisibility } from '../components/SessionVisibility';
@@ -23,24 +22,20 @@ export const FlatTrackMapSettings = () => {
   const savedSettings = currentDashboard?.widgets.find(
     (w) => w.id === SETTING_ID
   ) as FlatTrackMapWidgetSettings | undefined;
-  const [settings, setSettings] = useState<FlatTrackMapWidgetSettings>({
+  const settings: FlatTrackMapWidgetSettings = {
     enabled:
       currentDashboard?.widgets.find((w) => w.id === SETTING_ID)?.enabled ??
       false,
     config:
       (savedSettings?.config as FlatTrackMapWidgetSettings['config']) ??
       defaultConfig,
-  });
+  };
 
-  // Tab state with persistence
-  const [activeTab, setActiveTab] = useState<SettingsTabType>(
-    () =>
-      (localStorage.getItem('flatTrackMapTab') as SettingsTabType) || 'track'
-  );
-
-  useEffect(() => {
-    localStorage.setItem('flatTrackMapTab', activeTab);
-  }, [activeTab]);
+  const [activeTab, setActiveTab] = useStoredTab('flatTrackMapTab', [
+    'track',
+    'drivers',
+    'visibility',
+  ]);
 
   if (!currentDashboard) {
     return <>Loading...</>;
@@ -51,7 +46,6 @@ export const FlatTrackMapSettings = () => {
       title="Flat Track Map"
       description="Configure flat track map visualization settings."
       settings={settings}
-      onSettingsChange={setSettings}
       widgetId="flatmap"
     >
       {(handleConfigChange) => (
@@ -61,8 +55,7 @@ export const FlatTrackMapSettings = () => {
           onChange={handleConfigChange}
         >
           <div className="space-y-4">
-            {/* Tabs */}
-            <div className="flex border-b border-slate-700/50">
+            <SettingsTabBar>
               <TabButton
                 id="track"
                 activeTab={activeTab}
@@ -84,14 +77,15 @@ export const FlatTrackMapSettings = () => {
               >
                 Visibility
               </TabButton>
-            </div>
+            </SettingsTabBar>
 
             <div>
-              {/* TRACK TAB */}
               {activeTab === 'track' && (
                 <>
-                  <WidgetScaleSettings widgetId="flatmap" className="px-4" />
-                  <SettingsSection title="Track Settings">
+                  <SettingsSection
+                    title="Track Settings"
+                    scaleWidgetId="flatmap"
+                  >
                     <SettingProp path="trackLineWidth" />
 
                     <SettingProp path="trackOutlineWidth" />
@@ -101,7 +95,6 @@ export const FlatTrackMapSettings = () => {
                 </>
               )}
 
-              {/* DRIVERS TAB */}
               {activeTab === 'drivers' && (
                 <SettingsSection title="Driver Circles">
                   <SettingProp path="showCarNumbers" />
@@ -124,7 +117,6 @@ export const FlatTrackMapSettings = () => {
                 </SettingsSection>
               )}
 
-              {/* VISIBILITY TAB */}
               {activeTab === 'visibility' && (
                 <SettingsSection title="Session Visibility">
                   <SessionVisibility

@@ -12,10 +12,16 @@ import {
   VideoCaptureCommand,
   TelemetryVariable,
   TelemetryVarList,
-} from '../types';
+} from '../../../types/irSdk';
 import type { TapeReplayStatus } from '@irdashies/types';
 
 type TelemetryTypesDict = Record<string, number>;
+
+export type NativeTelemetryDataView = {
+  [K in keyof TelemetryVarList]: Omit<TelemetryVarList[K], 'value'> & {
+    value: Uint8Array;
+  };
+};
 
 export interface INativeSDK {
   getTapeReplayStatus?: () => TapeReplayStatus;
@@ -30,11 +36,11 @@ export interface INativeSDK {
   startSDK(): boolean;
   stopSDK(): void;
 
-  // State
   isRunning(): boolean;
   waitForData(timeout?: number): boolean;
   getSessionData(): string; // full yaml
   getTelemetryData(): TelemetryVarList;
+  getTelemetryDataView?: () => NativeTelemetryDataView;
 
   getTelemetryVariable<T extends boolean | number | string>(
     indexOrName: number | string
@@ -120,7 +126,6 @@ export class NativeSDK implements INativeSDK {
 
   public stopSDK(): void;
 
-  // State
   public isRunning(): boolean;
 
   public waitForData(timeout?: number): boolean;
@@ -128,6 +133,7 @@ export class NativeSDK implements INativeSDK {
   public getSessionData(): string; // full yaml
 
   public getTelemetryData(): TelemetryVarList;
+  public getTelemetryDataView?: () => NativeTelemetryDataView;
 
   public getTelemetryVariable<T extends number | boolean | string>(
     indexOrName: number | string
@@ -209,5 +215,3 @@ export class NativeSDK implements INativeSDK {
     command: VideoCaptureCommand
   ): void;
 }
-
-// export const DebugSDK: typeof NativeSDK;

@@ -2,7 +2,10 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'shiftlight',
+  // LMU publishes no shift point. The shift light uses known class shift points or the rev limit.
+  simulators: ['iracing', 'lmu'],
   name: 'Shift Light',
+  category: 'Car & Controls',
   enabled: false,
   layout: {
     x: 422,

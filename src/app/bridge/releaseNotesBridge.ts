@@ -43,7 +43,6 @@ export function setupReleaseNotesBridge() {
         : undefined,
   });
   // Electron only supplies the target name after download, not update-available.
-  // Keep the existing updater and its native install prompt unchanged.
   const onDownloaded = (
     _event: unknown,
     _notes: string,
@@ -55,6 +54,9 @@ export function setupReleaseNotesBridge() {
   ipcMain.handle('releaseNotes:status', () => service.getStatus());
   ipcMain.handle('releaseNotes:get', (_event, version: unknown) =>
     service.getRelease(version)
+  );
+  ipcMain.handle('releaseNotes:list', (_event, page: unknown) =>
+    service.getReleases(page)
   );
   ipcMain.handle('releaseNotes:dismiss', (_event, version: unknown) =>
     service.dismiss(version)

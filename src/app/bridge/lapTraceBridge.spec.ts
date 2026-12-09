@@ -75,6 +75,11 @@ vi.mock('node:fs/promises', () => ({
 }));
 
 import { setupLapTraceBridge } from './lapTraceBridge';
+import {
+  sessionBestLapFromRecord,
+  sessionBestLapHolder,
+  sessionBestLapRecord,
+} from '../services/sessionBestLapStore';
 
 const call = (channel: string, ...args: unknown[]) => {
   const handler = handlers.get(channel);
@@ -122,10 +127,12 @@ describe('lapTraceBridge', () => {
   it('registers every channel', () => {
     expect([...handlers.keys()].sort()).toEqual([
       'lapTrace:clear',
+      'lapTrace:clearSessionBest',
       'lapTrace:fetchFromGarage61',
       'lapTrace:get',
       'lapTrace:getCurrentBestLapInfo',
       'lapTrace:getGarage61SearchInfo',
+      'lapTrace:getSessionBestLap',
       'lapTrace:pickAndParseIbt',
       'lapTrace:pickGarage61Csv',
       'lapTrace:save',
@@ -210,7 +217,9 @@ describe('lapTraceBridge', () => {
           },
         }),
       };
-      mockGetLapTrace.mockReturnValue(validRecord());
+      mockGetLapTrace.mockImplementation((_trackId, _carRef, kind) =>
+        kind === 'best' ? validRecord() : null
+      );
       setupLapTraceBridge(
         overlayManager as unknown as Parameters<typeof setupLapTraceBridge>[0]
       );
@@ -219,8 +228,45 @@ describe('lapTraceBridge', () => {
         trackName: 'Spa',
         carName: 'My Car',
         hasBest: true,
+        hasSessionBest: false,
+        sessionBestKey: '18:path:mycar@',
       });
       expect(mockGetLapTrace).toHaveBeenCalledWith(18, 'mycar', 'best');
+    });
+
+    it("reads the live car's saved session best when the holder is on another car", async () => {
+      sessionBestLapHolder.clear();
+      sessionBestLapHolder.enterSession({
+        id: '18:path:othercar@',
+        trackId: 18,
+        carRef: 'path:othercar@',
+      });
+      const overlayManager = {
+        getLatestSessionData: () => ({
+          WeekendInfo: { TrackID: 18, TrackDisplayName: 'Spa' },
+          DriverInfo: {
+            DriverCarIdx: 0,
+            Drivers: [{ CarIdx: 0, CarPath: 'mycar' }],
+          },
+        }),
+      };
+      mockGetLapTrace.mockImplementation((_trackId, carRef, kind) =>
+        kind === 'session' && carRef === 'path:mycar@' ? validRecord() : null
+      );
+      setupLapTraceBridge(
+        overlayManager as unknown as Parameters<typeof setupLapTraceBridge>[0]
+      );
+
+      expect(await call('lapTrace:getCurrentBestLapInfo')).toMatchObject({
+        hasSessionBest: true,
+        sessionBestKey: '18:path:mycar@',
+      });
+      expect(mockGetLapTrace).toHaveBeenCalledWith(
+        18,
+        'path:mycar@',
+        'session'
+      );
+      sessionBestLapHolder.clear();
     });
 
     it('reports hasBest false when nothing is stored for the car/track', async () => {
@@ -521,6 +567,189 @@ describe('lapTraceBridge', () => {
         expect.stringContaining('lap.csv'),
         expect.any(Error)
       );
+    });
+  });
+
+  describe('lapTrace:getSessionBestLap', () => {
+    const lap = {
+      carIdx: 30,
+      driverName: 'Alice',
+      carName: 'Ferrari 488 GTE EVO',
+      lapTimeSec: 79.871,
+      trackId: 42,
+      trackConfigName: 'Full',
+      carPath: 'ferrari_488_30',
+      trackLengthM: 4083.5,
+      samples: {
+        length: 0,
+        distanceM: new Float32Array(),
+        timeSec: new Float32Array(),
+        throttle: new Float32Array(),
+        brake: new Float32Array(),
+        speed: new Float32Array(),
+        gear: new Float32Array(),
+        absActive: new Float32Array(),
+      },
+      recordedAt: 1000,
+    };
+
+    it('returns null before a session best exists', async () => {
+      sessionBestLapHolder.clear();
+      expect(await call('lapTrace:getSessionBestLap')).toBeNull();
+    });
+
+    it('serves the held lap as a session reference record', async () => {
+      mockGetLapTrace.mockResolvedValue(null);
+      mockSaveLapTrace.mockResolvedValue(undefined);
+      sessionBestLapHolder.enterSession({
+        id: 's',
+        trackId: 42,
+        carRef: 'model:Ferrari@Full',
+      });
+      sessionBestLapHolder.offer('s', lap);
+
+      expect(await call('lapTrace:getSessionBestLap')).toEqual(
+        sessionBestLapRecord(lap)
+      );
+      expect(sessionBestLapRecord(lap)).toMatchObject({
+        source: { kind: 'session', label: 'Session Best', driver: 'Alice' },
+        lapTimeSec: 79.871,
+        trackLengthM: 4083.5,
+      });
+      expect(mockGetLapTrace).toHaveBeenCalledWith(
+        42,
+        'model:Ferrari@Full',
+        'session'
+      );
+      expect(mockSaveLapTrace).toHaveBeenCalledWith(
+        42,
+        'model:Ferrari@Full',
+        'session',
+        sessionBestLapRecord(lap)
+      );
+      sessionBestLapHolder.clear();
+    });
+
+    const ferrariAtFull = {
+      getLatestSessionData: () => ({
+        WeekendInfo: { TrackID: 42, TrackConfigName: 'Full' },
+        DriverInfo: {
+          DriverCarIdx: 0,
+          Drivers: [{ CarIdx: 0, CarModel: 'Ferrari', CarPath: 'ferrari' }],
+        },
+      }),
+    } as unknown as Parameters<typeof setupLapTraceBridge>[0];
+    const ferrariKey = '42:model:Ferrari@Full';
+
+    it('clears the session best, in memory and on disk', async () => {
+      setupLapTraceBridge(ferrariAtFull);
+      mockGetLapTrace.mockResolvedValue(null);
+      mockSaveLapTrace.mockResolvedValue(undefined);
+      mockClearLapTrace.mockResolvedValue(undefined);
+      sessionBestLapHolder.enterSession({
+        id: ferrariKey,
+        trackId: 42,
+        carRef: 'model:Ferrari@Full',
+      });
+      sessionBestLapHolder.offer(ferrariKey, lap);
+
+      expect(await call('lapTrace:clearSessionBest', ferrariKey)).toBe(true);
+      expect(await call('lapTrace:getSessionBestLap')).toBeNull();
+      expect(mockClearLapTrace).toHaveBeenCalledWith(
+        42,
+        'model:Ferrari@Full',
+        'session'
+      );
+      sessionBestLapHolder.clear();
+    });
+
+    it('keeps the session best when the requested key is not the live one', async () => {
+      setupLapTraceBridge(ferrariAtFull);
+      mockGetLapTrace.mockResolvedValue(null);
+      mockSaveLapTrace.mockResolvedValue(undefined);
+      sessionBestLapHolder.enterSession({
+        id: ferrariKey,
+        trackId: 42,
+        carRef: 'model:Ferrari@Full',
+      });
+      sessionBestLapHolder.offer(ferrariKey, lap);
+
+      expect(
+        await call('lapTrace:clearSessionBest', '42:model:Porsche@Full')
+      ).toBe(false);
+      expect(await call('lapTrace:clearSessionBest')).toBe(false);
+      expect(mockClearLapTrace).not.toHaveBeenCalled();
+      expect(await call('lapTrace:getSessionBestLap')).not.toBeNull();
+      sessionBestLapHolder.clear();
+    });
+
+    it("clears the live car's saved session best when the holder is on another car", async () => {
+      setupLapTraceBridge(ferrariAtFull);
+      sessionBestLapHolder.clear();
+      sessionBestLapHolder.enterSession({
+        id: '42:model:Porsche@Full',
+        trackId: 42,
+        carRef: 'model:Porsche@Full',
+      });
+      mockGetLapTrace.mockImplementation((_trackId, carRef, kind) =>
+        kind === 'session' && carRef === 'model:Ferrari@Full'
+          ? sessionBestLapRecord(lap)
+          : null
+      );
+      mockClearLapTrace.mockResolvedValue(undefined);
+
+      expect(await call('lapTrace:clearSessionBest', ferrariKey)).toBe(true);
+      expect(mockClearLapTrace).toHaveBeenCalledWith(
+        42,
+        'model:Ferrari@Full',
+        'session'
+      );
+      sessionBestLapHolder.clear();
+    });
+
+    it('does not delete a saved session best during an LMU replay', async () => {
+      setupLapTraceBridge(ferrariAtFull);
+      sessionBestLapHolder.clear();
+      mockGetLapTrace.mockResolvedValue(sessionBestLapRecord(lap));
+      vi.stubEnv('IRDASHIES_LMU_REPLAY', '1');
+      try {
+        expect(await call('lapTrace:clearSessionBest', ferrariKey)).toBe(false);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+      expect(mockClearLapTrace).not.toHaveBeenCalled();
+    });
+
+    it('reports a failed delete instead of success', async () => {
+      setupLapTraceBridge(ferrariAtFull);
+      sessionBestLapHolder.clear();
+      mockGetLapTrace.mockResolvedValue(null);
+      mockSaveLapTrace.mockResolvedValue(undefined);
+      mockClearLapTrace.mockRejectedValue(new Error('disk'));
+      sessionBestLapHolder.enterSession({
+        id: ferrariKey,
+        trackId: 42,
+        carRef: 'model:Ferrari@Full',
+      });
+      await Promise.resolve();
+      sessionBestLapHolder.offer(ferrariKey, lap);
+
+      await expect(
+        call('lapTrace:clearSessionBest', ferrariKey)
+      ).rejects.toThrow('disk');
+      expect(await call('lapTrace:getSessionBestLap')).not.toBeNull();
+      sessionBestLapHolder.clear();
+    });
+
+    it('reads a stored record back as a session best lap', () => {
+      const withSamples = {
+        ...lap,
+        samples: { ...lap.samples, length: 2 },
+      };
+      expect(
+        sessionBestLapFromRecord(sessionBestLapRecord(withSamples))
+      ).toEqual({ ...withSamples, carIdx: -1 });
+      expect(sessionBestLapFromRecord(sessionBestLapRecord(lap))).toBeNull();
     });
   });
 });

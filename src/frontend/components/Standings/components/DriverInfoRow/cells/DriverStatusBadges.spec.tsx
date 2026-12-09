@@ -27,6 +27,19 @@ describe('DriverStatusBadges', () => {
     expect(container.textContent).toContain('PIT');
   });
 
+  it('renders REQ when a pit is requested and the car is still out', () => {
+    const { container } = render(<DriverStatusBadges pitRequested />);
+
+    expect(container.textContent).toContain('REQ');
+  });
+
+  it('hides REQ once the car is already in the pits', () => {
+    const { container } = render(<DriverStatusBadges pit pitRequested />);
+
+    expect(container.textContent).toContain('PIT');
+    expect(container.textContent).not.toContain('REQ');
+  });
+
   it('renders OUT when out is true', () => {
     const { container } = render(<DriverStatusBadges out />);
 
@@ -117,6 +130,124 @@ describe('DriverStatusBadges', () => {
       );
 
       expect(container.textContent).toContain('L 3');
+    });
+  });
+});
+
+describe('DriverStatusBadges penalty kind', () => {
+  const badges = (props: Parameters<typeof DriverStatusBadges>[0]) =>
+    render(<DriverStatusBadges {...props} />).container;
+
+  it('shows DT for a drive-through and SG for a stop-go', () => {
+    expect(badges({ penaltyKind: 'DT' }).textContent).toContain('DT');
+    expect(badges({ penaltyKind: 'SG' }).textContent).toContain('SG');
+  });
+
+  it('draws it as white on red', () => {
+    const span = badges({ penaltyKind: 'DT' }).querySelector(
+      'span'
+    ) as HTMLElement;
+    expect(span.className).toContain('text-white');
+    expect(span.className).toContain('bg-[#FF0000]');
+    expect(span.getAttribute('style')).toBeNull();
+  });
+
+  it('shows up on its own, without another status to carry it', () => {
+    // hasStatus gates the whole block, so a penalty alone has to open it.
+    expect(badges({ penaltyKind: 'SG' }).firstChild).not.toBeNull();
+  });
+
+  it('renders nothing without a penalty or another status', () => {
+    expect(badges({}).firstChild).toBeNull();
+  });
+
+  it('leaves the existing penalty flag alone', () => {
+    // iRacing's black-flag badge is a separate thing and still renders.
+    const both = badges({ penaltyKind: 'DT', penalty: true });
+    expect(both.textContent).toContain('DT');
+    expect(both.querySelectorAll('span').length).toBeGreaterThan(1);
+  });
+
+  it('shows a time penalty as its magnitude', () => {
+    // A time penalty is not served -- the seconds go onto the car's race
+    // time -- so how much is the only thing worth the badge's width.
+    expect(
+      badges({ penaltyKind: 'TIME', penaltySeconds: 10 }).textContent
+    ).toContain('+10');
+  });
+
+  it('names a time penalty whose magnitude has not arrived', () => {
+    expect(badges({ penaltyKind: 'TIME' }).textContent).toContain('TIME');
+  });
+
+  it('ignores the seconds for the kinds that are served on track', () => {
+    expect(
+      badges({ penaltyKind: 'SG', penaltySeconds: 30 }).textContent
+    ).toContain('SG');
+    expect(
+      badges({ penaltyKind: 'SG', penaltySeconds: 30 }).textContent
+    ).not.toContain('+30');
+  });
+
+  it('draws a time penalty in the same white on red', () => {
+    const span = badges({
+      penaltyKind: 'TIME',
+      penaltySeconds: 10,
+    }).querySelector('span') as HTMLElement;
+    expect(span.className).toContain('text-white');
+    expect(span.className).toContain('bg-[#FF0000]');
+  });
+
+  describe("LMU's finish status", () => {
+    it('draws a checkered flag for a finished car', () => {
+      const { getByTestId, getByLabelText } = render(
+        <DriverStatusBadges finishState="FINISHED" />
+      );
+
+      expect(getByTestId('finish-flag')).toBeTruthy();
+      expect(getByLabelText('Finished')).toBeTruthy();
+    });
+
+    it('writes DNF and DQ out, in the penalty badge style', () => {
+      for (const state of ['DNF', 'DQ'] as const) {
+        const { container, unmount } = render(
+          <DriverStatusBadges finishState={state} />
+        );
+        const badge = container.querySelector('span');
+        expect(badge?.textContent).toBe(state);
+        // The same exact red as the DT / SG badge.
+        expect(badge?.className).toContain('bg-[#FF0000]');
+        unmount();
+      }
+    });
+
+    it('replaces the penalty badge for a car that is out', () => {
+      const dq = render(
+        <DriverStatusBadges finishState="DQ" penaltyKind="DT" />
+      );
+      expect(dq.container.textContent).toBe('DQ');
+      expect(
+        dq.container.querySelector('[data-testid="finish-flag"]')
+      ).toBeNull();
+    });
+
+    it('draws the checkered flag beside a penalty still carried', () => {
+      const { container } = render(
+        <DriverStatusBadges finishState="FINISHED" penaltyKind="SG" />
+      );
+      const row = container.firstElementChild;
+      const flag = container.querySelector('[data-testid="finish-flag"]');
+      expect(flag).not.toBeNull();
+      expect(container.textContent).toBe('SG');
+      // First in a reversed row, so rightmost: the penalty badge keeps the
+      // place it had before the car finished.
+      expect(row?.firstElementChild?.contains(flag)).toBe(true);
+      expect(row?.children[1]?.textContent).toBe('SG');
+    });
+
+    it('leaves the penalty badge alone for a car still running', () => {
+      const { container } = render(<DriverStatusBadges penaltyKind="SG" />);
+      expect(container.textContent).toBe('SG');
     });
   });
 });

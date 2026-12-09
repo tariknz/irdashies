@@ -1,9 +1,12 @@
-import { numberOptions } from './properties';
+import { defaultSessionBar } from '../sessionBar';
+import { numberOptions, timeFormatOptions } from './properties';
 import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'relative',
+  simulators: ['iracing', 'lmu'],
   name: 'Relative',
+  category: 'Standings',
   enabled: true,
   layout: {
     x: 7,
@@ -49,9 +52,13 @@ export default defineWidgetManifest({
     radio: {
       persistenceSeconds: 3,
     },
+    lmuBadge: {
+      enabled: true,
+    },
     badge: {
       enabled: true,
       badgeFormat: 'license-color-rating-bw',
+      lmuFormat: 'plates',
     },
     iratingChange: {
       enabled: false,
@@ -79,7 +86,19 @@ export default defineWidgetManifest({
       numLaps: 3,
       decimalPlaces: 1,
     },
+    avgLapTime: {
+      enabled: false,
+      numLaps: 5,
+      timeFormat: 'mixed',
+      excludePitLaps: false,
+    },
     pushToPass: { enabled: false },
+    // Off by default: only LMU reports these, so on iRacing the column
+    // would be permanently blank.
+    trackLimits: { enabled: false },
+    // Off by default: no iRacing car has virtual energy, and iRacing
+    // reports no per-car fuel either, so the column would be blank.
+    lmuVirtualEnergy: { enabled: false },
     displayOrder: [
       'position',
       'carNumber',
@@ -89,6 +108,7 @@ export default defineWidgetManifest({
       'teamName',
       'pitStatus',
       'carManufacturer',
+      'lmuBadge',
       'badge',
       'iratingChange',
       'positionChange',
@@ -97,6 +117,9 @@ export default defineWidgetManifest({
       'lastTime',
       'compound',
       'lapTimeDeltas',
+      'avgLapTime',
+      'trackLimits',
+      'lmuVirtualEnergy',
       'pushToPass',
     ],
     driverTag: { enabled: false },
@@ -106,182 +129,8 @@ export default defineWidgetManifest({
         enabled: true,
       },
     },
-    headerBar: {
-      enabled: true,
-      sessionName: {
-        enabled: true,
-      },
-      sessionTime: {
-        enabled: true,
-        mode: 'Remaining',
-      },
-      sessionLaps: {
-        enabled: true,
-      },
-      incidentCount: {
-        enabled: true,
-      },
-      brakeBias: {
-        enabled: true,
-      },
-      localTime: {
-        enabled: false,
-      },
-      sessionClockTime: {
-        enabled: false,
-      },
-      trackWetness: {
-        enabled: false,
-      },
-      precipitation: {
-        enabled: false,
-      },
-      humidity: {
-        enabled: false,
-      },
-      airTemperature: {
-        enabled: false,
-        unit: 'Metric',
-      },
-      trackTemperature: {
-        enabled: false,
-        unit: 'Metric',
-      },
-      wind: {
-        enabled: false,
-      },
-      trackName: {
-        enabled: false,
-      },
-      fuelLevel: {
-        enabled: false,
-      },
-      lastLap: {
-        enabled: false,
-      },
-      bestLap: {
-        enabled: false,
-      },
-      topSpeed: {
-        enabled: false,
-      },
-      manufacturerPosition: {
-        enabled: false,
-      },
-      classRank: {
-        enabled: false,
-      },
-      displayOrder: [
-        'sessionName',
-        'sessionTime',
-        'sessionLaps',
-        'incidentCount',
-        'brakeBias',
-        'localTime',
-        'sessionClockTime',
-        'trackWetness',
-        'precipitation',
-        'humidity',
-        'airTemperature',
-        'trackTemperature',
-        'wind',
-        'trackName',
-        'fuelLevel',
-        'lastLap',
-        'bestLap',
-        'topSpeed',
-        'manufacturerPosition',
-        'classRank',
-      ],
-    },
-    footerBar: {
-      enabled: true,
-      sessionName: {
-        enabled: false,
-      },
-      sessionTime: {
-        enabled: false,
-        mode: 'Remaining',
-      },
-      sessionLaps: {
-        enabled: true,
-      },
-      incidentCount: {
-        enabled: false,
-      },
-      brakeBias: {
-        enabled: false,
-      },
-      localTime: {
-        enabled: true,
-      },
-      sessionClockTime: {
-        enabled: false,
-      },
-      trackWetness: {
-        enabled: true,
-      },
-      precipitation: {
-        enabled: false,
-      },
-      humidity: {
-        enabled: false,
-      },
-      airTemperature: {
-        enabled: true,
-        unit: 'Metric',
-      },
-      trackTemperature: {
-        enabled: true,
-        unit: 'Metric',
-      },
-      wind: {
-        enabled: false,
-      },
-      trackName: {
-        enabled: false,
-      },
-      fuelLevel: {
-        enabled: false,
-      },
-      lastLap: {
-        enabled: false,
-      },
-      bestLap: {
-        enabled: false,
-      },
-      topSpeed: {
-        enabled: false,
-      },
-      manufacturerPosition: {
-        enabled: false,
-      },
-      classRank: {
-        enabled: false,
-      },
-      displayOrder: [
-        'sessionName',
-        'sessionTime',
-        'sessionLaps',
-        'incidentCount',
-        'brakeBias',
-        'localTime',
-        'sessionClockTime',
-        'trackWetness',
-        'precipitation',
-        'humidity',
-        'airTemperature',
-        'trackTemperature',
-        'wind',
-        'trackName',
-        'fuelLevel',
-        'lastLap',
-        'bestLap',
-        'topSpeed',
-        'manufacturerPosition',
-        'classRank',
-      ],
-    },
+    headerBar: { ...defaultSessionBar('header'), brakeBias: { enabled: true } },
+    footerBar: defaultSessionBar('footer'),
     showOnlyWhenOnTrack: false,
     hideDriversInPitStall: false,
     sessionVisibility: {
@@ -304,6 +153,27 @@ export default defineWidgetManifest({
     },
   },
   properties: {
+    'avgLapTime.numLaps': {
+      type: 'number',
+      control: 'input',
+      label: 'Laps to Average',
+      description:
+        'Uses the available laps until the selected count is recorded.',
+      min: 1,
+      max: 100,
+      step: 1,
+    },
+    'avgLapTime.timeFormat': {
+      type: 'enum',
+      label: 'Time Format',
+      options: timeFormatOptions,
+    },
+    'avgLapTime.excludePitLaps': {
+      type: 'boolean',
+      label: 'Exclude in-laps and out-laps',
+      description:
+        'Average the most recent eligible laps, skipping laps that include pit road. Opponent incident invalidations are not available in iRacing.',
+    },
     buffer: {
       type: 'enum',
       control: 'select',

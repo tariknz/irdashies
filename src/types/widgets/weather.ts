@@ -2,7 +2,10 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'weather',
+  // LMU supplies weather data except for wind, so the widget drops its wind cell.
+  simulators: ['iracing', 'lmu'],
   name: 'Weather',
+  category: 'Session & Weather',
   enabled: true,
   layout: {
     x: 1334,

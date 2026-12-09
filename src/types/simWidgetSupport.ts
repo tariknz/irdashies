@@ -1,3 +1,4 @@
+import { WIDGET_MANIFESTS } from './widgets';
 import {
   SIMULATOR_IDS,
   SIMULATOR_LABELS,
@@ -27,84 +28,21 @@ export interface SimWidgetSupportConfig {
   disabledWidgets: Record<ActiveSimulator, string[]>;
 }
 
-/**
- * The widgets verified to work under Le Mans Ultimate.
- *
- * LMU's data comes from a shared-memory block and a local REST API that carry
- * a fraction of what iRacing publishes, so support is per widget and has to be
- * established one at a time. This is the list that has been, and it is the
- * reason for the one below rather than a second opinion about it: a spec
- * asserts the two are exact complements over WIDGET_MAP, so a widget added to
- * the app cannot quietly appear under LMU without someone deciding which list
- * it belongs in.
- */
-export const LMU_SUPPORTED_WIDGETS: readonly string[] = [
-  'battle',
-  'cornername',
-  'flag',
-  'infobar',
-  'input',
-  'laptrace',
-  'pitlanehelper',
-  'relative',
-  'standings',
-  // Not a sim-specific widget: it reports whatever channels the running sim
-  // publishes, which is how LMU's own mapping gets checked. It is also the
-  // one widget absent from the settings menu, so there would be no toggle to
-  // grey out if it were listed as unsupported.
-  'telemetryinspector',
-];
+const disabledWidgetsFor = (simulator: ActiveSimulator): string[] =>
+  WIDGET_MANIFESTS.filter((widget) => !widget.simulators.includes(simulator))
+    .map((widget) => widget.id)
+    .sort();
 
-/** Everything else, hidden while LMU is the running sim. */
-export const LMU_DISABLED_WIDGETS: readonly string[] = [
-  'blindspotmonitor',
-  // Broadcast reads iRacing's standings, timing and race control; not yet
-  // checked against LMU's data.
-  'broadcast',
-  'broadcastevents',
-  'broadcastpodium',
-  'broadcastticker',
-  'broadcastweather',
-  'carsystems',
-  'deltaspeed',
-  'fastercarsfrombehind',
-  'flatmap',
-  'fuel',
-  'gantry',
-  'garagecover',
-  'heartrate',
-  'laptimelog',
-  'map',
-  'radar',
-  'rejoin',
-  'sectordelta',
-  'shiftlight',
-  'slowcarahead',
-  'tachometer',
-  'twitchchat',
-  'weather',
-  'wind',
-];
-
-/**
- * Seeds the JSON on first run, and the fallback if it cannot be read.
- *
- * Only widgets that exist in this build may be named here — a spec asserts it,
- * because a typo in a list of ids otherwise disables nothing at all and does it
- * silently. A simulator whose source is not in the tree still gets an entry:
- * the list is knowledge about that sim, not code for it, and having it here
- * means the entry is already correct when the source arrives.
- */
 export const DEFAULT_SIM_WIDGET_SUPPORT: SimWidgetSupportConfig = {
   message: 'This widget is not compatible with the running sim',
   disabledWidgets: {
-    iracing: [],
-    lmu: [...LMU_DISABLED_WIDGETS],
+    iracing: disabledWidgetsFor('iracing'),
+    lmu: disabledWidgetsFor('lmu'),
   },
 };
 
 /**
- * Bumped whenever the lists above change.
+ * Bumped whenever the shipped compatibility settings change.
  *
  * The file is seeded once and then belongs to the user, so a shipped change
  * would otherwise never reach anyone who had already run the app -- the whole
@@ -114,7 +52,7 @@ export const DEFAULT_SIM_WIDGET_SUPPORT: SimWidgetSupportConfig = {
  * it did, which costs a user their hand edits once per change and is why the
  * number is bumped only for a real one.
  */
-export const SIM_WIDGET_SUPPORT_VERSION = 5;
+export const SIM_WIDGET_SUPPORT_VERSION = 17;
 
 /**
  * Whether a widget is unavailable under the running sim.
@@ -146,22 +84,7 @@ export const widgetIncompatibleLabel = (
 ): string | null =>
   simulator ? `Not ${SIMULATOR_LABELS[simulator]} compatible` : null;
 
-/**
- * Every widget id this build has.
- *
- * Derived from the two LMU lists rather than kept as a third one, because a
- * spec already asserts those two are exact complements over WIDGET_MAP -- so
- * this set is correct for free, and cannot drift from the widgets that exist.
- *
- * Needed because the config comes from a file a user edits by hand, and a
- * misspelled id used to do nothing at all: it stayed in the list, matched no
- * widget, and the widget it was meant to hide simply stayed on screen with
- * nothing said anywhere.
- */
-export const KNOWN_WIDGET_IDS: readonly string[] = [
-  ...LMU_SUPPORTED_WIDGETS,
-  ...LMU_DISABLED_WIDGETS,
-];
+const knownWidgetIds = new Set<string>(WIDGET_MANIFESTS.map(({ id }) => id));
 
 /** What a hand-edited file got wrong, for the caller to report. */
 export interface SimWidgetSupportProblems {
@@ -194,7 +117,6 @@ export const normalizeSimWidgetSupportVerbose = (
   raw: unknown
 ): NormalizedSimWidgetSupport => {
   const source = (raw ?? {}) as Partial<SimWidgetSupportConfig>;
-  const known = new Set(KNOWN_WIDGET_IDS);
   const unknownWidgets: { simulator: string; id: string }[] = [];
 
   const listFor = (simulator: ActiveSimulator): string[] => {
@@ -204,9 +126,9 @@ export const normalizeSimWidgetSupportVerbose = (
     }
     const ids = value.filter((id): id is string => typeof id === 'string');
     for (const id of ids) {
-      if (!known.has(id)) unknownWidgets.push({ simulator, id });
+      if (!knownWidgetIds.has(id)) unknownWidgets.push({ simulator, id });
     }
-    return ids.filter((id) => known.has(id));
+    return ids.filter((id) => knownWidgetIds.has(id));
   };
 
   const simulators = new Set<string>(SIMULATOR_IDS);

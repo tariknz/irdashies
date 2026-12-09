@@ -1,11 +1,15 @@
 import { DEFAULT_INCIDENT_CAMERA_GROUP } from '../widgetConfigs';
+import { DEFAULT_GANTRY_PIT_STOPS } from '../gantryPitStops';
 import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'gantry',
+  simulators: ['iracing', 'lmu'],
   name: 'The Gantry',
+  category: 'Pitwall',
   menuLabel: 'Gantry',
   enabled: false,
+  usesLapHistory: true,
   layout: {
     x: 0,
     y: 0,
@@ -29,6 +33,8 @@ export default defineWidgetManifest({
       yAxisMode: 'trace',
       lapWindow: 75,
       autoPin: true,
+      axisFit: 'shown',
+      gapMaxSeconds: 0,
     },
     window: {
       alwaysOnTop: false,
@@ -38,6 +44,10 @@ export default defineWidgetManifest({
       arrangement: 'row',
       panels: [],
     },
+    standings: {
+      source: 'builtin',
+    },
+    pitStops: DEFAULT_GANTRY_PIT_STOPS,
   },
   properties: {
     'window.alwaysOnTop': {

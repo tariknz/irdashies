@@ -39,6 +39,7 @@ Napi::Object iRacingSdkNode::Init(Napi::Env env, Napi::Object exports)
     InstanceMethod("getSessionVersionNum", &iRacingSdkNode::GetSessionVersionNum),
     InstanceMethod("getSessionData", &iRacingSdkNode::GetSessionData),
     InstanceMethod("getTelemetryData", &iRacingSdkNode::GetTelemetryData),
+    InstanceMethod("getTelemetryDataView", &iRacingSdkNode::GetTelemetryDataView),
     InstanceMethod("getTelemetryVariable", &iRacingSdkNode::GetTelemetryVar),
     // Helpers
     InstanceMethod("__getTelemetryTypes", &iRacingSdkNode::__GetTelemetryTypes)
@@ -108,6 +109,7 @@ Napi::Value iRacingSdkNode::StopSdk(const Napi::CallbackInfo &info)
 {
   irsdk_shutdown();
   this->_capture = {};
+  this->ResetTelemetryCache();
   this->_lastSessionCt = -1;
   this->_sessionData = nullptr;
   return Napi::Boolean::New(info.Env(), true);
@@ -128,6 +130,7 @@ Napi::Value iRacingSdkNode::WaitForData(const Napi::CallbackInfo &info)
   const irsdk_header previous = this->_capture.header;
   if (!irsdk_isConnected() && !irsdk_startup()) {
     this->_capture.valid = false;
+    this->ResetTelemetryCache();
     this->_lastSessionCt = -1;
     this->_sessionData = nullptr;
     return Napi::Boolean::New(info.Env(), false);
@@ -136,6 +139,7 @@ Napi::Value iRacingSdkNode::WaitForData(const Napi::CallbackInfo &info)
   const bool dataReady = irsdk_waitForDataReady(timeout.Int32Value(), &this->_capture);
   if (dataReady) {
     if (!hadFrame || !irdashies::irsdk::sameLayout(previous, this->_capture.header)) {
+      this->ResetTelemetryCache();
       this->_sessionStatusID++;
       this->_lastSessionCt = -1;
       this->_sessionData = nullptr;
@@ -144,6 +148,7 @@ Napi::Value iRacingSdkNode::WaitForData(const Napi::CallbackInfo &info)
   }
   if (!irsdk_isConnected()) {
     this->_capture.valid = false;
+    this->ResetTelemetryCache();
     this->_lastSessionCt = -1;
     this->_sessionData = nullptr;
   }
@@ -282,12 +287,35 @@ Napi::Value iRacingSdkNode::GetSessionVersionNum(const Napi::CallbackInfo &info)
   return Napi::Number::New(info.Env(), sessVer);
 }
 
-// Helper function to convert Windows-1252 to UTF-8
+// Return the length of a valid non-ASCII UTF-8 sequence, or zero for legacy
+// bytes. Bound every read and reject overlong encodings, surrogates and values
+// beyond U+10FFFF before passing text to N-API.
+static size_t Utf8SequenceLength(const char* input, size_t remaining) {
+    const auto* bytes = reinterpret_cast<const unsigned char*>(input);
+    const unsigned char first = bytes[0];
+    const size_t length = first >= 0xC2 && first <= 0xDF ? 2
+        : first >= 0xE0 && first <= 0xEF ? 3
+        : first >= 0xF0 && first <= 0xF4 ? 4 : 0;
+    if (length == 0 || remaining < length) return 0;
+
+    for (size_t i = 1; i < length; ++i) {
+        if (bytes[i] < 0x80 || bytes[i] > 0xBF) return 0;
+    }
+    if ((first == 0xE0 && bytes[1] < 0xA0) ||
+        (first == 0xED && bytes[1] > 0x9F) ||
+        (first == 0xF0 && bytes[1] < 0x90) ||
+        (first == 0xF4 && bytes[1] > 0x8F)) return 0;
+    return length;
+}
+
+// Preserve UTF-8 from current sessions, converting legacy Windows-1252 bytes.
 std::string ConvertToUTF8(const char* input) {
     if (!input) return "";
     
+    const size_t inputLength = strlen(input);
+    const char* end = input + inputLength;
     std::string result;
-    result.reserve(strlen(input) * 2); // Reserve space for potential UTF-8 expansion
+    result.reserve(inputLength * 2); // Reserve space for potential UTF-8 expansion
     
     for (const char* p = input; *p; ++p) {
         unsigned char c = *p;
@@ -295,6 +323,14 @@ std::string ConvertToUTF8(const char* input) {
             // ASCII character
             result += c;
         } else {
+            // Decode per sequence: a legacy byte elsewhere in the session must
+            // not cause already-valid UTF-8 driver/team names to be re-encoded.
+            const size_t utf8Length = Utf8SequenceLength(p, static_cast<size_t>(end - p));
+            if (utf8Length != 0) {
+                result.append(p, utf8Length);
+                p += utf8Length - 1;
+                continue;
+            }
             // Windows-1252 to UTF-8 conversion
             switch (c) {
                 case 0x80: result += "\xE2\x82\xAC"; break; // €
@@ -440,7 +476,7 @@ Napi::Value iRacingSdkNode::GetSessionData(const Napi::CallbackInfo &info)
     return Napi::String::New(info.Env(), "");
   }
   
-  // Convert Windows-1252 to UTF-8
+  // Preserve UTF-8 names while supporting legacy Windows-1252 session text.
   std::string utf8Session = ConvertToUTF8(session);
   return Napi::String::New(info.Env(), utf8Session.c_str());
 }
@@ -472,21 +508,173 @@ Napi::Value iRacingSdkNode::GetTelemetryVar(const Napi::CallbackInfo &info)
 Napi::Value iRacingSdkNode::GetTelemetryData(const Napi::CallbackInfo &info)
 {
   auto env = info.Env();
-  auto telemVars = Napi::Object::New(env);
+  if (!this->_capture.valid) {
+    this->ResetTelemetryCache();
+    return Napi::Object::New(env);
+  }
 
-  if (!this->_capture.valid) return telemVars;
   const int count = static_cast<int>(this->_capture.variables.size());
-  for (int i = 0; i < count; i++) {
-    auto telemVariable = this->GetTelemetryVarByIndex(env, i);
-    if (telemVariable.IsObject() && telemVariable.Has("name")) {
-      telemVars.Set(telemVariable.Get("name"), telemVariable);
+  const auto sdkString = [env](const char *text, std::size_t capacity) {
+    const auto *end = static_cast<const char *>(std::memchr(text, '\0', capacity));
+    return Napi::String::New(env, text, end ? static_cast<std::size_t>(end - text) : capacity);
+  };
+
+  bool matches = !this->_telemetryFrame.IsEmpty() &&
+                 static_cast<int>(this->_telemetryCache.size()) == count;
+  for (int i = 0; matches && i < count; i++) {
+    const auto *var = irdashies::irsdk::capturedVariable(this->_capture, i);
+    const auto &entry = this->_telemetryCache[static_cast<std::size_t>(i)];
+    if (!var) {
+      matches = !entry.available;
+      continue;
+    }
+    std::size_t dataSize = 0;
+    const bool inRange = irdashies::irsdk::variableRange(
+        *var, this->_capture.data.size(), dataSize);
+    matches = inRange && entry.available && entry.dataSize == dataSize &&
+              entry.offset == var->offset && entry.count == var->count &&
+              entry.type == var->type &&
+              entry.countAsTime == (var->countAsTime != 0) &&
+              std::memcmp(entry.name, var->name, sizeof(var->name)) == 0 &&
+              std::memcmp(entry.description, var->desc, sizeof(var->desc)) == 0 &&
+              std::memcmp(entry.unit, var->unit, sizeof(var->unit)) == 0;
+  }
+
+  if (!matches) {
+    this->ResetTelemetryCache();
+    auto frame = Napi::Object::New(env);
+    for (int i = 0; i < count; i++) {
+      const auto *var = irdashies::irsdk::capturedVariable(this->_capture, i);
+      std::size_t dataSize = 0;
+      if (!var || !irdashies::irsdk::variableRange(
+                      *var, this->_capture.data.size(), dataSize)) {
+        TelemetryVarCacheEntry unavailable{};
+        unavailable.available = false;
+        this->_telemetryCache.push_back(std::move(unavailable));
+        continue;
+      }
+
+      auto telemVariable = Napi::Object::New(env);
+      telemVariable.Set("countAsTime", var->countAsTime);
+      telemVariable.Set("length", var->count);
+      telemVariable.Set("name", sdkString(var->name, sizeof(var->name)));
+      telemVariable.Set("description", sdkString(var->desc, sizeof(var->desc)));
+      telemVariable.Set("unit", sdkString(var->unit, sizeof(var->unit)));
+      telemVariable.Set("varType", var->type);
+      auto entryVal = Napi::ArrayBuffer::New(env, dataSize);
+      std::memcpy(entryVal.Data(), this->_capture.data.data() + var->offset, dataSize);
+      telemVariable.Set("value", entryVal);
+      frame.Set(telemVariable.Get("name"), telemVariable);
+
+      TelemetryVarCacheEntry entry{};
+      entry.object = Napi::Persistent(telemVariable);
+      entry.buffer = Napi::Persistent(entryVal);
+      entry.dataSize = dataSize;
+      entry.offset = var->offset;
+      entry.count = var->count;
+      entry.type = var->type;
+      entry.countAsTime = var->countAsTime != 0;
+      entry.available = true;
+      std::memcpy(entry.name, var->name, sizeof(var->name));
+      std::memcpy(entry.description, var->desc, sizeof(var->desc));
+      std::memcpy(entry.unit, var->unit, sizeof(var->unit));
+      this->_telemetryCache.push_back(std::move(entry));
+    }
+    this->_telemetryFrame = Napi::Persistent(frame);
+  } else {
+    for (const auto &entry : this->_telemetryCache) {
+      if (!entry.available) continue;
+      auto buffer = entry.buffer.Value();
+      std::memcpy(buffer.Data(), this->_capture.data.data() + entry.offset, entry.dataSize);
     }
   }
 
-  return telemVars;
+  return this->_telemetryFrame.Value();
+}
+
+void iRacingSdkNode::ResetTelemetryCache()
+{
+  this->_telemetryCache.clear();
+  this->_telemetryFrame = Napi::ObjectReference();
+  this->_telemetryDataViewCache.clear();
+  this->_telemetryDataViewFrame = Napi::ObjectReference();
+  this->_telemetryDataViewBuffer = Napi::Reference<Napi::ArrayBuffer>();
 }
 
 // Helpers
+Napi::Value iRacingSdkNode::GetTelemetryDataView(const Napi::CallbackInfo &info)
+{
+  auto env = info.Env();
+  if (!this->_capture.valid) {
+    this->ResetTelemetryCache();
+    return Napi::Object::New(env);
+  }
+
+  bool matches = !this->_telemetryDataViewFrame.IsEmpty() &&
+                 this->_telemetryDataViewCache.size() == this->_capture.variables.size();
+  if (matches) {
+    auto frameBuffer = this->_telemetryDataViewBuffer.Value();
+    matches = frameBuffer.ByteLength() == this->_capture.data.size();
+  }
+  for (std::size_t i = 0; matches && i < this->_capture.variables.size(); ++i) {
+    const auto *var = irdashies::irsdk::capturedVariable(this->_capture, static_cast<int>(i));
+    const auto &entry = this->_telemetryDataViewCache[i];
+    if (!var) {
+      matches = !entry.available;
+      continue;
+    }
+    std::size_t dataSize = 0;
+    const bool inRange = irdashies::irsdk::variableRange(
+        *var, this->_capture.data.size(), dataSize);
+    matches = inRange && entry.available && entry.dataSize == dataSize &&
+              entry.offset == var->offset && entry.count == var->count &&
+              entry.type == var->type &&
+              entry.countAsTime == (var->countAsTime != 0) &&
+              std::memcmp(entry.name, var->name, sizeof(var->name)) == 0 &&
+              std::memcmp(entry.description, var->desc, sizeof(var->desc)) == 0 &&
+              std::memcmp(entry.unit, var->unit, sizeof(var->unit)) == 0;
+  }
+  if (matches) {
+    auto frameBuffer = this->_telemetryDataViewBuffer.Value();
+    std::memcpy(frameBuffer.Data(), this->_capture.data.data(), frameBuffer.ByteLength());
+    return this->_telemetryDataViewFrame.Value();
+  }
+
+  this->ResetTelemetryCache();
+  auto frameBuffer = Napi::ArrayBuffer::New(env, this->_capture.data.size());
+  std::memcpy(frameBuffer.Data(), this->_capture.data.data(), this->_capture.data.size());
+  auto result = Napi::Object::New(env);
+  for (std::size_t i = 0; i < this->_capture.variables.size(); ++i) {
+    const auto *var = irdashies::irsdk::capturedVariable(this->_capture, static_cast<int>(i));
+    std::size_t dataSize = 0;
+    if (!var || !irdashies::irsdk::variableRange(
+                    *var, this->_capture.data.size(), dataSize)) {
+      TelemetryDataViewCacheEntry entry{};
+      entry.available = false;
+      this->_telemetryDataViewCache.push_back(std::move(entry));
+      continue;
+    }
+
+    auto variable = this->GetTelemetryVarByIndex(env, static_cast<int>(i), &frameBuffer);
+    result.Set(variable.Get("name"), variable);
+    TelemetryDataViewCacheEntry entry{};
+    entry.object = Napi::Persistent(variable);
+    entry.dataSize = dataSize;
+    entry.offset = var->offset;
+    entry.count = var->count;
+    entry.type = var->type;
+    entry.countAsTime = var->countAsTime != 0;
+    entry.available = true;
+    std::memcpy(entry.name, var->name, sizeof(var->name));
+    std::memcpy(entry.description, var->desc, sizeof(var->desc));
+    std::memcpy(entry.unit, var->unit, sizeof(var->unit));
+    this->_telemetryDataViewCache.push_back(std::move(entry));
+  }
+  this->_telemetryDataViewFrame = Napi::Persistent(result);
+  this->_telemetryDataViewBuffer = Napi::Persistent(frameBuffer);
+  return this->_telemetryDataViewFrame.Value();
+}
+
 Napi::Value iRacingSdkNode::__GetTelemetryTypes(const Napi::CallbackInfo &info)
 {
   auto env = info.Env();
@@ -510,7 +698,8 @@ Napi::Value iRacingSdkNode::__GetTelemetryTypes(const Napi::CallbackInfo &info)
 // ---------------------------
 // Helper functions
 // ---------------------------
-Napi::Object iRacingSdkNode::GetTelemetryVarByIndex(const Napi::Env env, int index)
+Napi::Object iRacingSdkNode::GetTelemetryVarByIndex(const Napi::Env env, int index,
+    const Napi::ArrayBuffer* frameBuffer)
 {
   auto telemVar = Napi::Object::New(env);
 
@@ -533,10 +722,13 @@ Napi::Object iRacingSdkNode::GetTelemetryVarByIndex(const Napi::Env env, int ind
   telemVar.Set("unit", sdkString(headerVar->unit, sizeof(headerVar->unit)));
   telemVar.Set("varType", headerVar->type);
 
-  auto entryVal = Napi::ArrayBuffer::New(env, dataSize);
-  memcpy(entryVal.Data(), this->_capture.data.data() + headerVar->offset, dataSize);
-
-  telemVar.Set("value", entryVal);
+  if (frameBuffer) {
+    telemVar.Set("value", Napi::Uint8Array::New(env, dataSize, *frameBuffer, headerVar->offset));
+  } else {
+    auto entryVal = Napi::ArrayBuffer::New(env, dataSize);
+    memcpy(entryVal.Data(), this->_capture.data.data() + headerVar->offset, dataSize);
+    telemVar.Set("value", entryVal);
+  }
   return telemVar;
 }
 

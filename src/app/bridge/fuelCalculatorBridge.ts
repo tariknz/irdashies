@@ -6,7 +6,6 @@ import type { FuelLapData } from '@irdashies/types';
 import logger from '../logger';
 
 export const setupFuelCalculatorBridge = () => {
-  // Initialize Fuel Database
   const fuelDb = new FuelDatabase();
 
   ipcMain.handle(
@@ -130,4 +129,5 @@ export const setupFuelCalculatorBridge = () => {
       logger.error('Failed to write to fuel log:', err);
     }
   });
+  return fuelDb;
 };

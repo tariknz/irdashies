@@ -1,14 +1,8 @@
-import { useState } from 'react';
 import { ToggleSwitch } from '../components/ToggleSwitch';
 import { useAvailableSimulators, useDashboard } from '@irdashies/context';
 import { SIMULATOR_IDS, SIMULATOR_LABELS } from '@irdashies/types';
-import {
-  DEFAULT_SETTINGS_THEME,
-  type GeneralSettingsType,
-  type SettingsTheme,
-} from '@irdashies/types';
+import type { GeneralSettingsType } from '@irdashies/types';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
-import { SettingButtonGroupRow } from '../components/SettingButtonGroupRow';
 
 const FONT_PRESETS = {
   lato: 'Lato',
@@ -50,6 +44,16 @@ const FONT_WEIGHT_RESTRICTIONS: Record<string, string[]> = {
   lato: ['medium', 'semibold'],
 };
 
+const resolveFontWeight = (
+  font: GeneralSettingsType['fontType'],
+  weight: GeneralSettingsType['fontWeight']
+) =>
+  weight &&
+  Object.hasOwn(FONT_WEIGHT_PRESETS, weight) &&
+  !FONT_WEIGHT_RESTRICTIONS[font ?? 'lato']?.includes(weight)
+    ? weight
+    : 'normal';
+
 export const HIGHLIGHT_COLOR_PRESETS = new Map([
   [15680580, 'Red'],
   [16347926, 'Orange'],
@@ -75,12 +79,8 @@ export const HIGHLIGHT_COLOR_PRESETS = new Map([
 const COLOR_THEME_PRESETS: Record<string, string> = {
   default: 'Slate (default)',
   black: 'Black',
-  ...Object.fromEntries(
-    Array.from(HIGHLIGHT_COLOR_PRESETS.values()).map((name) => [
-      name.toLowerCase(),
-      name,
-    ])
-  ),
+  zinc: 'Zinc',
+  stone: 'Stone',
 };
 
 interface GeneralSettingsProps {
@@ -90,47 +90,54 @@ interface GeneralSettingsProps {
 export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
   const { bridge, currentDashboard, onDashboardUpdated } = useDashboard();
   const availableSimulators = useAvailableSimulators();
-  const [settings, setSettings] = useState<GeneralSettingsType>({
-    fontType: currentDashboard?.generalSettings?.fontType ?? 'lato',
-    fontSize: currentDashboard?.generalSettings?.fontSize ?? 'sm',
-    fontWeight: currentDashboard?.generalSettings?.fontWeight ?? 'normal',
-    colorPalette: currentDashboard?.generalSettings?.colorPalette ?? 'default',
-    settingsTheme:
-      currentDashboard?.generalSettings?.settingsTheme ??
-      DEFAULT_SETTINGS_THEME,
-    highlightColor: currentDashboard?.generalSettings?.highlightColor ?? 960745,
-    skipTaskbar: currentDashboard?.generalSettings?.skipTaskbar ?? true,
+  const savedSettings = currentDashboard?.generalSettings;
+  const settings: GeneralSettingsType = {
+    fontType: savedSettings?.fontType ?? 'lato',
+    fontSize: savedSettings?.fontSize ?? 'sm',
+    fontWeight: savedSettings?.fontWeight ?? 'normal',
+    colorPalette: savedSettings?.colorPalette ?? 'default',
+    highlightColor: savedSettings?.highlightColor ?? 960745,
+    skipTaskbar: savedSettings?.skipTaskbar ?? true,
     disableHardwareAcceleration:
-      currentDashboard?.generalSettings?.disableHardwareAcceleration ?? false,
-    enableAutoStart:
-      currentDashboard?.generalSettings?.enableAutoStart ?? false,
-    startMinimized: currentDashboard?.generalSettings?.startMinimized ?? false,
-    closeToTray: currentDashboard?.generalSettings?.closeToTray ?? true,
-    simulator: currentDashboard?.generalSettings?.simulator ?? 'auto',
-    compactMode: currentDashboard?.generalSettings?.compactMode ?? 'off',
-    overlayAlwaysOnTop:
-      currentDashboard?.generalSettings?.overlayAlwaysOnTop ?? true,
-    enableNetworkAccess:
-      currentDashboard?.generalSettings?.enableNetworkAccess ?? false,
-    enableWebServer: currentDashboard?.generalSettings?.enableWebServer ?? true,
+      savedSettings?.disableHardwareAcceleration ?? false,
+    enableAutoStart: savedSettings?.enableAutoStart ?? false,
+    startMinimized: savedSettings?.startMinimized ?? false,
+    closeToTray: savedSettings?.closeToTray ?? true,
+    simulator: savedSettings?.simulator ?? 'auto',
+    compactMode: savedSettings?.compactMode ?? 'off',
+    overlayAlwaysOnTop: savedSettings?.overlayAlwaysOnTop ?? true,
+    overlayWindowMode:
+      savedSettings?.overlayWindowMode === 'widget' ? 'widget' : 'display',
+    enableNetworkAccess: savedSettings?.enableNetworkAccess ?? false,
+    enableWebServer: savedSettings?.enableWebServer ?? true,
     editMode: {
-      pixelDistances:
-        currentDashboard?.generalSettings?.editMode?.pixelDistances ?? false,
-      snapToGrid:
-        currentDashboard?.generalSettings?.editMode?.snapToGrid ?? false,
+      pixelDistances: savedSettings?.editMode?.pixelDistances ?? false,
+      snapToGrid: savedSettings?.editMode?.snapToGrid ?? false,
     },
-  });
+  };
 
   if (!currentDashboard || !onDashboardUpdated) {
     return <>Loading...</>;
   }
 
-  const updateDashboard = (newSettings: GeneralSettingsType) => {
-    const updatedDashboard = {
-      ...currentDashboard,
-      generalSettings: newSettings,
-    };
-    onDashboardUpdated(updatedDashboard);
+  const updateDashboard = (
+    changes:
+      | Partial<GeneralSettingsType>
+      | ((current: GeneralSettingsType) => Partial<GeneralSettingsType>)
+  ) => {
+    let saved = false;
+    onDashboardUpdated((dashboard) => {
+      const current = dashboard.generalSettings ?? {};
+      saved = true;
+      return {
+        ...dashboard,
+        generalSettings: {
+          ...current,
+          ...(typeof changes === 'function' ? changes(current) : changes),
+        },
+      };
+    });
+    return saved;
   };
 
   const FONT_SIZE_VALUES: (keyof typeof FONT_SIZE_PRESETS)[] = [
@@ -168,9 +175,10 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
   const handleFontChange = (
     newFont: 'lato' | 'notosans' | 'figtree' | 'inter' | 'roboto'
   ) => {
-    const newSettings = { ...settings, fontType: newFont };
-    setSettings(newSettings);
-    updateDashboard(newSettings);
+    updateDashboard((current) => ({
+      fontType: newFont,
+      fontWeight: resolveFontWeight(newFont, current.fontWeight),
+    }));
   };
 
   const handleFontSizeChange = (
@@ -192,17 +200,13 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
       | '8xl'
       | '9xl'
   ) => {
-    const newSettings = { ...settings, fontSize: newSize };
-    setSettings(newSettings);
-    updateDashboard(newSettings);
+    updateDashboard({ fontSize: newSize });
   };
 
   const handleFontWeightChange = (
     newWeight: 'light' | 'normal' | 'medium' | 'semibold' | 'bold' | 'extrabold'
   ) => {
-    const newSettings = { ...settings, fontWeight: newWeight };
-    setSettings(newSettings);
-    updateDashboard(newSettings);
+    updateDashboard({ fontWeight: newWeight });
   };
 
   const restrictedWeights =
@@ -214,14 +218,10 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
     )
   );
 
-  const resolvedFontWeight =
-    settings.fontWeight && filteredWeights[settings.fontWeight]
-      ? settings.fontWeight
-      : 'normal';
-
-  if (settings.fontWeight != resolvedFontWeight) {
-    handleFontWeightChange(resolvedFontWeight);
-  }
+  const resolvedFontWeight = resolveFontWeight(
+    settings.fontType,
+    settings.fontWeight
+  );
 
   const handleSliderChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const sliderValue = parseInt(event.target.value);
@@ -232,227 +232,262 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
   const handleColorThemeChange = (
     newTheme: GeneralSettingsType['colorPalette']
   ) => {
-    const newSettings = { ...settings, colorPalette: newTheme };
-    setSettings(newSettings);
-    updateDashboard(newSettings);
-  };
-
-  const handleSettingsThemeChange = (newTheme: SettingsTheme) => {
-    const newSettings = { ...settings, settingsTheme: newTheme };
-    setSettings(newSettings);
-    updateDashboard(newSettings);
+    updateDashboard({ colorPalette: newTheme });
   };
 
   const handleHighlightColorChange = (newColor: number) => {
-    const newSettings = { ...settings, highlightColor: newColor };
-    setSettings(newSettings);
-    updateDashboard(newSettings);
+    updateDashboard({ highlightColor: newColor });
   };
 
   const handleSkipTaskbarChange = (enabled: boolean) => {
-    const newSettings = { ...settings, skipTaskbar: enabled };
-    setSettings(newSettings);
-    updateDashboard(newSettings);
+    updateDashboard({ skipTaskbar: enabled });
   };
 
   const handleDisableHardwareAccelerationChange = (enabled: boolean) => {
-    const newSettings = { ...settings, disableHardwareAcceleration: enabled };
-    setSettings(newSettings);
-    updateDashboard(newSettings);
+    updateDashboard({ disableHardwareAcceleration: enabled });
   };
 
   const handleAutoStartChange = (enabled: boolean) => {
-    const newSettings = { ...settings, enableAutoStart: enabled };
-    setSettings(newSettings);
-    updateDashboard(newSettings);
-    bridge.setAutoStart(enabled);
+    if (updateDashboard({ enableAutoStart: enabled }))
+      bridge.setAutoStart(enabled);
   };
 
   const handleStartMinimizedChange = (enabled: boolean) => {
-    const newSettings = { ...settings, startMinimized: enabled };
-    setSettings(newSettings);
-    updateDashboard(newSettings);
+    updateDashboard({ startMinimized: enabled });
   };
 
   const handleCloseToTrayChange = (enabled: boolean) => {
-    const newSettings = { ...settings, closeToTray: enabled };
-    setSettings(newSettings);
-    updateDashboard(newSettings);
+    updateDashboard({ closeToTray: enabled });
   };
 
   const handleSimulatorChange = (
     selectedSimulator: NonNullable<GeneralSettingsType['simulator']>
   ) => {
-    const newSettings = { ...settings, simulator: selectedSimulator };
-    setSettings(newSettings);
-    updateDashboard(newSettings);
-    // Rebuild the bridge in place rather than asking for a restart, so the
-    // change is not a setting that appears to do nothing until relaunch.
-    bridge.notifySimulatorPreferenceChanged?.();
+    if (updateDashboard({ simulator: selectedSimulator })) {
+      bridge.notifySimulatorPreferenceChanged?.();
+    }
   };
 
   const handleCompactModeChange = (
     selectedCompactMode: NonNullable<GeneralSettingsType['compactMode']>
   ) => {
-    const newSettings = { ...settings, compactMode: selectedCompactMode };
-    setSettings(newSettings);
-    updateDashboard(newSettings);
+    updateDashboard({ compactMode: selectedCompactMode });
   };
 
   const handleOverlayAlwaysOnTopChange = (enabled: boolean) => {
-    const newSettings = { ...settings, overlayAlwaysOnTop: enabled };
-    setSettings(newSettings);
-    updateDashboard(newSettings);
+    updateDashboard({ overlayAlwaysOnTop: enabled });
+  };
+
+  const handleIndividualWindowsChange = (enabled: boolean) => {
+    updateDashboard({ overlayWindowMode: enabled ? 'widget' : 'display' });
   };
 
   const handleNetworkAccessChange = (enabled: boolean) => {
-    const newSettings = { ...settings, enableNetworkAccess: enabled };
-    setSettings(newSettings);
-    updateDashboard(newSettings);
+    updateDashboard({ enableNetworkAccess: enabled });
   };
 
   const handleWebServerChange = (enabled: boolean) => {
-    const newSettings = { ...settings, enableWebServer: enabled };
-    setSettings(newSettings);
-    updateDashboard(newSettings);
+    updateDashboard({ enableWebServer: enabled });
   };
 
   const handleShowEditModePixelDistancesChange = (enabled: boolean) => {
-    const newSettings = {
-      ...settings,
-      editMode: {
-        ...settings.editMode,
-        pixelDistances: enabled,
-      },
-    };
-    setSettings(newSettings);
-    updateDashboard(newSettings);
+    updateDashboard((current) => ({
+      editMode: { ...current.editMode, pixelDistances: enabled },
+    }));
   };
 
   const handleSnapEditModeWidgetsToGridChange = (enabled: boolean) => {
-    const newSettings = {
-      ...settings,
-      editMode: {
-        ...settings.editMode,
-        snapToGrid: enabled,
-      },
-    };
-    setSettings(newSettings);
-    updateDashboard(newSettings);
+    updateDashboard((current) => ({
+      editMode: { ...current.editMode, snapToGrid: enabled },
+    }));
   };
 
   return (
-    <div className="flex flex-col h-full">
-      <div className="flex-none p-4 bg-slate-700 rounded">
-        <h2 className="text-xl mb-1">General</h2>
-        <p className="text-slate-400">
+    <div className="flex min-h-0 h-full flex-col">
+      <header className="flex-none border-b border-slate-700 px-1 pb-5 pt-1">
+        <h2 className="mb-1 text-xl font-semibold tracking-tight text-white">
+          General
+        </h2>
+        <p className="text-sm text-slate-400">
           Configure general application settings and preferences.
         </p>
-      </div>
+      </header>
 
-      <div className="flex-1 overflow-y-auto min-h-0 space-y-6 p-4 mt-4">
-        {/* Font Settings */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-medium text-slate-200">Font</h3>
+      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto pt-5 pr-1 [scrollbar-gutter:stable]">
+        <section className="space-y-5 rounded-lg border border-slate-700 bg-slate-800/40 p-4">
+          <div>
+            <h3 className="text-lg font-semibold text-slate-200">
+              Overlay appearance
+            </h3>
+            <p className="mt-1 text-sm text-slate-400">
+              These preferences apply to racing overlays. Settings keeps its own
+              readable text size.
+            </p>
           </div>
-          {/* Font Weight Dropdown */}
-          <div className="mt-4">
-            <select
-              value={settings.fontType ?? 'lato'}
-              onChange={(e) =>
-                handleFontChange(
-                  e.target.value as NonNullable<GeneralSettingsType['fontType']>
-                )
-              }
-              className="w-full px-3 py-2 bg-slate-700 text-slate-300 rounded border border-slate-600 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-            >
-              {Object.entries(FONT_PRESETS).map(([key, value]) => (
-                <option key={key} value={key}>
-                  {value}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {/* Font Weight Settings */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-medium text-slate-200">Font Weight</h3>
-          </div>
-          {/* Font Weight Dropdown */}
-          <div className="mt-4">
-            <select
-              value={resolvedFontWeight}
-              onChange={(e) =>
-                handleFontWeightChange(
-                  e.target.value as NonNullable<
-                    GeneralSettingsType['fontWeight']
-                  >
-                )
-              }
-              className="w-full px-3 py-2 bg-slate-700 text-slate-300 rounded border border-slate-600 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-            >
-              {Object.entries(filteredWeights).map(([key, value]) => (
-                <option key={key} value={key}>
-                  {value}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {/* Font Size Settings */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-medium text-slate-200">Font Size</h3>
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-slate-300">
-                {FONT_SIZE_PRESETS[settings.fontSize ?? 'sm']}
-              </span>
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] items-center gap-x-5 gap-y-2">
+            <div className="flex items-center justify-between">
+              <h4 className="text-md font-medium text-slate-200">Font</h4>
+            </div>
+            <div className="min-w-0">
+              <select
+                aria-label="Overlay font"
+                value={settings.fontType ?? 'lato'}
+                onChange={(e) =>
+                  handleFontChange(
+                    e.target.value as NonNullable<
+                      GeneralSettingsType['fontType']
+                    >
+                  )
+                }
+                className="settings-field w-full"
+              >
+                {Object.entries(FONT_PRESETS).map(([key, value]) => (
+                  <option key={key} value={key}>
+                    {value}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
-          {/* Font Size Slider */}
-          <div className="mt-4">
-            <input
-              type="range"
-              min="0"
-              max="15"
-              step="1"
-              value={getSliderValue(settings.fontSize)}
-              onChange={handleSliderChange}
-              className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer slider accent-accent-500"
-            />
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] items-center gap-x-5 gap-y-2">
+            <div className="flex items-center justify-between">
+              <h4 className="text-md font-medium text-slate-200">
+                Font Weight
+              </h4>
+            </div>
+            <div className="min-w-0">
+              <select
+                aria-label="Overlay font weight"
+                value={resolvedFontWeight}
+                onChange={(e) =>
+                  handleFontWeightChange(
+                    e.target.value as NonNullable<
+                      GeneralSettingsType['fontWeight']
+                    >
+                  )
+                }
+                className="settings-field w-full"
+              >
+                {Object.entries(filteredWeights).map(([key, value]) => (
+                  <option key={key} value={key}>
+                    {value}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
-        </div>
 
-        {/* Compact Mode Setting */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-medium text-slate-200">Compact Mode</h3>
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] items-center gap-x-5 gap-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-md font-medium text-slate-200">Font Size</h4>
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-slate-300">
+                  {FONT_SIZE_PRESETS[settings.fontSize ?? 'sm']}
+                </span>
+              </div>
+            </div>
+
+            <div className="min-w-0">
+              <input
+                aria-label="Overlay font size"
+                type="range"
+                min="0"
+                max="15"
+                step="1"
+                value={getSliderValue(settings.fontSize)}
+                onChange={handleSliderChange}
+                className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer slider accent-accent-500"
+              />
+            </div>
           </div>
-          <div className="mt-4">
+
+          <figure
+            aria-label="Overlay font sample"
+            className="space-y-2 border-y border-slate-700 py-3"
+          >
+            <figcaption className="flex flex-wrap items-baseline justify-between gap-2 text-xs text-slate-400">
+              <span>Overlay font sample</span>
+              <span>
+                {FONT_PRESETS[settings.fontType ?? 'lato']} /{' '}
+                {FONT_WEIGHT_PRESETS[resolvedFontWeight]} /{' '}
+                {FONT_SIZE_PRESETS[settings.fontSize ?? 'sm']}
+              </span>
+            </figcaption>
+            <p
+              className={`overlay-window overlay-theme-${settings.fontSize ?? 'sm'} overlay-theme-font-face-${settings.fontType ?? 'lato'} overlay-theme-font-weight-${resolvedFontWeight} text-base break-words text-slate-200`}
+            >
+              irDashies overlay text 0123456789
+            </p>
+          </figure>
+
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] items-center gap-x-5 gap-y-2">
+            <div className="flex items-center justify-between">
+              <h4 className="text-md font-medium text-slate-200">
+                Compact Mode
+              </h4>
+            </div>
+            <div className="min-w-0">
+              <select
+                aria-label="Overlay compact mode"
+                value={settings.compactMode ?? 'off'}
+                onChange={(e) =>
+                  handleCompactModeChange(
+                    e.target.value as NonNullable<
+                      GeneralSettingsType['compactMode']
+                    >
+                  )
+                }
+                className="settings-field w-full"
+              >
+                <option value="off">Off</option>
+                <option value="compact">Compact</option>
+                <option value="ultra">Ultra</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] items-center gap-x-5 gap-y-2">
+            <h4 className="text-md font-medium text-slate-200">Color Theme</h4>
             <select
-              value={settings.compactMode ?? 'off'}
+              aria-label="Overlay color theme"
+              value={settings.colorPalette ?? 'default'}
               onChange={(e) =>
-                handleCompactModeChange(
-                  e.target.value as NonNullable<
-                    GeneralSettingsType['compactMode']
-                  >
+                handleColorThemeChange(
+                  e.target.value as GeneralSettingsType['colorPalette']
                 )
               }
-              className="w-full px-3 py-2 bg-slate-700 text-slate-300 rounded border border-slate-600 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+              className="settings-field w-full"
             >
-              <option value="off">Off</option>
-              <option value="compact">Compact</option>
-              <option value="ultra">Ultra</option>
+              {Object.entries(COLOR_THEME_PRESETS).map(([key, value]) => (
+                <option key={key} value={key}>
+                  {value}
+                </option>
+              ))}
             </select>
           </div>
-        </div>
-
-        {/* Edit Mode Settings */}
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] items-center gap-x-5 gap-y-2">
+            <h4 className="text-md font-medium text-slate-200">
+              Highlight Color
+            </h4>
+            <select
+              aria-label="Overlay highlight color"
+              value={settings.highlightColor ?? 960745}
+              onChange={(e) =>
+                handleHighlightColorChange(parseInt(e.target.value))
+              }
+              className="settings-field w-full"
+            >
+              {Array.from(HIGHLIGHT_COLOR_PRESETS.entries()).map(
+                ([key, value]) => (
+                  <option key={key} value={key}>
+                    {value}
+                  </option>
+                )
+              )}
+            </select>
+          </div>
+        </section>
         <BaseSettingsSection
           title="Edit Mode"
           description="Controls for positioning and sizing widgets while editing the overlay layout."
@@ -503,94 +538,6 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
           </div>
         </BaseSettingsSection>
 
-        <SettingButtonGroupRow<SettingsTheme>
-          title="Settings Window Style"
-          description="Look of this settings window. Overlays are not affected."
-          value={settings.settingsTheme ?? DEFAULT_SETTINGS_THEME}
-          options={[
-            { label: 'Classic', value: 'classic' },
-            { label: 'Carbon', value: 'carbon' },
-            { label: 'Red', value: 'red' },
-          ]}
-          onChange={handleSettingsThemeChange}
-        />
-
-        {/* Color Theme Settings */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-medium text-slate-200">Color Theme</h3>
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-slate-300">
-                {COLOR_THEME_PRESETS[settings.colorPalette ?? 'default']}
-              </span>
-              {settings.colorPalette &&
-                settings.colorPalette !== 'default' &&
-                settings.colorPalette !== 'black' && (
-                  <span
-                    className={`bg-${settings.colorPalette}-800 rounded border-2 border-${settings.colorPalette}-500`}
-                    style={{ width: '20px', height: '20px' }}
-                  ></span>
-                )}
-            </div>
-          </div>
-
-          {/* Color Theme Dropdown */}
-          <div className="mt-4">
-            <select
-              value={settings.colorPalette ?? 'default'}
-              onChange={(e) =>
-                handleColorThemeChange(
-                  e.target.value as GeneralSettingsType['colorPalette']
-                )
-              }
-              className="w-full px-3 py-2 bg-slate-700 text-slate-300 rounded border border-slate-600 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-            >
-              {Object.entries(COLOR_THEME_PRESETS).map(([key, value]) => (
-                <option key={key} value={key}>
-                  {value}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {/* Highlight Color Settings */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-medium text-slate-200">
-              Highlight Color
-            </h3>
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-slate-300">
-                {HIGHLIGHT_COLOR_PRESETS.get(settings.highlightColor ?? 960745)}
-              </span>
-              <span
-                className={`bg-${HIGHLIGHT_COLOR_PRESETS.get(settings.highlightColor ?? 960745)?.toLowerCase()}-800 rounded border-2 border-${HIGHLIGHT_COLOR_PRESETS.get(settings.highlightColor ?? 960745)?.toLowerCase()}-500`}
-                style={{ width: '20px', height: '20px' }}
-              ></span>
-            </div>
-          </div>
-
-          {/* Highlight Color Dropdown */}
-          <div className="mt-4">
-            <select
-              value={settings.highlightColor ?? 960745}
-              onChange={(e) =>
-                handleHighlightColorChange(parseInt(e.target.value))
-              }
-              className="w-full px-3 py-2 bg-slate-700 text-slate-300 rounded border border-slate-600 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-            >
-              {Array.from(HIGHLIGHT_COLOR_PRESETS.entries()).map(
-                ([key, value]) => (
-                  <option key={key} value={key}>
-                    {value}
-                  </option>
-                )
-              )}
-            </select>
-          </div>
-        </div>
-
         {previewMode && (
           <div className="p-3 bg-slate-700/50 rounded text-sm text-slate-400">
             More settings are available in the desktop app, including taskbar
@@ -599,17 +546,47 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
         )}
 
         {!previewMode && (
-          <>
-            {/* Hide from Taskbar Setting */}
+          <section className="space-y-6 rounded-lg border border-slate-700 bg-slate-800/40 p-4">
+            <h3 className="text-lg font-semibold text-slate-200">
+              Application &amp; connectivity
+            </h3>
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <h3
+                  <h4
+                    id="individual-overlay-windows-label"
+                    className="text-md font-medium text-slate-200"
+                  >
+                    Individual Overlay Windows
+                  </h4>
+                  <p className="text-sm text-slate-400">
+                    Give each widget its own window, allowing it to span
+                    monitors. Applies immediately. Edit Layout temporarily uses
+                    shared screen windows and restarts local chart history and
+                    any in-progress Lap Trace recording.
+                  </p>
+                  <p className="text-sm text-amber-300">
+                    Warning: increases CPU usage compared with shared display
+                    windows.
+                  </p>
+                </div>
+                <ToggleSwitch
+                  enabled={settings.overlayWindowMode === 'widget'}
+                  onToggle={handleIndividualWindowsChange}
+                  ariaLabelledBy="individual-overlay-windows-label"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <h4
                     id="skip-taskbar-label"
-                    className="text-lg font-medium text-slate-200"
+                    className="text-md font-medium text-slate-200"
                   >
                     Hide Overlays from Taskbar
-                  </h3>
+                  </h4>
                   <p className="text-sm text-slate-400">
                     When enabled, overlay windows won&apos;t appear in the
                     taskbar. The app is still accessible via the system tray.
@@ -624,16 +601,15 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
               </div>
             </div>
 
-            {/* Overlay Always On Top Setting */}
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <h3
+                  <h4
                     id="overlay-always-on-top-label"
-                    className="text-lg font-medium text-slate-200"
+                    className="text-md font-medium text-slate-200"
                   >
                     Keep Overlays Always On Top
-                  </h3>
+                  </h4>
                   <p className="text-sm text-slate-400">
                     When enabled, overlay windows will always stay on top of
                     other applications. (requires restart)
@@ -649,16 +625,15 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
               </div>
             </div>
 
-            {/* Web Server Setting */}
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <h3
+                  <h4
                     id="enable-web-server-label"
-                    className="text-lg font-medium text-slate-200"
+                    className="text-md font-medium text-slate-200"
                   >
                     Enable Web Server
-                  </h3>
+                  </h4>
                   <p className="text-sm text-slate-400">
                     Runs the built-in web server that exposes your overlays as
                     browser sources for OBS. When disabled, the app listens on
@@ -675,16 +650,15 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
               </div>
             </div>
 
-            {/* Network Access Setting */}
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <h3
+                  <h4
                     id="enable-network-access-label"
-                    className="text-lg font-medium text-slate-200"
+                    className="text-md font-medium text-slate-200"
                   >
                     Enable Network Access
-                  </h3>
+                  </h4>
                   <p className="text-sm text-slate-400">
                     When enabled, the component server binds to all network
                     interfaces (0.0.0.0), allowing other devices on your network
@@ -700,16 +674,15 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
               </div>
             </div>
 
-            {/* Hardware Acceleration Setting */}
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <h3
+                  <h4
                     id="hardware-acceleration-label"
-                    className="text-lg font-medium text-slate-200"
+                    className="text-md font-medium text-slate-200"
                   >
                     Hardware Acceleration
-                  </h3>
+                  </h4>
                   <p className="text-sm text-slate-400">
                     Uses GPU hardware acceleration for rendering. Only disable
                     this if you are experiencing compatibility issues, as it
@@ -726,16 +699,15 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
               </div>
             </div>
 
-            {/* Autostart Setting */}
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <h3
+                  <h4
                     id="auto-start-label"
-                    className="text-lg font-medium text-slate-200"
+                    className="text-md font-medium text-slate-200"
                   >
                     Start on system startup
-                  </h3>
+                  </h4>
                   <p className="text-sm text-slate-400">
                     If enabled, irDashies will start automatically on system
                     start up.
@@ -749,16 +721,15 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
               </div>
             </div>
 
-            {/* Start Minimized Setting */}
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <h3
+                  <h4
                     id="start-minimized-label"
-                    className="text-lg font-medium text-slate-200"
+                    className="text-md font-medium text-slate-200"
                   >
                     Start minimized
-                  </h3>
+                  </h4>
                   <p className="text-sm text-slate-400">
                     If enabled, the main settings window will start minimized to
                     the system tray.
@@ -772,16 +743,15 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
               </div>
             </div>
 
-            {/* Close To Tray Setting */}
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <h3
+                  <h4
                     id="close-to-tray-label"
-                    className="text-lg font-medium text-slate-200"
+                    className="text-md font-medium text-slate-200"
                   >
                     Close to tray
-                  </h3>
+                  </h4>
                   <p className="text-sm text-slate-400">
                     If enabled, closing the app will minimise to the system tray
                     rather than quitting.
@@ -795,13 +765,12 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
               </div>
             </div>
 
-            {/* Simulator Setting */}
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <h3 className="text-lg font-medium text-slate-200">
+                  <h4 className="text-md font-medium text-slate-200">
                     Simulator
-                  </h3>
+                  </h4>
                   <p className="text-sm text-slate-400">
                     Which simulator to read telemetry from. Auto picks whichever
                     supported simulator is running.
@@ -816,7 +785,7 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
                       >
                     )
                   }
-                  className="shrink-0 px-3 py-2 bg-slate-700 text-slate-300 rounded border border-slate-600 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+                  className="settings-field shrink-0"
                 >
                   <option value="auto">Auto</option>
                   {SIMULATOR_IDS.map((id) => {
@@ -834,7 +803,7 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
                 </select>
               </div>
             </div>
-          </>
+          </section>
         )}
       </div>
     </div>

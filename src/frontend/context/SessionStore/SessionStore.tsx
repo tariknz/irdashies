@@ -13,21 +13,12 @@ interface SessionState {
   session: Session | null;
   setSession: (session: Session) => void;
   resetSession: () => void;
-  greenFlagTimestamp: number | null;
-  setGreenFlagTimestamp: (time: number | null) => void;
-  checkeredLap: number | null;
-  setCheckeredLap: (lap: number | null) => void;
 }
 
 export const useSessionStore = create<SessionState>((set) => ({
   session: null as Session | null,
   setSession: (session: Session) => set({ session }),
   resetSession: () => set({ session: null }),
-  greenFlagTimestamp: null as number | null,
-  setGreenFlagTimestamp: (time: number | null) =>
-    set({ greenFlagTimestamp: time }),
-  checkeredLap: null as number | null,
-  setCheckeredLap: (lap: number | null) => set({ checkeredLap: lap }),
 }));
 
 export const useSessionDrivers = () =>
@@ -119,6 +110,10 @@ export const useTrackDisplayName = () =>
 export const useDriverCarIdx = () =>
   useStore(useSessionStore, (state) => state.session?.DriverInfo?.DriverCarIdx);
 
+/** iRacing customer id of the user running this client. */
+export const useDriverUserId = () =>
+  useStore(useSessionStore, (state) => state.session?.DriverInfo?.DriverUserID);
+
 export const useSessionPositions = (sessionNum: number | undefined) =>
   useStoreWithEqualityFn(
     useSessionStore,
@@ -205,18 +200,6 @@ export const useCarIdxClassEstLapTime = () =>
     },
     shallow
   );
-
-export const useGreenFlagTimestamp = () =>
-  useStore(useSessionStore, (state) => state.greenFlagTimestamp);
-
-export const useSetGreenFlagTimestamp = () =>
-  useStore(useSessionStore, (state) => state.setGreenFlagTimestamp);
-
-export const useCheckeredLap = () =>
-  useStore(useSessionStore, (state) => state.checkeredLap);
-
-export const useSetCheckeredLap = () =>
-  useStore(useSessionStore, (state) => state.setCheckeredLap);
 
 export const useCarSetup = () =>
   useStore(useSessionStore, (state) => state.session?.CarSetup);

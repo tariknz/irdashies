@@ -1,7 +1,13 @@
 import { BrowserWindow } from 'electron';
-import { writeData } from './storage/storage';
+import { saveSettingsWindowBounds as persistBounds } from './storage/settingsWindowBounds';
+import type { GantryWindowPlacement } from './gantryWindowPlacement';
 
 const DEBOUNCE_MS = 200;
+const pendingSaves = new Set<() => void>();
+
+export const flushWindowMovementSaves = (): void => {
+  for (const save of pendingSaves) save();
+};
 
 /**
  * Bounds the app itself moved a window to, as opposed to the user dragging it.
@@ -35,21 +41,59 @@ export const markCorrectedBounds = (
   correctedBounds.set(browserWindow, { ...bounds });
 };
 
+const debounceBoundsSaves = (
+  browserWindow: BrowserWindow,
+  save: () => void
+): (() => void) => {
+  let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+  const flush = () => {
+    if (!debounceTimer) return;
+    clearTimeout(debounceTimer);
+    debounceTimer = undefined;
+    pendingSaves.delete(flush);
+    if (!browserWindow.isDestroyed()) save();
+  };
+  const debouncedSave = () => {
+    if (debounceTimer) clearTimeout(debounceTimer);
+    pendingSaves.add(flush);
+    debounceTimer = setTimeout(flush, DEBOUNCE_MS);
+  };
+
+  // Drain the movement debounce while the native rectangle is still readable.
+  // The storage writer is flushed by the before-quit coordinator.
+  browserWindow.on('close', flush);
+  browserWindow.on('closed', () => {
+    clearTimeout(debounceTimer);
+    pendingSaves.delete(flush);
+  });
+  return debouncedSave;
+};
+
 /**
  * Track settings window position and size changes
  */
 export const trackSettingsWindowMovement = (browserWindow: BrowserWindow) => {
-  let debounceTimer: ReturnType<typeof setTimeout> | undefined;
-  const debouncedSave = () => {
-    if (debounceTimer) clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(
-      () => saveSettingsWindowBounds(browserWindow),
-      DEBOUNCE_MS
-    );
-  };
+  const changed = debounceBoundsSaves(browserWindow, () =>
+    saveSettingsWindowBounds(browserWindow)
+  );
+  browserWindow.on('moved', changed);
+  browserWindow.on('resized', changed);
+};
 
-  browserWindow.on('moved', debouncedSave);
-  browserWindow.on('resized', debouncedSave);
+export const trackGantryWindowMovement = (
+  browserWindow: BrowserWindow,
+  save: (placement: GantryWindowPlacement) => void
+) => {
+  const changed = debounceBoundsSaves(browserWindow, () => {
+    const bounds = browserWindow.getNormalBounds();
+    const corrected = correctedBounds.get(browserWindow);
+    if (corrected && sameRect(bounds, corrected)) return;
+    save({ bounds, maximized: browserWindow.isMaximized() });
+  });
+  browserWindow.on('moved', changed);
+  browserWindow.on('resized', changed);
+  browserWindow.on('maximize', changed);
+  browserWindow.on('unmaximize', changed);
 };
 
 function saveSettingsWindowBounds(browserWindow: BrowserWindow): void {
@@ -63,5 +107,5 @@ function saveSettingsWindowBounds(browserWindow: BrowserWindow): void {
   const corrected = correctedBounds.get(browserWindow);
   if (corrected && sameRect(bounds, corrected)) return;
 
-  writeData('settingsWindowBounds', bounds);
+  persistBounds(bounds);
 }

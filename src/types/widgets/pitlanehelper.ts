@@ -2,7 +2,9 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'pitlanehelper',
+  simulators: ['iracing', 'lmu'],
   name: 'Pitlane Helper',
+  category: 'Car & Controls',
   enabled: false,
   layout: {
     x: 100,

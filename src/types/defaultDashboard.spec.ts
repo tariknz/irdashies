@@ -2,6 +2,33 @@ import { describe, it, expect } from 'vitest';
 import { deepMergeConfig, getWidgetDefaultConfig } from './defaultDashboard';
 import { DEFAULT_LAP_TRACE_COLORS, DEFAULT_LAP_TRACE_SOUND } from './lapTrace';
 
+describe('average lap time defaults', () => {
+  it.each(['relative', 'standings'] as const)(
+    'backfills %s without enabling the column or losing the saved order',
+    (widget) => {
+      const defaults = getWidgetDefaultConfig(widget);
+      const merged = deepMergeConfig(
+        { ...defaults },
+        {
+          displayOrder: ['driverName', 'position'],
+        }
+      );
+      expect(merged.avgLapTime).toEqual({
+        enabled: false,
+        numLaps: 5,
+        timeFormat: 'mixed',
+        excludePitLaps: false,
+      });
+      expect(merged.displayOrder).toEqual(
+        expect.arrayContaining(['driverName', 'position', 'avgLapTime'])
+      );
+      expect(
+        (merged.displayOrder as string[]).indexOf('driverName')
+      ).toBeLessThan((merged.displayOrder as string[]).indexOf('position'));
+    }
+  );
+});
+
 describe('deepMergeConfig', () => {
   describe('invalid savedCfg', () => {
     it('returns a copy of defaultCfg when savedCfg is null', () => {
@@ -112,6 +139,32 @@ describe('deepMergeConfig', () => {
     });
   });
 
+  describe('layoutTree', () => {
+    it('keeps a saved tree whole instead of merging it into the default', () => {
+      const def = {
+        layoutTree: {
+          id: 'root',
+          type: 'split',
+          direction: 'col',
+          children: [
+            { id: 'a', type: 'box', direction: 'col', widgets: ['x'] },
+          ],
+        },
+      };
+      const saved = {
+        layoutTree: { id: 'b', type: 'box', direction: 'row', widgets: ['y'] },
+      };
+      const merged = deepMergeConfig(def, saved);
+      expect(merged.layoutTree).toEqual(saved.layoutTree);
+      expect(merged.layoutTree).not.toHaveProperty('children');
+    });
+
+    it('fills a missing tree from the default', () => {
+      const tree = { id: 'b', type: 'box', direction: 'row', widgets: ['y'] };
+      expect(deepMergeConfig({ layoutTree: tree }, {}).layoutTree).toBe(tree);
+    });
+  });
+
   describe('displayOrder merging', () => {
     it('preserves user order when all items present', () => {
       const def = { displayOrder: ['a', 'b', 'c'] };
@@ -180,17 +233,15 @@ describe('deepMergeConfig', () => {
 describe('getWidgetDefaultConfig', () => {
   it('returns the standings config', () => {
     const config = getWidgetDefaultConfig('standings');
-    expect(config).toBeDefined();
-    expect(config.background).toBeDefined();
-    expect(config.displayOrder).toBeDefined();
+    expect(config.background.opacity).toBe(80);
+    expect(config.displayOrder).toContain('driverName');
     expect(config.iratingChange.estimateInPractice).toBe(false);
   });
 
   it('returns the fuel config', () => {
     const config = getWidgetDefaultConfig('fuel');
-    expect(config).toBeDefined();
-    expect(config.fuelUnits).toBeDefined();
-    expect(config.safetyMargin).toBeDefined();
+    expect(config.fuelUnits).toBe('L');
+    expect(config.safetyMargin).toBe(0);
     expect(config.showCurrentLap).toBe(true);
     expect(config.consumptionGridOrder).toEqual([
       'curr',
@@ -245,7 +296,7 @@ describe('getWidgetDefaultConfig', () => {
       getWidgetDefaultConfig('laptrace') as unknown as Record<string, unknown>,
       oldSaved
     );
-    expect(merged.strokeWidth).toBe(4); // saved value preserved
+    expect(merged.strokeWidth).toBe(4);
     expect(merged.colors).toEqual(DEFAULT_LAP_TRACE_COLORS);
     expect(merged.sound).toEqual(DEFAULT_LAP_TRACE_SOUND);
   });
@@ -254,6 +305,54 @@ describe('getWidgetDefaultConfig', () => {
     expect(() =>
       getWidgetDefaultConfig('nonexistent' as 'standings')
     ).toThrow();
+  });
+});
+
+/**
+ * A column added after a user already had a saved layout.
+ *
+ * The enabled flag defaults on its own, but `displayOrder` is persisted: a
+ * saved array has no entry for a column that did not exist when it was
+ * written, and DriverInfoRow hides anything the order does not list. So a new
+ * column is invisible to every existing user unless the merge places it.
+ */
+describe('deepMergeConfig and a newly added column', () => {
+  it('inserts lmuBadge just before badge in a saved order', () => {
+    const merged = deepMergeConfig(
+      {
+        displayOrder: [
+          'position',
+          'carManufacturer',
+          'lmuBadge',
+          'badge',
+          'gap',
+        ],
+        lmuBadge: { enabled: true },
+      },
+      {
+        // As saved before the column existed, with the user's own order.
+        displayOrder: ['carManufacturer', 'position', 'badge', 'gap'],
+      }
+    );
+
+    const order = merged.displayOrder as string[];
+    expect(order).toContain('lmuBadge');
+    expect(order.indexOf('lmuBadge')).toBeLessThan(order.indexOf('badge'));
+    // The user's own ordering is kept: they had carManufacturer first.
+    expect(order.indexOf('carManufacturer')).toBeLessThan(
+      order.indexOf('position')
+    );
+  });
+
+  it('defaults the new column on when the saved config has no flag', () => {
+    const merged = deepMergeConfig(
+      { lmuBadge: { enabled: true }, badge: { enabled: true } },
+      { badge: { enabled: false } }
+    );
+
+    expect(merged.lmuBadge).toEqual({ enabled: true });
+    // And does not disturb what the user did set.
+    expect(merged.badge).toEqual({ enabled: false });
   });
 });
 

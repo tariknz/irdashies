@@ -1,34 +1,31 @@
 ﻿import { useSlowCarAhead } from './hooks/useSlowCarAhead';
 import { SlowCarAheadConfig } from '@irdashies/types';
 import { useSlowCarAheadSettings } from './hooks/useSlowCarAheadSettings';
-import { useSlowCarAheadDemo } from './hooks/useSlowCarAheadDemo';
-import { useDrivingState, useSessionVisibility } from '@irdashies/context';
+import { useDrivingState } from '@irdashies/context';
+import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
 
 export const SlowCarAhead = () => {
   const slowCarAhead = useSlowCarAhead();
-  const demoSlowCarAhead = useSlowCarAheadDemo();
   const settings = useSlowCarAheadSettings();
   const { isDriving } = useDrivingState();
-  const isVisible = useSessionVisibility(settings.sessionVisibility);
+  const visible = useWidgetVisibility(
+    settings.sessionVisibility,
+    !settings.showOnlyWhenOnTrack || isDriving
+  );
 
-  if (!isVisible) {
+  if (!visible) {
     return null;
   }
 
-  if (settings.showOnlyWhenOnTrack && !isDriving) {
-    return null;
-  }
-
-  const data = demoSlowCarAhead != null ? demoSlowCarAhead : slowCarAhead;
-  if (data === null) {
+  if (slowCarAhead === null) {
     return null;
   }
 
   return (
     <SlowCarAheadDisplay
-      isOffTrack={data.isOffTrack}
-      isStopped={data.isStopped}
-      distance={data.distance}
+      isOffTrack={slowCarAhead.isOffTrack}
+      isStopped={slowCarAhead.isStopped}
+      distance={slowCarAhead.distance}
       settings={settings}
     />
   );
@@ -58,7 +55,6 @@ export const SlowCarAheadDisplay = ({
 
   return (
     <div className="flex flex-row items-center justify-center gap-1">
-      {/*Left line*/}
       <div
         className="w-full grid"
         style={{ height: `${settings.barThickness}px` }}
@@ -70,13 +66,11 @@ export const SlowCarAheadDisplay = ({
           style={{ width: `${lineWidthPct}%` }}
         />
       </div>
-      {/*Distance in the middle*/}
       <div className="bg-black px-2 rounded-full">
         <div className="text-base tabular-nums text-center min-w-[3ch]">
           {Math.round(distance)}
         </div>
       </div>
-      {/*Right line*/}
       <div
         className="w-full grid"
         style={{ height: `${settings.barThickness}px` }}

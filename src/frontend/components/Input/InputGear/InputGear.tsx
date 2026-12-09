@@ -64,7 +64,6 @@ export const InputGear = memo(
           </div>
           {settings.swapSpeedUnit ? (
             <>
-              {/* Swapped: unit on top (same size as default unit), speed on bottom (same size as default speed) */}
               {settings.showspeed && settings.showspeedunit && (
                 <div
                   className="text-gray-400 leading-none"
@@ -88,7 +87,6 @@ export const InputGear = memo(
             </>
           ) : (
             <>
-              {/* Default: speed on top, unit on bottom */}
               {settings.showspeed && (
                 <div
                   className="text-gray-200 leading-none"
@@ -114,7 +112,31 @@ export const InputGear = memo(
         </div>
       </div>
     );
-  }
+  },
+  gearPropsEqual
 );
+
+/** Skip re-renders while the displayed gear text and speed digits are unchanged. */
+function gearPropsEqual(
+  previous: InputGearProps,
+  next: InputGearProps
+): boolean {
+  if (
+    previous.settings !== next.settings ||
+    previous.gear !== next.gear ||
+    previous.flashColor !== next.flashColor ||
+    previous.unit !== next.unit
+  )
+    return false;
+  if (!next.settings.showspeed) return true;
+  const unit = resolveSpeedUnit(
+    next.settings.unit === 'none' ? 'mph' : next.settings.unit,
+    next.unit
+  );
+  return (
+    speedFromMs(previous.speedMs ?? 0, unit).toFixed(0) ===
+    speedFromMs(next.speedMs ?? 0, unit).toFixed(0)
+  );
+}
 
 InputGear.displayName = 'InputGear';

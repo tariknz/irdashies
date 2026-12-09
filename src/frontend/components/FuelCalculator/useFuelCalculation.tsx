@@ -6,9 +6,12 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useFuelProjectionSnapshot } from '@irdashies/context';
+import {
+  selectLapHistorySize,
+  useFuelProjectionSnapshot,
+  useFuelStore,
+} from '@irdashies/context';
 import { TIMED_SESSION_LAPS } from '@irdashies/types';
-import { useFuelStore, selectLapHistorySize } from './FuelStore';
 import type { FuelCalculation, FuelCalculatorSettings } from './types';
 import { useFuelLogger } from './useFuelLogger';
 import {
@@ -19,7 +22,9 @@ import {
   isFinalLap,
   isCheckeredFlag,
 } from './fuelCalculations';
+import { gallonsToLiters } from '@irdashies/domain/units/fuel';
 import logger from '@irdashies/utils/logger';
+import { demoable } from '@irdashies/frontend/widgetDemo/demoable';
 
 /** Enable debug logging (set to true for testing/troubleshooting) */
 const DEBUG_LOGGING = false;
@@ -40,7 +45,7 @@ const LAP_DIST_SEGMENTS = [0.1, 0.25, 0.5, 0.75, 1.0];
  * `embedded` turns off every disk write (lap history, qualify max, logs) so a
  * second copy, such as the one docked in the Gantry, never saves a lap twice.
  */
-export function useFuelCalculation(
+function useLiveFuelCalculation(
   safetyMargin = 0.3,
   settings?: FuelCalculatorSettings,
   embedded = false
@@ -744,8 +749,6 @@ export function useFuelCalculation(
       }
     }
 
-    // Enhanced confidence calculation
-    // Enhanced confidence calculation
     const calculateConfidence = () => {
       if (validLaps.length >= 8) return 'high';
       if (validLaps.length >= 4) return 'medium';
@@ -768,10 +771,12 @@ export function useFuelCalculation(
 
     // Calculate fuel needed with dynamic safety margin
     const marginAmount =
-      settings?.fuelUnits === 'gal' ? safetyMargin * 3.78541 : safetyMargin;
+      settings?.fuelUnits === 'gal'
+        ? gallonsToLiters(safetyMargin)
+        : safetyMargin;
     const intrinsicMargin =
       settings?.fuelUnits === 'gal'
-        ? INTRINSIC_MARGIN_VALUE * 3.78541
+        ? gallonsToLiters(INTRINSIC_MARGIN_VALUE)
         : INTRINSIC_MARGIN_VALUE;
 
     const adjustedMargin =
@@ -1100,3 +1105,5 @@ export function useFuelCalculation(
 
   return calculation;
 }
+
+export const useFuelCalculation = demoable(useLiveFuelCalculation);

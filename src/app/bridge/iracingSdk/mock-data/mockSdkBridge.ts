@@ -1,4 +1,4 @@
-import { generateMockData } from './generateMockData';
+import { generateMockData } from '../../../demo/generateMockData';
 import { OverlayManager } from '../../../overlayManager';
 import { TelemetryPerfMetrics } from '../../../perfMetrics';
 import type { SessionLifecycle } from '../../../sessionLifecycle';
@@ -16,7 +16,7 @@ export async function publishIRacingSDKEvents(
   let lastInspectorTelemetryPublishTime = Number.NEGATIVE_INFINITY;
   perfMetrics.startReporting();
 
-  const bridge = generateMockData();
+  const bridge = generateMockData(undefined, { metrics: perfMetrics });
   const processorHost = channelBus
     ? createDefaultProcessorHost({
         bus: channelBus,

@@ -1,7 +1,4 @@
-import {
-  DEFAULT_SETTINGS_THEME,
-  type GeneralSettingsType,
-} from './dashboardLayout';
+import type { GeneralSettingsType } from './dashboardLayout';
 import type { TypedDashboardWidget, WidgetConfigMap } from './widgetConfigs';
 import { WIDGET_MANIFESTS, getWidgetManifest } from './widgets';
 
@@ -24,7 +21,6 @@ export const defaultDashboard: {
     fontSize: 'sm',
     fontWeight: 'normal',
     colorPalette: 'black',
-    settingsTheme: DEFAULT_SETTINGS_THEME,
     showOnlyWhenOnTrack: true,
     highlightColor: 960745,
     skipTaskbar: true,
@@ -34,6 +30,7 @@ export const defaultDashboard: {
     closeToTray: true,
     compactMode: 'off' as const,
     overlayAlwaysOnTop: true,
+    overlayWindowMode: 'display',
     enableNetworkAccess: false,
     enableWebServer: true,
     editMode: {
@@ -58,6 +55,8 @@ export function getWidgetDefaultConfig<K extends keyof WidgetConfigMap>(
  * - Nested objects are merged recursively.
  * - Arrays named "displayOrder" are merged to preserve existing order while
  *   inserting any new default items at their relative position.
+ * - A saved "layoutTree" replaces the default one whole: two trees merged
+ *   node by node would graft the default's branches onto the user's layout.
  */
 export function deepMergeConfig(
   defaultCfg: Record<string, unknown>,
@@ -76,7 +75,9 @@ export function deepMergeConfig(
 
     if (savedVal === undefined) continue;
 
-    if (
+    if (key === 'layoutTree') {
+      result[key] = savedVal;
+    } else if (
       key === 'displayOrder' &&
       Array.isArray(savedVal) &&
       Array.isArray(defaultVal)

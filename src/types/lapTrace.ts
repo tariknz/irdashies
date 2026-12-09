@@ -29,8 +29,44 @@ export const LAP_TRACE_SCHEMA_VERSION = 2;
  */
 export const MAX_LAP_SAMPLES = 80_000;
 
-/** Where a stored lap came from. Only 'best' is populated today. */
-export type LapTraceSource = 'best' | 'manual' | 'garage61';
+/** Where a reference lap came from. */
+export type LapTraceSource = 'best' | 'manual' | 'garage61' | 'session';
+
+/**
+ * Why the lap currently being driven can no longer become the reference.
+ *
+ * Recorded by the recorder at the moment it writes the lap off, never derived
+ * later from live telemetry: by the time anything downstream looks, the car is
+ * usually back on track with no incident pending, and the lap would read as
+ * clean when it is not.
+ *
+ * The first cause recorded for a lap is the one kept — a driver who takes an
+ * incident and then pits should be told about the incident.
+ */
+export type LapInvalidReason =
+  /** The lap began in the garage or on pit road. */
+  | 'out-lap'
+  /** Recording started part-way round; no start/finish crossing yet. */
+  | 'partial-lap'
+  /** Active Reset, a tow, or a replay scrub moved the car. */
+  | 'reset'
+  /** Entered the pits part-way through an otherwise clean lap. */
+  | 'pitted'
+  /** Left the track surface entirely part-way through the lap. */
+  | 'off-world'
+  /** iRacing's incident count rose during the lap. */
+  | 'incident'
+  /**
+   * The sim declared the lap void. LMU's `mLapInvalidated` is a bare boolean
+   * with no reason attached, so nothing more specific can be reported.
+   */
+  | 'sim-invalidated'
+  /** Samples went backwards along the track — a spin. */
+  | 'spin'
+  /** A teleport: not every metre of the lap was driven. */
+  | 'discontinuity'
+  /** The lap outran the sample buffer. */
+  | 'too-long';
 
 export interface LapTraceSourceMeta {
   kind: LapTraceSource;
@@ -300,6 +336,37 @@ export interface IbtImportResult {
   samples: IbtLapSamples;
 }
 
+export interface SessionBestLap {
+  carIdx: number;
+  driverName: string;
+  carName: string;
+  lapTimeSec: number;
+  trackId: number;
+  trackConfigName: string;
+  carPath: string;
+  trackLengthM: number;
+  samples: LapTraceSamples;
+  recordedAt: number;
+  restored?: boolean;
+}
+
+export interface SessionBestKey {
+  id: string;
+  trackId: number;
+  carRef: string;
+}
+
+export interface SessionBestLapSnapshot {
+  version: number;
+  best: {
+    carIdx: number;
+    driverName: string;
+    lapTimeSec: number;
+    restored: boolean;
+  } | null;
+  watchedCarIdxs: number[];
+}
+
 /**
  * The current session's track/car and whether a personal best is stored for
  * it — resolved in the main process (the only place that knows the live
@@ -310,6 +377,8 @@ export interface LapTraceBestInfo {
   trackName: string;
   carName: string;
   hasBest: boolean;
+  hasSessionBest: boolean;
+  sessionBestKey: string | null;
 }
 
 /**
@@ -404,4 +473,7 @@ export interface LapTraceBridge {
 
   /** Current, or most recently driven, session identity for Garage 61 search. */
   getGarage61SearchInfo: () => Promise<Garage61SearchInfo | null>;
+
+  getSessionBestLap: () => Promise<LapTraceRecord | null>;
+  clearSessionBest: (keyId: string) => Promise<boolean>;
 }

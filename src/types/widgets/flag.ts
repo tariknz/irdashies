@@ -2,7 +2,9 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'flag',
+  simulators: ['iracing', 'lmu'],
   name: 'Flag',
+  category: 'Spotter & Safety',
   enabled: false,
   layout: {
     x: 100,

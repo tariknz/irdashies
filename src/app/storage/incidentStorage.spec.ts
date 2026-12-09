@@ -149,6 +149,43 @@ describe('incidentStorage', () => {
     );
   });
 
+  it('keeps read-only and cleared sessions off disk at shutdown', async () => {
+    const {
+      loadIncidents,
+      appendIncident,
+      clearIncidents,
+      flushIncidentsOnShutdown,
+    } = await import('./incidentStorage');
+    await loadIncidents('viewed', tmpDir);
+    await appendIncident('cleared', makeIncident('1'), tmpDir);
+    await clearIncidents('cleared', tmpDir);
+    await flushIncidentsOnShutdown();
+    expect(fs.readdirSync(tmpDir)).toEqual([]);
+  });
+
+  it('reports a failed clear and keeps pending incidents for a later save', async () => {
+    const {
+      appendIncident,
+      clearIncidents,
+      loadIncidents,
+      flushIncidentsOnShutdown,
+    } = await import('./incidentStorage');
+    const file = path.join(tmpDir, 'incidents-locked.json');
+    await appendIncident('locked', makeIncident('first'), tmpDir);
+    fs.mkdirSync(file);
+    await expect(clearIncidents('locked', tmpDir)).rejects.toThrow();
+    expect(
+      (await loadIncidents('locked', tmpDir)).map((incident) => incident.id)
+    ).toEqual(['first']);
+    fs.rmdirSync(file);
+    await flushIncidentsOnShutdown();
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toMatchObject([
+      { id: 'first' },
+    ]);
+    await clearIncidents('locked', tmpDir);
+    expect(fs.existsSync(file)).toBe(false);
+  });
+
   it('pruneOldSessions keeps all when retention is "all"', async () => {
     const {
       appendIncident,
@@ -214,19 +251,6 @@ describe('incidentStorage', () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
 
     expect(fs.existsSync(path.join(tmpDir, 'incidents-s1.json'))).toBe(false);
-  });
-
-  it('flushes the outgoing session to disk when appending to a new session', async () => {
-    const { appendIncident, __awaitPendingWrite } =
-      await import('./incidentStorage');
-    await appendIncident('sessionA', makeIncident('a1'), tmpDir);
-    await appendIncident('sessionB', makeIncident('b1'), tmpDir);
-    await __awaitPendingWrite();
-
-    const onDiskA = JSON.parse(
-      fs.readFileSync(path.join(tmpDir, 'incidents-sessionA.json'), 'utf-8')
-    ) as Incident[];
-    expect(onDiskA.map((i) => i.id)).toEqual(['a1']);
   });
 
   it('does not lose an append when another session loads concurrently', async () => {

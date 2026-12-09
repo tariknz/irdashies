@@ -3,7 +3,7 @@ import type {
   Session,
   Telemetry,
 } from '@irdashies/types';
-import type { ChannelBus } from '../bridge/channelBridge';
+import type { ChannelBus } from '../bridge/channelBus';
 import type { SessionLifecycle } from '../sessionLifecycle';
 import {
   ReplayContextProcessor,
@@ -12,11 +12,7 @@ import {
   type KnownUserIds,
 } from './ReplayContextProcessor';
 import logger from '../logger';
-
-export interface PerformanceSections {
-  markStart(label: string): void;
-  markEnd(label: string): void;
-}
+import type { PerformanceSections } from '../perfMetrics';
 
 export interface KnownUserIdRecorder extends KnownUserIds {
   remember(userId: number): boolean;
@@ -42,8 +38,8 @@ export class ReplayContextRuntime {
   private readonly processor: ReplayContextProcessor;
   private subscribers = 0;
   private lastSessionKey = '';
-  private readonly changeListeners = new Set<
-    (snapshot: ReplayContextSnapshot) => void
+  private readonly replayFileListeners = new Set<
+    (isReplayFile: boolean) => void
   >();
   private readonly disconnects: (() => void)[];
 
@@ -108,15 +104,16 @@ export class ReplayContextRuntime {
     return this.processor.snapshot().mode === 'replayFile';
   }
 
-  onChange(cb: (snapshot: ReplayContextSnapshot) => void): () => void {
-    this.changeListeners.add(cb);
-    return () => this.changeListeners.delete(cb);
+  watchReplayFile(listener: (isReplayFile: boolean) => void): () => void {
+    listener(this.isReplayFile());
+    this.replayFileListeners.add(listener);
+    return () => this.replayFileListeners.delete(listener);
   }
 
   dispose(): void {
     this.disconnects.forEach((disconnect) => disconnect());
     this.disconnects.length = 0;
-    this.changeListeners.clear();
+    this.replayFileListeners.clear();
   }
 
   /** Logs what the §4.1 spike needs to check, once per session identity. */
@@ -152,9 +149,9 @@ export class ReplayContextRuntime {
       `[ReplayContext] mode=${snapshot.mode} provenance=${snapshot.provenance} subSessionId=${snapshot.subSessionId || '(none)'} archivedSessions=[${snapshot.archivedSessionNums.join(',')}]`
     );
     this.bus.publish(CHANNEL, snapshot);
-    for (const cb of this.changeListeners) {
+    for (const listener of this.replayFileListeners) {
       try {
-        cb(snapshot);
+        listener(snapshot.mode === 'replayFile');
       } catch (err) {
         logger.error('[ReplayContext] Change listener failed:', err);
       }

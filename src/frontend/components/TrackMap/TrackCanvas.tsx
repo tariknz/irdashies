@@ -1,7 +1,11 @@
+import { useCanvasCleanup } from '@irdashies/domain/canvas/useCanvasCleanup';
 import { useWidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Driver } from '@irdashies/types';
-import tracks from '@irdashies/domain/track/tracks/tracks.json';
+import type { Driver, Sector, TrackMapConfig } from '@irdashies/types';
+import {
+  useSessionTrackDrawing,
+  type TrackDrawing,
+} from '@irdashies/domain/track';
 import { getColor, getTailwindStyle } from '@irdashies/utils/colors';
 import { validateImageDataUrl } from '@irdashies/utils/imageDataUrl';
 import { shouldShowTrack } from '@irdashies/domain/track/tracks/brokenTracks';
@@ -23,12 +27,12 @@ import {
   useProgressAnimation,
 } from './useProgressAnimation';
 
-const EMPTY_PIT_STATE: readonly boolean[] = [];
 import type { SectorColor } from '@irdashies/context';
-import type { Sector } from '@irdashies/types';
 import { useTrackStateSnapshot, useCarIdxOffTrack } from '@irdashies/context';
 
-export interface DriverIdentity {
+const EMPTY_PIT_STATE: readonly boolean[] = [];
+
+interface DriverIdentity {
   driver: Driver;
   isPlayer: boolean;
   classPosition?: number;
@@ -38,12 +42,7 @@ export interface TrackProps {
   trackId: number;
   drivers: TrackDriver[];
   driverIdentities?: DriverIdentity[];
-  turnLabels?: {
-    enabled: boolean;
-    labelType: 'names' | 'numbers' | 'both';
-    highContrast: boolean;
-    labelFontSize: number;
-  };
+  turnLabels?: TrackMapConfig['turnLabels'];
   showCarNumbers?: boolean;
   displayMode?: 'carNumber' | 'sessionPosition' | 'livePosition';
   invertTrackColors?: boolean;
@@ -66,53 +65,44 @@ export interface TrackProps {
   maxFps?: number;
 }
 
-export interface TrackDriver {
-  driver: Driver;
+export interface TrackDriver extends DriverIdentity {
   progress: number;
-  isPlayer: boolean;
-  classPosition?: number;
-}
-
-export interface TrackDrawing {
-  active: {
-    inside: string;
-    outside: string;
-    trackPathPoints?: { x: number; y: number }[];
-    totalLength?: number;
-  };
-  startFinish: {
-    line?: string;
-    arrow?: string;
-    point?: { x?: number; y?: number; length?: number } | null;
-    direction?: 'clockwise' | 'anticlockwise' | null;
-  };
-  turns?: {
-    x?: number;
-    y?: number;
-    content?: string;
-  }[];
-}
-
-export interface TurnLabels {
-  enabled: boolean;
-  labelType: 'names' | 'numbers' | 'both';
-  highContrast: boolean;
-  labelFontSize: number;
 }
 
 const TRACK_DRAWING_WIDTH = 1920;
 const TRACK_DRAWING_HEIGHT = 1080;
+const DEFAULT_TURN_LABELS: TrackMapConfig['turnLabels'] = {
+  enabled: false,
+  labelType: 'both',
+  highContrast: true,
+  labelFontSize: 100,
+};
 
-export const TrackCanvas = ({
+/** Mount canvas effects only once the requested drawing is available. */
+export const TrackCanvas = (props: TrackProps) => {
+  const turnLabels = props.turnLabels ?? DEFAULT_TURN_LABELS;
+  const drawnTrackWidth = props.isMinimalTrack
+    ? (props.trackLineWidth ?? 20)
+    : Math.max(props.trackLineWidth ?? 20, props.trackOutlineWidth ?? 40);
+  const drawing = useSessionTrackDrawing(
+    props.trackId,
+    turnLabels.enabled
+      ? {
+          fontScale: turnLabels.labelFontSize / 100,
+          trackWidth: drawnTrackWidth,
+        }
+      : undefined
+  );
+  return drawing ? (
+    <LoadedTrackCanvas key={props.trackId} {...props} trackDrawing={drawing} />
+  ) : null;
+};
+
+const LoadedTrackCanvas = ({
   trackId,
   drivers,
   driverIdentities,
-  turnLabels = {
-    enabled: false,
-    labelType: 'both',
-    highContrast: true,
-    labelFontSize: 100,
-  },
+  turnLabels = DEFAULT_TURN_LABELS,
   showCarNumbers = true,
   displayMode = 'carNumber',
   invertTrackColors = false,
@@ -132,14 +122,17 @@ export const TrackCanvas = ({
   playerIconDataUrl: rawPlayerIconDataUrl = null,
   driverLivePositions = {},
   maxFps,
-}: TrackProps) => {
+  trackDrawing,
+}: TrackProps & { trackDrawing: TrackDrawing }) => {
   const playerIconDataUrl = useMemo(
     () => validateImageDataUrl(rawPlayerIconDataUrl),
     [rawPlayerIconDataUrl]
   );
   const widgetScale = useWidgetScale();
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const canvasInvalidatedRef = useRef(false);
   const cacheCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  useCanvasCleanup(canvasRef, cacheCanvasRef);
   const debounceResizeRef = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined
   );
@@ -147,7 +140,6 @@ export const TrackCanvas = ({
   const playerIconElRef = useRef<HTMLImageElement>(null);
   const playerPitBadgeRef = useRef<HTMLDivElement>(null);
 
-  const trackDrawing = (tracks as unknown as TrackDrawing[])[trackId];
   const shouldShow = shouldShowTrack(trackId, trackDrawing);
 
   const driversOffTrack = useCarIdxOffTrack();
@@ -251,6 +243,7 @@ export const TrackCanvas = ({
       const { clientWidth: width, clientHeight: height } = canvas;
 
       // Set the actual canvas size in memory (scaled up for high-DPI)
+      canvasInvalidatedRef.current = true;
       canvas.width = width * dpr;
       canvas.height = height * dpr;
 
@@ -264,7 +257,6 @@ export const TrackCanvas = ({
       setCanvasSize({ width, height });
     };
 
-    // Initial resize
     resize();
 
     // Use ResizeObserver to watch the canvas container
@@ -301,7 +293,11 @@ export const TrackCanvas = ({
       if (debounceResizeRef.current) {
         clearTimeout(debounceResizeRef.current);
       }
-      cacheCanvasRef.current = null;
+      if (cacheCanvasRef.current) {
+        cacheCanvasRef.current.width = 0;
+        cacheCanvasRef.current.height = 0;
+        cacheCanvasRef.current = null;
+      }
     };
   }, [trackId, widgetScale]);
 
@@ -379,6 +375,8 @@ export const TrackCanvas = ({
 
     cacheCtx.restore();
 
+    // The static blit clears cars too; restore the dynamic layer this commit.
+    canvasInvalidatedRef.current = true;
     // Blit to main canvas so static-only changes are visible immediately
     const ctx = canvas.getContext('2d');
     if (ctx) {
@@ -412,107 +410,116 @@ export const TrackCanvas = ({
   ]);
 
   // Dynamic layer — interpolates and paints imperatively between 25 Hz snapshots.
-  useProgressAnimation(drivers, (progressValues, count) => {
-    const canvas = canvasRef.current;
-    const ctx = canvas?.getContext('2d');
-    if (!canvas || !ctx || !cacheCanvasRef.current) return;
-    if (canvasSize.width === 0 || canvasSize.height === 0) return;
-    if (!trackPathPoints || !totalLength || sfIntersectionLength === undefined)
-      return;
+  useProgressAnimation(
+    drivers,
+    (progressValues, count) => {
+      const canvas = canvasRef.current;
+      const ctx = canvas?.getContext('2d');
+      if (!canvas || !ctx || !cacheCanvasRef.current) return;
+      if (canvasSize.width === 0 || canvasSize.height === 0) return;
+      if (
+        !trackPathPoints ||
+        !totalLength ||
+        sfIntersectionLength === undefined
+      )
+        return;
 
-    for (const entry of positionedDrivers) {
-      if (entry.interpolationIndex >= count) continue;
-      const progress = progressValues[entry.interpolationIndex];
-      entry.progress = progress;
-      progressToTrackPoint(
-        progress,
-        trackPathPoints,
-        totalLength,
-        sfIntersectionLength,
-        sfDirection,
-        entry.position
+      for (const entry of positionedDrivers) {
+        if (entry.interpolationIndex >= count) continue;
+        const progress = progressValues[entry.interpolationIndex];
+        entry.progress = progress;
+        progressToTrackPoint(
+          progress,
+          trackPathPoints,
+          totalLength,
+          sfIntersectionLength,
+          sfDirection,
+          entry.position
+        );
+      }
+
+      // Blit static cache (identity transform to avoid double DPR scaling)
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(cacheCanvasRef.current, 0, 0);
+      ctx.restore();
+
+      const maxCircleSize = Math.max(driverCircleSize, playerCircleSize);
+      const scaleX =
+        canvasSize.width / (TRACK_DRAWING_WIDTH + 2 * maxCircleSize);
+      const scaleY =
+        canvasSize.height / (TRACK_DRAWING_HEIGHT + 2 * maxCircleSize);
+      const scale = Math.min(scaleX, scaleY);
+      const offsetX = (canvasSize.width - TRACK_DRAWING_WIDTH * scale) / 2;
+      const offsetY = (canvasSize.height - TRACK_DRAWING_HEIGHT * scale) / 2;
+
+      setupCanvasContext(ctx, scale, offsetX, offsetY, isMinimalCar);
+      const hasIconOverlay = !!playerIconDataUrl;
+      drawDrivers(
+        ctx,
+        positionedDrivers,
+        driverColors,
+        invertLeaderColor,
+        driversOffTrack,
+        driverCircleSize,
+        playerCircleSize,
+        trackmapFontSize,
+        showCarNumbers,
+        displayMode,
+        driverLivePositions,
+        carIdxIsOnPitRoad,
+        hasIconOverlay
       );
-    }
+      ctx.restore();
 
-    // Blit static cache (identity transform to avoid double DPR scaling)
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(cacheCanvasRef.current, 0, 0);
-    ctx.restore();
-
-    // Draw drivers
-    const maxCircleSize = Math.max(driverCircleSize, playerCircleSize);
-    const scaleX = canvasSize.width / (TRACK_DRAWING_WIDTH + 2 * maxCircleSize);
-    const scaleY =
-      canvasSize.height / (TRACK_DRAWING_HEIGHT + 2 * maxCircleSize);
-    const scale = Math.min(scaleX, scaleY);
-    const offsetX = (canvasSize.width - TRACK_DRAWING_WIDTH * scale) / 2;
-    const offsetY = (canvasSize.height - TRACK_DRAWING_HEIGHT * scale) / 2;
-
-    setupCanvasContext(ctx, scale, offsetX, offsetY, isMinimalCar);
-    const hasIconOverlay = !!playerIconDataUrl;
-    drawDrivers(
-      ctx,
-      positionedDrivers,
-      driverColors,
-      invertLeaderColor,
-      driversOffTrack,
-      driverCircleSize,
-      playerCircleSize,
-      trackmapFontSize,
-      showCarNumbers,
-      displayMode,
-      driverLivePositions,
-      carIdxIsOnPitRoad,
-      hasIconOverlay
-    );
-    ctx.restore();
-
-    // Position the icon overlay imperatively — mutating transform/dimensions
-    // directly avoids a React render on every position tick.
-    const iconEl = playerIconElRef.current;
-    const pitEl = playerPitBadgeRef.current;
-    if (!hasIconOverlay) {
-      if (iconEl) iconEl.style.display = 'none';
-      if (pitEl) pitEl.style.display = 'none';
-      return;
-    }
-    let playerEntry: PositionedTrackDriver | undefined;
-    for (const entry of positionedDrivers) {
-      if (entry.isPlayer) {
-        playerEntry = entry;
-        break;
+      // Position the icon overlay imperatively — mutating transform/dimensions
+      // directly avoids a React render on every position tick.
+      const iconEl = playerIconElRef.current;
+      const pitEl = playerPitBadgeRef.current;
+      if (!hasIconOverlay) {
+        if (iconEl) iconEl.style.display = 'none';
+        if (pitEl) pitEl.style.display = 'none';
+        return;
       }
-    }
-    if (!playerEntry) {
-      if (iconEl) iconEl.style.display = 'none';
-      if (pitEl) pitEl.style.display = 'none';
-      return;
-    }
-    const radius = playerCircleSize * scale;
-    const screenX = playerEntry.position.x * scale + offsetX - radius;
-    const screenY = playerEntry.position.y * scale + offsetY - radius;
-    const size = radius * 2;
-    if (iconEl) {
-      iconEl.style.transform = `translate(${screenX}px, ${screenY}px)`;
-      iconEl.style.width = `${size}px`;
-      iconEl.style.height = `${size}px`;
-      iconEl.style.display = '';
-    }
-    const onPitRoad = !!carIdxIsOnPitRoad?.[playerEntry.driver.CarIdx];
-    if (pitEl) {
-      if (onPitRoad) {
-        pitEl.style.transform = `translate(${screenX}px, ${screenY}px)`;
-        pitEl.style.width = `${size}px`;
-        pitEl.style.height = `${size}px`;
-        pitEl.style.fontSize = `${size * 0.6}px`;
-        pitEl.style.display = '';
-      } else {
-        pitEl.style.display = 'none';
+      let playerEntry: PositionedTrackDriver | undefined;
+      for (const entry of positionedDrivers) {
+        if (entry.isPlayer) {
+          playerEntry = entry;
+          break;
+        }
       }
-    }
-  }, maxFps);
+      if (!playerEntry) {
+        if (iconEl) iconEl.style.display = 'none';
+        if (pitEl) pitEl.style.display = 'none';
+        return;
+      }
+      const radius = playerCircleSize * scale;
+      const screenX = playerEntry.position.x * scale + offsetX - radius;
+      const screenY = playerEntry.position.y * scale + offsetY - radius;
+      const size = radius * 2;
+      if (iconEl) {
+        iconEl.style.transform = `translate(${screenX}px, ${screenY}px)`;
+        iconEl.style.width = `${size}px`;
+        iconEl.style.height = `${size}px`;
+        iconEl.style.display = '';
+      }
+      const onPitRoad = !!carIdxIsOnPitRoad?.[playerEntry.driver.CarIdx];
+      if (pitEl) {
+        if (onPitRoad) {
+          pitEl.style.transform = `translate(${screenX}px, ${screenY}px)`;
+          pitEl.style.width = `${size}px`;
+          pitEl.style.height = `${size}px`;
+          pitEl.style.fontSize = `${size * 0.6}px`;
+          pitEl.style.display = '';
+        } else {
+          pitEl.style.display = 'none';
+        }
+      }
+    },
+    maxFps,
+    canvasInvalidatedRef
+  );
 
   const renderIconOverlay = () =>
     playerIconDataUrl ? (

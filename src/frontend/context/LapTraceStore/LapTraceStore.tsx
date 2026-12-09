@@ -1,9 +1,15 @@
-import { create } from 'zustand';
+import {
+  importedLapSlots,
+  type ImportedLapSource,
+} from '@irdashies/utils/lapTrace/importedLapSlots';
+import { create, type StoreApi } from 'zustand';
 import type {
+  LapInvalidReason,
   LapTraceBridge,
   LapTraceRecord,
   LapTraceSampleSnapshot,
   LapTraceSource,
+  SessionBestLapSnapshot,
   LapTraceView,
 } from '@irdashies/types';
 import { LAP_TRACE_SCHEMA_VERSION } from '@irdashies/types';
@@ -12,26 +18,25 @@ import {
   SampleBuffer,
   normalisePct,
   scaleDistances,
-} from '../../domain/lapTrace/lapSamples';
-import { MAX_METERS_BEHIND } from '../../domain/lapTrace/lapTraceWindow';
-import { hydrateLapTrace } from '../../domain/lapTrace/hydrateLapTrace';
+} from '@irdashies/shared/lapTrace/lapSamples';
+import {
+  type LapRecorderOptions,
+  type PendingLap,
+  type RecorderLap,
+  createLapRecorderStep,
+  createRecorderLap,
+  recordLapFrame,
+} from '@irdashies/shared/lapTrace/lapRecorderCore';
+import { MAX_METERS_BEHIND } from '@irdashies/utils/lapTrace/lapTraceWindow';
+import { hydrateLapTrace } from '@irdashies/utils/lapTrace/hydrateLapTrace';
 import {
   type PedalEventTracker,
   createPedalEventTracker,
   pedalEventTrackerPush,
   resetPedalEventTracker,
-} from '../../domain/lapTrace/pedalEvents';
-import {
-  IBT_IMPORT_CAR_PATH,
-  IBT_IMPORT_TRACK_ID,
-} from '../../domain/lapTrace/ibtLapImport';
-import {
-  GARAGE61_IMPORT_CAR_PATH,
-  GARAGE61_IMPORT_TRACK_ID,
-  parseGarage61Csv,
-} from '../../domain/lapTrace/garage61CsvImport';
-import { ibtSamplesToLapTrace } from '../../domain/lapTrace/ibtLapImport';
-import { detectPositionJump } from '../../domain/lapTrace/positionJump';
+} from '@irdashies/utils/lapTrace/pedalEvents';
+import { parseGarage61Csv } from '@irdashies/utils/lapTrace/garage61CsvImport';
+import { ibtSamplesToLapTrace } from '@irdashies/utils/lapTrace/ibtLapImport';
 
 declare global {
   interface Window {
@@ -43,8 +48,9 @@ declare global {
  * Records the player's inputs sample by sample and holds the saved reference
  * lap the widget plots against.
  *
- * MEMORY CAP (R3.2): exactly two laps are ever resident — the one being driven
- * and the reference. The active lap's SampleBuffer grows by doubling up to
+ * MEMORY CAP (R3.2): at most three laps are ever resident — the one being
+ * driven, the reference and, with the session-best source, the next reference
+ * waiting to be swapped in. The active lap's SampleBuffer grows by doubling up to
  * MAX_LAP_SAMPLES during the first lap on a track and is then reset in place
  * at every lap boundary, so a session of any length allocates no more than its
  * first lap did. The only per-lap allocation happens when a lap is promoted to
@@ -52,19 +58,19 @@ declare global {
  * buffer can keep being reused.
  */
 
-const SOURCE_LABELS: Record<LapTraceSource, string> = {
-  best: 'Personal Best',
-  manual: 'Imported Lap',
-  garage61: 'Garage 61',
-};
+export const SESSION_BEST_WAITING_MESSAGE =
+  'Waiting for a clean lap by a driver in your car';
 
-/** Shown when 'garage61' is selected but nothing has been imported yet. */
-export const GARAGE61_NOT_IMPORTED_MESSAGE =
-  'Import a Garage 61 lap in Settings to use this';
+export const SESSION_BEST_NEEDS_APP_MESSAGE =
+  'The session best is only shown in the desktop overlay';
 
-/** Shown when '.ibt' (manual) is selected but nothing has been imported. */
-export const IBT_NOT_IMPORTED_MESSAGE =
-  'Import an .ibt lap in Settings to use this';
+export const SESSION_BEST_NOTICE_MS = 4000;
+
+export interface SessionBestNotice {
+  driverName: string;
+  lapTimeSec: number;
+  serial: number;
+}
 
 /**
  * Shown in a renderer with no lap-trace bridge behind it — the OBS/browser
@@ -88,18 +94,6 @@ const unwrapIpcError = (error: unknown, fallback: string): string => {
   return (unwrapped?.[1] ?? error.message).trim() || fallback;
 };
 
-/** Lap-complete detection window, matching ReferenceLapStore. */
-const LAP_END_PCT = 0.95;
-const LAP_START_PCT = 0.05;
-
-/**
- * How far the car travels between `set({ activeLap })` notifications. The
- * plot reads the buffer directly from its frame loop and needs none; this is
- * for React consumers (recording progress, the corner panel), which must not
- * re-render at telemetry rate.
- */
-const NOTIFY_INTERVAL_M = 5;
-
 /**
  * How much of a finished lap is carried past the start/finish line for the
  * plot to draw behind the car. The widest window the settings allow, so the
@@ -114,88 +108,13 @@ const GHOST_CARRYOVER_M = MAX_METERS_BEHIND;
  */
 const CARRY_OVER_CAPACITY = 1024;
 
-export interface ActiveLap {
-  /** Every accepted frame of this lap, in order. */
-  samples: SampleBuffer;
-  /**
-   * The tail of the lap before this one, carried across the start/finish line
-   * so the plot can draw the driver's own trace behind the car just after a
-   * crossing. Empty on the first lap of a session, and after anything that
-   * breaks the line's continuity (a reset to the pits, a tow, a replay
-   * scrub) — the road behind the line was not driven into it in those cases.
-   */
+export interface ActiveLap extends RecorderLap {
   carryOver: SampleBuffer;
   /** Pedal application points, kept in step with `samples`. */
   events: PedalEventTracker;
-
-  startTime: number;
-  /** SessionTime of the lap's first sample; `samples.timeSec` is relative to it. */
-  firstSampleTime: number;
-  lastTrackedPct: number;
-  /**
-   * SessionTime of the last frame recorded, or -1 before the first. Paired
-   * with `lastTrackedPct` to tell driving from a teleport: a move is only a
-   * jump relative to the time it had to happen in.
-   */
-  lastTrackedTime: number;
-  isCleanLap: boolean;
-  /**
-   * PlayerCarMyIncidentCount as it stood when this lap began. Compared against
-   * the live count every frame — a rise means this lap picked up an incident
-   * (off track, contact, etc.) and can never be promoted, however fast.
-   */
-  incidentCountAtStart: number;
-  /**
-   * LapLastLapTime and LapCompleted as they stood on the previous frame.
-   * Frame memory, not lap state: they are deliberately left alone by
-   * `resetActiveLap`, because a crossing needs to know what the official time
-   * was showing *before* that frame. iRacing can publish the finished lap's
-   * time in the very frame the line is crossed, and taking the crossing
-   * frame's value as the baseline would make the lap wait for a change that
-   * only the next lap's time can supply.
-   */
-  prevLastLapTime: number;
-  prevLapCompleted: number;
-  /**
-   * Running speed range for this lap. Tracked incrementally so the plot has a
-   * stable vertical scale before any reference lap exists, without rescanning
-   * every sample each frame.
-   */
-  speedMinMs: number;
-  speedMaxMs: number;
-
-  /** Distance at the last subscriber notification. */
-  lastNotifiedM: number;
-  /**
-   * Bumps on every lap reset, so a frame loop holding the (reused) buffer can
-   * tell "new lap" from "more samples of the same lap".
-   */
-  lapSerial: number;
 }
 
-interface PendingBest {
-  /** Samples already copied out of the active lap; lapTimeSec is a placeholder
-   *  until the official LapLastLapTime arrives. */
-  record: LapTraceRecord;
-  /** LapLastLapTime as seen at the crossing — still the *previous* lap's time.
-   *  The official time for this lap is the next value that differs from it. */
-  lastLapTimeAtBoundary: number;
-  /**
-   * PlayerCarMyIncidentCount as seen at the crossing. An incident picked up in
-   * the last instants before the line can be reported a tick or two late —
-   * after this lap was already snapshotted as clean and the next one started
-   * — so finalisation re-checks the count against this baseline rather than
-   * trusting isCleanLap alone.
-   */
-  incidentCountAtBoundary: number;
-  /**
-   * LapCompleted as seen at the crossing, which is this lap's identity. The
-   * counter can lag the line by a tick, so the lap that just finished is
-   * either this number or one more; anything beyond that means a further lap
-   * has completed and LapLastLapTime no longer describes the pending one.
-   */
-  lapCompletedAtBoundary: number;
-}
+type PendingBest = PendingLap<LapTraceRecord>;
 
 export interface LapTraceState {
   trackId: number | null;
@@ -206,6 +125,11 @@ export interface LapTraceState {
   activeLap: ActiveLap | null;
   referenceLap: LapTraceView | null;
   referenceError: string | null;
+  demoReference: {
+    lap: LapTraceView;
+    previousTrackLengthM: number | null;
+    previousReferenceError: string | null;
+  } | null;
   /**
    * Which source the displayed reference came from. Promotion only swaps the
    * reference when this is 'best' — a driver comparing against an imported lap
@@ -232,6 +156,16 @@ export interface LapTraceState {
    * telemetry precision rather than the coarse sessionTime delta. Not rendered.
    */
   pendingBest: PendingBest | null;
+
+  pendingReference: LapTraceView | null;
+  sessionBestNotice: SessionBestNotice | null;
+
+  receiveSessionBest: (
+    bridge: LapTraceBridge | undefined,
+    best: SessionBestLapSnapshot['best'],
+    announce: boolean,
+    ownLap?: boolean
+  ) => Promise<void>;
 
   /**
    * Bootstrap for a track/car combination. Allocates the active lap and loads
@@ -308,7 +242,7 @@ export interface LapTraceState {
    */
   discardImportedLap: (
     bridge: LapTraceBridge,
-    kind: 'garage61' | 'manual'
+    kind: ImportedLapSource
   ) => Promise<void>;
 
   /**
@@ -319,65 +253,20 @@ export interface LapTraceState {
    */
   clearBestLap: (bridge: LapTraceBridge | undefined) => Promise<void>;
 
+  showDemoReference: (record: LapTraceRecord) => void;
+  hideDemoReference: () => void;
+
   reset: () => void;
 }
 
 function createActiveLap(): ActiveLap {
   return {
-    samples: new SampleBuffer(),
+    ...createRecorderLap(null),
     // Only ever holds GHOST_CARRYOVER_M of track, so it starts far smaller
     // than a lap buffer and grows only if a lap ends at a crawl.
     carryOver: new SampleBuffer(CARRY_OVER_CAPACITY),
     events: createPedalEventTracker(),
-    startTime: -1,
-    firstSampleTime: -1,
-    lastTrackedPct: -1,
-    lastTrackedTime: -1,
-    isCleanLap: false,
-    incidentCountAtStart: 0,
-    prevLastLapTime: -1,
-    prevLapCompleted: -1,
-    speedMinMs: Number.POSITIVE_INFINITY,
-    speedMaxMs: Number.NEGATIVE_INFINITY,
-    lastNotifiedM: Number.NEGATIVE_INFINITY,
-    lapSerial: 0,
   };
-}
-
-/**
- * Rewind the active lap in place, ready for the next lap. No allocation.
- *
- * `carryTail` says whether the lap being rewound ran into the start/finish
- * line. At a genuine crossing its last stretch is the road immediately behind
- * the new lap's start, and is kept so the plot can draw it; anywhere else
- * (a session starting mid-lap, a reset, a tow) it is not, and the carry-over
- * is dropped rather than drawn somewhere the car never went.
- */
-function resetActiveLap(
-  lap: ActiveLap,
-  startTime: number,
-  startPct: number,
-  isClean: boolean,
-  incidentCountAtStart: number,
-  carryTail = false
-): void {
-  if (carryTail) lap.samples.copyTailInto(lap.carryOver, GHOST_CARRYOVER_M);
-  else lap.carryOver.reset();
-  lap.samples.reset();
-  resetPedalEventTracker(lap.events);
-  lap.startTime = startTime;
-  lap.firstSampleTime = -1;
-  lap.lastTrackedPct = startPct;
-  // Not `startTime`: an un-timeable lap carries MAX_SAFE_INTEGER, and seeding
-  // the jump detector's clock with it would read the next frame as time going
-  // backwards. Every caller sets it from the live SessionTime instead.
-  lap.lastTrackedTime = -1;
-  lap.isCleanLap = isClean;
-  lap.incidentCountAtStart = incidentCountAtStart;
-  lap.speedMinMs = Number.POSITIVE_INFINITY;
-  lap.speedMaxMs = Number.NEGATIVE_INFINITY;
-  lap.lastNotifiedM = Number.NEGATIVE_INFINITY;
-  lap.lapSerial += 1;
 }
 
 /** Copy the active lap's samples out so its buffer can keep being reused. */
@@ -390,7 +279,7 @@ function snapshotActiveLap(
     schemaVersion: LAP_TRACE_SCHEMA_VERSION,
     source: {
       kind: 'best',
-      label: SOURCE_LABELS.best,
+      label: 'Personal Best',
       importedAt: Date.now(),
     },
     trackId: state.trackId ?? -1,
@@ -454,6 +343,30 @@ function adaptStoredRecord(
   return record;
 }
 
+const recorderOptions: LapRecorderOptions<LapTraceRecord, ActiveLap> = {
+  carryOverM: GHOST_CARRYOVER_M,
+  capture: (lap) => snapshotActiveLap(lap, useLapTraceStore.getState(), -1),
+  onLapReset: (lap) => resetPedalEventTracker(lap.events),
+  onSampleStored: (lap, distanceM, throttle, brake) =>
+    pedalEventTrackerPush(lap.events, distanceM, throttle, brake),
+};
+
+const step = createLapRecorderStep<LapTraceRecord>();
+
+async function loadSessionBest(
+  bridge: LapTraceBridge,
+  state: () => LapTraceState
+): Promise<LapTraceView | null> {
+  const record = await bridge.getSessionBestLap();
+  if (!record) return null;
+  const current = state();
+  if (current.trackId !== null && record.trackId !== current.trackId) {
+    return null;
+  }
+  const adapted = adaptStoredRecord(record, current);
+  return adapted ? hydrateLapTrace(adapted) : null;
+}
+
 /*
  * Both `initialize` and `setReferenceFromSource` read from disk across an
  * await, and either can be called again (a track change, a flick through the
@@ -466,6 +379,109 @@ function adaptStoredRecord(
  */
 let sessionGeneration = 0;
 let referenceGeneration = 0;
+let noticeSerial = 0;
+let playerOnTrack = false;
+let playerSessionTime = Number.NEGATIVE_INFINITY;
+const SESSION_BEST_SWAP_WINDOW_SEC = 1;
+let sessionLoadInFlight = false;
+let queuedSessionBest: Parameters<LapTraceState['receiveSessionBest']> | null =
+  null;
+const takeQueuedSessionBest = () => {
+  const queued = queuedSessionBest;
+  queuedSessionBest = null;
+  return queued;
+};
+
+function createLapImportActions(
+  set: StoreApi<LapTraceState>['setState'],
+  get: StoreApi<LapTraceState>['getState']
+): Pick<LapTraceState, 'importGarage61Lap' | 'importIbtLap'> {
+  const saveImportedLap = async (
+    bridge: LapTraceBridge,
+    kind: ImportedLapSource,
+    record: LapTraceRecord
+  ) => {
+    try {
+      await bridge.saveLapTrace(record.trackId, record.carPath, kind, record);
+    } catch (error) {
+      logger.error(`[LapTrace] Failed to save imported ${kind} lap`, error);
+      await get().discardImportedLap(bridge, kind);
+      return {
+        ok: false as const,
+        error: unwrapIpcError(error, 'Could not save the imported lap'),
+      };
+    }
+    const state = get();
+    if (state.referenceSource === kind) {
+      const adapted = adaptStoredRecord(record, state) ?? record;
+      referenceGeneration++;
+      set({ referenceLap: hydrateLapTrace(adapted), referenceError: null });
+    }
+    bridge.notifyReferenceUpdated?.();
+    const { label, driver, car, track } = record.source;
+    return {
+      ok: true as const,
+      label,
+      lapTimeSec: record.lapTimeSec,
+      driver,
+      car,
+      track,
+    };
+  };
+
+  return {
+    importGarage61Lap: async (bridge) => {
+      const fail = async (error: string) => {
+        await get().discardImportedLap(bridge, 'garage61');
+        return { ok: false as const, error };
+      };
+
+      let picked;
+      try {
+        picked = await bridge.pickGarage61Csv();
+      } catch (e) {
+        logger.warn('[LapTrace] Garage 61 file picker failed', e);
+        return fail(unwrapIpcError(e, 'Could not open the file picker'));
+      }
+      if (!picked) return { ok: 'cancelled' };
+
+      const result = parseGarage61Csv(picked.csvText, picked.fileName);
+      if (!result.ok) {
+        logger.warn(`[LapTrace] Garage 61 CSV parse failed: ${result.message}`);
+        return fail(result.message);
+      }
+
+      return saveImportedLap(bridge, 'garage61', result.record);
+    },
+
+    importIbtLap: async (bridge) => {
+      const fail = async (error: string) => {
+        await get().discardImportedLap(bridge, 'manual');
+        return { ok: false as const, error };
+      };
+
+      let result;
+      try {
+        result = await bridge.pickAndParseIbtLap();
+      } catch (e) {
+        logger.warn('[LapTrace] .ibt import failed', e);
+        return fail(unwrapIpcError(e, 'Could not import the .ibt file'));
+      }
+      if (!result) return { ok: 'cancelled' };
+
+      let record: LapTraceRecord;
+      try {
+        record = ibtSamplesToLapTrace(result);
+      } catch (e) {
+        logger.warn('[LapTrace] Failed to build lap from .ibt samples', e);
+        return fail(unwrapIpcError(e, 'The .ibt lap could not be processed'));
+      }
+
+      const saved = await saveImportedLap(bridge, 'manual', record);
+      return saved.ok ? { ...saved, fileName: result.fileName } : saved;
+    },
+  };
+}
 
 export const useLapTraceStore = create<LapTraceState>((set, get) => ({
   trackId: null,
@@ -476,10 +492,13 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
   activeLap: null,
   referenceLap: null,
   referenceError: null,
+  demoReference: null,
   referenceSource: 'best',
   bestLapTimeSec: Number.POSITIVE_INFINITY,
   bestLapLoaded: false,
   pendingBest: null,
+  pendingReference: null,
+  sessionBestNotice: null,
 
   initialize: async (
     bridge,
@@ -508,6 +527,8 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       bestLapTimeSec: Number.POSITIVE_INFINITY,
       bestLapLoaded: false,
       pendingBest: null,
+      pendingReference: null,
+      sessionBestNotice: null,
     });
 
     // Seed the promotion threshold from the stored best, independently of
@@ -538,233 +559,182 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
   },
 
   collectPlayerFrame: (bridge, sample) => {
+    playerOnTrack = sample.isOnTrack;
+    playerSessionTime = sample.sessionTime;
     const state = get();
     const lap = state.activeLap;
     if (!lap || !(state.trackLengthM > 0)) return;
 
-    const {
-      lapDistPct,
-      sessionTime,
-      throttle,
-      brake,
-      speed,
-      gear,
-      brakeAbsActive,
-      onPitRoad,
-      isOnTrack,
-      lastLapTime,
-      lapCompleted,
-      incidentCount,
-    } = sample;
-    if (lapDistPct < 0 || sessionTime < 0) return;
-
-    const pct = normalisePct(lapDistPct);
-
-    if (lap.lastTrackedPct < 0) {
-      // First frame after initialize: only start timing the lap if we happen
-      // to be at the line, otherwise this is a partial lap we cannot time.
-      const atLine = pct < LAP_START_PCT;
-      resetActiveLap(
-        lap,
-        atLine ? sessionTime : Number.MAX_SAFE_INTEGER,
-        pct,
-        atLine && isOnTrack && !onPitRoad,
-        incidentCount
-      );
-    } else if (
-      detectPositionJump(
-        lap.lastTrackedPct * state.trackLengthM,
-        pct * state.trackLengthM,
-        lap.lastTrackedTime,
-        sessionTime,
-        state.trackLengthM
-      ) !== 'none'
-    ) {
-      // An Active Reset (or a tow, or a replay scrub): the car did not drive
-      // here. Everything recorded so far belongs to a lap that no longer
-      // exists, and the buffer's tail now sits ahead of the car, so nothing
-      // driven from here would be stored until the old furthest distance was
-      // passed again. Rewind and resynchronise at the new position — this
-      // frame becomes the restarted lap's first sample, as at a crossing.
-      //
-      // MAX_SAFE_INTEGER marks the restarted lap un-timeable and it starts
-      // dirty, so this partial can never be promoted however fast it is; the
-      // next genuine start/finish crossing begins a normal lap again. The
-      // crossing test in the branch below is deliberately not reached on this
-      // frame — a reset point just past the line would otherwise snapshot a
-      // lap whose last stretch was never driven.
-      //
-      // pendingBest is left alone: it is an already-completed lap whose
-      // official LapLastLapTime lands a few ticks after the line, long before
-      // any realistic reset.
-      resetActiveLap(lap, Number.MAX_SAFE_INTEGER, pct, false, incidentCount);
-      logger.info(
-        `[LapTrace] Position jump to ${(pct * 100).toFixed(1)}% — restarting the lap in progress`
-      );
-    } else {
-      // Whether this frame is itself a start/finish crossing. Computed before
-      // the finalisation below rather than inside the block that acts on it,
-      // because an unresolved pending lap has to be let go *before* this
-      // frame's LapLastLapTime is considered: from this crossing on, that
-      // value describes the lap which has just finished, not the one waiting.
-      const isCrossing =
-        lap.lastTrackedPct > LAP_END_PCT && pct < LAP_START_PCT;
-
-      // Finalise a lap captured at the previous crossing once its official
-      // LapLastLapTime has arrived. That value lags the line by a few ticks,
-      // so the fresh time is the first one that differs from what was showing
-      // when the lap crossed. Telemetry-only: a lap whose time never differs
-      // is left pending and dropped at the next crossing rather than
-      // mis-timed.
-      const pending = state.pendingBest;
-      // A pending lap survives only until the next lap finishes. Its own time
-      // never arrived — if LapLastLapTime had not moved by now it is not going
-      // to — and the next value to appear belongs to the lap crossing now.
-      // Losing a lap costs the driver one recording; timing it from another
-      // lap would store the wrong trace under a time it never set.
-      if (
-        pending &&
-        (isCrossing || lapCompleted > pending.lapCompletedAtBoundary + 1)
-      ) {
-        set({ pendingBest: null });
-      } else if (
-        pending &&
-        lastLapTime > 0 &&
-        lastLapTime !== pending.lastLapTimeAtBoundary
-      ) {
-        // An incident right at the line can be reported a tick or two late —
-        // after the lap was already snapshotted as clean and the next one
-        // started — so this is re-checked here rather than trusting the
-        // snapshot's isCleanLap alone.
-        const invalidatedLate = incidentCount > pending.incidentCountAtBoundary;
-        if (
-          !invalidatedLate &&
-          state.bestLapLoaded &&
-          lastLapTime < state.bestLapTimeSec
-        ) {
-          const record = pending.record;
-          record.lapTimeSec = lastLapTime;
-          // The new best is saved, but only becomes the displayed reference
-          // when the driver is comparing against their best — swapping it in
-          // under an imported Garage 61 lap would replace their chosen target
-          // silently.
-          const isShowingBest = state.referenceSource === 'best';
-          set({
-            bestLapTimeSec: lastLapTime,
-            pendingBest: null,
-            ...(isShowingBest
-              ? { referenceLap: hydrateLapTrace(record), referenceError: null }
-              : {}),
-          });
-          bridge
-            ?.saveLapTrace(record.trackId, record.carPath, 'best', record)
-            .catch((e: Error) =>
-              logger.error('[LapTrace] Failed to save best lap', e)
-            );
-          logger.info(
-            `[LapTrace] New best lap recorded (${lastLapTime.toFixed(3)}s, lap ${lapCompleted})`
-          );
-        } else {
-          set({ pendingBest: null });
-        }
-      }
-
-      if (isCrossing) {
-        // A clean lap just crossed the line: capture it now (its samples are
-        // copied out immediately) and wait for its official LapLastLapTime.
-        // The placeholder time is patched in on finalise. Any still-unresolved
-        // pending lap was already dropped above, before this frame's time was
-        // looked at.
-        // The cleanliness check that compares the live incident count against
-        // the lap's baseline runs below this block, so an incident registered
-        // on the crossing frame itself is not in `isCleanLap` yet — and the
-        // reset a few lines down moves the baseline on to this frame's count,
-        // putting it out of reach. Compare it here, against the baseline of
-        // the lap that is finishing.
-        const finishedClean =
-          lap.isCleanLap && incidentCount <= lap.incidentCountAtStart;
-        if (finishedClean) {
-          const record = snapshotActiveLap(lap, state, -1);
-          set({
-            pendingBest: {
-              record,
-              // The previous frame's value, not this one's: iRacing can
-              // publish the finished lap's official time in the same frame
-              // the line is crossed, and a baseline taken from that frame
-              // would hide the very change being waited for.
-              lastLapTimeAtBoundary: lap.prevLastLapTime,
-              incidentCountAtBoundary: incidentCount,
-              lapCompletedAtBoundary: lapCompleted,
-            },
-          });
-        }
-
-        // The crossing frame is the new lap's first sample, and the lap just
-        // finished is the road behind it.
-        resetActiveLap(
-          lap,
-          sessionTime,
-          pct,
-          isOnTrack && !onPitRoad,
-          incidentCount,
-          true
-        );
-      }
-    }
-
-    if (
-      lap.isCleanLap &&
-      (onPitRoad || !isOnTrack || incidentCount > lap.incidentCountAtStart)
-    ) {
-      lap.isCleanLap = false;
-    }
-
-    const distanceM = pct * state.trackLengthM;
-    if (lap.firstSampleTime < 0) lap.firstSampleTime = sessionTime;
-    const pushed = lap.samples.push(
-      distanceM,
-      sessionTime - lap.firstSampleTime,
-      throttle,
-      brake,
-      speed,
-      gear,
-      brakeAbsActive ? 1 : 0
+    const lapSerialBefore = lap.lapSerial;
+    recordLapFrame(
+      lap,
+      state.pendingBest,
+      sample,
+      state.trackLengthM,
+      recorderOptions,
+      step
     );
 
-    if (pushed === 'backward' || pushed === 'full') {
-      // A spin, a reset, or a lap too long to hold — none of them a lap that
-      // can stand as a reference.
-      lap.isCleanLap = false;
-    } else if (pushed !== 'dropped') {
-      // A teleport is stored (the trace shows where the car reappeared) but
-      // continuity is gone: every metre must be driven for the lap to count.
-      if (pushed === 'gap') lap.isCleanLap = false;
-
-      // Feed the tracker the value the buffer stored, not the raw double, so
-      // the live events and deriveEvents() over the saved lap are identical.
-      pedalEventTrackerPush(
-        lap.events,
-        lap.samples.distanceM[lap.samples.length - 1],
-        throttle,
-        brake
+    if (step.positionJumped) {
+      logger.info(
+        `[LapTrace] Position jump to ${(normalisePct(sample.lapDistPct) * 100).toFixed(1)}% — restarting the lap in progress`
       );
-
-      if (speed < lap.speedMinMs) lap.speedMinMs = speed;
-      if (speed > lap.speedMaxMs) lap.speedMaxMs = speed;
-
-      if (distanceM - lap.lastNotifiedM >= NOTIFY_INTERVAL_M) {
-        lap.lastNotifiedM = distanceM;
-        set({ activeLap: lap });
-      }
     }
 
-    lap.lastTrackedPct = pct;
-    lap.lastTrackedTime = sessionTime;
-    lap.prevLastLapTime = lastLapTime;
-    lap.prevLapCompleted = lapCompleted;
+    const finalised = step.finalised;
+    const lastLapTime = step.finalisedLapTimeSec;
+    if (
+      finalised &&
+      state.bestLapLoaded &&
+      lastLapTime < state.bestLapTimeSec
+    ) {
+      const record = finalised.payload;
+      record.lapTimeSec = lastLapTime;
+      // The new best is saved, but only becomes the displayed reference
+      // when the driver is comparing against their best — swapping it in
+      // under an imported Garage 61 lap would replace their chosen target
+      // silently.
+      const isShowingBest = state.referenceSource === 'best';
+      set({
+        bestLapTimeSec: lastLapTime,
+        pendingBest: step.pending,
+        ...(isShowingBest
+          ? { referenceLap: hydrateLapTrace(record), referenceError: null }
+          : {}),
+      });
+      bridge
+        ?.saveLapTrace(record.trackId, record.carPath, 'best', record)
+        .catch((e: Error) =>
+          logger.error('[LapTrace] Failed to save best lap', e)
+        );
+      logger.info(
+        `[LapTrace] New best lap recorded (${lastLapTime.toFixed(3)}s, lap ${sample.lapCompleted})`
+      );
+    } else if (step.pending !== state.pendingBest) {
+      set({ pendingBest: step.pending });
+    }
+
+    if (step.notify) set({ activeLap: lap });
+
+    const pendingReference = state.pendingReference;
+    if (
+      pendingReference &&
+      ((lap.lapSerial !== lapSerialBefore && !step.positionJumped) ||
+        !sample.isOnTrack)
+    ) {
+      set({
+        referenceLap: pendingReference,
+        referenceError: null,
+        pendingReference: null,
+      });
+    }
+  },
+
+  receiveSessionBest: async (bridge, best, announce, ownLap = false) => {
+    if (get().referenceSource !== 'session') {
+      if (sessionLoadInFlight) {
+        queuedSessionBest = [bridge, best, announce, ownLap];
+      }
+      return;
+    }
+    if (!best) {
+      referenceGeneration++;
+      set({
+        referenceLap: null,
+        pendingReference: null,
+        referenceError: SESSION_BEST_WAITING_MESSAGE,
+      });
+      return;
+    }
+    if (!bridge) return;
+
+    const generation = ++referenceGeneration;
+    let lap: LapTraceView | null;
+    try {
+      lap = await loadSessionBest(bridge, get);
+    } catch (e) {
+      logger.warn('[LapTrace] Failed to load the session best', e);
+      return;
+    }
+    if (!lap || generation !== referenceGeneration) return;
+
+    const state = get();
+    const shown = state.pendingReference ?? state.referenceLap;
+    if (
+      shown?.source.kind === 'session' &&
+      shown.lapTimeSec === lap.lapTimeSec &&
+      shown.source.driver === lap.source.driver
+    ) {
+      return;
+    }
+
+    if (announce) {
+      const serial = ++noticeSerial;
+      set({
+        sessionBestNotice: {
+          driverName: best.driverName,
+          lapTimeSec: best.lapTimeSec,
+          serial,
+        },
+      });
+      setTimeout(() => {
+        if (get().sessionBestNotice?.serial === serial) {
+          set({ sessionBestNotice: null });
+        }
+      }, SESSION_BEST_NOTICE_MS);
+    }
+    const lapStart = state.activeLap?.startTime ?? Number.MAX_SAFE_INTEGER;
+    const lapJustStarted =
+      lapStart <= playerSessionTime &&
+      playerSessionTime - lapStart < SESSION_BEST_SWAP_WINDOW_SEC;
+    if (state.referenceLap && playerOnTrack && !ownLap && !lapJustStarted) {
+      set({ pendingReference: lap });
+    } else {
+      set({ referenceLap: lap, referenceError: null, pendingReference: null });
+    }
   },
 
   setReferenceFromSource: async (bridge, kind) => {
+    sessionLoadInFlight = false;
+    queuedSessionBest = null;
+    if (get().pendingReference) set({ pendingReference: null });
+    if (kind !== 'session' && get().sessionBestNotice) {
+      set({ sessionBestNotice: null });
+    }
+    if (kind === 'session') {
+      const generation = ++referenceGeneration;
+      if (!bridge) {
+        set({
+          referenceLap: null,
+          referenceError: SESSION_BEST_NEEDS_APP_MESSAGE,
+          referenceSource: kind,
+        });
+        return;
+      }
+      sessionLoadInFlight = true;
+      try {
+        const lap = await loadSessionBest(bridge, get);
+        if (generation !== referenceGeneration) return;
+        set({
+          referenceLap: lap,
+          referenceError: lap ? null : SESSION_BEST_WAITING_MESSAGE,
+          referenceSource: kind,
+        });
+      } catch (e) {
+        if (generation !== referenceGeneration) return;
+        logger.warn('[LapTrace] Failed to load the session best', e);
+        set({
+          referenceLap: null,
+          referenceError: 'Could not load lap',
+          referenceSource: kind,
+        });
+      }
+      sessionLoadInFlight = false;
+      const queued = takeQueuedSessionBest();
+      if (queued) await get().receiveSessionBest(...queued);
+      return;
+    }
+
     if (!bridge) {
       // The browser source has no way to read a stored lap. For 'best' that is
       // survivable — a lap driven in this view is promoted in memory and drawn
@@ -777,6 +747,13 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
           referenceError: IMPORTED_LAP_NEEDS_APP_MESSAGE,
           referenceSource: kind,
         });
+      } else if (get().referenceSource !== 'best') {
+        referenceGeneration++;
+        set({
+          referenceLap: null,
+          referenceError: null,
+          referenceSource: kind,
+        });
       }
       return;
     }
@@ -787,30 +764,12 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     // session's track/car, so they are reachable even before a session has
     // ever initialized this store. Only 'best' is keyed to what is being
     // driven, because only 'best' was driven here.
-    const isGarage61 = kind === 'garage61';
-    const isIbt = kind === 'manual';
-    const state = get();
-    if (!isGarage61 && !isIbt && (state.trackId === null || !state.carPath)) {
-      return;
-    }
-
-    const lookupTrackId = isGarage61
-      ? GARAGE61_IMPORT_TRACK_ID
-      : isIbt
-        ? IBT_IMPORT_TRACK_ID
-        : state.trackId;
-    const lookupCarPath = isGarage61
-      ? GARAGE61_IMPORT_CAR_PATH
-      : isIbt
-        ? IBT_IMPORT_CAR_PATH
-        : state.carPath;
+    const importedSlot = kind === 'best' ? undefined : importedLapSlots[kind];
+    const { trackId, carPath } = importedSlot ?? get();
+    if (trackId === null || !carPath) return;
 
     try {
-      const stored = await bridge.getLapTrace(
-        lookupTrackId as number,
-        lookupCarPath,
-        kind
-      );
+      const stored = await bridge.getLapTrace(trackId, carPath, kind);
       if (generation !== referenceGeneration) return;
       if (stored) {
         const adapted = adaptStoredRecord(stored, get());
@@ -825,11 +784,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       }
       set({
         referenceLap: null,
-        referenceError: isGarage61
-          ? GARAGE61_NOT_IMPORTED_MESSAGE
-          : kind === 'manual'
-            ? IBT_NOT_IMPORTED_MESSAGE
-            : null,
+        referenceError: importedSlot?.missingMessage ?? null,
         referenceSource: kind,
       });
     } catch (e) {
@@ -837,11 +792,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       logger.warn(`[LapTrace] Failed to load ${kind} reference lap`, e);
       set({
         referenceLap: null,
-        referenceError: isGarage61
-          ? GARAGE61_NOT_IMPORTED_MESSAGE
-          : kind === 'manual'
-            ? IBT_NOT_IMPORTED_MESSAGE
-            : 'Could not load lap',
+        referenceError: importedSlot?.missingMessage ?? 'Could not load lap',
         referenceSource: kind,
       });
     }
@@ -857,10 +808,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
    * to show the "nothing imported" message and the error beside it.
    */
   discardImportedLap: async (bridge, kind) => {
-    const trackId =
-      kind === 'garage61' ? GARAGE61_IMPORT_TRACK_ID : IBT_IMPORT_TRACK_ID;
-    const carPath =
-      kind === 'garage61' ? GARAGE61_IMPORT_CAR_PATH : IBT_IMPORT_CAR_PATH;
+    const { trackId, carPath, missingMessage } = importedLapSlots[kind];
     try {
       await bridge.clearLapTrace(trackId, carPath, kind);
     } catch (e) {
@@ -871,10 +819,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       referenceGeneration++;
       set({
         referenceLap: null,
-        referenceError:
-          kind === 'garage61'
-            ? GARAGE61_NOT_IMPORTED_MESSAGE
-            : IBT_NOT_IMPORTED_MESSAGE,
+        referenceError: missingMessage,
       });
     }
     // Always, not just when this window was showing it: the lap is gone from
@@ -883,134 +828,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     bridge.notifyReferenceUpdated?.();
   },
 
-  importGarage61Lap: async (bridge) => {
-    const fail = async (error: string) => {
-      await get().discardImportedLap(bridge, 'garage61');
-      return { ok: false as const, error };
-    };
-
-    let picked;
-    try {
-      picked = await bridge.pickGarage61Csv();
-    } catch (e) {
-      logger.warn('[LapTrace] Garage 61 file picker failed', e);
-      return fail(unwrapIpcError(e, 'Could not open the file picker'));
-    }
-    if (!picked) return { ok: 'cancelled' };
-
-    const result = parseGarage61Csv(picked.csvText, picked.fileName);
-    if (!result.ok) {
-      logger.warn(`[LapTrace] Garage 61 CSV parse failed: ${result.message}`);
-      return fail(result.message);
-    }
-
-    const { record } = result;
-    try {
-      await bridge.saveLapTrace(
-        GARAGE61_IMPORT_TRACK_ID,
-        GARAGE61_IMPORT_CAR_PATH,
-        'garage61',
-        record
-      );
-    } catch (e) {
-      logger.error('[LapTrace] Failed to save imported Garage 61 lap', e);
-      return fail(unwrapIpcError(e, 'Could not save the imported lap'));
-    }
-
-    // If garage61 is already selected (with or without a prior import),
-    // refresh the visible reference immediately.
-    const state = get();
-    if (
-      state.referenceLap?.source.kind === 'garage61' ||
-      state.referenceError === GARAGE61_NOT_IMPORTED_MESSAGE
-    ) {
-      const adapted = adaptStoredRecord(record, state) ?? record;
-      referenceGeneration++;
-      set({
-        referenceLap: hydrateLapTrace(adapted),
-        referenceError: null,
-        referenceSource: 'garage61',
-      });
-    }
-
-    // Tell the overlay (a separate window/store) to reload its reference.
-    bridge.notifyReferenceUpdated?.();
-
-    return {
-      ok: true,
-      label: record.source.label,
-      lapTimeSec: record.lapTimeSec,
-      driver: record.source.driver,
-      car: record.source.car,
-      track: record.source.track,
-    };
-  },
-
-  importIbtLap: async (bridge) => {
-    const fail = async (error: string) => {
-      await get().discardImportedLap(bridge, 'manual');
-      return { ok: false as const, error };
-    };
-
-    let result;
-    try {
-      result = await bridge.pickAndParseIbtLap();
-    } catch (e) {
-      logger.warn('[LapTrace] .ibt import failed', e);
-      return fail(unwrapIpcError(e, 'Could not import the .ibt file'));
-    }
-    if (!result) return { ok: 'cancelled' };
-
-    let record: LapTraceRecord;
-    try {
-      record = ibtSamplesToLapTrace(result);
-    } catch (e) {
-      logger.warn('[LapTrace] Failed to build lap from .ibt samples', e);
-      return fail(unwrapIpcError(e, 'The .ibt lap could not be processed'));
-    }
-
-    try {
-      await bridge.saveLapTrace(
-        IBT_IMPORT_TRACK_ID,
-        IBT_IMPORT_CAR_PATH,
-        'manual',
-        record
-      );
-    } catch (e) {
-      logger.error('[LapTrace] Failed to save imported .ibt lap', e);
-      return fail(unwrapIpcError(e, 'Could not save the imported lap'));
-    }
-
-    // Refresh the visible reference immediately when .ibt is the active
-    // source, or when it is selected and waiting on an import. The slot is
-    // global, so the lap shows whatever session is running.
-    const state = get();
-    if (
-      state.referenceSource === 'manual' ||
-      state.referenceError === IBT_NOT_IMPORTED_MESSAGE
-    ) {
-      const adapted = adaptStoredRecord(record, state) ?? record;
-      referenceGeneration++;
-      set({
-        referenceLap: hydrateLapTrace(adapted),
-        referenceError: null,
-        referenceSource: 'manual',
-      });
-    }
-
-    // Tell the overlay (a separate window/store) to reload its reference.
-    bridge.notifyReferenceUpdated?.();
-
-    return {
-      ok: true,
-      label: record.source.label,
-      lapTimeSec: result.lapTimeSec,
-      fileName: result.fileName,
-      driver: record.source.driver,
-      car: record.source.car,
-      track: record.source.track,
-    };
-  },
+  ...createLapImportActions(set, get),
 
   clearBestLap: async (bridge) => {
     const { trackId, carPath, referenceSource } = get();
@@ -1039,6 +857,10 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
   reset: () => {
     sessionGeneration++;
     referenceGeneration++;
+    playerOnTrack = false;
+    playerSessionTime = Number.NEGATIVE_INFINITY;
+    sessionLoadInFlight = false;
+    queuedSessionBest = null;
     set({
       trackId: null,
       trackConfigName: '',
@@ -1047,21 +869,78 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       activeLap: null,
       referenceLap: null,
       referenceError: null,
+      demoReference: null,
       referenceSource: 'best',
       bestLapTimeSec: Number.POSITIVE_INFINITY,
       bestLapLoaded: false,
       pendingBest: null,
+      pendingReference: null,
+      sessionBestNotice: null,
     });
   },
+
+  showDemoReference: (record) =>
+    set((state) => {
+      if (state.referenceLap) return state;
+      const lap = hydrateLapTrace(record);
+      const fillTrackLength = !(state.trackLengthM > 0);
+      return {
+        referenceLap: lap,
+        referenceError: null,
+        trackLengthM: fillTrackLength
+          ? record.trackLengthM
+          : state.trackLengthM,
+        demoReference: {
+          lap,
+          previousTrackLengthM: fillTrackLength ? state.trackLengthM : null,
+          previousReferenceError: state.referenceError,
+        },
+      };
+    }),
+
+  hideDemoReference: () =>
+    set((state) => {
+      const demo = state.demoReference;
+      if (!demo) return state;
+      if (state.referenceLap !== demo.lap) return { demoReference: null };
+      return {
+        demoReference: null,
+        referenceLap: null,
+        referenceError: demo.previousReferenceError,
+        trackLengthM:
+          demo.previousTrackLengthM !== null &&
+          state.trackLengthM === demo.lap.trackLengthM
+            ? demo.previousTrackLengthM
+            : state.trackLengthM,
+      };
+    }),
 }));
 
-/** Progress through the lap currently being recorded, 0..1. */
-export const useLapTraceRecordingProgress = (): number =>
+/**
+ * Progress through the lap currently being recorded, in whole percent: what
+ * the widget shows, so it re-renders once per percent rather than on every
+ * notification of the lap in progress.
+ */
+export const useLapTraceRecordingPercent = (): number =>
   useLapTraceStore((s) =>
     s.activeLap && s.trackLengthM > 0
-      ? Math.min(
-          1,
-          Math.max(0, s.activeLap.samples.lastDistanceM()) / s.trackLengthM
+      ? Math.round(
+          Math.min(
+            1,
+            Math.max(0, s.activeLap.samples.lastDistanceM()) / s.trackLengthM
+          ) * 100
         )
       : 0
   );
+
+/**
+ * Why the lap in progress can no longer become the reference, or null while
+ * it still can.
+ *
+ * Returns a primitive on purpose. `activeLap` is mutated in place and
+ * republished under the same object identity, so a selector returning the lap
+ * itself would never re-render — the same reason
+ * `useLapTraceRecordingPercent` returns a number.
+ */
+export const useLapTraceInvalidReason = (): LapInvalidReason | null =>
+  useLapTraceStore((s) => s.activeLap?.invalidReason ?? null);

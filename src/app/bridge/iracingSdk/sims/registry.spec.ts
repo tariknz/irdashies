@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+const nativeModule = vi.hoisted(() => vi.fn(() => ({ NativeSDK: vi.fn() })));
+vi.mock('../../../irsdk/native', () => nativeModule());
 import {
   getAvailableSimulators,
   getSimDefinition,
@@ -41,14 +43,11 @@ describe('sim registry', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it('keeps definition modules cheap to import', () => {
-    // The registry loads every definition eagerly to answer "which sims does
-    // this build support?". Native code must therefore sit behind the lazy
-    // hooks, never at module scope.
-    getSimDefinitions().forEach((definition) => {
-      expect(typeof definition.createProbe).toBe('function');
-      expect(typeof definition.loadBridge).toBe('function');
-    });
+  it('defers loading the iRacing native module until a probe is requested', async () => {
+    const definition = getSimDefinition('iracing');
+    expect(nativeModule).not.toHaveBeenCalled();
+    await definition?.createProbe();
+    expect(nativeModule).toHaveBeenCalledOnce();
   });
 
   it('has nothing to return for an unset id', () => {

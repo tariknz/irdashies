@@ -3,7 +3,9 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'laptimelog',
+  simulators: ['iracing', 'lmu'],
   name: 'Lap Timer',
+  category: 'Lap Timing',
   enabled: false,
   layout: {
     x: 300,
@@ -23,12 +25,14 @@ export default defineWidgetManifest({
     delta: {
       enabled: true,
       method: 'bestlap',
+      showOnCurrentLap: false,
     },
     history: {
       enabled: true,
       count: 10,
       style: 'list',
       hidePittedLaps: false,
+      hideCautionLaps: false,
     },
     background: {
       opacity: 80,
@@ -77,7 +81,7 @@ export default defineWidgetManifest({
       type: 'boolean',
       label: 'Display Lap Delta',
       description:
-        "Choose which lap to base the delta calculation on. This can be the driver's last lap, best lap, or the overall session best lap.",
+        "Show live and history deltas against the driver's last or best lap.",
     },
     'delta.method': {
       type: 'enum',
@@ -86,6 +90,12 @@ export default defineWidgetManifest({
         { value: 'lastlap', label: 'Last Lap' },
         { value: 'bestlap', label: 'Best Lap' },
       ],
+    },
+    'delta.showOnCurrentLap': {
+      type: 'boolean',
+      label: 'Show Delta On Current Lap',
+      description:
+        'Show the live +/- vs the reference lap next to the current lap time.',
     },
     'history.enabled': {
       type: 'boolean',
@@ -112,6 +122,12 @@ export default defineWidgetManifest({
       label: 'Hide Pitted Laps',
       description:
         'Leave out laps where you pitted. They are much slower than a green lap, so they stretch the chart and pull the average away from your real pace.',
+    },
+    'history.hideCautionLaps': {
+      type: 'boolean',
+      label: 'Hide Caution Laps',
+      description:
+        'Leave out laps driven under full-course cautions, keeping the graph scale and average focused on green-flag pace. Local yellows are kept.',
     },
     'background.opacity': {
       type: 'number',

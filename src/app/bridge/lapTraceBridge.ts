@@ -22,6 +22,12 @@ import { parseIbtFile } from '../ibt/ibtImport';
 import { IbtImportError } from '../ibt/ibtErrors';
 import type { OverlayManager } from '../overlayManager';
 import logger from '../logger';
+import { sessionBestKeyForSession } from '../services/sessionBestKey';
+import {
+  isSessionBestReadOnly,
+  sessionBestLapHolder,
+  sessionBestLapRecord,
+} from '../services/sessionBestLapStore';
 
 const VALID_SOURCES: readonly LapTraceSource[] = ['best', 'manual', 'garage61'];
 
@@ -158,18 +164,55 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
     const carPath = player?.CarPath;
     if (!trackId || trackId <= 0 || !carPath) return null;
 
+    const sessionBestKey = sessionBestKeyForSession(session);
+    let hasSessionBest =
+      sessionBestKey && sessionBestLapHolder.keyId() === sessionBestKey.id
+        ? sessionBestLapHolder.current() !== null
+        : null;
     let hasBest = false;
     try {
       hasBest = (await getLapTrace(trackId, carPath, 'best')) !== null;
     } catch (e) {
       logger.warn('[Main] Failed to read stored best for info', e);
     }
+    if (hasSessionBest === null && sessionBestKey) {
+      try {
+        hasSessionBest =
+          (await getLapTrace(
+            sessionBestKey.trackId,
+            sessionBestKey.carRef,
+            'session'
+          )) !== null;
+      } catch (e) {
+        logger.warn('[Main] Failed to read stored session best for info', e);
+      }
+    }
     return {
       trackName:
         weekend?.TrackDisplayName || weekend?.TrackName || 'this track',
       carName: player?.CarScreenName || 'this car',
       hasBest,
+      hasSessionBest: hasSessionBest === true,
+      sessionBestKey: sessionBestKey?.id ?? null,
     };
+  });
+
+  ipcMain.handle('lapTrace:getSessionBestLap', () =>
+    sessionBestLapRecord(sessionBestLapHolder.current())
+  );
+
+  ipcMain.handle('lapTrace:clearSessionBest', async (_event, keyId) => {
+    const key = sessionBestKeyForSession(
+      overlayManager?.getLatestSessionData() as Session | undefined
+    );
+    if (!key || typeof keyId !== 'string' || keyId !== key.id) return false;
+    if (sessionBestLapHolder.keyId() === key.id) {
+      return sessionBestLapHolder.reset();
+    }
+    if (isSessionBestReadOnly()) return false;
+    if (!(await getLapTrace(key.trackId, key.carRef, 'session'))) return false;
+    await clearLapTrace(key.trackId, key.carRef, 'session');
+    return true;
   });
 
   // Garage 61 numbers tracks and cars in its own id space, so the renderer is

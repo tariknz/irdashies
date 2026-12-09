@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useStoredTab } from '../hooks/useStoredTab';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
-import { WidgetScaleSettings } from '../components/WidgetScaleSettings';
 import { TabButton } from '../components/TabButton';
+import { SettingsTabBar } from '../components/SettingsTabBar';
 import type { PitlaneHelperWidgetSettings } from '@irdashies/types';
 import { getWidgetDefaultConfig } from '@irdashies/types';
 import { useDashboard } from '@irdashies/context';
@@ -15,7 +15,6 @@ const SETTING_ID = 'pitlanehelper';
 const SettingProp = settingPropFor(SETTING_ID);
 
 const defaultConfig = getWidgetDefaultConfig('pitlanehelper');
-type PitlaneSettingsTab = 'options' | 'visibility' | 'calibration';
 
 export const PitlaneHelperSettings = () => {
   const { currentDashboard } = useDashboard();
@@ -23,24 +22,18 @@ export const PitlaneHelperSettings = () => {
     (w) => w.id === SETTING_ID
   ) as PitlaneHelperWidgetSettings | undefined;
 
-  const [settings, setSettings] = useState<PitlaneHelperWidgetSettings>({
+  const settings: PitlaneHelperWidgetSettings = {
     enabled: savedSettings?.enabled ?? false,
     config:
       (savedSettings?.config as PitlaneHelperWidgetSettings['config']) ??
       defaultConfig,
-  });
+  };
 
-  // Tab state with persistence
-  const [activeTab, setActiveTab] = useState<PitlaneSettingsTab>(() => {
-    const saved = localStorage.getItem('pitLaneTab');
-    return saved === 'visibility' || saved === 'calibration'
-      ? saved
-      : 'options';
-  });
-
-  useEffect(() => {
-    localStorage.setItem('pitLaneTab', activeTab);
-  }, [activeTab]);
+  const [activeTab, setActiveTab] = useStoredTab('pitLaneTab', [
+    'options',
+    'visibility',
+    'calibration',
+  ]);
 
   if (!currentDashboard) {
     return <>Loading...</>;
@@ -51,7 +44,6 @@ export const PitlaneHelperSettings = () => {
       title="Pitlane Helper"
       description="Assists with pit entry by showing speed delta, pitbox position, and warnings."
       settings={settings}
-      onSettingsChange={setSettings}
       widgetId={SETTING_ID}
     >
       {(handleConfigChange) => (
@@ -61,8 +53,7 @@ export const PitlaneHelperSettings = () => {
           onChange={handleConfigChange}
         >
           <div className="space-y-4">
-            {/* Tabs */}
-            <div className="flex border-b border-slate-700/50">
+            <SettingsTabBar>
               <TabButton
                 id="options"
                 activeTab={activeTab}
@@ -84,15 +75,15 @@ export const PitlaneHelperSettings = () => {
               >
                 Calibration
               </TabButton>
-            </div>
+            </SettingsTabBar>
 
             <div>
-              {/* OPTIONS TAB */}
               {activeTab === 'options' && (
                 <>
-                  <WidgetScaleSettings widgetId={SETTING_ID} className="px-4" />
-                  {/* Display Settings */}
-                  <SettingsSection title="Options">
+                  <SettingsSection
+                    title="Widget options"
+                    scaleWidgetId={SETTING_ID}
+                  >
                     <SettingToggleRow
                       title="Show when approaching pit"
                       description="Display overlay before entering pit lane"
@@ -143,7 +134,6 @@ export const PitlaneHelperSettings = () => {
                     <SettingProp path="background.opacity" />
                   </SettingsSection>
 
-                  {/* Warning Settings */}
                   <SettingsSection title="Warnings">
                     <SettingProp path="enablePitLimiterWarning" />
 
@@ -158,7 +148,6 @@ export const PitlaneHelperSettings = () => {
                     )}
                   </SettingsSection>
 
-                  {/* Pit Exit Inputs Settings */}
                   <SettingsSection title="Pit Exit Inputs">
                     <SettingProp path="showPitExitInputs" />
 
@@ -202,7 +191,6 @@ export const PitlaneHelperSettings = () => {
                 </>
               )}
 
-              {/* VISIBILITY TAB */}
               {activeTab === 'visibility' && (
                 <SettingsSection title="Session Visibility">
                   <SessionVisibility

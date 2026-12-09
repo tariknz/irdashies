@@ -7,7 +7,9 @@ vi.mock('@irdashies/context', () => ({
 import { LapTimeLogDisplay } from './LapTimeLog';
 import { LapTimeRow } from './components/LapTimeRow';
 import type { LapTimeLogConfig } from '@irdashies/types';
+import { getWidgetDefaultConfig } from '@irdashies/types';
 import { formatTime, formatDelta } from '@irdashies/utils/time';
+import { getDemoLapTimeLogData } from './demoData';
 
 // Mock settings for tests
 const mockSettings = (
@@ -27,6 +29,7 @@ const mockSettings = (
     delta: {
       enabled: true,
       method: 'bestlap',
+      showOnCurrentLap: false,
     },
     history: {
       enabled: true,
@@ -45,11 +48,24 @@ const mockSettings = (
   return {
     ...baseConfig,
     ...overrides,
-    // Deep merge for nested objects
     delta: { ...baseConfig.delta, ...overrides.delta },
     history: { ...baseConfig.history, ...overrides.history },
   };
 };
+
+describe('getDemoLapTimeLogData', () => {
+  it('ticks the current lap with elapsed time', () => {
+    expect(getDemoLapTimeLogData(12.5).current).toBeCloseTo(12.5);
+    expect(getDemoLapTimeLogData(95).current).toBeCloseTo(5);
+  });
+
+  it('swings the live delta across green and red', () => {
+    const early = getDemoLapTimeLogData(1).delta;
+    const later = getDemoLapTimeLogData(4).delta;
+    expect(early).not.toBeCloseTo(later);
+    expect(Math.abs(early)).toBeLessThanOrEqual(0.85);
+  });
+});
 
 describe('LapTimeLog helpers', () => {
   describe('formatTime', () => {
@@ -162,6 +178,55 @@ describe('LapTimeLogDisplay', () => {
     expect(screen.getByText('LAST LAP')).toBeInTheDocument();
     expect(screen.getByText('SESSION')).toBeInTheDocument();
     expect(screen.getByText('LAP 10')).toBeInTheDocument();
+  });
+
+  it('shows the live delta bar when enabled', () => {
+    const settings = mockSettings({
+      showPredictedLap: false,
+      delta: { enabled: true, method: 'bestlap', showOnCurrentLap: true },
+    });
+    const { container } = render(
+      <LapTimeLogDisplay {...defaultProps} settings={settings} />
+    );
+    const bar = container.querySelector('#live-delta-bar');
+    expect(bar).toBeInTheDocument();
+    expect(bar).toHaveTextContent('-0.20');
+  });
+
+  it('grows red from the right and green from the left on a 1s scale', () => {
+    const settings = mockSettings({
+      showPredictedLap: false,
+      delta: { enabled: true, method: 'bestlap', showOnCurrentLap: true },
+    });
+    const slower = render(
+      <LapTimeLogDisplay {...defaultProps} settings={settings} delta={0.5} />
+    );
+    const slowFill = slower.container.querySelector('#live-delta-bar div');
+    expect(slower.container.querySelector('#live-delta-bar')).toHaveTextContent(
+      '+0.50'
+    );
+    expect(slowFill).toHaveStyle({ left: '50%', width: '50%' });
+    slower.unmount();
+
+    const faster = render(
+      <LapTimeLogDisplay {...defaultProps} settings={settings} delta={-0.25} />
+    );
+    const fastFill = faster.container.querySelector('#live-delta-bar div');
+    expect(faster.container.querySelector('#live-delta-bar')).toHaveTextContent(
+      '-0.25'
+    );
+    expect(fastFill).toHaveStyle({ left: '0%', width: '25%' });
+  });
+
+  it('hides the live delta bar when the option is off', () => {
+    const settings = mockSettings({
+      showPredictedLap: false,
+      delta: { enabled: true, method: 'bestlap', showOnCurrentLap: false },
+    });
+    const { container } = render(
+      <LapTimeLogDisplay {...defaultProps} settings={settings} />
+    );
+    expect(container.querySelector('#live-delta-bar')).not.toBeInTheDocument();
   });
 
   it('hides sections based on settings', () => {
@@ -300,5 +365,105 @@ describe('hiding pitted laps', () => {
     for (const lap of ['LAP 1', 'LAP 2', 'LAP 5', 'LAP 6']) {
       expect(screen.getByText(lap)).toBeInTheDocument();
     }
+  });
+});
+
+describe('hiding caution laps', () => {
+  const history = [
+    { lap: 1, time: 31.2 },
+    { lap: 2, time: 31.4 },
+    { lap: 3, time: 65, caution: true },
+    { lap: 4, time: 70, caution: true, pitted: true },
+    { lap: 5, time: 43, pitted: true },
+    { lap: 6, time: 31.3 },
+  ];
+  const config = (
+    overrides: Partial<LapTimeLogConfig['history']> = {}
+  ): LapTimeLogConfig =>
+    mockSettings({
+      showCurrentLap: false,
+      showPredictedLap: false,
+      showLastLap: false,
+      showBestLap: false,
+      history: { enabled: true, count: 10, ...overrides },
+    });
+
+  it('defaults off and keeps caution laps in existing configurations', () => {
+    expect(getWidgetDefaultConfig('laptimelog').history.hideCautionLaps).toBe(
+      false
+    );
+    const { rerender } = render(
+      <LapTimeLogDisplay settings={config()} history={history} />
+    );
+    expect(screen.getByText('LAP 3')).toBeInTheDocument();
+    rerender(
+      <LapTimeLogDisplay
+        settings={config({ hideCautionLaps: false })}
+        history={history}
+      />
+    );
+    expect(screen.getByText('LAP 3')).toBeInTheDocument();
+  });
+
+  it('filters before the count and can restore the recorded laps', () => {
+    const { rerender } = render(
+      <LapTimeLogDisplay
+        settings={config({ hideCautionLaps: true, count: 4 })}
+        history={history}
+      />
+    );
+    expect(
+      screen.getAllByText(/^LAP \d+$/).map((row) => row.textContent)
+    ).toEqual(['LAP 6', 'LAP 5', 'LAP 2', 'LAP 1']);
+    rerender(<LapTimeLogDisplay settings={config()} history={history} />);
+    expect(screen.getAllByText(/^LAP \d+$/)).toHaveLength(6);
+  });
+
+  it('combines with the pit-lap filter', () => {
+    render(
+      <LapTimeLogDisplay
+        settings={config({ hideCautionLaps: true, hidePittedLaps: true })}
+        history={history}
+      />
+    );
+    expect(
+      screen.getAllByText(/^LAP \d+$/).map((row) => row.textContent)
+    ).toEqual(['LAP 6', 'LAP 2', 'LAP 1']);
+  });
+
+  it('rescales the chart and averages only visible laps', () => {
+    const { container, rerender } = render(
+      <LapTimeLogDisplay
+        settings={config({ style: 'chart', hidePittedLaps: true })}
+        history={history}
+      />
+    );
+    const before = container.querySelector('path')?.getAttribute('d');
+    expect(container.querySelectorAll('circle')).toHaveLength(4);
+    expect(screen.getByText('AVG 0:39.725')).toBeInTheDocument();
+    rerender(
+      <LapTimeLogDisplay
+        settings={config({
+          style: 'chart',
+          hideCautionLaps: true,
+          hidePittedLaps: true,
+        })}
+        history={history}
+      />
+    );
+    expect(container.querySelectorAll('circle')).toHaveLength(3);
+    expect(container.querySelector('path')?.getAttribute('d')).not.toBe(before);
+    expect(screen.getByText('AVG 0:31.300')).toBeInTheDocument();
+  });
+
+  it('handles an entirely hidden history', () => {
+    const { container } = render(
+      <LapTimeLogDisplay
+        settings={config({ style: 'chart', hideCautionLaps: true })}
+        history={[history[2]]}
+      />
+    );
+    expect(container.querySelector('svg')).toBeNull();
+    expect(screen.queryByText(/AVG/)).not.toBeInTheDocument();
   });
 });

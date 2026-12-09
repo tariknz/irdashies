@@ -2,7 +2,9 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'flatmap',
+  simulators: ['iracing', 'lmu'],
   name: 'Flat Track Map',
+  category: 'Track & Navigation',
   enabled: false,
   layout: {
     x: 622,

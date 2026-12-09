@@ -1,0 +1,25 @@
+import type { LapTraceSource } from '@irdashies/types';
+
+export type ImportedLapSource = Exclude<LapTraceSource, 'best' | 'session'>;
+
+/**
+ * An imported lap is stored globally rather than under the track and car it
+ * was driven on, so it can be plotted whatever session is running. Comparing a
+ * lap from another circuit is rarely useful, but refusing to show the file the
+ * driver just picked is worse than letting them see it and decide.
+ */
+export const importedLapSlots = {
+  garage61: {
+    trackId: -61,
+    carPath: '__garage61_import__',
+    missingMessage: 'Import a Garage 61 lap in Settings to use this',
+  },
+  manual: {
+    trackId: -62,
+    carPath: '__ibt_import__',
+    missingMessage: 'Import an .ibt lap in Settings to use this',
+  },
+} satisfies Record<
+  ImportedLapSource,
+  { trackId: number; carPath: string; missingMessage: string }
+>;

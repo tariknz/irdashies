@@ -4,13 +4,21 @@ import { createProcessorDefinitions } from './processorRegistry';
 
 /**
  * Snapshot channels owned by a standalone runtime instead of the host.
- * LapHistoryRuntime records lap crossings outside demand gating so an enabled
- * Gantry keeps recording with its window closed; registering it here as well
+ * LapHistoryRuntime and PitStopRuntime record outside demand gating so an enabled
+ * Gantry keeps recording with its window closed; registering them here as well
  * would run a second processor and publish a competing snapshot.
  * ReplayContextRuntime is read by the incident and lap-history runtimes, so it
  * must run whether or not a window subscribes.
+ * StreamChatService holds the Twitch and YouTube connections and reads no
+ * telemetry, so it has nothing to do with the frame loop.
  */
-const RUNTIME_OWNED_CHANNELS = ['lap-history.snapshot', 'replay.context'];
+const RUNTIME_OWNED_CHANNELS = [
+  'lap-history.snapshot',
+  'pit-stops.snapshot',
+  'replay.context',
+  'streamchat.messages',
+  'streamchat.emotes',
+];
 
 describe('processor registry', () => {
   it('registers every host-owned snapshot channel exactly once', () => {
@@ -45,6 +53,48 @@ describe('processor registry', () => {
 
     for (const runtimeOwned of RUNTIME_OWNED_CHANNELS) {
       expect(channels).not.toContain(runtimeOwned);
+    }
+  });
+
+  it('keeps recording the session best while Lap Trace is hidden', () => {
+    const definitions = createProcessorDefinitions({
+      referenceLapPersistence: {
+        load: () => null,
+        save: () => undefined,
+      },
+    });
+    const sessionBest = definitions.find(
+      ({ channel }) => channel === 'lap-trace.session-best'
+    );
+
+    expect(sessionBest?.processWhileHidden).toBe(true);
+    expect(sessionBest?.processWhileUnsubscribed).toBeFalsy();
+  });
+
+  it('retains race-long state when the last subscriber switches profile', () => {
+    const definitions = createProcessorDefinitions({
+      referenceLapPersistence: {
+        load: () => null,
+        save: () => undefined,
+      },
+    });
+    const retained = new Set(
+      definitions
+        .filter(
+          ({ retainWhenInactive, processWhileUnsubscribed }) =>
+            retainWhenInactive || processWhileUnsubscribed
+        )
+        .map(({ channel }) => channel)
+    );
+
+    for (const channel of [
+      'lap-times.snapshot',
+      'standings.snapshot',
+      'session-timing.snapshot',
+      'race-plan.progress',
+      'fuel.projection',
+    ]) {
+      expect(retained).toContain(channel);
     }
   });
 

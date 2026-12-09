@@ -10,10 +10,8 @@ describe('menuHasToggle', () => {
     expect(menuHasToggle('fuel', ['relative'])).toBe(false);
   });
 
-  it('is false for widgets hidden from the menu or sharing a page', () => {
-    const noSwitch = widgetItems.filter(
-      (item) => item.hideInMenu || item.groupTypes
-    );
+  it('is false for widgets hidden from the menu', () => {
+    const noSwitch = widgetItems.filter((item) => item.hideInMenu);
     expect(noSwitch.length).toBeGreaterThan(0);
     for (const item of noSwitch) {
       expect(

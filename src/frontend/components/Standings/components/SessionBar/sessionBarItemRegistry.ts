@@ -8,6 +8,8 @@ import { BrakeBiasItem } from './components/BrakeBiasItem/BrakeBiasItem';
 import { LocalTimeItem } from './components/LocalTimeItem/LocalTimeItem';
 import { SessionClockTimeItem } from './components/SessionClockTimeItem/SessionClockTimeItem';
 import { TrackWetnessItem } from './components/TrackWetnessItem/TrackWetnessItem';
+import { TrackStateItem } from './components/TrackStateItem/TrackStateItem';
+import { TrackLimitsItem } from './components/TrackLimitsItem/TrackLimitsItem';
 import { PrecipitationItem } from './components/PrecipitationItem/PrecipitationItem';
 import { HumidityItem } from './components/HumidityItem/HumidityItem';
 import { AirTemperatureItem } from './components/AirTemperatureItem/AirTemperatureItem';
@@ -19,12 +21,10 @@ import { LastLapItem } from './components/LastLapItem/LastLapItem';
 import { BestLapItem } from './components/BestLapItem/BestLapItem';
 import { ManufacturerPositionItem } from './components/ManufacturerPositionItem/ManufacturerPositionItem';
 import { ClassRankItem } from './components/ClassRankItem/ClassRankItem';
+import { StrengthOfFieldItem } from './components/StrengthOfFieldItem/StrengthOfFieldItem';
 import { TopSpeedItem } from './components/TopSpeedItem/TopSpeedItem';
-import { isSessionBarItemKey } from './sessionBarItemTypes';
-import type {
-  SessionBarItemKey,
-  SessionBarItemProps,
-} from './sessionBarItemTypes';
+import { isSessionBarItemKey, type SessionBarItemKey } from '@irdashies/types';
+import type { SessionBarItemProps } from './sessionBarItemTypes';
 
 export const SESSION_BAR_ITEM_COMPONENTS: Record<
   SessionBarItemKey,
@@ -38,6 +38,7 @@ export const SESSION_BAR_ITEM_COMPONENTS: Record<
   localTime: LocalTimeItem,
   sessionClockTime: SessionClockTimeItem,
   trackWetness: TrackWetnessItem,
+  trackState: TrackStateItem,
   precipitation: PrecipitationItem,
   humidity: HumidityItem,
   airTemperature: AirTemperatureItem,
@@ -49,7 +50,9 @@ export const SESSION_BAR_ITEM_COMPONENTS: Record<
   bestLap: BestLapItem,
   manufacturerPosition: ManufacturerPositionItem,
   classRank: ClassRankItem,
+  strengthOfField: StrengthOfFieldItem,
   topSpeed: TopSpeedItem,
+  trackLimits: TrackLimitsItem,
 };
 
 // Position-dependent default-enabled rules, transcribed 1:1 from the original
@@ -66,6 +69,7 @@ const DEFAULT_ENABLED: Record<
   localTime: () => true,
   sessionClockTime: () => false,
   trackWetness: (position) => position !== 'header',
+  trackState: () => false,
   precipitation: () => false,
   humidity: () => false,
   airTemperature: (position) => position !== 'header',
@@ -77,7 +81,12 @@ const DEFAULT_ENABLED: Record<
   bestLap: () => false,
   manufacturerPosition: () => false,
   classRank: () => false,
+  strengthOfField: () => false,
   topSpeed: () => false,
+  // Only LMU reports these, and the item renders nothing without them --
+  // so defaulting on would cost an iRacing user nothing but is still a
+  // claim about their sim this cannot make. Off, like the other opt-ins.
+  trackLimits: () => false,
 };
 
 export const isSessionBarItemEnabled = (
@@ -85,7 +94,7 @@ export const isSessionBarItemEnabled = (
   settings: SessionBarConfig | undefined,
   position: 'header' | 'footer'
 ): boolean => {
-  if (!isSessionBarItemKey(key) || !Object.hasOwn(DEFAULT_ENABLED, key)) {
+  if (!isSessionBarItemKey(key)) {
     return false;
   }
   const slice = settings?.[key];

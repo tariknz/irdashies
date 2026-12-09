@@ -2,7 +2,9 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'input',
+  simulators: ['iracing', 'lmu'],
   name: 'Input Traces',
+  category: 'Car & Controls',
   menuLabel: 'Input',
   enabled: true,
   layout: {

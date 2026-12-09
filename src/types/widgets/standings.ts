@@ -1,18 +1,12 @@
-import { numberOptions } from './properties';
+import { defaultSessionBar } from '../sessionBar';
+import { numberOptions, timeFormatOptions } from './properties';
 import { defineWidgetManifest } from './types';
-
-const timeFormatOptions = [
-  { value: 'full', label: '1:42.123' },
-  { value: 'mixed', label: '1:42.1' },
-  { value: 'minutes', label: '1:42' },
-  { value: 'seconds-full', label: '42.123' },
-  { value: 'seconds-mixed', label: '42.1' },
-  { value: 'seconds', label: '42' },
-] as const;
 
 export default defineWidgetManifest({
   id: 'standings',
+  simulators: ['iracing', 'lmu'],
   name: 'Standings',
+  category: 'Standings',
   enabled: true,
   layout: {
     x: 6,
@@ -30,9 +24,13 @@ export default defineWidgetManifest({
     positionChange: {
       enabled: false,
     },
+    lmuBadge: {
+      enabled: true,
+    },
     badge: {
       enabled: true,
       badgeFormat: 'license-color-rating-bw',
+      lmuFormat: 'plates',
     },
     delta: {
       enabled: true,
@@ -45,6 +43,7 @@ export default defineWidgetManifest({
     interval: {
       enabled: false,
       decimalPlaces: 1,
+      displayMode: 'time',
     },
     lastTime: {
       enabled: true,
@@ -58,6 +57,9 @@ export default defineWidgetManifest({
       opacity: 80,
     },
     foreground: {
+      opacity: 70,
+    },
+    driverRow: {
       opacity: 70,
     },
     countryFlags: {
@@ -103,6 +105,7 @@ export default defineWidgetManifest({
       enabled: false,
       numLaps: 5,
       timeFormat: 'mixed',
+      excludePitLaps: false,
     },
     lapCount: {
       enabled: false,
@@ -119,6 +122,7 @@ export default defineWidgetManifest({
       minPlayerClassDrivers: 10,
       numTopDrivers: 3,
       topDriverDivider: 'theme',
+      showAll: false,
     },
     titleBar: {
       enabled: false,
@@ -126,184 +130,16 @@ export default defineWidgetManifest({
         enabled: true,
       },
     },
-    headerBar: {
-      enabled: true,
-      sessionName: {
-        enabled: true,
-      },
-      sessionTime: {
-        enabled: true,
-        mode: 'Remaining',
-      },
-      sessionLaps: {
-        enabled: true,
-      },
-      incidentCount: {
-        enabled: true,
-      },
-      brakeBias: {
-        enabled: false,
-      },
-      localTime: {
-        enabled: false,
-      },
-      sessionClockTime: {
-        enabled: false,
-      },
-      trackWetness: {
-        enabled: false,
-      },
-      precipitation: {
-        enabled: false,
-      },
-      humidity: {
-        enabled: false,
-      },
-      airTemperature: {
-        enabled: false,
-        unit: 'Metric',
-      },
-      trackTemperature: {
-        enabled: false,
-        unit: 'Metric',
-      },
-      wind: {
-        enabled: false,
-      },
-      trackName: {
-        enabled: false,
-      },
-      fuelLevel: {
-        enabled: false,
-      },
-      lastLap: {
-        enabled: false,
-      },
-      bestLap: {
-        enabled: false,
-      },
-      topSpeed: {
-        enabled: false,
-      },
-      manufacturerPosition: {
-        enabled: false,
-      },
-      classRank: {
-        enabled: false,
-      },
-      displayOrder: [
-        'sessionName',
-        'sessionTime',
-        'sessionLaps',
-        'incidentCount',
-        'brakeBias',
-        'localTime',
-        'sessionClockTime',
-        'trackWetness',
-        'precipitation',
-        'humidity',
-        'airTemperature',
-        'trackTemperature',
-        'wind',
-        'trackName',
-        'fuelLevel',
-        'lastLap',
-        'bestLap',
-        'topSpeed',
-        'manufacturerPosition',
-        'classRank',
-      ],
-    },
-    footerBar: {
-      enabled: true,
-      sessionName: {
-        enabled: false,
-      },
-      sessionTime: {
-        enabled: false,
-        mode: 'Remaining',
-      },
-      sessionLaps: {
-        enabled: true,
-      },
-      incidentCount: {
-        enabled: false,
-      },
-      brakeBias: {
-        enabled: false,
-      },
-      localTime: {
-        enabled: true,
-      },
-      sessionClockTime: {
-        enabled: false,
-      },
-      trackWetness: {
-        enabled: true,
-      },
-      precipitation: {
-        enabled: false,
-      },
-      humidity: {
-        enabled: false,
-      },
-      airTemperature: {
-        enabled: true,
-        unit: 'Metric',
-      },
-      trackTemperature: {
-        enabled: true,
-        unit: 'Metric',
-      },
-      wind: {
-        enabled: false,
-      },
-      trackName: {
-        enabled: false,
-      },
-      fuelLevel: {
-        enabled: false,
-      },
-      lastLap: {
-        enabled: false,
-      },
-      bestLap: {
-        enabled: false,
-      },
-      topSpeed: {
-        enabled: false,
-      },
-      manufacturerPosition: {
-        enabled: false,
-      },
-      classRank: {
-        enabled: false,
-      },
-      displayOrder: [
-        'sessionName',
-        'sessionTime',
-        'sessionLaps',
-        'incidentCount',
-        'brakeBias',
-        'localTime',
-        'sessionClockTime',
-        'trackWetness',
-        'precipitation',
-        'humidity',
-        'airTemperature',
-        'trackTemperature',
-        'wind',
-        'trackName',
-        'fuelLevel',
-        'lastLap',
-        'bestLap',
-        'topSpeed',
-        'manufacturerPosition',
-        'classRank',
-      ],
-    },
+    headerBar: defaultSessionBar('header'),
+    footerBar: defaultSessionBar('footer'),
     showOnlyWhenOnTrack: false,
     pushToPass: { enabled: false },
+    // Off by default: only LMU reports these, so on iRacing the column
+    // would be permanently blank.
+    trackLimits: { enabled: false },
+    // Off by default: no iRacing car has virtual energy, and iRacing
+    // reports no per-car fuel either, so the column would be blank.
+    lmuVirtualEnergy: { enabled: false },
     displayOrder: [
       'position',
       'carNumber',
@@ -313,6 +149,7 @@ export default defineWidgetManifest({
       'teamName',
       'pitStatus',
       'carManufacturer',
+      'lmuBadge',
       'badge',
       'iratingChange',
       'positionChange',
@@ -324,6 +161,8 @@ export default defineWidgetManifest({
       'lapTimeDeltas',
       'avgLapTime',
       'lapCount',
+      'trackLimits',
+      'lmuVirtualEnergy',
       'pushToPass',
     ],
     driverTag: { enabled: false },
@@ -376,6 +215,12 @@ export default defineWidgetManifest({
         { value: 'highlight', label: 'Highlight Color' },
       ],
     },
+    'driverStandings.showAll': {
+      type: 'boolean',
+      label: 'Show every driver',
+      description:
+        'Lists the whole field instead of the drivers around you. Meant for the tall Gantry panel.',
+    },
     useLivePosition: {
       type: 'boolean',
       label: 'Use Live Position Standings',
@@ -408,6 +253,15 @@ export default defineWidgetManifest({
     'foreground.opacity': {
       type: 'number',
       label: 'Session Bar Opacity',
+      min: 0,
+      max: 100,
+      step: 1,
+      units: '%',
+    },
+    'driverRow.opacity': {
+      type: 'number',
+      label: 'Driver Row Opacity',
+      description: 'Adjust driver row backgrounds and the player highlight',
       min: 0,
       max: 100,
       step: 1,
@@ -449,9 +303,20 @@ export default defineWidgetManifest({
       options: numberOptions(1, 3),
     },
     'avgLapTime.numLaps': {
-      type: 'enum',
-      label: 'Rolling Laps',
-      options: numberOptions(3, 10),
+      type: 'number',
+      control: 'input',
+      label: 'Laps to Average',
+      description:
+        'Uses the available laps until the selected count is recorded.',
+      min: 1,
+      max: 100,
+      step: 1,
+    },
+    'avgLapTime.excludePitLaps': {
+      type: 'boolean',
+      label: 'Exclude in-laps and out-laps',
+      description:
+        'Average the most recent eligible laps, skipping laps that include pit road. Opponent incident invalidations are not available in iRacing.',
     },
     'avgLapTime.timeFormat': {
       type: 'enum',
@@ -485,6 +350,17 @@ export default defineWidgetManifest({
       type: 'enum',
       label: 'Decimal Places',
       options: numberOptions(1, 3),
+    },
+    'interval.displayMode': {
+      type: 'enum',
+      control: 'select',
+      label: 'Interval Display',
+      description:
+        'Choose how intervals are displayed when cars are a lap or more apart.',
+      options: [
+        { value: 'time', label: 'Time' },
+        { value: 'laps', label: 'Laps When Lapped' },
+      ],
     },
     'interval.decimalPlaces': {
       type: 'enum',

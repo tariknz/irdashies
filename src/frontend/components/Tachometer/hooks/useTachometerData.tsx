@@ -1,5 +1,5 @@
 import { useDriverControlsSnapshot, useSessionStore } from '@irdashies/context';
-import { useCarTachometerData } from './useCarTachometerData';
+import { useCarTachometerData } from '@irdashies/domain/tachometer/useCarTachometerData';
 
 /**
  * Hook for tachometer-specific telemetry data.
@@ -15,7 +15,6 @@ export const useTachometerData = () => {
   const engineWarnings = snapshot?.engineWarnings ?? 0;
   const { carData, gearRpmThresholds, hasCarData } = useCarTachometerData(gear);
 
-  // Get car-specific redline from session data
   const driverCarRedLine = useSessionStore(
     (state) => state.session?.DriverInfo?.DriverCarRedLine
   );
@@ -48,7 +47,6 @@ export const useTachometerData = () => {
     oilTemp,
     waterTemp,
     engineWarnings,
-    // Car-specific data
     carData,
     gearRpmThresholds,
     hasCarData,

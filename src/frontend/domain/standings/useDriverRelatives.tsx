@@ -6,7 +6,7 @@ import {
 } from '@irdashies/context';
 import { TrackLocation } from '@irdashies/types';
 import { useDriverStandings } from './useDriverPositions';
-import { Standings } from './createStandings';
+import type { Standings } from './createStandings';
 
 export const useDriverRelatives = ({
   buffer,
@@ -43,10 +43,8 @@ export const useDriverRelatives = ({
 
   const isValidDriver = useCallback(
     (driver: Standings) => {
-      // Must be a real car (idx > -1)
       if (driver.carIdx <= -1) return false;
 
-      // Must not be the pace car
       if (driver.carIdx === paceCarIdx) return false;
 
       // The focus car is always kept, even when sitting in its own pit stall.
@@ -63,14 +61,12 @@ export const useDriverRelatives = ({
         return false;
       }
 
-      // Must be on track
       return driver.onTrack;
     },
     [focusCarIdx, paceCarIdx, hideDriversInPitStall]
   );
 
   const standings = useMemo(() => {
-    // A. Filter & Map (Calculate Relative Pct immutably)
     const processed = [] as Standings[];
     for (const d of drivers) {
       if (isValidDriver(d)) {
@@ -85,10 +81,8 @@ export const useDriverRelatives = ({
       }
     }
 
-    // B. Sort (Descending)
     processed.sort((a, b) => b.relativePct - a.relativePct);
 
-    // C. Slice Window
     const playerIdx = processed.findIndex((d) => d.carIdx === focusCarIdx);
     if (playerIdx === -1) return [];
 
@@ -97,7 +91,6 @@ export const useDriverRelatives = ({
 
     const visibleDrivers = processed.slice(start, end);
 
-    // D. Final Map (Attach Delta)
     return visibleDrivers.map((d) => ({
       ...d,
       delta: calculateDelta(d.carIdx),

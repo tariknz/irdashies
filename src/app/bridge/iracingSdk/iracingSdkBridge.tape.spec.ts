@@ -4,6 +4,13 @@ import type { Session } from '@irdashies/types';
 
 const mocks = vi.hoisted(() => ({
   waitForData: vi.fn(() => true),
+  ready: vi.fn(async () => true),
+  stopSDK: vi.fn(),
+  stopReporting: vi.fn(),
+  sdkWaitEnabled: false,
+  recordSdkWait: vi.fn(),
+  offOverlayReady: vi.fn(),
+  loadRadarPoleSideOverrides: vi.fn(async () => undefined),
   onFrame: vi.fn(),
   onSession: vi.fn(),
   dispose: vi.fn(),
@@ -12,18 +19,19 @@ const mocks = vi.hoisted(() => ({
 const session = { WeekendInfo: {} } as Session;
 const telemetry = {
   SessionTime: { value: [42] },
+  SessionNum: { value: [2] },
 };
 
 vi.mock('../../irsdk', () => ({
   IRacingSDK: class {
     sessionStatusOK = true;
     currDataVersion = 1;
-    ready = async () => true;
+    ready = mocks.ready;
     waitForData = mocks.waitForData;
     getTelemetry = () => telemetry;
     getSessionData = () => session;
     getTapeReplayStatus = mocks.getTapeReplayStatus;
-    stopSDK = vi.fn();
+    stopSDK = mocks.stopSDK;
   },
 }));
 vi.mock('../../processors/processorRegistry', () => ({
@@ -38,13 +46,29 @@ vi.mock('../../storage/referenceLaps', () => ({
   saveReferenceLap: vi.fn(),
 }));
 vi.mock('../../storage/radarTuning', () => ({ getRadarTuning: vi.fn() }));
+vi.mock('../../storage/radarPoleSideOverrides', () => ({
+  radarPoleSideOverrides: {},
+  loadRadarPoleSideOverrides: mocks.loadRadarPoleSideOverrides,
+}));
+vi.mock('../../storage/racePlanHistory', () => ({
+  getRacePlanHistoryStore: () => ({
+    load: vi.fn(async () => undefined),
+    get: vi.fn(() => null),
+    save: vi.fn(),
+    flush: vi.fn(async () => undefined),
+  }),
+}));
 vi.mock('../../perfMetrics', () => ({
   TelemetryPerfMetrics: class {
     startReporting = vi.fn();
-    stopReporting = vi.fn();
+    stopReporting = mocks.stopReporting;
     markStart = vi.fn();
     markEnd = vi.fn();
     tick = vi.fn();
+    get sdkWaitEnabled() {
+      return mocks.sdkWaitEnabled;
+    }
+    recordSdkWait = mocks.recordSdkWait;
   },
 }));
 vi.mock('../../perfRunConfig', () => ({
@@ -56,11 +80,10 @@ vi.mock('../../logger', () => ({
 
 import { publishIRacingSDKEvents } from './iracingSdkBridge';
 
-async function startBridge() {
-  const bus = new ChannelBus();
+async function startBridge(bus = new ChannelBus()) {
   const bridge = await publishIRacingSDKEvents(
     {
-      onOverlayReady: () => () => undefined,
+      onOverlayReady: () => mocks.offOverlayReady,
       publishMessage: vi.fn(),
       publishMessageToOverlay: vi.fn(),
       hasTelemetryInspectorSubscribers: () => false,
@@ -88,18 +111,55 @@ describe('paused tape processor demand', () => {
     vi.useFakeTimers();
     vi.stubEnv('IRDASHIES_TELEMETRY_REPLAY', '/fixture.irdt');
     vi.clearAllMocks();
+    mocks.sdkWaitEnabled = false;
     mocks.waitForData.mockReturnValue(true);
+    mocks.ready.mockReset().mockResolvedValue(true);
+    mocks.loadRadarPoleSideOverrides.mockReset().mockResolvedValue(undefined);
+    mocks.stopSDK.mockReset();
     mocks.getTapeReplayStatus.mockReturnValue({ paused: true });
   });
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.clearAllTimers();
     vi.useRealTimers();
     vi.unstubAllEnvs();
   });
 
+  it('records only native wait time and uses the scheduled poll rate', async () => {
+    mocks.sdkWaitEnabled = true;
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    mocks.waitForData.mockImplementation(() => {
+      now += 3;
+      return true;
+    });
+    const bus = new ChannelBus();
+    const maxActiveRateHz = vi
+      .spyOn(bus, 'maxActiveRateHz')
+      .mockImplementation(() => {
+        now += 5;
+        return 60;
+      });
+    const { bridge } = await startBridge(bus);
+
+    try {
+      expect(mocks.recordSdkWait).toHaveBeenLastCalledWith(3, true, 16, 60);
+      mocks.waitForData.mockImplementation(() => {
+        now += 4;
+        return false;
+      });
+      await vi.advanceTimersByTimeAsync(10);
+
+      expect(mocks.recordSdkWait).toHaveBeenLastCalledWith(4, false, 16, 25);
+      expect(maxActiveRateHz).toHaveBeenCalledOnce();
+    } finally {
+      bridge.stop();
+    }
+  });
+
   it('initializes session data before the destination frame and refreshes new demand once while paused', async () => {
     const { bus, bridge } = await startBridge();
-    expect(mocks.onSession).toHaveBeenCalledWith(session);
+    expect(mocks.onSession).toHaveBeenCalledWith(session, 2);
     expect(mocks.onFrame).toHaveBeenCalledWith(telemetry);
     expect(mocks.onSession.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.onFrame.mock.invocationCallOrder[0]
@@ -114,6 +174,10 @@ describe('paused tape processor demand', () => {
     expect(mocks.onFrame).toHaveBeenCalledTimes(calls + 1);
     bridge.stop();
     expect(mocks.dispose).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+    const framesAtStop = mocks.onFrame.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(mocks.onFrame).toHaveBeenCalledTimes(framesAtStop);
   });
 
   it('discards pending demand during active playback without replaying it when playback pauses', async () => {
@@ -154,5 +218,47 @@ describe('paused tape processor demand', () => {
     expect(mocks.onFrame).toHaveBeenCalledTimes(calls);
     expect(mocks.getTapeReplayStatus).not.toHaveBeenCalled();
     bridge.stop();
+  });
+
+  it('releases the processor host and replay-demand listener if SDK readiness fails', async () => {
+    const bus = new ChannelBus();
+    const offDemand = vi.fn();
+    vi.spyOn(bus, 'onSubscriberCountChanged').mockReturnValue(offDemand);
+    const failure = new Error('SDK readiness failed');
+    mocks.ready.mockRejectedValueOnce(failure);
+    mocks.stopSDK.mockImplementationOnce(() => {
+      throw new Error('stop failed');
+    });
+
+    await expect(
+      publishIRacingSDKEvents(
+        {
+          onOverlayReady: () => mocks.offOverlayReady,
+          publishMessage: vi.fn(),
+          clearLatestSessionData: vi.fn(),
+        } as never,
+        undefined,
+        bus
+      )
+    ).rejects.toBe(failure);
+
+    expect(mocks.dispose).toHaveBeenCalledOnce();
+    expect(offDemand).toHaveBeenCalledOnce();
+    expect(mocks.offOverlayReady).toHaveBeenCalledOnce();
+    expect(mocks.stopReporting).toHaveBeenCalledOnce();
+    expect(mocks.stopSDK).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('stops perf reporting when storage initialization rejects before SDK creation', async () => {
+    const failure = new Error('storage failed');
+    mocks.loadRadarPoleSideOverrides.mockRejectedValueOnce(failure);
+
+    await expect(startBridge()).rejects.toBe(failure);
+
+    expect(mocks.stopReporting).toHaveBeenCalledOnce();
+    expect(mocks.ready).not.toHaveBeenCalled();
+    expect(mocks.offOverlayReady).not.toHaveBeenCalled();
+    expect(mocks.dispose).not.toHaveBeenCalled();
   });
 });

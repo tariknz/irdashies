@@ -1,23 +1,20 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useStoredTab } from '../../hooks/useStoredTab';
+import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BaseSettingsSection } from '../../components/BaseSettingsSection';
-import { WidgetScaleSettings } from '../../components/WidgetScaleSettings';
-import {
-  FuelWidgetSettings,
-  LayoutNode,
-  SettingsTabType,
-} from '@irdashies/types';
+import { FuelWidgetSettings, LayoutNode } from '@irdashies/types';
 import { useDashboard } from '@irdashies/context';
 import { PlusIcon } from '@phosphor-icons/react';
 import { SessionVisibility } from '../../components/SessionVisibility';
 import { TabButton } from '../../components/TabButton';
+import { SettingsTabBar } from '../../components/SettingsTabBar';
 import { LayoutVisualizer, migrateToTree } from '../LayoutVisualizer';
-import { DEFAULT_FUEL_LAYOUT_TREE } from '../../../FuelCalculator/defaults';
-import { getWidgetDefaultConfig } from '@irdashies/types';
-import { DualFontSizeInput } from './FontSizeInputs';
+import {
+  DEFAULT_FUEL_LAYOUT_TREE,
+  getWidgetDefaultConfig,
+} from '@irdashies/types';
 import { GridOrderSettingsList } from './GridOrderSettingsList';
 import { AVAILABLE_WIDGETS_FUEL, generateId } from './utils';
-import { WidgetFontSizeSettings } from './WidgetFontSizeSettings';
 import { FuelStatusAlertsSection } from './FuelStatusAlertsSection';
 import { FuelHistorySection } from './FuelHistorySection';
 import { PitStrategySection } from './PitStrategySection';
@@ -30,12 +27,13 @@ import { SettingProps, settingPropFor } from '../../components/SettingProp';
 const SettingProp = settingPropFor('fuel');
 
 const defaultConfig = getWidgetDefaultConfig('fuel');
-const DEFAULT_TREE_FUEL = DEFAULT_FUEL_LAYOUT_TREE;
 
 export const SingleFuelWidgetSettings = ({
   widgetId,
+  disableInternalScroll = true,
 }: {
   widgetId: string;
+  disableInternalScroll?: boolean;
 }) => {
   const { currentDashboard, onDashboardUpdated } = useDashboard();
   const navigate = useNavigate();
@@ -43,16 +41,7 @@ export const SingleFuelWidgetSettings = ({
   const fuelWidgets =
     currentDashboard?.widgets.filter((w) => (w.type || w.id) === 'fuel') ?? [];
 
-  const [selectedId, setSelectedId] = useState(widgetId);
-  const [prevWidgetId, setPrevWidgetId] = useState(widgetId);
-
-  if (widgetId !== prevWidgetId) {
-    setPrevWidgetId(widgetId);
-    setSelectedId(widgetId);
-  }
-
   const handleWidgetChange = (newId: string) => {
-    setSelectedId(newId);
     navigate(`/settings/${newId}`);
   };
 
@@ -77,7 +66,7 @@ export const SingleFuelWidgetSettings = ({
 
   const handleDeleteWidget = () => {
     if (!currentDashboard || !onDashboardUpdated) return;
-    const updated = deleteFuelLayout(currentDashboard, selectedId);
+    const updated = deleteFuelLayout(currentDashboard, widgetId);
     onDashboardUpdated(updated);
     const remaining = updated.widgets.filter(
       (w) => (w.type || w.id) === 'fuel'
@@ -88,24 +77,19 @@ export const SingleFuelWidgetSettings = ({
 
   const savedSettings = currentDashboard?.widgets.find(
     (w) => w.id === widgetId
-  ) as FuelWidgetSettings | undefined;
-  const isGantryOnly =
-    currentDashboard?.widgets.find((w) => w.id === widgetId)?.placement ===
-    'gantry';
-
-  const [settings, setSettings] = useState<FuelWidgetSettings>(() => {
-    const savedConfig =
-      (savedSettings?.config as FuelWidgetSettings['config']) ?? defaultConfig;
-    const needsDefaultTree =
-      (!savedConfig.layoutConfig || savedConfig.layoutConfig.length === 0) &&
-      !savedConfig.layoutTree;
-    return {
-      enabled: savedSettings?.enabled ?? false,
-      config: needsDefaultTree
-        ? { ...savedConfig, layoutTree: DEFAULT_TREE_FUEL }
-        : savedConfig,
-    };
-  });
+  );
+  const isGantryOnly = savedSettings?.placement === 'gantry';
+  const savedConfig =
+    (savedSettings?.config as FuelWidgetSettings['config'] | undefined) ??
+    defaultConfig;
+  const needsDefaultTree =
+    !savedConfig.layoutConfig?.length && !savedConfig.layoutTree;
+  const settings: FuelWidgetSettings = {
+    enabled: savedSettings?.enabled ?? false,
+    config: needsDefaultTree
+      ? { ...savedConfig, layoutTree: DEFAULT_FUEL_LAYOUT_TREE }
+      : savedConfig,
+  };
 
   const availableWidgets = AVAILABLE_WIDGETS_FUEL;
 
@@ -118,14 +102,13 @@ export const SingleFuelWidgetSettings = ({
     return migrateToTree(settings.config.layoutConfig || []);
   }, [settings.config.layoutTree, settings.config.layoutConfig]);
 
-  // Tab state with persistence
-  const [activeTab, setActiveTab] = useState<SettingsTabType>(
-    () => (localStorage.getItem('fuelWidgetTab') as SettingsTabType) || 'layout'
-  );
-
-  useEffect(() => {
-    localStorage.setItem('fuelWidgetTab', activeTab);
-  }, [activeTab]);
+  const [activeTab, setActiveTab] = useStoredTab('fuelWidgetTab', [
+    'layout',
+    'display',
+    'options',
+    'history',
+    'visibility',
+  ]);
 
   if (!currentDashboard || !savedSettings) {
     return (
@@ -135,13 +118,12 @@ export const SingleFuelWidgetSettings = ({
 
   return (
     <BaseSettingsSection
-      title={`Fuel Calculator Settings - ${widgetId}`}
-      description="Configure the Fuel Calculator layout."
+      title="Fuel Calculator"
+      description={`Configure the Fuel Calculator layout. Editing: ${widgetId}${isGantryOnly ? ' (Gantry)' : ''}.`}
       settings={settings}
-      onSettingsChange={setSettings}
       widgetId={widgetId}
-      disableInternalScroll={true}
-      hidePositionReset={isGantryOnly}
+      disableInternalScroll={disableInternalScroll}
+      hidePositionReset={isGantryOnly || activeTab === 'history'}
     >
       {(handleConfigChange) => {
         const handleTreeUpdate = (newTree: LayoutNode) => {
@@ -155,8 +137,7 @@ export const SingleFuelWidgetSettings = ({
             onChange={handleConfigChange}
           >
             <div className="space-y-4">
-              {/* Tabs */}
-              <div className="flex border-b border-slate-700/50">
+              <SettingsTabBar>
                 <TabButton
                   id="layout"
                   activeTab={activeTab}
@@ -192,22 +173,21 @@ export const SingleFuelWidgetSettings = ({
                 >
                   Visibility
                 </TabButton>
-              </div>
+              </SettingsTabBar>
 
               <div>
-                {/* LAYOUT TAB */}
                 {activeTab === 'layout' && (
                   <>
-                    {/* Top Manager Bar */}
-                    <div className="bg-slate-800 p-3 rounded flex items-center justify-between border border-slate-700">
-                      <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-700 bg-slate-800/40 p-3">
+                      <div className="flex min-w-0 flex-wrap items-center gap-3">
                         <span className="text-sm font-bold text-slate-200">
                           Editing Widget:
                         </span>
                         <select
-                          value={selectedId}
+                          aria-label="Editing fuel widget"
+                          value={widgetId}
                           onChange={(e) => handleWidgetChange(e.target.value)}
-                          className="bg-slate-900 border border-slate-600 text-white text-sm rounded px-2 py-1"
+                          className="settings-field"
                         >
                           {fuelWidgets.map((w) => (
                             <option key={w.id} value={w.id}>
@@ -230,25 +210,25 @@ export const SingleFuelWidgetSettings = ({
                       <div className="flex items-center gap-2">
                         <button
                           onClick={handleDeleteWidget}
-                          disabled={selectedId === 'fuel'}
+                          disabled={widgetId === 'fuel'}
                           title={
-                            selectedId === 'fuel'
+                            widgetId === 'fuel'
                               ? 'Default widget cannot be deleted. Disable it instead.'
                               : 'Delete this layout configuration'
                           }
-                          className={`px-3 py-1 text-xs rounded border transition-colors ${
-                            selectedId === 'fuel'
+                          className={`settings-button-danger ${
+                            widgetId === 'fuel'
                               ? 'bg-slate-800 text-slate-500 border-slate-700 cursor-not-allowed opacity-50'
-                              : 'bg-red-900/50 hover:bg-red-900 text-red-200 border-red-800'
+                              : ''
                           }`}
                         >
-                          {selectedId === 'fuel'
+                          {widgetId === 'fuel'
                             ? 'Default (Locked)'
                             : 'Delete Layout'}
                         </button>
                         <button
                           onClick={handleAddWidget}
-                          className="flex items-center gap-1 px-3 py-1 bg-green-700 hover:bg-green-600 text-white text-xs rounded transition-colors"
+                          className="settings-button-primary"
                         >
                           <PlusIcon /> New Layout
                         </button>
@@ -270,113 +250,37 @@ export const SingleFuelWidgetSettings = ({
                           tree={currentTree}
                           onChange={handleTreeUpdate}
                           availableWidgets={availableWidgets}
+                          resizable="columns"
                         />
                       )}
                     </div>
                   </>
                 )}
 
-                {/* DISPLAY TAB */}
                 {activeTab === 'display' && (
-                  <>
-                    <WidgetScaleSettings widgetId={widgetId} className="px-4" />
-                    <SettingsSection title="Display">
+                  <div className="space-y-5">
+                    <SettingsSection title="Display" scaleWidgetId={widgetId}>
                       <SettingProp path="useGeneralCompactMode" />
 
-                      {/* Background Opacity */}
                       <SettingProp path="background.opacity" />
                     </SettingsSection>
-
-                    {/* Widget Font Size Settings */}
-                    <SettingsSection title="Font Sizes">
-                      {/* General Control Toggles */}
-                      <SettingProp path="useGeneralFontSize" />
-
-                      {!settings.config.useGeneralFontSize && (
-                        <>
-                          <WidgetFontSizeSettings
-                            settings={settings}
-                            onChange={handleConfigChange}
-                          />
-
-                          {/* Consumption Details Section */}
-                          <DualFontSizeInput
-                            widgetId="fuelGrid"
-                            title="Consumption Details"
-                            description="Configures rows in Consumption Grid."
-                            settings={settings}
-                            onChange={handleConfigChange}
-                          />
-
-                          {/* Economy Predict */}
-                          <DualFontSizeInput
-                            widgetId="fuelEconomyPredict"
-                            title="Economy Predict"
-                            description="Predicts fuel usage vs target. Adjust Label/Value sizes."
-                            settings={settings}
-                            onChange={handleConfigChange}
-                          />
-
-                          {/* Fuel History */}
-                          <DualFontSizeInput
-                            widgetId="fuelGraph"
-                            title="Fuel History"
-                            description="Used for Fuel History - see options."
-                            settings={settings}
-                            onChange={handleConfigChange}
-                          />
-
-                          {/* Fuel Scenarios */}
-                          <DualFontSizeInput
-                            widgetId="fuelScenarios"
-                            title="Fuel Scenarios"
-                            description="Pit stop calculations (-1, Ideal, +1 Lap)."
-                            settings={settings}
-                            onChange={handleConfigChange}
-                          />
-
-                          {/* Target Message Font */}
-                          <DualFontSizeInput
-                            widgetId="fuelTargetMessage"
-                            title="Target Message Font"
-                            description="Used for Pit Strategy - see options."
-                            settings={settings}
-                            onChange={handleConfigChange}
-                          />
-
-                          <DualFontSizeInput
-                            widgetId="fuelAtFinish"
-                            title="Fuel at End"
-                            description="Shows the estimated fuel balance at race finish."
-                            settings={settings}
-                            onChange={handleConfigChange}
-                          />
-                        </>
-                      )}
-                    </SettingsSection>
-                  </>
+                  </div>
                 )}
 
-                {/* OPTIONS TAB */}
                 {activeTab === 'options' && (
                   <div className="space-y-8">
                     <SettingsSection title="Options">
-                      {/* Fuel Units */}
                       <SettingProp path="fuelUnits" />
 
-                      {/* Safety Margin */}
                       <SettingProp path="safetyMargin" />
                     </SettingsSection>
 
-                    {/* Fuel Status Alerts */}
                     <FuelStatusAlertsSection
                       settings={settings}
                       onChange={handleConfigChange}
                     />
 
-                    {/* Consumption Details Section */}
                     <SettingsSection title="Fuel Consumption">
-                      {/* Fuel 2 Grid Reordering */}
                       <GridOrderSettingsList
                         itemsOrder={
                           settings.config.consumptionGridOrder ||
@@ -391,13 +295,11 @@ export const SingleFuelWidgetSettings = ({
                       />
                     </SettingsSection>
 
-                    {/* Fuel History */}
                     <FuelHistorySection
                       settings={settings}
                       onChange={handleConfigChange}
                     />
 
-                    {/* Pit Strategy Section */}
                     <PitStrategySection
                       settings={settings}
                       onChange={handleConfigChange}
@@ -405,15 +307,12 @@ export const SingleFuelWidgetSettings = ({
                   </div>
                 )}
 
-                {/* HISTORY TAB */}
                 {activeTab === 'history' && (
                   <>
-                    {/* Historical Storage Section */}
                     <HistoricalStorageSection />
                   </>
                 )}
 
-                {/* VISIBILITY TAB */}
                 {activeTab === 'visibility' && (
                   <SettingsSection title="Session Visibility">
                     <SessionVisibility

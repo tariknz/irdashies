@@ -25,6 +25,8 @@ type Story = StoryObj<typeof DriverInfoRow>;
 
 export const Primary: Story = {
   args: {
+    hasDriverRatings: true,
+    isAI: false,
     carIdx: 1,
     carNumber: '999',
     name: 'John Doe',
@@ -58,6 +60,52 @@ export const Primary: Story = {
     repair: false,
     penalty: false,
     slowdown: false,
+  },
+};
+
+export const RowOpacity: Story = {
+  args: {
+    ...Primary.args,
+    config: {
+      ...Primary.args?.config,
+      driverRow: { opacity: 35 },
+    } as StandingsWidgetSettings['config'],
+  },
+};
+
+export const TransparentPlayerRow: Story = {
+  args: {
+    ...RowOpacity.args,
+    isPlayer: true,
+    config: {
+      ...RowOpacity.args?.config,
+      driverRow: { opacity: 0 },
+    } as StandingsWidgetSettings['config'],
+  },
+};
+
+export const LappedInterval: Story = {
+  args: {
+    ...Primary.args,
+    position: 2,
+    gap: { value: undefined, laps: -2 },
+    interval: { value: undefined, laps: -1 },
+    config: {
+      ...Primary.args?.config,
+      gap: { enabled: true, decimalPlaces: 1 },
+      interval: { enabled: true, decimalPlaces: 1, displayMode: 'laps' },
+    } as StandingsWidgetSettings['config'],
+  },
+};
+
+export const TimeInterval: Story = {
+  args: {
+    ...LappedInterval.args,
+    interval: 125,
+    config: {
+      ...LappedInterval.args?.config,
+      interval: { enabled: true, decimalPlaces: 1, displayMode: 'time' },
+    } as StandingsWidgetSettings['config'],
   },
 };
 
@@ -488,6 +536,8 @@ const Relative = () => {
         <tbody>
           {standings.map((result) => (
             <DriverInfoRow
+              hasDriverRatings
+              isAI={false}
               key={result.carIdx}
               carIdx={result.carIdx}
               classColor={result.carClass.color}
@@ -579,6 +629,8 @@ const AllBadgeFormats = () => {
         <tbody>
           {badgeFormats.map((badgeFormat, index) => (
             <DriverInfoRow
+              hasDriverRatings
+              isAI={false}
               key={index}
               carIdx={index + 1}
               carNumber={`${index + 1}`}
@@ -1441,6 +1493,8 @@ const AllFlagCombinations = () => {
         <tbody>
           {flagCombinations.map((combo, index) => (
             <DriverInfoRow
+              hasDriverRatings
+              isAI={false}
               key={index}
               carIdx={index + 1}
               carNumber={`${index + 1}`}
@@ -1497,6 +1551,82 @@ export const AllFlagCombinationsStory: Story = {
   render: () => <AllFlagCombinations />,
 };
 
+/**
+ * LMU's finish badges beside a penalty, in a narrow table with a long name:
+ * the extra badge has to come out of the name, never out of the columns
+ * either side of it, which must stay where they are on every row.
+ */
+const LmuFinishBadges = () => {
+  const rows: {
+    label: string;
+    penaltyKind?: 'DT' | 'SG' | 'TIME';
+    finishState?: 'FINISHED' | 'DNF' | 'DQ';
+  }[] = [
+    { label: 'Running' },
+    { label: 'Drive-through', penaltyKind: 'DT' },
+    { label: 'Finished', finishState: 'FINISHED' },
+    {
+      label: 'Finished, drive-through',
+      finishState: 'FINISHED',
+      penaltyKind: 'DT',
+    },
+    { label: 'Finished, stop-go', finishState: 'FINISHED', penaltyKind: 'SG' },
+    { label: 'Did not finish', finishState: 'DNF', penaltyKind: 'DT' },
+    { label: 'Disqualified', finishState: 'DQ' },
+  ];
+
+  return (
+    <div className="w-[420px]">
+      <table className="w-full table-auto text-sm border-separate border-spacing-y-0.5">
+        <tbody>
+          {rows.map((row, index) => (
+            <DriverInfoRow
+              hasDriverRatings
+              isAI={false}
+              key={row.label}
+              carIdx={index + 1}
+              carNumber={`${index + 10}`}
+              name={`${row.label} Maximilian Featherstonehaugh`}
+              isPlayer={false}
+              hasFastestTime={false}
+              delta={0.1}
+              position={index + 1}
+              lap={12}
+              classColor={16777215}
+              fastestTime={111.111}
+              lastTime={112.225}
+              onPitRoad={false}
+              onTrack={true}
+              radioActive={false}
+              isMultiClass={false}
+              carId={122}
+              currentSessionType="Race"
+              penaltyKind={row.penaltyKind}
+              finishState={row.finishState}
+              dnf={false}
+              repair={false}
+              penalty={false}
+              slowdown={false}
+              config={
+                {
+                  ...Primary.args?.config,
+                  badge: { enabled: false },
+                  countryFlags: { enabled: false },
+                } as StandingsWidgetSettings['config']
+              }
+            />
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+};
+
+export const LmuFinishBadgesStory: Story = {
+  name: 'LMU finish badges',
+  render: () => <LmuFinishBadges />,
+};
+
 const AllCarsComponent = () => {
   const carEntries = Object.entries(CAR_ID_TO_CAR_MANUFACTURER)
     .map(([id, data]) => ({ id: Number(id), ...data }))
@@ -1508,6 +1638,8 @@ const AllCarsComponent = () => {
         <tbody>
           {carEntries.map(({ id, name }, index) => (
             <DriverInfoRow
+              hasDriverRatings
+              isAI={false}
               key={id}
               carIdx={index + 1}
               carNumber={`${id}`}
@@ -1572,6 +1704,8 @@ const IMSACarsComponent = () => {
         <tbody>
           {imsaCars.map((car, index) => (
             <DriverInfoRow
+              hasDriverRatings
+              isAI={false}
               key={car.id}
               carIdx={index + 1}
               carNumber={`${car.id}`}

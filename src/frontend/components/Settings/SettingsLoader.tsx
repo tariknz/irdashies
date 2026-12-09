@@ -13,6 +13,7 @@ import { InputSettings } from './sections/InputSettings';
 import { TachometerSettings } from './sections/TachometerSettings';
 import { ShiftLightSettings } from './sections/ShiftLightSettings';
 import { AboutSettings } from './sections/AboutSettings';
+import { UpdatesSettings } from './sections/UpdatesSettings';
 import { FasterCarsFromBehindSettings } from './sections/FasterCarsFromBehindSettings';
 import { FuelSettings } from './sections/FuelSettings';
 import { RejoinIndicatorSettings } from './sections/RejoinIndicatorSettings';
@@ -24,9 +25,10 @@ import { GarageCoverSettings } from './sections/GarageCoverSettings';
 import { ProfileSettings } from './sections/ProfileSettings';
 import { FlagSettings } from './sections/FlagSettings';
 import { CarSetupSettings } from './sections/CarSetupSettings';
-import { TwitchChatSettings } from './sections/TwitchChatSettings';
+import { StreamChatSettings } from './sections/StreamChatSettings';
 import { DriverTagsSettings } from './sections/DriverTagsSettings';
 import { KeybindingsSettings } from './sections/KeybindingsSettings';
+import { RacePlanSettings } from './sections/RacePlanSettings';
 import { LapTimeLogSettings } from './sections/LapTimeLogSettings';
 import { InformationBarSettings } from './sections/InformationBarSettings';
 import { useDashboard } from '@irdashies/context';
@@ -39,7 +41,15 @@ import { CornerNameSettings } from './sections/CornerNameSettings';
 import { LapTraceSettings } from './sections/LapTraceSettings';
 import { BattleSettings } from './sections/BattleSettings';
 import { BroadcastSettingsPage } from './sections/BroadcastGroupSettings';
+import { BroadcastTransitionSettings } from './sections/BroadcastTransitionSettings';
+import { BroadcastExcludedCarsSettings } from './sections/BroadcastExcludedCarsSettings';
 import { GantrySettings } from './sections/GantrySettings';
+import { SettingsPreviewContext } from '@irdashies/domain/widgetPreview/settingsPreviewContext';
+import { widgetSettingsType } from './widgetSettingsType';
+import { drivingMetricSettingsPages } from './sections/DrivingMetricSettings';
+import { DamageSettings } from './sections/DamageSettings';
+import { StintPlanSettings } from './sections/StintPlanSettings';
+import { StrategyTimelineSettings } from './sections/StrategyTimelineSettings';
 
 /**
  * Settings page per widget type. Telemetry Inspector has none of its own: its
@@ -66,7 +76,7 @@ export const WIDGET_SETTINGS: Record<
   radar: RadarSettings,
   garagecover: GarageCoverSettings,
   flag: FlagSettings,
-  twitchchat: TwitchChatSettings,
+  streamchat: StreamChatSettings,
   laptimelog: LapTimeLogSettings,
   infobar: InformationBarSettings,
   slowcarahead: SlowCarAheadSettings,
@@ -77,13 +87,16 @@ export const WIDGET_SETTINGS: Record<
   cornername: CornerNameSettings,
   laptrace: LapTraceSettings,
   battle: BattleSettings,
-  // The broadcast widgets share one page, with a tab per widget.
   broadcast: BroadcastSettingsPage,
   broadcastticker: BroadcastSettingsPage,
   broadcastevents: BroadcastSettingsPage,
   broadcastweather: BroadcastSettingsPage,
   broadcastpodium: BroadcastSettingsPage,
   gantry: GantrySettings,
+  damage: DamageSettings,
+  ...drivingMetricSettingsPages,
+  stintplan: StintPlanSettings,
+  strategytimeline: StrategyTimelineSettings,
 };
 
 interface SettingsLoaderProps {
@@ -101,18 +114,31 @@ export const SettingsLoader = ({ previewMode }: SettingsLoaderProps = {}) => {
   if (widgetId === 'advanced') return <AdvancedSettings />;
   if (widgetId === 'car-setup') return <CarSetupSettings />;
   if (widgetId === 'about') return <AboutSettings />;
+  if (widgetId === 'updates') return <UpdatesSettings />;
   if (widgetId === 'release-notes') return <ReleaseNotesSettings />;
   if (widgetId === 'driver-tags') return <DriverTagsSettings />;
   if (widgetId === 'keybindings') return <KeybindingsSettings />;
+  if (widgetId === 'race-plan') return <RacePlanSettings />;
+  if (widgetId === 'broadcast-settings')
+    return (
+      <BroadcastTransitionSettings>
+        <BroadcastExcludedCarsSettings />
+      </BroadcastTransitionSettings>
+    );
 
   // 2. Find specific widget instance (may be undefined if widgetId is a type name)
   const widget = currentDashboard?.widgets.find((w) => w.id === widgetId);
-  const type = widget ? widget.type || widget.id : widgetId;
+  const type = widgetSettingsType(currentDashboard?.widgets, widgetId ?? '');
 
-  const Settings = Object.hasOwn(WIDGET_SETTINGS, type ?? '')
+  const Settings = Object.hasOwn(WIDGET_SETTINGS, type)
     ? WIDGET_SETTINGS[type as keyof typeof WIDGET_SETTINGS]
     : undefined;
-  if (Settings) return <Settings widgetId={widget?.id} widgetType={type} />;
+  if (Settings)
+    return (
+      <SettingsPreviewContext value={previewMode ? undefined : widgetId}>
+        <Settings widgetId={widget?.id} widgetType={type} />
+      </SettingsPreviewContext>
+    );
 
   return widget ? (
     <div className="text-red-400">No settings available for {type}</div>

@@ -186,23 +186,6 @@ const FONT_WEIGHTS: NonNullable<GeneralSettingsType['fontWeight']>[] = [
 const COLOR_PALETTES: NonNullable<GeneralSettingsType['colorPalette']>[] = [
   'default',
   'black',
-  'red',
-  'orange',
-  'amber',
-  'yellow',
-  'lime',
-  'green',
-  'emerald',
-  'teal',
-  'cyan',
-  'sky',
-  'blue',
-  'indigo',
-  'violet',
-  'purple',
-  'fuchsia',
-  'pink',
-  'rose',
   'zinc',
   'stone',
 ];
@@ -232,7 +215,6 @@ const createThemeControls = (
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Font Size */}
       <div className="flex flex-col gap-2">
         <label htmlFor="fontSize" className="text-[12px] font-medium">
           Font Size: {fontSize ? FONT_SIZE_LABELS[fontSize] : 'Small'}
@@ -252,7 +234,6 @@ const createThemeControls = (
         </div>
       </div>
 
-      {/* Color Palette */}
       <div className="flex items-center gap-2">
         <label htmlFor="colorPalette" className="text-[12px]">
           Color Palette:
@@ -282,7 +263,6 @@ const createThemeControls = (
         </select>
       </div>
 
-      {/* Font */}
       <div className="flex items-center gap-2">
         <label htmlFor="fontType" className="text-[12px]">
           Font:
@@ -311,7 +291,6 @@ const createThemeControls = (
         </select>
       </div>
 
-      {/* Font Weight */}
       <div className="flex items-center gap-2">
         <label htmlFor="fontWeight" className="text-[12px]">
           Font Weight:
@@ -355,7 +334,6 @@ export const Primary = {
             path="/"
             element={
               <div className="space-y-8">
-                {/* Normal text */}
                 <div className="space-y-2">
                   <div className="text-xs">text-xs</div>
                   <div className="text-sm">text-sm</div>
@@ -364,7 +342,6 @@ export const Primary = {
                   <div className="text-xl">text-xl</div>
                 </div>
 
-                {/* Light text */}
                 <div className="space-y-2">
                   <div className="text-xs font-light">text-xs light</div>
                   <div className="text-sm font-light">text-sm light</div>
@@ -373,7 +350,6 @@ export const Primary = {
                   <div className="text-xl font-light">text-xl light</div>
                 </div>
 
-                {/* Medium text */}
                 <div className="space-y-2">
                   <div className="text-xs font-medium">text-xs medium</div>
                   <div className="text-sm font-medium">text-sm medium</div>
@@ -382,7 +358,6 @@ export const Primary = {
                   <div className="text-xl font-medium">text-xl medium</div>
                 </div>
 
-                {/* Semibold text */}
                 <div className="space-y-2">
                   <div className="text-xs font-semibold">text-xs semibold</div>
                   <div className="text-sm font-semibold">text-sm semibold</div>
@@ -393,7 +368,6 @@ export const Primary = {
                   <div className="text-xl font-semibold">text-xl semibold</div>
                 </div>
 
-                {/* Bold text */}
                 <div className="space-y-2">
                   <div className="text-xs font-bold">text-xs bold</div>
                   <div className="text-sm font-bold">text-sm bold</div>
@@ -402,7 +376,6 @@ export const Primary = {
                   <div className="text-xl font-bold">text-xl bold</div>
                 </div>
 
-                {/* ExtraBold text */}
                 <div className="space-y-2">
                   <div className="text-xs font-extrabold">
                     text-xs extrabold

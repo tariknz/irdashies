@@ -1,15 +1,15 @@
+import { useStoredTab } from '../hooks/useStoredTab';
 import { useDashboard } from '@irdashies/context';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PlusIcon } from '@phosphor-icons/react';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
-import { WidgetScaleSettings } from '../components/WidgetScaleSettings';
 import { SessionVisibility } from '../components/SessionVisibility';
 import { TabButton } from '../components/TabButton';
+import { SettingsTabBar } from '../components/SettingsTabBar';
 import {
   InputWidgetSettings,
   LayoutNode,
-  SettingsTabType,
   getWidgetDefaultConfig,
 } from '@irdashies/types';
 import { SettingDivider } from '../components/SettingDivider';
@@ -22,14 +22,14 @@ import { LayoutVisualizer } from './LayoutVisualizer';
 import {
   INPUT_ELEMENTS,
   buildDefaultInputTree,
-  hasLayoutTree,
+  getInputLayoutTree,
   isEmptyLayoutTree,
 } from '../../Input/layout';
 import { SettingProps, settingPropFor } from '../components/SettingProp';
 
 const WIDGET_TYPE = 'input';
 const SettingProp = settingPropFor(WIDGET_TYPE);
-const TABS: SettingsTabType[] = ['layout', 'options', 'visibility'];
+const TABS = ['layout', 'options', 'visibility'] as const;
 
 const defaultConfig = getWidgetDefaultConfig('input');
 
@@ -56,8 +56,8 @@ const generateId = () => Math.random().toString(36).substring(2, 9);
 const withLayoutTree = (
   config: InputWidgetSettings['config']
 ): InputWidgetSettings['config'] => {
-  if (hasLayoutTree(config.layoutTree)) return config;
-  return { ...config, layoutTree: buildDefaultInputTree(config) };
+  const layoutTree = getInputLayoutTree(config);
+  return layoutTree === config.layoutTree ? config : { ...config, layoutTree };
 };
 
 export const InputSettings = ({ widgetId }: { widgetId?: string }) => {
@@ -76,27 +76,19 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
   const savedSettings = currentDashboard?.widgets.find(
     (w) => w.id === widgetId
   ) as InputWidgetSettings | undefined;
-  const [settings, setSettings] = useState<InputWidgetSettings>(() => ({
+  const settings: InputWidgetSettings = {
     enabled: savedSettings?.enabled ?? false,
     config: withLayoutTree(
       (savedSettings?.config as InputWidgetSettings['config']) ?? defaultConfig
     ),
-  }));
+  };
 
   const currentTree = useMemo(
-    () => withLayoutTree(settings.config).layoutTree as LayoutNode,
+    () => getInputLayoutTree(settings.config),
     [settings.config]
   );
 
-  // Tab state with persistence
-  const [activeTab, setActiveTab] = useState<SettingsTabType>(() => {
-    const saved = localStorage.getItem('inputTab') as SettingsTabType | null;
-    return saved && TABS.includes(saved) ? saved : 'layout';
-  });
-
-  useEffect(() => {
-    localStorage.setItem('inputTab', activeTab);
-  }, [activeTab]);
+  const [activeTab, setActiveTab] = useStoredTab('inputTab', TABS);
 
   const handleWidgetChange = (newId: string) => {
     navigate(`/settings/${newId}`);
@@ -142,7 +134,6 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
       title={isDefaultWidget ? 'Input Traces' : `Input Traces - ${widgetId}`}
       description="Configure the input traces display settings for throttle, brake, and clutch."
       settings={settings}
-      onSettingsChange={setSettings}
       widgetId={widgetId}
     >
       {(handleConfigChange) => {
@@ -161,7 +152,6 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
             onChange={handleConfigChange}
           >
             <div className="space-y-4">
-              {/* Instance manager */}
               <div className="bg-slate-800 p-3 rounded flex items-center justify-between border border-slate-700">
                 <div className="flex items-center gap-3">
                   <span className="text-sm font-bold text-slate-200">
@@ -170,7 +160,7 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                   <select
                     value={widgetId}
                     onChange={(e) => handleWidgetChange(e.target.value)}
-                    className="bg-slate-900 border border-slate-600 text-white text-sm rounded px-2 py-1"
+                    className="settings-field"
                   >
                     {inputWidgets.map((w) => (
                       <option key={w.id} value={w.id}>
@@ -199,15 +189,14 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                   </button>
                   <button
                     onClick={handleAddWidget}
-                    className="flex items-center gap-1 px-3 py-1 bg-green-700 hover:bg-green-600 text-white text-xs rounded transition-colors"
+                    className="settings-button-primary"
                   >
                     <PlusIcon /> New Input Widget
                   </button>
                 </div>
               </div>
 
-              {/* Tabs */}
-              <div className="flex border-b border-slate-700/50">
+              <SettingsTabBar>
                 <TabButton
                   id="layout"
                   activeTab={activeTab}
@@ -229,10 +218,9 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                 >
                   Visibility
                 </TabButton>
-              </div>
+              </SettingsTabBar>
 
               <div>
-                {/* LAYOUT TAB */}
                 {activeTab === 'layout' && (
                   <SettingsSection title="Layout Editor">
                     {isEmptyLayoutTree(currentTree) ? (
@@ -245,6 +233,7 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                         tree={currentTree}
                         onChange={handleTreeUpdate}
                         availableWidgets={INPUT_ELEMENTS}
+                        resizable
                       />
                     )}
 
@@ -257,16 +246,16 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                   </SettingsSection>
                 )}
 
-                {/* OPTIONS TAB */}
                 {activeTab === 'options' && (
-                  <>
-                    <WidgetScaleSettings widgetId={widgetId} className="px-4" />
-                    <SettingsSection title="Options">
+                  <div className="space-y-5">
+                    <SettingsSection
+                      title="Widget options"
+                      scaleWidgetId={widgetId}
+                    >
                       <SettingProp path="useRawValues" />
                       <SettingProp path="background.opacity" />
                     </SettingsSection>
 
-                    {/* Shift Flash Settings */}
                     <SettingsSection title="Shift Flash">
                       <SettingToggleRow
                         title="Flash Layout at Shift Point"
@@ -301,6 +290,7 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                               Flash Color
                             </span>
                             <input
+                              aria-label="Flash Color"
                               type="color"
                               value={shiftFlash.color}
                               onChange={(e) =>
@@ -318,7 +308,6 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                       )}
                     </SettingsSection>
 
-                    {/* Gear Flash Settings */}
                     <SettingsSection title="Gear Flash">
                       <SettingToggleRow
                         title="Flash Gear on Shift"
@@ -365,7 +354,6 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                       )}
                     </SettingsSection>
 
-                    {/* Trace Settings */}
                     <SettingsSection title="Trace">
                       <SettingProp path="trace.includeClutch" />
 
@@ -408,7 +396,6 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                       <SettingProp path="trace.maxSamples" />
                     </SettingsSection>
 
-                    {/* Bar Settings */}
                     <SettingsSection title="Bar">
                       <SettingProp path="bar.includeClutch" />
 
@@ -419,14 +406,12 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                       <SettingProp path="bar.includeAbs" />
                     </SettingsSection>
 
-                    {/* Steer Settings */}
                     <SettingsSection title="Steer">
                       <SettingProp path="steer.config.style" />
 
                       <SettingProp path="steer.config.color" />
                     </SettingsSection>
 
-                    {/* Gear Settings */}
                     <SettingsSection title="Gear">
                       <SettingProp path="gear.size" />
 
@@ -442,10 +427,9 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                         </SettingsSection>
                       )}
                     </SettingsSection>
-                  </>
+                  </div>
                 )}
 
-                {/* VISIBILITY TAB */}
                 {activeTab === 'visibility' && (
                   <SettingsSection title="Session Visibility">
                     <SessionVisibility

@@ -1,12 +1,14 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
 import type { FuelLapData } from '@irdashies/types';
 import { defaultFuelCalculatorSettings } from '../defaults';
-import { useFuelStore } from '../FuelStore';
+import { useFuelStore } from '@irdashies/context';
 import { FuelHistory } from './FuelHistory';
-
-const dashboard = vi.hoisted(() => ({ isDemoMode: false }));
-vi.mock('@irdashies/context', () => ({ useDashboard: () => dashboard }));
+import { demoFuelData } from '../demoData';
+import { WithWidgetDemo } from '@irdashies/frontend/widgetDemo/demoable';
+import fuelDemo from '../widgetDemo';
+import { formatFuel } from '@irdashies/domain/units/fuel';
 
 const lap = (
   lapNumber: number,
@@ -36,8 +38,11 @@ const rows = () =>
         .map((cell) => cell.textContent)
     );
 
+const DemoHost = ({ children }: { children: ReactNode }) => (
+  <WithWidgetDemo demo={fuelDemo}>{children}</WithWidgetDemo>
+);
+
 beforeEach(() => {
-  dashboard.isDemoMode = false;
   useFuelStore.getState().clearAllData();
   useFuelStore.getState().updateSessionInfo(-1);
 });
@@ -232,18 +237,49 @@ describe('FuelHistory table', () => {
     expect(view.container).toBeEmptyDOMElement();
   });
 
-  it('labels demo values as a preview and never records them', () => {
-    dashboard.isDemoMode = true;
-    const view = render(<FuelHistory fuelUnits="L" settings={settings} />);
+  it('runs no demo timer while the history is hidden', () => {
+    const setIntervalSpy = vi.spyOn(globalThis, 'setInterval');
+    for (const fuelHistoryType of ['table', 'line'] as const) {
+      const view = render(
+        <FuelHistory
+          fuelUnits="L"
+          settings={{ ...settings, fuelHistoryType, showFuelHistory: false }}
+        />,
+        { wrapper: DemoHost }
+      );
+      expect(view.container).toBeEmptyDOMElement();
+      view.unmount();
+    }
+    expect(setIntervalSpy).not.toHaveBeenCalled();
+    setIntervalSpy.mockRestore();
+  });
+
+  it('labels demo values as a preview and never records them', async () => {
+    const view = render(<FuelHistory fuelUnits="L" settings={settings} />, {
+      wrapper: DemoHost,
+    });
     expect(screen.getByText('Preview')).toBeInTheDocument();
     expect(rows()).toHaveLength(5);
+    expect(rows()[0][1]).toBe(formatFuel(demoFuelData.lastLapUsage, 'L'));
     view.rerender(
       <FuelHistory
         fuelUnits="L"
         settings={{ ...settings, fuelHistoryLapCount: 8 }}
       />
     );
-    expect(rows()).toHaveLength(8);
+    await waitFor(() => expect(rows()).toHaveLength(8));
+    expect(useFuelStore.getState().lapHistory.size).toBe(0);
+    view.rerender(
+      <FuelHistory
+        fuelUnits="L"
+        settings={{ ...settings, fuelHistoryType: 'line' }}
+      />
+    );
+    expect(
+      screen.getByText(formatFuel(demoFuelData.avgAllGreenLaps, 'L'))
+    ).toBeInTheDocument();
+    expect(screen.getByText('Preview')).toBeInTheDocument();
+    expect(screen.queryByText('TRACKING...')).not.toBeInTheDocument();
     expect(useFuelStore.getState().lapHistory.size).toBe(0);
   });
 });

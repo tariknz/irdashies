@@ -2,22 +2,27 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'broadcast',
+  simulators: ['iracing', 'lmu'],
   name: 'Broadcast Tower',
-  menuLabel: 'Broadcast',
-  // One settings page with a tab per broadcast widget.
-  groupTypes: [
-    'broadcast',
-    'broadcastticker',
-    'broadcastevents',
-    'broadcastweather',
-    'broadcastpodium',
-  ],
+  category: 'Broadcast',
   enabled: false,
   layout: {
     x: 20,
     y: 20,
     width: 280,
     height: 900,
+  },
+  properties: {
+    showLastLap: {
+      type: 'boolean',
+      label: 'Last Lap',
+      description: "Show the focus car's last lap time in its card.",
+    },
+    showBestLap: {
+      type: 'boolean',
+      label: 'Best Lap',
+      description: "Show the focus car's best lap time in its card.",
+    },
   },
   config: {
     theme: 'imsa',
@@ -30,6 +35,8 @@ export default defineWidgetManifest({
     pages: {
       names: true,
       gaps: true,
+      lastLap: true,
+      bestLap: true,
       gained: true,
       pits: true,
       tyres: true,
@@ -39,6 +46,8 @@ export default defineWidgetManifest({
     headerClock: 'session',
     pageTransition: 'random',
     showFocusCard: true,
+    showLastLap: true,
+    showBestLap: true,
     phaseScreens: true,
     driverNameFormat: 'surname',
     sessionVisibility: {
@@ -48,5 +57,6 @@ export default defineWidgetManifest({
       practice: true,
       offlineTesting: true,
     },
+    excludedCars: [],
   },
 });

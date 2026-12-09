@@ -188,13 +188,11 @@ describe('RaceControlStore', () => {
 
     it('combines with the driver filter', () => {
       seed();
-      useRaceControlStore
-        .getState()
-        .addIncident({
-          ...incident('other-car', 400),
-          sessionNum: 2,
-          carIdx: 9,
-        });
+      useRaceControlStore.getState().addIncident({
+        ...incident('other-car', 400),
+        sessionNum: 2,
+        carIdx: 9,
+      });
       useRaceControlStore.getState().setSessionFilter(2);
       useRaceControlStore.getState().setDriverFilter(9);
       expect(ids(2)).toEqual(['other-car']);

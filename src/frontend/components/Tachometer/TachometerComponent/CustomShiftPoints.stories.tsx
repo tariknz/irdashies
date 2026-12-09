@@ -63,7 +63,6 @@ const AnimatedRPM = ({
   const [isRevLimiter, setIsRevLimiter] = useState(false);
   const [, setRevLimiterTimer] = useState(0);
 
-  // Create shift point settings
   const shiftPointSettings: ShiftPointSettings = {
     enabled: true,
     indicatorType,

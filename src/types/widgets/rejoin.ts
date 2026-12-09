@@ -2,7 +2,9 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'rejoin',
+  simulators: ['iracing', 'lmu'],
   name: 'Rejoin Indicator',
+  category: 'Spotter & Safety',
   enabled: false,
   layout: {
     x: 378,

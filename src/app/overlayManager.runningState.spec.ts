@@ -68,7 +68,10 @@ vi.mock('electron', () => ({
   Notification: vi.fn(),
   screen: {
     getAllDisplays: vi.fn(() => []),
-    getPrimaryDisplay: vi.fn(() => ({ id: 1, bounds: {} })),
+    getPrimaryDisplay: vi.fn(() => ({
+      id: 1,
+      workArea: { x: 0, y: 0, width: 1920, height: 1040 },
+    })),
   },
 }));
 
@@ -90,10 +93,6 @@ vi.mock('./storage/simWidgetSupport', () => ({
     message: 'This widget is not compatible with the running sim',
     disabledWidgets: { iracing: [], lmu: [] },
   }),
-}));
-vi.mock('./windowBounds', () => ({
-  loadWindowBounds: vi.fn(() => undefined),
-  ensureWindowOnScreen: vi.fn(),
 }));
 vi.mock('./logger', () => ({
   default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -127,6 +126,28 @@ describe('OverlayManager running state', () => {
     expect(runningStateSends(window)).toEqual([['runningState', true]]);
   });
 
+  it('seeds the cached session to the settings window before it is shown', () => {
+    // It subscribes before ready-to-show reveals it, and LMU republishes the
+    // session only when its signature changes, so the seed is its one copy.
+    const manager = new OverlayManager();
+    manager.setRendererDataSubscriptions({
+      has: vi.fn(() => true),
+      hasAny: vi.fn(() => false),
+    });
+    manager.publishMessage('sessionData', { revision: 1 });
+    manager.createSettingsWindow();
+    const window = settingsWindow();
+    if (!window) throw new Error('no settings window was created');
+    window.shown = false;
+    window.webContents.send.mockClear();
+
+    const sender = window.webContents as unknown as Electron.WebContents;
+    expect(manager.seedSessionData(sender)).toBe(true);
+    expect(window.webContents.send).toHaveBeenCalledWith('sessionData', {
+      revision: 1,
+    });
+  });
+
   it('still withholds the telemetry inspector stream', () => {
     const manager = new OverlayManager();
     manager.createSettingsWindow();
@@ -150,6 +171,33 @@ describe('OverlayManager running state', () => {
     manager.publishMessage('runningState', true);
 
     expect(manager.getRunningState()).toBe(true);
+  });
+
+  it('replays only profile switches that are still in progress', () => {
+    const manager = new OverlayManager();
+    const send = vi.fn();
+    const sender = { send, isDestroyed: () => false };
+    const sendState = () =>
+      manager.sendOverlayState(sender as unknown as Electron.WebContents);
+
+    sendState();
+    expect(send).toHaveBeenCalledTimes(1);
+
+    const pending = { hidden: true, name: 'Broadcast' };
+    manager.publishProfileTransition(pending);
+    send.mockClear();
+    sendState();
+    expect(send).toHaveBeenNthCalledWith(1, 'profileTransition', pending);
+
+    manager.publishProfileTransition({
+      hidden: false,
+      name: 'Broadcast',
+      showBanner: true,
+    });
+    send.mockClear();
+    sendState();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith('editModeToggled', expect.any(Boolean));
   });
 
   it('answers that nothing is running once the simulator has gone', () => {

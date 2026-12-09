@@ -1,13 +1,12 @@
-import { useState, useEffect } from 'react';
+import { useStoredTab } from '../hooks/useStoredTab';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
-import { WidgetScaleSettings } from '../components/WidgetScaleSettings';
 import {
   InformationBarWidgetSettings,
-  SettingsTabType,
   getWidgetDefaultConfig,
 } from '@irdashies/types';
 import { useDashboard } from '@irdashies/context';
 import { TabButton } from '../components/TabButton';
+import { SettingsTabBar } from '../components/SettingsTabBar';
 import { SettingsSection } from '../components/SettingSection';
 import { SettingActionButton } from '../components/SettingActionButton';
 import {
@@ -15,7 +14,7 @@ import {
   SessionBarItemConfig,
 } from '../components/SessionBarItemsList';
 import { SessionVisibility } from '../components/SessionVisibility';
-import { DEFAULT_SESSION_BAR_DISPLAY_ORDER } from '../sessionBarConstants';
+import { DEFAULT_SESSION_BAR_DISPLAY_ORDER } from '@irdashies/types';
 import { SettingDivider } from '../components/SettingDivider';
 import { SettingProps, settingPropFor } from '../components/SettingProp';
 
@@ -30,20 +29,18 @@ export const InformationBarSettings = () => {
     (w) => w.id === SETTING_ID
   ) as InformationBarWidgetSettings | undefined;
 
-  const [settings, setSettings] = useState<InformationBarWidgetSettings>({
+  const settings: InformationBarWidgetSettings = {
     enabled: savedSettings?.enabled ?? true,
     config:
       (savedSettings?.config as InformationBarWidgetSettings['config']) ??
       defaultConfig,
-  });
+  };
 
-  const [activeTab, setActiveTab] = useState<SettingsTabType>(
-    () => (localStorage.getItem('infobarTab') as SettingsTabType) || 'display'
-  );
-
-  useEffect(() => {
-    localStorage.setItem('infobarTab', activeTab);
-  }, [activeTab]);
+  const [activeTab, setActiveTab] = useStoredTab('infobarTab', [
+    'display',
+    'styling',
+    'visibility',
+  ]);
 
   if (!currentDashboard) {
     return <>Loading...</>;
@@ -54,7 +51,6 @@ export const InformationBarSettings = () => {
       title="Information Bar"
       description="A standalone bar displaying session and timing information."
       settings={settings}
-      onSettingsChange={setSettings}
       widgetId="infobar"
     >
       {(handleConfigChange) => (
@@ -64,7 +60,7 @@ export const InformationBarSettings = () => {
           onChange={handleConfigChange}
         >
           <div className="space-y-4">
-            <div className="flex border-b border-slate-700/50">
+            <SettingsTabBar>
               <TabButton
                 id="display"
                 activeTab={activeTab}
@@ -86,13 +82,15 @@ export const InformationBarSettings = () => {
               >
                 Visibility
               </TabButton>
-            </div>
+            </SettingsTabBar>
 
             <div className="pt-4 space-y-4">
               {activeTab === 'display' && (
                 <>
-                  <WidgetScaleSettings widgetId="infobar" className="px-4" />
-                  <SettingsSection title="Display Order">
+                  <SettingsSection title="Display" scaleWidgetId="infobar">
+                    <h4 className="text-md font-medium text-slate-200">
+                      Display Order
+                    </h4>
                     <p className="text-xs text-slate-400 px-4 mb-4">
                       Enable and reorder items for the information bar.
                     </p>

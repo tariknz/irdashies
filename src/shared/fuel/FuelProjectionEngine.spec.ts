@@ -22,21 +22,17 @@ const createEngine = (now = 1234) =>
   new FuelProjectionEngine({ now: () => now }, { debug: vi.fn() });
 
 const history = { getRecentLaps: () => [] };
-const validLap = () => true;
-const isGreen = (flags: number) => flags === greenFlag;
 
 describe('FuelProjectionEngine', () => {
   it('emits deterministic commands at a lap crossing', () => {
     const engine = createEngine();
-    engine.onFrame(frame(), history, validLap, isGreen, {
+    engine.onFrame(frame(), history, {
       persistLaps: true,
     });
 
     const commands = engine.onFrame(
       frame({ fuelLevel: 47, lap: 2, lapDistPct: 0.01, sessionTime: 100 }),
       history,
-      validLap,
-      isGreen,
       { persistLaps: true }
     );
 
@@ -65,14 +61,12 @@ describe('FuelProjectionEngine', () => {
 
   it('keeps storage outside the engine', () => {
     const engine = createEngine();
-    engine.onFrame(frame(), history, validLap, isGreen, {
+    engine.onFrame(frame(), history, {
       persistLaps: false,
     });
     const commands = engine.onFrame(
       frame({ fuelLevel: 47, lap: 2, sessionTime: 100 }),
       history,
-      validLap,
-      isGreen,
       { persistLaps: false }
     );
 
@@ -106,28 +100,22 @@ describe('FuelProjectionEngine', () => {
 
   it('accounts for refuelling without producing negative consumption', () => {
     const engine = createEngine();
-    engine.onFrame(frame(), history, validLap, isGreen, {
+    engine.onFrame(frame(), history, {
       persistLaps: false,
     });
     engine.onFrame(
       frame({ fuelLevel: 48, lapDistPct: 0.5, sessionTime: 50 }),
       history,
-      validLap,
-      isGreen,
       { persistLaps: false }
     );
     engine.onFrame(
       frame({ fuelLevel: 53, lapDistPct: 0.6, sessionTime: 60 }),
       history,
-      validLap,
-      isGreen,
       { persistLaps: false }
     );
     const commands = engine.onFrame(
       frame({ fuelLevel: 50, lap: 2, lapDistPct: 0.01, sessionTime: 100 }),
       history,
-      validLap,
-      isGreen,
       { persistLaps: false }
     );
 
@@ -164,19 +152,13 @@ describe('FuelProjectionEngine lap validity', () => {
     // having been driven. Counting it would poison the consumption average
     // with a fraction of a lap's fuel.
     const engine = createEngine();
-    engine.onFrame(
-      frame({ lapDistPct: 0.95, sessionTime: 10 }),
-      history,
-      validLap,
-      isGreen,
-      { persistLaps: true }
-    );
+    engine.onFrame(frame({ lapDistPct: 0.95, sessionTime: 10 }), history, {
+      persistLaps: true,
+    });
 
     const commands = engine.onFrame(
       frame({ fuelLevel: 49.9, lap: 1, lapDistPct: 0.01, sessionTime: 12 }),
       history,
-      validLap,
-      isGreen,
       { persistLaps: true }
     );
 
@@ -185,19 +167,13 @@ describe('FuelProjectionEngine lap validity', () => {
 
   it('accepts a crossing that took a plausible lap time', () => {
     const engine = createEngine();
-    engine.onFrame(
-      frame({ lapDistPct: 0.95, sessionTime: 10 }),
-      history,
-      validLap,
-      isGreen,
-      { persistLaps: true }
-    );
+    engine.onFrame(frame({ lapDistPct: 0.95, sessionTime: 10 }), history, {
+      persistLaps: true,
+    });
 
     const commands = engine.onFrame(
       frame({ fuelLevel: 47, lap: 2, lapDistPct: 0.01, sessionTime: 100 }),
       history,
-      validLap,
-      isGreen,
       { persistLaps: true }
     );
 

@@ -3,20 +3,56 @@ import path from 'node:path';
 import fs from 'node:fs';
 import type { FuelLapData } from '../../types';
 import logger from '../logger';
+import { createDebouncedAtomicWriter } from './debouncedAtomicWriter';
+import { reportStorageResult, storageErrorCode } from './storageStatus';
+
+const MAX_FUEL_CONTEXTS = 500;
+const MAX_LAPS_PER_CONTEXT = 10;
 
 interface FuelStorageFormat {
   laps: Record<string, FuelLapData[]>;
+  /** Oldest to newest saved context, shared by laps and qualifying settings. */
+  contextOrder?: string[];
   settings: Record<string, { qualifyMax: number | null }>;
 }
 
 export class FuelDatabase {
   private filePath: string;
   private data: FuelStorageFormat;
+  private contextOrder: Set<string>;
+
+  // Ten laps per context, at most 500 track/car contexts.
+  private writer: ReturnType<typeof createDebouncedAtomicWriter>;
 
   constructor() {
     const dataPath = app.getPath('userData');
     this.filePath = path.join(dataPath, 'fuel_data.json');
     this.data = this.load();
+    // Legacy files have no shared ordering; start with their insertion order.
+    this.contextOrder = new Set([
+      ...Object.keys(this.data.laps),
+      ...Object.keys(this.data.settings),
+    ]);
+    if (Array.isArray(this.data.contextOrder)) {
+      for (const key of this.data.contextOrder) {
+        // Ignore malformed/stale metadata and keep contexts absent from it.
+        if (typeof key === 'string' && this.contextOrder.delete(key)) {
+          this.contextOrder.add(key);
+        }
+      }
+    }
+    this.writer = createDebouncedAtomicWriter({
+      filePath: this.filePath,
+      serialize: () => JSON.stringify(this.data, null, 2),
+      onSuccess: () => reportStorageResult('fuel'),
+      onError: (error) => {
+        logger.error(
+          '[FuelDatabase] Failed to save data:',
+          storageErrorCode(error)
+        );
+        reportStorageResult('fuel', error);
+      },
+    });
   }
 
   private load(): FuelStorageFormat {
@@ -26,21 +62,41 @@ export class FuelDatabase {
         return JSON.parse(content);
       }
     } catch (e) {
-      logger.error('[FuelDatabase] Failed to load data:', e);
+      logger.warn(
+        '[FuelDatabase] Failed to load fuel_data.json:',
+        storageErrorCode(e)
+      );
     }
     return { laps: {}, settings: {} };
   }
 
-  private save() {
-    try {
-      fs.writeFileSync(
-        this.filePath,
-        JSON.stringify(this.data, null, 2),
-        'utf-8'
-      );
-    } catch (e) {
-      logger.error('[FuelDatabase] Failed to save data:', e);
+  private save(contextKey?: string) {
+    if (contextKey !== undefined) {
+      this.contextOrder.delete(contextKey);
+      this.contextOrder.add(contextKey);
     }
+    if (this.contextOrder.size > MAX_FUEL_CONTEXTS) {
+      this.contextOrder = new Set(
+        [...this.contextOrder].slice(-MAX_FUEL_CONTEXTS)
+      );
+      this.data.laps = Object.fromEntries(
+        Object.entries(this.data.laps).filter(([key]) =>
+          this.contextOrder.has(key)
+        )
+      );
+      this.data.settings = Object.fromEntries(
+        Object.entries(this.data.settings).filter(([key]) =>
+          this.contextOrder.has(key)
+        )
+      );
+    }
+    this.data.contextOrder = [...this.contextOrder];
+    this.writer.schedule();
+  }
+
+  /** Awaited by the before-quit coordinator; callers keep immediate cache reads. */
+  public flush(): Promise<void> {
+    return this.writer.flush();
   }
 
   private getContextKey(trackId: string | number, carName: string): string {
@@ -49,19 +105,24 @@ export class FuelDatabase {
 
   public saveLap(trackId: string | number, carName: string, lap: FuelLapData) {
     const key = this.getContextKey(trackId, carName);
-    if (!this.data.laps[key]) {
-      this.data.laps[key] = [];
-    }
+    const history = this.data.laps[key] ?? [];
+    if (
+      history.some(
+        (saved) =>
+          saved.timestamp === lap.timestamp &&
+          saved.lapNumber === lap.lapNumber &&
+          saved.sessionNum === lap.sessionNum
+      )
+    )
+      return;
 
-    // Add new lap (at the beginning for easier retrieval of 10 most recent)
-    this.data.laps[key].unshift({ ...lap, isHistorical: true });
-
-    // Prune to keep only 10 most recent
-    if (this.data.laps[key].length > 10) {
-      this.data.laps[key] = this.data.laps[key].slice(0, 10);
-    }
-
-    this.save();
+    const saved = { ...lap, isHistorical: true };
+    const newest = [saved, ...history]
+      .sort((a, b) => b.timestamp - a.timestamp)
+      .slice(0, MAX_LAPS_PER_CONTEXT);
+    if (!newest.includes(saved)) return;
+    this.data.laps[key] = newest;
+    this.save(key);
   }
 
   public getLaps(trackId: string | number, carName: string): FuelLapData[] {
@@ -76,7 +137,7 @@ export class FuelDatabase {
   ) {
     const key = this.getContextKey(trackId, carName);
     this.data.settings[key] = { qualifyMax: val };
-    this.save();
+    this.save(key);
   }
 
   public getQualifyMax(
@@ -90,11 +151,12 @@ export class FuelDatabase {
   public clearLaps(trackId: string | number, carName: string) {
     const key = this.getContextKey(trackId, carName);
     this.data.laps[key] = [];
-    this.save();
+    this.save(key);
   }
 
   public clearAllLaps() {
     this.data = { laps: {}, settings: {} };
+    this.contextOrder.clear();
     this.save();
   }
 }

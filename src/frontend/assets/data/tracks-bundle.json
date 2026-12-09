@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "timestamp": 1791419133812,
+  "timestamp": 1795850559033,
   "tracks": {
     "adelaide": {
       "name": "Adelaide Street Circuit",
@@ -195,8 +195,8 @@
       "country": "ES",
       "year": 1995,
       "length": 4670,
-      "pitentry": 0.915,
-      "pitexit": 0.098,
+      "pitentry": 0.99,
+      "pitexit": 0.07,
       "turn": [
         {
           "name": "Elf",
@@ -289,6 +289,20 @@
         {
           "name": "3",
           "marker": 1
+        }
+      ],
+      "time": [
+        {
+          "gt3": [
+            {
+              "name": "pit",
+              "time": 70
+            },
+            {
+              "name": "dt",
+              "time": 11
+            }
+          ]
         }
       ]
     },
@@ -1024,7 +1038,7 @@
         {
           "gt3": [
             {
-              "name": "sg30",
+              "name": "pit",
               "time": 73
             },
             {
@@ -2832,7 +2846,7 @@
         {
           "gt3": [
             {
-              "name": "sg30",
+              "name": "pit",
               "time": 70
             },
             {
@@ -2909,6 +2923,164 @@
         },
         {
           "marker": 0.72,
+          "name": "2"
+        },
+        {
+          "marker": 1,
+          "name": "3"
+        }
+      ]
+    },
+    "mexicocity gp": {
+      "name": "Autódromo Hermanos Rodríguez - Grand Prix",
+      "trackId": "mexicocity gp",
+      "country": "MX",
+      "length": 4239,
+      "turn": [
+        {
+          "start": 0.276,
+          "marker": 0.2855,
+          "end": 0.294,
+          "direction": 1,
+          "scale": 2,
+          "name": "Esses Moisés Solana"
+        },
+        {
+          "start": 0.297,
+          "marker": 0.3015,
+          "end": 0.309,
+          "direction": 0,
+          "scale": 3,
+          "name": "Esses Moisés Solana"
+        },
+        {
+          "start": 0.311,
+          "marker": 0.3155,
+          "end": 0.323,
+          "direction": 1,
+          "scale": 3,
+          "name": "Esses Moisés Solana"
+        },
+        {
+          "start": 0.473,
+          "marker": 0.4815,
+          "end": 0.488,
+          "direction": 0,
+          "scale": 2,
+          "name": "Ese del Lago"
+        },
+        {
+          "start": 0.49,
+          "marker": 0.4955,
+          "end": 0.503,
+          "direction": 1,
+          "scale": 2,
+          "name": "Ese del Lago"
+        },
+        {
+          "start": 0.521,
+          "marker": 0.5295,
+          "end": 0.54,
+          "direction": 1,
+          "scale": 1,
+          "name": "Horquilla"
+        },
+        {
+          "start": 0.596,
+          "marker": 0.6065,
+          "end": 0.62,
+          "direction": 0,
+          "scale": 3,
+          "name": "Esses"
+        },
+        {
+          "start": 0.624,
+          "marker": 0.6335,
+          "end": 0.64,
+          "direction": 1,
+          "scale": 5,
+          "name": "Esses"
+        },
+        {
+          "start": 0.642,
+          "marker": 0.6635,
+          "end": 0.673,
+          "direction": 0,
+          "scale": 4,
+          "name": "Esses"
+        },
+        {
+          "start": 0.685,
+          "marker": 0.6935,
+          "end": 0.708,
+          "direction": 1,
+          "scale": 5,
+          "name": "T10"
+        },
+        {
+          "start": 0.711,
+          "marker": 0.7165,
+          "end": 0.737,
+          "direction": 0,
+          "scale": 5,
+          "name": "T11"
+        },
+        {
+          "start": 0.843,
+          "marker": 0.8475,
+          "end": 0.867,
+          "direction": 1,
+          "scale": 3,
+          "name": "T12"
+        },
+        {
+          "start": 0.887,
+          "marker": 0.8935,
+          "end": 0.899,
+          "direction": 0,
+          "scale": 1,
+          "name": "Foro Sol"
+        },
+        {
+          "start": 0.903,
+          "marker": 0.9065,
+          "end": 0.911,
+          "direction": 1,
+          "scale": 2,
+          "name": "T14"
+        },
+        {
+          "start": 0.918,
+          "marker": 0.9205,
+          "end": 0.922,
+          "direction": 0,
+          "scale": 6,
+          "name": "T15"
+        },
+        {
+          "start": 0.926,
+          "marker": 0.9345,
+          "end": 0.944,
+          "direction": 1,
+          "scale": 2,
+          "name": "T16"
+        },
+        {
+          "start": 0.944,
+          "marker": 0.9455,
+          "end": 0.973,
+          "direction": 1,
+          "scale": 5,
+          "name": "Peraltada"
+        }
+      ],
+      "sector": [
+        {
+          "marker": 0.4479,
+          "name": "1"
+        },
+        {
+          "marker": 0.8086,
           "name": "2"
         },
         {
@@ -3112,8 +3284,8 @@
       "trackId": "monza full",
       "country": "IT",
       "length": 5750,
-      "pitentry": 0.966,
-      "pitexit": 0.061,
+      "pitentry": 0.982,
+      "pitexit": 0.058,
       "turn": [
         {
           "start": 0.143,
@@ -3178,12 +3350,22 @@
         {
           "gt3": [
             {
-              "name": "sg30",
+              "name": "pit",
               "time": 48
             },
             {
               "name": "dt",
               "time": 43
+            }
+          ],
+          "lmp3": [
+            {
+              "name": "pit",
+              "time": 44
+            },
+            {
+              "name": "dt",
+              "time": 13
             }
           ]
         }
@@ -5333,8 +5515,8 @@
       "trackId": "roadamerica 2026 full",
       "country": "US",
       "length": 6410,
-      "pitentry": 0.925,
-      "pitexit": 0.056,
+      "pitentry": 0.954,
+      "pitexit": 0.055,
       "turn": [
         {
           "start": 0.08,
@@ -5442,7 +5624,21 @@
           "name": "6"
         }
       ],
-      "year": 2026
+      "year": 2026,
+      "time": [
+        {
+          "gte": [
+            {
+              "name": "pit",
+              "time": 40
+            },
+            {
+              "name": "dt",
+              "time": 19
+            }
+          ]
+        }
+      ]
     },
     "roadamerica bend": {
       "name": "Road America Bend",
@@ -5680,8 +5876,8 @@
       "country": "US",
       "year": 2017,
       "length": 4060,
-      "pitentry": 0.94,
-      "pitexit": 0.131,
+      "pitentry": 0.957,
+      "pitexit": 0.088,
       "turn": [
         {
           "start": 0.049,
@@ -5770,6 +5966,20 @@
         {
           "marker": 1,
           "name": "4"
+        }
+      ],
+      "time": [
+        {
+          "gr86": [
+            {
+              "name": "pit",
+              "time": 47
+            },
+            {
+              "name": "dt",
+              "time": 16
+            }
+          ]
         }
       ]
     },
@@ -7342,8 +7552,8 @@
       "country": "US",
       "year": 2014,
       "length": 3200,
-      "pitentry": 0.96,
-      "pitexit": 0.02,
+      "pitentry": 0.879,
+      "pitexit": 0.949,
       "turn": [
         {
           "start": 0.141,
@@ -7389,6 +7599,20 @@
           "marker": 1,
           "name": "3"
         }
+      ],
+      "time": [
+        {
+          "gr86": [
+            {
+              "name": "pit",
+              "time": 51
+            },
+            {
+              "name": "dt",
+              "time": 8
+            }
+          ]
+        }
       ]
     },
     "summit summit short": {
@@ -7417,8 +7641,8 @@
       "country": "JP",
       "year": 2009,
       "length": 5750,
-      "pitentry": 0.962,
-      "pitexit": 0.07,
+      "pitentry": 0.994,
+      "pitexit": 0.063,
       "turn": [
         {
           "start": 0.104,
@@ -7508,6 +7732,20 @@
         {
           "marker": 1,
           "name": "6"
+        }
+      ],
+      "time": [
+        {
+          "gt3": [
+            {
+              "name": "pit",
+              "time": 27
+            },
+            {
+              "name": "dt",
+              "time": 11
+            }
+          ]
         }
       ]
     },
@@ -8138,8 +8376,8 @@
       "trackId": "virginia 2022 grand",
       "country": "US",
       "length": 6598,
-      "pitentry": 0.922,
-      "pitexit": 0.013,
+      "pitentry": 0.945,
+      "pitexit": 0.998,
       "turn": [
         {
           "start": 0.051,
@@ -8379,6 +8617,20 @@
         {
           "marker": 1,
           "name": "6"
+        }
+      ],
+      "time": [
+        {
+          "gr86": [
+            {
+              "name": "pit",
+              "time": 89
+            },
+            {
+              "name": "dt",
+              "time": 14
+            }
+          ]
         }
       ]
     },
@@ -8725,21 +8977,9 @@
       ],
       "time": [
         {
-          "SUP": [
+          "sup": [
             {
-              "name": "tyres+60L",
-              "time": 38
-            },
-            {
-              "name": "tyres+80L",
-              "time": 46
-            },
-            {
-              "name": "tyres+100L",
-              "time": 66
-            },
-            {
-              "name": "tyres",
+              "name": "pit",
               "time": 35
             }
           ]
@@ -8839,7 +9079,7 @@
         {
           "gt3": [
             {
-              "name": "sg30",
+              "name": "pit",
               "time": 78
             },
             {
@@ -9067,8 +9307,8 @@
       "trackId": "zandvoort 2023 gp",
       "country": "NL",
       "length": 4210,
-      "pitentry": 0.965,
-      "pitexit": 0.095,
+      "pitentry": 0.993,
+      "pitexit": 0.049,
       "turn": [
         {
           "start": 0.05,
@@ -9146,6 +9386,30 @@
         {
           "marker": 1,
           "name": "3"
+        }
+      ],
+      "time": [
+        {
+          "sr8": [
+            {
+              "name": "pit",
+              "time": 49
+            },
+            {
+              "name": "dt",
+              "time": 13
+            }
+          ],
+          "gr86": [
+            {
+              "name": "pit",
+              "time": 57
+            },
+            {
+              "name": "dt",
+              "time": 14
+            }
+          ]
         }
       ]
     },

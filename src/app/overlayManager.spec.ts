@@ -27,7 +27,8 @@ const screenState = vi.hoisted(() => ({
 }));
 
 class FakeWebContents {
-  id = 42;
+  id = 42 + createdWindows.length;
+  isDestroyed = vi.fn(() => false);
   on = vi.fn();
   send = vi.fn();
   setWindowOpenHandler = vi.fn();
@@ -80,6 +81,7 @@ vi.mock('electron', () => ({
     getPrimaryDisplay: () => ({
       id: 1,
       bounds: { x: 0, y: 0, width: 1920, height: 1080 },
+      workArea: { x: 0, y: 0, width: 1920, height: 1040 },
     }),
   },
 }));
@@ -95,6 +97,7 @@ vi.mock('./storage/chromiumFlags', () => ({
 }));
 vi.mock('./trackWindowMovement', () => ({
   markCorrectedBounds: vi.fn(),
+  trackGantryWindowMovement: vi.fn(),
   trackSettingsWindowMovement: vi.fn(),
 }));
 vi.mock('./perfRendererArguments', () => ({
@@ -162,6 +165,17 @@ beforeEach(() => {
 });
 
 describe('OverlayManager display windows', () => {
+  const withOverlay = (): DashboardLayout =>
+    ({
+      widgets: [
+        {
+          id: 'standings',
+          enabled: true,
+          layout: { x: 20, y: 20, width: 400, height: 300 },
+        },
+      ],
+    }) as DashboardLayout;
+
   beforeEach(() => {
     vi.clearAllMocks();
     createdWindows.length = 0;
@@ -169,7 +183,7 @@ describe('OverlayManager display windows', () => {
 
   it.each([
     ['an overlay widget', undefined, 2],
-    ['a Gantry-only widget', 'gantry' as const, 1],
+    ['a Gantry-only widget', 'gantry' as const, 0],
   ])(
     'opens a window for a display holding %s',
     (_label, placement, expectedWindows) => {
@@ -197,7 +211,7 @@ describe('OverlayManager display windows', () => {
     (overlayAlwaysOnTop) => {
       const manager = new OverlayManager();
       const dashboard = {
-        widgets: [],
+        widgets: withOverlay().widgets,
         generalSettings: { overlayAlwaysOnTop },
       } as DashboardLayout;
 
@@ -218,7 +232,7 @@ describe('OverlayManager display windows', () => {
 
     manager.createOverlays(
       {
-        widgets: [],
+        widgets: withOverlay().widgets,
         generalSettings: { overlayAlwaysOnTop: true },
       } as DashboardLayout,
       { createSettingsWindow: false }
@@ -236,7 +250,7 @@ describe('OverlayManager display windows', () => {
 
     manager.createOverlays(
       {
-        widgets: [],
+        widgets: withOverlay().widgets,
         generalSettings: { overlayAlwaysOnTop: false },
       } as DashboardLayout,
       { createSettingsWindow: false }
@@ -247,9 +261,12 @@ describe('OverlayManager display windows', () => {
 
   it('shows a ready display overlay without activating it', () => {
     const manager = new OverlayManager();
-    manager.createOverlays({ widgets: [] } as DashboardLayout, {
-      createSettingsWindow: false,
-    });
+    manager.createOverlays(
+      { widgets: withOverlay().widgets } as DashboardLayout,
+      {
+        createSettingsWindow: false,
+      }
+    );
     const displayWindow = createdWindows[0];
     const readyHandler = displayWindow.once.mock.calls.find(
       ([event]) => event === 'ready-to-show'
@@ -264,7 +281,7 @@ describe('OverlayManager display windows', () => {
 
   it('keeps the rebuilt overlay when the old one reports closed late', () => {
     const manager = new OverlayManager();
-    const dashboard = { widgets: [] } as DashboardLayout;
+    const dashboard = { widgets: withOverlay().widgets } as DashboardLayout;
     manager.createOverlays(dashboard, { createSettingsWindow: false });
     const oldWindow = createdWindows[0];
 
@@ -278,59 +295,395 @@ describe('OverlayManager display windows', () => {
 
     expect(manager.getOverlays().map((o) => o.window)).toEqual([newWindow]);
   });
+
+  it('releases empty display renderers and recreates them when widgets return', () => {
+    screenState.displays = [PRIMARY_DISPLAY, SECOND_DISPLAY];
+    const manager = new OverlayManager();
+    const layout = withOverlay();
+    manager.createOverlays(
+      {
+        ...layout,
+        widgets: [
+          ...layout.widgets,
+          {
+            ...layout.widgets[0],
+            id: 'relative',
+            layout: { x: 2000, y: 20, width: 400, height: 300 },
+          },
+        ],
+      },
+      { createSettingsWindow: false }
+    );
+    expect(manager.getOverlays()).toHaveLength(2);
+    manager.ensureDisplayWindows(layout);
+    expect(createdWindows[1].close).toHaveBeenCalledOnce();
+    expect(manager.getOverlays()).toHaveLength(1);
+    manager.ensureDisplayWindows({ ...layout, widgets: [] });
+    expect(createdWindows[0].close).toHaveBeenCalledOnce();
+    expect(manager.getOverlays()).toEqual([]);
+    manager.ensureDisplayWindows(layout);
+    expect(manager.getOverlays().map((entry) => entry.window)).toEqual([
+      createdWindows[2],
+    ]);
+  });
+
+  it('creates edit controls for an empty profile and releases them on locking', () => {
+    const manager = new OverlayManager();
+    manager.createOverlays({ widgets: [] } as DashboardLayout, {
+      createSettingsWindow: false,
+    });
+    expect(manager.getOverlays()).toEqual([]);
+    expect(manager.toggleLockOverlays()).toBe(false);
+    expect(manager.getOverlays()).toHaveLength(1);
+    expect(createdWindows[0].focus).toHaveBeenCalledOnce();
+    expect(manager.toggleLockOverlays()).toBe(true);
+    expect(createdWindows[0].close).toHaveBeenCalledOnce();
+    expect(manager.getOverlays()).toEqual([]);
+  });
 });
 
-describe('settings window title bar theme', () => {
-  const setup = () => {
-    const manager = new OverlayManager();
-    const win = new FakeBrowserWindow({});
-    (
-      manager as unknown as { currentSettingsWindow: FakeBrowserWindow }
-    ).currentSettingsWindow = win;
-    return { manager, win };
+describe('individual overlay windows', () => {
+  const widget = (id: string, x: number) => ({
+    id,
+    type: 'flag',
+    enabled: true,
+    layout: { x, y: 100, width: 300, height: 200 },
+  });
+  const dashboard = (): DashboardLayout => ({
+    widgets: [widget('flag-left', 100), widget('flag-right', 1800)],
+    generalSettings: { overlayWindowMode: 'widget' },
+  });
+  const ready = (win: FakeBrowserWindow) => {
+    const handler = win.once.mock.calls.find(
+      ([event]) => event === 'ready-to-show'
+    )?.[1] as () => void;
+    handler();
+    const loaded = win.webContents.on.mock.calls.find(
+      ([event]) => event === 'did-finish-load'
+    )?.[1] as () => void;
+    loaded();
   };
 
-  it.skipIf(process.platform === 'darwin')(
-    'retries the repaint after a failed one',
-    () => {
-      const { manager, win } = setup();
-      win.setTitleBarOverlay.mockImplementationOnce(() => {
-        throw new Error('gone');
-      });
-
-      expect(() => manager.setSettingsTitleBarTheme('carbon')).toThrow();
-      manager.setSettingsTitleBarTheme('carbon');
-      expect(win.setTitleBarOverlay).toHaveBeenCalledTimes(2);
-    }
-  );
-
-  it.skipIf(process.platform === 'darwin')(
-    'repaints only when the resolved theme changes',
-    () => {
-      const { manager, win } = setup();
-
-      manager.setSettingsTitleBarTheme('carbon');
-      manager.setSettingsTitleBarTheme('carbon');
-      expect(win.setTitleBarOverlay).toHaveBeenCalledTimes(1);
-      expect(win.setTitleBarOverlay).toHaveBeenLastCalledWith(
-        expect.objectContaining({ color: '#17181b' })
-      );
-
-      // An unknown stored value resolves to Classic, once.
-      manager.setSettingsTitleBarTheme('nonsense' as never);
-      manager.setSettingsTitleBarTheme(undefined);
-      expect(win.setTitleBarOverlay).toHaveBeenCalledTimes(2);
-      expect(win.setTitleBarOverlay).toHaveBeenLastCalledWith(
-        expect.objectContaining({ color: '#314158' })
-      );
-    }
-  );
-
-  it('does nothing without a settings window', () => {
-    expect(() =>
-      new OverlayManager().setSettingsTitleBarTheme('red')
-    ).not.toThrow();
+  beforeEach(() => {
+    vi.clearAllMocks();
+    createdWindows.length = 0;
+    screenState.displays = [PRIMARY_DISPLAY, SECOND_DISPLAY];
   });
+
+  it('seeds each ready widget once without resending data to its siblings', () => {
+    const manager = new OverlayManager();
+    manager.createOverlays(dashboard(), { createSettingsWindow: false });
+    createdWindows.forEach(ready);
+    manager.setRendererDataSubscriptions({
+      has: () => true,
+      hasAny: () => true,
+    });
+    createdWindows.forEach((win) => win.webContents.send.mockClear());
+    const session = { WeekendInfo: { TrackName: 'Test Track' } };
+
+    manager.publishMessageToOverlay('widget:flag-left', 'sessionData', session);
+    expect(createdWindows[0].webContents.send).toHaveBeenCalledExactlyOnceWith(
+      'sessionData',
+      session
+    );
+    expect(createdWindows[1].webContents.send).not.toHaveBeenCalled();
+
+    manager.publishMessageToOverlay('widget:flag-right', 'runningState', true);
+    expect(createdWindows[0].webContents.send).toHaveBeenCalledOnce();
+    expect(createdWindows[1].webContents.send).toHaveBeenCalledExactlyOnceWith(
+      'runningState',
+      true
+    );
+    expect(manager.getRunningState()).toBe(true);
+    manager.publishMessageToOverlay('widget:closed', 'runningState', false);
+    expect(createdWindows[1].webContents.send).toHaveBeenCalledOnce();
+  });
+
+  it('keeps targeted session delivery subject to visibility and subscriptions', () => {
+    const manager = new OverlayManager();
+    manager.createOverlays(dashboard(), { createSettingsWindow: false });
+    createdWindows.forEach(ready);
+    const [target] = createdWindows;
+    createdWindows.forEach((win) => win.webContents.send.mockClear());
+    manager.setRendererDataSubscriptions({
+      has: () => true,
+      hasAny: () => true,
+    });
+    target.shown = false;
+    manager.publishMessageToOverlay('widget:flag-left', 'sessionData', {});
+    expect(target.webContents.send).not.toHaveBeenCalled();
+    target.shown = true;
+    manager.setRendererDataSubscriptions({
+      has: () => false,
+      hasAny: () => false,
+    });
+    manager.publishMessageToOverlay('widget:flag-left', 'sessionData', {});
+    expect(target.webContents.send).not.toHaveBeenCalled();
+    expect(createdWindows[1].webContents.send).not.toHaveBeenCalled();
+  });
+
+  it('only reports telemetry inspector demand from visible subscribed windows', () => {
+    const manager = new OverlayManager();
+    manager.createOverlays(dashboard(), { createSettingsWindow: false });
+    createdWindows.forEach(ready);
+    const subscribedIds = new Set(
+      createdWindows.map((win) => win.webContents.id)
+    );
+    manager.setRendererDataSubscriptions({
+      has: (id) => subscribedIds.has(id),
+      hasAny: () => true,
+    });
+
+    expect(manager.hasTelemetryInspectorSubscribers()).toBe(true);
+    createdWindows.forEach((win) => {
+      win.shown = false;
+    });
+    expect(manager.hasTelemetryInspectorSubscribers()).toBe(false);
+
+    createdWindows.forEach((win) => {
+      win.shown = true;
+    });
+    manager.setRendererDataSubscriptions({
+      has: (id) => id === createdWindows[0].webContents.id,
+      hasAny: () => true,
+    });
+    createdWindows[0].isDestroyed.mockReturnValue(true);
+    expect(manager.hasTelemetryInspectorSubscribers()).toBe(false);
+  });
+
+  it('resolves display readiness IDs without broadcasting', () => {
+    const manager = new OverlayManager();
+    manager.createOverlays(
+      { ...dashboard(), generalSettings: { overlayWindowMode: 'display' } },
+      { createSettingsWindow: false }
+    );
+    createdWindows.forEach((win) => win.webContents.send.mockClear());
+    manager.publishMessageToOverlay('display-1', 'runningState', true);
+    expect(createdWindows[0].webContents.send).toHaveBeenCalledExactlyOnceWith(
+      'runningState',
+      true
+    );
+    for (const win of createdWindows.slice(1)) {
+      expect(win.webContents.send).not.toHaveBeenCalled();
+    }
+  });
+
+  it('creates one window per enabled instance and preserves a cross-display span', () => {
+    const manager = new OverlayManager();
+    const layout = dashboard();
+    layout.widgets.push(
+      { ...widget('disabled', 100), enabled: false },
+      { ...widget('docked', 100), placement: 'gantry' },
+      { ...widget('gantry', 100), type: 'gantry', enabled: false }
+    );
+    manager.createOverlays(layout, { createSettingsWindow: false });
+    expect(manager.getOverlays()).toHaveLength(2);
+    expect(createdWindows[1].options).toMatchObject({
+      x: 1780,
+      y: 80,
+      width: 340,
+      height: 240,
+    });
+    expect(createdWindows[1].loadFile).toHaveBeenCalledWith(
+      expect.any(String),
+      { hash: '/overlay-widget' }
+    );
+    ready(createdWindows[1]);
+    expect(createdWindows[1].webContents.send).toHaveBeenCalledWith(
+      'containerBoundsInfo',
+      expect.objectContaining({
+        widgetId: 'flag-right',
+        widgetLayout: layout.widgets[1].layout,
+        expected: { x: 1780, y: 80, width: 340, height: 240 },
+      })
+    );
+  });
+
+  it('switches immediately in both directions and defaults unknown saved modes to display', () => {
+    const manager = new OverlayManager();
+    const layout = dashboard();
+    manager.createOverlays(
+      { ...layout, generalSettings: { overlayWindowMode: 'unknown' as never } },
+      { createSettingsWindow: false }
+    );
+    expect(manager.getOverlays()).toHaveLength(2);
+    const original = [...createdWindows];
+    manager.ensureDisplayWindows(layout);
+    expect(original.every((win) => win.close.mock.calls.length === 1)).toBe(
+      true
+    );
+    expect(manager.getOverlays()).toHaveLength(2);
+    expect(
+      createdWindows.slice(2).every((win) => win.options.width === 340)
+    ).toBe(true);
+    manager.ensureDisplayWindows({
+      ...layout,
+      generalSettings: { overlayWindowMode: 'display' },
+    });
+    expect(manager.getOverlays()).toHaveLength(2);
+    expect(createdWindows.at(-1)?.options.width).toBe(1920);
+  });
+
+  it('removes disabled windows and updates retained windows without recreating them', () => {
+    const manager = new OverlayManager();
+    const layout = dashboard();
+    manager.createOverlays(layout, { createSettingsWindow: false });
+    ready(createdWindows[0]);
+    const next = {
+      ...layout,
+      widgets: [
+        {
+          ...layout.widgets[0],
+          layout: { x: 300, y: 200, width: 400, height: 250 },
+        },
+      ],
+    };
+    manager.ensureDisplayWindows(next);
+    expect(createdWindows).toHaveLength(2);
+    expect(createdWindows[1].close).toHaveBeenCalledOnce();
+    expect(manager.getOverlays()).toHaveLength(1);
+    expect(createdWindows[0].setBounds).toHaveBeenLastCalledWith({
+      x: 280,
+      y: 180,
+      width: 440,
+      height: 290,
+    });
+    manager.ensureDisplayWindows({ ...layout, widgets: [] });
+    expect(manager.getOverlays()).toHaveLength(0);
+  });
+
+  it('seeds each renderer with only its own widget assignment', () => {
+    const manager = new OverlayManager();
+    manager.createOverlays(dashboard(), { createSettingsWindow: false });
+    createdWindows.forEach(ready);
+    const second = createdWindows[1];
+    second.webContents.send.mockClear();
+    manager.sendOverlayState(
+      second.webContents as unknown as Electron.WebContents
+    );
+    expect(second.webContents.send).toHaveBeenCalledWith(
+      'containerBoundsInfo',
+      expect.objectContaining({ widgetId: 'flag-right' })
+    );
+    expect(second.webContents.send).not.toHaveBeenCalledWith(
+      'containerBoundsInfo',
+      expect.objectContaining({ widgetId: 'flag-left' })
+    );
+  });
+
+  it('keeps individual window geometry for an empty-renderer benchmark', () => {
+    const manager = new OverlayManager();
+    const layout = dashboard();
+    manager.setWindowLayoutOverride(layout);
+    manager.createOverlays(layout, { createSettingsWindow: false });
+    manager.ensureDisplayWindows({
+      ...layout,
+      widgets: layout.widgets.map((w) => ({ ...w, enabled: false })),
+    });
+    expect(manager.getOverlays()).toHaveLength(2);
+    expect(createdWindows).toHaveLength(2);
+    expect(
+      createdWindows.every((win) => win.close.mock.calls.length === 0)
+    ).toBe(true);
+  });
+
+  it('ignores late readiness from a replaced window', () => {
+    const manager = new OverlayManager();
+    const layout = dashboard();
+    manager.createOverlays(layout, { createSettingsWindow: false });
+    const old = createdWindows[0];
+    manager.forceRefreshOverlays(layout, { createSettingsWindow: false });
+    ready(old);
+    expect(old.showInactive).not.toHaveBeenCalled();
+    expect(old.webContents.send).not.toHaveBeenCalledWith(
+      'containerBoundsInfo',
+      expect.anything()
+    );
+  });
+
+  it('uses shared display windows for editing and seeds rebuilt renderers with edit state', () => {
+    const manager = new OverlayManager();
+    manager.createOverlays(dashboard(), { createSettingsWindow: false });
+    expect(manager.toggleLockOverlays()).toBe(false);
+    const editWindows = createdWindows.slice(2);
+    expect(editWindows).toHaveLength(2);
+    expect(editWindows.every((win) => win.options.width === 1920)).toBe(true);
+    manager.sendOverlayState(
+      editWindows[0].webContents as unknown as Electron.WebContents
+    );
+    expect(editWindows[0].webContents.send).toHaveBeenCalledWith(
+      'editModeToggled',
+      true
+    );
+    expect(manager.toggleLockOverlays()).toBe(true);
+    expect(
+      createdWindows.slice(4).every((win) => win.options.width === 340)
+    ).toBe(true);
+  });
+
+  it('temporarily recovers an unplugged monitor without overwriting the saved layout', () => {
+    screenState.displays = [PRIMARY_DISPLAY];
+    const manager = new OverlayManager();
+    const layout = { ...dashboard(), widgets: [widget('flag-right', 2200)] };
+    manager.createOverlays(layout, { createSettingsWindow: false });
+    ready(createdWindows[0]);
+    expect(createdWindows[0].options.x).toBe(260);
+    expect(layout.widgets[0].layout.x).toBe(2200);
+    expect(createdWindows[0].webContents.send).toHaveBeenCalledWith(
+      'containerBoundsInfo',
+      expect.objectContaining({
+        widgetLayout: { x: 280, y: 100, width: 300, height: 200 },
+      })
+    );
+  });
+
+  it('does not resurrect a crashed widget after a topology change', () => {
+    vi.useFakeTimers();
+    try {
+      const manager = new OverlayManager();
+      const layout = dashboard();
+      manager.createOverlays(layout, { createSettingsWindow: false });
+      const crash = createdWindows[0].webContents.on.mock.calls.find(
+        ([event]) => event === 'render-process-gone'
+      )?.[1] as (event: unknown, details: unknown) => void;
+      crash(null, { reason: 'crashed', exitCode: 1 });
+      manager.ensureDisplayWindows({
+        ...layout,
+        generalSettings: { overlayWindowMode: 'display' },
+      });
+      const count = createdWindows.length;
+      vi.advanceTimersByTime(1000);
+      expect(createdWindows).toHaveLength(count);
+      expect(manager.getOverlays()).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('settings window title bar', () => {
+  it.each(['darwin', 'win32', 'linux'])(
+    'uses the app header with native window controls on %s',
+    (platform) => {
+      const originalPlatform = process.platform;
+      Object.defineProperty(process, 'platform', { value: platform });
+      try {
+        const manager = new OverlayManager();
+        manager.createSettingsWindow();
+        expect(createdWindows.at(-1)?.options).toMatchObject({
+          frame: true,
+          titleBarStyle: 'hidden',
+          titleBarOverlay: {
+            color: '#141a21',
+            symbolColor: '#cad5e2',
+            height: 47,
+          },
+        });
+      } finally {
+        Object.defineProperty(process, 'platform', { value: originalPlatform });
+      }
+    }
+  );
 });
 
 describe('settings that are read outside a dashboard update', () => {

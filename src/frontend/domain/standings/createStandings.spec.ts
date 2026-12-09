@@ -6,6 +6,7 @@ import {
   augmentStandingsWithPositionChange,
   augmentStandingsWithGap,
   augmentStandingsWithInterval,
+  lapForProgress,
 } from './createStandings';
 import type { Standings } from './createStandings';
 import { useReferenceLapStore } from '@irdashies/context';
@@ -77,6 +78,43 @@ describe('createStandings', () => {
 
   const mockCurrentSession: SessionInfo =
     mockSessionData.SessionInfo.Sessions[0];
+
+  it('assigns unranked cars by number after the highest known class position', () => {
+    const baseDriver = mockSessionData.DriverInfo.Drivers[0];
+    const drivers = ['42', '7', '12', '3'].map((CarNumber, index) => ({
+      ...baseDriver,
+      CarIdx: index + 1,
+      CarNumber,
+    }));
+    const baseResult = mockCurrentSession.ResultsPositions?.[0];
+    if (!baseResult) throw new Error('Missing fixture result');
+    const results = [0, 1, 3, 2].map((CarIdx) => ({
+      ...baseResult,
+      CarIdx,
+      Position: CarIdx + 2,
+      ClassPosition: CarIdx < 2 ? CarIdx : -1,
+      LastTime: 100 + CarIdx,
+    }));
+    const standings = createDriverStandings(
+      { drivers },
+      {},
+      {
+        sessionType: 'Practice',
+        resultsPositions: results,
+      },
+      [],
+      [],
+      []
+    );
+    expect(
+      standings.map((s) => [s.carIdx, s.position, s.classPosition, s.lastTime])
+    ).toEqual([
+      [1, 3, 2, 101],
+      [4, 6, 3, -1],
+      [2, 4, 4, 102],
+      [3, 5, 5, 103],
+    ]);
+  });
 
   it('should create standings with correct data', () => {
     const standings = createStandings(
@@ -601,6 +639,28 @@ describe('createStandings', () => {
       expect(result[0][1][1].gap?.value).toBeUndefined();
     });
 
+    it('race: gives no lap gap to a car still short of the start line behind a leader who crossed', () => {
+      const grouped: [string, Standings[]][] = [
+        [
+          '1',
+          [
+            makeStanding(0, 0, true, 'Race'),
+            makeStanding(1, 0.8, true, 'Race'),
+          ],
+        ],
+      ];
+      const result = augmentStandingsWithGap(
+        grouped,
+        [0, -1],
+        [0.01, 0.97],
+        [false, false],
+        [0, 0],
+        false,
+        'Race'
+      );
+      expect(Math.abs(result[0][1][1].gap?.laps ?? NaN)).toBe(0);
+    });
+
     it('race: hides gap when driver is not on track', () => {
       const grouped: [string, Standings[]][] = [
         [
@@ -694,6 +754,126 @@ describe('createStandings', () => {
       const result = augmentStandingsWithInterval(grouped);
       expect(result[0][1][1].interval).toBeUndefined();
     });
+
+    it.each([1, 2])(
+      'race: shows a %i lap interval even without a time gap',
+      (laps) => {
+        const grouped: [string, Standings[]][] = [
+          [
+            '1',
+            [
+              makeStanding(0, undefined, true, 'Race'),
+              makeStanding(1, undefined, true, 'Race'),
+            ],
+          ],
+        ];
+        const result = augmentStandingsWithInterval(
+          grouped,
+          [5, 5 - laps],
+          [0.6, 0.4],
+          true
+        );
+        expect(result[0][1][0].interval).toBeUndefined();
+        expect(result[0][1][1].interval).toEqual({
+          value: undefined,
+          laps: -laps,
+        });
+      }
+    );
+
+    it('race: measures laps against the preceding car, not the leader', () => {
+      const grouped: [string, Standings[]][] = [
+        [
+          '1',
+          [
+            makeStanding(0, undefined, true, 'Race'),
+            makeStanding(1, 125, true, 'Race'),
+            makeStanding(2, 128, true, 'Race'),
+          ],
+        ],
+      ];
+      const result = augmentStandingsWithInterval(
+        grouped,
+        [5, 4, 4],
+        [0.6, 0.4, 0.3],
+        true
+      );
+      expect(result[0][1][1].interval).toEqual({ value: undefined, laps: -1 });
+      expect(result[0][1][2].interval).toBe(3);
+    });
+
+    it('race: crossing the finish line alone does not count as a lap interval', () => {
+      const grouped: [string, Standings[]][] = [
+        [
+          '1',
+          [
+            makeStanding(0, undefined, true, 'Race'),
+            makeStanding(1, 2, true, 'Race'),
+          ],
+        ],
+      ];
+      const result = augmentStandingsWithInterval(
+        grouped,
+        [5, 4],
+        [0.01, 0.99],
+        true
+      );
+      expect(result[0][1][1].interval).toBe(2);
+    });
+
+    it('race: hides lap intervals for drivers off track', () => {
+      const grouped: [string, Standings[]][] = [
+        [
+          '1',
+          [
+            makeStanding(0, undefined, true, 'Race'),
+            makeStanding(1, undefined, false, 'Race'),
+          ],
+        ],
+      ];
+      const result = augmentStandingsWithInterval(
+        grouped,
+        [5, 3],
+        [0.6, 0.4],
+        true
+      );
+      expect(result[0][1][1].interval).toBeUndefined();
+    });
+
+    it('practice: ignores lap differences', () => {
+      const grouped: [string, Standings[]][] = [
+        ['1', [makeStanding(0, undefined, false), makeStanding(1, 1.5, false)]],
+      ];
+      const result = augmentStandingsWithInterval(
+        grouped,
+        [5, 3],
+        [0.6, 0.4],
+        true
+      );
+      expect(result[0][1][1].interval).toBe(1.5);
+    });
+
+    it.each([undefined, false])(
+      'race: preserves time intervals when lap display is %s',
+      (showLapDifferences) => {
+        const grouped: [string, Standings[]][] = [
+          [
+            '1',
+            [
+              makeStanding(0, undefined, true, 'Race'),
+              makeStanding(1, 125, true, 'Race'),
+            ],
+          ],
+        ];
+        const result = augmentStandingsWithInterval(
+          grouped,
+          [5, 3],
+          [0.6, 0.4],
+          showLapDifferences
+        );
+        expect(result[0][1][1].interval).toBe(125);
+      }
+    );
   });
 
   describe('augmentStandingsWithPositionChange', () => {
@@ -1248,3 +1428,233 @@ function createStandings(
   const grouped = groupStandingsByClass(standings);
   return sliceRelevantDrivers(grouped, driverClass, options);
 }
+
+/**
+ * The LMU rating's trip from a session driver to a standings row.
+ *
+ * Nothing covered this, so a break here would have looked exactly like the
+ * lookup failing: standings that render perfectly with no badges in them. It
+ * is the renderer half of the join whose other half is mapLmuSession.
+ */
+describe('createDriverStandings and the LMU rating', () => {
+  const lmuDriver = (carIdx: number) => ({
+    CarIdx: carIdx,
+    UserName: `Driver ${carIdx}`,
+    CarNumber: String(carIdx),
+    CarClassID: 1,
+    CarClassShortName: 'Hypercar',
+    CarClassRelSpeed: 1.0,
+    IRating: 0,
+    LicString: '',
+    CarIsPaceCar: 0,
+    IsSpectator: 0,
+    LmuRating: {
+      driverRank: 'Bronze' as const,
+      driverTier: 3,
+      safetyRank: 'Silver' as const,
+      safetyTier: 2,
+      badge: 'sr-saint',
+      countryCode: 'US',
+    },
+  });
+
+  const build = (drivers: unknown[]) =>
+    createDriverStandings(
+      { playerIdx: 0, drivers: drivers as unknown as Driver[] },
+      {},
+      { resultsPositions: [], resultsFastestLap: [], sessionType: 'Race' },
+      [],
+      [],
+      []
+    );
+
+  it('carries the whole rating onto the row', () => {
+    const [row] = build([lmuDriver(0)]);
+
+    expect(row.driver?.lmuRating).toEqual({
+      driverRank: 'Bronze',
+      driverTier: 3,
+      safetyRank: 'Silver',
+      safetyTier: 2,
+      badge: 'sr-saint',
+      countryCode: 'US',
+    });
+  });
+
+  it('carries the badge, which is its own column', () => {
+    // Read by LmuBadgeCell rather than by the rank badge, so it has to survive
+    // even for a driver the service gave no ranks.
+    const driver = lmuDriver(0);
+    const [row] = build([
+      { ...driver, LmuRating: { badge: 'sr-clean', countryCode: 'AR' } },
+    ]);
+
+    expect(row.driver?.lmuRating?.badge).toBe('sr-clean');
+  });
+
+  it('leaves lmuRating undefined on a sim that has none', () => {
+    const withoutRating: Record<string, unknown> = { ...lmuDriver(0) };
+    delete withoutRating.LmuRating;
+    const [row] = build([withoutRating]);
+
+    expect(row.driver?.lmuRating).toBeUndefined();
+    // And the iRacing fields are untouched, so BadgeCell falls through.
+    expect(row.driver?.name).toBe('Driver 0');
+  });
+});
+
+/**
+ * The pit estimate's penalty seconds describe the player's own car, so the
+ * fallback that reads them applies to that car alone -- not to whichever car
+ * the camera is on.
+ */
+describe('createDriverStandings and the penalty fallback', () => {
+  const driver = (carIdx: number) => ({
+    CarIdx: carIdx,
+    UserName: `Driver ${carIdx}`,
+    CarNumber: String(carIdx),
+    CarClassID: 1,
+    CarClassShortName: 'Hypercar',
+    CarClassRelSpeed: 1.0,
+    IRating: 0,
+    LicString: '',
+    CarIsPaceCar: 0,
+    IsSpectator: 0,
+  });
+
+  const build = (playerIdx: number, ownCarIdx: number) =>
+    createDriverStandings(
+      {
+        playerIdx,
+        ownCarIdx,
+        drivers: [driver(0), driver(5)] as unknown as Driver[],
+      },
+      { carIdxPenaltiesValue: [1, 0, 0, 0, 0, 1], penaltySeconds: 10 },
+      { resultsPositions: [], resultsFastestLap: [], sessionType: 'Race' },
+      [],
+      [],
+      []
+    );
+
+  it("reads the estimate for the player's own car", () => {
+    const rows = build(0, 0);
+    expect(rows.find((r) => r.carIdx === 0)?.penaltyKind).toBe('SG');
+    expect(rows.find((r) => r.carIdx === 5)?.penaltyKind).toBeUndefined();
+  });
+
+  it('does not lend it to a spectated car', () => {
+    // Car 5 is focused and has a penalty of its own; the player's 10 s
+    // estimate says nothing about which kind it is.
+    const rows = build(5, 0);
+    expect(rows.find((r) => r.carIdx === 5)?.penaltyKind).toBeUndefined();
+    expect(rows.find((r) => r.carIdx === 0)?.penaltyKind).toBe('SG');
+  });
+});
+
+/**
+ * LMU's per-car finish status: drawn where the penalty badge is, and LMU's DQ
+ * must not also come out as DNF in the pit column.
+ */
+describe('createDriverStandings and the LMU finish status', () => {
+  const driver = (carIdx: number) => ({
+    CarIdx: carIdx,
+    UserName: `Driver ${carIdx}`,
+    CarNumber: String(carIdx),
+    CarClassID: 1,
+    CarClassShortName: 'Hypercar',
+    CarClassRelSpeed: 1.0,
+    IRating: 0,
+    LicString: '',
+    CarIsPaceCar: 0,
+    IsSpectator: 0,
+  });
+  const DISQUALIFY = 0x00020000;
+
+  const build = (
+    telemetry: Parameters<typeof createDriverStandings>[1],
+    withResults: boolean
+  ) =>
+    createDriverStandings(
+      {
+        playerIdx: 0,
+        drivers: [
+          driver(0),
+          driver(1),
+          driver(2),
+          driver(3),
+        ] as unknown as Driver[],
+      },
+      telemetry,
+      {
+        resultsPositions: withResults
+          ? ([0, 1, 2, 3].map((carIdx) => ({
+              CarIdx: carIdx,
+              ClassPosition: carIdx,
+              Position: carIdx + 1,
+              FastestTime: 100,
+              LastTime: 100,
+            })) as unknown as SessionResults[])
+          : [],
+        resultsFastestLap: [],
+        sessionType: 'Race',
+      },
+      [],
+      [],
+      []
+    );
+
+  it.each([true, false])(
+    'reads finished, DNF and DQ per car (results: %s)',
+    (withResults) => {
+      const rows = build(
+        { carIdxFinishStatusValue: [0, 1, 2, 3] },
+        withResults
+      );
+      const state = (carIdx: number) =>
+        rows.find((r) => r.carIdx === carIdx)?.finishState;
+
+      expect(state(0)).toBeUndefined();
+      expect(state(1)).toBe('FINISHED');
+      expect(state(2)).toBe('DNF');
+      expect(state(3)).toBe('DQ');
+    }
+  );
+
+  it('leaves an LMU DQ flagged DNF for everything else that reads it', () => {
+    // The broadcast tower, its events and the gantry read `dnf` and nothing
+    // else; only the row drops the pit column's DNF beside its own DQ badge.
+    const rows = build(
+      {
+        carIdxFinishStatusValue: [0, 0, 0, 3],
+        carIdxSessionFlags: [DISQUALIFY, 0, 0, DISQUALIFY],
+      },
+      true
+    );
+
+    const dq = rows.find((r) => r.carIdx === 3);
+    expect(dq?.finishState).toBe('DQ');
+    expect(dq?.dnf).toBe(true);
+    expect(rows.find((r) => r.carIdx === 0)?.dnf).toBe(true);
+  });
+
+  it('is absent on a sim that reports none', () => {
+    const rows = build({}, true);
+    expect(rows.every((r) => r.finishState === undefined)).toBe(true);
+  });
+});
+
+describe('lapForProgress', () => {
+  it('counts lap 0 as 1, as before', () => {
+    expect(lapForProgress(0, 0.5)).toBe(1);
+    expect(lapForProgress(undefined, 0.5)).toBe(1);
+    expect(lapForProgress(3, 0.5)).toBe(3);
+  });
+
+  it('counts a car on track still short of the start line one below', () => {
+    expect(lapForProgress(-1, 0.97)).toBe(0);
+  });
+
+  it('leaves a car that is not on track as it is', () => {
+    expect(lapForProgress(-1, -1)).toBe(-1);
+  });
+});

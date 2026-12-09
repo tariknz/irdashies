@@ -1,4 +1,9 @@
 import { memo, type ReactNode } from 'react';
+import {
+  lmuPenaltyBadgeText,
+  type LmuFinishState,
+  type LmuPenaltyKind,
+} from '@irdashies/types';
 import { formatTime } from '@irdashies/utils/time';
 
 interface StatusBadgeProps {
@@ -32,7 +37,62 @@ const StatusBadge = ({
 // Shared classes for penalty / slowdown / meatball — matches original penalty badge dimensions
 const flagBadgeClasses = 'bg-black/80 inline-block min-w-6';
 
+/** The black squares of a 5 x 4 checkered flag, one unit each. */
+const CHECKERED_SQUARES = Array.from({ length: 20 }, (_, i) => ({
+  x: i % 5,
+  y: Math.floor(i / 5),
+})).filter(({ x, y }) => (x + y) % 2 === 0);
+
+/**
+ * The finished car's checkered flag, as a badge of its own.
+ *
+ * Drawn here rather than taken from Phosphor, an exception to the icon rule
+ * in AGENTS.md: Phosphor's FlagCheckered is not visible enough at badge size.
+ *
+ * As tall as a DT or SG badge beside it, whose colour fills its 2px border
+ * too: StatusBadge's line height plus that border. So the flag matches the
+ * badges and the row keeps its height.
+ */
+const CheckeredFlagBadge = () => (
+  <span className="inline-flex text-xs leading-tight">
+    <svg
+      viewBox="0 0 5 4"
+      className="h-[calc(1.25em+4px)] w-auto"
+      role="img"
+      aria-label="Finished"
+      data-testid="finish-flag"
+    >
+      <rect width="5" height="4" fill="white" />
+      {CHECKERED_SQUARES.map(({ x, y }) => (
+        <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="black" />
+      ))}
+    </svg>
+  </span>
+);
+
 interface DriverStatusBadgesProps {
+  /**
+   * LMU's penalty, by kind: `DT` for a drive-through, `SG` for a stop-go,
+   * `TIME` for seconds added at the next stop.
+   *
+   * Its own prop rather than another boolean, because the kind is the point --
+   * the three cost very different amounts of time and only two of them are
+   * served on track, so a single penalty flag would make the driver look up to
+   * find out which.
+   */
+  penaltyKind?: LmuPenaltyKind;
+  /**
+   * Seconds a time penalty will add, for the `TIME` kind. Ignored for the
+   * other two, which are served on track rather than paid in time.
+   */
+  penaltySeconds?: number;
+  /**
+   * LMU's finish status. A finished car gets a checkered flag, as iRacing
+   * shows one, beside any penalty badge it still carries. DNF and DQ are
+   * written out in the penalty badge's style and take its place: once a car
+   * is out, a penalty has nothing left to say.
+   */
+  finishState?: LmuFinishState;
   repair?: boolean;
   penalty?: boolean;
   slowdown?: boolean;
@@ -41,6 +101,7 @@ interface DriverStatusBadgesProps {
   out?: boolean;
   lap?: number;
   pit?: boolean;
+  pitRequested?: boolean;
   lastPit?: boolean;
   lastPitLap?: number;
   pitStopDuration?: number | null;
@@ -53,6 +114,9 @@ interface DriverStatusBadgesProps {
 
 export const DriverStatusBadges = memo(
   ({
+    penaltyKind,
+    penaltySeconds,
+    finishState,
     repair,
     penalty,
     slowdown,
@@ -60,6 +124,7 @@ export const DriverStatusBadges = memo(
     tow,
     out,
     pit,
+    pitRequested,
     lap,
     lastPit,
     lastPitLap,
@@ -71,8 +136,25 @@ export const DriverStatusBadges = memo(
     isMinimal = false,
   }: DriverStatusBadgesProps) => {
     const muted = 'border-transparent';
+    // A car that is out says so in the penalty badge's place: once it is
+    // out, a penalty has nothing left to say.
+    const redBadgeText =
+      finishState === 'DNF' || finishState === 'DQ'
+        ? finishState
+        : penaltyKind && lmuPenaltyBadgeText(penaltyKind, penaltySeconds);
+    const showPitRequest = !!pitRequested && !pit;
     const hasStatus =
-      penalty || slowdown || repair || dnf || tow || out || pit || lastPit;
+      finishState ||
+      penaltyKind ||
+      penalty ||
+      slowdown ||
+      repair ||
+      dnf ||
+      tow ||
+      out ||
+      pit ||
+      showPitRequest ||
+      lastPit;
 
     if (!hasStatus) {
       return null;
@@ -103,6 +185,20 @@ export const DriverStatusBadges = memo(
       <div
         className={`flex flex-row-reverse items-center gap-0.5 ${className}`}
       >
+        {/* First, so the reversed row draws it rightmost and a penalty
+            badge keeps its own place beside it. */}
+        {finishState === 'FINISHED' && <CheckeredFlagBadge />}
+        {redBadgeText && (
+          <StatusBadge
+            textColor="text-white"
+            borderColorClass="border-transparent"
+            // An exact red, as specified for the penalty badge: Tailwind's
+            // red-500 is #ef4444.
+            additionalClasses="inline-block min-w-6 font-bold bg-[#FF0000]"
+          >
+            {redBadgeText}
+          </StatusBadge>
+        )}
         {penalty && (
           <StatusBadge
             textColor="text-orange-500"
@@ -161,6 +257,16 @@ export const DriverStatusBadges = memo(
             animate
           >
             PIT
+          </StatusBadge>
+        )}
+        {showPitRequest && (
+          <StatusBadge
+            textColor="text-black"
+            borderColorClass="border-transparent"
+            additionalClasses="inline-block min-w-6 font-bold bg-[#22AA00]"
+            animate
+          >
+            REQ
           </StatusBadge>
         )}
         {lastPit && !out && (

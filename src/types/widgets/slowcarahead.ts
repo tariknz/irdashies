@@ -2,7 +2,9 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'slowcarahead',
+  simulators: ['iracing', 'lmu'],
   name: 'Slow Car Ahead',
+  category: 'Spotter & Safety',
   enabled: false,
   layout: {
     x: 300,

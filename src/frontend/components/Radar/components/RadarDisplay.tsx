@@ -1,4 +1,9 @@
+import { useCanvasCleanup } from '@irdashies/domain/canvas/useCanvasCleanup';
+import { RadarRingsLayer } from '../radarDrawRings';
+import { useNativeWindowVisibility } from '@irdashies/context';
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { perfMetrics } from '@irdashies/utils/perfMetrics';
+import { advanceFrameDeadline } from '@irdashies/utils/frameDeadline';
 import { useWidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
 import type { TrackGeometry } from '@irdashies/domain/track';
 import {
@@ -10,13 +15,17 @@ import {
   type RadarStyle,
 } from '../radarDraw';
 import { cornerInside, DiveTracker, type DiveHint } from '../radarHints';
+import { advanceMapFrame } from '../radarProjection';
+import { extrapolatedDist } from '../radarModel';
 import type { RadarHazard } from '@irdashies/types';
 
 export interface RadarFrameCar {
   carIdx: number;
   dist: number;
-  closingSpeed: number;
+  relativeSpeed: number;
   lane: number;
+  lateralM?: number;
+  headingRad?: number;
   offTrack: boolean;
   onPitRoad?: boolean;
 }
@@ -35,6 +44,12 @@ export interface RadarFrame {
   quiet?: boolean;
   /** Cars in trouble ahead, nearest first, possibly far past the range. */
   hazards?: readonly RadarHazard[];
+  /** The pole side the player just flipped to, shown for a few seconds. */
+  poleSideNotice?: 'left' | 'right' | null;
+  /** Middle of the road from our car, in lanes, positive to the right. */
+  roadLane?: number;
+  mapFrame?: readonly number[] | null;
+  roadEdges?: readonly number[] | null;
 }
 
 export interface RadarDiveOptions {
@@ -82,6 +97,8 @@ export interface RadarDisplayProps {
 
 /** Longest pause between paints still counted as driving, for the dashes. */
 const MAX_PAINT_GAP_S = 0.1;
+/** How fast the road follows its lane, per second. */
+const ROAD_EASE_PER_S = 8;
 
 const FALLBACK_APPEARANCE: RadarCarAppearance = {
   fill: '#94a3b8',
@@ -91,6 +108,7 @@ const FALLBACK_APPEARANCE: RadarCarAppearance = {
   width: 1.9,
 };
 
+/** Canvas radar of surrounding cars, painted on rAF from the latest frame ref. */
 export const RadarDisplay = memo(
   ({
     frame,
@@ -103,8 +121,10 @@ export const RadarDisplay = memo(
     dive = NO_DIVES,
   }: RadarDisplayProps) => {
     const widgetScale = useWidgetScale();
+    const nativeVisible = useNativeWindowVisibility();
     const containerRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
+    useCanvasCleanup(canvasRef);
     const [size, setSize] = useState(0);
 
     const latest = useRef({
@@ -142,6 +162,7 @@ export const RadarDisplay = memo(
     }, []);
 
     useEffect(() => {
+      if (!nativeVisible) return;
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext('2d');
       if (!canvas || !ctx || size <= 0) return;
@@ -149,6 +170,7 @@ export const RadarDisplay = memo(
       canvas.width = Math.round(size * ratio);
       canvas.height = Math.round(size * ratio);
 
+      const ringsLayer = new RadarRingsLayer(ratio);
       const cars: RadarDrawCar[] = [];
       const follow: RadarDrawFollow = { carIdx: null, dist: 0, label: '' };
       const dives = new DiveTracker();
@@ -159,9 +181,12 @@ export const RadarDisplay = memo(
       let handle = 0;
       // Our own odometer: lap distance jumps at the line, this never does.
       let travelled = 0;
+      // The road eases to its lane instead of jumping when a formation ends.
+      let roadLane = latest.current.frame.roadLane ?? 0;
       let lastPaint = performance.now();
+      const advancedMapFrame: number[] = [];
       let frameMs: number | undefined;
-      const paint = () => {
+      const drawFrame = () => {
         const started = performance.now();
         const current = latest.current;
         const { frame: snap, style: look } = current;
@@ -175,6 +200,9 @@ export const RadarDisplay = memo(
         );
         lastPaint = started;
         travelled += snap.playerSpeed * sincePaint;
+        roadLane +=
+          ((snap.roadLane ?? 0) - roadLane) *
+          Math.min(sincePaint * ROAD_EASE_PER_S, 1);
         const laneWidth = look.carWidth + current.laneGapM;
         cars.length = snap.cars.length;
         for (let index = 0; index < snap.cars.length; index += 1) {
@@ -183,9 +211,12 @@ export const RadarDisplay = memo(
             current.appearance.get(car.carIdx) ?? FALLBACK_APPEARANCE;
           const target = cars[index] ?? ({} as RadarDrawCar);
           target.carIdx = car.carIdx;
-          target.dist = car.dist + car.closingSpeed * elapsed;
-          target.closingSpeed = car.closingSpeed;
-          target.lateral = -car.lane * laneWidth;
+          target.dist = extrapolatedDist(car, elapsed);
+          target.relativeSpeed = car.relativeSpeed;
+          target.world = car.lateralM !== undefined;
+          target.heading = car.headingRad ?? 0;
+          target.lateral =
+            car.lateralM !== undefined ? -car.lateralM : -car.lane * laneWidth;
           target.lane = car.lane;
           target.offTrack = car.offTrack;
           target.fill = looks.fill;
@@ -255,27 +286,56 @@ export const RadarDisplay = memo(
         }
 
         ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-        drawRadar(ctx, {
-          size,
-          geometry: current.geometry,
-          trackLength: snap.trackLength,
-          playerPct,
-          cars,
-          follow: followTarget,
-          style: look,
-          time: started / 1000,
-          travelled,
-          frameMs,
-          dives: diveHints,
-          laneWidth,
-          hazards,
-        });
+        drawRadar(
+          ctx,
+          {
+            size,
+            geometry: current.geometry,
+            trackLength: snap.trackLength,
+            playerPct,
+            cars,
+            follow: followTarget,
+            style: look,
+            time: started / 1000,
+            travelled,
+            frameMs,
+            dives: diveHints,
+            laneWidth,
+            hazards,
+            poleSideNotice: snap.poleSideNotice,
+            roadLane,
+            mapFrame: advanceMapFrame(
+              snap.mapFrame,
+              snap.playerSpeed * elapsed,
+              advancedMapFrame
+            ),
+            roadEdges: snap.roadEdges ?? null,
+          },
+          ringsLayer
+        );
         frameMs = performance.now() - started;
+      };
+      const intervalMs = 1000 / 60;
+      let nextPaintAt = performance.now();
+      const paint = (now: number) => {
+        const next = advanceFrameDeadline(now, nextPaintAt, intervalMs);
+        if (next !== nextPaintAt) {
+          // Keep the deadline's phase even across missed frames. Resetting
+          // it to now + intervalMs can skip every other refresh near 60 Hz.
+          // Advance past missed slots without issuing catch-up paints.
+          nextPaintAt = next;
+          perfMetrics.measure('radarFrame', drawFrame);
+        }
+        // Use the refresh timestamp so callback delivery delays cannot move
+        // the paint schedule. drawFrame still measures actual elapsed time.
         if (active) handle = requestAnimationFrame(paint);
       };
-      paint();
-      return () => cancelAnimationFrame(handle);
-    }, [size, active, widgetScale]);
+      paint(performance.now());
+      return () => {
+        cancelAnimationFrame(handle);
+        ringsLayer.dispose();
+      };
+    }, [size, active, widgetScale, nativeVisible]);
 
     return (
       <div

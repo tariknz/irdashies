@@ -100,6 +100,21 @@ export const useRaceControlStore = create<RaceControlState>((set, get) => ({
 export const currentHydrationEpoch = () =>
   useRaceControlStore.getState().hydrationEpoch;
 
+export const filterIncidents = (
+  incidents: readonly Incident[],
+  filters: {
+    activeTypeFilters: ReadonlySet<IncidentType>;
+    driverFilter: number | null;
+  },
+  sessionNum: number | null
+): Incident[] =>
+  incidents.filter(
+    (i) =>
+      filters.activeTypeFilters.has(i.type) &&
+      (filters.driverFilter === null || i.carIdx === filters.driverFilter) &&
+      (sessionNum === null || i.sessionNum === sessionNum)
+  );
+
 /**
  * Incidents that pass the type, driver and session filters. The caller passes
  * the live session number so "current session" resolves without this store
@@ -108,17 +123,11 @@ export const currentHydrationEpoch = () =>
 export const useFilteredIncidents = (currentSessionNum: number | null = null) =>
   useStoreWithEqualityFn(
     useRaceControlStore,
-    (s) => {
-      const sessionNum = resolveSessionFilter(
-        s.sessionFilter,
-        currentSessionNum
-      );
-      return s.incidents.filter(
-        (i) =>
-          s.activeTypeFilters.has(i.type) &&
-          (s.driverFilter === null || i.carIdx === s.driverFilter) &&
-          (sessionNum === null || i.sessionNum === sessionNum)
-      );
-    },
+    (s) =>
+      filterIncidents(
+        s.incidents,
+        s,
+        resolveSessionFilter(s.sessionFilter, currentSessionNum)
+      ),
     shallow
   );

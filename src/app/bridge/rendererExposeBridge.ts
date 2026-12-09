@@ -1,4 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron';
+import {
+  APP_UPDATE_PHASES,
+  type AppUpdateStatus,
+  type AppUpdatesBridge,
+} from '../../types/appUpdates';
 import type {
   Session,
   Telemetry,
@@ -9,6 +14,7 @@ import type {
   DashboardProfile,
   SessionProfileMap,
   SaveDashboardOptions,
+  DashboardUpdateListener,
   ContainerBoundsInfo,
   FuelCalculatorBridge,
   FuelLapData,
@@ -24,11 +30,11 @@ import type {
   RaceControlBridge,
   LapHistoryBridge,
   Incident,
-  IncidentThresholds,
-  SessionRetention,
   TelemetryInspectorBridge,
   RendererPerfBridge,
   ReleaseNotesBridge,
+  RacePlanBridge,
+  RacePlanState,
 } from '@irdashies/types';
 import {
   isRendererPerfMetricsEnabled,
@@ -39,10 +45,63 @@ import {
   RENDERER_DATA_SUBSCRIPTION_BRIDGE,
   type RendererDataStream,
 } from './rendererDataSubscriptions';
-import { createSubscriptionBridgeClient, defineBridge } from './defineBridge';
+import {
+  createSharedSubscription,
+  createSubscriptionBridgeClient,
+  defineBridge,
+} from './defineBridge';
 import type { TapeReplayBridge } from '@irdashies/types';
+// The module itself, not the barrel: preload needs this one list, not every
+// default the types package exports.
+import { RENDERER_PERF_MEASURE_NAMES } from '../../types/performance';
+
+/** The shape the race plan settings read before anything else. */
+const isRacePlanState = (value: unknown): value is RacePlanState =>
+  !!value &&
+  typeof value === 'object' &&
+  'config' in value &&
+  !!value.config &&
+  typeof value.config === 'object' &&
+  'hasApiKey' in value &&
+  typeof value.hasApiKey === 'boolean' &&
+  'canStoreApiKey' in value &&
+  typeof value.canStoreApiKey === 'boolean' &&
+  'status' in value &&
+  typeof value.status === 'string';
 
 export function exposeBridge() {
+  defineBridge<AppUpdatesBridge>('appUpdatesBridge', {
+    onStatus: createSharedSubscription({
+      name: 'appUpdates',
+      key: 'status',
+      channel: 'appUpdates:changed',
+      label: '[Updates] Status',
+      parse: (value) => {
+        if (!value || typeof value !== 'object') return;
+        const status = value as Partial<AppUpdateStatus>;
+        if (
+          typeof status.currentVersion === 'string' &&
+          (typeof status.latestVersion === 'string' ||
+            status.latestVersion === null) &&
+          typeof status.autoUpdate === 'boolean' &&
+          typeof status.preferenceSaveFailed === 'boolean' &&
+          typeof status.canUpdate === 'boolean' &&
+          typeof status.newerVersionAvailable === 'boolean' &&
+          typeof status.checkingLatest === 'boolean' &&
+          typeof status.latestCheckFailed === 'boolean' &&
+          typeof status.restartNotice === 'boolean' &&
+          status.phase &&
+          APP_UPDATE_PHASES.includes(status.phase)
+        ) {
+          return status as AppUpdateStatus;
+        }
+      },
+    }),
+    checkLatest: () => ipcRenderer.invoke('appUpdates:checkLatest'),
+    setAutoUpdate: (enabled) =>
+      ipcRenderer.invoke('appUpdates:setAutoUpdate', enabled),
+    install: (action) => ipcRenderer.invoke('appUpdates:install', action),
+  });
   defineBridge<TapeReplayBridge>('tapeReplayBridge', {
     getStatus: () => ipcRenderer.invoke('tapeReplay:status'),
     command: (command) => ipcRenderer.invoke('tapeReplay:command', command),
@@ -50,20 +109,35 @@ export function exposeBridge() {
   defineBridge<ReleaseNotesBridge>('releaseNotesBridge', {
     getStatus: () => ipcRenderer.invoke('releaseNotes:status'),
     getRelease: (version) => ipcRenderer.invoke('releaseNotes:get', version),
+    getReleases: (page) => ipcRenderer.invoke('releaseNotes:list', page),
     dismiss: (version) => ipcRenderer.invoke('releaseNotes:dismiss', version),
     setAutoShow: (enabled) =>
       ipcRenderer.invoke('releaseNotes:autoShow', enabled),
+  });
+  defineBridge<RacePlanBridge>('racePlanBridge', {
+    getState: () => ipcRenderer.invoke('racePlan:getState'),
+    choosePlanning: (planningId) =>
+      ipcRenderer.invoke('racePlan:choosePlanning', planningId),
+    setConfig: (config) => ipcRenderer.invoke('racePlan:setConfig', config),
+    setApiKey: (apiKey) => ipcRenderer.invoke('racePlan:setApiKey', apiKey),
+    clearApiKey: () => ipcRenderer.invoke('racePlan:clearApiKey'),
+    listPlannings: () => ipcRenderer.invoke('racePlan:listPlannings'),
+    refreshNow: () => ipcRenderer.invoke('racePlan:refreshNow'),
+    // Main only sends to subscribed windows, and only changes: consumers
+    // read the current state with getState.
+    onStateChanged: createSharedSubscription({
+      name: 'racePlan',
+      key: 'state',
+      channel: 'racePlan:state',
+      parse: (value) => (isRacePlanState(value) ? value : undefined),
+      label: '[RacePlan] State',
+    }),
   });
   if (isRendererPerfMetricsEnabled()) {
     defineBridge<RendererPerfBridge>('rendererPerfBridge', {
       recordMeasure: (name, durationMs) => {
         if (!isRendererPerfMetricsEnabled()) return;
-        if (
-          name !== 'trackMapAnimationFrame' &&
-          name !== 'standingsPlayerGaps' &&
-          name !== 'standingsFinalTiming'
-        )
-          return;
+        if (!RENDERER_PERF_MEASURE_NAMES.includes(name)) return;
         if (!Number.isFinite(durationMs) || durationMs < 0) return;
         recordRendererMeasure(name, durationMs);
       },
@@ -160,15 +234,14 @@ export function exposeBridge() {
     reloadDashboard: () => {
       ipcRenderer.send('reloadDashboard');
     },
-    dashboardUpdated: (
-      callback: (dashboard: DashboardLayout, profileId?: string) => void
-    ) => {
+    dashboardUpdated: (callback: DashboardUpdateListener) => {
       const handler = (
         _: Electron.IpcRendererEvent,
         dashboard: DashboardLayout,
-        profileId?: string
+        profileId?: string,
+        saveId?: string
       ) => {
-        callback(dashboard, profileId);
+        callback(dashboard, profileId, saveId);
       };
       ipcRenderer.on('dashboardUpdated', handler);
       return () => ipcRenderer.removeListener('dashboardUpdated', handler);
@@ -256,7 +329,6 @@ export function exposeBridge() {
     setShowProfileBanner: (enabled: boolean) => {
       return ipcRenderer.invoke('setShowProfileBanner', enabled);
     },
-    // Profile management
     listProfiles: () => {
       return ipcRenderer.invoke('listProfiles');
     },
@@ -371,8 +443,10 @@ export function exposeBridge() {
     },
   } as FuelCalculatorBridge);
 
-  contextBridge.exposeInMainWorld('keybindingsBridge', {
+  defineBridge<KeybindingsBridge>('keybindingsBridge', {
     getKeybindings: () => ipcRenderer.invoke('keybindings:get'),
+    getRegistrationErrors: () =>
+      ipcRenderer.invoke('keybindings:registrationErrors'),
     updateKeybinding: (
       actionId: KeybindingActionId,
       accelerator: string,
@@ -390,13 +464,13 @@ export function exposeBridge() {
       return () =>
         ipcRenderer.removeListener('keybindings:gamepadCaptured', handler);
     },
-  } as KeybindingsBridge);
+  });
 
   // Used only by the hidden WebHID host renderer (src/hidHost.ts) to forward
   // controller button presses to the main process.
   contextBridge.exposeInMainWorld('gamepadHost', {
-    sendButton: (token: string, down: boolean) =>
-      ipcRenderer.send('gamepad:button', token, down),
+    sendButton: (token: string, down: boolean, initial: boolean) =>
+      ipcRenderer.send('gamepad:button', token, down, initial),
   } satisfies GamepadHostBridge);
 
   contextBridge.exposeInMainWorld('personalBestBridge', {
@@ -446,6 +520,9 @@ export function exposeBridge() {
       ipcRenderer.invoke('lapTrace:getCurrentBestLapInfo'),
     getGarage61SearchInfo: () =>
       ipcRenderer.invoke('lapTrace:getGarage61SearchInfo'),
+    getSessionBestLap: () => ipcRenderer.invoke('lapTrace:getSessionBestLap'),
+    clearSessionBest: (keyId: string) =>
+      ipcRenderer.invoke('lapTrace:clearSessionBest', keyId),
   } as LapTraceBridge);
 
   contextBridge.exposeInMainWorld('chromiumFlagsBridge', {
@@ -458,13 +535,11 @@ export function exposeBridge() {
     getIncidents: () => ipcRenderer.invoke('raceControl:getIncidents'),
     replayIncident: (incident: Incident, seconds: number) =>
       ipcRenderer.invoke('raceControl:replayIncident', incident, seconds),
+    replayPitStop: (stop, seconds) =>
+      ipcRenderer.invoke('raceControl:replayPitStop', stop, seconds),
     focusDriver: (carNumber: string) =>
       ipcRenderer.invoke('raceControl:focusDriver', carNumber),
     clearIncidents: () => ipcRenderer.invoke('raceControl:clearIncidents'),
-    updateThresholds: (thresholds: IncidentThresholds) =>
-      ipcRenderer.invoke('raceControl:updateThresholds', thresholds),
-    updateRetention: (retention: SessionRetention) =>
-      ipcRenderer.invoke('raceControl:updateRetention', retention),
     showGantryWindow: () => ipcRenderer.invoke('raceControl:showGantryWindow'),
   });
   defineBridge<LapHistoryBridge>('lapHistoryBridge', {

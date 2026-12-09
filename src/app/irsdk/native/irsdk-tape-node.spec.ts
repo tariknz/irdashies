@@ -97,6 +97,7 @@ function createFrame(index: number, length = 36): Buffer {
 }
 
 interface TapeFixtureOptions {
+  session?: Buffer;
   includeSessionUpdate?: boolean;
   includeEndRecord?: boolean;
   qpcFrequency?: bigint;
@@ -105,6 +106,10 @@ interface TapeFixtureOptions {
 }
 
 function createTapeFixture({
+  session = Buffer.from(
+    '---\nWeekendInfo:\n TrackName: Replay Test Track\n...\n',
+    'ascii'
+  ),
   includeSessionUpdate = false,
   includeEndRecord = true,
   qpcFrequency = 60n,
@@ -188,10 +193,6 @@ function createTapeFixture({
     );
   }
 
-  const session = Buffer.from(
-    '---\nWeekendInfo:\n TrackName: Replay Test Track\n...\n',
-    'ascii'
-  );
   const records = [
     createRecord(2, 0n, -1, 1, session),
     createRecord(1, 0n, 100, 0, createFrame(0, frameLength)),
@@ -238,8 +239,6 @@ const doubleValue = (value: unknown): number =>
   new Float64Array(value as ArrayBuffer)[0];
 const floatValue = (value: unknown): number =>
   new Float32Array(value as ArrayBuffer)[0];
-const intValue = (value: unknown): number =>
-  new Int32Array(value as ArrayBuffer)[0];
 const addonPath = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '..',
@@ -292,74 +291,272 @@ describe('tape-backed native SDK', () => {
     await rm(temporaryDirectory, { recursive: true, force: true });
   });
 
-  it('replays raw frames and embedded session YAML through INativeSDK', async () => {
+  it('shares one owned frame across byte views without changing earlier frames', async () => {
     await writeFile(tapePath, createTapeFixture());
+    const script = `
+      const assert = require('node:assert/strict');
+      const { iRacingSdkNode } = require(process.argv[1]);
+      const sdk = new iRacingSdkNode();
+      const readFrame = sdk.getTelemetryDataView?.bind(sdk);
+      assert.ok(readFrame);
+      try {
+        assert.deepEqual(readFrame(), {});
+        assert.equal(sdk.startSDK(), true);
+        assert.equal(sdk.seekTapeReplay(0), true);
+        assert.equal(sdk.waitForData(0), false);
+        assert.equal(sdk.waitForData(0), true);
+        const first = readFrame();
+        const variables = Object.values(first);
+        assert.ok(variables.length > 1);
+        assert.ok(variables.every(({ value }) => value instanceof Uint8Array));
+        assert.equal(new Set(variables.map(({ value }) => value.buffer)).size, 1);
+        const independent = sdk.getTelemetryData();
+        for (const [name, variable] of Object.entries(first)) {
+          assert.deepEqual(
+            [...variable.value],
+            [...new Uint8Array(independent[name].value)]
+          );
+        }
+        const speed = first.Speed.value;
+        const readSpeed = (view) =>
+          new DataView(view.buffer, view.byteOffset, view.byteLength).getFloat32(0, true);
+        assert.equal(readSpeed(speed), 50);
+        assert.equal(sdk.waitForData(100), true);
+        const next = readFrame();
+        assert.notEqual(next.Speed.value.buffer, speed.buffer);
+        assert.ok(readSpeed(next.Speed.value) > 50);
+        assert.equal(readSpeed(speed), 50);
+        assert.ok(sdk.getTelemetryData().Speed.value instanceof ArrayBuffer);
+        sdk.stopSDK();
+        assert.equal(readSpeed(speed), 50);
+        assert.deepEqual(readFrame(), {});
+      } finally {
+        sdk.stopSDK();
+      }
+    `;
+    await execFileAsync(process.execPath, ['-e', script, addonPath], {
+      env: {
+        ...process.env,
+        IRDASHIES_TELEMETRY_REPLAY: tapePath,
+        IRDASHIES_TELEMETRY_REPLAY_LOOP: '0',
+        IRDASHIES_TELEMETRY_REPLAY_SPEED: '1',
+      },
+      timeout: 5000,
+    });
+  });
 
+  it('reads changed variable metadata from a fresh native frame cache', async () => {
+    await writeFile(
+      tapePath,
+      createTapeFixture({
+        transformVariables: (variables) => {
+          variables[4].writeInt32LE(2, 0);
+          variables[4].writeInt32LE(16, 4);
+          variables[4].fill(0, 16, 48);
+          writeCString(variables[4], 16, 32, 'Gear');
+        },
+      })
+    );
+    const script = `
+      const assert = require('node:assert/strict');
+      const { iRacingSdkNode } = require(process.argv[1]);
+      const sdk = new iRacingSdkNode();
+      try {
+        assert.equal(sdk.startSDK(), true);
+        assert.equal(sdk.waitForData(100), true);
+        const frame = sdk.getTelemetryDataView();
+        assert.ok(Object.keys(frame).includes('Gear'), JSON.stringify(Object.keys(frame)));
+        assert.ok(!Object.keys(frame).includes('Speed'));
+        assert.equal(frame.Gear.varType, 2);
+        assert.equal(frame.Gear.value.length, 4);
+        assert.equal(sdk.getTelemetryDataView(), frame);
+        sdk.stopSDK();
+        assert.deepEqual(sdk.getTelemetryDataView(), {});
+      } finally {
+        sdk.stopSDK();
+      }
+    `;
+    await execFileAsync(process.execPath, ['-e', script, addonPath], {
+      env: { ...process.env, IRDASHIES_TELEMETRY_REPLAY: tapePath },
+      timeout: 5000,
+    });
+  });
+
+  it('keeps repeated native frames consistent with the legacy read path', async () => {
+    await writeFile(tapePath, createTapeFixture());
     process.env.IRDASHIES_TELEMETRY_REPLAY = tapePath;
-    process.env.IRDASHIES_TELEMETRY_REPLAY_LOOP = '1';
-
-    const addon = loadAddon();
-    const sdk = new addon.iRacingSdkNode();
-
+    const { iRacingSdkNode } = loadAddon();
+    const sdk = new iRacingSdkNode();
     try {
       expect(sdk.startSDK()).toBe(true);
-
-      expect(sdk.waitForData(20)).toBe(true);
-      let telemetry = sdk.getTelemetryData();
-      expect(doubleValue(telemetry.SessionTime.value)).toBeCloseTo(10, 8);
-      expect(intValue(telemetry.SessionTick.value)).toBe(100);
-      expect(sdk.getSessionData()).toContain('TrackName: Replay Test Track');
-
-      expect(sdk.waitForData(20)).toBe(true);
-      telemetry = sdk.getTelemetryData();
-      const nextSpeed = floatValue(telemetry.Speed.value);
-      expect(nextSpeed).toBeGreaterThanOrEqual(51);
-      expect(nextSpeed).toBeLessThanOrEqual(52);
-
-      // A busy runner can make both remaining frames due before waitForData
-      // returns. The replay source correctly catches up to the newest frame.
-      if (nextSpeed < 52) {
-        expect(sdk.waitForData(20)).toBe(true);
-        telemetry = sdk.getTelemetryData();
-        expect(floatValue(telemetry.Speed.value)).toBeCloseTo(52, 5);
+      expect(sdk.waitForData(100)).toBe(true);
+      const readView = sdk.getTelemetryDataView?.bind(sdk);
+      if (!readView) throw new Error('Native frame view unavailable');
+      const first = readView();
+      for (let read = 0; read < 40; read += 1) {
+        expect(readView()).toBe(first);
       }
-
-      expect(sdk.waitForData(20)).toBe(false);
-      expect(sdk.isRunning()).toBe(false);
-      expect(sdk.waitForData(20)).toBe(true);
-      expect(floatValue(sdk.getTelemetryData().Speed.value)).toBeCloseTo(50, 5);
+      const legacy = sdk.getTelemetryData();
+      for (const name of ['SessionTime', 'SessionTick', 'Speed'] as const) {
+        const bytes = new DataView(
+          first[name].value.buffer,
+          first[name].value.byteOffset,
+          first[name].value.byteLength
+        );
+        const observed =
+          name === 'SessionTime'
+            ? bytes.getFloat64(0, true)
+            : name === 'Speed'
+              ? bytes.getFloat32(0, true)
+              : bytes.getInt32(0, true);
+        const legacyBytes = new DataView(
+          legacy[name].value as unknown as ArrayBuffer
+        );
+        const expected =
+          name === 'SessionTime'
+            ? legacyBytes.getFloat64(0, true)
+            : name === 'Speed'
+              ? legacyBytes.getFloat32(0, true)
+              : legacyBytes.getInt32(0, true);
+        expect(observed).toBeCloseTo(expected, 5);
+        expect(Number.isFinite(observed)).toBe(true);
+      }
     } finally {
       sdk.stopSDK();
     }
   });
 
-  it('reports a disconnect before looping at physical end-of-file', async () => {
-    await writeFile(tapePath, createTapeFixture({ includeEndRecord: false }));
-
-    process.env.IRDASHIES_TELEMETRY_REPLAY = tapePath;
-    process.env.IRDASHIES_TELEMETRY_REPLAY_LOOP = '1';
-
-    const addon = loadAddon();
-    const sdk = new addon.iRacingSdkNode();
-
-    try {
-      expect(sdk.startSDK()).toBe(true);
-
-      let speed = 0;
-      while (speed < 52) {
-        expect(sdk.waitForData(20)).toBe(true);
-        speed = floatValue(sdk.getTelemetryData().Speed.value);
-      }
-
-      expect(speed).toBeCloseTo(52, 5);
-      expect(sdk.waitForData(20)).toBe(false);
-      expect(sdk.isRunning()).toBe(false);
-      expect(sdk.waitForData(20)).toBe(true);
-      expect(floatValue(sdk.getTelemetryData().Speed.value)).toBeCloseTo(50, 5);
-    } finally {
-      sdk.stopSDK();
+  it.each([
+    // Names from the 7 November 2026 F7 captures, before double decoding.
+    ['captured Catalan name', Buffer.from('Jaime Perpinyà'), 'Jaime Perpinyà'],
+    [
+      'captured Spanish name',
+      Buffer.from('Guillermo Bermúdez3'),
+      'Guillermo Bermúdez3',
+    ],
+    [
+      'captured Turkish name',
+      Buffer.from('Oktay Doğanyıldız2'),
+      'Oktay Doğanyıldız2',
+    ],
+    ['ASCII name', Buffer.from('Tarik Alani'), 'Tarik Alani'],
+    ['three-byte UTF-8', Buffer.from('畅 谭2'), '畅 谭2'],
+    ['four-byte UTF-8', Buffer.from('\u{1d11e}'), '\u{1d11e}'],
+    ['legacy accented name', Buffer.from([0x4a, 0x6f, 0x73, 0xe9]), 'José'],
+    ['legacy punctuation', Buffer.from([0x91, 0x92, 0x96, 0x80]), '‘’–€'],
+    [
+      'mixed UTF-8 and legacy text',
+      Buffer.concat([Buffer.from('Perpinyà '), Buffer.from([0x96])]),
+      'Perpinyà –',
+    ],
+    ['truncated UTF-8', Buffer.from([0xe2, 0x82]), 'â‚'],
+    ['invalid continuation', Buffer.from([0xe2, 0x28, 0xa1]), 'â(¡'],
+    ['overlong two-byte UTF-8', Buffer.from([0xc0, 0xaf]), 'À¯'],
+    ['overlong three-byte UTF-8', Buffer.from([0xe0, 0x80, 0xaf]), 'à€¯'],
+    ['UTF-8 surrogate', Buffer.from([0xed, 0xa0, 0x80]), 'í\u00a0€'],
+    ['overlong four-byte UTF-8', Buffer.from([0xf0, 0x80, 0xbf, 0xbf]), 'ð€¿¿'],
+    ['out-of-range UTF-8', Buffer.from([0xf4, 0xbf, 0xbf, 0xbf]), 'ô¿¿¿'],
+  ] as const)(
+    'decodes %s through the native session boundary',
+    async (_, bytes, name) => {
+      const prefix = '---\nDriverInfo:\n Drivers:\n - UserName: ';
+      const suffix = '\n...\n';
+      await writeFile(
+        tapePath,
+        createTapeFixture({
+          session: Buffer.concat([
+            Buffer.from(prefix),
+            bytes,
+            Buffer.from(suffix),
+          ]),
+        })
+      );
+      // Windows' CRT snapshots environment options on the first addon load.
+      // Isolate these fixtures from the looping playback tests below.
+      const script = `
+        const assert = require('node:assert/strict');
+        const { iRacingSdkNode } = require(process.argv[1]);
+        const sdk = new iRacingSdkNode();
+        try {
+          assert.equal(sdk.startSDK(), true);
+          assert.equal(sdk.waitForData(20), true);
+          assert.equal(sdk.getSessionData(), process.argv[2]);
+        } finally {
+          sdk.stopSDK();
+        }
+      `;
+      await execFileAsync(
+        process.execPath,
+        ['-e', script, addonPath, `${prefix}${name}${suffix}`],
+        {
+          env: {
+            ...process.env,
+            IRDASHIES_TELEMETRY_REPLAY: tapePath,
+            IRDASHIES_TELEMETRY_REPLAY_LOOP: '0',
+          },
+          timeout: 5000,
+        }
+      );
     }
-  });
+  );
+
+  it.each([
+    ['explicit end record', true],
+    ['physical end-of-file', false],
+  ])(
+    'replays frames and disconnects before looping at %s',
+    async (_, includeEndRecord) => {
+      await writeFile(tapePath, createTapeFixture({ includeEndRecord }));
+      const script = `
+      const assert = require('node:assert/strict');
+      const { iRacingSdkNode } = require(process.argv[1]);
+      const sdk = new iRacingSdkNode();
+      try {
+        assert.equal(sdk.startSDK(), true);
+        assert.equal(sdk.setTapeReplayPaused(true), true);
+        assert.equal(sdk.seekTapeReplay(0), true);
+        assert.equal(sdk.waitForData(0), false);
+        assert.equal(sdk.waitForData(0), true);
+        const first = sdk.getTelemetryData();
+        assert.equal(new DataView(first.SessionTime.value).getFloat64(0, true), 10);
+        assert.equal(new DataView(first.SessionTick.value).getInt32(0, true), 100);
+        assert.match(sdk.getSessionData(), /TrackName: Replay Test Track/);
+
+        assert.equal(sdk.setTapeReplayPaused(false), true);
+        assert.equal(sdk.waitForData(1000), true);
+        let speed = new DataView(sdk.getTelemetryData().Speed.value).getFloat32(0, true);
+        assert.ok(speed === 51 || speed === 52);
+        if (speed === 51) {
+          assert.equal(sdk.waitForData(1000), true);
+          speed = new DataView(sdk.getTelemetryData().Speed.value).getFloat32(0, true);
+        }
+
+        assert.equal(speed, 52);
+        assert.equal(sdk.waitForData(1000), false);
+        assert.equal(sdk.isRunning(), false);
+        assert.deepEqual(sdk.getTelemetryData(), {});
+        assert.equal(sdk.waitForData(1000), true);
+        const restarted = sdk.getTelemetryData();
+        const restartedTick = new DataView(restarted.SessionTick.value).getInt32(0, true);
+        const restartedSpeed = new DataView(restarted.Speed.value).getFloat32(0, true);
+        assert.ok([100, 101, 102].includes(restartedTick));
+        assert.equal(restartedSpeed, restartedTick - 50);
+        assert.match(sdk.getSessionData(), /TrackName: Replay Test Track/);
+      } finally {
+        sdk.stopSDK();
+      }
+    `;
+      await execFileAsync(process.execPath, ['-e', script, addonPath], {
+        env: {
+          ...process.env,
+          IRDASHIES_TELEMETRY_REPLAY: tapePath,
+          IRDASHIES_TELEMETRY_REPLAY_LOOP: '1',
+          IRDASHIES_TELEMETRY_REPLAY_SPEED: '1',
+        },
+        timeout: 5000,
+      });
+    }
+  );
 
   it('invalidates captured telemetry on stop and captures a new frame size on restart', async () => {
     const addon = loadAddon();

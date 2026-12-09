@@ -3,7 +3,6 @@ import { describe, it, expect, vi } from 'vitest';
 import { ShiftLight } from '../ShiftLightComponent/ShiftLightComponent';
 import type { ShiftPointSettings } from '@irdashies/types';
 
-// Mock telemetry store
 vi.mock('../../../context/TelemetryStore/TelemetryStore', () => ({
   useTelemetryValue: vi.fn(() => 1), // Mock gear 1
 }));
@@ -37,17 +36,11 @@ describe('ShiftLight', () => {
     },
   };
 
-  it('renders without crashing', () => {
-    const { container } = render(<ShiftLight rpm={3000} maxRpm={8500} />);
-    expect(container).toBeInTheDocument();
-  });
-
   it('renders RPM text display', () => {
     const { container } = render(
       <ShiftLight rpm={3000} maxRpm={8500} showRpmText={true} />
     );
 
-    // Should have RPM display text
     const rpmDisplay = container.querySelector('#rpm-text');
     expect(rpmDisplay).toBeInTheDocument();
     // toLocaleString in tests uses dot instead of comma
@@ -81,7 +74,6 @@ describe('ShiftLight', () => {
       />
     );
 
-    // Check that SHIFT text is shown when custom shift point is reached
     expect(screen.getByText('SHIFT')).toBeInTheDocument();
   });
 
@@ -98,7 +90,6 @@ describe('ShiftLight', () => {
       />
     );
 
-    // Check that SHIFT text is not shown
     expect(screen.queryByText('SHIFT')).not.toBeInTheDocument();
   });
 
@@ -117,7 +108,6 @@ describe('ShiftLight', () => {
       />
     );
 
-    // Check that SHIFT text is not shown
     expect(screen.queryByText('SHIFT')).not.toBeInTheDocument();
   });
   it('respects the per-car enable switch in the rendered cue', () => {
@@ -187,6 +177,60 @@ describe('ShiftLight', () => {
       <ShiftLight rpm={7200} maxRpm={8000} gear={2} showRpmText={false} />
     );
     expect(screen.getByText('SHIFT')).toBeInTheDocument();
+  });
+
+  it('gives no cue in the last gear', () => {
+    const { rerender } = render(
+      <ShiftLight rpm={7500} maxRpm={8000} gear={5} gearCount={6} />
+    );
+    expect(screen.getByText('SHIFT')).toBeInTheDocument();
+    rerender(<ShiftLight rpm={7500} maxRpm={8000} gear={6} gearCount={6} />);
+    expect(screen.queryByText('SHIFT')).not.toBeInTheDocument();
+  });
+
+  it('gives no custom cue in the last gear either', () => {
+    render(
+      <ShiftLight
+        rpm={7100}
+        maxRpm={8000}
+        gear={1}
+        gearCount={1}
+        carPath="ferrari296gt3"
+        shiftPointSettings={mockShiftSettings}
+      />
+    );
+    expect(screen.queryByText('SHIFT')).not.toBeInTheDocument();
+  });
+
+  it('cues in any gear when the gear count is unknown', () => {
+    render(<ShiftLight rpm={7500} maxRpm={8000} gear={9} gearCount={0} />);
+    expect(screen.getByText('SHIFT')).toBeInTheDocument();
+  });
+
+  it('gives no cue off the throttle, as on a downshift', () => {
+    render(<ShiftLight rpm={7500} maxRpm={8000} gear={3} throttle={0} />);
+    expect(screen.queryByText('SHIFT')).not.toBeInTheDocument();
+  });
+
+  it('gives no cue for a heel-and-toe blip under braking', () => {
+    render(
+      <ShiftLight rpm={7500} maxRpm={8000} gear={3} throttle={1} brake={0.6} />
+    );
+    expect(screen.queryByText('SHIFT')).not.toBeInTheDocument();
+  });
+
+  it('gives no custom cue off the throttle', () => {
+    render(
+      <ShiftLight
+        rpm={7100}
+        maxRpm={8000}
+        gear={1}
+        throttle={0}
+        carPath="ferrari296gt3"
+        shiftPointSettings={mockShiftSettings}
+      />
+    );
+    expect(screen.queryByText('SHIFT')).not.toBeInTheDocument();
   });
 
   it.each([0, -1])('does not give an automatic cue in gear %i', (gear) => {

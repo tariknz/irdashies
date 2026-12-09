@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SIM_WIDGET_SUPPORT } from '@irdashies/types';
 import type { DashboardLayout } from '@irdashies/types';
 import { DashboardView } from './DashboardView';
@@ -21,15 +21,32 @@ const dashboard = {
   ],
 } as unknown as DashboardLayout;
 
+let loadedDashboard = dashboard;
+let profileId = 'default';
+const updateDashboard =
+  vi.fn<
+    (
+      update: (latest: DashboardLayout) => DashboardLayout,
+      options: { profileId: string }
+    ) => void
+  >();
+
+afterEach(() => {
+  loadedDashboard = dashboard;
+  profileId = 'default';
+  updateDashboard.mockReset();
+  vi.useRealTimers();
+});
+
 const hidden = vi.hoisted(() => ({ ids: new Set<string>() }));
 
 vi.mock('@irdashies/context', () => ({
   useDashboard: () => ({
-    currentDashboard: dashboard,
-    currentProfile: { id: 'default' },
-    bridge: { saveDashboard: vi.fn() },
+    currentDashboard: loadedDashboard,
+    currentProfile: { id: profileId },
+    dashboardProfileId: profileId,
+    onDashboardUpdated: updateDashboard,
   }),
-  SessionTimingUpdater: () => null,
   useHiddenWidgetIds: () => hidden.ids,
   // No simulator detected, so no widget is dropped as unsupported.
   useActiveSimulator: () => null,
@@ -115,5 +132,92 @@ describe('DashboardView solo widget mode', () => {
     } finally {
       hidden.ids = new Set();
     }
+  });
+});
+
+describe('DashboardView layout editing', () => {
+  const start = (name: string) =>
+    fireEvent.pointerDown(screen.getByText(name), { clientX: 0, clientY: 0 });
+  const move = (clientX: number) =>
+    fireEvent.pointerMove(window, { clientX, clientY: 0 });
+  const release = () => fireEvent.pointerUp(window);
+  const positionOf = (name: string) =>
+    screen.getByText(name).closest('[data-widget-id]');
+
+  it('applies two released edits to the latest dashboard, preserving intervening settings and unedited widgets', () => {
+    const view = render(<DashboardView />);
+    start('car systems widget');
+    move(80);
+    release();
+    start('standings widget');
+    move(20);
+    release();
+    view.unmount();
+
+    expect(updateDashboard).toHaveBeenCalledTimes(2);
+    const latest = {
+      ...dashboard,
+      widgets: dashboard.widgets.map((widget) =>
+        widget.id === 'carsystems'
+          ? { ...widget, config: { fontSize: 22 } }
+          : widget
+      ),
+    };
+    const [first, second] = updateDashboard.mock.calls;
+    const saved = second[0](first[0](latest));
+    expect(saved.widgets[0].config).toMatchObject({
+      fontSize: 22,
+      browserPosition: { x: 100 },
+    });
+    expect(saved.widgets[1].config).toMatchObject({
+      browserPosition: { x: 70 },
+    });
+    expect(saved.widgets.slice(2)).toEqual(dashboard.widgets.slice(2));
+    expect(first[1].profileId).toBe('default');
+    expect(second[1].profileId).toBe('default');
+  });
+
+  it('preserves the cascade for unsaved siblings and shows external updates before an edit is acknowledged', () => {
+    const view = render(<DashboardView />);
+    start('car systems widget');
+    move(80);
+    release();
+
+    loadedDashboard = {
+      ...dashboard,
+      widgets: dashboard.widgets.map((widget) =>
+        widget.id === 'carsystems'
+          ? {
+              ...widget,
+              config: {
+                browserPosition: { x: 250, y: 0, width: 400, height: 300 },
+              },
+            }
+          : widget
+      ),
+    };
+    view.rerender(<DashboardView />);
+    expect(positionOf('car systems widget')).toHaveStyle({ left: '250px' });
+    expect(positionOf('standings widget')).toHaveStyle({ left: '50px' });
+  });
+
+  it('drops an unfinished gesture and a released draft when another profile loads before acknowledgement', () => {
+    vi.useFakeTimers();
+    const view = render(<DashboardView />);
+    start('car systems widget');
+    move(80);
+    release();
+    start('standings widget');
+    move(20);
+    expect(updateDashboard).toHaveBeenCalledTimes(1);
+
+    profileId = 'other';
+    view.rerender(<DashboardView />);
+    move(100);
+    release();
+    vi.runAllTimers();
+    expect(updateDashboard).toHaveBeenCalledTimes(1);
+    expect(positionOf('car systems widget')).toHaveStyle({ left: '20px' });
+    expect(positionOf('standings widget')).toHaveStyle({ left: '50px' });
   });
 });

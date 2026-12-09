@@ -17,9 +17,7 @@ vi.mock('@irdashies/context', () => ({
   rendersInOwnWindow: (widget: { id: string; type?: string }) =>
     (widget.type || widget.id) === 'gantry',
   TopSpeedStoreUpdater: vi.fn(),
-  SessionTimingUpdater: vi.fn(() => null),
   TrackTemperatureStoreUpdater: vi.fn(),
-  SessionBestLapStoreUpdater: vi.fn(),
   SectorTimingUpdater: vi.fn(() => null),
 }));
 vi.mock('@irdashies/domain', () => ({

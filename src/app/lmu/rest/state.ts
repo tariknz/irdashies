@@ -1,4 +1,6 @@
 import type { LmuRestSession } from '@irdashies/types';
+import type { LmuGameState } from '../gameState';
+import type { LmuWorldTrack } from '../worldTrack';
 
 /**
  * What the REST poller has learned, in the shape the mappers want it.
@@ -27,6 +29,18 @@ export interface LmuRestCells {
   repairTime?: LmuRestCell<number>;
   refuelTarget?: LmuRestCell<number>;
   refuelTargetIsVirtualEnergy?: LmuRestCell<boolean>;
+  /**
+   * Seconds the next stop spends serving penalties. See types/lmu/penalty.ts.
+   */
+  penaltySeconds?: LmuRestCell<number>;
+  /**
+   * The slot the spectator camera is on, or -1 for none.
+   *
+   * Becomes CamCarIdx, which is what every processor derives its focus car
+   * from. The only source: shared memory has no camera field. See the
+   * `watch-focus` task.
+   */
+  focusCarIdx?: LmuRestCell<number>;
   brakeWear?: LmuRestCell<number>;
   suspensionDamage?: LmuRestCell<number>;
   aeroDamage?: LmuRestCell<number>;
@@ -46,6 +60,14 @@ export interface LmuRestData {
   revision: number;
   cells: LmuRestCells;
   session: LmuRestSession;
+  /**
+   * Where the player is, from `/rest/sessions/GetGameState`. Read by the
+   * bridge on every frame to decide in-car and in-session; undefined until the
+   * endpoint has answered and whenever it stops, which is when the bridge falls
+   * back to reading those from shared memory. See ../gameState.ts.
+   */
+  gameState?: LmuGameState;
+  worldTrack?: LmuWorldTrack;
 }
 
 export const createLmuRestData = (): LmuRestData => ({
@@ -64,5 +86,7 @@ export const createLmuRestData = (): LmuRestData => ({
 export const resetLmuRestData = (data: LmuRestData): void => {
   data.cells = {};
   data.session = {};
+  data.gameState = undefined;
+  data.worldTrack = undefined;
   data.revision += 1;
 };

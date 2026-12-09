@@ -1,3 +1,4 @@
+import { isGreenFlag } from '../../shared/fuel/lapValidity';
 import type {
   FuelLapData,
   FuelProjectionSnapshot,
@@ -55,28 +56,6 @@ const values = (frame: Telemetry, key: keyof Telemetry): readonly number[] => {
           : 0
       )
     : [];
-};
-
-const isGreenFlag = (flags: number): boolean =>
-  (flags & (0x00004000 | 0x00008000 | 0x00010000)) === 0;
-
-const validateLap = (
-  fuelUsed: number,
-  lapTime: number,
-  recentLaps: FuelLapData[]
-): boolean => {
-  if (fuelUsed <= 0 || lapTime <= 0) return false;
-  const valid = recentLaps.filter((lap) => lap.isValidForCalc);
-  if (valid.length < 3) return true;
-  const fuels = valid.map((lap) => lap.fuelUsed).sort((a, b) => a - b);
-  const q1 = fuels[Math.floor(fuels.length * 0.25)];
-  const q3 = fuels[Math.floor(fuels.length * 0.75)];
-  const iqr = q3 - q1;
-  const mean = fuels.reduce((sum, fuel) => sum + fuel, 0) / fuels.length;
-  return (
-    (fuelUsed >= q1 - 2 * iqr && fuelUsed <= q3 + 2 * iqr) ||
-    Math.abs(fuelUsed - mean) <= mean * 0.15
-  );
 };
 
 export class FuelProjectionProcessor implements TelemetryProcessor<FuelProjectionSnapshot> {
@@ -148,8 +127,6 @@ export class FuelProjectionProcessor implements TelemetryProcessor<FuelProjectio
         sessionTime,
       },
       { getRecentLaps: (count) => this.laps.slice(0, count) },
-      validateLap,
-      isGreenFlag,
       { persistLaps: this.persistLaps }
     );
     this.lastCommands = commands;
@@ -228,6 +205,10 @@ export class FuelProjectionProcessor implements TelemetryProcessor<FuelProjectio
 
   snapshot(): FuelProjectionSnapshot {
     return this.latest;
+  }
+
+  pause(): void {
+    this.engine.discardPartialLap();
   }
 
   validationSnapshot(): {

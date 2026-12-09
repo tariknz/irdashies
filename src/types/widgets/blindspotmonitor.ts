@@ -2,7 +2,9 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'blindspotmonitor',
+  simulators: ['iracing'],
   name: 'Blind Spot Monitor',
+  category: 'Spotter & Safety',
   enabled: false,
   layout: {
     x: 378,

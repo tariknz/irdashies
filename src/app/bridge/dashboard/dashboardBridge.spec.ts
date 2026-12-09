@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DashboardLayout } from '@irdashies/types';
+import type { DashboardLayout, DriverTagSettings } from '@irdashies/types';
 import type { OverlayManager } from '../../overlayManager';
 import type { Analytics } from '../../analytics';
 
@@ -9,6 +9,12 @@ const mocks = vi.hoisted(() => ({
   readFile: vi.fn(),
   writeData: vi.fn(),
   refresh: vi.fn(),
+  publish: vi.fn(),
+  closeOrCreate: vi.fn(),
+  sendState: vi.fn(),
+  getDriverTagSettings: vi.fn<() => DriverTagSettings | undefined>(),
+  saveDriverTagSettings: vi.fn<(settings: DriverTagSettings) => void>(),
+  dashboards: {} as Record<string, DashboardLayout>,
 }));
 
 vi.mock('electron', () => ({
@@ -33,18 +39,25 @@ vi.mock('node:fs/promises', async (importOriginal) => ({
 }));
 
 vi.mock('../../storage/storage', () => ({
-  readData: (key: string) => (key === 'currentProfile' ? 'race' : undefined),
+  readData: (key: string) =>
+    key === 'currentProfile'
+      ? 'race'
+      : key === 'dashboards'
+        ? mocks.dashboards
+        : undefined,
   writeData: mocks.writeData,
 }));
-vi.mock('../../storage/driverTagSettings', () => ({
-  getDriverTagSettings: () => undefined,
-  saveDriverTagSettings: vi.fn(),
+vi.mock('../../storage/driverTagSettings', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../storage/driverTagSettings')>()),
+  getDriverTagSettings: mocks.getDriverTagSettings,
+  saveDriverTagSettings: mocks.saveDriverTagSettings,
 }));
 vi.mock('../../logger', () => ({
   default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
-import { publishDashboardUpdates } from './dashboardBridge';
+import { dashboardBridge, publishDashboardUpdates } from './dashboardBridge';
+import { emitDashboardUpdated } from '../../storage/dashboardEvents';
 
 const exportedDashboard: DashboardLayout = {
   widgets: [
@@ -60,19 +73,197 @@ const exportedDashboard: DashboardLayout = {
 beforeEach(() => {
   mocks.writeData.mockClear();
   mocks.refresh.mockClear();
+  mocks.publish.mockClear();
+  mocks.closeOrCreate.mockReset();
+  mocks.sendState.mockClear();
+  mocks.getDriverTagSettings.mockReset();
+  mocks.saveDriverTagSettings.mockReset();
+  mocks.dashboards = { race: { widgets: [] } };
   mocks.readFile.mockResolvedValue(JSON.stringify(exportedDashboard));
 });
 
 beforeAll(async () => {
   await publishDashboardUpdates(
     {
-      closeOrCreateWindows: vi.fn(),
-      publishMessage: vi.fn(),
+      closeOrCreateWindows: mocks.closeOrCreate,
+      publishMessage: mocks.publish,
+      publishProfileTransition: vi.fn(),
+      sendOverlayState: mocks.sendState,
       forceRefreshOverlays: mocks.refresh,
-      setSettingsTitleBarTheme: vi.fn(),
     } as unknown as OverlayManager,
     {} as Analytics
   );
+});
+
+describe('driver tag settings', () => {
+  const savedTags: DriverTagSettings = {
+    groups: [{ id: 'team', name: 'Team', color: 0xff0000 }],
+    entries: [{ id: '123', groupId: 'team', label: 'Captain' }],
+    display: { enabled: true, displayStyle: 'tag' },
+  };
+
+  beforeEach(() => {
+    mocks.dashboards.race = {
+      widgets: [],
+      generalSettings: { driverTagSettings: savedTags },
+    };
+  });
+
+  it('includes tags from the active dashboard when adding the first global tag', async () => {
+    const settings = (await mocks.handlers.get('getDriverTagSettings')?.()) as
+      DriverTagSettings | undefined;
+    expect(settings).toEqual(savedTags);
+    if (!settings) throw new Error('Expected saved driver tags');
+
+    const updated = {
+      ...settings,
+      entries: [...(settings.entries ?? []), { id: '456', groupId: 'team' }],
+    };
+    await mocks.handlers.get('saveDriverTagSettings')?.(null, updated);
+
+    expect(mocks.saveDriverTagSettings).toHaveBeenCalledWith(updated);
+    expect(mocks.publish).toHaveBeenCalledWith(
+      'dashboardUpdated',
+      expect.objectContaining({
+        generalSettings: expect.objectContaining({
+          driverTagSettings: updated,
+        }),
+      }),
+      'race'
+    );
+  });
+
+  it('keeps an explicitly empty global list ahead of an older dashboard copy', async () => {
+    const globalTags = { ...savedTags, entries: [] };
+    mocks.getDriverTagSettings.mockReturnValue(globalTags);
+
+    expect(await mocks.handlers.get('getDriverTagSettings')?.()).toEqual(
+      globalTags
+    );
+  });
+
+  it('repairs malformed dashboard tag settings before returning them to the editor', async () => {
+    mocks.dashboards.race.generalSettings = {
+      driverTagSettings: {
+        groups: [null, { ...savedTags.groups[0], icon: {} }, { id: 23 }],
+        entries: {},
+        display: {
+          enabled: 'yes',
+          displayStyle: 'tag',
+          widthPx: '6',
+          iconWeight: [],
+          alternateFrequency: -1,
+        },
+        presetOverrides: {
+          friend: { name: 'Teammate', color: 'yellow' },
+          twitch: 0,
+        },
+      } as unknown as DriverTagSettings,
+    };
+
+    expect(await mocks.handlers.get('getDriverTagSettings')?.()).toEqual({
+      groups: savedTags.groups,
+      entries: [],
+      display: { enabled: false, displayStyle: 'tag' },
+      presetOverrides: { friend: { name: 'Teammate' } },
+    });
+  });
+});
+
+describe('dashboard save callbacks', () => {
+  it('broadcasts the normalized dashboard persisted by storage', () => {
+    mocks.writeData.mockImplementation((key, value) => {
+      if (key === 'dashboards') {
+        mocks.dashboards = value as Record<string, DashboardLayout>;
+      }
+    });
+    const callback = vi.fn();
+    const unsubscribe = dashboardBridge.dashboardUpdated(callback);
+
+    dashboardBridge.saveDashboard(
+      {
+        widgets: [],
+        generalSettings: { colorPalette: 'legacy' as never },
+      },
+      { profileId: 'race', saveId: 'settings:1' }
+    );
+
+    expect(callback).toHaveBeenCalledWith(
+      expect.objectContaining({
+        generalSettings: expect.objectContaining({ colorPalette: 'default' }),
+      }),
+      'race',
+      'settings:1'
+    );
+    unsubscribe?.();
+  });
+});
+
+describe('dashboard renderer initialization', () => {
+  it('replies once per requesting renderer without broadcasting', () => {
+    const senders = Array.from({ length: 6 }, () => ({
+      isDestroyed: vi.fn(() => false),
+      send: vi.fn(),
+    }));
+    for (const sender of senders) {
+      mocks.listeners.get('reloadDashboard')?.({ sender });
+    }
+    for (const sender of senders) {
+      expect(sender.send).toHaveBeenCalledOnce();
+      expect(sender.send).toHaveBeenCalledWith(
+        'dashboardUpdated',
+        expect.objectContaining({ widgets: expect.any(Array) }),
+        'race'
+      );
+      expect(mocks.sendState).toHaveBeenCalledWith(sender);
+    }
+    expect(mocks.publish).not.toHaveBeenCalled();
+  });
+
+  it('does not reply to a renderer destroyed while its windows are reconciled', () => {
+    const sender = { isDestroyed: vi.fn(() => false), send: vi.fn() };
+    mocks.closeOrCreate.mockImplementationOnce(() => {
+      sender.isDestroyed.mockReturnValue(true);
+    });
+    mocks.listeners.get('reloadDashboard')?.({ sender });
+    expect(sender.send).not.toHaveBeenCalled();
+    expect(mocks.sendState).not.toHaveBeenCalled();
+  });
+
+  it('still broadcasts real dashboard changes', () => {
+    const dashboard: DashboardLayout = { widgets: [] };
+    emitDashboardUpdated(dashboard);
+    expect(mocks.publish).toHaveBeenCalledWith(
+      'dashboardUpdated',
+      dashboard,
+      'race',
+      undefined
+    );
+  });
+
+  it('carries the save ID through an Electron dashboard broadcast', () => {
+    const dashboard = { widgets: [], generalSettings: { fontSize: 'lg' } };
+    mocks.listeners.get('saveDashboard')?.(null, dashboard, {
+      profileId: 'race',
+      saveId: 'settings:2',
+    });
+    expect(mocks.publish).toHaveBeenCalledWith(
+      'dashboardUpdated',
+      expect.objectContaining(dashboard),
+      'race',
+      'settings:2'
+    );
+  });
+
+  it('ignores a save intended for a profile that is no longer active', () => {
+    mocks.listeners.get('saveDashboard')?.(
+      null,
+      { widgets: [] },
+      { profileId: 'previous', forceReload: true }
+    );
+    expect(mocks.writeData).not.toHaveBeenCalled();
+    expect(mocks.refresh).not.toHaveBeenCalled();
+  });
 });
 
 describe('dashboard import scaling', () => {

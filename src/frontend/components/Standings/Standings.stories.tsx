@@ -1,6 +1,7 @@
 import { Meta, StoryObj } from '@storybook/react-vite';
 import { Standings } from './Standings';
 import {
+  CaptureChannelDecorator,
   TelemetryDecorator,
   DynamicTelemetrySelector,
   TelemetryDecoratorWithConfig,
@@ -9,14 +10,12 @@ import {
   finishedStandingsStorySnapshot,
   sessionBarStorySnapshot,
   trackStateStorySnapshot,
-  mockDashboardBridge,
   timedRaceTimingSnapshot,
   fixedLapRaceTimingSnapshot,
   fixturePlans,
   RACE_SESSION_NUM,
 } from '@irdashies/storybook';
 import {
-  DashboardProvider,
   useLapTimesStoreUpdater,
   usePitLapStoreUpdater,
   useDrivingState,
@@ -29,7 +28,6 @@ import {
   type P2PDisplayState,
 } from '@irdashies/context';
 import type {
-  DashboardBridge,
   SessionTimingSnapshot,
   StandingsConfig,
   StandingsWidgetSettings,
@@ -68,48 +66,13 @@ import {
   TireIcon,
 } from '@phosphor-icons/react';
 
-// Create a mock bridge with custom generalSettings for compact mode
-const createMockBridgeWithCompactMode = (): DashboardBridge => ({
-  ...mockDashboardBridge,
-  dashboardUpdated: (callback) => {
-    callback({
-      ...defaultDashboard,
-      generalSettings: {
-        ...defaultDashboard.generalSettings,
-        compactMode: 'compact',
-      },
-    });
-    return () => {
-      // No-op cleanup function
-    };
-  },
-});
-
-const createMockBridgeWithCompactUltraMode = (): DashboardBridge => ({
-  ...mockDashboardBridge,
-  dashboardUpdated: (callback) => {
-    callback({
-      ...defaultDashboard,
-      generalSettings: {
-        ...defaultDashboard.generalSettings,
-        compactMode: 'ultra',
-      },
-    });
-    return () => {
-      // No-op cleanup function
-    };
-  },
-});
-
 // Custom component that renders standings without header/footer session bars
 const StandingsWithoutHeaderFooter = () => {
   const settings = useStandingsSettings();
   const { isDriving } = useDrivingState();
 
-  // Update lap times store with telemetry data (only for this overlay)
   useLapTimesStoreUpdater(true);
 
-  // Update pit laps
   usePitLapStoreUpdater(true);
 
   const standings = useDriverStandings(settings);
@@ -118,7 +81,6 @@ const StandingsWithoutHeaderFooter = () => {
   const isMultiClass = (numCarClasses ?? 0) > 1;
   const highlightColor = useHighlightColor();
 
-  // Show only when on track setting
   if (settings?.showOnlyWhenOnTrack && !isDriving) {
     return <></>;
   }
@@ -131,7 +93,6 @@ const StandingsWithoutHeaderFooter = () => {
       }}
     >
       <TitleBar titleBarSettings={settings?.titleBar} />
-      {/* No SessionBar here */}
       <table className="w-full table-auto text-sm border-separate border-spacing-y-0.5">
         <tbody>
           {standings.map(([classId, classStandings]) =>
@@ -151,6 +112,8 @@ const StandingsWithoutHeaderFooter = () => {
                 />
                 {classStandings.map((result) => (
                   <DriverInfoRow
+                    hasDriverRatings
+                    isAI={false}
                     key={result.carIdx}
                     carIdx={result.carIdx}
                     classColor={result.carClass.color}
@@ -241,7 +204,6 @@ const StandingsWithoutHeaderFooter = () => {
           )}
         </tbody>
       </table>
-      {/* No SessionFooter here */}
     </div>
   );
 };
@@ -296,6 +258,27 @@ export const MultiClassPCC: Story = {
 
 export const MultiClassPCCWithClio: Story = {
   decorators: [TelemetryDecorator('/test-data/1731637331038')],
+};
+
+const strengthOfFieldCapture = '/test-data/1767346240219';
+
+export const StrengthOfField: StoryObj<{ showStrengthOfField: boolean }> = {
+  args: { showStrengthOfField: true },
+  argTypes: { showStrengthOfField: { control: 'boolean' } },
+  decorators: [
+    CaptureChannelDecorator(strengthOfFieldCapture),
+    (Story, context) =>
+      TelemetryDecoratorWithConfig(strengthOfFieldCapture, {
+        standings: {
+          headerBar: {
+            ...getWidgetDefaultConfig('standings').headerBar,
+            strengthOfField: {
+              enabled: context.args.showStrengthOfField === true,
+            },
+          },
+        },
+      })(Story, context),
+  ],
 };
 
 // Component that calculates irating change for the standings (demo only)
@@ -373,6 +356,8 @@ const StandingsWithIRatingCalculation = () => {
                 />
                 {classStandings.map((result) => (
                   <DriverInfoRow
+                    hasDriverRatings
+                    isAI={false}
                     key={result.carIdx}
                     carIdx={result.carIdx}
                     classColor={result.carClass.color}
@@ -667,10 +652,8 @@ const StandingsWithoutHeader = () => {
   const settings = useStandingsSettings();
   const { isDriving } = useDrivingState();
 
-  // Update lap times store with telemetry data (only for this overlay)
   useLapTimesStoreUpdater(true);
 
-  // Update pit laps
   usePitLapStoreUpdater(true);
 
   const standings = useDriverStandings(settings);
@@ -679,7 +662,6 @@ const StandingsWithoutHeader = () => {
   const isMultiClass = (numCarClasses ?? 0) > 1;
   const highlightColor = useHighlightColor();
 
-  // Show only when on track setting
   if (settings?.showOnlyWhenOnTrack && !isDriving) {
     return <></>;
   }
@@ -692,7 +674,6 @@ const StandingsWithoutHeader = () => {
       }}
     >
       <TitleBar titleBarSettings={settings?.titleBar} />
-      {/* No SessionBar here */}
       <table className="w-full table-auto text-sm border-separate border-spacing-y-0.5">
         <tbody>
           {standings.map(([classId, classStandings]) =>
@@ -712,6 +693,8 @@ const StandingsWithoutHeader = () => {
                 />
                 {classStandings.map((result) => (
                   <DriverInfoRow
+                    hasDriverRatings
+                    isAI={false}
                     key={result.carIdx}
                     carIdx={result.carIdx}
                     classColor={result.carClass.color}
@@ -802,7 +785,6 @@ const StandingsWithoutHeader = () => {
           )}
         </tbody>
       </table>
-      {/* Keep SessionBar here */}
       {settings?.footerBar && (
         <SessionBar settings={settings.footerBar} position="footer" />
       )}
@@ -825,10 +807,8 @@ const StandingsWithoutFooter = () => {
   const settings = useStandingsSettings();
   const { isDriving } = useDrivingState();
 
-  // Update lap times store with telemetry data (only for this overlay)
   useLapTimesStoreUpdater(true);
 
-  // Update pit laps
   usePitLapStoreUpdater(true);
 
   const standings = useDriverStandings(settings);
@@ -837,7 +817,6 @@ const StandingsWithoutFooter = () => {
   const isMultiClass = (numCarClasses ?? 0) > 1;
   const highlightColor = useHighlightColor();
 
-  // Show only when on track setting
   if (settings?.showOnlyWhenOnTrack && !isDriving) {
     return <></>;
   }
@@ -850,7 +829,6 @@ const StandingsWithoutFooter = () => {
       }}
     >
       <TitleBar titleBarSettings={settings?.titleBar} />
-      {/* Keep SessionBar here */}
       {settings?.headerBar && (
         <SessionBar settings={settings.headerBar} position="header" />
       )}
@@ -873,6 +851,8 @@ const StandingsWithoutFooter = () => {
                 />
                 {classStandings.map((result) => (
                   <DriverInfoRow
+                    hasDriverRatings
+                    isAI={false}
                     key={result.carIdx}
                     carIdx={result.carIdx}
                     classColor={result.carClass.color}
@@ -963,7 +943,6 @@ const StandingsWithoutFooter = () => {
           )}
         </tbody>
       </table>
-      {/* No SessionFooter here */}
     </div>
   );
 };
@@ -1082,10 +1061,8 @@ const StandingsWithFullHeader = () => {
   const settings = useStandingsSettings();
   const { isDriving } = useDrivingState();
 
-  // Update lap times store with telemetry data (only for this overlay)
   useLapTimesStoreUpdater(true);
 
-  // Update pit laps
   usePitLapStoreUpdater(true);
 
   const standings = useDriverStandings(settings);
@@ -1094,7 +1071,6 @@ const StandingsWithFullHeader = () => {
   const isMultiClass = (numCarClasses ?? 0) > 1;
   const highlightColor = useHighlightColor();
 
-  // Show only when on track setting
   if (settings?.showOnlyWhenOnTrack && !isDriving) {
     return <></>;
   }
@@ -1107,7 +1083,6 @@ const StandingsWithFullHeader = () => {
       }}
     >
       <TitleBar titleBarSettings={settings?.titleBar} />
-      {/* Custom full header bar */}
       <FullHeaderBar />
       <table className="w-full table-auto text-sm border-separate border-spacing-y-0.5">
         <tbody>
@@ -1128,6 +1103,8 @@ const StandingsWithFullHeader = () => {
                 />
                 {classStandings.map((result) => (
                   <DriverInfoRow
+                    hasDriverRatings
+                    isAI={false}
                     key={result.carIdx}
                     carIdx={result.carIdx}
                     classColor={result.carClass.color}
@@ -1218,7 +1195,6 @@ const StandingsWithFullHeader = () => {
           )}
         </tbody>
       </table>
-      {/* No SessionFooter here */}
     </div>
   );
 };
@@ -1230,23 +1206,13 @@ export const HeaderOnlyAllVisible: Story = {
 
 export const CompactMode: Story = {
   decorators: [
-    TelemetryDecorator(),
-    (Story) => (
-      <DashboardProvider bridge={createMockBridgeWithCompactMode()}>
-        <Story />
-      </DashboardProvider>
-    ),
+    TelemetryDecoratorWithConfig(undefined, {}, { compactMode: 'compact' }),
   ],
 };
 
 export const CompactUltraMode: Story = {
   decorators: [
-    TelemetryDecorator(),
-    (Story) => (
-      <DashboardProvider bridge={createMockBridgeWithCompactUltraMode()}>
-        <Story />
-      </DashboardProvider>
-    ),
+    TelemetryDecoratorWithConfig(undefined, {}, { compactMode: 'ultra' }),
   ],
 };
 
@@ -1375,6 +1341,8 @@ const SingleDriverWithTagComponent = () => (
     <table className="w-full table-auto text-sm border-separate border-spacing-y-0.5">
       <tbody>
         <DriverInfoRow
+          hasDriverRatings
+          isAI={false}
           carIdx={1}
           carNumber="99"
           classColor={0xff5888}
@@ -1435,11 +1403,18 @@ const AVG_LAP_TIME_SNAPSHOT = (() => {
   const lapTimes = Array.from({ length: NUM_CARS }, (_, idx) =>
     DEMO_LAP_TIMES[idx] !== undefined ? DEMO_LAP_TIMES[idx] : 0
   );
-  const variations = [0, 0.3, -0.2, 0.5, -0.4, 0.1];
+  const variations = [0, 0.3, -0.2, 30, -0.4, 0.1];
   return {
     lapTimes,
     lapTimeHistory: lapTimes.map((base) =>
       base > 0 ? variations.map((variation) => base + variation) : []
+    ),
+    cleanLapTimeHistory: lapTimes.map((base) =>
+      base > 0
+        ? variations
+            .filter((_, idx) => idx !== 3)
+            .map((variation) => base + variation)
+        : []
     ),
     sessionNum: 0,
     version: 1,
@@ -1463,6 +1438,8 @@ const baseConfig = {
 } as import('@irdashies/types').StandingsWidgetSettings['config'];
 
 const baseDriverProps = {
+  hasDriverRatings: true,
+  isAI: false,
   classColor: 0x4488ff,
   isPlayer: false,
   hasFastestTime: false,
@@ -1570,6 +1547,11 @@ export const WithFlags: Story = {
 
 export const AvgLapTime: Story = {
   name: 'Avg Lap Time Column',
+  args: { lapsToAverage: 5, excludePitLaps: false },
+  argTypes: {
+    lapsToAverage: { control: { type: 'number', min: 1, max: 100, step: 1 } },
+    excludePitLaps: { control: 'boolean' },
+  },
   render: () => <Standings />,
   decorators: [
     ChannelSnapshotDecorator({
@@ -1578,21 +1560,28 @@ export const AvgLapTime: Story = {
       'track-state.snapshot': trackStateStorySnapshot,
       'session-bar.snapshot': sessionBarStorySnapshot,
     }),
-    TelemetryDecoratorWithConfig(undefined, {
-      standings: {
-        avgLapTime: { enabled: true, numLaps: 5, timeFormat: 'mixed' },
-        lapTimeDeltas: { enabled: false, numLaps: 3 },
-        displayOrder: [
-          'position',
-          'carNumber',
-          'driverName',
-          'gap',
-          'interval',
-          'lastTime',
-          'avgLapTime',
-        ],
-      },
-    }),
+    (Story, context) =>
+      TelemetryDecoratorWithConfig(undefined, {
+        standings: {
+          avgLapTime: {
+            enabled: true,
+            numLaps: (context.args as { lapsToAverage: number }).lapsToAverage,
+            excludePitLaps: (context.args as { excludePitLaps: boolean })
+              .excludePitLaps,
+            timeFormat: 'mixed',
+          },
+          lapTimeDeltas: { enabled: false, numLaps: 3 },
+          displayOrder: [
+            'position',
+            'carNumber',
+            'driverName',
+            'gap',
+            'interval',
+            'lastTime',
+            'avgLapTime',
+          ],
+        },
+      })(Story, context),
   ],
 };
 
@@ -1756,6 +1745,8 @@ const StandingsPushToPassComponent = () => (
       <tbody>
         {p2pStandingsDrivers.map((driver, i) => (
           <DriverInfoRow
+            hasDriverRatings
+            isAI={false}
             key={i}
             carIdx={i}
             classColor={0xffc906}

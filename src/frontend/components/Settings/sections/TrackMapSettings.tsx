@@ -1,16 +1,16 @@
+import { useStoredTab } from '../hooks/useStoredTab';
 import { useState, useEffect, useRef } from 'react';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
-import { WidgetScaleSettings } from '../components/WidgetScaleSettings';
 import {
   TrackMapWidgetSettings,
-  SettingsTabType,
   getWidgetDefaultConfig,
   DashboardBridge,
 } from '@irdashies/types';
 import type { SectorDeltaConfig } from '@irdashies/types';
 import { useDashboard } from '@irdashies/context';
-import { getSectorDeltaThresholdPercentages } from '../../SectorDelta/sectorColorUtils';
+import { getSectorDeltaThresholdPercentages } from '@irdashies/domain/sectors/sectorColorUtils';
 import { TabButton } from '../components/TabButton';
+import { SettingsTabBar } from '../components/SettingsTabBar';
 import { SessionVisibility } from '../components/SessionVisibility';
 import { SettingsSection } from '../components/SettingSection';
 import { SettingToggleRow } from '../components/SettingToggleRow';
@@ -49,14 +49,14 @@ export const TrackMapSettings = () => {
   const savedSettings = currentDashboard?.widgets.find(
     (w) => w.id === SETTING_ID
   ) as TrackMapWidgetSettings | undefined;
-  const [settings, setSettings] = useState<TrackMapWidgetSettings>({
+  const settings: TrackMapWidgetSettings = {
     enabled:
       currentDashboard?.widgets.find((w) => w.id === SETTING_ID)?.enabled ??
       false,
     config:
       (savedSettings?.config as TrackMapWidgetSettings['config']) ??
       defaultConfig,
-  });
+  };
 
   const [imageError, setImageError] = useState<string | null>(null);
   const [showRemoveConfirm, setShowRemoveConfirm] = useState(false);
@@ -67,14 +67,12 @@ export const TrackMapSettings = () => {
     ((newConfig: Partial<TrackMapWidgetSettings['config']>) => void) | null
   >(null);
 
-  // Tab state with persistence
-  const [activeTab, setActiveTab] = useState<SettingsTabType>(
-    () => (localStorage.getItem('trackMapTab') as SettingsTabType) || 'track'
-  );
-
-  useEffect(() => {
-    localStorage.setItem('trackMapTab', activeTab);
-  }, [activeTab]);
+  const [activeTab, setActiveTab] = useStoredTab('trackMapTab', [
+    'track',
+    'drivers',
+    'styling',
+    'visibility',
+  ]);
 
   const imageFilename = settings.config.playerIcon?.fileName ?? '';
 
@@ -130,7 +128,6 @@ export const TrackMapSettings = () => {
       title="Track Map"
       description="Configure track map visualization settings."
       settings={settings}
-      onSettingsChange={setSettings}
       widgetId="map"
     >
       {(handleConfigChange) => {
@@ -209,8 +206,7 @@ export const TrackMapSettings = () => {
             onChange={handleConfigChange}
           >
             <div className="space-y-4">
-              {/* Tabs */}
-              <div className="flex border-b border-slate-700/50">
+              <SettingsTabBar>
                 <TabButton
                   id="track"
                   activeTab={activeTab}
@@ -239,10 +235,9 @@ export const TrackMapSettings = () => {
                 >
                   Visibility
                 </TabButton>
-              </div>
+              </SettingsTabBar>
 
               <div>
-                {/* TRACK TAB */}
                 {activeTab === 'track' && (
                   <SettingsSection title="Track Settings">
                     <SettingProp path="trackLineWidth" />
@@ -294,7 +289,6 @@ export const TrackMapSettings = () => {
                   </SettingsSection>
                 )}
 
-                {/* DRIVERS TAB */}
                 {activeTab === 'drivers' && (
                   <SettingsSection title="Driver Circles">
                     <SettingToggleRow
@@ -327,7 +321,7 @@ export const TrackMapSettings = () => {
                             e.preventDefault();
                             e.stopPropagation();
                           }}
-                          className="w-full border-2 border-dashed border-slate-600 rounded-lg p-4 text-center cursor-pointer hover:border-slate-500 transition-colors"
+                          className="w-full border-2 border-dashed border-settings-boundary rounded-lg p-4 text-center cursor-pointer hover:border-slate-500 focus-within:outline-2 focus-within:outline-accent-300 transition-colors"
                         >
                           <input
                             type="file"
@@ -337,7 +331,8 @@ export const TrackMapSettings = () => {
                               if (file) handleIconFile(file);
                               e.target.value = '';
                             }}
-                            className="hidden"
+                            className="sr-only"
+                            aria-label="Player icon image"
                             id="player-icon-input"
                           />
                           <label
@@ -392,13 +387,13 @@ export const TrackMapSettings = () => {
                                   });
                                   setShowRemoveConfirm(false);
                                 }}
-                                className="px-3 py-1 text-sm bg-red-600 hover:bg-red-700 text-white rounded transition-colors"
+                                className="settings-button-danger"
                               >
                                 Yes, remove
                               </button>
                               <button
                                 onClick={() => setShowRemoveConfirm(false)}
-                                className="px-3 py-1 text-sm bg-slate-600 hover:bg-slate-500 text-white rounded transition-colors"
+                                className="settings-button"
                               >
                                 Cancel
                               </button>
@@ -406,7 +401,7 @@ export const TrackMapSettings = () => {
                           ) : (
                             <button
                               onClick={() => setShowRemoveConfirm(true)}
-                              className="px-3 py-1 text-sm bg-slate-700 hover:bg-slate-600 text-slate-300 rounded transition-colors"
+                              className="settings-button-danger"
                             >
                               Remove icon
                             </button>
@@ -452,18 +447,18 @@ export const TrackMapSettings = () => {
                   </SettingsSection>
                 )}
 
-                {/* STYLING TAB */}
                 {activeTab === 'styling' && (
                   <>
-                    <WidgetScaleSettings widgetId="map" className="px-4" />
-                    <SettingsSection title="Minimal Styling">
+                    <SettingsSection title="Styling" scaleWidgetId="map">
+                      <h4 className="text-md font-medium text-slate-200">
+                        Minimal Styling
+                      </h4>
                       <SettingProp path="styling.isMinimalTrack" />
                       <SettingProp path="styling.isMinimalCar" />
                     </SettingsSection>
                   </>
                 )}
 
-                {/* VISIBILITY TAB */}
                 {activeTab === 'visibility' && (
                   <SettingsSection title="Session Visibility">
                     <SessionVisibility

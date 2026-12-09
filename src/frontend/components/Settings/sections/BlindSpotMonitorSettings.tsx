@@ -1,14 +1,13 @@
-import { useState, useEffect } from 'react';
+import { useStoredTab } from '../hooks/useStoredTab';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
-import { WidgetScaleSettings } from '../components/WidgetScaleSettings';
 import { useDashboard } from '@irdashies/context';
 import {
   BlindSpotMonitorWidgetSettings,
-  SettingsTabType,
   getWidgetDefaultConfig,
 } from '@irdashies/types';
 import { SessionVisibility } from '../components/SessionVisibility';
 import { TabButton } from '../components/TabButton';
+import { SettingsTabBar } from '../components/SettingsTabBar';
 import { SettingsSection } from '../components/SettingSection';
 import { SettingDivider } from '../components/SettingDivider';
 import { HIGHLIGHT_COLOR_PRESETS } from './GeneralSettings';
@@ -24,21 +23,18 @@ export const BlindSpotMonitorSettings = () => {
   const savedSettings = currentDashboard?.widgets.find(
     (w) => w.id === SETTING_ID
   ) as BlindSpotMonitorWidgetSettings | undefined;
-  const [settings, setSettings] = useState<BlindSpotMonitorWidgetSettings>({
+  const settings: BlindSpotMonitorWidgetSettings = {
     enabled: savedSettings?.enabled ?? false,
     config:
       (savedSettings?.config as BlindSpotMonitorWidgetSettings['config']) ??
       defaultConfig,
-  });
+  };
 
-  // Tab state with persistence
-  const [activeTab, setActiveTab] = useState<SettingsTabType>(
-    () => (localStorage.getItem('bsmTab') as SettingsTabType) || 'display'
-  );
-
-  useEffect(() => {
-    localStorage.setItem('bsmTab', activeTab);
-  }, [activeTab]);
+  const [activeTab, setActiveTab] = useStoredTab('bsmTab', [
+    'display',
+    'options',
+    'visibility',
+  ]);
 
   if (!currentDashboard) {
     return <>Loading...</>;
@@ -49,7 +45,6 @@ export const BlindSpotMonitorSettings = () => {
       title="Blind Spot Monitor"
       description="Configure settings for the blind spot monitor widget that displays visual indicators when cars are detected on your left or right side."
       settings={settings}
-      onSettingsChange={setSettings}
       widgetId={SETTING_ID}
     >
       {(handleConfigChange) => (
@@ -59,8 +54,7 @@ export const BlindSpotMonitorSettings = () => {
           onChange={handleConfigChange}
         >
           <div className="space-y-4">
-            {/* Tabs */}
-            <div className="flex border-b border-slate-700/50">
+            <SettingsTabBar>
               <TabButton
                 id="display"
                 activeTab={activeTab}
@@ -82,18 +76,14 @@ export const BlindSpotMonitorSettings = () => {
               >
                 Visibility
               </TabButton>
-            </div>
+            </SettingsTabBar>
 
             <div>
-              {/* DISPLAY TAB */}
               {activeTab === 'display' && (
                 <>
-                  <WidgetScaleSettings widgetId={SETTING_ID} className="px-4" />
-                  <SettingsSection title="Display">
-                    {/* Display Mode */}
+                  <SettingsSection title="Display" scaleWidgetId={SETTING_ID}>
                     <SettingProp path="displayMode" />
 
-                    {/* Standard settings */}
                     {(settings.config.displayMode ?? 'standard') ===
                       'standard' && (
                       <>
@@ -123,7 +113,7 @@ export const BlindSpotMonitorSettings = () => {
                                   indicatorColor: parseInt(e.target.value),
                                 })
                               }
-                              className="px-3 py-1.5 bg-slate-700 text-slate-300 rounded border border-slate-600 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 text-sm"
+                              className="settings-field"
                             >
                               {Array.from(
                                 HIGHLIGHT_COLOR_PRESETS.entries()
@@ -138,7 +128,6 @@ export const BlindSpotMonitorSettings = () => {
                       </>
                     )}
 
-                    {/* Simple settings */}
                     {settings.config.displayMode === 'simple' && (
                       <>
                         <SettingProp path="simpleSize" />
@@ -172,7 +161,7 @@ export const BlindSpotMonitorSettings = () => {
                                     indicatorColor: parseInt(e.target.value),
                                   })
                                 }
-                                className="px-3 py-1.5 bg-slate-700 text-slate-300 rounded border border-slate-600 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 text-sm"
+                                className="settings-field"
                               >
                                 {Array.from(
                                   HIGHLIGHT_COLOR_PRESETS.entries()
@@ -210,7 +199,7 @@ export const BlindSpotMonitorSettings = () => {
                                       thresholdColor1: parseInt(e.target.value),
                                     })
                                   }
-                                  className="px-3 py-1.5 bg-slate-700 text-slate-300 rounded border border-slate-600 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 text-sm"
+                                  className="settings-field"
                                 >
                                   {Array.from(
                                     HIGHLIGHT_COLOR_PRESETS.entries()
@@ -245,7 +234,7 @@ export const BlindSpotMonitorSettings = () => {
                                       thresholdColor2: parseInt(e.target.value),
                                     })
                                   }
-                                  className="px-3 py-1.5 bg-slate-700 text-slate-300 rounded border border-slate-600 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 text-sm"
+                                  className="settings-field"
                                 >
                                   {Array.from(
                                     HIGHLIGHT_COLOR_PRESETS.entries()
@@ -265,18 +254,14 @@ export const BlindSpotMonitorSettings = () => {
                 </>
               )}
 
-              {/* OPTIONS TAB */}
               {activeTab === 'options' && (
                 <SettingsSection title="Options">
-                  {/* Distance Ahead */}
                   <SettingProp path="distAhead" />
 
-                  {/* Distance Behind */}
                   <SettingProp path="distBehind" />
                 </SettingsSection>
               )}
 
-              {/* VISIBILITY TAB */}
               {activeTab === 'visibility' && (
                 <SettingsSection title="Session Visibility">
                   <SessionVisibility

@@ -1,9 +1,11 @@
 import type {
+  Driver,
   Session,
   SessionBarSnapshot,
   SessionLifecycleEvent,
   Telemetry,
 } from '@irdashies/types';
+import { calculateStrengthOfField } from '../../types/strengthOfField';
 import type { TelemetryProcessor } from './TelemetryProcessor';
 
 type MutableSessionBarSnapshot = Omit<
@@ -23,20 +25,50 @@ const a = (f: Telemetry, k: keyof Telemetry): readonly unknown[] => {
   return Array.isArray(value) ? value : [];
 };
 
+/** The player's own points, or undefined when there is no reading. */
+const trackLimits = (
+  points: readonly unknown[],
+  playerCarIdx: number | null | undefined
+): number | undefined => {
+  if (typeof playerCarIdx !== 'number' || playerCarIdx < 0) return undefined;
+  const value = points[playerCarIdx];
+  return typeof value === 'number' && value >= 0 ? value : undefined;
+};
+
 export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapshot> {
   readonly channel = 'session-bar.snapshot';
   // Sample every source frame so the per-lap top speed remains accurate. The
   // channel bus still limits renderer delivery to its configured 5 Hz.
   readonly tickRateHz = 25;
   private session?: Session;
+  private rosterSessionNum?: number;
+  private fieldSessionNum?: number;
+  private waitingForFieldRoster = false;
+  private readonly fieldRatings = new Map<
+    number,
+    Pick<Driver, 'CarClassID' | 'IRating'>
+  >();
+  private playerStrengthOfField?: number;
   private lastTime = -Infinity;
   private lap = -1;
   private lapTop = 0;
   private enabled = true;
   private readonly latest = this.empty();
 
-  init(session: Session): void {
+  init(session: Session, sessionNum?: number): void {
+    if (
+      this.session?.WeekendInfo?.SubSessionID !==
+        session.WeekendInfo?.SubSessionID ||
+      this.session?.WeekendInfo?.SessionID !== session.WeekendInfo?.SessionID
+    ) {
+      this.clearStrengthOfField();
+      this.fieldSessionNum = undefined;
+    }
     this.session = session;
+    this.rosterSessionNum = sessionNum;
+    if (!this.rosterMatchesFieldSession()) return;
+    this.waitingForFieldRoster = false;
+    this.updateStrengthOfField();
   }
   onFrame(frame: Telemetry): void {
     if (!this.enabled) return;
@@ -48,6 +80,9 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
       sessionNum !== this.latest.sessionNum
     )
       this.reset(sessionNum);
+    if (sessionNum !== null && sessionNum !== this.fieldSessionNum) {
+      this.syncFieldSession(sessionNum);
+    }
     const currentLap = n(frame, 'Lap') ?? 0;
     const speed = n(frame, 'Speed') ?? 0;
     if (this.lap >= 0 && currentLap > this.lap) {
@@ -65,7 +100,11 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
     this.lapTop = Math.max(this.lapTop, speed);
     // A restart can rewind the clock without changing SessionNum. Let the
     // current telemetry through immediately, then resume the normal cadence.
-    if (time < this.lastTime) this.lastTime = -Infinity;
+    if (time < this.lastTime) {
+      this.lastTime = -Infinity;
+      this.clearStrengthOfField();
+      this.updateStrengthOfField();
+    }
     if (time - this.lastTime < 0.2 - 1e-6) return;
     this.lastTime = time;
     const info = this.session?.SessionInfo?.Sessions?.find(
@@ -112,6 +151,14 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
         this.session?.WeekendInfo?.WeekendOptions
           ?.IncidentWarningSubsequentLimit,
       trackWetness: n(frame, 'TrackWetness') ?? 0,
+      // LMU's track-limits penalty points for the player, and the ceiling a
+      // drive-through is served at. Undefined on a sim without them, and
+      // undefined rather than 0 for a car with no reading -- 0 is clean.
+      trackLimitsPoints: trackLimits(
+        a(frame, 'LmuCarIdxTrackLimitsPoints'),
+        playerCarIdx
+      ),
+      trackLimitsPointsMax: n(frame, 'LmuTrackLimitsPointsMax') || undefined,
       precipitation: n(frame, 'Precipitation'),
       relativeHumidity: n(frame, 'RelativeHumidity'),
       airTemp: n(frame, 'AirTemp'),
@@ -138,6 +185,7 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
           ? (classPositions[playerCarIdx ?? -1] as number)
           : 0,
       playerClassSize: classSize,
+      playerStrengthOfField: this.playerStrengthOfField,
       sessionNum,
       version: this.latest.version + 1,
     });
@@ -146,7 +194,26 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
     if (event.type === 'enter') {
       this.enabled = !event.replay;
       if (event.replay) this.reset(null);
-    } else this.reset(null);
+      else this.updateStrengthOfField();
+      return;
+    }
+    if (event.type === 'sessionNumChange') {
+      this.reset(null);
+      return;
+    }
+    this.session = undefined;
+    this.rosterSessionNum = undefined;
+    this.fieldSessionNum = undefined;
+    this.waitingForFieldRoster = false;
+    this.clearStrengthOfField();
+    this.reset(null);
+  }
+  pause(): void {
+    this.lap = -1;
+    this.lapTop = 0;
+    this.latest.lastLapTopSpeed = null;
+    this.latest.sessionBestTopSpeed = null;
+    this.latest.version += 1;
   }
   snapshot(): SessionBarSnapshot {
     return {
@@ -165,6 +232,62 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
     this.lap = -1;
     this.lapTop = 0;
   }
+  private syncFieldSession(sessionNum: number): void {
+    const hadFieldSession = this.fieldSessionNum !== undefined;
+    this.fieldSessionNum = sessionNum;
+    if (!hadFieldSession && this.rosterMatchesFieldSession()) return;
+    this.clearStrengthOfField();
+    this.waitingForFieldRoster = this.rosterSessionNum !== sessionNum;
+    this.updateStrengthOfField();
+  }
+  private rosterMatchesFieldSession(): boolean {
+    return (
+      this.rosterSessionNum === undefined ||
+      this.fieldSessionNum === undefined ||
+      this.rosterSessionNum === this.fieldSessionNum
+    );
+  }
+  private clearStrengthOfField(): void {
+    this.fieldRatings.clear();
+    this.playerStrengthOfField = undefined;
+  }
+  private updateStrengthOfField(): void {
+    const driverInfo = this.session?.DriverInfo;
+    this.playerStrengthOfField = undefined;
+    if (
+      !this.enabled ||
+      this.waitingForFieldRoster ||
+      !driverInfo ||
+      !this.rosterMatchesFieldSession()
+    )
+      return;
+
+    const playerCarIdx = driverInfo.DriverCarIdx;
+    let playerClass = this.fieldRatings.get(playerCarIdx)?.CarClassID;
+    for (const driver of driverInfo.Drivers ?? []) {
+      if (!driver || !Number.isInteger(driver.CarIdx) || driver.CarIdx < 0) {
+        continue;
+      }
+      const eligible =
+        !driver.IsSpectator && !driver.CarIsPaceCar && !driver.CarIsAI;
+      if (driver.CarIdx === playerCarIdx) {
+        playerClass = eligible ? driver.CarClassID : undefined;
+      }
+      if (eligible && Number.isFinite(driver.IRating) && driver.IRating > 0) {
+        this.fieldRatings.set(driver.CarIdx, {
+          CarClassID: driver.CarClassID,
+          IRating: driver.IRating,
+        });
+      }
+    }
+
+    if (playerClass === undefined) return;
+    const ratings: number[] = [];
+    for (const driver of this.fieldRatings.values()) {
+      if (driver.CarClassID === playerClass) ratings.push(driver.IRating);
+    }
+    this.playerStrengthOfField = calculateStrengthOfField(ratings);
+  }
   private empty(): MutableSessionBarSnapshot {
     return {
       sessionName: undefined,
@@ -177,6 +300,8 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
       incidentWarningInitialLimit: undefined,
       incidentWarningSubsequentLimit: undefined,
       trackWetness: 0,
+      trackLimitsPoints: undefined,
+      trackLimitsPointsMax: undefined,
       precipitation: undefined,
       relativeHumidity: undefined,
       airTemp: undefined,
@@ -195,6 +320,7 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
       playerOverallPosition: 0,
       playerClassPosition: 0,
       playerClassSize: 0,
+      playerStrengthOfField: undefined,
       competitorCarIds: [],
       competitorPositions: [],
       lastLapTopSpeed: null,

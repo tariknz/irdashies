@@ -1,42 +1,14 @@
 ﻿import { usePitlaneHelperSettings } from './hooks/usePitlaneHelperSettings';
-import { usePitSpeed } from './hooks/usePitSpeed';
-import { usePitboxPosition } from './hooks/usePitboxPosition';
-import { usePitlaneVisibility } from './hooks/usePitlaneVisibility';
-import { usePitLimiterWarning } from './hooks/usePitLimiterWarning';
-import { usePitlaneTraffic } from './hooks/usePitlaneTraffic';
-import {
-  useTrackStateSelector,
-  useDashboard,
-  useSessionVisibility,
-} from '@irdashies/context';
-import {
-  getDemoPitlaneData,
-  PitSpeedResult,
-  PitboxPositionResult,
-  PitLimiterWarningResult,
-  PitlaneTrafficResult,
-} from './demoData';
-import type {
-  PitlaneHelperWidgetSettings,
-  TrackStateSnapshot,
-} from '@irdashies/types';
-import { shallow } from 'zustand/shallow';
+import { usePitlaneHelperView } from './hooks/usePitlaneHelperView';
+import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
+import type { PitSpeedResult } from './hooks/usePitSpeed';
+import type { PitboxPositionResult } from './hooks/usePitboxPosition';
+import type { PitLimiterWarningResult } from './hooks/usePitLimiterWarning';
+import type { PitlaneTrafficResult } from './hooks/usePitlaneTraffic';
+import type { PitlaneHelperWidgetSettings } from '@irdashies/types';
 import { PitCountdownBar } from './components/PitCountdownBar';
 import { PitExitInputs } from './components/PitExitInputs';
 import { PitSpeedBar } from './components/PitSpeedBar';
-
-const EMPTY_PIT_STATE: readonly [number, boolean, number | undefined] = [
-  3,
-  false,
-  undefined,
-];
-
-const selectPitState = (snapshot: TrackStateSnapshot) =>
-  [
-    snapshot.playerTrackSurface,
-    snapshot.onPitRoad,
-    snapshot.displayUnits,
-  ] as const;
 
 // Calculate color for countdown bars based on distance
 const getCountdownColor = (distance: number, maxDistance: number): string => {
@@ -47,148 +19,15 @@ const getCountdownColor = (distance: number, maxDistance: number): string => {
 };
 
 export const PitlaneHelper = () => {
-  const { isDemoMode } = useDashboard();
   const config = usePitlaneHelperSettings();
+  const { isVisible, ...view } = usePitlaneHelperView(config);
+  const visible = useWidgetVisibility(config?.sessionVisibility, isVisible);
 
-  const isSessionVisible = useSessionVisibility(config?.sessionVisibility);
+  if (!visible) return null;
 
-  const [surface, onPitRoadTelemetry, displayUnits] =
-    useTrackStateSelector(selectPitState, { equality: shallow }) ??
-    EMPTY_PIT_STATE;
-
-  // Core data hooks - must be called in same order every render
-  const speed = usePitSpeed();
-  const position = usePitboxPosition(
-    config.approachDistance,
-    config.earlyPitboxThreshold
-  );
-  const isVisible = usePitlaneVisibility();
-  const limiterWarning = usePitLimiterWarning(config.enablePitLimiterWarning);
-  const traffic = usePitlaneTraffic(config.showPitlaneTraffic);
-
-  // Generate demo data when in demo mode
-  if (isDemoMode) {
-    const demoData = getDemoPitlaneData();
-    return <PitlaneHelperDisplay {...demoData} config={config} />;
-  }
-
-  // Don't render if not visible
-  if (!isVisible || !isSessionVisible) {
-    return null;
-  }
-
-  // Determine which speed unit to display based on user setting
-  const speedUnit = config?.speedUnit ?? 'auto';
-  const displayKph =
-    speedUnit === 'km/h' || (speedUnit === 'auto' && (displayUnits ?? 0) === 1);
-
-  // Determine if we're on pit road
-  // Surface=2 means in pit blend zone (before pit entry line)
-  // OnPitRoad=true means past the pit entry line (actually on pit road)
-  const inBlendZone = surface === 2 && !onPitRoadTelemetry;
-  const onPitRoad = onPitRoadTelemetry;
-
-  // Early pitbox warning: show when on pit road AND pitbox is within threshold of pit entry
-  // This alerts the driver once committed to pitting that their pitbox is very close to entry
-  // Examples: Daytona where first pitbox is ~30m past pit entry
-  // The warning appears when surface=2 (OnPitRoad) and pitbox is within the configured threshold
-  const showEarlyPitboxWarning =
-    config.enableEarlyPitboxWarning && onPitRoad && position.isEarlyPitbox;
-
-  // Determine if we should show the pit exit inputs based on distance
-  const atPitbox = Math.abs(position.distanceToPit) < 10;
-  const afterPitbox = position.distanceToPit < -10;
-  const shouldShowInputs =
-    config.showPitExitInputs &&
-    onPitRoad &&
-    (config.showInputsPhase === 'always' ||
-      (config.showInputsPhase === 'atPitbox' && atPitbox) ||
-      (config.showInputsPhase === 'afterPitbox' && afterPitbox));
-
-  return (
-    <PitlaneHelperBody
-      speed={speed}
-      position={position}
-      config={config}
-      displayKph={displayKph}
-      onPitRoad={onPitRoad}
-      inBlendZone={inBlendZone}
-      limiterWarning={limiterWarning}
-      shouldShowInputs={shouldShowInputs}
-      showEarlyPitboxWarning={showEarlyPitboxWarning}
-      traffic={traffic}
-    />
-  );
+  return <PitlaneHelperBody {...view} config={config} />;
 };
 
-// Display component for demo data
-interface PitlaneHelperDisplayProps {
-  speed: PitSpeedResult;
-  position: PitboxPositionResult;
-  isVisible: boolean;
-  limiterWarning: PitLimiterWarningResult;
-  traffic: PitlaneTrafficResult;
-  surface: number;
-  config: PitlaneHelperWidgetSettings['config'];
-}
-
-const PitlaneHelperDisplay = ({
-  speed,
-  position,
-  isVisible,
-  limiterWarning,
-  traffic,
-  surface,
-  config,
-}: PitlaneHelperDisplayProps) => {
-  // Don't render if not visible
-  if (!isVisible) {
-    return null;
-  }
-
-  // Determine which speed unit to display based on user setting
-  // Demo mode doesn't have telemetry, so 'auto' falls back to km/h (iRacing default)
-  const speedUnit = config?.speedUnit ?? 'auto';
-  const displayKph = speedUnit !== 'mph';
-
-  // Early pitbox warning: show when on pit road AND pitbox is within threshold of pit entry
-  const onPitRoad = surface === 2;
-  const showEarlyPitboxWarning = config.enableEarlyPitboxWarning; // always show for demo
-
-  // Toggle for demo
-  const demoLimiter = {
-    showWarning: config.enablePitLimiterWarning,
-    warningText: limiterWarning.warningText,
-    isTeamRaceWarning: limiterWarning.isTeamRaceWarning,
-  };
-
-  // Determine if we should show the pit exit inputs based on distance
-  const atPitbox = Math.abs(position.distanceToPit) < 10;
-  const afterPitbox = position.distanceToPit < -10;
-  const shouldShowInputs =
-    config.showPitExitInputs &&
-    onPitRoad &&
-    (config.showInputsPhase === 'always' ||
-      (config.showInputsPhase === 'atPitbox' && atPitbox) ||
-      (config.showInputsPhase === 'afterPitbox' && afterPitbox));
-
-  return (
-    <PitlaneHelperBody
-      speed={speed}
-      position={position}
-      config={config}
-      displayKph={displayKph}
-      onPitRoad={onPitRoad}
-      inBlendZone={false}
-      limiterWarning={demoLimiter}
-      shouldShowInputs={shouldShowInputs}
-      showEarlyPitboxWarning={showEarlyPitboxWarning}
-      traffic={traffic}
-    />
-  );
-};
-
-// Shared inner content used by both runtime and demo displays
 interface PitlaneHelperBodyProps {
   speed: PitSpeedResult;
   position: PitboxPositionResult;
@@ -222,7 +61,6 @@ export const PitlaneHelperBody = ({
           ['--bg-opacity' as string]: `${config.background.opacity ?? 0}%`,
         }}
       >
-        {/* Row 1: Speed delta */}
         {config.showSpeedSummary && (
           <div
             className={[
@@ -297,7 +135,6 @@ export const PitlaneHelperBody = ({
           </div>
         )}
 
-        {/* Row 2: Speed & Pitbox Progress */}
         {(config.showProgressBar ||
           (config.showSpeedBar && speed.hasLimit)) && (
           <div
@@ -310,7 +147,6 @@ export const PitlaneHelperBody = ({
                 : 'flex-col'
             }`}
           >
-            {/* 2b. SPEED BAR SECTION */}
             {config.showSpeedBar && speed.hasLimit && (
               <div
                 className={`h-full ${
@@ -330,7 +166,6 @@ export const PitlaneHelperBody = ({
               </div>
             )}
 
-            {/* 2a. PROGRESS BAR SECTION */}
             {config.showProgressBar && (
               <div
                 className={`flex gap-3 h-full ${
@@ -344,7 +179,6 @@ export const PitlaneHelperBody = ({
                       : 'w-full flex-col flex-1'
                 }`}
               >
-                {/* Pit Entry */}
                 {!onPitRoad &&
                   position.distanceToPitEntry > 0 &&
                   position.distanceToPitEntry <= config.approachDistance && (
@@ -360,7 +194,6 @@ export const PitlaneHelperBody = ({
                     />
                   )}
 
-                {/* Pit Box / Past Box */}
                 {onPitRoad &&
                   (position.distanceToPit >= 0 ||
                     (config.showPastPitBox && position.distanceToPit < 0)) && (
@@ -379,7 +212,6 @@ export const PitlaneHelperBody = ({
                     />
                   )}
 
-                {/* Pit Exit */}
                 {onPitRoad &&
                   position.distanceToPit < -5 &&
                   position.distanceToPitExit > 0 &&
@@ -397,7 +229,6 @@ export const PitlaneHelperBody = ({
           </div>
         )}
 
-        {/* Row 3: Inputs */}
         {config.showPitExitInputs && (
           <div className="flex gap-3 w-full flex-1">
             {shouldShowInputs && (
@@ -410,7 +241,6 @@ export const PitlaneHelperBody = ({
         )}
       </div>
 
-      {/* Status & warning badges */}
       {((onPitRoad && Math.abs(position.distanceToPit) < 5) ||
         (inBlendZone && position.distanceToPitEntry === 0) ||
         limiterWarning.showWarning ||

@@ -1,13 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useStoredTab } from '../hooks/useStoredTab';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
-import { WidgetScaleSettings } from '../components/WidgetScaleSettings';
-import {
-  BattleWidgetSettings,
-  SettingsTabType,
-  getWidgetDefaultConfig,
-} from '@irdashies/types';
+import { BattleWidgetSettings, getWidgetDefaultConfig } from '@irdashies/types';
 import { useDashboard } from '@irdashies/context';
 import { TabButton } from '../components/TabButton';
+import { SettingsTabBar } from '../components/SettingsTabBar';
 import { SortableList } from '../../SortableList';
 import { DraggableSettingItem } from '../components/DraggableSettingItem';
 import { SessionVisibility } from '../components/SessionVisibility';
@@ -130,21 +126,19 @@ export const BattleSettings = () => {
     (w) => w.id === SETTING_ID
   ) as BattleWidgetSettings | undefined;
 
-  const [settings, setSettings] = useState<BattleWidgetSettings>({
+  const settings: BattleWidgetSettings = {
     id: SETTING_ID,
     enabled: savedSettings?.enabled ?? false,
     config:
       (savedSettings?.config as BattleWidgetSettings['config']) ??
       defaultConfig,
-  });
+  };
 
-  const [activeTab, setActiveTab] = useState<SettingsTabType>(
-    () => (localStorage.getItem('battleTab') as SettingsTabType) || 'display'
-  );
-
-  useEffect(() => {
-    localStorage.setItem('battleTab', activeTab);
-  }, [activeTab]);
+  const [activeTab, setActiveTab] = useStoredTab('battleTab', [
+    'display',
+    'options',
+    'visibility',
+  ]);
 
   if (!currentDashboard) return <>Loading...</>;
 
@@ -153,7 +147,6 @@ export const BattleSettings = () => {
       title="Battle"
       description="Shows the cars immediately ahead and behind the player with gap information"
       settings={settings as BattleWidgetSettings}
-      onSettingsChange={(s) => setSettings(s as BattleWidgetSettings)}
       widgetId={SETTING_ID}
     >
       {(handleConfigChange) => (
@@ -163,8 +156,7 @@ export const BattleSettings = () => {
           onChange={handleConfigChange}
         >
           <div className="space-y-4">
-            {/* Tabs */}
-            <div className="flex border-b border-slate-700/50">
+            <SettingsTabBar>
               <TabButton
                 id="display"
                 activeTab={activeTab}
@@ -186,14 +178,15 @@ export const BattleSettings = () => {
               >
                 Visibility
               </TabButton>
-            </div>
+            </SettingsTabBar>
 
             <div>
-              {/* DISPLAY TAB */}
               {activeTab === 'display' && (
                 <>
-                  <WidgetScaleSettings widgetId={SETTING_ID} className="px-4" />
-                  <SettingsSection title="Columns">
+                  <SettingsSection title="Display" scaleWidgetId={SETTING_ID}>
+                    <h4 className="text-md font-medium text-slate-200">
+                      Columns
+                    </h4>
                     <DisplaySettingsList
                       itemsOrder={
                         settings.config.displayOrder ??
@@ -209,7 +202,6 @@ export const BattleSettings = () => {
                 </>
               )}
 
-              {/* OPTIONS TAB */}
               {activeTab === 'options' && (
                 <SettingsSection title="Options">
                   <SettingProp path="background.opacity" />
@@ -220,7 +212,6 @@ export const BattleSettings = () => {
                 </SettingsSection>
               )}
 
-              {/* VISIBILITY TAB */}
               {activeTab === 'visibility' && (
                 <SettingsSection title="Session Visibility">
                   <SessionVisibility

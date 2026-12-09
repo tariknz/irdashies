@@ -12,7 +12,7 @@ This document tracks every PerfMetrics-based performance test run against irDash
 
 **For Claude Code instances:**
 
-- The most recent entry in §3 reflects current performance state. Use it as the baseline when reasoning about whether a proposed change has performance implications.
+- Select a reference from the current baseline register below. The newest entry is not automatically comparable with another target, widget layout, simulator source or visibility policy.
 - §4 ("Current Status of Architecture Findings") is the authoritative live record of which findings are confirmed, disconfirmed, or open. Update it when a new test resolves a finding.
 - When implementing a remediation phase, refer to §5 ("Targets and Goals") for the metrics that define success.
 - After completing a remediation phase, add a new entry to §3 with the post-change measurements and update §4 accordingly.
@@ -22,6 +22,43 @@ This document tracks every PerfMetrics-based performance test run against irDash
 - Add new test entries to §3 (newest at the top). Use the template in §6.
 - Update the status table in §4 when a finding moves between confirmed / open / disconfirmed.
 - Update §5 when targets are met or revised.
+
+---
+
+## Current baseline register
+
+Updated **15 November 2026**. A reference records an observed workload; it does
+not imply that performance gates passed. Keep the `<5 MiB/min` private-memory
+target unchanged when updating a reference.
+
+| Scope                                                            | Reference                                                                                                                                                                                                   | Status                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Short game-frame source repeats                                  | Exact a5200766 / 711552a1 / 711552a1 / a5200766; four 122-second foreground PresentMon captures, playback 30-120 measured                                                                                   | Mean app CPU 6.178% old / 5.902% current (-0.277 points); presented FPS 76.53 / 77.07 (0.71% higher current). One present interval >50 ms per build. No aggregate regression observed in short repeats; rare overlay stall remains open. [Report](./performance/2026-11-14-game-stutter.md), [evidence](./performance/2026-11-14-game-stutter.json).                                                                                                                            |
+| Radar canvas context controls                                    | Six stock/low-latency/software foreground passes with PresentMon; final pair measures playback 60-420 seconds                                                                                               | Long stock/software app CPU 5.745% / 5.167%, Radar 27.89 / 25.07 Hz, overlay p99 87.73 / 100.04 ms. CPU saving fails cadence/pacing acceptance; both variants reverted. Benchmark denominator corrected. [Report](./performance/2026-11-14-radar-gpu-trace.md), [evidence](./performance/2026-11-14-radar-gpu-trace.json).                                                                                                                                                      |
+| Radar GPU-process trace                                          | 711552a1; matched Radar-on/off foreground passes; Electron contentTracing and Perfetto; central 13-second windows                                                                                           | DXGI Present accounts for 94.5% of added CrGpuMain task CPU. Presentation/compositor bottleneck localized; exact driver/source cause open. Traced evidence is separate from CPU baselines. [Report](./performance/2026-11-14-radar-gpu-trace.md), [evidence](./performance/2026-11-14-radar-gpu-trace.json).                                                                                                                                                                    |
+| Radar marginal-cost and paint-loop follow-up                     | a5200766 Radar off; current 711552a1 uncapped-loop variant; two accepted 90-second foreground passes                                                                                                        | Old-source Radar-off saving 12.5% versus current 28.4%; larger current contribution remains unattributed. Removing the cap does not save CPU. Source and settings restored. [Report](./performance/2026-11-14-cpu-sniff.md#radar-marginal-cost-and-paint-loop-controls), [evidence](./performance/2026-11-14-cpu-sniff.json#/radarControlsFollowUp).                                                                                                                            |
+| Code-directed full-window source control                         | Exact a5200766 versus 711552a1; one 422-second pass per source, playback seconds 60-420                                                                                                                     | Aggregate CPU increase does not reproduce: 5.471% old versus 5.268% current. Input Trace SVG isolate does not remove high GPU-process CPU. Both show poor overlay pacing; current has a large renderer stall. Not an overall performance clearance. [Report](./performance/2026-11-14-cpu-sniff.md), [evidence](./performance/2026-11-14-cpu-sniff.json).                                                                                                                       |
+| Short foreground CPU source/runtime controls                     | a5200766 and 711552a1; five accepted 90-second passes, 30-90-second analysis                                                                                                                                | No aggregate source regression reproduced: old source 6.576% CPU versus current 6.528%. Radar off saves 28.4% of current CPU; older Electron does not remove the cost. Historical long-window drift remains open. [Report](./performance/2026-11-14-cpu-sniff.md), [evidence](./performance/2026-11-14-cpu-sniff.json).                                                                                                                                                         |
+| Direct iRacing game-frame on/off reference                       | `711552a1`; PresentMon 2.6.0 GUI/service, off/on/on/off; same 20-widget saved profile and actual replay; 420-second captures, analysis 60–410 seconds, iRacing foreground                                   | Mean presented FPS 75.168 off / 73.893 on (1.70% cost). Display intervals >25 ms: 13.543 / 19.971 per minute. Over 700 analyzed seconds per condition, >50 ms counts 3 / 3 and >100 ms counts 0 / 0. Qualified development reference; the November 1 reference has no game-frame stream. Later short source controls are listed above. [Report](./performance/2026-11-14-game-stutter.md), [evidence](./performance/2026-11-14-game-stutter.json).                              |
+| Latest-main saved profile and all-widget replay audit            | `711552a1`; `main-711552a1-full-r1/r2`, plus three individual-window coverage groups; actual 59-car/two-class replay, 420 seconds / 60-second warmup                                                        | All 37 widget IDs recorded, with idle/unsupported conditions listed. Full-profile CPU 6.143–6.300%; renderer p99 72.470–74.162 ms versus 16.8 ms reference; sampled game FPS 73.925–74.295. Private growth 18.398–32.936 MiB/min, above target. Direct game-frame follow-up is recorded above. [Report](./performance/2026-11-14-widget-regressions.md), [evidence](./performance/2026-11-14-widget-regressions.json), [findings](./performance/2026-11-14-widget-findings.md). |
+| Pinned local-main full saved-profile development baseline        | `a520-full-r1` and `a520-full-r2`; unmodified runtime at `a5200766`, actual 59-car/two-class replay, 20 saved enabled instances, three display overlays plus Gantry, 420 seconds / 60-second warmup         | Fuel/Radar visibly verified. CPU 4.483–4.604%; simulator FPS 72.760–72.872; private growth 20.320–43.683 MiB/min, above target. Missing event inputs; formal gates inconclusive. Predates Input #857; remote `ddf3f69e` unmeasured. [Report](./performance/2026-11-01-main-full-profile.md), [evidence](./performance/2026-11-01-main-full-profile.json).                                                                                                                       |
+| Latest located packaged full-dashboard reference                 | `f189c2ee`, `post-phase4-1-f189c2ee-full-r2-long`; 40-car `.irdt`, 17 widget types, three display renderers, 60-second analysis warmup                                                                      | Archived August capture, newly attached below. Qualified reference: missing event-driven inputs; private-memory target unmet. [Evidence](./performance/2026-08-09-packaged-reference.json).                                                                                                                                                                                                                                                                                     |
+| Scoped six-instance development replay / shared-window reference | `live-visible-display-a1` and `live-visible-display-a2`; base `a5200766` plus uncommitted experiment, actual 59-car replay, six widget instances, two shared display renderers, replay visibility overrides | Scoped November reference; both repeat runs retained. Blind-spot input idle; private-memory target unmet. [Report](./performance/2026-11-01-window-mode.md), [evidence](./performance/2026-11-01-window-mode.json).                                                                                                                                                                                                                                                             |
+| Individual-window experiment                                     | `live-visible-widget-b1` and `live-visible-widget-b2`, same source and workload as the November shared reference, six renderers                                                                             | Comparison candidate only; not the default or a replacement release baseline.                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Current-main release drift since August                          | No matched packaged capture of current `main`                                                                                                                                                               | **Unmeasured.** November development/subset/actual-replay numbers cannot establish release drift against August packaged/full-dashboard/tape numbers.                                                                                                                                                                                                                                                                                                                           |
+
+**Tracking drift:** Compare the same target, simulator/tape and start segment,
+widget instances/configuration, visible content, display geometry, capture
+duration and warmup. Record the build and dirty-source fingerprint. Keep the
+prior reference and evidence rather than replacing a failing result with a
+newer, lighter workload. The [harness protocol](./PERFORMANCE_BENCHMARKS.md)
+defines capture and analysis commands.
+
+The July HTML investigation and May summary remain historical evidence;
+their headline values are not current baselines. The latest located matched
+packaged pair showed little CPU change (3.709% → 3.679%) and lower observed
+private-memory growth (16.574 → 9.273 MiB/min), still above target. That pair
+predates current `main` and does not prove the absence of subsequent drift.
 
 ---
 
@@ -76,7 +113,282 @@ When new scenarios are added (e.g. to test specific findings), document them her
 
 ## 3. Test Entries
 
+### 15 November 2026 - Reviewed source, game-frame and canvas follow-ups
+
+The [reviewed queue](./performance/2026-11-14-widget-findings.md) separates
+current observations, unsupported attribution and completed controls.
+Same-session full-window CPU is 5.471% old / 5.268% current; short repeated
+source game-frame captures show 76.53 / 77.07 presented FPS. These do not
+reproduce an aggregate CPU/FPS regression or prove equivalence.
+
+The matched long canvas pair has 5.745 / 5.167% CPU but 27.89 / 25.07 Radar
+paints/s and 87.73 / 100.04 ms overlay p99 mean. Both candidates are reverted
+because acceptance requires cadence/pacing as well as CPU. Actual game FPS
+is 73.539 / 73.514. Details, raw fingerprints and limitations are in the
+[trace/canvas report](./performance/2026-11-14-radar-gpu-trace.md).
+
+Private growth remains above target: saved-profile +18.398 / +32.936 MiB/min
+(Pearson r 0.820 / 0.730). These short trends are not persistent-leak diagnoses.
+Zero-only renderer counters are corrected in benchmark rate denominators;
+a retired swap chain cannot displace the measured game stream.
+
+Offline validation: 6,950 tests passed, 5 skipped; 579 test files passed,
+5 skipped. TypeScript/ESLint passes with private artifacts excluded. No widget
+optimization is retained, and replay/settings were restored before handback.
+
+### 14 November 2026 — Foreground Radar GPU-process trace
+
+Two current-main passes keep the saved profile and replay matched except
+Radar enabled/disabled. Electron contentTracing records approximately 15
+seconds after 40 seconds of replay play; analysis uses complete slices in
+matched central 13-second trace windows. CrGpuMain depth-0 task CPU is 7.758
+seconds on / 3.017 off. DXGI Present scopes contribute 6.925 / 2.444 seconds,
+accounting for 94.5% of the added task CPU. Raster work is much smaller.
+
+This localizes added presentation-path thread CPU in one pair without identifying a driver
+fault or proving a historical source regression. Tracing overhead keeps this
+evidence separate from untraced CPU benchmarks. Native stacks are unresolved;
+one off-trace callstack/parser error does not affect the independent slice
+CPU accounting. Foreground/replay checks pass, source and user settings are
+unchanged, and replay state is restored. No production fix is retained.
+[Report](./performance/2026-11-14-radar-gpu-trace.md),
+[evidence](./performance/2026-11-14-radar-gpu-trace.json).
+
+### 14 November 2026 — Old-source Radar cost and paint-loop control
+
+Two additional accepted foreground 90-second passes analyze replay-play
+seconds 30–90. Old-source Radar-off CPU is 5.752% versus the earlier matched
+Radar-on 6.576% (12.5% saving). Current main's saving is 28.4%. An existing
+Radar cost is established; the larger observed current contribution remains
+unattributed and needs repeated pairs before a source-level regression claim.
+
+A temporary current-main variant restores uncapped per-rAF Radar painting
+while retaining instrumentation. CPU is 6.835% versus stock 6.528% mean, so
+removing the cap does not remove the cost. Two archived-build preflights are
+excluded because Radar never draws; the accepted established-build variant
+checks drawing before the foreground play gate. The temporary source is
+restored exactly, user configuration and graphics are unchanged, and replay
+state is restored. No fix is retained and no full source bisect is claimed.
+[Report](./performance/2026-11-14-cpu-sniff.md#radar-marginal-cost-and-paint-loop-controls),
+[evidence](./performance/2026-11-14-cpu-sniff.json#/radarControlsFollowUp).
+
+### 14 November 2026 — Short foreground CPU source/runtime and Radar controls
+
+Five accepted 90-second passes analyze replay-play seconds 30–90. Exact old
+source `a5200766` on Electron 45.2.0 uses 6.576% app CPU; current `711552a1`
+on 45.3.2 averages 6.528% across two repeats. The current-source CPU regression
+does not reproduce in this short window. The later full-window source pair above also does not reproduce the
+aggregate increase. The cross-date host/graphics drift remains unattributed.
+
+Current main on older Electron remains at 6.438%. Disabling only Radar lowers
+current app CPU to 4.671% (28.4% saving), with GPU-process CPU 2.161% versus
+3.932% full-profile mean. Re-enabling Radar returns app CPU to 6.489%.
+This scopes a useful optimization target without attributing a new Radar fault.
+
+All recorded foreground checks pass. The first old-source attempt is excluded
+because its legacy launcher ignored profile isolation; the corrected run
+verifies the private-profile argument and matched widget IDs. Regular user
+configuration is restored to its exact pre-test hash, replay state is restored,
+and simulator graphics are unchanged. Runtime application source is unchanged.
+[Report](./performance/2026-11-14-cpu-sniff.md),
+[evidence](./performance/2026-11-14-cpu-sniff.json),
+[findings](./performance/2026-11-14-widget-findings.md).
+
+### 14 November 2026 — Direct iRacing frame timing, foreground off/on comparison
+
+After the widget audit, the user installed PresentMon 2.6.0. Its GUI/service
+captured the simulator's main swap chain in off/on/on/off order. Each pass
+uses the same replay frame/camera and unchanged graphics configuration;
+iRacing is activated before each capture and checked periodically. Captures last 420 seconds and
+analysis uses seconds 60–410, excluding warmup and shutdown edges. The on
+condition is the same isolated 20-widget saved profile; off has no irDashies
+application process. PresentMon collection is active in both conditions.
+
+Presented FPS averages 75.168 off / 73.893 on, a 1.70% (1.27 FPS) cost. Both
+off repeats are nearly identical. Display intervals over 25 ms average
+13.543 off / 19.971 on per minute. Over 700 analyzed seconds per condition,
+display intervals over 50 ms total 3 / 3, and none exceed 100 ms. This supports
+a modest present-rate/pacing cost in the measured workload, not a clear
+increase in severe hitches. Renderer RAF p99 is a separate metric.
+
+The [report](./performance/2026-11-14-game-stutter.md) and
+[evidence](./performance/2026-11-14-game-stutter.json) retain definitions,
+timing tails, hashes and foreground/replay checks. Per-second timelines can be regenerated from the local CSVs with the analyzer.
+The historical November reference has no PresentMon stream; later short
+old/current controls are recorded above. The
+development/replay limitations remain explicit. Six new analyzer tests bring
+targeted validation to 46 passing tests; full-project lint passes with private
+capture artifacts excluded. The user's replay state and capture-duration
+settings are restored, and irDashies user configuration is unchanged.
+
+### 14 November 2026 — Latest main and every registered widget, actual replay
+
+Runtime source `711552a1` matches fetched `origin/main`. Two 420-second runs
+retain the 1 November frozen profile, graphics configuration, replay frame,
+camera and 60–420-second analysis window. Full-profile CPU averages 6.222%
+versus 4.544% historically (+36.9%), mainly in the GPU process. Renderer
+frame-time p99 averages 73.316 ms versus 16.806 ms. Both repeats reproduce
+the drift. Sampled simulator FPS is slightly higher; this is not direct
+game-frame evidence or an overlay-off/on game-FPS comparison.
+
+Private-memory peaks fall to 1379.45/1474.70 MiB, while growth remains above
+the unchanged <5 MiB/min target at +18.398/+32.936 MiB/min. Its range overlaps
+the reference, so a new growth regression is not established.
+
+Three more 420-second captures add the 17 widget types missing from the
+historical saved profile and inspect its Race-hidden Lap Trace. Every one of
+the 37 registered IDs appears in an accepted capture. Hardware, external chat,
+clean reference laps, strategy progress and several event/alert states remain
+unexercised; neither activation nor channel traffic is treated as proof of
+visible workload. New per-widget process/timing baselines and separate
+follow-up findings are retained in the
+[report](./performance/2026-11-14-widget-regressions.md),
+[evidence](./performance/2026-11-14-widget-regressions.json) and
+[findings queue](./performance/2026-11-14-widget-findings.md).
+
+All five accepted runs have 72 app/private-memory and 72 native replay
+observations per analysis window. Two preparation captures are excluded, not
+promoted to results. Forty targeted tests and lint (excluding ignored private
+capture scripts) pass. User configuration is unchanged and the original
+Practice/camera/playback state is restored. PresentMon was absent; the user
+will install it before the separate direct-game-stutter series.
+
+### 1 November 2026 — Pinned local-main full saved profile, actual replay
+
+**Scope:** Development target, runtime source unchanged from local main
+`a5200766d2d47b5088e6c73436baa4e62cc79faf`. The independent root feature and
+newer remote main `ddf3f69e` were not benchmarked. In particular, this source
+predates upstream Input optimization #857. No performance fix or Input/GPU
+investigation was made in this series.
+
+The saved Default profile has 20 enabled instances, with one Fuel panel; the
+saved second Fuel remains disabled. Three 2560×1440 display overlays plus the
+existing Gantry renderer run against the actual Gesamtstrecke VLN replay,
+59 non-pace cars/two classes, session 2, start frame 129269, cockpit group 9 /
+camera 1 / focus car 37. Benchmark-only overrides in isolated profile copies
+make Fuel/Radar visible without changing saved settings or manufacturing data.
+Lap Trace retains its saved Race-session hide policy, and conditional panels
+retain real event requirements. Gantry renders standings behind foreground
+iRacing but has no recorded event log for this replay.
+
+| Run            | App CPU | Simulator FPS | Peak private memory |   Private slope |
+| -------------- | ------: | ------------: | ------------------: | --------------: |
+| `a520-full-r1` |  4.483% |        72.872 |         3974.08 MiB | +43.683 MiB/min |
+| `a520-full-r2` |  4.604% |        72.760 |         3594.32 MiB | +20.320 MiB/min |
+
+Each capture lasts 420 seconds; analysis includes seconds 60–420, with 72
+app/private-memory samples over approximately 355 seconds. Both also have 72
+native replay observations verifying normal-speed playback, session/camera
+and frame progression. The 1,599-file source manifest is unchanged. Both
+fresh profile copies produce the same resulting config hash. Fuel and Radar
+were visually checked in corrected preflight and each repeat's warmup.
+
+The mean CPU/FPS is 4.544% / 72.816. Both private-memory slopes exceed the
+unchanged **<5 MiB/min** target; their wide range must be retained. These
+six-minute slopes do not establish a long-running leak rate. Renderer p99
+means are 16.804/16.808 ms for the three display renderers, with no sampled
+frames over 50 ms. These are neither Gantry nor PresentMon/game frame timings.
+
+**Formal acceptance remains inconclusive:** missing changing inputs include
+blind-spot, lap-history, lap-times, radio, reference-laps, sector-timing and
+replay-context channels. Fuel's replay values remain zero/unavailable, with
+no live stint or populated fuel-history graph. No coverage waiver or release
+gate pass is claimed. Historical release drift and performance of newer
+remote main remain **unmeasured**; this development/profile workload must not
+be compared numerically with the old packaged/tape or six-instance experiment.
+
+The excluded preflights are documented, not promoted to measurements. The
+original config is restored/unchanged; iRacing is foreground at original frame
+3331/session 0/cockpit camera, paused. Raw logs stay local under ignored
+`perf-results/`. The [full report](./performance/2026-11-01-main-full-profile.md)
+and [sanitized evidence](./performance/2026-11-01-main-full-profile.json)
+preserve fingerprints, per-run coverage, memory series and replay integrity.
+
 > Newest at the top. Each entry follows the template in §6.
+
+---
+
+### 2026-11-01 · Individual-window experiment · Actual simulator replay · Gesamtstrecke VLN
+
+**Build:** `feat/per-widget-overlay-windows`, base `a5200766` plus uncommitted
+feature changes. This is a development capture, not a release-build baseline.
+Publication later rebased the feature onto `ddf3f69e`, including upstream Input
+optimization #857; these measurements predate that fix and are not a profile
+of the rebased feature.
+
+**Scenario:** Actual 59-car, two-class simulator replay; fixed cockpit camera
+and start frame 129269. Six instances (Input, Fuel twice, Radar, Flags, Blind
+Spot Monitor) across two occupied displays on a three-display 2560×1440 desktop.
+Four 420-second captures in shared → individual → individual → shared order;
+the first 60 seconds are excluded, leaving 72 main samples per run. Source
+hashes, camera and normal-speed playback were verified unchanged.
+
+**Visibility correction:** The initial `live-windows-*` captures are excluded:
+Fuel and Radar were hidden by the replay's false `IsOnTrack` flag. Corrected
+`live-visible-*` captures use the same benchmark-only visibility overrides in
+both modes. Both Fuel panels and Radar content were visually verified. Saved
+profile settings remain unchanged.
+
+| Metric                              | Shared, mean of two runs | Individual, mean of two runs |
+| ----------------------------------- | -----------------------: | ---------------------------: |
+| Renderer count                      |                        2 |                            6 |
+| Actual simulator average FPS        |                   73.701 |                       73.238 |
+| App CPU                             |                   2.010% |                       4.699% |
+| GPU-process CPU                     |                   0.828% |                       3.109% |
+| Mean of per-run peak private memory |              1147.36 MiB |                  1476.21 MiB |
+| Private-memory slope                |           +9.853 MiB/min |              +20.221 MiB/min |
+| Renderer frame-time p99 mean        |                16.801 ms |                    16.896 ms |
+
+**Findings:** Observed average FPS changes by −0.63%; app CPU rises about 134%
+and mean peak private memory about 29%. Most extra CPU is recorded in the GPU
+process, which is CPU consumption by that process, not GPU engine utilization.
+In individual mode, the two Fuel renderers together average about 0.413% CPU
+and 252.37 MiB private memory, with flat-to-declining memory. Input has the
+largest renderer growth (about +9.75 MiB/min); Radar has the largest renderer
+private footprint (about 537.54 MiB). Fuel-projection processing averages
+0.0178 ms per operation. These results do not stress live fuel burn/history.
+
+**Evidence status:** All four captures lack a changing blind-spot input and
+are therefore inconclusive for full declared-workload acceptance. Both modes
+exceed the private-memory target. These six-minute observations are not proof
+of a long-running leak, nor a release-performance or current-main drift test.
+Keep individual windows experimental; retain shared windows as default.
+
+**Attached artifacts:** [Full report](./performance/2026-11-01-window-mode.md)
+and [sanitized machine-readable evidence](./performance/2026-11-01-window-mode.json).
+Raw logs, replay probes and source hashes remain local under `perf-results/`.
+
+---
+
+### 2026-08-09 · Post-Phase-4.1 packaged reference · Archived comparison attached 2026-11-01
+
+**Builds:** `28cbf61e` → `f189c2ee` (track-map smoothing, PR #688).
+**Workload:** Same recorded 40-car `.irdt` fixture, 17 active widget types,
+three 2560×1440 overlay renderers, packaged target, 420-second capture and
+60-second analysis warmup. The archived logs record matching widget types,
+desktop geometry and delivery policy. This entry attaches existing evidence;
+it is not a new run or a comparison against current `main`.
+
+| Metric                      |      `28cbf61e` |     `f189c2ee` |
+| --------------------------- | --------------: | -------------: |
+| App CPU                     |          3.709% |         3.679% |
+| Peak private memory         |     1058.52 MiB |    1061.82 MiB |
+| Private-memory slope        | +16.574 MiB/min | +9.273 MiB/min |
+| Main private-memory slope   |  +5.595 MiB/min | +0.815 MiB/min |
+| `processTelemetry` p99 mean |        1.943 ms |       1.952 ms |
+| Minimum telemetry cadence   |       21.339 Hz |      21.361 Hz |
+| Renderer frames over 50 ms  |              0% |             0% |
+
+**Drift finding:** Little CPU/latency movement was observed in this single
+archived pair; memory-growth slopes were lower but still above the app target.
+Missing event-driven lap-times/radio input coverage makes formal A/B gates
+inconclusive. Tape FPS is historical and cannot establish actual game impact.
+Treat `f189c2ee` as the latest located qualified packaged reference, not as a
+passing baseline or evidence that October/November `main` has not drifted.
+
+**Artifacts:** [Attached evidence](./performance/2026-08-09-packaged-reference.json).
+Local raw comparison: `post-phase4-1-f189c2ee-full-r2-long.summary.json` and
+the corresponding baseline/candidate logs under `perf-results/`.
 
 ---
 
@@ -1165,7 +1477,21 @@ There are two possible interpretations for why Standings still leaks while other
 
 ## 4. Current Status of Architecture Findings
 
+**15 November review:** Aggregate source CPU/FPS regression is not reproduced
+in the controlled workload. Presentation cost, private growth and the rare
+large overlay stall remain open. Widget activation is not full functional
+coverage, and periodic focus checks are not continuous OS foreground tracing.
+The retained fixes concern measurement isolation, rate denominators and
+game-stream selection; historical validations below keep their own scope.
+
 Live record of which architecture review findings have empirical support. Update as new tests resolve open questions.
+
+**Current performance watch items (1 November 2026):** The scoped window-mode
+experiment reproduces private-memory growth, especially in Input and the GPU
+process, plus higher GPU-process CPU with individual windows. These are
+observations for follow-up, not confirmed causal diagnoses or new remediation
+tasks. Fuel memory is stable in that replay. Current-main packaged drift is
+unmeasured; historical validations below retain their original workload scope.
 
 ### Confirmed implicated, fix validated
 
@@ -1244,7 +1570,17 @@ Live record of which architecture review findings have empirical support. Update
 
 ## 5. Targets and Goals
 
+**15 November review:** Keep the <5 MiB/min private-growth target. Reject a
+CPU optimization that loses widget cadence or worsens pacing. Short source
+controls do not replace long-duration, live-event or packaged-release gates.
+
 Empirical baselines and post-remediation targets. Updated as targets are met.
+
+**Current gate qualification (1 November 2026):** The `<5 MiB/min`
+private-memory target remains unmet in the latest located packaged reference
+and in both November window modes. Full workload coverage is also incomplete.
+Use the baseline register for current references; the remediation table below
+records historical May scenarios and does not certify the current build.
 
 | Metric                                   |       Pre-remediation |      Post-0.5 |           Post-1 |           Post-2a Tier 1 (PCC) | Combined Phase 2a (ghost race) |           **Combined Phase 2a (SFL practice)** |                Target |
 | ---------------------------------------- | --------------------: | ------------: | ---------------: | -----------------------------: | -----------------------------: | ---------------------------------------------: | --------------------: |

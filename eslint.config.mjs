@@ -26,12 +26,20 @@ const FRONTEND_CONTEXT_VIA_ALIAS = {
     "Import from '@irdashies/context' instead of importing context internals directly.",
 };
 
+const DEMO_BRANCH_NAMES =
+  /^(isDemoMode|DemoModeContext|useDemoFrame|steppedDemoFrame)$/;
+const DEMO_BRANCH_MESSAGE =
+  'Widgets must not branch on demo mode. Put widget-specific demo data in widgetDemo.ts: see docs/DEMO_DATA.md.';
+
 export default defineConfig([
   {
     ignores: [
+      'tmp-data/**',
+      'perf-results/**',
       '**/.vite/**',
       '**/out/**',
       '**/coverage/**',
+      'perf-results/**',
       'storybook-static/**',
       '**/dist/**',
       '**/.remember/**',
@@ -104,12 +112,64 @@ export default defineConfig([
       ],
     },
   },
+  {
+    files: ['src/frontend/components/**/*.{ts,tsx}'],
+    ignores: [
+      '**/*.spec.{ts,tsx}',
+      '**/*.stories.{ts,tsx}',
+      '**/widgetDemo.ts',
+      'src/frontend/components/Settings/**',
+      'src/frontend/components/OverlayContainer/**',
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: `Identifier[name=${DEMO_BRANCH_NAMES}]`,
+          message: DEMO_BRANCH_MESSAGE,
+        },
+        {
+          selector: `Literal[value=${DEMO_BRANCH_NAMES}]`,
+          message: DEMO_BRANCH_MESSAGE,
+        },
+        {
+          selector: 'ImportDeclaration[source.value=/steppedDemoFrame/]',
+          message: DEMO_BRANCH_MESSAGE,
+        },
+      ],
+    },
+  },
   // Disallow console.* — use logger utilities instead
   {
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/frontend/utils/logger.ts'],
     rules: {
       'no-console': 'error',
+    },
+  },
+  {
+    files: ['src/types/**/*.{ts,tsx}'],
+    ignores: ['**/*.spec.*'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                '**/app/**',
+                '**/frontend/**',
+                '@irdashies/context',
+                '@irdashies/domain',
+                '@irdashies/domain/*',
+                '@irdashies/utils/*',
+              ],
+              message:
+                'Shared types must be independent of the main process and renderer.',
+            },
+          ],
+        },
+      ],
     },
   },
   {

@@ -1,3 +1,4 @@
+import { useCanvasCleanup } from '@irdashies/domain/canvas/useCanvasCleanup';
 import {
   memo,
   useCallback,
@@ -12,6 +13,7 @@ import {
 } from 'react';
 import { Play } from '@phosphor-icons/react';
 import { useElementSize } from '@irdashies/context';
+import type { LapGraphAxisFit } from '@irdashies/types';
 import { useWidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
 import {
   formatAxisValue,
@@ -66,6 +68,10 @@ export interface LapGraphCanvasProps {
   onTogglePin: (carIdx: number) => void;
   /** Laps visible before the user zooms. Falls back to the module default. */
   defaultLapWindow?: number;
+  /** Trace and gap only. Defaults to sizing the y axis to every car. */
+  axisFit?: LapGraphAxisFit;
+  /** Gap only. Caps the top of the y axis in seconds; 0 or unset is no cap. */
+  gapMaxSeconds?: number;
 }
 
 /** Vertical pixels within which the pointer counts as being on a line. */
@@ -258,6 +264,8 @@ export const LapGraphCanvas = memo(
     focusedCarIdx,
     onTogglePin,
     defaultLapWindow,
+    axisFit,
+    gapMaxSeconds,
   }: LapGraphCanvasProps) => {
     const widgetScale = useWidgetScale();
     const plotRef = useRef<HTMLDivElement>(null);
@@ -265,6 +273,9 @@ export const LapGraphCanvas = memo(
     const baseCanvasRef = useRef<HTMLCanvasElement>(null);
     const overlayCanvasRef = useRef<HTMLCanvasElement>(null);
     const brushCanvasRef = useRef<HTMLCanvasElement>(null);
+    useCanvasCleanup(baseCanvasRef);
+    useCanvasCleanup(overlayCanvasRef);
+    useCanvasCleanup(brushCanvasRef);
     const readoutRef = useRef<ReadoutHandle | null>(null);
 
     const plotSize = useElementSize(plotRef);
@@ -289,8 +300,19 @@ export const LapGraphCanvas = memo(
           plotWidth: plotSize.width,
           pinnedCarIdxs,
           focusedCarIdx,
+          axisFit,
+          gapMaxSeconds,
         }),
-      [series, mode, activeWindow, plotSize.width, pinnedCarIdxs, focusedCarIdx]
+      [
+        series,
+        mode,
+        activeWindow,
+        plotSize.width,
+        pinnedCarIdxs,
+        focusedCarIdx,
+        axisFit,
+        gapMaxSeconds,
+      ]
     );
 
     const brushGeometry = useMemo(
@@ -302,8 +324,19 @@ export const LapGraphCanvas = memo(
           plotWidth: brushSize.width,
           pinnedCarIdxs,
           focusedCarIdx,
+          axisFit,
+          gapMaxSeconds,
         }),
-      [series, mode, bounds, brushSize.width, pinnedCarIdxs, focusedCarIdx]
+      [
+        series,
+        mode,
+        bounds,
+        brushSize.width,
+        pinnedCarIdxs,
+        focusedCarIdx,
+        axisFit,
+        gapMaxSeconds,
+      ]
     );
 
     // Event handlers read the latest draw inputs through refs, so their own
@@ -661,8 +694,13 @@ export const LapGraphCanvas = memo(
     return (
       <div className="flex flex-col h-full min-h-0 select-none text-xs">
         <div className="flex items-center justify-between gap-2 pb-1 shrink-0">
-          <span className="text-slate-400 truncate">{axisCaption}</span>
+          <span className="min-w-0 text-slate-400">{axisCaption}</span>
           <div className="flex items-center gap-2 shrink-0">
+            {geometry.offScaleCount > 0 && (
+              <span className="text-slate-500 tabular-nums">
+                {`${geometry.offScaleCount} off scale`}
+              </span>
+            )}
             <span className="text-slate-500 tabular-nums">
               {`Laps ${Math.ceil(geometry.window.start)}-${Math.floor(geometry.window.end)}`}
             </span>
@@ -671,10 +709,10 @@ export const LapGraphCanvas = memo(
               aria-pressed={follow}
               onClick={() => setFollow(true)}
               className={[
-                'flex items-center gap-1 px-2 py-0.5 rounded font-bold uppercase tracking-wider transition-colors',
+                'flex items-center gap-1 rounded-md border px-2 py-0.5 text-sm font-semibold transition-colors',
                 follow
-                  ? 'bg-amber-500 text-slate-900'
-                  : 'bg-slate-800 text-slate-400 hover:text-slate-200',
+                  ? 'border-accent-500 bg-accent-500 text-on-accent'
+                  : 'border-settings-boundary bg-transparent text-slate-300 hover:border-slate-400',
               ].join(' ')}
             >
               <Play size={12} weight="fill" />
@@ -702,7 +740,7 @@ export const LapGraphCanvas = memo(
             ref={plotRef}
             tabIndex={0}
             aria-label="Lap graph plot"
-            className="relative flex-1 min-h-0 text-slate-400 touch-none cursor-crosshair focus:outline-none focus:ring-1 focus:ring-sky-400 rounded-sm"
+            className="relative flex-1 min-h-0 text-slate-400 touch-none cursor-crosshair rounded-sm focus-visible:outline-2 focus-visible:outline-accent-400"
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}

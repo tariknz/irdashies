@@ -1,6 +1,8 @@
+import { useCanvasCleanup } from '@irdashies/domain/canvas/useCanvasCleanup';
 import { useWidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { TrackDriver, TrackDrawing } from './TrackCanvas';
+import type { TrackDriver } from './TrackCanvas';
+import type { TrackDrawing } from '@irdashies/domain/track';
 import { getColor, getTailwindStyle } from '@irdashies/utils/colors';
 import { useCarIdxOffTrack } from '@irdashies/context';
 import { progressToFlatX, useProgressAnimation } from './useProgressAnimation';
@@ -44,7 +46,9 @@ export const FlatTrackMapCanvas = ({
   maxFps,
 }: FlatTrackMapCanvasProps) => {
   const widgetScale = useWidgetScale();
+  const canvasInvalidatedRef = useRef(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  useCanvasCleanup(canvasRef);
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
   const driversOffTrack = useCarIdxOffTrack();
   const debounceResizeRef = useRef<ReturnType<typeof setTimeout> | undefined>(
@@ -100,6 +104,7 @@ export const FlatTrackMapCanvas = ({
     const resize = () => {
       const dpr = (window.devicePixelRatio || 1) * widgetScale;
       const { clientWidth: width, clientHeight: height } = canvas;
+      canvasInvalidatedRef.current = true;
       canvas.width = width * dpr;
       canvas.height = height * dpr;
 
@@ -111,7 +116,6 @@ export const FlatTrackMapCanvas = ({
       setCanvasSize({ width, height });
     };
 
-    // Initial resize
     resize();
 
     const handleResize = () => {
@@ -140,7 +144,7 @@ export const FlatTrackMapCanvas = ({
     };
   }, [widgetScale]);
 
-  useProgressAnimation(drivers, (progressValues, count) => {
+  const drawFrame = (progressValues: Float64Array, count: number) => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx || canvasSize.width === 0) return;
@@ -210,7 +214,6 @@ export const FlatTrackMapCanvas = ({
     ctx.lineWidth = 1;
     ctx.strokeRect(flagX, flagY, flagSize * 2, flagSize * 2);
 
-    // Draw drivers
     // Apply scale factor to match curved track map proportions
     for (const orderedDriver of orderedDrivers) {
       const { driver, isPlayer, classPosition, interpolationIndex } =
@@ -293,7 +296,8 @@ export const FlatTrackMapCanvas = ({
         }
       }
     }
-  }, maxFps);
+  };
+  useProgressAnimation(drivers, drawFrame, maxFps, canvasInvalidatedRef);
 
   return (
     <div className="w-full h-full">

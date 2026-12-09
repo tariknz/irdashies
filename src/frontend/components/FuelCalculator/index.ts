@@ -4,6 +4,6 @@
 
 export * from './types';
 export * from './useFuelCalculation';
-export * from './FuelStore';
 export * from './fuelCalculations';
+export * from '@irdashies/domain/units/fuel';
 export { FuelCalculator } from './FuelCalculator';
