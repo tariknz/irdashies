@@ -7,6 +7,15 @@ vi.mock('../../logger', () => ({
   default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
+vi.mock('node:child_process', () => ({
+  execFile: (
+    _file: string,
+    _args: string[],
+    _options: unknown,
+    cb: (error: Error | null, stdout: string) => void
+  ) => cb(new Error('no registry'), ''),
+}));
+
 const setup = vi.hoisted(() => ({ setActiveSimulator: vi.fn() }));
 vi.mock('./setup', () => setup);
 

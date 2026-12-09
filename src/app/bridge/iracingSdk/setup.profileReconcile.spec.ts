@@ -42,6 +42,7 @@ const registry = vi.hoisted(() => ({
   built: [] as ActiveSimulator[],
   stopped: [] as ActiveSimulator[],
   failure: undefined as Error | undefined,
+  publishFailure: undefined as Error | undefined,
 }));
 
 const definitionFor = (id: ActiveSimulator) => ({
@@ -52,6 +53,7 @@ const definitionFor = (id: ActiveSimulator) => ({
     registry.failure
       ? Promise.reject(registry.failure)
       : Promise.resolve(async () => {
+          if (registry.publishFailure) throw registry.publishFailure;
           registry.built.push(id);
           return {
             onTelemetry: () => () => undefined,
@@ -83,6 +85,7 @@ describe('simulator selection across profiles', () => {
     registry.built = [];
     registry.stopped = [];
     registry.failure = undefined;
+    registry.publishFailure = undefined;
     storage.profileId = 'a';
     storage.reads = 0;
     storage.simulatorFor = { a: 'iracing', b: 'lmu' };
@@ -127,6 +130,38 @@ describe('simulator selection across profiles', () => {
     expect(getNativeModuleStatus()).toEqual({
       problems: { iracing: 'failed' },
     });
+  });
+
+  it('reports a native module that the starting bridge cannot load, and clears it once it loads', async () => {
+    const failure = Object.assign(
+      new Error('An Application Control policy has blocked this file.'),
+      { code: 'ERR_DLOPEN_FAILED' }
+    );
+    registry.publishFailure = failure;
+    storage.simulatorFor = { a: 'iracing', b: 'iracing' };
+    const { iRacingSDKSetup } = await import('./setup');
+    const { getNativeModuleStatus } = await import('./nativeModuleStatus');
+    const { emitDashboardUpdated } =
+      await import('../../storage/dashboardEvents');
+    await expect(iRacingSDKSetup(overlayManager)).rejects.toBe(failure);
+    expect(logger.warn).toHaveBeenCalledWith(
+      '[nativeModule] Windows Application Control blocked the iracing telemetry module',
+      { module: undefined, smartAppControl: 'unknown' }
+    );
+    expect(logger.error).not.toHaveBeenCalledWith(
+      'Failed to load bridge',
+      failure
+    );
+    expect(getNativeModuleStatus()).toEqual({
+      problems: { iracing: 'blocked' },
+    });
+
+    registry.publishFailure = undefined;
+    storage.profileId = 'b';
+    emitDashboardUpdated({} as never);
+
+    await vi.waitFor(() => expect(registry.built).toEqual(['iracing']));
+    expect(getNativeModuleStatus()).toEqual({ problems: {} });
   });
 
   it('selects the LMU tape on macOS despite an iRacing profile preference', async () => {

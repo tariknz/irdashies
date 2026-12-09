@@ -9,7 +9,9 @@ import {
 import type { ChannelBus } from '../channelBridge';
 import type { ActiveSimulator } from '@irdashies/types';
 import { getAvailableSimulators, getSimDefinition } from './sims/registry';
+import type { PublishSimEvents } from './sims/types';
 import {
+  clearNativeModuleProblem,
   reportNativeModuleError,
   wasNativeModuleErrorReported,
 } from './nativeModuleStatus';
@@ -361,17 +363,23 @@ async function setupBridge(
   }
 }
 
-async function loadSimBridge(simulator: ActiveSimulator) {
+async function loadSimBridge(
+  simulator: ActiveSimulator
+): Promise<PublishSimEvents> {
   const definition = getSimDefinition(simulator);
   if (!definition) {
     throw new Error(
       `No telemetry source for simulator '${simulator}' in this build`
     );
   }
-  try {
-    return await definition.loadBridge();
-  } catch (error) {
+  const reportAndRethrow = async (error: unknown): Promise<never> => {
     await reportNativeModuleError(simulator, error);
     throw error;
-  }
+  };
+  const publish = await definition.loadBridge().catch(reportAndRethrow);
+  return async (...args) => {
+    const bridge = await publish(...args).catch(reportAndRethrow);
+    clearNativeModuleProblem(simulator);
+    return bridge;
+  };
 }

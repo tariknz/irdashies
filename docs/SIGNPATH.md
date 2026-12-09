@@ -68,14 +68,19 @@ The repository XML files are reviewable copies. A SignPath organization owner
 must also configure them in the portal; changing files here does not update
 the service.
 
-| Artifact configuration slug | Repository configuration                                                          | Purpose                                              |
-| --------------------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| `squirrel-package`          | [squirrel-package.xml](../.signpath/artifact-configurations/squirrel-package.xml) | Sign the application and generated launcher together |
-| `initial`                   | [initial.xml](../.signpath/artifact-configurations/initial.xml)                   | Sign the final installer                             |
+| Artifact configuration slug | Repository configuration                                                          | Purpose                                                              |
+| --------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `squirrel-package`          | [squirrel-package.xml](../.signpath/artifact-configurations/squirrel-package.xml) | Sign the application, native modules and generated launcher together |
+| `initial`                   | [initial.xml](../.signpath/artifact-configurations/initial.xml)                   | Sign the final installer                                             |
 
 For an existing setup, add `squirrel-package` before running the new release
 workflow. It replaces the previous `packaged-app` signing request; that portal
 configuration is no longer used. The `initial` signing rules remain the same.
+
+Whenever `squirrel-package.xml` changes, upload it to the portal before the
+next release. `rebuild-squirrel.ps1` rejects a package whose native addons are
+unsigned, so a portal configuration that predates the native module rules
+fails the release.
 
 The new configuration includes two ZIP levels: GitHub's artifact ZIP contains
 `squirrel-package.zip`, which contains the full NuGet package contents. SignPath
@@ -99,10 +104,11 @@ rebuild and extracts the installer's payload to verify that the full package
 and manifest match. The manifest checks also run under PowerShell on macOS;
 the native Squirrel checks require Windows.
 
-The release job requires valid signatures on the application, launcher, and
-installer before publishing. For a signing smoke test, run the workflow manually
-with `signing_smoke_test` enabled and `should_release` disabled after configuring
-the portal. This runs the full signing flow and uploads the results as the
+The release job requires valid signatures on the application, launcher, native
+addons, LMU recorder and installer before publishing. For a signing smoke test,
+run the workflow manually with `signing_smoke_test` enabled and
+`should_release` disabled after configuring the portal. This runs the full
+signing flow and uploads the results as the
 `signed-windows-test-artifacts` CI artifact without creating or changing a release.
 Download those artifacts to check fresh installation, the installed launcher
 signature, and auto-updates on Windows. The signing policy must allow the test's

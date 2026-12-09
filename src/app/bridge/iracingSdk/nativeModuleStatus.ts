@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { EventEmitter } from 'node:events';
+import path from 'node:path';
 import type {
   ActiveSimulator,
   NativeModuleProblem,
@@ -18,14 +19,25 @@ const SMART_APP_CONTROL_STATES: Record<number, SmartAppControlState> = {
   2: 'evaluation',
 };
 
-const SYSTEM_INTEGRITY_POLICY_VIOLATION = /\berror: 4551\b/;
-const APPLICATION_CONTROL_POLICY = /application control polic/i;
+const POLICY_BLOCK =
+  /\berror: (?:1260|4551)\b|application control polic|smart app control|blocked by group policy/i;
+const UNRELATED_LOAD_FAILURE =
+  /could not be found|not a valid win32 application|initialization routine failed|\berror: (?:126|127|193|1114)\b/i;
+const MODULE_PATH = /(?:\\\\\?\\)?[A-Za-z]:\\[^\r\n]*?\.(?:node|dll|exe)\b/gi;
+const PATH_START = /\\\\\?\\|[A-Za-z]:\\/;
 
 let smartAppControl: Promise<SmartAppControlState> | undefined;
 let problems: NativeModuleStatus['problems'] = {};
-const loggedSimulators = new Set<ActiveSimulator>();
+const loggedProblems = new Set<string>();
 const reportedErrors = new WeakSet<object>();
 const events = new EventEmitter();
+
+const regExecutable = () =>
+  path.win32.join(
+    process.env.SystemRoot ?? 'C:\\Windows',
+    'System32',
+    'reg.exe'
+  );
 
 export const readSmartAppControlState = (
   platform: NodeJS.Platform = process.platform
@@ -35,18 +47,22 @@ export const readSmartAppControlState = (
       resolve('unknown');
       return;
     }
-    execFile(
-      'reg',
-      ['query', SMART_APP_CONTROL_KEY, '/v', SMART_APP_CONTROL_VALUE],
-      { windowsHide: true, timeout: 2000 },
-      (error, stdout) => {
-        const match = error ? null : /0x([0-9a-f]+)/i.exec(String(stdout));
-        resolve(
-          (match && SMART_APP_CONTROL_STATES[parseInt(match[1], 16)]) ||
-            'unknown'
-        );
-      }
-    );
+    try {
+      execFile(
+        regExecutable(),
+        ['query', SMART_APP_CONTROL_KEY, '/v', SMART_APP_CONTROL_VALUE],
+        { windowsHide: true, timeout: 2000 },
+        (error, stdout) => {
+          const match = error ? null : /0x([0-9a-f]+)/i.exec(String(stdout));
+          resolve(
+            (match && SMART_APP_CONTROL_STATES[parseInt(match[1], 16)]) ||
+              'unknown'
+          );
+        }
+      );
+    } catch {
+      resolve('unknown');
+    }
   }));
 
 export const isNativeModuleLoadError = (error: unknown): boolean =>
@@ -60,22 +76,32 @@ const messageOf = (error: unknown): string =>
 export const classifyNativeModuleError = (
   message: string,
   smartAppControlState: SmartAppControlState
-): NativeModuleProblem =>
-  SYSTEM_INTEGRITY_POLICY_VIOLATION.test(message) ||
-  APPLICATION_CONTROL_POLICY.test(message) ||
-  smartAppControlState === 'on'
-    ? 'blocked'
-    : 'failed';
+): NativeModuleProblem => {
+  if (POLICY_BLOCK.test(message)) return 'blocked';
+  if (UNRELATED_LOAD_FAILURE.test(message)) return 'failed';
+  return smartAppControlState === 'on' ? 'blocked' : 'failed';
+};
 
 const moduleName = (message: string): string | undefined =>
   /([\w-]+\.node)\b/.exec(message)?.[1];
 
 const systemMessage = (message: string): string =>
-  message.split(/\r?\n|\\\\\?\\|[A-Za-z]:\\/)[0].trim();
+  message
+    .split(/\r?\n/)
+    .map((line) => line.replace(MODULE_PATH, '').split(PATH_START)[0].trim())
+    .find((line) => line.length > 0) ?? '';
 
 export const getNativeModuleStatus = (): NativeModuleStatus => ({
   problems: { ...problems },
 });
+
+const publishStatus = () => {
+  try {
+    events.emit('status', getNativeModuleStatus());
+  } catch (error) {
+    logger.error('[nativeModule] A status listener failed', error);
+  }
+};
 
 export const onNativeModuleStatus = (
   callback: (status: NativeModuleStatus) => void
@@ -98,8 +124,9 @@ export const reportNativeModuleError = async (
   const smartAppControlState = await readSmartAppControlState();
   const problem = classifyNativeModuleError(message, smartAppControlState);
 
-  if (!loggedSimulators.has(simulator)) {
-    loggedSimulators.add(simulator);
+  const logKey = `${simulator}:${problem}`;
+  if (!loggedProblems.has(logKey)) {
+    loggedProblems.add(logKey);
     const details = {
       module: moduleName(message),
       smartAppControl: smartAppControlState,
@@ -119,13 +146,21 @@ export const reportNativeModuleError = async (
 
   if (problems[simulator] !== problem) {
     problems = { ...problems, [simulator]: problem };
-    events.emit('status', getNativeModuleStatus());
+    publishStatus();
   }
   return true;
 };
 
+export const clearNativeModuleProblem = (simulator: ActiveSimulator): void => {
+  if (problems[simulator] === undefined) return;
+  problems = Object.fromEntries(
+    Object.entries(problems).filter(([id]) => id !== simulator)
+  );
+  publishStatus();
+};
+
 export const resetNativeModuleStatus = (): void => {
   smartAppControl = undefined;
-  loggedSimulators.clear();
+  loggedProblems.clear();
   problems = {};
 };

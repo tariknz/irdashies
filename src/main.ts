@@ -528,7 +528,8 @@ void app.whenReady().then(async () => {
     getSessionLifecycle(),
     channelBus
   );
-  await iRacingSDKSetup(overlayManager, channelBus);
+  setupNativeModuleStatusBridge();
+  await iRacingSDKSetup(overlayManager, channelBus).catch(() => undefined);
   setupTapeReplayBridge(getCurrentBridge);
   if (process.env.IRDASHIES_TELEMETRY_REPLAY) createTapeReplayWindow();
 
@@ -538,7 +539,6 @@ void app.whenReady().then(async () => {
 
   setupLogBridge();
   setupStorageStatusBridge();
-  setupNativeModuleStatusBridge();
   setupWindowVisibilityBridge();
   const disposeWidgetPreviews = setupWidgetPreviewBridge(
     runtimePerfMetrics,
