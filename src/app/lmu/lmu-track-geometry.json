@@ -57,6 +57,7 @@
 "Fuji Speedway":[0.4115,0.6606],
 "Fuji Speedway Classic":[0.4146,0.658],
 "Grand Prix of Long Beach":[0.3581,0.7139],
+"Indianapolis Road Course":[0.3417,0.7256],
 "Lusail International Circuit":[0.2817,0.6572],
 "Lusail Short Circuit":[0.3716,0.7478],
 "Michelin Raceway Road Atlanta":[0.1434,0.6209],
@@ -72,6 +73,6 @@
 "Silverstone International Circuit":[0.2924,0.7754],
 "Silverstone National Circuit":[0.2803,0.6759],
 "Watkins Glen International":[0.3969,0.6447],
-"Watkins Glen Short":[0.3442,0.7365],
+"Watkins Glen Short":[0.3442,0.7366],
 "WeatherTech Raceway Laguna Seca":[0.3903,0.7925]
 }}

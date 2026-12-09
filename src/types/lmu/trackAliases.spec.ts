@@ -44,11 +44,14 @@ describe('LMU_TRACK_DATA_IDS', () => {
         )
     );
 
-    // Daytona's road course is marker-only in the dataset, so it is the one
-    // entry that cannot produce sections. Kept because the map generator uses
-    // the same table and does want its geometry.
+    // Daytona's road course is marker-only in the dataset, so it cannot
+    // produce sections. Kept because the map generator uses the same table
+    // and does want its geometry. Watkins Glen's Cup layout has no turns in
+    // the dataset yet; it is the right equivalent and picks them up once the
+    // dataset gains them.
     expect(withoutRanges.map(([name]) => name)).toEqual([
       'Daytona International Speedway Road Course',
+      'Watkins Glen Short',
     ]);
   });
 });

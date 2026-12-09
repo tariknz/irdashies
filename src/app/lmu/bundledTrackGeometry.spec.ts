@@ -340,15 +340,15 @@ describe('LmuBundledTrackGeometry', () => {
     );
   });
 
-  it('ships sector boundaries for the recorded tracks', () => {
+  it('ships sector boundaries for every bundled track', () => {
     const geometry = defaultLmuTrackGeometry();
 
-    expect(geometry.sectorCount).toBe(36);
+    expect(geometry.sectorCount).toBe(37);
     expect(geometry.sectorBoundaries('Watkins Glen International')).toEqual([
       0.3969, 0.6447,
     ]);
     expect(geometry.sectorBoundaries('Watkins Glen Short')).toEqual([
-      0.3442, 0.7365,
+      0.3442, 0.7366,
     ]);
     expect(geometry.sectorBoundaries('Paul Ricard - 1A')).toEqual([
       0.2725, 0.5975,
