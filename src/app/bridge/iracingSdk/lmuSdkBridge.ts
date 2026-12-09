@@ -1057,6 +1057,7 @@ export async function publishLmuSDKEvents(
         pcts: telemetry.CarIdxLapDistPct?.value ?? [],
         scoringPcts: raw.vehLapDistPct,
         inPits: raw.vehInPits,
+        pitStates: raw.vehPitState,
         speeds: raw.vehSpeed,
         pathLateral: raw.vehPathLateral,
         trackEdge: raw.vehTrackEdge,

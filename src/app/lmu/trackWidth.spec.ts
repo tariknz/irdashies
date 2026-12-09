@@ -707,6 +707,23 @@ describe('smoothed road edges', () => {
     expect(profile.samples).toBe(0);
   });
 
+  it('skips cars that have asked to pit', () => {
+    const line = new LmuDrawnLine(map.active.trackPathPoints, fit);
+    const frame = fieldAt(0);
+    const all = new LmuTrackWidthProfile();
+    all.reset(line, LAP);
+    all.update({ ...frame, pitStates: frame.pcts.map(() => 0) });
+    const pitting = new LmuTrackWidthProfile();
+    pitting.reset(line, LAP);
+    pitting.update({
+      ...frame,
+      pitStates: frame.pcts.map((_, carIdx) => (carIdx === 2 ? 1 : 0)),
+    });
+
+    expect(pitting.samples).toBe(all.samples - 1);
+    expect(pitting.diagnostics().pitTraffic).toBe(1);
+  });
+
   it('counts samples from the player and other drivers by side', () => {
     const profile = new LmuTrackWidthProfile();
     profile.reset(new LmuDrawnLine(map.active.trackPathPoints, fit), LAP);
@@ -796,6 +813,34 @@ describe('smoothed road edges', () => {
       }
 
       expect(profile.diagnostics().interpolated).toBe(0);
+    });
+
+    it('skips a car for 800 m after it leaves the pit lane', () => {
+      const profile = fresh();
+      const samples: number[] = [];
+      let time = 0;
+      for (let step = 0; step < 120; step += 1, time += 0.2) {
+        const pct = wrap((time * 50) / LAP + 0.001);
+        const frame = oneCarAt(pct, 4, time);
+        profile.update(step < 10 ? { ...frame, inPits: [1] } : frame);
+        samples.push(profile.samples);
+      }
+
+      expect(samples[88]).toBe(0);
+      expect(samples[95]).toBeGreaterThan(0);
+      expect(profile.diagnostics().pitTraffic).toBeGreaterThanOrEqual(79);
+      expect(profile.diagnostics().pitTraffic).toBeLessThanOrEqual(81);
+    });
+
+    it('keeps skipping a car that slips back over the pit exit', () => {
+      const profile = fresh();
+      const exitPct = 0.3;
+      profile.update({ ...oneCarAt(exitPct, 4, 0), inPits: [1] });
+      profile.update(oneCarAt(exitPct, 4, 0.2));
+      profile.update(oneCarAt(exitPct - 5 / LAP, 4, 0.4));
+
+      expect(profile.samples).toBe(0);
+      expect(profile.diagnostics().pitTraffic).toBe(2);
     });
   });
 
