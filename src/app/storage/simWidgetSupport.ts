@@ -136,9 +136,6 @@ const readConfig = async (): Promise<SimWidgetSupportConfig> => {
  * about the file, not about which widgets work, and keeping it out means
  * nothing downstream of the config has to know the mechanism exists.
  *
- * Written to a temporary file and renamed into place, so a launch cut short
- * mid-write cannot leave an empty file behind.
- *
  * A write that fails is logged and otherwise ignored -- the defaults are
  * returned either way, so the only cost is doing this again next launch.
  */
