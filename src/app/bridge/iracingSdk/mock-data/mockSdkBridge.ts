@@ -1,4 +1,4 @@
-import { generateMockData } from './generateMockData';
+import { generateMockData } from '../../../demo/generateMockData';
 import { OverlayManager } from '../../../overlayManager';
 import { TelemetryPerfMetrics } from '../../../perfMetrics';
 import type { SessionLifecycle } from '../../../sessionLifecycle';

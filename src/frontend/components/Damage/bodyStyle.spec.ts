@@ -13,6 +13,12 @@ describe('resolveDamageBodyStyle', () => {
     expect(resolveDamageBodyStyle('pro2truck', 'ORE')).toBe('truck');
   });
 
+  it('draws the demo player car, a BMW M4 GT4, front-engined', () => {
+    expect(resolveDamageBodyStyle('bmwm4gt4', 'gt4', 'BMW M4 GT4')).toBe(
+      'gtFront'
+    );
+  });
+
   it('splits GT by engine layout', () => {
     expect(resolveDamageBodyStyle('bmwm4gt3', 'GT3', 'BMW M4 GT3')).toBe(
       'gtFront'

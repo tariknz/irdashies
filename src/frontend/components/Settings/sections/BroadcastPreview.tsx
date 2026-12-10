@@ -10,7 +10,7 @@ import type {
 import { TowerView } from '../../Broadcast/Broadcast';
 import { TickerView } from '../../BroadcastTicker/BroadcastTicker';
 import { EventCard } from '../../BroadcastEvents/BroadcastEvents';
-import { demoEvent } from '../../BroadcastEvents/eventDetection';
+import { previewEvent } from '../../BroadcastEvents/previewEvents';
 import { WeatherView } from '../../BroadcastWeather/WeatherCard';
 import { PodiumCard } from '../../BroadcastPodium/PodiumCard';
 import { DEMO_GROUPS as GROUPS } from '@irdashies/domain/broadcast/demoField';
@@ -36,7 +36,7 @@ const useCycle = (seconds: number) => {
 
 const EventsPreview = ({ config }: { config?: BroadcastEventsConfig }) => {
   const n = useCycle(config?.showSeconds ?? 8);
-  const event = demoEvent(n, CAR_IDXS, config?.kinds);
+  const event = previewEvent(n, CAR_IDXS, config?.kinds);
   if (!event) return <Empty>Every event kind is off.</Empty>;
   return (
     <EventCard

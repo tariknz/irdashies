@@ -8,7 +8,7 @@ const callbacks = vi.hoisted(() => ({
 }));
 const stop = vi.hoisted(() => vi.fn());
 
-vi.mock('./generateMockData', () => ({
+vi.mock('../../../demo/generateMockData', () => ({
   generateMockData: (): IrSdkSourceBridge => ({
     onTelemetry(callback) {
       callbacks.telemetry = callback;

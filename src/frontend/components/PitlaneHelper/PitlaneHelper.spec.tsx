@@ -806,4 +806,21 @@ describe('PitlaneHelper', () => {
       expect(queryByText(/ahead · behind/)).not.toBeInTheDocument();
     });
   });
+
+  describe('Fuel projection', () => {
+    it('maps virtual energy, fuel level and fuel ratio', () => {
+      mockSnapshots((key) => (key === 'OnPitRoad' ? true : undefined));
+      vi.mocked(context.useFuelProjectionSnapshot).mockReturnValue({
+        virtualEnergyPct: 45,
+        fuelLevel: 12.3,
+        fuelRatio: 1.5,
+      } as never);
+
+      const { getByText } = render(<PitlaneHelper />);
+
+      expect(getByText(/VE 45%/)).toBeInTheDocument();
+      expect(getByText(/Fuel 12\.3L/)).toBeInTheDocument();
+      expect(getByText(/150 L\/% VE/)).toBeInTheDocument();
+    });
+  });
 });

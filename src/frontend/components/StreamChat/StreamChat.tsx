@@ -1,19 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  useDashboard,
-  useStreamChatEmotes,
-  useStreamChatMessagesSnapshot,
-} from '@irdashies/context';
+import { useEffect, useRef, useState } from 'react';
 import { useStreamChatSettings } from './hooks/useStreamChatSettings';
+import { useStreamChatFeed } from './hooks/useStreamChatFeed';
 import { MessageWithEmotes } from './components/MessageWithEmotes';
 import { MessageHeader } from './components/MessageHeader';
 import { YoutubeMessage } from './components/YoutubeMessage';
-import {
-  DEMO_MESSAGE_INTERVAL_MS,
-  getDemoMessages,
-  type DemoPlatforms,
-} from './demoData';
-import { normalizeStreamChatChannels } from '@irdashies/types';
 import type { ChatMessage, ThirdPartyEmoteMap } from './types';
 
 export interface StreamChatDisplayProps {
@@ -154,139 +144,22 @@ export const ChatMessageList = ({
   );
 };
 
-const DemoChatMessages = ({
-  background,
-  autoHide,
-  showPlatformIcons,
-  twitch,
-  youtube,
-  fontSize = 16,
-}: {
-  background: { opacity: number };
-  autoHide?: { enabled: boolean; intervalSeconds: number };
-  showPlatformIcons: boolean;
-  fontSize?: number;
-} & DemoPlatforms) => {
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const indexRef = useRef(0);
-  const demoMessages = useMemo(
-    () => getDemoMessages({ twitch, youtube }),
-    [twitch, youtube]
-  );
-
-  useEffect(() => {
-    setMessages(
-      demoMessages.slice(0, 3).map((message) => ({
-        ...message,
-        id: crypto.randomUUID(),
-        channel: '',
-        timestamp: Date.now(),
-      }))
-    );
-    indexRef.current = 3;
-    if (!demoMessages.length) return;
-    const interval = setInterval(() => {
-      const template = demoMessages[indexRef.current % demoMessages.length];
-      setMessages((prev) => [
-        ...prev.slice(-19),
-        {
-          ...template,
-          id: crypto.randomUUID(),
-          channel: '',
-          timestamp: Date.now(),
-        },
-      ]);
-      indexRef.current++;
-    }, DEMO_MESSAGE_INTERVAL_MS);
-
-    return () => clearInterval(interval);
-  }, [demoMessages]);
-
-  return (
-    <ChatMessageList
-      messages={messages}
-      fontSize={fontSize}
-      background={background}
-      autoHide={autoHide}
-      showPlatformIcons={showPlatformIcons}
-    />
-  );
-};
-
-/** Useful before accounts are connected; still uses the real message renderer. */
-export const StreamChatPreview = ({
+export const StreamChat = ({
   background: backgroundProp,
 }: StreamChatDisplayProps) => {
   const { config } = useStreamChatSettings();
-  const twitch = !!config.twitch?.channel?.trim();
-  const youtube = !!config.youtube?.channel?.trim();
-  return (
-    <DemoChatMessages
-      background={backgroundProp ?? config.display.background}
-      autoHide={config.display.autoHide}
-      showPlatformIcons={config.display.showPlatformIcons ?? true}
-      fontSize={config.display.fontSize}
-      twitch={twitch || !youtube}
-      youtube={youtube || !twitch}
-    />
-  );
-};
+  const feed = useStreamChatFeed();
 
-const LiveStreamChat = ({
-  background: backgroundProp,
-}: StreamChatDisplayProps) => {
-  const settings = useStreamChatSettings();
-  const background = backgroundProp ??
-    settings?.config.display.background ?? { opacity: 30 };
-  const active = settings?.enabled ?? false;
-  const snapshot = useStreamChatMessagesSnapshot(active);
-  const emoteSets = useStreamChatEmotes(active);
-  // The service follows every profile's channels, so this widget keeps only
-  // what its own profile asks for.
-  const channels = useMemo(
-    () => normalizeStreamChatChannels(settings?.config),
-    [settings?.config]
-  );
-  const messages = useMemo(
-    () =>
-      (snapshot?.messages ?? []).filter(
-        (m) =>
-          m.channel ===
-          (m.platform === 'twitch' ? channels.twitch : channels.youtube)
-      ),
-    [snapshot, channels]
-  );
-  const thirdPartyEmotes = useMemo(
-    () =>
-      new Map([
-        ...emoteSets.global,
-        ...(channels.twitch
-          ? (emoteSets.channels.get(channels.twitch) ?? [])
-          : []),
-      ]),
-    [emoteSets, channels.twitch]
-  );
-
-  if (!settings) return null;
-  if (!settings.enabled) return null;
+  if (!feed) return null;
 
   return (
     <ChatMessageList
-      messages={messages}
-      fontSize={settings.config.display.fontSize}
-      background={background}
-      autoHide={settings.config.display.autoHide}
-      thirdPartyEmotes={thirdPartyEmotes}
-      showPlatformIcons={settings.config.display.showPlatformIcons}
+      messages={feed.messages}
+      fontSize={config.display.fontSize}
+      background={backgroundProp ?? config.display.background}
+      autoHide={config.display.autoHide}
+      thirdPartyEmotes={feed.thirdPartyEmotes}
+      showPlatformIcons={config.display.showPlatformIcons}
     />
-  );
-};
-
-export const StreamChat = (props: StreamChatDisplayProps) => {
-  const { isDemoMode } = useDashboard();
-  return isDemoMode ? (
-    <StreamChatPreview {...props} />
-  ) : (
-    <LiveStreamChat {...props} />
   );
 };

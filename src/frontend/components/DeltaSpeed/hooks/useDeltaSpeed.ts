@@ -6,6 +6,7 @@ import {
   useTrackStateSelector,
 } from '@irdashies/context';
 import { speedFromMs } from '@irdashies/utils/units';
+import { demoable } from '@irdashies/frontend/widgetDemo/demoable';
 import {
   hasCompleteSpeedTrace,
   interpolateSpeedAtPoint,
@@ -20,7 +21,7 @@ import {
  * reference never recorded. The widget shows a placeholder in that case rather
  * than a stale or invented number.
  */
-export const useDeltaSpeed = (): number | null => {
+const useLiveDeltaSpeed = (): number | null => {
   // Full precision on speed: it drives the bar, and it is the quantity being
   // compared rather than a display value. Do not round this one.
   const speedMs = useTrackStateSelector(trackStateSelectors.speed);
@@ -54,3 +55,5 @@ export const useDeltaSpeed = (): number | null => {
     return speedFromMs(speedMs, 'km/h') - referenceKph;
   }, [speedMs, lapDistPct, referenceLap]);
 };
+
+export const useDeltaSpeed = demoable(useLiveDeltaSpeed);

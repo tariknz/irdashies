@@ -13,7 +13,7 @@ import { RunningStateProvider } from '../../../src/frontend/context/RunningState
 import mockTelemetry from '../../../src/app/irsdk/node/utils/mock-data/telemetry.json';
 import mockSession from '../../../src/app/irsdk/node/utils/mock-data/session.json';
 import { GlobalFlags, SessionState } from '@irdashies/types';
-import { generateMockData } from '../../../src/app/bridge/iracingSdk/mock-data/generateMockData';
+import { generateMockData } from '../../../src/app/demo/generateMockData';
 
 const DELIVERY_INTERVAL_MS = 60; // driver-controls.snapshot defaults to 25Hz
 

@@ -1,13 +1,11 @@
-import { memo, useCallback } from 'react';
+import { memo } from 'react';
 import {
-  useSessionVisibility,
-  useDashboard,
   useWeekendInfoNumCarClasses,
   useGeneralSettings,
   useDrivingState,
   useActiveSimulator,
 } from '@irdashies/context';
-import { useDemoFrame } from '@irdashies/utils/useDemoFrame';
+import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
 import {
   simulatorHasDriverRatings,
   type GeneralSettingsType,
@@ -20,7 +18,6 @@ import {
   RatingBadge,
   type RatingBadgeProps,
 } from '../shared/DriverRatingBadge/RatingBadge';
-import { getDemoCarsBehind } from './demoData';
 import { formatClassLabel } from './formatClassLabel';
 import {
   normalizeFasterCarsDisplayOrder,
@@ -69,9 +66,8 @@ const CARD_DENSITY = {
 } satisfies Record<NonNullable<GeneralSettingsType['compactMode']>, unknown>;
 
 export const FasterCarsFromBehind = () => {
-  const { isDemoMode } = useDashboard();
   const numCarClasses = useWeekendInfoNumCarClasses();
-  const isMultiClass = isDemoMode || (numCarClasses ?? 0) > 1;
+  const isMultiClass = (numCarClasses ?? 0) > 1;
   const settings = useFasterCarsSettings();
   const density = CARD_DENSITY[useGeneralSettings()?.compactMode ?? 'off'];
   const carsBehind = useCarBehind({
@@ -79,19 +75,15 @@ export const FasterCarsFromBehind = () => {
   });
   const { isDriving } = useDrivingState();
   const simulator = useActiveSimulator();
-  const hasDriverRatings = isDemoMode || simulatorHasDriverRatings(simulator);
-  const isSessionVisible = useSessionVisibility(settings?.sessionVisibility);
-  const demoAt = useCallback(
-    (elapsedSec: number) =>
-      getDemoCarsBehind(settings?.numberDriversBehind || 1, elapsedSec),
-    [settings?.numberDriversBehind]
+  const hasDriverRatings = simulatorHasDriverRatings(simulator);
+  const visible = useWidgetVisibility(
+    settings?.sessionVisibility,
+    !settings?.showOnlyWhenOnTrack || isDriving
   );
-  const demoCars = useDemoFrame(isDemoMode, demoAt);
-  const demoCarsBehind = isDemoMode && demoCars ? demoCars : carsBehind;
 
-  if (!isSessionVisible) return <></>;
-  if (!isDemoMode && settings?.showOnlyWhenOnTrack && !isDriving) return <></>;
-  if (demoCarsBehind.length === 0) return null;
+  if (!visible) return <></>;
+
+  if (carsBehind.length === 0) return null;
 
   // Apply alignment based on alignDriverBoxes setting
   const containerAlignment =
@@ -100,8 +92,8 @@ export const FasterCarsFromBehind = () => {
   // Apply ordering based on closestDriverBox setting
   const orderedCars =
     settings.closestDriverBox === 'Reverse'
-      ? [...demoCarsBehind].reverse()
-      : demoCarsBehind;
+      ? [...carsBehind].reverse()
+      : carsBehind;
 
   return (
     <div
@@ -115,7 +107,7 @@ export const FasterCarsFromBehind = () => {
           {...car}
           hasDriverRatings={hasDriverRatings}
           isMultiClass={isMultiClass}
-          isClosest={car.carIdx === demoCarsBehind[0]?.carIdx}
+          isClosest={car.carIdx === carsBehind[0]?.carIdx}
         />
       ))}
     </div>

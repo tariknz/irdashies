@@ -2,13 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PitStopsView } from './GantryPitStops';
-import { demoPitStopData } from './pitStopsDemo';
+import { samplePitStopData } from './pitStopsSample';
 
 const renderView = (
   overrides: Partial<Parameters<typeof PitStopsView>[0]> = {}
 ) => {
   const props = {
-    data: demoPitStopData(),
+    data: samplePitStopData(),
     followedCarIdx: null,
     classFilter: null,
     onClassFilterChange: vi.fn(),
@@ -122,7 +122,7 @@ describe('PitStopsView', () => {
   });
 
   it('says when there are no stops', () => {
-    renderView({ data: demoPitStopData({ empty: true }) });
+    renderView({ data: samplePitStopData({ empty: true }) });
     expect(screen.getByText('No pit stops yet.')).toBeTruthy();
   });
 });

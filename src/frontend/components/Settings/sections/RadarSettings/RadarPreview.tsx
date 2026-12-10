@@ -2,8 +2,8 @@ import { useMemo } from 'react';
 import type { RadarConfig } from '@irdashies/types';
 import { colorNumToHex } from '@irdashies/utils/colors';
 import { RadarDisplay } from '../../../Radar/components/RadarDisplay';
-import { useDemoRadarFrame } from '../../../Radar/hooks/useDemoRadarFrame';
-import { demoAppearance } from '../../../Radar/radarDemo';
+import { useRadarPreviewFrame } from '../../../Radar/hooks/useRadarPreviewFrame';
+import { previewAppearance } from '../../../Radar/radarPreviewScene';
 import { paler } from '../../../Radar/radarColors';
 import { radarStyleFrom } from '../../../Radar/radarStyle';
 
@@ -34,7 +34,7 @@ export const RadarPreview = ({
   /** Section open in the settings, to show only its part of the demo. */
   scene?: string | null;
 }) => {
-  const demo = useDemoRadarFrame(true);
+  const demo = useRadarPreviewFrame(true);
   const frame = useMemo(() => {
     const only = scene ? SCENE_CARS[scene] : undefined;
     if (!demo || !only) return demo;
@@ -54,7 +54,7 @@ export const RadarPreview = ({
   const customFill =
     colorNumToHex(config.rivalCustomColor ?? undefined) ?? paler(playerFill);
   const appearance = useMemo(
-    () => demoAppearance(config.rivalColorMode, customFill, size),
+    () => previewAppearance(config.rivalColorMode, customFill, size),
     [config.rivalColorMode, customFill, size]
   );
   const style = useMemo(() => {

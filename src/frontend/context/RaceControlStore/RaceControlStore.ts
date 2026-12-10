@@ -15,7 +15,6 @@ interface RaceControlState {
   incidents: Incident[];
   activeTypeFilters: Set<IncidentType>;
   driverFilter: number | null; // carIdx, null = all
-  driverFilterDemo: boolean;
   sessionFilter: IncidentSessionFilter;
   /**
    * Bumped whenever the live list is discarded (clear, session change). A
@@ -28,7 +27,7 @@ interface RaceControlState {
   clearIncidents: () => void;
   resetForSession: () => void;
   toggleTypeFilter: (type: IncidentType) => void;
-  setDriverFilter: (carIdx: number | null, demo?: boolean) => void;
+  setDriverFilter: (carIdx: number | null) => void;
   setSessionFilter: (filter: IncidentSessionFilter) => void;
   hydrateIncidents: (incidents: Incident[], epoch?: number) => void;
 }
@@ -41,7 +40,6 @@ export const useRaceControlStore = create<RaceControlState>((set, get) => ({
   incidents: [],
   activeTypeFilters: new Set(Object.values(IncidentType)), // all on by default
   driverFilter: null,
-  driverFilterDemo: false,
   sessionFilter: 'all',
   hydrationEpoch: 0,
 
@@ -60,7 +58,6 @@ export const useRaceControlStore = create<RaceControlState>((set, get) => ({
     set((s) => ({
       incidents: [],
       driverFilter: null,
-      driverFilterDemo: false,
       sessionFilter: 'all',
       hydrationEpoch: s.hydrationEpoch + 1,
     })),
@@ -76,8 +73,7 @@ export const useRaceControlStore = create<RaceControlState>((set, get) => ({
       return { activeTypeFilters: next };
     }),
 
-  setDriverFilter: (carIdx, demo = false) =>
-    set({ driverFilter: carIdx, driverFilterDemo: carIdx !== null && demo }),
+  setDriverFilter: (carIdx) => set({ driverFilter: carIdx }),
 
   setSessionFilter: (filter) => set({ sessionFilter: filter }),
 

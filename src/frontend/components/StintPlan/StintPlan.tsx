@@ -1,18 +1,11 @@
 import { useMemo } from 'react';
 import {
-  useDashboard,
-  useRacePlanProgressSnapshot,
-  useRacePlanState,
-} from '@irdashies/context';
-import {
   buildStintPlanView,
-  demoRacePlanState,
-  getDemoRacePlanSnapshot,
   mismatchText,
   progressNotice,
 } from '@irdashies/domain';
 import type { StintPlanConfig } from '@irdashies/types';
-import { useDemoFrame } from '@irdashies/utils/useDemoFrame';
+import { useStintPlanData } from './hooks/useStintPlanData';
 import {
   BoxRow,
   DriftRow,
@@ -32,12 +25,7 @@ export const StintPlan = ({
   showFuel = true,
   showNextDriver = true,
 }: StintPlanProps) => {
-  const { isDemoMode } = useDashboard();
-  const liveSnapshot = useRacePlanProgressSnapshot();
-  const livePlan = useRacePlanState();
-  const demoSnapshot = useDemoFrame(isDemoMode, getDemoRacePlanSnapshot);
-  const snapshot = isDemoMode ? demoSnapshot : liveSnapshot;
-  const planState = isDemoMode ? demoRacePlanState : livePlan;
+  const { snapshot, planState } = useStintPlanData();
 
   const view = useMemo(
     () =>

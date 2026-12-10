@@ -11,6 +11,7 @@ import { sanitizeGantryPitStops } from '@irdashies/types';
 import { useGantrySessionData } from '../../hooks/useGantrySessionData';
 import { useGantrySettings } from '../../hooks/useGantrySettings';
 import { useHeld } from '../../hooks/useGantrySessionHold';
+import { demoable } from '@irdashies/frontend/widgetDemo/demoable';
 
 export interface PitClass {
   id: string;
@@ -35,7 +36,7 @@ const isEmptyRoster = (drivers: readonly unknown[] | undefined) =>
   !drivers || drivers.length === 0;
 
 /** Stops, the cars that made them and the team summary, for the Pit Stops tab. */
-export const usePitStopData = (): PitStopData => {
+const useLivePitStopData = (): PitStopData => {
   const snapshot = usePitStopsSnapshot();
   const { standingsByClass, excludedCars } = useGantrySessionData();
   const roster = useHeld(useSessionDrivers(), isEmptyRoster);
@@ -138,3 +139,5 @@ export const usePitStopData = (): PitStopData => {
     receivedAt,
   ]);
 };
+
+export const usePitStopData = demoable(useLivePitStopData);

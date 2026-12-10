@@ -26,6 +26,11 @@ const FRONTEND_CONTEXT_VIA_ALIAS = {
     "Import from '@irdashies/context' instead of importing context internals directly.",
 };
 
+const DEMO_BRANCH_NAMES =
+  /^(isDemoMode|DemoModeContext|useDemoFrame|steppedDemoFrame)$/;
+const DEMO_BRANCH_MESSAGE =
+  'Widgets must not branch on demo mode. Put widget-specific demo data in widgetDemo.ts: see docs/DEMO_DATA.md.';
+
 export default defineConfig([
   {
     ignores: [
@@ -104,6 +109,33 @@ export default defineConfig([
       'no-restricted-imports': [
         'error',
         { patterns: [FRONTEND_CONTEXT_VIA_ALIAS] },
+      ],
+    },
+  },
+  {
+    files: ['src/frontend/components/**/*.{ts,tsx}'],
+    ignores: [
+      '**/*.spec.{ts,tsx}',
+      '**/*.stories.{ts,tsx}',
+      '**/widgetDemo.ts',
+      'src/frontend/components/Settings/**',
+      'src/frontend/components/OverlayContainer/**',
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: `Identifier[name=${DEMO_BRANCH_NAMES}]`,
+          message: DEMO_BRANCH_MESSAGE,
+        },
+        {
+          selector: `Literal[value=${DEMO_BRANCH_NAMES}]`,
+          message: DEMO_BRANCH_MESSAGE,
+        },
+        {
+          selector: 'ImportDeclaration[source.value=/steppedDemoFrame/]',
+          message: DEMO_BRANCH_MESSAGE,
+        },
       ],
     },
   },

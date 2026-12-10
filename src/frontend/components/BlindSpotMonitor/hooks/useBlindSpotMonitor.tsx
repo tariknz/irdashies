@@ -8,8 +8,9 @@ import {
 } from '@irdashies/context';
 import { useBlindSpotMonitorSettings } from './useBlindSpotMonitorSettings';
 import { CarLeftRight } from '@irdashies/types';
+import { demoable } from '@irdashies/frontend/widgetDemo/demoable';
 
-interface BlindSpotMonitorState {
+export interface BlindSpotMonitorState {
   isOnTrack: boolean;
   show: boolean;
   leftState: CarLeftRight;
@@ -48,7 +49,7 @@ const blindSpotTelemetryEqual = (
   previous[4] === next[4] &&
   shallow(previous[1], next[1]);
 
-export const useBlindSpotMonitor = (): BlindSpotMonitorState => {
+const useLiveBlindSpotMonitor = (): BlindSpotMonitorState => {
   const [
     carLeftRight,
     lapDistPcts,
@@ -284,3 +285,5 @@ export const useBlindSpotMonitor = (): BlindSpotMonitorState => {
 
   return result;
 };
+
+export const useBlindSpotMonitor = demoable(useLiveBlindSpotMonitor);

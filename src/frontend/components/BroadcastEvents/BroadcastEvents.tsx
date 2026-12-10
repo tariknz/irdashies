@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import {
   FlagCheckeredIcon,
   FlagIcon,
@@ -8,12 +8,8 @@ import {
   WrenchIcon,
   type Icon,
 } from '@phosphor-icons/react';
-import {
-  trackStateSelectors,
-  useDashboard,
-  useSessionVisibility,
-  useTrackStateSelector,
-} from '@irdashies/context';
+import { trackStateSelectors, useTrackStateSelector } from '@irdashies/context';
+import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
 import { useDriverStandings } from '@irdashies/domain/standings/useDriverStandings';
 import type { Standings } from '@irdashies/domain';
 import { getTailwindStyle } from '@irdashies/utils/colors';
@@ -26,9 +22,9 @@ import { CarManufacturer } from '../shared/CarManufacturer/CarManufacturer';
 import { BroadcastEnter } from '../shared/Broadcast/BroadcastEnter';
 import { useBroadcastConfig } from '@irdashies/domain/broadcast/useBroadcastConfig';
 import { useBroadcastExcludedCarIdxs } from '@irdashies/domain/broadcast/useBroadcastExcludedCarIdxs';
+import { useEventQueue } from './hooks/useEventQueue';
 import {
   carEvents,
-  demoEvent,
   emptyCarTracker,
   withClassBestOf,
   eventFromIncident,
@@ -37,8 +33,6 @@ import {
   type EventKind,
 } from './eventDetection';
 
-/** Events waiting beyond this are dropped; a pile-up shows its first cars. */
-const MAX_QUEUE = 4;
 /** A flag that follows an incident this soon is shown with that car. */
 const FLAG_LINK_MS = 15_000;
 
@@ -115,33 +109,6 @@ const KIND_STYLE: Record<EventKind, KindStyle> = {
   },
 };
 
-/** Shows queued events one at a time, each for `showSeconds`. */
-const useEventQueue = (showSeconds: number) => {
-  const [queue, setQueue] = useState<BroadcastEvent[]>([]);
-  const push = useCallback(
-    (event: BroadcastEvent) =>
-      setQueue((q) =>
-        q.some((e) => e.id === event.id) ? q : [...q, event].slice(0, MAX_QUEUE)
-      ),
-    []
-  );
-  const drop = useCallback(
-    (unwanted: (event: BroadcastEvent) => boolean) =>
-      setQueue((q) => (q.some(unwanted) ? q.filter((e) => !unwanted(e)) : q)),
-    []
-  );
-  const current = queue[0];
-  useEffect(() => {
-    if (!current) return;
-    const id = setTimeout(
-      () => setQueue((q) => q.slice(1)),
-      showSeconds * 1000
-    );
-    return () => clearTimeout(id);
-  }, [current, showSeconds]);
-  return { current, push, drop };
-};
-
 const isExcludedEvent = (
   event: BroadcastEvent,
   excludedCarIdxs: ReadonlySet<number>
@@ -199,9 +166,8 @@ const DriverCard = ({
 };
 
 export const BroadcastEvents = () => {
-  const { isDemoMode } = useDashboard();
   const settings = useBroadcastConfig('broadcastevents');
-  const isSessionVisible = useSessionVisibility(settings?.sessionVisibility);
+  const visible = useWidgetVisibility(settings?.sessionVisibility);
   const excludedCarIdxs = useBroadcastExcludedCarIdxs();
   const groups = useDriverStandings(undefined, {
     showAll: true,
@@ -288,27 +254,7 @@ export const BroadcastEvents = () => {
     push({ ...linked, kind, id });
   }, [sessionFlags, kinds, push, byCarIdx, excludedCarIdxs]);
 
-  // Demo telemetry never crashes or flags, so make events up on real cars.
-  const carIdxs = useRef<number[]>([]);
-  useEffect(() => {
-    carIdxs.current = [...byCarIdx.keys()];
-  }, [byCarIdx]);
-  useEffect(() => {
-    if (!isDemoMode) return;
-    let n = 0;
-    const fire = () => {
-      const event = demoEvent(n++, carIdxs.current, kinds);
-      if (event) push(event);
-    };
-    const first = setTimeout(fire, 1000);
-    const next = setInterval(fire, (showSeconds + 1) * 1000);
-    return () => {
-      clearTimeout(first);
-      clearInterval(next);
-    };
-  }, [isDemoMode, kinds, push, showSeconds]);
-
-  if ((!isDemoMode && !isSessionVisible) || !current) return null;
+  if (!visible || !current) return null;
   if (isExcludedEvent(current, excludedCarIdxs)) return null;
 
   return (

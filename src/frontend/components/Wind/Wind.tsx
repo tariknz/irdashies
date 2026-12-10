@@ -1,23 +1,23 @@
 import { memo } from 'react';
 import {
-  useDashboard,
-  useSessionVisibility,
   sessionBarSelectors,
   trackStateSelectors,
   useSessionBarSelector,
   useTrackStateSelector,
   useThrottledWeather,
 } from '@irdashies/context';
+import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
 import { useWindSettings } from './hooks/useWindSettings';
 import { WindDirection } from './WindDirection/WindDirection';
-import { useWindDemoData } from '../../domain/weather/useWindDemoData';
 
 export const Wind = memo(() => {
-  const { isDemoMode } = useDashboard();
   const settings = useWindSettings();
   const displayUnits = useSessionBarSelector(sessionBarSelectors.displayUnits);
   const isOnTrack = useTrackStateSelector(trackStateSelectors.isOnTrack);
-  const isSessionVisible = useSessionVisibility(settings?.sessionVisibility);
+  const visible = useWidgetVisibility(
+    settings?.sessionVisibility,
+    !settings?.showOnlyWhenOnTrack || !!isOnTrack
+  );
 
   const unitSetting = settings?.units ?? 'auto';
   const isMetric =
@@ -28,7 +28,6 @@ export const Wind = memo(() => {
   const weather = useThrottledWeather();
   const relativeWindDirection =
     (weather.windDirection ?? 0) - (weather.windYaw ?? 0);
-  const demoWind = useWindDemoData(isDemoMode, isMetric);
 
   const containerClassName =
     'w-full h-full rounded-sm p-2 bg-slate-800/(--bg-opacity)';
@@ -36,23 +35,7 @@ export const Wind = memo(() => {
     ['--bg-opacity' as string]: `${settings?.background?.opacity ?? 80}%`,
   };
 
-  if (demoWind) {
-    return (
-      <div className={containerClassName} style={containerStyle}>
-        <WindDirection
-          speedMs={demoWind.speedMs}
-          direction={demoWind.direction}
-          metric={isMetric}
-        />
-      </div>
-    );
-  }
-
-  if (settings?.showOnlyWhenOnTrack && !isOnTrack) {
-    return null;
-  }
-
-  if (!isSessionVisible) return <></>;
+  if (!visible) return null;
 
   return (
     <div className={containerClassName} style={containerStyle}>

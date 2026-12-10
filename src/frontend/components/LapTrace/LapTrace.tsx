@@ -1,4 +1,5 @@
-import { useEffect, useMemo, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
+import { TrophyIcon } from '@phosphor-icons/react';
 import type { LapTraceConfig } from '@irdashies/types';
 import {
   DEFAULT_AUDIO_OUTPUT_DEVICE_ID,
@@ -7,23 +8,21 @@ import {
 } from '@irdashies/types';
 import {
   trackStateSelectors,
-  useDashboard,
   useDrivingState,
   useLapTraceInvalidReason,
   useLapTraceRecordingPercent,
   useLapTraceStore,
-  useSessionVisibility,
   useTrackStateSelector,
 } from '@irdashies/context';
+import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
 import { formatTime } from '@irdashies/utils/time';
 import { resolveSpeedUnit, speedFromMs } from '@irdashies/utils/units';
-import { hydrateLapTrace } from '@irdashies/utils/lapTrace/hydrateLapTrace';
-import { makeSyntheticLapTrace } from './fixtures/syntheticLap';
 import {
   BRAKE_CUE_MIN_PEAK_DEFAULT,
   selectBrakeCuePoints,
 } from '../../domain/lapTrace/brakeCuePoints';
 import { LapTracePlot } from './LapTracePlot';
+import { useReferenceLap } from './hooks/useReferenceLap';
 import { BrakeCue } from './components/BrakeCue';
 import { isBrakeCueHorizontal } from './components/BrakeCueBars';
 import { LapTraceLayout } from './components/LapTraceLayout';
@@ -75,6 +74,40 @@ const RecordingProgress = () => {
   );
 };
 
+const SessionBestNoticeBanner = () => {
+  const notice = useLapTraceStore((s) => s.sessionBestNotice);
+  if (!notice) return null;
+  return (
+    <span
+      className="ml-auto flex min-w-0 items-center gap-1 text-[10px] text-emerald-300"
+      title={`New best lap captured by ${notice.driverName}`}
+    >
+      <TrophyIcon size={10} weight="fill" className="flex-none" />
+      <span className="truncate">
+        New best lap captured by {notice.driverName}
+      </span>
+    </span>
+  );
+};
+
+const PendingSessionBest = () => {
+  const lapTimeSec = useLapTraceStore((s) =>
+    s.pendingReference?.source.kind === 'session'
+      ? s.pendingReference.lapTimeSec
+      : null
+  );
+  if (lapTimeSec === null || !(lapTimeSec > 0)) return null;
+  const text = `New session best: ${formatTime(lapTimeSec)} (waiting for next lap)`;
+  return (
+    <span
+      className="min-w-0 truncate text-[10px] text-sky-300 tabular-nums"
+      title={text}
+    >
+      {text}
+    </span>
+  );
+};
+
 /**
  * Plots a saved reference lap's inputs against position on track, in a window
  * that slides with the car. The reference is drawn pastel, as a washed-out
@@ -84,7 +117,6 @@ const RecordingProgress = () => {
 export const LapTrace = (props: LapTraceProps) => {
   const settings = useLapTraceSettings();
   const config = { ...settings, ...props };
-  const { isDemoMode } = useDashboard();
 
   // Which elements show, and where, comes from the layout tree. Configs saved
   // before the layout editor got theirs from the dashboard-load migration.
@@ -102,36 +134,17 @@ export const LapTrace = (props: LapTraceProps) => {
   const barSide = lapTraceElementSide(tree, 'brakeCue') ?? 'right';
 
   const { isDriving } = useDrivingState();
-  const isSessionVisible = useSessionVisibility(config.sessionVisibility);
+  const isSessionVisible = useWidgetVisibility(config.sessionVisibility);
+  const visible = useWidgetVisibility(
+    config.sessionVisibility,
+    !config.showOnlyWhenOnTrack || isDriving
+  );
 
-  const referenceLap = useLapTraceStore((s) => s.referenceLap);
-
-  // Demo has no stored best. The recorder's initialize() clears referenceLap,
-  // so re-seed whenever demo is on and the reference is missing.
-  useEffect(() => {
-    if (!isDemoMode) return;
-    const seed = () => {
-      const state = useLapTraceStore.getState();
-      if (state.referenceLap) return;
-      const trackLengthM = state.trackLengthM > 0 ? state.trackLengthM : 5220;
-      const record = makeSyntheticLapTrace({
-        trackLengthM,
-        trackId: state.trackId ?? 465,
-        carPath: state.carPath || 'bmwm4gt4',
-      });
-      useLapTraceStore.setState({
-        trackId: record.trackId,
-        trackConfigName: record.trackConfigName,
-        carPath: record.carPath,
-        trackLengthM: record.trackLengthM,
-        referenceLap: hydrateLapTrace(record),
-        referenceError: null,
-      });
-    };
-    seed();
-    const timer = setInterval(seed, 400);
-    return () => clearInterval(timer);
-  }, [isDemoMode]);
+  const referenceLap = useReferenceLap();
+  const referenceLabel =
+    referenceLap?.source.kind === 'session' && referenceLap.source.driver
+      ? `${referenceLap.source.label} · ${referenceLap.source.driver}`
+      : referenceLap?.source.label;
 
   const referenceError = useLapTraceStore((s) => s.referenceError);
   const trackLengthM = useLapTraceStore((s) => s.trackLengthM);
@@ -258,8 +271,7 @@ export const LapTrace = (props: LapTraceProps) => {
     }
   };
 
-  if (!isSessionVisible) return null;
-  if (config.showOnlyWhenOnTrack && !isDriving) return null;
+  if (!visible) return null;
 
   return (
     <div
@@ -277,15 +289,17 @@ export const LapTrace = (props: LapTraceProps) => {
             width so lap time stays readable. */}
         <span
           className="text-slate-400 uppercase tracking-wide max-w-[65%] truncate text-[9px]"
-          title={referenceLap?.source.label ?? undefined}
+          title={referenceLabel ?? undefined}
         >
-          {referenceLap?.source.label ?? 'Lap Trace'}
+          {referenceLabel ?? 'Lap Trace'}
         </span>
         {referenceLap && referenceLap.lapTimeSec > 0 && (
           <span className="text-amber-300 font-semibold tabular-nums">
             {formatTime(referenceLap.lapTimeSec)}
           </span>
         )}
+        <PendingSessionBest />
+        <SessionBestNoticeBanner />
       </div>
 
       {referenceLap ? (

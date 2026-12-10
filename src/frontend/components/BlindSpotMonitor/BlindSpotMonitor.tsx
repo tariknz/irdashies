@@ -2,9 +2,8 @@ import { useBlindSpotMonitor } from './hooks/useBlindSpotMonitor';
 import { useBlindSpotMonitorSettings } from './hooks/useBlindSpotMonitorSettings';
 import { BlindSpotMonitorIndicator } from './components/BlindSpotMonitorIndicator';
 import { BlindSpotMonitorSimpleIndicator } from './components/BlindSpotMonitorSimpleIndicator';
-import { useDashboard, useSessionVisibility } from '@irdashies/context';
+import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
 import { CarLeftRight } from '@irdashies/types';
-import { useDemoFrame } from '@irdashies/utils/useDemoFrame';
 
 export interface BlindSpotMonitorDisplayProps {
   show: boolean;
@@ -120,71 +119,24 @@ export const BlindSpotMonitorDisplay = ({
   );
 };
 
-/**
- * Percent is −1..1 (behind → ahead), matching useBlindSpotMonitor / stories.
- * Sweep cars past on alternating sides, with a brief 2-wide flash.
- */
-export const getDemoBlindSpotState = (elapsedSec = 0) => {
-  const cycle = 8;
-  const t = elapsedSec % cycle;
-  // −1 → +1 over the first 6s, then clear for 2s
-  const sweep = t < 6 ? -1 + (t / 6) * 2 : 0;
-  const phase = Math.floor(elapsedSec / cycle) % 4;
-
-  let leftState = CarLeftRight.Off;
-  let rightState = CarLeftRight.Off;
-  let leftPercent = 0;
-  let rightPercent = 0;
-
-  if (t < 6) {
-    if (phase === 0) {
-      leftState = CarLeftRight.CarLeft;
-      leftPercent = sweep;
-    } else if (phase === 1) {
-      rightState = CarLeftRight.CarRight;
-      rightPercent = sweep;
-    } else if (phase === 2) {
-      leftState = CarLeftRight.CarLeft;
-      rightState = CarLeftRight.CarRight;
-      leftPercent = sweep;
-      rightPercent = -sweep;
-    } else {
-      leftState = CarLeftRight.Cars2Left;
-      leftPercent = sweep;
-    }
-  }
-
-  return {
-    show: true,
-    leftState,
-    rightState,
-    leftPercent,
-    rightPercent,
-    disableTransition: t < 0.05 || (t >= 6 && t < 6.05),
-  };
-};
-
 export const BlindSpotMonitor = () => {
   const state = useBlindSpotMonitor();
   const settings = useBlindSpotMonitorSettings();
-  const { isDemoMode } = useDashboard();
+  const visible = useWidgetVisibility(
+    settings?.sessionVisibility,
+    !settings?.showOnlyWhenOnTrack || state.isOnTrack
+  );
 
-  const sessionVisible = useSessionVisibility(settings?.sessionVisibility);
-  const demoState = useDemoFrame(isDemoMode, getDemoBlindSpotState);
-  const activeState = isDemoMode && demoState ? demoState : state;
-
-  if (!isDemoMode && !sessionVisible) return <></>;
-  if (!isDemoMode && settings?.showOnlyWhenOnTrack && !state.isOnTrack)
-    return <></>;
+  if (!visible) return <></>;
 
   return (
     <BlindSpotMonitorDisplay
-      show={activeState.show}
-      leftState={activeState.leftState}
-      rightState={activeState.rightState}
-      leftPercent={activeState.leftPercent}
-      rightPercent={activeState.rightPercent}
-      disableTransition={activeState.disableTransition}
+      show={state.show}
+      leftState={state.leftState}
+      rightState={state.rightState}
+      leftPercent={state.leftPercent}
+      rightPercent={state.rightPercent}
+      disableTransition={state.disableTransition}
       bgOpacity={settings?.background?.opacity}
       width={settings?.width}
       borderSize={settings?.borderSize}

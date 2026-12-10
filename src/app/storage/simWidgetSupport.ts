@@ -18,10 +18,21 @@ const FILENAME = 'simWidgetSupport.json';
 
 const filePath = () => path.join(app.getPath('userData'), FILENAME);
 
+const errorCode = (error: unknown): string =>
+  (error as NodeJS.ErrnoException)?.code ?? 'UNKNOWN';
+
+const modifiedAt = async (target: string): Promise<string | undefined> => {
+  try {
+    return (await fs.stat(target)).mtime.toISOString();
+  } catch {
+    return undefined;
+  }
+};
+
 let cached: SimWidgetSupportConfig | undefined;
 let loading: Promise<SimWidgetSupportConfig> | undefined;
 
-/** Reads the file, seeding it with the defaults when it is not there yet. */
+/** Reads the file, seeding it with the defaults when it is missing or empty. */
 const readConfig = async (): Promise<SimWidgetSupportConfig> => {
   let target: string;
   try {
@@ -37,8 +48,47 @@ const readConfig = async (): Promise<SimWidgetSupportConfig> => {
     return { ...DEFAULT_SIM_WIDGET_SUPPORT };
   }
 
+  let text: string;
   try {
-    const raw: unknown = JSON.parse(await fs.readFile(target, 'utf8'));
+    text = await fs.readFile(target, 'utf8');
+  } catch (error) {
+    const code = errorCode(error);
+    if (code === 'ENOENT') return seed(target);
+    logger.error(
+      `[simWidgetSupport] Failed to read ${FILENAME}; using the defaults`,
+      { code, syscall: (error as NodeJS.ErrnoException)?.syscall }
+    );
+    return { ...DEFAULT_SIM_WIDGET_SUPPORT };
+  }
+
+  if (text.trim() === '') {
+    logger.warn(
+      `[simWidgetSupport] ${FILENAME} is empty, likely from an interrupted write; replacing it with this build's defaults`,
+      { bytes: text.length }
+    );
+    return seed(target);
+  }
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch (error) {
+    // A malformed file must not take the app down; fall back to the defaults
+    // and say so, because the user's edit is silently not in effect.
+    logger.error(
+      `[simWidgetSupport] Failed to parse ${FILENAME}; using the defaults`,
+      {
+        reason: (error as Error)?.message,
+        bytes: text.length,
+        startsWithBrace: text.trimStart().startsWith('{'),
+        endsWithBrace: text.trimEnd().endsWith('}'),
+        modified: await modifiedAt(target),
+      }
+    );
+    return { ...DEFAULT_SIM_WIDGET_SUPPORT };
+  }
+
+  try {
     // A file written by an older build describes which widgets worked then.
     // Honouring it would mean a shipped correction never reaching anyone who
     // had already run the app, which is how the LMU list sat empty while
@@ -71,15 +121,12 @@ const readConfig = async (): Promise<SimWidgetSupportConfig> => {
     }
     return config;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code !== 'ENOENT') {
-      // A malformed file must not take the app down; fall back to the defaults
-      // and say so, because the user's edit is silently not in effect.
-      logger.error(`[simWidgetSupport] Failed to read ${FILENAME}`, error);
-      return { ...DEFAULT_SIM_WIDGET_SUPPORT };
-    }
+    logger.error(
+      `[simWidgetSupport] Failed to apply ${FILENAME}; using the defaults`,
+      error
+    );
+    return { ...DEFAULT_SIM_WIDGET_SUPPORT };
   }
-
-  return seed(target);
 };
 
 /**
@@ -94,18 +141,24 @@ const readConfig = async (): Promise<SimWidgetSupportConfig> => {
  */
 const seed = async (target: string): Promise<SimWidgetSupportConfig> => {
   const seeded = { ...DEFAULT_SIM_WIDGET_SUPPORT };
+  const temp = `${target}.${process.pid}.tmp`;
   try {
     await fs.writeFile(
-      target,
+      temp,
       JSON.stringify(
         { version: SIM_WIDGET_SUPPORT_VERSION, ...seeded },
         null,
         2
       )
     );
+    await fs.rename(temp, target);
     logger.info(`[simWidgetSupport] Wrote ${FILENAME} with defaults`);
   } catch (error) {
-    logger.error(`[simWidgetSupport] Failed to write ${FILENAME}`, error);
+    logger.error(`[simWidgetSupport] Failed to write ${FILENAME}`, {
+      code: errorCode(error),
+      syscall: (error as NodeJS.ErrnoException)?.syscall,
+    });
+    await fs.unlink(temp).catch(() => undefined);
   }
   return seeded;
 };

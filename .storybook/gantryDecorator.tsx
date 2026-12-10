@@ -22,7 +22,7 @@ import {
   type Session,
   type SessionRetention,
 } from '@irdashies/types';
-import { generateMockDataFromPath } from '../src/app/bridge/iracingSdk/mock-data/generateMockData';
+import { generateMockDataFromPath } from '../src/app/demo/generateMockData';
 import { createMockBridgeWithConfig } from './telemetryDecorator';
 import { standingsStorySnapshot } from './standingsSnapshot';
 import { trackStateStorySnapshot } from './trackStateSnapshot';

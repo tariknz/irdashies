@@ -1,10 +1,10 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { WithWidgetDemo } from '@irdashies/frontend/widgetDemo/demoable';
 import { HeartRate } from './HeartRate';
 import { HeartRateEmbed } from './components/HeartRateEmbed';
+import heartRateDemo from './widgetDemo';
 
-const mode = vi.hoisted(() => ({ isDemoMode: true }));
-vi.mock('@irdashies/context', () => ({ useDashboard: () => mode }));
 vi.mock('./hooks/useHeartRateSettings', () => ({
   useHeartRateSettings: () => ({
     enabled: true,
@@ -17,19 +17,24 @@ vi.mock('./components/HeartRateEmbed', () => ({
 
 afterEach(() => vi.useRealTimers());
 
-describe('Heart Rate demo', () => {
-  it('never loads a configured external embed in demo mode and restores it when live', () => {
+describe('Heart Rate', () => {
+  it('never loads a configured external embed with demo data', () => {
     vi.useFakeTimers();
-    mode.isDemoMode = true;
-    const { rerender, unmount } = render(<HeartRate />);
+    const { unmount } = render(
+      <WithWidgetDemo demo={heartRateDemo}>
+        <HeartRate />
+      </WithWidgetDemo>
+    );
     expect(screen.getByText('126')).toBeInTheDocument();
     expect(HeartRateEmbed).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(1000));
     expect(screen.getByText('128')).toBeInTheDocument();
-    mode.isDemoMode = false;
-    rerender(<HeartRate />);
-    expect(screen.getByText('Live embed')).toBeInTheDocument();
-    expect(vi.getTimerCount()).toBe(0);
     unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('loads the configured embed live', () => {
+    render(<HeartRate />);
+    expect(screen.getByText('Live embed')).toBeInTheDocument();
   });
 });

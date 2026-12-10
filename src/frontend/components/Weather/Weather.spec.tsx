@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@irdashies/context', () => ({
-  useDashboard: () => ({ isDemoMode: false, currentDashboard: undefined }),
+  useDashboard: () => ({ currentDashboard: undefined }),
   sessionBarSelectors: { displayUnits: () => 1 },
   trackStateSelectors: { isOnTrack: () => true },
   useSessionBarSelector: () => undefined,

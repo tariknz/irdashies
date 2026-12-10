@@ -169,6 +169,10 @@ ComponentName/
 - `useMemo()` for expensive calculations
 - Custom equality comparators for Zustand array selectors
 
+### Demo Mode
+
+Widget components contain no demo code: no `isDemoMode`, no demo branches. Demo is a main-process data source that feeds the same hooks as a live sim, and ESLint enforces this. A widget that needs its own demo data wraps its data hook with `demoable` and adds a `widgetDemo.ts` next to it. A widget that hides itself in some conditions decides with `useWidgetVisibility`, which always shows it in demo. See [`docs/DEMO_DATA.md`](docs/DEMO_DATA.md).
+
 ### Widget Registration
 
 Widgets register themselves. `WIDGET_MAP` (`WidgetIndex.tsx`), the settings menu, `WIDGET_NAMES` and `defaultDashboard` are built from two files per widget:

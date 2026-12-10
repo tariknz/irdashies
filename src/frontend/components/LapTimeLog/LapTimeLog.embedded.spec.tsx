@@ -5,12 +5,10 @@ import type { LapTimeLogConfig } from '@irdashies/types';
 const useLapTimeLog = vi.fn();
 
 vi.mock('@irdashies/context', () => ({
-  useDashboard: () => ({ isDemoMode: false }),
   useDrivingState: () => ({ isDriving: true }),
   useFocusCarIdx: () => 0,
   useSessionVisibility: () => true,
   useGeneralSettings: () => undefined,
-  useDemoFrame: () => null,
 }));
 
 vi.mock('./hooks/useLapTimeLog', () => ({

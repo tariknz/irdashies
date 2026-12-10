@@ -12,6 +12,7 @@ import {
 import type { PitLaneBridge, Session } from '@irdashies/types';
 import type { OverlayManager } from '../overlayManager';
 import type { ChannelBus } from './channelBus';
+import { DEMO_PIT_LANE, DEMO_TRACK_ID } from '../demo/demoPitLane';
 
 const isTrackId = (value: unknown): value is string =>
   typeof value === 'string' && /^[1-9]\d{0,9}$/.test(value);
@@ -33,14 +34,19 @@ const isUpdate = (
           pct <= 1))
   );
 
+export type MainPitLaneBridge = PitLaneBridge & {
+  refreshCalibrations(): Promise<void>;
+};
+
 /** One instance is shared by IPC and browser clients, including reset revisions. */
 export const createPitLaneBridge = (
   overlayManager: Pick<
     OverlayManager,
     'getLatestSessionData' | 'getRunningState'
   >,
-  channelBus: ChannelBus
-): PitLaneBridge => {
+  channelBus: ChannelBus,
+  isDemoMode: () => boolean = () => false
+): MainPitLaneBridge => {
   const sourceId = randomUUID();
   const revisions = new Map<string, number>();
   const registerTrack = (trackId: string): void => {
@@ -59,6 +65,26 @@ export const createPitLaneBridge = (
     const next = pending.catch(() => undefined).then(operation);
     pending = next;
     return next;
+  };
+  const calibrationFor = async (trackId: string) =>
+    isDemoMode()
+      ? trackId === DEMO_TRACK_ID
+        ? { ...DEMO_PIT_LANE }
+        : null
+      : getPitLaneDataForTrack(trackId);
+  const publishReset = (
+    trackId: string,
+    data: Awaited<ReturnType<typeof calibrationFor>>
+  ) => {
+    registerTrack(trackId);
+    const revision = (revisions.get(trackId) ?? 0) + 1;
+    revisions.set(trackId, revision);
+    channelBus.publish('pit-lane.reset', {
+      trackId,
+      sourceId,
+      revision,
+      data,
+    });
   };
   const currentTrack = () => {
     if (!overlayManager.getRunningState()) return null;
@@ -83,7 +109,7 @@ export const createPitLaneBridge = (
           trackId,
           sourceId,
           revision: revisions.get(trackId) ?? 0,
-          data: await getPitLaneDataForTrack(trackId),
+          data: await calibrationFor(trackId),
         };
       });
     },
@@ -104,13 +130,14 @@ export const createPitLaneBridge = (
           revision !== (revisions.get(trackId) ?? 0)
         )
           return false;
+        if (isDemoMode()) return true;
         return updatePitLaneDataForTrack(trackId, data);
       });
     },
     async getCurrentTrackPitLaneInfo() {
       const track = currentTrack();
       if (!track) return null;
-      const data = await serialize(() => getPitLaneDataForTrack(track.trackId));
+      const data = await serialize(() => calibrationFor(track.trackId));
       return {
         ...track,
         hasCalibration: data?.pitEntryPct != null || data?.pitExitPct != null,
@@ -120,6 +147,10 @@ export const createPitLaneBridge = (
     async resetPitLaneData(trackId) {
       if (!isTrackId(trackId)) throw new TypeError('Invalid pit lane track ID');
       await serialize(async () => {
+        if (isDemoMode())
+          throw new Error(
+            'Turn off Demo Mode to reset a pit lane calibration.'
+          );
         if (isPitLaneDataEditing())
           throw new Error(
             'Reload the calibration file before resetting while editing.'
@@ -127,14 +158,7 @@ export const createPitLaneBridge = (
         if (currentTrack()?.trackId !== trackId)
           throw new Error('The current track changed. Refresh and try again.');
         await clearPitLaneDataForTrack(trackId);
-        const revision = (revisions.get(trackId) ?? 0) + 1;
-        revisions.set(trackId, revision);
-        channelBus.publish('pit-lane.reset', {
-          trackId,
-          sourceId,
-          revision,
-          data: null,
-        });
+        publishReset(trackId, null);
       });
     },
     async openPitLaneDataFile() {
@@ -170,15 +194,20 @@ export const createPitLaneBridge = (
               changes.set(trackId, await getPitLaneDataForTrack(trackId));
           }
         for (const [trackId, data] of changes) {
-          registerTrack(trackId);
-          const revision = (revisions.get(trackId) ?? 0) + 1;
-          revisions.set(trackId, revision);
-          channelBus.publish('pit-lane.reset', {
+          publishReset(
             trackId,
-            sourceId,
-            revision,
-            data,
-          });
+            isDemoMode() ? await calibrationFor(trackId) : data
+          );
+        }
+      });
+    },
+    async refreshCalibrations() {
+      for (const [trackId, revision] of revisions) {
+        revisions.set(trackId, revision + 1);
+      }
+      await serialize(async () => {
+        for (const trackId of [...revisions.keys()]) {
+          publishReset(trackId, await calibrationFor(trackId));
         }
       });
     },
@@ -187,9 +216,10 @@ export const createPitLaneBridge = (
 
 export const setupPitLaneBridge = (
   overlayManager: Parameters<typeof createPitLaneBridge>[0],
-  channelBus: ChannelBus
-): PitLaneBridge => {
-  const bridge = createPitLaneBridge(overlayManager, channelBus);
+  channelBus: ChannelBus,
+  isDemoMode?: () => boolean
+): MainPitLaneBridge => {
+  const bridge = createPitLaneBridge(overlayManager, channelBus, isDemoMode);
   ipcMain.handle('pitLane:getData', (_, trackId) =>
     bridge.getPitLaneData(trackId)
   );

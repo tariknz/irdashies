@@ -5,12 +5,7 @@ import {
   resolveSessionFilter,
   type IncidentSessionFilter,
 } from '@irdashies/types';
-import {
-  useDashboard,
-  useRaceControlStore,
-  useFilteredIncidents,
-  useTrackStateSelector,
-} from '@irdashies/context';
+import { useRaceControlStore, useTrackStateSelector } from '@irdashies/context';
 import {
   buildDriverFilterOptions,
   buildIncidentFeedRows,
@@ -18,13 +13,12 @@ import {
   type IncidentSessionInfo,
 } from '@irdashies/domain';
 import type { TrackStateSnapshot } from '@irdashies/types';
-import { useDemoFrame } from '@irdashies/utils/useDemoFrame';
 import { IncidentRow } from './IncidentRow';
 import { SessionSeparatorRow } from './SessionSeparatorRow';
 import { GantryPanel } from '../GantryPanel/GantryPanel';
 import { Tooltip } from '../Tooltip/Tooltip';
 import { useGantrySessionData } from '../../hooks/useGantrySessionData';
-import { getDemoIncidents } from './incidentsDemo';
+import { useIncidentFeed } from './useIncidentFeed';
 
 const SETTINGS_HINT =
   'Thresholds live in Settings > Gantry > Incident Detection.';
@@ -36,8 +30,6 @@ const NO_SESSIONS: readonly IncidentSessionInfo[] = [];
 
 const selectIsReplayPlaying = (snapshot: TrackStateSnapshot) =>
   snapshot.isReplayPlaying;
-
-const selectSessionNum = (snapshot: TrackStateSnapshot) => snapshot.sessionNum;
 
 const parseSessionFilter = (value: string): IncidentSessionFilter =>
   value === 'all' || value === 'current' ? value : Number(value);
@@ -89,22 +81,15 @@ const CHIP_ORDER: IncidentType[] = [
 ];
 
 export const GantryIncidents = memo(() => {
-  const { isDemoMode } = useDashboard();
   const activeTypeFilters = useRaceControlStore((s) => s.activeTypeFilters);
   const toggleTypeFilter = useRaceControlStore((s) => s.toggleTypeFilter);
   const driverFilter = useRaceControlStore((s) => s.driverFilter);
   const setDriverFilter = useRaceControlStore((s) => s.setDriverFilter);
   const sessionFilter = useRaceControlStore((s) => s.sessionFilter);
   const setSessionFilter = useRaceControlStore((s) => s.setSessionFilter);
-  const liveAllIncidents = useRaceControlStore((s) => s.incidents);
   const isReplayPlaying = Boolean(useTrackStateSelector(selectIsReplayPlaying));
-  const currentSessionNum = useTrackStateSelector(selectSessionNum) ?? null;
   const sessions = useGantrySessionData().sessions ?? NO_SESSIONS;
-  const liveIncidents = useFilteredIncidents(currentSessionNum);
-  const demoIncidents = useDemoFrame(isDemoMode, getDemoIncidents);
-  const allIncidents =
-    isDemoMode && demoIncidents ? demoIncidents : liveAllIncidents;
-  const incidents = isDemoMode && demoIncidents ? demoIncidents : liveIncidents;
+  const { allIncidents, currentSessionNum, incidents } = useIncidentFeed();
 
   const selectedSessionNum = resolveSessionFilter(
     sessionFilter,

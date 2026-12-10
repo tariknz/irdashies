@@ -1,4 +1,4 @@
-import { Profiler } from 'react';
+import { Profiler, type ReactNode } from 'react';
 import { act, render, screen, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type {
@@ -13,18 +13,27 @@ import { hydrateLapTrace } from '@irdashies/utils/lapTrace/hydrateLapTrace';
 import { lapTraceTreeFromLegacy } from '@irdashies/types';
 import { LapTrace } from './LapTrace';
 import { makeSyntheticLapTrace } from './fixtures/syntheticLap';
+import {
+  demoValuesOf,
+  WidgetDemoValuesProvider,
+} from '@irdashies/frontend/widgetDemo/demoable';
+import lapTraceDemo from './widgetDemo';
 
 vi.mock('@irdashies/utils/logger', () => ({
   default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
-vi.mock('@irdashies/context', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@irdashies/context')>();
-  return {
-    ...actual,
-    useDashboard: () => ({ isDemoMode: false }),
-  };
-});
+const DemoHost = ({
+  demo,
+  children,
+}: {
+  demo: boolean;
+  children: ReactNode;
+}) => (
+  <WidgetDemoValuesProvider values={demo ? demoValuesOf(lapTraceDemo) : null}>
+    {children}
+  </WidgetDemoValuesProvider>
+);
 
 // The widget reads its config from the dashboard context; these tests drive it
 // through props instead, which take precedence over the stored settings.
@@ -154,6 +163,75 @@ describe('LapTrace', () => {
     useSessionStore.getState().resetSession();
   });
 
+  it('clears the demo reference lap when Demo Mode ends', () => {
+    const { rerender } = render(
+      <DemoHost demo>
+        <LapTrace {...baseProps} />
+      </DemoHost>
+    );
+    expect(useLapTraceStore.getState().referenceLap).not.toBeNull();
+
+    rerender(
+      <DemoHost demo={false}>
+        <LapTrace {...baseProps} />
+      </DemoHost>
+    );
+
+    expect(useLapTraceStore.getState().referenceLap).toBeNull();
+  });
+
+  it('leaves the recorder track identity untouched by the demo lap', () => {
+    useLapTraceStore.setState({
+      trackId: 12,
+      trackConfigName: 'Grand Prix',
+      carPath: 'porsche992cup',
+      trackLengthM: 0,
+    });
+    const { rerender } = render(
+      <DemoHost demo>
+        <LapTrace {...baseProps} />
+      </DemoHost>
+    );
+    expect(useLapTraceStore.getState()).toMatchObject({
+      trackId: 12,
+      trackConfigName: 'Grand Prix',
+      carPath: 'porsche992cup',
+    });
+
+    rerender(
+      <DemoHost demo={false}>
+        <LapTrace {...baseProps} />
+      </DemoHost>
+    );
+
+    expect(useLapTraceStore.getState()).toMatchObject({
+      trackId: 12,
+      trackConfigName: 'Grand Prix',
+      carPath: 'porsche992cup',
+      trackLengthM: 0,
+      referenceLap: null,
+      demoReference: null,
+    });
+  });
+
+  it('leaves a stored reference lap in place when Demo Mode ends', () => {
+    seedReference();
+    const stored = useLapTraceStore.getState().referenceLap;
+    const { rerender } = render(
+      <DemoHost demo>
+        <LapTrace {...baseProps} />
+      </DemoHost>
+    );
+
+    rerender(
+      <DemoHost demo={false}>
+        <LapTrace {...baseProps} />
+      </DemoHost>
+    );
+
+    expect(useLapTraceStore.getState().referenceLap).toBe(stored);
+  });
+
   it('renders the trace once a reference lap is loaded', () => {
     seedReference();
 
@@ -161,6 +239,74 @@ describe('LapTrace', () => {
 
     expect(container.querySelector('svg')).toBeTruthy();
     expect(screen.getByTestId('gear-labels')).toBeTruthy();
+  });
+
+  it('names the driver of a session best and announces a new one', () => {
+    const record = makeSyntheticLapTrace({ trackLengthM: TRACK_LENGTH_M });
+    useLapTraceStore.setState({
+      trackLengthM: record.trackLengthM,
+      referenceLap: hydrateLapTrace({
+        ...record,
+        source: {
+          kind: 'session',
+          label: 'Session Best',
+          importedAt: 0,
+          driver: 'Alice Martin',
+        },
+      }),
+      referenceError: null,
+      sessionBestNotice: {
+        driverName: 'Alice Martin',
+        lapTimeSec: record.lapTimeSec,
+        serial: 1,
+      },
+    });
+
+    render(<LapTrace {...baseProps} />);
+
+    expect(screen.getByText('Session Best · Alice Martin')).toBeTruthy();
+    expect(
+      screen.getByText('New best lap captured by Alice Martin')
+    ).toBeTruthy();
+
+    act(() => useLapTraceStore.setState({ sessionBestNotice: null }));
+    expect(screen.queryByText(/New best lap captured/)).toBeNull();
+  });
+
+  it('shows a waiting session best until it is applied', () => {
+    const record = makeSyntheticLapTrace({ trackLengthM: TRACK_LENGTH_M });
+    const session = (lapTimeSec: number) =>
+      hydrateLapTrace({
+        ...record,
+        lapTimeSec,
+        source: {
+          kind: 'session',
+          label: 'Session Best',
+          importedAt: 0,
+          driver: 'Alice Martin',
+        },
+      });
+    const pending = session(81.604);
+    useLapTraceStore.setState({
+      trackLengthM: record.trackLengthM,
+      referenceLap: session(83.722),
+      pendingReference: pending,
+      referenceError: null,
+    });
+
+    render(<LapTrace {...baseProps} />);
+
+    expect(
+      screen.getByText('New session best: 1:21.604 (waiting for next lap)')
+    ).toBeTruthy();
+
+    act(() =>
+      useLapTraceStore.setState({
+        referenceLap: pending,
+        pendingReference: null,
+      })
+    );
+    expect(screen.queryByText(/waiting for next lap/)).toBeNull();
   });
 
   it('prompts for a clean lap before a reference exists', () => {

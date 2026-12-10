@@ -23,6 +23,10 @@ import {
 } from '../../lmu/sessionSignature';
 import { createRosterGate } from '../../lmu/rosterSettle';
 import { createLmuSessionIdentity } from '../../lmu/sessionIdentity';
+import {
+  createLmuSessionLengthState,
+  resetLmuSessionLengthState,
+} from '../../lmu/sessionLength';
 import { createLmuDataFreeze } from '../../lmu/dataFreeze';
 import { describeLmuGameState, type LmuGameState } from '../../lmu/gameState';
 import {
@@ -425,6 +429,7 @@ export async function publishLmuSDKEvents(
   // below -- never on the grace-hold path, where re-anchoring mid-lap would
   // drop the estimate back a few centimetres and silently cost a sample.
   const lapDistanceState = createLmuLapDistanceState();
+  const sessionLengthState = createLmuSessionLengthState();
   // Per-car integrators, so opponents get a poll-rate lap position too rather
   // than the 5 Hz scoring steps everything downstream would differentiate.
   const opponentLapDistanceState = createLmuOpponentLapDistanceState();
@@ -581,6 +586,7 @@ export async function publishLmuSDKEvents(
           lastSessionSignature = null;
           resetLmuLapDistanceState(lapDistanceState);
           resetLmuOpponentLapDistanceState(opponentLapDistanceState);
+          resetLmuSessionLengthState(sessionLengthState);
           sectorBoundaries.reset(activeTrackName, activeLapDistM);
           rosterGate.reset();
           sessionIdentity.reset();
@@ -881,7 +887,8 @@ export async function publishLmuSDKEvents(
         sessionIdentity,
         frozen,
         penaltyChannels,
-        gameState
+        gameState,
+        sessionLengthState
       );
       lifecycle?._onTelemetry(telemetry);
       perfMetrics.markEnd('lifecycleTelemetry');

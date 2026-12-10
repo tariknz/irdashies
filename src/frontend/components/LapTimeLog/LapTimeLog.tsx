@@ -6,13 +6,11 @@ import React, { useMemo } from 'react';
 import {
   useFocusCarIdx,
   useDrivingState,
-  useSessionVisibility,
-  useDashboard,
-  useDemoFrame,
   useGeneralSettings,
 } from '@irdashies/context';
+import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
 import { useLapTimeLog } from './hooks/useLapTimeLog';
-import { getDemoLapTimeLogData, LapEntry } from './demoData';
+import type { LapEntry } from './demoData';
 import { TimerIcon, TargetIcon, XIcon } from '@phosphor-icons/react';
 import { LapTimeRow } from './components/LapTimeRow';
 import { LapHistoryChart } from './components/LapHistoryChart';
@@ -25,11 +23,9 @@ const FREEZE_TIME = 5;
 const EMBEDDED_HISTORY_LAPS = 20;
 
 export const LapTimeLog = ({ embedded = false }: { embedded?: boolean }) => {
-  const { isDemoMode } = useDashboard();
   const { isDriving } = useDrivingState();
   const playerIndex = useFocusCarIdx();
   const data = useLapTimeLog(embedded);
-  const demoData = useDemoFrame(isDemoMode, getDemoLapTimeLogData);
   const settings = useMemo(
     () =>
       embedded && data.settings
@@ -44,32 +40,13 @@ export const LapTimeLog = ({ embedded = false }: { embedded?: boolean }) => {
         : data.settings,
     [embedded, data.settings]
   );
-  const isSessionVisible = useSessionVisibility(settings?.sessionVisibility);
+  const visible = useWidgetVisibility(
+    settings?.sessionVisibility,
+    !settings?.showOnlyWhenOnTrack || isDriving
+  );
 
-  if (!settings || playerIndex === undefined || !isSessionVisible) {
+  if (!settings || playerIndex === undefined || !visible) {
     return null;
-  }
-
-  if (settings.showOnlyWhenOnTrack && !isDriving) {
-    return null;
-  }
-
-  if (isDemoMode && demoData) {
-    return (
-      <LapTimeLogDisplay
-        settings={settings}
-        current={demoData.current}
-        lastlap={demoData.lastlap}
-        bestlap={demoData.bestlap}
-        alltimelap={demoData.alltimelap}
-        reference={demoData.reference}
-        delta={demoData.delta}
-        overall={demoData.overall}
-        dirty={demoData.dirty}
-        history={demoData.history}
-        embedded={embedded}
-      />
-    );
   }
 
   return (

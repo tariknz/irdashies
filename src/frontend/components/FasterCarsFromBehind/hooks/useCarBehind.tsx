@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
 import { useDriverRelatives, useDriverStandings } from '@irdashies/domain';
 import { useFasterCarsSettings } from './useFasterCarsSettings';
+import { demoable } from '@irdashies/frontend/widgetDemo/demoable';
 
-export const useCarBehind = ({
+const useLiveCarBehind = ({
   distanceThreshold,
 }: {
   distanceThreshold?: number;
@@ -87,3 +88,5 @@ export const useCarBehind = ({
 
   return fasterCarsFromBehind;
 };
+
+export const useCarBehind = demoable(useLiveCarBehind);

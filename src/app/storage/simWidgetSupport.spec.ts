@@ -5,11 +5,12 @@ import {
 } from '@irdashies/types';
 
 const mockLoggerError = vi.hoisted(() => vi.fn());
+const mockLoggerWarn = vi.hoisted(() => vi.fn());
 
 vi.mock('../logger', () => ({
   default: {
     info: vi.fn(),
-    warn: vi.fn(),
+    warn: mockLoggerWarn,
     error: mockLoggerError,
     debug: vi.fn(),
   },
@@ -23,14 +24,23 @@ vi.mock('electron', () => ({
 
 const mockReadFile = vi.hoisted(() => vi.fn());
 const mockWriteFile = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+const mockRename = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+const mockUnlink = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+const mockStat = vi.hoisted(() => vi.fn());
 
 vi.mock('node:fs/promises', () => ({
   default: {
     readFile: mockReadFile,
     writeFile: mockWriteFile,
+    rename: mockRename,
+    unlink: mockUnlink,
+    stat: mockStat,
   },
   readFile: mockReadFile,
   writeFile: mockWriteFile,
+  rename: mockRename,
+  unlink: mockUnlink,
+  stat: mockStat,
 }));
 
 import {
@@ -46,6 +56,9 @@ describe('simWidgetSupport storage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockWriteFile.mockResolvedValue(undefined);
+    mockRename.mockResolvedValue(undefined);
+    mockUnlink.mockResolvedValue(undefined);
+    mockStat.mockResolvedValue({ mtime: new Date('2026-11-09T03:38:52Z') });
     resetSimWidgetSupportCache();
   });
 
@@ -80,11 +93,15 @@ describe('simWidgetSupport storage', () => {
     const loaded = await loadSimWidgetSupport();
 
     expect(loaded).toEqual(DEFAULT_SIM_WIDGET_SUPPORT);
-    const [target, contents] = mockWriteFile.mock.calls[0] as unknown as [
+    const [temp, contents] = mockWriteFile.mock.calls[0] as unknown as [
       string,
       string,
     ];
-    expect(target).toContain('simWidgetSupport.json');
+    expect(mockRename).toHaveBeenCalledWith(
+      temp,
+      expect.stringMatching(/simWidgetSupport\.json$/)
+    );
+    expect(temp).not.toMatch(/simWidgetSupport\.json$/);
     expect(JSON.parse(contents)).toEqual({
       version: SIM_WIDGET_SUPPORT_VERSION,
       ...DEFAULT_SIM_WIDGET_SUPPORT,
@@ -98,9 +115,64 @@ describe('simWidgetSupport storage', () => {
 
     expect(await loadSimWidgetSupport()).toEqual(DEFAULT_SIM_WIDGET_SUPPORT);
     // The user's edit is silently not in effect, so it has to be said.
-    expect(mockLoggerError).toHaveBeenCalled();
+    expect(mockLoggerError).toHaveBeenCalledWith(
+      expect.stringContaining('Failed to parse simWidgetSupport.json'),
+      expect.objectContaining({
+        reason: expect.any(String),
+        bytes: 10,
+        startsWithBrace: true,
+        endsWithBrace: false,
+        modified: '2026-11-09T03:38:52.000Z',
+      })
+    );
     // Nothing is overwritten: the file is theirs to repair.
     expect(mockWriteFile).not.toHaveBeenCalled();
+  });
+
+  it.each(['', '  \r\n'])(
+    'replaces an empty file with the defaults (%j)',
+    async (contents) => {
+      mockReadFile.mockResolvedValue(contents);
+
+      expect(await loadSimWidgetSupport()).toEqual(DEFAULT_SIM_WIDGET_SUPPORT);
+      expect(mockRename).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.stringMatching(/simWidgetSupport\.json$/)
+      );
+      expect(mockLoggerWarn).toHaveBeenCalledWith(
+        expect.stringContaining('is empty'),
+        { bytes: contents.length }
+      );
+      expect(mockLoggerError).not.toHaveBeenCalled();
+    }
+  );
+
+  it('reports the error code when the file cannot be read', async () => {
+    mockReadFile.mockRejectedValue(
+      Object.assign(new Error('EBUSY'), { code: 'EBUSY', syscall: 'open' })
+    );
+
+    expect(await loadSimWidgetSupport()).toEqual(DEFAULT_SIM_WIDGET_SUPPORT);
+    expect(mockLoggerError).toHaveBeenCalledWith(
+      expect.stringContaining('Failed to read simWidgetSupport.json'),
+      { code: 'EBUSY', syscall: 'open' }
+    );
+    expect(mockWriteFile).not.toHaveBeenCalled();
+  });
+
+  it('removes the temporary file when the rename fails', async () => {
+    mockReadFile.mockRejectedValue(notFound());
+    mockRename.mockRejectedValue(
+      Object.assign(new Error('EPERM'), { code: 'EPERM', syscall: 'rename' })
+    );
+
+    expect(await loadSimWidgetSupport()).toEqual(DEFAULT_SIM_WIDGET_SUPPORT);
+    const [temp] = mockWriteFile.mock.calls[0] as unknown as [string];
+    expect(mockUnlink).toHaveBeenCalledWith(temp);
+    expect(mockLoggerError).toHaveBeenCalledWith(
+      expect.stringContaining('Failed to write simWidgetSupport.json'),
+      { code: 'EPERM', syscall: 'rename' }
+    );
   });
 
   it('reads the file once however many callers ask at once', async () => {

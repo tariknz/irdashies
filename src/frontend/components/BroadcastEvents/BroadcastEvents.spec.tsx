@@ -7,8 +7,16 @@ import {
 } from '@irdashies/types';
 import type { Standings } from '@irdashies/domain';
 import { BroadcastEvents } from './BroadcastEvents';
+import type { ReactNode } from 'react';
+import { DemoModeContext } from '@irdashies/frontend/widgetDemo/demoable';
 
 const dashboard = vi.hoisted(() => ({ isDemoMode: true, visible: false }));
+
+const Host = ({ children }: { children: ReactNode }) => (
+  <DemoModeContext.Provider value={dashboard.isDemoMode}>
+    {children}
+  </DemoModeContext.Provider>
+);
 const excluded = vi.hoisted(() => ({
   idxs: new Set<number>() as ReadonlySet<number>,
   standingsOptions: [] as unknown[],
@@ -26,7 +34,6 @@ vi.mock('@irdashies/context', () => ({
   // Demo sessions are usually practice, which this widget hides by default.
   useSessionVisibility: () => dashboard.visible,
   useDashboard: () => ({
-    isDemoMode: dashboard.isDemoMode,
     currentDashboard: {
       widgets: [
         {
@@ -63,20 +70,41 @@ describe('BroadcastEvents', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it('shows made-up events on real cars in demo mode', () => {
+  it('makes no events up in demo mode', () => {
     dashboard.isDemoMode = true;
-    render(<BroadcastEvents />);
+    render(<BroadcastEvents />, { wrapper: Host });
+    act(() => vi.advanceTimersByTime(20_000));
     expect(screen.queryByText('Incident')).toBeNull();
+  });
 
-    act(() => vi.advanceTimersByTime(1000));
-
+  it('shows an incident the demo world raises', () => {
+    dashboard.isDemoMode = true;
+    let listener: ((incident: Incident) => void) | undefined;
+    window.channelBridge = {
+      subscribe: (_channel: string, cb: (incident: Incident) => void) => {
+        listener = cb;
+        return () => undefined;
+      },
+    } as unknown as typeof window.channelBridge;
+    render(<BroadcastEvents />, { wrapper: Host });
+    act(() =>
+      listener?.({
+        id: 'crash-4',
+        type: IncidentType.Crash,
+        carIdx: 4,
+        carNumber: '44',
+        driverName: 'Max Driver',
+        lapNum: 3,
+      } as unknown as Incident)
+    );
     expect(screen.getByText('Incident')).toBeTruthy();
     expect(screen.getByText('MAX DRIVER', { exact: false })).toBeTruthy();
+    window.channelBridge = undefined as unknown as typeof window.channelBridge;
   });
 
   it('stays empty outside demo mode until something happens', () => {
     dashboard.isDemoMode = false;
-    render(<BroadcastEvents />);
+    render(<BroadcastEvents />, { wrapper: Host });
     act(() => vi.advanceTimersByTime(20_000));
     expect(screen.queryByText('Incident')).toBeNull();
   });
@@ -117,7 +145,7 @@ describe('BroadcastEvents', () => {
 
     it('passes the excluded set to the standings', () => {
       excluded.idxs = new Set([7]);
-      render(<BroadcastEvents />);
+      render(<BroadcastEvents />, { wrapper: Host });
       expect(excluded.standingsOptions.at(-1)).toMatchObject({
         showAll: true,
         excludedCarIdxs: excluded.idxs,
@@ -126,14 +154,14 @@ describe('BroadcastEvents', () => {
 
     it('drops an incident on an excluded car', () => {
       excluded.idxs = new Set([4]);
-      render(<BroadcastEvents />);
+      render(<BroadcastEvents />, { wrapper: Host });
       act(() => listener?.(crash(4)));
       act(() => vi.advanceTimersByTime(1000));
       expect(screen.queryByText('Incident')).toBeNull();
     });
 
     it('drops a queued incident once its car is excluded', () => {
-      const { rerender } = render(<BroadcastEvents />);
+      const { rerender } = render(<BroadcastEvents />, { wrapper: Host });
       act(() => listener?.(crash(4)));
       expect(screen.getByText('Incident')).toBeTruthy();
 
@@ -164,7 +192,7 @@ describe('BroadcastEvents', () => {
         [4, 95],
         [7, 90],
       ]);
-      const { rerender } = render(<BroadcastEvents />);
+      const { rerender } = render(<BroadcastEvents />, { wrapper: Host });
 
       excluded.idxs = new Set([7]);
       excluded.standings = field([[4, 95]]);
@@ -177,7 +205,7 @@ describe('BroadcastEvents', () => {
 
     it('still shows an incident on a competitor', () => {
       excluded.idxs = new Set([9]);
-      render(<BroadcastEvents />);
+      render(<BroadcastEvents />, { wrapper: Host });
       act(() => listener?.(crash(4)));
       act(() => vi.advanceTimersByTime(1000));
       expect(screen.getByText('Incident')).toBeTruthy();
