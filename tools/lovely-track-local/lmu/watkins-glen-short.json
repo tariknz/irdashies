@@ -9,49 +9,49 @@
     {
       "name": "The 90",
       "direction": 1,
-      "start": 0.063,
+      "start": 0.053,
       "marker": 0.094,
       "end": 0.12
     },
     {
       "name": "Esses",
-      "start": 0.148,
+      "start": 0.146,
       "marker": 0.17,
-      "end": 0.28
+      "end": 0.278
     },
     {
       "name": "Inner Loop",
-      "start": 0.472,
+      "start": 0.457,
       "marker": 0.518,
-      "end": 0.543
+      "end": 0.528
     },
     {
       "name": "Outer Loop",
       "direction": 1,
-      "start": 0.545,
+      "start": 0.528,
       "marker": 0.579,
-      "end": 0.665
+      "end": 0.668
     },
     {
       "name": "Turn 10",
       "direction": 0,
       "start": 0.783,
       "marker": 0.825,
-      "end": 0.855
+      "end": 0.86
     },
     {
       "name": "Turn 11",
       "direction": 1,
-      "start": 0.879,
+      "start": 0.868,
       "marker": 0.891,
-      "end": 0.945
+      "end": 0.942
     }
   ],
   "straight": [
     {
       "name": "Back Straight",
-      "start": 0.28,
-      "end": 0.465
+      "start": 0.278,
+      "end": 0.457
     }
   ],
   "sector": [
