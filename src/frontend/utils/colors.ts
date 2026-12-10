@@ -79,12 +79,12 @@ const CLASS_COLOR_STYLES: Record<string, ColorStyleDefinition> = {
     canvasColor: '#763993',
     borderColor: 'border-[#763993]',
   },
-  '#989898': {
-    driverIcon: 'bg-[#989898]/30 border-[#989898]',
-    classHeader: 'bg-[#989898] border-[#989898]',
-    fill: 'fill-[#989898]',
-    canvasColor: '#989898',
-    borderColor: 'border-[#989898]',
+  '#6c6c6c': {
+    driverIcon: 'bg-[#6c6c6c]/30 border-[#6c6c6c]',
+    classHeader: 'bg-[#6c6c6c] border-[#6c6c6c]',
+    fill: 'fill-[#6c6c6c]',
+    canvasColor: '#6c6c6c',
+    borderColor: 'border-[#6c6c6c]',
   },
   '#00ff6a': {
     driverIcon: 'bg-[#00ff6a]/30 border-[#00ff6a]',
