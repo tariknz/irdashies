@@ -247,7 +247,8 @@ describe('the LMU circuits that used to be blank', () => {
     expect(at(0.555)).toBe('Outer Loop');
     expect(at(0.785)).toBe('Turn 10');
     expect(at(0.87)).toBe('Turn 11');
-    expect(at(0.92)).toBeUndefined();
+    expect(at(0.92)).toBe('Turn 11');
+    expect(at(0.935)).toBeUndefined();
     expect(at(0.6)).toBe('Outer Loop');
     expect(at(0.72)).toBeUndefined();
     expect(at(0.825)).toBe('Turn 10');
