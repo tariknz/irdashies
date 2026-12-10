@@ -1,0 +1,62 @@
+{
+  "name": "Watkins Glen Short",
+  "trackId": "watkins glen short",
+  "country": "US",
+  "length": 3933,
+  "pitentry": 0.935,
+  "pitexit": 0.059,
+  "turn": [
+    {
+      "name": "The 90",
+      "direction": 1,
+      "start": 0.063,
+      "marker": 0.094,
+      "end": 0.12
+    },
+    {
+      "name": "Esses",
+      "start": 0.148,
+      "marker": 0.17,
+      "end": 0.28
+    },
+    {
+      "name": "Inner Loop",
+      "start": 0.472,
+      "marker": 0.518,
+      "end": 0.543
+    },
+    {
+      "name": "Outer Loop",
+      "direction": 1,
+      "start": 0.545,
+      "marker": 0.579,
+      "end": 0.665
+    },
+    {
+      "name": "Turn 10",
+      "direction": 0,
+      "start": 0.783,
+      "marker": 0.825,
+      "end": 0.855
+    },
+    {
+      "name": "Turn 11",
+      "direction": 1,
+      "start": 0.879,
+      "marker": 0.891,
+      "end": 0.945
+    }
+  ],
+  "straight": [
+    {
+      "name": "Back Straight",
+      "start": 0.28,
+      "end": 0.465
+    }
+  ],
+  "sector": [
+    { "name": "1", "marker": 0.344 },
+    { "name": "2", "marker": 0.737 },
+    { "name": "3", "marker": 1 }
+  ]
+}
