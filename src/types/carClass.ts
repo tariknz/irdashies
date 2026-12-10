@@ -36,7 +36,7 @@ export const LMU_CLASS_COLOURS: Readonly<Record<string, number>> = {
   Hypercar: 0xff000a,
   LMP2: 0x0690ff,
   LMP3: 0x763993,
-  Innovative: 0xff8000,
+  Innovative: 0x989898,
   LMGT3: 0x00ff6a,
   LMGTE: 0xfff600,
 };
