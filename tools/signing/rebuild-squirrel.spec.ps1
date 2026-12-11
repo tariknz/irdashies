@@ -97,9 +97,11 @@ try {
     }
     Write-Output 'PASS: every native addon is checked for a signature.'
 
-    [System.IO.File]::WriteAllText((Join-Path $contents $LmuRecorderPath), 'fixture')
+    $recorderContents = Join-Path $workspace 'recorder-contents'
+    Copy-Item -LiteralPath $contents -Destination $recorderContents -Recurse
+    [System.IO.File]::WriteAllText((Join-Path $recorderContents $LmuRecorderPath), 'fixture')
     $shipped = $null
-    try { Get-SignedPackageFiles -ExtractDirectory $contents | Out-Null } catch { $shipped = $_.Exception.Message }
+    try { Get-SignedPackageFiles -ExtractDirectory $recorderContents | Out-Null } catch { $shipped = $_.Exception.Message }
     if ($shipped -notlike '*lmu_replay.exe*development tool*') {
         throw "A package with the LMU recorder was not rejected: $shipped"
     }
