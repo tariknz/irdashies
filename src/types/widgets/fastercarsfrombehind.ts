@@ -21,6 +21,7 @@ export default defineWidgetManifest({
     numberDriversBehind: 3,
     alignDriverBoxes: 'Top',
     closestDriverBox: 'Top',
+    progressBarPosition: 'underRow',
     showName: true,
     removeNumbersFromName: false,
     showDistance: true,
@@ -77,6 +78,17 @@ export default defineWidgetManifest({
       options: [
         { value: 'Top', label: 'Closest Driver at Top' },
         { value: 'Reverse', label: 'Closest Driver at Bottom' },
+      ],
+      control: 'select',
+    },
+    progressBarPosition: {
+      type: 'enum',
+      label: 'Progress Bar',
+      description:
+        'Show how close the faster car is as a bar under the row, or as a fill across the whole row.',
+      options: [
+        { value: 'underRow', label: 'Under the Row' },
+        { value: 'fullRow', label: 'Across the Whole Row' },
       ],
       control: 'select',
     },

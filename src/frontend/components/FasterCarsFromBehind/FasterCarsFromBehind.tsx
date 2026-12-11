@@ -151,6 +151,21 @@ export const FasterCarsFromBehindDisplay = memo(
       classPosition > 0
         ? classPosition
         : undefined;
+    const fullRowBar = settings?.progressBarPosition === 'fullRow';
+    const barFill = (
+      <div
+        className={`h-full w-full origin-left transition-[transform,background-color] duration-200 ease-linear motion-reduce:transition-none ${
+          fullRowBar
+            ? urgent
+              ? 'bg-red-300/30'
+              : 'bg-[#edbf68]/25'
+            : urgent
+              ? 'bg-red-300'
+              : 'bg-[#edbf68]'
+        }`}
+        style={{ transform: `scaleX(${proximity / 100})` }}
+      />
+    );
     const classDescription = `${classLabel === '—' ? 'Class unavailable' : classLabel}, ${position === undefined ? 'class position unavailable' : `class position ${position}`}`;
 
     name = settings?.removeNumbersFromName ? name.replace(/\d/g, '') : name;
@@ -215,8 +230,13 @@ export const FasterCarsFromBehindDisplay = memo(
     return (
       <div
         role="listitem"
-        className={`w-full min-w-0 overflow-hidden rounded-sm text-[#edf0f4] ${isClosest ? 'bg-settings-control' : 'bg-[#1b222b]'}`}
+        className={`relative isolate w-full min-w-0 overflow-hidden rounded-sm text-[#edf0f4] ${isClosest ? 'bg-settings-control' : 'bg-[#1b222b]'}`}
       >
+        {fullRowBar && (
+          <div aria-hidden="true" className="absolute inset-0 -z-10">
+            {barFill}
+          </div>
+        )}
         <div className={`flex min-w-0 items-center ${density.row}`}>
           <span
             role="group"
@@ -247,12 +267,11 @@ export const FasterCarsFromBehindDisplay = memo(
           )}
         </div>
 
-        <div aria-hidden="true" className={`bg-[#3a414b] ${density.bar}`}>
-          <div
-            className={`h-full w-full origin-left transition-[transform,background-color] duration-200 ease-linear motion-reduce:transition-none ${urgent ? 'bg-red-300' : 'bg-[#edbf68]'}`}
-            style={{ transform: `scaleX(${proximity / 100})` }}
-          />
-        </div>
+        {!fullRowBar && (
+          <div aria-hidden="true" className={`bg-[#3a414b] ${density.bar}`}>
+            {barFill}
+          </div>
+        )}
       </div>
     );
   }

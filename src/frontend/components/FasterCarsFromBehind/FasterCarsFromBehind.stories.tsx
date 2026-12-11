@@ -185,6 +185,13 @@ export const WithBadges: Story = {
   decorators: [displayDecorator('ultra', true)],
 };
 
+export const FullRowProgress: Story = {
+  ...MultipleDrivers,
+  decorators: [
+    displayDecorator('off', false, { progressBarPosition: 'fullRow' }),
+  ],
+};
+
 export const ReorderedRow: Story = {
   ...MultipleDrivers,
   decorators: [

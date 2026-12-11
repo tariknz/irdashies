@@ -173,6 +173,41 @@ describe('FasterCarsFromBehind', () => {
     ).toHaveStyle({ transform });
   });
 
+  it('fills the whole row with the proximity bar when set to', () => {
+    vi.mocked(useFasterCarsSettings).mockReturnValue({
+      ...getWidgetDefaultConfig('fastercarsfrombehind'),
+      progressBarPosition: 'fullRow',
+    });
+    render(<FasterCarsFromBehind />, { wrapper: Host });
+    const row = screen.getByRole('listitem');
+    const backdrop = row.firstElementChild;
+    expect(backdrop).toHaveClass('absolute', 'inset-0', '-z-10');
+    expect(backdrop?.firstElementChild).toHaveStyle({
+      transform: 'scaleX(0.524)',
+    });
+    expect(backdrop?.firstElementChild).toHaveClass('bg-[#edbf68]/25');
+    expect(row.children).toHaveLength(2);
+  });
+
+  it('keeps the proximity bar under the row by default', () => {
+    render(<FasterCarsFromBehind />, { wrapper: Host });
+    const row = screen.getByRole('listitem');
+    expect(row.firstElementChild).not.toHaveClass('absolute');
+    expect(row.lastElementChild?.firstElementChild).toHaveClass('bg-[#edbf68]');
+  });
+
+  it('warns across the whole row for a very close car', () => {
+    vi.mocked(useFasterCarsSettings).mockReturnValue({
+      ...getWidgetDefaultConfig('fastercarsfrombehind'),
+      progressBarPosition: 'fullRow',
+    });
+    vi.mocked(useCarBehind).mockReturnValue([{ ...car, distance: -0.3 }]);
+    render(<FasterCarsFromBehind />, { wrapper: Host });
+    expect(
+      screen.getByRole('listitem').firstElementChild?.firstElementChild
+    ).toHaveClass('bg-red-300/30');
+  });
+
   it('uses a steady warning for a very close car', () => {
     vi.mocked(useCarBehind).mockReturnValue([{ ...car, distance: -0.3 }]);
     render(<FasterCarsFromBehind />, { wrapper: Host });

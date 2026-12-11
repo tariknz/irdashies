@@ -194,6 +194,8 @@ export const FasterCarsFromBehindSettings = () => {
 
                     <SettingProp path="closestDriverBox" />
 
+                    <SettingProp path="progressBarPosition" />
+
                     <SettingProp path="onlyShowFasterClasses" />
                   </SettingsSection>
                 </>
