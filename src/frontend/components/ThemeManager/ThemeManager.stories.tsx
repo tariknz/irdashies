@@ -12,7 +12,7 @@ import type {
 } from '@irdashies/types';
 import { useState } from 'react';
 import { WIDGET_MAP } from '../../WidgetIndex';
-import { defaultDashboard } from '@irdashies/types';
+import { defaultDashboard, FONT_OPTIONS } from '@irdashies/types';
 
 const meta: Meta<typeof ThemeManager> = {
   component: ThemeManager,
@@ -131,13 +131,7 @@ const createMockBridge = (
   exportLogFile: async () => false,
 });
 
-const FONT_TYPES: FontType[] = [
-  'lato',
-  'notosans',
-  'figtree',
-  'inter',
-  'roboto',
-];
+const FONT_TYPES: FontType[] = FONT_OPTIONS.map((font) => font.id);
 const FONT_SIZES: FontSize[] = [
   '4xs',
   '3xs',
