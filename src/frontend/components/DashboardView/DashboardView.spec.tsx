@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SIM_WIDGET_SUPPORT } from '@irdashies/types';
 import type { DashboardLayout } from '@irdashies/types';
@@ -202,10 +202,12 @@ describe('DashboardView layout editing', () => {
   });
 
   it('moves the selected widget by 1px with the arrow keys and 10px with Shift, saving once the keys are released', () => {
+    vi.useFakeTimers();
     render(<DashboardView />);
     fireEvent.click(screen.getByText('car systems widget'));
 
     fireEvent.keyDown(window, { key: 'ArrowRight' });
+    act(() => vi.advanceTimersByTime(500));
     fireEvent.keyDown(window, { key: 'ArrowDown' });
     expect(positionOf('car systems widget')).toHaveStyle({
       left: '21px',
@@ -214,6 +216,7 @@ describe('DashboardView layout editing', () => {
 
     fireEvent.keyDown(window, { key: 'ArrowLeft', shiftKey: true });
     fireEvent.keyDown(window, { key: 'ArrowUp', shiftKey: true });
+    act(() => vi.advanceTimersByTime(500));
     expect(positionOf('car systems widget')).toHaveStyle({
       left: '11px',
       top: '11px',
@@ -229,6 +232,30 @@ describe('DashboardView layout editing', () => {
     expect(positionOf('standings widget')).toHaveStyle({
       left: '50px',
       top: '50px',
+    });
+  });
+
+  it('saves a held arrow move when another widget is selected, and still saves the next drag on reselection', () => {
+    render(<DashboardView />);
+    fireEvent.click(screen.getByText('car systems widget'));
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+
+    fireEvent.click(screen.getByText('standings widget'));
+    expect(updateDashboard).toHaveBeenCalledTimes(1);
+    fireEvent.keyUp(window, { key: 'ArrowRight' });
+
+    fireEvent.click(screen.getByText('car systems widget'));
+    start('car systems widget');
+    move(80);
+    release();
+
+    expect(updateDashboard).toHaveBeenCalledTimes(2);
+    const [first, second] = updateDashboard.mock.calls;
+    expect(first[0](dashboard).widgets[0].config).toMatchObject({
+      browserPosition: { x: 21 },
+    });
+    expect(second[0](dashboard).widgets[0].config).toMatchObject({
+      browserPosition: { x: 101 },
     });
   });
 

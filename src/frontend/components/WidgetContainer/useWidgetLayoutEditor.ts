@@ -45,14 +45,21 @@ export function useWidgetLayoutEditor({
     }
   }, [id, onLayoutChange]);
 
-  const edit = useCallback(
+  const stage = useCallback(
     (next: WidgetLayout) => {
       setDraft({ base: layout, next });
       pending.current = next;
       clearTimeout(timer.current);
+    },
+    [layout]
+  );
+
+  const edit = useCallback(
+    (next: WidgetLayout) => {
+      stage(next);
       timer.current = setTimeout(flush, 100);
     },
-    [flush, layout]
+    [flush, stage]
   );
 
   const displayedLayout = draft?.next ?? layout;
@@ -69,7 +76,7 @@ export function useWidgetLayoutEditor({
   const { isResizing, getResizeHandleProps } = useResizeWidget(interaction);
   const { isNudging } = useNudgeWidget({
     layout: displayedLayout,
-    onLayoutChange: edit,
+    onLayoutChange: stage,
     enabled: enabled && arrowKeysEnabled,
   });
   const isInteracting = isDragging || isResizing || isNudging;

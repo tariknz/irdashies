@@ -23,6 +23,7 @@ export function useNudgeWidget({
   enabled,
 }: UseNudgeWidgetOptions) {
   const [isNudging, setIsNudging] = useState(false);
+  if (!enabled && isNudging) setIsNudging(false);
   const layoutRef = useRef(layout);
 
   useEffect(() => {
@@ -63,5 +64,5 @@ export function useNudgeWidget({
     };
   }, [enabled, onLayoutChange]);
 
-  return { isNudging: enabled && isNudging };
+  return { isNudging };
 }
