@@ -51,6 +51,9 @@ const containerOf = (node: LayoutNode, barsVertical: boolean): Container => {
  *   countdown. Alone in its entry it keeps its size. Sharing an entry with
  *   the panel, that entry never shrinks below the strip's thickness: 64px for
  *   the bars' column (BrakeCueBars' w-16), 20px for the bar across (h-5).
+ *   A line forced to run along a row it does not fill, beside the trace,
+ *   takes a third of the row, since a line sized to its content is only its
+ *   readout.
  *
  * Only the root, which the widget gives everything under its header, fills
  * regardless.
@@ -74,6 +77,9 @@ const entrySizing = (
         ? 'min-w-0'
         : 'min-h-0';
     return `flex-1 ${main} ${cross}`;
+  }
+  if (holds('brakeCue') && parent.barsAlong) {
+    return 'flex-none basis-1/3 min-w-0 min-h-0';
   }
   const keepsBars = holds('brakeCue') && !parent.barsAlong;
   const main = keepsBars

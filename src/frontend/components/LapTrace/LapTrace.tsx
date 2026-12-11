@@ -21,6 +21,7 @@ import {
   BRAKE_CUE_MIN_PEAK_DEFAULT,
   selectBrakeCuePoints,
 } from '../../domain/lapTrace/brakeCuePoints';
+import garage61Logo from '../../assets/img/garage61-logo.png';
 import { LapTracePlot } from './LapTracePlot';
 import { useReferenceLap } from './hooks/useReferenceLap';
 import { BrakeCue } from './components/BrakeCue';
@@ -32,7 +33,11 @@ import {
 } from './components/LastCornerPanel';
 import { invalidLapMessage } from './invalidLapMessage';
 import { useLapTraceSettings } from './hooks/useLapTraceSettings';
-import { lapTraceElementSide, resolveLapTraceLayoutTree } from './layoutTree';
+import {
+  lapTraceBarSide,
+  lapTraceElementSide,
+  resolveLapTraceLayoutTree,
+} from './layoutTree';
 import {
   layoutTreeHas,
   withoutRepeatedElements,
@@ -129,9 +134,10 @@ export const LapTrace = (props: LapTraceProps) => {
   const showCorners = layoutTreeHas(tree, 'corners');
   const showBars = layoutTreeHas(tree, 'brakeCue');
   // Beside the plot the panel and the strip run full height, above or below
-  // it they run across. Without the trace in the layout, they run full height.
+  // it they run across. Without the trace, the panel runs full height and the
+  // strip follows its place against the panel.
   const lastCornerPosition = lapTraceElementSide(tree, 'corners') ?? 'right';
-  const barSide = lapTraceElementSide(tree, 'brakeCue') ?? 'right';
+  const barSide = lapTraceBarSide(tree, !!config.brakeCueForceLine);
 
   const { isDriving } = useDrivingState();
   const isSessionVisible = useWidgetVisibility(config.sessionVisibility);
@@ -297,6 +303,15 @@ export const LapTrace = (props: LapTraceProps) => {
           <span className="text-amber-300 font-semibold tabular-nums">
             {formatTime(referenceLap.lapTimeSec)}
           </span>
+        )}
+        {referenceLap?.source.kind === 'garage61' && (
+          <img
+            src={garage61Logo}
+            alt="Garage 61"
+            title="Garage 61 reference lap"
+            data-testid="garage61-logo"
+            className="h-3 w-3 flex-none self-center"
+          />
         )}
         <PendingSessionBest />
         <SessionBestNoticeBanner />

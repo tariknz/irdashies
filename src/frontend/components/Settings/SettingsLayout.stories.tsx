@@ -394,7 +394,7 @@ export const LapTraceHelp: Story = {
 export const LapTraceSessionBestReset: Story = {
   args: {
     initialPath: '/settings/laptrace',
-    initialTab: { key: 'lapTraceTab', value: 'trace' },
+    initialTab: { key: 'lapTraceTab', value: 'reference' },
   },
   beforeEach: () => {
     const previous = window.lapTraceBridge;
@@ -437,6 +437,48 @@ export const LapTraceSessionBestReset: Story = {
                             ...widget.config,
                             referenceSource: 'session',
                           },
+                        }
+                      : widget
+                  ),
+                },
+                profileId
+              )
+            ),
+        }}
+      >
+        <Story />
+      </DashboardProvider>
+    ),
+  ],
+};
+
+export const LapTraceTrace: Story = {
+  args: {
+    initialPath: '/settings/laptrace',
+    initialTab: { key: 'lapTraceTab', value: 'trace' },
+  },
+};
+
+export const LapTraceBrakingWithSound: Story = {
+  args: {
+    initialPath: '/settings/laptrace',
+    initialTab: { key: 'lapTraceTab', value: 'braking' },
+  },
+  decorators: [
+    (Story) => (
+      <DashboardProvider
+        bridge={{
+          ...settingsPreviewBridge,
+          dashboardUpdated: (callback) =>
+            settingsPreviewBridge.dashboardUpdated((dashboard, profileId) =>
+              callback(
+                {
+                  ...dashboard,
+                  widgets: dashboard.widgets.map((widget) =>
+                    widget.id === 'laptrace'
+                      ? {
+                          ...widget,
+                          config: { ...widget.config, brakeCueAudio: true },
                         }
                       : widget
                   ),

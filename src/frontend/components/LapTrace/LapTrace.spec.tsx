@@ -241,6 +241,27 @@ describe('LapTrace', () => {
     expect(screen.getByTestId('gear-labels')).toBeTruthy();
   });
 
+  it('marks a Garage 61 reference with its logo after the lap time', () => {
+    const record = makeSyntheticLapTrace({ trackLengthM: TRACK_LENGTH_M });
+    useLapTraceStore.setState({
+      trackLengthM: record.trackLengthM,
+      referenceLap: hydrateLapTrace({
+        ...record,
+        source: { kind: 'garage61', label: 'Garage 61', importedAt: 0 },
+      }),
+      referenceError: null,
+    });
+
+    const { unmount } = render(<LapTrace {...baseProps} />);
+    const logo = screen.getByTestId('garage61-logo');
+    expect(logo.previousElementSibling?.textContent).toMatch(/\d:\d{2}\.\d/);
+    unmount();
+
+    seedReference();
+    render(<LapTrace {...baseProps} />);
+    expect(screen.queryByTestId('garage61-logo')).toBeNull();
+  });
+
   it('names the driver of a session best and announces a new one', () => {
     const record = makeSyntheticLapTrace({ trackLengthM: TRACK_LENGTH_M });
     useLapTraceStore.setState({
@@ -691,6 +712,58 @@ describe('LapTrace', () => {
       const strip = screen.getByTestId('brake-cue-bars');
       expect(strip.dataset.side).toBe('top');
       expect(strip.className).toContain('w-full');
+    });
+
+    it('runs the strip across above or below the panel when the layout has no trace', () => {
+      seedReference();
+
+      const { unmount } = render(
+        <LapTrace
+          {...baseProps}
+          layoutTree={split('col', [box('corners'), box('brakeCue')])}
+        />
+      );
+      expect(screen.getByTestId('brake-cue-bars').dataset.side).toBe('bottom');
+      unmount();
+
+      render(
+        <LapTrace
+          {...baseProps}
+          layoutTree={split('row', [box('corners'), box('brakeCue')])}
+        />
+      );
+      expect(screen.getByTestId('brake-cue-bars').dataset.side).toBe('right');
+    });
+
+    it('runs a strip alone as bars, or as a line when forced', () => {
+      seedReference();
+      const alone = split('col', [box('brakeCue')]);
+
+      const { unmount } = render(
+        <LapTrace {...baseProps} layoutTree={alone} />
+      );
+      expect(screen.getByTestId('brake-cue-bars').dataset.side).toBe('right');
+      unmount();
+
+      render(<LapTrace {...baseProps} layoutTree={alone} brakeCueForceLine />);
+      const strip = screen.getByTestId('brake-cue-bars');
+      expect(strip.dataset.side).toBe('bottom');
+      expect(strip.className).toContain('w-full');
+    });
+
+    it('gives a line forced beside the trace a third of the row', () => {
+      seedReference();
+
+      render(
+        <LapTrace
+          {...baseProps}
+          layoutTree={split('row', [box('plot'), box('brakeCue')])}
+          brakeCueForceLine
+        />
+      );
+      const strip = screen.getByTestId('brake-cue-bars');
+      expect(strip.dataset.side).toBe('bottom');
+      expect(strip.parentElement?.className).toContain('basis-1/3');
     });
 
     it('gives the free room to the branch holding the trace', () => {

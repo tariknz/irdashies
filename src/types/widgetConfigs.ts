@@ -1227,6 +1227,11 @@ export interface LapTraceConfig {
    */
   brakeCueLastBar: 'top' | 'bottom';
   /**
+   * Runs the countdown strip as one line across wherever it sits in the
+   * layout, including alone, where it would otherwise run as bars.
+   */
+  brakeCueForceLine: boolean;
+  /**
    * Where the plot ('plot'), the last-corner panel ('corners') and the
    * countdown strip ('brakeCue') sit, as edited on the Layout tab. An element
    * shows only while the layout holds it. The last-corner panel summarises

@@ -89,8 +89,70 @@ describe('LapTraceSettings', () => {
     }
   });
 
-  it('resets the session best for the current track and car after confirming', async () => {
+  it('chooses the reference lap on its own tab, and the window on the Trace tab', () => {
+    withLayout(lapTraceManifest.config.layoutTree as LayoutNode);
+    localStorage.setItem('lapTraceTab', 'reference');
+    const { unmount } = render(<LapTraceSettings />);
+    expect(screen.getByText('Reference Lap')).toBeInTheDocument();
+    expect(screen.getByText('Import Garage 61 Lap')).toBeInTheDocument();
+    expect(screen.queryByText('Distance Behind')).not.toBeInTheDocument();
+    unmount();
+
     localStorage.setItem('lapTraceTab', 'trace');
+    render(<LapTraceSettings />);
+    expect(screen.getByText('Distance')).toBeInTheDocument();
+    expect(screen.getByText('Distance Behind')).toBeInTheDocument();
+    expect(screen.queryByText('Reference Lap')).not.toBeInTheDocument();
+    expect(screen.queryByText('Import Garage 61 Lap')).not.toBeInTheDocument();
+  });
+
+  it('offers a forced line for the countdown, and the final bar only for bars', () => {
+    localStorage.setItem('lapTraceTab', 'braking');
+    const alone: LayoutNode = {
+      id: 'root',
+      type: 'split',
+      direction: 'col',
+      children: [box('brakeCue')],
+    };
+
+    withLayout(alone);
+    const { unmount } = render(<LapTraceSettings />);
+    expect(screen.getByText('Force Horizontal Line')).toBeInTheDocument();
+    expect(screen.getByText('Final Bar')).toBeInTheDocument();
+    unmount();
+
+    withLayout(alone, { brakeCueForceLine: true });
+    const { unmount: unmountForced } = render(<LapTraceSettings />);
+    expect(screen.getByText('Force Horizontal Line')).toBeInTheDocument();
+    expect(screen.queryByText('Final Bar')).not.toBeInTheDocument();
+    unmountForced();
+
+    withLayout({ ...alone, children: [box('plot')] });
+    render(<LapTraceSettings />);
+    expect(screen.queryByText('Force Horizontal Line')).not.toBeInTheDocument();
+  });
+
+  it('indents the settings of each countdown sound under its heading', () => {
+    localStorage.setItem('lapTraceTab', 'braking');
+    withLayout(lapTraceManifest.config.layoutTree as LayoutNode, {
+      brakeCueAudio: true,
+    });
+    render(<LapTraceSettings />);
+    for (const label of [
+      'Sound at 3 seconds',
+      'Sound at 2 seconds',
+      'Sound at 1 seconds',
+      'Sound at brake point',
+    ]) {
+      const legend = screen.getByText(label);
+      const content = legend.nextElementSibling;
+      expect(content?.className).toContain('pl-4');
+      expect(content).toHaveTextContent('Frequency');
+    }
+  });
+
+  it('resets the session best for the current track and car after confirming', async () => {
+    localStorage.setItem('lapTraceTab', 'reference');
     const clearSessionBest = vi.fn().mockResolvedValue(true);
     window.lapTraceBridge = {
       getCurrentBestLapInfo: vi.fn().mockResolvedValue({
@@ -138,7 +200,7 @@ describe('LapTraceSettings', () => {
   ])(
     'keeps the session best status and shows an error when %s',
     async (_case, clearSessionBest, message) => {
-      localStorage.setItem('lapTraceTab', 'trace');
+      localStorage.setItem('lapTraceTab', 'reference');
       window.lapTraceBridge = {
         getCurrentBestLapInfo: vi.fn().mockResolvedValue({
           trackName: 'Imola',
@@ -169,7 +231,7 @@ describe('LapTraceSettings', () => {
   );
 
   it('shows the session best as gone, without an error, when another window already deleted it', async () => {
-    localStorage.setItem('lapTraceTab', 'trace');
+    localStorage.setItem('lapTraceTab', 'reference');
     const stored = {
       trackName: 'Imola',
       carName: 'Ferrari 296',

@@ -585,6 +585,54 @@ export const WithBrakeCueBars: Story = {
   loaders: [async () => (seedReference(), {})],
 };
 
+/** Short of the synthetic lap's first brake point, with the countdown lit. */
+const approachingFirstBrakePoint =
+  (hydrateLapTrace(makeSyntheticLapTrace({ trackLengthM: TRACK_LENGTH_M }))
+    .events.brakeOnM[0] ?? 340) - 60;
+
+/**
+ * A layout without the trace: the countdown under the last-corner panel runs
+ * as a line across it, not as bars.
+ */
+export const LayoutLineUnderPanelNoTrace: Story = {
+  args: {
+    ...everythingOn,
+    carDistanceMOverride: approachingFirstBrakePoint,
+    layoutTree: {
+      id: 'root',
+      type: 'split',
+      direction: 'col',
+      children: [layoutBox('corners'), layoutBox('brakeCue')],
+    },
+  },
+  loaders: [async () => (seedReference(), {})],
+};
+
+/**
+ * The countdown alone in the layout runs as bars, unless Force Horizontal
+ * Line is on.
+ */
+export const LayoutCountdownAloneAsLine: Story = {
+  args: {
+    carDistanceMOverride: approachingFirstBrakePoint,
+    brakeCueForceLine: true,
+    layoutTree: {
+      id: 'root',
+      type: 'split',
+      direction: 'col',
+      children: [layoutBox('brakeCue')],
+    },
+  },
+  decorators: [
+    (Story) => (
+      <div className="w-[396px] h-[48px]">
+        <Story />
+      </div>
+    ),
+  ],
+  loaders: [async () => (seedReference(), {})],
+};
+
 /**
  * A real Garage 61 CSV export parsed end-to-end (parse -> hydrate -> render)
  * without touching Electron IPC — the same fixture the parser spec uses.

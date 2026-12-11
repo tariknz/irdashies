@@ -6,7 +6,11 @@ import {
   type LayoutNode,
 } from '@irdashies/types';
 import { layoutTreeHas } from '@irdashies/domain/layoutTree';
-import { lapTraceElementSide, resolveLapTraceLayoutTree } from './layoutTree';
+import {
+  lapTraceBarSide,
+  lapTraceElementSide,
+  resolveLapTraceLayoutTree,
+} from './layoutTree';
 
 const box = (
   widgets: string[],
@@ -189,5 +193,43 @@ describe('lapTraceElementSide', () => {
     expect(
       lapTraceElementSide(split('col', [box(['plot'])]), 'corners')
     ).toBeUndefined();
+  });
+});
+
+describe('lapTraceBarSide', () => {
+  it('reads the side off the trace when the layout has one', () => {
+    expect(
+      lapTraceBarSide(split('row', [box(['plot']), box(['brakeCue'])]))
+    ).toBe('right');
+    expect(
+      lapTraceBarSide(split('col', [box(['brakeCue']), box(['plot'])]))
+    ).toBe('top');
+  });
+
+  it('runs across above or below the panel when the layout has no trace', () => {
+    expect(
+      lapTraceBarSide(split('col', [box(['corners']), box(['brakeCue'])]))
+    ).toBe('bottom');
+    expect(
+      lapTraceBarSide(split('col', [box(['brakeCue']), box(['corners'])]))
+    ).toBe('top');
+    expect(
+      lapTraceBarSide(split('row', [box(['brakeCue']), box(['corners'])]))
+    ).toBe('left');
+  });
+
+  it('runs as bars when alone, unless forced to a line', () => {
+    const alone = split('col', [box(['brakeCue'])]);
+    expect(lapTraceBarSide(alone)).toBe('right');
+    expect(lapTraceBarSide(alone, true)).toBe('bottom');
+  });
+
+  it('forces a line beside the trace, keeping a side above it', () => {
+    expect(
+      lapTraceBarSide(split('row', [box(['plot']), box(['brakeCue'])]), true)
+    ).toBe('bottom');
+    expect(
+      lapTraceBarSide(split('col', [box(['brakeCue']), box(['plot'])]), true)
+    ).toBe('top');
   });
 });
