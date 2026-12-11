@@ -296,8 +296,9 @@ export const FasterCarsFromBehindDisplay = memo(
     };
     const segments: ReactNode[] = [];
     let run: FasterCarsDisplayItem[] = [];
-    const flushRun = () => {
-      if (run.length > 0) {
+    const flushRun = (trailing = false) => {
+      const rendersNothing = !run.some((item) => visible.includes(item));
+      if (run.length > 0 && !(trailing && rendersNothing)) {
         segments.push(
           <Fragment key={`labels-${segments.length}`}>{labels(run)}</Fragment>
         );
@@ -313,7 +314,7 @@ export const FasterCarsFromBehindDisplay = memo(
         segments.push(column);
       }
     }
-    flushRun();
+    flushRun(true);
 
     return (
       <div

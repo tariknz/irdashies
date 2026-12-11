@@ -27,6 +27,15 @@ const DEFAULT_CONFIG: FasterCarsFromBehindWidgetSettings['config'] = {
   },
 };
 
+const booleanOr = (value: unknown, fallback: boolean | undefined) =>
+  typeof value === 'boolean' ? value : fallback;
+
+const PROGRESS_BAR_POSITIONS = ['underRow', 'fullRow'] as const;
+
+const progressBarPositionOf = (value: unknown) =>
+  PROGRESS_BAR_POSITIONS.find((position) => position === value) ??
+  DEFAULT_CONFIG.progressBarPosition;
+
 export const useFasterCarsSettings = () => {
   const { currentDashboard } = useDashboard();
 
@@ -46,12 +55,16 @@ export const useFasterCarsSettings = () => {
       settings?.alignDriverBoxes ?? DEFAULT_CONFIG.alignDriverBoxes,
     closestDriverBox:
       settings?.closestDriverBox ?? DEFAULT_CONFIG.closestDriverBox,
-    progressBarPosition:
-      settings?.progressBarPosition ?? DEFAULT_CONFIG.progressBarPosition,
-    showClass: settings?.showClass ?? DEFAULT_CONFIG.showClass,
-    showClassPosition:
-      settings?.showClassPosition ?? DEFAULT_CONFIG.showClassPosition,
-    showPosition: settings?.showPosition ?? DEFAULT_CONFIG.showPosition,
+    progressBarPosition: progressBarPositionOf(settings?.progressBarPosition),
+    showClass: booleanOr(settings?.showClass, DEFAULT_CONFIG.showClass),
+    showClassPosition: booleanOr(
+      settings?.showClassPosition,
+      DEFAULT_CONFIG.showClassPosition
+    ),
+    showPosition: booleanOr(
+      settings?.showPosition,
+      DEFAULT_CONFIG.showPosition
+    ),
     showName: settings?.showName ?? DEFAULT_CONFIG.showName,
     removeNumbersFromName:
       settings?.removeNumbersFromName ?? DEFAULT_CONFIG.removeNumbersFromName,

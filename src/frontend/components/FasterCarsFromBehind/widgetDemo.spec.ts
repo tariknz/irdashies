@@ -26,6 +26,15 @@ describe('demoCarsBehind', () => {
     }
   });
 
+  it('stays within the smallest threshold the slider allows', () => {
+    for (const elapsedSec of [0, 2, 7.5, 13]) {
+      for (const car of demoCarsBehind(10, -0.3, elapsedSec)) {
+        expect(car.distance).toBeGreaterThanOrEqual(-0.3);
+        expect(car.distance).toBeLessThanOrEqual(-0.2);
+      }
+    }
+  });
+
   it('sends a car that has caught up back to the end of the range', () => {
     const [closest] = demoCarsBehind(1, -1.5, 0);
     const later = demoCarsBehind(1, -1.5, 3.5)[0];

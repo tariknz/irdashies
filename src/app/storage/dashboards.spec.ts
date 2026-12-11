@@ -920,6 +920,42 @@ describe('dashboards', () => {
     });
   });
 
+  describe('Faster Cars display order migration', () => {
+    const layout = { x: 0, y: 0, width: 405, height: 120 };
+    const orderAfterLoad = (displayOrder: unknown) =>
+      withDashboardDefaults({
+        widgets: [
+          {
+            id: 'fastercarsfrombehind',
+            enabled: true,
+            layout,
+            config: { displayOrder },
+          },
+        ],
+      }).widgets.find((w) => w.id === 'fastercarsfrombehind')?.config
+        ?.displayOrder;
+
+    it('keeps the class first in an order saved before it could move', () => {
+      expect(orderAfterLoad(['distance', 'driverName', 'badge'])).toEqual([
+        'class',
+        'distance',
+        'driverName',
+        'badge',
+        'position',
+      ]);
+    });
+
+    it('keeps a class the user has placed', () => {
+      expect(
+        orderAfterLoad(['distance', 'driverName', 'class', 'badge'])
+      ).toEqual(['distance', 'driverName', 'class', 'badge', 'position']);
+    });
+
+    it('leaves a saved value that is not a list unchanged', () => {
+      expect(orderAfterLoad('distance')).toEqual('distance');
+    });
+  });
+
   describe('Radar tuning migration', () => {
     it('drops the pole-side learning tuning and keeps the rest', () => {
       const radarDefaults = defaultDashboard.widgets.find(

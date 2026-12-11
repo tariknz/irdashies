@@ -15,7 +15,7 @@ type DemoDriver = Omit<
 > & { phase: number };
 
 const CLOSEST_GAP_SEC = 0.2;
-const MIN_RANGE_SEC = 0.5;
+const MIN_RANGE_SEC = 0.25;
 const CATCH_UP_PERIOD_SEC = 20;
 
 const DEMO_DRIVERS: readonly DemoDriver[] = [

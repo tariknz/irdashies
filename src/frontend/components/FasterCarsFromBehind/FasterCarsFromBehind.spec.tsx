@@ -309,6 +309,34 @@ describe('FasterCarsFromBehind', () => {
     expect(row?.textContent).toBe('P3Following Driver2−0.7sGTP');
   });
 
+  it('ends the row at the class when only hidden labels follow it', () => {
+    vi.mocked(useFasterCarsSettings).mockReturnValue({
+      ...getWidgetDefaultConfig('fastercarsfrombehind'),
+      showName: false,
+      showBadge: false,
+      displayOrder: ['distance', 'class', 'driverName', 'badge', 'position'],
+    });
+    render(<FasterCarsFromBehind />, { wrapper: Host });
+    const row = screen.getByRole('listitem').firstElementChild;
+    expect(row?.lastElementChild).toBe(screen.getByRole('group'));
+    expect(row?.children).toHaveLength(2);
+  });
+
+  it('keeps the spacer that pushes Relative to the right when labels are hidden', () => {
+    vi.mocked(useFasterCarsSettings).mockReturnValue({
+      ...getWidgetDefaultConfig('fastercarsfrombehind'),
+      showName: false,
+      showBadge: false,
+    });
+    render(<FasterCarsFromBehind />, { wrapper: Host });
+    const row = screen.getByRole('listitem').firstElementChild;
+    expect(row?.children).toHaveLength(3);
+    expect(row?.children[1]).toHaveClass('flex-1');
+    expect(row?.lastElementChild).toBe(
+      screen.getByLabelText('0.7 seconds behind')
+    );
+  });
+
   it('marks a missing position in the standalone column', () => {
     vi.mocked(useFasterCarsSettings).mockReturnValue({
       ...getWidgetDefaultConfig('fastercarsfrombehind'),
