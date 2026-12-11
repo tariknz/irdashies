@@ -16,15 +16,17 @@ interface Container {
 }
 
 /**
- * A split the editor has resized. Untouched layouts carry no weights, and the
- * editor gives a new group weight 1, so only a weight other than 1 is a size
- * the user chose.
+ * A split the editor has resized. The editor marks the split it resizes, so
+ * an equal split the user chose keeps its sizes. Untouched layouts carry no
+ * weights, or weight 1 for a group the editor added; a split resized before
+ * the mark existed is known by a weight other than 1.
  */
 const isWeighted = (node: LayoutNode): boolean =>
   node.type === 'split' &&
-  node.children.some(
-    (child) => child.weight !== undefined && child.weight !== 1
-  );
+  (node.resized === true ||
+    node.children.some(
+      (child) => child.weight !== undefined && child.weight !== 1
+    ));
 
 /**
  * The container a node lays its entries out in.

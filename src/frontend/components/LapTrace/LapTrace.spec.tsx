@@ -810,6 +810,29 @@ describe('LapTrace', () => {
       expect(panelBox?.className).toContain('flex-initial');
     });
 
+    it('keeps an equal split resized to in the editor', () => {
+      seedReference();
+
+      render(
+        <LapTrace
+          {...baseProps}
+          layoutTree={{
+            id: 'resized-row',
+            type: 'split',
+            direction: 'row',
+            resized: true,
+            children: [
+              { ...box('plot'), weight: 1 },
+              { ...box('corners'), weight: 1 },
+            ],
+          }}
+        />
+      );
+      const panelBox = screen.getByTestId('last-corner-panel').parentElement;
+      expect(panelBox?.style.flex).toBe('1 1 0%');
+      expect(panelBox?.className).not.toContain('flex-initial');
+    });
+
     it('gives the free room to the branch holding the trace', () => {
       seedReference();
 

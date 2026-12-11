@@ -153,7 +153,7 @@ const setSiblingWeights = (
   const children = [...node.children];
   children[index] = { ...children[index], weight: first };
   children[index + 1] = { ...children[index + 1], weight: second };
-  return { ...node, children };
+  return { ...node, resized: true, children };
 };
 
 const SplitDivider = ({

@@ -507,6 +507,7 @@ export type LayoutNode =
       direction: LayoutDirection;
       children: LayoutNode[];
       weight?: number;
+      resized?: boolean;
     };
 
 export interface BoxConfig {

@@ -433,6 +433,7 @@ describe('resizing groups', () => {
     fireEvent.pointerUp(divider, { clientX: 300, pointerId: 1 });
 
     expect(weights(onChange.mock.calls[0][0])).toEqual([1, 1]);
+    expect(onChange.mock.calls[0][0]).toMatchObject({ resized: true });
   });
 
   it('never moves a handle the wrong way after a neighbour squeezed its pair', async () => {
