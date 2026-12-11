@@ -61,6 +61,81 @@ describe('FuelProjectionProcessor', () => {
     expect(lapCompleted).toHaveBeenCalledOnce();
   });
 
+  it('tracks virtual energy for LMU energy-limited cars', () => {
+    const processor = new FuelProjectionProcessor();
+    processor.init({
+      LmuRest: { maxVirtualEnergy: 100, fuelRatio: 0.85 },
+    } as unknown as Session);
+
+    processor.onFrame(
+      frame({
+        FuelLevel: 40,
+        Lap: 1,
+        LapDistPct: 0.01,
+        SessionFlags: 4,
+        SessionNum: 0,
+        SessionTime: 10,
+        LmuVirtualEnergy: 0.8,
+      })
+    );
+
+    expect(processor.snapshot()).toMatchObject({
+      virtualEnergyPct: 80,
+      maxVirtualEnergy: 100,
+      fuelRatio: 0.85,
+    });
+
+    processor.onFrame(
+      frame({
+        FuelLevel: 38.5,
+        Lap: 1,
+        LapDistPct: 0.5,
+        SessionFlags: 4,
+        SessionNum: 0,
+        SessionTime: 50,
+        LmuVirtualEnergy: 0.72,
+      })
+    );
+
+    expect(processor.snapshot().currentLapVirtualEnergyUsage).toBeCloseTo(8, 5);
+
+    processor.onFrame(
+      frame({
+        FuelLevel: 37,
+        Lap: 2,
+        LapDistPct: 0.01,
+        SessionFlags: 4,
+        SessionNum: 0,
+        SessionTime: 100,
+        LmuVirtualEnergy: 0.65,
+      })
+    );
+
+    expect(processor.snapshot().lastLapVirtualEnergyUsage).toBeCloseTo(15, 5);
+    expect(
+      processor.snapshot().completedLaps[0]?.virtualEnergyUsed
+    ).toBeCloseTo(15, 5);
+  });
+
+  it('reports no virtual energy when the channel is absent', () => {
+    const processor = new FuelProjectionProcessor();
+    processor.init({} as Session);
+
+    processor.onFrame(
+      frame({
+        FuelLevel: 40,
+        Lap: 1,
+        LapDistPct: 0.01,
+        SessionFlags: 4,
+        SessionNum: 0,
+        SessionTime: 10,
+      })
+    );
+
+    expect(processor.snapshot().virtualEnergyPct).toBeUndefined();
+    expect(processor.snapshot().currentLapVirtualEnergyUsage).toBeUndefined();
+  });
+
   it('uses each heat lap limit after qualifying and race transitions', () => {
     const processor = new FuelProjectionProcessor();
     processor.init({

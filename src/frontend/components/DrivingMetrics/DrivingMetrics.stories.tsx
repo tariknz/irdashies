@@ -161,6 +161,8 @@ const fuelProjection = (
     lastLapDistPct: 0.4,
     lastSessionFlags: 0,
     wasOnPitRoad: false,
+    lapStartVirtualEnergy: 0,
+    accumulatedEnergyRefill: 0,
   },
 });
 

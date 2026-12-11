@@ -70,6 +70,9 @@ function useLiveFuelCalculation(
   const isRace = projection?.sessionType === 'Race';
   const fuelTankCapacityFromSession = projection?.fuelTankCapacity;
   const trackId = projection?.trackId;
+  const virtualEnergyPct = projection?.virtualEnergyPct;
+  const maxVirtualEnergy = projection?.maxVirtualEnergy;
+  const setupFuelRatio = projection?.fuelRatio;
 
   // Store actions (stable references)
   const updateSessionInfo = useFuelStore((state) => state.updateSessionInfo);
@@ -595,6 +598,39 @@ function useLiveFuelCalculation(
     const lapsWithFuel =
       trendAdjustedConsumption > 0 ? fuelLevel / trendAdjustedConsumption : 0;
 
+    // Virtual energy (LMU energy-limited cars). Their stint ends when either
+    // budget runs out, so once VE data exists every strategy figure below
+    // uses the tighter of the two.
+    const veLapsWithData = lapsToUse.filter(
+      (l) => typeof l.virtualEnergyUsed === 'number' && l.virtualEnergyUsed > 0
+    );
+    const isEnergyLimited =
+      (virtualEnergyPct !== undefined && virtualEnergyPct > 0) ||
+      veLapsWithData.length > 0;
+
+    let avgVirtualEnergyPerLap = 0;
+    if (veLapsWithData.length > 0) {
+      const recentVeLaps = veLapsWithData.slice(0, settings?.avgLapsCount || 3);
+      avgVirtualEnergyPerLap =
+        recentVeLaps.reduce((sum, l) => sum + (l.virtualEnergyUsed ?? 0), 0) /
+        recentVeLaps.length;
+    }
+
+    const energyBudgetPct =
+      isEnergyLimited && avgVirtualEnergyPerLap > 0
+        ? virtualEnergyPct
+        : undefined;
+    const useEnergyBudget = energyBudgetPct !== undefined;
+
+    const lapsWithEnergy = useEnergyBudget
+      ? energyBudgetPct / avgVirtualEnergyPerLap
+      : undefined;
+
+    // The ratio at which fuel and virtual energy run out on the same lap
+    const recommendedFuelRatio = useEnergyBudget
+      ? trendAdjustedConsumption / avgVirtualEnergyPerLap
+      : undefined;
+
     // Calculate remaining distance in current lap
     const currentLapRemainingPct = Math.max(0, 1 - (lapDistPct || 0));
 
@@ -785,13 +821,31 @@ function useLiveFuelCalculation(
     // CRITICAL FIX: Use lapsRemainingRefuel (Optimistic) for fuel calculation
     const fuelNeeded =
       lapsRemainingRefuel * trendAdjustedConsumption + adjustedMargin;
-    const canFinish = fuelLevel >= fuelNeeded;
+
+    // Same margin expressed in laps, so the energy budget can carry it too
+    const marginLaps =
+      trendAdjustedConsumption > 0
+        ? adjustedMargin / trendAdjustedConsumption
+        : 0;
+    const energyNeeded = useEnergyBudget
+      ? (lapsRemainingRefuel + marginLaps) * avgVirtualEnergyPerLap
+      : 0;
+    const energyToAdd = useEnergyBudget
+      ? Math.max(0, energyNeeded - energyBudgetPct)
+      : undefined;
+
+    const canFinish =
+      fuelLevel >= fuelNeeded &&
+      (!useEnergyBudget || energyBudgetPct >= energyNeeded);
 
     // Calculate pit window with trend adjustment
+    const lapsWithBudget = useEnergyBudget
+      ? Math.min(lapsWithFuel, lapsWithEnergy ?? 0)
+      : lapsWithFuel;
     const pitWindowOpen = lap + 1;
     const pitWindowClose = Math.max(
       pitWindowOpen,
-      lap + Math.floor(lapsWithFuel * 0.8)
+      lap + Math.floor(lapsWithBudget * 0.8)
     ); // 80% of estimated laps
 
     // Target consumption for fuel saving (Use realistic lapsRemaining)
@@ -875,8 +929,11 @@ function useLiveFuelCalculation(
             ? lastLapUsage
             : trendAdjustedConsumption;
 
-    const lapsLeftOnBasis =
+    const lapsLeftOnBasisFuel =
       basisUsageValue > 0 ? fuelLevel / basisUsageValue : 0;
+    const lapsLeftOnBasis = useEnergyBudget
+      ? Math.min(lapsLeftOnBasisFuel, lapsWithEnergy ?? 0)
+      : lapsLeftOnBasisFuel;
 
     const effectiveRedLaps = isQualifyingOrPractice
       ? Math.min(redLapsThreshold, 1)
@@ -898,6 +955,12 @@ function useLiveFuelCalculation(
 
     if (fuelTankCapacity > 0 && trendAdjustedConsumption > 0) {
       lapsPerStint = fuelTankCapacity / trendAdjustedConsumption;
+      if (useEnergyBudget) {
+        lapsPerStint = Math.min(
+          lapsPerStint,
+          (maxVirtualEnergy ?? 100) / avgVirtualEnergyPerLap
+        );
+      }
     }
 
     if (
@@ -906,11 +969,20 @@ function useLiveFuelCalculation(
       trendAdjustedConsumption > 0 &&
       fuelLevel >= 0
     ) {
-      if (fuelLevel >= fuelNeeded) {
+      if (canFinish) {
         stopsRemaining = 0;
       } else {
-        const fuelDeficit = fuelNeeded - fuelLevel;
+        const fuelDeficit = Math.max(0, fuelNeeded - fuelLevel);
         stopsRemaining = Math.ceil(fuelDeficit / fuelTankCapacity);
+        if (useEnergyBudget) {
+          // A stint can also end on energy: a full tank does not help when
+          // the virtual-energy budget needs a top-up first.
+          const energyDeficit = Math.max(0, energyNeeded - energyBudgetPct);
+          stopsRemaining = Math.max(
+            stopsRemaining,
+            Math.ceil(energyDeficit / (maxVirtualEnergy ?? 100))
+          );
+        }
       }
     }
 
@@ -926,6 +998,18 @@ function useLiveFuelCalculation(
       // typically represents "amount to add at the next stop".
       // If the deficit > capacity, stopsRemaining should have been > 1.
       fuelToAdd = Math.max(0, fuelNeeded - fuelLevel);
+      if (useEnergyBudget && energyToAdd !== undefined && energyToAdd > 0) {
+        // An energy car's pit menu takes virtual energy; the litres that
+        // come with it follow the fuel ratio, so the energy deficit
+        // converts back through it.
+        const ratio =
+          setupFuelRatio && setupFuelRatio > 0
+            ? setupFuelRatio
+            : recommendedFuelRatio;
+        if (ratio !== undefined && ratio > 0) {
+          fuelToAdd = Math.max(fuelToAdd, energyToAdd * ratio);
+        }
+      }
     }
 
     // Calculate target scenarios
@@ -1008,6 +1092,21 @@ function useLiveFuelCalculation(
         lapsToUse.length > 0 ? lapsToUse[0].lapNumber : undefined,
       fuelStatus,
       lapsRange,
+      virtualEnergy: isEnergyLimited ? virtualEnergyPct : undefined,
+      maxVirtualEnergy: isEnergyLimited ? (maxVirtualEnergy ?? 100) : undefined,
+      isEnergyLimited,
+      lastLapVirtualEnergyUsage: projection?.lastLapVirtualEnergyUsage,
+      avgVirtualEnergyPerLap: useEnergyBudget
+        ? avgVirtualEnergyPerLap
+        : undefined,
+      lapsWithEnergy,
+      energyToFinish: useEnergyBudget ? energyNeeded : undefined,
+      energyToAdd,
+      currentFuelRatio:
+        isEnergyLimited && setupFuelRatio && setupFuelRatio > 0
+          ? setupFuelRatio
+          : undefined,
+      recommendedFuelRatio,
     };
 
     return result;
@@ -1036,6 +1135,9 @@ function useLiveFuelCalculation(
     hasValidRaceEstimate,
     lapHistorySize,
     projection,
+    virtualEnergyPct,
+    maxVirtualEnergy,
+    setupFuelRatio,
   ]);
 
   // Wrap calculation to apply overrides (Race Finish)
@@ -1048,6 +1150,8 @@ function useLiveFuelCalculation(
         lapsRemaining: 0,
         fuelToFinish: 0,
         fuelToAdd: 0,
+        energyToFinish: 0,
+        energyToAdd: 0,
         canFinish: true,
         fuelStatus: 'safe' as const,
         stopsRemaining: 0,

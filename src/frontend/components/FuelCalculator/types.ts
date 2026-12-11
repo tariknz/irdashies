@@ -76,6 +76,30 @@ export interface FuelCalculation {
   fuelStatus?: 'safe' | 'caution' | 'danger';
   /** Minimum and maximum number of laps estimated in the session at the current pace */
   lapsRange?: [number, number];
+  /** Current virtual energy, percent of budget (LMU energy-limited cars only) */
+  virtualEnergy?: number;
+  /** The virtual energy budget in percent (LMU, usually 100) */
+  maxVirtualEnergy?: number;
+  /** Whether the car runs on a virtual-energy budget (LMU Hypercar/LMDh) */
+  isEnergyLimited?: boolean;
+  /** Virtual energy used on the most recent completed lap (percent) */
+  lastLapVirtualEnergyUsage?: number;
+  /** Average virtual energy consumption per lap (percent) */
+  avgVirtualEnergyPerLap?: number;
+  /** Estimated laps possible with the current virtual energy */
+  lapsWithEnergy?: number;
+  /** Virtual energy needed to finish the race (percent) */
+  energyToFinish?: number;
+  /** Virtual energy to add at the next pit stop (percent) */
+  energyToAdd?: number;
+  /** Fuel ratio from the garage setup (litres per percent of virtual energy) */
+  currentFuelRatio?: number;
+  /**
+   * Recommended fuel ratio (litres per percent of virtual energy) from
+   * measured consumption -- the ratio at which fuel and virtual energy run
+   * out on the same lap.
+   */
+  recommendedFuelRatio?: number;
 }
 
 /** Available widgets for the Fuel Calculator */

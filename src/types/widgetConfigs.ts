@@ -522,6 +522,8 @@ export interface FuelConfig {
   layout: 'vertical' | 'horizontal';
   showConsumption: boolean;
   showFuelLevel: boolean;
+  /** Show virtual energy and recommended fuel ratio (LMU energy-limited cars) */
+  showVirtualEnergy?: boolean;
   showLapsRemaining: boolean;
   showMin: boolean;
   showCurrentLap: boolean;
