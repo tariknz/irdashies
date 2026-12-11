@@ -603,7 +603,7 @@ describe('LapTrace', () => {
     const split = (
       direction: 'row' | 'col',
       children: LayoutNode[]
-    ): LayoutNode => ({
+    ): Extract<LayoutNode, { type: 'split' }> => ({
       id: `split-${direction}-${children.map((c) => c.id).join('-')}`,
       type: 'split',
       direction,
@@ -776,11 +776,14 @@ describe('LapTrace', () => {
       render(
         <LapTrace
           {...baseProps}
-          layoutTree={split('row', [
-            weighted('corners', 1.5),
-            weighted('plot', 2),
-            weighted('brakeCue', 0.5),
-          ])}
+          layoutTree={{
+            ...split('row', [
+              weighted('corners', 1.5),
+              weighted('plot', 2),
+              weighted('brakeCue', 0.5),
+            ]),
+            resized: true,
+          }}
         />
       );
       const panelBox = screen.getByTestId('last-corner-panel').parentElement;
@@ -793,22 +796,28 @@ describe('LapTrace', () => {
       expect(panelBox?.className).not.toContain('flex-initial');
     });
 
-    it('keeps the automatic sizing for a group left at equal weights', () => {
-      seedReference();
+    it.each([
+      ['equal weights', 1],
+      ['a weight kept from another split', 0.5],
+    ])(
+      'keeps the automatic sizing for a group not resized, at %s',
+      (_, weight) => {
+        seedReference();
 
-      render(
-        <LapTrace
-          {...baseProps}
-          layoutTree={split('row', [
-            { ...box('plot'), weight: 1 },
-            { ...box('corners'), weight: 1 },
-          ])}
-        />
-      );
-      const panelBox = screen.getByTestId('last-corner-panel').parentElement;
-      expect(panelBox?.style.flex).toBe('');
-      expect(panelBox?.className).toContain('flex-initial');
-    });
+        render(
+          <LapTrace
+            {...baseProps}
+            layoutTree={split('row', [
+              { ...box('plot'), weight },
+              { ...box('corners'), weight: 1 },
+            ])}
+          />
+        );
+        const panelBox = screen.getByTestId('last-corner-panel').parentElement;
+        expect(panelBox?.style.flex).toBe('');
+        expect(panelBox?.className).toContain('flex-initial');
+      }
+    );
 
     it('keeps an equal split resized to in the editor', () => {
       seedReference();

@@ -596,6 +596,7 @@ export const LayoutResizedInEditor: Story = {
       id: 'root',
       type: 'split',
       direction: 'row',
+      resized: true,
       children: [
         { ...layoutBox('corners'), weight: 1.4 },
         { ...layoutBox('plot'), weight: 1.6 },

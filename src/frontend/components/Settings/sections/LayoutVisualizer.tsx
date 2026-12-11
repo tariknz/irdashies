@@ -624,8 +624,8 @@ const updateTree = (
           type: 'split',
           direction,
           children: isAfter
-            ? [childToSplit, boxToInsert]
-            : [boxToInsert, childToSplit],
+            ? [{ ...childToSplit, weight: 1 }, boxToInsert]
+            : [boxToInsert, { ...childToSplit, weight: 1 }],
           weight: childToSplit.weight || 1,
         };
         newChildren[targetIdx] = splitNode;
