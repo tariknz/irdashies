@@ -34,7 +34,10 @@ import { useTrackLimitsMax } from './hooks/useTrackLimitsMax';
 import { calculateLapDeltas } from './hooks';
 import { FlagContour } from '@irdashies/utils/FlagContour';
 import { getFlag } from '@irdashies/utils/getFlag';
-import { getFlagColor } from '@irdashies/utils/getFlagColor';
+import {
+  getFlagColor,
+  getFlagContourStyle,
+} from '@irdashies/utils/getFlagColor';
 
 /** The relative widget: the cars just ahead of and behind the focus car. */
 export const Relative = () => {
@@ -88,7 +91,8 @@ export const Relative = () => {
     (flagContourSetting?.enabled ?? false) && flagInfo.label !== 'NO FLAG';
   const borderWidth = flagContourSetting?.borderWidth ?? 5;
 
-  const flagColor = getFlagColor(getFlag(sessionFlags).label);
+  const flagColor = getFlagColor(flagInfo.label);
+  const flagContourStyle = getFlagContourStyle(flagInfo.label);
 
   const p2pDisplayStates = useP2PDisplayStates();
 
@@ -379,6 +383,7 @@ export const Relative = () => {
         compactMode={isCompact}
         flags={{ enabled: flagContourEnabled }}
         flagColor={flagColor}
+        {...flagContourStyle}
         backgroundOpacity={settings?.background?.opacity ?? 0}
         borderWidth={borderWidth}
       >
@@ -411,6 +416,7 @@ export const Relative = () => {
       compactMode={isCompact}
       flags={{ enabled: flagContourEnabled }}
       flagColor={flagColor}
+      {...flagContourStyle}
       backgroundOpacity={settings?.background?.opacity ?? 0}
       borderWidth={borderWidth}
     >
