@@ -201,6 +201,48 @@ describe('DashboardView layout editing', () => {
     expect(positionOf('standings widget')).toHaveStyle({ left: '50px' });
   });
 
+  it('moves the selected widget by 1px with the arrow keys and 10px with Shift, saving once the keys are released', () => {
+    render(<DashboardView />);
+    fireEvent.click(screen.getByText('car systems widget'));
+
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
+    expect(positionOf('car systems widget')).toHaveStyle({
+      left: '21px',
+      top: '21px',
+    });
+
+    fireEvent.keyDown(window, { key: 'ArrowLeft', shiftKey: true });
+    fireEvent.keyDown(window, { key: 'ArrowUp', shiftKey: true });
+    expect(positionOf('car systems widget')).toHaveStyle({
+      left: '11px',
+      top: '11px',
+    });
+    expect(updateDashboard).not.toHaveBeenCalled();
+
+    fireEvent.keyUp(window, { key: 'ArrowUp' });
+    expect(updateDashboard).toHaveBeenCalledTimes(1);
+    const saved = updateDashboard.mock.calls[0][0](dashboard);
+    expect(saved.widgets[0].config).toMatchObject({
+      browserPosition: { x: 11, y: 11 },
+    });
+    expect(positionOf('standings widget')).toHaveStyle({
+      left: '50px',
+      top: '50px',
+    });
+  });
+
+  it('leaves widgets in place on arrow keys until one is selected', () => {
+    render(<DashboardView />);
+
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    fireEvent.keyUp(window, { key: 'ArrowRight' });
+
+    expect(positionOf('car systems widget')).toHaveStyle({ left: '20px' });
+    expect(positionOf('standings widget')).toHaveStyle({ left: '50px' });
+    expect(updateDashboard).not.toHaveBeenCalled();
+  });
+
   it('drops an unfinished gesture and a released draft when another profile loads before acknowledgement', () => {
     vi.useFakeTimers();
     const view = render(<DashboardView />);
