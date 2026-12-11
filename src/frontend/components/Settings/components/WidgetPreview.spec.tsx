@@ -237,6 +237,25 @@ describe('settings widget preview', () => {
     expect(disconnect).not.toHaveBeenCalled();
   });
 
+  it('asks for a steady player demo for the lap trace, and the full one otherwise', async () => {
+    const ready = async (widgetId: string, title: string) => {
+      const { unmount } = render(<WidgetPreview widgetId={widgetId} />);
+      const frame = screen.getByTitle(title) as HTMLIFrameElement;
+      await act(async () => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: { type: 'preview:ready' },
+            source: frame.contentWindow,
+          })
+        );
+      });
+      unmount();
+    };
+    await ready('laptrace', 'Lap Trace demo');
+    await ready('input', 'Input Traces demo');
+    expect(connect.mock.calls).toEqual([['steadyPlayer'], ['full']]);
+  });
+
   it('accepts channel requests only from its frame and preserves unchanged subscriptions', async () => {
     const { unmount } = render(<WidgetPreview widgetId="input" />);
     const frame = screen.getByTitle('Input Traces demo') as HTMLIFrameElement;

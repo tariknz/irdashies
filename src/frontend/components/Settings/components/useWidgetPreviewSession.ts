@@ -12,6 +12,7 @@ import type {
   WidgetPreviewMessage,
   WidgetPreviewStatus,
 } from '@irdashies/types';
+import { widgetPreviewDemoFor } from '@irdashies/types';
 import { parsePreviewRequest } from '@irdashies/domain/widgetPreview/protocol';
 import { resolvePreviewWidget } from '@irdashies/domain/widgetPreview/presentation';
 import logger from '@irdashies/utils/logger';
@@ -131,8 +132,14 @@ export function useWidgetPreviewSession(
         setReady(false);
         stopSubscriptions();
         startTimeout();
+        const previewed =
+          latest.current.dashboard &&
+          resolvePreviewWidget(
+            latest.current.dashboard,
+            latest.current.widgetId
+          );
         void bridge
-          .connect()
+          .connect(widgetPreviewDemoFor(previewed?.type))
           .then((session) => {
             if (disposed || !latest.current.dashboard) return;
             connected = true;

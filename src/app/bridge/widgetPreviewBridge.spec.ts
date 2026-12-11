@@ -14,6 +14,7 @@ const runtimes = vi.hoisted(
   () =>
     [] as {
       target: RendererTarget;
+      options: unknown;
       dispose: ReturnType<typeof vi.fn>;
       subscribe: ReturnType<typeof vi.fn>;
       unsubscribe: ReturnType<typeof vi.fn>;
@@ -33,9 +34,15 @@ vi.mock('electron', () => ({
 vi.mock('../perfMetrics', () => ({ TelemetryPerfMetrics: vi.fn() }));
 vi.mock('../logger', () => ({ default: { error: vi.fn() } }));
 vi.mock('./widgetPreviewRuntime', () => ({
-  createWidgetPreviewRuntime: (target: RendererTarget) => {
+  createWidgetPreviewRuntime: (
+    target: RendererTarget,
+    _metrics: unknown,
+    _logError: unknown,
+    options: unknown
+  ) => {
     const runtime = {
       target,
+      options,
       dispose: vi.fn(),
       subscribe: vi.fn(),
       unsubscribe: vi.fn(),
@@ -169,6 +176,19 @@ describe('widget preview IPC', () => {
       'track-state.snapshot',
       5
     );
+  });
+
+  it('starts the demo the page asks for, and refuses an unknown one', () => {
+    setup();
+    const page = client(1);
+    invoke('connect', page);
+    invoke('connect', page, 'steadyPlayer');
+    expect(runtimes.map((runtime) => runtime.options)).toEqual([
+      { demo: undefined },
+      { demo: 'steadyPlayer' },
+    ]);
+    expect(() => invoke('connect', page, 'fast')).toThrow('Invalid');
+    expect(runtimes).toHaveLength(2);
   });
 
   it('keeps windows separate and disposes on disconnect, navigation, and destruction', () => {
