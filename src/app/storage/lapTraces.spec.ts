@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import path from 'node:path';
 
 const mockLoggerInfo = vi.hoisted(() => vi.fn());
 const mockLoggerWarn = vi.hoisted(() => vi.fn());
@@ -17,14 +18,27 @@ vi.mock('electron', () => ({
   app: { getPath: vi.fn(() => '/mock/user/data') },
 }));
 
-const mockReadFile = vi.hoisted(() => vi.fn());
-const mockWriteFile = vi.hoisted(() => vi.fn());
-
-vi.mock('node:fs/promises', () => ({
-  default: { readFile: mockReadFile, writeFile: mockWriteFile },
-  readFile: mockReadFile,
-  writeFile: mockWriteFile,
+/** An in-memory file system: path -> contents and write order. */
+const disk = vi.hoisted(() => ({
+  files: new Map<string, { data: string; mtimeMs: number }>(),
+  clock: 0,
 }));
+
+const enoent = (file: string) =>
+  Object.assign(new Error(`ENOENT: ${file}`), { code: 'ENOENT' });
+
+const fs = vi.hoisted(() => ({
+  readFile: vi.fn(),
+  writeFile: vi.fn(),
+  rename: vi.fn(),
+  unlink: vi.fn(),
+  mkdir: vi.fn(),
+  readdir: vi.fn(),
+  stat: vi.fn(),
+  access: vi.fn(),
+}));
+
+vi.mock('node:fs/promises', () => ({ default: fs, ...fs }));
 
 import {
   getLapTrace,
@@ -32,9 +46,16 @@ import {
   clearLapTrace,
   flushLapTracesOnShutdown,
   __awaitPendingLapTraceWrite,
+  __lapTraceFileName,
   __resetLapTracesForTests,
 } from './lapTraces';
 import type { LapTraceRecord } from '@irdashies/types';
+
+const DATA = '/mock/user/data';
+const DIR = path.join(DATA, 'laptrace');
+const LEGACY = path.join(DATA, 'lapTraces.json');
+const fileOf = (trackId: number, carPath: string, kind: 'best' | 'manual') =>
+  path.join(DIR, __lapTraceFileName(trackId, carPath, kind));
 
 const makeRecord = (
   overrides: Partial<LapTraceRecord> = {}
@@ -60,44 +81,109 @@ const makeRecord = (
   ...overrides,
 });
 
+/** The legacy single file, as the previous build wrote it. */
+const legacyText = (records: Record<string, unknown>) =>
+  JSON.stringify(records, (_key, value: unknown) =>
+    value instanceof Float32Array ? Array.from(value) : value
+  );
+
+const lapFiles = () =>
+  [...disk.files.keys()].filter(
+    (file) => path.dirname(file) === DIR && file.endsWith('.json')
+  );
+
+const writesTo = (file: string) =>
+  fs.writeFile.mock.calls.filter(([target]) => target === `${file}.tmp`);
+
 describe('lapTraces storage', () => {
   beforeEach(() => {
     __resetLapTracesForTests();
-    mockReadFile.mockReset();
-    mockWriteFile.mockReset();
-    mockWriteFile.mockResolvedValue(undefined);
+    disk.files.clear();
+    disk.clock = 0;
+    for (const mock of Object.values(fs)) mock.mockReset();
     mockLoggerInfo.mockReset();
     mockLoggerWarn.mockReset();
     mockLoggerError.mockReset();
-    mockReadFile.mockRejectedValue(new Error('ENOENT'));
+
+    fs.readFile.mockImplementation(async (file: string) => {
+      const entry = disk.files.get(file);
+      if (!entry) throw enoent(file);
+      return entry.data;
+    });
+    fs.writeFile.mockImplementation(async (file: string, data: string) => {
+      disk.files.set(file, { data, mtimeMs: ++disk.clock });
+    });
+    fs.rename.mockImplementation(async (from: string, to: string) => {
+      const entry = disk.files.get(from);
+      if (!entry) throw enoent(from);
+      disk.files.delete(from);
+      disk.files.set(to, entry);
+    });
+    fs.unlink.mockImplementation(async (file: string) => {
+      if (!disk.files.delete(file)) throw enoent(file);
+    });
+    fs.mkdir.mockResolvedValue(undefined);
+    fs.readdir.mockImplementation(async (dir: string) =>
+      [...disk.files.keys()]
+        .filter((file) => path.dirname(file) === dir)
+        .map((file) => path.basename(file))
+    );
+    fs.stat.mockImplementation(async (file: string) => {
+      const entry = disk.files.get(file);
+      if (!entry) throw enoent(file);
+      return { mtimeMs: entry.mtimeMs };
+    });
+    fs.access.mockImplementation(async (file: string) => {
+      if (!disk.files.has(file)) throw enoent(file);
+    });
+  });
+
+  it('keeps each lap in its own file in the laptrace folder', async () => {
+    await saveLapTrace(1, 'car1', 'best', makeRecord());
+    await saveLapTrace(1, 'car1', 'manual', makeRecord());
+    await __awaitPendingLapTraceWrite();
+
+    expect(fs.mkdir).toHaveBeenCalledWith(DIR, { recursive: true });
+    expect(lapFiles().sort()).toEqual(
+      [fileOf(1, 'car1', 'best'), fileOf(1, 'car1', 'manual')].sort()
+    );
+  });
+
+  it('names files safely for Windows and keeps every key distinct', () => {
+    const name = __lapTraceFileName(7, 'model:Ferrari 296@', 'best');
+    expect(name).toBe('7%3Amodel%3AFerrari%20296%40%3Abest.json');
+    expect(name).not.toMatch(/[<>:"/\\|?*]/);
+
+    const long = 'x'.repeat(300);
+    const a = __lapTraceFileName(1, `${long}a`, 'best');
+    const b = __lapTraceFileName(1, `${long}b`, 'best');
+    expect(a.length).toBeLessThanOrEqual(125);
+    expect(a).not.toBe(b);
   });
 
   it('returns null when nothing is stored', async () => {
     expect(await getLapTrace(1, 'car1', 'best')).toBeNull();
   });
 
-  it('returns null when the file is unreadable rather than throwing', async () => {
-    mockReadFile.mockRejectedValue(new Error('EACCES'));
+  it('returns null when a file is unreadable rather than throwing', async () => {
+    fs.readFile.mockRejectedValue(
+      Object.assign(new Error('EACCES'), { code: 'EACCES' })
+    );
     await expect(getLapTrace(1, 'car1', 'best')).resolves.toBeNull();
   });
 
-  it('reads the file only once across many lookups', async () => {
-    await getLapTrace(1, 'car1', 'best');
-    await getLapTrace(2, 'car2', 'best');
-    await getLapTrace(3, 'car3', 'manual');
-    expect(mockReadFile).toHaveBeenCalledTimes(1);
-  });
+  it('reads only the requested lap, and only once', async () => {
+    await saveLapTrace(1, 'car1', 'best', makeRecord());
+    await saveLapTrace(2, 'car1', 'best', makeRecord({ trackId: 2 }));
+    await flushLapTracesOnShutdown();
+    __resetLapTracesForTests();
+    fs.readFile.mockClear();
 
-  it('reads the file once for a burst of concurrent lookups', async () => {
-    // Every caller that arrives while the first read is in flight shares it,
-    // so enabling the widget and opening Settings together cannot read and
-    // parse the file twice.
-    await Promise.all([
-      getLapTrace(1, 'car1', 'best'),
-      getLapTrace(2, 'car2', 'best'),
-      getLapTrace(3, 'car3', 'manual'),
-    ]);
-    expect(mockReadFile).toHaveBeenCalledTimes(1);
+    await getLapTrace(1, 'car1', 'best');
+    await getLapTrace(1, 'car1', 'best');
+
+    const lapReads = fs.readFile.mock.calls.filter(([file]) => file !== LEGACY);
+    expect(lapReads).toEqual([[fileOf(1, 'car1', 'best'), 'utf8']]);
   });
 
   it('makes a saved lap visible immediately', async () => {
@@ -106,77 +192,91 @@ describe('lapTraces storage', () => {
     expect(await getLapTrace(1, 'car1', 'best')).toBe(record);
   });
 
-  it('keys laps by source so the three can coexist', async () => {
+  it('keys laps by source and by car so they coexist', async () => {
     await saveLapTrace(1, 'car1', 'best', makeRecord({ lapTimeSec: 90 }));
     await saveLapTrace(1, 'car1', 'manual', makeRecord({ lapTimeSec: 88 }));
-
-    expect((await getLapTrace(1, 'car1', 'best'))?.lapTimeSec).toBe(90);
-    expect((await getLapTrace(1, 'car1', 'manual'))?.lapTimeSec).toBe(88);
-    expect(await getLapTrace(1, 'car1', 'garage61')).toBeNull();
-  });
-
-  it('keys laps by car so two cars on one track do not collide', async () => {
-    await saveLapTrace(1, 'car1', 'best', makeRecord({ lapTimeSec: 90 }));
     await saveLapTrace(1, 'car2', 'best', makeRecord({ lapTimeSec: 100 }));
 
     expect((await getLapTrace(1, 'car1', 'best'))?.lapTimeSec).toBe(90);
+    expect((await getLapTrace(1, 'car1', 'manual'))?.lapTimeSec).toBe(88);
     expect((await getLapTrace(1, 'car2', 'best'))?.lapTimeSec).toBe(100);
+    expect(await getLapTrace(1, 'car1', 'garage61')).toBeNull();
   });
 
-  it('removes a lap on clear', async () => {
+  it('removes a lap and its file on clear', async () => {
     await saveLapTrace(1, 'car1', 'best', makeRecord());
+    await __awaitPendingLapTraceWrite();
     await clearLapTrace(1, 'car1', 'best');
     expect(await getLapTrace(1, 'car1', 'best')).toBeNull();
+    await __awaitPendingLapTraceWrite();
+    expect(lapFiles()).toEqual([]);
   });
 
-  it('collapses a burst of saves into one write', async () => {
+  it('writes only the lap that changed', async () => {
     await saveLapTrace(1, 'car1', 'best', makeRecord());
     await saveLapTrace(2, 'car1', 'best', makeRecord());
-    await saveLapTrace(3, 'car1', 'best', makeRecord());
-
     await __awaitPendingLapTraceWrite();
-    expect(mockWriteFile).toHaveBeenCalledTimes(1);
+    fs.writeFile.mockClear();
+
+    await saveLapTrace(2, 'car1', 'best', makeRecord({ lapTimeSec: 80 }));
+    await __awaitPendingLapTraceWrite();
+
+    expect(fs.writeFile).toHaveBeenCalledTimes(1);
+    expect(writesTo(fileOf(2, 'car1', 'best'))).toHaveLength(1);
+  });
+
+  it('collapses a burst of saves of one lap into one write', async () => {
+    await saveLapTrace(1, 'car1', 'best', makeRecord({ lapTimeSec: 91 }));
+    await saveLapTrace(1, 'car1', 'best', makeRecord({ lapTimeSec: 90 }));
+    await saveLapTrace(1, 'car1', 'best', makeRecord({ lapTimeSec: 89 }));
+    await __awaitPendingLapTraceWrite();
+
+    expect(writesTo(fileOf(1, 'car1', 'best'))).toHaveLength(1);
+  });
+
+  it('writes through a temporary file renamed into place', async () => {
+    await saveLapTrace(1, 'car1', 'best', makeRecord());
+    await __awaitPendingLapTraceWrite();
+
+    const file = fileOf(1, 'car1', 'best');
+    expect(fs.rename).toHaveBeenCalledWith(`${file}.tmp`, file);
+    expect(disk.files.has(`${file}.tmp`)).toBe(false);
   });
 
   it('flushes the pending write on shutdown', async () => {
     await saveLapTrace(1, 'car1', 'best', makeRecord());
     await flushLapTracesOnShutdown();
-    expect(mockWriteFile).toHaveBeenCalledTimes(1);
+    expect(disk.files.has(fileOf(1, 'car1', 'best'))).toBe(true);
   });
 
-  it('writes the latest cache last when shutdown meets a write in flight', async () => {
-    // A slow write, already running when the app quits.
+  it('leaves the latest lap on disk when shutdown meets a write in flight', async () => {
     let releaseFirst: (() => void) | undefined;
-    mockWriteFile.mockImplementationOnce(
-      () =>
+    const write = fs.writeFile.getMockImplementation();
+    fs.writeFile.mockImplementationOnce(
+      (file: string, data: string) =>
         new Promise<void>((resolve) => {
-          releaseFirst = () => resolve();
+          releaseFirst = () => {
+            void write?.(file, data).then(resolve);
+          };
         })
     );
     await saveLapTrace(1, 'car1', 'best', makeRecord({ lapTimeSec: 90 }));
-    // Let the debounce fire so that write is in flight.
     await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(mockWriteFile).toHaveBeenCalledTimes(1);
 
-    // One more lap lands, then the app quits.
-    await saveLapTrace(2, 'car1', 'best', makeRecord({ lapTimeSec: 88 }));
+    await saveLapTrace(1, 'car1', 'best', makeRecord({ lapTimeSec: 88 }));
     const shutdown = flushLapTracesOnShutdown();
     releaseFirst?.();
     await shutdown;
 
-    expect(mockWriteFile).toHaveBeenCalledTimes(2);
-    // The last write to run is the one carrying both laps.
-    const last = mockWriteFile.mock.calls[1][1] as string;
-    expect(last).toContain('1:car1:best');
-    expect(last).toContain('2:car1:best');
+    __resetLapTracesForTests();
+    expect((await getLapTrace(1, 'car1', 'best'))?.lapTimeSec).toBe(88);
   });
 
   it('quantises samples so Float32 noise does not bloat the file', async () => {
     await saveLapTrace(1, 'car1', 'best', makeRecord());
     await __awaitPendingLapTraceWrite();
 
-    const written = mockWriteFile.mock.calls[0][1] as string;
-    // Float32 stores 0.34 as 0.3400000035762787 — that must not reach disk.
+    const written = disk.files.get(fileOf(1, 'car1', 'best'))?.data ?? '';
     expect(written).not.toContain('0.3400000');
     expect(written).toContain('0.34');
   });
@@ -184,10 +284,7 @@ describe('lapTraces storage', () => {
   it('round-trips every sample array through disk as Float32Array', async () => {
     await saveLapTrace(1, 'car1', 'best', makeRecord());
     await flushLapTracesOnShutdown();
-    const written = mockWriteFile.mock.calls[0][1] as string;
-
     __resetLapTracesForTests();
-    mockReadFile.mockResolvedValue(written);
 
     const loaded = await getLapTrace(1, 'car1', 'best');
     const samples = loaded?.samples;
@@ -206,56 +303,134 @@ describe('lapTraces storage', () => {
     expect(samples?.throttle[0]).toBeCloseTo(0.34, 3);
     expect(samples?.speed[0]).toBeCloseTo(40.55, 2);
     expect(Array.from(samples?.gear ?? [])).toEqual([3, 4, 2, 3]);
+    expect(samples?.distanceM[1]).toBeCloseTo(5.25, 2);
+    expect(samples?.timeSec[1]).toBeCloseTo(0.1234, 4);
     expect(loaded?.lapTimeSec).toBe(90.123);
   });
 
-  it('keeps distance to the centimetre and time to 0.1 ms', async () => {
-    // Corner deltas are differences of two timeSec values shown to 10 ms, and
-    // brake points are interpolated from distanceM — both must survive disk.
-    await saveLapTrace(1, 'car1', 'best', makeRecord());
-    await flushLapTracesOnShutdown();
-    const written = mockWriteFile.mock.calls[0][1] as string;
-
-    __resetLapTracesForTests();
-    mockReadFile.mockResolvedValue(written);
-
-    const samples = (await getLapTrace(1, 'car1', 'best'))?.samples;
-    expect(samples?.distanceM[1]).toBeCloseTo(5.25, 2);
-    expect(samples?.timeSec[1]).toBeCloseTo(0.1234, 4);
-    expect(samples?.timeSec[3]).toBeCloseTo(0.3702, 4);
+  it('ignores a lap file from another schema version', async () => {
+    disk.files.set(fileOf(2, 'car1', 'best'), {
+      data: JSON.stringify({ ...makeRecord({ trackId: 2 }), schemaVersion: 1 }),
+      mtimeMs: 1,
+    });
+    expect(await getLapTrace(2, 'car1', 'best')).toBeNull();
   });
 
-  it('discards records from another schema version on load', async () => {
-    const v2 = makeRecord();
-    const v1 = { ...makeRecord({ trackId: 2 }), schemaVersion: 1 };
-    mockReadFile.mockResolvedValue(
-      JSON.stringify({ '1:car1:best': v2, '2:car1:best': v1 })
-    );
+  it('removes the least recently written laps past the cap', async () => {
+    for (let i = 0; i < 40; i++) {
+      await saveLapTrace(i, 'car1', 'best', makeRecord({ trackId: i }));
+      await __awaitPendingLapTraceWrite();
+    }
+    expect(lapFiles()).toHaveLength(40);
 
-    expect((await getLapTrace(1, 'car1', 'best'))?.trackId).toBe(1);
+    await saveLapTrace(999, 'car1', 'best', makeRecord({ trackId: 999 }));
+    await __awaitPendingLapTraceWrite();
+
+    expect(lapFiles()).toHaveLength(40);
+    expect(disk.files.has(fileOf(0, 'car1', 'best'))).toBe(false);
+    expect(disk.files.has(fileOf(999, 'car1', 'best'))).toBe(true);
+    expect(await getLapTrace(0, 'car1', 'best')).toBeNull();
+    expect(mockLoggerWarn).toHaveBeenCalledWith(
+      expect.stringContaining('pruned')
+    );
+  });
+});
+
+describe('lapTraces migration from the single file', () => {
+  beforeEach(() => {
+    __resetLapTracesForTests();
+    disk.files.clear();
+    mockLoggerInfo.mockReset();
+    mockLoggerError.mockReset();
+  });
+
+  it('moves every lap to its own file, then deletes the old file', async () => {
+    disk.files.set(LEGACY, {
+      data: legacyText({
+        '1:car1:best': makeRecord({ lapTimeSec: 90 }),
+        '1:car1:manual': makeRecord({ lapTimeSec: 88 }),
+        '2:car1:best': { ...makeRecord({ trackId: 2 }), schemaVersion: 1 },
+      }),
+      mtimeMs: 1,
+    });
+
+    const best = await getLapTrace(1, 'car1', 'best');
+
+    expect(best?.lapTimeSec).toBe(90);
+    expect(best?.samples.distanceM).toBeInstanceOf(Float32Array);
+    expect((await getLapTrace(1, 'car1', 'manual'))?.lapTimeSec).toBe(88);
     expect(await getLapTrace(2, 'car1', 'best')).toBeNull();
+    expect(lapFiles().sort()).toEqual(
+      [fileOf(1, 'car1', 'best'), fileOf(1, 'car1', 'manual')].sort()
+    );
+    expect(disk.files.has(LEGACY)).toBe(false);
     expect(mockLoggerInfo).toHaveBeenCalledWith(
       expect.stringContaining('Discarded 1')
     );
   });
 
-  it('prunes the oldest lap once the cap is reached', async () => {
-    for (let i = 0; i < 40; i++) {
-      await saveLapTrace(
-        i,
-        'car1',
-        'best',
-        makeRecord({ recordedAt: 5000 + i })
-      );
-    }
-    // The oldest entry so far.
-    expect(await getLapTrace(0, 'car1', 'best')).not.toBeNull();
+  it('keeps the old file when a lap cannot be written, and finishes on the next start', async () => {
+    disk.files.set(LEGACY, {
+      data: legacyText({
+        '1:car1:best': makeRecord({ lapTimeSec: 90 }),
+        '2:car1:best': makeRecord({ trackId: 2, lapTimeSec: 95 }),
+      }),
+      mtimeMs: 1,
+    });
+    const write = fs.writeFile.getMockImplementation();
+    let writes = 0;
+    fs.writeFile.mockImplementation(async (file: string, data: string) => {
+      writes += 1;
+      if (writes === 2) throw new Error('ENOSPC');
+      return write?.(file, data);
+    });
 
-    await saveLapTrace(999, 'car1', 'best', makeRecord({ recordedAt: 99999 }));
+    expect((await getLapTrace(1, 'car1', 'best'))?.lapTimeSec).toBe(90);
+    expect(disk.files.has(LEGACY)).toBe(true);
+    expect(mockLoggerError).toHaveBeenCalledWith(
+      expect.stringContaining('runs again on the next start'),
+      expect.anything()
+    );
 
-    expect(await getLapTrace(0, 'car1', 'best')).toBeNull();
-    expect(await getLapTrace(999, 'car1', 'best')).not.toBeNull();
-    expect(await getLapTrace(20, 'car1', 'best')).not.toBeNull();
-    expect(mockLoggerWarn).toHaveBeenCalled();
+    // A newer best is saved before the next start.
+    await saveLapTrace(1, 'car1', 'best', makeRecord({ lapTimeSec: 80 }));
+    await flushLapTracesOnShutdown();
+
+    fs.writeFile.mockImplementation(write ?? (async () => undefined));
+    __resetLapTracesForTests();
+
+    expect((await getLapTrace(2, 'car1', 'best'))?.lapTimeSec).toBe(95);
+    expect((await getLapTrace(1, 'car1', 'best'))?.lapTimeSec).toBe(80);
+    expect(disk.files.has(LEGACY)).toBe(false);
+  });
+
+  it('keeps an old file it cannot parse, and still serves new laps', async () => {
+    disk.files.set(LEGACY, { data: '{ not json', mtimeMs: 1 });
+
+    expect(await getLapTrace(1, 'car1', 'best')).toBeNull();
+    expect(disk.files.has(LEGACY)).toBe(true);
+    expect(mockLoggerError).toHaveBeenCalled();
+
+    await saveLapTrace(1, 'car1', 'best', makeRecord());
+    expect(await getLapTrace(1, 'car1', 'best')).not.toBeNull();
+  });
+
+  it('migrates once for a burst of first lookups', async () => {
+    disk.files.set(LEGACY, {
+      data: legacyText({ '1:car1:best': makeRecord() }),
+      mtimeMs: 1,
+    });
+    fs.readFile.mockClear();
+
+    await Promise.all([
+      getLapTrace(1, 'car1', 'best'),
+      getLapTrace(2, 'car1', 'best'),
+      getLapTrace(3, 'car1', 'manual'),
+    ]);
+
+    const legacyReads = fs.readFile.mock.calls.filter(
+      ([file]) => file === LEGACY
+    );
+    expect(legacyReads).toHaveLength(1);
   });
 });
