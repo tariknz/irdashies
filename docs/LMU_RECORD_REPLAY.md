@@ -45,6 +45,17 @@ Builds `build/Release/lmu_tape_node.node` on macOS, Windows, and Linux,
 alongside the iRacing artefacts. Windows also builds the recorder and
 inspector, `build\Release\lmu_replay.exe`.
 
+Releases do not include the recorder. To carry it to a machine without a
+checkout, package with `IRDASHIES_LMU_RECORDER` set; it lands next to the app
+as `resources\lmu_replay.exe`:
+
+```powershell
+$env:IRDASHIES_LMU_RECORDER = '1'; npm run make:zip
+```
+
+That copy is not signed, so Smart App Control or an application control
+policy on the target machine may block it.
+
 ## Record a live session
 
 The recorder can start before the sim and waits for the mapping to appear:

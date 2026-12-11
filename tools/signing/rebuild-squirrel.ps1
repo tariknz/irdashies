@@ -81,7 +81,7 @@ function Get-SignedPackageFiles {
         if (-not $files.Contains($relative)) { $files.Add($relative) }
     }
     if (Test-Path -LiteralPath (Join-Path $ExtractDirectory $LmuRecorderPath) -PathType Leaf) {
-        $files.Add($LmuRecorderPath)
+        throw "Squirrel package contains $LmuRecorderPath, a development tool that releases do not ship. Package without IRDASHIES_LMU_RECORDER."
     }
     return , $files.ToArray()
 }

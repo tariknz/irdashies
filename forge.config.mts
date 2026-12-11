@@ -9,21 +9,21 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /**
- * The LMU tape recorder, in the builds that have one.
+ * The LMU tape recorder, only in builds that ask for it.
  *
- * It is a standalone executable rather than an addon, so no JS requires it and
- * AutoUnpackNativesPlugin never sees it -- which left it out of every packaged
- * build, and recording a tape means running it on the machine running the sim,
- * where there is no npm and no checkout to run it from.
+ * It is a development tool the app never runs, so releases leave it out and
+ * it is not signed. Recording a tape means running it on the machine running
+ * the sim, where there is no npm and no checkout, so a build made for such a
+ * machine can carry it: set IRDASHIES_LMU_RECORDER=1 before packaging.
  *
- * Gated on the file existing because its gyp target is Windows-only and
- * because packaging has to keep working before `npm run irsdk:build` has
- * produced it. Absent, a packaged build is exactly what it was before.
+ * Also gated on the file existing because its gyp target is Windows-only and
+ * packaging has to keep working before `npm run irsdk:build` has produced it.
  */
 const lmuRecorderPath = path.resolve(import.meta.dirname, 'build/Release/lmu_replay.exe');
-const optionalResources = fs.existsSync(lmuRecorderPath)
-  ? [lmuRecorderPath]
-  : [];
+const optionalResources =
+  process.env.IRDASHIES_LMU_RECORDER === '1' && fs.existsSync(lmuRecorderPath)
+    ? [lmuRecorderPath]
+    : [];
 
 const config: ForgeConfig = {
   hooks: {

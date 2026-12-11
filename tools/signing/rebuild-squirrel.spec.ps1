@@ -88,16 +88,22 @@ try {
     }
     [System.IO.File]::WriteAllText((Join-Path $addonDirectory 'lmu_node.node'), 'fixture')
     [System.IO.File]::WriteAllText((Join-Path $addonDirectory 'irsdk_tape_node.node'), 'fixture')
-    [System.IO.File]::WriteAllText((Join-Path $contents $LmuRecorderPath), 'fixture')
     $expectedFiles = @($RequiredSignedFiles) + @(
-        "$NativeAddonDirectory/irsdk_tape_node.node",
-        $LmuRecorderPath
+        "$NativeAddonDirectory/irsdk_tape_node.node"
     )
     $signedFiles = Get-SignedPackageFiles -ExtractDirectory $contents
     if (Compare-Object ($signedFiles | Sort-Object) ($expectedFiles | Sort-Object)) {
         throw "Signed file list is incorrect: $($signedFiles -join ', ')"
     }
-    Write-Output 'PASS: every native addon and the LMU recorder are checked for a signature.'
+    Write-Output 'PASS: every native addon is checked for a signature.'
+
+    [System.IO.File]::WriteAllText((Join-Path $contents $LmuRecorderPath), 'fixture')
+    $shipped = $null
+    try { Get-SignedPackageFiles -ExtractDirectory $contents | Out-Null } catch { $shipped = $_.Exception.Message }
+    if ($shipped -notlike '*lmu_replay.exe*development tool*') {
+        throw "A package with the LMU recorder was not rejected: $shipped"
+    }
+    Write-Output 'PASS: a package carrying the LMU recorder is rejected.'
 
     if ($IsWindows) {
         $signedSample = (Resolve-Path -LiteralPath 'node_modules/electron/dist/d3dcompiler_47.dll').Path

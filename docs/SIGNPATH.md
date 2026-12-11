@@ -2,8 +2,8 @@
 
 irDashies uses the [SignPath Foundation](https://signpath.org/) OSS program to
 Authenticode-sign the Windows binaries it ships: the Electron application,
-Squirrel's generated launcher, the native telemetry addons, the LMU recorder,
-and the final installer. Signing identifies the publisher;
+Squirrel's generated launcher, the native telemetry addons and the final
+installer. Signing identifies the publisher;
 it does not guarantee that antivirus software will accept a release.
 
 ## How it works
@@ -14,12 +14,12 @@ The [release workflow](../.github/workflows/ci.yml) uses two SignPath requests:
    manifest. This generates `irdashies_ExecutionStub.exe` inside the full `.nupkg`.
 2. CI copies that full package to `squirrel-package.zip` and uploads it. SignPath
    signs `lib/net45/irdashies.exe`, `lib/net45/irdashies_ExecutionStub.exe`,
-   every `*.node` addon under
-   `lib/net45/resources/app.asar.unpacked/.vite/build/Release/` and
-   `lib/net45/resources/lmu_replay.exe` inside the package in one request.
+   and every `*.node` addon under
+   `lib/net45/resources/app.asar.unpacked/.vite/build/Release/` inside the
+   package in one request.
 3. [rebuild-squirrel.ps1](../tools/signing/rebuild-squirrel.ps1) verifies every
    one of those signatures (and that `irsdk_node.node` and `lmu_node.node` are
-   present), restores the `.nupkg` filename, and writes a new `RELEASES` entry
+   present, and that the LMU recorder is not), restores the `.nupkg` filename, and writes a new `RELEASES` entry
    using the signed package's SHA1 and byte count.
 4. Squirrel rebuilds `Setup.exe` from that signed **full** package and manifest.
    Full packages skip Squirrel's package transformation, so the signed launcher
@@ -34,13 +34,17 @@ publishing a delta derived from different bytes.
 
 ### Why the native modules need signing
 
-The `.node` addons and `lmu_replay.exe` are compiled for every release, so
+The `.node` addons are compiled for every release, so
 Windows has no reputation for their hashes. Unlike Electron's own DLLs, which
 are byte-identical across many apps, an unsigned addon is refused by Smart App
 Control and by application control policies: loading fails with
 `ERR_DLOPEN_FAILED` ("An Application Control policy has blocked this file", or
 `error: 4551`) and irDashies cannot read the simulator. A trusted Authenticode
 signature lets them load.
+
+The LMU tape recorder, `lmu_replay.exe`, is a development tool the app never
+runs. Releases do not ship it, so it is not signed; see
+[LMU_RECORD_REPLAY.md](LMU_RECORD_REPLAY.md) for builds that include it.
 
 ### Why the launcher needs signing
 
@@ -105,7 +109,7 @@ and manifest match. The manifest checks also run under PowerShell on macOS;
 the native Squirrel checks require Windows.
 
 The release job requires valid signatures on the application, launcher, native
-addons, LMU recorder and installer before publishing. For a signing smoke test,
+addons and installer before publishing. For a signing smoke test,
 run the workflow manually with `signing_smoke_test` enabled and
 `should_release` disabled after configuring the portal. This runs the full
 signing flow and uploads the results as the
