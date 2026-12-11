@@ -951,8 +951,14 @@ describe('dashboards', () => {
       ).toEqual(['distance', 'driverName', 'class', 'badge', 'position']);
     });
 
-    it('leaves a saved value that is not a list unchanged', () => {
-      expect(orderAfterLoad('distance')).toEqual('distance');
+    it('replaces a saved value that is not a list with the default order', () => {
+      expect(orderAfterLoad('distance')).toEqual([
+        'class',
+        'driverName',
+        'badge',
+        'distance',
+        'position',
+      ]);
     });
   });
 
