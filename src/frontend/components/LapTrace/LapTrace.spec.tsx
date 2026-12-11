@@ -766,6 +766,50 @@ describe('LapTrace', () => {
       expect(strip.parentElement?.className).toContain('basis-1/3');
     });
 
+    it('sizes a group resized in the editor by its weights', () => {
+      seedReference();
+      const weighted = (widget: string, weight: number): LayoutNode => ({
+        ...box(widget),
+        weight,
+      });
+
+      render(
+        <LapTrace
+          {...baseProps}
+          layoutTree={split('row', [
+            weighted('corners', 1.5),
+            weighted('plot', 2),
+            weighted('brakeCue', 0.5),
+          ])}
+        />
+      );
+      const panelBox = screen.getByTestId('last-corner-panel').parentElement;
+      const plotBox = document.querySelector('svg')?.closest('[style]');
+      const barsBox = screen.getByTestId('brake-cue-bars').parentElement;
+      expect(panelBox?.style.flex).toBe('1.5 1 0%');
+      expect(plotBox?.getAttribute('style')).toContain('flex: 2 1 0%');
+      expect(barsBox?.style.flex).toBe('0.5 1 0%');
+      expect(barsBox?.className).toContain('min-w-16');
+      expect(panelBox?.className).not.toContain('flex-initial');
+    });
+
+    it('keeps the automatic sizing for a group left at equal weights', () => {
+      seedReference();
+
+      render(
+        <LapTrace
+          {...baseProps}
+          layoutTree={split('row', [
+            { ...box('plot'), weight: 1 },
+            { ...box('corners'), weight: 1 },
+          ])}
+        />
+      );
+      const panelBox = screen.getByTestId('last-corner-panel').parentElement;
+      expect(panelBox?.style.flex).toBe('');
+      expect(panelBox?.className).toContain('flex-initial');
+    });
+
     it('gives the free room to the branch holding the trace', () => {
       seedReference();
 

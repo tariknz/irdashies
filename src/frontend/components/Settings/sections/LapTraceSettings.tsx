@@ -538,6 +538,7 @@ export const LapTraceSettings = () => {
                         handleConfigChange({ layoutTree })
                       }
                       availableWidgets={LAP_TRACE_ELEMENTS}
+                      resizable
                     />
                   )}
 

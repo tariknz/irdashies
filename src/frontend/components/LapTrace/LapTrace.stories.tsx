@@ -585,6 +585,34 @@ export const WithBrakeCueBars: Story = {
   loaders: [async () => (seedReference(), {})],
 };
 
+/**
+ * A layout resized in the editor: the panel's column dragged wider, so the
+ * trace and the panel split the row as the weights say.
+ */
+export const LayoutResizedInEditor: Story = {
+  args: {
+    ...everythingOn,
+    layoutTree: {
+      id: 'root',
+      type: 'split',
+      direction: 'row',
+      children: [
+        { ...layoutBox('corners'), weight: 1.4 },
+        { ...layoutBox('plot'), weight: 1.6 },
+        { ...layoutBox('brakeCue'), weight: 0.3 },
+      ],
+    },
+  },
+  decorators: [
+    (Story) => (
+      <div className="w-[640px] h-[160px]">
+        <Story />
+      </div>
+    ),
+  ],
+  loaders: [async () => (seedReference(), {})],
+};
+
 /** Short of the synthetic lap's first brake point, with the countdown lit. */
 const approachingFirstBrakePoint =
   (hydrateLapTrace(makeSyntheticLapTrace({ trackLengthM: TRACK_LENGTH_M }))

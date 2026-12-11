@@ -89,6 +89,16 @@ describe('LapTraceSettings', () => {
     }
   });
 
+  it('lets the groups of the layout be resized, as in the Input widget', () => {
+    localStorage.setItem('lapTraceTab', 'layout');
+    withLayout(lapTraceManifest.config.layoutTree as LayoutNode);
+    render(<LapTraceSettings />);
+    expect(screen.getAllByRole('separator').length).toBeGreaterThan(0);
+    expect(
+      screen.getByText(/Drag the lines between groups to resize them/)
+    ).toBeInTheDocument();
+  });
+
   it('chooses the reference lap on its own tab, and the window on the Trace tab', () => {
     withLayout(lapTraceManifest.config.layoutTree as LayoutNode);
     localStorage.setItem('lapTraceTab', 'reference');

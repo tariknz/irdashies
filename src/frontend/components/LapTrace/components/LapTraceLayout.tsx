@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, type CSSProperties, type ReactNode } from 'react';
 import type { LayoutNode } from '@irdashies/types';
 import {
   layoutTreeHas,
@@ -11,7 +11,20 @@ interface Container {
   filler: string;
   /** Whether the countdown strip runs along this container's direction. */
   barsAlong: boolean;
+  /** Whether the editor's resize handles have set this container's split. */
+  weighted: boolean;
 }
+
+/**
+ * A split the editor has resized. Untouched layouts carry no weights, and the
+ * editor gives a new group weight 1, so only a weight other than 1 is a size
+ * the user chose.
+ */
+const isWeighted = (node: LayoutNode): boolean =>
+  node.type === 'split' &&
+  node.children.some(
+    (child) => child.weight !== undefined && child.weight !== 1
+  );
 
 /**
  * The container a node lays its entries out in.
@@ -32,12 +45,16 @@ const containerOf = (node: LayoutNode, barsVertical: boolean): Container => {
       : layoutTreeHas(node, 'corners')
         ? 'corners'
         : 'brakeCue';
-  return { direction: node.direction, filler, barsAlong };
+  return {
+    direction: node.direction,
+    filler,
+    barsAlong,
+    weighted: isWeighted(node),
+  };
 };
 
 /**
- * Sizing for one entry of a container. The editor sets no weights, so this
- * is the whole rule:
+ * Sizing for one entry of a container the editor has not resized:
  *
  * - The entry holding the container's filler takes the free room. The plot,
  *   or a strip filling its container, keeps 40% of a row whatever sits
@@ -93,6 +110,24 @@ const entrySizing = (
   return `${grow} ${main} ${cross}`;
 };
 
+/**
+ * Sizing for one entry of a container resized in the editor: each entry
+ * takes its weight's share, as in the editor. The countdown keeps its
+ * thickness across a container it does not run along, as it does unresized.
+ */
+const weightedEntrySizing = (
+  node: LayoutNode,
+  parent: Container
+): { className: string; style: CSSProperties } => {
+  const row = parent.direction === 'row';
+  const keepsBars = layoutTreeHas(node, 'brakeCue') && !parent.barsAlong;
+  const main = keepsBars ? (row ? 'min-w-16' : 'min-h-5') : 'min-w-0 min-h-0';
+  return {
+    className: `${main} ${row ? 'min-h-0' : 'min-w-0'}`,
+    style: { flex: `${node.weight || 1} 1 0%` },
+  };
+};
+
 interface LayoutNodeViewProps {
   node: LayoutNode;
   parent: Container | null;
@@ -112,11 +147,16 @@ const LayoutNodeView = ({
   renderElement,
 }: LayoutNodeViewProps) => {
   const self = containerOf(node, barsVertical);
+  const weighted = parent?.weighted
+    ? weightedEntrySizing(node, parent)
+    : undefined;
   const className = [
     'flex overflow-hidden',
     node.direction === 'row' ? 'flex-row gap-1.5' : 'flex-col gap-1',
-    entrySizing((element) => layoutTreeHas(node, element), parent),
+    weighted?.className ??
+      entrySizing((element) => layoutTreeHas(node, element), parent),
   ].join(' ');
+  const style = weighted?.style;
 
   if (node.type === 'box') {
     const elements = [...new Set(node.widgets)];
@@ -126,10 +166,14 @@ const LayoutNodeView = ({
     // wrapper sized to its content the panel measured too little room and
     // dropped to one row, and the bars collapsed to their readout.
     if (elements.length === 1) {
-      return <div className={className}>{renderElement(elements[0])}</div>;
+      return (
+        <div className={className} style={style}>
+          {renderElement(elements[0])}
+        </div>
+      );
     }
     return (
-      <div className={className}>
+      <div className={className} style={style}>
         {elements.map((id) => (
           <div
             key={id}
@@ -146,7 +190,7 @@ const LayoutNodeView = ({
   }
 
   return (
-    <div className={className}>
+    <div className={className} style={style}>
       {node.children.map((child) => (
         <LayoutNodeView
           key={child.id}
