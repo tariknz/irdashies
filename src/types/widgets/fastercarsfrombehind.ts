@@ -22,11 +22,14 @@ export default defineWidgetManifest({
     alignDriverBoxes: 'Top',
     closestDriverBox: 'Top',
     progressBarPosition: 'underRow',
+    showClass: true,
+    showClassPosition: true,
+    showPosition: false,
     showName: true,
     removeNumbersFromName: false,
     showDistance: true,
     showBadge: false,
-    displayOrder: ['driverName', 'badge', 'distance'],
+    displayOrder: ['class', 'driverName', 'badge', 'distance', 'position'],
     sessionVisibility: {
       race: true,
       loneQualify: false,
@@ -36,10 +39,25 @@ export default defineWidgetManifest({
     },
   },
   properties: {
+    showClass: {
+      type: 'boolean',
+      label: 'Show Class',
+      description: "Display the faster car's class.",
+    },
+    showClassPosition: {
+      type: 'boolean',
+      label: 'Show Position',
+      description: "Display the driver's class position under the class.",
+    },
+    showPosition: {
+      type: 'boolean',
+      label: 'Show Position',
+      description: "Display the driver's class position in its own column.",
+    },
     showDistance: {
       type: 'boolean',
-      label: 'Show Distance',
-      description: 'Display the distance to the faster car.',
+      label: 'Show Relative',
+      description: 'Display the time gap to the faster car.',
     },
     showName: {
       type: 'boolean',

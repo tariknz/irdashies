@@ -878,6 +878,9 @@ export interface FasterCarsFromBehindConfig {
   alignDriverBoxes?: 'Top' | 'Bottom';
   closestDriverBox?: 'Top' | 'Reverse';
   progressBarPosition?: 'underRow' | 'fullRow';
+  showClass?: boolean;
+  showClassPosition?: boolean;
+  showPosition?: boolean;
   showName?: boolean;
   removeNumbersFromName?: boolean;
   showDistance?: boolean;

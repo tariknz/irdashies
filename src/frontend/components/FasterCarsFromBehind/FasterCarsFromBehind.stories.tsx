@@ -201,6 +201,23 @@ export const ReorderedRow: Story = {
   ],
 };
 
+export const PositionColumn: Story = {
+  ...MultipleDrivers,
+  decorators: [
+    displayDecorator('off', false, {
+      showClassPosition: false,
+      showPosition: true,
+    }),
+  ],
+};
+
+export const WithoutClass: Story = {
+  ...MultipleDrivers,
+  decorators: [
+    displayDecorator('off', false, { showClass: false, showPosition: true }),
+  ],
+};
+
 export const LmuRanks: Story = {
   render: () => (
     <div

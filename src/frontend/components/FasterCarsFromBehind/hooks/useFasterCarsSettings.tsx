@@ -9,6 +9,9 @@ const DEFAULT_CONFIG: FasterCarsFromBehindWidgetSettings['config'] = {
   alignDriverBoxes: 'Top',
   closestDriverBox: 'Top',
   progressBarPosition: 'underRow',
+  showClass: true,
+  showClassPosition: true,
+  showPosition: false,
   showName: true,
   removeNumbersFromName: false,
   showDistance: true,
@@ -45,6 +48,10 @@ export const useFasterCarsSettings = () => {
       settings?.closestDriverBox ?? DEFAULT_CONFIG.closestDriverBox,
     progressBarPosition:
       settings?.progressBarPosition ?? DEFAULT_CONFIG.progressBarPosition,
+    showClass: settings?.showClass ?? DEFAULT_CONFIG.showClass,
+    showClassPosition:
+      settings?.showClassPosition ?? DEFAULT_CONFIG.showClassPosition,
+    showPosition: settings?.showPosition ?? DEFAULT_CONFIG.showPosition,
     showName: settings?.showName ?? DEFAULT_CONFIG.showName,
     removeNumbersFromName:
       settings?.removeNumbersFromName ?? DEFAULT_CONFIG.removeNumbersFromName,
