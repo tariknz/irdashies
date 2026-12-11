@@ -2,6 +2,7 @@ import type { ChannelBridge, ChannelName, ChannelPayloads } from './channels';
 import type { DashboardLayout } from './dashboardLayout';
 import type { Session } from './session';
 import type { Telemetry } from './telemetry';
+import type { ActiveSimulator } from './simulators';
 
 /**
  * The reasons to stop a settings window's widget preview that only main can
@@ -73,6 +74,12 @@ export const WIDGET_PREVIEW_STATUS_SUBSCRIPTION = 'widget-preview-status';
 export interface WidgetPreviewConfig {
   widgetId: string;
   dashboard: DashboardLayout;
+  /**
+   * The sim the settings window sees. The frame's own bridge reports none,
+   * so a choice the running sim cannot supply would not fall back as the
+   * settings and the overlay do.
+   */
+  simulator?: ActiveSimulator | null;
 }
 
 export type WidgetPreviewRequest =

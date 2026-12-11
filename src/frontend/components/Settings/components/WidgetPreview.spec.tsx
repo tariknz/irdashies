@@ -3,6 +3,7 @@ import { startTransition, Suspense, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   defaultDashboard,
+  type ActiveSimulator,
   type DashboardLayout,
   type Session,
   type WidgetPreviewStatus,
@@ -14,7 +15,9 @@ const save = vi.fn();
 const toggleDemo = vi.fn();
 /** A dashboard to preview instead of the default one. */
 let dashboard: DashboardLayout | undefined;
+let simulator: ActiveSimulator | null = null;
 vi.mock('@irdashies/context', () => ({
+  useActiveSimulator: () => simulator,
   useDashboard: () => ({
     currentDashboard: dashboard ?? defaultDashboard,
     onDashboardUpdated: save,
@@ -64,6 +67,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   dashboard = undefined;
+  simulator = null;
   mainStatus = { windowHidden: false, driving: false };
   answerOnSubscribe = true;
   listeners.clear();
@@ -254,6 +258,28 @@ describe('settings widget preview', () => {
     await ready('laptrace', 'Lap Trace demo');
     await ready('input', 'Input Traces demo');
     expect(connect.mock.calls).toEqual([['steadyPlayer'], ['full']]);
+  });
+
+  it('tells the frame which sim the settings window sees', async () => {
+    simulator = 'iracing';
+    const { unmount } = render(<WidgetPreview widgetId="laptrace" />);
+    const frame = screen.getByTitle('Lap Trace demo') as HTMLIFrameElement;
+    const contentWindow = frame.contentWindow;
+    if (!contentWindow) throw new Error('Expected a preview frame window');
+    const post = vi.spyOn(contentWindow, 'postMessage');
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: { type: 'preview:ready' },
+          source: contentWindow,
+        })
+      );
+    });
+    const init = post.mock.calls
+      .map(([message]) => message)
+      .find((message) => message.type === 'preview:init');
+    expect(init?.config.simulator).toBe('iracing');
+    unmount();
   });
 
   it('accepts channel requests only from its frame and preserves unchanged subscriptions', async () => {

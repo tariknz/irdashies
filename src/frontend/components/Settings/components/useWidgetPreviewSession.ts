@@ -5,7 +5,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useDashboard } from '@irdashies/context';
+import { useActiveSimulator, useDashboard } from '@irdashies/context';
 import type {
   ChannelName,
   DashboardLayout,
@@ -31,6 +31,7 @@ export function useWidgetPreviewSession(
   dashboard: DashboardLayout | null | undefined
 ) {
   const { bridge: dashboardBridge } = useDashboard();
+  const simulator = useActiveSimulator();
   const bridge = window.widgetPreviewBridge;
   const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
   const [userPaused, setUserPaused] = useState(false);
@@ -51,10 +52,10 @@ export function useWidgetPreviewSession(
   // Not before main has said whether the preview is held: a demo started
   // only to be stopped a moment later would be work for nothing.
   const renderFrame = playing && status !== null && !!bridge && !error;
-  const latest = useRef({ widgetId, dashboard, dashboardBridge });
+  const latest = useRef({ widgetId, dashboard, dashboardBridge, simulator });
   useLayoutEffect(() => {
-    latest.current = { widgetId, dashboard, dashboardBridge };
-  }, [widgetId, dashboard, dashboardBridge]);
+    latest.current = { widgetId, dashboard, dashboardBridge, simulator };
+  }, [widgetId, dashboard, dashboardBridge, simulator]);
   const ref = useCallback((element: HTMLIFrameElement | null) => {
     setLoaded(false);
     setReady(false);
@@ -148,6 +149,7 @@ export function useWidgetPreviewSession(
             const config = {
               widgetId: latest.current.widgetId,
               dashboard: latest.current.dashboard,
+              simulator: latest.current.simulator,
             };
             send({ type: 'preview:init', session, config });
             const selected = resolvePreviewWidget(
@@ -244,10 +246,10 @@ export function useWidgetPreviewSession(
     if (!ready || !dashboard) return;
     const message: WidgetPreviewMessage = {
       type: 'preview:config',
-      config: { widgetId, dashboard },
+      config: { widgetId, dashboard, simulator },
     };
     frame?.contentWindow?.postMessage(message, '*');
-  }, [dashboard, widgetId, ready, frame]);
+  }, [dashboard, widgetId, simulator, ready, frame]);
 
   return {
     ref,

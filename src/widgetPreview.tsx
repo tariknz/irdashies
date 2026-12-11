@@ -6,13 +6,13 @@ import {
   ReferenceStoreProvider,
   RunningStateProvider,
   SectorTimingUpdater,
-  useActiveSimulator,
   useLapTraceRecorder,
   useSessionStore,
   useTelemetryStore,
 } from '@irdashies/context';
 import {
   channelRegistry,
+  type ActiveSimulator,
   type IrSdkBridge,
   type LapTraceConfig,
   type Session,
@@ -110,8 +110,13 @@ const readAsset = (kind: 'garageCover' | 'playerIcon', filename: string) =>
     send({ type: 'preview:asset', kind, filename, requestId });
   });
 
-const LapTraceRecorder = ({ config }: { config: LapTraceConfig }) => {
-  const simulator = useActiveSimulator();
+const LapTraceRecorder = ({
+  config,
+  simulator,
+}: {
+  config: LapTraceConfig;
+  simulator: ActiveSimulator | null;
+}) => {
   useLapTraceRecorder(
     effectiveReferenceSource(config.referenceSource ?? 'best', simulator)
   );
@@ -144,6 +149,7 @@ function renderPreview(config: WidgetPreviewConfig, session?: Session) {
             {type === 'laptrace' && (
               <LapTraceRecorder
                 config={widget.config as unknown as LapTraceConfig}
+                simulator={config.simulator ?? null}
               />
             )}
             <WidgetScale scale={widget.scale}>
