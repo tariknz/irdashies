@@ -43,6 +43,7 @@ const DashboardWidgetItem = memo(
       layout: position,
       enabled: true,
       onLayoutChange: onPositionChange,
+      arrowKeysEnabled: showBorder,
     });
     const WidgetComponent = getWidget(widget.type || widget.id);
     if (!WidgetComponent) {
