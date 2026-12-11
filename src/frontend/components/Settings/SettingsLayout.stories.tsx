@@ -420,36 +420,51 @@ export const LapTraceSessionBestReset: Story = {
     };
   },
   decorators: [
-    (Story) => (
-      <DashboardProvider
-        bridge={{
-          ...settingsPreviewBridge,
-          dashboardUpdated: (callback) =>
-            settingsPreviewBridge.dashboardUpdated((dashboard, profileId) =>
-              callback(
-                {
-                  ...dashboard,
-                  widgets: dashboard.widgets.map((widget) =>
-                    widget.id === 'laptrace'
-                      ? {
-                          ...widget,
-                          config: {
-                            ...widget.config,
-                            referenceSource: 'session',
-                          },
-                        }
-                      : widget
-                  ),
-                },
-                profileId
-              )
-            ),
-        }}
-      >
-        <Story />
-      </DashboardProvider>
-    ),
+    (Story, context) => {
+      const { simulator } = context.args as StoryProps;
+      return (
+        <DashboardProvider
+          bridge={{
+            ...settingsPreviewBridge,
+            ...(simulator && { getActiveSimulator: async () => simulator }),
+            dashboardUpdated: (callback) =>
+              settingsPreviewBridge.dashboardUpdated((dashboard, profileId) =>
+                callback(
+                  {
+                    ...dashboard,
+                    widgets: dashboard.widgets.map((widget) =>
+                      widget.id === 'laptrace'
+                        ? {
+                            ...widget,
+                            config: {
+                              ...widget.config,
+                              referenceSource: 'session',
+                            },
+                          }
+                        : widget
+                    ),
+                  },
+                  profileId
+                )
+              ),
+          }}
+        >
+          <Story />
+        </DashboardProvider>
+      );
+    },
   ],
+};
+
+/** The session best chosen, under iRacing: not offered, shown as the personal best. */
+export const LapTraceSessionBestUnderIRacing: Story = {
+  ...LapTraceSessionBestReset,
+  args: { ...LapTraceSessionBestReset.args, simulator: 'iracing' },
+};
+
+export const LapTraceSessionBestUnderLmu: Story = {
+  ...LapTraceSessionBestReset,
+  args: { ...LapTraceSessionBestReset.args, simulator: 'lmu' },
 };
 
 export const LapTraceTrace: Story = {

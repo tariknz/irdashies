@@ -10,6 +10,7 @@ import { LapTraceSettings } from './LapTraceSettings';
 
 const mocks = vi.hoisted(() => ({
   dashboard: undefined as DashboardLayout | undefined,
+  simulator: null as 'iracing' | 'lmu' | null,
 }));
 
 vi.mock('@irdashies/context', async (importOriginal) => {
@@ -21,7 +22,7 @@ vi.mock('@irdashies/context', async (importOriginal) => {
       currentDashboard: mocks.dashboard,
       onDashboardUpdated: vi.fn(),
     }),
-    useActiveSimulator: () => null,
+    useActiveSimulator: () => mocks.simulator,
     useSimWidgetSupport: () => DEFAULT_SIM_WIDGET_SUPPORT,
   };
 });
@@ -57,6 +58,7 @@ describe('LapTraceSettings', () => {
   afterEach(() => {
     localStorage.removeItem('lapTraceTab');
     mocks.dashboard = undefined;
+    mocks.simulator = null;
   });
 
   it('offers how many corners to show whether the panel is beside, above or below the trace', () => {
@@ -97,6 +99,30 @@ describe('LapTraceSettings', () => {
     expect(
       screen.getByText(/Drag the lines between groups to resize them/)
     ).toBeInTheDocument();
+  });
+
+  it('offers the session best under LMU only, showing the personal best under iRacing', () => {
+    localStorage.setItem('lapTraceTab', 'reference');
+    const sessionOption = () =>
+      screen.queryByRole('option', { name: 'Session best, same car (LMU)' });
+
+    mocks.simulator = 'lmu';
+    withLayout(lapTraceManifest.config.layoutTree as LayoutNode, {
+      referenceSource: 'session',
+    });
+    const { unmount } = render(<LapTraceSettings />);
+    expect(sessionOption()).toBeInTheDocument();
+    expect(screen.getByText(/Drivers Observed/)).toBeInTheDocument();
+    unmount();
+
+    mocks.simulator = 'iracing';
+    render(<LapTraceSettings />);
+    expect(sessionOption()).toBeNull();
+    expect(
+      screen.getByDisplayValue('My best lap', { exact: true })
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Drivers Observed/)).toBeNull();
+    expect(screen.queryByText('Reset session best')).toBeNull();
   });
 
   it('chooses the reference lap on its own tab, and the window on the Trace tab', () => {

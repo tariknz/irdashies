@@ -20,7 +20,15 @@ import type {
   LapTraceSoundCue,
   BrakeCueSound,
 } from '@irdashies/types';
-import { useDashboard, useLapTraceStore } from '@irdashies/context';
+import {
+  useActiveSimulator,
+  useDashboard,
+  useLapTraceStore,
+} from '@irdashies/context';
+import {
+  effectiveReferenceSource,
+  unavailableReferenceSources,
+} from '@irdashies/domain/lapTrace/effectiveReferenceSource';
 import { MAX_METERS_BEHIND } from '@irdashies/utils/lapTrace/lapTraceWindow';
 import { BRAKE_CUE_MIN_PEAK_DEFAULT } from '../../../domain/lapTrace/brakeCuePoints';
 import { SettingDivider } from '../components/SettingDivider';
@@ -214,6 +222,14 @@ export const LapTraceSettings = () => {
   );
 
   const [activeTab, setActiveTab] = useStoredTab('lapTraceTab', TABS);
+
+  // The session best is LMU's alone: under iRacing it is not offered, and a
+  // saved choice of it shows, and works, as the personal best.
+  const simulator = useActiveSimulator();
+  const referenceSource = effectiveReferenceSource(
+    settings.config.referenceSource ?? defaultConfig.referenceSource,
+    simulator
+  );
 
   const [garage61Status, setGarage61Status] = useState<Garage61Status>(null);
   const [ibtStatus, setIbtStatus] = useState<IbtStatus>(null);
@@ -555,8 +571,12 @@ export const LapTraceSettings = () => {
 
               {activeTab === 'reference' && (
                 <SettingsSection title="Reference Lap">
-                  <SettingProp path="referenceSource" />
-                  {settings.config.referenceSource === 'session' && (
+                  <SettingProp
+                    path="referenceSource"
+                    hideOptions={unavailableReferenceSources(simulator)}
+                    fallbackValue={referenceSource}
+                  />
+                  {referenceSource === 'session' && (
                     <>
                       <SettingProp path="sessionBestMaxDrivers" />
                       <div className="flex items-center justify-between gap-2">

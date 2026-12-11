@@ -6,6 +6,7 @@ import {
   ReferenceStoreProvider,
   RunningStateProvider,
   SectorTimingUpdater,
+  useActiveSimulator,
   useLapTraceRecorder,
   useSessionStore,
   useTelemetryStore,
@@ -23,6 +24,7 @@ import type {
   WidgetPreviewRequest,
 } from './types/widgetPreview';
 import { createPreviewFrameBridge } from '@irdashies/domain/widgetPreview/frameBridge';
+import { effectiveReferenceSource } from '@irdashies/domain/lapTrace/effectiveReferenceSource';
 import { createPreviewDashboardBridge } from '@irdashies/domain/widgetPreview/dashboardBridge';
 import { createPreviewStorage } from '@irdashies/domain/widgetPreview/previewStorage';
 import {
@@ -109,7 +111,10 @@ const readAsset = (kind: 'garageCover' | 'playerIcon', filename: string) =>
   });
 
 const LapTraceRecorder = ({ config }: { config: LapTraceConfig }) => {
-  useLapTraceRecorder(config.referenceSource ?? 'best');
+  const simulator = useActiveSimulator();
+  useLapTraceRecorder(
+    effectiveReferenceSource(config.referenceSource ?? 'best', simulator)
+  );
   return null;
 };
 
