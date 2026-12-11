@@ -19,6 +19,12 @@ describe('resolveDamageBodyStyle', () => {
     );
   });
 
+  it('draws the LMU Garage 56 Camaro as a stock car', () => {
+    expect(
+      resolveDamageBodyStyle(undefined, 'Innovative', 'Chevrolet Camaro ZL1')
+    ).toBe('stock');
+  });
+
   it('splits GT by engine layout', () => {
     expect(resolveDamageBodyStyle('bmwm4gt3', 'GT3', 'BMW M4 GT3')).toBe(
       'gtFront'
