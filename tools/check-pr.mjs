@@ -30,12 +30,18 @@ function hasPerformanceEvidence(body) {
   const pair =
     /\b\d+(?:\.\d+)?(?:[ \t]*[%a-z/]+)?[ \t]*(?:→|->|\bto\b|\bvs\.?|\|)[ \t]*[-+]?\d/i;
   if (pair.test(evidence)) return true;
-  const parts = evidence.split(/\b(before|base(?:line)?|after|candidate)\b/i);
+  const parts = evidence.split(
+    /\b(before|base(?:line)?|after|candidate)\b(?=(?:\*\*)?[ \t]*(?:[:=|]|[-+]?\d))/i
+  );
   let hasBaseline = false;
   for (let i = 1; i < parts.length; i += 2) {
     const label = parts[i];
-    const value = parts[i + 1];
-    if (!/\b\d/.test(value)) continue;
+    const [value] = parts[i + 1].split(/[\r\n]|[.!?](?=\s|$)/, 1);
+    if (
+      !/\b\d/.test(value) ||
+      /\b(?:pending|tbd|unavailable|not measured)\b/i.test(value)
+    )
+      continue;
     if (/^(before|base|baseline)$/i.test(label)) hasBaseline = true;
     else if (hasBaseline) return true;
   }

@@ -77,6 +77,18 @@ describe('PR format', () => {
     ],
     ['Base vs candidate on the same replay:\nBase: 120\nCandidate: 40', true],
     ['Before/after renders per lap:\nBefore: pending\nAfter: 40', false],
+    [
+      'Before: 120 renders per lap\nAfter: reran the baseline replay; 40 renders per lap.',
+      true,
+    ],
+    [
+      'Before/after renders per lap:\nBefore: pending. Ran 3 warmup laps.\nAfter: 40',
+      false,
+    ],
+    ['Before: 120\nAfter: pending (3 warmup laps).', false],
+    ['Base: CPU 3.2%\nCandidate: CPU 2.5%', true],
+    ['**Before**: 120 renders\n**After**: 40 renders', true],
+    ['Before: unavailable. Ran 3 warmup laps.\nAfter: 40', false],
     ['CPU dropped from 3.2% to 2.5%.', true],
     ['Baseline: 5 ms. Candidate: 3 ms.', true],
     [
