@@ -2,13 +2,9 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useFuelBasisStore } from '@irdashies/context';
 import type { FuelCalculatorSettings } from './types';
 
-/** What the one Fuel Calculator running the shared work may do. */
 export interface FuelEnginePolicy {
-  /** Load lap history from disk. */
   loadHistory: boolean;
-  /** Save laps and the qualifying maximum to disk. */
   saveHistory: boolean;
-  /** Write the fuel log and start a new one on entering the car. */
   writeLog: boolean;
 }
 
@@ -35,7 +31,10 @@ const publish = () => {
     saveHistory: writers.some((lease) => lease.enableStorage),
     writeLog: writers.some((lease) => lease.enableLogging),
   };
-  const nextLeader = leases.keys().next().value;
+  const logWriter = [...leases].find(
+    ([, lease]) => !lease.embedded && lease.enableLogging
+  )?.[0];
+  const nextLeader = logWriter ?? leases.keys().next().value;
   const policyChanged =
     next.loadHistory !== policy.loadHistory ||
     next.saveHistory !== policy.saveHistory ||
@@ -54,12 +53,6 @@ const subscribe = (listener: () => void) => {
 
 const getPolicy = () => policy;
 
-/**
- * Every Fuel Calculator in a window takes part; the first one mounted runs
- * the shared work for all of them and gets its policy back, the others get
- * null. When it goes, the next one takes over. Embedded copies, such as the
- * ones docked in the Gantry, never ask for writes to disk.
- */
 export const useFuelEngineLease = (
   settings:
     Pick<FuelCalculatorSettings, 'enableStorage' | 'enableLogging'> | undefined,

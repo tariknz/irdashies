@@ -1,10 +1,6 @@
 /**
  * Hook for calculating fuel metrics from telemetry data
  * Applies renderer settings to the main-process fuel projection snapshot.
- *
- * The work every instance shares -- lap history, disk reads and writes, the
- * log and the lap statistics -- runs in one Fuel Calculator per window (see
- * useFuelEngineLease). Each instance then only applies its own settings.
  */
 
 import { useEffect, useMemo } from 'react';
@@ -44,10 +40,6 @@ const settle = (
   return isRaceFinished ? finishedRace(base) : base;
 };
 
-/**
- * The shared work. Every instance calls it; only the one holding the lease
- * (`policy` set) subscribes to the projection and does anything.
- */
 function useFuelEngine(
   policy: FuelEnginePolicy | null,
   safetyMargin: number,
