@@ -47,3 +47,14 @@ export interface FuelBasis {
   /** Unset until the inputs are complete and there is a valid lap. */
   laps?: FuelLapStatistics;
 }
+
+export interface FuelEngineMemory {
+  loadedContext: string | null;
+  lapsRead: string | null;
+  qualifyRead: string | null;
+  readFailures: number;
+  savedQualify: { context: string; value: number } | null;
+  savedLapKeys: Set<string>;
+  pendingLapKeys: Set<string>;
+  checkFlagLap: number | null;
+}

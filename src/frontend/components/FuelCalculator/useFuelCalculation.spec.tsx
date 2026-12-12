@@ -9,7 +9,7 @@ import type {
 } from '@irdashies/types';
 import { defaultFuelCalculatorSettings } from './defaults';
 import { useFuelCalculation } from './useFuelCalculation';
-import { useFuelStore } from '@irdashies/context';
+import { useFuelBasisStore, useFuelStore } from '@irdashies/context';
 
 const projection: FuelProjectionSnapshot = {
   isReplay: false,
@@ -638,6 +638,83 @@ describe('useFuelCalculation with several instances in a window', () => {
         .getLapHistory()
         .some((lap) => lap.lapNumber === 2 && !lap.isHistorical)
     ).toBe(true);
+  });
+
+  it('reads the stored laps again after a disconnect', async () => {
+    disk.getHistoricalLaps.mockResolvedValue([storedLap]);
+    const settings = instance(0.3);
+    renderHook(() =>
+      useFuelCalculation(settings.safetyMargin, settings.settings)
+    );
+    await waitFor(() => expect(hasStoredLap()).toBe(true));
+
+    act(() => {
+      useFuelStore.getState().clearAllData();
+      useFuelBasisStore.getState().reset();
+    });
+
+    await waitFor(() => expect(hasStoredLap()).toBe(true));
+    expect(disk.getHistoricalLaps).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries a failed history read without reading the qualifying maximum again', async () => {
+    disk.getHistoricalLaps
+      .mockRejectedValueOnce(new Error('ipc unavailable'))
+      .mockResolvedValue([storedLap]);
+    const settings = instance(0.3);
+    renderHook(() =>
+      useFuelCalculation(settings.safetyMargin, settings.settings)
+    );
+
+    await waitFor(() => expect(hasStoredLap()).toBe(true), { timeout: 5000 });
+    expect(disk.getHistoricalLaps).toHaveBeenCalledTimes(2);
+    expect(disk.getQualifyMax).toHaveBeenCalledOnce();
+  });
+
+  it('saves the qualifying maximum when a writer joins after it was measured', async () => {
+    const qualifying = {
+      ...live,
+      sessionType: 'Lone Qualify',
+    } as FuelProjectionSnapshot;
+    window.channelBridge = {
+      subscribe: <K extends ChannelName>(
+        _channel: K,
+        callback: (payload: ChannelPayloads[K]) => void
+      ) => {
+        const typed = callback as (snapshot: FuelProjectionSnapshot) => void;
+        subscribers.add(typed);
+        typed(qualifying);
+        return () => subscribers.delete(typed);
+      },
+    };
+    const saveQualifyMax = window.fuelCalculatorBridge
+      .saveQualifyMax as ReturnType<typeof vi.fn>;
+    const maximum = Math.max(
+      ...qualifying.completedLaps.map((lap) => lap.fuelUsed)
+    );
+    const withoutStorage = instance(0.3, { enableStorage: false });
+    const withStorage = instance(0.3);
+    renderHook(() =>
+      useFuelCalculation(withoutStorage.safetyMargin, withoutStorage.settings)
+    );
+    await waitFor(() =>
+      expect(useFuelStore.getState().qualifyConsumption).toBe(maximum)
+    );
+    expect(saveQualifyMax).not.toHaveBeenCalled();
+
+    renderHook(() =>
+      useFuelCalculation(withStorage.safetyMargin, withStorage.settings)
+    );
+
+    await waitFor(() =>
+      expect(saveQualifyMax).toHaveBeenCalledWith(
+        'new-track',
+        'new-car',
+        maximum
+      )
+    );
+    await publish(qualifying);
+    expect(saveQualifyMax).toHaveBeenCalledOnce();
   });
 
   it('logs the calculation made from the same projection as its inputs', async () => {

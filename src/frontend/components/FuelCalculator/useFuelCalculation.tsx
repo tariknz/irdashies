@@ -7,7 +7,7 @@
  * useFuelEngineLease). Each instance then only applies its own settings.
  */
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   selectLapHistorySize,
   useFuelBasis,
@@ -21,16 +21,17 @@ import type { FuelCalculation, FuelCalculatorSettings } from './types';
 import { useFuelLogger } from './useFuelLogger';
 import { isCheckeredFlag } from './fuelCalculations';
 import { applyFuelSettings, buildFuelBasis, finishedRace } from './fuelBasis';
-import {
-  fuelEngineMemory,
-  useFuelEngineLease,
-  type FuelEnginePolicy,
-} from './fuelEngineLease';
+import { useFuelEngineLease, type FuelEnginePolicy } from './fuelEngineLease';
 import logger from '@irdashies/utils/logger';
 import { demoable } from '@irdashies/frontend/widgetDemo/demoable';
 
 /** Enable debug logging (set to true for testing/troubleshooting) */
 const DEBUG_LOGGING = false;
+
+const MAX_READ_FAILURES = 3;
+const READ_RETRY_DELAY_MS = 2000;
+
+const fuelEngineMemory = () => useFuelBasisStore.getState().engine;
 
 const settle = (
   basis: FuelBasis | null,
@@ -57,7 +58,7 @@ function useFuelEngine(
   const saveHistory = policy?.saveHistory ?? false;
   const writeLog = policy?.writeLog ?? false;
 
-  const projection = useFuelProjectionSnapshot();
+  const projection = useFuelProjectionSnapshot(undefined, active);
   const fuelLevel = projection?.fuelLevel;
   const fuelLevelPct = projection?.fuelLevelPct;
   const lap = projection?.currentLap;
@@ -91,6 +92,8 @@ function useFuelEngine(
   const setBasis = useFuelBasisStore((state) => state.setBasis);
   const setRaceFinished = useFuelBasisStore((state) => state.setRaceFinished);
   const isRaceFinished = useFuelRaceFinished();
+  const [readRetry, setReadRetry] = useState(0);
+  const engineMemory = useFuelBasisStore((state) => state.engine);
 
   // --------------------------------------------------------------------------
   // Main Telemetry Processing
@@ -121,7 +124,7 @@ function useFuelEngine(
 
   useEffect(() => {
     if (!active) return;
-    const memory = fuelEngineMemory();
+    const memory = engineMemory;
     const currentCarName = projection?.carName;
 
     const storageContext =
@@ -143,7 +146,10 @@ function useFuelEngine(
       }
 
       memory.loadedContext = currentContext;
-      memory.historyContext = null;
+      memory.lapsRead = null;
+      memory.qualifyRead = null;
+      memory.readFailures = 0;
+      memory.savedQualify = null;
       memory.savedLapKeys.clear();
       memory.pendingLapKeys.clear();
 
@@ -155,44 +161,68 @@ function useFuelEngine(
 
     if (
       currentContext !== null &&
+      storageContext !== null &&
       loadHistory &&
       !projection?.isReplay &&
-      memory.historyContext !== currentContext
+      memory.readFailures < MAX_READ_FAILURES
     ) {
-      memory.historyContext = currentContext;
       const isCurrent = () =>
-        fuelEngineMemory().loadedContext === currentContext;
-      const [tId, cName] = storageContext?.split(':') ?? [];
-      logger.info(
-        `[FuelCalculator] Loading historical data for: Track=${tId}, Car=${cName}`
-      );
+        fuelEngineMemory() === memory &&
+        memory.loadedContext === currentContext;
+      const failed = (read: 'lapsRead' | 'qualifyRead') => (error: unknown) => {
+        logger.error('[FuelCalculator] Failed to read stored fuel data', error);
+        if (!isCurrent() || memory[read] !== currentContext) return;
+        memory[read] = null;
+        memory.readFailures += 1;
+        if (memory.readFailures < MAX_READ_FAILURES) {
+          setTimeout(
+            () => setReadRetry((count) => count + 1),
+            READ_RETRY_DELAY_MS
+          );
+        }
+      };
+      const [tId, cName] = storageContext.split(':');
 
-      window.fuelCalculatorBridge.getHistoricalLaps(tId, cName).then((laps) => {
-        if (!isCurrent()) return;
+      if (memory.lapsRead !== currentContext) {
+        memory.lapsRead = currentContext;
         logger.info(
-          `[FuelCalculator] Historical laps received: ${laps.length} laps for ${currentContext}`
+          `[FuelCalculator] Loading historical data for: Track=${tId}, Car=${cName}`
         );
-        // Set history (even if empty) to ensure memory is updated to the new context
-        if (laps.length > 0) {
-          logger.info(
-            `[FuelCalculator] First historical lap: fuelUsed=${laps[0].fuelUsed.toFixed(3)}L`
-          );
-        } else {
-          logger.info(
-            `[FuelCalculator] No historical data found for this combination in DB. Starting fresh.`
-          );
-        }
-        const store = useFuelStore.getState();
-        store.setLapHistory(laps);
-        store.setProjectionLaps(store.projectionLaps);
-      });
+        window.fuelCalculatorBridge
+          .getHistoricalLaps(tId, cName)
+          .then((laps) => {
+            if (!isCurrent()) return;
+            logger.info(
+              `[FuelCalculator] Historical laps received: ${laps.length} laps for ${currentContext}`
+            );
+            if (laps.length > 0) {
+              logger.info(
+                `[FuelCalculator] First historical lap: fuelUsed=${laps[0].fuelUsed.toFixed(3)}L`
+              );
+            } else {
+              logger.info(
+                `[FuelCalculator] No historical data found for this combination in DB. Starting fresh.`
+              );
+            }
+            const store = useFuelStore.getState();
+            store.setLapHistory(laps);
+            store.setProjectionLaps(store.projectionLaps);
+          })
+          .catch(failed('lapsRead'));
+      }
 
-      window.fuelCalculatorBridge.getQualifyMax(tId, cName).then((val) => {
-        if (val !== null && isCurrent()) {
-          logger.info(`[FuelCalculator] Loaded QualifyMax (${val}) from DB`);
-          setQualifyConsumption(val);
-        }
-      });
+      if (memory.qualifyRead !== currentContext) {
+        memory.qualifyRead = currentContext;
+        window.fuelCalculatorBridge
+          .getQualifyMax(tId, cName)
+          .then((val) => {
+            if (val === null || !isCurrent()) return;
+            logger.info(`[FuelCalculator] Loaded QualifyMax (${val}) from DB`);
+            memory.savedQualify = { context: storageContext, value: val };
+            setQualifyConsumption(val);
+          })
+          .catch(failed('qualifyRead'));
+      }
     }
 
     if (trackId !== undefined || currentCarName !== undefined) {
@@ -212,6 +242,8 @@ function useFuelEngine(
     loadHistory,
     projection?.carName,
     projection?.isReplay,
+    readRetry,
+    engineMemory,
   ]);
 
   useEffect(() => {
@@ -294,19 +326,26 @@ function useFuelEngine(
               `[FuelCalculator] Updating Qualify Max: ${qualifyConsumption} -> ${maxFuelUsed}`
             );
           setQualifyConsumption(maxFuelUsed);
+        }
 
-          if (
-            storedTrackId !== undefined &&
-            storedCarName !== undefined &&
-            saveHistory &&
-            !projection?.isReplay
-          ) {
-            window.fuelCalculatorBridge.saveQualifyMax(
-              storedTrackId,
-              storedCarName,
-              maxFuelUsed
-            );
-          }
+        const memory = fuelEngineMemory();
+        const context = `${storedTrackId}:${storedCarName}`;
+        if (
+          storedTrackId !== undefined &&
+          storedCarName !== undefined &&
+          saveHistory &&
+          !projection?.isReplay &&
+          (memory.savedQualify?.context !== context ||
+            memory.savedQualify.value !== maxFuelUsed)
+        ) {
+          const saved = { context, value: maxFuelUsed };
+          memory.savedQualify = saved;
+          window.fuelCalculatorBridge
+            .saveQualifyMax(storedTrackId, storedCarName, maxFuelUsed)
+            .catch((error: unknown) => {
+              logger.error('[FuelCalculator] Failed to save QualifyMax', error);
+              if (memory.savedQualify === saved) memory.savedQualify = null;
+            });
         }
       }
     }
