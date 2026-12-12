@@ -30,7 +30,8 @@ export const LAP_TRACE_SCHEMA_VERSION = 2;
 export const MAX_LAP_SAMPLES = 80_000;
 
 /** Where a reference lap came from. */
-export type LapTraceSource = 'best' | 'manual' | 'garage61' | 'session';
+export type LapTraceSource =
+  'best' | 'manual' | 'garage61' | 'session' | 'optimal';
 
 /**
  * Why the lap currently being driven can no longer become the reference.

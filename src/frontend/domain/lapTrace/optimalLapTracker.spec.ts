@@ -1,0 +1,224 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createLapRecorderStep,
+  createRecorderLap,
+  recordLapFrame,
+  type LapRecorderFrame,
+  type RecorderLap,
+} from '@irdashies/shared/lapTrace/lapRecorderCore';
+import {
+  OptimalLapTracker,
+  SEGMENT_CONFIRM_DELAY_SEC,
+  crossingPoint,
+} from './optimalLapTracker';
+import { segmentSpans } from './optimalLap';
+
+const TRACK_M = 1000;
+const DT = 1 / 60;
+/** Segments [0, 450], [450, 950], [950, 1000]. */
+const SPANS = segmentSpans(
+  [
+    { start_pct: 0.2, end_pct: 0.3 },
+    { start_pct: 0.6, end_pct: 0.7 },
+  ],
+  TRACK_M
+);
+
+/** Speed by segment index for one lap. */
+type LapPlan = [number, number, number];
+
+const segmentOf = (d: number) => SPANS.findIndex((s) => d < s.endM);
+
+/**
+ * Drive laps through the real recorder, feeding the tracker as the overlay
+ * does. `problem(lap, d)` marks frames on which something disqualifying holds.
+ */
+const drive = (
+  tracker: OptimalLapTracker,
+  plans: LapPlan[],
+  {
+    startM = 0,
+    problem = () => false,
+  }: {
+    startM?: number;
+    problem?: (lapIndex: number, d: number) => boolean;
+  } = {}
+) => {
+  const lap = createRecorderLap(null);
+  const step = createLapRecorderStep<number>();
+  const published: { lapIndex: number; d: number }[] = [];
+  const frame: LapRecorderFrame = {
+    lapDistPct: startM / TRACK_M,
+    sessionTime: 100,
+    throttle: 1,
+    brake: 0,
+    speed: plans[0][segmentOf(startM)],
+    gear: 4,
+    brakeAbsActive: false,
+    onPitRoad: false,
+    isOnTrack: true,
+    lastLapTime: -1,
+    lapCompleted: 0,
+    incidentCount: 0,
+    simLapInvalidated: false,
+    offTrack: false,
+  };
+  const options = {
+    carryOverM: 0,
+    capture: () => 1,
+    onLapFinishing: (finishing: RecorderLap, crossing: LapRecorderFrame) =>
+      tracker.finishLap(
+        finishing,
+        crossingPoint(crossing, finishing, TRACK_M),
+        crossing.sessionTime
+      ),
+  };
+  let distanceM = startM;
+  let lapIndex = 0;
+  // A quarter lap of the last plan after the final line, for the delay.
+  while (lapIndex < plans.length || distanceM < TRACK_M * 0.25) {
+    const plan = plans[Math.min(lapIndex, plans.length - 1)];
+    const speed = plan[segmentOf(distanceM)];
+    distanceM += speed * DT;
+    if (distanceM >= TRACK_M) {
+      distanceM -= TRACK_M;
+      lapIndex += 1;
+    }
+    frame.lapDistPct = distanceM / TRACK_M;
+    frame.sessionTime += DT;
+    frame.speed = speed;
+    frame.offTrack = problem(lapIndex, distanceM);
+    recordLapFrame(lap, null, frame, TRACK_M, options, step);
+    if (tracker.observe(lap, frame.sessionTime)) {
+      published.push({ lapIndex, d: distanceM });
+    }
+  }
+  return published;
+};
+
+const freshTracker = () => {
+  const tracker = new OptimalLapTracker();
+  tracker.setSegments(SPANS, TRACK_M);
+  return tracker;
+};
+
+/**
+ * The lap before the first one measured, as an out-lap would be: slow, and
+ * what gives the first lap's opening segment its start at the line.
+ */
+const LEAD_IN: LapPlan = [30, 30, 30];
+
+const segmentTimes = (plan: LapPlan) =>
+  SPANS.map((span, i) => (span.endM - span.startM) / plan[i]);
+
+describe('OptimalLapTracker', () => {
+  it('needs the lap before to measure the first segment from the line', () => {
+    const tracker = freshTracker();
+    drive(tracker, [[50, 50, 50]]);
+    expect(tracker.isComplete).toBe(false);
+  });
+
+  it('builds a whole lap from the first full lap, reported just after the line', () => {
+    const tracker = freshTracker();
+    const published = drive(tracker, [LEAD_IN, [50, 50, 50]]);
+
+    expect(tracker.isComplete).toBe(true);
+    expect(tracker.lapTimeSec).toBeCloseTo(20, 1);
+    expect(published).toHaveLength(1);
+    expect(published[0].lapIndex).toBe(2);
+    expect(published[0].d).toBeLessThan(
+      50 * (SEGMENT_CONFIRM_DELAY_SEC + 2 * DT)
+    );
+
+    const lap = tracker.stitched();
+    expect(lap?.distanceM[0]).toBe(0);
+    expect(lap?.distanceM[(lap?.length ?? 1) - 1]).toBeLessThan(TRACK_M);
+  });
+
+  it('takes each segment from whichever lap was fastest through it', () => {
+    const tracker = freshTracker();
+    const laps: LapPlan[] = [
+      [50, 40, 50],
+      [40, 60, 40],
+    ];
+    drive(tracker, [LEAD_IN, ...laps]);
+
+    const expected = [
+      segmentTimes(laps[0])[0],
+      segmentTimes(laps[1])[1],
+      segmentTimes(laps[0])[2],
+    ].reduce((a, b) => a + b);
+    expect(tracker.lapTimeSec).toBeCloseTo(expected, 1);
+  });
+
+  it('keeps a clean segment from a lap that went wrong elsewhere', () => {
+    const tracker = freshTracker();
+    drive(tracker, [LEAD_IN, [50, 50, 50], [60, 60, 50]], {
+      problem: (lapIndex, d) => lapIndex === 2 && d > 600 && d < 610,
+    });
+
+    const times = [450 / 60, 500 / 50, 50 / 50];
+    expect(tracker.lapTimeSec).toBeCloseTo(
+      times.reduce((a, b) => a + b),
+      1
+    );
+  });
+
+  it('rules out a segment when trouble is reported just after it ends', () => {
+    const tracker = freshTracker();
+    drive(tracker, [LEAD_IN, [50, 50, 50], [60, 50, 50]], {
+      problem: (lapIndex, d) => lapIndex === 2 && d > 452 && d < 455,
+    });
+
+    expect(tracker.lapTimeSec).toBeCloseTo(20, 1);
+  });
+
+  it('builds the later segments of a lap joined part-way round', () => {
+    const tracker = freshTracker();
+    drive(tracker, [[30, 30, 30]], { startM: 300 });
+    expect(tracker.isComplete).toBe(false);
+
+    drive(tracker, [LEAD_IN, [50, 50, 50]], { startM: 300 });
+    expect(tracker.isComplete).toBe(true);
+    expect(tracker.stitched()).not.toBeNull();
+  });
+
+  it('starts again from a stored lap, cut into the current segments', () => {
+    const first = freshTracker();
+    drive(first, [LEAD_IN, [50, 50, 50]]);
+    const samples = first.stitched();
+    if (!samples) throw new Error('expected a lap');
+
+    const later = new OptimalLapTracker();
+    later.load({ samples, lapTimeSec: first.lapTimeSec });
+    expect(later.isComplete).toBe(false);
+    later.setSegments(SPANS, TRACK_M);
+    expect(later.isComplete).toBe(true);
+    expect(later.lapTimeSec).toBeCloseTo(first.lapTimeSec, 2);
+
+    drive(later, [LEAD_IN, [40, 40, 40]]);
+    expect(later.lapTimeSec).toBeCloseTo(first.lapTimeSec, 2);
+  });
+
+  it('keeps its lap when the segments change, and forgets it on clear', () => {
+    const tracker = freshTracker();
+    drive(tracker, [LEAD_IN, [50, 50, 50]]);
+    const before = tracker.lapTimeSec;
+
+    tracker.setSegments(
+      segmentSpans([{ start_pct: 0.5, end_pct: 0.6 }], TRACK_M),
+      TRACK_M
+    );
+    expect(tracker.lapTimeSec).toBeCloseTo(before, 2);
+
+    tracker.clear();
+    expect(tracker.isComplete).toBe(false);
+    expect(tracker.lapTimeSec).toBe(-1);
+  });
+
+  it('does nothing without segments', () => {
+    const tracker = new OptimalLapTracker();
+    expect(drive(tracker, [[50, 50, 50]])).toEqual([]);
+    expect(tracker.hasSegments).toBe(false);
+  });
+});

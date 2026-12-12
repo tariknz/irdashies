@@ -1,0 +1,300 @@
+import type { LapTraceSamples } from '@irdashies/types';
+import { normalisePct } from '@irdashies/shared/lapTrace/lapSamples';
+import {
+  measureSegment,
+  splitIntoSegments,
+  stitchSegments,
+  type SamplePoint,
+  type SegmentSlice,
+  type SegmentSpan,
+} from './optimalLap';
+
+/**
+ * How long after a segment ends it must stay clean before it counts. iRacing
+ * reports an incident a few ticks after it happens, so a car that went off at
+ * the very end of a segment would otherwise have that segment kept.
+ */
+export const SEGMENT_CONFIRM_DELAY_SEC = 0.5;
+
+/** What the tracker reads from the recorder's live lap. */
+export interface TrackedLap {
+  samples: LapTraceSamples;
+  /** Bumps on every lap restart. */
+  lapSerial: number;
+  /** SessionTime of the lap's first sample; sample times are relative to it. */
+  firstSampleTime: number;
+  /** SessionTime of the latest frame on which anything disqualifying held. */
+  lastProblemTime: number;
+}
+
+/** The parts of a recorder frame a crossing point is made from. */
+export interface CrossingFrame {
+  lapDistPct: number;
+  sessionTime: number;
+  throttle: number;
+  brake: number;
+  speed: number;
+  gear: number;
+  brakeAbsActive: boolean;
+}
+
+/**
+ * The first frame past the line, placed in the lap that just ended: beyond
+ * its track length, timed from its first sample. What `finishLap` measures
+ * the segments up to the line against.
+ */
+export const crossingPoint = (
+  frame: CrossingFrame,
+  lap: TrackedLap,
+  trackLengthM: number
+): SamplePoint => ({
+  distanceM: normalisePct(frame.lapDistPct) * trackLengthM + trackLengthM,
+  timeSec: frame.sessionTime - lap.firstSampleTime,
+  throttle: frame.throttle,
+  brake: frame.brake,
+  speed: frame.speed,
+  gear: frame.gear,
+  absActive: frame.brakeAbsActive ? 1 : 0,
+});
+
+interface Candidate {
+  index: number;
+  slice: SegmentSlice;
+  /** SessionTime at the segment's start. */
+  startedAt: number;
+  /** SessionTime when the car passed the segment's end. */
+  completedAt: number;
+  lapSerial: number;
+}
+
+const sameSpans = (
+  a: readonly SegmentSpan[],
+  b: readonly SegmentSpan[]
+): boolean =>
+  a.length === b.length &&
+  a.every((span, i) => span.startM === b[i].startM && span.endM === b[i].endM);
+
+/**
+ * Builds the optimal lap: the fastest clean run through every segment, from
+ * any lap — one that was later invalidated, an out-lap, a lap joined part-way
+ * — as long as that segment itself was driven fully and cleanly.
+ *
+ * A segment is measured as the car passes its end, and held for
+ * SEGMENT_CONFIRM_DELAY_SEC before it is kept, so a late-reported incident can
+ * still rule it out. It is kept only if it beats the segment it replaces.
+ * Only that segment's samples are copied.
+ *
+ * `observe` reports a new optimal lap at most once per lap, after the line,
+ * so the reference does not change under the driver mid-lap.
+ */
+export class OptimalLapTracker {
+  private spans: SegmentSpan[] = [];
+  private trackLengthM = 0;
+  private best: (SegmentSlice | null)[] = [];
+  private candidates: Candidate[] = [];
+  private lapSerial = -1;
+  private nextSegment = 0;
+  /** The previous lap's last row, placed in the lap that `leadInSerial` names. */
+  private leadIn: SamplePoint | null = null;
+  private leadInSerial = -1;
+  /**
+   * The newest lap whose segment improved the optimal lap, until reported;
+   * -1 when there is nothing new. Reported once that lap has crossed the line,
+   * so an improvement is never shown during the lap that made it.
+   */
+  private dirtySerial = -1;
+  /** A stored optimal lap waiting for the segments to be known. */
+  private stored: { samples: LapTraceSamples; lapTimeSec: number } | null =
+    null;
+
+  /**
+   * Set the segments, from the track's corners. A change re-cuts the optimal
+   * lap built so far, so a track-data update keeps it.
+   */
+  setSegments(spans: readonly SegmentSpan[], trackLengthM: number): void {
+    if (sameSpans(spans, this.spans) && trackLengthM === this.trackLengthM) {
+      return;
+    }
+    const whole = this.wholeLap();
+    const dirtySerial = this.dirtySerial;
+    this.spans = [...spans];
+    this.trackLengthM = trackLengthM;
+    this.candidates = [];
+    this.nextSegment = 0;
+    this.lapSerial = -1;
+    this.leadIn = null;
+    this.load(whole);
+    this.dirtySerial = dirtySerial;
+  }
+
+  /** Start from a stored optimal lap, or from nothing. */
+  load(lap: { samples: LapTraceSamples; lapTimeSec: number } | null): void {
+    this.dirtySerial = -1;
+    this.stored = lap;
+    this.best =
+      lap && this.spans.length > 0
+        ? splitIntoSegments(
+            lap.samples,
+            lap.lapTimeSec,
+            this.spans,
+            this.trackLengthM
+          )
+        : this.spans.map(() => null);
+  }
+
+  /** Forget every segment, keeping the segments themselves. */
+  clear(): void {
+    this.stored = null;
+    this.best = this.spans.map(() => null);
+    this.candidates = [];
+    this.dirtySerial = -1;
+  }
+
+  /** Whether the track has segments to build from. */
+  get hasSegments(): boolean {
+    return this.spans.length > 0;
+  }
+
+  /** Whether every segment has a time, so there is a whole lap. */
+  get isComplete(): boolean {
+    return this.spans.length > 0 && this.best.every((slice) => slice !== null);
+  }
+
+  /** The optimal lap time: the sum of the segment times. */
+  get lapTimeSec(): number {
+    return this.isComplete
+      ? this.best.reduce((sum, slice) => sum + (slice?.durationSec ?? 0), 0)
+      : -1;
+  }
+
+  /** The optimal lap's samples, or null until every segment has a time. */
+  stitched(): LapTraceSamples | null {
+    if (!this.isComplete) return null;
+    return stitchSegments(this.best as SegmentSlice[]);
+  }
+
+  /**
+   * Follow the live lap. True when a new optimal lap is ready to show and
+   * store: after the line, once every improving segment is confirmed.
+   */
+  observe(lap: TrackedLap, sessionTime: number): boolean {
+    if (this.spans.length === 0) return false;
+    this.syncLap(lap);
+
+    const n = lap.samples.length;
+    if (n > 0) {
+      const lastM = lap.samples.distanceM[n - 1];
+      while (
+        this.nextSegment < this.spans.length &&
+        this.spans[this.nextSegment].endM < this.trackLengthM &&
+        lastM >= this.spans[this.nextSegment].endM
+      ) {
+        this.consider(this.nextSegment, lap, null, sessionTime);
+        this.nextSegment += 1;
+      }
+    }
+
+    this.confirm(lap, sessionTime);
+
+    if (
+      this.dirtySerial >= 0 &&
+      this.dirtySerial < lap.lapSerial &&
+      this.isComplete &&
+      !this.candidates.some((c) => c.lapSerial < lap.lapSerial)
+    ) {
+      this.dirtySerial = -1;
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * The car has reached the line. Measure the segments up to it, using the
+   * first frame past the line as their end, and keep the lap's last row to
+   * start the next lap's first segment from.
+   *
+   * `crossing` is that frame, in this lap's distance and time: past
+   * trackLengthM, timed from this lap's first sample.
+   */
+  finishLap(lap: TrackedLap, crossing: SamplePoint, sessionTime: number): void {
+    if (this.spans.length === 0) return;
+    this.syncLap(lap);
+    for (let i = this.nextSegment; i < this.spans.length; i += 1) {
+      this.consider(i, lap, crossing, sessionTime);
+    }
+    this.nextSegment = this.spans.length;
+
+    const n = lap.samples.length;
+    if (n > 0) {
+      const i = n - 1;
+      this.leadIn = {
+        distanceM: lap.samples.distanceM[i] - this.trackLengthM,
+        timeSec: lap.samples.timeSec[i] - crossing.timeSec,
+        throttle: lap.samples.throttle[i],
+        brake: lap.samples.brake[i],
+        speed: lap.samples.speed[i],
+        gear: lap.samples.gear[i],
+        absActive: lap.samples.absActive[i],
+      };
+      this.leadInSerial = lap.lapSerial + 1;
+    }
+  }
+
+  private wholeLap(): { samples: LapTraceSamples; lapTimeSec: number } | null {
+    const samples = this.stitched();
+    if (samples) return { samples, lapTimeSec: this.lapTimeSec };
+    return this.stored;
+  }
+
+  private syncLap(lap: TrackedLap): void {
+    if (lap.lapSerial === this.lapSerial) return;
+    this.lapSerial = lap.lapSerial;
+    this.nextSegment = 0;
+    if (this.leadInSerial !== lap.lapSerial) this.leadIn = null;
+  }
+
+  private consider(
+    index: number,
+    lap: TrackedLap,
+    leadOut: SamplePoint | null,
+    sessionTime: number
+  ): void {
+    const measured = measureSegment(
+      lap.samples,
+      this.spans[index],
+      this.leadIn,
+      leadOut
+    );
+    if (!measured) return;
+    const current = this.best[index];
+    if (current && measured.durationSec >= current.durationSec) return;
+    this.candidates.push({
+      index,
+      slice: { samples: measured.samples, durationSec: measured.durationSec },
+      startedAt: lap.firstSampleTime + measured.startTimeSec,
+      completedAt: sessionTime,
+      lapSerial: lap.lapSerial,
+    });
+  }
+
+  private confirm(lap: TrackedLap, sessionTime: number): void {
+    if (this.candidates.length === 0) return;
+    const waiting: Candidate[] = [];
+    for (const candidate of this.candidates) {
+      // Time running backwards is a replay or a restarted session: drop it.
+      if (sessionTime < candidate.completedAt) continue;
+      if (sessionTime - candidate.completedAt < SEGMENT_CONFIRM_DELAY_SEC) {
+        waiting.push(candidate);
+        continue;
+      }
+      if (!(lap.lastProblemTime < candidate.startedAt)) continue;
+      const current = this.best[candidate.index];
+      if (current && candidate.slice.durationSec >= current.durationSec) {
+        continue;
+      }
+      this.best[candidate.index] = candidate.slice;
+      this.dirtySerial = Math.max(this.dirtySerial, candidate.lapSerial);
+    }
+    this.candidates = waiting;
+  }
+}

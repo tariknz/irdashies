@@ -29,7 +29,12 @@ import {
   sessionBestLapRecord,
 } from '../services/sessionBestLapStore';
 
-const VALID_SOURCES: readonly LapTraceSource[] = ['best', 'manual', 'garage61'];
+const VALID_SOURCES: readonly LapTraceSource[] = [
+  'best',
+  'manual',
+  'garage61',
+  'optimal',
+];
 
 const isValidSource = (value: unknown): value is LapTraceSource =>
   typeof value === 'string' && VALID_SOURCES.includes(value as LapTraceSource);

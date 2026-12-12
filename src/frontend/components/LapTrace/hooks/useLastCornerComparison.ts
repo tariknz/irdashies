@@ -7,6 +7,7 @@ import {
   useSessionStore,
 } from '@irdashies/context';
 import { compareCorner } from '../../../domain/lapTrace/cornerComparison';
+import { keptCornerSections } from '../../../domain/lapTrace/trackCorners';
 import {
   assignCornerBrakePoints,
   brakeReleasesFor,
@@ -201,30 +202,7 @@ const useTrackCorners = (
     // Nothing below is worth doing for a panel that is switched off.
     if (!enabled) return [];
 
-    const sorted = sections
-      .filter((s) => s.type !== 'straight')
-      .sort((a, b) => a.start_pct - b.start_pct);
-
-    // Sections in the bundled track data very occasionally overlap — 7 of 131
-    // tracks, always a metre-scale start offset between two halves of one
-    // corner (Virginia's T19a/T19b, Barcelona's Seat/T6). Two overlapping
-    // ranges would report one stretch of road twice, so keep the first and
-    // drop whatever starts before it ends. Comparing against the last section
-    // *kept* rather than the last one seen matters if a chain ever overlaps:
-    // the one before may itself have been dropped.
-    const kept: LovelyTrackSection[] = [];
-    for (const section of sorted) {
-      const last = kept[kept.length - 1];
-      // A kept section that wraps the start/finish line has end < start;
-      // nothing later in a start_pct-sorted list can overlap it.
-      if (
-        !last ||
-        last.end_pct < last.start_pct ||
-        section.start_pct >= last.end_pct
-      ) {
-        kept.push(section);
-      }
-    }
+    const kept = keptCornerSections(sections);
     return labelCorners(kept, labelStyle);
   }, [sections, enabled, labelStyle]);
 };

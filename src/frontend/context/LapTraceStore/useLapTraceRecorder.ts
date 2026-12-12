@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type {
   LapTraceSource,
   Session,
@@ -8,6 +8,9 @@ import logger from '@irdashies/utils/logger';
 import { useSessionStore } from '../SessionStore/SessionStore';
 import { getChannelSnapshotStore } from '../ChannelStore/ChannelSnapshotStore';
 import { useLapTraceStore } from './LapTraceStore';
+import { useLovelyTrackData } from '../shared/useLovelyTrackData';
+import { keptCornerSections } from '@irdashies/domain/lapTrace/trackCorners';
+import { segmentSpans } from '@irdashies/domain/lapTrace/optimalLap';
 
 /**
  * Feeds the lap trace recorder from telemetry.
@@ -28,6 +31,18 @@ import { useLapTraceStore } from './LapTraceStore';
  */
 export const useLapTraceRecorder = (referenceSource: LapTraceSource) => {
   const sourceRef = useRef(referenceSource);
+
+  // The optimal lap is cut into one segment per corner. Both inputs change
+  // only with the track, so this re-runs once per track, not per frame.
+  const { sections } = useLovelyTrackData();
+  const trackLengthM = useLapTraceStore((state) => state.trackLengthM);
+  const segments = useMemo(
+    () => segmentSpans(keptCornerSections(sections), trackLengthM),
+    [sections, trackLengthM]
+  );
+  useEffect(() => {
+    useLapTraceStore.getState().setOptimalSegments(segments);
+  }, [segments]);
   sourceRef.current = referenceSource;
 
   const sessionRef = useRef({
