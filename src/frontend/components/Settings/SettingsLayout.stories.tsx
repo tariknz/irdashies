@@ -394,7 +394,7 @@ export const LapTraceHelp: Story = {
 export const LapTraceSessionBestReset: Story = {
   args: {
     initialPath: '/settings/laptrace',
-    initialTab: { key: 'lapTraceTab', value: 'trace' },
+    initialTab: { key: 'lapTraceTab', value: 'reference' },
   },
   beforeEach: () => {
     const previous = window.lapTraceBridge;
@@ -420,6 +420,66 @@ export const LapTraceSessionBestReset: Story = {
     };
   },
   decorators: [
+    (Story, context) => {
+      const { simulator } = context.args as StoryProps;
+      return (
+        <DashboardProvider
+          bridge={{
+            ...settingsPreviewBridge,
+            ...(simulator && { getActiveSimulator: async () => simulator }),
+            dashboardUpdated: (callback) =>
+              settingsPreviewBridge.dashboardUpdated((dashboard, profileId) =>
+                callback(
+                  {
+                    ...dashboard,
+                    widgets: dashboard.widgets.map((widget) =>
+                      widget.id === 'laptrace'
+                        ? {
+                            ...widget,
+                            config: {
+                              ...widget.config,
+                              referenceSource: 'session',
+                            },
+                          }
+                        : widget
+                    ),
+                  },
+                  profileId
+                )
+              ),
+          }}
+        >
+          <Story />
+        </DashboardProvider>
+      );
+    },
+  ],
+};
+
+/** The session best chosen, under iRacing: not offered, shown as the personal best. */
+export const LapTraceSessionBestUnderIRacing: Story = {
+  ...LapTraceSessionBestReset,
+  args: { ...LapTraceSessionBestReset.args, simulator: 'iracing' },
+};
+
+export const LapTraceSessionBestUnderLmu: Story = {
+  ...LapTraceSessionBestReset,
+  args: { ...LapTraceSessionBestReset.args, simulator: 'lmu' },
+};
+
+export const LapTraceTrace: Story = {
+  args: {
+    initialPath: '/settings/laptrace',
+    initialTab: { key: 'lapTraceTab', value: 'trace' },
+  },
+};
+
+export const LapTraceBrakingWithSound: Story = {
+  args: {
+    initialPath: '/settings/laptrace',
+    initialTab: { key: 'lapTraceTab', value: 'braking' },
+  },
+  decorators: [
     (Story) => (
       <DashboardProvider
         bridge={{
@@ -433,10 +493,7 @@ export const LapTraceSessionBestReset: Story = {
                     widget.id === 'laptrace'
                       ? {
                           ...widget,
-                          config: {
-                            ...widget.config,
-                            referenceSource: 'session',
-                          },
+                          config: { ...widget.config, brakeCueAudio: true },
                         }
                       : widget
                   ),

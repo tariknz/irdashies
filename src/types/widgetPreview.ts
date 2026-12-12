@@ -2,6 +2,7 @@ import type { ChannelBridge, ChannelName, ChannelPayloads } from './channels';
 import type { DashboardLayout } from './dashboardLayout';
 import type { Session } from './session';
 import type { Telemetry } from './telemetry';
+import type { ActiveSimulator } from './simulators';
 
 /**
  * The reasons to stop a settings window's widget preview that only main can
@@ -26,9 +27,30 @@ export const isWidgetPreviewStatus = (
   'driving' in value &&
   typeof value.driving === 'boolean';
 
+/**
+ * Which demo a preview runs. 'steadyPlayer' keeps the player's car lapping at
+ * an even pace, leaving out the scripted moments that slow it: a lap trace
+ * slides with the car, so it would stand still through them.
+ */
+export const WIDGET_PREVIEW_DEMOS = ['full', 'steadyPlayer'] as const;
+export type WidgetPreviewDemo = (typeof WIDGET_PREVIEW_DEMOS)[number];
+
+export const isWidgetPreviewDemo = (
+  value: unknown
+): value is WidgetPreviewDemo =>
+  WIDGET_PREVIEW_DEMOS.some((demo) => demo === value);
+
+const STEADY_PLAYER_WIDGETS: ReadonlySet<string> = new Set(['laptrace']);
+
+/** The demo a widget type is previewed with. */
+export const widgetPreviewDemoFor = (
+  widgetType: string | undefined
+): WidgetPreviewDemo =>
+  widgetType && STEADY_PLAYER_WIDGETS.has(widgetType) ? 'steadyPlayer' : 'full';
+
 /** A separate demo source; never changes the simulator feeding live overlays. */
 export interface WidgetPreviewBridge extends ChannelBridge {
-  connect(): Promise<Session>;
+  connect(demo?: WidgetPreviewDemo): Promise<Session>;
   disconnect(): Promise<void>;
   /** Only requested while the raw telemetry inspector is being previewed. */
   getTelemetry(): Promise<Telemetry | null>;
@@ -52,6 +74,12 @@ export const WIDGET_PREVIEW_STATUS_SUBSCRIPTION = 'widget-preview-status';
 export interface WidgetPreviewConfig {
   widgetId: string;
   dashboard: DashboardLayout;
+  /**
+   * The sim the settings window sees. The frame's own bridge reports none,
+   * so a choice the running sim cannot supply would not fall back as the
+   * settings and the overlay do.
+   */
+  simulator?: ActiveSimulator | null;
 }
 
 export type WidgetPreviewRequest =
