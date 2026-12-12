@@ -53,6 +53,24 @@ describe('IncidentCountItem', () => {
     expect(item({ incidents: 4 }).textContent).toBe('4 / ∞ x');
   });
 
+  it.each([
+    [4, 8, '4 / 17 / ∞ x'],
+    [18, 8, '18 / 25 / ∞ x'],
+    [18, undefined, '18 / ∞ x'],
+  ])(
+    'shows the applicable penalty threshold at %i incidents with interval %s and no disqualification limit',
+    (incidents, interval, expected) => {
+      expect(
+        item({
+          incidents,
+          incidentLimit: 'unlimited',
+          incidentWarningInitialLimit: 17,
+          incidentWarningSubsequentLimit: interval,
+        }).textContent
+      ).toBe(expected);
+    }
+  );
+
   it('prefers points over the count when both are somehow present', () => {
     // A sim reporting both would be new, and the points are the figure that
     // actually governs a penalty.
