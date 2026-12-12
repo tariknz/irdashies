@@ -34,6 +34,7 @@ import {
 import { getWidget } from './frontend/WidgetIndex';
 import { WidgetRuntimeProvider } from './frontend/widgetRuntime';
 import { WidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
+import { WidgetInstanceProvider } from '@irdashies/domain/widgetInstance';
 import { ThemeManager } from './frontend/components/ThemeManager/ThemeManager';
 import { ErrorBoundary } from './frontend/components/ErrorBoundary/ErrorBoundary';
 const GantryPreview = lazy(() =>
@@ -171,7 +172,9 @@ function renderPreview(config: WidgetPreviewConfig, session?: Session) {
                   {type === 'gantry' ? (
                     <GantryPreview />
                   ) : (
-                    <Widget {...value.widgets[0].config} />
+                    <WidgetInstanceProvider widget={value.widgets[0]}>
+                      <Widget {...value.widgets[0].config} />
+                    </WidgetInstanceProvider>
                   )}
                 </Suspense>
               </ErrorBoundary>

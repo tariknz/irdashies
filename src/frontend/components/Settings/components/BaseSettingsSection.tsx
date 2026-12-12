@@ -9,12 +9,15 @@ import {
   useSimWidgetSupport,
 } from '@irdashies/context';
 import {
+  getWidgetManifest,
   widgetDisabledMessage,
   widgetIncompatibleLabel,
+  type WidgetId,
 } from '@irdashies/types';
 import { SettingsPreviewContext } from '@irdashies/domain/widgetPreview/settingsPreviewContext';
 import { WidgetPreview } from './WidgetPreview';
 import { SettingsPreviewLayout } from './SettingsPreviewLayout';
+import { WidgetInstanceManager } from './WidgetInstanceManager';
 
 const isConfigObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -107,6 +110,19 @@ export const BaseSettingsSection = <T,>({
   const simIncompatibleLabel = simDisabledReason
     ? widgetIncompatibleLabel(simulator)
     : null;
+  const widgetType = savedWidget?.type ?? widgetId;
+  const isInstance = !!savedWidget && widgetType !== savedWidget.id;
+  const displayTitle = isInstance ? `${title} - ${widgetId}` : title;
+  const instanceManager =
+    Heading === 'h2' &&
+    widgetId &&
+    widgetType &&
+    getWidgetManifest(widgetType)?.allowInstances ? (
+      <WidgetInstanceManager
+        widgetType={widgetType as WidgetId}
+        widgetId={widgetId}
+      />
+    ) : null;
 
   const [showResetConfirm, setShowResetConfirm] = useState(false);
 
@@ -236,11 +252,19 @@ export const BaseSettingsSection = <T,>({
               }
             >
               {title}
+              {isInstance && (
+                <>
+                  {' '}
+                  <span className="text-base font-normal italic">
+                    - {widgetId}
+                  </span>
+                </>
+              )}
             </Heading>
             <div className="flex flex-col items-end gap-0.5">
               {!menuToggles && !isGantryOnly && (
                 <ToggleSwitch
-                  ariaLabel={`Enable ${title}`}
+                  ariaLabel={`Enable ${displayTitle}`}
                   enabled={settings.enabled}
                   disabled={!!simDisabledReason}
                   disabledReason={simDisabledReason ?? undefined}
@@ -265,6 +289,7 @@ export const BaseSettingsSection = <T,>({
         <SettingsPreviewLayout
           widgetId={previewWidgetId}
           scroll={!disableInternalScroll}
+          panelHeader={instanceManager}
         >
           {content}
         </SettingsPreviewLayout>
@@ -272,6 +297,7 @@ export const BaseSettingsSection = <T,>({
         <div
           className={`${disableInternalScroll ? '' : 'flex-1 overflow-y-auto min-h-0 [scrollbar-gutter:stable]'} pt-5 pr-1`}
         >
+          {instanceManager && <div className="mb-4">{instanceManager}</div>}
           {content}
         </div>
       )}

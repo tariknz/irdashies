@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowLeftIcon,
   GearIcon,
@@ -45,6 +45,7 @@ const MenuLink = ({
   pathname,
   showIcon = false,
   isEnabled,
+  instanceCount = 0,
   onToggle,
   isNew,
   changed,
@@ -56,6 +57,7 @@ const MenuLink = ({
   pathname: string;
   showIcon?: boolean;
   isEnabled?: boolean;
+  instanceCount?: number;
   isNew?: boolean;
   changed?: boolean;
   /** Set for a widget the running sim cannot support: listed, dimmed, no switch. */
@@ -72,6 +74,8 @@ const MenuLink = ({
 }) => {
   const isActive = pathname === item.to;
   const linkRef = useRef<HTMLAnchorElement>(null);
+  const countId = useId();
+  const showCount = instanceCount > 1;
   useEffect(() => {
     const link = linkRef.current;
     const scroller = link?.closest<HTMLElement>('[data-overlay-scroll]');
@@ -119,6 +123,7 @@ const MenuLink = ({
         to={item.to}
         onClick={onNavigate}
         aria-current={isActive ? 'page' : undefined}
+        aria-describedby={showCount ? countId : undefined}
         draggable={false}
         className="flex min-h-9 min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-sm cursor-pointer"
       >
@@ -130,7 +135,18 @@ const MenuLink = ({
           />
         )}
         <span className="flex-1 min-w-0">
-          <span className="block leading-5">{item.label}</span>
+          <span className="block leading-5">
+            {item.label}
+            {showCount && (
+              <span
+                aria-hidden="true"
+                title={`${instanceCount} instances activated`}
+                className="ml-0.5 align-super text-[10px] leading-none"
+              >
+                x{instanceCount}
+              </span>
+            )}
+          </span>
           {disabledReason && (
             <span className="block text-xs whitespace-normal">
               {disabledReason}
@@ -149,6 +165,11 @@ const MenuLink = ({
           />
         )}
       </Link>
+      {showCount && (
+        <span id={countId} hidden>
+          {instanceCount} instances activated
+        </span>
+      )}
       {onToggle && (
         <ToggleSwitch
           small
@@ -225,11 +246,15 @@ export const SettingsMenu = ({
   // Layout-editor copies of a widget share its menu entry: it is on while any
   // copy is, so a custom layout cannot hide behind a switched-off default.
   // Built once per render: the list asks for every row, several times over.
-  const enabledTypes = new Set(
-    (currentDashboard?.widgets ?? [])
-      .filter((w) => w.enabled)
-      .map((w) => w.type ?? w.id)
-  );
+  const enabledTypes = new Set<string>();
+  const overlayInstanceCounts = new Map<string, number>();
+  for (const w of currentDashboard?.widgets ?? []) {
+    if (!w.enabled) continue;
+    const type = w.type ?? w.id;
+    enabledTypes.add(type);
+    if (w.placement === 'gantry') continue;
+    overlayInstanceCounts.set(type, (overlayInstanceCounts.get(type) ?? 0) + 1);
+  }
   const isWidgetEnabled = (widgetType: string) => enabledTypes.has(widgetType);
 
   // The settings page toggles the widget whose id is the widget type, so the
@@ -304,6 +329,9 @@ export const SettingsMenu = ({
       pathname={`/settings/${activeWidgetType}`}
       revealKey={`${sortMode}:${isItemEnabled(item)}`}
       isEnabled={item.widgetType ? isItemEnabled(item) : undefined}
+      instanceCount={
+        item.widgetType ? overlayInstanceCounts.get(item.widgetType) : undefined
+      }
       changed={
         isBroadcastModuleType(item.widgetType) &&
         broadcastModuleChanged(item.widgetType, widgetConfig(item.widgetType))

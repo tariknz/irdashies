@@ -15,6 +15,7 @@ import { useWidgetLayoutEditor } from '../WidgetContainer/useWidgetLayoutEditor'
 import { ResizeHandles } from '../WidgetContainer/ResizeHandle';
 import { WidgetRuntimeProvider } from '../../widgetRuntime';
 import { WidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
+import { WidgetInstanceProvider } from '@irdashies/domain/widgetInstance';
 
 interface DashboardWidgetItemProps {
   widget: DashboardWidget;
@@ -101,7 +102,9 @@ const DashboardWidgetItem = memo(
             <div className="widget-content w-full h-full">
               <WidgetRuntimeProvider widgetType={widget.type || widget.id}>
                 <WidgetScale scale={widget.scale}>
-                  <WidgetComponent {...widget.config} />
+                  <WidgetInstanceProvider widget={widget}>
+                    <WidgetComponent {...widget.config} />
+                  </WidgetInstanceProvider>
                 </WidgetScale>
               </WidgetRuntimeProvider>
             </div>
@@ -163,7 +166,9 @@ const SoloWidgetView = ({ widgetId, widgets }: SoloWidgetViewProps) => {
         {!hiddenWidgetIds.has(widget.id) && (
           <WidgetRuntimeProvider widgetType={widget.type || widget.id}>
             <WidgetScale scale={widget.scale}>
-              <WidgetComponent {...widget.config} />
+              <WidgetInstanceProvider widget={widget}>
+                <WidgetComponent {...widget.config} />
+              </WidgetInstanceProvider>
             </WidgetScale>
           </WidgetRuntimeProvider>
         )}

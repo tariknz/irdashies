@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DashboardLayout, DashboardWidget } from '@irdashies/types';
 import {
   createGantryFuelLayout,
-  deleteFuelLayout,
+  deleteWidgetInstance,
   readGantryDock,
   removeDockPanel,
   withGantryDock,
@@ -114,9 +114,9 @@ describe('removeDockPanel', () => {
   });
 });
 
-describe('deleteFuelLayout', () => {
+describe('deleteWidgetInstance', () => {
   it('removes the dock panels of a deleted Gantry-only layout', () => {
-    const next = deleteFuelLayout(
+    const next = deleteWidgetInstance(
       dashboard(
         [
           { id: 'p1', type: 'fuel', widgetId: 'fuel-g1' },
@@ -132,7 +132,7 @@ describe('deleteFuelLayout', () => {
 
   it('leaves a panel on a deleted overlay layout to show it was removed', () => {
     const fuel2: DashboardWidget = { ...overlayFuel, id: 'fuel-2' };
-    const next = deleteFuelLayout(
+    const next = deleteWidgetInstance(
       dashboard([{ id: 'p1', type: 'fuel', widgetId: 'fuel-2' }], [fuel2]),
       'fuel-2'
     );

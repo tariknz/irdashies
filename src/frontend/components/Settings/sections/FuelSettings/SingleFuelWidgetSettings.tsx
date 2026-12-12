@@ -1,10 +1,8 @@
 import { useStoredTab } from '../../hooks/useStoredTab';
 import { useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { BaseSettingsSection } from '../../components/BaseSettingsSection';
 import { FuelWidgetSettings, LayoutNode } from '@irdashies/types';
 import { useDashboard } from '@irdashies/context';
-import { PlusIcon } from '@phosphor-icons/react';
 import { SessionVisibility } from '../../components/SessionVisibility';
 import { TabButton } from '../../components/TabButton';
 import { SettingsTabBar } from '../../components/SettingsTabBar';
@@ -14,14 +12,13 @@ import {
   getWidgetDefaultConfig,
 } from '@irdashies/types';
 import { GridOrderSettingsList } from './GridOrderSettingsList';
-import { AVAILABLE_WIDGETS_FUEL, generateId } from './utils';
+import { AVAILABLE_WIDGETS_FUEL } from './utils';
 import { FuelStatusAlertsSection } from './FuelStatusAlertsSection';
 import { FuelHistorySection } from './FuelHistorySection';
 import { PitStrategySection } from './PitStrategySection';
 import { HistoricalStorageSection } from './HistoricalStorageSection';
 import { SettingDivider } from '../../components/SettingDivider';
 import { SettingsSection } from '../../components/SettingSection';
-import { deleteFuelLayout } from '../gantryDockEdits';
 import { SettingProps, settingPropFor } from '../../components/SettingProp';
 
 const SettingProp = settingPropFor('fuel');
@@ -35,45 +32,7 @@ export const SingleFuelWidgetSettings = ({
   widgetId: string;
   disableInternalScroll?: boolean;
 }) => {
-  const { currentDashboard, onDashboardUpdated } = useDashboard();
-  const navigate = useNavigate();
-
-  const fuelWidgets =
-    currentDashboard?.widgets.filter((w) => (w.type || w.id) === 'fuel') ?? [];
-
-  const handleWidgetChange = (newId: string) => {
-    navigate(`/settings/${newId}`);
-  };
-
-  const handleAddWidget = () => {
-    if (!currentDashboard || !onDashboardUpdated) return;
-    const newId = `fuel-${generateId()}`;
-    onDashboardUpdated({
-      ...currentDashboard,
-      widgets: [
-        ...currentDashboard.widgets,
-        {
-          id: newId,
-          type: 'fuel',
-          enabled: true,
-          layout: { x: 50, y: 50, width: 300, height: 220 },
-          config: defaultConfig as unknown as Record<string, unknown>,
-        },
-      ],
-    });
-    handleWidgetChange(newId);
-  };
-
-  const handleDeleteWidget = () => {
-    if (!currentDashboard || !onDashboardUpdated) return;
-    const updated = deleteFuelLayout(currentDashboard, widgetId);
-    onDashboardUpdated(updated);
-    const remaining = updated.widgets.filter(
-      (w) => (w.type || w.id) === 'fuel'
-    );
-    if (remaining.length > 0) handleWidgetChange(remaining[0].id);
-    else navigate('/settings/fuel');
-  };
+  const { currentDashboard } = useDashboard();
 
   const savedSettings = currentDashboard?.widgets.find(
     (w) => w.id === widgetId
@@ -119,7 +78,7 @@ export const SingleFuelWidgetSettings = ({
   return (
     <BaseSettingsSection
       title="Fuel Calculator"
-      description={`Configure the Fuel Calculator layout. Editing: ${widgetId}${isGantryOnly ? ' (Gantry)' : ''}.`}
+      description="Configure the Fuel Calculator layout."
       settings={settings}
       widgetId={widgetId}
       disableInternalScroll={disableInternalScroll}
@@ -178,63 +137,6 @@ export const SingleFuelWidgetSettings = ({
               <div>
                 {activeTab === 'layout' && (
                   <>
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-700 bg-slate-800/40 p-3">
-                      <div className="flex min-w-0 flex-wrap items-center gap-3">
-                        <span className="text-sm font-bold text-slate-200">
-                          Editing Widget:
-                        </span>
-                        <select
-                          aria-label="Editing fuel widget"
-                          value={widgetId}
-                          onChange={(e) => handleWidgetChange(e.target.value)}
-                          className="settings-field"
-                        >
-                          {fuelWidgets.map((w) => (
-                            <option key={w.id} value={w.id}>
-                              {w.placement === 'gantry'
-                                ? `${w.id} (Gantry)`
-                                : w.id}
-                            </option>
-                          ))}
-                        </select>
-                        {isGantryOnly && (
-                          <span
-                            className="px-1.5 py-0.5 text-xs font-bold uppercase tracking-wider rounded bg-amber-500/20 text-amber-300 border border-amber-500/40"
-                            title="Only shown docked in the Gantry, never on the overlay."
-                          >
-                            Gantry
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={handleDeleteWidget}
-                          disabled={widgetId === 'fuel'}
-                          title={
-                            widgetId === 'fuel'
-                              ? 'Default widget cannot be deleted. Disable it instead.'
-                              : 'Delete this layout configuration'
-                          }
-                          className={`settings-button-danger ${
-                            widgetId === 'fuel'
-                              ? 'bg-slate-800 text-slate-500 border-slate-700 cursor-not-allowed opacity-50'
-                              : ''
-                          }`}
-                        >
-                          {widgetId === 'fuel'
-                            ? 'Default (Locked)'
-                            : 'Delete Layout'}
-                        </button>
-                        <button
-                          onClick={handleAddWidget}
-                          className="settings-button-primary"
-                        >
-                          <PlusIcon /> New Layout
-                        </button>
-                      </div>
-                    </div>
-
                     <div className="space-y-4">
                       <div className="flex justify-between items-center">
                         <h3 className="text-lg font-medium text-slate-200">

@@ -6,7 +6,8 @@ import {
   ChannelSnapshotDecorator,
   trackStateStorySnapshot,
 } from '@irdashies/storybook';
-import { getWidgetDefaultConfig } from '@irdashies/types';
+import { getWidgetDefaultConfig, type InputConfig } from '@irdashies/types';
+import { WidgetInstanceProvider } from '@irdashies/domain/widgetInstance';
 
 const driverControls = ChannelSnapshotDecorator({
   'track-state.snapshot': trackStateStorySnapshot,
@@ -31,6 +32,19 @@ const meta: Meta<typeof Input> = {
 export default meta;
 
 const defaultConfig = getWidgetDefaultConfig('input');
+
+const InputWithConfig = (config: Partial<InputConfig>) => (
+  <WidgetInstanceProvider
+    widget={{
+      id: 'input',
+      enabled: true,
+      layout: { x: 0, y: 0, width: 0, height: 0 },
+      config: { ...defaultConfig, showOnlyWhenOnTrack: false, ...config },
+    }}
+  >
+    <Input />
+  </WidgetInstanceProvider>
+);
 
 type Story = StoryObj<typeof Input>;
 
@@ -75,9 +89,7 @@ export const WithConfig: Story = {
 export const CustomLayout: Story = {
   render: () => (
     <div className="h-40 w-105">
-      <Input
-        {...defaultConfig}
-        showOnlyWhenOnTrack={false}
+      <InputWithConfig
         layoutTree={{
           id: 'root',
           type: 'split',
@@ -108,9 +120,7 @@ export const CustomLayout: Story = {
 export const GearOnly: Story = {
   render: () => (
     <div className="h-23 w-23">
-      <Input
-        {...defaultConfig}
-        showOnlyWhenOnTrack={false}
+      <InputWithConfig
         layoutTree={{
           id: 'root',
           type: 'box',
@@ -144,9 +154,7 @@ export const ShiftFlash: Story = {
   ],
   render: () => (
     <div className="h-23 w-105">
-      <Input
-        {...defaultConfig}
-        showOnlyWhenOnTrack={false}
+      <InputWithConfig
         shiftFlash={{ enabled: true, source: 'redline', color: '#9333ea' }}
       />
     </div>

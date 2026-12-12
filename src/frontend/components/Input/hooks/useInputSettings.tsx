@@ -1,4 +1,4 @@
-import { useDashboard } from '@irdashies/context';
+import { useWidgetConfig } from '@irdashies/domain/widgetInstance';
 import { InputWidgetSettings } from '@irdashies/types';
 
 type InputConfig = InputWidgetSettings['config'];
@@ -14,11 +14,6 @@ export const isInputConfig = (value: unknown): value is InputConfig =>
   typeof value.gear === 'object';
 
 export const useInputSettings = () => {
-  const { currentDashboard } = useDashboard();
-
-  const inputSettings = currentDashboard?.widgets.find(
-    (widget) => widget.id === 'input'
-  )?.config;
-
+  const inputSettings = useWidgetConfig('input');
   return isInputConfig(inputSettings) ? inputSettings : undefined;
 };

@@ -9,9 +9,9 @@ import {
 } from '@irdashies/context';
 import {
   StandingsInteractionProvider,
-  StandingsSettingsProvider,
   useFocusDriver,
 } from '@irdashies/domain';
+import { WidgetInstanceProvider } from '@irdashies/domain/widgetInstance';
 import { WidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
 import {
   resolveGantryStandings,
@@ -103,6 +103,13 @@ export const GantryStandingsHost = memo(
         ),
       [widget.config, source]
     );
+    const renderedWidget = useMemo(
+      () => ({
+        ...widget,
+        config: config as unknown as Record<string, unknown>,
+      }),
+      [widget, config]
+    );
 
     const handleSelectCar = useCallback(
       (carIdx: number) => {
@@ -137,7 +144,7 @@ export const GantryStandingsHost = memo(
             <>
               <StandingsUpdaters config={config} />
               <WidgetScale scale={widget.scale}>
-                <StandingsSettingsProvider config={config}>
+                <WidgetInstanceProvider widget={renderedWidget}>
                   <StandingsInteractionProvider value={interaction}>
                     <div className="h-full overflow-y-auto">
                       {/* No fixed height here, so the table takes its own and
@@ -147,7 +154,7 @@ export const GantryStandingsHost = memo(
                       </div>
                     </div>
                   </StandingsInteractionProvider>
-                </StandingsSettingsProvider>
+                </WidgetInstanceProvider>
               </WidgetScale>
             </>
           ) : (
