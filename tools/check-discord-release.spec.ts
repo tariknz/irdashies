@@ -24,6 +24,8 @@ describe('Discord release announcement', () => {
     'Thanks to Mika and maintainer tarik.',
     'Contributors\n- @tariknz',
     '## Contributors\n\n- Mika\n\n- @tariknz',
+    '## Contributors  \n\n- @tariknz',
+    '**Contributors**  \r\n\r\n- @tariknz',
     '**Contributors**\n\n- Mika\n\n- @tariknz',
   ])('rejects self-credit in %s', (credits) => {
     expect(check(credits + '\n\n' + url)).toContain(

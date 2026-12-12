@@ -7,7 +7,7 @@ description: Publish GitHub pull requests for this repository. Use this skill wh
 
 Publish the current work as a GitHub pull request, ready for review by default.
 
-In T3 Code, read back the PR after creating or updating it. Confirm the URL, target branch, pushed head SHA, open state and `isDraft: false` for a publication request. If an existing draft is ready to publish, mark it ready and repeat the read. For a combined publish-and-babysit request, handle outstanding feedback and register the watch before reporting that monitoring has started.
+In T3 Code, read back the PR after creating or updating it. Verify the URL, target branch, pushed head SHA and open state. If the user requested a draft or required screenshot uploads are blocked, verify `isDraft: true`. Otherwise mark the PR ready and verify `isDraft: false`. For a combined publish-and-babysit request, handle outstanding feedback and register the watch before reporting that monitoring has started.
 
 ## Workflow
 

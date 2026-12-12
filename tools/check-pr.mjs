@@ -23,10 +23,8 @@ function skipLeadingComments(section = '') {
 function hasScreenshot(section) {
   const firstLine = section.split(/\r?\n/, 1)[0];
   const source =
-    /^!\[[^\]]*\]\((https:\/\/[^ )]+)\)\s*$/.exec(firstLine)?.[1] ??
-    /^<img\b[^>]*?\ssrc=["'](https:\/\/[^"']+)["'][^>]*\/?>\s*$/i.exec(
-      firstLine
-    )?.[1];
+    /^!\[[^\]]*\]\((https:\/\/[^ )]+)\)/.exec(firstLine)?.[1] ??
+    /^<img\b[^>]*?\ssrc=["'](https:\/\/[^"']+)["'][^>]*>/i.exec(firstLine)?.[1];
   return /^https:\/\/(?:github\.com\/user-attachments\/assets\/[\w-]+|user-images\.githubusercontent\.com\/[\w./-]+)$/.test(
     source ?? ''
   );

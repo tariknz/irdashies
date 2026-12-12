@@ -24,6 +24,12 @@ const afterImage = '<img width="480" src="' + attachment + '" alt="After" />';
 describe('PR format', () => {
   it.each([
     [beforeImage, afterImage, true],
+    [beforeImage + ' Original layout.', afterImage + ' Updated layout.', true],
+    [
+      '![Before](https://example.org/before.png) Original layout.',
+      afterImage,
+      false,
+    ],
     ['New UI.', afterImage, true],
     ['', 'No visual change. Only tests changed.', true],
     ['', 'No visual change.', false],

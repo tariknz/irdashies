@@ -12,14 +12,14 @@ export function checkDiscordRelease(text: string, tag: string): string[] {
   const paragraphs = text.replace(/https?:\/\/\S+/g, '').split(/\r?\n\s*\r?\n/);
   let inCredits = false;
   for (const paragraph of paragraphs) {
-    const firstLine = paragraph.trimStart().split(/\r?\n/, 1)[0];
+    const firstLine = paragraph.trimStart().split(/\r?\n/, 1)[0].trimEnd();
     if (
       /^(?:#{1,6}\s+|\*\*)?(?:contributors?|credits|thanks|acknowledg(?:e)?ments)(?:\*\*)?:?$/i.test(
         firstLine
       )
     ) {
       inCredits = true;
-    } else if (/^(?:#{1,6}\s|\*\*[^*]+\*\*:?\s*$)/.test(firstLine)) {
+    } else if (/^(?:#{1,6}\s|\*\*[^*]+\*\*:?$)/.test(firstLine)) {
       inCredits = false;
     }
     if (
