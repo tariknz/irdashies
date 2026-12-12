@@ -1,0 +1,151 @@
+import { readFileSync } from 'node:fs';
+import { describe, it, expect } from 'vitest';
+import { checkPullRequest } from './check-pr.mjs';
+
+const template = readFileSync('.github/pull_request_template.md', 'utf8');
+const performanceNote = 'No hot path change. Only the storage writer changed.';
+const filled = template
+  .replace('- [ ] Bug fix', '- [x] Bug fix')
+  .replace('## Screenshots', performanceNote + '\n\n## Screenshots')
+  .replace(
+    '## Description',
+    '## Description\n\nPreserve the latest saved laps.'
+  );
+const screenshots = (before: string, after: string) =>
+  filled
+    .replace('### After', before + '\n\n### After')
+    .replace('## Type of Change', after + '\n\n## Type of Change');
+const valid = screenshots(
+  '',
+  'No visual change. Only the storage writer changed.'
+);
+const attachment =
+  'https://github.com/user-attachments/assets/12345678-abcd-4321-bbbb-123456789abc';
+const beforeImage = '![Before](' + attachment + ')';
+const afterImage = '<img width="480" src="' + attachment + '" alt="After" />';
+describe('PR format', () => {
+  it.each([
+    ['', false],
+    ['No hot path change.', false],
+    ['Benchmark pending.', false],
+    ['No hot path change. <!-- fill in the reason -->', false],
+    [
+      'Compare base and candidate CPU, memory, p99, frames over 50 ms and 25 Hz delivery.',
+      false,
+    ],
+    ['[Branch comparison](https://example.org/report)', true],
+    [
+      '| Build | CPU | Memory MB/min | p99 ms | Frames >50 ms | Delivery Hz |\n' +
+        '| --- | --- | --- | --- | --- | --- |\n' +
+        '| Base | 3% | 1 | 2 | 0.02% | 25 |\n' +
+        '| Candidate | 2% | 0 | 1 | 0.01% | 25 |',
+      true,
+    ],
+    [
+      'Base vs candidate: CPU 3% to 2%, memory 1 to 0 MB/min, telemetry p99 2 to 1 ms, frames over 50 ms 0.02% to 0.01%, delivery 25 to 25 Hz.',
+      true,
+    ],
+  ] as const)('checks performance evidence %#', (note, accepted) => {
+    const body = valid.replace(performanceNote, note);
+    expect(
+      checkPullRequest('fix: preserve saved laps', body, template)
+    ).toHaveLength(accepted ? 0 : 1);
+    expect(
+      checkPullRequest('fix: preserve saved laps', body, template, {
+        draft: true,
+      })
+    ).toEqual([]);
+  });
+  it.each([
+    [beforeImage, afterImage, true],
+    [beforeImage + ' Original layout.', afterImage + ' Updated layout.', true],
+    [
+      '![Before](https://example.org/before.png) Original layout.',
+      afterImage,
+      false,
+    ],
+    ['New UI.', afterImage, true],
+    ['', 'No visual change. Only tests changed.', true],
+    ['', 'No visual change.', false],
+    ['', 'No visual change. <!-- explain why -->', false],
+    ['', 'No visual change. <!-- first -->\n<!-- second -->', false],
+    ['', 'No visual change. <!-- unfinished', false],
+    ['', 'No visual change. <!-- context --> Only tests changed.', true],
+    ['', afterImage, false],
+    [beforeImage, 'Looks correct.', false],
+    ['![Before](./before.png)', afterImage, false],
+    ['New UI.', '<!-- ' + afterImage + ' -->', false],
+  ] as const)(
+    'checks published screenshot evidence %#',
+    (before, after, accepted) => {
+      expect(
+        checkPullRequest(
+          'fix: preserve saved laps',
+          screenshots(before, after),
+          template
+        )
+      ).toHaveLength(accepted ? 0 : 1);
+    }
+  );
+  it('permits pending screenshot uploads while a PR is a draft', () => {
+    expect(
+      checkPullRequest('fix: preserve saved laps', filled, template, {
+        draft: true,
+      })
+    ).toEqual([]);
+    expect(
+      checkPullRequest('fix: preserve saved laps', filled, template)
+    ).toHaveLength(1);
+  });
+  it('accepts inline references to the template headings', () => {
+    const body = valid.replace(
+      'Preserve the latest saved laps.',
+      'Validate the ## Type of Change and ## Checklist sections.'
+    );
+    expect(
+      checkPullRequest('fix: preserve saved laps', body, template)
+    ).toEqual([]);
+  });
+  it('requires a checked type from the template', () => {
+    const body = valid.replace(
+      '- [x] Bug fix',
+      '- [x] Ran tests\n- [ ] Bug fix'
+    );
+    expect(
+      checkPullRequest('fix: preserve saved laps', body, template)
+    ).toEqual(['Select the applicable type of change.']);
+  });
+  it('allows details in the description and unchecked manual validation', () => {
+    expect(
+      checkPullRequest(
+        'fix: preserve saved laps',
+        valid.replace('## Screenshots', '### Verification\n\n## Screenshots'),
+        template
+      )
+    ).toEqual([]);
+  });
+  it('requires a conventional title, template sections and a selected type', () => {
+    expect(
+      checkPullRequest('update', template.replace('### Before', ''), template)
+    ).toHaveLength(6);
+  });
+  it.each([
+    ['<!-- first -->\n<!-- second\nline -->', false],
+    ['<!-- unfinished', false],
+    ['<!-- first --><!-- second --> Fixed saved laps.', true],
+    ['Fixed saved laps. <!-- implementation detail -->', true],
+  ] as const)(
+    'recognizes visible description content in %s',
+    (content, visible) => {
+      const body = valid.replace('Preserve the latest saved laps.', content);
+      const errors = checkPullRequest(
+        'fix: preserve saved laps',
+        body,
+        template
+      );
+      expect(
+        errors.includes('Describe the change in the Description section.')
+      ).toBe(!visible);
+    }
+  );
+});

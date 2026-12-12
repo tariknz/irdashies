@@ -1,0 +1,22 @@
+{
+  "src/app/storage/fuelDatabase.ts": {
+    "architecture/async-storage": {
+      "count": 2
+    }
+  },
+  "src/app/storage/referenceLaps.ts": {
+    "architecture/async-storage": {
+      "count": 1
+    }
+  },
+  "src/app/storage/storage.ts": {
+    "architecture/async-storage": {
+      "count": 2
+    }
+  },
+  "src/frontend/components/InformationBar/InformationBar.tsx": {
+    "architecture/widget-imports": {
+      "count": 1
+    }
+  }
+}
