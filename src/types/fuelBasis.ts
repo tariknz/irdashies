@@ -57,4 +57,5 @@ export interface FuelEngineMemory {
   savedLapKeys: Set<string>;
   pendingLapKeys: Set<string>;
   checkFlagLap: number | null;
+  wasOnTrack: boolean | undefined;
 }

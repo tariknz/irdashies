@@ -671,6 +671,55 @@ describe('useFuelCalculation with several instances in a window', () => {
     expect(disk.getQualifyMax).toHaveBeenCalledOnce();
   });
 
+  it('does not start a new log when the work passes on while the car stays on track', async () => {
+    const startNewLog = window.fuelCalculatorBridge.startNewLog as ReturnType<
+      typeof vi.fn
+    >;
+    const settings = instance(0.3);
+    const first = renderHook(() =>
+      useFuelCalculation(settings.safetyMargin, settings.settings)
+    );
+    const second = renderHook(() =>
+      useFuelCalculation(settings.safetyMargin, settings.settings)
+    );
+    await waitFor(() => expect(second.result.current).not.toBeNull());
+    const rotations = startNewLog.mock.calls.length;
+
+    first.unmount();
+    await publish({ ...live, fuelLevel: 20 });
+
+    await waitFor(() => expect(second.result.current?.fuelLevel).toBe(20));
+    expect(startNewLog).toHaveBeenCalledTimes(rotations);
+  });
+
+  it('retries a history read that fails after the calculator that started it goes', async () => {
+    let failFirstRead: (error: Error) => void = () => undefined;
+    disk.getHistoricalLaps
+      .mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            failFirstRead = reject;
+          })
+      )
+      .mockResolvedValue([storedLap]);
+    const settings = instance(0.3);
+    const first = renderHook(() =>
+      useFuelCalculation(settings.safetyMargin, settings.settings)
+    );
+    await waitFor(() => expect(disk.getHistoricalLaps).toHaveBeenCalledOnce());
+    renderHook(() =>
+      useFuelCalculation(settings.safetyMargin, settings.settings)
+    );
+
+    first.unmount();
+    await act(async () => {
+      failFirstRead(new Error('ipc unavailable'));
+    });
+
+    await waitFor(() => expect(hasStoredLap()).toBe(true), { timeout: 5000 });
+    expect(disk.getHistoricalLaps).toHaveBeenCalledTimes(2);
+  });
+
   it('saves the qualifying maximum when a writer joins after it was measured', async () => {
     const qualifying = {
       ...live,

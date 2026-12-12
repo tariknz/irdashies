@@ -10,6 +10,7 @@ const freshEngineMemory = (): FuelEngineMemory => ({
   savedLapKeys: new Set(),
   pendingLapKeys: new Set(),
   checkFlagLap: null,
+  wasOnTrack: undefined,
 });
 
 interface FuelBasisState {
@@ -17,8 +18,10 @@ interface FuelBasisState {
   basis: FuelBasis | null;
   isRaceFinished: boolean;
   engine: FuelEngineMemory;
+  readRetry: number;
   setBasis: (basis: FuelBasis | null) => void;
   setRaceFinished: (isRaceFinished: boolean) => void;
+  retryReads: () => void;
   reset: () => void;
 }
 
@@ -26,8 +29,10 @@ export const useFuelBasisStore = create<FuelBasisState>()((set) => ({
   basis: null,
   isRaceFinished: false,
   engine: freshEngineMemory(),
+  readRetry: 0,
   setBasis: (basis) => set({ basis }),
   setRaceFinished: (isRaceFinished) => set({ isRaceFinished }),
+  retryReads: () => set((state) => ({ readRetry: state.readRetry + 1 })),
   reset: () =>
     set({ basis: null, isRaceFinished: false, engine: freshEngineMemory() }),
 }));

@@ -7,7 +7,7 @@
  * useFuelEngineLease). Each instance then only applies its own settings.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import {
   selectLapHistorySize,
   useFuelBasis,
@@ -92,7 +92,7 @@ function useFuelEngine(
   const setBasis = useFuelBasisStore((state) => state.setBasis);
   const setRaceFinished = useFuelBasisStore((state) => state.setRaceFinished);
   const isRaceFinished = useFuelRaceFinished();
-  const [readRetry, setReadRetry] = useState(0);
+  const readRetry = useFuelBasisStore((state) => state.readRetry);
   const engineMemory = useFuelBasisStore((state) => state.engine);
 
   // --------------------------------------------------------------------------
@@ -107,10 +107,10 @@ function useFuelEngine(
   }, [active, sessionNum, updateSessionInfo]);
 
   // Detect when car goes to track to start a new log file
-  const prevIsOnTrackRef = useRef(isOnTrack);
-
   useEffect(() => {
-    const enteredCar = isOnTrack && !prevIsOnTrackRef.current;
+    if (!active || isOnTrack === undefined) return;
+    const memory = fuelEngineMemory();
+    const enteredCar = isOnTrack && !memory.wasOnTrack;
 
     if (enteredCar && writeLog) {
       logger.info(
@@ -119,8 +119,8 @@ function useFuelEngine(
       window.fuelCalculatorBridge.startNewLog().catch(logger.error);
     }
 
-    prevIsOnTrackRef.current = isOnTrack;
-  }, [isOnTrack, writeLog]);
+    memory.wasOnTrack = isOnTrack;
+  }, [active, isOnTrack, writeLog]);
 
   useEffect(() => {
     if (!active) return;
@@ -176,7 +176,7 @@ function useFuelEngine(
         memory.readFailures += 1;
         if (memory.readFailures < MAX_READ_FAILURES) {
           setTimeout(
-            () => setReadRetry((count) => count + 1),
+            () => useFuelBasisStore.getState().retryReads(),
             READ_RETRY_DELAY_MS
           );
         }
