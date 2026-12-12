@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "timestamp": 1795850564723,
+  "timestamp": 1797037690195,
   "tracks": {
     "algarve international circuit": {
       "name": "Autódromo Internacional do Algarve",
@@ -215,8 +215,8 @@
       "trackId": "autodromo enzo e dino ferrari",
       "country": "IT",
       "length": 4900,
-      "pitentry": 0.93,
-      "pitexit": 0.04,
+      "pitentry": 0.933,
+      "pitexit": 0.045,
       "turn": [
         {
           "number": 1,
@@ -405,11 +405,11 @@
           "gt3": [
             {
               "name": "dt",
-              "time": 33
+              "time": 24
             },
             {
               "name": "pit",
-              "time": 87
+              "time": 73
             }
           ],
           "gte": [
@@ -425,11 +425,11 @@
           "lmp2": [
             {
               "name": "dt",
-              "time": 33
+              "time": 25
             },
             {
               "name": "pit",
-              "time": 91
+              "time": 88
             }
           ],
           "hyp": [
@@ -450,8 +450,8 @@
       "trackId": "autódromo josé carlos pace",
       "country": "BR",
       "length": 4273,
-      "pitentry": 0.984,
-      "pitexit": 0.078,
+      "pitentry": 0.985,
+      "pitexit": 0.077,
       "turn": [
         {
           "number": 1,
@@ -615,7 +615,7 @@
             },
             {
               "name": "pit",
-              "time": 62
+              "time": 63
             }
           ],
           "gte": [
@@ -635,17 +635,17 @@
             },
             {
               "name": "pit",
-              "time": 65
+              "time": 66
             }
           ],
           "hyp": [
             {
               "name": "dt",
-              "time": 23
+              "time": 18
             },
             {
               "name": "pit",
-              "time": 78
+              "time": 62
             }
           ]
         }
@@ -1256,7 +1256,7 @@
             },
             {
               "name": "pit",
-              "time": 60
+              "time": 61
             }
           ],
           "gte": [
@@ -1630,8 +1630,8 @@
       "trackId": "circuit de la sarthe mulsanne",
       "country": "FR",
       "length": 1360,
-      "pitentry": 0.99,
-      "pitexit": 0.03,
+      "pitentry": 0.989,
+      "pitexit": 0.029,
       "turn": [
         {
           "number": 1,
@@ -1860,11 +1860,11 @@
           "hyp": [
             {
               "name": "dt",
-              "time": 32
+              "time": 23
             },
             {
               "name": "pit",
-              "time": 87
+              "time": 65
             }
           ]
         }
@@ -2102,7 +2102,7 @@
             },
             {
               "name": "pit",
-              "time": 82
+              "time": 79
             }
           ],
           "gte": [
@@ -2143,8 +2143,8 @@
       "trackId": "circuit de spa-francorchamps endurance",
       "country": "BE",
       "length": 6981,
-      "pitentry": 0.97,
-      "pitexit": 0.11,
+      "pitentry": 0.973,
+      "pitexit": 0.119,
       "turn": [
         {
           "number": 1,
@@ -2348,11 +2348,11 @@
           "gt3": [
             {
               "name": "dt",
-              "time": 60
+              "time": 38
             },
             {
               "name": "pit",
-              "time": 114
+              "time": 85
             }
           ],
           "gte": [
@@ -2378,11 +2378,11 @@
           "hyp": [
             {
               "name": "dt",
-              "time": 60
+              "time": 40
             },
             {
               "name": "pit",
-              "time": 115
+              "time": 102
             }
           ]
         }
@@ -2634,6 +2634,16 @@
               "name": "pit",
               "time": 78
             }
+          ],
+          "lmp3": [
+            {
+              "name": "pit",
+              "time": 75
+            },
+            {
+              "name": "dt",
+              "time": 15
+            }
           ]
         }
       ]
@@ -2838,11 +2848,11 @@
           "gt3": [
             {
               "name": "dt",
-              "time": 25
+              "time": 17
             },
             {
               "name": "pit",
-              "time": 79
+              "time": 43
             }
           ],
           "gte": [
@@ -3480,11 +3490,11 @@
           "gt3": [
             {
               "name": "dt",
-              "time": 23
+              "time": 22
             },
             {
               "name": "pit",
-              "time": 64
+              "time": 77
             }
           ],
           "gte": [
@@ -3500,17 +3510,17 @@
           "lmp2": [
             {
               "name": "dt",
-              "time": 29
+              "time": 23
             },
             {
               "name": "pit",
-              "time": 87
+              "time": 42
             }
           ],
           "hyp": [
             {
               "name": "dt",
-              "time": 24
+              "time": 23
             },
             {
               "name": "pit",
@@ -4054,7 +4064,7 @@
       "country": "US",
       "length": 5820,
       "pitentry": 0.72,
-      "pitexit": 0.82,
+      "pitexit": 0.817,
       "turn": [
         {
           "number": 1,
@@ -4232,11 +4242,11 @@
           "gt3": [
             {
               "name": "dt",
-              "time": 33
+              "time": 21
             },
             {
               "name": "pit",
-              "time": 87
+              "time": 74
             }
           ],
           "gte": [
@@ -4252,11 +4262,11 @@
           "lmp2": [
             {
               "name": "dt",
-              "time": 33
+              "time": 23
             },
             {
               "name": "pit",
-              "time": 91
+              "time": 82
             }
           ],
           "hyp": [
@@ -4267,6 +4277,16 @@
             {
               "name": "pit",
               "time": 88
+            }
+          ],
+          "lmp3": [
+            {
+              "name": "pit",
+              "time": 66
+            },
+            {
+              "name": "dt",
+              "time": 22
             }
           ]
         }
