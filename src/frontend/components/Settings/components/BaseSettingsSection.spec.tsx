@@ -182,12 +182,16 @@ describe('widget instances', () => {
     expect(
       screen.getByRole('heading', { name: 'Input Traces' })
     ).toBeInTheDocument();
-    expect(screen.getByLabelText('Instance')).toHaveValue('input');
+    expect(screen.getByRole('button', { name: 'Instance' })).toHaveTextContent(
+      'input'
+    );
   });
 
   it('shows the instance picker only for widgets that allow instances', () => {
     renderWidget('relative', 'Relative');
 
-    expect(screen.queryByLabelText('Instance')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Instance' })
+    ).not.toBeInTheDocument();
   });
 });

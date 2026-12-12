@@ -251,7 +251,15 @@ export const BaseSettingsSection = <T,>({
                   : 'text-lg font-semibold text-white'
               }
             >
-              {displayTitle}
+              {title}
+              {isInstance && (
+                <>
+                  {' '}
+                  <span className="text-sm font-normal italic">
+                    - {widgetId}
+                  </span>
+                </>
+              )}
             </Heading>
             <div className="flex flex-col items-end gap-0.5">
               {!menuToggles && !isGantryOnly && (

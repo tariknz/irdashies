@@ -87,8 +87,9 @@ describe('SingleFuelWidgetSettings for a Gantry-only layout', () => {
     render(<SingleFuelWidgetSettings widgetId="fuel-g1" />);
 
     expect(screen.getByText('Gantry')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Instance' }));
     expect(
-      screen.getByRole('option', { name: 'fuel-g1 (Gantry)' })
+      screen.getByRole('option', { name: /fuel-g1 \(Gantry\)/ })
     ).toBeInTheDocument();
   });
 

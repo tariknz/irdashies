@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   getWidgetDefaultConfig,
@@ -50,18 +50,39 @@ describe('WidgetInstanceManager', () => {
   it('lists every instance of the widget type', () => {
     renderManager('input');
 
+    fireEvent.click(screen.getByRole('button', { name: 'Instance' }));
+
     const options = screen
       .getAllByRole('option')
       .map((option) => option.textContent);
     expect(options).toEqual(['input', 'input-a']);
   });
 
+  it('marks the activated instances with a dot', () => {
+    mocks.dashboard?.widgets.push({
+      id: 'input-off',
+      type: 'input',
+      enabled: false,
+      layout,
+    });
+    renderManager('input');
+
+    const trigger = screen.getByRole('button', { name: 'Instance' });
+    expect(within(trigger).getByLabelText('Activated')).toBeInTheDocument();
+
+    fireEvent.click(trigger);
+
+    const activated = screen
+      .getAllByRole('option')
+      .map((option) => !!within(option).queryByLabelText('Activated'));
+    expect(activated).toEqual([true, true, false]);
+  });
+
   it('opens the instance picked in the list', () => {
     renderManager('input');
 
-    fireEvent.change(screen.getByLabelText('Instance'), {
-      target: { value: 'input-a' },
-    });
+    fireEvent.click(screen.getByRole('button', { name: 'Instance' }));
+    fireEvent.click(screen.getByRole('option', { name: /input-a/ }));
 
     expect(mocks.navigate).toHaveBeenCalledWith('/settings/input-a');
   });
@@ -159,8 +180,9 @@ describe('WidgetInstanceManager', () => {
     renderManager('fuel-g1', 'fuel');
 
     expect(screen.getByText('Gantry')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Instance' }));
     expect(
-      screen.getByRole('option', { name: 'fuel-g1 (Gantry)' })
+      screen.getByRole('option', { name: /fuel-g1 \(Gantry\)/ })
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete Instance' }));

@@ -208,10 +208,17 @@ describe('SettingsMenu', () => {
   describe('sorting', () => {
     const sortButton = () =>
       screen.getByRole('button', { name: /^Sort overlays:/ });
+    const spokenText = (link: HTMLElement) => {
+      const copy = link.cloneNode(true) as HTMLElement;
+      copy
+        .querySelectorAll('[aria-hidden="true"]')
+        .forEach((hidden) => hidden.remove());
+      return copy.textContent;
+    };
     const listedLinks = (name: RegExp) =>
       within(screen.getByRole('list', { name }))
         .getAllByRole('link')
-        .map((link) => link.textContent);
+        .map(spokenText);
     const categoryHeadings = () =>
       screen.queryAllByRole('heading', { level: 3 });
 
@@ -619,6 +626,13 @@ describe('SettingsMenu', () => {
     expect(
       screen.queryByRole('link', { name: 'About' })
     ).not.toBeInTheDocument();
+  });
+
+  it('counts the activated instances of a widget beside its name', () => {
+    renderMenu();
+
+    expect(screen.getByTitle('2 instances activated')).toHaveTextContent('x2');
+    expect(screen.getAllByTitle(/instances activated/)).toHaveLength(1);
   });
 
   it('switches every copy of the widget off and preserves other widgets and settings', () => {
