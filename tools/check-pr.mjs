@@ -30,11 +30,16 @@ function hasPerformanceEvidence(body) {
   const pair =
     /\b\d+(?:\.\d+)?(?:[ \t]*[%a-z/]+)?[ \t]*(?:→|->|\bto\b|\bvs\.?|\|)[ \t]*[-+]?\d/i;
   if (pair.test(evidence)) return true;
-  const [before, after = ''] = evidence.split(/\b(?:candidate|after)\b/i, 2);
-  return (
-    /\b(?:base(?:line)?|before)\b[\s\S]*\b\d/i.test(before) &&
-    /\b\d/.test(after)
-  );
+  const parts = evidence.split(/\b(before|base(?:line)?|after|candidate)\b/i);
+  let hasBaseline = false;
+  for (let i = 1; i < parts.length; i += 2) {
+    const label = parts[i];
+    const value = parts[i + 1];
+    if (!/\b\d/.test(value)) continue;
+    if (/^(before|base|baseline)$/i.test(label)) hasBaseline = true;
+    else if (hasBaseline) return true;
+  }
+  return false;
 }
 
 function hasScreenshot(section) {

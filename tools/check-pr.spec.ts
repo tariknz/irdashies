@@ -71,6 +71,12 @@ describe('PR format', () => {
     ['<!-- Before 120, after 40. https://example.org/report -->', false],
     ['Before 120 renders per lap, after pending.', false],
     ['Renders per lap before 120, after 40.', true],
+    [
+      'Before/after renders per lap on the same replay:\nBefore: 120\nAfter: 40',
+      true,
+    ],
+    ['Base vs candidate on the same replay:\nBase: 120\nCandidate: 40', true],
+    ['Before/after renders per lap:\nBefore: pending\nAfter: 40', false],
     ['CPU dropped from 3.2% to 2.5%.', true],
     ['Baseline: 5 ms. Candidate: 3 ms.', true],
     [
