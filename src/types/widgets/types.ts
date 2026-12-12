@@ -42,7 +42,6 @@ export interface WidgetManifest<
   hideInMenu?: boolean;
   enabled: boolean;
   alwaysEnabled?: boolean;
-  /** The settings page can add more instances, each with its own config. */
   allowInstances?: boolean;
   /**
    * Reads `lap-history.snapshot`. Lap history is only recorded while an

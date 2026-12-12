@@ -57,7 +57,6 @@ const MenuLink = ({
   pathname: string;
   showIcon?: boolean;
   isEnabled?: boolean;
-  /** Activated instances of the widget; shown when there is more than one. */
   instanceCount?: number;
   isNew?: boolean;
   changed?: boolean;
@@ -239,13 +238,16 @@ export const SettingsMenu = ({
   // Layout-editor copies of a widget share its menu entry: it is on while any
   // copy is, so a custom layout cannot hide behind a switched-off default.
   // Built once per render: the list asks for every row, several times over.
-  const enabledCounts = new Map<string, number>();
+  const enabledTypes = new Set<string>();
+  const overlayInstanceCounts = new Map<string, number>();
   for (const w of currentDashboard?.widgets ?? []) {
     if (!w.enabled) continue;
     const type = w.type ?? w.id;
-    enabledCounts.set(type, (enabledCounts.get(type) ?? 0) + 1);
+    enabledTypes.add(type);
+    if (w.placement === 'gantry') continue;
+    overlayInstanceCounts.set(type, (overlayInstanceCounts.get(type) ?? 0) + 1);
   }
-  const isWidgetEnabled = (widgetType: string) => enabledCounts.has(widgetType);
+  const isWidgetEnabled = (widgetType: string) => enabledTypes.has(widgetType);
 
   // The settings page toggles the widget whose id is the widget type, so the
   // menu does the same; extra instances keep their own state.
@@ -320,7 +322,7 @@ export const SettingsMenu = ({
       revealKey={`${sortMode}:${isItemEnabled(item)}`}
       isEnabled={item.widgetType ? isItemEnabled(item) : undefined}
       instanceCount={
-        item.widgetType ? enabledCounts.get(item.widgetType) : undefined
+        item.widgetType ? overlayInstanceCounts.get(item.widgetType) : undefined
       }
       changed={
         isBroadcastModuleType(item.widgetType) &&

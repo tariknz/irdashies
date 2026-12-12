@@ -69,7 +69,12 @@ export const useWidgetInstances = (widgetType: WidgetId, widgetId: string) => {
     if (!currentDashboard || !onDashboardUpdated || isPrimary) return;
     const updated = deleteWidgetInstance(currentDashboard, widgetId);
     onDashboardUpdated(updated);
-    select(updated.widgets.find(isOfType(widgetType))?.id ?? widgetType);
+    const hasPrimary = updated.widgets.some((w) => w.id === widgetType);
+    select(
+      hasPrimary
+        ? widgetType
+        : (updated.widgets.find(isOfType(widgetType))?.id ?? widgetType)
+    );
   };
 
   return { instances, isPrimary, select, add, duplicate, remove };

@@ -34,6 +34,16 @@ const renderManager = (
 ) =>
   render(<WidgetInstanceManager widgetType={widgetType} widgetId={widgetId} />);
 
+const deleteInstance = () => {
+  fireEvent.click(screen.getByRole('button', { name: 'Delete Instance' }));
+  fireEvent.click(
+    within(screen.getByRole('dialog', { name: 'Delete Instance' })).getByRole(
+      'button',
+      { name: 'Delete' }
+    )
+  );
+};
+
 beforeEach(() => {
   mocks.onDashboardUpdated.mockClear();
   mocks.navigate.mockClear();
@@ -50,12 +60,46 @@ describe('WidgetInstanceManager', () => {
   it('lists every instance of the widget type', () => {
     renderManager('input');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Instance' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Instance\b/ }));
 
     const options = screen
       .getAllByRole('option')
       .map((option) => option.textContent);
     expect(options).toEqual(['input', 'input-a']);
+  });
+
+  it('names the edited instance on the picker', () => {
+    renderManager('input-a');
+
+    expect(
+      screen.getByRole('button', { name: 'Instance input-a' })
+    ).toBeInTheDocument();
+  });
+
+  it('cannot duplicate an instance that is not saved yet', () => {
+    mocks.dashboard = { widgets: [] };
+    renderManager('input');
+
+    const button = screen.getByRole('button', { name: 'Duplicate instance' });
+    fireEvent.click(button);
+
+    expect(button).toBeDisabled();
+    expect(mocks.onDashboardUpdated).not.toHaveBeenCalled();
+  });
+
+  it('opens the default instance after a delete even when it is listed later', () => {
+    mocks.dashboard = {
+      widgets: [
+        { id: 'input-a', type: 'input', enabled: true, layout },
+        { id: 'input-b', type: 'input', enabled: true, layout },
+        { id: 'input', enabled: true, layout },
+      ],
+    };
+    renderManager('input-b');
+
+    deleteInstance();
+
+    expect(mocks.navigate).toHaveBeenCalledWith('/settings/input');
   });
 
   it('marks the activated instances with a dot', () => {
@@ -67,7 +111,7 @@ describe('WidgetInstanceManager', () => {
     });
     renderManager('input');
 
-    const trigger = screen.getByRole('button', { name: 'Instance' });
+    const trigger = screen.getByRole('button', { name: /^Instance\b/ });
     expect(within(trigger).getByLabelText('Activated')).toBeInTheDocument();
 
     fireEvent.click(trigger);
@@ -81,7 +125,7 @@ describe('WidgetInstanceManager', () => {
   it('opens the instance picked in the list', () => {
     renderManager('input');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Instance' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Instance\b/ }));
     fireEvent.click(screen.getByRole('option', { name: /input-a/ }));
 
     expect(mocks.navigate).toHaveBeenCalledWith('/settings/input-a');
@@ -143,10 +187,26 @@ describe('WidgetInstanceManager', () => {
     expect(mocks.onDashboardUpdated).not.toHaveBeenCalled();
   });
 
-  it('deletes an instance and opens the default one', () => {
+  it('asks before deleting and keeps the instance on cancel', () => {
     renderManager('input-a');
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete Instance' }));
+    const dialog = screen.getByRole('dialog', { name: 'Delete Instance' });
+    expect(dialog).toHaveTextContent(
+      'Delete input-a and all its settings? This cannot be undone.'
+    );
+    expect(mocks.onDashboardUpdated).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mocks.onDashboardUpdated).not.toHaveBeenCalled();
+  });
+
+  it('deletes an instance and opens the default one', () => {
+    renderManager('input-a');
+
+    deleteInstance();
 
     expect(saved().widgets.map((w) => w.id)).toEqual(['input', 'radar']);
     expect(mocks.navigate).toHaveBeenCalledWith('/settings/input');
@@ -180,12 +240,15 @@ describe('WidgetInstanceManager', () => {
     renderManager('fuel-g1', 'fuel');
 
     expect(screen.getByText('Gantry')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Instance' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Instance\b/ }));
+    const gantryOption = screen.getByRole('option', {
+      name: /fuel-g1 \(Gantry\)/,
+    });
     expect(
-      screen.getByRole('option', { name: /fuel-g1 \(Gantry\)/ })
-    ).toBeInTheDocument();
+      within(gantryOption).queryByLabelText('Activated')
+    ).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Instance' }));
+    deleteInstance();
 
     expect(saved().widgets.some((w) => w.id === 'fuel-g1')).toBe(false);
     expect(readGantryDock(saved()).panels).toEqual([]);

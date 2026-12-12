@@ -3,10 +3,11 @@ import {
   CaretDownIcon,
   CopyIcon,
   PlusIcon,
-  XIcon,
+  TrashIcon,
 } from '@phosphor-icons/react';
 import type { DashboardWidget, WidgetId } from '@irdashies/types';
 import { useWidgetInstances } from '../hooks/useWidgetInstances';
+import { ConfirmDialog } from './ConfirmDialog';
 import { SettingsPopover } from './SettingsPopover';
 
 export interface WidgetInstanceManagerProps {
@@ -20,13 +21,20 @@ const iconButton =
 const instanceName = (widget: DashboardWidget) =>
   widget.placement === 'gantry' ? `${widget.id} (Gantry)` : widget.id;
 
-const InstanceLabel = ({ widget }: { widget: DashboardWidget }) => (
+const InstanceLabel = ({
+  widget,
+  nameId,
+}: {
+  widget: DashboardWidget;
+  nameId?: string;
+}) => (
   <>
-    <span className="min-w-0 flex-1 truncate text-left">
+    <span id={nameId} className="min-w-0 flex-1 truncate text-left">
       {instanceName(widget)}
     </span>
-    {widget.enabled && (
+    {widget.enabled && widget.placement !== 'gantry' && (
       <span
+        role="img"
         title="Activated"
         aria-label="Activated"
         className="h-2 w-2 shrink-0 rounded-full bg-accent-500"
@@ -42,8 +50,10 @@ export const WidgetInstanceManager = ({
   const { instances, isPrimary, select, add, duplicate, remove } =
     useWidgetInstances(widgetType, widgetId);
   const [open, setOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const labelId = useId();
+  const valueId = useId();
   const listId = useId();
   const current = instances.find((w) => w.id === widgetId);
   const isGantryOnly = current?.placement === 'gantry';
@@ -62,7 +72,7 @@ export const WidgetInstanceManager = ({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
-        aria-labelledby={labelId}
+        aria-labelledby={`${labelId} ${valueId}`}
         onClick={() => setOpen((wasOpen) => !wasOpen)}
         onKeyDown={(event) => {
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -73,9 +83,11 @@ export const WidgetInstanceManager = ({
         className="settings-field flex flex-1 cursor-pointer items-center gap-2"
       >
         {current ? (
-          <InstanceLabel widget={current} />
+          <InstanceLabel widget={current} nameId={valueId} />
         ) : (
-          <span className="flex-1 truncate text-left">{widgetId}</span>
+          <span id={valueId} className="flex-1 truncate text-left">
+            {widgetId}
+          </span>
         )}
         <CaretDownIcon size={12} className="shrink-0 text-slate-400" />
       </button>
@@ -153,6 +165,7 @@ export const WidgetInstanceManager = ({
       <button
         type="button"
         onClick={duplicate}
+        disabled={!current}
         title="Duplicate instance"
         aria-label="Duplicate instance"
         className={iconButton}
@@ -161,7 +174,7 @@ export const WidgetInstanceManager = ({
       </button>
       <button
         type="button"
-        onClick={remove}
+        onClick={() => setConfirmDelete(true)}
         disabled={isPrimary}
         title={
           isPrimary
@@ -171,8 +184,19 @@ export const WidgetInstanceManager = ({
         aria-label="Delete Instance"
         className={iconButton}
       >
-        <XIcon size={16} />
+        <TrashIcon size={16} />
       </button>
+      <ConfirmDialog
+        isOpen={confirmDelete}
+        title="Delete Instance"
+        message={`Delete ${widgetId} and all its settings? This cannot be undone.`}
+        confirmText="Delete"
+        onConfirm={() => {
+          setConfirmDelete(false);
+          remove();
+        }}
+        onCancel={() => setConfirmDelete(false)}
+      />
     </div>
   );
 };

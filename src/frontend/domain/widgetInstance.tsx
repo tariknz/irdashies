@@ -14,8 +14,6 @@ export const WidgetInstanceProvider = ({
   children: ReactNode;
 }) => <WidgetInstanceContext value={widget}>{children}</WidgetInstanceContext>;
 
-export const useWidgetInstance = () => useContext(WidgetInstanceContext);
-
 export const useWidgetConfig = <K extends keyof WidgetConfigMap>(
   type: K
 ): WidgetConfigMap[K] | undefined => {

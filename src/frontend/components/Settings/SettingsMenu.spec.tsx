@@ -635,6 +635,20 @@ describe('SettingsMenu', () => {
     expect(screen.getAllByTitle(/instances activated/)).toHaveLength(1);
   });
 
+  it('leaves Gantry-only instances out of the count', () => {
+    assert(state.dashboard);
+    state.dashboard.widgets.push({
+      id: 'standings-g1',
+      type: 'standings',
+      enabled: true,
+      placement: 'gantry',
+      layout: { x: 0, y: 0, width: 100, height: 100 },
+    });
+    renderMenu();
+
+    expect(screen.getByTitle('2 instances activated')).toHaveTextContent('x2');
+  });
+
   it('switches every copy of the widget off and preserves other widgets and settings', () => {
     renderMenu();
     const original = structuredClone(state.dashboard);
