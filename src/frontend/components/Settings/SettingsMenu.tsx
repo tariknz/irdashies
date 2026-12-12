@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowLeftIcon,
   GearIcon,
@@ -74,6 +74,8 @@ const MenuLink = ({
 }) => {
   const isActive = pathname === item.to;
   const linkRef = useRef<HTMLAnchorElement>(null);
+  const countId = useId();
+  const showCount = instanceCount > 1;
   useEffect(() => {
     const link = linkRef.current;
     const scroller = link?.closest<HTMLElement>('[data-overlay-scroll]');
@@ -121,6 +123,7 @@ const MenuLink = ({
         to={item.to}
         onClick={onNavigate}
         aria-current={isActive ? 'page' : undefined}
+        aria-describedby={showCount ? countId : undefined}
         draggable={false}
         className="flex min-h-9 min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-sm cursor-pointer"
       >
@@ -134,7 +137,7 @@ const MenuLink = ({
         <span className="flex-1 min-w-0">
           <span className="block leading-5">
             {item.label}
-            {instanceCount > 1 && (
+            {showCount && (
               <span
                 aria-hidden="true"
                 title={`${instanceCount} instances activated`}
@@ -162,6 +165,11 @@ const MenuLink = ({
           />
         )}
       </Link>
+      {showCount && (
+        <span id={countId} hidden>
+          {instanceCount} instances activated
+        </span>
+      )}
       {onToggle && (
         <ToggleSwitch
           small

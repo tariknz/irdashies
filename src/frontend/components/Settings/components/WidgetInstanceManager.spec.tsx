@@ -31,8 +31,19 @@ const saved = () =>
 const renderManager = (
   widgetId: string,
   widgetType: 'input' | 'fuel' = 'input'
-) =>
-  render(<WidgetInstanceManager widgetType={widgetType} widgetId={widgetId} />);
+) => {
+  const element = () => (
+    <WidgetInstanceManager widgetType={widgetType} widgetId={widgetId} />
+  );
+  const view = render(element());
+  return {
+    rerender: () => view.rerender(element()),
+    commitSave: () => {
+      mocks.dashboard = saved();
+      view.rerender(element());
+    },
+  };
+};
 
 const deleteInstance = () => {
   fireEvent.click(screen.getByRole('button', { name: 'Delete Instance' }));
@@ -132,9 +143,11 @@ describe('WidgetInstanceManager', () => {
   });
 
   it('adds an instance with the default config and size, then opens it', () => {
-    renderManager('input');
+    const { commitSave } = renderManager('input');
 
     fireEvent.click(screen.getByRole('button', { name: 'New instance' }));
+    expect(mocks.navigate).not.toHaveBeenCalled();
+    commitSave();
 
     const added = saved().widgets[3];
     const size = getWidgetManifest('input')?.layout;
@@ -158,9 +171,10 @@ describe('WidgetInstanceManager', () => {
       placement: 'gantry',
       config: { trace: { enabled: false, includeAbs: true } },
     });
-    renderManager('input-b');
+    const { commitSave } = renderManager('input-b');
 
     fireEvent.click(screen.getByRole('button', { name: 'Duplicate instance' }));
+    commitSave();
 
     const copy = saved().widgets[4];
     expect(copy).toEqual({
@@ -175,6 +189,38 @@ describe('WidgetInstanceManager', () => {
     expect(copy.id).not.toBe('input-b');
     expect(copy.config).not.toBe(mocks.dashboard?.widgets[3].config);
     expect(mocks.navigate).toHaveBeenCalledWith(`/settings/${copy.id}`);
+  });
+
+  it('does not open a new instance whose save was rejected', () => {
+    const { rerender } = renderManager('input-a');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate instance' }));
+    rerender();
+
+    expect(mocks.onDashboardUpdated).toHaveBeenCalledTimes(1);
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
+  it('offsets the browser source position of a duplicate', () => {
+    mocks.dashboard?.widgets.push({
+      id: 'input-b',
+      type: 'input',
+      enabled: true,
+      layout,
+      config: {
+        browserPosition: { x: 100, y: 200, width: 400, height: 120 },
+      },
+    });
+    renderManager('input-b');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate instance' }));
+
+    expect(saved().widgets[4].config?.browserPosition).toEqual({
+      x: 120,
+      y: 220,
+      width: 400,
+      height: 120,
+    });
   });
 
   it('cannot delete the default instance', () => {

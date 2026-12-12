@@ -635,6 +635,16 @@ describe('SettingsMenu', () => {
     expect(screen.getAllByTitle(/instances activated/)).toHaveLength(1);
   });
 
+  it('gives the instance count to screen readers without changing the link name', () => {
+    renderMenu();
+
+    const link = screen.getByRole('link', { name: 'Standings' });
+    expect(link).toHaveAccessibleDescription('2 instances activated');
+    expect(
+      screen.getByRole('link', { name: 'Twitch Chat' })
+    ).not.toHaveAccessibleDescription();
+  });
+
   it('leaves Gantry-only instances out of the count', () => {
     assert(state.dashboard);
     state.dashboard.widgets.push({
