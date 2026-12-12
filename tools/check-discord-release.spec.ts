@@ -31,16 +31,24 @@ describe('Discord release announcement', () => {
     '**New**\n- Improved overlays\n**Contributors:**\n\n- @tariknz',
     '## New\r\n- Improved overlays\r\n## Credits\r\n\r\n- @tariknz',
     'Thanks to Mika and\n@tariknz.',
+    'Thanks to Mika and\n**@tariknz**',
+    '**Contributors**\n\n**Tarik**',
+    '## Credits\n**Mika**\n\n- @tariknz',
   ])('rejects self-credit in %s', (credits) => {
     expect(check(credits + '\n\n' + url)).toContain(
       'Omit the maintainer from contributor credits.'
     );
   });
-  it('ends the credits at the next heading without a blank line', () => {
-    expect(
-      check('**Contributors**\n- Mika\n**Fixes**\nReported by tarik.\n\n' + url)
-    ).toEqual([]);
-  });
+  it.each(['**Fixes**', '**Performance:**', '## Other changes'])(
+    'ends the credits at %s without a blank line',
+    (heading) => {
+      expect(
+        check(
+          `**Contributors**\n- Mika\n${heading}\nReported by tarik.\n\n${url}`
+        )
+      ).toEqual([]);
+    }
+  );
   it('checks the Discord limit and final release link', () => {
     expect(
       check(

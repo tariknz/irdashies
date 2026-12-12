@@ -15,14 +15,17 @@ export function checkDiscordRelease(text: string, tag: string): string[] {
   let paragraphHasMaintainer = false;
   for (const rawLine of lines) {
     const line = rawLine.trim();
-    const headingText = line
-      .replace(/^#{1,6}\s+/, '')
-      .replace(/^\*\*([^*]+)\*\*:?$/, '$1');
+    const title = line.replace(/^#{1,6}\s+/, '');
+    const headingText = title.replace(/^\*\*([^*]+)\*\*:?$/, '$1');
     const creditHeading =
       /^(?:contributors?|credits|thanks|acknowledg(?:e)?ments):?$/i.test(
         headingText
       );
-    const heading = creditHeading || headingText !== line;
+    const heading =
+      creditHeading ||
+      title !== line ||
+      (headingText !== title &&
+        /^(?:new|fixes|performance|tracks|logos):?$/i.test(headingText));
     if (heading) inCredits = creditHeading;
     if (!line || heading) {
       paragraphHasCredit = false;
