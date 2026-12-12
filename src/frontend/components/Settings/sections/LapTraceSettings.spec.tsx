@@ -187,6 +187,60 @@ describe('LapTraceSettings', () => {
     }
   });
 
+  it('offers the optimal lap and resets it for the current track and car after confirming', async () => {
+    localStorage.setItem('lapTraceTab', 'reference');
+    const requestClearOptimalLap = vi.fn();
+    window.lapTraceBridge = {
+      getCurrentBestLapInfo: vi.fn().mockResolvedValue({
+        trackName: 'Imola',
+        carName: 'Ferrari 296',
+        hasBest: true,
+        hasSessionBest: false,
+        sessionBestKey: null,
+        hasOptimal: true,
+      }),
+      getGarage61SearchInfo: vi.fn().mockResolvedValue(null),
+      getLapTrace: vi.fn().mockResolvedValue(null),
+      requestClearOptimalLap,
+    } as unknown as LapTraceBridge;
+    withLayout(lapTraceManifest.config.layoutTree as LayoutNode, {
+      referenceSource: 'optimal',
+    });
+
+    render(<LapTraceSettings />);
+    expect(
+      screen.getByRole('option', { name: 'My optimal lap (corner by corner)' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/My best lap is shown instead/)
+    ).toBeInTheDocument();
+
+    fireEvent.click(await screen.findByText('Reset my optimal lap'));
+    expect(
+      screen.getByText(
+        'Delete your optimal lap for Imola — Ferrari 296? This cannot be undone.'
+      )
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Delete'));
+
+    expect(requestClearOptimalLap).toHaveBeenCalledOnce();
+    expect(
+      await screen.findByText(
+        'No optimal lap built yet for Imola — Ferrari 296.'
+      )
+    ).toBeInTheDocument();
+    delete window.lapTraceBridge;
+  });
+
+  it('shows the optimal lap controls only while it is the source', () => {
+    localStorage.setItem('lapTraceTab', 'reference');
+    withLayout(lapTraceManifest.config.layoutTree as LayoutNode, {
+      referenceSource: 'best',
+    });
+    render(<LapTraceSettings />);
+    expect(screen.queryByText('Reset my optimal lap')).toBeNull();
+  });
+
   it('resets the session best for the current track and car after confirming', async () => {
     localStorage.setItem('lapTraceTab', 'reference');
     const clearSessionBest = vi.fn().mockResolvedValue(true);

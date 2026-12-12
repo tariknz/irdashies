@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ComponentType } from 'react';
 import { Meta, StoryObj } from '@storybook/react-vite';
 import {
   LiveChannelBridgeDecorator,
@@ -9,7 +9,7 @@ import {
   type LapTraceSampleSnapshot,
   type LayoutNode,
 } from '@irdashies/types';
-import { useLapTraceStore } from '@irdashies/context';
+import { useLapTraceStore, useSessionStore } from '@irdashies/context';
 import { hydrateLapTrace } from '@irdashies/utils/lapTrace/hydrateLapTrace';
 import { parseGarage61Csv } from '@irdashies/utils/lapTrace/garage61CsvImport';
 import {
@@ -673,6 +673,60 @@ export const LayoutCountdownAloneAsLine: Story = {
 export const Garage61Import: Story = {
   args: { carDistanceMOverride: 650, referenceSource: 'garage61' },
   loaders: [async () => (seedGarage61Reference(), {})],
+};
+
+/** An optimal lap, built corner by corner, as the reference. */
+const seedOptimalReference = () => {
+  const record = makeSyntheticLapTrace({ trackLengthM: TRACK_LENGTH_M });
+  useLapTraceStore.setState({
+    trackLengthM: record.trackLengthM,
+    referenceLap: hydrateLapTrace({
+      ...record,
+      source: { kind: 'optimal', label: 'Optimal Lap', importedAt: 0 },
+    }),
+    referenceError: null,
+    pendingReference: null,
+    sessionBestNotice: null,
+  });
+};
+
+export const OptimalLap: Story = {
+  args: { carDistanceMOverride: 340, referenceSource: 'optimal' },
+  loaders: [async () => (seedOptimalReference(), {})],
+};
+
+/**
+ * Keeps the session on a track the bundled data does not know, whatever the
+ * telemetry decorator publishes, so the track has no corners.
+ */
+const TrackWithoutCorners = (Story: ComponentType) => {
+  useEffect(() => {
+    const patch = () => {
+      const session = useSessionStore.getState().session;
+      if (!session || session.WeekendInfo?.TrackName === 'no corner data') {
+        return;
+      }
+      useSessionStore.setState({
+        session: {
+          ...session,
+          WeekendInfo: { ...session.WeekendInfo, TrackName: 'no corner data' },
+        },
+      });
+    };
+    patch();
+    return useSessionStore.subscribe(patch);
+  }, []);
+  return <Story />;
+};
+
+/**
+ * The optimal lap chosen on a track without corner data: the personal best is
+ * shown, and the header says so.
+ */
+export const OptimalLapWithoutCornerData: Story = {
+  args: { carDistanceMOverride: 340, referenceSource: 'optimal' },
+  decorators: [TrackWithoutCorners],
+  loaders: [async () => (seedReference(), {})],
 };
 
 /** Before a clean lap has been recorded. */

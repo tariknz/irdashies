@@ -230,8 +230,33 @@ describe('lapTraceBridge', () => {
         hasBest: true,
         hasSessionBest: false,
         sessionBestKey: '18:path:mycar@',
+        hasOptimal: false,
       });
       expect(mockGetLapTrace).toHaveBeenCalledWith(18, 'mycar', 'best');
+    });
+
+    it('reports whether an optimal lap is stored for the live track/car', async () => {
+      const overlayManager = {
+        getLatestSessionData: () => ({
+          WeekendInfo: { TrackID: 18, TrackDisplayName: 'Spa' },
+          DriverInfo: {
+            DriverCarIdx: 0,
+            Drivers: [{ CarIdx: 0, CarPath: 'mycar', CarScreenName: 'My Car' }],
+          },
+        }),
+      };
+      mockGetLapTrace.mockImplementation((_trackId, _carRef, kind) =>
+        kind === 'optimal' ? validRecord() : null
+      );
+      setupLapTraceBridge(
+        overlayManager as unknown as Parameters<typeof setupLapTraceBridge>[0]
+      );
+
+      expect(await call('lapTrace:getCurrentBestLapInfo')).toMatchObject({
+        hasBest: false,
+        hasOptimal: true,
+      });
+      expect(mockGetLapTrace).toHaveBeenCalledWith(18, 'mycar', 'optimal');
     });
 
     it("reads the live car's saved session best when the holder is on another car", async () => {

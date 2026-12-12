@@ -245,12 +245,16 @@ export const useLapTraceRecorder = (referenceSource: LapTraceSource) => {
     const unsubClearBest = bridge?.onClearBestLap?.(() => {
       void useLapTraceStore.getState().clearBestLap(bridge);
     });
+    const unsubClearOptimal = bridge?.onClearOptimalLap?.(() => {
+      void useLapTraceStore.getState().clearOptimalLap(bridge);
+    });
 
     return () => {
       unsubSession();
       unsubSamples();
       unsubReferenceUpdated?.();
       unsubClearBest?.();
+      unsubClearOptimal?.();
       reset();
       s.trackId = -1;
       s.sessionNum = -1;

@@ -380,6 +380,8 @@ export interface LapTraceBestInfo {
   hasBest: boolean;
   hasSessionBest: boolean;
   sessionBestKey: string | null;
+  /** Whether an optimal lap is stored for this track and car. */
+  hasOptimal: boolean;
 }
 
 /**
@@ -464,6 +466,16 @@ export interface LapTraceBridge {
 
   /** Subscribe (overlay side) to requestClearBestLap. Returns unsubscribe. */
   onClearBestLap: (callback: () => void) => () => void;
+
+  /**
+   * Ask every window to clear the optimal lap for the track and car currently
+   * being driven, so it is built again from the next laps. Resolved in the
+   * overlay store, like requestClearBestLap.
+   */
+  requestClearOptimalLap?: () => void;
+
+  /** Subscribe (overlay side) to requestClearOptimalLap. Returns unsubscribe. */
+  onClearOptimalLap?: (callback: () => void) => () => void;
 
   /**
    * The track/car currently being driven and whether a best lap is stored for

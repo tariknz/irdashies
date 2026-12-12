@@ -516,6 +516,14 @@ export function exposeBridge() {
       ipcRenderer.on('lapTrace:clearBestLap', handler);
       return () => ipcRenderer.removeListener('lapTrace:clearBestLap', handler);
     },
+    requestClearOptimalLap: () =>
+      ipcRenderer.send('lapTrace:requestClearOptimalLap'),
+    onClearOptimalLap: (callback: () => void) => {
+      const handler = () => callback();
+      ipcRenderer.on('lapTrace:clearOptimalLap', handler);
+      return () =>
+        ipcRenderer.removeListener('lapTrace:clearOptimalLap', handler);
+    },
     getCurrentBestLapInfo: () =>
       ipcRenderer.invoke('lapTrace:getCurrentBestLapInfo'),
     getGarage61SearchInfo: () =>

@@ -86,6 +86,7 @@ export default defineWidgetManifest({
         'Which saved lap to plot. Your personal best is recorded automatically from your first clean lap on each track and car.',
       options: [
         { value: 'best', label: 'My best lap' },
+        { value: 'optimal', label: 'My optimal lap (corner by corner)' },
         { value: 'manual', label: 'Imported .ibt lap' },
         { value: 'garage61', label: 'Garage 61 (imported lap)' },
         { value: 'session', label: 'Session best, same car (LMU)' },

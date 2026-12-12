@@ -15,6 +15,7 @@ export function createPreviewStorage() {
   const traces = new Map<string, LapTraceRecord | null>();
   const referenceCallbacks = new Set<() => void>();
   const clearCallbacks = new Set<() => void>();
+  const clearOptimalCallbacks = new Set<() => void>();
   let incidentsCleared = false;
 
   // Fuel demos render their widget-owned fixture and never run the recorder.
@@ -70,6 +71,11 @@ export function createPreviewStorage() {
       clearCallbacks.add(cb);
       return () => clearCallbacks.delete(cb);
     },
+    requestClearOptimalLap: () => clearOptimalCallbacks.forEach((cb) => cb()),
+    onClearOptimalLap: (cb) => {
+      clearOptimalCallbacks.add(cb);
+      return () => clearOptimalCallbacks.delete(cb);
+    },
     getCurrentBestLapInfo: async () => {
       const driver = session?.DriverInfo?.Drivers.find(
         (d) => d.CarIdx === session?.DriverInfo.DriverCarIdx
@@ -84,6 +90,10 @@ export function createPreviewStorage() {
           ) !== null,
         hasSessionBest: false,
         sessionBestKey: null,
+        hasOptimal:
+          (traces.get(
+            `${session.WeekendInfo.TrackID}:${driver.CarPath}:optimal`
+          ) ?? null) !== null,
       };
     },
     getGarage61SearchInfo: async () => null,

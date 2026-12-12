@@ -456,6 +456,67 @@ export const LapTraceSessionBestReset: Story = {
   ],
 };
 
+/** The optimal lap chosen: what it is, and resetting it for the car being driven. */
+export const LapTraceOptimalLap: Story = {
+  args: {
+    initialPath: '/settings/laptrace',
+    initialTab: { key: 'lapTraceTab', value: 'reference' },
+  },
+  beforeEach: () => {
+    const previous = window.lapTraceBridge;
+    let hasOptimal = true;
+    window.lapTraceBridge = {
+      getCurrentBestLapInfo: async () => ({
+        trackName: 'Imola',
+        carName: 'Ferrari 296 LMGT3',
+        hasBest: true,
+        hasSessionBest: false,
+        sessionBestKey: null,
+        hasOptimal,
+      }),
+      getGarage61SearchInfo: async () => null,
+      getLapTrace: async () => null,
+      requestClearOptimalLap: () => {
+        hasOptimal = false;
+      },
+    } as unknown as LapTraceBridge;
+    return () => {
+      window.lapTraceBridge = previous;
+    };
+  },
+  decorators: [
+    (Story) => (
+      <DashboardProvider
+        bridge={{
+          ...settingsPreviewBridge,
+          dashboardUpdated: (callback) =>
+            settingsPreviewBridge.dashboardUpdated((dashboard, profileId) =>
+              callback(
+                {
+                  ...dashboard,
+                  widgets: dashboard.widgets.map((widget) =>
+                    widget.id === 'laptrace'
+                      ? {
+                          ...widget,
+                          config: {
+                            ...widget.config,
+                            referenceSource: 'optimal',
+                          },
+                        }
+                      : widget
+                  ),
+                },
+                profileId
+              )
+            ),
+        }}
+      >
+        <Story />
+      </DashboardProvider>
+    ),
+  ],
+};
+
 /** The session best chosen, under iRacing: not offered, shown as the personal best. */
 export const LapTraceSessionBestUnderIRacing: Story = {
   ...LapTraceSessionBestReset,

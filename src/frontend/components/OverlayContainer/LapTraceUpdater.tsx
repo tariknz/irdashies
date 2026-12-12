@@ -6,6 +6,7 @@ import {
   useWidgetsForThisDisplay,
 } from '@irdashies/context';
 import { effectiveReferenceSource } from '@irdashies/domain/lapTrace/effectiveReferenceSource';
+import { useTrackHasCorners } from '@irdashies/domain/lapTrace/useTrackHasCorners';
 
 /**
  * Runs the lap-trace recorder for this window. Renders nothing.
@@ -27,14 +28,16 @@ import { effectiveReferenceSource } from '@irdashies/domain/lapTrace/effectiveRe
  * has been driven in the browser view itself, and the imported sources stay
  * out of reach (see setReferenceFromSource).
  *
- * The source is the one the running sim can supply: a session best chosen
- * for LMU falls back to the personal best under iRacing.
+ * The source is the one that can be supplied: a session best chosen for LMU
+ * falls back to the personal best under iRacing, and so does the optimal lap
+ * on a track without corner data.
  */
 const RECORDER_OFF: LapTraceSource | null = null;
 
 export const LapTraceUpdater = ({ browser = false }: { browser?: boolean }) => {
   const widgets = useWidgetsForThisDisplay(browser);
   const simulator = useActiveSimulator();
+  const trackHasCorners = useTrackHasCorners();
 
   const referenceSource = useMemo<LapTraceSource | null>(() => {
     const widget = widgets.find((w) => w.id === 'laptrace');
@@ -42,9 +45,10 @@ export const LapTraceUpdater = ({ browser = false }: { browser?: boolean }) => {
     const config = widget.config as LapTraceConfig | undefined;
     return effectiveReferenceSource(
       config?.referenceSource ?? 'best',
-      simulator
+      simulator,
+      trackHasCorners
     );
-  }, [widgets, simulator]);
+  }, [widgets, simulator, trackHasCorners]);
 
   return referenceSource ? (
     <Recorder referenceSource={referenceSource} />

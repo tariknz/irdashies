@@ -152,6 +152,9 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
   ipcMain.on('lapTrace:requestClearBestLap', () => {
     overlayManager?.publishMessage('lapTrace:clearBestLap', null);
   });
+  ipcMain.on('lapTrace:requestClearOptimalLap', () => {
+    overlayManager?.publishMessage('lapTrace:clearOptimalLap', null);
+  });
 
   // Settings has no live session of its own, so it asks main (which does) for
   // the current track/car and whether a best is stored — enough to label and
@@ -180,6 +183,12 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
     } catch (e) {
       logger.warn('[Main] Failed to read stored best for info', e);
     }
+    let hasOptimal = false;
+    try {
+      hasOptimal = (await getLapTrace(trackId, carPath, 'optimal')) !== null;
+    } catch (e) {
+      logger.warn('[Main] Failed to read stored optimal lap for info', e);
+    }
     if (hasSessionBest === null && sessionBestKey) {
       try {
         hasSessionBest =
@@ -199,6 +208,7 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
       hasBest,
       hasSessionBest: hasSessionBest === true,
       sessionBestKey: sessionBestKey?.id ?? null,
+      hasOptimal,
     };
   });
 
