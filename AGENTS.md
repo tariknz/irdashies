@@ -12,9 +12,9 @@ Use a feature branch and preserve existing dashboards and profiles.
 - Test lifecycle changes across disconnects, session switches and replay seeks.
   Run `npm run test:replay:curated` for telemetry changes. Investigate mismatches
   before updating expected snapshots.
-- For changes to per-frame work, IPC delivery or frequent rendering, compare
-  the base and candidate with the same recording and full-grid dashboard.
-  Include the [benchmark results](tools/perf/README.md) in the PR.
+- For per-frame work, IPC delivery or frequent rendering, explain the expected
+  impact and how you limit the cost. Support performance improvement claims
+  with relevant before/after measurements or a report. Full benchmarks are optional.
 
 Follow [the design system](DESIGN_SYSTEM.md) for settings. Show UI changes to
 the requester. Attach Before and After screenshots to the PR for existing UI,
