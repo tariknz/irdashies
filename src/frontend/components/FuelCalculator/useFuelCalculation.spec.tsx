@@ -584,6 +584,78 @@ describe('useFuelCalculation with several instances in a window', () => {
     await waitFor(() => expect(disk.saveLap).toHaveBeenCalledTimes(2));
   });
 
+  const storedLap = {
+    ...projection.completedLaps[0],
+    lapNumber: 50,
+    timestamp: 1,
+    fuelUsed: 4,
+  };
+  const hasStoredLap = () =>
+    useFuelStore
+      .getState()
+      .getLapHistory()
+      .some((lap) => lap.lapNumber === 50 && lap.isHistorical);
+
+  it('keeps the shared history when the work passes to an instance without storage', async () => {
+    disk.getHistoricalLaps.mockResolvedValue([storedLap]);
+    const withStorage = instance(0.3);
+    const withoutStorage = instance(0.3, { enableStorage: false });
+    const first = renderHook(() =>
+      useFuelCalculation(withStorage.safetyMargin, withStorage.settings)
+    );
+    const second = renderHook(() =>
+      useFuelCalculation(withoutStorage.safetyMargin, withoutStorage.settings)
+    );
+    await waitFor(() => expect(hasStoredLap()).toBe(true));
+
+    first.unmount();
+    await publish({ ...live, fuelLevel: 20 });
+
+    await waitFor(() => expect(second.result.current?.fuelLevel).toBe(20));
+    expect(hasStoredLap()).toBe(true);
+    expect(disk.getHistoricalLaps).toHaveBeenCalledOnce();
+  });
+
+  it('loads history when an instance with storage joins later', async () => {
+    disk.getHistoricalLaps.mockResolvedValue([storedLap]);
+    const withoutStorage = instance(0.3, { enableStorage: false });
+    const withStorage = instance(0.3);
+    const first = renderHook(() =>
+      useFuelCalculation(withoutStorage.safetyMargin, withoutStorage.settings)
+    );
+    await waitFor(() => expect(first.result.current).not.toBeNull());
+    expect(disk.getHistoricalLaps).not.toHaveBeenCalled();
+
+    renderHook(() =>
+      useFuelCalculation(withStorage.safetyMargin, withStorage.settings)
+    );
+
+    await waitFor(() => expect(hasStoredLap()).toBe(true));
+    expect(disk.getHistoricalLaps).toHaveBeenCalledOnce();
+    expect(
+      useFuelStore
+        .getState()
+        .getLapHistory()
+        .some((lap) => lap.lapNumber === 2 && !lap.isHistorical)
+    ).toBe(true);
+  });
+
+  it('logs the calculation made from the same projection as its inputs', async () => {
+    const settings = instance(0.3);
+    renderHook(() =>
+      useFuelCalculation(settings.safetyMargin, settings.settings)
+    );
+
+    await waitFor(() => expect(disk.logData).toHaveBeenCalled());
+
+    const row = disk.logData.mock.calls[0][0] as {
+      inputs: { fuelLevel: number };
+      calculation: { fuelLevel: number } | null;
+    };
+    expect(row.calculation).not.toBeNull();
+    expect(row.calculation?.fuelLevel).toBeCloseTo(row.inputs.fuelLevel);
+  });
+
   it('never saves when every instance is embedded', async () => {
     const settings = instance(0.3);
     const { result } = renderHook(() => [
