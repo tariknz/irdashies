@@ -50,8 +50,29 @@ describe('LapTraceSampleProcessor', () => {
       incidentCount: 2,
       // Absent from an iRacing frame, which has no such var.
       simLapInvalidated: false,
+      offTrack: false,
+      trackLimitsPoints: 0,
       version: 1,
     });
+  });
+
+  it('reports the player off the track surface', () => {
+    const processor = new LapTraceSampleProcessor();
+    processor.onFrame(driving({ PlayerTrackSurface: 3 }));
+    expect(processor.snapshot().offTrack).toBe(false);
+    processor.onFrame(driving({ PlayerTrackSurface: 0 }));
+    expect(processor.snapshot().offTrack).toBe(true);
+    processor.onFrame(driving({ PlayerTrackSurface: 1 }));
+    expect(processor.snapshot().offTrack).toBe(false);
+  });
+
+  it("reads the player's own LMU track-limits points", () => {
+    const processor = new LapTraceSampleProcessor();
+    processor.onFrame({
+      ...driving({ PlayerCarIdx: 2 }),
+      LmuCarIdxTrackLimitsPoints: { value: [5, 6, 1.5, 9] },
+    } as unknown as Telemetry);
+    expect(processor.snapshot().trackLimitsPoints).toBe(1.5);
   });
 
   it("carries LMU's lap-void flag, which iRacing never publishes", () => {

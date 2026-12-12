@@ -117,6 +117,8 @@ const seedLap = async (
       lapCompleted: 0,
       incidentCount: 0,
       simLapInvalidated: false,
+      offTrack: false,
+      trackLimitsPoints: 0,
       ...frame,
       version: ++version,
     });
@@ -418,6 +420,8 @@ describe('LapTrace', () => {
           lapCompleted: 0,
           incidentCount: 0,
           simLapInvalidated: false,
+          offTrack: false,
+          trackLimitsPoints: 0,
           version: 1000 + i,
         });
       }

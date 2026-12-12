@@ -51,6 +51,8 @@ const sample = (frame: Frame): LapTraceSampleSnapshot => ({
   lapCompleted: frame.lapCompleted ?? 0,
   incidentCount: frame.incidents ?? 0,
   simLapInvalidated: frame.simInvalid ?? false,
+  offTrack: false,
+  trackLimitsPoints: 0,
   version: ++version,
 });
 

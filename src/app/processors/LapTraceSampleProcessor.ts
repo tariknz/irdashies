@@ -1,8 +1,9 @@
-import type {
-  LapTraceSampleSnapshot,
-  Session,
-  SessionLifecycleEvent,
-  Telemetry,
+import {
+  TrackLocation,
+  type LapTraceSampleSnapshot,
+  type Session,
+  type SessionLifecycleEvent,
+  type Telemetry,
 } from '@irdashies/types';
 import type { TelemetryProcessor } from './TelemetryProcessor';
 
@@ -16,6 +17,20 @@ const numberValue = (
   fallback: number
 ): number => {
   const current = rawValue(frame, key);
+  return typeof current === 'number' ? current : fallback;
+};
+
+/** One car's entry of a per-car array channel, or the fallback. */
+const carValue = (
+  frame: Telemetry,
+  key: string,
+  carIdx: number,
+  fallback: number
+): number => {
+  const values = (
+    frame as unknown as Record<string, { value?: unknown[] } | undefined>
+  )[key]?.value;
+  const current = carIdx >= 0 ? values?.[carIdx] : undefined;
   return typeof current === 'number' ? current : fallback;
 };
 
@@ -39,6 +54,8 @@ const defaults = (): LapTraceSampleSnapshot => ({
   lapCompleted: 0,
   incidentCount: 0,
   simLapInvalidated: false,
+  offTrack: false,
+  trackLimitsPoints: 0,
   version: 0,
 });
 
@@ -109,6 +126,23 @@ export class LapTraceSampleProcessor implements TelemetryProcessor<LapTraceSampl
     changed =
       this.set('simLapInvalidated', booleanValue(frame, 'LmuLapInvalidated')) ||
       changed;
+    changed =
+      this.set(
+        'offTrack',
+        numberValue(frame, 'PlayerTrackSurface', TrackLocation.OnTrack) ===
+          TrackLocation.OffTrack
+      ) || changed;
+    // LMU only, like the void flag; an absent channel reads as 0.
+    changed =
+      this.set(
+        'trackLimitsPoints',
+        carValue(
+          frame,
+          'LmuCarIdxTrackLimitsPoints',
+          numberValue(frame, 'PlayerCarIdx', -1),
+          0
+        )
+      ) || changed;
     if (changed) this.latest.version += 1;
   }
 

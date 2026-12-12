@@ -95,6 +95,8 @@ const seedInvalidLap = async (frames: Partial<LapTraceSampleSnapshot>[]) => {
       lapCompleted: 0,
       incidentCount: 0,
       simLapInvalidated: false,
+      offTrack: false,
+      trackLimitsPoints: 0,
       ...frame,
       version: ++version,
     });
@@ -360,6 +362,8 @@ const DrivingGhostDemo = (props: LapTraceProps) => {
         lapCompleted: 0,
         incidentCount: 0,
         simLapInvalidated: false,
+        offTrack: false,
+        trackLimitsPoints: 0,
         version: ++version,
       });
 
