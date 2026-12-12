@@ -67,6 +67,41 @@ describe('layout arrangement without dragging', () => {
       );
     }
   );
+  it('gives a group split across its row an even split of its own', () => {
+    const row: LayoutNode = {
+      id: 'row',
+      type: 'split',
+      direction: 'row',
+      resized: true,
+      children: [
+        {
+          id: 'p',
+          type: 'box',
+          direction: 'col',
+          widgets: ['gear'],
+          weight: 0.5,
+        },
+        {
+          id: 'q',
+          type: 'box',
+          direction: 'col',
+          widgets: ['brake'],
+          weight: 1.5,
+        },
+      ],
+    };
+    const result = arrangeLayoutItem(row, { widgetId: 'steer' }, 'p', 'bottom');
+    const column = result.type === 'split' ? result.children[0] : result;
+    expect(column).toMatchObject({
+      type: 'split',
+      direction: 'col',
+      weight: 0.5,
+    });
+    expect(column.type === 'split' && column.resized).toBeFalsy();
+    expect(
+      column.type === 'split' && column.children.map((child) => child.weight)
+    ).toEqual([1, 1]);
+  });
   it('reorders within a group without duplicating the item', () => {
     expect(
       contents(
@@ -254,9 +289,9 @@ describe('resizing groups', () => {
     fireEvent.lostPointerCapture(divider, { pointerId: 1 });
     expect(divider).toHaveAttribute('aria-valuenow', '50');
 
-    fireEvent.pointerDown(divider, { clientX: 300, pointerId: 3 });
-    fireEvent.pointerMove(divider, { clientX: 200, pointerId: 3 });
-    fireEvent.pointerUp(divider, { clientX: 200, pointerId: 3 });
+    fireEvent.pointerDown(divider, { clientX: 300, pointerId: 1 });
+    fireEvent.pointerMove(divider, { clientX: 200, pointerId: 1 });
+    fireEvent.pointerUp(divider, { clientX: 200, pointerId: 1 });
     expect(weights(onChange.mock.calls[0][0])).toEqual([0.6, 1.4]);
   });
 
@@ -433,6 +468,7 @@ describe('resizing groups', () => {
     fireEvent.pointerUp(divider, { clientX: 300, pointerId: 1 });
 
     expect(weights(onChange.mock.calls[0][0])).toEqual([1, 1]);
+    expect(onChange.mock.calls[0][0]).toMatchObject({ resized: true });
   });
 
   it('never moves a handle the wrong way after a neighbour squeezed its pair', async () => {

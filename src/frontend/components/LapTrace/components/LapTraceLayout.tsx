@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, type CSSProperties, type ReactNode } from 'react';
 import type { LayoutNode } from '@irdashies/types';
 import {
   layoutTreeHas,
@@ -11,7 +11,17 @@ interface Container {
   filler: string;
   /** Whether the countdown strip runs along this container's direction. */
   barsAlong: boolean;
+  /** Whether the editor's resize handles have set this container's split. */
+  weighted: boolean;
 }
+
+/**
+ * A split the editor has resized, which it marks. The weights alone cannot
+ * tell: an equal split can be the user's choice, and a group can carry a
+ * weight from a split it was moved out of.
+ */
+const isWeighted = (node: LayoutNode): boolean =>
+  node.type === 'split' && node.resized === true;
 
 /**
  * The container a node lays its entries out in.
@@ -32,12 +42,16 @@ const containerOf = (node: LayoutNode, barsVertical: boolean): Container => {
       : layoutTreeHas(node, 'corners')
         ? 'corners'
         : 'brakeCue';
-  return { direction: node.direction, filler, barsAlong };
+  return {
+    direction: node.direction,
+    filler,
+    barsAlong,
+    weighted: isWeighted(node),
+  };
 };
 
 /**
- * Sizing for one entry of a container. The editor sets no weights, so this
- * is the whole rule:
+ * Sizing for one entry of a container the editor has not resized:
  *
  * - The entry holding the container's filler takes the free room. The plot,
  *   or a strip filling its container, keeps 40% of a row whatever sits
@@ -51,6 +65,9 @@ const containerOf = (node: LayoutNode, barsVertical: boolean): Container => {
  *   countdown. Alone in its entry it keeps its size. Sharing an entry with
  *   the panel, that entry never shrinks below the strip's thickness: 64px for
  *   the bars' column (BrakeCueBars' w-16), 20px for the bar across (h-5).
+ *   A line forced to run along a row it does not fill, beside the trace,
+ *   takes a third of the row, since a line sized to its content is only its
+ *   readout.
  *
  * Only the root, which the widget gives everything under its header, fills
  * regardless.
@@ -75,6 +92,9 @@ const entrySizing = (
         : 'min-h-0';
     return `flex-1 ${main} ${cross}`;
   }
+  if (holds('brakeCue') && parent.barsAlong) {
+    return 'flex-none basis-1/3 min-w-0 min-h-0';
+  }
   const keepsBars = holds('brakeCue') && !parent.barsAlong;
   const main = keepsBars
     ? row
@@ -85,6 +105,24 @@ const entrySizing = (
       : 'min-h-0';
   const grow = holds('corners') ? 'flex-initial' : 'flex-none';
   return `${grow} ${main} ${cross}`;
+};
+
+/**
+ * Sizing for one entry of a container resized in the editor: each entry
+ * takes its weight's share, as in the editor. The countdown keeps its
+ * thickness across a container it does not run along, as it does unresized.
+ */
+const weightedEntrySizing = (
+  node: LayoutNode,
+  parent: Container
+): { className: string; style: CSSProperties } => {
+  const row = parent.direction === 'row';
+  const keepsBars = layoutTreeHas(node, 'brakeCue') && !parent.barsAlong;
+  const main = keepsBars ? (row ? 'min-w-16' : 'min-h-5') : 'min-w-0 min-h-0';
+  return {
+    className: `${main} ${row ? 'min-h-0' : 'min-w-0'}`,
+    style: { flex: `${node.weight || 1} 1 0%` },
+  };
 };
 
 interface LayoutNodeViewProps {
@@ -106,11 +144,16 @@ const LayoutNodeView = ({
   renderElement,
 }: LayoutNodeViewProps) => {
   const self = containerOf(node, barsVertical);
+  const weighted = parent?.weighted
+    ? weightedEntrySizing(node, parent)
+    : undefined;
   const className = [
     'flex overflow-hidden',
     node.direction === 'row' ? 'flex-row gap-1.5' : 'flex-col gap-1',
-    entrySizing((element) => layoutTreeHas(node, element), parent),
+    weighted?.className ??
+      entrySizing((element) => layoutTreeHas(node, element), parent),
   ].join(' ');
+  const style = weighted?.style;
 
   if (node.type === 'box') {
     const elements = [...new Set(node.widgets)];
@@ -120,10 +163,14 @@ const LayoutNodeView = ({
     // wrapper sized to its content the panel measured too little room and
     // dropped to one row, and the bars collapsed to their readout.
     if (elements.length === 1) {
-      return <div className={className}>{renderElement(elements[0])}</div>;
+      return (
+        <div className={className} style={style}>
+          {renderElement(elements[0])}
+        </div>
+      );
     }
     return (
-      <div className={className}>
+      <div className={className} style={style}>
         {elements.map((id) => (
           <div
             key={id}
@@ -140,7 +187,7 @@ const LayoutNodeView = ({
   }
 
   return (
-    <div className={className}>
+    <div className={className} style={style}>
       {node.children.map((child) => (
         <LayoutNodeView
           key={child.id}

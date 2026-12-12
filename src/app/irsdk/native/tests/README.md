@@ -4,13 +4,7 @@ Run from the repository root with Clang (no Node, simulator, or Windows SDK
 required):
 
 ```sh
-mkdir -p build/native-tests
-clang++ -std=c++17 -Wall -Wextra -Werror -g \
-  -fsanitize=address,undefined -fno-omit-frame-pointer \
-  src/app/irsdk/native/tests/irsdk_capture_test.cpp \
-  -o build/native-tests/irsdk_capture_test
-ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 \
-  build/native-tests/irsdk_capture_test
+bash tools/test-native-capture.sh
 ```
 
 LeakSanitizer is disabled because Apple's ASan runtime does not support it.
@@ -78,19 +72,7 @@ It covers the first and last buffer slots, startup resets, invalid slot indices
 and polling without a capture buffer. Invalid slots still publish frame data
 without indexing or changing the buffer headers.
 
-With Clang, from the repository root:
-
-```sh
-mkdir -p build/native-tests
-clang++ -std=c++17 -Wall -Wextra -Werror -g \
-  -fsanitize=address,undefined -fno-omit-frame-pointer \
-  src/app/irsdk/native/tests/irsdk_tape_header_test.cpp \
-  src/app/irsdk/native/replay/irsdk_tape_utils.cpp \
-  src/app/irsdk/native/replay/irsdk_tape.cpp \
-  -o build/native-tests/irsdk_tape_header_test
-ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 \
-  build/native-tests/irsdk_tape_header_test build/native-tests/header-test.irdt
-```
+The Clang script above runs both suites.
 
 Or in an x64 Visual Studio Developer Command Prompt:
 

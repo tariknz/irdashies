@@ -10,7 +10,7 @@ export type { LapTraceElementId } from '@irdashies/types';
 export const LAP_TRACE_ELEMENTS: { id: LapTraceElementId; label: string }[] = [
   { id: 'plot', label: 'Trace' },
   { id: 'corners', label: 'Last Corner' },
-  { id: 'brakeCue', label: 'Countdown Bars' },
+  { id: 'brakeCue', label: 'Countdown Bars/Line' },
 ];
 
 /** Which side of the trace an element sits on. */
@@ -41,30 +41,56 @@ const pathTo = (node: LayoutNode, element: string): LayoutNode[] => {
 };
 
 /**
- * Which side of the trace an element sits on, read off the innermost
- * container that holds both: a row puts it left or right of the trace, a
- * column above or below it. That holds however deep the element sits inside
- * its own branch, so a panel stacked with the bars beside the trace is still
- * beside it. Undefined when the tree has no trace, or not the element.
+ * Which side of another element (the trace unless told otherwise) an element
+ * sits on, read off the innermost container that holds both: a row puts it
+ * left or right of the other, a column above or below it. That holds however
+ * deep the element sits inside its own branch, so a panel stacked with the
+ * bars beside the trace is still beside it. Undefined when the tree lacks
+ * either element.
  *
  * The panel and the countdown strip take their orientation from this: beside
  * the plot they run full height, above or below it they run across.
  */
 export const lapTraceElementSide = (
   tree: LayoutNode,
-  element: LapTraceElementId
+  element: LapTraceElementId,
+  relativeTo: LapTraceElementId = 'plot'
 ): LapTraceElementSide | undefined => {
-  if (element === 'plot' || !layoutTreeHas(tree, 'plot')) return undefined;
+  if (element === relativeTo || !layoutTreeHas(tree, relativeTo)) {
+    return undefined;
+  }
   const path = pathTo(tree, element);
   for (let depth = path.length - 1; depth >= 0; depth -= 1) {
     const container = path[depth];
-    if (!layoutTreeHas(container, 'plot')) continue;
+    if (!layoutTreeHas(container, relativeTo)) continue;
     const entries = entriesOf(container);
     const index = entries.findIndex((entry) => entryHas(entry, element));
-    const plotIndex = entries.findIndex((entry) => entryHas(entry, 'plot'));
-    const before = index < plotIndex;
+    const otherIndex = entries.findIndex((entry) =>
+      entryHas(entry, relativeTo)
+    );
+    const before = index < otherIndex;
     if (container.direction === 'row') return before ? 'left' : 'right';
     return before ? 'top' : 'bottom';
   }
   return undefined;
+};
+
+/**
+ * Where the countdown strip sits, which decides whether it runs as a column
+ * of bars (left or right) or as one line across (top or bottom).
+ *
+ * Read against the trace, or against the corner panel when the layout has no
+ * trace, so a strip under or over the panel runs across too. Alone, it runs
+ * as bars. Forced to a line, it keeps its side above or below and otherwise
+ * counts as below.
+ */
+export const lapTraceBarSide = (
+  tree: LayoutNode,
+  forceLine = false
+): LapTraceElementSide => {
+  const side =
+    lapTraceElementSide(tree, 'brakeCue') ??
+    lapTraceElementSide(tree, 'brakeCue', 'corners');
+  if (forceLine) return side === 'top' ? 'top' : 'bottom';
+  return side ?? 'right';
 };

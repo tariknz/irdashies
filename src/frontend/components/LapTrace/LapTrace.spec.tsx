@@ -241,6 +241,27 @@ describe('LapTrace', () => {
     expect(screen.getByTestId('gear-labels')).toBeTruthy();
   });
 
+  it('marks a Garage 61 reference with its logo after the lap time', () => {
+    const record = makeSyntheticLapTrace({ trackLengthM: TRACK_LENGTH_M });
+    useLapTraceStore.setState({
+      trackLengthM: record.trackLengthM,
+      referenceLap: hydrateLapTrace({
+        ...record,
+        source: { kind: 'garage61', label: 'Garage 61', importedAt: 0 },
+      }),
+      referenceError: null,
+    });
+
+    const { unmount } = render(<LapTrace {...baseProps} />);
+    const logo = screen.getByTestId('garage61-logo');
+    expect(logo.previousElementSibling?.textContent).toMatch(/\d:\d{2}\.\d/);
+    unmount();
+
+    seedReference();
+    render(<LapTrace {...baseProps} />);
+    expect(screen.queryByTestId('garage61-logo')).toBeNull();
+  });
+
   it('names the driver of a session best and announces a new one', () => {
     const record = makeSyntheticLapTrace({ trackLengthM: TRACK_LENGTH_M });
     useLapTraceStore.setState({
@@ -582,7 +603,7 @@ describe('LapTrace', () => {
     const split = (
       direction: 'row' | 'col',
       children: LayoutNode[]
-    ): LayoutNode => ({
+    ): Extract<LayoutNode, { type: 'split' }> => ({
       id: `split-${direction}-${children.map((c) => c.id).join('-')}`,
       type: 'split',
       direction,
@@ -691,6 +712,134 @@ describe('LapTrace', () => {
       const strip = screen.getByTestId('brake-cue-bars');
       expect(strip.dataset.side).toBe('top');
       expect(strip.className).toContain('w-full');
+    });
+
+    it('runs the strip across above or below the panel when the layout has no trace', () => {
+      seedReference();
+
+      const { unmount } = render(
+        <LapTrace
+          {...baseProps}
+          layoutTree={split('col', [box('corners'), box('brakeCue')])}
+        />
+      );
+      expect(screen.getByTestId('brake-cue-bars').dataset.side).toBe('bottom');
+      unmount();
+
+      render(
+        <LapTrace
+          {...baseProps}
+          layoutTree={split('row', [box('corners'), box('brakeCue')])}
+        />
+      );
+      expect(screen.getByTestId('brake-cue-bars').dataset.side).toBe('right');
+    });
+
+    it('runs a strip alone as bars, or as a line when forced', () => {
+      seedReference();
+      const alone = split('col', [box('brakeCue')]);
+
+      const { unmount } = render(
+        <LapTrace {...baseProps} layoutTree={alone} />
+      );
+      expect(screen.getByTestId('brake-cue-bars').dataset.side).toBe('right');
+      unmount();
+
+      render(<LapTrace {...baseProps} layoutTree={alone} brakeCueForceLine />);
+      const strip = screen.getByTestId('brake-cue-bars');
+      expect(strip.dataset.side).toBe('bottom');
+      expect(strip.className).toContain('w-full');
+    });
+
+    it('gives a line forced beside the trace a third of the row', () => {
+      seedReference();
+
+      render(
+        <LapTrace
+          {...baseProps}
+          layoutTree={split('row', [box('plot'), box('brakeCue')])}
+          brakeCueForceLine
+        />
+      );
+      const strip = screen.getByTestId('brake-cue-bars');
+      expect(strip.dataset.side).toBe('bottom');
+      expect(strip.parentElement?.className).toContain('basis-1/3');
+    });
+
+    it('sizes a group resized in the editor by its weights', () => {
+      seedReference();
+      const weighted = (widget: string, weight: number): LayoutNode => ({
+        ...box(widget),
+        weight,
+      });
+
+      render(
+        <LapTrace
+          {...baseProps}
+          layoutTree={{
+            ...split('row', [
+              weighted('corners', 1.5),
+              weighted('plot', 2),
+              weighted('brakeCue', 0.5),
+            ]),
+            resized: true,
+          }}
+        />
+      );
+      const panelBox = screen.getByTestId('last-corner-panel').parentElement;
+      const plotBox = document.querySelector('svg')?.closest('[style]');
+      const barsBox = screen.getByTestId('brake-cue-bars').parentElement;
+      expect(panelBox?.style.flex).toBe('1.5 1 0%');
+      expect(plotBox?.getAttribute('style')).toContain('flex: 2 1 0%');
+      expect(barsBox?.style.flex).toBe('0.5 1 0%');
+      expect(barsBox?.className).toContain('min-w-16');
+      expect(panelBox?.className).not.toContain('flex-initial');
+    });
+
+    it.each([
+      ['equal weights', 1],
+      ['a weight kept from another split', 0.5],
+    ])(
+      'keeps the automatic sizing for a group not resized, at %s',
+      (_, weight) => {
+        seedReference();
+
+        render(
+          <LapTrace
+            {...baseProps}
+            layoutTree={split('row', [
+              { ...box('plot'), weight },
+              { ...box('corners'), weight: 1 },
+            ])}
+          />
+        );
+        const panelBox = screen.getByTestId('last-corner-panel').parentElement;
+        expect(panelBox?.style.flex).toBe('');
+        expect(panelBox?.className).toContain('flex-initial');
+      }
+    );
+
+    it('keeps an equal split resized to in the editor', () => {
+      seedReference();
+
+      render(
+        <LapTrace
+          {...baseProps}
+          layoutTree={{
+            id: 'resized-row',
+            type: 'split',
+            direction: 'row',
+            resized: true,
+            children: [
+              { ...box('plot'), weight: 1 },
+              { ...box('corners'), weight: 1 },
+            ],
+          }}
+        />
+      );
+      const panelBox = screen.getByTestId('last-corner-panel').parentElement;
+      expect(panelBox?.style.flex).toBe('1 1 0%');
+      expect(panelBox?.className).not.toContain('flex-initial');
     });
 
     it('gives the free room to the branch holding the trace', () => {

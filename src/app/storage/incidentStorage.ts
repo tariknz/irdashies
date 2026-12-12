@@ -32,8 +32,7 @@ function hasSessionId(sessionId: string): boolean {
 
 /**
  * Debounce window for the session-incidents write. A burst of incidents
- * (e.g. a multi-car pileup) collapses into a single write. Matches the
- * project default (ARCHITECTURE_RULES.md R6.2).
+ * (e.g. a multi-car pileup) collapses into a single write.
  */
 const WRITE_DEBOUNCE_MS = 250;
 /** Matches the renderer cap and bounds serialization cost in long sessions. */

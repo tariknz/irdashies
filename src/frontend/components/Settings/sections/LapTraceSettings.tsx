@@ -20,7 +20,15 @@ import type {
   LapTraceSoundCue,
   BrakeCueSound,
 } from '@irdashies/types';
-import { useDashboard, useLapTraceStore } from '@irdashies/context';
+import {
+  useActiveSimulator,
+  useDashboard,
+  useLapTraceStore,
+} from '@irdashies/context';
+import {
+  effectiveReferenceSource,
+  unavailableReferenceSources,
+} from '@irdashies/domain/lapTrace/effectiveReferenceSource';
 import { MAX_METERS_BEHIND } from '@irdashies/utils/lapTrace/lapTraceWindow';
 import { BRAKE_CUE_MIN_PEAK_DEFAULT } from '../../../domain/lapTrace/brakeCuePoints';
 import { SettingDivider } from '../components/SettingDivider';
@@ -43,7 +51,7 @@ import { SettingProps, settingPropFor } from '../components/SettingProp';
 import { LayoutVisualizer } from './LayoutVisualizer';
 import {
   LAP_TRACE_ELEMENTS,
-  lapTraceElementSide,
+  lapTraceBarSide,
   resolveLapTraceLayoutTree,
 } from '../../LapTrace/layoutTree';
 import {
@@ -108,6 +116,7 @@ const defaultConfig = getWidgetDefaultConfig('laptrace');
 
 const TABS = [
   'layout',
+  'reference',
   'trace',
   'corner',
   'braking',
@@ -207,11 +216,20 @@ export const LapTraceSettings = () => {
   );
   const cornersInLayout = layoutTreeHas(currentTree, 'corners');
   const barsInLayout = layoutTreeHas(currentTree, 'brakeCue');
-  const barSide =
-    lapTraceElementSide(withoutRepeatedElements(currentTree), 'brakeCue') ??
-    'right';
+  const barSide = lapTraceBarSide(
+    withoutRepeatedElements(currentTree),
+    !!settings.config.brakeCueForceLine
+  );
 
   const [activeTab, setActiveTab] = useStoredTab('lapTraceTab', TABS);
+
+  // The session best is LMU's alone: under iRacing it is not offered, and a
+  // saved choice of it shows, and works, as the personal best.
+  const simulator = useActiveSimulator();
+  const referenceSource = effectiveReferenceSource(
+    settings.config.referenceSource ?? defaultConfig.referenceSource,
+    simulator
+  );
 
   const [garage61Status, setGarage61Status] = useState<Garage61Status>(null);
   const [ibtStatus, setIbtStatus] = useState<IbtStatus>(null);
@@ -464,6 +482,13 @@ export const LapTraceSettings = () => {
                 Layout
               </TabButton>
               <TabButton
+                id="reference"
+                activeTab={activeTab}
+                setActiveTab={setActiveTab}
+              >
+                Reference
+              </TabButton>
+              <TabButton
                 id="trace"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
@@ -511,10 +536,11 @@ export const LapTraceSettings = () => {
               {activeTab === 'layout' && (
                 <SettingsSection title="Layout Editor">
                   <p className="text-xs text-slate-400">
-                    Drag the trace, the last-corner panel and the countdown bars
-                    to place them. Leave an element out of the layout to hide
-                    it. Beside the trace the panel and the bars run full height;
-                    above or below it they run across.
+                    Drag the trace, the last-corner panel and the countdown
+                    bars/line to place them. Leave an element out of the layout
+                    to hide it. Beside the trace the panel and the bars run full
+                    height; above or below it they run across. Without the
+                    trace, the countdown runs across above or below the panel.
                   </p>
                   {isEmptyLayoutTree(currentTree) ? (
                     <div className="h-[450px] flex items-center justify-center bg-slate-900 border border-slate-700 rounded text-sm text-slate-400">
@@ -528,6 +554,7 @@ export const LapTraceSettings = () => {
                         handleConfigChange({ layoutTree })
                       }
                       availableWidgets={LAP_TRACE_ELEMENTS}
+                      resizable
                     />
                   )}
 
@@ -542,10 +569,14 @@ export const LapTraceSettings = () => {
                 </SettingsSection>
               )}
 
-              {activeTab === 'trace' && (
+              {activeTab === 'reference' && (
                 <SettingsSection title="Reference Lap">
-                  <SettingProp path="referenceSource" />
-                  {settings.config.referenceSource === 'session' && (
+                  <SettingProp
+                    path="referenceSource"
+                    hideOptions={unavailableReferenceSources(simulator)}
+                    fallbackValue={referenceSource}
+                  />
+                  {referenceSource === 'session' && (
                     <>
                       <SettingProp path="sessionBestMaxDrivers" />
                       <div className="flex items-center justify-between gap-2">
@@ -785,7 +816,11 @@ export const LapTraceSettings = () => {
                       </button>
                     </div>
                   </div>
+                </SettingsSection>
+              )}
 
+              {activeTab === 'trace' && (
+                <SettingsSection title="Distance">
                   <SettingSliderRow
                     title="Distance Behind"
                     description="How much track behind the car is visible"
@@ -940,13 +975,16 @@ export const LapTraceSettings = () => {
                     it is a column of 4 bars, so only then does the end the
                     final bar sits at mean anything. */}
                   {barsInLayout ? (
-                    (barSide === 'left' || barSide === 'right') && (
-                      <SettingProp path="brakeCueLastBar" />
-                    )
+                    <>
+                      <SettingProp path="brakeCueForceLine" />
+                      {(barSide === 'left' || barSide === 'right') && (
+                        <SettingProp path="brakeCueLastBar" />
+                      )}
+                    </>
                   ) : (
                     <p className="text-xs text-slate-400">
-                      Add Countdown Bars to the layout on the Layout tab to see
-                      bars drain before your reference lap braked.
+                      Add Countdown Bars/Line to the layout on the Layout tab to
+                      see bars drain before your reference lap braked.
                     </p>
                   )}
 
@@ -1005,45 +1043,49 @@ export const LapTraceSettings = () => {
                                 <legend className="pr-3 text-sm font-semibold text-slate-200">
                                   {label}
                                 </legend>
-                                <SettingSliderRow
-                                  title="Frequency"
-                                  value={Math.round(cue.frequency)}
-                                  units="Hz"
-                                  min={200}
-                                  max={2000}
-                                  step={10}
-                                  onChange={(v) =>
-                                    updateCue(key, { frequency: v })
-                                  }
-                                />
-                                <SettingSelectRow<OscillatorType>
-                                  title="Waveform"
-                                  value={cue.type}
-                                  options={OSCILLATOR_TYPES}
-                                  onChange={(v) => updateCue(key, { type: v })}
-                                />
-                                <SettingSliderRow
-                                  title="Duration"
-                                  value={Math.round(cue.durationSec * 1000)}
-                                  units="ms"
-                                  min={20}
-                                  max={500}
-                                  step={10}
-                                  onChange={(v) =>
-                                    updateCue(key, { durationSec: v / 1000 })
-                                  }
-                                />
-                                <SettingSliderRow
-                                  title="Level"
-                                  value={Math.round(cue.peak * 100)}
-                                  units="%"
-                                  min={0}
-                                  max={100}
-                                  step={5}
-                                  onChange={(v) =>
-                                    updateCue(key, { peak: v / 100 })
-                                  }
-                                />
+                                <div className="space-y-3 pl-4">
+                                  <SettingSliderRow
+                                    title="Frequency"
+                                    value={Math.round(cue.frequency)}
+                                    units="Hz"
+                                    min={200}
+                                    max={2000}
+                                    step={10}
+                                    onChange={(v) =>
+                                      updateCue(key, { frequency: v })
+                                    }
+                                  />
+                                  <SettingSelectRow<OscillatorType>
+                                    title="Waveform"
+                                    value={cue.type}
+                                    options={OSCILLATOR_TYPES}
+                                    onChange={(v) =>
+                                      updateCue(key, { type: v })
+                                    }
+                                  />
+                                  <SettingSliderRow
+                                    title="Duration"
+                                    value={Math.round(cue.durationSec * 1000)}
+                                    units="ms"
+                                    min={20}
+                                    max={500}
+                                    step={10}
+                                    onChange={(v) =>
+                                      updateCue(key, { durationSec: v / 1000 })
+                                    }
+                                  />
+                                  <SettingSliderRow
+                                    title="Level"
+                                    value={Math.round(cue.peak * 100)}
+                                    units="%"
+                                    min={0}
+                                    max={100}
+                                    step={5}
+                                    onChange={(v) =>
+                                      updateCue(key, { peak: v / 100 })
+                                    }
+                                  />
+                                </div>
                               </fieldset>
                             );
                           })}

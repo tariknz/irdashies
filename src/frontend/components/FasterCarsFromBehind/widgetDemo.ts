@@ -1,3 +1,5 @@
+import { useCallback } from 'react';
+import { useDemoFrame } from '@irdashies/frontend/widgetDemo/demoFrame';
 import {
   defineWidgetDemo,
   demoValue,
@@ -7,7 +9,14 @@ import { useFasterCarsSettings } from './hooks/useFasterCarsSettings';
 
 type CarBehind = ReturnType<typeof useCarBehind>[number];
 
-type DemoDriver = Omit<CarBehind, 'lmuRating' | 'isAI'>;
+type DemoDriver = Omit<
+  CarBehind,
+  'lmuRating' | 'isAI' | 'distance' | 'percent'
+> & { phase: number };
+
+const CLOSEST_GAP_SEC = 0.2;
+const MIN_RANGE_SEC = 0.25;
+const CATCH_UP_PERIOD_SEC = 20;
 
 const DEMO_DRIVERS: readonly DemoDriver[] = [
   {
@@ -15,8 +24,7 @@ const DEMO_DRIVERS: readonly DemoDriver[] = [
     name: 'Tarik Alani',
     license: 'A 2.49',
     rating: 1281,
-    distance: -1.2,
-    percent: 85,
+    phase: 0.15,
     classColor: 0xffda59,
     className: 'GTP',
     classPosition: 3,
@@ -26,8 +34,7 @@ const DEMO_DRIVERS: readonly DemoDriver[] = [
     name: 'Bjørn Andersen',
     license: 'B 2.70',
     rating: 1256,
-    distance: -2.5,
-    percent: 65,
+    phase: 0.3125,
     classColor: 0xffda59,
     className: 'GTP',
     classPosition: 5,
@@ -37,8 +44,7 @@ const DEMO_DRIVERS: readonly DemoDriver[] = [
     name: 'Ethan D Wilson',
     license: 'C 3.37',
     rating: 1300,
-    distance: -3.8,
-    percent: 45,
+    phase: 0.475,
     classColor: 0x33ceff,
     className: 'LMP2',
     classPosition: 2,
@@ -48,8 +54,7 @@ const DEMO_DRIVERS: readonly DemoDriver[] = [
     name: 'Ben Schmid',
     license: 'D 3.39',
     rating: 1510,
-    distance: -4.1,
-    percent: 35,
+    phase: 0.5125,
     classColor: 0xffda59,
     className: 'GTP',
     classPosition: 7,
@@ -59,8 +64,7 @@ const DEMO_DRIVERS: readonly DemoDriver[] = [
     name: 'Zoltán Szakács',
     license: 'C 3.71',
     rating: 1490,
-    distance: -4.8,
-    percent: 28,
+    phase: 0.6,
     classColor: 0xffda59,
     className: 'GTP',
     classPosition: 9,
@@ -70,8 +74,7 @@ const DEMO_DRIVERS: readonly DemoDriver[] = [
     name: 'Jack Tomlinson2',
     license: 'D 3.59',
     rating: 1271,
-    distance: -5.2,
-    percent: 22,
+    phase: 0.65,
     classColor: 0xffda59,
     className: 'GTP',
     classPosition: 11,
@@ -81,8 +84,7 @@ const DEMO_DRIVERS: readonly DemoDriver[] = [
     name: 'Romain Vergeon',
     license: 'D 2.95',
     rating: 1512,
-    distance: -5.9,
-    percent: 18,
+    phase: 0.7375,
     classColor: 0x33ceff,
     className: 'LMP2',
     classPosition: 4,
@@ -92,8 +94,7 @@ const DEMO_DRIVERS: readonly DemoDriver[] = [
     name: 'Anguiano Perez',
     license: 'B 2.37',
     rating: 1505,
-    distance: -6.5,
-    percent: 15,
+    phase: 0.8125,
     classColor: 0x33ceff,
     className: 'LMP2',
     classPosition: 6,
@@ -103,8 +104,7 @@ const DEMO_DRIVERS: readonly DemoDriver[] = [
     name: 'Liu Hang3',
     license: 'D 3.92',
     rating: 1444,
-    distance: -7.1,
-    percent: 12,
+    phase: 0.8875,
     classColor: 0x33ceff,
     className: 'LMP2',
     classPosition: 8,
@@ -114,23 +114,46 @@ const DEMO_DRIVERS: readonly DemoDriver[] = [
     name: 'Thomas Searle',
     license: 'A 2.18',
     rating: 2401,
-    distance: -7.8,
-    percent: 8,
+    phase: 0.975,
     classColor: 0x33ceff,
     className: 'LMP2',
     classPosition: 10,
   },
 ];
 
-export const demoCarsBehind = (numberDriversBehind: number): CarBehind[] =>
-  DEMO_DRIVERS.slice(0, numberDriversBehind).map((driver) => ({
-    ...driver,
-    lmuRating: undefined,
-    isAI: false,
-  }));
+export const demoCarsBehind = (
+  numberDriversBehind: number,
+  distanceThreshold = -1.5,
+  elapsedSec = 0
+): CarBehind[] => {
+  const range = Math.max(MIN_RANGE_SEC, Math.abs(distanceThreshold));
+  return DEMO_DRIVERS.slice(0, numberDriversBehind)
+    .map(({ phase, ...driver }) => {
+      const progress =
+        (((phase - elapsedSec / CATCH_UP_PERIOD_SEC) % 1) + 1) % 1;
+      const gap = CLOSEST_GAP_SEC + progress * (range - CLOSEST_GAP_SEC);
+      return {
+        ...driver,
+        distance: -gap,
+        percent: Math.max(0, Math.min(100, (1 - gap / range) * 100)),
+        lmuRating: undefined,
+        isAI: false,
+      };
+    })
+    .sort((a, b) => b.distance - a.distance);
+};
 
-const useDemoCarBehind = (): CarBehind[] =>
-  demoCarsBehind(useFasterCarsSettings()?.numberDriversBehind || 1);
+const useDemoCarBehind = (): CarBehind[] => {
+  const settings = useFasterCarsSettings();
+  const numberDriversBehind = settings?.numberDriversBehind || 1;
+  const distanceThreshold = settings?.distanceThreshold;
+  const frameAt = useCallback(
+    (elapsedSec: number) =>
+      demoCarsBehind(numberDriversBehind, distanceThreshold, elapsedSec),
+    [numberDriversBehind, distanceThreshold]
+  );
+  return useDemoFrame(true, frameAt, 100) ?? frameAt(0);
+};
 
 export default defineWidgetDemo('fastercarsfrombehind', [
   demoValue(useCarBehind, useDemoCarBehind),
