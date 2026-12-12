@@ -3,8 +3,10 @@ import { describe, it, expect } from 'vitest';
 import { checkPullRequest } from './check-pr.mjs';
 
 const template = readFileSync('.github/pull_request_template.md', 'utf8');
+const performanceNote = 'No hot path change. Only the storage writer changed.';
 const filled = template
   .replace('- [ ] Bug fix', '- [x] Bug fix')
+  .replace('## Screenshots', performanceNote + '\n\n## Screenshots')
   .replace(
     '## Description',
     '## Description\n\nPreserve the latest saved laps.'
@@ -22,6 +24,38 @@ const attachment =
 const beforeImage = '![Before](' + attachment + ')';
 const afterImage = '<img width="480" src="' + attachment + '" alt="After" />';
 describe('PR format', () => {
+  it.each([
+    ['', false],
+    ['No hot path change.', false],
+    ['Benchmark pending.', false],
+    ['No hot path change. <!-- fill in the reason -->', false],
+    [
+      'Compare base and candidate CPU, memory, p99, frames over 50 ms and 25 Hz delivery.',
+      false,
+    ],
+    ['[Branch comparison](https://example.org/report)', true],
+    [
+      '| Build | CPU | Memory MB/min | p99 ms | Frames >50 ms | Delivery Hz |\n' +
+        '| --- | --- | --- | --- | --- | --- |\n' +
+        '| Base | 3% | 1 | 2 | 0.02% | 25 |\n' +
+        '| Candidate | 2% | 0 | 1 | 0.01% | 25 |',
+      true,
+    ],
+    [
+      'Base vs candidate: CPU 3% to 2%, memory 1 to 0 MB/min, telemetry p99 2 to 1 ms, frames over 50 ms 0.02% to 0.01%, delivery 25 to 25 Hz.',
+      true,
+    ],
+  ] as const)('checks performance evidence %#', (note, accepted) => {
+    const body = valid.replace(performanceNote, note);
+    expect(
+      checkPullRequest('fix: preserve saved laps', body, template)
+    ).toHaveLength(accepted ? 0 : 1);
+    expect(
+      checkPullRequest('fix: preserve saved laps', body, template, {
+        draft: true,
+      })
+    ).toEqual([]);
+  });
   it.each([
     [beforeImage, afterImage, true],
     [beforeImage + ' Original layout.', afterImage + ' Updated layout.', true],
@@ -89,7 +123,7 @@ describe('PR format', () => {
   it('requires a conventional title, template sections and a selected type', () => {
     expect(
       checkPullRequest('update', template.replace('### Before', ''), template)
-    ).toHaveLength(5);
+    ).toHaveLength(6);
   });
   it.each([
     ['<!-- first -->\n<!-- second\nline -->', false],

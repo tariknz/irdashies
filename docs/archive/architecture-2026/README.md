@@ -8,6 +8,9 @@ delivery. They are not active task lists and should not be used to infer work fo
 unrelated changes. Unchecked items record proposals that were not carried forward;
 any such work needs fresh evidence and standalone prioritisation.
 
+Current architecture requirements live in
+[`../../ARCHITECTURE_RULES.md`](../../ARCHITECTURE_RULES.md).
+
 - [`ARCHITECTURE_REVIEW.md`](./ARCHITECTURE_REVIEW.md) records the original audit
   and target design.
 - [`IMPLEMENTATION_PLAN.md`](./IMPLEMENTATION_PLAN.md) records delivery history

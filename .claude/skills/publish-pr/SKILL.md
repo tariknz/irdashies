@@ -53,6 +53,7 @@ Keep the title concise, concrete, and understandable without reading the diff. P
 - Copy the current repository template verbatim rather than recreating it from memory. Preserve all headings, HTML comments, checklist entries, and their order.
 - Explain the problem, its effect, and how the PR resolves it in the Description.
 - Include exact validation performed and distinguish automated, Storybook, manual, and real-environment testing.
+- For changes to frame processing, channel delivery or frequent rendering, follow the [performance review rules](../../../docs/ARCHITECTURE_RULES.md#performance-and-review). Include a measured comparison or link the benchmark report. For other changes, explain why the hot path is unaffected.
 - Do not check a checklist item based on intention or inference.
 - Do not claim iRacing or other live-environment testing unless it was actually performed.
 - Preserve Before and After screenshot headings.

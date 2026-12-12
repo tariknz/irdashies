@@ -1,12 +1,12 @@
 # irDashies Architecture Review
 
-> **Archived:** This is a historical record of the 2026 architecture programme. The programme is closed; this document is not an active proposal or task list.
+> **Archived:** This is a historical record of the 2026 architecture programme. The programme is closed; this document is not an active proposal or task list. Current requirements live in [`../../ARCHITECTURE_RULES.md`](../../ARCHITECTURE_RULES.md).
 >
 > **Status at time of writing:** Proposal (revised after Phase 0 measurement) — May 2026
 > **Audience:** Maintainers and LLM coding agents working on the codebase
 > **Companion files:**
 >
-> - [`ARCHITECTURE_RULES.md`](https://github.com/tariknz/irdashies/blob/82e9478a57be4f05b93db4d6aee06932edc289cc/docs/ARCHITECTURE_RULES.md) — the rules at the time of the review derived from this review
+> - [`ARCHITECTURE_RULES.md`](../../ARCHITECTURE_RULES.md) — the current enforceable rules derived from this review
 > - [`PERFORMANCE_TEST_SUMMARY.md`](../../PERFORMANCE_TEST_SUMMARY.md) — empirical evidence (5 controlled sessions, May 2026) underpinning the revised priorities below
 > - [`IMPLEMENTATION_PLAN.md`](./IMPLEMENTATION_PLAN.md) — running progress log
 >
@@ -241,7 +241,7 @@ Originally a 2–3 day "rounding hooks + memo equality" sweep. The 2026-05-12 Pr
 
 **Perf wins** (original scope):
 
-- **P2/P3/P4:** Switch raw float subscriptions to `useTelemetryValuesRounded` per the precision table in [`ARCHITECTURE_RULES.md`](https://github.com/tariknz/irdashies/blob/82e9478a57be4f05b93db4d6aee06932edc289cc/docs/ARCHITECTURE_RULES.md#telemetry-precision).
+- **P2/P3/P4:** Switch raw float subscriptions to `useTelemetryValuesRounded` per the precision table in [`ARCHITECTURE_RULES.md`](../../ARCHITECTURE_RULES.md#telemetry-precision).
 - **P5:** Add a custom `propsAreEqual` to `memo(DriverInfoRow)` (or pre-compute primitive props in the parent).
 - **P1 (interim):** Trim the IPC payload — drop string-typed and unused vars at the bridge before broadcast.
 

@@ -13,7 +13,7 @@ report findings without changing code, posting replies, or resolving threads.
 
 ## Start or Resume
 
-- Read `AGENTS.md` and inspect the code and checks relevant to any fixes. Confirm the
+- Read `AGENTS.md` and the architecture rules relevant to any fixes. Confirm the
   target PR, repository, head branch, and base branch. Inspect local changes and
   preserve unrelated user work; never commit directly to `main`.
 - Read the live PR state, latest head SHA, checks, review submissions, top-level

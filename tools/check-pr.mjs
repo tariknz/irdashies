@@ -20,6 +20,27 @@ function skipLeadingComments(section = '') {
   return text;
 }
 
+function hasPerformanceEvidence(body) {
+  const section = body
+    .split(/^## Performance\s*$/m)[1]
+    ?.split(/^## Screenshots\s*$/m)[0];
+  const evidence = skipLeadingComments(section).split('<!--', 1)[0];
+  if (/^No hot path change\./i.test(evidence))
+    return /^No hot path change\.\s+\S/i.test(evidence);
+  if (/https:\/\/\S+/.test(evidence)) return true;
+  const measurements = evidence.match(/\b\d+(?:\.\d+)?/g) ?? [];
+  if (measurements.length < 10) return false;
+  return [
+    /\bbase(?:line)?\b/i,
+    /\bcandidate\b/i,
+    /\bCPU\b/i,
+    /\bmemory\b/i,
+    /\bp99\b/i,
+    /\bframes?\b/i,
+    /Hz\b/i,
+  ].every((pattern) => pattern.test(evidence));
+}
+
 function hasScreenshot(section) {
   const firstLine = section.split(/\r?\n/, 1)[0];
   const source =
@@ -62,10 +83,14 @@ export function checkPullRequest(
     );
   const description = body
     .split(/^## Description\s*$/m)[1]
-    ?.split(/^## Screenshots\s*$/m)[0];
+    ?.split(/^## Performance\s*$/m)[0];
   if (!skipLeadingComments(description)) {
     errors.push('Describe the change in the Description section.');
   }
+  if (!draft && !hasPerformanceEvidence(body))
+    errors.push(
+      'Link the benchmark report or compare base and candidate CPU, memory growth, telemetry p99, frames over 50 ms and delivery Hz. Otherwise explain why after "No hot path change."'
+    );
   if (!draft && !hasScreenshotEvidence(body))
     errors.push(
       'Attach GitHub screenshots under Before and After. For new UI, enter "New UI." under Before. For nonvisual changes, leave Before empty and give the reason after "No visual change." under After.'

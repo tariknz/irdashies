@@ -2,6 +2,10 @@
 
 <!-- Provide a clear and concise description of what this PR does including how the changes were tested on iRacing (if applicable) -->
 
+## Performance
+
+<!-- For hot paths, link the benchmark report or compare base and candidate CPU, memory growth, telemetry p99, frames over 50 ms and delivery Hz. Otherwise write "No hot path change." and explain why. -->
+
 ## Screenshots
 
 <!-- If this PR includes visual changes, please provide before/after screenshots or videos -->

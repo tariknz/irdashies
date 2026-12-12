@@ -1,6 +1,6 @@
 # irDashies Architecture Implementation Plan — Running Log
 
-> **Archived:** The architecture programme is closed as of 2026-08-30. This document preserves decisions and implementation history; unchecked items are not an active backlog.
+> **Archived:** The architecture programme is closed as of 2026-08-30. This document preserves decisions and implementation history; unchecked items are not an active backlog. Current requirements live in [`../../ARCHITECTURE_RULES.md`](../../ARCHITECTURE_RULES.md).
 >
 > **Closure decision:** Phase 2b's residual cleanup was not carried forward as a programme. Any still-relevant item requires fresh justification and should be tracked as standalone work. Phase 5 was declined because Phase 4 profiling found no CPU-hot processor or event-loop evidence that justified moving the native SDK loop to a worker thread. Phase 6 remains similarly unjustified.
 >
@@ -9,7 +9,7 @@
 > **Companion files:**
 >
 > - [`ARCHITECTURE_REVIEW.md`](./ARCHITECTURE_REVIEW.md) — findings + target architecture + phased plan
-> - [`ARCHITECTURE_RULES.md`](https://github.com/tariknz/irdashies/blob/82e9478a57be4f05b93db4d6aee06932edc289cc/docs/ARCHITECTURE_RULES.md) — rules at the time of the review
+> - [`ARCHITECTURE_RULES.md`](../../ARCHITECTURE_RULES.md) — current enforceable rules
 > - [`PERFORMANCE_TEST_SUMMARY.md`](../../PERFORMANCE_TEST_SUMMARY.md) — empirical evidence underpinning Phase 0
 > - [`TELEMETRY_PERFORMANCE_REPORT.html`](../../TELEMETRY_PERFORMANCE_REPORT.html) — July 2026 deterministic replay and layer-by-layer A/B
 
