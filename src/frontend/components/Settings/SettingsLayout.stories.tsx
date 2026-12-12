@@ -769,3 +769,10 @@ export const LongProfileName: Story = {
     profileName: 'Weekend endurance championship setup',
   },
 };
+
+export const FasterCarsBehindDisplay: Story = {
+  args: {
+    initialPath: '/settings/fastercarsfrombehind',
+    initialTab: { key: 'fasterCarsFromBehindTab', value: 'display' },
+  },
+};
