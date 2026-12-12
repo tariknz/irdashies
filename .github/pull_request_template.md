@@ -4,7 +4,7 @@
 
 ## Performance
 
-<!-- For hot paths, link the benchmark report or compare base and candidate CPU, memory growth, telemetry p99, frames over 50 ms and delivery Hz. Otherwise write "No hot path change." and explain why. -->
+<!-- Leave blank for routine changes. For hot paths, describe the expected impact and how you limit the cost. For performance improvements, link a report or give a relevant before/after measurement (e.g. renders per lap before 120, after 40). No full benchmark required. -->
 
 ## Screenshots
 

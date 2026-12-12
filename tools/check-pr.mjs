@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 function structure(body) {
   return body
     .replace(/\r/g, '')
+    .replace(/^(## Performance\n)\s*<!--.*?-->/m, '$1')
     .split('\n')
     .filter((line) => /^(?:#{2,3} |<!--|- \[[ xX]\] )/.test(line))
     .map((line) => line.replace(/^- \[[xX]\] /, '- [ ] '));
@@ -24,21 +25,16 @@ function hasPerformanceEvidence(body) {
   const section = body
     .split(/^## Performance\s*$/m)[1]
     ?.split(/^## Screenshots\s*$/m)[0];
-  const evidence = skipLeadingComments(section).split('<!--', 1)[0];
-  if (/^No hot path change\./i.test(evidence))
-    return /^No hot path change\.\s+\S/i.test(evidence);
+  const evidence = (section ?? '').replace(/<!--[\s\S]*?(?:-->|$)/g, '');
   if (/https:\/\/\S+/.test(evidence)) return true;
-  const measurements = evidence.match(/\b\d+(?:\.\d+)?/g) ?? [];
-  if (measurements.length < 10) return false;
-  return [
-    /\bbase(?:line)?\b/i,
-    /\bcandidate\b/i,
-    /\bCPU\b/i,
-    /\bmemory\b/i,
-    /\bp99\b/i,
-    /\bframes?\b/i,
-    /Hz\b/i,
-  ].every((pattern) => pattern.test(evidence));
+  const pair =
+    /\b\d+(?:\.\d+)?(?:[ \t]*[%a-z/]+)?[ \t]*(?:→|->|\bto\b|\bvs\.?|\|)[ \t]*[-+]?\d/i;
+  if (pair.test(evidence)) return true;
+  const [before, after = ''] = evidence.split(/\b(?:candidate|after)\b/i, 2);
+  return (
+    /\b(?:base(?:line)?|before)\b[\s\S]*\b\d/i.test(before) &&
+    /\b\d/.test(after)
+  );
 }
 
 function hasScreenshot(section) {
@@ -88,10 +84,6 @@ export function checkPullRequest(
   if (!skipLeadingComments(description)) {
     errors.push('Describe the change in the Description section.');
   }
-  if (!draft && !hasPerformanceEvidence(body))
-    errors.push(
-      'Link the benchmark report or compare base and candidate CPU, memory growth, telemetry p99, frames over 50 ms and delivery Hz. Otherwise explain why after "No hot path change."'
-    );
   if (!draft && !hasScreenshotEvidence(body))
     errors.push(
       'Attach GitHub screenshots under Before and After. For new UI, enter "New UI." under Before. For nonvisual changes, leave Before empty and give the reason after "No visual change." under After.'
@@ -107,6 +99,13 @@ export function checkPullRequest(
   const checkedTypes = typeLabels(body, /^- \[[xX]\] (.+)$/gm);
   if (!checkedTypes.some((label) => allowedTypes.includes(label)))
     errors.push('Select the applicable type of change.');
+  const claimsImprovement =
+    /^perf[(:!]/.test(title) ||
+    checkedTypes.includes('Performance improvement');
+  if (!draft && claimsImprovement && !hasPerformanceEvidence(body))
+    errors.push(
+      'Under Performance, link a report or give a relevant before/after measurement, such as renders per lap before 120, after 40.'
+    );
   return errors;
 }
 

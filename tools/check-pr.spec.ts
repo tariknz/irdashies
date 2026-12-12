@@ -25,10 +25,58 @@ const beforeImage = '![Before](' + attachment + ')';
 const afterImage = '<img width="480" src="' + attachment + '" alt="After" />';
 describe('PR format', () => {
   it.each([
+    '',
+    performanceNote,
+    'Only visible rows subscribe. The selector skips unchanged lap times.',
+  ])(
+    'allows routine changes and hot-path notes without benchmarks %#',
+    (note) => {
+      expect(
+        checkPullRequest(
+          'fix: preserve saved laps',
+          valid.replace(performanceNote, note),
+          template
+        )
+      ).toEqual([]);
+    }
+  );
+  it('accepts PRs using the previous performance guidance', () => {
+    const body = valid.replace(
+      /<!-- Leave blank for routine changes.*?-->/,
+      '<!-- For hot paths, link the benchmark report or compare base and candidate CPU, memory growth, telemetry p99, frames over 50 ms and delivery Hz. Otherwise write "No hot path change." and explain why. -->'
+    );
+    expect(
+      checkPullRequest('fix: preserve saved laps', body, template)
+    ).toEqual([]);
+  });
+  it.each([
+    'perf: reduce renders',
+    'perf(rows): reduce renders',
+    'perf!: reduce renders',
+  ])('requires evidence for %s even when only Bug fix is checked', (title) => {
+    expect(checkPullRequest(title, valid, template)).toHaveLength(1);
+    expect(
+      checkPullRequest(
+        title,
+        valid.replace(performanceNote, 'Renders per lap: 120 → 40'),
+        template
+      )
+    ).toEqual([]);
+  });
+  it.each([
     ['', false],
+    [performanceNote, false],
     ['No hot path change.', false],
     ['Benchmark pending.', false],
-    ['No hot path change. <!-- fill in the reason -->', false],
+    ['<!-- Before 120, after 40. https://example.org/report -->', false],
+    ['Before 120 renders per lap, after pending.', false],
+    ['Renders per lap before 120, after 40.', true],
+    ['CPU dropped from 3.2% to 2.5%.', true],
+    ['Baseline: 5 ms. Candidate: 3 ms.', true],
+    [
+      '| Metric | Before | After |\n| --- | --- | --- |\n| CPU | 3% | 2% |',
+      true,
+    ],
     [
       'Compare base and candidate CPU, memory, p99, frames over 50 ms and 25 Hz delivery.',
       false,
@@ -45,17 +93,25 @@ describe('PR format', () => {
       'Base vs candidate: CPU 3% to 2%, memory 1 to 0 MB/min, telemetry p99 2 to 1 ms, frames over 50 ms 0.02% to 0.01%, delivery 25 to 25 Hz.',
       true,
     ],
-  ] as const)('checks performance evidence %#', (note, accepted) => {
-    const body = valid.replace(performanceNote, note);
-    expect(
-      checkPullRequest('fix: preserve saved laps', body, template)
-    ).toHaveLength(accepted ? 0 : 1);
-    expect(
-      checkPullRequest('fix: preserve saved laps', body, template, {
-        draft: true,
-      })
-    ).toEqual([]);
-  });
+  ] as const)(
+    'checks evidence for the performance improvement box %#',
+    (note, accepted) => {
+      const body = valid
+        .replace(
+          '- [ ] Performance improvement',
+          '- [X] Performance improvement'
+        )
+        .replace(performanceNote, note);
+      expect(
+        checkPullRequest('fix: preserve saved laps', body, template)
+      ).toHaveLength(accepted ? 0 : 1);
+      expect(
+        checkPullRequest('fix: preserve saved laps', body, template, {
+          draft: true,
+        })
+      ).toEqual([]);
+    }
+  );
   it.each([
     [beforeImage, afterImage, true],
     [beforeImage + ' Original layout.', afterImage + ' Updated layout.', true],
@@ -127,7 +183,7 @@ describe('PR format', () => {
   it('requires a conventional title, template sections and a selected type', () => {
     expect(
       checkPullRequest('update', template.replace('### Before', ''), template)
-    ).toHaveLength(6);
+    ).toHaveLength(5);
   });
   it.each([
     ['<!-- first -->\n<!-- second\nline -->', false],
