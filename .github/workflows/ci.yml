@@ -47,6 +47,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: ${{ matrix.check.name == 'Tests' && 2 || 1 }}
 
       - name: Setup Node.js
         id: setup-node
@@ -83,6 +84,32 @@ jobs:
 
       - name: Run ${{ matrix.check.name }}
         run: ${{ matrix.check.command }}
+
+      - name: Check for changes affecting telemetry replay
+        if: matrix.check.name == 'Tests'
+        id: replay
+        shell: bash
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] && git diff --quiet HEAD^1 HEAD -- src tools/telemetry-replay test-data/telemetry package-lock.json .github/workflows/ci.yml; then
+            exit 0
+          fi
+          echo "required=true" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the curated iRacing recording
+        if: steps.replay.outputs.required == 'true'
+        id: replay-tape
+        uses: actions/cache@v5
+        with:
+          path: test-data/telemetry/ai-race-10min.irdt
+          key: curated-replay-${{ hashFiles('test-data/telemetry/ai-race-10min.irdt') }}
+
+      - name: Fetch the curated recording from Git LFS
+        if: steps.replay.outputs.required == 'true' && steps.replay-tape.outputs.cache-hit != 'true'
+        run: git lfs pull --include="test-data/telemetry/ai-race-10min.irdt"
+
+      - name: Validate recorded telemetry against the reviewed snapshots
+        if: steps.replay.outputs.required == 'true'
+        run: npm run test:replay:curated
 
       - name: Test Squirrel signing package updates
         if: matrix.check.name == 'Tests'
