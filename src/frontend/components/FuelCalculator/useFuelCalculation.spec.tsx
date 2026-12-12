@@ -468,3 +468,135 @@ describe('useFuelCalculation tank capacity', () => {
     expect(result.current?.fuelTankCapacity).toBe(100);
   });
 });
+
+describe('useFuelCalculation with several instances in a window', () => {
+  const live = {
+    ...projection,
+    trackId: 'new-track',
+    carName: 'new-car',
+  } as FuelProjectionSnapshot;
+  let subscribers: Set<(snapshot: FuelProjectionSnapshot) => void>;
+  let disk: {
+    getHistoricalLaps: ReturnType<typeof vi.fn>;
+    getQualifyMax: ReturnType<typeof vi.fn>;
+    saveLap: ReturnType<typeof vi.fn>;
+    logData: ReturnType<typeof vi.fn>;
+  };
+
+  const instance = (
+    safetyMargin: number,
+    overrides: Partial<typeof defaultFuelCalculatorSettings> = {}
+  ) => ({
+    safetyMargin,
+    settings: {
+      ...defaultFuelCalculatorSettings,
+      enableStorage: true,
+      enableLogging: true,
+      ...overrides,
+    },
+  });
+
+  const publish = (snapshot: FuelProjectionSnapshot) =>
+    act(async () => {
+      subscribers.forEach((subscriber) => subscriber(snapshot));
+    });
+
+  beforeEach(() => {
+    useFuelStore.getState().clearAllData();
+    disk = {
+      getHistoricalLaps: vi.fn(async () => []),
+      getQualifyMax: vi.fn(async () => null),
+      saveLap: vi.fn(async () => undefined),
+      logData: vi.fn(async () => undefined),
+    };
+    window.fuelCalculatorBridge = {
+      ...disk,
+      clearHistory: vi.fn(async () => undefined),
+      clearAllHistory: vi.fn(async () => undefined),
+      saveQualifyMax: vi.fn(async () => undefined),
+      startNewLog: vi.fn(async () => undefined),
+    } as unknown as FuelCalculatorBridge;
+    subscribers = new Set();
+    window.channelBridge = {
+      subscribe: <K extends ChannelName>(
+        _channel: K,
+        callback: (payload: ChannelPayloads[K]) => void
+      ) => {
+        const typed = callback as (snapshot: FuelProjectionSnapshot) => void;
+        subscribers.add(typed);
+        typed(live);
+        return () => subscribers.delete(typed);
+      },
+    };
+  });
+
+  it('loads, saves and logs once, and applies each instance its own settings', async () => {
+    const lastLapOnly = instance(0.3, { avgLapsCount: 1 });
+    const twoLaps = instance(2, { avgLapsCount: 2 });
+    const { result } = renderHook(() => [
+      useFuelCalculation(lastLapOnly.safetyMargin, lastLapOnly.settings),
+      useFuelCalculation(twoLaps.safetyMargin, twoLaps.settings),
+    ]);
+
+    await waitFor(() => expect(disk.saveLap).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(disk.logData).toHaveBeenCalled());
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(disk.getHistoricalLaps).toHaveBeenCalledOnce();
+    expect(disk.getQualifyMax).toHaveBeenCalledOnce();
+    expect(disk.saveLap).toHaveBeenCalledTimes(2);
+    expect(disk.logData).toHaveBeenCalledOnce();
+
+    const [first, second] = result.current;
+    expect(first?.avgLaps).toBeCloseTo(3.6420249938964844);
+    expect(second?.avgLaps).toBeCloseTo(3.6037120819091797);
+    expect(first?.lastLapUsage).toBe(second?.lastLapUsage);
+    expect(second?.fuelToFinish).toBeGreaterThan(first?.fuelToFinish ?? 0);
+  });
+
+  it('keeps every instance up to date after the one doing the work goes', async () => {
+    const settings = instance(0.3);
+    const first = renderHook(() =>
+      useFuelCalculation(settings.safetyMargin, settings.settings)
+    );
+    const second = renderHook(() =>
+      useFuelCalculation(settings.safetyMargin, settings.settings)
+    );
+    await waitFor(() =>
+      expect(second.result.current?.fuelLevel).toBeCloseTo(live.fuelLevel)
+    );
+
+    first.unmount();
+    await publish({ ...live, fuelLevel: 20 });
+
+    await waitFor(() => expect(second.result.current?.fuelLevel).toBe(20));
+  });
+
+  it('saves laps when an overlay instance sits beside an embedded one', async () => {
+    const settings = instance(0.3);
+    renderHook(() => [
+      useFuelCalculation(settings.safetyMargin, settings.settings, true),
+      useFuelCalculation(settings.safetyMargin, settings.settings),
+    ]);
+
+    await waitFor(() => expect(disk.saveLap).toHaveBeenCalledTimes(2));
+  });
+
+  it('never saves when every instance is embedded', async () => {
+    const settings = instance(0.3);
+    const { result } = renderHook(() => [
+      useFuelCalculation(settings.safetyMargin, settings.settings, true),
+      useFuelCalculation(settings.safetyMargin, settings.settings, true),
+    ]);
+
+    await waitFor(() => expect(result.current[1]).not.toBeNull());
+    await waitFor(() => expect(disk.getHistoricalLaps).toHaveBeenCalledOnce());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(disk.saveLap).not.toHaveBeenCalled();
+    expect(disk.logData).not.toHaveBeenCalled();
+  });
+});

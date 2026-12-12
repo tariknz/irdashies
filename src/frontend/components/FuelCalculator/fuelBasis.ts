@@ -1,0 +1,773 @@
+/* eslint-disable no-useless-assignment */
+import { useFuelStore } from '@irdashies/context';
+import {
+  TIMED_SESSION_LAPS,
+  type FuelBasis,
+  type FuelLapData,
+  type FuelProjectionSnapshot,
+} from '@irdashies/types';
+import { gallonsToLiters } from '@irdashies/domain/units/fuel';
+import logger from '@irdashies/utils/logger';
+import type { FuelCalculation, FuelCalculatorSettings } from './types';
+import {
+  calculateSimpleAverage,
+  calculateAvgLapTime,
+  findFuelMinMax,
+  getGreenFlagLaps,
+  isFinalLap,
+  isCheckeredFlag,
+} from './fuelCalculations';
+
+/** Enable debug logging (set to true for testing/troubleshooting) */
+const DEBUG_LOGGING = false;
+
+/** Default fuel tank capacity when unable to calculate */
+const DEFAULT_TANK_CAPACITY = 60;
+
+/** Maximum reasonable laps remaining (sanity check) */
+const MAX_REASONABLE_LAPS = 5000;
+
+/** Intrinsic safety margin value (0.25 units) */
+const INTRINSIC_MARGIN_VALUE = 0.25;
+
+/**
+ * Works out everything about the fuel state that does not depend on a Fuel
+ * Calculator instance's settings: the inputs, and the statistics of the laps
+ * in the projection and the stored history.
+ */
+export const buildFuelBasis = (
+  projection: FuelProjectionSnapshot | undefined,
+  storedLaps: readonly FuelLapData[],
+  qualifyConsumption: number | null
+): FuelBasis => {
+  const fuelLevel = projection?.fuelLevel;
+  const fuelLevelPct = projection?.fuelLevelPct;
+  const lap = projection?.currentLap;
+  const sessionLapsRemain = projection?.sessionLapsRemain;
+  const sessionLaps = projection?.sessionLaps;
+  const fuelTankCapacityFromSession = projection?.fuelTankCapacity;
+  const lapStartFuel = projection?.engine.lapStartFuel ?? 0;
+
+  const basis: FuelBasis = {
+    fuelLevel,
+    fuelLevelPct,
+    lap,
+    lapDistPct: projection?.lapDistPct,
+    sessionLapsRemain,
+    sessionTimeRemain: projection?.sessionTimeRemain,
+    sessionTimeTotal: projection?.sessionTimeTotal,
+    sessionFlags: projection?.sessionFlags,
+    sessionLaps,
+    sessionType: projection?.sessionType,
+    isRace: projection?.sessionType === 'Race',
+    hasValidRaceEstimate: projection?.hasValidRaceEstimate ?? false,
+    calculatedTotalRaceLaps: projection?.calculatedTotalRaceLaps ?? 0,
+    estimatedLapsRemaining: projection?.estimatedLapsRemaining ?? 0,
+    fuelTankCapacityFromSession,
+    lapStartFuel,
+    qualifyConsumption,
+    projectedLapUsage: projection?.projectedLapUsage ?? 0,
+    isLapDistPctReset: projection?.engine.isLapDistPctReset ?? false,
+    currentLapUsage:
+      lapStartFuel > 0 && fuelLevel ? Math.max(0, lapStartFuel - fuelLevel) : 0,
+  };
+
+  if (
+    fuelLevel === undefined ||
+    fuelLevelPct === undefined ||
+    lap === undefined ||
+    sessionLapsRemain === undefined ||
+    sessionLaps === undefined
+  ) {
+    return basis;
+  }
+
+  const liveLapNumbers = new Set(
+    projection?.completedLaps.map((completed) => completed.lapNumber) ?? []
+  );
+  const historicalLaps = storedLaps.filter(
+    (completed) =>
+      completed.isHistorical && !liveLapNumbers.has(completed.lapNumber)
+  );
+  const lapHistory = [
+    ...(projection?.completedLaps ?? []),
+    ...historicalLaps,
+  ].sort(
+    (a, b) =>
+      (b.timestamp ?? 0) - (a.timestamp ?? 0) || b.lapNumber - a.lapNumber
+  );
+
+  if (lapHistory.length < 1) {
+    return basis;
+  }
+
+  const currentLapUsage =
+    lapStartFuel > 0 ? Math.max(0, lapStartFuel - fuelLevel) : 0;
+
+  const validLaps = lapHistory.filter((l) => l.isValidForCalc);
+  if (validLaps.length === 0) return { ...basis, currentLapUsage };
+
+  // Get tank capacity - SOLUTION 1 + 5
+  const calculateRealTankCapacity = () => {
+    // Priority 1: Session data
+    if (fuelTankCapacityFromSession && fuelTankCapacityFromSession > 0) {
+      return fuelTankCapacityFromSession;
+    }
+
+    // Priority 2: Use fuelLevelPct with verification
+    if (fuelLevelPct && fuelLevelPct > 0.01 && fuelLevelPct < 0.99) {
+      const calculated = fuelLevel / fuelLevelPct;
+      if (calculated > fuelLevel * 1.1 && calculated < fuelLevel * 50) {
+        // Sanity check (Solution 5)
+        return Math.min(200, calculated);
+      }
+    }
+
+    return DEFAULT_TANK_CAPACITY;
+  };
+
+  const fuelTankCapacity = calculateRealTankCapacity();
+
+  // Exclude out-laps AND in-laps
+  const fullLaps = validLaps.filter((l) => !l.isOutLap && !l.isInLap);
+  const lapsToUse = fullLaps.length > 0 ? fullLaps : validLaps;
+
+  const greenLaps = getGreenFlagLaps(lapsToUse);
+  const last10 = lapsToUse.slice(0, 10);
+
+  const lastLapUsage =
+    projection?.lastLapUsage ??
+    (lapHistory.length > 0 ? lapHistory[0].fuelUsed : 0);
+
+  const avg10Laps = calculateSimpleAverage(last10);
+  const avgAllGreenLaps =
+    greenLaps.length > 0 ? calculateSimpleAverage(greenLaps) : avg10Laps;
+
+  // Calculate min and max
+  const validSessionLaps = validLaps.filter((l) => !l.isHistorical);
+  const maxSourceLaps =
+    validSessionLaps.length > 0 ? validSessionLaps : validLaps;
+  const { min: minLapUsage, max: maxLapUsage } = findFuelMinMax(maxSourceLaps);
+
+  // Calculate average lap time
+  let avgLapTime = calculateAvgLapTime(lapsToUse);
+
+  if (avgLapTime <= 0) {
+    const historicalFullLaps = lapHistory.filter(
+      (l) => l.isHistorical && !l.isOutLap && !l.isInLap
+    );
+    if (historicalFullLaps.length > 0) {
+      avgLapTime = calculateAvgLapTime(historicalFullLaps.slice(0, 5));
+    }
+  }
+
+  // Calculate consumption trend
+  const getConsumptionTrend = () => {
+    if (lapsToUse.length < 4) return 0;
+    const recent = lapsToUse.slice(0, 3);
+    const older = lapsToUse.slice(3, 6);
+    if (older.length === 0) return 0;
+    const recentAvg = calculateSimpleAverage(recent);
+    const olderAvg = calculateSimpleAverage(older);
+    return ((recentAvg - olderAvg) / olderAvg) * 100;
+  };
+
+  return {
+    ...basis,
+    currentLapUsage,
+    laps: {
+      lapsToUse,
+      validLapCount: validLaps.length,
+      lastLapUsage,
+      avg10Laps,
+      avgAllGreenLaps,
+      minLapUsage,
+      maxLapUsage,
+      fuelTankCapacity,
+      avgLapTime,
+      consumptionTrend: getConsumptionTrend(),
+    },
+  };
+};
+
+type InstanceFuelSettings = Pick<
+  FuelCalculatorSettings,
+  | 'avgLapsCount'
+  | 'fuelUnits'
+  | 'fuelStatusThresholds'
+  | 'fuelStatusBasis'
+  | 'fuelStatusRedLaps'
+>;
+
+/** Applies one Fuel Calculator instance's settings to the shared basis. */
+export const applyFuelSettings = (
+  basis: FuelBasis,
+  safetyMargin: number,
+  settings?: Partial<InstanceFuelSettings>
+): FuelCalculation | null => {
+  const {
+    fuelLevel,
+    fuelLevelPct,
+    lap,
+    lapDistPct,
+    sessionLapsRemain,
+    sessionTimeRemain,
+    sessionTimeTotal,
+    sessionFlags,
+    sessionLaps,
+    isRace,
+    hasValidRaceEstimate,
+    calculatedTotalRaceLaps,
+    estimatedLapsRemaining,
+    fuelTankCapacityFromSession,
+    qualifyConsumption,
+    currentLapUsage,
+    laps,
+  } = basis;
+
+  const emptyCalculation: FuelCalculation = {
+    fuelLevel: fuelLevel ?? 0,
+    lastLapUsage: 0,
+    currentLapUsage,
+    avgLaps: 0,
+    avg10Laps: 0,
+    avgAllGreenLaps: 0,
+    minLapUsage: 0,
+    maxLapUsage: 0,
+    lapsWithFuel: 0,
+    lapsRemaining: sessionLapsRemain ?? 0,
+    totalLaps:
+      typeof sessionLaps === 'string'
+        ? parseInt(sessionLaps, 10)
+        : sessionLaps || 0,
+    currentLap: lap ?? 0,
+    fuelToFinish: 0,
+    fuelToAdd: 0,
+    pitWindowOpen: 0,
+    pitWindowClose: 0,
+    canFinish: false,
+    targetConsumption: 0,
+    confidence: 'low',
+    fuelAtFinish: 0,
+    avgLapTime: 0,
+    sessionTimeTotal: sessionTimeTotal ?? 0,
+    stopsRemaining: 0,
+    lapsPerStint: 0,
+    targetScenarios: [],
+    earliestPitLap: undefined,
+    // The session's own capacity, when it has one. This is returned before a
+    // valid lap exists -- which is every session until the first lap is
+    // complete -- so hardcoding 60 here reported a 60 L tank for a car that
+    // had already told us it holds 100.
+    fuelTankCapacity:
+      fuelTankCapacityFromSession && fuelTankCapacityFromSession > 0
+        ? fuelTankCapacityFromSession
+        : DEFAULT_TANK_CAPACITY,
+    fuelStatus: 'safe',
+    maxQualify: qualifyConsumption,
+  };
+
+  if (
+    !laps ||
+    fuelLevel === undefined ||
+    lap === undefined ||
+    sessionLapsRemain === undefined
+  ) {
+    return emptyCalculation;
+  }
+
+  const {
+    lapsToUse,
+    validLapCount,
+    lastLapUsage,
+    avg10Laps,
+    avgAllGreenLaps,
+    minLapUsage,
+    maxLapUsage,
+    fuelTankCapacity,
+    avgLapTime,
+    consumptionTrend,
+  } = laps;
+
+  const avgLapsCount = settings?.avgLapsCount || 3;
+  const lastLapsForAvg = lapsToUse.slice(0, avgLapsCount);
+
+  const avgLaps =
+    lastLapsForAvg.length > 0
+      ? calculateSimpleAverage(lastLapsForAvg)
+      : lastLapUsage;
+
+  // Use customizable average as primary metric
+  let avgFuelPerLapBase = avgLaps;
+  let avgFuelPerLapForConsumption = avgLaps;
+
+  // FALLBACK: If no valid laps yet
+  if (avgFuelPerLapBase <= 0) {
+    if (qualifyConsumption && qualifyConsumption > 0) {
+      avgFuelPerLapBase = qualifyConsumption;
+      avgFuelPerLapForConsumption = qualifyConsumption;
+    } else if (lapsToUse.length > 0 && lapsToUse[0].isHistorical) {
+      const historicalAvg = calculateSimpleAverage(lapsToUse.slice(0, 5));
+      if (historicalAvg > 0) {
+        avgFuelPerLapBase = historicalAvg;
+        avgFuelPerLapForConsumption = historicalAvg;
+      }
+    }
+  }
+
+  if (avgFuelPerLapBase <= 0) {
+    // Emergency Live Estimation (First Lap)
+    // Allow early estimation if we have traveled at least 5% of the lap and used some fuel
+    if (currentLapUsage > 0 && (lapDistPct || 0) > 0.05) {
+      let liveProj = currentLapUsage / (lapDistPct || 1);
+      // Loose sanity clamps (0.5L to 20L per lap)
+      liveProj = Math.max(0.5, Math.min(20.0, liveProj));
+
+      avgFuelPerLapBase = liveProj;
+      avgFuelPerLapForConsumption = liveProj;
+
+      if (DEBUG_LOGGING) {
+        logger.info(
+          `[FuelCalculator] Using LIVE estimation: ${liveProj.toFixed(3)} L/Lap`
+        );
+      }
+    } else {
+      return null;
+    }
+  }
+
+  // Apply trend-based adjustment to consumption estimate
+  const trendAdjustedConsumption =
+    avgFuelPerLapForConsumption * (1 + Math.max(0, consumptionTrend) / 100); // Only apply positive trends
+
+  // Calculate laps possible with current fuel - use trend-adjusted for safety
+  const lapsWithFuel =
+    trendAdjustedConsumption > 0 ? fuelLevel / trendAdjustedConsumption : 0;
+
+  // Calculate remaining distance in current lap
+  const currentLapRemainingPct = Math.max(0, 1 - (lapDistPct || 0));
+
+  // Determine laps remaining
+  // sessionLapsRemain counts COMPLETE laps remaining after finishing current
+  // For fuel calculation, we need to add the remaining portion of THIS lap
+  let lapsRemaining = (sessionLapsRemain || 0) + currentLapRemainingPct;
+  // Separate variable for Refuel calculations (adds safety buffer)
+  let lapsRemainingRefuel = (sessionLapsRemain || 0) + currentLapRemainingPct;
+
+  let totalLaps =
+    typeof sessionLaps === 'string'
+      ? parseInt(sessionLaps, 10)
+      : sessionLaps || 0;
+
+  // Check for white/checkered flag
+  if (sessionFlags !== undefined && isFinalLap(sessionFlags)) {
+    const remainingDistance = Math.max(0, 1 - (lapDistPct || 0));
+    lapsRemaining = remainingDistance;
+    lapsRemainingRefuel = remainingDistance;
+    totalLaps = lap + 1;
+
+    if (DEBUG_LOGGING) {
+      logger.info(
+        `[FuelCalculator] ${isCheckeredFlag(sessionFlags) ? 'Checkered' : 'White'} flag - final lap, remaining: ${lapsRemaining.toFixed(2)}`
+      );
+    }
+  } else if (isRace && hasValidRaceEstimate && calculatedTotalRaceLaps > 0) {
+    // Use the active session's race distance for both lap-limited and timed
+    // heats. Raw remaining-lap telemetry can disagree with the heat limit.
+    totalLaps = Math.ceil(calculatedTotalRaceLaps);
+    lapsRemaining = estimatedLapsRemaining;
+    lapsRemainingRefuel = lapsRemaining;
+  } else if (sessionLapsRemain === TIMED_SESSION_LAPS) {
+    // Use centralized useTotalRaceLaps hook for timed race calculations
+    if (hasValidRaceEstimate && calculatedTotalRaceLaps > 0) {
+      // Use the hook's result directly
+      totalLaps = Math.ceil(calculatedTotalRaceLaps);
+      lapsRemaining = estimatedLapsRemaining;
+
+      lapsRemainingRefuel = lapsRemaining;
+
+      if (DEBUG_LOGGING) {
+        logger.info(
+          `[FuelCalculator] Timed race (via useTotalRaceLaps): totalLaps=${totalLaps}, lapsRemaining=${lapsRemaining.toFixed(2)}, refuel=${lapsRemainingRefuel.toFixed(2)}`
+        );
+      }
+    } else if (sessionTimeRemain !== undefined && sessionTimeRemain > 0) {
+      // Fallback to local calculation if hook didn't return a valid value
+      let projectionLapTime = avgLapTime;
+
+      if (lapsToUse.length >= 3) {
+        const recentLapsForProj = lapsToUse.slice(0, 3);
+        const recentAvg = calculateAvgLapTime(recentLapsForProj);
+        if (recentAvg > 0 && recentAvg < projectionLapTime) {
+          projectionLapTime = recentAvg;
+        }
+      }
+
+      if (projectionLapTime > 0) {
+        const pctRemainingInLap = Math.max(0, 1 - (lapDistPct || 0));
+        const timeToFinishLap = projectionLapTime * pctRemainingInLap;
+        const timeAtLine = sessionTimeRemain - timeToFinishLap;
+        const TIME_PADDING_SECONDS = 0.5;
+
+        let futureLaps = 0;
+
+        if (timeAtLine < -TIME_PADDING_SECONDS) {
+          lapsRemaining = 1;
+          futureLaps = 0;
+        } else {
+          futureLaps = Math.ceil(
+            (timeAtLine + TIME_PADDING_SECONDS) / projectionLapTime
+          );
+          futureLaps = Math.max(0, futureLaps);
+          lapsRemaining = 1 + futureLaps;
+        }
+        totalLaps = lap + futureLaps;
+
+        lapsRemainingRefuel = lapsRemaining;
+      } else {
+        const estimatedLapsFromFuel =
+          trendAdjustedConsumption > 0
+            ? Math.floor(fuelLevel / trendAdjustedConsumption)
+            : 0;
+        lapsRemaining = Math.max(1, Math.min(estimatedLapsFromFuel, 50));
+        lapsRemainingRefuel = lapsRemaining;
+      }
+
+      if (avgLapTime <= 0) {
+        totalLaps = lap + lapsRemaining;
+      }
+
+      if (DEBUG_LOGGING) {
+        logger.info(
+          `[FuelCalculator] Timed race (fallback): estimated laps: ${lapsRemaining}, refuel laps: ${lapsRemainingRefuel}`
+        );
+      }
+    } else {
+      if (sessionTimeRemain === -1) {
+        const estimatedLapsFromFuel =
+          trendAdjustedConsumption > 0
+            ? Math.floor(fuelLevel / trendAdjustedConsumption)
+            : 0;
+        lapsRemaining = Math.max(1, Math.min(estimatedLapsFromFuel, 50));
+        lapsRemainingRefuel = lapsRemaining;
+        totalLaps = lap + lapsRemaining;
+
+        if (DEBUG_LOGGING) {
+          logger.info(
+            `[FuelCalculator] Timed race (Time=-1), fallback to fuel est: ${lapsRemaining}`
+          );
+        }
+      } else {
+        const remainingDistance = Math.max(0, 1 - (lapDistPct || 0));
+        lapsRemaining = remainingDistance;
+        lapsRemainingRefuel = lapsRemaining;
+        totalLaps = lap + 1;
+
+        if (DEBUG_LOGGING) {
+          logger.info(
+            `[FuelCalculator] Timed race ended (Time<=0), completing current lap. Rem: ${lapsRemaining.toFixed(2)}`
+          );
+        }
+      }
+    }
+  } else {
+    // Not a timed race, sync refuel count
+    lapsRemainingRefuel = lapsRemaining;
+  }
+
+  // Guard against invalid lapsRemaining - SOLUTION 5
+  // Sanity check para lapsRemaining
+  if (lapsRemaining > 1000) {
+    logger.debug(
+      `[FuelCalculator] Unrealistic lapsRemaining (${lapsRemaining}) capped at 1000`
+    );
+    lapsRemaining = 1000;
+    lapsRemainingRefuel = 1000;
+  }
+
+  if (
+    !Number.isFinite(lapsRemaining) ||
+    lapsRemaining < 0 ||
+    lapsRemaining > MAX_REASONABLE_LAPS
+  ) {
+    if (sessionLapsRemain !== TIMED_SESSION_LAPS) {
+      lapsRemaining = sessionLapsRemain;
+      lapsRemainingRefuel = sessionLapsRemain;
+    } else {
+      return null;
+    }
+  }
+
+  const calculateConfidence = () => {
+    if (validLapCount >= 8) return 'high';
+    if (validLapCount >= 4) return 'medium';
+    if (validLapCount >= 2) return 'low';
+    // If we have <= 1 valid lap (or are using live estimate), it is very-low
+    // This covers the "Live Estimate" case we enabled above
+    return 'very-low';
+  };
+
+  const confidence = calculateConfidence();
+
+  // Adjust safety margin based on confidence
+  const confidenceMultiplier =
+    {
+      'very-low': 1.5,
+      low: 1.3,
+      medium: 1.15,
+      high: 1.0,
+    }[confidence] || 1.0;
+
+  // Calculate fuel needed with dynamic safety margin
+  const marginAmount =
+    settings?.fuelUnits === 'gal'
+      ? gallonsToLiters(safetyMargin)
+      : safetyMargin;
+  const intrinsicMargin =
+    settings?.fuelUnits === 'gal'
+      ? gallonsToLiters(INTRINSIC_MARGIN_VALUE)
+      : INTRINSIC_MARGIN_VALUE;
+
+  const adjustedMargin =
+    (marginAmount + intrinsicMargin) * confidenceMultiplier;
+
+  // CRITICAL FIX: Use lapsRemainingRefuel (Optimistic) for fuel calculation
+  const fuelNeeded =
+    lapsRemainingRefuel * trendAdjustedConsumption + adjustedMargin;
+  const canFinish = fuelLevel >= fuelNeeded;
+
+  // Calculate pit window with trend adjustment
+  const pitWindowOpen = lap + 1;
+  const pitWindowClose = Math.max(
+    pitWindowOpen,
+    lap + Math.floor(lapsWithFuel * 0.8)
+  ); // 80% of estimated laps
+
+  // Target consumption for fuel saving (Use realistic lapsRemaining)
+  const targetConsumption = lapsRemaining > 0 ? fuelLevel / lapsRemaining : 0;
+
+  // Calculate fuel at finish
+  const fuelAtFinish = fuelLevel - lapsRemaining * trendAdjustedConsumption;
+
+  const { projectedLapUsage } = basis;
+
+  // Detailed log for debug
+  if (DEBUG_LOGGING) {
+    if (basis.isLapDistPctReset) {
+      logger.info(
+        `[FuelCalculator] RESET STATE - lapDistPct: ${lapDistPct?.toFixed(4)}, ` +
+          `Projection: ${projectedLapUsage.toFixed(3)}L, ` +
+          `Using lastLapUsage: ${lastLapUsage.toFixed(3)}L`
+      );
+    } else if (lap !== useFuelStore.getState().lastLap) {
+      logger.info(`[FuelCalculator] DEBUG:`, {
+        fuelLevel,
+        fuelLevelPct,
+        tankCapacity: fuelTankCapacity,
+        calculatedFromPct:
+          fuelLevelPct && fuelLevelPct > 0 ? fuelLevel / fuelLevelPct : 'N/A',
+        fuelTankCapacityFromSession,
+        sessionLapsRemain,
+        sessionTimeRemain,
+        avgLapTime,
+        lapsRemaining: lapsRemaining,
+        calculatedProjection: projectedLapUsage,
+      });
+    }
+  }
+
+  // Calculate laps range with trend adjustment
+  const lapsRange: [number, number] = [
+    Math.max(0, Math.floor(lapsRemaining * 0.9)), // -10%
+    Math.ceil(lapsRemaining * 1.1) + 1, // +10%
+  ];
+
+  // Calculate fuel status with trend awareness
+  const statusThresholds = settings?.fuelStatusThresholds || {
+    green: 60,
+    amber: 30,
+    red: 10,
+  };
+  const statusBasis = settings?.fuelStatusBasis || 'avg';
+  const redLapsThreshold = settings?.fuelStatusRedLaps ?? 3;
+
+  let fuelStatus: 'safe' | 'caution' | 'danger' = 'safe';
+
+  const currentFuelPctValue = (fuelLevelPct ?? 0) * 100;
+  const { sessionType } = basis;
+
+  const isQualifyingOrPractice =
+    sessionType &&
+    ['Lone Qualify', 'Open Qualify', 'Practice', 'Offline Testing'].includes(
+      sessionType
+    );
+
+  const effectiveStatusThresholds = isQualifyingOrPractice
+    ? { green: 20, amber: 10, red: 5 }
+    : statusThresholds;
+
+  if (currentFuelPctValue >= effectiveStatusThresholds.green) {
+    fuelStatus = 'safe';
+  } else if (currentFuelPctValue >= effectiveStatusThresholds.amber) {
+    fuelStatus = 'caution';
+  } else {
+    fuelStatus = 'danger';
+  }
+
+  // Laps remaining override with trend-adjusted consumption
+  const basisUsageValue =
+    statusBasis === 'max'
+      ? maxLapUsage
+      : statusBasis === 'min'
+        ? minLapUsage
+        : statusBasis === 'last'
+          ? lastLapUsage
+          : trendAdjustedConsumption;
+
+  const lapsLeftOnBasis = basisUsageValue > 0 ? fuelLevel / basisUsageValue : 0;
+
+  const effectiveRedLaps = isQualifyingOrPractice
+    ? Math.min(redLapsThreshold, 1)
+    : redLapsThreshold;
+
+  if (lapsLeftOnBasis < effectiveRedLaps && lapsLeftOnBasis > 0) {
+    fuelStatus = 'danger';
+  } else if (
+    isQualifyingOrPractice &&
+    lapsLeftOnBasis < 2 &&
+    fuelStatus === 'safe'
+  ) {
+    fuelStatus = 'caution';
+  }
+
+  // Calculate stops remaining with trend adjustment
+  let stopsRemaining: number | undefined;
+  let lapsPerStint: number | undefined;
+
+  if (fuelTankCapacity > 0 && trendAdjustedConsumption > 0) {
+    lapsPerStint = fuelTankCapacity / trendAdjustedConsumption;
+  }
+
+  if (
+    lapsRemaining > 0 &&
+    fuelTankCapacity > 0 &&
+    trendAdjustedConsumption > 0 &&
+    fuelLevel >= 0
+  ) {
+    if (fuelLevel >= fuelNeeded) {
+      stopsRemaining = 0;
+    } else {
+      const fuelDeficit = fuelNeeded - fuelLevel;
+      stopsRemaining = Math.ceil(fuelDeficit / fuelTankCapacity);
+    }
+  }
+
+  // Calculate fuel to add
+  let fuelToAdd = 0;
+  if (stopsRemaining !== undefined && stopsRemaining > 1) {
+    // More than 1 stop: Fill to capacity
+    fuelToAdd = Math.max(0, fuelTankCapacity - fuelLevel);
+  } else {
+    // 0 or 1 stop: Add exactly what is needed to finish
+    // We calculate the total deficit.
+    // We do NOT clamp to tank capacity here immediately, because this value
+    // typically represents "amount to add at the next stop".
+    // If the deficit > capacity, stopsRemaining should have been > 1.
+    fuelToAdd = Math.max(0, fuelNeeded - fuelLevel);
+  }
+
+  // Calculate target scenarios
+  const targetScenarios: FuelCalculation['targetScenarios'] = [];
+  if (lapsWithFuel >= 0.5) {
+    const currentLapTarget = Math.floor(lapsWithFuel);
+    const scenarios: number[] = [];
+
+    if (currentLapTarget > 1) {
+      scenarios.push(currentLapTarget - 1);
+    }
+    scenarios.push(currentLapTarget);
+    scenarios.push(currentLapTarget + 1);
+
+    for (const lapCount of scenarios) {
+      if (lapCount > 0) {
+        targetScenarios.push({
+          laps: lapCount,
+          fuelPerLap: fuelLevel / lapCount,
+          isCurrentTarget: lapCount === currentLapTarget,
+        });
+      }
+    }
+  }
+
+  // Calculate earliest pit lap
+  let earliestPitLap: number | undefined;
+  if (
+    stopsRemaining !== undefined &&
+    stopsRemaining > 0 &&
+    lapsPerStint !== undefined &&
+    lapsPerStint > 0
+  ) {
+    const maxLapsWithAllStops = lapsPerStint * stopsRemaining;
+    const excessCapacity = maxLapsWithAllStops - lapsRemaining;
+
+    if (excessCapacity >= 0) {
+      earliestPitLap = lap + 1;
+    } else {
+      const minLapsBeforePit = Math.ceil(-excessCapacity);
+      earliestPitLap = lap + Math.max(1, minLapsBeforePit);
+    }
+
+    if (earliestPitLap > pitWindowClose) {
+      earliestPitLap = Math.floor(pitWindowClose);
+    }
+  }
+
+  return {
+    fuelLevel,
+    lastLapUsage,
+    currentLapUsage,
+    projectedLapUsage,
+    avgLaps,
+    avg10Laps,
+    avgAllGreenLaps,
+    minLapUsage,
+    maxLapUsage,
+    maxQualify: qualifyConsumption,
+    lapsWithFuel,
+    lapsRemaining,
+    totalLaps,
+    currentLap: lap,
+    fuelToFinish: fuelNeeded,
+    fuelToAdd,
+    pitWindowOpen,
+    pitWindowClose,
+    canFinish,
+    targetConsumption,
+    confidence,
+    fuelAtFinish,
+    avgLapTime,
+    sessionTimeTotal,
+    stopsRemaining,
+    lapsPerStint,
+    targetScenarios,
+    earliestPitLap,
+    fuelTankCapacity,
+    lastFinishedLap: lapsToUse.length > 0 ? lapsToUse[0].lapNumber : undefined,
+    fuelStatus,
+    lapsRange,
+  };
+};
+
+/** After the checkered flag there is nothing left to plan for. */
+export const finishedRace = (
+  calculation: FuelCalculation
+): FuelCalculation => ({
+  ...calculation,
+  lapsRemaining: 0,
+  fuelToFinish: 0,
+  fuelToAdd: 0,
+  canFinish: true,
+  fuelStatus: 'safe',
+  stopsRemaining: 0,
+  confidence: 'high',
+});

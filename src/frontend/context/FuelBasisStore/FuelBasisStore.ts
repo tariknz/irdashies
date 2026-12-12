@@ -1,0 +1,24 @@
+import { create } from 'zustand';
+import type { FuelBasis } from '@irdashies/types';
+
+interface FuelBasisState {
+  /** Worked out by one Fuel Calculator per window; holds no history of its own. */
+  basis: FuelBasis | null;
+  isRaceFinished: boolean;
+  setBasis: (basis: FuelBasis | null) => void;
+  setRaceFinished: (isRaceFinished: boolean) => void;
+  reset: () => void;
+}
+
+export const useFuelBasisStore = create<FuelBasisState>()((set) => ({
+  basis: null,
+  isRaceFinished: false,
+  setBasis: (basis) => set({ basis }),
+  setRaceFinished: (isRaceFinished) => set({ isRaceFinished }),
+  reset: () => set({ basis: null, isRaceFinished: false }),
+}));
+
+export const useFuelBasis = () => useFuelBasisStore((state) => state.basis);
+
+export const useFuelRaceFinished = () =>
+  useFuelBasisStore((state) => state.isRaceFinished);

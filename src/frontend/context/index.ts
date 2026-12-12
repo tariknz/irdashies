@@ -18,6 +18,7 @@ export {
   selectLapHistorySize,
   useFuelStore,
 } from './FuelStore/FuelStore';
+export * from './FuelBasisStore/FuelBasisStore';
 export * from './LapTimesStore/LapTimesStore';
 export * from './LapTimesStore/LapTimesStoreUpdater';
 export * from './SectorTimingStore/SectorTimingStore';
