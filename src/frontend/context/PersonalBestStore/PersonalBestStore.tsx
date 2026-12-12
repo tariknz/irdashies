@@ -31,10 +31,6 @@ export interface PersonalBestStore {
   ) => void;
 }
 
-/**
- * The best time already sent to disk for each track and car. Every Lap Time
- * Log in a window sees a new best in the same moment; only the first saves it.
- */
 const sentBests = new Map<string, number>();
 
 const generateKey = (trackId: string | number, carName: string): string => {

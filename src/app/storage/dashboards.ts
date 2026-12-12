@@ -505,7 +505,8 @@ export const saveGarageCoverImage = async (
       }
     }
 
-    const imagePath = resolve(assetsPath, `custom-cover.${extension}`);
+    const hash = createHash('sha1').update(buffer).digest('hex').slice(0, 10);
+    const imagePath = resolve(assetsPath, `custom-cover-${hash}.${extension}`);
     logger.info(
       '[GarageCover] Writing to:',
       imagePath,

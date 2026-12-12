@@ -59,6 +59,9 @@ let context: AudioContext | null = null;
 let master: GainNode | null = null;
 let warnedSuspended = false;
 let warnedFailed = false;
+let lastCue: { sound: BrakeCueSound; at: number } | null = null;
+
+const SAME_CUE_WINDOW_MS = 50;
 
 /**
  * The output device the cues should use, and the one the live context is
@@ -175,6 +178,16 @@ export const playBrakeCue = (
   const ctx = ensureContext();
   if (!ctx || !master) return;
 
+  const now = performance.now();
+  if (
+    lastCue &&
+    lastCue.sound === sound &&
+    now - lastCue.at < SAME_CUE_WINDOW_MS
+  ) {
+    return;
+  }
+  lastCue = { sound, at: now };
+
   // Resume without awaiting: awaiting would push the cue past the moment it is
   // meant to mark. If it lands in time the note plays, and if not we have lost
   // one beep rather than delayed every one of them.
@@ -230,6 +243,7 @@ export const __resetBrakeCueAudioForTests = (): void => {
   master = null;
   warnedSuspended = false;
   warnedFailed = false;
+  lastCue = null;
   desiredSinkId = DEFAULT_AUDIO_OUTPUT_DEVICE_ID;
   appliedSinkId = null;
 };

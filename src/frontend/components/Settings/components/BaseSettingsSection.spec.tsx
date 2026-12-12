@@ -2,12 +2,18 @@ import { mockDashboardUpdater } from '../mockDashboardUpdater';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { assert, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DashboardLayout } from '@irdashies/types';
+import type {
+  ActiveSimulator,
+  DashboardLayout,
+  SimWidgetSupportConfig,
+} from '@irdashies/types';
 import { BaseSettingsSection } from './BaseSettingsSection';
 
 const mocks = vi.hoisted(() => ({
   dashboard: undefined as DashboardLayout | undefined,
   update: vi.fn(),
+  simulator: null as ActiveSimulator | null,
+  support: undefined as SimWidgetSupportConfig | undefined,
 }));
 vi.mock('@irdashies/context', async () => {
   const { DEFAULT_SIM_WIDGET_SUPPORT } = await import('@irdashies/types');
@@ -19,8 +25,8 @@ vi.mock('@irdashies/context', async () => {
         mocks.update
       ),
     }),
-    useActiveSimulator: () => null,
-    useSimWidgetSupport: () => DEFAULT_SIM_WIDGET_SUPPORT,
+    useActiveSimulator: () => mocks.simulator,
+    useSimWidgetSupport: () => mocks.support ?? DEFAULT_SIM_WIDGET_SUPPORT,
   };
 });
 vi.mock('react-router-dom', () => ({
@@ -30,6 +36,8 @@ vi.mock('react-router-dom', () => ({
 
 beforeEach(() => {
   mocks.update.mockClear();
+  mocks.simulator = null;
+  mocks.support = undefined;
   mocks.dashboard = {
     widgets: [
       {
@@ -196,6 +204,25 @@ describe('widget instances', () => {
     expect(
       screen.getByRole('button', { name: /^Instance\b/ })
     ).toHaveTextContent('relative');
+  });
+
+  it('greys the switch of an instance the running sim cannot show', () => {
+    mocks.simulator = 'lmu';
+    mocks.support = {
+      message: 'Not available',
+      disabledWidgets: { iracing: [], lmu: ['relative'] },
+    };
+    mocks.dashboard?.widgets.push({
+      id: 'relative-b',
+      type: 'relative',
+      enabled: true,
+      layout,
+    });
+    renderWidget('relative-b', 'Relative');
+
+    expect(
+      screen.getByRole('switch', { name: 'Enable Relative - relative-b' })
+    ).toBeDisabled();
   });
 
   it('has no instance picker for a single-instance widget', () => {

@@ -521,6 +521,23 @@ describe('useLapTraceRecorder', () => {
     expect(mockBridge.getLapTrace).toHaveBeenCalledWith(2, 'car', 'best');
   });
 
+  it('starts or stops saving when the window that saves changes', () => {
+    const clearBest = vi.spyOn(useLapTraceStore.getState(), 'clearBestLap');
+    const { rerender } = renderHook(
+      ({ persist }) => useLapTraceRecorder('best', persist),
+      { initialProps: { persist: false } }
+    );
+    setSession();
+
+    rerender({ persist: true });
+    act(() => clearBestCb?.());
+    expect(clearBest).toHaveBeenLastCalledWith(mockBridge);
+
+    rerender({ persist: false });
+    act(() => clearBestCb?.());
+    expect(clearBest.mock.lastCall?.[0]).not.toBe(mockBridge);
+  });
+
   it('ignores sample frames before the session is known', () => {
     const collect = vi.spyOn(useLapTraceStore.getState(), 'collectPlayerFrame');
     renderHook(() => useLapTraceRecorder('best'));

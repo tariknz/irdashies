@@ -88,8 +88,6 @@ describe('LapTraceUpdater', () => {
   });
 
   it('records without saving where only another instance is shown', () => {
-    // Another window shows the default Lap Trace and saves the laps; this one
-    // needs the recorder to draw its instance but must not save them again.
     const primary = { id: 'laptrace', enabled: true, layout, config: {} };
     const instance = {
       id: 'laptrace-b',

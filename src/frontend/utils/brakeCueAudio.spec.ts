@@ -114,6 +114,21 @@ describe('brakeCueAudio', () => {
     expect(FakeAudioContext.instances).toHaveLength(1);
   });
 
+  it('plays a cue once when two Lap Traces fire it together', () => {
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
+    playBrakeCue('count3', 1);
+    playBrakeCue('count3', 1);
+    playBrakeCue('brake', 1);
+
+    expect(currentContext().oscillators).toHaveLength(2);
+
+    vi.mocked(performance.now).mockReturnValue(2000);
+    playBrakeCue('count3', 1);
+
+    expect(currentContext().oscillators).toHaveLength(3);
+    vi.mocked(performance.now).mockRestore();
+  });
+
   it('plays nothing at zero or invalid volume', () => {
     playBrakeCue('count3', 0);
     playBrakeCue('count3', -1);

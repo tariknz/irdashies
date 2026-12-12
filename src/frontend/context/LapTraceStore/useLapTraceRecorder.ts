@@ -10,26 +10,8 @@ import { useSessionStore } from '../SessionStore/SessionStore';
 import { getChannelSnapshotStore } from '../ChannelStore/ChannelSnapshotStore';
 import { useLapTraceStore } from './LapTraceStore';
 
-/**
- * Feeds the lap trace recorder from telemetry.
- *
- * One channel, `lap-trace.sample`, carries everything the recorder needs from
- * a single telemetry frame — pedals, speed, position and time co-sampled — so
- * each sample goes into the store exactly as the sim measured it. (Pairing
- * pedals from one channel with a position from another would tag every sample
- * with a position up to a delivery interval stale.)
- *
- * Subscribes to the stores directly rather than through hooks (R2.3): this runs
- * at telemetry rate and a hook subscription would re-run as a React dependency
- * on every frame. All mutable state lives in a ref, and the per-frame body does
- * no allocation — it appends to typed arrays and compares a few scalars.
- *
- * Pedal inputs are deliberately not rounded (the no-round list in
- * ARCHITECTURE_RULES §2.3) — this is a recorder, not a render path.
- */
 const readOnlyBridges = new WeakMap<LapTraceBridge, LapTraceBridge>();
 
-/** The lap trace bridge with its disk writes turned into no-ops. */
 const readOnly = (bridge: LapTraceBridge): LapTraceBridge => {
   let wrapped = readOnlyBridges.get(bridge);
   if (!wrapped) {
@@ -49,8 +31,21 @@ const recorderBridge = (persist: boolean) => {
 };
 
 /**
- * `persist` false records and draws all the same but never writes to disk:
- * only one window saves the laps, however many show a Lap Trace.
+ * Feeds the lap trace recorder from telemetry.
+ *
+ * One channel, `lap-trace.sample`, carries everything the recorder needs from
+ * a single telemetry frame — pedals, speed, position and time co-sampled — so
+ * each sample goes into the store exactly as the sim measured it. (Pairing
+ * pedals from one channel with a position from another would tag every sample
+ * with a position up to a delivery interval stale.)
+ *
+ * Subscribes to the stores directly rather than through hooks (R2.3): this runs
+ * at telemetry rate and a hook subscription would re-run as a React dependency
+ * on every frame. All mutable state lives in a ref, and the per-frame body does
+ * no allocation — it appends to typed arrays and compares a few scalars.
+ *
+ * Pedal inputs are deliberately not rounded (the no-round list in
+ * ARCHITECTURE_RULES §2.3) — this is a recorder, not a render path.
  */
 export const useLapTraceRecorder = (
   referenceSource: LapTraceSource,
@@ -71,7 +66,8 @@ export const useLapTraceRecorder = (
   });
 
   useEffect(() => {
-    const bridge = recorderBridge(persistRef.current);
+    const bridge = window.lapTraceBridge;
+    const writer = () => recorderBridge(persistRef.current);
     const { initialize, collectPlayerFrame, setReferenceFromSource, reset } =
       useLapTraceStore.getState();
 
@@ -93,13 +89,13 @@ export const useLapTraceRecorder = (
       bootstrapping = true;
       try {
         await initialize(
-          bridge,
+          writer(),
           trackId,
           trackConfigName,
           carPath,
           trackLengthM
         );
-        await setReferenceFromSource(bridge, sourceRef.current);
+        await setReferenceFromSource(writer(), sourceRef.current);
       } finally {
         bootstrapping = false;
       }
@@ -247,7 +243,7 @@ export const useLapTraceRecorder = (
         s.sessionNum = sessionNum;
       }
 
-      collectPlayerFrame(bridge, sample);
+      collectPlayerFrame(writer(), sample);
     };
 
     const unsubSamples = sampleSelection.subscribe(onSample);
@@ -256,10 +252,10 @@ export const useLapTraceRecorder = (
     // main relays it here so the overlay re-reads from disk without a hide/show.
     const unsubReferenceUpdated = bridge?.onReferenceUpdated?.(() => {
       const { setReferenceFromSource } = useLapTraceStore.getState();
-      void setReferenceFromSource(bridge, sourceRef.current);
+      void setReferenceFromSource(writer(), sourceRef.current);
     });
     const unsubClearBest = bridge?.onClearBestLap?.(() => {
-      void useLapTraceStore.getState().clearBestLap(bridge);
+      void useLapTraceStore.getState().clearBestLap(writer());
     });
 
     return () => {
@@ -285,8 +281,7 @@ export const useLapTraceRecorder = (
   useEffect(() => {
     if (referenceSource !== 'session') return;
     const channelBridge = window.channelBridge;
-    const lapTraceBridge = recorderBridge(persistRef.current);
-    if (!channelBridge || !lapTraceBridge) return;
+    if (!channelBridge || !window.lapTraceBridge) return;
     const selection = getChannelSnapshotStore(
       'lap-trace.session-best',
       channelBridge
@@ -304,7 +299,7 @@ export const useLapTraceRecorder = (
       void useLapTraceStore
         .getState()
         .receiveSessionBest(
-          lapTraceBridge,
+          recorderBridge(persistRef.current),
           best,
           !first && !best?.restored,
           !!best && !best.restored && best.carIdx === playerCarIdx

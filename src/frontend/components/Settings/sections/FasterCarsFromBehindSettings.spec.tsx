@@ -178,3 +178,36 @@ describe('FasterCarsFromBehindSettings display order', () => {
     expect(rowLabels()).toEqual(['Driver Name', 'Rating', 'Distance']);
   });
 });
+
+describe('FasterCarsFromBehindSettings for an instance', () => {
+  it('shows and saves the settings of the instance being edited', () => {
+    mocks.dashboard?.widgets.push({
+      id: 'fastercarsfrombehind-b',
+      type: WIDGET_ID,
+      enabled: true,
+      layout: { x: 0, y: 0, width: 405, height: 120 },
+      config: {
+        ...getWidgetDefaultConfig(WIDGET_ID),
+        showName: false,
+      } as unknown as Record<string, unknown>,
+    });
+    render(<FasterCarsFromBehindSettings widgetId="fastercarsfrombehind-b" />);
+
+    expect(itemSwitch('Driver Name')).toHaveAttribute('aria-checked', 'false');
+
+    fireEvent.click(itemSwitch('Distance'));
+
+    const dashboard = mocks.onDashboardUpdated.mock.calls.at(-1)?.[0] as
+      DashboardLayout | undefined;
+    const config = (id: string) =>
+      dashboard?.widgets.find((widget) => widget.id === id)?.config;
+    expect(config('fastercarsfrombehind-b')).toMatchObject({
+      showName: false,
+      showDistance: false,
+    });
+    expect(config(WIDGET_ID)).toMatchObject({
+      showName: true,
+      showDistance: true,
+    });
+  });
+});

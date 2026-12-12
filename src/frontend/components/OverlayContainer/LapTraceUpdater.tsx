@@ -31,8 +31,6 @@ const RECORDER_OFF: LapTraceSource | null = null;
 export const LapTraceUpdater = ({ browser = false }: { browser?: boolean }) => {
   const widgets = useWidgetsForThisDisplay(browser);
   const { currentDashboard } = useDashboard();
-  // The Lap Trace that saves laps: the default one when it is on, otherwise
-  // the first instance that is. Any other window records without saving.
   const ownerId = useMemo(() => {
     const laptraces = (currentDashboard?.widgets ?? []).filter(
       (w) => w.enabled && (w.type ?? w.id) === 'laptrace'

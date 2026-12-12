@@ -94,9 +94,10 @@ export const BaseSettingsSection = <T,>({
   // The running sim cannot show this widget. The toggle is greyed and the saved
   // setting is left untouched, so it returns as the user left it under a sim
   // that supports it.
+  const savedWidget = currentDashboard?.widgets.find((w) => w.id === widgetId);
   const simDisabledReason = widgetDisabledMessage(
     supportConfig,
-    widgetId,
+    savedWidget?.type ?? widgetId,
     simulator
   );
   // The settings menu already has this widget's switch; skip the duplicate.
@@ -105,7 +106,6 @@ export const BaseSettingsSection = <T,>({
     !simDisabledReason &&
     !!widgetId &&
     menuHasToggle(widgetId, currentDashboard?.widgets.map((w) => w.id) ?? []);
-  const savedWidget = currentDashboard?.widgets.find((w) => w.id === widgetId);
   // The Gantry renders its own layouts whatever their enabled flag says.
   const isGantryOnly = savedWidget?.placement === 'gantry';
   const simIncompatibleLabel = simDisabledReason

@@ -9,7 +9,7 @@ import { DraggableSettingItem } from '../components/DraggableSettingItem';
 import { SettingActionButton } from '../components/SettingActionButton';
 import { SortableList } from '../../SortableList';
 import { useDashboard } from '@irdashies/context';
-import { useFasterCarsSettings } from '../../FasterCarsFromBehind/hooks/useFasterCarsSettings';
+import { fasterCarsConfig } from '../../FasterCarsFromBehind/hooks/useFasterCarsSettings';
 import {
   FASTER_CARS_DISPLAY_ITEMS,
   normalizeFasterCarsDisplayOrder,
@@ -109,12 +109,10 @@ export const FasterCarsFromBehindSettings = ({
   widgetId?: string;
 }) => {
   const { currentDashboard } = useDashboard();
-  const fasterCarsSettings = useFasterCarsSettings();
+  const savedWidget = currentDashboard?.widgets.find((w) => w.id === widgetId);
   const settings: FasterCarsFromBehindWidgetSettings = {
-    enabled:
-      currentDashboard?.widgets.find((w) => w.id === widgetId)?.enabled ??
-      false,
-    config: fasterCarsSettings as FasterCarsFromBehindWidgetSettings['config'],
+    enabled: savedWidget?.enabled ?? false,
+    config: fasterCarsConfig(savedWidget?.config),
   };
 
   const [activeTab, setActiveTab] = useStoredTab('fasterCarsFromBehindTab', [

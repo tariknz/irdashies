@@ -782,6 +782,27 @@ describe('useFuelCalculation with several instances in a window', () => {
     expect(row.calculation?.fuelLevel).toBeCloseTo(row.inputs.fuelLevel);
   });
 
+  it('logs with the settings of the instance that asked for the log', async () => {
+    const quiet = instance(0.3, { enableLogging: false });
+    const logging = instance(2);
+    const { result } = renderHook(() => [
+      useFuelCalculation(quiet.safetyMargin, quiet.settings),
+      useFuelCalculation(logging.safetyMargin, logging.settings),
+    ]);
+
+    await waitFor(() => expect(disk.logData).toHaveBeenCalled());
+
+    const row = disk.logData.mock.calls[0][0] as {
+      calculation: { fuelToFinish: number } | null;
+    };
+    expect(row.calculation?.fuelToFinish).toBeCloseTo(
+      result.current[1]?.fuelToFinish ?? Number.NaN
+    );
+    expect(row.calculation?.fuelToFinish).not.toBeCloseTo(
+      result.current[0]?.fuelToFinish ?? Number.NaN
+    );
+  });
+
   it('never saves when every instance is embedded', async () => {
     const settings = instance(0.3);
     const { result } = renderHook(() => [

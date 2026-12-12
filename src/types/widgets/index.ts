@@ -77,7 +77,6 @@ export const WIDGET_MANIFESTS: readonly WidgetManifest[] = Object.values(
 export const getWidgetManifest = (id: string): WidgetManifest | undefined =>
   WIDGET_MANIFESTS.find((manifest) => manifest.id === id);
 
-/** Whether the settings page can add more instances of this widget type. */
 export const widgetAllowsInstances = (type: string): boolean => {
   const manifest = getWidgetManifest(type);
   return !!manifest && !manifest.singleInstance;

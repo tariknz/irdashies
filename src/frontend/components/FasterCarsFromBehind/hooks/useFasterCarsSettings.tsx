@@ -1,4 +1,7 @@
-import { FasterCarsFromBehindWidgetSettings } from '@irdashies/types';
+import type {
+  DashboardWidget,
+  FasterCarsFromBehindWidgetSettings,
+} from '@irdashies/types';
 import { normalizeFasterCarsDisplayOrder } from '../displayOrder';
 import { useWidgetOfType } from '@irdashies/domain/widgetInstance';
 
@@ -23,11 +26,12 @@ const DEFAULT_CONFIG: FasterCarsFromBehindWidgetSettings['config'] = {
   },
 };
 
-export const useFasterCarsSettings = () => {
-  const widgetInstance = useWidgetOfType('fastercarsfrombehind');
+export const useFasterCarsSettings = () =>
+  fasterCarsConfig(useWidgetOfType('fastercarsfrombehind')?.config);
 
-  const settings = widgetInstance?.config;
-
+export const fasterCarsConfig = (
+  settings: DashboardWidget['config']
+): FasterCarsFromBehindWidgetSettings['config'] => {
   return {
     showOnlyWhenOnTrack:
       (settings?.showOnlyWhenOnTrack as boolean) ??

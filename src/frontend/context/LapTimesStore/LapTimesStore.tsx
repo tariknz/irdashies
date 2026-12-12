@@ -17,10 +17,6 @@ interface LapTimesState {
   applySnapshot: (snapshot: LapTimesSnapshot) => void;
 }
 
-/**
- * Every Standings and Relative in a window passes on the same snapshot; it is
- * copied into the store once.
- */
 let appliedSnapshot: LapTimesSnapshot | null = null;
 
 export const useLapTimesStore = create<LapTimesState>((set) => ({
