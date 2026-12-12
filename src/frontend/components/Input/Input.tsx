@@ -1,23 +1,19 @@
 import { memo } from 'react';
 import { InputContainer } from './InputContainer/InputContainer';
-import { isInputConfig, useInputSettings } from './hooks/useInputSettings';
+import { useInputSettings } from './hooks/useInputSettings';
 import { useGearFlash } from './hooks/useGearFlash';
 import { useInputs } from './hooks/useInputs';
 import { useDrivingState, useSessionVisibility } from '@irdashies/context';
 import { useBlink, useShiftFlashActive } from '@irdashies/domain/shiftLight';
 import type { InputConfig } from '@irdashies/types';
 
-type InputWidgetProps = Partial<InputConfig>;
-
 interface VisibleInputProps {
   settings: InputConfig;
 }
 
-/** Pick the effective config and render the widget only while it is visible. */
-export const Input = (props: InputWidgetProps) => {
-  // Each instance gets its own config as props. Storybook passes none.
-  const dashboardSettings = useInputSettings();
-  const settings = isInputConfig(props) ? props : dashboardSettings;
+/** Render the widget only while it is visible. */
+export const Input = () => {
+  const settings = useInputSettings();
   const { isDriving } = useDrivingState();
   const sessionVisible = useSessionVisibility(settings?.sessionVisibility);
   if (

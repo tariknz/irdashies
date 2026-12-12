@@ -7,6 +7,7 @@ import { WidgetPreview } from './WidgetPreview';
 interface SettingsPreviewLayoutProps {
   widgetId: string;
   children: ReactNode;
+  panelHeader?: ReactNode;
   /** Embedded sections use their page's scrollbar. */
   scroll?: boolean;
 }
@@ -15,6 +16,7 @@ interface SettingsPreviewLayoutProps {
 export const SettingsPreviewLayout = ({
   widgetId,
   children,
+  panelHeader,
   scroll = true,
 }: SettingsPreviewLayoutProps) => {
   const localWidth = useState(420);
@@ -44,7 +46,7 @@ export const SettingsPreviewLayout = ({
       >
         <aside
           aria-label="Widget preview"
-          className={`relative min-h-0 min-w-0 self-start @[59rem]/settings-preview:col-start-2 @[59rem]/settings-preview:row-start-1 ${scroll ? 'max-h-full @[59rem]/settings-preview:h-full' : 'sticky top-0'}`}
+          className={`relative flex min-h-0 min-w-0 flex-col gap-3 self-start @[59rem]/settings-preview:col-start-2 @[59rem]/settings-preview:row-start-1 ${scroll ? 'max-h-full @[59rem]/settings-preview:h-full' : 'sticky top-0'}`}
         >
           <div
             role="separator"
@@ -110,12 +112,15 @@ export const SettingsPreviewLayout = ({
               <DotsSixVerticalIcon size={14} />
             </span>
           </div>
-          <WidgetPreview
-            key={widgetId}
-            widgetId={widgetId}
-            adaptive
-            fillHeight={scroll}
-          />
+          {panelHeader}
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <WidgetPreview
+              key={widgetId}
+              widgetId={widgetId}
+              adaptive
+              fillHeight={scroll}
+            />
+          </div>
         </aside>
         <div
           className={`min-h-0 min-w-0 @[59rem]/settings-preview:col-start-1 @[59rem]/settings-preview:row-start-1 ${scroll ? 'overflow-y-auto pr-1 [scrollbar-gutter:stable]' : ''}`}

@@ -1,11 +1,9 @@
 import { renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import type { StandingsWidgetSettings } from '@irdashies/types';
-import {
-  StandingsSettingsProvider,
-  useStandingsSettings,
-} from './useStandingsSettings';
+import type { DashboardWidget } from '@irdashies/types';
+import { WidgetInstanceProvider } from '../widgetInstance';
+import { useStandingsSettings } from './useStandingsSettings';
 
 const overlayConfig = { background: { opacity: 10 } };
 
@@ -20,22 +18,46 @@ vi.mock('@irdashies/context', () => ({
   }),
 }));
 
+const layout = { x: 0, y: 0, width: 1, height: 1 };
+
+const inside = (widget: DashboardWidget) =>
+  function Wrapper({ children }: { children: ReactNode }) {
+    return (
+      <WidgetInstanceProvider widget={widget}>
+        {children}
+      </WidgetInstanceProvider>
+    );
+  };
+
 describe('useStandingsSettings', () => {
-  it('reads the overlay Standings widget without a provider', () => {
+  it('reads the overlay Standings widget outside a widget', () => {
     const { result } = renderHook(() => useStandingsSettings());
     expect(result.current).toBe(overlayConfig);
   });
 
-  it('reads the provided config below a provider', () => {
-    const config = {
-      background: { opacity: 55 },
-    } as StandingsWidgetSettings['config'];
-    const wrapper = ({ children }: { children: ReactNode }) => (
-      <StandingsSettingsProvider config={config}>
-        {children}
-      </StandingsSettingsProvider>
-    );
-    const { result } = renderHook(() => useStandingsSettings(), { wrapper });
+  it('reads the config of the Standings copy being drawn', () => {
+    const config = { background: { opacity: 55 } };
+    const { result } = renderHook(() => useStandingsSettings(), {
+      wrapper: inside({
+        id: 'standings-x',
+        type: 'standings',
+        enabled: true,
+        layout,
+        config,
+      }),
+    });
     expect(result.current).toBe(config);
+  });
+
+  it('reads the overlay Standings widget inside another widget type', () => {
+    const { result } = renderHook(() => useStandingsSettings(), {
+      wrapper: inside({
+        id: 'relative',
+        enabled: true,
+        layout,
+        config: { background: { opacity: 1 } },
+      }),
+    });
+    expect(result.current).toBe(overlayConfig);
   });
 });

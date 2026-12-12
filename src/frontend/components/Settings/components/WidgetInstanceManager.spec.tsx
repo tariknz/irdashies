@@ -1,0 +1,171 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  getWidgetDefaultConfig,
+  getWidgetManifest,
+  type DashboardLayout,
+} from '@irdashies/types';
+import { readGantryDock } from '../sections/gantryDockEdits';
+import { WidgetInstanceManager } from './WidgetInstanceManager';
+
+const mocks = vi.hoisted(() => ({
+  dashboard: undefined as DashboardLayout | undefined,
+  onDashboardUpdated: vi.fn(),
+  navigate: vi.fn(),
+}));
+
+vi.mock('@irdashies/context', () => ({
+  useDashboard: () => ({
+    currentDashboard: mocks.dashboard,
+    onDashboardUpdated: mocks.onDashboardUpdated,
+  }),
+}));
+
+vi.mock('react-router-dom', () => ({ useNavigate: () => mocks.navigate }));
+
+const layout = { x: 0, y: 0, width: 100, height: 100 };
+
+const saved = () =>
+  mocks.onDashboardUpdated.mock.calls[0][0] as DashboardLayout;
+
+const renderManager = (
+  widgetId: string,
+  widgetType: 'input' | 'fuel' = 'input'
+) =>
+  render(<WidgetInstanceManager widgetType={widgetType} widgetId={widgetId} />);
+
+beforeEach(() => {
+  mocks.onDashboardUpdated.mockClear();
+  mocks.navigate.mockClear();
+  mocks.dashboard = {
+    widgets: [
+      { id: 'input', enabled: true, layout },
+      { id: 'radar', enabled: true, layout },
+      { id: 'input-a', type: 'input', enabled: true, layout },
+    ],
+  };
+});
+
+describe('WidgetInstanceManager', () => {
+  it('lists every instance of the widget type', () => {
+    renderManager('input');
+
+    const options = screen
+      .getAllByRole('option')
+      .map((option) => option.textContent);
+    expect(options).toEqual(['input', 'input-a']);
+  });
+
+  it('opens the instance picked in the list', () => {
+    renderManager('input');
+
+    fireEvent.change(screen.getByLabelText('Instance'), {
+      target: { value: 'input-a' },
+    });
+
+    expect(mocks.navigate).toHaveBeenCalledWith('/settings/input-a');
+  });
+
+  it('adds an instance with the default config and size, then opens it', () => {
+    renderManager('input');
+
+    fireEvent.click(screen.getByRole('button', { name: 'New instance' }));
+
+    const added = saved().widgets[3];
+    const size = getWidgetManifest('input')?.layout;
+    expect(added).toMatchObject({
+      type: 'input',
+      enabled: true,
+      layout: { x: 50, y: 50, width: size?.width, height: size?.height },
+      config: getWidgetDefaultConfig('input'),
+    });
+    expect(added.id).toMatch(/^input-/);
+    expect(mocks.navigate).toHaveBeenCalledWith(`/settings/${added.id}`);
+  });
+
+  it('duplicates the instance being edited, settings included', () => {
+    mocks.dashboard?.widgets.push({
+      id: 'input-b',
+      type: 'input',
+      enabled: false,
+      layout: { x: 10, y: 30, width: 400, height: 120 },
+      scale: 150,
+      placement: 'gantry',
+      config: { trace: { enabled: false, includeAbs: true } },
+    });
+    renderManager('input-b');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate instance' }));
+
+    const copy = saved().widgets[4];
+    expect(copy).toEqual({
+      id: copy.id,
+      type: 'input',
+      enabled: true,
+      layout: { x: 30, y: 50, width: 400, height: 120 },
+      scale: 150,
+      config: { trace: { enabled: false, includeAbs: true } },
+    });
+    expect(copy.id).toMatch(/^input-/);
+    expect(copy.id).not.toBe('input-b');
+    expect(copy.config).not.toBe(mocks.dashboard?.widgets[3].config);
+    expect(mocks.navigate).toHaveBeenCalledWith(`/settings/${copy.id}`);
+  });
+
+  it('cannot delete the default instance', () => {
+    renderManager('input');
+
+    const button = screen.getByRole('button', { name: 'Delete Instance' });
+    fireEvent.click(button);
+
+    expect(button).toBeDisabled();
+    expect(mocks.onDashboardUpdated).not.toHaveBeenCalled();
+  });
+
+  it('deletes an instance and opens the default one', () => {
+    renderManager('input-a');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Instance' }));
+
+    expect(saved().widgets.map((w) => w.id)).toEqual(['input', 'radar']);
+    expect(mocks.navigate).toHaveBeenCalledWith('/settings/input');
+  });
+
+  it('marks a Gantry-only instance and removes its dock panel on delete', () => {
+    mocks.dashboard = {
+      widgets: [
+        {
+          id: 'gantry',
+          enabled: true,
+          layout,
+          config: {
+            dock: {
+              enabled: true,
+              arrangement: 'row',
+              panels: [{ id: 'p1', type: 'fuel', widgetId: 'fuel-g1' }],
+            },
+          },
+        },
+        { id: 'fuel', enabled: true, layout },
+        {
+          id: 'fuel-g1',
+          type: 'fuel',
+          enabled: true,
+          layout,
+          placement: 'gantry',
+        },
+      ],
+    };
+    renderManager('fuel-g1', 'fuel');
+
+    expect(screen.getByText('Gantry')).toBeInTheDocument();
+    expect(
+      screen.getByRole('option', { name: 'fuel-g1 (Gantry)' })
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Instance' }));
+
+    expect(saved().widgets.some((w) => w.id === 'fuel-g1')).toBe(false);
+    expect(readGantryDock(saved()).panels).toEqual([]);
+  });
+});

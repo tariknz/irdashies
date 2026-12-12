@@ -16,6 +16,7 @@ import { ErrorBoundary } from '../ErrorBoundary/ErrorBoundary';
 import { PushToPassUpdater } from './PushToPassUpdater';
 import { PitLapUpdater } from './PitLapUpdater';
 import { WidgetRuntimeProvider } from '../../widgetRuntime';
+import { WidgetInstanceProvider } from '@irdashies/domain/widgetInstance';
 
 export const OverlayContainer = memo(() => {
   const {
@@ -149,7 +150,9 @@ export const OverlayContainer = memo(() => {
                 resetAfterMs={2000}
               >
                 <WidgetRuntimeProvider widgetType={widget.type || widget.id}>
-                  <WidgetComponent {...widget.config} />
+                  <WidgetInstanceProvider widget={widget}>
+                    <WidgetComponent {...widget.config} />
+                  </WidgetInstanceProvider>
                 </WidgetRuntimeProvider>
               </ErrorBoundary>
             ) : null}

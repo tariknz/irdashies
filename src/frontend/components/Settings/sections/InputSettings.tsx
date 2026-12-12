@@ -1,8 +1,6 @@
 import { useStoredTab } from '../hooks/useStoredTab';
 import { useDashboard } from '@irdashies/context';
 import { useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { PlusIcon } from '@phosphor-icons/react';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
 import { SessionVisibility } from '../components/SessionVisibility';
 import { TabButton } from '../components/TabButton';
@@ -49,8 +47,6 @@ const DEFAULT_GEAR_FLASH: NonNullable<
   downColor: '#ef4444',
 };
 
-const generateId = () => Math.random().toString(36).substring(2, 9);
-
 // Configs saved before the layout editor have no tree. Seed one from the
 // enabled flags so the editor shows what the overlay draws today.
 const withLayoutTree = (
@@ -66,12 +62,7 @@ export const InputSettings = ({ widgetId }: { widgetId?: string }) => {
 };
 
 const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
-  const { currentDashboard, onDashboardUpdated } = useDashboard();
-  const navigate = useNavigate();
-
-  const inputWidgets =
-    currentDashboard?.widgets.filter((w) => (w.type || w.id) === WIDGET_TYPE) ??
-    [];
+  const { currentDashboard } = useDashboard();
 
   const savedSettings = currentDashboard?.widgets.find(
     (w) => w.id === widgetId
@@ -90,48 +81,13 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
 
   const [activeTab, setActiveTab] = useStoredTab('inputTab', TABS);
 
-  const handleWidgetChange = (newId: string) => {
-    navigate(`/settings/${newId}`);
-  };
-
-  const handleAddWidget = () => {
-    if (!currentDashboard || !onDashboardUpdated) return;
-    const newId = `${WIDGET_TYPE}-${generateId()}`;
-    onDashboardUpdated({
-      ...currentDashboard,
-      widgets: [
-        ...currentDashboard.widgets,
-        {
-          id: newId,
-          type: WIDGET_TYPE,
-          enabled: true,
-          layout: { x: 50, y: 50, width: 400, height: 120 },
-          config: defaultConfig as unknown as Record<string, unknown>,
-        },
-      ],
-    });
-    handleWidgetChange(newId);
-  };
-
-  const handleDeleteWidget = () => {
-    if (!currentDashboard || !onDashboardUpdated) return;
-    if (widgetId === WIDGET_TYPE) return;
-    onDashboardUpdated({
-      ...currentDashboard,
-      widgets: currentDashboard.widgets.filter((w) => w.id !== widgetId),
-    });
-    handleWidgetChange(WIDGET_TYPE);
-  };
-
   if (!currentDashboard) {
     return <>Loading...</>;
   }
 
-  const isDefaultWidget = widgetId === WIDGET_TYPE;
-
   return (
     <BaseSettingsSection
-      title={isDefaultWidget ? 'Input Traces' : `Input Traces - ${widgetId}`}
+      title="Input Traces"
       description="Configure the input traces display settings for throttle, brake, and clutch."
       settings={settings}
       widgetId={widgetId}
@@ -152,50 +108,6 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
             onChange={handleConfigChange}
           >
             <div className="space-y-4">
-              <div className="bg-slate-800 p-3 rounded flex items-center justify-between border border-slate-700">
-                <div className="flex items-center gap-3">
-                  <span className="text-sm font-bold text-slate-200">
-                    Editing Widget:
-                  </span>
-                  <select
-                    value={widgetId}
-                    onChange={(e) => handleWidgetChange(e.target.value)}
-                    className="settings-field"
-                  >
-                    {inputWidgets.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.id}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={handleDeleteWidget}
-                    disabled={isDefaultWidget}
-                    title={
-                      isDefaultWidget
-                        ? 'Default widget cannot be deleted. Disable it instead.'
-                        : 'Delete this input widget'
-                    }
-                    className={`px-3 py-1 text-xs rounded border transition-colors ${
-                      isDefaultWidget
-                        ? 'bg-slate-800 text-slate-500 border-slate-700 cursor-not-allowed opacity-50'
-                        : 'bg-red-900/50 hover:bg-red-900 text-red-200 border-red-800'
-                    }`}
-                  >
-                    {isDefaultWidget ? 'Default (Locked)' : 'Delete Widget'}
-                  </button>
-                  <button
-                    onClick={handleAddWidget}
-                    className="settings-button-primary"
-                  >
-                    <PlusIcon /> New Input Widget
-                  </button>
-                </div>
-              </div>
-
               <SettingsTabBar>
                 <TabButton
                   id="layout"

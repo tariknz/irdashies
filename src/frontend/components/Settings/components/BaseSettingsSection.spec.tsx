@@ -23,6 +23,8 @@ vi.mock('@irdashies/context', async () => {
     useSimWidgetSupport: () => DEFAULT_SIM_WIDGET_SUPPORT,
   };
 });
+vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
+
 beforeEach(() => {
   mocks.update.mockClear();
   mocks.dashboard = {
@@ -141,5 +143,51 @@ it('composes two edits to the same nested config without a rerender', async () =
   expect(mocks.update.mock.lastCall?.[0].widgets[0].config.background).toEqual({
     opacity: 30,
     color: 'white',
+  });
+});
+
+describe('widget instances', () => {
+  const layout = { x: 0, y: 0, width: 100, height: 100 };
+  const renderWidget = (widgetId: string, title: string) =>
+    render(
+      <BaseSettingsSection
+        title={title}
+        description="Settings"
+        widgetId={widgetId}
+        settings={{ enabled: true, config: {} }}
+      />
+    );
+
+  beforeEach(() => {
+    mocks.dashboard = {
+      widgets: [
+        { id: 'input', enabled: true, layout },
+        { id: 'input-a', type: 'input', enabled: true, layout },
+        { id: 'relative', enabled: true, layout },
+      ],
+    };
+  });
+
+  it('names the edited instance in the title', () => {
+    renderWidget('input-a', 'Input Traces');
+
+    expect(
+      screen.getByRole('heading', { name: 'Input Traces - input-a' })
+    ).toBeInTheDocument();
+  });
+
+  it('keeps the plain title for the default instance', () => {
+    renderWidget('input', 'Input Traces');
+
+    expect(
+      screen.getByRole('heading', { name: 'Input Traces' })
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Instance')).toHaveValue('input');
+  });
+
+  it('shows the instance picker only for widgets that allow instances', () => {
+    renderWidget('relative', 'Relative');
+
+    expect(screen.queryByLabelText('Instance')).not.toBeInTheDocument();
   });
 });
