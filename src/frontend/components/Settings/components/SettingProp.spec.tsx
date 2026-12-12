@@ -114,6 +114,31 @@ describe('SettingProp enum extensions', () => {
     });
   });
 
+  it('leaves hidden options out, and shows the fallback for a hidden saved value', () => {
+    const onChange = vi.fn();
+    render(
+      <SettingProps
+        widget="laptrace"
+        config={{ referenceSource: 'session' }}
+        onChange={onChange}
+      >
+        <LapTraceProp
+          path="referenceSource"
+          hideOptions={['session']}
+          fallbackValue="best"
+        />
+      </SettingProps>
+    );
+    const select = screen.getByRole('combobox');
+    expect(select).toHaveValue('best');
+    expect(
+      screen.queryByRole('option', { name: 'Session best, same car (LMU)' })
+    ).toBeNull();
+    expect(screen.getAllByRole('option')).toHaveLength(3);
+    fireEvent.change(select, { target: { value: 'garage61' } });
+    expect(onChange).toHaveBeenLastCalledWith({ referenceSource: 'garage61' });
+  });
+
   it('compact variant renders the inline sub-setting markup', () => {
     const onChange = renderStandings(config, true);
     expect(

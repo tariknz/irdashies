@@ -12,6 +12,7 @@ import {
 } from '@irdashies/context';
 import {
   channelRegistry,
+  type ActiveSimulator,
   type IrSdkBridge,
   type LapTraceConfig,
   type Session,
@@ -23,6 +24,7 @@ import type {
   WidgetPreviewRequest,
 } from './types/widgetPreview';
 import { createPreviewFrameBridge } from '@irdashies/domain/widgetPreview/frameBridge';
+import { effectiveReferenceSource } from '@irdashies/domain/lapTrace/effectiveReferenceSource';
 import { createPreviewDashboardBridge } from '@irdashies/domain/widgetPreview/dashboardBridge';
 import { createPreviewStorage } from '@irdashies/domain/widgetPreview/previewStorage';
 import {
@@ -109,8 +111,16 @@ const readAsset = (kind: 'garageCover' | 'playerIcon', filename: string) =>
     send({ type: 'preview:asset', kind, filename, requestId });
   });
 
-const LapTraceRecorder = ({ config }: { config: LapTraceConfig }) => {
-  useLapTraceRecorder(config.referenceSource ?? 'best');
+const LapTraceRecorder = ({
+  config,
+  simulator,
+}: {
+  config: LapTraceConfig;
+  simulator: ActiveSimulator | null;
+}) => {
+  useLapTraceRecorder(
+    effectiveReferenceSource(config.referenceSource ?? 'best', simulator)
+  );
   return null;
 };
 
@@ -140,6 +150,7 @@ function renderPreview(config: WidgetPreviewConfig, session?: Session) {
             {type === 'laptrace' && (
               <LapTraceRecorder
                 config={widget.config as unknown as LapTraceConfig}
+                simulator={config.simulator ?? null}
               />
             )}
             <WidgetScale scale={widget.scale}>

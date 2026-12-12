@@ -23,6 +23,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import logger from '../logger';
 import { migrateLegacyStreamChat } from './streamChatMigration';
 import { migrateLapTraceLayout } from './lapTraceLayoutMigration';
+import { migrateFasterCarsDisplayOrder } from './fasterCarsDisplayOrderMigration';
 
 const DASHBOARDS_KEY = 'dashboards';
 const PROFILES_KEY = 'profiles';
@@ -257,7 +258,9 @@ export const withDashboardDefaults = (
       const saved =
         type === 'laptrace'
           ? migrateLapTraceLayout(widget.config)
-          : widget.config;
+          : type === 'fastercarsfrombehind'
+            ? migrateFasterCarsDisplayOrder(widget.config)
+            : widget.config;
       const merged = deepMergeConfig(defaults, saved) as Record<
         string,
         unknown

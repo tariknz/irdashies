@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { ipcRenderer } from 'electron';
 import type {
   LogBridge,
   LogLevel,
@@ -15,9 +15,9 @@ export function exposeInMainWorld() {
       ipcRenderer.send('log', level, ...args),
   };
 
-  contextBridge.exposeInMainWorld('logBridge', logBridge);
+  defineBridge<LogBridge>('logBridge', logBridge);
 
-  contextBridge.exposeInMainWorld('globalKey', {
+  defineBridge<NonNullable<Window['globalKey']>>('globalKey', {
     onToggle: (cb: (hide: boolean) => void) => {
       const listener = (_: Electron.IpcRendererEvent, hide: boolean) =>
         cb(hide);

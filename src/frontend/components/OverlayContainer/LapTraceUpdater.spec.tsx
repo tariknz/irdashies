@@ -4,12 +4,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const profile = vi.hoisted(() => ({ widgets: [] as unknown[] }));
 
 vi.mock('@irdashies/context', () => ({
+  useActiveSimulator: vi.fn(() => null),
   useDashboard: () => ({ currentDashboard: { widgets: profile.widgets } }),
   useLapTraceRecorder: vi.fn(),
   useWidgetsForThisDisplay: vi.fn(() => []),
 }));
 
 import {
+  useActiveSimulator,
   useLapTraceRecorder,
   useWidgetsForThisDisplay,
 } from '@irdashies/context';
@@ -127,5 +129,47 @@ describe('LapTraceUpdater', () => {
     const { container } = render(<LapTraceUpdater />);
 
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe('LapTraceUpdater reference source per sim', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mockWidgets([
+      {
+        id: 'laptrace',
+        enabled: true,
+        layout,
+        config: { referenceSource: 'session' },
+      },
+    ]);
+  });
+
+  it('records against the personal best under iRacing when the session best is chosen', () => {
+    vi.mocked(useActiveSimulator).mockReturnValue('iracing');
+
+    render(<LapTraceUpdater />);
+
+    expect(useLapTraceRecorder).toHaveBeenLastCalledWith('best', true);
+  });
+
+  it('keeps the session best under LMU, and before a sim is detected', () => {
+    vi.mocked(useActiveSimulator).mockReturnValue(null);
+    const { rerender } = render(<LapTraceUpdater />);
+    expect(useLapTraceRecorder).toHaveBeenLastCalledWith('session', true);
+
+    vi.mocked(useActiveSimulator).mockReturnValue('lmu');
+    rerender(<LapTraceUpdater />);
+    expect(useLapTraceRecorder).toHaveBeenLastCalledWith('session', true);
+  });
+
+  it('returns to the session best when the sim changes from iRacing to LMU', () => {
+    vi.mocked(useActiveSimulator).mockReturnValue('iracing');
+    const { rerender } = render(<LapTraceUpdater />);
+    expect(useLapTraceRecorder).toHaveBeenLastCalledWith('best', true);
+
+    vi.mocked(useActiveSimulator).mockReturnValue('lmu');
+    rerender(<LapTraceUpdater />);
+    expect(useLapTraceRecorder).toHaveBeenLastCalledWith('session', true);
   });
 });

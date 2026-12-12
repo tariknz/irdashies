@@ -63,6 +63,7 @@ export default defineWidgetManifest({
     brakeCueMinPeak: 0.05,
     sound: DEFAULT_LAP_TRACE_SOUND,
     brakeCueLastBar: 'top',
+    brakeCueForceLine: false,
     // Configs saved before the layout editor get theirs from the
     // dashboard-load migration, built from their old settings, before this
     // default is merged in.
@@ -217,6 +218,12 @@ export default defineWidgetManifest({
         { value: 'top', label: 'Top' },
         { value: 'bottom', label: 'Bottom' },
       ],
+    },
+    brakeCueForceLine: {
+      type: 'boolean',
+      label: 'Force Horizontal Line',
+      description:
+        'Show the countdown as one horizontal line wherever it sits in the layout, for example when it is the only element.',
     },
     brakeCueAudio: {
       type: 'boolean',

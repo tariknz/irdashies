@@ -1,19 +1,32 @@
 import type { IrSdkSourceBridge, Session, Telemetry } from '@irdashies/types';
+import type { WidgetPreviewDemo } from '../../types/widgetPreview';
 import { ChannelBus, type RendererTarget } from './channelBus';
 import { generateMockData } from '../demo/generateMockData';
+import { createDemoTimeline } from '../demo/demoScenario';
 import { createDefaultProcessorHost } from '../processors/processorRegistry';
 import { IncidentProcessor } from '../processors/IncidentProcessor';
 import { PitStopProcessor } from '../processors/PitStopProcessor';
 import type { ProcessorMetrics } from '../processors/ProcessorHost';
 
+type PreviewSource = Pick<IrSdkSourceBridge, 'onSessionData' | 'onTelemetry'>;
+
+export interface WidgetPreviewRuntimeOptions {
+  /** Which demo to run when no source is given. */
+  demo?: WidgetPreviewDemo;
+  /** The frames to run on, in place of the demo. */
+  source?: PreviewSource;
+}
+
 export function createWidgetPreviewRuntime(
   target: RendererTarget,
   metrics: ProcessorMetrics,
   logError: (message: string, error: unknown) => void,
-  source: Pick<
-    IrSdkSourceBridge,
-    'onSessionData' | 'onTelemetry'
-  > = generateMockData()
+  {
+    demo = 'full',
+    source = generateMockData(undefined, {
+      timeline: createDemoTimeline({ steadyPlayer: demo === 'steadyPlayer' }),
+    }),
+  }: WidgetPreviewRuntimeOptions = {}
 ) {
   const bus = new ChannelBus();
   const host = createDefaultProcessorHost({

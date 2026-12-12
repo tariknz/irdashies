@@ -1,10 +1,12 @@
 import { useMemo } from 'react';
 import type { LapTraceConfig, LapTraceSource } from '@irdashies/types';
 import {
+  useActiveSimulator,
   useDashboard,
   useLapTraceRecorder,
   useWidgetsForThisDisplay,
 } from '@irdashies/context';
+import { effectiveReferenceSource } from '@irdashies/domain/lapTrace/effectiveReferenceSource';
 
 /**
  * Runs the lap-trace recorder for this window. Renders nothing.
@@ -25,11 +27,15 @@ import {
  * from or written to disk in that mode — a reference appears once a clean lap
  * has been driven in the browser view itself, and the imported sources stay
  * out of reach (see setReferenceFromSource).
+ *
+ * The source is the one the running sim can supply: a session best chosen
+ * for LMU falls back to the personal best under iRacing.
  */
 const RECORDER_OFF: LapTraceSource | null = null;
 
 export const LapTraceUpdater = ({ browser = false }: { browser?: boolean }) => {
   const widgets = useWidgetsForThisDisplay(browser);
+  const simulator = useActiveSimulator();
   const { currentDashboard } = useDashboard();
   const ownerId = useMemo(() => {
     const laptraces = (currentDashboard?.widgets ?? []).filter(
@@ -47,10 +53,13 @@ export const LapTraceUpdater = ({ browser = false }: { browser?: boolean }) => {
     if (!widget) return { referenceSource: RECORDER_OFF, persist: false };
     const config = widget.config as LapTraceConfig | undefined;
     return {
-      referenceSource: config?.referenceSource ?? 'best',
+      referenceSource: effectiveReferenceSource(
+        config?.referenceSource ?? 'best',
+        simulator
+      ),
       persist: ownerId === undefined || widget.id === ownerId,
     };
-  }, [widgets, ownerId]);
+  }, [widgets, ownerId, simulator]);
 
   return referenceSource ? (
     <Recorder referenceSource={referenceSource} persist={persist} />

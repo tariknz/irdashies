@@ -73,6 +73,10 @@ interface SettingPropProps<P extends string = string> {
    * toggles and enums. Numbers have no compact control and keep their row.
    */
   variant?: 'row' | 'compact';
+  /** Enum options to leave out of the control, e.g. one the running sim lacks. */
+  hideOptions?: readonly (string | number)[];
+  /** What an enum control shows while the saved value is a hidden option. */
+  fallbackValue?: string | number;
 }
 
 /**
@@ -94,6 +98,8 @@ const SettingPropRow = ({
   widget,
   path,
   variant = 'row',
+  hideOptions,
+  fallbackValue,
 }: SettingPropProps & { widget: string }) => {
   const ctx = useContext(SettingPropsContext);
   const spec = ctx?.widget === widget ? ctx.specs[path] : undefined;
@@ -108,7 +114,15 @@ const SettingPropRow = ({
     return null;
   }
 
-  const value = getPath(ctx.config, path) ?? getPath(ctx.defaults, path);
+  const saved = getPath(ctx.config, path) ?? getPath(ctx.defaults, path);
+  const hidden = (option: unknown) =>
+    !!hideOptions?.some((value) => value === option);
+  const value =
+    fallbackValue !== undefined && hidden(saved) ? fallbackValue : saved;
+  const options =
+    spec.type === 'enum'
+      ? spec.options.filter((option) => !hidden(option.value))
+      : [];
   // handleConfigChange only merges top-level keys, so send the whole
   // top-level branch with this one leaf changed.
   const change = (next: unknown) => {
@@ -129,11 +143,11 @@ const SettingPropRow = ({
         ) : (
           <select
             value={String(value)}
-            onChange={(e) => change(fromString(spec.options, e.target.value))}
+            onChange={(e) => change(fromString(options, e.target.value))}
             aria-label={spec.label}
             className="settings-field"
           >
-            {spec.options.map((o) => (
+            {options.map((o) => (
               <option key={o.value} value={String(o.value)}>
                 {o.label}
               </option>
@@ -179,11 +193,11 @@ const SettingPropRow = ({
             title={spec.label}
             description={spec.description}
             value={String(value)}
-            options={spec.options.map((o) => ({
+            options={options.map((o) => ({
               value: String(o.value),
               label: o.label,
             }))}
-            onChange={(v) => change(fromString(spec.options, v))}
+            onChange={(v) => change(fromString(options, v))}
           />
         );
       }
@@ -192,7 +206,7 @@ const SettingPropRow = ({
           title={spec.label}
           description={spec.description}
           value={value as string}
-          options={spec.options.map(({ value, label }) => ({
+          options={options.map(({ value, label }) => ({
             value: value as string,
             label,
           }))}

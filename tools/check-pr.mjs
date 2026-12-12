@@ -1,0 +1,131 @@
+import { conventionalTitle } from './conventional-title.mjs';
+import { readFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+
+function structure(body) {
+  return body
+    .replace(/\r/g, '')
+    .split('\n')
+    .filter((line) => /^(?:#{2,3} |<!--|- \[[ xX]\] )/.test(line))
+    .map((line) => line.replace(/^- \[[xX]\] /, '- [ ] '));
+}
+
+function skipLeadingComments(section = '') {
+  let text = section.trimStart();
+  while (text.startsWith('<!--')) {
+    const end = text.indexOf('-->', 4);
+    if (end === -1) return '';
+    text = text.slice(end + 3).trimStart();
+  }
+  return text;
+}
+
+function hasPerformanceEvidence(body) {
+  const section = body
+    .split(/^## Performance\s*$/m)[1]
+    ?.split(/^## Screenshots\s*$/m)[0];
+  const evidence = skipLeadingComments(section).split('<!--', 1)[0];
+  if (/^No hot path change\./i.test(evidence))
+    return /^No hot path change\.\s+\S/i.test(evidence);
+  if (/https:\/\/\S+/.test(evidence)) return true;
+  const measurements = evidence.match(/\b\d+(?:\.\d+)?/g) ?? [];
+  if (measurements.length < 10) return false;
+  return [
+    /\bbase(?:line)?\b/i,
+    /\bcandidate\b/i,
+    /\bCPU\b/i,
+    /\bmemory\b/i,
+    /\bp99\b/i,
+    /\bframes?\b/i,
+    /Hz\b/i,
+  ].every((pattern) => pattern.test(evidence));
+}
+
+function hasScreenshot(section) {
+  const firstLine = section.split(/\r?\n/, 1)[0];
+  const source =
+    /^!\[[^\]]*\]\((https:\/\/[^ )]+)\)/.exec(firstLine)?.[1] ??
+    /^<img\b[^>]*?\ssrc=["'](https:\/\/[^"']+)["'][^>]*>/i.exec(firstLine)?.[1];
+  return /^https:\/\/(?:github\.com\/user-attachments\/assets\/[\w-]+|user-images\.githubusercontent\.com\/[\w./-]+)$/.test(
+    source ?? ''
+  );
+}
+
+function hasScreenshotEvidence(body) {
+  const sections =
+    /^### Before[ \t]*\r?$([\s\S]*?)^### After[ \t]*\r?$([\s\S]*?)^## Type of Change[ \t]*\r?$/m.exec(
+      body
+    );
+  if (!sections) return false;
+  const before = skipLeadingComments(sections[1]);
+  const after = skipLeadingComments(sections[2]);
+  const reason = /^No visual change\.\s+([\s\S]*)$/i.exec(after)?.[1];
+  if (!before && skipLeadingComments(reason)) return true;
+  return (
+    (hasScreenshot(before) || /^New UI\.\s*$/i.test(before)) &&
+    hasScreenshot(after)
+  );
+}
+
+export function checkPullRequest(
+  title,
+  body,
+  template,
+  { draft = false } = {}
+) {
+  const errors = [];
+  if (!conventionalTitle.test(title))
+    errors.push('Use a conventional PR title.');
+  const expected = structure(template);
+  const actual = structure(body).filter((line) => expected.includes(line));
+  if (JSON.stringify(actual) !== JSON.stringify(expected))
+    errors.push(
+      'Preserve the headings, guidance and checklist from the PR template.'
+    );
+  const description = body
+    .split(/^## Description\s*$/m)[1]
+    ?.split(/^## Performance\s*$/m)[0];
+  if (!skipLeadingComments(description)) {
+    errors.push('Describe the change in the Description section.');
+  }
+  if (!draft && !hasPerformanceEvidence(body))
+    errors.push(
+      'Link the benchmark report or compare base and candidate CPU, memory growth, telemetry p99, frames over 50 ms and delivery Hz. Otherwise explain why after "No hot path change."'
+    );
+  if (!draft && !hasScreenshotEvidence(body))
+    errors.push(
+      'Attach GitHub screenshots under Before and After. For new UI, enter "New UI." under Before. For nonvisual changes, leave Before empty and give the reason after "No visual change." under After.'
+    );
+  const typeSection =
+    /^## Type of Change[ \t]*\r?$([\s\S]*?)^## Checklist[ \t]*\r?$/m;
+  const typeLabels = (markdown, pattern) =>
+    Array.from(
+      (markdown.match(typeSection)?.[1] ?? '').matchAll(pattern),
+      (match) => match[1]
+    );
+  const allowedTypes = typeLabels(template, /^- \[ \] (.+)$/gm);
+  const checkedTypes = typeLabels(body, /^- \[[xX]\] (.+)$/gm);
+  if (!checkedTypes.some((label) => allowedTypes.includes(label)))
+    errors.push('Select the applicable type of change.');
+  return errors;
+}
+
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  const { pull_request: pr } = JSON.parse(
+    await readFile(process.env.GITHUB_EVENT_PATH, 'utf8')
+  );
+  const template = await readFile(
+    new URL('../.github/pull_request_template.md', import.meta.url),
+    'utf8'
+  );
+  const errors = checkPullRequest(pr.title, pr.body ?? '', template, {
+    draft: pr.draft,
+  });
+  if (errors.length) {
+    process.stderr.write(errors.join('\n') + '\n');
+    process.exitCode = 1;
+  }
+}

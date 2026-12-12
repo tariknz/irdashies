@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { Fragment, memo, type ReactNode } from 'react';
 import {
   useWeekendInfoNumCarClasses,
   useGeneralSettings,
@@ -44,21 +44,27 @@ export interface FasterCarsFromBehindProps {
 const CARD_DENSITY = {
   off: {
     spacing: 'gap-1',
-    row: 'h-[33px] gap-2.5 pr-2.5 text-base',
+    row: 'h-[33px] gap-2.5 text-base',
+    padStart: 'pl-2.5',
+    padEnd: 'pr-2.5',
     classBlock: 'w-[38px] gap-px leading-3',
     countdown: 'text-[19px]',
     bar: 'h-[3px]',
   },
   compact: {
     spacing: 'gap-[3px]',
-    row: 'h-7 gap-2 pr-2 text-md',
+    row: 'h-7 gap-2 text-md',
+    padStart: 'pl-2',
+    padEnd: 'pr-2',
     classBlock: 'w-9 gap-0 leading-3',
     countdown: 'text-[17px]',
     bar: 'h-0.5',
   },
   ultra: {
     spacing: 'gap-0.5',
-    row: 'h-6 gap-1.5 pr-1.5 text-sm',
+    row: 'h-6 gap-1.5 text-sm',
+    padStart: 'pl-1.5',
+    padEnd: 'pr-1.5',
     classBlock: 'w-[34px] gap-0 leading-[11px]',
     countdown: 'text-base',
     bar: 'h-0.5',
@@ -151,14 +157,46 @@ export const FasterCarsFromBehindDisplay = memo(
       classPosition > 0
         ? classPosition
         : undefined;
-    const classDescription = `${classLabel === '—' ? 'Class unavailable' : classLabel}, ${position === undefined ? 'class position unavailable' : `class position ${position}`}`;
+    const fullRowBar = settings?.progressBarPosition === 'fullRow';
+    const barFill = (
+      <div
+        className={`h-full w-full origin-left transition-[transform,background-color] duration-200 ease-linear motion-reduce:transition-none ${
+          fullRowBar
+            ? urgent
+              ? 'bg-red-300/30'
+              : 'bg-[#edbf68]/25'
+            : urgent
+              ? 'bg-red-300'
+              : 'bg-[#edbf68]'
+        }`}
+        style={{ transform: `scaleX(${proximity / 100})` }}
+      />
+    );
+    const classText = classLabel === '—' ? 'Class unavailable' : classLabel;
+    const positionText =
+      position === undefined
+        ? 'class position unavailable'
+        : `class position ${position}`;
+    const classDescription = settings?.showClassPosition
+      ? `${classText}, ${positionText}`
+      : classText;
 
     name = settings?.removeNumbersFromName ? name.replace(/\d/g, '') : name;
 
     const order = normalizeFasterCarsDisplayOrder(settings?.displayOrder);
-    const distanceIndex = settings?.showDistance
-      ? order.indexOf('distance')
-      : -1;
+    const shownColumns: Record<FasterCarsDisplayItem, boolean> = {
+      class: !!settings?.showClass,
+      driverName: true,
+      badge: true,
+      distance: !!settings?.showDistance,
+      position: !!settings?.showPosition,
+    };
+    const shown = order.filter((item) => shownColumns[item]);
+    const visible = shown.filter(
+      (item) =>
+        (item !== 'driverName' || settings?.showName) &&
+        (item !== 'badge' || settings?.showBadge)
+    );
 
     const nameItem = settings?.showName && (
       <div
@@ -185,6 +223,7 @@ export const FasterCarsFromBehindDisplay = memo(
 
     const distanceItem = (
       <span
+        key="distance"
         aria-label={
           validDistance
             ? `${Math.abs(distance).toFixed(1)} seconds behind`
@@ -194,6 +233,44 @@ export const FasterCarsFromBehindDisplay = memo(
       >
         {validDistance ? `−${Math.abs(distance).toFixed(1)}` : '—'}
         <span className="ml-1 text-[11px] font-normal text-[#a5afbd]">s</span>
+      </span>
+    );
+
+    const classItem = (
+      <span
+        key="class"
+        role="group"
+        aria-label={classDescription}
+        title={classDescription}
+        className={`relative isolate flex shrink-0 self-stretch flex-col items-center justify-center overflow-hidden text-[11px] font-semibold ${density.classBlock}`}
+        style={{ color: classStyle.canvasFill }}
+      >
+        <span
+          aria-hidden="true"
+          className={`absolute inset-0 -z-10 opacity-15 ${classStyle.classHeader}`}
+        />
+        <span className="block max-w-full px-0.5 font-mono">
+          {formatClassLabel(className)}
+        </span>
+        {settings?.showClassPosition && (
+          <span className="max-w-full truncate px-1 text-[#edf0f4] tabular-nums">
+            {position === undefined ? '—' : `P${position}`}
+          </span>
+        )}
+      </span>
+    );
+
+    const positionItem = (
+      <span
+        key="position"
+        aria-label={
+          position === undefined
+            ? 'Class position unavailable'
+            : `Class position ${position}`
+        }
+        className="min-w-[3ch] shrink-0 text-right font-semibold tabular-nums"
+      >
+        {position === undefined ? '—' : `P${position}`}
       </span>
     );
 
@@ -212,47 +289,54 @@ export const FasterCarsFromBehindDisplay = memo(
         badgeItem
       ) : null;
 
+    const columns: Partial<Record<FasterCarsDisplayItem, ReactNode>> = {
+      class: classItem,
+      distance: distanceItem,
+      position: positionItem,
+    };
+    const segments: ReactNode[] = [];
+    let run: FasterCarsDisplayItem[] = [];
+    const flushRun = (trailing = false) => {
+      const rendersNothing = !run.some((item) => visible.includes(item));
+      if (run.length > 0 && !(trailing && rendersNothing)) {
+        segments.push(
+          <Fragment key={`labels-${segments.length}`}>{labels(run)}</Fragment>
+        );
+      }
+      run = [];
+    };
+    for (const item of shown) {
+      const column = columns[item];
+      if (column === undefined) {
+        run.push(item);
+      } else {
+        flushRun();
+        segments.push(column);
+      }
+    }
+    flushRun(true);
+
     return (
       <div
         role="listitem"
-        className={`w-full min-w-0 overflow-hidden rounded-sm text-[#edf0f4] ${isClosest ? 'bg-settings-control' : 'bg-[#1b222b]'}`}
+        className={`relative isolate w-full min-w-0 overflow-hidden rounded-sm text-[#edf0f4] ${isClosest ? 'bg-settings-control' : 'bg-[#1b222b]'}`}
       >
-        <div className={`flex min-w-0 items-center ${density.row}`}>
-          <span
-            role="group"
-            aria-label={classDescription}
-            title={classDescription}
-            className={`relative isolate flex shrink-0 self-stretch flex-col items-center justify-center overflow-hidden text-[11px] font-semibold ${density.classBlock}`}
-            style={{ color: classStyle.canvasFill }}
-          >
-            <span
-              aria-hidden="true"
-              className={`absolute inset-0 -z-10 opacity-15 ${classStyle.classHeader}`}
-            />
-            <span className="block max-w-full px-0.5 font-mono">
-              {formatClassLabel(className)}
-            </span>
-            <span className="max-w-full truncate px-1 text-[#edf0f4] tabular-nums">
-              {position === undefined ? '—' : `P${position}`}
-            </span>
-          </span>
-          {distanceIndex < 0 ? (
-            labels(order)
-          ) : (
-            <>
-              {labels(order.slice(0, distanceIndex))}
-              {distanceItem}
-              {labels(order.slice(distanceIndex + 1))}
-            </>
-          )}
+        {fullRowBar && (
+          <div aria-hidden="true" className="absolute inset-0 -z-10">
+            {barFill}
+          </div>
+        )}
+        <div
+          className={`flex min-w-0 items-center ${density.row} ${visible[0] === 'class' ? '' : density.padStart} ${visible.at(-1) === 'class' ? '' : density.padEnd}`}
+        >
+          {segments}
         </div>
 
-        <div aria-hidden="true" className={`bg-[#3a414b] ${density.bar}`}>
-          <div
-            className={`h-full w-full origin-left transition-[transform,background-color] duration-200 ease-linear motion-reduce:transition-none ${urgent ? 'bg-red-300' : 'bg-[#edbf68]'}`}
-            style={{ transform: `scaleX(${proximity / 100})` }}
-          />
-        </div>
+        {!fullRowBar && (
+          <div aria-hidden="true" className={`bg-[#3a414b] ${density.bar}`}>
+            {barFill}
+          </div>
+        )}
       </div>
     );
   }
