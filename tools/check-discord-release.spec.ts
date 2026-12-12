@@ -32,23 +32,37 @@ describe('Discord release announcement', () => {
     '## New\r\n- Improved overlays\r\n## Credits\r\n\r\n- @tariknz',
     'Thanks to Mika and\n@tariknz.',
     'Thanks to Mika and\n**@tariknz**',
+    'Thanks to\n**Mika**\n**@tariknz**',
     '**Contributors**\n\n**Tarik**',
     '## Credits\n**Mika**\n\n- @tariknz',
+    '**Contributors**\n- Ren\n**Mika Chan**\n- @tariknz',
+    '**Contributors**\n**@Mika**\n**@tariknz**',
   ])('rejects self-credit in %s', (credits) => {
     expect(check(credits + '\n\n' + url)).toContain(
       'Omit the maintainer from contributor credits.'
     );
   });
-  it.each(['**Fixes**', '**Performance:**', '## Other changes'])(
-    'ends the credits at %s without a blank line',
-    (heading) => {
-      expect(
-        check(
-          `**Contributors**\n- Mika\n${heading}\nReported by tarik.\n\n${url}`
-        )
-      ).toEqual([]);
-    }
-  );
+  it.each([
+    '**Fixes**',
+    '**Performance:**',
+    '## Other changes',
+    '**Other changes**',
+    '**Improvements**',
+  ])('ends the credits at %s', (heading) => {
+    expect(
+      check(
+        `**Contributors**\n- Mika\n${heading}\nReported by tarik.\n\n${url}`
+      )
+    ).toEqual([]);
+  });
+  it('ends a contributor list at a bold heading after a blank line', () => {
+    expect(
+      check(
+        '**Contributors**\n- Mika\n\n**Other changes**\nReported by tarik.\n\n' +
+          url
+      )
+    ).toEqual([]);
+  });
   it('checks the Discord limit and final release link', () => {
     expect(
       check(

@@ -10,24 +10,33 @@ export function checkDiscordRelease(text: string, tag: string): string[] {
     errors.push('End the post with the release URL for ' + tag + '.');
 
   const lines = text.replace(/https?:\/\/\S+/g, '').split(/\r?\n/);
-  let inCredits = false;
+  let credits: 'section' | 'namesOnly' | undefined;
   let paragraphHasCredit = false;
   let paragraphHasMaintainer = false;
   for (const rawLine of lines) {
     const line = rawLine.trim();
+    const hasMaintainer = /\b(?:tarik|tariknz)\b/i.test(line);
     const title = line.replace(/^#{1,6}\s+/, '');
     const headingText = title.replace(/^\*\*([^*]+)\*\*:?$/, '$1');
     const creditHeading =
       /^(?:contributors?|credits|thanks|acknowledg(?:e)?ments):?$/i.test(
         headingText
       );
-    const heading =
-      creditHeading ||
-      title !== line ||
-      (headingText !== title &&
-        /^(?:new|fixes|performance|tracks|logos):?$/i.test(headingText));
-    if (heading) inCredits = creditHeading;
-    if (!line || heading) {
+    const markdownHeading = title !== line;
+    const boldLabel =
+      headingText !== title && !hasMaintainer && !headingText.includes('@');
+    if (creditHeading || markdownHeading) {
+      credits = creditHeading ? 'section' : undefined;
+    } else if (boldLabel && (credits || paragraphHasCredit)) {
+      credits = 'namesOnly';
+    } else if (
+      credits === 'namesOnly' &&
+      line &&
+      !/^(?:[-*+]\s+)?\S+$/.test(line)
+    ) {
+      credits = undefined;
+    }
+    if (!line || creditHeading || markdownHeading || boldLabel) {
       paragraphHasCredit = false;
       paragraphHasMaintainer = false;
     }
@@ -35,8 +44,8 @@ export function checkDiscordRelease(text: string, tag: string): string[] {
       /\b(thank(?:s| you)?|welcom(?:e|ing)|credit(?:s|ed)?|contributors?|shout.?out)\b/i.test(
         line
       );
-    paragraphHasMaintainer ||= /\b(?:tarik|tariknz)\b/i.test(line);
-    if ((inCredits || paragraphHasCredit) && paragraphHasMaintainer) {
+    paragraphHasMaintainer ||= hasMaintainer;
+    if ((credits || paragraphHasCredit) && paragraphHasMaintainer) {
       errors.push('Omit the maintainer from contributor credits.');
       break;
     }
