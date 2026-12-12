@@ -72,17 +72,23 @@ the recording with `git lfs pull --include="test-data/telemetry/ai-race-10min.ir
 Explain any changed field or hash before updating the expected output. Inspect
 the regenerated diff and run validation again.
 
-For SDK polling, per-frame processing, IPC delivery, channel subscriptions or
-frequent rendering changes, include a base and candidate comparison in the PR.
-Instrument new high-frequency work with the existing performance metrics.
-Justify new per-frame allocations with measurements. Profile new widgets on a
-full grid and report render counts for the affected rows or cells.
+Routine PRs can leave Performance blank. For changes to SDK polling, per-frame
+processing, IPC delivery, channel subscriptions or frequent rendering, explain
+the expected impact and how you limit the cost. Cover new allocations, update
+rates or subscription churn where relevant. Instrument new high-frequency work
+with the existing performance metrics.
 
-Use the [branch comparison](../tools/perf/README.md#compare-two-branches) on the
-same machine with the same tape, playback speed, full-grid profile, build target
-and analysis window. Report app CPU, private memory growth, telemetry processing
-p99, the share of renderer frames over 50 ms and affected channel delivery rates.
-Check subscription churn and render counts when updating selectors.
+When claiming a performance improvement, select that change type and link a
+report or give a relevant before/after measurement under the same workload.
+For example, compare row render counts over the same replay segment. The PR
+check requires evidence for a `perf:` title or the Performance improvement box.
+
+Contributors do not need to run a full benchmark. Maintainers can run the
+[ABBA branch comparison](../tools/perf/README.md#compare-two-branches) for
+suspected regressions or release validation. Use the same machine, tape,
+playback speed, full-grid profile, build target and analysis window. Report
+app CPU, private memory growth, telemetry processing p99, the share of renderer
+frames over 50 ms and affected channel delivery rates.
 
 Apply the [benchmark thresholds](PERFORMANCE_BENCHMARKS.md) and repeat failed
 or inconclusive comparisons before attributing a regression. Verify claims
