@@ -7,6 +7,7 @@ export * from './session';
 export * from './telemetry';
 export * from './pitLane';
 export * from './fuelCalculatorBridge';
+export * from './fuelBasis';
 export * from './fuelLayout';
 export * from './sessionBar';
 export * from './strengthOfField';
