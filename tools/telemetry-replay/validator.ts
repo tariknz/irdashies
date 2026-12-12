@@ -157,6 +157,12 @@ export async function validateReplay({
       frameCount: 0,
       checkpoints: {} as Record<string, unknown>,
     }));
+    const preserveLastFrames = () => {
+      for (const { checkpoints } of runtimes) {
+        if ('lastFrame' in checkpoints)
+          checkpoints.lastFrame = structuredClone(checkpoints.lastFrame);
+      }
+    };
 
     let records = 0;
     let frames = 0;
@@ -175,6 +181,7 @@ export async function validateReplay({
 
     const applyPendingSession = (atTicks: bigint): void => {
       if (!pendingSession) return;
+      preserveLastFrames();
       const context = contextFor(
         { ...pendingSession, elapsedTicks: atTicks },
         header.qpcFrequency
@@ -239,13 +246,14 @@ export async function validateReplay({
             runtime.hash.update(frameHash);
             runtime.frameCount += 1;
             if (runtime.frameCount === 1)
-              runtime.checkpoints.firstFrame = state;
+              runtime.checkpoints.firstFrame = structuredClone(state);
             const checkpoint = runtime.probe.checkpoint?.(
               state,
               probeFrame,
               context
             );
-            if (checkpoint) runtime.checkpoints[checkpoint] = state;
+            if (checkpoint)
+              runtime.checkpoints[checkpoint] = structuredClone(state);
             runtime.checkpoints.lastFrame = state;
           }
           break;
@@ -255,6 +263,7 @@ export async function validateReplay({
           break;
         case 'disconnect':
           disconnects += 1;
+          preserveLastFrames();
           for (const runtime of runtimes) runtime.probe.onDisconnect?.(context);
           break;
         case 'end':
@@ -263,6 +272,7 @@ export async function validateReplay({
       }
     }
     applyPendingSession(nextSessionPoll);
+    preserveLastFrames();
 
     const metadata: ReplayMetadata = {
       sha256,
