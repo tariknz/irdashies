@@ -12,6 +12,26 @@ export interface FuelEnginePolicy {
   writeLog: boolean;
 }
 
+export interface FuelEngineMemory {
+  loadedContext: string | null;
+  historyContext: string | null;
+  savedLapKeys: Set<string>;
+  pendingLapKeys: Set<string>;
+  checkFlagLap: number | null;
+}
+
+const freshMemory = (): FuelEngineMemory => ({
+  loadedContext: null,
+  historyContext: null,
+  savedLapKeys: new Set(),
+  pendingLapKeys: new Set(),
+  checkFlagLap: null,
+});
+
+let memory = freshMemory();
+
+export const fuelEngineMemory = () => memory;
+
 interface Lease {
   embedded: boolean;
   enableStorage: boolean;
@@ -43,7 +63,10 @@ const publish = () => {
   if (policyChanged) policy = next;
   if (nextLeader === leader && !policyChanged) return;
   leader = nextLeader;
-  if (!leader) useFuelBasisStore.getState().reset();
+  if (!leader) {
+    useFuelBasisStore.getState().reset();
+    memory = freshMemory();
+  }
   listeners.forEach((listener) => listener());
 };
 

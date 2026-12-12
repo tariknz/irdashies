@@ -16,16 +16,32 @@ import {
   useFuelRaceFinished,
   useFuelStore,
 } from '@irdashies/context';
+import type { FuelBasis } from '@irdashies/types';
 import type { FuelCalculation, FuelCalculatorSettings } from './types';
 import { useFuelLogger } from './useFuelLogger';
 import { isCheckeredFlag } from './fuelCalculations';
 import { applyFuelSettings, buildFuelBasis, finishedRace } from './fuelBasis';
-import { useFuelEngineLease, type FuelEnginePolicy } from './fuelEngineLease';
+import {
+  fuelEngineMemory,
+  useFuelEngineLease,
+  type FuelEnginePolicy,
+} from './fuelEngineLease';
 import logger from '@irdashies/utils/logger';
 import { demoable } from '@irdashies/frontend/widgetDemo/demoable';
 
 /** Enable debug logging (set to true for testing/troubleshooting) */
 const DEBUG_LOGGING = false;
+
+const settle = (
+  basis: FuelBasis | null,
+  safetyMargin: number,
+  settings: FuelCalculatorSettings | undefined,
+  isRaceFinished: boolean
+): FuelCalculation | null => {
+  const base = basis ? applyFuelSettings(basis, safetyMargin, settings) : null;
+  if (!base) return null;
+  return isRaceFinished ? finishedRace(base) : base;
+};
 
 /**
  * The shared work. Every instance calls it; only the one holding the lease
@@ -33,7 +49,8 @@ const DEBUG_LOGGING = false;
  */
 function useFuelEngine(
   policy: FuelEnginePolicy | null,
-  calculation: FuelCalculation | null
+  safetyMargin: number,
+  settings: FuelCalculatorSettings | undefined
 ) {
   const active = policy !== null;
   const loadHistory = policy?.loadHistory ?? false;
@@ -73,13 +90,7 @@ function useFuelEngine(
 
   const setBasis = useFuelBasisStore((state) => state.setBasis);
   const setRaceFinished = useFuelBasisStore((state) => state.setRaceFinished);
-
-  // Ref to track the currently loaded context (Track + Car) to avoid redundant clears/loads
-  const loadedContextRef = useRef<string | null>(null);
-  const savedLapKeysRef = useRef(new Set<string>());
-  const pendingLapKeysRef = useRef(new Set<string>());
-
-  const checkFlagLapRef = useRef<number | null>(null);
+  const isRaceFinished = useFuelRaceFinished();
 
   // --------------------------------------------------------------------------
   // Main Telemetry Processing
@@ -110,6 +121,7 @@ function useFuelEngine(
 
   useEffect(() => {
     if (!active) return;
+    const memory = fuelEngineMemory();
     const currentCarName = projection?.carName;
 
     const storageContext =
@@ -121,7 +133,7 @@ function useFuelEngine(
       : null;
 
     const contextChanged =
-      currentContext !== null && currentContext !== loadedContextRef.current;
+      currentContext !== null && currentContext !== memory.loadedContext;
 
     if (contextChanged) {
       if (DEBUG_LOGGING) {
@@ -130,48 +142,57 @@ function useFuelEngine(
         );
       }
 
-      // Update ref immediately to prevent race conditions from additional renders
-      loadedContextRef.current = currentContext;
-      savedLapKeysRef.current.clear();
-      pendingLapKeysRef.current.clear();
+      memory.loadedContext = currentContext;
+      memory.historyContext = null;
+      memory.savedLapKeys.clear();
+      memory.pendingLapKeys.clear();
 
       // ALWAYS clear current volatile data ONLY when context really changes to prevent leakage
       // This ONLY clears browser memory for the current session, NOT the database historical array.
       clearAllData();
       setQualifyConsumption(null);
+    }
 
-      if (loadHistory && !projection?.isReplay) {
-        const [tId, cName] = storageContext?.split(':') ?? [];
+    if (
+      currentContext !== null &&
+      loadHistory &&
+      !projection?.isReplay &&
+      memory.historyContext !== currentContext
+    ) {
+      memory.historyContext = currentContext;
+      const isCurrent = () =>
+        fuelEngineMemory().loadedContext === currentContext;
+      const [tId, cName] = storageContext?.split(':') ?? [];
+      logger.info(
+        `[FuelCalculator] Loading historical data for: Track=${tId}, Car=${cName}`
+      );
+
+      window.fuelCalculatorBridge.getHistoricalLaps(tId, cName).then((laps) => {
+        if (!isCurrent()) return;
         logger.info(
-          `[FuelCalculator] Loading historical data for: Track=${tId}, Car=${cName}`
+          `[FuelCalculator] Historical laps received: ${laps.length} laps for ${currentContext}`
         );
+        // Set history (even if empty) to ensure memory is updated to the new context
+        if (laps.length > 0) {
+          logger.info(
+            `[FuelCalculator] First historical lap: fuelUsed=${laps[0].fuelUsed.toFixed(3)}L`
+          );
+        } else {
+          logger.info(
+            `[FuelCalculator] No historical data found for this combination in DB. Starting fresh.`
+          );
+        }
+        const store = useFuelStore.getState();
+        store.setLapHistory(laps);
+        store.setProjectionLaps(store.projectionLaps);
+      });
 
-        window.fuelCalculatorBridge
-          .getHistoricalLaps(tId, cName)
-          .then((laps) => {
-            logger.info(
-              `[FuelCalculator] Historical laps received: ${laps.length} laps for ${currentContext}`
-            );
-            // Set history (even if empty) to ensure memory is updated to the new context
-            if (laps.length > 0) {
-              logger.info(
-                `[FuelCalculator] First historical lap: fuelUsed=${laps[0].fuelUsed.toFixed(3)}L`
-              );
-            } else {
-              logger.info(
-                `[FuelCalculator] No historical data found for this combination in DB. Starting fresh.`
-              );
-            }
-            useFuelStore.getState().setLapHistory(laps);
-          });
-
-        window.fuelCalculatorBridge.getQualifyMax(tId, cName).then((val) => {
-          if (val !== null) {
-            logger.info(`[FuelCalculator] Loaded QualifyMax (${val}) from DB`);
-            setQualifyConsumption(val);
-          }
-        });
-      }
+      window.fuelCalculatorBridge.getQualifyMax(tId, cName).then((val) => {
+        if (val !== null && isCurrent()) {
+          logger.info(`[FuelCalculator] Loaded QualifyMax (${val}) from DB`);
+          setQualifyConsumption(val);
+        }
+      });
     }
 
     if (trackId !== undefined || currentCarName !== undefined) {
@@ -215,18 +236,16 @@ function useFuelEngine(
     }
     for (const completed of projection?.completedLaps ?? []) {
       const key = `${projection.trackId}:${projection.carName}:${completed.sessionNum ?? -1}:${completed.lapNumber}:${completed.timestamp ?? 0}`;
-      if (
-        savedLapKeysRef.current.has(key) ||
-        pendingLapKeysRef.current.has(key)
-      ) {
+      const memory = fuelEngineMemory();
+      if (memory.savedLapKeys.has(key) || memory.pendingLapKeys.has(key)) {
         continue;
       }
-      pendingLapKeysRef.current.add(key);
+      memory.pendingLapKeys.add(key);
       persistence
         .saveLap(projection.trackId, projection.carName, completed)
-        .then(() => savedLapKeysRef.current.add(key))
+        .then(() => memory.savedLapKeys.add(key))
         .catch(logger.error)
-        .finally(() => pendingLapKeysRef.current.delete(key));
+        .finally(() => memory.pendingLapKeys.delete(key));
     }
   }, [
     projection?.completedLaps,
@@ -318,11 +337,12 @@ function useFuelEngine(
     const isCheckered = isCheckeredFlag(sessionFlags);
     // Also consider State 5 (Checkered) or 6 (Cooldown) as definitive finish states
     const isPostRaceState = sessionState !== undefined && sessionState >= 5;
+    const memory = fuelEngineMemory();
 
     if (isCheckered || isPostRaceState) {
-      if (checkFlagLapRef.current === null) {
+      if (memory.checkFlagLap === null) {
         // First time seeing Checkered Flag/State
-        checkFlagLapRef.current = lap;
+        memory.checkFlagLap = lap;
 
         // If we see the flag at the very start of a lap (< 5%), it implies we
         // just crossed the line to trigger it (or crossed while it was waving).
@@ -339,7 +359,7 @@ function useFuelEngine(
       } else {
         // Already tracking checkered state
         // If we incremented lap since first seeing checkered flag, we are definitely done
-        if (lap > checkFlagLapRef.current) {
+        if (lap > memory.checkFlagLap) {
           setRaceFinished(true);
           if (DEBUG_LOGGING)
             logger.info(
@@ -349,9 +369,9 @@ function useFuelEngine(
       }
     } else {
       // Reset if flags clear (new session, restart)
-      if (checkFlagLapRef.current !== null) {
+      if (memory.checkFlagLap !== null) {
         setRaceFinished(false);
-        checkFlagLapRef.current = null;
+        memory.checkFlagLap = null;
       }
     }
   }, [
@@ -384,6 +404,12 @@ function useFuelEngine(
     if (active) setBasis(basis);
   }, [active, basis, setBasis]);
 
+  const loggedCalculation = useMemo(
+    () =>
+      writeLog ? settle(basis, safetyMargin, settings, isRaceFinished) : null,
+    [writeLog, basis, safetyMargin, settings, isRaceFinished]
+  );
+
   // LOGGING
   const debugData = useMemo(
     () =>
@@ -408,7 +434,7 @@ function useFuelEngine(
           lapDistPctResetDetected:
             projection?.engine.isLapDistPctReset ?? false,
         },
-        calculation,
+        calculation: loggedCalculation,
       },
     [
       writeLog,
@@ -426,7 +452,7 @@ function useFuelEngine(
       storedCarName,
       qualifyConsumption,
       projection,
-      calculation,
+      loggedCalculation,
     ]
   );
 
@@ -446,15 +472,12 @@ function useLiveFuelCalculation(
   const basis = useFuelBasis();
   const isRaceFinished = useFuelRaceFinished();
 
-  const calculation = useMemo(() => {
-    const base = basis
-      ? applyFuelSettings(basis, safetyMargin, settings)
-      : null;
-    if (!base) return null;
-    return isRaceFinished ? finishedRace(base) : base;
-  }, [basis, safetyMargin, settings, isRaceFinished]);
+  const calculation = useMemo(
+    () => settle(basis, safetyMargin, settings, isRaceFinished),
+    [basis, safetyMargin, settings, isRaceFinished]
+  );
 
-  useFuelEngine(policy, calculation);
+  useFuelEngine(policy, safetyMargin, settings);
 
   return calculation;
 }
