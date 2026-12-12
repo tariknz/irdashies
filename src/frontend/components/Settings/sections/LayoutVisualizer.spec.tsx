@@ -289,9 +289,9 @@ describe('resizing groups', () => {
     fireEvent.lostPointerCapture(divider, { pointerId: 1 });
     expect(divider).toHaveAttribute('aria-valuenow', '50');
 
-    fireEvent.pointerDown(divider, { clientX: 300, pointerId: 3 });
-    fireEvent.pointerMove(divider, { clientX: 200, pointerId: 3 });
-    fireEvent.pointerUp(divider, { clientX: 200, pointerId: 3 });
+    fireEvent.pointerDown(divider, { clientX: 300, pointerId: 1 });
+    fireEvent.pointerMove(divider, { clientX: 200, pointerId: 1 });
+    fireEvent.pointerUp(divider, { clientX: 200, pointerId: 1 });
     expect(weights(onChange.mock.calls[0][0])).toEqual([0.6, 1.4]);
   });
 

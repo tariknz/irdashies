@@ -1,7 +1,9 @@
 export const FASTER_CARS_DISPLAY_ITEMS = [
+  'class',
   'driverName',
   'badge',
   'distance',
+  'position',
 ] as const;
 
 export type FasterCarsDisplayItem = (typeof FASTER_CARS_DISPLAY_ITEMS)[number];
@@ -15,8 +17,10 @@ export const normalizeFasterCarsDisplayOrder = (
   const kept = Array.isArray(saved)
     ? [...new Set(saved.filter(isDisplayItem))]
     : [];
-  return [
-    ...kept,
-    ...FASTER_CARS_DISPLAY_ITEMS.filter((item) => !kept.includes(item)),
-  ];
+  const missing = FASTER_CARS_DISPLAY_ITEMS.filter(
+    (item) => !kept.includes(item)
+  );
+  const leading = missing.filter((item) => item === 'class');
+  const trailing = missing.filter((item) => item !== 'class');
+  return [...leading, ...kept, ...trailing];
 };
