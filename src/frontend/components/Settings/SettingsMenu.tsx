@@ -139,7 +139,7 @@ const MenuLink = ({
               <span
                 aria-hidden="true"
                 title={`${instanceCount} instances activated`}
-                className="ml-1.5 text-xs"
+                className="ml-0.5 align-super text-[10px] leading-none"
               >
                 x{instanceCount}
               </span>

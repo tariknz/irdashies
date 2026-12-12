@@ -255,7 +255,7 @@ export const BaseSettingsSection = <T,>({
               {isInstance && (
                 <>
                   {' '}
-                  <span className="text-sm font-normal italic">
+                  <span className="text-base font-normal italic">
                     - {widgetId}
                   </span>
                 </>
