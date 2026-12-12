@@ -13,11 +13,13 @@ const LOCALSTORAGE_KEY = 'garagecover-image';
 
 const defaultConfig = getWidgetDefaultConfig('garagecover');
 
-export const GarageCoverSettings = () => {
+export const GarageCoverSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
   const { currentDashboard, currentProfile, bridge } = useDashboard();
-  const savedWidget = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
-  );
+  const savedWidget = currentDashboard?.widgets.find((w) => w.id === widgetId);
   const settings: GarageCoverWidgetSettings = {
     enabled: savedWidget?.enabled ?? false,
     config:
@@ -122,7 +124,7 @@ export const GarageCoverSettings = () => {
       title="Garage Cover"
       description="Configure settings for the garage cover widget that displays when in the garage."
       settings={settings}
-      widgetId={SETTING_ID}
+      widgetId={widgetId}
     >
       {(handleConfigChange) => {
         const selectImage = (file: File | undefined) => {
@@ -148,7 +150,7 @@ export const GarageCoverSettings = () => {
               </p>
             </div>
 
-            <SettingsSection title="Display" scaleWidgetId={SETTING_ID}>
+            <SettingsSection title="Display" scaleWidgetId={widgetId}>
               <div className="space-y-2">
                 <div className="text-slate-300">Garage Image</div>
                 <div

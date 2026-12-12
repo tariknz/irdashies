@@ -103,12 +103,16 @@ const DisplaySettingsList = ({
   );
 };
 
-export const FasterCarsFromBehindSettings = () => {
+export const FasterCarsFromBehindSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
   const { currentDashboard } = useDashboard();
   const fasterCarsSettings = useFasterCarsSettings();
   const settings: FasterCarsFromBehindWidgetSettings = {
     enabled:
-      currentDashboard?.widgets.find((w) => w.id === SETTING_ID)?.enabled ??
+      currentDashboard?.widgets.find((w) => w.id === widgetId)?.enabled ??
       false,
     config: fasterCarsSettings as FasterCarsFromBehindWidgetSettings['config'],
   };
@@ -127,7 +131,7 @@ export const FasterCarsFromBehindSettings = () => {
       title="Faster Cars From Behind"
       description="Configure settings for the faster cars detection widget."
       settings={settings}
-      widgetId="fastercarsfrombehind"
+      widgetId={widgetId}
     >
       {(handleConfigChange) => (
         <SettingProps
@@ -156,7 +160,7 @@ export const FasterCarsFromBehindSettings = () => {
             <div>
               {activeTab === 'display' && (
                 <>
-                  <SettingsSection title="Display" scaleWidgetId={SETTING_ID}>
+                  <SettingsSection title="Display" scaleWidgetId={widgetId}>
                     <h4 className="text-md font-medium text-slate-200">
                       Display Order
                     </h4>

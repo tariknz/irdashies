@@ -42,7 +42,12 @@ export interface WidgetManifest<
   hideInMenu?: boolean;
   enabled: boolean;
   alwaysEnabled?: boolean;
-  allowInstances?: boolean;
+  /**
+   * Only one of this widget can exist: its settings page offers no instance
+   * picker. Every other widget can have more instances, each with its own
+   * layout and config.
+   */
+  singleInstance?: boolean;
   /**
    * Reads `lap-history.snapshot`. Lap history is only recorded while an
    * enabled widget sets this, so every reader of the channel must.

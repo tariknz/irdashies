@@ -23,7 +23,10 @@ vi.mock('@irdashies/context', async () => {
     useSimWidgetSupport: () => DEFAULT_SIM_WIDGET_SUPPORT,
   };
 });
-vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
+vi.mock('react-router-dom', () => ({
+  useInRouterContext: () => true,
+  useNavigate: () => vi.fn(),
+}));
 
 beforeEach(() => {
   mocks.update.mockClear();
@@ -187,8 +190,16 @@ describe('widget instances', () => {
     ).toHaveTextContent('input');
   });
 
-  it('shows the instance picker only for widgets that allow instances', () => {
+  it('shows the instance picker for any widget that allows instances', () => {
     renderWidget('relative', 'Relative');
+
+    expect(
+      screen.getByRole('button', { name: /^Instance\b/ })
+    ).toHaveTextContent('relative');
+  });
+
+  it('has no instance picker for a single-instance widget', () => {
+    renderWidget('gantry', 'Gantry');
 
     expect(
       screen.queryByRole('button', { name: /^Instance\b/ })

@@ -36,7 +36,11 @@ const LOCALSTORAGE_KEY = 'trackmap-player-icon';
 
 const defaultConfig = getWidgetDefaultConfig('map');
 
-export const TrackMapSettings = () => {
+export const TrackMapSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
   const { currentDashboard, bridge } = useDashboard();
 
   const sectorDeltaThresholds = (
@@ -47,11 +51,11 @@ export const TrackMapSettings = () => {
     getSectorDeltaThresholdPercentages(sectorDeltaThresholds);
 
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   ) as TrackMapWidgetSettings | undefined;
   const settings: TrackMapWidgetSettings = {
     enabled:
-      currentDashboard?.widgets.find((w) => w.id === SETTING_ID)?.enabled ??
+      currentDashboard?.widgets.find((w) => w.id === widgetId)?.enabled ??
       false,
     config:
       (savedSettings?.config as TrackMapWidgetSettings['config']) ??
@@ -128,7 +132,7 @@ export const TrackMapSettings = () => {
       title="Track Map"
       description="Configure track map visualization settings."
       settings={settings}
-      widgetId="map"
+      widgetId={widgetId}
     >
       {(handleConfigChange) => {
         configChangeHandlerRef.current = handleConfigChange;
@@ -449,7 +453,7 @@ export const TrackMapSettings = () => {
 
                 {activeTab === 'styling' && (
                   <>
-                    <SettingsSection title="Styling" scaleWidgetId="map">
+                    <SettingsSection title="Styling" scaleWidgetId={widgetId}>
                       <h4 className="text-md font-medium text-slate-200">
                         Minimal Styling
                       </h4>

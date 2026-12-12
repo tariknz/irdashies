@@ -1,11 +1,9 @@
-import { useDashboard } from '@irdashies/context';
 import { TrackMapWidgetSettings } from '@irdashies/types';
+import { useWidgetOfType } from '@irdashies/domain/widgetInstance';
 
 export const useTrackMapSettings = () => {
-  const { currentDashboard } = useDashboard();
+  const widgetInstance = useWidgetOfType('map');
 
-  const settings = currentDashboard?.widgets.find(
-    (widget) => widget.id === 'map'
-  )?.config;
+  const settings = widgetInstance?.config;
   return settings as unknown as TrackMapWidgetSettings['config'];
 };

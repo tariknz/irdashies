@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type {
+  LapTraceBridge,
   LapTraceSource,
   Session,
   SessionBestLapSnapshot,
@@ -26,9 +27,39 @@ import { useLapTraceStore } from './LapTraceStore';
  * Pedal inputs are deliberately not rounded (the no-round list in
  * ARCHITECTURE_RULES §2.3) — this is a recorder, not a render path.
  */
-export const useLapTraceRecorder = (referenceSource: LapTraceSource) => {
+const readOnlyBridges = new WeakMap<LapTraceBridge, LapTraceBridge>();
+
+/** The lap trace bridge with its disk writes turned into no-ops. */
+const readOnly = (bridge: LapTraceBridge): LapTraceBridge => {
+  let wrapped = readOnlyBridges.get(bridge);
+  if (!wrapped) {
+    wrapped = {
+      ...bridge,
+      saveLapTrace: async () => undefined,
+      clearLapTrace: async () => undefined,
+    };
+    readOnlyBridges.set(bridge, wrapped);
+  }
+  return wrapped;
+};
+
+const recorderBridge = (persist: boolean) => {
+  const bridge = window.lapTraceBridge;
+  return bridge && !persist ? readOnly(bridge) : bridge;
+};
+
+/**
+ * `persist` false records and draws all the same but never writes to disk:
+ * only one window saves the laps, however many show a Lap Trace.
+ */
+export const useLapTraceRecorder = (
+  referenceSource: LapTraceSource,
+  persist = true
+) => {
   const sourceRef = useRef(referenceSource);
   sourceRef.current = referenceSource;
+  const persistRef = useRef(persist);
+  persistRef.current = persist;
 
   const sessionRef = useRef({
     trackId: -1,
@@ -40,7 +71,7 @@ export const useLapTraceRecorder = (referenceSource: LapTraceSource) => {
   });
 
   useEffect(() => {
-    const bridge = window.lapTraceBridge;
+    const bridge = recorderBridge(persistRef.current);
     const { initialize, collectPlayerFrame, setReferenceFromSource, reset } =
       useLapTraceStore.getState();
 
@@ -244,7 +275,7 @@ export const useLapTraceRecorder = (referenceSource: LapTraceSource) => {
 
   // Reload the reference when the user switches source in settings.
   useEffect(() => {
-    const bridge = window.lapTraceBridge;
+    const bridge = recorderBridge(persistRef.current);
     if (!bridge) return;
     void useLapTraceStore
       .getState()
@@ -254,7 +285,7 @@ export const useLapTraceRecorder = (referenceSource: LapTraceSource) => {
   useEffect(() => {
     if (referenceSource !== 'session') return;
     const channelBridge = window.channelBridge;
-    const lapTraceBridge = window.lapTraceBridge;
+    const lapTraceBridge = recorderBridge(persistRef.current);
     if (!channelBridge || !lapTraceBridge) return;
     const selection = getChannelSnapshotStore(
       'lap-trace.session-best',

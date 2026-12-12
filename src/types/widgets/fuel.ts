@@ -7,7 +7,6 @@ export default defineWidgetManifest({
   name: 'Fuel Calculator',
   category: 'Fuel',
   enabled: false,
-  allowInstances: true,
   layout: {
     x: 1102,
     y: 240,

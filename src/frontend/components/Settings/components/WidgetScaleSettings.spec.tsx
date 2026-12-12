@@ -26,7 +26,10 @@ vi.mock('@irdashies/context', async () => {
   };
 });
 
-vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
+vi.mock('react-router-dom', () => ({
+  useInRouterContext: () => true,
+  useNavigate: () => vi.fn(),
+}));
 
 const settings = { enabled: true, config: { opacity: 80 } };
 const renderSection = (widgetId = 'fuel-2') => (

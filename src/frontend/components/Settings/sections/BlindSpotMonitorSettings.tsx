@@ -18,10 +18,14 @@ const SettingProp = settingPropFor(SETTING_ID);
 
 const defaultConfig = getWidgetDefaultConfig('blindspotmonitor');
 
-export const BlindSpotMonitorSettings = () => {
+export const BlindSpotMonitorSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   ) as BlindSpotMonitorWidgetSettings | undefined;
   const settings: BlindSpotMonitorWidgetSettings = {
     enabled: savedSettings?.enabled ?? false,
@@ -45,7 +49,7 @@ export const BlindSpotMonitorSettings = () => {
       title="Blind Spot Monitor"
       description="Configure settings for the blind spot monitor widget that displays visual indicators when cars are detected on your left or right side."
       settings={settings}
-      widgetId={SETTING_ID}
+      widgetId={widgetId}
     >
       {(handleConfigChange) => (
         <SettingProps
@@ -81,7 +85,7 @@ export const BlindSpotMonitorSettings = () => {
             <div>
               {activeTab === 'display' && (
                 <>
-                  <SettingsSection title="Display" scaleWidgetId={SETTING_ID}>
+                  <SettingsSection title="Display" scaleWidgetId={widgetId}>
                     <SettingProp path="displayMode" />
 
                     {(settings.config.displayMode ?? 'standard') ===

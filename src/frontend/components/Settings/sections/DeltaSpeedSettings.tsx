@@ -18,11 +18,15 @@ const SettingProp = settingPropFor(SETTING_ID);
 
 const defaultConfig = getWidgetDefaultConfig('deltaspeed');
 
-export const DeltaSpeedSettings = () => {
+export const DeltaSpeedSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
   const { currentDashboard } = useDashboard();
 
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   ) as DeltaSpeedWidgetSettings | undefined;
 
   const settings: DeltaSpeedWidgetSettings = {
@@ -45,7 +49,7 @@ export const DeltaSpeedSettings = () => {
       title="Delta Speed"
       description="Live speed difference against your session best clean lap at this point on track."
       settings={settings as DeltaSpeedWidgetSettings}
-      widgetId={SETTING_ID}
+      widgetId={widgetId}
     >
       {(handleConfigChange) => (
         <SettingProps
@@ -74,7 +78,7 @@ export const DeltaSpeedSettings = () => {
             <div>
               {activeTab === 'options' && (
                 <>
-                  <SettingsSection title="Display" scaleWidgetId={SETTING_ID}>
+                  <SettingsSection title="Display" scaleWidgetId={widgetId}>
                     <SettingProp path="background.opacity" />
                     <SettingSelectRow
                       title="Units"

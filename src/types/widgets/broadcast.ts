@@ -6,6 +6,7 @@ export default defineWidgetManifest({
   name: 'Broadcast Tower',
   category: 'Broadcast',
   enabled: false,
+  singleInstance: true,
   layout: {
     x: 20,
     y: 20,

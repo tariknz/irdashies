@@ -1,7 +1,10 @@
 import { render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const profile = vi.hoisted(() => ({ widgets: [] as unknown[] }));
+
 vi.mock('@irdashies/context', () => ({
+  useDashboard: () => ({ currentDashboard: { widgets: profile.widgets } }),
   useLapTraceRecorder: vi.fn(),
   useWidgetsForThisDisplay: vi.fn(() => []),
 }));
@@ -14,10 +17,12 @@ import { LapTraceUpdater } from './LapTraceUpdater';
 
 const layout = { x: 0, y: 0, width: 100, height: 100 };
 
-const mockWidgets = (widgets: unknown[]) =>
-  vi
-    .mocked(useWidgetsForThisDisplay)
-    .mockReturnValue(widgets as ReturnType<typeof useWidgetsForThisDisplay>);
+const mockWidgets = (widgets: unknown[], everywhere = widgets) => {
+  profile.widgets = everywhere;
+  vi.mocked(useWidgetsForThisDisplay).mockReturnValue(
+    widgets as ReturnType<typeof useWidgetsForThisDisplay>
+  );
+};
 
 /**
  * The recorder is the single entry point for the lap trace feature's telemetry
@@ -55,7 +60,7 @@ describe('LapTraceUpdater', () => {
     render(<LapTraceUpdater browser />);
 
     expect(useWidgetsForThisDisplay).toHaveBeenCalledWith(true);
-    expect(useLapTraceRecorder).toHaveBeenCalledWith('best');
+    expect(useLapTraceRecorder).toHaveBeenCalledWith('best', true);
   });
 
   it('runs the recorder for the configured reference source', () => {
@@ -71,7 +76,7 @@ describe('LapTraceUpdater', () => {
     render(<LapTraceUpdater />);
 
     expect(useLapTraceRecorder).toHaveBeenCalledTimes(1);
-    expect(useLapTraceRecorder).toHaveBeenCalledWith('garage61');
+    expect(useLapTraceRecorder).toHaveBeenCalledWith('garage61', true);
   });
 
   it('falls back to the best lap when no reference source is configured', () => {
@@ -79,7 +84,41 @@ describe('LapTraceUpdater', () => {
 
     render(<LapTraceUpdater />);
 
-    expect(useLapTraceRecorder).toHaveBeenCalledWith('best');
+    expect(useLapTraceRecorder).toHaveBeenCalledWith('best', true);
+  });
+
+  it('records without saving where only another instance is shown', () => {
+    // Another window shows the default Lap Trace and saves the laps; this one
+    // needs the recorder to draw its instance but must not save them again.
+    const primary = { id: 'laptrace', enabled: true, layout, config: {} };
+    const instance = {
+      id: 'laptrace-b',
+      type: 'laptrace',
+      enabled: true,
+      layout,
+      config: { referenceSource: 'session' },
+    };
+    mockWidgets([instance], [primary, instance]);
+
+    render(<LapTraceUpdater />);
+
+    expect(useLapTraceRecorder).toHaveBeenCalledWith('session', false);
+  });
+
+  it('saves from an instance while the default Lap Trace is off', () => {
+    const primary = { id: 'laptrace', enabled: false, layout, config: {} };
+    const instance = {
+      id: 'laptrace-b',
+      type: 'laptrace',
+      enabled: true,
+      layout,
+      config: {},
+    };
+    mockWidgets([instance], [primary, instance]);
+
+    render(<LapTraceUpdater />);
+
+    expect(useLapTraceRecorder).toHaveBeenCalledWith('best', true);
   });
 
   it('renders nothing at all', () => {

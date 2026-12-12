@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import type { LapTraceConfig, LapTraceSource } from '@irdashies/types';
 import {
+  useDashboard,
   useLapTraceRecorder,
   useWidgetsForThisDisplay,
 } from '@irdashies/context';
@@ -29,16 +30,32 @@ const RECORDER_OFF: LapTraceSource | null = null;
 
 export const LapTraceUpdater = ({ browser = false }: { browser?: boolean }) => {
   const widgets = useWidgetsForThisDisplay(browser);
+  const { currentDashboard } = useDashboard();
+  // The Lap Trace that saves laps: the default one when it is on, otherwise
+  // the first instance that is. Any other window records without saving.
+  const ownerId = useMemo(() => {
+    const laptraces = (currentDashboard?.widgets ?? []).filter(
+      (w) => w.enabled && (w.type ?? w.id) === 'laptrace'
+    );
+    return (laptraces.find((w) => w.id === 'laptrace') ?? laptraces[0])?.id;
+  }, [currentDashboard]);
 
-  const referenceSource = useMemo<LapTraceSource | null>(() => {
-    const widget = widgets.find((w) => w.id === 'laptrace');
-    if (!widget) return RECORDER_OFF;
+  const { referenceSource, persist } = useMemo(() => {
+    const laptraces = widgets.filter((w) => (w.type ?? w.id) === 'laptrace');
+    const widget =
+      laptraces.find((w) => w.id === ownerId) ??
+      laptraces.find((w) => w.id === 'laptrace') ??
+      laptraces[0];
+    if (!widget) return { referenceSource: RECORDER_OFF, persist: false };
     const config = widget.config as LapTraceConfig | undefined;
-    return config?.referenceSource ?? 'best';
-  }, [widgets]);
+    return {
+      referenceSource: config?.referenceSource ?? 'best',
+      persist: ownerId === undefined || widget.id === ownerId,
+    };
+  }, [widgets, ownerId]);
 
   return referenceSource ? (
-    <Recorder referenceSource={referenceSource} />
+    <Recorder referenceSource={referenceSource} persist={persist} />
   ) : null;
 };
 
@@ -47,7 +64,13 @@ export const LapTraceUpdater = ({ browser = false }: { browser?: boolean }) => {
  * enabled — a hook cannot be called conditionally, and a disabled Lap Trace
  * should cost nothing at all.
  */
-const Recorder = ({ referenceSource }: { referenceSource: LapTraceSource }) => {
-  useLapTraceRecorder(referenceSource);
+const Recorder = ({
+  referenceSource,
+  persist,
+}: {
+  referenceSource: LapTraceSource;
+  persist: boolean;
+}) => {
+  useLapTraceRecorder(referenceSource, persist);
   return null;
 };

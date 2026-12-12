@@ -1,4 +1,5 @@
 import { ReactNode, useContext, useState } from 'react';
+import { useInRouterContext } from 'react-router-dom';
 import { menuHasToggle } from '../menuItems';
 import { ToggleSwitch } from './ToggleSwitch';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -9,7 +10,7 @@ import {
   useSimWidgetSupport,
 } from '@irdashies/context';
 import {
-  getWidgetManifest,
+  widgetAllowsInstances,
   widgetDisabledMessage,
   widgetIncompatibleLabel,
   type WidgetId,
@@ -113,11 +114,13 @@ export const BaseSettingsSection = <T,>({
   const widgetType = savedWidget?.type ?? widgetId;
   const isInstance = !!savedWidget && widgetType !== savedWidget.id;
   const displayTitle = isInstance ? `${title} - ${widgetId}` : title;
+  const inRouter = useInRouterContext();
   const instanceManager =
+    inRouter &&
     Heading === 'h2' &&
     widgetId &&
     widgetType &&
-    getWidgetManifest(widgetType)?.allowInstances ? (
+    widgetAllowsInstances(widgetType) ? (
       <WidgetInstanceManager
         widgetType={widgetType as WidgetId}
         widgetId={widgetId}

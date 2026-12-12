@@ -504,6 +504,23 @@ describe('useLapTraceRecorder', () => {
     expect(clearBest).toHaveBeenCalledWith(mockBridge);
   });
 
+  it('hands the store a bridge that cannot write when it must not save', async () => {
+    const clearBest = vi.spyOn(useLapTraceStore.getState(), 'clearBestLap');
+    renderHook(() => useLapTraceRecorder('best', false));
+    setSession();
+
+    act(() => clearBestCb?.());
+    const bridge = clearBest.mock.calls[0][0];
+    expect(bridge).not.toBe(mockBridge);
+    await bridge?.saveLapTrace(2, 'car', 'best', {} as never);
+    await bridge?.clearLapTrace(2, 'car', 'best');
+    await bridge?.getLapTrace(2, 'car', 'best');
+
+    expect(mockBridge.saveLapTrace).not.toHaveBeenCalled();
+    expect(mockBridge.clearLapTrace).not.toHaveBeenCalled();
+    expect(mockBridge.getLapTrace).toHaveBeenCalledWith(2, 'car', 'best');
+  });
+
   it('ignores sample frames before the session is known', () => {
     const collect = vi.spyOn(useLapTraceStore.getState(), 'collectPlayerFrame');
     renderHook(() => useLapTraceRecorder('best'));
