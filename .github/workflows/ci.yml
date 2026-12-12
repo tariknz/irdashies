@@ -90,7 +90,7 @@ jobs:
         id: replay
         shell: bash
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] && git diff --quiet HEAD^1 HEAD -- src tools/telemetry-replay test-data/telemetry package-lock.json .github/workflows/ci.yml; then
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] && git diff --quiet HEAD^1 HEAD -- src tools/telemetry-replay test-data/telemetry package.json package-lock.json .github/workflows/ci.yml; then
             exit 0
           fi
           echo "required=true" >> "$GITHUB_OUTPUT"

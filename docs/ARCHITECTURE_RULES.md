@@ -22,14 +22,15 @@ The [architecture archive](archive/architecture-2026/) records earlier decisions
 
 ### Telemetry precision
 
-Keep full precision through speed calculations, control animation, recorded lap
-samples, fuel projections and time thresholds. Round only at the display boundary.
+Use full-precision inputs for standings order, reference lap interpolation,
+frame deltas, speed calculations, control animation, recorded lap samples,
+fuel projections and time thresholds.
 
-| Display or comparison                            | Decimal places |
-| ------------------------------------------------ | -------------: |
-| Map position and standings order by lap fraction |              3 |
-| Gaps displayed in tenths of a second             |              2 |
-| Reference lap interpolation by lap fraction      |              4 |
+Display selectors can compare rounded values to suppress redundant renders.
+For example, compare map positions at three decimal places of lap fraction
+and gap times at two decimal places of a second when displaying tenths.
+Apply these thresholds only to the selector's equality check. Format the
+displayed value separately.
 
 ## Session and snapshot ownership
 

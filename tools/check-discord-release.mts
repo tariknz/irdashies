@@ -9,26 +9,31 @@ export function checkDiscordRelease(text: string, tag: string): string[] {
   if (text.trimEnd().split(/\s+/).at(-1) !== url)
     errors.push('End the post with the release URL for ' + tag + '.');
 
-  const paragraphs = text.replace(/https?:\/\/\S+/g, '').split(/\r?\n\s*\r?\n/);
+  const lines = text.replace(/https?:\/\/\S+/g, '').split(/\r?\n/);
   let inCredits = false;
-  for (const paragraph of paragraphs) {
-    const firstLine = paragraph.trimStart().split(/\r?\n/, 1)[0].trimEnd();
-    if (
-      /^(?:#{1,6}\s+|\*\*)?(?:contributors?|credits|thanks|acknowledg(?:e)?ments)(?:\*\*)?:?$/i.test(
-        firstLine
-      )
-    ) {
-      inCredits = true;
-    } else if (/^(?:#{1,6}\s|\*\*[^*]+\*\*:?$)/.test(firstLine)) {
-      inCredits = false;
+  let paragraphHasCredit = false;
+  let paragraphHasMaintainer = false;
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    const headingText = line
+      .replace(/^#{1,6}\s+/, '')
+      .replace(/^\*\*([^*]+)\*\*:?$/, '$1');
+    const creditHeading =
+      /^(?:contributors?|credits|thanks|acknowledg(?:e)?ments):?$/i.test(
+        headingText
+      );
+    const heading = creditHeading || headingText !== line;
+    if (heading) inCredits = creditHeading;
+    if (!line || heading) {
+      paragraphHasCredit = false;
+      paragraphHasMaintainer = false;
     }
-    if (
-      (inCredits ||
-        /\b(thank(?:s| you)?|welcom(?:e|ing)|credit(?:s|ed)?|contributors?|shout.?out)\b/i.test(
-          paragraph
-        )) &&
-      /\b(?:tarik|tariknz)\b/i.test(paragraph)
-    ) {
+    paragraphHasCredit ||=
+      /\b(thank(?:s| you)?|welcom(?:e|ing)|credit(?:s|ed)?|contributors?|shout.?out)\b/i.test(
+        line
+      );
+    paragraphHasMaintainer ||= /\b(?:tarik|tariknz)\b/i.test(line);
+    if ((inCredits || paragraphHasCredit) && paragraphHasMaintainer) {
       errors.push('Omit the maintainer from contributor credits.');
       break;
     }

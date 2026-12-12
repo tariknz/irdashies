@@ -59,7 +59,8 @@ function hasScreenshotEvidence(body) {
   if (!sections) return false;
   const before = skipLeadingComments(sections[1]);
   const after = skipLeadingComments(sections[2]);
-  if (!before && /^No visual change\.\s+\S/i.test(after)) return true;
+  const reason = /^No visual change\.\s+([\s\S]*)$/i.exec(after)?.[1];
+  if (!before && skipLeadingComments(reason)) return true;
   return (
     (hasScreenshot(before) || /^New UI\.\s*$/i.test(before)) &&
     hasScreenshot(after)
