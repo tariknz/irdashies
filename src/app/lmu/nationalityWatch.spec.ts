@@ -104,6 +104,16 @@ describe('createLmuNationalityWatch', () => {
     const watch = createLmuNationalityWatch();
     watch.observe(grid([]));
     expect(watch.complete({})).toBe(false);
+    // Nothing to wait on, so an ended burst is not asked again for it.
+    expect(watch.incomplete({})).toBe(false);
+  });
+
+  it('reports a grid it should keep asking about', () => {
+    const watch = createLmuNationalityWatch();
+    watch.observe(grid(['A', 'B']));
+    expect(watch.incomplete(undefined)).toBe(true);
+    expect(watch.incomplete({ A: 'FR' })).toBe(true);
+    expect(watch.incomplete({ A: 'FR', B: 'DE' })).toBe(false);
   });
 });
 
