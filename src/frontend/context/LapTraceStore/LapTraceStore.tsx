@@ -393,6 +393,10 @@ async function loadSessionBest(
  */
 let sessionGeneration = 0;
 let referenceGeneration = 0;
+let bestReadGeneration = -1;
+const invalidateBestRead = () => {
+  if (bestReadGeneration === referenceGeneration) referenceGeneration++;
+};
 let promotedBest: LapTraceRecord | null = null;
 let reloadingBest = false;
 let reloadGeneration = 0;
@@ -424,6 +428,7 @@ function promoteBest(
   extra: Partial<LapTraceState> = {}
 ) {
   const isShowingBest = get().referenceSource === 'best';
+  if (isShowingBest) invalidateBestRead();
   promotedBest = record;
   set({
     ...extra,
@@ -805,6 +810,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     }
 
     const generation = ++referenceGeneration;
+    if (kind === 'best') bestReadGeneration = generation;
 
     // Both import sources are single global slots, not scoped to the live
     // session's track/car, so they are reachable even before a session has
@@ -909,7 +915,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       }
       if (storedTime <= localTime) {
         const showStored = adapted && referenceSource === 'best';
-        if (showStored) referenceGeneration++;
+        if (showStored) invalidateBestRead();
         set({
           bestLapLoaded: true,
           bestLapTimeSec: storedTime,

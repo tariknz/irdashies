@@ -2337,6 +2337,66 @@ describe('LapTraceStore.reloadBestLapTime', () => {
     expect(bridge.saveLapTrace).not.toHaveBeenCalled();
   });
 
+  it('keeps a lap promoted on cancel over a slower best read still in flight', async () => {
+    const bridge = makeBridge(null);
+    await recordedHere(bridge);
+    const finishShown = deferredRead(bridge);
+    const finishReload = deferredRead(bridge);
+
+    const showing = useLapTraceStore
+      .getState()
+      .setReferenceFromSource(bridge, 'best');
+    const reloading = useLapTraceStore.getState().reloadBestLapTime(bridge);
+    driveCleanLap(80);
+    useLapTraceStore.getState().cancelBestLapReload();
+    finishShown(stored(85));
+    await showing;
+    finishReload(stored(85));
+    await reloading;
+
+    const state = useLapTraceStore.getState();
+    expect(state.bestLapTimeSec).toBeCloseTo(80, 5);
+    expect(state.referenceLap?.lapTimeSec).toBeCloseTo(80, 5);
+  });
+
+  it('keeps a new best over a slower best read still in flight', async () => {
+    const bridge = makeBridge(null);
+    await recordedHere(bridge);
+    const finishShown = deferredRead(bridge);
+
+    const showing = useLapTraceStore
+      .getState()
+      .setReferenceFromSource(bridge, 'best');
+    driveCleanLap(80);
+    finishShown(stored(85));
+    await showing;
+
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBeCloseTo(
+      80,
+      5
+    );
+  });
+
+  it('still switches to an imported lap requested before a new best', async () => {
+    const bridge = makeBridge(null);
+    await recordedHere(bridge);
+    const finishImport = deferredRead(bridge);
+
+    const switching = useLapTraceStore
+      .getState()
+      .setReferenceFromSource(bridge, 'garage61');
+    driveCleanLap(80);
+    finishImport({
+      ...stored(70),
+      source: { kind: 'garage61', label: 'Garage 61', importedAt: 0 },
+    });
+    await switching;
+
+    const state = useLapTraceStore.getState();
+    expect(state.referenceSource).toBe('garage61');
+    expect(state.referenceLap?.lapTimeSec).toBe(70);
+  });
+
   it('drops a lap finished during the read when the stored best is faster', async () => {
     const bridge = makeBridge(null);
     await recordedHere(bridge);
