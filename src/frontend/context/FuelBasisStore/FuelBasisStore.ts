@@ -14,6 +14,7 @@ const freshEngineMemory = (): FuelEngineMemory => ({
 });
 
 interface FuelBasisState {
+  /** Worked out by one Fuel Calculator per window; holds no history of its own. */
   basis: FuelBasis | null;
   isRaceFinished: boolean;
   engine: FuelEngineMemory;
