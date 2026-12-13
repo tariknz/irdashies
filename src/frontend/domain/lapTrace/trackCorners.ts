@@ -14,8 +14,16 @@ import type { LovelyTrackSection } from '@irdashies/types';
 export const keptCornerSections = (
   sections: readonly LovelyTrackSection[]
 ): LovelyTrackSection[] => {
-  const sorted = sections
-    .filter((s) => s.type !== 'straight')
+  const corners = sections.filter((s) => s.type !== 'straight');
+  const wrapsAround = (wrap: LovelyTrackSection) =>
+    wrap.end_pct < wrap.start_pct &&
+    corners.some(
+      (other) =>
+        other !== wrap &&
+        (other.start_pct > wrap.start_pct || other.start_pct < wrap.end_pct)
+    );
+  const sorted = corners
+    .filter((s) => !wrapsAround(s))
     .sort((a, b) => a.start_pct - b.start_pct);
 
   const kept: LovelyTrackSection[] = [];

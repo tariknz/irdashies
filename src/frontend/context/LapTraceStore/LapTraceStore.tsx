@@ -428,6 +428,7 @@ async function loadSessionBest(
  */
 let sessionGeneration = 0;
 let referenceGeneration = 0;
+let optimalGeneration = 0;
 let noticeSerial = 0;
 let playerOnTrack = false;
 let playerSessionTime = Number.NEGATIVE_INFINITY;
@@ -623,10 +624,12 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     // The optimal lap carries on from the one stored for this track and car.
     // Not awaited: nothing waits on it, and the first segments driven take
     // far longer than the read.
+    const optimalRead = optimalGeneration;
     void bridge
       .getLapTrace(trackId, carPath, 'optimal')
       .then((stored) => {
         if (generation !== sessionGeneration) return;
+        if (optimalRead !== optimalGeneration) return;
         const adapted = stored ? adaptStoredRecord(stored, get()) : null;
         optimal.load(adapted && adapted.lapTimeSec > 0 ? adapted : null);
       })
@@ -966,6 +969,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
 
   clearOptimalLap: async (bridge) => {
     const { trackId, carPath, referenceSource } = get();
+    optimalGeneration++;
     optimal.clear();
     if (referenceSource === 'optimal') {
       referenceGeneration++;

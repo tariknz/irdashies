@@ -141,6 +141,20 @@ const isValidRecord = (value: unknown): value is LapTraceRecord => {
 };
 
 export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
+  const currentTrackAndCar = () => {
+    const session = overlayManager?.getLatestSessionData() as
+      Session | undefined;
+    const trackId = session?.WeekendInfo?.TrackID;
+    const driverInfo = session?.DriverInfo;
+    const playerCarIdx = driverInfo?.DriverCarIdx ?? -1;
+    const player = (driverInfo?.Drivers ?? []).find(
+      (d) => d?.CarIdx === playerCarIdx
+    );
+    const carPath = player?.CarPath;
+    if (!trackId || trackId <= 0 || !carPath) return null;
+    return { trackId, carPath, player };
+  };
+
   // Cross-window fan-out: Settings imports/clears a lap in its own window and
   // store; the overlay widget lives in another window and only re-reads from
   // disk when told to. These relay a Settings action to every window so the
@@ -153,6 +167,12 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
     overlayManager?.publishMessage('lapTrace:clearBestLap', null);
   });
   ipcMain.on('lapTrace:requestClearOptimalLap', () => {
+    const current = currentTrackAndCar();
+    if (current) {
+      clearLapTrace(current.trackId, current.carPath, 'optimal').catch(
+        (e: unknown) => logger.warn('[Main] Failed to clear optimal lap', e)
+      );
+    }
     overlayManager?.publishMessage('lapTrace:clearOptimalLap', null);
   });
 
@@ -162,15 +182,10 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
   ipcMain.handle('lapTrace:getCurrentBestLapInfo', async () => {
     const session = overlayManager?.getLatestSessionData() as
       Session | undefined;
+    const current = currentTrackAndCar();
+    if (!current) return null;
+    const { trackId, carPath, player } = current;
     const weekend = session?.WeekendInfo;
-    const driverInfo = session?.DriverInfo;
-    const trackId = weekend?.TrackID;
-    const playerCarIdx = driverInfo?.DriverCarIdx ?? -1;
-    const player = (driverInfo?.Drivers ?? []).find(
-      (d) => d?.CarIdx === playerCarIdx
-    );
-    const carPath = player?.CarPath;
-    if (!trackId || trackId <= 0 || !carPath) return null;
 
     const sessionBestKey = sessionBestKeyForSession(session);
     let hasSessionBest =

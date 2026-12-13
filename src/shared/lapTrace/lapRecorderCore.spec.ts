@@ -134,6 +134,13 @@ describe('recordLapFrame problem tracking', () => {
     expect(lap.lastProblemTime).toBe(times[30]);
   });
 
+  it('notes a track-limits strike that follows a frame with no reading', () => {
+    const { lap, times } = drive(50, (frame, i) => {
+      frame.trackLimitsPoints = i === 29 ? -1 : i >= 30 ? 2 : 1;
+    });
+    expect(lap.lastProblemTime).toBe(times[30]);
+  });
+
   it('notes the frame the void flag comes on', () => {
     const { lap, times } = drive(50, (frame, i) => {
       frame.simLapInvalidated = i >= 12;

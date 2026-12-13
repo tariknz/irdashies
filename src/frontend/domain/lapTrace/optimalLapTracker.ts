@@ -65,6 +65,7 @@ interface Candidate {
   /** SessionTime when the car passed the segment's end. */
   completedAt: number;
   lapSerial: number;
+  problem: boolean;
 }
 
 const sameSpans = (
@@ -98,11 +99,13 @@ export class OptimalLapTracker {
   private leadIn: SamplePoint | null = null;
   private leadInSerial = -1;
   /**
-   * The newest lap whose segment improved the optimal lap, until reported;
-   * -1 when there is nothing new. Reported once that lap has crossed the line,
-   * so an improvement is never shown during the lap that made it.
+   * Confirmed improvements by the lap that made them, merged into the optimal
+   * lap once that lap has crossed the line, so an improvement is never shown
+   * during the lap that made it.
    */
-  private dirtySerial = -1;
+  private staged = new Map<number, Map<number, SegmentSlice>>();
+  /** Whether merged improvements have not been reported yet. */
+  private dirty = false;
   /** A stored optimal lap waiting for the segments to be known. */
   private stored: { samples: LapTraceSamples; lapTimeSec: number } | null =
     null;
@@ -116,7 +119,7 @@ export class OptimalLapTracker {
       return;
     }
     const whole = this.wholeLap();
-    const dirtySerial = this.dirtySerial;
+    const dirty = this.dirty;
     this.spans = [...spans];
     this.trackLengthM = trackLengthM;
     this.candidates = [];
@@ -124,12 +127,13 @@ export class OptimalLapTracker {
     this.lapSerial = -1;
     this.leadIn = null;
     this.load(whole);
-    this.dirtySerial = dirtySerial;
+    this.dirty = dirty;
   }
 
   /** Start from a stored optimal lap, or from nothing. */
   load(lap: { samples: LapTraceSamples; lapTimeSec: number } | null): void {
-    this.dirtySerial = -1;
+    this.dirty = false;
+    this.staged.clear();
     this.stored = lap;
     this.best =
       lap && this.spans.length > 0
@@ -147,7 +151,8 @@ export class OptimalLapTracker {
     this.stored = null;
     this.best = this.spans.map(() => null);
     this.candidates = [];
-    this.dirtySerial = -1;
+    this.staged.clear();
+    this.dirty = false;
   }
 
   /** Whether the track has segments to build from. */
@@ -195,14 +200,10 @@ export class OptimalLapTracker {
     }
 
     this.confirm(lap, sessionTime);
+    this.mergeFinishedLaps(lap.lapSerial);
 
-    if (
-      this.dirtySerial >= 0 &&
-      this.dirtySerial < lap.lapSerial &&
-      this.isComplete &&
-      !this.candidates.some((c) => c.lapSerial < lap.lapSerial)
-    ) {
-      this.dirtySerial = -1;
+    if (this.dirty && this.isComplete) {
+      this.dirty = false;
       return true;
     }
     return false;
@@ -268,12 +269,14 @@ export class OptimalLapTracker {
     if (!measured) return;
     const current = this.best[index];
     if (current && measured.durationSec >= current.durationSec) return;
+    const startedAt = lap.firstSampleTime + measured.startTimeSec;
     this.candidates.push({
       index,
       slice: { samples: measured.samples, durationSec: measured.durationSec },
-      startedAt: lap.firstSampleTime + measured.startTimeSec,
+      startedAt,
       completedAt: sessionTime,
       lapSerial: lap.lapSerial,
+      problem: lap.lastProblemTime >= startedAt,
     });
   }
 
@@ -283,18 +286,39 @@ export class OptimalLapTracker {
     for (const candidate of this.candidates) {
       // Time running backwards is a replay or a restarted session: drop it.
       if (sessionTime < candidate.completedAt) continue;
-      if (sessionTime - candidate.completedAt < SEGMENT_CONFIRM_DELAY_SEC) {
+      const deadline = candidate.completedAt + SEGMENT_CONFIRM_DELAY_SEC;
+      if (
+        lap.lastProblemTime >= candidate.startedAt &&
+        lap.lastProblemTime <= deadline
+      ) {
+        candidate.problem = true;
+      }
+      if (sessionTime < deadline) {
         waiting.push(candidate);
         continue;
       }
-      if (!(lap.lastProblemTime < candidate.startedAt)) continue;
-      const current = this.best[candidate.index];
-      if (current && candidate.slice.durationSec >= current.durationSec) {
-        continue;
+      if (candidate.problem) continue;
+      let stage = this.staged.get(candidate.lapSerial);
+      if (!stage) {
+        stage = new Map();
+        this.staged.set(candidate.lapSerial, stage);
       }
-      this.best[candidate.index] = candidate.slice;
-      this.dirtySerial = Math.max(this.dirtySerial, candidate.lapSerial);
+      stage.set(candidate.index, candidate.slice);
     }
     this.candidates = waiting;
+  }
+
+  private mergeFinishedLaps(currentSerial: number): void {
+    for (const [serial, stage] of this.staged) {
+      if (serial >= currentSerial) continue;
+      if (this.candidates.some((c) => c.lapSerial === serial)) continue;
+      for (const [index, slice] of stage) {
+        const current = this.best[index];
+        if (current && slice.durationSec >= current.durationSec) continue;
+        this.best[index] = slice;
+        this.dirty = true;
+      }
+      this.staged.delete(serial);
+    }
   }
 }

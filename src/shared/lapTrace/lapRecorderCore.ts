@@ -601,7 +601,7 @@ export function recordLapFrame<T, L extends RecorderLap>(
     lap.lastProblemTime = sessionTime;
   }
   lap.prevIncidentCount = incidentCount;
-  lap.prevTrackLimitsPoints = trackLimitsPoints;
+  if (trackLimitsPoints >= 0) lap.prevTrackLimitsPoints = trackLimitsPoints;
 
   // Republish the moment the cause changes, in either direction — a lap
   // being written off, or a new lap starting clean. The distance-gated

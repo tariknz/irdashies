@@ -66,6 +66,21 @@ describe('LapTraceSampleProcessor', () => {
     expect(processor.snapshot().offTrack).toBe(false);
   });
 
+  it("reports the player off the track from LMU's own off-track flag", () => {
+    const processor = new LapTraceSampleProcessor();
+    processor.onFrame({
+      ...driving({ PlayerCarIdx: 2 }),
+      LmuCarIdxOffTrack: { value: [1, 1, 0, 1] },
+    } as unknown as Telemetry);
+    expect(processor.snapshot().offTrack).toBe(false);
+
+    processor.onFrame({
+      ...driving({ PlayerCarIdx: 2 }),
+      LmuCarIdxOffTrack: { value: [0, 0, 1, 0] },
+    } as unknown as Telemetry);
+    expect(processor.snapshot().offTrack).toBe(true);
+  });
+
   it("reads the player's own LMU track-limits points", () => {
     const processor = new LapTraceSampleProcessor();
     processor.onFrame({

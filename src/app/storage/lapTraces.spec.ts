@@ -36,6 +36,7 @@ const fs = vi.hoisted(() => ({
   readdir: vi.fn(),
   stat: vi.fn(),
   access: vi.fn(),
+  utimes: vi.fn(),
 }));
 
 vi.mock('node:fs/promises', () => ({ default: fs, ...fs }));
@@ -95,49 +96,54 @@ const lapFiles = () =>
 const writesTo = (file: string) =>
   fs.writeFile.mock.calls.filter(([target]) => target === `${file}.tmp`);
 
-describe('lapTraces storage', () => {
-  beforeEach(() => {
-    __resetLapTracesForTests();
-    disk.files.clear();
-    disk.clock = 0;
-    for (const mock of Object.values(fs)) mock.mockReset();
-    mockLoggerInfo.mockReset();
-    mockLoggerWarn.mockReset();
-    mockLoggerError.mockReset();
+beforeEach(() => {
+  __resetLapTracesForTests();
+  disk.files.clear();
+  disk.clock = 0;
+  for (const mock of Object.values(fs)) mock.mockReset();
+  mockLoggerInfo.mockReset();
+  mockLoggerWarn.mockReset();
+  mockLoggerError.mockReset();
 
-    fs.readFile.mockImplementation(async (file: string) => {
-      const entry = disk.files.get(file);
-      if (!entry) throw enoent(file);
-      return entry.data;
-    });
-    fs.writeFile.mockImplementation(async (file: string, data: string) => {
-      disk.files.set(file, { data, mtimeMs: ++disk.clock });
-    });
-    fs.rename.mockImplementation(async (from: string, to: string) => {
-      const entry = disk.files.get(from);
-      if (!entry) throw enoent(from);
-      disk.files.delete(from);
-      disk.files.set(to, entry);
-    });
-    fs.unlink.mockImplementation(async (file: string) => {
-      if (!disk.files.delete(file)) throw enoent(file);
-    });
-    fs.mkdir.mockResolvedValue(undefined);
-    fs.readdir.mockImplementation(async (dir: string) =>
-      [...disk.files.keys()]
-        .filter((file) => path.dirname(file) === dir)
-        .map((file) => path.basename(file))
-    );
-    fs.stat.mockImplementation(async (file: string) => {
-      const entry = disk.files.get(file);
-      if (!entry) throw enoent(file);
-      return { mtimeMs: entry.mtimeMs };
-    });
-    fs.access.mockImplementation(async (file: string) => {
-      if (!disk.files.has(file)) throw enoent(file);
-    });
+  fs.readFile.mockImplementation(async (file: string) => {
+    const entry = disk.files.get(file);
+    if (!entry) throw enoent(file);
+    return entry.data;
   });
+  fs.writeFile.mockImplementation(async (file: string, data: string) => {
+    disk.files.set(file, { data, mtimeMs: ++disk.clock });
+  });
+  fs.rename.mockImplementation(async (from: string, to: string) => {
+    const entry = disk.files.get(from);
+    if (!entry) throw enoent(from);
+    disk.files.delete(from);
+    disk.files.set(to, entry);
+  });
+  fs.unlink.mockImplementation(async (file: string) => {
+    if (!disk.files.delete(file)) throw enoent(file);
+  });
+  fs.mkdir.mockResolvedValue(undefined);
+  fs.readdir.mockImplementation(async (dir: string) =>
+    [...disk.files.keys()]
+      .filter((file) => path.dirname(file) === dir)
+      .map((file) => path.basename(file))
+  );
+  fs.stat.mockImplementation(async (file: string) => {
+    const entry = disk.files.get(file);
+    if (!entry) throw enoent(file);
+    return { mtimeMs: entry.mtimeMs };
+  });
+  fs.access.mockImplementation(async (file: string) => {
+    if (!disk.files.has(file)) throw enoent(file);
+  });
+  fs.utimes.mockImplementation(async (file: string, _at: Date, mtime: Date) => {
+    const entry = disk.files.get(file);
+    if (!entry) throw enoent(file);
+    entry.mtimeMs = mtime.getTime();
+  });
+});
 
+describe('lapTraces storage', () => {
   it('keeps each lap in its own file in the laptrace folder', async () => {
     await saveLapTrace(1, 'car1', 'best', makeRecord());
     await saveLapTrace(1, 'car1', 'manual', makeRecord());
@@ -151,8 +157,11 @@ describe('lapTraces storage', () => {
 
   it('names files safely for Windows and keeps every key distinct', () => {
     const name = __lapTraceFileName(7, 'model:Ferrari 296@', 'best');
-    expect(name).toBe('7%3Amodel%3AFerrari%20296%40%3Abest.json');
+    expect(name).toBe('7%3Amodel%3A%46errari%20296%40%3Abest.json');
     expect(name).not.toMatch(/[<>:"/\\|?*]/);
+    expect(__lapTraceFileName(7, 'CarA', 'best').toLowerCase()).not.toBe(
+      __lapTraceFileName(7, 'cara', 'best').toLowerCase()
+    );
 
     const long = 'x'.repeat(300);
     const a = __lapTraceFileName(1, `${long}a`, 'best');
@@ -334,16 +343,61 @@ describe('lapTraces storage', () => {
       expect.stringContaining('pruned')
     );
   });
+
+  it('does not prune a lap saved while pruning waited on the disk', async () => {
+    for (let i = 0; i < 40; i++) {
+      await saveLapTrace(i, 'car1', 'best', makeRecord({ trackId: i }));
+      await __awaitPendingLapTraceWrite();
+    }
+    const stat = fs.stat.getMockImplementation();
+    fs.stat.mockImplementationOnce(async (file: string) => {
+      await saveLapTrace(
+        0,
+        'car1',
+        'best',
+        makeRecord({ trackId: 0, lapTimeSec: 70 })
+      );
+      return stat?.(file);
+    });
+
+    await saveLapTrace(999, 'car1', 'best', makeRecord({ trackId: 999 }));
+    await __awaitPendingLapTraceWrite();
+    await __awaitPendingLapTraceWrite();
+
+    expect((await getLapTrace(0, 'car1', 'best'))?.lapTimeSec).toBe(70);
+    expect(disk.files.has(fileOf(0, 'car1', 'best'))).toBe(true);
+    expect(lapFiles()).toHaveLength(40);
+  });
+
+  it('keeps a failed write pending and writes it at shutdown', async () => {
+    const write = fs.writeFile.getMockImplementation();
+    fs.writeFile.mockRejectedValueOnce(new Error('EBUSY'));
+
+    await saveLapTrace(1, 'car1', 'best', makeRecord());
+    await __awaitPendingLapTraceWrite();
+    expect(disk.files.has(fileOf(1, 'car1', 'best'))).toBe(false);
+
+    fs.writeFile.mockImplementation(write ?? (async () => undefined));
+    await flushLapTracesOnShutdown();
+
+    expect(disk.files.has(fileOf(1, 'car1', 'best'))).toBe(true);
+  });
+
+  it('tries the folder again after it could not be created', async () => {
+    fs.mkdir.mockRejectedValueOnce(
+      Object.assign(new Error('EACCES'), { code: 'EACCES' })
+    );
+
+    expect(await getLapTrace(1, 'car1', 'best')).toBeNull();
+    await saveLapTrace(1, 'car1', 'best', makeRecord());
+    await __awaitPendingLapTraceWrite();
+
+    expect(fs.mkdir).toHaveBeenCalledTimes(2);
+    expect(disk.files.has(fileOf(1, 'car1', 'best'))).toBe(true);
+  });
 });
 
 describe('lapTraces migration from the single file', () => {
-  beforeEach(() => {
-    __resetLapTracesForTests();
-    disk.files.clear();
-    mockLoggerInfo.mockReset();
-    mockLoggerError.mockReset();
-  });
-
   it('moves every lap to its own file, then deletes the old file', async () => {
     disk.files.set(LEGACY, {
       data: legacyText({
@@ -391,6 +445,7 @@ describe('lapTraces migration from the single file', () => {
       expect.stringContaining('runs again on the next start'),
       expect.anything()
     );
+    expect((await getLapTrace(2, 'car1', 'best'))?.lapTimeSec).toBe(95);
 
     // A newer best is saved before the next start.
     await saveLapTrace(1, 'car1', 'best', makeRecord({ lapTimeSec: 80 }));
@@ -413,6 +468,70 @@ describe('lapTraces migration from the single file', () => {
 
     await saveLapTrace(1, 'car1', 'best', makeRecord());
     expect(await getLapTrace(1, 'car1', 'best')).not.toBeNull();
+  });
+
+  it('keeps a lap cleared before the migration finished cleared', async () => {
+    disk.files.set(LEGACY, {
+      data: legacyText({
+        '1:car1:best': makeRecord({ lapTimeSec: 90 }),
+        '2:car1:best': makeRecord({ trackId: 2, lapTimeSec: 95 }),
+      }),
+      mtimeMs: 1,
+    });
+    const write = fs.writeFile.getMockImplementation();
+    let writes = 0;
+    fs.writeFile.mockImplementation(async (file: string, data: string) => {
+      writes += 1;
+      if (writes === 2) throw new Error('ENOSPC');
+      return write?.(file, data);
+    });
+
+    await getLapTrace(1, 'car1', 'best');
+    await clearLapTrace(2, 'car1', 'best');
+    await flushLapTracesOnShutdown();
+    fs.writeFile.mockImplementation(write ?? (async () => undefined));
+    __resetLapTracesForTests();
+
+    expect(await getLapTrace(2, 'car1', 'best')).toBeNull();
+    expect((await getLapTrace(1, 'car1', 'best'))?.lapTimeSec).toBe(90);
+    expect(disk.files.has(LEGACY)).toBe(false);
+  });
+
+  it('replaces a lap file that cannot be read with the old file copy', async () => {
+    disk.files.set(LEGACY, {
+      data: legacyText({ '1:car1:best': makeRecord({ lapTimeSec: 90 }) }),
+      mtimeMs: 1,
+    });
+    disk.files.set(fileOf(1, 'car1', 'best'), { data: '{ broken', mtimeMs: 1 });
+
+    expect((await getLapTrace(1, 'car1', 'best'))?.lapTimeSec).toBe(90);
+    expect(disk.files.has(LEGACY)).toBe(false);
+  });
+
+  it('keeps an old file that holds no laps, and still stores new ones', async () => {
+    disk.files.set(LEGACY, { data: 'null', mtimeMs: 1 });
+
+    expect(await getLapTrace(1, 'car1', 'best')).toBeNull();
+    expect(disk.files.has(LEGACY)).toBe(true);
+
+    await saveLapTrace(1, 'car1', 'best', makeRecord());
+    await __awaitPendingLapTraceWrite();
+    expect(disk.files.has(fileOf(1, 'car1', 'best'))).toBe(true);
+  });
+
+  it('dates migrated laps by when they were recorded', async () => {
+    disk.files.set(LEGACY, {
+      data: legacyText({
+        '1:car1:best': makeRecord({ recordedAt: 5000 }),
+        '2:car1:best': makeRecord({ trackId: 2, recordedAt: 3000 }),
+      }),
+      mtimeMs: 1,
+    });
+
+    await getLapTrace(1, 'car1', 'best');
+
+    expect(disk.files.get(fileOf(1, 'car1', 'best'))?.mtimeMs).toBe(5000);
+    expect(disk.files.get(fileOf(2, 'car1', 'best'))?.mtimeMs).toBe(3000);
   });
 
   it('migrates once for a burst of first lookups', async () => {

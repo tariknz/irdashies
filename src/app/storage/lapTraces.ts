@@ -33,6 +33,9 @@ const WRITE_DEBOUNCE_MS = 250;
  */
 const MAX_LAP_TRACE_FILES = 40;
 
+const MAX_WRITE_RETRIES = 5;
+const WRITE_RETRY_MS = 2000;
+
 /** File names past this length are shortened and made unique by a hash. */
 const MAX_FILE_STEM_LENGTH = 120;
 
@@ -68,8 +71,12 @@ const cache = new Map<string, LapTraceRecord | null>();
 /** File names whose cached state has not reached disk yet. */
 const dirty = new Set<string>();
 
-/** The folder check and legacy migration, run once and shared by every caller. */
+const unmigrated = new Map<string, { key: string; record: LapTraceRecord }>();
+
+/** The folder check and legacy migration, shared by every caller. */
 let ready: Promise<void> | null = null;
+
+let writeRetries = 0;
 
 let writeTimer: NodeJS.Timeout | null = null;
 let writeInFlight: Promise<void> | null = null;
@@ -81,16 +88,17 @@ const generateKey = (
 ): string => `${trackId}:${carPath}:${kind}`;
 
 /**
- * A file name for a key. Anything but letters, digits, '-' and '_' is written
- * as %XX of its UTF-8 bytes, so every key maps to a distinct name that is
- * valid on Windows. A very long one is cut short and given a hash of the whole
- * key so it stays distinct.
+ * A file name for a key. Anything but lowercase letters, digits, '-' and '_'
+ * is written as %XX of its UTF-8 bytes, so every key maps to a distinct name
+ * that is valid on Windows, including keys that differ only in letter case. A
+ * very long one is cut short and given a hash of the whole key so it stays
+ * distinct.
  */
 const fileNameOf = (key: string): string => {
   let stem = '';
   for (const byte of Buffer.from(key, 'utf8')) {
     const char = String.fromCharCode(byte);
-    stem += /[A-Za-z0-9_-]/.test(char)
+    stem += /[a-z0-9_-]/.test(char)
       ? char
       : `%${byte.toString(16).toUpperCase().padStart(2, '0')}`;
   }
@@ -133,6 +141,9 @@ const isCurrentRecord = (value: unknown): value is LapTraceRecord =>
   typeof value === 'object' &&
   (value as LapTraceRecord).schemaVersion === LAP_TRACE_SCHEMA_VERSION;
 
+const isRecordMap = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value);
+
 const isMissing = (error: unknown): boolean =>
   (error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT';
 
@@ -141,94 +152,6 @@ const writeAtomically = async (file: string, data: string): Promise<void> => {
   const temporary = `${file}.tmp`;
   await fsp.writeFile(temporary, data);
   await fsp.rename(temporary, file);
-};
-
-/**
- * Split the single legacy file into one file per lap, then delete it.
- *
- * The original is removed only once every lap it held is on disk in its own
- * file and has been read back. Anything short of that leaves it in place to
- * try again on the next start; a lap whose own file already exists is not
- * written again, so a save made after a failed attempt is never overwritten
- * by the older copy. An original that cannot be parsed at all is kept and
- * logged, never deleted.
- */
-const migrateLegacyFile = async (): Promise<void> => {
-  let data: string;
-  try {
-    data = await fsp.readFile(legacyFilePath, 'utf8');
-  } catch (error) {
-    if (!isMissing(error)) {
-      logger.warn('[Main] Could not read the old lap trace file:', error);
-    }
-    return;
-  }
-
-  let parsed: Record<string, unknown>;
-  try {
-    parsed = JSON.parse(data, reviver) as Record<string, unknown>;
-  } catch (error) {
-    logger.error(
-      '[Main] The old lap trace file could not be parsed; it is kept as it is:',
-      error
-    );
-    return;
-  }
-
-  const entries = Object.entries(parsed);
-  const current = entries.filter(([, record]) => isCurrentRecord(record));
-  if (current.length !== entries.length) {
-    logger.info(
-      `[Main] Discarded ${entries.length - current.length} lap trace(s) from an older schema`
-    );
-  }
-
-  try {
-    for (const [key, record] of current) {
-      const file = filePathOf(fileNameOf(key));
-      try {
-        await fsp.access(file);
-        continue;
-      } catch {
-        // Not written yet: write it below.
-      }
-      await writeAtomically(file, JSON.stringify(record, replacer));
-    }
-    for (const [key] of current) {
-      const text = await fsp.readFile(filePathOf(fileNameOf(key)), 'utf8');
-      if (!isCurrentRecord(JSON.parse(text, reviver))) {
-        throw new Error(`Lap trace ${key} did not read back`);
-      }
-    }
-  } catch (error) {
-    logger.error(
-      '[Main] Lap trace migration did not complete; the old file is kept and the migration runs again on the next start:',
-      error
-    );
-    return;
-  }
-
-  try {
-    await fsp.unlink(legacyFilePath);
-    logger.info(
-      `[Main] Moved ${current.length} lap trace(s) to their own files and removed the old file`
-    );
-  } catch (error) {
-    logger.warn('[Main] Could not remove the old lap trace file:', error);
-  }
-};
-
-const ensureReady = (): Promise<void> => {
-  ready ??= (async () => {
-    try {
-      await fsp.mkdir(dirPath, { recursive: true });
-    } catch (error) {
-      logger.error('[Main] Could not create the lap trace folder:', error);
-      return;
-    }
-    await migrateLegacyFile();
-  })();
-  return ready;
 };
 
 /**
@@ -250,7 +173,126 @@ const readRecord = async (fileName: string): Promise<LapTraceRecord | null> => {
   }
 };
 
-/** Keep at most MAX_LAP_TRACE_FILES, removing the least recently written. */
+const keepAge = async (file: string, record: LapTraceRecord): Promise<void> => {
+  if (!Number.isFinite(record.recordedAt) || record.recordedAt <= 0) return;
+  const at = new Date(record.recordedAt);
+  await fsp.utimes(file, at, at).catch((error: unknown) => {
+    logger.warn(`[Main] Could not date lap trace ${file}:`, error);
+  });
+};
+
+const rewriteLegacyFile = async (): Promise<void> => {
+  if (unmigrated.size === 0) {
+    await fsp.unlink(legacyFilePath).catch((error: unknown) => {
+      if (!isMissing(error)) throw error;
+    });
+    return;
+  }
+  const remaining: Record<string, LapTraceRecord> = {};
+  for (const { key, record } of unmigrated.values()) remaining[key] = record;
+  await writeAtomically(legacyFilePath, JSON.stringify(remaining, replacer));
+};
+
+/**
+ * Split the single legacy file into one file per lap, then delete it.
+ *
+ * The original is removed only once every lap it held is on disk in its own
+ * file and has been read back. Anything short of that leaves it in place to
+ * try again on the next start, and its laps are served from memory meanwhile.
+ * A lap whose own file is already valid is not written again, so a save made
+ * after a failed attempt is never overwritten by the older copy; an invalid
+ * one is replaced. An original that cannot be parsed at all is kept and
+ * logged, never deleted.
+ */
+const migrateLegacyFile = async (): Promise<void> => {
+  let data: string;
+  try {
+    data = await fsp.readFile(legacyFilePath, 'utf8');
+  } catch (error) {
+    if (!isMissing(error)) {
+      logger.warn('[Main] Could not read the old lap trace file:', error);
+    }
+    return;
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(data, reviver);
+  } catch (error) {
+    logger.error(
+      '[Main] The old lap trace file could not be parsed; it is kept as it is:',
+      error
+    );
+    return;
+  }
+  if (!isRecordMap(parsed)) {
+    logger.error(
+      '[Main] The old lap trace file does not hold a set of laps; it is kept as it is'
+    );
+    return;
+  }
+
+  const entries = Object.entries(parsed);
+  const current = entries.filter((entry): entry is [string, LapTraceRecord] =>
+    isCurrentRecord(entry[1])
+  );
+  if (current.length !== entries.length) {
+    logger.info(
+      `[Main] Discarded ${entries.length - current.length} lap trace(s) from an older schema`
+    );
+  }
+  for (const [key, record] of current) {
+    unmigrated.set(fileNameOf(key), { key, record });
+  }
+
+  try {
+    for (const [key, record] of current) {
+      const name = fileNameOf(key);
+      if (await readRecord(name)) continue;
+      const file = filePathOf(name);
+      await writeAtomically(file, JSON.stringify(record, replacer));
+      await keepAge(file, record);
+    }
+    for (const [key] of current) {
+      if (!(await readRecord(fileNameOf(key)))) {
+        throw new Error(`Lap trace ${key} did not read back`);
+      }
+    }
+  } catch (error) {
+    logger.error(
+      '[Main] Lap trace migration did not complete; the old file is kept and the migration runs again on the next start:',
+      error
+    );
+    return;
+  }
+
+  unmigrated.clear();
+  try {
+    await fsp.unlink(legacyFilePath);
+    logger.info(
+      `[Main] Moved ${current.length} lap trace(s) to their own files and removed the old file`
+    );
+  } catch (error) {
+    logger.warn('[Main] Could not remove the old lap trace file:', error);
+  }
+};
+
+const ensureReady = (): Promise<void> => {
+  ready ??= (async () => {
+    await fsp.mkdir(dirPath, { recursive: true });
+    await migrateLegacyFile();
+  })().catch((error: unknown) => {
+    ready = null;
+    logger.error('[Main] Could not create the lap trace folder:', error);
+    throw error;
+  });
+  return ready;
+};
+
+/**
+ * Keep at most MAX_LAP_TRACE_FILES, removing the least recently written. A lap
+ * saved or cleared while this waited on the disk is left alone.
+ */
 const pruneToCap = async (): Promise<void> => {
   const names = (await fsp.readdir(dirPath)).filter((name) =>
     name.endsWith('.json')
@@ -259,25 +301,39 @@ const pruneToCap = async (): Promise<void> => {
   const dated = await Promise.all(
     names.map(async (name) => ({
       name,
+      cached: cache.get(name),
       at: (await fsp.stat(filePathOf(name))).mtimeMs,
     }))
   );
   dated.sort((a, b) => a.at - b.at);
-  for (const { name } of dated.slice(0, names.length - MAX_LAP_TRACE_FILES)) {
+  const unchanged = (name: string, cached: LapTraceRecord | null | undefined) =>
+    !dirty.has(name) && cache.get(name) === cached;
+  for (const { name, cached } of dated.slice(
+    0,
+    names.length - MAX_LAP_TRACE_FILES
+  )) {
+    if (!unchanged(name, cached)) continue;
     await fsp.unlink(filePathOf(name));
-    cache.delete(name);
+    if (unchanged(name, cached)) cache.delete(name);
     logger.warn(
       `[Main] Lap trace cap (${MAX_LAP_TRACE_FILES}) reached; pruned ${name}`
     );
   }
 };
 
-/** Write every changed lap, or delete it when it was cleared. */
+/**
+ * Write every changed lap, or delete it when it was cleared. A lap that fails
+ * stays pending and is retried a few times, then on the next save or at
+ * shutdown.
+ */
 const flushAsync = async (): Promise<void> => {
   const names = [...dirty];
   dirty.clear();
-  let wrote = false;
+  let written = 0;
+  const failed: string[] = [];
+  let legacyChanged = false;
   for (const name of names) {
+    if (!cache.has(name)) continue;
     const record = cache.get(name);
     try {
       if (record) {
@@ -285,20 +341,38 @@ const flushAsync = async (): Promise<void> => {
           filePathOf(name),
           JSON.stringify(record, replacer)
         );
-        wrote = true;
+        written += 1;
       } else {
         await fsp.unlink(filePathOf(name)).catch((error: unknown) => {
           if (!isMissing(error)) throw error;
         });
       }
+      if (unmigrated.delete(name)) legacyChanged = true;
     } catch (error) {
       logger.error(`[Main] Failed to write lap trace ${name}:`, error);
+      failed.push(name);
     }
   }
-  if (names.length > 0) {
-    logger.info(`[Main] Lap traces written to disk (${names.length} file(s))`);
+  if (legacyChanged) {
+    try {
+      await rewriteLegacyFile();
+    } catch (error) {
+      logger.error('[Main] Could not update the old lap trace file:', error);
+    }
   }
-  if (!wrote) return;
+  if (written > 0) {
+    logger.info(`[Main] Lap traces written to disk (${written} file(s))`);
+  }
+  if (failed.length > 0) {
+    for (const name of failed) dirty.add(name);
+    writeRetries += 1;
+    if (writeRetries <= MAX_WRITE_RETRIES) {
+      scheduleWrite(WRITE_RETRY_MS * writeRetries);
+    }
+  } else {
+    writeRetries = 0;
+  }
+  if (written === 0) return;
   try {
     await pruneToCap();
   } catch (error) {
@@ -328,8 +402,8 @@ const enqueueFlush = (): void => {
  * write means the last write to run carries the latest state.
  */
 const flushPendingWrites = async (): Promise<void> => {
-  if (writeTimer) {
-    clearTimeout(writeTimer);
+  if (writeTimer || dirty.size > 0) {
+    if (writeTimer) clearTimeout(writeTimer);
     writeTimer = null;
     enqueueFlush();
   }
@@ -338,15 +412,15 @@ const flushPendingWrites = async (): Promise<void> => {
   }
 };
 
-const scheduleWrite = (): void => {
+function scheduleWrite(delayMs = WRITE_DEBOUNCE_MS): void {
   if (writeTimer) {
     clearTimeout(writeTimer);
   }
   writeTimer = setTimeout(() => {
     writeTimer = null;
     enqueueFlush();
-  }, WRITE_DEBOUNCE_MS);
-};
+  }, delayMs);
+}
 
 /**
  * Read a stored lap trace. Returns null rather than throwing when nothing is
@@ -357,10 +431,15 @@ export const getLapTrace = async (
   carPath: string,
   kind: LapTraceSource
 ): Promise<LapTraceRecord | null> => {
-  await ensureReady();
+  try {
+    await ensureReady();
+  } catch {
+    return null;
+  }
   const name = fileNameOf(generateKey(trackId, carPath, kind));
   if (cache.has(name)) return cache.get(name) ?? null;
-  const record = await readRecord(name);
+  const record =
+    (await readRecord(name)) ?? unmigrated.get(name)?.record ?? null;
   // A save or clear that landed while this read was in flight wins.
   if (!cache.has(name)) cache.set(name, record);
   return cache.get(name) ?? null;
@@ -418,7 +497,9 @@ export const __lapTraceFileName = (
 export const __resetLapTracesForTests = (): void => {
   cache.clear();
   dirty.clear();
+  unmigrated.clear();
   ready = null;
+  writeRetries = 0;
   if (writeTimer) {
     clearTimeout(writeTimer);
     writeTimer = null;

@@ -183,6 +183,38 @@ describe('stitchSegments and splitIntoSegments', () => {
     expect(lap.speed[at450]).toBe(40);
   });
 
+  it('sizes every array to the rows kept when a repeated distance is skipped', () => {
+    const slice = (distances: number[]) => ({
+      durationSec: 1,
+      samples: {
+        length: distances.length,
+        distanceM: Float32Array.from(distances),
+        timeSec: Float32Array.from(distances.map((_, i) => i * 0.5)),
+        throttle: new Float32Array(distances.length),
+        brake: new Float32Array(distances.length),
+        speed: new Float32Array(distances.length).fill(40),
+        gear: new Float32Array(distances.length).fill(3),
+        absActive: new Float32Array(distances.length),
+      },
+    });
+
+    const lap = stitchSegments([slice([0, 5, 10, 15]), slice([10, 20, 30])]);
+
+    expect(lap.length).toBe(4);
+    expect(Array.from(lap.distanceM)).toEqual([0, 5, 10, 20]);
+    for (const field of [
+      'distanceM',
+      'timeSec',
+      'throttle',
+      'brake',
+      'speed',
+      'gear',
+      'absActive',
+    ] as const) {
+      expect(lap[field]).toHaveLength(lap.length);
+    }
+  });
+
   it('cuts a stitched lap back into the same segments', () => {
     const slices = spans.map((span, i) =>
       measureSegment(

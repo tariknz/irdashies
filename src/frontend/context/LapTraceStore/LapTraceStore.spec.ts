@@ -2278,6 +2278,40 @@ describe('LapTraceStore optimal lap', () => {
     );
   });
 
+  it('does not bring back an optimal lap read before a reset', async () => {
+    const first = await start();
+    driveLap(first, 8, 8);
+    driveLap(first, 5, 5);
+    crossAndSettle(first);
+    const stored = optimalSaves(first)[0][3];
+    useLapTraceStore.getState().reset();
+    time = 1000;
+
+    const deliveries: ((value: unknown) => void)[] = [];
+    const bridge = makeBridge();
+    bridge.getLapTrace.mockImplementation(
+      (_trackId: number, _carPath: string, kind: string) =>
+        kind === 'optimal'
+          ? new Promise((resolve) => deliveries.push(resolve))
+          : Promise.resolve(null)
+    );
+    await useLapTraceStore
+      .getState()
+      .initialize(bridge as never, 1, 'Grand Prix', 'testcar', TRACK_LENGTH_M);
+    useLapTraceStore.getState().setOptimalSegments(SPANS);
+
+    await useLapTraceStore.getState().clearOptimalLap(bridge as never);
+    for (const deliver of deliveries) deliver(stored);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    driveLap(bridge, 9, 9);
+    driveLap(bridge, 9, 9);
+    crossAndSettle(bridge);
+    expect(optimalSaves(bridge)).toHaveLength(1);
+    expect(optimalSaves(bridge)[0][3].lapTimeSec).toBeCloseTo(18, 0);
+  });
+
   it('builds the optimal lap in a view with no stored laps', () => {
     const bridge = makeBridge();
     useLapTraceStore

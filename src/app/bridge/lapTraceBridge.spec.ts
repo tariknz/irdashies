@@ -74,6 +74,7 @@ vi.mock('node:fs/promises', () => ({
   readFile: mockReadFile,
 }));
 
+import { ipcMain } from 'electron';
 import { setupLapTraceBridge } from './lapTraceBridge';
 import {
   sessionBestLapFromRecord,
@@ -313,6 +314,41 @@ describe('lapTraceBridge', () => {
         trackName: 'spa',
         hasBest: false,
       });
+    });
+  });
+
+  describe('lapTrace:requestClearOptimalLap', () => {
+    it('clears the stored optimal lap for the car being driven, then tells every window', async () => {
+      mockClearLapTrace.mockResolvedValue(undefined);
+      const publishMessage = vi.fn();
+      setupLapTraceBridge({
+        getLatestSessionData: () => ({
+          WeekendInfo: { TrackID: 7 },
+          DriverInfo: {
+            DriverCarIdx: 0,
+            Drivers: [{ CarIdx: 0, CarPath: 'ferrari296gt3' }],
+          },
+        }),
+        publishMessage,
+      } as unknown as Parameters<typeof setupLapTraceBridge>[0]);
+
+      const listener = vi
+        .mocked(ipcMain.on)
+        .mock.calls.filter(
+          ([channel]) => channel === 'lapTrace:requestClearOptimalLap'
+        )
+        .at(-1)?.[1] as (() => void) | undefined;
+      listener?.();
+
+      expect(mockClearLapTrace).toHaveBeenCalledWith(
+        7,
+        'ferrari296gt3',
+        'optimal'
+      );
+      expect(publishMessage).toHaveBeenCalledWith(
+        'lapTrace:clearOptimalLap',
+        null
+      );
     });
   });
 

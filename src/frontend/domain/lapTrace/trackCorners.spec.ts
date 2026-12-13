@@ -35,11 +35,20 @@ describe('keptCornerSections', () => {
     expect(kept.map((s) => s.section_id)).toEqual(['a', 'c']);
   });
 
-  it('keeps everything after a section that wraps the line', () => {
+  it('keeps a section that wraps the line when no other corner starts inside it', () => {
     const kept = keptCornerSections([
-      section('wrap', 0.05, 0.02),
-      section('next', 0.06, 0.1),
+      section('t1', 0.2, 0.3),
+      section('wrap', 0.95, 0.02),
     ]);
-    expect(kept.map((s) => s.section_id)).toEqual(['wrap', 'next']);
+    expect(kept.map((s) => s.section_id)).toEqual(['t1', 'wrap']);
+  });
+
+  it('drops a section that wraps the line around other corners', () => {
+    const kept = keptCornerSections([
+      section('rettifilo', 0.5, 0.16),
+      section('t2', 0.16, 0.17),
+      section('ascari', 0.68, 0.69),
+    ]);
+    expect(kept.map((s) => s.section_id)).toEqual(['t2', 'ascari']);
   });
 });

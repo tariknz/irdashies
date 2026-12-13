@@ -108,6 +108,34 @@ const freshTracker = () => {
  */
 const LEAD_IN: LapPlan = [30, 30, 30];
 
+/** A stretch of lap at one speed, sampled every 5 m, timed from its start. */
+const stretch = (fromM: number, toM: number, speed: number) => {
+  const distances: number[] = [];
+  for (let d = fromM; d <= toM; d += 5) distances.push(d);
+  const n = distances.length;
+  return {
+    length: n,
+    distanceM: Float32Array.from(distances),
+    timeSec: Float32Array.from(distances.map((d) => (d - fromM) / speed)),
+    throttle: new Float32Array(n).fill(1),
+    brake: new Float32Array(n),
+    speed: new Float32Array(n).fill(speed),
+    gear: new Float32Array(n).fill(4),
+    absActive: new Float32Array(n),
+  };
+};
+
+/** A tracker starting from a stored lap driven at 50 m/s. */
+const trackerWithStoredLap = () => {
+  const first = freshTracker();
+  drive(first, [LEAD_IN, [50, 50, 50]]);
+  const samples = first.stitched();
+  if (!samples) throw new Error('expected a lap');
+  const tracker = freshTracker();
+  tracker.load({ samples, lapTimeSec: first.lapTimeSec });
+  return tracker;
+};
+
 const segmentTimes = (plan: LapPlan) =>
   SPANS.map((span, i) => (span.endM - span.startM) / plan[i]);
 
@@ -173,14 +201,72 @@ describe('OptimalLapTracker', () => {
     expect(tracker.lapTimeSec).toBeCloseTo(20, 1);
   });
 
+  it('keeps a segment when trouble starts only after its window', () => {
+    const tracker = trackerWithStoredLap();
+    const lap = {
+      samples: stretch(0, 460, 60),
+      lapSerial: 1,
+      firstSampleTime: 100,
+      lastProblemTime: Number.NEGATIVE_INFINITY,
+    };
+    const passedEnd = 100 + 460 / 60;
+    tracker.observe(lap, passedEnd);
+    tracker.observe(lap, passedEnd + SEGMENT_CONFIRM_DELAY_SEC - 0.01);
+    lap.lastProblemTime = passedEnd + SEGMENT_CONFIRM_DELAY_SEC + 0.01;
+    tracker.observe(lap, lap.lastProblemTime);
+
+    const next = { ...lap, samples: stretch(0, 0, 60), lapSerial: 2 };
+    expect(tracker.observe(next, passedEnd + 1)).toBe(true);
+    expect(tracker.lapTimeSec).toBeCloseTo(450 / 60 + 500 / 50 + 50 / 50, 1);
+  });
+
+  it('reports a finished lap even when the next lap improves on the same frame', () => {
+    const tracker = trackerWithStoredLap();
+    const finished = {
+      samples: stretch(0, 995, 60),
+      lapSerial: 1,
+      firstSampleTime: 100,
+      lastProblemTime: Number.NEGATIVE_INFINITY,
+    };
+    const crossedAt = 100 + 1002 / 60;
+    tracker.observe(finished, crossedAt - 0.1);
+    tracker.observe(finished, crossedAt - 0.1 + 1);
+    tracker.finishLap(
+      finished,
+      {
+        distanceM: 1002,
+        timeSec: 1002 / 60,
+        throttle: 1,
+        brake: 0,
+        speed: 60,
+        gear: 4,
+        absActive: 0,
+      },
+      crossedAt
+    );
+
+    const next = {
+      samples: stretch(2, 460, 60),
+      lapSerial: 2,
+      firstSampleTime: crossedAt,
+      lastProblemTime: Number.NEGATIVE_INFINITY,
+    };
+    tracker.observe(next, crossedAt);
+
+    expect(
+      tracker.observe(next, crossedAt + SEGMENT_CONFIRM_DELAY_SEC + 0.01)
+    ).toBe(true);
+    expect(tracker.lapTimeSec).toBeCloseTo(1000 / 60, 1);
+  });
+
   it('builds the later segments of a lap joined part-way round', () => {
     const tracker = freshTracker();
-    drive(tracker, [[30, 30, 30]], { startM: 300 });
+    drive(tracker, [[30, 70, 30]], { startM: 300 });
     expect(tracker.isComplete).toBe(false);
 
     drive(tracker, [LEAD_IN, [50, 50, 50]], { startM: 300 });
     expect(tracker.isComplete).toBe(true);
-    expect(tracker.stitched()).not.toBeNull();
+    expect(tracker.lapTimeSec).toBeCloseTo(450 / 50 + 500 / 70 + 50 / 50, 1);
   });
 
   it('starts again from a stored lap, cut into the current segments', () => {

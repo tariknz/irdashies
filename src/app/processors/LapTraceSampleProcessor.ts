@@ -130,7 +130,13 @@ export class LapTraceSampleProcessor implements TelemetryProcessor<LapTraceSampl
       this.set(
         'offTrack',
         numberValue(frame, 'PlayerTrackSurface', TrackLocation.OnTrack) ===
-          TrackLocation.OffTrack
+          TrackLocation.OffTrack ||
+          carValue(
+            frame,
+            'LmuCarIdxOffTrack',
+            numberValue(frame, 'PlayerCarIdx', -1),
+            0
+          ) === 1
       ) || changed;
     // LMU only, like the void flag; an absent channel reads as 0.
     changed =

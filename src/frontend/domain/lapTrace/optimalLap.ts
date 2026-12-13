@@ -267,8 +267,17 @@ export function stitchSegments(
     }
     offsetSec += slice.durationSec;
   }
-  out.length = row;
-  return out;
+  if (row === capacity) return out;
+  return {
+    length: row,
+    distanceM: out.distanceM.slice(0, row),
+    timeSec: out.timeSec.slice(0, row),
+    throttle: out.throttle.slice(0, row),
+    brake: out.brake.slice(0, row),
+    speed: out.speed.slice(0, row),
+    gear: out.gear.slice(0, row),
+    absActive: out.absActive.slice(0, row),
+  };
 }
 
 /**
