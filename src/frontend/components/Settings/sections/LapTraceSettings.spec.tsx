@@ -10,6 +10,9 @@ import { LapTraceSettings } from './LapTraceSettings';
 
 const mocks = vi.hoisted(() => ({
   dashboard: undefined as DashboardLayout | undefined,
+  onDashboardUpdated: undefined as
+    | ((update: (dashboard: DashboardLayout) => DashboardLayout) => void)
+    | undefined,
   simulator: null as 'iracing' | 'lmu' | null,
 }));
 
@@ -20,7 +23,9 @@ vi.mock('@irdashies/context', async (importOriginal) => {
     ...actual,
     useDashboard: () => ({
       currentDashboard: mocks.dashboard,
-      onDashboardUpdated: vi.fn(),
+      onDashboardUpdated: (
+        update: (dashboard: DashboardLayout) => DashboardLayout
+      ) => mocks.onDashboardUpdated?.(update),
     }),
     useActiveSimulator: () => mocks.simulator,
     useSimWidgetSupport: () => DEFAULT_SIM_WIDGET_SUPPORT,
@@ -59,6 +64,79 @@ describe('LapTraceSettings', () => {
     localStorage.removeItem('lapTraceTab');
     mocks.dashboard = undefined;
     mocks.simulator = null;
+    mocks.onDashboardUpdated = undefined;
+  });
+
+  const savedConfig = () => {
+    let saved: Record<string, unknown> | undefined;
+    mocks.onDashboardUpdated = (update) => {
+      const next = update(mocks.dashboard as DashboardLayout);
+      saved = next.widgets.find((widget) => widget.id === 'laptrace')
+        ?.config as Record<string, unknown>;
+    };
+    return () => saved;
+  };
+
+  const cornersBesidePlot: LayoutNode = {
+    id: 'root',
+    type: 'split',
+    direction: 'row',
+    children: [box('plot'), box('corners')],
+  };
+
+  it('switches the corner time column on from the column list', () => {
+    withLayout(cornersBesidePlot);
+    const saved = savedConfig();
+    render(<LapTraceSettings />);
+
+    const toggle = screen.getByRole('switch', { name: 'Corner Time' });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(toggle);
+
+    expect(saved()?.showLastCornerTotalTime).toBe(true);
+  });
+
+  it('switches on the flash for corners faster than the reference', () => {
+    withLayout(cornersBesidePlot);
+    const saved = savedConfig();
+    render(<LapTraceSettings />);
+
+    fireEvent.click(
+      screen.getByRole('switch', { name: 'Flash Faster Corners' })
+    );
+
+    expect(saved()?.lastCornerFlashFaster).toBe(true);
+  });
+
+  it('adds the corner time at the end of a column order saved before it existed', () => {
+    withLayout(cornersBesidePlot, {
+      lastCornerDisplayOrder: [
+        'corner',
+        'cornerTimeDelta',
+        'brakePointDelta',
+        'apexSpeedDelta',
+      ],
+    });
+    render(<LapTraceSettings />);
+
+    const switches = screen
+      .getAllByRole('switch')
+      .map((toggle) => toggle.getAttribute('aria-label'));
+    expect(switches.slice(0, 4)).toEqual([
+      'Corner Time Delta',
+      'Brake Point Delta',
+      'Min Speed Delta',
+      'Corner Time',
+    ]);
+  });
+
+  it('lists the corner time first for a new widget', () => {
+    withLayout(cornersBesidePlot);
+    render(<LapTraceSettings />);
+
+    expect(screen.getAllByRole('switch')[0]).toHaveAccessibleName(
+      'Corner Time'
+    );
   });
 
   it('offers how many corners to show whether the panel is beside, above or below the trace', () => {

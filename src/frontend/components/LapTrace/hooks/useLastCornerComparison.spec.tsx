@@ -277,6 +277,18 @@ describe('useLastCornerComparison', () => {
     expect(result.current[0]?.apexSpeedDeltaMs).toBeGreaterThan(0);
   });
 
+  it('reports the time the driver took through the corner', () => {
+    const { result } = renderHook(() => useLastCornerComparison(true));
+
+    drive(0.1, 0.26, 22);
+
+    const corner = result.current[0];
+    expect(corner?.cornerTimeSec).toBeCloseTo(250 / 22, 1);
+    expect(
+      (corner?.cornerTimeSec ?? 0) - (corner?.timeDeltaSec ?? 0)
+    ).toBeCloseTo(250 / REFERENCE_SPEED_MS, 1);
+  });
+
   it('keeps a sequence of corners readable instead of replacing each one', () => {
     // The regression this history exists for: corners close enough together
     // that a single-result panel flashed each one away before it could be read.

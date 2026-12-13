@@ -221,3 +221,22 @@ export const LargeText: Story = {
 export const LatestCornerEmphasis: Story = {
   args: { latestScale: 1.5 },
 };
+
+const timedSequence: LastCornerPanelEntry[] = [
+  { ...sequence[0], cornerTimeSec: 4.32 },
+  { ...sequence[1], cornerTimeSec: 6.18 },
+  { ...sequence[2], cornerTimeSec: 3.05 },
+];
+
+export const CornerTime: Story = {
+  args: { entries: timedSequence, showTotalTime: true, latestScale: 1.4 },
+};
+
+export const FlashFasterCorner: Story = {
+  args: {
+    entries: timedSequence,
+    showTotalTime: true,
+    flashFaster: true,
+    latestScale: 1.4,
+  },
+};
