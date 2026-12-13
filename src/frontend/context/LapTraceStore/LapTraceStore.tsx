@@ -762,8 +762,8 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     if (optimal.observe(lap, sample.sessionTime)) {
       const record = optimalRecord(get());
       if (record) {
+        optimalReferenceGeneration++;
         if (get().referenceSource === 'optimal') {
-          optimalReferenceGeneration++;
           set({ referenceLap: hydrateLapTrace(record), referenceError: null });
         }
         bridge
@@ -929,9 +929,19 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
 
     const generation = ++referenceGeneration;
     const optimalAt = optimalReferenceGeneration;
-    const isCurrent = () =>
-      generation === referenceGeneration &&
-      (kind !== 'optimal' || optimalAt === optimalReferenceGeneration);
+    const isCurrent = () => {
+      if (generation !== referenceGeneration) return false;
+      if (kind !== 'optimal' || optimalAt === optimalReferenceGeneration) {
+        return true;
+      }
+      const built = optimalRecord(get());
+      set({
+        referenceLap: built ? hydrateLapTrace(built) : null,
+        referenceError: null,
+        referenceSource: kind,
+      });
+      return false;
+    };
     if (kind === 'best') bestReadGeneration = generation;
 
     // Both import sources are single global slots, not scoped to the live

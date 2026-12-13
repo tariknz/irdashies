@@ -775,6 +775,46 @@ describe('lapTraces migration from the single file', () => {
     expect((await getLapTrace(1, 'car1', 'best'))?.lapTimeSec).toBe(90);
   });
 
+  it('does not let a migration retry and a save write the same lap at once', async () => {
+    disk.files.set(LEGACY, {
+      data: legacyText({ '1:car1:best': makeRecord({ lapTimeSec: 100 }) }),
+      mtimeMs: 1,
+    });
+    const read = fs.readFile.getMockImplementation();
+    let legacyReads = 0;
+    fs.readFile.mockImplementation(async (file: string) => {
+      if (file === LEGACY && ++legacyReads <= 3) {
+        throw Object.assign(new Error('EIO'), { code: 'EIO' });
+      }
+      return read?.(file);
+    });
+    await getLapTrace(5, 'car1', 'best').catch(() => undefined);
+    await saveLapTrace(1, 'car1', 'best', makeRecord({ lapTimeSec: 90 }));
+
+    const write = fs.writeFile.getMockImplementation();
+    let releaseMigration: () => void = () => undefined;
+    const migrationHeld = new Promise<void>((resolve) => {
+      releaseMigration = resolve;
+    });
+    let held = false;
+    fs.writeFile.mockImplementation(async (file: string, data: string) => {
+      if (!held && data.includes('100')) {
+        held = true;
+        await migrationHeld;
+      }
+      return write?.(file, data);
+    });
+
+    const retrying = getLapTrace(2, 'car1', 'best').catch(() => undefined);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    releaseMigration();
+    await retrying;
+    await flushLapTracesOnShutdown();
+    __resetLapTracesForTests();
+
+    expect((await getLapTrace(1, 'car1', 'best'))?.lapTimeSec).toBe(90);
+  });
+
   it('lets every caller wait for a migration retry already running', async () => {
     disk.files.set(LEGACY, {
       data: legacyText({ '1:car1:best': makeRecord({ lapTimeSec: 90 }) }),

@@ -2390,6 +2390,41 @@ describe('LapTraceStore optimal lap', () => {
     );
   });
 
+  it('shows the optimal lap built while a switch to it was reading', async () => {
+    const first = await start();
+    driveLap(first, 8, 8);
+    driveLap(first, 8, 8);
+    crossAndSettle(first);
+    const older = optimalSaves(first)[0][3];
+    useLapTraceStore.getState().reset();
+    time = 1000;
+
+    const bridge = await start();
+    await useLapTraceStore
+      .getState()
+      .setReferenceFromSource(bridge as never, 'best');
+    let deliver: (value: unknown) => void = () => undefined;
+    bridge.getLapTrace.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          deliver = resolve;
+        })
+    );
+    const switching = useLapTraceStore
+      .getState()
+      .setReferenceFromSource(bridge as never, 'optimal');
+
+    driveLap(bridge, 5, 5);
+    driveLap(bridge, 5, 5);
+    crossAndSettle(bridge);
+    deliver(older);
+    await switching;
+
+    const state = useLapTraceStore.getState();
+    expect(state.referenceSource).toBe('optimal');
+    expect(state.referenceLap?.lapTimeSec).toBeCloseTo(10, 0);
+  });
+
   it('lets a switch away from the optimal lap finish while one is built', async () => {
     const bridge = await start();
     let deliver: (value: unknown) => void = () => undefined;

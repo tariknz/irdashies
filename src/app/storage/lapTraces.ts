@@ -337,13 +337,9 @@ const ensureReady = async (): Promise<void> => {
   });
   await ready;
   if (legacyUnreadable && !legacyRetry) {
-    const queued = writeInFlight ?? Promise.resolve();
-    legacyRetry = queued
-      .catch(() => undefined)
-      .then(() => migrateLegacyFile())
-      .finally(() => {
-        legacyRetry = null;
-      });
+    legacyRetry = enqueueWrite(() => migrateLegacyFile()).finally(() => {
+      legacyRetry = null;
+    });
   }
   if (legacyRetry) await legacyRetry;
 };
@@ -449,17 +445,22 @@ const flushAsync = async (): Promise<void> => {
   }
 };
 
-const enqueueFlush = (): void => {
+function enqueueWrite(task: () => Promise<void>): Promise<void> {
   const previous = writeInFlight ?? Promise.resolve();
   const tracked = previous
     .catch(() => undefined)
-    .then(() => flushAsync())
+    .then(task)
     .finally(() => {
       if (writeInFlight === tracked) {
         writeInFlight = null;
       }
     });
   writeInFlight = tracked;
+  return tracked;
+}
+
+const enqueueFlush = (): void => {
+  void enqueueWrite(flushAsync).catch(() => undefined);
 };
 
 /**
