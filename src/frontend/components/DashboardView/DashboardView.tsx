@@ -1,16 +1,13 @@
 import { useState, useMemo, useCallback, memo, CSSProperties } from 'react';
 import {
-  useActiveSimulator,
   useDashboard,
-  useSimWidgetSupport,
   useHiddenWidgetIds,
-  isGantryOnly,
+  useWidgetsForThisDisplay,
 } from '@irdashies/context';
 import { getWidget } from '../../WidgetIndex';
 import { getWidgetName } from '../../constants/widgetNames';
 import { ResizeIcon, XIcon } from '@phosphor-icons/react';
 import type { DashboardWidget, WidgetLayout } from '@irdashies/types';
-import { isWidgetDisabledForSim } from '@irdashies/types';
 import { useWidgetLayoutEditor } from '../WidgetContainer/useWidgetLayoutEditor';
 import { ResizeHandles } from '../WidgetContainer/ResizeHandle';
 import { WidgetRuntimeProvider } from '../../widgetRuntime';
@@ -198,8 +195,7 @@ export const DashboardView = ({ soloWidgetId }: DashboardViewProps = {}) => {
     dashboardProfileId,
     onDashboardUpdated,
   } = useDashboard();
-  const simulator = useActiveSimulator();
-  const simWidgetSupport = useSimWidgetSupport();
+  const browserWidgets = useWidgetsForThisDisplay(true);
   // Per-widget hotkeys, so a commentator can switch widgets on the stream.
   const hiddenWidgetIds = useHiddenWidgetIds();
   const cascade = useMemo(
@@ -217,23 +213,14 @@ export const DashboardView = ({ soloWidgetId }: DashboardViewProps = {}) => {
     setShowBorderForWidget(null);
   }, []);
 
-  // Filter enabled widgets and deduplicate by ID. A widget the running sim
-  // cannot support is dropped here too, so it behaves exactly as if it were
-  // switched off -- without touching the user's saved enabled setting.
   const enabledWidgets = useMemo(() => {
-    if (!currentDashboard?.widgets) {
-      return [];
-    }
     const seen = new Set<string>();
-    const filtered = currentDashboard.widgets.filter((w) => {
-      if (!w.enabled || isGantryOnly(w) || seen.has(w.id)) return false;
-      if (isWidgetDisabledForSim(simWidgetSupport, w.type ?? w.id, simulator))
-        return false;
-      seen.add(w.id);
+    return browserWidgets.filter(({ id }) => {
+      if (seen.has(id)) return false;
+      seen.add(id);
       return true;
     });
-    return filtered;
-  }, [currentDashboard, simulator, simWidgetSupport]);
+  }, [browserWidgets]);
 
   const initialPositions = useMemo(() => {
     if (!currentDashboard) return {};
