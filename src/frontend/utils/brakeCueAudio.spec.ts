@@ -377,6 +377,54 @@ describe('brakeCueAudio', () => {
       expect(currentContext().sinkIds).toEqual(['headset-id']);
     });
 
+    it('plays both copies when they use different sounds for one cue', () => {
+      const high = { ...muted, count3: { ...tone, frequency: 1500, peak: 1 } };
+      playBrakeCueOn('headset-id', 'count3', 1);
+      playBrakeCueOn('headset-id', 'count3', 1, high);
+
+      expect(
+        currentContext().oscillators.map((o) => o.frequency.value)
+      ).toEqual([880, 1500]);
+    });
+
+    it('plays both copies when they use different volumes', () => {
+      playBrakeCueOn('headset-id', 'count3', 1);
+      playBrakeCueOn('headset-id', 'count3', 0.5);
+
+      expect(currentContext().oscillators).toHaveLength(2);
+    });
+
+    it('still plays a cue once when another cue comes in between', () => {
+      playBrakeCueOn('headset-id', 'count3', 1);
+      playBrakeCueOn('headset-id', 'count2', 1);
+      playBrakeCueOn('headset-id', 'count3', 1);
+
+      expect(currentContext().oscillators).toHaveLength(2);
+    });
+
+    it('routes again on the next prime after the device was missing', async () => {
+      let missing = true;
+      class ReconnectingContext extends FakeAudioContext {
+        override setSinkId(sinkId: string): Promise<void> {
+          this.sinkIds.push(sinkId);
+          return missing
+            ? Promise.reject(new Error('device not found'))
+            : Promise.resolve();
+        }
+      }
+      vi.stubGlobal('AudioContext', ReconnectingContext);
+
+      primeBrakeCueAudioOn('headset-id');
+      await Promise.resolve();
+      missing = false;
+      primeBrakeCueAudioOn('headset-id');
+      await Promise.resolve();
+      primeBrakeCueAudioOn('headset-id');
+
+      expect(FakeAudioContext.instances).toHaveLength(1);
+      expect(currentContext().sinkIds).toEqual(['headset-id', 'headset-id']);
+    });
+
     it('does not count a cue that failed to play', () => {
       let failures = 1;
       class FlakyContext extends FakeAudioContext {

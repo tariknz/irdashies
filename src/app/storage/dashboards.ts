@@ -15,13 +15,26 @@ import {
   WIDGET_SCALE,
 } from '@irdashies/types';
 import { readData, writeData } from './storage';
-import { writeFile, mkdir, readFile, unlink, rename } from 'node:fs/promises';
+import {
+  writeFile,
+  mkdir,
+  readFile,
+  unlink,
+  rename,
+  readdir,
+  stat,
+} from 'node:fs/promises';
 import { resolve, basename, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { app } from 'electron';
 import { randomUUID, createHash } from 'node:crypto';
 import logger from '../logger';
 import { migrateLegacyStreamChat } from './streamChatMigration';
+import {
+  isHashedGarageCover,
+  referencedGarageCovers,
+  unusedGarageCovers,
+} from './garageCoverCleanup';
 import { migrateLapTraceLayout } from './lapTraceLayoutMigration';
 import { migrateFasterCarsDisplayOrder } from './fasterCarsDisplayOrderMigration';
 
@@ -463,6 +476,32 @@ export const resetDashboard = (
   }
 };
 
+const removeUnusedGarageCovers = async (
+  assetsPath: string,
+  keep: string
+): Promise<void> => {
+  try {
+    const referenced = referencedGarageCovers(Object.values(listDashboards()));
+    const names = (await readdir(assetsPath)).filter(isHashedGarageCover);
+    const files = await Promise.all(
+      names.map(async (name) => ({
+        name,
+        mtimeMs: (await stat(resolve(assetsPath, name))).mtimeMs,
+      }))
+    );
+    for (const name of unusedGarageCovers(
+      files,
+      referenced,
+      keep,
+      Date.now()
+    )) {
+      await unlink(resolve(assetsPath, name));
+    }
+  } catch (err) {
+    logger.warn('[GarageCover] Could not remove unused cover images', err);
+  }
+};
+
 export const saveGarageCoverImage = async (
   buffer: Uint8Array
 ): Promise<string> => {
@@ -518,6 +557,7 @@ export const saveGarageCoverImage = async (
     );
     await writeFile(imagePath, buffer);
     logger.info('[GarageCover] File written successfully');
+    await removeUnusedGarageCovers(assetsPath, basename(imagePath));
 
     return imagePath;
   } catch (err) {

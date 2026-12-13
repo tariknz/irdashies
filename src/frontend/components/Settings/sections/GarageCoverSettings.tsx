@@ -7,6 +7,7 @@ import {
   getWidgetDefaultConfig,
 } from '@irdashies/types';
 import { DashboardBridge } from '@irdashies/types';
+import { instanceStorageKey } from '../instanceStorageKey';
 
 const SETTING_ID = 'garagecover';
 const LOCALSTORAGE_KEY = 'garagecover-image';
@@ -18,6 +19,7 @@ export const GarageCoverSettings = ({
 }: {
   widgetId?: string;
 }) => {
+  const storageKey = instanceStorageKey(LOCALSTORAGE_KEY, widgetId, SETTING_ID);
   const { currentDashboard, currentProfile, bridge } = useDashboard();
   const savedWidget = currentDashboard?.widgets.find((w) => w.id === widgetId);
   const settings: GarageCoverWidgetSettings = {
@@ -33,7 +35,7 @@ export const GarageCoverSettings = ({
     url: string | null;
   }>();
   const [browserPreview, setBrowserPreview] = useState(() =>
-    localStorage.getItem(LOCALSTORAGE_KEY)
+    localStorage.getItem(storageKey)
   );
   const uploadVersion = useRef(0);
   const profileId = currentProfile?.id;
@@ -64,14 +66,14 @@ export const GarageCoverSettings = ({
     let cancelled = false;
     desktopBridge
       .getGarageCoverImageAsDataUrl(imageFilename)
-      .catch(() => localStorage.getItem(LOCALSTORAGE_KEY))
+      .catch(() => localStorage.getItem(storageKey))
       .then((url) => {
         if (!cancelled) setPreview({ imageFilename, profileId, url });
       });
     return () => {
       cancelled = true;
     };
-  }, [desktopBridge, imageFilename, profileId, useBrowserImage]);
+  }, [desktopBridge, imageFilename, profileId, storageKey, useBrowserImage]);
 
   useLayoutEffect(
     () => () => {
@@ -107,7 +109,7 @@ export const GarageCoverSettings = ({
       }
       if (version !== uploadVersion.current) return;
       if (!filename) {
-        localStorage.setItem(LOCALSTORAGE_KEY, imageData);
+        localStorage.setItem(storageKey, imageData);
         setBrowserPreview(imageData);
       }
       updateImageFilename(filename || 'browser-mode');
@@ -200,7 +202,7 @@ export const GarageCoverSettings = ({
                   <button
                     onClick={() => {
                       uploadVersion.current += 1;
-                      localStorage.removeItem(LOCALSTORAGE_KEY);
+                      localStorage.removeItem(storageKey);
                       setBrowserPreview(null);
                       handleConfigChange({ imageFilename: '' });
                     }}

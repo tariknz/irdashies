@@ -2140,3 +2140,70 @@ describe('LapTraceStore session best', () => {
     expect(state.referenceError).toBeNull();
   });
 });
+
+describe('LapTraceStore.reloadBestLapTime', () => {
+  const stored = (lapTimeSec: number) => ({
+    schemaVersion: 2,
+    source: { kind: 'best', label: 'Personal Best', importedAt: 0 },
+    trackId: 1,
+    trackConfigName: 'Grand Prix',
+    carPath: 'testcar',
+    trackLengthM: TRACK_LENGTH_M,
+    lapTimeSec,
+    samples: {
+      length: STEPS,
+      distanceM: Float32Array.from({ length: STEPS }, (_, i) => i * 5),
+      timeSec: Float32Array.from({ length: STEPS }, (_, i) => i * 4.4),
+      throttle: new Float32Array(STEPS).fill(1),
+      brake: new Float32Array(STEPS),
+      speed: new Float32Array(STEPS).fill(40),
+      gear: new Float32Array(STEPS).fill(3),
+      absActive: new Float32Array(STEPS),
+    },
+    recordedAt: 0,
+  });
+
+  const recordedHere = async (bridge: ReturnType<typeof makeBridge>) => {
+    await useLapTraceStore
+      .getState()
+      .initialize(bridge, 1, 'Grand Prix', 'testcar', TRACK_LENGTH_M);
+    driveCleanLap(90);
+  };
+
+  beforeEach(() => {
+    clock = 0;
+    useLapTraceStore.getState().reset();
+  });
+
+  it('takes a faster lap another window stored meanwhile', async () => {
+    const bridge = makeBridge(null);
+    await recordedHere(bridge);
+    bridge.getLapTrace.mockResolvedValue(stored(85));
+
+    await useLapTraceStore.getState().reloadBestLapTime(bridge);
+
+    expect(useLapTraceStore.getState().bestLapTimeSec).toBe(85);
+  });
+
+  it('keeps the faster lap known here', async () => {
+    const bridge = makeBridge(null);
+    await recordedHere(bridge);
+    bridge.getLapTrace.mockResolvedValue(stored(95));
+
+    await useLapTraceStore.getState().reloadBestLapTime(bridge);
+
+    expect(useLapTraceStore.getState().bestLapTimeSec).toBeCloseTo(90, 5);
+  });
+
+  it('promotes nothing until the stored best has been read again', async () => {
+    const bridge = makeBridge(null);
+    await recordedHere(bridge);
+    bridge.getLapTrace.mockResolvedValue(stored(85));
+
+    const reloading = useLapTraceStore.getState().reloadBestLapTime(bridge);
+    expect(useLapTraceStore.getState().bestLapLoaded).toBe(false);
+    await reloading;
+
+    expect(useLapTraceStore.getState().bestLapLoaded).toBe(true);
+  });
+});

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { DashboardWidget } from '@irdashies/types';
 import {
-  useEnabledWidgetConfigs,
+  useWidgetConfigsOfType,
   useWidgetOfType,
   WidgetInstanceProvider,
 } from './widgetInstance';
@@ -74,10 +74,9 @@ describe('useWidgetOfType', () => {
   });
 });
 
-describe('useEnabledWidgetConfigs', () => {
-  it('lists the config of every switched-on instance of the type', () => {
-    const { result } = renderHook(() => useEnabledWidgetConfigs('wind'));
-    expect(result.current).toEqual([primary.config, copy.config]);
-    expect(result.current).not.toContainEqual(off.config);
+describe('useWidgetConfigsOfType', () => {
+  it('lists the config of every instance of the type, switched on or off', () => {
+    const { result } = renderHook(() => useWidgetConfigsOfType('wind'));
+    expect(result.current).toEqual([primary.config, copy.config, off.config]);
   });
 });

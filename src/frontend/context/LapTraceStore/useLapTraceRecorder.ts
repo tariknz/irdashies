@@ -52,6 +52,15 @@ export const useLapTraceRecorder = (
   sourceRef.current = referenceSource;
   const persistRef = useRef(persist);
   persistRef.current = persist;
+  const persisted = useRef(persist);
+
+  useEffect(() => {
+    const wasPersisting = persisted.current;
+    persisted.current = persist;
+    if (persist && !wasPersisting) {
+      void useLapTraceStore.getState().reloadBestLapTime(window.lapTraceBridge);
+    }
+  }, [persist]);
 
   const sessionRef = useRef({
     trackId: -1,

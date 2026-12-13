@@ -21,6 +21,7 @@ import {
   prepareIconForUpload,
 } from '../../TrackMap/playerIconUpload';
 import { SettingProps, settingPropFor } from '../components/SettingProp';
+import { instanceStorageKey } from '../instanceStorageKey';
 
 const SUPPORTED_IMAGE_TYPES = [
   'image/png',
@@ -41,6 +42,7 @@ export const TrackMapSettings = ({
 }: {
   widgetId?: string;
 }) => {
+  const storageKey = instanceStorageKey(LOCALSTORAGE_KEY, widgetId, SETTING_ID);
   const { currentDashboard, bridge } = useDashboard();
 
   const sectorDeltaThresholds = (
@@ -65,7 +67,7 @@ export const TrackMapSettings = ({
   const [imageError, setImageError] = useState<string | null>(null);
   const [showRemoveConfirm, setShowRemoveConfirm] = useState(false);
   const [browserPreviewUrl, setBrowserPreviewUrl] = useState<string | null>(
-    () => localStorage.getItem(LOCALSTORAGE_KEY)
+    () => localStorage.getItem(storageKey)
   );
   const configChangeHandlerRef = useRef<
     ((newConfig: Partial<TrackMapWidgetSettings['config']>) => void) | null
@@ -115,13 +117,13 @@ export const TrackMapSettings = ({
         if (!cancelled)
           setBridgePreview({
             filename: imageFilename,
-            url: localStorage.getItem(LOCALSTORAGE_KEY),
+            url: localStorage.getItem(storageKey),
           });
       });
     return () => {
       cancelled = true;
     };
-  }, [imageFilename, useBrowserMode, dashboardBridge]);
+  }, [imageFilename, useBrowserMode, dashboardBridge, storageKey]);
 
   if (!currentDashboard) {
     return <>Loading...</>;
@@ -163,7 +165,7 @@ export const TrackMapSettings = ({
             }
 
             const fallbackToLocalStorage = () => {
-              localStorage.setItem(LOCALSTORAGE_KEY, storedDataUrl);
+              localStorage.setItem(storageKey, storedDataUrl);
               setBrowserPreviewUrl(storedDataUrl);
               configChangeHandlerRef.current?.({
                 playerIcon: {
@@ -379,7 +381,7 @@ export const TrackMapSettings = ({
                               </span>
                               <button
                                 onClick={() => {
-                                  localStorage.removeItem(LOCALSTORAGE_KEY);
+                                  localStorage.removeItem(storageKey);
                                   setBrowserPreviewUrl(null);
                                   handleConfigChange({
                                     playerIcon: {

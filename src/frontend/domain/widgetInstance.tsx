@@ -27,11 +27,11 @@ export const useWidgetConfig = <K extends keyof WidgetConfigMap>(
 ): WidgetConfigMap[K] | undefined =>
   useWidgetOfType(type)?.config as WidgetConfigMap[K] | undefined;
 
-export const useEnabledWidgetConfigs = <K extends keyof WidgetConfigMap>(
+export const useWidgetConfigsOfType = <K extends keyof WidgetConfigMap>(
   type: K
 ): (WidgetConfigMap[K] | undefined)[] => {
   const { currentDashboard } = useDashboard();
   return (currentDashboard?.widgets ?? [])
-    .filter((w) => w.enabled && (w.type ?? w.id) === type)
+    .filter((w) => (w.type ?? w.id) === type)
     .map((w) => w.config as WidgetConfigMap[K] | undefined);
 };

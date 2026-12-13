@@ -60,7 +60,8 @@ interface CuePlayer {
   master: GainNode | null;
   sinkId: string;
   appliedSinkId: string | null;
-  lastCue: { sound: BrakeCueSound; at: number } | null;
+  pendingSinkId: string | null;
+  playedAt: Map<string, number>;
 }
 
 const newPlayer = (sinkId: string): CuePlayer => ({
@@ -68,7 +69,8 @@ const newPlayer = (sinkId: string): CuePlayer => ({
   master: null,
   sinkId,
   appliedSinkId: null,
-  lastCue: null,
+  pendingSinkId: null,
+  playedAt: new Map(),
 });
 
 /**
@@ -107,30 +109,40 @@ type SinkCapableContext = AudioContext & {
 const applySinkId = (player: CuePlayer): void => {
   const ctx = player.context as SinkCapableContext | null;
   if (!ctx || typeof ctx.setSinkId !== 'function') return;
-  if (player.appliedSinkId === player.sinkId) return;
+  const target = player.sinkId;
+  if (player.pendingSinkId === target) return;
+  if (player.pendingSinkId === null && player.appliedSinkId === target) return;
   // A brand-new context is already on the default device; only an explicit
   // switch away from it, or back to it, is worth a setSinkId call.
-  const wasUnrouted = player.appliedSinkId === null;
-  player.appliedSinkId = player.sinkId;
-  if (wasUnrouted && player.sinkId === DEFAULT_AUDIO_OUTPUT_DEVICE_ID) return;
+  if (
+    player.appliedSinkId === null &&
+    player.pendingSinkId === null &&
+    target === DEFAULT_AUDIO_OUTPUT_DEVICE_ID
+  ) {
+    player.appliedSinkId = target;
+    return;
+  }
 
-  // Web Audio spells "the system default device" as the empty string.
-  const sinkId =
-    player.sinkId === DEFAULT_AUDIO_OUTPUT_DEVICE_ID ? '' : player.sinkId;
-  try {
-    void ctx.setSinkId(sinkId).catch((error) => {
-      // A device that has been unplugged since it was chosen. Chromium keeps
-      // the previous sink, so the cues stay audible on the default device.
-      logger.warn(
-        '[LapTrace] Could not route brake cues to the selected audio device',
-        error
-      );
-    });
-  } catch (error) {
+  const failed = (error: unknown) => {
+    if (player.pendingSinkId === target) player.pendingSinkId = null;
+    // A device that has been unplugged since it was chosen. Chromium keeps
+    // the previous sink, so the cues stay audible on the default device.
     logger.warn(
       '[LapTrace] Could not route brake cues to the selected audio device',
       error
     );
+  };
+  player.pendingSinkId = target;
+  // Web Audio spells "the system default device" as the empty string.
+  const sinkId = target === DEFAULT_AUDIO_OUTPUT_DEVICE_ID ? '' : target;
+  try {
+    void ctx.setSinkId(sinkId).then(() => {
+      if (player.pendingSinkId !== target) return;
+      player.pendingSinkId = null;
+      player.appliedSinkId = target;
+    }, failed);
+  } catch (error) {
+    failed(error);
   }
 };
 
@@ -180,8 +192,13 @@ const ensureContext = (player: CuePlayer): AudioContext | null => {
 
 const prime = (player: CuePlayer): void => {
   const ctx = ensureContext(player);
-  if (ctx && ctx.state !== 'running') void ctx.resume();
+  if (!ctx) return;
+  applySinkId(player);
+  if (ctx.state !== 'running') void ctx.resume();
 };
+
+const cueKey = (sound: BrakeCueSound, spec: CueSpec, level: number) =>
+  `${sound}|${spec.type}|${spec.frequency}|${spec.durationSec}|${spec.peak}|${level}`;
 
 const play = (
   player: CuePlayer,
@@ -200,13 +217,9 @@ const play = (
   if (!ctx || !master) return;
 
   const now = performance.now();
-  if (
-    player.lastCue &&
-    player.lastCue.sound === sound &&
-    now - player.lastCue.at < SAME_CUE_WINDOW_MS
-  ) {
-    return;
-  }
+  const key = cueKey(sound, spec, level);
+  const playedAt = player.playedAt.get(key);
+  if (playedAt !== undefined && now - playedAt < SAME_CUE_WINDOW_MS) return;
 
   // Resume without awaiting: awaiting would push the cue past the moment it is
   // meant to mark. If it lands in time the note plays, and if not we have lost
@@ -247,7 +260,10 @@ const play = (
       oscillator.disconnect();
       envelope.disconnect();
     };
-    player.lastCue = { sound, at: now };
+    for (const [other, at] of player.playedAt) {
+      if (now - at >= SAME_CUE_WINDOW_MS) player.playedAt.delete(other);
+    }
+    player.playedAt.set(key, now);
   } catch (error) {
     if (!warnedFailed) {
       warnedFailed = true;

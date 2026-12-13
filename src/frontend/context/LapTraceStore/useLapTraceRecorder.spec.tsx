@@ -538,6 +538,31 @@ describe('useLapTraceRecorder', () => {
     expect(clearBest.mock.lastCall?.[0]).not.toBe(mockBridge);
   });
 
+  it('re-reads the stored best when this window starts saving laps', () => {
+    const reload = vi
+      .spyOn(useLapTraceStore.getState(), 'reloadBestLapTime')
+      .mockResolvedValue(undefined);
+    const { rerender } = renderHook(
+      ({ persist }) => useLapTraceRecorder('best', persist),
+      { initialProps: { persist: false } }
+    );
+    expect(reload).not.toHaveBeenCalled();
+
+    rerender({ persist: true });
+
+    expect(reload).toHaveBeenCalledExactlyOnceWith(mockBridge);
+  });
+
+  it('does not re-read the stored best on a normal start', () => {
+    const reload = vi
+      .spyOn(useLapTraceStore.getState(), 'reloadBestLapTime')
+      .mockResolvedValue(undefined);
+
+    renderHook(() => useLapTraceRecorder('best'));
+
+    expect(reload).not.toHaveBeenCalled();
+  });
+
   it('ignores sample frames before the session is known', () => {
     const collect = vi.spyOn(useLapTraceStore.getState(), 'collectPlayerFrame');
     renderHook(() => useLapTraceRecorder('best'));

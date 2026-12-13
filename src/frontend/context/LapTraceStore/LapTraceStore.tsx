@@ -253,6 +253,13 @@ export interface LapTraceState {
    */
   clearBestLap: (bridge: LapTraceBridge | undefined) => Promise<void>;
 
+  /**
+   * Re-read the stored best before this window starts saving laps, keeping
+   * the faster of the stored lap and the one known here. Promotion is blocked
+   * until the read completes.
+   */
+  reloadBestLapTime: (bridge: LapTraceBridge | undefined) => Promise<void>;
+
   showDemoReference: (record: LapTraceRecord) => void;
   hideDemoReference: () => void;
 
@@ -829,6 +836,29 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
   },
 
   ...createLapImportActions(set, get),
+
+  reloadBestLapTime: async (bridge) => {
+    const { trackId, carPath } = get();
+    if (!bridge || trackId == null || trackId <= 0 || !carPath) return;
+    const generation = sessionGeneration;
+    set({ bestLapLoaded: false });
+    try {
+      const stored = await bridge.getLapTrace(trackId, carPath, 'best');
+      if (generation !== sessionGeneration) return;
+      const adapted = stored ? adaptStoredRecord(stored, get()) : null;
+      const storedTime =
+        adapted && adapted.lapTimeSec > 0
+          ? adapted.lapTimeSec
+          : Number.POSITIVE_INFINITY;
+      set((state) => ({
+        bestLapLoaded: true,
+        bestLapTimeSec: Math.min(state.bestLapTimeSec, storedTime),
+      }));
+    } catch (e) {
+      if (generation !== sessionGeneration) return;
+      logger.warn('[LapTrace] Failed to reload stored best lap', e);
+    }
+  },
 
   clearBestLap: async (bridge) => {
     const { trackId, carPath, referenceSource } = get();
