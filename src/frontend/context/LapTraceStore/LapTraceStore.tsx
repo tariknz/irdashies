@@ -759,7 +759,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
 
     if (step.notify) set({ activeLap: lap });
 
-    if (optimal.observe(lap, sample.sessionTime)) {
+    if (sample.sessionTime >= 0 && optimal.observe(lap, sample.sessionTime)) {
       const record = optimalRecord(get());
       if (record) {
         optimalReferenceGeneration++;
@@ -1151,6 +1151,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
   clearOptimalLap: async (bridge) => {
     const { trackId, carPath, referenceSource } = get();
     optimalGeneration++;
+    optimalReferenceGeneration++;
     optimal.restart();
     if (referenceSource === 'optimal') {
       referenceGeneration++;
