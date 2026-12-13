@@ -336,6 +336,27 @@ describe('browser Inspector serialization demand', () => {
     expect(logger.error).toHaveBeenCalledTimes(7);
   });
 
+  it.each(['simulator', 'last browser'])(
+    'drops the cached session when the %s disconnects',
+    (disconnect) => {
+      const { source, connect } = setup();
+      const first = connect();
+      source.running(true);
+      source.session(session('old'));
+      if (disconnect === 'simulator') source.running(false);
+      else first.close();
+
+      const next = connect();
+      next.request('telemetryInspectorSubscribe', 'sessionData');
+      expect(next.messages('sessionData')).toEqual([]);
+      source.running(true);
+      source.session(session('new'));
+      expect(next.messages('sessionData')).toEqual([
+        { type: 'sessionData', data: session('new') },
+      ]);
+    }
+  );
+
   it('preserves subscriptions across source changes and requires new sockets to subscribe after reconnect', () => {
     const { source, proxy, connect, clock, serializations } = setup();
     const inspector = connect();
