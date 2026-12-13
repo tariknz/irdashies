@@ -26,6 +26,7 @@ const sdkState = vi.hoisted(() => ({
     isPlayer?: boolean;
   }[],
   trackName: 'Test Track',
+  gameMode: 0,
   sectorFrames: [] as { sector: number; pct: number }[],
   scoringUpdates: 0,
   playerYaw: undefined as number | undefined,
@@ -151,6 +152,7 @@ vi.mock('../../lmu/native', () => ({
     read = vi.fn(rawFrame);
     readSession = vi.fn(() => ({
       ...rawFrame(),
+      gameMode: sdkState.gameMode,
       classes: [],
       drivers: sdkState.drivers,
     }));
@@ -1237,6 +1239,101 @@ describe('publishLmuSDKEvents and driver ratings', () => {
     bridge.stop();
 
     expect(ratingState.cache.flush).toHaveBeenCalled();
+  });
+});
+
+describe('publishLmuSDKEvents and nationality retries', () => {
+  const teamsBursts = () =>
+    restState.poller.burst.mock.calls.filter(
+      ([taskId]) => taskId === 'multiplayer-teams'
+    );
+  const sessionPublishCount = (overlayManager: OverlayManager) =>
+    vi
+      .mocked(overlayManager.publishMessage)
+      .mock.calls.filter(([channel]) => channel === 'sessionData').length;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    sdkState.running = true;
+    sdkState.readThrows = false;
+    sdkState.sessionEndEvents = 0;
+    sdkState.trackName = 'Test Track';
+    sdkState.gameMode = 2;
+    sdkState.drivers = [{ id: 0, name: 'Ana Silva', control: 2 }];
+    restState.data.revision = 0;
+    restState.data.session = {};
+    worldTrackState.map = { marker: 'world track' };
+  });
+
+  afterEach(() => {
+    sdkState.gameMode = 0;
+    sdkState.drivers = [];
+    vi.restoreAllMocks();
+  });
+
+  it('starts a delayed burst on join and retries immediately after cooldown while incomplete', async () => {
+    let now = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const overlayManager = createOverlayManager();
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const bridge = await publishLmuSDKEvents(overlayManager);
+
+    try {
+      await vi.waitFor(() => expect(teamsBursts()).toHaveLength(1));
+      expect(teamsBursts()[0][1]).toMatchObject({ delayMs: 1000 });
+
+      now = 120_999;
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      expect(teamsBursts()).toHaveLength(1);
+
+      // Past both the 120s retry cooldown and the 500ms session poll interval.
+      now = 121_500;
+      await vi.waitFor(() => expect(teamsBursts()).toHaveLength(2));
+      expect(teamsBursts()[1][1]).toMatchObject({ delayMs: 0 });
+    } finally {
+      bridge.stop();
+    }
+  });
+
+  it('does not retry once every online driver has a flag', async () => {
+    let now = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    restState.data.session = { nationalities: { 'Ana Silva': 'PT' } };
+    const overlayManager = createOverlayManager();
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const bridge = await publishLmuSDKEvents(overlayManager);
+
+    try {
+      await vi.waitFor(() => expect(teamsBursts()).toHaveLength(1));
+      const isComplete = (
+        teamsBursts()[0][1] as { isComplete: () => boolean }
+      ).isComplete;
+      expect(isComplete()).toBe(true);
+
+      now = 241_000;
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      expect(teamsBursts()).toHaveLength(1);
+    } finally {
+      bridge.stop();
+    }
+  });
+
+  it('never starts a teams burst offline', async () => {
+    let now = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    sdkState.gameMode = 0;
+    const overlayManager = createOverlayManager();
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const bridge = await publishLmuSDKEvents(overlayManager);
+
+    try {
+      await vi.waitFor(() => expect(sessionPublishCount(overlayManager)).toBe(1));
+      now = 241_000;
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      expect(teamsBursts()).toHaveLength(0);
+    } finally {
+      bridge.stop();
+    }
   });
 });
 

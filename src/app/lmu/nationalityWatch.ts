@@ -45,6 +45,12 @@ export interface LmuNationalityWatch {
   observe(grid: LmuNationalityGrid): boolean;
   /** Whether every driver on the last online grid has a flag in `codes`. */
   complete(codes: Readonly<Record<string, string>> | undefined): boolean;
+  /**
+   * Whether the last online grid still has a driver without a flag, so an
+   * ended burst is worth asking again for. False with no grid to wait on:
+   * `complete` is false there too, and asking for nothing would never stop.
+   */
+  incomplete(codes: Readonly<Record<string, string>> | undefined): boolean;
   /** Forgets every driver, for a new event or a disconnect. */
   reset(): void;
 }
@@ -64,6 +70,9 @@ export const lmuNationalityFor = (
 
 export const createLmuNationalityWatch = (): LmuNationalityWatch => {
   let names: string[] = [];
+
+  const allFlagged = (codes: Readonly<Record<string, string>> | undefined) =>
+    names.every((name) => lmuNationalityFor(codes, name) !== undefined);
 
   return {
     /** True when the grid names a driver the last one did not; false offline. */
@@ -96,10 +105,12 @@ export const createLmuNationalityWatch = (): LmuNationalityWatch => {
 
     /** Whether every driver on the last online grid has a flag. */
     complete(codes) {
-      return (
-        names.length > 0 &&
-        names.every((name) => lmuNationalityFor(codes, name) !== undefined)
-      );
+      return names.length > 0 && allFlagged(codes);
+    },
+
+    /** Whether any driver on the last online grid is still without one. */
+    incomplete(codes) {
+      return names.length > 0 && !allFlagged(codes);
     },
 
     reset() {
