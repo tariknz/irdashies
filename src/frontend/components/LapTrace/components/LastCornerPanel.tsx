@@ -707,11 +707,14 @@ export const LastCornerPanel = ({
       ) : (
         // Keyed by slot, not by section: the same corner legitimately appears
         // twice once history spans a lap boundary, and these are fixed
-        // positions (newest first) rather than a reorderable list.
+        // positions (newest first) rather than a reorderable list. A flashing
+        // newest row adds its corner and completion time, so the next faster
+        // corner remounts it and restarts the flash.
         slots.map((entry, i) => {
           const hero = i === 0;
           const flash =
             hero &&
+            !heroExpired &&
             flashFaster &&
             entry?.timeDeltaSec != null &&
             entry.timeDeltaSec < 0;
