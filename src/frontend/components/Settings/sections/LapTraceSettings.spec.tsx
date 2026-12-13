@@ -187,6 +187,48 @@ describe('LapTraceSettings', () => {
     }
   });
 
+  it('deletes the optimal lap it asked about, even if the car changes meanwhile', async () => {
+    localStorage.setItem('lapTraceTab', 'reference');
+    const requestClearOptimalLap = vi.fn();
+    const info = (trackId: number, carPath: string, carName: string) => ({
+      trackId,
+      carPath,
+      trackName: 'Imola',
+      carName,
+      hasBest: true,
+      hasSessionBest: false,
+      sessionBestKey: null,
+      hasOptimal: true,
+    });
+    window.lapTraceBridge = {
+      getCurrentBestLapInfo: vi
+        .fn()
+        .mockResolvedValueOnce(info(12, 'ferrari296gt3', 'Ferrari 296'))
+        .mockResolvedValue(info(12, 'porsche992gt3r', 'Porsche 911')),
+      getGarage61SearchInfo: vi.fn().mockResolvedValue(null),
+      getLapTrace: vi.fn().mockResolvedValue(null),
+      requestClearOptimalLap,
+    } as unknown as LapTraceBridge;
+    withLayout(lapTraceManifest.config.layoutTree as LayoutNode, {
+      referenceSource: 'optimal',
+    });
+
+    render(<LapTraceSettings />);
+    fireEvent.click(await screen.findByText('Reset my optimal lap'));
+    await new Promise((resolve) => setTimeout(resolve, 2200));
+
+    expect(
+      screen.getByText(
+        'Delete your optimal lap for Imola — Ferrari 296? This cannot be undone.'
+      )
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Delete'));
+    expect(requestClearOptimalLap).toHaveBeenCalledWith({
+      trackId: 12,
+      carPath: 'ferrari296gt3',
+    });
+  });
+
   it('offers the optimal lap and resets it for the current track and car after confirming', async () => {
     localStorage.setItem('lapTraceTab', 'reference');
     const requestClearOptimalLap = vi.fn();

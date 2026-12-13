@@ -253,6 +253,44 @@ describe('OptimalLapTracker', () => {
     expect(tracker.lapTimeSec).toBeCloseTo(450 / 60 + 500 / 50 + 50 / 50, 1);
   });
 
+  it('remembers a problem inside the window when the next frame arrives late', () => {
+    const tracker = trackerWithStoredLap();
+    const lap = {
+      samples: stretch(0, 440, 60),
+      lapSerial: 1,
+      firstSampleTime: 100,
+      lastProblemTime: Number.NEGATIVE_INFINITY,
+    };
+    tracker.observe(lap, 100 + 440 / 60);
+    const endedAt = 100 + 450 / 60;
+    lap.lastProblemTime = endedAt + 0.2;
+    tracker.observe(lap, lap.lastProblemTime);
+    lap.samples = stretch(0, 520, 60);
+    lap.lastProblemTime = endedAt + 1;
+    tracker.observe(lap, endedAt + 1);
+    tracker.observe(lap, endedAt + 2);
+    tracker.finishLap(lap, CROSSING, endedAt + 3);
+
+    const next = { ...lap, samples: stretch(0, 0, 60), lapSerial: 2 };
+    tracker.observe(next, endedAt + 3.1);
+    expect(tracker.lapTimeSec).toBeCloseTo(20, 1);
+  });
+
+  it('builds again only from laps started after a reset', () => {
+    const tracker = freshTracker();
+    const lap = fastOpening();
+    tracker.observe(lap, 100 + 1);
+    tracker.restart();
+    tracker.observe(lap, 100 + 460 / 60);
+    tracker.observe(lap, 100 + 460 / 60 + 1);
+    tracker.finishLap(lap, CROSSING, 100 + 460 / 60 + 2);
+
+    const next = { ...lap, samples: stretch(0, 0, 60), lapSerial: 2 };
+    tracker.observe(next, 100 + 460 / 60 + 2.1);
+    expect(tracker.isComplete).toBe(false);
+    expect(tracker.stitched()).toBeNull();
+  });
+
   it('drops the improvements of a lap that never reached the line', () => {
     const tracker = trackerWithStoredLap();
     const lap = fastOpening();

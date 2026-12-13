@@ -235,7 +235,8 @@ export const LapTraceSettings = () => {
   const [ibtStatus, setIbtStatus] = useState<IbtStatus>(null);
   const [ibtImporting, setIbtImporting] = useState(false);
   const [confirmingResetBest, setConfirmingResetBest] = useState(false);
-  const [confirmingResetOptimal, setConfirmingResetOptimal] = useState(false);
+  const [optimalResetTarget, setOptimalResetTarget] =
+    useState<LapTraceBestInfo | null>(null);
   const [confirmingResetSession, setConfirmingResetSession] = useState(false);
   const [resetSessionError, setResetSessionError] = useState<string | null>(
     null
@@ -430,16 +431,18 @@ export const LapTraceSettings = () => {
   };
 
   const handleResetOptimalLap = () => {
-    // Like the best lap, the overlay window owns the live track/car and does
-    // the clearing; Settings only asks.
-    if (bestLapInfo) {
-      window.lapTraceBridge?.requestClearOptimalLap?.({
-        trackId: bestLapInfo.trackId,
-        carPath: bestLapInfo.carPath,
-      });
-    }
-    setConfirmingResetOptimal(false);
-    setBestLapInfo((info) => (info ? { ...info, hasOptimal: false } : info));
+    const target = optimalResetTarget;
+    setOptimalResetTarget(null);
+    if (!target) return;
+    window.lapTraceBridge?.requestClearOptimalLap?.({
+      trackId: target.trackId,
+      carPath: target.carPath,
+    });
+    setBestLapInfo((info) =>
+      info && info.trackId === target.trackId && info.carPath === target.carPath
+        ? { ...info, hasOptimal: false }
+        : info
+    );
   };
 
   const handleResetSessionBest = async () => {
@@ -699,12 +702,12 @@ export const LapTraceSettings = () => {
                             ? 'Start driving to manage the optimal lap for the current track and car.'
                             : !bestLapInfo.hasOptimal
                               ? `No optimal lap built yet for ${bestLapInfo.trackName} — ${bestLapInfo.carName}.`
-                              : confirmingResetOptimal
-                                ? `Delete your optimal lap for ${bestLapInfo.trackName} — ${bestLapInfo.carName}? This cannot be undone.`
+                              : optimalResetTarget
+                                ? `Delete your optimal lap for ${optimalResetTarget.trackName} — ${optimalResetTarget.carName}? This cannot be undone.`
                                 : 'Reset your optimal lap for the track and car you are driving now. It is built again from your next laps.'}
                         </p>
                         <div className="flex items-center gap-2 flex-none">
-                          {confirmingResetOptimal && bestLapInfo?.hasOptimal ? (
+                          {optimalResetTarget && bestLapInfo?.hasOptimal ? (
                             <>
                               <button
                                 type="button"
@@ -715,7 +718,7 @@ export const LapTraceSettings = () => {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => setConfirmingResetOptimal(false)}
+                                onClick={() => setOptimalResetTarget(null)}
                                 className="text-xs text-slate-400 hover:text-white transition-colors cursor-pointer"
                               >
                                 Cancel
@@ -725,7 +728,7 @@ export const LapTraceSettings = () => {
                             <button
                               type="button"
                               disabled={!bestLapInfo?.hasOptimal}
-                              onClick={() => setConfirmingResetOptimal(true)}
+                              onClick={() => setOptimalResetTarget(bestLapInfo)}
                               className="text-xs text-slate-300 hover:text-white hover:bg-settings-hover rounded px-2 py-1 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-slate-300"
                             >
                               Reset my optimal lap

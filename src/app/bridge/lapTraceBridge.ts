@@ -256,7 +256,13 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
       return sessionBestLapHolder.reset();
     }
     if (isSessionBestReadOnly()) return false;
-    if (!(await getLapTrace(key.trackId, key.carRef, 'session'))) return false;
+    let stored: unknown = null;
+    try {
+      stored = await getLapTrace(key.trackId, key.carRef, 'session');
+    } catch (e) {
+      logger.warn('[Main] Failed to read session best before clearing', e);
+    }
+    if (!stored) return false;
     await clearLapTrace(key.trackId, key.carRef, 'session');
     return true;
   });
@@ -286,7 +292,13 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
 
   ipcMain.handle(
     'lapTrace:get',
-    async (_, trackId: unknown, carPath: unknown, kind: unknown) => {
+    async (
+      _,
+      trackId: unknown,
+      carPath: unknown,
+      kind: unknown,
+      options: unknown
+    ) => {
       if (
         !isTrackId(trackId) ||
         typeof carPath !== 'string' ||
@@ -294,12 +306,15 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
       ) {
         throw new TypeError('Invalid payload for lapTrace:get');
       }
+      const strict =
+        !!options &&
+        typeof options === 'object' &&
+        (options as { strict?: unknown }).strict === true;
       try {
         return await getLapTrace(trackId, carPath, kind);
       } catch (e) {
-        // R6.4 — a read failure returns a safe default rather than throwing
-        // across the bridge.
         logger.warn('[Main] Failed to read lap trace:', e);
+        if (strict) throw e;
         return null;
       }
     }

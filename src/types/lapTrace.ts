@@ -401,10 +401,15 @@ export interface Garage61SearchInfo {
 }
 
 export interface LapTraceBridge {
+  /**
+   * A stored lap, or null when there is none. A file that exists but cannot
+   * be read is null too, unless `strict` asks for the read to fail instead.
+   */
   getLapTrace: (
     trackId: number,
     carPath: string,
-    kind: LapTraceSource
+    kind: LapTraceSource,
+    options?: { strict?: boolean }
   ) => Promise<LapTraceRecord | null>;
 
   saveLapTrace: (

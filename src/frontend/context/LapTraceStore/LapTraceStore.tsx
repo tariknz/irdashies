@@ -611,7 +611,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     optimal.begin();
     const optimalRead = optimalGeneration;
     void bridge
-      .getLapTrace(trackId, carPath, 'optimal')
+      .getLapTrace(trackId, carPath, 'optimal', { strict: true })
       .then((stored) => {
         if (generation !== sessionGeneration) return;
         if (optimalRead !== optimalGeneration) return;
@@ -624,7 +624,9 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       });
 
     try {
-      const stored = await bridge.getLapTrace(trackId, carPath, 'best');
+      const stored = await bridge.getLapTrace(trackId, carPath, 'best', {
+        strict: true,
+      });
       if (generation !== sessionGeneration) return;
       const adapted = stored ? adaptStoredRecord(stored, get()) : null;
       set({
@@ -703,6 +705,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       const record = optimalRecord(get());
       if (record) {
         if (get().referenceSource === 'optimal') {
+          referenceGeneration++;
           set({ referenceLap: hydrateLapTrace(record), referenceError: null });
         }
         bridge
@@ -972,7 +975,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
   clearOptimalLap: async (bridge) => {
     const { trackId, carPath, referenceSource } = get();
     optimalGeneration++;
-    optimal.clear();
+    optimal.restart();
     if (referenceSource === 'optimal') {
       referenceGeneration++;
       set({ referenceLap: null, referenceError: null });

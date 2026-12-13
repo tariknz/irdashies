@@ -6,7 +6,7 @@ import {
   type LapTraceRecord,
   type RaceControlBridge,
   type Session,
-  LapTraceCarKey,
+  type LapTraceCarKey,
 } from '@irdashies/types';
 import { makeSyntheticLapTrace } from '../lapTrace/syntheticLap';
 
@@ -72,8 +72,10 @@ export function createPreviewStorage() {
       clearCallbacks.add(cb);
       return () => clearCallbacks.delete(cb);
     },
-    requestClearOptimalLap: (key) =>
-      clearOptimalCallbacks.forEach((cb) => cb(key)),
+    requestClearOptimalLap: (key) => {
+      traces.set(`${key.trackId}:${key.carPath}:optimal`, null);
+      clearOptimalCallbacks.forEach((cb) => cb(key));
+    },
     onClearOptimalLap: (cb) => {
       clearOptimalCallbacks.add(cb);
       return () => clearOptimalCallbacks.delete(cb);

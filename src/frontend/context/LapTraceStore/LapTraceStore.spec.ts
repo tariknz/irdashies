@@ -2352,6 +2352,44 @@ describe('LapTraceStore optimal lap', () => {
     expect(optimalSaves(bridge)).toHaveLength(0);
   });
 
+  it('keeps a newly built optimal lap on screen over an older read', async () => {
+    const first = await start();
+    driveLap(first, 8, 8);
+    driveLap(first, 8, 8);
+    crossAndSettle(first);
+    const older = optimalSaves(first)[0][3];
+    useLapTraceStore.getState().reset();
+    time = 1000;
+
+    const bridge = await start();
+    let deliver: (value: unknown) => void = () => undefined;
+    bridge.getLapTrace.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          deliver = resolve;
+        })
+    );
+    void useLapTraceStore
+      .getState()
+      .setReferenceFromSource(bridge as never, 'optimal');
+
+    driveLap(bridge, 5, 5);
+    driveLap(bridge, 5, 5);
+    crossAndSettle(bridge);
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBeCloseTo(
+      10,
+      0
+    );
+
+    deliver(older);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBeCloseTo(
+      10,
+      0
+    );
+  });
+
   it('builds the optimal lap in a view with no stored laps', () => {
     const bridge = makeBridge();
     useLapTraceStore

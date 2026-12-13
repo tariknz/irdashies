@@ -49,6 +49,7 @@ import {
   __awaitPendingLapTraceWrite,
   __lapTraceFileName,
   __resetLapTracesForTests,
+  LapTraceReadError,
 } from './lapTraces';
 import type { LapTraceRecord } from '@irdashies/types';
 
@@ -174,11 +175,60 @@ describe('lapTraces storage', () => {
     expect(await getLapTrace(1, 'car1', 'best')).toBeNull();
   });
 
-  it('returns null when a file is unreadable rather than throwing', async () => {
-    fs.readFile.mockRejectedValue(
-      Object.assign(new Error('EACCES'), { code: 'EACCES' })
+  it('reports a file it cannot read, without remembering it as empty', async () => {
+    await saveLapTrace(1, 'car1', 'best', makeRecord());
+    await flushLapTracesOnShutdown();
+    __resetLapTracesForTests();
+    const read = fs.readFile.getMockImplementation();
+    fs.readFile.mockImplementation(async (file: string) => {
+      if (file === fileOf(1, 'car1', 'best')) {
+        throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+      }
+      return read?.(file);
+    });
+
+    await expect(getLapTrace(1, 'car1', 'best')).rejects.toBeInstanceOf(
+      LapTraceReadError
     );
-    await expect(getLapTrace(1, 'car1', 'best')).resolves.toBeNull();
+
+    fs.readFile.mockImplementation(read ?? (async () => ''));
+    expect((await getLapTrace(1, 'car1', 'best'))?.lapTimeSec).toBe(90.123);
+  });
+
+  it('treats a lap file without its samples as invalid', async () => {
+    disk.files.set(fileOf(1, 'car1', 'best'), {
+      data: JSON.stringify({ schemaVersion: 2 }),
+      mtimeMs: 1,
+    });
+    expect(await getLapTrace(1, 'car1', 'best')).toBeNull();
+  });
+
+  it('removes the temporary file when a write cannot be renamed into place', async () => {
+    fs.rename.mockRejectedValueOnce(new Error('EPERM'));
+
+    await saveLapTrace(1, 'car1', 'best', makeRecord());
+    await __awaitPendingLapTraceWrite();
+
+    expect(disk.files.has(`${fileOf(1, 'car1', 'best')}.tmp`)).toBe(false);
+  });
+
+  it('retries pruning that failed, without waiting for another save', async () => {
+    for (let i = 0; i < 40; i++) {
+      await saveLapTrace(i, 'car1', 'best', makeRecord({ trackId: i }));
+      await __awaitPendingLapTraceWrite();
+    }
+    const unlink = fs.unlink.getMockImplementation();
+    fs.unlink.mockImplementationOnce(async () => {
+      throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' });
+    });
+
+    await saveLapTrace(999, 'car1', 'best', makeRecord({ trackId: 999 }));
+    await __awaitPendingLapTraceWrite();
+    expect(lapFiles()).toHaveLength(41);
+
+    fs.unlink.mockImplementation(unlink ?? (async () => undefined));
+    await flushLapTracesOnShutdown();
+    expect(lapFiles()).toHaveLength(40);
   });
 
   it('reads only the requested lap, and only once', async () => {
@@ -422,6 +472,10 @@ describe('lapTraces storage', () => {
     await saveLapTrace(0, 'car1', 'best', makeRecord({ lapTimeSec: 70 }));
     await saveLapTrace(999, 'car1', 'best', makeRecord({ trackId: 999 }));
     await __awaitPendingLapTraceWrite();
+    expect(
+      JSON.parse(disk.files.get(fileOf(0, 'car1', 'best'))?.data ?? '{}')
+        .lapTimeSec
+    ).toBe(90.123);
     fs.writeFile.mockImplementation(write ?? (async () => undefined));
     await flushLapTracesOnShutdown();
     __resetLapTracesForTests();
@@ -696,6 +750,29 @@ describe('lapTraces migration from the single file', () => {
     __resetLapTracesForTests();
     expect(await getLapTrace(0, 'car1', 'best')).toBeNull();
     expect((await getLapTrace(2000, 'car1', 'best'))?.lapTimeSec).toBe(95);
+  });
+
+  it('does not clear a lap while the old file cannot be read, and retries it', async () => {
+    disk.files.set(LEGACY, {
+      data: legacyText({ '1:car1:best': makeRecord({ lapTimeSec: 90 }) }),
+      mtimeMs: 1,
+    });
+    const read = fs.readFile.getMockImplementation();
+    fs.readFile.mockImplementation(async (file: string) => {
+      if (file === LEGACY) {
+        throw Object.assign(new Error('EIO'), { code: 'EIO' });
+      }
+      return read?.(file);
+    });
+
+    await expect(clearLapTrace(1, 'car1', 'best')).rejects.toThrow();
+
+    fs.readFile.mockImplementation(read ?? (async () => ''));
+    await clearLapTrace(1, 'car1', 'best');
+    await flushLapTracesOnShutdown();
+    __resetLapTracesForTests();
+
+    expect(await getLapTrace(1, 'car1', 'best')).toBeNull();
   });
 
   it('migrates once for a burst of first lookups', async () => {

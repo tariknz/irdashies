@@ -489,8 +489,12 @@ export function exposeBridge() {
   });
 
   defineBridge<LapTraceBridge>('lapTraceBridge', {
-    getLapTrace: (trackId: number, carPath: string, kind: LapTraceSource) =>
-      ipcRenderer.invoke('lapTrace:get', trackId, carPath, kind),
+    getLapTrace: (
+      trackId: number,
+      carPath: string,
+      kind: LapTraceSource,
+      options?: { strict?: boolean }
+    ) => ipcRenderer.invoke('lapTrace:get', trackId, carPath, kind, options),
     saveLapTrace: (
       trackId: number,
       carPath: string,

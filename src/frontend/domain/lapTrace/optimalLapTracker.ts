@@ -16,6 +16,8 @@ import {
  */
 export const SEGMENT_CONFIRM_DELAY_SEC = 0.5;
 
+const PROBLEM_HISTORY_SEC = 180;
+
 /** What the tracker reads from the recorder's live lap. */
 export interface TrackedLap {
   samples: LapTraceSamples;
@@ -112,6 +114,9 @@ export class OptimalLapTracker {
   private finishedSerials = new Set<number>();
   /** False from `begin` until `seed`: nothing is reported meanwhile. */
   private seeded = true;
+  private problemTimes: number[] = [];
+  private lastSeenProblem = Number.NEGATIVE_INFINITY;
+  private ignoreThroughSerial = -1;
   /** A stored optimal lap waiting for the segments to be known. */
   private stored: { samples: LapTraceSamples; lapTimeSec: number } | null =
     null;
@@ -162,6 +167,15 @@ export class OptimalLapTracker {
     this.finishedSerials.clear();
     this.dirty = false;
     this.seeded = true;
+    this.ignoreThroughSerial = -1;
+    this.problemTimes = [];
+    this.lastSeenProblem = Number.NEGATIVE_INFINITY;
+  }
+
+  restart(): void {
+    this.clear();
+    this.ignoreThroughSerial = this.lapSerial;
+    this.leadIn = null;
   }
 
   /** Hold every report until `seed` brings in the stored optimal lap. */
@@ -227,6 +241,7 @@ export class OptimalLapTracker {
   observe(lap: TrackedLap, sessionTime: number): boolean {
     if (this.spans.length === 0) return false;
     this.syncLap(lap);
+    this.noteProblem(lap, sessionTime);
 
     const n = lap.samples.length;
     if (n > 0) {
@@ -262,6 +277,7 @@ export class OptimalLapTracker {
   finishLap(lap: TrackedLap, crossing: SamplePoint, sessionTime: number): void {
     if (this.spans.length === 0) return;
     this.syncLap(lap);
+    this.noteProblem(lap, sessionTime);
     this.finishedSerials.add(lap.lapSerial);
     for (let i = this.nextSegment; i < this.spans.length; i += 1) {
       this.consider(i, lap, crossing, sessionTime);
@@ -290,8 +306,26 @@ export class OptimalLapTracker {
     return this.stored;
   }
 
+  private noteProblem(lap: TrackedLap, sessionTime: number): void {
+    if (lap.lastProblemTime !== this.lastSeenProblem) {
+      this.lastSeenProblem = lap.lastProblemTime;
+      if (Number.isFinite(lap.lastProblemTime)) {
+        this.problemTimes.push(lap.lastProblemTime);
+      }
+    }
+    const keepFrom = sessionTime - PROBLEM_HISTORY_SEC;
+    while (this.problemTimes.length > 0 && this.problemTimes[0] < keepFrom) {
+      this.problemTimes.shift();
+    }
+  }
+
+  private problemBetween(from: number, to: number): boolean {
+    return this.problemTimes.some((at) => at >= from && at <= to);
+  }
+
   private syncLap(lap: TrackedLap): void {
     if (lap.lapSerial === this.lapSerial) return;
+    if (lap.lapSerial < this.lapSerial) this.ignoreThroughSerial = -1;
     this.lapSerial = lap.lapSerial;
     this.nextSegment = 0;
     if (this.leadInSerial !== lap.lapSerial) this.leadIn = null;
@@ -303,6 +337,7 @@ export class OptimalLapTracker {
     leadOut: SamplePoint | null,
     sessionTime: number
   ): void {
+    if (lap.lapSerial <= this.ignoreThroughSerial) return;
     const measured = measureSegment(
       lap.samples,
       this.spans[index],
@@ -321,9 +356,10 @@ export class OptimalLapTracker {
       completedAt,
       createdAt: sessionTime,
       lapSerial: lap.lapSerial,
-      problem:
-        lap.lastProblemTime >= startedAt &&
-        lap.lastProblemTime <= completedAt + SEGMENT_CONFIRM_DELAY_SEC,
+      problem: this.problemBetween(
+        startedAt,
+        completedAt + SEGMENT_CONFIRM_DELAY_SEC
+      ),
     });
   }
 

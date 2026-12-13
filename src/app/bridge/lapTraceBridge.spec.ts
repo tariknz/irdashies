@@ -347,10 +347,21 @@ describe('lapTraceBridge', () => {
     });
 
     it('clears the confirmed track and car, then tells every window which', async () => {
+      let finishClear: () => void = () => undefined;
+      mockClearLapTrace.mockImplementation(
+        () =>
+          new Promise<void>((resolve) => {
+            finishClear = resolve;
+          })
+      );
       const { listener, publishMessage } = listen('ferrari296gt3');
       const key = { trackId: 7, carPath: 'ferrari296gt3' };
 
       listener?.({}, key);
+      await Promise.resolve();
+      expect(publishMessage).not.toHaveBeenCalled();
+
+      finishClear();
       await Promise.resolve();
       await Promise.resolve();
 
@@ -420,6 +431,23 @@ describe('lapTraceBridge', () => {
       mockGetLapTrace.mockRejectedValue(new Error('disk on fire'));
       expect(await call('lapTrace:get', 1, 'car1', 'best')).toBeNull();
       expect(mockLoggerWarn).toHaveBeenCalled();
+    });
+  });
+
+  describe('lapTrace:get when the file cannot be read', () => {
+    beforeEach(() => {
+      mockGetLapTrace.mockReset();
+      mockGetLapTrace.mockRejectedValue(new Error('EIO'));
+    });
+
+    it('answers null for a display read', async () => {
+      expect(await call('lapTrace:get', 1, 'car', 'best')).toBeNull();
+    });
+
+    it('fails a strict read, so the caller knows nothing was confirmed', async () => {
+      await expect(
+        call('lapTrace:get', 1, 'car', 'best', { strict: true })
+      ).rejects.toThrow('EIO');
     });
   });
 
