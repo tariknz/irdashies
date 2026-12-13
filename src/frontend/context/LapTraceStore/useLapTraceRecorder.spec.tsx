@@ -553,6 +553,19 @@ describe('useLapTraceRecorder', () => {
     expect(reload).toHaveBeenCalledExactlyOnceWith(mockBridge);
   });
 
+  it('abandons the re-read when this window stops saving laps', () => {
+    const cancel = vi.spyOn(useLapTraceStore.getState(), 'cancelBestLapReload');
+    const { rerender } = renderHook(
+      ({ persist }) => useLapTraceRecorder('best', persist),
+      { initialProps: { persist: true } }
+    );
+    expect(cancel).not.toHaveBeenCalled();
+
+    rerender({ persist: false });
+
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
   it('does not re-read the stored best on a normal start', () => {
     const reload = vi
       .spyOn(useLapTraceStore.getState(), 'reloadBestLapTime')

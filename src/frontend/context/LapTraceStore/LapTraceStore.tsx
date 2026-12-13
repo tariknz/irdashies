@@ -260,6 +260,13 @@ export interface LapTraceState {
    */
   reloadBestLapTime: (bridge: LapTraceBridge | undefined) => Promise<void>;
 
+  /**
+   * Abandon a re-read still in flight when this window stops saving laps, so
+   * its result can no longer write. A lap held during the read is kept in
+   * memory only.
+   */
+  cancelBestLapReload: () => void;
+
   showDemoReference: (record: LapTraceRecord) => void;
   hideDemoReference: () => void;
 
@@ -388,6 +395,8 @@ let sessionGeneration = 0;
 let referenceGeneration = 0;
 let promotedBest: LapTraceRecord | null = null;
 let reloadingBest = false;
+let reloadGeneration = 0;
+let loadedBeforeReload = false;
 let heldBest: LapTraceRecord | null = null;
 const takeHeldBest = () => {
   const held = heldBest;
@@ -871,12 +880,15 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     const { trackId, carPath } = get();
     if (!bridge || trackId == null || trackId <= 0 || !carPath) return;
     const generation = sessionGeneration;
+    const reload = ++reloadGeneration;
+    if (!reloadingBest) loadedBeforeReload = get().bestLapLoaded;
     reloadingBest = true;
-    heldBest = null;
     set({ bestLapLoaded: false });
     try {
       const stored = await bridge.getLapTrace(trackId, carPath, 'best');
-      if (generation !== sessionGeneration) return;
+      if (generation !== sessionGeneration || reload !== reloadGeneration) {
+        return;
+      }
       reloadingBest = false;
       const held = takeHeldBest();
       const adapted = stored ? adaptStoredRecord(stored, get()) : null;
@@ -925,10 +937,23 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
           logger.error('[LapTrace] Failed to save best lap', e)
         );
     } catch (e) {
-      if (generation !== sessionGeneration) return;
+      if (generation !== sessionGeneration || reload !== reloadGeneration) {
+        return;
+      }
       reloadingBest = false;
       heldBest = null;
       logger.warn('[LapTrace] Failed to reload stored best lap', e);
+    }
+  },
+
+  cancelBestLapReload: () => {
+    if (!reloadingBest) return;
+    reloadGeneration++;
+    reloadingBest = false;
+    const held = takeHeldBest();
+    set({ bestLapLoaded: loadedBeforeReload });
+    if (held && loadedBeforeReload && held.lapTimeSec < get().bestLapTimeSec) {
+      promoteBest(set, get, undefined, held);
     }
   },
 

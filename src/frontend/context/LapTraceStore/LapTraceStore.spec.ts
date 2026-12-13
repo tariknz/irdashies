@@ -2270,6 +2270,73 @@ describe('LapTraceStore.reloadBestLapTime', () => {
     );
   });
 
+  const deferredRead = (bridge: ReturnType<typeof makeBridge>) => {
+    let resolve: (value: unknown) => void = () => undefined;
+    bridge.getLapTrace.mockReturnValueOnce(
+      new Promise((r) => {
+        resolve = r;
+      })
+    );
+    return (value: unknown) => resolve(value);
+  };
+
+  it('keeps a held lap when a second read starts before the first ends', async () => {
+    const bridge = makeBridge(null);
+    await recordedHere(bridge);
+    bridge.saveLapTrace.mockClear();
+    const finishFirst = deferredRead(bridge);
+    const finishSecond = deferredRead(bridge);
+
+    const first = useLapTraceStore.getState().reloadBestLapTime(bridge);
+    driveCleanLap(80);
+    const second = useLapTraceStore.getState().reloadBestLapTime(bridge);
+    finishFirst(stored(85));
+    await first;
+    finishSecond(stored(85));
+    await second;
+
+    expect(useLapTraceStore.getState().bestLapTimeSec).toBeCloseTo(80, 5);
+    expect(bridge.saveLapTrace).toHaveBeenCalledExactlyOnceWith(
+      1,
+      'testcar',
+      'best',
+      expect.objectContaining({ lapTimeSec: expect.closeTo(80, 5) })
+    );
+  });
+
+  it('writes nothing once the window stops saving laps during the read', async () => {
+    const bridge = makeBridge(null);
+    await recordedHere(bridge);
+    bridge.saveLapTrace.mockClear();
+    const finish = deferredRead(bridge);
+
+    const reloading = useLapTraceStore.getState().reloadBestLapTime(bridge);
+    useLapTraceStore.getState().cancelBestLapReload();
+    finish(stored(95));
+    await reloading;
+
+    const state = useLapTraceStore.getState();
+    expect(bridge.saveLapTrace).not.toHaveBeenCalled();
+    expect(state.bestLapLoaded).toBe(true);
+    expect(state.bestLapTimeSec).toBeCloseTo(90, 5);
+  });
+
+  it('keeps a lap held during a cancelled read in memory only', async () => {
+    const bridge = makeBridge(null);
+    await recordedHere(bridge);
+    bridge.saveLapTrace.mockClear();
+    const finish = deferredRead(bridge);
+
+    const reloading = useLapTraceStore.getState().reloadBestLapTime(bridge);
+    driveCleanLap(80);
+    useLapTraceStore.getState().cancelBestLapReload();
+    finish(stored(95));
+    await reloading;
+
+    expect(useLapTraceStore.getState().bestLapTimeSec).toBeCloseTo(80, 5);
+    expect(bridge.saveLapTrace).not.toHaveBeenCalled();
+  });
+
   it('drops a lap finished during the read when the stored best is faster', async () => {
     const bridge = makeBridge(null);
     await recordedHere(bridge);
