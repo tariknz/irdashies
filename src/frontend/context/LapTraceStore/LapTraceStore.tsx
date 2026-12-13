@@ -387,6 +387,13 @@ async function loadSessionBest(
 let sessionGeneration = 0;
 let referenceGeneration = 0;
 let promotedBest: LapTraceRecord | null = null;
+let reloadingBest = false;
+let heldBest: LapTraceRecord | null = null;
+const takeHeldBest = () => {
+  const held = heldBest;
+  heldBest = null;
+  return held;
+};
 let noticeSerial = 0;
 let playerOnTrack = false;
 let playerSessionTime = Number.NEGATIVE_INFINITY;
@@ -399,6 +406,27 @@ const takeQueuedSessionBest = () => {
   queuedSessionBest = null;
   return queued;
 };
+
+function promoteBest(
+  set: StoreApi<LapTraceState>['setState'],
+  get: StoreApi<LapTraceState>['getState'],
+  bridge: LapTraceBridge | undefined,
+  record: LapTraceRecord,
+  extra: Partial<LapTraceState> = {}
+) {
+  const isShowingBest = get().referenceSource === 'best';
+  promotedBest = record;
+  set({
+    ...extra,
+    bestLapTimeSec: record.lapTimeSec,
+    ...(isShowingBest
+      ? { referenceLap: hydrateLapTrace(record), referenceError: null }
+      : {}),
+  });
+  bridge
+    ?.saveLapTrace(record.trackId, record.carPath, 'best', record)
+    .catch((e: Error) => logger.error('[LapTrace] Failed to save best lap', e));
+}
 
 function createLapImportActions(
   set: StoreApi<LapTraceState>['setState'],
@@ -523,6 +551,8 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     // repaint it.
     const generation = ++sessionGeneration;
     promotedBest = null;
+    reloadingBest = false;
+    heldBest = null;
     referenceGeneration++;
 
     set({
@@ -603,23 +633,20 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       // when the driver is comparing against their best — swapping it in
       // under an imported Garage 61 lap would replace their chosen target
       // silently.
-      const isShowingBest = state.referenceSource === 'best';
-      promotedBest = record;
-      set({
-        bestLapTimeSec: lastLapTime,
-        pendingBest: step.pending,
-        ...(isShowingBest
-          ? { referenceLap: hydrateLapTrace(record), referenceError: null }
-          : {}),
-      });
-      bridge
-        ?.saveLapTrace(record.trackId, record.carPath, 'best', record)
-        .catch((e: Error) =>
-          logger.error('[LapTrace] Failed to save best lap', e)
-        );
+      promoteBest(set, get, bridge, record, { pendingBest: step.pending });
       logger.info(
         `[LapTrace] New best lap recorded (${lastLapTime.toFixed(3)}s, lap ${sample.lapCompleted})`
       );
+    } else if (
+      finalised &&
+      reloadingBest &&
+      lastLapTime > 0 &&
+      lastLapTime < (heldBest?.lapTimeSec ?? Number.POSITIVE_INFINITY)
+    ) {
+      const record = finalised.payload;
+      record.lapTimeSec = lastLapTime;
+      heldBest = record;
+      set({ pendingBest: step.pending });
     } else if (step.pending !== state.pendingBest) {
       set({ pendingBest: step.pending });
     }
@@ -844,16 +871,30 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     const { trackId, carPath } = get();
     if (!bridge || trackId == null || trackId <= 0 || !carPath) return;
     const generation = sessionGeneration;
+    reloadingBest = true;
+    heldBest = null;
     set({ bestLapLoaded: false });
     try {
       const stored = await bridge.getLapTrace(trackId, carPath, 'best');
       if (generation !== sessionGeneration) return;
+      reloadingBest = false;
+      const held = takeHeldBest();
       const adapted = stored ? adaptStoredRecord(stored, get()) : null;
       const storedTime =
         adapted && adapted.lapTimeSec > 0
           ? adapted.lapTimeSec
           : Number.POSITIVE_INFINITY;
       const { bestLapTimeSec: localTime, referenceSource } = get();
+      const threshold = Math.min(storedTime, localTime);
+      if (
+        held &&
+        held.lapTimeSec < threshold &&
+        held.trackId === trackId &&
+        held.carPath === carPath
+      ) {
+        promoteBest(set, get, bridge, held, { bestLapLoaded: true });
+        return;
+      }
       if (storedTime <= localTime) {
         const showStored = adapted && referenceSource === 'best';
         if (showStored) referenceGeneration++;
@@ -885,12 +926,15 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
         );
     } catch (e) {
       if (generation !== sessionGeneration) return;
+      reloadingBest = false;
+      heldBest = null;
       logger.warn('[LapTrace] Failed to reload stored best lap', e);
     }
   },
 
   clearBestLap: async (bridge) => {
     promotedBest = null;
+    heldBest = null;
     const { trackId, carPath, referenceSource } = get();
     if (referenceSource === 'best') referenceGeneration++;
     if (bridge && trackId != null && trackId > 0 && carPath) {
@@ -916,6 +960,8 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
 
   reset: () => {
     promotedBest = null;
+    reloadingBest = false;
+    heldBest = null;
     sessionGeneration++;
     referenceGeneration++;
     playerOnTrack = false;

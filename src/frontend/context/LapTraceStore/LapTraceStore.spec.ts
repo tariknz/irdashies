@@ -2248,4 +2248,39 @@ describe('LapTraceStore.reloadBestLapTime', () => {
 
     expect(useLapTraceStore.getState().bestLapLoaded).toBe(true);
   });
+
+  it('keeps a lap finished during the read when it beats the stored best', async () => {
+    const bridge = makeBridge(null);
+    await recordedHere(bridge);
+    bridge.saveLapTrace.mockClear();
+    bridge.getLapTrace.mockResolvedValue(stored(85));
+
+    const reloading = useLapTraceStore.getState().reloadBestLapTime(bridge);
+    driveCleanLap(80);
+    await reloading;
+
+    const state = useLapTraceStore.getState();
+    expect(state.bestLapTimeSec).toBeCloseTo(80, 5);
+    expect(state.referenceLap?.lapTimeSec).toBeCloseTo(80, 5);
+    expect(bridge.saveLapTrace).toHaveBeenCalledExactlyOnceWith(
+      1,
+      'testcar',
+      'best',
+      expect.objectContaining({ lapTimeSec: expect.closeTo(80, 5) })
+    );
+  });
+
+  it('drops a lap finished during the read when the stored best is faster', async () => {
+    const bridge = makeBridge(null);
+    await recordedHere(bridge);
+    bridge.saveLapTrace.mockClear();
+    bridge.getLapTrace.mockResolvedValue(stored(75));
+
+    const reloading = useLapTraceStore.getState().reloadBestLapTime(bridge);
+    driveCleanLap(80);
+    await reloading;
+
+    expect(useLapTraceStore.getState().bestLapTimeSec).toBe(75);
+    expect(bridge.saveLapTrace).not.toHaveBeenCalled();
+  });
 });
