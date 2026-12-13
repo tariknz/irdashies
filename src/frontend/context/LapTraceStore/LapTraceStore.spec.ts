@@ -2467,6 +2467,93 @@ describe('LapTraceStore optimal lap', () => {
     expect(useLapTraceStore.getState().referenceLap).toBeNull();
   });
 
+  it('keeps a faster optimal lap built here when switching back to it', async () => {
+    const first = await start();
+    driveLap(first, 8, 8);
+    driveLap(first, 8, 8);
+    crossAndSettle(first);
+    const slower = optimalSaves(first)[0][3];
+    useLapTraceStore.getState().reset();
+    time = 1000;
+
+    const bridge = await start();
+    driveLap(bridge, 8, 8);
+    driveLap(bridge, 5, 5);
+    crossAndSettle(bridge);
+    await useLapTraceStore
+      .getState()
+      .setReferenceFromSource(bridge as never, 'best');
+    bridge.getLapTrace.mockResolvedValue(slower);
+
+    await useLapTraceStore
+      .getState()
+      .setReferenceFromSource(bridge as never, 'optimal');
+
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBeCloseTo(
+      10,
+      0
+    );
+  });
+
+  it('lets a pending switch to the best lap finish when the optimal lap is reset', async () => {
+    const bridge = await start();
+    driveLap(bridge, 8, 8);
+    driveLap(bridge, 5, 5);
+    crossAndSettle(bridge);
+    let deliver: (value: unknown) => void = () => undefined;
+    bridge.getLapTrace.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          deliver = resolve;
+        })
+    );
+    const switching = useLapTraceStore
+      .getState()
+      .setReferenceFromSource(bridge as never, 'best');
+    await useLapTraceStore.getState().clearOptimalLap(bridge as never);
+    deliver(optimalSaves(bridge)[0][3]);
+    await switching;
+
+    const state = useLapTraceStore.getState();
+    expect(state.referenceSource).toBe('best');
+    expect(state.referenceLap).not.toBeNull();
+  });
+
+  it('ignores an optimal re-read that a newer one or a cancel replaced', async () => {
+    const first = await start();
+    driveLap(first, 5, 5);
+    driveLap(first, 5, 5);
+    crossAndSettle(first);
+    const stored = optimalSaves(first)[0][3];
+    useLapTraceStore.getState().reset();
+    time = 1000;
+
+    const bridge = await start();
+    const deliveries: ((value: unknown) => void)[] = [];
+    bridge.getLapTrace.mockImplementation(
+      () => new Promise((resolve) => deliveries.push(resolve))
+    );
+    void useLapTraceStore.getState().reloadOptimalLap(bridge as never);
+    useLapTraceStore.getState().cancelOptimalReload();
+    void useLapTraceStore.getState().reloadOptimalLap(bridge as never);
+    deliveries[0](null);
+    await Promise.resolve();
+    await Promise.resolve();
+    bridge.saveLapTrace.mockClear();
+
+    driveLap(bridge, 8, 8);
+    driveLap(bridge, 8, 8);
+    crossAndSettle(bridge);
+    expect(optimalSaves(bridge)).toHaveLength(0);
+
+    deliveries[1](stored);
+    await Promise.resolve();
+    await Promise.resolve();
+    driveLap(bridge, 8, 8);
+    crossAndSettle(bridge);
+    expect(optimalSaves(bridge)).toHaveLength(0);
+  });
+
   it('lets a switch away from the optimal lap finish while one is built', async () => {
     const bridge = await start();
     let deliver: (value: unknown) => void = () => undefined;

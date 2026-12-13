@@ -74,7 +74,6 @@ vi.mock('node:fs/promises', () => ({
   readFile: mockReadFile,
 }));
 
-import { ipcMain } from 'electron';
 import { setupLapTraceBridge } from './lapTraceBridge';
 import {
   sessionBestLapFromRecord,
@@ -136,6 +135,7 @@ describe('lapTraceBridge', () => {
       'lapTrace:getSessionBestLap',
       'lapTrace:pickAndParseIbt',
       'lapTrace:pickGarage61Csv',
+      'lapTrace:requestClearOptimalLap',
       'lapTrace:save',
     ]);
   });
@@ -332,13 +332,9 @@ describe('lapTraceBridge', () => {
         }),
         publishMessage,
       } as unknown as Parameters<typeof setupLapTraceBridge>[0]);
-      const listener = vi
-        .mocked(ipcMain.on)
-        .mock.calls.filter(
-          ([channel]) => channel === 'lapTrace:requestClearOptimalLap'
-        )
-        .at(-1)?.[1] as ((event: unknown, key: unknown) => void) | undefined;
-      return { listener, publishMessage };
+      const request = (key: unknown) =>
+        call('lapTrace:requestClearOptimalLap', key) as Promise<boolean>;
+      return { request, publishMessage };
     };
 
     beforeEach(() => {
@@ -354,16 +350,15 @@ describe('lapTraceBridge', () => {
             finishClear = resolve;
           })
       );
-      const { listener, publishMessage } = listen('ferrari296gt3');
+      const { request, publishMessage } = listen('ferrari296gt3');
       const key = { trackId: 7, carPath: 'ferrari296gt3' };
 
-      listener?.({}, key);
+      const answer = request(key);
       await Promise.resolve();
       expect(publishMessage).not.toHaveBeenCalled();
 
       finishClear();
-      await Promise.resolve();
-      await Promise.resolve();
+      expect(await answer).toBe(true);
 
       expect(mockClearLapTrace).toHaveBeenCalledWith(
         7,
@@ -377,10 +372,9 @@ describe('lapTraceBridge', () => {
     });
 
     it('clears the confirmed car even after the session moved to another', async () => {
-      const { listener } = listen('porsche992gt3r');
+      const { request } = listen('porsche992gt3r');
 
-      listener?.({}, { trackId: 7, carPath: 'ferrari296gt3' });
-      await Promise.resolve();
+      await request({ trackId: 7, carPath: 'ferrari296gt3' });
 
       expect(mockClearLapTrace).toHaveBeenCalledOnce();
       expect(mockClearLapTrace).toHaveBeenCalledWith(
@@ -390,14 +384,36 @@ describe('lapTraceBridge', () => {
       );
     });
 
-    it('ignores a reset without a valid track and car', () => {
-      const { listener, publishMessage } = listen('ferrari296gt3');
+    it('refuses a reset without a valid track and car', async () => {
+      const { request, publishMessage } = listen('ferrari296gt3');
 
-      listener?.({}, undefined);
-      listener?.({}, { trackId: 0, carPath: 'ferrari296gt3' });
-      listener?.({}, { trackId: 7, carPath: '' });
+      expect(await request(undefined)).toBe(false);
+      expect(await request({ trackId: 0, carPath: 'ferrari296gt3' })).toBe(
+        false
+      );
+      expect(await request({ trackId: 7, carPath: '' })).toBe(false);
 
       expect(mockClearLapTrace).not.toHaveBeenCalled();
+      expect(publishMessage).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('lapTrace:requestClearOptimalLap when storage refuses', () => {
+    it('answers false and tells no window to reset', async () => {
+      mockClearLapTrace.mockReset();
+      mockClearLapTrace.mockRejectedValue(new Error('old file unreadable'));
+      const publishMessage = vi.fn();
+      setupLapTraceBridge({
+        getLatestSessionData: () => undefined,
+        publishMessage,
+      } as unknown as Parameters<typeof setupLapTraceBridge>[0]);
+
+      expect(
+        await call('lapTrace:requestClearOptimalLap', {
+          trackId: 7,
+          carPath: 'ferrari296gt3',
+        })
+      ).toBe(false);
       expect(publishMessage).not.toHaveBeenCalled();
     });
   });

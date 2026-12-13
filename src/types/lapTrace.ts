@@ -481,8 +481,10 @@ export interface LapTraceBridge {
   /**
    * Clear the stored optimal lap for this track and car, the one the user
    * confirmed, and tell every window so a recorder on it starts again.
+   * False when the clear was refused; true means it was accepted, not that
+   * it has reached the disk yet.
    */
-  requestClearOptimalLap?: (key: LapTraceCarKey) => void;
+  requestClearOptimalLap?: (key: LapTraceCarKey) => Promise<boolean>;
 
   /** Subscribe (overlay side) to requestClearOptimalLap. Returns unsubscribe. */
   onClearOptimalLap?: (callback: (key: LapTraceCarKey) => void) => () => void;

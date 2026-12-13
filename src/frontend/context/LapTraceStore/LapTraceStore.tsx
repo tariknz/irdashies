@@ -291,6 +291,12 @@ export interface LapTraceState {
    */
   reloadOptimalLap: (bridge: LapTraceBridge | undefined) => Promise<void>;
 
+  /**
+   * Abandon an optimal-lap re-read still in flight when this window stops
+   * saving laps, and let it report again without saving.
+   */
+  cancelOptimalReload: () => void;
+
   showDemoReference: (record: LapTraceRecord) => void;
   hideDemoReference: () => void;
 
@@ -450,6 +456,7 @@ let sessionGeneration = 0;
 let referenceGeneration = 0;
 let optimalGeneration = 0;
 let optimalReferenceGeneration = 0;
+let optimalReloadGeneration = 0;
 let bestReadGeneration = -1;
 const invalidateBestRead = () => {
   if (bestReadGeneration === referenceGeneration) referenceGeneration++;
@@ -670,11 +677,13 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     // fails leaves it held, like the best lap below.
     optimal.begin();
     const optimalRead = optimalGeneration;
+    const optimalReload = ++optimalReloadGeneration;
     void bridge
       .getLapTrace(trackId, carPath, 'optimal', { strict: true })
       .then((stored) => {
         if (generation !== sessionGeneration) return;
         if (optimalRead !== optimalGeneration) return;
+        if (optimalReload !== optimalReloadGeneration) return;
         const adapted = stored ? adaptStoredRecord(stored, get()) : null;
         optimal.seed(adapted && adapted.lapTimeSec > 0 ? adapted : null);
       })
@@ -958,6 +967,20 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     try {
       const stored = await bridge.getLapTrace(trackId, carPath, kind);
       if (!isCurrent()) return;
+      const built = kind === 'optimal' ? optimalRecord(get()) : null;
+      if (built) {
+        const adaptedStored = stored ? adaptStoredRecord(stored, get()) : null;
+        const shown =
+          adaptedStored && adaptedStored.lapTimeSec <= built.lapTimeSec
+            ? adaptedStored
+            : built;
+        set({
+          referenceLap: hydrateLapTrace(shown),
+          referenceError: null,
+          referenceSource: kind,
+        });
+        return;
+      }
       if (stored) {
         const adapted = adaptStoredRecord(stored, get());
         if (adapted) {
@@ -1017,11 +1040,17 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
 
   ...createLapImportActions(set, get),
 
+  cancelOptimalReload: () => {
+    optimalReloadGeneration++;
+    optimal.seed(null);
+  },
+
   reloadOptimalLap: async (bridge) => {
     const { trackId, carPath } = get();
     if (!bridge || trackId == null || trackId <= 0 || !carPath) return;
     const generation = sessionGeneration;
     const optimalRead = optimalGeneration;
+    const optimalReload = ++optimalReloadGeneration;
     optimal.begin();
     try {
       const stored = await bridge.getLapTrace(trackId, carPath, 'optimal', {
@@ -1029,6 +1058,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       });
       if (generation !== sessionGeneration) return;
       if (optimalRead !== optimalGeneration) return;
+      if (optimalReload !== optimalReloadGeneration) return;
       const adapted = stored ? adaptStoredRecord(stored, get()) : null;
       optimal.seed(adapted && adapted.lapTimeSec > 0 ? adapted : null);
     } catch (e) {
@@ -1154,7 +1184,6 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     optimalReferenceGeneration++;
     optimal.restart();
     if (referenceSource === 'optimal') {
-      referenceGeneration++;
       set({ referenceLap: null, referenceError: null });
     }
     if (bridge && trackId != null && trackId > 0 && carPath) {

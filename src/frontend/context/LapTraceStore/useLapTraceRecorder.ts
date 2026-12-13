@@ -78,7 +78,10 @@ export const useLapTraceRecorder = (
       void reloadBestLapTime(window.lapTraceBridge);
       void reloadOptimalLap(window.lapTraceBridge);
     } else if (!persist && wasPersisting) {
-      useLapTraceStore.getState().cancelBestLapReload();
+      const { cancelBestLapReload, cancelOptimalReload } =
+        useLapTraceStore.getState();
+      cancelBestLapReload();
+      cancelOptimalReload();
     }
   }, [persist]);
 

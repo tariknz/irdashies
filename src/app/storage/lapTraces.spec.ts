@@ -195,6 +195,27 @@ describe('lapTraces storage', () => {
     expect((await getLapTrace(1, 'car1', 'best'))?.lapTimeSec).toBe(90.123);
   });
 
+  it('treats a lap file with fewer than two samples as invalid', async () => {
+    const empty = makeRecord();
+    disk.files.set(fileOf(1, 'car1', 'best'), {
+      data: legacyText({
+        ...empty,
+        samples: {
+          length: 0,
+          distanceM: new Float32Array(0),
+          timeSec: new Float32Array(0),
+          throttle: new Float32Array(0),
+          brake: new Float32Array(0),
+          speed: new Float32Array(0),
+          gear: new Float32Array(0),
+          absActive: new Float32Array(0),
+        },
+      } as unknown as Record<string, unknown>),
+      mtimeMs: 1,
+    });
+    expect(await getLapTrace(1, 'car1', 'best')).toBeNull();
+  });
+
   it('treats a lap file without its samples as invalid', async () => {
     disk.files.set(fileOf(1, 'car1', 'best'), {
       data: JSON.stringify({ schemaVersion: 2 }),
@@ -851,6 +872,35 @@ describe('lapTraces migration from the single file', () => {
     __resetLapTracesForTests();
 
     expect(await getLapTrace(1, 'car1', 'best')).toBeNull();
+  });
+
+  it('waits to prune until the old file can be read', async () => {
+    for (let i = 0; i < 40; i++) {
+      await saveLapTrace(i, 'car1', 'best', makeRecord({ trackId: i }));
+      await __awaitPendingLapTraceWrite();
+    }
+    __resetLapTracesForTests();
+    disk.files.set(LEGACY, {
+      data: legacyText({ '0:car1:best': makeRecord({ lapTimeSec: 100 }) }),
+      mtimeMs: 1,
+    });
+    const read = fs.readFile.getMockImplementation();
+    let legacyReadable = false;
+    fs.readFile.mockImplementation(async (file: string) => {
+      if (file === LEGACY && !legacyReadable) {
+        throw Object.assign(new Error('EIO'), { code: 'EIO' });
+      }
+      return read?.(file);
+    });
+
+    await saveLapTrace(999, 'car1', 'best', makeRecord({ trackId: 999 }));
+    await __awaitPendingLapTraceWrite();
+    expect(lapFiles()).toHaveLength(41);
+
+    legacyReadable = true;
+    await getLapTrace(999, 'car1', 'best');
+    await flushLapTracesOnShutdown();
+    expect(lapFiles()).toHaveLength(40);
   });
 
   it('does not clear a lap while the old file cannot be read, and retries it', async () => {
