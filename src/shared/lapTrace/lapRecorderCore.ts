@@ -316,6 +316,28 @@ export function lapStartReason(
   return atLine ? null : 'partial-lap';
 }
 
+function noteProblems(
+  lap: RecorderLap,
+  frame: LapRecorderFrame,
+  alsoWrong: boolean
+): void {
+  const trackLimitsPoints = frame.trackLimitsPoints ?? 0;
+  if (
+    alsoWrong ||
+    (lap.prevIncidentCount >= 0 &&
+      frame.incidentCount > lap.prevIncidentCount) ||
+    (lap.prevTrackLimitsPoints >= 0 &&
+      trackLimitsPoints > lap.prevTrackLimitsPoints) ||
+    frame.onPitRoad ||
+    !frame.isOnTrack ||
+    frame.offTrack === true
+  ) {
+    lap.lastProblemTime = frame.sessionTime;
+  }
+  lap.prevIncidentCount = frame.incidentCount;
+  if (trackLimitsPoints >= 0) lap.prevTrackLimitsPoints = trackLimitsPoints;
+}
+
 export function recordLapFrame<T, L extends RecorderLap>(
   lap: L,
   pending: PendingLap<T> | null,
@@ -345,7 +367,11 @@ export function recordLapFrame<T, L extends RecorderLap>(
     incidentCount,
     simLapInvalidated,
   } = frame;
-  if (lapDistPct < 0 || sessionTime < 0) return;
+  if (sessionTime < 0) return;
+  if (lapDistPct < 0) {
+    noteProblems(lap, frame, false);
+    return;
+  }
 
   const pct = normalisePct(lapDistPct);
 
@@ -584,24 +610,15 @@ export function recordLapFrame<T, L extends RecorderLap>(
     }
   }
 
-  const trackLimitsPoints = frame.trackLimitsPoints ?? 0;
-  if (
-    (lap.prevIncidentCount >= 0 && incidentCount > lap.prevIncidentCount) ||
-    (lap.prevTrackLimitsPoints >= 0 &&
-      trackLimitsPoints > lap.prevTrackLimitsPoints) ||
+  noteProblems(
+    lap,
+    frame,
     simInvalidationRose ||
-    onPitRoad ||
-    !isOnTrack ||
-    frame.offTrack === true ||
-    out.positionJumped ||
-    pushed === 'backward' ||
-    pushed === 'gap' ||
-    pushed === 'full'
-  ) {
-    lap.lastProblemTime = sessionTime;
-  }
-  lap.prevIncidentCount = incidentCount;
-  if (trackLimitsPoints >= 0) lap.prevTrackLimitsPoints = trackLimitsPoints;
+      out.positionJumped ||
+      pushed === 'backward' ||
+      pushed === 'gap' ||
+      pushed === 'full'
+  );
 
   // Republish the moment the cause changes, in either direction — a lap
   // being written off, or a new lap starting clean. The distance-gated

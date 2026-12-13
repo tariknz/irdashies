@@ -406,6 +406,29 @@ describe('lapTraces storage', () => {
     expect(await getLapTrace(0, 'car1', 'best')).toBeNull();
   });
 
+  it('does not prune a lap whose rewrite failed in the same flush', async () => {
+    for (let i = 0; i < 40; i++) {
+      await saveLapTrace(i, 'car1', 'best', makeRecord({ trackId: i }));
+      await __awaitPendingLapTraceWrite();
+    }
+    const write = fs.writeFile.getMockImplementation();
+    fs.writeFile.mockImplementation(async (file: string, data: string) => {
+      if (file === `${fileOf(0, 'car1', 'best')}.tmp`) {
+        throw new Error('EBUSY');
+      }
+      return write?.(file, data);
+    });
+
+    await saveLapTrace(0, 'car1', 'best', makeRecord({ lapTimeSec: 70 }));
+    await saveLapTrace(999, 'car1', 'best', makeRecord({ trackId: 999 }));
+    await __awaitPendingLapTraceWrite();
+    fs.writeFile.mockImplementation(write ?? (async () => undefined));
+    await flushLapTracesOnShutdown();
+    __resetLapTracesForTests();
+
+    expect((await getLapTrace(0, 'car1', 'best'))?.lapTimeSec).toBe(70);
+  });
+
   it('retries a write that fails again while shutting down', async () => {
     const write = fs.writeFile.getMockImplementation();
     let failures = 2;

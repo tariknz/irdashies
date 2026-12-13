@@ -378,6 +378,7 @@ const flushAsync = async (): Promise<void> => {
       failed.push(name);
     }
   }
+  for (const name of failed) dirty.add(name);
   if (written > 0) {
     logger.info(`[Main] Lap traces written to disk (${written} file(s))`);
     try {
@@ -396,7 +397,6 @@ const flushAsync = async (): Promise<void> => {
       logger.error('[Main] Could not update the old lap trace file:', error);
     }
   }
-  for (const name of failed) dirty.add(name);
   if (failed.length > 0 || legacyFailed) {
     writeRetries += 1;
     if (writeRetries <= MAX_WRITE_RETRIES) {
