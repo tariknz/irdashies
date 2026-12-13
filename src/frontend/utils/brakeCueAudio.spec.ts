@@ -206,28 +206,30 @@ describe('brakeCueAudio', () => {
     for (const target of targets) expect(target).toBeGreaterThan(0);
   });
 
-  it('scales the master gain by the requested volume', () => {
+  const cuePeak = (envelope: FakeGain) => envelope.gain.rampCalls[0].value;
+
+  it('scales each cue by the requested volume under a fixed master', () => {
     playBrakeCue('count3', 1);
-    const loud = currentContext().gains[0].gain.value;
+    const loud = cuePeak(currentContext().gains[1]);
 
     __resetBrakeCueAudioForTests();
     FakeAudioContext.instances = [];
     playBrakeCue('count3', 0.5);
-    const quiet = currentContext().gains[0].gain.value;
+    const quiet = cuePeak(currentContext().gains[1]);
 
-    expect(quiet).toBeLessThan(loud);
-    expect(loud).toBeLessThanOrEqual(1);
+    expect(quiet).toBeCloseTo(loud / 2);
+    expect(currentContext().gains[0].gain.value).toBeLessThanOrEqual(1);
   });
 
   it('clamps a volume above the configured range', () => {
     playBrakeCue('count3', 99);
-    const clamped = currentContext().gains[0].gain.value;
+    const clamped = cuePeak(currentContext().gains[1]);
 
     __resetBrakeCueAudioForTests();
     FakeAudioContext.instances = [];
     playBrakeCue('count3', 1);
 
-    expect(clamped).toBe(currentContext().gains[0].gain.value);
+    expect(clamped).toBe(cuePeak(currentContext().gains[1]));
   });
 
   it('resumes a suspended context and still schedules the cue', () => {
@@ -387,11 +389,15 @@ describe('brakeCueAudio', () => {
       ).toEqual([880, 1500]);
     });
 
-    it('plays both copies when they use different volumes', () => {
+    it('plays both copies when they use different volumes, each at its own', () => {
       playBrakeCueOn('headset-id', 'count3', 1);
       playBrakeCueOn('headset-id', 'count3', 0.5);
 
+      const [master, loud, quiet] = currentContext().gains;
       expect(currentContext().oscillators).toHaveLength(2);
+      expect(loud.gain.rampCalls[0].value).toBe(1);
+      expect(quiet.gain.rampCalls[0].value).toBe(0.5);
+      expect(master.gain.value).toBe(0.35);
     });
 
     it('still plays a cue once when another cue comes in between', () => {

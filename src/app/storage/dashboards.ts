@@ -502,9 +502,15 @@ const removeUnusedGarageCovers = async (
   }
 };
 
-export const saveGarageCoverImage = async (
-  buffer: Uint8Array
-): Promise<string> => {
+let coverWrites: Promise<unknown> = Promise.resolve();
+
+export const saveGarageCoverImage = (buffer: Uint8Array): Promise<string> => {
+  const write = coverWrites.then(() => writeGarageCoverImage(buffer));
+  coverWrites = write.catch(() => undefined);
+  return write;
+};
+
+const writeGarageCoverImage = async (buffer: Uint8Array): Promise<string> => {
   try {
     const userDataPath = app.getPath('userData');
     const assetsPath = resolve(userDataPath, 'frontend', 'assets', 'img');

@@ -172,7 +172,7 @@ const ensureContext = (player: CuePlayer): AudioContext | null => {
   try {
     const context = new AudioContext({ latencyHint: 'interactive' });
     const master = context.createGain();
-    master.gain.value = 0;
+    master.gain.value = MASTER_HEADROOM;
     master.connect(context.destination);
     player.context = context;
     player.master = master;
@@ -235,19 +235,18 @@ const play = (
   }
 
   try {
-    master.gain.value = level * MASTER_HEADROOM;
-
     const oscillator = ctx.createOscillator();
     const envelope = ctx.createGain();
     oscillator.type = spec.type;
     oscillator.frequency.value = spec.frequency;
 
+    const peak = Math.max(spec.peak * level, SILENCE);
     const startAt = ctx.currentTime + 0.001;
     const endAt = startAt + spec.durationSec;
     envelope.gain.setValueAtTime(SILENCE, startAt);
-    envelope.gain.exponentialRampToValueAtTime(spec.peak, startAt + ATTACK_SEC);
+    envelope.gain.exponentialRampToValueAtTime(peak, startAt + ATTACK_SEC);
     envelope.gain.setValueAtTime(
-      spec.peak,
+      peak,
       Math.max(startAt + ATTACK_SEC, endAt - RELEASE_SEC)
     );
     envelope.gain.exponentialRampToValueAtTime(SILENCE, endAt);

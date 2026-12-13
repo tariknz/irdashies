@@ -2182,17 +2182,59 @@ describe('LapTraceStore.reloadBestLapTime', () => {
 
     await useLapTraceStore.getState().reloadBestLapTime(bridge);
 
-    expect(useLapTraceStore.getState().bestLapTimeSec).toBe(85);
+    const state = useLapTraceStore.getState();
+    expect(state.bestLapTimeSec).toBe(85);
+    expect(state.referenceLap?.lapTimeSec).toBe(85);
   });
 
-  it('keeps the faster lap known here', async () => {
+  it('keeps an imported reference when the stored best wins', async () => {
     const bridge = makeBridge(null);
     await recordedHere(bridge);
+    useLapTraceStore.setState({
+      referenceSource: 'garage61',
+      referenceLap: null,
+    });
+    bridge.getLapTrace.mockResolvedValue(stored(85));
+
+    await useLapTraceStore.getState().reloadBestLapTime(bridge);
+
+    const state = useLapTraceStore.getState();
+    expect(state.bestLapTimeSec).toBe(85);
+    expect(state.referenceLap).toBeNull();
+  });
+
+  it('saves the faster lap this window recorded without saving it', async () => {
+    const bridge = makeBridge(null);
+    await recordedHere(bridge);
+    bridge.saveLapTrace.mockClear();
     bridge.getLapTrace.mockResolvedValue(stored(95));
 
     await useLapTraceStore.getState().reloadBestLapTime(bridge);
 
     expect(useLapTraceStore.getState().bestLapTimeSec).toBeCloseTo(90, 5);
+    expect(bridge.saveLapTrace).toHaveBeenCalledExactlyOnceWith(
+      1,
+      'testcar',
+      'best',
+      expect.objectContaining({ lapTimeSec: expect.closeTo(90, 5) })
+    );
+  });
+
+  it('uses the stored time when the faster time here is not a lap it holds', async () => {
+    const bridge = makeBridge(null);
+    await recordedHere(bridge);
+    useLapTraceStore.getState().reset();
+    await useLapTraceStore
+      .getState()
+      .initialize(bridge, 1, 'Grand Prix', 'testcar', TRACK_LENGTH_M);
+    useLapTraceStore.setState({ bestLapTimeSec: 80 });
+    bridge.saveLapTrace.mockClear();
+    bridge.getLapTrace.mockResolvedValue(stored(95));
+
+    await useLapTraceStore.getState().reloadBestLapTime(bridge);
+
+    expect(useLapTraceStore.getState().bestLapTimeSec).toBe(95);
+    expect(bridge.saveLapTrace).not.toHaveBeenCalled();
   });
 
   it('promotes nothing until the stored best has been read again', async () => {
