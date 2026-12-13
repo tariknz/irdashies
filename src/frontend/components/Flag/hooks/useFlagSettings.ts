@@ -1,12 +1,11 @@
-import { useDashboard, useGeneralSettings } from '@irdashies/context';
+import { useGeneralSettings } from '@irdashies/context';
 import { FlagWidgetSettings } from '@irdashies/types';
+import { useWidgetOfType } from '@irdashies/domain/widgetInstance';
 
 export const useFlagSettings = () => {
-  const { currentDashboard } = useDashboard();
+  const widgetInstance = useWidgetOfType('flag');
   const generalSettings = useGeneralSettings();
-  const saved = currentDashboard?.widgets.find((w) => w.id === 'flag') as
-    | FlagWidgetSettings
-    | undefined;
+  const saved = widgetInstance as FlagWidgetSettings | undefined;
 
   return {
     enabled: saved?.enabled ?? true,

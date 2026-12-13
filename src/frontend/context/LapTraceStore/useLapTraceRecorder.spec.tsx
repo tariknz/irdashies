@@ -554,6 +554,93 @@ describe('useLapTraceRecorder', () => {
     expect(clearOptimal).toHaveBeenCalledWith(mockBridge);
   });
 
+  it('hands the store a bridge that cannot write when it must not save', async () => {
+    const clearBest = vi.spyOn(useLapTraceStore.getState(), 'clearBestLap');
+    renderHook(() => useLapTraceRecorder('best', false));
+    setSession();
+
+    act(() => clearBestCb?.());
+    const bridge = clearBest.mock.calls[0][0];
+    expect(bridge).not.toBe(mockBridge);
+    await bridge?.saveLapTrace(2, 'car', 'best', {} as never);
+    await bridge?.clearLapTrace(2, 'car', 'best');
+    await bridge?.getLapTrace(2, 'car', 'best');
+
+    expect(mockBridge.saveLapTrace).not.toHaveBeenCalled();
+    expect(mockBridge.clearLapTrace).not.toHaveBeenCalled();
+    expect(mockBridge.getLapTrace).toHaveBeenCalledWith(2, 'car', 'best');
+  });
+
+  it('starts or stops saving when the window that saves changes', () => {
+    const clearBest = vi.spyOn(useLapTraceStore.getState(), 'clearBestLap');
+    const { rerender } = renderHook(
+      ({ persist }) => useLapTraceRecorder('best', persist),
+      { initialProps: { persist: false } }
+    );
+    setSession();
+
+    rerender({ persist: true });
+    act(() => clearBestCb?.());
+    expect(clearBest).toHaveBeenLastCalledWith(mockBridge);
+
+    rerender({ persist: false });
+    act(() => clearBestCb?.());
+    expect(clearBest.mock.lastCall?.[0]).not.toBe(mockBridge);
+  });
+
+  it('re-reads the stored best when this window starts saving laps', () => {
+    const reload = vi
+      .spyOn(useLapTraceStore.getState(), 'reloadBestLapTime')
+      .mockResolvedValue(undefined);
+    const { rerender } = renderHook(
+      ({ persist }) => useLapTraceRecorder('best', persist),
+      { initialProps: { persist: false } }
+    );
+    expect(reload).not.toHaveBeenCalled();
+
+    rerender({ persist: true });
+
+    expect(reload).toHaveBeenCalledExactlyOnceWith(mockBridge);
+  });
+
+  it('re-reads the stored optimal lap when this window starts saving laps', () => {
+    const reload = vi
+      .spyOn(useLapTraceStore.getState(), 'reloadOptimalLap')
+      .mockResolvedValue(undefined);
+    const { rerender } = renderHook(
+      ({ persist }) => useLapTraceRecorder('best', persist),
+      { initialProps: { persist: false } }
+    );
+    expect(reload).not.toHaveBeenCalled();
+
+    rerender({ persist: true });
+
+    expect(reload).toHaveBeenCalledExactlyOnceWith(mockBridge);
+  });
+
+  it('abandons the re-read when this window stops saving laps', () => {
+    const cancel = vi.spyOn(useLapTraceStore.getState(), 'cancelBestLapReload');
+    const { rerender } = renderHook(
+      ({ persist }) => useLapTraceRecorder('best', persist),
+      { initialProps: { persist: true } }
+    );
+    expect(cancel).not.toHaveBeenCalled();
+
+    rerender({ persist: false });
+
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it('does not re-read the stored best on a normal start', () => {
+    const reload = vi
+      .spyOn(useLapTraceStore.getState(), 'reloadBestLapTime')
+      .mockResolvedValue(undefined);
+
+    renderHook(() => useLapTraceRecorder('best'));
+
+    expect(reload).not.toHaveBeenCalled();
+  });
+
   it('ignores sample frames before the session is known', () => {
     const collect = vi.spyOn(useLapTraceStore.getState(), 'collectPlayerFrame');
     renderHook(() => useLapTraceRecorder('best'));

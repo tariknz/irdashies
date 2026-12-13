@@ -1,15 +1,6 @@
-import { useDashboard } from '@irdashies/context';
-import type {
-  ShiftLightWidgetSettings,
-  DashboardWidget,
-} from '@irdashies/types';
+import type { ShiftLightWidgetSettings } from '@irdashies/types';
+import { useWidgetOfType } from '@irdashies/domain/widgetInstance';
 
-const SETTING_ID = 'shiftlight';
-
-export const useShiftLightSettings = () => {
-  const { currentDashboard } = useDashboard();
-  const widget = currentDashboard?.widgets?.find(
-    (w: DashboardWidget) => w.id === SETTING_ID
-  );
-  return widget?.config as ShiftLightWidgetSettings['config'] | undefined;
-};
+export const useShiftLightSettings = () =>
+  useWidgetOfType('shiftlight')?.config as
+    ShiftLightWidgetSettings['config'] | undefined;

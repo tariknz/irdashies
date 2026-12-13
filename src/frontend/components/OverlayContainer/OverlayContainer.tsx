@@ -8,7 +8,7 @@ import {
   SectorTimingUpdater,
   useHiddenWidgetIds,
 } from '@irdashies/context';
-import { getWidgetManifest, type WidgetLayout } from '@irdashies/types';
+import { widgetAllowsInstances, type WidgetLayout } from '@irdashies/types';
 import { WidgetContainer } from '../WidgetContainer';
 import { getWidget } from '../../WidgetIndex';
 import { XIcon } from '@phosphor-icons/react';
@@ -61,7 +61,7 @@ export const OverlayContainer = memo(() => {
       const widget = dashboard?.widgets.find((w) => w.id === widgetId);
       const widgetType = widget?.type || widgetId;
       bridge.openWidgetSettings?.(
-        getWidgetManifest(widgetType)?.allowInstances ? widgetId : widgetType
+        widgetAllowsInstances(widgetType) ? widgetId : widgetType
       );
     },
     [bridge]

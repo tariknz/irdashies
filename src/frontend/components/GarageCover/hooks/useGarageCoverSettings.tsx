@@ -1,22 +1,20 @@
-import { useDashboard } from '@irdashies/context';
 import { GarageCoverWidgetSettings } from '@irdashies/types';
 import { useMemo } from 'react';
+import { useWidgetOfType } from '@irdashies/domain/widgetInstance';
 
 const defaultConfig: GarageCoverWidgetSettings['config'] = {
   imageFilename: '',
 };
 
 export const useGarageCoverSettings = () => {
-  const { currentDashboard } = useDashboard();
+  const widgetInstance = useWidgetOfType('garagecover');
 
   return useMemo(() => {
-    const garageCoverSettings = currentDashboard?.widgets.find(
-      (widget) => widget.id === 'garagecover'
-    )?.config;
+    const garageCoverSettings = widgetInstance?.config;
 
     return {
       ...defaultConfig,
       ...(garageCoverSettings as unknown as GarageCoverWidgetSettings['config']),
     };
-  }, [currentDashboard]);
+  }, [widgetInstance]);
 };

@@ -1,12 +1,10 @@
-﻿import { useDashboard } from '@irdashies/context';
+import { useWidgetOfType } from '@irdashies/domain/widgetInstance';
 import type { SlowCarAheadWidgetSettings } from '@irdashies/types';
 
 export const useSlowCarAheadSettings = () => {
-  const { currentDashboard } = useDashboard();
+  const widgetInstance = useWidgetOfType('slowcarahead');
 
-  const settings = currentDashboard?.widgets.find(
-    (widget) => widget.id === 'slowcarahead'
-  )?.config;
+  const settings = widgetInstance?.config;
 
   return settings as unknown as SlowCarAheadWidgetSettings['config'];
 };

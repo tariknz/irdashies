@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useDashboard, useSessionStore } from '@irdashies/context';
+import { useSessionStore } from '@irdashies/context';
 import {
   getWidgetDefaultConfig,
   type RadarWidgetSettings,
@@ -8,6 +8,7 @@ import {
   activeProfile,
   profileView,
 } from '@irdashies/domain/radar/radarProfile';
+import { useWidgetOfType } from '@irdashies/domain/widgetInstance';
 
 const defaults = getWidgetDefaultConfig('radar');
 
@@ -29,10 +30,8 @@ export const withRadarDefaults = (
 
 /** The saved radar config, as the profile for this track sees it. */
 export const useRadarSettings = (): RadarConfig => {
-  const { currentDashboard } = useDashboard();
-  const saved = currentDashboard?.widgets.find(
-    (widget) => widget.id === 'radar'
-  )?.config as Partial<RadarConfig> | undefined;
+  const widgetInstance = useWidgetOfType('radar');
+  const saved = widgetInstance?.config as Partial<RadarConfig> | undefined;
   const trackType = useSessionStore(
     (state) => state.session?.WeekendInfo?.TrackType
   );

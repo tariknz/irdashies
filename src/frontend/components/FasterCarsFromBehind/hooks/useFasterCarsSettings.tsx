@@ -1,6 +1,9 @@
-import { useDashboard } from '@irdashies/context';
-import { FasterCarsFromBehindWidgetSettings } from '@irdashies/types';
+import type {
+  DashboardWidget,
+  FasterCarsFromBehindWidgetSettings,
+} from '@irdashies/types';
 import { normalizeFasterCarsDisplayOrder } from '../displayOrder';
+import { useWidgetOfType } from '@irdashies/domain/widgetInstance';
 
 const DEFAULT_CONFIG: FasterCarsFromBehindWidgetSettings['config'] = {
   showOnlyWhenOnTrack: false,
@@ -36,13 +39,12 @@ const progressBarPositionOf = (value: unknown) =>
   PROGRESS_BAR_POSITIONS.find((position) => position === value) ??
   DEFAULT_CONFIG.progressBarPosition;
 
-export const useFasterCarsSettings = () => {
-  const { currentDashboard } = useDashboard();
+export const useFasterCarsSettings = () =>
+  fasterCarsConfig(useWidgetOfType('fastercarsfrombehind')?.config);
 
-  const settings = currentDashboard?.widgets.find(
-    (widget) => widget.id === 'fastercarsfrombehind'
-  )?.config;
-
+export const fasterCarsConfig = (
+  settings: DashboardWidget['config']
+): FasterCarsFromBehindWidgetSettings['config'] => {
   return {
     showOnlyWhenOnTrack:
       (settings?.showOnlyWhenOnTrack as boolean) ??

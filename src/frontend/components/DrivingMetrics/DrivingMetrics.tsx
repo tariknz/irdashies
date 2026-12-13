@@ -4,13 +4,13 @@ import {
   useActiveSimulator,
   useChannelListener,
   useChannelSelector,
-  useDashboard,
   useSessionBarSnapshot,
   useTrackLength,
   useTrackStateSelector,
   trackStateSelectors,
 } from '@irdashies/context';
 import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
+import { useWidgetConfig } from '@irdashies/domain/widgetInstance';
 import type {
   CarConditionSnapshot,
   CarDynamicsSnapshot,
@@ -34,10 +34,7 @@ const emptyVisibility = {
 };
 
 function useSettings<K extends keyof WidgetConfigMap>(id: K) {
-  const { currentDashboard } = useDashboard();
-  return currentDashboard?.widgets.find(
-    (widget) => (widget.type || widget.id) === id
-  )?.config as WidgetConfigMap[K] | undefined;
+  return useWidgetConfig(id);
 }
 
 function MetricFrame({

@@ -195,11 +195,15 @@ const OSCILLATOR_TYPES: { label: string; value: OscillatorType }[] = [
   { label: 'Sawtooth', value: 'sawtooth' },
 ];
 
-export const LapTraceSettings = () => {
+export const LapTraceSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
   const { currentDashboard } = useDashboard();
 
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   ) as LapTraceWidgetSettings | undefined;
 
   const settings: LapTraceWidgetSettings = {
@@ -482,7 +486,7 @@ export const LapTraceSettings = () => {
       title="Lap Trace"
       description="Compare your throttle, brake and speed with a saved reference lap as you drive."
       settings={settings}
-      widgetId={SETTING_ID}
+      widgetId={widgetId}
     >
       {(handleConfigChange) => (
         <SettingProps
@@ -1176,7 +1180,7 @@ export const LapTraceSettings = () => {
 
               {activeTab === 'styling' && (
                 <>
-                  <SettingsSection title="Styling" scaleWidgetId={SETTING_ID}>
+                  <SettingsSection title="Styling" scaleWidgetId={widgetId}>
                     <SettingProp path="strokeWidth" />
 
                     <SettingSliderRow
