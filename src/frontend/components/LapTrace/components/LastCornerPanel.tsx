@@ -178,13 +178,10 @@ const formatSpeedDelta = (value: number): string =>
 const formatBrakePointDelta = (value: number): string =>
   `${value > 0 ? '+' : ''}${value}`;
 
-const formatCornerTime = (value: number): string => {
-  const hundredths = Math.round(value * 100);
-  if (hundredths < 6000) return (hundredths / 100).toFixed(2);
-  const minutes = Math.floor(hundredths / 6000);
-  const seconds = (hundredths - minutes * 6000) / 100;
-  return `${minutes}:${seconds.toFixed(2).padStart(5, '0')}`;
-};
+const formatCornerTime = (value: number): string =>
+  (Math.round(value * 100) / 100).toFixed(2);
+
+const FLASH_MIN_GAIN_SEC = 0.005;
 
 /**
  * The columns that actually get drawn: the name plus the metrics switched on.
@@ -717,7 +714,7 @@ export const LastCornerPanel = ({
             !heroExpired &&
             flashFaster &&
             entry?.timeDeltaSec != null &&
-            entry.timeDeltaSec < 0;
+            entry.timeDeltaSec <= -FLASH_MIN_GAIN_SEC;
           return (
             <LastCornerRow
               key={

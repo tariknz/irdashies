@@ -1163,7 +1163,7 @@ describe('LastCornerPanel corner time', () => {
     expect(colourOf('4.32')).toContain('text-red-400');
   });
 
-  it('shows minutes for a corner over a minute long', () => {
+  it('shows a corner over a minute long in plain seconds', () => {
     render(
       <LastCornerPanel
         {...defaultProps}
@@ -1172,19 +1172,7 @@ describe('LastCornerPanel corner time', () => {
       />
     );
 
-    expect(screen.getByText('1:02.35')).toBeTruthy();
-  });
-
-  it('rolls a time that rounds up to a minute over to minutes', () => {
-    render(
-      <LastCornerPanel
-        {...defaultProps}
-        entries={[entry({ cornerTimeSec: 59.999 })]}
-        showTotalTime
-      />
-    );
-
-    expect(screen.getByText('1:00.00')).toBeTruthy();
+    expect(screen.getByText('62.35')).toBeTruthy();
   });
 
   it('sits right after the corner name by default', () => {
@@ -1236,6 +1224,30 @@ describe('LastCornerPanel faster-corner flash', () => {
     );
 
     expect(isFlashing('T5')).toBe(false);
+  });
+
+  it('does not flash a corner less than 0.005s faster', () => {
+    render(
+      <LastCornerPanel
+        {...defaultProps}
+        entries={[entry({ timeDeltaSec: -0.004 })]}
+        flashFaster
+      />
+    );
+
+    expect(isFlashing('T5')).toBe(false);
+  });
+
+  it('flashes a corner exactly 0.005s faster', () => {
+    render(
+      <LastCornerPanel
+        {...defaultProps}
+        entries={[entry({ timeDeltaSec: -0.005 })]}
+        flashFaster
+      />
+    );
+
+    expect(isFlashing('T5')).toBe(true);
   });
 
   it('does not flash when the option is off', () => {
