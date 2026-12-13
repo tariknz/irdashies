@@ -151,7 +151,7 @@ const hasSamples = (value: unknown): boolean => {
   if (!value || typeof value !== 'object') return false;
   const samples = value as Record<string, unknown>;
   const length = samples.length;
-  if (typeof length !== 'number' || !Number.isInteger(length) || length < 0) {
+  if (typeof length !== 'number' || !Number.isInteger(length) || length < 2) {
     return false;
   }
   return Object.keys(SAMPLE_PRECISION).every((field) => {
@@ -259,6 +259,7 @@ const migrateLegacyFile = async (): Promise<void> => {
     return;
   }
   legacyUnreadable = false;
+  if (pruneDirty) scheduleWrite();
 
   let parsed: unknown;
   try {
@@ -337,13 +338,9 @@ const ensureReady = async (): Promise<void> => {
   });
   await ready;
   if (legacyUnreadable && !legacyRetry) {
-    const queued = writeInFlight ?? Promise.resolve();
-    legacyRetry = queued
-      .catch(() => undefined)
-      .then(() => migrateLegacyFile())
-      .finally(() => {
-        legacyRetry = null;
-      });
+    legacyRetry = enqueueWrite(() => migrateLegacyFile()).finally(() => {
+      legacyRetry = null;
+    });
   }
   if (legacyRetry) await legacyRetry;
 };
@@ -419,7 +416,9 @@ const flushAsync = async (): Promise<void> => {
     logger.info(`[Main] Lap traces written to disk (${written} file(s))`);
   }
   let pruneFailed = false;
-  if (written > 0 || pruneDirty) {
+  if ((written > 0 || pruneDirty) && legacyUnreadable) {
+    pruneDirty = true;
+  } else if (written > 0 || pruneDirty) {
     try {
       await pruneToCap();
       pruneDirty = false;
@@ -449,17 +448,22 @@ const flushAsync = async (): Promise<void> => {
   }
 };
 
-const enqueueFlush = (): void => {
+function enqueueWrite(task: () => Promise<void>): Promise<void> {
   const previous = writeInFlight ?? Promise.resolve();
   const tracked = previous
     .catch(() => undefined)
-    .then(() => flushAsync())
+    .then(task)
     .finally(() => {
       if (writeInFlight === tracked) {
         writeInFlight = null;
       }
     });
   writeInFlight = tracked;
+  return tracked;
+}
+
+const enqueueFlush = (): void => {
+  void enqueueWrite(flushAsync).catch(() => undefined);
 };
 
 /**
@@ -481,8 +485,10 @@ const flushPendingWrites = async (): Promise<void> => {
   }
 };
 
+const pruneCanRun = (): boolean => pruneDirty && !legacyUnreadable;
+
 const hasPendingWork = (): boolean =>
-  writeTimer !== null || dirty.size > 0 || legacyDirty || pruneDirty;
+  writeTimer !== null || dirty.size > 0 || legacyDirty || pruneCanRun();
 
 const flushOnShutdown = async (): Promise<void> => {
   for (let attempt = 0; attempt < SHUTDOWN_FLUSH_ATTEMPTS; attempt += 1) {
@@ -494,7 +500,7 @@ const flushOnShutdown = async (): Promise<void> => {
     while (writeInFlight) {
       await writeInFlight;
     }
-    if (dirty.size === 0 && !legacyDirty && !pruneDirty) return;
+    if (dirty.size === 0 && !legacyDirty && !pruneCanRun()) return;
   }
   if (writeTimer) clearTimeout(writeTimer);
   writeTimer = null;

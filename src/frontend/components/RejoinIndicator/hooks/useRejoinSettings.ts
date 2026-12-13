@@ -1,5 +1,5 @@
-import { useDashboard } from '@irdashies/context';
 import type { RejoinIndicatorWidgetSettings } from '@irdashies/types';
+import { useWidgetOfType } from '@irdashies/domain/widgetInstance';
 
 const DEFAULT_CONFIG: RejoinIndicatorWidgetSettings = {
   enabled: false,
@@ -18,11 +18,9 @@ const DEFAULT_CONFIG: RejoinIndicatorWidgetSettings = {
 };
 
 export const useRejoinSettings = () => {
-  const { currentDashboard } = useDashboard();
+  const widgetInstance = useWidgetOfType('rejoin');
 
-  const saved = currentDashboard?.widgets.find((w) => w.id === 'rejoin') as
-    | RejoinIndicatorWidgetSettings
-    | undefined;
+  const saved = widgetInstance as RejoinIndicatorWidgetSettings | undefined;
 
   if (saved && typeof saved === 'object') {
     // Merge saved config with defaults to support older dashboards missing keys

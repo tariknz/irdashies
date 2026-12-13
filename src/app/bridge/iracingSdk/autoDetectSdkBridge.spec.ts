@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ActiveSimulator, IrSdkSourceBridge } from '@irdashies/types';
+import type {
+  ActiveSimulator,
+  IrSdkSourceBridge,
+  Session,
+} from '@irdashies/types';
 import type { OverlayManager } from '../../overlayManager';
 import type { SimDefinition } from './sims/types';
 
@@ -22,10 +26,16 @@ vi.mock('./setup', () => setup);
  */
 function fakeSim(id: ActiveSimulator, priority: number) {
   const probe = { active: false, starts: 0, stops: 0 };
+  let sessionCallback: ((value: Session) => void) | undefined;
   let runningStateCallback: ((value: boolean) => void) | undefined;
   const bridge: IrSdkSourceBridge = {
     onTelemetry: () => () => undefined,
-    onSessionData: () => () => undefined,
+    onSessionData: (callback) => {
+      sessionCallback = callback;
+      return () => {
+        sessionCallback = undefined;
+      };
+    },
     onRunningState: (callback) => {
       runningStateCallback = callback;
       callback(true);
@@ -56,6 +66,7 @@ function fakeSim(id: ActiveSimulator, priority: number) {
     definition,
     probe,
     bridge,
+    emitSession: (value: Session) => sessionCallback?.(value),
     emitRunningState: (value: boolean) => runningStateCallback?.(value),
   };
 }
@@ -95,6 +106,39 @@ describe('publishAutoDetectedSdkEvents', () => {
     expect(setup.setActiveSimulator.mock.calls).toEqual([
       [overlayManager, 'iracing'],
     ]);
+  });
+
+  it('seeds a browser joining mid-session with only the latest connected session', async () => {
+    const iracing = fakeSim('iracing', 100);
+    iracing.probe.active = true;
+    vi.doMock('./sims/registry', () => ({
+      getSimDefinitions: () => [iracing.definition],
+    }));
+    const { publishAutoDetectedSdkEvents } =
+      await import('./autoDetectSdkBridge');
+    const facade = await publishAutoDetectedSdkEvents(overlayManager);
+    const running = vi.fn();
+    facade.onRunningState(running);
+    await vi.waitFor(() => expect(running).toHaveBeenCalledWith(true));
+
+    const practice = { WeekendInfo: { TrackName: 'Practice' } } as Session;
+    const race = { WeekendInfo: { TrackName: 'Race' } } as Session;
+    iracing.emitSession(practice);
+    iracing.emitSession(race);
+    const browser = vi.fn();
+    const unsubscribe = facade.onSessionData(browser);
+    expect(browser.mock.calls).toEqual([[race]]);
+    unsubscribe?.();
+
+    iracing.emitRunningState(false);
+    const nextBrowser = vi.fn();
+    facade.onSessionData(nextBrowser);
+    expect(nextBrowser).not.toHaveBeenCalled();
+    iracing.emitRunningState(true);
+    iracing.emitSession(practice);
+    expect(nextBrowser.mock.calls).toEqual([[practice]]);
+    expect(browser).toHaveBeenCalledOnce();
+    facade.stop();
   });
 
   it('switches to another simulator once the active one stops running', async () => {

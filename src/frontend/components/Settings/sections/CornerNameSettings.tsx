@@ -17,11 +17,15 @@ const SettingProp = settingPropFor(SETTING_ID);
 
 const defaultConfig = getWidgetDefaultConfig('cornername');
 
-export const CornerNameSettings = () => {
+export const CornerNameSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
   const { currentDashboard } = useDashboard();
 
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   ) as CornerNameWidgetSettings | undefined;
 
   const settings: CornerNameWidgetSettings = {
@@ -44,7 +48,7 @@ export const CornerNameSettings = () => {
       title="Corner Names"
       description="Displays the current track section name, corner number, and progress through the section. Track data sourced from lovely-track-data."
       settings={settings}
-      widgetId={SETTING_ID}
+      widgetId={widgetId}
     >
       {(handleConfigChange) => (
         <SettingProps
@@ -80,7 +84,7 @@ export const CornerNameSettings = () => {
             <div>
               {activeTab === 'display' && (
                 <>
-                  <SettingsSection title="Display" scaleWidgetId={SETTING_ID}>
+                  <SettingsSection title="Display" scaleWidgetId={widgetId}>
                     <SettingProp path="showCornerNumber" />
                     <SettingProp path="showProgressBar" />
                     <SettingProp path="showTrackPct" />

@@ -20,10 +20,14 @@ const fromSaved = (
   config: saved?.config ?? defaultConfig,
 });
 
-export const StintPlanSettings = () => {
+export const StintPlanSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   ) as StintPlanWidgetSettings | undefined;
   const settings = fromSaved(savedSettings);
 
@@ -34,7 +38,7 @@ export const StintPlanSettings = () => {
       title="Stint Plan"
       description="Where your car stands against the race plan: stint, box lap, fuel target, who drives next and how far off the plan you are. Needs a race plan from Tools, Race Plan."
       settings={settings}
-      widgetId={SETTING_ID}
+      widgetId={widgetId}
     >
       {(handleConfigChange) => (
         <SettingProps
@@ -42,7 +46,7 @@ export const StintPlanSettings = () => {
           config={settings.config}
           onChange={handleConfigChange}
         >
-          <SettingsSection title="Display" scaleWidgetId={SETTING_ID}>
+          <SettingsSection title="Display" scaleWidgetId={widgetId}>
             <SettingProp path="showElapsedTime" />
             <SettingProp path="showFuel" />
             <SettingProp path="showNextDriver" />

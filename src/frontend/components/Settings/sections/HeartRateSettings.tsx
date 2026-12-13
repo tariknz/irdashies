@@ -9,11 +9,15 @@ const SETTING_ID = 'heartrate';
 
 const defaultConfig = getWidgetDefaultConfig('heartrate');
 
-export const HeartRateSettings = () => {
+export const HeartRateSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
   const fieldId = useId();
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   ) as HeartRateWidgetSettings | undefined;
 
   const settings: HeartRateWidgetSettings = {
@@ -30,10 +34,10 @@ export const HeartRateSettings = () => {
       title="Heart Rate"
       description="Display your live heart rate via HypeRate — no API key needed."
       settings={settings}
-      widgetId={SETTING_ID}
+      widgetId={widgetId}
     >
       {(handleConfigChange) => (
-        <SettingsSection title="HypeRate" scaleWidgetId={SETTING_ID}>
+        <SettingsSection title="HypeRate" scaleWidgetId={widgetId}>
           <div className="space-y-2">
             <label
               htmlFor={`${fieldId}-session`}

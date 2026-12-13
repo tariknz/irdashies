@@ -5,6 +5,40 @@ import { useLapTimeHistory, useLapTimesStore } from './LapTimesStore';
 describe('LapTimesStore', () => {
   beforeEach(() => useLapTimesStore.getState().reset());
 
+  it('copies a snapshot once however many widgets pass it on', () => {
+    const snapshot = {
+      lapTimes: [90],
+      lapTimeHistory: [[90]],
+      sessionNum: 1,
+      version: 1,
+    } as const;
+    const { applySnapshot } = useLapTimesStore.getState();
+
+    applySnapshot(snapshot);
+    const first = useLapTimesStore.getState();
+    applySnapshot(snapshot);
+
+    expect(useLapTimesStore.getState()).toBe(first);
+
+    applySnapshot({ ...snapshot, version: 2 });
+    expect(useLapTimesStore.getState().lapTimeBuffer?.version).toBe(2);
+  });
+
+  it('applies the same snapshot again after a reset', () => {
+    const snapshot = {
+      lapTimes: [90],
+      lapTimeHistory: [[90]],
+      sessionNum: 1,
+      version: 1,
+    } as const;
+    useLapTimesStore.getState().applySnapshot(snapshot);
+    useLapTimesStore.getState().reset();
+
+    useLapTimesStore.getState().applySnapshot(snapshot);
+
+    expect(useLapTimesStore.getState().lapTimes).toEqual([90]);
+  });
+
   it('applies a channel snapshot without retaining readonly payload arrays', () => {
     const snapshot = {
       lapTimes: [90, 91],

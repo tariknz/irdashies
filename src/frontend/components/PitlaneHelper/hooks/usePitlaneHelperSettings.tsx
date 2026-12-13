@@ -1,13 +1,10 @@
-import { useDashboard } from '@irdashies/context';
 import type { PitlaneHelperWidgetSettings } from '@irdashies/types';
+import { useWidgetOfType } from '@irdashies/domain/widgetInstance';
 
 export const usePitlaneHelperSettings = () => {
-  const { currentDashboard } = useDashboard();
+  const widgetInstance = useWidgetOfType('pitlanehelper');
 
-   const pitlaneSettings = currentDashboard?.widgets.find(
-      (widget) => widget.id === 'pitlanehelper'
-    )?.config;
-  
-    return pitlaneSettings as unknown as PitlaneHelperWidgetSettings['config'];
+  const pitlaneSettings = widgetInstance?.config;
 
+  return pitlaneSettings as unknown as PitlaneHelperWidgetSettings['config'];
 };

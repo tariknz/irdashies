@@ -175,20 +175,24 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
   ipcMain.on('lapTrace:requestClearBestLap', () => {
     overlayManager?.publishMessage('lapTrace:clearBestLap', null);
   });
-  ipcMain.on('lapTrace:requestClearOptimalLap', (_event, key: unknown) => {
-    if (!isCarKey(key)) {
-      logger.warn('[Main] Ignored an optimal lap reset without a valid key');
-      return;
+  ipcMain.handle(
+    'lapTrace:requestClearOptimalLap',
+    async (_event, key: unknown): Promise<boolean> => {
+      if (!isCarKey(key)) {
+        logger.warn('[Main] Ignored an optimal lap reset without a valid key');
+        return false;
+      }
+      const target = { trackId: key.trackId, carPath: key.carPath };
+      try {
+        await clearLapTrace(target.trackId, target.carPath, 'optimal');
+      } catch (e) {
+        logger.warn('[Main] Failed to clear optimal lap', e);
+        return false;
+      }
+      overlayManager?.publishMessage('lapTrace:clearOptimalLap', target);
+      return true;
     }
-    const target = { trackId: key.trackId, carPath: key.carPath };
-    clearLapTrace(target.trackId, target.carPath, 'optimal')
-      .then(() =>
-        overlayManager?.publishMessage('lapTrace:clearOptimalLap', target)
-      )
-      .catch((e: unknown) =>
-        logger.warn('[Main] Failed to clear optimal lap', e)
-      );
-  });
+  );
 
   // Settings has no live session of its own, so it asks main (which does) for
   // the current track/car and whether a best is stored — enough to label and

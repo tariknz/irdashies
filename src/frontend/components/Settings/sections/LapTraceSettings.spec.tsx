@@ -265,9 +265,45 @@ describe('LapTraceSettings', () => {
     }
   });
 
+  it('says so when the optimal lap could not be deleted, and keeps Reset', async () => {
+    localStorage.setItem('lapTraceTab', 'reference');
+    const requestClearOptimalLap = vi.fn().mockResolvedValue(false);
+    window.lapTraceBridge = {
+      getCurrentBestLapInfo: vi.fn().mockResolvedValue({
+        trackId: 12,
+        carPath: 'ferrari296gt3',
+        trackName: 'Imola',
+        carName: 'Ferrari 296',
+        hasBest: true,
+        hasSessionBest: false,
+        sessionBestKey: null,
+        hasOptimal: true,
+      }),
+      getGarage61SearchInfo: vi.fn().mockResolvedValue(null),
+      getLapTrace: vi.fn().mockResolvedValue(null),
+      requestClearOptimalLap,
+    } as unknown as LapTraceBridge;
+    withLayout(lapTraceManifest.config.layoutTree as LayoutNode, {
+      referenceSource: 'optimal',
+    });
+
+    render(<LapTraceSettings />);
+    fireEvent.click(await screen.findByText('Reset my optimal lap'));
+    fireEvent.click(screen.getByText('Delete'));
+
+    expect(
+      await screen.findByText(
+        'Could not delete your optimal lap for Imola — Ferrari 296. Try again.'
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Reset my optimal lap' })
+    ).toBeEnabled();
+  });
+
   it('asks about an optimal lap reset in a dialog that Escape dismisses', async () => {
     localStorage.setItem('lapTraceTab', 'reference');
-    const requestClearOptimalLap = vi.fn();
+    const requestClearOptimalLap = vi.fn().mockResolvedValue(true);
     window.lapTraceBridge = {
       getCurrentBestLapInfo: vi.fn().mockResolvedValue({
         trackId: 12,
@@ -303,7 +339,7 @@ describe('LapTraceSettings', () => {
 
   it('deletes the optimal lap it asked about, even if the car changes meanwhile', async () => {
     localStorage.setItem('lapTraceTab', 'reference');
-    const requestClearOptimalLap = vi.fn();
+    const requestClearOptimalLap = vi.fn().mockResolvedValue(true);
     const info = (trackId: number, carPath: string, carName: string) => ({
       trackId,
       carPath,
@@ -345,7 +381,7 @@ describe('LapTraceSettings', () => {
 
   it('offers the optimal lap and resets it for the current track and car after confirming', async () => {
     localStorage.setItem('lapTraceTab', 'reference');
-    const requestClearOptimalLap = vi.fn();
+    const requestClearOptimalLap = vi.fn().mockResolvedValue(true);
     window.lapTraceBridge = {
       getCurrentBestLapInfo: vi.fn().mockResolvedValue({
         trackId: 12,

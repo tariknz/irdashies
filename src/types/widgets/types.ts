@@ -42,7 +42,7 @@ export interface WidgetManifest<
   hideInMenu?: boolean;
   enabled: boolean;
   alwaysEnabled?: boolean;
-  allowInstances?: boolean;
+  singleInstance?: boolean;
   /**
    * Reads `lap-history.snapshot`. Lap history is only recorded while an
    * enabled widget sets this, so every reader of the channel must.

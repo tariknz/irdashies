@@ -9,7 +9,7 @@ import { DraggableSettingItem } from '../components/DraggableSettingItem';
 import { SettingActionButton } from '../components/SettingActionButton';
 import { SortableList } from '../../SortableList';
 import { useDashboard } from '@irdashies/context';
-import { useFasterCarsSettings } from '../../FasterCarsFromBehind/hooks/useFasterCarsSettings';
+import { fasterCarsConfig } from '../../FasterCarsFromBehind/hooks/useFasterCarsSettings';
 import {
   FASTER_CARS_DISPLAY_ITEMS,
   normalizeFasterCarsDisplayOrder,
@@ -109,14 +109,16 @@ const DisplaySettingsList = ({
   );
 };
 
-export const FasterCarsFromBehindSettings = () => {
+export const FasterCarsFromBehindSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
   const { currentDashboard } = useDashboard();
-  const fasterCarsSettings = useFasterCarsSettings();
+  const savedWidget = currentDashboard?.widgets.find((w) => w.id === widgetId);
   const settings: FasterCarsFromBehindWidgetSettings = {
-    enabled:
-      currentDashboard?.widgets.find((w) => w.id === SETTING_ID)?.enabled ??
-      false,
-    config: fasterCarsSettings as FasterCarsFromBehindWidgetSettings['config'],
+    enabled: savedWidget?.enabled ?? false,
+    config: fasterCarsConfig(savedWidget?.config),
   };
 
   const [activeTab, setActiveTab] = useStoredTab('fasterCarsFromBehindTab', [
@@ -133,7 +135,7 @@ export const FasterCarsFromBehindSettings = () => {
       title="Faster Cars From Behind"
       description="Configure settings for the faster cars detection widget."
       settings={settings}
-      widgetId="fastercarsfrombehind"
+      widgetId={widgetId}
     >
       {(handleConfigChange) => (
         <SettingProps
@@ -162,7 +164,7 @@ export const FasterCarsFromBehindSettings = () => {
             <div>
               {activeTab === 'display' && (
                 <>
-                  <SettingsSection title="Display" scaleWidgetId={SETTING_ID}>
+                  <SettingsSection title="Display" scaleWidgetId={widgetId}>
                     <h4 className="text-md font-medium text-slate-200">
                       Display Order
                     </h4>

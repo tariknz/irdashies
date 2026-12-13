@@ -2,7 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   __resetBrakeCueAudioForTests,
   playBrakeCue,
+  playBrakeCueOn,
   primeBrakeCueAudio,
+  primeBrakeCueAudioOn,
   setBrakeCueOutputDevice,
 } from './brakeCueAudio';
 
@@ -114,6 +116,21 @@ describe('brakeCueAudio', () => {
     expect(FakeAudioContext.instances).toHaveLength(1);
   });
 
+  it('plays a cue once when two Lap Traces fire it together', () => {
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
+    playBrakeCue('count3', 1);
+    playBrakeCue('count3', 1);
+    playBrakeCue('brake', 1);
+
+    expect(currentContext().oscillators).toHaveLength(2);
+
+    vi.mocked(performance.now).mockReturnValue(2000);
+    playBrakeCue('count3', 1);
+
+    expect(currentContext().oscillators).toHaveLength(3);
+    vi.mocked(performance.now).mockRestore();
+  });
+
   it('plays nothing at zero or invalid volume', () => {
     playBrakeCue('count3', 0);
     playBrakeCue('count3', -1);
@@ -189,28 +206,30 @@ describe('brakeCueAudio', () => {
     for (const target of targets) expect(target).toBeGreaterThan(0);
   });
 
-  it('scales the master gain by the requested volume', () => {
+  const cuePeak = (envelope: FakeGain) => envelope.gain.rampCalls[0].value;
+
+  it('scales each cue by the requested volume under a fixed master', () => {
     playBrakeCue('count3', 1);
-    const loud = currentContext().gains[0].gain.value;
+    const loud = cuePeak(currentContext().gains[1]);
 
     __resetBrakeCueAudioForTests();
     FakeAudioContext.instances = [];
     playBrakeCue('count3', 0.5);
-    const quiet = currentContext().gains[0].gain.value;
+    const quiet = cuePeak(currentContext().gains[1]);
 
-    expect(quiet).toBeLessThan(loud);
-    expect(loud).toBeLessThanOrEqual(1);
+    expect(quiet).toBeCloseTo(loud / 2);
+    expect(currentContext().gains[0].gain.value).toBeLessThanOrEqual(1);
   });
 
   it('clamps a volume above the configured range', () => {
     playBrakeCue('count3', 99);
-    const clamped = currentContext().gains[0].gain.value;
+    const clamped = cuePeak(currentContext().gains[1]);
 
     __resetBrakeCueAudioForTests();
     FakeAudioContext.instances = [];
     playBrakeCue('count3', 1);
 
-    expect(clamped).toBe(currentContext().gains[0].gain.value);
+    expect(clamped).toBe(cuePeak(currentContext().gains[1]));
   });
 
   it('resumes a suspended context and still schedules the cue', () => {
@@ -297,5 +316,135 @@ describe('brakeCueAudio', () => {
     vi.stubGlobal('AudioContext', BrokenContext);
 
     expect(() => playBrakeCue('count3', 1)).not.toThrow();
+  });
+
+  describe('per output device', () => {
+    const tone = { frequency: 880, type: 'sine' as const, durationSec: 0.07 };
+    const muted = {
+      count3: { ...tone, peak: 0 },
+      count2: { ...tone, peak: 1 },
+      count1: { ...tone, peak: 1 },
+      brake: { ...tone, peak: 1 },
+    };
+
+    beforeEach(() => {
+      vi.spyOn(performance, 'now').mockReturnValue(1000);
+    });
+
+    afterEach(() => {
+      vi.mocked(performance.now).mockRestore();
+    });
+
+    it('lets a copy whose cue is muted leave the other copy audible', () => {
+      playBrakeCueOn('headset-id', 'count3', 1, muted);
+      playBrakeCueOn('headset-id', 'count3', 1);
+
+      expect(FakeAudioContext.instances).toHaveLength(1);
+      expect(currentContext().oscillators).toHaveLength(1);
+    });
+
+    it('plays a cue once for copies on the same device', () => {
+      playBrakeCueOn('headset-id', 'count3', 1);
+      playBrakeCueOn('headset-id', 'count3', 1);
+
+      expect(FakeAudioContext.instances).toHaveLength(1);
+      expect(currentContext().oscillators).toHaveLength(1);
+    });
+
+    it('keeps copies on different devices on their own devices', () => {
+      playBrakeCueOn('headset-id', 'count3', 1);
+      playBrakeCueOn('speakers-id', 'count3', 1);
+
+      const [headset, speakers] = FakeAudioContext.instances;
+      expect(headset.sinkIds).toEqual(['headset-id']);
+      expect(speakers.sinkIds).toEqual(['speakers-id']);
+      expect(headset.oscillators).toHaveLength(1);
+      expect(speakers.oscillators).toHaveLength(1);
+    });
+
+    it('treats no device as the system default', () => {
+      primeBrakeCueAudioOn(undefined);
+      playBrakeCueOn('default', 'count3', 1);
+
+      expect(FakeAudioContext.instances).toHaveLength(1);
+      expect(currentContext().sinkIds).toEqual([]);
+    });
+
+    it('is not moved by the device chosen for the settings preview', () => {
+      primeBrakeCueAudioOn('headset-id');
+
+      setBrakeCueOutputDevice('speakers-id');
+
+      expect(FakeAudioContext.instances).toHaveLength(1);
+      expect(currentContext().sinkIds).toEqual(['headset-id']);
+    });
+
+    it('plays both copies when they use different sounds for one cue', () => {
+      const high = { ...muted, count3: { ...tone, frequency: 1500, peak: 1 } };
+      playBrakeCueOn('headset-id', 'count3', 1);
+      playBrakeCueOn('headset-id', 'count3', 1, high);
+
+      expect(
+        currentContext().oscillators.map((o) => o.frequency.value)
+      ).toEqual([880, 1500]);
+    });
+
+    it('plays both copies when they use different volumes, each at its own', () => {
+      playBrakeCueOn('headset-id', 'count3', 1);
+      playBrakeCueOn('headset-id', 'count3', 0.5);
+
+      const [master, loud, quiet] = currentContext().gains;
+      expect(currentContext().oscillators).toHaveLength(2);
+      expect(loud.gain.rampCalls[0].value).toBe(1);
+      expect(quiet.gain.rampCalls[0].value).toBe(0.5);
+      expect(master.gain.value).toBe(0.35);
+    });
+
+    it('still plays a cue once when another cue comes in between', () => {
+      playBrakeCueOn('headset-id', 'count3', 1);
+      playBrakeCueOn('headset-id', 'count2', 1);
+      playBrakeCueOn('headset-id', 'count3', 1);
+
+      expect(currentContext().oscillators).toHaveLength(2);
+    });
+
+    it('routes again on the next prime after the device was missing', async () => {
+      let missing = true;
+      class ReconnectingContext extends FakeAudioContext {
+        override setSinkId(sinkId: string): Promise<void> {
+          this.sinkIds.push(sinkId);
+          return missing
+            ? Promise.reject(new Error('device not found'))
+            : Promise.resolve();
+        }
+      }
+      vi.stubGlobal('AudioContext', ReconnectingContext);
+
+      primeBrakeCueAudioOn('headset-id');
+      await Promise.resolve();
+      missing = false;
+      primeBrakeCueAudioOn('headset-id');
+      await Promise.resolve();
+      primeBrakeCueAudioOn('headset-id');
+
+      expect(FakeAudioContext.instances).toHaveLength(1);
+      expect(currentContext().sinkIds).toEqual(['headset-id', 'headset-id']);
+    });
+
+    it('does not count a cue that failed to play', () => {
+      let failures = 1;
+      class FlakyContext extends FakeAudioContext {
+        override createOscillator(): FakeOscillator {
+          if (failures-- > 0) throw new Error('device busy');
+          return super.createOscillator();
+        }
+      }
+      vi.stubGlobal('AudioContext', FlakyContext);
+
+      playBrakeCueOn('headset-id', 'count3', 1);
+      playBrakeCueOn('headset-id', 'count3', 1);
+
+      expect(currentContext().oscillators).toHaveLength(1);
+    });
   });
 });

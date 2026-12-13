@@ -1,9 +1,9 @@
-import { useDashboard } from '@irdashies/context';
 import { BattleWidgetSettings } from '@irdashies/types';
+import { useWidgetOfType } from '@irdashies/domain/widgetInstance';
 
 export const useBattleSettings = ():
   BattleWidgetSettings['config'] | undefined => {
-  const { currentDashboard } = useDashboard();
-  const widget = currentDashboard?.widgets.find((w) => w.id === 'battle');
+  const widgetInstance = useWidgetOfType('battle');
+  const widget = widgetInstance;
   return widget?.config as unknown as BattleWidgetSettings['config'];
 };

@@ -526,7 +526,7 @@ export function exposeBridge() {
       return () => ipcRenderer.removeListener('lapTrace:clearBestLap', handler);
     },
     requestClearOptimalLap: (key: LapTraceCarKey) =>
-      ipcRenderer.send('lapTrace:requestClearOptimalLap', key),
+      ipcRenderer.invoke('lapTrace:requestClearOptimalLap', key),
     onClearOptimalLap: (callback: (key: LapTraceCarKey) => void) => {
       const handler = (_event: unknown, key: LapTraceCarKey) => callback(key);
       ipcRenderer.on('lapTrace:clearOptimalLap', handler);

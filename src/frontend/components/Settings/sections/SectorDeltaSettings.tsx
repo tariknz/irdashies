@@ -22,11 +22,15 @@ const SettingProp = settingPropFor(SETTING_ID);
 
 const defaultConfig = getWidgetDefaultConfig('sectordelta');
 
-export const SectorDeltaSettings = () => {
+export const SectorDeltaSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
   const { currentDashboard } = useDashboard();
 
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   ) as SectorDeltaWidgetSettings | undefined;
 
   const settings: SectorDeltaWidgetSettings = {
@@ -49,7 +53,7 @@ export const SectorDeltaSettings = () => {
       title="Sector Delta"
       description="Per-sector timing deltas colored by performance."
       settings={settings as SectorDeltaWidgetSettings}
-      widgetId={SETTING_ID}
+      widgetId={widgetId}
     >
       {(handleConfigChange) => (
         <SettingProps
@@ -78,7 +82,7 @@ export const SectorDeltaSettings = () => {
             <div>
               {activeTab === 'options' && (
                 <>
-                  <SettingsSection title="Display" scaleWidgetId={SETTING_ID}>
+                  <SettingsSection title="Display" scaleWidgetId={widgetId}>
                     <SettingProp path="background.opacity" />
                     <SettingProp path="timeFormat" />
                     <SettingProp path="ghostComparison" />

@@ -16,10 +16,14 @@ const SettingProp = settingPropFor(SETTING_ID);
 
 const defaultConfig = getWidgetDefaultConfig('pitlanehelper');
 
-export const PitlaneHelperSettings = () => {
+export const PitlaneHelperSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   ) as PitlaneHelperWidgetSettings | undefined;
 
   const settings: PitlaneHelperWidgetSettings = {
@@ -44,7 +48,7 @@ export const PitlaneHelperSettings = () => {
       title="Pitlane Helper"
       description="Assists with pit entry by showing speed delta, pitbox position, and warnings."
       settings={settings}
-      widgetId={SETTING_ID}
+      widgetId={widgetId}
     >
       {(handleConfigChange) => (
         <SettingProps
@@ -82,7 +86,7 @@ export const PitlaneHelperSettings = () => {
                 <>
                   <SettingsSection
                     title="Widget options"
-                    scaleWidgetId={SETTING_ID}
+                    scaleWidgetId={widgetId}
                   >
                     <SettingToggleRow
                       title="Show when approaching pit"

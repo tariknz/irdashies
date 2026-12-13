@@ -49,15 +49,17 @@ function padCarNum(carNumber: string): number {
 
 type TelemetryArrayView = Int8Array | Int32Array | Float32Array | Float64Array;
 
-interface CachedTelemetryView {
-  source: ArrayBuffer | Uint8Array;
+type TelemetryKey = keyof TelemetryVarList;
+type RawVariable = Pick<TelemetryVariable<unknown>, 'value' | 'varType'>;
+
+interface TelemetryReader {
+  key: TelemetryKey;
+  source: unknown;
   varType: number;
   view: TelemetryArrayView;
   scratch?: Uint8Array;
+  output: { value: (number | boolean)[] };
 }
-
-type TelemetryViewCache = Map<string, CachedTelemetryView>;
-type TelemetryTypeCache = Map<string, number>;
 
 const createTelemetryView = (
   value: unknown,
@@ -98,119 +100,46 @@ const createTelemetryView = (
   }
 };
 
-const telemetryView = (
-  src: { value?: unknown; varType?: number },
-  key: string,
-  views?: TelemetryViewCache
-): TelemetryArrayView => {
-  const rawValue = src.value;
-  const varType = src.varType ?? 0;
-  const cached = views?.get(key);
-  if (cached && cached.source === rawValue && cached.varType === varType) {
-    if (rawValue instanceof Uint8Array) cached.scratch?.set(rawValue);
-    return cached.view;
+function prepareReader(
+  key: TelemetryKey,
+  variable: RawVariable,
+  previous?: TelemetryReader
+): TelemetryReader {
+  const { value: source, varType } = variable;
+  const view = createTelemetryView(source, varType);
+  const scratch =
+    source instanceof Uint8Array &&
+    view.byteLength > 0 &&
+    source.buffer !== view.buffer
+      ? new Uint8Array(view.buffer)
+      : undefined;
+  if (previous?.key === key && previous.varType === varType) {
+    previous.source = source;
+    previous.view = view;
+    previous.scratch = scratch;
+    previous.output.value.length = view.length;
+    return previous;
   }
+  return { key, source, varType, view, scratch, output: { value: [] } };
+}
 
-  const view = createTelemetryView(rawValue, varType);
-  if (
-    views &&
-    (rawValue instanceof Uint8Array || rawValue instanceof ArrayBuffer)
-  ) {
-    const scratch =
-      rawValue instanceof Uint8Array &&
-      view.byteLength > 0 &&
-      rawValue.buffer !== view.buffer
-        ? new Uint8Array(view.buffer)
-        : undefined;
-    views.set(key, { source: rawValue, varType, view, scratch });
+function readVariable(reader: TelemetryReader) {
+  const { view, output, source, scratch, varType } = reader;
+  if (varType === 0) {
+    return {
+      value: source instanceof Uint8Array ? source.slice().buffer : source,
+    };
   }
-  return view;
-};
-
-function copyTelemData<
-  K extends keyof TelemetryVarList = keyof TelemetryVarList,
-  T extends TelemetryVarList[K] = TelemetryVarList[K],
->(
-  src: T | NativeTelemetryDataView[K],
-  key: K,
-  dest: TelemetryVarList,
-  cache?: Partial<TelemetryVarList>,
-  views?: TelemetryViewCache,
-  varTypes?: TelemetryTypeCache
-): void {
-  const previousType = varTypes?.get(key);
-  const typeChanged =
-    previousType !== undefined && previousType !== src.varType;
-  varTypes?.set(key, src.varType);
-  const cached = cache?.[key];
-  const useCache =
-    !typeChanged && cached && cached.value && Array.isArray(cached.value);
-  if (!useCache) {
-    dest[key] = {
-      value:
-        src?.value instanceof Uint8Array
-          ? src.varType === 0
-            ? src.value.slice().buffer
-            : []
-          : (src?.value ?? []),
-    } as TelemetryVarList[K];
+  if (scratch && source instanceof Uint8Array) scratch.set(source);
+  const values = output.value;
+  if (view.length === 1) {
+    values[0] = varType === 1 ? !!view[0] : view[0];
+  } else if (varType === 1) {
+    for (let i = 0; i < view.length; i++) values[i] = !!view[i];
   } else {
-    dest[key] = cached;
+    for (let i = 0; i < view.length; i++) values[i] = view[i];
   }
-
-  // bool
-  if (src.varType === 1) {
-    const arr = telemetryView(src, key, views) as Int8Array;
-    const targetArray = useCache ? (dest[key].value as boolean[]) : [];
-    if (!useCache) {
-      dest[key].value = targetArray;
-    } else {
-      targetArray.length = arr.length;
-    }
-    // Reuse array by updating in-place
-    for (let i = 0; i < arr.length; i++) {
-      targetArray[i] = !!arr[i];
-    }
-    return;
-  }
-  // numbers
-  if (src.varType === 2 || src.varType === 3) {
-    // int
-    const srcArray = telemetryView(src, key, views) as Int32Array;
-    if (useCache) {
-      const targetArray = dest[key].value as number[];
-      targetArray.length = srcArray.length;
-      for (let i = 0; i < srcArray.length; i++) {
-        targetArray[i] = srcArray[i];
-      }
-    } else {
-      dest[key].value = [...srcArray];
-    }
-  } else if (src.varType === 4) {
-    // float
-    const srcArray = telemetryView(src, key, views) as Float32Array;
-    if (useCache) {
-      const targetArray = dest[key].value as number[];
-      targetArray.length = srcArray.length;
-      for (let i = 0; i < srcArray.length; i++) {
-        targetArray[i] = srcArray[i];
-      }
-    } else {
-      dest[key].value = [...srcArray];
-    }
-  } else if (src.varType === 5) {
-    // double
-    const srcArray = telemetryView(src, key, views) as Float64Array;
-    if (useCache) {
-      const targetArray = dest[key].value as number[];
-      targetArray.length = srcArray.length;
-      for (let i = 0; i < srcArray.length; i++) {
-        targetArray[i] = srcArray[i];
-      }
-    } else {
-      dest[key].value = [...srcArray];
-    }
-  }
+  return output;
 }
 
 export class IRacingSDK {
@@ -232,13 +161,9 @@ export class IRacingSDK {
 
   private _sdkReq: Promise<void>;
 
-  // Cache for telemetry data to avoid repeated array allocations
-  private _telemetryCache: Partial<TelemetryVarList> = {};
-  private _telemetryKeys: (keyof TelemetryVarList)[] = [];
+  private _telemetryReaders: TelemetryReader[] = [];
   private _lastRawTelemetry:
     TelemetryVarList | NativeTelemetryDataView | undefined;
-  private _telemetryViews: TelemetryViewCache = new Map();
-  private _telemetryVarTypes: TelemetryTypeCache = new Map();
 
   constructor() {
     this._sdkReq = this._loadSDK();
@@ -466,11 +391,8 @@ export class IRacingSDK {
   public stopSDK(): void {
     this._sdk?.stopSDK();
     this.resetSessionData();
-    this._telemetryCache = {};
-    this._telemetryKeys = [];
+    this._telemetryReaders = [];
     this._lastRawTelemetry = undefined;
-    this._telemetryViews.clear();
-    this._telemetryVarTypes.clear();
   }
 
   /**
@@ -647,29 +569,34 @@ export class IRacingSDK {
     const rawData = this._sdk?.getTelemetryDataView
       ? this._sdk.getTelemetryDataView()
       : this._sdk?.getTelemetryData();
-    const data: Partial<TelemetryVarList> = {};
+    const data: Partial<Record<TelemetryKey, { value: unknown }>> = {};
+    if (!rawData) return data as TelemetryVarList;
 
-    if (rawData) {
-      if (rawData !== this._lastRawTelemetry) {
-        this._telemetryKeys = Object.keys(
-          rawData
-        ) as (keyof TelemetryVarList)[];
-        this._telemetryViews.clear();
-        this._lastRawTelemetry = rawData;
+    const readers = this._telemetryReaders;
+    const keys =
+      rawData !== this._lastRawTelemetry
+        ? (Object.keys(rawData) as TelemetryKey[])
+        : undefined;
+    const count = keys?.length ?? readers.length;
+    for (let i = 0; i < count; i++) {
+      let reader = readers[i];
+      const key = keys ? keys[i] : reader.key;
+      const variable = rawData[key];
+      if (
+        keys ||
+        variable.value !== reader.source ||
+        variable.varType !== reader.varType ||
+        Array.isArray(variable.value)
+      ) {
+        reader = prepareReader(key, variable, reader);
+        readers[i] = reader;
       }
-      for (const key of this._telemetryKeys) {
-        copyTelemData(
-          rawData[key],
-          key,
-          data as TelemetryVarList,
-          this._telemetryCache,
-          this._telemetryViews,
-          this._telemetryVarTypes
-        );
-      }
-      this._telemetryCache = data;
+      data[key] = readVariable(reader);
     }
-
+    if (keys) {
+      readers.length = count;
+      this._lastRawTelemetry = rawData;
+    }
     return data as TelemetryVarList;
   }
 
@@ -683,17 +610,8 @@ export class IRacingSDK {
     if (!this._sdk) return null;
 
     const rawData = this._sdk?.getTelemetryVariable(telemVar as string);
-    const parsed: Partial<TelemetryVarList> = {};
-
-    copyTelemData(
-      rawData as TelemetryVariable,
-      rawData.name as keyof TelemetryVarList,
-      parsed as TelemetryVarList
-    );
-
-    return parsed[rawData.name as keyof TelemetryVarList] as TelemetryVariable<
-      T[]
-    >;
+    const reader = prepareReader(rawData.name as TelemetryKey, rawData);
+    return readVariable(reader) as TelemetryVariable<T[]>;
   }
 
   public enableTelemetry(enabled: boolean): void {

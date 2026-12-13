@@ -1,14 +1,12 @@
 import { useMemo } from 'react';
-import { useDashboard } from '@irdashies/context';
 import { WeatherWidgetSettings } from '@irdashies/types';
+import { useWidgetOfType } from '@irdashies/domain/widgetInstance';
 
 export const useWeatherSettings = () => {
-  const { currentDashboard } = useDashboard();
+  const widgetInstance = useWidgetOfType('weather');
 
   return useMemo(
-    () =>
-      currentDashboard?.widgets.find((w) => w.id === 'weather')
-        ?.config as unknown as WeatherWidgetSettings['config'],
-    [currentDashboard]
+    () => widgetInstance?.config as unknown as WeatherWidgetSettings['config'],
+    [widgetInstance]
   );
 };

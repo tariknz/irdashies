@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type {
+  LapTraceBridge,
   LapTraceSource,
   Session,
   SessionBestLapSnapshot,
@@ -11,6 +12,26 @@ import { useLapTraceStore } from './LapTraceStore';
 import { useLovelyTrackData } from '../shared/useLovelyTrackData';
 import { keptCornerSections } from '@irdashies/domain/lapTrace/trackCorners';
 import { segmentSpans } from '@irdashies/domain/lapTrace/optimalLap';
+
+const readOnlyBridges = new WeakMap<LapTraceBridge, LapTraceBridge>();
+
+const readOnly = (bridge: LapTraceBridge): LapTraceBridge => {
+  let wrapped = readOnlyBridges.get(bridge);
+  if (!wrapped) {
+    wrapped = {
+      ...bridge,
+      saveLapTrace: async () => undefined,
+      clearLapTrace: async () => undefined,
+    };
+    readOnlyBridges.set(bridge, wrapped);
+  }
+  return wrapped;
+};
+
+const recorderBridge = (persist: boolean) => {
+  const bridge = window.lapTraceBridge;
+  return bridge && !persist ? readOnly(bridge) : bridge;
+};
 
 /**
  * Feeds the lap trace recorder from telemetry.
@@ -26,7 +47,10 @@ import { segmentSpans } from '@irdashies/domain/lapTrace/optimalLap';
  * on every frame. All mutable state lives in a ref, and the per-frame body does
  * no allocation — it appends to typed arrays and compares a few scalars.
  */
-export const useLapTraceRecorder = (referenceSource: LapTraceSource) => {
+export const useLapTraceRecorder = (
+  referenceSource: LapTraceSource,
+  persist = true
+) => {
   const sourceRef = useRef(referenceSource);
 
   // The optimal lap is cut into one segment per corner. Both inputs change
@@ -41,6 +65,25 @@ export const useLapTraceRecorder = (referenceSource: LapTraceSource) => {
     useLapTraceStore.getState().setOptimalSegments(segments);
   }, [segments]);
   sourceRef.current = referenceSource;
+  const persistRef = useRef(persist);
+  persistRef.current = persist;
+  const persisted = useRef(persist);
+
+  useEffect(() => {
+    const wasPersisting = persisted.current;
+    persisted.current = persist;
+    if (persist && !wasPersisting) {
+      const { reloadBestLapTime, reloadOptimalLap } =
+        useLapTraceStore.getState();
+      void reloadBestLapTime(window.lapTraceBridge);
+      void reloadOptimalLap(window.lapTraceBridge);
+    } else if (!persist && wasPersisting) {
+      const { cancelBestLapReload, cancelOptimalReload } =
+        useLapTraceStore.getState();
+      cancelBestLapReload();
+      cancelOptimalReload();
+    }
+  }, [persist]);
 
   const sessionRef = useRef({
     trackId: -1,
@@ -53,6 +96,7 @@ export const useLapTraceRecorder = (referenceSource: LapTraceSource) => {
 
   useEffect(() => {
     const bridge = window.lapTraceBridge;
+    const writer = () => recorderBridge(persistRef.current);
     const { initialize, collectPlayerFrame, setReferenceFromSource, reset } =
       useLapTraceStore.getState();
 
@@ -74,13 +118,13 @@ export const useLapTraceRecorder = (referenceSource: LapTraceSource) => {
       bootstrapping = true;
       try {
         await initialize(
-          bridge,
+          writer(),
           trackId,
           trackConfigName,
           carPath,
           trackLengthM
         );
-        await setReferenceFromSource(bridge, sourceRef.current);
+        await setReferenceFromSource(writer(), sourceRef.current);
       } finally {
         bootstrapping = false;
       }
@@ -228,7 +272,7 @@ export const useLapTraceRecorder = (referenceSource: LapTraceSource) => {
         s.sessionNum = sessionNum;
       }
 
-      collectPlayerFrame(bridge, sample);
+      collectPlayerFrame(writer(), sample);
     };
 
     const unsubSamples = sampleSelection.subscribe(onSample);
@@ -237,15 +281,15 @@ export const useLapTraceRecorder = (referenceSource: LapTraceSource) => {
     // main relays it here so the overlay re-reads from disk without a hide/show.
     const unsubReferenceUpdated = bridge?.onReferenceUpdated?.(() => {
       const { setReferenceFromSource } = useLapTraceStore.getState();
-      void setReferenceFromSource(bridge, sourceRef.current);
+      void setReferenceFromSource(writer(), sourceRef.current);
     });
     const unsubClearBest = bridge?.onClearBestLap?.(() => {
-      void useLapTraceStore.getState().clearBestLap(bridge);
+      void useLapTraceStore.getState().clearBestLap(writer());
     });
     const unsubClearOptimal = bridge?.onClearOptimalLap?.((key) => {
       const { trackId, carPath, clearOptimalLap } = useLapTraceStore.getState();
       if (trackId !== key.trackId || carPath !== key.carPath) return;
-      void clearOptimalLap(bridge);
+      void clearOptimalLap(writer());
     });
 
     return () => {
@@ -262,7 +306,7 @@ export const useLapTraceRecorder = (referenceSource: LapTraceSource) => {
 
   // Reload the reference when the user switches source in settings.
   useEffect(() => {
-    const bridge = window.lapTraceBridge;
+    const bridge = recorderBridge(persistRef.current);
     if (!bridge) return;
     void useLapTraceStore
       .getState()
@@ -272,8 +316,7 @@ export const useLapTraceRecorder = (referenceSource: LapTraceSource) => {
   useEffect(() => {
     if (referenceSource !== 'session') return;
     const channelBridge = window.channelBridge;
-    const lapTraceBridge = window.lapTraceBridge;
-    if (!channelBridge || !lapTraceBridge) return;
+    if (!channelBridge || !window.lapTraceBridge) return;
     const selection = getChannelSnapshotStore(
       'lap-trace.session-best',
       channelBridge
@@ -291,7 +334,7 @@ export const useLapTraceRecorder = (referenceSource: LapTraceSource) => {
       void useLapTraceStore
         .getState()
         .receiveSessionBest(
-          lapTraceBridge,
+          recorderBridge(persistRef.current),
           best,
           !first && !best?.restored,
           !!best && !best.restored && best.carIdx === playerCarIdx

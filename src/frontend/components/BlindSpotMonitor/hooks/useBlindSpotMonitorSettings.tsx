@@ -1,12 +1,10 @@
-import { useDashboard } from '@irdashies/context';
 import { BlindSpotMonitorWidgetSettings } from '@irdashies/types';
+import { useWidgetOfType } from '@irdashies/domain/widgetInstance';
 
 export const useBlindSpotMonitorSettings = () => {
-  const { currentDashboard } = useDashboard();
+  const widgetInstance = useWidgetOfType('blindspotmonitor');
 
-  const settings = currentDashboard?.widgets.find(
-    (widget) => widget.id === 'blindspotmonitor'
-  )?.config;
+  const settings = widgetInstance?.config;
 
   if (
     settings &&

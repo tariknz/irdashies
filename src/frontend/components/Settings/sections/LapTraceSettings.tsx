@@ -196,11 +196,15 @@ const OSCILLATOR_TYPES: { label: string; value: OscillatorType }[] = [
   { label: 'Sawtooth', value: 'sawtooth' },
 ];
 
-export const LapTraceSettings = () => {
+export const LapTraceSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
   const { currentDashboard } = useDashboard();
 
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   ) as LapTraceWidgetSettings | undefined;
 
   const settings: LapTraceWidgetSettings = {
@@ -239,6 +243,9 @@ export const LapTraceSettings = () => {
   const [confirmingResetBest, setConfirmingResetBest] = useState(false);
   const [optimalResetTarget, setOptimalResetTarget] =
     useState<LapTraceBestInfo | null>(null);
+  const [optimalResetError, setOptimalResetError] = useState<string | null>(
+    null
+  );
   const [confirmingResetSession, setConfirmingResetSession] = useState(false);
   const [resetSessionError, setResetSessionError] = useState<string | null>(
     null
@@ -432,14 +439,23 @@ export const LapTraceSettings = () => {
     setBestLapInfo((info) => (info ? { ...info, hasBest: false } : info));
   };
 
-  const handleResetOptimalLap = () => {
+  const handleResetOptimalLap = async () => {
     const target = optimalResetTarget;
     setOptimalResetTarget(null);
     if (!target) return;
-    window.lapTraceBridge?.requestClearOptimalLap?.({
-      trackId: target.trackId,
-      carPath: target.carPath,
-    });
+    const accepted = await window.lapTraceBridge
+      ?.requestClearOptimalLap?.({
+        trackId: target.trackId,
+        carPath: target.carPath,
+      })
+      .catch(() => false);
+    if (!accepted) {
+      setOptimalResetError(
+        `Could not delete your optimal lap for ${target.trackName} — ${target.carName}. Try again.`
+      );
+      return;
+    }
+    setOptimalResetError(null);
     setBestLapInfo((info) =>
       info && info.trackId === target.trackId && info.carPath === target.carPath
         ? { ...info, hasOptimal: false }
@@ -483,7 +499,7 @@ export const LapTraceSettings = () => {
       title="Lap Trace"
       description="Compare your throttle, brake and speed with a saved reference lap as you drive."
       settings={settings}
-      widgetId={SETTING_ID}
+      widgetId={widgetId}
     >
       {(handleConfigChange) => (
         <SettingProps
@@ -700,17 +716,22 @@ export const LapTraceSettings = () => {
                       </p>
                       <div className="flex items-center justify-between gap-2">
                         <p className="text-sm text-slate-500">
-                          {!bestLapInfo
-                            ? 'Start driving to manage the optimal lap for the current track and car.'
-                            : !bestLapInfo.hasOptimal
-                              ? `No optimal lap built yet for ${bestLapInfo.trackName} — ${bestLapInfo.carName}.`
-                              : 'Reset your optimal lap for the track and car you are driving now. It is built again from your next laps.'}
+                          {optimalResetError
+                            ? optimalResetError
+                            : !bestLapInfo
+                              ? 'Start driving to manage the optimal lap for the current track and car.'
+                              : !bestLapInfo.hasOptimal
+                                ? `No optimal lap built yet for ${bestLapInfo.trackName} — ${bestLapInfo.carName}.`
+                                : 'Reset your optimal lap for the track and car you are driving now. It is built again from your next laps.'}
                         </p>
                         <div className="flex items-center gap-2 flex-none">
                           <button
                             type="button"
                             disabled={!bestLapInfo?.hasOptimal}
-                            onClick={() => setOptimalResetTarget(bestLapInfo)}
+                            onClick={() => {
+                              setOptimalResetError(null);
+                              setOptimalResetTarget(bestLapInfo);
+                            }}
                             className="text-xs text-slate-300 hover:text-white hover:bg-settings-hover rounded px-2 py-1 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-slate-300"
                           >
                             Reset my optimal lap
@@ -724,7 +745,7 @@ export const LapTraceSettings = () => {
                                 : ''
                             }
                             confirmText="Delete"
-                            onConfirm={handleResetOptimalLap}
+                            onConfirm={() => void handleResetOptimalLap()}
                             onCancel={() => setOptimalResetTarget(null)}
                           />
                         </div>
@@ -1185,7 +1206,7 @@ export const LapTraceSettings = () => {
 
               {activeTab === 'styling' && (
                 <>
-                  <SettingsSection title="Styling" scaleWidgetId={SETTING_ID}>
+                  <SettingsSection title="Styling" scaleWidgetId={widgetId}>
                     <SettingProp path="strokeWidth" />
 
                     <SettingSliderRow

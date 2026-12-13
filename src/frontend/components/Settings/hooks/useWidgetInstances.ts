@@ -57,11 +57,18 @@ export const useWidgetInstances = (widgetType: WidgetId, widgetId: string) => {
   const create = (widget: Omit<DashboardWidget, 'id' | 'type' | 'enabled'>) => {
     if (!currentDashboard || !onDashboardUpdated) return;
     const id = `${widgetType}-${generateId()}`;
+    const alwaysEnabled = getWidgetManifest(widgetType)?.alwaysEnabled;
     onDashboardUpdated({
       ...currentDashboard,
       widgets: [
         ...currentDashboard.widgets,
-        { ...widget, id, type: widgetType, enabled: true },
+        {
+          ...widget,
+          id,
+          type: widgetType,
+          enabled: true,
+          ...(alwaysEnabled && { alwaysEnabled }),
+        },
       ],
     });
     setCreatedId(id);

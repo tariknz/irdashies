@@ -72,9 +72,10 @@ export function createPreviewStorage() {
       clearCallbacks.add(cb);
       return () => clearCallbacks.delete(cb);
     },
-    requestClearOptimalLap: (key) => {
+    requestClearOptimalLap: async (key) => {
       traces.set(`${key.trackId}:${key.carPath}:optimal`, null);
       clearOptimalCallbacks.forEach((cb) => cb(key));
+      return true;
     },
     onClearOptimalLap: (cb) => {
       clearOptimalCallbacks.add(cb);
