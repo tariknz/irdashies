@@ -125,6 +125,24 @@ const stretch = (fromM: number, toM: number, speed: number) => {
   };
 };
 
+const CROSSING = {
+  distanceM: 1002,
+  timeSec: 1002 / 60,
+  throttle: 1,
+  brake: 0,
+  speed: 60,
+  gear: 4,
+  absActive: 0,
+};
+
+/** The first 460 m of a lap at 60 m/s, from SessionTime 100. */
+const fastOpening = (lapSerial = 1) => ({
+  samples: stretch(0, 460, 60),
+  lapSerial,
+  firstSampleTime: 100,
+  lastProblemTime: Number.NEGATIVE_INFINITY,
+});
+
 /** A tracker starting from a stored lap driven at 50 m/s. */
 const trackerWithStoredLap = () => {
   const first = freshTracker();
@@ -214,10 +232,74 @@ describe('OptimalLapTracker', () => {
     tracker.observe(lap, passedEnd + SEGMENT_CONFIRM_DELAY_SEC - 0.01);
     lap.lastProblemTime = passedEnd + SEGMENT_CONFIRM_DELAY_SEC + 0.01;
     tracker.observe(lap, lap.lastProblemTime);
+    tracker.finishLap(lap, CROSSING, passedEnd + 0.9);
 
     const next = { ...lap, samples: stretch(0, 0, 60), lapSerial: 2 };
     expect(tracker.observe(next, passedEnd + 1)).toBe(true);
     expect(tracker.lapTimeSec).toBeCloseTo(450 / 60 + 500 / 50 + 50 / 50, 1);
+  });
+
+  it('times the window from the interpolated end of the segment', () => {
+    const tracker = trackerWithStoredLap();
+    const lap = fastOpening();
+    const endedAt = 100 + 450 / 60;
+    tracker.observe(lap, 100 + 460 / 60);
+    lap.lastProblemTime = endedAt + SEGMENT_CONFIRM_DELAY_SEC + 0.05;
+    tracker.observe(lap, lap.lastProblemTime);
+    tracker.finishLap(lap, CROSSING, endedAt + 1);
+
+    const next = { ...lap, samples: stretch(0, 0, 60), lapSerial: 2 };
+    expect(tracker.observe(next, endedAt + 1.1)).toBe(true);
+    expect(tracker.lapTimeSec).toBeCloseTo(450 / 60 + 500 / 50 + 50 / 50, 1);
+  });
+
+  it('drops the improvements of a lap that never reached the line', () => {
+    const tracker = trackerWithStoredLap();
+    const lap = fastOpening();
+    tracker.observe(lap, 100 + 460 / 60);
+    tracker.observe(lap, 100 + 460 / 60 + 1);
+
+    const restarted = { ...lap, samples: stretch(0, 0, 60), lapSerial: 2 };
+    expect(tracker.observe(restarted, 100 + 460 / 60 + 1.1)).toBe(false);
+    expect(tracker.lapTimeSec).toBeCloseTo(20, 1);
+  });
+
+  it('holds reports until the stored lap is in, then keeps what beats it', () => {
+    const stored = trackerWithStoredLap();
+    const storedLap = {
+      samples: stored.stitched() as NonNullable<
+        ReturnType<typeof stored.stitched>
+      >,
+      lapTimeSec: stored.lapTimeSec,
+    };
+    const tracker = freshTracker();
+    tracker.begin();
+    drive(tracker, [LEAD_IN, [60, 40, 40]]);
+    expect(tracker.isComplete).toBe(true);
+
+    const lap = fastOpening(99);
+    expect(tracker.observe(lap, 5000)).toBe(false);
+
+    tracker.seed(storedLap);
+    expect(tracker.observe(lap, 5001)).toBe(true);
+    expect(tracker.lapTimeSec).toBeCloseTo(450 / 60 + 500 / 50 + 50 / 50, 1);
+  });
+
+  it('reports nothing when the stored lap beats everything driven meanwhile', () => {
+    const stored = trackerWithStoredLap();
+    const storedLap = {
+      samples: stored.stitched() as NonNullable<
+        ReturnType<typeof stored.stitched>
+      >,
+      lapTimeSec: stored.lapTimeSec,
+    };
+    const tracker = freshTracker();
+    tracker.begin();
+    drive(tracker, [LEAD_IN, [40, 40, 40]]);
+
+    tracker.seed(storedLap);
+    expect(tracker.observe(fastOpening(99), 5000)).toBe(false);
+    expect(tracker.lapTimeSec).toBeCloseTo(20, 1);
   });
 
   it('reports a finished lap even when the next lap improves on the same frame', () => {

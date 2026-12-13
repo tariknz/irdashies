@@ -17,6 +17,7 @@ import {
   type LapTraceRecord,
   type LapTraceSource,
   type Session,
+  LapTraceCarKey,
 } from '@irdashies/types';
 import { parseIbtFile } from '../ibt/ibtImport';
 import { IbtImportError } from '../ibt/ibtErrors';
@@ -140,6 +141,14 @@ const isValidRecord = (value: unknown): value is LapTraceRecord => {
   return true;
 };
 
+const isCarKey = (value: unknown): value is LapTraceCarKey =>
+  !!value &&
+  typeof value === 'object' &&
+  Number.isInteger((value as LapTraceCarKey).trackId) &&
+  (value as LapTraceCarKey).trackId > 0 &&
+  typeof (value as LapTraceCarKey).carPath === 'string' &&
+  (value as LapTraceCarKey).carPath.length > 0;
+
 export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
   const currentTrackAndCar = () => {
     const session = overlayManager?.getLatestSessionData() as
@@ -166,14 +175,19 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
   ipcMain.on('lapTrace:requestClearBestLap', () => {
     overlayManager?.publishMessage('lapTrace:clearBestLap', null);
   });
-  ipcMain.on('lapTrace:requestClearOptimalLap', () => {
-    const current = currentTrackAndCar();
-    if (current) {
-      clearLapTrace(current.trackId, current.carPath, 'optimal').catch(
-        (e: unknown) => logger.warn('[Main] Failed to clear optimal lap', e)
-      );
+  ipcMain.on('lapTrace:requestClearOptimalLap', (_event, key: unknown) => {
+    if (!isCarKey(key)) {
+      logger.warn('[Main] Ignored an optimal lap reset without a valid key');
+      return;
     }
-    overlayManager?.publishMessage('lapTrace:clearOptimalLap', null);
+    const target = { trackId: key.trackId, carPath: key.carPath };
+    clearLapTrace(target.trackId, target.carPath, 'optimal')
+      .then(() =>
+        overlayManager?.publishMessage('lapTrace:clearOptimalLap', target)
+      )
+      .catch((e: unknown) =>
+        logger.warn('[Main] Failed to clear optimal lap', e)
+      );
   });
 
   // Settings has no live session of its own, so it asks main (which does) for
@@ -217,6 +231,8 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
       }
     }
     return {
+      trackId,
+      carPath,
       trackName:
         weekend?.TrackDisplayName || weekend?.TrackName || 'this track',
       carName: player?.CarScreenName || 'this car',

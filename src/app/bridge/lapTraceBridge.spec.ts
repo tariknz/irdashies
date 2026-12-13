@@ -226,6 +226,8 @@ describe('lapTraceBridge', () => {
       );
 
       expect(await call('lapTrace:getCurrentBestLapInfo')).toEqual({
+        trackId: 18,
+        carPath: 'mycar',
         trackName: 'Spa',
         carName: 'My Car',
         hasBest: true,
@@ -318,27 +320,39 @@ describe('lapTraceBridge', () => {
   });
 
   describe('lapTrace:requestClearOptimalLap', () => {
-    it('clears the stored optimal lap for the car being driven, then tells every window', async () => {
-      mockClearLapTrace.mockResolvedValue(undefined);
+    const listen = (sessionCarPath: string) => {
       const publishMessage = vi.fn();
       setupLapTraceBridge({
         getLatestSessionData: () => ({
           WeekendInfo: { TrackID: 7 },
           DriverInfo: {
             DriverCarIdx: 0,
-            Drivers: [{ CarIdx: 0, CarPath: 'ferrari296gt3' }],
+            Drivers: [{ CarIdx: 0, CarPath: sessionCarPath }],
           },
         }),
         publishMessage,
       } as unknown as Parameters<typeof setupLapTraceBridge>[0]);
-
       const listener = vi
         .mocked(ipcMain.on)
         .mock.calls.filter(
           ([channel]) => channel === 'lapTrace:requestClearOptimalLap'
         )
-        .at(-1)?.[1] as (() => void) | undefined;
-      listener?.();
+        .at(-1)?.[1] as ((event: unknown, key: unknown) => void) | undefined;
+      return { listener, publishMessage };
+    };
+
+    beforeEach(() => {
+      mockClearLapTrace.mockReset();
+      mockClearLapTrace.mockResolvedValue(undefined);
+    });
+
+    it('clears the confirmed track and car, then tells every window which', async () => {
+      const { listener, publishMessage } = listen('ferrari296gt3');
+      const key = { trackId: 7, carPath: 'ferrari296gt3' };
+
+      listener?.({}, key);
+      await Promise.resolve();
+      await Promise.resolve();
 
       expect(mockClearLapTrace).toHaveBeenCalledWith(
         7,
@@ -347,8 +361,33 @@ describe('lapTraceBridge', () => {
       );
       expect(publishMessage).toHaveBeenCalledWith(
         'lapTrace:clearOptimalLap',
-        null
+        key
       );
+    });
+
+    it('clears the confirmed car even after the session moved to another', async () => {
+      const { listener } = listen('porsche992gt3r');
+
+      listener?.({}, { trackId: 7, carPath: 'ferrari296gt3' });
+      await Promise.resolve();
+
+      expect(mockClearLapTrace).toHaveBeenCalledOnce();
+      expect(mockClearLapTrace).toHaveBeenCalledWith(
+        7,
+        'ferrari296gt3',
+        'optimal'
+      );
+    });
+
+    it('ignores a reset without a valid track and car', () => {
+      const { listener, publishMessage } = listen('ferrari296gt3');
+
+      listener?.({}, undefined);
+      listener?.({}, { trackId: 0, carPath: 'ferrari296gt3' });
+      listener?.({}, { trackId: 7, carPath: '' });
+
+      expect(mockClearLapTrace).not.toHaveBeenCalled();
+      expect(publishMessage).not.toHaveBeenCalled();
     });
   });
 

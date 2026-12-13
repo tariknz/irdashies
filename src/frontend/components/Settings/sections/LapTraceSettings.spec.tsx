@@ -192,6 +192,8 @@ describe('LapTraceSettings', () => {
     const requestClearOptimalLap = vi.fn();
     window.lapTraceBridge = {
       getCurrentBestLapInfo: vi.fn().mockResolvedValue({
+        trackId: 12,
+        carPath: 'ferrari296gt3',
         trackName: 'Imola',
         carName: 'Ferrari 296',
         hasBest: true,
@@ -224,6 +226,10 @@ describe('LapTraceSettings', () => {
     fireEvent.click(screen.getByText('Delete'));
 
     expect(requestClearOptimalLap).toHaveBeenCalledOnce();
+    expect(requestClearOptimalLap).toHaveBeenCalledWith({
+      trackId: 12,
+      carPath: 'ferrari296gt3',
+    });
     expect(
       await screen.findByText(
         'No optimal lap built yet for Imola — Ferrari 296.'

@@ -242,8 +242,10 @@ export const useLapTraceRecorder = (referenceSource: LapTraceSource) => {
     const unsubClearBest = bridge?.onClearBestLap?.(() => {
       void useLapTraceStore.getState().clearBestLap(bridge);
     });
-    const unsubClearOptimal = bridge?.onClearOptimalLap?.(() => {
-      void useLapTraceStore.getState().clearOptimalLap(bridge);
+    const unsubClearOptimal = bridge?.onClearOptimalLap?.((key) => {
+      const { trackId, carPath, clearOptimalLap } = useLapTraceStore.getState();
+      if (trackId !== key.trackId || carPath !== key.carPath) return;
+      void clearOptimalLap(bridge);
     });
 
     return () => {

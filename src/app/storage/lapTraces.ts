@@ -35,6 +35,7 @@ const MAX_LAP_TRACE_FILES = 40;
 
 const MAX_WRITE_RETRIES = 5;
 const WRITE_RETRY_MS = 2000;
+const SHUTDOWN_FLUSH_ATTEMPTS = 3;
 
 /** File names past this length are shortened and made unique by a hash. */
 const MAX_FILE_STEM_LENGTH = 120;
@@ -77,6 +78,13 @@ const unmigrated = new Map<string, { key: string; record: LapTraceRecord }>();
 let ready: Promise<void> | null = null;
 
 let writeRetries = 0;
+let legacyDirty = false;
+
+const mutations = new Map<string, number>();
+const evictions = new Map<string, number>();
+const bump = (counts: Map<string, number>, name: string): void => {
+  counts.set(name, (counts.get(name) ?? 0) + 1);
+};
 
 let writeTimer: NodeJS.Timeout | null = null;
 let writeInFlight: Promise<void> | null = null;
@@ -155,23 +163,34 @@ const writeAtomically = async (file: string, data: string): Promise<void> => {
 };
 
 /**
- * Read one lap's file. Null when there is none, or it cannot be read or
- * parsed, or it is from another schema version (R6.4).
+ * Read one lap's file. No record when there is none, or it cannot be parsed,
+ * or it is from another schema version; `failed` when the disk could not be
+ * read at all.
  */
-const readRecord = async (fileName: string): Promise<LapTraceRecord | null> => {
+const readLapFile = async (
+  fileName: string
+): Promise<{ record: LapTraceRecord | null; failed: boolean }> => {
+  let text: string;
   try {
-    const text = await fsp.readFile(filePathOf(fileName), 'utf8');
-    const record = JSON.parse(text, reviver) as unknown;
-    if (isCurrentRecord(record)) return record;
-    logger.info(`[Main] Ignoring lap trace ${fileName} from an older schema`);
-    return null;
+    text = await fsp.readFile(filePathOf(fileName), 'utf8');
   } catch (error) {
-    if (!isMissing(error)) {
-      logger.warn(`[Main] Could not read lap trace ${fileName}:`, error);
-    }
-    return null;
+    if (isMissing(error)) return { record: null, failed: false };
+    logger.warn(`[Main] Could not read lap trace ${fileName}:`, error);
+    return { record: null, failed: true };
   }
+  try {
+    const record = JSON.parse(text, reviver) as unknown;
+    if (isCurrentRecord(record)) return { record, failed: false };
+    logger.info(`[Main] Ignoring lap trace ${fileName} from an older schema`);
+  } catch (error) {
+    logger.warn(`[Main] Lap trace ${fileName} is not valid JSON:`, error);
+  }
+  return { record: null, failed: false };
 };
+
+/** A lap's record, or null when there is none or it cannot be used (R6.4). */
+const readRecord = async (fileName: string): Promise<LapTraceRecord | null> =>
+  (await readLapFile(fileName)).record;
 
 const keepAge = async (file: string, record: LapTraceRecord): Promise<void> => {
   if (!Number.isFinite(record.recordedAt) || record.recordedAt <= 0) return;
@@ -248,7 +267,11 @@ const migrateLegacyFile = async (): Promise<void> => {
   try {
     for (const [key, record] of current) {
       const name = fileNameOf(key);
-      if (await readRecord(name)) continue;
+      const existing = await readLapFile(name);
+      if (existing.record) continue;
+      if (existing.failed) {
+        throw new Error(`Lap trace ${key} could not be read`);
+      }
       const file = filePathOf(name);
       await writeAtomically(file, JSON.stringify(record, replacer));
       await keepAge(file, record);
@@ -266,9 +289,9 @@ const migrateLegacyFile = async (): Promise<void> => {
     return;
   }
 
-  unmigrated.clear();
   try {
     await fsp.unlink(legacyFilePath);
+    unmigrated.clear();
     logger.info(
       `[Main] Moved ${current.length} lap trace(s) to their own files and removed the old file`
     );
@@ -301,20 +324,23 @@ const pruneToCap = async (): Promise<void> => {
   const dated = await Promise.all(
     names.map(async (name) => ({
       name,
-      cached: cache.get(name),
+      version: mutations.get(name) ?? 0,
       at: (await fsp.stat(filePathOf(name))).mtimeMs,
     }))
   );
   dated.sort((a, b) => a.at - b.at);
-  const unchanged = (name: string, cached: LapTraceRecord | null | undefined) =>
-    !dirty.has(name) && cache.get(name) === cached;
-  for (const { name, cached } of dated.slice(
+  const unchanged = (name: string, version: number) =>
+    !dirty.has(name) && (mutations.get(name) ?? 0) === version;
+  for (const { name, version } of dated.slice(
     0,
     names.length - MAX_LAP_TRACE_FILES
   )) {
-    if (!unchanged(name, cached)) continue;
+    if (!unchanged(name, version)) continue;
     await fsp.unlink(filePathOf(name));
-    if (unchanged(name, cached)) cache.delete(name);
+    if (!unchanged(name, version)) continue;
+    cache.delete(name);
+    bump(evictions, name);
+    if (unmigrated.delete(name)) legacyDirty = true;
     logger.warn(
       `[Main] Lap trace cap (${MAX_LAP_TRACE_FILES}) reached; pruned ${name}`
     );
@@ -331,7 +357,6 @@ const flushAsync = async (): Promise<void> => {
   dirty.clear();
   let written = 0;
   const failed: string[] = [];
-  let legacyChanged = false;
   for (const name of names) {
     if (!cache.has(name)) continue;
     const record = cache.get(name);
@@ -347,36 +372,38 @@ const flushAsync = async (): Promise<void> => {
           if (!isMissing(error)) throw error;
         });
       }
-      if (unmigrated.delete(name)) legacyChanged = true;
+      if (unmigrated.delete(name)) legacyDirty = true;
     } catch (error) {
       logger.error(`[Main] Failed to write lap trace ${name}:`, error);
       failed.push(name);
     }
   }
-  if (legacyChanged) {
+  if (written > 0) {
+    logger.info(`[Main] Lap traces written to disk (${written} file(s))`);
+    try {
+      await pruneToCap();
+    } catch (error) {
+      logger.warn('[Main] Could not prune lap traces:', error);
+    }
+  }
+  let legacyFailed = false;
+  if (legacyDirty) {
     try {
       await rewriteLegacyFile();
+      legacyDirty = false;
     } catch (error) {
+      legacyFailed = true;
       logger.error('[Main] Could not update the old lap trace file:', error);
     }
   }
-  if (written > 0) {
-    logger.info(`[Main] Lap traces written to disk (${written} file(s))`);
-  }
-  if (failed.length > 0) {
-    for (const name of failed) dirty.add(name);
+  for (const name of failed) dirty.add(name);
+  if (failed.length > 0 || legacyFailed) {
     writeRetries += 1;
     if (writeRetries <= MAX_WRITE_RETRIES) {
       scheduleWrite(WRITE_RETRY_MS * writeRetries);
     }
   } else {
     writeRetries = 0;
-  }
-  if (written === 0) return;
-  try {
-    await pruneToCap();
-  } catch (error) {
-    logger.warn('[Main] Could not prune lap traces:', error);
   }
 };
 
@@ -402,14 +429,36 @@ const enqueueFlush = (): void => {
  * write means the last write to run carries the latest state.
  */
 const flushPendingWrites = async (): Promise<void> => {
-  if (writeTimer || dirty.size > 0) {
-    if (writeTimer) clearTimeout(writeTimer);
+  if (writeTimer) {
+    clearTimeout(writeTimer);
     writeTimer = null;
     enqueueFlush();
   }
   while (writeInFlight) {
     await writeInFlight;
   }
+};
+
+const hasPendingWork = (): boolean =>
+  writeTimer !== null || dirty.size > 0 || legacyDirty;
+
+const flushOnShutdown = async (): Promise<void> => {
+  for (let attempt = 0; attempt < SHUTDOWN_FLUSH_ATTEMPTS; attempt += 1) {
+    if (hasPendingWork()) {
+      if (writeTimer) clearTimeout(writeTimer);
+      writeTimer = null;
+      enqueueFlush();
+    }
+    while (writeInFlight) {
+      await writeInFlight;
+    }
+    if (dirty.size === 0 && !legacyDirty) return;
+  }
+  if (writeTimer) clearTimeout(writeTimer);
+  writeTimer = null;
+  logger.error(
+    `[Main] ${dirty.size} lap trace(s) could not be written before quitting`
+  );
 };
 
 function scheduleWrite(delayMs = WRITE_DEBOUNCE_MS): void {
@@ -438,8 +487,10 @@ export const getLapTrace = async (
   }
   const name = fileNameOf(generateKey(trackId, carPath, kind));
   if (cache.has(name)) return cache.get(name) ?? null;
+  const evicted = evictions.get(name) ?? 0;
   const record =
     (await readRecord(name)) ?? unmigrated.get(name)?.record ?? null;
+  if ((evictions.get(name) ?? 0) !== evicted) return cache.get(name) ?? null;
   // A save or clear that landed while this read was in flight wins.
   if (!cache.has(name)) cache.set(name, record);
   return cache.get(name) ?? null;
@@ -457,6 +508,7 @@ export const saveLapTrace = async (
   await ensureReady();
   const name = fileNameOf(generateKey(trackId, carPath, kind));
   cache.set(name, record);
+  bump(mutations, name);
   dirty.add(name);
   scheduleWrite();
 };
@@ -470,6 +522,7 @@ export const clearLapTrace = async (
   await ensureReady();
   const name = fileNameOf(generateKey(trackId, carPath, kind));
   cache.set(name, null);
+  bump(mutations, name);
   dirty.add(name);
   scheduleWrite();
 };
@@ -479,7 +532,7 @@ export const clearLapTrace = async (
  * before-quit coordinator awaits this within its deadline, so the last save
  * survives without a synchronous write racing the queue.
  */
-export const flushLapTracesOnShutdown = flushPendingWrites;
+export const flushLapTracesOnShutdown = flushOnShutdown;
 
 /** Testing helper: await any in-flight write. */
 export const __awaitPendingLapTraceWrite = async (): Promise<void> => {
@@ -498,8 +551,11 @@ export const __resetLapTracesForTests = (): void => {
   cache.clear();
   dirty.clear();
   unmigrated.clear();
+  mutations.clear();
+  evictions.clear();
   ready = null;
   writeRetries = 0;
+  legacyDirty = false;
   if (writeTimer) {
     clearTimeout(writeTimer);
     writeTimer = null;

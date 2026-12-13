@@ -604,6 +604,25 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       set({ bestLapLoaded: true });
       return;
     }
+
+    // The optimal lap carries on from the one stored for this track and car,
+    // and is not reported or saved until that has been read. A read that
+    // fails leaves it held, like the best lap below.
+    optimal.begin();
+    const optimalRead = optimalGeneration;
+    void bridge
+      .getLapTrace(trackId, carPath, 'optimal')
+      .then((stored) => {
+        if (generation !== sessionGeneration) return;
+        if (optimalRead !== optimalGeneration) return;
+        const adapted = stored ? adaptStoredRecord(stored, get()) : null;
+        optimal.seed(adapted && adapted.lapTimeSec > 0 ? adapted : null);
+      })
+      .catch((e: unknown) => {
+        if (generation !== sessionGeneration) return;
+        logger.warn('[LapTrace] Failed to load stored optimal lap', e);
+      });
+
     try {
       const stored = await bridge.getLapTrace(trackId, carPath, 'best');
       if (generation !== sessionGeneration) return;
@@ -620,23 +639,6 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       if (generation !== sessionGeneration) return;
       logger.warn('[LapTrace] Failed to load stored best lap', e);
     }
-
-    // The optimal lap carries on from the one stored for this track and car.
-    // Not awaited: nothing waits on it, and the first segments driven take
-    // far longer than the read.
-    const optimalRead = optimalGeneration;
-    void bridge
-      .getLapTrace(trackId, carPath, 'optimal')
-      .then((stored) => {
-        if (generation !== sessionGeneration) return;
-        if (optimalRead !== optimalGeneration) return;
-        const adapted = stored ? adaptStoredRecord(stored, get()) : null;
-        optimal.load(adapted && adapted.lapTimeSec > 0 ? adapted : null);
-      })
-      .catch((e: unknown) => {
-        if (generation !== sessionGeneration) return;
-        logger.warn('[LapTrace] Failed to load stored optimal lap', e);
-      });
   },
 
   collectPlayerFrame: (bridge, sample) => {

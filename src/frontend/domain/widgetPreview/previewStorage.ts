@@ -6,6 +6,7 @@ import {
   type LapTraceRecord,
   type RaceControlBridge,
   type Session,
+  LapTraceCarKey,
 } from '@irdashies/types';
 import { makeSyntheticLapTrace } from '../lapTrace/syntheticLap';
 
@@ -15,7 +16,7 @@ export function createPreviewStorage() {
   const traces = new Map<string, LapTraceRecord | null>();
   const referenceCallbacks = new Set<() => void>();
   const clearCallbacks = new Set<() => void>();
-  const clearOptimalCallbacks = new Set<() => void>();
+  const clearOptimalCallbacks = new Set<(key: LapTraceCarKey) => void>();
   let incidentsCleared = false;
 
   // Fuel demos render their widget-owned fixture and never run the recorder.
@@ -71,7 +72,8 @@ export function createPreviewStorage() {
       clearCallbacks.add(cb);
       return () => clearCallbacks.delete(cb);
     },
-    requestClearOptimalLap: () => clearOptimalCallbacks.forEach((cb) => cb()),
+    requestClearOptimalLap: (key) =>
+      clearOptimalCallbacks.forEach((cb) => cb(key)),
     onClearOptimalLap: (cb) => {
       clearOptimalCallbacks.add(cb);
       return () => clearOptimalCallbacks.delete(cb);
@@ -82,6 +84,8 @@ export function createPreviewStorage() {
       );
       if (!session || !driver) return null;
       return {
+        trackId: session.WeekendInfo.TrackID,
+        carPath: driver.CarPath,
         trackName: session.WeekendInfo.TrackDisplayName,
         carName: driver.CarScreenName,
         hasBest:

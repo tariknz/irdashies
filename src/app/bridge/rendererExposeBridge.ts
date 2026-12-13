@@ -35,6 +35,7 @@ import type {
   ReleaseNotesBridge,
   RacePlanBridge,
   RacePlanState,
+  LapTraceCarKey,
 } from '@irdashies/types';
 import {
   isRendererPerfMetricsEnabled,
@@ -520,10 +521,10 @@ export function exposeBridge() {
       ipcRenderer.on('lapTrace:clearBestLap', handler);
       return () => ipcRenderer.removeListener('lapTrace:clearBestLap', handler);
     },
-    requestClearOptimalLap: () =>
-      ipcRenderer.send('lapTrace:requestClearOptimalLap'),
-    onClearOptimalLap: (callback: () => void) => {
-      const handler = () => callback();
+    requestClearOptimalLap: (key: LapTraceCarKey) =>
+      ipcRenderer.send('lapTrace:requestClearOptimalLap', key),
+    onClearOptimalLap: (callback: (key: LapTraceCarKey) => void) => {
+      const handler = (_event: unknown, key: LapTraceCarKey) => callback(key);
       ipcRenderer.on('lapTrace:clearOptimalLap', handler);
       return () =>
         ipcRenderer.removeListener('lapTrace:clearOptimalLap', handler);

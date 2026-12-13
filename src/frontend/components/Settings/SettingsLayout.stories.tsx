@@ -401,6 +401,8 @@ export const LapTraceSessionBestReset: Story = {
     let hasSessionBest = true;
     window.lapTraceBridge = {
       getCurrentBestLapInfo: async () => ({
+        trackId: 12,
+        carPath: 'ferrari296gt3',
         trackName: 'Imola',
         carName: 'Ferrari 296 LMGT3',
         hasBest: true,
@@ -467,6 +469,8 @@ export const LapTraceOptimalLap: Story = {
     let hasOptimal = true;
     window.lapTraceBridge = {
       getCurrentBestLapInfo: async () => ({
+        trackId: 12,
+        carPath: 'ferrari296gt3',
         trackName: 'Imola',
         carName: 'Ferrari 296 LMGT3',
         hasBest: true,

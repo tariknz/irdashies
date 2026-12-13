@@ -374,7 +374,13 @@ export interface SessionBestLapSnapshot {
  * session), so the Settings window can label and gate its reset control
  * without a session subscription of its own. Null when nothing is being driven.
  */
-export interface LapTraceBestInfo {
+/** The track and car a stored lap belongs to. */
+export interface LapTraceCarKey {
+  trackId: number;
+  carPath: string;
+}
+
+export interface LapTraceBestInfo extends LapTraceCarKey {
   trackName: string;
   carName: string;
   hasBest: boolean;
@@ -468,14 +474,13 @@ export interface LapTraceBridge {
   onClearBestLap: (callback: () => void) => () => void;
 
   /**
-   * Ask every window to clear the optimal lap for the track and car currently
-   * being driven, so it is built again from the next laps. Resolved in the
-   * overlay store, like requestClearBestLap.
+   * Clear the stored optimal lap for this track and car, the one the user
+   * confirmed, and tell every window so a recorder on it starts again.
    */
-  requestClearOptimalLap?: () => void;
+  requestClearOptimalLap?: (key: LapTraceCarKey) => void;
 
   /** Subscribe (overlay side) to requestClearOptimalLap. Returns unsubscribe. */
-  onClearOptimalLap?: (callback: () => void) => () => void;
+  onClearOptimalLap?: (callback: (key: LapTraceCarKey) => void) => () => void;
 
   /**
    * The track/car currently being driven and whether a best lap is stored for

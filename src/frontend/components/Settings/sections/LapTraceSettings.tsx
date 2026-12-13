@@ -432,7 +432,12 @@ export const LapTraceSettings = () => {
   const handleResetOptimalLap = () => {
     // Like the best lap, the overlay window owns the live track/car and does
     // the clearing; Settings only asks.
-    window.lapTraceBridge?.requestClearOptimalLap?.();
+    if (bestLapInfo) {
+      window.lapTraceBridge?.requestClearOptimalLap?.({
+        trackId: bestLapInfo.trackId,
+        carPath: bestLapInfo.carPath,
+      });
+    }
     setConfirmingResetOptimal(false);
     setBestLapInfo((info) => (info ? { ...info, hasOptimal: false } : info));
   };

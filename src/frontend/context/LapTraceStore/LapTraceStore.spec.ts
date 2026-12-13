@@ -1513,7 +1513,10 @@ describe('LapTraceStore stale async results', () => {
     const pending: ((value: unknown) => void)[] = [];
     const bridge = makeBridge();
     bridge.getLapTrace = vi.fn(
-      () => new Promise((resolve) => pending.push(resolve))
+      (_trackId: number, _carPath: string, kind: string) =>
+        kind === 'optimal'
+          ? Promise.resolve(null)
+          : new Promise((resolve) => pending.push(resolve))
     );
     return { bridge, pending };
   };
@@ -2310,6 +2313,43 @@ describe('LapTraceStore optimal lap', () => {
     crossAndSettle(bridge);
     expect(optimalSaves(bridge)).toHaveLength(1);
     expect(optimalSaves(bridge)[0][3].lapTimeSec).toBeCloseTo(18, 0);
+  });
+
+  it('saves no optimal lap until the stored one has been read', async () => {
+    const first = await start();
+    driveLap(first, 5, 5);
+    driveLap(first, 5, 5);
+    crossAndSettle(first);
+    const stored = optimalSaves(first)[0][3];
+    useLapTraceStore.getState().reset();
+    time = 1000;
+
+    let deliver: (value: unknown) => void = () => undefined;
+    const bridge = makeBridge();
+    bridge.getLapTrace.mockImplementation(
+      (_trackId: number, _carPath: string, kind: string) =>
+        kind === 'optimal'
+          ? new Promise((resolve) => {
+              deliver = resolve;
+            })
+          : Promise.resolve(null)
+    );
+    await useLapTraceStore
+      .getState()
+      .initialize(bridge as never, 1, 'Grand Prix', 'testcar', TRACK_LENGTH_M);
+    useLapTraceStore.getState().setOptimalSegments(SPANS);
+
+    driveLap(bridge, 8, 8);
+    driveLap(bridge, 8, 8);
+    crossAndSettle(bridge);
+    expect(optimalSaves(bridge)).toHaveLength(0);
+
+    deliver(stored);
+    await Promise.resolve();
+    await Promise.resolve();
+    driveLap(bridge, 8, 8);
+    crossAndSettle(bridge);
+    expect(optimalSaves(bridge)).toHaveLength(0);
   });
 
   it('builds the optimal lap in a view with no stored laps', () => {

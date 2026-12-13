@@ -62,8 +62,10 @@ interface Candidate {
   slice: SegmentSlice;
   /** SessionTime at the segment's start. */
   startedAt: number;
-  /** SessionTime when the car passed the segment's end. */
+  /** SessionTime at the segment's end, interpolated between frames. */
   completedAt: number;
+  /** SessionTime of the frame that measured it. */
+  createdAt: number;
   lapSerial: number;
   problem: boolean;
 }
@@ -106,6 +108,10 @@ export class OptimalLapTracker {
   private staged = new Map<number, Map<number, SegmentSlice>>();
   /** Whether merged improvements have not been reported yet. */
   private dirty = false;
+  /** Laps that reached the line; only their improvements are merged. */
+  private finishedSerials = new Set<number>();
+  /** False from `begin` until `seed`: nothing is reported meanwhile. */
+  private seeded = true;
   /** A stored optimal lap waiting for the segments to be known. */
   private stored: { samples: LapTraceSamples; lapTimeSec: number } | null =
     null;
@@ -134,6 +140,7 @@ export class OptimalLapTracker {
   load(lap: { samples: LapTraceSamples; lapTimeSec: number } | null): void {
     this.dirty = false;
     this.staged.clear();
+    this.finishedSerials.clear();
     this.stored = lap;
     this.best =
       lap && this.spans.length > 0
@@ -152,7 +159,42 @@ export class OptimalLapTracker {
     this.best = this.spans.map(() => null);
     this.candidates = [];
     this.staged.clear();
+    this.finishedSerials.clear();
     this.dirty = false;
+    this.seeded = true;
+  }
+
+  /** Hold every report until `seed` brings in the stored optimal lap. */
+  begin(): void {
+    this.seeded = false;
+  }
+
+  /**
+   * Bring in the stored optimal lap, keeping any segment already improved on
+   * this session that beats it, and allow reports again.
+   */
+  seed(lap: { samples: LapTraceSamples; lapTimeSec: number } | null): void {
+    this.seeded = true;
+    if (!lap) return;
+    this.stored = lap;
+    if (this.spans.length === 0) return;
+    const stored = splitIntoSegments(
+      lap.samples,
+      lap.lapTimeSec,
+      this.spans,
+      this.trackLengthM
+    );
+    let liveWins = false;
+    this.best = this.spans.map((_, i) => {
+      const live = this.best[i];
+      const kept = stored[i];
+      if (live && (!kept || live.durationSec < kept.durationSec)) {
+        liveWins = true;
+        return live;
+      }
+      return kept;
+    });
+    this.dirty = liveWins;
   }
 
   /** Whether the track has segments to build from. */
@@ -202,7 +244,7 @@ export class OptimalLapTracker {
     this.confirm(lap, sessionTime);
     this.mergeFinishedLaps(lap.lapSerial);
 
-    if (this.dirty && this.isComplete) {
+    if (this.seeded && this.dirty && this.isComplete) {
       this.dirty = false;
       return true;
     }
@@ -220,6 +262,7 @@ export class OptimalLapTracker {
   finishLap(lap: TrackedLap, crossing: SamplePoint, sessionTime: number): void {
     if (this.spans.length === 0) return;
     this.syncLap(lap);
+    this.finishedSerials.add(lap.lapSerial);
     for (let i = this.nextSegment; i < this.spans.length; i += 1) {
       this.consider(i, lap, crossing, sessionTime);
     }
@@ -270,13 +313,17 @@ export class OptimalLapTracker {
     const current = this.best[index];
     if (current && measured.durationSec >= current.durationSec) return;
     const startedAt = lap.firstSampleTime + measured.startTimeSec;
+    const completedAt = startedAt + measured.durationSec;
     this.candidates.push({
       index,
       slice: { samples: measured.samples, durationSec: measured.durationSec },
       startedAt,
-      completedAt: sessionTime,
+      completedAt,
+      createdAt: sessionTime,
       lapSerial: lap.lapSerial,
-      problem: lap.lastProblemTime >= startedAt,
+      problem:
+        lap.lastProblemTime >= startedAt &&
+        lap.lastProblemTime <= completedAt + SEGMENT_CONFIRM_DELAY_SEC,
     });
   }
 
@@ -285,7 +332,7 @@ export class OptimalLapTracker {
     const waiting: Candidate[] = [];
     for (const candidate of this.candidates) {
       // Time running backwards is a replay or a restarted session: drop it.
-      if (sessionTime < candidate.completedAt) continue;
+      if (sessionTime < candidate.createdAt) continue;
       const deadline = candidate.completedAt + SEGMENT_CONFIRM_DELAY_SEC;
       if (
         lap.lastProblemTime >= candidate.startedAt &&
@@ -311,6 +358,10 @@ export class OptimalLapTracker {
   private mergeFinishedLaps(currentSerial: number): void {
     for (const [serial, stage] of this.staged) {
       if (serial >= currentSerial) continue;
+      if (!this.finishedSerials.has(serial)) {
+        this.staged.delete(serial);
+        continue;
+      }
       if (this.candidates.some((c) => c.lapSerial === serial)) continue;
       for (const [index, slice] of stage) {
         const current = this.best[index];
@@ -319,6 +370,15 @@ export class OptimalLapTracker {
         this.dirty = true;
       }
       this.staged.delete(serial);
+    }
+    for (const serial of this.finishedSerials) {
+      if (
+        serial < currentSerial &&
+        !this.staged.has(serial) &&
+        !this.candidates.some((c) => c.lapSerial === serial)
+      ) {
+        this.finishedSerials.delete(serial);
+      }
     }
   }
 }

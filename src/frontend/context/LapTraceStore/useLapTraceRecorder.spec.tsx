@@ -15,6 +15,8 @@ vi.mock('@irdashies/utils/logger', () => ({
 
 let referenceUpdatedCb: (() => void) | undefined;
 let clearBestCb: (() => void) | undefined;
+let clearOptimalCb:
+  ((key: { trackId: number; carPath: string }) => void) | undefined;
 
 const mockBridge = {
   getLapTrace: vi.fn().mockResolvedValue(null),
@@ -37,6 +39,14 @@ const mockBridge = {
       clearBestCb = undefined;
     };
   }),
+  onClearOptimalLap: vi.fn(
+    (cb: (key: { trackId: number; carPath: string }) => void) => {
+      clearOptimalCb = cb;
+      return () => {
+        clearOptimalCb = undefined;
+      };
+    }
+  ),
   getCurrentBestLapInfo: vi.fn().mockResolvedValue(null),
   getGarage61SearchInfo: vi.fn().mockResolvedValue(null),
   getSessionBestLap: vi.fn().mockResolvedValue(null),
@@ -525,6 +535,23 @@ describe('useLapTraceRecorder', () => {
     act(() => clearBestCb?.());
 
     expect(clearBest).toHaveBeenCalledWith(mockBridge);
+  });
+
+  it('clears the optimal lap only for the track and car it is recording', () => {
+    const clearOptimal = vi.spyOn(
+      useLapTraceStore.getState(),
+      'clearOptimalLap'
+    );
+    renderHook(() => useLapTraceRecorder('best'));
+    act(() => {
+      useLapTraceStore.setState({ trackId: 2, carPath: 'mycar' });
+    });
+
+    act(() => clearOptimalCb?.({ trackId: 2, carPath: 'othercar' }));
+    expect(clearOptimal).not.toHaveBeenCalled();
+
+    act(() => clearOptimalCb?.({ trackId: 2, carPath: 'mycar' }));
+    expect(clearOptimal).toHaveBeenCalledWith(mockBridge);
   });
 
   it('ignores sample frames before the session is known', () => {
