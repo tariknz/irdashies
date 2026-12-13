@@ -3,6 +3,7 @@ import { useStoredTab } from '../hooks/useStoredTab';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { ArrowSquareOutIcon, UploadSimpleIcon } from '@phosphor-icons/react';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import {
   LapTraceWidgetSettings,
   LayoutNode,
@@ -702,38 +703,29 @@ export const LapTraceSettings = () => {
                             ? 'Start driving to manage the optimal lap for the current track and car.'
                             : !bestLapInfo.hasOptimal
                               ? `No optimal lap built yet for ${bestLapInfo.trackName} — ${bestLapInfo.carName}.`
-                              : optimalResetTarget
-                                ? `Delete your optimal lap for ${optimalResetTarget.trackName} — ${optimalResetTarget.carName}? This cannot be undone.`
-                                : 'Reset your optimal lap for the track and car you are driving now. It is built again from your next laps.'}
+                              : 'Reset your optimal lap for the track and car you are driving now. It is built again from your next laps.'}
                         </p>
                         <div className="flex items-center gap-2 flex-none">
-                          {optimalResetTarget && bestLapInfo?.hasOptimal ? (
-                            <>
-                              <button
-                                type="button"
-                                onClick={handleResetOptimalLap}
-                                className="text-xs text-red-400 hover:text-red-300 underline underline-offset-2 transition-colors cursor-pointer"
-                              >
-                                Delete
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setOptimalResetTarget(null)}
-                                className="text-xs text-slate-400 hover:text-white transition-colors cursor-pointer"
-                              >
-                                Cancel
-                              </button>
-                            </>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={!bestLapInfo?.hasOptimal}
-                              onClick={() => setOptimalResetTarget(bestLapInfo)}
-                              className="text-xs text-slate-300 hover:text-white hover:bg-settings-hover rounded px-2 py-1 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-slate-300"
-                            >
-                              Reset my optimal lap
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            disabled={!bestLapInfo?.hasOptimal}
+                            onClick={() => setOptimalResetTarget(bestLapInfo)}
+                            className="text-xs text-slate-300 hover:text-white hover:bg-settings-hover rounded px-2 py-1 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-slate-300"
+                          >
+                            Reset my optimal lap
+                          </button>
+                          <ConfirmDialog
+                            isOpen={optimalResetTarget !== null}
+                            title="Delete optimal lap"
+                            message={
+                              optimalResetTarget
+                                ? `Delete your optimal lap for ${optimalResetTarget.trackName} — ${optimalResetTarget.carName}? This cannot be undone.`
+                                : ''
+                            }
+                            confirmText="Delete"
+                            onConfirm={handleResetOptimalLap}
+                            onCancel={() => setOptimalResetTarget(null)}
+                          />
                         </div>
                       </div>
                     </>

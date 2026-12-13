@@ -116,6 +116,7 @@ export class OptimalLapTracker {
   private seeded = true;
   private problemTimes: number[] = [];
   private lastSeenProblem = Number.NEGATIVE_INFINITY;
+  private lastObservedAt = Number.NEGATIVE_INFINITY;
   private ignoreThroughSerial = -1;
   /** A stored optimal lap waiting for the segments to be known. */
   private stored: { samples: LapTraceSamples; lapTimeSec: number } | null =
@@ -170,12 +171,16 @@ export class OptimalLapTracker {
     this.ignoreThroughSerial = -1;
     this.problemTimes = [];
     this.lastSeenProblem = Number.NEGATIVE_INFINITY;
+    this.lastObservedAt = Number.NEGATIVE_INFINITY;
+    this.lapSerial = -1;
+    this.nextSegment = 0;
+    this.leadIn = null;
   }
 
   restart(): void {
+    const serial = this.lapSerial;
     this.clear();
-    this.ignoreThroughSerial = this.lapSerial;
-    this.leadIn = null;
+    this.ignoreThroughSerial = serial;
   }
 
   /** Hold every report until `seed` brings in the stored optimal lap. */
@@ -307,6 +312,11 @@ export class OptimalLapTracker {
   }
 
   private noteProblem(lap: TrackedLap, sessionTime: number): void {
+    if (sessionTime < this.lastObservedAt) {
+      this.problemTimes = [];
+      this.lastSeenProblem = Number.NEGATIVE_INFINITY;
+    }
+    this.lastObservedAt = sessionTime;
     if (lap.lastProblemTime !== this.lastSeenProblem) {
       this.lastSeenProblem = lap.lastProblemTime;
       if (Number.isFinite(lap.lastProblemTime)) {

@@ -2390,6 +2390,28 @@ describe('LapTraceStore optimal lap', () => {
     );
   });
 
+  it('lets a switch away from the optimal lap finish while one is built', async () => {
+    const bridge = await start();
+    let deliver: (value: unknown) => void = () => undefined;
+    bridge.getLapTrace.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          deliver = resolve;
+        })
+    );
+    const switching = useLapTraceStore
+      .getState()
+      .setReferenceFromSource(bridge as never, 'best');
+
+    driveLap(bridge, 8, 8);
+    driveLap(bridge, 5, 5);
+    crossAndSettle(bridge);
+    deliver(null);
+    await switching;
+
+    expect(useLapTraceStore.getState().referenceSource).toBe('best');
+  });
+
   it('builds the optimal lap in a view with no stored laps', () => {
     const bridge = makeBridge();
     useLapTraceStore

@@ -429,6 +429,7 @@ async function loadSessionBest(
 let sessionGeneration = 0;
 let referenceGeneration = 0;
 let optimalGeneration = 0;
+let optimalReferenceGeneration = 0;
 let noticeSerial = 0;
 let playerOnTrack = false;
 let playerSessionTime = Number.NEGATIVE_INFINITY;
@@ -705,7 +706,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       const record = optimalRecord(get());
       if (record) {
         if (get().referenceSource === 'optimal') {
-          referenceGeneration++;
+          optimalReferenceGeneration++;
           set({ referenceLap: hydrateLapTrace(record), referenceError: null });
         }
         bridge
@@ -870,6 +871,10 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     }
 
     const generation = ++referenceGeneration;
+    const optimalAt = optimalReferenceGeneration;
+    const isCurrent = () =>
+      generation === referenceGeneration &&
+      (kind !== 'optimal' || optimalAt === optimalReferenceGeneration);
 
     // Both import sources are single global slots, not scoped to the live
     // session's track/car, so they are reachable even before a session has
@@ -884,7 +889,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
 
     try {
       const stored = await bridge.getLapTrace(trackId, carPath, kind);
-      if (generation !== referenceGeneration) return;
+      if (!isCurrent()) return;
       if (stored) {
         const adapted = adaptStoredRecord(stored, get());
         if (adapted) {
@@ -902,7 +907,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
         referenceSource: kind,
       });
     } catch (e) {
-      if (generation !== referenceGeneration) return;
+      if (!isCurrent()) return;
       logger.warn(`[LapTrace] Failed to load ${kind} reference lap`, e);
       set({
         referenceLap: null,

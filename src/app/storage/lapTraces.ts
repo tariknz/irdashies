@@ -336,12 +336,16 @@ const ensureReady = async (): Promise<void> => {
     throw error;
   });
   await ready;
-  if (legacyUnreadable) {
-    legacyRetry ??= migrateLegacyFile().finally(() => {
-      legacyRetry = null;
-    });
-    await legacyRetry;
+  if (legacyUnreadable && !legacyRetry) {
+    const queued = writeInFlight ?? Promise.resolve();
+    legacyRetry = queued
+      .catch(() => undefined)
+      .then(() => migrateLegacyFile())
+      .finally(() => {
+        legacyRetry = null;
+      });
   }
+  if (legacyRetry) await legacyRetry;
 };
 
 /**
@@ -520,8 +524,10 @@ export const getLapTrace = async (
 ): Promise<LapTraceRecord | null> => {
   try {
     await ensureReady();
-  } catch {
-    return null;
+  } catch (error) {
+    throw new LapTraceReadError(
+      `Lap trace storage is not ready: ${String(error)}`
+    );
   }
   const name = fileNameOf(generateKey(trackId, carPath, kind));
   if (cache.has(name)) return cache.get(name) ?? null;
@@ -530,6 +536,11 @@ export const getLapTrace = async (
   if (read.failed)
     throw new LapTraceReadError(`Lap trace ${name} could not be read`);
   const record = read.record ?? unmigrated.get(name)?.record ?? null;
+  if (!record && legacyUnreadable) {
+    throw new LapTraceReadError(
+      `Lap trace ${name} may still be in the old file, which could not be read`
+    );
+  }
   if ((evictions.get(name) ?? 0) !== evicted) return cache.get(name) ?? null;
   // A save or clear that landed while this read was in flight wins.
   if (!cache.has(name)) cache.set(name, record);

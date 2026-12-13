@@ -291,6 +291,46 @@ describe('OptimalLapTracker', () => {
     expect(tracker.stitched()).toBeNull();
   });
 
+  it('forgets problems from a timeline the session clock rewound past', () => {
+    const tracker = trackerWithStoredLap();
+    const old = {
+      samples: stretch(0, 100, 60),
+      lapSerial: 1,
+      firstSampleTime: 100,
+      lastProblemTime: 105,
+    };
+    tracker.observe(old, 105);
+    tracker.observe(old, 200);
+
+    const lap = fastOpening(2);
+    tracker.observe(lap, 100 + 460 / 60);
+    tracker.observe(lap, 100 + 460 / 60 + 1);
+    tracker.finishLap(lap, CROSSING, 100 + 460 / 60 + 2);
+    const next = { ...lap, samples: stretch(0, 0, 60), lapSerial: 3 };
+    expect(tracker.observe(next, 100 + 460 / 60 + 2.1)).toBe(true);
+  });
+
+  it('measures every segment of the first lap of a new session', () => {
+    const tracker = trackerWithStoredLap();
+    const before = fastOpening(1);
+    tracker.observe(before, 100 + 460 / 60);
+    tracker.clear();
+    tracker.load({
+      samples: trackerWithStoredLap().stitched() as NonNullable<
+        ReturnType<OptimalLapTracker['stitched']>
+      >,
+      lapTimeSec: 20,
+    });
+
+    const lap = fastOpening(1);
+    tracker.observe(lap, 100 + 460 / 60);
+    tracker.observe(lap, 100 + 460 / 60 + 1);
+    tracker.finishLap(lap, CROSSING, 100 + 460 / 60 + 2);
+    const next = { ...lap, samples: stretch(0, 0, 60), lapSerial: 2 };
+    expect(tracker.observe(next, 100 + 460 / 60 + 2.1)).toBe(true);
+    expect(tracker.lapTimeSec).toBeCloseTo(450 / 60 + 500 / 50 + 50 / 50, 1);
+  });
+
   it('drops the improvements of a lap that never reached the line', () => {
     const tracker = trackerWithStoredLap();
     const lap = fastOpening();

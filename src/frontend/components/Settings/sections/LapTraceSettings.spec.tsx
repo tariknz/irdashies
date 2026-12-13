@@ -187,6 +187,42 @@ describe('LapTraceSettings', () => {
     }
   });
 
+  it('asks about an optimal lap reset in a dialog that Escape dismisses', async () => {
+    localStorage.setItem('lapTraceTab', 'reference');
+    const requestClearOptimalLap = vi.fn();
+    window.lapTraceBridge = {
+      getCurrentBestLapInfo: vi.fn().mockResolvedValue({
+        trackId: 12,
+        carPath: 'ferrari296gt3',
+        trackName: 'Imola',
+        carName: 'Ferrari 296',
+        hasBest: true,
+        hasSessionBest: false,
+        sessionBestKey: null,
+        hasOptimal: true,
+      }),
+      getGarage61SearchInfo: vi.fn().mockResolvedValue(null),
+      getLapTrace: vi.fn().mockResolvedValue(null),
+      requestClearOptimalLap,
+    } as unknown as LapTraceBridge;
+    withLayout(lapTraceManifest.config.layoutTree as LayoutNode, {
+      referenceSource: 'optimal',
+    });
+
+    render(<LapTraceSettings />);
+    fireEvent.click(await screen.findByText('Reset my optimal lap'));
+
+    const dialog = screen.getByRole('dialog', { name: 'Delete optimal lap' });
+    expect(dialog).toHaveAccessibleDescription(
+      'Delete your optimal lap for Imola — Ferrari 296? This cannot be undone.'
+    );
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(requestClearOptimalLap).not.toHaveBeenCalled();
+  });
+
   it('deletes the optimal lap it asked about, even if the car changes meanwhile', async () => {
     localStorage.setItem('lapTraceTab', 'reference');
     const requestClearOptimalLap = vi.fn();
