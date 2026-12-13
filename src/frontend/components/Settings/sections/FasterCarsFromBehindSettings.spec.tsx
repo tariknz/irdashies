@@ -76,18 +76,27 @@ beforeEach(() => {
 });
 
 describe('FasterCarsFromBehindSettings display order', () => {
-  it('lists Driver Name, Rating and Distance in the default order', () => {
+  it('lists Class, Driver Name, Rating, Relative and Position in the default order', () => {
     render(<FasterCarsFromBehindSettings />);
 
     expect(screen.getByRole('heading', { name: 'Display Order' })).toBeTruthy();
-    expect(rowLabels()).toEqual(['Driver Name', 'Rating', 'Distance']);
+    expect(rowLabels()).toEqual([
+      'Class',
+      'Driver Name',
+      'Rating',
+      'Relative',
+      'Position',
+    ]);
     expect(screen.queryByText('Show Driver Badge')).toBeNull();
+    expect(screen.queryByText('Distance')).toBeNull();
   });
 
   it.each([
+    ['Class', 'showClass', true],
     ['Driver Name', 'showName', true],
     ['Rating', 'showBadge', false],
-    ['Distance', 'showDistance', true],
+    ['Relative', 'showDistance', true],
+    ['Position', 'showPosition', false],
   ] as const)('toggling %s writes %s', (label, configKey, initiallyEnabled) => {
     render(<FasterCarsFromBehindSettings />);
     expect(itemSwitch(label)).toHaveAttribute(
@@ -102,6 +111,20 @@ describe('FasterCarsFromBehindSettings display order', () => {
       'aria-checked',
       String(!initiallyEnabled)
     );
+  });
+
+  it('offers the class position only while Class is on', () => {
+    render(<FasterCarsFromBehindSettings />);
+    const classPosition = () =>
+      screen.queryByRole('switch', { name: 'Show Position' });
+
+    expect(classPosition()).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(classPosition() as HTMLElement);
+    expect(savedConfig()?.showClassPosition).toBe(false);
+    expect(savedConfig()?.showPosition).toBe(false);
+
+    fireEvent.click(itemSwitch('Class'));
+    expect(classPosition()).toBeNull();
   });
 
   it('offers Remove Numbers From Names only while Driver Name is on', () => {
@@ -150,16 +173,30 @@ describe('FasterCarsFromBehindSettings display order', () => {
     dashboardWith({ displayOrder: ['distance', 'driverName', 'badge'] });
     render(<FasterCarsFromBehindSettings />);
 
-    expect(rowLabels()).toEqual(['Distance', 'Driver Name', 'Rating']);
+    expect(rowLabels()).toEqual([
+      'Class',
+      'Relative',
+      'Driver Name',
+      'Rating',
+      'Position',
+    ]);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Move Distance down' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Move Relative down' }));
 
     expect(savedConfig()?.displayOrder).toEqual([
+      'class',
       'driverName',
       'distance',
       'badge',
+      'position',
     ]);
-    expect(rowLabels()).toEqual(['Driver Name', 'Distance', 'Rating']);
+    expect(rowLabels()).toEqual([
+      'Class',
+      'Driver Name',
+      'Relative',
+      'Rating',
+      'Position',
+    ]);
   });
 
   it('resets to the default order', () => {
@@ -171,10 +208,18 @@ describe('FasterCarsFromBehindSettings display order', () => {
     );
 
     expect(savedConfig()?.displayOrder).toEqual([
+      'class',
       'driverName',
       'badge',
       'distance',
+      'position',
     ]);
-    expect(rowLabels()).toEqual(['Driver Name', 'Rating', 'Distance']);
+    expect(rowLabels()).toEqual([
+      'Class',
+      'Driver Name',
+      'Rating',
+      'Relative',
+      'Position',
+    ]);
   });
 });

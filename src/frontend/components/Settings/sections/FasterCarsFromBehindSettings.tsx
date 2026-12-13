@@ -32,18 +32,21 @@ type IRacingBadgeFormat = (typeof IRACING_BADGE_FORMATS)[number];
 interface DisplayItemSetting {
   id: FasterCarsDisplayItem;
   label: string;
-  configKey: 'showName' | 'showBadge' | 'showDistance';
+  configKey:
+    'showClass' | 'showName' | 'showBadge' | 'showDistance' | 'showPosition';
 }
 
 const DISPLAY_ITEM_SETTINGS: Record<FasterCarsDisplayItem, DisplayItemSetting> =
   {
+    class: { id: 'class', label: 'Class', configKey: 'showClass' },
     driverName: {
       id: 'driverName',
       label: 'Driver Name',
       configKey: 'showName',
     },
     badge: { id: 'badge', label: 'Rating', configKey: 'showBadge' },
-    distance: { id: 'distance', label: 'Distance', configKey: 'showDistance' },
+    distance: { id: 'distance', label: 'Relative', configKey: 'showDistance' },
+    position: { id: 'position', label: 'Position', configKey: 'showPosition' },
   };
 
 interface DisplaySettingsListProps {
@@ -78,6 +81,9 @@ const DisplaySettingsList = ({
             }
             sortableProps={sortableProps}
           >
+            {setting.id === 'class' && isEnabled && (
+              <SettingProp path="showClassPosition" variant="compact" />
+            )}
             {setting.id === 'driverName' && isEnabled && (
               <SettingProp path="removeNumbersFromName" variant="compact" />
             )}
@@ -193,6 +199,8 @@ export const FasterCarsFromBehindSettings = () => {
                     <SettingProp path="alignDriverBoxes" />
 
                     <SettingProp path="closestDriverBox" />
+
+                    <SettingProp path="progressBarPosition" />
 
                     <SettingProp path="onlyShowFasterClasses" />
                   </SettingsSection>

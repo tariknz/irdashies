@@ -428,7 +428,7 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
 
   return (
     <BaseSettingsSection
-      title={isGantryOnly ? `Standings - ${widgetId}` : 'Standings'}
+      title="Standings"
       description="Configure how the standings widget appears and behaves."
       settings={settings}
       widgetId={widgetId}

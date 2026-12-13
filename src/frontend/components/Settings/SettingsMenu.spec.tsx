@@ -208,10 +208,17 @@ describe('SettingsMenu', () => {
   describe('sorting', () => {
     const sortButton = () =>
       screen.getByRole('button', { name: /^Sort overlays:/ });
+    const spokenText = (link: HTMLElement) => {
+      const copy = link.cloneNode(true) as HTMLElement;
+      copy
+        .querySelectorAll('[aria-hidden="true"]')
+        .forEach((hidden) => hidden.remove());
+      return copy.textContent;
+    };
     const listedLinks = (name: RegExp) =>
       within(screen.getByRole('list', { name }))
         .getAllByRole('link')
-        .map((link) => link.textContent);
+        .map(spokenText);
     const categoryHeadings = () =>
       screen.queryAllByRole('heading', { level: 3 });
 
@@ -619,6 +626,37 @@ describe('SettingsMenu', () => {
     expect(
       screen.queryByRole('link', { name: 'About' })
     ).not.toBeInTheDocument();
+  });
+
+  it('counts the activated instances of a widget beside its name', () => {
+    renderMenu();
+
+    expect(screen.getByTitle('2 instances activated')).toHaveTextContent('x2');
+    expect(screen.getAllByTitle(/instances activated/)).toHaveLength(1);
+  });
+
+  it('gives the instance count to screen readers without changing the link name', () => {
+    renderMenu();
+
+    const link = screen.getByRole('link', { name: 'Standings' });
+    expect(link).toHaveAccessibleDescription('2 instances activated');
+    expect(
+      screen.getByRole('link', { name: 'Twitch Chat' })
+    ).not.toHaveAccessibleDescription();
+  });
+
+  it('leaves Gantry-only instances out of the count', () => {
+    assert(state.dashboard);
+    state.dashboard.widgets.push({
+      id: 'standings-g1',
+      type: 'standings',
+      enabled: true,
+      placement: 'gantry',
+      layout: { x: 0, y: 0, width: 100, height: 100 },
+    });
+    renderMenu();
+
+    expect(screen.getByTitle('2 instances activated')).toHaveTextContent('x2');
   });
 
   it('switches every copy of the widget off and preserves other widgets and settings', () => {

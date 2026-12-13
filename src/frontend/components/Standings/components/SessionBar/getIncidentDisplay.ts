@@ -4,11 +4,11 @@ export const getIncidentDisplay = (
   subsequent: number | string | undefined | null,
   limit: number | string | undefined | null
 ): string => {
-  if (limit === 'unlimited' || !limit) {
-    return `${incidents} / ∞ x`;
-  }
+  const unlimited = limit === 'unlimited' || !limit;
+  const limitLabel = unlimited ? '∞' : limit;
 
   if (
+    !unlimited &&
     initial &&
     initial !== 'unlimited' &&
     (initial as number) >= (limit as number)
@@ -17,18 +17,18 @@ export const getIncidentDisplay = (
   }
 
   if (!initial || initial === 'unlimited') {
-    return `${incidents} / ${limit} x`;
+    return `${incidents} / ${limitLabel} x`;
   }
 
   if (!subsequent || subsequent === 'unlimited') {
     if (incidents < (initial as number)) {
-      return `${incidents} / ${initial} / ${limit} x`;
+      return `${incidents} / ${initial} / ${limitLabel} x`;
     }
-    return `${incidents} / ${limit} x`;
+    return `${incidents} / ${limitLabel} x`;
   }
 
   if (incidents < (initial as number)) {
-    return `${incidents} / ${initial} / ${limit} x`;
+    return `${incidents} / ${initial} / ${limitLabel} x`;
   }
 
   const initialNum = initial as number;
@@ -37,9 +37,9 @@ export const getIncidentDisplay = (
   const roundsCompleted = Math.floor((incidents - initialNum) / subsequentNum);
   const nextPenalty = initialNum + (roundsCompleted + 1) * subsequentNum;
 
-  if (nextPenalty >= (limit as number)) {
-    return `${incidents} / ${limit} x`;
+  if (!unlimited && nextPenalty >= (limit as number)) {
+    return `${incidents} / ${limitLabel} x`;
   }
 
-  return `${incidents} / ${nextPenalty} / ${limit} x`;
+  return `${incidents} / ${nextPenalty} / ${limitLabel} x`;
 };
