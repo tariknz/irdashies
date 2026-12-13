@@ -166,6 +166,16 @@ describe('useWidgetsForThisDisplay', () => {
     expect(dashboard.widgets[1].layout.x).toBe(900);
   });
 
+  it('excludes the Gantry from browser providers while keeping its desktop data', async () => {
+    dashboard.widgets = [widget('gantry', 0), widget('map', 200)];
+    const { result } = renderHook(() => ({
+      browser: useWidgetsForThisDisplay(true),
+      desktop: useWidgetsForThisDisplay(),
+    }));
+    await waitFor(() => expect(ids(result.current.browser)).toEqual(['map']));
+    expect(ids(result.current.desktop)).toEqual(['gantry', 'map']);
+  });
+
   it('leaves browser sources independent of the desktop window mode', () => {
     dashboard.generalSettings = { overlayWindowMode: 'widget' };
     const { result } = renderHook(() => useWidgetsForThisDisplay(true));

@@ -44,7 +44,7 @@ export interface GantryProps {
   standings?: (followedCarIdx: number | null) => ReactNode;
 }
 
-const GantryInner = memo(({ dock, standings }: GantryProps) => {
+export const Gantry = memo(({ dock, standings }: GantryProps) => {
   const [activeView, setActiveView] = useState<GantryView>(
     'standings-incidents'
   );
@@ -171,13 +171,8 @@ const GantryInner = memo(({ dock, standings }: GantryProps) => {
     </div>
   );
 });
-GantryInner.displayName = 'Gantry';
+Gantry.displayName = 'Gantry';
 
-// Also mounted from the widget registry, where it receives the saved config
-// as props. Only `dock` and `standings` are read.
-export function Gantry({
-  dock,
-  standings,
-}: GantryProps = {}): React.JSX.Element {
-  return <GantryInner dock={dock} standings={standings} />;
+export function GantryWidget() {
+  return <Gantry />;
 }
