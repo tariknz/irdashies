@@ -6,9 +6,8 @@ import type {
 } from '@irdashies/types';
 import { getChannelSnapshotStore, useLapTraceStore } from '@irdashies/context';
 import {
-  playBrakeCue,
-  primeBrakeCueAudio,
-  setBrakeCueOutputDevice,
+  playBrakeCueOn,
+  primeBrakeCueAudioOn,
 } from '@irdashies/utils/brakeCueAudio';
 import type { LapTraceSamples } from '@irdashies/types';
 import {
@@ -158,12 +157,7 @@ export const useBrakeCue = (
 
   useEffect(() => {
     resetBrakeCueLatch(latch.current);
-    if (playAudio && volume > 0) {
-      // Select the device before priming, so the context is opened on the
-      // right sink rather than being switched after the fact.
-      setBrakeCueOutputDevice(audioDeviceId);
-      primeBrakeCueAudio();
-    }
+    if (playAudio && volume > 0) primeBrakeCueAudioOn(audioDeviceId);
 
     const horizontal = isBrakeCueHorizontal(side);
 
@@ -204,7 +198,8 @@ export const useBrakeCue = (
           !!referenceLap,
       });
 
-      if (out.fire && playAudio) playBrakeCue(out.fire, volume, cues);
+      if (out.fire && playAudio)
+        playBrakeCueOn(audioDeviceId, out.fire, volume, cues);
 
       if (!showBars) return;
 

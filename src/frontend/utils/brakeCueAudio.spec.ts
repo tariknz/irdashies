@@ -2,7 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   __resetBrakeCueAudioForTests,
   playBrakeCue,
+  playBrakeCueOn,
   primeBrakeCueAudio,
+  primeBrakeCueAudioOn,
   setBrakeCueOutputDevice,
 } from './brakeCueAudio';
 
@@ -312,5 +314,83 @@ describe('brakeCueAudio', () => {
     vi.stubGlobal('AudioContext', BrokenContext);
 
     expect(() => playBrakeCue('count3', 1)).not.toThrow();
+  });
+
+  describe('per output device', () => {
+    const tone = { frequency: 880, type: 'sine' as const, durationSec: 0.07 };
+    const muted = {
+      count3: { ...tone, peak: 0 },
+      count2: { ...tone, peak: 1 },
+      count1: { ...tone, peak: 1 },
+      brake: { ...tone, peak: 1 },
+    };
+
+    beforeEach(() => {
+      vi.spyOn(performance, 'now').mockReturnValue(1000);
+    });
+
+    afterEach(() => {
+      vi.mocked(performance.now).mockRestore();
+    });
+
+    it('lets a copy whose cue is muted leave the other copy audible', () => {
+      playBrakeCueOn('headset-id', 'count3', 1, muted);
+      playBrakeCueOn('headset-id', 'count3', 1);
+
+      expect(FakeAudioContext.instances).toHaveLength(1);
+      expect(currentContext().oscillators).toHaveLength(1);
+    });
+
+    it('plays a cue once for copies on the same device', () => {
+      playBrakeCueOn('headset-id', 'count3', 1);
+      playBrakeCueOn('headset-id', 'count3', 1);
+
+      expect(FakeAudioContext.instances).toHaveLength(1);
+      expect(currentContext().oscillators).toHaveLength(1);
+    });
+
+    it('keeps copies on different devices on their own devices', () => {
+      playBrakeCueOn('headset-id', 'count3', 1);
+      playBrakeCueOn('speakers-id', 'count3', 1);
+
+      const [headset, speakers] = FakeAudioContext.instances;
+      expect(headset.sinkIds).toEqual(['headset-id']);
+      expect(speakers.sinkIds).toEqual(['speakers-id']);
+      expect(headset.oscillators).toHaveLength(1);
+      expect(speakers.oscillators).toHaveLength(1);
+    });
+
+    it('treats no device as the system default', () => {
+      primeBrakeCueAudioOn(undefined);
+      playBrakeCueOn('default', 'count3', 1);
+
+      expect(FakeAudioContext.instances).toHaveLength(1);
+      expect(currentContext().sinkIds).toEqual([]);
+    });
+
+    it('is not moved by the device chosen for the settings preview', () => {
+      primeBrakeCueAudioOn('headset-id');
+
+      setBrakeCueOutputDevice('speakers-id');
+
+      expect(FakeAudioContext.instances).toHaveLength(1);
+      expect(currentContext().sinkIds).toEqual(['headset-id']);
+    });
+
+    it('does not count a cue that failed to play', () => {
+      let failures = 1;
+      class FlakyContext extends FakeAudioContext {
+        override createOscillator(): FakeOscillator {
+          if (failures-- > 0) throw new Error('device busy');
+          return super.createOscillator();
+        }
+      }
+      vi.stubGlobal('AudioContext', FlakyContext);
+
+      playBrakeCueOn('headset-id', 'count3', 1);
+      playBrakeCueOn('headset-id', 'count3', 1);
+
+      expect(currentContext().oscillators).toHaveLength(1);
+    });
   });
 });
