@@ -7,6 +7,7 @@ export default defineWidgetManifest({
   category: 'Broadcast',
   // Reached through the Broadcast menu.
   enabled: false,
+  singleInstance: true,
   layout: {
     x: 720,
     y: 40,

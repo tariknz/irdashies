@@ -1,12 +1,10 @@
-import { useDashboard } from '@irdashies/context';
 import { InformationBarWidgetSettings } from '@irdashies/types';
+import { useWidgetOfType } from '@irdashies/domain/widgetInstance';
 
 export const useInformationBarSettings = () => {
-  const { currentDashboard } = useDashboard();
+  const widgetInstance = useWidgetOfType('infobar');
 
-  const infobarSettings = currentDashboard?.widgets.find(
-    (widget) => widget.id === 'infobar'
-  )?.config;
+  const infobarSettings = widgetInstance?.config;
 
   return infobarSettings as unknown as InformationBarWidgetSettings['config'];
 };

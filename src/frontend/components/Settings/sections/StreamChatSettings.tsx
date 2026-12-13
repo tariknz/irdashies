@@ -68,10 +68,14 @@ const ChannelField = ({
   );
 };
 
-export const StreamChatSettings = () => {
+export const StreamChatSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   ) as StreamChatWidgetSettings | undefined;
   const settings: StreamChatWidgetSettings = {
     enabled: savedSettings?.enabled ?? false,
@@ -94,7 +98,7 @@ export const StreamChatSettings = () => {
       title="Stream Chat"
       description="Show live Twitch and YouTube chat in one overlay."
       settings={settings}
-      widgetId={SETTING_ID}
+      widgetId={widgetId}
     >
       {(handleConfigChange) => (
         <SettingProps

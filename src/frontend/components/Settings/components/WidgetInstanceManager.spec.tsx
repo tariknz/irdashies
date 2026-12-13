@@ -161,6 +161,35 @@ describe('WidgetInstanceManager', () => {
     expect(mocks.navigate).toHaveBeenCalledWith(`/settings/${added.id}`);
   });
 
+  it('keeps a new instance visible without the sim when its type is', () => {
+    mocks.dashboard = {
+      widgets: [
+        { id: 'streamchat', enabled: true, alwaysEnabled: true, layout },
+      ],
+    };
+    render(
+      <WidgetInstanceManager widgetType="streamchat" widgetId="streamchat" />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'New instance' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate instance' }));
+
+    const [added, copy] = mocks.onDashboardUpdated.mock.calls.map(
+      ([dashboard]) => (dashboard as DashboardLayout).widgets[1]
+    );
+    expect(added.alwaysEnabled).toBe(true);
+    expect(copy.alwaysEnabled).toBe(true);
+  });
+
+  it('does not mark a new instance visible without the sim otherwise', () => {
+    const { commitSave } = renderManager('input');
+
+    fireEvent.click(screen.getByRole('button', { name: 'New instance' }));
+    commitSave();
+
+    expect(saved().widgets[3]).not.toHaveProperty('alwaysEnabled');
+  });
+
   it('duplicates the instance being edited, settings included', () => {
     mocks.dashboard?.widgets.push({
       id: 'input-b',

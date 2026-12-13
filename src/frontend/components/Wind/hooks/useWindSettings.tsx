@@ -1,5 +1,4 @@
 import { useMemo } from 'react';
-import { useDashboard } from '@irdashies/context';
 import {
   deepMergeConfig,
   getWidgetDefaultConfig,
@@ -7,6 +6,7 @@ import {
   isConfigValid,
   type WindWidgetSettings,
 } from '@irdashies/types';
+import { useWidgetOfType } from '@irdashies/domain/widgetInstance';
 
 const defaultConfig = getWidgetDefaultConfig('wind');
 
@@ -25,13 +25,11 @@ const isWindConfig = (config: unknown) =>
   );
 
 export const useWindSettings = (): WindWidgetSettings['config'] => {
-  const { currentDashboard } = useDashboard();
+  const widgetInstance = useWidgetOfType('wind');
 
   return useMemo(() => {
-    const config = currentDashboard?.widgets.find(
-      (w) => w.id === 'wind'
-    )?.config;
+    const config = widgetInstance?.config;
 
     return isWindConfig(config) ? withDefaults(config) : defaultConfig;
-  }, [currentDashboard]);
+  }, [widgetInstance]);
 };

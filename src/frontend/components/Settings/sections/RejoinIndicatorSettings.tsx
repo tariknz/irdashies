@@ -16,10 +16,14 @@ const SettingProp = settingPropFor(SETTING_ID);
 
 const defaultConfig = getWidgetDefaultConfig('rejoin');
 
-export const RejoinIndicatorSettings = () => {
+export const RejoinIndicatorSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   ) as RejoinIndicatorWidgetSettings | undefined;
   const settings: RejoinIndicatorWidgetSettings = {
     enabled: savedSettings?.enabled ?? false,
@@ -42,7 +46,7 @@ export const RejoinIndicatorSettings = () => {
       title="Rejoin Indicator"
       description="Configure settings for the Rejoin Indicator. Note: The widget automatically hides while you're in the garage, in a pit stall, or on pit road."
       settings={settings}
-      widgetId={SETTING_ID}
+      widgetId={widgetId}
     >
       {(handleConfigChange) => (
         <SettingProps
@@ -73,7 +77,7 @@ export const RejoinIndicatorSettings = () => {
                 <>
                   <SettingsSection
                     title="Widget options"
-                    scaleWidgetId={SETTING_ID}
+                    scaleWidgetId={widgetId}
                   >
                     <SettingProp path="showAtSpeed" />
                     <SettingProp path="careGap" />

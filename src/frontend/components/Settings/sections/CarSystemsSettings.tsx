@@ -28,11 +28,15 @@ const defaultConfig = getWidgetDefaultConfig('carsystems');
  */
 const SELECTABLE_ROWS = CAR_SYSTEM_ADJUSTMENTS;
 
-export const CarSystemsSettings = () => {
+export const CarSystemsSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
   const { currentDashboard } = useDashboard();
 
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   ) as CarSystemsWidgetSettings | undefined;
 
   const settings: CarSystemsWidgetSettings = {
@@ -75,7 +79,7 @@ export const CarSystemsSettings = () => {
       title="Car Systems"
       description="Brake bias, ABS, traction control and the other adjustments your car exposes."
       settings={settings as CarSystemsWidgetSettings}
-      widgetId={SETTING_ID}
+      widgetId={widgetId}
     >
       {(handleConfigChange) => (
         <SettingProps
@@ -104,7 +108,7 @@ export const CarSystemsSettings = () => {
             <div>
               {activeTab === 'options' && (
                 <>
-                  <SettingsSection title="Display" scaleWidgetId={SETTING_ID}>
+                  <SettingsSection title="Display" scaleWidgetId={widgetId}>
                     <SettingProp path="background.opacity" />
                     <SettingProp path="showUnsupportedRows" />
                     <SettingProp path="showOffRows" />

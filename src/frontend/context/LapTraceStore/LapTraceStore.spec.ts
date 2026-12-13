@@ -2140,3 +2140,274 @@ describe('LapTraceStore session best', () => {
     expect(state.referenceError).toBeNull();
   });
 });
+
+describe('LapTraceStore.reloadBestLapTime', () => {
+  const stored = (lapTimeSec: number) => ({
+    schemaVersion: 2,
+    source: { kind: 'best', label: 'Personal Best', importedAt: 0 },
+    trackId: 1,
+    trackConfigName: 'Grand Prix',
+    carPath: 'testcar',
+    trackLengthM: TRACK_LENGTH_M,
+    lapTimeSec,
+    samples: {
+      length: STEPS,
+      distanceM: Float32Array.from({ length: STEPS }, (_, i) => i * 5),
+      timeSec: Float32Array.from({ length: STEPS }, (_, i) => i * 4.4),
+      throttle: new Float32Array(STEPS).fill(1),
+      brake: new Float32Array(STEPS),
+      speed: new Float32Array(STEPS).fill(40),
+      gear: new Float32Array(STEPS).fill(3),
+      absActive: new Float32Array(STEPS),
+    },
+    recordedAt: 0,
+  });
+
+  const recordedHere = async (bridge: ReturnType<typeof makeBridge>) => {
+    await useLapTraceStore
+      .getState()
+      .initialize(bridge, 1, 'Grand Prix', 'testcar', TRACK_LENGTH_M);
+    driveCleanLap(90);
+  };
+
+  beforeEach(() => {
+    clock = 0;
+    useLapTraceStore.getState().reset();
+  });
+
+  it('takes a faster lap another window stored meanwhile', async () => {
+    const bridge = makeBridge(null);
+    await recordedHere(bridge);
+    bridge.getLapTrace.mockResolvedValue(stored(85));
+
+    await useLapTraceStore.getState().reloadBestLapTime(bridge);
+
+    const state = useLapTraceStore.getState();
+    expect(state.bestLapTimeSec).toBe(85);
+    expect(state.referenceLap?.lapTimeSec).toBe(85);
+  });
+
+  it('keeps an imported reference when the stored best wins', async () => {
+    const bridge = makeBridge(null);
+    await recordedHere(bridge);
+    useLapTraceStore.setState({
+      referenceSource: 'garage61',
+      referenceLap: null,
+    });
+    bridge.getLapTrace.mockResolvedValue(stored(85));
+
+    await useLapTraceStore.getState().reloadBestLapTime(bridge);
+
+    const state = useLapTraceStore.getState();
+    expect(state.bestLapTimeSec).toBe(85);
+    expect(state.referenceLap).toBeNull();
+  });
+
+  it('saves the faster lap this window recorded without saving it', async () => {
+    const bridge = makeBridge(null);
+    await recordedHere(bridge);
+    bridge.saveLapTrace.mockClear();
+    bridge.getLapTrace.mockResolvedValue(stored(95));
+
+    await useLapTraceStore.getState().reloadBestLapTime(bridge);
+
+    expect(useLapTraceStore.getState().bestLapTimeSec).toBeCloseTo(90, 5);
+    expect(bridge.saveLapTrace).toHaveBeenCalledExactlyOnceWith(
+      1,
+      'testcar',
+      'best',
+      expect.objectContaining({ lapTimeSec: expect.closeTo(90, 5) })
+    );
+  });
+
+  it('uses the stored time when the faster time here is not a lap it holds', async () => {
+    const bridge = makeBridge(null);
+    await recordedHere(bridge);
+    useLapTraceStore.getState().reset();
+    await useLapTraceStore
+      .getState()
+      .initialize(bridge, 1, 'Grand Prix', 'testcar', TRACK_LENGTH_M);
+    useLapTraceStore.setState({ bestLapTimeSec: 80 });
+    bridge.saveLapTrace.mockClear();
+    bridge.getLapTrace.mockResolvedValue(stored(95));
+
+    await useLapTraceStore.getState().reloadBestLapTime(bridge);
+
+    expect(useLapTraceStore.getState().bestLapTimeSec).toBe(95);
+    expect(bridge.saveLapTrace).not.toHaveBeenCalled();
+  });
+
+  it('promotes nothing until the stored best has been read again', async () => {
+    const bridge = makeBridge(null);
+    await recordedHere(bridge);
+    bridge.getLapTrace.mockResolvedValue(stored(85));
+
+    const reloading = useLapTraceStore.getState().reloadBestLapTime(bridge);
+    expect(useLapTraceStore.getState().bestLapLoaded).toBe(false);
+    await reloading;
+
+    expect(useLapTraceStore.getState().bestLapLoaded).toBe(true);
+  });
+
+  it('keeps a lap finished during the read when it beats the stored best', async () => {
+    const bridge = makeBridge(null);
+    await recordedHere(bridge);
+    bridge.saveLapTrace.mockClear();
+    bridge.getLapTrace.mockResolvedValue(stored(85));
+
+    const reloading = useLapTraceStore.getState().reloadBestLapTime(bridge);
+    driveCleanLap(80);
+    await reloading;
+
+    const state = useLapTraceStore.getState();
+    expect(state.bestLapTimeSec).toBeCloseTo(80, 5);
+    expect(state.referenceLap?.lapTimeSec).toBeCloseTo(80, 5);
+    expect(bridge.saveLapTrace).toHaveBeenCalledExactlyOnceWith(
+      1,
+      'testcar',
+      'best',
+      expect.objectContaining({ lapTimeSec: expect.closeTo(80, 5) })
+    );
+  });
+
+  const deferredRead = (bridge: ReturnType<typeof makeBridge>) => {
+    let resolve: (value: unknown) => void = () => undefined;
+    bridge.getLapTrace.mockReturnValueOnce(
+      new Promise((r) => {
+        resolve = r;
+      })
+    );
+    return (value: unknown) => resolve(value);
+  };
+
+  it('keeps a held lap when a second read starts before the first ends', async () => {
+    const bridge = makeBridge(null);
+    await recordedHere(bridge);
+    bridge.saveLapTrace.mockClear();
+    const finishFirst = deferredRead(bridge);
+    const finishSecond = deferredRead(bridge);
+
+    const first = useLapTraceStore.getState().reloadBestLapTime(bridge);
+    driveCleanLap(80);
+    const second = useLapTraceStore.getState().reloadBestLapTime(bridge);
+    finishFirst(stored(85));
+    await first;
+    finishSecond(stored(85));
+    await second;
+
+    expect(useLapTraceStore.getState().bestLapTimeSec).toBeCloseTo(80, 5);
+    expect(bridge.saveLapTrace).toHaveBeenCalledExactlyOnceWith(
+      1,
+      'testcar',
+      'best',
+      expect.objectContaining({ lapTimeSec: expect.closeTo(80, 5) })
+    );
+  });
+
+  it('writes nothing once the window stops saving laps during the read', async () => {
+    const bridge = makeBridge(null);
+    await recordedHere(bridge);
+    bridge.saveLapTrace.mockClear();
+    const finish = deferredRead(bridge);
+
+    const reloading = useLapTraceStore.getState().reloadBestLapTime(bridge);
+    useLapTraceStore.getState().cancelBestLapReload();
+    finish(stored(95));
+    await reloading;
+
+    const state = useLapTraceStore.getState();
+    expect(bridge.saveLapTrace).not.toHaveBeenCalled();
+    expect(state.bestLapLoaded).toBe(true);
+    expect(state.bestLapTimeSec).toBeCloseTo(90, 5);
+  });
+
+  it('keeps a lap held during a cancelled read in memory only', async () => {
+    const bridge = makeBridge(null);
+    await recordedHere(bridge);
+    bridge.saveLapTrace.mockClear();
+    const finish = deferredRead(bridge);
+
+    const reloading = useLapTraceStore.getState().reloadBestLapTime(bridge);
+    driveCleanLap(80);
+    useLapTraceStore.getState().cancelBestLapReload();
+    finish(stored(95));
+    await reloading;
+
+    expect(useLapTraceStore.getState().bestLapTimeSec).toBeCloseTo(80, 5);
+    expect(bridge.saveLapTrace).not.toHaveBeenCalled();
+  });
+
+  it('keeps a lap promoted on cancel over a slower best read still in flight', async () => {
+    const bridge = makeBridge(null);
+    await recordedHere(bridge);
+    const finishShown = deferredRead(bridge);
+    const finishReload = deferredRead(bridge);
+
+    const showing = useLapTraceStore
+      .getState()
+      .setReferenceFromSource(bridge, 'best');
+    const reloading = useLapTraceStore.getState().reloadBestLapTime(bridge);
+    driveCleanLap(80);
+    useLapTraceStore.getState().cancelBestLapReload();
+    finishShown(stored(85));
+    await showing;
+    finishReload(stored(85));
+    await reloading;
+
+    const state = useLapTraceStore.getState();
+    expect(state.bestLapTimeSec).toBeCloseTo(80, 5);
+    expect(state.referenceLap?.lapTimeSec).toBeCloseTo(80, 5);
+  });
+
+  it('keeps a new best over a slower best read still in flight', async () => {
+    const bridge = makeBridge(null);
+    await recordedHere(bridge);
+    const finishShown = deferredRead(bridge);
+
+    const showing = useLapTraceStore
+      .getState()
+      .setReferenceFromSource(bridge, 'best');
+    driveCleanLap(80);
+    finishShown(stored(85));
+    await showing;
+
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBeCloseTo(
+      80,
+      5
+    );
+  });
+
+  it('still switches to an imported lap requested before a new best', async () => {
+    const bridge = makeBridge(null);
+    await recordedHere(bridge);
+    const finishImport = deferredRead(bridge);
+
+    const switching = useLapTraceStore
+      .getState()
+      .setReferenceFromSource(bridge, 'garage61');
+    driveCleanLap(80);
+    finishImport({
+      ...stored(70),
+      source: { kind: 'garage61', label: 'Garage 61', importedAt: 0 },
+    });
+    await switching;
+
+    const state = useLapTraceStore.getState();
+    expect(state.referenceSource).toBe('garage61');
+    expect(state.referenceLap?.lapTimeSec).toBe(70);
+  });
+
+  it('drops a lap finished during the read when the stored best is faster', async () => {
+    const bridge = makeBridge(null);
+    await recordedHere(bridge);
+    bridge.saveLapTrace.mockClear();
+    bridge.getLapTrace.mockResolvedValue(stored(75));
+
+    const reloading = useLapTraceStore.getState().reloadBestLapTime(bridge);
+    driveCleanLap(80);
+    await reloading;
+
+    expect(useLapTraceStore.getState().bestLapTimeSec).toBe(75);
+    expect(bridge.saveLapTrace).not.toHaveBeenCalled();
+  });
+});

@@ -26,10 +26,14 @@ const withDefaults = (config: unknown) =>
     config
   ) as unknown as DamageWidgetSettings['config'];
 
-export const DamageSettings = () => {
+export const DamageSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   );
   const savedConfig = savedSettings && withDefaults(savedSettings.config);
   const settings: DamageWidgetSettings =
@@ -50,7 +54,7 @@ export const DamageSettings = () => {
       title="Damage"
       description="Top-down chassis schematic with wheels and suspension markers. Damaged areas turn yellow/red and show remaining % when enabled. Engine warnings appear as side icons."
       settings={settings}
-      widgetId={SETTING_ID}
+      widgetId={widgetId}
     >
       {(handleConfigChange) => (
         <SettingProps
@@ -77,7 +81,7 @@ export const DamageSettings = () => {
             </SettingsTabBar>
 
             {activeTab === 'display' && (
-              <SettingsSection title="Display" scaleWidgetId={SETTING_ID}>
+              <SettingsSection title="Display" scaleWidgetId={widgetId}>
                 <SettingProp path="background.opacity" />
                 <SettingProp path="showIntegrity" />
                 <SettingProp path="showStats" />

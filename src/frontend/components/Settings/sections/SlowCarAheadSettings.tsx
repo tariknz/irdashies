@@ -17,11 +17,15 @@ const SettingProp = settingPropFor(SETTING_ID);
 
 const defaultConfig = getWidgetDefaultConfig('slowcarahead');
 
-export const SlowCarAheadSettings = () => {
+export const SlowCarAheadSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
   const { currentDashboard } = useDashboard();
 
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   ) as SlowCarAheadWidgetSettings | undefined;
 
   const settings: SlowCarAheadWidgetSettings = {
@@ -44,7 +48,7 @@ export const SlowCarAheadSettings = () => {
       title="Slow Car Ahead"
       description="Display indicator for slow cars ahead"
       settings={settings as SlowCarAheadWidgetSettings}
-      widgetId={SETTING_ID}
+      widgetId={widgetId}
     >
       {(handleConfigChange) => (
         <SettingProps
@@ -73,7 +77,7 @@ export const SlowCarAheadSettings = () => {
             <div>
               {activeTab === 'options' && (
                 <>
-                  <SettingsSection title="Display" scaleWidgetId={SETTING_ID}>
+                  <SettingsSection title="Display" scaleWidgetId={widgetId}>
                     <SettingProp path="maxDistance" />
                     <SettingProp path="slowSpeedThreshold" />
                     <SettingProp path="stoppedSpeedThreshold" />

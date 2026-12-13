@@ -316,10 +316,14 @@ const DisplaySettingsList = ({
   );
 };
 
-export const RelativeSettings = () => {
+export const RelativeSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   ) as RelativeWidgetSettings | undefined;
   const settings: RelativeWidgetSettings = {
     enabled: savedSettings?.enabled ?? true,
@@ -356,7 +360,7 @@ export const RelativeSettings = () => {
       title="Relative"
       description="Configure the relative timing display settings."
       settings={settings}
-      widgetId="relative"
+      widgetId={widgetId}
     >
       {(handleConfigChange) => {
         const handleDisplayOrderChange = (newOrder: string[]) => {
@@ -419,7 +423,7 @@ export const RelativeSettings = () => {
               <div>
                 {activeTab === 'display' && (
                   <>
-                    <SettingsSection title="Display" scaleWidgetId="relative">
+                    <SettingsSection title="Display" scaleWidgetId={widgetId}>
                       <h4 className="text-md font-medium text-slate-200">
                         Display Order
                       </h4>

@@ -21,10 +21,14 @@ const SettingProp = settingPropFor(SETTING_ID);
 
 const defaultConfig = getWidgetDefaultConfig('tachometer');
 
-export const TachometerSettings = () => {
+export const TachometerSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   ) as TachometerWidgetSettings | undefined;
   const settings: TachometerWidgetSettings = {
     enabled: savedSettings?.enabled ?? false,
@@ -48,7 +52,7 @@ export const TachometerSettings = () => {
       title="Tachometer"
       description="Configure the tachometer."
       settings={settings}
-      widgetId="tachometer"
+      widgetId={widgetId}
     >
       {(handleConfigChange) => {
         const config = settings.config;
@@ -95,7 +99,7 @@ export const TachometerSettings = () => {
 
               {activeTab === 'display' && (
                 <>
-                  <SettingsSection title="Display" scaleWidgetId={SETTING_ID}>
+                  <SettingsSection title="Display" scaleWidgetId={widgetId}>
                     <SettingProp path="background.opacity" />
 
                     <SettingProp path="showRpmText" />

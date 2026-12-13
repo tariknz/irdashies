@@ -17,12 +17,15 @@ interface LapTimesState {
   applySnapshot: (snapshot: LapTimesSnapshot) => void;
 }
 
+let appliedSnapshot: LapTimesSnapshot | null = null;
+
 export const useLapTimesStore = create<LapTimesState>((set) => ({
   lapTimeBuffer: null,
   lapTimes: [],
   sessionNum: null,
   reset: () => {
     logger.info('[LapTimesStore] Resetting lap time history');
+    appliedSnapshot = null;
     set({
       lapTimeBuffer: null,
       lapTimes: [],
@@ -30,6 +33,8 @@ export const useLapTimesStore = create<LapTimesState>((set) => ({
     });
   },
   applySnapshot: (snapshot) => {
+    if (snapshot === appliedSnapshot) return;
+    appliedSnapshot = snapshot;
     set({
       lapTimeBuffer: {
         lapTimeHistory: snapshot.lapTimeHistory.map((history) => [...history]),

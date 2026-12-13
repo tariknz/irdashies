@@ -7,7 +7,6 @@ export default defineWidgetManifest({
   category: 'Car & Controls',
   menuLabel: 'Input',
   enabled: true,
-  allowInstances: true,
   layout: {
     x: 622,
     y: 864,

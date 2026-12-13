@@ -1,14 +1,13 @@
 import { useMemo } from 'react';
-import { useDashboard } from '@irdashies/context';
 import { FlatTrackMapWidgetSettings } from '@irdashies/types';
+import { useWidgetOfType } from '@irdashies/domain/widgetInstance';
 
 export const useFlatTrackMapSettings = ():
-  | FlatTrackMapWidgetSettings['config']
-  | undefined => {
-  const { currentDashboard } = useDashboard();
+  FlatTrackMapWidgetSettings['config'] | undefined => {
+  const widgetInstance = useWidgetOfType('flatmap');
 
   return useMemo(() => {
-    const widget = currentDashboard?.widgets.find((w) => w.id === 'flatmap');
+    const widget = widgetInstance;
     return widget?.config as unknown as FlatTrackMapWidgetSettings['config'];
-  }, [currentDashboard]);
+  }, [widgetInstance]);
 };
