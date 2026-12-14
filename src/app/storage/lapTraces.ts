@@ -443,7 +443,7 @@ const flushAsync = async (): Promise<void> => {
           JSON.stringify(record, replacer)
         );
         written += 1;
-      } else if (unmigrated.has(name)) {
+      } else if (unmigrated.has(name) || tombstones.has(name)) {
         await writeAtomically(filePathOf(name), TOMBSTONE);
         tombstones.add(name);
       } else {
