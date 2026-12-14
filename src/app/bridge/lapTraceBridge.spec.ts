@@ -851,6 +851,17 @@ describe('lapTraceBridge', () => {
       sessionBestLapHolder.clear();
     });
 
+    it('reports a failed read of the saved session best instead of an empty slot', async () => {
+      setupLapTraceBridge(ferrariAtFull);
+      sessionBestLapHolder.clear();
+      mockGetLapTrace.mockRejectedValue(new Error('EACCES'));
+
+      await expect(
+        call('lapTrace:clearSessionBest', ferrariKey)
+      ).rejects.toThrow('EACCES');
+      expect(mockClearLapTrace).not.toHaveBeenCalled();
+    });
+
     it('does not delete a saved session best during an LMU replay', async () => {
       setupLapTraceBridge(ferrariAtFull);
       sessionBestLapHolder.clear();

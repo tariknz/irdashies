@@ -10,7 +10,9 @@ describe('createPreviewStorage', () => {
     const heard: unknown[] = [];
     lapTrace.onClearOptimalLap?.((key) => heard.push(key));
 
-    lapTrace.requestClearOptimalLap?.({ trackId: 7, carPath: 'car' });
+    expect(
+      await lapTrace.requestClearOptimalLap?.({ trackId: 7, carPath: 'car' })
+    ).toBe(true);
 
     expect(await lapTrace.getLapTrace(7, 'car', 'optimal')).toBeNull();
     expect(heard).toEqual([{ trackId: 7, carPath: 'car' }]);

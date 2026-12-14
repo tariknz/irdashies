@@ -73,6 +73,7 @@ const cache = new Map<string, LapTraceRecord | null>();
 const dirty = new Set<string>();
 
 const unmigrated = new Map<string, { key: string; record: LapTraceRecord }>();
+const tombstones = new Set<string>();
 
 /** The folder check and legacy migration, shared by every caller. */
 let ready: Promise<void> | null = null;
@@ -160,11 +161,26 @@ const hasSamples = (value: unknown): boolean => {
   });
 };
 
-const isCurrentRecord = (value: unknown): value is LapTraceRecord =>
+const isCurrentRecord = (value: unknown): value is LapTraceRecord => {
+  if (!value || typeof value !== 'object') return false;
+  const record = value as Partial<LapTraceRecord>;
+  return (
+    record.schemaVersion === LAP_TRACE_SCHEMA_VERSION &&
+    typeof record.lapTimeSec === 'number' &&
+    Number.isFinite(record.lapTimeSec) &&
+    !!record.source &&
+    typeof record.source === 'object' &&
+    typeof record.source.kind === 'string' &&
+    hasSamples(record.samples)
+  );
+};
+
+const TOMBSTONE = JSON.stringify({ deletedLapTrace: true });
+
+const isTombstone = (value: unknown): boolean =>
   !!value &&
   typeof value === 'object' &&
-  (value as LapTraceRecord).schemaVersion === LAP_TRACE_SCHEMA_VERSION &&
-  hasSamples((value as LapTraceRecord).samples);
+  (value as { deletedLapTrace?: unknown }).deletedLapTrace === true;
 
 export class LapTraceReadError extends Error {}
 
@@ -193,7 +209,11 @@ const writeAtomically = async (file: string, data: string): Promise<void> => {
  */
 const readLapFile = async (
   fileName: string
-): Promise<{ record: LapTraceRecord | null; failed: boolean }> => {
+): Promise<{
+  record: LapTraceRecord | null;
+  failed: boolean;
+  deleted?: boolean;
+}> => {
   let text: string;
   try {
     text = await fsp.readFile(filePathOf(fileName), 'utf8');
@@ -205,6 +225,9 @@ const readLapFile = async (
   try {
     const record = JSON.parse(text, reviver) as unknown;
     if (isCurrentRecord(record)) return { record, failed: false };
+    if (isTombstone(record)) {
+      return { record: null, failed: false, deleted: true };
+    }
     logger.info(`[Main] Ignoring lap trace ${fileName} from an older schema`);
   } catch (error) {
     logger.warn(`[Main] Lap trace ${fileName} is not valid JSON:`, error);
@@ -291,6 +314,8 @@ const migrateLegacyFile = async (): Promise<void> => {
     unmigrated.set(fileNameOf(key), { key, record });
   }
 
+  const cleared = new Set<string>();
+  let migrated = 0;
   try {
     for (const [key, record] of current) {
       const name = fileNameOf(key);
@@ -299,12 +324,22 @@ const migrateLegacyFile = async (): Promise<void> => {
       if (existing.failed) {
         throw new Error(`Lap trace ${key} could not be read`);
       }
+      if (existing.deleted) {
+        cleared.add(name);
+        unmigrated.delete(name);
+        tombstones.add(name);
+        legacyDirty = true;
+        continue;
+      }
       const file = filePathOf(name);
       await writeAtomically(file, JSON.stringify(record, replacer));
       await keepAge(file, record);
+      migrated += 1;
     }
     for (const [key] of current) {
-      if (!(await readRecord(fileNameOf(key)))) {
+      const name = fileNameOf(key);
+      if (cleared.has(name)) continue;
+      if (!(await readRecord(name))) {
         throw new Error(`Lap trace ${key} did not read back`);
       }
     }
@@ -313,7 +348,15 @@ const migrateLegacyFile = async (): Promise<void> => {
       '[Main] Lap trace migration did not complete; the old file is kept and the migration runs again on the next start:',
       error
     );
+    if (migrated > 0 || cleared.size > 0) {
+      if (migrated > 0) pruneDirty = true;
+      scheduleWrite();
+    }
     return;
+  }
+  if (migrated > 0 || cleared.size > 0) {
+    if (migrated > 0) pruneDirty = true;
+    scheduleWrite();
   }
 
   try {
@@ -368,7 +411,7 @@ const pruneToCap = async (): Promise<void> => {
     0,
     names.length - MAX_LAP_TRACE_FILES
   )) {
-    if (!unchanged(name, version)) continue;
+    if (tombstones.has(name) || !unchanged(name, version)) continue;
     await fsp.unlink(filePathOf(name));
     if (!unchanged(name, version)) continue;
     cache.delete(name);
@@ -400,10 +443,14 @@ const flushAsync = async (): Promise<void> => {
           JSON.stringify(record, replacer)
         );
         written += 1;
+      } else if (unmigrated.has(name)) {
+        await writeAtomically(filePathOf(name), TOMBSTONE);
+        tombstones.add(name);
       } else {
         await fsp.unlink(filePathOf(name)).catch((error: unknown) => {
           if (!isMissing(error)) throw error;
         });
+        tombstones.delete(name);
       }
       if (unmigrated.delete(name)) legacyDirty = true;
     } catch (error) {
@@ -438,6 +485,7 @@ const flushAsync = async (): Promise<void> => {
       logger.error('[Main] Could not update the old lap trace file:', error);
     }
   }
+  if (!legacyDirty && !legacyUnreadable) await removeTombstones();
   if (failed.length > 0 || legacyFailed || pruneFailed) {
     writeRetries += 1;
     if (writeRetries <= MAX_WRITE_RETRIES) {
@@ -447,6 +495,28 @@ const flushAsync = async (): Promise<void> => {
     writeRetries = 0;
   }
 };
+
+/**
+ * Remove the markers of cleared laps once the old file no longer holds them,
+ * leaving any lap saved again since.
+ */
+async function removeTombstones(): Promise<void> {
+  for (const name of [...tombstones]) {
+    if (dirty.has(name) || unmigrated.has(name)) continue;
+    if (cache.has(name) && cache.get(name) !== null) {
+      tombstones.delete(name);
+      continue;
+    }
+    try {
+      await fsp.unlink(filePathOf(name));
+      tombstones.delete(name);
+    } catch (error) {
+      if (isMissing(error)) tombstones.delete(name);
+      else
+        logger.warn(`[Main] Could not remove lap trace marker ${name}:`, error);
+    }
+  }
+}
 
 function enqueueWrite(task: () => Promise<void>): Promise<void> {
   const previous = writeInFlight ?? Promise.resolve();
@@ -539,17 +609,20 @@ export const getLapTrace = async (
   if (cache.has(name)) return cache.get(name) ?? null;
   const evicted = evictions.get(name) ?? 0;
   const read = await readLapFile(name);
+  if ((evictions.get(name) ?? 0) !== evicted) return cache.get(name) ?? null;
+  // A save or clear that landed while this read was in flight wins.
+  if (cache.has(name)) return cache.get(name) ?? null;
   if (read.failed)
     throw new LapTraceReadError(`Lap trace ${name} could not be read`);
-  const record = read.record ?? unmigrated.get(name)?.record ?? null;
-  if (!record && legacyUnreadable) {
+  const record = read.deleted
+    ? null
+    : (read.record ?? unmigrated.get(name)?.record ?? null);
+  if (!record && !read.deleted && legacyUnreadable) {
     throw new LapTraceReadError(
       `Lap trace ${name} may still be in the old file, which could not be read`
     );
   }
-  if ((evictions.get(name) ?? 0) !== evicted) return cache.get(name) ?? null;
-  // A save or clear that landed while this read was in flight wins.
-  if (!cache.has(name)) cache.set(name, record);
+  cache.set(name, record);
   return cache.get(name) ?? null;
 };
 
@@ -613,6 +686,7 @@ export const __resetLapTracesForTests = (): void => {
   cache.clear();
   dirty.clear();
   unmigrated.clear();
+  tombstones.clear();
   mutations.clear();
   evictions.clear();
   ready = null;

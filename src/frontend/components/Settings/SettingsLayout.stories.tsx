@@ -480,8 +480,9 @@ export const LapTraceOptimalLap: Story = {
       }),
       getGarage61SearchInfo: async () => null,
       getLapTrace: async () => null,
-      requestClearOptimalLap: () => {
+      requestClearOptimalLap: async () => {
         hasOptimal = false;
+        return true;
       },
     } as unknown as LapTraceBridge;
     return () => {

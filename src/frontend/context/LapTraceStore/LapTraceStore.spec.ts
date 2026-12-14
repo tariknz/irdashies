@@ -5,6 +5,19 @@ vi.mock('@irdashies/utils/logger', () => ({
   default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
+const sampleLimit = vi.hoisted(() => ({
+  value: undefined as number | undefined,
+}));
+vi.mock('@irdashies/types', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@irdashies/types')>();
+  return {
+    ...actual,
+    get MAX_LAP_SAMPLES() {
+      return sampleLimit.value ?? actual.MAX_LAP_SAMPLES;
+    },
+  };
+});
+
 import type { LapTraceSampleSnapshot } from '@irdashies/types';
 import { useLapTraceStore } from './LapTraceStore';
 import {
@@ -2153,7 +2166,10 @@ describe('LapTraceStore optimal lap', () => {
   ];
   let time = 1000;
 
-  const feedWith = (bridge: ReturnType<typeof makeBridge>, frame: Frame) =>
+  const feedWith = (
+    bridge: ReturnType<typeof makeBridge> | undefined,
+    frame: Frame
+  ) =>
     useLapTraceStore
       .getState()
       .collectPlayerFrame(
@@ -2165,7 +2181,7 @@ describe('LapTraceStore optimal lap', () => {
 
   /** One lap from the line, each half of it taking its own time. */
   const driveLap = (
-    bridge: ReturnType<typeof makeBridge>,
+    bridge: ReturnType<typeof makeBridge> | undefined,
     firstHalfSec: number,
     secondHalfSec: number
   ) => {
@@ -2180,7 +2196,9 @@ describe('LapTraceStore optimal lap', () => {
   };
 
   /** Over the line and on for a second, long enough to confirm the last half. */
-  const crossAndSettle = (bridge: ReturnType<typeof makeBridge>) => {
+  const crossAndSettle = (
+    bridge: ReturnType<typeof makeBridge> | undefined
+  ) => {
     for (let d = 1; d <= 6; d += 1) {
       feedWith(bridge, { pct: d / 100, time: time + d * 0.2 });
     }
@@ -2511,12 +2529,17 @@ describe('LapTraceStore optimal lap', () => {
       .getState()
       .setReferenceFromSource(bridge as never, 'best');
     await useLapTraceStore.getState().clearOptimalLap(bridge as never);
-    deliver(optimalSaves(bridge)[0][3]);
+    deliver({
+      ...optimalSaves(bridge)[0][3],
+      source: { kind: 'best', label: 'Personal Best', importedAt: 0 },
+      lapTimeSec: 12,
+    });
     await switching;
 
     const state = useLapTraceStore.getState();
     expect(state.referenceSource).toBe('best');
-    expect(state.referenceLap).not.toBeNull();
+    expect(state.referenceLap?.source.kind).toBe('best');
+    expect(state.referenceLap?.lapTimeSec).toBe(12);
   });
 
   it('ignores an optimal re-read that a newer one or a cancel replaced', async () => {
@@ -2601,8 +2624,85 @@ describe('LapTraceStore optimal lap', () => {
     expect(optimalSaves(bridge)[0][3].lapTimeSec).toBeCloseTo(11, 0);
   });
 
+  it('shows a faster stored optimal lap once this window starts saving', async () => {
+    const first = await start();
+    driveLap(first, 8, 8);
+    driveLap(first, 4, 4);
+    crossAndSettle(first);
+    const stored = optimalSaves(first)[0][3];
+    useLapTraceStore.getState().reset();
+    time = 1000;
+
+    const bridge = await start();
+    driveLap(bridge, 8, 8);
+    driveLap(bridge, 5, 5);
+    crossAndSettle(bridge);
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBeCloseTo(
+      10,
+      0
+    );
+    bridge.saveLapTrace.mockClear();
+
+    bridge.getLapTrace.mockResolvedValue(stored);
+    await useLapTraceStore.getState().reloadOptimalLap(bridge as never);
+
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBeCloseTo(
+      8,
+      0
+    );
+    expect(optimalSaves(bridge)).toHaveLength(0);
+  });
+
+  it('saves the optimal lap built here when nothing is stored once this window starts saving', async () => {
+    const bridge = await start();
+    driveLap(bridge, 8, 8);
+    driveLap(bridge, 5, 5);
+    crossAndSettle(bridge);
+    bridge.saveLapTrace.mockClear();
+
+    bridge.getLapTrace.mockResolvedValue(null);
+    await useLapTraceStore.getState().reloadOptimalLap(bridge as never);
+
+    expect(optimalSaves(bridge)).toHaveLength(1);
+    expect(optimalSaves(bridge)[0][3].lapTimeSec).toBeCloseTo(10, 0);
+  });
+
+  it('shows but does not save an optimal lap over the sample limit', async () => {
+    const bridge = await start();
+    driveLap(bridge, 8, 8);
+    driveLap(bridge, 5, 5);
+    sampleLimit.value = 10;
+    try {
+      crossAndSettle(bridge);
+    } finally {
+      sampleLimit.value = undefined;
+    }
+
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBeCloseTo(
+      10,
+      0
+    );
+    expect(optimalSaves(bridge)).toHaveLength(0);
+  });
+
+  it('shows the best lap recorded here when a view switches back from the optimal lap', async () => {
+    clock = 0;
+    await useLapTraceStore
+      .getState()
+      .initialize(undefined, 1, 'Grand Prix', 'testcar', TRACK_LENGTH_M);
+    driveCleanLap(90);
+    await useLapTraceStore
+      .getState()
+      .setReferenceFromSource(undefined, 'optimal');
+
+    await useLapTraceStore.getState().setReferenceFromSource(undefined, 'best');
+
+    const state = useLapTraceStore.getState();
+    expect(state.referenceSource).toBe('best');
+    expect(state.referenceLap?.lapTimeSec).toBe(90);
+  });
+
   it('builds the optimal lap in a view with no stored laps', () => {
-    const bridge = makeBridge();
     useLapTraceStore
       .getState()
       .initialize(undefined, 1, 'Grand Prix', 'testcar', TRACK_LENGTH_M);
@@ -2612,9 +2712,9 @@ describe('LapTraceStore optimal lap', () => {
       .setReferenceFromSource(undefined, 'optimal');
     expect(useLapTraceStore.getState().referenceLap).toBeNull();
 
-    driveLap(bridge, 8, 8);
-    driveLap(bridge, 5, 5);
-    crossAndSettle(bridge);
+    driveLap(undefined, 8, 8);
+    driveLap(undefined, 5, 5);
+    crossAndSettle(undefined);
 
     expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBeCloseTo(
       10,

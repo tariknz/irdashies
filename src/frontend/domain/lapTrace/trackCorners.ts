@@ -20,7 +20,7 @@ export const keptCornerSections = (
     corners.some(
       (other) =>
         other !== wrap &&
-        (other.start_pct > wrap.start_pct || other.start_pct < wrap.end_pct)
+        (other.start_pct >= wrap.start_pct || other.start_pct < wrap.end_pct)
     );
   const sorted = corners
     .filter((s) => !wrapsAround(s))

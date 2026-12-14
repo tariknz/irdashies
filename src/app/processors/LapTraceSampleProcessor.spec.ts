@@ -90,6 +90,21 @@ describe('LapTraceSampleProcessor', () => {
     expect(processor.snapshot().trackLimitsPoints).toBe(1.5);
   });
 
+  it('reads a missing LMU track-limits entry as no reading, not as zero', () => {
+    const processor = new LapTraceSampleProcessor();
+    processor.onFrame({
+      ...driving({ PlayerCarIdx: 5 }),
+      LmuCarIdxTrackLimitsPoints: { value: [5, 6, 1.5, 9] },
+    } as unknown as Telemetry);
+    expect(processor.snapshot().trackLimitsPoints).toBe(-1);
+  });
+
+  it('reads track-limits points as zero where the sim has no such channel', () => {
+    const processor = new LapTraceSampleProcessor();
+    processor.onFrame(driving({ PlayerCarIdx: 2 }));
+    expect(processor.snapshot().trackLimitsPoints).toBe(0);
+  });
+
   it("carries LMU's lap-void flag, which iRacing never publishes", () => {
     const processor = new LapTraceSampleProcessor();
     processor.onFrame(driving({ LmuLapInvalidated: true }));

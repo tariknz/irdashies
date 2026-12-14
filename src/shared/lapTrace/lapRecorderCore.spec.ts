@@ -149,6 +149,14 @@ describe('recordLapFrame problem tracking', () => {
     expect(lap.lastProblemTime).toBe(times[20]);
   });
 
+  it('notes the void flag coming on in a frame with no lap position', () => {
+    const { lap, times } = drive(50, (frame, i) => {
+      frame.simLapInvalidated = i === 20;
+      if (i === 20) frame.lapDistPct = -1;
+    });
+    expect(lap.lastProblemTime).toBe(times[20]);
+  });
+
   it('notes the frame the void flag comes on', () => {
     const { lap, times } = drive(50, (frame, i) => {
       frame.simLapInvalidated = i >= 12;

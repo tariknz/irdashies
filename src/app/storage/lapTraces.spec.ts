@@ -390,10 +390,63 @@ describe('lapTraces storage', () => {
 
   it('ignores a lap file from another schema version', async () => {
     disk.files.set(fileOf(2, 'car1', 'best'), {
-      data: JSON.stringify({ ...makeRecord({ trackId: 2 }), schemaVersion: 1 }),
+      data: legacyText({ ...makeRecord({ trackId: 2 }), schemaVersion: 1 }),
       mtimeMs: 1,
     });
     expect(await getLapTrace(2, 'car1', 'best')).toBeNull();
+  });
+
+  it('ignores a lap file without its lap time or source', async () => {
+    const noTime: Record<string, unknown> = { ...makeRecord({ trackId: 3 }) };
+    delete noTime.lapTimeSec;
+    const noSource: Record<string, unknown> = { ...makeRecord({ trackId: 4 }) };
+    delete noSource.source;
+    disk.files.set(fileOf(3, 'car1', 'best'), {
+      data: legacyText(noTime),
+      mtimeMs: 1,
+    });
+    disk.files.set(fileOf(4, 'car1', 'best'), {
+      data: legacyText(noSource),
+      mtimeMs: 1,
+    });
+
+    expect(await getLapTrace(3, 'car1', 'best')).toBeNull();
+    expect(await getLapTrace(4, 'car1', 'best')).toBeNull();
+  });
+
+  it('keeps a lap file whose lap time is not known', async () => {
+    disk.files.set(fileOf(5, 'car1', 'best'), {
+      data: legacyText({ ...makeRecord({ trackId: 5, lapTimeSec: -1 }) }),
+      mtimeMs: 1,
+    });
+
+    expect((await getLapTrace(5, 'car1', 'best'))?.lapTimeSec).toBe(-1);
+  });
+
+  it('returns a lap saved while its read failed', async () => {
+    const read = fs.readFile.getMockImplementation();
+    let failRead: (error: Error) => void = () => undefined;
+    fs.readFile.mockImplementation(async (file: string) => {
+      if (file === fileOf(6, 'car1', 'best')) {
+        return new Promise((_resolve, reject) => {
+          failRead = reject;
+        });
+      }
+      return read?.(file);
+    });
+
+    const reading = getLapTrace(6, 'car1', 'best');
+    await vi.waitFor(() =>
+      expect(fs.readFile).toHaveBeenCalledWith(
+        fileOf(6, 'car1', 'best'),
+        'utf8'
+      )
+    );
+    await saveLapTrace(6, 'car1', 'best', makeRecord({ trackId: 6 }));
+    failRead(Object.assign(new Error('EACCES'), { code: 'EACCES' }));
+
+    expect((await reading)?.trackId).toBe(6);
+    fs.readFile.mockImplementation(read ?? (async () => ''));
   });
 
   it('removes the least recently written laps past the cap', async () => {
@@ -773,6 +826,63 @@ describe('lapTraces migration from the single file', () => {
     __resetLapTracesForTests();
     expect(await getLapTrace(0, 'car1', 'best')).toBeNull();
     expect((await getLapTrace(2000, 'car1', 'best'))?.lapTimeSec).toBe(95);
+
+    await __awaitPendingLapTraceWrite();
+    expect(lapFiles()).toHaveLength(40);
+  });
+
+  it('does not bring back a cleared lap while the old file cannot be rewritten', async () => {
+    disk.files.set(LEGACY, {
+      data: legacyText({
+        '1:car1:best': makeRecord({ lapTimeSec: 90 }),
+        '2:car1:best': makeRecord({ trackId: 2, lapTimeSec: 95 }),
+      }),
+      mtimeMs: 1,
+    });
+    const write = fs.writeFile.getMockImplementation();
+    let writes = 0;
+    fs.writeFile.mockImplementation(async (file: string, data: string) => {
+      writes += 1;
+      if (writes === 2 || file === `${LEGACY}.tmp`) {
+        throw new Error('ENOSPC');
+      }
+      return write?.(file, data);
+    });
+
+    await getLapTrace(1, 'car1', 'best');
+    await clearLapTrace(1, 'car1', 'best');
+    await __awaitPendingLapTraceWrite();
+    await flushLapTracesOnShutdown();
+    fs.writeFile.mockImplementation(write ?? (async () => undefined));
+    __resetLapTracesForTests();
+
+    expect(await getLapTrace(1, 'car1', 'best')).toBeNull();
+    expect((await getLapTrace(2, 'car1', 'best'))?.lapTimeSec).toBe(95);
+  });
+
+  it('removes the cleared marker once the old file no longer holds the lap', async () => {
+    disk.files.set(LEGACY, {
+      data: legacyText({
+        '1:car1:best': makeRecord({ lapTimeSec: 90 }),
+        '2:car1:best': makeRecord({ trackId: 2, lapTimeSec: 95 }),
+      }),
+      mtimeMs: 1,
+    });
+    const write = fs.writeFile.getMockImplementation();
+    let writes = 0;
+    fs.writeFile.mockImplementation(async (file: string, data: string) => {
+      writes += 1;
+      if (writes === 2) throw new Error('ENOSPC');
+      return write?.(file, data);
+    });
+
+    await getLapTrace(1, 'car1', 'best');
+    await clearLapTrace(1, 'car1', 'best');
+    await __awaitPendingLapTraceWrite();
+    fs.writeFile.mockImplementation(write ?? (async () => undefined));
+
+    expect(disk.files.has(fileOf(1, 'car1', 'best'))).toBe(false);
+    expect(await getLapTrace(1, 'car1', 'best')).toBeNull();
   });
 
   it('does not report an empty slot while the old file cannot be read', async () => {

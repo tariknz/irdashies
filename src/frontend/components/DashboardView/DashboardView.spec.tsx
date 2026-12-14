@@ -1,6 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SIM_WIDGET_SUPPORT } from '@irdashies/types';
 import type { DashboardLayout } from '@irdashies/types';
 import { DashboardView } from './DashboardView';
 
@@ -40,19 +39,18 @@ afterEach(() => {
 
 const hidden = vi.hoisted(() => ({ ids: new Set<string>() }));
 
-vi.mock('@irdashies/context', () => ({
+vi.mock('../../context/DashboardContext/DashboardContext', () => ({
   useDashboard: () => ({
     currentDashboard: loadedDashboard,
     currentProfile: { id: profileId },
     dashboardProfileId: profileId,
     onDashboardUpdated: updateDashboard,
   }),
+  useDashboardBridge: () => undefined,
+}));
+
+vi.mock('../../context/shared/useHiddenWidgetIds', () => ({
   useHiddenWidgetIds: () => hidden.ids,
-  // No simulator detected, so no widget is dropped as unsupported.
-  useActiveSimulator: () => null,
-  useSimWidgetSupport: () => DEFAULT_SIM_WIDGET_SUPPORT,
-  isGantryOnly: (widget: { placement?: string }) =>
-    widget.placement === 'gantry',
 }));
 
 vi.mock('../../WidgetIndex', () => ({
@@ -61,6 +59,7 @@ vi.mock('../../WidgetIndex', () => ({
       carsystems: () => <div>car systems widget</div>,
       standings: () => <div>standings widget</div>,
       weather: () => <div>weather widget</div>,
+      gantry: () => <div>gantry window</div>,
     })[id],
 }));
 
@@ -76,6 +75,24 @@ describe('DashboardView solo widget mode', () => {
 
     expect(screen.getByText('car systems widget')).toBeInTheDocument();
     expect(screen.getByText('standings widget')).toBeInTheDocument();
+  });
+
+  it('keeps the Gantry out of the layout without shifting other overlays', () => {
+    loadedDashboard = {
+      widgets: [
+        { ...dashboard.widgets[0], id: 'gantry' },
+        ...dashboard.widgets,
+      ],
+    };
+    const { rerender } = render(<DashboardView />);
+
+    expect(screen.queryByText('gantry window')).not.toBeInTheDocument();
+    expect(
+      screen.getByText('car systems widget').closest('[data-widget-id]')
+    ).toHaveStyle({ left: '20px', top: '20px' });
+
+    rerender(<DashboardView soloWidgetId="gantry" />);
+    expect(screen.getByText('gantry window')).toBeInTheDocument();
   });
 
   it('draws only the named widget', () => {
