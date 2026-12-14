@@ -207,7 +207,8 @@ export const FuelCalculatorConsumptionGrid: React.FC<
   const veLaps = displayData?.lapsWithEnergy;
   const veToAdd = displayData?.energyToAdd ?? 0;
   const veBudget = displayData?.maxVirtualEnergy ?? 100;
-  const currentRatio = displayData?.currentFuelRatio;
+  const currentRatio =
+    liveFuelData?.currentFuelRatio ?? displayData?.currentFuelRatio;
   const recommendedRatio = displayData?.recommendedFuelRatio;
   const ratioMatches =
     currentRatio !== undefined &&
@@ -575,7 +576,13 @@ export const FuelCalculatorConsumptionGrid: React.FC<
                     refuel: displayData.fuelToAdd,
                     fitsInTank:
                       tankCapacity <= 0 ||
-                      displayData.fuelLevel + displayData.fuelToAdd <=
+                      Math.max(
+                        0,
+                        displayData.fuelLevel -
+                          Math.max(0, frozenPitWindowOpen - currentLap) *
+                            currentUsage
+                      ) +
+                        displayData.fuelToAdd <=
                         tankCapacity,
                   }
                 : avgData
