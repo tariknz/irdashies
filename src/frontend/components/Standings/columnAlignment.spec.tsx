@@ -6,6 +6,7 @@ import { DriverInfoRow } from './components/DriverInfoRow/DriverInfoRow';
 
 vi.mock('@irdashies/context', () => ({
   useDashboard: () => ({ currentDashboard: undefined }),
+  useActiveSimulator: () => null,
 }));
 
 /**

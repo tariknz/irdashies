@@ -13,6 +13,7 @@ import { DriverInfoRow } from './DriverInfoRow';
 
 vi.mock('@irdashies/context', () => ({
   useDashboard: () => ({ currentDashboard: undefined }),
+  useActiveSimulator: () => null,
 }));
 
 const baseProps = {
