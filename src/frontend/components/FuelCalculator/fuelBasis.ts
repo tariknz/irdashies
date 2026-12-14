@@ -276,7 +276,8 @@ export const applyFuelSettings = (
     maxVirtualEnergy:
       maxVirtualEnergy ?? (virtualEnergyPct !== undefined ? 100 : undefined),
     isEnergyLimited:
-      maxVirtualEnergy !== undefined || virtualEnergyPct !== undefined,
+      maxVirtualEnergy !== undefined ||
+      (virtualEnergyPct !== undefined && virtualEnergyPct > 0),
     currentFuelRatio: fuelRatio && fuelRatio > 0 ? fuelRatio : undefined,
   };
 
@@ -597,10 +598,19 @@ export const applyFuelSettings = (
   const energyNeeded = useEnergyBudget
     ? (lapsRemainingRefuel + marginLaps) * avgVirtualEnergyPerLap
     : 0;
+  const plannedEnergyStopLaps = useEnergyBudget
+    ? Math.max(1, Math.floor(Math.min(lapsWithFuel, lapsWithEnergy ?? 0) * 0.8))
+    : 0;
+  const energyAtPlannedStop = useEnergyBudget
+    ? Math.max(
+        0,
+        energyBudgetPct - plannedEnergyStopLaps * avgVirtualEnergyPerLap
+      )
+    : 0;
   const energyToAdd = useEnergyBudget
     ? Math.min(
         Math.max(0, energyNeeded - energyBudgetPct),
-        maxVirtualEnergy ?? 100
+        Math.max(0, (maxVirtualEnergy ?? 100) - energyAtPlannedStop)
       )
     : undefined;
 
@@ -734,8 +744,12 @@ export const applyFuelSettings = (
         : fuelTankCapacity;
     lapsPerStint = ratioLimitedLoad / trendAdjustedConsumption;
     if (useEnergyBudget) {
+      const postStopFuel = Math.min(
+        fuelTankCapacity,
+        fuelLevel + (energyToAdd ?? maxVirtualEnergy ?? 100) * (ratio ?? 0)
+      );
       lapsPerStint = Math.min(
-        lapsPerStint,
+        postStopFuel / trendAdjustedConsumption,
         (maxVirtualEnergy ?? 100) / avgVirtualEnergyPerLap
       );
     }
@@ -761,6 +775,7 @@ export const applyFuelSettings = (
         );
         const combinedStintLaps = lapsPerStint ?? 0;
         stopsRemaining = Math.max(
+          stopsRemaining,
           energyStops,
           Math.ceil(
             Math.max(0, lapsRemaining - (lapsWithBudget ?? 0)) /

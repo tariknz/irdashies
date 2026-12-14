@@ -73,7 +73,7 @@ export const FuelCalculatorConsumptionGrid: React.FC<
   const last = displayData?.lastLapUsage || 0;
   const min = displayData?.minLapUsage || 0;
   const qual = displayData?.maxQualify || 0;
-  const currentUsage = predictiveUsage ?? displayData?.projectedLapUsage ?? 0;
+  const currentUsage = displayData?.projectedLapUsage ?? predictiveUsage ?? 0;
   const tankCapacity = fuelData?.fuelTankCapacity ?? 0;
   const frozenPitWindowOpen = displayData?.pitWindowOpen ?? currentLap;
 
