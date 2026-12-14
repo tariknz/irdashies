@@ -81,7 +81,7 @@ describe('FuelProjectionProcessor', () => {
 
     expect(processor.snapshot()).toMatchObject({
       virtualEnergyPct: 80,
-      maxVirtualEnergy: undefined,
+      maxVirtualEnergy: 100,
       fuelRatio: 0.85,
     });
 
