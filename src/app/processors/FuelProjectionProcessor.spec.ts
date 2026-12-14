@@ -81,8 +81,6 @@ describe('FuelProjectionProcessor', () => {
 
     expect(processor.snapshot()).toMatchObject({
       virtualEnergyPct: 80,
-      // maxVirtualEnergy is a raw REST-API energy quantity, not a percentage,
-      // so the snapshot no longer carries it; display uses the 100 default.
       maxVirtualEnergy: undefined,
       fuelRatio: 0.85,
     });
