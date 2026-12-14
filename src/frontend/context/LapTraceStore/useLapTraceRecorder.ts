@@ -57,13 +57,15 @@ export const useLapTraceRecorder = (
   // only with the track, so this re-runs once per track, not per frame.
   const { sections } = useLovelyTrackData();
   const trackLengthM = useLapTraceStore((state) => state.trackLengthM);
+  const trackId = useLapTraceStore((state) => state.trackId);
+  const trackConfigName = useLapTraceStore((state) => state.trackConfigName);
   const segments = useMemo(
     () => segmentSpans(keptCornerSections(sections), trackLengthM),
     [sections, trackLengthM]
   );
   useEffect(() => {
     useLapTraceStore.getState().setOptimalSegments(segments);
-  }, [segments]);
+  }, [segments, trackId, trackConfigName]);
   sourceRef.current = referenceSource;
   const persistRef = useRef(persist);
   persistRef.current = persist;

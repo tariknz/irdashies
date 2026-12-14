@@ -12,7 +12,7 @@ import type {
   SessionBestLapSnapshot,
   LapTraceView,
 } from '@irdashies/types';
-import { LAP_TRACE_SCHEMA_VERSION } from '@irdashies/types';
+import { LAP_TRACE_SCHEMA_VERSION, MAX_LAP_SAMPLES } from '@irdashies/types';
 import logger from '@irdashies/utils/logger';
 import {
   SampleBuffer,
@@ -412,6 +412,24 @@ function optimalRecord(state: LapTraceState): LapTraceRecord | null {
   };
 }
 
+function saveOptimalRecord(
+  bridge: LapTraceBridge | undefined,
+  record: LapTraceRecord
+): void {
+  if (!bridge) return;
+  if (record.samples.length > MAX_LAP_SAMPLES) {
+    logger.warn(
+      `[LapTrace] Optimal lap not saved: ${record.samples.length} samples is over the ${MAX_LAP_SAMPLES} limit`
+    );
+    return;
+  }
+  bridge
+    .saveLapTrace(record.trackId, record.carPath, 'optimal', record)
+    .catch((e: Error) =>
+      logger.error('[LapTrace] Failed to save optimal lap', e)
+    );
+}
+
 const recorderOptions: LapRecorderOptions<LapTraceRecord, ActiveLap> = {
   carryOverM: GHOST_CARRYOVER_M,
   capture: (lap) => snapshotActiveLap(lap, useLapTraceStore.getState(), -1),
@@ -775,11 +793,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
         if (get().referenceSource === 'optimal') {
           set({ referenceLap: hydrateLapTrace(record), referenceError: null });
         }
-        bridge
-          ?.saveLapTrace(record.trackId, record.carPath, 'optimal', record)
-          .catch((e: Error) =>
-            logger.error('[LapTrace] Failed to save optimal lap', e)
-          );
+        saveOptimalRecord(bridge, record);
         logger.info(
           `[LapTrace] Optimal lap improved (${record.lapTimeSec.toFixed(3)}s)`
         );
@@ -927,8 +941,15 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
         });
       } else if (get().referenceSource !== 'best') {
         referenceGeneration++;
+        const { trackId, carPath } = get();
+        const recorded =
+          promotedBest &&
+          promotedBest.trackId === trackId &&
+          promotedBest.carPath === carPath
+            ? promotedBest
+            : null;
         set({
-          referenceLap: null,
+          referenceLap: recorded ? hydrateLapTrace(recorded) : null,
           referenceError: null,
           referenceSource: kind,
         });
@@ -1060,7 +1081,15 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       if (optimalRead !== optimalGeneration) return;
       if (optimalReload !== optimalReloadGeneration) return;
       const adapted = stored ? adaptStoredRecord(stored, get()) : null;
-      optimal.seed(adapted && adapted.lapTimeSec > 0 ? adapted : null);
+      const storedLap = adapted && adapted.lapTimeSec > 0 ? adapted : null;
+      optimal.seed(storedLap);
+      const record = optimalRecord(get());
+      if (!record) return;
+      optimalReferenceGeneration++;
+      if (get().referenceSource === 'optimal') {
+        set({ referenceLap: hydrateLapTrace(record), referenceError: null });
+      }
+      if (!storedLap) saveOptimalRecord(bridge, record);
     } catch (e) {
       if (generation !== sessionGeneration) return;
       logger.warn('[LapTrace] Failed to reload stored optimal lap', e);

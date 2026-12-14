@@ -284,6 +284,29 @@ describe('useLapTraceRecorder', () => {
     }
   });
 
+  it('cuts the optimal lap again when the layout changes on the same track', async () => {
+    const original = useLapTraceStore.getState().setOptimalSegments;
+    const setOptimalSegments = vi.fn();
+    useLapTraceStore.setState({ setOptimalSegments });
+    try {
+      renderHook(() => useLapTraceRecorder('optimal'));
+      act(() => setSession({ TrackName: 'lagunaseca' }));
+      await settle();
+      const before = setOptimalSegments.mock.calls.length;
+
+      act(() =>
+        setSession({ TrackName: 'lagunaseca', TrackConfigName: 'Short' })
+      );
+      await settle();
+
+      expect(setOptimalSegments.mock.calls.length).toBeGreaterThan(before);
+      const spans = setOptimalSegments.mock.lastCall?.[0] as unknown[];
+      expect(spans.length).toBeGreaterThan(1);
+    } finally {
+      useLapTraceStore.setState({ setOptimalSegments: original });
+    }
+  });
+
   it('initializes from a session that is already loaded', () => {
     // Alt+H unmounts the recorder and remounts it later against a session
     // store that never changed in between. Without seeding, `subscribe` would

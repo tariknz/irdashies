@@ -68,17 +68,22 @@ describe('segmentSpans', () => {
     const spans = segmentSpans(
       [
         { start_pct: 0.1, end_pct: 0.2 },
-        { start_pct: 0.205, end_pct: 0.3 },
-        { start_pct: 0.31, end_pct: 0.4 },
-        { start_pct: 0.998, end_pct: 0.999 },
+        { start_pct: 0.21, end_pct: 0.22 },
+        { start_pct: 0.225, end_pct: 0.4 },
+        { start_pct: 0.6, end_pct: 0.99 },
+        { start_pct: 0.995, end_pct: 0.05 },
       ],
       TRACK_M
+    );
+    const ends = spans.map((s) => s.endM);
+    expect(ends).toHaveLength(4);
+    [75, 205, 500, TRACK_M].forEach((end, i) =>
+      expect(ends[i]).toBeCloseTo(end, 6)
     );
     for (const span of spans) {
       expect(span.endM - span.startM).toBeGreaterThanOrEqual(MIN_SEGMENT_M);
     }
     expect(spans[0].startM).toBe(0);
-    expect(spans[spans.length - 1].endM).toBe(TRACK_M);
   });
 
   it('has no segments without corners or a track length', () => {

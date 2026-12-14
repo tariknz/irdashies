@@ -369,7 +369,7 @@ export function recordLapFrame<T, L extends RecorderLap>(
   } = frame;
   if (sessionTime < 0) return;
   if (lapDistPct < 0) {
-    noteProblems(lap, frame, false);
+    noteProblems(lap, frame, simLapInvalidated && !lap.prevSimLapInvalidated);
     return;
   }
 

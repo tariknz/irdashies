@@ -260,12 +260,7 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
       return sessionBestLapHolder.reset();
     }
     if (isSessionBestReadOnly()) return false;
-    let stored: unknown = null;
-    try {
-      stored = await getLapTrace(key.trackId, key.carRef, 'session');
-    } catch (e) {
-      logger.warn('[Main] Failed to read session best before clearing', e);
-    }
+    const stored = await getLapTrace(key.trackId, key.carRef, 'session');
     if (!stored) return false;
     await clearLapTrace(key.trackId, key.carRef, 'session');
     return true;
