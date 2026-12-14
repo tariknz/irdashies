@@ -44,6 +44,17 @@ export interface FuelBasis {
   projectedLapUsage: number;
   isLapDistPctReset: boolean;
   currentLapUsage: number;
+  /**
+   * Virtual energy remaining, percent of budget. Only LMU cars whose
+   * shared-memory block exports it; a fuel-limited car reports 0.
+   */
+  virtualEnergyPct?: number;
+  /** The budget virtualEnergyPct counts down from (percent, usually 100). */
+  maxVirtualEnergy?: number;
+  /** Setup fuel ratio in litres per percent of virtual energy (LMU garage). */
+  fuelRatio?: number;
+  /** Virtual energy used on the most recent completed lap, percent. */
+  lastLapVirtualEnergyUsage?: number;
   /** Unset until the inputs are complete and there is a valid lap. */
   laps?: FuelLapStatistics;
 }

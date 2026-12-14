@@ -22,6 +22,12 @@ export interface FuelEngineFrame {
   sessionFlags: number;
   sessionNum?: number;
   sessionTime: number;
+  /**
+   * Virtual energy remaining, percent of budget. LMU energy-limited cars
+   * only; undefined on every other sim and on fuel-limited LMU cars is 0,
+   * which disables the tracking below the same way an absent value does.
+   */
+  virtualEnergy?: number;
 }
 
 export interface FuelEngineHistory {
@@ -45,6 +51,8 @@ export interface FuelEngineState {
   lastLapDistPct: number;
   lastSessionFlags: number;
   wasOnPitRoad: boolean;
+  lapStartVirtualEnergy: number;
+  accumulatedEnergyRefill: number;
 }
 
 export interface FuelProjectionInput {
@@ -67,6 +75,8 @@ const defaultState = (): FuelEngineState => ({
   lastLapDistPct: 0,
   lastSessionFlags: 0,
   wasOnPitRoad: false,
+  lapStartVirtualEnergy: 0,
+  accumulatedEnergyRefill: 0,
 });
 
 const createState = (
@@ -85,6 +95,10 @@ const createState = (
     lastSessionFlags:
       initialState.lastSessionFlags ?? defaults.lastSessionFlags,
     wasOnPitRoad: initialState.wasOnPitRoad ?? defaults.wasOnPitRoad,
+    lapStartVirtualEnergy:
+      initialState.lapStartVirtualEnergy ?? defaults.lapStartVirtualEnergy,
+    accumulatedEnergyRefill:
+      initialState.accumulatedEnergyRefill ?? defaults.accumulatedEnergyRefill,
   };
 };
 
@@ -98,6 +112,8 @@ export class FuelProjectionEngine {
   private state: FuelEngineState;
   private previousFuelLevel?: number;
   private lastRefuelTime?: number;
+  private previousVirtualEnergy?: number;
+  private lastEnergyRefillTime?: number;
   private lastSessionTime?: number;
   private wasTowedDuringLap = false;
   private wasOnPitRoadDuringLap = false;
@@ -123,6 +139,8 @@ export class FuelProjectionEngine {
     this.state = createState(initialState);
     this.previousFuelLevel = undefined;
     this.lastRefuelTime = undefined;
+    this.previousVirtualEnergy = undefined;
+    this.lastEnergyRefillTime = undefined;
     this.lastSessionTime = undefined;
     this.wasTowedDuringLap = false;
     this.wasOnPitRoadDuringLap = false;
@@ -170,6 +188,19 @@ export class FuelProjectionEngine {
       }
     }
     this.previousFuelLevel = frame.fuelLevel;
+
+    if (
+      this.previousVirtualEnergy !== undefined &&
+      frame.virtualEnergy !== undefined
+    ) {
+      const energyDelta = frame.virtualEnergy - this.previousVirtualEnergy;
+      const timeDelta = frame.sessionTime - (this.lastEnergyRefillTime ?? 0);
+      if (energyDelta > 0.5 && timeDelta > 5) {
+        this.state.accumulatedEnergyRefill += energyDelta;
+        this.lastEnergyRefillTime = frame.sessionTime;
+      }
+    }
+    this.previousVirtualEnergy = frame.virtualEnergy;
 
     if (this.skipNextLapSample && this.lastSessionTime === undefined) {
       this.startLap(frame);
@@ -228,6 +259,13 @@ export class FuelProjectionEngine {
         lapTime,
         history.getRecentLaps(10)
       );
+      const virtualEnergyUsed =
+        frame.virtualEnergy !== undefined &&
+        this.state.lapStartVirtualEnergy > 0
+          ? this.state.lapStartVirtualEnergy +
+            this.state.accumulatedEnergyRefill -
+            frame.virtualEnergy
+          : undefined;
       const lap: FuelLapData = {
         lapNumber: completedLap,
         fuelUsed,
@@ -239,6 +277,9 @@ export class FuelProjectionEngine {
         wasTowed,
         timestamp: this.clock.now(),
         sessionNum: frame.sessionNum,
+        ...(virtualEnergyUsed !== undefined && virtualEnergyUsed > 0
+          ? { virtualEnergyUsed }
+          : {}),
       };
       commands.push({ type: 'lapCompleted', lap });
       if (settings.persistLaps) commands.push({ type: 'saveLap', lap });
@@ -328,6 +369,8 @@ export class FuelProjectionEngine {
     this.state.lastLap = lap;
     this.state.wasOnPitRoad = frame.onPitRoad;
     this.state.accumulatedRefuel = 0;
+    this.state.lapStartVirtualEnergy = frame.virtualEnergy ?? 0;
+    this.state.accumulatedEnergyRefill = 0;
     this.logger.debug(`Fuel lap ${lap} started`);
   }
 
