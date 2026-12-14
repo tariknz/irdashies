@@ -381,7 +381,7 @@ export const applyFuelSettings = (
 
   // The ratio at which fuel and virtual energy run out on the same lap
   const recommendedFuelRatio = useEnergyBudget
-    ? trendAdjustedConsumption / avgVirtualEnergyPerLap
+    ? avgFuelPerLapForConsumption / avgVirtualEnergyPerLap
     : undefined;
 
   // Calculate remaining distance in current lap
@@ -692,7 +692,10 @@ export const applyFuelSettings = (
     ? Math.min(redLapsThreshold, 1)
     : redLapsThreshold;
 
-  if (lapsLeftOnBasis < effectiveRedLaps && lapsLeftOnBasis > 0) {
+  if (
+    lapsLeftOnBasis < effectiveRedLaps &&
+    (lapsLeftOnBasis > 0 || useEnergyBudget)
+  ) {
     fuelStatus = 'danger';
   } else if (
     isQualifyingOrPractice &&
@@ -866,6 +869,8 @@ export const finishedRace = (
   lapsRemaining: 0,
   fuelToFinish: 0,
   fuelToAdd: 0,
+  energyToFinish: 0,
+  energyToAdd: 0,
   canFinish: true,
   fuelStatus: 'safe',
   stopsRemaining: 0,

@@ -567,10 +567,29 @@ export const FuelCalculatorConsumptionGrid: React.FC<
             ADD
           </span>
           <strong
-            className={getFuelToAddClass(avgData)}
+            className={getFuelToAddClass(
+              displayData?.isEnergyLimited &&
+                displayData.fuelToAdd !== undefined
+                ? {
+                    ...avgData,
+                    refuel: displayData.fuelToAdd,
+                    fitsInTank:
+                      tankCapacity <= 0 ||
+                      displayData.fuelLevel + displayData.fuelToAdd <=
+                        tankCapacity,
+                  }
+                : avgData
+            )}
             style={{ fontSize: valueFontSize }}
           >
-            {hasStrategy ? `+${fmtFuel(avgData.refuel)} ${fuelUnits}` : '--'}
+            {hasStrategy
+              ? `+${fmtFuel(
+                  displayData?.isEnergyLimited &&
+                    displayData.fuelToAdd !== undefined
+                    ? displayData.fuelToAdd
+                    : avgData.refuel
+                )} ${fuelUnits}`
+              : '--'}
           </strong>
         </div>
       </div>
