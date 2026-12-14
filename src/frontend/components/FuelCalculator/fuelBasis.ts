@@ -358,6 +358,7 @@ export const applyFuelSettings = (
     (l) => typeof l.virtualEnergyUsed === 'number' && l.virtualEnergyUsed > 0
   );
   const isEnergyLimited =
+    maxVirtualEnergy !== undefined ||
     (virtualEnergyPct !== undefined && virtualEnergyPct > 0) ||
     veLapsWithData.length > 0;
 
