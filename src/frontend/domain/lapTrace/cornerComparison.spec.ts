@@ -43,6 +43,12 @@ describe('cornerRange', () => {
     });
   });
 
+  it('keeps the finish line as the end of a corner', () => {
+    const range = cornerRange(0.959, 1, 1000);
+    expect(range?.startM).toBeCloseTo(959);
+    expect(range?.endM).toBe(1000);
+  });
+
   it('rejects a corner straddling the start/finish line', () => {
     // The live lap is reset at the line, so it can never hold both halves.
     expect(cornerRange(0.97, 0.03, 1000)).toBeNull();
@@ -154,6 +160,41 @@ describe('compareCorner', () => {
 
     expect(result?.timeDeltaSec).toBe(0);
     expect(result?.apexSpeedDeltaMs).toBe(0);
+  });
+
+  it('interpolates both clocks and speeds when the first sample is past the line', () => {
+    const lap = new SampleBuffer();
+    // The first row is 2 m past the line and the last is 2 m short.
+    for (let d = 2; d < TRACK_LENGTH_M; d += 4) {
+      lap.push(d, (d - 2) / 20, 1, 0, d === 2 ? 18 : 22, 4, 0);
+    }
+    const params = {
+      startPct: 0.96,
+      endPct: 1,
+      trackLengthM: TRACK_LENGTH_M,
+      driverSamples: lap,
+      referenceSamples: lap,
+      referenceLapTimeSec: 250,
+    };
+    // A nearly complete live buffer alone is no evidence of a crossing.
+    expect(compareCorner(params)).toBeNull();
+    const driverCrossing = {
+      distanceM: TRACK_LENGTH_M + 2,
+      timeSec: 250,
+      throttle: 1,
+      brake: 0,
+      speed: 18,
+      gear: 4,
+      absActive: 0,
+    };
+    const result = compareCorner({ ...params, driverCrossing });
+    expect(result?.driverTimeSec).toBeCloseTo(10, 4);
+    expect(result?.driverMinSpeedMs).toBe(20);
+    expect(result?.timeDeltaSec).toBe(0);
+    expect(result?.apexSpeedDeltaMs).toBe(0);
+    expect(
+      compareCorner({ ...params, driverCrossing, referenceLapTimeSec: 249 })
+    ).toBeNull();
   });
 
   it('is symmetric across sample spacing: the delta is what the panel shows', () => {

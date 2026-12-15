@@ -2,10 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LovelyTrackSection } from '@irdashies/types';
 import {
   getChannelSnapshotStore,
+  subscribeLapFinishing,
   useLapTraceStore,
   useLovelyTrackData,
 } from '@irdashies/context';
 import { compareCorner } from '../../../domain/lapTrace/cornerComparison';
+import type { SamplePoint } from '../../../domain/lapTrace/optimalLap';
 import { keptCornerSections } from '../../../domain/lapTrace/trackCorners';
 import {
   assignCornerBrakePoints,
@@ -347,7 +349,8 @@ export const useLastCornerComparison = (
 
     const computeFor = (
       corner: LovelyTrackSection,
-      referenceBrakeM: number | null
+      referenceBrakeM: number | null,
+      driverCrossing?: SamplePoint
     ): {
       cornerTimeSec: number;
       timeDeltaSec: number;
@@ -367,6 +370,8 @@ export const useLastCornerComparison = (
         trackLengthM,
         driverSamples: activeLap.samples,
         referenceSamples: referenceLap.samples,
+        driverCrossing,
+        referenceLapTimeSec: referenceLap.lapTimeSec,
       });
       if (!comparison) return null;
 
@@ -437,7 +442,7 @@ export const useLastCornerComparison = (
         const endM = corner.end_pct * trackLengthM;
         // Not driven through yet — and because the buffer only ever grows
         // forward within a lap, nothing after it can be either.
-        if (endM > lastM) break;
+        if (corner.end_pct === 1 || endM > lastM) break;
 
         const deltas = computeFor(corner, brakePointsRef.current[idx]);
         if (deltas) {
@@ -461,6 +466,25 @@ export const useLastCornerComparison = (
 
     const unsubscribe = selection.subscribe(onSample);
 
+    // The crossing frame starts the next buffer. Time a corner ending at
+    // the line while both sides of the crossing are still available.
+    const finishIdx = corners.findIndex((corner) => corner.end_pct === 1);
+    const unsubscribeFinish =
+      finishIdx < 0
+        ? undefined
+        : subscribeLapFinishing((crossing, frame) => {
+            if (!frame.isOnTrack || frame.onPitRoad || replayRef.current) {
+              return;
+            }
+            const { activeLap } = useLapTraceStore.getState();
+            if (p.lapSerial !== activeLap?.lapSerial) return;
+            const corner = corners[finishIdx];
+            addCompletedCorner(
+              corner,
+              computeFor(corner, brakePointsRef.current[finishIdx], crossing)
+            );
+          });
+
     // Whether a replay is playing is the one thing the sample channel does not
     // carry. It changes rarely, so it is watched on its own slow selection and
     // parked in a ref rather than re-rendering the widget or gating the
@@ -480,6 +504,7 @@ export const useLastCornerComparison = (
 
     return () => {
       unsubscribe();
+      unsubscribeFinish?.();
       unsubscribeReplay();
       clearHistory();
       p.nextIdx = 0;

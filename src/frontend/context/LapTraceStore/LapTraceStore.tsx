@@ -20,6 +20,7 @@ import {
   scaleDistances,
 } from '@irdashies/shared/lapTrace/lapSamples';
 import {
+  type LapRecorderFrame,
   type LapRecorderOptions,
   type PendingLap,
   type RecorderLap,
@@ -37,7 +38,10 @@ import {
 } from '@irdashies/utils/lapTrace/pedalEvents';
 import { parseGarage61Csv } from '@irdashies/utils/lapTrace/garage61CsvImport';
 import { ibtSamplesToLapTrace } from '@irdashies/utils/lapTrace/ibtLapImport';
-import type { SegmentSpan } from '@irdashies/domain/lapTrace/optimalLap';
+import type {
+  SamplePoint,
+  SegmentSpan,
+} from '@irdashies/domain/lapTrace/optimalLap';
 import {
   OptimalLapTracker,
   crossingPoint,
@@ -430,18 +434,33 @@ function saveOptimalRecord(
     );
 }
 
+type LapFinishingListener = (
+  crossing: SamplePoint,
+  frame: LapRecorderFrame
+) => void;
+const lapFinishingListeners = new Set<LapFinishingListener>();
+
+/** Synchronous so the finishing lap's samples, pedal events and reference are still current. */
+export function subscribeLapFinishing(listener: LapFinishingListener) {
+  lapFinishingListeners.add(listener);
+  return () => lapFinishingListeners.delete(listener);
+}
+
 const recorderOptions: LapRecorderOptions<LapTraceRecord, ActiveLap> = {
   carryOverM: GHOST_CARRYOVER_M,
   capture: (lap) => snapshotActiveLap(lap, useLapTraceStore.getState(), -1),
   onLapReset: (lap) => resetPedalEventTracker(lap.events),
   onSampleStored: (lap, distanceM, throttle, brake) =>
     pedalEventTrackerPush(lap.events, distanceM, throttle, brake),
-  onLapFinishing: (lap, frame) =>
-    optimal.finishLap(
+  onLapFinishing: (lap, frame) => {
+    const crossing = crossingPoint(
+      frame,
       lap,
-      crossingPoint(frame, lap, useLapTraceStore.getState().trackLengthM),
-      frame.sessionTime
-    ),
+      useLapTraceStore.getState().trackLengthM
+    );
+    optimal.finishLap(lap, crossing, frame.sessionTime);
+    for (const listener of lapFinishingListeners) listener(crossing, frame);
+  },
 };
 
 const step = createLapRecorderStep<LapTraceRecord>();

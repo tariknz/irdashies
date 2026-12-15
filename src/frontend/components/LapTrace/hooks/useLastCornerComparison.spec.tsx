@@ -56,8 +56,11 @@ let subscribedChannels: string[];
  * A reference lap at one flat speed: every sample's clock is then exactly
  * distance / speed, so a corner's reference time is known in closed form.
  */
-const flatReference = (speedMs: number) => {
-  const record = makeSyntheticLapTrace({ trackLengthM: TRACK_LENGTH_M });
+const flatReference = (speedMs: number, trackLengthM = TRACK_LENGTH_M) => {
+  const record = makeSyntheticLapTrace({
+    trackLengthM,
+    lapTimeSec: trackLengthM / speedMs,
+  });
   const { samples } = record;
   samples.speed.fill(speedMs);
   for (let i = 0; i < samples.length; i++) {
@@ -379,6 +382,70 @@ describe('useLastCornerComparison', () => {
     drive(0, 0.06);
 
     expect(result.current[0]?.sectionId).toBe('turn-1');
+  });
+
+  it('times Road Atlanta Turn 12 at the line before the recorder rewinds', () => {
+    mockSections.mockReturnValue([
+      corner({ corner_number: 'T12', start_pct: 0.959, end_pct: 1 }),
+    ]);
+    // Selected BMW M4 GT3 frames from Road Atlanta Full. Keep both pairs
+    // bracketing the boundaries and stay within the 50 m coverage limit.
+    const frames = [
+      [0.9587166905403137, 458.41666666831696, 57.88188934326172],
+      [0.9592028856277466, 458.45000000165027, 57.95730972290039],
+      [0.9657957553863525, 458.90000000164986, 58.8360710144043],
+      [0.9731780290603638, 459.4000000016494, 59.6034049987793],
+      [0.9806170463562012, 459.90000000164895, 60.26266098022461],
+      [0.9871501922607422, 460.3333333349819, 60.921836853027344],
+      [0.9949613809585571, 460.8500000016481, 61.56476593017578],
+      [0.9995208978652954, 461.1500000016478, 62.0757942199707],
+      [0.00003013291279785335, 461.1833333349811, 62.12315368652344],
+    ];
+    const trackLengthM = 4056.9;
+    useLapTraceStore.setState({
+      trackLengthM,
+      referenceLap: hydrateLapTrace(flatReference(60, trackLengthM)),
+    });
+    const { result } = renderHook(() => useLastCornerComparison(true));
+    for (const [pct, sessionTime, speed] of frames) {
+      expect(result.current).toHaveLength(0);
+      const sample = sampleAt(pct, speed, { sessionTime });
+      act(() => recordOnly(sample));
+      deliverOnly(sample);
+    }
+    expect(result.current).toHaveLength(1);
+    const entry = result.current[0];
+    expect(entry.label).toBe('T12');
+    expect(entry.cornerTimeSec).toBeCloseTo(2.745271, 4);
+    expect(entry.timeDeltaSec).toBeCloseTo(
+      2.745271 - (0.041 * trackLengthM) / 60,
+      4
+    );
+    expect(entry.apexSpeedDeltaMs).toBeCloseTo(57.926 - 60, 3);
+  });
+
+  it('reports an exact crossing once, even when delivered before recording', () => {
+    mockSections.mockReturnValue([corner({ start_pct: 0.96, end_pct: 1 })]);
+    const { result } = renderHook(() => useLastCornerComparison(true));
+    drive(0.95, 0.9995, REFERENCE_SPEED_MS);
+    frameTime += (FRAME_PCT * TRACK_LENGTH_M) / REFERENCE_SPEED_MS;
+    const crossing = sampleAt(1, REFERENCE_SPEED_MS);
+    deliverOnly(crossing);
+    expect(result.current).toHaveLength(0);
+    act(() => recordOnly(crossing));
+    frame(0.0005, REFERENCE_SPEED_MS);
+    expect(result.current).toHaveLength(1);
+    expect(result.current[0].cornerTimeSec).toBeCloseTo(10, 4);
+    expect(result.current[0].timeDeltaSec).toBeCloseTo(0, 4);
+  });
+
+  it('skips the finish when a gap spans the line', () => {
+    mockSections.mockReturnValue([corner({ start_pct: 0.96, end_pct: 1 })]);
+    const { result } = renderHook(() => useLastCornerComparison(true));
+    drive(0.95, 0.994);
+    // Each side is only 30 m short, but the two frames are 60 m apart.
+    frame(0.006, 18, 0.012);
+    expect(result.current).toHaveLength(0);
   });
 
   it('does not re-report a corner on the next lap until it is driven again', () => {
