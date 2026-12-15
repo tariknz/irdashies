@@ -189,6 +189,7 @@ export const LapTrace = (props: LapTraceProps) => {
       lastCorners.map((entry) => ({
         sectionId: entry.sectionId,
         label: entry.label,
+        cornerTimeSec: entry.cornerTimeSec,
         timeDeltaSec: entry.timeDeltaSec,
         brakePointDeltaM: entry.brakePointDeltaM,
         apexSpeedDelta: speedFromMs(entry.apexSpeedDeltaMs, speedUnit),
@@ -217,6 +218,8 @@ export const LapTrace = (props: LapTraceProps) => {
       showTime={config.showLastCornerTime}
       showBrakeDelta={config.showLastCornerBrakeDelta}
       showApexSpeed={config.showLastCornerApexSpeed}
+      showTotalTime={config.showLastCornerTotalTime ?? false}
+      flashFaster={config.lastCornerFlashFaster ?? false}
       displayOrder={config.lastCornerDisplayOrder}
       cornerLabels={cornerLabels}
       fontSize={config.lastCornerFontSize ?? LAST_CORNER_DEFAULT_FONT_SIZE}

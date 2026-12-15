@@ -33,6 +33,7 @@ export interface LastCornerEntry {
   sectionId: string;
   /** 'T5A' in number mode, otherwise the corner's name plus any A/B suffix. */
   label: string;
+  cornerTimeSec: number;
   timeDeltaSec: number;
   apexSpeedDeltaMs: number;
   /**
@@ -319,6 +320,7 @@ export const useLastCornerComparison = (
     (
       corner: PanelCorner,
       deltas: {
+        cornerTimeSec: number;
         timeDeltaSec: number;
         apexSpeedDeltaMs: number;
         brakePointDeltaM: number | null;
@@ -347,6 +349,7 @@ export const useLastCornerComparison = (
       corner: LovelyTrackSection,
       referenceBrakeM: number | null
     ): {
+      cornerTimeSec: number;
       timeDeltaSec: number;
       apexSpeedDeltaMs: number;
       brakePointDeltaM: number | null;
@@ -384,6 +387,7 @@ export const useLastCornerComparison = (
             });
 
       return {
+        cornerTimeSec: comparison.driverTimeSec,
         timeDeltaSec: comparison.timeDeltaSec,
         apexSpeedDeltaMs: comparison.apexSpeedDeltaMs,
         brakePointDeltaM,

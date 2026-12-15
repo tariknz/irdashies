@@ -49,6 +49,7 @@ layer(base);
   --color-on-accent: #fff;
   --animate-pulse-border: pulse-border 1s infinite;
   --animate-blink: blink 1s infinite;
+  --animate-corner-flash: corner-flash 400ms ease-in-out 3;
   --text-xs: 10px;
   --text-sm: 12px;
   --text-md: 13px;
@@ -87,6 +88,16 @@ layer(base);
     }
     50% {
       opacity: 0;
+    }
+  }
+
+  @keyframes corner-flash {
+    0%,
+    100% {
+      background-color: transparent;
+    }
+    50% {
+      background-color: #4ade8066;
     }
   }
 

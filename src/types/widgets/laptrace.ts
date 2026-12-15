@@ -46,6 +46,8 @@ export default defineWidgetManifest({
     showLastCornerTime: true,
     showLastCornerBrakeDelta: true,
     showLastCornerApexSpeed: true,
+    showLastCornerTotalTime: false,
+    lastCornerFlashFaster: false,
     lastCornerDisplayOrder: [...LAST_CORNER_DISPLAY_ORDER],
     lastCornerSpeedUnit: 'auto',
     lastCornerLabelStyle: 'name',
@@ -200,6 +202,12 @@ export default defineWidgetManifest({
         { value: 'mph', label: 'mph' },
       ],
       control: 'select',
+    },
+    lastCornerFlashFaster: {
+      type: 'boolean',
+      label: 'Flash Faster Corners',
+      description:
+        'Flash the corner just finished in green when you drove it faster than the reference lap.',
     },
     lastCornerCount: {
       type: 'number',

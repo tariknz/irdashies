@@ -128,6 +128,7 @@ const TABS = [
 
 const LAST_CORNER_DISPLAY_LABELS = {
   corner: 'Corner Label',
+  cornerTime: 'Corner Time',
   cornerTimeDelta: 'Corner Time Delta',
   brakePointDelta: 'Brake Point Delta',
   apexSpeedDelta: 'Min Speed Delta',
@@ -988,6 +989,8 @@ export const LapTraceSettings = ({
                               label={item.label}
                               enabled={
                                 item.id === 'corner' ||
+                                (item.id === 'cornerTime' &&
+                                  settings.config.showLastCornerTotalTime) ||
                                 (item.id === 'cornerTimeDelta' &&
                                   settings.config.showLastCornerTime) ||
                                 (item.id === 'brakePointDelta' &&
@@ -998,7 +1001,11 @@ export const LapTraceSettings = ({
                               showToggle={item.id !== 'corner'}
                               onToggle={(enabled) => {
                                 if (item.id === 'corner') return;
-                                if (item.id === 'cornerTimeDelta') {
+                                if (item.id === 'cornerTime') {
+                                  handleConfigChange({
+                                    showLastCornerTotalTime: enabled,
+                                  });
+                                } else if (item.id === 'cornerTimeDelta') {
                                   handleConfigChange({
                                     showLastCornerTime: enabled,
                                   });
@@ -1021,6 +1028,8 @@ export const LapTraceSettings = ({
                       <SettingProp path="lastCornerLabelStyle" />
 
                       <SettingProp path="lastCornerSpeedUnit" />
+
+                      <SettingProp path="lastCornerFlashFaster" />
 
                       {/* In every placement: above or below the trace too, a
                         tall enough widget shows each of these rows. */}
