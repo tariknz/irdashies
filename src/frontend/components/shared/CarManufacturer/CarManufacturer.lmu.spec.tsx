@@ -26,16 +26,12 @@ describe('CarManufacturer and the two sheets', () => {
     expect(sheetOf(oreca?.id ?? 0)).toContain('lmu_car_manufacturer');
   });
 
-  it('draws an iRacing car from the iRacing sheet', () => {
-    // Any id below the LMU base belongs to iRacing's own, real ids.
-    const [iracingManufacturer] = Object.keys(
-      CAR_MANUFACTURER_SPRITE_POSITIONS
-    );
-    expect(iracingManufacturer).toBeDefined();
-    const sheet = sheetOf(1);
-    // Car 1 may or may not be mapped; what matters is that nothing below the
-    // base ever reaches the LMU sheet.
-    if (sheet) expect(sheet).not.toContain('lmu_car_manufacturer');
+  it('draws the Temerario GT3 with the iRacing Lamborghini badge', () => {
+    const { container } = render(<CarManufacturer carId={220} />);
+    const badge = container.querySelector('span');
+    const { x, y } = CAR_MANUFACTURER_SPRITE_POSITIONS.lamborghini;
+    expect(badge?.style.backgroundImage).toContain('/car_manufacturer.png');
+    expect(badge?.style.backgroundPosition).toBe(`${-x}em ${-y}em`);
   });
 
   it('has a sprite cell for every LMU marque it claims to know', () => {
