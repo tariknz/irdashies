@@ -113,7 +113,6 @@ export class FuelProjectionEngine {
   private previousFuelLevel?: number;
   private lastRefuelTime?: number;
   private previousVirtualEnergy?: number;
-  private lastEnergyRefillTime?: number;
   private lastSessionTime?: number;
   private wasTowedDuringLap = false;
   private wasOnPitRoadDuringLap = false;
@@ -140,7 +139,6 @@ export class FuelProjectionEngine {
     this.previousFuelLevel = undefined;
     this.lastRefuelTime = undefined;
     this.previousVirtualEnergy = undefined;
-    this.lastEnergyRefillTime = undefined;
     this.lastSessionTime = undefined;
     this.wasTowedDuringLap = false;
     this.wasOnPitRoadDuringLap = false;
@@ -194,10 +192,8 @@ export class FuelProjectionEngine {
       frame.virtualEnergy !== undefined
     ) {
       const energyDelta = frame.virtualEnergy - this.previousVirtualEnergy;
-      const timeDelta = frame.sessionTime - (this.lastEnergyRefillTime ?? 0);
-      if (energyDelta > 0.5 && timeDelta > 5) {
+      if (energyDelta > 0) {
         this.state.accumulatedEnergyRefill += energyDelta;
-        this.lastEnergyRefillTime = frame.sessionTime;
       }
     }
     this.previousVirtualEnergy = frame.virtualEnergy;

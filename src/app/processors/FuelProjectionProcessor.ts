@@ -109,13 +109,12 @@ export class FuelProjectionProcessor implements TelemetryProcessor<FuelProjectio
     const driverInfo = this.session?.DriverInfo;
     const maxFuel = driverInfo?.DriverCarFuelMaxLtr;
     const maxFuelPct = driverInfo?.DriverCarMaxFuelPct;
-    // Virtual energy arrives as a fraction. A fuel-limited LMU car reports 0,
-    // which the engine treats like absent. The REST API's maxVirtualEnergy is a
-    // raw energy quantity (hundreds of millions) and cannot be used here; skip
-    // multiplying by it to avoid garbage like 695417905%.
-    const rawMaxVirtualEnergy = this.session?.LmuRest?.maxVirtualEnergy;
-    const hasVirtualEnergyBudget =
-      typeof rawMaxVirtualEnergy === 'number' && rawMaxVirtualEnergy > 0;
+    // The pit-menu flag is the capability source; fuel-only cars can still
+    // expose a positive REST maxVirtualEnergy.
+    const hasVirtualEnergyBudget = booleanValue(
+      frame,
+      'LmuRefuelTargetIsVirtualEnergy'
+    );
     const veFraction = frame.LmuVirtualEnergy?.value?.[0];
     const virtualEnergyPct =
       typeof veFraction === 'number' &&

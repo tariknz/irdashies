@@ -75,6 +75,7 @@ describe('FuelProjectionProcessor', () => {
         SessionFlags: 4,
         SessionNum: 0,
         SessionTime: 10,
+        LmuRefuelTargetIsVirtualEnergy: true,
         LmuVirtualEnergy: 0.8,
       })
     );
