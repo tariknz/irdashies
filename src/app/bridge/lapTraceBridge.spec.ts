@@ -135,6 +135,7 @@ describe('lapTraceBridge', () => {
       'lapTrace:getSessionBestLap',
       'lapTrace:pickAndParseIbt',
       'lapTrace:pickGarage61Csv',
+      'lapTrace:requestClearOptimalLap',
       'lapTrace:save',
     ]);
   });
@@ -225,13 +226,40 @@ describe('lapTraceBridge', () => {
       );
 
       expect(await call('lapTrace:getCurrentBestLapInfo')).toEqual({
+        trackId: 18,
+        carPath: 'mycar',
         trackName: 'Spa',
         carName: 'My Car',
         hasBest: true,
         hasSessionBest: false,
         sessionBestKey: '18:path:mycar@',
+        hasOptimal: false,
       });
       expect(mockGetLapTrace).toHaveBeenCalledWith(18, 'mycar', 'best');
+    });
+
+    it('reports whether an optimal lap is stored for the live track/car', async () => {
+      const overlayManager = {
+        getLatestSessionData: () => ({
+          WeekendInfo: { TrackID: 18, TrackDisplayName: 'Spa' },
+          DriverInfo: {
+            DriverCarIdx: 0,
+            Drivers: [{ CarIdx: 0, CarPath: 'mycar', CarScreenName: 'My Car' }],
+          },
+        }),
+      };
+      mockGetLapTrace.mockImplementation((_trackId, _carRef, kind) =>
+        kind === 'optimal' ? validRecord() : null
+      );
+      setupLapTraceBridge(
+        overlayManager as unknown as Parameters<typeof setupLapTraceBridge>[0]
+      );
+
+      expect(await call('lapTrace:getCurrentBestLapInfo')).toMatchObject({
+        hasBest: false,
+        hasOptimal: true,
+      });
+      expect(mockGetLapTrace).toHaveBeenCalledWith(18, 'mycar', 'optimal');
     });
 
     it("reads the live car's saved session best when the holder is on another car", async () => {
@@ -291,6 +319,105 @@ describe('lapTraceBridge', () => {
     });
   });
 
+  describe('lapTrace:requestClearOptimalLap', () => {
+    const listen = (sessionCarPath: string) => {
+      const publishMessage = vi.fn();
+      setupLapTraceBridge({
+        getLatestSessionData: () => ({
+          WeekendInfo: { TrackID: 7 },
+          DriverInfo: {
+            DriverCarIdx: 0,
+            Drivers: [{ CarIdx: 0, CarPath: sessionCarPath }],
+          },
+        }),
+        publishMessage,
+      } as unknown as Parameters<typeof setupLapTraceBridge>[0]);
+      const request = (key: unknown) =>
+        call('lapTrace:requestClearOptimalLap', key) as Promise<boolean>;
+      return { request, publishMessage };
+    };
+
+    beforeEach(() => {
+      mockClearLapTrace.mockReset();
+      mockClearLapTrace.mockResolvedValue(undefined);
+    });
+
+    it('clears the confirmed track and car, then tells every window which', async () => {
+      let finishClear: () => void = () => undefined;
+      mockClearLapTrace.mockImplementation(
+        () =>
+          new Promise<void>((resolve) => {
+            finishClear = resolve;
+          })
+      );
+      const { request, publishMessage } = listen('ferrari296gt3');
+      const key = { trackId: 7, carPath: 'ferrari296gt3' };
+
+      const answer = request(key);
+      await Promise.resolve();
+      expect(publishMessage).not.toHaveBeenCalled();
+
+      finishClear();
+      expect(await answer).toBe(true);
+
+      expect(mockClearLapTrace).toHaveBeenCalledWith(
+        7,
+        'ferrari296gt3',
+        'optimal'
+      );
+      expect(publishMessage).toHaveBeenCalledWith(
+        'lapTrace:clearOptimalLap',
+        key
+      );
+    });
+
+    it('clears the confirmed car even after the session moved to another', async () => {
+      const { request } = listen('porsche992gt3r');
+
+      await request({ trackId: 7, carPath: 'ferrari296gt3' });
+
+      expect(mockClearLapTrace).toHaveBeenCalledOnce();
+      expect(mockClearLapTrace).toHaveBeenCalledWith(
+        7,
+        'ferrari296gt3',
+        'optimal'
+      );
+    });
+
+    it('refuses a reset without a valid track and car', async () => {
+      const { request, publishMessage } = listen('ferrari296gt3');
+
+      expect(await request(undefined)).toBe(false);
+      expect(await request({ trackId: 0, carPath: 'ferrari296gt3' })).toBe(
+        false
+      );
+      expect(await request({ trackId: 7, carPath: '' })).toBe(false);
+
+      expect(mockClearLapTrace).not.toHaveBeenCalled();
+      expect(publishMessage).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('lapTrace:requestClearOptimalLap when storage refuses', () => {
+    it('answers false and tells no window to reset', async () => {
+      mockClearLapTrace.mockReset();
+      mockClearLapTrace.mockRejectedValue(new Error('old file unreadable'));
+      const publishMessage = vi.fn();
+      setupLapTraceBridge({
+        getLatestSessionData: () => undefined,
+        publishMessage,
+      } as unknown as Parameters<typeof setupLapTraceBridge>[0]);
+
+      expect(
+        await call('lapTrace:requestClearOptimalLap', {
+          trackId: 7,
+          carPath: 'ferrari296gt3',
+        })
+      ).toBe(false);
+      expect(publishMessage).not.toHaveBeenCalled();
+    });
+  });
+
   describe('lapTrace:get', () => {
     it('forwards a valid request to storage', async () => {
       mockGetLapTrace.mockResolvedValue(null);
@@ -320,6 +447,23 @@ describe('lapTraceBridge', () => {
       mockGetLapTrace.mockRejectedValue(new Error('disk on fire'));
       expect(await call('lapTrace:get', 1, 'car1', 'best')).toBeNull();
       expect(mockLoggerWarn).toHaveBeenCalled();
+    });
+  });
+
+  describe('lapTrace:get when the file cannot be read', () => {
+    beforeEach(() => {
+      mockGetLapTrace.mockReset();
+      mockGetLapTrace.mockRejectedValue(new Error('EIO'));
+    });
+
+    it('answers null for a display read', async () => {
+      expect(await call('lapTrace:get', 1, 'car', 'best')).toBeNull();
+    });
+
+    it('fails a strict read, so the caller knows nothing was confirmed', async () => {
+      await expect(
+        call('lapTrace:get', 1, 'car', 'best', { strict: true })
+      ).rejects.toThrow('EIO');
     });
   });
 
@@ -705,6 +849,17 @@ describe('lapTraceBridge', () => {
         'session'
       );
       sessionBestLapHolder.clear();
+    });
+
+    it('reports a failed read of the saved session best instead of an empty slot', async () => {
+      setupLapTraceBridge(ferrariAtFull);
+      sessionBestLapHolder.clear();
+      mockGetLapTrace.mockRejectedValue(new Error('EACCES'));
+
+      await expect(
+        call('lapTrace:clearSessionBest', ferrariKey)
+      ).rejects.toThrow('EACCES');
+      expect(mockClearLapTrace).not.toHaveBeenCalled();
     });
 
     it('does not delete a saved session best during an LMU replay', async () => {

@@ -11,6 +11,7 @@ import {
 } from '@irdashies/types';
 import { getWidget } from '../../../WidgetIndex';
 import { WidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
+import { WidgetInstanceProvider } from '@irdashies/domain/widgetInstance';
 import { WidgetRuntimeProvider } from '../../../widgetRuntime';
 import { ErrorBoundary } from '../../ErrorBoundary/ErrorBoundary';
 
@@ -152,7 +153,9 @@ export const DockPanelContent = memo(
         <WidgetRuntimeProvider widgetType={type}>
           <WidgetScale scale={resolved.widget.scale}>
             {/* embedded: this copy must never write to disk. */}
-            <Widget {...resolved.widget.config} embedded />
+            <WidgetInstanceProvider widget={resolved.widget}>
+              <Widget {...resolved.widget.config} embedded />
+            </WidgetInstanceProvider>
           </WidgetScale>
         </WidgetRuntimeProvider>
       </ErrorBoundary>

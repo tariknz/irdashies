@@ -121,6 +121,8 @@ const SAVE_MIN_INTERVAL_S = 60;
 const SAVE_MIN_COVERAGE_GAIN = 0.02;
 const MAX_INTERPOLATION_M = 20;
 const MAX_INTERPOLATION_GAP_S = 0.5;
+const PIT_EXIT_SKIP_M = 800;
+const IN_PIT_LANE = -1;
 const INTERPOLATED_WEIGHT = 0.5;
 
 type Sign = 1 | -1;
@@ -246,6 +248,7 @@ export interface TrackWidthSampleInput {
   pcts: readonly unknown[];
   scoringPcts?: ArrayLike<number>;
   inPits?: ArrayLike<number>;
+  pitStates?: ArrayLike<number>;
   speeds?: ArrayLike<number>;
   pathLateral?: ArrayLike<number>;
   trackEdge?: ArrayLike<number>;
@@ -268,6 +271,7 @@ export interface TrackWidthDiagnostics {
   othersLeft: number;
   othersRight: number;
   rejected: number;
+  pitTraffic: number;
   interpolated: number;
   otherDriversSeen: number;
   otherDriversWithEdge: number;
@@ -539,6 +543,9 @@ export class LmuTrackWidthProfile {
   private readonly previousPct = new Float64Array(MAX_CARS);
   private readonly previousHalfWidth = new Float64Array(MAX_CARS);
   private readonly previousScoringTime = new Float64Array(MAX_CARS);
+  private readonly pitExitPct = new Float64Array(MAX_CARS).fill(Number.NaN);
+  private readonly pitExitTravelledM = new Float64Array(MAX_CARS);
+  private pitTraffic = 0;
   private interpolated = 0;
   private readonly asymmetryBuckets = new Uint32Array(
     Math.round((ASYMMETRY_RANGE_M * 2) / ASYMMETRY_BUCKET_M) + 1
@@ -646,6 +653,9 @@ export class LmuTrackWidthProfile {
     this.carsSeen.fill(0);
     this.carsWithEdge.fill(0);
     this.previousSide.fill(0);
+    this.pitExitPct.fill(Number.NaN);
+    this.pitExitTravelledM.fill(0);
+    this.pitTraffic = 0;
     this.interpolated = 0;
     this.asymmetry = 0;
     this.supported = 0;
@@ -756,17 +766,27 @@ export class LmuTrackWidthProfile {
     for (let carIdx = 0; carIdx < cars; carIdx += 1) {
       const previousSide = this.previousSide[carIdx];
       this.previousSide[carIdx] = 0;
+      if (input.inPits?.[carIdx] === 1) {
+        this.pitExitPct[carIdx] = IN_PIT_LANE;
+        continue;
+      }
       if (input.available[carIdx] !== 1) continue;
       if (input.valid !== undefined && input.valid[carIdx] !== 1) continue;
-      if (input.inPits?.[carIdx] === 1) continue;
+      const pct = scoringPcts ? scoringPcts[carIdx] : input.pcts[carIdx];
+      if (typeof pct !== 'number' || !(pct > 0) || !(pct < 1)) continue;
+      if (
+        (input.pitStates !== undefined && input.pitStates[carIdx] !== 0) ||
+        this.leavingPitLane(carIdx, pct)
+      ) {
+        this.pitTraffic += 1;
+        continue;
+      }
       if (
         input.speeds !== undefined &&
         !(input.speeds[carIdx] >= MIN_SAMPLE_SPEED_MS)
       ) {
         continue;
       }
-      const pct = scoringPcts ? scoringPcts[carIdx] : input.pcts[carIdx];
-      if (typeof pct !== 'number' || !(pct > 0) || !(pct < 1)) continue;
       const isPlayer = carIdx === playerIdx;
       if (!isPlayer) this.carsSeen[carIdx] = 1;
       const lateral = pathLateral[carIdx];
@@ -858,6 +878,21 @@ export class LmuTrackWidthProfile {
       this.global(input.time);
     }
     return added > 0;
+  }
+
+  private leavingPitLane(carIdx: number, pct: number): boolean {
+    const lastPct = this.pitExitPct[carIdx];
+    if (Number.isNaN(lastPct)) return false;
+    this.pitExitPct[carIdx] = pct;
+    if (lastPct === IN_PIT_LANE) {
+      this.pitExitTravelledM[carIdx] = 0;
+      return true;
+    }
+    const stepM = (wrap01(pct - lastPct + 0.5) - 0.5) * this.lapDistM;
+    this.pitExitTravelledM[carIdx] += stepM;
+    if (this.pitExitTravelledM[carIdx] < PIT_EXIT_SKIP_M) return true;
+    this.pitExitPct[carIdx] = Number.NaN;
+    return false;
   }
 
   private interpolateSide(
@@ -1142,6 +1177,7 @@ export class LmuTrackWidthProfile {
       othersLeft: leftIsPositive ? this.othersPositive : this.othersNegative,
       othersRight: leftIsPositive ? this.othersNegative : this.othersPositive,
       rejected: this.rejected,
+      pitTraffic: this.pitTraffic,
       interpolated: this.interpolated,
       otherDriversSeen: seen,
       otherDriversWithEdge: withEdge,
@@ -1452,7 +1488,7 @@ const describeCoverage = (profile: LmuTrackWidthProfile): string =>
 
 const describeDiagnostics = (profile: LmuTrackWidthProfile): string => {
   const d = profile.diagnostics();
-  return `samples from you: left ${d.playerLeft}, right ${d.playerRight}; from other drivers: left ${d.othersLeft}, right ${d.othersRight}; ${d.interpolated} stretches interpolated; ${d.rejected} outliers dropped; ${d.otherDriversWithEdge} of ${d.otherDriversSeen} other drivers report a track edge`;
+  return `samples from you: left ${d.playerLeft}, right ${d.playerRight}; from other drivers: left ${d.othersLeft}, right ${d.othersRight}; ${d.interpolated} stretches interpolated; ${d.rejected} outliers dropped; ${d.pitTraffic} samples near the pit lane skipped; ${d.otherDriversWithEdge} of ${d.otherDriversSeen} other drivers report a track edge`;
 };
 
 export class LmuTrackWidth {

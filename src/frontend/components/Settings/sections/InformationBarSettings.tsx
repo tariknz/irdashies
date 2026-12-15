@@ -23,10 +23,14 @@ const SettingProp = settingPropFor('infobar');
 const SETTING_ID = 'infobar';
 const defaultConfig = getWidgetDefaultConfig('infobar');
 
-export const InformationBarSettings = () => {
+export const InformationBarSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   ) as InformationBarWidgetSettings | undefined;
 
   const settings: InformationBarWidgetSettings = {
@@ -51,7 +55,7 @@ export const InformationBarSettings = () => {
       title="Information Bar"
       description="A standalone bar displaying session and timing information."
       settings={settings}
-      widgetId="infobar"
+      widgetId={widgetId}
     >
       {(handleConfigChange) => (
         <SettingProps
@@ -87,7 +91,7 @@ export const InformationBarSettings = () => {
             <div className="pt-4 space-y-4">
               {activeTab === 'display' && (
                 <>
-                  <SettingsSection title="Display" scaleWidgetId="infobar">
+                  <SettingsSection title="Display" scaleWidgetId={widgetId}>
                     <h4 className="text-md font-medium text-slate-200">
                       Display Order
                     </h4>

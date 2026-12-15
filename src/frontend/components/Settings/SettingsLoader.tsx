@@ -136,7 +136,7 @@ export const SettingsLoader = ({ previewMode }: SettingsLoaderProps = {}) => {
   if (Settings)
     return (
       <SettingsPreviewContext value={previewMode ? undefined : widgetId}>
-        <Settings widgetId={widget?.id} widgetType={type} />
+        <Settings key={widgetId} widgetId={widget?.id} widgetType={type} />
       </SettingsPreviewContext>
     );
 

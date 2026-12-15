@@ -107,6 +107,7 @@ export function createBridgeProxy(
 
     const unsubRunning = bridge.onRunningState((running: boolean) => {
       isRunning = running;
+      if (!running) currentSession = null;
       if (clients.size > 0) {
         broadcast('runningState', running);
       }
@@ -120,13 +121,13 @@ export function createBridgeProxy(
   const unsubscribeFromBridge = () => {
     unsubscribeFunctions.forEach((unsub) => unsub());
     unsubscribeFunctions = [];
+    currentSession = null;
   };
 
   const resubscribeToBridge = (newBridge: IrSdkSourceBridge) => {
     logger.info('Bridge proxy: Re-subscribing to new bridge...');
     unsubscribeFromBridge();
     currentTelemetry = null;
-    currentSession = null;
     isRunning = false;
     subscribeToBridge(newBridge);
   };

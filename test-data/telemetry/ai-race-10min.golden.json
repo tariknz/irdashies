@@ -387,7 +387,7 @@
       "name": "fuel-state",
       "schemaVersion": 1,
       "frameCount": 36000,
-      "rollingHash": "f4a234c0e140c6127590e4c8dcaeb6e70efbe3af81eaa9e31a82fb2d1e067cb8",
+      "rollingHash": "d1e86682196c185c6f497c248558c2d0d317343a5e42f5f1cc319b619e722d05",
       "checkpoints": {
         "firstFrame": {
           "commands": [],
@@ -399,9 +399,7 @@
             "lastLap": 0,
             "lastLapDistPct": 0.7130685448646545,
             "lastSessionFlags": 537133568,
-            "wasOnPitRoad": false,
-            "lapStartVirtualEnergy": 0,
-            "accumulatedEnergyRefill": 0
+            "wasOnPitRoad": false
           }
         },
         "onTrack:enter": {
@@ -414,9 +412,7 @@
             "lastLap": 0,
             "lastLapDistPct": 0.7130685448646545,
             "lastSessionFlags": 537133568,
-            "wasOnPitRoad": false,
-            "lapStartVirtualEnergy": 0,
-            "accumulatedEnergyRefill": 0
+            "wasOnPitRoad": false
           }
         },
         "lastFrame": {
@@ -429,9 +425,7 @@
             "lastLap": 4,
             "lastLapDistPct": 0.9820258021354675,
             "lastSessionFlags": 268697600,
-            "wasOnPitRoad": false,
-            "lapStartVirtualEnergy": 0,
-            "accumulatedEnergyRefill": 0
+            "wasOnPitRoad": false
           }
         },
         "session:0": {
@@ -449,9 +443,7 @@
             "lastLap": 0,
             "lastLapDistPct": 0.8824642300605774,
             "lastSessionFlags": 537134592,
-            "wasOnPitRoad": false,
-            "lapStartVirtualEnergy": 0,
-            "accumulatedEnergyRefill": 0
+            "wasOnPitRoad": false
           }
         },
         "flags:268699136": {
@@ -464,9 +456,7 @@
             "lastLap": 0,
             "lastLapDistPct": 0.9365586638450623,
             "lastSessionFlags": 268699136,
-            "wasOnPitRoad": false,
-            "lapStartVirtualEnergy": 0,
-            "accumulatedEnergyRefill": 0
+            "wasOnPitRoad": false
           }
         },
         "flags:2147745796": {
@@ -479,9 +469,7 @@
             "lastLap": 0,
             "lastLapDistPct": 0.9377010464668274,
             "lastSessionFlags": 2147745796,
-            "wasOnPitRoad": false,
-            "lapStartVirtualEnergy": 0,
-            "accumulatedEnergyRefill": 0
+            "wasOnPitRoad": false
           }
         },
         "session:1": {
@@ -499,9 +487,7 @@
             "lastLap": 1,
             "lastLapDistPct": 0.020642921328544617,
             "lastSessionFlags": 268697604,
-            "wasOnPitRoad": false,
-            "lapStartVirtualEnergy": 0,
-            "accumulatedEnergyRefill": 0
+            "wasOnPitRoad": false
           }
         },
         "flags:268697636": {
@@ -514,9 +500,7 @@
             "lastLap": 1,
             "lastLapDistPct": 0.003468296257779002,
             "lastSessionFlags": 268697636,
-            "wasOnPitRoad": false,
-            "lapStartVirtualEnergy": 0,
-            "accumulatedEnergyRefill": 0
+            "wasOnPitRoad": false
           }
         },
         "session:2": {
@@ -534,9 +518,7 @@
             "lastLap": 1,
             "lastLapDistPct": 0.41176357865333557,
             "lastSessionFlags": 268697600,
-            "wasOnPitRoad": false,
-            "lapStartVirtualEnergy": 0,
-            "accumulatedEnergyRefill": 0
+            "wasOnPitRoad": false
           }
         },
         "session:3": {
@@ -605,9 +587,7 @@
             "lastLap": 2,
             "lastLapDistPct": 0.0003861219738610089,
             "lastSessionFlags": 268697600,
-            "wasOnPitRoad": false,
-            "lapStartVirtualEnergy": 0,
-            "accumulatedEnergyRefill": 0
+            "wasOnPitRoad": false
           }
         },
         "session:11": {
@@ -706,9 +686,7 @@
             "lastLap": 3,
             "lastLapDistPct": 0.0013813173864036798,
             "lastSessionFlags": 268697600,
-            "wasOnPitRoad": false,
-            "lapStartVirtualEnergy": 0,
-            "accumulatedEnergyRefill": 0
+            "wasOnPitRoad": false
           }
         },
         "session:25": {
@@ -837,9 +815,7 @@
             "lastLap": 4,
             "lastLapDistPct": 0.0005453471094369888,
             "lastSessionFlags": 268697600,
-            "wasOnPitRoad": false,
-            "lapStartVirtualEnergy": 0,
-            "accumulatedEnergyRefill": 0
+            "wasOnPitRoad": false
           }
         },
         "session:45": {
@@ -5604,46 +5580,46 @@
             -1
           ],
           "carIdxLapCompleted": [
-            3,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            3,
-            3,
-            3,
-            3,
-            3,
-            4,
-            3,
-            3,
-            3,
-            4,
-            3,
-            3,
-            3,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
             -1,
             -1,
             -1,
@@ -8382,46 +8358,46 @@
             -1
           ],
           "carIdxLapCompleted": [
-            3,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            3,
-            3,
-            3,
-            3,
-            3,
-            4,
-            3,
-            3,
-            3,
-            4,
-            3,
-            3,
-            3,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
-            4,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            0,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
             -1,
             -1,
             -1,

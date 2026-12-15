@@ -130,7 +130,9 @@ const SectionView = ({
   onReset,
   onOpen,
   showScale,
+  widgetId,
 }: {
+  widgetId: string;
   section: RadarSettingSection;
   items: RadarSettingItem[];
   view: RadarConfig;
@@ -175,10 +177,7 @@ const SectionView = ({
         )}
       </div>
       {showScale && (
-        <WidgetScaleSettings
-          widgetId={SETTING_ID}
-          separated={items.length > 0}
-        />
+        <WidgetScaleSettings widgetId={widgetId} separated={items.length > 0} />
       )}
       {section.dev && level === 2 && section.id === 'processing' && (
         <p className="text-sm rounded-md border border-amber-500/40 bg-amber-500/10 text-amber-200 px-3 py-2">
@@ -243,14 +242,18 @@ const SectionView = ({
   );
 };
 
-export const RadarSettings = () => {
+export const RadarSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
   const sharedPreview = useContext(SettingsPreviewContext);
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   ) as RadarWidgetSettings | undefined;
   const layout = currentDashboard?.widgets.find(
-    (widget) => widget.id === SETTING_ID
+    (widget) => widget.id === widgetId
   )?.layout;
   const widgetSize = layout && Math.min(layout.width, layout.height);
   const settings: RadarWidgetSettings = {
@@ -308,7 +311,7 @@ export const RadarSettings = () => {
       title="Radar"
       description="A close-range radar centred on your car. The road turns with you, so the cars around you sit where they are on track."
       settings={settings}
-      widgetId={SETTING_ID}
+      widgetId={widgetId}
     >
       {(handleConfigChange) => {
         const set = (change: Partial<RadarConfig>) =>
@@ -522,6 +525,7 @@ export const RadarSettings = () => {
                 {shown.map(({ section, items }) => (
                   <SectionView
                     key={section.id}
+                    widgetId={widgetId}
                     section={section}
                     items={items}
                     view={view}

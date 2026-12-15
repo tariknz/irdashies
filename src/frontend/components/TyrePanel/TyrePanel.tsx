@@ -1,7 +1,6 @@
 import {
   useActiveSimulator,
   useCarConditionSnapshot,
-  useDashboard,
   useSessionVisibility,
   useTrackStateSelector,
   trackStateSelectors,
@@ -16,6 +15,7 @@ import {
   type TyreZoneReading,
   type WearCondition,
 } from './tyreConditions';
+import { useWidgetOfType } from '@irdashies/domain/widgetInstance';
 
 const corners = ['FL', 'FR', 'RL', 'RR'] as const;
 
@@ -146,10 +146,8 @@ export function TyrePanelView({
 }
 
 export function TyrePanel() {
-  const { currentDashboard } = useDashboard();
-  const config = currentDashboard?.widgets.find(
-    (widget) => (widget.type || widget.id) === 'tyrepanel'
-  )?.config as TyrePanelConfig | undefined;
+  const widgetInstance = useWidgetOfType('tyrepanel');
+  const config = widgetInstance?.config as TyrePanelConfig | undefined;
   const car = useCarConditionSnapshot();
   const isOnTrack = useTrackStateSelector(trackStateSelectors.isOnTrack);
   const isLmu = useActiveSimulator() === 'lmu';

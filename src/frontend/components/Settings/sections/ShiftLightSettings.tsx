@@ -73,10 +73,14 @@ const ShiftLightShiftPoints = ({
 
 const defaultConfig = getWidgetDefaultConfig('shiftlight');
 
-export const ShiftLightSettings = () => {
+export const ShiftLightSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   ) as ShiftLightWidgetSettings | undefined;
   const settings: ShiftLightWidgetSettings = {
     enabled: savedSettings?.enabled ?? false,
@@ -100,7 +104,7 @@ export const ShiftLightSettings = () => {
       title="Shift Light"
       description="Configure the Shift Light. Hint: enable 'Show RPM Text' to see where the box is."
       settings={settings}
-      widgetId="shiftlight"
+      widgetId={widgetId}
     >
       {(handleConfigChange) => {
         const config = settings.config;
@@ -138,7 +142,7 @@ export const ShiftLightSettings = () => {
 
               {activeTab === 'display' && (
                 <>
-                  <SettingsSection title="Display" scaleWidgetId="shiftlight">
+                  <SettingsSection title="Display" scaleWidgetId={widgetId}>
                     <SettingProp path="background.opacity" />
 
                     <SettingProp path="showRpmText" />

@@ -70,7 +70,7 @@ export function createPreviewChannelRuntime(
     target,
     noopMetrics,
     (message, error) => logger.error(message, error),
-    source
+    { source }
   );
 
   const subscriptions = new ChannelSubscriptions(

@@ -21,11 +21,11 @@ afterEach(async () => {
   );
 });
 
-async function tapePath(): Promise<string> {
+async function tapePath(tape = createSyntheticTape()): Promise<string> {
   const directory = await mkdtemp(path.join(tmpdir(), 'irdashies-replay-'));
   temporaryDirectories.push(directory);
   const result = path.join(directory, 'synthetic.irdt');
-  await writeFile(result, createSyntheticTape());
+  await writeFile(result, tape);
   return result;
 }
 
@@ -62,6 +62,37 @@ describe('headless telemetry replay validator', () => {
     });
     expect(result.probes[0].rollingHash).toMatch(/^[a-f0-9]{64}$/);
   });
+
+  it.each([false, true])(
+    'retains reused buffers across frames and teardown (disconnect %s)',
+    async (disconnect) => {
+      const snapshot = { values: [0] };
+      const result = await validateReplay({
+        path: await tapePath(createSyntheticTape({ disconnect })),
+        probes: [
+          {
+            ...probe,
+            onFrame(frame) {
+              snapshot.values[0] = Number(frame.SessionTime);
+              return snapshot;
+            },
+            checkpoint: () => (snapshot.values[0] === 1 ? 'start' : undefined),
+            onDisconnect() {
+              snapshot.values.length = 0;
+            },
+          },
+        ],
+      });
+
+      expect(result.disconnectCount).toBe(disconnect ? 1 : 0);
+      snapshot.values.length = 0;
+      expect(result.probes[0].checkpoints).toMatchObject({
+        firstFrame: { values: [1] },
+        start: { values: [1] },
+        lastFrame: { values: [1.5] },
+      });
+    }
+  );
 
   it('rejects probes that request fields outside the tape schema', async () => {
     const close = vi.spyOn(TapeReader.prototype, 'close');

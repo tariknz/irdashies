@@ -25,4 +25,32 @@ describe('sessionBestMaxDriversOf', () => {
     }
     expect(sessionBestMaxDriversOf(null)).toBe(5);
   });
+
+  it('takes the larger limit of a switched-on instance on the session best', () => {
+    const layout = {
+      widgets: [
+        { id: 'laptrace', config: { sessionBestMaxDrivers: 3 } },
+        {
+          id: 'laptrace-b',
+          type: 'laptrace',
+          enabled: true,
+          config: { referenceSource: 'session', sessionBestMaxDrivers: 9 },
+        },
+        {
+          id: 'laptrace-c',
+          type: 'laptrace',
+          enabled: false,
+          config: { referenceSource: 'session', sessionBestMaxDrivers: 20 },
+        },
+        {
+          id: 'laptrace-d',
+          type: 'laptrace',
+          enabled: true,
+          config: { referenceSource: 'best', sessionBestMaxDrivers: 15 },
+        },
+      ],
+    } as unknown as DashboardLayout;
+
+    expect(sessionBestMaxDriversOf(layout)).toBe(9);
+  });
 });

@@ -14,16 +14,30 @@ import {
 } from './demoTraffic';
 import { rainShowerBeat, windShiftBeat } from './demoWeather';
 import { createWreckBeat } from './demoWreck';
-import { defineDemoTimeline, type DemoTimeline } from './timeline';
+import {
+  defineDemoTimeline,
+  type DemoBeat,
+  type DemoTimeline,
+} from './timeline';
 import { GlobalFlags } from '@irdashies/types';
 
 export const DEMO_LOOP_SECONDS = 300;
 
-export const createDemoTimeline = (): DemoTimeline => {
+/**
+ * The demo's scripted loop. With `steadyPlayer`, the beats that slow the
+ * player's car (the wreck it lifts for, its trip off track and its pit stop)
+ * are left out, so the player laps at an even pace: a lap trace previewed
+ * with them stood still for seconds at a time.
+ */
+export const createDemoTimeline = ({
+  steadyPlayer = false,
+}: { steadyPlayer?: boolean } = {}): DemoTimeline => {
   const reserved = new Set<number>();
+  const beats = (all: DemoBeat[]) =>
+    steadyPlayer ? all.filter((beat) => !beat.playerPace) : all;
   return defineDemoTimeline(
     DEMO_LOOP_SECONDS,
-    [
+    beats([
       windShiftBeat,
       createCarPitStopBeat({
         id: 'early-pit-stop',
@@ -55,7 +69,7 @@ export const createDemoTimeline = (): DemoTimeline => {
         reserved,
       }),
       createPackPitStopBeat(),
-    ],
+    ]),
     DEMO_ESCORT_STATIONS
   );
 };

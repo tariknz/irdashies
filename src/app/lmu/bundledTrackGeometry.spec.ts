@@ -283,7 +283,7 @@ describe('LmuBundledTrackGeometry', () => {
   it('ships the recorded tracks, each width for its own lap length only', () => {
     const geometry = defaultLmuTrackGeometry();
 
-    expect(geometry.size).toBe(34);
+    expect(geometry.size).toBe(37);
     expect(
       geometry.trackWidth('Algarve International Circuit', 4635.3)
     ).not.toBeNull();
@@ -328,12 +328,28 @@ describe('LmuBundledTrackGeometry', () => {
     expect(
       geometry.trackWidth('Sebring International Raceway', 5820.3)
     ).not.toBeNull();
+    expect(
+      geometry.trackWidth('Indianapolis Road Course', 3905)
+    ).not.toBeNull();
+    expect(geometry.trackWidth('Watkins Glen Short', 3933.4)).not.toBeNull();
+    expect(
+      geometry.trackWidth('Watkins Glen International', 5454.9)
+    ).not.toBeNull();
+    expect(geometry.trackWidth('Watkins Glen International', 3933.4)).toBe(
+      null
+    );
   });
 
   it('ships sector boundaries for every bundled track', () => {
     const geometry = defaultLmuTrackGeometry();
 
-    expect(geometry.sectorCount).toBe(34);
+    expect(geometry.sectorCount).toBe(37);
+    expect(geometry.sectorBoundaries('Watkins Glen International')).toEqual([
+      0.3969, 0.6447,
+    ]);
+    expect(geometry.sectorBoundaries('Watkins Glen Short')).toEqual([
+      0.3442, 0.7366,
+    ]);
     expect(geometry.sectorBoundaries('Paul Ricard - 1A')).toEqual([
       0.2725, 0.5975,
     ]);

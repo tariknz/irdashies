@@ -18,14 +18,28 @@ import {
   WIDGET_SCALE,
 } from '@irdashies/types';
 import { readData, writeData } from './storage';
-import { writeFile, mkdir, readFile, unlink, rename } from 'node:fs/promises';
+import {
+  writeFile,
+  mkdir,
+  readFile,
+  unlink,
+  rename,
+  readdir,
+  stat,
+} from 'node:fs/promises';
 import { resolve, basename, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { app } from 'electron';
 import { randomUUID, createHash } from 'node:crypto';
 import logger from '../logger';
 import { migrateLegacyStreamChat } from './streamChatMigration';
+import {
+  isHashedGarageCover,
+  referencedGarageCovers,
+  unusedGarageCovers,
+} from './garageCoverCleanup';
 import { migrateLapTraceLayout } from './lapTraceLayoutMigration';
+import { migrateFasterCarsDisplayOrder } from './fasterCarsDisplayOrderMigration';
 
 const DASHBOARDS_KEY = 'dashboards';
 const PROFILES_KEY = 'profiles';
@@ -260,7 +274,9 @@ export const withDashboardDefaults = (
       const saved =
         type === 'laptrace'
           ? migrateLapTraceLayout(widget.config)
-          : widget.config;
+          : type === 'fastercarsfrombehind'
+            ? migrateFasterCarsDisplayOrder(widget.config)
+            : widget.config;
       const merged = deepMergeConfig(defaults, saved) as Record<
         string,
         unknown
@@ -463,9 +479,41 @@ export const resetDashboard = (
   }
 };
 
-export const saveGarageCoverImage = async (
-  buffer: Uint8Array
-): Promise<string> => {
+const removeUnusedGarageCovers = async (
+  assetsPath: string,
+  keep: string
+): Promise<void> => {
+  try {
+    const referenced = referencedGarageCovers(Object.values(listDashboards()));
+    const names = (await readdir(assetsPath)).filter(isHashedGarageCover);
+    const files = await Promise.all(
+      names.map(async (name) => ({
+        name,
+        mtimeMs: (await stat(resolve(assetsPath, name))).mtimeMs,
+      }))
+    );
+    for (const name of unusedGarageCovers(
+      files,
+      referenced,
+      keep,
+      Date.now()
+    )) {
+      await unlink(resolve(assetsPath, name));
+    }
+  } catch (err) {
+    logger.warn('[GarageCover] Could not remove unused cover images', err);
+  }
+};
+
+let coverWrites: Promise<unknown> = Promise.resolve();
+
+export const saveGarageCoverImage = (buffer: Uint8Array): Promise<string> => {
+  const write = coverWrites.then(() => writeGarageCoverImage(buffer));
+  coverWrites = write.catch(() => undefined);
+  return write;
+};
+
+const writeGarageCoverImage = async (buffer: Uint8Array): Promise<string> => {
   try {
     const userDataPath = app.getPath('userData');
     const assetsPath = resolve(userDataPath, 'frontend', 'assets', 'img');
@@ -508,7 +556,8 @@ export const saveGarageCoverImage = async (
       }
     }
 
-    const imagePath = resolve(assetsPath, `custom-cover.${extension}`);
+    const hash = createHash('sha1').update(buffer).digest('hex').slice(0, 10);
+    const imagePath = resolve(assetsPath, `custom-cover-${hash}.${extension}`);
     logger.info(
       '[GarageCover] Writing to:',
       imagePath,
@@ -517,6 +566,7 @@ export const saveGarageCoverImage = async (
     );
     await writeFile(imagePath, buffer);
     logger.info('[GarageCover] File written successfully');
+    await removeUnusedGarageCovers(assetsPath, basename(imagePath));
 
     return imagePath;
   } catch (err) {

@@ -55,10 +55,23 @@ const CUES: Record<BrakeCueSound, CueSpec> = {
   brake: { frequency: 1100, type: 'triangle', durationSec: 0.18, peak: 0.6 },
 };
 
-let context: AudioContext | null = null;
-let master: GainNode | null = null;
-let warnedSuspended = false;
-let warnedFailed = false;
+interface CuePlayer {
+  context: AudioContext | null;
+  master: GainNode | null;
+  sinkId: string;
+  appliedSinkId: string | null;
+  pendingSinkId: string | null;
+  playedAt: Map<string, number>;
+}
+
+const newPlayer = (sinkId: string): CuePlayer => ({
+  context: null,
+  master: null,
+  sinkId,
+  appliedSinkId: null,
+  pendingSinkId: null,
+  playedAt: new Map(),
+});
 
 /**
  * The output device the cues should use, and the one the live context is
@@ -66,8 +79,22 @@ let warnedFailed = false;
  * switching sinks is asynchronous and per-context, so it must not happen on the
  * path of a cue that is meant to sound right now.
  */
-let desiredSinkId: string = DEFAULT_AUDIO_OUTPUT_DEVICE_ID;
-let appliedSinkId: string | null = null;
+let routed = newPlayer(DEFAULT_AUDIO_OUTPUT_DEVICE_ID);
+const devicePlayers = new Map<string, CuePlayer>();
+let warnedSuspended = false;
+let warnedFailed = false;
+
+const SAME_CUE_WINDOW_MS = 50;
+
+const playerOn = (deviceId: string | undefined): CuePlayer => {
+  const sinkId = deviceId || DEFAULT_AUDIO_OUTPUT_DEVICE_ID;
+  let player = devicePlayers.get(sinkId);
+  if (!player) {
+    player = newPlayer(sinkId);
+    devicePlayers.set(sinkId, player);
+  }
+  return player;
+};
 
 /** AudioContext.setSinkId is Chromium 110+; typings lag in some TS libs. */
 type SinkCapableContext = AudioContext & {
@@ -79,33 +106,43 @@ type SinkCapableContext = AudioContext & {
  * exists — the desired id is remembered and applied when one is opened, so
  * enabling cues on a specific headset does not itself open an audio device.
  */
-const applySinkId = (): void => {
-  const ctx = context as SinkCapableContext | null;
+const applySinkId = (player: CuePlayer): void => {
+  const ctx = player.context as SinkCapableContext | null;
   if (!ctx || typeof ctx.setSinkId !== 'function') return;
-  if (appliedSinkId === desiredSinkId) return;
+  const target = player.sinkId;
+  if (player.pendingSinkId === target) return;
+  if (player.pendingSinkId === null && player.appliedSinkId === target) return;
   // A brand-new context is already on the default device; only an explicit
   // switch away from it, or back to it, is worth a setSinkId call.
-  const wasUnrouted = appliedSinkId === null;
-  appliedSinkId = desiredSinkId;
-  if (wasUnrouted && desiredSinkId === DEFAULT_AUDIO_OUTPUT_DEVICE_ID) return;
+  if (
+    player.appliedSinkId === null &&
+    player.pendingSinkId === null &&
+    target === DEFAULT_AUDIO_OUTPUT_DEVICE_ID
+  ) {
+    player.appliedSinkId = target;
+    return;
+  }
 
-  // Web Audio spells "the system default device" as the empty string.
-  const sinkId =
-    desiredSinkId === DEFAULT_AUDIO_OUTPUT_DEVICE_ID ? '' : desiredSinkId;
-  try {
-    void ctx.setSinkId(sinkId).catch((error) => {
-      // A device that has been unplugged since it was chosen. Chromium keeps
-      // the previous sink, so the cues stay audible on the default device.
-      logger.warn(
-        '[LapTrace] Could not route brake cues to the selected audio device',
-        error
-      );
-    });
-  } catch (error) {
+  const failed = (error: unknown) => {
+    if (player.pendingSinkId === target) player.pendingSinkId = null;
+    // A device that has been unplugged since it was chosen. Chromium keeps
+    // the previous sink, so the cues stay audible on the default device.
     logger.warn(
       '[LapTrace] Could not route brake cues to the selected audio device',
       error
     );
+  };
+  player.pendingSinkId = target;
+  // Web Audio spells "the system default device" as the empty string.
+  const sinkId = target === DEFAULT_AUDIO_OUTPUT_DEVICE_ID ? '' : target;
+  try {
+    void ctx.setSinkId(sinkId).then(() => {
+      if (player.pendingSinkId !== target) return;
+      player.pendingSinkId = null;
+      player.appliedSinkId = target;
+    }, failed);
+  } catch (error) {
+    failed(error);
   }
 };
 
@@ -115,9 +152,9 @@ const applySinkId = (): void => {
  */
 export const setBrakeCueOutputDevice = (deviceId?: string): void => {
   const next = deviceId || DEFAULT_AUDIO_OUTPUT_DEVICE_ID;
-  if (next === desiredSinkId) return;
-  desiredSinkId = next;
-  applySinkId();
+  if (next === routed.sinkId) return;
+  routed.sinkId = next;
+  applySinkId(routed);
 };
 
 const clampVolume = (volume: number): number => {
@@ -129,15 +166,17 @@ const clampVolume = (volume: number): number => {
  * The shared context, created on first use so a user who never enables cues
  * never opens an audio device. Null when Web Audio is unavailable (jsdom).
  */
-const ensureContext = (): AudioContext | null => {
-  if (context) return context;
+const ensureContext = (player: CuePlayer): AudioContext | null => {
+  if (player.context) return player.context;
   if (typeof AudioContext === 'undefined') return null;
   try {
-    context = new AudioContext({ latencyHint: 'interactive' });
-    master = context.createGain();
-    master.gain.value = 0;
+    const context = new AudioContext({ latencyHint: 'interactive' });
+    const master = context.createGain();
+    master.gain.value = MASTER_HEADROOM;
     master.connect(context.destination);
-    applySinkId();
+    player.context = context;
+    player.master = master;
+    applySinkId(player);
     return context;
   } catch (error) {
     if (!warnedFailed) {
@@ -151,29 +190,36 @@ const ensureContext = (): AudioContext | null => {
   }
 };
 
-/**
- * Open and resume the context ahead of the first real cue, so the first beep of
- * a session is never the one paying for it.
- */
-export const primeBrakeCueAudio = (): void => {
-  const ctx = ensureContext();
-  if (ctx && ctx.state !== 'running') void ctx.resume();
+const prime = (player: CuePlayer): void => {
+  const ctx = ensureContext(player);
+  if (!ctx) return;
+  applySinkId(player);
+  if (ctx.state !== 'running') void ctx.resume();
 };
 
-/**
- * Play one cue. Never throws — this is called from a rAF loop, and a device that
- * was unplugged mid-session must not be able to take the render loop with it.
- */
-export const playBrakeCue = (
+const cueKey = (sound: BrakeCueSound, spec: CueSpec, level: number) =>
+  `${sound}|${spec.type}|${spec.frequency}|${spec.durationSec}|${spec.peak}|${level}`;
+
+const play = (
+  player: CuePlayer,
   sound: BrakeCueSound,
   volume: number,
   cues?: LapTraceSound
 ): void => {
   const level = clampVolume(volume);
   if (level <= 0) return;
+  // Fall back to the built-in tones when the caller passes no config.
+  const spec = cues?.[sound] ?? CUES[sound];
+  if (!(spec.peak > 0)) return;
 
-  const ctx = ensureContext();
+  const ctx = ensureContext(player);
+  const master = player.master;
   if (!ctx || !master) return;
+
+  const now = performance.now();
+  const key = cueKey(sound, spec, level);
+  const playedAt = player.playedAt.get(key);
+  if (playedAt !== undefined && now - playedAt < SAME_CUE_WINDOW_MS) return;
 
   // Resume without awaiting: awaiting would push the cue past the moment it is
   // meant to mark. If it lands in time the note plays, and if not we have lost
@@ -189,21 +235,18 @@ export const playBrakeCue = (
   }
 
   try {
-    // Fall back to the built-in tones when the caller passes no config.
-    const spec = cues?.[sound] ?? CUES[sound];
-    master.gain.value = level * MASTER_HEADROOM;
-
     const oscillator = ctx.createOscillator();
     const envelope = ctx.createGain();
     oscillator.type = spec.type;
     oscillator.frequency.value = spec.frequency;
 
+    const peak = Math.max(spec.peak * level, SILENCE);
     const startAt = ctx.currentTime + 0.001;
     const endAt = startAt + spec.durationSec;
     envelope.gain.setValueAtTime(SILENCE, startAt);
-    envelope.gain.exponentialRampToValueAtTime(spec.peak, startAt + ATTACK_SEC);
+    envelope.gain.exponentialRampToValueAtTime(peak, startAt + ATTACK_SEC);
     envelope.gain.setValueAtTime(
-      spec.peak,
+      peak,
       Math.max(startAt + ATTACK_SEC, endAt - RELEASE_SEC)
     );
     envelope.gain.exponentialRampToValueAtTime(SILENCE, endAt);
@@ -216,6 +259,10 @@ export const playBrakeCue = (
       oscillator.disconnect();
       envelope.disconnect();
     };
+    for (const [other, at] of player.playedAt) {
+      if (now - at >= SAME_CUE_WINDOW_MS) player.playedAt.delete(other);
+    }
+    player.playedAt.set(key, now);
   } catch (error) {
     if (!warnedFailed) {
       warnedFailed = true;
@@ -224,12 +271,36 @@ export const playBrakeCue = (
   }
 };
 
+/**
+ * Open and resume the context ahead of the first real cue, so the first beep of
+ * a session is never the one paying for it.
+ */
+export const primeBrakeCueAudio = (): void => prime(routed);
+
+export const primeBrakeCueAudioOn = (deviceId: string | undefined): void =>
+  prime(playerOn(deviceId));
+
+/**
+ * Play one cue. Never throws — this is called from a rAF loop, and a device that
+ * was unplugged mid-session must not be able to take the render loop with it.
+ */
+export const playBrakeCue = (
+  sound: BrakeCueSound,
+  volume: number,
+  cues?: LapTraceSound
+): void => play(routed, sound, volume, cues);
+
+export const playBrakeCueOn = (
+  deviceId: string | undefined,
+  sound: BrakeCueSound,
+  volume: number,
+  cues?: LapTraceSound
+): void => play(playerOn(deviceId), sound, volume, cues);
+
 /** Testing helper: drop the context so each spec starts clean. */
 export const __resetBrakeCueAudioForTests = (): void => {
-  context = null;
-  master = null;
+  routed = newPlayer(DEFAULT_AUDIO_OUTPUT_DEVICE_ID);
+  devicePlayers.clear();
   warnedSuspended = false;
   warnedFailed = false;
-  desiredSinkId = DEFAULT_AUDIO_OUTPUT_DEVICE_ID;
-  appliedSinkId = null;
 };

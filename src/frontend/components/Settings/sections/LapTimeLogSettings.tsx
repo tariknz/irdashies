@@ -17,10 +17,14 @@ const SettingProp = settingPropFor(SETTING_ID);
 
 const defaultConfig = getWidgetDefaultConfig('laptimelog');
 
-export const LapTimeLogSettings = () => {
+export const LapTimeLogSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   ) as LapTimeLogWidgetSettings | undefined;
   const settings: LapTimeLogWidgetSettings = {
     enabled: savedSettings?.enabled ?? false,
@@ -44,7 +48,7 @@ export const LapTimeLogSettings = () => {
       title="Lap Timer"
       description="Configure settings for the Lap Timer widget. Select the lap times you want to see and the display options."
       settings={settings}
-      widgetId={SETTING_ID}
+      widgetId={widgetId}
     >
       {(handleConfigChange) => (
         <SettingProps
@@ -80,7 +84,7 @@ export const LapTimeLogSettings = () => {
             <div>
               {activeTab === 'display' && (
                 <>
-                  <SettingsSection title="Display" scaleWidgetId={SETTING_ID}>
+                  <SettingsSection title="Display" scaleWidgetId={widgetId}>
                     <SettingProp path="showCurrentLap" />
 
                     <SettingProp path="showPredictedLap" />

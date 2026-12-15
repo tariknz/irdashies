@@ -1,12 +1,10 @@
-import { useDashboard } from '@irdashies/context';
 import type { LapTimeLogWidgetSettings } from '@irdashies/types';
+import { useWidgetOfType } from '@irdashies/domain/widgetInstance';
 
 export const useLapTimeLogSettings = () => {
-  const { currentDashboard } = useDashboard();
+  const widgetInstance = useWidgetOfType('laptimelog');
 
-  const standingsSettings = currentDashboard?.widgets.find(
-    (widget) => widget.id === 'laptimelog'
-  )?.config;
+  const standingsSettings = widgetInstance?.config;
 
   return standingsSettings as unknown as LapTimeLogWidgetSettings['config'];
 };

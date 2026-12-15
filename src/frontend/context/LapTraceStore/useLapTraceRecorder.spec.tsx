@@ -15,6 +15,8 @@ vi.mock('@irdashies/utils/logger', () => ({
 
 let referenceUpdatedCb: (() => void) | undefined;
 let clearBestCb: (() => void) | undefined;
+let clearOptimalCb:
+  ((key: { trackId: number; carPath: string }) => void) | undefined;
 
 const mockBridge = {
   getLapTrace: vi.fn().mockResolvedValue(null),
@@ -37,6 +39,14 @@ const mockBridge = {
       clearBestCb = undefined;
     };
   }),
+  onClearOptimalLap: vi.fn(
+    (cb: (key: { trackId: number; carPath: string }) => void) => {
+      clearOptimalCb = cb;
+      return () => {
+        clearOptimalCb = undefined;
+      };
+    }
+  ),
   getCurrentBestLapInfo: vi.fn().mockResolvedValue(null),
   getGarage61SearchInfo: vi.fn().mockResolvedValue(null),
   getSessionBestLap: vi.fn().mockResolvedValue(null),
@@ -87,6 +97,8 @@ const publishSample = (overrides: Partial<LapTraceSampleSnapshot> = {}) => {
     lapCompleted: 0,
     incidentCount: 0,
     simLapInvalidated: false,
+    offTrack: false,
+    trackLimitsPoints: 0,
     version: ++version,
     ...overrides,
   } satisfies LapTraceSampleSnapshot);
@@ -249,6 +261,50 @@ describe('useLapTraceRecorder', () => {
       'mycar',
       5000
     );
+  });
+
+  it('cuts the optimal lap at the corners of the track being driven', async () => {
+    const original = useLapTraceStore.getState().setOptimalSegments;
+    const setOptimalSegments = vi.fn();
+    useLapTraceStore.setState({ setOptimalSegments });
+    try {
+      renderHook(() => useLapTraceRecorder('optimal'));
+      act(() => setSession({ TrackName: 'lagunaseca' }));
+      await settle();
+
+      const spans = setOptimalSegments.mock.lastCall?.[0] as {
+        startM: number;
+        endM: number;
+      }[];
+      expect(spans.length).toBeGreaterThan(1);
+      expect(spans[0].startM).toBe(0);
+      expect(spans[spans.length - 1].endM).toBe(5000);
+    } finally {
+      useLapTraceStore.setState({ setOptimalSegments: original });
+    }
+  });
+
+  it('cuts the optimal lap again when the layout changes on the same track', async () => {
+    const original = useLapTraceStore.getState().setOptimalSegments;
+    const setOptimalSegments = vi.fn();
+    useLapTraceStore.setState({ setOptimalSegments });
+    try {
+      renderHook(() => useLapTraceRecorder('optimal'));
+      act(() => setSession({ TrackName: 'lagunaseca' }));
+      await settle();
+      const before = setOptimalSegments.mock.calls.length;
+
+      act(() =>
+        setSession({ TrackName: 'lagunaseca', TrackConfigName: 'Short' })
+      );
+      await settle();
+
+      expect(setOptimalSegments.mock.calls.length).toBeGreaterThan(before);
+      const spans = setOptimalSegments.mock.lastCall?.[0] as unknown[];
+      expect(spans.length).toBeGreaterThan(1);
+    } finally {
+      useLapTraceStore.setState({ setOptimalSegments: original });
+    }
   });
 
   it('initializes from a session that is already loaded', () => {
@@ -502,6 +558,110 @@ describe('useLapTraceRecorder', () => {
     act(() => clearBestCb?.());
 
     expect(clearBest).toHaveBeenCalledWith(mockBridge);
+  });
+
+  it('clears the optimal lap only for the track and car it is recording', () => {
+    const clearOptimal = vi.spyOn(
+      useLapTraceStore.getState(),
+      'clearOptimalLap'
+    );
+    renderHook(() => useLapTraceRecorder('best'));
+    act(() => {
+      useLapTraceStore.setState({ trackId: 2, carPath: 'mycar' });
+    });
+
+    act(() => clearOptimalCb?.({ trackId: 2, carPath: 'othercar' }));
+    expect(clearOptimal).not.toHaveBeenCalled();
+
+    act(() => clearOptimalCb?.({ trackId: 2, carPath: 'mycar' }));
+    expect(clearOptimal).toHaveBeenCalledWith(mockBridge);
+  });
+
+  it('hands the store a bridge that cannot write when it must not save', async () => {
+    const clearBest = vi.spyOn(useLapTraceStore.getState(), 'clearBestLap');
+    renderHook(() => useLapTraceRecorder('best', false));
+    setSession();
+
+    act(() => clearBestCb?.());
+    const bridge = clearBest.mock.calls[0][0];
+    expect(bridge).not.toBe(mockBridge);
+    await bridge?.saveLapTrace(2, 'car', 'best', {} as never);
+    await bridge?.clearLapTrace(2, 'car', 'best');
+    await bridge?.getLapTrace(2, 'car', 'best');
+
+    expect(mockBridge.saveLapTrace).not.toHaveBeenCalled();
+    expect(mockBridge.clearLapTrace).not.toHaveBeenCalled();
+    expect(mockBridge.getLapTrace).toHaveBeenCalledWith(2, 'car', 'best');
+  });
+
+  it('starts or stops saving when the window that saves changes', () => {
+    const clearBest = vi.spyOn(useLapTraceStore.getState(), 'clearBestLap');
+    const { rerender } = renderHook(
+      ({ persist }) => useLapTraceRecorder('best', persist),
+      { initialProps: { persist: false } }
+    );
+    setSession();
+
+    rerender({ persist: true });
+    act(() => clearBestCb?.());
+    expect(clearBest).toHaveBeenLastCalledWith(mockBridge);
+
+    rerender({ persist: false });
+    act(() => clearBestCb?.());
+    expect(clearBest.mock.lastCall?.[0]).not.toBe(mockBridge);
+  });
+
+  it('re-reads the stored best when this window starts saving laps', () => {
+    const reload = vi
+      .spyOn(useLapTraceStore.getState(), 'reloadBestLapTime')
+      .mockResolvedValue(undefined);
+    const { rerender } = renderHook(
+      ({ persist }) => useLapTraceRecorder('best', persist),
+      { initialProps: { persist: false } }
+    );
+    expect(reload).not.toHaveBeenCalled();
+
+    rerender({ persist: true });
+
+    expect(reload).toHaveBeenCalledExactlyOnceWith(mockBridge);
+  });
+
+  it('re-reads the stored optimal lap when this window starts saving laps', () => {
+    const reload = vi
+      .spyOn(useLapTraceStore.getState(), 'reloadOptimalLap')
+      .mockResolvedValue(undefined);
+    const { rerender } = renderHook(
+      ({ persist }) => useLapTraceRecorder('best', persist),
+      { initialProps: { persist: false } }
+    );
+    expect(reload).not.toHaveBeenCalled();
+
+    rerender({ persist: true });
+
+    expect(reload).toHaveBeenCalledExactlyOnceWith(mockBridge);
+  });
+
+  it('abandons the re-read when this window stops saving laps', () => {
+    const cancel = vi.spyOn(useLapTraceStore.getState(), 'cancelBestLapReload');
+    const { rerender } = renderHook(
+      ({ persist }) => useLapTraceRecorder('best', persist),
+      { initialProps: { persist: true } }
+    );
+    expect(cancel).not.toHaveBeenCalled();
+
+    rerender({ persist: false });
+
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it('does not re-read the stored best on a normal start', () => {
+    const reload = vi
+      .spyOn(useLapTraceStore.getState(), 'reloadBestLapTime')
+      .mockResolvedValue(undefined);
+
+    renderHook(() => useLapTraceRecorder('best'));
+
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it('ignores sample frames before the session is known', () => {

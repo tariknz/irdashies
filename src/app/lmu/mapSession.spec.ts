@@ -233,6 +233,15 @@ describe('mapLmuSession', () => {
     expect(lmp3.filter((id) => others.includes(id) && id !== 0)).toEqual([]);
   });
 
+  it('gives the Camaro the Chevrolet badge and keeps the Corvette its own', () => {
+    const manufacturerOf = (model: string) =>
+      LMU_MANUFACTURERS.find((entry) => entry.id === resolveLmuCarId(model))
+        ?.manufacturer;
+
+    expect(manufacturerOf('Chevrolet Camaro ZL1')).toBe('chevrolet');
+    expect(manufacturerOf('Chevrolet Corvette Z06 LMGT3.')).toBe('corvette');
+  });
+
   it('builds qualifying results with per-class ranking', () => {
     // ClassPosition is zero-based and Position is one-based, which is the
     // contract iRacing's own results carry -- its recorded sessions show
@@ -415,6 +424,36 @@ describe('mapLmuSession car classes', () => {
 
     expect(driverClass(s, 0)?.CarClassShortName).toBe('LMGT');
     expect(driverClass(s, 0)?.CarClassColor).toBe(0);
+  });
+
+  it('shows the Innovative class as IC in its own colour', () => {
+    const raw = fixture();
+    raw.drivers[0].className = 'Innovative';
+    raw.drivers[1].className = 'IC';
+
+    const s = mapLmuSession(raw);
+
+    for (const idx of [0, 1]) {
+      expect(driverClass(s, idx)?.CarClassShortName).toBe('IC');
+      expect(driverClass(s, idx)?.CarClassColor).toBe(
+        LMU_CLASS_COLOURS.Innovative
+      );
+    }
+  });
+
+  it('ranks the Innovative class between LMP3 and LMGT3', () => {
+    const raw = fixture();
+    raw.drivers[0].className = 'LMP3';
+    raw.drivers[1].className = 'Innovative';
+    raw.drivers[2].className = 'GT3';
+
+    const s = mapLmuSession(raw);
+    const speeds = [0, 1, 2].map(
+      (i) => driverClass(s, i)?.CarClassRelSpeed ?? 0
+    );
+
+    expect(speeds[0]).toBeGreaterThan(speeds[1]);
+    expect(speeds[1]).toBeGreaterThan(speeds[2]);
   });
 
   it('keeps an unknown class name rather than dropping it', () => {

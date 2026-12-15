@@ -21,6 +21,7 @@ import {
   prepareIconForUpload,
 } from '../../TrackMap/playerIconUpload';
 import { SettingProps, settingPropFor } from '../components/SettingProp';
+import { instanceStorageKey } from '../instanceStorageKey';
 
 const SUPPORTED_IMAGE_TYPES = [
   'image/png',
@@ -36,7 +37,12 @@ const LOCALSTORAGE_KEY = 'trackmap-player-icon';
 
 const defaultConfig = getWidgetDefaultConfig('map');
 
-export const TrackMapSettings = () => {
+export const TrackMapSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
+  const storageKey = instanceStorageKey(LOCALSTORAGE_KEY, widgetId, SETTING_ID);
   const { currentDashboard, bridge } = useDashboard();
 
   const sectorDeltaThresholds = (
@@ -47,11 +53,11 @@ export const TrackMapSettings = () => {
     getSectorDeltaThresholdPercentages(sectorDeltaThresholds);
 
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   ) as TrackMapWidgetSettings | undefined;
   const settings: TrackMapWidgetSettings = {
     enabled:
-      currentDashboard?.widgets.find((w) => w.id === SETTING_ID)?.enabled ??
+      currentDashboard?.widgets.find((w) => w.id === widgetId)?.enabled ??
       false,
     config:
       (savedSettings?.config as TrackMapWidgetSettings['config']) ??
@@ -61,7 +67,7 @@ export const TrackMapSettings = () => {
   const [imageError, setImageError] = useState<string | null>(null);
   const [showRemoveConfirm, setShowRemoveConfirm] = useState(false);
   const [browserPreviewUrl, setBrowserPreviewUrl] = useState<string | null>(
-    () => localStorage.getItem(LOCALSTORAGE_KEY)
+    () => localStorage.getItem(storageKey)
   );
   const configChangeHandlerRef = useRef<
     ((newConfig: Partial<TrackMapWidgetSettings['config']>) => void) | null
@@ -111,13 +117,13 @@ export const TrackMapSettings = () => {
         if (!cancelled)
           setBridgePreview({
             filename: imageFilename,
-            url: localStorage.getItem(LOCALSTORAGE_KEY),
+            url: localStorage.getItem(storageKey),
           });
       });
     return () => {
       cancelled = true;
     };
-  }, [imageFilename, useBrowserMode, dashboardBridge]);
+  }, [imageFilename, useBrowserMode, dashboardBridge, storageKey]);
 
   if (!currentDashboard) {
     return <>Loading...</>;
@@ -128,7 +134,7 @@ export const TrackMapSettings = () => {
       title="Track Map"
       description="Configure track map visualization settings."
       settings={settings}
-      widgetId="map"
+      widgetId={widgetId}
     >
       {(handleConfigChange) => {
         configChangeHandlerRef.current = handleConfigChange;
@@ -159,7 +165,7 @@ export const TrackMapSettings = () => {
             }
 
             const fallbackToLocalStorage = () => {
-              localStorage.setItem(LOCALSTORAGE_KEY, storedDataUrl);
+              localStorage.setItem(storageKey, storedDataUrl);
               setBrowserPreviewUrl(storedDataUrl);
               configChangeHandlerRef.current?.({
                 playerIcon: {
@@ -375,7 +381,7 @@ export const TrackMapSettings = () => {
                               </span>
                               <button
                                 onClick={() => {
-                                  localStorage.removeItem(LOCALSTORAGE_KEY);
+                                  localStorage.removeItem(storageKey);
                                   setBrowserPreviewUrl(null);
                                   handleConfigChange({
                                     playerIcon: {
@@ -449,7 +455,7 @@ export const TrackMapSettings = () => {
 
                 {activeTab === 'styling' && (
                   <>
-                    <SettingsSection title="Styling" scaleWidgetId="map">
+                    <SettingsSection title="Styling" scaleWidgetId={widgetId}>
                       <h4 className="text-md font-medium text-slate-200">
                         Minimal Styling
                       </h4>

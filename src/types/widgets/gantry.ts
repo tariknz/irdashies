@@ -9,6 +9,7 @@ export default defineWidgetManifest({
   category: 'Pitwall',
   menuLabel: 'Gantry',
   enabled: false,
+  singleInstance: true,
   usesLapHistory: true,
   layout: {
     x: 0,

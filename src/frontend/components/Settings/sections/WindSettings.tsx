@@ -26,10 +26,14 @@ const withDefaults = (config: unknown) =>
 
 const properties = getWidgetManifest(SETTING_ID)?.properties ?? {};
 
-export const WindSettings = () => {
+export const WindSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   );
   const savedConfig = savedSettings && withDefaults(savedSettings.config);
   const settings: WindWidgetSettings =
@@ -46,7 +50,7 @@ export const WindSettings = () => {
       title="Wind"
       description="Show wind direction and speed."
       settings={settings}
-      widgetId={SETTING_ID}
+      widgetId={widgetId}
     >
       {(handleConfigChange) => (
         <SettingProps
@@ -55,7 +59,7 @@ export const WindSettings = () => {
           onChange={handleConfigChange}
         >
           <div className="space-y-4">
-            <SettingsSection title="Widget options" scaleWidgetId={SETTING_ID}>
+            <SettingsSection title="Widget options" scaleWidgetId={widgetId}>
               <SettingProp path="background.opacity" />
               <SettingProp path="units" />
             </SettingsSection>

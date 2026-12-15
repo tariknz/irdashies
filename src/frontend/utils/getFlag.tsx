@@ -1,5 +1,24 @@
 import { GlobalFlags } from '@irdashies/types';
-export const getFlag = (sessionFlags: number) => {
+
+export type FlagLabel =
+  | 'BLACK FLAG'
+  | 'CHECKERED'
+  | 'RED'
+  | 'DISQUALIFIED'
+  | 'MEATBALL'
+  | 'YELLOW'
+  | 'GREEN'
+  | 'BLUE FLAG'
+  | 'DEBRIS'
+  | 'WHITE'
+  | 'NO FLAG';
+
+export interface FlagInfo {
+  label: FlagLabel;
+  color: string;
+}
+
+export const getFlag = (sessionFlags: number): FlagInfo => {
   /**
     Flag Priority Hierarchy:
     BLACK FLAG / FURLED 

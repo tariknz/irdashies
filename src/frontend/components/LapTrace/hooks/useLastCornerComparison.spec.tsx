@@ -172,6 +172,8 @@ const sampleAt = (
   lapCompleted: 0,
   incidentCount: 0,
   simLapInvalidated: false,
+  offTrack: false,
+  trackLimitsPoints: 0,
   version: ++sampleVersion,
   ...overrides,
 });
@@ -273,6 +275,18 @@ describe('useLastCornerComparison', () => {
 
     expect(result.current[0]?.timeDeltaSec).toBeLessThan(0);
     expect(result.current[0]?.apexSpeedDeltaMs).toBeGreaterThan(0);
+  });
+
+  it('reports the time the driver took through the corner', () => {
+    const { result } = renderHook(() => useLastCornerComparison(true));
+
+    drive(0.1, 0.26, 22);
+
+    const corner = result.current[0];
+    expect(corner?.cornerTimeSec).toBeCloseTo(250 / 22, 1);
+    expect(
+      (corner?.cornerTimeSec ?? 0) - (corner?.timeDeltaSec ?? 0)
+    ).toBeCloseTo(250 / REFERENCE_SPEED_MS, 1);
   });
 
   it('keeps a sequence of corners readable instead of replacing each one', () => {

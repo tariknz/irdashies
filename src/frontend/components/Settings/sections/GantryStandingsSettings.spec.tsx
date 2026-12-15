@@ -17,7 +17,10 @@ vi.mock('@irdashies/context', () => ({
   }),
 }));
 
-vi.mock('react-router-dom', () => ({ useNavigate: () => mocks.navigate }));
+vi.mock('react-router-dom', () => ({
+  useInRouterContext: () => true,
+  useNavigate: () => mocks.navigate,
+}));
 
 const layout = { x: 0, y: 0, width: 100, height: 100 };
 const overlay: DashboardWidget = {

@@ -281,4 +281,5 @@ export const CAR_ID_TO_CAR_MANUFACTURER: Record<
   217: { name: 'Caterham Academy', manufacturer: 'caterham' },
   218: { name: 'Caterham 420R', manufacturer: 'caterham' },
   219: { name: 'Gen 4 Grand National', manufacturer: 'chevrolet' },
+  220: { name: 'Lamborghini Temerario GT3', manufacturer: 'lamborghini' },
 };
