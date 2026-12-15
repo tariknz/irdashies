@@ -233,18 +233,20 @@ describe('FuelProjectionProcessor', () => {
       },
     } as unknown as Session);
 
-    for (const [state, time, lap, remaining] of [
-      [SessionState.GetInCar, 274.75, 0, 8],
-      [SessionState.ParadeLaps, -1, 0, 8],
-      [SessionState.ParadeLaps, -1, 1, 8],
-      [SessionState.Racing, 604800, 0, 8],
-      [SessionState.Racing, 604800, 1, 7.25],
+    for (const [state, time, total, lap, remaining] of [
+      [SessionState.GetInCar, 274.75, 604800, 0, 8],
+      [SessionState.ParadeLaps, -1, 604800, 0, 8],
+      [SessionState.ParadeLaps, -1, 604800, 1, 8],
+      [SessionState.ParadeLaps, 604800, 128, 0, 8],
+      [SessionState.Racing, 604800, 128, 0, 8],
+      [SessionState.Racing, 604800, 128, 1, 7.25],
     ]) {
       processor.onFrame(
         frame({
           SessionState: state,
-          SessionTimeTotal: 604800,
+          SessionTimeTotal: total,
           SessionTimeRemain: time,
+          CarIdxBestLapTime: 90,
           Lap: lap,
           LapDistPct: 0.75,
         })

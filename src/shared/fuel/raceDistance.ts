@@ -18,7 +18,10 @@ export const raceStartTimeRemaining = (
   timeTotal: number
 ): number | undefined => {
   if (sessionType !== 'Race') return undefined;
-  if (isPreGreen(state)) return timeTotal;
+  if (isPreGreen(state)) {
+    // In fixed-lap LMU races the total can be the formation end clock.
+    return timeRemaining === UNLIMITED_TIME ? UNLIMITED_TIME : timeTotal;
+  }
   if (state === SessionState.Racing && lap === 0) {
     return timeRemaining === -1 ? timeTotal : timeRemaining;
   }

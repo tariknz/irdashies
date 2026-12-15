@@ -130,6 +130,27 @@ describe('applyFuelSettings', () => {
     }
   );
 
+  it('ignores the LMU end clock when using stored pace in a fixed-lap race', () => {
+    const projection = {
+      ...snapshot([]),
+      sessionState: SessionState.ParadeLaps,
+      currentLap: 0,
+      sessionLaps: '8',
+      sessionLapsRemain: 8,
+      sessionTimeTotal: 128,
+      sessionTimeRemain: 604800,
+      calculatedTotalRaceLaps: 0,
+    };
+    const history = [{ ...lap(1, 3), isHistorical: true }];
+    expect(
+      applyFuelSettings(buildFuelBasis(projection, history, null), 0)
+    ).toMatchObject({
+      totalLaps: 8,
+      lapsRemaining: 8,
+      fuelAtFinish: 16,
+    });
+  });
+
   it('retains the projected race distance while waiting for fuel history', () => {
     const projection = {
       ...snapshot([]),
