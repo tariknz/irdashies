@@ -73,6 +73,8 @@ const cache = new Map<string, LapTraceRecord | null>();
 const dirty = new Set<string>();
 
 const unmigrated = new Map<string, { key: string; record: LapTraceRecord }>();
+/** Laps the old file on disk still holds, until it is rewritten or removed. */
+const inLegacyFile = new Set<string>();
 const tombstones = new Set<string>();
 
 /** The folder check and legacy migration, shared by every caller. */
@@ -248,15 +250,18 @@ const keepAge = async (file: string, record: LapTraceRecord): Promise<void> => {
 };
 
 const rewriteLegacyFile = async (): Promise<void> => {
-  if (unmigrated.size === 0) {
+  const kept = [...unmigrated.keys()];
+  if (kept.length === 0) {
     await fsp.unlink(legacyFilePath).catch((error: unknown) => {
       if (!isMissing(error)) throw error;
     });
-    return;
+  } else {
+    const remaining: Record<string, LapTraceRecord> = {};
+    for (const { key, record } of unmigrated.values()) remaining[key] = record;
+    await writeAtomically(legacyFilePath, JSON.stringify(remaining, replacer));
   }
-  const remaining: Record<string, LapTraceRecord> = {};
-  for (const { key, record } of unmigrated.values()) remaining[key] = record;
-  await writeAtomically(legacyFilePath, JSON.stringify(remaining, replacer));
+  inLegacyFile.clear();
+  for (const name of kept) inLegacyFile.add(name);
 };
 
 /**
@@ -310,8 +315,10 @@ const migrateLegacyFile = async (): Promise<void> => {
       `[Main] Discarded ${entries.length - current.length} lap trace(s) from an older schema`
     );
   }
+  inLegacyFile.clear();
   for (const [key, record] of current) {
     unmigrated.set(fileNameOf(key), { key, record });
+    inLegacyFile.add(fileNameOf(key));
   }
 
   const cleared = new Set<string>();
@@ -362,6 +369,7 @@ const migrateLegacyFile = async (): Promise<void> => {
   try {
     await fsp.unlink(legacyFilePath);
     unmigrated.clear();
+    inLegacyFile.clear();
     logger.info(
       `[Main] Moved ${current.length} lap trace(s) to their own files and removed the old file`
     );
@@ -443,7 +451,7 @@ const flushAsync = async (): Promise<void> => {
           JSON.stringify(record, replacer)
         );
         written += 1;
-      } else if (unmigrated.has(name) || tombstones.has(name)) {
+      } else if (inLegacyFile.has(name) || tombstones.has(name)) {
         await writeAtomically(filePathOf(name), TOMBSTONE);
         tombstones.add(name);
       } else {
@@ -502,7 +510,7 @@ const flushAsync = async (): Promise<void> => {
  */
 async function removeTombstones(): Promise<void> {
   for (const name of [...tombstones]) {
-    if (dirty.has(name) || unmigrated.has(name)) continue;
+    if (dirty.has(name) || inLegacyFile.has(name)) continue;
     if (cache.has(name) && cache.get(name) !== null) {
       tombstones.delete(name);
       continue;
@@ -686,6 +694,7 @@ export const __resetLapTracesForTests = (): void => {
   cache.clear();
   dirty.clear();
   unmigrated.clear();
+  inLegacyFile.clear();
   tombstones.clear();
   mutations.clear();
   evictions.clear();

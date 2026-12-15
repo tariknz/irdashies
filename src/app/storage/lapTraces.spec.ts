@@ -891,6 +891,37 @@ describe('lapTraces migration from the single file', () => {
     expect((await getLapTrace(2, 'car1', 'best'))?.lapTimeSec).toBe(95);
   });
 
+  it('keeps a lap saved and then cleared deleted while the old file cannot be rewritten', async () => {
+    disk.files.set(LEGACY, {
+      data: legacyText({
+        '1:car1:best': makeRecord({ lapTimeSec: 90 }),
+        '2:car1:best': makeRecord({ trackId: 2, lapTimeSec: 95 }),
+      }),
+      mtimeMs: 1,
+    });
+    const write = fs.writeFile.getMockImplementation();
+    let writes = 0;
+    fs.writeFile.mockImplementation(async (file: string, data: string) => {
+      writes += 1;
+      if (writes === 2 || file === `${LEGACY}.tmp`) {
+        throw new Error('EBUSY');
+      }
+      return write?.(file, data);
+    });
+
+    await getLapTrace(1, 'car1', 'best');
+    await saveLapTrace(1, 'car1', 'best', makeRecord({ lapTimeSec: 80 }));
+    await __awaitPendingLapTraceWrite();
+    await clearLapTrace(1, 'car1', 'best');
+    await __awaitPendingLapTraceWrite();
+    await flushLapTracesOnShutdown();
+    fs.writeFile.mockImplementation(write ?? (async () => undefined));
+    __resetLapTracesForTests();
+
+    expect(await getLapTrace(1, 'car1', 'best')).toBeNull();
+    expect((await getLapTrace(2, 'car1', 'best'))?.lapTimeSec).toBe(95);
+  });
+
   it('removes the cleared marker once the old file no longer holds the lap', async () => {
     disk.files.set(LEGACY, {
       data: legacyText({
