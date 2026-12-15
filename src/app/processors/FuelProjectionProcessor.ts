@@ -1,4 +1,10 @@
 import { isGreenFlag } from '../../shared/fuel/lapValidity';
+import {
+  hasTimeLimit,
+  isPreGreen,
+  raceStartTimeRemaining,
+} from '../../shared/fuel/raceDistance';
+import { SessionState } from '../../types/irSdk/enums';
 import type {
   FuelLapData,
   FuelProjectionSnapshot,
@@ -280,8 +286,18 @@ export class FuelProjectionProcessor implements TelemetryProcessor<FuelProjectio
     hasValidEstimate: boolean;
     isFixedLapRace: boolean;
   } {
-    const timeRemaining = value(frame, 'SessionTimeRemain');
-    const isFixedLapRace = !(timeRemaining > 0 && timeRemaining !== 604800);
+    const state = value(frame, 'SessionState');
+    const rawTimeRemaining = value(frame, 'SessionTimeRemain');
+    const beforeStart = isPreGreen(state);
+    const timeRemaining =
+      raceStartTimeRemaining(
+        sessionType,
+        state,
+        value(frame, 'Lap'),
+        rawTimeRemaining,
+        value(frame, 'SessionTimeTotal')
+      ) ?? rawTimeRemaining;
+    const isFixedLapRace = !hasTimeLimit(timeRemaining);
     const emptyProjection = {
       totalRaceLaps: 0,
       lapsRemaining: 0,
@@ -325,7 +341,7 @@ export class FuelProjectionProcessor implements TelemetryProcessor<FuelProjectio
         : (bestLapTimes[playerCarIdx] ?? 0));
     const configuredLaps = Number.parseInt(sessionLaps ?? '0', 10) || 0;
 
-    if (value(frame, 'SessionState') >= 5) {
+    if (state >= SessionState.Checkered) {
       return {
         totalRaceLaps: playerLap,
         lapsRemaining: 0,
@@ -338,13 +354,15 @@ export class FuelProjectionProcessor implements TelemetryProcessor<FuelProjectio
       const leaderLap = carLaps[leaderCarIdx] ?? 0;
       const leaderDistance = lapDistances[leaderCarIdx] ?? 0;
       const playerDistance = value(frame, 'LapDistPct');
-      if (playerLap > 0 && leaderLap > 0) {
+      if (!beforeStart && playerLap > 0 && leaderLap > 0) {
         const distanceBehind =
           leaderLap + leaderDistance - (playerLap + playerDistance);
         if (distanceBehind > 0) totalRaceLaps -= Math.floor(distanceBehind);
       }
       const playerProgress =
-        Math.max(0, playerLap - 1) + Math.max(0, value(frame, 'LapDistPct'));
+        beforeStart || playerLap <= 0
+          ? 0
+          : playerLap - 1 + Math.max(0, playerDistance);
       return {
         totalRaceLaps,
         lapsRemaining: Math.max(0, totalRaceLaps - playerProgress),
@@ -358,8 +376,10 @@ export class FuelProjectionProcessor implements TelemetryProcessor<FuelProjectio
     const leaderDistance = lapDistances[paceCarIdx] ?? 0;
     const playerDistance =
       lapDistances[playerCarIdx] ?? value(frame, 'LapDistPct');
-    const leaderProgress = Math.max(0, leaderLap - 1) + leaderDistance;
-    const playerProgress = Math.max(0, playerLap - 1) + playerDistance;
+    const leaderProgress =
+      beforeStart || leaderLap <= 0 ? 0 : leaderLap - 1 + leaderDistance;
+    const playerProgress =
+      beforeStart || playerLap <= 0 ? 0 : playerLap - 1 + playerDistance;
     const leaderProgressAtTimeLimit =
       leaderProgress + timeRemaining / leaderLapTime;
     const leaderFinishProgress = Math.ceil(leaderProgressAtTimeLimit);
