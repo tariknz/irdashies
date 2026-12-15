@@ -5,7 +5,7 @@ import type {
   LapTraceSampleSnapshot,
   LovelyTrackSection,
 } from '@irdashies/types';
-import { useLapTraceStore } from '@irdashies/context';
+import { getChannelSnapshotStore, useLapTraceStore } from '@irdashies/context';
 import { hydrateLapTrace } from '@irdashies/utils/lapTrace/hydrateLapTrace';
 import { makeSyntheticLapTrace } from '../fixtures/syntheticLap';
 import {
@@ -437,6 +437,36 @@ describe('useLastCornerComparison', () => {
     expect(result.current).toHaveLength(1);
     expect(result.current[0].cornerTimeSec).toBeCloseTo(10, 4);
     expect(result.current[0].timeDeltaSec).toBeCloseTo(0, 4);
+  });
+
+  it('reports the finish once when enabled after the last pre-line sample', () => {
+    mockSections.mockReturnValue([corner({ start_pct: 0.96, end_pct: 1 })]);
+    // The recorder is already listening, so it handles the crossing before
+    // the newly enabled panel gets its first sample notification.
+    const bridge = window.channelBridge;
+    if (!bridge) throw new Error('Missing test bridge');
+    const recorder = getChannelSnapshotStore(
+      'lap-trace.sample',
+      bridge
+    ).createSelection((sample) => sample, Object.is, 60);
+    const stopRecording = recorder.subscribe(() => {
+      const sample = recorder.getSnapshot();
+      if (sample) recordOnly(sample);
+    });
+    const send = (pct: number) => {
+      frameTime += (FRAME_PCT * TRACK_LENGTH_M) / REFERENCE_SPEED_MS;
+      deliverOnly(sampleAt(pct, REFERENCE_SPEED_MS));
+    };
+    for (let i = -100; i < 0; i++) send(1 + i * FRAME_PCT);
+
+    const { result } = renderHook(() => useLastCornerComparison(true));
+    expect(result.current).toHaveLength(0);
+    send(0);
+    send(FRAME_PCT);
+    stopRecording();
+
+    expect(result.current).toHaveLength(1);
+    expect(result.current[0].cornerTimeSec).toBeCloseTo(10, 4);
   });
 
   it('skips the finish when a gap spans the line', () => {

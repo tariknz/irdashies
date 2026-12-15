@@ -498,9 +498,15 @@ export const useLastCornerComparison = (
       Object.is,
       4
     );
-    const unsubscribeReplay = replaySelection.subscribe(() => {
+    const updateReplay = () => {
       replayRef.current = replaySelection.getSnapshot() ?? false;
-    });
+    };
+    const unsubscribeReplay = replaySelection.subscribe(updateReplay);
+
+    // Subscribing reads cached snapshots without notifying listeners. The
+    // recorder can finish this lap before our first sample notification.
+    updateReplay();
+    onSample();
 
     return () => {
       unsubscribe();
