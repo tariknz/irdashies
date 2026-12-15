@@ -59,7 +59,7 @@ export const useWidgetsForThisDisplay = (
       currentDashboard?.widgets.filter(
         (widget) =>
           widget.enabled &&
-          !isGantryOnly(widget) &&
+          !(browser ? rendersInOwnWindow(widget) : isGantryOnly(widget)) &&
           !isWidgetDisabledForSim(
             simWidgetSupport,
             widget.type ?? widget.id,

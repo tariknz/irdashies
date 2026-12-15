@@ -67,6 +67,12 @@ export const LMU_MANUFACTURERS: readonly LmuManufacturer[] = [
     name: 'Cadillac',
   },
   {
+    id: 10027,
+    pattern: /\bcamaro\b/i,
+    manufacturer: 'chevrolet',
+    name: 'Chevrolet',
+  },
+  {
     // `corvette`, not `chevrolet`: LMU's sheet carries the Corvette mark, and
     // the car it runs is a Corvette. The slug is a key into the LMU sheet
     // rather than the iRacing one, so it names what that sheet holds.

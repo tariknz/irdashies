@@ -55,7 +55,7 @@ const record = (
   return Buffer.concat([header, Buffer.from(payload)]);
 };
 
-export function createSyntheticTape(): Buffer {
+export function createSyntheticTape({ disconnect = false } = {}): Buffer {
   const variables = Buffer.concat([
     variable(5, 0, 'SessionTime'),
     variable(4, 8, 'FuelLevel'),
@@ -88,7 +88,8 @@ export function createSyntheticTape(): Buffer {
     record(2, 0n, -1, 1, SESSION_PAYLOAD),
     record(1, 0n, 10, 0, frame(1, 20)),
     record(1, 1n, 11, 0, frame(1.5, 19.9)),
-    record(5, 2n, 11, 0),
+    ...(disconnect ? [record(4, 2n, 11, 0)] : []),
+    record(5, disconnect ? 3n : 2n, 11, 0),
   ];
   const fileHeader = Buffer.alloc(FILE_HEADER_SIZE);
   fileHeader.write('IRDTRCE\0', 0, 'ascii');

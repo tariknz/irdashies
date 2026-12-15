@@ -225,6 +225,35 @@ describe('the LMU circuits that used to be blank', () => {
     expect(endurance.length).not.toBe(outer.length);
   });
 
+  it('names Watkins Glen Short, whose iRacing equivalent has no turns', () => {
+    const sections = sectionsFor('Watkins Glen Short');
+    const at = (pct: number) =>
+      sections.find((s) => pct >= s.start_pct && pct < s.end_pct)?.name;
+
+    expect(sections.map((s) => s.name)).toEqual([
+      'The 90',
+      'Esses',
+      'Back Straight',
+      'Inner Loop',
+      'Outer Loop',
+      'Turn 10',
+      'Turn 11',
+    ]);
+    expect(at(0.094)).toBe('The 90');
+    expect(at(0.05)).toBe('The 90');
+    expect(at(0.3)).toBe('Esses');
+    expect(at(0.46)).toBe('Inner Loop');
+    expect(at(0.545)).toBe('Inner Loop');
+    expect(at(0.555)).toBe('Outer Loop');
+    expect(at(0.785)).toBe('Turn 10');
+    expect(at(0.87)).toBe('Turn 11');
+    expect(at(0.92)).toBe('Turn 11');
+    expect(at(0.935)).toBeUndefined();
+    expect(at(0.6)).toBe('Outer Loop');
+    expect(at(0.72)).toBeUndefined();
+    expect(at(0.825)).toBe('Turn 10');
+  });
+
   it('still falls back to the iRacing dataset where LMU has no entry', () => {
     // Laguna Seca and Road Atlanta are not in the LMU dataset.
     expect(sectionsFor('WeatherTech Raceway Laguna Seca').length).toBe(11);

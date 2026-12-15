@@ -1,4 +1,5 @@
 import { ReactNode, useContext, useState } from 'react';
+import { useInRouterContext } from 'react-router-dom';
 import { menuHasToggle } from '../menuItems';
 import { ToggleSwitch } from './ToggleSwitch';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -9,12 +10,15 @@ import {
   useSimWidgetSupport,
 } from '@irdashies/context';
 import {
+  widgetAllowsInstances,
   widgetDisabledMessage,
   widgetIncompatibleLabel,
+  type WidgetId,
 } from '@irdashies/types';
 import { SettingsPreviewContext } from '@irdashies/domain/widgetPreview/settingsPreviewContext';
 import { WidgetPreview } from './WidgetPreview';
 import { SettingsPreviewLayout } from './SettingsPreviewLayout';
+import { WidgetInstanceManager } from './WidgetInstanceManager';
 
 const isConfigObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -90,9 +94,10 @@ export const BaseSettingsSection = <T,>({
   // The running sim cannot show this widget. The toggle is greyed and the saved
   // setting is left untouched, so it returns as the user left it under a sim
   // that supports it.
+  const savedWidget = currentDashboard?.widgets.find((w) => w.id === widgetId);
   const simDisabledReason = widgetDisabledMessage(
     supportConfig,
-    widgetId,
+    savedWidget?.type ?? widgetId,
     simulator
   );
   // The settings menu already has this widget's switch; skip the duplicate.
@@ -101,12 +106,26 @@ export const BaseSettingsSection = <T,>({
     !simDisabledReason &&
     !!widgetId &&
     menuHasToggle(widgetId, currentDashboard?.widgets.map((w) => w.id) ?? []);
-  const savedWidget = currentDashboard?.widgets.find((w) => w.id === widgetId);
   // The Gantry renders its own layouts whatever their enabled flag says.
   const isGantryOnly = savedWidget?.placement === 'gantry';
   const simIncompatibleLabel = simDisabledReason
     ? widgetIncompatibleLabel(simulator)
     : null;
+  const widgetType = savedWidget?.type ?? widgetId;
+  const isInstance = !!savedWidget && widgetType !== savedWidget.id;
+  const displayTitle = isInstance ? `${title} - ${widgetId}` : title;
+  const inRouter = useInRouterContext();
+  const instanceManager =
+    inRouter &&
+    Heading === 'h2' &&
+    widgetId &&
+    widgetType &&
+    widgetAllowsInstances(widgetType) ? (
+      <WidgetInstanceManager
+        widgetType={widgetType as WidgetId}
+        widgetId={widgetId}
+      />
+    ) : null;
 
   const [showResetConfirm, setShowResetConfirm] = useState(false);
 
@@ -236,11 +255,19 @@ export const BaseSettingsSection = <T,>({
               }
             >
               {title}
+              {isInstance && (
+                <>
+                  {' '}
+                  <span className="text-base font-normal italic">
+                    - {widgetId}
+                  </span>
+                </>
+              )}
             </Heading>
             <div className="flex flex-col items-end gap-0.5">
               {!menuToggles && !isGantryOnly && (
                 <ToggleSwitch
-                  ariaLabel={`Enable ${title}`}
+                  ariaLabel={`Enable ${displayTitle}`}
                   enabled={settings.enabled}
                   disabled={!!simDisabledReason}
                   disabledReason={simDisabledReason ?? undefined}
@@ -265,6 +292,7 @@ export const BaseSettingsSection = <T,>({
         <SettingsPreviewLayout
           widgetId={previewWidgetId}
           scroll={!disableInternalScroll}
+          panelHeader={instanceManager}
         >
           {content}
         </SettingsPreviewLayout>
@@ -272,6 +300,7 @@ export const BaseSettingsSection = <T,>({
         <div
           className={`${disableInternalScroll ? '' : 'flex-1 overflow-y-auto min-h-0 [scrollbar-gutter:stable]'} pt-5 pr-1`}
         >
+          {instanceManager && <div className="mb-4">{instanceManager}</div>}
           {content}
         </div>
       )}

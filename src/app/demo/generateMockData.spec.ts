@@ -8,7 +8,7 @@ import {
 import recordedTelemetry from '../irsdk/node/utils/mock-data/telemetry.json';
 import recordedSession from '../irsdk/node/utils/mock-data/session.json';
 import { createDemoSession } from './demoSession';
-import { DEMO_LOOP_SECONDS } from './demoScenario';
+import { createDemoTimeline, DEMO_LOOP_SECONDS } from './demoScenario';
 import { DEMO_SPEED, generateMockData } from './generateMockData';
 import { defineDemoTimeline } from './timeline';
 
@@ -428,5 +428,53 @@ describe('generateMockData', () => {
     ).toBeGreaterThan(1);
 
     bridge.stop();
+  });
+});
+
+describe('generateMockData with a steady player', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** The player's slowest and fastest speed over one whole demo loop. */
+  const speedRange = (steadyPlayer: boolean) => {
+    const bridge = generateMockData(undefined, {
+      timeline: createDemoTimeline({ steadyPlayer }),
+    });
+    let slowest = Infinity;
+    let fastest = 0;
+    bridge.onTelemetry((frame) => {
+      const speed = frame.Speed.value[0] ?? 0;
+      slowest = Math.min(slowest, speed);
+      fastest = Math.max(fastest, speed);
+    });
+    vi.advanceTimersByTime((DEMO_LOOP_SECONDS / DEMO_SPEED + 5) * 1000);
+    bridge.stop();
+    return { slowest, fastest };
+  };
+
+  it('slows the player in the full scenario', () => {
+    const { slowest, fastest } = speedRange(false);
+    expect(slowest).toBeLessThan(fastest * 0.1);
+  });
+
+  it('keeps the player lapping at an even pace through the whole loop', () => {
+    const { slowest, fastest } = speedRange(true);
+    expect(fastest).toBeGreaterThan(0);
+    expect(slowest).toBeGreaterThan(fastest * 0.9);
+  });
+
+  it('leaves out only the beats that change the player pace', () => {
+    const full = createDemoTimeline().beats;
+    const steady = createDemoTimeline({ steadyPlayer: true }).beats;
+    expect(steady.some((beat) => beat.playerPace)).toBe(false);
+    expect(steady.map((beat) => beat.id)).toEqual(
+      full.filter((beat) => !beat.playerPace).map((beat) => beat.id)
+    );
+    expect(full.length - steady.length).toBe(3);
   });
 });

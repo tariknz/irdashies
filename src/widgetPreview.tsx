@@ -12,6 +12,7 @@ import {
 } from '@irdashies/context';
 import {
   channelRegistry,
+  type ActiveSimulator,
   type IrSdkBridge,
   type LapTraceConfig,
   type Session,
@@ -23,6 +24,8 @@ import type {
   WidgetPreviewRequest,
 } from './types/widgetPreview';
 import { createPreviewFrameBridge } from '@irdashies/domain/widgetPreview/frameBridge';
+import { effectiveReferenceSource } from '@irdashies/domain/lapTrace/effectiveReferenceSource';
+import { useTrackHasCorners } from '@irdashies/domain/lapTrace/useTrackHasCorners';
 import { createPreviewDashboardBridge } from '@irdashies/domain/widgetPreview/dashboardBridge';
 import { createPreviewStorage } from '@irdashies/domain/widgetPreview/previewStorage';
 import {
@@ -32,6 +35,7 @@ import {
 import { getWidget } from './frontend/WidgetIndex';
 import { WidgetRuntimeProvider } from './frontend/widgetRuntime';
 import { WidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
+import { WidgetInstanceProvider } from '@irdashies/domain/widgetInstance';
 import { ThemeManager } from './frontend/components/ThemeManager/ThemeManager';
 import { ErrorBoundary } from './frontend/components/ErrorBoundary/ErrorBoundary';
 const GantryPreview = lazy(() =>
@@ -108,8 +112,21 @@ const readAsset = (kind: 'garageCover' | 'playerIcon', filename: string) =>
     send({ type: 'preview:asset', kind, filename, requestId });
   });
 
-const LapTraceRecorder = ({ config }: { config: LapTraceConfig }) => {
-  useLapTraceRecorder(config.referenceSource ?? 'best');
+const LapTraceRecorder = ({
+  config,
+  simulator,
+}: {
+  config: LapTraceConfig;
+  simulator: ActiveSimulator | null;
+}) => {
+  const trackHasCorners = useTrackHasCorners();
+  useLapTraceRecorder(
+    effectiveReferenceSource(
+      config.referenceSource ?? 'best',
+      simulator,
+      trackHasCorners
+    )
+  );
   return null;
 };
 
@@ -139,6 +156,7 @@ function renderPreview(config: WidgetPreviewConfig, session?: Session) {
             {type === 'laptrace' && (
               <LapTraceRecorder
                 config={widget.config as unknown as LapTraceConfig}
+                simulator={config.simulator ?? null}
               />
             )}
             <WidgetScale scale={widget.scale}>
@@ -160,7 +178,9 @@ function renderPreview(config: WidgetPreviewConfig, session?: Session) {
                   {type === 'gantry' ? (
                     <GantryPreview />
                   ) : (
-                    <Widget {...value.widgets[0].config} />
+                    <WidgetInstanceProvider widget={value.widgets[0]}>
+                      <Widget {...value.widgets[0].config} />
+                    </WidgetInstanceProvider>
                   )}
                 </Suspense>
               </ErrorBoundary>

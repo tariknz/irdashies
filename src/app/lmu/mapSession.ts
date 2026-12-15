@@ -125,6 +125,7 @@ const LMU_CLASSES_FASTEST_FIRST = [
   'Hypercar',
   'LMP2',
   'LMP3',
+  'Innovative',
   'LMGT3',
   'LMGTE',
 ] as const;
@@ -134,6 +135,10 @@ const normaliseClassName = (name: string) =>
   name.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 type LmuClass = (typeof LMU_CLASSES_FASTEST_FIRST)[number];
+
+const LMU_CLASS_SHORT_NAMES: Partial<Record<LmuClass, string>> = {
+  Innovative: 'IC',
+};
 
 /**
  * Normalised spellings that each canonical class answers to.
@@ -146,12 +151,10 @@ const LMU_CLASS_KEYS: readonly (readonly [string, LmuClass])[] =
   LMU_CLASSES_FASTEST_FIRST.flatMap((name) => {
     const key = normaliseClassName(name);
     const short = key.startsWith('LM') ? key.slice(2) : undefined;
-    return short
-      ? ([
-          [key, name],
-          [short, name],
-        ] as const)
-      : ([[key, name]] as const);
+    const display = LMU_CLASS_SHORT_NAMES[name];
+    return [key, short, display && normaliseClassName(display)]
+      .filter((candidate): candidate is string => Boolean(candidate))
+      .map((candidate) => [candidate, name] as const);
   });
 
 /**
@@ -200,6 +203,12 @@ const lmuCanonicalClass = (
     )
   );
   return abbreviated.size === 1 ? [...abbreviated][0] : undefined;
+};
+
+const lmuClassShortName = (className: string): string => {
+  const canonical = lmuCanonicalClass(className);
+  if (canonical === undefined) return className;
+  return LMU_CLASS_SHORT_NAMES[canonical] ?? canonical;
 };
 
 /** Speed rank of a class, or -1 when it is not one this build knows. */
@@ -444,7 +453,7 @@ export function mapLmuSession(
     // championship-qualified "LMP2_ELMS" the sim reports. An unrecognised
     // class keeps whatever LMU called it -- better a name this build does not
     // know than no name at all.
-    CarClassShortName: lmuCanonicalClass(d.className) ?? d.className,
+    CarClassShortName: lmuClassShortName(d.className),
     // Higher is faster: the faster-car warning compares these directly, and
     // with every class at 0 it could never fire. Derived from the same rank
     // as the colour, so the two agree by construction.

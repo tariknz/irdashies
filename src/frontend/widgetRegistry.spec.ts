@@ -19,10 +19,22 @@ const widgetSources = import.meta.glob<string>('./components/*/widget.ts', {
   import: 'default',
 });
 
+const storyFolders = new Set(
+  Object.keys(import.meta.glob('./components/*/**/*.stories.tsx')).map(
+    (path) => path.split('/')[2]
+  )
+);
+
 const sorted = (ids: string[]) => [...ids].sort();
 
 describe('widget registry', () => {
   const manifestIds = sorted(WIDGET_MANIFESTS.map((m) => m.id));
+
+  it('has a Storybook story for every registered widget folder', () => {
+    for (const path of Object.keys(widgetModules)) {
+      expect(storyFolders.has(path.split('/')[2]), path).toBe(true);
+    }
+  });
 
   it('has unique manifest ids', () => {
     expect(new Set(manifestIds).size).toBe(manifestIds.length);

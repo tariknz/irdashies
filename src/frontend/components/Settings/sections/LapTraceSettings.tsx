@@ -3,6 +3,7 @@ import { useStoredTab } from '../hooks/useStoredTab';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { ArrowSquareOutIcon, UploadSimpleIcon } from '@phosphor-icons/react';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import {
   LapTraceWidgetSettings,
   LayoutNode,
@@ -20,7 +21,15 @@ import type {
   LapTraceSoundCue,
   BrakeCueSound,
 } from '@irdashies/types';
-import { useDashboard, useLapTraceStore } from '@irdashies/context';
+import {
+  useActiveSimulator,
+  useDashboard,
+  useLapTraceStore,
+} from '@irdashies/context';
+import {
+  effectiveReferenceSource,
+  unavailableReferenceSources,
+} from '@irdashies/domain/lapTrace/effectiveReferenceSource';
 import { MAX_METERS_BEHIND } from '@irdashies/utils/lapTrace/lapTraceWindow';
 import { BRAKE_CUE_MIN_PEAK_DEFAULT } from '../../../domain/lapTrace/brakeCuePoints';
 import { SettingDivider } from '../components/SettingDivider';
@@ -43,7 +52,7 @@ import { SettingProps, settingPropFor } from '../components/SettingProp';
 import { LayoutVisualizer } from './LayoutVisualizer';
 import {
   LAP_TRACE_ELEMENTS,
-  lapTraceElementSide,
+  lapTraceBarSide,
   resolveLapTraceLayoutTree,
 } from '../../LapTrace/layoutTree';
 import {
@@ -108,6 +117,7 @@ const defaultConfig = getWidgetDefaultConfig('laptrace');
 
 const TABS = [
   'layout',
+  'reference',
   'trace',
   'corner',
   'braking',
@@ -118,6 +128,7 @@ const TABS = [
 
 const LAST_CORNER_DISPLAY_LABELS = {
   corner: 'Corner Label',
+  cornerTime: 'Corner Time',
   cornerTimeDelta: 'Corner Time Delta',
   brakePointDelta: 'Brake Point Delta',
   apexSpeedDelta: 'Min Speed Delta',
@@ -185,11 +196,15 @@ const OSCILLATOR_TYPES: { label: string; value: OscillatorType }[] = [
   { label: 'Sawtooth', value: 'sawtooth' },
 ];
 
-export const LapTraceSettings = () => {
+export const LapTraceSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
   const { currentDashboard } = useDashboard();
 
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   ) as LapTraceWidgetSettings | undefined;
 
   const settings: LapTraceWidgetSettings = {
@@ -207,16 +222,30 @@ export const LapTraceSettings = () => {
   );
   const cornersInLayout = layoutTreeHas(currentTree, 'corners');
   const barsInLayout = layoutTreeHas(currentTree, 'brakeCue');
-  const barSide =
-    lapTraceElementSide(withoutRepeatedElements(currentTree), 'brakeCue') ??
-    'right';
+  const barSide = lapTraceBarSide(
+    withoutRepeatedElements(currentTree),
+    !!settings.config.brakeCueForceLine
+  );
 
   const [activeTab, setActiveTab] = useStoredTab('lapTraceTab', TABS);
+
+  // The session best is LMU's alone: under iRacing it is not offered, and a
+  // saved choice of it shows, and works, as the personal best.
+  const simulator = useActiveSimulator();
+  const referenceSource = effectiveReferenceSource(
+    settings.config.referenceSource ?? defaultConfig.referenceSource,
+    simulator
+  );
 
   const [garage61Status, setGarage61Status] = useState<Garage61Status>(null);
   const [ibtStatus, setIbtStatus] = useState<IbtStatus>(null);
   const [ibtImporting, setIbtImporting] = useState(false);
   const [confirmingResetBest, setConfirmingResetBest] = useState(false);
+  const [optimalResetTarget, setOptimalResetTarget] =
+    useState<LapTraceBestInfo | null>(null);
+  const [optimalResetError, setOptimalResetError] = useState<string | null>(
+    null
+  );
   const [confirmingResetSession, setConfirmingResetSession] = useState(false);
   const [resetSessionError, setResetSessionError] = useState<string | null>(
     null
@@ -410,6 +439,30 @@ export const LapTraceSettings = () => {
     setBestLapInfo((info) => (info ? { ...info, hasBest: false } : info));
   };
 
+  const handleResetOptimalLap = async () => {
+    const target = optimalResetTarget;
+    setOptimalResetTarget(null);
+    if (!target) return;
+    const accepted = await window.lapTraceBridge
+      ?.requestClearOptimalLap?.({
+        trackId: target.trackId,
+        carPath: target.carPath,
+      })
+      .catch(() => false);
+    if (!accepted) {
+      setOptimalResetError(
+        `Could not delete your optimal lap for ${target.trackName} — ${target.carName}. Try again.`
+      );
+      return;
+    }
+    setOptimalResetError(null);
+    setBestLapInfo((info) =>
+      info && info.trackId === target.trackId && info.carPath === target.carPath
+        ? { ...info, hasOptimal: false }
+        : info
+    );
+  };
+
   const handleResetSessionBest = async () => {
     setConfirmingResetSession(false);
     const keyId = bestLapInfo?.sessionBestKey;
@@ -446,7 +499,7 @@ export const LapTraceSettings = () => {
       title="Lap Trace"
       description="Compare your throttle, brake and speed with a saved reference lap as you drive."
       settings={settings}
-      widgetId={SETTING_ID}
+      widgetId={widgetId}
     >
       {(handleConfigChange) => (
         <SettingProps
@@ -462,6 +515,13 @@ export const LapTraceSettings = () => {
                 setActiveTab={setActiveTab}
               >
                 Layout
+              </TabButton>
+              <TabButton
+                id="reference"
+                activeTab={activeTab}
+                setActiveTab={setActiveTab}
+              >
+                Reference
               </TabButton>
               <TabButton
                 id="trace"
@@ -511,10 +571,11 @@ export const LapTraceSettings = () => {
               {activeTab === 'layout' && (
                 <SettingsSection title="Layout Editor">
                   <p className="text-xs text-slate-400">
-                    Drag the trace, the last-corner panel and the countdown bars
-                    to place them. Leave an element out of the layout to hide
-                    it. Beside the trace the panel and the bars run full height;
-                    above or below it they run across.
+                    Drag the trace, the last-corner panel and the countdown
+                    bars/line to place them. Leave an element out of the layout
+                    to hide it. Beside the trace the panel and the bars run full
+                    height; above or below it they run across. Without the
+                    trace, the countdown runs across above or below the panel.
                   </p>
                   {isEmptyLayoutTree(currentTree) ? (
                     <div className="h-[450px] flex items-center justify-center bg-slate-900 border border-slate-700 rounded text-sm text-slate-400">
@@ -528,6 +589,7 @@ export const LapTraceSettings = () => {
                         handleConfigChange({ layoutTree })
                       }
                       availableWidgets={LAP_TRACE_ELEMENTS}
+                      resizable
                     />
                   )}
 
@@ -542,10 +604,14 @@ export const LapTraceSettings = () => {
                 </SettingsSection>
               )}
 
-              {activeTab === 'trace' && (
+              {activeTab === 'reference' && (
                 <SettingsSection title="Reference Lap">
-                  <SettingProp path="referenceSource" />
-                  {settings.config.referenceSource === 'session' && (
+                  <SettingProp
+                    path="referenceSource"
+                    hideOptions={unavailableReferenceSources(simulator)}
+                    fallbackValue={referenceSource}
+                  />
+                  {referenceSource === 'session' && (
                     <>
                       <SettingProp path="sessionBestMaxDrivers" />
                       <div className="flex items-center justify-between gap-2">
@@ -640,6 +706,52 @@ export const LapTraceSettings = () => {
                       )}
                     </div>
                   </div>
+
+                  {referenceSource === 'optimal' && (
+                    <>
+                      <p className="text-xs text-slate-400">
+                        Built from your fastest clean run through each corner on
+                        this track and car, from any lap. On a track without
+                        corner data, My best lap is shown instead.
+                      </p>
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm text-slate-500">
+                          {optimalResetError
+                            ? optimalResetError
+                            : !bestLapInfo
+                              ? 'Start driving to manage the optimal lap for the current track and car.'
+                              : !bestLapInfo.hasOptimal
+                                ? `No optimal lap built yet for ${bestLapInfo.trackName} — ${bestLapInfo.carName}.`
+                                : 'Reset your optimal lap for the track and car you are driving now. It is built again from your next laps.'}
+                        </p>
+                        <div className="flex items-center gap-2 flex-none">
+                          <button
+                            type="button"
+                            disabled={!bestLapInfo?.hasOptimal}
+                            onClick={() => {
+                              setOptimalResetError(null);
+                              setOptimalResetTarget(bestLapInfo);
+                            }}
+                            className="text-xs text-slate-300 hover:text-white hover:bg-settings-hover rounded px-2 py-1 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-slate-300"
+                          >
+                            Reset my optimal lap
+                          </button>
+                          <ConfirmDialog
+                            isOpen={optimalResetTarget !== null}
+                            title="Delete optimal lap"
+                            message={
+                              optimalResetTarget
+                                ? `Delete your optimal lap for ${optimalResetTarget.trackName} — ${optimalResetTarget.carName}? This cannot be undone.`
+                                : ''
+                            }
+                            confirmText="Delete"
+                            onConfirm={() => void handleResetOptimalLap()}
+                            onCancel={() => setOptimalResetTarget(null)}
+                          />
+                        </div>
+                      </div>
+                    </>
+                  )}
 
                   <div className="flex items-center justify-between">
                     <div>
@@ -785,7 +897,11 @@ export const LapTraceSettings = () => {
                       </button>
                     </div>
                   </div>
+                </SettingsSection>
+              )}
 
+              {activeTab === 'trace' && (
+                <SettingsSection title="Distance">
                   <SettingSliderRow
                     title="Distance Behind"
                     description="How much track behind the car is visible"
@@ -873,6 +989,8 @@ export const LapTraceSettings = () => {
                               label={item.label}
                               enabled={
                                 item.id === 'corner' ||
+                                (item.id === 'cornerTime' &&
+                                  settings.config.showLastCornerTotalTime) ||
                                 (item.id === 'cornerTimeDelta' &&
                                   settings.config.showLastCornerTime) ||
                                 (item.id === 'brakePointDelta' &&
@@ -883,7 +1001,11 @@ export const LapTraceSettings = () => {
                               showToggle={item.id !== 'corner'}
                               onToggle={(enabled) => {
                                 if (item.id === 'corner') return;
-                                if (item.id === 'cornerTimeDelta') {
+                                if (item.id === 'cornerTime') {
+                                  handleConfigChange({
+                                    showLastCornerTotalTime: enabled,
+                                  });
+                                } else if (item.id === 'cornerTimeDelta') {
                                   handleConfigChange({
                                     showLastCornerTime: enabled,
                                   });
@@ -906,6 +1028,8 @@ export const LapTraceSettings = () => {
                       <SettingProp path="lastCornerLabelStyle" />
 
                       <SettingProp path="lastCornerSpeedUnit" />
+
+                      <SettingProp path="lastCornerFlashFaster" />
 
                       {/* In every placement: above or below the trace too, a
                         tall enough widget shows each of these rows. */}
@@ -940,13 +1064,16 @@ export const LapTraceSettings = () => {
                     it is a column of 4 bars, so only then does the end the
                     final bar sits at mean anything. */}
                   {barsInLayout ? (
-                    (barSide === 'left' || barSide === 'right') && (
-                      <SettingProp path="brakeCueLastBar" />
-                    )
+                    <>
+                      <SettingProp path="brakeCueForceLine" />
+                      {(barSide === 'left' || barSide === 'right') && (
+                        <SettingProp path="brakeCueLastBar" />
+                      )}
+                    </>
                   ) : (
                     <p className="text-xs text-slate-400">
-                      Add Countdown Bars to the layout on the Layout tab to see
-                      bars drain before your reference lap braked.
+                      Add Countdown Bars/Line to the layout on the Layout tab to
+                      see bars drain before your reference lap braked.
                     </p>
                   )}
 
@@ -1005,45 +1132,49 @@ export const LapTraceSettings = () => {
                                 <legend className="pr-3 text-sm font-semibold text-slate-200">
                                   {label}
                                 </legend>
-                                <SettingSliderRow
-                                  title="Frequency"
-                                  value={Math.round(cue.frequency)}
-                                  units="Hz"
-                                  min={200}
-                                  max={2000}
-                                  step={10}
-                                  onChange={(v) =>
-                                    updateCue(key, { frequency: v })
-                                  }
-                                />
-                                <SettingSelectRow<OscillatorType>
-                                  title="Waveform"
-                                  value={cue.type}
-                                  options={OSCILLATOR_TYPES}
-                                  onChange={(v) => updateCue(key, { type: v })}
-                                />
-                                <SettingSliderRow
-                                  title="Duration"
-                                  value={Math.round(cue.durationSec * 1000)}
-                                  units="ms"
-                                  min={20}
-                                  max={500}
-                                  step={10}
-                                  onChange={(v) =>
-                                    updateCue(key, { durationSec: v / 1000 })
-                                  }
-                                />
-                                <SettingSliderRow
-                                  title="Level"
-                                  value={Math.round(cue.peak * 100)}
-                                  units="%"
-                                  min={0}
-                                  max={100}
-                                  step={5}
-                                  onChange={(v) =>
-                                    updateCue(key, { peak: v / 100 })
-                                  }
-                                />
+                                <div className="space-y-3 pl-4">
+                                  <SettingSliderRow
+                                    title="Frequency"
+                                    value={Math.round(cue.frequency)}
+                                    units="Hz"
+                                    min={200}
+                                    max={2000}
+                                    step={10}
+                                    onChange={(v) =>
+                                      updateCue(key, { frequency: v })
+                                    }
+                                  />
+                                  <SettingSelectRow<OscillatorType>
+                                    title="Waveform"
+                                    value={cue.type}
+                                    options={OSCILLATOR_TYPES}
+                                    onChange={(v) =>
+                                      updateCue(key, { type: v })
+                                    }
+                                  />
+                                  <SettingSliderRow
+                                    title="Duration"
+                                    value={Math.round(cue.durationSec * 1000)}
+                                    units="ms"
+                                    min={20}
+                                    max={500}
+                                    step={10}
+                                    onChange={(v) =>
+                                      updateCue(key, { durationSec: v / 1000 })
+                                    }
+                                  />
+                                  <SettingSliderRow
+                                    title="Level"
+                                    value={Math.round(cue.peak * 100)}
+                                    units="%"
+                                    min={0}
+                                    max={100}
+                                    step={5}
+                                    onChange={(v) =>
+                                      updateCue(key, { peak: v / 100 })
+                                    }
+                                  />
+                                </div>
                               </fieldset>
                             );
                           })}
@@ -1075,7 +1206,7 @@ export const LapTraceSettings = () => {
 
               {activeTab === 'styling' && (
                 <>
-                  <SettingsSection title="Styling" scaleWidgetId={SETTING_ID}>
+                  <SettingsSection title="Styling" scaleWidgetId={widgetId}>
                     <SettingProp path="strokeWidth" />
 
                     <SettingSliderRow

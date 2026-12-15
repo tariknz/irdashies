@@ -211,6 +211,8 @@ const sampleBridge = () => {
       lapCompleted: 0,
       incidentCount: 0,
       simLapInvalidated: false,
+      offTrack: false,
+      trackLimitsPoints: 0,
       version: ++version,
     });
 };

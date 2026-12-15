@@ -4,6 +4,7 @@ import { useTelemetryStore } from '../TelemetryStore/TelemetryStore';
 import { useLapTimesStore } from '../LapTimesStore/LapTimesStore';
 import { usePitLapStore } from '../PitLapStore/PitLapStore';
 import { useFuelStore } from '../FuelStore/FuelStore';
+import { useFuelBasisStore } from '../FuelBasisStore/FuelBasisStore';
 import { useLapTraceStore } from '../LapTraceStore/LapTraceStore';
 import { useReplayContextStore } from '../ReplayContextStore/ReplayContextStore';
 import logger from '@irdashies/utils/logger';
@@ -21,6 +22,7 @@ export const useResetOnDisconnect = (running: boolean) => {
       useLapTimesStore.getState().reset();
       usePitLapStore.getState().reset();
       useFuelStore.getState().clearAllData();
+      useFuelBasisStore.getState().reset();
       useLapTraceStore.getState().reset();
       useReplayContextStore.getState().reset();
       // Keep Race Control incidents available for post-session review. Its

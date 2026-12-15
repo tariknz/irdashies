@@ -46,6 +46,8 @@ export default defineWidgetManifest({
     showLastCornerTime: true,
     showLastCornerBrakeDelta: true,
     showLastCornerApexSpeed: true,
+    showLastCornerTotalTime: false,
+    lastCornerFlashFaster: false,
     lastCornerDisplayOrder: [...LAST_CORNER_DISPLAY_ORDER],
     lastCornerSpeedUnit: 'auto',
     lastCornerLabelStyle: 'name',
@@ -63,6 +65,7 @@ export default defineWidgetManifest({
     brakeCueMinPeak: 0.05,
     sound: DEFAULT_LAP_TRACE_SOUND,
     brakeCueLastBar: 'top',
+    brakeCueForceLine: false,
     // Configs saved before the layout editor get theirs from the
     // dashboard-load migration, built from their old settings, before this
     // default is merged in.
@@ -85,6 +88,7 @@ export default defineWidgetManifest({
         'Which saved lap to plot. Your personal best is recorded automatically from your first clean lap on each track and car.',
       options: [
         { value: 'best', label: 'My best lap' },
+        { value: 'optimal', label: 'My optimal lap (corner by corner)' },
         { value: 'manual', label: 'Imported .ibt lap' },
         { value: 'garage61', label: 'Garage 61 (imported lap)' },
         { value: 'session', label: 'Session best, same car (LMU)' },
@@ -199,6 +203,12 @@ export default defineWidgetManifest({
       ],
       control: 'select',
     },
+    lastCornerFlashFaster: {
+      type: 'boolean',
+      label: 'Flash Faster Corners',
+      description:
+        'Flash the corner just finished in green when you drove it faster than the reference lap.',
+    },
     lastCornerCount: {
       type: 'number',
       label: 'Corners Shown',
@@ -217,6 +227,12 @@ export default defineWidgetManifest({
         { value: 'top', label: 'Top' },
         { value: 'bottom', label: 'Bottom' },
       ],
+    },
+    brakeCueForceLine: {
+      type: 'boolean',
+      label: 'Force Horizontal Line',
+      description:
+        'Show the countdown as one horizontal line wherever it sits in the layout, for example when it is the only element.',
     },
     brakeCueAudio: {
       type: 'boolean',

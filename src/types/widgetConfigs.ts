@@ -516,6 +516,7 @@ export type LayoutNode =
       direction: LayoutDirection;
       children: LayoutNode[];
       weight?: number;
+      resized?: boolean;
     };
 
 export interface BoxConfig {
@@ -888,6 +889,10 @@ export interface FasterCarsFromBehindConfig {
   numberDriversBehind?: number;
   alignDriverBoxes?: 'Top' | 'Bottom';
   closestDriverBox?: 'Top' | 'Reverse';
+  progressBarPosition?: 'underRow' | 'fullRow';
+  showClass?: boolean;
+  showClassPosition?: boolean;
+  showPosition?: boolean;
   showName?: boolean;
   removeNumbersFromName?: boolean;
   showDistance?: boolean;
@@ -1117,8 +1122,9 @@ export interface LapTraceConfig {
    */
   version: number;
   /**
-   * Which saved lap to plot. 'manual' (.ibt import) and 'garage61' are not
-   * implemented yet and are shown disabled in settings.
+   * Which saved lap to plot: the personal best, an imported .ibt or Garage 61
+   * lap, LMU's same-car session best, or the optimal lap built corner by
+   * corner from the player's clean runs.
    */
   referenceSource: LapTraceSource;
   sessionBestMaxDrivers: number;
@@ -1183,6 +1189,8 @@ export interface LapTraceConfig {
    * Positive (green) means the driver carried more.
    */
   showLastCornerApexSpeed: boolean;
+  showLastCornerTotalTime: boolean;
+  lastCornerFlashFaster: boolean;
   /** Column order for the last-corner history panel. */
   lastCornerDisplayOrder?: LastCornerDisplayColumn[];
   /** Unit for the apex-speed delta. 'auto' follows iRacing's DisplayUnits. */
@@ -1238,6 +1246,11 @@ export interface LapTraceConfig {
    */
   brakeCueLastBar: 'top' | 'bottom';
   /**
+   * Runs the countdown strip as one line across wherever it sits in the
+   * layout, including alone, where it would otherwise run as bars.
+   */
+  brakeCueForceLine: boolean;
+  /**
    * Where the plot ('plot'), the last-corner panel ('corners') and the
    * countdown strip ('brakeCue') sit, as edited on the Layout tab. An element
    * shows only while the layout holds it. The last-corner panel summarises
@@ -1257,7 +1270,11 @@ export interface LapTraceConfig {
 }
 
 export type LastCornerDisplayColumn =
-  'corner' | 'cornerTimeDelta' | 'brakePointDelta' | 'apexSpeedDelta';
+  | 'corner'
+  | 'cornerTime'
+  | 'cornerTimeDelta'
+  | 'brakePointDelta'
+  | 'apexSpeedDelta';
 
 export type SessionRetention = 'all' | 5 | 10 | 20;
 

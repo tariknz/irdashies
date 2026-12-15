@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   getWidgetDefaultConfig,
@@ -26,7 +26,10 @@ vi.mock('@irdashies/context', async () => {
   };
 });
 
-vi.mock('react-router-dom', () => ({ useNavigate: () => mocks.navigate }));
+vi.mock('react-router-dom', () => ({
+  useInRouterContext: () => true,
+  useNavigate: () => mocks.navigate,
+}));
 
 const layout = { x: 0, y: 0, width: 100, height: 100 };
 const config = getWidgetDefaultConfig('fuel') as unknown as Record<
@@ -77,10 +80,9 @@ describe('SingleFuelWidgetSettings for a Gantry-only layout', () => {
       localStorage.setItem('fuelWidgetTab', tab);
       render(<SingleFuelWidgetSettings widgetId="fuel-g1" />);
       expect(
-        screen.getByText(
-          'Configure the Fuel Calculator layout. Editing: fuel-g1 (Gantry).'
-        )
+        screen.getByRole('heading', { name: 'Fuel Calculator - fuel-g1' })
       ).toBeInTheDocument();
+      expect(screen.getByText('Gantry')).toBeInTheDocument();
     }
   );
   it('shows a Gantry badge and marks it in the layout list', () => {
@@ -88,8 +90,9 @@ describe('SingleFuelWidgetSettings for a Gantry-only layout', () => {
     render(<SingleFuelWidgetSettings widgetId="fuel-g1" />);
 
     expect(screen.getByText('Gantry')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Instance\b/ }));
     expect(
-      screen.getByRole('option', { name: 'fuel-g1 (Gantry)' })
+      screen.getByRole('option', { name: /fuel-g1 \(Gantry\)/ })
     ).toBeInTheDocument();
   });
 
@@ -120,7 +123,13 @@ describe('SingleFuelWidgetSettings for a Gantry-only layout', () => {
     localStorage.setItem('fuelWidgetTab', 'layout');
     render(<SingleFuelWidgetSettings widgetId="fuel-g1" />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Layout' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Instance' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Delete Instance' })).getByRole(
+        'button',
+        { name: 'Delete' }
+      )
+    );
 
     const saved = mocks.onDashboardUpdated.mock.calls[0][0] as DashboardLayout;
     expect(saved.widgets.some((w) => w.id === 'fuel-g1')).toBe(false);

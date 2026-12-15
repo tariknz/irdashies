@@ -2,15 +2,21 @@
 
 <!-- Provide a clear and concise description of what this PR does including how the changes were tested on iRacing (if applicable) -->
 
+## Performance
+
+<!-- Leave blank for routine changes. For hot paths, describe the expected impact and how you limit the cost. For performance improvements, link a report or give a relevant before/after measurement (e.g. renders per lap before 120, after 40). No full benchmark required. -->
+
 ## Screenshots
 
 <!-- If this PR includes visual changes, please provide before/after screenshots or videos -->
 
 ### Before
-<!-- Screenshot or description of the current behaviour -->
+
+<!-- Start with an uploaded screenshot for existing UI, write "New UI." for new UI, or leave empty for nonvisual changes. -->
 
 ### After
-<!-- Screenshot or description of the new behaviour -->
+
+<!-- Start with the uploaded screenshot, or write "No visual change." followed by the reason. -->
 
 ## Type of Change
 

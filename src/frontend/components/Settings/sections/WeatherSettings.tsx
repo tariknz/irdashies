@@ -99,10 +99,14 @@ const DisplaySettingsList = ({
   );
 };
 
-export const WeatherSettings = () => {
+export const WeatherSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   ) as WeatherWidgetSettings | undefined;
   const initialConfig =
     (savedSettings?.config as WeatherWidgetSettings['config']) ?? defaultConfig;
@@ -132,7 +136,7 @@ export const WeatherSettings = () => {
       title="Weather"
       description="Show weather related readings (air/track temperature, wind, wetness, track state)."
       settings={settings}
-      widgetId={SETTING_ID}
+      widgetId={widgetId}
     >
       {(handleConfigChange) => {
         const handleDisplayOrderChange = (newOrder: string[]) => {
@@ -174,7 +178,7 @@ export const WeatherSettings = () => {
               <div>
                 {activeTab === 'display' && (
                   <>
-                    <SettingsSection title="Display" scaleWidgetId={SETTING_ID}>
+                    <SettingsSection title="Display" scaleWidgetId={widgetId}>
                       <h4 className="text-md font-medium text-slate-200">
                         Display Order
                       </h4>

@@ -21,11 +21,15 @@ export default defineWidgetManifest({
     numberDriversBehind: 3,
     alignDriverBoxes: 'Top',
     closestDriverBox: 'Top',
+    progressBarPosition: 'underRow',
+    showClass: true,
+    showClassPosition: true,
+    showPosition: false,
     showName: true,
     removeNumbersFromName: false,
     showDistance: true,
     showBadge: false,
-    displayOrder: ['driverName', 'badge', 'distance'],
+    displayOrder: ['class', 'driverName', 'badge', 'distance', 'position'],
     sessionVisibility: {
       race: true,
       loneQualify: false,
@@ -35,10 +39,25 @@ export default defineWidgetManifest({
     },
   },
   properties: {
+    showClass: {
+      type: 'boolean',
+      label: 'Show Class',
+      description: "Display the faster car's class.",
+    },
+    showClassPosition: {
+      type: 'boolean',
+      label: 'Show Position',
+      description: "Display the driver's class position under the class.",
+    },
+    showPosition: {
+      type: 'boolean',
+      label: 'Show Position',
+      description: "Display the driver's class position in its own column.",
+    },
     showDistance: {
       type: 'boolean',
-      label: 'Show Distance',
-      description: 'Display the distance to the faster car.',
+      label: 'Show Relative',
+      description: 'Display the time gap to the faster car.',
     },
     showName: {
       type: 'boolean',
@@ -77,6 +96,17 @@ export default defineWidgetManifest({
       options: [
         { value: 'Top', label: 'Closest Driver at Top' },
         { value: 'Reverse', label: 'Closest Driver at Bottom' },
+      ],
+      control: 'select',
+    },
+    progressBarPosition: {
+      type: 'enum',
+      label: 'Progress Bar',
+      description:
+        'Show how close the faster car is as a bar under the row, or as a fill across the whole row.',
+      options: [
+        { value: 'underRow', label: 'Under the Row' },
+        { value: 'fullRow', label: 'Across the Whole Row' },
       ],
       control: 'select',
     },
