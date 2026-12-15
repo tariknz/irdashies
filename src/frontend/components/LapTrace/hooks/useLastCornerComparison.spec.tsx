@@ -172,6 +172,8 @@ const sampleAt = (
   lapCompleted: 0,
   incidentCount: 0,
   simLapInvalidated: false,
+  offTrack: false,
+  trackLimitsPoints: 0,
   version: ++sampleVersion,
   ...overrides,
 });

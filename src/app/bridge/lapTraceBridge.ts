@@ -17,6 +17,7 @@ import {
   type LapTraceRecord,
   type LapTraceSource,
   type Session,
+  LapTraceCarKey,
 } from '@irdashies/types';
 import { parseIbtFile } from '../ibt/ibtImport';
 import { IbtImportError } from '../ibt/ibtErrors';
@@ -29,7 +30,12 @@ import {
   sessionBestLapRecord,
 } from '../services/sessionBestLapStore';
 
-const VALID_SOURCES: readonly LapTraceSource[] = ['best', 'manual', 'garage61'];
+const VALID_SOURCES: readonly LapTraceSource[] = [
+  'best',
+  'manual',
+  'garage61',
+  'optimal',
+];
 
 const isValidSource = (value: unknown): value is LapTraceSource =>
   typeof value === 'string' && VALID_SOURCES.includes(value as LapTraceSource);
@@ -135,7 +141,29 @@ const isValidRecord = (value: unknown): value is LapTraceRecord => {
   return true;
 };
 
+const isCarKey = (value: unknown): value is LapTraceCarKey =>
+  !!value &&
+  typeof value === 'object' &&
+  Number.isInteger((value as LapTraceCarKey).trackId) &&
+  (value as LapTraceCarKey).trackId > 0 &&
+  typeof (value as LapTraceCarKey).carPath === 'string' &&
+  (value as LapTraceCarKey).carPath.length > 0;
+
 export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
+  const currentTrackAndCar = () => {
+    const session = overlayManager?.getLatestSessionData() as
+      Session | undefined;
+    const trackId = session?.WeekendInfo?.TrackID;
+    const driverInfo = session?.DriverInfo;
+    const playerCarIdx = driverInfo?.DriverCarIdx ?? -1;
+    const player = (driverInfo?.Drivers ?? []).find(
+      (d) => d?.CarIdx === playerCarIdx
+    );
+    const carPath = player?.CarPath;
+    if (!trackId || trackId <= 0 || !carPath) return null;
+    return { trackId, carPath, player };
+  };
+
   // Cross-window fan-out: Settings imports/clears a lap in its own window and
   // store; the overlay widget lives in another window and only re-reads from
   // disk when told to. These relay a Settings action to every window so the
@@ -147,6 +175,24 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
   ipcMain.on('lapTrace:requestClearBestLap', () => {
     overlayManager?.publishMessage('lapTrace:clearBestLap', null);
   });
+  ipcMain.handle(
+    'lapTrace:requestClearOptimalLap',
+    async (_event, key: unknown): Promise<boolean> => {
+      if (!isCarKey(key)) {
+        logger.warn('[Main] Ignored an optimal lap reset without a valid key');
+        return false;
+      }
+      const target = { trackId: key.trackId, carPath: key.carPath };
+      try {
+        await clearLapTrace(target.trackId, target.carPath, 'optimal');
+      } catch (e) {
+        logger.warn('[Main] Failed to clear optimal lap', e);
+        return false;
+      }
+      overlayManager?.publishMessage('lapTrace:clearOptimalLap', target);
+      return true;
+    }
+  );
 
   // Settings has no live session of its own, so it asks main (which does) for
   // the current track/car and whether a best is stored — enough to label and
@@ -154,15 +200,10 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
   ipcMain.handle('lapTrace:getCurrentBestLapInfo', async () => {
     const session = overlayManager?.getLatestSessionData() as
       Session | undefined;
+    const current = currentTrackAndCar();
+    if (!current) return null;
+    const { trackId, carPath, player } = current;
     const weekend = session?.WeekendInfo;
-    const driverInfo = session?.DriverInfo;
-    const trackId = weekend?.TrackID;
-    const playerCarIdx = driverInfo?.DriverCarIdx ?? -1;
-    const player = (driverInfo?.Drivers ?? []).find(
-      (d) => d?.CarIdx === playerCarIdx
-    );
-    const carPath = player?.CarPath;
-    if (!trackId || trackId <= 0 || !carPath) return null;
 
     const sessionBestKey = sessionBestKeyForSession(session);
     let hasSessionBest =
@@ -174,6 +215,12 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
       hasBest = (await getLapTrace(trackId, carPath, 'best')) !== null;
     } catch (e) {
       logger.warn('[Main] Failed to read stored best for info', e);
+    }
+    let hasOptimal = false;
+    try {
+      hasOptimal = (await getLapTrace(trackId, carPath, 'optimal')) !== null;
+    } catch (e) {
+      logger.warn('[Main] Failed to read stored optimal lap for info', e);
     }
     if (hasSessionBest === null && sessionBestKey) {
       try {
@@ -188,12 +235,15 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
       }
     }
     return {
+      trackId,
+      carPath,
       trackName:
         weekend?.TrackDisplayName || weekend?.TrackName || 'this track',
       carName: player?.CarScreenName || 'this car',
       hasBest,
       hasSessionBest: hasSessionBest === true,
       sessionBestKey: sessionBestKey?.id ?? null,
+      hasOptimal,
     };
   });
 
@@ -210,7 +260,8 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
       return sessionBestLapHolder.reset();
     }
     if (isSessionBestReadOnly()) return false;
-    if (!(await getLapTrace(key.trackId, key.carRef, 'session'))) return false;
+    const stored = await getLapTrace(key.trackId, key.carRef, 'session');
+    if (!stored) return false;
     await clearLapTrace(key.trackId, key.carRef, 'session');
     return true;
   });
@@ -240,7 +291,13 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
 
   ipcMain.handle(
     'lapTrace:get',
-    async (_, trackId: unknown, carPath: unknown, kind: unknown) => {
+    async (
+      _,
+      trackId: unknown,
+      carPath: unknown,
+      kind: unknown,
+      options: unknown
+    ) => {
       if (
         !isTrackId(trackId) ||
         typeof carPath !== 'string' ||
@@ -248,12 +305,15 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
       ) {
         throw new TypeError('Invalid payload for lapTrace:get');
       }
+      const strict =
+        !!options &&
+        typeof options === 'object' &&
+        (options as { strict?: unknown }).strict === true;
       try {
         return await getLapTrace(trackId, carPath, kind);
       } catch (e) {
-        // R6.4 — a read failure returns a safe default rather than throwing
-        // across the bridge.
         logger.warn('[Main] Failed to read lap trace:', e);
+        if (strict) throw e;
         return null;
       }
     }

@@ -1111,8 +1111,9 @@ export interface LapTraceConfig {
    */
   version: number;
   /**
-   * Which saved lap to plot. 'manual' (.ibt import) and 'garage61' are not
-   * implemented yet and are shown disabled in settings.
+   * Which saved lap to plot: the personal best, an imported .ibt or Garage 61
+   * lap, LMU's same-car session best, or the optimal lap built corner by
+   * corner from the player's clean runs.
    */
   referenceSource: LapTraceSource;
   sessionBestMaxDrivers: number;

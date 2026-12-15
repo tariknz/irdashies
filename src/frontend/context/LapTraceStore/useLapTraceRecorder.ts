@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type {
   LapTraceBridge,
   LapTraceSource,
@@ -9,6 +9,9 @@ import logger from '@irdashies/utils/logger';
 import { useSessionStore } from '../SessionStore/SessionStore';
 import { getChannelSnapshotStore } from '../ChannelStore/ChannelSnapshotStore';
 import { useLapTraceStore } from './LapTraceStore';
+import { useLovelyTrackData } from '../shared/useLovelyTrackData';
+import { keptCornerSections } from '@irdashies/domain/lapTrace/trackCorners';
+import { segmentSpans } from '@irdashies/domain/lapTrace/optimalLap';
 
 const readOnlyBridges = new WeakMap<LapTraceBridge, LapTraceBridge>();
 
@@ -49,6 +52,20 @@ export const useLapTraceRecorder = (
   persist = true
 ) => {
   const sourceRef = useRef(referenceSource);
+
+  // The optimal lap is cut into one segment per corner. Both inputs change
+  // only with the track, so this re-runs once per track, not per frame.
+  const { sections } = useLovelyTrackData();
+  const trackLengthM = useLapTraceStore((state) => state.trackLengthM);
+  const trackId = useLapTraceStore((state) => state.trackId);
+  const trackConfigName = useLapTraceStore((state) => state.trackConfigName);
+  const segments = useMemo(
+    () => segmentSpans(keptCornerSections(sections), trackLengthM),
+    [sections, trackLengthM]
+  );
+  useEffect(() => {
+    useLapTraceStore.getState().setOptimalSegments(segments);
+  }, [segments, trackId, trackConfigName]);
   sourceRef.current = referenceSource;
   const persistRef = useRef(persist);
   persistRef.current = persist;
@@ -58,9 +75,15 @@ export const useLapTraceRecorder = (
     const wasPersisting = persisted.current;
     persisted.current = persist;
     if (persist && !wasPersisting) {
-      void useLapTraceStore.getState().reloadBestLapTime(window.lapTraceBridge);
+      const { reloadBestLapTime, reloadOptimalLap } =
+        useLapTraceStore.getState();
+      void reloadBestLapTime(window.lapTraceBridge);
+      void reloadOptimalLap(window.lapTraceBridge);
     } else if (!persist && wasPersisting) {
-      useLapTraceStore.getState().cancelBestLapReload();
+      const { cancelBestLapReload, cancelOptimalReload } =
+        useLapTraceStore.getState();
+      cancelBestLapReload();
+      cancelOptimalReload();
     }
   }, [persist]);
 
@@ -265,12 +288,18 @@ export const useLapTraceRecorder = (
     const unsubClearBest = bridge?.onClearBestLap?.(() => {
       void useLapTraceStore.getState().clearBestLap(writer());
     });
+    const unsubClearOptimal = bridge?.onClearOptimalLap?.((key) => {
+      const { trackId, carPath, clearOptimalLap } = useLapTraceStore.getState();
+      if (trackId !== key.trackId || carPath !== key.carPath) return;
+      void clearOptimalLap(writer());
+    });
 
     return () => {
       unsubSession();
       unsubSamples();
       unsubReferenceUpdated?.();
       unsubClearBest?.();
+      unsubClearOptimal?.();
       reset();
       s.trackId = -1;
       s.sessionNum = -1;

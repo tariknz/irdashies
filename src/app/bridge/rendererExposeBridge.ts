@@ -35,6 +35,7 @@ import type {
   ReleaseNotesBridge,
   RacePlanBridge,
   RacePlanState,
+  LapTraceCarKey,
 } from '@irdashies/types';
 import {
   isRendererPerfMetricsEnabled,
@@ -488,8 +489,12 @@ export function exposeBridge() {
   });
 
   defineBridge<LapTraceBridge>('lapTraceBridge', {
-    getLapTrace: (trackId: number, carPath: string, kind: LapTraceSource) =>
-      ipcRenderer.invoke('lapTrace:get', trackId, carPath, kind),
+    getLapTrace: (
+      trackId: number,
+      carPath: string,
+      kind: LapTraceSource,
+      options?: { strict?: boolean }
+    ) => ipcRenderer.invoke('lapTrace:get', trackId, carPath, kind, options),
     saveLapTrace: (
       trackId: number,
       carPath: string,
@@ -519,6 +524,14 @@ export function exposeBridge() {
       const handler = () => callback();
       ipcRenderer.on('lapTrace:clearBestLap', handler);
       return () => ipcRenderer.removeListener('lapTrace:clearBestLap', handler);
+    },
+    requestClearOptimalLap: (key: LapTraceCarKey) =>
+      ipcRenderer.invoke('lapTrace:requestClearOptimalLap', key),
+    onClearOptimalLap: (callback: (key: LapTraceCarKey) => void) => {
+      const handler = (_event: unknown, key: LapTraceCarKey) => callback(key);
+      ipcRenderer.on('lapTrace:clearOptimalLap', handler);
+      return () =>
+        ipcRenderer.removeListener('lapTrace:clearOptimalLap', handler);
     },
     getCurrentBestLapInfo: () =>
       ipcRenderer.invoke('lapTrace:getCurrentBestLapInfo'),

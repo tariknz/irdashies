@@ -157,6 +157,16 @@ export interface LapTraceSampleSnapshot {
    * supported sim has one working signal.
    */
   simLapInvalidated: boolean;
+  /**
+   * The player's car is off the track surface (PlayerTrackSurface OffTrack).
+   * Both sims publish it; iRacing counts it from four wheels off.
+   */
+  offTrack: boolean;
+  /**
+   * LMU's track-limits penalty points for the player, cumulative; 0 on a sim
+   * without them. A rise marks where on the lap a track-limits strike landed.
+   */
+  trackLimitsPoints: number;
   version: number;
 }
 
