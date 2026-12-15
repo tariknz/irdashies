@@ -44,6 +44,11 @@ export interface FuelBasis {
   projectedLapUsage: number;
   isLapDistPctReset: boolean;
   currentLapUsage: number;
+  virtualEnergyPct?: number;
+  maxVirtualEnergy?: number;
+  fuelRatio?: number;
+  lastLapVirtualEnergyUsage?: number;
+  avgVirtualEnergyPerLap?: number;
   /** Unset until the inputs are complete and there is a valid lap. */
   laps?: FuelLapStatistics;
 }

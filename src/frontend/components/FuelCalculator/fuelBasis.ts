@@ -70,6 +70,17 @@ export const buildFuelBasis = (
     isLapDistPctReset: projection?.engine.isLapDistPctReset ?? false,
     currentLapUsage:
       lapStartFuel > 0 && fuelLevel ? Math.max(0, lapStartFuel - fuelLevel) : 0,
+    virtualEnergyPct: projection?.virtualEnergyPct,
+    maxVirtualEnergy: projection?.maxVirtualEnergy,
+    fuelRatio: projection?.fuelRatio,
+    lastLapVirtualEnergyUsage: projection?.lastLapVirtualEnergyUsage,
+    avgVirtualEnergyPerLap: projection?.completedLaps
+      .map((completed) => completed.virtualEnergyUsed)
+      .filter(
+        (usage): usage is number => typeof usage === 'number' && usage > 0
+      )
+      .slice(0, 3)
+      .reduce((sum, usage, _, values) => sum + usage / values.length, 0),
   };
 
   if (
@@ -172,9 +183,22 @@ export const buildFuelBasis = (
     return ((recentAvg - olderAvg) / olderAvg) * 100;
   };
 
+  const veUsages = lapsToUse
+    .map((completed) => completed.virtualEnergyUsed)
+    .filter((usage): usage is number => typeof usage === 'number' && usage > 0)
+    .slice(0, 3);
+
   return {
     ...basis,
     currentLapUsage,
+    virtualEnergyPct: projection?.virtualEnergyPct,
+    maxVirtualEnergy: projection?.maxVirtualEnergy,
+    fuelRatio: projection?.fuelRatio,
+    lastLapVirtualEnergyUsage: projection?.lastLapVirtualEnergyUsage,
+    avgVirtualEnergyPerLap:
+      veUsages.length > 0
+        ? veUsages.reduce((sum, usage) => sum + usage, 0) / veUsages.length
+        : undefined,
     laps: {
       lapsToUse,
       validLapCount: validLaps.length,
@@ -222,6 +246,11 @@ export const applyFuelSettings = (
     fuelTankCapacityFromSession,
     qualifyConsumption,
     currentLapUsage,
+    virtualEnergyPct,
+    maxVirtualEnergy,
+    fuelRatio,
+    lastLapVirtualEnergyUsage,
+    avgVirtualEnergyPerLap: basisAvgVirtualEnergyPerLap,
     laps,
   } = basis;
 
@@ -339,6 +368,24 @@ export const applyFuelSettings = (
   // Apply trend-based adjustment to consumption estimate
   const trendAdjustedConsumption =
     avgFuelPerLapForConsumption * (1 + Math.max(0, consumptionTrend) / 100); // Only apply positive trends
+
+  const veUsages = lapsToUse
+    .map((completed) => completed.virtualEnergyUsed)
+    .filter((usage): usage is number => typeof usage === 'number' && usage > 0)
+    .slice(0, avgLapsCount);
+  const avgVePerLap =
+    veUsages.length > 0
+      ? veUsages.reduce((sum, usage) => sum + usage, 0) / veUsages.length
+      : (basisAvgVirtualEnergyPerLap ?? 0);
+  const isEnergyLimited = (virtualEnergyPct ?? 0) > 0 || veUsages.length > 0;
+  const energyBudget =
+    isEnergyLimited && avgVePerLap > 0 ? virtualEnergyPct : undefined;
+  const lapsWithEnergy =
+    energyBudget !== undefined ? energyBudget / avgVePerLap : undefined;
+  const recommendedFuelRatio =
+    energyBudget !== undefined
+      ? trendAdjustedConsumption / avgVePerLap
+      : undefined;
 
   // Calculate laps possible with current fuel - use trend-adjusted for safety
   const lapsWithFuel =
@@ -646,6 +693,12 @@ export const applyFuelSettings = (
 
   if (fuelTankCapacity > 0 && trendAdjustedConsumption > 0) {
     lapsPerStint = fuelTankCapacity / trendAdjustedConsumption;
+    if (energyBudget !== undefined) {
+      lapsPerStint = Math.min(
+        lapsPerStint,
+        (maxVirtualEnergy ?? 100) / avgVePerLap
+      );
+    }
   }
 
   if (
@@ -654,11 +707,26 @@ export const applyFuelSettings = (
     trendAdjustedConsumption > 0 &&
     fuelLevel >= 0
   ) {
-    if (fuelLevel >= fuelNeeded) {
+    const energyNeeded =
+      energyBudget !== undefined
+        ? (lapsRemainingRefuel + adjustedMargin / trendAdjustedConsumption) *
+          avgVePerLap
+        : 0;
+    const canFinishOnEnergy =
+      energyBudget === undefined || energyBudget >= energyNeeded;
+    if (fuelLevel >= fuelNeeded && canFinishOnEnergy) {
       stopsRemaining = 0;
     } else {
-      const fuelDeficit = fuelNeeded - fuelLevel;
+      const fuelDeficit = Math.max(0, fuelNeeded - fuelLevel);
       stopsRemaining = Math.ceil(fuelDeficit / fuelTankCapacity);
+      if (energyBudget !== undefined) {
+        stopsRemaining = Math.max(
+          stopsRemaining,
+          Math.ceil(
+            Math.max(0, energyNeeded - energyBudget) / (maxVirtualEnergy ?? 100)
+          )
+        );
+      }
     }
   }
 
@@ -755,6 +823,30 @@ export const applyFuelSettings = (
     lastFinishedLap: lapsToUse.length > 0 ? lapsToUse[0].lapNumber : undefined,
     fuelStatus,
     lapsRange,
+    virtualEnergy: isEnergyLimited ? virtualEnergyPct : undefined,
+    maxVirtualEnergy: isEnergyLimited ? (maxVirtualEnergy ?? 100) : undefined,
+    isEnergyLimited,
+    lastLapVirtualEnergyUsage,
+    avgVirtualEnergyPerLap:
+      energyBudget !== undefined ? avgVePerLap : undefined,
+    lapsWithEnergy,
+    energyToFinish:
+      energyBudget !== undefined
+        ? (lapsRemainingRefuel + adjustedMargin / trendAdjustedConsumption) *
+          avgVePerLap
+        : undefined,
+    energyToAdd:
+      energyBudget !== undefined
+        ? Math.max(
+            0,
+            (lapsRemainingRefuel + adjustedMargin / trendAdjustedConsumption) *
+              avgVePerLap -
+              energyBudget
+          )
+        : undefined,
+    currentFuelRatio:
+      isEnergyLimited && fuelRatio && fuelRatio > 0 ? fuelRatio : undefined,
+    recommendedFuelRatio,
   };
 };
 
