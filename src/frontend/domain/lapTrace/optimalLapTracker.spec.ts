@@ -27,7 +27,12 @@ const SPANS = segmentSpans(
 /** Speed by segment index for one lap. */
 type LapPlan = [number, number, number];
 
-const segmentOf = (d: number) => SPANS.findIndex((s) => d < s.endM);
+interface Track {
+  lengthM: number;
+  spans: ReturnType<typeof segmentSpans>;
+}
+
+const TRACK: Track = { lengthM: TRACK_M, spans: SPANS };
 
 /**
  * Drive laps through the real recorder, feeding the tracker as the overlay
@@ -39,16 +44,20 @@ const drive = (
   {
     startM = 0,
     problem = () => false,
+    track = TRACK,
   }: {
     startM?: number;
     problem?: (lapIndex: number, d: number) => boolean;
+    track?: Track;
   } = {}
 ) => {
+  const { lengthM, spans } = track;
+  const segmentOf = (d: number) => spans.findIndex((s) => d < s.endM);
   const lap = createRecorderLap(null);
   const step = createLapRecorderStep<number>();
   const published: { lapIndex: number; d: number }[] = [];
   const frame: LapRecorderFrame = {
-    lapDistPct: startM / TRACK_M,
+    lapDistPct: startM / lengthM,
     sessionTime: 100,
     throttle: 1,
     brake: 0,
@@ -69,26 +78,26 @@ const drive = (
     onLapFinishing: (finishing: RecorderLap, crossing: LapRecorderFrame) =>
       tracker.finishLap(
         finishing,
-        crossingPoint(crossing, finishing, TRACK_M),
+        crossingPoint(crossing, finishing, lengthM),
         crossing.sessionTime
       ),
   };
   let distanceM = startM;
   let lapIndex = 0;
   // A quarter lap of the last plan after the final line, for the delay.
-  while (lapIndex < plans.length || distanceM < TRACK_M * 0.25) {
+  while (lapIndex < plans.length || distanceM < lengthM * 0.25) {
     const plan = plans[Math.min(lapIndex, plans.length - 1)];
     const speed = plan[segmentOf(distanceM)];
     distanceM += speed * DT;
-    if (distanceM >= TRACK_M) {
-      distanceM -= TRACK_M;
+    if (distanceM >= lengthM) {
+      distanceM -= lengthM;
       lapIndex += 1;
     }
-    frame.lapDistPct = distanceM / TRACK_M;
+    frame.lapDistPct = distanceM / lengthM;
     frame.sessionTime += DT;
     frame.speed = speed;
     frame.offTrack = problem(lapIndex, distanceM);
-    recordLapFrame(lap, null, frame, TRACK_M, options, step);
+    recordLapFrame(lap, null, frame, lengthM, options, step);
     if (tracker.observe(lap, frame.sessionTime)) {
       published.push({ lapIndex, d: distanceM });
     }
@@ -96,9 +105,9 @@ const drive = (
   return published;
 };
 
-const freshTracker = () => {
+const freshTracker = (track = TRACK) => {
   const tracker = new OptimalLapTracker();
-  tracker.setSegments(SPANS, TRACK_M);
+  tracker.setSegments(track.spans, track.lengthM);
   return tracker;
 };
 
@@ -443,6 +452,35 @@ describe('OptimalLapTracker', () => {
     expect(later.lapTimeSec).toBeCloseTo(first.lapTimeSec, 2);
 
     drive(later, [LEAD_IN, [40, 40, 40]]);
+    expect(later.lapTimeSec).toBeCloseTo(first.lapTimeSec, 2);
+  });
+
+  it('keeps a stored lap on a track whose length a Float32 cannot hold', () => {
+    const lengthM = 5216.9;
+    expect(Math.fround(lengthM)).toBeLessThan(lengthM);
+    const track: Track = {
+      lengthM,
+      spans: segmentSpans(
+        [
+          { start_pct: 0.2, end_pct: 0.3 },
+          { start_pct: 0.6, end_pct: 0.7 },
+        ],
+        lengthM
+      ),
+    };
+    const first = freshTracker(track);
+    drive(first, [LEAD_IN, [50, 50, 50]], { track });
+    const samples = first.stitched();
+    if (!samples) throw new Error('expected a lap');
+
+    const later = freshTracker(track);
+    later.begin();
+    later.seed({ samples, lapTimeSec: first.lapTimeSec });
+    expect(later.isComplete).toBe(true);
+    expect(later.lapTimeSec).toBeCloseTo(first.lapTimeSec, 2);
+
+    const published = drive(later, [LEAD_IN, [40, 40, 40]], { track });
+    expect(published).toEqual([]);
     expect(later.lapTimeSec).toBeCloseTo(first.lapTimeSec, 2);
   });
 

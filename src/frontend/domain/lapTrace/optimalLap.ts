@@ -136,6 +136,29 @@ const rowOf = (samples: LapTraceSamples, i: number): SamplePoint => ({
   absActive: samples.absActive[i],
 });
 
+const scratch = new Float32Array(1);
+const scratchBits = new Int32Array(scratch.buffer);
+
+/** The Float32 next to `value`, towards +Infinity when `up`. */
+const nextFloat32 = (value: number, up: boolean): number => {
+  scratch[0] = value;
+  if (scratch[0] === 0) return Math.fround(up ? 1e-45 : -1e-45);
+  scratchBits[0] += up === scratch[0] > 0 ? 1 : -1;
+  return scratch[0];
+};
+
+/**
+ * `d` as the Float32 a window will hold, kept at or beyond `bound`.
+ * Rounding to the nearest Float32 can put a stand-in row just inside the
+ * stretch it reaches past: a stored lap's lead-out at a track length of
+ * 5216.9 m is held as 5216.8999 m, and the last segment would no longer be
+ * covered.
+ */
+const float32Reaching = (d: number, bound: number, up: boolean): number => {
+  const held = Math.fround(d);
+  return (up ? held < bound : held > bound) ? nextFloat32(held, up) : held;
+};
+
 /**
  * The samples around [startM, endM], from the one at or before its start to
  * the one at or after its end. `leadIn` and `leadOut` stand in where the lap
@@ -171,11 +194,21 @@ const windowOf = (
   const own = n > 0 ? last - first + 1 : 0;
   const window = emptySamples(own + (useLeadIn ? 1 : 0) + (useLeadOut ? 1 : 0));
   let row = 0;
-  if (useLeadIn && leadIn) setRow(window, row++, leadIn);
+  if (useLeadIn && leadIn) {
+    setRow(window, row++, {
+      ...leadIn,
+      distanceM: float32Reaching(leadIn.distanceM, startM, false),
+    });
+  }
   for (let i = first; i <= last && n > 0; i += 1) {
     setRow(window, row++, rowOf(samples, i));
   }
-  if (useLeadOut && leadOut) setRow(window, row, leadOut);
+  if (useLeadOut && leadOut) {
+    setRow(window, row, {
+      ...leadOut,
+      distanceM: float32Reaching(leadOut.distanceM, endM, true),
+    });
+  }
   return window;
 };
 
