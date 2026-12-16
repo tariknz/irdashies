@@ -16,13 +16,13 @@
 
 import type { LapTraceSamples } from '@irdashies/types';
 import {
+  MIN_VALID_SPEED_MS,
   indexAtOrBefore,
   minOver,
   normalisePct,
   samplesCover,
   valueAtDistance,
 } from '@irdashies/shared/lapTrace/lapSamples';
-import { MIN_VALID_SPEED_MS } from './cornerComparison';
 
 /** Cuts closer than this to each other, or to the line, are merged away. */
 export const MIN_SEGMENT_M = 20;
@@ -166,7 +166,7 @@ const float32Reaching = (d: number, bound: number, up: boolean): number => {
  * the lap after, each placed in this lap's distance and time. Null when the
  * stretch is not reached at both ends.
  */
-const windowOf = (
+export const segmentWindow = (
   samples: LapTraceSamples,
   startM: number,
   endM: number,
@@ -240,7 +240,7 @@ export function measureSegment(
   leadOut: SamplePoint | null = null
 ): MeasuredSegment | null {
   const { startM, endM } = span;
-  const window = windowOf(samples, startM, endM, leadIn, leadOut);
+  const window = segmentWindow(samples, startM, endM, leadIn, leadOut);
   if (!window || !samplesCover(window, startM, endM)) return null;
 
   const start = pointAt(window, startM);
@@ -313,6 +313,21 @@ export function stitchSegments(
   };
 }
 
+/** The first sample of a stored lap, one lap later, to bracket the finish. */
+export function referenceLeadOut(
+  samples: LapTraceSamples,
+  lapTimeSec: number,
+  trackLengthM: number
+): SamplePoint | null {
+  if (!samples.length || !(lapTimeSec > 0)) return null;
+  const first = rowOf(samples, 0);
+  return {
+    ...first,
+    distanceM: first.distanceM + trackLengthM,
+    timeSec: first.timeSec + lapTimeSec,
+  };
+}
+
 /**
  * Cut a whole lap, such as a stored optimal lap, back into segments.
  *
@@ -327,18 +342,13 @@ export function splitIntoSegments(
   trackLengthM: number
 ): (SegmentSlice | null)[] {
   const n = samples.length;
-  if (n === 0 || !(lapTimeSec > 0)) return spans.map(() => null);
-  const firstRow = rowOf(samples, 0);
+  const leadOut = referenceLeadOut(samples, lapTimeSec, trackLengthM);
+  if (!leadOut) return spans.map(() => null);
   const lastRow = rowOf(samples, n - 1);
   const leadIn: SamplePoint = {
     ...lastRow,
     distanceM: lastRow.distanceM - trackLengthM,
     timeSec: lastRow.timeSec - lapTimeSec,
-  };
-  const leadOut: SamplePoint = {
-    ...firstRow,
-    distanceM: firstRow.distanceM + trackLengthM,
-    timeSec: firstRow.timeSec + lapTimeSec,
   };
   return spans.map((span) => {
     const measured = measureSegment(samples, span, leadIn, leadOut);

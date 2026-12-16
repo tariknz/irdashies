@@ -20,6 +20,7 @@ import {
   scaleDistances,
 } from '@irdashies/shared/lapTrace/lapSamples';
 import {
+  type LapRecorderFrame,
   type LapRecorderOptions,
   type PendingLap,
   type RecorderLap,
@@ -37,7 +38,10 @@ import {
 } from '@irdashies/utils/lapTrace/pedalEvents';
 import { parseGarage61Csv } from '@irdashies/utils/lapTrace/garage61CsvImport';
 import { ibtSamplesToLapTrace } from '@irdashies/utils/lapTrace/ibtLapImport';
-import type { SegmentSpan } from '@irdashies/domain/lapTrace/optimalLap';
+import type {
+  SamplePoint,
+  SegmentSpan,
+} from '@irdashies/domain/lapTrace/optimalLap';
 import {
   OptimalLapTracker,
   crossingPoint,
@@ -114,6 +118,8 @@ const GHOST_CARRYOVER_M = MAX_METERS_BEHIND;
 const CARRY_OVER_CAPACITY = 1024;
 
 export interface ActiveLap extends RecorderLap {
+  /** Lap serials restart when a new recording session begins. */
+  readonly sessionGeneration: number;
   carryOver: SampleBuffer;
   /** Pedal application points, kept in step with `samples`. */
   events: PedalEventTracker;
@@ -303,9 +309,10 @@ export interface LapTraceState {
   reset: () => void;
 }
 
-function createActiveLap(): ActiveLap {
+function createActiveLap(sessionGeneration: number): ActiveLap {
   return {
     ...createRecorderLap(null),
+    sessionGeneration,
     // Only ever holds GHOST_CARRYOVER_M of track, so it starts far smaller
     // than a lap buffer and grows only if a lap ends at a crawl.
     carryOver: new SampleBuffer(CARRY_OVER_CAPACITY),
@@ -430,18 +437,40 @@ function saveOptimalRecord(
     );
 }
 
+type LapFinishingListener = (
+  crossing: Readonly<SamplePoint>,
+  frame: Readonly<LapRecorderFrame>
+) => void;
+const lapFinishingListeners = new Set<LapFinishingListener>();
+
+/** Synchronous so the finishing lap's samples, pedal events and reference are still current. */
+export function subscribeLapFinishing(listener: LapFinishingListener) {
+  lapFinishingListeners.add(listener);
+  return () => lapFinishingListeners.delete(listener);
+}
+
 const recorderOptions: LapRecorderOptions<LapTraceRecord, ActiveLap> = {
   carryOverM: GHOST_CARRYOVER_M,
   capture: (lap) => snapshotActiveLap(lap, useLapTraceStore.getState(), -1),
   onLapReset: (lap) => resetPedalEventTracker(lap.events),
   onSampleStored: (lap, distanceM, throttle, brake) =>
     pedalEventTrackerPush(lap.events, distanceM, throttle, brake),
-  onLapFinishing: (lap, frame) =>
-    optimal.finishLap(
+  onLapFinishing: (lap, frame) => {
+    const crossing = crossingPoint(
+      frame,
       lap,
-      crossingPoint(frame, lap, useLapTraceStore.getState().trackLengthM),
-      frame.sessionTime
-    ),
+      useLapTraceStore.getState().trackLengthM
+    );
+    optimal.finishLap(lap, crossing, frame.sessionTime);
+    for (const listener of lapFinishingListeners) {
+      try {
+        listener(crossing, frame);
+      } catch (error) {
+        // A panel failure must not interrupt the recorder before it resets.
+        logger.error('[LapTrace] Lap finish listener failed', error);
+      }
+    }
+  },
 };
 
 const step = createLapRecorderStep<LapTraceRecord>();
@@ -670,7 +699,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       trackConfigName,
       carPath,
       trackLengthM,
-      activeLap: createActiveLap(),
+      activeLap: createActiveLap(generation),
       referenceLap: null,
       referenceError: null,
       bestLapTimeSec: Number.POSITIVE_INFINITY,

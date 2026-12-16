@@ -19,7 +19,8 @@ vi.mock('@irdashies/types', async (importOriginal) => {
 });
 
 import type { LapTraceSampleSnapshot } from '@irdashies/types';
-import { useLapTraceStore } from './LapTraceStore';
+import logger from '@irdashies/utils/logger';
+import { subscribeLapFinishing, useLapTraceStore } from './LapTraceStore';
 import {
   sampleGarage61Csv,
   sampleGarage61FileName,
@@ -467,6 +468,33 @@ describe('LapTraceStore', () => {
     expect(lap?.samples.timeSec[0]).toBe(0);
     expect(lap?.isCleanLap).toBe(true);
     expect(lap?.lapSerial).toBe(serial + 1);
+  });
+
+  it('finishes and promotes the lap even if a finish listener throws', () => {
+    const error = new Error('finish listener failed');
+    const stopFailing = subscribeLapFinishing(() => {
+      throw error;
+    });
+    const observer = vi.fn();
+    const stopObserving = subscribeLapFinishing(observer);
+    try {
+      driveLapAndCross(90);
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.stringContaining('listener'),
+        error
+      );
+      expect(observer).toHaveBeenCalledTimes(1);
+      expect(activeLap()?.samples.length).toBe(1);
+      expect(activeLap()?.lastTrackedPct).toBeCloseTo(0.01);
+      expect(useLapTraceStore.getState().pendingBest).not.toBeNull();
+
+      feed({ pct: 0.02, time: clock + 0.1, lastLapTime: 90 });
+      expect(observer).toHaveBeenCalledTimes(1);
+      expect(useLapTraceStore.getState().bestLapTimeSec).toBe(90);
+    } finally {
+      stopFailing();
+      stopObserving();
+    }
   });
 
   it('does not promote a dirty lap', () => {
