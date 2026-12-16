@@ -1062,6 +1062,18 @@ describe('tows to the pit stall', () => {
     expect(incidents).toEqual([]);
   });
 
+  it('recognises a relocation during debounce even across delayed position updates', () => {
+    const { incidents, tick } = setup();
+    tick(100, 0.61, TrackLocation.OnTrack);
+    tick(100.4, 0.62, TrackLocation.OnTrack);
+    tick(100.6, 0.62, TrackLocation.ApproachingPits);
+    tick(100.9, 0.62, TrackLocation.ApproachingPits);
+    // Even the full 0.6 s between position changes cannot explain 232 m.
+    tick(101, 0.9, TrackLocation.ApproachingPits);
+    tick(102, 0.9, TrackLocation.InPitStall);
+    expect(incidents).toEqual([]);
+  });
+
   it('ignores a direct arrival in the box across a gap in samples', () => {
     const { incidents, tick } = setup();
     tick(100, 0.62, TrackLocation.OnTrack);
@@ -1092,6 +1104,16 @@ describe('pit entry detection', () => {
       startPct: 0.9955,
       positionTick: (i: number) => (i > 60 && i < 66 ? 60 : i),
     },
+    {
+      name: 'a 0.6 s position gap during pit entry',
+      startPct: 0.5,
+      positionTick: (i: number) => (i > 54 && i < 90 ? 54 : i),
+    },
+    {
+      name: 'a gap longer than the stationary delay after a moving approach',
+      startPct: 0.5,
+      positionTick: (i: number) => (i > 33 && i < 96 ? 33 : i),
+    },
   ])(
     'reports one driven entry with $name at 60 Hz',
     ({ startPct, positionTick }) => {
@@ -1105,8 +1127,8 @@ describe('pit entry detection', () => {
 
       for (let i = 0; i < 240; i++) {
         const onPitRoad = i >= 60;
-        // 80 km/h advances 2.22 m per 100 ms. The update can coincide with
-        // the entry edge or arrive once during the debounce (ticks 61-66).
+        // 80 km/h advances 2.22 m per 100 ms. A catch-up update can
+        // coincide with the entry edge or arrive during the debounce.
         const pct = startPct + ((80 / 3.6) * (positionTick(i) / 60)) / 5000;
         detector.processTelemetry(
           makeTelemetry({

@@ -472,29 +472,35 @@ export class IncidentDetector {
       const lapDistPct = snap.carIdxLapDistPct[carIdx] ?? 0;
       let jumpPct = lapDistPct - state.prevLapDistPct;
       if (jumpPct < -0.5) jumpPct += 1.0; // wrap-around
-      // Remote positions can repeat over several ticks. Charge a catch-up
-      // step to the whole update interval, or 80 km/h at 10 Hz looks like
-      // 480 km/h at 60 Hz. Beyond the speed baseline, don't count time
-      // spent stopped as travel time for a possible tow.
+      // A catch-up spanning more than a baseline can distort the next
+      // deceleration reading, even when all the travel was genuine.
+      const distanceM = trackLengthM * Math.abs(jumpPct);
       const positionAge =
         snap.sessionTime - state.lastPositionChangeSessionTime;
       const travelTime =
         positionAge <= SPEED_BASELINE_S ? positionAge : deltaTime;
       const jumped =
         deltaTime > 0 &&
-        ((trackLengthM * Math.abs(jumpPct)) / travelTime) * 3.6 >
-          MAX_PLAUSIBLE_SPEED_KMH;
+        (distanceM / travelTime) * 3.6 > MAX_PLAUSIBLE_SPEED_KMH;
 
       // --- Pit entry ---
       // Reports on the edge, not the level: `>=` stays true for every frame the
       // car is on pit road, so without the latch a car parked in its box emits
       // a fresh entry every time the cooldown lapses.
       if (onPitRoad) {
-        // A tow consumes this visit without starting a pit-entry cooldown.
-        // A direct arrival in the box can also follow a gap in telemetry
-        // long enough to hide the impossible speed.
+        // A stale position can read as stationary even on a moving approach.
+        // Only discount the gap if the car was also recently slow. Otherwise
+        // require impossible travel over the entire position update interval.
+        const stoppedBeforeJump =
+          state.recentPeakSpeed <= this.thresholds.slowSpeedThreshold &&
+          state.prevSessionTime - state.lastPositionChangeSessionTime >=
+            STATIONARY_SAMPLE_DELAY_S;
+        const relocated =
+          jumped &&
+          (stoppedBeforeJump ||
+            (distanceM / positionAge) * 3.6 > MAX_PLAUSIBLE_SPEED_KMH);
         if (
-          jumped ||
+          relocated ||
           (!state.prevOnPitRoad && surface === TrackLocation.InPitStall)
         ) {
           state.pitEntryReported = true;
@@ -529,8 +535,6 @@ export class IncidentDetector {
       // Positions are recorded raw and speed is measured across a baseline, so
       // a position that has not refreshed in step with sessionTime costs a
       // small fraction of a long distance rather than distorting one reading.
-      // That also removes the need to special-case remote cars whose positions
-      // arrive slower than we poll: over half a second they have always moved.
       if (lapDistPct !== state.prevLapDistPct) {
         state.lastPositionChangeSessionTime = snap.sessionTime;
       }
