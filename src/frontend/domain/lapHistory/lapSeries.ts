@@ -3,15 +3,31 @@ import { readCrossings } from './readCrossings';
 import type { LapCrossing, LapPoint } from './types';
 
 /**
- * Shared time origin for a chart: the leader's first crossing projected back
- * to lap zero. Makes a leader running at reference pace sit flat at zero.
+ * Crossings arrive oldest first. A rolling start can record both pacing and
+ * green as lap zero. Omit that ambiguous lap even if the other car has only
+ * one crossing, since it may still be pacing. After a reset, keep the first
+ * completion of each lap and resume plotting when the car advances again.
+ */
+function* graphCrossings(crossings: readonly LapCrossing[]) {
+  const repeatedStart = crossings[0]?.lap === 0 && crossings[1]?.lap === 0;
+  let lastLap = repeatedStart ? 0 : -1;
+  for (const crossing of crossings) {
+    if (crossing.lap <= lastLap) continue;
+    lastLap = crossing.lap;
+    yield crossing;
+  }
+}
+
+/**
+ * Project the leader's first plotted crossing back to lap zero. A leader
+ * running at reference pace then sits flat at zero.
  */
 export const traceOrigin = (
   leaderCrossings: readonly LapCrossing[],
   referenceLapSeconds: number
 ): number => {
-  if (leaderCrossings.length === 0 || !(referenceLapSeconds > 0)) return 0;
-  const first = leaderCrossings[0];
+  const first = graphCrossings(leaderCrossings).next().value;
+  if (!first || !(referenceLapSeconds > 0)) return 0;
   return first.sessionTime - first.lap * referenceLapSeconds;
 };
 
@@ -31,7 +47,7 @@ export const raceTrace = (
   if (crossings.length === 0 || !(referenceLapSeconds > 0)) return [];
 
   const points: LapPoint[] = [];
-  for (const crossing of crossings) {
+  for (const crossing of graphCrossings(crossings)) {
     if (crossing.lap < fromLap) continue;
     points.push({
       lap: crossing.lap,
@@ -47,23 +63,19 @@ export const raceTrace = (
  * Where a race trace should start, and the time origin that puts the class
  * leader at zero there.
  *
- * The first crossing is the start-line crossing, not a completed racing lap,
- * and the lap after it carries the standing or rolling start - several seconds
- * slower than green pace. Anchoring on the start-line crossing therefore drops
- * the whole field by that one-off cost and holds it there for the rest of the
- * race, which reads as though even the leader is losing time. Anchoring on the
- * leader's first completed racing lap keeps the start out of the baseline, so
- * the leader sits near zero and every other line reads as roughly its gap to
- * the leader.
+ * Use the first retained completed lap so the cost of a standing or rolling
+ * start stays out of the baseline. A partial history may already start on a
+ * racing lap. A lone start-line crossing is a provisional anchor.
  */
 export const traceAnchor = (
   leaderCrossings: readonly LapCrossing[],
   referenceLapSeconds: number
 ): { originSeconds: number; fromLap: number } | undefined => {
-  if (leaderCrossings.length === 0 || !(referenceLapSeconds > 0)) {
-    return undefined;
-  }
-  const anchor = leaderCrossings[1] ?? leaderCrossings[0];
+  const anchor =
+    leaderCrossings.length === 1
+      ? leaderCrossings[0]
+      : leaderCrossings.find((crossing) => crossing.lap > 0);
+  if (!anchor || !(referenceLapSeconds > 0)) return undefined;
   return {
     originSeconds: anchor.sessionTime - anchor.lap * referenceLapSeconds,
     fromLap: anchor.lap,
@@ -73,7 +85,7 @@ export const traceAnchor = (
 /**
  * True gap to the class leader at equal lap count, in seconds.
  * SIGNED: negative means ahead of the nominal leader. Never Math.abs'd.
- * Only emits points for laps both cars have completed.
+ * Only emits points for laps with an unambiguous crossing for both cars.
  */
 export const gapToClassLeader = (
   crossings: readonly LapCrossing[],
@@ -82,12 +94,12 @@ export const gapToClassLeader = (
   if (crossings.length === 0 || leaderCrossings.length === 0) return [];
 
   const leaderTimeByLap = new Map<number, number>();
-  for (const crossing of leaderCrossings) {
+  for (const crossing of graphCrossings(leaderCrossings)) {
     leaderTimeByLap.set(crossing.lap, crossing.sessionTime);
   }
 
   const points: LapPoint[] = [];
-  for (const crossing of crossings) {
+  for (const crossing of graphCrossings(crossings)) {
     const leaderTime = leaderTimeByLap.get(crossing.lap);
     if (leaderTime === undefined) continue;
     points.push({
