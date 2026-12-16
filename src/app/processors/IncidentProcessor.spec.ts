@@ -281,6 +281,105 @@ describe('IncidentProcessor', () => {
   });
 
   describe('replay review and spectating', () => {
+    const rewindDuringStop = () => {
+      const processor = new IncidentProcessor();
+      processor.init(raceSession());
+      const incidents: Incident[] = [];
+      let pct = 0.4;
+      const tick = (time: number, extra: Record<string, unknown> = {}) => {
+        processor.onFrame(
+          frame({
+            SessionTime: { value: [time] },
+            CarIdxLapDistPct: { value: [pct] },
+            ...extra,
+          })
+        );
+        incidents.push(...processor.snapshot());
+      };
+
+      // Brake from 125 km/h at 25 km/h/s and stay stopped for one second.
+      // Slow detection has qualified but the tow check is still pending.
+      for (let i = 0; i <= 160; i++) {
+        const brakingSeconds = Math.max(0, i / 20 - 2);
+        const kmh = Math.max(0, 125 - 25 * brakingSeconds);
+        pct += kmh / 3.6 / 20 / 5000;
+        tick(100 + i / 20);
+      }
+      tick(90);
+      expect(incidents).toEqual([]);
+      return { processor, incidents, tick };
+    };
+
+    it('reports a pending stop once when the same car is still stopped after review', () => {
+      const { incidents, tick } = rewindDuringStop();
+      for (let i = 0; i <= 140; i++) tick(110 + i / 20);
+      expect(incidents.map((i) => i.debug?.trigger)).toEqual([
+        'sustained-slow',
+      ]);
+      expect(incidents[0].sessionTime).toBe(110.5);
+      expect(
+        incidents[0].debug?.carStateAtDetection.slowForSeconds
+      ).toBeGreaterThan(3);
+
+      tick(90);
+      for (let i = 0; i <= 140; i++) tick(120 + i / 20);
+      expect(incidents).toHaveLength(1);
+    });
+
+    it('cancels a pending stop when live speed contradicts a frozen position', () => {
+      const { incidents, tick } = rewindDuringStop();
+      for (let i = 0; i <= 80; i++) {
+        tick(110 + i / 20, { LmuCarIdxSpeed: { value: [25] } });
+      }
+      expect(incidents).toEqual([]);
+    });
+
+    it('still allows a tow before the pending stop is confirmed', () => {
+      const { incidents, tick } = rewindDuringStop();
+      tick(108.05, { LmuCarIdxSpeed: { value: [0] } });
+      for (let i = 0; i <= 40; i++) {
+        tick(108.1 + i / 20, {
+          CarIdxLapDistPct: { value: [0.9] },
+          CarIdxTrackSurface: { value: [TrackLocation.InPitStall] },
+          CarIdxOnPitRoad: { value: [true] },
+        });
+      }
+      expect(incidents).toEqual([]);
+    });
+
+    it.each(['disconnect', 'enter', 'session change'])(
+      'discards a pending stop on %s during review',
+      (change) => {
+        const { processor, incidents, tick } = rewindDuringStop();
+        if (change === 'disconnect') {
+          processor.onLifecycle({ type: 'disconnect' });
+          processor.init(raceSession());
+        } else if (change === 'enter') {
+          processor.onLifecycle({ type: 'enter', replay: false });
+        }
+        const sessionNum = change === 'session change' ? 1 : 0;
+        for (let i = 0; i <= 80; i++) {
+          tick(110 + i / 20, { SessionNum: { value: [sessionNum] } });
+        }
+        expect(incidents).toEqual([]);
+      }
+    );
+
+    it.each([TrackLocation.InPitStall, TrackLocation.OnTrack])(
+      'drops the pending stop when the car relocated during review to surface %i',
+      (surface) => {
+        const { incidents, tick } = rewindDuringStop();
+        for (let i = 0; i <= 80; i++) {
+          tick(110 + i / 20, {
+            CarIdxLapDistPct: { value: [0.9] },
+            CarIdxTrackSurface: { value: [surface] },
+            CarIdxOnPitRoad: { value: [surface === TrackLocation.InPitStall] },
+          });
+        }
+        expect(incidents).toEqual([]);
+      }
+    );
+
     it('still detects while spectating, when IsReplayPlaying is set', () => {
       // Spectating a session without a car of your own reports as replay
       // playing for the whole race. Detection must not be disabled by it.

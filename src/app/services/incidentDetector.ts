@@ -128,11 +128,22 @@ export class IncidentDetector {
    * or the driver roster. Used after a replay rewind, where the previous
    * frame's position and time are no longer adjacent to the next one.
    */
-  reseedCarStates(): void {
-    for (const state of this.carStates.values()) {
+  reseedCarStates(resume?: TelemetrySnapshot): void {
+    for (const [carIdx, state] of this.carStates) {
       state.hasPrevFrame = false;
-      state.slowSinceSessionTime = null;
-      state.towCheck = null;
+      // A pending stop already met the slow duration before review. Keep
+      // its timer only at the same on-track position. Clear the position
+      // history so confirmation still requires a fresh speed reading.
+      const sameStop =
+        state.towCheck === 'pending' &&
+        resume?.carIdxTrackSurface[carIdx] === TrackLocation.OnTrack &&
+        !resume.carIdxOnPitRoad[carIdx] &&
+        resume.carIdxLapDistPct[carIdx] === state.prevLapDistPct;
+      if (!sameStop) {
+        if (state.towCheck === 'pending') state.recentPeakSpeed = 0;
+        state.slowSinceSessionTime = null;
+        state.towCheck = null;
+      }
       // slowReported stays latched. It cannot be re-derived from a single
       // seeded frame, so clearing it lets an already-reported stopped car
       // fire a second Crash after a rewind. The car re-arms it when it moves.
@@ -452,13 +463,12 @@ export class IncidentDetector {
       const surface = snap.carIdxTrackSurface[carIdx] ?? TrackLocation.OnTrack;
       const onPitRoad = snap.carIdxOnPitRoad[carIdx] ?? false;
 
-      // First frame: seed prev* state and skip detection to avoid garbage
-      // speed derived from zeroed prevLapDistPct/prevSessionTime.
+      // Seed prev* before detection so a first frame or a replay seek
+      // cannot generate a spurious speed or flag change.
       if (!state.hasPrevFrame) {
         state.prevOnPitRoad = onPitRoad;
         state.prevLapDistPct = snap.carIdxLapDistPct[carIdx] ?? 0;
         state.prevSessionTime = snap.sessionTime;
-        state.lastPositionChangeSessionTime = snap.sessionTime;
         state.prevTrackSurface = surface;
         state.prevSessionFlags = snap.carIdxSessionFlags[carIdx] ?? 0;
         // Treat a condition that is already true as already reported. Without
@@ -467,7 +477,12 @@ export class IncidentDetector {
         state.pitEntryReported = onPitRoad;
         state.offTrackReported = surface === TrackLocation.OffTrack;
         state.hasPrevFrame = true;
-        continue;
+        if (state.towCheck !== 'pending') {
+          state.lastPositionChangeSessionTime = snap.sessionTime;
+          continue;
+        }
+        // At the same stop, check any measured speed immediately. Position
+        // speed needs a new baseline starting with this frame.
       }
 
       // Check for relocation before pit detection, including the first pair

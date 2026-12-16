@@ -96,13 +96,6 @@ export class IncidentProcessor implements TelemetryProcessor<Incident[]> {
       this.rewound = true;
       return;
     }
-    if (this.rewound) {
-      this.rewound = false;
-      // prev* state is from before the rewind, so a stale delta would produce
-      // a bogus speed. Re-seed from this frame; the seeding path re-arms the
-      // pit/off-track latches so nothing is re-reported.
-      this.detector.reseedCarStates();
-    }
     this.maxSessionTimeSeen = frameSessionTime;
 
     const snap = {
@@ -132,6 +125,12 @@ export class IncidentProcessor implements TelemetryProcessor<Incident[]> {
       }
     }
 
+    if (this.rewound) {
+      this.rewound = false;
+      // Only the first new frame can confirm whether a stop we were
+      // checking before the rewind is still at the same location.
+      this.detector.reseedCarStates(snap);
+    }
     this.detector.processTelemetry(snap, this.trackLengthM);
   }
 
