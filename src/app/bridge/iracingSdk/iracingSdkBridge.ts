@@ -130,6 +130,8 @@ function telemetryForRenderer(
 // The native SDK's WaitForSingleObject blocks synchronously, so keep this
 // small to keep the event loop responsive.
 const WAIT_TIMEOUT = 16;
+const FAST_POLL_HZ = 60;
+const FAST_POLL_MS = 1000 / FAST_POLL_HZ;
 // How long to sleep between connection retry attempts when iRacing isn't running.
 const RETRY_INTERVAL = 1000;
 // How often to ask the SDK for session data. The native getSessionData() copies
@@ -365,6 +367,9 @@ export async function publishIRacingSDKEvents(
       });
     disposers.push(finishDelay);
 
+    const demandHz = () =>
+      Math.min(FAST_POLL_HZ, Math.max(25, channelBus?.maxActiveRateHz() ?? 25));
+
     (async () => {
       while (!shouldStop) {
         let lastSessionVersion = -1;
@@ -372,6 +377,27 @@ export async function publishIRacingSDKEvents(
         // Negative infinity makes the first tick fetch and publish immediately.
         let lastSessionPollTime = Number.NEGATIVE_INFINITY;
         let hadLifecycleEntry = false;
+        let nextFastPollAt: number | undefined;
+        let canRetryFastPoll = false;
+
+        // A Windows timer can wake almost a full frame late. Keep the next
+        // deadline on the original timeline, but drop whole missed periods
+        // instead of replaying a backlog of polls after a stall.
+        const delayAfterPoll = (startedAt: number, hz: number) => {
+          let deadline = startedAt + 1000 / hz;
+          if (!isTapeReplay && hz === FAST_POLL_HZ) {
+            if (
+              nextFastPollAt !== undefined &&
+              startedAt - nextFastPollAt < FAST_POLL_MS
+            ) {
+              deadline = nextFastPollAt + FAST_POLL_MS;
+            }
+            nextFastPollAt = deadline;
+          } else {
+            nextFastPollAt = undefined;
+          }
+          return delay(Math.max(1, deadline - performance.now()));
+        };
 
         try {
           while (!shouldStop) {
@@ -383,7 +409,18 @@ export async function publishIRacingSDKEvents(
               ? performance.now() - sdkWaitStartedAt
               : undefined;
             if (!hasNewData) {
-              const targetHz = sdk.sessionStatusOK ? 25 : 0;
+              let targetHz = sdk.sessionStatusOK ? 25 : 0;
+              // A timer can also wake just before the next SDK frame. Allow
+              // one fast retry while demand remains, never a busy paused loop.
+              if (
+                targetHz > 0 &&
+                canRetryFastPoll &&
+                performance.now() - pollStartedAt < FAST_POLL_MS &&
+                demandHz() === FAST_POLL_HZ
+              ) {
+                targetHz = FAST_POLL_HZ;
+              }
+              canRetryFastPoll = false;
               if (sdkWaitDuration !== undefined) {
                 perfMetrics.recordSdkWait(
                   sdkWaitDuration,
@@ -407,11 +444,7 @@ export async function publishIRacingSDKEvents(
                     perfMetrics.markEnd('tapeReplayRefresh');
                   }
                 }
-                const remainingDelay = Math.max(
-                  0,
-                  1000 / targetHz - (performance.now() - pollStartedAt)
-                );
-                await delay(remainingDelay);
+                await delayAfterPoll(pollStartedAt, targetHz);
                 continue;
               }
               break;
@@ -494,14 +527,8 @@ export async function publishIRacingSDKEvents(
             // Demand-driven poll rate: 25 Hz to save system resources, raised to
             // the sim's native 60 Hz only while a visible window is subscribed to
             // a 60 Hz channel (LapTrace's sample channel, the Input widget).
-            // Processors still tick at their own declared rates, so only the
-            // 60 Hz ones do more work. We sleep AFTER publishing so each frame is
-            // sent with minimal latency, and subtract the tick's own duration so
-            // the rate holds rather than drifting below target.
-            const targetHz = Math.min(
-              60,
-              Math.max(25, channelBus?.maxActiveRateHz() ?? 25)
-            );
+            const targetHz = demandHz();
+            canRetryFastPoll = !isTapeReplay && targetHz === FAST_POLL_HZ;
             if (sdkWaitDuration !== undefined) {
               perfMetrics.recordSdkWait(
                 sdkWaitDuration,
@@ -510,11 +537,7 @@ export async function publishIRacingSDKEvents(
                 targetHz
               );
             }
-            const remainingDelay = Math.max(
-              0,
-              1000 / targetHz - (performance.now() - pollStartedAt)
-            );
-            await delay(remainingDelay);
+            await delayAfterPoll(pollStartedAt, targetHz);
           }
         } catch (error) {
           logger.error(
