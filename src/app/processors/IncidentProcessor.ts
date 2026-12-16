@@ -8,9 +8,11 @@ import { IncidentDetector } from '../services/incidentDetector';
 import type { TelemetryProcessor } from './TelemetryProcessor';
 import logger from '../logger';
 
-/** Parse "5.12 km" -> 5120 (metres) */
-function parseTrackLengthM(str: string): number {
-  return parseFloat(str) * 1000;
+/** LMU supplies metres. Keep the iRacing kilometre default for unitless lengths. */
+function parseTrackLengthM(raw: string): number {
+  const [value, unit] = raw.trim().split(/\s+/);
+  const length = Number.parseFloat(value);
+  return unit === 'm' ? length : length * 1000;
 }
 
 const defaultThresholds: IncidentThresholds = {
@@ -113,6 +115,7 @@ export class IncidentProcessor implements TelemetryProcessor<Incident[]> {
       carIdxTrackSurface: frame.CarIdxTrackSurface?.value ?? [],
       carIdxSessionFlags: frame.CarIdxSessionFlags?.value ?? [],
       carIdxOnPitRoad: frame.CarIdxOnPitRoad?.value ?? [],
+      carIdxSpeedMs: frame.LmuCarIdxSpeed?.value,
     };
 
     // Detect session-phase change (e.g. Practice -> Qualify -> Race within the

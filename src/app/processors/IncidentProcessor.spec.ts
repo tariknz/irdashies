@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Session, Telemetry } from '@irdashies/types';
 import { IncidentProcessor } from './IncidentProcessor';
-import { IncidentType } from '../../types/raceControl';
+import { type Incident, IncidentType } from '../../types/raceControl';
 import { TrackLocation, SessionState } from '../../types/irSdk/enums';
 
 const raceSession = (overrides: Record<string, unknown> = {}): Session =>
@@ -74,6 +74,89 @@ describe('IncidentProcessor', () => {
     const processor = new IncidentProcessor();
     processor.onFrame(frame({ CarIdxOnPitRoad: { value: [true] } }));
     expect(processor.snapshot()).toEqual([]);
+  });
+
+  it.each(['3590.354736328125 m', '3.590354736328125 km'])(
+    'reports one driven pit entry at 80 km/h with a track length of %s',
+    (trackLength) => {
+      const processor = new IncidentProcessor();
+      processor.init(
+        raceSession({ WeekendInfo: { TrackLength: trackLength } })
+      );
+      const incidents: Incident[] = [];
+
+      // Simulated 60 Hz entry using Laguna Seca's length in LMU and iRacing units.
+      for (let i = 0; i < 180; i++) {
+        const elapsed = i / 60;
+        const onPitRoad = i >= 60;
+        processor.onFrame(
+          frame({
+            SessionTime: { value: [100 + elapsed] },
+            CarIdxLapDistPct: {
+              value: [0.5 + ((80 / 3.6) * elapsed) / 3590.354736328125],
+            },
+            CarIdxTrackSurface: {
+              value: [
+                onPitRoad
+                  ? TrackLocation.ApproachingPits
+                  : TrackLocation.OnTrack,
+              ],
+            },
+            CarIdxOnPitRoad: { value: [onPitRoad] },
+          })
+        );
+        incidents.push(...processor.snapshot());
+      }
+
+      expect(incidents.map((i) => i.type)).toEqual([IncidentType.PitEntry]);
+      expect(
+        incidents[0].debug?.carStateAtDetection.currentAvgSpeed
+      ).toBeCloseTo(80);
+    }
+  );
+
+  describe('LMU start line', () => {
+    // Reproduce a lap-zero position that stops advancing while the
+    // per-car telemetry block continues to publish speed in m/s.
+    const atStartLine = (approachKmh: number, finalSpeedMs: number) => {
+      const processor = new IncidentProcessor();
+      processor.init(raceSession({ WeekendInfo: { TrackLength: '3590 m' } }));
+      const incidents: Incident[] = [];
+      const approachMs = approachKmh / 3.6;
+      for (let i = 0; i < 120; i++) {
+        const elapsed = i / 20;
+        processor.onFrame(
+          frame({
+            SessionTime: { value: [100 + elapsed] },
+            CarIdxLap: { value: [0] },
+            CarIdxLapDistPct: {
+              value: [(Math.min(elapsed, 1.5) * approachMs) / 3590],
+            },
+            LmuCarIdxSpeed: {
+              value: [elapsed < 1.5 ? approachMs : finalSpeedMs],
+            },
+          })
+        );
+        incidents.push(...processor.snapshot());
+      }
+      return incidents.map((incident) => incident.debug?.trigger);
+    };
+
+    it.each([60, 180])(
+      'ignores a flat position while still driving at %i km/h',
+      (kmh) => {
+        expect(atStartLine(kmh, kmh / 3.6)).toEqual([]);
+      }
+    );
+
+    it('retains a genuine stop and an impact even on lap zero', () => {
+      expect(atStartLine(60, 0)).toEqual(['sustained-slow']);
+      expect(atStartLine(180, 0)).toEqual(['impact']);
+    });
+
+    it('uses lap distance when per-car speed is unavailable', () => {
+      expect(atStartLine(180, -1)).toEqual(['impact']);
+    });
   });
 
   it('emits a PitEntry incident once the car has been on pit road for pitEntryDurationSeconds', () => {

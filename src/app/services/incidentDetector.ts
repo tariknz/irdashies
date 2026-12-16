@@ -70,6 +70,8 @@ interface TelemetrySnapshot {
   carIdxTrackSurface: number[];
   carIdxSessionFlags: number[];
   carIdxOnPitRoad: boolean[];
+  /** Direct speed from LMU. Missing for iRacing and -1 for unavailable cars. */
+  carIdxSpeedMs?: readonly number[];
 }
 
 type IncidentListener = (incident: Incident) => void;
@@ -574,25 +576,34 @@ export class IncidentDetector {
         state.recentPositions.shift();
       }
 
-      const baseline = baselineSpeed(
-        state.recentPositions,
-        state.recentPositions.length - 1,
-        SPEED_BASELINE_S,
-        trackLengthM
-      );
+      // LMU can hold lap distance flat across the start line while the
+      // car accelerates. Prefer its independent speed when available.
+      const speedMs = snap.carIdxSpeedMs?.[carIdx];
+      const measuredKmh =
+        typeof speedMs === 'number' &&
+        speedMs >= 0 &&
+        speedMs * 3.6 <= MAX_PLAUSIBLE_SPEED_KMH
+          ? speedMs * 3.6
+          : null;
       // Zero travel is only a real 0 km/h once the position has been unchanged
       // long enough that it cannot be a stalled feed. A tow or reset derives a
       // speed no car can reach, and is discarded rather than believed.
-      let speedSample: number | null = null;
-      if (baseline) {
-        if (baseline.speed > 0) {
-          speedSample =
-            baseline.speed <= MAX_PLAUSIBLE_SPEED_KMH ? baseline.speed : null;
-        } else if (
-          snap.sessionTime - state.lastPositionChangeSessionTime >=
-          STATIONARY_SAMPLE_DELAY_S
+      let speedSample = measuredKmh;
+      if (speedSample === null) {
+        const baseline = baselineSpeed(
+          state.recentPositions,
+          state.recentPositions.length - 1,
+          SPEED_BASELINE_S,
+          trackLengthM
+        );
+        if (
+          baseline &&
+          baseline.speed <= MAX_PLAUSIBLE_SPEED_KMH &&
+          (baseline.speed > 0 ||
+            snap.sessionTime - state.lastPositionChangeSessionTime >=
+              STATIONARY_SAMPLE_DELAY_S)
         ) {
-          speedSample = 0;
+          speedSample = baseline.speed;
         }
       }
       const hasSpeedSample = speedSample !== null;
@@ -825,7 +836,12 @@ export class IncidentDetector {
       const impactQualifies =
         impact !== null &&
         impact.fromSpeed >= this.thresholds.impactMinSpeed &&
-        impact.rate >= this.thresholds.impactDecelKmhPerSec;
+        impact.rate >= this.thresholds.impactDecelKmhPerSec &&
+        // A frozen position can also look like an impact. The speed loss
+        // must still qualify using the car's measured exit speed.
+        (measuredKmh === null ||
+          (impact.fromSpeed - measuredKmh) / impact.spanSeconds >=
+            this.thresholds.impactDecelKmhPerSec);
 
       if (impactQualifies) {
         // Held for a moment before reporting. A car that actually hit something
