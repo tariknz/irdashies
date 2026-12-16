@@ -138,6 +138,8 @@ export interface CarIncidentState {
    * Duration is measured against these rather than counting frames.
    */
   slowSinceSessionTime: number | null;
+  /** A gradual stop is pending only once it has met the slow debounce. */
+  towCheck: 'braking' | 'pending' | null;
   offTrackSinceSessionTime: number | null;
   onPitRoadSinceSessionTime: number | null;
   /**
