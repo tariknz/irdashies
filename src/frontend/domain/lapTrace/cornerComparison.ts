@@ -176,13 +176,21 @@ export function compareCorner({
   );
   if (!driver) return null;
 
+  const referenceCrossing =
+    endPct === 1 && referenceLapTimeSec !== undefined
+      ? referenceLeadOut(referenceSamples, referenceLapTimeSec, trackLengthM)
+      : null;
+  if (referenceCrossing) {
+    // The first sample one lap later brackets the clock. Its speed belongs
+    // to the start of the lap, so hold the final recorded speed to the line.
+    referenceCrossing.speed =
+      referenceSamples.speed[referenceSamples.length - 1];
+  }
   const reference = cornerLapMetrics(
     referenceSamples,
     range.startM,
     range.endM,
-    endPct === 1 && referenceLapTimeSec !== undefined
-      ? referenceLeadOut(referenceSamples, referenceLapTimeSec, trackLengthM)
-      : null
+    referenceCrossing
   );
   if (!reference) return null;
 

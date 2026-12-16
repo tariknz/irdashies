@@ -49,6 +49,7 @@ const corner = (
   }) as LovelyTrackSection;
 
 let deliverSample: (sample: LapTraceSampleSnapshot) => void;
+let deliverReplay: (playing: boolean) => void;
 let unsubscribe: ReturnType<typeof vi.fn>;
 let subscribedChannels: string[];
 
@@ -228,6 +229,7 @@ describe('useLastCornerComparison', () => {
     frameTime = 0;
 
     let callback: ((payload: unknown) => void) | undefined;
+    let trackStateCallback: ((payload: unknown) => void) | undefined;
     subscribedChannels = [];
     unsubscribe = vi.fn(() => {
       callback = undefined;
@@ -236,12 +238,15 @@ describe('useLastCornerComparison', () => {
       (channel: string, cb: (payload: unknown) => void) => {
         subscribedChannels.push(channel);
         if (channel === 'lap-trace.sample') callback = cb;
+        if (channel === 'track-state.snapshot') trackStateCallback = cb;
         return unsubscribe;
       }
     );
     window.channelBridge = { subscribe } as unknown as ChannelBridge;
 
     deliverSample = (sample) => callback?.(sample);
+    deliverReplay = (isReplayPlaying) =>
+      trackStateCallback?.({ isReplayPlaying });
 
     useLapTraceStore.getState().reset();
     await useLapTraceStore
@@ -469,6 +474,49 @@ describe('useLastCornerComparison', () => {
     expect(result.current[0].cornerTimeSec).toBeCloseTo(10, 4);
   });
 
+  it.each([
+    ['pit road', { onPitRoad: true }],
+    ['off track', { isOnTrack: false }],
+    ['replay', {}],
+  ] as const)('suppresses a finish during %s', (mode, overrides) => {
+    mockSections.mockReturnValue([corner({ start_pct: 0.96, end_pct: 1 })]);
+    const { result } = renderHook(() => useLastCornerComparison(true));
+    drive(0.95, 0.9995, REFERENCE_SPEED_MS);
+    if (mode === 'replay') deliverReplay(true);
+    // Inspect the synchronous finish before the sample callback can clear it.
+    frameTime += (FRAME_PCT * TRACK_LENGTH_M) / REFERENCE_SPEED_MS;
+    act(() => recordOnly(sampleAt(0, REFERENCE_SPEED_MS, overrides)));
+    expect(result.current).toHaveLength(0);
+  });
+
+  it('does not carry finish progress into a reconnected session on the same track', async () => {
+    mockSections.mockReturnValue([corner({ start_pct: 0.96, end_pct: 1 })]);
+    const { result } = renderHook(() => useLastCornerComparison(true));
+    drive(0.95, 0.9995, REFERENCE_SPEED_MS);
+    await act(async () => {
+      useLapTraceStore.getState().reset();
+      await useLapTraceStore
+        .getState()
+        .initialize(undefined, TRACK_ID, '', CAR_PATH, TRACK_LENGTH_M);
+      seedReference();
+    });
+    // The new recorder reuses the old lap serial. Until the panel has seen
+    // the new lap, its old progress must not authorize a finish.
+    for (let i = -100; i <= 0; i++) {
+      frameTime += (FRAME_PCT * TRACK_LENGTH_M) / REFERENCE_SPEED_MS;
+      act(() => recordOnly(sampleAt(1 + i * FRAME_PCT, REFERENCE_SPEED_MS)));
+    }
+    expect(result.current).toHaveLength(0);
+  });
+
+  it('does not report a finish after a backwards replay seek across the line', () => {
+    mockSections.mockReturnValue([corner({ start_pct: 0.96, end_pct: 1 })]);
+    const { result } = renderHook(() => useLastCornerComparison(true));
+    drive(0.95, 0.9995, REFERENCE_SPEED_MS);
+    frame(0, REFERENCE_SPEED_MS, FRAME_PCT, { sessionTime: 0 });
+    expect(result.current).toHaveLength(0);
+  });
+
   it('skips the finish when a gap spans the line', () => {
     mockSections.mockReturnValue([corner({ start_pct: 0.96, end_pct: 1 })]);
     const { result } = renderHook(() => useLastCornerComparison(true));
@@ -560,6 +608,64 @@ describe('useLastCornerComparison', () => {
 
     deliverOnly(sampleAt(0.3, 18, { onPitRoad: true }));
     expect(result.current).toEqual([]);
+  });
+
+  it.each(['pit road', 'off track', 'replay'])(
+    'skips corners passed or entered during %s and reports the next full corner',
+    (mode) => {
+      mockSections.mockReturnValue([
+        corner({ start_pct: 0.02, end_pct: 0.048 }),
+        corner({
+          section_id: 'turn-2',
+          corner_number: 'T2',
+          start_pct: 0.049,
+          end_pct: 0.06,
+        }),
+        corner({
+          section_id: 'turn-3',
+          corner_number: 'T3',
+          start_pct: 0.07,
+          end_pct: 0.09,
+        }),
+      ]);
+      const { result } = renderHook(() => useLastCornerComparison(true));
+      if (mode === 'replay') deliverReplay(true);
+      for (let i = 0; i <= 100; i++) {
+        frame(i * FRAME_PCT, REFERENCE_SPEED_MS, FRAME_PCT, {
+          onPitRoad: mode === 'pit road',
+          isOnTrack: mode !== 'off track',
+        });
+      }
+      if (mode === 'replay') deliverReplay(false);
+      drive(0.0505, 0.065, REFERENCE_SPEED_MS);
+      expect(result.current).toHaveLength(0);
+      drive(0.0655, 0.095, REFERENCE_SPEED_MS);
+      expect(result.current.map((entry) => entry.sectionId)).toEqual([
+        'turn-3',
+      ]);
+    }
+  );
+
+  it('skips a corner entered before the pit exit sample is recorded', () => {
+    mockSections.mockReturnValue([corner({ start_pct: 0.05, end_pct: 0.07 })]);
+    const { result } = renderHook(() => useLastCornerComparison(true));
+    frame(0.0495, REFERENCE_SPEED_MS, FRAME_PCT, { onPitRoad: true });
+    frameTime += (2 * FRAME_PCT * TRACK_LENGTH_M) / REFERENCE_SPEED_MS;
+    const exit = sampleAt(0.0505, REFERENCE_SPEED_MS);
+    deliverOnly(exit);
+    recordOnly(exit);
+    drive(0.051, 0.075, REFERENCE_SPEED_MS);
+    expect(result.current).toHaveLength(0);
+  });
+
+  it('skips a finish-line corner interrupted by pit road', () => {
+    mockSections.mockReturnValue([corner({ start_pct: 0.96, end_pct: 1 })]);
+    const { result } = renderHook(() => useLastCornerComparison(true));
+    drive(0.95, 0.9695, REFERENCE_SPEED_MS);
+    frame(0.97, REFERENCE_SPEED_MS, FRAME_PCT, { onPitRoad: true });
+    drive(0.9705, 0.9995, REFERENCE_SPEED_MS);
+    frame(0, REFERENCE_SPEED_MS);
+    expect(result.current).toHaveLength(0);
   });
 
   it('skips a corner the driver was already inside when the lap began', () => {

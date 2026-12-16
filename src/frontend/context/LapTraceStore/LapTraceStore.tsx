@@ -118,6 +118,8 @@ const GHOST_CARRYOVER_M = MAX_METERS_BEHIND;
 const CARRY_OVER_CAPACITY = 1024;
 
 export interface ActiveLap extends RecorderLap {
+  /** Lap serials restart when a new recording session begins. */
+  readonly sessionGeneration: number;
   carryOver: SampleBuffer;
   /** Pedal application points, kept in step with `samples`. */
   events: PedalEventTracker;
@@ -307,9 +309,10 @@ export interface LapTraceState {
   reset: () => void;
 }
 
-function createActiveLap(): ActiveLap {
+function createActiveLap(sessionGeneration: number): ActiveLap {
   return {
     ...createRecorderLap(null),
+    sessionGeneration,
     // Only ever holds GHOST_CARRYOVER_M of track, so it starts far smaller
     // than a lap buffer and grows only if a lap ends at a crawl.
     carryOver: new SampleBuffer(CARRY_OVER_CAPACITY),
@@ -435,8 +438,8 @@ function saveOptimalRecord(
 }
 
 type LapFinishingListener = (
-  crossing: SamplePoint,
-  frame: LapRecorderFrame
+  crossing: Readonly<SamplePoint>,
+  frame: Readonly<LapRecorderFrame>
 ) => void;
 const lapFinishingListeners = new Set<LapFinishingListener>();
 
@@ -459,7 +462,14 @@ const recorderOptions: LapRecorderOptions<LapTraceRecord, ActiveLap> = {
       useLapTraceStore.getState().trackLengthM
     );
     optimal.finishLap(lap, crossing, frame.sessionTime);
-    for (const listener of lapFinishingListeners) listener(crossing, frame);
+    for (const listener of lapFinishingListeners) {
+      try {
+        listener(crossing, frame);
+      } catch (error) {
+        // A panel failure must not interrupt the recorder before it resets.
+        logger.error('[LapTrace] Lap finish listener failed', error);
+      }
+    }
   },
 };
 
@@ -689,7 +699,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       trackConfigName,
       carPath,
       trackLengthM,
-      activeLap: createActiveLap(),
+      activeLap: createActiveLap(generation),
       referenceLap: null,
       referenceError: null,
       bestLapTimeSec: Number.POSITIVE_INFINITY,

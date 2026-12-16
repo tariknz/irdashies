@@ -162,7 +162,7 @@ describe('compareCorner', () => {
     expect(result?.apexSpeedDeltaMs).toBe(0);
   });
 
-  it('interpolates both clocks and speeds when the first sample is past the line', () => {
+  it('interpolates both clocks and the live speed at the line', () => {
     const lap = new SampleBuffer();
     // The first row is 2 m past the line and the last is 2 m short.
     for (let d = 2; d < TRACK_LENGTH_M; d += 4) {
@@ -190,11 +190,40 @@ describe('compareCorner', () => {
     const result = compareCorner({ ...params, driverCrossing });
     expect(result?.driverTimeSec).toBeCloseTo(10, 4);
     expect(result?.driverMinSpeedMs).toBe(20);
+    expect(result?.referenceMinSpeedMs).toBe(22);
     expect(result?.timeDeltaSec).toBe(0);
-    expect(result?.apexSpeedDeltaMs).toBe(0);
+    expect(result?.apexSpeedDeltaMs).toBe(-2);
     expect(
       compareCorner({ ...params, driverCrossing, referenceLapTimeSec: 249 })
     ).toBeNull();
+  });
+
+  it('does not count a slow start as the reference apex at the finish', () => {
+    const lap = new SampleBuffer();
+    for (let d = 0.5; d < 1000; d++) {
+      const speed = d === 0.5 ? 40 : d === 975.5 ? 58 : 62;
+      lap.push(d, (d - 0.5) / 60, 1, 0, speed, 4, 0);
+    }
+    const result = compareCorner({
+      startPct: 0.959,
+      endPct: 1,
+      trackLengthM: 1000,
+      driverSamples: lap,
+      referenceSamples: lap,
+      referenceLapTimeSec: 1000 / 60,
+      driverCrossing: {
+        distanceM: 1000.5,
+        timeSec: 1000 / 60,
+        speed: 62,
+        throttle: 1,
+        brake: 0,
+        gear: 4,
+        absActive: 0,
+      },
+    });
+    expect(result?.referenceMinSpeedMs).toBe(58);
+    expect(result?.apexSpeedDeltaMs).toBe(0);
+    expect(result?.timeDeltaSec).toBe(0);
   });
 
   it('is symmetric across sample spacing: the delta is what the panel shows', () => {
