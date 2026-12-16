@@ -216,6 +216,38 @@ const toStoredWidget = (value: unknown): DashboardWidget | undefined => {
   return repaired;
 };
 
+type StoredGeneralSettings = NonNullable<DashboardLayout['generalSettings']> & {
+  settingsTheme?: unknown;
+};
+
+const COLOR_PALETTES: readonly unknown[] = [
+  'default',
+  'black',
+  'zinc',
+  'stone',
+];
+const COMPACT_MODES: readonly unknown[] = ['off', 'compact', 'ultra'];
+
+const sanitizeGeneralSettings = (
+  settings: StoredGeneralSettings
+): StoredGeneralSettings => {
+  delete settings.settingsTheme;
+  const colorPalette: unknown = settings.colorPalette;
+  if (colorPalette !== undefined && !COLOR_PALETTES.includes(colorPalette)) {
+    settings.colorPalette = 'default';
+  }
+  const compactMode: unknown = settings.compactMode;
+  if (compactMode === true) {
+    settings.compactMode = 'compact';
+  } else if (
+    compactMode !== undefined &&
+    !COMPACT_MODES.includes(compactMode)
+  ) {
+    settings.compactMode = 'off';
+  }
+  return settings;
+};
+
 /**
  * A stored dashboard with what it predates filled in: widgets added since,
  * general settings and config values from the defaults, and the config
@@ -239,23 +271,10 @@ export const withDashboardDefaults = (
       !storedWidgets.find((widget) => widget.id === defaultWidget.id)
   );
 
-  const savedColorPalette: unknown = dashboard.generalSettings?.colorPalette;
-  const generalSettings: DashboardLayout['generalSettings'] & {
-    settingsTheme?: unknown;
-  } = {
+  const generalSettings = sanitizeGeneralSettings({
     ...defaultDashboard.generalSettings,
     ...dashboard.generalSettings,
-  };
-  delete generalSettings.settingsTheme;
-  if (
-    savedColorPalette !== undefined &&
-    savedColorPalette !== 'default' &&
-    savedColorPalette !== 'black' &&
-    savedColorPalette !== 'zinc' &&
-    savedColorPalette !== 'stone'
-  ) {
-    generalSettings.colorPalette = 'default';
-  }
+  });
 
   return {
     ...dashboard,
@@ -390,23 +409,10 @@ export const saveDashboard = (
   const dashboards = listDashboards();
   const existingDashboard = dashboards[id];
 
-  const mergedGeneralSettings: DashboardLayout['generalSettings'] & {
-    settingsTheme?: unknown;
-  } = {
+  const mergedGeneralSettings = sanitizeGeneralSettings({
     ...existingDashboard?.generalSettings,
     ...value.generalSettings,
-  };
-  delete mergedGeneralSettings.settingsTheme;
-  const savedColorPalette: unknown = mergedGeneralSettings.colorPalette;
-  if (
-    savedColorPalette !== undefined &&
-    savedColorPalette !== 'default' &&
-    savedColorPalette !== 'black' &&
-    savedColorPalette !== 'zinc' &&
-    savedColorPalette !== 'stone'
-  ) {
-    mergedGeneralSettings.colorPalette = 'default';
-  }
+  });
   const mergedDashboard: DashboardLayout = {
     ...existingDashboard,
     ...value,
