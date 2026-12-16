@@ -52,7 +52,11 @@ export class ReplayContextRuntime {
     private readonly knownUserIds: KnownUserIdRecorder,
     private readonly options: ReplayContextRuntimeOptions
   ) {
-    this.processor = new ReplayContextProcessor(archive, knownUserIds);
+    this.processor = new ReplayContextProcessor(
+      archive,
+      knownUserIds,
+      options.isLiveSource
+    );
     this.disconnects = [
       this.processor.onChange((snapshot) => this.onChanged(snapshot)),
       lifecycle.onEnter((event) =>

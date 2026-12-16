@@ -72,20 +72,8 @@ export class LapHistoryRuntime {
         this.tapeReplay = event.replay;
         this.processor.onLifecycle({ type: 'enter', replay: event.replay });
       }),
-      lifecycle.onSessionNumChange((change) => {
-        const action = this.tapeReplay
-          ? 'advance'
-          : this.event.onPhaseChange(change);
-        if (action === 'seek') return;
-        if (action === 'resume') {
-          this.processor.resumeAfterSeek();
-          return;
-        }
-        if (action === 'restart') this.restartTemporaryEvent();
-        else {
-          this.sealCurrentSession();
-          this.processor.onLifecycle({ type: 'sessionNumChange' });
-        }
+      lifecycle.onSessionNumChange(() => {
+        if (!this.event.temporary || this.tapeReplay) this.advancePhase();
       }),
       lifecycle.onDisconnect(() => this.onDisconnect()),
       bus.onSubscriberCountChanged((channel, count) => {
@@ -115,6 +103,11 @@ export class LapHistoryRuntime {
     this.sessionIdChangeListeners.forEach((cb) => cb(sessionId));
   }
 
+  private advancePhase(): void {
+    this.sealCurrentSession();
+    this.processor.onLifecycle({ type: 'sessionNumChange' });
+  }
+
   private restartTemporaryEvent(): void {
     this.temporarySessions.clear();
     this.processor.onLifecycle({ type: 'sessionNumChange' });
@@ -122,9 +115,12 @@ export class LapHistoryRuntime {
   }
 
   onFrame(frame: Telemetry): void {
-    if (this.event.seeking) {
-      if (!this.event.confirmRestart(frame)) return;
-      this.restartTemporaryEvent();
+    if (this.event.temporary && !this.tapeReplay) {
+      const action = this.event.onFrame(frame);
+      if (action === 'seek') return;
+      if (action === 'resume') this.processor.resumeAfterSeek();
+      else if (action === 'restart') this.restartTemporaryEvent();
+      else if (action === 'advance') this.advancePhase();
     }
     if (!this.enabled || (this.replayPaused && !this.tapeReplay)) return;
     this.metrics.markStart('lapHistoryProcessing');

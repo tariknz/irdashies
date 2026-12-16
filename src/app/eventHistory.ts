@@ -1,5 +1,4 @@
 import type { LapHistorySnapshot, Session, Telemetry } from '@irdashies/types';
-import type { SessionNumChange } from './sessionLifecycle';
 
 export const MAX_HISTORY_SESSIONS = 16;
 export const MAX_INCIDENTS_PER_SESSION = 2_000;
@@ -17,7 +16,9 @@ export const isTemporaryEvent = (id: string): boolean => id.startsWith('live:');
  */
 export class HistoryEvent {
   private generation = 0;
-  private seekFrom: number | null = null;
+  private phase: number | null = null;
+  private seeking = false;
+  private practiceClock: number | null = null;
   private weekend = '';
   private currentId = '';
 
@@ -28,7 +29,11 @@ export class HistoryEvent {
   reset(): void {
     this.currentId = '';
     this.weekend = '';
-    this.seekFrom = null;
+    this.resetPhase();
+  }
+
+  get temporary(): boolean {
+    return this.weekend !== '';
   }
 
   resolve(session: Session): string {
@@ -37,7 +42,7 @@ export class HistoryEvent {
     if (isArchivableSubSessionId(raw) || !raw || info?.SimMode === 'replay') {
       this.weekend = '';
       this.currentId = raw;
-      this.seekFrom = null;
+      this.resetPhase();
     } else {
       const weekend = `${info?.SessionID}|${info?.TrackID ?? info?.TrackName}`;
       if (this.weekend !== weekend) {
@@ -49,41 +54,65 @@ export class HistoryEvent {
   }
 
   /**
-   * A backwards jump while watching could be a seek or another event.
-   * Keep the live phase intact while the cursor visits earlier phases.
+   * The SDK lifecycle can still have the last weekend's phase when both
+   * report ID zero. Only compare frames observed under this identity.
    */
-  onPhaseChange(
-    change: SessionNumChange
-  ): 'advance' | 'seek' | 'resume' | 'restart' {
-    if (!isTemporaryEvent(this.id)) return 'advance';
-    const livePhase = this.seekFrom ?? change.previous;
-    if (change.current >= 0 && change.current < livePhase) {
-      if (change.isReplayPlaying) {
-        this.seekFrom = livePhase;
+  onFrame(
+    frame: Telemetry
+  ): 'record' | 'advance' | 'seek' | 'resume' | 'restart' {
+    const current = frame.SessionNum?.value?.[0];
+    if (current == null || current < 0) return 'seek';
+    if (this.phase === null) {
+      this.phase = current;
+      return 'record';
+    }
+    if (current < this.phase) {
+      const playing = frame.IsReplayPlaying?.value?.[0];
+      const time = frame.SessionTime?.value?.[0];
+      const practice =
+        current === 0 && time != null && Number.isFinite(time) && time >= 0;
+      if (playing) {
+        // A new practice can start while spectating. Allow a first sample
+        // just after zero and track the clock until playback stops.
+        this.practiceClock =
+          practice &&
+          (time < 1 ||
+            (this.practiceClock !== null && time >= this.practiceClock))
+            ? time
+            : null;
+        this.seeking = true;
         return 'seek';
       }
+      if (this.seeking) {
+        // A stop at the same timestamp can be a pause. Only an advancing
+        // clock observed from practice start is evidence of a new event.
+        const restarted =
+          playing === false &&
+          practice &&
+          this.practiceClock !== null &&
+          time > this.practiceClock;
+        this.practiceClock = null;
+        if (!restarted) return 'seek';
+      }
       this.restart();
+      this.phase = current;
       return 'restart';
     }
-    const resumed = change.current === this.seekFrom;
-    this.seekFrom = null;
+    if (this.phase === current && !this.seeking) return 'record';
+    const resumed = current === this.phase;
+    this.resetPhase();
+    this.phase = current;
     return resumed ? 'resume' : 'advance';
   }
 
-  get seeking(): boolean {
-    return this.seekFrom !== null;
-  }
-
-  /** Going live below the old phase confirms a restart without another SessionNum change. */
-  confirmRestart(frame: Telemetry): boolean {
-    if (this.seekFrom === null || frame.IsReplayPlaying?.value?.[0] !== false)
-      return false;
-    this.restart();
-    return true;
+  private resetPhase(): void {
+    this.phase = null;
+    this.seeking = false;
+    this.practiceClock = null;
   }
 
   private restart(): void {
-    this.seekFrom = null;
+    this.resetPhase();
     this.currentId = `live:${++this.generation}`;
   }
 }

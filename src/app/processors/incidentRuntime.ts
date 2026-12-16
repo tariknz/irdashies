@@ -52,14 +52,10 @@ export class IncidentRuntime {
         this.event.reset();
         this.processor.onLifecycle({ type: 'enter', replay: event.replay });
       }),
-      lifecycle.onSessionNumChange((change) => {
-        const action = this.tapeReplay
-          ? 'advance'
-          : this.event.onPhaseChange(change);
-        if (action === 'seek') return;
-        if (action === 'resume') this.processor.resumeAfterSeek();
-        else if (action === 'restart') this.restartTemporaryEvent();
-        else this.processor.onLifecycle({ type: 'sessionNumChange' });
+      lifecycle.onSessionNumChange(() => {
+        if (!this.event.temporary || this.tapeReplay) {
+          this.processor.onLifecycle({ type: 'sessionNumChange' });
+        }
       }),
       lifecycle.onDisconnect(() => this.onDisconnect()),
     ];
@@ -86,9 +82,13 @@ export class IncidentRuntime {
   }
 
   onFrame(frame: Telemetry): void {
-    if (this.event.seeking) {
-      if (!this.event.confirmRestart(frame)) return;
-      this.restartTemporaryEvent();
+    if (this.event.temporary && !this.tapeReplay) {
+      const action = this.event.onFrame(frame);
+      if (action === 'seek') return;
+      if (action === 'resume') this.processor.resumeAfterSeek();
+      else if (action === 'restart') this.restartTemporaryEvent();
+      else if (action === 'advance')
+        this.processor.onLifecycle({ type: 'sessionNumChange' });
     }
     if (!this.enabled || this.replayPaused) return;
     this.metrics.markStart('incidentProcessing');

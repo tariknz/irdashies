@@ -41,7 +41,7 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
 
   private sessionNum: number | null = null;
   private version = 0;
-  private lastSessionTime = 0;
+  private maxSessionTimeSeen = 0;
   private resumeTime: number | null = null;
   private readonly latest: LapHistorySnapshot;
 
@@ -81,7 +81,7 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
       if (sessionTime < this.resumeTime) return;
       this.resumeTime = null;
     }
-    this.lastSessionTime = sessionTime;
+    this.maxSessionTimeSeen = Math.max(this.maxSessionTimeSeen, sessionTime);
     const classPositions = frame.CarIdxClassPosition?.value;
     const onPitRoad = frame.CarIdxOnPitRoad?.value;
     const trackSurface = frame.CarIdxTrackSurface?.value;
@@ -152,7 +152,7 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
 
   /** Re-publish the intact live race and re-seed once playback catches up. */
   resumeAfterSeek(): void {
-    this.resumeTime = this.lastSessionTime;
+    this.resumeTime = this.maxSessionTimeSeen;
     this.rebaseline();
     this.publish();
   }
@@ -199,7 +199,7 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
 
   private reset(sessionNum: number | null): void {
     this.sessionNum = sessionNum;
-    this.lastSessionTime = 0;
+    this.maxSessionTimeSeen = 0;
     this.resumeTime = null;
     this.count.fill(0);
     this.start.fill(0);

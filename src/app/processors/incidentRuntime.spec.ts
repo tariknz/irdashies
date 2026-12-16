@@ -79,6 +79,7 @@ describe('IncidentRuntime', () => {
     tick(0, 200, false, true);
     tick(0, 201, true, true);
     tick(0, 202, true, true);
+    tick(0, 202, true, false);
     tick(2, 103, true);
     expect(runtime.getCurrentSessionId()).toBe(id);
     expect(runtime.getTemporaryIncidents()).toEqual(race);
@@ -94,6 +95,38 @@ describe('IncidentRuntime', () => {
     expect(runtime.getTemporaryIncidents()).toEqual([]);
     tick(0, 2, true);
     tick(0, 3, true);
+    expect(runtime.getTemporaryIncidents().map((i) => i.sessionNum)).toEqual([
+      0,
+    ]);
+  });
+
+  it('records incidents from the first spectated phase of a different weekend', () => {
+    const lifecycle = createSessionLifecycle();
+    const runtime = new IncidentRuntime(
+      new ChannelBus(),
+      lifecycle,
+      newMetrics(),
+      { save: vi.fn() }
+    );
+    const session = raceSession();
+    session.WeekendInfo.SubSessionID = 0;
+    runtime.onSession(session);
+    const tick = (num: number, time: number, pit: boolean) => {
+      const sample = frame({
+        SessionNum: { value: [num] },
+        SessionTime: { value: [time] },
+        IsReplayPlaying: { value: [true] },
+        CarIdxOnPitRoad: { value: [pit] },
+      });
+      lifecycle._onTelemetry(sample);
+      runtime.onFrame(sample);
+    };
+    tick(2, 100, false);
+    session.WeekendInfo.SessionID = 42;
+    runtime.onSession(session);
+    tick(0, 0, false);
+    tick(0, 1, true);
+    tick(0, 2, true);
     expect(runtime.getTemporaryIncidents().map((i) => i.sessionNum)).toEqual([
       0,
     ]);

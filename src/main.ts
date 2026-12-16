@@ -241,7 +241,6 @@ const lapHistoryPersistence: LapHistoryPersistence = {
 /** Session numbers this PC archived for an event: incidents or lap history. */
 const replayArchiveIndex: ArchiveIndex = {
   has: async (subSessionId) => {
-    if (!isLiveHistorySource()) return [];
     const [incidentSessions, lapSessions] = await Promise.all([
       listArchivedIncidentSessions(subSessionId),
       listArchivedLapHistorySessions(subSessionId),

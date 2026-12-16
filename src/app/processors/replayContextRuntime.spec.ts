@@ -61,15 +61,16 @@ const setup = ({
   const publish = vi.spyOn(bus, 'publish');
   const lifecycle = createSessionLifecycle();
   const metrics = newMetrics();
+  const source = vi.fn(() => isLiveSource);
   const runtime = new ReplayContextRuntime(
     bus,
     lifecycle,
     metrics,
     archive,
     knownIds,
-    { isLiveSource: () => isLiveSource }
+    { isLiveSource: source }
   );
-  return { bus, publish, lifecycle, metrics, runtime, knownIds };
+  return { bus, publish, lifecycle, metrics, runtime, knownIds, source };
 };
 
 describe('ReplayContextRuntime', () => {
@@ -128,6 +129,31 @@ describe('ReplayContextRuntime', () => {
     runtime.onSession(session('replay', 81269102, 4242));
 
     expect(knownIds.remember).not.toHaveBeenCalled();
+  });
+
+  it('leaves provenance unknown when the source excludes archive lookups', async () => {
+    const archive = archiveOf([2]);
+    const { runtime, source } = setup({ archive, isLiveSource: false });
+    runtime.onSession(session('replay'));
+    await settle();
+    expect(runtime.snapshot()).toMatchObject({
+      mode: 'replayFile',
+      provenance: 'none',
+      archivedSessionNums: [],
+    });
+    expect(archive.has).not.toHaveBeenCalled();
+    expect(runtime.canReadArchive()).toBe(false);
+
+    source.mockReturnValue(true);
+    runtime.onSession(session('replay'));
+    await settle();
+    expect(archive.has).toHaveBeenCalledTimes(1);
+    expect(runtime.snapshot().provenance).toBe('archived');
+
+    source.mockReturnValue(false);
+    runtime.onSession(session('replay'));
+    expect(runtime.snapshot().provenance).toBe('none');
+    expect(runtime.snapshot().archivedSessionNums).toEqual([]);
   });
 
   it('does not remember users from demo data or tape playback', () => {

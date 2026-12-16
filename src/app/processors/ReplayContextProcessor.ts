@@ -84,6 +84,7 @@ export class ReplayContextProcessor implements TelemetryProcessor<
   private subSessionId = '';
   private userId: number | null = null;
   private archived: number[] = [];
+  private archiveAllowed = true;
   private lookupPending = false;
   /** Bumped per identity change so a late lookup cannot land on a new replay. */
   private lookupToken = 0;
@@ -94,15 +95,22 @@ export class ReplayContextProcessor implements TelemetryProcessor<
 
   constructor(
     private readonly archive: ArchiveIndex,
-    private readonly knownUserIds: KnownUserIds
+    private readonly knownUserIds: KnownUserIds,
+    private readonly isLiveSource: () => boolean = () => true
   ) {}
 
   init(session: Session): void {
+    const archiveAllowed = this.isLiveSource();
     const simMode = session?.WeekendInfo?.SimMode;
     const subSessionId = session?.WeekendInfo?.SubSessionID?.toString() ?? '';
     this.userId = toUserId(session?.DriverInfo?.DriverUserID);
 
-    if (simMode !== this.simMode || subSessionId !== this.subSessionId) {
+    if (
+      simMode !== this.simMode ||
+      subSessionId !== this.subSessionId ||
+      archiveAllowed !== this.archiveAllowed
+    ) {
+      this.archiveAllowed = archiveAllowed;
       this.simMode = simMode;
       this.subSessionId = subSessionId;
       this.startLookup();
@@ -154,7 +162,7 @@ export class ReplayContextProcessor implements TelemetryProcessor<
     this.lookupToken += 1;
     this.archived = [];
     this.lookupPending = false;
-    if (this.mode() !== 'replayFile') return;
+    if (!this.archiveAllowed || this.mode() !== 'replayFile') return;
     if (!isArchivableSubSessionId(this.subSessionId)) return;
 
     const token = this.lookupToken;
@@ -177,7 +185,7 @@ export class ReplayContextProcessor implements TelemetryProcessor<
 
   private provenance(mode: ReplayMode): ReplayProvenance {
     if (mode !== 'replayFile') return 'none';
-    if (this.lookupPending) return 'none';
+    if (!this.archiveAllowed || this.lookupPending) return 'none';
     if (this.archived.length > 0) return 'archived';
     return this.userId !== null && this.knownUserIds.has(this.userId)
       ? 'localNotArchived'
