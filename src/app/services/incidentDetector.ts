@@ -492,6 +492,7 @@ export class IncidentDetector {
       // car is on pit road, so without the latch a car parked in its box emits
       // a fresh entry every time the cooldown lapses.
       if (onPitRoad) {
+        state.onPitRoadSinceSessionTime ??= snap.sessionTime;
         // A zero peak at startup means we haven't measured any movement.
         // Give a delayed first update the full interval. If the pit flag
         // precedes the stall surface, landing in the box without further
@@ -502,8 +503,13 @@ export class IncidentDetector {
           state.prevSessionTime - state.lastPositionChangeSessionTime >=
             STATIONARY_SAMPLE_DELAY_S;
         if (lapDistPct !== state.prevLapDistPct) {
+          // Only the first change on pit road is ambiguous. Further travel
+          // can confirm a driven entry even if that update was delayed too.
           state.unconfirmedPitJump =
-            jumpedAfterPause && state.recentPeakSpeed === 0;
+            jumpedAfterPause &&
+            state.recentPeakSpeed === 0 &&
+            state.lastPositionChangeSessionTime <
+              state.onPitRoadSinceSessionTime;
         }
         const relocated =
           (jumpedAfterPause && state.recentPeakSpeed > 0) ||
@@ -515,11 +521,11 @@ export class IncidentDetector {
         ) {
           state.pitEntryReported = true;
         }
-        state.onPitRoadSinceSessionTime ??= snap.sessionTime;
         const onPitRoadFor = snap.sessionTime - state.onPitRoadSinceSessionTime;
         if (
           onPitRoadFor >= this.thresholds.pitEntryDurationSeconds &&
           !state.pitEntryReported &&
+          !state.unconfirmedPitJump &&
           !this.isCoolingDown(state, IncidentType.PitEntry, cooldownTime)
         ) {
           state.pitEntryReported = true;

@@ -1061,15 +1061,52 @@ describe('tows to the pit stall', () => {
     expect(incidents).toEqual([]);
   });
 
-  it('confirms an unknown approach when the box appears without any further travel', () => {
+  const pitJumpWithoutApproachSpeed = () => {
     const { incidents, tick } = setup();
     for (let i = 0; i <= 20; i++) {
       tick(100 + i / 10, 0.62, TrackLocation.OnTrack);
     }
-    // A 33 m jump in 100 ms, with the pit flag arriving before the box.
-    tick(102.1, 0.66, TrackLocation.ApproachingPits);
+    // A 33 m jump in 100 ms, then no movement past the 0.6 s debounce.
+    for (const time of [102.1, 102.3, 102.5, 102.7, 102.9]) {
+      tick(time, 0.66, TrackLocation.ApproachingPits);
+    }
+    return { incidents, tick };
+  };
+
+  it('waits for a late stall confirmation without starting a pit cooldown', () => {
+    const { incidents, tick } = pitJumpWithoutApproachSpeed();
     tick(103, 0.66, TrackLocation.InPitStall);
     expect(incidents).toEqual([]);
+
+    // A genuine entry within the five-second cooldown must still fire.
+    tick(103.2, 0.662, TrackLocation.OnTrack);
+    tick(103.4, 0.664, TrackLocation.ApproachingPits);
+    tick(104.1, 0.67, TrackLocation.ApproachingPits);
+    expect(incidents.map((i) => i.type)).toEqual([IncidentType.PitEntry]);
+  });
+
+  it('reports a driven entry once movement resumes after debounce', () => {
+    const { incidents, tick } = pitJumpWithoutApproachSpeed();
+    expect(incidents).toEqual([]);
+    tick(103, 0.662, TrackLocation.ApproachingPits);
+    tick(103.2, 0.664, TrackLocation.InPitStall);
+    expect(incidents.map((i) => i.type)).toEqual([IncidentType.PitEntry]);
+    expect(incidents[0].sessionTime).toBe(103);
+  });
+
+  it('accepts continued travel even when the next position is delayed too', () => {
+    const { incidents, tick } = setup(5000);
+    // 80 km/h with 5 Hz ticks but only one position update every 1.2 s.
+    for (let i = 0; i <= 15; i++) {
+      const elapsed = (i - (i % 6)) / 5;
+      tick(
+        100 + i / 5,
+        0.5 + ((80 / 3.6) * elapsed) / 5000,
+        i < 6 ? TrackLocation.OnTrack : TrackLocation.ApproachingPits
+      );
+    }
+    expect(incidents.map((i) => i.type)).toEqual([IncidentType.PitEntry]);
+    expect(incidents[0].sessionTime).toBe(102.4);
   });
 
   it('does not count time spent stopped after a measured slow approach as travel time', () => {
