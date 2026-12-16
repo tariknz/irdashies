@@ -35,6 +35,7 @@ export interface FuelBasis {
   sessionLaps?: number | string;
   sessionType?: string;
   isRace: boolean;
+  raceStartTimeRemaining?: number;
   hasValidRaceEstimate: boolean;
   calculatedTotalRaceLaps: number;
   estimatedLapsRemaining: number;
