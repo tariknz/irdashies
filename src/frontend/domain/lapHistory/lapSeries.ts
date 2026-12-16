@@ -131,18 +131,25 @@ export const lastLineGap = (
   return gap < lapTime / 2 ? gap : null;
 };
 
+interface RankedCrossing {
+  carIdx: number;
+  sessionTime: number;
+  nextClassPosition: number;
+}
+
 /**
- * Position at the end of each lap for a whole field, derived from the order
- * cars crossed the line rather than from `classPosition`.
+ * Position at the end of each lap for a whole field, derived from crossing times.
  *
- * `CarIdxClassPosition` cannot be trusted: iRacing leaves it at 0 for most
+ * `CarIdxClassPosition` alone is unreliable: iRacing leaves it at 0 for most
  * crossings — 81% of them in a measured 20-lap race, and every crossing after
  * lap 6 — which truncated the chart at the last lap it happened to populate.
  * `lap` and `sessionTime` are always recorded, so rank on those instead.
  *
- * Ranking by crossing time is exact, lapped cars included: if another car
+ * Lapped cars follow the same rule as everyone else: if another car
  * completed the same lap earlier it is ahead, whether it is on this lap or
  * several ahead. Cars that never completed a lap simply have no point for it.
+ * Same-tick crossings use car index until the next lap provides a consistent
+ * order for the entire tie.
  *
  * Pass one class's crossings to get class position; pass the field to get
  * overall position.
@@ -150,30 +157,63 @@ export const lastLineGap = (
 export const positionsByLap = (
   crossingsByCar: ReadonlyMap<number, readonly LapCrossing[]>
 ): Map<number, LapPoint[]> => {
-  // lap -> [carIdx, earliest sessionTime on that lap]
-  const byLap = new Map<number, { carIdx: number; sessionTime: number }[]>();
+  const byLap = new Map<number, RankedCrossing[]>();
 
   for (const [carIdx, crossings] of crossingsByCar) {
-    const earliest = new Map<number, number>();
+    const earliest = new Map<number, LapCrossing>();
     for (const crossing of crossings) {
       if (!(crossing.sessionTime > 0)) continue;
       const seen = earliest.get(crossing.lap);
       // A lap can be recorded twice (a tow or reset re-baselines the car).
       // The first crossing is the one that decides track order.
-      if (seen === undefined || crossing.sessionTime < seen) {
-        earliest.set(crossing.lap, crossing.sessionTime);
+      if (seen === undefined || crossing.sessionTime < seen.sessionTime) {
+        earliest.set(crossing.lap, crossing);
       }
     }
-    for (const [lap, sessionTime] of earliest) {
+    for (const [lap, { sessionTime }] of earliest) {
+      // Scoring can still show the previous lap at the line. The next
+      // crossing often carries the settled position for this lap.
+      const next = earliest.get(lap + 1);
+      const entry = {
+        carIdx,
+        sessionTime,
+        nextClassPosition:
+          next && next.sessionTime > sessionTime ? next.classPosition : 0,
+      };
       const entries = byLap.get(lap);
-      if (entries) entries.push({ carIdx, sessionTime });
-      else byLap.set(lap, [{ carIdx, sessionTime }]);
+      if (entries) entries.push(entry);
+      else byLap.set(lap, [entry]);
     }
   }
 
   const points = new Map<number, LapPoint[]>();
   for (const [lap, entries] of byLap) {
-    entries.sort((a, b) => a.sessionTime - b.sessionTime);
+    entries.sort(
+      (a, b) => a.sessionTime - b.sessionTime || a.carIdx - b.carIdx
+    );
+    let start = 0;
+    while (start < entries.length) {
+      let end = start + 1;
+      while (
+        end < entries.length &&
+        entries[end].sessionTime === entries[start].sessionTime
+      ) {
+        end++;
+      }
+      if (end - start > 1) {
+        // Only accept a complete permutation of the tied places. Mixing
+        // partial position hints with car index pairwise can create cycles.
+        const tied = entries
+          .slice(start, end)
+          .sort((a, b) => a.nextClassPosition - b.nextClassPosition);
+        if (
+          tied.every((entry, i) => entry.nextClassPosition === start + i + 1)
+        ) {
+          entries.splice(start, tied.length, ...tied);
+        }
+      }
+      start = end;
+    }
     entries.forEach((entry, index) => {
       const existing = points.get(entry.carIdx);
       const point = { lap, value: index + 1 };
