@@ -1,4 +1,11 @@
 import type { LapHistorySnapshot, Session, Telemetry } from '@irdashies/types';
+import {
+  HistoryEvent,
+  copySnapshot,
+  isArchivableSubSessionId,
+  isTemporaryEvent,
+  MAX_HISTORY_SESSIONS,
+} from '../eventHistory';
 import type { ChannelBus } from '../bridge/channelBus';
 import type { SessionLifecycle } from '../sessionLifecycle';
 import { LapHistoryProcessor } from './LapHistoryProcessor';
@@ -33,8 +40,12 @@ export class LapHistoryRuntime {
   private readonly processor: LapHistoryProcessor;
   private enabled = true;
   private replayPaused = false;
+  // Replay context switches before onSession. The outgoing buffers still
+  // belong to the previous mode until we have had a chance to seal them.
+  private sessionWasReplay = false;
   private tapeReplay = false;
-  private currentSessionId = '';
+  private readonly event = new HistoryEvent();
+  private readonly temporarySessions = new Map<number, LapHistorySnapshot>();
   private lastPublishedVersion = -1;
   private subscribers = 0;
   /** Bumped per session change so a late disk read cannot land on a new race. */
@@ -57,13 +68,24 @@ export class LapHistoryRuntime {
     this.processor = new LapHistoryProcessor();
     this.disconnects = [
       lifecycle.onEnter((event) => {
+        this.resetEvent();
         this.tapeReplay = event.replay;
         this.processor.onLifecycle({ type: 'enter', replay: event.replay });
-        this.load(this.currentSessionId);
       }),
-      lifecycle.onSessionNumChange(() => {
-        this.sealCurrentSession();
-        this.processor.onLifecycle({ type: 'sessionNumChange' });
+      lifecycle.onSessionNumChange((change) => {
+        const action = this.tapeReplay
+          ? 'advance'
+          : this.event.onPhaseChange(change);
+        if (action === 'seek') return;
+        if (action === 'resume') {
+          this.processor.resumeAfterSeek();
+          return;
+        }
+        if (action === 'restart') this.restartTemporaryEvent();
+        else {
+          this.sealCurrentSession();
+          this.processor.onLifecycle({ type: 'sessionNumChange' });
+        }
       }),
       lifecycle.onDisconnect(() => this.onDisconnect()),
       bus.onSubscriberCountChanged((channel, count) => {
@@ -76,18 +98,34 @@ export class LapHistoryRuntime {
   }
 
   onSession(session: Session): void {
+    const previous = this.event.id;
+    const sessionId = this.event.resolve(session);
+    if (sessionId === previous && this.sessionWasReplay === this.replayPaused)
+      return;
+    // A new event can start at the same SessionNum without a disconnect.
+    if (isArchivableSubSessionId(previous)) this.sealCurrentSession(previous);
+    this.sessionWasReplay = this.replayPaused;
+    this.temporarySessions.clear();
+    this.processor.onLifecycle({ type: 'enter', replay: this.tapeReplay });
     this.processor.init(session);
-    const sessionId = session?.WeekendInfo?.SubSessionID?.toString() ?? '';
-    if (sessionId === this.currentSessionId) return;
     logger.info(
-      `[LapHistory] session changed: ${this.currentSessionId || '(none)'} -> ${sessionId || '(none)'}`
+      `[LapHistory] session changed: ${previous || '(none)'} -> ${sessionId || '(none)'}`
     );
-    this.currentSessionId = sessionId;
     this.load(sessionId);
     this.sessionIdChangeListeners.forEach((cb) => cb(sessionId));
   }
 
+  private restartTemporaryEvent(): void {
+    this.temporarySessions.clear();
+    this.processor.onLifecycle({ type: 'sessionNumChange' });
+    this.sessionIdChangeListeners.forEach((cb) => cb(this.event.id));
+  }
+
   onFrame(frame: Telemetry): void {
+    if (this.event.seeking) {
+      if (!this.event.confirmRestart(frame)) return;
+      this.restartTemporaryEvent();
+    }
     if (!this.enabled || (this.replayPaused && !this.tapeReplay)) return;
     this.metrics.markStart('lapHistoryProcessing');
     this.processor.onFrame(frame);
@@ -116,7 +154,20 @@ export class LapHistoryRuntime {
   }
 
   getCurrentSessionId(): string {
-    return this.currentSessionId;
+    return this.event.id;
+  }
+
+  getTemporaryHistory(sessionNum: number): LapHistorySnapshot | null {
+    if (
+      !isTemporaryEvent(this.event.id) ||
+      this.replayPaused ||
+      this.tapeReplay
+    )
+      return null;
+    const live = this.processor.snapshot();
+    if (live.sessionNum === sessionNum && hasCrossings(live))
+      return copySnapshot(live);
+    return this.temporarySessions.get(sessionNum) ?? null;
   }
 
   snapshot(): LapHistorySnapshot {
@@ -137,7 +188,11 @@ export class LapHistoryRuntime {
     this.restoreToken += 1;
     const token = this.restoreToken;
     this.pendingRestore = null;
-    if (!sessionId || this.tapeReplay) {
+    if (
+      !isArchivableSubSessionId(sessionId) ||
+      this.tapeReplay ||
+      this.replayPaused
+    ) {
       this.restorePending = false;
       return;
     }
@@ -179,7 +234,7 @@ export class LapHistoryRuntime {
     if (!stored.apply(snapshot)) return;
     snapshot.sessionNum = liveSessionNum;
     logger.info(
-      `[LapHistory] restored recorded laps for session ${this.currentSessionId}`
+      `[LapHistory] restored recorded laps for session ${this.event.id}`
     );
     this.publish(true);
   }
@@ -194,12 +249,12 @@ export class LapHistoryRuntime {
     // An empty snapshot would erase a race the app is about to reload, so a
     // reset never reaches disk and a pending read is left to finish first.
     if (
-      this.currentSessionId &&
+      isArchivableSubSessionId(this.event.id) &&
       !this.tapeReplay &&
       !this.restorePending &&
       hasCrossings(snapshot)
     ) {
-      this.persistence.save(this.currentSessionId, snapshot);
+      this.persistence.save(this.event.id, snapshot);
     }
     this.metrics.markEnd('lapHistoryPublication');
   }
@@ -227,18 +282,32 @@ export class LapHistoryRuntime {
    * The processor reuses its buffers for the next session, so the finished
    * one is copied to storage first.
    */
-  private sealCurrentSession(): void {
+  private sealCurrentSession(sessionId = this.event.id): void {
+    if (this.restorePending || this.tapeReplay || this.sessionWasReplay) return;
     const snapshot = this.processor.snapshot();
-    if (!this.currentSessionId || this.restorePending || this.tapeReplay)
-      return;
-    if (!hasCrossings(snapshot)) return;
-    this.persistence.seal(this.currentSessionId, snapshot);
+    if (snapshot.sessionNum === null || !hasCrossings(snapshot)) return;
+    if (isArchivableSubSessionId(sessionId)) {
+      this.persistence.seal(sessionId, snapshot);
+    } else if (isTemporaryEvent(sessionId)) {
+      this.temporarySessions.set(snapshot.sessionNum, copySnapshot(snapshot));
+      if (this.temporarySessions.size > MAX_HISTORY_SESSIONS) {
+        this.temporarySessions.delete(
+          Math.min(...this.temporarySessions.keys())
+        );
+      }
+    }
   }
 
   private onDisconnect(): void {
-    this.sealCurrentSession();
+    if (isArchivableSubSessionId(this.event.id)) this.sealCurrentSession();
+    this.resetEvent();
     this.processor.onLifecycle({ type: 'disconnect' });
-    this.currentSessionId = '';
+  }
+
+  private resetEvent(): void {
+    this.sessionWasReplay = false;
+    this.event.reset();
+    this.temporarySessions.clear();
     this.restoreToken += 1;
     this.restorePending = false;
     this.pendingRestore = null;

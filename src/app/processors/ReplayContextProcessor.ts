@@ -7,7 +7,10 @@ import type {
   Telemetry,
 } from '@irdashies/types';
 import type { TelemetryProcessor } from './TelemetryProcessor';
+import { isArchivableSubSessionId } from '../eventHistory';
 import logger from '../logger';
+
+export { isArchivableSubSessionId };
 
 export interface ArchiveIndex {
   /** Session numbers archived on this PC for a SubSessionID. Empty when none. */
@@ -35,13 +38,6 @@ export const detectReplayMode = ({
   if (simMode === 'replay') return 'replayFile';
   return isReplayPlaying ? 'spectating' : 'live';
 };
-
-/**
- * Every offline and test session reports SubSessionID 0, so 0 never names one
- * event. Its archive may belong to a different test session.
- */
-export const isArchivableSubSessionId = (subSessionId: string): boolean =>
-  subSessionId !== '' && subSessionId !== '0';
 
 const toUserId = (value: unknown): number | null =>
   typeof value === 'number' && Number.isInteger(value) && value > 0

@@ -165,6 +165,8 @@ describe('ReplayContextRuntime', () => {
     const foreign = setup().runtime;
     const testSession = setup({ archive: archiveOf([0]) }).runtime;
 
+    expect(archived.canReadArchive()).toBe(false);
+    archived.onSession(session('full'));
     expect(archived.canReadArchive()).toBe(true);
 
     archived.onSession(session('replay'));
@@ -180,6 +182,27 @@ describe('ReplayContextRuntime', () => {
     testSession.onSession(session('replay', 0));
     await settle();
     expect(testSession.canReadArchive()).toBe(false);
+  });
+
+  it('permits only temporary live history for zero, never a shared archive or replay', async () => {
+    const archive = archiveOf([0, 1, 2]);
+    const { runtime, lifecycle } = setup({ archive });
+    runtime.onSession(session('full', 0));
+    expect(runtime.canReadArchive()).toBe(false);
+    expect(runtime.canReadArchive('0')).toBe(false);
+    expect(runtime.canReadArchive('live:1')).toBe(true);
+    runtime.onFrame(frame(true));
+    expect(runtime.canReadArchive('live:1')).toBe(true);
+    runtime.onSession(session('replay', 0));
+    await settle();
+    expect(runtime.canReadArchive('live:1')).toBe(false);
+    expect(runtime.canReadArchive('0')).toBe(false);
+    expect(archive.has).not.toHaveBeenCalled();
+    lifecycle._onDisconnect();
+    expect(runtime.canReadArchive('live:1')).toBe(false);
+    runtime.onSession(session('full', 555));
+    expect(runtime.canReadArchive('live:1')).toBe(false);
+    expect(runtime.canReadArchive('555')).toBe(true);
   });
 
   it('resets to live on disconnect', async () => {

@@ -2,6 +2,12 @@ import type { Session, Telemetry } from '@irdashies/types';
 import logger from '../logger';
 
 type Callback = () => void;
+export interface SessionNumChange {
+  previous: number;
+  current: number;
+  isReplayPlaying: boolean;
+}
+type SessionNumChangeCallback = (change: SessionNumChange) => void;
 type CarIdxCallback = (carIdx: number) => void;
 type SessionTypeCallback = (sessionType: string) => void;
 type DrivingStateCallback = (isDriving: boolean) => void;
@@ -53,7 +59,7 @@ export interface SessionLifecycle {
   /** Called when a driver leaves (carIdx removed from DriverInfo). */
   onDriverLeft: (cb: CarIdxCallback) => () => void;
   /** Called when the session number changes (practice -> quali -> race). */
-  onSessionNumChange: (cb: Callback) => () => void;
+  onSessionNumChange: (cb: SessionNumChangeCallback) => () => void;
   /**
    * Called when the type of the current session resolves or changes, e.g.
    * 'Practice' -> 'Race'. Unlike onSessionNumChange this also fires for the
@@ -99,7 +105,7 @@ export function createSessionLifecycle(): SessionLifecycle {
   const enterCallbacks = new Set<EnterCallback>();
   const driverJoinedCallbacks = new Set<CarIdxCallback>();
   const driverLeftCallbacks = new Set<CarIdxCallback>();
-  const sessionNumChangeCallbacks = new Set<Callback>();
+  const sessionNumChangeCallbacks = new Set<SessionNumChangeCallback>();
   const sessionTypeChangeCallbacks = new Set<SessionTypeCallback>();
   const drivingStateChangeCallbacks = new Set<DrivingStateCallback>();
   const watchingStateChangeCallbacks = new Set<WatchingStateCallback>();
@@ -230,7 +236,11 @@ export function createSessionLifecycle(): SessionLifecycle {
           logger.info(
             `[sessionLifecycle] SessionNum changed: ${lastSessionNum} -> ${sessionNum}`
           );
-          fireAll(sessionNumChangeCallbacks);
+          fire(sessionNumChangeCallbacks, {
+            previous: lastSessionNum,
+            current: sessionNum,
+            isReplayPlaying: telemetryFlag(telemetry, 'IsReplayPlaying'),
+          });
         }
         lastSessionNum = sessionNum;
         resolveSessionType();

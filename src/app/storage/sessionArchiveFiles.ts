@@ -1,8 +1,14 @@
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
+import { isArchivableSubSessionId } from '../eventHistory';
 import logger from '../logger';
 import { writeFileAtomically } from './atomicFile';
 import { createDebouncedWrite } from './debouncedAtomicWriter';
+
+// Preserve older named archives, but never read, overwrite or prune the
+// shared offline archive. Temporary event keys cannot be file names.
+export const isArchiveFileId = (id: string): boolean =>
+  isArchivableSubSessionId(id) || /^[a-zA-Z][a-zA-Z0-9_-]*$/.test(id);
 
 export function createArchiveWriter(
   filePath: string,
@@ -44,7 +50,10 @@ export async function listArchiveFiles(
   }
 
   const candidates = entries.filter(
-    (name) => name.startsWith(prefix) && name.endsWith('.json')
+    (name) =>
+      name.startsWith(prefix) &&
+      name.endsWith('.json') &&
+      isArchiveFileId(name.slice(prefix.length, -5))
   );
   const stats = await Promise.all(
     candidates.map(async (name) => {

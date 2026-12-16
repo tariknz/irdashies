@@ -43,6 +43,26 @@ function makeIncident(id: string): Incident {
 // So the storage module should accept an optional storageDir param for testability
 
 describe('incidentStorage', () => {
+  it('never merges, clears or prunes a legacy zero-ID incident log', async () => {
+    const storage = await import('./incidentStorage');
+    const file = path.join(tmpDir, 'incidents-0.json');
+    const original = JSON.stringify([makeIncident('old')]);
+    fs.writeFileSync(file, original);
+    fs.utimesSync(file, 1, 1);
+    expect(await storage.loadIncidents('0', tmpDir)).toEqual([]);
+    expect(await storage.listArchivedIncidentSessions('0', tmpDir)).toEqual([]);
+    await storage.appendIncident('0', makeIncident('new'), tmpDir);
+    await storage.appendIncident('live:2', makeIncident('new'), tmpDir);
+    await storage.clearIncidents('0', tmpDir);
+    await storage.flushIncidentsOnShutdown();
+    expect(fs.readFileSync(file, 'utf8')).toBe(original);
+    for (let i = 1; i <= 5; i++)
+      fs.writeFileSync(path.join(tmpDir, `incidents-${i}.json`), original);
+    await storage.pruneOldSessions(5, tmpDir);
+    expect(fs.readFileSync(file, 'utf8')).toBe(original);
+    expect(fs.readdirSync(tmpDir)).toHaveLength(6);
+  });
+
   it('loadIncidents returns [] when no file exists', async () => {
     const { loadIncidents } = await import('./incidentStorage');
     const result = await loadIncidents('session123', tmpDir);
