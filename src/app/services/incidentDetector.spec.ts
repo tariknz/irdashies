@@ -165,6 +165,7 @@ const seedCarState = (
   towCheck: null,
   offTrackSinceSessionTime: null,
   onPitRoadSinceSessionTime: null,
+  unconfirmedPitJump: false,
   pitEntryReported: false,
   offTrackReported: false,
   slowReported: false,
@@ -944,7 +945,7 @@ describe('tick-rate independence', () => {
 });
 
 describe('tows to the pit stall', () => {
-  const setup = () => {
+  const setup = (trackLengthM = 830) => {
     const detector = new IncidentDetector(
       {
         ...defaultThresholds,
@@ -967,7 +968,7 @@ describe('tows to the pit stall', () => {
               surface === TrackLocation.InPitStall,
           ],
         }),
-        830
+        trackLengthM
       );
     return { detector, incidents, tick };
   };
@@ -1018,13 +1019,22 @@ describe('tows to the pit stall', () => {
     expect(incidents).toEqual([]);
   });
 
-  it('keeps an abrupt stop below the impact threshold even when towed', () => {
-    const { detector, incidents, tick } = setup();
-    drive(detector, [...warmUp(60), ...warmUp(0, 1.6)], { trackLengthM: 830 });
-    tick(103.2, 0.9, TrackLocation.InPitStall);
-    tick(104, 0.9, TrackLocation.InPitStall);
-    expect(incidents.map((i) => i.debug?.trigger)).toEqual(['sustained-slow']);
-  });
+  it.each([30, 60])(
+    'keeps an abrupt stop from %i km/h even when towed',
+    (speed) => {
+      const { detector, incidents, tick } = setup();
+      // From 30 km/h, the first slow baseline still looks like braking.
+      // The next few samples reveal that the car stopped abruptly.
+      drive(detector, [...warmUp(speed, 2), ...warmUp(0, 1.6)], {
+        trackLengthM: 830,
+      });
+      tick(103.7, 0.9, TrackLocation.InPitStall);
+      tick(104.5, 0.9, TrackLocation.InPitStall);
+      expect(incidents.map((i) => i.debug?.trigger)).toEqual([
+        'sustained-slow',
+      ]);
+    }
+  );
 
   it('keeps a confirmed impact before a tow and re-arms on pit exit', () => {
     const { detector, incidents, tick } = setup();
@@ -1051,7 +1061,7 @@ describe('tows to the pit stall', () => {
     expect(incidents).toEqual([]);
   });
 
-  it('does not count time spent stopped as travel time for a tow', () => {
+  it('confirms an unknown approach when the box appears without any further travel', () => {
     const { incidents, tick } = setup();
     for (let i = 0; i <= 20; i++) {
       tick(100 + i / 10, 0.62, TrackLocation.OnTrack);
@@ -1060,6 +1070,43 @@ describe('tows to the pit stall', () => {
     tick(102.1, 0.66, TrackLocation.ApproachingPits);
     tick(103, 0.66, TrackLocation.InPitStall);
     expect(incidents).toEqual([]);
+  });
+
+  it('does not count time spent stopped after a measured slow approach as travel time', () => {
+    const { incidents, tick } = setup();
+    for (let i = 0; i <= 20; i++) {
+      tick(100 + i / 10, 0.62 + Math.min(i, 8) * 0.0003, TrackLocation.OnTrack);
+    }
+    tick(102.1, 0.66, TrackLocation.ApproachingPits);
+    tick(103, 0.66, TrackLocation.ApproachingPits);
+    expect(incidents).toEqual([]);
+  });
+
+  it('keeps a driven entry when the first position update arrives after 1.2 s', () => {
+    const { incidents, tick } = setup(5000);
+    // At 5 Hz the first six frames show the seed position. The first
+    // changed position covers 26.67 m at 80 km/h.
+    for (let i = 0; i < 6; i++) tick(100 + i / 5, 0.5, TrackLocation.OnTrack);
+    for (let i = 6; i < 15; i++) {
+      const elapsed = i / 5;
+      tick(
+        100 + elapsed,
+        0.5 + ((80 / 3.6) * elapsed) / 5000,
+        TrackLocation.ApproachingPits
+      );
+    }
+    expect(incidents.map((i) => i.type)).toEqual([IncidentType.PitEntry]);
+  });
+
+  it('clears an unconfirmed jump when the car drives to its box during debounce', () => {
+    const { incidents, tick } = setup();
+    for (let i = 0; i <= 20; i++)
+      tick(100 + i / 10, 0.62, TrackLocation.OnTrack);
+    tick(102.1, 0.66, TrackLocation.ApproachingPits);
+    tick(102.3, 0.662, TrackLocation.ApproachingPits);
+    tick(102.5, 0.662, TrackLocation.InPitStall);
+    tick(103, 0.662, TrackLocation.InPitStall);
+    expect(incidents.map((i) => i.type)).toEqual([IncidentType.PitEntry]);
   });
 
   it('recognises a relocation during debounce even across delayed position updates', () => {

@@ -136,6 +136,7 @@ export class IncidentDetector {
       // fire a second Crash after a rewind. The car re-arms it when it moves.
       state.offTrackSinceSessionTime = null;
       state.onPitRoadSinceSessionTime = null;
+      state.unconfirmedPitJump = false;
       state.recentPositions.length = 0;
       state.impactPendingSince = null;
     }
@@ -275,6 +276,7 @@ export class IncidentDetector {
         towCheck: null,
         offTrackSinceSessionTime: null,
         onPitRoadSinceSessionTime: null,
+        unconfirmedPitJump: false,
         pitEntryReported: false,
         offTrackReported: false,
         slowReported: false,
@@ -488,20 +490,26 @@ export class IncidentDetector {
       // car is on pit road, so without the latch a car parked in its box emits
       // a fresh entry every time the cooldown lapses.
       if (onPitRoad) {
-        // A stale position can read as stationary even on a moving approach.
-        // Only discount the gap if the car was also recently slow. Otherwise
-        // require impossible travel over the entire position update interval.
-        const stoppedBeforeJump =
+        // A zero peak at startup means we haven't measured any movement.
+        // Give a delayed first update the full interval. If the pit flag
+        // precedes the stall surface, landing in the box without further
+        // travel can still confirm that the car was lifted.
+        const jumpedAfterPause =
+          jumped &&
           state.recentPeakSpeed <= this.thresholds.slowSpeedThreshold &&
           state.prevSessionTime - state.lastPositionChangeSessionTime >=
             STATIONARY_SAMPLE_DELAY_S;
+        if (lapDistPct !== state.prevLapDistPct) {
+          state.unconfirmedPitJump =
+            jumpedAfterPause && state.recentPeakSpeed === 0;
+        }
         const relocated =
-          jumped &&
-          (stoppedBeforeJump ||
-            (distanceM / positionAge) * 3.6 > MAX_PLAUSIBLE_SPEED_KMH);
+          (jumpedAfterPause && state.recentPeakSpeed > 0) ||
+          (jumped && (distanceM / positionAge) * 3.6 > MAX_PLAUSIBLE_SPEED_KMH);
         if (
           relocated ||
-          (!state.prevOnPitRoad && surface === TrackLocation.InPitStall)
+          (surface === TrackLocation.InPitStall &&
+            (!state.prevOnPitRoad || state.unconfirmedPitJump))
         ) {
           state.pitEntryReported = true;
         }
@@ -528,6 +536,7 @@ export class IncidentDetector {
         }
       } else {
         state.onPitRoadSinceSessionTime = null;
+        state.unconfirmedPitJump = false;
         state.pitEntryReported = false;
       }
 
@@ -710,6 +719,16 @@ export class IncidentDetector {
         isOnRacingSurface && !isOnPitRoad
           ? measureDeceleration(state.recentPositions, trackLengthM)
           : null;
+      // The first slow baseline can straddle an abrupt stop. A later
+      // baseline may reveal the sharper drop even before a stationary
+      // position is accepted as a zero-speed sample.
+      if (
+        state.towCheck !== null &&
+        impact &&
+        impact.rate > BRAKING_RATE_KMH_PER_SEC
+      ) {
+        state.towCheck = null;
+      }
       // No session-state or session-type gate. Detection has to work the same
       // in a race, a qualifying run, a warmup, a time trial and a test drive.
       //
@@ -729,8 +748,7 @@ export class IncidentDetector {
         state.slowReported = false;
       } else if (hasSpeedSample) {
         if (state.currentAvgSpeed < this.thresholds.slowSpeedThreshold) {
-          // Measure the approach once. By the time the debounce expires,
-          // both speed baselines can already be zero, even after a hit.
+          // Only the initial approach can start a braking candidate.
           if (state.slowSinceSessionTime === null) {
             state.slowSinceSessionTime = snap.sessionTime;
             state.towCheck =
