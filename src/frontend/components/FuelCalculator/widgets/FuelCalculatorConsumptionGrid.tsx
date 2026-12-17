@@ -542,7 +542,9 @@ export const FuelCalculatorConsumptionGrid: React.FC<
             className={`${veToAdd > veBudget ? 'text-red-400' : 'text-emerald-400'} text-center ${actionCellCls} font-bold`}
             style={{ fontSize: valueFontSize }}
           >
-            {isTesting || vePerLap <= 0 ? '--' : `+${veToAdd.toFixed(0)}%`}
+            {isTesting || vePerLap <= 0
+              ? '--'
+              : `+${veToAdd > 0 ? Math.ceil(veToAdd) : 0}%`}
           </div>
         </div>
       )}
