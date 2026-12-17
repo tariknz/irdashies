@@ -66,6 +66,8 @@ const createRuntime = () => {
     updateEnabled: vi.fn(),
     updateThresholds: vi.fn(),
     getCurrentSessionId: vi.fn(() => '1'),
+    getTemporaryIncidents: vi.fn(() => []),
+    clearTemporaryIncidents: vi.fn(),
     onSessionIdChanged: vi.fn((cb: (id: string) => void) => {
       sessionIdChanged = cb;
       return () => undefined;
@@ -259,6 +261,38 @@ describe('setupRaceControlBridge', () => {
     expect(handlers.get('raceControl:clearIncidents')?.({})).toBeUndefined();
     expect(loadIncidents).not.toHaveBeenCalled();
     expect(clearIncidents).not.toHaveBeenCalled();
+  });
+
+  it('isolates zero-ID reads and clears from incident files and retention', async () => {
+    const { runtime } = createRuntime();
+    setupRaceControlBridge(runtime);
+    vi.mocked(runtime.getCurrentSessionId).mockReturnValue('0');
+    expect(handlers.get('raceControl:getIncidents')?.({})).toEqual({
+      sessionId: '0',
+      incidents: [],
+    });
+    handlers.get('raceControl:clearIncidents')?.({});
+    vi.mocked(runtime.getCurrentSessionId).mockReturnValue('live:2');
+    const changed = vi.mocked(runtime.onSessionIdChanged).mock.calls[0][0];
+    changed('live:2');
+    expect(handlers.get('raceControl:getIncidents')?.({})).toEqual({
+      sessionId: 'live:2',
+      incidents: [],
+    });
+    handlers.get('raceControl:clearIncidents')?.({});
+    expect(runtime.getTemporaryIncidents).toHaveBeenCalledOnce();
+    expect(runtime.clearTemporaryIncidents).toHaveBeenCalledOnce();
+    expect(loadIncidents).not.toHaveBeenCalled();
+    expect(clearIncidents).not.toHaveBeenCalled();
+    expect(pruneOldSessions).not.toHaveBeenCalled();
+  });
+
+  it('drops an incident file read when a different event starts', async () => {
+    const { runtime } = createRuntime();
+    setupRaceControlBridge(runtime);
+    const pending = handlers.get('raceControl:getIncidents')?.({});
+    vi.mocked(runtime.getCurrentSessionId).mockReturnValue('live:1');
+    await expect(pending).resolves.toEqual({ sessionId: '', incidents: [] });
   });
 
   it('hides and protects the archive while a replay irDashies did not record is loaded', async () => {

@@ -1,9 +1,11 @@
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import { IncidentType, type Incident } from '../../types/raceControl';
+import { MAX_INCIDENTS_PER_SESSION } from '../eventHistory';
 import logger from '../logger';
 import {
   createArchiveWriter,
+  isArchiveFileId,
   listArchiveFiles,
   pruneArchiveFile,
   removeArchiveFile,
@@ -25,8 +27,8 @@ function getPathForLog(filePath: string): string {
 }
 
 function hasSessionId(sessionId: string): boolean {
-  if (sessionId.trim()) return true;
-  logger.warn('[IncidentStorage] Ignored operation without a session ID');
+  if (isArchiveFileId(sessionId)) return true;
+  logger.warn('[IncidentStorage] Ignored operation with an invalid session ID');
   return false;
 }
 
@@ -35,8 +37,6 @@ function hasSessionId(sessionId: string): boolean {
  * (e.g. a multi-car pileup) collapses into a single write.
  */
 const WRITE_DEBOUNCE_MS = 250;
-/** Matches the renderer cap and bounds serialization cost in long sessions. */
-const MAX_INCIDENTS_PER_SESSION = 2_000;
 interface SessionCache {
   incidents: Incident[];
   loaded: Promise<void>;

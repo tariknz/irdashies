@@ -61,15 +61,16 @@ const setup = ({
   const publish = vi.spyOn(bus, 'publish');
   const lifecycle = createSessionLifecycle();
   const metrics = newMetrics();
+  const source = vi.fn(() => isLiveSource);
   const runtime = new ReplayContextRuntime(
     bus,
     lifecycle,
     metrics,
     archive,
     knownIds,
-    { isLiveSource: () => isLiveSource }
+    { isLiveSource: source }
   );
-  return { bus, publish, lifecycle, metrics, runtime, knownIds };
+  return { bus, publish, lifecycle, metrics, runtime, knownIds, source };
 };
 
 describe('ReplayContextRuntime', () => {
@@ -130,6 +131,31 @@ describe('ReplayContextRuntime', () => {
     expect(knownIds.remember).not.toHaveBeenCalled();
   });
 
+  it('leaves provenance unknown when the source excludes archive lookups', async () => {
+    const archive = archiveOf([2]);
+    const { runtime, source } = setup({ archive, isLiveSource: false });
+    runtime.onSession(session('replay'));
+    await settle();
+    expect(runtime.snapshot()).toMatchObject({
+      mode: 'replayFile',
+      provenance: 'none',
+      archivedSessionNums: [],
+    });
+    expect(archive.has).not.toHaveBeenCalled();
+    expect(runtime.canReadArchive()).toBe(false);
+
+    source.mockReturnValue(true);
+    runtime.onSession(session('replay'));
+    await settle();
+    expect(archive.has).toHaveBeenCalledTimes(1);
+    expect(runtime.snapshot().provenance).toBe('archived');
+
+    source.mockReturnValue(false);
+    runtime.onSession(session('replay'));
+    expect(runtime.snapshot().provenance).toBe('none');
+    expect(runtime.snapshot().archivedSessionNums).toEqual([]);
+  });
+
   it('does not remember users from demo data or tape playback', () => {
     const { runtime, knownIds } = setup({ isLiveSource: false });
 
@@ -165,6 +191,8 @@ describe('ReplayContextRuntime', () => {
     const foreign = setup().runtime;
     const testSession = setup({ archive: archiveOf([0]) }).runtime;
 
+    expect(archived.canReadArchive()).toBe(false);
+    archived.onSession(session('full'));
     expect(archived.canReadArchive()).toBe(true);
 
     archived.onSession(session('replay'));
@@ -180,6 +208,27 @@ describe('ReplayContextRuntime', () => {
     testSession.onSession(session('replay', 0));
     await settle();
     expect(testSession.canReadArchive()).toBe(false);
+  });
+
+  it('permits only temporary live history for zero, never a shared archive or replay', async () => {
+    const archive = archiveOf([0, 1, 2]);
+    const { runtime, lifecycle } = setup({ archive });
+    runtime.onSession(session('full', 0));
+    expect(runtime.canReadArchive()).toBe(false);
+    expect(runtime.canReadArchive('0')).toBe(false);
+    expect(runtime.canReadArchive('live:1')).toBe(true);
+    runtime.onFrame(frame(true));
+    expect(runtime.canReadArchive('live:1')).toBe(true);
+    runtime.onSession(session('replay', 0));
+    await settle();
+    expect(runtime.canReadArchive('live:1')).toBe(false);
+    expect(runtime.canReadArchive('0')).toBe(false);
+    expect(archive.has).not.toHaveBeenCalled();
+    lifecycle._onDisconnect();
+    expect(runtime.canReadArchive('live:1')).toBe(false);
+    runtime.onSession(session('full', 555));
+    expect(runtime.canReadArchive('live:1')).toBe(false);
+    expect(runtime.canReadArchive('555')).toBe(true);
   });
 
   it('resets to live on disconnect', async () => {

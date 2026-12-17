@@ -199,9 +199,17 @@ const runtimePerfMetrics: PerformanceSections = {
   markStart: (label) => getActivePerfMetrics()?.markStart(label),
   markEnd: (label) => getActivePerfMetrics()?.markEnd(label),
 };
+// A tape can attach after the lifecycle entry, so guard the storage boundary
+// as well as the recorders. A real sim showing a .rpy still reads its archive.
+const isLiveHistorySource = () =>
+  !getIsMockSource() &&
+  !process.env.IRDASHIES_TELEMETRY_REPLAY &&
+  !process.env.IRDASHIES_LMU_REPLAY &&
+  process.env.IRDASHIES_IRSDK_REPLAY !== '1';
+
 const incidentPersistence: IncidentPersistence = {
   save: (sessionId, incident) => {
-    if (getIsMockSource()) return;
+    if (!isLiveHistorySource()) return;
     appendIncident(sessionId, incident).catch((err) =>
       log.error('[RaceControl] Failed to persist incident:', err)
     );
@@ -209,19 +217,19 @@ const incidentPersistence: IncidentPersistence = {
 };
 const lapHistoryPersistence: LapHistoryPersistence = {
   save: (sessionId, snapshot) => {
-    if (getIsMockSource()) return;
+    if (!isLiveHistorySource()) return;
     saveLapHistory(sessionId, snapshot).catch((err) =>
       log.error('[LapHistory] Failed to persist lap history:', err)
     );
   },
   seal: (sessionId, snapshot) => {
-    if (getIsMockSource()) return;
+    if (!isLiveHistorySource()) return;
     sealLapHistorySession(sessionId, snapshot).catch((err) =>
       log.error('[LapHistory] Failed to persist lap history:', err)
     );
   },
   load: async (sessionId) => {
-    if (getIsMockSource()) return null;
+    if (!isLiveHistorySource()) return null;
     const stored = await loadLapHistory(sessionId);
     if (!stored) return null;
     return {
@@ -292,7 +300,8 @@ function setupLapHistoryRuntime(
   );
   setupLapHistoryBridge({
     getCurrentSessionId: () => runtime.getCurrentSessionId(),
-    canReadArchive: () => !getIsMockSource() && replayContext.canReadArchive(),
+    canReadArchive: (id) => replayContext.canReadArchive(id),
+    getTemporaryHistory: (num) => runtime.getTemporaryHistory(num),
     load: (sessionId, sessionNum) =>
       loadArchivedLapHistory(sessionId, sessionNum),
   });
@@ -313,7 +322,7 @@ function setupLapHistoryRuntime(
   const unsubscribeSessionId = runtime.onSessionIdChanged((sessionId) => {
     // A replay's event is not the newest race, so pruning around it would
     // delete a newer archive.
-    if (!sessionId || replayContext.isReplayFile() || getIsMockSource()) return;
+    if (replayContext.isReplayFile() || !replayContext.canReadArchive()) return;
     pruneOldLapHistorySessions(sessionId).catch((err) =>
       log.error('[LapHistory] Failed to prune old sessions:', err)
     );
@@ -393,13 +402,7 @@ function setupReplayContextRuntime(
     runtimePerfMetrics,
     replayArchiveIndex,
     knownLocalUserIds,
-    {
-      isLiveSource: () =>
-        !getIsMockSource() &&
-        !process.env.IRDASHIES_TELEMETRY_REPLAY &&
-        !process.env.IRDASHIES_LMU_REPLAY &&
-        process.env.IRDASHIES_IRSDK_REPLAY !== '1',
-    }
+    { isLiveSource: isLiveHistorySource }
   );
 
   let readFrames = false;
@@ -575,8 +578,7 @@ void app.whenReady().then(async () => {
     incidents.updateReplayPaused(paused)
   );
   setupRaceControlBridge(incidents, dashboard, {
-    canReadArchive: () =>
-      !getIsMockSource() && replayContextRuntime.canReadArchive(),
+    canReadArchive: (id) => replayContextRuntime.canReadArchive(id),
   });
   setupLapHistoryRuntime(dashboard, replayContextRuntime);
   setupPitStopRuntime(dashboard, replayContextRuntime);

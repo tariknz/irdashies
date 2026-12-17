@@ -132,6 +132,11 @@ export class IncidentProcessor implements TelemetryProcessor<Incident[]> {
     this.detector.processTelemetry(snap, this.trackLengthM);
   }
 
+  /** Keep the time high-water mark, but seed fresh deltas on the next live frame. */
+  resumeAfterSeek(): void {
+    this.rewound = true;
+  }
+
   onLifecycle(event: SessionLifecycleEvent): void {
     if (event.type === 'disconnect') {
       this.lastSession = null;

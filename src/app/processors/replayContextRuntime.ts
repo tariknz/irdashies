@@ -3,6 +3,7 @@ import type {
   Session,
   Telemetry,
 } from '@irdashies/types';
+import { isArchivableSubSessionId, isTemporaryEvent } from '../eventHistory';
 import type { ChannelBus } from '../bridge/channelBus';
 import type { SessionLifecycle } from '../sessionLifecycle';
 import {
@@ -51,7 +52,11 @@ export class ReplayContextRuntime {
     private readonly knownUserIds: KnownUserIdRecorder,
     private readonly options: ReplayContextRuntimeOptions
   ) {
-    this.processor = new ReplayContextProcessor(archive, knownUserIds);
+    this.processor = new ReplayContextProcessor(
+      archive,
+      knownUserIds,
+      options.isLiveSource
+    );
     this.disconnects = [
       this.processor.onChange((snapshot) => this.onChanged(snapshot)),
       lifecycle.onEnter((event) =>
@@ -94,10 +99,22 @@ export class ReplayContextRuntime {
     return this.processor.snapshot();
   }
 
-  /** False while a replay file is loaded that irDashies did not record. */
-  canReadArchive(): boolean {
-    const { mode, provenance } = this.processor.snapshot();
-    return mode !== 'replayFile' || provenance === 'archived';
+  /** Temporary history is only available during the live event that owns it. */
+  canReadArchive(eventId?: string): boolean {
+    const { mode, provenance, subSessionId } = this.processor.snapshot();
+    if (!this.options.isLiveSource()) return false;
+    if (eventId && isTemporaryEvent(eventId)) {
+      return (
+        mode !== 'replayFile' &&
+        !!subSessionId &&
+        !isArchivableSubSessionId(subSessionId)
+      );
+    }
+    return (
+      isArchivableSubSessionId(subSessionId) &&
+      (eventId === undefined || eventId === subSessionId) &&
+      (mode !== 'replayFile' || provenance === 'archived')
+    );
   }
 
   isReplayFile(): boolean {
