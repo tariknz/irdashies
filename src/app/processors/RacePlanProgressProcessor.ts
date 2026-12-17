@@ -94,8 +94,8 @@ interface OpenStop {
   driverId: number | null;
   compound: number | null;
   unplanned: boolean;
-  /** Began while a late join was settling, so the estimate may include it. */
-  duringJoin: boolean;
+  /** The stint estimated for a late join may already be the one it starts. */
+  maybeCounted: boolean;
 }
 
 interface StopExit {
@@ -638,7 +638,7 @@ export class RacePlanProgressProcessor implements TelemetryProcessor<
     if (this.openStop) {
       this.openStop.driverId = this.driverId;
       this.openStop.lap = teamLaps;
-      this.openStop.duringJoin = true;
+      this.openStop.maybeCounted = true;
     }
     // The start lap is not a clean lap.
     this.lap = { startFuel: fuel, dirty: true };
@@ -1044,7 +1044,7 @@ export class RacePlanProgressProcessor implements TelemetryProcessor<
       unplanned:
         this.result !== null &&
         (boxLap === null || boxLap - (teamLaps + 1) > UNPLANNED_WINDOW_LAPS),
-      duringJoin: this.join?.kind === 'late',
+      maybeCounted: this.join?.kind === 'late' && !this.driverFixesStint(),
     };
   }
 
@@ -1107,11 +1107,25 @@ export class RacePlanProgressProcessor implements TelemetryProcessor<
     this.lap.dirty = true;
   }
 
+  /**
+   * The driver was due in for the estimated stint and not for the one before,
+   * so its first stop has already been made.
+   */
+  private driverFixesStint(): boolean {
+    const [first] = this.stints;
+    const stints = this.getPlan()?.strategy.stints;
+    return (
+      first.driverId !== null &&
+      stints?.[first.planIndex]?.driverId === first.driverId &&
+      stints[first.planIndex - 1]?.driverId !== first.driverId
+    );
+  }
+
   /** The estimated stint is the one this stop starts, not the one it ends. */
   private joinedInStop(open: OpenStop): boolean {
     const [first] = this.stints;
     return (
-      open.duringJoin &&
+      open.maybeCounted &&
       this.stints.length === 1 &&
       first.planIndex > 0 &&
       open.lap - first.startLap <= UNPLANNED_WINDOW_LAPS
