@@ -743,19 +743,20 @@ export const applyFuelSettings = (
   let lapsPerStint: number | undefined;
 
   if (fuelTankCapacity > 0 && trendAdjustedConsumption > 0) {
-    const ratioLimitedLoad =
-      useEnergyBudget && ratio !== undefined
-        ? Math.min(fuelTankCapacity, (maxVirtualEnergy ?? 100) * ratio)
-        : fuelTankCapacity;
-    lapsPerStint = ratioLimitedLoad / trendAdjustedConsumption;
+    lapsPerStint = fuelTankCapacity / trendAdjustedConsumption;
     if (useEnergyBudget) {
+      const fuelAtPlannedStop = Math.max(
+        0,
+        fuelLevel - plannedEnergyStopLaps * trendAdjustedConsumption
+      );
       const postStopFuel = Math.min(
         fuelTankCapacity,
-        fuelLevel + (energyToAdd ?? maxVirtualEnergy ?? 100) * (ratio ?? 0)
+        fuelAtPlannedStop + (energyToAdd ?? 0) * (ratio ?? 0)
       );
+      const postStopEnergy = energyAtPlannedStop + (energyToAdd ?? 0);
       lapsPerStint = Math.min(
         postStopFuel / trendAdjustedConsumption,
-        (maxVirtualEnergy ?? 100) / avgVirtualEnergyPerLap
+        postStopEnergy / avgVirtualEnergyPerLap
       );
     }
   }
@@ -792,26 +793,27 @@ export const applyFuelSettings = (
 
   // Calculate fuel to add
   let fuelToAdd = 0;
-  if (stopsRemaining !== undefined && stopsRemaining > 1) {
-    // More than 1 stop: Fill to capacity
-    fuelToAdd = Math.max(0, fuelTankCapacity - fuelLevel);
-  } else {
-    // 0 or 1 stop: Add exactly what is needed to finish
-    // We calculate the total deficit.
-    // We do NOT clamp to tank capacity here immediately, because this value
-    // typically represents "amount to add at the next stop".
-    // If the deficit > capacity, stopsRemaining should have been > 1.
+  if (useEnergyBudget) {
     fuelToAdd = Math.max(0, fuelNeeded - fuelLevel);
-    if (useEnergyBudget && energyToAdd !== undefined && energyToAdd > 0) {
-      // An energy car's pit menu takes virtual energy; the litres that
-      // come with it follow the fuel ratio, so the energy deficit
-      // converts back through it.
+    if (energyToAdd !== undefined && energyToAdd > 0) {
       const ratio =
         fuelRatio && fuelRatio > 0 ? fuelRatio : recommendedFuelRatio;
       if (ratio !== undefined && ratio > 0) {
         fuelToAdd = Math.max(fuelToAdd, energyToAdd * ratio);
       }
     }
+    const fuelAtPlannedStop = Math.max(
+      0,
+      fuelLevel - plannedEnergyStopLaps * trendAdjustedConsumption
+    );
+    fuelToAdd = Math.min(
+      fuelToAdd,
+      Math.max(0, fuelTankCapacity - fuelAtPlannedStop)
+    );
+  } else if (stopsRemaining !== undefined && stopsRemaining > 1) {
+    fuelToAdd = Math.max(0, fuelTankCapacity - fuelLevel);
+  } else {
+    fuelToAdd = Math.max(0, fuelNeeded - fuelLevel);
   }
 
   // Calculate target scenarios
