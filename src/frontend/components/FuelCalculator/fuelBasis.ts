@@ -795,6 +795,7 @@ export const applyFuelSettings = (
         let coveredLaps = 0;
         let energyStops = 0;
         let firstPostStopStint: number | undefined;
+        let feasiblePlan = true;
         while (coveredLaps < targetLaps && energyStops < 100) {
           const stint = Math.max(
             0,
@@ -816,7 +817,10 @@ export const applyFuelSettings = (
             energy / avgVirtualEnergyPerLap
           );
         }
-        stopsRemaining = Math.max(stopsRemaining, energyStops);
+        feasiblePlan = coveredLaps >= targetLaps;
+        stopsRemaining = feasiblePlan
+          ? Math.max(stopsRemaining, energyStops)
+          : undefined;
         lapsPerStint = firstPostStopStint ?? lapsPerStint;
       }
     }

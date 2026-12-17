@@ -215,6 +215,15 @@ describe('applyFuelSettings', () => {
     expect(calculation?.stopsRemaining).toBe(5);
   });
 
+  it('does not publish an incomplete virtual-energy stop plan', () => {
+    const calculation = applyFuelSettings(
+      buildFuelBasis(lmuSnapshot({ sessionLapsRemain: 199.5 }), [], null),
+      0
+    );
+
+    expect(calculation?.stopsRemaining).toBeUndefined();
+  });
+
   it('derives fuel to add from the bounded virtual-energy refill', () => {
     const calculation = applyFuelSettings(
       buildFuelBasis(
