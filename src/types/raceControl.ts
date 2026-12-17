@@ -138,8 +138,12 @@ export interface CarIncidentState {
    * Duration is measured against these rather than counting frames.
    */
   slowSinceSessionTime: number | null;
+  /** A gradual stop is pending only once it has met the slow debounce. */
+  towCheck: 'braking' | 'pending' | null;
   offTrackSinceSessionTime: number | null;
   onPitRoadSinceSessionTime: number | null;
+  /** A first position jump needs a stall at the same location to confirm a tow. */
+  unconfirmedPitJump: boolean;
   /**
    * Latches so a sustained condition reports once per occurrence rather than
    * once per cooldown window. Cleared when the condition ends, and set during
