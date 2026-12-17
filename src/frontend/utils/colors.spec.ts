@@ -1,5 +1,10 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { getTailwindStyle, getColor, colorNumToHex } from './colors';
+import {
+  getTailwindStyle,
+  getColor,
+  colorNumToHex,
+  setLeagueSingleClassColor,
+} from './colors';
 
 describe('colors', () => {
   describe('getTailwindColor', () => {
@@ -86,7 +91,7 @@ describe('colors', () => {
       expect(new Set(styles).size).toBe(styles.length);
     });
 
-    it('draws a colour outside the class palettes in that colour', () => {
+    it('draws a color outside the class palettes in that color', () => {
       const computedStyle = vi.fn();
       vi.stubGlobal('getComputedStyle', computedStyle);
       document.getElementById('irdashies-class-colors')?.remove();
@@ -115,13 +120,13 @@ describe('colors', () => {
       }
     });
 
-    it('keeps white, the sim value for no class colour, grey', () => {
+    it('keeps white, the sim value for no class color, grey', () => {
       expect(getTailwindStyle(0xffffff, undefined, true).classHeader).toBe(
         'bg-stone-500 border-stone-500'
       );
     });
 
-    it('adds the rules for a custom colour once per document', () => {
+    it('adds the rules for a custom color once per document', () => {
       document.getElementById('irdashies-class-colors')?.remove();
       getTailwindStyle(0x123abc, undefined, true);
       getTailwindStyle(0x123abc, undefined, true);
@@ -135,6 +140,30 @@ describe('colors', () => {
       expect(
         document.getElementById('irdashies-class-colors')?.textContent
       ).toContain('.class-color-123abc-header');
+    });
+
+    it('draws every single-class color in the lone league class color', () => {
+      setLeagueSingleClassColor(0xdc2626);
+      try {
+        expect(getTailwindStyle(0xdc2626, 0x33ceff, false)).toMatchObject({
+          classHeader: 'class-color-dc2626-header',
+          canvasFill: '#dc2626',
+        });
+        expect(getTailwindStyle(0x33ceff, 0x33ceff, false).classHeader).toBe(
+          'class-color-dc2626-header'
+        );
+        expect(getTailwindStyle(undefined, undefined, false).classHeader).toBe(
+          'class-color-dc2626-header'
+        );
+        expect(getTailwindStyle(16734344, 0x33ceff, true).classHeader).not.toBe(
+          'class-color-dc2626-header'
+        );
+      } finally {
+        setLeagueSingleClassColor(undefined);
+      }
+      expect(getTailwindStyle(0xdc2626, 0x33ceff, false).classHeader).toBe(
+        'bg-blue-500 border-blue-500'
+      );
     });
 
     it('uses the highlight colour outside multiclass', () => {

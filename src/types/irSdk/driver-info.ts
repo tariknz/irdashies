@@ -116,4 +116,5 @@ export interface DriverInfo {
   DriverTires: Tire[];
   Drivers: Driver[];
   LeagueHiddenDrivers?: Driver[];
+  LeagueSingleClassColor?: number;
 }

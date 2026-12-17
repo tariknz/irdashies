@@ -156,6 +156,22 @@ describe('setupLeagueBridge', () => {
     ).rejects.toThrow('Invalid league settings');
   });
 
+  it('leaves the profile unwritten when only a league is edited', async () => {
+    setupLeagueBridge();
+    await state.handlers.get('league:save')?.(
+      {},
+      {
+        enabled: true,
+        activeLeagueId: 'cup',
+        leagues: [league('cup'), league('sprint')],
+        profileId: 'a',
+      }
+    );
+
+    expect(state.saveLeagueLibrary).toHaveBeenCalledOnce();
+    expect(state.saveProfileLeague).not.toHaveBeenCalled();
+  });
+
   it('tells the page which profile its settings belong to', async () => {
     setupLeagueBridge();
     state.currentProfile = 'b';

@@ -18,7 +18,12 @@ const listeners = new Set<() => void>();
 
 export const setLeagueSettings = (settings: LeagueSettings) => {
   const league = activeLeague(settings);
-  const source = league ? JSON.stringify(league) : null;
+  // Without the league's own id and name, which change nothing a session
+  // shows: typing a league name must not republish the session to every
+  // overlay.
+  const source = league
+    ? JSON.stringify({ ...league, id: '', name: '' })
+    : null;
   if (source === compiledSource) return;
   compiledSource = source;
   compiled = league ? compileLeague(league) : null;

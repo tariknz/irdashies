@@ -157,23 +157,25 @@ describe('applyLeagueToSession', () => {
     ]);
   });
 
-  it("matches the sim's car class, ignoring case and spacing", () => {
+  it("matches the sim's car class with a case-insensitive regular expression", () => {
     const { session: out } = apply(
       [
         driver(0, { CarClassShortName: 'GT3 Class' }),
         driver(1, { CarClassShortName: 'LMP2' }),
         driver(2, { CarClassShortName: 'GTD' }),
+        driver(3, { CarClassShortName: 'GTP' }),
+        driver(4, { CarClassShortName: 'TCR' }),
       ],
       league({
         rules: [
           {
             id: 'a',
-            conditions: [{ type: 'carClass', value: '  gt3   class ' }],
+            conditions: [{ type: 'carClass', value: 'gt3' }],
             classId: 'pro',
           },
           {
             id: 'b',
-            conditions: [{ type: 'carClass', value: 'lmp2' }],
+            conditions: [{ type: 'carClass', value: 'lmp2|^GTP$' }],
             classId: 'am',
           },
           {
@@ -181,15 +183,75 @@ describe('applyLeagueToSession', () => {
             conditions: [{ type: 'carClass', value: '' }],
             classId: 'pro',
           },
+          {
+            id: 'd',
+            conditions: [{ type: 'carClass', value: 'TCR(' }],
+            classId: 'pro',
+          },
         ],
       })
     );
-    const [d0, d1, d2] = out.DriverInfo.Drivers;
-    expect(d0.CarClassShortName).toBe('Pro');
-    expect(d0.SimCarClassShortName).toBe('GT3 Class');
-    expect(d1.CarClassShortName).toBe('Am');
-    expect(d2.CarClassShortName).toBe('GTD');
-    expect(d2.SimCarClassShortName).toBeUndefined();
+    expect(
+      out.DriverInfo.Drivers.map((d) => [
+        d.CarClassShortName,
+        d.SimCarClassShortName,
+      ])
+    ).toEqual([
+      ['Pro', 'GT3 Class'],
+      ['Am', 'LMP2'],
+      ['GTD', undefined],
+      ['Am', 'GTP'],
+      ['TCR', undefined],
+    ]);
+  });
+
+  it('matches car numbers in a range, either end optional', () => {
+    const numbers = ['99', '100', '150', '199', '200', '007', '12a', ''];
+    const classOf = (min: number | null, max: number | null) =>
+      apply(
+        numbers.map((number, index) => driver(index, { CarNumber: number })),
+        league({
+          rules: [
+            {
+              id: 'a',
+              conditions: [{ type: 'carNumberRange', min, max }],
+              classId: 'pro',
+            },
+          ],
+        })
+      ).session.DriverInfo.Drivers.map((d) => d.CarClassShortName === 'Pro');
+    expect(classOf(100, 199)).toEqual([
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+    ]);
+    expect(classOf(150, null)).toEqual([
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+    ]);
+    expect(classOf(null, 7)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+    ]);
+    expect(classOf(199, 100)).toEqual(classOf(100, 199));
+    expect(classOf(null, null).some(Boolean)).toBe(false);
   });
 
   it('never matches an empty or invalid car pattern', () => {
@@ -317,6 +379,80 @@ describe('applyLeagueToSession', () => {
     );
     expect(out.DriverInfo.Drivers.map((d) => d.CarIdx)).toEqual([0, 2]);
     expect(out.DriverInfo.Drivers[0].CarClassShortName).toBe('GT3');
+  });
+
+  it('puts cars no rule classes in the fallback class, nickname rules included', () => {
+    const { session: out } = apply(
+      [driver(0), driver(1), driver(2)],
+      league({
+        fallback: 'class',
+        fallbackClassId: 'am',
+        rules: [
+          {
+            id: 'a',
+            conditions: [{ type: 'driver', value: 'Driver 2' }],
+            classId: 'pro',
+          },
+          {
+            id: 'b',
+            conditions: [{ type: 'driver', value: 'Driver 1' }],
+            nickname: 'Nick',
+          },
+        ],
+      })
+    );
+    expect(
+      out.DriverInfo.Drivers.map((d) => [d.CarClassShortName, d.UserName])
+    ).toEqual([
+      ['Am', 'Driver 0'],
+      ['Am', 'Nick'],
+      ['Pro', 'Driver 2'],
+    ]);
+    expect(out.DriverInfo.Drivers[0].CarClassID).toBe(LEAGUE_CLASS_ID_BASE + 1);
+    expect(out.DriverInfo.Drivers[0].SimCarClassShortName).toBe('GT3');
+  });
+
+  it('keeps the iRacing class when the fallback class is not chosen or gone', () => {
+    for (const fallbackClassId of [undefined, 'deleted']) {
+      const raw = session([driver(0)]);
+      const result = applyLeagueToSession(
+        raw,
+        compileLeague(league({ fallback: 'class', fallbackClassId }))
+      );
+      expect(result.session).toBe(raw);
+    }
+  });
+
+  it('gives a lone league class its color for single-class overlays', () => {
+    const lone = apply(
+      [driver(0), driver(1), driver(5, { CarIsPaceCar: 1, CarClassID: 11 })],
+      league({ fallback: 'class', fallbackClassId: 'pro' })
+    ).session;
+    expect(lone.DriverInfo.LeagueSingleClassColor).toBe(0xff0000);
+
+    const mixed = apply(
+      [driver(0), driver(1)],
+      league({
+        rules: [
+          {
+            id: 'a',
+            conditions: [{ type: 'driver', value: 'Driver 1' }],
+            classId: 'pro',
+          },
+        ],
+      })
+    ).session;
+    expect(mixed.DriverInfo.LeagueSingleClassColor).toBeUndefined();
+
+    const simOnly = apply(
+      [driver(0), driver(1)],
+      league({
+        ignoreRules: [
+          { id: 'i', conditions: [{ type: 'driver', value: 'Driver 1' }] },
+        ],
+      })
+    ).session;
+    expect(simOnly.DriverInfo.LeagueSingleClassColor).toBeUndefined();
   });
 
   it('hides your own car too when the league allows it', () => {

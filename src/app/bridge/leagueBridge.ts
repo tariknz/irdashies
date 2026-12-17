@@ -79,12 +79,23 @@ export function setupLeagueBridge() {
     const settings = normalizeLeagueSettings(value);
     if (!settings) throw new TypeError('Invalid league settings');
     const leagues = await saveLeagueLibrary(settings.leagues);
-    await saveProfileLeague(settings.profileId ?? getCurrentProfileId(), {
+    const profileId = settings.profileId ?? getCurrentProfileId();
+    const selection = {
       enabled: settings.enabled,
       leagueId: leagues.some((league) => league.id === settings.activeLeagueId)
         ? settings.activeLeagueId
         : null,
-    });
+    };
+    // Most saves edit a league only: config.json holds every dashboard, so it
+    // is rewritten only when this profile's league mode or league changes.
+    const stored = getProfileLeague(profileId);
+    if (
+      !stored ||
+      stored.enabled !== selection.enabled ||
+      stored.leagueId !== selection.leagueId
+    ) {
+      await saveProfileLeague(profileId, selection);
+    }
     return apply();
   });
   ipcMain.handle('league:export', async (_event, value: unknown) => {

@@ -441,8 +441,7 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
       buffer.length = 0;
     });
     for (let carIdx = 0; carIdx < laps.length; carIdx += 1) {
-      if (carIdx === paceCarIdx || this.leagueHiddenCarIdxs.has(carIdx))
-        continue;
+      if (carIdx === paceCarIdx) continue;
       const classId = Number(classes[carIdx] ?? -1);
       const distance = Number(distances[carIdx] ?? 0);
       const surface = Number(surfaces?.[carIdx] ?? TrackLocation.OnTrack);
@@ -461,6 +460,9 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
         this.lastProgress[carIdx] = rawProgress;
         this.effectiveProgress[carIdx] = rawProgress;
       }
+      // Tracked above while hidden too: a car a league shows again must not be
+      // judged towed, or held at old progress, from before it was hidden.
+      if (this.leagueHiddenCarIdxs.has(carIdx)) continue;
       let drivers = this.classBuffers.get(classId);
       if (!drivers) {
         drivers = [];

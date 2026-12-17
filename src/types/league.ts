@@ -5,7 +5,8 @@ export type LeagueCondition =
   | { type: 'iRating'; op: LeagueComparison; value: number }
   | { type: 'safetyRating'; op: LeagueComparison; value: number }
   | { type: 'carName'; pattern: string }
-  | { type: 'carClass'; value: string };
+  | { type: 'carClass'; value: string }
+  | { type: 'carNumberRange'; min: number | null; max: number | null };
 
 export type LeagueConditionType = LeagueCondition['type'];
 
@@ -28,7 +29,7 @@ export interface LeagueIgnoreRule {
   conditions: LeagueCondition[];
 }
 
-export type LeagueFallback = 'sim' | 'ignore';
+export type LeagueFallback = 'sim' | 'ignore' | 'class';
 
 export interface League {
   id: string;
@@ -37,6 +38,7 @@ export interface League {
   rules: LeagueRule[];
   ignoreRules: LeagueIgnoreRule[];
   fallback: LeagueFallback;
+  fallbackClassId?: string;
   neverHideOwnCar?: boolean;
 }
 
@@ -61,6 +63,8 @@ export interface LeagueBridge {
 
 export const LEAGUE_CLASS_ID_BASE = 900000;
 
+export const LEAGUE_CLASS_DEFAULT_COLOR = '#dc2626';
+
 export const EMPTY_LEAGUE_SETTINGS: LeagueSettings = {
   enabled: false,
   activeLeagueId: null,
@@ -80,6 +84,11 @@ const readFinite = (value: unknown) =>
 
 const readComparison = (value: unknown): LeagueComparison | undefined =>
   value === 'lt' || value === 'gt' ? value : undefined;
+
+const readCarNumber = (value: unknown): number | null => {
+  const number = readFinite(value);
+  return number !== undefined && number >= 0 ? Math.trunc(number) : null;
+};
 
 export const normalizeLeagueCondition = (
   value: unknown
@@ -103,9 +112,15 @@ export const normalizeLeagueCondition = (
       return pattern !== undefined ? { type: 'carName', pattern } : undefined;
     }
     case 'carClass': {
-      const text = readText(value.value);
+      const text = readText(value.value, 500);
       return text !== undefined ? { type: 'carClass', value: text } : undefined;
     }
+    case 'carNumberRange':
+      return {
+        type: 'carNumberRange',
+        min: readCarNumber(value.min),
+        max: readCarNumber(value.max),
+      };
     default:
       return undefined;
   }
@@ -126,7 +141,10 @@ const readClass = (value: unknown): LeagueClass | undefined => {
   return {
     id,
     name: readText(value.name, 60) ?? '',
-    color: color && HEX_COLOR.test(color) ? color.toLowerCase() : '#ffffff',
+    color:
+      color && HEX_COLOR.test(color)
+        ? color.toLowerCase()
+        : LEAGUE_CLASS_DEFAULT_COLOR,
     speed: readFinite(value.speed) ?? 0,
   };
 };
@@ -164,6 +182,7 @@ export const normalizeLeague = (value: unknown): League | undefined => {
   if (!isRecord(value)) return undefined;
   const id = readText(value.id);
   if (!id) return undefined;
+  const fallbackClassId = readText(value.fallbackClassId);
   return {
     id,
     name: readText(value.name, 80) ?? '',
@@ -182,7 +201,11 @@ export const normalizeLeague = (value: unknown): League | undefined => {
         ? value.ignoreRules.map(readIgnoreRule).filter((r) => r !== undefined)
         : []
     ),
-    fallback: value.fallback === 'ignore' ? 'ignore' : 'sim',
+    fallback:
+      value.fallback === 'ignore' || value.fallback === 'class'
+        ? value.fallback
+        : 'sim',
+    ...(fallbackClassId ? { fallbackClassId } : {}),
     ...(value.neverHideOwnCar === false ? { neverHideOwnCar: false } : {}),
   };
 };

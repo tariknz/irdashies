@@ -29,6 +29,7 @@ export interface CompiledLeague {
   rules: CompiledRule[];
   ignore: DriverTest[];
   fallback: League['fallback'];
+  fallbackClass?: CompiledClass;
   neverHideOwnCar: boolean;
 }
 
@@ -37,7 +38,6 @@ const NEVER: DriverTest = () => false;
 interface NormalizedNames {
   user: string;
   team: string;
-  carClass: string;
 }
 
 // Every name rule tests every driver, so each driver's names are normalized
@@ -50,7 +50,6 @@ const namesOf = (driver: Driver): NormalizedNames => {
     names = {
       user: normalizeLeagueName(driver.UserName),
       team: normalizeLeagueName(driver.TeamName),
-      carClass: normalizeLeagueName(driver.CarClassShortName),
     };
     normalizedNames.set(driver, names);
   }
@@ -103,8 +102,26 @@ const compileCondition = (condition: LeagueCondition): DriverTest => {
         pattern.test(d.CarModel ?? '');
     }
     case 'carClass': {
-      const name = normalizeLeagueName(condition.value);
-      return name ? (d) => namesOf(d).carClass === name : NEVER;
+      const pattern = compileLeagueCarPattern(condition.value);
+      return pattern ? (d) => pattern.test(d.CarClassShortName ?? '') : NEVER;
+    }
+    case 'carNumberRange': {
+      if (condition.min === null && condition.max === null) return NEVER;
+      // "Between 199 and 100" is read as between 100 and 199.
+      const reversed =
+        condition.min !== null &&
+        condition.max !== null &&
+        condition.min > condition.max;
+      const min = reversed ? condition.max : condition.min;
+      const max = reversed ? condition.min : condition.max;
+      return (d) => {
+        const text = String(d.CarNumber ?? '').trim();
+        if (!/^\d+$/.test(text)) return false;
+        const number = Number(text);
+        return (
+          (min === null || number >= min) && (max === null || number <= max)
+        );
+      };
     }
   }
 };
@@ -142,6 +159,10 @@ export const compileLeague = (league: League): CompiledLeague => {
       compileConditions(rule.conditions)
     ),
     fallback: league.fallback,
+    fallbackClass:
+      league.fallback === 'class' && league.fallbackClassId
+        ? classes.get(league.fallbackClassId)
+        : undefined,
     neverHideOwnCar: league.neverHideOwnCar !== false,
   };
 };
@@ -232,7 +253,7 @@ export const applyLeagueToSession = (
       continue;
     }
     const rule = league.rules.find((candidate) => candidate.test(driver));
-    const leagueClass = rule?.leagueClass;
+    const leagueClass = rule?.leagueClass ?? league.fallbackClass;
     if (!leagueClass && league.fallback === 'ignore' && canHide) {
       hiddenDrivers.push(driver);
       hidden.add(driver.CarIdx);
@@ -271,6 +292,7 @@ export const applyLeagueToSession = (
   let sessionInfo = raw.SessionInfo;
   let qualifyResults = raw.QualifyResultsInfo;
   let weekendInfo = raw.WeekendInfo;
+  let singleClassColor: number | undefined;
   if (classChanged || hidden.size > 0) {
     // Widgets decide between single- and multi-class layouts on this count,
     // so it follows the league classes and the cars still shown.
@@ -281,6 +303,13 @@ export const applyLeagueToSession = (
     }
     if (weekendInfo && shownClasses.size > 0) {
       weekendInfo = { ...weekendInfo, NumCarClasses: shownClasses.size };
+    }
+    if (shownClasses.size === 1) {
+      const shown = visible.find(
+        (driver) => !driver.CarIsPaceCar && !driver.IsSpectator
+      );
+      if (shown && shown.CarClassID >= LEAGUE_CLASS_ID_BASE)
+        singleClassColor = shown.CarClassColor;
     }
     const size = Math.max(
       64,
@@ -337,6 +366,9 @@ export const applyLeagueToSession = (
         ...info,
         Drivers: visible,
         LeagueHiddenDrivers: hiddenDrivers,
+        ...(singleClassColor !== undefined
+          ? { LeagueSingleClassColor: singleClassColor }
+          : {}),
       },
       SessionInfo: sessionInfo,
       ...(qualifyResults ? { QualifyResultsInfo: qualifyResults } : {}),

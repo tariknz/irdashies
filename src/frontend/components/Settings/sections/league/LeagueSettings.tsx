@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
+  CopyIcon,
   DownloadSimpleIcon,
-  MagnifyingGlassIcon,
   PlusIcon,
   TrashIcon,
   UploadSimpleIcon,
@@ -26,12 +26,15 @@ import { SettingToggleRow } from '../../components/SettingToggleRow';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { LeagueNamePicker, leagueLabel } from './LeagueNamePicker';
 import { LeagueRuleList } from './LeagueRuleList';
+import { LeagueColorPicker } from './LeagueColorPicker';
+import { LeagueClassSelect } from './LeagueClassSelect';
 import {
   addDriverRules,
   applyLeagueCsv,
   collectSessionDrivers,
   createLeague,
   createLeagueClass,
+  duplicateLeague,
   newLeagueId,
   parseLeagueCsv,
   type CollectedDrivers,
@@ -103,6 +106,7 @@ export const LeagueSettings = ({
 
   const [status, setStatus] = useState('');
   const [ruleQuery, setRuleQuery] = useState('');
+  const fallbackLabelId = useId();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [collected, setCollected] = useState<CollectedDrivers | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
@@ -213,7 +217,7 @@ export const LeagueSettings = ({
             League
           </h2>
           <p className="text-slate-400">
-            Give cars league classes, colours and nicknames, or hide them. In
+            Give cars league classes, colors and nicknames, or hide them. In
             league mode every overlay shows them this way. Leagues are shared by
             all profiles; each profile keeps its own league mode and league.
           </p>
@@ -257,11 +261,22 @@ export const LeagueSettings = ({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                aria-label="New league"
                 onClick={() => addLeague(createLeague('New league'))}
                 className="settings-button-primary"
               >
                 <PlusIcon size={14} aria-hidden="true" />
-                New league
+                New
+              </button>
+              <button
+                type="button"
+                aria-label="Duplicate league"
+                disabled={!league}
+                onClick={() => league && addLeague(duplicateLeague(league))}
+                className="settings-button"
+              >
+                <CopyIcon size={14} aria-hidden="true" />
+                Duplicate
               </button>
               <button
                 type="button"
@@ -294,11 +309,12 @@ export const LeagueSettings = ({
               <button
                 type="button"
                 disabled={!league}
+                aria-label="Delete league"
                 onClick={() => setConfirmDelete(true)}
                 className="settings-button-danger"
               >
                 <TrashIcon size={14} aria-hidden="true" />
-                Delete league
+                Delete
               </button>
             </div>
           </div>
@@ -327,14 +343,10 @@ export const LeagueSettings = ({
                         key={leagueClass.id}
                         className="flex flex-wrap items-center gap-3 py-2"
                       >
-                        <input
-                          type="color"
-                          aria-label={`Colour of class ${index + 1}`}
+                        <LeagueColorPicker
+                          label={`Color of class ${index + 1}`}
                           value={leagueClass.color}
-                          onChange={(event) =>
-                            setClass({ color: event.target.value })
-                          }
-                          className="h-9 w-12 cursor-pointer rounded border border-settings-boundary bg-slate-900 p-1"
+                          onChange={(color) => setClass({ color })}
                         />
                         <input
                           aria-label={`Name of class ${index + 1}`}
@@ -399,25 +411,46 @@ export const LeagueSettings = ({
             </SettingsSection>
 
             <SettingsSection title="Class rules">
-              <label className="flex flex-wrap items-center gap-3 text-sm text-slate-300">
-                If no rule gives the car a class
+              <div className="flex flex-wrap items-center gap-3 text-sm text-slate-300">
+                <span id={fallbackLabelId}>
+                  If no rule gives the car a class
+                </span>
                 <select
+                  aria-labelledby={fallbackLabelId}
                   value={league.fallback}
-                  onChange={(event) =>
+                  onChange={(event) => {
+                    const value = event.target.value;
                     updateLeague((current) => ({
                       ...current,
                       fallback:
-                        event.target.value === 'ignore' ? 'ignore' : 'sim',
-                    }))
-                  }
+                        value === 'ignore' || value === 'class' ? value : 'sim',
+                    }));
+                  }}
                   className="settings-field min-w-0 flex-1 basis-60 sm:max-w-sm"
                 >
                   <option value="sim">
                     Keep the iRacing class and driver name
                   </option>
+                  <option value="class">Put it in the class</option>
                   <option value="ignore">Hide the car from overlays</option>
                 </select>
-              </label>
+                {league.fallback === 'class' && (
+                  <LeagueClassSelect
+                    label="Class for cars no rule gives a class"
+                    value={league.fallbackClassId}
+                    classes={league.classes}
+                    onChange={(fallbackClassId) =>
+                      updateLeague((current) => {
+                        const next = { ...current };
+                        if (fallbackClassId)
+                          next.fallbackClassId = fallbackClassId;
+                        else delete next.fallbackClassId;
+                        return next;
+                      })
+                    }
+                  />
+                )}
+              </div>
               <p className="text-sm text-slate-400">
                 Rules are checked from the top; the first one that matches a car
                 applies. Match a driver by iRacing ID, by car number starting
@@ -427,46 +460,32 @@ export const LeagueSettings = ({
                 A name also matches a team name: in a team race, a rule with the
                 team&apos;s name follows the car whoever drives it.
               </p>
-              <label className="flex min-h-9 min-w-0 items-center gap-2 rounded-md border border-settings-boundary bg-slate-900 px-2 text-slate-400 focus-within:outline-2 focus-within:outline-offset-3 focus-within:outline-accent-400">
-                <MagnifyingGlassIcon size={16} className="shrink-0" />
-                <input
-                  type="search"
-                  aria-label="Find a rule"
-                  placeholder="Find a rule by driver, value, nickname or class"
-                  value={ruleQuery}
-                  onChange={(event) => setRuleQuery(event.target.value)}
-                  className="min-h-9 w-full min-w-0 bg-transparent text-sm text-slate-200 outline-none placeholder:text-slate-400 focus-visible:outline-none!"
-                />
-              </label>
               <LeagueRuleList
                 rules={league.rules}
                 classes={league.classes}
                 label="rule"
                 query={ruleQuery}
+                onQueryChange={setRuleQuery}
+                searchPlaceholder="Find a rule by driver, value, nickname or class"
+                addLabel="Add rule"
+                onAdd={() => {
+                  setRuleQuery('');
+                  updateLeague((current) => ({
+                    ...current,
+                    rules: [
+                      ...current.rules,
+                      {
+                        id: newLeagueId(),
+                        conditions: [{ type: 'driver', value: '' }],
+                      },
+                    ],
+                  }));
+                }}
                 onChange={(rules) =>
                   updateLeague((current) => ({ ...current, rules }))
                 }
               />
               <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateLeague((current) => ({
-                      ...current,
-                      rules: [
-                        ...current.rules,
-                        {
-                          id: newLeagueId(),
-                          conditions: [{ type: 'driver', value: '' }],
-                        },
-                      ],
-                    }))
-                  }
-                  className="settings-button"
-                >
-                  <PlusIcon size={14} aria-hidden="true" />
-                  Add rule
-                </button>
                 <button
                   type="button"
                   onClick={() =>
@@ -481,7 +500,7 @@ export const LeagueSettings = ({
                 <button
                   type="button"
                   onClick={() => csvRef.current?.click()}
-                  title="CSV lines: iRacing ID, #car number or driver name; class name; class colour; class speed; nickname (optional)."
+                  title="CSV lines: iRacing ID, #car number or driver name; class name; class color; class speed; nickname (optional)."
                   className="settings-button"
                 >
                   <UploadSimpleIcon size={14} aria-hidden="true" />
@@ -523,13 +542,8 @@ export const LeagueSettings = ({
               <LeagueRuleList
                 rules={league.ignoreRules}
                 label="hidden car rule"
-                onChange={(ignoreRules) =>
-                  updateLeague((current) => ({ ...current, ignoreRules }))
-                }
-              />
-              <button
-                type="button"
-                onClick={() =>
+                addLabel="Add hidden car rule"
+                onAdd={() =>
                   updateLeague((current) => ({
                     ...current,
                     ignoreRules: [
@@ -541,11 +555,10 @@ export const LeagueSettings = ({
                     ],
                   }))
                 }
-                className="settings-button"
-              >
-                <PlusIcon size={14} aria-hidden="true" />
-                Add hidden car rule
-              </button>
+                onChange={(ignoreRules) =>
+                  updateLeague((current) => ({ ...current, ignoreRules }))
+                }
+              />
             </SettingsSection>
           </>
         )}

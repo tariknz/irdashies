@@ -1,4 +1,5 @@
 import {
+  LEAGUE_CLASS_DEFAULT_COLOR,
   normalizeLeagueName,
   parseLeagueDriverKey,
   type Driver,
@@ -21,12 +22,45 @@ export const createLeague = (name: string): League => ({
   fallback: 'sim',
 });
 
+export const LEAGUE_COLOR_SWATCHES: readonly { name: string; hex: string }[] = [
+  { name: 'irDashies red', hex: LEAGUE_CLASS_DEFAULT_COLOR },
+  { name: 'Red', hex: '#ef4444' },
+  { name: 'Orange', hex: '#f97316' },
+  { name: 'Amber', hex: '#f59e0b' },
+  { name: 'Yellow', hex: '#eab308' },
+  { name: 'Lime', hex: '#84cc16' },
+  { name: 'Green', hex: '#22c55e' },
+  { name: 'Emerald', hex: '#10b981' },
+  { name: 'Teal', hex: '#14b8a6' },
+  { name: 'Cyan', hex: '#06b6d4' },
+  { name: 'Sky', hex: '#0ea5e9' },
+  { name: 'Blue', hex: '#3b82f6' },
+  { name: 'Indigo', hex: '#6366f1' },
+  { name: 'Violet', hex: '#8b5cf6' },
+  { name: 'Purple', hex: '#a855f7' },
+  { name: 'Fuchsia', hex: '#d946ef' },
+  { name: 'Pink', hex: '#ec4899' },
+  { name: 'Rose', hex: '#f43f5e' },
+];
+
+const COPY_SUFFIX = ' - copy';
+const LEAGUE_NAME_MAX = 80;
+
+export const duplicateLeague = (league: League): League => ({
+  ...structuredClone(league),
+  id: newLeagueId(),
+  name: `${(league.name.trim() || 'Untitled league').slice(
+    0,
+    LEAGUE_NAME_MAX - COPY_SUFFIX.length
+  )}${COPY_SUFFIX}`,
+});
+
 export const createLeagueClass = (
   existing: readonly LeagueClass[]
 ): LeagueClass => ({
   id: newLeagueId(),
   name: `Class ${existing.length + 1}`,
-  color: '#ffffff',
+  color: LEAGUE_CLASS_DEFAULT_COLOR,
   speed: existing.reduce((max, c) => Math.max(max, c.speed), 0) + 1,
 });
 
@@ -125,8 +159,8 @@ export const parseLeagueCsv = (text: string): ParsedCsv => {
       splitLine(line);
     const parsedColor = normalizeColor(color);
     const parsedSpeed = readSpeed(speed);
-    // A header names its colour and speed columns, or at least its class
-    // column; a first driver line can leave colour and speed empty, as any
+    // A header names its color and speed columns, or at least its class
+    // column; a first driver line can leave color and speed empty, as any
     // later line may, and is read like them.
     const isHeader =
       index === 0 &&
@@ -175,7 +209,7 @@ export const applyLeagueCsv = (
       leagueClass = {
         id: newLeagueId(),
         name: className,
-        color: row.color ?? '#ffffff',
+        color: row.color ?? LEAGUE_CLASS_DEFAULT_COLOR,
         speed: row.speed ?? 0,
       };
       classes.push(leagueClass);

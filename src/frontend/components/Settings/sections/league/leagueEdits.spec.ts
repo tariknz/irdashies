@@ -6,6 +6,7 @@ import {
   collectSessionDrivers,
   createLeague,
   createLeagueClass,
+  duplicateLeague,
   parseLeagueCsv,
   singleDriverKey,
 } from './leagueEdits';
@@ -13,7 +14,7 @@ import {
 describe('parseLeagueCsv', () => {
   it('reads the five columns and skips a header line', () => {
     const { rows, skipped } = parseLeagueCsv(
-      '﻿iRacing ID;Class;Colour;Speed;Nickname\r\n' +
+      '﻿iRacing ID;Class;Color;Speed;Nickname\r\n' +
         '123456;Pro;#FF0000;2;Rocket\n' +
         '#12; Am ;0f0;1,5\n' +
         'Jane Doe;Pro;;;\n' +
@@ -34,7 +35,7 @@ describe('parseLeagueCsv', () => {
     expect(skipped).toBe(1);
   });
 
-  it('reads a first driver line without colour and speed as a driver', () => {
+  it('reads a first driver line without color and speed as a driver', () => {
     expect(parseLeagueCsv('#7;Pro\n#8;Am').rows).toEqual([
       { key: '#7', className: 'Pro' },
       { key: '#8', className: 'Am' },
@@ -162,10 +163,46 @@ describe('collectSessionDrivers', () => {
   });
 });
 
+describe('duplicateLeague', () => {
+  it('copies everything under a new id and a "- copy" name', () => {
+    const original: League = {
+      ...createLeague('Sunday Cup'),
+      classes: [{ id: 'pro', name: 'Pro', color: '#ff0000', speed: 2 }],
+      rules: [
+        {
+          id: 'r',
+          conditions: [{ type: 'driver', value: '#7' }],
+          classId: 'pro',
+        },
+      ],
+      fallback: 'class',
+      fallbackClassId: 'pro',
+    };
+    const copy = duplicateLeague(original);
+    expect(copy.id).not.toBe(original.id);
+    expect(copy).toEqual({
+      ...original,
+      id: copy.id,
+      name: 'Sunday Cup - copy',
+    });
+    copy.rules[0].conditions.push({ type: 'iRating', op: 'gt', value: 1 });
+    expect(original.rules[0].conditions).toHaveLength(1);
+  });
+
+  it('keeps the copied name within the name length', () => {
+    expect(duplicateLeague(createLeague('x'.repeat(80))).name).toBe(
+      `${'x'.repeat(73)} - copy`
+    );
+    expect(duplicateLeague(createLeague('  ')).name).toBe(
+      'Untitled league - copy'
+    );
+  });
+});
+
 describe('createLeagueClass', () => {
   it('numbers the class and puts it above the fastest one', () => {
     expect(
       createLeagueClass([{ id: 'a', name: 'A', color: '#ffffff', speed: 4 }])
-    ).toMatchObject({ name: 'Class 2', speed: 5 });
+    ).toMatchObject({ name: 'Class 2', speed: 5, color: '#dc2626' });
   });
 });

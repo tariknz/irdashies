@@ -28,7 +28,7 @@ describe('normalizeLeagueSettings', () => {
           classes: [
             { id: 'c', name: 'Pro', color: '#ABCDEF', speed: 3 },
             { id: 'c', name: 'Duplicate', color: '#000000', speed: 1 },
-            { id: 'd', name: 'Bad colour', color: 'red', speed: 'fast' },
+            { id: 'd', name: 'Bad color', color: 'red', speed: 'fast' },
           ],
           rules: [
             {
@@ -61,9 +61,32 @@ describe('normalizeLeagueSettings', () => {
     expect(
       normalizeLeague({ id: 'a', neverHideOwnCar: 'no' })?.neverHideOwnCar
     ).toBeUndefined();
+    expect(
+      normalizeLeague({ id: 'a', fallback: 'class', fallbackClassId: 'c' })
+    ).toMatchObject({ fallback: 'class', fallbackClassId: 'c' });
+    expect(
+      normalizeLeague({
+        id: 'a',
+        rules: [
+          {
+            id: 'r',
+            conditions: [
+              { type: 'carNumberRange', min: 100.7, max: 'x' },
+              { type: 'carNumberRange', min: -1, max: 199 },
+            ],
+          },
+        ],
+      })?.rules[0].conditions
+    ).toEqual([
+      { type: 'carNumberRange', min: 100, max: null },
+      { type: 'carNumberRange', min: null, max: 199 },
+    ]);
+    expect(normalizeLeague({ id: 'a', fallback: 'other' })?.fallback).toBe(
+      'sim'
+    );
     expect(league?.classes).toEqual([
       { id: 'c', name: 'Pro', color: '#abcdef', speed: 3 },
-      { id: 'd', name: 'Bad colour', color: '#ffffff', speed: 0 },
+      { id: 'd', name: 'Bad color', color: '#dc2626', speed: 0 },
     ]);
     expect(league?.rules[0].conditions).toEqual([
       { type: 'driver', value: '' },

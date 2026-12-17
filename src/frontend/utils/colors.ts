@@ -293,6 +293,12 @@ const customColorStyle = (color: number): ColorStyleDefinition => {
   return style;
 };
 
+let leagueSingleClassColor: number | undefined;
+
+export const setLeagueSingleClassColor = (color: number | undefined) => {
+  leagueSingleClassColor = color;
+};
+
 export const getTailwindStyle = (
   color?: number,
   highlightColor?: number,
@@ -301,14 +307,16 @@ export const getTailwindStyle = (
   let hex: string | undefined;
   let custom: ColorStyleDefinition | undefined;
 
-  if (isMultiClass && color !== undefined) {
-    const colorName = IRACING_CLASS_COLOR_MAP[color];
+  const leagueColor = isMultiClass ? undefined : leagueSingleClassColor;
+  const classColor = leagueColor ?? color;
+  if ((isMultiClass || leagueColor !== undefined) && classColor !== undefined) {
+    const colorName = IRACING_CLASS_COLOR_MAP[classColor];
     if (colorName) {
       hex = COLOR_NAME_TO_HEX[colorName];
     } else {
-      hex = LMU_CLASS_COLOR_HEX[color];
-      if (!hex && (color & 0xffffff) === 0xffffff) hex = '#78716c';
-      else if (!hex) custom = customColorStyle(color);
+      hex = LMU_CLASS_COLOR_HEX[classColor];
+      if (!hex && (classColor & 0xffffff) === 0xffffff) hex = '#78716c';
+      else if (!hex) custom = customColorStyle(classColor);
     }
   } else if (highlightColor !== undefined) {
     hex = `#${highlightColor.toString(16).padStart(6, '0')}`;
