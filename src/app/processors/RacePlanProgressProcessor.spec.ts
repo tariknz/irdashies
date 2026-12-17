@@ -863,6 +863,284 @@ describe('RacePlanProgressProcessor', () => {
       ]);
     });
 
+    it('counts a stop once when joining in the stall after the driver swap', () => {
+      const { sim, startLap, slot, driverId } = midRace(0);
+      sim.setDriver(driverId);
+      sim.surface = TrackLocation.InPitStall;
+      sim.tick(30);
+      sim.surface = TrackLocation.OnTrack;
+      sim.tick(JOIN_SETTLE_SEC);
+      expect(lastInput().actual).toMatchObject([
+        { driverId, planIndex: slot, startLap, endLap: null },
+      ]);
+    });
+
+    it('keeps the current stint when the driver flickers in the stall before a swap', () => {
+      const { sim, selection, slot, startLap, driverId, otherId } = midRace(2);
+      const nextDriver = selection.strategy.stints[slot + 1].driverId ?? 0;
+      sim.setDriver(driverId);
+      sim.tick(5);
+      sim.surface = TrackLocation.InPitStall;
+      sim.tick(2);
+      sim.setDriver(otherId);
+      sim.tick(2);
+      sim.setDriver(driverId);
+      sim.tick(JOIN_SETTLE_SEC + 5);
+      sim.setDriver(nextDriver);
+      sim.tick(5);
+      sim.surface = TrackLocation.OnTrack;
+      sim.tick(JOIN_SETTLE_SEC);
+      expect(lastInput().actual).toMatchObject([
+        { driverId, planIndex: slot, startLap, endLap: startLap + 2 },
+        { driverId: nextDriver, planIndex: slot + 1, startLap: startLap + 2 },
+      ]);
+    });
+
+    it('keeps the plan stint when the laps load during an extra fuel stop', () => {
+      const { sim, slot, startLap, driverId } = midRace(20);
+      sim.fuelVisible = true;
+      sim.fuel = 10;
+      sim.setDriver(driverId);
+      sim.lapCountOverride = -1;
+      sim.tick(4);
+      sim.surface = TrackLocation.InPitStall;
+      sim.tick(3);
+      sim.lapCountOverride = null;
+      sim.fuel += 20;
+      sim.tick(25);
+      sim.surface = TrackLocation.OnTrack;
+      sim.tick(JOIN_SETTLE_SEC);
+      expect(lastInput().actual).toMatchObject([
+        { driverId, planIndex: slot, startLap, endLap: startLap + 20 },
+        { driverId, planIndex: slot, startLap: startLap + 20, endLap: null },
+      ]);
+    });
+
+    it('keeps the laps before an extra stop when the driver flickers in the stall', () => {
+      const { sim, slot, startLap, driverId, otherId } = midRace(8);
+      sim.fuelVisible = true;
+      sim.fuel = 15;
+      sim.setDriver(driverId);
+      sim.tick(5);
+      sim.surface = TrackLocation.InPitStall;
+      sim.tick(2);
+      sim.setDriver(otherId);
+      sim.tick(2);
+      sim.setDriver(driverId);
+      sim.fuel += 15;
+      sim.tick(25);
+      sim.surface = TrackLocation.OnTrack;
+      sim.tick(JOIN_SETTLE_SEC);
+      expect(lastInput().actual).toMatchObject([
+        { driverId, planIndex: slot, startLap, endLap: startLap + 8 },
+        { driverId, planIndex: slot, startLap: startLap + 8, endLap: null },
+      ]);
+    });
+
+    it('keeps the stint times in order when the next driver shows before the stop', () => {
+      const { sim, selection, slot, planned, startLap, otherId } = midRace(0);
+      const nextDriver = selection.strategy.stints[slot + 1].driverId ?? 0;
+      sim.laps = startLap + planned.laps - 1;
+      sim.setDriver(nextDriver);
+      sim.tick(5);
+      sim.surface = TrackLocation.InPitStall;
+      sim.tick(3);
+      sim.setDriver(otherId);
+      sim.tick(3);
+      sim.setDriver(nextDriver);
+      sim.tick(25);
+      sim.surface = TrackLocation.OnTrack;
+      sim.tick(JOIN_SETTLE_SEC);
+      expect(lastInput().actual).toMatchObject([
+        { driverId: nextDriver, planIndex: slot + 1, endLap: null },
+      ]);
+    });
+
+    describe('rejoining during a stop', () => {
+      const rejoinInStall = (missedStints: number, lapsIn = 0) => {
+        const persistence = memoryPersistence();
+        const { sim, selection } = start({ persistence });
+        const { stints } = selection.strategy;
+        sim.driveLaps(5);
+        sim.processor.onLifecycle({ type: 'disconnect' });
+        const laps = lapsBefore(selection, missedStints + 1) + lapsIn;
+        sim.time += (laps - sim.laps) * PLAN_LAP_SEC;
+        sim.laps = laps;
+        sim.processor.onLifecycle({ type: 'enter', replay: false });
+        const oldDriver = stints[missedStints].driverId ?? DRIVER_A;
+        const newDriver = stints[missedStints + 1].driverId ?? DRIVER_B;
+        return { sim, selection, laps, oldDriver, newDriver, persistence };
+      };
+      const expectOrdered = (record: RacePlanHistoryRecord | undefined) => {
+        for (const stint of record?.stints ?? []) {
+          expect(stint.endSec ?? Infinity).toBeGreaterThanOrEqual(
+            stint.startSec
+          );
+          expect(stint.endLap ?? Infinity).toBeGreaterThanOrEqual(
+            stint.startLap
+          );
+        }
+      };
+
+      it.each([
+        { name: 'from the start', before: 0, approach: 0, lapsLoad: 0 },
+        { name: 'part way through', before: 5, approach: 0, lapsLoad: 0 },
+        { name: 'before the stall', before: 0, approach: 3, lapsLoad: 0 },
+        { name: 'before the laps', before: 0, approach: 0, lapsLoad: 2 },
+      ])(
+        'counts the stop once when the new driver shows $name',
+        ({ before, approach, lapsLoad }) => {
+          const { sim, laps, oldDriver, newDriver, persistence } =
+            rejoinInStall(0);
+          sim.setDriver(before > 0 ? oldDriver : newDriver);
+          sim.tick(approach);
+          sim.surface = TrackLocation.InPitStall;
+          if (lapsLoad > 0) sim.lapCountOverride = -1;
+          sim.tick();
+          const entry = sim.time;
+          sim.tick(Math.max(before, lapsLoad));
+          sim.lapCountOverride = null;
+          sim.setDriver(newDriver);
+          sim.tick(30);
+          sim.surface = TrackLocation.OnTrack;
+          sim.tick(JOIN_SETTLE_SEC + 1);
+          expect(lastInput().actual).toMatchObject([
+            { planIndex: 0, startLap: 0, endLap: laps },
+            {
+              driverId: newDriver,
+              planIndex: 1,
+              startLap: laps,
+              endLap: null,
+            },
+          ]);
+          const { raceStartMs } = sim.snapshot;
+          expect(lastInput().actual[0].endSec).toBeCloseTo(
+            (CLOCK_BASE_MS + entry * 1000 - (raceStartMs ?? 0)) / 1000,
+            0
+          );
+          expect(sim.snapshot.stops).toMatchObject([{ lap: laps }]);
+          expectOrdered(persistence.records.get(SUB_SESSION_ID));
+        }
+      );
+
+      it('finds the right stint when another stop was missed while away', () => {
+        const { sim, laps, newDriver, persistence } = rejoinInStall(2);
+        sim.setDriver(newDriver);
+        sim.surface = TrackLocation.InPitStall;
+        sim.tick(30);
+        sim.surface = TrackLocation.OnTrack;
+        sim.tick(JOIN_SETTLE_SEC + 1);
+        expect(lastInput().actual.at(-1)).toMatchObject({
+          driverId: newDriver,
+          planIndex: 3,
+          startLap: laps,
+          endLap: null,
+        });
+        expectOrdered(persistence.records.get(SUB_SESSION_ID));
+      });
+
+      it.each([
+        { lapsIn: 10, approach: 0 },
+        { lapsIn: 20, approach: 4 },
+      ])(
+        'keeps an extra fuel stop $lapsIn laps after the missed swap apart from it',
+        ({ lapsIn, approach }) => {
+          const { sim, laps, newDriver, persistence } = rejoinInStall(
+            0,
+            lapsIn
+          );
+          const swapLap = laps - lapsIn;
+          sim.fuel = 10;
+          sim.setDriver(newDriver);
+          sim.tick(approach);
+          sim.surface = TrackLocation.InPitStall;
+          sim.tick(2);
+          sim.fuel += 20;
+          sim.tick(28);
+          sim.surface = TrackLocation.OnTrack;
+          sim.tick(JOIN_SETTLE_SEC + 1);
+          expect(lastInput().actual).toMatchObject([
+            { planIndex: 0, startLap: 0, endLap: swapLap },
+            { driverId: newDriver, planIndex: 1, startLap: swapLap },
+            { driverId: newDriver, planIndex: 1, startLap: laps, endLap: null },
+          ]);
+          expect(sim.snapshot.stops).toMatchObject([{ driverChanged: false }]);
+          expectOrdered(persistence.records.get(SUB_SESSION_ID));
+        }
+      );
+
+      it.each([8, 18])(
+        'does not mark a swap on a %i s stop well after the missed one',
+        (stallSec) => {
+          const { sim, newDriver } = rejoinInStall(0, 10);
+          sim.fuelVisible = false;
+          sim.setDriver(newDriver);
+          sim.surface = TrackLocation.InPitStall;
+          sim.tick(stallSec);
+          sim.surface = TrackLocation.OnTrack;
+          sim.tick(JOIN_SETTLE_SEC + 1);
+          expect(sim.snapshot.stops).toMatchObject([{ driverChanged: false }]);
+          expect(lastInput().actual).toMatchObject([
+            { planIndex: 0, endLap: BOX_AFTER_LAPS },
+            { planIndex: 1, startLap: BOX_AFTER_LAPS, endLap: null },
+          ]);
+        }
+      );
+
+      it('counts a planned stop when the laps load during it', () => {
+        const { sim, selection, laps, newDriver } = rejoinInStall(0, 34);
+        expect(selection.strategy.stints[2].driverId).toBe(newDriver);
+        sim.fuel = 5;
+        sim.lapCountOverride = -1;
+        sim.setDriver(newDriver);
+        sim.surface = TrackLocation.InPitStall;
+        sim.tick(3);
+        sim.lapCountOverride = null;
+        sim.fuel += 25;
+        sim.tick(27);
+        sim.surface = TrackLocation.OnTrack;
+        sim.tick(JOIN_SETTLE_SEC + 1);
+        expect(lastInput().actual.at(-1)).toMatchObject({
+          driverId: newDriver,
+          planIndex: 2,
+          startLap: laps,
+          endLap: null,
+        });
+      });
+
+      it('keeps the stint times in order when two new drivers show in one stop', () => {
+        const { sim, selection, newDriver, persistence } = rejoinInStall(0);
+        const third = selection.strategy.stints.find(
+          ({ driverId }) =>
+            driverId !== newDriver &&
+            driverId !== selection.strategy.stints[0].driverId
+        )?.driverId;
+        sim.setDriver(newDriver);
+        sim.surface = TrackLocation.InPitStall;
+        sim.tick(JOIN_SETTLE_SEC + 5);
+        sim.setDriver(third ?? 0);
+        sim.tick(5);
+        sim.surface = TrackLocation.OnTrack;
+        sim.tick(JOIN_SETTLE_SEC + 1);
+        expect(lastInput().actual.at(-1)?.driverId).toBe(third);
+        expectOrdered(persistence.records.get(SUB_SESSION_ID));
+      });
+
+      it('marks the swap on a short stop that ends before the rejoin settles', () => {
+        const { sim, newDriver } = rejoinInStall(0);
+        sim.fuelVisible = false;
+        sim.setDriver(newDriver);
+        sim.surface = TrackLocation.InPitStall;
+        sim.tick(12);
+        sim.surface = TrackLocation.OnTrack;
+        sim.tick(JOIN_SETTLE_SEC + 1);
+        expect(sim.snapshot.stops).toMatchObject([{ driverChanged: true }]);
+        expect(lastInput().actual.map((stint) => stint.planIndex)).toEqual([
+          0, 1,
+        ]);
+      });
+    });
+
     it('counts a late stop once in a double stint when joining just before it', () => {
       const { sim, selection } = midRace(1);
       const { stints } = selection.strategy;
