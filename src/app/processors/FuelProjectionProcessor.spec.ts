@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Session, Telemetry } from '@irdashies/types';
+import { SessionState, type Session, type Telemetry } from '@irdashies/types';
 import { FuelProjectionProcessor } from './FuelProjectionProcessor';
 
 const frame = (values: Record<string, number | boolean>): Telemetry =>
@@ -235,6 +235,105 @@ describe('FuelProjectionProcessor', () => {
 
     expect(processor.snapshot().isOnTrack).toBe(true);
     expect(processor.snapshot().engine.wasOnPitRoad).toBe(true);
+  });
+
+  it('uses the scheduled duration through gridding, pacing and the first green frame', () => {
+    const processor = new FuelProjectionProcessor();
+    processor.init({
+      DriverInfo: {
+        DriverCarIdx: 0,
+        Drivers: [{ CarIdx: 0, CarClassID: 1, CarClassEstLapTime: 78 }],
+      },
+      SessionInfo: {
+        Sessions: [
+          { SessionNum: 0, SessionType: 'Race', SessionLaps: 'unlimited' },
+        ],
+      },
+    } as unknown as Session);
+
+    const feed = (
+      state: SessionState,
+      time: number,
+      distance: number,
+      lap = 0
+    ) =>
+      processor.onFrame(
+        frame({
+          SessionState: state,
+          SessionTimeTotal: 900,
+          SessionTimeRemain: time,
+          SessionLapsRemain: 32767,
+          Lap: lap,
+          LapDistPct: distance,
+          CarIdxLap: lap,
+          CarIdxLapDistPct: distance,
+          CarIdxPosition: 1,
+        })
+      );
+
+    for (const [state, time, distance] of [
+      [SessionState.GetInCar, 274.75, 0.056],
+      [SessionState.Warmup, -1, 0.056],
+      [SessionState.ParadeLaps, -1, 0.841],
+      [SessionState.Racing, -1, 0.934],
+      [SessionState.Racing, 898.87, 0.94],
+    ]) {
+      feed(state, time, distance);
+      expect(processor.snapshot()).toMatchObject({
+        sessionTimeRemain: time,
+        calculatedTotalRaceLaps: 12,
+        estimatedLapsRemaining: 12,
+        hasValidRaceEstimate: true,
+        isFixedLapRace: false,
+      });
+    }
+
+    feed(SessionState.Racing, 815, 0.25, 2);
+    expect(processor.snapshot()).toMatchObject({
+      calculatedTotalRaceLaps: 12,
+      estimatedLapsRemaining: 10.75,
+    });
+
+    feed(SessionState.Checkered, 300, 0.1, 12);
+    expect(processor.snapshot().estimatedLapsRemaining).toBe(0);
+
+    feed(SessionState.GetInCar, 280, 0.95);
+    expect(processor.snapshot().estimatedLapsRemaining).toBe(12);
+  });
+
+  it('keeps the full fixed lap limit until the first race lap', () => {
+    const processor = new FuelProjectionProcessor();
+    processor.init({
+      SessionInfo: {
+        Sessions: [{ SessionNum: 0, SessionType: 'Race', SessionLaps: '8' }],
+      },
+    } as unknown as Session);
+
+    for (const [state, time, total, lap, remaining] of [
+      [SessionState.GetInCar, 274.75, 604800, 0, 8],
+      [SessionState.ParadeLaps, -1, 604800, 0, 8],
+      [SessionState.ParadeLaps, -1, 604800, 1, 8],
+      [SessionState.ParadeLaps, 604800, 128, 0, 8],
+      [SessionState.Racing, 604800, 128, 0, 8],
+      [SessionState.Racing, 604800, 128, 1, 7.25],
+    ]) {
+      processor.onFrame(
+        frame({
+          SessionState: state,
+          SessionTimeTotal: total,
+          SessionTimeRemain: time,
+          CarIdxBestLapTime: 90,
+          Lap: lap,
+          LapDistPct: 0.75,
+        })
+      );
+      expect(processor.snapshot()).toMatchObject({
+        calculatedTotalRaceLaps: 8,
+        estimatedLapsRemaining: remaining,
+        hasValidRaceEstimate: true,
+        isFixedLapRace: true,
+      });
+    }
   });
 
   it('projects timed-race distance using class pace', () => {

@@ -28,6 +28,10 @@ export interface LapRecorderFrame {
   lapCompleted: number;
   incidentCount: number;
   simLapInvalidated: boolean;
+  /** Off the track surface. Absent from a recorder that does not judge segments. */
+  offTrack?: boolean;
+  /** LMU's cumulative track-limits points. Absent where not tracked. */
+  trackLimitsPoints?: number;
 }
 
 export interface RecorderLap {
@@ -97,6 +101,22 @@ export interface RecorderLap {
    */
   prevSimLapInvalidated: boolean;
   /**
+   * SessionTime of the latest frame on which anything that disqualifies a
+   * stretch of driving held: an incident or track-limits strike landing, the
+   * sim's void flag coming on, pit road, off track or out of the world, a
+   * spin, a gap or a reset. -Infinity before any.
+   *
+   * Lets a part of a lap be judged on its own: it was driven cleanly when this
+   * stayed before its start until a little after its end. Frame memory, not
+   * lap state, so a problem just after the line still reaches back to the
+   * stretch before it.
+   */
+  lastProblemTime: number;
+  /** PlayerCarMyIncidentCount on the previous frame; -1 before the first. */
+  prevIncidentCount: number;
+  /** Track-limits points on the previous frame; -1 before the first. */
+  prevTrackLimitsPoints: number;
+  /**
    * Running speed range for this lap. Tracked incrementally so the plot has a
    * stable vertical scale before any reference lap exists, without rescanning
    * every sample each frame.
@@ -154,6 +174,13 @@ export interface LapRecorderOptions<T, L extends RecorderLap> {
     throttle: number,
     brake: number
   ) => void;
+  /**
+   * A genuine start/finish crossing, just before the lap is rewound. The lap
+   * still holds every sample driven, and `frame` is the first one past the
+   * line, so the stretch up to the line can be measured to the line itself.
+   * Called for every crossing, clean lap or not.
+   */
+  onLapFinishing?: (lap: L, frame: LapRecorderFrame) => void;
 }
 
 export interface LapRecorderStep<T> {
@@ -193,6 +220,9 @@ export function createRecorderLap(
     lastLapTimeOnLap: -1,
     prevLapCompleted: -1,
     prevSimLapInvalidated: false,
+    lastProblemTime: Number.NEGATIVE_INFINITY,
+    prevIncidentCount: -1,
+    prevTrackLimitsPoints: -1,
     speedMinMs: Number.POSITIVE_INFINITY,
     speedMaxMs: Number.NEGATIVE_INFINITY,
     lastNotifiedM: Number.NEGATIVE_INFINITY,
@@ -286,6 +316,28 @@ export function lapStartReason(
   return atLine ? null : 'partial-lap';
 }
 
+function noteProblems(
+  lap: RecorderLap,
+  frame: LapRecorderFrame,
+  alsoWrong: boolean
+): void {
+  const trackLimitsPoints = frame.trackLimitsPoints ?? 0;
+  if (
+    alsoWrong ||
+    (lap.prevIncidentCount >= 0 &&
+      frame.incidentCount > lap.prevIncidentCount) ||
+    (lap.prevTrackLimitsPoints >= 0 &&
+      trackLimitsPoints > lap.prevTrackLimitsPoints) ||
+    frame.onPitRoad ||
+    !frame.isOnTrack ||
+    frame.offTrack === true
+  ) {
+    lap.lastProblemTime = frame.sessionTime;
+  }
+  lap.prevIncidentCount = frame.incidentCount;
+  if (trackLimitsPoints >= 0) lap.prevTrackLimitsPoints = trackLimitsPoints;
+}
+
 export function recordLapFrame<T, L extends RecorderLap>(
   lap: L,
   pending: PendingLap<T> | null,
@@ -315,7 +367,11 @@ export function recordLapFrame<T, L extends RecorderLap>(
     incidentCount,
     simLapInvalidated,
   } = frame;
-  if (lapDistPct < 0 || sessionTime < 0) return;
+  if (sessionTime < 0) return;
+  if (lapDistPct < 0) {
+    noteProblems(lap, frame, simLapInvalidated && !lap.prevSimLapInvalidated);
+    return;
+  }
 
   const pct = normalisePct(lapDistPct);
 
@@ -472,6 +528,8 @@ export function recordLapFrame<T, L extends RecorderLap>(
         };
       }
 
+      options.onLapFinishing?.(lap, frame);
+
       // The crossing frame is the new lap's first sample, and the lap just
       // finished is the road behind it.
       resetRecorderLap(
@@ -551,6 +609,16 @@ export function recordLapFrame<T, L extends RecorderLap>(
       out.notify = true;
     }
   }
+
+  noteProblems(
+    lap,
+    frame,
+    simInvalidationRose ||
+      out.positionJumped ||
+      pushed === 'backward' ||
+      pushed === 'gap' ||
+      pushed === 'full'
+  );
 
   // Republish the moment the cause changes, in either direction — a lap
   // being written off, or a new lap starting clean. The distance-gated

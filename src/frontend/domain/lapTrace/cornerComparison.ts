@@ -26,18 +26,18 @@
  */
 
 import {
+  MIN_VALID_SPEED_MS,
   minOver,
   normalisePct,
   samplesCover,
   timeAtDistance,
 } from '@irdashies/shared/lapTrace/lapSamples';
 import type { LapTraceSamples } from '@irdashies/types';
-
-/**
- * Below this a lap is not "driving" through the corner: a spin, a stop, or a
- * standing start. The time would be arithmetically true but meaningless.
- */
-export const MIN_VALID_SPEED_MS = 1;
+import {
+  referenceLeadOut,
+  segmentWindow,
+  type SamplePoint,
+} from './optimalLap';
 
 /** A "corner" shorter than this is data noise, not a corner. */
 export const MIN_CORNER_LENGTH_M = 10;
@@ -90,7 +90,9 @@ export function cornerRange(
   if (!Number.isFinite(startPct) || !Number.isFinite(endPct)) return null;
 
   const startM = normalisePct(startPct) * trackLengthM;
-  const endM = normalisePct(endPct) * trackLengthM;
+  // An end at 100% belongs to this lap. Only a true wrap needs the next lap.
+  const endM =
+    endPct === 1 ? trackLengthM : normalisePct(endPct) * trackLengthM;
   if (endM <= startM) return null;
 
   const lengthM = endM - startM;
@@ -110,15 +112,28 @@ export function cornerRange(
 export function cornerLapMetrics(
   samples: LapTraceSamples,
   startM: number,
-  endM: number
+  endM: number,
+  leadOut?: SamplePoint | null
 ): CornerLapMetrics | null {
-  if (!samplesCover(samples, startM, endM)) return null;
+  // A stored lap time inconsistent with its last sample cannot bracket the line.
+  const last = samples.length - 1;
+  if (
+    leadOut &&
+    samples.distanceM[last] < endM &&
+    !(leadOut.timeSec > samples.timeSec[last])
+  ) {
+    return null;
+  }
+  const covered = leadOut
+    ? segmentWindow(samples, startM, endM, null, leadOut)
+    : samples;
+  if (!covered || !samplesCover(covered, startM, endM)) return null;
 
   const timeSec =
-    timeAtDistance(samples, endM) - timeAtDistance(samples, startM);
+    timeAtDistance(covered, endM) - timeAtDistance(covered, startM);
   if (!Number.isFinite(timeSec) || timeSec <= 0) return null;
 
-  const minSpeedMs = minOver(samples, samples.speed, startM, endM);
+  const minSpeedMs = minOver(covered, covered.speed, startM, endM);
   // Negated comparison so NaN fails closed rather than slipping through.
   if (!(minSpeedMs > MIN_VALID_SPEED_MS)) return null;
 
@@ -138,23 +153,44 @@ export function compareCorner({
   trackLengthM,
   driverSamples,
   referenceSamples,
+  driverCrossing,
+  referenceLapTimeSec,
 }: {
   startPct: number;
   endPct: number;
   trackLengthM: number;
   driverSamples: LapTraceSamples;
   referenceSamples: LapTraceSamples;
+  /** First frame across the line, still on the finishing lap's clock. */
+  driverCrossing?: SamplePoint;
+  referenceLapTimeSec?: number;
 }): CornerComparison | null {
   const range = cornerRange(startPct, endPct, trackLengthM);
   if (!range) return null;
 
-  const driver = cornerLapMetrics(driverSamples, range.startM, range.endM);
+  const driver = cornerLapMetrics(
+    driverSamples,
+    range.startM,
+    range.endM,
+    driverCrossing
+  );
   if (!driver) return null;
 
+  const referenceCrossing =
+    endPct === 1 && referenceLapTimeSec !== undefined
+      ? referenceLeadOut(referenceSamples, referenceLapTimeSec, trackLengthM)
+      : null;
+  if (referenceCrossing) {
+    // The first sample one lap later brackets the clock. Its speed belongs
+    // to the start of the lap, so hold the final recorded speed to the line.
+    referenceCrossing.speed =
+      referenceSamples.speed[referenceSamples.length - 1];
+  }
   const reference = cornerLapMetrics(
     referenceSamples,
     range.startM,
-    range.endM
+    range.endM,
+    referenceCrossing
   );
   if (!reference) return null;
 

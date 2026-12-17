@@ -122,6 +122,32 @@ function populated(): LapHistorySnapshot {
 }
 
 describe('lapHistoryStorage', () => {
+  it('leaves a legacy zero-ID archive untouched, including during retention', async () => {
+    const storage = await import('./lapHistoryStorage');
+    const file = path.join(tmpDir, 'lap-history-0.json');
+    const original = JSON.stringify(fileOf(populated()));
+    fs.writeFileSync(file, original);
+    fs.utimesSync(file, 1, 1);
+    expect(await storage.loadLapHistory('0', tmpDir)).toBeNull();
+    expect(await storage.loadArchivedLapHistory('0', 0, tmpDir)).toBeNull();
+    expect(await storage.listArchivedLapHistorySessions('0', tmpDir)).toEqual(
+      []
+    );
+    await storage.saveLapHistory('0', populated(), tmpDir);
+    await storage.sealLapHistorySession('0', populated(), tmpDir);
+    await storage.clearLapHistory('0', tmpDir);
+    await storage.saveLapHistory('live:1', populated(), tmpDir);
+    await storage.flushLapHistoryOnShutdown();
+    expect(fs.readFileSync(file, 'utf8')).toBe(original);
+    fs.writeFileSync(path.join(tmpDir, 'lap-history-12.json'), original);
+    fs.writeFileSync(path.join(tmpDir, 'lap-history-13.json'), original);
+    await storage.pruneOldSessions('0', tmpDir);
+    expect(fs.readdirSync(tmpDir)).toHaveLength(3);
+    await storage.pruneOldSessions('14', tmpDir);
+    expect(fs.readFileSync(file, 'utf8')).toBe(original);
+    expect(fs.readdirSync(tmpDir)).toHaveLength(2);
+  });
+
   it('loadLapHistory returns null when no file exists', async () => {
     const { loadLapHistory } = await import('./lapHistoryStorage');
     expect(await loadLapHistory('session123', tmpDir)).toBeNull();

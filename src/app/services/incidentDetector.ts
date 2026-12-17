@@ -39,6 +39,12 @@ const PEAK_SPEED_HALF_LIFE_S = 1.5;
 const FRAME_HISTORY_LENGTH = 60;
 /** Remote positions may repeat briefly; only a full second implies a stop. */
 const STATIONARY_SAMPLE_DELAY_S = 1;
+// A car braking normally on track can be lifted shortly after coming to
+// rest. The observed tow arrived ~1.5s after crossing the slow threshold.
+// Leave a sample of margin at 5 Hz. A sharper stop can be a low-speed hit
+// below the impact floor.
+const BRAKING_RATE_KMH_PER_SEC = 45;
+const GRADUAL_STOP_CONFIRM_S = 1.75;
 /** Position history kept: two baselines back to back, plus margin. */
 const IMPACT_WINDOW_S = SPEED_BASELINE_S * 2 + 0.5;
 /**
@@ -64,6 +70,8 @@ interface TelemetrySnapshot {
   carIdxTrackSurface: number[];
   carIdxSessionFlags: number[];
   carIdxOnPitRoad: boolean[];
+  /** Direct speed from LMU. Missing for iRacing and -1 for unavailable cars. */
+  carIdxSpeedMs?: readonly number[];
 }
 
 type IncidentListener = (incident: Incident) => void;
@@ -120,15 +128,28 @@ export class IncidentDetector {
    * or the driver roster. Used after a replay rewind, where the previous
    * frame's position and time are no longer adjacent to the next one.
    */
-  reseedCarStates(): void {
-    for (const state of this.carStates.values()) {
+  reseedCarStates(resume?: TelemetrySnapshot): void {
+    for (const [carIdx, state] of this.carStates) {
       state.hasPrevFrame = false;
-      state.slowSinceSessionTime = null;
+      // A pending stop already met the slow duration before review. Keep
+      // its timer only at the same on-track position. Clear the position
+      // history so confirmation still requires a fresh speed reading.
+      const sameStop =
+        state.towCheck === 'pending' &&
+        resume?.carIdxTrackSurface[carIdx] === TrackLocation.OnTrack &&
+        !resume.carIdxOnPitRoad[carIdx] &&
+        resume.carIdxLapDistPct[carIdx] === state.prevLapDistPct;
+      if (!sameStop) {
+        if (state.towCheck === 'pending') state.recentPeakSpeed = 0;
+        state.slowSinceSessionTime = null;
+        state.towCheck = null;
+      }
       // slowReported stays latched. It cannot be re-derived from a single
       // seeded frame, so clearing it lets an already-reported stopped car
       // fire a second Crash after a rewind. The car re-arms it when it moves.
       state.offTrackSinceSessionTime = null;
       state.onPitRoadSinceSessionTime = null;
+      state.unconfirmedPitJump = false;
       state.recentPositions.length = 0;
       state.impactPendingSince = null;
     }
@@ -265,8 +286,10 @@ export class IncidentDetector {
         recentPeakSpeed: 0,
         impactPendingSince: null,
         slowSinceSessionTime: null,
+        towCheck: null,
         offTrackSinceSessionTime: null,
         onPitRoadSinceSessionTime: null,
+        unconfirmedPitJump: false,
         pitEntryReported: false,
         offTrackReported: false,
         slowReported: false,
@@ -440,13 +463,12 @@ export class IncidentDetector {
       const surface = snap.carIdxTrackSurface[carIdx] ?? TrackLocation.OnTrack;
       const onPitRoad = snap.carIdxOnPitRoad[carIdx] ?? false;
 
-      // First frame: seed prev* state and skip detection to avoid garbage
-      // speed derived from zeroed prevLapDistPct/prevSessionTime.
+      // Seed prev* before detection so a first frame or a replay seek
+      // cannot generate a spurious speed or flag change.
       if (!state.hasPrevFrame) {
         state.prevOnPitRoad = onPitRoad;
         state.prevLapDistPct = snap.carIdxLapDistPct[carIdx] ?? 0;
         state.prevSessionTime = snap.sessionTime;
-        state.lastPositionChangeSessionTime = snap.sessionTime;
         state.prevTrackSurface = surface;
         state.prevSessionFlags = snap.carIdxSessionFlags[carIdx] ?? 0;
         // Treat a condition that is already true as already reported. Without
@@ -455,8 +477,30 @@ export class IncidentDetector {
         state.pitEntryReported = onPitRoad;
         state.offTrackReported = surface === TrackLocation.OffTrack;
         state.hasPrevFrame = true;
-        continue;
+        if (state.towCheck !== 'pending') {
+          state.lastPositionChangeSessionTime = snap.sessionTime;
+          continue;
+        }
+        // At the same stop, check any measured speed immediately. Position
+        // speed needs a new baseline starting with this frame.
       }
+
+      // Check for relocation before pit detection, including the first pair
+      // of frames when the speed history is still empty.
+      const deltaTime = snap.sessionTime - state.prevSessionTime;
+      const lapDistPct = snap.carIdxLapDistPct[carIdx] ?? 0;
+      let jumpPct = lapDistPct - state.prevLapDistPct;
+      if (jumpPct < -0.5) jumpPct += 1.0; // wrap-around
+      // A catch-up spanning more than a baseline can distort the next
+      // deceleration reading, even when all the travel was genuine.
+      const distanceM = trackLengthM * Math.abs(jumpPct);
+      const positionAge =
+        snap.sessionTime - state.lastPositionChangeSessionTime;
+      const travelTime =
+        positionAge <= SPEED_BASELINE_S ? positionAge : deltaTime;
+      const jumped =
+        deltaTime > 0 &&
+        (distanceM / travelTime) * 3.6 > MAX_PLAUSIBLE_SPEED_KMH;
 
       // --- Pit entry ---
       // Reports on the edge, not the level: `>=` stays true for every frame the
@@ -464,10 +508,39 @@ export class IncidentDetector {
       // a fresh entry every time the cooldown lapses.
       if (onPitRoad) {
         state.onPitRoadSinceSessionTime ??= snap.sessionTime;
+        // A zero peak at startup means we haven't measured any movement.
+        // Give a delayed first update the full interval. If the pit flag
+        // precedes the stall surface, landing in the box without further
+        // travel can still confirm that the car was lifted.
+        const jumpedAfterPause =
+          jumped &&
+          state.recentPeakSpeed <= this.thresholds.slowSpeedThreshold &&
+          state.prevSessionTime - state.lastPositionChangeSessionTime >=
+            STATIONARY_SAMPLE_DELAY_S;
+        if (lapDistPct !== state.prevLapDistPct) {
+          // Only the first change on pit road is ambiguous. Further travel
+          // can confirm a driven entry even if that update was delayed too.
+          state.unconfirmedPitJump =
+            jumpedAfterPause &&
+            state.recentPeakSpeed === 0 &&
+            state.lastPositionChangeSessionTime <
+              state.onPitRoadSinceSessionTime;
+        }
+        const relocated =
+          (jumpedAfterPause && state.recentPeakSpeed > 0) ||
+          (jumped && (distanceM / positionAge) * 3.6 > MAX_PLAUSIBLE_SPEED_KMH);
+        if (
+          relocated ||
+          (surface === TrackLocation.InPitStall &&
+            (!state.prevOnPitRoad || state.unconfirmedPitJump))
+        ) {
+          state.pitEntryReported = true;
+        }
         const onPitRoadFor = snap.sessionTime - state.onPitRoadSinceSessionTime;
         if (
           onPitRoadFor >= this.thresholds.pitEntryDurationSeconds &&
           !state.pitEntryReported &&
+          !state.unconfirmedPitJump &&
           !this.isCoolingDown(state, IncidentType.PitEntry, cooldownTime)
         ) {
           state.pitEntryReported = true;
@@ -486,6 +559,7 @@ export class IncidentDetector {
         }
       } else {
         state.onPitRoadSinceSessionTime = null;
+        state.unconfirmedPitJump = false;
         state.pitEntryReported = false;
       }
 
@@ -493,10 +567,6 @@ export class IncidentDetector {
       // Positions are recorded raw and speed is measured across a baseline, so
       // a position that has not refreshed in step with sessionTime costs a
       // small fraction of a long distance rather than distorting one reading.
-      // That also removes the need to special-case remote cars whose positions
-      // arrive slower than we poll: over half a second they have always moved.
-      const deltaTime = snap.sessionTime - state.prevSessionTime;
-      const lapDistPct = snap.carIdxLapDistPct[carIdx] ?? 0;
       if (lapDistPct !== state.prevLapDistPct) {
         state.lastPositionChangeSessionTime = snap.sessionTime;
       }
@@ -505,22 +575,14 @@ export class IncidentDetector {
       // driving there. History either side of that is not one continuous
       // trajectory, so measuring across the join would invent an enormous
       // acceleration and then an enormous deceleration. Drop it and start over.
-      const previous = state.recentPositions[state.recentPositions.length - 1];
-      if (previous) {
-        const gap = snap.sessionTime - previous.sessionTime;
-        let jumpPct = lapDistPct - previous.lapDistPct;
-        if (jumpPct < -0.5) jumpPct += 1.0; // wrap-around
-        const impliedSpeed =
-          gap > 0 ? ((trackLengthM * Math.abs(jumpPct)) / gap) * 3.6 : 0;
-        if (impliedSpeed > MAX_PLAUSIBLE_SPEED_KMH) {
-          state.recentPositions.length = 0;
-          state.impactPendingSince = null;
-          // Whatever the car was doing before it was moved is no longer true
-          // of where it is now. Keeping the old peak would make a car set down
-          // on the grid look like one that had just been circulating.
-          state.recentPeakSpeed = 0;
-          state.currentAvgSpeed = 0;
-        }
+      if (jumped) {
+        state.recentPositions.length = 0;
+        state.impactPendingSince = null;
+        // Whatever the car was doing before it was moved is no longer true
+        // of where it is now. Keeping the old peak would make a car set down
+        // on the grid look like one that had just been circulating.
+        state.recentPeakSpeed = 0;
+        state.currentAvgSpeed = 0;
       }
 
       state.recentPositions.push({
@@ -535,25 +597,34 @@ export class IncidentDetector {
         state.recentPositions.shift();
       }
 
-      const baseline = baselineSpeed(
-        state.recentPositions,
-        state.recentPositions.length - 1,
-        SPEED_BASELINE_S,
-        trackLengthM
-      );
+      // LMU can hold lap distance flat across the start line while the
+      // car accelerates. Prefer its independent speed when available.
+      const speedMs = snap.carIdxSpeedMs?.[carIdx];
+      const measuredKmh =
+        typeof speedMs === 'number' &&
+        speedMs >= 0 &&
+        speedMs * 3.6 <= MAX_PLAUSIBLE_SPEED_KMH
+          ? speedMs * 3.6
+          : null;
       // Zero travel is only a real 0 km/h once the position has been unchanged
       // long enough that it cannot be a stalled feed. A tow or reset derives a
       // speed no car can reach, and is discarded rather than believed.
-      let speedSample: number | null = null;
-      if (baseline) {
-        if (baseline.speed > 0) {
-          speedSample =
-            baseline.speed <= MAX_PLAUSIBLE_SPEED_KMH ? baseline.speed : null;
-        } else if (
-          snap.sessionTime - state.lastPositionChangeSessionTime >=
-          STATIONARY_SAMPLE_DELAY_S
+      let speedSample = measuredKmh;
+      if (speedSample === null) {
+        const baseline = baselineSpeed(
+          state.recentPositions,
+          state.recentPositions.length - 1,
+          SPEED_BASELINE_S,
+          trackLengthM
+        );
+        if (
+          baseline &&
+          baseline.speed <= MAX_PLAUSIBLE_SPEED_KMH &&
+          (baseline.speed > 0 ||
+            snap.sessionTime - state.lastPositionChangeSessionTime >=
+              STATIONARY_SAMPLE_DELAY_S)
         ) {
-          speedSample = 0;
+          speedSample = baseline.speed;
         }
       }
       const hasSpeedSample = speedSample !== null;
@@ -676,6 +747,20 @@ export class IncidentDetector {
       const isOnRacingSurface =
         surface === TrackLocation.OnTrack || surface === TrackLocation.OffTrack;
       const isOnPitRoad = onPitRoad;
+      const impact =
+        isOnRacingSurface && !isOnPitRoad
+          ? measureDeceleration(state.recentPositions, trackLengthM)
+          : null;
+      // The first slow baseline can straddle an abrupt stop. A later
+      // baseline may reveal the sharper drop even before a stationary
+      // position is accepted as a zero-speed sample.
+      if (
+        state.towCheck !== null &&
+        impact &&
+        impact.rate > BRAKING_RATE_KMH_PER_SEC
+      ) {
+        state.towCheck = null;
+      }
       // No session-state or session-type gate. Detection has to work the same
       // in a race, a qualifying run, a warmup, a time trial and a test drive.
       //
@@ -684,14 +769,28 @@ export class IncidentDetector {
       // garage area, has never been above the slow threshold, so it is not
       // reported; a car that was circulating and is now stationary is. That
       // holds in every session type, which the old Race-only gate did not.
+      // Preserve a stop that already qualified while waiting for a tow,
+      // even if its peak decays during that extra time.
       const wasMoving =
-        state.recentPeakSpeed > this.thresholds.slowSpeedThreshold;
+        state.recentPeakSpeed > this.thresholds.slowSpeedThreshold ||
+        (state.towCheck === 'pending' && !jumped);
       if (!(isOnRacingSurface && !isOnPitRoad && wasMoving)) {
         state.slowSinceSessionTime = null;
+        state.towCheck = null;
         state.slowReported = false;
       } else if (hasSpeedSample) {
         if (state.currentAvgSpeed < this.thresholds.slowSpeedThreshold) {
-          state.slowSinceSessionTime ??= snap.sessionTime;
+          // Only the initial approach can start a braking candidate.
+          if (state.slowSinceSessionTime === null) {
+            state.slowSinceSessionTime = snap.sessionTime;
+            state.towCheck =
+              surface === TrackLocation.OnTrack &&
+              impact !== null &&
+              impact.rate > 0 &&
+              impact.rate <= BRAKING_RATE_KMH_PER_SEC
+                ? 'braking'
+                : null;
+          }
           const slowFor = snap.sessionTime - state.slowSinceSessionTime;
           // Latched like pit entry and off-track. A car stopped in the gravel
           // stays below the threshold indefinitely, so on a `>=` comparison it
@@ -704,8 +803,16 @@ export class IncidentDetector {
               // A crash already covers this stop - an impact, or an earlier
               // sustained-slow, started the cooldown. Latch now so it is not
               // reported a second time once the cooldown lapses.
+              state.towCheck = null;
               state.slowReported = true;
+            } else if (
+              state.towCheck !== null &&
+              surface === TrackLocation.OnTrack &&
+              slowFor < GRADUAL_STOP_CONFIRM_S
+            ) {
+              state.towCheck = 'pending';
             } else {
+              state.towCheck = null;
               state.slowReported = true;
               state.lastIncidentTime[IncidentType.Crash] = cooldownTime;
               const debug = this.buildDebugSnapshot(
@@ -730,6 +837,7 @@ export class IncidentDetector {
           }
         } else {
           state.slowSinceSessionTime = null;
+          state.towCheck = null;
           state.slowReported = false;
         }
       }
@@ -746,14 +854,15 @@ export class IncidentDetector {
       // it silently disabled crash detection in test drives, warmups and any
       // other session that never goes green, while off-tracks and pit entries
       // kept working and made detection look healthy.
-      const impact =
-        isOnRacingSurface && !isOnPitRoad
-          ? measureDeceleration(state.recentPositions, trackLengthM)
-          : null;
       const impactQualifies =
         impact !== null &&
         impact.fromSpeed >= this.thresholds.impactMinSpeed &&
-        impact.rate >= this.thresholds.impactDecelKmhPerSec;
+        impact.rate >= this.thresholds.impactDecelKmhPerSec &&
+        // A frozen position can also look like an impact. The speed loss
+        // must still qualify using the car's measured exit speed.
+        (measuredKmh === null ||
+          (impact.fromSpeed - measuredKmh) / impact.spanSeconds >=
+            this.thresholds.impactDecelKmhPerSec);
 
       if (impactQualifies) {
         // Held for a moment before reporting. A car that actually hit something

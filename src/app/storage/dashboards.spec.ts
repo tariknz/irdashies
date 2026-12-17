@@ -1170,6 +1170,97 @@ describe('dashboards', () => {
         'default'
       );
     });
+
+    it.each([
+      [true, 'compact'],
+      [false, 'off'],
+      ['legacy-mode', 'off'],
+    ])(
+      'replaces a saved compact mode of %s with %s and keeps it on the next load',
+      (saved, expected) => {
+        const dashboard = {
+          ...defaultDashboard,
+          generalSettings: {
+            ...defaultDashboard.generalSettings,
+            compactMode: saved,
+          },
+        } as unknown as DashboardLayout;
+        mockReadData.mockImplementation((key: string) => {
+          if (key === 'currentProfile') return 'default';
+          if (key === 'profiles')
+            return { default: { id: 'default', name: 'Default' } };
+          if (key === 'dashboards') return { default: dashboard };
+          return null;
+        });
+
+        expect(getOrCreateDefaultDashboard().generalSettings?.compactMode).toBe(
+          expected
+        );
+
+        const firstWrite = mockWriteData.mock.calls.find(
+          ([key]) => key === 'dashboards'
+        )?.[1] as Record<string, DashboardLayout>;
+        expect(firstWrite.default.generalSettings?.compactMode).toBe(expected);
+
+        mockReadData.mockImplementation((key: string) => {
+          if (key === 'currentProfile') return 'default';
+          if (key === 'profiles')
+            return { default: { id: 'default', name: 'Default' } };
+          if (key === 'dashboards') return firstWrite;
+          return null;
+        });
+        mockWriteData.mockReset();
+
+        getOrCreateDefaultDashboard();
+
+        expect(mockWriteData).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each(['off', 'compact', 'ultra'] as const)(
+      'keeps a saved compact mode of %s',
+      (compactMode) => {
+        const dashboard: DashboardLayout = {
+          ...defaultDashboard,
+          generalSettings: { ...defaultDashboard.generalSettings, compactMode },
+        };
+        mockReadData.mockImplementation((key: string) => {
+          if (key === 'currentProfile') return 'default';
+          if (key === 'profiles')
+            return { default: { id: 'default', name: 'Default' } };
+          if (key === 'dashboards') return { default: dashboard };
+          return null;
+        });
+
+        expect(getOrCreateDefaultDashboard().generalSettings?.compactMode).toBe(
+          compactMode
+        );
+      }
+    );
+
+    it('replaces a legacy compact mode kept by a save that does not change it', () => {
+      const existing = {
+        widgets: [],
+        generalSettings: { fontSize: 'sm', compactMode: true },
+      } as unknown as DashboardLayout;
+      mockReadData.mockImplementation((key: string) => {
+        if (key === 'dashboards') return { custom: existing };
+        return null;
+      });
+
+      saveDashboard('custom', {
+        widgets: [],
+        generalSettings: { fontSize: 'lg' },
+      });
+
+      const written = mockWriteData.mock.calls.find(
+        ([key]) => key === 'dashboards'
+      )?.[1] as Record<string, DashboardLayout>;
+      expect(written.custom.generalSettings).toEqual({
+        fontSize: 'lg',
+        compactMode: 'compact',
+      });
+    });
   });
 
   describe('defaultDashboard widgets', () => {

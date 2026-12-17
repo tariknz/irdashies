@@ -37,6 +37,9 @@ export const MAX_BACKWARD_M = 5;
  */
 export const MAX_SAMPLE_GAP_M = 50;
 
+/** Reject a timed corner or segment that includes a spin, stop or standing start. */
+export const MIN_VALID_SPEED_MS = 1;
+
 /** Where a live buffer starts; it doubles from here up to MAX_LAP_SAMPLES. */
 export const INITIAL_SAMPLE_CAPACITY = 4096;
 

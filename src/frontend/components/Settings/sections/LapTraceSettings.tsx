@@ -3,6 +3,7 @@ import { useStoredTab } from '../hooks/useStoredTab';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { ArrowSquareOutIcon, UploadSimpleIcon } from '@phosphor-icons/react';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import {
   LapTraceWidgetSettings,
   LayoutNode,
@@ -127,6 +128,7 @@ const TABS = [
 
 const LAST_CORNER_DISPLAY_LABELS = {
   corner: 'Corner Label',
+  cornerTime: 'Corner Time',
   cornerTimeDelta: 'Corner Time Delta',
   brakePointDelta: 'Brake Point Delta',
   apexSpeedDelta: 'Min Speed Delta',
@@ -239,6 +241,11 @@ export const LapTraceSettings = ({
   const [ibtStatus, setIbtStatus] = useState<IbtStatus>(null);
   const [ibtImporting, setIbtImporting] = useState(false);
   const [confirmingResetBest, setConfirmingResetBest] = useState(false);
+  const [optimalResetTarget, setOptimalResetTarget] =
+    useState<LapTraceBestInfo | null>(null);
+  const [optimalResetError, setOptimalResetError] = useState<string | null>(
+    null
+  );
   const [confirmingResetSession, setConfirmingResetSession] = useState(false);
   const [resetSessionError, setResetSessionError] = useState<string | null>(
     null
@@ -430,6 +437,30 @@ export const LapTraceSettings = ({
     setConfirmingResetBest(false);
     // Reflect the deletion right away; the next poll re-confirms from disk.
     setBestLapInfo((info) => (info ? { ...info, hasBest: false } : info));
+  };
+
+  const handleResetOptimalLap = async () => {
+    const target = optimalResetTarget;
+    setOptimalResetTarget(null);
+    if (!target) return;
+    const accepted = await window.lapTraceBridge
+      ?.requestClearOptimalLap?.({
+        trackId: target.trackId,
+        carPath: target.carPath,
+      })
+      .catch(() => false);
+    if (!accepted) {
+      setOptimalResetError(
+        `Could not delete your optimal lap for ${target.trackName} — ${target.carName}. Try again.`
+      );
+      return;
+    }
+    setOptimalResetError(null);
+    setBestLapInfo((info) =>
+      info && info.trackId === target.trackId && info.carPath === target.carPath
+        ? { ...info, hasOptimal: false }
+        : info
+    );
   };
 
   const handleResetSessionBest = async () => {
@@ -676,6 +707,52 @@ export const LapTraceSettings = ({
                     </div>
                   </div>
 
+                  {referenceSource === 'optimal' && (
+                    <>
+                      <p className="text-xs text-slate-400">
+                        Built from your fastest clean run through each corner on
+                        this track and car, from any lap. On a track without
+                        corner data, My best lap is shown instead.
+                      </p>
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm text-slate-500">
+                          {optimalResetError
+                            ? optimalResetError
+                            : !bestLapInfo
+                              ? 'Start driving to manage the optimal lap for the current track and car.'
+                              : !bestLapInfo.hasOptimal
+                                ? `No optimal lap built yet for ${bestLapInfo.trackName} — ${bestLapInfo.carName}.`
+                                : 'Reset your optimal lap for the track and car you are driving now. It is built again from your next laps.'}
+                        </p>
+                        <div className="flex items-center gap-2 flex-none">
+                          <button
+                            type="button"
+                            disabled={!bestLapInfo?.hasOptimal}
+                            onClick={() => {
+                              setOptimalResetError(null);
+                              setOptimalResetTarget(bestLapInfo);
+                            }}
+                            className="text-xs text-slate-300 hover:text-white hover:bg-settings-hover rounded px-2 py-1 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-slate-300"
+                          >
+                            Reset my optimal lap
+                          </button>
+                          <ConfirmDialog
+                            isOpen={optimalResetTarget !== null}
+                            title="Delete optimal lap"
+                            message={
+                              optimalResetTarget
+                                ? `Delete your optimal lap for ${optimalResetTarget.trackName} — ${optimalResetTarget.carName}? This cannot be undone.`
+                                : ''
+                            }
+                            confirmText="Delete"
+                            onConfirm={() => void handleResetOptimalLap()}
+                            onCancel={() => setOptimalResetTarget(null)}
+                          />
+                        </div>
+                      </div>
+                    </>
+                  )}
+
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="text-sm text-slate-500">
@@ -912,6 +989,8 @@ export const LapTraceSettings = ({
                               label={item.label}
                               enabled={
                                 item.id === 'corner' ||
+                                (item.id === 'cornerTime' &&
+                                  settings.config.showLastCornerTotalTime) ||
                                 (item.id === 'cornerTimeDelta' &&
                                   settings.config.showLastCornerTime) ||
                                 (item.id === 'brakePointDelta' &&
@@ -922,7 +1001,11 @@ export const LapTraceSettings = ({
                               showToggle={item.id !== 'corner'}
                               onToggle={(enabled) => {
                                 if (item.id === 'corner') return;
-                                if (item.id === 'cornerTimeDelta') {
+                                if (item.id === 'cornerTime') {
+                                  handleConfigChange({
+                                    showLastCornerTotalTime: enabled,
+                                  });
+                                } else if (item.id === 'cornerTimeDelta') {
                                   handleConfigChange({
                                     showLastCornerTime: enabled,
                                   });
@@ -945,6 +1028,8 @@ export const LapTraceSettings = ({
                       <SettingProp path="lastCornerLabelStyle" />
 
                       <SettingProp path="lastCornerSpeedUnit" />
+
+                      <SettingProp path="lastCornerFlashFaster" />
 
                       {/* In every placement: above or below the trace too, a
                         tall enough widget shows each of these rows. */}

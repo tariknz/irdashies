@@ -44,6 +44,157 @@ const PIT_STEP = 0.4;
 const newMetrics = () => ({ markStart: vi.fn(), markEnd: vi.fn() });
 
 describe('IncidentRuntime', () => {
+  it('keeps incidents through a seek and clears them on going live in an earlier phase', () => {
+    const lifecycle = createSessionLifecycle();
+    const bus = new ChannelBus();
+    const publish = vi.spyOn(bus, 'publish');
+    const runtime = new IncidentRuntime(bus, lifecycle, newMetrics(), {
+      save: vi.fn(),
+    });
+    const session = raceSession();
+    session.WeekendInfo.SubSessionID = 0;
+    lifecycle._onEnter({ replay: false });
+    runtime.onSession(session);
+    const tick = (
+      num: number,
+      time: number,
+      pit: boolean,
+      watching = false
+    ) => {
+      const sample = frame({
+        SessionNum: { value: [num] },
+        SessionTime: { value: [time] },
+        CarIdxOnPitRoad: { value: [pit] },
+        IsReplayPlaying: { value: [watching] },
+      });
+      lifecycle._onTelemetry(sample);
+      runtime.onFrame(sample);
+    };
+    tick(2, 100, false);
+    tick(2, 101, true);
+    tick(2, 102, true);
+    const id = runtime.getCurrentSessionId();
+    const race = runtime.getTemporaryIncidents();
+    expect(race).toHaveLength(1);
+    tick(0, 200, false, true);
+    tick(0, 201, true, true);
+    tick(0, 202, true, true);
+    tick(0, 202, true, false);
+    tick(2, 103, true);
+    expect(runtime.getCurrentSessionId()).toBe(id);
+    expect(runtime.getTemporaryIncidents()).toEqual(race);
+
+    runtime.onSession(session);
+    tick(0, 0, false, true);
+    tick(0, 1, false);
+    expect(runtime.getCurrentSessionId()).not.toBe(id);
+    expect(publish).toHaveBeenCalledWith(
+      'raceControl.sessionId',
+      runtime.getCurrentSessionId()
+    );
+    expect(runtime.getTemporaryIncidents()).toEqual([]);
+    tick(0, 2, true);
+    tick(0, 3, true);
+    expect(runtime.getTemporaryIncidents().map((i) => i.sessionNum)).toEqual([
+      0,
+    ]);
+  });
+
+  it('records incidents from the first spectated phase of a different weekend', () => {
+    const lifecycle = createSessionLifecycle();
+    const runtime = new IncidentRuntime(
+      new ChannelBus(),
+      lifecycle,
+      newMetrics(),
+      { save: vi.fn() }
+    );
+    const session = raceSession();
+    session.WeekendInfo.SubSessionID = 0;
+    runtime.onSession(session);
+    const tick = (num: number, time: number, pit: boolean) => {
+      const sample = frame({
+        SessionNum: { value: [num] },
+        SessionTime: { value: [time] },
+        IsReplayPlaying: { value: [true] },
+        CarIdxOnPitRoad: { value: [pit] },
+      });
+      lifecycle._onTelemetry(sample);
+      runtime.onFrame(sample);
+    };
+    tick(2, 100, false);
+    session.WeekendInfo.SessionID = 42;
+    runtime.onSession(session);
+    tick(0, 0, false);
+    tick(0, 1, true);
+    tick(0, 2, true);
+    expect(runtime.getTemporaryIncidents().map((i) => i.sessionNum)).toEqual([
+      0,
+    ]);
+  });
+
+  it('serves only the current zero-ID event when Gantry opens mid-session', () => {
+    const lifecycle = createSessionLifecycle();
+    const bus = new ChannelBus();
+    const publish = vi.spyOn(bus, 'publish');
+    const persistence = { save: vi.fn() };
+    const runtime = new IncidentRuntime(
+      bus,
+      lifecycle,
+      newMetrics(),
+      persistence
+    );
+    const session = raceSession();
+    session.WeekendInfo.SubSessionID = 0;
+    const pitEntry = (num: number) => {
+      runtime.onSession(session);
+      const SessionNum = { value: [num] };
+      const first = frame({ SessionNum });
+      lifecycle._onTelemetry(first);
+      runtime.onFrame(first);
+      for (let i = 1; i <= 3; i++) {
+        runtime.onFrame(
+          frame({
+            SessionNum,
+            CarIdxOnPitRoad: { value: [true] },
+            SessionTime: { value: [100 + i * PIT_STEP] },
+          })
+        );
+      }
+    };
+    lifecycle._onEnter({ replay: false });
+    pitEntry(0);
+    const first = runtime.getCurrentSessionId();
+    pitEntry(1);
+    pitEntry(2);
+    expect(runtime.getCurrentSessionId()).toBe(first);
+    expect(runtime.getTemporaryIncidents().map((i) => i.sessionNum)).toEqual([
+      0, 1, 2,
+    ]);
+    pitEntry(0);
+    const second = runtime.getCurrentSessionId();
+    expect(second).not.toBe(first);
+    expect(publish).toHaveBeenCalledWith('raceControl.sessionId', second);
+    expect(runtime.getTemporaryIncidents().map((i) => i.sessionNum)).toEqual([
+      0,
+    ]);
+    lifecycle._onDisconnect();
+    expect(runtime.getTemporaryIncidents()).toEqual([]);
+    lifecycle._onEnter({ replay: false });
+    pitEntry(0);
+    expect(runtime.getCurrentSessionId()).not.toBe(second);
+    expect(runtime.getTemporaryIncidents()).toHaveLength(1);
+    runtime.clearTemporaryIncidents();
+    expect(runtime.getTemporaryIncidents()).toEqual([]);
+
+    // A recording may contain a genuine ID but must never write to it.
+    lifecycle._onDisconnect();
+    lifecycle._onEnter({ replay: true });
+    session.WeekendInfo.SubSessionID = 123;
+    pitEntry(0);
+    expect(runtime.getTemporaryIncidents()).toEqual([]);
+    expect(persistence.save).not.toHaveBeenCalled();
+  });
+
   it('does not process or persist frames while Gantry is disabled', () => {
     const bus = new ChannelBus();
     const metrics = newMetrics();

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Session, Telemetry } from '@irdashies/types';
 import { IncidentProcessor } from './IncidentProcessor';
-import { IncidentType } from '../../types/raceControl';
+import { type Incident, IncidentType } from '../../types/raceControl';
 import { TrackLocation, SessionState } from '../../types/irSdk/enums';
 
 const raceSession = (overrides: Record<string, unknown> = {}): Session =>
@@ -74,6 +74,89 @@ describe('IncidentProcessor', () => {
     const processor = new IncidentProcessor();
     processor.onFrame(frame({ CarIdxOnPitRoad: { value: [true] } }));
     expect(processor.snapshot()).toEqual([]);
+  });
+
+  it.each(['3590.354736328125 m', '3.590354736328125 km'])(
+    'reports one driven pit entry at 80 km/h with a track length of %s',
+    (trackLength) => {
+      const processor = new IncidentProcessor();
+      processor.init(
+        raceSession({ WeekendInfo: { TrackLength: trackLength } })
+      );
+      const incidents: Incident[] = [];
+
+      // Simulated 60 Hz entry using Laguna Seca's length in LMU and iRacing units.
+      for (let i = 0; i < 180; i++) {
+        const elapsed = i / 60;
+        const onPitRoad = i >= 60;
+        processor.onFrame(
+          frame({
+            SessionTime: { value: [100 + elapsed] },
+            CarIdxLapDistPct: {
+              value: [0.5 + ((80 / 3.6) * elapsed) / 3590.354736328125],
+            },
+            CarIdxTrackSurface: {
+              value: [
+                onPitRoad
+                  ? TrackLocation.ApproachingPits
+                  : TrackLocation.OnTrack,
+              ],
+            },
+            CarIdxOnPitRoad: { value: [onPitRoad] },
+          })
+        );
+        incidents.push(...processor.snapshot());
+      }
+
+      expect(incidents.map((i) => i.type)).toEqual([IncidentType.PitEntry]);
+      expect(
+        incidents[0].debug?.carStateAtDetection.currentAvgSpeed
+      ).toBeCloseTo(80);
+    }
+  );
+
+  describe('LMU start line', () => {
+    // Reproduce a lap-zero position that stops advancing while the
+    // per-car telemetry block continues to publish speed in m/s.
+    const atStartLine = (approachKmh: number, finalSpeedMs: number) => {
+      const processor = new IncidentProcessor();
+      processor.init(raceSession({ WeekendInfo: { TrackLength: '3590 m' } }));
+      const incidents: Incident[] = [];
+      const approachMs = approachKmh / 3.6;
+      for (let i = 0; i < 120; i++) {
+        const elapsed = i / 20;
+        processor.onFrame(
+          frame({
+            SessionTime: { value: [100 + elapsed] },
+            CarIdxLap: { value: [0] },
+            CarIdxLapDistPct: {
+              value: [(Math.min(elapsed, 1.5) * approachMs) / 3590],
+            },
+            LmuCarIdxSpeed: {
+              value: [elapsed < 1.5 ? approachMs : finalSpeedMs],
+            },
+          })
+        );
+        incidents.push(...processor.snapshot());
+      }
+      return incidents.map((incident) => incident.debug?.trigger);
+    };
+
+    it.each([60, 180])(
+      'ignores a flat position while still driving at %i km/h',
+      (kmh) => {
+        expect(atStartLine(kmh, kmh / 3.6)).toEqual([]);
+      }
+    );
+
+    it('retains a genuine stop and an impact even on lap zero', () => {
+      expect(atStartLine(60, 0)).toEqual(['sustained-slow']);
+      expect(atStartLine(180, 0)).toEqual(['impact']);
+    });
+
+    it('uses lap distance when per-car speed is unavailable', () => {
+      expect(atStartLine(180, -1)).toEqual(['impact']);
+    });
   });
 
   it('emits a PitEntry incident once the car has been on pit road for pitEntryDurationSeconds', () => {
@@ -198,6 +281,105 @@ describe('IncidentProcessor', () => {
   });
 
   describe('replay review and spectating', () => {
+    const rewindDuringStop = () => {
+      const processor = new IncidentProcessor();
+      processor.init(raceSession());
+      const incidents: Incident[] = [];
+      let pct = 0.4;
+      const tick = (time: number, extra: Record<string, unknown> = {}) => {
+        processor.onFrame(
+          frame({
+            SessionTime: { value: [time] },
+            CarIdxLapDistPct: { value: [pct] },
+            ...extra,
+          })
+        );
+        incidents.push(...processor.snapshot());
+      };
+
+      // Brake from 125 km/h at 25 km/h/s and stay stopped for one second.
+      // Slow detection has qualified but the tow check is still pending.
+      for (let i = 0; i <= 160; i++) {
+        const brakingSeconds = Math.max(0, i / 20 - 2);
+        const kmh = Math.max(0, 125 - 25 * brakingSeconds);
+        pct += kmh / 3.6 / 20 / 5000;
+        tick(100 + i / 20);
+      }
+      tick(90);
+      expect(incidents).toEqual([]);
+      return { processor, incidents, tick };
+    };
+
+    it('reports a pending stop once when the same car is still stopped after review', () => {
+      const { incidents, tick } = rewindDuringStop();
+      for (let i = 0; i <= 140; i++) tick(110 + i / 20);
+      expect(incidents.map((i) => i.debug?.trigger)).toEqual([
+        'sustained-slow',
+      ]);
+      expect(incidents[0].sessionTime).toBe(110.5);
+      expect(
+        incidents[0].debug?.carStateAtDetection.slowForSeconds
+      ).toBeGreaterThan(3);
+
+      tick(90);
+      for (let i = 0; i <= 140; i++) tick(120 + i / 20);
+      expect(incidents).toHaveLength(1);
+    });
+
+    it('cancels a pending stop when live speed contradicts a frozen position', () => {
+      const { incidents, tick } = rewindDuringStop();
+      for (let i = 0; i <= 80; i++) {
+        tick(110 + i / 20, { LmuCarIdxSpeed: { value: [25] } });
+      }
+      expect(incidents).toEqual([]);
+    });
+
+    it('still allows a tow before the pending stop is confirmed', () => {
+      const { incidents, tick } = rewindDuringStop();
+      tick(108.05, { LmuCarIdxSpeed: { value: [0] } });
+      for (let i = 0; i <= 40; i++) {
+        tick(108.1 + i / 20, {
+          CarIdxLapDistPct: { value: [0.9] },
+          CarIdxTrackSurface: { value: [TrackLocation.InPitStall] },
+          CarIdxOnPitRoad: { value: [true] },
+        });
+      }
+      expect(incidents).toEqual([]);
+    });
+
+    it.each(['disconnect', 'enter', 'session change'])(
+      'discards a pending stop on %s during review',
+      (change) => {
+        const { processor, incidents, tick } = rewindDuringStop();
+        if (change === 'disconnect') {
+          processor.onLifecycle({ type: 'disconnect' });
+          processor.init(raceSession());
+        } else if (change === 'enter') {
+          processor.onLifecycle({ type: 'enter', replay: false });
+        }
+        const sessionNum = change === 'session change' ? 1 : 0;
+        for (let i = 0; i <= 80; i++) {
+          tick(110 + i / 20, { SessionNum: { value: [sessionNum] } });
+        }
+        expect(incidents).toEqual([]);
+      }
+    );
+
+    it.each([TrackLocation.InPitStall, TrackLocation.OnTrack])(
+      'drops the pending stop when the car relocated during review to surface %i',
+      (surface) => {
+        const { incidents, tick } = rewindDuringStop();
+        for (let i = 0; i <= 80; i++) {
+          tick(110 + i / 20, {
+            CarIdxLapDistPct: { value: [0.9] },
+            CarIdxTrackSurface: { value: [surface] },
+            CarIdxOnPitRoad: { value: [surface === TrackLocation.InPitStall] },
+          });
+        }
+        expect(incidents).toEqual([]);
+      }
+    );
+
     it('still detects while spectating, when IsReplayPlaying is set', () => {
       // Spectating a session without a car of your own reports as replay
       // playing for the whole race. Detection must not be disabled by it.

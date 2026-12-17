@@ -8,9 +8,11 @@ import { IncidentDetector } from '../services/incidentDetector';
 import type { TelemetryProcessor } from './TelemetryProcessor';
 import logger from '../logger';
 
-/** Parse "5.12 km" -> 5120 (metres) */
-function parseTrackLengthM(str: string): number {
-  return parseFloat(str) * 1000;
+/** LMU supplies metres. Keep the iRacing kilometre default for unitless lengths. */
+function parseTrackLengthM(raw: string): number {
+  const [value, unit] = raw.trim().split(/\s+/);
+  const length = Number.parseFloat(value);
+  return unit === 'm' ? length : length * 1000;
 }
 
 const defaultThresholds: IncidentThresholds = {
@@ -94,13 +96,6 @@ export class IncidentProcessor implements TelemetryProcessor<Incident[]> {
       this.rewound = true;
       return;
     }
-    if (this.rewound) {
-      this.rewound = false;
-      // prev* state is from before the rewind, so a stale delta would produce
-      // a bogus speed. Re-seed from this frame; the seeding path re-arms the
-      // pit/off-track latches so nothing is re-reported.
-      this.detector.reseedCarStates();
-    }
     this.maxSessionTimeSeen = frameSessionTime;
 
     const snap = {
@@ -113,6 +108,7 @@ export class IncidentProcessor implements TelemetryProcessor<Incident[]> {
       carIdxTrackSurface: frame.CarIdxTrackSurface?.value ?? [],
       carIdxSessionFlags: frame.CarIdxSessionFlags?.value ?? [],
       carIdxOnPitRoad: frame.CarIdxOnPitRoad?.value ?? [],
+      carIdxSpeedMs: frame.LmuCarIdxSpeed?.value,
     };
 
     // Detect session-phase change (e.g. Practice -> Qualify -> Race within the
@@ -129,7 +125,18 @@ export class IncidentProcessor implements TelemetryProcessor<Incident[]> {
       }
     }
 
+    if (this.rewound) {
+      this.rewound = false;
+      // Only the first new frame can confirm whether a stop we were
+      // checking before the rewind is still at the same location.
+      this.detector.reseedCarStates(snap);
+    }
     this.detector.processTelemetry(snap, this.trackLengthM);
+  }
+
+  /** Keep the time high-water mark, but seed fresh deltas on the next live frame. */
+  resumeAfterSeek(): void {
+    this.rewound = true;
   }
 
   onLifecycle(event: SessionLifecycleEvent): void {

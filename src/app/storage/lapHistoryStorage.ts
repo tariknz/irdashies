@@ -1,9 +1,11 @@
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import type { LapHistorySnapshot } from '@irdashies/types';
+import { copySnapshot, MAX_HISTORY_SESSIONS } from '../eventHistory';
 import logger from '../logger';
 import {
   createArchiveWriter,
+  isArchiveFileId,
   listArchiveFiles,
   pruneArchiveFile,
   removeArchiveFile,
@@ -34,7 +36,7 @@ interface LegacyPersistedLapHistory {
 const SCHEMA_VERSION = 2;
 const LEGACY_SCHEMA_VERSION = 1;
 
-export const MAX_SESSIONS_PER_FILE = 16;
+export const MAX_SESSIONS_PER_FILE = MAX_HISTORY_SESSIONS;
 
 function getStorageDir(): string {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -51,8 +53,10 @@ function getPathForLog(filePath: string): string {
 }
 
 function hasSessionId(sessionId: string): boolean {
-  if (sessionId.trim()) return true;
-  logger.warn('[LapHistoryStorage] Ignored operation without a session ID');
+  if (isArchiveFileId(sessionId)) return true;
+  logger.warn(
+    '[LapHistoryStorage] Ignored operation with an invalid session ID'
+  );
   return false;
 }
 
@@ -206,17 +210,6 @@ export function migrateLapHistoryFile(
 
 const hasCrossings = (snapshot: LapHistorySnapshot): boolean =>
   snapshot.count.some((count) => count > 0);
-
-/** A copy that no longer shares buffers with the live processor. */
-const copySnapshot = (snapshot: LapHistorySnapshot): LapHistorySnapshot => ({
-  ...snapshot,
-  count: [...snapshot.count],
-  start: [...snapshot.start],
-  lap: [...snapshot.lap],
-  sessionTime: [...snapshot.sessionTime],
-  classPosition: [...snapshot.classPosition],
-  flags: [...snapshot.flags],
-});
 
 /** Builds the file body. Keeps the newest sessions when over the cap. */
 export function serializeLapHistory(
@@ -470,9 +463,8 @@ export async function pruneOldSessions(
   currentSessionId: string,
   storageDir = getStorageDir()
 ): Promise<void> {
-  const currentFilePath = currentSessionId.trim()
-    ? getFilePath(currentSessionId, storageDir)
-    : null;
+  if (!hasSessionId(currentSessionId)) return;
+  const currentFilePath = getFilePath(currentSessionId, storageDir);
   const files = (await listSessionFiles(storageDir)).filter(
     (f) => f !== currentFilePath
   );

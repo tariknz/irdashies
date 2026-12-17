@@ -1,5 +1,11 @@
 import { ipcMain } from 'electron';
-import type { DashboardLayout, Session, Telemetry } from '@irdashies/types';
+import { isArchivableSubSessionId, isTemporaryEvent } from '../eventHistory';
+import type {
+  Incident,
+  DashboardLayout,
+  Session,
+  Telemetry,
+} from '@irdashies/types';
 import { getCurrentBridge, onBridgeChanged } from './iracingSdk/setup';
 import {
   loadIncidents,
@@ -22,12 +28,14 @@ export interface IncidentRuntimeHandle {
   updateEnabled: (enabled: boolean) => void;
   updateThresholds: (thresholds: IncidentThresholds) => void;
   getCurrentSessionId: () => string;
+  getTemporaryIncidents: () => Incident[];
+  clearTemporaryIncidents: () => void;
   onSessionIdChanged: (cb: (sessionId: string) => void) => () => void;
 }
 
 /** Whether the archive for the current SubSessionID may be shown. */
 export interface ArchiveAccess {
-  canReadArchive: () => boolean;
+  canReadArchive: (eventId: string) => boolean;
 }
 
 const ALWAYS_READABLE: ArchiveAccess = { canReadArchive: () => true };
@@ -132,7 +140,11 @@ export const setupRaceControlBridge = (
   };
 
   runtime.onSessionIdChanged((sessionId) => {
-    if (!sessionId) return;
+    if (
+      !isArchivableSubSessionId(sessionId) ||
+      !archive.canReadArchive(sessionId)
+    )
+      return;
     void pruneOldSessions(retention).catch((err) =>
       logger.error('[RaceControl] Failed to prune old sessions:', err)
     );
@@ -202,18 +214,27 @@ export const setupRaceControlBridge = (
     if (!sessionId) return { sessionId: '', incidents: [] };
     // A replay irDashies did not record (or a SubSessionID 0 test replay)
     // must not show another event's log.
-    if (!archive.canReadArchive()) return { sessionId, incidents: [] };
-    return loadIncidents(sessionId).then((incidents) => ({
-      sessionId,
-      incidents,
-    }));
+    if (!archive.canReadArchive(sessionId)) return { sessionId, incidents: [] };
+    if (isTemporaryEvent(sessionId)) {
+      return { sessionId, incidents: runtime.getTemporaryIncidents() };
+    }
+    if (!isArchivableSubSessionId(sessionId))
+      return { sessionId, incidents: [] };
+    return loadIncidents(sessionId).then((incidents) =>
+      runtime.getCurrentSessionId() === sessionId &&
+      archive.canReadArchive(sessionId)
+        ? { sessionId, incidents }
+        : { sessionId: '', incidents: [] }
+    );
   });
 
   ipcMain.handle('raceControl:clearIncidents', () => {
     // Returned so the IPC reply waits for the delete; clearIncidents became
     // async, and without this the renderer could reload before it completed.
     const sessionId = runtime.getCurrentSessionId();
-    if (!sessionId || !archive.canReadArchive()) return undefined;
+    if (!archive.canReadArchive(sessionId)) return undefined;
+    if (isTemporaryEvent(sessionId)) return runtime.clearTemporaryIncidents();
+    if (!isArchivableSubSessionId(sessionId)) return undefined;
     return clearIncidents(sessionId);
   });
 

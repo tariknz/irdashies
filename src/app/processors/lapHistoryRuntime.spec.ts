@@ -64,7 +64,368 @@ const writeCrossing = (
   (target.start as number[])[carIdx] = 0;
 };
 
+const liveZeroId = () => {
+  const lifecycle = createSessionLifecycle();
+  let now = 0;
+  const bus = new ChannelBus({ now: () => now });
+  const runtime = new LapHistoryRuntime(
+    bus,
+    lifecycle,
+    newMetrics(),
+    newPersistence()
+  );
+  lifecycle._onEnter({ replay: false });
+  runtime.onSession(raceSession(0));
+  const tick = (
+    sessionNum: number,
+    lap: number,
+    sessionTime: number,
+    watching = false
+  ) => {
+    now += 1000;
+    const sample = frame({ sessionNum, sessionTime, laps: [lap] });
+    sample.IsReplayPlaying = {
+      value: [watching],
+    } as Telemetry['IsReplayPlaying'];
+    lifecycle._onTelemetry(sample);
+    runtime.onFrame(sample);
+  };
+  return { runtime, bus, tick };
+};
+
 describe('LapHistoryRuntime', () => {
+  it('resumes the live race in Gantry after repeated seeks without replacing or duplicating crossings', () => {
+    const { runtime, bus, tick } = liveZeroId();
+    const delivered: number[][] = [];
+    bus.subscribe(
+      {
+        id: 1,
+        isDestroyed: () => false,
+        isVisible: () => true,
+        send: (_channel, _name, payload) => {
+          // Copy on delivery, as the processor reuses its arrays.
+          const history = payload as LapHistorySnapshot;
+          if (history.sessionNum === 2)
+            delivered.push(history.sessionTime.slice(0, history.count[0]));
+        },
+      },
+      'lap-history.snapshot'
+    );
+    tick(0, 1, 20);
+    tick(0, 2, 40);
+    tick(2, 1, 100);
+    tick(2, 2, 121);
+    tick(2, 3, 142);
+    const id = runtime.getCurrentSessionId();
+    tick(0, 4, 200, true);
+    expect(runtime.getTemporaryHistory(2)?.count[0]).toBe(2);
+    delivered.length = 0;
+    tick(2, 3, 150);
+    expect(delivered).toEqual([[121, 142]]);
+    tick(2, 4, 163);
+    expect(runtime.snapshot().count[0]).toBe(3);
+    expect(runtime.getTemporaryHistory(2)?.count[0]).toBe(3);
+    expect(delivered.at(-1)).toEqual([121, 142, 163]);
+
+    tick(0, 4, 200, true);
+    tick(0, 5, 221, true);
+    tick(1, 2, 70, true);
+    tick(2, 1, 100, true);
+    tick(2, 2, 121, true);
+    tick(2, 4, 170);
+    tick(2, 5, 184);
+    expect(runtime.getCurrentSessionId()).toBe(id);
+    expect(runtime.snapshot().count[0]).toBe(4);
+    expect(runtime.snapshot().lap.slice(0, 4)).toEqual([1, 2, 3, 4]);
+    expect(runtime.getTemporaryHistory(2)?.sessionTime.slice(0, 4)).toEqual([
+      121, 142, 163, 184,
+    ]);
+    expect(delivered.at(-1)).toEqual([121, 142, 163, 184]);
+    expect(runtime.getTemporaryHistory(0)?.sessionTime[0]).toBe(40);
+  });
+
+  it.each(['SessionID', 'TrackID'] as const)(
+    'starts a spectated zero-ID event when %s changes before telemetry',
+    (field) => {
+      const { runtime, tick } = liveZeroId();
+      tick(2, 1, 100);
+      tick(2, 2, 121);
+      const next = raceSession(0);
+      next.WeekendInfo[field] = 42;
+      runtime.onSession(next);
+      const id = runtime.getCurrentSessionId();
+      tick(0, 1, 10, true);
+      tick(0, 2, 31, true);
+      expect(runtime.getCurrentSessionId()).toBe(id);
+      expect(runtime.getTemporaryHistory(2)).toBeNull();
+      expect(runtime.getTemporaryHistory(0)?.sessionTime[0]).toBe(31);
+    }
+  );
+
+  it('records the new event once its identity catches up with telemetry', () => {
+    const { runtime, tick } = liveZeroId();
+    tick(2, 1, 100);
+    tick(2, 2, 121);
+    tick(0, 0, 0, true);
+    const next = raceSession(0);
+    next.WeekendInfo.TrackID = 42;
+    runtime.onSession(next);
+    tick(0, 1, 10, true);
+    tick(0, 2, 31, true);
+    expect(runtime.getTemporaryHistory(2)).toBeNull();
+    expect(runtime.getTemporaryHistory(0)?.sessionTime[0]).toBe(31);
+  });
+
+  it('preserves the race when playback stops in an earlier phase', () => {
+    const { runtime, tick } = liveZeroId();
+    tick(2, 1, 100);
+    tick(2, 2, 121);
+    const id = runtime.getCurrentSessionId();
+    tick(0, 0, 0, true);
+    tick(0, 4, 200, true);
+    tick(0, 4, 200, false);
+    tick(0, 4, 201, false);
+    tick(2, 2, 125);
+    tick(2, 3, 142);
+    expect(runtime.getCurrentSessionId()).toBe(id);
+    expect(runtime.snapshot().sessionTime.slice(0, 2)).toEqual([121, 142]);
+  });
+
+  it('retains the furthest race time across a rewind followed by a cross-phase seek', () => {
+    const { tick, runtime } = liveZeroId();
+    tick(2, 1, 100);
+    tick(2, 2, 121);
+    tick(2, 3, 142);
+    tick(2, 1, 110, true);
+    tick(0, 4, 200, true);
+    tick(2, 1, 115, true);
+    tick(2, 2, 121, true);
+    tick(2, 3, 142, true);
+    tick(2, 4, 163);
+    const race = runtime.snapshot();
+    expect(race.sessionTime.slice(0, race.count[0])).toEqual([121, 142, 163]);
+    tick(3, 1, 5);
+    tick(3, 2, 26);
+    expect(runtime.snapshot().sessionTime[0]).toBe(26);
+  });
+
+  it('recognizes a new practice after several seconds of spectating', () => {
+    const { runtime, tick } = liveZeroId();
+    tick(2, 1, 100);
+    tick(2, 2, 121);
+    const id = runtime.getCurrentSessionId();
+    tick(0, 0, 0.2, true);
+    tick(0, 0, 1.2, true);
+    tick(0, 0, 5, true);
+    tick(0, 0, 5.2);
+    expect(runtime.getCurrentSessionId()).not.toBe(id);
+    expect(runtime.getTemporaryHistory(2)).toBeNull();
+  });
+
+  it('drops old race and practice laps when spectating becomes live in an earlier phase', () => {
+    const { runtime, tick } = liveZeroId();
+    tick(0, 1, 20);
+    tick(0, 2, 40);
+    tick(2, 1, 100);
+    tick(2, 2, 121);
+    const id = runtime.getCurrentSessionId();
+    runtime.onSession(raceSession(0));
+    tick(0, 0, 0, true);
+    tick(0, 0, 1);
+    expect(runtime.getCurrentSessionId()).not.toBe(id);
+    expect(runtime.getTemporaryHistory(2)).toBeNull();
+    expect(runtime.getTemporaryHistory(0)).toBeNull();
+    expect(runtime.snapshot().count[0]).toBe(0);
+    tick(0, 1, 21);
+    expect(runtime.getTemporaryHistory(0)?.sessionTime[0]).toBe(21);
+    tick(2, 1, 100);
+    expect(runtime.snapshot().count[0]).toBe(0);
+  });
+
+  it('keeps zero-ID phases together only until the next live event', () => {
+    const lifecycle = createSessionLifecycle();
+    const persistence = newPersistence();
+    const runtime = new LapHistoryRuntime(
+      new ChannelBus(),
+      lifecycle,
+      newMetrics(),
+      persistence
+    );
+    const phase = (sessionNum: number, lap: number) => {
+      runtime.onSession(raceSession(0));
+      const first = frame({ sessionNum, laps: [lap] });
+      lifecycle._onTelemetry(first);
+      runtime.onFrame(first);
+      runtime.onFrame(frame({ sessionNum, sessionTime: 30, laps: [lap + 1] }));
+    };
+    lifecycle._onEnter({ replay: false });
+    phase(0, 5);
+    const firstId = runtime.getCurrentSessionId();
+    expect(firstId).toMatch(/^live:/);
+    phase(1, 1);
+    phase(2, 2);
+    expect(runtime.getCurrentSessionId()).toBe(firstId);
+    expect(runtime.getTemporaryHistory(0)?.lap[0]).toBe(5);
+    expect(runtime.getTemporaryHistory(1)?.lap[0]).toBe(1);
+    expect(runtime.getTemporaryHistory(2)?.lap[0]).toBe(2);
+
+    // Returning to practice without a disconnect starts another event.
+    phase(0, 0);
+    const secondId = runtime.getCurrentSessionId();
+    expect(secondId).not.toBe(firstId);
+    expect(runtime.getTemporaryHistory(0)?.count[0]).toBe(1);
+    expect(runtime.getTemporaryHistory(2)).toBeNull();
+    lifecycle._onDisconnect();
+    expect(runtime.getTemporaryHistory(0)).toBeNull();
+    lifecycle._onEnter({ replay: false });
+    phase(0, 0);
+    expect(runtime.getCurrentSessionId()).not.toBe(secondId);
+    expect(runtime.snapshot().count[0]).toBe(1);
+    expect(persistence.load).not.toHaveBeenCalled();
+    expect(persistence.save).not.toHaveBeenCalled();
+    expect(persistence.seal).not.toHaveBeenCalled();
+  });
+
+  it('drops old crossings when the event changes at the same phase number', async () => {
+    const persistence = newPersistence();
+    const runtime = new LapHistoryRuntime(
+      new ChannelBus(),
+      createSessionLifecycle(),
+      newMetrics(),
+      persistence
+    );
+    runtime.onSession(raceSession(123));
+    await settle();
+    runtime.onFrame(frame({ laps: [1] }));
+    runtime.onFrame(frame({ laps: [2] }));
+    runtime.onSession(raceSession(0));
+    expect(persistence.seal).toHaveBeenCalledWith('123', expect.anything());
+    expect(runtime.snapshot().count[0]).toBe(0);
+    runtime.onFrame(frame({ laps: [3] }));
+    runtime.onFrame(frame({ laps: [4] }));
+    const next = raceSession(0);
+    next.WeekendInfo.TrackID = 99;
+    runtime.onSession(next);
+    expect(runtime.snapshot().count[0]).toBe(0);
+    runtime.onFrame(frame({ laps: [5] }));
+    runtime.onFrame(frame({ laps: [6] }));
+    runtime.onSession(raceSession(456));
+    expect(runtime.snapshot().count[0]).toBe(0);
+    expect(persistence.load.mock.calls).toEqual([['123'], ['456']]);
+    expect(persistence.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a nonzero restore arriving in a zero-ID event and recovers on reconnect', async () => {
+    const lifecycle = createSessionLifecycle();
+    const apply = vi.fn((target: LapHistorySnapshot) => {
+      writeCrossing(target, 0, 24, 540);
+      return true;
+    });
+    const persistence = newPersistence({ sessionNums: [0], apply });
+    const runtime = new LapHistoryRuntime(
+      new ChannelBus(),
+      lifecycle,
+      newMetrics(),
+      persistence
+    );
+    runtime.onSession(raceSession(123));
+    runtime.onSession(raceSession(0));
+    await settle();
+    runtime.onFrame(frame({ laps: [0] }));
+    expect(apply).not.toHaveBeenCalled();
+    lifecycle._onDisconnect();
+    lifecycle._onEnter({ replay: false });
+    runtime.onSession(raceSession(123));
+    await settle();
+    runtime.onFrame(frame({ laps: [25] }));
+    expect(runtime.snapshot().lap[0]).toBe(24);
+    expect(apply).toHaveBeenCalledOnce();
+  });
+
+  it('seals live laps before a replay file takes over and recovers on returning live', async () => {
+    const lifecycle = createSessionLifecycle();
+    const persistence = newPersistence();
+    const runtime = new LapHistoryRuntime(
+      new ChannelBus(),
+      lifecycle,
+      newMetrics(),
+      persistence
+    );
+    runtime.onSession(raceSession(123));
+    await settle();
+    runtime.onFrame(frame({ laps: [1] }));
+    runtime.onFrame(frame({ laps: [2], sessionTime: 121 }));
+    const sealed: number[][] = [];
+    persistence.seal.mockImplementation((_id, snapshot) => {
+      sealed.push([
+        snapshot.count[0],
+        snapshot.lap[0],
+        snapshot.sessionTime[0],
+      ]);
+    });
+    runtime.updateReplayPaused(true);
+    const replay = raceSession(123);
+    replay.WeekendInfo.SimMode = 'replay';
+    runtime.onSession(replay);
+    expect(persistence.seal).toHaveBeenCalledWith('123', expect.anything());
+    expect(sealed).toEqual([[1, 1, 121]]);
+    const offline = raceSession(0);
+    offline.WeekendInfo.SimMode = 'replay';
+    runtime.onSession(offline);
+    runtime.onFrame(frame({ sessionNum: 2, laps: [24] }));
+    runtime.onFrame(frame({ sessionNum: 0, laps: [0] }));
+    expect(runtime.getTemporaryHistory(0)).toBeNull();
+    expect(runtime.snapshot().count[0]).toBe(0);
+    runtime.onSession(replay);
+    expect(persistence.load.mock.calls).toEqual([['123']]);
+    persistence.load.mockResolvedValueOnce({
+      sessionNums: [0],
+      apply: (target) => {
+        writeCrossing(target, 0, sealed[0][1], sealed[0][2]);
+        return true;
+      },
+    });
+    runtime.updateReplayPaused(false);
+    runtime.onSession(raceSession(123));
+    expect(persistence.load.mock.calls).toEqual([['123'], ['123']]);
+    expect(persistence.seal).toHaveBeenCalledOnce();
+    expect(persistence.save).toHaveBeenCalledOnce();
+    await settle();
+    runtime.onFrame(frame({ laps: [2], sessionTime: 130 }));
+    const restored = runtime.snapshot();
+    expect([
+      restored.count[0],
+      restored.lap[0],
+      restored.sessionTime[0],
+    ]).toEqual([1, 1, 121]);
+  });
+
+  it('keeps the live zero-ID event across a replay seek but resets on a fresh entry', () => {
+    const lifecycle = createSessionLifecycle();
+    const runtime = new LapHistoryRuntime(
+      new ChannelBus(),
+      lifecycle,
+      newMetrics(),
+      newPersistence()
+    );
+    runtime.onSession(raceSession(0));
+    const id = runtime.getCurrentSessionId();
+    const race = frame({ sessionNum: 2, laps: [1] });
+    lifecycle._onTelemetry(race);
+    runtime.onFrame(race);
+    runtime.onFrame(frame({ sessionNum: 2, laps: [2] }));
+    const seek = frame({ sessionNum: 0, laps: [0] });
+    seek.IsReplayPlaying = { value: [true] } as Telemetry['IsReplayPlaying'];
+    lifecycle._onTelemetry(seek);
+    runtime.onFrame(seek);
+    expect(runtime.getCurrentSessionId()).toBe(id);
+    expect(runtime.getTemporaryHistory(2)?.count[0]).toBe(1);
+    lifecycle._onEnter({ replay: false });
+    runtime.onSession(raceSession(0));
+    expect(runtime.getCurrentSessionId()).not.toBe(id);
+    expect(runtime.getTemporaryHistory(2)).toBeNull();
+  });
+
   it('provides temporary tape history when a browser source starts demanding it', async () => {
     const lifecycle = createSessionLifecycle();
     const bus = new ChannelBus();

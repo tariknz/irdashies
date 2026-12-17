@@ -25,6 +25,7 @@ import type {
 } from './types/widgetPreview';
 import { createPreviewFrameBridge } from '@irdashies/domain/widgetPreview/frameBridge';
 import { effectiveReferenceSource } from '@irdashies/domain/lapTrace/effectiveReferenceSource';
+import { useTrackHasCorners } from '@irdashies/domain/lapTrace/useTrackHasCorners';
 import { createPreviewDashboardBridge } from '@irdashies/domain/widgetPreview/dashboardBridge';
 import { createPreviewStorage } from '@irdashies/domain/widgetPreview/previewStorage';
 import {
@@ -118,8 +119,13 @@ const LapTraceRecorder = ({
   config: LapTraceConfig;
   simulator: ActiveSimulator | null;
 }) => {
+  const trackHasCorners = useTrackHasCorners();
   useLapTraceRecorder(
-    effectiveReferenceSource(config.referenceSource ?? 'best', simulator)
+    effectiveReferenceSource(
+      config.referenceSource ?? 'best',
+      simulator,
+      trackHasCorners
+    )
   );
   return null;
 };

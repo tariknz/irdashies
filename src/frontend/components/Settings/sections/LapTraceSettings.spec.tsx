@@ -10,6 +10,9 @@ import { LapTraceSettings } from './LapTraceSettings';
 
 const mocks = vi.hoisted(() => ({
   dashboard: undefined as DashboardLayout | undefined,
+  onDashboardUpdated: undefined as
+    | ((update: (dashboard: DashboardLayout) => DashboardLayout) => void)
+    | undefined,
   simulator: null as 'iracing' | 'lmu' | null,
 }));
 
@@ -20,7 +23,9 @@ vi.mock('@irdashies/context', async (importOriginal) => {
     ...actual,
     useDashboard: () => ({
       currentDashboard: mocks.dashboard,
-      onDashboardUpdated: vi.fn(),
+      onDashboardUpdated: (
+        update: (dashboard: DashboardLayout) => DashboardLayout
+      ) => mocks.onDashboardUpdated?.(update),
     }),
     useActiveSimulator: () => mocks.simulator,
     useSimWidgetSupport: () => DEFAULT_SIM_WIDGET_SUPPORT,
@@ -59,6 +64,79 @@ describe('LapTraceSettings', () => {
     localStorage.removeItem('lapTraceTab');
     mocks.dashboard = undefined;
     mocks.simulator = null;
+    mocks.onDashboardUpdated = undefined;
+  });
+
+  const savedConfig = () => {
+    let saved: Record<string, unknown> | undefined;
+    mocks.onDashboardUpdated = (update) => {
+      const next = update(mocks.dashboard as DashboardLayout);
+      saved = next.widgets.find((widget) => widget.id === 'laptrace')
+        ?.config as Record<string, unknown>;
+    };
+    return () => saved;
+  };
+
+  const cornersBesidePlot: LayoutNode = {
+    id: 'root',
+    type: 'split',
+    direction: 'row',
+    children: [box('plot'), box('corners')],
+  };
+
+  it('switches the corner time column on from the column list', () => {
+    withLayout(cornersBesidePlot);
+    const saved = savedConfig();
+    render(<LapTraceSettings />);
+
+    const toggle = screen.getByRole('switch', { name: 'Corner Time' });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(toggle);
+
+    expect(saved()?.showLastCornerTotalTime).toBe(true);
+  });
+
+  it('switches on the flash for corners faster than the reference', () => {
+    withLayout(cornersBesidePlot);
+    const saved = savedConfig();
+    render(<LapTraceSettings />);
+
+    fireEvent.click(
+      screen.getByRole('switch', { name: 'Flash Faster Corners' })
+    );
+
+    expect(saved()?.lastCornerFlashFaster).toBe(true);
+  });
+
+  it('adds the corner time at the end of a column order saved before it existed', () => {
+    withLayout(cornersBesidePlot, {
+      lastCornerDisplayOrder: [
+        'corner',
+        'cornerTimeDelta',
+        'brakePointDelta',
+        'apexSpeedDelta',
+      ],
+    });
+    render(<LapTraceSettings />);
+
+    const switches = screen
+      .getAllByRole('switch')
+      .map((toggle) => toggle.getAttribute('aria-label'));
+    expect(switches.slice(0, 4)).toEqual([
+      'Corner Time Delta',
+      'Brake Point Delta',
+      'Min Speed Delta',
+      'Corner Time',
+    ]);
+  });
+
+  it('lists the corner time first for a new widget', () => {
+    withLayout(cornersBesidePlot);
+    render(<LapTraceSettings />);
+
+    expect(screen.getAllByRole('switch')[0]).toHaveAccessibleName(
+      'Corner Time'
+    );
   });
 
   it('offers how many corners to show whether the panel is beside, above or below the trace', () => {
@@ -185,6 +263,180 @@ describe('LapTraceSettings', () => {
       expect(content?.className).toContain('pl-4');
       expect(content).toHaveTextContent('Frequency');
     }
+  });
+
+  it('says so when the optimal lap could not be deleted, and keeps Reset', async () => {
+    localStorage.setItem('lapTraceTab', 'reference');
+    const requestClearOptimalLap = vi.fn().mockResolvedValue(false);
+    window.lapTraceBridge = {
+      getCurrentBestLapInfo: vi.fn().mockResolvedValue({
+        trackId: 12,
+        carPath: 'ferrari296gt3',
+        trackName: 'Imola',
+        carName: 'Ferrari 296',
+        hasBest: true,
+        hasSessionBest: false,
+        sessionBestKey: null,
+        hasOptimal: true,
+      }),
+      getGarage61SearchInfo: vi.fn().mockResolvedValue(null),
+      getLapTrace: vi.fn().mockResolvedValue(null),
+      requestClearOptimalLap,
+    } as unknown as LapTraceBridge;
+    withLayout(lapTraceManifest.config.layoutTree as LayoutNode, {
+      referenceSource: 'optimal',
+    });
+
+    render(<LapTraceSettings />);
+    fireEvent.click(await screen.findByText('Reset my optimal lap'));
+    fireEvent.click(screen.getByText('Delete'));
+
+    expect(
+      await screen.findByText(
+        'Could not delete your optimal lap for Imola — Ferrari 296. Try again.'
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Reset my optimal lap' })
+    ).toBeEnabled();
+  });
+
+  it('asks about an optimal lap reset in a dialog that Escape dismisses', async () => {
+    localStorage.setItem('lapTraceTab', 'reference');
+    const requestClearOptimalLap = vi.fn().mockResolvedValue(true);
+    window.lapTraceBridge = {
+      getCurrentBestLapInfo: vi.fn().mockResolvedValue({
+        trackId: 12,
+        carPath: 'ferrari296gt3',
+        trackName: 'Imola',
+        carName: 'Ferrari 296',
+        hasBest: true,
+        hasSessionBest: false,
+        sessionBestKey: null,
+        hasOptimal: true,
+      }),
+      getGarage61SearchInfo: vi.fn().mockResolvedValue(null),
+      getLapTrace: vi.fn().mockResolvedValue(null),
+      requestClearOptimalLap,
+    } as unknown as LapTraceBridge;
+    withLayout(lapTraceManifest.config.layoutTree as LayoutNode, {
+      referenceSource: 'optimal',
+    });
+
+    render(<LapTraceSettings />);
+    fireEvent.click(await screen.findByText('Reset my optimal lap'));
+
+    const dialog = screen.getByRole('dialog', { name: 'Delete optimal lap' });
+    expect(dialog).toHaveAccessibleDescription(
+      'Delete your optimal lap for Imola — Ferrari 296? This cannot be undone.'
+    );
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(requestClearOptimalLap).not.toHaveBeenCalled();
+  });
+
+  it('deletes the optimal lap it asked about, even if the car changes meanwhile', async () => {
+    localStorage.setItem('lapTraceTab', 'reference');
+    const requestClearOptimalLap = vi.fn().mockResolvedValue(true);
+    const info = (trackId: number, carPath: string, carName: string) => ({
+      trackId,
+      carPath,
+      trackName: 'Imola',
+      carName,
+      hasBest: true,
+      hasSessionBest: false,
+      sessionBestKey: null,
+      hasOptimal: true,
+    });
+    window.lapTraceBridge = {
+      getCurrentBestLapInfo: vi
+        .fn()
+        .mockResolvedValueOnce(info(12, 'ferrari296gt3', 'Ferrari 296'))
+        .mockResolvedValue(info(12, 'porsche992gt3r', 'Porsche 911')),
+      getGarage61SearchInfo: vi.fn().mockResolvedValue(null),
+      getLapTrace: vi.fn().mockResolvedValue(null),
+      requestClearOptimalLap,
+    } as unknown as LapTraceBridge;
+    withLayout(lapTraceManifest.config.layoutTree as LayoutNode, {
+      referenceSource: 'optimal',
+    });
+
+    render(<LapTraceSettings />);
+    fireEvent.click(await screen.findByText('Reset my optimal lap'));
+    await new Promise((resolve) => setTimeout(resolve, 2200));
+
+    expect(
+      screen.getByText(
+        'Delete your optimal lap for Imola — Ferrari 296? This cannot be undone.'
+      )
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Delete'));
+    expect(requestClearOptimalLap).toHaveBeenCalledWith({
+      trackId: 12,
+      carPath: 'ferrari296gt3',
+    });
+  });
+
+  it('offers the optimal lap and resets it for the current track and car after confirming', async () => {
+    localStorage.setItem('lapTraceTab', 'reference');
+    const requestClearOptimalLap = vi.fn().mockResolvedValue(true);
+    window.lapTraceBridge = {
+      getCurrentBestLapInfo: vi.fn().mockResolvedValue({
+        trackId: 12,
+        carPath: 'ferrari296gt3',
+        trackName: 'Imola',
+        carName: 'Ferrari 296',
+        hasBest: true,
+        hasSessionBest: false,
+        sessionBestKey: null,
+        hasOptimal: true,
+      }),
+      getGarage61SearchInfo: vi.fn().mockResolvedValue(null),
+      getLapTrace: vi.fn().mockResolvedValue(null),
+      requestClearOptimalLap,
+    } as unknown as LapTraceBridge;
+    withLayout(lapTraceManifest.config.layoutTree as LayoutNode, {
+      referenceSource: 'optimal',
+    });
+
+    render(<LapTraceSettings />);
+    expect(
+      screen.getByRole('option', { name: 'My optimal lap (corner by corner)' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/My best lap is shown instead/)
+    ).toBeInTheDocument();
+
+    fireEvent.click(await screen.findByText('Reset my optimal lap'));
+    expect(
+      screen.getByText(
+        'Delete your optimal lap for Imola — Ferrari 296? This cannot be undone.'
+      )
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Delete'));
+
+    expect(requestClearOptimalLap).toHaveBeenCalledOnce();
+    expect(requestClearOptimalLap).toHaveBeenCalledWith({
+      trackId: 12,
+      carPath: 'ferrari296gt3',
+    });
+    expect(
+      await screen.findByText(
+        'No optimal lap built yet for Imola — Ferrari 296.'
+      )
+    ).toBeInTheDocument();
+    delete window.lapTraceBridge;
+  });
+
+  it('shows the optimal lap controls only while it is the source', () => {
+    localStorage.setItem('lapTraceTab', 'reference');
+    withLayout(lapTraceManifest.config.layoutTree as LayoutNode, {
+      referenceSource: 'best',
+    });
+    render(<LapTraceSettings />);
+    expect(screen.queryByText('Reset my optimal lap')).toBeNull();
   });
 
   it('resets the session best for the current track and car after confirming', async () => {

@@ -30,7 +30,8 @@ export const LAP_TRACE_SCHEMA_VERSION = 2;
 export const MAX_LAP_SAMPLES = 80_000;
 
 /** Where a reference lap came from. */
-export type LapTraceSource = 'best' | 'manual' | 'garage61' | 'session';
+export type LapTraceSource =
+  'best' | 'manual' | 'garage61' | 'session' | 'optimal';
 
 /**
  * Why the lap currently being driven can no longer become the reference.
@@ -373,12 +374,20 @@ export interface SessionBestLapSnapshot {
  * session), so the Settings window can label and gate its reset control
  * without a session subscription of its own. Null when nothing is being driven.
  */
-export interface LapTraceBestInfo {
+/** The track and car a stored lap belongs to. */
+export interface LapTraceCarKey {
+  trackId: number;
+  carPath: string;
+}
+
+export interface LapTraceBestInfo extends LapTraceCarKey {
   trackName: string;
   carName: string;
   hasBest: boolean;
   hasSessionBest: boolean;
   sessionBestKey: string | null;
+  /** Whether an optimal lap is stored for this track and car. */
+  hasOptimal: boolean;
 }
 
 /**
@@ -392,10 +401,15 @@ export interface Garage61SearchInfo {
 }
 
 export interface LapTraceBridge {
+  /**
+   * A stored lap, or null when there is none. A file that exists but cannot
+   * be read is null too, unless `strict` asks for the read to fail instead.
+   */
   getLapTrace: (
     trackId: number,
     carPath: string,
-    kind: LapTraceSource
+    kind: LapTraceSource,
+    options?: { strict?: boolean }
   ) => Promise<LapTraceRecord | null>;
 
   saveLapTrace: (
@@ -463,6 +477,17 @@ export interface LapTraceBridge {
 
   /** Subscribe (overlay side) to requestClearBestLap. Returns unsubscribe. */
   onClearBestLap: (callback: () => void) => () => void;
+
+  /**
+   * Clear the stored optimal lap for this track and car, the one the user
+   * confirmed, and tell every window so a recorder on it starts again.
+   * False when the clear was refused; true means it was accepted, not that
+   * it has reached the disk yet.
+   */
+  requestClearOptimalLap?: (key: LapTraceCarKey) => Promise<boolean>;
+
+  /** Subscribe (overlay side) to requestClearOptimalLap. Returns unsubscribe. */
+  onClearOptimalLap?: (callback: (key: LapTraceCarKey) => void) => () => void;
 
   /**
    * The track/car currently being driven and whether a best lap is stored for

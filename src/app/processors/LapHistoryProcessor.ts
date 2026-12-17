@@ -41,6 +41,8 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
 
   private sessionNum: number | null = null;
   private version = 0;
+  private maxSessionTimeSeen = 0;
+  private resumeTime: number | null = null;
   private readonly latest: LapHistorySnapshot;
 
   constructor() {
@@ -74,6 +76,12 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
     // SessionTime is on the no-round list - read it raw. Each crossing stores
     // an absolute reading, so sampling error never accumulates.
     const sessionTime = numberValue(frame, 'SessionTime') ?? 0;
+    if (this.resumeTime !== null) {
+      // The cursor can return to this phase before the last recorded lap.
+      if (sessionTime < this.resumeTime) return;
+      this.resumeTime = null;
+    }
+    this.maxSessionTimeSeen = Math.max(this.maxSessionTimeSeen, sessionTime);
     const classPositions = frame.CarIdxClassPosition?.value;
     const onPitRoad = frame.CarIdxOnPitRoad?.value;
     const trackSurface = frame.CarIdxTrackSurface?.value;
@@ -142,6 +150,13 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
     this.previousLap.fill(-1);
   }
 
+  /** Re-publish the intact live race and re-seed once playback catches up. */
+  resumeAfterSeek(): void {
+    this.resumeTime = this.maxSessionTimeSeen;
+    this.rebaseline();
+    this.publish();
+  }
+
   snapshot(): LapHistorySnapshot {
     return this.latest;
   }
@@ -184,6 +199,8 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
 
   private reset(sessionNum: number | null): void {
     this.sessionNum = sessionNum;
+    this.maxSessionTimeSeen = 0;
+    this.resumeTime = null;
     this.count.fill(0);
     this.start.fill(0);
     this.previousLap.fill(-1);

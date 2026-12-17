@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LovelyTrackSection } from '@irdashies/types';
 import {
   getChannelSnapshotStore,
+  subscribeLapFinishing,
   useLapTraceStore,
   useLovelyTrackData,
-  useSessionStore,
 } from '@irdashies/context';
 import { compareCorner } from '../../../domain/lapTrace/cornerComparison';
+import type { SamplePoint } from '../../../domain/lapTrace/optimalLap';
+import { keptCornerSections } from '../../../domain/lapTrace/trackCorners';
 import {
   assignCornerBrakePoints,
   brakeReleasesFor,
@@ -33,6 +35,7 @@ export interface LastCornerEntry {
   sectionId: string;
   /** 'T5A' in number mode, otherwise the corner's name plus any A/B suffix. */
   label: string;
+  cornerTimeSec: number;
   timeDeltaSec: number;
   apexSpeedDeltaMs: number;
   /**
@@ -146,33 +149,11 @@ const labelCorners = (
  * The corners the driver most recently completed, newest first, each compared
  * against the reference lap the plot is drawing.
  *
- * **Corners are reported off the recorded lap, not off a position crossing.**
- * Each tick asks one question — "does the lap buffer now reach past the next
- * corner's end?" — and compares that corner if so. That is what makes it
- * reliable, and it replaced a crossing state machine that had three separate
- * ways to lose a corner:
- *
- *   - It watched `track-state.snapshot` (25 Hz) but compared against the
- *     buffer filled by `lap-trace.sample` (60 Hz). Both are published from one
- *     sim frame, but track state is registered first and delivers inline, so
- *     roughly 42% of exits were evaluated one frame before the sample they
- *     needed had arrived — `samplesCover` failed and the corner vanished with
- *     no trace.
- *   - Movement under a minimum-progress threshold skipped the crossing checks
- *     while still advancing the anchor, so a car creeping through a slow
- *     corner passed boundaries untested and stranded the machine for the rest
- *     of the lap. The threshold was a lap *fraction*, so on a long track that
- *     "creep" was 90 km/h.
- *   - The store rewinds the buffer at the line off one channel while the
- *     machine detected the wrap off the other, so the two disagreed about
- *     which lap a corner near the line belonged to.
- *
- * Reading coverage instead removes all three by construction: nothing is
- * evaluated until its data demonstrably exists, there are no boundaries to
- * miss at any speed or tick rate, and `ActiveLap.lapSerial` is the single
- * authority on where a lap begins. A tow or teleport leaves a hole wider than
- * `MAX_SAMPLE_GAP_M`, which `samplesCover` already rejects, so only the
- * corners spanning it are skipped rather than the whole history being lost.
+ * Ordinary corners are compared when the recorded samples reach their end.
+ * A separate position channel can arrive before the matching sample, so
+ * only the recorder determines coverage. For a corner ending at 100%,
+ * subscribeLapFinishing supplies the crossing frame before the recorder
+ * rewinds the buffer. Both paths reject gaps through samplesCover.
  *
  * Position is read through a direct channel subscription rather than a hook
  * (R2.3): this runs at telemetry rate, and a hook would re-render the widget
@@ -201,55 +182,9 @@ const useTrackCorners = (
     // Nothing below is worth doing for a panel that is switched off.
     if (!enabled) return [];
 
-    const sorted = sections
-      .filter((s) => s.type !== 'straight')
-      .sort((a, b) => a.start_pct - b.start_pct);
-
-    // Sections in the bundled track data very occasionally overlap — 7 of 131
-    // tracks, always a metre-scale start offset between two halves of one
-    // corner (Virginia's T19a/T19b, Barcelona's Seat/T6). Two overlapping
-    // ranges would report one stretch of road twice, so keep the first and
-    // drop whatever starts before it ends. Comparing against the last section
-    // *kept* rather than the last one seen matters if a chain ever overlaps:
-    // the one before may itself have been dropped.
-    const kept: LovelyTrackSection[] = [];
-    for (const section of sorted) {
-      const last = kept[kept.length - 1];
-      // A kept section that wraps the start/finish line has end < start;
-      // nothing later in a start_pct-sorted list can overlap it.
-      if (
-        !last ||
-        last.end_pct < last.start_pct ||
-        section.start_pct >= last.end_pct
-      ) {
-        kept.push(section);
-      }
-    }
+    const kept = keptCornerSections(sections);
     return labelCorners(kept, labelStyle);
   }, [sections, enabled, labelStyle]);
-};
-
-/**
- * Whether the session's track and layout have corners in the bundled track
- * data: false when the track is named but not found, or found without a
- * corner. Undefined until a session names its track, so nothing is claimed
- * about a track not yet known.
- *
- * Not gated on a reference lap, unlike the hooks below: whether the corners
- * can ever show is a fact about the track, worth saying before the first
- * corner is driven.
- */
-export const useTrackHasCorners = (): boolean | undefined => {
-  const trackName = useSessionStore((s) => s.session?.WeekendInfo?.TrackName);
-  const { sections } = useLovelyTrackData();
-
-  return useMemo(
-    () =>
-      trackName
-        ? sections.some((section) => section.type !== 'straight')
-        : undefined,
-    [trackName, sections]
-  );
 };
 
 /**
@@ -333,6 +268,7 @@ export const useLastCornerComparison = (
   const replayRef = useRef(false);
 
   const progress = useRef({
+    sessionGeneration: -1,
     /** Next corner to report; indexes `corners`. */
     nextIdx: 0,
     /** The lap `nextIdx` belongs to; -1 until pointed at one. */
@@ -365,6 +301,7 @@ export const useLastCornerComparison = (
     (
       corner: PanelCorner,
       deltas: {
+        cornerTimeSec: number;
         timeDeltaSec: number;
         apexSpeedDeltaMs: number;
         brakePointDeltaM: number | null;
@@ -388,11 +325,14 @@ export const useLastCornerComparison = (
     if (!bridge) return;
 
     const p = progress.current;
+    let resuming = false;
 
     const computeFor = (
       corner: LovelyTrackSection,
-      referenceBrakeM: number | null
+      referenceBrakeM: number | null,
+      driverCrossing?: SamplePoint
     ): {
+      cornerTimeSec: number;
       timeDeltaSec: number;
       apexSpeedDeltaMs: number;
       brakePointDeltaM: number | null;
@@ -410,6 +350,8 @@ export const useLastCornerComparison = (
         trackLengthM,
         driverSamples: activeLap.samples,
         referenceSamples: referenceLap.samples,
+        driverCrossing,
+        referenceLapTimeSec: referenceLap.lapTimeSec,
       });
       if (!comparison) return null;
 
@@ -430,6 +372,7 @@ export const useLastCornerComparison = (
             });
 
       return {
+        cornerTimeSec: comparison.driverTimeSec,
         timeDeltaSec: comparison.timeDeltaSec,
         apexSpeedDeltaMs: comparison.apexSpeedDeltaMs,
         brakePointDeltaM,
@@ -451,6 +394,7 @@ export const useLastCornerComparison = (
       if (!sample.isOnTrack || sample.onPitRoad || replayRef.current) {
         clearHistory();
         p.lapSerial = -1;
+        resuming = true;
         return;
       }
 
@@ -460,26 +404,34 @@ export const useLastCornerComparison = (
       const samples = activeLap.samples;
       if (samples.length === 0) return;
 
+      const lastM = samples.distanceM[samples.length - 1];
+      if (activeLap.sessionGeneration !== p.sessionGeneration) {
+        clearHistory();
+        p.sessionGeneration = activeLap.sessionGeneration;
+        p.lapSerial = -1;
+      }
       if (activeLap.lapSerial !== p.lapSerial) {
         p.lapSerial = activeLap.lapSerial;
-        // Corners already behind the car when this lap's recording began can
-        // never be compared, so start at the first one still ahead. History
-        // from the previous lap deliberately stays on screen.
-        const firstM = samples.distanceM[0];
+        // The recorder keeps samples through pit road, time off track and
+        // replay. Only compare corners entered after live driving resumes.
+        // The exit notification can arrive just before its sample is stored.
+        const firstM = resuming
+          ? Math.max(lastM, sample.lapDistPct * trackLengthM)
+          : samples.distanceM[0];
+        resuming = false;
         const idx = corners.findIndex(
           (c) => c.start_pct * trackLengthM >= firstM
         );
         p.nextIdx = idx === -1 ? corners.length : idx;
       }
 
-      const lastM = samples.distanceM[samples.length - 1];
       while (p.nextIdx < corners.length) {
         const idx = p.nextIdx;
         const corner = corners[idx];
         const endM = corner.end_pct * trackLengthM;
-        // Not driven through yet — and because the buffer only ever grows
-        // forward within a lap, nothing after it can be either.
-        if (endM > lastM) break;
+        // The finish listener owns 100%, even if the last stored distance
+        // rounds up to the line. Other corners wait for sample coverage.
+        if (corner.end_pct === 1 || endM > lastM) break;
 
         const deltas = computeFor(corner, brakePointsRef.current[idx]);
         if (deltas) {
@@ -503,6 +455,31 @@ export const useLastCornerComparison = (
 
     const unsubscribe = selection.subscribe(onSample);
 
+    // The crossing frame starts the next buffer. Time a corner ending at
+    // the line while both sides of the crossing are still available.
+    const finishIdx = corners.findIndex((corner) => corner.end_pct === 1);
+    const unsubscribeFinish =
+      finishIdx < 0
+        ? undefined
+        : subscribeLapFinishing((crossing, frame) => {
+            if (!frame.isOnTrack || frame.onPitRoad || replayRef.current) {
+              return;
+            }
+            const { activeLap } = useLapTraceStore.getState();
+            if (
+              p.sessionGeneration !== activeLap?.sessionGeneration ||
+              p.lapSerial !== activeLap.lapSerial ||
+              p.nextIdx > finishIdx
+            ) {
+              return;
+            }
+            const corner = corners[finishIdx];
+            addCompletedCorner(
+              corner,
+              computeFor(corner, brakePointsRef.current[finishIdx], crossing)
+            );
+          });
+
     // Whether a replay is playing is the one thing the sample channel does not
     // carry. It changes rarely, so it is watched on its own slow selection and
     // parked in a ref rather than re-rendering the widget or gating the
@@ -516,15 +493,23 @@ export const useLastCornerComparison = (
       Object.is,
       4
     );
-    const unsubscribeReplay = replaySelection.subscribe(() => {
+    const updateReplay = () => {
       replayRef.current = replaySelection.getSnapshot() ?? false;
-    });
+    };
+    const unsubscribeReplay = replaySelection.subscribe(updateReplay);
+
+    // Subscribing reads cached snapshots without notifying listeners. The
+    // recorder can finish this lap before our first sample notification.
+    updateReplay();
+    onSample();
 
     return () => {
       unsubscribe();
+      unsubscribeFinish?.();
       unsubscribeReplay();
       clearHistory();
       p.nextIdx = 0;
+      p.sessionGeneration = -1;
       p.lapSerial = -1;
       replayRef.current = false;
     };

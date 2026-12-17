@@ -134,7 +134,7 @@ describe('SettingProp enum extensions', () => {
     expect(
       screen.queryByRole('option', { name: 'Session best, same car (LMU)' })
     ).toBeNull();
-    expect(screen.getAllByRole('option')).toHaveLength(3);
+    expect(screen.getAllByRole('option')).toHaveLength(4);
     fireEvent.change(select, { target: { value: 'garage61' } });
     expect(onChange).toHaveBeenLastCalledWith({ referenceSource: 'garage61' });
   });

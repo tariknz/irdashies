@@ -1,6 +1,10 @@
 /* eslint-disable no-useless-assignment */
 import { useFuelStore } from '@irdashies/context';
 import {
+  hasTimeLimit,
+  raceStartTimeRemaining,
+} from '@irdashies/shared/fuel/raceDistance';
+import {
   TIMED_SESSION_LAPS,
   type FuelBasis,
   type FuelLapData,
@@ -60,6 +64,15 @@ export const buildFuelBasis = (
     sessionLaps,
     sessionType: projection?.sessionType,
     isRace: projection?.sessionType === 'Race',
+    raceStartTimeRemaining:
+      projection &&
+      raceStartTimeRemaining(
+        projection.sessionType,
+        projection.sessionState,
+        projection.currentLap,
+        projection.sessionTimeRemain,
+        projection.sessionTimeTotal
+      ),
     hasValidRaceEstimate: projection?.hasValidRaceEstimate ?? false,
     calculatedTotalRaceLaps: projection?.calculatedTotalRaceLaps ?? 0,
     estimatedLapsRemaining: projection?.estimatedLapsRemaining ?? 0,
@@ -232,6 +245,12 @@ export const applyFuelSettings = (
     laps,
   } = basis;
 
+  const hasRaceDistance =
+    isRace && hasValidRaceEstimate && calculatedTotalRaceLaps > 0;
+  const configuredLaps =
+    typeof sessionLaps === 'string'
+      ? Number.parseInt(sessionLaps, 10) || 0
+      : (sessionLaps ?? 0);
   const emptyCalculation: FuelCalculation = {
     fuelLevel: fuelLevel ?? 0,
     lastLapUsage: 0,
@@ -242,11 +261,14 @@ export const applyFuelSettings = (
     minLapUsage: 0,
     maxLapUsage: 0,
     lapsWithFuel: 0,
-    lapsRemaining: sessionLapsRemain ?? 0,
-    totalLaps:
-      typeof sessionLaps === 'string'
-        ? parseInt(sessionLaps, 10)
-        : sessionLaps || 0,
+    lapsRemaining: hasRaceDistance
+      ? estimatedLapsRemaining
+      : basis.raceStartTimeRemaining !== undefined
+        ? configuredLaps
+        : (sessionLapsRemain ?? 0),
+    totalLaps: hasRaceDistance
+      ? Math.ceil(calculatedTotalRaceLaps)
+      : configuredLaps,
     currentLap: lap ?? 0,
     fuelToFinish: 0,
     fuelToAdd: 0,
@@ -409,10 +431,7 @@ export const applyFuelSettings = (
   // Separate variable for Refuel calculations (adds safety buffer)
   let lapsRemainingRefuel = (sessionLapsRemain || 0) + currentLapRemainingPct;
 
-  let totalLaps =
-    typeof sessionLaps === 'string'
-      ? parseInt(sessionLaps, 10)
-      : sessionLaps || 0;
+  let totalLaps = configuredLaps;
 
   // Check for white/checkered flag
   if (sessionFlags !== undefined && isFinalLap(sessionFlags)) {
@@ -426,12 +445,23 @@ export const applyFuelSettings = (
         `[FuelCalculator] ${isCheckeredFlag(sessionFlags) ? 'Checkered' : 'White'} flag - final lap, remaining: ${lapsRemaining.toFixed(2)}`
       );
     }
-  } else if (isRace && hasValidRaceEstimate && calculatedTotalRaceLaps > 0) {
+  } else if (hasRaceDistance) {
     // Use the active session's race distance for both lap-limited and timed
     // heats. Raw remaining-lap telemetry can disagree with the heat limit.
     totalLaps = Math.ceil(calculatedTotalRaceLaps);
     lapsRemaining = estimatedLapsRemaining;
     lapsRemainingRefuel = lapsRemaining;
+  } else if (basis.raceStartTimeRemaining !== undefined) {
+    // Stored laps can supply pace before the simulator has a class estimate.
+    // Neither the grid countdown nor the range of the tank is a race limit.
+    if (hasTimeLimit(basis.raceStartTimeRemaining) && avgLapTime >= 10) {
+      const timedLaps = Math.ceil(basis.raceStartTimeRemaining / avgLapTime);
+      totalLaps =
+        configuredLaps > 0 ? Math.min(timedLaps, configuredLaps) : timedLaps;
+    }
+    if (totalLaps <= 0) return emptyCalculation;
+    lapsRemaining = totalLaps;
+    lapsRemainingRefuel = totalLaps;
   } else if (sessionLapsRemain === TIMED_SESSION_LAPS) {
     // Use centralized useTotalRaceLaps hook for timed race calculations
     if (hasValidRaceEstimate && calculatedTotalRaceLaps > 0) {

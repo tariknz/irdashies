@@ -50,6 +50,7 @@ interface Subscription {
   rateHz: number | 'event';
   active: boolean;
   lastDeliveredAt?: number;
+  nextFrameAt?: number;
   pending?: unknown;
   timer?: TimerHandle;
 }
@@ -119,6 +120,7 @@ export class ChannelBus {
     const existing = this.subscriptions.get(channel)?.get(target.id);
     if (existing) {
       existing.target = target;
+      if (existing.rateHz !== rateHz) existing.nextFrameAt = undefined;
       existing.rateHz = rateHz;
       existing.timer?.cancel();
       existing.timer = undefined;
@@ -347,13 +349,13 @@ export class ChannelBus {
       this.deliver(channel, subscription, payload);
       return;
     }
-    const intervalMs = 1000 / subscription.rateHz;
     const now = this.now();
-    const elapsed =
-      subscription.lastDeliveredAt === undefined
-        ? intervalMs
-        : now - subscription.lastDeliveredAt;
-    if (elapsed >= intervalMs) {
+    const dueAt =
+      subscription.nextFrameAt ??
+      (subscription.lastDeliveredAt === undefined
+        ? now
+        : subscription.lastDeliveredAt + 1000 / subscription.rateHz);
+    if (now >= dueAt) {
       subscription.timer?.cancel();
       subscription.timer = undefined;
       subscription.pending = undefined;
@@ -378,7 +380,7 @@ export class ChannelBus {
       if (!subscription.active) return;
       subscription.pending = undefined;
       this.deliver(channel, subscription, pending);
-    }, intervalMs - elapsed);
+    }, dueAt - now);
   }
 
   private deliver(
@@ -387,7 +389,18 @@ export class ChannelBus {
     payload: unknown
   ): void {
     subscription.target.send(CHANNEL_DELIVERY, channel, payload);
-    subscription.lastDeliveredAt = this.now();
+    const now = this.now();
+    subscription.lastDeliveredAt = now;
+    if (subscription.rateHz === 60) {
+      // A late 60 Hz delivery must not push every subsequent frame back.
+      // Carry at most half a frame of lateness and rebase after a stall.
+      const period = 1000 / 60;
+      const due = subscription.nextFrameAt ?? now;
+      subscription.nextFrameAt =
+        now - due >= period
+          ? now + period
+          : Math.max(now + period / 2, due + period);
+    }
     this.onDeliver?.(subscription.target.id, channel);
     this.increment(this.deliveryCounts, subscription.target.id, channel);
     this.incrementChannel(this.channelDeliveryCounts, channel);
@@ -447,6 +460,7 @@ export class ChannelBus {
     subscription.timer = undefined;
     subscription.pending = undefined;
     subscription.lastDeliveredAt = undefined;
+    subscription.nextFrameAt = undefined;
     if (!active && this.subscriberCount(channel) === 0) {
       this.clearCachedSnapshot(channel);
     }

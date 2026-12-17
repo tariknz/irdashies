@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { FuelLapData, FuelProjectionSnapshot } from '@irdashies/types';
+import {
+  SessionState,
+  TIMED_SESSION_LAPS,
+  type FuelLapData,
+  type FuelProjectionSnapshot,
+} from '@irdashies/types';
 import { applyFuelSettings, buildFuelBasis, finishedRace } from './fuelBasis';
 
 const lap = (lapNumber: number, fuelUsed: number): FuelLapData => ({
@@ -90,6 +95,81 @@ describe('applyFuelSettings', () => {
   it('averages the number of laps the instance asks for', () => {
     expect(applyFuelSettings(basis, 0.3, { avgLapsCount: 1 })?.avgLaps).toBe(3);
     expect(applyFuelSettings(basis, 0.3, { avgLapsCount: 3 })?.avgLaps).toBe(2);
+  });
+
+  it.each([
+    [SessionState.GetInCar, 274.75],
+    [SessionState.ParadeLaps, -1],
+    [SessionState.Racing, -1],
+    [SessionState.Racing, 898.87],
+  ])(
+    'uses stored pace for a timed start without class pace (state %s)',
+    (state, time) => {
+      const projection = {
+        ...snapshot([]),
+        sessionState: state,
+        currentLap: 0,
+        lapDistPct: 0.85,
+        sessionLaps: 'unlimited',
+        sessionLapsRemain: TIMED_SESSION_LAPS,
+        sessionTimeTotal: 900,
+        sessionTimeRemain: time,
+        calculatedTotalRaceLaps: 0,
+        isFixedLapRace: false,
+      };
+      const history = [{ ...lap(1, 3), isHistorical: true }];
+      const result = applyFuelSettings(
+        buildFuelBasis(projection, history, null),
+        0
+      );
+      expect(result).toMatchObject({
+        totalLaps: 10,
+        lapsRemaining: 10,
+        fuelAtFinish: 10,
+      });
+    }
+  );
+
+  it('ignores the LMU end clock when using stored pace in a fixed-lap race', () => {
+    const projection = {
+      ...snapshot([]),
+      sessionState: SessionState.ParadeLaps,
+      currentLap: 0,
+      sessionLaps: '8',
+      sessionLapsRemain: 8,
+      sessionTimeTotal: 128,
+      sessionTimeRemain: 604800,
+      calculatedTotalRaceLaps: 0,
+    };
+    const history = [{ ...lap(1, 3), isHistorical: true }];
+    expect(
+      applyFuelSettings(buildFuelBasis(projection, history, null), 0)
+    ).toMatchObject({
+      totalLaps: 8,
+      lapsRemaining: 8,
+      fuelAtFinish: 16,
+    });
+  });
+
+  it('retains the projected race distance while waiting for fuel history', () => {
+    const projection = {
+      ...snapshot([]),
+      sessionState: SessionState.ParadeLaps,
+      currentLap: 0,
+      sessionLaps: 'unlimited',
+      sessionLapsRemain: TIMED_SESSION_LAPS,
+      sessionTimeRemain: -1,
+      hasValidRaceEstimate: true,
+      calculatedTotalRaceLaps: 12,
+      estimatedLapsRemaining: 12,
+      isFixedLapRace: false,
+    };
+    expect(
+      applyFuelSettings(buildFuelBasis(projection, [], null), 0)
+    ).toMatchObject({
+      totalLaps: 12,
+      lapsRemaining: 12,
+    });
   });
 
   it('adds the instance safety margin to the fuel needed', () => {

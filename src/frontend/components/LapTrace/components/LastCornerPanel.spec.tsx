@@ -1126,3 +1126,267 @@ describe('LastCornerPanel', () => {
     });
   });
 });
+
+describe('LastCornerPanel corner time', () => {
+  afterEach(cleanup);
+
+  it('shows the corner time only when switched on', () => {
+    const corner = [entry({ cornerTimeSec: 4.321 })];
+    const { rerender } = render(
+      <LastCornerPanel {...defaultProps} entries={corner} />
+    );
+    expect(screen.queryByText('4.32')).toBeNull();
+
+    rerender(
+      <LastCornerPanel {...defaultProps} entries={corner} showTotalTime />
+    );
+    expect(screen.getByText('4.32')).toBeTruthy();
+  });
+
+  it('colours the corner time green when faster than the reference and red when slower', () => {
+    const { rerender } = render(
+      <LastCornerPanel
+        {...defaultProps}
+        entries={[entry({ cornerTimeSec: 4.321, timeDeltaSec: -0.14 })]}
+        showTotalTime
+      />
+    );
+    expect(colourOf('4.32')).toContain('text-green-400');
+
+    rerender(
+      <LastCornerPanel
+        {...defaultProps}
+        entries={[entry({ cornerTimeSec: 4.321, timeDeltaSec: 0.22 })]}
+        showTotalTime
+      />
+    );
+    expect(colourOf('4.32')).toContain('text-red-400');
+  });
+
+  it('shows a corner over a minute long in plain seconds', () => {
+    render(
+      <LastCornerPanel
+        {...defaultProps}
+        entries={[entry({ cornerTimeSec: 62.345 })]}
+        showTotalTime
+      />
+    );
+
+    expect(screen.getByText('62.35')).toBeTruthy();
+  });
+
+  it('sits right after the corner name by default', () => {
+    render(
+      <LastCornerPanel
+        {...defaultProps}
+        entries={[entry({ cornerTimeSec: 4.321 })]}
+        showTotalTime
+      />
+    );
+
+    const cells = Array.from(rowOf('T5').children);
+    expect(cells[1].textContent).toBe('4.32s');
+  });
+
+  it('keeps an empty cell while the corner has no time', () => {
+    render(
+      <LastCornerPanel
+        {...defaultProps}
+        entries={[entry({ cornerTimeSec: null })]}
+        showTotalTime
+      />
+    );
+
+    expect(rowOf('T5').children).toHaveLength(5);
+    expect(rowOf('T5').children[1].textContent).toBe('');
+  });
+});
+
+describe('LastCornerPanel faster-corner flash', () => {
+  afterEach(cleanup);
+
+  const isFlashing = (label: string) => rowOf(label).dataset.flash === 'true';
+
+  it('flashes the corner just finished when it beat the reference', () => {
+    render(<LastCornerPanel {...defaultProps} flashFaster />);
+
+    expect(isFlashing('T5')).toBe(true);
+    expect(rowOf('T5').className).toContain('animate-corner-flash');
+  });
+
+  it('does not flash a slower corner', () => {
+    render(
+      <LastCornerPanel
+        {...defaultProps}
+        entries={[entry({ timeDeltaSec: 0.22 })]}
+        flashFaster
+      />
+    );
+
+    expect(isFlashing('T5')).toBe(false);
+  });
+
+  it('does not flash a corner less than 0.005s faster', () => {
+    render(
+      <LastCornerPanel
+        {...defaultProps}
+        entries={[entry({ timeDeltaSec: -0.004 })]}
+        flashFaster
+      />
+    );
+
+    expect(isFlashing('T5')).toBe(false);
+  });
+
+  it('flashes a corner exactly 0.005s faster', () => {
+    render(
+      <LastCornerPanel
+        {...defaultProps}
+        entries={[entry({ timeDeltaSec: -0.005 })]}
+        flashFaster
+      />
+    );
+
+    expect(isFlashing('T5')).toBe(true);
+  });
+
+  it('does not flash when the option is off', () => {
+    render(<LastCornerPanel {...defaultProps} />);
+
+    expect(isFlashing('T5')).toBe(false);
+    expect(rowOf('T5').className).not.toContain('animate-corner-flash');
+  });
+
+  it('never flashes an older corner', () => {
+    render(
+      <LastCornerPanel
+        {...defaultProps}
+        count={2}
+        entries={[
+          entry({ sectionId: 'turn-6', label: 'T6', timeDeltaSec: 0.1 }),
+          entry({ sectionId: 'turn-5', label: 'T5', timeDeltaSec: -0.3 }),
+        ]}
+        flashFaster
+      />
+    );
+
+    expect(isFlashing('T6')).toBe(false);
+    expect(isFlashing('T5')).toBe(false);
+  });
+
+  it('flashes again for the next faster corner', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(10_000);
+      const { rerender } = render(
+        <LastCornerPanel
+          {...defaultProps}
+          entries={[entry({ completedAt: 9_000 })]}
+          flashFaster
+        />
+      );
+      expect(isFlashing('T5')).toBe(true);
+      const first = rowOf('T5');
+
+      rerender(
+        <LastCornerPanel
+          {...defaultProps}
+          entries={[
+            entry({ sectionId: 'turn-6', label: 'T6', completedAt: 10_000 }),
+            entry({ completedAt: 9_000 }),
+          ]}
+          flashFaster
+        />
+      );
+
+      expect(isFlashing('T6')).toBe(true);
+      expect(rowOf('T6')).not.toBe(first);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stops flashing a lone corner once its hold ends', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(10_000);
+      render(
+        <LastCornerPanel
+          {...defaultProps}
+          entries={[entry({ completedAt: 10_000 })]}
+          flashFaster
+        />
+      );
+      expect(isFlashing('T5')).toBe(true);
+
+      act(() => {
+        vi.advanceTimersByTime(HERO_HOLD_MS + 1);
+      });
+
+      expect(isHero('T5')).toBe(true);
+      expect(isFlashing('T5')).toBe(false);
+      expect(rowOf('T5').className).not.toContain('animate-corner-flash');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not flash a corner from before the hold when it returns to the top row', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(10_000);
+      const corner = [entry({ completedAt: 10_000 })];
+      const { rerender } = render(
+        <LastCornerPanel
+          {...defaultProps}
+          count={2}
+          entries={corner}
+          flashFaster
+        />
+      );
+
+      act(() => {
+        vi.advanceTimersByTime(HERO_HOLD_MS + 1);
+      });
+      expect(isHero('T5')).toBe(false);
+
+      rerender(
+        <LastCornerPanel
+          {...defaultProps}
+          count={1}
+          entries={corner}
+          flashFaster
+        />
+      );
+
+      expect(isHero('T5')).toBe(true);
+      expect(isFlashing('T5')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stops flashing once the corner leaves the top row', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(10_000);
+      render(
+        <LastCornerPanel
+          {...defaultProps}
+          count={2}
+          entries={[entry({ completedAt: 10_000 })]}
+          flashFaster
+        />
+      );
+      expect(isFlashing('T5')).toBe(true);
+
+      act(() => {
+        vi.advanceTimersByTime(HERO_HOLD_MS + 1);
+      });
+
+      expect(isFlashing('T5')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

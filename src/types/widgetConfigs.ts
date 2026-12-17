@@ -1113,8 +1113,9 @@ export interface LapTraceConfig {
    */
   version: number;
   /**
-   * Which saved lap to plot. 'manual' (.ibt import) and 'garage61' are not
-   * implemented yet and are shown disabled in settings.
+   * Which saved lap to plot: the personal best, an imported .ibt or Garage 61
+   * lap, LMU's same-car session best, or the optimal lap built corner by
+   * corner from the player's clean runs.
    */
   referenceSource: LapTraceSource;
   sessionBestMaxDrivers: number;
@@ -1179,6 +1180,8 @@ export interface LapTraceConfig {
    * Positive (green) means the driver carried more.
    */
   showLastCornerApexSpeed: boolean;
+  showLastCornerTotalTime: boolean;
+  lastCornerFlashFaster: boolean;
   /** Column order for the last-corner history panel. */
   lastCornerDisplayOrder?: LastCornerDisplayColumn[];
   /** Unit for the apex-speed delta. 'auto' follows iRacing's DisplayUnits. */
@@ -1258,7 +1261,11 @@ export interface LapTraceConfig {
 }
 
 export type LastCornerDisplayColumn =
-  'corner' | 'cornerTimeDelta' | 'brakePointDelta' | 'apexSpeedDelta';
+  | 'corner'
+  | 'cornerTime'
+  | 'cornerTimeDelta'
+  | 'brakePointDelta'
+  | 'apexSpeedDelta';
 
 export type SessionRetention = 'all' | 5 | 10 | 20;
 

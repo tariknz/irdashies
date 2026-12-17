@@ -10,11 +10,16 @@ vi.mock('@irdashies/context', () => ({
   useWidgetsForThisDisplay: vi.fn(() => []),
 }));
 
+vi.mock('@irdashies/domain/lapTrace/useTrackHasCorners', () => ({
+  useTrackHasCorners: vi.fn(() => undefined),
+}));
+
 import {
   useActiveSimulator,
   useLapTraceRecorder,
   useWidgetsForThisDisplay,
 } from '@irdashies/context';
+import { useTrackHasCorners } from '@irdashies/domain/lapTrace/useTrackHasCorners';
 import { LapTraceUpdater } from './LapTraceUpdater';
 
 const layout = { x: 0, y: 0, width: 100, height: 100 };
@@ -171,5 +176,37 @@ describe('LapTraceUpdater reference source per sim', () => {
     vi.mocked(useActiveSimulator).mockReturnValue('lmu');
     rerender(<LapTraceUpdater />);
     expect(useLapTraceRecorder).toHaveBeenLastCalledWith('session', true);
+  });
+});
+
+describe('LapTraceUpdater optimal lap', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mockWidgets([
+      {
+        id: 'laptrace',
+        enabled: true,
+        layout,
+        config: { referenceSource: 'optimal' },
+      },
+    ]);
+  });
+
+  it('records against the optimal lap where the track has corners', () => {
+    vi.mocked(useTrackHasCorners).mockReturnValue(true);
+    render(<LapTraceUpdater />);
+    expect(useLapTraceRecorder).toHaveBeenLastCalledWith('optimal', true);
+  });
+
+  it('records against the personal best on a track without corner data', () => {
+    vi.mocked(useTrackHasCorners).mockReturnValue(false);
+    render(<LapTraceUpdater />);
+    expect(useLapTraceRecorder).toHaveBeenLastCalledWith('best', true);
+  });
+
+  it('keeps the optimal lap until the track is known', () => {
+    vi.mocked(useTrackHasCorners).mockReturnValue(undefined);
+    render(<LapTraceUpdater />);
+    expect(useLapTraceRecorder).toHaveBeenLastCalledWith('optimal', true);
   });
 });

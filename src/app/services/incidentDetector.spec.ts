@@ -112,6 +112,7 @@ const drive = (
       trackLengthM
     );
   }
+  return { sessionTime: t, pct };
 };
 
 /** A constant-rate deceleration, in km/h per second, sampled every `step`. */
@@ -161,8 +162,10 @@ const seedCarState = (
   recentPeakSpeed: 0,
   impactPendingSince: null,
   slowSinceSessionTime: null,
+  towCheck: null,
   offTrackSinceSessionTime: null,
   onPitRoadSinceSessionTime: null,
+  unconfirmedPitJump: false,
   pitEntryReported: false,
   offTrackReported: false,
   slowReported: false,
@@ -941,7 +944,296 @@ describe('tick-rate independence', () => {
   });
 });
 
+describe('tows to the pit stall', () => {
+  const setup = (trackLengthM = 830) => {
+    const detector = new IncidentDetector(
+      {
+        ...defaultThresholds,
+        slowDurationSeconds: 1,
+        pitEntryDurationSeconds: 0.6,
+      },
+      false
+    );
+    const incidents: Incident[] = [];
+    detector.onIncident((incident) => incidents.push(incident));
+    detector.updateSession(raceSession());
+    const tick = (sessionTime: number, pct: number, surface: TrackLocation) =>
+      detector.processTelemetry(
+        makeTelemetry({
+          sessionTime,
+          carIdxLapDistPct: [pct],
+          carIdxTrackSurface: [surface],
+          carIdxOnPitRoad: [
+            surface === TrackLocation.ApproachingPits ||
+              surface === TrackLocation.InPitStall,
+          ],
+        }),
+        trackLengthM
+      );
+    return { detector, incidents, tick };
+  };
+
+  const brakeToStop = (detector: IncidentDetector, step: number) => {
+    const speeds = [
+      ...warmUp(125, 2, step),
+      ...decelProfile(125, 0, 25, step),
+      ...warmUp(0, 1, step),
+    ];
+    return drive(detector, speeds, { step, trackLengthM: 830, startPct: 0.43 });
+  };
+
+  it.each([0.2, 0.05])(
+    'discards a gradual on-track stop followed by a tow at %s s intervals',
+    (step) => {
+      const { detector, incidents, tick } = setup();
+      const { sessionTime: stopped } = brakeToStop(detector, step);
+      // The slow debounce has elapsed before the car is lifted. The stall
+      // remains occupied well past the cooldown.
+      expect(incidents).toEqual([]);
+      for (let i = 1; i <= 40; i++) {
+        tick(stopped + i * 0.2, 0.9, TrackLocation.InPitStall);
+      }
+      expect(incidents).toEqual([]);
+    }
+  );
+
+  it('reports the same stop once if the car remains on track', () => {
+    const { detector, incidents, tick } = setup();
+    const { sessionTime: stopped, pct } = brakeToStop(detector, 0.05);
+    for (let i = 1; i <= 40; i++) {
+      tick(stopped + i * 0.2, pct, TrackLocation.OnTrack);
+    }
+    expect(incidents.map((i) => i.debug?.trigger)).toEqual(['sustained-slow']);
+    expect(incidents[0].sessionTime).toBeLessThan(stopped + 1);
+  });
+
+  it('drops a pending stop on replay reseed', () => {
+    const { detector, incidents, tick } = setup();
+    brakeToStop(detector, 0.05);
+    const state = internals(detector).carStates.get(0);
+    expect(state?.towCheck).toBe('pending');
+    detector.reseedCarStates();
+    expect(state?.towCheck).toBeNull();
+    tick(200, 0.9, TrackLocation.InPitStall);
+    tick(201, 0.9, TrackLocation.InPitStall);
+    expect(incidents).toEqual([]);
+  });
+
+  it.each([30, 60])(
+    'keeps an abrupt stop from %i km/h even when towed',
+    (speed) => {
+      const { detector, incidents, tick } = setup();
+      // From 30 km/h, the first slow baseline still looks like braking.
+      // The next few samples reveal that the car stopped abruptly.
+      drive(detector, [...warmUp(speed, 2), ...warmUp(0, 1.6)], {
+        trackLengthM: 830,
+      });
+      tick(103.7, 0.9, TrackLocation.InPitStall);
+      tick(104.5, 0.9, TrackLocation.InPitStall);
+      expect(incidents.map((i) => i.debug?.trigger)).toEqual([
+        'sustained-slow',
+      ]);
+    }
+  );
+
+  it('keeps a confirmed impact before a tow and re-arms on pit exit', () => {
+    const { detector, incidents, tick } = setup();
+    drive(detector, [...warmUp(200), ...warmUp(0, 1)], { trackLengthM: 830 });
+    tick(102.6, 0.9, TrackLocation.InPitStall);
+    tick(103.3, 0.9, TrackLocation.InPitStall);
+    expect(incidents.map((i) => i.debug?.trigger)).toEqual(['impact']);
+
+    // A real entry inside the cooldown a false PitEntry would have started.
+    tick(104, 0.91, TrackLocation.OnTrack);
+    tick(104.2, 0.915, TrackLocation.ApproachingPits);
+    tick(104.9, 0.93, TrackLocation.ApproachingPits);
+    expect(incidents.map((i) => i.type)).toEqual([
+      IncidentType.Crash,
+      IncidentType.PitEntry,
+    ]);
+  });
+
+  it('recognises a jump straight after seeding even without a stall surface', () => {
+    const { incidents, tick } = setup();
+    tick(100, 0.62, TrackLocation.OnTrack);
+    tick(100.2, 0.9, TrackLocation.ApproachingPits);
+    tick(101, 0.9, TrackLocation.InPitStall);
+    expect(incidents).toEqual([]);
+  });
+
+  const pitJumpWithoutApproachSpeed = () => {
+    const { incidents, tick } = setup();
+    for (let i = 0; i <= 20; i++) {
+      tick(100 + i / 10, 0.62, TrackLocation.OnTrack);
+    }
+    // A 33 m jump in 100 ms, then no movement past the 0.6 s debounce.
+    for (const time of [102.1, 102.3, 102.5, 102.7, 102.9]) {
+      tick(time, 0.66, TrackLocation.ApproachingPits);
+    }
+    return { incidents, tick };
+  };
+
+  it('waits for a late stall confirmation without starting a pit cooldown', () => {
+    const { incidents, tick } = pitJumpWithoutApproachSpeed();
+    tick(103, 0.66, TrackLocation.InPitStall);
+    expect(incidents).toEqual([]);
+
+    // A genuine entry within the five-second cooldown must still fire.
+    tick(103.2, 0.662, TrackLocation.OnTrack);
+    tick(103.4, 0.664, TrackLocation.ApproachingPits);
+    tick(104.1, 0.67, TrackLocation.ApproachingPits);
+    expect(incidents.map((i) => i.type)).toEqual([IncidentType.PitEntry]);
+  });
+
+  it('reports a driven entry once movement resumes after debounce', () => {
+    const { incidents, tick } = pitJumpWithoutApproachSpeed();
+    expect(incidents).toEqual([]);
+    tick(103, 0.662, TrackLocation.ApproachingPits);
+    tick(103.2, 0.664, TrackLocation.InPitStall);
+    expect(incidents.map((i) => i.type)).toEqual([IncidentType.PitEntry]);
+    expect(incidents[0].sessionTime).toBe(103);
+  });
+
+  it('accepts continued travel even when the next position is delayed too', () => {
+    const { incidents, tick } = setup(5000);
+    // 80 km/h with 5 Hz ticks but only one position update every 1.2 s.
+    for (let i = 0; i <= 15; i++) {
+      const elapsed = (i - (i % 6)) / 5;
+      tick(
+        100 + i / 5,
+        0.5 + ((80 / 3.6) * elapsed) / 5000,
+        i < 6 ? TrackLocation.OnTrack : TrackLocation.ApproachingPits
+      );
+    }
+    expect(incidents.map((i) => i.type)).toEqual([IncidentType.PitEntry]);
+    expect(incidents[0].sessionTime).toBe(102.4);
+  });
+
+  it('does not count time spent stopped after a measured slow approach as travel time', () => {
+    const { incidents, tick } = setup();
+    for (let i = 0; i <= 20; i++) {
+      tick(100 + i / 10, 0.62 + Math.min(i, 8) * 0.0003, TrackLocation.OnTrack);
+    }
+    tick(102.1, 0.66, TrackLocation.ApproachingPits);
+    tick(103, 0.66, TrackLocation.ApproachingPits);
+    expect(incidents).toEqual([]);
+  });
+
+  it('keeps a driven entry when the first position update arrives after 1.2 s', () => {
+    const { incidents, tick } = setup(5000);
+    // At 5 Hz the first six frames show the seed position. The first
+    // changed position covers 26.67 m at 80 km/h.
+    for (let i = 0; i < 6; i++) tick(100 + i / 5, 0.5, TrackLocation.OnTrack);
+    for (let i = 6; i < 15; i++) {
+      const elapsed = i / 5;
+      tick(
+        100 + elapsed,
+        0.5 + ((80 / 3.6) * elapsed) / 5000,
+        TrackLocation.ApproachingPits
+      );
+    }
+    expect(incidents.map((i) => i.type)).toEqual([IncidentType.PitEntry]);
+  });
+
+  it('clears an unconfirmed jump when the car drives to its box during debounce', () => {
+    const { incidents, tick } = setup();
+    for (let i = 0; i <= 20; i++)
+      tick(100 + i / 10, 0.62, TrackLocation.OnTrack);
+    tick(102.1, 0.66, TrackLocation.ApproachingPits);
+    tick(102.3, 0.662, TrackLocation.ApproachingPits);
+    tick(102.5, 0.662, TrackLocation.InPitStall);
+    tick(103, 0.662, TrackLocation.InPitStall);
+    expect(incidents.map((i) => i.type)).toEqual([IncidentType.PitEntry]);
+  });
+
+  it('recognises a relocation during debounce even across delayed position updates', () => {
+    const { incidents, tick } = setup();
+    tick(100, 0.61, TrackLocation.OnTrack);
+    tick(100.4, 0.62, TrackLocation.OnTrack);
+    tick(100.6, 0.62, TrackLocation.ApproachingPits);
+    tick(100.9, 0.62, TrackLocation.ApproachingPits);
+    // Even the full 0.6 s between position changes cannot explain 232 m.
+    tick(101, 0.9, TrackLocation.ApproachingPits);
+    tick(102, 0.9, TrackLocation.InPitStall);
+    expect(incidents).toEqual([]);
+  });
+
+  it('ignores a direct arrival in the box across a gap in samples', () => {
+    const { incidents, tick } = setup();
+    tick(100, 0.62, TrackLocation.OnTrack);
+    tick(105, 0.9, TrackLocation.InPitStall);
+    tick(106, 0.9, TrackLocation.InPitStall);
+    expect(incidents).toEqual([]);
+  });
+
+  it('keeps a driven entry across the lap line even if the car reaches its box during debounce', () => {
+    const { incidents, tick } = setup();
+    tick(100, 0.998, TrackLocation.OnTrack);
+    tick(100.2, 0.002, TrackLocation.ApproachingPits);
+    tick(100.6, 0.006, TrackLocation.InPitStall);
+    tick(101, 0.006, TrackLocation.InPitStall);
+    expect(incidents.map((i) => i.type)).toEqual([IncidentType.PitEntry]);
+  });
+});
+
 describe('pit entry detection', () => {
+  it.each([
+    {
+      name: '10 Hz remote updates',
+      startPct: 0.5,
+      positionTick: (i: number) => i - (i % 6),
+    },
+    {
+      name: 'one delayed update across the lap line',
+      startPct: 0.9955,
+      positionTick: (i: number) => (i > 60 && i < 66 ? 60 : i),
+    },
+    {
+      name: 'a 0.6 s position gap during pit entry',
+      startPct: 0.5,
+      positionTick: (i: number) => (i > 54 && i < 90 ? 54 : i),
+    },
+    {
+      name: 'a gap longer than the stationary delay after a moving approach',
+      startPct: 0.5,
+      positionTick: (i: number) => (i > 33 && i < 96 ? 33 : i),
+    },
+  ])(
+    'reports one driven entry with $name at 60 Hz',
+    ({ startPct, positionTick }) => {
+      const detector = new IncidentDetector(
+        { ...defaultThresholds, pitEntryDurationSeconds: 0.6 },
+        false
+      );
+      const incidents: Incident[] = [];
+      detector.onIncident((incident) => incidents.push(incident));
+      detector.updateSession(raceSession());
+
+      for (let i = 0; i < 240; i++) {
+        const onPitRoad = i >= 60;
+        // 80 km/h advances 2.22 m per 100 ms. A catch-up update can
+        // coincide with the entry edge or arrive during the debounce.
+        const pct = startPct + ((80 / 3.6) * (positionTick(i) / 60)) / 5000;
+        detector.processTelemetry(
+          makeTelemetry({
+            sessionTime: 100 + i / 60,
+            carIdxLapDistPct: [pct % 1],
+            carIdxTrackSurface: [
+              onPitRoad ? TrackLocation.ApproachingPits : TrackLocation.OnTrack,
+            ],
+            carIdxOnPitRoad: [onPitRoad],
+          }),
+          5000
+        );
+      }
+
+      expect(incidents.map((incident) => incident.type)).toEqual([
+        IncidentType.PitEntry,
+      ]);
+      expect(incidents[0].sessionTime).toBeCloseTo(101.6, 1);
+    }
+  );
+
   it('does not emit incidents for spectators', () => {
     const detector = new IncidentDetector(defaultThresholds, false);
     const incidents: Incident[] = [];
@@ -1601,11 +1893,16 @@ describe('dev mode debug snapshots', () => {
     return { detector, incidents };
   };
 
-  const triggerPitEntry = (detector: IncidentDetector, startTime = 100.04) => {
+  const triggerPitEntry = (
+    detector: IncidentDetector,
+    startTime = 100.04,
+    pct = 0.5
+  ) => {
     for (let i = 0; i < 3; i++) {
       detector.processTelemetry(
         makeTelemetry({
           carIdxOnPitRoad: [true],
+          carIdxLapDistPct: [pct],
           sessionTime: startTime + i * 0.04,
         }),
         5000
@@ -1659,7 +1956,7 @@ describe('dev mode debug snapshots', () => {
         5000
       );
     }
-    triggerPitEntry(detector, 104.5);
+    triggerPitEntry(detector, 104.5, 0.58);
     expect(incidents[0].debug?.frameHistory.length).toBe(60);
   });
 
@@ -1675,7 +1972,7 @@ describe('dev mode debug snapshots', () => {
         5000
       );
     }
-    triggerPitEntry(detector, 100.8);
+    triggerPitEntry(detector, 100.8, 0.515);
     const len = incidents[0].debug?.frameHistory.length ?? 0;
     expect(len).toBeGreaterThan(0);
     expect(len).toBeLessThan(60);

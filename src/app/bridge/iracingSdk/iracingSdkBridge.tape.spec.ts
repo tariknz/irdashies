@@ -3,6 +3,7 @@ import { ChannelBus } from '../channelBus';
 import type { Session } from '@irdashies/types';
 
 const mocks = vi.hoisted(() => ({
+  connected: true,
   waitForData: vi.fn(() => true),
   ready: vi.fn(async () => true),
   stopSDK: vi.fn(),
@@ -24,7 +25,9 @@ const telemetry = {
 
 vi.mock('../../irsdk', () => ({
   IRacingSDK: class {
-    sessionStatusOK = true;
+    get sessionStatusOK() {
+      return mocks.connected;
+    }
     currDataVersion = 1;
     ready = mocks.ready;
     waitForData = mocks.waitForData;
@@ -106,11 +109,12 @@ function subscribe(bus: ChannelBus) {
   );
 }
 
-describe('paused tape processor demand', () => {
+describe('iRacing polling and paused tape demand', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.stubEnv('IRDASHIES_TELEMETRY_REPLAY', '/fixture.irdt');
     vi.clearAllMocks();
+    mocks.connected = true;
     mocks.sdkWaitEnabled = false;
     mocks.waitForData.mockReturnValue(true);
     mocks.ready.mockReset().mockResolvedValue(true);
@@ -123,6 +127,99 @@ describe('paused tape processor demand', () => {
     vi.clearAllTimers();
     vi.useRealTimers();
     vi.unstubAllEnvs();
+  });
+
+  describe('live 60 Hz polling', () => {
+    beforeEach(() => {
+      vi.stubEnv('IRDASHIES_TELEMETRY_REPLAY', '');
+      mocks.sdkWaitEnabled = true;
+    });
+
+    async function startFastBridge() {
+      const bus = new ChannelBus();
+      const demand = vi.spyOn(bus, 'maxActiveRateHz').mockReturnValue(60);
+      const { bridge } = await startBridge(bus);
+      return { bridge, demand };
+    }
+
+    it('compensates for a late timer but discards a backlog after a stall', async () => {
+      let now = 0;
+      vi.spyOn(performance, 'now').mockImplementation(() => now);
+      const timer = vi.spyOn(globalThis, 'setTimeout');
+      const { bridge } = await startFastBridge();
+      try {
+        now = 31;
+        await vi.advanceTimersToNextTimerAsync();
+        expect(timer.mock.lastCall?.[1]).toBeCloseTo(2000 / 60 - 31);
+        now = 150;
+        await vi.advanceTimersToNextTimerAsync();
+        expect(timer.mock.lastCall?.[1]).toBeCloseTo(1000 / 60);
+        expect(mocks.onFrame).toHaveBeenCalledTimes(3);
+      } finally {
+        bridge.stop();
+      }
+    });
+
+    it('retries one early miss, backs off while paused and resumes on data', async () => {
+      const { bridge } = await startFastBridge();
+      mocks.waitForData.mockReturnValue(false);
+      await vi.advanceTimersByTimeAsync(20);
+      expect(mocks.recordSdkWait).toHaveBeenLastCalledWith(0, false, 16, 60);
+      await vi.advanceTimersByTimeAsync(15);
+      expect(mocks.recordSdkWait).toHaveBeenLastCalledWith(0, false, 16, 25);
+      await vi.advanceTimersByTimeAsync(35);
+      expect(mocks.waitForData).toHaveBeenCalledTimes(3);
+      expect(mocks.onFrame).toHaveBeenCalledOnce();
+
+      mocks.waitForData.mockReturnValue(true);
+      await vi.advanceTimersByTimeAsync(5);
+      expect(mocks.recordSdkWait).toHaveBeenLastCalledWith(0, true, 16, 60);
+      expect(mocks.onFrame).toHaveBeenCalledTimes(2);
+      bridge.stop();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(mocks.waitForData).toHaveBeenCalledTimes(4);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('drops the fast retry when demand disappears', async () => {
+      const { bridge, demand } = await startFastBridge();
+      demand.mockReturnValue(undefined);
+      mocks.waitForData.mockReturnValue(false);
+      await vi.advanceTimersByTimeAsync(50);
+      expect(mocks.waitForData).toHaveBeenCalledTimes(2);
+      expect(mocks.recordSdkWait).toHaveBeenLastCalledWith(0, false, 16, 25);
+      bridge.stop();
+    });
+
+    it('waits for reconnect and only retries quickly after a new frame', async () => {
+      const { bridge } = await startFastBridge();
+      mocks.connected = false;
+      mocks.waitForData.mockReturnValue(false);
+      await vi.advanceTimersByTimeAsync(20);
+      expect(mocks.recordSdkWait).toHaveBeenLastCalledWith(0, false, 16, 0);
+      mocks.connected = true;
+      await vi.advanceTimersByTimeAsync(990);
+      expect(mocks.waitForData).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(mocks.recordSdkWait).toHaveBeenLastCalledWith(0, false, 16, 25);
+      mocks.waitForData.mockReturnValue(true);
+      await vi.advanceTimersByTimeAsync(40);
+      expect(mocks.recordSdkWait).toHaveBeenLastCalledWith(0, true, 16, 60);
+      bridge.stop();
+    });
+
+    it('backs off immediately when the native wait used a full frame', async () => {
+      let now = 0;
+      vi.spyOn(performance, 'now').mockImplementation(() => now);
+      const { bridge } = await startFastBridge();
+      mocks.waitForData.mockImplementationOnce(() => {
+        now += 31;
+        return false;
+      });
+      await vi.advanceTimersToNextTimerAsync();
+      expect(mocks.recordSdkWait).toHaveBeenLastCalledWith(31, false, 16, 25);
+      bridge.stop();
+    });
   });
 
   it('records only native wait time and uses the scheduled poll rate', async () => {

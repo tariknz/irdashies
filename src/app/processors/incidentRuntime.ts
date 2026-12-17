@@ -4,6 +4,12 @@ import type {
   Session,
   Telemetry,
 } from '@irdashies/types';
+import {
+  HistoryEvent,
+  isArchivableSubSessionId,
+  isTemporaryEvent,
+  MAX_INCIDENTS_PER_SESSION,
+} from '../eventHistory';
 import type { ChannelBus } from '../bridge/channelBus';
 import type { SessionLifecycle } from '../sessionLifecycle';
 import { IncidentProcessor } from './IncidentProcessor';
@@ -22,7 +28,9 @@ export class IncidentRuntime {
   private readonly processor: IncidentProcessor;
   private enabled = true;
   private replayPaused = false;
-  private currentSessionId = '';
+  private readonly event = new HistoryEvent();
+  private readonly temporaryIncidents: Incident[] = [];
+  private tapeReplay = false;
   private readonly sessionIdChangeListeners = new Set<(id: string) => void>();
   private readonly disconnects: (() => void)[];
 
@@ -38,30 +46,50 @@ export class IncidentRuntime {
     // handled separately so users who never enable Gantry pay no frame cost.
     this.processor = new IncidentProcessor({ isDev: options.isDev ?? false });
     this.disconnects = [
-      lifecycle.onEnter((event) =>
-        this.processor.onLifecycle({ type: 'enter', replay: event.replay })
-      ),
-      lifecycle.onSessionNumChange(() =>
-        this.processor.onLifecycle({ type: 'sessionNumChange' })
-      ),
+      lifecycle.onEnter((event) => {
+        this.tapeReplay = event.replay;
+        this.temporaryIncidents.length = 0;
+        this.event.reset();
+        this.processor.onLifecycle({ type: 'enter', replay: event.replay });
+      }),
+      lifecycle.onSessionNumChange(() => {
+        if (!this.event.temporary || this.tapeReplay) {
+          this.processor.onLifecycle({ type: 'sessionNumChange' });
+        }
+      }),
       lifecycle.onDisconnect(() => this.onDisconnect()),
     ];
   }
 
   onSession(session: Session): void {
-    this.processor.init(session);
-    const sessionId = session?.WeekendInfo?.SubSessionID?.toString() ?? '';
-    if (sessionId !== this.currentSessionId) {
+    const previous = this.event.id;
+    const sessionId = this.event.resolve(session);
+    if (sessionId !== previous) {
+      this.temporaryIncidents.length = 0;
+      this.processor.onLifecycle({ type: 'disconnect' });
       logger.info(
-        `[RaceControl] session changed: ${this.currentSessionId || '(none)'} -> ${sessionId}`
+        `[RaceControl] session changed: ${previous || '(none)'} -> ${sessionId}`
       );
-      this.currentSessionId = sessionId;
-      this.bus.publish('raceControl.sessionId', sessionId);
-      this.sessionIdChangeListeners.forEach((cb) => cb(sessionId));
+      this.publishEvent();
     }
+    this.processor.init(session);
+  }
+
+  private restartTemporaryEvent(): void {
+    this.temporaryIncidents.length = 0;
+    this.processor.onLifecycle({ type: 'enter', replay: false });
+    this.publishEvent();
   }
 
   onFrame(frame: Telemetry): void {
+    if (this.event.temporary && !this.tapeReplay) {
+      const action = this.event.onFrame(frame);
+      if (action === 'seek') return;
+      if (action === 'resume') this.processor.resumeAfterSeek();
+      else if (action === 'restart') this.restartTemporaryEvent();
+      else if (action === 'advance')
+        this.processor.onLifecycle({ type: 'sessionNumChange' });
+    }
     if (!this.enabled || this.replayPaused) return;
     this.metrics.markStart('incidentProcessing');
     this.processor.onFrame(frame);
@@ -73,8 +101,14 @@ export class IncidentRuntime {
         `[RaceControl] incident emitted type=${incident.type} car=${incident.carIdx} (${incident.driverName} #${incident.carNumber}) lap=${incident.lapNum} lapDistPct=${incident.lapDistPct.toFixed(3)} sessionTime=${incident.sessionTime.toFixed(2)} id=${incident.id}`
       );
       this.bus.publish('raceControl.incidents', incident);
-      if (this.currentSessionId) {
-        this.persistence.save(this.currentSessionId, incident);
+      if (this.tapeReplay) continue;
+      if (isArchivableSubSessionId(this.event.id)) {
+        this.persistence.save(this.event.id, incident);
+      } else if (isTemporaryEvent(this.event.id)) {
+        this.temporaryIncidents.push(incident);
+        if (this.temporaryIncidents.length > MAX_INCIDENTS_PER_SESSION) {
+          this.temporaryIncidents.shift();
+        }
       }
     }
     this.metrics.markEnd('incidentPublication');
@@ -101,8 +135,18 @@ export class IncidentRuntime {
     if (!paused) this.processor.onLifecycle({ type: 'enter', replay: false });
   }
 
+  getTemporaryIncidents(): Incident[] {
+    return this.replayPaused || this.tapeReplay
+      ? []
+      : [...this.temporaryIncidents];
+  }
+
+  clearTemporaryIncidents(): void {
+    this.temporaryIncidents.length = 0;
+  }
+
   getCurrentSessionId(): string {
-    return this.currentSessionId;
+    return this.event.id;
   }
 
   onSessionIdChanged(cb: (sessionId: string) => void): () => void {
@@ -114,10 +158,16 @@ export class IncidentRuntime {
     this.disconnects.forEach((disconnect) => disconnect());
   }
 
+  private publishEvent(): void {
+    this.bus.publish('raceControl.sessionId', this.event.id);
+    this.sessionIdChangeListeners.forEach((cb) => cb(this.event.id));
+  }
+
   private onDisconnect(): void {
     this.processor.onLifecycle({ type: 'disconnect' });
-    if (this.currentSessionId) {
-      this.currentSessionId = '';
+    if (this.event.id) {
+      this.event.reset();
+      this.temporaryIncidents.length = 0;
       // Channel only — `sessionIdChangeListeners` drives retention pruning,
       // which should run when a session starts, not when the sim goes away.
       this.bus.publish('raceControl.sessionId', '');

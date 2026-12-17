@@ -32,6 +32,7 @@ import {
   LAST_CORNER_DEFAULT_FONT_SIZE,
 } from './components/LastCornerPanel';
 import { invalidLapMessage } from './invalidLapMessage';
+import { useTrackHasCorners } from '@irdashies/domain/lapTrace/useTrackHasCorners';
 import { useLapTraceSettings } from './hooks/useLapTraceSettings';
 import {
   lapTraceBarSide,
@@ -45,13 +46,15 @@ import {
 import {
   useLastCornerComparison,
   useLastCornerLabels,
-  useTrackHasCorners,
 } from './hooks/useLastCornerComparison';
 
 export type LapTraceProps = Partial<LapTraceConfig> & {
   /** Story/testing hook: pin the car to a fixed distance along the lap. */
   carDistanceMOverride?: number;
 };
+
+const OPTIMAL_UNAVAILABLE_MESSAGE =
+  'No corner data for this track: showing My best lap';
 
 /** Stable identity so the countdown's effects do not restart every render. */
 const EMPTY_CUE_POINTS = new Float32Array(0);
@@ -177,11 +180,16 @@ export const LapTrace = (props: LapTraceProps) => {
     lastCornerLabelStyle
   );
   const trackHasCorners = useTrackHasCorners();
+  // The optimal lap is built corner by corner; without the track's corners
+  // the recorder shows the personal best instead, and says so here.
+  const optimalUnavailable =
+    config.referenceSource === 'optimal' && trackHasCorners === false;
   const lastCornerEntries = useMemo(
     () =>
       lastCorners.map((entry) => ({
         sectionId: entry.sectionId,
         label: entry.label,
+        cornerTimeSec: entry.cornerTimeSec,
         timeDeltaSec: entry.timeDeltaSec,
         brakePointDeltaM: entry.brakePointDeltaM,
         apexSpeedDelta: speedFromMs(entry.apexSpeedDeltaMs, speedUnit),
@@ -210,6 +218,8 @@ export const LapTrace = (props: LapTraceProps) => {
       showTime={config.showLastCornerTime}
       showBrakeDelta={config.showLastCornerBrakeDelta}
       showApexSpeed={config.showLastCornerApexSpeed}
+      showTotalTime={config.showLastCornerTotalTime ?? false}
+      flashFaster={config.lastCornerFlashFaster ?? false}
       displayOrder={config.lastCornerDisplayOrder}
       cornerLabels={cornerLabels}
       fontSize={config.lastCornerFontSize ?? LAST_CORNER_DEFAULT_FONT_SIZE}
@@ -312,6 +322,15 @@ export const LapTrace = (props: LapTraceProps) => {
             data-testid="garage61-logo"
             className="h-3 w-3 flex-none self-center"
           />
+        )}
+        {optimalUnavailable && (
+          <span
+            data-testid="optimal-unavailable"
+            className="min-w-0 truncate text-[9px] text-slate-500"
+            title={OPTIMAL_UNAVAILABLE_MESSAGE}
+          >
+            {OPTIMAL_UNAVAILABLE_MESSAGE}
+          </span>
         )}
         <PendingSessionBest />
         <SessionBestNoticeBanner />

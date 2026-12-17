@@ -117,6 +117,8 @@ const seedLap = async (
       lapCompleted: 0,
       incidentCount: 0,
       simLapInvalidated: false,
+      offTrack: false,
+      trackLimitsPoints: 0,
       ...frame,
       version: ++version,
     });
@@ -260,6 +262,35 @@ describe('LapTrace', () => {
     seedReference();
     render(<LapTrace {...baseProps} />);
     expect(screen.queryByTestId('garage61-logo')).toBeNull();
+  });
+
+  it('says the optimal lap needs corner data on a track without it', () => {
+    seedReference();
+    useSessionStore.setState({
+      session: {
+        WeekendInfo: { TrackName: 'no such track layout' },
+      } as Session,
+    });
+
+    const { unmount } = render(
+      <LapTrace {...baseProps} referenceSource="optimal" />
+    );
+    expect(screen.getByTestId('optimal-unavailable').textContent).toBe(
+      'No corner data for this track: showing My best lap'
+    );
+    unmount();
+
+    render(<LapTrace {...baseProps} referenceSource="best" />);
+    expect(screen.queryByTestId('optimal-unavailable')).toBeNull();
+  });
+
+  it('says nothing about corner data where the track has corners', () => {
+    seedReference();
+    useSessionStore.setState({
+      session: { WeekendInfo: { TrackName: 'lagunaseca' } } as Session,
+    });
+    render(<LapTrace {...baseProps} referenceSource="optimal" />);
+    expect(screen.queryByTestId('optimal-unavailable')).toBeNull();
   });
 
   it('names the driver of a session best and announces a new one', () => {
@@ -418,6 +449,8 @@ describe('LapTrace', () => {
           lapCompleted: 0,
           incidentCount: 0,
           simLapInvalidated: false,
+          offTrack: false,
+          trackLimitsPoints: 0,
           version: 1000 + i,
         });
       }
