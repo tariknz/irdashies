@@ -35,6 +35,7 @@ afterEach(() => {
   loadedDashboard = dashboard;
   profileId = 'default';
   updateDashboard.mockReset();
+  hidden.ids = new Set();
   vi.useRealTimers();
 });
 
@@ -257,6 +258,42 @@ describe('DashboardView layout editing', () => {
     expect(second[0](dashboard).widgets[0].config).toMatchObject({
       browserPosition: { x: 101 },
     });
+  });
+
+  it('ends a drag when its widget is hidden, saving the position reached and ignoring later moves', () => {
+    const view = render(<DashboardView />);
+    start('car systems widget');
+    move(80);
+
+    hidden.ids = new Set(['carsystems']);
+    view.rerender(<DashboardView />);
+    expect(updateDashboard).toHaveBeenCalledTimes(1);
+    expect(
+      updateDashboard.mock.calls[0][0](dashboard).widgets[0].config
+    ).toMatchObject({ browserPosition: { x: 100 } });
+
+    move(300);
+    release();
+    expect(updateDashboard).toHaveBeenCalledTimes(1);
+
+    hidden.ids = new Set();
+    view.rerender(<DashboardView />);
+    expect(positionOf('car systems widget')).toHaveStyle({ left: '100px' });
+  });
+
+  it('ends a resize when its widget is hidden', () => {
+    const view = render(<DashboardView />);
+    const handle = positionOf('car systems widget')?.querySelector(
+      '[style*="cursor"]:not(:first-child)'
+    );
+    if (!handle) throw new Error('resize handle not found');
+    fireEvent.pointerDown(handle, { clientX: 0, clientY: 0 });
+    move(40);
+    hidden.ids = new Set(['carsystems']);
+    view.rerender(<DashboardView />);
+    const calls = updateDashboard.mock.calls.length;
+    move(200);
+    expect(updateDashboard).toHaveBeenCalledTimes(calls);
   });
 
   it('leaves widgets in place on arrow keys until one is selected', () => {

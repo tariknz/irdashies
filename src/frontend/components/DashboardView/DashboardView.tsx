@@ -43,7 +43,7 @@ const DashboardWidgetItem = memo(
     } = useWidgetLayoutEditor({
       id: widget.id,
       layout: position,
-      enabled: true,
+      enabled: !hidden,
       onLayoutChange: onPositionChange,
       arrowKeysEnabled: showBorder && !hidden,
     });
