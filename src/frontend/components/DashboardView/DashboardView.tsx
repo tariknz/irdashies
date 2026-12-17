@@ -20,6 +20,7 @@ interface DashboardWidgetItemProps {
   widget: DashboardWidget;
   position: WidgetLayout;
   showBorder: boolean;
+  hidden: boolean;
   onPositionChange: (widgetId: string, position: WidgetLayout) => void;
   onClick: (widgetId: string) => void;
   onCloseBorder: () => void;
@@ -30,6 +31,7 @@ const DashboardWidgetItem = memo(
     widget,
     position,
     showBorder,
+    hidden,
     onPositionChange,
     onClick,
     onCloseBorder,
@@ -43,10 +45,10 @@ const DashboardWidgetItem = memo(
       layout: position,
       enabled: true,
       onLayoutChange: onPositionChange,
-      arrowKeysEnabled: showBorder,
+      arrowKeysEnabled: showBorder && !hidden,
     });
     const WidgetComponent = getWidget(widget.type || widget.id);
-    if (!WidgetComponent) {
+    if (!WidgetComponent || hidden) {
       return null;
     }
 
@@ -327,9 +329,6 @@ export const DashboardView = ({ soloWidgetId }: DashboardViewProps = {}) => {
       style={{ background: 'transparent' }}
     >
       {enabledWidgets.map((widget) => {
-        // Hidden by its hotkey; skipped here so the cascade of unsaved
-        // positions does not shift.
-        if (hiddenWidgetIds.has(widget.id)) return null;
         const position = initialPositions[widget.id];
         if (!position) return null;
 
@@ -339,6 +338,7 @@ export const DashboardView = ({ soloWidgetId }: DashboardViewProps = {}) => {
             widget={widget}
             position={position}
             showBorder={showBorderForWidget === widget.id}
+            hidden={hiddenWidgetIds.has(widget.id)}
             onPositionChange={handlePositionChange}
             onClick={handleWidgetClick}
             onCloseBorder={handleCloseBorder}
