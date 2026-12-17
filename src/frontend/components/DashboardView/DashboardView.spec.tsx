@@ -261,6 +261,7 @@ describe('DashboardView layout editing', () => {
   });
 
   it('ends a drag when its widget is hidden, saving the position reached and ignoring later moves', () => {
+    vi.useFakeTimers();
     const view = render(<DashboardView />);
     start('car systems widget');
     move(80);
@@ -274,6 +275,7 @@ describe('DashboardView layout editing', () => {
 
     move(300);
     release();
+    act(() => vi.advanceTimersByTime(500));
     expect(updateDashboard).toHaveBeenCalledTimes(1);
 
     hidden.ids = new Set();
@@ -282,6 +284,7 @@ describe('DashboardView layout editing', () => {
   });
 
   it('ends a resize when its widget is hidden', () => {
+    vi.useFakeTimers();
     const view = render(<DashboardView />);
     const handle = positionOf('car systems widget')?.querySelector(
       '[style*="cursor"]:not(:first-child)'
@@ -291,9 +294,10 @@ describe('DashboardView layout editing', () => {
     move(40);
     hidden.ids = new Set(['carsystems']);
     view.rerender(<DashboardView />);
-    const calls = updateDashboard.mock.calls.length;
+    expect(updateDashboard).toHaveBeenCalledTimes(1);
     move(200);
-    expect(updateDashboard).toHaveBeenCalledTimes(calls);
+    act(() => vi.advanceTimersByTime(500));
+    expect(updateDashboard).toHaveBeenCalledTimes(1);
   });
 
   it('leaves widgets in place on arrow keys until one is selected', () => {
