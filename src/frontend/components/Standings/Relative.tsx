@@ -60,6 +60,7 @@ export const Relative = () => {
   const standings = useDriverRelatives({
     buffer,
     hideDriversInPitStall: settings?.hideDriversInPitStall ?? false,
+    hideDnfCars: simulator === 'lmu' && (settings?.hideDnfCars ?? false),
   });
   // LMU reports no iRacing flair id, so a grid of LMU drivers is all zeroes
   // here and the column would stay hidden however many flags are available.

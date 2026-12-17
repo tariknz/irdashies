@@ -11,9 +11,11 @@ import type { Standings } from './createStandings';
 export const useDriverRelatives = ({
   buffer,
   hideDriversInPitStall = false,
+  hideDnfCars = false,
 }: {
   buffer: number;
   hideDriversInPitStall?: boolean;
+  hideDnfCars?: boolean;
 }) => {
   const drivers = useDriverStandings();
   const snapshot = useRelativeGapsSnapshot();
@@ -50,6 +52,13 @@ export const useDriverRelatives = ({
       // The focus car is always kept, even when sitting in its own pit stall.
       if (driver.carIdx === focusCarIdx) return true;
 
+      if (
+        hideDnfCars &&
+        (driver.finishState === 'DNF' || driver.finishState === 'DQ')
+      ) {
+        return false;
+      }
+
       // Drivers parked in their pit stall (being serviced, waiting for repairs,
       // or retired to the box) scroll through the relative lap after lap without
       // being raceable. Drivers on pit road — entering or exiting — still show,
@@ -63,7 +72,7 @@ export const useDriverRelatives = ({
 
       return driver.onTrack;
     },
-    [focusCarIdx, paceCarIdx, hideDriversInPitStall]
+    [focusCarIdx, paceCarIdx, hideDriversInPitStall, hideDnfCars]
   );
 
   const standings = useMemo(() => {

@@ -262,6 +262,7 @@ export interface RelativeConfig {
    * repairs. Drivers driving down pit road (entering or exiting) still show.
    */
   hideDriversInPitStall?: boolean;
+  hideDnfCars?: boolean;
   /**
    * The LMU achievement badge, as its own column.
    *

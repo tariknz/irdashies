@@ -133,6 +133,7 @@ export default defineWidgetManifest({
     footerBar: defaultSessionBar('footer'),
     showOnlyWhenOnTrack: false,
     hideDriversInPitStall: false,
+    hideDnfCars: false,
     sessionVisibility: {
       race: true,
       loneQualify: true,
@@ -277,6 +278,12 @@ export default defineWidgetManifest({
       label: 'Hide drivers in their pit stall',
       description:
         'If enabled, drivers parked in their pit stall are removed from the relative instead of scrolling past lap after lap. Drivers driving down pit road, entering or exiting, are still shown.',
+    },
+    hideDnfCars: {
+      type: 'boolean',
+      label: 'Hide DNF / DQ cars (LMU)',
+      description:
+        'If enabled, cars marked DNF or DQ by LMU are removed from the relative.',
     },
     'pitStatus.showPitTime': { type: 'boolean', label: 'Pit Time' },
     'pitStatus.pitLapDisplayMode': {

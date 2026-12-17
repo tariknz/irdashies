@@ -300,6 +300,20 @@ describe('useDriverRelatives', () => {
     expect(result.current.map((driver) => driver.carIdx)).toEqual([1, 0, 2]);
   });
 
+  it('hides DNF and DQ cars when enabled', () => {
+    vi.mocked(useDriverStandings).mockReturnValue([
+      mockDrivers[0],
+      { ...mockDrivers[1], finishState: 'DNF' },
+      { ...mockDrivers[2], finishState: 'DQ' },
+    ]);
+
+    const { result } = renderHook(() =>
+      useDriverRelatives({ buffer: 2, hideDnfCars: true })
+    );
+
+    expect(result.current.map((driver) => driver.carIdx)).toEqual([0]);
+  });
+
   describe('hideDriversInPitStall', () => {
     const inStall = (driver: Standings): Standings => ({
       ...driver,

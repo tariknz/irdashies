@@ -692,6 +692,7 @@ export const RelativeSettings = ({
                     <SettingProp path="showOnlyWhenOnTrack" />
 
                     <SettingProp path="hideDriversInPitStall" />
+                    <SettingProp path="hideDnfCars" />
                   </SettingsSection>
                 )}
               </div>
