@@ -58,6 +58,7 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
   private readonly actualTrackSurface: number[] = [];
   private readonly classBuffers = new Map<number, number[]>();
   private readonly activeClassIds: number[] = [];
+  private readonly leagueHiddenCarIdxs = new Set<number>();
   private readonly resultClassPosition: number[] = [];
   private readonly resultLapsComplete: number[] = [];
   /**
@@ -83,6 +84,9 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
   init(session: Session): void {
     this.session = session;
     this.resultsSessionKey = null;
+    this.leagueHiddenCarIdxs.clear();
+    for (const driver of session.DriverInfo?.LeagueHiddenDrivers ?? [])
+      this.leagueHiddenCarIdxs.add(driver.CarIdx);
     const driverCarIdx = session.DriverInfo?.DriverCarIdx;
     this.driverCarIdx =
       typeof driverCarIdx === 'number' && driverCarIdx >= 0
@@ -437,7 +441,8 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
       buffer.length = 0;
     });
     for (let carIdx = 0; carIdx < laps.length; carIdx += 1) {
-      if (carIdx === paceCarIdx) continue;
+      if (carIdx === paceCarIdx || this.leagueHiddenCarIdxs.has(carIdx))
+        continue;
       const classId = Number(classes[carIdx] ?? -1);
       const distance = Number(distances[carIdx] ?? 0);
       const surface = Number(surfaces?.[carIdx] ?? TrackLocation.OnTrack);

@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 
 interface SettingsPopoverProps {
   open: boolean;
-  anchorRef: RefObject<HTMLButtonElement | null>;
+  anchorRef: RefObject<HTMLElement | null>;
   onClose: () => void;
   label: string;
   children: ReactNode;

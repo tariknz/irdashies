@@ -2,6 +2,7 @@ import type {
   DashboardLayout,
   DashboardWidget,
   DashboardProfile,
+  ProfileLeague,
 } from '@irdashies/types';
 import {
   emitBeforeProfileChange,
@@ -11,10 +12,11 @@ import {
 import {
   defaultDashboard,
   deepMergeConfig,
+  normalizeProfileLeague,
   normalizeWidgetScale,
   WIDGET_SCALE,
 } from '@irdashies/types';
-import { readData, writeData } from './storage';
+import { readData, writeData, writeDataAsync } from './storage';
 import {
   writeFile,
   mkdir,
@@ -959,6 +961,7 @@ export const cloneProfile = (sourceProfileId: string): DashboardProfile => {
     themeSettings: sourceProfile.themeSettings
       ? { ...sourceProfile.themeSettings }
       : undefined,
+    ...(sourceProfile.league ? { league: { ...sourceProfile.league } } : {}),
   };
 
   profiles[profileId] = newProfile;
@@ -983,6 +986,25 @@ export const renameProfile = (profileId: string, newName: string): void => {
   };
 
   writeData(PROFILES_KEY, profiles);
+};
+
+export const getProfileLeague = (
+  profileId: string
+): ProfileLeague | undefined =>
+  normalizeProfileLeague(getProfile(profileId)?.league);
+
+export const saveProfileLeague = async (
+  profileId: string,
+  league: ProfileLeague
+): Promise<void> => {
+  const profiles = readData<Record<string, DashboardProfile>>(PROFILES_KEY);
+  if (!profiles || !profiles[profileId]) {
+    throw new Error(`Profile ${profileId} not found`);
+  }
+  await writeDataAsync(PROFILES_KEY, {
+    ...profiles,
+    [profileId]: { ...profiles[profileId], league: { ...league } },
+  });
 };
 
 /**

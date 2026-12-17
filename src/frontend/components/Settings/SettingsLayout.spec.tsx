@@ -42,6 +42,7 @@ vi.mock('@irdashies/context', () => ({
     loaded: simulator.loaded,
   }),
   useRunningState: () => ({ running: true }),
+  useLeagueSettings: () => null,
   useSimWidgetSupport: () => support.config ?? DEFAULT_SIM_WIDGET_SUPPORT,
   useSimWidgetSupportStatus: () => ({
     config: support.config ?? DEFAULT_SIM_WIDGET_SUPPORT,

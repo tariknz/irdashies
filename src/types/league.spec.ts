@@ -1,0 +1,171 @@
+import { describe, expect, it } from 'vitest';
+import {
+  activeLeague,
+  leagueSettingsForProfile,
+  normalizeProfileLeague,
+  compileLeagueCarPattern,
+  normalizeLeague,
+  normalizeLeagueSettings,
+  parseLeagueDriverKey,
+} from './league';
+
+describe('normalizeLeagueSettings', () => {
+  it('rejects anything that is not an object', () => {
+    expect(normalizeLeagueSettings(null)).toBeUndefined();
+    expect(normalizeLeagueSettings([])).toBeUndefined();
+  });
+
+  it('drops invalid entries and keeps the valid ones', () => {
+    const settings = normalizeLeagueSettings({
+      enabled: true,
+      activeLeagueId: 'b',
+      leagues: [
+        { name: 'no id' },
+        {
+          id: 'b',
+          name: 'B',
+          fallback: 'ignore',
+          classes: [
+            { id: 'c', name: 'Pro', color: '#ABCDEF', speed: 3 },
+            { id: 'c', name: 'Duplicate', color: '#000000', speed: 1 },
+            { id: 'd', name: 'Bad colour', color: 'red', speed: 'fast' },
+          ],
+          rules: [
+            {
+              id: 'r',
+              classId: 'c',
+              nickname: 'Nick',
+              conditions: [
+                { type: 'driver', value: '' },
+                { type: 'iRating', op: 'gt', value: 2000 },
+                { type: 'iRating', op: 'eq', value: 2000 },
+                { type: 'carClass', value: 'GT3 Class' },
+                { type: 'carClass', value: 3 },
+                { type: 'unknown' },
+              ],
+            },
+          ],
+          ignoreRules: [{ id: 'i', conditions: 'not a list' }],
+        },
+      ],
+    });
+    expect(settings?.enabled).toBe(true);
+    expect(settings?.activeLeagueId).toBe('b');
+    const league = settings?.leagues[0];
+    expect(settings?.leagues).toHaveLength(1);
+    expect(league?.fallback).toBe('ignore');
+    expect(league?.neverHideOwnCar).toBeUndefined();
+    expect(
+      normalizeLeague({ id: 'a', neverHideOwnCar: false })?.neverHideOwnCar
+    ).toBe(false);
+    expect(
+      normalizeLeague({ id: 'a', neverHideOwnCar: 'no' })?.neverHideOwnCar
+    ).toBeUndefined();
+    expect(league?.classes).toEqual([
+      { id: 'c', name: 'Pro', color: '#abcdef', speed: 3 },
+      { id: 'd', name: 'Bad colour', color: '#ffffff', speed: 0 },
+    ]);
+    expect(league?.rules[0].conditions).toEqual([
+      { type: 'driver', value: '' },
+      { type: 'iRating', op: 'gt', value: 2000 },
+      { type: 'carClass', value: 'GT3 Class' },
+    ]);
+    expect(league?.ignoreRules).toEqual([{ id: 'i', conditions: [] }]);
+  });
+
+  it('falls back to the first league and turns league mode off without one', () => {
+    expect(
+      normalizeLeagueSettings({
+        enabled: true,
+        activeLeagueId: 'gone',
+        leagues: [{ id: 'a', name: 'A' }],
+      })?.activeLeagueId
+    ).toBe('a');
+    expect(
+      normalizeLeagueSettings({
+        enabled: true,
+        activeLeagueId: 'x',
+        leagues: [],
+      })
+    ).toEqual({ enabled: false, activeLeagueId: null, leagues: [] });
+  });
+});
+
+describe('activeLeague', () => {
+  it('returns the chosen league only in league mode', () => {
+    const league = normalizeLeague({ id: 'a', name: 'A' });
+    if (!league) throw new Error('Expected a league');
+    expect(
+      activeLeague({ enabled: true, activeLeagueId: 'a', leagues: [league] })
+    ).toBe(league);
+    expect(
+      activeLeague({ enabled: false, activeLeagueId: 'a', leagues: [league] })
+    ).toBeUndefined();
+  });
+});
+
+describe('parseLeagueDriverKey', () => {
+  it('reads car numbers, iRacing IDs and names', () => {
+    expect(parseLeagueDriverKey(' #07 ')).toEqual({
+      kind: 'carNumber',
+      value: '07',
+    });
+    expect(parseLeagueDriverKey('123456')).toEqual({
+      kind: 'userId',
+      value: 123456,
+    });
+    expect(parseLeagueDriverKey('  Max   VERSTAPPEN ')).toEqual({
+      kind: 'name',
+      value: 'max verstappen',
+    });
+  });
+});
+
+describe('compileLeagueCarPattern', () => {
+  it('compiles case-insensitively and rejects empty or invalid patterns', () => {
+    expect(compileLeagueCarPattern('porsche')?.test('PORSCHE 911')).toBe(true);
+    expect(compileLeagueCarPattern('  ')).toBeNull();
+    expect(compileLeagueCarPattern('(')).toBeNull();
+  });
+});
+
+describe('leagueSettingsForProfile', () => {
+  const leagues = [
+    normalizeLeague({ id: 'a', name: 'A' }),
+    normalizeLeague({ id: 'b', name: 'B' }),
+  ].filter((league) => league !== undefined);
+
+  it("uses the profile's league and league mode", () => {
+    expect(
+      leagueSettingsForProfile(leagues, { enabled: true, leagueId: 'b' })
+    ).toEqual({ enabled: true, activeLeagueId: 'b', leagues });
+  });
+
+  it('starts a profile without a league with league mode off', () => {
+    expect(leagueSettingsForProfile(leagues, undefined)).toEqual({
+      enabled: false,
+      activeLeagueId: 'a',
+      leagues,
+    });
+  });
+
+  it('turns league mode off when the profile league was deleted', () => {
+    expect(
+      leagueSettingsForProfile(leagues, { enabled: true, leagueId: 'gone' })
+    ).toEqual({ enabled: false, activeLeagueId: 'a', leagues });
+  });
+});
+
+describe('normalizeProfileLeague', () => {
+  it('reads a stored league choice', () => {
+    expect(normalizeProfileLeague({ enabled: true, leagueId: 'a' })).toEqual({
+      enabled: true,
+      leagueId: 'a',
+    });
+    expect(normalizeProfileLeague({ enabled: 'yes', leagueId: 4 })).toEqual({
+      enabled: false,
+      leagueId: null,
+    });
+    expect(normalizeProfileLeague(undefined)).toBeUndefined();
+  });
+});

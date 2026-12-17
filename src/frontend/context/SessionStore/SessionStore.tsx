@@ -28,6 +28,13 @@ export const useSessionDrivers = () =>
     arrayShallowCompare
   );
 
+export const useSessionLeagueHiddenDrivers = () =>
+  useStoreWithEqualityFn(
+    useSessionStore,
+    (state) => state.session?.DriverInfo?.LeagueHiddenDrivers,
+    arrayShallowCompare
+  );
+
 export const useSingleSession = (sessionNum: number | undefined) =>
   useStoreWithEqualityFn(
     useSessionStore,

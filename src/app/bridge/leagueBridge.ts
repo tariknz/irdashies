@@ -1,0 +1,109 @@
+import { BrowserWindow, dialog, ipcMain } from 'electron';
+import { writeFile } from 'node:fs/promises';
+import {
+  leagueSettingsForProfile,
+  normalizeLeague,
+  normalizeLeagueSettings,
+  type LeagueSettings,
+} from '@irdashies/types';
+import { defineRendererSubscriptionBridge } from './defineBridge';
+import {
+  getLeagueLibrary,
+  saveLeagueLibrary,
+  takeLegacyLeagueSelection,
+} from '../storage/leagueSettings';
+import {
+  getCurrentProfileId,
+  getProfileLeague,
+  saveProfileLeague,
+} from '../storage/dashboards';
+import { onDashboardUpdated } from '../storage/dashboardEvents';
+import { setLeagueSettings } from '../league/leagueRuntime';
+import logger from '../logger';
+
+export const LEAGUE_SETTINGS_EVENT = 'league:settings';
+
+// Letters of any script are kept: \w alone would turn "España" into "Espaa".
+const exportFileName = (name: string) =>
+  `${name.replace(/[^\p{L}\p{N}_\- ]+/gu, '').trim() || 'league'}.json`;
+
+const currentLeagueSettings = (): LeagueSettings => {
+  const profileId = getCurrentProfileId();
+  return {
+    ...leagueSettingsForProfile(
+      getLeagueLibrary(),
+      getProfileLeague(profileId)
+    ),
+    profileId,
+  };
+};
+
+const migrateLegacySelection = () => {
+  const legacy = takeLegacyLeagueSelection();
+  const profileId = getCurrentProfileId();
+  if (!legacy || getProfileLeague(profileId)) return;
+  saveProfileLeague(profileId, legacy).catch((error: unknown) =>
+    logger.warn('[League] Could not move league mode to the profile', error)
+  );
+};
+
+export function setupLeagueBridge() {
+  migrateLegacySelection();
+  const subscriptions = defineRendererSubscriptionBridge({
+    name: 'league',
+    isValidKey: (value: unknown): value is 'settings' => value === 'settings',
+    onSubscribe: (sender) =>
+      sender.send(LEAGUE_SETTINGS_EVENT, currentLeagueSettings()),
+  });
+  let lastSent = '';
+  const apply = () => {
+    const settings = currentLeagueSettings();
+    setLeagueSettings(settings);
+    const serialized = JSON.stringify(settings);
+    if (serialized === lastSent) return settings;
+    lastSent = serialized;
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (
+        !window.isDestroyed() &&
+        subscriptions.registry.has(window.webContents.id, 'settings')
+      ) {
+        window.webContents.send(LEAGUE_SETTINGS_EVENT, settings);
+      }
+    }
+    return settings;
+  };
+  apply();
+  const offDashboardUpdated = onDashboardUpdated(() => apply());
+  ipcMain.handle('league:get', () => currentLeagueSettings());
+  ipcMain.handle('league:save', async (_event, value: unknown) => {
+    const settings = normalizeLeagueSettings(value);
+    if (!settings) throw new TypeError('Invalid league settings');
+    const leagues = await saveLeagueLibrary(settings.leagues);
+    await saveProfileLeague(settings.profileId ?? getCurrentProfileId(), {
+      enabled: settings.enabled,
+      leagueId: leagues.some((league) => league.id === settings.activeLeagueId)
+        ? settings.activeLeagueId
+        : null,
+    });
+    return apply();
+  });
+  ipcMain.handle('league:export', async (_event, value: unknown) => {
+    const league = normalizeLeague(value);
+    if (!league) throw new TypeError('Invalid league');
+    const { canceled, filePath } = await dialog.showSaveDialog({
+      title: 'Export League',
+      defaultPath: exportFileName(league.name),
+      filters: [{ name: 'JSON', extensions: ['json'] }],
+    });
+    if (canceled || !filePath) return false;
+    await writeFile(filePath, JSON.stringify(league, null, 2), 'utf-8');
+    return true;
+  });
+  return () => {
+    offDashboardUpdated();
+    ipcMain.removeHandler('league:get');
+    ipcMain.removeHandler('league:save');
+    ipcMain.removeHandler('league:export');
+    subscriptions.dispose();
+  };
+}

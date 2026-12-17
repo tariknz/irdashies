@@ -10,6 +10,7 @@ import {
   ArrowClockwiseIcon,
   FlagCheckeredIcon,
   GearSixIcon,
+  TrophyIcon,
 } from '@phosphor-icons/react';
 import type { Icon } from '@phosphor-icons/react';
 import { WIDGET_MANIFESTS } from '@irdashies/types';
@@ -27,6 +28,7 @@ export interface MenuItem {
 }
 
 export const BROADCAST_SETTINGS_PAGE = '/settings/broadcast-settings';
+export const LEAGUE_SETTINGS_PAGE = '/settings/league';
 
 export const generalItems: MenuItem[] = [
   {
@@ -67,6 +69,12 @@ export const toolItems: MenuItem[] = [
     path: '/race-plan',
     label: 'Race Plan',
     icon: FlagCheckeredIcon,
+  },
+  {
+    to: LEAGUE_SETTINGS_PAGE,
+    path: '/league',
+    label: 'League',
+    icon: TrophyIcon,
   },
   {
     to: '/settings/car-setup',

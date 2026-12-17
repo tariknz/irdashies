@@ -9,16 +9,21 @@ import {
   updateDashboardWidget,
   withDashboardDefaults,
   resetDashboard,
+  cloneProfile,
+  getProfileLeague,
+  saveProfileLeague,
 } from './dashboards';
 import { defaultDashboard } from '@irdashies/types';
 import { DashboardLayout } from '@irdashies/types';
 
 const mockReadData = vi.hoisted(() => vi.fn());
 const mockWriteData = vi.hoisted(() => vi.fn());
+const mockWriteDataAsync = vi.hoisted(() => vi.fn());
 
 vi.mock('./storage', () => ({
   readData: mockReadData,
   writeData: mockWriteData,
+  writeDataAsync: mockWriteDataAsync,
 }));
 
 const mockLoggerWarn = vi.hoisted(() => vi.fn());
@@ -1279,5 +1284,55 @@ describe('dashboards', () => {
       expect(flatMapWidget).toBeDefined();
       expect(flatMapWidget?.config?.showOnlyWhenOnTrack).toBe(false);
     });
+  });
+});
+
+describe('profile league', () => {
+  const profiles = {
+    default: { id: 'default', name: 'Default' },
+    league: {
+      id: 'league',
+      name: 'League night',
+      league: { enabled: true, leagueId: 'cup', extra: 1 },
+    },
+  };
+
+  beforeEach(() => {
+    mockReadData.mockReset();
+    mockWriteData.mockReset();
+    mockWriteDataAsync.mockReset().mockResolvedValue(undefined);
+    mockReadData.mockImplementation((key: string) =>
+      key === 'profiles' ? structuredClone(profiles) : null
+    );
+  });
+
+  it('reads the league kept with a profile, and none for one without', () => {
+    expect(getProfileLeague('league')).toEqual({
+      enabled: true,
+      leagueId: 'cup',
+    });
+    expect(getProfileLeague('default')).toBeUndefined();
+    expect(getProfileLeague('missing')).toBeUndefined();
+  });
+
+  it('saves the league with the profile without changing the others', async () => {
+    await saveProfileLeague('default', { enabled: true, leagueId: 'cup' });
+    expect(mockWriteDataAsync).toHaveBeenCalledWith('profiles', {
+      ...profiles,
+      default: {
+        id: 'default',
+        name: 'Default',
+        league: { enabled: true, leagueId: 'cup' },
+      },
+    });
+    await expect(
+      saveProfileLeague('missing', { enabled: false, leagueId: null })
+    ).rejects.toThrow('Profile missing not found');
+  });
+
+  it('copies the league to a cloned profile', () => {
+    const clone = cloneProfile('league');
+    expect(clone.league).toEqual({ enabled: true, leagueId: 'cup', extra: 1 });
+    expect(clone.league).not.toBe(profiles.league.league);
   });
 });

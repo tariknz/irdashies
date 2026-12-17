@@ -125,7 +125,8 @@ export const useDriverTagMap = (
     const tagMap = new Map<number, ResolvedDriverTag>();
     for (const driver of drivers) {
       const userId = driver.UserID != null ? String(driver.UserID) : undefined;
-      const name = String(driver.UserName ?? '').trim();
+      // A league nickname replaces UserName; tags are kept under the sim name.
+      const name = String(driver.SimUserName ?? driver.UserName ?? '').trim();
       const tag = resolveTag(userId, name, tagSettings, groupsById);
       if (tag) tagMap.set(driver.CarIdx, tag);
     }

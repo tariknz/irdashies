@@ -6,7 +6,30 @@ import type {
   SessionLifecycleEvent,
   Telemetry,
 } from '@irdashies/types';
+// The module, not the barrel: the replay tools load this processor under
+// plain Node, where the barrel's widget discovery cannot run.
+import { LEAGUE_CLASS_ID_BASE } from '../../types/league';
 import type { TelemetryProcessor } from './TelemetryProcessor';
+
+/**
+ * Which sim class each league class takes its cars from, and its name. A
+ * league class id is the class's place in its league, so deleting a class or
+ * switching leagues mid-session hands an id to a different class.
+ */
+const leagueClassSignature = (drivers: readonly (Driver | undefined)[]) =>
+  [
+    ...new Set(
+      drivers.flatMap((driver) =>
+        driver?.SimCarClassID === undefined
+          ? []
+          : [
+              `${driver.CarClassID}:${driver.SimCarClassID}:${driver.CarClassShortName ?? ''}`,
+            ]
+      )
+    ),
+  ]
+    .sort()
+    .join('|');
 
 const TARGET_SPACING_METERS = 10;
 const VALID_PACE_RATIO = 0.85;
@@ -117,6 +140,12 @@ export class ReferenceLapProcessor implements TelemetryProcessor<ReferenceLapsSn
   private activeLaps = new Map<number, ReferenceLap>();
   private bestLaps = new Map<number, ReferenceLap>();
   private persistedLaps = new Map<number, ReferenceLap>();
+  /**
+   * The sim class each persisted lap was driven in. A league class can hold
+   * cars of several sim classes, and a lap is only measured against a lap of
+   * its own sim class.
+   */
+  private persistedSimClasses = new Map<number, number>();
   private loadedClassIds = new Set<number>();
   private drivers: (Driver | undefined)[] = [];
   /** Only needed to record speeds — iRacing has no CarIdxSpeed. */
@@ -124,6 +153,7 @@ export class ReferenceLapProcessor implements TelemetryProcessor<ReferenceLapsSn
   private seriesId = -1;
   private trackId = -1;
   private sessionIdentity = '';
+  private leagueClasses = '';
   private pointsCount = 0;
   private interval = 0;
   private sessionNum: number | null = null;
@@ -144,8 +174,15 @@ export class ReferenceLapProcessor implements TelemetryProcessor<ReferenceLapsSn
     this.drivers = drivers;
     this.playerCarIdx = session.DriverInfo?.DriverCarIdx ?? -1;
     if (trackId <= 0 || trackLength <= 0) return;
+    const leagueClasses = leagueClassSignature(drivers);
     if (sessionIdentity === this.sessionIdentity) {
-      if (this.loadPersistedForDrivers(session.DriverInfo?.PaceCarIdx ?? -1)) {
+      const forgot =
+        leagueClasses !== this.leagueClasses && this.forgetLeagueClasses();
+      this.leagueClasses = leagueClasses;
+      if (
+        this.loadPersistedForDrivers(session.DriverInfo?.PaceCarIdx ?? -1) ||
+        forgot
+      ) {
         this.publish();
       }
       return;
@@ -153,11 +190,13 @@ export class ReferenceLapProcessor implements TelemetryProcessor<ReferenceLapsSn
     this.seriesId = seriesId;
     this.trackId = trackId;
     this.sessionIdentity = sessionIdentity;
+    this.leagueClasses = leagueClasses;
     this.pointsCount = Math.ceil(trackLength / TARGET_SPACING_METERS);
     this.interval = Number.parseFloat((1 / this.pointsCount).toFixed(6));
     this.activeLaps.clear();
     this.bestLaps.clear();
     this.persistedLaps.clear();
+    this.persistedSimClasses.clear();
     this.loadedClassIds.clear();
     this.loadPersistedForDrivers(session.DriverInfo?.PaceCarIdx ?? -1);
     this.publish();
@@ -290,10 +329,17 @@ export class ReferenceLapProcessor implements TelemetryProcessor<ReferenceLapsSn
     // *persistence*, which is keyed by it.
     if (!lap.isCleanLap || lap.pointPos.includes(-1) || lapTime <= 0) return;
     const classId = driver.CarClassID;
+    const storedClassId = driver.SimCarClassID ?? classId;
     const persisted = classId > 0 ? this.persistedLaps.get(classId) : undefined;
-    const persistedTime = persisted
-      ? persisted.finishTime - persisted.startTime
-      : null;
+    // A league class mixing sim classes holds one car's lap: a slower car's
+    // lap is neither rejected against it nor allowed to replace it.
+    const comparable =
+      persisted !== undefined &&
+      (this.persistedSimClasses.get(classId) ?? classId) === storedClassId;
+    const persistedTime =
+      persisted && comparable
+        ? persisted.finishTime - persisted.startTime
+        : null;
     if (persistedTime && persistedTime / lapTime < VALID_PACE_RATIO) return;
     const best = this.bestLaps.get(driver.CarIdx);
     const bestTime = best ? best.finishTime - best.startTime : null;
@@ -304,8 +350,20 @@ export class ReferenceLapProcessor implements TelemetryProcessor<ReferenceLapsSn
     // seriesId_trackId_classId, so class-0 laps from different cars in offline
     // test sessions would all collide on one key and overwrite each other.
     if (classId > 0 && (!persistedTime || lapTime < persistedTime)) {
-      this.persistedLaps.set(classId, lap);
-      if (this.persistenceEnabled && this.seriesId > 0) {
+      if (!persisted || comparable) {
+        this.persistedLaps.set(classId, lap);
+        this.persistedSimClasses.set(classId, storedClassId);
+      }
+      // League classes drawn from one sim class share its record on disk, so
+      // beating the league class's own best is not enough to replace it.
+      const canPersist =
+        this.persistenceEnabled && this.seriesId > 0 && storedClassId > 0;
+      const stored =
+        canPersist && storedClassId !== classId
+          ? this.persistence.load(this.seriesId, this.trackId, storedClassId)
+          : null;
+      const storedTime = stored ? stored.finishTime - stored.startTime : null;
+      if (canPersist && (!storedTime || lapTime < storedTime)) {
         // speedsKph is dropped on the way to disk. Only the in-session best
         // feeds the speed delta, and a lap loaded from disk is only ever
         // consulted as the class ghost, which is deliberately rejected as a
@@ -318,7 +376,7 @@ export class ReferenceLapProcessor implements TelemetryProcessor<ReferenceLapsSn
         this.persistence.save(
           this.seriesId,
           this.trackId,
-          classId,
+          storedClassId,
           persistable
         );
       }
@@ -326,8 +384,26 @@ export class ReferenceLapProcessor implements TelemetryProcessor<ReferenceLapsSn
     this.publish();
   }
 
+  /** Drops league class entries, so they are loaded again for their cars. */
+  private forgetLeagueClasses(): boolean {
+    let forgot = false;
+    for (const classId of [...this.persistedLaps.keys()]) {
+      if (classId < LEAGUE_CLASS_ID_BASE) continue;
+      this.persistedLaps.delete(classId);
+      this.persistedSimClasses.delete(classId);
+      forgot = true;
+    }
+    for (const classId of [...this.loadedClassIds]) {
+      if (classId >= LEAGUE_CLASS_ID_BASE) this.loadedClassIds.delete(classId);
+    }
+    return forgot;
+  }
+
   private loadPersistedForDrivers(paceCarIdx: number): boolean {
-    const paceClassId = this.drivers[paceCarIdx]?.CarClassID ?? -1;
+    // By CarIdx, not position: league mode leaves hidden cars out of the list.
+    const paceClassId =
+      this.drivers.find((driver) => driver?.CarIdx === paceCarIdx)
+        ?.CarClassID ?? -1;
     let changed = false;
     for (const driver of this.drivers) {
       const classId = driver?.CarClassID;
@@ -340,12 +416,14 @@ export class ReferenceLapProcessor implements TelemetryProcessor<ReferenceLapsSn
         continue;
       }
       this.loadedClassIds.add(classId);
+      const storedClassId = driver.SimCarClassID ?? classId;
       const lap =
-        this.seriesId > 0
-          ? this.persistence.load(this.seriesId, this.trackId, classId)
+        this.seriesId > 0 && storedClassId > 0
+          ? this.persistence.load(this.seriesId, this.trackId, storedClassId)
           : null;
       if (lap) {
         this.persistedLaps.set(classId, lap);
+        this.persistedSimClasses.set(classId, storedClassId);
         changed = true;
       }
     }

@@ -1,0 +1,595 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  DownloadSimpleIcon,
+  MagnifyingGlassIcon,
+  PlusIcon,
+  TrashIcon,
+  UploadSimpleIcon,
+  UsersThreeIcon,
+} from '@phosphor-icons/react';
+import {
+  normalizeLeague,
+  type League,
+  type LeagueBridge,
+  type LeagueSettings as LeagueSettingsValue,
+} from '@irdashies/types';
+import {
+  useLeagueSettings,
+  useLeagueStore,
+  useSessionDrivers,
+  useSessionLeagueHiddenDrivers,
+} from '@irdashies/context';
+import logger from '@irdashies/utils/logger';
+import { SettingsSection } from '../../components/SettingSection';
+import { ToggleSwitch } from '../../components/ToggleSwitch';
+import { SettingToggleRow } from '../../components/SettingToggleRow';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { LeagueNamePicker, leagueLabel } from './LeagueNamePicker';
+import { LeagueRuleList } from './LeagueRuleList';
+import {
+  addDriverRules,
+  applyLeagueCsv,
+  collectSessionDrivers,
+  createLeague,
+  createLeagueClass,
+  newLeagueId,
+  parseLeagueCsv,
+  type CollectedDrivers,
+} from './leagueEdits';
+
+const SAVE_DELAY_MS = 400;
+
+const readFileText = (file: File) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ''));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(file);
+  });
+
+export const LeagueSettings = ({
+  bridge = window.leagueBridge,
+}: {
+  bridge?: LeagueBridge;
+}) => {
+  const stored = useLeagueSettings(bridge);
+  const [draft, setDraft] = useState<LeagueSettingsValue | null>(null);
+  const pending = useRef<LeagueSettingsValue | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const lastSave = useRef(0);
+  const settings = draft ?? stored;
+
+  const flush = useCallback(() => {
+    clearTimeout(timer.current);
+    const next = pending.current;
+    pending.current = null;
+    if (!next || !bridge) return;
+    const save = ++lastSave.current;
+    bridge
+      .saveSettings(next)
+      .then((saved) => {
+        // An older save answering while a newer one is out would show its
+        // state, and the next edit would be built on it.
+        if (pending.current || save !== lastSave.current) return;
+        useLeagueStore.getState().setSettings(saved);
+        setDraft(null);
+      })
+      .catch((err) => {
+        logger.error('[League] Failed to save settings', err);
+        if (!pending.current && save === lastSave.current) setDraft(null);
+      });
+  }, [bridge]);
+
+  useEffect(() => flush, [flush]);
+
+  const storedProfileId = stored?.profileId;
+  useEffect(() => {
+    if (!pending.current && !draft) return;
+    if ((pending.current ?? draft)?.profileId === storedProfileId) return;
+    flush();
+    setDraft(null);
+  }, [storedProfileId, draft, flush]);
+
+  const update = useCallback(
+    (next: LeagueSettingsValue, immediate = false) => {
+      setDraft(next);
+      pending.current = next;
+      clearTimeout(timer.current);
+      if (immediate) flush();
+      else timer.current = setTimeout(flush, SAVE_DELAY_MS);
+    },
+    [flush]
+  );
+
+  const [status, setStatus] = useState('');
+  const [ruleQuery, setRuleQuery] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [collected, setCollected] = useState<CollectedDrivers | null>(null);
+  const importRef = useRef<HTMLInputElement>(null);
+  const csvRef = useRef<HTMLInputElement>(null);
+  const drivers = useSessionDrivers();
+  const hiddenDrivers = useSessionLeagueHiddenDrivers();
+
+  if (!bridge) {
+    return (
+      <p className="p-4 text-slate-400">
+        League settings are only available in the irDashies app.
+      </p>
+    );
+  }
+  if (!settings) {
+    return <div className="p-4 text-slate-400">Loading...</div>;
+  }
+
+  const league = settings.leagues.find(
+    (entry) => entry.id === settings.activeLeagueId
+  );
+
+  const updateLeague = (change: (current: League) => League) => {
+    if (!league) return;
+    update({
+      ...settings,
+      leagues: settings.leagues.map((entry) =>
+        entry.id === league.id ? change(entry) : entry
+      ),
+    });
+  };
+
+  const addLeague = (next: League) => {
+    update(
+      {
+        ...settings,
+        activeLeagueId: next.id,
+        leagues: [...settings.leagues, next],
+      },
+      true
+    );
+  };
+
+  const deleteLeague = () => {
+    if (!league) return;
+    const leagues = settings.leagues.filter((entry) => entry.id !== league.id);
+    update(
+      {
+        ...settings,
+        enabled: false,
+        activeLeagueId: leagues[0]?.id ?? null,
+        leagues,
+      },
+      true
+    );
+  };
+
+  const importLeague = async (file: File) => {
+    try {
+      const parsed = normalizeLeague(JSON.parse(await readFileText(file)));
+      if (!parsed) {
+        setStatus('That file is not an irDashies league.');
+        return;
+      }
+      addLeague({ ...parsed, id: newLeagueId() });
+      setStatus(`Imported ${leagueLabel(parsed)}.`);
+    } catch {
+      setStatus('That file is not an irDashies league.');
+    }
+  };
+
+  const importCsv = async (file: File) => {
+    if (!league) return;
+    const { rows, skipped } = parseLeagueCsv(await readFileText(file));
+    if (rows.length === 0) {
+      setStatus('No drivers found in that CSV file.');
+      return;
+    }
+    const result = applyLeagueCsv(league, rows);
+    updateLeague(() => result.league);
+    setStatus(
+      `Imported ${rows.length} ${rows.length === 1 ? 'line' : 'lines'}: ` +
+        `${result.rulesAdded} added, ${result.rulesUpdated} updated, ` +
+        `${result.classesCreated} ${result.classesCreated === 1 ? 'class' : 'classes'} created` +
+        (skipped ? `, ${skipped} skipped` : '') +
+        '.'
+    );
+  };
+
+  const exportLeague = async () => {
+    if (!league) return;
+    try {
+      if (await bridge.exportLeague(league))
+        setStatus(`Exported ${leagueLabel(league)}.`);
+    } catch (err) {
+      logger.error('[League] Export failed', err);
+      setStatus('The league could not be exported.');
+    }
+  };
+
+  const sessionDrivers = [...(drivers ?? []), ...(hiddenDrivers ?? [])];
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex items-start justify-between gap-4 border-b border-slate-700 px-1 pb-5 pt-1">
+        <div className="min-w-0">
+          <h2 className="mb-1 text-xl font-semibold tracking-tight text-white">
+            League
+          </h2>
+          <p className="text-slate-400">
+            Give cars league classes, colours and nicknames, or hide them. In
+            league mode every overlay shows them this way. Leagues are shared by
+            all profiles; each profile keeps its own league mode and league.
+          </p>
+          <p className="mt-2 text-slate-400">
+            League mode applies to every session you join, whether league,
+            hosted or official, and to practice, qualifying and race alike.
+          </p>
+        </div>
+        <ToggleSwitch
+          label="League mode"
+          ariaLabel="League mode"
+          enabled={settings.enabled}
+          disabled={!league}
+          disabledReason="Create or load a league first."
+          onToggle={(enabled) => update({ ...settings, enabled }, true)}
+        />
+      </div>
+
+      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto pt-5 pr-1 pb-4 [scrollbar-gutter:stable]">
+        {status && (
+          <p role="status" className="px-1 text-sm text-slate-300">
+            {status}
+          </p>
+        )}
+
+        <SettingsSection variant="panel">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <div className="flex min-w-0 items-center gap-2 text-sm text-slate-300">
+              <span>League</span>
+              <LeagueNamePicker
+                leagues={settings.leagues}
+                activeLeagueId={settings.activeLeagueId}
+                onSelect={(id) =>
+                  update({ ...settings, activeLeagueId: id }, true)
+                }
+                onRename={(name) =>
+                  updateLeague((current) => ({ ...current, name }))
+                }
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => addLeague(createLeague('New league'))}
+                className="settings-button-primary"
+              >
+                <PlusIcon size={14} aria-hidden="true" />
+                New league
+              </button>
+              <button
+                type="button"
+                onClick={() => importRef.current?.click()}
+                className="settings-button"
+              >
+                <UploadSimpleIcon size={14} aria-hidden="true" />
+                Load from file
+              </button>
+              <input
+                ref={importRef}
+                type="file"
+                accept=".json,application/json"
+                className="hidden"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = '';
+                  if (file) void importLeague(file);
+                }}
+              />
+              <button
+                type="button"
+                disabled={!league}
+                onClick={() => void exportLeague()}
+                className="settings-button"
+              >
+                <DownloadSimpleIcon size={14} aria-hidden="true" />
+                Save to file
+              </button>
+              <button
+                type="button"
+                disabled={!league}
+                onClick={() => setConfirmDelete(true)}
+                className="settings-button-danger"
+              >
+                <TrashIcon size={14} aria-hidden="true" />
+                Delete league
+              </button>
+            </div>
+          </div>
+        </SettingsSection>
+
+        {league && (
+          <>
+            <SettingsSection title="Classes">
+              <p className="text-sm text-slate-400">
+                The class with the highest speed is listed first.
+              </p>
+              {league.classes.length === 0 ? (
+                <p className="text-sm text-slate-400">No classes yet.</p>
+              ) : (
+                <ul className="divide-y divide-slate-700">
+                  {league.classes.map((leagueClass, index) => {
+                    const setClass = (patch: Partial<typeof leagueClass>) =>
+                      updateLeague((current) => ({
+                        ...current,
+                        classes: current.classes.map((c) =>
+                          c.id === leagueClass.id ? { ...c, ...patch } : c
+                        ),
+                      }));
+                    return (
+                      <li
+                        key={leagueClass.id}
+                        className="flex flex-wrap items-center gap-3 py-2"
+                      >
+                        <input
+                          type="color"
+                          aria-label={`Colour of class ${index + 1}`}
+                          value={leagueClass.color}
+                          onChange={(event) =>
+                            setClass({ color: event.target.value })
+                          }
+                          className="h-9 w-12 cursor-pointer rounded border border-settings-boundary bg-slate-900 p-1"
+                        />
+                        <input
+                          aria-label={`Name of class ${index + 1}`}
+                          placeholder="Class name"
+                          value={leagueClass.name}
+                          onChange={(event) =>
+                            setClass({ name: event.target.value })
+                          }
+                          className="settings-field min-w-0 flex-1 basis-48"
+                        />
+                        <label className="flex items-center gap-2 text-sm text-slate-300">
+                          Speed
+                          <input
+                            type="number"
+                            aria-label={`Speed of class ${index + 1}`}
+                            value={leagueClass.speed}
+                            onChange={(event) =>
+                              setClass({
+                                speed: Number(event.target.value) || 0,
+                              })
+                            }
+                            className="settings-field w-24"
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          aria-label={`Delete class ${index + 1}`}
+                          title="Delete class"
+                          onClick={() =>
+                            updateLeague((current) => ({
+                              ...current,
+                              classes: current.classes.filter(
+                                (c) => c.id !== leagueClass.id
+                              ),
+                            }))
+                          }
+                          className="grid size-9 place-items-center rounded-md text-slate-400 hover:bg-slate-700/50 hover:text-red-300"
+                        >
+                          <TrashIcon size={16} aria-hidden="true" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  updateLeague((current) => ({
+                    ...current,
+                    classes: [
+                      ...current.classes,
+                      createLeagueClass(current.classes),
+                    ],
+                  }))
+                }
+                className="settings-button"
+              >
+                <PlusIcon size={14} aria-hidden="true" />
+                Add class
+              </button>
+            </SettingsSection>
+
+            <SettingsSection title="Class rules">
+              <label className="flex flex-wrap items-center gap-3 text-sm text-slate-300">
+                If no rule gives the car a class
+                <select
+                  value={league.fallback}
+                  onChange={(event) =>
+                    updateLeague((current) => ({
+                      ...current,
+                      fallback:
+                        event.target.value === 'ignore' ? 'ignore' : 'sim',
+                    }))
+                  }
+                  className="settings-field min-w-0 flex-1 basis-60 sm:max-w-sm"
+                >
+                  <option value="sim">
+                    Keep the iRacing class and driver name
+                  </option>
+                  <option value="ignore">Hide the car from overlays</option>
+                </select>
+              </label>
+              <p className="text-sm text-slate-400">
+                Rules are checked from the top; the first one that matches a car
+                applies. Match a driver by iRacing ID, by car number starting
+                with #, or by iRacing name.
+              </p>
+              <p className="text-sm text-slate-400">
+                A name also matches a team name: in a team race, a rule with the
+                team&apos;s name follows the car whoever drives it.
+              </p>
+              <label className="flex min-h-9 min-w-0 items-center gap-2 rounded-md border border-settings-boundary bg-slate-900 px-2 text-slate-400 focus-within:outline-2 focus-within:outline-offset-3 focus-within:outline-accent-400">
+                <MagnifyingGlassIcon size={16} className="shrink-0" />
+                <input
+                  type="search"
+                  aria-label="Find a rule"
+                  placeholder="Find a rule by driver, value, nickname or class"
+                  value={ruleQuery}
+                  onChange={(event) => setRuleQuery(event.target.value)}
+                  className="min-h-9 w-full min-w-0 bg-transparent text-sm text-slate-200 outline-none placeholder:text-slate-400 focus-visible:outline-none!"
+                />
+              </label>
+              <LeagueRuleList
+                rules={league.rules}
+                classes={league.classes}
+                label="rule"
+                query={ruleQuery}
+                onChange={(rules) =>
+                  updateLeague((current) => ({ ...current, rules }))
+                }
+              />
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateLeague((current) => ({
+                      ...current,
+                      rules: [
+                        ...current.rules,
+                        {
+                          id: newLeagueId(),
+                          conditions: [{ type: 'driver', value: '' }],
+                        },
+                      ],
+                    }))
+                  }
+                  className="settings-button"
+                >
+                  <PlusIcon size={14} aria-hidden="true" />
+                  Add rule
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCollected(collectSessionDrivers(sessionDrivers, league))
+                  }
+                  title="Adds every driver in the current session as a rule matched by their iRacing name, without a class. You confirm first; drivers already in the list are skipped."
+                  className="settings-button"
+                >
+                  <UsersThreeIcon size={14} aria-hidden="true" />
+                  Collect drivers
+                </button>
+                <button
+                  type="button"
+                  onClick={() => csvRef.current?.click()}
+                  title="CSV lines: iRacing ID, #car number or driver name; class name; class colour; class speed; nickname (optional)."
+                  className="settings-button"
+                >
+                  <UploadSimpleIcon size={14} aria-hidden="true" />
+                  Import CSV
+                </button>
+                <input
+                  ref={csvRef}
+                  type="file"
+                  accept=".csv,.txt,text/csv,text/plain"
+                  className="hidden"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = '';
+                    if (file) void importCsv(file);
+                  }}
+                />
+              </div>
+            </SettingsSection>
+
+            <SettingsSection title="Hidden cars">
+              <p className="text-sm text-slate-400">
+                Cars matching any of these rules never show in lists, for
+                example a safety car. The radar and track maps still show them.
+                A name also matches a team name.
+              </p>
+              <SettingToggleRow
+                title="Never hide your own car"
+                description="Even if a rule or the fallback would hide it."
+                enabled={league.neverHideOwnCar !== false}
+                onToggle={(enabled) =>
+                  updateLeague((current) => {
+                    const next = { ...current };
+                    if (enabled) delete next.neverHideOwnCar;
+                    else next.neverHideOwnCar = false;
+                    return next;
+                  })
+                }
+              />
+              <LeagueRuleList
+                rules={league.ignoreRules}
+                label="hidden car rule"
+                onChange={(ignoreRules) =>
+                  updateLeague((current) => ({ ...current, ignoreRules }))
+                }
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  updateLeague((current) => ({
+                    ...current,
+                    ignoreRules: [
+                      ...current.ignoreRules,
+                      {
+                        id: newLeagueId(),
+                        conditions: [{ type: 'driver', value: '' }],
+                      },
+                    ],
+                  }))
+                }
+                className="settings-button"
+              >
+                <PlusIcon size={14} aria-hidden="true" />
+                Add hidden car rule
+              </button>
+            </SettingsSection>
+          </>
+        )}
+      </div>
+
+      <ConfirmDialog
+        isOpen={confirmDelete}
+        title="Delete league"
+        message={`Delete ${league ? leagueLabel(league) : 'this league'}? This cannot be undone.`}
+        confirmText="Delete"
+        onConfirm={() => {
+          setConfirmDelete(false);
+          deleteLeague();
+        }}
+        onCancel={() => setConfirmDelete(false)}
+      />
+      <ConfirmDialog
+        isOpen={collected !== null}
+        variant="info"
+        title="Collect drivers"
+        message={
+          collected === null
+            ? ''
+            : collected.names.length === 0
+              ? `No new drivers in the current session${collected.alreadyListed ? `: all ${collected.alreadyListed} are already in the list` : ''}.`
+              : `${collected.names.length} ${collected.names.length === 1 ? 'driver' : 'drivers'} collected from the current session` +
+                (collected.alreadyListed
+                  ? ` (${collected.alreadyListed} already in the list)`
+                  : '') +
+                '. They are added by name, without a class.'
+        }
+        confirmText={
+          collected && collected.names.length > 0
+            ? `Add ${collected.names.length}`
+            : 'OK'
+        }
+        onConfirm={() => {
+          const names = collected?.names ?? [];
+          setCollected(null);
+          if (names.length > 0)
+            updateLeague((current) => addDriverRules(current, names));
+        }}
+        onCancel={() => setCollected(null)}
+      />
+    </div>
+  );
+};

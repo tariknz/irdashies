@@ -86,10 +86,55 @@ describe('colors', () => {
       expect(new Set(styles).size).toBe(styles.length);
     });
 
-    it('falls back when the colour is not a known class colour', () => {
+    it('draws a colour outside the class palettes in that colour', () => {
+      const computedStyle = vi.fn();
+      vi.stubGlobal('getComputedStyle', computedStyle);
+      document.getElementById('irdashies-class-colors')?.remove();
+
       const style = getTailwindStyle(0x00ff00, undefined, true);
 
-      expect(style.classHeader).toBe('bg-stone-500 border-stone-500');
+      expect(style).toEqual({
+        driverIcon: 'class-color-00ff00-icon',
+        classHeader: 'class-color-00ff00-header',
+        fill: 'class-color-00ff00-fill',
+        canvasFill: '#00ff00',
+        borderColor: 'class-color-00ff00-border',
+      });
+      expect(computedStyle).not.toHaveBeenCalled();
+      vi.unstubAllGlobals();
+
+      const header = document.createElement('div');
+      header.className = style.classHeader;
+      document.body.appendChild(header);
+      try {
+        expect(window.getComputedStyle(header).backgroundColor).toBe(
+          'rgb(0, 255, 0)'
+        );
+      } finally {
+        header.remove();
+      }
+    });
+
+    it('keeps white, the sim value for no class colour, grey', () => {
+      expect(getTailwindStyle(0xffffff, undefined, true).classHeader).toBe(
+        'bg-stone-500 border-stone-500'
+      );
+    });
+
+    it('adds the rules for a custom colour once per document', () => {
+      document.getElementById('irdashies-class-colors')?.remove();
+      getTailwindStyle(0x123abc, undefined, true);
+      getTailwindStyle(0x123abc, undefined, true);
+      getTailwindStyle(0xabc123, undefined, true);
+
+      const sheet = document.getElementById('irdashies-class-colors');
+      expect(sheet?.childNodes).toHaveLength(2);
+
+      sheet?.remove();
+      getTailwindStyle(0x123abc, undefined, true);
+      expect(
+        document.getElementById('irdashies-class-colors')?.textContent
+      ).toContain('.class-color-123abc-header');
     });
 
     it('uses the highlight colour outside multiclass', () => {

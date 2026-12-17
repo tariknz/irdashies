@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChannelBus } from '../channelBus';
-import type { Session } from '@irdashies/types';
+import { EMPTY_LEAGUE_SETTINGS, type Session } from '@irdashies/types';
 
 const mocks = vi.hoisted(() => ({
   connected: true,
@@ -82,6 +82,7 @@ vi.mock('../../logger', () => ({
 }));
 
 import { publishIRacingSDKEvents } from './iracingSdkBridge';
+import { setLeagueSettings } from '../../league/leagueRuntime';
 
 async function startBridge(bus = new ChannelBus()) {
   const bridge = await publishIRacingSDKEvents(
@@ -123,6 +124,7 @@ describe('iRacing polling and paused tape demand', () => {
     mocks.getTapeReplayStatus.mockReturnValue({ paused: true });
   });
   afterEach(() => {
+    setLeagueSettings(EMPTY_LEAGUE_SETTINGS);
     vi.restoreAllMocks();
     vi.clearAllTimers();
     vi.useRealTimers();
@@ -275,6 +277,33 @@ describe('iRacing polling and paused tape demand', () => {
     const framesAtStop = mocks.onFrame.mock.calls.length;
     await vi.advanceTimersByTimeAsync(100);
     expect(mocks.onFrame).toHaveBeenCalledTimes(framesAtStop);
+  });
+
+  it('applies a league change while the tape is paused', async () => {
+    const { bridge } = await startBridge();
+    mocks.waitForData.mockReturnValue(false);
+    const sessions = mocks.onSession.mock.calls.length;
+    const frames = mocks.onFrame.mock.calls.length;
+    setLeagueSettings({
+      enabled: true,
+      activeLeagueId: 'l',
+      leagues: [
+        {
+          id: 'l',
+          name: 'L',
+          classes: [],
+          rules: [],
+          ignoreRules: [],
+          fallback: 'sim',
+        },
+      ],
+    });
+    await vi.advanceTimersByTimeAsync(80);
+    expect(mocks.onSession).toHaveBeenCalledTimes(sessions + 1);
+    expect(mocks.onFrame).toHaveBeenCalledTimes(frames + 1);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(mocks.onSession).toHaveBeenCalledTimes(sessions + 1);
+    bridge.stop();
   });
 
   it('discards pending demand during active playback without replaying it when playback pauses', async () => {

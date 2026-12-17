@@ -1,0 +1,556 @@
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  normalizeLeagueSettings,
+  type League,
+  type LeagueBridge,
+  type LeagueSettings as LeagueSettingsValue,
+  type Session,
+} from '@irdashies/types';
+import { useLeagueStore, useSessionStore } from '@irdashies/context';
+import { LeagueSettings } from './LeagueSettings';
+import { LeagueModeLink } from '../../components/LeagueModeLink';
+
+const league = (patch: Partial<League> = {}): League => ({
+  id: 'sunday',
+  name: 'Sunday Cup',
+  classes: [],
+  rules: [],
+  ignoreRules: [],
+  fallback: 'sim',
+  ...patch,
+});
+
+const createBridge = (initial: LeagueSettingsValue) => {
+  let current = initial;
+  return {
+    getSettings: vi.fn(async () => current),
+    saveSettings: vi.fn(async (next: LeagueSettingsValue) => {
+      current = normalizeLeagueSettings(next) ?? current;
+      return current;
+    }),
+    exportLeague: vi.fn(async () => true),
+    onSettingsChanged: vi.fn(() => () => undefined),
+  } satisfies LeagueBridge;
+};
+
+const lastSaved = (bridge: ReturnType<typeof createBridge>) =>
+  bridge.saveSettings.mock.calls.at(-1)?.[0] as LeagueSettingsValue;
+
+beforeEach(() => {
+  useLeagueStore.setState({ settings: null });
+  useSessionStore.setState({ session: null });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('LeagueSettings', () => {
+  it('creates a league and turns league mode on', async () => {
+    const bridge = createBridge({
+      enabled: false,
+      activeLeagueId: null,
+      leagues: [],
+    });
+    render(<LeagueSettings bridge={bridge} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New league' }));
+    await waitFor(() => expect(bridge.saveSettings).toHaveBeenCalledOnce());
+    const created = lastSaved(bridge);
+    expect(created.leagues).toHaveLength(1);
+    expect(created.activeLeagueId).toBe(created.leagues[0].id);
+
+    fireEvent.click(await screen.findByRole('switch', { name: 'League mode' }));
+    await waitFor(() => expect(lastSaved(bridge).enabled).toBe(true));
+  });
+
+  it('saves edits after a pause rather than on every change', async () => {
+    const bridge = createBridge({
+      enabled: true,
+      activeLeagueId: 'sunday',
+      leagues: [league()],
+    });
+    render(<LeagueSettings bridge={bridge} />);
+    const name = await screen.findByRole('textbox', { name: 'League name' });
+    vi.useFakeTimers();
+
+    fireEvent.change(name, { target: { value: 'Sunday Cu' } });
+    fireEvent.change(name, { target: { value: 'Sunday Cup 2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add class' }));
+    expect(bridge.saveSettings).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400);
+    });
+    expect(bridge.saveSettings).toHaveBeenCalledOnce();
+    const saved = lastSaved(bridge).leagues[0];
+    expect(saved.name).toBe('Sunday Cup 2');
+    expect(saved.classes).toHaveLength(1);
+  });
+
+  it('renames the league in the league field and switches league from its list', async () => {
+    const bridge = createBridge({
+      enabled: true,
+      activeLeagueId: 'sunday',
+      leagues: [league(), league({ id: 'monday', name: 'Monday Sprint' })],
+    });
+    render(<LeagueSettings bridge={bridge} />);
+
+    const name = await screen.findByRole('textbox', { name: 'League name' });
+    expect(name).toHaveValue('Sunday Cup');
+    fireEvent.change(name, { target: { value: 'Sunday Cup Pro' } });
+    await waitFor(() =>
+      expect(lastSaved(bridge).leagues[0].name).toBe('Sunday Cup Pro')
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a league' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Monday Sprint' }));
+    await waitFor(() =>
+      expect(lastSaved(bridge).activeLeagueId).toBe('monday')
+    );
+    expect(screen.getByRole('textbox', { name: 'League name' })).toHaveValue(
+      'Monday Sprint'
+    );
+  });
+
+  it("offers the session's sim classes for a car class condition", async () => {
+    useSessionStore.setState({
+      session: {
+        DriverInfo: {
+          Drivers: [
+            { CarIdx: 0, CarClassShortName: 'GT3 Class', CarIsPaceCar: 0 },
+            {
+              CarIdx: 1,
+              CarClassShortName: 'Pro',
+              SimCarClassShortName: 'LMP2',
+              CarIsPaceCar: 0,
+            },
+            { CarIdx: 2, CarClassShortName: 'Safety', CarIsPaceCar: 1 },
+          ],
+          LeagueHiddenDrivers: [
+            { CarIdx: 3, CarClassShortName: 'GT3 Class', CarIsPaceCar: 0 },
+          ],
+        },
+      } as unknown as Session,
+    });
+    const bridge = createBridge({
+      enabled: true,
+      activeLeagueId: 'sunday',
+      leagues: [
+        league({
+          rules: [{ id: 'r', conditions: [{ type: 'driver', value: '' }] }],
+        }),
+      ],
+    });
+    const { container } = render(<LeagueSettings bridge={bridge} />);
+
+    const matchOn = await screen.findByRole('combobox', { name: 'Match on' });
+    expect(
+      [...(matchOn as HTMLSelectElement).options].map((o) => o.textContent)
+    ).toEqual(['Driver', 'iRating', 'Safety rating', 'Car name', 'Car class']);
+    fireEvent.change(matchOn, { target: { value: 'carClass' } });
+    const input = screen.getByRole('combobox', {
+      name: 'Car class in the sim',
+    });
+    const list = container.querySelector(
+      `datalist#${CSS.escape(input.getAttribute('list') ?? '')}`
+    );
+    expect(
+      [...(list?.querySelectorAll('option') ?? [])].map((o) => o.value)
+    ).toEqual(['GT3 Class', 'LMP2']);
+
+    fireEvent.change(input, { target: { value: 'GT3 Class' } });
+    await waitFor(() =>
+      expect(lastSaved(bridge).leagues[0].rules[0].conditions).toEqual([
+        { type: 'carClass', value: 'GT3 Class' },
+      ])
+    );
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Find a rule' }), {
+      target: { value: 'gt3' },
+    });
+    expect(
+      screen.getByRole('combobox', { name: 'Car class in the sim' })
+    ).toBeInTheDocument();
+  });
+
+  it('starts a safety rating condition at 3.00 and offers classes with their colour', async () => {
+    const bridge = createBridge({
+      enabled: true,
+      activeLeagueId: 'sunday',
+      leagues: [
+        league({
+          classes: [{ id: 'pro', name: 'Pro', color: '#ff0000', speed: 2 }],
+          rules: [{ id: 'r', conditions: [{ type: 'driver', value: '' }] }],
+        }),
+      ],
+    });
+    render(<LeagueSettings bridge={bridge} />);
+
+    fireEvent.change(
+      await screen.findByRole('combobox', { name: 'Match on' }),
+      {
+        target: { value: 'safetyRating' },
+      }
+    );
+    expect(
+      screen.getByRole('spinbutton', { name: 'Safety rating' })
+    ).toHaveValue(3);
+    expect(
+      (
+        screen.getByRole('spinbutton', {
+          name: 'Safety rating',
+        }) as HTMLInputElement
+      ).value
+    ).toBe('3.00');
+
+    const classButton = screen.getByRole('button', {
+      name: 'Class for rule 1',
+    });
+    expect(classButton).toHaveTextContent('No class');
+    fireEvent.click(classButton);
+    const pro = screen.getByRole('button', { name: 'Pro' });
+    expect(pro.querySelector('span[style]')).toHaveStyle({
+      backgroundColor: '#ff0000',
+    });
+    fireEvent.click(pro);
+    expect(classButton).toHaveTextContent('Pro');
+    await waitFor(() =>
+      expect(lastSaved(bridge).leagues[0].rules[0]).toMatchObject({
+        classId: 'pro',
+        conditions: [{ type: 'safetyRating', op: 'gt', value: 3 }],
+      })
+    );
+  });
+
+  it('lets the league hide your own car once the switch is off', async () => {
+    const bridge = createBridge({
+      enabled: true,
+      activeLeagueId: 'sunday',
+      leagues: [league()],
+    });
+    render(<LeagueSettings bridge={bridge} />);
+
+    const own = await screen.findByRole('switch', {
+      name: 'Never hide your own car',
+    });
+    expect(own).toHaveAttribute('aria-checked', 'true');
+    expect(
+      screen.getByText('Even if a rule or the fallback would hide it.')
+    ).toBeInTheDocument();
+    fireEvent.click(own);
+    await waitFor(() =>
+      expect(lastSaved(bridge).leagues[0].neverHideOwnCar).toBe(false)
+    );
+
+    fireEvent.click(
+      screen.getByRole('switch', { name: 'Never hide your own car' })
+    );
+    await waitFor(() =>
+      expect(lastSaved(bridge).leagues[0]).not.toHaveProperty('neverHideOwnCar')
+    );
+  });
+
+  it('sets what happens when no rule matches from the class rules', async () => {
+    const bridge = createBridge({
+      enabled: true,
+      activeLeagueId: 'sunday',
+      leagues: [league()],
+    });
+    render(<LeagueSettings bridge={bridge} />);
+
+    fireEvent.change(
+      await screen.findByRole('combobox', {
+        name: 'If no rule gives the car a class',
+      }),
+      { target: { value: 'ignore' } }
+    );
+    await waitFor(() =>
+      expect(lastSaved(bridge).leagues[0].fallback).toBe('ignore')
+    );
+  });
+
+  it('finds class rules by value, nickname or class name', async () => {
+    const bridge = createBridge({
+      enabled: true,
+      activeLeagueId: 'sunday',
+      leagues: [
+        league({
+          classes: [
+            { id: 'pro', name: 'Pro', color: '#ff0000', speed: 2 },
+            { id: 'am', name: 'Amateur', color: '#00ff00', speed: 1 },
+          ],
+          rules: [
+            {
+              id: 'a',
+              conditions: [{ type: 'driver', value: 'Ann Racer' }],
+              classId: 'pro',
+            },
+            {
+              id: 'b',
+              conditions: [{ type: 'driver', value: '#12' }],
+              classId: 'am',
+              nickname: 'Speedy',
+            },
+            {
+              id: 'c',
+              conditions: [
+                { type: 'safetyRating', op: 'gt', value: 3.5 },
+                { type: 'carName', pattern: 'porsche' },
+              ],
+            },
+          ],
+        }),
+      ],
+    });
+    render(<LeagueSettings bridge={bridge} />);
+    const search = await screen.findByRole('searchbox', {
+      name: 'Find a rule',
+    });
+    const shownRules = () =>
+      screen
+        .queryAllByRole('textbox', { name: /^Nickname for rule/ })
+        .map((input) => input.getAttribute('aria-label'));
+
+    expect(shownRules()).toHaveLength(3);
+    fireEvent.change(search, { target: { value: 'speedy' } });
+    expect(shownRules()).toEqual(['Nickname for rule 2']);
+    fireEvent.change(search, { target: { value: 'PRO' } });
+    expect(shownRules()).toEqual(['Nickname for rule 1']);
+    fireEvent.change(search, { target: { value: '3.50' } });
+    expect(shownRules()).toEqual(['Nickname for rule 3']);
+    fireEvent.change(search, { target: { value: 'porsche' } });
+    expect(shownRules()).toEqual(['Nickname for rule 3']);
+    expect(
+      screen.getByRole('button', { name: 'Move rule 3 up' })
+    ).toBeDisabled();
+
+    fireEvent.change(search, { target: { value: 'nobody' } });
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'No rules match “nobody”.'
+    );
+    fireEvent.change(search, { target: { value: '' } });
+    expect(shownRules()).toHaveLength(3);
+    expect(bridge.saveSettings).not.toHaveBeenCalled();
+  });
+
+  it('collects the session drivers after a confirmation', async () => {
+    useSessionStore.setState({
+      session: {
+        DriverInfo: {
+          Drivers: [
+            { CarIdx: 0, UserName: 'Ann Racer', CarIsPaceCar: 0 },
+            { CarIdx: 1, UserName: 'Pace Car', CarIsPaceCar: 1 },
+          ],
+          LeagueHiddenDrivers: [
+            { CarIdx: 2, UserName: 'Bob Hidden', CarIsPaceCar: 0 },
+          ],
+        },
+      } as unknown as Session,
+    });
+    const bridge = createBridge({
+      enabled: true,
+      activeLeagueId: 'sunday',
+      leagues: [league()],
+    });
+    render(<LeagueSettings bridge={bridge} />);
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Collect drivers' })
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Collect drivers' });
+    expect(dialog).toHaveTextContent(
+      '2 drivers collected from the current session'
+    );
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add 2' }));
+
+    await waitFor(() => expect(bridge.saveSettings).toHaveBeenCalled());
+    expect(
+      lastSaved(bridge).leagues[0].rules.map((rule) => rule.conditions)
+    ).toEqual([
+      [{ type: 'driver', value: 'Ann Racer' }],
+      [{ type: 'driver', value: 'Bob Hidden' }],
+    ]);
+  });
+
+  it('explains Collect drivers and the CSV format in tooltips, and where league mode applies', async () => {
+    const bridge = createBridge({
+      enabled: true,
+      activeLeagueId: 'sunday',
+      leagues: [league()],
+    });
+    render(<LeagueSettings bridge={bridge} />);
+
+    expect(
+      await screen.findByRole('button', { name: 'Collect drivers' })
+    ).toHaveAttribute(
+      'title',
+      expect.stringContaining('Adds every driver in the current session')
+    );
+    expect(screen.getByRole('button', { name: 'Import CSV' })).toHaveAttribute(
+      'title',
+      'CSV lines: iRacing ID, #car number or driver name; class name; class colour; class speed; nickname (optional).'
+    );
+    expect(screen.queryByText(/^CSV lines:/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/League mode applies to every session you join/)
+    ).toHaveTextContent('league, hosted or official');
+  });
+
+  it('imports drivers and classes from a CSV file', async () => {
+    const bridge = createBridge({
+      enabled: true,
+      activeLeagueId: 'sunday',
+      leagues: [league()],
+    });
+    const { container } = render(<LeagueSettings bridge={bridge} />);
+    await screen.findByRole('button', { name: 'Import CSV' });
+    const input = container.querySelector<HTMLInputElement>(
+      'input[accept^=".csv"]'
+    );
+    const file = new File(
+      ['123;Pro;#ff0000;2;Ace\n#7;Am;#00ff00;1\n'],
+      'a.csv',
+      {
+        type: 'text/csv',
+      }
+    );
+    if (!input) throw new Error('No CSV input');
+    fireEvent.change(input, { target: { files: [file] } });
+
+    expect(
+      await screen.findByText(
+        'Imported 2 lines: 2 added, 0 updated, 2 classes created.'
+      )
+    ).toBeInTheDocument();
+    await waitFor(() => expect(bridge.saveSettings).toHaveBeenCalled());
+    const saved = lastSaved(bridge).leagues[0];
+    expect(saved.classes.map((c) => [c.name, c.color, c.speed])).toEqual([
+      ['Pro', '#ff0000', 2],
+      ['Am', '#00ff00', 1],
+    ]);
+    expect(saved.rules[0].nickname).toBe('Ace');
+  });
+
+  it('asks before deleting a league', async () => {
+    const bridge = createBridge({
+      enabled: true,
+      activeLeagueId: 'sunday',
+      leagues: [league()],
+    });
+    render(<LeagueSettings bridge={bridge} />);
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Delete league' })
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Delete league' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() =>
+      expect(lastSaved(bridge)).toEqual({
+        enabled: false,
+        activeLeagueId: null,
+        leagues: [],
+      })
+    );
+  });
+  it('turns league mode off when the league in force is deleted', async () => {
+    const bridge = createBridge({
+      enabled: true,
+      activeLeagueId: 'sunday',
+      leagues: [league(), league({ id: 'monday', name: 'Monday Sprint' })],
+    });
+    render(<LeagueSettings bridge={bridge} />);
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Delete league' })
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Delete league' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() =>
+      expect(lastSaved(bridge)).toMatchObject({
+        enabled: false,
+        activeLeagueId: 'monday',
+      })
+    );
+    expect(lastSaved(bridge).leagues.map((entry) => entry.id)).toEqual([
+      'monday',
+    ]);
+  });
+
+  it('saves a pending edit to the profile it was made in when the profile changes', async () => {
+    const bridge = createBridge({
+      enabled: true,
+      activeLeagueId: 'sunday',
+      leagues: [league()],
+      profileId: 'a',
+    });
+    render(<LeagueSettings bridge={bridge} />);
+    const name = await screen.findByRole('textbox', { name: 'League name' });
+    vi.useFakeTimers();
+
+    fireEvent.change(name, { target: { value: 'Sunday Cup 2' } });
+    expect(bridge.saveSettings).not.toHaveBeenCalled();
+    await act(async () => {
+      useLeagueStore.getState().setSettings({
+        enabled: false,
+        activeLeagueId: 'sunday',
+        leagues: [league()],
+        profileId: 'b',
+      });
+    });
+
+    expect(bridge.saveSettings).toHaveBeenCalledOnce();
+    expect(lastSaved(bridge)).toMatchObject({ enabled: true, profileId: 'a' });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400);
+    });
+    expect(bridge.saveSettings).toHaveBeenCalledOnce();
+  });
+});
+
+describe('LeagueModeLink', () => {
+  it('names the league in force and links to the league page', () => {
+    useLeagueStore.setState({
+      settings: {
+        enabled: true,
+        activeLeagueId: 'sunday',
+        leagues: [league()],
+      },
+    });
+    render(
+      <MemoryRouter>
+        <LeagueModeLink />
+      </MemoryRouter>
+    );
+
+    const link = screen.getByRole('link', { name: /League mode: Sunday Cup/ });
+    expect(link).toHaveAttribute('href', '/settings/league');
+  });
+
+  it('shows nothing while league mode is off', () => {
+    useLeagueStore.setState({
+      settings: {
+        enabled: false,
+        activeLeagueId: 'sunday',
+        leagues: [league()],
+      },
+    });
+    const { container } = render(
+      <MemoryRouter>
+        <LeagueModeLink />
+      </MemoryRouter>
+    );
+
+    expect(container).toBeEmptyDOMElement();
+  });
+});
