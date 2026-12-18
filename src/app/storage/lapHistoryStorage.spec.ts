@@ -269,6 +269,34 @@ describe('lapHistoryStorage', () => {
     }
   });
 
+  it('keeps the overall positions league mode records, and rejects a bad array', async () => {
+    const {
+      saveLapHistory,
+      loadLapHistory,
+      rehydrateLapHistory,
+      __awaitPendingWrite,
+    } = await import('./lapHistoryStorage');
+    const source = populated();
+    const positions = source.lap.map((_, slot) => (slot % 7) + 1);
+    const withPositions = { ...source, position: positions };
+
+    await saveLapHistory('s1', withPositions, tmpDir);
+    await __awaitPendingWrite();
+    const stored = await loadLapHistory('s1', tmpDir);
+    if (!stored) throw new Error('expected stored lap history');
+    const target = makeSnapshot();
+    expect(rehydrateLapHistory(stored, target)).toBe(true);
+    expect(target.position).toEqual(positions);
+
+    await saveLapHistory(
+      's2',
+      { ...source, position: positions.slice(1) },
+      tmpDir
+    );
+    await __awaitPendingWrite();
+    expect((await loadLapHistory('s2', tmpDir))?.sessions['0']).toBeUndefined();
+  });
+
   it('round-trips a wrapped ring buffer in oldest-to-newest order', async () => {
     const {
       saveLapHistory,

@@ -116,7 +116,9 @@ const isLapHistorySnapshot = (value: unknown): value is LapHistorySnapshot => {
     !isNumberArray(candidate.lap, slots) ||
     !isNumberArray(candidate.sessionTime, slots) ||
     !isNumberArray(candidate.classPosition, slots) ||
-    !isNumberArray(candidate.flags, slots)
+    !isNumberArray(candidate.flags, slots) ||
+    (candidate.position !== undefined &&
+      !isNumberArray(candidate.position, slots))
   ) {
     return false;
   }
@@ -262,6 +264,15 @@ export function rehydrateLapHistory(
   copyInto(target.sessionTime, history.sessionTime);
   copyInto(target.classPosition, history.classPosition);
   copyInto(target.flags, history.flags);
+  if (history.position) {
+    if (target.position) copyInto(target.position, history.position);
+    else target.position = [...history.position];
+  } else if (target.position) {
+    copyInto(
+      target.position,
+      new Array<number>(target.position.length).fill(0)
+    );
+  }
   target.sessionNum = history.sessionNum;
   return true;
 }

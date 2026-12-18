@@ -39,6 +39,7 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
   /** Last seen lap per car, used to detect a crossing. -1 = no baseline yet. */
   private readonly previousLap = new Array<number>(MAX_CARS).fill(-1);
 
+  private lastSlot = 0;
   private sessionNum: number | null = null;
   private version = 0;
   private maxSessionTimeSeen = 0;
@@ -82,7 +83,14 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
       this.resumeTime = null;
     }
     this.maxSessionTimeSeen = Math.max(this.maxSessionTimeSeen, sessionTime);
-    const classPositions = frame.CarIdxClassPosition?.value;
+    const classPositions = (
+      frame.LeagueSimCarIdxClassPosition ?? frame.CarIdxClassPosition
+    )?.value;
+    const simPositions = frame.LeagueSimCarIdxPosition?.value;
+    const positions = simPositions
+      ? this.ensurePositions()
+      : (this.latest.position as number[] | undefined);
+    const overall = simPositions ?? frame.CarIdxPosition?.value;
     const onPitRoad = frame.CarIdxOnPitRoad?.value;
     const trackSurface = frame.CarIdxTrackSurface?.value;
 
@@ -130,6 +138,9 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
         classPosition: clampByte(toInt(classPositions?.[carIdx] ?? 0)),
         flags: crossingFlags,
       });
+      if (positions) {
+        positions[this.lastSlot] = clampByte(toInt(overall?.[carIdx] ?? 0));
+      }
       changed = true;
     }
 
@@ -161,6 +172,13 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
     return this.latest;
   }
 
+  private ensurePositions(): number[] {
+    if (!this.latest.position) {
+      this.latest.position = zeroes(MAX_CARS * LAP_HISTORY_CAPACITY);
+    }
+    return this.latest.position as number[];
+  }
+
   private append(
     carIdx: number,
     crossing: {
@@ -177,6 +195,7 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
         ? (this.start[carIdx] + used) % this.capacity
         : this.start[carIdx];
     const slot = base + offset;
+    this.lastSlot = slot;
 
     this.lap[slot] = crossing.lap;
     this.sessionTime[slot] = crossing.sessionTime;

@@ -37,9 +37,13 @@ export interface PitStopRecord {
   /** Roster driver after the stop; settles shortly after exit. */
   driverIdOut: number | null;
   driverNameOut: string;
+  /** Position in the sim's class. */
   classPositionIn: number;
   /** Zero while the stop is in progress. */
   classPositionOut: number;
+  /** Position in the league class, when league mode was active at the time. */
+  leagueClassPositionIn?: number;
+  leagueClassPositionOut?: number;
   compoundIn: number;
   compoundOut: number;
   /** Fast repairs used during the stop. */

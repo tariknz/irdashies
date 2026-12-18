@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PitStopRecord, Session, Telemetry } from '@irdashies/types';
 import { TrackLocation } from '@irdashies/types';
 import { DRIVER_SETTLE_SECONDS, PitStopProcessor } from './PitStopProcessor';
+import { rememberSimSession } from '../league/simSession';
 
 const { OnTrack, InPitStall, ApproachingPits, NotInWorld } = TrackLocation;
 
@@ -100,6 +101,50 @@ describe('PitStopProcessor', () => {
         classPositionOut: 5,
         driverNameIn: 'Driver A',
         driverNameOut: 'Driver A',
+      }),
+    ]);
+  });
+
+  it('records the sim roster and class, and the league class at the time', () => {
+    const sim = session([
+      { carIdx: 0, userId: 11, name: 'Driver A' },
+      { carIdx: 1, userId: 21, name: 'Driver B' },
+    ]);
+    const leagueSession = {
+      ...sim,
+      DriverInfo: {
+        Drivers: [{ CarIdx: 0, UserID: 11, UserName: 'Ace', CarIsPaceCar: 0 }],
+      },
+    } as unknown as Session;
+    rememberSimSession(leagueSession, sim);
+    const league = (time: number, cars: CarState[]) =>
+      ({
+        ...frame(time, cars),
+        CarIdxClassPosition: { value: cars.map(() => 1) },
+        LeagueSimCarIdxClassPosition: {
+          value: cars.map((car) => car.position ?? 1),
+        },
+      }) as unknown as Telemetry;
+
+    const processor = new PitStopProcessor();
+    processor.init(leagueSession);
+    processor.onFrame(league(100, [onTrack(), onTrack()]));
+    processor.onFrame(
+      league(101, [onTrack(), { ...onPitRoad(), position: 4 }])
+    );
+    processor.onFrame(league(110, [onTrack(), inStall()]));
+    processor.onFrame(
+      league(160, [onTrack(), { surface: OnTrack, lap: 6, position: 6 }])
+    );
+
+    expect(stopsOf(processor)).toEqual([
+      expect.objectContaining({
+        carIdx: 1,
+        driverNameIn: 'Driver B',
+        classPositionIn: 4,
+        classPositionOut: 6,
+        leagueClassPositionIn: 1,
+        leagueClassPositionOut: 1,
       }),
     ]);
   });

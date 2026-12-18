@@ -59,6 +59,21 @@ describe('pit stop history store', () => {
     expect(reopened.get({ ...key, sessionNum: 1 })).toBeNull();
   });
 
+  it('keeps the league class positions recorded with a stop', async () => {
+    const store = createPitStopHistoryStore(file);
+    await store.load();
+    const leagueStop = stop({
+      leagueClassPositionIn: 1,
+      leagueClassPositionOut: 2,
+    });
+    store.save(key, [leagueStop]);
+    await store.flush();
+
+    const reopened = createPitStopHistoryStore(file);
+    await reopened.load();
+    expect(reopened.get(key)).toEqual([leagueStop]);
+  });
+
   it('keeps only the most recent sessions', async () => {
     let clock = 0;
     const store = createPitStopHistoryStore(file, () => ++clock);

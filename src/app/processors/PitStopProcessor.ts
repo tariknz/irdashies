@@ -6,6 +6,7 @@ import type {
   Telemetry,
 } from '@irdashies/types';
 import { PIT_STOP_CAPACITY, TrackLocation } from '@irdashies/types';
+import { simSessionOf } from '../league/simSession';
 import type { TelemetryProcessor } from './TelemetryProcessor';
 
 const MAX_CARS = 64;
@@ -74,7 +75,7 @@ export class PitStopProcessor implements TelemetryProcessor<
 
     this.roster.clear();
     this.ignored.clear();
-    for (const driver of session?.DriverInfo?.Drivers ?? []) {
+    for (const driver of simSessionOf(session)?.DriverInfo?.Drivers ?? []) {
       if (typeof driver?.CarIdx !== 'number') continue;
       if (driver.CarIsPaceCar === 1 || driver.IsSpectator === 1) {
         this.ignored.add(driver.CarIdx);
@@ -104,7 +105,12 @@ export class PitStopProcessor implements TelemetryProcessor<
 
     const pitRoad = frame.CarIdxOnPitRoad?.value;
     const laps = frame.CarIdxLap?.value;
-    const positions = frame.CarIdxClassPosition?.value;
+    const positions = (
+      frame.LeagueSimCarIdxClassPosition ?? frame.CarIdxClassPosition
+    )?.value;
+    const leaguePositions = frame.LeagueSimCarIdxClassPosition
+      ? frame.CarIdxClassPosition?.value
+      : undefined;
     const compounds = frame.CarIdxTireCompound?.value;
     const repairs = frame.CarIdxFastRepairsUsed?.value;
 
@@ -140,6 +146,9 @@ export class PitStopProcessor implements TelemetryProcessor<
           stop = this.start(carIdx, pitted ? 'pit' : 'tow', {
             lap: toInt(laps?.[carIdx], 0),
             classPosition: toInt(positions?.[carIdx], 0),
+            leagueClassPosition: leaguePositions
+              ? toInt(leaguePositions[carIdx], 0)
+              : undefined,
             compound: toInt(compounds?.[carIdx], -1),
             repairs: toInt(repairs?.[carIdx], 0),
           });
@@ -178,7 +187,8 @@ export class PitStopProcessor implements TelemetryProcessor<
           now,
           toInt(positions?.[carIdx], 0),
           toInt(compounds?.[carIdx], -1),
-          toInt(repairs?.[carIdx], 0) - this.repairsAtEntry[carIdx]
+          toInt(repairs?.[carIdx], 0) - this.repairsAtEntry[carIdx],
+          leaguePositions ? toInt(leaguePositions[carIdx], 0) : undefined
         );
         changed = true;
       }
@@ -238,6 +248,7 @@ export class PitStopProcessor implements TelemetryProcessor<
     at: {
       lap: number;
       classPosition: number;
+      leagueClassPosition?: number;
       compound: number;
       repairs: number;
     }
@@ -259,6 +270,9 @@ export class PitStopProcessor implements TelemetryProcessor<
       driverNameOut: driver?.name ?? '',
       classPositionIn: at.classPosition,
       classPositionOut: 0,
+      ...(at.leagueClassPosition !== undefined
+        ? { leagueClassPositionIn: at.leagueClassPosition }
+        : {}),
       compoundIn: at.compound,
       compoundOut: at.compound,
       fastRepairs: 0,
@@ -276,7 +290,8 @@ export class PitStopProcessor implements TelemetryProcessor<
     at: number,
     classPosition: number,
     compound: number,
-    fastRepairs: number
+    fastRepairs: number,
+    leagueClassPosition?: number
   ): void {
     this.open[carIdx] = null;
     this.goneSince[carIdx] = NaN;
@@ -291,6 +306,8 @@ export class PitStopProcessor implements TelemetryProcessor<
     }
     this.close(stop, at);
     stop.classPositionOut = classPosition;
+    if (leagueClassPosition !== undefined)
+      stop.leagueClassPositionOut = leagueClassPosition;
     if (compound >= 0) stop.compoundOut = compound;
     stop.fastRepairs = Math.max(0, fastRepairs);
     const driver = this.roster.get(carIdx);
