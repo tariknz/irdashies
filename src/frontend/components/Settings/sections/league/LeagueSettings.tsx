@@ -108,6 +108,10 @@ export const LeagueSettings = ({
   const [ruleQuery, setRuleQuery] = useState('');
   const fallbackLabelId = useId();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [pendingImport, setPendingImport] = useState<{
+    league: League;
+    existingId: string;
+  } | null>(null);
   const [collected, setCollected] = useState<CollectedDrivers | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const csvRef = useRef<HTMLInputElement>(null);
@@ -164,6 +168,29 @@ export const LeagueSettings = ({
     );
   };
 
+  const loadAsNew = (loaded: League) => {
+    addLeague({ ...loaded, id: newLeagueId() });
+    setStatus(`Imported ${leagueLabel(loaded)}.`);
+  };
+
+  const replaceLeague = (loaded: League, existingId: string) => {
+    if (!settings.leagues.some((entry) => entry.id === existingId)) {
+      loadAsNew(loaded);
+      return;
+    }
+    update(
+      {
+        ...settings,
+        activeLeagueId: existingId,
+        leagues: settings.leagues.map((entry) =>
+          entry.id === existingId ? { ...loaded, id: existingId } : entry
+        ),
+      },
+      true
+    );
+    setStatus(`Replaced ${leagueLabel(loaded)} with the saved file.`);
+  };
+
   const importLeague = async (file: File) => {
     try {
       const parsed = normalizeLeague(JSON.parse(await readFileText(file)));
@@ -171,8 +198,15 @@ export const LeagueSettings = ({
         setStatus('That file is not an irDashies league.');
         return;
       }
-      addLeague({ ...parsed, id: newLeagueId() });
-      setStatus(`Imported ${leagueLabel(parsed)}.`);
+      const name = leagueLabel(parsed).toLowerCase();
+      const existing = settings.leagues.find(
+        (entry) => leagueLabel(entry).toLowerCase() === name
+      );
+      if (existing) {
+        setPendingImport({ league: parsed, existingId: existing.id });
+        return;
+      }
+      loadAsNew(parsed);
     } catch {
       setStatus('That file is not an irDashies league.');
     }
@@ -574,6 +608,28 @@ export const LeagueSettings = ({
           deleteLeague();
         }}
         onCancel={() => setConfirmDelete(false)}
+      />
+      <ConfirmDialog
+        isOpen={pendingImport !== null}
+        variant="warning"
+        title="League already exists"
+        message={
+          pendingImport
+            ? `You already have a league named ${leagueLabel(pendingImport.league)}. Replace it with the saved file, or load the file as a new league?`
+            : ''
+        }
+        confirmText="Replace"
+        secondaryText="Load as new"
+        onConfirm={() => {
+          if (pendingImport)
+            replaceLeague(pendingImport.league, pendingImport.existingId);
+          setPendingImport(null);
+        }}
+        onSecondary={() => {
+          if (pendingImport) loadAsNew(pendingImport.league);
+          setPendingImport(null);
+        }}
+        onCancel={() => setPendingImport(null)}
       />
       <ConfirmDialog
         isOpen={collected !== null}

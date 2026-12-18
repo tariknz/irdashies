@@ -7,8 +7,10 @@ interface ConfirmDialogProps {
   message: string;
   confirmText?: string;
   cancelText?: string;
+  secondaryText?: string;
   onConfirm: () => void;
   onCancel: () => void;
+  onSecondary?: () => void;
   variant?: 'danger' | 'warning' | 'info';
 }
 
@@ -18,8 +20,10 @@ export const ConfirmDialog = ({
   message,
   confirmText = 'Confirm',
   cancelText = 'Cancel',
+  secondaryText,
   onConfirm,
   onCancel,
+  onSecondary,
   variant = 'danger',
 }: ConfirmDialogProps) => {
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
@@ -175,6 +179,11 @@ export const ConfirmDialog = ({
             >
               {cancelText}
             </button>
+            {secondaryText && onSecondary && (
+              <button onClick={onSecondary} className="settings-button">
+                {secondaryText}
+              </button>
+            )}
             <button
               ref={confirmButtonRef}
               onClick={onConfirm}

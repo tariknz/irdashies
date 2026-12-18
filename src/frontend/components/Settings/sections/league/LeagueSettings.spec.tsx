@@ -472,6 +472,113 @@ describe('LeagueSettings', () => {
     ).toHaveTextContent('league, hosted or official');
   });
 
+  it('asks whether to replace or add a loaded league whose name is taken', async () => {
+    const saved = league({
+      id: 'from-file',
+      name: 'sunday cup',
+      classes: [{ id: 'pro', name: 'Pro', color: '#ff0000', speed: 2 }],
+    });
+    const loadFile = async (choice: 'Replace' | 'Load as new' | 'Cancel') => {
+      const bridge = createBridge({
+        enabled: true,
+        activeLeagueId: 'monday',
+        leagues: [league(), league({ id: 'monday', name: 'Monday Sprint' })],
+      });
+      const { container, unmount } = render(<LeagueSettings bridge={bridge} />);
+      await screen.findByRole('button', { name: 'Load from file' });
+      const input = container.querySelector<HTMLInputElement>(
+        'input[accept^=".json"]'
+      );
+      if (!input) throw new Error('No league input');
+      fireEvent.change(input, {
+        target: {
+          files: [
+            new File([JSON.stringify(saved)], 'sunday.json', {
+              type: 'application/json',
+            }),
+          ],
+        },
+      });
+      const dialog = await screen.findByRole('dialog', {
+        name: 'League already exists',
+      });
+      expect(dialog).toHaveTextContent(
+        'You already have a league named sunday cup.'
+      );
+      fireEvent.click(within(dialog).getByRole('button', { name: choice }));
+      return { bridge, unmount };
+    };
+
+    const replaced = await loadFile('Replace');
+    await waitFor(() =>
+      expect(replaced.bridge.saveSettings).toHaveBeenCalled()
+    );
+    expect(lastSaved(replaced.bridge)).toMatchObject({
+      activeLeagueId: 'sunday',
+      enabled: true,
+    });
+    expect(lastSaved(replaced.bridge).leagues).toHaveLength(2);
+    expect(lastSaved(replaced.bridge).leagues[0]).toMatchObject({
+      id: 'sunday',
+      name: 'sunday cup',
+      classes: saved.classes,
+    });
+    expect(
+      screen.getByText('Replaced sunday cup with the saved file.')
+    ).toBeInTheDocument();
+    replaced.unmount();
+
+    const added = await loadFile('Load as new');
+    await waitFor(() => expect(added.bridge.saveSettings).toHaveBeenCalled());
+    const leagues = lastSaved(added.bridge).leagues;
+    expect(leagues).toHaveLength(3);
+    expect(leagues[2].name).toBe('sunday cup');
+    expect(leagues[2].id).not.toBe('from-file');
+    expect(lastSaved(added.bridge).activeLeagueId).toBe(leagues[2].id);
+    added.unmount();
+
+    const cancelled = await loadFile('Cancel');
+    expect(
+      screen.queryByRole('dialog', { name: 'League already exists' })
+    ).not.toBeInTheDocument();
+    expect(cancelled.bridge.saveSettings).not.toHaveBeenCalled();
+  });
+
+  it('loads a league with a new name without asking', async () => {
+    const bridge = createBridge({
+      enabled: false,
+      activeLeagueId: 'sunday',
+      leagues: [league()],
+    });
+    const { container } = render(<LeagueSettings bridge={bridge} />);
+    await screen.findByRole('button', { name: 'Load from file' });
+    const input = container.querySelector<HTMLInputElement>(
+      'input[accept^=".json"]'
+    );
+    if (!input) throw new Error('No league input');
+    fireEvent.change(input, {
+      target: {
+        files: [
+          new File(
+            [JSON.stringify(league({ id: 'x', name: 'Winter Series' }))],
+            'winter.json',
+            { type: 'application/json' }
+          ),
+        ],
+      },
+    });
+    expect(
+      await screen.findByText('Imported Winter Series.')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('dialog', { name: 'League already exists' })
+    ).not.toBeInTheDocument();
+    expect(lastSaved(bridge).leagues.map((entry) => entry.name)).toEqual([
+      'Sunday Cup',
+      'Winter Series',
+    ]);
+  });
+
   it('imports drivers and classes from a CSV file', async () => {
     const bridge = createBridge({
       enabled: true,
