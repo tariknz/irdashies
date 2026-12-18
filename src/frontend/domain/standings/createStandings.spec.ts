@@ -1732,11 +1732,50 @@ describe('augmentStandingsWithIRating with a league in force', () => {
       drivers: [],
       classPositions: [],
     });
-    const [[, unranked]] = augmentStandingsWithIRating(grouped, {
-      drivers: [driver(0, 2000, 1), driver(1, 1500, 1)],
-      classPositions: [0, 0],
-    });
-    expect(unranked.find((s) => s.carIdx === 0)?.iratingChange).toBe(expected);
     expect(standings.find((s) => s.carIdx === 0)?.iratingChange).toBe(expected);
+  });
+
+  it('withholds a class whose sim positions are missing or have gaps', () => {
+    const grouped: [string, Standings[]][] = [
+      [
+        '900000',
+        [standing(0, 1500, 1), standing(1, 1500, 2), standing(2, 1500, 3)],
+      ],
+    ];
+    const field = (classPositions: number[]) => ({
+      drivers: [driver(0, 1500, 1), driver(1, 1500, 1), driver(2, 1500, 1)],
+      classPositions,
+    });
+    const changes = (classPositions: number[]) =>
+      augmentStandingsWithIRating(grouped, field(classPositions))[0][1].map(
+        (s) => s.iratingChange
+      );
+
+    expect(changes([0, 0, 0])).toEqual([undefined, undefined, undefined]);
+    expect(changes([0, 0, 3])).toEqual([undefined, undefined, undefined]);
+    expect(changes([1, 2, 3]).every((value) => typeof value === 'number')).toBe(
+      true
+    );
+  });
+
+  it('counts unranked cars of a class as non-starters', () => {
+    const grouped: [string, Standings[]][] = [
+      [
+        '900000',
+        [standing(0, 1500, 1), standing(1, 1500, 0), standing(2, 1500, 0)],
+      ],
+    ];
+    const [[, standings]] = augmentStandingsWithIRating(grouped, {
+      drivers: [driver(0, 1500, 1), driver(1, 1500, 1), driver(2, 1500, 1)],
+      classPositions: [1, 0, 0],
+    });
+    const expected = calculateIRatingGain([
+      { driver: 0, finishRank: 1, startIRating: 1500, started: true },
+      { driver: 1, finishRank: 2, startIRating: 1500, started: false },
+      { driver: 2, finishRank: 3, startIRating: 1500, started: false },
+    ]);
+    expect(standings.map((s) => s.iratingChange)).toEqual(
+      expected.map((result) => result.iratingChange)
+    );
   });
 });

@@ -573,26 +573,42 @@ const augmentStandingsWithSimRating = (
   groupedStandings: [string, Standings[]][],
   { drivers, classPositions }: SimRatingField
 ): [string, Standings[]][] => {
-  const bySimClass = new Map<number, RaceResult<number>[]>();
+  const rankOf = (driver: Driver) => classPositions[driver.CarIdx] ?? 0;
+  const bySimClass = new Map<number, Driver[]>();
   for (const driver of drivers) {
     if (driver.CarIsPaceCar || driver.IsSpectator) continue;
-    const finishRank = classPositions[driver.CarIdx] ?? 0;
-    if (!(finishRank > 0)) continue;
     const simClassId = driver.SimCarClassID ?? driver.CarClassID;
-    let results = bySimClass.get(simClassId);
-    if (!results) {
-      results = [];
-      bySimClass.set(simClassId, results);
-    }
-    results.push({
-      driver: driver.CarIdx,
-      finishRank,
-      startIRating: driver.IRating,
-      started: true,
-    });
+    const group = bySimClass.get(simClassId) ?? [];
+    group.push(driver);
+    bySimClass.set(simClassId, group);
   }
   const changes = new Map<number, number>();
-  for (const results of bySimClass.values()) {
+  for (const group of bySimClass.values()) {
+    const ranked = group
+      .filter((driver) => rankOf(driver) > 0)
+      .sort((a, b) => rankOf(a) - rankOf(b));
+    if (
+      ranked.length === 0 ||
+      !ranked.every((driver, index) => rankOf(driver) === index + 1)
+    )
+      continue;
+    const unranked = group
+      .filter((driver) => !(rankOf(driver) > 0))
+      .sort((a, b) => a.CarIdx - b.CarIdx);
+    const results: RaceResult<number>[] = [
+      ...ranked.map((driver, index) => ({
+        driver: driver.CarIdx,
+        finishRank: index + 1,
+        startIRating: driver.IRating,
+        started: true,
+      })),
+      ...unranked.map((driver, index) => ({
+        driver: driver.CarIdx,
+        finishRank: ranked.length + index + 1,
+        startIRating: driver.IRating,
+        started: false,
+      })),
+    ];
     for (const result of calculateIRatingGain(results)) {
       changes.set(result.raceResult.driver, result.iratingChange);
     }
@@ -610,7 +626,7 @@ export const augmentStandingsWithIRating = (
   groupedStandings: [string, Standings[]][],
   simRatingField?: SimRatingField
 ): [string, Standings[]][] => {
-  if (simRatingField?.classPositions.some((position) => position > 0))
+  if (simRatingField && simRatingField.classPositions.length > 0)
     return augmentStandingsWithSimRating(groupedStandings, simRatingField);
   return groupedStandings.map(([classId, classStandings]) => {
     const raceResultsInput: RaceResult<number>[] = classStandings

@@ -1079,6 +1079,35 @@ describe('LeagueSettings', () => {
     expect(input).toHaveAttribute('aria-invalid', 'false');
   });
 
+  it('closes an open delete dialog when the profile changes', async () => {
+    const bridge = createBridge({
+      enabled: true,
+      activeLeagueId: 'sunday',
+      leagues: [league(), league({ id: 'monday', name: 'Monday Sprint' })],
+      profileId: 'a',
+    });
+    render(<LeagueSettings bridge={bridge} />);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Delete league' })
+    );
+    expect(
+      screen.getByRole('dialog', { name: 'Delete league' })
+    ).toBeInTheDocument();
+
+    await act(async () => {
+      useLeagueStore.getState().setSettings({
+        enabled: true,
+        activeLeagueId: 'monday',
+        leagues: [league(), league({ id: 'monday', name: 'Monday Sprint' })],
+        profileId: 'b',
+      });
+    });
+    expect(
+      screen.queryByRole('dialog', { name: 'Delete league' })
+    ).not.toBeInTheDocument();
+    expect(bridge.saveSettings).not.toHaveBeenCalled();
+  });
+
   it('turns league mode off when the league in force is deleted', async () => {
     const bridge = createBridge({
       enabled: true,

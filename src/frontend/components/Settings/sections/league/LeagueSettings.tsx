@@ -120,7 +120,20 @@ export const LeagueSettings = ({
   const [ruleQuery, setRuleQuery] = useState('');
   const [hiddenQuery, setHiddenQuery] = useState('');
   const fallbackLabelId = useId();
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<{
+    profileId?: string;
+    leagueId: string;
+  } | null>(null);
+  const shownProfileId = settings?.profileId;
+  const shownLeagueId = settings?.activeLeagueId;
+  useEffect(() => {
+    if (
+      confirmDelete &&
+      (confirmDelete.profileId !== shownProfileId ||
+        confirmDelete.leagueId !== shownLeagueId)
+    )
+      setConfirmDelete(null);
+  }, [confirmDelete, shownProfileId, shownLeagueId]);
   const [pendingImport, setPendingImport] = useState<{
     league: League;
     existingId: string;
@@ -167,9 +180,15 @@ export const LeagueSettings = ({
     );
   };
 
-  const deleteLeague = () => {
-    if (!league) return;
-    const leagues = settings.leagues.filter((entry) => entry.id !== league.id);
+  const deleteLeague = (target: { profileId?: string; leagueId: string }) => {
+    if (
+      settings.profileId !== target.profileId ||
+      settings.activeLeagueId !== target.leagueId
+    )
+      return;
+    const leagues = settings.leagues.filter(
+      (entry) => entry.id !== target.leagueId
+    );
     update(
       {
         ...settings,
@@ -397,7 +416,13 @@ export const LeagueSettings = ({
                 type="button"
                 disabled={!league}
                 aria-label="Delete league"
-                onClick={() => setConfirmDelete(true)}
+                onClick={() =>
+                  league &&
+                  setConfirmDelete({
+                    profileId: settings.profileId,
+                    leagueId: league.id,
+                  })
+                }
                 className="settings-button-danger"
               >
                 <TrashIcon size={14} aria-hidden="true" />
@@ -659,15 +684,16 @@ export const LeagueSettings = ({
       </div>
 
       <ConfirmDialog
-        isOpen={confirmDelete}
+        isOpen={confirmDelete !== null}
         title="Delete league"
         message={`Delete ${league ? leagueLabel(league) : 'this league'}? This cannot be undone.`}
         confirmText="Delete"
         onConfirm={() => {
-          setConfirmDelete(false);
-          deleteLeague();
+          const target = confirmDelete;
+          setConfirmDelete(null);
+          if (target) deleteLeague(target);
         }}
-        onCancel={() => setConfirmDelete(false)}
+        onCancel={() => setConfirmDelete(null)}
       />
       <ConfirmDialog
         isOpen={pendingImport !== null}

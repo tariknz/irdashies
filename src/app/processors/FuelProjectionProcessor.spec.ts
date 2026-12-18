@@ -8,6 +8,19 @@ const frame = (values: Record<string, number | boolean>): Telemetry =>
   ) as unknown as Telemetry;
 
 describe('FuelProjectionProcessor', () => {
+  it('keeps the car name when league mode hides the player', () => {
+    const processor = new FuelProjectionProcessor();
+    processor.init({
+      DriverInfo: {
+        DriverCarIdx: 0,
+        Drivers: [{ CarIdx: 1, CarPath: 'other' }],
+        LeagueHiddenDrivers: [{ CarIdx: 0, CarPath: 'bmwm4gt3' }],
+      },
+    } as unknown as Session);
+    processor.onFrame(frame({ FuelLevel: 40, SessionNum: 0, SessionTime: 1 }));
+    expect(processor.snapshot().carName).toBe('bmwm4gt3');
+  });
+
   it('projects live usage and records a completed green lap', () => {
     const lapCompleted = vi.fn();
     const processor = new FuelProjectionProcessor({
