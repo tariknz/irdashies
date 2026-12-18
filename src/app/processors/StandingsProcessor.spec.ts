@@ -153,6 +153,36 @@ describe('StandingsProcessor', () => {
     ]);
   });
 
+  it('gives cars a league hides no live position', () => {
+    const processor = new StandingsProcessor();
+    processor.init({
+      DriverInfo: {
+        DriverCarIdx: 1,
+        PaceCarIdx: 0,
+        LeagueHiddenDrivers: [{ CarIdx: 2 }],
+      },
+      SessionInfo: {
+        Sessions: [
+          { SessionNum: 2, SessionType: 'Race', ResultsPositions: [] },
+        ],
+      },
+    } as unknown as Session);
+    processor.onFrame(
+      frame(10, {
+        CarIdxLapCompleted: { value: [0, 2, 2, 1] },
+        CarIdxLapDistPct: { value: [0, 0.4, 0.7, 0.9] },
+        CarIdxClass: { value: [-1, 10, 10, 10] },
+      })
+    );
+
+    expect(processor.snapshot().liveClassPosition).toEqual([
+      undefined,
+      1,
+      undefined,
+      2,
+    ]);
+  });
+
   it('keeps unfinished cars ordered by live progress under checkered', () => {
     const processor = new StandingsProcessor();
     processor.init({

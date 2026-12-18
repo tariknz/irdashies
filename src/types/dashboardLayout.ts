@@ -1,4 +1,5 @@
 import type { SimulatorPreference } from './simulators';
+import type { ProfileLeague } from './league';
 
 /**
  * Represents the layout of a widget on a dashboard.
@@ -157,6 +158,7 @@ export interface DashboardProfile {
     fontSize?: FontSize;
     colorPalette?: GeneralSettingsType['colorPalette'];
   };
+  league?: ProfileLeague;
 }
 
 export interface DashboardLayout {

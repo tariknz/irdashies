@@ -31,7 +31,8 @@ export class RaceFinishTracker {
   update(
     snapshot: StandingsSnapshot,
     completed: readonly unknown[] | undefined,
-    session: Session | undefined
+    session: Session | undefined,
+    positions: readonly number[] = snapshot.carIdxPosition
   ): void {
     const currentSession = session?.SessionInfo?.Sessions?.find(
       (entry) => entry.SessionNum === snapshot.sessionNum
@@ -80,7 +81,7 @@ export class RaceFinishTracker {
     this.previousPct.length = count;
 
     if (afterFlag) {
-      const leader = snapshot.carIdxPosition.findIndex(
+      const leader = positions.findIndex(
         (position, car) =>
           position === 1 && car !== session?.DriverInfo?.PaceCarIdx
       );

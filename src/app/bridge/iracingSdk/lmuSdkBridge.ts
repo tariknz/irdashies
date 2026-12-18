@@ -12,6 +12,7 @@ import logger from '../../logger';
 import type { SessionLifecycle } from '../../sessionLifecycle';
 import type { ChannelBus } from '../channelBridge';
 import { createDefaultProcessorHost } from '../../processors/processorRegistry';
+import { createLeagueAdapter } from '../../league/leagueRuntime';
 import { sessionBestLapHolder } from '../../services/sessionBestLapStore';
 import { getSessionBestMaxDrivers } from '../../storage/sessionBestSettings';
 import { sessionSecondsFrameClock } from '../../processors/ProcessorHost';
@@ -496,6 +497,12 @@ export async function publishLmuSDKEvents(
   const telemetryCallbacks = new Set<(value: Telemetry) => void>();
   const sessionCallbacks = new Set<(value: Session) => void>();
   const runningStateCallbacks = new Set<(value: boolean) => void>();
+  const league = createLeagueAdapter();
+  let latestRawSession: Session | null = null;
+  let leagueChanged = false;
+  const unsubscribeLeague = league.onChange(() => {
+    leagueChanged = true;
+  });
 
   const publishRunningState = (isSimRunning: boolean) => {
     if (isSimRunning === lastRunningState) return;
@@ -579,6 +586,8 @@ export async function publishLmuSDKEvents(
           );
           publishRunningState(false);
           latestSession = null;
+          latestRawSession = null;
+          league.reset();
           sentTrackMap = null;
           overlayManager.clearLatestSessionData?.();
           leaveLifecycle();
@@ -1071,6 +1080,9 @@ export async function publishLmuSDKEvents(
           ? roadEdges
           : NO_ROAD_EDGES;
       perfMetrics.markEnd('lmuTrackWidth');
+      perfMetrics.markStart('leagueFrame');
+      league.frame(telemetry);
+      perfMetrics.markEnd('leagueFrame');
       processorHost?.onFrame(telemetry);
 
       if (
@@ -1088,8 +1100,17 @@ export async function publishLmuSDKEvents(
       telemetryCallbacks.forEach((callback) => callback(telemetry));
       perfMetrics.tick(telemetry);
 
+      if (!session && leagueChanged && latestRawSession) {
+        session = latestRawSession;
+        // Republished as it was, not rebuilt: the slow-session log must not
+        // charge it with the last rebuild's time.
+        mapSessionMs = 0;
+      }
       if (session) {
-        latestSession = session;
+        leagueChanged = false;
+        latestRawSession = session;
+        const leagueSession = league.session(session);
+        latestSession = leagueSession;
         // The other half: a whole-snapshot structured clone to every visible
         // overlay window, plus whatever the lifecycle and the processors do
         // with it. Measured apart from the build because the two are fixed by
@@ -1097,8 +1118,8 @@ export async function publishLmuSDKEvents(
         perfMetrics.markStart('publishSession');
         const publishStartedAt = performance.now();
         lifecycle?._onSession(session);
-        processorHost?.onSession(session);
-        overlayManager.publishMessage('sessionData', session);
+        processorHost?.onSession(leagueSession);
+        overlayManager.publishMessage('sessionData', leagueSession);
         sentTrackMap = publishedTrackMap;
         const publishMs = performance.now() - publishStartedAt;
         perfMetrics.markEnd('publishSession');
@@ -1118,7 +1139,7 @@ export async function publishLmuSDKEvents(
               `for ${session.DriverInfo?.Drivers?.length ?? 0} drivers`
           );
         }
-        sessionCallbacks.forEach((callback) => callback(session));
+        sessionCallbacks.forEach((callback) => callback(leagueSession));
       }
 
       perfMetrics.markEnd('processTelemetry');
@@ -1168,6 +1189,7 @@ export async function publishLmuSDKEvents(
     // a dead source is still feeding them.
     if (lastRunningState) {
       latestSession = null;
+      latestRawSession = null;
       sentTrackMap = null;
       overlayManager.clearLatestSessionData?.();
       leaveLifecycle();
@@ -1207,6 +1229,7 @@ export async function publishLmuSDKEvents(
       // counted the next sim as shown on track before its first frame said so.
       leaveLifecycle();
       unsubscribeOverlayReady?.();
+      unsubscribeLeague();
       restPoller.stop();
       trackWidth.flush();
       void Promise.all([mapStorage.close(), worldTrackStorage.close()]);
@@ -1222,6 +1245,7 @@ export async function publishLmuSDKEvents(
       // Dropped too, so nothing can replay this bridge's last session after it
       // has gone.
       latestSession = null;
+      latestRawSession = null;
       sentTrackMap = null;
       overlayManager.clearLatestSessionData?.();
       sdk.stop();

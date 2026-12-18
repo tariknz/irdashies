@@ -1,3 +1,4 @@
+import { useSimRatingField } from './useSimRatingField';
 import { classifySessionDrivers } from './classifySessionDrivers';
 import { nonnegativeCarReading, wheelCompoundsFor } from './carReadings';
 import { useMemo } from 'react';
@@ -254,6 +255,7 @@ export const useDriverStandings = () => {
   const sessionFastestLaps = useSessionFastestLaps(sessionNum);
   const fastestLapCarIdx = sessionFastestLaps?.[0]?.CarIdx;
   const isOfficial = useSessionIsOfficial();
+  const simRatingField = useSimRatingField();
 
   const driverStandings: Standings[] = useMemo(
     () =>
@@ -382,7 +384,10 @@ export const useDriverStandings = () => {
 
         // Position change applies to any race; iRating change only to official ones.
         const iratingAugmentedGroupedByClass = isOfficial
-          ? augmentStandingsWithIRating(positionChangeAugmentedGroupedByClass)
+          ? augmentStandingsWithIRating(
+              positionChangeAugmentedGroupedByClass,
+              simRatingField
+            )
           : positionChangeAugmentedGroupedByClass;
 
         return iratingAugmentedGroupedByClass
@@ -403,6 +408,7 @@ export const useDriverStandings = () => {
       driverLivePositions,
       fastestLapCarIdx,
       isOfficial,
+      simRatingField,
     ]
   );
 

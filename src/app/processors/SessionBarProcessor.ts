@@ -50,6 +50,8 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
   >();
   private playerStrengthOfField?: number;
   private lastTime = -Infinity;
+  private sessionChanged = false;
+  private lastFrameTime = -Infinity;
   private lap = -1;
   private lapTop = 0;
   private enabled = true;
@@ -65,6 +67,7 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
       this.fieldSessionNum = undefined;
     }
     this.session = session;
+    this.sessionChanged = true;
     this.rosterSessionNum = sessionNum;
     if (!this.rosterMatchesFieldSession()) return;
     this.waitingForFieldRoster = false;
@@ -105,7 +108,11 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
       this.clearStrengthOfField();
       this.updateStrengthOfField();
     }
-    if (time - this.lastTime < 0.2 - 1e-6) return;
+    const timeStood = time === this.lastFrameTime;
+    this.lastFrameTime = time;
+    const pausedSessionChange = this.sessionChanged && timeStood;
+    if (!pausedSessionChange && time - this.lastTime < 0.2 - 1e-6) return;
+    this.sessionChanged = false;
     this.lastTime = time;
     const info = this.session?.SessionInfo?.Sessions?.find(
       (s) => s.SessionNum === sessionNum
@@ -264,20 +271,23 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
 
     const playerCarIdx = driverInfo.DriverCarIdx;
     let playerClass = this.fieldRatings.get(playerCarIdx)?.CarClassID;
-    for (const driver of driverInfo.Drivers ?? []) {
-      if (!driver || !Number.isInteger(driver.CarIdx) || driver.CarIdx < 0) {
-        continue;
-      }
-      const eligible =
-        !driver.IsSpectator && !driver.CarIsPaceCar && !driver.CarIsAI;
-      if (driver.CarIdx === playerCarIdx) {
-        playerClass = eligible ? driver.CarClassID : undefined;
-      }
-      if (eligible && Number.isFinite(driver.IRating) && driver.IRating > 0) {
-        this.fieldRatings.set(driver.CarIdx, {
-          CarClassID: driver.CarClassID,
-          IRating: driver.IRating,
-        });
+    for (const list of [driverInfo.Drivers, driverInfo.LeagueHiddenDrivers]) {
+      for (const driver of list ?? []) {
+        if (!driver || !Number.isInteger(driver.CarIdx) || driver.CarIdx < 0) {
+          continue;
+        }
+        const eligible =
+          !driver.IsSpectator && !driver.CarIsPaceCar && !driver.CarIsAI;
+        const classId = driver.SimCarClassID ?? driver.CarClassID;
+        if (driver.CarIdx === playerCarIdx) {
+          playerClass = eligible ? classId : undefined;
+        }
+        if (eligible && Number.isFinite(driver.IRating) && driver.IRating > 0) {
+          this.fieldRatings.set(driver.CarIdx, {
+            CarClassID: classId,
+            IRating: driver.IRating,
+          });
+        }
       }
     }
 

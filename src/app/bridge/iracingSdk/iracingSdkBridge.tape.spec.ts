@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChannelBus } from '../channelBus';
-import type { Session } from '@irdashies/types';
+import { EMPTY_LEAGUE_SETTINGS, type Session } from '@irdashies/types';
 
 const mocks = vi.hoisted(() => ({
   connected: true,
@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   onSession: vi.fn(),
   dispose: vi.fn(),
   getTapeReplayStatus: vi.fn(() => ({ paused: true })),
+  getSessionData: vi.fn((): Session | null => null),
 }));
 const session = { WeekendInfo: {} } as Session;
 const telemetry = {
@@ -32,7 +33,7 @@ vi.mock('../../irsdk', () => ({
     ready = mocks.ready;
     waitForData = mocks.waitForData;
     getTelemetry = () => telemetry;
-    getSessionData = () => session;
+    getSessionData = mocks.getSessionData;
     getTapeReplayStatus = mocks.getTapeReplayStatus;
     stopSDK = mocks.stopSDK;
   },
@@ -82,6 +83,7 @@ vi.mock('../../logger', () => ({
 }));
 
 import { publishIRacingSDKEvents } from './iracingSdkBridge';
+import { setLeagueSettings } from '../../league/leagueRuntime';
 
 async function startBridge(bus = new ChannelBus()) {
   const bridge = await publishIRacingSDKEvents(
@@ -121,8 +123,10 @@ describe('iRacing polling and paused tape demand', () => {
     mocks.loadRadarPoleSideOverrides.mockReset().mockResolvedValue(undefined);
     mocks.stopSDK.mockReset();
     mocks.getTapeReplayStatus.mockReturnValue({ paused: true });
+    mocks.getSessionData.mockReset().mockReturnValue(session);
   });
   afterEach(() => {
+    setLeagueSettings(EMPTY_LEAGUE_SETTINGS);
     vi.restoreAllMocks();
     vi.clearAllTimers();
     vi.useRealTimers();
@@ -275,6 +279,87 @@ describe('iRacing polling and paused tape demand', () => {
     const framesAtStop = mocks.onFrame.mock.calls.length;
     await vi.advanceTimersByTimeAsync(100);
     expect(mocks.onFrame).toHaveBeenCalledTimes(framesAtStop);
+  });
+
+  it('applies a league change while the tape is paused', async () => {
+    const { bridge } = await startBridge();
+    mocks.waitForData.mockReturnValue(false);
+    const sessions = mocks.onSession.mock.calls.length;
+    const frames = mocks.onFrame.mock.calls.length;
+    setLeagueSettings({
+      enabled: true,
+      activeLeagueId: 'l',
+      leagues: [
+        {
+          id: 'l',
+          name: 'L',
+          classes: [],
+          rules: [],
+          ignoreRules: [],
+          fallback: 'sim',
+        },
+      ],
+    });
+    await vi.advanceTimersByTimeAsync(80);
+    expect(mocks.onSession).toHaveBeenCalledTimes(sessions + 1);
+    expect(mocks.onFrame).toHaveBeenCalledTimes(frames + 1);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(mocks.onSession).toHaveBeenCalledTimes(sessions + 1);
+    bridge.stop();
+  });
+
+  it('retries a paused league read that returned no session', async () => {
+    const { bridge } = await startBridge();
+    mocks.waitForData.mockReturnValue(false);
+    const sessions = mocks.onSession.mock.calls.length;
+    mocks.getSessionData.mockReturnValueOnce(null);
+    setLeagueSettings({
+      enabled: true,
+      activeLeagueId: 'l',
+      leagues: [
+        {
+          id: 'l',
+          name: 'L',
+          classes: [],
+          rules: [],
+          ignoreRules: [],
+          fallback: 'sim',
+        },
+      ],
+    });
+    await vi.advanceTimersByTimeAsync(600);
+    expect(mocks.getSessionData.mock.calls.length).toBeGreaterThan(1);
+    expect(mocks.onSession).toHaveBeenCalledTimes(sessions + 1);
+    bridge.stop();
+  });
+
+  it('retries a league read that returned no session while frames arrive', async () => {
+    const { bridge } = await startBridge();
+    mocks.getTapeReplayStatus.mockReturnValue({ paused: false });
+    await vi.advanceTimersByTimeAsync(600);
+    const sessions = mocks.onSession.mock.calls.length;
+    const reads = mocks.getSessionData.mock.calls.length;
+    mocks.getSessionData.mockReturnValueOnce(null);
+    setLeagueSettings({
+      enabled: true,
+      activeLeagueId: 'l',
+      leagues: [
+        {
+          id: 'l',
+          name: 'L',
+          classes: [],
+          rules: [],
+          ignoreRules: [],
+          fallback: 'sim',
+        },
+      ],
+    });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(mocks.getSessionData.mock.calls.length).toBeGreaterThanOrEqual(
+      reads + 2
+    );
+    expect(mocks.onSession.mock.calls.length).toBeGreaterThan(sessions);
+    bridge.stop();
   });
 
   it('discards pending demand during active playback without replaying it when playback pauses', async () => {

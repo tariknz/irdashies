@@ -5,7 +5,8 @@ import type { SessionLifecycle } from '../../../sessionLifecycle';
 import type { ChannelBus } from '../../channelBus';
 import { createDefaultProcessorHost } from '../../../processors/processorRegistry';
 import logger from '../../../logger';
-import { TELEMETRY_INSPECTOR_RATE_HZ } from '@irdashies/types';
+import { TELEMETRY_INSPECTOR_RATE_HZ, type Session } from '@irdashies/types';
+import { createLeagueAdapter } from '../../../league/leagueRuntime';
 
 export async function publishIRacingSDKEvents(
   overlayManager: OverlayManager,
@@ -30,12 +31,25 @@ export async function publishIRacingSDKEvents(
       })
     : undefined;
 
-  bridge.onSessionData((session) => {
+  const league = createLeagueAdapter();
+  const sessionCallbacks = new Set<(value: Session) => void>();
+  let rawSession: Session | null = null;
+  const publishSession = () => {
+    if (!rawSession) return;
+    const session = league.session(rawSession);
     processorHost?.onSession(session);
     overlayManager.publishMessage('sessionData', session);
+    sessionCallbacks.forEach((callback) => callback(session));
+  };
+  const unsubscribeLeague = league.onChange(publishSession);
+
+  bridge.onSessionData((session) => {
+    rawSession = session;
+    publishSession();
   });
 
   bridge.onTelemetry((telemetry) => {
+    league.frame(telemetry);
     perfMetrics.markStart('processTelemetry');
     processorHost?.onFrame(telemetry);
     const tickTime = performance.now();
@@ -66,7 +80,17 @@ export async function publishIRacingSDKEvents(
   const originalStop = bridge.stop;
   return {
     ...bridge,
+    onSessionData: (callback: (value: Session) => void) => {
+      sessionCallbacks.add(callback);
+      if (rawSession) callback(league.session(rawSession));
+      return () => {
+        sessionCallbacks.delete(callback);
+      };
+    },
     stop: () => {
+      unsubscribeLeague();
+      sessionCallbacks.clear();
+      rawSession = null;
       overlayManager.clearLatestSessionData?.();
       processorHost?.dispose();
       perfMetrics.stopReporting();

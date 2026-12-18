@@ -8,6 +8,19 @@ const frame = (values: Record<string, number | boolean>): Telemetry =>
   ) as unknown as Telemetry;
 
 describe('FuelProjectionProcessor', () => {
+  it('keeps the car name when league mode hides the player', () => {
+    const processor = new FuelProjectionProcessor();
+    processor.init({
+      DriverInfo: {
+        DriverCarIdx: 0,
+        Drivers: [{ CarIdx: 1, CarPath: 'other' }],
+        LeagueHiddenDrivers: [{ CarIdx: 0, CarPath: 'bmwm4gt3' }],
+      },
+    } as unknown as Session);
+    processor.onFrame(frame({ FuelLevel: 40, SessionNum: 0, SessionTime: 1 }));
+    expect(processor.snapshot().carName).toBe('bmwm4gt3');
+  });
+
   it('projects live usage and records a completed green lap', () => {
     const lapCompleted = vi.fn();
     const processor = new FuelProjectionProcessor({
@@ -381,6 +394,93 @@ describe('FuelProjectionProcessor', () => {
       CarIdxLapDistPct: { value: [0.1, 0.8] },
       CarIdxPosition: { value: [1, 10] },
       CarIdxClassPosition: { value: [1, 1] },
+      CarIdxLastLapTime: { value: [60, 90] },
+      CarIdxBestLapTime: { value: [55, 80] },
+    } as unknown as Telemetry);
+
+    expect(processor.snapshot()).toMatchObject({
+      calculatedTotalRaceLaps: 19,
+      estimatedLapsRemaining: 11.2,
+      hasValidRaceEstimate: true,
+    });
+  });
+
+  it('follows the real race leader when league mode hides it', () => {
+    const processor = new FuelProjectionProcessor();
+    processor.init({
+      DriverInfo: {
+        DriverCarIdx: 1,
+        Drivers: [{ CarIdx: 1, CarClassID: 1, CarClassEstLapTime: 100 }],
+        LeagueHiddenDrivers: [
+          { CarIdx: 0, CarClassID: 1, CarClassEstLapTime: 100 },
+        ],
+      },
+      SessionInfo: {
+        Sessions: [
+          { SessionNum: 0, SessionType: 'Race', SessionLaps: 'unlimited' },
+        ],
+      },
+    } as unknown as Session);
+
+    processor.onFrame({
+      SessionNum: { value: [0] },
+      SessionState: { value: [4] },
+      SessionTimeRemain: { value: [900] },
+      CamCarIdx: { value: [1] },
+      CarIdxLap: { value: [10, 8] },
+      CarIdxLapDistPct: { value: [0.1, 0.8] },
+      CarIdxPosition: { value: [0, 1] },
+      CarIdxClassPosition: { value: [0, 1] },
+      LeagueSimCarIdxPosition: { value: [1, 10] },
+      LeagueSimCarIdxClassPosition: { value: [1, 2] },
+      CarIdxBestLapTime: { value: [100, 100] },
+    } as unknown as Telemetry);
+
+    expect(processor.snapshot()).toMatchObject({
+      calculatedTotalRaceLaps: 18,
+      estimatedLapsRemaining: 10.2,
+      hasValidRaceEstimate: true,
+    });
+  });
+
+  it('keeps class pace per sim class when a league class mixes them', () => {
+    const processor = new FuelProjectionProcessor();
+    processor.init({
+      DriverInfo: {
+        DriverCarIdx: 1,
+        Drivers: [
+          {
+            CarIdx: 0,
+            CarClassID: 900000,
+            SimCarClassID: 1,
+            CarClassEstLapTime: 55,
+          },
+          {
+            CarIdx: 1,
+            CarClassID: 900000,
+            SimCarClassID: 2,
+            CarClassEstLapTime: 80,
+          },
+        ],
+      },
+      SessionInfo: {
+        Sessions: [
+          { SessionNum: 0, SessionType: 'Race', SessionLaps: 'unlimited' },
+        ],
+      },
+    } as unknown as Session);
+
+    processor.onFrame({
+      SessionNum: { value: [0] },
+      SessionState: { value: [4] },
+      SessionTimeRemain: { value: [900] },
+      CamCarIdx: { value: [1] },
+      CarIdxLap: { value: [10, 8] },
+      CarIdxLapDistPct: { value: [0.1, 0.8] },
+      CarIdxPosition: { value: [1, 10] },
+      CarIdxClassPosition: { value: [1, 2] },
+      LeagueSimCarIdxPosition: { value: [1, 10] },
+      LeagueSimCarIdxClassPosition: { value: [1, 1] },
       CarIdxLastLapTime: { value: [60, 90] },
       CarIdxBestLapTime: { value: [55, 80] },
     } as unknown as Telemetry);

@@ -54,6 +54,65 @@ describe('SessionTimingProcessor', () => {
     });
   });
 
+  it('follows the real race leader when league mode hides it', () => {
+    const run = (positions: Record<string, unknown>) => {
+      const processor = new SessionTimingProcessor(() => [60, 61]);
+      processor.init({
+        ...session,
+        SessionInfo: {
+          Sessions: [
+            { SessionNum: 0, SessionType: 'Race', SessionLaps: 'unlimited' },
+          ],
+        },
+      } as unknown as Session);
+      const snapshots = [];
+      for (const [time, laps, state] of [
+        [10, [3, 2], SessionState.Warmup],
+        [11, [3, 2], SessionState.Racing],
+        [40, [4, 2], SessionState.Racing],
+      ] as const) {
+        processor.onFrame(
+          frame({
+            SessionTime: time,
+            SessionState: state,
+            SessionTimeRemain: 300,
+            CarIdxLap: laps,
+            ...positions,
+          })
+        );
+        snapshots.push({ ...processor.snapshot() });
+      }
+      return snapshots;
+    };
+    const real = run({ CarIdxPosition: [1, 2] });
+    const league = run({
+      CarIdxPosition: [0, 1],
+      LeagueSimCarIdxPosition: [1, 2],
+    });
+    const visibleOnly = run({ CarIdxPosition: [0, 1] });
+    expect(league).toEqual(real);
+    expect(visibleOnly).not.toEqual(real);
+  });
+
+  it('takes a hidden leader’s class estimate before it has lap times', () => {
+    const run = (hidden: boolean) => {
+      const leader = { CarIdx: 0, CarClassEstLapTime: 60 };
+      const processor = new SessionTimingProcessor(() => []);
+      processor.init({
+        ...session,
+        DriverInfo: {
+          DriverCarIdx: 1,
+          Drivers: hidden ? [{ CarIdx: 1 }] : [leader, { CarIdx: 1 }],
+          LeagueHiddenDrivers: hidden ? [leader] : [],
+        },
+      } as unknown as Session);
+      processor.onFrame(frame({ CarIdxBestLapTime: [-1, 120] }));
+      return processor.snapshot();
+    };
+    expect(run(true)).toEqual(run(false));
+    expect(run(true).totalRaceTime).toBe(600);
+  });
+
   it('captures the green transition and freezes the lap at checkered', () => {
     const processor = new SessionTimingProcessor();
     processor.init(session);

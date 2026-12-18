@@ -17,6 +17,7 @@ import type { SessionLifecycle } from '../../sessionLifecycle';
 import type { ChannelBus } from '../channelBridge';
 import { createDefaultProcessorHost } from '../../processors/processorRegistry';
 import { getActiveRacePlan } from '../../services/racePlanSource';
+import { createLeagueAdapter } from '../../league/leagueRuntime';
 
 // Keys consumed by the renderer. Anything outside this set is dropped before
 // the telemetry object crosses the IPC boundary — reducing structured-clone
@@ -255,6 +256,19 @@ export async function publishIRacingSDKEvents(
 
     if (offReplayDemand) disposers.push(offReplayDemand);
 
+    const league = createLeagueAdapter();
+    // Until a session carrying the change is published.
+    let leagueChanged = false;
+    // Until the session has been read once for it: a failed read leaves the
+    // change to the regular session poll rather than re-reading every frame.
+    let leagueReadPending = false;
+    disposers.push(
+      league.onChange(() => {
+        leagueChanged = true;
+        leagueReadPending = true;
+      })
+    );
+
     const telemetryCallbacks = new Set<(value: Telemetry) => void>();
     const sessionCallbacks = new Set<(value: Session) => void>();
     const runningStateCallbacks = new Set<(value: boolean) => void>();
@@ -380,6 +394,25 @@ export async function publishIRacingSDKEvents(
         let nextFastPollAt: number | undefined;
         let canRetryFastPoll = false;
 
+        /** Publishes a session, with league mode applied, to every consumer. */
+        const publishSession = (
+          session: Session,
+          sessionNum: number | undefined
+        ) => {
+          perfMetrics.markStart('sessionPublish');
+          lastSessionVersion = sdk.currDataVersion;
+          leagueChanged = false;
+          const leagueSession = league.session(session);
+          latestSession = leagueSession;
+          lifecycle?._onSession(session);
+          processorHost?.onSession(leagueSession, sessionNum);
+          overlayManager.publishMessage('sessionData', leagueSession);
+          sessionCallbacks.forEach((callback) =>
+            notify(callback, leagueSession)
+          );
+          perfMetrics.markEnd('sessionPublish');
+        };
+
         // A Windows timer can wake almost a full frame late. Keep the next
         // deadline on the original timeline, but drop whole missed periods
         // instead of replaying a backlog of polls after a stall.
@@ -433,6 +466,22 @@ export async function publishIRacingSDKEvents(
               // telemetry buffer. Keep the current session and channel snapshots
               // until either playback resumes or the SDK actually disconnects.
               if (targetHz > 0) {
+                // League mode changed while no frame arrives, as on a paused
+                // tape: publish the session now, and let the refresh below run
+                // the current frame through it.
+                if (leagueReadPending && latestSession) {
+                  perfMetrics.markStart('sdkSessionRead');
+                  const session = sdk.getSessionData();
+                  perfMetrics.markEnd('sdkSessionRead');
+                  if (session) {
+                    leagueReadPending = false;
+                    publishSession(
+                      session,
+                      sdk.getTelemetry()?.SessionNum?.value?.[0]
+                    );
+                    replayRefreshPending = true;
+                  }
+                }
                 // A seek remounts widgets after the disconnect. Their processors
                 // may activate after the single destination frame was consumed.
                 // Seed that new demand once, even when the tape stays paused.
@@ -440,7 +489,9 @@ export async function publishIRacingSDKEvents(
                   replayRefreshPending = false;
                   if (latestSession && sdk.getTapeReplayStatus()?.paused) {
                     perfMetrics.markStart('tapeReplayRefresh');
-                    processorHost?.onFrame(sdk.getTelemetry());
+                    const refreshFrame = sdk.getTelemetry();
+                    league.frame(refreshFrame);
+                    processorHost?.onFrame(refreshFrame);
                     perfMetrics.markEnd('tapeReplayRefresh');
                   }
                 }
@@ -469,30 +520,32 @@ export async function publishIRacingSDKEvents(
             perfMetrics.markEnd('sdkTelemetryRead');
             const tickTime = performance.now();
             let session: Session | null = null;
-            if (tickTime - lastSessionPollTime >= SESSION_POLL_INTERVAL) {
+            const readForLeague = leagueReadPending;
+            leagueReadPending = false;
+            if (
+              readForLeague ||
+              tickTime - lastSessionPollTime >= SESSION_POLL_INTERVAL
+            ) {
               lastSessionPollTime = tickTime;
               perfMetrics.markStart('sdkSessionRead');
               session = sdk.getSessionData();
               perfMetrics.markEnd('sdkSessionRead');
+              if (readForLeague && !session) leagueReadPending = true;
             }
 
             // Initialise processors before the frame: a paused seek may only
             // publish this one frame until the user resumes playback.
-            if (session && sdk.currDataVersion !== lastSessionVersion) {
-              perfMetrics.markStart('sessionPublish');
-              lastSessionVersion = sdk.currDataVersion;
-              latestSession = session;
-              lifecycle?._onSession(session);
-              processorHost?.onSession(
-                session,
-                telemetry?.SessionNum?.value?.[0]
-              );
-              overlayManager.publishMessage('sessionData', session);
-              sessionCallbacks.forEach((callback) => notify(callback, session));
-              perfMetrics.markEnd('sessionPublish');
+            if (
+              session &&
+              (leagueChanged || sdk.currDataVersion !== lastSessionVersion)
+            ) {
+              publishSession(session, telemetry?.SessionNum?.value?.[0]);
             }
 
             if (telemetry) {
+              perfMetrics.markStart('leagueFrame');
+              league.frame(telemetry);
+              perfMetrics.markEnd('leagueFrame');
               perfMetrics.markStart('lifecycleTelemetry');
               lifecycle?._onTelemetry(telemetry);
               perfMetrics.markEnd('lifecycleTelemetry');
@@ -561,6 +614,7 @@ export async function publishIRacingSDKEvents(
           // so the references don't sit in main-process memory indefinitely.
           // They get repopulated on the next successful waitForData tick.
           latestSession = null;
+          league.reset();
           overlayManager.clearLatestSessionData?.();
           lifecycle?._onDisconnect();
         }

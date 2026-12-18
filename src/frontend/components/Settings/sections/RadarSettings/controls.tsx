@@ -108,10 +108,12 @@ export const ClassSizeRows = ({
   const classes = useMemo(() => {
     const byName = new Map<string, SessionClass>();
     for (const driver of drivers ?? []) {
-      if (driver.CarIsPaceCar === 1 || !driver.CarClassShortName) continue;
-      if (!byName.has(driver.CarClassShortName)) {
-        byName.set(driver.CarClassShortName, {
-          name: driver.CarClassShortName,
+      // The radar sizes cars by the sim's class, not a league class.
+      const name = driver.SimCarClassShortName ?? driver.CarClassShortName;
+      if (driver.CarIsPaceCar === 1 || !name) continue;
+      if (!byName.has(name)) {
+        byName.set(name, {
+          name,
           color: driver.CarClassColor,
           carName: driver.CarScreenName,
         });

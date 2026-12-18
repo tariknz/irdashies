@@ -42,6 +42,9 @@ vi.mock('@irdashies/context', () => ({
     loaded: simulator.loaded,
   }),
   useRunningState: () => ({ running: true }),
+  connectLeagueBridge: () => () => undefined,
+  useLeagueStore: <T,>(select: (state: { settings: null }) => T) =>
+    select({ settings: null }),
   useSimWidgetSupport: () => support.config ?? DEFAULT_SIM_WIDGET_SUPPORT,
   useSimWidgetSupportStatus: () => ({
     config: support.config ?? DEFAULT_SIM_WIDGET_SUPPORT,

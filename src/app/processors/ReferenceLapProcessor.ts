@@ -8,6 +8,10 @@ import type {
 } from '@irdashies/types';
 import type { TelemetryProcessor } from './TelemetryProcessor';
 
+/** League mode can rename a car's class; laps stay with the sim's class. */
+const simClassId = (driver: Driver) =>
+  driver.SimCarClassID ?? driver.CarClassID;
+
 const TARGET_SPACING_METERS = 10;
 const VALID_PACE_RATIO = 0.85;
 /** Conversion from the m/s of the raw `Speed` channel to the km/h we store. */
@@ -289,7 +293,7 @@ export class ReferenceLapProcessor implements TelemetryProcessor<ReferenceLapsSn
     // Speed, SectorDelta's ghost). The class is still required for
     // *persistence*, which is keyed by it.
     if (!lap.isCleanLap || lap.pointPos.includes(-1) || lapTime <= 0) return;
-    const classId = driver.CarClassID;
+    const classId = simClassId(driver);
     const persisted = classId > 0 ? this.persistedLaps.get(classId) : undefined;
     const persistedTime = persisted
       ? persisted.finishTime - persisted.startTime
@@ -327,10 +331,13 @@ export class ReferenceLapProcessor implements TelemetryProcessor<ReferenceLapsSn
   }
 
   private loadPersistedForDrivers(paceCarIdx: number): boolean {
-    const paceClassId = this.drivers[paceCarIdx]?.CarClassID ?? -1;
+    const paceCar = this.drivers.find(
+      (driver) => driver?.CarIdx === paceCarIdx
+    );
+    const paceClassId = paceCar ? simClassId(paceCar) : -1;
     let changed = false;
     for (const driver of this.drivers) {
-      const classId = driver?.CarClassID;
+      const classId = driver ? simClassId(driver) : undefined;
       if (
         !classId ||
         classId <= 0 ||
