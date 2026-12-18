@@ -20,14 +20,19 @@ export const useSimRatingField = (): SimRatingField | undefined => {
         snapshot.carIdxSimClassPosition ?? NO_POSITIONS,
       { equality: samePositions }
     ) ?? NO_POSITIONS;
-  return useMemo(
-    () =>
-      classPositions.length > 0
-        ? {
-            drivers: [...(drivers ?? []), ...(hiddenDrivers ?? [])],
-            classPositions,
-          }
-        : undefined,
-    [drivers, hiddenDrivers, classPositions]
-  );
+  return useMemo(() => {
+    const leagueReclasses =
+      (hiddenDrivers?.length ?? 0) > 0 ||
+      (drivers ?? []).some(
+        (driver) =>
+          driver.SimCarClassID !== undefined &&
+          driver.SimCarClassID !== driver.CarClassID
+      );
+    return leagueReclasses || classPositions.length > 0
+      ? {
+          drivers: [...(drivers ?? []), ...(hiddenDrivers ?? [])],
+          classPositions,
+        }
+      : undefined;
+  }, [drivers, hiddenDrivers, classPositions]);
 };

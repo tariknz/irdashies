@@ -266,6 +266,41 @@ describe('applyLeagueToSession', () => {
     expect(classOf(null, null).some(Boolean)).toBe(false);
   });
 
+  it('tests only the car fields the sim reports', () => {
+    const shortPattern = league({
+      rules: [
+        {
+          id: 'n',
+          conditions: [{ type: 'carName', pattern: '^.{0,3}$' }],
+          classId: 'pro',
+        },
+        {
+          id: 'c',
+          conditions: [{ type: 'carClass', value: '^.{0,3}$' }],
+          classId: 'am',
+        },
+      ],
+    });
+    const { session: out } = apply(
+      [
+        driver(0, { CarModel: undefined, CarClassShortName: 'Porsche Cup' }),
+        driver(1, {
+          CarModel: undefined,
+          CarClassShortName: null as unknown as string,
+        }),
+        driver(2, { CarModel: 'Z4', CarClassShortName: 'Porsche Cup' }),
+        driver(3, { CarModel: undefined, CarClassShortName: 'GT3' }),
+      ],
+      shortPattern
+    );
+    expect(out.DriverInfo.Drivers.map((d) => d.CarClassShortName)).toEqual([
+      'Porsche Cup',
+      null,
+      'Pro',
+      'Am',
+    ]);
+  });
+
   it('never matches an empty or invalid car pattern', () => {
     const result = apply(
       [driver(0)],

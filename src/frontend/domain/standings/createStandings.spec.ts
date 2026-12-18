@@ -1728,11 +1728,16 @@ describe('augmentStandingsWithIRating with a league in force', () => {
       ],
       0
     );
-    const [[, standings]] = augmentStandingsWithIRating(grouped, {
-      drivers: [],
+    const [[, standings]] = augmentStandingsWithIRating(grouped);
+    expect(standings.find((s) => s.carIdx === 0)?.iratingChange).toBe(expected);
+    const [[, withheld]] = augmentStandingsWithIRating(grouped, {
+      drivers: [driver(0, 2000, 1), driver(1, 1500, 1)],
       classPositions: [],
     });
-    expect(standings.find((s) => s.carIdx === 0)?.iratingChange).toBe(expected);
+    expect(withheld.map((s) => s.iratingChange)).toEqual([
+      undefined,
+      undefined,
+    ]);
   });
 
   it('withholds a class whose sim positions are missing or have gaps', () => {

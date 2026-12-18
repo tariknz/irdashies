@@ -63,6 +63,9 @@ const compare = (actual: unknown, op: 'lt' | 'gt', limit: number) =>
   Number.isFinite(actual) &&
   (op === 'lt' ? actual < limit : actual > limit);
 
+const reported = (pattern: RegExp, value: string | null | undefined) =>
+  typeof value === 'string' && value !== '' && pattern.test(value);
+
 const compileCondition = (condition: LeagueCondition): DriverTest => {
   switch (condition.type) {
     case 'driver': {
@@ -100,13 +103,13 @@ const compileCondition = (condition: LeagueCondition): DriverTest => {
       const pattern = compileLeagueCarPattern(condition.pattern);
       if (!pattern) return NEVER;
       return (d) =>
-        pattern.test(d.CarScreenName ?? '') ||
-        pattern.test(d.CarScreenNameShort ?? '') ||
-        pattern.test(d.CarModel ?? '');
+        reported(pattern, d.CarScreenName) ||
+        reported(pattern, d.CarScreenNameShort) ||
+        reported(pattern, d.CarModel);
     }
     case 'carClass': {
       const pattern = compileLeagueCarPattern(condition.value);
-      return pattern ? (d) => pattern.test(d.CarClassShortName ?? '') : NEVER;
+      return pattern ? (d) => reported(pattern, d.CarClassShortName) : NEVER;
     }
     case 'carNumberRange': {
       if (condition.min === null && condition.max === null) return NEVER;
