@@ -1108,6 +1108,146 @@ describe('LeagueSettings', () => {
     expect(bridge.saveSettings).not.toHaveBeenCalled();
   });
 
+  it('closes import and collect dialogs that no longer fit the profile or league', async () => {
+    useSessionStore.setState({
+      session: {
+        DriverInfo: {
+          Drivers: [{ CarIdx: 0, UserName: 'Ann Racer', CarIsPaceCar: 0 }],
+        },
+      } as unknown as Session,
+    });
+    const leagues = [league(), league({ id: 'monday', name: 'Monday Sprint' })];
+    const bridge = createBridge({
+      enabled: true,
+      activeLeagueId: 'sunday',
+      leagues,
+      profileId: 'a',
+    });
+    const { container } = render(<LeagueSettings bridge={bridge} />);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Collect drivers' })
+    );
+    expect(
+      screen.getByRole('dialog', { name: 'Collect drivers' })
+    ).toBeInTheDocument();
+    await act(async () => {
+      useLeagueStore.getState().setSettings({
+        enabled: true,
+        activeLeagueId: 'monday',
+        leagues,
+        profileId: 'a',
+      });
+    });
+    expect(
+      screen.queryByRole('dialog', { name: 'Collect drivers' })
+    ).not.toBeInTheDocument();
+
+    const json = container.querySelector<HTMLInputElement>(
+      'input[accept^=".json"]'
+    );
+    if (!json) throw new Error('No league input');
+    fireEvent.change(json, {
+      target: {
+        files: [
+          new File(
+            [JSON.stringify(league({ id: 'x', name: 'Sunday Cup' }))],
+            's.json'
+          ),
+        ],
+      },
+    });
+    expect(
+      await screen.findByRole('dialog', { name: 'League already exists' })
+    ).toBeInTheDocument();
+    await act(async () => {
+      useLeagueStore.getState().setSettings({
+        enabled: true,
+        activeLeagueId: 'monday',
+        leagues,
+        profileId: 'b',
+      });
+    });
+    expect(
+      screen.queryByRole('dialog', { name: 'League already exists' })
+    ).not.toBeInTheDocument();
+    expect(bridge.saveSettings).not.toHaveBeenCalled();
+  });
+
+  it('holds the duplicate-import prompt while another confirmation is open', async () => {
+    const bridge = createBridge({
+      enabled: true,
+      activeLeagueId: 'sunday',
+      leagues: [league()],
+    });
+    const { container } = render(<LeagueSettings bridge={bridge} />);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Delete league' })
+    );
+    const json = container.querySelector<HTMLInputElement>(
+      'input[accept^=".json"]'
+    );
+    if (!json) throw new Error('No league input');
+    fireEvent.change(json, {
+      target: {
+        files: [
+          new File(
+            [JSON.stringify(league({ id: 'x', name: 'Sunday Cup' }))],
+            's.json'
+          ),
+        ],
+      },
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(
+      screen.queryByRole('dialog', { name: 'League already exists' })
+    ).not.toBeInTheDocument();
+
+    const deleteDialog = screen.getByRole('dialog', { name: 'Delete league' });
+    fireEvent.click(
+      within(deleteDialog).getByRole('button', { name: 'Cancel' })
+    );
+    expect(
+      await screen.findByRole('dialog', { name: 'League already exists' })
+    ).toBeInTheDocument();
+  });
+
+  it('says when a failed save belonged to another profile', async () => {
+    const bridge = createBridge({
+      enabled: true,
+      activeLeagueId: 'sunday',
+      leagues: [league()],
+      profileId: 'a',
+    });
+    let reject: (error: Error) => void = () => undefined;
+    bridge.saveSettings.mockImplementationOnce(
+      () =>
+        new Promise((_, fail) => {
+          reject = fail;
+        })
+    );
+    render(<LeagueSettings bridge={bridge} />);
+    const name = await screen.findByRole('textbox', { name: 'League name' });
+    vi.useFakeTimers();
+    fireEvent.change(name, { target: { value: 'Sunday Cup Pro' } });
+    await act(async () => {
+      useLeagueStore.getState().setSettings({
+        enabled: false,
+        activeLeagueId: 'sunday',
+        leagues: [league()],
+        profileId: 'b',
+      });
+    });
+    vi.useRealTimers();
+    await act(async () => {
+      reject(new Error('disk full'));
+    });
+    expect(
+      await screen.findByText(/made in another profile could not be saved/)
+    ).toBeInTheDocument();
+  });
+
   it('turns league mode off when the league in force is deleted', async () => {
     const bridge = createBridge({
       enabled: true,

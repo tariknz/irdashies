@@ -61,7 +61,9 @@ export const LeagueSettings = ({
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const lastSave = useRef(0);
   const [status, setStatus] = useState('');
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [failedSave, setFailedSave] = useState<{ profileId?: string } | null>(
+    null
+  );
   const mounted = useRef(true);
   const settings = draft ?? stored;
   const latestSettings = useRef(settings);
@@ -81,11 +83,12 @@ export const LeagueSettings = ({
         if (pending.current || save !== lastSave.current) return;
         useLeagueStore.getState().setSettings(saved);
         setDraft(null);
-        setSaveFailed(false);
+        setFailedSave(null);
       })
       .catch((err) => {
         logger.error('[League] Failed to save settings', err);
-        if (!pending.current && save === lastSave.current) setSaveFailed(true);
+        if (!pending.current && save === lastSave.current)
+          setFailedSave({ profileId: next.profileId });
       });
   }, [bridge]);
 
@@ -137,8 +140,23 @@ export const LeagueSettings = ({
   const [pendingImport, setPendingImport] = useState<{
     league: League;
     existingId: string;
+    profileId?: string;
   } | null>(null);
-  const [collected, setCollected] = useState<CollectedDrivers | null>(null);
+  const [collected, setCollected] = useState<{
+    preview: CollectedDrivers;
+    profileId?: string;
+    leagueId: string;
+  } | null>(null);
+  useEffect(() => {
+    if (pendingImport && pendingImport.profileId !== shownProfileId)
+      setPendingImport(null);
+    if (
+      collected &&
+      (collected.profileId !== shownProfileId ||
+        collected.leagueId !== shownLeagueId)
+    )
+      setCollected(null);
+  }, [pendingImport, collected, shownProfileId, shownLeagueId]);
   const importRef = useRef<HTMLInputElement>(null);
   const csvRef = useRef<HTMLInputElement>(null);
   const drivers = useSessionDrivers();
@@ -245,7 +263,11 @@ export const LeagueSettings = ({
         (entry) => leagueLabel(entry).toLowerCase() === name
       );
       if (existing) {
-        setPendingImport({ league: parsed, existingId: existing.id });
+        setPendingImport({
+          league: parsed,
+          existingId: existing.id,
+          profileId: base.profileId,
+        });
         return;
       }
       loadAsNew(parsed, base);
@@ -337,10 +359,11 @@ export const LeagueSettings = ({
       </div>
 
       <div className="min-h-0 flex-1 space-y-6 overflow-y-auto pt-5 pr-1 pb-4 [scrollbar-gutter:stable]">
-        {saveFailed && (
+        {failedSave && (
           <p role="alert" className="px-1 text-sm text-amber-300">
-            Your last change could not be saved. It is still shown here; change
-            anything to try again.
+            {failedSave.profileId === settings.profileId && draft
+              ? 'Your last change could not be saved. It is still shown here; change anything to try again.'
+              : 'A league change made in another profile could not be saved; make it again in that profile.'}
           </p>
         )}
         {status && (
@@ -604,7 +627,11 @@ export const LeagueSettings = ({
                 <button
                   type="button"
                   onClick={() =>
-                    setCollected(collectSessionDrivers(sessionDrivers, league))
+                    setCollected({
+                      preview: collectSessionDrivers(sessionDrivers, league),
+                      profileId: settings.profileId,
+                      leagueId: league.id,
+                    })
                   }
                   title="Adds every driver in the current session as a rule matched by their iRacing name, without a class. You confirm first; drivers already in the list are skipped."
                   className="settings-button"
@@ -696,7 +723,7 @@ export const LeagueSettings = ({
         onCancel={() => setConfirmDelete(null)}
       />
       <ConfirmDialog
-        isOpen={pendingImport !== null}
+        isOpen={pendingImport !== null && !confirmDelete && !collected}
         variant="warning"
         title="League already exists"
         message={
@@ -707,12 +734,13 @@ export const LeagueSettings = ({
         confirmText="Replace"
         secondaryText="Load as new"
         onConfirm={() => {
-          if (pendingImport)
+          if (pendingImport?.profileId === settings.profileId && pendingImport)
             replaceLeague(pendingImport.league, pendingImport.existingId);
           setPendingImport(null);
         }}
         onSecondary={() => {
-          if (pendingImport) loadAsNew(pendingImport.league);
+          if (pendingImport?.profileId === settings.profileId && pendingImport)
+            loadAsNew(pendingImport.league);
           setPendingImport(null);
         }}
         onCancel={() => setPendingImport(null)}
@@ -724,24 +752,32 @@ export const LeagueSettings = ({
         message={
           collected === null
             ? ''
-            : collected.names.length === 0
-              ? `No new drivers in the current session${collected.alreadyListed ? `: all ${collected.alreadyListed} are already in the list` : ''}.`
-              : `${collected.names.length} ${collected.names.length === 1 ? 'driver' : 'drivers'} collected from the current session` +
-                (collected.alreadyListed
-                  ? ` (${collected.alreadyListed} already in the list)`
+            : collected.preview.names.length === 0
+              ? `No new drivers in the current session${collected.preview.alreadyListed ? `: all ${collected.preview.alreadyListed} are already in the list` : ''}.`
+              : `${collected.preview.names.length} ${collected.preview.names.length === 1 ? 'driver' : 'drivers'} collected from the current session` +
+                (collected.preview.alreadyListed
+                  ? ` (${collected.preview.alreadyListed} already in the list)`
                   : '') +
                 '. They are added by name, without a class.'
         }
         confirmText={
-          collected && collected.names.length > 0
-            ? `Add ${collected.names.length}`
+          collected && collected.preview.names.length > 0
+            ? `Add ${collected.preview.names.length}`
             : 'OK'
         }
         onConfirm={() => {
-          const names = collected?.names ?? [];
+          const target = collected;
           setCollected(null);
-          if (names.length > 0)
-            updateLeague((current) => addDriverRules(current, names));
+          if (
+            !target ||
+            target.preview.names.length === 0 ||
+            target.profileId !== settings.profileId ||
+            target.leagueId !== settings.activeLeagueId
+          )
+            return;
+          updateLeague((current) =>
+            addDriverRules(current, target.preview.names)
+          );
         }}
         onCancel={() => setCollected(null)}
       />
