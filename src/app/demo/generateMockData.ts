@@ -487,6 +487,7 @@ export function generateMockData(
   };
   let cornerTelemetry: Record<string, TelemetryBag> = {};
   let cornerTick = 0;
+  let cameraCells: Record<string, TelemetryBag> = {};
 
   const telemetryFeed = createMockFeed(1000 / MOCK_TICKS_PER_SEC, () => {
     let t = Array.isArray(telemetry)
@@ -802,6 +803,7 @@ export function generateMockData(
         ...weatherCells,
         ...undamagedCells,
         ...cornerTelemetry,
+        ...cameraCells,
       } as unknown as Telemetry;
       prevTelemetry = t;
       metrics?.markStart('mockScenario');
@@ -847,8 +849,20 @@ export function generateMockData(
       sessionFeed.stop();
       runningFeed.stop();
     },
-    // eslint-disable-next-line @typescript-eslint/no-empty-function
-    changeCameraNumber: () => {},
+    changeCameraNumber: (carNumber, group) => {
+      const carIdx = demoSession.DriverInfo.Drivers.find(
+        (driver) => driver.CarNumber === carNumber
+      )?.CarIdx;
+      cameraCells = {
+        ...cameraCells,
+        ...(group > 0 && {
+          CamGroupNumber: numCell(prevTelemetry, 'CamGroupNumber', group),
+        }),
+        ...(carIdx !== undefined && {
+          CamCarIdx: numCell(prevTelemetry, 'CamCarIdx', carIdx),
+        }),
+      };
+    },
     // eslint-disable-next-line @typescript-eslint/no-empty-function
     changeReplayPosition: () => {},
     // eslint-disable-next-line @typescript-eslint/no-empty-function

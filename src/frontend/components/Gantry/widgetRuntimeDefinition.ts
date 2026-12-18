@@ -16,6 +16,7 @@ export default {
     'track-state.snapshot',
     'radio.snapshot',
     'replay.context',
+    'camera.state',
   ],
   // 5 Hz - the supported sortable rate for standings.
   ratePreset: 'gapTiming',
@@ -32,5 +33,7 @@ export default {
     'pit-stops.snapshot': 2,
     // Publishes only when a replay loads or its provenance resolves.
     'replay.context': 1,
+    // Publishes only when the sim changes camera; 5 Hz keeps clicks responsive.
+    'camera.state': 5,
   },
 } satisfies WidgetRuntimeDefinition;
