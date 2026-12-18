@@ -89,7 +89,12 @@ export class SessionTimingProcessor implements TelemetryProcessor<SessionTimingS
         ? rawElapsed
         : null;
     const laps = numberArray(frame, 'CarIdxLap');
-    const positions = numberArray(frame, 'CarIdxPosition');
+    const positions = numberArray(
+      frame,
+      frame.LeagueSimCarIdxPosition
+        ? 'LeagueSimCarIdxPosition'
+        : 'CarIdxPosition'
+    );
     const lapDistPcts = numberArray(frame, 'CarIdxLapDistPct');
     const currentLap = finiteAt(laps, focusCarIdx);
     let leaderCarIdx = -1;

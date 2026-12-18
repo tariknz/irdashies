@@ -166,12 +166,14 @@ export class RelativeGapProcessor implements TelemetryProcessor<RelativeGapsSnap
       const aheadIdx = targetAhead ? opponentIdx : focusCarIdx;
       const behindIdx = targetAhead ? focusCarIdx : opponentIdx;
       const behindDriver = this.driverAt(behindIdx);
+      const behindClassId =
+        behindDriver?.SimCarClassID ?? behindDriver?.CarClassID ?? -1;
       const behindLap = laps[behindIdx];
       const usePersistence = typeof behindLap !== 'number' || behindLap <= 3;
       const referenceLap = usePersistence
-        ? this.persistedLaps.get(behindDriver?.CarClassID ?? -1)
+        ? this.persistedLaps.get(behindClassId)
         : (this.bestLaps.get(behindIdx) ??
-          this.persistedLaps.get(behindDriver?.CarClassID ?? -1));
+          this.persistedLaps.get(behindClassId));
       const anyoneOnPitRoad = Boolean(pitRoad[aheadIdx] || pitRoad[behindIdx]);
       this.deltas[opponentIdx] =
         anyoneOnPitRoad || !referenceLap || referenceLap.finishTime < 0

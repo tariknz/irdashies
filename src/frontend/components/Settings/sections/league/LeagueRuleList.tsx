@@ -432,69 +432,74 @@ const RuleRowView = <T extends RuleRowValue>({
     />
   );
   return (
-    <li className="flex flex-col gap-1 px-2 py-1">
-      <div className="flex items-start gap-2">
-        <PositionInput
-          label={name}
-          position={index + 1}
-          total={total}
-          onMove={(position) => onMove(rule.id, position)}
-        />
-        <div className="flex min-w-0 flex-1">
-          {conditions[0] && conditionRow(conditions[0], 0)}
-        </div>
-        {classes && (
-          <>
-            <LeagueClassSelect
-              label={`Class for ${name}`}
-              compact
-              value={rule.classId}
-              classes={classes}
-              onChange={(classId) => onUpdate(rule.id, { classId })}
-            />
-            <input
-              aria-label={`Nickname for ${name}`}
-              placeholder="Nickname"
-              value={rule.nickname ?? ''}
-              onChange={(event) =>
-                onUpdate(rule.id, {
-                  nickname: event.target.value || undefined,
-                })
-              }
-              className="settings-field min-h-7! w-36 shrink-0 py-0.5!"
-            />
-          </>
-        )}
-        <ReorderControls
-          compact
-          label={name}
-          position={index + 1}
-          total={total}
-          onMoveUp={
-            !searching && index > 0 ? () => onMove(rule.id, index) : undefined
-          }
-          onMoveDown={
-            !searching && index < total - 1
-              ? () => onMove(rule.id, index + 2)
-              : undefined
-          }
-        />
-        <button
-          type="button"
-          aria-label={`Delete ${name}`}
-          title="Delete"
-          onClick={() => onDelete(rule.id)}
-          className="grid size-7 shrink-0 place-items-center rounded-md text-slate-400 hover:bg-slate-700/50 hover:text-red-300"
-        >
-          <TrashIcon size={16} aria-hidden="true" />
-        </button>
+    <li
+      className="grid items-start gap-x-2 gap-y-1 px-2 py-1"
+      style={{
+        gridTemplateColumns: classes
+          ? 'auto minmax(0, 1fr) auto auto auto auto'
+          : 'auto minmax(0, 1fr) auto auto',
+      }}
+    >
+      <PositionInput
+        label={name}
+        position={index + 1}
+        total={total}
+        onMove={(position) => onMove(rule.id, position)}
+      />
+      <div className="col-start-2 flex min-w-0">
+        {conditions[0] && conditionRow(conditions[0], 0)}
       </div>
+      {classes && (
+        <>
+          <LeagueClassSelect
+            label={`Class for ${name}`}
+            compact
+            value={rule.classId}
+            classes={classes}
+            onChange={(classId) => onUpdate(rule.id, { classId })}
+          />
+          <input
+            aria-label={`Nickname for ${name}`}
+            placeholder="Nickname"
+            value={rule.nickname ?? ''}
+            onChange={(event) =>
+              onUpdate(rule.id, {
+                nickname: event.target.value || undefined,
+              })
+            }
+            className="settings-field min-h-7! w-36 shrink-0 py-0.5!"
+          />
+        </>
+      )}
+      <ReorderControls
+        compact
+        label={name}
+        position={index + 1}
+        total={total}
+        onMoveUp={
+          !searching && index > 0 ? () => onMove(rule.id, index) : undefined
+        }
+        onMoveDown={
+          !searching && index < total - 1
+            ? () => onMove(rule.id, index + 2)
+            : undefined
+        }
+      />
+      <button
+        type="button"
+        aria-label={`Delete ${name}`}
+        title="Delete"
+        onClick={() => onDelete(rule.id)}
+        className="grid size-7 shrink-0 place-items-center rounded-md text-slate-400 hover:bg-slate-700/50 hover:text-red-300"
+      >
+        <TrashIcon size={16} aria-hidden="true" />
+      </button>
       {conditions.slice(1).map((condition, offset) => (
-        <div key={offset + 1} className="flex pl-16">
+        <div key={offset + 1} className="col-start-2 flex min-w-0">
           {conditionRow(condition, offset + 1)}
         </div>
       ))}
-      <div className="pl-16">
+      <div className="col-start-2">
         <button
           type="button"
           onClick={() =>

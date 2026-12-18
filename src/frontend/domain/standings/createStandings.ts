@@ -564,9 +564,54 @@ export const groupStandingsBySpeed = (
 /**
  * This method will augment the standings with iRating changes
  */
-export const augmentStandingsWithIRating = (
-  groupedStandings: [string, Standings[]][]
+export interface SimRatingField {
+  drivers: readonly Driver[];
+  classPositions: readonly number[];
+}
+
+const augmentStandingsWithSimRating = (
+  groupedStandings: [string, Standings[]][],
+  { drivers, classPositions }: SimRatingField
 ): [string, Standings[]][] => {
+  const bySimClass = new Map<number, RaceResult<number>[]>();
+  for (const driver of drivers) {
+    if (driver.CarIsPaceCar || driver.IsSpectator) continue;
+    const finishRank = classPositions[driver.CarIdx] ?? 0;
+    if (!(finishRank > 0)) continue;
+    const simClassId = driver.SimCarClassID ?? driver.CarClassID;
+    let results = bySimClass.get(simClassId);
+    if (!results) {
+      results = [];
+      bySimClass.set(simClassId, results);
+    }
+    results.push({
+      driver: driver.CarIdx,
+      finishRank,
+      startIRating: driver.IRating,
+      started: true,
+    });
+  }
+  const changes = new Map<number, number>();
+  for (const results of bySimClass.values()) {
+    for (const result of calculateIRatingGain(results)) {
+      changes.set(result.raceResult.driver, result.iratingChange);
+    }
+  }
+  return groupedStandings.map(([classId, classStandings]) => [
+    classId,
+    classStandings.map((driverStanding) => ({
+      ...driverStanding,
+      iratingChange: changes.get(driverStanding.carIdx),
+    })),
+  ]);
+};
+
+export const augmentStandingsWithIRating = (
+  groupedStandings: [string, Standings[]][],
+  simRatingField?: SimRatingField
+): [string, Standings[]][] => {
+  if (simRatingField && simRatingField.classPositions.length > 0)
+    return augmentStandingsWithSimRating(groupedStandings, simRatingField);
   return groupedStandings.map(([classId, classStandings]) => {
     const raceResultsInput: RaceResult<number>[] = classStandings
       .filter((s) => !!s.classPosition) // Only include drivers with a class position, should not happen in races

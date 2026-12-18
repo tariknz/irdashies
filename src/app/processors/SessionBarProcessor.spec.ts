@@ -151,6 +151,24 @@ describe('SessionBarProcessor strength of field', () => {
     expect(processor.snapshot().playerStrengthOfField).toBe(1446);
   });
 
+  it('rates the player’s sim class, hidden league cars included', () => {
+    const processor = new SessionBarProcessor();
+    processor.init({
+      WeekendInfo: { SubSessionID: 1 },
+      DriverInfo: {
+        DriverCarIdx: 0,
+        Drivers: [
+          { ...player, CarClassID: 900000, SimCarClassID: 1 },
+          { CarIdx: 3, CarClassID: 900000, SimCarClassID: 2, IRating: 5000 },
+        ],
+        LeagueHiddenDrivers: [teammate],
+      },
+    } as unknown as Session);
+    processor.onFrame(frame(1));
+
+    expect(processor.snapshot().playerStrengthOfField).toBe(1446);
+  });
+
   it('retains a retiring car and replaces the rating for a swapped driver', () => {
     const processor = new SessionBarProcessor();
     processor.init(session([player, teammate, opponent]));

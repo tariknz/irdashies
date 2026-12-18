@@ -264,20 +264,23 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
 
     const playerCarIdx = driverInfo.DriverCarIdx;
     let playerClass = this.fieldRatings.get(playerCarIdx)?.CarClassID;
-    for (const driver of driverInfo.Drivers ?? []) {
-      if (!driver || !Number.isInteger(driver.CarIdx) || driver.CarIdx < 0) {
-        continue;
-      }
-      const eligible =
-        !driver.IsSpectator && !driver.CarIsPaceCar && !driver.CarIsAI;
-      if (driver.CarIdx === playerCarIdx) {
-        playerClass = eligible ? driver.CarClassID : undefined;
-      }
-      if (eligible && Number.isFinite(driver.IRating) && driver.IRating > 0) {
-        this.fieldRatings.set(driver.CarIdx, {
-          CarClassID: driver.CarClassID,
-          IRating: driver.IRating,
-        });
+    for (const list of [driverInfo.Drivers, driverInfo.LeagueHiddenDrivers]) {
+      for (const driver of list ?? []) {
+        if (!driver || !Number.isInteger(driver.CarIdx) || driver.CarIdx < 0) {
+          continue;
+        }
+        const eligible =
+          !driver.IsSpectator && !driver.CarIsPaceCar && !driver.CarIsAI;
+        const classId = driver.SimCarClassID ?? driver.CarClassID;
+        if (driver.CarIdx === playerCarIdx) {
+          playerClass = eligible ? classId : undefined;
+        }
+        if (eligible && Number.isFinite(driver.IRating) && driver.IRating > 0) {
+          this.fieldRatings.set(driver.CarIdx, {
+            CarClassID: classId,
+            IRating: driver.IRating,
+          });
+        }
       }
     }
 

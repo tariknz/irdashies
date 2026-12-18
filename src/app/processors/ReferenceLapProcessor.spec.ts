@@ -57,7 +57,7 @@ describe('ReferenceLapProcessor', () => {
     expect(save).toHaveBeenCalledOnce();
   });
 
-  it('saves and loads a league class car under its sim class', () => {
+  it('saves, loads and publishes a league class car under its sim class', () => {
     const save = vi.fn();
     const load = vi.fn(() => null);
     const processor = new ReferenceLapProcessor({ load, save });
@@ -70,61 +70,34 @@ describe('ReferenceLapProcessor', () => {
 
     expect(load).toHaveBeenCalledWith(7, 9, 12);
     expect(save).toHaveBeenCalledWith(7, 9, 12, expect.anything());
-    expect(processor.snapshot().persistedLaps[0][0]).toBe(900001);
+    expect(processor.snapshot().persistedLaps[0][0]).toBe(12);
   });
 
-  it('keeps a faster sim class record another league class saved', () => {
-    const save = vi.fn();
-    const fasterLap = { startTime: 0, finishTime: 55 } as never;
-    // Nothing on disk at the start; another league class of the same sim
-    // class has saved a faster lap by the time this one finishes.
-    const load = vi.fn().mockReturnValueOnce(null).mockReturnValue(fasterLap);
-    const processor = new ReferenceLapProcessor({ load, save });
-    const leagueSession = session();
-    leagueSession.DriverInfo.Drivers = [
-      { CarIdx: 0, CarClassID: 900001, SimCarClassID: 12 } as never,
-    ];
-    processor.init(leagueSession);
-    runCleanLap(processor, frame);
-
-    expect(processor.snapshot().persistedLaps[0][0]).toBe(900001);
-    expect(save).not.toHaveBeenCalled();
-  });
-
-  it('reloads a league class whose cars change mid-session', () => {
-    const first = { startTime: 0, finishTime: 50 } as never;
-    const second = { startTime: 0, finishTime: 70 } as never;
-    const load = vi.fn((_series: number, _track: number, classId: number) =>
-      classId === 12 ? first : second
-    );
+  it('shares one sim class lap between league classes and ignores league remaps', () => {
+    const stored = { startTime: 0, finishTime: 50 } as never;
+    const load = vi.fn(() => stored);
     const processor = new ReferenceLapProcessor({ load, save: vi.fn() });
     const leagueSession = session();
     leagueSession.DriverInfo.Drivers = [
-      {
-        CarIdx: 0,
-        CarClassID: 900000,
-        SimCarClassID: 12,
-        CarClassShortName: 'Pro',
-      } as never,
+      { CarIdx: 0, CarClassID: 900000, SimCarClassID: 12 } as never,
+      { CarIdx: 1, CarClassID: 900001, SimCarClassID: 12 } as never,
     ];
     processor.init(leagueSession);
-    expect(processor.snapshot().persistedLaps).toEqual([[900000, first]]);
+    expect(load).toHaveBeenCalledOnce();
+    expect(processor.snapshot().persistedLaps).toEqual([[12, stored]]);
 
     const remapped = session();
     remapped.DriverInfo.Drivers = [
-      {
-        CarIdx: 0,
-        CarClassID: 900000,
-        SimCarClassID: 13,
-        CarClassShortName: 'Am',
-      } as never,
+      { CarIdx: 0, CarClassID: 900001, SimCarClassID: 12 } as never,
+      { CarIdx: 1, CarClassID: 900000, SimCarClassID: 12 } as never,
     ];
+    const version = processor.snapshot().version;
     processor.init(remapped);
-    expect(load).toHaveBeenLastCalledWith(7, 9, 13);
-    expect(processor.snapshot().persistedLaps).toEqual([[900000, second]]);
+    expect(load).toHaveBeenCalledOnce();
+    expect(processor.snapshot().version).toBe(version);
   });
 
-  it('keeps a slower sim class lap in a league class mixing sim classes', () => {
+  it('keeps each sim class lap apart in a league class mixing sim classes', () => {
     const save = vi.fn();
     const fasterCarLap = { startTime: 0, finishTime: 40 } as never;
     const load = vi.fn((_series: number, _track: number, classId: number) =>
@@ -141,7 +114,8 @@ describe('ReferenceLapProcessor', () => {
 
     const snapshot = processor.snapshot();
     expect(snapshot.bestLaps.map(([carIdx]) => carIdx)).toEqual([0]);
-    expect(snapshot.persistedLaps).toEqual([[900000, fasterCarLap]]);
+    expect(new Map(snapshot.persistedLaps).get(12)).toBe(fasterCarLap);
+    expect(new Map(snapshot.persistedLaps).get(13)?.finishTime).toBe(60);
     expect(save).toHaveBeenCalledWith(7, 9, 13, expect.anything());
   });
 

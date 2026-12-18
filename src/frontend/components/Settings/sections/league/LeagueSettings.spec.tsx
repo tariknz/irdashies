@@ -698,12 +698,12 @@ describe('LeagueSettings', () => {
     const classButton = screen.getByRole('button', {
       name: 'Class for rule 1',
     });
-    expect(firstMatch.closest('li > div')).toBe(
-      classButton.closest('li > div')
-    );
-    expect(secondMatch.closest('li > div')).not.toBe(
-      classButton.closest('li > div')
-    );
+    const firstCell = firstMatch.closest('li > div');
+    const secondCell = secondMatch.closest('li > div');
+    expect(firstCell).toHaveClass('col-start-2');
+    expect(secondCell).toHaveClass('col-start-2');
+    expect(secondCell).not.toBe(firstCell);
+    expect(classButton.closest('li')).toBe(firstCell?.closest('li'));
 
     fireEvent.click(screen.getByRole('button', { name: 'Add rule' }));
     expect(await screen.findByText('4 rules')).toBeInTheDocument();

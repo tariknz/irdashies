@@ -6,6 +6,7 @@ import {
 } from '../../shared/fuel/raceDistance';
 import { SessionState } from '../../types/irSdk/enums';
 import type {
+  Driver,
   FuelLapData,
   FuelProjectionSnapshot,
   Session,
@@ -310,7 +311,12 @@ export class FuelProjectionProcessor implements TelemetryProcessor<FuelProjectio
     const cameraCarIdx = value(frame, 'CamCarIdx', -1);
     const playerCarIdx = cameraCarIdx >= 0 ? cameraCarIdx : driverCarIdx;
     const carLaps = values(frame, 'CarIdxLap');
-    const positions = values(frame, 'CarIdxPosition');
+    const positions = values(
+      frame,
+      frame.LeagueSimCarIdxPosition
+        ? 'LeagueSimCarIdxPosition'
+        : 'CarIdxPosition'
+    );
     const lapDistances = values(frame, 'CarIdxLapDistPct');
     const playerLap = carLaps[playerCarIdx] ?? value(frame, 'Lap');
     let leaderCarIdx = -1;
@@ -321,13 +327,8 @@ export class FuelProjectionProcessor implements TelemetryProcessor<FuelProjectio
       }
     }
     const paceCarIdx = leaderCarIdx >= 0 ? leaderCarIdx : playerCarIdx;
-    const drivers = this.session?.DriverInfo?.Drivers;
-    const leaderClassEstimate = drivers?.find(
-      (driver) => driver.CarIdx === paceCarIdx
-    )?.CarClassEstLapTime;
-    const playerClassEstimate = drivers?.find(
-      (driver) => driver.CarIdx === playerCarIdx
-    )?.CarClassEstLapTime;
+    const leaderClassEstimate = this.driver(paceCarIdx)?.CarClassEstLapTime;
+    const playerClassEstimate = this.driver(playerCarIdx)?.CarClassEstLapTime;
     const bestLapTimes = values(frame, 'CarIdxBestLapTime');
     const leaderLapTime =
       this.classPace(paceCarIdx) ??
@@ -404,8 +405,12 @@ export class FuelProjectionProcessor implements TelemetryProcessor<FuelProjectio
     if (lapTimes.length === 0 || !isGreenFlag(value(frame, 'SessionFlags'))) {
       return;
     }
-    const classPositions = values(frame, 'CarIdxClassPosition');
-    const drivers = this.session?.DriverInfo?.Drivers;
+    const classPositions = values(
+      frame,
+      frame.LeagueSimCarIdxClassPosition
+        ? 'LeagueSimCarIdxClassPosition'
+        : 'CarIdxClassPosition'
+    );
     lapTimes.forEach((lapTime, carIdx) => {
       const previous = this.lastLapTimesByCarIdx[carIdx];
       this.lastLapTimesByCarIdx[carIdx] = lapTime;
@@ -416,9 +421,7 @@ export class FuelProjectionProcessor implements TelemetryProcessor<FuelProjectio
       ) {
         return;
       }
-      const classId = drivers?.find(
-        (driver) => driver.CarIdx === carIdx
-      )?.CarClassID;
+      const classId = this.simClassId(carIdx);
       if (classId === undefined) return;
       const history = [
         ...(this.classLapTimes.get(classId) ?? []),
@@ -428,10 +431,21 @@ export class FuelProjectionProcessor implements TelemetryProcessor<FuelProjectio
     });
   }
 
+  private driver(carIdx: number): Driver | undefined {
+    const info = this.session?.DriverInfo;
+    return (
+      info?.Drivers?.find((driver) => driver.CarIdx === carIdx) ??
+      info?.LeagueHiddenDrivers?.find((driver) => driver.CarIdx === carIdx)
+    );
+  }
+
+  private simClassId(carIdx: number): number | undefined {
+    const driver = this.driver(carIdx);
+    return driver ? (driver.SimCarClassID ?? driver.CarClassID) : undefined;
+  }
+
   private classPace(carIdx: number): number | undefined {
-    const classId = this.session?.DriverInfo?.Drivers?.find(
-      (driver) => driver.CarIdx === carIdx
-    )?.CarClassID;
+    const classId = this.simClassId(carIdx);
     if (classId === undefined) return undefined;
     const history = this.classLapTimes.get(classId) ?? [];
     if (history.length === 0) return undefined;

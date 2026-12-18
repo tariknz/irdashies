@@ -54,6 +54,46 @@ describe('SessionTimingProcessor', () => {
     });
   });
 
+  it('follows the real race leader when league mode hides it', () => {
+    const run = (positions: Record<string, unknown>) => {
+      const processor = new SessionTimingProcessor(() => [60, 61]);
+      processor.init({
+        ...session,
+        SessionInfo: {
+          Sessions: [
+            { SessionNum: 0, SessionType: 'Race', SessionLaps: 'unlimited' },
+          ],
+        },
+      } as unknown as Session);
+      const snapshots = [];
+      for (const [time, laps, state] of [
+        [10, [3, 2], SessionState.Warmup],
+        [11, [3, 2], SessionState.Racing],
+        [40, [4, 2], SessionState.Racing],
+      ] as const) {
+        processor.onFrame(
+          frame({
+            SessionTime: time,
+            SessionState: state,
+            SessionTimeRemain: 300,
+            CarIdxLap: laps,
+            ...positions,
+          })
+        );
+        snapshots.push({ ...processor.snapshot() });
+      }
+      return snapshots;
+    };
+    const real = run({ CarIdxPosition: [1, 2] });
+    const league = run({
+      CarIdxPosition: [0, 1],
+      LeagueSimCarIdxPosition: [1, 2],
+    });
+    const visibleOnly = run({ CarIdxPosition: [0, 1] });
+    expect(league).toEqual(real);
+    expect(visibleOnly).not.toEqual(real);
+  });
+
   it('captures the green transition and freezes the lap at checkered', () => {
     const processor = new SessionTimingProcessor();
     processor.init(session);

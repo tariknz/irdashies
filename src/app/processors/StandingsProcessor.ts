@@ -75,6 +75,8 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
   private readonly checkeredLapSnapshot: (number | undefined)[] = [];
   private checkeredSnapshotActive = false;
   private p1CarIdx: number | null = null;
+  private readonly simPositions: number[] = [];
+  private readonly simClassPositions: number[] = [];
   private p1LapAtCheckered: number | null = null;
   private sortLaps: unknown[] = [];
   private sortSessionState = 0;
@@ -215,10 +217,21 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
     this.latest.sessionTime = sessionTime;
     this.latest.sessionState = sessionState;
     this.latest.sessionNum = sessionNum;
+    copyNumberArray(
+      frame,
+      'LeagueSimCarIdxClassPosition',
+      this.simClassPositions
+    );
+    if (this.simClassPositions.length > 0)
+      this.latest.carIdxSimClassPosition = this.simClassPositions;
+    else if (this.latest.carIdxSimClassPosition)
+      delete this.latest.carIdxSimClassPosition;
+    copyNumberArray(frame, 'LeagueSimCarIdxPosition', this.simPositions);
     this.raceFinish.update(
       this.latest,
       frame.CarIdxLapCompleted?.value,
-      this.session
+      this.session,
+      this.simPositions.length > 0 ? this.simPositions : undefined
     );
     if (this.raceFinish.timings.length > 0)
       this.latest.finalRaceTiming = this.raceFinish.timings;
@@ -302,6 +315,9 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
     this.latest.carIdxF2Time.length = 0;
     this.latest.carIdxPosition.length = 0;
     this.latest.carIdxClassPosition.length = 0;
+    this.simPositions.length = 0;
+    this.simClassPositions.length = 0;
+    delete this.latest.carIdxSimClassPosition;
     this.latest.carIdxBestLapTime.length = 0;
     this.latest.carIdxLastLapTime.length = 0;
     this.latest.carIdxEstTime.length = 0;
@@ -396,11 +412,15 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
       this.resultsSessionKey = resultsKey;
       this.resultClassPosition.length = 0;
       this.resultLapsComplete.length = 0;
-      this.p1CarIdx = null;
+      this.p1CarIdx = session.LeagueSimLeaderCarIdx ?? null;
       for (const result of session.ResultsPositions ?? []) {
         this.resultClassPosition[result.CarIdx] = result.ClassPosition;
         this.resultLapsComplete[result.CarIdx] = result.LapsComplete;
-        if (result.Position === 1) this.p1CarIdx = result.CarIdx;
+        if (
+          result.Position === 1 &&
+          session.LeagueSimLeaderCarIdx === undefined
+        )
+          this.p1CarIdx = result.CarIdx;
       }
     }
 

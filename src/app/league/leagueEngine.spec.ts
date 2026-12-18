@@ -307,6 +307,36 @@ describe('applyLeagueToSession', () => {
     expect(plan?.hiddenCount).toBe(1);
   });
 
+  it('names the real race leader when the league hides it', () => {
+    const hideLeader = league({
+      neverHideOwnCar: false,
+      ignoreRules: [
+        { id: 'i', conditions: [{ type: 'driver', value: 'Driver 0' }] },
+      ],
+    });
+    const { session: out } = apply([driver(0), driver(1)], hideLeader);
+    const entry = out.SessionInfo.Sessions[0];
+    expect(entry.ResultsPositions?.[0]).toMatchObject({
+      CarIdx: 1,
+      Position: 1,
+    });
+    expect(entry.LeagueSimLeaderCarIdx).toBe(0);
+
+    const { session: shown } = apply(
+      [driver(0), driver(1)],
+      league({
+        rules: [
+          {
+            id: 'a',
+            conditions: [{ type: 'driver', value: 'Driver 1' }],
+            classId: 'pro',
+          },
+        ],
+      })
+    );
+    expect(shown.SessionInfo.Sessions[0].LeagueSimLeaderCarIdx).toBeUndefined();
+  });
+
   it('renumbers zero-based qualifying results from zero', () => {
     const drivers = [driver(0), driver(1), driver(2), driver(3)];
     const raw = session(drivers);
@@ -641,6 +671,23 @@ describe('LeagueFrameRewriter', () => {
     expect(third.CarIdxPosition).not.toBe(first.CarIdxPosition);
     expect(third.CarIdxClass).toBe(first.CarIdxClass);
     expect(third.CarIdxPosition.value).toEqual([2, 0, 1, 3]);
+  });
+
+  it("keeps the sim's own positions next to the renumbered ones", () => {
+    const rewriter = new LeagueFrameRewriter();
+    rewriter.setPlan(plan());
+    const value = frame([77, 77, 77, 77], [2, 1, 3, 4]);
+    const simPositions = value.CarIdxPosition;
+    const simClassPositions = value.CarIdxClassPosition;
+    rewriter.apply(value);
+    expect(value.LeagueSimCarIdxPosition).toBe(simPositions);
+    expect(value.LeagueSimCarIdxClassPosition).toBe(simClassPositions);
+    expect(value.CarIdxPosition).not.toBe(simPositions);
+
+    const rewritten = value.CarIdxPosition;
+    rewriter.apply(value);
+    expect(value.LeagueSimCarIdxPosition).toBe(simPositions);
+    expect(value.CarIdxPosition).toBe(rewritten);
   });
 
   it('leaves the source arrays untouched', () => {

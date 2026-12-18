@@ -197,6 +197,15 @@ interface Ranked {
 
 const UNKNOWN_CLASS = Number.NaN;
 
+const simLeader = (
+  results: readonly Ranked[] | null | undefined,
+  renumber: boolean
+): { LeagueSimLeaderCarIdx?: number } => {
+  if (!renumber || !Array.isArray(results)) return {};
+  const leader = results.find((result) => result.Position === 1);
+  return leader ? { LeagueSimLeaderCarIdx: leader.CarIdx } : {};
+};
+
 const rerank = <T extends Ranked>(
   results: T[] | null | undefined,
   hidden: ReadonlySet<number>,
@@ -334,6 +343,7 @@ export const applyLeagueToSession = (
         ...sessionInfo,
         Sessions: sessionInfo.Sessions.map((entry) => ({
           ...entry,
+          ...simLeader(entry.ResultsPositions, renumber),
           ResultsPositions:
             rerank(entry.ResultsPositions, hidden, classOf, renumber) ?? null,
           ResultsFastestLap: Array.isArray(entry.ResultsFastestLap)
@@ -417,8 +427,10 @@ export class LeagueFrameRewriter {
   apply(frame: Telemetry) {
     const plan = this.plan;
     if (!plan) return;
+    const positionCell = frame.CarIdxPosition;
+    if (positionCell === this.positionCell) return;
     const classes = frame.CarIdxClass?.value;
-    const positions = frame.CarIdxPosition?.value;
+    const positions = positionCell?.value;
     if (!Array.isArray(classes) || !Array.isArray(positions)) return;
     if (
       !this.valid ||
@@ -430,6 +442,8 @@ export class LeagueFrameRewriter {
       this.compute(plan);
       this.valid = true;
     }
+    frame.LeagueSimCarIdxPosition = positionCell;
+    frame.LeagueSimCarIdxClassPosition = frame.CarIdxClassPosition;
     frame.CarIdxClass = this.classCell;
     frame.CarIdxPosition = this.positionCell;
     frame.CarIdxClassPosition = this.classPositionCell;
