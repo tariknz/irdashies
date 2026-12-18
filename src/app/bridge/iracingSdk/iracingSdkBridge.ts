@@ -530,6 +530,7 @@ export async function publishIRacingSDKEvents(
               perfMetrics.markStart('sdkSessionRead');
               session = sdk.getSessionData();
               perfMetrics.markEnd('sdkSessionRead');
+              if (readForLeague && !session) leagueReadPending = true;
             }
 
             // Initialise processors before the frame: a paused seek may only

@@ -64,6 +64,15 @@ describe('parseLeagueCsv', () => {
     ]);
   });
 
+  it('reads a first driver line of class Class without color or speed', () => {
+    expect(parseLeagueCsv('#7;Class').rows).toEqual([
+      { key: '#7', className: 'Class' },
+    ]);
+    expect(parseLeagueCsv('iRacing ID;Class\n#7;Pro').rows).toEqual([
+      { key: '#7', className: 'Pro' },
+    ]);
+  });
+
   it('reads a first driver line of a class named Class', () => {
     expect(parseLeagueCsv('#7;Class;#ff0000;101;Ace').rows).toEqual([
       {

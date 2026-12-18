@@ -286,15 +286,27 @@ export const normalizeLeagueName = (name: string | number | null | undefined) =>
 
 export const LEAGUE_PATTERN_MAX_LENGTH = 200;
 export const LEAGUE_PATTERN_MAX_REPEATS = 3;
+export const LEAGUE_PATTERN_MAX_UNBOUNDED = 2;
 
 export type LeaguePatternProblem = 'invalid' | 'risky';
 
-interface PatternGroup {
-  repeats: boolean;
-  alternates: boolean;
-}
+const quantifierLength = (pattern: string, index: number): number => {
+  const char = pattern[index];
+  if (char === '*' || char === '+' || char === '?') return 1;
+  if (char !== '{') return 0;
+  return /^\{\d+(,\d*)?\}/.exec(pattern.slice(index))?.[0].length ?? 0;
+};
 
-const isRepeatAt = (pattern: string, index: number) => {
+const isUnbounded = (pattern: string, index: number) => {
+  const char = pattern[index];
+  return (
+    char === '*' ||
+    char === '+' ||
+    (char === '{' && /^\{\d+,\}/.test(pattern.slice(index)))
+  );
+};
+
+const repeatsMoreThanOnce = (pattern: string, index: number) => {
   const char = pattern[index];
   if (char === '*' || char === '+') return true;
   if (char !== '{') return false;
@@ -306,12 +318,18 @@ const isRepeatAt = (pattern: string, index: number) => {
 
 const hasRiskyRepetition = (pattern: string) => {
   if (/\\[1-9]|\\k</.test(pattern)) return true;
-  const groups: PatternGroup[] = [{ repeats: false, alternates: false }];
+  const alternating: boolean[] = [];
+  let choices = 0;
+  let unbounded = 0;
   let inClass = false;
-  let repeats = 0;
+  const skipQuantifier = (index: number) => {
+    const length = quantifierLength(pattern, index);
+    if (!length) return index - 1;
+    const end = index + length - 1;
+    return pattern[end + 1] === '?' ? end + 1 : end;
+  };
   for (let index = 0; index < pattern.length; index += 1) {
     const char = pattern[index];
-    const group = groups[groups.length - 1];
     if (char === '\\') {
       index += 1;
     } else if (inClass) {
@@ -319,24 +337,37 @@ const hasRiskyRepetition = (pattern: string) => {
     } else if (char === '[') {
       inClass = true;
     } else if (char === '(') {
-      groups.push({ repeats: false, alternates: false });
-    } else if (char === ')' && groups.length > 1) {
-      const closed = groups.pop() as PatternGroup;
-      const parent = groups[groups.length - 1];
-      if (isRepeatAt(pattern, index + 1)) {
-        if (closed.repeats || closed.alternates) return true;
-        parent.repeats = true;
-      } else if (closed.repeats) {
-        parent.repeats = true;
+      alternating.push(false);
+      if (pattern[index + 1] === '?') {
+        index += 1;
+        if (':=!<'.includes(pattern[index + 1] ?? '')) index += 1;
+        if ('=!'.includes(pattern[index + 1] ?? '') && pattern[index] === '<')
+          index += 1;
+      }
+    } else if (char === ')') {
+      if (alternating.pop()) choices += 1;
+      if (repeatsMoreThanOnce(pattern, index + 1)) return true;
+      if (quantifierLength(pattern, index + 1)) {
+        choices += 1;
+        index = skipQuantifier(index + 1);
       }
     } else if (char === '|') {
-      group.alternates = true;
-    } else if (isRepeatAt(pattern, index)) {
-      repeats += 1;
-      group.repeats = true;
+      if (alternating.length === 0) {
+        choices = 0;
+        unbounded = 0;
+      } else alternating[alternating.length - 1] = true;
+    } else if (quantifierLength(pattern, index)) {
+      choices += 1;
+      if (isUnbounded(pattern, index)) unbounded += 1;
+      index = skipQuantifier(index);
     }
+    if (
+      choices > LEAGUE_PATTERN_MAX_REPEATS ||
+      unbounded > LEAGUE_PATTERN_MAX_UNBOUNDED
+    )
+      return true;
   }
-  return repeats > LEAGUE_PATTERN_MAX_REPEATS;
+  return false;
 };
 
 export const leagueCarPatternProblem = (

@@ -195,7 +195,7 @@ const ConditionRow = ({
   const patternError = invalidPattern && (
     <span id={patternErrorId} className="text-xs text-amber-300">
       {patternProblem === 'risky'
-        ? 'Too complex to run safely (more than 3 repeats, a repeated group that repeats or has | inside, a back reference, or over 200 characters): this rule matches no car.'
+        ? 'Too complex to run safely: this rule matches no car. Per alternative, use at most 3 of * + ? {} and grouped |, at most 2 of them * or +; no repeated group, no back reference, at most 200 characters.'
         : 'Not a valid regular expression: this rule matches no car.'}
     </span>
   );

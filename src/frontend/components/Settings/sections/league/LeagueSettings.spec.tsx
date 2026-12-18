@@ -594,6 +594,67 @@ describe('LeagueSettings', () => {
       await screen.findByText(/Your last change could not be saved/)
     ).toBeInTheDocument();
     expect(name).toHaveValue('Sunday Cup Pro');
+
+    fireEvent.change(name, { target: { value: 'Sunday Cup Pro 2' } });
+    await waitFor(() =>
+      expect(
+        screen.queryByText(/Your last change could not be saved/)
+      ).not.toBeInTheDocument()
+    );
+    expect(lastSaved(bridge).leagues[0].name).toBe('Sunday Cup Pro 2');
+  });
+
+  it('drops imports that finish after the page has closed', async () => {
+    const finishers: (() => Promise<void>)[] = [];
+    class SlowReader {
+      result: string | null = null;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      readAsText(file: File) {
+        finishers.push(async () => {
+          this.result = await file.text();
+          this.onload?.();
+        });
+      }
+    }
+    vi.stubGlobal('FileReader', SlowReader);
+    try {
+      const bridge = createBridge({
+        enabled: true,
+        activeLeagueId: 'sunday',
+        leagues: [league()],
+      });
+      const { container, unmount } = render(<LeagueSettings bridge={bridge} />);
+      await screen.findByRole('button', { name: 'Import CSV' });
+      const csv = container.querySelector<HTMLInputElement>(
+        'input[accept^=".csv"]'
+      );
+      const json = container.querySelector<HTMLInputElement>(
+        'input[accept^=".json"]'
+      );
+      if (!csv || !json) throw new Error('No import inputs');
+      fireEvent.change(csv, {
+        target: { files: [new File(['123;Pro'], 'a.csv')] },
+      });
+      fireEvent.change(json, {
+        target: {
+          files: [
+            new File(
+              [JSON.stringify(league({ id: 'x', name: 'Winter Series' }))],
+              'winter.json'
+            ),
+          ],
+        },
+      });
+      unmount();
+      await act(async () => {
+        for (const finish of finishers) await finish();
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      });
+      expect(bridge.saveSettings).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('applies a CSV import on top of edits made while the file was read', async () => {

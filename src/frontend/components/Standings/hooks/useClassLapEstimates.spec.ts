@@ -77,6 +77,16 @@ describe('useClassLapEstimates with league mode', () => {
     expect(B).toBeCloseTo(300 / 120 + 5 + 0.4 + overrun / 120);
   });
 
+  it('prefers the hidden leader’s best lap to its class estimate', () => {
+    state.snapshot.carIdxSimPosition = [2, 3, 0, 0, 0, 0, 0, 0, 0, 1];
+    state.snapshot.carIdxBestLapTime = [100, 120, 0, 0, 0, 0, 0, 0, 0, 100];
+    const leaderLaps = 300 / 100 + 6 + 0.3;
+    const overrun = (Math.ceil(leaderLaps) - leaderLaps) * 100;
+
+    const { A } = totals();
+    expect(A).toBeCloseTo(300 / 100 + 5 + 0.5 + overrun / 100);
+  });
+
   it('takes the leader class from the real positions when it is shown', () => {
     state.snapshot.carIdxSimPosition = [3, 1, 0, 0, 0, 0, 0, 0, 0, 2];
     const { A, B } = totals();

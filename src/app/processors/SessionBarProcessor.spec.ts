@@ -100,6 +100,35 @@ describe('SessionBarProcessor', () => {
     expect(processor.snapshot().playerClassPosition).toBe(1);
   });
 
+  it('recomputes for a new session when a pause lands between samples', () => {
+    const processor = new SessionBarProcessor();
+    const drivers = [
+      { CarIdx: 0, CarID: 1, CarClassID: 1 },
+      { CarIdx: 1, CarID: 1, CarClassID: 1 },
+    ];
+    const session = (list: typeof drivers) =>
+      ({
+        DriverInfo: { DriverCarIdx: 1, Drivers: list },
+        SessionInfo: { Sessions: [{ SessionNum: 1, SessionType: 'Race' }] },
+      }) as unknown as Session;
+    const frame = (time: number, positions: number[]) =>
+      ({
+        SessionTime: { value: [time] },
+        SessionNum: { value: [1] },
+        CarIdxPosition: { value: positions },
+        CarIdxClassPosition: { value: positions },
+      }) as unknown as Telemetry;
+    processor.init(session(drivers));
+    processor.onFrame(frame(5, [1, 2]));
+    processor.onFrame(frame(5.1, [1, 2]));
+    processor.init(session([drivers[1]]));
+    processor.onFrame(frame(5.1, [0, 1]));
+    expect(processor.snapshot()).toMatchObject({
+      playerClassPosition: 1,
+      playerClassSize: 1,
+    });
+  });
+
   it('projects the auxiliary session bar state and resets with lifecycle', () => {
     const processor = new SessionBarProcessor();
     processor.init({

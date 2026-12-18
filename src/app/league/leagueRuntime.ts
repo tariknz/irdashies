@@ -1,3 +1,4 @@
+import { rememberSimSession } from './simSession';
 import {
   activeLeague,
   type LeagueSettings,
@@ -60,6 +61,7 @@ export const createLeagueAdapter = (): LeagueAdapter => {
         return raw;
       }
       const result = applyLeagueToSession(raw, compiled);
+      rememberSimSession(result.session, raw);
       rewriter.setPlan(result.plan);
       lastResult = result.session;
       return result.session;
