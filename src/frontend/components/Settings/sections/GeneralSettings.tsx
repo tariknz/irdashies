@@ -1,16 +1,15 @@
 import { ToggleSwitch } from '../components/ToggleSwitch';
 import { useAvailableSimulators, useDashboard } from '@irdashies/context';
 import { SIMULATOR_IDS, SIMULATOR_LABELS } from '@irdashies/types';
-import type { GeneralSettingsType } from '@irdashies/types';
+import {
+  FONT_OPTIONS,
+  getFontOption,
+  getMissingFontWeights,
+  type FontType,
+  type FontWeightName,
+  type GeneralSettingsType,
+} from '@irdashies/types';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
-
-const FONT_PRESETS = {
-  lato: 'Lato',
-  notosans: 'Noto Sans',
-  figtree: 'Figtree',
-  inter: 'Inter',
-  roboto: 'Roboto',
-};
 
 const FONT_SIZE_PRESETS = {
   '4xs': 'Tiny',
@@ -40,17 +39,13 @@ const FONT_WEIGHT_PRESETS = {
   extrabold: 'Extrabold',
 };
 
-const FONT_WEIGHT_RESTRICTIONS: Record<string, string[]> = {
-  lato: ['medium', 'semibold'],
-};
-
 const resolveFontWeight = (
   font: GeneralSettingsType['fontType'],
   weight: GeneralSettingsType['fontWeight']
 ) =>
   weight &&
   Object.hasOwn(FONT_WEIGHT_PRESETS, weight) &&
-  !FONT_WEIGHT_RESTRICTIONS[font ?? 'lato']?.includes(weight)
+  !getMissingFontWeights(font).includes(weight)
     ? weight
     : 'normal';
 
@@ -172,9 +167,7 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
     return FONT_SIZE_VALUES[value] || 'sm';
   };
 
-  const handleFontChange = (
-    newFont: 'lato' | 'notosans' | 'figtree' | 'inter' | 'roboto'
-  ) => {
+  const handleFontChange = (newFont: FontType) => {
     updateDashboard((current) => ({
       fontType: newFont,
       fontWeight: resolveFontWeight(newFont, current.fontWeight),
@@ -209,12 +202,11 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
     updateDashboard({ fontWeight: newWeight });
   };
 
-  const restrictedWeights =
-    FONT_WEIGHT_RESTRICTIONS[settings.fontType ?? ''] ?? [];
+  const restrictedWeights = getMissingFontWeights(settings.fontType);
 
   const filteredWeights = Object.fromEntries(
     Object.entries(FONT_WEIGHT_PRESETS).filter(
-      ([key]) => !restrictedWeights.includes(key)
+      ([key]) => !restrictedWeights.includes(key as FontWeightName)
     )
   );
 
@@ -341,9 +333,9 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
                 }
                 className="settings-field w-full"
               >
-                {Object.entries(FONT_PRESETS).map(([key, value]) => (
-                  <option key={key} value={key}>
-                    {value}
+                {FONT_OPTIONS.map((font) => (
+                  <option key={font.id} value={font.id}>
+                    {font.label}
                   </option>
                 ))}
               </select>
@@ -409,7 +401,7 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
             <figcaption className="flex flex-wrap items-baseline justify-between gap-2 text-xs text-slate-400">
               <span>Overlay font sample</span>
               <span>
-                {FONT_PRESETS[settings.fontType ?? 'lato']} /{' '}
+                {getFontOption(settings.fontType).label} /{' '}
                 {FONT_WEIGHT_PRESETS[resolvedFontWeight]} /{' '}
                 {FONT_SIZE_PRESETS[settings.fontSize ?? 'sm']}
               </span>
