@@ -129,8 +129,10 @@ const useLiveRadarScene = (
         rating: driver.IRating,
         classColor: colorNumToHex(driver.CarClassColor),
       });
+      // The sim's class: a league class name says nothing about the car's
+      // body, and the saved sizes are keyed by the sim's class names.
       const size = resolveCarSize(
-        driver.CarClassShortName,
+        driver.SimCarClassShortName ?? driver.CarClassShortName,
         driver.CarScreenName,
         sizeOptions
       );

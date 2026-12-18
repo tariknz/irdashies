@@ -865,6 +865,47 @@ describe('LeagueSettings', () => {
     }
   });
 
+  it('finds hidden car rules with their own search box', async () => {
+    const bridge = createBridge({
+      enabled: true,
+      activeLeagueId: 'sunday',
+      leagues: [
+        league({
+          ignoreRules: [
+            { id: 'a', conditions: [{ type: 'driver', value: 'Safety Car' }] },
+            { id: 'b', conditions: [{ type: 'driver', value: '#99' }] },
+          ],
+        }),
+      ],
+    });
+    render(<LeagueSettings bridge={bridge} />);
+
+    const search = await screen.findByRole('searchbox', {
+      name: 'Find a hidden car rule',
+    });
+    expect(search.closest('label')).toHaveClass('w-1/2');
+    expect(screen.getByText('2 hidden car rules')).toHaveClass('ml-auto');
+    fireEvent.change(search, { target: { value: 'safety' } });
+    expect(screen.getByText('1 of 2 hidden car rules')).toBeInTheDocument();
+    expect(
+      screen.getByRole('textbox', {
+        name: 'iRacing ID, #car number or driver name',
+      })
+    ).toHaveValue('Safety Car');
+    fireEvent.change(search, { target: { value: 'nobody' } });
+    expect(
+      screen.getByText('No hidden car rules match “nobody”.')
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add hidden car rule' })
+    );
+    expect(search).toHaveValue('');
+    await waitFor(() =>
+      expect(lastSaved(bridge).leagues[0].ignoreRules).toHaveLength(3)
+    );
+  });
+
   it('turns league mode off when the league in force is deleted', async () => {
     const bridge = createBridge({
       enabled: true,

@@ -31,6 +31,9 @@ export const ConfirmDialog = ({
   const rootRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const messageId = useId();
+  // With a second choice the confirm button may undo something, as Replace
+  // does, so the safe Cancel takes the first focus there too.
+  const focusCancel = variant === 'danger' || Boolean(secondaryText);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -54,10 +57,7 @@ export const ConfirmDialog = ({
       branch = branch.parentElement;
       if (branch === document.body) break;
     }
-    (variant === 'danger'
-      ? cancelButtonRef
-      : confirmButtonRef
-    ).current?.focus();
+    (focusCancel ? cancelButtonRef : confirmButtonRef).current?.focus();
 
     return () => {
       for (const { element, inert } of background) {
@@ -73,7 +73,7 @@ export const ConfirmDialog = ({
         opener.focus();
       else fallback?.focus();
     };
-  }, [isOpen, variant]);
+  }, [isOpen, focusCancel]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

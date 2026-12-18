@@ -272,16 +272,25 @@ export const collectSessionDrivers = (
     seen.add(normalized);
     // A driver rule can name the driver by iRacing ID or car number too.
     const carNumber = String(driver.CarNumber ?? '').trim();
+    const userId =
+      typeof driver.UserID === 'number' && driver.UserID > 0
+        ? String(driver.UserID)
+        : undefined;
+    // An all-digit name, or one starting with #, would be read back as an
+    // iRacing ID or a car number and match another car: such a driver is
+    // added by ID, or by car number, instead.
+    const byName = parseLeagueDriverKey(name).kind === 'name';
     const listedById =
-      (typeof driver.UserID === 'number' &&
-        driver.UserID > 0 &&
-        listed.has(String(driver.UserID))) ||
+      (userId !== undefined && listed.has(userId)) ||
       (carNumber !== '' && listed.has(normalizeLeagueName(`#${carNumber}`)));
-    if (listed.has(normalized) || listedById) {
+    if ((byName && listed.has(normalized)) || listedById) {
       alreadyListed += 1;
       continue;
     }
-    names.push(name);
+    const key = byName
+      ? name
+      : (userId ?? (carNumber !== '' ? `#${carNumber}` : undefined));
+    if (key !== undefined) names.push(key);
   }
   return { names, alreadyListed };
 };

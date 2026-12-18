@@ -106,6 +106,7 @@ export const LeagueSettings = ({
 
   const [status, setStatus] = useState('');
   const [ruleQuery, setRuleQuery] = useState('');
+  const [hiddenQuery, setHiddenQuery] = useState('');
   const fallbackLabelId = useId();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [pendingImport, setPendingImport] = useState<{
@@ -214,7 +215,15 @@ export const LeagueSettings = ({
 
   const importCsv = async (file: File) => {
     if (!league) return;
-    const { rows, skipped } = parseLeagueCsv(await readFileText(file));
+    let text: string;
+    try {
+      text = await readFileText(file);
+    } catch (err) {
+      logger.error('[League] Could not read the CSV file', err);
+      setStatus('That CSV file could not be read.');
+      return;
+    }
+    const { rows, skipped } = parseLeagueCsv(text);
     if (rows.length === 0) {
       setStatus('No drivers found in that CSV file.');
       return;
@@ -576,8 +585,12 @@ export const LeagueSettings = ({
               <LeagueRuleList
                 rules={league.ignoreRules}
                 label="hidden car rule"
+                query={hiddenQuery}
+                onQueryChange={setHiddenQuery}
+                searchPlaceholder="Find a hidden car rule by driver or value"
                 addLabel="Add hidden car rule"
-                onAdd={() =>
+                onAdd={() => {
+                  setHiddenQuery('');
                   updateLeague((current) => ({
                     ...current,
                     ignoreRules: [
@@ -587,8 +600,8 @@ export const LeagueSettings = ({
                         conditions: [{ type: 'driver', value: '' }],
                       },
                     ],
-                  }))
-                }
+                  }));
+                }}
                 onChange={(ignoreRules) =>
                   updateLeague((current) => ({ ...current, ignoreRules }))
                 }

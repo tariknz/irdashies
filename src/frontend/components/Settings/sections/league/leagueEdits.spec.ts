@@ -149,11 +149,28 @@ describe('collectSessionDrivers', () => {
       [
         driver({ UserName: 'By Id', UserID: 123456 }),
         driver({ UserName: 'By Number', CarNumber: '7' }),
-        driver({ UserName: 2024 as unknown as string }),
+        driver({ UserName: 2024 as unknown as string, UserID: 99 }),
+        driver({ UserName: '#1 Racer', CarNumber: '12' }),
+        driver({ UserName: '555' }),
       ],
       league
     );
-    expect(collected).toEqual({ names: ['2024'], alreadyListed: 2 });
+    // A name that reads as an ID or a car number is added by ID or number;
+    // with neither, it cannot be added at all.
+    expect(collected).toEqual({ names: ['99', '#12'], alreadyListed: 2 });
+  });
+
+  it('does not count a numeric name as listed by an ID rule for someone else', () => {
+    const league: League = {
+      ...createLeague('L'),
+      rules: [{ id: 'a', conditions: [{ type: 'driver', value: '2024' }] }],
+    };
+    expect(
+      collectSessionDrivers(
+        [driver({ UserName: 2024 as unknown as string, UserID: 99 })],
+        league
+      )
+    ).toEqual({ names: ['99'], alreadyListed: 0 });
   });
 
   it('adds collected drivers as name rules without a class', () => {

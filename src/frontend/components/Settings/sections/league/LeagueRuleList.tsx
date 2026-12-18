@@ -674,9 +674,9 @@ export const LeagueRuleList = <T extends RuleRowValue>({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         {onQueryChange && (
-          <label className="flex min-h-9 min-w-0 flex-1 basis-64 items-center gap-2 rounded-md border border-settings-boundary bg-slate-900 px-2 text-slate-400 focus-within:outline-2 focus-within:outline-offset-3 focus-within:outline-accent-400">
+          <label className="flex min-h-9 w-1/2 min-w-48 items-center gap-2 rounded-md border border-settings-boundary bg-slate-900 px-2 text-slate-400 focus-within:outline-2 focus-within:outline-offset-3 focus-within:outline-accent-400">
             <MagnifyingGlassIcon size={16} className="shrink-0" />
             <input
               type="search"
@@ -690,7 +690,7 @@ export const LeagueRuleList = <T extends RuleRowValue>({
         )}
         <span
           aria-live="polite"
-          className={`text-sm tabular-nums text-slate-400 ${onQueryChange ? '' : 'flex-1'}`}
+          className="ml-auto text-sm tabular-nums text-slate-400"
         >
           {searching
             ? `${shown.size} of ${plural(rules.length, label)}`
