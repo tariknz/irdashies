@@ -13,6 +13,7 @@ import {
   type ChannelBridge,
   type ChannelName,
   type ChannelPayloads,
+  type GantryCameraSelectorConfig,
   type GantryConfig,
   type IrSdkBridge,
   type GantryStandingsSource,
@@ -42,6 +43,7 @@ export type GantryChannels = Pick<
   | 'lap-times.snapshot'
   | 'lap-history.snapshot'
   | 'radio.snapshot'
+  | 'camera.state'
 >;
 
 export const gantryChannelSnapshots = (
@@ -63,6 +65,8 @@ export const gantryChannelSnapshots = (
   },
   'lap-history.snapshot': sprintLapHistory,
   'radio.snapshot': { transmittingCarIdxs: [], version: 0 },
+  // TV1 in the bundled mock session.
+  'camera.state': { carIdx: 0, groupNum: 11, cameraNum: 1, version: 1 },
   ...overrides,
 });
 
@@ -182,6 +186,8 @@ export interface GantryStoryArgs {
   gapMaxSeconds: number;
   /** Which standings the left pane shows. */
   standingsSource: GantryStandingsSource;
+  cameraSelectorEnabled: boolean;
+  cameraSelectorSide: GantryCameraSelectorConfig['side'];
   /** Not config: drives `track-state.snapshot`, which gates the replay buttons. */
   isReplayPlaying: boolean;
 }
@@ -196,6 +202,8 @@ export const gantryStoryArgs: GantryStoryArgs = {
   axisFit: gantryDefaults.lapGraph.axisFit,
   gapMaxSeconds: gantryDefaults.lapGraph.gapMaxSeconds,
   standingsSource: gantryDefaults.standings.source,
+  cameraSelectorEnabled: gantryDefaults.cameraSelector.enabled,
+  cameraSelectorSide: gantryDefaults.cameraSelector.side,
   isReplayPlaying: false,
 };
 
@@ -273,6 +281,17 @@ export const gantryArgTypes = {
       'The built-in Gantry table, or the overlay Standings widget drawn in the Gantry.',
     table: { category: 'Gantry config' },
   },
+  cameraSelectorEnabled: {
+    control: 'boolean',
+    description: 'Show the column of camera group buttons.',
+    table: { category: 'Gantry config' },
+  },
+  cameraSelectorSide: {
+    control: 'inline-radio',
+    options: ['left', 'right'],
+    description: 'Which side of the window the camera buttons sit on.',
+    table: { category: 'Gantry config' },
+  },
   isReplayPlaying: {
     control: 'boolean',
     description:
@@ -297,6 +316,11 @@ export const gantryConfigFromArgs = (
   },
   standings: {
     source: args.standingsSource ?? gantryDefaults.standings.source,
+  },
+  cameraSelector: {
+    enabled:
+      args.cameraSelectorEnabled ?? gantryDefaults.cameraSelector.enabled,
+    side: args.cameraSelectorSide ?? gantryDefaults.cameraSelector.side,
   },
 });
 

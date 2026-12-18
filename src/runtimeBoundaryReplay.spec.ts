@@ -64,6 +64,7 @@ const SNAPSHOT_CHANNELS = [
   'lap-trace.sample',
   'lap-trace.session-best',
   'race-plan.progress',
+  'camera.state',
 ] as const satisfies readonly SnapshotChannelName[];
 
 type SnapshotChannel = (typeof SNAPSHOT_CHANNELS)[number];

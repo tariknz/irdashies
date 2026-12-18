@@ -13,6 +13,7 @@ import { GantryPanel } from './components/GantryPanel/GantryPanel';
 import { useGantryAlwaysOnTop } from './hooks/useGantryAlwaysOnTop';
 import { GantryReplayNotice } from './components/GantryReplayBanner/GantryReplayBanner';
 import { GantrySessionEndedNotice } from './components/GantrySessionEndedNotice/GantrySessionEndedNotice';
+import { GantryCameraLayout } from './components/GantryCameraSelector';
 import { useHeld } from './hooks/useGantrySessionHold';
 import { GantrySessionDataProvider } from './hooks/useGantrySessionData';
 import {
@@ -105,69 +106,71 @@ export const Gantry = memo(({ dock, standings }: GantryProps) => {
       />
       <GantryReplayNotice />
       <GantrySessionEndedNotice />
-      {/* Above the tab switch, so both tabs' data keeps being collected and
-          held whichever one is showing. */}
-      <GantrySessionDataProvider>
-        {activeView === 'standings-incidents' && (
-          <div className="flex flex-1 min-h-0 p-3">
-            <SplitPane
-              label="Standings and incidents split"
-              storageKey={SPLIT_STORAGE_KEY}
-              left={
-                standings ? (
-                  <GantryPanel title="Standings" overlayContent>
-                    {standings(followedCarIdx)}
-                  </GantryPanel>
-                ) : (
-                  <GantryStandings followedCarIdx={followedCarIdx} />
-                )
-              }
-              right={
-                dock ? (
-                  <SplitPane
-                    orientation="vertical"
-                    label="Incidents and docked panels split"
-                    storageKey={DOCK_SPLIT_STORAGE_KEY}
-                    defaultPercent={60}
-                    left={<GantryIncidents />}
-                    right={<GantryPanel overlayContent>{dock}</GantryPanel>}
-                  />
-                ) : (
-                  <GantryIncidents />
-                )
-              }
-            />
-          </div>
-        )}
-        {activeView === 'lap-graph' && (
-          <div className="flex-1 min-h-0 overflow-hidden p-3">
-            <LapGraphView
-              followedCarIdx={followedCarIdx}
-              selectedClassId={lapGraphClassId}
-              onClassChange={setLapGraphClassId}
-              chosenMode={lapGraphMode}
-              onModeChange={setLapGraphMode}
-              chosenAxisFit={lapGraphAxisFit}
-              onAxisFitChange={setLapGraphAxisFit}
-              chosenPins={lapGraphPins}
-              onPinsChange={setLapGraphPins}
-            />
-          </div>
-        )}
-        {activeView === 'pit-stops' && (
-          <div className="flex-1 min-h-0 overflow-hidden p-3">
-            <GantryPitStops
-              followedCarIdx={followedCarIdx}
-              classFilter={pitClassFilter}
-              onClassFilterChange={setPitClassFilter}
-              mode={pitMode}
-              onModeChange={setPitMode}
-              teamFilter={pitTeamFilter}
-              onTeamFilterChange={setPitTeamFilter}
-            />
-          </div>
-        )}
-      </GantrySessionDataProvider>
+      <GantryCameraLayout>
+        {/* Above the tab switch, so both tabs' data keeps being collected and
+            held whichever one is showing. */}
+        <GantrySessionDataProvider>
+          {activeView === 'standings-incidents' && (
+            <div className="flex flex-1 min-h-0 p-3">
+              <SplitPane
+                label="Standings and incidents split"
+                storageKey={SPLIT_STORAGE_KEY}
+                left={
+                  standings ? (
+                    <GantryPanel title="Standings" overlayContent>
+                      {standings(followedCarIdx)}
+                    </GantryPanel>
+                  ) : (
+                    <GantryStandings followedCarIdx={followedCarIdx} />
+                  )
+                }
+                right={
+                  dock ? (
+                    <SplitPane
+                      orientation="vertical"
+                      label="Incidents and docked panels split"
+                      storageKey={DOCK_SPLIT_STORAGE_KEY}
+                      defaultPercent={60}
+                      left={<GantryIncidents />}
+                      right={<GantryPanel overlayContent>{dock}</GantryPanel>}
+                    />
+                  ) : (
+                    <GantryIncidents />
+                  )
+                }
+              />
+            </div>
+          )}
+          {activeView === 'lap-graph' && (
+            <div className="flex-1 min-h-0 overflow-hidden p-3">
+              <LapGraphView
+                followedCarIdx={followedCarIdx}
+                selectedClassId={lapGraphClassId}
+                onClassChange={setLapGraphClassId}
+                chosenMode={lapGraphMode}
+                onModeChange={setLapGraphMode}
+                chosenAxisFit={lapGraphAxisFit}
+                onAxisFitChange={setLapGraphAxisFit}
+                chosenPins={lapGraphPins}
+                onPinsChange={setLapGraphPins}
+              />
+            </div>
+          )}
+          {activeView === 'pit-stops' && (
+            <div className="flex-1 min-h-0 overflow-hidden p-3">
+              <GantryPitStops
+                followedCarIdx={followedCarIdx}
+                classFilter={pitClassFilter}
+                onClassFilterChange={setPitClassFilter}
+                mode={pitMode}
+                onModeChange={setPitMode}
+                teamFilter={pitTeamFilter}
+                onTeamFilterChange={setPitTeamFilter}
+              />
+            </div>
+          )}
+        </GantrySessionDataProvider>
+      </GantryCameraLayout>
     </div>
   );
 });
