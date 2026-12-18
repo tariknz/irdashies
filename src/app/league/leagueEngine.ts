@@ -87,12 +87,13 @@ const compileCondition = (condition: LeagueCondition): DriverTest => {
     }
     case 'iRating': {
       const { op, value } = condition;
-      return (d) => compare(d.IRating, op, value);
+      return (d) => d.IRating > 0 && compare(d.IRating, op, value);
     }
     case 'safetyRating': {
       const { op, value } = condition;
       return (d) =>
         typeof d.LicSubLevel === 'number' &&
+        (d.IRating > 0 || d.LicSubLevel > 0) &&
         compare(d.LicSubLevel / 100, op, value);
     }
     case 'carName': {
@@ -229,7 +230,8 @@ const rerank = <T extends Ranked>(
   // from 0, so renumbering continues from the list's own first position,
   // taken before a hidden pole sitter is dropped.
   const firstPosition = results.reduce(
-    (lowest, result) => Math.min(lowest, result.Position),
+    (lowest, result) =>
+      result.ClassPosition < 0 ? lowest : Math.min(lowest, result.Position),
     Number.POSITIVE_INFINITY
   );
   const base = firstPosition <= 0 ? 0 : 1;
@@ -237,13 +239,17 @@ const rerank = <T extends Ranked>(
     .filter((result) => !hidden.has(result.CarIdx))
     .sort((a, b) => a.Position - b.Position);
   const classCounts = new Map<number, number>();
-  return kept.map((result, rank) => {
+  let rank = 0;
+  return kept.map((result) => {
+    if (result.ClassPosition < 0) return { ...result };
     const classId = classOf.get(result.CarIdx) ?? UNKNOWN_CLASS;
     const classPosition = classCounts.get(classId) ?? 0;
     classCounts.set(classId, classPosition + 1);
+    const position = renumberOverall ? base + rank : result.Position;
+    rank += 1;
     return {
       ...result,
-      Position: renumberOverall ? base + rank : result.Position,
+      Position: position,
       ClassPosition: classPosition,
     };
   });

@@ -183,9 +183,7 @@ export class FuelProjectionProcessor implements TelemetryProcessor<FuelProjectio
       trackId:
         this.session?.WeekendInfo?.TrackName ??
         this.session?.WeekendInfo?.TrackID,
-      carName: driverInfo?.Drivers?.find(
-        (driver) => driver.CarIdx === driverInfo.DriverCarIdx
-      )?.CarPath,
+      carName: this.driver(driverInfo?.DriverCarIdx ?? -1)?.CarPath,
       fuelTankCapacity:
         maxFuel !== undefined && maxFuelPct !== undefined
           ? maxFuel * maxFuelPct

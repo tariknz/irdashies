@@ -497,6 +497,67 @@ describe('applyLeagueToSession', () => {
     expect(simOnly.DriverInfo.LeagueSingleClassColor).toBeUndefined();
   });
 
+  it('never matches rating rules on a driver without ratings, as in LMU', () => {
+    const lowRated = league({
+      neverHideOwnCar: false,
+      ignoreRules: [
+        {
+          id: 'i',
+          conditions: [{ type: 'iRating', op: 'lt', value: 1500 }],
+        },
+        {
+          id: 's',
+          conditions: [{ type: 'safetyRating', op: 'lt', value: 2 }],
+        },
+      ],
+    });
+    const { session: out } = apply(
+      [
+        driver(0, { IRating: 0, LicSubLevel: 0 }),
+        driver(1, { IRating: 1200 }),
+        driver(2, { IRating: 3000, LicSubLevel: 150 }),
+        driver(3, { IRating: 0, LicSubLevel: 0 }),
+      ],
+      lowRated
+    );
+    expect(out.DriverInfo.Drivers.map((d) => d.CarIdx)).toEqual([0, 3]);
+  });
+
+  it('keeps unranked results unranked when re-ranking', () => {
+    const raw = session([driver(0), driver(1), driver(2), driver(3)]);
+    const results = raw.SessionInfo.Sessions[0];
+    results.ResultsPositions = [
+      { CarIdx: 0, Position: 1, ClassPosition: 0 },
+      { CarIdx: 1, Position: 2, ClassPosition: 1 },
+      { CarIdx: 2, Position: -1, ClassPosition: -1 },
+      { CarIdx: 3, Position: -1, ClassPosition: -1 },
+    ] as never;
+    const { session: out } = applyLeagueToSession(
+      raw,
+      compileLeague(
+        league({
+          rules: [
+            {
+              id: 'a',
+              conditions: [{ type: 'carClass', value: 'GT3' }],
+              classId: 'pro',
+            },
+          ],
+          ignoreRules: [
+            { id: 'i', conditions: [{ type: 'driver', value: 'Driver 0' }] },
+          ],
+          neverHideOwnCar: false,
+        })
+      )
+    );
+    const rows = out.SessionInfo.Sessions[0].ResultsPositions ?? [];
+    expect(rows.map((r) => [r.CarIdx, r.Position, r.ClassPosition])).toEqual([
+      [2, -1, -1],
+      [3, -1, -1],
+      [1, 1, 0],
+    ]);
+  });
+
   it('hides your own car too when the league allows it', () => {
     const byRule = apply(
       [driver(0), driver(1)],
