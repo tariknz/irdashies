@@ -1732,6 +1732,11 @@ describe('augmentStandingsWithIRating with a league in force', () => {
       drivers: [],
       classPositions: [],
     });
+    const [[, unranked]] = augmentStandingsWithIRating(grouped, {
+      drivers: [driver(0, 2000, 1), driver(1, 1500, 1)],
+      classPositions: [0, 0],
+    });
+    expect(unranked.find((s) => s.carIdx === 0)?.iratingChange).toBe(expected);
     expect(standings.find((s) => s.carIdx === 0)?.iratingChange).toBe(expected);
   });
 });

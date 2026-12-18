@@ -50,6 +50,7 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
   >();
   private playerStrengthOfField?: number;
   private lastTime = -Infinity;
+  private sessionChanged = false;
   private lap = -1;
   private lapTop = 0;
   private enabled = true;
@@ -65,6 +66,7 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
       this.fieldSessionNum = undefined;
     }
     this.session = session;
+    this.sessionChanged = true;
     this.rosterSessionNum = sessionNum;
     if (!this.rosterMatchesFieldSession()) return;
     this.waitingForFieldRoster = false;
@@ -105,7 +107,9 @@ export class SessionBarProcessor implements TelemetryProcessor<SessionBarSnapsho
       this.clearStrengthOfField();
       this.updateStrengthOfField();
     }
-    if (time - this.lastTime < 0.2 - 1e-6) return;
+    const pausedSessionChange = this.sessionChanged && time === this.lastTime;
+    if (!pausedSessionChange && time - this.lastTime < 0.2 - 1e-6) return;
+    this.sessionChanged = false;
     this.lastTime = time;
     const info = this.session?.SessionInfo?.Sessions?.find(
       (s) => s.SessionNum === sessionNum

@@ -5,11 +5,13 @@ import { SessionState } from '@irdashies/types';
 const state = vi.hoisted(() => ({
   snapshot: {} as Record<string, number[] | undefined>,
   classEstLapTimes: [] as number[],
+  hiddenDrivers: [] as { CarIdx: number; CarClassEstLapTime: number }[],
 }));
 
 vi.mock('@irdashies/context', () => ({
   useLapTimeHistory: () => [],
   useCarIdxClassEstLapTime: () => state.classEstLapTimes,
+  useSessionLeagueHiddenDrivers: () => state.hiddenDrivers,
   standingsSelectors: {
     carIdxLap: (snapshot: Record<string, unknown>) => snapshot.carIdxLap,
     carIdxLapDistPct: (snapshot: Record<string, unknown>) =>
@@ -51,7 +53,7 @@ const totals = () => {
 describe('useClassLapEstimates with league mode', () => {
   beforeEach(() => {
     state.classEstLapTimes = [];
-    state.classEstLapTimes[9] = 90;
+    state.hiddenDrivers = [{ CarIdx: 9, CarClassEstLapTime: 90 }];
     state.snapshot = {
       carIdxLap: [6, 6, 0, 0, 0, 0, 0, 0, 0, 7],
       carIdxLapDistPct: [0.5, 0.4, 0, 0, 0, 0, 0, 0, 0, 0.3],

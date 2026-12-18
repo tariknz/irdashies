@@ -52,6 +52,30 @@ describe('parseLeagueCsv', () => {
     ).toEqual([{ key: '1', className: 'Pro', color: '#ff0000', speed: 2 }]);
   });
 
+  it('finds the separator outside quoted fields', () => {
+    expect(parseLeagueCsv('"Doe; Jane",Pro,#ffffff,3,Rocket').rows).toEqual([
+      {
+        key: 'Doe; Jane',
+        className: 'Pro',
+        color: '#ffffff',
+        speed: 3,
+        nickname: 'Rocket',
+      },
+    ]);
+  });
+
+  it('reads a first driver line of a class named Class', () => {
+    expect(parseLeagueCsv('#7;Class;#ff0000;101;Ace').rows).toEqual([
+      {
+        key: '#7',
+        className: 'Class',
+        color: '#ff0000',
+        speed: 101,
+        nickname: 'Ace',
+      },
+    ]);
+  });
+
   it('skips a header that names only the driver and class columns', () => {
     expect(parseLeagueCsv('iRacing ID,Class\n#7,Pro').rows).toEqual([
       { key: '#7', className: 'Pro' },

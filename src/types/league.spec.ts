@@ -159,6 +159,11 @@ describe('compileLeagueCarPattern', () => {
       '(a+)+b',
       '((ab)*c)+',
       '(x|y){2,}',
+      '^(.*){40}Z$',
+      '(.*){20}Z',
+      '(a+){2,5}',
+      '.*.*.*.*!',
+      '.*.*.*.*.*.*.*.*.*.*!',
       '(a)\\1',
       'a'.repeat(201),
     ]) {
@@ -173,6 +178,9 @@ describe('compileLeagueCarPattern', () => {
       'BMW M4 (GT3|GT4)',
       '[(+*]+',
       'a{2}',
+      '(gt3){1}',
+      'ferrari.*296.*evo',
+      '^BMW.*(GT3|GT4).*$',
       'x\\(y+\\)+',
     ]) {
       expect(leagueCarPatternProblem(safe)).toBeUndefined();

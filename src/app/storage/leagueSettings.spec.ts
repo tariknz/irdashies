@@ -40,9 +40,9 @@ describe('league storage', () => {
   });
 
   it('starts without leagues', async () => {
-    const { getLeagueLibrary, takeLegacyLeagueSelection } = await load();
+    const { getLeagueLibrary, peekLegacyLeagueSelection } = await load();
     expect(getLeagueLibrary()).toEqual([]);
-    expect(takeLegacyLeagueSelection()).toBeUndefined();
+    expect(peekLegacyLeagueSelection()).toBeUndefined();
   });
 
   it('saves only the leagues to leagues.json and reads them back', async () => {
@@ -57,23 +57,27 @@ describe('league storage', () => {
     expect((await load()).getLeagueLibrary()).toEqual([cup]);
   });
 
-  it('hands over the league mode an older file kept, once', async () => {
+  it('keeps the league mode an older file kept until it is cleared', async () => {
     await fs.writeFile(
       join(userData, 'leagues.json'),
       JSON.stringify({ enabled: true, activeLeagueId: 'cup', leagues: [cup] })
     );
-    const { getLeagueLibrary, takeLegacyLeagueSelection, flushLeagueSettings } =
+    const { getLeagueLibrary, peekLegacyLeagueSelection, flushLeagueSettings } =
       await load();
     expect(getLeagueLibrary()).toEqual([cup]);
-    expect(takeLegacyLeagueSelection()).toEqual({
-      enabled: true,
-      leagueId: 'cup',
-    });
-    expect(takeLegacyLeagueSelection()).toBeUndefined();
+    const legacy = { enabled: true, leagueId: 'cup' };
+    expect(peekLegacyLeagueSelection()).toEqual(legacy);
+    expect(peekLegacyLeagueSelection()).toEqual(legacy);
 
     await flushLeagueSettings();
     vi.resetModules();
-    expect((await load()).takeLegacyLeagueSelection()).toBeUndefined();
+    const reloaded = await load();
+    expect(reloaded.peekLegacyLeagueSelection()).toEqual(legacy);
+    reloaded.clearLegacyLeagueSelection();
+    expect(reloaded.peekLegacyLeagueSelection()).toBeUndefined();
+    await reloaded.flushLeagueSettings();
+    vi.resetModules();
+    expect((await load()).peekLegacyLeagueSelection()).toBeUndefined();
   });
 
   it('rejects invalid leagues and keeps what was saved', async () => {

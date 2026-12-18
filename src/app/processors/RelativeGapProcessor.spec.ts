@@ -158,6 +158,44 @@ describe('RelativeGapProcessor', () => {
     expect(processor.snapshot().deltas[1]).toBeCloseTo(5);
   });
 
+  it('uses a hidden focus car’s own class reference', () => {
+    const referenceLap = {
+      startTime: 0,
+      finishTime: 100,
+      times: new Float32Array([0, 25, 50, 75]),
+      pointPos: new Float32Array([0, 0.25, 0.5, 0.75]),
+      tangents: new Float32Array([100, 100, 100, 100]),
+      interval: 0.25,
+      pointsCount: 4,
+      lastTrackedPct: 0.99,
+      isCleanLap: true,
+    };
+    const references: ReferenceLapsSnapshot = {
+      bestLaps: [],
+      persistedLaps: [[10, referenceLap]],
+      sessionNum: 1,
+      version: 1,
+    };
+    const processor = new RelativeGapProcessor({
+      snapshot: () => references,
+    });
+    processor.init({
+      DriverInfo: {
+        DriverCarIdx: 0,
+        Drivers: [
+          { CarIdx: 1, CarClassID: 10, CarClassEstLapTime: 100 },
+          { CarIdx: 2, CarClassID: 20, CarClassEstLapTime: 120 },
+        ],
+        LeagueHiddenDrivers: [
+          { CarIdx: 0, CarClassID: 10, CarClassEstLapTime: 100 },
+        ],
+      },
+    } as unknown as Session);
+    processor.onFrame(frame({ estimatedTimes: [5, 80, 18], laps: [2, 2, 2] }));
+
+    expect(processor.snapshot().deltas[1]).toBeCloseTo(5);
+  });
+
   it('falls back when class estimated lap times are invalid', () => {
     const invalidSession = session();
     invalidSession.DriverInfo.Drivers[0].CarClassEstLapTime = 0;

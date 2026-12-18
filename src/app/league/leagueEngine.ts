@@ -1,6 +1,8 @@
 import {
+  CLASS_COLOURS_FASTEST_FIRST,
   compileLeagueCarPattern,
   LEAGUE_CLASS_ID_BASE,
+  LMU_CLASS_COLOURS,
   normalizeLeagueName,
   parseLeagueDriverKey,
   type Driver,
@@ -132,9 +134,19 @@ const compileConditions = (conditions: LeagueCondition[]): DriverTest => {
   return (driver) => tests.every((test) => test(driver));
 };
 
-const colorNumber = (hex: string) => {
-  const value = Number.parseInt(hex.slice(1), 16);
-  return Number.isFinite(value) ? value : 0xffffff;
+const SIM_COLOR_VALUES: ReadonlySet<number> = new Set([
+  0,
+  0xffffff,
+  ...CLASS_COLOURS_FASTEST_FIRST,
+  ...Object.values(LMU_CLASS_COLOURS),
+]);
+
+export const leagueColorNumber = (hex: string) => {
+  const parsed = Number.parseInt(hex.slice(1), 16);
+  let value = Number.isFinite(parsed) ? parsed & 0xffffff : 0xfffffe;
+  for (let bit = 1; SIM_COLOR_VALUES.has(value) && bit <= 0x80; bit <<= 1)
+    value ^= bit;
+  return value;
 };
 
 export const compileLeague = (league: League): CompiledLeague => {
@@ -144,7 +156,7 @@ export const compileLeague = (league: League): CompiledLeague => {
       {
         id: LEAGUE_CLASS_ID_BASE + index,
         name: leagueClass.name,
-        color: colorNumber(leagueClass.color),
+        color: leagueColorNumber(leagueClass.color),
         speed: leagueClass.speed,
       },
     ])
@@ -426,7 +438,13 @@ export class LeagueFrameRewriter {
 
   apply(frame: Telemetry) {
     const plan = this.plan;
-    if (!plan) return;
+    if (!plan) {
+      if (frame.LeagueSimCarIdxPosition || frame.LeagueSimCarIdxClassPosition) {
+        delete frame.LeagueSimCarIdxPosition;
+        delete frame.LeagueSimCarIdxClassPosition;
+      }
+      return;
+    }
     const positionCell = frame.CarIdxPosition;
     if (positionCell === this.positionCell) return;
     const classes = frame.CarIdxClass?.value;

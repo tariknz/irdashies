@@ -72,18 +72,19 @@ const useLiveLapTimeLog = (embedded = false) => {
     () => session?.DriverInfo?.Drivers ?? [],
     [session?.DriverInfo?.Drivers]
   );
+  const hiddenDrivers = session?.DriverInfo?.LeagueHiddenDrivers;
   const playerCarIdx = useDriverCarIdx();
   const playerCarName = useMemo(() => {
     if (playerCarIdx === null || playerCarIdx === undefined) return 'unknown';
-    // Found by CarIdx, not position: league mode removes hidden cars from the
-    // list, so an index no longer names the car.
-    const driver = drivers.find((d) => d.CarIdx === playerCarIdx);
+    const driver =
+      drivers.find((d) => d.CarIdx === playerCarIdx) ??
+      hiddenDrivers?.find((d) => d.CarIdx === playerCarIdx);
     // Personal bests are kept per car. Under LMU CarPath is the livery's .VEH
     // file, so a second livery of the same car would start a new record;
     // CarModel names the car itself there. iRacing sets no CarModel, so its
     // records stay keyed by CarPath as before.
     return driver?.CarModel ?? driver?.CarPath ?? 'unknown';
-  }, [playerCarIdx, drivers]);
+  }, [playerCarIdx, drivers, hiddenDrivers]);
 
   // States
   const [history, setHistory] = useState<LapEntry[]>([]);

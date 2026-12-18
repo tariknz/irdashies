@@ -51,18 +51,19 @@ export const initializeLeagueSettings = () => leagueFile().ready;
 export const getLeagueLibrary = (): League[] =>
   structuredClone(leagueFile().get().leagues);
 
-export const takeLegacyLeagueSelection = (): ProfileLeague | undefined => {
+export const peekLegacyLeagueSelection = (): ProfileLeague | undefined => {
   const selection = leagueFile().get().legacySelection;
-  if (!selection) return undefined;
+  return selection ? { ...selection } : undefined;
+};
+
+export const clearLegacyLeagueSelection = (): void => {
+  if (!leagueFile().get().legacySelection) return;
   delete leagueFile().get().legacySelection;
-  // Rewritten without it, or the next launch would hand it over again, to
-  // whichever profile is current then.
   leagueFile()
     .update((current) => ({ leagues: current.leagues }))
     .catch((error: unknown) =>
       logger.warn('[League] Could not rewrite leagues.json', error)
     );
-  return { ...selection };
 };
 
 export const saveLeagueLibrary = async (value: unknown): Promise<League[]> => {

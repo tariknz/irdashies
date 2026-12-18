@@ -94,6 +94,25 @@ describe('SessionTimingProcessor', () => {
     expect(visibleOnly).not.toEqual(real);
   });
 
+  it('takes a hidden leader’s class estimate before it has lap times', () => {
+    const run = (hidden: boolean) => {
+      const leader = { CarIdx: 0, CarClassEstLapTime: 60 };
+      const processor = new SessionTimingProcessor(() => []);
+      processor.init({
+        ...session,
+        DriverInfo: {
+          DriverCarIdx: 1,
+          Drivers: hidden ? [{ CarIdx: 1 }] : [leader, { CarIdx: 1 }],
+          LeagueHiddenDrivers: hidden ? [leader] : [],
+        },
+      } as unknown as Session);
+      processor.onFrame(frame({ CarIdxBestLapTime: [-1, 120] }));
+      return processor.snapshot();
+    };
+    expect(run(true)).toEqual(run(false));
+    expect(run(true).totalRaceTime).toBe(600);
+  });
+
   it('captures the green transition and freezes the lap at checkered', () => {
     const processor = new SessionTimingProcessor();
     processor.init(session);

@@ -5,6 +5,8 @@ import { createPortal } from 'react-dom';
 interface SettingsPopoverProps {
   open: boolean;
   anchorRef: RefObject<HTMLElement | null>;
+  /** Where focus returns when the popup closes; defaults to the anchor. */
+  focusRef?: RefObject<HTMLElement | null>;
   onClose: () => void;
   label: string;
   children: ReactNode;
@@ -20,6 +22,7 @@ interface SettingsPopoverProps {
 export function SettingsPopover({
   open,
   anchorRef,
+  focusRef = anchorRef,
   onClose,
   label,
   children,
@@ -83,13 +86,13 @@ export function SettingsPopover({
     const scroll = (event: Event) => {
       if (!panelRef.current?.contains(event.target as Node)) {
         if (panelRef.current?.contains(document.activeElement))
-          anchorRef.current?.focus();
+          focusRef.current?.focus();
         onClose();
       }
     };
     const resize = () => {
       if (panelRef.current?.contains(document.activeElement))
-        anchorRef.current?.focus();
+        focusRef.current?.focus();
       onClose();
     };
     document.addEventListener('pointerdown', pointer);
@@ -102,7 +105,7 @@ export function SettingsPopover({
       document.removeEventListener('scroll', scroll, true);
       window.removeEventListener('resize', resize);
     };
-  }, [open, onClose, anchorRef]);
+  }, [open, onClose, anchorRef, focusRef]);
 
   if (!open) return null;
   return createPortal(
@@ -117,7 +120,7 @@ export function SettingsPopover({
           event.preventDefault();
           event.stopPropagation();
           onClose();
-          anchorRef.current?.focus();
+          focusRef.current?.focus();
         } else if (event.key === 'Tab') {
           const controls = panelRef.current?.querySelectorAll<HTMLElement>(
             'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled)'
@@ -127,7 +130,7 @@ export function SettingsPopover({
             : controls?.[controls.length - 1];
           if (document.activeElement !== edge) return;
           // Let native Tab continue from the field's place in the form.
-          anchorRef.current?.focus();
+          focusRef.current?.focus();
           onClose();
         }
       }}

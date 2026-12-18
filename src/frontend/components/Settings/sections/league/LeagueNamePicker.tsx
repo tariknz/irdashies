@@ -20,6 +20,7 @@ export const LeagueNamePicker = ({
   const [open, setOpen] = useState(false);
   const anchorRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const chooserRef = useRef<HTMLButtonElement>(null);
   const listId = useId();
   const active = leagues.find((league) => league.id === activeLeagueId);
 
@@ -38,6 +39,7 @@ export const LeagueNamePicker = ({
         className="min-w-0 flex-1 bg-transparent px-3 py-1.5 outline-none placeholder:text-slate-400 focus-visible:outline-none! disabled:cursor-not-allowed"
       />
       <button
+        ref={chooserRef}
         type="button"
         aria-label="Choose a league"
         aria-expanded={open}
@@ -54,6 +56,7 @@ export const LeagueNamePicker = ({
       <SettingsPopover
         open={open}
         anchorRef={anchorRef}
+        focusRef={chooserRef}
         onClose={() => setOpen(false)}
         id={listId}
         label="Leagues"

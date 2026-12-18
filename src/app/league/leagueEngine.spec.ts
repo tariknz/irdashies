@@ -9,6 +9,7 @@ import {
 import {
   applyLeagueToSession,
   compileLeague,
+  leagueColorNumber,
   LeagueFrameRewriter,
 } from './leagueEngine';
 
@@ -82,6 +83,17 @@ const league = (patch: Partial<League> = {}): League => ({
 
 const apply = (drivers: Driver[], value: League, playerCarIdx = 0) =>
   applyLeagueToSession(session(drivers, playerCarIdx), compileLeague(value));
+
+describe('leagueColorNumber', () => {
+  it('keeps league colors off the values the overlays read as sim colors', () => {
+    expect(leagueColorNumber('#123456')).toBe(0x123456);
+    expect(leagueColorNumber('#ffffff')).toBe(0xfffffe);
+    expect(leagueColorNumber('#000000')).toBe(0x000001);
+    expect(leagueColorNumber('#ff5888')).toBe(0xff5889);
+    expect(leagueColorNumber('#ff000a')).toBe(0xff000b);
+    expect(leagueColorNumber('nope')).toBe(0xfffffe);
+  });
+});
 
 describe('applyLeagueToSession', () => {
   it('leaves the session untouched when no rule changes anything', () => {
@@ -688,6 +700,20 @@ describe('LeagueFrameRewriter', () => {
     rewriter.apply(value);
     expect(value.LeagueSimCarIdxPosition).toBe(simPositions);
     expect(value.CarIdxPosition).toBe(rewritten);
+  });
+
+  it('drops sim positions a reused frame carries once league mode is off', () => {
+    const rewriter = new LeagueFrameRewriter();
+    rewriter.setPlan(plan());
+    const value = frame([77, 77, 77, 77], [2, 1, 3, 4]);
+    rewriter.apply(value);
+    expect(value.LeagueSimCarIdxPosition).toBeDefined();
+
+    rewriter.setPlan(null);
+    const next = { ...value, CarIdxPosition: { value: [1, 2, 3, 4] } };
+    rewriter.apply(next);
+    expect(next.LeagueSimCarIdxPosition).toBeUndefined();
+    expect(next.LeagueSimCarIdxClassPosition).toBeUndefined();
   });
 
   it('leaves the source arrays untouched', () => {
