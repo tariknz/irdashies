@@ -61,6 +61,8 @@ export const LeagueSettings = ({
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const lastSave = useRef(0);
   const [status, setStatus] = useState('');
+  const [saveFailed, setSaveFailed] = useState(false);
+  const mounted = useRef(true);
   const settings = draft ?? stored;
   const latestSettings = useRef(settings);
   latestSettings.current = settings;
@@ -79,17 +81,22 @@ export const LeagueSettings = ({
         if (pending.current || save !== lastSave.current) return;
         useLeagueStore.getState().setSettings(saved);
         setDraft(null);
+        setSaveFailed(false);
       })
       .catch((err) => {
         logger.error('[League] Failed to save settings', err);
-        if (!pending.current && save === lastSave.current)
-          setStatus(
-            'Your last change could not be saved. It is still shown here; change anything to try again.'
-          );
+        if (!pending.current && save === lastSave.current) setSaveFailed(true);
       });
   }, [bridge]);
 
   useEffect(() => flush, [flush]);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const storedProfileId = stored?.profileId;
   useEffect(() => {
@@ -202,6 +209,7 @@ export const LeagueSettings = ({
     const profileId = settings.profileId;
     try {
       const parsed = normalizeLeague(JSON.parse(await readFileText(file)));
+      if (!mounted.current) return;
       if (!parsed) {
         setStatus('That file is not an irDashies league.');
         return;
@@ -236,9 +244,10 @@ export const LeagueSettings = ({
       text = await readFileText(file);
     } catch (err) {
       logger.error('[League] Could not read the CSV file', err);
-      setStatus('That CSV file could not be read.');
+      if (mounted.current) setStatus('That CSV file could not be read.');
       return;
     }
+    if (!mounted.current) return;
     const { rows, skipped } = parseLeagueCsv(text);
     if (rows.length === 0) {
       setStatus('No drivers found in that CSV file.');
@@ -309,6 +318,12 @@ export const LeagueSettings = ({
       </div>
 
       <div className="min-h-0 flex-1 space-y-6 overflow-y-auto pt-5 pr-1 pb-4 [scrollbar-gutter:stable]">
+        {saveFailed && (
+          <p role="alert" className="px-1 text-sm text-amber-300">
+            Your last change could not be saved. It is still shown here; change
+            anything to try again.
+          </p>
+        )}
         {status && (
           <p role="status" className="px-1 text-sm text-slate-300">
             {status}

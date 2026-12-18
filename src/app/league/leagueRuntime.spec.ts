@@ -8,6 +8,7 @@ import {
   type Telemetry,
 } from '@irdashies/types';
 import { createLeagueAdapter, setLeagueSettings } from './leagueRuntime';
+import { simSessionOf } from './simSession';
 
 const league: League = {
   id: 'l',
@@ -73,6 +74,16 @@ describe('createLeagueAdapter', () => {
     adapter.frame(frame);
     expect(frame.CarIdxClass.value).toEqual([LEAGUE_CLASS_ID_BASE, 5]);
     expect(frame.CarIdxClassPosition.value).toEqual([1, 1]);
+  });
+
+  it('remembers the sim session behind each league session', () => {
+    setLeagueSettings(settings(true));
+    const adapter = createLeagueAdapter();
+    const raw = rawSession();
+    const leagueSession = adapter.session(raw);
+    expect(leagueSession).not.toBe(raw);
+    expect(simSessionOf(leagueSession)).toBe(raw);
+    expect(simSessionOf(raw)).toBe(raw);
   });
 
   it('stops rewriting frames after a reset until the next session', () => {

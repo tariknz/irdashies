@@ -333,6 +333,35 @@ describe('iRacing polling and paused tape demand', () => {
     bridge.stop();
   });
 
+  it('retries a league read that returned no session while frames arrive', async () => {
+    const { bridge } = await startBridge();
+    mocks.getTapeReplayStatus.mockReturnValue({ paused: false });
+    await vi.advanceTimersByTimeAsync(600);
+    const sessions = mocks.onSession.mock.calls.length;
+    const reads = mocks.getSessionData.mock.calls.length;
+    mocks.getSessionData.mockReturnValueOnce(null);
+    setLeagueSettings({
+      enabled: true,
+      activeLeagueId: 'l',
+      leagues: [
+        {
+          id: 'l',
+          name: 'L',
+          classes: [],
+          rules: [],
+          ignoreRules: [],
+          fallback: 'sim',
+        },
+      ],
+    });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(mocks.getSessionData.mock.calls.length).toBeGreaterThanOrEqual(
+      reads + 2
+    );
+    expect(mocks.onSession.mock.calls.length).toBeGreaterThan(sessions);
+    bridge.stop();
+  });
+
   it('discards pending demand during active playback without replaying it when playback pauses', async () => {
     const { bus, bridge } = await startBridge();
     mocks.getTapeReplayStatus.mockReturnValue({ paused: false });

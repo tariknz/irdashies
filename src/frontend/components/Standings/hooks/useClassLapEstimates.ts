@@ -69,6 +69,10 @@ export const useClassLapEstimates = (
     (snapshot) => snapshot.carIdxSimPosition,
     { enabled }
   );
+  const bestLapTimes = useStandingsSelector(
+    (snapshot) => snapshot.carIdxBestLapTime,
+    { enabled }
+  );
   const lastEstimateCache = useRef<Record<string, number>>({});
   const checkeredLapsCache = useRef<Record<string, number>>({});
   const lastOverrunSeconds = useRef(0);
@@ -261,6 +265,9 @@ export const useClassLapEstimates = (
       const hiddenLap = carIdxLap?.[simLeaderCarIdx] ?? 0;
       const hiddenPace =
         recentOfficialLapPace(lapTimeHistory[simLeaderCarIdx] ?? [], numLaps) ??
+        ((bestLapTimes?.[simLeaderCarIdx] ?? 0) > 0
+          ? bestLapTimes?.[simLeaderCarIdx]
+          : undefined) ??
         hiddenDrivers?.find((driver) => driver.CarIdx === simLeaderCarIdx)
           ?.CarClassEstLapTime ??
         classEstLapTimes?.[simLeaderCarIdx];
@@ -306,5 +313,6 @@ export const useClassLapEstimates = (
     classEstLapTimes,
     simPositions,
     hiddenDrivers,
+    bestLapTimes,
   ]);
 };

@@ -30,6 +30,7 @@ import {
   type PoleSituation,
 } from '@irdashies/types';
 import { wrapDelta } from './radarMath';
+import { simSessionOf } from '../league/simSession';
 import {
   applyWorldOffset,
   hasWorldChannels,
@@ -340,7 +341,10 @@ export class RadarProcessor implements TelemetryProcessor<RadarSnapshot> {
       const sessionNum = scalarNumber(frame, 'SessionNum', -1);
       if (sessionNum !== this.gridSessionNum) {
         this.gridSessionNum = sessionNum;
-        this.gridPositions = parseGridPositions(this.session, sessionNum);
+        this.gridPositions = parseGridPositions(
+          simSessionOf(this.session),
+          sessionNum
+        );
       }
       const paceMode = scalarNumber(frame, 'PaceMode', PaceMode.NotPacing);
       formation = computeFormation({

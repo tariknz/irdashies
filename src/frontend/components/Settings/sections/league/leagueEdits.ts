@@ -122,6 +122,9 @@ const readSpeed = (value: string): number | undefined => {
   return Number.isFinite(number) ? number : undefined;
 };
 
+const HEADER_KEY =
+  /^((i?racing\s+)?(id|user\s*id|customer\s*id)|driver(\s+name)?|name|car(\s+(number|#))?|number|#|key)$/i;
+
 const unquoted = (line: string) => line.replace(/"(?:[^"]|"")*"/g, '');
 
 const splitLine = (line: string) => {
@@ -177,7 +180,8 @@ export const parseLeagueCsv = (text: string): ParsedCsv => {
       index === 0 &&
       valuesUnreadable &&
       ((color.trim() !== '' && speed.trim() !== '') ||
-        /^(league\s+)?class(\s+name)?$/i.test(className.trim()));
+        (/^(league\s+)?class(\s+name)?$/i.test(className.trim()) &&
+          HEADER_KEY.test(key.trim())));
     if (isHeader) return;
     if (!key || !className) {
       skipped += 1;

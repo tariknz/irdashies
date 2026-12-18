@@ -166,6 +166,14 @@ describe('compileLeagueCarPattern', () => {
       '.*.*.*.*.*.*.*.*.*.*!',
       '(a)\\1',
       'a'.repeat(201),
+      '.?'.repeat(30) + '!',
+      '^(.?){40}Z$',
+      '((.|..))+Z',
+      '(gt3|gt4)+',
+      '(a|b)(c|d)(e|f)(g|h)',
+      '(?:a|aa)*Z',
+      '.*.*.*!',
+      'porsche.*|.*.*.*!',
     ]) {
       expect(leagueCarPatternProblem(risky)).toBe('risky');
       expect(compileLeagueCarPattern(risky)).toBeNull();
@@ -182,6 +190,10 @@ describe('compileLeagueCarPattern', () => {
       'ferrari.*296.*evo',
       '^BMW.*(GT3|GT4).*$',
       'x\\(y+\\)+',
+      'porsche.*|ferrari.*|bmw.*|audi.*',
+      '(?:gt3|gt4) cup',
+      '^Porsche 911 GT3 R \\(992\\)$',
+      'lmp2|^gtp?$',
     ]) {
       expect(leagueCarPatternProblem(safe)).toBeUndefined();
       expect(compileLeagueCarPattern(safe)).not.toBeNull();
