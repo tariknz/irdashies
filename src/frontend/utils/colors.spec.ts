@@ -3,6 +3,7 @@ import {
   getTailwindStyle,
   getColor,
   colorNumToHex,
+  setLeagueClassColors,
   setLeagueSingleClassColor,
 } from './colors';
 
@@ -121,6 +122,21 @@ describe('colors', () => {
     });
 
     it('keeps white, the sim value for no class color, grey', () => {
+      expect(getTailwindStyle(0xffffff, undefined, true).classHeader).toBe(
+        'bg-stone-500 border-stone-500'
+      );
+    });
+
+    it('draws a white league class white', () => {
+      setLeagueClassColors(new Set([0xffffff]));
+      try {
+        expect(getTailwindStyle(0xffffff, undefined, true)).toMatchObject({
+          classHeader: 'class-color-ffffff-header',
+          canvasFill: '#ffffff',
+        });
+      } finally {
+        setLeagueClassColors(new Set());
+      }
       expect(getTailwindStyle(0xffffff, undefined, true).classHeader).toBe(
         'bg-stone-500 border-stone-500'
       );

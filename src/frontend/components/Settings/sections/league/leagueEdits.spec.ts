@@ -42,6 +42,16 @@ describe('parseLeagueCsv', () => {
     ]);
   });
 
+  it('reads a first driver line whose color is a word, not a hex code', () => {
+    expect(parseLeagueCsv('123456;Pro;red;\n7890;Am;#00ff00;1').rows).toEqual([
+      { key: '123456', className: 'Pro' },
+      { key: '7890', className: 'Am', color: '#00ff00', speed: 1 },
+    ]);
+    expect(
+      parseLeagueCsv('ID;Group;Colour;Speed\n1;Pro;#ff0000;2').rows
+    ).toEqual([{ key: '1', className: 'Pro', color: '#ff0000', speed: 2 }]);
+  });
+
   it('skips a header that names only the driver and class columns', () => {
     expect(parseLeagueCsv('iRacing ID,Class\n#7,Pro').rows).toEqual([
       { key: '#7', className: 'Pro' },
@@ -220,6 +230,24 @@ describe('createLeagueClass', () => {
   it('numbers the class and puts it above the fastest one', () => {
     expect(
       createLeagueClass([{ id: 'a', name: 'A', color: '#ffffff', speed: 4 }])
-    ).toMatchObject({ name: 'Class 2', speed: 5, color: '#dc2626' });
+    ).toMatchObject({ name: 'Class 2', speed: 101, color: '#dc2626' });
+    expect(createLeagueClass([]).speed).toBe(101);
+    expect(
+      createLeagueClass([{ id: 'a', name: 'A', color: '#ffffff', speed: 150 }])
+        .speed
+    ).toBe(151);
+  });
+
+  it('gives CSV classes without a speed the next speed above the sim classes', () => {
+    const { league } = applyLeagueCsv(createLeague('L'), [
+      { key: '1', className: 'Pro' },
+      { key: '2', className: 'Am' },
+      { key: '3', className: 'Rookie', speed: 50 },
+    ]);
+    expect(league.classes.map((c) => [c.name, c.speed])).toEqual([
+      ['Pro', 101],
+      ['Am', 102],
+      ['Rookie', 50],
+    ]);
   });
 });

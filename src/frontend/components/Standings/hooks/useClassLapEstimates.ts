@@ -63,6 +63,10 @@ export const useClassLapEstimates = (
   // qualifying lap: iRacing's own baseline for the car/track/class, available
   // from the moment the session loads.
   const classEstLapTimes = useCarIdxClassEstLapTime();
+  const simPositions = useStandingsSelector(
+    (snapshot) => snapshot.carIdxSimPosition,
+    { enabled }
+  );
   const lastEstimateCache = useRef<Record<string, number>>({});
   const checkeredLapsCache = useRef<Record<string, number>>({});
   const lastOverrunSeconds = useRef(0);
@@ -227,9 +231,17 @@ export const useClassLapEstimates = (
     // after the clock runs out; every other class then finishes on its own
     // next crossing. So the other classes race on for however long the
     // overall leader takes to finish the lap they're on at zero.
-    const overallLeaderClassId = standings.find(([, classStandings]) =>
-      classStandings.some((standing) => standing.position === 1)
-    )?.[0];
+    const simLeaderCarIdx = simPositions?.length ? simPositions.indexOf(1) : -1;
+    const overallLeaderClassId =
+      simLeaderCarIdx >= 0
+        ? standings.find(([, classStandings]) =>
+            classStandings.some(
+              (standing) => standing.carIdx === simLeaderCarIdx
+            )
+          )?.[0]
+        : standings.find(([, classStandings]) =>
+            classStandings.some((standing) => standing.position === 1)
+          )?.[0];
     const overallLeader = projections.find(
       (projection) => projection.classId === overallLeaderClassId
     );
@@ -237,6 +249,25 @@ export const useClassLapEstimates = (
       lastOverrunSeconds.current =
         (Math.ceil(overallLeader.laps) - overallLeader.laps) *
         overallLeader.pace;
+    } else if (
+      simLeaderCarIdx >= 0 &&
+      overallLeaderClassId === undefined &&
+      !fixedLapRace &&
+      isGreen &&
+      clockRunning
+    ) {
+      const hiddenLap = carIdxLap?.[simLeaderCarIdx] ?? 0;
+      const hiddenPace =
+        recentOfficialLapPace(lapTimeHistory[simLeaderCarIdx] ?? [], numLaps) ??
+        classEstLapTimes?.[simLeaderCarIdx];
+      if (hiddenLap > 0 && hiddenPace && hiddenPace > 0) {
+        const hiddenLaps =
+          timeRemaining / hiddenPace +
+          (hiddenLap - 1) +
+          (carIdxLapDistPct?.[simLeaderCarIdx] ?? 0);
+        lastOverrunSeconds.current =
+          (Math.ceil(hiddenLaps) - hiddenLaps) * hiddenPace;
+      }
     }
     const overrunSeconds = lastOverrunSeconds.current;
 
@@ -269,5 +300,6 @@ export const useClassLapEstimates = (
     carIdxLap,
     carIdxLapDistPct,
     classEstLapTimes,
+    simPositions,
   ]);
 };

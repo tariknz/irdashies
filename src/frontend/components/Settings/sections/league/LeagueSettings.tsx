@@ -367,7 +367,10 @@ export const LeagueSettings = ({
           <>
             <SettingsSection title="Classes">
               <p className="text-sm text-slate-400">
-                The class with the highest speed is listed first.
+                The class with the highest speed is listed first. iRacing class
+                speeds run from about 35 to 100, so a league class with a speed
+                above 100 always comes before the sim&apos;s classes. New
+                classes start at 101.
               </p>
               {league.classes.length === 0 ? (
                 <p className="text-sm text-slate-400">No classes yet.</p>

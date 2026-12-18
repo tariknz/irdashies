@@ -227,6 +227,10 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
     else if (this.latest.carIdxSimClassPosition)
       delete this.latest.carIdxSimClassPosition;
     copyNumberArray(frame, 'LeagueSimCarIdxPosition', this.simPositions);
+    if (this.simPositions.length > 0)
+      this.latest.carIdxSimPosition = this.simPositions;
+    else if (this.latest.carIdxSimPosition)
+      delete this.latest.carIdxSimPosition;
     this.raceFinish.update(
       this.latest,
       frame.CarIdxLapCompleted?.value,
@@ -318,6 +322,7 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
     this.simPositions.length = 0;
     this.simClassPositions.length = 0;
     delete this.latest.carIdxSimClassPosition;
+    delete this.latest.carIdxSimPosition;
     this.latest.carIdxBestLapTime.length = 0;
     this.latest.carIdxLastLapTime.length = 0;
     this.latest.carIdxEstTime.length = 0;

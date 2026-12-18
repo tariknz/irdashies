@@ -4,6 +4,7 @@ import {
   leagueSettingsForProfile,
   normalizeProfileLeague,
   compileLeagueCarPattern,
+  leagueCarPatternProblem,
   normalizeLeague,
   normalizeLeagueSettings,
   parseLeagueDriverKey,
@@ -149,6 +150,36 @@ describe('compileLeagueCarPattern', () => {
     expect(compileLeagueCarPattern('porsche')?.test('PORSCHE 911')).toBe(true);
     expect(compileLeagueCarPattern('  ')).toBeNull();
     expect(compileLeagueCarPattern('(')).toBeNull();
+  });
+
+  it('refuses patterns that can backtrack for a long time', () => {
+    for (const risky of [
+      '(a|aa)+$',
+      '^(\\w+\\s?)*$',
+      '(a+)+b',
+      '((ab)*c)+',
+      '(x|y){2,}',
+      '(a)\\1',
+      'a'.repeat(201),
+    ]) {
+      expect(leagueCarPatternProblem(risky)).toBe('risky');
+      expect(compileLeagueCarPattern(risky)).toBeNull();
+    }
+    for (const safe of [
+      'porsche|ferrari',
+      'ferrari.*evo',
+      '^(GT3|GT4)$',
+      '(911)? GT3 R',
+      'BMW M4 (GT3|GT4)',
+      '[(+*]+',
+      'a{2}',
+      'x\\(y+\\)+',
+    ]) {
+      expect(leagueCarPatternProblem(safe)).toBeUndefined();
+      expect(compileLeagueCarPattern(safe)).not.toBeNull();
+    }
+    expect(leagueCarPatternProblem('(')).toBe('invalid');
+    expect(leagueCarPatternProblem('')).toBeUndefined();
   });
 });
 

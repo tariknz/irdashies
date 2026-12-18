@@ -55,13 +55,18 @@ export const duplicateLeague = (league: League): League => ({
   )}${COPY_SUFFIX}`,
 });
 
+export const SIM_CLASS_SPEED_MAX = 100;
+
+export const nextLeagueClassSpeed = (existing: readonly LeagueClass[]) =>
+  existing.reduce((max, c) => Math.max(max, c.speed), SIM_CLASS_SPEED_MAX) + 1;
+
 export const createLeagueClass = (
   existing: readonly LeagueClass[]
 ): LeagueClass => ({
   id: newLeagueId(),
   name: `Class ${existing.length + 1}`,
   color: LEAGUE_CLASS_DEFAULT_COLOR,
-  speed: existing.reduce((max, c) => Math.max(max, c.speed), 0) + 1,
+  speed: nextLeagueClassSpeed(existing),
 });
 
 const driverKeyText = (value: string) => {
@@ -159,14 +164,12 @@ export const parseLeagueCsv = (text: string): ParsedCsv => {
       splitLine(line);
     const parsedColor = normalizeColor(color);
     const parsedSpeed = readSpeed(speed);
-    // A header names its color and speed columns, or at least its class
-    // column; a first driver line can leave color and speed empty, as any
-    // later line may, and is read like them.
     const isHeader =
       index === 0 &&
       ((parsedColor === undefined &&
         parsedSpeed === undefined &&
-        (color.trim() !== '' || speed.trim() !== '')) ||
+        color.trim() !== '' &&
+        speed.trim() !== '') ||
         /^(league\s+)?class(\s+name)?$/i.test(className.trim()));
     if (isHeader) return;
     if (!key || !className) {
@@ -210,7 +213,7 @@ export const applyLeagueCsv = (
         id: newLeagueId(),
         name: className,
         color: row.color ?? LEAGUE_CLASS_DEFAULT_COLOR,
-        speed: row.speed ?? 0,
+        speed: row.speed ?? nextLeagueClassSpeed(classes),
       };
       classes.push(leagueClass);
       classesCreated += 1;

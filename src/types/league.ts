@@ -284,11 +284,70 @@ export const normalizeLeagueName = (name: string | number | null | undefined) =>
     .replace(/\s+/g, ' ')
     .toLowerCase();
 
-export const compileLeagueCarPattern = (pattern: string): RegExp | null => {
-  if (!pattern.trim()) return null;
-  try {
-    return new RegExp(pattern, 'i');
-  } catch {
-    return null;
+export const LEAGUE_PATTERN_MAX_LENGTH = 200;
+
+export type LeaguePatternProblem = 'invalid' | 'risky';
+
+interface PatternGroup {
+  repeats: boolean;
+  alternates: boolean;
+}
+
+const isRepeatAt = (pattern: string, index: number) => {
+  const char = pattern[index];
+  if (char === '*' || char === '+') return true;
+  return char === '{' && /^\{\d+,\d*\}/.test(pattern.slice(index));
+};
+
+const hasRiskyRepetition = (pattern: string) => {
+  if (/\\[1-9]|\\k</.test(pattern)) return true;
+  const groups: PatternGroup[] = [{ repeats: false, alternates: false }];
+  let inClass = false;
+  for (let index = 0; index < pattern.length; index += 1) {
+    const char = pattern[index];
+    const group = groups[groups.length - 1];
+    if (char === '\\') {
+      index += 1;
+    } else if (inClass) {
+      if (char === ']') inClass = false;
+    } else if (char === '[') {
+      inClass = true;
+    } else if (char === '(') {
+      groups.push({ repeats: false, alternates: false });
+    } else if (char === ')' && groups.length > 1) {
+      const closed = groups.pop() as PatternGroup;
+      const parent = groups[groups.length - 1];
+      if (isRepeatAt(pattern, index + 1)) {
+        if (closed.repeats || closed.alternates) return true;
+        parent.repeats = true;
+      } else if (closed.repeats) {
+        parent.repeats = true;
+      }
+    } else if (char === '|') {
+      group.alternates = true;
+    } else if (isRepeatAt(pattern, index)) {
+      group.repeats = true;
+    }
   }
+  return false;
+};
+
+export const leagueCarPatternProblem = (
+  pattern: string
+): LeaguePatternProblem | undefined => {
+  if (!pattern.trim()) return undefined;
+  try {
+    new RegExp(pattern, 'i');
+  } catch {
+    return 'invalid';
+  }
+  return pattern.length > LEAGUE_PATTERN_MAX_LENGTH ||
+    hasRiskyRepetition(pattern)
+    ? 'risky'
+    : undefined;
+};
+
+export const compileLeagueCarPattern = (pattern: string): RegExp | null => {
+  if (!pattern.trim() || leagueCarPatternProblem(pattern)) return null;
+  return new RegExp(pattern, 'i');
 };

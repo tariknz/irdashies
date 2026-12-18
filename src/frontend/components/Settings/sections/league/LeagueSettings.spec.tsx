@@ -906,6 +906,34 @@ describe('LeagueSettings', () => {
     );
   });
 
+  it('warns that a risky pattern matches no car, as for an invalid one', async () => {
+    const bridge = createBridge({
+      enabled: true,
+      activeLeagueId: 'sunday',
+      leagues: [
+        league({
+          rules: [
+            {
+              id: 'r',
+              conditions: [{ type: 'carName', pattern: '(a|aa)+$' }],
+            },
+          ],
+        }),
+      ],
+    });
+    render(<LeagueSettings bridge={bridge} />);
+
+    const input = await screen.findByRole('textbox', {
+      name: 'Car name regular expression',
+    });
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAccessibleDescription(/Too complex to run safely/);
+    expect(input).toHaveAccessibleDescription(/this rule matches no car\./);
+
+    fireEvent.change(input, { target: { value: 'porsche|ferrari' } });
+    expect(input).toHaveAttribute('aria-invalid', 'false');
+  });
+
   it('turns league mode off when the league in force is deleted', async () => {
     const bridge = createBridge({
       enabled: true,

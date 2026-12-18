@@ -294,6 +294,11 @@ const customColorStyle = (color: number): ColorStyleDefinition => {
 };
 
 let leagueSingleClassColor: number | undefined;
+let leagueClassColors: ReadonlySet<number> = new Set<number>();
+
+export const setLeagueClassColors = (colors: ReadonlySet<number>) => {
+  leagueClassColors = colors;
+};
 
 export const setLeagueSingleClassColor = (color: number | undefined) => {
   leagueSingleClassColor = color;
@@ -315,7 +320,12 @@ export const getTailwindStyle = (
       hex = COLOR_NAME_TO_HEX[colorName];
     } else {
       hex = LMU_CLASS_COLOR_HEX[classColor];
-      if (!hex && (classColor & 0xffffff) === 0xffffff) hex = '#78716c';
+      if (
+        !hex &&
+        (classColor & 0xffffff) === 0xffffff &&
+        !leagueClassColors.has(classColor & 0xffffff)
+      )
+        hex = '#78716c';
       else if (!hex) custom = customColorStyle(classColor);
     }
   } else if (highlightColor !== undefined) {

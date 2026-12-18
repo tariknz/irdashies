@@ -549,6 +549,7 @@ export interface StandingsSnapshot {
   carIdxF2Time: number[];
   carIdxPosition: number[];
   carIdxClassPosition: number[];
+  carIdxSimPosition?: number[];
   carIdxSimClassPosition?: number[];
   carIdxBestLapTime: number[];
   carIdxLastLapTime: number[];

@@ -16,7 +16,7 @@ import {
   XIcon,
 } from '@phosphor-icons/react';
 import {
-  compileLeagueCarPattern,
+  leagueCarPatternProblem,
   type LeagueClass,
   type LeagueComparison,
   type LeagueCondition,
@@ -190,11 +190,13 @@ const ConditionRow = ({
       : condition.type === 'carClass'
         ? condition.value
         : '';
-  const invalidPattern =
-    patternText.trim() !== '' && !compileLeagueCarPattern(patternText);
+  const patternProblem = leagueCarPatternProblem(patternText);
+  const invalidPattern = patternProblem !== undefined;
   const patternError = invalidPattern && (
     <span id={patternErrorId} className="text-xs text-amber-300">
-      Not a valid regular expression: this rule matches no car.
+      {patternProblem === 'risky'
+        ? 'Too complex to run safely (a repeated group that repeats or has | inside, a back reference, or over 200 characters): this rule matches no car.'
+        : 'Not a valid regular expression: this rule matches no car.'}
     </span>
   );
   return (

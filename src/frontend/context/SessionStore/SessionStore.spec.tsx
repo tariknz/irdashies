@@ -177,4 +177,24 @@ describe('SessionStore', () => {
     );
     useSessionStore.getState().resetSession();
   });
+
+  it('tells the class colors which colors belong to league classes', () => {
+    const session = (classId: number) =>
+      ({
+        DriverInfo: {
+          Drivers: [
+            { CarIdx: 0, CarClassID: classId, CarClassColor: 0xffffff },
+          ],
+        },
+      }) as unknown as Session;
+    useSessionStore.getState().setSession(session(900000));
+    expect(getTailwindStyle(0xffffff, undefined, true).canvasFill).toBe(
+      '#ffffff'
+    );
+    useSessionStore.getState().setSession(session(12));
+    expect(getTailwindStyle(0xffffff, undefined, true).classHeader).toBe(
+      'bg-stone-500 border-stone-500'
+    );
+    useSessionStore.getState().resetSession();
+  });
 });
