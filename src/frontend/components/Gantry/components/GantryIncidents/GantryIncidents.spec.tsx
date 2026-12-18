@@ -62,6 +62,7 @@ vi.mock('@irdashies/context', async () => ({
       incidents: feed.incidents,
     }),
   useFilteredIncidents: () => feed.filtered,
+  useAllIncidents: () => feed.incidents,
   // Subscribed like the real store, so a change re-renders the memoised feed.
   useSessionList: () =>
     useSyncExternalStore(sessionStore.subscribe, () => feed.sessions),

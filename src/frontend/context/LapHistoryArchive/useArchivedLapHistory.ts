@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { LapHistorySnapshot } from '@irdashies/types';
 import logger from '@irdashies/utils/logger';
+import { leagueLapHistory, useLeagueView } from '../SessionStore/leagueView';
 
 interface Loaded {
   key: string;
@@ -36,5 +37,10 @@ export const useArchivedLapHistory = (
     };
   }, [key, sessionNum]);
 
-  return key && loaded?.key === key ? loaded.snapshot : null;
+  const snapshot = key && loaded?.key === key ? loaded.snapshot : null;
+  const view = useLeagueView();
+  return useMemo(
+    () => (snapshot && view ? leagueLapHistory(snapshot, view) : snapshot),
+    [snapshot, view]
+  );
 };

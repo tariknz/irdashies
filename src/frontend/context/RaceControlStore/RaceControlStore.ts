@@ -122,6 +122,15 @@ export const filterIncidents = (
  * the live session number so "current session" resolves without this store
  * reading telemetry.
  */
+export const useAllIncidents = () => {
+  const incidents = useRaceControlStore((s) => s.incidents);
+  const view = useLeagueView();
+  return useMemo(
+    () => (view ? leagueIncidents(incidents, view) : incidents),
+    [incidents, view]
+  );
+};
+
 export const useFilteredIncidents = (
   currentSessionNum: number | null = null
 ) => {
