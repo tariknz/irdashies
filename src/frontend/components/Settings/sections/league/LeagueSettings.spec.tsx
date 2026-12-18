@@ -661,7 +661,7 @@ describe('LeagueSettings', () => {
     expect(await screen.findByText('3 rules')).toBeInTheDocument();
     expect(screen.getByText('0 hidden car rules')).toBeInTheDocument();
     const list = screen.getAllByRole('list')[0];
-    expect(list.parentElement).toHaveClass('overflow-y-auto');
+    expect(list.parentElement).toHaveClass('overflow-auto');
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Find a rule' }), {
       target: { value: 'bob' },
@@ -692,9 +692,70 @@ describe('LeagueSettings', () => {
     await waitFor(() =>
       expect(lastSaved(bridge).leagues[0].rules[0].conditions).toHaveLength(2)
     );
+    const [firstMatch, secondMatch] = screen.getAllByRole('combobox', {
+      name: 'Match on',
+    });
+    const classButton = screen.getByRole('button', {
+      name: 'Class for rule 1',
+    });
+    expect(firstMatch.closest('li > div')).toBe(
+      classButton.closest('li > div')
+    );
+    expect(secondMatch.closest('li > div')).not.toBe(
+      classButton.closest('li > div')
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Add rule' }));
     expect(await screen.findByText('4 rules')).toBeInTheDocument();
+  });
+
+  it('keeps a horizontal scroll bar above the rules when they are wider than the box', async () => {
+    const sizes = {
+      scrollWidth: 1000,
+      clientWidth: 300,
+      offsetWidth: 308,
+    } as const;
+    const restore = Object.entries(sizes).map(([key, value]) => {
+      const original = Object.getOwnPropertyDescriptor(
+        HTMLElement.prototype,
+        key
+      );
+      Object.defineProperty(HTMLElement.prototype, key, {
+        configurable: true,
+        get: () => value,
+      });
+      return () =>
+        original && Object.defineProperty(HTMLElement.prototype, key, original);
+    });
+    try {
+      const bridge = createBridge({
+        enabled: true,
+        activeLeagueId: 'sunday',
+        leagues: [
+          league({
+            rules: [{ id: 'r', conditions: [{ type: 'driver', value: '' }] }],
+          }),
+        ],
+      });
+      const { container } = render(<LeagueSettings bridge={bridge} />);
+      await screen.findByText('1 rule');
+      const bar = container.querySelector<HTMLElement>('[data-rule-scrollbar]');
+      expect(bar).not.toBeNull();
+      expect(bar?.style.width).toBe('308px');
+      expect((bar?.firstElementChild as HTMLElement).style.width).toBe(
+        '1008px'
+      );
+      const box = screen.getAllByRole('list')[0].parentElement as HTMLElement;
+      if (!bar) return;
+      bar.scrollLeft = 120;
+      fireEvent.scroll(bar);
+      expect(box.scrollLeft).toBe(120);
+      box.scrollLeft = 40;
+      fireEvent.scroll(box);
+      expect(bar.scrollLeft).toBe(40);
+    } finally {
+      restore.forEach((undo) => undo());
+    }
   });
 
   it('turns league mode off when the league in force is deleted', async () => {

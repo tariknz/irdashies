@@ -18,10 +18,12 @@ export const LeagueClassSelect = ({
   label,
   value,
   classes,
+  compact = false,
   onChange,
 }: {
   label: string;
   value: string | undefined;
+  compact?: boolean;
   classes: LeagueClass[];
   onChange: (classId: string | undefined) => void;
 }) => {
@@ -64,7 +66,7 @@ export const LeagueClassSelect = ({
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         onClick={() => setOpen((current) => !current)}
-        className="settings-field flex w-full items-center justify-between gap-2 text-left hover:bg-settings-hover"
+        className={`settings-field flex w-full items-center justify-between gap-2 text-left hover:bg-settings-hover ${compact ? 'min-h-7! py-0.5!' : ''}`}
       >
         <span className="flex min-w-0 flex-1 items-center gap-2">
           {selected && <Swatch color={selected.color} />}

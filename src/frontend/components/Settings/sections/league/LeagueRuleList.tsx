@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -94,7 +95,7 @@ const CarClassInput = ({
         list={listId}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="settings-field min-w-0"
+        className="settings-field min-h-7! py-0.5! min-w-0"
       />
       <datalist id={listId}>
         {sessionClasses.map((name) => (
@@ -121,6 +122,7 @@ const CarNumberInput = ({
     aria-label={label}
     placeholder={placeholder}
     min={0}
+    max={9999}
     step={1}
     value={value ?? ''}
     onChange={(event) => {
@@ -131,7 +133,7 @@ const CarNumberInput = ({
           : Math.trunc(number)
       );
     }}
-    className="settings-field w-20 px-2 tabular-nums"
+    className="settings-field min-h-7! w-16 px-1.5 py-0.5! tabular-nums"
   />
 );
 
@@ -165,7 +167,7 @@ const RatingInput = ({
         setText(event.target.value);
         onChange(Number(event.target.value) || 0);
       }}
-      className="settings-field w-20 px-2 tabular-nums"
+      className="settings-field min-h-7! py-0.5! w-20 px-2 tabular-nums"
     />
   );
 };
@@ -175,13 +177,11 @@ const ConditionRow = ({
   index,
   onChange,
   onRemove,
-  onAdd,
 }: {
   condition: LeagueCondition;
   index: number;
   onChange: (condition: LeagueCondition) => void;
   onRemove?: () => void;
-  onAdd?: () => void;
 }) => {
   const patternErrorId = useId();
   const patternText =
@@ -198,7 +198,7 @@ const ConditionRow = ({
     </span>
   );
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex min-w-0 flex-1 items-center gap-2">
       <span className="w-8 shrink-0 text-xs text-slate-400">
         {index === 0 ? 'If' : 'and'}
       </span>
@@ -208,7 +208,7 @@ const ConditionRow = ({
         onChange={(event) =>
           onChange(emptyCondition(event.target.value as LeagueConditionType))
         }
-        className="settings-field w-36"
+        className="settings-field min-h-7! w-36 shrink-0 py-0.5!"
       >
         {Object.entries(CONDITION_LABELS).map(([type, label]) => (
           <option key={type} value={type}>
@@ -224,7 +224,7 @@ const ConditionRow = ({
           onChange={(event) =>
             onChange({ ...condition, value: event.target.value })
           }
-          className="settings-field min-w-0 flex-1 basis-48"
+          className="settings-field min-h-7! min-w-40 flex-1 basis-48 py-0.5!"
         />
       )}
       {(condition.type === 'iRating' || condition.type === 'safetyRating') && (
@@ -238,7 +238,7 @@ const ConditionRow = ({
                 op: event.target.value as LeagueComparison,
               })
             }
-            className="settings-field w-32"
+            className="settings-field min-h-7! w-32 py-0.5!"
           >
             <option value="lt">less than</option>
             <option value="gt">greater than</option>
@@ -253,7 +253,7 @@ const ConditionRow = ({
         </span>
       )}
       {condition.type === 'carClass' && (
-        <div className="flex min-w-0 flex-1 basis-48 flex-col gap-1">
+        <div className="flex min-w-40 flex-1 basis-48 flex-col gap-1">
           <CarClassInput
             value={condition.value}
             invalid={invalidPattern}
@@ -282,7 +282,7 @@ const ConditionRow = ({
         </span>
       )}
       {condition.type === 'carName' && (
-        <div className="flex min-w-0 flex-1 basis-48 flex-col gap-1">
+        <div className="flex min-w-40 flex-1 basis-48 flex-col gap-1">
           <input
             aria-label="Car name regular expression"
             aria-invalid={invalidPattern}
@@ -292,7 +292,7 @@ const ConditionRow = ({
             onChange={(event) =>
               onChange({ ...condition, pattern: event.target.value })
             }
-            className="settings-field min-w-0"
+            className="settings-field min-h-7! py-0.5! min-w-0"
           />
           {patternError}
         </div>
@@ -303,64 +303,11 @@ const ConditionRow = ({
           aria-label="Remove condition"
           title="Remove condition"
           onClick={onRemove}
-          className="grid size-8 place-items-center rounded-md text-slate-400 hover:bg-slate-700/50 hover:text-white"
+          className="grid size-7 shrink-0 place-items-center rounded-md text-slate-400 hover:bg-slate-700/50 hover:text-white"
         >
           <XIcon size={14} aria-hidden="true" />
         </button>
       )}
-      {onAdd && (
-        <button
-          type="button"
-          aria-label="And another condition"
-          title="And another condition"
-          onClick={onAdd}
-          className="grid size-8 place-items-center rounded-md text-slate-400 hover:bg-slate-700/50 hover:text-white"
-        >
-          <PlusIcon size={14} aria-hidden="true" />
-        </button>
-      )}
-    </div>
-  );
-};
-
-export const ConditionEditor = ({
-  conditions,
-  onChange,
-}: {
-  conditions: LeagueCondition[];
-  onChange: (conditions: LeagueCondition[]) => void;
-}) => {
-  const add = () => onChange([...conditions, emptyCondition('iRating')]);
-  if (conditions.length === 0) {
-    return (
-      <button
-        type="button"
-        onClick={add}
-        className="flex min-h-9 w-fit items-center gap-1 text-xs text-slate-400 hover:text-white"
-      >
-        <PlusIcon size={12} aria-hidden="true" />
-        Add a condition
-      </button>
-    );
-  }
-  return (
-    <div className="flex min-w-0 flex-1 flex-col gap-1">
-      {conditions.map((condition, index) => (
-        <ConditionRow
-          key={index}
-          condition={condition}
-          index={index}
-          onChange={(next) =>
-            onChange(conditions.map((c, i) => (i === index ? next : c)))
-          }
-          onRemove={
-            conditions.length > 1
-              ? () => onChange(conditions.filter((_, i) => i !== index))
-              : undefined
-          }
-          onAdd={index === conditions.length - 1 ? add : undefined}
-        />
-      ))}
     </div>
   );
 };
@@ -437,7 +384,7 @@ const PositionInput = ({
         if (event.key === 'Enter') commit();
         if (event.key === 'Escape') setText(null);
       }}
-      className="settings-field h-9 w-14 shrink-0 px-1 text-center text-xs tabular-nums"
+      className="settings-field min-h-7! py-0.5! w-14 shrink-0 px-1 text-center text-xs tabular-nums"
     />
   );
 };
@@ -466,61 +413,101 @@ const RuleRowView = <T extends RuleRowValue>({
   onDelete,
 }: RuleRowProps<T>) => {
   const name = `${label} ${index + 1}`;
+  const { conditions } = rule;
+  const setConditions = (next: LeagueCondition[]) =>
+    onUpdate(rule.id, { conditions: next });
+  const conditionRow = (condition: LeagueCondition, position: number) => (
+    <ConditionRow
+      key={position}
+      condition={condition}
+      index={position}
+      onChange={(next) =>
+        setConditions(conditions.map((c, i) => (i === position ? next : c)))
+      }
+      onRemove={
+        conditions.length > 1
+          ? () => setConditions(conditions.filter((_, i) => i !== position))
+          : undefined
+      }
+    />
+  );
   return (
-    <li className="flex items-start gap-2 px-2 py-1.5">
-      <PositionInput
-        label={name}
-        position={index + 1}
-        total={total}
-        onMove={(position) => onMove(rule.id, position)}
-      />
-      <ConditionEditor
-        conditions={rule.conditions}
-        onChange={(conditions) => onUpdate(rule.id, { conditions })}
-      />
-      {classes && (
-        <div className="flex shrink-0 flex-col gap-1 sm:flex-row sm:gap-2">
-          <LeagueClassSelect
-            label={`Class for ${name}`}
-            value={rule.classId}
-            classes={classes}
-            onChange={(classId) => onUpdate(rule.id, { classId })}
-          />
-          <input
-            aria-label={`Nickname for ${name}`}
-            placeholder="Nickname"
-            value={rule.nickname ?? ''}
-            onChange={(event) =>
-              onUpdate(rule.id, {
-                nickname: event.target.value || undefined,
-              })
-            }
-            className="settings-field w-36"
-          />
+    <li className="flex flex-col gap-1 px-2 py-1">
+      <div className="flex items-start gap-2">
+        <PositionInput
+          label={name}
+          position={index + 1}
+          total={total}
+          onMove={(position) => onMove(rule.id, position)}
+        />
+        <div className="flex min-w-0 flex-1">
+          {conditions[0] && conditionRow(conditions[0], 0)}
         </div>
-      )}
-      <ReorderControls
-        label={name}
-        position={index + 1}
-        total={total}
-        onMoveUp={
-          !searching && index > 0 ? () => onMove(rule.id, index) : undefined
-        }
-        onMoveDown={
-          !searching && index < total - 1
-            ? () => onMove(rule.id, index + 2)
-            : undefined
-        }
-      />
-      <button
-        type="button"
-        aria-label={`Delete ${name}`}
-        title="Delete"
-        onClick={() => onDelete(rule.id)}
-        className="grid size-9 shrink-0 place-items-center rounded-md text-slate-400 hover:bg-slate-700/50 hover:text-red-300"
-      >
-        <TrashIcon size={16} aria-hidden="true" />
-      </button>
+        {classes && (
+          <>
+            <LeagueClassSelect
+              label={`Class for ${name}`}
+              compact
+              value={rule.classId}
+              classes={classes}
+              onChange={(classId) => onUpdate(rule.id, { classId })}
+            />
+            <input
+              aria-label={`Nickname for ${name}`}
+              placeholder="Nickname"
+              value={rule.nickname ?? ''}
+              onChange={(event) =>
+                onUpdate(rule.id, {
+                  nickname: event.target.value || undefined,
+                })
+              }
+              className="settings-field min-h-7! w-36 shrink-0 py-0.5!"
+            />
+          </>
+        )}
+        <ReorderControls
+          compact
+          label={name}
+          position={index + 1}
+          total={total}
+          onMoveUp={
+            !searching && index > 0 ? () => onMove(rule.id, index) : undefined
+          }
+          onMoveDown={
+            !searching && index < total - 1
+              ? () => onMove(rule.id, index + 2)
+              : undefined
+          }
+        />
+        <button
+          type="button"
+          aria-label={`Delete ${name}`}
+          title="Delete"
+          onClick={() => onDelete(rule.id)}
+          className="grid size-7 shrink-0 place-items-center rounded-md text-slate-400 hover:bg-slate-700/50 hover:text-red-300"
+        >
+          <TrashIcon size={16} aria-hidden="true" />
+        </button>
+      </div>
+      {conditions.slice(1).map((condition, offset) => (
+        <div key={offset + 1} className="flex pl-16">
+          {conditionRow(condition, offset + 1)}
+        </div>
+      ))}
+      <div className="pl-16">
+        <button
+          type="button"
+          onClick={() =>
+            setConditions([...conditions, emptyCondition('iRating')])
+          }
+          className="flex w-fit items-center gap-1 text-xs text-slate-400 hover:text-white"
+        >
+          <PlusIcon size={12} aria-hidden="true" />
+          {conditions.length === 0
+            ? 'Add a condition'
+            : 'And another condition'}
+        </button>
+      </div>
     </li>
   );
 };
@@ -555,7 +542,40 @@ export const LeagueRuleList = <T extends RuleRowValue>({
   const latest = useRef({ rules, onChange });
   latest.current = { rules, onChange };
   const scrollRef = useRef<HTMLDivElement>(null);
+  const topScrollRef = useRef<HTMLDivElement>(null);
   const previousCount = useRef(rules.length);
+  const [overflow, setOverflow] = useState<{
+    barWidth: number;
+    spacerWidth: number;
+  } | null>(null);
+  const hasRows = rules.length > 0;
+
+  useLayoutEffect(() => {
+    const box = scrollRef.current;
+    if (!box) {
+      setOverflow(null);
+      return;
+    }
+    const measure = () => {
+      const { scrollWidth, clientWidth, offsetWidth } = box;
+      const spacerWidth = scrollWidth + offsetWidth - clientWidth;
+      setOverflow((current) => {
+        if (scrollWidth <= clientWidth + 1) return current ? null : current;
+        if (
+          current?.barWidth === offsetWidth &&
+          current.spacerWidth === spacerWidth
+        )
+          return current;
+        return { barWidth: offsetWidth, spacerWidth };
+      });
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    if (box.firstElementChild) observer.observe(box.firstElementChild);
+    return () => observer.disconnect();
+  }, [hasRows, query]);
 
   useEffect(() => {
     if (rules.length > previousCount.current && scrollRef.current) {
@@ -600,28 +620,49 @@ export const LeagueRuleList = <T extends RuleRowValue>({
     );
   } else {
     body = (
-      <div
-        ref={scrollRef}
-        className="max-h-[480px] overflow-y-auto rounded-md border border-slate-700"
-      >
-        <ol className="divide-y divide-slate-700">
-          {rules.map((rule, index) =>
-            shown.has(rule) ? (
-              <RuleRow
-                key={rule.id}
-                rule={rule}
-                index={index}
-                total={rules.length}
-                classes={classes}
-                label={label}
-                searching={searching}
-                onUpdate={onUpdate}
-                onMove={onMove}
-                onDelete={onDelete}
-              />
-            ) : null
-          )}
-        </ol>
+      <div className="flex flex-col gap-1">
+        {overflow && (
+          <div
+            ref={topScrollRef}
+            data-rule-scrollbar=""
+            aria-hidden="true"
+            onScroll={(event) => {
+              if (scrollRef.current)
+                scrollRef.current.scrollLeft = event.currentTarget.scrollLeft;
+            }}
+            className="overflow-x-auto overflow-y-hidden"
+            style={{ width: overflow.barWidth }}
+          >
+            <div style={{ width: overflow.spacerWidth, height: 1 }} />
+          </div>
+        )}
+        <div
+          ref={scrollRef}
+          onScroll={(event) => {
+            if (topScrollRef.current)
+              topScrollRef.current.scrollLeft = event.currentTarget.scrollLeft;
+          }}
+          className="max-h-[480px] overflow-auto rounded-md border border-slate-700 [&::-webkit-scrollbar:horizontal]:h-0!"
+        >
+          <ol className="w-max min-w-full divide-y divide-slate-700">
+            {rules.map((rule, index) =>
+              shown.has(rule) ? (
+                <RuleRow
+                  key={rule.id}
+                  rule={rule}
+                  index={index}
+                  total={rules.length}
+                  classes={classes}
+                  label={label}
+                  searching={searching}
+                  onUpdate={onUpdate}
+                  onMove={onMove}
+                  onDelete={onDelete}
+                />
+              ) : null
+            )}
+          </ol>
+        </div>
       </div>
     );
   }
