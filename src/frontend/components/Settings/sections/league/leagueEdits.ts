@@ -122,8 +122,15 @@ const readSpeed = (value: string): number | undefined => {
   return Number.isFinite(number) ? number : undefined;
 };
 
+const unquoted = (line: string) => line.replace(/"(?:[^"]|"")*"/g, '');
+
 const splitLine = (line: string) => {
-  const separator = line.includes(';') ? ';' : line.includes('\t') ? '\t' : ',';
+  const outside = unquoted(line);
+  const separator = outside.includes(';')
+    ? ';'
+    : outside.includes('\t')
+      ? '\t'
+      : ',';
   const fields: string[] = [];
   let field = '';
   let quoted = false;
@@ -164,12 +171,12 @@ export const parseLeagueCsv = (text: string): ParsedCsv => {
       splitLine(line);
     const parsedColor = normalizeColor(color);
     const parsedSpeed = readSpeed(speed);
+    const valuesUnreadable =
+      parsedColor === undefined && parsedSpeed === undefined;
     const isHeader =
       index === 0 &&
-      ((parsedColor === undefined &&
-        parsedSpeed === undefined &&
-        color.trim() !== '' &&
-        speed.trim() !== '') ||
+      valuesUnreadable &&
+      ((color.trim() !== '' && speed.trim() !== '') ||
         /^(league\s+)?class(\s+name)?$/i.test(className.trim()));
     if (isHeader) return;
     if (!key || !className) {

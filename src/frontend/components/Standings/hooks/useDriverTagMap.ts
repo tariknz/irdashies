@@ -17,6 +17,7 @@ interface DriverIdentity {
   CarIdx: number;
   UserID: number;
   UserName: string;
+  SimUserName?: string;
 }
 
 const driversIdentityEqual = (
@@ -29,7 +30,8 @@ const driversIdentityEqual = (
     (d, i) =>
       d.CarIdx === b[i].CarIdx &&
       d.UserID === b[i].UserID &&
-      d.UserName === b[i].UserName
+      d.UserName === b[i].UserName &&
+      d.SimUserName === b[i].SimUserName
   );
 };
 
@@ -125,7 +127,6 @@ export const useDriverTagMap = (
     const tagMap = new Map<number, ResolvedDriverTag>();
     for (const driver of drivers) {
       const userId = driver.UserID != null ? String(driver.UserID) : undefined;
-      // A league nickname replaces UserName; tags are kept under the sim name.
       const name = String(driver.SimUserName ?? driver.UserName ?? '').trim();
       const tag = resolveTag(userId, name, tagSettings, groupsById);
       if (tag) tagMap.set(driver.CarIdx, tag);

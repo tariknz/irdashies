@@ -93,6 +93,10 @@ export class RelativeGapProcessor implements TelemetryProcessor<RelativeGapsSnap
     for (const driver of this.drivers) {
       if (driver) this.driversByCarIdx.set(driver.CarIdx, driver);
     }
+    for (const driver of session.DriverInfo?.LeagueHiddenDrivers ?? []) {
+      if (driver && !this.driversByCarIdx.has(driver.CarIdx))
+        this.driversByCarIdx.set(driver.CarIdx, driver);
+    }
     const driverCarIdx = session.DriverInfo?.DriverCarIdx;
     this.driverCarIdx =
       typeof driverCarIdx === 'number' && driverCarIdx >= 0

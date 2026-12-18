@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   onSession: vi.fn(),
   dispose: vi.fn(),
   getTapeReplayStatus: vi.fn(() => ({ paused: true })),
+  getSessionData: vi.fn((): Session | null => null),
 }));
 const session = { WeekendInfo: {} } as Session;
 const telemetry = {
@@ -32,7 +33,7 @@ vi.mock('../../irsdk', () => ({
     ready = mocks.ready;
     waitForData = mocks.waitForData;
     getTelemetry = () => telemetry;
-    getSessionData = () => session;
+    getSessionData = mocks.getSessionData;
     getTapeReplayStatus = mocks.getTapeReplayStatus;
     stopSDK = mocks.stopSDK;
   },
@@ -122,6 +123,7 @@ describe('iRacing polling and paused tape demand', () => {
     mocks.loadRadarPoleSideOverrides.mockReset().mockResolvedValue(undefined);
     mocks.stopSDK.mockReset();
     mocks.getTapeReplayStatus.mockReturnValue({ paused: true });
+    mocks.getSessionData.mockReset().mockReturnValue(session);
   });
   afterEach(() => {
     setLeagueSettings(EMPTY_LEAGUE_SETTINGS);
@@ -302,6 +304,31 @@ describe('iRacing polling and paused tape demand', () => {
     expect(mocks.onSession).toHaveBeenCalledTimes(sessions + 1);
     expect(mocks.onFrame).toHaveBeenCalledTimes(frames + 1);
     await vi.advanceTimersByTimeAsync(400);
+    expect(mocks.onSession).toHaveBeenCalledTimes(sessions + 1);
+    bridge.stop();
+  });
+
+  it('retries a paused league read that returned no session', async () => {
+    const { bridge } = await startBridge();
+    mocks.waitForData.mockReturnValue(false);
+    const sessions = mocks.onSession.mock.calls.length;
+    mocks.getSessionData.mockReturnValueOnce(null);
+    setLeagueSettings({
+      enabled: true,
+      activeLeagueId: 'l',
+      leagues: [
+        {
+          id: 'l',
+          name: 'L',
+          classes: [],
+          rules: [],
+          ignoreRules: [],
+          fallback: 'sim',
+        },
+      ],
+    });
+    await vi.advanceTimersByTimeAsync(600);
+    expect(mocks.getSessionData.mock.calls.length).toBeGreaterThan(1);
     expect(mocks.onSession).toHaveBeenCalledTimes(sessions + 1);
     bridge.stop();
   });

@@ -60,7 +60,10 @@ export const LeagueSettings = ({
   const pending = useRef<LeagueSettingsValue | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const lastSave = useRef(0);
+  const [status, setStatus] = useState('');
   const settings = draft ?? stored;
+  const latestSettings = useRef(settings);
+  latestSettings.current = settings;
 
   const flush = useCallback(() => {
     clearTimeout(timer.current);
@@ -79,7 +82,10 @@ export const LeagueSettings = ({
       })
       .catch((err) => {
         logger.error('[League] Failed to save settings', err);
-        if (!pending.current && save === lastSave.current) setDraft(null);
+        if (!pending.current && save === lastSave.current)
+          setStatus(
+            'Your last change could not be saved. It is still shown here; change anything to try again.'
+          );
       });
   }, [bridge]);
 
@@ -104,7 +110,6 @@ export const LeagueSettings = ({
     [flush]
   );
 
-  const [status, setStatus] = useState('');
   const [ruleQuery, setRuleQuery] = useState('');
   const [hiddenQuery, setHiddenQuery] = useState('');
   const fallbackLabelId = useId();
@@ -144,12 +149,12 @@ export const LeagueSettings = ({
     });
   };
 
-  const addLeague = (next: League) => {
+  const addLeague = (next: League, base = settings) => {
     update(
       {
-        ...settings,
+        ...base,
         activeLeagueId: next.id,
-        leagues: [...settings.leagues, next],
+        leagues: [...base.leagues, next],
       },
       true
     );
@@ -169,21 +174,22 @@ export const LeagueSettings = ({
     );
   };
 
-  const loadAsNew = (loaded: League) => {
-    addLeague({ ...loaded, id: newLeagueId() });
+  const loadAsNew = (loaded: League, base = settings) => {
+    addLeague({ ...loaded, id: newLeagueId() }, base);
     setStatus(`Imported ${leagueLabel(loaded)}.`);
   };
 
   const replaceLeague = (loaded: League, existingId: string) => {
-    if (!settings.leagues.some((entry) => entry.id === existingId)) {
-      loadAsNew(loaded);
+    const base = latestSettings.current ?? settings;
+    if (!base.leagues.some((entry) => entry.id === existingId)) {
+      loadAsNew(loaded, base);
       return;
     }
     update(
       {
-        ...settings,
+        ...base,
         activeLeagueId: existingId,
-        leagues: settings.leagues.map((entry) =>
+        leagues: base.leagues.map((entry) =>
           entry.id === existingId ? { ...loaded, id: existingId } : entry
         ),
       },
@@ -193,21 +199,29 @@ export const LeagueSettings = ({
   };
 
   const importLeague = async (file: File) => {
+    const profileId = settings.profileId;
     try {
       const parsed = normalizeLeague(JSON.parse(await readFileText(file)));
       if (!parsed) {
         setStatus('That file is not an irDashies league.');
         return;
       }
+      const base = latestSettings.current;
+      if (!base || base.profileId !== profileId) {
+        setStatus(
+          'The profile changed while the file was read; load it again.'
+        );
+        return;
+      }
       const name = leagueLabel(parsed).toLowerCase();
-      const existing = settings.leagues.find(
+      const existing = base.leagues.find(
         (entry) => leagueLabel(entry).toLowerCase() === name
       );
       if (existing) {
         setPendingImport({ league: parsed, existingId: existing.id });
         return;
       }
-      loadAsNew(parsed);
+      loadAsNew(parsed, base);
     } catch {
       setStatus('That file is not an irDashies league.');
     }
@@ -215,6 +229,8 @@ export const LeagueSettings = ({
 
   const importCsv = async (file: File) => {
     if (!league) return;
+    const leagueId = league.id;
+    const profileId = settings.profileId;
     let text: string;
     try {
       text = await readFileText(file);
@@ -228,8 +244,21 @@ export const LeagueSettings = ({
       setStatus('No drivers found in that CSV file.');
       return;
     }
-    const result = applyLeagueCsv(league, rows);
-    updateLeague(() => result.league);
+    const base = latestSettings.current;
+    const target = base?.leagues.find((entry) => entry.id === leagueId);
+    if (!base || !target || base.profileId !== profileId) {
+      setStatus(
+        'The league or profile changed while the CSV file was read; import it again.'
+      );
+      return;
+    }
+    const result = applyLeagueCsv(target, rows);
+    update({
+      ...base,
+      leagues: base.leagues.map((entry) =>
+        entry.id === leagueId ? result.league : entry
+      ),
+    });
     setStatus(
       `Imported ${rows.length} ${rows.length === 1 ? 'line' : 'lines'}: ` +
         `${result.rulesAdded} added, ${result.rulesUpdated} updated, ` +

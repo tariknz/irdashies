@@ -285,6 +285,7 @@ export const normalizeLeagueName = (name: string | number | null | undefined) =>
     .toLowerCase();
 
 export const LEAGUE_PATTERN_MAX_LENGTH = 200;
+export const LEAGUE_PATTERN_MAX_REPEATS = 3;
 
 export type LeaguePatternProblem = 'invalid' | 'risky';
 
@@ -296,13 +297,18 @@ interface PatternGroup {
 const isRepeatAt = (pattern: string, index: number) => {
   const char = pattern[index];
   if (char === '*' || char === '+') return true;
-  return char === '{' && /^\{\d+,\d*\}/.test(pattern.slice(index));
+  if (char !== '{') return false;
+  const bounds = /^\{(\d+)(,(\d*))?\}/.exec(pattern.slice(index));
+  if (!bounds) return false;
+  if (bounds[2] === undefined) return Number(bounds[1]) > 1;
+  return bounds[3] === '' || Number(bounds[3]) > 1;
 };
 
 const hasRiskyRepetition = (pattern: string) => {
   if (/\\[1-9]|\\k</.test(pattern)) return true;
   const groups: PatternGroup[] = [{ repeats: false, alternates: false }];
   let inClass = false;
+  let repeats = 0;
   for (let index = 0; index < pattern.length; index += 1) {
     const char = pattern[index];
     const group = groups[groups.length - 1];
@@ -326,10 +332,11 @@ const hasRiskyRepetition = (pattern: string) => {
     } else if (char === '|') {
       group.alternates = true;
     } else if (isRepeatAt(pattern, index)) {
+      repeats += 1;
       group.repeats = true;
     }
   }
-  return false;
+  return repeats > LEAGUE_PATTERN_MAX_REPEATS;
 };
 
 export const leagueCarPatternProblem = (

@@ -4,6 +4,7 @@ import {
   useStandingsSelector,
   standingsSelectors,
   useCarIdxClassEstLapTime,
+  useSessionLeagueHiddenDrivers,
 } from '@irdashies/context';
 import { SessionState } from '@irdashies/types';
 import { recentOfficialLapPace } from '@irdashies/domain';
@@ -63,6 +64,7 @@ export const useClassLapEstimates = (
   // qualifying lap: iRacing's own baseline for the car/track/class, available
   // from the moment the session loads.
   const classEstLapTimes = useCarIdxClassEstLapTime();
+  const hiddenDrivers = useSessionLeagueHiddenDrivers();
   const simPositions = useStandingsSelector(
     (snapshot) => snapshot.carIdxSimPosition,
     { enabled }
@@ -259,6 +261,8 @@ export const useClassLapEstimates = (
       const hiddenLap = carIdxLap?.[simLeaderCarIdx] ?? 0;
       const hiddenPace =
         recentOfficialLapPace(lapTimeHistory[simLeaderCarIdx] ?? [], numLaps) ??
+        hiddenDrivers?.find((driver) => driver.CarIdx === simLeaderCarIdx)
+          ?.CarClassEstLapTime ??
         classEstLapTimes?.[simLeaderCarIdx];
       if (hiddenLap > 0 && hiddenPace && hiddenPace > 0) {
         const hiddenLaps =
@@ -301,5 +305,6 @@ export const useClassLapEstimates = (
     carIdxLapDistPct,
     classEstLapTimes,
     simPositions,
+    hiddenDrivers,
   ]);
 };

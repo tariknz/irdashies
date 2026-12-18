@@ -38,10 +38,9 @@ vi.mock('./defineBridge', () => ({
 vi.mock('../storage/leagueSettings', () => ({
   getLeagueLibrary: () => state.leagues,
   saveLeagueLibrary: state.saveLeagueLibrary,
-  takeLegacyLeagueSelection: () => {
-    const legacy = state.legacy;
+  peekLegacyLeagueSelection: () => state.legacy,
+  clearLegacyLeagueSelection: () => {
     state.legacy = undefined;
-    return legacy;
   },
 }));
 
@@ -64,7 +63,7 @@ vi.mock('../league/leagueRuntime', () => ({
 
 vi.mock('../logger', () => ({ default: { warn: vi.fn() } }));
 
-import { setupLeagueBridge } from './leagueBridge';
+import { drainLeagueSaves, setupLeagueBridge } from './leagueBridge';
 
 const league = (id: string): League => ({
   id,
@@ -205,7 +204,7 @@ describe('setupLeagueBridge', () => {
     expect(saved).toMatchObject({ enabled: true, profileId: 'b' });
   });
 
-  it('moves an older league mode into a profile that has none', () => {
+  it('moves an older league mode into a profile that has none', async () => {
     state.currentProfile = 'c';
     state.legacy = { enabled: true, leagueId: 'sprint' };
     setupLeagueBridge();
@@ -213,6 +212,65 @@ describe('setupLeagueBridge', () => {
       enabled: true,
       leagueId: 'sprint',
     });
+    await vi.waitFor(() => expect(state.legacy).toBeUndefined());
+  });
+
+  it('keeps an older league mode when moving it into the profile fails', async () => {
+    state.currentProfile = 'c';
+    state.legacy = { enabled: true, leagueId: 'sprint' };
+    state.saveProfileLeague.mockRejectedValueOnce(new Error('disk full'));
+    setupLeagueBridge();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(state.legacy).toEqual({ enabled: true, leagueId: 'sprint' });
+  });
+
+  it('writes a profile selection again after a failed write', async () => {
+    setupLeagueBridge();
+    const value = {
+      enabled: false,
+      activeLeagueId: 'cup',
+      leagues: [league('cup'), league('sprint')],
+      profileId: 'a',
+    };
+    state.saveProfileLeague.mockImplementationOnce(
+      async (id: string, selection: ProfileLeague) => {
+        state.profiles.set(id, selection);
+        throw new Error('disk full');
+      }
+    );
+    await expect(
+      state.handlers.get('league:save')?.({}, value)
+    ).rejects.toThrow('disk full');
+    await state.handlers.get('league:save')?.({}, value);
+    expect(state.saveProfileLeague).toHaveBeenCalledTimes(2);
+    await state.handlers.get('league:save')?.({}, value);
+    expect(state.saveProfileLeague).toHaveBeenCalledTimes(2);
+  });
+
+  it('lets shutdown wait for a save in progress', async () => {
+    setupLeagueBridge();
+    let finish: () => void = () => undefined;
+    state.saveLeagueLibrary.mockImplementationOnce(
+      (leagues: League[]) =>
+        new Promise((resolve) => {
+          finish = () => resolve(leagues);
+        })
+    );
+    const saving = state.handlers.get('league:save')?.(
+      {},
+      { enabled: true, activeLeagueId: 'cup', leagues: [league('cup')] }
+    );
+    let drained = false;
+    const draining = drainLeagueSaves().then(() => {
+      drained = true;
+    });
+    await Promise.resolve();
+    expect(drained).toBe(false);
+    finish();
+    await saving;
+    await draining;
+    expect(drained).toBe(true);
   });
 
   it('keeps the league a profile already has over an older league mode', () => {

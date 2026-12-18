@@ -10,7 +10,8 @@ import { defineRendererSubscriptionBridge } from './defineBridge';
 import {
   getLeagueLibrary,
   saveLeagueLibrary,
-  takeLegacyLeagueSelection,
+  clearLegacyLeagueSelection,
+  peekLegacyLeagueSelection,
 } from '../storage/leagueSettings';
 import {
   getCurrentProfileId,
@@ -39,12 +40,24 @@ const currentLeagueSettings = (): LeagueSettings => {
 };
 
 const migrateLegacySelection = () => {
-  const legacy = takeLegacyLeagueSelection();
+  const legacy = peekLegacyLeagueSelection();
+  if (!legacy) return;
   const profileId = getCurrentProfileId();
-  if (!legacy || getProfileLeague(profileId)) return;
-  saveProfileLeague(profileId, legacy).catch((error: unknown) =>
-    logger.warn('[League] Could not move league mode to the profile', error)
-  );
+  if (getProfileLeague(profileId)) {
+    clearLegacyLeagueSelection();
+    return;
+  }
+  saveProfileLeague(profileId, legacy)
+    .then(clearLegacyLeagueSelection)
+    .catch((error: unknown) =>
+      logger.warn('[League] Could not move league mode to the profile', error)
+    );
+};
+
+const pendingSaves = new Set<Promise<unknown>>();
+
+export const drainLeagueSaves = async () => {
+  await Promise.allSettled([...pendingSaves]);
 };
 
 export function setupLeagueBridge() {
@@ -75,7 +88,8 @@ export function setupLeagueBridge() {
   apply();
   const offDashboardUpdated = onDashboardUpdated(() => apply());
   ipcMain.handle('league:get', () => currentLeagueSettings());
-  ipcMain.handle('league:save', async (_event, value: unknown) => {
+  const unsavedProfiles = new Set<string>();
+  const save = async (value: unknown) => {
     const settings = normalizeLeagueSettings(value);
     if (!settings) throw new TypeError('Invalid league settings');
     const leagues = await saveLeagueLibrary(settings.leagues);
@@ -90,13 +104,30 @@ export function setupLeagueBridge() {
     // is rewritten only when this profile's league mode or league changes.
     const stored = getProfileLeague(profileId);
     if (
+      unsavedProfiles.has(profileId) ||
       !stored ||
       stored.enabled !== selection.enabled ||
       stored.leagueId !== selection.leagueId
     ) {
-      await saveProfileLeague(profileId, selection);
+      try {
+        await saveProfileLeague(profileId, selection);
+        unsavedProfiles.delete(profileId);
+      } catch (error) {
+        unsavedProfiles.add(profileId);
+        throw error;
+      }
     }
     return apply();
+  };
+  ipcMain.handle('league:save', (_event, value: unknown) => {
+    const pending = save(value);
+    const tracked = pending.then(
+      () => undefined,
+      () => undefined
+    );
+    pendingSaves.add(tracked);
+    void tracked.then(() => pendingSaves.delete(tracked));
+    return pending;
   });
   ipcMain.handle('league:export', async (_event, value: unknown) => {
     const league = normalizeLeague(value);

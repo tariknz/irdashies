@@ -299,9 +299,10 @@ export class SessionTimingProcessor implements TelemetryProcessor<SessionTimingS
     if (carIdx === null || carIdx < 0) return 0;
     const average = this.lapTimes()[carIdx] ?? 0;
     if (average > 0) return average;
-    const driver = this.session?.DriverInfo?.Drivers?.find(
-      (entry) => entry?.CarIdx === carIdx
-    );
+    const info = this.session?.DriverInfo;
+    const driver =
+      info?.Drivers?.find((entry) => entry?.CarIdx === carIdx) ??
+      info?.LeagueHiddenDrivers?.find((entry) => entry?.CarIdx === carIdx);
     const estimate = driver?.CarClassEstLapTime;
     return typeof estimate === 'number' && estimate > 1 ? estimate : 0;
   }

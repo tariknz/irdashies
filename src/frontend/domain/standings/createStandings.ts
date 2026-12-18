@@ -610,7 +610,7 @@ export const augmentStandingsWithIRating = (
   groupedStandings: [string, Standings[]][],
   simRatingField?: SimRatingField
 ): [string, Standings[]][] => {
-  if (simRatingField && simRatingField.classPositions.length > 0)
+  if (simRatingField?.classPositions.some((position) => position > 0))
     return augmentStandingsWithSimRating(groupedStandings, simRatingField);
   return groupedStandings.map(([classId, classStandings]) => {
     const raceResultsInput: RaceResult<number>[] = classStandings

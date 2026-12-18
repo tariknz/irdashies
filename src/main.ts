@@ -66,7 +66,7 @@ import {
   initializeLeagueSettings,
   flushLeagueSettings,
 } from './app/storage/leagueSettings';
-import { setupLeagueBridge } from './app/bridge/leagueBridge';
+import { drainLeagueSaves, setupLeagueBridge } from './app/bridge/leagueBridge';
 import { flushStorageWritesOnShutdown } from './app/storage/storage';
 import {
   initializeSettingsWindowBounds,
@@ -795,6 +795,7 @@ const handleBeforeQuit = createBeforeQuitHandler({
     disposeGarage61SearchSession?.();
     racePlan?.dispose();
     disposeLeagueBridge?.();
+    await drainLeagueSaves();
     channelBus.dispose();
     // Storage writes are debounced, so drain all pending queues within the
     // coordinator deadline before the process exits.

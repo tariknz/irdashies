@@ -470,11 +470,11 @@ export async function publishIRacingSDKEvents(
                 // tape: publish the session now, and let the refresh below run
                 // the current frame through it.
                 if (leagueReadPending && latestSession) {
-                  leagueReadPending = false;
                   perfMetrics.markStart('sdkSessionRead');
                   const session = sdk.getSessionData();
                   perfMetrics.markEnd('sdkSessionRead');
                   if (session) {
+                    leagueReadPending = false;
                     publishSession(
                       session,
                       sdk.getTelemetry()?.SessionNum?.value?.[0]

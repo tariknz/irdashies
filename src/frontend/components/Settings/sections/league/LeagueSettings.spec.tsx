@@ -579,6 +579,90 @@ describe('LeagueSettings', () => {
     ]);
   });
 
+  it('keeps an edit whose save failed, and says so', async () => {
+    const bridge = createBridge({
+      enabled: true,
+      activeLeagueId: 'sunday',
+      leagues: [league()],
+    });
+    bridge.saveSettings.mockRejectedValueOnce(new Error('disk full'));
+    render(<LeagueSettings bridge={bridge} />);
+    const name = await screen.findByRole('textbox', { name: 'League name' });
+    fireEvent.change(name, { target: { value: 'Sunday Cup Pro' } });
+
+    expect(
+      await screen.findByText(/Your last change could not be saved/)
+    ).toBeInTheDocument();
+    expect(name).toHaveValue('Sunday Cup Pro');
+  });
+
+  it('applies a CSV import on top of edits made while the file was read', async () => {
+    let finish: () => Promise<void> = async () => undefined;
+    class SlowReader {
+      result: string | null = null;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      readAsText(file: File) {
+        finish = async () => {
+          this.result = await file.text();
+          this.onload?.();
+        };
+      }
+    }
+    vi.stubGlobal('FileReader', SlowReader);
+    try {
+      const bridge = createBridge({
+        enabled: true,
+        activeLeagueId: 'sunday',
+        leagues: [league()],
+      });
+      const { container } = render(<LeagueSettings bridge={bridge} />);
+      await screen.findByRole('button', { name: 'Import CSV' });
+      const input = container.querySelector<HTMLInputElement>(
+        'input[accept^=".csv"]'
+      );
+      if (!input) throw new Error('No CSV input');
+      fireEvent.change(input, {
+        target: {
+          files: [
+            new File(['123;Pro;#ff0000;2'], 'a.csv', { type: 'text/csv' }),
+          ],
+        },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Add class' }));
+      await act(async () => {
+        await finish();
+      });
+
+      await waitFor(() =>
+        expect(lastSaved(bridge).leagues[0].classes.map((c) => c.name)).toEqual(
+          ['Class 1', 'Pro']
+        )
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('returns focus to the league chooser when its list closes with Escape', async () => {
+    const bridge = createBridge({
+      enabled: true,
+      activeLeagueId: 'sunday',
+      leagues: [league(), league({ id: 'monday', name: 'Monday Sprint' })],
+    });
+    render(<LeagueSettings bridge={bridge} />);
+    const chooser = await screen.findByRole('button', {
+      name: 'Choose a league',
+    });
+    fireEvent.click(chooser);
+    const option = screen.getByRole('button', { name: 'Monday Sprint' });
+    fireEvent.keyDown(option, { key: 'Escape' });
+    expect(
+      screen.queryByRole('button', { name: 'Monday Sprint' })
+    ).not.toBeInTheDocument();
+    expect(chooser).toHaveFocus();
+  });
+
   it('imports drivers and classes from a CSV file', async () => {
     const bridge = createBridge({
       enabled: true,

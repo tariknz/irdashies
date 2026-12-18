@@ -1,6 +1,5 @@
 import type {
   CameraGroup,
-  Driver,
   Session,
   SessionQualifyPosition,
   SessionResults,
@@ -8,11 +7,7 @@ import type {
 import { create, useStore } from 'zustand';
 import { useStoreWithEqualityFn } from 'zustand/traditional';
 import { arrayShallowCompare } from './arrayShallowCompare';
-import {
-  setLeagueClassColors,
-  setLeagueSingleClassColor,
-} from '@irdashies/utils/colors';
-import { LEAGUE_CLASS_ID_BASE } from '@irdashies/types';
+import { setLeagueSingleClassColor } from '@irdashies/utils/colors';
 import { shallow } from 'zustand/shallow';
 
 interface SessionState {
@@ -27,20 +22,9 @@ export const useSessionStore = create<SessionState>((set) => ({
   resetSession: () => set({ session: null }),
 }));
 
-let leagueColorDrivers: readonly Driver[] | undefined;
-
-useSessionStore.subscribe((state) => {
-  const info = state.session?.DriverInfo;
-  setLeagueSingleClassColor(info?.LeagueSingleClassColor);
-  if (info?.Drivers === leagueColorDrivers) return;
-  leagueColorDrivers = info?.Drivers;
-  const colors = new Set<number>();
-  for (const driver of leagueColorDrivers ?? []) {
-    if (driver.CarClassID >= LEAGUE_CLASS_ID_BASE)
-      colors.add(driver.CarClassColor & 0xffffff);
-  }
-  setLeagueClassColors(colors);
-});
+useSessionStore.subscribe((state) =>
+  setLeagueSingleClassColor(state.session?.DriverInfo?.LeagueSingleClassColor)
+);
 
 export const useSessionDrivers = () =>
   useStoreWithEqualityFn(
