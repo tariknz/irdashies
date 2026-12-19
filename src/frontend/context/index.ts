@@ -2,6 +2,11 @@ export * from './DashboardContext/DashboardContext';
 export * from './RunningStateContext/RunningStateContext';
 export * from './SessionStore/SessionProvider';
 export * from './SessionStore/SessionStore';
+export {
+  findSessionDriver,
+  useLeagueDriverName,
+  useLeagueView,
+} from './SessionStore/leagueView';
 export * from './TelemetryStore/StoryTelemetryProvider';
 export * from './TelemetryInspectorStore';
 export * from './ChannelStore';

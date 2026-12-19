@@ -1,6 +1,7 @@
 import { BrowserWindow, dialog, ipcMain } from 'electron';
 import { writeFile } from 'node:fs/promises';
 import {
+  LEAGUE_FLUSH_EVENT,
   leagueSettingsForProfile,
   normalizeLeague,
   normalizeLeagueSettings,
@@ -23,6 +24,8 @@ import { setLeagueSettings } from '../league/leagueRuntime';
 import logger from '../logger';
 
 export const LEAGUE_SETTINGS_EVENT = 'league:settings';
+
+const FLUSH_REPLY_MS = 150;
 
 // Letters of any script are kept: \w alone would turn "España" into "Espaa".
 const exportFileName = (name: string) =>
@@ -58,6 +61,14 @@ const pendingSaves = new Set<Promise<unknown>>();
 
 export const drainLeagueSaves = async () => {
   await Promise.allSettled([...pendingSaves]);
+};
+
+export const requestLeagueFlush = async () => {
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed()) window.webContents.send(LEAGUE_FLUSH_EVENT);
+  }
+  await new Promise((resolve) => setTimeout(resolve, FLUSH_REPLY_MS));
+  await drainLeagueSaves();
 };
 
 export function setupLeagueBridge() {

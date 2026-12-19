@@ -109,6 +109,7 @@ describe.skipIf(!available)('League mode over the recorded LMU race', () => {
       const opponentLapDistanceState = createLmuOpponentLapDistanceState();
       let harness: ReturnType<typeof createLeagueReplayHarness> | undefined;
       const deadline = Date.now() + REPLAY_TIMEOUT_MS - 20_000;
+      let finished = false;
 
       expect(sdk.start()).toBe(true);
       try {
@@ -116,7 +117,10 @@ describe.skipIf(!available)('League mode over the recorded LMU race', () => {
           const rawSession = harness ? null : sdk.readSession();
           const raw = rawSession ?? sdk.read();
           if (!raw.running) {
-            if (harness) break;
+            if (harness) {
+              finished = true;
+              break;
+            }
             continue;
           }
           if (rawSession) {
@@ -137,6 +141,7 @@ describe.skipIf(!available)('League mode over the recorded LMU race', () => {
         sdk.stop();
       }
       if (!harness) throw new Error('The LMU tape gave no session');
+      expect(finished, 'the recording played to its end').toBe(true);
       const result = harness.result();
       expect(result.frames).toBeGreaterThan(1000);
       expect(result.hiddenCount).toBeGreaterThan(0);

@@ -111,6 +111,9 @@ export class PitStopProcessor implements TelemetryProcessor<
     const leaguePositions = frame.LeagueSimCarIdxClassPosition
       ? frame.CarIdxClassPosition?.value
       : undefined;
+    const leagueClasses = frame.LeagueSimCarIdxClassPosition
+      ? frame.CarIdxClass?.value
+      : undefined;
     const compounds = frame.CarIdxTireCompound?.value;
     const repairs = frame.CarIdxFastRepairsUsed?.value;
 
@@ -148,6 +151,9 @@ export class PitStopProcessor implements TelemetryProcessor<
             classPosition: toInt(positions?.[carIdx], 0),
             leagueClassPosition: leaguePositions
               ? toInt(leaguePositions[carIdx], 0)
+              : undefined,
+            leagueClassId: leagueClasses
+              ? toInt(leagueClasses[carIdx], -1)
               : undefined,
             compound: toInt(compounds?.[carIdx], -1),
             repairs: toInt(repairs?.[carIdx], 0),
@@ -249,6 +255,7 @@ export class PitStopProcessor implements TelemetryProcessor<
       lap: number;
       classPosition: number;
       leagueClassPosition?: number;
+      leagueClassId?: number;
       compound: number;
       repairs: number;
     }
@@ -270,6 +277,9 @@ export class PitStopProcessor implements TelemetryProcessor<
       driverNameOut: driver?.name ?? '',
       classPositionIn: at.classPosition,
       classPositionOut: 0,
+      ...(at.leagueClassId !== undefined
+        ? { leagueClassId: at.leagueClassId }
+        : {}),
       ...(at.leagueClassPosition !== undefined
         ? { leagueClassPositionIn: at.leagueClassPosition }
         : {}),

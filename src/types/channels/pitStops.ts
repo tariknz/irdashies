@@ -44,6 +44,8 @@ export interface PitStopRecord {
   /** Position in the league class, when league mode was active at the time. */
   leagueClassPositionIn?: number;
   leagueClassPositionOut?: number;
+  /** The league class the car was in when those positions were recorded. */
+  leagueClassId?: number;
   compoundIn: number;
   compoundOut: number;
   /** Fast repairs used during the stop. */

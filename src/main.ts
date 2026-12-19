@@ -66,7 +66,11 @@ import {
   initializeLeagueSettings,
   flushLeagueSettings,
 } from './app/storage/leagueSettings';
-import { drainLeagueSaves, setupLeagueBridge } from './app/bridge/leagueBridge';
+import {
+  drainLeagueSaves,
+  requestLeagueFlush,
+  setupLeagueBridge,
+} from './app/bridge/leagueBridge';
 import { flushStorageWritesOnShutdown } from './app/storage/storage';
 import {
   initializeSettingsWindowBounds,
@@ -794,6 +798,7 @@ const handleBeforeQuit = createBeforeQuitHandler({
     disposeReplayContextRuntime?.();
     disposeGarage61SearchSession?.();
     racePlan?.dispose();
+    await requestLeagueFlush();
     disposeLeagueBridge?.();
     await drainLeagueSaves();
     channelBus.dispose();

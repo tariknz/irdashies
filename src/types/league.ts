@@ -59,9 +59,12 @@ export interface LeagueBridge {
   saveSettings(settings: LeagueSettings): Promise<LeagueSettings>;
   exportLeague(league: League): Promise<boolean>;
   onSettingsChanged(callback: (settings: LeagueSettings) => void): () => void;
+  onFlushRequest?(callback: () => void): () => void;
 }
 
 export const LEAGUE_CLASS_ID_BASE = 900000;
+
+export const LEAGUE_FLUSH_EVENT = 'league:flush';
 
 export const LEAGUE_CLASS_DEFAULT_COLOR = '#dc2626';
 

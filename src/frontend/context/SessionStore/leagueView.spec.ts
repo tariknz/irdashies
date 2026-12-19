@@ -1,18 +1,23 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type {
   Driver,
   Incident,
   LapHistorySnapshot,
   PitStopRecord,
   PitStopsSnapshot,
+  Session,
 } from '@irdashies/types';
 import {
+  findSessionDriver,
   leagueDriverName,
   leagueIncidents,
   leagueLapHistory,
   leaguePitStops,
   leagueViewOf,
+  resetLeagueView,
+  useLeagueViewStore,
 } from './leagueView';
+import { useSessionStore } from './SessionStore';
 
 const driver = (patch: Partial<Driver>): Driver =>
   ({ CarIsPaceCar: 0, IsSpectator: 0, ...patch }) as Driver;
@@ -80,7 +85,7 @@ describe('leagueViewOf', () => {
 });
 
 describe('leagueLapHistory', () => {
-  it('ranks each lap by overall position inside the league classes', () => {
+  it('ranks each lap by race order inside the league classes', () => {
     if (!view) throw new Error('no view');
     const snapshot = history([
       { car: 0, lap: 1, classPosition: 2, position: 3 },
@@ -97,6 +102,44 @@ describe('leagueLapHistory', () => {
     expect([at(0, 1), at(1, 1)]).toEqual([1, 2]);
     expect(snapshot.classPosition[0]).toBe(2);
     expect(rebuilt.lap).toBe(snapshot.lap);
+  });
+
+  it('ranks a crossing against the whole class, not only same-lap crossings', () => {
+    if (!view) throw new Error('no view');
+    const snapshot = history([
+      { car: 0, lap: 4, classPosition: 1, position: 1 },
+      { car: 1, lap: 1, classPosition: 1, position: 2 },
+    ]);
+    const timed = {
+      ...snapshot,
+      sessionTime: snapshot.sessionTime.map((_, slot) =>
+        slot === 0 ? 100 : slot === snapshot.capacity ? 110 : 0
+      ),
+    };
+    const rebuilt = leagueLapHistory(timed, view);
+    expect([
+      rebuilt.classPosition[0],
+      rebuilt.classPosition[snapshot.capacity],
+    ]).toEqual([1, 2]);
+  });
+
+  it('ranks by who crossed first when overall positions have moved since', () => {
+    if (!view) throw new Error('no view');
+    const snapshot = history([
+      { car: 0, lap: 1, classPosition: 1, position: 5 },
+      { car: 1, lap: 1, classPosition: 1, position: 5 },
+    ]);
+    const timed = {
+      ...snapshot,
+      sessionTime: snapshot.sessionTime.map((_, slot) =>
+        slot === 0 ? 100 : slot === snapshot.capacity ? 101 : 0
+      ),
+    };
+    const rebuilt = leagueLapHistory(timed, view);
+    expect([
+      rebuilt.classPosition[0],
+      rebuilt.classPosition[snapshot.capacity],
+    ]).toEqual([1, 2]);
   });
 
   it('keeps the recorded class position where no overall position was kept', () => {
@@ -124,6 +167,7 @@ describe('leaguePitStops and leagueIncidents', () => {
       stops: [
         stop({
           carIdx: 0,
+          leagueClassId: 900000,
           leagueClassPositionIn: 1,
           leagueClassPositionOut: 2,
         }),
@@ -150,7 +194,122 @@ describe('leaguePitStops and leagueIncidents', () => {
     const shown = leagueIncidents(incidents, view);
     expect(shown.map((i) => i.driverName)).toEqual(['Ace', 'Cid']);
     expect(shown[1]).toBe(incidents[1]);
-    expect(leagueDriverName(drivers, 'Anna')).toBe('Ace');
-    expect(leagueDriverName(drivers, 'Zoe')).toBe('Zoe');
+  });
+
+  it('uses league positions only as a pair recorded for the current league class', () => {
+    if (!view) throw new Error('no view');
+    const stop = (patch: Partial<PitStopRecord>) =>
+      ({
+        carIdx: 0,
+        driverNameIn: 'Anna',
+        driverNameOut: 'Anna',
+        classPositionIn: 5,
+        classPositionOut: 5,
+        exitTime: 100,
+        ...patch,
+      }) as PitStopRecord;
+    const positions = (record: PitStopRecord) => {
+      const [shown] = leaguePitStops(
+        { stops: [record] } as PitStopsSnapshot,
+        view
+      ).stops;
+      return [shown.classPositionIn, shown.classPositionOut];
+    };
+
+    expect(
+      positions(stop({ leagueClassId: 900000, leagueClassPositionOut: 1 }))
+    ).toEqual([5, 5]);
+    expect(
+      positions(
+        stop({
+          leagueClassId: 900001,
+          leagueClassPositionIn: 1,
+          leagueClassPositionOut: 1,
+        })
+      )
+    ).toEqual([5, 5]);
+    expect(
+      positions(
+        stop({
+          leagueClassId: 900000,
+          leagueClassPositionIn: 2,
+          exitTime: null,
+          classPositionOut: 0,
+        })
+      )
+    ).toEqual([2, 0]);
+    expect(
+      positions(stop({ leagueClassId: 900000, leagueClassPositionIn: 2 }))
+    ).toEqual([5, 5]);
+  });
+});
+
+describe('the league view store', () => {
+  afterEach(() => {
+    useSessionStore.getState().resetSession();
+    resetLeagueView();
+  });
+
+  const session = (
+    roster: Driver[],
+    hiddenRoster: Driver[] = [],
+    subSessionId = 1
+  ) =>
+    ({
+      WeekendInfo: { SubSessionID: subSessionId, SessionID: 1 },
+      DriverInfo: { Drivers: roster, LeagueHiddenDrivers: hiddenRoster },
+    }) as unknown as Session;
+
+  it('keeps the same view for a roster refresh that changes nothing', () => {
+    useSessionStore.getState().setSession(session(drivers, hidden));
+    const first = useLeagueViewStore.getState().view;
+    useSessionStore.getState().setSession(
+      session(
+        drivers.map((d) => ({ ...d })),
+        hidden
+      )
+    );
+    expect(useLeagueViewStore.getState().view).toBe(first);
+  });
+
+  it('keeps the view after a disconnect until another event or league mode off', () => {
+    useSessionStore.getState().setSession(session(drivers, hidden));
+    const view = useLeagueViewStore.getState().view;
+    useSessionStore.getState().resetSession();
+    expect(useLeagueViewStore.getState().view).toBe(view);
+    expect(leagueDriverName('Anna')).toBe('Ace');
+
+    useSessionStore
+      .getState()
+      .setSession(session([driver({ CarIdx: 0, UserName: 'X' })], [], 2));
+    expect(useLeagueViewStore.getState().view).toBeUndefined();
+  });
+
+  it('remembers nicknames of drivers who left during the event', () => {
+    useSessionStore.getState().setSession(session(drivers, hidden));
+    useSessionStore.getState().setSession(
+      session(
+        [
+          driver({
+            CarIdx: 0,
+            CarClassID: 900000,
+            SimCarClassID: 1,
+            UserName: 'Rex',
+            SimUserName: 'Rob',
+          }),
+        ],
+        hidden
+      )
+    );
+    expect(leagueDriverName('Anna')).toBe('Ace');
+    expect(leagueDriverName('Rob')).toBe('Rex');
+    expect(leagueDriverName('Zoe')).toBe('Zoe');
+  });
+
+  it('finds a driver in the shown or the hidden list', () => {
+    const info = session(drivers, hidden).DriverInfo;
+    expect(findSessionDriver(info, 3)?.UserName).toBe('Dan');
+    expect(findSessionDriver(info, 1)?.UserName).toBe('Ben');
+    expect(findSessionDriver(info, 9)).toBeUndefined();
   });
 });

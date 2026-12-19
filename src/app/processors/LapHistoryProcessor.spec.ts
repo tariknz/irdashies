@@ -108,6 +108,9 @@ describe('LapHistoryProcessor', () => {
     expect(crossings(snapshot, 1)[0].classPosition).toBe(1);
     expect(snapshot.position?.[0]).toBe(3);
     expect(snapshot.position?.[snapshot.capacity]).toBe(1);
+
+    processor.onFrame(frame({ sessionTime: 10, sessionNum: 1, laps: [1, 1] }));
+    expect(processor.snapshot().position).toBeUndefined();
   });
 
   it('does not record a crossing on the first frame a car is seen', () => {

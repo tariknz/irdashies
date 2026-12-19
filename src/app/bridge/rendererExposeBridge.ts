@@ -55,7 +55,11 @@ import type { TapeReplayBridge } from '@irdashies/types';
 // The module itself, not the barrel: preload needs this one list, not every
 // default the types package exports.
 import { RENDERER_PERF_MEASURE_NAMES } from '../../types/performance';
-import { normalizeLeagueSettings, type LeagueBridge } from '../../types/league';
+import {
+  LEAGUE_FLUSH_EVENT,
+  normalizeLeagueSettings,
+  type LeagueBridge,
+} from '../../types/league';
 
 /** The shape the race plan settings read before anything else. */
 const isRacePlanState = (value: unknown): value is RacePlanState =>
@@ -146,6 +150,13 @@ export function exposeBridge() {
       parse: normalizeLeagueSettings,
       label: '[League] Settings',
     }),
+    onFlushRequest: (callback) => {
+      const handler = () => callback();
+      ipcRenderer.on(LEAGUE_FLUSH_EVENT, handler);
+      return () => {
+        ipcRenderer.removeListener(LEAGUE_FLUSH_EVENT, handler);
+      };
+    },
   });
   if (isRendererPerfMetricsEnabled()) {
     defineBridge<RendererPerfBridge>('rendererPerfBridge', {

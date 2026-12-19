@@ -94,6 +94,8 @@ export const LeagueSettings = ({
 
   useEffect(() => flush, [flush]);
 
+  useEffect(() => bridge?.onFlushRequest?.(flush), [bridge, flush]);
+
   useEffect(() => {
     mounted.current = true;
     return () => {

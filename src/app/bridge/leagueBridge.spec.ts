@@ -63,7 +63,11 @@ vi.mock('../league/leagueRuntime', () => ({
 
 vi.mock('../logger', () => ({ default: { warn: vi.fn() } }));
 
-import { drainLeagueSaves, setupLeagueBridge } from './leagueBridge';
+import {
+  drainLeagueSaves,
+  requestLeagueFlush,
+  setupLeagueBridge,
+} from './leagueBridge';
 
 const league = (id: string): League => ({
   id,
@@ -246,6 +250,30 @@ describe('setupLeagueBridge', () => {
     expect(state.saveProfileLeague).toHaveBeenCalledTimes(2);
     await state.handlers.get('league:save')?.({}, value);
     expect(state.saveProfileLeague).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks windows to flush pending edits before shutdown drains saves', async () => {
+    vi.useFakeTimers();
+    try {
+      setupLeagueBridge();
+      state.send.mockClear();
+      let drained = false;
+      const flushing = requestLeagueFlush().then(() => {
+        drained = true;
+      });
+      expect(state.send).toHaveBeenCalledWith('league:flush');
+      await state.handlers.get('league:save')?.(
+        {},
+        { enabled: true, activeLeagueId: 'cup', leagues: [league('cup')] }
+      );
+      expect(drained).toBe(false);
+      await vi.advanceTimersByTimeAsync(200);
+      await flushing;
+      expect(drained).toBe(true);
+      expect(state.saveLeagueLibrary).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('lets shutdown wait for a save in progress', async () => {

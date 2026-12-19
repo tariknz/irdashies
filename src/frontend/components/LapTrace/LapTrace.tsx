@@ -12,6 +12,7 @@ import {
   useLapTraceInvalidReason,
   useLapTraceRecordingPercent,
   useLapTraceStore,
+  useLeagueDriverName,
   useTrackStateSelector,
 } from '@irdashies/context';
 import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
@@ -150,9 +151,14 @@ export const LapTrace = (props: LapTraceProps) => {
   );
 
   const referenceLap = useReferenceLap();
+  const referenceDriver = useLeagueDriverName(
+    referenceLap?.source.kind === 'session'
+      ? referenceLap.source.driver
+      : undefined
+  );
   const referenceLabel =
-    referenceLap?.source.kind === 'session' && referenceLap.source.driver
-      ? `${referenceLap.source.label} · ${referenceLap.source.driver}`
+    referenceLap?.source.kind === 'session' && referenceDriver
+      ? `${referenceLap.source.label} · ${referenceDriver}`
       : referenceLap?.source.label;
 
   const referenceError = useLapTraceStore((s) => s.referenceError);

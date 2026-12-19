@@ -121,6 +121,7 @@ describe('PitStopProcessor', () => {
       ({
         ...frame(time, cars),
         CarIdxClassPosition: { value: cars.map(() => 1) },
+        CarIdxClass: { value: cars.map(() => 900000) },
         LeagueSimCarIdxClassPosition: {
           value: cars.map((car) => car.position ?? 1),
         },
@@ -145,6 +146,7 @@ describe('PitStopProcessor', () => {
         classPositionOut: 6,
         leagueClassPositionIn: 1,
         leagueClassPositionOut: 1,
+        leagueClassId: 900000,
       }),
     ]);
   });

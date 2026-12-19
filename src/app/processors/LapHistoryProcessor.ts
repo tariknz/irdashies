@@ -223,6 +223,7 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
     this.count.fill(0);
     this.start.fill(0);
     this.previousLap.fill(-1);
+    delete this.latest.position;
     this.publish();
   }
 }

@@ -4,6 +4,7 @@ import { IncidentType } from '@irdashies/types';
 import type { Incident } from '@irdashies/types';
 import type { Session } from '@irdashies/types';
 import { useSessionStore } from '../SessionStore/SessionStore';
+import { resetLeagueView } from '../SessionStore/leagueView';
 import {
   currentHydrationEpoch,
   useAllIncidents,
@@ -231,6 +232,9 @@ describe('RaceControlStore', () => {
       } finally {
         useSessionStore.getState().resetSession();
       }
+      const { result: afterDisconnect } = renderHook(() => useAllIncidents());
+      expect(afterDisconnect.current.map((i) => i.driverName)).toEqual(['Ace']);
+      resetLeagueView();
       const { result } = renderHook(() => useAllIncidents());
       expect(result.current.map((i) => i.driverName)).toEqual(['Anna', 'Dan']);
     });

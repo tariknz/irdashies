@@ -45,6 +45,7 @@ const sessionStore = vi.hoisted(() => {
 });
 
 vi.mock('@irdashies/context', async () => ({
+  useLeagueView: () => undefined,
   filterIncidents: (
     await vi.importActual<
       typeof import('../../../../context/RaceControlStore/RaceControlStore')

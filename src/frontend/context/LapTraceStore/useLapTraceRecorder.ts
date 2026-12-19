@@ -7,6 +7,7 @@ import type {
 } from '@irdashies/types';
 import logger from '@irdashies/utils/logger';
 import { useSessionStore } from '../SessionStore/SessionStore';
+import { findSessionDriver } from '../SessionStore/leagueView';
 import { getChannelSnapshotStore } from '../ChannelStore/ChannelSnapshotStore';
 import { useLapTraceStore } from './LapTraceStore';
 import { useLovelyTrackData } from '../shared/useLovelyTrackData';
@@ -151,10 +152,9 @@ export const useLapTraceRecorder = (
       if (!session) return;
 
       const trackId = session.WeekendInfo?.TrackID ?? -1;
-      const playerCarIdx = session.DriverInfo?.DriverCarIdx ?? -1;
-      const drivers = session.DriverInfo?.Drivers ?? [];
       const carPath =
-        drivers.find((d) => d.CarIdx === playerCarIdx)?.CarPath ?? '';
+        findSessionDriver(session.DriverInfo, session.DriverInfo?.DriverCarIdx)
+          ?.CarPath ?? '';
 
       // Both are required for the storage key — recording before the driver is
       // known would file lap 1 under the wrong car.
