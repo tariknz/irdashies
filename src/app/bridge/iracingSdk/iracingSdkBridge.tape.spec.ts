@@ -4,6 +4,11 @@ import { EMPTY_LEAGUE_SETTINGS, type Session } from '@irdashies/types';
 
 const mocks = vi.hoisted(() => ({
   connected: true,
+  startFrameWaiter: vi.fn<(hz: number, wake: () => void) => boolean>(
+    () => false
+  ),
+  setFrameRate: vi.fn(),
+  readFrame: vi.fn(() => 0),
   waitForData: vi.fn(() => true),
   ready: vi.fn(async () => true),
   stopSDK: vi.fn(),
@@ -31,6 +36,9 @@ vi.mock('../../irsdk', () => ({
     }
     currDataVersion = 1;
     ready = mocks.ready;
+    startFrameWaiter = mocks.startFrameWaiter;
+    setFrameRate = mocks.setFrameRate;
+    readFrame = mocks.readFrame;
     waitForData = mocks.waitForData;
     getTelemetry = () => telemetry;
     getSessionData = mocks.getSessionData;
@@ -133,7 +141,67 @@ describe('iRacing polling and paused tape demand', () => {
     vi.unstubAllEnvs();
   });
 
-  describe('live 60 Hz polling', () => {
+  it('drains live batches in order without timers and follows visible demand through reload', async () => {
+    vi.stubEnv('IRDASHIES_TELEMETRY_REPLAY', '');
+    mocks.startFrameWaiter.mockReturnValueOnce(true);
+    const { bridge, bus } = await startBridge();
+    const [hz, wake] = mocks.startFrameWaiter.mock.calls[0];
+    const target = {
+      id: 2,
+      isDestroyed: () => false,
+      isVisible: () => true,
+      send: vi.fn(),
+    };
+    const running = vi.fn();
+    bridge.onRunningState(running);
+    try {
+      expect(hz).toBe(25);
+      bus.subscribe(target, 'driver-controls.snapshot', 60);
+      expect(mocks.setFrameRate).toHaveBeenLastCalledWith(60);
+      bus.rendererBecameHidden(2);
+      expect(mocks.setFrameRate).toHaveBeenLastCalledWith(25);
+      bus.rendererBecameVisible(2);
+      expect(mocks.setFrameRate).toHaveBeenLastCalledWith(60);
+      bus.removeRenderer(2);
+      expect(mocks.setFrameRate).toHaveBeenLastCalledWith(25);
+      bus.subscribe(target, 'driver-controls.snapshot', 25);
+      bus.subscribe(target, 'driver-controls.snapshot', 60);
+      expect(mocks.setFrameRate).toHaveBeenLastCalledWith(60);
+      mocks.readFrame.mockReturnValueOnce(1).mockReturnValueOnce(1);
+      wake();
+      await Promise.resolve();
+      expect(mocks.onFrame).toHaveBeenCalledTimes(2);
+      expect(mocks.onFrame).toHaveBeenCalledWith(telemetry, true);
+      expect(mocks.onSession).toHaveBeenCalledOnce();
+      // An in-place session switch bypasses the regular 500 ms YAML poll.
+      telemetry.SessionNum.value[0] = 3;
+      mocks.readFrame
+        .mockReturnValueOnce(1)
+        .mockReturnValueOnce(-1)
+        .mockReturnValueOnce(1);
+      wake();
+      await Promise.resolve();
+      expect(mocks.onSession).toHaveBeenCalledTimes(3);
+      expect(mocks.onSession).toHaveBeenLastCalledWith(session, 3);
+      expect(running.mock.calls).toEqual([[true], [false], [true]]);
+      expect(mocks.onFrame).toHaveBeenCalledTimes(4);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(mocks.waitForData).not.toHaveBeenCalled();
+    } finally {
+      telemetry.SessionNum.value[0] = 2;
+      bridge.stop();
+    }
+    const reads = mocks.readFrame.mock.calls.length;
+    wake();
+    await Promise.resolve();
+    expect(mocks.readFrame).toHaveBeenCalledTimes(reads);
+    expect(mocks.stopSDK).toHaveBeenCalledOnce();
+    mocks.setFrameRate.mockClear();
+    bus.removeRenderer(2);
+    expect(mocks.setFrameRate).not.toHaveBeenCalled();
+  });
+
+  describe('60 Hz polling fallback', () => {
     beforeEach(() => {
       vi.stubEnv('IRDASHIES_TELEMETRY_REPLAY', '');
       mocks.sdkWaitEnabled = true;
@@ -260,6 +328,7 @@ describe('iRacing polling and paused tape demand', () => {
 
   it('initializes session data before the destination frame and refreshes new demand once while paused', async () => {
     const { bus, bridge } = await startBridge();
+    expect(mocks.startFrameWaiter).not.toHaveBeenCalled();
     expect(mocks.onSession).toHaveBeenCalledWith(session, 2);
     expect(mocks.onFrame).toHaveBeenCalledWith(telemetry);
     expect(mocks.onSession.mock.invocationCallOrder[0]).toBeLessThan(

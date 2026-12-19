@@ -407,6 +407,28 @@ export class IRacingSDK {
     return result;
   }
 
+  public startFrameWaiter(hz: number, wake: () => void): boolean {
+    if (!this._sdk?.startFrameWaiter) return false;
+    if (!this._sdk.startFrameWaiter(hz, wake)) {
+      throw new Error('Failed to start iRacing frame waiter');
+    }
+    return true;
+  }
+
+  public setFrameRate(hz: number): void {
+    this._sdk?.setFrameRate?.(hz);
+  }
+
+  public readFrame(): 1 | 0 | -1 {
+    const result = this._sdk?.readFrame?.() ?? 0;
+    if (result === -1) this.resetSessionData();
+    return result;
+  }
+
+  public takeFrameStats() {
+    return this._sdk?.takeFrameStats?.();
+  }
+
   public getTapeReplayStatus(): TapeReplayStatus | null {
     return this._sdk?.getTapeReplayStatus?.() ?? null;
   }
