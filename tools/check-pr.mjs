@@ -1,6 +1,9 @@
 import { conventionalTitle } from './conventional-title.mjs';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+import { micromark } from 'micromark';
+import { gfm, gfmHtml } from 'micromark-extension-gfm';
+import { parseFragment } from 'parse5';
 
 function structure(body) {
   return body
@@ -48,70 +51,25 @@ function hasPerformanceEvidence(body) {
   return false;
 }
 
-function isScreenshotLine(line) {
-  const source =
-    /^!\[[^\]]*\]\((https:\/\/[^ )]+)\)/.exec(line)?.[1] ??
-    /^<img\b[^>]*?\ssrc=["'](https:\/\/[^"']+)["'][^>]*>/i.exec(line)?.[1];
-  return /^https:\/\/(?:github\.com\/user-attachments\/assets\/[\w-]+|user-images\.githubusercontent\.com\/[\w./-]+)$/.test(
-    source ?? ''
-  );
-}
+const attachmentUrl =
+  /^https:\/\/(?:github\.com\/user-attachments\/assets\/[\w-]+|user-images\.githubusercontent\.com\/[\w./-]+)$/;
 
 function hasScreenshot(section) {
-  // The format job runs before dependency installation. Only scan for the
-  // Markdown constructs that can hide a standalone attachment.
-  let fence = '';
-  let inComment = false;
-  let inParagraph = false;
-  for (const line of section.split(/\r?\n/)) {
-    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
-    if (fence) {
-      if (marker?.[1].startsWith(fence) && !marker[2].trim()) fence = '';
-      continue;
+  // Preserve pasted <img> tags for inspection only. The HTML is never
+  // displayed or executed. CommonMark only recognises the standard closer.
+  const html = micromark(section.replaceAll('--!>', '-->'), {
+    allowDangerousHtml: true,
+    extensions: [gfm()],
+    htmlExtensions: [gfmHtml()],
+  });
+  const pending = [parseFragment(html)];
+  while (pending.length) {
+    const node = pending.pop();
+    if (node.tagName === 'img') {
+      const src = node.attrs.find((attr) => attr.name === 'src')?.value;
+      if (src && attachmentUrl.test(src)) return true;
     }
-    if (!inComment) {
-      // Indented code cannot interrupt a caption paragraph. A continuation
-      // can still open a comment that hides the following screenshot.
-      if (!inParagraph && /^(?: {4}| {0,3}\t)/.test(line)) continue;
-      if (marker && (marker[1][0] === '~' || !marker[2].includes('`'))) {
-        fence = marker[1];
-        inParagraph = false;
-        continue;
-      }
-    }
-
-    // Only paired backtick runs in a caption can hide a comment opener.
-    const tokens = [...line.matchAll(/`+|<!--|--!?>/g)];
-    const lastRun = new Map(tokens.map((match) => [match[0], match.index]));
-    let ticks = '';
-    let visible = '';
-    let start = 0;
-    for (const { 0: token, index } of tokens) {
-      if (inComment) {
-        if (token === '-->' || token === '--!>') {
-          inComment = false;
-          start = index + token.length;
-        }
-      } else if (ticks) {
-        if (token === ticks) ticks = '';
-      } else if (token === '<!--') {
-        visible += line.slice(start, index);
-        inComment = true;
-      } else if (
-        token[0] === '`' &&
-        line[index - 1] !== '\\' &&
-        lastRun.get(token) > index
-      ) {
-        ticks = token;
-      }
-    }
-    if (!inComment) visible += line.slice(start);
-    const content = visible.replace(/^[ \t]+/, '');
-    if (isScreenshotLine(content)) return true;
-    // Headings and horizontal rules end a paragraph without a blank line.
-    const heading = /^#{1,6}(?:[ \t]|$)|^(?:=+|-+)[ \t]*$/.test(content);
-    const rule = /^(?:\*{3,}|_{3,}|-{3,})$/.test(content.replace(/[ \t]/g, ''));
-    inParagraph = content.length > 0 && !heading && !rule;
+    if (node.childNodes) pending.push(...node.childNodes);
   }
   return false;
 }
