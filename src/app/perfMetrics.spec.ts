@@ -112,3 +112,37 @@ describe('SDK wait instrumentation', () => {
     expect(metrics.report().sdkWait?.calls).toBe(0);
   });
 });
+
+it('counts missed SDK ticks and queue overflow separately from intentional sampling', () => {
+  const metrics = new TelemetryPerfMetrics(true);
+  metrics.takeFrameStats = () => ({
+    captured: 998,
+    skipped: 2,
+    overflow: 3,
+    sampledOut: 580,
+  });
+  expect(metrics.report().sdkFrames?.skippedPercent).toBe(0.5);
+});
+
+it('attributes late queue losses to the full run while reporting interval counts', () => {
+  const metrics = new TelemetryPerfMetrics(true);
+  const interval = { captured: 0, skipped: 0, overflow: 0, sampledOut: 0 };
+  metrics.takeFrameStats = () => interval;
+  expect(metrics.report().sdkFrames?.skippedPercent).toBe(0);
+  interval.captured = 16;
+  expect(metrics.report().sdkFrames?.skippedPercent).toBe(0);
+  // A new frame and a disconnect evict two frames from the previous interval.
+  interval.captured = 1;
+  interval.overflow = 2;
+  expect(metrics.report().sdkFrames).toEqual({
+    ...interval,
+    skippedPercent: 200 / 17,
+  });
+  metrics.takeFrameStats = () => ({
+    captured: 0,
+    skipped: 0,
+    overflow: 1,
+    sampledOut: 0,
+  });
+  expect(metrics.report().sdkFrames?.skippedPercent).toBeCloseTo(300 / 17);
+});

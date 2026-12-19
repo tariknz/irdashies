@@ -54,6 +54,11 @@ describe('Gantry widget runtime definition', () => {
     );
   });
 
+  it('reads the active camera for the camera buttons at a capped rate', () => {
+    expect(definition.channels).toContain('camera.state');
+    expect(definition.channelRates['camera.state']).toBeLessThanOrEqual(5);
+  });
+
   it('declares no raw-telemetry channel of its own', () => {
     const channels: readonly string[] = definition.channels;
     expect(channels.some((channel) => channel.includes('telemetry'))).toBe(

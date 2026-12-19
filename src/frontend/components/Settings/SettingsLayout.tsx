@@ -22,6 +22,7 @@ import { SettingsMenu } from './SettingsMenu';
 import { AppUpdateStatusProvider } from './AppUpdateStatusContext';
 import { AppUpdateNotice } from './components/AppUpdateNotice';
 import { HeaderProfilePicker } from './components/HeaderProfilePicker';
+import { LeagueModeLink } from './components/LeagueModeLink';
 import { settingsPageKind, type SettingsPageKind } from './settingsPageKind';
 import { widgetSettingsType } from './widgetSettingsType';
 import {
@@ -249,6 +250,7 @@ const SettingsLayoutContent = () => {
                 if (pathname === '/settings/profiles') mainRef.current?.focus();
               }}
             />
+            <LeagueModeLink />
           </div>
           <div className="hidden min-w-0 items-center justify-self-center gap-2 text-xs text-slate-400 sm:flex">
             {simulatorName && (

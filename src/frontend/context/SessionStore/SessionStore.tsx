@@ -7,6 +7,7 @@ import type {
 import { create, useStore } from 'zustand';
 import { useStoreWithEqualityFn } from 'zustand/traditional';
 import { arrayShallowCompare } from './arrayShallowCompare';
+import { setLeagueSingleClassColor } from '@irdashies/utils/colors';
 import { shallow } from 'zustand/shallow';
 
 interface SessionState {
@@ -21,10 +22,21 @@ export const useSessionStore = create<SessionState>((set) => ({
   resetSession: () => set({ session: null }),
 }));
 
+useSessionStore.subscribe((state) =>
+  setLeagueSingleClassColor(state.session?.DriverInfo?.LeagueSingleClassColor)
+);
+
 export const useSessionDrivers = () =>
   useStoreWithEqualityFn(
     useSessionStore,
     (state) => state.session?.DriverInfo?.Drivers,
+    arrayShallowCompare
+  );
+
+export const useSessionLeagueHiddenDrivers = () =>
+  useStoreWithEqualityFn(
+    useSessionStore,
+    (state) => state.session?.DriverInfo?.LeagueHiddenDrivers,
     arrayShallowCompare
   );
 

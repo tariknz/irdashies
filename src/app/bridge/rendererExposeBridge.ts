@@ -55,6 +55,7 @@ import type { TapeReplayBridge } from '@irdashies/types';
 // The module itself, not the barrel: preload needs this one list, not every
 // default the types package exports.
 import { RENDERER_PERF_MEASURE_NAMES } from '../../types/performance';
+import { normalizeLeagueSettings, type LeagueBridge } from '../../types/league';
 
 /** The shape the race plan settings read before anything else. */
 const isRacePlanState = (value: unknown): value is RacePlanState =>
@@ -132,6 +133,18 @@ export function exposeBridge() {
       channel: 'racePlan:state',
       parse: (value) => (isRacePlanState(value) ? value : undefined),
       label: '[RacePlan] State',
+    }),
+  });
+  defineBridge<LeagueBridge>('leagueBridge', {
+    getSettings: () => ipcRenderer.invoke('league:get'),
+    saveSettings: (settings) => ipcRenderer.invoke('league:save', settings),
+    exportLeague: (league) => ipcRenderer.invoke('league:export', league),
+    onSettingsChanged: createSharedSubscription({
+      name: 'league',
+      key: 'settings',
+      channel: 'league:settings',
+      parse: normalizeLeagueSettings,
+      label: '[League] Settings',
     }),
   });
   if (isRendererPerfMetricsEnabled()) {
@@ -556,6 +569,8 @@ export function exposeBridge() {
       ipcRenderer.invoke('raceControl:replayPitStop', stop, seconds),
     focusDriver: (carNumber: string) =>
       ipcRenderer.invoke('raceControl:focusDriver', carNumber),
+    switchCamera: (groupNum: number) =>
+      ipcRenderer.invoke('raceControl:switchCamera', groupNum),
     clearIncidents: () => ipcRenderer.invoke('raceControl:clearIncidents'),
     showGantryWindow: () => ipcRenderer.invoke('raceControl:showGantryWindow'),
   });

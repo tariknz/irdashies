@@ -277,6 +277,30 @@ describe('generateMockData', () => {
     expect(second.CarLeftRight).toBe(first.CarLeftRight);
   });
 
+  it('points the camera at the requested group and car', () => {
+    const bridge = generateMockData();
+    const frames: Telemetry[] = [];
+    bridge.onTelemetry((frame) => frames.push(frame));
+    const watched = demoSession.DriverInfo.Drivers.find(
+      (driver) =>
+        driver.CarIdx !== recordedTelemetry.CamCarIdx.value[0] &&
+        driver.CarNumber
+    );
+    if (!watched) throw new Error('Demo session has no second car');
+
+    bridge.changeCameraNumber(watched.CarNumber, 11, 0);
+    vi.advanceTimersByTime(100);
+    bridge.changeCameraNumber('no-such-car', 0, 0);
+    frames.length = 0;
+    vi.advanceTimersByTime(100);
+    bridge.stop();
+
+    const last = frames[frames.length - 1];
+    expect(last.CamGroupNumber.value[0]).toBe(11);
+    expect(last.CamCarIdx.value[0]).toBe(watched.CarIdx);
+    expect(recordedTelemetry.CamGroupNumber.value[0]).toBe(21);
+  });
+
   it('times the race order as its own perf section', () => {
     const metrics = { markStart: vi.fn(), markEnd: vi.fn() };
     const bridge = generateMockData(undefined, { metrics });

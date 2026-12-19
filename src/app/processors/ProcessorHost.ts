@@ -285,7 +285,7 @@ export class ProcessorHost {
           // Seed the first visible window. For a processWhileHidden processor
           // this is the only way a re-shown window sees what it missed.
           if (!wasVisible && activeCount > 0 && state.processor) {
-            this.publishIfChanged(state, true);
+            this.publishIfChanged(state, 'force');
           }
         }
       )
@@ -308,7 +308,7 @@ export class ProcessorHost {
     this.reconcileDemand();
     for (const channel of this.directDemand) {
       const state = this.statesByChannel.get(channel);
-      if (state?.processor) this.publishIfChanged(state, true);
+      if (state?.processor) this.publishIfChanged(state, 'force');
     }
   }
 
@@ -333,7 +333,7 @@ export class ProcessorHost {
     }
   }
 
-  onFrame(frame: Telemetry): void {
+  onFrame(frame: Telemetry, sourcePaced = false): void {
     if (this.disposed) return;
     const frameTime = this.frameClock(frame);
     for (const state of this.states) {
@@ -351,7 +351,8 @@ export class ProcessorHost {
         () => processor.onFrame(frame),
         'Processing'
       );
-      if (succeeded) this.publishIfChanged(state);
+      if (succeeded)
+        this.publishIfChanged(state, sourcePaced ? 'sample' : 'normal');
     }
   }
 
@@ -370,7 +371,7 @@ export class ProcessorHost {
         this.runSafely(state, 'dispose', () =>
           state.processor?.onLifecycle({ type: 'disconnect' })
         );
-        this.publishIfChanged(state, true);
+        this.publishIfChanged(state, 'force');
       }
       this.deactivate(state);
     }
@@ -496,7 +497,10 @@ export class ProcessorHost {
     if (event.type === 'disconnect') this.reconcileDemand(false);
   }
 
-  private publishIfChanged(state: RuntimeState, force = false): void {
+  private publishIfChanged(
+    state: RuntimeState,
+    mode: 'normal' | 'sample' | 'force' = 'normal'
+  ): void {
     const processor = state.processor;
     if (!processor || !this.directDemand.has(state.definition.channel)) return;
     let snapshot: ChannelPayloads[ProcessorChannel] | undefined;
@@ -505,11 +509,25 @@ export class ProcessorHost {
     });
     if (!snapshotSucceeded || snapshot === undefined) return;
     const token = snapshotToken(snapshot);
-    if (!force && token === state.lastPublishedToken) return;
+    if (mode !== 'force' && token === state.lastPublishedToken) return;
     const succeeded = this.runSafely(
       state,
       'publication',
-      () => this.bus.publish(state.definition.channel, snapshot),
+      () => {
+        const channel = state.definition.channel;
+        if (
+          mode === 'sample' &&
+          (channel === 'lap-trace.sample' ||
+            channel === 'driver-controls.snapshot')
+        ) {
+          this.bus.publishSample(
+            channel,
+            snapshot as ChannelPayloads[typeof channel]
+          );
+        } else {
+          this.bus.publish(channel, snapshot);
+        }
+      },
       'Publication'
     );
     if (succeeded) {

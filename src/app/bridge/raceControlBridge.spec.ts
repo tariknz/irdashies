@@ -361,8 +361,10 @@ describe('camera group across a bridge change', () => {
       sessionWithGroups([{ GroupNum: 13, GroupName: 'Far Chase' }])
     );
 
+    const pitStop = { sessionNum: 2, sessionTime: 1000, carNumber: '7' };
+
     // The first bridge resolves the group normally.
-    handlers.get('raceControl:focusDriver')?.({}, '7');
+    handlers.get('raceControl:replayPitStop')?.({}, pitStop, 5);
     expect(first.bridge.changeCameraNumber).toHaveBeenCalledWith('7', 13, 0);
 
     // Swap the bridge and re-wire, without the new one publishing a session.
@@ -373,10 +375,33 @@ describe('camera group across a bridge change', () => {
     const rewire = vi.mocked(onBridgeChanged).mock.calls[0]?.[0] as () => void;
     rewire();
 
-    handlers.get('raceControl:focusDriver')?.({}, '7');
+    handlers.get('raceControl:replayPitStop')?.({}, pitStop, 5);
 
     // Group 0 means "leave the camera alone", which is the safe fallback.
     expect(second.bridge.changeCameraNumber).toHaveBeenCalledWith('7', 0, 0);
+  });
+
+  it('focuses a driver on the camera group already selected, not the incident camera', () => {
+    const { runtime } = createRuntime();
+    const sdk = createBridge();
+    vi.mocked(getCurrentBridge).mockReturnValue(
+      sdk.bridge as unknown as ReturnType<typeof getCurrentBridge>
+    );
+    setupRaceControlBridge(
+      runtime,
+      dashboardWith({ incidentCameraGroup: 'Far Chase' })
+    );
+    sdk.publishSession(
+      sessionWithGroups([
+        { GroupNum: 13, GroupName: 'Far Chase' },
+        { GroupNum: 18, GroupName: 'TV1' },
+      ])
+    );
+
+    handlers.get('raceControl:switchCamera')?.({}, 18);
+    handlers.get('raceControl:focusDriver')?.({}, '07');
+
+    expect(sdk.bridge.changeCameraNumber).toHaveBeenLastCalledWith('07', 0, 0);
   });
 
   it('replays a pit stop on Far Chase whatever the incident camera is', () => {
@@ -407,5 +432,142 @@ describe('camera group across a bridge change', () => {
       2,
       995000
     );
+  });
+});
+
+describe('switchCamera', () => {
+  const session = {
+    CameraInfo: {
+      Groups: [
+        { GroupNum: 1, GroupName: 'Nose' },
+        { GroupNum: 9, GroupName: 'Custom Blimp' },
+      ],
+    },
+    DriverInfo: {
+      DriverCarIdx: 0,
+      Drivers: [
+        { CarIdx: 0, CarNumber: '42' },
+        { CarIdx: 3, CarNumber: '07' },
+      ],
+    },
+  } as unknown as Session;
+
+  const setup = (published: Session | null = session) => {
+    let publishSession: ((session: Session) => void) | undefined;
+    let publishFrame: ((frame: unknown) => void) | undefined;
+    const bridge = {
+      onSessionData: vi.fn((cb: (session: Session) => void) => {
+        publishSession = cb;
+        return () => undefined;
+      }),
+      onTelemetry: vi.fn((cb: (frame: unknown) => void) => {
+        publishFrame = cb;
+        return () => undefined;
+      }),
+      changeCameraNumber: vi.fn(),
+    };
+    vi.mocked(getCurrentBridge).mockReturnValue(
+      bridge as unknown as ReturnType<typeof getCurrentBridge>
+    );
+    const { runtime } = createRuntime();
+    setupRaceControlBridge(runtime);
+    if (published) publishSession?.(published);
+    return {
+      bridge,
+      runtime,
+      watch: (carIdx: number) =>
+        publishFrame?.({ CamCarIdx: { value: [carIdx] } }),
+      switchCamera: (groupNum: unknown) =>
+        handlers.get('raceControl:switchCamera')?.({}, groupNum),
+    };
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    handlers.clear();
+    dashboardListeners.clear();
+  });
+
+  it('switches the group and keeps the watched car', () => {
+    const { bridge, runtime, switchCamera, watch } = setup();
+    watch(3);
+
+    switchCamera(9);
+
+    expect(runtime.onFrame).toHaveBeenCalledOnce();
+    expect(bridge.changeCameraNumber).toHaveBeenCalledWith('07', 9, 0);
+  });
+
+  it("falls back to the player's car before the camera reports a car", () => {
+    const { bridge, switchCamera } = setup();
+
+    switchCamera(1);
+
+    expect(bridge.changeCameraNumber).toHaveBeenCalledWith('42', 1, 0);
+  });
+
+  it("falls back to the player's car when the watched car is not in the session", () => {
+    const { bridge, switchCamera, watch } = setup();
+    watch(30);
+
+    switchCamera(1);
+
+    expect(bridge.changeCameraNumber).toHaveBeenCalledWith('42', 1, 0);
+  });
+
+  it('ignores a group the session does not offer', () => {
+    const { bridge, switchCamera } = setup();
+
+    switchCamera(5);
+
+    expect(bridge.changeCameraNumber).not.toHaveBeenCalled();
+  });
+
+  it.each([1.5, '1', null, Number.NaN, 0, -1])(
+    'ignores the invalid group %s',
+    (groupNum) => {
+      const { bridge, switchCamera } = setup();
+
+      switchCamera(groupNum);
+
+      expect(bridge.changeCameraNumber).not.toHaveBeenCalled();
+    }
+  );
+
+  it('ignores a switch before any session arrives', () => {
+    const { bridge, switchCamera, watch } = setup(null);
+    watch(3);
+
+    switchCamera(9);
+
+    expect(bridge.changeCameraNumber).not.toHaveBeenCalled();
+  });
+
+  it('ignores a switch when no car number can be found', () => {
+    const noDrivers = {
+      CameraInfo: session.CameraInfo,
+      DriverInfo: { DriverCarIdx: 0, Drivers: [] },
+    } as unknown as Session;
+    const { bridge, switchCamera, watch } = setup(noDrivers);
+    watch(3);
+
+    switchCamera(9);
+
+    expect(bridge.changeCameraNumber).not.toHaveBeenCalled();
+  });
+
+  it('forgets the watched car when the bridge is replaced', () => {
+    const { bridge, switchCamera, watch } = setup();
+    watch(3);
+    const rewire = vi.mocked(onBridgeChanged).mock.calls[0]?.[0] as () => void;
+    rewire();
+    const session2 = bridge.onSessionData.mock.calls[1]?.[0] as (
+      session: Session
+    ) => void;
+    session2(session);
+
+    switchCamera(9);
+
+    expect(bridge.changeCameraNumber).toHaveBeenCalledWith('42', 9, 0);
   });
 });

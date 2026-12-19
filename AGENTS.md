@@ -3,6 +3,7 @@
 Protect simulator frame time and telemetry correctness. Before a non-trivial
 change, read the relevant [architecture rules](docs/ARCHITECTURE_RULES.md).
 Use a feature branch and preserve existing dashboards and profiles.
+For independent code reviews, follow [REVIEW.md](REVIEW.md).
 
 - Use typed channels and narrow selectors. Keep full precision for control
   animation, frame deltas, lap recording and fuel calculations. Limit display

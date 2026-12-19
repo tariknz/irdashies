@@ -335,6 +335,14 @@ export const GantrySettings = memo(() => {
 
                     <SettingDivider />
 
+                    <SettingProp path="cameraSelector.enabled" />
+                    {(config.cameraSelector?.enabled ??
+                      defaultConfig.cameraSelector.enabled) && (
+                      <SettingProp path="cameraSelector.side" />
+                    )}
+
+                    <SettingDivider />
+
                     <SettingButtonGroupRow<GantryConfig['speedUnit']>
                       title="Speed Units"
                       description={`Units for the speed settings on the Incidents tab. Values are always saved in km/h, so switching units never changes how incidents are detected.${
