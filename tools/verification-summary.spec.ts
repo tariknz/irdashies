@@ -135,6 +135,22 @@ describe('PR verification summary', () => {
     expect(read).not.toHaveBeenCalled();
   });
 
+  it('reports verification scripts without flagging unrelated commands', () => {
+    const summary = compare(
+      { scripts: { verify: 'npm run lint', start: 'old' } },
+      {
+        scripts: {
+          'verify:telemetry': 'npm run test:replay:curated',
+          start: 'new',
+        },
+      },
+      'package.json'
+    );
+    expect(summary).toContain('`verify`');
+    expect(summary).toContain('`verify:telemetry`');
+    expect(summary).not.toContain('`start`');
+  });
+
   it('only highlights relevant package scripts and stays quiet for routine changes', () => {
     expect(compare({ version: '1' }, { version: '2' }, 'package.json')).toBe(
       ''

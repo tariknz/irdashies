@@ -161,7 +161,7 @@ export function verificationSummary(files, readJson) {
       if (path === 'package.json') {
         const scripts = keys(a.scripts ?? {}, b.scripts ?? {}).filter(
           (name) =>
-            /^(lint|test|package|make|publish)(:|$)/.test(name) &&
+            /^(lint|test|verify|package|make|publish)(:|$)/.test(name) &&
             a.scripts?.[name] !== b.scripts?.[name]
         );
         if (scripts.length)
