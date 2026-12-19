@@ -75,7 +75,7 @@ static time_t lastValidTime = 0;
 
 // Count only committed, readable pages belonging to this view. The mapping is
 // owned until shutdown, so a producer reconnect cannot invalidate our view.
-static std::size_t readableViewSize(const char* base)
+std::size_t irsdk_readableViewSize(const char* base)
 {
     std::size_t size = 0;
     while (size < irdashies::irsdk::maxMappingBytes) {
@@ -105,7 +105,7 @@ bool irsdk_startup()
 		if(!pSharedMem)
 		{
 			pSharedMem = (const char *)MapViewOfFile(hMemMapFile, FILE_MAP_READ, 0, 0, 0);
-			mappedBytes = pSharedMem ? readableViewSize(pSharedMem) : 0;
+			mappedBytes = pSharedMem ? irsdk_readableViewSize(pSharedMem) : 0;
             if (pSharedMem && mappedBytes < sizeof(irsdk_header)) {
                 UnmapViewOfFile(pSharedMem);
                 pSharedMem = NULL;

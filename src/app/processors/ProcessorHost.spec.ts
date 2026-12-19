@@ -74,6 +74,35 @@ const definition = <K extends ProcessorChannel>(
 });
 
 describe('ProcessorHost', () => {
+  it.each(['lap-trace.sample', 'driver-controls.snapshot'] as const)(
+    'delivers every changed %s sample when several SDK ticks arrive together',
+    (channel) => {
+      const bus = new ChannelBus({ now: () => 0 });
+      const renderer = target(1);
+      bus.subscribe(renderer, channel, 60);
+      const sample = <K extends ProcessorChannel>(name: K) =>
+        definition(name, () =>
+          fakeProcessor(name, 60, (state) => state.version++)
+        );
+      const host = new ProcessorHost({
+        bus,
+        metrics: metrics(),
+        definitions: [
+          sample('lap-trace.sample'),
+          sample('driver-controls.snapshot'),
+        ],
+      });
+      renderer.send.mockClear();
+      for (const tick of [100, 101, 102, 103]) {
+        host.onFrame({ SessionTick: { value: [tick] } } as Telemetry, true);
+      }
+      expect(renderer.send.mock.calls.map((call) => call[2].version)).toEqual([
+        1, 2, 3, 4,
+      ]);
+      host.dispose();
+    }
+  );
+
   it('runs benchmark processors without renderer subscribers when forced', () => {
     vi.stubEnv('PERF_FORCE_PROCESSOR_DEMAND', '1');
     const bus = new ChannelBus();

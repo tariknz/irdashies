@@ -11,6 +11,7 @@
 import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
 import { app, BrowserWindow } from 'electron';
 import type { NumericSampleStats, Telemetry } from '@irdashies/types';
+import type { FrameStats } from './irsdk/native';
 import type { ChannelBusMetricsSnapshot } from './bridge/channelBridge';
 import { FixedSampleBuffer } from '../shared/performanceSamples';
 import { readProcessPrivateMemoryKB } from './processPrivateMemory';
@@ -55,6 +56,8 @@ export interface PerfReport {
   tickRateHz: number;
   tickIntervalMs: NumericSampleStats;
   sdkWait?: SdkWaitStats;
+  /** Interval counts and the cumulative loss percentage for this bridge. */
+  sdkFrames?: FrameStats & { skippedPercent: number };
   sections: Record<string, SectionStats>;
   eventLoopDelayMs: {
     mean: number;
@@ -172,6 +175,9 @@ export class TelemetryPerfMetrics {
   private iracingCpuForeground = new FixedSampleBuffer();
   private iracingCpuBackground = new FixedSampleBuffer();
   private iracingGpuUsage = new FixedSampleBuffer();
+  takeFrameStats?: () => FrameStats | undefined;
+  private sdkFramesExpected = 0;
+  private sdkFramesLost = 0;
   private sdkWaitDurations = new FixedSampleBuffer();
   private sdkWaitCalls = 0;
   private sdkWaitReads = 0;
@@ -346,6 +352,12 @@ export class TelemetryPerfMetrics {
     const nanosecondsToMilliseconds = (value: number): number =>
       Number.isFinite(value) ? value / 1_000_000 : 0;
 
+    const frames = this.takeFrameStats?.();
+    // A queue eviction can lose a frame captured before the last report.
+    if (frames) {
+      this.sdkFramesExpected += frames.captured + frames.skipped;
+      this.sdkFramesLost += frames.skipped + frames.overflow;
+    }
     const report: PerfReport = {
       schemaVersion: 1,
       timestamp: new Date().toISOString(),
@@ -356,6 +368,14 @@ export class TelemetryPerfMetrics {
       tickCount: this.tickCount,
       tickRateHz: this.tickCount / (elapsedMs / 1000),
       tickIntervalMs: this.tickIntervals.summarize(),
+      ...(frames && {
+        sdkFrames: {
+          ...frames,
+          skippedPercent: this.sdkFramesExpected
+            ? (100 * this.sdkFramesLost) / this.sdkFramesExpected
+            : 0,
+        },
+      }),
       ...(this.sdkWaitEnabled
         ? {
             sdkWait: {
