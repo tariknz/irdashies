@@ -76,6 +76,11 @@ export interface Driver {
   SimCarClassID?: number;
   SimCarClassShortName?: string;
   SimUserName?: string;
+  /**
+   * Set by league mode on a car it moves into a league class: the league's id
+   * and the class's id, which stay the same when classes are reordered.
+   */
+  LeagueClassKey?: string;
 }
 
 export interface Tire {

@@ -5,6 +5,7 @@ import type {
 } from '@irdashies/types';
 import type { Incident, IncidentThresholds } from '../../types/raceControl';
 import { IncidentDetector } from '../services/incidentDetector';
+import { simSessionOf } from '../league/simSession';
 import type { TelemetryProcessor } from './TelemetryProcessor';
 import logger from '../logger';
 
@@ -55,7 +56,8 @@ export class IncidentProcessor implements TelemetryProcessor<Incident[]> {
     });
   }
 
-  init(session: Session): void {
+  init(leagueSession: Session): void {
+    const session = simSessionOf(leagueSession);
     this.lastSession = session;
     this.detector.updateSession(session, this.currentSessionNum ?? undefined);
     const trackLen = session?.WeekendInfo?.TrackLength;

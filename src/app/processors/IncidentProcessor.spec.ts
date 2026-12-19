@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Session, Telemetry } from '@irdashies/types';
 import { IncidentProcessor } from './IncidentProcessor';
+import { rememberSimSession } from '../league/simSession';
 import { type Incident, IncidentType } from '../../types/raceControl';
 import { TrackLocation, SessionState } from '../../types/irSdk/enums';
 
@@ -186,6 +187,21 @@ describe('IncidentProcessor', () => {
     const emitted = processor.snapshot();
     expect(emitted).toHaveLength(1);
     expect(emitted[0].type).toBe(IncidentType.PitEntry);
+  });
+
+  it('records a hidden league car under its real name', () => {
+    const sim = raceSession();
+    const leagueSession = raceSession({
+      DriverInfo: { Drivers: [], LeagueHiddenDrivers: [] },
+    });
+    rememberSimSession(leagueSession, sim);
+    const processor = new IncidentProcessor();
+    processor.init(leagueSession);
+    pitEntryAt(processor, 100);
+
+    const emitted = processor.snapshot();
+    expect(emitted).toHaveLength(1);
+    expect(emitted[0]).toMatchObject({ carIdx: 0, driverName: 'Test' });
   });
 
   it('snapshot() is pure — repeated calls without an intervening onFrame return the same result', () => {

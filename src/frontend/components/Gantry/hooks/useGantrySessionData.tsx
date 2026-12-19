@@ -15,6 +15,7 @@ import {
   trackStateSelectors,
   useArchivedLapHistory,
   useLapHistorySnapshot,
+  useLeagueView,
   useLapTimesStoreUpdater,
   useReplayContextSnapshot,
   useSessionDrivers,
@@ -132,11 +133,12 @@ export const GantrySessionDataProvider = ({
   const historyVersion = isReplayFile
     ? archivedSnapshot
     : (liveSnapshot?.version ?? -1);
+  const leagueView = useLeagueView();
   const currentHistory = useMemo(
     () => (isReplayFile ? (archivedSnapshot ?? undefined) : liveSnapshot),
     // Deliberately keyed on the version, not the snapshot identity.
     // eslint-disable-next-line @eslint-react/exhaustive-deps
-    [isReplayFile, historyVersion]
+    [isReplayFile, historyVersion, leagueView]
   );
 
   // The session the history is for, including which replay. Moving to another

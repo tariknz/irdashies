@@ -6,6 +6,7 @@ import type {
 } from '@irdashies/types';
 import { EMPTY_SESSION_TIMING } from '../../types/channels/channel';
 import { SessionState } from '../../types/irSdk/enums';
+import { simSessionOf } from '../league/simSession';
 import type { TelemetryProcessor } from './TelemetryProcessor';
 
 const UPDATE_INTERVAL_SECONDS = 0.2;
@@ -45,7 +46,7 @@ export class SessionTimingProcessor implements TelemetryProcessor<SessionTimingS
   constructor(private readonly lapTimes: () => readonly number[] = () => []) {}
 
   init(session: Session): void {
-    this.session = session;
+    this.session = simSessionOf(session);
     const carIdx = session.DriverInfo?.DriverCarIdx;
     this.driverCarIdx =
       typeof carIdx === 'number' && carIdx >= 0 ? carIdx : null;

@@ -269,6 +269,65 @@ describe('lapHistoryStorage', () => {
     }
   });
 
+  it('keeps the overall positions league mode records, and rejects a bad array', async () => {
+    const {
+      saveLapHistory,
+      loadLapHistory,
+      rehydrateLapHistory,
+      __awaitPendingWrite,
+    } = await import('./lapHistoryStorage');
+    const source = populated();
+    const positions = source.lap.map((_, slot) => (slot % 7) + 1);
+    const withPositions = { ...source, position: positions };
+
+    await saveLapHistory('s1', withPositions, tmpDir);
+    await __awaitPendingWrite();
+    const stored = await loadLapHistory('s1', tmpDir);
+    if (!stored) throw new Error('expected stored lap history');
+    const target = makeSnapshot();
+    expect(rehydrateLapHistory(stored, target)).toBe(true);
+    expect(target.position).toEqual(positions);
+
+    await saveLapHistory(
+      's2',
+      { ...source, position: positions.slice(1) },
+      tmpDir
+    );
+    await __awaitPendingWrite();
+    expect((await loadLapHistory('s2', tmpDir))?.sessions['0']).toBeUndefined();
+  });
+
+  it('keeps which rings dropped crossings, and works it out for older files', async () => {
+    const {
+      saveLapHistory,
+      loadLapHistory,
+      rehydrateLapHistory,
+      __awaitPendingWrite,
+    } = await import('./lapHistoryStorage');
+    const source = populated();
+    const dropped = source.count.map((_, carIdx) => (carIdx === 0 ? 1 : 0));
+    await saveLapHistory('d1', { ...source, dropped }, tmpDir);
+    await __awaitPendingWrite();
+    const stored = await loadLapHistory('d1', tmpDir);
+    if (!stored) throw new Error('expected stored lap history');
+    const target = {
+      ...makeSnapshot(),
+      dropped: new Array<number>(CAR_COUNT).fill(0),
+    };
+    expect(rehydrateLapHistory(stored, target)).toBe(true);
+    expect(target.dropped).toEqual(dropped);
+
+    const count = source.count.map(() => CAPACITY);
+    const start = source.start.map((_, carIdx) => (carIdx === 1 ? 2 : 0));
+    const older = { ...makeSnapshot(), count, start };
+    await saveLapHistory('d2', older, tmpDir);
+    await __awaitPendingWrite();
+    const storedOlder = await loadLapHistory('d2', tmpDir);
+    if (!storedOlder) throw new Error('expected stored lap history');
+    expect(rehydrateLapHistory(storedOlder, target)).toBe(true);
+    expect(target.dropped).toEqual(start.map((value) => (value ? 1 : 0)));
+  });
+
   it('round-trips a wrapped ring buffer in oldest-to-newest order', async () => {
     const {
       saveLapHistory,

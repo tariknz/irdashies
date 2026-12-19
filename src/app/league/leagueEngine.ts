@@ -16,6 +16,7 @@ type DriverTest = (driver: Driver) => boolean;
 
 interface CompiledClass {
   id: number;
+  key: string;
   name: string;
   color: number;
   speed: number;
@@ -159,6 +160,7 @@ export const compileLeague = (league: League): CompiledLeague => {
       leagueClass.id,
       {
         id: LEAGUE_CLASS_ID_BASE + index,
+        key: `${league.id}/${leagueClass.id}`,
         name: leagueClass.name,
         color: leagueColorNumber(leagueClass.color),
         speed: leagueClass.speed,
@@ -306,6 +308,7 @@ export const applyLeagueToSession = (
       next.CarClassShortName = leagueClass.name;
       next.CarClassRelSpeed = leagueClass.speed;
       next.CarClassColor = leagueClass.color;
+      next.LeagueClassKey = leagueClass.key;
       overrides.set(driver.CarIdx, leagueClass.id);
     }
     if (nickname) {

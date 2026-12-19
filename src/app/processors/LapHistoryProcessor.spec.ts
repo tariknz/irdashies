@@ -88,6 +88,31 @@ describe('LapHistoryProcessor', () => {
     ]);
   });
 
+  it('records sim class and overall positions while league mode rewrites them', () => {
+    const league = (laps: number[], time: number) =>
+      ({
+        ...frame({ sessionTime: time, laps, classPositions: [1, 0] }),
+        CarIdxPosition: { value: [1, 0] },
+        LeagueSimCarIdxClassPosition: { value: [2, 1] },
+        LeagueSimCarIdxPosition: { value: [3, 1] },
+      }) as unknown as Telemetry;
+    const plain = run([
+      frame({ sessionTime: 100, laps: [4, 4] }),
+      frame({ sessionTime: 190, laps: [5, 5] }),
+    ]);
+    expect(plain.snapshot().position).toBeUndefined();
+
+    const processor = run([league([4, 4], 100), league([5, 5], 190)]);
+    const snapshot = processor.snapshot();
+    expect(crossings(snapshot, 0)[0].classPosition).toBe(2);
+    expect(crossings(snapshot, 1)[0].classPosition).toBe(1);
+    expect(snapshot.position?.[0]).toBe(3);
+    expect(snapshot.position?.[snapshot.capacity]).toBe(1);
+
+    processor.onFrame(frame({ sessionTime: 10, sessionNum: 1, laps: [1, 1] }));
+    expect(processor.snapshot().position).toBeUndefined();
+  });
+
   it('does not record a crossing on the first frame a car is seen', () => {
     const processor = run([frame({ sessionTime: 100, laps: [4] })]);
 
@@ -256,6 +281,8 @@ describe('LapHistoryProcessor', () => {
     const snapshot = processor.snapshot();
     expect(snapshot.count[0]).toBe(LAP_HISTORY_CAPACITY);
     expect(snapshot.start[0]).toBe(overflow);
+    expect(snapshot.dropped?.[0]).toBe(1);
+    expect(snapshot.dropped?.[1]).toBe(0);
 
     const retained = crossings(snapshot, 0);
     expect(retained).toHaveLength(LAP_HISTORY_CAPACITY);

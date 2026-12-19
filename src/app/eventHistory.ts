@@ -127,5 +127,6 @@ export const copySnapshot = (
   lap: [...snapshot.lap],
   sessionTime: [...snapshot.sessionTime],
   classPosition: [...snapshot.classPosition],
+  ...(snapshot.position ? { position: [...snapshot.position] } : {}),
   flags: [...snapshot.flags],
 });

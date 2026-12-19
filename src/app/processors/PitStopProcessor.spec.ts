@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PitStopRecord, Session, Telemetry } from '@irdashies/types';
 import { TrackLocation } from '@irdashies/types';
 import { DRIVER_SETTLE_SECONDS, PitStopProcessor } from './PitStopProcessor';
+import { rememberSimSession } from '../league/simSession';
 
 const { OnTrack, InPitStall, ApproachingPits, NotInWorld } = TrackLocation;
 
@@ -102,6 +103,102 @@ describe('PitStopProcessor', () => {
         driverNameOut: 'Driver A',
       }),
     ]);
+  });
+
+  it('records the sim roster and class, and the league class at the time', () => {
+    const sim = session([
+      { carIdx: 0, userId: 11, name: 'Driver A' },
+      { carIdx: 1, userId: 21, name: 'Driver B' },
+    ]);
+    const leagueSession = {
+      ...sim,
+      DriverInfo: {
+        Drivers: [
+          { CarIdx: 0, UserID: 11, UserName: 'Ace', CarClassID: 1 },
+          {
+            CarIdx: 1,
+            UserID: 21,
+            UserName: 'Driver B',
+            CarClassID: 900000,
+            LeagueClassKey: 'cup/pro',
+          },
+        ],
+      },
+    } as unknown as Session;
+    rememberSimSession(leagueSession, sim);
+    const league = (time: number, cars: CarState[]) =>
+      ({
+        ...frame(time, cars),
+        CarIdxClassPosition: { value: cars.map(() => 1) },
+        CarIdxClass: { value: cars.map(() => 900000) },
+        LeagueSimCarIdxClassPosition: {
+          value: cars.map((car) => car.position ?? 1),
+        },
+      }) as unknown as Telemetry;
+
+    const processor = new PitStopProcessor();
+    processor.init(leagueSession);
+    processor.onFrame(league(100, [onTrack(), onTrack()]));
+    processor.onFrame(
+      league(101, [onTrack(), { ...onPitRoad(), position: 4 }])
+    );
+    processor.onFrame(league(110, [onTrack(), inStall()]));
+    processor.onFrame(
+      league(160, [onTrack(), { surface: OnTrack, lap: 6, position: 6 }])
+    );
+
+    expect(stopsOf(processor)).toEqual([
+      expect.objectContaining({
+        carIdx: 1,
+        driverNameIn: 'Driver B',
+        classPositionIn: 4,
+        classPositionOut: 6,
+        leagueClassPositionIn: 1,
+        leagueClassPositionOut: 1,
+        leagueClass: 'cup/pro',
+      }),
+    ]);
+  });
+
+  it('drops the league positions of a car that changed class during the stop', () => {
+    const sim = session([{ carIdx: 0, userId: 11, name: 'Driver A' }]);
+    const leagueSession = (key: string) => {
+      const value = {
+        ...sim,
+        DriverInfo: {
+          Drivers: [
+            {
+              CarIdx: 0,
+              UserID: 11,
+              UserName: 'Driver A',
+              CarClassID: 900000,
+              LeagueClassKey: key,
+            },
+          ],
+        },
+      } as unknown as Session;
+      rememberSimSession(value, sim);
+      return value;
+    };
+    const league = (time: number, cars: CarState[]) =>
+      ({
+        ...frame(time, cars),
+        LeagueSimCarIdxClassPosition: { value: cars.map(() => 4) },
+      }) as unknown as Telemetry;
+
+    const processor = new PitStopProcessor();
+    processor.init(leagueSession('cup/pro'));
+    processor.onFrame(league(100, [onTrack()]));
+    processor.onFrame(league(101, [onPitRoad()]));
+    processor.onFrame(league(110, [inStall()]));
+    processor.init(leagueSession('cup/am'));
+    processor.onFrame(league(160, [{ surface: OnTrack, lap: 6 }]));
+
+    const [stop] = stopsOf(processor);
+    expect(stop.classPositionIn).toBe(4);
+    expect(stop.leagueClass).toBeUndefined();
+    expect(stop.leagueClassPositionIn).toBeUndefined();
+    expect(stop.leagueClassPositionOut).toBeUndefined();
   });
 
   it('shows a stop in progress, including the current stall visit', () => {

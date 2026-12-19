@@ -14,6 +14,7 @@ import type {
 } from '@irdashies/types';
 import { LAP_TRACE_SCHEMA_VERSION, MAX_LAP_SAMPLES } from '@irdashies/types';
 import logger from '@irdashies/utils/logger';
+import { leagueDriverName } from '../SessionStore/leagueView';
 import {
   SampleBuffer,
   normalisePct,
@@ -885,7 +886,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       const serial = ++noticeSerial;
       set({
         sessionBestNotice: {
-          driverName: best.driverName,
+          driverName: leagueDriverName(best.driverName),
           lapTimeSec: best.lapTimeSec,
           serial,
         },

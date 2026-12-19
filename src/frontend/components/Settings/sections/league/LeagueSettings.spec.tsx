@@ -1248,6 +1248,26 @@ describe('LeagueSettings', () => {
     ).toBeInTheDocument();
   });
 
+  it('hands main each edit that is still waiting for its save', async () => {
+    const bridge = {
+      ...createBridge({
+        enabled: true,
+        activeLeagueId: 'sunday',
+        leagues: [league()],
+      }),
+      holdDraft: vi.fn(),
+    };
+    render(<LeagueSettings bridge={bridge} />);
+    const name = await screen.findByRole('textbox', { name: 'League name' });
+    vi.useFakeTimers();
+    fireEvent.change(name, { target: { value: 'Sunday Cup Pro' } });
+    expect(bridge.saveSettings).not.toHaveBeenCalled();
+    expect(bridge.holdDraft).toHaveBeenCalledOnce();
+    expect(bridge.holdDraft.mock.calls[0][0].leagues[0].name).toBe(
+      'Sunday Cup Pro'
+    );
+  });
+
   it('turns league mode off when the league in force is deleted', async () => {
     const bridge = createBridge({
       enabled: true,

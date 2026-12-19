@@ -60,6 +60,12 @@ const sanitizeStop = (value: unknown): PitStopRecord | null => {
     !isInt(raw.fastRepairs)
   )
     return null;
+  // League positions are extra: a bad one is dropped, the stop is kept.
+  const leagueValid =
+    typeof raw.leagueClass === 'string' &&
+    isInt(raw.leagueClassPositionIn) &&
+    (raw.leagueClassPositionOut === undefined ||
+      isInt(raw.leagueClassPositionOut));
   return {
     id: raw.id,
     carIdx: raw.carIdx,
@@ -76,6 +82,15 @@ const sanitizeStop = (value: unknown): PitStopRecord | null => {
     driverNameOut: raw.driverNameOut,
     classPositionIn: raw.classPositionIn,
     classPositionOut: raw.classPositionOut,
+    ...(leagueValid
+      ? {
+          leagueClass: raw.leagueClass as string,
+          leagueClassPositionIn: raw.leagueClassPositionIn as number,
+          ...(isInt(raw.leagueClassPositionOut)
+            ? { leagueClassPositionOut: raw.leagueClassPositionOut }
+            : {}),
+        }
+      : {}),
     compoundIn: raw.compoundIn,
     compoundOut: raw.compoundOut,
     fastRepairs: raw.fastRepairs,
