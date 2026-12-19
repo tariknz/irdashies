@@ -58,10 +58,53 @@ function isScreenshotLine(line) {
 }
 
 function hasScreenshot(section) {
-  return section
-    .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
-    .split(/\r?\n/)
-    .some(isScreenshotLine);
+  // The format job runs before dependency installation. Only scan for the
+  // Markdown constructs that can hide a standalone attachment.
+  let fence = '';
+  let inComment = false;
+  for (const line of section.split(/\r?\n/)) {
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence) {
+      if (marker?.[1].startsWith(fence) && !marker[2].trim()) fence = '';
+      continue;
+    }
+    if (!inComment) {
+      if (/^(?: {4}| {0,3}\t)/.test(line)) continue;
+      if (marker && (marker[1][0] === '~' || !marker[2].includes('`'))) {
+        fence = marker[1];
+        continue;
+      }
+    }
+
+    // Only paired backtick runs in a caption can hide a comment opener.
+    const tokens = [...line.matchAll(/`+|<!--|-->/g)];
+    const lastRun = new Map(tokens.map((match) => [match[0], match.index]));
+    let ticks = '';
+    let visible = '';
+    let start = 0;
+    for (const { 0: token, index } of tokens) {
+      if (inComment) {
+        if (token === '-->') {
+          inComment = false;
+          start = index + token.length;
+        }
+      } else if (ticks) {
+        if (token === ticks) ticks = '';
+      } else if (token === '<!--') {
+        visible += line.slice(start, index);
+        inComment = true;
+      } else if (
+        token[0] === '`' &&
+        line[index - 1] !== '\\' &&
+        lastRun.get(token) > index
+      ) {
+        ticks = token;
+      }
+    }
+    if (!inComment) visible += line.slice(start);
+    if (isScreenshotLine(visible.replace(/^ {0,3}/, ''))) return true;
+  }
+  return false;
 }
 
 function hasScreenshotEvidence(body) {
@@ -75,8 +118,8 @@ function hasScreenshotEvidence(body) {
   const reason = /^No visual change\.\s+([\s\S]*)$/i.exec(after)?.[1];
   if (!before && skipLeadingComments(reason)) return true;
   return (
-    (hasScreenshot(before) || /^New UI\.\s*$/i.test(before)) &&
-    hasScreenshot(after)
+    (hasScreenshot(sections[1]) || /^New UI\.\s*$/i.test(before)) &&
+    hasScreenshot(sections[2])
   );
 }
 
