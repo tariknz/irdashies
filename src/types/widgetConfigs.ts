@@ -1371,6 +1371,13 @@ export interface GantryConfig {
   standings: GantryStandingsConfig;
   /** Pit service timings per car. Sanitise with sanitizeGantryPitStops. */
   pitStops: GantryPitStopsConfig;
+  /** Buttons that switch the sim's camera group. */
+  cameraSelector: GantryCameraSelectorConfig;
+}
+
+export interface GantryCameraSelectorConfig {
+  enabled: boolean;
+  side: 'left' | 'right';
 }
 
 export interface GantryWindowConfig {

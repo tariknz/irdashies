@@ -26,6 +26,7 @@ export * from './SectorTimingStore/SectorTimingUpdater';
 export * from './RaceControlStore';
 export * from './ReplayContextStore';
 export * from './RacePlanStore';
+export * from './LeagueStore';
 export * from './LapHistoryArchive';
 export * from './PushToPassStore/PushToPassStore';
 export * from './PushToPassStore/PushToPassStoreUpdater';

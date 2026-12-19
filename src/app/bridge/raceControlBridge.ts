@@ -123,6 +123,37 @@ export const resolveCameraGroupNum = (
     : 0;
 };
 
+const isSessionCameraGroup = (
+  session: Session | undefined,
+  groupNum: unknown
+): groupNum is number => {
+  if (!Number.isInteger(groupNum) || (groupNum as number) <= 0) return false;
+  const groups = session?.CameraInfo?.Groups;
+  return (
+    Array.isArray(groups) &&
+    groups.some((group) => group?.GroupNum === groupNum)
+  );
+};
+
+/** The camera's car, else the player's car; undefined when neither is known. */
+const resolveWatchedCarNumber = (
+  session: Session | undefined,
+  watchedCarIdx: number | undefined
+): string | undefined => {
+  const drivers = session?.DriverInfo?.Drivers;
+  if (!Array.isArray(drivers)) return undefined;
+  const carNumberAt = (carIdx: unknown) => {
+    if (!isFiniteNumber(carIdx) || carIdx < 0) return undefined;
+    const carNumber = drivers.find(
+      (driver) => driver?.CarIdx === carIdx
+    )?.CarNumber;
+    return isValidCarNumber(carNumber) ? carNumber : undefined;
+  };
+  return (
+    carNumberAt(watchedCarIdx) ?? carNumberAt(session?.DriverInfo?.DriverCarIdx)
+  );
+};
+
 export const setupRaceControlBridge = (
   runtime: IncidentRuntimeHandle,
   initialDashboard?: DashboardLayout,
@@ -131,6 +162,7 @@ export const setupRaceControlBridge = (
   let retention: 'all' | 5 | 10 | 20 = 'all';
   let cameraGroupName: string = DEFAULT_INCIDENT_CAMERA_GROUP;
   let latestSession: Session | undefined;
+  let watchedCarIdx: number | undefined;
 
   const applyRetention = (value: 'all' | 5 | 10 | 20) => {
     retention = value;
@@ -191,6 +223,7 @@ export const setupRaceControlBridge = (
     // previous session until the new bridge publishes. Clearing it falls back
     // to group 0, which leaves the camera alone.
     latestSession = undefined;
+    watchedCarIdx = undefined;
 
     const bridge = getCurrentBridge();
     if (!bridge) return;
@@ -202,8 +235,11 @@ export const setupRaceControlBridge = (
         runtime.onSession(session);
       }) ?? undefined;
     unsubscribeTelemetry =
-      bridge.onTelemetry((telemetry) => runtime.onFrame(telemetry)) ??
-      undefined;
+      bridge.onTelemetry((telemetry) => {
+        const camCarIdx = telemetry.CamCarIdx?.value?.[0];
+        watchedCarIdx = isFiniteNumber(camCarIdx) ? camCarIdx : undefined;
+        runtime.onFrame(telemetry);
+      }) ?? undefined;
   };
 
   wireToTelemetryBridge();
@@ -248,10 +284,28 @@ export const setupRaceControlBridge = (
     }
     const bridge = getCurrentBridge();
     if (!bridge) return;
-    const groupNum = resolveCameraGroupNum(latestSession, cameraGroupName);
-    logger.info(
-      `[RaceControl] focusDriver #${carNumber} cameraGroup=${cameraGroupName} num=${groupNum}`
-    );
+    logger.info(`[RaceControl] focusDriver #${carNumber}`);
+    bridge.changeCameraNumber(carNumber, 0, 0);
+  });
+
+  ipcMain.handle('raceControl:switchCamera', (_event, groupNum: unknown) => {
+    if (!isSessionCameraGroup(latestSession, groupNum)) {
+      logger.warn(
+        '[RaceControl] Rejected invalid switchCamera group:',
+        groupNum
+      );
+      return;
+    }
+    const bridge = getCurrentBridge();
+    if (!bridge) return;
+    const carNumber = resolveWatchedCarNumber(latestSession, watchedCarIdx);
+    if (carNumber === undefined) {
+      logger.warn(
+        `[RaceControl] switchCamera group ${groupNum} skipped: no car number for the watched car`
+      );
+      return;
+    }
+    logger.info(`[RaceControl] switchCamera #${carNumber} group=${groupNum}`);
     bridge.changeCameraNumber(carNumber, groupNum, 0);
   });
 

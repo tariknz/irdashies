@@ -1244,6 +1244,20 @@ export const PositionDividerTheme: Story = {
   ],
 };
 
+export const PositionDividerMultiClass: Story = {
+  name: 'Position Divider (Multi-class)',
+  decorators: [
+    TelemetryDecoratorWithConfig('/test-data/1781323503005', {
+      standings: {
+        driverStandings: {
+          numTopDrivers: 3,
+          topDriverDivider: 'highlight',
+        },
+      },
+    }),
+  ],
+};
+
 export const PositionDividerNone: Story = {
   name: 'Position Divider (None)',
   decorators: [

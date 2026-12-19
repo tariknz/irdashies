@@ -62,6 +62,11 @@ import {
   initializeDriverTagSettings,
   flushDriverTagSettings,
 } from './app/storage/driverTagSettings';
+import {
+  initializeLeagueSettings,
+  flushLeagueSettings,
+} from './app/storage/leagueSettings';
+import { drainLeagueSaves, setupLeagueBridge } from './app/bridge/leagueBridge';
 import { flushStorageWritesOnShutdown } from './app/storage/storage';
 import {
   initializeSettingsWindowBounds,
@@ -193,6 +198,7 @@ let disposeReplayContextRuntime: (() => void) | undefined;
 const knownLocalUserIds = createKnownLocalUserIdStore();
 let disposeGarage61SearchSession: (() => void) | undefined;
 let racePlan: ReturnType<typeof setupRacePlanBridge> | undefined;
+let disposeLeagueBridge: (() => void) | undefined;
 // Resolved per call: a runtime outlives any single SDK bridge, so it must
 // not hold a reference to a metrics instance that has stopped reporting.
 const runtimePerfMetrics: PerformanceSections = {
@@ -492,6 +498,7 @@ void app.whenReady().then(async () => {
   await Promise.all([
     initializeSettingsWindowBounds(),
     initializeDriverTagSettings(),
+    initializeLeagueSettings(),
   ]);
 
   if (perfRun.enabled) {
@@ -513,6 +520,7 @@ void app.whenReady().then(async () => {
   // widget-visibility check that consults this list is synchronous and runs
   // for every overlay window.
   await loadSimWidgetSupport();
+  disposeLeagueBridge = setupLeagueBridge();
 
   setupChannelBridge(channelBus, {
     isAlwaysFed: (sender) => overlayManager.isGantryWebContents(sender),
@@ -786,6 +794,8 @@ const handleBeforeQuit = createBeforeQuitHandler({
     disposeReplayContextRuntime?.();
     disposeGarage61SearchSession?.();
     racePlan?.dispose();
+    disposeLeagueBridge?.();
+    await drainLeagueSaves();
     channelBus.dispose();
     // Storage writes are debounced, so drain all pending queues within the
     // coordinator deadline before the process exits.
@@ -796,6 +806,7 @@ const handleBeforeQuit = createBeforeQuitHandler({
       fuelDatabase?.flush(),
       personalBestDatabase?.flush(),
       flushDriverTagSettings(),
+      flushLeagueSettings(),
       flushIncidentsOnShutdown(),
       flushLapHistoryOnShutdown(),
       knownLocalUserIds.flush(),

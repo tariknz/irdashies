@@ -1,0 +1,85 @@
+import { rememberSimSession } from './simSession';
+import {
+  activeLeague,
+  type LeagueSettings,
+  type Session,
+  type Telemetry,
+} from '@irdashies/types';
+import {
+  applyLeagueToSession,
+  compileLeague,
+  LeagueFrameRewriter,
+  type CompiledLeague,
+} from './leagueEngine';
+
+let compiled: CompiledLeague | null = null;
+let compiledSource: string | null = null;
+let version = 0;
+const listeners = new Set<() => void>();
+
+export const setLeagueSettings = (settings: LeagueSettings) => {
+  const league = activeLeague(settings);
+  // Without the league's own id and name, which change nothing a session
+  // shows: typing a league name must not republish the session to every
+  // overlay.
+  const source = league
+    ? JSON.stringify({ ...league, id: '', name: '' })
+    : null;
+  if (source === compiledSource) return;
+  compiledSource = source;
+  compiled = league ? compileLeague(league) : null;
+  version += 1;
+  for (const listener of [...listeners]) listener();
+};
+
+export interface LeagueAdapter {
+  session(raw: Session): Session;
+  frame(telemetry: Telemetry): void;
+  /**
+   * Forgets the last session and its frame plan. Call when the source
+   * disconnects: the plan is keyed by CarIdx, and the next session's cars
+   * would otherwise be reclassed or hidden by the old one until it arrives.
+   */
+  reset(): void;
+  onChange(callback: () => void): () => void;
+}
+
+export const createLeagueAdapter = (): LeagueAdapter => {
+  const rewriter = new LeagueFrameRewriter();
+  let lastRaw: Session | null = null;
+  let lastVersion = -1;
+  let lastResult: Session | null = null;
+  return {
+    session(raw) {
+      if (raw === lastRaw && lastVersion === version && lastResult)
+        return lastResult;
+      lastRaw = raw;
+      lastVersion = version;
+      if (!compiled) {
+        rewriter.setPlan(null);
+        lastResult = raw;
+        return raw;
+      }
+      const result = applyLeagueToSession(raw, compiled);
+      rememberSimSession(result.session, raw);
+      rewriter.setPlan(result.plan);
+      lastResult = result.session;
+      return result.session;
+    },
+    frame(telemetry) {
+      rewriter.apply(telemetry);
+    },
+    reset() {
+      lastRaw = null;
+      lastVersion = -1;
+      lastResult = null;
+      rewriter.setPlan(null);
+    },
+    onChange(callback) {
+      listeners.add(callback);
+      return () => {
+        listeners.delete(callback);
+      };
+    },
+  };
+};

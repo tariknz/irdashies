@@ -11,6 +11,7 @@ interface ReorderControlsProps {
   position: number;
   total: number;
   orientation?: 'vertical' | 'horizontal';
+  compact?: boolean;
   onMoveUp?: () => void;
   onMoveDown?: () => void;
 }
@@ -21,6 +22,7 @@ export const ReorderControls = ({
   position,
   total,
   orientation = 'vertical',
+  compact = false,
   onMoveUp,
   onMoveDown,
 }: ReorderControlsProps) => {
@@ -56,7 +58,7 @@ export const ReorderControls = ({
             `${label} moved ${backward}. Position ${position - 1} of ${total}.`
           );
         }}
-        className="inline-flex h-9 w-9 items-center justify-center rounded-md text-slate-400 hover:bg-settings-hover hover:text-slate-200 disabled:cursor-not-allowed disabled:opacity-40"
+        className={`inline-flex ${compact ? 'size-7' : 'h-9 w-9'} items-center justify-center rounded-md text-slate-400 hover:bg-settings-hover hover:text-slate-200 disabled:cursor-not-allowed disabled:opacity-40`}
       >
         <BackwardIcon size={16} aria-hidden="true" />
       </button>
@@ -73,7 +75,7 @@ export const ReorderControls = ({
             `${label} moved ${forward}. Position ${position + 1} of ${total}.`
           );
         }}
-        className="inline-flex h-9 w-9 items-center justify-center rounded-md text-slate-400 hover:bg-settings-hover hover:text-slate-200 disabled:cursor-not-allowed disabled:opacity-40"
+        className={`inline-flex ${compact ? 'size-7' : 'h-9 w-9'} items-center justify-center rounded-md text-slate-400 hover:bg-settings-hover hover:text-slate-200 disabled:cursor-not-allowed disabled:opacity-40`}
       >
         <ForwardIcon size={16} aria-hidden="true" />
       </button>

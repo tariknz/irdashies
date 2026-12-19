@@ -3,6 +3,7 @@ import {
   spawn,
   type ChildProcessWithoutNullStreams,
 } from 'node:child_process';
+import { statSync } from 'node:fs';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -10,7 +11,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { INativeSDK } from './index';
 
@@ -107,6 +108,145 @@ describeOnWindows('iRacing native record/replay boundary', () => {
     }
     temporaryDirectory = undefined;
   });
+
+  async function openWaiter(input?: string) {
+    const release = path.resolve('build', 'Release');
+    const executable = path.join(release, 'irsdk_replay.exe');
+    if (!input) {
+      temporaryDirectory = await mkdtemp(
+        path.join(tmpdir(), 'irdashies-waiter-')
+      );
+      input = path.join(temporaryDirectory, 'fixture.irdt');
+      await execFileAsync(executable, ['fixture', '--output', input]);
+    }
+    const child = spawn(executable, ['play', '--input', input, '--step'], {
+      stdio: 'pipe',
+    });
+    publisher = child;
+    const output = new ProcessOutput(child);
+    await output.waitFor(/READY/);
+    const next = async (frame: number) => {
+      await sendCommand(child, 'next');
+      await output.waitFor(new RegExp(`FRAME ${frame} `));
+    };
+    await next(1);
+    const addon = createRequire(import.meta.url)(
+      path.join(release, 'irsdk_node_replay.node')
+    ) as {
+      iRacingSdkNode: new () => Required<INativeSDK>;
+    };
+    const sdk = new addon.iRacingSdkNode();
+    sdk.startSDK();
+    return { sdk, next, child, output };
+  }
+
+  it('reports a disconnect when the publisher exits between detection and the first waiter frame', async () => {
+    const { sdk, child } = await openWaiter();
+    try {
+      expect(sdk.waitForData(0)).toBe(true);
+      expect(sdk.isRunning()).toBe(true);
+      const closed = once(child, 'close');
+      await sendCommand(child, 'quit');
+      await closed;
+
+      const wake = vi.fn();
+      expect(sdk.startFrameWaiter(60, wake)).toBe(true);
+      await vi.waitFor(() => expect(wake).toHaveBeenCalledOnce());
+      expect(sdk.readFrame()).toBe(-1);
+      expect(sdk.readFrame()).toBe(0);
+      expect(sdk.isRunning()).toBe(false);
+      expect(sdk.takeFrameStats()?.captured).toBe(0);
+    } finally {
+      sdk.stopSDK();
+    }
+  });
+
+  it('retains queued frames and their session revisions across a delayed drain and disconnect', async () => {
+    const { sdk, next, child, output } = await openWaiter();
+    let wakes = 0;
+    try {
+      expect(sdk.startFrameWaiter(0, () => undefined)).toBe(false);
+      expect(sdk.startFrameWaiter(60, () => wakes++)).toBe(true);
+      expect(sdk.startFrameWaiter(60, () => wakes++)).toBe(false);
+      await vi.waitFor(() => expect(wakes).toBe(1));
+      await next(2);
+      await vi.waitFor(() => expect(wakes).toBe(2));
+      await next(3);
+      await vi.waitFor(() => expect(wakes).toBe(3));
+      await sendCommand(child, 'next');
+      await output.waitFor(/DONE 3/);
+      await vi.waitFor(() => expect(sdk.isRunning()).toBe(false));
+      for (const tick of [100, 101, 102]) {
+        expect(sdk.readFrame()).toBe(1);
+        expect(intValue(sdk.getTelemetryData().SessionTick.value)).toBe(tick);
+        expect(sdk.getSessionData()).toContain('Replay Test Track');
+        expect(sdk.currDataVersion).toBe(tick === 102 ? 2 : 1);
+      }
+      expect(sdk.readFrame()).toBe(-1);
+      expect(sdk.getTelemetryData()).toEqual({});
+      expect(sdk.readFrame()).toBe(0);
+      expect(sdk.takeFrameStats()).toEqual({
+        captured: 3,
+        skipped: 0,
+        sampledOut: 0,
+        overflow: 0,
+      });
+      expect(sdk.takeFrameStats()?.captured).toBe(0);
+    } finally {
+      sdk.stopSDK();
+      sdk.stopSDK();
+    }
+  });
+
+  const curated = path.resolve('test-data/telemetry/ai-race-10min.irdt');
+  it.skipIf((statSync(curated, { throwIfNoEntry: false })?.size ?? 0) < 1024)(
+    'carries 25 Hz deadlines, changes demand and bounds a stalled reader',
+    { timeout: 15000 },
+    async () => {
+      const { sdk, next } = await openWaiter(curated);
+      let wakes = 0;
+      try {
+        expect(sdk.startFrameWaiter(25, () => wakes++)).toBe(true);
+        await vi.waitFor(() => expect(wakes).toBe(1));
+        expect(sdk.readFrame()).toBe(1);
+        sdk.setFrameRate(60);
+        for (let frame = 2; frame <= 19; frame++) {
+          await next(frame);
+          await vi.waitFor(() => expect(wakes).toBe(frame), { interval: 5 });
+        }
+        expect(sdk.takeFrameStats()).toEqual({
+          captured: 19,
+          skipped: 0,
+          sampledOut: 0,
+          overflow: 2,
+        });
+        for (let i = 0; i < 16; i++) expect(sdk.readFrame()).toBe(1);
+        expect(sdk.readFrame()).toBe(0);
+        sdk.setFrameRate(25);
+        let captured = 0;
+        const delivered: number[] = [];
+        for (let frame = 20; frame <= 32; frame++) {
+          await next(frame);
+          await vi.waitFor(
+            () => {
+              captured += sdk.takeFrameStats()?.captured ?? 0;
+              expect(captured).toBe(frame - 19);
+            },
+            { interval: 5 }
+          );
+          if (sdk.readFrame() === 1) delivered.push(frame - 20);
+        }
+        expect(delivered).toEqual([0, 3, 5, 8, 10, 12]);
+        await vi.waitFor(() => expect(wakes).toBe(25));
+        sdk.stopSDK();
+        expect(sdk.startFrameWaiter(60, () => wakes++)).toBe(true);
+        await vi.waitFor(() => expect(wakes).toBe(26));
+        expect(sdk.readFrame()).toBe(1);
+      } finally {
+        sdk.stopSDK();
+      }
+    }
+  );
 
   it(
     'replays raw frames through the isolated N-API test addon',

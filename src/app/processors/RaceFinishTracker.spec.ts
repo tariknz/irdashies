@@ -98,6 +98,47 @@ describe('retained race finishes in StandingsProcessor', () => {
     expect(processor.snapshot().finalRaceTiming).toEqual(retained);
   });
 
+  it('waits for the real leader when league mode hides it', () => {
+    const hiddenLeader = (...args: Parameters<typeof frame>) => {
+      const value = frame(...args) as unknown as Record<
+        string,
+        { value: number[] }
+      >;
+      const simPositions = value.CarIdxPosition;
+      const shown = Array<number>(22).fill(0);
+      shown[21] = 1;
+      const simClassPositions = Array<number>(22).fill(0);
+      simClassPositions[2] = 1;
+      simClassPositions[21] = 12;
+      return {
+        ...value,
+        CarIdxPosition: { value: shown },
+        LeagueSimCarIdxPosition: simPositions,
+        LeagueSimCarIdxClassPosition: { value: simClassPositions },
+      } as unknown as Telemetry;
+    };
+    const processor = new StandingsProcessor();
+    processor.init(session());
+    processor.onFrame(hiddenLeader(100, SessionState.Racing, 28, 0.9, 26, 0.8));
+    processor.onFrame(
+      hiddenLeader(100.2, SessionState.Checkered, 28, 0.95, 27, 0.01)
+    );
+    expect(processor.snapshot().finalRaceTiming).toBeUndefined();
+    processor.onFrame(
+      hiddenLeader(100.4, SessionState.Checkered, 29, 0.01, 27, 0.1)
+    );
+    expect(processor.snapshot().finalRaceTiming?.[21]).toBeUndefined();
+    processor.onFrame(
+      hiddenLeader(110, SessionState.Checkered, 29, 0.7, 27, 0.99)
+    );
+    processor.onFrame(
+      hiddenLeader(110.2, SessionState.Checkered, 29, 0.71, 28, 0.01)
+    );
+    expect(processor.snapshot().finalRaceTiming?.[21]?.lapsComplete).toBe(28);
+    expect(processor.snapshot().carIdxSimClassPosition?.[21]).toBe(12);
+    expect(processor.snapshot().carIdxPosition[21]).toBe(1);
+  });
+
   it('compares interpolated crossings within the same delivered frame', () => {
     const processor = new StandingsProcessor();
     processor.init(session());

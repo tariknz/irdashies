@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import {
   useFocusCarIdx,
   useSessionDrivers,
+  useSessionLeagueHiddenDrivers,
   useSessionQualifyingResults,
   useSessionQualifyPositions,
   useSessionStore,
@@ -27,6 +28,7 @@ const samePositions = (
 export const useDriverProgress = () => {
   const driverIdx = useFocusCarIdx();
   const drivers = useSessionDrivers();
+  const hiddenDrivers = useSessionLeagueHiddenDrivers();
   const driversLapDist =
     useTrackStateSelector(trackStateSelectors.carIdxLapDistPct) ??
     EMPTY_POSITIONS;
@@ -102,7 +104,7 @@ export const useDriverProgress = () => {
       });
     }
 
-    return drivers
+    const visible = drivers
       .filter((d) => d.CarIdx !== paceCarIdx)
       .map((driver) => ({
         driver,
@@ -111,7 +113,23 @@ export const useDriverProgress = () => {
           ? carIdxClassPosition?.[driver.CarIdx]
           : effectivePosition[driver.CarIdx],
       }));
-  }, [drivers, driverIdx, paceCarIdx, carIdxClassPosition, qualifyingResults]);
+    if (!hiddenDrivers?.length) return visible;
+    return [
+      ...visible,
+      ...hiddenDrivers.map((driver) => ({
+        driver,
+        isPlayer: driver.CarIdx === driverIdx,
+        classPosition: undefined,
+      })),
+    ];
+  }, [
+    drivers,
+    hiddenDrivers,
+    driverIdx,
+    paceCarIdx,
+    carIdxClassPosition,
+    qualifyingResults,
+  ]);
 
   // Volatile progress data — recomputes on every position tick
   const driversTrackData = useMemo(() => {

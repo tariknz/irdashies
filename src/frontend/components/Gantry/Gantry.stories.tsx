@@ -127,3 +127,9 @@ export const WithDock: Story = {
 export const SessionEnded: Story = {
   decorators: [SimClosesDecorator, ...gantrySetup()],
 };
+
+/** The camera buttons moved to the left edge of the window. */
+export const CameraButtonsLeft: Story = {
+  args: { cameraSelectorSide: 'left' },
+  decorators: gantrySetup(),
+};

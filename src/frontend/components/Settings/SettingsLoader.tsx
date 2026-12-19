@@ -29,6 +29,7 @@ import { StreamChatSettings } from './sections/StreamChatSettings';
 import { DriverTagsSettings } from './sections/DriverTagsSettings';
 import { KeybindingsSettings } from './sections/KeybindingsSettings';
 import { RacePlanSettings } from './sections/RacePlanSettings';
+import { LeagueSettings } from './sections/league/LeagueSettings';
 import { LapTimeLogSettings } from './sections/LapTimeLogSettings';
 import { InformationBarSettings } from './sections/InformationBarSettings';
 import { useDashboard } from '@irdashies/context';
@@ -119,6 +120,7 @@ export const SettingsLoader = ({ previewMode }: SettingsLoaderProps = {}) => {
   if (widgetId === 'driver-tags') return <DriverTagsSettings />;
   if (widgetId === 'keybindings') return <KeybindingsSettings />;
   if (widgetId === 'race-plan') return <RacePlanSettings />;
+  if (widgetId === 'league') return <LeagueSettings />;
   if (widgetId === 'broadcast-settings')
     return (
       <BroadcastTransitionSettings>

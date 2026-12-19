@@ -242,24 +242,88 @@ const CLASS_COLOR_STYLES: Record<string, ColorStyleDefinition> = {
   },
 };
 
+const CUSTOM_COLOR_STYLE_ID = 'irdashies-class-colors';
+
+const customColorStyles = new Map<string, ColorStyleDefinition>();
+
+let customColorSheet:
+  { element: HTMLStyleElement; registered: Set<string> } | undefined;
+
+const registerCustomColor = (key: string, hex: string) => {
+  if (typeof document === 'undefined') return;
+  if (!customColorSheet?.element.isConnected) {
+    const existing = document.getElementById(CUSTOM_COLOR_STYLE_ID);
+    const element =
+      existing instanceof HTMLStyleElement
+        ? existing
+        : document.createElement('style');
+    element.id = CUSTOM_COLOR_STYLE_ID;
+    if (!element.isConnected) document.head.appendChild(element);
+    customColorSheet = { element, registered: new Set() };
+  }
+  if (customColorSheet.registered.has(key)) return;
+  customColorSheet.registered.add(key);
+  customColorSheet.element.appendChild(
+    document.createTextNode(
+      `@layer utilities {` +
+        `.class-color-${key}-icon{background-color:${hex}4d;border-color:${hex}}` +
+        `.class-color-${key}-header{background-color:${hex};border-color:${hex}}` +
+        `.class-color-${key}-fill{fill:${hex}}` +
+        `.class-color-${key}-border{border-color:${hex}}` +
+        `}\n`
+    )
+  );
+};
+
+const customColorStyle = (color: number): ColorStyleDefinition => {
+  const key = (color & 0xffffff).toString(16).padStart(6, '0');
+  const hex = `#${key}`;
+  registerCustomColor(key, hex);
+  let style = customColorStyles.get(key);
+  if (!style) {
+    style = {
+      driverIcon: `class-color-${key}-icon`,
+      classHeader: `class-color-${key}-header`,
+      fill: `class-color-${key}-fill`,
+      canvasColor: hex,
+      borderColor: `class-color-${key}-border`,
+    };
+    customColorStyles.set(key, style);
+  }
+  return style;
+};
+
+let leagueSingleClassColor: number | undefined;
+
+export const setLeagueSingleClassColor = (color: number | undefined) => {
+  leagueSingleClassColor = color;
+};
+
 export const getTailwindStyle = (
   color?: number,
   highlightColor?: number,
   isMultiClass = false
 ): TailwindStyles => {
   let hex: string | undefined;
+  let custom: ColorStyleDefinition | undefined;
 
-  if (isMultiClass && color !== undefined) {
-    const colorName = IRACING_CLASS_COLOR_MAP[color];
+  const leagueColor = isMultiClass ? undefined : leagueSingleClassColor;
+  const classColor = leagueColor ?? color;
+  if ((isMultiClass || leagueColor !== undefined) && classColor !== undefined) {
+    const colorName = IRACING_CLASS_COLOR_MAP[classColor];
     if (colorName) {
       hex = COLOR_NAME_TO_HEX[colorName];
     } else {
-      hex = LMU_CLASS_COLOR_HEX[color] ?? '#78716c'; // stone if unmapped
+      hex = LMU_CLASS_COLOR_HEX[classColor];
+      const rgb = classColor & 0xffffff;
+      if (!hex && (rgb === 0xffffff || rgb === 0)) hex = '#78716c';
+      else if (!hex) custom = customColorStyle(classColor);
     }
   } else if (highlightColor !== undefined) {
     hex = `#${highlightColor.toString(16).padStart(6, '0')}`;
   }
-  const style = CLASS_COLOR_STYLES[hex ?? ''] ?? CLASS_COLOR_STYLES['#0ea5e9'];
+  const style =
+    custom ?? CLASS_COLOR_STYLES[hex ?? ''] ?? CLASS_COLOR_STYLES['#0ea5e9'];
   return {
     driverIcon: style.driverIcon,
     classHeader: style.classHeader,

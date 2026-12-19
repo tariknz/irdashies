@@ -73,6 +73,9 @@ export interface Driver {
    * numbers; renderers branch on its presence instead.
    */
   LmuRating?: LmuDriverRating;
+  SimCarClassID?: number;
+  SimCarClassShortName?: string;
+  SimUserName?: string;
 }
 
 export interface Tire {
@@ -112,4 +115,6 @@ export interface DriverInfo {
   DriverBrakeCurvingFactor: number;
   DriverTires: Tire[];
   Drivers: Driver[];
+  LeagueHiddenDrivers?: Driver[];
+  LeagueSingleClassColor?: number;
 }

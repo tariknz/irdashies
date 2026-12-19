@@ -8,6 +8,8 @@ import {
   useSessionStore,
 } from '@irdashies/context';
 import type {
+  LeagueBridge,
+  LeagueSettings,
   ActiveSimulator,
   AppUpdateStatus,
   DashboardBridge,
@@ -897,5 +899,81 @@ export const FasterCarsBehindDisplay: Story = {
   args: {
     initialPath: '/settings/fastercarsfrombehind',
     initialTab: { key: 'fasterCarsFromBehindTab', value: 'display' },
+  },
+};
+
+const leaguePreview: LeagueSettings = {
+  enabled: true,
+  activeLeagueId: 'sunday-cup',
+  leagues: [
+    {
+      id: 'sunday-cup',
+      name: 'Sunday Cup',
+      classes: [
+        { id: 'pro', name: 'Pro', color: '#dc2626', speed: 102 },
+        { id: 'am', name: 'Am', color: '#3b82f6', speed: 101 },
+      ],
+      rules: [
+        {
+          id: 'r1',
+          conditions: [{ type: 'driver', value: '#7' }],
+          classId: 'pro',
+          nickname: 'Ace',
+        },
+        {
+          id: 'r2',
+          conditions: [
+            { type: 'iRating', op: 'gt', value: 3000 },
+            { type: 'safetyRating', op: 'gt', value: 3 },
+          ],
+          classId: 'pro',
+        },
+        {
+          id: 'r3',
+          conditions: [{ type: 'carNumberRange', min: 100, max: 199 }],
+          classId: 'am',
+        },
+        {
+          id: 'r4',
+          conditions: [
+            { type: 'carClass', value: 'GT3' },
+            { type: 'carName', pattern: 'porsche|ferrari' },
+          ],
+          classId: 'am',
+        },
+        {
+          id: 'r5',
+          conditions: [{ type: 'driver', value: 'Jane Doe' }],
+          nickname: 'JD',
+        },
+      ],
+      ignoreRules: [
+        { id: 'i1', conditions: [{ type: 'driver', value: 'Safety Car' }] },
+        { id: 'i2', conditions: [{ type: 'carName', pattern: 'Hybrid' }] },
+      ],
+      fallback: 'class',
+      fallbackClassId: 'am',
+    },
+  ],
+};
+
+/** League mode: the League page with a league in force, linked from the header. */
+export const LeagueRoute: Story = {
+  args: { initialPath: '/settings/league' },
+  beforeEach: () => {
+    const previous = window.leagueBridge;
+    let current = leaguePreview;
+    window.leagueBridge = {
+      getSettings: async () => current,
+      saveSettings: async (next) => {
+        current = next;
+        return next;
+      },
+      exportLeague: async () => false,
+      onSettingsChanged: () => () => undefined,
+    } satisfies LeagueBridge;
+    return () => {
+      window.leagueBridge = previous;
+    };
   },
 };

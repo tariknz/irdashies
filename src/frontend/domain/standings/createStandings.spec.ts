@@ -8,7 +8,9 @@ import {
   augmentStandingsWithInterval,
   lapForProgress,
 } from './createStandings';
+import { augmentStandingsWithIRating } from './createStandings';
 import type { Standings } from './createStandings';
+import { calculateIRatingGain } from '@irdashies/utils/iratingGain';
 import { useReferenceLapStore } from '@irdashies/context';
 import type {
   Session,
@@ -1656,5 +1658,129 @@ describe('lapForProgress', () => {
 
   it('leaves a car that is not on track as it is', () => {
     expect(lapForProgress(-1, -1)).toBe(-1);
+  });
+});
+
+describe('augmentStandingsWithIRating with a league in force', () => {
+  const standing = (carIdx: number, rating: number, classPosition: number) =>
+    ({
+      carIdx,
+      classPosition,
+      driver: { rating },
+    }) as unknown as Standings;
+  const driver = (
+    CarIdx: number,
+    IRating: number,
+    SimCarClassID: number
+  ): Driver =>
+    ({
+      CarIdx,
+      IRating,
+      CarClassID: 900000,
+      SimCarClassID,
+    }) as unknown as Driver;
+  const change = (
+    results: { carIdx: number; rating: number; rank: number }[],
+    carIdx: number
+  ) =>
+    calculateIRatingGain(
+      results.map(({ carIdx: driver, rating, rank }) => ({
+        driver,
+        finishRank: rank,
+        startIRating: rating,
+        started: true,
+      }))
+    ).find((result) => result.raceResult.driver === carIdx)?.iratingChange;
+
+  it('predicts each sim class over all its starters, hidden cars included', () => {
+    const grouped: [string, Standings[]][] = [
+      ['900000', [standing(1, 1500, 1), standing(0, 2000, 2)]],
+    ];
+    const field = {
+      drivers: [driver(0, 2000, 1), driver(1, 1500, 2), driver(2, 3000, 1)],
+      classPositions: [2, 1, 1],
+    };
+
+    const [[, standings]] = augmentStandingsWithIRating(grouped, field);
+    const byCar = new Map(standings.map((s) => [s.carIdx, s.iratingChange]));
+    expect(byCar.get(0)).toBe(
+      change(
+        [
+          { carIdx: 2, rating: 3000, rank: 1 },
+          { carIdx: 0, rating: 2000, rank: 2 },
+        ],
+        0
+      )
+    );
+    expect(byCar.get(1)).toBe(
+      change([{ carIdx: 1, rating: 1500, rank: 1 }], 1)
+    );
+  });
+
+  it('keeps the shown classes and positions without a league', () => {
+    const grouped: [string, Standings[]][] = [
+      ['1', [standing(1, 1500, 1), standing(0, 2000, 2)]],
+    ];
+    const expected = change(
+      [
+        { carIdx: 1, rating: 1500, rank: 1 },
+        { carIdx: 0, rating: 2000, rank: 2 },
+      ],
+      0
+    );
+    const [[, standings]] = augmentStandingsWithIRating(grouped);
+    expect(standings.find((s) => s.carIdx === 0)?.iratingChange).toBe(expected);
+    const [[, withheld]] = augmentStandingsWithIRating(grouped, {
+      drivers: [driver(0, 2000, 1), driver(1, 1500, 1)],
+      classPositions: [],
+    });
+    expect(withheld.map((s) => s.iratingChange)).toEqual([
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('withholds a class whose sim positions are missing or have gaps', () => {
+    const grouped: [string, Standings[]][] = [
+      [
+        '900000',
+        [standing(0, 1500, 1), standing(1, 1500, 2), standing(2, 1500, 3)],
+      ],
+    ];
+    const field = (classPositions: number[]) => ({
+      drivers: [driver(0, 1500, 1), driver(1, 1500, 1), driver(2, 1500, 1)],
+      classPositions,
+    });
+    const changes = (classPositions: number[]) =>
+      augmentStandingsWithIRating(grouped, field(classPositions))[0][1].map(
+        (s) => s.iratingChange
+      );
+
+    expect(changes([0, 0, 0])).toEqual([undefined, undefined, undefined]);
+    expect(changes([0, 0, 3])).toEqual([undefined, undefined, undefined]);
+    expect(changes([1, 2, 3]).every((value) => typeof value === 'number')).toBe(
+      true
+    );
+  });
+
+  it('counts unranked cars of a class as non-starters', () => {
+    const grouped: [string, Standings[]][] = [
+      [
+        '900000',
+        [standing(0, 1500, 1), standing(1, 1500, 0), standing(2, 1500, 0)],
+      ],
+    ];
+    const [[, standings]] = augmentStandingsWithIRating(grouped, {
+      drivers: [driver(0, 1500, 1), driver(1, 1500, 1), driver(2, 1500, 1)],
+      classPositions: [1, 0, 0],
+    });
+    const expected = calculateIRatingGain([
+      { driver: 0, finishRank: 1, startIRating: 1500, started: true },
+      { driver: 1, finishRank: 2, startIRating: 1500, started: false },
+      { driver: 2, finishRank: 3, startIRating: 1500, started: false },
+    ]);
+    expect(standings.map((s) => s.iratingChange)).toEqual(
+      expected.map((result) => result.iratingChange)
+    );
   });
 });

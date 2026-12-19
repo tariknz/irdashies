@@ -5,6 +5,7 @@ import type {
   Telemetry,
 } from '@irdashies/types';
 import type { ReferenceLapPersistence } from './ReferenceLapProcessor';
+import { CameraStateProcessor } from './CameraStateProcessor';
 import { CarSpeedsProcessor } from './CarSpeedsProcessor';
 import { BlindSpotProcessor } from './BlindSpotProcessor';
 import { DriverControlsProcessor } from './DriverControlsProcessor';
@@ -208,6 +209,11 @@ export const createProcessorDefinitions = ({
     channel: 'track-state.snapshot',
     metricsPrefix: 'trackState',
     create: () => new TrackStateProcessor(),
+  }),
+  defineProcessor({
+    channel: 'camera.state',
+    metricsPrefix: 'cameraState',
+    create: () => new CameraStateProcessor(),
   }),
   defineProcessor({
     channel: 'lap-trace.sample',

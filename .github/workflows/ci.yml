@@ -42,14 +42,28 @@ jobs:
           - name: Tests
             command: npm test
             runner: windows-latest
+          - name: Replay
+            runner: windows-latest
 
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          fetch-depth: ${{ matrix.check.name == 'Tests' && 2 || 1 }}
+          fetch-depth: ${{ matrix.check.name == 'Replay' && 2 || 1 }}
+
+      - name: Check for changes affecting telemetry replay
+        if: matrix.check.name == 'Replay'
+        id: replay
+        shell: bash
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] && git diff --quiet HEAD^1 HEAD -- src tools/telemetry-replay test-data/telemetry package.json package-lock.json .github/workflows/ci.yml; then
+            echo "required=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "required=true" >> "$GITHUB_OUTPUT"
 
       - name: Setup Node.js
+        if: steps.replay.outputs.required != 'false'
         id: setup-node
         uses: actions/setup-node@v6
         with:
@@ -61,6 +75,7 @@ jobs:
         run: bash tools/test-native-capture.sh
 
       - name: Cache node_modules and native builds
+        if: steps.replay.outputs.required != 'false'
         uses: actions/cache@v5
         id: cache-deps
         with:
@@ -79,21 +94,12 @@ jobs:
             ${{ runner.os }}-node-${{ steps.setup-node.outputs.node-version }}-v2-
 
       - name: Install dependencies
-        if: steps.cache-deps.outputs.cache-hit != 'true'
+        if: steps.replay.outputs.required != 'false' && steps.cache-deps.outputs.cache-hit != 'true'
         run: npm ci
 
       - name: Run ${{ matrix.check.name }}
+        if: matrix.check.name != 'Replay'
         run: ${{ matrix.check.command }}
-
-      - name: Check for changes affecting telemetry replay
-        if: matrix.check.name == 'Tests'
-        id: replay
-        shell: bash
-        run: |
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] && git diff --quiet HEAD^1 HEAD -- src tools/telemetry-replay test-data/telemetry package.json package-lock.json .github/workflows/ci.yml; then
-            exit 0
-          fi
-          echo "required=true" >> "$GITHUB_OUTPUT"
 
       - name: Cache the curated iRacing recording
         if: steps.replay.outputs.required == 'true'
@@ -107,9 +113,17 @@ jobs:
         if: steps.replay.outputs.required == 'true' && steps.replay-tape.outputs.cache-hit != 'true'
         run: git lfs pull --include="test-data/telemetry/ai-race-10min.irdt"
 
-      - name: Validate recorded telemetry against the reviewed snapshots
+      - name: Validate telemetry snapshots and replay tests in parallel
         if: steps.replay.outputs.required == 'true'
-        run: npm run test:replay:curated
+        shell: bash
+        run: |
+          # Share the cached recording and wait for both checks even if one fails.
+          npm run test:replay:curated &
+          snapshots=$!
+          status=0
+          node tools/telemetry-replay/verify-replay.mjs || status=$?
+          wait "$snapshots" || status=$?
+          exit "$status"
 
       - name: Test Squirrel signing package updates
         if: matrix.check.name == 'Tests'

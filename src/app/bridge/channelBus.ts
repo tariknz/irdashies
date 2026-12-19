@@ -120,12 +120,19 @@ export class ChannelBus {
     const existing = this.subscriptions.get(channel)?.get(target.id);
     if (existing) {
       existing.target = target;
-      if (existing.rateHz !== rateHz) existing.nextFrameAt = undefined;
+      const rateChanged = existing.rateHz !== rateHz;
+      if (rateChanged) existing.nextFrameAt = undefined;
       existing.rateHz = rateHz;
       existing.timer?.cancel();
       existing.timer = undefined;
       const active = isVisibilityGated(definition) ? target.isVisible() : true;
-      this.setSubscriptionActive(channel, existing, active);
+      if (
+        !this.setSubscriptionActive(channel, existing, active) &&
+        rateChanged &&
+        active
+      ) {
+        this.notifySubscriberCount(channel);
+      }
       if (existing.pending !== undefined && active) {
         this.queueDelivery(channel, existing, existing.pending);
       }
@@ -177,6 +184,23 @@ export class ChannelBus {
   publish<K extends ChannelName>(channel: K, payload: ChannelPayloads[K]): void;
   publish(channel: string, payload: unknown): void;
   publish(channel: string, payload: unknown): void {
+    this.publishSnapshotOrEvent(channel, payload, false);
+  }
+
+  // Already paced by the 60 Hz source. A delayed batch contains distinct
+  // recorder samples that a second wall-clock throttle would collapse.
+  publishSample<K extends 'lap-trace.sample' | 'driver-controls.snapshot'>(
+    channel: K,
+    payload: ChannelPayloads[K]
+  ): void {
+    this.publishSnapshotOrEvent(channel, payload, true);
+  }
+
+  private publishSnapshotOrEvent(
+    channel: string,
+    payload: unknown,
+    sourcePaced: boolean
+  ): void {
     const definition = this.definition(channel);
     this.incrementChannel(this.channelPublicationCounts, channel);
     const subscribers = this.subscriptions.get(channel);
@@ -203,7 +227,14 @@ export class ChannelBus {
       }
       this.onPublish?.(rendererId, channel);
       this.increment(this.publicationCounts, rendererId, channel);
-      this.queueDelivery(channel, subscription, payload);
+      if (sourcePaced && subscription.rateHz === 60) {
+        subscription.timer?.cancel();
+        subscription.timer = undefined;
+        subscription.pending = undefined;
+        this.deliver(channel, subscription, payload);
+      } else {
+        this.queueDelivery(channel, subscription, payload);
+      }
     }
   }
 

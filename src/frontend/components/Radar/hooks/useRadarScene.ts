@@ -4,6 +4,7 @@ import {
   useRadarSelector,
   useSessionBarSelector,
   useSessionDrivers,
+  useSessionLeagueHiddenDrivers,
   useSessionStore,
   useTrackLength,
 } from '@irdashies/context';
@@ -83,6 +84,7 @@ const useLiveRadarScene = (
     useRadarSelector(selectSnapshot, { equality: sameVersion }) ??
     EMPTY_SNAPSHOT;
   const drivers = useSessionDrivers();
+  const hiddenDrivers = useSessionLeagueHiddenDrivers();
   const trackId = useSessionStore(
     (state) => state.session?.WeekendInfo?.TrackID
   );
@@ -121,21 +123,23 @@ const useLiveRadarScene = (
   );
   const appearance = useMemo(() => {
     const map = new Map<number, RadarCarAppearance>();
-    for (const driver of drivers ?? []) {
+    for (const driver of [...(drivers ?? []), ...(hiddenDrivers ?? [])]) {
       const fill = rivalFill(colorMode, customFill, {
         license: driver.LicString,
         rating: driver.IRating,
         classColor: colorNumToHex(driver.CarClassColor),
       });
+      // The sim's class: a league class name says nothing about the car's
+      // body, and the saved sizes are keyed by the sim's class names.
       const size = resolveCarSize(
-        driver.CarClassShortName,
+        driver.SimCarClassShortName ?? driver.CarClassShortName,
         driver.CarScreenName,
         sizeOptions
       );
       map.set(driver.CarIdx, appearanceFor(fill, driver.CarNumber ?? '', size));
     }
     return map;
-  }, [drivers, customFill, colorMode, sizeOptions]);
+  }, [drivers, hiddenDrivers, customFill, colorMode, sizeOptions]);
 
   // Our own size: the focus car's class, so overlap is judged on both cars.
   const focusSize =

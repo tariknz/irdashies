@@ -37,6 +37,7 @@ import {
   hiddenRatingColumns,
   simulatorHasDriverRatings,
 } from '@irdashies/types';
+import { getTailwindStyle } from '@irdashies/utils/colors';
 import { useIsSingleMake } from './hooks/useIsSingleMake';
 import { useTrackLimitsMax } from './hooks/useTrackLimitsMax';
 import { computeStintLap } from './components/DriverInfoRow/cells/lapCountUtils';
@@ -319,22 +320,20 @@ export const Standings = () => {
         >
           <tbody>
             {standings.map(([classId, classStandings], index) => {
-              // Compute divider color once per class
-              // Priority: theme selected → CSS theme var; multi-class → class color; else → highlight
-              const classColorNum = classStats?.[classId]?.color;
-              const classColorHex =
-                classColorNum !== undefined
-                  ? `#${classColorNum.toString(16).padStart(6, '0')}`
-                  : undefined;
-              const highlightHex = `#${highlightColor.toString(16).padStart(6, '0')}`;
-              // var(--color-slate-500) inherits from ThemeManager's CSS remapping,
-              // resolving to the user's selected theme color at runtime.
-              const dividerColor =
+              const classColor = isMultiClass
+                ? classStats?.[classId]?.color
+                : highlightColor;
+              // The highlight divider resolves through the same lookup, with the
+              // same inputs, as this class's header, so the two always match.
+              // Theme: slate-500 follows ThemeManager's CSS remapping to the
+              // user's selected theme colour.
+              const dividerColorClass =
                 topDriverDivider === 'theme'
-                  ? 'var(--color-slate-500)'
-                  : isMultiClass
-                    ? (classColorHex ?? highlightHex)
-                    : highlightHex;
+                  ? 'border-slate-500'
+                  : topDriverDivider === 'highlight'
+                    ? getTailwindStyle(classColor, highlightColor, isMultiClass)
+                        .borderColor
+                    : '';
 
               const manufacturerStats = manufacturerCountsByClass[classId];
 
@@ -343,11 +342,7 @@ export const Standings = () => {
                   <DriverClassHeader
                     key={classId}
                     className={classStats?.[classId]?.shortName}
-                    classColor={
-                      isMultiClass
-                        ? classStats?.[classId]?.color
-                        : highlightColor
-                    }
+                    classColor={classColor}
                     totalDrivers={classStats?.[classId]?.total}
                     sof={classStats?.[classId]?.sof}
                     estimatedLaps={estimatedLapsByClass[classId]}
@@ -389,11 +384,8 @@ export const Standings = () => {
                           <tr>
                             <td colSpan={100} className="px-2 py-0.5">
                               <hr
-                                className="border-2 border-t"
-                                style={{
-                                  borderColor: dividerColor,
-                                  opacity: 0.5,
-                                }}
+                                className={`border-2 border-t ${dividerColorClass}`}
+                                style={{ opacity: 0.5 }}
                               />
                             </td>
                           </tr>

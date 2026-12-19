@@ -19,6 +19,7 @@ export const EMPTY_REFERENCE_LAP: Readonly<ReferenceLap> = {
 export interface ReferenceRegistryState {
   bestLaps: Map<number, ReferenceLap>;
   persistedLaps: Map<number, ReferenceLap>;
+  simClassByCarIdx: Map<number, number>;
   getReferenceLap(
     carIdx: number,
     classId: number,
@@ -46,13 +47,17 @@ const emptyState = () => ({
 export const useReferenceLapStore = create<ReferenceRegistryState>(
   (set, get) => ({
     ...emptyState(),
+    simClassByCarIdx: new Map<number, number>(),
     getReferenceLap: (carIdx, classId, usePersistence) => {
-      const { bestLaps, persistedLaps } = get();
+      const { bestLaps, persistedLaps, simClassByCarIdx } = get();
       if (!usePersistence) {
         const bestLap = bestLaps.get(carIdx);
         if (bestLap) return bestLap;
       }
-      return persistedLaps.get(classId) ?? EMPTY_REFERENCE_LAP;
+      return (
+        persistedLaps.get(simClassByCarIdx.get(carIdx) ?? classId) ??
+        EMPTY_REFERENCE_LAP
+      );
     },
     getSessionBestLap: (carIdx) => get().bestLaps.get(carIdx) ?? null,
     completeSession: () => set(emptyState()),
