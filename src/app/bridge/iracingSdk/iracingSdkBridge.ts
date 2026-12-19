@@ -131,6 +131,9 @@ function telemetryForRenderer(
 // The native SDK's WaitForSingleObject blocks synchronously, so keep this
 // small to keep the event loop responsive.
 const WAIT_TIMEOUT = 16;
+// At most one native ring per turn. Frames arriving during a slow drain
+// enqueue their own wake, so a sustained backlog cannot monopolize main.
+const MAX_LIVE_BATCH = 16;
 const FAST_POLL_HZ = 60;
 const FAST_POLL_MS = 1000 / FAST_POLL_HZ;
 // How long to sleep between connection retry attempts when iRacing isn't running.
@@ -162,7 +165,7 @@ function createSubscriberNotifier() {
 }
 
 /**
- * Start live or tape SDK polling, retrying read failures until stopped.
+ * Start live SDK delivery or tape polling, retrying read failures until stopped.
  * The returned bridge owns all acquired resources; stopping it synchronously
  * disconnects an entered lifecycle and releases resources even if cleanup fails.
  * Initialization failures release acquired resources and rethrow the cause.
@@ -256,6 +259,11 @@ export async function publishIRacingSDKEvents(
 
     if (offReplayDemand) disposers.push(offReplayDemand);
 
+    let resume: (() => void) | undefined;
+    const wake = () => {
+      resume?.();
+      resume = undefined;
+    };
     const league = createLeagueAdapter();
     // Until a session carrying the change is published.
     let leagueChanged = false;
@@ -266,6 +274,7 @@ export async function publishIRacingSDKEvents(
       league.onChange(() => {
         leagueChanged = true;
         leagueReadPending = true;
+        wake();
       })
     );
 
@@ -347,17 +356,6 @@ export async function publishIRacingSDKEvents(
       );
     };
 
-    const runningStateInterval = setInterval(() => {
-      try {
-        // A polling error owns the disconnected state until a frame proves
-        // that telemetry delivery has recovered.
-        if (!pollingFailed) publishRunningState(sdk.sessionStatusOK);
-      } catch (error) {
-        logger.error('[iracingSdkBridge] Running-state poll failed', error);
-      }
-    }, 5000);
-    disposers.push(() => clearInterval(runningStateInterval));
-
     // Reuse the completion callback on every tick; stop also wakes the delay.
     let delayTimer: ReturnType<typeof setTimeout> | undefined;
     let resolveDelay: (() => void) | undefined;
@@ -384,9 +382,38 @@ export async function publishIRacingSDKEvents(
     const demandHz = () =>
       Math.min(FAST_POLL_HZ, Math.max(25, channelBus?.maxActiveRateHz() ?? 25));
 
+    // Only tape and the non-Windows mock need polling. A native notification
+    // wakes the loop once for the whole batch, including any disconnect.
+    const live = !isTapeReplay && sdk.startFrameWaiter?.(demandHz(), wake);
+    if (live) {
+      disposers.push(wake);
+      perfMetrics.takeFrameStats = () => sdk.takeFrameStats();
+      if (channelBus) {
+        disposers.push(
+          channelBus.onSubscriberCountChanged(() =>
+            sdk.setFrameRate(demandHz())
+          )
+        );
+      }
+    } else {
+      const runningStateInterval = setInterval(() => {
+        try {
+          // A polling error owns the disconnected state until a frame proves
+          // that telemetry delivery has recovered.
+          if (!pollingFailed) publishRunningState(sdk.sessionStatusOK);
+        } catch (error) {
+          logger.error('[iracingSdkBridge] Running-state poll failed', error);
+        }
+      }, 5000);
+      disposers.push(() => clearInterval(runningStateInterval));
+    }
+
+    let remaining = 0;
     (async () => {
       while (!shouldStop) {
         let lastSessionVersion = -1;
+        let lastSessionNum: number | undefined;
+        let lastSessionId: number | undefined;
         let lastInspectorTelemetryPublishTime = Number.NEGATIVE_INFINITY;
         // Negative infinity makes the first tick fetch and publish immediately.
         let lastSessionPollTime = Number.NEGATIVE_INFINITY;
@@ -434,10 +461,30 @@ export async function publishIRacingSDKEvents(
 
         try {
           while (!shouldStop) {
-            const pollStartedAt = performance.now();
-            const measureSdkWait = perfMetrics.sdkWaitEnabled;
+            if (live && !remaining) {
+              await new Promise<void>((resolve) => {
+                resume = resolve;
+              });
+              if (shouldStop) break;
+              remaining = MAX_LIVE_BATCH;
+            }
+            const pollStartedAt = live ? 0 : performance.now();
+            const measureSdkWait = !live && perfMetrics.sdkWaitEnabled;
             const sdkWaitStartedAt = measureSdkWait ? performance.now() : 0;
-            const hasNewData = sdk.waitForData(WAIT_TIMEOUT);
+            const queued = live ? sdk.readFrame() : undefined;
+            if (queued === -1) {
+              publishRunningState(false);
+              break;
+            }
+            const hasNewData =
+              queued === undefined
+                ? sdk.waitForData(WAIT_TIMEOUT)
+                : queued === 1;
+            if (live) {
+              // A league setting can also wake an otherwise paused session.
+              remaining = hasNewData ? remaining - 1 : 0;
+              if (!hasNewData && !leagueReadPending) continue;
+            }
             const sdkWaitDuration = measureSdkWait
               ? performance.now() - sdkWaitStartedAt
               : undefined;
@@ -495,7 +542,7 @@ export async function publishIRacingSDKEvents(
                     perfMetrics.markEnd('tapeReplayRefresh');
                   }
                 }
-                await delayAfterPoll(pollStartedAt, targetHz);
+                if (!live) await delayAfterPoll(pollStartedAt, targetHz);
                 continue;
               }
               break;
@@ -520,9 +567,17 @@ export async function publishIRacingSDKEvents(
             perfMetrics.markEnd('sdkTelemetryRead');
             const tickTime = performance.now();
             let session: Session | null = null;
+            const sessionNum = telemetry?.SessionNum?.value?.[0];
+            const sessionId = telemetry?.SessionUniqueID?.value?.[0];
+            const sessionChanged =
+              live &&
+              (lastSessionNum !== sessionNum || lastSessionId !== sessionId);
+            lastSessionNum = sessionNum;
+            lastSessionId = sessionId;
             const readForLeague = leagueReadPending;
             leagueReadPending = false;
             if (
+              sessionChanged ||
               readForLeague ||
               tickTime - lastSessionPollTime >= SESSION_POLL_INTERVAL
             ) {
@@ -537,9 +592,11 @@ export async function publishIRacingSDKEvents(
             // publish this one frame until the user resumes playback.
             if (
               session &&
-              (leagueChanged || sdk.currDataVersion !== lastSessionVersion)
+              (sessionChanged ||
+                leagueChanged ||
+                sdk.currDataVersion !== lastSessionVersion)
             ) {
-              publishSession(session, telemetry?.SessionNum?.value?.[0]);
+              publishSession(session, sessionNum);
             }
 
             if (telemetry) {
@@ -549,7 +606,8 @@ export async function publishIRacingSDKEvents(
               perfMetrics.markStart('lifecycleTelemetry');
               lifecycle?._onTelemetry(telemetry);
               perfMetrics.markEnd('lifecycleTelemetry');
-              processorHost?.onFrame(telemetry);
+              if (live) processorHost?.onFrame(telemetry, true);
+              else processorHost?.onFrame(telemetry);
               if (
                 perfTelemetryDeliveryEnabled &&
                 overlayManager.hasTelemetryInspectorSubscribers() &&
@@ -576,6 +634,7 @@ export async function publishIRacingSDKEvents(
 
             perfMetrics.markEnd('processTelemetry');
             perfMetrics.tick(telemetry);
+            if (live) continue;
 
             // Demand-driven poll rate: 25 Hz to save system resources, raised to
             // the sim's native 60 Hz only while a visible window is subscribed to
@@ -598,6 +657,7 @@ export async function publishIRacingSDKEvents(
             error
           );
           pollingFailed = true;
+          remaining = MAX_LIVE_BATCH;
           // A read can fail before the first frame, while the seeded state is up.
           publishRunningState(false);
         }
@@ -612,14 +672,15 @@ export async function publishIRacingSDKEvents(
           // Release the last telemetry/session snapshots so new overlay windows
           // opened during a disconnect don't get re-seeded with stale data, and
           // so the references don't sit in main-process memory indefinitely.
-          // They get repopulated on the next successful waitForData tick.
+          // The next frame repopulates them.
           latestSession = null;
           league.reset();
           overlayManager.clearLatestSessionData?.();
           lifecycle?._onDisconnect();
         }
 
-        await delay(isTapeReplay ? 75 : RETRY_INTERVAL);
+        if (!live || pollingFailed)
+          await delay(isTapeReplay ? 75 : RETRY_INTERVAL);
       }
     })().catch((error: unknown) => {
       // Unexpected failures in disconnect handling must also release the bridge.

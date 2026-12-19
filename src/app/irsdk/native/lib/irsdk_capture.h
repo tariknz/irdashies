@@ -114,7 +114,7 @@ inline bool validLayout(const irsdk_header& header, std::size_t mappingBytes) {
 // platform-independent also lets sanitizers exercise the actual capture code.
 template <typename Read>
 bool captureFrame(Read read, std::size_t mappingBytes, int& lastTick,
-                  irsdk_capture* capture) {
+                  irsdk_capture* capture, bool drainPending = false) {
   if (mappingBytes > maxMappingBytes) mappingBytes = maxMappingBytes;
   for (int attempt = 0; attempt < 2; ++attempt) {
     irsdk_header before{};
@@ -131,10 +131,19 @@ bool captureFrame(Read read, std::size_t mappingBytes, int& lastTick,
     for (int i = 1; i < before.numBuf; ++i) {
       if (before.varBuf[i].tickCount > before.varBuf[latest].tickCount) latest = i;
     }
-    const int tick = before.varBuf[latest].tickCount;
     // A reconnect can replace the layout while paused at the same source tick.
     if (capture && capture->header.ver != 0 &&
         !sameLayout(capture->header, before)) lastTick = INT_MAX;
+    // A live event may cover several writes. Consume still-resident ticks in
+    // order, but never backfill a new connection or a replaced layout.
+    if (drainPending && lastTick != INT_MAX) {
+      for (int i = 0; i < before.numBuf; ++i) {
+        const int candidate = before.varBuf[i].tickCount;
+        if (candidate > lastTick && candidate < before.varBuf[latest].tickCount)
+          latest = i;
+      }
+    }
+    const int tick = before.varBuf[latest].tickCount;
     // Retain the SDK's backward-tick resynchronization and paused-tick behavior.
     if (lastTick != INT_MAX && tick <= lastTick) {
       if (tick < lastTick) {

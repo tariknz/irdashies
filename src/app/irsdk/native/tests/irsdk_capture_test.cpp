@@ -50,7 +50,7 @@ struct Mapping {
     }
   }
 
-  bool capture(irsdk_capture* target) {
+  bool capture(irsdk_capture* target, bool drain = false) {
     return sdk::captureFrame([&](std::size_t offset, void* destination, std::size_t length) {
       ++reads;
       if (beforeRead) beforeRead(offset, length);
@@ -63,7 +63,7 @@ struct Mapping {
       std::memcpy(destination, bytes.data() + offset, length);
       if (afterRead) afterRead(offset, length);
       return true;
-    }, bytes.size(), lastTick, target);
+    }, bytes.size(), lastTick, target, drain);
   }
   bool capture() { return capture(&captured); }
 };
@@ -342,7 +342,23 @@ void pollingAndReadFailures() {
   }
 }
 
+void drainLiveBuffers() {
+  Mapping m;
+  CHECK(m.capture(&m.captured, true) && m.lastTick == 10);
+  m.header.varBuf[0].tickCount = 12;
+  m.header.varBuf[1].tickCount = 11;
+  m.publish();
+  CHECK(m.capture(&m.captured, true) && m.lastTick == 11);
+  CHECK(m.capture(&m.captured, true) && m.lastTick == 12);
+  CHECK(!m.capture(&m.captured, true));
+  m.header.varBuf[0].tickCount = 15;
+  m.header.varBuf[1].tickCount = 14;
+  m.publish();
+  CHECK(m.capture() && m.lastTick == 15); // Legacy polls still take the latest.
+}
+
 int main() {
+  drainLiveBuffers();
   frameSizesAndReconnect();
   invalidLayouts();
   invalidVariables();

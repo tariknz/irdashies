@@ -112,3 +112,21 @@ describe('SDK wait instrumentation', () => {
     expect(metrics.report().sdkWait?.calls).toBe(0);
   });
 });
+
+it('counts missed SDK ticks and queue overflow separately from intentional sampling', () => {
+  const metrics = new TelemetryPerfMetrics(true);
+  metrics.takeFrameStats = () => ({
+    captured: 998,
+    skipped: 2,
+    overflow: 3,
+    sampledOut: 580,
+  });
+  expect(metrics.report().sdkFrames?.skippedPercent).toBe(0.5);
+  metrics.takeFrameStats = () => ({
+    captured: 0,
+    skipped: 0,
+    overflow: 0,
+    sampledOut: 0,
+  });
+  expect(metrics.report().sdkFrames?.skippedPercent).toBe(0);
+});

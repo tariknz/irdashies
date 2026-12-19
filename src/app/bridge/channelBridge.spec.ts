@@ -167,6 +167,33 @@ describe('ChannelBus', () => {
     expect(bus.maxActiveRateHz()).toBeUndefined();
   });
 
+  it('preserves source-paced trace samples only for visible 60 Hz subscriptions', () => {
+    const clock = new FakeClock();
+    const bus = new ChannelBus({
+      now: () => clock.now,
+      schedule: clock.schedule,
+    });
+    const fast = createTarget(1);
+    const slow = createTarget(2);
+    const channel = 'driver-controls.snapshot';
+    bus.subscribe(fast, channel, 60);
+    bus.subscribe(slow, channel, 25);
+    for (let version = 1; version <= 4; version++) {
+      bus.publishSample(channel, { version });
+    }
+    expect(fast.send.mock.calls.map((call) => call[2].version)).toEqual([
+      1, 2, 3, 4,
+    ]);
+    expect(slow.send).toHaveBeenCalledOnce();
+    fast.visible = false;
+    bus.publishSample(channel, { version: 5 });
+    clock.advance(40);
+    expect(fast.send).toHaveBeenCalledTimes(4);
+    expect(slow.send).toHaveBeenLastCalledWith(CHANNEL_DELIVERY, channel, {
+      version: 5,
+    });
+  });
+
   it('coalesces snapshot updates and trails with the latest value', () => {
     const { bus, clock } = createBus();
     const target = createTarget();
