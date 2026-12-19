@@ -145,6 +145,7 @@ class FrameWaiter {
     // on the SDK event and the interruptible shutdown event.
     HANDLE timer = CreateWaitableTimerEx(nullptr, nullptr,
         CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+    bool firstAttempt = true;
     while (WaitForSingleObject(stopEvent, 0) == WAIT_TIMEOUT) {
       HANDLE mapping = OpenFileMapping(FILE_MAP_READ, FALSE, IRSDK_MEMMAPFILENAME);
       const char* data = mapping ? static_cast<const char*>(
@@ -154,11 +155,14 @@ class FrameWaiter {
       if (event) CloseHandle(event);
       if (data) UnmapViewOfFile(data);
       if (mapping) CloseHandle(mapping);
-      if (running.exchange(false)) {
+      // The startup probe may have reported a live sim that exited before
+      // our first capture. Reconcile it once, then only notify on transitions.
+      if (running.exchange(false) || firstAttempt) {
         Frame boundary;
         push(boundary, 0);
         notify();
       }
+      firstAttempt = false;
       if (WaitForSingleObject(stopEvent, data ? 100 : 1000) != WAIT_TIMEOUT) break;
     }
     if (timer) CloseHandle(timer);
@@ -180,22 +184,6 @@ class FrameWaiter {
       } else if (WaitForSingleObject(stopEvent, 4) != WAIT_TIMEOUT) return false;
     }
     return true;
-  }
-
-  // Store a session revision once, shared by all queued frames that use it.
-  // The SDK may have unmapped or changed the text by the time JS drains them.
-  static Session copySession(const char* data, size_t bytes, const irsdk_header& header) {
-    const auto length = static_cast<size_t>(header.sessionInfoLen);
-    const auto offset = static_cast<size_t>(header.sessionInfoOffset);
-    if (!length || length > maxFrameBytes || !byteRange(offset, length, bytes)) return {};
-    auto text = std::make_shared<std::string>(data + offset, length);
-    MemoryBarrier();
-    irsdk_header check{};
-    std::memcpy(&check, data, sizeof(check));
-    if (check.sessionInfoUpdate != header.sessionInfoUpdate ||
-        check.sessionInfoLen != header.sessionInfoLen ||
-        check.sessionInfoOffset != header.sessionInfoOffset) return {};
-    return text;
   }
 
   void listen(const char* data, size_t bytes, HANDLE event, HANDLE timer) {
@@ -233,12 +221,13 @@ class FrameWaiter {
           break;
         }
         if (lastTick == INT_MAX) break; // SDK sentinel, never enqueue in a loop.
-        const auto header = spare.capture.header;
-        const bool reset = previous == INT_MAX || !sameLayout(prior, header);
-        if (reset || !session || header.sessionInfoUpdate != prior.sessionInfoUpdate ||
-            header.sessionInfoLen != prior.sessionInfoLen) {
-          session = copySession(data, bytes, header);
+        auto& captured = spare.capture.header;
+        const bool reset = previous == INT_MAX || !sameLayout(prior, captured);
+        if (reset || !session || captured.sessionInfoUpdate != prior.sessionInfoUpdate ||
+            captured.sessionInfoLen != prior.sessionInfoLen) {
+          session = copySession(copy, bytes, captured);
         }
+        const auto header = captured;
         spare.session = session;
         // Integer source-clock deadlines avoid wall-clock jitter and drift.
         // 25 Hz on 60 Hz lands on ticks 0, 3, 5, 8, 10, 12, ...

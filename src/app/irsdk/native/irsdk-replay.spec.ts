@@ -140,6 +140,27 @@ describeOnWindows('iRacing native record/replay boundary', () => {
     return { sdk, next, child, output };
   }
 
+  it('reports a disconnect when the publisher exits between detection and the first waiter frame', async () => {
+    const { sdk, child } = await openWaiter();
+    try {
+      expect(sdk.waitForData(0)).toBe(true);
+      expect(sdk.isRunning()).toBe(true);
+      const closed = once(child, 'close');
+      await sendCommand(child, 'quit');
+      await closed;
+
+      const wake = vi.fn();
+      expect(sdk.startFrameWaiter(60, wake)).toBe(true);
+      await vi.waitFor(() => expect(wake).toHaveBeenCalledOnce());
+      expect(sdk.readFrame()).toBe(-1);
+      expect(sdk.readFrame()).toBe(0);
+      expect(sdk.isRunning()).toBe(false);
+      expect(sdk.takeFrameStats()?.captured).toBe(0);
+    } finally {
+      sdk.stopSDK();
+    }
+  });
+
   it('retains queued frames and their session revisions across a delayed drain and disconnect', async () => {
     const { sdk, next, child, output } = await openWaiter();
     let wakes = 0;
