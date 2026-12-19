@@ -133,12 +133,14 @@ describe('PR format', () => {
   it.each([
     [beforeImage, afterImage, true],
     [beforeImage + ' Original layout.', afterImage + ' Updated layout.', true],
+    ['Original layout\n' + beforeImage, 'Updated layout\n' + afterImage, true],
     [
       '![Before](https://example.org/before.png) Original layout.',
       afterImage,
       false,
     ],
     ['New UI.', afterImage, true],
+    ['New UI.', 'Right-hand camera selector\n' + afterImage, true],
     ['', 'No visual change. Only tests changed.', true],
     ['', 'No visual change.', false],
     ['', 'No visual change. <!-- explain why -->', false],
@@ -149,6 +151,7 @@ describe('PR format', () => {
     [beforeImage, 'Looks correct.', false],
     ['![Before](./before.png)', afterImage, false],
     ['New UI.', '<!-- ' + afterImage + ' -->', false],
+    ['New UI.', 'Updated layout\n<!--\n' + afterImage + '\n-->', false],
   ] as const)(
     'checks published screenshot evidence %#',
     (before, after, accepted) => {
