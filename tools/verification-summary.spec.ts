@@ -124,6 +124,7 @@ describe('PR verification summary', () => {
       '.signpath/artifact-configurations/initial.xml',
       'tools/signing/rebuild-squirrel.ps1',
       'tools/verification-summary.mjs',
+      'tools/verify-platform.mjs',
       'test-data/telemetry/ai-race-10min.irdt',
     ];
     const read = vi.fn();

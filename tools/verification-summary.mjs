@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 const golden = 'test-data/telemetry/ai-race-10min.golden.json';
 const metadata = 'test-data/telemetry/ai-race-10min.json';
 const watched = [
-  /^tools\/(telemetry-replay\/|run-telemetry-replay\.|test-native-capture\.)/,
+  /^tools\/(telemetry-replay\/|run-telemetry-replay\.|test-native-capture\.|verify-platform\.)/,
   /^test-data\/telemetry\//,
   /^(tools\/architecture-lint\.|eslint\.config\.|eslint-suppressions\.json$)/,
   /^(\.github\/(workflows|actions)\/|vitest\.(config|setup)\.|tsconfig\.json$)/,
