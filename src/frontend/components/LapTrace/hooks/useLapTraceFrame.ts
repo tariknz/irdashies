@@ -128,28 +128,52 @@ const REBUILD_MIN_MOVE_M = 0.25;
  * is closed separately so a gap cannot bridge two segments into one fill.
  */
 class PathBuilder {
+  hasFillWidth = false;
   private readonly parts: string[] = [];
   private pen = false;
   private segStartX = 0;
   private lastX = 0;
+  private lastY = 0;
+  private pendingFlatEnd = false;
   private closeToBaseline = false;
 
   begin(closeToBaseline: boolean): void {
+    this.hasFillWidth = false;
     this.parts.length = 0;
     this.pen = false;
+    this.pendingFlatEnd = false;
     this.closeToBaseline = closeToBaseline;
   }
 
   point(x: number, y: number): void {
+    // Samples arrive in distance order. Keep the two ends of a held pedal
+    // without formatting hundreds of collinear SVG commands on every frame.
+    if (this.pen && y === this.lastY) {
+      this.lastX = x;
+      this.pendingFlatEnd = true;
+      return;
+    }
+    this.flushFlatEnd();
     if (!this.pen) this.segStartX = x;
     this.parts.push(`${this.pen ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`);
     this.pen = true;
     this.lastX = x;
+    this.lastY = y;
+  }
+
+  private flushFlatEnd(): void {
+    if (!this.pendingFlatEnd) return;
+    this.parts.push(`L${this.lastX.toFixed(1)} ${this.lastY.toFixed(1)}`);
+    this.pendingFlatEnd = false;
   }
 
   /** Lift the pen: the next point starts a new run. */
   break(): void {
+    this.flushFlatEnd();
     if (this.closeToBaseline && this.pen) {
+      // An isolated ABS sample closes straight back on itself. It has
+      // path commands but no area to blend, even across multiple such runs.
+      if (this.lastX > this.segStartX) this.hasFillWidth = true;
       const baseY = yForNorm(0).toFixed(1);
       this.parts.push(
         `L${this.lastX.toFixed(1)} ${baseY}L${this.segStartX.toFixed(1)} ${baseY}Z`
@@ -342,7 +366,7 @@ function appendGateBar(
 }
 
 function setPath(el: SVGPathElement | null, d: string): void {
-  if (el) el.setAttribute('d', d);
+  if (el && el.getAttribute('d') !== d) el.setAttribute('d', d);
 }
 
 function tracePath(
@@ -579,6 +603,12 @@ export const useLapTraceFrame = (
     let lastReference: unknown = undefined;
     let lastSampleCount = -1;
     let lastLapSerial = -1;
+    let lastActiveLap: ReturnType<
+      typeof useLapTraceStore.getState
+    >['activeLap'];
+    let absOriginM = Number.NaN;
+    let firstAbsM = -Infinity;
+    let lastAbsM = -Infinity;
 
     const hideReference = () => {
       for (const slot of spans) showSpan(slot, false);
@@ -587,6 +617,7 @@ export const useLapTraceFrame = (
     /** Resize every span for a new layout, and forget what they held. */
     const applyLayout = (next: TileLayout) => {
       layout = next;
+      absOriginM = Number.NaN;
       geometry.binM = next.binM;
       for (const slot of spans) {
         sizeSpan(slot.traces, next.spanM, next.windowM);
@@ -853,7 +884,8 @@ export const useLapTraceFrame = (
           geometry
         );
       }
-      const d = path.end();
+      const commands = path.end();
+      const d = filled && !path.hasFillWidth ? '' : commands;
       setPath(el, d);
       return d;
     };
@@ -868,7 +900,45 @@ export const useLapTraceFrame = (
       absBlendOn = on;
     };
 
+    // Within a lap, samples are append-only. While the same ABS samples
+    // are visible, slide the already painted fill and highlights together.
+    // Include the sample entering from the left, just like appendSamples.
+    const slideAbs = (pieceCount: number, carDistanceM: number) => {
+      let first = -Infinity;
+      let last = -Infinity;
+      for (let p = 0; p < pieceCount; p++) {
+        const { samples, fromM, toM, offsetM } = ghostPieces[p];
+        const { distanceM, absActive } = samples;
+        let i = Math.max(0, indexAtOrBefore(samples, fromM));
+        const end = indexAtOrBefore(samples, toM);
+        while (i <= end && !(absActive[i] > 0)) i++;
+        if (i > end) continue;
+        if (first === -Infinity) first = distanceM[i] + offsetM;
+        let j = end;
+        while (j > i && !(absActive[j] > 0)) j--;
+        last = distanceM[j] + offsetM;
+      }
+
+      // Moving back past the origin could expose pixels clipped off the
+      // left edge of the original SVG. Rebuild at the new position.
+      const reuse =
+        carDistanceM >= absOriginM && first === firstAbsM && last === lastAbsM;
+      if (reuse && first === -Infinity) return true;
+      if (!reuse) {
+        absOriginM = carDistanceM;
+        firstAbsM = first;
+        lastAbsM = last;
+      }
+      const shift = ((absOriginM - carDistanceM) / geometry.windowM) * 100;
+      const transform =
+        first === -Infinity ? '' : `translate3d(${shift}%, 0, 0)`;
+      if (absLayer) absLayer.style.transform = transform;
+      if (ghostOverlay) ghostOverlay.style.transform = transform;
+      return reuse;
+    };
+
     const clearGhost = () => {
+      absOriginM = Number.NaN;
       setPath(ghostSpeed, '');
       setPath(ghostThrottle, '');
       setPath(ghostBrake, '');
@@ -943,6 +1013,9 @@ export const useLapTraceFrame = (
         false,
         carDistanceM
       );
+      // Without a blended fill Chromium can paint the line and strip with
+      // the driver trace. Promoting them separately costs extra raster work.
+      if (absArea && slideAbs(pieceCount, carDistanceM)) return;
       // ABS is drawn as a highlight over the brake trace it belongs to,
       // gated to the samples where it engaged, so the driver sees where the
       // system took over rather than just how hard they pressed.
@@ -1013,18 +1086,22 @@ export const useLapTraceFrame = (
         normalisePct(lapDistPctRef.current) * trackLengthM;
       const sampleCount = activeLap?.samples.length ?? -1;
       const lapSerial = activeLap?.lapSerial ?? -1;
+      const sameLap =
+        activeLap === lastActiveLap && lapSerial === lastLapSerial;
 
       if (
         Math.abs(carDistanceM - lastCarDistanceM) < REBUILD_MIN_MOVE_M &&
         referenceLap === lastReference &&
         sampleCount === lastSampleCount &&
-        lapSerial === lastLapSerial
+        sameLap
       ) {
         // A frame with nothing to move is the time to get the next span
         // ready.
         prepareNextSpan(carDistanceM, referenceLap, tiles);
         return;
       }
+      if (!sameLap) absOriginM = Number.NaN;
+      lastActiveLap = activeLap;
       lastCarDistanceM = carDistanceM;
       lastReference = referenceLap;
       lastSampleCount = sampleCount;
@@ -1073,6 +1150,9 @@ export const useLapTraceFrame = (
 
     return () => {
       scheduler.dispose();
+      // The overlay can survive switching from a filled to a line-only ABS trace.
+      if (ghostOverlay) ghostOverlay.style.transform = '';
+      if (absLayer) absLayer.style.transform = '';
       requestDrawRef.current = () => undefined;
     };
   }, [
