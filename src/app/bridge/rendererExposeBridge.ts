@@ -574,6 +574,8 @@ export function exposeBridge() {
       ipcRenderer.invoke('raceControl:replayPitStop', stop, seconds),
     focusDriver: (carNumber: string) =>
       ipcRenderer.invoke('raceControl:focusDriver', carNumber),
+    switchCamera: (groupNum: number) =>
+      ipcRenderer.invoke('raceControl:switchCamera', groupNum),
     clearIncidents: () => ipcRenderer.invoke('raceControl:clearIncidents'),
     showGantryWindow: () => ipcRenderer.invoke('raceControl:showGantryWindow'),
   });

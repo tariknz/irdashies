@@ -49,8 +49,26 @@ export default defineWidgetManifest({
       source: 'builtin',
     },
     pitStops: DEFAULT_GANTRY_PIT_STOPS,
+    cameraSelector: {
+      enabled: true,
+      side: 'right',
+    },
   },
   properties: {
+    'cameraSelector.enabled': {
+      type: 'boolean',
+      label: 'Show camera buttons',
+      description:
+        "A column of buttons that switch iRacing's camera, one for each camera group in the session, including your own. iRacing only switches camera while you are spectating or watching a replay.",
+    },
+    'cameraSelector.side': {
+      type: 'enum',
+      label: 'Camera buttons side',
+      options: [
+        { value: 'left', label: 'Left' },
+        { value: 'right', label: 'Right' },
+      ],
+    },
     'window.alwaysOnTop': {
       type: 'boolean',
       label: 'Keep on top of other windows',

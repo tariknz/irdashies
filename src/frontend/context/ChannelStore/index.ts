@@ -21,5 +21,6 @@ export * from './useCarConditionSnapshot';
 export * from './useCarDynamicsSnapshot';
 export * from './useLapTraceSampleSnapshot';
 export * from './useTrackStateSnapshot';
+export * from './useCameraStateSnapshot';
 export * from './useSessionLifecycle';
 export * from './useStreamChatSnapshot';

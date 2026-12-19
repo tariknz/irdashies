@@ -14,4 +14,9 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          # The first parent of the PR merge commit is the tested base.
+          fetch-depth: 2
+      - name: Highlight verification changes for review
+        continue-on-error: true
+        run: node tools/verification-summary.mjs
       - run: node tools/check-pr.mjs

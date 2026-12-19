@@ -48,14 +48,20 @@ function hasPerformanceEvidence(body) {
   return false;
 }
 
-function hasScreenshot(section) {
-  const firstLine = section.split(/\r?\n/, 1)[0];
+function isScreenshotLine(line) {
   const source =
-    /^!\[[^\]]*\]\((https:\/\/[^ )]+)\)/.exec(firstLine)?.[1] ??
-    /^<img\b[^>]*?\ssrc=["'](https:\/\/[^"']+)["'][^>]*>/i.exec(firstLine)?.[1];
+    /^!\[[^\]]*\]\((https:\/\/[^ )]+)\)/.exec(line)?.[1] ??
+    /^<img\b[^>]*?\ssrc=["'](https:\/\/[^"']+)["'][^>]*>/i.exec(line)?.[1];
   return /^https:\/\/(?:github\.com\/user-attachments\/assets\/[\w-]+|user-images\.githubusercontent\.com\/[\w./-]+)$/.test(
     source ?? ''
   );
+}
+
+function hasScreenshot(section) {
+  return section
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
+    .split(/\r?\n/)
+    .some(isScreenshotLine);
 }
 
 function hasScreenshotEvidence(body) {
