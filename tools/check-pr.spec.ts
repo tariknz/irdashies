@@ -144,6 +144,8 @@ describe('PR format', () => {
     ['New UI.', 'Caption\n    <!--\n' + beforeImage + '\n-->', false],
     ['New UI.', 'Caption\n    <!--\n' + beforeImage, true],
     ['New UI.', 'Caption\n\t<!--\n' + afterImage + '\n--!>', false],
+    ['New UI.', 'Caption <!-- hidden\n' + afterImage + '\n--!>', false],
+    ['New UI.', 'Caption <!-- hidden\n--!>\n' + afterImage, true],
     ['New UI.', 'Caption\n\n    <!--\n' + afterImage, true],
     ['New UI.', 'Caption\n    ' + beforeImage, true],
     ['New UI.', '#### Example\n    ' + beforeImage, false],

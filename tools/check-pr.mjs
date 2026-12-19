@@ -60,15 +60,19 @@ function isScreenshotLine(line) {
 // Inline code and comments need a matching closer in the same paragraph.
 // Count delimiters once so unmatched openers stay literal without rescanning.
 function paragraphHasScreenshot(lines) {
-  const delimiters = /`+|<!--|-->/g;
   const remaining = new Map();
-  for (const [token] of lines.join('\n').matchAll(delimiters))
-    remaining.set(token, (remaining.get(token) ?? 0) + 1);
+  const delimiters = lines.map((line) =>
+    Array.from(line.matchAll(/`+|<!--|--!?>/g), (match) => {
+      const token = match[0] === '--!>' ? '-->' : match[0];
+      remaining.set(token, (remaining.get(token) ?? 0) + 1);
+      return { token, index: match.index };
+    })
+  );
 
   let hiddenBy = '';
-  for (const line of lines) {
+  for (const [i, line] of lines.entries()) {
     if (!hiddenBy && isScreenshotLine(line.trimStart())) return true;
-    for (const { 0: token, index } of line.matchAll(delimiters)) {
+    for (const { token, index } of delimiters[i]) {
       remaining.set(token, remaining.get(token) - 1);
       if (hiddenBy) {
         if (token === hiddenBy) hiddenBy = '';
@@ -118,7 +122,7 @@ function hasScreenshot(section) {
     const heading = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|(?:=+|-+)[ \t]*$)/.test(line);
     const rule = /^(?:\*{3,}|_{3,}|-{3,})$/.test(line.replace(/[ \t]/g, ''));
     if (!comment && !opensFence && !heading && !rule && line.trim()) {
-      paragraph.push(line.replaceAll('--!>', '-->'));
+      paragraph.push(line);
       continue;
     }
 
