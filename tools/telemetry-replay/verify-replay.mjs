@@ -1,7 +1,7 @@
 import { startVitest } from 'vitest/node';
 
-// Keep this selection aligned with the Replay job in ci.yml. Other replay
-// specs have different prerequisites, including a private fuel recording.
+// CI and local verification share these suites. Other replay specs can
+// require a private recording.
 const suites = [
   'tools/telemetry-replay/fuel-history.replay.spec.tsx',
   'tools/telemetry-replay/humidity.replay.spec.tsx',
