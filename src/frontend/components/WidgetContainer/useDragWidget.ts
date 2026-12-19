@@ -56,6 +56,10 @@ export function useDragWidget({
   // Once shown, the center line stays for the rest of the drag.
   const [showCenterGuide, setShowCenterGuide] = useState(false);
   const showCenterGuideRef = useRef(false);
+  if (!enabled && (isDragging || showCenterGuide)) {
+    setIsDragging(false);
+    setShowCenterGuide(false);
+  }
   const dragStateRef = useRef<DragState | null>(null);
   const layoutRef = useRef(layout);
   const snapStateRef = useRef<ViewportGridSnapState>({});

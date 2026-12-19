@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DashboardLayout } from '@irdashies/types';
 import { DashboardView } from './DashboardView';
@@ -34,6 +34,7 @@ afterEach(() => {
   loadedDashboard = dashboard;
   profileId = 'default';
   updateDashboard.mockReset();
+  hidden.ids = new Set();
   vi.useRealTimers();
 });
 
@@ -216,6 +217,115 @@ describe('DashboardView layout editing', () => {
     view.rerender(<DashboardView />);
     expect(positionOf('car systems widget')).toHaveStyle({ left: '250px' });
     expect(positionOf('standings widget')).toHaveStyle({ left: '50px' });
+  });
+
+  it('moves the selected widget by 1px with the arrow keys and 10px with Shift, saving once the keys are released', () => {
+    vi.useFakeTimers();
+    render(<DashboardView />);
+    fireEvent.click(screen.getByText('car systems widget'));
+
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    act(() => vi.advanceTimersByTime(500));
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
+    expect(positionOf('car systems widget')).toHaveStyle({
+      left: '21px',
+      top: '21px',
+    });
+
+    fireEvent.keyDown(window, { key: 'ArrowLeft', shiftKey: true });
+    fireEvent.keyDown(window, { key: 'ArrowUp', shiftKey: true });
+    act(() => vi.advanceTimersByTime(500));
+    expect(positionOf('car systems widget')).toHaveStyle({
+      left: '11px',
+      top: '11px',
+    });
+    expect(updateDashboard).not.toHaveBeenCalled();
+
+    fireEvent.keyUp(window, { key: 'ArrowUp' });
+    expect(updateDashboard).toHaveBeenCalledTimes(1);
+    const saved = updateDashboard.mock.calls[0][0](dashboard);
+    expect(saved.widgets[0].config).toMatchObject({
+      browserPosition: { x: 11, y: 11 },
+    });
+    expect(positionOf('standings widget')).toHaveStyle({
+      left: '50px',
+      top: '50px',
+    });
+  });
+
+  it('saves a held arrow move when another widget is selected, and still saves the next drag on reselection', () => {
+    render(<DashboardView />);
+    fireEvent.click(screen.getByText('car systems widget'));
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+
+    fireEvent.click(screen.getByText('standings widget'));
+    expect(updateDashboard).toHaveBeenCalledTimes(1);
+    fireEvent.keyUp(window, { key: 'ArrowRight' });
+
+    fireEvent.click(screen.getByText('car systems widget'));
+    start('car systems widget');
+    move(80);
+    release();
+
+    expect(updateDashboard).toHaveBeenCalledTimes(2);
+    const [first, second] = updateDashboard.mock.calls;
+    expect(first[0](dashboard).widgets[0].config).toMatchObject({
+      browserPosition: { x: 21 },
+    });
+    expect(second[0](dashboard).widgets[0].config).toMatchObject({
+      browserPosition: { x: 101 },
+    });
+  });
+
+  it('ends a drag when its widget is hidden, saving the position reached and ignoring later moves', () => {
+    vi.useFakeTimers();
+    const view = render(<DashboardView />);
+    start('car systems widget');
+    move(80);
+
+    hidden.ids = new Set(['carsystems']);
+    view.rerender(<DashboardView />);
+    expect(updateDashboard).toHaveBeenCalledTimes(1);
+    expect(
+      updateDashboard.mock.calls[0][0](dashboard).widgets[0].config
+    ).toMatchObject({ browserPosition: { x: 100 } });
+
+    move(300);
+    release();
+    act(() => vi.advanceTimersByTime(500));
+    expect(updateDashboard).toHaveBeenCalledTimes(1);
+
+    hidden.ids = new Set();
+    view.rerender(<DashboardView />);
+    expect(positionOf('car systems widget')).toHaveStyle({ left: '100px' });
+  });
+
+  it('ends a resize when its widget is hidden', () => {
+    vi.useFakeTimers();
+    const view = render(<DashboardView />);
+    const handle = positionOf('car systems widget')?.querySelector(
+      '[style*="cursor"]:not(:first-child)'
+    );
+    if (!handle) throw new Error('resize handle not found');
+    fireEvent.pointerDown(handle, { clientX: 0, clientY: 0 });
+    move(40);
+    hidden.ids = new Set(['carsystems']);
+    view.rerender(<DashboardView />);
+    expect(updateDashboard).toHaveBeenCalledTimes(1);
+    move(200);
+    act(() => vi.advanceTimersByTime(500));
+    expect(updateDashboard).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves widgets in place on arrow keys until one is selected', () => {
+    render(<DashboardView />);
+
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    fireEvent.keyUp(window, { key: 'ArrowRight' });
+
+    expect(positionOf('car systems widget')).toHaveStyle({ left: '20px' });
+    expect(positionOf('standings widget')).toHaveStyle({ left: '50px' });
+    expect(updateDashboard).not.toHaveBeenCalled();
   });
 
   it('drops an unfinished gesture and a released draft when another profile loads before acknowledgement', () => {
