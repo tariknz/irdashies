@@ -19,10 +19,4 @@ jobs:
       - name: Highlight verification changes for review
         continue-on-error: true
         run: node tools/verification-summary.mjs
-      - uses: actions/setup-node@v6
-        with:
-          node-version: '26'
-          cache: npm
-      - name: Install dependencies for the PR checker
-        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
       - run: node tools/check-pr.mjs

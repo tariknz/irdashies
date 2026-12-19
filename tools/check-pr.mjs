@@ -1,9 +1,6 @@
 import { conventionalTitle } from './conventional-title.mjs';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { micromark } from 'micromark';
-import { gfm, gfmHtml } from 'micromark-extension-gfm';
-import { parseFragment } from 'parse5';
 
 function structure(body) {
   return body
@@ -51,27 +48,98 @@ function hasPerformanceEvidence(body) {
   return false;
 }
 
-const attachmentUrl =
-  /^https:\/\/(?:github\.com\/user-attachments\/assets\/[\w-]+|user-images\.githubusercontent\.com\/[\w./-]+)$/;
+function isScreenshotLine(line) {
+  const source =
+    /^!\[[^\]]*\]\((https:\/\/[^ )]+)\)/.exec(line)?.[1] ??
+    /^<img\b[^>]*?\ssrc=["'](https:\/\/[^"']+)["'][^>]*>/i.exec(line)?.[1];
+  return /^https:\/\/(?:github\.com\/user-attachments\/assets\/[\w-]+|user-images\.githubusercontent\.com\/[\w./-]+)$/.test(
+    source ?? ''
+  );
+}
 
-function hasScreenshot(section) {
-  // Preserve pasted <img> tags for inspection only. The HTML is never
-  // displayed or executed. CommonMark only recognises the standard closer.
-  const html = micromark(section.replaceAll('--!>', '-->'), {
-    allowDangerousHtml: true,
-    extensions: [gfm()],
-    htmlExtensions: [gfmHtml()],
-  });
-  const pending = [parseFragment(html)];
-  while (pending.length) {
-    const node = pending.pop();
-    if (node.tagName === 'img') {
-      const src = node.attrs.find((attr) => attr.name === 'src')?.value;
-      if (src && attachmentUrl.test(src)) return true;
+// Inline code and comments need a matching closer in the same paragraph.
+// Count delimiters once so unmatched openers stay literal without rescanning.
+function paragraphHasScreenshot(lines) {
+  const delimiters = /`+|<!--|-->/g;
+  const remaining = new Map();
+  for (const [token] of lines.join('\n').matchAll(delimiters))
+    remaining.set(token, (remaining.get(token) ?? 0) + 1);
+
+  let hiddenBy = '';
+  for (const line of lines) {
+    if (!hiddenBy && isScreenshotLine(line.trimStart())) return true;
+    for (const { 0: token, index } of line.matchAll(delimiters)) {
+      remaining.set(token, remaining.get(token) - 1);
+      if (hiddenBy) {
+        if (token === hiddenBy) hiddenBy = '';
+        continue;
+      }
+      if (token === '-->') continue;
+      let start = index;
+      while (start > 0 && line[start - 1] === '\\') start--;
+      if ((index - start) % 2) continue;
+      const closer = token === '<!--' ? '-->' : token;
+      if (remaining.get(closer)) hiddenBy = closer;
     }
-    if (node.childNodes) pending.push(...node.childNodes);
   }
   return false;
+}
+
+function hasScreenshot(section) {
+  // Keep block boundaries separate from inline caption text. An indented
+  // line continues a paragraph, but starts code after a blank line or block.
+  let paragraph = [];
+  let fence = '';
+  let listIndent = '';
+  let inComment = false;
+  for (let line of section.split(/\r?\n/)) {
+    // A list item can continue past its closing fence. Dedenting ends both.
+    if (listIndent && line.trim()) {
+      line = line.replace(/^ {0,3}\t/, '    ');
+      if (line.startsWith(listIndent)) line = line.slice(listIndent.length);
+      else {
+        listIndent = '';
+        fence = '';
+      }
+    }
+    if (fence) {
+      const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
+      if (close?.[1].startsWith(fence)) fence = '';
+      continue;
+    }
+    if (!inComment && !paragraph.length && /^(?: {4}| {0,3}\t)/.test(line))
+      continue;
+
+    const list = /^ {0,3}(?:[-+*]|\d{1,9}[.)])[ \t]+/.exec(line)?.[0] ?? '';
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line.slice(list.length));
+    const comment = inComment || /^ {0,3}<!--/.test(line);
+    const opensFence =
+      marker && (marker[1][0] === '~' || !marker[2].includes('`'));
+    const heading = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|(?:=+|-+)[ \t]*$)/.test(line);
+    const rule = /^(?:\*{3,}|_{3,}|-{3,})$/.test(line.replace(/[ \t]/g, ''));
+    if (!comment && !opensFence && !heading && !rule && line.trim()) {
+      paragraph.push(line.replaceAll('--!>', '-->'));
+      continue;
+    }
+
+    if (paragraph.length && paragraphHasScreenshot(paragraph)) return true;
+    paragraph = [];
+    if (comment) {
+      const end = /--!?>/.exec(line);
+      inComment = !end;
+      if (
+        end &&
+        isScreenshotLine(
+          skipLeadingComments(line.slice(end.index + end[0].length))
+        )
+      )
+        return true;
+    } else if (opensFence) {
+      fence = marker[1];
+      if (list) listIndent = ' '.repeat(list.length);
+    }
+  }
+  return paragraphHasScreenshot(paragraph);
 }
 
 function hasScreenshotEvidence(body) {
@@ -113,7 +181,7 @@ export function checkPullRequest(
   }
   if (!draft && !hasScreenshotEvidence(body))
     errors.push(
-      'Attach GitHub screenshots under Before and After. For new UI, enter "New UI." under Before. For nonvisual changes, leave Before empty and give the reason after "No visual change." under After.'
+      'Attach GitHub screenshots under Before and After. Start each image on a new line outside code and comments. For new UI, enter "New UI." under Before. For nonvisual changes, leave Before empty and give the reason after "No visual change." under After.'
     );
   const typeSection =
     /^## Type of Change[ \t]*\r?$([\s\S]*?)^## Checklist[ \t]*\r?$/m;
