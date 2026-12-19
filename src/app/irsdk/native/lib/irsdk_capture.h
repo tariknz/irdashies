@@ -5,6 +5,8 @@
 #include <climits>
 #include <cstddef>
 #include <cstring>
+#include <memory>
+#include <string>
 #include <vector>
 
 #include "irsdk_defines.h"
@@ -106,6 +108,36 @@ inline bool validLayout(const irsdk_header& header, std::size_t mappingBytes) {
     }
   }
   return true;
+}
+
+// The SDK can revise session text on a paused tick. Retry once before queuing
+// it, but never pair an older frame with a revision from a later tick.
+template <typename Read>
+std::shared_ptr<const std::string> copySession(Read read, std::size_t bytes,
+                                               irsdk_header& frame) {
+  auto revision = frame;
+  for (int attempt = 0; attempt < 2; ++attempt) {
+    const auto length = static_cast<std::size_t>(revision.sessionInfoLen);
+    const auto offset = static_cast<std::size_t>(revision.sessionInfoOffset);
+    if (!length || length > maxFrameBytes || !byteRange(offset, length, bytes)) return {};
+    auto text = std::make_shared<std::string>(length, '\0');
+    if (!read(offset, &(*text)[0], length)) return {};
+    std::atomic_thread_fence(std::memory_order_seq_cst);
+    irsdk_header check{};
+    if (!read(0, &check, sizeof(check)) || !(check.status & irsdk_stConnected) ||
+        !sameLayout(frame, check)) return {};
+    if (check.sessionInfoUpdate == revision.sessionInfoUpdate &&
+        check.sessionInfoLen == revision.sessionInfoLen) {
+      frame.sessionInfoUpdate = revision.sessionInfoUpdate;
+      frame.sessionInfoLen = revision.sessionInfoLen;
+      return text;
+    }
+    for (int i = 0; i < frame.numBuf; ++i) {
+      if (check.varBuf[i].tickCount != frame.varBuf[i].tickCount) return {};
+    }
+    revision = check;
+  }
+  return {};
 }
 
 // Read receives (offset, destination, length). The mapping owner guarantees its

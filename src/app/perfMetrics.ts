@@ -56,6 +56,7 @@ export interface PerfReport {
   tickRateHz: number;
   tickIntervalMs: NumericSampleStats;
   sdkWait?: SdkWaitStats;
+  /** Interval counts and the cumulative loss percentage for this bridge. */
   sdkFrames?: FrameStats & { skippedPercent: number };
   sections: Record<string, SectionStats>;
   eventLoopDelayMs: {
@@ -175,6 +176,8 @@ export class TelemetryPerfMetrics {
   private iracingCpuBackground = new FixedSampleBuffer();
   private iracingGpuUsage = new FixedSampleBuffer();
   takeFrameStats?: () => FrameStats | undefined;
+  private sdkFramesExpected = 0;
+  private sdkFramesLost = 0;
   private sdkWaitDurations = new FixedSampleBuffer();
   private sdkWaitCalls = 0;
   private sdkWaitReads = 0;
@@ -350,7 +353,11 @@ export class TelemetryPerfMetrics {
       Number.isFinite(value) ? value / 1_000_000 : 0;
 
     const frames = this.takeFrameStats?.();
-    const total = frames ? frames.captured + frames.skipped : 0;
+    // A queue eviction can lose a frame captured before the last report.
+    if (frames) {
+      this.sdkFramesExpected += frames.captured + frames.skipped;
+      this.sdkFramesLost += frames.skipped + frames.overflow;
+    }
     const report: PerfReport = {
       schemaVersion: 1,
       timestamp: new Date().toISOString(),
@@ -364,8 +371,8 @@ export class TelemetryPerfMetrics {
       ...(frames && {
         sdkFrames: {
           ...frames,
-          skippedPercent: total
-            ? (100 * (frames.skipped + frames.overflow)) / total
+          skippedPercent: this.sdkFramesExpected
+            ? (100 * this.sdkFramesLost) / this.sdkFramesExpected
             : 0,
         },
       }),

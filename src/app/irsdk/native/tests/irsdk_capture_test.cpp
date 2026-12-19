@@ -342,6 +342,44 @@ void pollingAndReadFailures() {
   }
 }
 
+void sessionRevisionOnPausedTick() {
+  Mapping m;
+  m.header.sessionInfoOffset = 3072;
+  m.header.sessionInfoLen = 3;
+  m.header.sessionInfoUpdate = 1;
+  m.publish();
+  std::memcpy(m.bytes.data() + 3072, "old", 3);
+  CHECK(m.capture());
+  int copies = 0;
+  bool keepChanging = false;
+  const auto read = [&](std::size_t offset, void* dest, std::size_t length) {
+    CHECK(sdk::byteRange(offset, length, m.bytes.size()));
+    std::memcpy(dest, m.bytes.data() + offset, length);
+    if (offset == 3072 && (++copies == 1 || keepChanging)) {
+      ++m.header.sessionInfoUpdate;
+      m.header.sessionInfoLen = 5;
+      std::memcpy(m.bytes.data() + 3072, "fresh", 5);
+      m.publish();
+    }
+    return true;
+  };
+  auto& frame = m.captured.header;
+  const auto text = sdk::copySession(read, m.bytes.size(), frame);
+  CHECK(copies == 2 && text && *text == "fresh");
+  CHECK(frame.sessionInfoUpdate == 2 && frame.sessionInfoLen == 5);
+  CHECK(!m.capture()); // No second telemetry tick to repair a missed revision.
+
+  copies = 0;
+  keepChanging = true;
+  CHECK(!sdk::copySession(read, m.bytes.size(), frame));
+  CHECK(copies == 2 && frame.sessionInfoUpdate == 2);
+
+  copies = 0;
+  ++m.header.varBuf[0].tickCount;
+  CHECK(!sdk::copySession(read, m.bytes.size(), frame));
+  CHECK(copies == 1 && frame.sessionInfoUpdate == 2);
+}
+
 void drainLiveBuffers() {
   Mapping m;
   CHECK(m.capture(&m.captured, true) && m.lastTick == 10);
@@ -358,6 +396,7 @@ void drainLiveBuffers() {
 }
 
 int main() {
+  sessionRevisionOnPausedTick();
   drainLiveBuffers();
   frameSizesAndReconnect();
   invalidLayouts();
