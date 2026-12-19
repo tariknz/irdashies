@@ -15,7 +15,7 @@ function skipLeadingComments(section = '') {
   let text = section.trimStart();
   while (text.startsWith('<!--')) {
     const comment = /^<!--[\s\S]*?--!?>/.exec(text);
-    if (!comment) return '';
+    if (!comment) return null;
     text = text.slice(comment[0].length).trimStart();
   }
   return text;
@@ -65,17 +65,20 @@ function paragraphHasScreenshot(lines) {
     Array.from(line.matchAll(/`+|<!--|--!?>/g), (match) => {
       const token = match[0] === '--!>' ? '-->' : match[0];
       remaining.set(token, (remaining.get(token) ?? 0) + 1);
-      return { token, index: match.index };
+      return { token, index: match.index, end: match.index + match[0].length };
     })
   );
 
   let hiddenBy = '';
   for (const [i, line] of lines.entries()) {
     if (!hiddenBy && isScreenshotLine(line.trimStart())) return true;
-    for (const { token, index } of delimiters[i]) {
+    for (const { token, index, end } of delimiters[i]) {
       remaining.set(token, remaining.get(token) - 1);
       if (hiddenBy) {
-        if (token === hiddenBy) hiddenBy = '';
+        if (token !== hiddenBy) continue;
+        hiddenBy = '';
+        if (token === '-->' && isScreenshotLine(line.slice(end).trimStart()))
+          return true;
         continue;
       }
       if (token === '-->') continue;
@@ -89,32 +92,42 @@ function paragraphHasScreenshot(lines) {
   return false;
 }
 
+// Markdown tabs advance to the next multiple of four, including after a list marker.
+function expandTabs(line) {
+  let extra = 0;
+  return line.replace(/\t/g, (_, index) => {
+    const width = 4 - ((index + extra) % 4);
+    extra += width - 1;
+    return ' '.repeat(width);
+  });
+}
+
 function hasScreenshot(section) {
   // Keep block boundaries separate from inline caption text. An indented
   // line continues a paragraph, but starts code after a blank line or block.
   let paragraph = [];
   let fence = '';
-  let listIndent = '';
+  const listColumns = [];
   let inComment = false;
-  for (let line of section.split(/\r?\n/)) {
-    // A list item can continue past its closing fence. Dedenting ends both.
-    if (listIndent && line.trim()) {
-      line = line.replace(/^ {0,3}\t/, '    ');
-      if (line.startsWith(listIndent)) line = line.slice(listIndent.length);
-      else {
-        listIndent = '';
+  for (const raw of section.split(/\r?\n/)) {
+    let line = expandTabs(raw);
+    // A dedent can close the fenced item while staying inside its parent.
+    if (listColumns.length && line.trim()) {
+      const indent = line.length - line.trimStart().length;
+      while (listColumns.at(-1) > indent) {
+        listColumns.pop();
         fence = '';
       }
+      line = line.slice(listColumns.at(-1) ?? 0);
     }
     if (fence) {
       const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
       if (close?.[1].startsWith(fence)) fence = '';
       continue;
     }
-    if (!inComment && !paragraph.length && /^(?: {4}| {0,3}\t)/.test(line))
-      continue;
+    if (!inComment && !paragraph.length && line.startsWith('    ')) continue;
 
-    const list = /^ {0,3}(?:[-+*]|\d{1,9}[.)])[ \t]+/.exec(line)?.[0] ?? '';
+    const list = /^ {0,3}(?:(?:[-+*]|\d{1,9}[.)]) +)+/.exec(line)?.[0] ?? '';
     const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line.slice(list.length));
     const comment = inComment || /^ {0,3}<!--/.test(line);
     const opensFence =
@@ -131,16 +144,20 @@ function hasScreenshot(section) {
     if (comment) {
       const end = /--!?>/.exec(line);
       inComment = !end;
-      if (
-        end &&
-        isScreenshotLine(
-          skipLeadingComments(line.slice(end.index + end[0].length))
-        )
-      )
-        return true;
+      if (!end) continue;
+      const visible = skipLeadingComments(
+        line.slice(end.index + end[0].length)
+      );
+      // The first closer ends the Markdown block. If its suffix opens another
+      // comment, Markdown escapes a later standalone closer as --&gt;.
+      if (visible === null) return false;
+      if (visible && isScreenshotLine(visible)) return true;
     } else if (opensFence) {
       fence = marker[1];
-      if (list) listIndent = ' '.repeat(list.length);
+      const parent = listColumns.at(-1) ?? 0;
+      for (const item of list.matchAll(/\S+ +/g)) {
+        listColumns.push(parent + item.index + item[0].length);
+      }
     }
   }
   return paragraphHasScreenshot(paragraph);
