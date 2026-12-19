@@ -175,6 +175,13 @@ describe('leagueLapHistory', () => {
       rebuilt.classPosition.slice(snapshot.capacity, snapshot.capacity * 2)
     ).toEqual([1, 1, 1, 1]);
 
+    // The recorded flag decides, even for a ring that has come round to 0.
+    const wrappedToZero = {
+      ...filled,
+      dropped: [0, 1, 0, 0],
+    };
+    expect(leagueLapHistory(wrappedToZero, view).classPosition[0]).toBe(0);
+
     // A ring that is only full has dropped nothing: car 1 finished lap 1
     // before its oldest crossing, so before car 0 did.
     const full = history([

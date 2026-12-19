@@ -75,6 +75,29 @@ describe('pit stop history store', () => {
     expect(reopened.get(key)).toEqual([leagueStop]);
   });
 
+  it('keeps a stop whose league positions are damaged, without them', async () => {
+    const store = createPitStopHistoryStore(file);
+    await store.load();
+    store.save(key, [
+      stop({
+        leagueClass: 'cup/pro',
+        leagueClassPositionIn: 1,
+        leagueClassPositionOut: 2,
+      }),
+    ]);
+    await store.flush();
+    fs.writeFileSync(
+      file,
+      fs
+        .readFileSync(file, 'utf-8')
+        .replace(/"leagueClassPositionIn":\s*1/, '"leagueClassPositionIn":"x"')
+    );
+
+    const reopened = createPitStopHistoryStore(file);
+    await reopened.load();
+    expect(reopened.get(key)).toEqual([stop()]);
+  });
+
   it('keeps only the most recent sessions', async () => {
     let clock = 0;
     const store = createPitStopHistoryStore(file, () => ++clock);

@@ -130,9 +130,10 @@ export const findSessionDriver = (
  * ahead. A car is ranked against every car of its class, including cars whose
  * crossing of that lap was not retained. Before its first retained crossing a
  * car is taken to have completed one lap fewer than that crossing records.
- * That holds only while the car's ring has dropped nothing. A ring that has
- * dropped crossings is full and has moved its start on, so a crossing made
- * before such a car's first retained one gets 0, unknown.
+ * That holds only while the car's ring has dropped nothing, so a crossing made
+ * before the first retained one of a car that dropped crossings gets 0,
+ * unknown. History saved without the dropped flags is judged by its ring
+ * start, which misses a ring that dropped an exact multiple of its size.
  */
 export const leagueLapHistory = (
   snapshot: LapHistorySnapshot,
@@ -168,7 +169,12 @@ export const leagueLapHistory = (
       const lap = snapshot.lap[slot];
       if (!lapsDone.has(carIdx)) {
         lapsDone.set(carIdx, lap - 1);
-        if (count >= capacity && start !== 0) dropped.add(carIdx);
+        if (
+          snapshot.dropped
+            ? snapshot.dropped[carIdx] > 0
+            : count >= capacity && start !== 0
+        )
+          dropped.add(carIdx);
         const list = members.get(classId) ?? [];
         list.push(carIdx);
         members.set(classId, list);

@@ -143,7 +143,13 @@ export function setupLeagueBridge() {
   };
   const holdDraft = (event: IpcMainEvent, value: unknown) => {
     const sender = event.sender;
-    drafts.set(sender.id, value);
+    // Bound to the profile shown now, not the one current when it is saved.
+    drafts.set(
+      sender.id,
+      value && typeof value === 'object' && !('profileId' in value)
+        ? { ...value, profileId: getCurrentProfileId() }
+        : value
+    );
     if (watched.has(sender.id)) return;
     watched.add(sender.id);
     sender.once('destroyed', () => {

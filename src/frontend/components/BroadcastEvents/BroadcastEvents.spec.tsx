@@ -21,6 +21,7 @@ const excluded = vi.hoisted(() => ({
   idxs: new Set<number>() as ReadonlySet<number>,
   standingsOptions: [] as unknown[],
   standings: undefined as unknown,
+  leagueHidden: undefined as ReadonlySet<number> | undefined,
 }));
 
 vi.mock('@irdashies/domain/broadcast/useBroadcastExcludedCarIdxs', () => ({
@@ -29,6 +30,12 @@ vi.mock('@irdashies/domain/broadcast/useBroadcastExcludedCarIdxs', () => ({
 }));
 
 vi.mock('@irdashies/context', () => ({
+  useLeagueView: () =>
+    excluded.leagueHidden ? { hidden: excluded.leagueHidden } : undefined,
+  leagueIncidents: (
+    incidents: { carIdx: number }[],
+    view: { hidden: ReadonlySet<number> }
+  ) => incidents.filter((incident) => !view.hidden.has(incident.carIdx)),
   trackStateSelectors: { sessionFlags: () => 0, sessionNum: () => 0 },
   useTrackStateSelector: () => 0,
   // Demo sessions are usually practice, which this widget hides by default.
@@ -129,6 +136,7 @@ describe('BroadcastEvents', () => {
       dashboard.visible = false;
       excluded.idxs = new Set();
       excluded.standings = undefined;
+      excluded.leagueHidden = undefined;
       window.channelBridge =
         undefined as unknown as typeof window.channelBridge;
     });
@@ -201,6 +209,14 @@ describe('BroadcastEvents', () => {
       rerender(<BroadcastEvents />);
 
       expect(screen.getByText('Fastest Lap')).toBeTruthy();
+    });
+
+    it('drops an incident on a car league mode hides', () => {
+      excluded.leagueHidden = new Set([4]);
+      render(<BroadcastEvents />, { wrapper: Host });
+      act(() => listener?.(crash(4)));
+      act(() => vi.advanceTimersByTime(1000));
+      expect(screen.queryByText('Incident')).toBeNull();
     });
 
     it('still shows an incident on a competitor', () => {

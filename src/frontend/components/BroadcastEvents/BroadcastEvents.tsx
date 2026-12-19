@@ -8,7 +8,12 @@ import {
   WrenchIcon,
   type Icon,
 } from '@phosphor-icons/react';
-import { trackStateSelectors, useTrackStateSelector } from '@irdashies/context';
+import {
+  leagueIncidents,
+  trackStateSelectors,
+  useLeagueView,
+  useTrackStateSelector,
+} from '@irdashies/context';
 import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
 import { useDriverStandings } from '@irdashies/domain/standings/useDriverStandings';
 import type { Standings } from '@irdashies/domain';
@@ -187,18 +192,24 @@ export const BroadcastEvents = () => {
     drop((event) => isExcludedEvent(event, excludedCarIdxs));
   }, [drop, excludedCarIdxs]);
   const kinds = settings?.kinds;
+  const leagueView = useLeagueView();
   const lastIncident = useRef<{ event: BroadcastEvent; at: number }>(undefined);
 
   useEffect(
     () =>
-      window.channelBridge?.subscribe('raceControl.incidents', (incident) => {
-        if (excludedCarIdxs.has(incident.carIdx)) return;
+      window.channelBridge?.subscribe('raceControl.incidents', (raw) => {
+        // Incidents are recorded for every car; league mode hides some and
+        // renames others for display.
+        const [incident] = leagueView
+          ? leagueIncidents([raw], leagueView)
+          : [raw];
+        if (!incident || excludedCarIdxs.has(incident.carIdx)) return;
         const event = eventFromIncident(incident);
         if (!event) return;
         lastIncident.current = { event, at: Date.now() };
         if (kinds?.[event.kind] !== false) push(event);
       }),
-    [kinds, push, excludedCarIdxs]
+    [kinds, push, excludedCarIdxs, leagueView]
   );
 
   // Pit stops, fastest laps, meatballs and DQs come from the standings.

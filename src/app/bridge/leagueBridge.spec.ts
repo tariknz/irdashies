@@ -278,6 +278,22 @@ describe('setupLeagueBridge', () => {
     expect(state.listeners.has('league:draft')).toBe(false);
   });
 
+  it('saves a held edit to the profile shown when it was handed over', async () => {
+    const dispose = setupLeagueBridge();
+    state.listeners.get('league:draft')?.(fromWindow(), {
+      enabled: false,
+      activeLeagueId: 'cup',
+      leagues: [league('cup')],
+    });
+    state.currentProfile = 'b';
+    dispose();
+    await drainLeagueSaves();
+    expect(state.saveProfileLeague).toHaveBeenCalledWith('a', {
+      enabled: false,
+      leagueId: 'cup',
+    });
+  });
+
   it('forgets a held edit once its window saves', async () => {
     const dispose = setupLeagueBridge();
     const value = { enabled: true, activeLeagueId: 'cup', leagues: [] };

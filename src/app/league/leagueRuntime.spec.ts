@@ -125,4 +125,20 @@ describe('createLeagueAdapter', () => {
     setLeagueSettings(settings(true));
     expect(onChange).toHaveBeenCalledTimes(2);
   });
+
+  it('recompiles when the league in force has a new id, as its class keys change', () => {
+    setLeagueSettings(settings(true));
+    const adapter = createLeagueAdapter();
+    const onChange = vi.fn();
+    adapter.onChange(onChange);
+    setLeagueSettings({
+      ...settings(true),
+      activeLeagueId: 'copy',
+      leagues: [{ ...league, id: 'copy' }],
+    });
+    expect(onChange).toHaveBeenCalledOnce();
+    expect(
+      adapter.session(rawSession()).DriverInfo.Drivers[0].LeagueClassKey
+    ).toBe('copy/pro');
+  });
 });

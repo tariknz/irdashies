@@ -4,6 +4,7 @@ export * from './SessionStore/SessionProvider';
 export * from './SessionStore/SessionStore';
 export {
   findSessionDriver,
+  leagueIncidents,
   useLeagueDriverName,
   useLeagueView,
 } from './SessionStore/leagueView';

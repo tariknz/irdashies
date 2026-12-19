@@ -794,9 +794,9 @@ const handleBeforeQuit = createBeforeQuitHandler({
     disposeReplayContextRuntime?.();
     disposeGarage61SearchSession?.();
     racePlan?.dispose();
-    // Saves any league edit still waiting, then lets those saves finish.
+    // Saves any league edit still waiting. Its save runs alongside the other
+    // drains below rather than holding them up.
     disposeLeagueBridge?.();
-    await drainLeagueSaves();
     channelBus.dispose();
     // Storage writes are debounced, so drain all pending queues within the
     // coordinator deadline before the process exits.
@@ -807,7 +807,7 @@ const handleBeforeQuit = createBeforeQuitHandler({
       fuelDatabase?.flush(),
       personalBestDatabase?.flush(),
       flushDriverTagSettings(),
-      flushLeagueSettings(),
+      drainLeagueSaves().then(flushLeagueSettings),
       flushIncidentsOnShutdown(),
       flushLapHistoryOnShutdown(),
       knownLocalUserIds.flush(),

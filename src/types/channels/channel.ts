@@ -497,6 +497,12 @@ export interface LapHistorySnapshot {
    * Absent when league mode has not been active this session; 0 when unknown.
    */
   position?: readonly number[];
+  /**
+   * 1 for each car, indexed by CarIdx, whose ring has overwritten crossings,
+   * so its oldest retained crossing is not its first. Absent in history
+   * saved before it was recorded.
+   */
+  dropped?: readonly number[];
   /** LAP_CROSSING_* bit flags. */
   flags: readonly number[];
   sessionNum: number | null;

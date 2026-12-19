@@ -118,7 +118,9 @@ const isLapHistorySnapshot = (value: unknown): value is LapHistorySnapshot => {
     !isNumberArray(candidate.classPosition, slots) ||
     !isNumberArray(candidate.flags, slots) ||
     (candidate.position !== undefined &&
-      !isNumberArray(candidate.position, slots))
+      !isNumberArray(candidate.position, slots)) ||
+    (candidate.dropped !== undefined &&
+      !isNumberArray(candidate.dropped, candidate.carCount))
   ) {
     return false;
   }
@@ -264,6 +266,17 @@ export function rehydrateLapHistory(
   copyInto(target.sessionTime, history.sessionTime);
   copyInto(target.classPosition, history.classPosition);
   copyInto(target.flags, history.flags);
+  if (target.dropped) {
+    // History saved before this was recorded: a ring that has moved its
+    // start on has overwritten crossings.
+    copyInto(
+      target.dropped,
+      history.dropped ??
+        history.count.map((count, carIdx) =>
+          count >= history.capacity && history.start[carIdx] !== 0 ? 1 : 0
+        )
+    );
+  }
   if (history.position) {
     if (target.position) copyInto(target.position, history.position);
     else target.position = [...history.position];

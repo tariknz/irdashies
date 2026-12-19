@@ -31,6 +31,7 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
   private readonly capacity = LAP_HISTORY_CAPACITY;
   private readonly count = new Array<number>(MAX_CARS).fill(0);
   private readonly start = new Array<number>(MAX_CARS).fill(0);
+  private readonly dropped = new Array<number>(MAX_CARS).fill(0);
   private readonly lap = zeroes(MAX_CARS * LAP_HISTORY_CAPACITY);
   private readonly sessionTime = zeroes(MAX_CARS * LAP_HISTORY_CAPACITY);
   private readonly classPosition = zeroes(MAX_CARS * LAP_HISTORY_CAPACITY);
@@ -52,6 +53,7 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
       capacity: this.capacity,
       count: this.count,
       start: this.start,
+      dropped: this.dropped,
       lap: this.lap,
       sessionTime: this.sessionTime,
       classPosition: this.classPosition,
@@ -207,6 +209,7 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
     } else {
       // Ring is full - the write consumed the oldest slot, so advance start.
       this.start[carIdx] = (this.start[carIdx] + 1) % this.capacity;
+      this.dropped[carIdx] = 1;
     }
   }
 
@@ -222,6 +225,7 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
     this.resumeTime = null;
     this.count.fill(0);
     this.start.fill(0);
+    this.dropped.fill(0);
     this.previousLap.fill(-1);
     delete this.latest.position;
     this.publish();
