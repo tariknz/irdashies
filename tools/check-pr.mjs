@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 function structure(body) {
   return body
     .replace(/\r/g, '')
-    .replace(/^(## Performance\n)\s*<!--.*?-->/m, '$1')
+    .replace(/^(## Performance\n)\s*<!--.*?--!?>/m, '$1')
     .split('\n')
     .filter((line) => /^(?:#{2,3} |<!--|- \[[ xX]\] )/.test(line))
     .map((line) => line.replace(/^- \[[xX]\] /, '- [ ] '));
@@ -14,9 +14,9 @@ function structure(body) {
 function skipLeadingComments(section = '') {
   let text = section.trimStart();
   while (text.startsWith('<!--')) {
-    const end = text.indexOf('-->', 4);
-    if (end === -1) return '';
-    text = text.slice(end + 3).trimStart();
+    const comment = /^<!--[\s\S]*?--!?>/.exec(text);
+    if (!comment) return '';
+    text = text.slice(comment[0].length).trimStart();
   }
   return text;
 }
@@ -25,7 +25,7 @@ function hasPerformanceEvidence(body) {
   const section = body
     .split(/^## Performance\s*$/m)[1]
     ?.split(/^## Screenshots\s*$/m)[0];
-  const evidence = (section ?? '').replace(/<!--[\s\S]*?(?:-->|$)/g, '');
+  const evidence = (section ?? '').replace(/<!--[\s\S]*?(?:--!?>|$)/g, '');
   if (/https:\/\/\S+/.test(evidence)) return true;
   const pair =
     /\b\d+(?:\.\d+)?(?:[ \t]*[%a-z/]+)?[ \t]*(?:→|->|\bto\b|\bvs\.?|\|)[ \t]*[-+]?\d/i;
@@ -62,6 +62,7 @@ function hasScreenshot(section) {
   // Markdown constructs that can hide a standalone attachment.
   let fence = '';
   let inComment = false;
+  let inParagraph = false;
   for (const line of section.split(/\r?\n/)) {
     const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
     if (fence) {
@@ -69,22 +70,25 @@ function hasScreenshot(section) {
       continue;
     }
     if (!inComment) {
-      if (/^(?: {4}| {0,3}\t)/.test(line)) continue;
+      // Indented code cannot interrupt a caption paragraph. A continuation
+      // can still open a comment that hides the following screenshot.
+      if (!inParagraph && /^(?: {4}| {0,3}\t)/.test(line)) continue;
       if (marker && (marker[1][0] === '~' || !marker[2].includes('`'))) {
         fence = marker[1];
+        inParagraph = false;
         continue;
       }
     }
 
     // Only paired backtick runs in a caption can hide a comment opener.
-    const tokens = [...line.matchAll(/`+|<!--|-->/g)];
+    const tokens = [...line.matchAll(/`+|<!--|--!?>/g)];
     const lastRun = new Map(tokens.map((match) => [match[0], match.index]));
     let ticks = '';
     let visible = '';
     let start = 0;
     for (const { 0: token, index } of tokens) {
       if (inComment) {
-        if (token === '-->') {
+        if (token === '-->' || token === '--!>') {
           inComment = false;
           start = index + token.length;
         }
@@ -102,7 +106,12 @@ function hasScreenshot(section) {
       }
     }
     if (!inComment) visible += line.slice(start);
-    if (isScreenshotLine(visible.replace(/^ {0,3}/, ''))) return true;
+    const content = visible.replace(/^[ \t]+/, '');
+    if (isScreenshotLine(content)) return true;
+    // Headings and horizontal rules end a paragraph without a blank line.
+    const heading = /^#{1,6}(?:[ \t]|$)|^(?:=+|-+)[ \t]*$/.test(content);
+    const rule = /^(?:\*{3,}|_{3,}|-{3,})$/.test(content.replace(/[ \t]/g, ''));
+    inParagraph = content.length > 0 && !heading && !rule;
   }
   return false;
 }
