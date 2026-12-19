@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { useDashboard } from '@irdashies/context';
 import {
   RATING_COLUMN_IDS,
   deepMergeConfig,
@@ -12,7 +13,7 @@ import {
 import { DriverInfoRow } from './DriverInfoRow';
 
 vi.mock('@irdashies/context', () => ({
-  useDashboard: () => ({ currentDashboard: undefined }),
+  useDashboard: vi.fn(() => ({ currentDashboard: undefined })),
 }));
 
 const baseProps = {
@@ -46,6 +47,93 @@ const cellIds = (container: HTMLElement) =>
   Array.from(container.querySelectorAll('td[data-column]')).map((td) =>
     td.getAttribute('data-column')
   );
+
+describe('DriverInfoRow timing updates', () => {
+  const defaults = getWidgetDefaultConfig('standings');
+  const config = {
+    ...defaults,
+    gap: { ...defaults.gap, enabled: true, reference: 'player' as const },
+    interval: { ...defaults.interval, enabled: true, decimalPlaces: 2 },
+  };
+  const row = (props: Partial<typeof baseProps>) => (
+    <table>
+      <tbody>
+        <DriverInfoRow {...baseProps} onTrack config={config} {...props} />
+      </tbody>
+    </table>
+  );
+  const times = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll('[data-column="delta"]'), (cell) =>
+      cell.textContent?.trim()
+    );
+
+  it('skips row work for hidden delta and unchanged timing text', () => {
+    const initial = {
+      gap: { value: 1.21, laps: 0 },
+      interval: 3.421,
+      delta: 5,
+    };
+    const { container, rerender } = render(row(initial));
+    expect(times(container)).toEqual(['+1.2', '3.42']);
+    // The row reads the dashboard once per render.
+    vi.mocked(useDashboard).mockClear();
+    const update = {
+      gap: { value: 1.24, laps: 0 },
+      interval: 3.424,
+      delta: 6,
+    };
+    rerender(row(update));
+    expect(useDashboard).not.toHaveBeenCalled();
+    rerender(row({ ...update, interval: 3.426 }));
+    expect(times(container)).toEqual(['+1.2', '3.43']);
+    rerender(row({ ...update, interval: 3.426, onPitRoad: true }));
+    expect(container.querySelector('tr')?.className).toContain('text-white/60');
+  });
+
+  it('updates signed zero, minute boundaries, laps and missing values', () => {
+    const view = (value: number | undefined, laps = 0) =>
+      row({ gap: { value, laps }, interval: 1 });
+    const { container, rerender } = render(view(0));
+    expect(times(container)[0]).toBe('0.0');
+    rerender(view(0.01));
+    expect(times(container)[0]).toBe('+0.0');
+    rerender(view(59.99));
+    expect(times(container)[0]).toBe('+60.0');
+    rerender(view(60));
+    expect(times(container)[0]).toBe('+1:00');
+    rerender(view(undefined, -1));
+    expect(times(container)[0]).toBe('-1L');
+    rerender(view(undefined));
+    expect(times(container)[0]).toBe('-');
+  });
+
+  it('keeps updating the delta column on Relative rows', () => {
+    const relative = getWidgetDefaultConfig('relative');
+    const view = (delta: number) => row({ config: relative, delta });
+    const { container, rerender } = render(view(1));
+    expect(times(container)).toEqual(['1.00']);
+    rerender(view(2));
+    expect(times(container)).toEqual(['2.00']);
+  });
+
+  it('uses the latest sample when precision or leader labels change', () => {
+    const props = { position: 1, gap: { value: 1.21, laps: 0 } };
+    const { container, rerender } = render(row(props));
+    expect(times(container)).toEqual(['+1.2', 'int']);
+    const latest = { ...props, gap: { value: 1.24, laps: 0 } };
+    rerender(row(latest));
+    const precise = {
+      ...config,
+      gap: { ...config.gap, decimalPlaces: 2 },
+    };
+    rerender(row({ ...latest, config: precise }));
+    expect(times(container)).toEqual(['+1.24', 'int']);
+    rerender(
+      row({ ...latest, config: precise, hideLeaderGapIntervalLabels: true })
+    );
+    expect(times(container)).toEqual(['+1.24', '-']);
+  });
+});
 
 describe('DriverInfoRow hiddenColumns', () => {
   it('renders the rating columns when nothing is hidden', () => {

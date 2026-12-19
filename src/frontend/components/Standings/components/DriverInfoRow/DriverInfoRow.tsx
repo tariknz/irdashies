@@ -22,7 +22,7 @@ import { CompoundCell } from './cells/CompoundCell';
 import { TrackLimitsCell } from './cells/TrackLimitsCell';
 import { VirtualEnergyCell } from './cells/VirtualEnergyCell';
 import { CountryFlagsCell } from './cells/CountryFlagsCell';
-import { DeltaCell } from './cells/DeltaCell';
+import { DeltaCell, formatDeltaValue } from './cells/DeltaCell';
 import { DriverNameCell } from './cells/DriverNameCell';
 import { DriverTagCell } from './cells/DriverTagCell';
 import { FastestTimeCell } from './cells/FastestTimeCell';
@@ -192,14 +192,31 @@ const propsAreEqual = (
   prev: DriverRowInfoProps,
   next: DriverRowInfoProps
 ): boolean => {
-  const keys = new Set<keyof DriverRowInfoProps>([
-    ...(Object.keys(prev) as (keyof DriverRowInfoProps)[]),
-    ...(Object.keys(next) as (keyof DriverRowInfoProps)[]),
-  ]);
+  if (prev.config !== next.config) return false;
+  const config = prev.config;
+  const keys = Object.keys(prev) as (keyof DriverRowInfoProps)[];
+  if (keys.length !== Object.keys(next).length) return false;
   for (const key of keys) {
+    if (!Object.hasOwn(next, key)) return false;
     const p = prev[key];
     const n = next[key];
     if (p === n) continue;
+    // Standings replaces the legacy delta column with gap and interval.
+    // Relative still shows the raw delta column.
+    if (config && 'gap' in config) {
+      if (key === 'delta') continue;
+      if (key === 'gap' || key === 'interval') {
+        const places = config[key]?.decimalPlaces ?? 1;
+        const signed = key === 'gap' && config.gap.reference === 'player';
+        if (
+          formatDeltaValue(prev[key], places, signed) !==
+          formatDeltaValue(next[key], places, signed)
+        ) {
+          return false;
+        }
+        continue;
+      }
+    }
     if (
       (key === 'lapTimeDeltas' || key === 'displayOrder') &&
       Array.isArray(p) &&

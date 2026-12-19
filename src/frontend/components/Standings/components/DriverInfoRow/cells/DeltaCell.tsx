@@ -11,6 +11,22 @@ interface DeltaCellProps {
   showSign?: boolean;
 }
 
+// Row memoization compares exactly what the cell displays. Leave the fallback
+// to the cell since it also depends on the leader and header settings.
+export const formatDeltaValue = (
+  delta: DeltaCellProps['delta'],
+  decimalPlaces: number,
+  showSign = false
+): string | undefined => {
+  if (delta === undefined) return undefined;
+  if (typeof delta === 'number') return formatGap(delta, decimalPlaces);
+  if (delta.laps !== 0) {
+    return `${showSign && delta.laps > 0 ? '+' : ''}${delta.laps}L`;
+  }
+  if (delta.value === undefined) return undefined;
+  return `${showSign && delta.value > 0 ? '+' : ''}${formatGap(delta.value, decimalPlaces)}`;
+};
+
 export const DeltaCell = memo(
   ({
     delta,
@@ -25,32 +41,10 @@ export const DeltaCell = memo(
         : compactMode === 'compact'
           ? 'px-1'
           : 'px-2';
-    // Helper function to check if delta is a Gap object
-    const isGapObject = (val: number | Gap | undefined): val is Gap => {
-      return typeof val === 'object' && val !== undefined && 'laps' in val;
-    };
-
-    const undefinedPlaceholder =
-      showForUndefined ?? buildDeltaPlaceholder(decimalPlaces);
-
-    // Determine what to display
-    let displayValue: string = undefinedPlaceholder;
-
-    if (delta !== undefined) {
-      if (isGapObject(delta)) {
-        // It's a Gap object
-        if (delta.laps !== 0) {
-          // Show lap difference
-          displayValue = `${showSign && delta.laps > 0 ? '+' : ''}${delta.laps}L`;
-        } else if (delta.value !== undefined) {
-          // Show time difference from Gap.value
-          displayValue = `${showSign && delta.value > 0 ? '+' : ''}${formatGap(delta.value, decimalPlaces)}`;
-        }
-      } else {
-        // It's a plain number - show time difference
-        displayValue = formatGap(delta, decimalPlaces);
-      }
-    }
+    const displayValue =
+      formatDeltaValue(delta, decimalPlaces, showSign) ??
+      showForUndefined ??
+      buildDeltaPlaceholder(decimalPlaces);
 
     return (
       <td
