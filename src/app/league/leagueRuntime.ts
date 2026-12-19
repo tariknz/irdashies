@@ -19,12 +19,10 @@ const listeners = new Set<() => void>();
 
 export const setLeagueSettings = (settings: LeagueSettings) => {
   const league = activeLeague(settings);
-  // Without the league's own id and name, which change nothing a session
-  // shows: typing a league name must not republish the session to every
-  // overlay.
-  const source = league
-    ? JSON.stringify({ ...league, id: '', name: '' })
-    : null;
+  // Without the league's name, which changes nothing a session shows: typing
+  // a league name must not republish the session to every overlay. The id
+  // stays, as the class keys pit stops record are made from it.
+  const source = league ? JSON.stringify({ ...league, name: '' }) : null;
   if (source === compiledSource) return;
   compiledSource = source;
   compiled = league ? compileLeague(league) : null;

@@ -20,6 +20,7 @@ import {
   createRecorderLap,
   recordLapFrame,
 } from '@irdashies/shared/lapTrace/lapRecorderCore';
+import { simSessionOf } from '../league/simSession';
 import type { TelemetryProcessor } from './TelemetryProcessor';
 import {
   sessionBestCarKey,
@@ -167,7 +168,8 @@ export class SessionBestLapProcessor implements TelemetryProcessor<
     };
   }
 
-  init(session: Session): void {
+  init(leagueSession: Session): void {
+    const session = simSessionOf(leagueSession);
     const weekend = session.WeekendInfo;
     const playerCarIdx = session.DriverInfo?.DriverCarIdx ?? -1;
     const drivers = session.DriverInfo?.Drivers ?? [];
@@ -369,7 +371,12 @@ export class SessionBestLapProcessor implements TelemetryProcessor<
 
   private rank(frame: Telemetry, sessionTime: number): void {
     const bestLapTimes = numbers(frame, 'CarIdxBestLapTime');
-    const positions = numbers(frame, 'CarIdxPosition');
+    const positions = numbers(
+      frame,
+      frame.LeagueSimCarIdxPosition
+        ? 'LeagueSimCarIdxPosition'
+        : 'CarIdxPosition'
+    );
     const candidates: number[] = [];
     for (const carIdx of this.sameCar) {
       if (carIdx !== this.playerCarIdx) candidates.push(carIdx);

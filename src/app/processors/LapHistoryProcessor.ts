@@ -31,6 +31,7 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
   private readonly capacity = LAP_HISTORY_CAPACITY;
   private readonly count = new Array<number>(MAX_CARS).fill(0);
   private readonly start = new Array<number>(MAX_CARS).fill(0);
+  private readonly dropped = new Array<number>(MAX_CARS).fill(0);
   private readonly lap = zeroes(MAX_CARS * LAP_HISTORY_CAPACITY);
   private readonly sessionTime = zeroes(MAX_CARS * LAP_HISTORY_CAPACITY);
   private readonly classPosition = zeroes(MAX_CARS * LAP_HISTORY_CAPACITY);
@@ -39,6 +40,7 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
   /** Last seen lap per car, used to detect a crossing. -1 = no baseline yet. */
   private readonly previousLap = new Array<number>(MAX_CARS).fill(-1);
 
+  private lastSlot = 0;
   private sessionNum: number | null = null;
   private version = 0;
   private maxSessionTimeSeen = 0;
@@ -51,6 +53,7 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
       capacity: this.capacity,
       count: this.count,
       start: this.start,
+      dropped: this.dropped,
       lap: this.lap,
       sessionTime: this.sessionTime,
       classPosition: this.classPosition,
@@ -82,7 +85,14 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
       this.resumeTime = null;
     }
     this.maxSessionTimeSeen = Math.max(this.maxSessionTimeSeen, sessionTime);
-    const classPositions = frame.CarIdxClassPosition?.value;
+    const classPositions = (
+      frame.LeagueSimCarIdxClassPosition ?? frame.CarIdxClassPosition
+    )?.value;
+    const simPositions = frame.LeagueSimCarIdxPosition?.value;
+    const positions = simPositions
+      ? this.ensurePositions()
+      : (this.latest.position as number[] | undefined);
+    const overall = simPositions ?? frame.CarIdxPosition?.value;
     const onPitRoad = frame.CarIdxOnPitRoad?.value;
     const trackSurface = frame.CarIdxTrackSurface?.value;
 
@@ -130,6 +140,9 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
         classPosition: clampByte(toInt(classPositions?.[carIdx] ?? 0)),
         flags: crossingFlags,
       });
+      if (positions) {
+        positions[this.lastSlot] = clampByte(toInt(overall?.[carIdx] ?? 0));
+      }
       changed = true;
     }
 
@@ -161,6 +174,13 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
     return this.latest;
   }
 
+  private ensurePositions(): number[] {
+    if (!this.latest.position) {
+      this.latest.position = zeroes(MAX_CARS * LAP_HISTORY_CAPACITY);
+    }
+    return this.latest.position as number[];
+  }
+
   private append(
     carIdx: number,
     crossing: {
@@ -177,6 +197,7 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
         ? (this.start[carIdx] + used) % this.capacity
         : this.start[carIdx];
     const slot = base + offset;
+    this.lastSlot = slot;
 
     this.lap[slot] = crossing.lap;
     this.sessionTime[slot] = crossing.sessionTime;
@@ -188,6 +209,7 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
     } else {
       // Ring is full - the write consumed the oldest slot, so advance start.
       this.start[carIdx] = (this.start[carIdx] + 1) % this.capacity;
+      this.dropped[carIdx] = 1;
     }
   }
 
@@ -203,7 +225,9 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
     this.resumeTime = null;
     this.count.fill(0);
     this.start.fill(0);
+    this.dropped.fill(0);
     this.previousLap.fill(-1);
+    delete this.latest.position;
     this.publish();
   }
 }

@@ -1,4 +1,6 @@
+import { useMemo } from 'react';
 import { create } from 'zustand';
+import { leagueIncidents, useLeagueView } from '../SessionStore/leagueView';
 import { useStoreWithEqualityFn } from 'zustand/traditional';
 import { shallow } from 'zustand/shallow';
 import { IncidentType, resolveSessionFilter } from '../../../types/raceControl';
@@ -120,8 +122,19 @@ export const filterIncidents = (
  * the live session number so "current session" resolves without this store
  * reading telemetry.
  */
-export const useFilteredIncidents = (currentSessionNum: number | null = null) =>
-  useStoreWithEqualityFn(
+export const useAllIncidents = () => {
+  const incidents = useRaceControlStore((s) => s.incidents);
+  const view = useLeagueView();
+  return useMemo(
+    () => (view ? leagueIncidents(incidents, view) : incidents),
+    [incidents, view]
+  );
+};
+
+export const useFilteredIncidents = (
+  currentSessionNum: number | null = null
+) => {
+  const incidents = useStoreWithEqualityFn(
     useRaceControlStore,
     (s) =>
       filterIncidents(
@@ -131,3 +144,9 @@ export const useFilteredIncidents = (currentSessionNum: number | null = null) =>
       ),
     shallow
   );
+  const view = useLeagueView();
+  return useMemo(
+    () => (view ? leagueIncidents(incidents, view) : incidents),
+    [incidents, view]
+  );
+};

@@ -21,6 +21,7 @@ const sim = vi.hoisted(() => ({
 }));
 
 vi.mock('@irdashies/context', () => ({
+  useLeagueView: () => undefined,
   useSessionStore: (
     select: (state: { session: unknown }) => unknown
   ): unknown =>

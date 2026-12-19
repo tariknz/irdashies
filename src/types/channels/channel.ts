@@ -491,6 +491,18 @@ export interface LapHistorySnapshot {
   sessionTime: readonly number[];
   /** In-class position at the crossing. 0 when unknown. */
   classPosition: readonly number[];
+  /**
+   * Overall race position at the crossing, recorded from the sim while league
+   * mode is active so the display can rank the cars of each league class.
+   * Absent when league mode has not been active this session; 0 when unknown.
+   */
+  position?: readonly number[];
+  /**
+   * 1 for each car, indexed by CarIdx, whose ring has overwritten crossings,
+   * so its oldest retained crossing is not its first. Absent in history
+   * saved before it was recorded.
+   */
+  dropped?: readonly number[];
   /** LAP_CROSSING_* bit flags. */
   flags: readonly number[];
   sessionNum: number | null;

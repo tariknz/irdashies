@@ -6,6 +6,7 @@ import type {
   SessionLifecycleEvent,
   Telemetry,
 } from '@irdashies/types';
+import { simSessionOf } from '../league/simSession';
 import type { TelemetryProcessor } from './TelemetryProcessor';
 
 /** League mode can rename a car's class; laps stay with the sim's class. */
@@ -137,7 +138,8 @@ export class ReferenceLapProcessor implements TelemetryProcessor<ReferenceLapsSn
 
   constructor(private readonly persistence: ReferenceLapPersistence) {}
 
-  init(session: Session): void {
+  init(leagueSession: Session): void {
+    const session = simSessionOf(leagueSession);
     const seriesId = session.WeekendInfo?.SeriesID ?? -1;
     const trackId = session.WeekendInfo?.TrackID ?? -1;
     const trackLength = trackLengthFrom(session);

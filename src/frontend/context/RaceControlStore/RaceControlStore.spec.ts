@@ -2,8 +2,12 @@ import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { IncidentType } from '@irdashies/types';
 import type { Incident } from '@irdashies/types';
+import type { Session } from '@irdashies/types';
+import { useSessionStore } from '../SessionStore/SessionStore';
+import { resetLeagueView } from '../SessionStore/leagueView';
 import {
   currentHydrationEpoch,
+  useAllIncidents,
   useFilteredIncidents,
   useRaceControlStore,
 } from './RaceControlStore';
@@ -196,6 +200,43 @@ describe('RaceControlStore', () => {
       useRaceControlStore.getState().setSessionFilter(2);
       useRaceControlStore.getState().setDriverFilter(9);
       expect(ids(2)).toEqual(['other-car']);
+    });
+  });
+
+  describe('useAllIncidents', () => {
+    it('lists incidents with league nicknames and without hidden cars', () => {
+      useRaceControlStore.setState({
+        incidents: [
+          { ...incident('shown', 2), carIdx: 1, driverName: 'Anna' },
+          { ...incident('hidden', 1), carIdx: 2, driverName: 'Dan' },
+        ],
+      });
+      useSessionStore.getState().setSession({
+        DriverInfo: {
+          Drivers: [
+            {
+              CarIdx: 1,
+              CarClassID: 900000,
+              UserName: 'Ace',
+              SimUserName: 'Anna',
+            },
+          ],
+          LeagueHiddenDrivers: [{ CarIdx: 2, UserName: 'Dan' }],
+        },
+      } as unknown as Session);
+      try {
+        const { result } = renderHook(() => useAllIncidents());
+        expect(result.current.map((i) => [i.id, i.driverName])).toEqual([
+          ['shown', 'Ace'],
+        ]);
+      } finally {
+        useSessionStore.getState().resetSession();
+      }
+      const { result: afterDisconnect } = renderHook(() => useAllIncidents());
+      expect(afterDisconnect.current.map((i) => i.driverName)).toEqual(['Ace']);
+      resetLeagueView();
+      const { result } = renderHook(() => useAllIncidents());
+      expect(result.current.map((i) => i.driverName)).toEqual(['Anna', 'Dan']);
     });
   });
 });
