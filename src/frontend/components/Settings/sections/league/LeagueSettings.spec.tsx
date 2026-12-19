@@ -1248,27 +1248,24 @@ describe('LeagueSettings', () => {
     ).toBeInTheDocument();
   });
 
-  it('saves a pending edit at once when the app asks to flush', async () => {
-    let requestFlush: () => void = () => undefined;
+  it('hands main each edit that is still waiting for its save', async () => {
     const bridge = {
       ...createBridge({
         enabled: true,
         activeLeagueId: 'sunday',
         leagues: [league()],
       }),
-      onFlushRequest: vi.fn((callback: () => void) => {
-        requestFlush = callback;
-        return () => undefined;
-      }),
+      holdDraft: vi.fn(),
     };
     render(<LeagueSettings bridge={bridge} />);
     const name = await screen.findByRole('textbox', { name: 'League name' });
     vi.useFakeTimers();
     fireEvent.change(name, { target: { value: 'Sunday Cup Pro' } });
     expect(bridge.saveSettings).not.toHaveBeenCalled();
-    act(() => requestFlush());
-    expect(bridge.saveSettings).toHaveBeenCalledOnce();
-    expect(lastSaved(bridge).leagues[0].name).toBe('Sunday Cup Pro');
+    expect(bridge.holdDraft).toHaveBeenCalledOnce();
+    expect(bridge.holdDraft.mock.calls[0][0].leagues[0].name).toBe(
+      'Sunday Cup Pro'
+    );
   });
 
   it('turns league mode off when the league in force is deleted', async () => {

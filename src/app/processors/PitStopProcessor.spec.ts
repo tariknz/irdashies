@@ -113,7 +113,16 @@ describe('PitStopProcessor', () => {
     const leagueSession = {
       ...sim,
       DriverInfo: {
-        Drivers: [{ CarIdx: 0, UserID: 11, UserName: 'Ace', CarIsPaceCar: 0 }],
+        Drivers: [
+          { CarIdx: 0, UserID: 11, UserName: 'Ace', CarClassID: 1 },
+          {
+            CarIdx: 1,
+            UserID: 21,
+            UserName: 'Driver B',
+            CarClassID: 900000,
+            LeagueClassKey: 'cup/pro',
+          },
+        ],
       },
     } as unknown as Session;
     rememberSimSession(leagueSession, sim);
@@ -146,9 +155,50 @@ describe('PitStopProcessor', () => {
         classPositionOut: 6,
         leagueClassPositionIn: 1,
         leagueClassPositionOut: 1,
-        leagueClassId: 900000,
+        leagueClass: 'cup/pro',
       }),
     ]);
+  });
+
+  it('drops the league positions of a car that changed class during the stop', () => {
+    const sim = session([{ carIdx: 0, userId: 11, name: 'Driver A' }]);
+    const leagueSession = (key: string) => {
+      const value = {
+        ...sim,
+        DriverInfo: {
+          Drivers: [
+            {
+              CarIdx: 0,
+              UserID: 11,
+              UserName: 'Driver A',
+              CarClassID: 900000,
+              LeagueClassKey: key,
+            },
+          ],
+        },
+      } as unknown as Session;
+      rememberSimSession(value, sim);
+      return value;
+    };
+    const league = (time: number, cars: CarState[]) =>
+      ({
+        ...frame(time, cars),
+        LeagueSimCarIdxClassPosition: { value: cars.map(() => 4) },
+      }) as unknown as Telemetry;
+
+    const processor = new PitStopProcessor();
+    processor.init(leagueSession('cup/pro'));
+    processor.onFrame(league(100, [onTrack()]));
+    processor.onFrame(league(101, [onPitRoad()]));
+    processor.onFrame(league(110, [inStall()]));
+    processor.init(leagueSession('cup/am'));
+    processor.onFrame(league(160, [{ surface: OnTrack, lap: 6 }]));
+
+    const [stop] = stopsOf(processor);
+    expect(stop.classPositionIn).toBe(4);
+    expect(stop.leagueClass).toBeUndefined();
+    expect(stop.leagueClassPositionIn).toBeUndefined();
+    expect(stop.leagueClassPositionOut).toBeUndefined();
   });
 
   it('shows a stop in progress, including the current stall visit', () => {

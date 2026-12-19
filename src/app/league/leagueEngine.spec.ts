@@ -135,6 +135,9 @@ describe('applyLeagueToSession', () => {
     expect(d0.SimCarClassID).toBe(77);
     expect(d1.CarClassID).toBe(LEAGUE_CLASS_ID_BASE + 1);
     expect(d1.CarClassShortName).toBe('Am');
+    expect(d0.LeagueClassKey).toBe('l/pro');
+    expect(d1.LeagueClassKey).toBe('l/am');
+    expect(d2.LeagueClassKey).toBe('l/pro');
     expect(d2.UserName).toBe('The Rocket');
     expect(d2.AbbrevName).toBe('The Rocket');
     expect(d2.Initials).toBe('TR');

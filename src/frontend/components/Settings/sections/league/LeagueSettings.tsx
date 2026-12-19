@@ -94,8 +94,6 @@ export const LeagueSettings = ({
 
   useEffect(() => flush, [flush]);
 
-  useEffect(() => bridge?.onFlushRequest?.(flush), [bridge, flush]);
-
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -117,9 +115,12 @@ export const LeagueSettings = ({
       pending.current = next;
       clearTimeout(timer.current);
       if (immediate) flush();
-      else timer.current = setTimeout(flush, SAVE_DELAY_MS);
+      else {
+        bridge?.holdDraft?.(next);
+        timer.current = setTimeout(flush, SAVE_DELAY_MS);
+      }
     },
-    [flush]
+    [bridge, flush]
   );
 
   const [ruleQuery, setRuleQuery] = useState('');

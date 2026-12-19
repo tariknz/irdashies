@@ -59,12 +59,26 @@ export interface LeagueBridge {
   saveSettings(settings: LeagueSettings): Promise<LeagueSettings>;
   exportLeague(league: League): Promise<boolean>;
   onSettingsChanged(callback: (settings: LeagueSettings) => void): () => void;
-  onFlushRequest?(callback: () => void): () => void;
+  /**
+   * Hands main an edit that is waiting for its save, so it is saved even if
+   * the window closes or the app quits first. A save of any value clears it.
+   */
+  holdDraft?(settings: LeagueSettings): void;
 }
 
 export const LEAGUE_CLASS_ID_BASE = 900000;
 
-export const LEAGUE_FLUSH_EVENT = 'league:flush';
+/**
+ * Names the class a car is ranked in under league mode. League classes are
+ * named by league and class id, since class numbers are reused by every
+ * league; a car left in its sim class is named by that class.
+ */
+export const leagueClassKeyOf = (driver: {
+  LeagueClassKey?: string;
+  CarClassID: number;
+}): string => driver.LeagueClassKey ?? `sim:${driver.CarClassID}`;
+
+export const LEAGUE_DRAFT_EVENT = 'league:draft';
 
 export const LEAGUE_CLASS_DEFAULT_COLOR = '#dc2626';
 

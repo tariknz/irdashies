@@ -29,9 +29,22 @@ const drivers = [
     SimCarClassID: 1,
     UserName: 'Ace',
     SimUserName: 'Anna',
+    LeagueClassKey: 'cup/pro',
   }),
-  driver({ CarIdx: 1, CarClassID: 900000, SimCarClassID: 2, UserName: 'Ben' }),
-  driver({ CarIdx: 2, CarClassID: 900001, SimCarClassID: 1, UserName: 'Cid' }),
+  driver({
+    CarIdx: 1,
+    CarClassID: 900000,
+    SimCarClassID: 2,
+    UserName: 'Ben',
+    LeagueClassKey: 'cup/pro',
+  }),
+  driver({
+    CarIdx: 2,
+    CarClassID: 900001,
+    SimCarClassID: 1,
+    UserName: 'Cid',
+    LeagueClassKey: 'cup/am',
+  }),
 ];
 const hidden = [driver({ CarIdx: 3, CarClassID: 1, UserName: 'Dan' })];
 const view = leagueViewOf(drivers, hidden);
@@ -142,6 +155,38 @@ describe('leagueLapHistory', () => {
     ]).toEqual([1, 2]);
   });
 
+  it('leaves a rank unknown before the ring of a car that dropped laps begins', () => {
+    if (!view) throw new Error('no view');
+    // Car 1 has done laps 1 to 5; its ring of 4 dropped lap 1 and starts at
+    // slot 1. Car 0 did lap 1 before car 1's oldest retained crossing.
+    const filled = history([
+      { car: 0, lap: 1, classPosition: 1, position: 1 },
+      { car: 1, lap: 5, classPosition: 1, position: 2 },
+      { car: 1, lap: 2, classPosition: 1, position: 2 },
+      { car: 1, lap: 3, classPosition: 1, position: 2 },
+      { car: 1, lap: 4, classPosition: 1, position: 2 },
+    ]);
+    const start = filled.start.slice();
+    start[1] = 1;
+    const snapshot = { ...filled, start };
+    const rebuilt = leagueLapHistory(snapshot, view);
+    expect(rebuilt.classPosition[0]).toBe(0);
+    expect(
+      rebuilt.classPosition.slice(snapshot.capacity, snapshot.capacity * 2)
+    ).toEqual([1, 1, 1, 1]);
+
+    // A ring that is only full has dropped nothing: car 1 finished lap 1
+    // before its oldest crossing, so before car 0 did.
+    const full = history([
+      { car: 0, lap: 1, classPosition: 1, position: 1 },
+      { car: 1, lap: 2, classPosition: 1, position: 2 },
+      { car: 1, lap: 3, classPosition: 1, position: 2 },
+      { car: 1, lap: 4, classPosition: 1, position: 2 },
+      { car: 1, lap: 5, classPosition: 1, position: 2 },
+    ]);
+    expect(leagueLapHistory(full, view).classPosition[0]).toBe(2);
+  });
+
   it('keeps the recorded class position where no overall position was kept', () => {
     if (!view) throw new Error('no view');
     const snapshot = history(
@@ -167,7 +212,7 @@ describe('leaguePitStops and leagueIncidents', () => {
       stops: [
         stop({
           carIdx: 0,
-          leagueClassId: 900000,
+          leagueClass: 'cup/pro',
           leagueClassPositionIn: 1,
           leagueClassPositionOut: 2,
         }),
@@ -217,12 +262,12 @@ describe('leaguePitStops and leagueIncidents', () => {
     };
 
     expect(
-      positions(stop({ leagueClassId: 900000, leagueClassPositionOut: 1 }))
+      positions(stop({ leagueClass: 'cup/pro', leagueClassPositionOut: 1 }))
     ).toEqual([5, 5]);
     expect(
       positions(
         stop({
-          leagueClassId: 900001,
+          leagueClass: 'cup/am',
           leagueClassPositionIn: 1,
           leagueClassPositionOut: 1,
         })
@@ -231,7 +276,7 @@ describe('leaguePitStops and leagueIncidents', () => {
     expect(
       positions(
         stop({
-          leagueClassId: 900000,
+          leagueClass: 'cup/pro',
           leagueClassPositionIn: 2,
           exitTime: null,
           classPositionOut: 0,
@@ -239,7 +284,17 @@ describe('leaguePitStops and leagueIncidents', () => {
       )
     ).toEqual([2, 0]);
     expect(
-      positions(stop({ leagueClassId: 900000, leagueClassPositionIn: 2 }))
+      positions(stop({ leagueClass: 'cup/pro', leagueClassPositionIn: 2 }))
+    ).toEqual([5, 5]);
+    // Another league numbers its first class the same, but is not this one.
+    expect(
+      positions(
+        stop({
+          leagueClass: 'club/pro',
+          leagueClassPositionIn: 1,
+          leagueClassPositionOut: 1,
+        })
+      )
     ).toEqual([5, 5]);
   });
 });
@@ -304,6 +359,27 @@ describe('the league view store', () => {
     expect(leagueDriverName('Anna')).toBe('Ace');
     expect(leagueDriverName('Rob')).toBe('Rex');
     expect(leagueDriverName('Zoe')).toBe('Zoe');
+  });
+
+  it('drops a nickname that a listed driver no longer has', () => {
+    useSessionStore.getState().setSession(session(drivers, hidden));
+    expect(leagueDriverName('Anna')).toBe('Ace');
+    useSessionStore.getState().setSession(
+      session(
+        [
+          driver({
+            CarIdx: 0,
+            CarClassID: 900000,
+            SimCarClassID: 1,
+            UserName: 'Anna',
+            SimUserName: 'Anna',
+          }),
+          ...drivers.slice(1),
+        ],
+        hidden
+      )
+    );
+    expect(leagueDriverName('Anna')).toBe('Anna');
   });
 
   it('finds a driver in the shown or the hidden list', () => {

@@ -1,7 +1,7 @@
-import { BrowserWindow, dialog, ipcMain } from 'electron';
+import { BrowserWindow, dialog, ipcMain, type IpcMainEvent } from 'electron';
 import { writeFile } from 'node:fs/promises';
 import {
-  LEAGUE_FLUSH_EVENT,
+  LEAGUE_DRAFT_EVENT,
   leagueSettingsForProfile,
   normalizeLeague,
   normalizeLeagueSettings,
@@ -24,8 +24,6 @@ import { setLeagueSettings } from '../league/leagueRuntime';
 import logger from '../logger';
 
 export const LEAGUE_SETTINGS_EVENT = 'league:settings';
-
-const FLUSH_REPLY_MS = 150;
 
 // Letters of any script are kept: \w alone would turn "España" into "Espaa".
 const exportFileName = (name: string) =>
@@ -61,14 +59,6 @@ const pendingSaves = new Set<Promise<unknown>>();
 
 export const drainLeagueSaves = async () => {
   await Promise.allSettled([...pendingSaves]);
-};
-
-export const requestLeagueFlush = async () => {
-  for (const window of BrowserWindow.getAllWindows()) {
-    if (!window.isDestroyed()) window.webContents.send(LEAGUE_FLUSH_EVENT);
-  }
-  await new Promise((resolve) => setTimeout(resolve, FLUSH_REPLY_MS));
-  await drainLeagueSaves();
 };
 
 export function setupLeagueBridge() {
@@ -130,8 +120,7 @@ export function setupLeagueBridge() {
     }
     return apply();
   };
-  ipcMain.handle('league:save', (_event, value: unknown) => {
-    const pending = save(value);
+  const track = (pending: Promise<unknown>) => {
     const tracked = pending.then(
       () => undefined,
       () => undefined
@@ -139,6 +128,33 @@ export function setupLeagueBridge() {
     pendingSaves.add(tracked);
     void tracked.then(() => pendingSaves.delete(tracked));
     return pending;
+  };
+  // An edit waits a moment before the settings page saves it. Main holds it
+  // meanwhile, so closing the window or quitting cannot lose it.
+  const drafts = new Map<number, unknown>();
+  const watched = new Set<number>();
+  const saveDraft = (senderId: number) => {
+    if (!drafts.has(senderId)) return;
+    const draft = drafts.get(senderId);
+    drafts.delete(senderId);
+    track(save(draft)).catch((error: unknown) =>
+      logger.warn('[League] Could not save a pending league edit', error)
+    );
+  };
+  const holdDraft = (event: IpcMainEvent, value: unknown) => {
+    const sender = event.sender;
+    drafts.set(sender.id, value);
+    if (watched.has(sender.id)) return;
+    watched.add(sender.id);
+    sender.once('destroyed', () => {
+      watched.delete(sender.id);
+      saveDraft(sender.id);
+    });
+  };
+  ipcMain.on(LEAGUE_DRAFT_EVENT, holdDraft);
+  ipcMain.handle('league:save', (event, value: unknown) => {
+    drafts.delete(event.sender.id);
+    return track(save(value));
   });
   ipcMain.handle('league:export', async (_event, value: unknown) => {
     const league = normalizeLeague(value);
@@ -153,6 +169,8 @@ export function setupLeagueBridge() {
     return true;
   });
   return () => {
+    for (const senderId of [...drafts.keys()]) saveDraft(senderId);
+    ipcMain.removeListener(LEAGUE_DRAFT_EVENT, holdDraft);
     offDashboardUpdated();
     ipcMain.removeHandler('league:get');
     ipcMain.removeHandler('league:save');

@@ -56,7 +56,7 @@ import type { TapeReplayBridge } from '@irdashies/types';
 // default the types package exports.
 import { RENDERER_PERF_MEASURE_NAMES } from '../../types/performance';
 import {
-  LEAGUE_FLUSH_EVENT,
+  LEAGUE_DRAFT_EVENT,
   normalizeLeagueSettings,
   type LeagueBridge,
 } from '../../types/league';
@@ -150,13 +150,7 @@ export function exposeBridge() {
       parse: normalizeLeagueSettings,
       label: '[League] Settings',
     }),
-    onFlushRequest: (callback) => {
-      const handler = () => callback();
-      ipcRenderer.on(LEAGUE_FLUSH_EVENT, handler);
-      return () => {
-        ipcRenderer.removeListener(LEAGUE_FLUSH_EVENT, handler);
-      };
-    },
+    holdDraft: (settings) => ipcRenderer.send(LEAGUE_DRAFT_EVENT, settings),
   });
   if (isRendererPerfMetricsEnabled()) {
     defineBridge<RendererPerfBridge>('rendererPerfBridge', {

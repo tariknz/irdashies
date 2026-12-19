@@ -63,6 +63,7 @@ describe('pit stop history store', () => {
     const store = createPitStopHistoryStore(file);
     await store.load();
     const leagueStop = stop({
+      leagueClass: 'cup/pro',
       leagueClassPositionIn: 1,
       leagueClassPositionOut: 2,
     });

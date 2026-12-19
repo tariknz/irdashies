@@ -87,6 +87,9 @@ const leagueFor = (session: Session): League => {
   };
 };
 
+/** At 100x, one second of wall time is 100 s of recording without a frame. */
+const TAPE_END_CONFIRM_MS = 1_000;
+
 describe.skipIf(!available)('League mode over the recorded LMU race', () => {
   beforeAll(() => {
     vi.stubEnv('IRDASHIES_LMU_REPLAY', tapePath);
@@ -110,23 +113,36 @@ describe.skipIf(!available)('League mode over the recorded LMU race', () => {
       let harness: ReturnType<typeof createLeagueReplayHarness> | undefined;
       const deadline = Date.now() + REPLAY_TIMEOUT_MS - 20_000;
       let finished = false;
+      // A recorded disconnect is reported once and playback carries on. The
+      // end of the tape and a read error both stay down; only an ended tape
+      // then refuses to start again.
+      let downSince: number | null = null;
+      let needSession = true;
 
       expect(sdk.start()).toBe(true);
       try {
         while (Date.now() < deadline) {
-          const rawSession = harness ? null : sdk.readSession();
+          const rawSession = needSession ? sdk.readSession() : null;
           const raw = rawSession ?? sdk.read();
           if (!raw.running) {
-            if (harness) {
-              finished = true;
-              break;
-            }
+            if (!harness) continue;
+            downSince ??= Date.now();
+            if (Date.now() - downSince < TAPE_END_CONFIRM_MS) continue;
+            sdk.stop();
+            finished = !sdk.start();
+            break;
+          }
+          if (downSince !== null) {
+            downSince = null;
+            harness?.disconnect();
+            needSession = true;
             continue;
           }
           if (rawSession) {
             const session = mapLmuSession(rawSession);
-            harness = createLeagueReplayHarness(leagueFor(session));
+            harness ??= createLeagueReplayHarness(leagueFor(session));
             harness.session(session);
+            needSession = false;
           }
           if (!harness) continue;
           const telemetry = mapLmuTelemetry(
@@ -141,7 +157,10 @@ describe.skipIf(!available)('League mode over the recorded LMU race', () => {
         sdk.stop();
       }
       if (!harness) throw new Error('The LMU tape gave no session');
-      expect(finished, 'the recording played to its end').toBe(true);
+      expect(
+        finished,
+        'the recording played to its end, without a read error'
+      ).toBe(true);
       const result = harness.result();
       expect(result.frames).toBeGreaterThan(1000);
       expect(result.hiddenCount).toBeGreaterThan(0);

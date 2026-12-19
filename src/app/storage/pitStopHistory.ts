@@ -62,7 +62,7 @@ const sanitizeStop = (value: unknown): PitStopRecord | null => {
       !isInt(raw.leagueClassPositionIn)) ||
     (raw.leagueClassPositionOut !== undefined &&
       !isInt(raw.leagueClassPositionOut)) ||
-    (raw.leagueClassId !== undefined && !isInt(raw.leagueClassId))
+    (raw.leagueClass !== undefined && typeof raw.leagueClass !== 'string')
   )
     return null;
   return {
@@ -87,7 +87,9 @@ const sanitizeStop = (value: unknown): PitStopRecord | null => {
     ...(isInt(raw.leagueClassPositionOut)
       ? { leagueClassPositionOut: raw.leagueClassPositionOut }
       : {}),
-    ...(isInt(raw.leagueClassId) ? { leagueClassId: raw.leagueClassId } : {}),
+    ...(typeof raw.leagueClass === 'string'
+      ? { leagueClass: raw.leagueClass }
+      : {}),
     compoundIn: raw.compoundIn,
     compoundOut: raw.compoundOut,
     fastRepairs: raw.fastRepairs,
