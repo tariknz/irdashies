@@ -185,7 +185,9 @@ export const DriverNameCell = memo(
             {shouldAnimate ? (
               <div
                 className={[
-                  'relative overflow-hidden h-[1lh]',
+                  // Both texts share one grid cell, in flow, so the cell is
+                  // as wide as the longer one when the table sizes to content.
+                  'grid overflow-hidden h-[1lh]',
                   hasTeamSubtext
                     ? 'text-[0.92em] leading-[1.1] font-semibold'
                     : '',
@@ -193,13 +195,13 @@ export const DriverNameCell = memo(
               >
                 <span
                   ref={spanPrimaryRef}
-                  className="absolute inset-0 flex items-center whitespace-nowrap"
+                  className="[grid-area:1/1] flex items-center whitespace-nowrap"
                 >
                   {displayName}
                 </span>
                 <span
                   ref={spanSecondaryRef}
-                  className="absolute inset-0 flex items-center whitespace-nowrap"
+                  className="[grid-area:1/1] flex items-center whitespace-nowrap"
                 >
                   {label}
                 </span>

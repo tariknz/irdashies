@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { useDriverTires } from '@irdashies/context';
+import { compoundShows } from './compoundShows';
 
 interface Tire {
   TireIndex: number;
@@ -152,6 +153,7 @@ export const Compound = memo(
   ({ tireCompound, wheelCompounds, mockTires }: CompoundProps) => {
     const sessionDriverTires = useDriverTires();
     const tires = mockTires || sessionDriverTires;
+    if (!compoundShows(tireCompound, wheelCompounds)) return null;
 
     const wheels = wheelCompounds?.length === 4 ? wheelCompounds : undefined;
     const uniform =
@@ -171,9 +173,6 @@ export const Compound = memo(
     // split view would show, so switching between the two views cannot change
     // the colour.
     const index = uniform && wheels ? wheels[0] : tireCompound;
-    if (index < 0) {
-      return null;
-    }
 
     return <Tyre color={colorForName(nameFor(tires, index)) || NO_DATA} />;
   }

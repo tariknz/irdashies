@@ -109,6 +109,23 @@ describe('DriverNameCell', () => {
     expect(calls[1][1]).toEqual({ duration: 5000, iterations: Infinity });
   });
 
+  it('keeps an alternating name and tag in flow, so a content-sized table gives them width', () => {
+    const { getByText } = renderInTable(
+      <DriverNameCell
+        name="Driver A"
+        label="Tag Label"
+        nameDisplay="both"
+        alternateFrequency={5}
+      />
+    );
+    for (const text of ['Driver A', 'Tag Label']) {
+      const span = getByText(text);
+      // Absolutely positioned text has no width to give its cell.
+      expect(span.className).not.toMatch(/\babsolute\b/);
+      expect(span.className).toContain('[grid-area:1/1]');
+    }
+    expect(getByText('Driver A').parentElement?.className).toMatch(/\bgrid\b/);
+  });
   it('seeks animations to Date.now() phase on mount', () => {
     // 2500ms % 5000ms = 2500ms
     vi.spyOn(Date, 'now').mockReturnValue(2500);

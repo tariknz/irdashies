@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import type { Gap } from '@irdashies/domain';
 import type { LmuFinishState } from '@irdashies/types';
 import { formatDeltaValue } from './components/DriverInfoRow/cells/DeltaCell';
+import { compoundShows } from '../shared/Compound/compoundShows';
 import {
   hasPitStatus,
   pitColumnShowsDnf,
@@ -35,6 +36,7 @@ export interface ReactiveRow {
   fastestTime?: number;
   lastTime?: number;
   tireCompound?: number;
+  wheelCompounds?: readonly number[];
   lapTimeDeltas?: readonly number[];
 }
 
@@ -90,7 +92,8 @@ export const REACTIVE_COLUMNS: Record<string, Check> = {
   interval: (row) => formatDeltaValue(row.interval, 3) !== undefined,
   fastestTime: (row) => hasTime(row.fastestTime),
   lastTime: (row) => hasTime(row.lastTime),
-  compound: (row) => row.tireCompound !== undefined,
+  // The same rule the cell draws by, so unknown LMU compounds stay hidden.
+  compound: (row) => compoundShows(row.tireCompound, row.wheelCompounds),
   lapTimeDeltas: (row, context) => lapDeltaCount(row, context) > 0,
 };
 

@@ -78,6 +78,27 @@ describe('reactive columns', () => {
     expect(visible(cfg, [car(1)], 'lastTime')).toBe(true);
   });
 
+  it('keep the Tyre column hidden while every compound is unknown', () => {
+    const cfg = config(['compound'], { compound: { enabled: true } });
+    // LMU reports an unknown compound as -1, which the cell does not draw.
+    const unknown = car(1, { tireCompound: -1 });
+    const unknownWheels = car(2, {
+      tireCompound: -1,
+      wheelCompounds: [-1, -1, -1, -1],
+    });
+    expect(visible(cfg, [unknown, unknownWheels], 'compound')).toBe(false);
+    expect(
+      visible(cfg, [unknown, car(3, { tireCompound: 0 })], 'compound')
+    ).toBe(true);
+    // A mixed set shows its four wheels even with one unknown.
+    expect(
+      visible(
+        cfg,
+        [car(4, { tireCompound: -1, wheelCompounds: [-1, 1, 1, 1] })],
+        'compound'
+      )
+    ).toBe(true);
+  });
   describe('PIT column', () => {
     const cfg = config(['pitStatus']);
 
