@@ -3,6 +3,7 @@ import {
   WIDGET_CATEGORIES,
   WIDGET_MANIFESTS,
   type ActiveSimulator,
+  type DashboardBridge,
   type WidgetId,
 } from '@irdashies/types';
 
@@ -20,6 +21,26 @@ export const EXCLUDED_RACE_WIDGETS = new Set<string>([
   ...EXCLUDED_WIDGETS,
   ...DEFAULT_SIM_WIDGET_SUPPORT.disabledWidgets.iracing,
 ]);
+
+// Recorders follow dashboard enablement, including in the mobile picker.
+export function activateCompactWidget(bridge: DashboardBridge, id: string) {
+  const previous = bridge.getCurrentDashboard();
+  if (!previous) return;
+  const temporary = {
+    ...previous,
+    widgets: previous.widgets.map((widget) => ({
+      ...widget,
+      enabled: widget.id === id,
+    })),
+  };
+  bridge.saveDashboard(temporary);
+  return () => {
+    // Reset can replace the temporary layout before React runs cleanup.
+    if (bridge.getCurrentDashboard() === temporary) {
+      bridge.saveDashboard(previous);
+    }
+  };
+}
 
 export function widgetGroups(simulator: ActiveSimulator) {
   return WIDGET_CATEGORIES.map((category) => ({

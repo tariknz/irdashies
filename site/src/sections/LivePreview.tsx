@@ -19,7 +19,10 @@ import {
   getWidgetDefaultConfig,
   type WidgetId,
 } from '@irdashies/types';
-import { EXCLUDED_RACE_WIDGETS } from '../utils/previewWidgets';
+import {
+  activateCompactWidget,
+  EXCLUDED_RACE_WIDGETS,
+} from '../utils/previewWidgets';
 import { DashboardReady } from '../components/DashboardReady';
 import {
   PreviewSettingsButton,
@@ -214,22 +217,9 @@ function PreviewEditor() {
     [currentDashboard]
   );
   const [compactWidget, setCompactWidget] = useState('');
-  // Recorders follow dashboard enablement. Limit them to the selected mobile
-  // widget and restore the desktop layout when the selection ends.
   useLayoutEffect(() => {
     if (!compact || !compactWidget) return;
-    const previous = bridge.getCurrentDashboard();
-    if (!previous) return;
-    bridge.saveDashboard({
-      ...previous,
-      widgets: previous.widgets.map((widget) => ({
-        ...widget,
-        enabled: widget.id === compactWidget,
-      })),
-    });
-    return () => {
-      bridge.saveDashboard(previous);
-    };
+    return activateCompactWidget(bridge, compactWidget);
   }, [bridge, compact, compactWidget]);
   const [canvasSize, setCanvasSize] = useState({ width: 1280, height: 720 });
   const videoScale = canvasSize.width / 1280;
