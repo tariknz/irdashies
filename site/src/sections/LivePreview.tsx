@@ -61,8 +61,9 @@ const raceSizes = {
 
 type RaceWidget = keyof typeof raceSizes;
 
-// On phones the seven-row Relative and Radar sit below the cockpit.
+// Portrait keeps the replay clear and offers Standings in the widget picker.
 const compactLayout = {
+  standings: undefined,
   map: [446, 8, 186, 110],
   relative: [230, 368, 402, 300],
   input: [122, 258, 396, 94],
@@ -70,7 +71,7 @@ const compactLayout = {
   fastercarsfrombehind: [8, 8, 272, 106],
   slowcarahead: [190, 114, 260, 42],
   blindspotmonitor: [8, 158, 624, 90],
-} satisfies Record<RaceWidget, number[]>;
+} satisfies Record<RaceWidget | 'standings', number[] | undefined>;
 
 const widgets = defaultDashboard.widgets.map((widget) => {
   if (widget.id === 'radar')
@@ -79,7 +80,10 @@ const widgets = defaultDashboard.widgets.map((widget) => {
       enabled: true,
       config: { ...getWidgetDefaultConfig('radar'), autoHide: false },
     };
-  return { ...widget, enabled: Object.hasOwn(raceSizes, widget.id) };
+  return {
+    ...widget,
+    enabled: widget.id === 'standings' || Object.hasOwn(raceSizes, widget.id),
+  };
 });
 
 const raceDashboard = { ...defaultDashboard, widgets };
@@ -473,10 +477,10 @@ function PreviewEditor() {
             }}
           >
             {Object.entries(compactLayout).map(([id, mobile]) => {
+              if (!activeWidgets.has(id) || (stacked && !mobile)) return null;
               const { x, y, width, height } = positions[id];
-              const [left, top, w, h] = stacked
-                ? mobile
-                : [x, y, width, height];
+              const [left, top, w, h] =
+                stacked && mobile ? mobile : [x, y, width, height];
               return (
                 <div
                   key={id}
