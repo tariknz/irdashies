@@ -3,7 +3,6 @@ import {
   type Ref,
   useCallback,
   useEffect,
-  useRef,
   useState,
 } from 'react';
 import {
@@ -18,7 +17,6 @@ import { LivePreviewProvider } from '../utils/mockSetup';
 import {
   createRaceSource,
   INCIDENT_START,
-  RACE_DURATION,
   loadRecording,
   type Recording,
 } from '../utils/raceRecording';
@@ -31,6 +29,15 @@ function RaceOverlay({ children }: { children: ReactNode }) {
       className="pointer-events-none absolute inset-0"
       style={{ visibility: ready ? 'visible' : 'hidden' }}
     >
+      <WidgetErrorBoundary
+        widgetName="Preview telemetry"
+        fallback={null}
+        resetAfterMs={2000}
+      >
+        <SectorTimingUpdater />
+        <ReferenceStoreProvider bridge={window.channelBridge} />
+        <LapTraceUpdater browser />
+      </WidgetErrorBoundary>
       {children}
     </div>
   );
@@ -108,7 +115,6 @@ export function RacePreview({
     () => !matchMedia('(prefers-reduced-motion: reduce)').matches
   );
   const [visible, setVisible] = useState(false);
-  const progress = useRef<HTMLProgressElement>(null);
   const playback = useRacePlayback(video, recording);
   const showInstruments = stacked && started && !error;
 
@@ -162,7 +168,9 @@ export function RacePreview({
     else video.pause();
   }, [video, recording, visible, wanted, error, play]);
   return (
-    <>
+    <div
+      className={expanded ? 'min-h-0 flex-1 [container-type:size]' : undefined}
+    >
       <div
         ref={canvasRef}
         className="relative mx-auto w-full min-h-0 overflow-hidden bg-black"
@@ -171,8 +179,8 @@ export function RacePreview({
           aspectRatio: showInstruments ? '640 / 648' : '16 / 9',
           maxWidth: expanded
             ? showInstruments
-              ? 'calc((100dvh - 100px)*640/648)'
-              : 'calc((100dvh - 100px)*16/9)'
+              ? 'calc(100cqh*640/648)'
+              : 'calc(100cqh*16/9)'
             : undefined,
         }}
       >
@@ -189,10 +197,6 @@ export function RacePreview({
           onPlay={() => setPlaying(true)}
           onPlaying={() => setStarted(true)}
           onPause={() => setPlaying(false)}
-          onTimeUpdate={(e) => {
-            if (progress.current)
-              progress.current.value = e.currentTarget.currentTime;
-          }}
         />
         {recording && !error && playing && (
           <button
@@ -206,15 +210,6 @@ export function RacePreview({
             key={playback.generation}
             recording={playback.source}
           >
-            <WidgetErrorBoundary
-              widgetName="Preview telemetry"
-              fallback={null}
-              resetAfterMs={2000}
-            >
-              <SectorTimingUpdater />
-              <ReferenceStoreProvider bridge={window.channelBridge} />
-              <LapTraceUpdater browser />
-            </WidgetErrorBoundary>
             <RaceOverlay>{children}</RaceOverlay>
           </LivePreviewProvider>
         )}
@@ -253,13 +248,6 @@ export function RacePreview({
           </button>
         )}
       </div>
-      <progress
-        ref={progress}
-        aria-label="Race playback"
-        max={RACE_DURATION}
-        value={0}
-        className="block h-0.5 w-full appearance-none [&::-webkit-progress-bar]:bg-slate-700 [&::-webkit-progress-value]:bg-red-500 [&::-moz-progress-bar]:bg-red-500"
-      />
-    </>
+    </div>
   );
 }

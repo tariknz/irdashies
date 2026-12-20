@@ -103,6 +103,7 @@ export default defineConfig({
     rolldownOptions: {
       input: {
         home: path.resolve(import.meta.dirname, 'index.html'),
+        lapTrace: path.resolve(import.meta.dirname, 'index-lap-trace.html'),
         preview: path.resolve(import.meta.dirname, 'index-widget-preview.html'),
       },
     },

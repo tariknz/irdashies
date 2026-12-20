@@ -3,6 +3,7 @@ import { MagnifyingGlass } from '@phosphor-icons/react';
 import {
   Link,
   MemoryRouter,
+  Navigate,
   Route,
   Routes,
   useNavigate,
@@ -10,10 +11,13 @@ import {
 } from 'react-router-dom';
 import { DashboardProvider, useDashboard } from '@irdashies/context';
 import {
+  type ActiveSimulator,
   defaultDashboard,
+  SIMULATOR_IDS,
   WIDGET_CATEGORIES,
   WIDGET_MANIFESTS,
 } from '@irdashies/types';
+import { TabButton } from '@irdashies/frontend/components/Settings/components/TabButton';
 import { SettingsLoader } from '@irdashies/frontend/components/Settings/SettingsLoader';
 import { createPreviewDashboardBridge } from '@irdashies/domain/widgetPreview/dashboardBridge';
 import { DashboardReady } from '../components/DashboardReady';
@@ -21,14 +25,34 @@ import { WidgetErrorBoundary } from '../components/WidgetErrorBoundary';
 import { createSitePreviewBridge } from '../utils/previewChannelRuntime';
 import { EXCLUDED_WIDGETS } from '../utils/previewWidgets';
 
-const groups = WIDGET_CATEGORIES.map((category) => ({
-  category,
-  widgets: WIDGET_MANIFESTS.filter(
-    (widget) => widget.category === category && !EXCLUDED_WIDGETS.has(widget.id)
-  ).sort((a, b) => a.name.localeCompare(b.name)),
-})).filter((group) => group.widgets.length);
+function widgetGroups(simulator: ActiveSimulator) {
+  return WIDGET_CATEGORIES.map((category) => ({
+    category,
+    widgets: WIDGET_MANIFESTS.filter(
+      (widget) =>
+        widget.category === category &&
+        widget.simulators.includes(simulator) &&
+        !EXCLUDED_WIDGETS.has(widget.id)
+    ).sort((a, b) => a.name.localeCompare(b.name)),
+  })).filter((group) => group.widgets.length);
+}
 
-function WidgetBrowser() {
+function createExplorer(simulator: ActiveSimulator) {
+  const { bridge } = createPreviewDashboardBridge(defaultDashboard, {
+    simulator,
+    onSave: () => undefined,
+  });
+  return {
+    groups: widgetGroups(simulator),
+    dashboard: bridge,
+  };
+}
+
+function WidgetBrowser({
+  groups,
+}: {
+  groups: ReturnType<typeof widgetGroups>;
+}) {
   const { widgetId } = useParams();
   const { currentDashboard } = useDashboard();
   const selected =
@@ -36,6 +60,11 @@ function WidgetBrowser() {
     widgetId;
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
+  if (
+    !groups.some(({ widgets }) => widgets.some(({ id }) => id === selected))
+  ) {
+    return <Navigate to="/settings/relative" replace />;
+  }
   const query = search.trim().toLowerCase();
   const filtered = groups
     .map(({ category, widgets }) => ({
@@ -121,12 +150,12 @@ function WidgetBrowser() {
 
 export default function WidgetExplorer() {
   const container = useRef<HTMLDivElement>(null);
-  const [dashboard] = useState(
-    () =>
-      createPreviewDashboardBridge(defaultDashboard, {
-        onSave: () => undefined,
-      }).bridge
-  );
+  const [simulator, setSimulator] = useState<ActiveSimulator>('iracing');
+  const [explorers] = useState(() => ({
+    iracing: createExplorer('iracing'),
+    lmu: createExplorer('lmu'),
+  }));
+  const { groups, dashboard } = explorers[simulator];
   useLayoutEffect(() => {
     if (!container.current) return;
     const bridge = createSitePreviewBridge(container.current);
@@ -150,21 +179,37 @@ export default function WidgetExplorer() {
           in this preview.
         </p>
         <div
+          role="group"
+          aria-label="Widget simulator"
+          className="settings-shell flex gap-1"
+        >
+          {SIMULATOR_IDS.map((id) => (
+            <TabButton
+              key={id}
+              id={id}
+              activeTab={simulator}
+              setActiveTab={setSimulator}
+            >
+              {id === 'iracing' ? 'iRacing' : 'LMU'}
+            </TabButton>
+          ))}
+        </div>
+        <div
           ref={container}
           className="flex h-248 flex-col overflow-hidden rounded-lg border border-slate-700 bg-slate-900 lg:h-180 xl:grid xl:grid-cols-[14rem_minmax(0,1fr)] xl:grid-rows-1"
         >
-          <DashboardProvider bridge={dashboard}>
-            <DashboardReady>
-              <MemoryRouter initialEntries={['/settings/relative']}>
+          <MemoryRouter initialEntries={['/settings/relative']}>
+            <DashboardProvider key={simulator} bridge={dashboard}>
+              <DashboardReady>
                 <Routes>
                   <Route
                     path="/settings/:widgetId"
-                    element={<WidgetBrowser />}
+                    element={<WidgetBrowser groups={groups} />}
                   />
                 </Routes>
-              </MemoryRouter>
-            </DashboardReady>
-          </DashboardProvider>
+              </DashboardReady>
+            </DashboardProvider>
+          </MemoryRouter>
         </div>
       </div>
     </section>

@@ -12,7 +12,19 @@ export function createPreviewFrameBridge(
   send: (request: WidgetPreviewRequest) => void
 ) {
   const subscriptions = new ChannelSubscriptions(
-    (channel, rate) => send({ type: 'preview:subscribe', channel, rate }),
+    (channel, rate) => {
+      // A widget preset can exceed a channel's limit. Match the ChannelBus cap
+      // before the host validates the frame's request.
+      const definition = channelRegistry[channel];
+      send({
+        type: 'preview:subscribe',
+        channel,
+        rate:
+          definition.kind === 'snapshot' && rate !== undefined
+            ? Math.min(rate, definition.maxRateHz)
+            : rate,
+      });
+    },
     (channel) => send({ type: 'preview:unsubscribe', channel })
   );
   const snapshots = new Map<ChannelName, ChannelPayloads[ChannelName]>();

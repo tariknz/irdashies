@@ -1,4 +1,4 @@
-import { lazy, useState } from 'react';
+import { useState } from 'react';
 import {
   CaretRight,
   DownloadSimple,
@@ -7,10 +7,7 @@ import {
 import incidents from '../../../docs/assets/gantry-standings-incidents.png';
 import graph from '../../../docs/assets/gantry-chart.png';
 import stops from '../../../docs/assets/gantry-pit-stops.png';
-import corners from './lapTraceCorners.json';
-import { DeferredPreview } from '../components/DeferredPreview';
-
-const LapTraceDemo = lazy(() => import('./LapTraceDemo'));
+import { corners } from './lapTraceCorners';
 
 const gantryViews = [
   {
@@ -121,16 +118,6 @@ function LapTrace() {
           clean lap. Import an iRacing .ibt file or a faster lap from Garage 61
           as a CSV.
         </p>
-        <p
-          className="mt-4 border-l-2 border-red-500 pl-4 text-sm leading-relaxed text-slate-300"
-          aria-live="polite"
-        >
-          {corner.name === 'T5'
-            ? 'At Turn 5, the driver dropped to second gear on lap 3. On the best lap, they stayed in third and carried 18 km/h more through the corner.'
-            : corner.name === 'T1'
-              ? 'Both laps took Turn 1 in fourth gear. On the best lap, the driver got back to full throttle 26 metres sooner.'
-              : 'At Turn 10A, the driver braked 18 metres later on the best lap. Peak brake input rose from 85% to 95%.'}
-        </p>
         <div
           role="group"
           aria-label="Road Atlanta corner"
@@ -150,14 +137,13 @@ function LapTrace() {
           ))}
         </div>
       </div>
-      <DeferredPreview
+      <iframe
         id="lap-trace-demo"
-        fallback={
-          <div className="h-96 animate-pulse rounded-xl bg-slate-900 motion-reduce:animate-none" />
-        }
-      >
-        <LapTraceDemo key={corner.name} corner={corner} />
-      </DeferredPreview>
+        title="Lap Trace at Road Atlanta"
+        loading="lazy"
+        className="h-78 w-full rounded-xl border border-slate-700 bg-slate-900 sm:h-88"
+        src={'/index-lap-trace.html#' + corner.name}
+      />
     </section>
   );
 }

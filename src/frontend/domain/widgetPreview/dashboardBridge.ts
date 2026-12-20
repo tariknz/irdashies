@@ -1,7 +1,12 @@
-import type { DashboardBridge, DashboardLayout } from '@irdashies/types';
+import type {
+  ActiveSimulator,
+  DashboardBridge,
+  DashboardLayout,
+} from '@irdashies/types';
 
 interface PreviewDashboardOptions {
   demoMode?: boolean;
+  simulator?: ActiveSimulator | null;
   readAsset?: (
     kind: 'garageCover' | 'playerIcon',
     filename: string
@@ -17,6 +22,7 @@ export function createPreviewDashboardBridge(
     readAsset = async () => null,
     onSave,
     demoMode = true,
+    simulator = null,
   }: PreviewDashboardOptions = {}
 ) {
   let dashboard = initial;
@@ -29,8 +35,13 @@ export function createPreviewDashboardBridge(
   };
   const noop = () => undefined;
   const done = async () => undefined;
-  const update = (value: DashboardLayout) => {
+  const simulatorListeners = new Set<(value: ActiveSimulator | null) => void>();
+  const update = (value: DashboardLayout, nextSimulator = simulator) => {
     dashboard = value;
+    if (nextSimulator !== simulator) {
+      simulator = nextSimulator;
+      simulatorListeners.forEach((notify) => notify(simulator));
+    }
     callbacks.forEach((callback) => callback(value));
   };
   const bridge: DashboardBridge = {
@@ -58,7 +69,11 @@ export function createPreviewDashboardBridge(
       return noop;
     },
     getIsDemoMode: async () => demoMode,
-    getActiveSimulator: async () => null,
+    getActiveSimulator: async () => simulator,
+    onSimulatorChanged: (notify) => {
+      simulatorListeners.add(notify);
+      return () => simulatorListeners.delete(notify);
+    },
     getCurrentDashboard: () => dashboard,
     saveGarageCoverImage: async () => '',
     getGarageCoverImageAsDataUrl: (filename) =>
