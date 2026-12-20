@@ -2,7 +2,9 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'grip',
+  simulators: ['iracing', 'lmu'],
   name: 'Grip',
+  category: 'Car & Controls',
   menuLabel: 'Grip (G-G Diagram)',
   enabled: false,
   layout: {

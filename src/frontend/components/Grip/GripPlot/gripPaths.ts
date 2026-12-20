@@ -1,4 +1,4 @@
-import { curveBasis, curveBasisClosed, line } from 'd3';
+import { curveBasis, curveBasisClosed, line } from 'd3-shape';
 import {
   angleForBucket,
   projectEnvelopePoint,

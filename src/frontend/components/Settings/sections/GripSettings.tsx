@@ -1,12 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useStoredTab } from '../hooks/useStoredTab';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
-import {
-  GripWidgetSettings,
-  SettingsTabType,
-  getWidgetDefaultConfig,
-} from '@irdashies/types';
+import { GripWidgetSettings, getWidgetDefaultConfig } from '@irdashies/types';
 import { useDashboard } from '@irdashies/context';
 import { TabButton } from '../components/TabButton';
+import { SettingsTabBar } from '../components/SettingsTabBar';
 import { SessionVisibility } from '../components/SessionVisibility';
 import { SettingsSection } from '../components/SettingSection';
 import { SettingDivider } from '../components/SettingDivider';
@@ -30,23 +27,12 @@ export const GripSettings = () => {
     (w) => w.id === SETTING_ID
   ) as GripWidgetSettings | undefined;
 
-  const [settings, setSettings] = useState(() => toSettings(savedSettings));
+  const settings = toSettings(savedSettings);
 
-  // Re-seed when the saved widget changes (late dashboard load, profile
-  // switch) so the next edit does not write stale defaults over saved config.
-  const [prevSaved, setPrevSaved] = useState(savedSettings);
-  if (JSON.stringify(savedSettings) !== JSON.stringify(prevSaved)) {
-    setPrevSaved(savedSettings);
-    if (savedSettings) setSettings(toSettings(savedSettings));
-  }
-
-  const [activeTab, setActiveTab] = useState<SettingsTabType>(
-    () => (localStorage.getItem('gripTab') as SettingsTabType) || 'options'
-  );
-
-  useEffect(() => {
-    localStorage.setItem('gripTab', activeTab);
-  }, [activeTab]);
+  const [activeTab, setActiveTab] = useStoredTab('gripTab', [
+    'options',
+    'visibility',
+  ]);
 
   if (!currentDashboard) return <>Loading...</>;
 
@@ -55,7 +41,6 @@ export const GripSettings = () => {
       title="Grip"
       description="Friction circle (G-G diagram) of lateral against longitudinal acceleration, with a trail of recent samples and the biggest acceleration recorded in each direction this session."
       settings={settings}
-      onSettingsChange={setSettings}
       widgetId={SETTING_ID}
     >
       {(handleConfigChange) => (
@@ -65,7 +50,7 @@ export const GripSettings = () => {
           onChange={handleConfigChange}
         >
           <div className="space-y-4">
-            <div className="flex border-b border-slate-700/50">
+            <SettingsTabBar>
               <TabButton
                 id="options"
                 activeTab={activeTab}
@@ -80,7 +65,7 @@ export const GripSettings = () => {
               >
                 Visibility
               </TabButton>
-            </div>
+            </SettingsTabBar>
 
             <div>
               {activeTab === 'options' && (
