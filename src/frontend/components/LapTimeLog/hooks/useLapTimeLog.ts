@@ -100,7 +100,7 @@ const useLiveLapTimeLog = (embedded = false) => {
   const lastLapTime = snapshot?.lastLapTime ?? 0;
   const bestLapTime = snapshot?.bestLapTime ?? 0;
   const carIdxBestLapTime = snapshot?.carIdxBestLapTime;
-  const sessionNum = snapshot?.sessionNum ?? 0;
+  const sessionNum = snapshot?.sessionNum ?? null;
   const sessionTime = snapshot?.sessionTime ?? 0;
   const playerTrackSurface = snapshot?.playerTrackSurface ?? 0;
   const incidentCount = snapshot?.incidentCount ?? 0;
@@ -166,6 +166,7 @@ const useLiveLapTimeLog = (embedded = false) => {
       incidentsAtLapStart.current = incidentCount;
       referenceAtStartOfLap.current = 0;
       lastDeltaUpdate.current = 0;
+      prevLapDistPct.current = 0;
       isTransitioning.current = false;
       resetSessionState();
     }
@@ -187,6 +188,10 @@ const useLiveLapTimeLog = (embedded = false) => {
 
   // 3. live tracking during the lap
   useEffect(() => {
+    // A browser source can mount before its first frame. The processor also
+    // clears its snapshot on disconnect. Neither has a live track surface.
+    if (sessionNum === null) return;
+
     // 3a. get valid time for current lap
     const newDisplayTime = isTransitioning.current ? undefined : currentLapTime;
     setDisplayTime(newDisplayTime);
@@ -229,6 +234,7 @@ const useLiveLapTimeLog = (embedded = false) => {
     // is scored, so sampling it at the crossing would miss the stop entirely.
     setIsPitted((prev) => prev || isPitSurface(playerTrackSurface));
   }, [
+    sessionNum,
     currentLapTime,
     liveDelta,
     deltaCheck,
