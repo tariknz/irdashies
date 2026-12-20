@@ -160,6 +160,8 @@ export type RelativeBadgeFormat =
 
 export interface StandingsConfig {
   customClassOrdering: boolean;
+  /** A faint line under every driver row. */
+  gridLines?: boolean;
   iratingChange: { enabled: boolean; estimateInPractice?: boolean };
   positionChange: { enabled: boolean };
   /**
@@ -243,6 +245,8 @@ export interface AverageLapTimeConfig {
 
 export interface RelativeConfig {
   buffer: number;
+  /** A faint line under every driver row. */
+  gridLines?: boolean;
   background: { opacity: number };
   foreground?: { opacity: number };
   countryFlags: { enabled: boolean };

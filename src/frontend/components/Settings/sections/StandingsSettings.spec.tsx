@@ -104,6 +104,24 @@ describe('StandingsSettings', () => {
     expect(screen.queryByText('Max manufacturers to show')).toBeNull();
   });
 
+  it('turns Grid Lines on from Options, off by default', () => {
+    expect(getWidgetDefaultConfig('standings').gridLines).toBe(false);
+    render(<StandingsSettings />);
+    fireEvent.click(screen.getByRole('button', { name: 'Options' }));
+    const gridLines = screen.getByRole('switch', { name: 'Grid Lines' });
+    expect(gridLines).toHaveAttribute('aria-checked', 'false');
+
+    fireEvent.click(gridLines);
+
+    const next = mocks.onDashboardUpdated.mock.calls.at(
+      -1
+    )?.[0] as DashboardLayout;
+    expect(
+      next.widgets.find((widget) => widget.id === 'standings')?.config
+        ?.gridLines
+    ).toBe(true);
+  });
+
   it('is the overlay page by default', () => {
     render(<StandingsSettings />);
 

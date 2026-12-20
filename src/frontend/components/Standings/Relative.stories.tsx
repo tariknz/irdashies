@@ -341,6 +341,25 @@ export const Primary: Story = {
   ],
 };
 
+export const GridLines: Story = {
+  decorators: [
+    TelemetryDecoratorWithConfig(undefined, {
+      relative: {
+        gridLines: true,
+        headerBar: { enabled: true },
+        footerBar: { enabled: true },
+        sessionVisibility: {
+          race: true,
+          loneQualify: true,
+          openQualify: true,
+          practice: true,
+          offlineTesting: true,
+        },
+      },
+    }),
+  ],
+};
+
 export const DynamicTelemetry: Story = {
   decorators: [
     (Story, context) => {

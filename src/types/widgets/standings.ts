@@ -62,6 +62,7 @@ export default defineWidgetManifest({
     driverRow: {
       opacity: 70,
     },
+    gridLines: false,
     countryFlags: {
       enabled: true,
     },
@@ -384,6 +385,11 @@ export default defineWidgetManifest({
         { value: 'none', label: 'None' },
         { value: 'driverName', label: 'Driver Name' },
       ],
+    },
+    gridLines: {
+      type: 'boolean',
+      label: 'Grid Lines',
+      description: 'Draw a faint line under every driver row.',
     },
     'driverName.removeNumbersFromName': {
       type: 'boolean',

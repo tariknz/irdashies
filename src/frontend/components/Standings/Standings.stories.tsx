@@ -233,6 +233,12 @@ export const Primary: Story = {
   decorators: [TelemetryDecorator()],
 };
 
+export const GridLines: Story = {
+  decorators: [
+    TelemetryDecoratorWithConfig(undefined, { standings: { gridLines: true } }),
+  ],
+};
+
 export const DynamicTelemetry: Story = {
   decorators: [
     (Story, context) => {

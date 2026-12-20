@@ -5,6 +5,7 @@ import { DriverInfoRow } from './components/DriverInfoRow/DriverInfoRow';
 import { SessionBar } from './components/SessionBar/SessionBar';
 
 import { TitleBar } from './components/TitleBar/TitleBar';
+import { gridLinesClass } from './gridLines';
 import {
   useCarClassStats,
   useDriverStandings,
@@ -316,7 +317,7 @@ export const Standings = () => {
             />
           )}
         <table
-          className={`w-full table-auto text-sm border-separate ${tableBorderSpacing}`}
+          className={`w-full table-auto text-sm border-separate ${tableBorderSpacing} ${gridLinesClass(settings?.gridLines)}`}
         >
           <tbody>
             {standings.map(([classId, classStandings], index) => {

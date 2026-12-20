@@ -29,6 +29,7 @@ import {
 } from './hooks';
 import { SessionBar } from './components/SessionBar/SessionBar';
 import { TitleBar } from './components/TitleBar/TitleBar';
+import { gridLinesClass } from './gridLines';
 import { useIsSingleMake } from './hooks/useIsSingleMake';
 import { useTrackLimitsMax } from './hooks/useTrackLimitsMax';
 import { calculateLapDeltas } from './hooks';
@@ -389,7 +390,7 @@ export const Relative = () => {
           />
         )}
         <table
-          className={`w-full table-auto text-sm border-separate ${tableBorderSpacing}`}
+          className={`w-full table-auto text-sm border-separate ${tableBorderSpacing} ${gridLinesClass(settings?.gridLines)}`}
         >
           <tbody>{rows}</tbody>
         </table>
@@ -421,7 +422,7 @@ export const Relative = () => {
         />
       )}
       <table
-        className={`w-full table-auto text-sm border-separate ${tableBorderSpacing}`}
+        className={`w-full table-auto text-sm border-separate ${tableBorderSpacing} ${gridLinesClass(settings?.gridLines)}`}
       >
         <tbody>{rows}</tbody>
       </table>
