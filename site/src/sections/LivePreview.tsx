@@ -85,9 +85,6 @@ const widgets = defaultDashboard.widgets.map((widget) => {
       enabled: true,
       config: {
         ...config,
-        // Relative already shows session details in the same layout.
-        headerBar: { ...config.headerBar, enabled: false },
-        footerBar: { ...config.footerBar, enabled: false },
         stylingOptions: {
           ...config.stylingOptions,
           columnHeaders: { enabled: true },
@@ -133,8 +130,8 @@ function getDefaultSize(widgetId: string) {
   const widget = defaultDashboard.widgets.find((w) => w.id === widgetId);
   return {
     width: widget?.layout?.width ?? 300,
-    height:
-      (widget?.layout?.height ?? 200) * (widgetId === 'standings' ? 0.5 : 1),
+    // Fit the drag frame to the seven drivers and session bars in both clips.
+    height: widgetId === 'standings' ? 344 : (widget?.layout?.height ?? 200),
   };
 }
 
