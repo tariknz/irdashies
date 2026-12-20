@@ -391,6 +391,8 @@ export interface InputConfig {
     includeBrake: boolean;
     includeThrottle: boolean;
     includeAbs: boolean;
+    /** Bar width in percent of the original 1:4 shape, 50-300. */
+    width?: number;
   };
   gear: {
     enabled: boolean;
