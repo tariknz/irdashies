@@ -1,6 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CarSystemsSnapshot } from '@irdashies/types';
+import type { CarSystemsConfig, CarSystemsSnapshot } from '@irdashies/types';
 import * as Context from '@irdashies/context';
 import { CarSystems } from './CarSystems';
 
@@ -18,15 +18,17 @@ vi.mock('@irdashies/context', async (importOriginal) => {
 });
 
 const DEFAULT_SETTINGS = {
+  layout: 'classic',
+  labelStyle: 'filled',
   rows: ['dcBrakeBias', 'dcABS'],
   showUnsupportedRows: true,
   showOffRows: true,
   background: { opacity: 80 },
   showOnlyWhenOnTrack: false,
-};
+} satisfies Partial<CarSystemsConfig>;
 
 // Prefixed so Vitest allows the hoisted vi.mock factory to close over it.
-const mockSettings = { ...DEFAULT_SETTINGS };
+const mockSettings: Partial<CarSystemsConfig> = { ...DEFAULT_SETTINGS };
 
 vi.mock('./hooks/useCarSystemsSettings', () => ({
   useCarSystemsSettings: () => mockSettings,
@@ -74,7 +76,7 @@ const inCar = (carPath: string | undefined) => {
   );
 };
 
-describe('CarSystems per-car labels', () => {
+describe('CarSystems', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     Object.assign(mockSettings, DEFAULT_SETTINGS);
@@ -88,6 +90,65 @@ describe('CarSystems per-car labels', () => {
       { compactMode: 'normal' } as any
     );
     vi.mocked(Context.useSessionVisibility).mockReturnValue(true);
+  });
+
+  it('keeps the classic headers as the number of supported systems changes', () => {
+    inCar('bmwm4gt3');
+    mockSettings.showUnsupportedRows = false;
+    const { rerender } = render(<CarSystems />);
+    expect(screen.getByText('BB')).toHaveClass('bg-red-600');
+    expect(screen.getByText('ABS')).toHaveClass('bg-green-600');
+
+    vi.mocked(Context.useCarSystemsSnapshot).mockReturnValue({
+      ...snapshot,
+      adjustments: snapshot.adjustments.slice(0, 1),
+    });
+    rerender(<CarSystems />);
+    expect(screen.getByText('BB')).toHaveClass('bg-red-600');
+    expect(screen.queryByText('ABS')).not.toBeInTheDocument();
+  });
+
+  it('outlines Classic labels without filling them and mutes unavailable systems', () => {
+    inCar('bmwm4gt3');
+    mockSettings.rows = ['dcBrakeBias', 'dcABS', 'dcTractionControl'];
+    mockSettings.labelStyle = 'outline';
+    render(<CarSystems />);
+    expect(screen.getByText('BB')).toHaveClass('inset-ring-red-400');
+    expect(screen.getByText('BB')).not.toHaveClass('bg-red-600');
+    expect(screen.getByText('ABS')).toHaveClass('inset-ring-green-400');
+    expect(screen.getByText('TC')).toHaveClass('inset-ring-slate-500/60');
+    expect(screen.getByText('--')).toBeInTheDocument();
+  });
+
+  it('keeps focus mode with more than five systems and with bias hidden', () => {
+    inCar('bmwm4gt3');
+    mockSettings.layout = 'brakeBias';
+    mockSettings.rows = [
+      'dcABS',
+      'dcBrakeBias',
+      'dcTractionControl',
+      'dcTractionControl2',
+      'dcThrottleShape',
+      'dcEnginePower',
+    ];
+    const { rerender } = render(<CarSystems />);
+    expect(screen.getByText('Brake Bias')).toBeInTheDocument();
+    expect(screen.getByText('54.5%')).toBeInTheDocument();
+    expect(screen.getByText('PWR')).toBeInTheDocument();
+
+    vi.mocked(Context.useCarSystemsSnapshot).mockReturnValue({
+      ...snapshot,
+      adjustments: snapshot.adjustments.slice(1),
+    });
+    rerender(<CarSystems />);
+    expect(screen.getByText('Brake Bias')).toBeInTheDocument();
+    expect(screen.getAllByText('--')).toHaveLength(5);
+
+    mockSettings.showUnsupportedRows = false;
+    rerender(<CarSystems />);
+    expect(screen.queryByText('Brake Bias')).not.toBeInTheDocument();
+    expect(screen.getByText('ABS')).not.toHaveClass('bg-green-600');
+    expect(screen.getByText('3')).toBeInTheDocument();
   });
 
   it('uses the catalogue name on a car that does not rename the channel', () => {

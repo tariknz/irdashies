@@ -1038,6 +1038,8 @@ export interface SectorDeltaConfig {
  * shows a blank in place rather than shifting everything up.
  */
 export interface CarSystemsConfig {
+  layout: 'classic' | 'brakeBias';
+  labelStyle: 'filled' | 'outline';
   rows: string[];
   /** Blank rows for adjustments the current car does not have. */
   showUnsupportedRows: boolean;

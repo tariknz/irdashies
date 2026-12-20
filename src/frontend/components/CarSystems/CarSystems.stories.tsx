@@ -1,15 +1,18 @@
 import { Meta, StoryObj } from '@storybook/react-vite';
+import { expect } from 'storybook/test';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   ChannelSnapshotDecorator,
   TelemetryDecoratorWithConfig,
 } from '@irdashies/storybook';
-import type {
-  CarSystemAdjustment,
-  CarSystemsSnapshot,
-  ChannelBridge,
-  ChannelName,
-  ChannelPayloads,
+import {
+  CAR_SYSTEM_ADJUSTMENTS,
+  type CarSystemAdjustment,
+  type CarSystemsConfig,
+  type CarSystemsSnapshot,
+  type ChannelBridge,
+  type ChannelName,
+  type ChannelPayloads,
 } from '@irdashies/types';
 import { CarSystems } from './CarSystems';
 
@@ -86,6 +89,77 @@ const gt3 = snapshot([
 ]);
 
 export const Gt3: Story = story(gt3);
+
+export const Outline: Story = story(gt3, { labelStyle: 'outline' });
+
+export const BrakeBiasFocus: Story = story(gt3, { layout: 'brakeBias' });
+
+const largeTextStory = (layout: CarSystemsConfig['layout']): Story => ({
+  ...story(
+    snapshot([
+      ...gt3.adjustments,
+      adjustment('dcEnginePower', 'Engine Power', 4),
+    ]),
+    { layout, rows: [...ROWS, 'dcEnginePower'] }
+  ),
+  render: () => (
+    <div
+      data-testid="car-systems-frame"
+      className="overlay-window overlay-theme-9xl h-[70px] w-[380px] overflow-hidden"
+    >
+      <CarSystems />
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    await canvas.findByText('PWR');
+    await document.fonts.ready;
+    const frame = canvas.getByTestId('car-systems-frame');
+    await expect(frame.scrollHeight).toBeLessThanOrEqual(frame.clientHeight);
+  },
+});
+
+export const BrakeBiasFocusLargeText = largeTextStory('brakeBias');
+export const ClassicLargeText = largeTextStory('classic');
+
+// Combine the longest signed and fractional readings to stress both tracks.
+const longReadings = snapshot([
+  brakeBias(54.6),
+  adjustment('dcBrakeBiasFine', 'Brake Bias Fine', -1, { precision: 1 }),
+  adjustment('dcWeightJackerRight', 'Weight Jacker', -20),
+  adjustment('dcMGUKRegenGain', 'Regen Level', 0.9, { precision: 1 }),
+  adjustment('dcTractionControl', 'TC', 12),
+]);
+
+export const NarrowBrakeBiasFocus: Story = {
+  ...story(longReadings, {
+    layout: 'brakeBias',
+    rows: longReadings.adjustments.map(({ key }) => key),
+  }),
+  render: () => (
+    <div className="overlay-window overlay-theme-9xl h-[70px] w-[200px] overflow-hidden">
+      <CarSystems />
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    await canvas.findByText('-1.0');
+    await document.fonts.ready;
+    for (const value of ['-1.0', '-20', '0.9', '12']) {
+      const reading = canvas.getByText(value);
+      const bounds = reading.getBoundingClientRect();
+      const cell = reading.parentElement?.getBoundingClientRect();
+      if (!cell) throw new Error(`Missing assist cell for ${value}`);
+      await expect(bounds.left).toBeGreaterThanOrEqual(cell.left);
+      // Leave space for the change arrow even when the value is steady.
+      await expect(bounds.right + 10).toBeLessThanOrEqual(cell.right);
+    }
+  },
+};
+
+export const ThreeSystems: Story = story(gt3, { rows: ROWS.slice(0, 3) });
+
+export const AllSystemsSelected: Story = story(gt3, {
+  rows: CAR_SYSTEM_ADJUSTMENTS.map(({ key }) => key),
+});
 
 const createAdjustmentDemo = () => {
   let latest = gt3;

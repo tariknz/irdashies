@@ -1,23 +1,10 @@
 import {
-  DEFAULT_CAR_SYSTEM_ROWS,
+  getWidgetDefaultConfig,
   type CarSystemsConfig,
 } from '@irdashies/types';
 import { useWidgetOfType } from '@irdashies/domain/widgetInstance';
 
-const FALLBACK: CarSystemsConfig = {
-  rows: [...DEFAULT_CAR_SYSTEM_ROWS],
-  showUnsupportedRows: true,
-  showOffRows: true,
-  background: { opacity: 80 },
-  sessionVisibility: {
-    race: true,
-    loneQualify: true,
-    openQualify: true,
-    practice: true,
-    offlineTesting: true,
-  },
-  showOnlyWhenOnTrack: false,
-};
+const FALLBACK = getWidgetDefaultConfig('carsystems');
 
 export const useCarSystemsSettings = (): CarSystemsConfig => {
   const widgetInstance = useWidgetOfType('carsystems');

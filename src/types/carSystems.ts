@@ -47,6 +47,8 @@ export interface CarSystemDefinition {
    * is why brake bias takes it.
    */
   chip: string;
+  /** A brighter shade of the same colour for thin borders on dark overlays. */
+  outline: string;
 }
 
 export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
@@ -57,6 +59,7 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
     precision: 1,
     unit: '%',
     chip: 'bg-red-600',
+    outline: 'inset-ring-red-400',
   },
   // The W13's fine bias trim, beside the coarse dcBrakeBias: -1..1 in 21 steps,
   // so 0.1 a click and one decimal.
@@ -69,6 +72,7 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
     // jacker. A car sat on a neutral trim would otherwise read as switched off.
     signed: true,
     chip: 'bg-red-700',
+    outline: 'inset-ring-red-500',
   },
   // The brake bias target, on the cars whose migration works towards one. Both
   // GTP photographs name it that; it runs -5..5 in 11 steps beside the
@@ -83,6 +87,7 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
     // session, which is exactly the case observation cannot rescue.
     signed: true,
     chip: 'bg-red-800',
+    outline: 'inset-ring-red-600',
   },
   // A rear brake valve, not a brake bias, despite the name - and never a
   // substitute for dcBrakeBias. The Renault Clio runs it 10..40 while
@@ -102,6 +107,7 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
     short: 'RBV',
     precision: 0,
     chip: 'bg-rose-700',
+    outline: 'inset-ring-rose-500',
   },
   {
     key: 'dcABS',
@@ -109,6 +115,7 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
     short: 'ABS',
     precision: 0,
     chip: 'bg-green-600',
+    outline: 'inset-ring-green-400',
   },
   {
     key: 'dcTractionControl',
@@ -116,6 +123,7 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
     short: 'TC',
     precision: 0,
     chip: 'bg-blue-700',
+    outline: 'inset-ring-blue-500',
   },
   {
     key: 'dcTractionControl2',
@@ -123,6 +131,7 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
     short: 'TC2',
     precision: 0,
     chip: 'bg-sky-600',
+    outline: 'inset-ring-sky-400',
   },
   {
     key: 'LmuTCCut',
@@ -130,6 +139,7 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
     short: 'TCC',
     precision: 0,
     chip: 'bg-sky-700',
+    outline: 'inset-ring-sky-500',
   },
   {
     key: 'LmuTCSlip',
@@ -137,6 +147,7 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
     short: 'TCS',
     precision: 0,
     chip: 'bg-sky-800',
+    outline: 'inset-ring-sky-600',
   },
   {
     key: 'dcThrottleShape',
@@ -144,6 +155,7 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
     short: 'THR',
     precision: 0,
     chip: 'bg-purple-600',
+    outline: 'inset-ring-purple-400',
   },
   {
     key: 'dcEnginePower',
@@ -151,6 +163,7 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
     short: 'PWR',
     precision: 0,
     chip: 'bg-violet-700',
+    outline: 'inset-ring-violet-500',
   },
   // The W13's engine braking dial, 1..12.
   {
@@ -159,6 +172,7 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
     short: 'EB',
     precision: 0,
     chip: 'bg-violet-800',
+    outline: 'inset-ring-violet-600',
   },
   // The P217's power steering assist, 1..5. The only car seen publishing it,
   // and its own adjustment screen calls it an assist, so the catalogue takes
@@ -169,6 +183,7 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
     short: 'PS',
     precision: 0,
     chip: 'bg-zinc-700',
+    outline: 'inset-ring-zinc-500',
   },
   {
     key: 'dcFuelMixture',
@@ -176,6 +191,7 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
     short: 'FUEL',
     precision: 0,
     chip: 'bg-amber-600',
+    outline: 'inset-ring-amber-400',
   },
   {
     key: 'dcAntiRollFront',
@@ -183,6 +199,7 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
     short: 'ARBF',
     precision: 0,
     chip: 'bg-teal-600',
+    outline: 'inset-ring-teal-400',
   },
   {
     key: 'dcAntiRollRear',
@@ -190,6 +207,7 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
     short: 'ARBR',
     precision: 0,
     chip: 'bg-teal-700',
+    outline: 'inset-ring-teal-500',
   },
   {
     key: 'dcDiffEntry',
@@ -197,6 +215,7 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
     short: 'DIFE',
     precision: 0,
     chip: 'bg-indigo-600',
+    outline: 'inset-ring-indigo-400',
   },
   {
     key: 'dcDiffMiddle',
@@ -204,6 +223,7 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
     short: 'DIFM',
     precision: 0,
     chip: 'bg-indigo-700',
+    outline: 'inset-ring-indigo-500',
   },
   // The high-speed differential, not an exit setting. The W13 lists its three
   // as Entry / MID / HISPD, and dcDiffExit is the one that tracks HISPD.
@@ -213,6 +233,7 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
     short: 'DIFH',
     precision: 0,
     chip: 'bg-indigo-800',
+    outline: 'inset-ring-indigo-600',
   },
   // Hybrid deployment, on the cars that have it. Only the two dials appear
   // here: the driver sets a deploy level and a regen level and reads them back,
@@ -231,6 +252,7 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
     short: 'DEP',
     precision: 1,
     chip: 'bg-orange-600',
+    outline: 'inset-ring-orange-400',
   },
   {
     key: 'dcMGUKRegenGain',
@@ -238,6 +260,7 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
     short: 'REGEN',
     precision: 1,
     chip: 'bg-emerald-600',
+    outline: 'inset-ring-emerald-400',
   },
   // A mode, not a level: the W13 runs it 0..3 and its screen names the setting
   // in words ("Build"), which telemetry does not carry. The number is shown as
@@ -253,6 +276,7 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
     short: 'MODE',
     precision: 0,
     chip: 'bg-orange-700',
+    outline: 'inset-ring-orange-500',
   },
   // There is no left weight jacker. The device raises and lowers the right rear
   // ride height, so iRacing publishes dcWeightJackerRight alone — confirmed by
@@ -274,6 +298,7 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
     // for every frame.
     signed: true,
     chip: 'bg-stone-700',
+    outline: 'inset-ring-stone-500',
   },
 ];
 
