@@ -16,7 +16,7 @@ import { SteerDial } from './SteerDial';
 import type { SteerDialProps } from './SteerDial';
 
 export type WheelStyle =
-  'formula' | 'lmp' | 'nascar' | 'ushape' | 'default' | 'ring';
+  'formula' | 'lmp' | 'nascar' | 'ushape' | 'default' | 'ring' | 'custom';
 
 const wheelComponentMap = {
   default: {
@@ -45,6 +45,8 @@ export interface InputSteerProps {
   angleRad?: number;
   wheelStyle?: WheelStyle;
   wheelColor?: 'dark' | 'light';
+  /** Data URL of the user's own wheel image, used by the `custom` style. */
+  customImage?: string;
   /** Used by the `ring` style to render gear + speed inside the dial. */
   gear?: number;
   speedMs?: number;
@@ -57,6 +59,7 @@ export function InputSteer({
   angleRad = 0,
   wheelStyle = 'default',
   wheelColor = 'light',
+  customImage,
   gear,
   speedMs,
   unit,
@@ -108,7 +111,16 @@ export function InputSteer({
           willChange: 'transform',
         }}
       >
-        <WheelComponent />
+        {wheelStyle === 'custom' && customImage ? (
+          <img
+            src={customImage}
+            alt=""
+            draggable={false}
+            className="w-full h-full object-contain select-none"
+          />
+        ) : (
+          <WheelComponent />
+        )}
       </div>
       <RotationIndicator currentAngleRad={angleRad} />
     </div>

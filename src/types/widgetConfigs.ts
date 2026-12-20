@@ -367,8 +367,14 @@ export interface FlatTrackMapConfig {
 }
 
 export interface SteerConfig {
-  style: 'formula' | 'lmp' | 'nascar' | 'ushape' | 'default' | 'ring';
+  style:
+    'formula' | 'lmp' | 'nascar' | 'ushape' | 'default' | 'ring' | 'custom';
   color: 'dark' | 'light';
+  /**
+   * PNG data URL of the user's own wheel, used by the `custom` style. Checked
+   * and shrunk to at most 512px by `prepareWheelImage` before it is saved.
+   */
+  customImage?: string;
 }
 
 export interface InputConfig {

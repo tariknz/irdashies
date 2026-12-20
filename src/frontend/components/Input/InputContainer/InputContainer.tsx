@@ -122,6 +122,7 @@ export const InputContainer = memo(
                 angleRad={steer}
                 wheelStyle={settings.steer.config?.style}
                 wheelColor={settings.steer.config?.color}
+                customImage={settings.steer.config?.customImage}
                 gear={gear}
                 speedMs={speed}
                 unit={unit}

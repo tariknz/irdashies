@@ -133,6 +133,7 @@ export default defineWidgetManifest({
         { value: 'nascar', label: 'NASCAR' },
         { value: 'ushape', label: 'U-Shape' },
         { value: 'ring', label: 'Ring (gear inside)' },
+        { value: 'custom', label: 'Custom (upload PNG)' },
       ],
       control: 'select',
     },

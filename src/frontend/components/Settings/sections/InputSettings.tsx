@@ -17,6 +17,7 @@ import { SettingActionButton } from '../components/SettingActionButton';
 import { SettingSelectRow } from '../components/SettingSelectRow';
 import { SettingButtonGroupRow } from '../components/SettingButtonGroupRow';
 import { LayoutVisualizer } from './LayoutVisualizer';
+import { WheelImageUpload } from '../components/WheelImageUpload';
 import {
   INPUT_ELEMENTS,
   buildDefaultInputTree,
@@ -322,7 +323,23 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                     <SettingsSection title="Steer">
                       <SettingProp path="steer.config.style" />
 
-                      <SettingProp path="steer.config.color" />
+                      {config.steer.config.style !== 'custom' && (
+                        <SettingProp path="steer.config.color" />
+                      )}
+
+                      {config.steer.config.style === 'custom' && (
+                        <WheelImageUpload
+                          image={config.steer.config.customImage}
+                          onChange={(customImage) =>
+                            handleConfigChange({
+                              steer: {
+                                ...config.steer,
+                                config: { ...config.steer.config, customImage },
+                              },
+                            })
+                          }
+                        />
+                      )}
                     </SettingsSection>
 
                     <SettingsSection title="Gear">
