@@ -16,6 +16,10 @@ it('plays the two Road Atlanta cuts on their original 60 Hz session clocks', asy
     source.onSessionData((session) => {
       expect(session.WeekendInfo.TrackID).toBe(127);
       expect(session.DriverInfo.DriverCarIdx).toBe(21);
+      expect(
+        session.QualifyResultsInfo?.Results?.find(({ CarIdx }) => CarIdx === 21)
+          ?.ClassPosition
+      ).toBe(9);
     });
     source.onTelemetry((frame) => {
       samples.push(frame.SessionTime.value[0]);

@@ -80,10 +80,30 @@ const widgets = defaultDashboard.widgets.map((widget) => {
       enabled: true,
       config: { ...getWidgetDefaultConfig('radar'), autoHide: false },
     };
-  return {
-    ...widget,
-    enabled: widget.id === 'standings' || Object.hasOwn(raceSizes, widget.id),
-  };
+  if (widget.id === 'standings') {
+    const config = getWidgetDefaultConfig('standings');
+    return {
+      ...widget,
+      enabled: true,
+      config: {
+        ...config,
+        stylingOptions: {
+          ...config.stylingOptions,
+          columnHeaders: { enabled: true },
+        },
+        iratingChange: { ...config.iratingChange, enabled: false },
+        positionChange: { enabled: true },
+        driverStandings: {
+          ...config.driverStandings,
+          buffer: 2,
+          numNonClassDrivers: 1,
+          minPlayerClassDrivers: 5,
+          numTopDrivers: 1,
+        },
+      },
+    };
+  }
+  return { ...widget, enabled: Object.hasOwn(raceSizes, widget.id) };
 });
 
 const raceDashboard = { ...defaultDashboard, widgets };

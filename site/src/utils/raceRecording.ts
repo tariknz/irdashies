@@ -46,6 +46,23 @@ function unpackClip({ session, fields }: PackedClip, seconds: number): Clip {
   }
   if (!session.DriverInfo || decoded.SessionTime?.length !== count)
     throw new Error('Invalid recording');
+  // The recording contains the qualifying session's results but omits the
+  // separate qualifying results block that the standings widget reads.
+  const qualifyingResults = session.SessionInfo.Sessions.find(
+    ({ SessionType }) => SessionType === 'Lone Qualify'
+  )?.ResultsPositions;
+  if (
+    !session.QualifyResultsInfo?.Results?.length &&
+    qualifyingResults?.length
+  ) {
+    return {
+      session: {
+        ...session,
+        QualifyResultsInfo: { Results: qualifyingResults },
+      },
+      fields: decoded,
+    };
+  }
   return { session, fields: decoded };
 }
 
