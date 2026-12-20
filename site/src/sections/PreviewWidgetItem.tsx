@@ -138,6 +138,7 @@ export const PreviewWidgetItem = memo(function PreviewWidgetItem({
     onLayoutChange: onPositionChange,
   });
 
+  const edgesOnly = widgetId === 'blindspotmonitor' && !isSelected;
   const containerStyle: CSSProperties = {
     position: 'absolute',
     left: localLayout.x,
@@ -148,7 +149,7 @@ export const PreviewWidgetItem = memo(function PreviewWidgetItem({
 
   return (
     <div
-      className="pointer-events-auto"
+      className={edgesOnly ? 'pointer-events-none' : 'pointer-events-auto'}
       style={containerStyle}
       data-widget-id={widgetId}
       data-race-widget={widgetId}
@@ -204,6 +205,13 @@ export const PreviewWidgetItem = memo(function PreviewWidgetItem({
             <PreviewWidgetContent widgetId={widgetId} component={Component} />
           </WidgetErrorBoundary>
         </WidgetFrame>
+        {/* Keep the space between the two blind spot indicators click-through. */}
+        {edgesOnly && (
+          <>
+            <div className="pointer-events-auto absolute inset-y-0 left-0 w-6" />
+            <div className="pointer-events-auto absolute inset-y-0 right-0 w-6" />
+          </>
+        )}
       </div>
 
       <ResizeHandles getResizeHandleProps={getResizeHandleProps} />

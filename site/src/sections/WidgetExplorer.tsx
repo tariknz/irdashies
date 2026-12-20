@@ -14,8 +14,6 @@ import {
   type ActiveSimulator,
   defaultDashboard,
   SIMULATOR_IDS,
-  WIDGET_CATEGORIES,
-  WIDGET_MANIFESTS,
 } from '@irdashies/types';
 import { TabButton } from '@irdashies/frontend/components/Settings/components/TabButton';
 import { SettingsLoader } from '@irdashies/frontend/components/Settings/SettingsLoader';
@@ -23,19 +21,7 @@ import { createPreviewDashboardBridge } from '@irdashies/domain/widgetPreview/da
 import { DashboardReady } from '../components/DashboardReady';
 import { WidgetErrorBoundary } from '../components/WidgetErrorBoundary';
 import { createSitePreviewBridge } from '../utils/previewChannelRuntime';
-import { EXCLUDED_WIDGETS } from '../utils/previewWidgets';
-
-function widgetGroups(simulator: ActiveSimulator) {
-  return WIDGET_CATEGORIES.map((category) => ({
-    category,
-    widgets: WIDGET_MANIFESTS.filter(
-      (widget) =>
-        widget.category === category &&
-        widget.simulators.includes(simulator) &&
-        !EXCLUDED_WIDGETS.has(widget.id)
-    ).sort((a, b) => a.name.localeCompare(b.name)),
-  })).filter((group) => group.widgets.length);
-}
+import { filterWidgetGroups, widgetGroups } from '../utils/previewWidgets';
 
 function createExplorer(simulator: ActiveSimulator) {
   const { bridge } = createPreviewDashboardBridge(defaultDashboard, {
@@ -65,17 +51,7 @@ function WidgetBrowser({
   ) {
     return <Navigate to="/settings/relative" replace />;
   }
-  const query = search.trim().toLowerCase();
-  const filtered = groups
-    .map(({ category, widgets }) => ({
-      category,
-      widgets: widgets.filter(({ name, menuLabel }) =>
-        [name, menuLabel, category].some((label) =>
-          label?.toLowerCase().includes(query)
-        )
-      ),
-    }))
-    .filter((group) => group.widgets.length);
+  const filtered = filterWidgetGroups(groups, search);
   return (
     <>
       <nav

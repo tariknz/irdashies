@@ -10,7 +10,7 @@ import {
   useTrackStateSelector,
   ReferenceStoreProvider,
 } from '@irdashies/context';
-import { Play } from '@phosphor-icons/react';
+import { Pause, Play } from '@phosphor-icons/react';
 import { SectorTimingUpdater } from '@irdashies/frontend/context/SectorTimingStore/SectorTimingUpdater';
 import { LapTraceUpdater } from '@irdashies/frontend/components/OverlayContainer/LapTraceUpdater';
 import { WidgetErrorBoundary } from '../components/WidgetErrorBoundary';
@@ -95,12 +95,14 @@ function useRacePlayback(
 }
 
 export function RacePreview({
+  toolbar,
   children,
   expanded,
   stacked,
   canvasRef,
   clearSelection,
 }: {
+  toolbar: ReactNode;
   children: ReactNode;
   expanded: boolean;
   stacked: boolean;
@@ -168,75 +170,90 @@ export function RacePreview({
     if (visible && wanted && !error) play();
     else video.pause();
   }, [video, recording, visible, wanted, error, play]);
+  const action = playing ? 'Pause race' : 'Play race';
   return (
-    <div
-      className={expanded ? 'min-h-0 flex-1 [container-type:size]' : undefined}
-    >
-      <div
-        ref={canvasRef}
-        className="relative mx-auto w-full min-h-0 overflow-hidden bg-black"
-        onClick={clearSelection}
-        style={{
-          aspectRatio: showInstruments ? '640 / 648' : '16 / 9',
-          maxWidth: expanded
-            ? showInstruments
-              ? 'calc(100cqh*640/648)'
-              : 'calc(100cqh*16/9)'
-            : undefined,
-        }}
-      >
-        <video
-          ref={setVideo}
-          src="/road-atlanta.mp4"
-          className="absolute inset-x-0 top-0 aspect-video w-full"
-          muted
-          loop
-          playsInline
-          preload="metadata"
-          aria-label="Ferrari 296 GT3 cockpit at Road Atlanta"
-          onError={() => setError(true)}
-          onPlay={() => setPlaying(true)}
-          onPlaying={() => setStarted(true)}
-          onPause={() => setPlaying(false)}
-        />
-        {recording && !error && playing && (
-          <button
-            className="absolute inset-x-0 top-0 aspect-video w-full focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white"
-            aria-label="Pause race"
-            onClick={() => setWanted(false)}
-          />
-        )}
-        {playback && !error && (
-          <LivePreviewProvider
-            key={playback.generation}
-            recording={playback.source}
-          >
-            <RaceOverlay>{children}</RaceOverlay>
-          </LivePreviewProvider>
-        )}
-        {!started && <RacePoster />}
-        {(error || !recording) && (
-          <div
-            className="absolute inset-0 grid place-content-center bg-slate-950/70 px-4 text-center text-sm"
-            role="status"
-          >
-            {error
-              ? 'Race unavailable. You can still try the widgets below.'
-              : 'Loading race…'}
-          </div>
-        )}
-        {recording && !error && !playing && (
-          <button
-            className="group absolute inset-x-0 top-0 grid aspect-video w-full place-items-center focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white"
-            aria-label={started ? 'Play race' : 'Start recorded race'}
-            onClick={startFromTap}
-          >
-            <span className="grid size-14 place-items-center rounded-full bg-red-600 text-white shadow-xl shadow-black/50 ring-2 ring-white/90 group-hover:bg-red-500 sm:size-20">
-              <Play weight="fill" className="ml-1 size-7 sm:size-10" />
-            </span>
-          </button>
-        )}
+    <>
+      <div className="relative z-30 flex shrink-0 flex-wrap items-center gap-1.5 px-2 py-1 bg-slate-900 rounded-t-sm border-b border-slate-700/50">
+        <button
+          type="button"
+          aria-label={action}
+          title={action}
+          disabled={!recording || error}
+          className="cursor-pointer rounded-sm p-1.5 text-slate-300 hover:bg-slate-800 hover:text-white disabled:opacity-50"
+          onClick={playing ? () => setWanted(false) : startFromTap}
+        >
+          {playing ? (
+            <Pause size={18} weight="fill" />
+          ) : (
+            <Play size={18} weight="fill" />
+          )}
+        </button>
+        {toolbar}
       </div>
-    </div>
+      <div
+        className={
+          expanded ? 'min-h-0 flex-1 [container-type:size]' : undefined
+        }
+      >
+        <div
+          ref={canvasRef}
+          className="relative mx-auto w-full min-h-0 overflow-hidden bg-black"
+          onClick={clearSelection}
+          style={{
+            aspectRatio: showInstruments ? '640 / 648' : '16 / 9',
+            maxWidth: expanded
+              ? showInstruments
+                ? 'calc(100cqh*640/648)'
+                : 'calc(100cqh*16/9)'
+              : undefined,
+          }}
+        >
+          <video
+            ref={setVideo}
+            src="/road-atlanta.mp4"
+            className="absolute inset-x-0 top-0 aspect-video w-full"
+            muted
+            loop
+            playsInline
+            preload="metadata"
+            aria-label="Ferrari 296 GT3 cockpit at Road Atlanta"
+            onError={() => setError(true)}
+            onPlay={() => setPlaying(true)}
+            onPlaying={() => setStarted(true)}
+            onPause={() => setPlaying(false)}
+          />
+          {playback && !error && (
+            <LivePreviewProvider
+              key={playback.generation}
+              recording={playback.source}
+            >
+              <RaceOverlay>{children}</RaceOverlay>
+            </LivePreviewProvider>
+          )}
+          {!started && <RacePoster />}
+          {(error || !recording) && (
+            <div
+              className="absolute inset-0 grid place-content-center bg-slate-950/70 px-4 text-center text-sm"
+              role="status"
+            >
+              {error
+                ? 'Race unavailable. You can still try the widgets below.'
+                : 'Loading race…'}
+            </div>
+          )}
+          {recording && !error && !started && !playing && !wanted && (
+            <button
+              className="group absolute inset-x-0 top-0 grid aspect-video w-full place-items-center focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white"
+              aria-label="Start recorded race"
+              onClick={startFromTap}
+            >
+              <span className="grid size-14 place-items-center rounded-full bg-red-600 text-white shadow-xl shadow-black/50 ring-2 ring-white/90 group-hover:bg-red-500 sm:size-20">
+                <Play weight="fill" className="ml-1 size-7 sm:size-10" />
+              </span>
+            </button>
+          )}
+        </div>
+      </div>
+    </>
   );
 }

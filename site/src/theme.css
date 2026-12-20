@@ -58,6 +58,15 @@
   );
 }
 
+/* Tighten Standings vertically without changing Relative or the column spacing. */
+[data-race-widget='standings'] table {
+  border-spacing: 0;
+}
+
+[data-race-widget='standings'] :is(div:has(> table), td, td span) {
+  padding-block: 0;
+}
+
 /* Hide scrollbar for widget toggle strip */
 .scrollbar-hide {
   -ms-overflow-style: none;
