@@ -52,7 +52,7 @@ export const GantryContent = () => {
       <ThemeManager>
         <div className="w-full h-full bg-slate-900 text-white">
           <GantrySessionHoldProvider running={running}>
-            <WidgetScale scale={gantry?.scale}>
+            <WidgetScale scale={gantry?.scale} corners={gantry?.corners}>
               <Gantry dock={dockHost} standings={renderStandings} />
             </WidgetScale>
           </GantrySessionHoldProvider>

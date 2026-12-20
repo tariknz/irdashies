@@ -162,7 +162,7 @@ function renderPreview(config: WidgetPreviewConfig, session?: Session) {
                 simulator={config.simulator ?? null}
               />
             )}
-            <WidgetScale scale={widget.scale}>
+            <WidgetScale scale={widget.scale} corners={widget.corners}>
               <ErrorBoundary
                 label={`preview:${type}`}
                 fallback={

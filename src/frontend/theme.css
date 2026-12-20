@@ -47,33 +47,38 @@ layer(base);
 }
 
 /* A widget's own corners override the general radius on its outer background:
-   the rounded surfaces that sit inside no other rounded surface. Badges and
-   cells nested in that background keep the general radius. */
-[data-widget-corners]
+   the rounded block surfaces with no rounded ancestor inside the widget.
+   @scope keeps both checks within the widget's own boundary, so a rounded
+   host around it (a Gantry panel) does not count, and a widget nested inside
+   with its own corners is left to its own rule. Inline badges (spans) are
+   never treated as a background, so a widget without a rounded background
+   keeps its look. */
+@scope ([data-widget-corners]) to ([data-widget-corners]) {
   :is(
-    .rounded,
-    .rounded-xs,
-    .rounded-sm,
-    .rounded-md,
-    .rounded-lg,
-    .rounded-xl,
-    .rounded-2xl
-  ):not(
-    :is(
-        .rounded,
-        .rounded-xs,
-        .rounded-sm,
-        .rounded-md,
-        .rounded-lg,
-        .rounded-xl,
-        .rounded-2xl
-      )
-      *
-  ) {
-  border-radius: var(--corner-tl) var(--corner-tr) var(--corner-br)
-    var(--corner-bl);
+      .rounded,
+      .rounded-xs,
+      .rounded-sm,
+      .rounded-md,
+      .rounded-lg,
+      .rounded-xl,
+      .rounded-2xl
+    ):not(span):not(
+      :scope
+        :is(
+          .rounded,
+          .rounded-xs,
+          .rounded-sm,
+          .rounded-md,
+          .rounded-lg,
+          .rounded-xl,
+          .rounded-2xl
+        )
+        *
+    ) {
+    border-radius: var(--corner-tl) var(--corner-tr) var(--corner-br)
+      var(--corner-bl);
+  }
 }
-
 @theme {
   --color-settings-page: #1b222b;
   --color-settings-control: #242c36;
