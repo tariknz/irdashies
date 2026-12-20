@@ -1069,6 +1069,11 @@ export interface GripConfig {
    * clipping for cars/tracks with more grip than the default expects.
    */
   maxG: number;
+  /**
+   * Time constant, in ms, of the moving average applied to each acceleration
+   * sample before it feeds the trail and the envelope. 0 disables smoothing.
+   */
+  smoothing: number;
   /** Number of recent samples drawn as the trajectory trail. */
   trailSamples: number;
   /** Draw the outer line of the biggest acceleration recorded per direction. */

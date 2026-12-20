@@ -87,6 +87,7 @@ export const GripSettings = () => {
                 <SettingsSection title="Display">
                   <SettingProp path="background.opacity" />
                   <SettingProp path="maxG" />
+                  <SettingProp path="smoothing" />
                   <SettingProp path="showEnvelope" />
                   <SettingProp path="showTrail" />
                   {settings.config.showTrail && (

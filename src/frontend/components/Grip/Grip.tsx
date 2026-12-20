@@ -10,6 +10,7 @@ import { GripPlot } from './GripPlot/GripPlot';
 export const Grip = ({
   background,
   maxG,
+  smoothing,
   trailSamples,
   showEnvelope,
   showTrail,
@@ -37,6 +38,7 @@ export const Grip = ({
         longG={longG}
         sampleVersion={snapshot?.version ?? 0}
         maxG={maxG}
+        smoothingMs={smoothing}
         trailSamples={trailSamples}
         showEnvelope={showEnvelope}
         showTrail={showTrail}

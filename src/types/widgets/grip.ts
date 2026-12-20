@@ -14,6 +14,7 @@ export default defineWidgetManifest({
   config: {
     background: { opacity: 80 },
     maxG: 2,
+    smoothing: 60,
     trailSamples: 300,
     showEnvelope: true,
     showTrail: true,
@@ -46,6 +47,16 @@ export default defineWidgetManifest({
       max: 4,
       step: 0.1,
       units: ' g',
+    },
+    smoothing: {
+      type: 'number',
+      label: 'Smoothing',
+      description:
+        'Averages out sensor noise and bumps before they are drawn or recorded. Higher values give a smoother trail and envelope, but the dot lags slightly and short peaks are flattened. 0 shows raw values.',
+      min: 0,
+      max: 250,
+      step: 10,
+      units: ' ms',
     },
     trailSamples: {
       type: 'number',

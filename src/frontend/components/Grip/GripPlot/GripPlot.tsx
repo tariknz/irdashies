@@ -4,6 +4,7 @@ import {
   useGripEnvelopeVersion,
 } from '@irdashies/context';
 import { projectGPoint } from '@irdashies/domain/grip/gripMath';
+import { smoothTowards } from '@irdashies/domain/grip/smoothing';
 import {
   createTrailBuffer,
   pushTrailSample,
@@ -25,6 +26,8 @@ interface GripPlotProps {
   /** Bumps on every new telemetry sample so a stationary car still advances the trail. */
   sampleVersion: number;
   maxG: number;
+  /** Moving-average time constant in ms; 0 draws raw samples. */
+  smoothingMs: number;
   trailSamples: number;
   showEnvelope: boolean;
   showTrail: boolean;
@@ -46,11 +49,13 @@ export const GripPlot = ({
   longG,
   sampleVersion,
   maxG,
+  smoothingMs,
   trailSamples,
   showEnvelope,
   showTrail,
   showCurrent,
 }: GripPlotProps) => {
+  const smoothedRef = useRef({ latG: 0, longG: 0, at: 0 });
   const envelopePathRef = useRef<SVGPathElement>(null);
   const trailBandRefs = useRef<(SVGPathElement | null)[]>([]);
   const currentDotRef = useRef<SVGCircleElement>(null);
@@ -62,13 +67,28 @@ export const GripPlot = ({
     [trailSamples]
   );
 
-  // One new sample: grow the envelope and push onto the trail ring.
+  // One new sample: smooth it, grow the envelope and push onto the trail ring.
+  // The envelope keeps a maximum per direction, so it records the smoothed
+  // value; otherwise one noisy sample would stick for the whole session.
   // sampleVersion is a dependency so identical consecutive samples still
   // advance the trail.
   useEffect(() => {
-    useGripEnvelopeStore.getState().record(latG, longG);
-    pushTrailSample(trail, latG, longG);
-  }, [sampleVersion, latG, longG, trail]);
+    const smoothed = smoothedRef.current;
+    const now = performance.now();
+    if (trail.count === 0) {
+      // Fresh trail: start from the sample rather than ramping up from zero.
+      smoothed.latG = latG;
+      smoothed.longG = longG;
+    } else {
+      const dtMs = now - smoothed.at;
+      smoothed.latG = smoothTowards(smoothed.latG, latG, dtMs, smoothingMs);
+      smoothed.longG = smoothTowards(smoothed.longG, longG, dtMs, smoothingMs);
+    }
+    smoothed.at = now;
+
+    useGripEnvelopeStore.getState().record(smoothed.latG, smoothed.longG);
+    pushTrailSample(trail, smoothed.latG, smoothed.longG);
+  }, [sampleVersion, latG, longG, smoothingMs, trail]);
 
   // Declared after the sample effect so each frame includes the new sample.
   // Also redraws for envelope growth/reset and for setting changes.
