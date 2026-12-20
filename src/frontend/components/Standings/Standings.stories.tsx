@@ -1,4 +1,4 @@
-import { Meta, StoryObj } from '@storybook/react-vite';
+import { Decorator, Meta, StoryObj } from '@storybook/react-vite';
 import { Standings } from './Standings';
 import {
   CaptureChannelDecorator,
@@ -28,6 +28,7 @@ import {
   type P2PDisplayState,
 } from '@irdashies/context';
 import type {
+  ChannelPayloads,
   SessionTimingSnapshot,
   StandingsConfig,
   StandingsWidgetSettings,
@@ -503,6 +504,46 @@ export const AdvancedMX5: Story = {
 
 export const GT3Practice: Story = {
   decorators: [TelemetryDecorator('/test-data/1732355190142')],
+};
+
+const flagsBeforeTimedLapCapture = '/test-data/1732355190142';
+const REPAIR_FLAG = 0x00100000;
+
+/**
+ * Flags every third car for repair, so practice drivers with and without a
+ * timed lap both carry a meatball. Wraps the capture's channel bridge.
+ */
+const RepairFlagDecorator: Decorator = (Story) => {
+  const base = window.channelBridge;
+  window.channelBridge = useMemo(
+    () =>
+      base && {
+        ...base,
+        subscribe: (channel, callback) =>
+          base.subscribe(channel, (payload) => {
+            if (channel !== 'standings.snapshot') return callback(payload);
+            const standings = payload as ChannelPayloads['standings.snapshot'];
+            const flagged: ChannelPayloads['standings.snapshot'] = {
+              ...standings,
+              carIdxSessionFlags: standings.carIdxSessionFlags.map(
+                (flags, carIdx) =>
+                  carIdx % 3 === 0 ? flags | REPAIR_FLAG : flags
+              ),
+            };
+            callback(flagged as typeof payload);
+          }),
+      },
+    [base]
+  );
+  return <Story />;
+};
+
+export const FlagsBeforeTimedLap: Story = {
+  decorators: [
+    RepairFlagDecorator,
+    CaptureChannelDecorator(flagsBeforeTimedLapCapture),
+    TelemetryDecorator(flagsBeforeTimedLapCapture),
+  ],
 };
 
 export const GT3Race: Story = {

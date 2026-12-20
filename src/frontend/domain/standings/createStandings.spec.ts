@@ -1639,6 +1639,29 @@ describe('createDriverStandings and the LMU finish status', () => {
     expect(rows.find((r) => r.carIdx === 0)?.dnf).toBe(true);
   });
 
+  it.each([true, false])(
+    'shows repair, black flag and slowdown per car (results: %s)',
+    (withResults) => {
+      const REPAIR = 0x00100000;
+      const BLACK = 0x00010000;
+      const FURLED = 0x00080000;
+      const rows = build(
+        { carIdxSessionFlags: [0, REPAIR, BLACK, FURLED] },
+        withResults
+      );
+      const row = (carIdx: number) => rows.find((r) => r.carIdx === carIdx);
+
+      expect(row(0)).toMatchObject({
+        repair: false,
+        penalty: false,
+        slowdown: false,
+      });
+      expect(row(1)?.repair).toBe(true);
+      expect(row(2)?.penalty).toBe(true);
+      expect(row(3)?.slowdown).toBe(true);
+    }
+  );
+
   it('is absent on a sim that reports none', () => {
     const rows = build({}, true);
     expect(rows.every((r) => r.finishState === undefined)).toBe(true);
