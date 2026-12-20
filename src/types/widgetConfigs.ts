@@ -44,6 +44,11 @@ export type TemperatureUnit = 'Metric' | 'Imperial';
 export interface DriverNameConfig {
   enabled: boolean;
   showStatusBadges: boolean;
+  /**
+   * While the widget sizes to its content (some column is reactive): status
+   * badges add width beside the name, or share the name's fixed width.
+   */
+  reactiveStatusBadges?: boolean;
   removeNumbersFromName: boolean;
   nameFormat?: NameFormat;
 }
@@ -160,6 +165,11 @@ export type RelativeBadgeFormat =
 
 export interface StandingsConfig {
   customClassOrdering: boolean;
+  /**
+   * Columns hidden until some driver has data for them. While any is
+   * switched on, the widget sizes to its content.
+   */
+  reactiveColumns?: string[];
   iratingChange: { enabled: boolean; estimateInPractice?: boolean };
   positionChange: { enabled: boolean };
   /**
@@ -243,6 +253,11 @@ export interface AverageLapTimeConfig {
 
 export interface RelativeConfig {
   buffer: number;
+  /**
+   * Columns hidden until some driver has data for them. While any is
+   * switched on, the widget sizes to its content.
+   */
+  reactiveColumns?: string[];
   background: { opacity: number };
   foreground?: { opacity: number };
   countryFlags: { enabled: boolean };

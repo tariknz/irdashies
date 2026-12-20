@@ -23,6 +23,7 @@ export default defineWidgetManifest({
     foreground: {
       opacity: 70,
     },
+    reactiveColumns: [],
     position: {
       enabled: true,
     },
@@ -35,6 +36,7 @@ export default defineWidgetManifest({
     driverName: {
       enabled: true,
       showStatusBadges: true,
+      reactiveStatusBadges: true,
       removeNumbersFromName: false,
     },
     teamName: {
@@ -294,6 +296,12 @@ export default defineWidgetManifest({
     'driverName.showStatusBadges': {
       type: 'boolean',
       label: 'Status Badges',
+    },
+    'driverName.reactiveStatusBadges': {
+      type: 'boolean',
+      label: 'Badges Add Width',
+      description:
+        'With reactive columns on: a status badge adds width beside the name. Off: badges share the name width and the widget keeps its size.',
     },
     'carManufacturer.hideIfSingleMake': {
       type: 'boolean',

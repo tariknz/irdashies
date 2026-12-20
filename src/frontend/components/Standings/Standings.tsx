@@ -5,6 +5,8 @@ import { DriverInfoRow } from './components/DriverInfoRow/DriverInfoRow';
 import { SessionBar } from './components/SessionBar/SessionBar';
 
 import { TitleBar } from './components/TitleBar/TitleBar';
+import { useReactiveColumns } from './reactiveColumns';
+import { fitContentTableClass } from './fitContent';
 import {
   useCarClassStats,
   useDriverStandings,
@@ -146,19 +148,21 @@ const isFalse = (value: boolean | undefined) => !value;
 
 /** The standings widget: the field in position order, by class. */
 export const Standings = () => {
-  const settings = useStandingsSettings();
+  const savedSettings = useStandingsSettings();
   const { holding } = useSessionHold();
   const generalSettings = useGeneralSettings();
   const { isDriving } = useDrivingState();
-  const isSessionVisible = useSessionVisibility(settings?.sessionVisibility);
+  const isSessionVisible = useSessionVisibility(
+    savedSettings?.sessionVisibility
+  );
 
   const estimatedLapsEnabled =
-    !!settings?.classHeaderStyle?.estimatedLaps?.enabled;
+    !!savedSettings?.classHeaderStyle?.estimatedLaps?.enabled;
 
   useLapTimesStoreUpdater(
     !!(
-      settings?.lapTimeDeltas?.enabled ||
-      settings?.avgLapTime?.enabled ||
+      savedSettings?.lapTimeDeltas?.enabled ||
+      savedSettings?.avgLapTime?.enabled ||
       estimatedLapsEnabled
     )
   );
@@ -166,8 +170,8 @@ export const Standings = () => {
   const p2pDisplayStates = useHeld(useP2PDisplayStates(), isEmptyList);
 
   const standings = useHeld(
-    useDriverStandings(settings, {
-      showAll: settings?.driverStandings?.showAll,
+    useDriverStandings(savedSettings, {
+      showAll: savedSettings?.driverStandings?.showAll,
     }),
     isEmptyList
   );
@@ -186,12 +190,12 @@ export const Standings = () => {
   );
   const manufacturerCountsByClass = useHeld(
     useManufacturerCounts(
-      !!settings?.classHeaderStyle?.manufacturerStats?.enabled
+      !!savedSettings?.classHeaderStyle?.manufacturerStats?.enabled
     ),
     isEmptyRecord
   );
   const classStats = useHeld(useCarClassStats(), isEmptyRecord);
-  const liveTags = useDriverTagMap(settings?.driverTag?.enabled);
+  const liveTags = useDriverTagMap(savedSettings?.driverTag?.enabled);
   const tagMap = useHeld(liveTags.tagMap, isEmptyMap);
   const hasAnyTag = useHeld(liveTags.hasAnyTag, isFalse);
   const numCarClasses = useHeld(useWeekendInfoNumCarClasses(), isUnset);
@@ -200,8 +204,8 @@ export const Standings = () => {
 
   const avgLapTimes = useHeld(
     useCarIdxRollingAvgLapTime(
-      settings?.avgLapTime?.numLaps ?? 5,
-      settings?.avgLapTime?.excludePitLaps ?? false
+      savedSettings?.avgLapTime?.numLaps ?? 5,
+      savedSettings?.avgLapTime?.excludePitLaps ?? false
     ),
     isEmptyList
   );
@@ -210,7 +214,7 @@ export const Standings = () => {
     useClassLapEstimates(
       standings,
       estimatedLapsEnabled,
-      settings?.classHeaderStyle?.estimatedLaps?.numLaps
+      savedSettings?.classHeaderStyle?.estimatedLaps?.numLaps
     ),
     isEmptyRecord
   );
@@ -227,6 +231,13 @@ export const Standings = () => {
     isUnset
   );
   const pitExitAfterSF = pitExitPct !== null && pitExitPct > 0.85;
+  // Reactive columns: `settings` below is what to draw, with any reactive
+  // column that no driver has data for switched off.
+  const { settings, fitContent } = useReactiveColumns(
+    savedSettings,
+    () => standings.flatMap(([, classStandings]) => classStandings),
+    { pitExitAfterSF }
+  );
 
   // Determine whether we should hide the car manufacturer column
   const isSingleMake = useHeld(
@@ -300,7 +311,7 @@ export const Standings = () => {
   return (
     <div className="w-full h-full overflow-hidden">
       <div
-        className={`bg-slate-800/(--bg-opacity) rounded-sm text-white ${!isCompact ? 'p-2' : ''}`}
+        className={`bg-slate-800/(--bg-opacity) rounded-sm text-white ${!isCompact ? 'p-2' : ''} ${fitContent ? 'w-fit' : ''}`}
         style={{
           ['--bg-opacity' as string]: `${settings?.background?.opacity ?? 0}%`,
         }}
@@ -316,7 +327,7 @@ export const Standings = () => {
             />
           )}
         <table
-          className={`w-full table-auto text-sm border-separate ${tableBorderSpacing}`}
+          className={`${fitContentTableClass('standings', fitContent, settings?.driverName?.reactiveStatusBadges ?? true)} table-auto text-sm border-separate ${tableBorderSpacing}`}
         >
           <tbody>
             {standings.map(([classId, classStandings], index) => {

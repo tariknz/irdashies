@@ -10,6 +10,7 @@ import { TabButton } from '../components/TabButton';
 import { SettingsTabBar } from '../components/SettingsTabBar';
 import { SortableList } from '../../SortableList';
 import { DraggableSettingItem } from '../components/DraggableSettingItem';
+import { reactiveColumnToggle } from '../components/reactiveColumnToggle';
 import { BadgeFormatPreview } from '../components/BadgeFormatPreview';
 import { RELATIVE_BADGE_FORMATS } from '../components/badgeFormats';
 import { FormatSelect } from '../components/FormatSelect';
@@ -139,6 +140,11 @@ const DisplaySettingsList = ({
               });
             }}
             sortableProps={sortableProps}
+            reactive={reactiveColumnToggle(
+              setting.id,
+              settings.config.reactiveColumns,
+              (reactiveColumns) => handleConfigChange({ reactiveColumns })
+            )}
           >
             {setting.configKey === 'badge' &&
               (configValue as { enabled: boolean }).enabled && (
@@ -277,6 +283,13 @@ const DisplaySettingsList = ({
                     path="driverName.showStatusBadges"
                     variant="compact"
                   />
+                  {settings.config.driverName.showStatusBadges !== false &&
+                    (settings.config.reactiveColumns?.length ?? 0) > 0 && (
+                      <SettingProp
+                        path="driverName.reactiveStatusBadges"
+                        variant="compact"
+                      />
+                    )}
                 </>
               )}
             {setting.hasSubSetting &&

@@ -10,6 +10,11 @@ interface DraggableSettingItemProps {
   onToggle: (enabled: boolean) => void;
   sortableProps: SortableItemProps;
   showToggle?: boolean;
+  /**
+   * Optional "Reactive" switch beside the enable switch. A reactive column
+   * stays hidden until some driver has data for it.
+   */
+  reactive?: { enabled: boolean; onToggle: (enabled: boolean) => void };
   children?: ReactNode;
 }
 
@@ -26,6 +31,7 @@ export function DraggableSettingItem({
     total,
   },
   showToggle = true,
+  reactive,
   children,
 }: DraggableSettingItemProps) {
   return (
@@ -47,6 +53,19 @@ export function DraggableSettingItem({
           onMoveUp={onMoveUp}
           onMoveDown={onMoveDown}
         />
+        {reactive && (
+          <div
+            className={`flex items-center gap-1.5 ${enabled ? '' : 'invisible'}`}
+            title="Reactive: hidden until a driver has data for it. While any column is reactive the widget fits its content; turn them all off for a fixed width."
+          >
+            <span className="text-xs text-slate-400">Reactive</span>
+            <ToggleSwitch
+              enabled={reactive.enabled}
+              onToggle={reactive.onToggle}
+              ariaLabel={`${label} reactive`}
+            />
+          </div>
+        )}
         {showToggle && (
           <ToggleSwitch
             enabled={enabled}

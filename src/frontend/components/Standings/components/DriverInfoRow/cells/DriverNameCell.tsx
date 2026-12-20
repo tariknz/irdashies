@@ -178,7 +178,10 @@ export const DriverNameCell = memo(
             <SpeakerHighIcon className="mt-px" size={16} />
           </span>
 
-          <div className="flex-1 min-w-0 overflow-hidden mask-[linear-gradient(90deg,#000_90%,transparent)]">
+          <div
+            data-driver-name
+            className="flex-1 min-w-0 overflow-hidden mask-[linear-gradient(90deg,#000_90%,transparent)]"
+          >
             {shouldAnimate ? (
               <div
                 className={[

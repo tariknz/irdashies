@@ -104,6 +104,44 @@ describe('StandingsSettings', () => {
     expect(screen.queryByText('Max manufacturers to show')).toBeNull();
   });
 
+  it('turns a column Reactive and back, with no column reactive by default', () => {
+    render(<StandingsSettings />);
+    const reactive = screen.getByRole('switch', {
+      name: 'Pit Status reactive',
+    });
+    expect(reactive).toHaveAttribute('aria-checked', 'false');
+    // Badge width only matters once some column is reactive.
+    expect(
+      screen.queryByRole('switch', { name: 'Badges Add Width' })
+    ).toBeNull();
+
+    fireEvent.click(reactive);
+
+    const saved = () =>
+      (
+        mocks.onDashboardUpdated.mock.calls.at(-1)?.[0] as DashboardLayout
+      ).widgets.find((widget) => widget.id === 'standings')?.config;
+    expect(saved()?.reactiveColumns).toEqual(['pitStatus']);
+    expect(
+      screen.getByRole('switch', { name: 'Badges Add Width' })
+    ).toHaveAttribute('aria-checked', 'true');
+
+    fireEvent.click(
+      screen.getByRole('switch', { name: 'Pit Status reactive' })
+    );
+    expect(saved()?.reactiveColumns).toEqual([]);
+  });
+
+  it('offers Reactive only for columns that can be reactive', () => {
+    render(<StandingsSettings />);
+    expect(
+      screen.getByRole('switch', { name: 'Last Time reactive' })
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('switch', { name: 'Position reactive' })
+    ).toBeNull();
+  });
+
   it('is the overlay page by default', () => {
     render(<StandingsSettings />);
 
