@@ -171,6 +171,14 @@ export const lapForProgress = (
   return lap;
 };
 
+/** The per-car flags a standings row shows, from that car's session flags. */
+const carFlagState = (flags = 0) => ({
+  dnf: !!(flags & GlobalFlags.Disqualify),
+  repair: !!(flags & GlobalFlags.Repair),
+  penalty: !!(flags & GlobalFlags.Black),
+  slowdown: !!(flags & GlobalFlags.Furled),
+});
+
 export const createDriverStandings = (
   session: {
     playerIdx?: number;
@@ -365,24 +373,9 @@ export const createDriverStandings = (
           carTrackSurface:
             telemetry?.carIdxTrackSurfaceValue?.[result.CarIdx] ?? undefined,
           currentSessionType: currentSession.sessionType,
-          dnf: !!(
-            (telemetry?.carIdxSessionFlags?.[result.CarIdx] ?? 0) &
-            GlobalFlags.Disqualify
-          ),
+          ...carFlagState(telemetry?.carIdxSessionFlags?.[result.CarIdx]),
           pitRequested: lmuPitRequested(
             telemetry?.carIdxPitStateValue?.[result.CarIdx]
-          ),
-          repair: !!(
-            (telemetry?.carIdxSessionFlags?.[result.CarIdx] ?? 0) &
-            GlobalFlags.Repair
-          ),
-          penalty: !!(
-            (telemetry?.carIdxSessionFlags?.[result.CarIdx] ?? 0) &
-            GlobalFlags.Black
-          ),
-          slowdown: !!(
-            (telemetry?.carIdxSessionFlags?.[result.CarIdx] ?? 0) &
-            GlobalFlags.Furled
           ),
           relativePct: 0,
         };
@@ -450,13 +443,11 @@ export const createDriverStandings = (
         carTrackSurface:
           telemetry?.carIdxTrackSurfaceValue?.[driver.CarIdx] ?? undefined,
         currentSessionType: currentSession.sessionType,
-        dnf: false,
+        // A driver without a timed lap yet can still be flagged (practice).
+        ...carFlagState(telemetry?.carIdxSessionFlags?.[driver.CarIdx]),
         pitRequested: lmuPitRequested(
           telemetry?.carIdxPitStateValue?.[driver.CarIdx]
         ),
-        repair: false,
-        penalty: false,
-        slowdown: false,
         relativePct: 0,
       };
     }
