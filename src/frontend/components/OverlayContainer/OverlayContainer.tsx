@@ -69,9 +69,9 @@ export const OverlayContainer = memo(() => {
   );
 
   const handleLayoutChange = useCallback(
-    (widgetId: string, layout: WidgetLayout) => {
+    (widgetId: string, layout: WidgetLayout, scale?: number) => {
       onDashboardUpdated?.(
-        (latest) => withWidgetLayout(latest, widgetId, layout),
+        (latest) => withWidgetLayout(latest, widgetId, layout, scale),
         { profileId: dashboardProfileId, skipWindowRefresh: true }
       );
     },

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { DashboardLayout } from '@irdashies/types';
-import { scaleAfterResize, withWidgetLayout } from './resizeScale';
+import {
+  gestureScale,
+  scaleAfterResize,
+  withWidgetLayout,
+} from './resizeScale';
 
 const box = (width: number, height: number, x = 0, y = 0) => ({
   x,
@@ -42,19 +46,28 @@ describe('scaleAfterResize', () => {
   });
 });
 
+describe('gestureScale', () => {
+  const anchor = { layout: box(400, 200), scale: 100 };
+
+  it('scales from the start of the gesture', () => {
+    expect(gestureScale(anchor, box(800, 200))).toBe(200);
+    expect(gestureScale(anchor, box(400, 200, 30, 40))).toBe(100);
+  });
+
+  it('gives the starting scale back at the starting size', () => {
+    expect(gestureScale({ ...anchor, scale: 120 }, box(400, 200))).toBe(120);
+  });
+});
+
 describe('withWidgetLayout', () => {
-  const dashboard = (resizeScalesContent?: boolean): DashboardLayout => ({
+  const dashboard = (): DashboardLayout => ({
     widgets: [
       { id: 'standings', enabled: true, layout: box(400, 200), scale: 100 },
       { id: 'relative', enabled: true, layout: box(300, 150), scale: 90 },
     ],
-    generalSettings:
-      resizeScalesContent === undefined
-        ? undefined
-        : { editMode: { resizeScalesContent } },
   });
 
-  it('only changes the area by default, as before', () => {
+  it('only changes the area without a scale', () => {
     const next = withWidgetLayout(dashboard(), 'standings', box(600, 200));
     expect(next.widgets[0]).toMatchObject({
       layout: box(600, 200),
@@ -62,8 +75,8 @@ describe('withWidgetLayout', () => {
     });
   });
 
-  it('saves the new scale with the layout when scaling is on', () => {
-    const next = withWidgetLayout(dashboard(true), 'standings', box(600, 200));
+  it('saves a given scale with the layout', () => {
+    const next = withWidgetLayout(dashboard(), 'standings', box(600, 200), 150);
     expect(next.widgets[0]).toMatchObject({
       layout: box(600, 200),
       scale: 150,
@@ -73,13 +86,13 @@ describe('withWidgetLayout', () => {
   });
 
   it('leaves the other widgets alone', () => {
-    const before = dashboard(true);
-    const next = withWidgetLayout(before, 'standings', box(600, 200));
+    const before = dashboard();
+    const next = withWidgetLayout(before, 'standings', box(600, 200), 150);
     expect(next.widgets[1]).toBe(before.widgets[1]);
   });
 
   it('ignores a widget that is no longer there', () => {
-    const before = dashboard(true);
+    const before = dashboard();
     expect(withWidgetLayout(before, 'gone', box(1, 1))).toBe(before);
   });
 });

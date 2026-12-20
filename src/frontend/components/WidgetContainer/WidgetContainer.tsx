@@ -1,9 +1,16 @@
-import { memo, Profiler, useMemo, CSSProperties } from 'react';
+import {
+  memo,
+  Profiler,
+  useCallback,
+  useMemo,
+  useState,
+  CSSProperties,
+} from 'react';
 import { createPortal } from 'react-dom';
 import type { DashboardWidget, WidgetLayout } from '@irdashies/types';
 import { WidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
 import { useWidgetLayoutEditor } from './useWidgetLayoutEditor';
-import { scaleAfterResize } from './resizeScale';
+import { gestureScale, type ResizeAnchor } from './resizeScale';
 import { ResizeHandles } from './ResizeHandle';
 import { EdgeDistanceLabels } from './EdgeDistanceLabels';
 import { useEdgeDistances } from './useEdgeDistances';
@@ -19,7 +26,12 @@ export interface WidgetContainerProps {
   siblingLayouts?: WidgetLayout[];
   editMode: boolean;
   zIndex: number;
-  onLayoutChange: (widgetId: string, layout: WidgetLayout) => void;
+  /** scale is given when Resizing Scales Widgets changed it. */
+  onLayoutChange: (
+    widgetId: string,
+    layout: WidgetLayout,
+    scale?: number
+  ) => void;
   onDisable?: (widgetId: string) => void;
   onOpenSettings?: (widgetId: string) => void;
   children: React.ReactNode;
@@ -59,6 +71,23 @@ export const WidgetContainer = memo(
       [snapToGrid, siblingLayouts, snapBounds]
     );
 
+    // The size and scale when the current move or resize started. Part-way
+    // saves update `layout` during a drag, so scaling is measured from here.
+    const [anchor, setAnchor] = useState<ResizeAnchor>({
+      layout,
+      scale: widget.scale,
+    });
+    const handleLayoutChange = useCallback(
+      (widgetId: string, next: WidgetLayout) => {
+        if (resizeScales) {
+          onLayoutChange(widgetId, next, gestureScale(anchor, next));
+        } else {
+          onLayoutChange(widgetId, next);
+        }
+      },
+      [onLayoutChange, resizeScales, anchor]
+    );
+
     const {
       displayedLayout,
       isInteracting,
@@ -69,10 +98,16 @@ export const WidgetContainer = memo(
       id,
       layout,
       enabled: editMode,
-      onLayoutChange,
+      onLayoutChange: handleLayoutChange,
       snapOptions: gridSnapOptions,
       centerX: snapBounds ? displayCenterX(snapBounds) : undefined,
     });
+
+    const [wasInteracting, setWasInteracting] = useState(isInteracting);
+    if (isInteracting !== wasInteracting) {
+      setWasInteracting(isInteracting);
+      if (isInteracting) setAnchor({ layout, scale: widget.scale });
+    }
     const edgeIndicatorFill = isInteracting ? '#38bdf8' : '#0ea5e9';
     const edgeDistances = useEdgeDistances(
       displayedLayout,
@@ -113,7 +148,7 @@ export const WidgetContainer = memo(
               corners={widget.corners}
               scale={
                 resizeScales && isInteracting
-                  ? scaleAfterResize(widget.scale, layout, displayedLayout)
+                  ? gestureScale(anchor, displayedLayout)
                   : widget.scale
               }
             >

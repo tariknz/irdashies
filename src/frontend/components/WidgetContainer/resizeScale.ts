@@ -34,32 +34,41 @@ export const scaleAfterResize = (
   return normalizeWidgetScale(Math.round(current * factor));
 };
 
+/** Where a move or resize started, so every step of it scales from there. */
+export interface ResizeAnchor {
+  layout: WidgetLayout;
+  scale: number | undefined;
+}
+
 /**
- * The dashboard with one widget moved or resized to `layout`. With Resizing
- * Scales Widgets on, the widget's scale follows the resize too, and is saved
- * with the layout.
+ * The scale for `layout`, measured from where the gesture started. Measuring
+ * from the start means pauses during a drag (which save the layout part-way)
+ * do not change the result, and returning to the starting size restores the
+ * starting scale even after dragging past a scale limit.
+ */
+export const gestureScale = (
+  anchor: ResizeAnchor,
+  layout: WidgetLayout
+): number => scaleAfterResize(anchor.scale, anchor.layout, layout);
+
+/**
+ * The dashboard with one widget moved or resized to `layout`, and its scale
+ * set to `scale` when one is given (Resizing Scales Widgets).
  */
 export const withWidgetLayout = (
   dashboard: DashboardLayout,
   widgetId: string,
-  layout: WidgetLayout
+  layout: WidgetLayout,
+  scale?: number
 ): DashboardLayout => {
   if (!dashboard.widgets.some((widget) => widget.id === widgetId)) {
     return dashboard;
   }
-  const resizeScales =
-    dashboard.generalSettings?.editMode?.resizeScalesContent ?? false;
   return {
     ...dashboard,
     widgets: dashboard.widgets.map((widget) =>
       widget.id === widgetId
-        ? {
-            ...widget,
-            layout,
-            ...(resizeScales && {
-              scale: scaleAfterResize(widget.scale, widget.layout, layout),
-            }),
-          }
+        ? { ...widget, layout, ...(scale !== undefined && { scale }) }
         : widget
     ),
   };
