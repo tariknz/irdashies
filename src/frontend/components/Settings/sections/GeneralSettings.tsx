@@ -114,6 +114,8 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
     editMode: {
       pixelDistances: savedSettings?.editMode?.pixelDistances ?? false,
       snapToGrid: savedSettings?.editMode?.snapToGrid ?? false,
+      resizeScalesContent:
+        savedSettings?.editMode?.resizeScalesContent ?? false,
     },
   };
 
@@ -300,6 +302,12 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
   const handleSnapEditModeWidgetsToGridChange = (enabled: boolean) => {
     updateDashboard((current) => ({
       editMode: { ...current.editMode, snapToGrid: enabled },
+    }));
+  };
+
+  const handleResizeScalesContentChange = (enabled: boolean) => {
+    updateDashboard((current) => ({
+      editMode: { ...current.editMode, resizeScalesContent: enabled },
     }));
   };
 
@@ -565,6 +573,28 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
                 handleSnapEditModeWidgetsToGridChange(checked)
               }
               ariaLabelledBy="snap-edit-mode-widgets-to-grid-label"
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <h4
+                id="resize-scales-content-label"
+                className="text-md font-medium text-slate-300"
+              >
+                Resizing Scales Widgets
+              </h4>
+              <p className="text-sm text-slate-500 pr-8">
+                Resizing a widget also scales its content, so text and rows grow
+                and shrink with it. A corner drag follows the side that changed
+                least. Off: resizing only changes the widget&apos;s area, which
+                gives cut-off columns more room.
+              </p>
+            </div>
+            <ToggleSwitch
+              enabled={settings.editMode?.resizeScalesContent ?? false}
+              onToggle={(checked) => handleResizeScalesContentChange(checked)}
+              ariaLabelledBy="resize-scales-content-label"
             />
           </div>
         </BaseSettingsSection>

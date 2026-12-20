@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { DashboardWidget, WidgetLayout } from '@irdashies/types';
 import { WidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
 import { useWidgetLayoutEditor } from './useWidgetLayoutEditor';
+import { scaleAfterResize } from './resizeScale';
 import { ResizeHandles } from './ResizeHandle';
 import { EdgeDistanceLabels } from './EdgeDistanceLabels';
 import { useEdgeDistances } from './useEdgeDistances';
@@ -42,6 +43,9 @@ export const WidgetContainer = memo(
       currentDashboard?.generalSettings?.editMode?.pixelDistances ?? false;
     const snapToGrid =
       currentDashboard?.generalSettings?.editMode?.snapToGrid ?? false;
+    // Off unless chosen, so resizing keeps only changing a widget's area.
+    const resizeScales =
+      currentDashboard?.generalSettings?.editMode?.resizeScalesContent ?? false;
     const snapBounds =
       containerBoundsInfo?.displayBounds ?? containerBoundsInfo?.expected;
     const gridSnapOptions = useMemo(
@@ -105,7 +109,14 @@ export const WidgetContainer = memo(
                 perfMetrics.recordRaw('widgetRender', actualDuration);
             }}
           >
-            <WidgetScale scale={widget.scale} corners={widget.corners}>
+            <WidgetScale
+              corners={widget.corners}
+              scale={
+                resizeScales && isInteracting
+                  ? scaleAfterResize(widget.scale, layout, displayedLayout)
+                  : widget.scale
+              }
+            >
               {children}
             </WidgetScale>
           </Profiler>

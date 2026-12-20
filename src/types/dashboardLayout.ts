@@ -146,6 +146,8 @@ export interface GeneralSettingsType {
   editMode?: {
     pixelDistances?: boolean;
     snapToGrid?: boolean;
+    /** Resizing a widget in Edit Layout scales its content too. Off by default. */
+    resizeScalesContent?: boolean;
   };
   /** Driver tag groups and assignments for overlays */
   driverTagSettings?: DriverTagSettings;

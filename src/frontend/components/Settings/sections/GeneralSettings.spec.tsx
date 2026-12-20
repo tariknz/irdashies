@@ -140,6 +140,24 @@ describe('individual window setting', () => {
     );
   });
 
+  it('leaves Resizing Scales Widgets off by default and saves it on', () => {
+    render(<GeneralSettings />);
+    const toggle = screen.getByRole('switch', {
+      name: 'Resizing Scales Widgets',
+    });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+
+    fireEvent.click(toggle);
+
+    expect(mocks.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        generalSettings: expect.objectContaining({
+          editMode: expect.objectContaining({ resizeScalesContent: true }),
+        }),
+      })
+    );
+  });
+
   it('shows Corner Radius at 100% by default and saves a new value', () => {
     render(<GeneralSettings />);
     expect(
