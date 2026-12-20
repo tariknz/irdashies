@@ -1,4 +1,5 @@
 import { Meta, StoryObj } from '@storybook/react-vite';
+import { expect } from 'storybook/test';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   ChannelSnapshotDecorator,
@@ -7,6 +8,7 @@ import {
 import {
   CAR_SYSTEM_ADJUSTMENTS,
   type CarSystemAdjustment,
+  type CarSystemsConfig,
   type CarSystemsSnapshot,
   type ChannelBridge,
   type ChannelName,
@@ -91,6 +93,33 @@ export const Gt3: Story = story(gt3);
 export const Outline: Story = story(gt3, { labelStyle: 'outline' });
 
 export const BrakeBiasFocus: Story = story(gt3, { layout: 'brakeBias' });
+
+const largeTextStory = (layout: CarSystemsConfig['layout']): Story => ({
+  ...story(
+    snapshot([
+      ...gt3.adjustments,
+      adjustment('dcEnginePower', 'Engine Power', 4),
+    ]),
+    { layout, rows: [...ROWS, 'dcEnginePower'] }
+  ),
+  render: () => (
+    <div
+      data-testid="car-systems-frame"
+      className="overlay-window overlay-theme-9xl h-[70px] w-[380px] overflow-hidden"
+    >
+      <CarSystems />
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    await canvas.findByText('PWR');
+    await document.fonts.ready;
+    const frame = canvas.getByTestId('car-systems-frame');
+    await expect(frame.scrollHeight).toBeLessThanOrEqual(frame.clientHeight);
+  },
+});
+
+export const BrakeBiasFocusLargeText = largeTextStory('brakeBias');
+export const ClassicLargeText = largeTextStory('classic');
 
 export const ThreeSystems: Story = story(gt3, { rows: ROWS.slice(0, 3) });
 

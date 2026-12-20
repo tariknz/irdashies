@@ -24,6 +24,16 @@ const formatValue = (adjustment: CarSystemAdjustment): string => {
   return adjustment.unit ? `${value}${adjustment.unit}` : value;
 };
 
+const assistTextSize = (count: number, dense: boolean, compact: boolean) => {
+  if (dense) return 'text-[11px]';
+  if (count <= 4) return compact ? 'text-sm' : 'text-base';
+  // Three rows share 46px (54px compact) after padding and gaps in the
+  // default 70px frame. Labels are capped at 1em to fit the same budget.
+  return compact
+    ? 'text-[min(var(--text-sm),18px)]'
+    : 'text-[min(var(--text-base),15px)]';
+};
+
 interface SystemColumnProps {
   label: string;
   chip: string;
@@ -95,7 +105,7 @@ const SystemColumn = memo(
           : 'text-[min(1.35em,43cqw)]';
       const header = dense
         ? 'rounded-sm text-[min(10px,26cqw)] leading-[13px]'
-        : 'rounded py-1 text-[min(var(--text-xs),26cqw)] leading-[1.3]';
+        : 'rounded py-1 text-[min(var(--text-xs),15px,26cqw)] leading-[1.3]';
       // Inset rings keep the label and number at the same coordinates.
       const color = outline
         ? `${dense ? 'inset-ring-1' : 'inset-ring-2'} ${subdued ? 'inset-ring-slate-500/60 text-white/60' : outline}`
@@ -122,19 +132,11 @@ const SystemColumn = memo(
       : dense
         ? '@container min-w-0 items-baseline justify-center gap-0.5 pr-1'
         : 'min-w-0 items-baseline justify-center gap-2 pr-2';
-    const size = lead
-      ? isCompact || dense
-        ? 'text-xl'
-        : 'text-[1.75rem]'
-      : dense
-        ? 'text-[11px]'
-        : isCompact
-          ? 'text-sm'
-          : 'text-base';
+    const biasSize = isCompact || dense ? 'text-xl' : 'text-[1.75rem]';
     return (
-      <div className={`flex ${position} ${size}`}>
+      <div className={`flex ${position} ${lead ? biasSize : ''}`}>
         <div
-          className={`truncate font-semibold leading-none ${dense && !lead ? 'text-[min(10px,16cqw)]' : 'text-xs'} ${subdued ? 'text-white/40' : 'text-white/75'}`}
+          className={`truncate font-semibold leading-none ${dense && !lead ? 'text-[min(10px,16cqw)]' : 'text-[min(var(--text-xs),1em)]'} ${subdued ? 'text-white/40' : 'text-white/75'}`}
           title={label}
         >
           {label}
@@ -273,7 +275,7 @@ export const CarSystems = () => {
         <div className="flex items-center gap-2">
           {bias && renderColumn(bias, 'bias')}
           <div
-            className={`grid min-w-0 flex-1 ${dense ? 'gap-x-1 gap-y-px' : 'gap-x-3 gap-y-1'}`}
+            className={`grid min-w-0 flex-1 ${assistTextSize(assists.length, dense, isCompact)} ${dense ? 'gap-x-1 gap-y-px' : 'gap-x-3 gap-y-1'}`}
             style={{
               gridTemplateColumns: `repeat(${assistTracks}, minmax(0, 1fr))`,
             }}
