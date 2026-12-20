@@ -75,7 +75,7 @@ const SystemColumn = memo(
             : 'text-white';
     const reading = (
       <div
-        className={`relative inline-flex shrink-0 items-center whitespace-nowrap font-bold leading-none tabular-nums ${tone}`}
+        className={`relative inline-flex shrink-0 items-center whitespace-nowrap font-bold leading-none tabular-nums ${tone} ${layout === 'assist' ? 'text-[min(1em,24cqw)]' : ''}`}
       >
         {value}
         {direction && (
@@ -127,16 +127,24 @@ const SystemColumn = memo(
       );
     }
 
+    // Bias scales against the widget. Each assist scales against its own
+    // track, excluding the space reserved for its direction arrow.
+    const biasSize =
+      isCompact || dense
+        ? 'text-[min(var(--text-xl),9cqw)]'
+        : 'text-[min(1.75rem,9cqw)]';
     const position = lead
-      ? 'shrink-0 flex-col items-start gap-1 pr-3'
+      ? `shrink-0 flex-col items-start gap-1 pr-3 ${biasSize}`
+      : `@container min-w-0 items-baseline justify-center overflow-hidden ${dense ? 'gap-0.5 pr-2' : 'gap-1 pr-2.5'}`;
+    const labelSize = lead
+      ? 'text-[min(var(--text-xs),1em,5cqw)]'
       : dense
-        ? '@container min-w-0 items-baseline justify-center gap-0.5 pr-1'
-        : 'min-w-0 items-baseline justify-center gap-2 pr-2';
-    const biasSize = isCompact || dense ? 'text-xl' : 'text-[1.75rem]';
+        ? 'text-[min(10px,16cqw)]'
+        : 'text-[min(var(--text-xs),1em,14cqw)]';
     return (
-      <div className={`flex ${position} ${lead ? biasSize : ''}`}>
+      <div className={`flex ${position}`}>
         <div
-          className={`truncate font-semibold leading-none ${dense && !lead ? 'text-[min(10px,16cqw)]' : 'text-[min(var(--text-xs),1em)]'} ${subdued ? 'text-white/40' : 'text-white/75'}`}
+          className={`truncate font-semibold leading-none ${labelSize} ${subdued ? 'text-white/40' : 'text-white/75'}`}
           title={label}
         >
           {label}
@@ -272,7 +280,7 @@ export const CarSystems = () => {
       }}
     >
       {focus ? (
-        <div className="flex items-center gap-2">
+        <div className="@container flex items-center gap-2">
           {bias && renderColumn(bias, 'bias')}
           <div
             className={`grid min-w-0 flex-1 ${assistTextSize(assists.length, dense, isCompact)} ${dense ? 'gap-x-1 gap-y-px' : 'gap-x-3 gap-y-1'}`}
