@@ -233,6 +233,14 @@ export const Primary: Story = {
   decorators: [TelemetryDecorator()],
 };
 
+export const RowSeparators: Story = {
+  decorators: [
+    TelemetryDecoratorWithConfig(undefined, {
+      standings: { rowSeparators: true },
+    }),
+  ],
+};
+
 export const DynamicTelemetry: Story = {
   decorators: [
     (Story, context) => {

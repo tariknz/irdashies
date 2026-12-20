@@ -586,6 +586,7 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                       <SettingProp path="background.opacity" />
                       <SettingProp path="foreground.opacity" />
                       <SettingProp path="driverRow.opacity" />
+                      <SettingProp path="rowSeparators" />
                     </SettingsSection>
                   </>
                 )}
