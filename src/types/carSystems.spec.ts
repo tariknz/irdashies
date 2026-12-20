@@ -91,6 +91,7 @@ describe('resolveCarSystemDefinition', () => {
     expect(resolved.precision).toBe(abs.precision);
     expect(resolved.unit).toBe(abs.unit);
     expect(resolved.chip).toBe(abs.chip);
+    expect(resolved.outline).toBe(abs.outline);
     expect(resolved.signed).toBe(abs.signed);
   });
 });
@@ -117,13 +118,16 @@ describe('CAR_SYSTEM_ADJUSTMENTS', () => {
     ]);
   });
 
-  it('gives every row its own chip colour', () => {
-    // Two columns in the same colour read as the same system at a glance,
-    // which is the one thing the chips exist to prevent.
-    const chips = CAR_SYSTEM_ADJUSTMENTS.map((d) => d.chip);
+  it.each(['chip', 'outline'] as const)(
+    'gives every row its own %s colour',
+    (style) => {
+      // Two columns in the same colour read as the same system at a glance,
+      // which is the one thing the chips exist to prevent.
+      const chips = CAR_SYSTEM_ADJUSTMENTS.map((d) => d[style]);
 
-    expect(new Set(chips).size).toBe(chips.length);
-  });
+      expect(new Set(chips).size).toBe(chips.length);
+    }
+  );
 });
 
 describe('CAR_SYSTEM_LABEL_OVERRIDES', () => {

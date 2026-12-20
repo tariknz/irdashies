@@ -4,12 +4,13 @@ import {
   ChannelSnapshotDecorator,
   TelemetryDecoratorWithConfig,
 } from '@irdashies/storybook';
-import type {
-  CarSystemAdjustment,
-  CarSystemsSnapshot,
-  ChannelBridge,
-  ChannelName,
-  ChannelPayloads,
+import {
+  CAR_SYSTEM_ADJUSTMENTS,
+  type CarSystemAdjustment,
+  type CarSystemsSnapshot,
+  type ChannelBridge,
+  type ChannelName,
+  type ChannelPayloads,
 } from '@irdashies/types';
 import { CarSystems } from './CarSystems';
 
@@ -86,6 +87,16 @@ const gt3 = snapshot([
 ]);
 
 export const Gt3: Story = story(gt3);
+
+export const Outline: Story = story(gt3, { labelStyle: 'outline' });
+
+export const BrakeBiasFocus: Story = story(gt3, { layout: 'brakeBias' });
+
+export const ThreeSystems: Story = story(gt3, { rows: ROWS.slice(0, 3) });
+
+export const AllSystemsSelected: Story = story(gt3, {
+  rows: CAR_SYSTEM_ADJUSTMENTS.map(({ key }) => key),
+});
 
 const createAdjustmentDemo = () => {
   let latest = gt3;
