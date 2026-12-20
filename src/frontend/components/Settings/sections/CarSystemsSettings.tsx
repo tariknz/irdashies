@@ -109,12 +109,16 @@ export const CarSystemsSettings = ({
               {activeTab === 'options' && (
                 <>
                   <SettingsSection title="Display" scaleWidgetId={widgetId}>
+                    <SettingProp path="layout" />
+                    {settings.config.layout !== 'brakeBias' && (
+                      <SettingProp path="labelStyle" />
+                    )}
                     <SettingProp path="background.opacity" />
                     <SettingProp path="showUnsupportedRows" />
                     <SettingProp path="showOffRows" />
                   </SettingsSection>
 
-                  <SettingsSection title="Rows">
+                  <SettingsSection title="Systems">
                     {SELECTABLE_ROWS.map((adjustment) => (
                       <SettingToggleRow
                         key={adjustment.key}

@@ -24,12 +24,25 @@ const formatValue = (adjustment: CarSystemAdjustment): string => {
   return adjustment.unit ? `${value}${adjustment.unit}` : value;
 };
 
+const assistTextSize = (count: number, dense: boolean, compact: boolean) => {
+  if (dense) return 'text-[11px]';
+  if (count <= 4) return compact ? 'text-sm' : 'text-base';
+  // Three rows share 46px (54px compact) after padding and gaps in the
+  // default 70px frame. Labels are capped at 1em to fit the same budget.
+  return compact
+    ? 'text-[min(var(--text-sm),18px)]'
+    : 'text-[min(var(--text-base),15px)]';
+};
+
 interface SystemColumnProps {
   label: string;
   chip: string;
+  outline?: string;
   value: string;
   subdued: boolean;
   isCompact: boolean;
+  wide: boolean;
+  dense: boolean;
   layout: 'strip' | 'bias' | 'assist';
   direction?: 'up' | 'down';
   changeVersion?: number;
@@ -39,9 +52,12 @@ const SystemColumn = memo(
   ({
     label,
     chip,
+    outline,
     value,
     subdued,
     isCompact,
+    wide,
+    dense,
     layout,
     direction,
     changeVersion,
@@ -57,55 +73,83 @@ const SystemColumn = memo(
           : subdued
             ? 'text-white/40'
             : 'text-white';
-    const size = lead
-      ? isCompact
-        ? 'text-xl'
-        : 'text-[1.75rem]'
-      : isCompact
-        ? 'text-sm'
-        : 'text-base';
-
-    return (
+    const reading = (
       <div
-        className={
-          strip
-            ? 'flex min-w-0 flex-auto flex-col items-center gap-0.5'
-            : lead
-              ? 'flex min-w-0 flex-col items-start gap-1'
-              : 'flex min-w-0 items-baseline justify-between gap-1'
-        }
+        className={`relative inline-flex shrink-0 items-center whitespace-nowrap font-bold leading-none tabular-nums ${tone} ${layout === 'assist' ? 'text-[min(1em,24cqw)]' : ''}`}
       >
+        {value}
+        {direction && (
+          <>
+            <DirectionIcon
+              key={changeVersion}
+              aria-hidden
+              size={dense ? 8 : 10}
+              weight="bold"
+              className={`absolute left-full motion-safe:transition-[opacity,translate] motion-safe:duration-200 motion-safe:starting:opacity-0 ${direction === 'up' ? 'motion-safe:starting:translate-y-1' : 'motion-safe:starting:-translate-y-1'}`}
+            />
+            <span className="sr-only">
+              {direction === 'up' ? 'Increased' : 'Decreased'}
+            </span>
+          </>
+        )}
+      </div>
+    );
+
+    if (strip) {
+      // Size type against each cell, not the overlay window. The arrow is
+      // outside the centred number, so it never nudges the reading sideways.
+      const size = dense
+        ? 'text-[min(14px,43cqw)]'
+        : isCompact
+          ? 'text-[min(var(--text-base),43cqw)]'
+          : 'text-[min(1.35em,43cqw)]';
+      const header = dense
+        ? 'rounded-sm text-[min(10px,26cqw)] leading-[13px]'
+        : 'rounded py-1 text-[min(var(--text-xs),15px,26cqw)] leading-[1.3]';
+      // Inset rings keep the label and number at the same coordinates.
+      const color = outline
+        ? `${dense ? 'inset-ring-1' : 'inset-ring-2'} ${subdued ? 'inset-ring-slate-500/60 text-white/60' : outline}`
+        : subdued
+          ? 'bg-slate-600/60 text-white/60'
+          : `${chip} saturate-85 brightness-95`;
+      return (
         <div
-          className={
-            strip
-              ? `w-full truncate rounded px-1 py-1 text-center text-xs font-bold ${subdued ? 'bg-slate-600/60 text-white/60' : chip}`
-              : `truncate text-xs font-semibold leading-none ${subdued ? 'text-white/40' : 'text-white/75'}`
-          }
+          className={`@container flex min-w-0 flex-col items-center ${wide ? 'col-span-2 flex-[1_1_3rem]' : 'flex-1'} ${dense ? 'gap-px' : 'gap-1'}`}
+        >
+          <div
+            className={`w-full truncate text-center font-bold ${header} ${color}`}
+            title={label}
+          >
+            {label}
+          </div>
+          <div className={`flex justify-center ${size}`}>{reading}</div>
+        </div>
+      );
+    }
+
+    // Bias scales against the widget. Each assist scales against its own
+    // track, excluding the space reserved for its direction arrow.
+    const biasSize =
+      isCompact || dense
+        ? 'text-[min(var(--text-xl),9cqw)]'
+        : 'text-[min(1.75rem,9cqw)]';
+    const position = lead
+      ? `shrink-0 flex-col items-start gap-1 pr-3 ${biasSize}`
+      : `@container min-w-0 items-baseline justify-center overflow-hidden ${dense ? 'gap-0.5 pr-2' : 'gap-1 pr-2.5'}`;
+    const labelSize = lead
+      ? 'text-[min(var(--text-xs),1em,5cqw)]'
+      : dense
+        ? 'text-[min(10px,16cqw)]'
+        : 'text-[min(var(--text-xs),1em,14cqw)]';
+    return (
+      <div className={`flex ${position}`}>
+        <div
+          className={`truncate font-semibold leading-none ${labelSize} ${subdued ? 'text-white/40' : 'text-white/75'}`}
           title={label}
         >
           {label}
         </div>
-        <div
-          className={`inline-flex shrink-0 items-baseline gap-0.5 whitespace-nowrap font-bold leading-none tabular-nums ${strip ? (isCompact ? 'text-base' : 'py-0.5 text-[1.35em]') : size} ${tone}`}
-        >
-          {value}
-          <span className="relative inline-flex w-2.5 self-center">
-            {direction && (
-              <DirectionIcon
-                key={changeVersion}
-                aria-hidden
-                size={10}
-                weight="bold"
-                className={`motion-safe:transition-[opacity,translate] motion-safe:duration-200 motion-safe:starting:opacity-0 ${direction === 'up' ? 'motion-safe:starting:translate-y-1' : 'motion-safe:starting:-translate-y-1'}`}
-              />
-            )}
-          </span>
-          {direction && (
-            <span className="sr-only">
-              {direction === 'up' ? 'Increased' : 'Decreased'}
-            </span>
-          )}
-        </div>
+        {reading}
       </div>
     );
   }
@@ -163,6 +207,7 @@ export const CarSystems = () => {
             short: definition.short,
             label: definition.label,
             chip: definition.chip,
+            outline: definition.outline,
             adjustment: byColumn.get(key),
           };
         })
@@ -192,12 +237,18 @@ export const CarSystems = () => {
 
   if (!isVisible || columns.length === 0) return null;
 
-  const [first, ...otherColumns] = columns;
-  const biasFirst =
-    first.key === 'dcBrakeBias' &&
-    first.adjustment &&
-    columns.length >= 2 &&
-    columns.length <= 5;
+  const focus = settings.layout === 'brakeBias';
+  const bias = columns.find((column) => column.key === 'dcBrakeBias');
+  const assists =
+    focus && bias ? columns.filter((column) => column !== bias) : columns;
+  // The default 70px window fits two short rows. Reserve two cells for
+  // the percentage even when it's blank so a car change doesn't shift it.
+  const dense = columns.length > 6;
+  const assistTracks =
+    assists.length <= 1 ? 1 : Math.max(2, Math.ceil(assists.length / 5));
+  const half = Math.ceil((columns.length + (bias ? 1 : 0)) / 2);
+  // A custom order can put the double-width bias across the row break.
+  const tracks = columns[half - 1] === bias ? half + 1 : half;
   const renderColumn = (
     column: (typeof columns)[number],
     layout: SystemColumnProps['layout']
@@ -208,9 +259,12 @@ export const CarSystems = () => {
         key={column.key}
         label={layout === 'bias' ? column.label : column.short}
         chip={column.chip}
+        outline={settings.labelStyle === 'outline' ? column.outline : undefined}
         value={column.adjustment ? formatValue(column.adjustment) : BLANK}
         subdued={!column.adjustment || column.adjustment.isOff}
         isCompact={isCompact}
+        dense={dense}
+        wide={column === bias}
         layout={layout}
         direction={change?.direction}
         changeVersion={change?.version}
@@ -220,20 +274,36 @@ export const CarSystems = () => {
 
   return (
     <div
-      className={`w-full rounded bg-slate-800/(--bg-opacity) text-white ${isCompact ? 'p-1' : 'p-2'}`}
+      className={`w-full rounded bg-slate-800/(--bg-opacity) text-white ${isCompact || dense ? 'p-1' : 'p-2'}`}
       style={{
         ['--bg-opacity' as string]: `${settings?.background?.opacity ?? 80}%`,
       }}
     >
-      {biasFirst ? (
-        <div className="grid grid-cols-[minmax(min-content,2fr)_minmax(0,3fr)] items-center gap-2">
-          {renderColumn(first, 'bias')}
-          <div className="grid min-w-0 grid-cols-2 gap-x-2 gap-y-1">
-            {otherColumns.map((column) => renderColumn(column, 'assist'))}
+      {focus ? (
+        <div className="@container flex items-center gap-2">
+          {bias && renderColumn(bias, 'bias')}
+          <div
+            className={`grid min-w-0 flex-1 ${assistTextSize(assists.length, dense, isCompact)} ${dense ? 'gap-x-1 gap-y-px' : 'gap-x-3 gap-y-1'}`}
+            style={{
+              gridTemplateColumns: `repeat(${assistTracks}, minmax(0, 1fr))`,
+            }}
+          >
+            {assists.map((column) => renderColumn(column, 'assist'))}
           </div>
         </div>
       ) : (
-        <div className={`flex w-full ${isCompact ? 'gap-1' : 'gap-2'}`}>
+        <div
+          className={
+            dense
+              ? 'grid gap-0.5'
+              : `flex w-full ${isCompact ? 'gap-1' : 'gap-2'}`
+          }
+          style={
+            dense
+              ? { gridTemplateColumns: `repeat(${tracks}, minmax(0, 1fr))` }
+              : undefined
+          }
+        >
           {columns.map((column) => renderColumn(column, 'strip'))}
         </div>
       )}

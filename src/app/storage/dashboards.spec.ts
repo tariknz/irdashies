@@ -66,6 +66,35 @@ describe('dashboards', () => {
     });
   });
 
+  it('defaults older Car Systems widgets to Classic and keeps instance preferences', () => {
+    const layout = { x: 10, y: 20, width: 420, height: 70 };
+    const config = {
+      rows: ['dcABS', 'dcTractionControl'],
+      showUnsupportedRows: false,
+    };
+    const dashboard = withDashboardDefaults({
+      widgets: [
+        { id: 'carsystems', enabled: true, layout, config },
+        {
+          id: 'carsystems-2',
+          type: 'carsystems',
+          enabled: true,
+          layout,
+          config: { ...config, layout: 'brakeBias', labelStyle: 'outline' },
+        },
+      ],
+    });
+    expect(dashboard.widgets[0]).toMatchObject({
+      layout,
+      config: { ...config, layout: 'classic', labelStyle: 'filled' },
+    });
+    expect(dashboard.widgets[1].config).toMatchObject({
+      ...config,
+      layout: 'brakeBias',
+      labelStyle: 'outline',
+    });
+  });
+
   describe('Twitch Chat to Stream Chat migration', () => {
     it('migrates twitchchat next to a null entry instead of throwing', () => {
       const result = withDashboardDefaults({
