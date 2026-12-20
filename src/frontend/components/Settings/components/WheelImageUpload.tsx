@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { prepareWheelImage } from '../../Input/InputSteer/wheelImageUpload';
 
 interface WheelImageUploadProps {
@@ -18,6 +18,14 @@ export const WheelImageUpload = ({
   const inputId = useId();
   const [error, setError] = useState('');
   const readVersion = useRef(0);
+  // Leaving the page drops an upload still in progress: its result would
+  // otherwise land after a newer choice made once the page is open again.
+  useEffect(() => {
+    const version = readVersion;
+    return () => {
+      version.current += 1;
+    };
+  }, []);
 
   const selectImage = async (file: File | undefined) => {
     if (!file) return;

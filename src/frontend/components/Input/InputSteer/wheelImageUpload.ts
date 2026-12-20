@@ -54,7 +54,12 @@ export const prepareWheelImage = async (
   if (file.size > MAX_WHEEL_FILE_BYTES) {
     return fail('Choose an image smaller than 5 MB.');
   }
-  const size = await readPngSize(file);
+  let size: Awaited<ReturnType<typeof readPngSize>>;
+  try {
+    size = await readPngSize(file);
+  } catch {
+    return fail(UNREADABLE);
+  }
   if (!size) return fail('Choose a PNG image.');
   if (!size.width || !size.height) return fail(UNREADABLE);
   if (
@@ -97,6 +102,9 @@ export const prepareWheelImage = async (
     );
     if (!blob) return fail(UNREADABLE);
     return { ok: true, dataUrl: await blobToDataUrl(blob), ...target };
+  } catch {
+    // A failed read or encode still explains itself and keeps the old wheel.
+    return fail(UNREADABLE);
   } finally {
     bitmap.close();
   }

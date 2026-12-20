@@ -78,4 +78,26 @@ describe('WheelImageUpload', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(onChange).not.toHaveBeenCalledWith(NEW);
   });
+
+  it('drops an upload still in progress when the page is left', async () => {
+    let finish: (
+      value: Awaited<ReturnType<typeof prepareWheelImage>>
+    ) => void = () => undefined;
+    vi.mocked(prepareWheelImage).mockReturnValue(
+      new Promise((resolve) => (finish = resolve))
+    );
+    const onChange = vi.fn();
+    const { unmount } = render(
+      <WheelImageUpload image={SAVED} onChange={onChange} />
+    );
+    fireEvent.change(screen.getByLabelText('Wheel image'), {
+      target: { files: [file()] },
+    });
+    // Leaving Options unmounts the uploader; a new one may remove the image.
+    unmount();
+    finish({ ok: true, dataUrl: NEW, width: 1, height: 1 });
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(onChange).not.toHaveBeenCalled();
+  });
 });

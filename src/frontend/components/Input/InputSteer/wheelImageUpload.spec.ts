@@ -128,3 +128,31 @@ describe('readPngSize', () => {
     ).toBeUndefined();
   });
 });
+
+describe('prepareWheelImage when reading fails', () => {
+  it('explains a file that cannot be read, rather than failing silently', async () => {
+    const unreadable = pngFile(200, 150);
+    vi.spyOn(unreadable, 'slice').mockReturnValue({
+      arrayBuffer: () => Promise.reject(new Error('read failed')),
+    } as unknown as Blob);
+    expect(await prepareWheelImage(unreadable)).toEqual({
+      ok: false,
+      error: 'This image could not be read.',
+    });
+  });
+
+  it('explains an image that cannot be saved, and still frees it', async () => {
+    const close = vi.fn();
+    decode.mockResolvedValueOnce({ width: 200, height: 150, close });
+    vi.spyOn(FileReader.prototype, 'readAsDataURL').mockImplementation(
+      function (this: FileReader) {
+        this.onerror?.(new ProgressEvent('error') as never);
+      }
+    );
+    expect(await prepareWheelImage(pngFile(200, 150))).toEqual({
+      ok: false,
+      error: 'This image could not be read.',
+    });
+    expect(close).toHaveBeenCalled();
+  });
+});
