@@ -1,6 +1,7 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
 import { WidgetScaleSettings } from '../components/WidgetScaleSettings';
+import { WidgetCornerSettings } from '../components/WidgetCornerSettings';
 import { useDashboard, useSessionStore } from '@irdashies/context';
 import type {
   RadarConfig,
@@ -177,7 +178,13 @@ const SectionView = ({
         )}
       </div>
       {showScale && (
-        <WidgetScaleSettings widgetId={widgetId} separated={items.length > 0} />
+        <>
+          <WidgetScaleSettings widgetId={widgetId} />
+          <WidgetCornerSettings
+            widgetId={widgetId}
+            separated={items.length > 0}
+          />
+        </>
       )}
       {section.dev && level === 2 && section.id === 'processing' && (
         <p className="text-sm rounded-md border border-amber-500/40 bg-amber-500/10 text-amber-200 px-3 py-2">

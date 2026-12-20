@@ -151,7 +151,10 @@ export const DockPanelContent = memo(
         fallback={PANEL_ERROR}
       >
         <WidgetRuntimeProvider widgetType={type}>
-          <WidgetScale scale={resolved.widget.scale}>
+          <WidgetScale
+            scale={resolved.widget.scale}
+            corners={resolved.widget.corners}
+          >
             {/* embedded: this copy must never write to disk. */}
             <WidgetInstanceProvider widget={resolved.widget}>
               <Widget {...resolved.widget.config} embedded />

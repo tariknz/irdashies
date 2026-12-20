@@ -105,7 +105,9 @@ export const WidgetContainer = memo(
                 perfMetrics.recordRaw('widgetRender', actualDuration);
             }}
           >
-            <WidgetScale scale={widget.scale}>{children}</WidgetScale>
+            <WidgetScale scale={widget.scale} corners={widget.corners}>
+              {children}
+            </WidgetScale>
           </Profiler>
         </div>
 

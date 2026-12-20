@@ -140,6 +140,28 @@ describe('individual window setting', () => {
     );
   });
 
+  it('shows Corner Radius at 100% by default and saves a new value', () => {
+    render(<GeneralSettings />);
+    expect(
+      screen.getByRole('heading', { name: 'Corner Radius', level: 4 })
+    ).toBeInTheDocument();
+    const slider = screen.getByRole('slider', {
+      name: 'Overlay corner radius',
+    });
+    expect(slider).toHaveValue('100');
+    expect(screen.getByText('100%')).toBeInTheDocument();
+    expect(mocks.update).not.toHaveBeenCalled();
+
+    fireEvent.change(slider, { target: { value: '0' } });
+
+    expect(screen.getByText('Square')).toBeInTheDocument();
+    expect(mocks.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        generalSettings: expect.objectContaining({ cornerRadius: 0 }),
+      })
+    );
+  });
+
   it('shows the new profile settings without saving an unsupported font weight on render', () => {
     const view = render(<GeneralSettings />);
     mocks.dashboard = {

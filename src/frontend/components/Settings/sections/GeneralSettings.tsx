@@ -105,6 +105,7 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
     closeToTray: savedSettings?.closeToTray ?? true,
     simulator: savedSettings?.simulator ?? 'auto',
     compactMode: savedSettings?.compactMode ?? 'off',
+    cornerRadius: savedSettings?.cornerRadius ?? 100,
     overlayAlwaysOnTop: savedSettings?.overlayAlwaysOnTop ?? true,
     overlayWindowMode:
       savedSettings?.overlayWindowMode === 'widget' ? 'widget' : 'display',
@@ -444,6 +445,36 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
                 <option value="compact">Compact</option>
                 <option value="ultra">Ultra</option>
               </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] items-center gap-x-5 gap-y-2">
+            <div
+              className="flex flex-wrap items-center justify-between gap-2"
+              title="How rounded every overlay's corners are: backgrounds, rows and badges. Each widget can override it per corner."
+            >
+              <h4 className="text-md font-medium text-slate-200">
+                Corner Radius
+              </h4>
+              <span className="text-sm tabular-nums text-slate-300">
+                {settings.cornerRadius === 0
+                  ? 'Square'
+                  : `${settings.cornerRadius}%`}
+              </span>
+            </div>
+            <div className="min-w-0">
+              <input
+                aria-label="Overlay corner radius"
+                type="range"
+                min="0"
+                max="400"
+                step="25"
+                value={settings.cornerRadius}
+                onChange={(e) =>
+                  updateDashboard({ cornerRadius: Number(e.target.value) })
+                }
+                className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer slider accent-accent-500"
+              />
             </div>
           </div>
 

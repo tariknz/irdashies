@@ -68,7 +68,7 @@ export const IndividualWidgetView = ({
             height: widget.layout.height,
           }}
         >
-          <WidgetScale scale={widget.scale}>
+          <WidgetScale scale={widget.scale} corners={widget.corners}>
             {running || widget.alwaysEnabled ? (
               <ErrorBoundary label={`widget:${type}`} resetAfterMs={2000}>
                 <WidgetInstanceProvider widget={widget}>
