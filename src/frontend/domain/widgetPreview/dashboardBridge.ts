@@ -1,6 +1,7 @@
 import type { DashboardBridge, DashboardLayout } from '@irdashies/types';
 
 interface PreviewDashboardOptions {
+  demoMode?: boolean;
   readAsset?: (
     kind: 'garageCover' | 'playerIcon',
     filename: string
@@ -12,7 +13,11 @@ interface PreviewDashboardOptions {
 /** All mutations remain inside the preview, never reaching Electron or the sim. */
 export function createPreviewDashboardBridge(
   initial: DashboardLayout,
-  { readAsset = async () => null, onSave }: PreviewDashboardOptions = {}
+  {
+    readAsset = async () => null,
+    onSave,
+    demoMode = true,
+  }: PreviewDashboardOptions = {}
 ) {
   let dashboard = initial;
   const callbacks = new Set<(value: DashboardLayout) => void>();
@@ -49,10 +54,10 @@ export function createPreviewDashboardBridge(
     getAppVersion: async () => '',
     toggleDemoMode: noop,
     onDemoModeChanged: (callback) => {
-      callback(true);
+      callback(demoMode);
       return noop;
     },
-    getIsDemoMode: async () => true,
+    getIsDemoMode: async () => demoMode,
     getActiveSimulator: async () => null,
     getCurrentDashboard: () => dashboard,
     saveGarageCoverImage: async () => '',

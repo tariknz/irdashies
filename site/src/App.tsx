@@ -1,14 +1,16 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy } from 'react';
+import { DeferredPreview } from './components/DeferredPreview';
 import { GithubLogo } from '@phosphor-icons/react';
 import { Hero } from './sections/Hero';
 import { Features } from './sections/Features';
-
+import { RacingTools } from './sections/RacingTools';
 import { Community } from './sections/Community';
 import { Footer } from './sections/Footer';
 
 const LivePreview = lazy(() =>
   import('./sections/LivePreview').then((m) => ({ default: m.LivePreview }))
 );
+const WidgetExplorer = lazy(() => import('./sections/WidgetExplorer'));
 
 function PreviewFallback() {
   return (
@@ -27,39 +29,6 @@ function PreviewFallback() {
   );
 }
 
-function DeferredPreview() {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-    if (typeof IntersectionObserver === 'undefined') {
-      setVisible(true);
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setVisible(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: '100px' }
-    );
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, []);
-
-  return (
-    <div id="preview" ref={containerRef}>
-      <Suspense fallback={<PreviewFallback />}>
-        {visible ? <LivePreview /> : <PreviewFallback />}
-      </Suspense>
-    </div>
-  );
-}
-
 export function App() {
   return (
     <div className="min-h-screen bg-slate-950 text-white font-sans antialiased">
@@ -73,7 +42,23 @@ export function App() {
         GitHub
       </a>
       <Hero />
-      <DeferredPreview />
+      <DeferredPreview id="preview" fallback={<PreviewFallback />}>
+        <LivePreview />
+      </DeferredPreview>
+      <DeferredPreview
+        id="widgets"
+        fallback={
+          <div
+            className="h-180 grid place-items-center text-sm text-slate-400"
+            role="status"
+          >
+            Loading widgets…
+          </div>
+        }
+      >
+        <WidgetExplorer />
+      </DeferredPreview>
+      <RacingTools />
       <Features />
       <Community />
       <Footer />

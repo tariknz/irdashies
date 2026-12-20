@@ -133,7 +133,12 @@ export const PreviewWidgetItem = memo(function PreviewWidgetItem({
   };
 
   return (
-    <div style={containerStyle} data-widget-id={widgetId}>
+    <div
+      className="pointer-events-auto"
+      style={containerStyle}
+      data-widget-id={widgetId}
+      data-race-widget={widgetId}
+    >
       <div
         {...dragHandleProps}
         className="w-full h-full overflow-hidden text-white relative"
