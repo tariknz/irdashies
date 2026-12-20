@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   DashboardLayout,
@@ -56,6 +56,12 @@ const withLayout = (
 };
 
 describe('LapTraceSettings', () => {
+  async function startSessionBestReset() {
+    const reset = screen.getByRole('button', { name: 'Reset session best' });
+    await waitFor(() => expect(reset).toBeEnabled());
+    fireEvent.click(reset);
+  }
+
   beforeEach(() => {
     localStorage.setItem('lapTraceTab', 'corner');
   });
@@ -459,7 +465,7 @@ describe('LapTraceSettings', () => {
     });
 
     render(<LapTraceSettings />);
-    fireEvent.click(await screen.findByText('Reset session best'));
+    await startSessionBestReset();
     expect(
       screen.getByText(
         'Delete the session best for Imola — Ferrari 296? This cannot be undone.'
@@ -506,7 +512,7 @@ describe('LapTraceSettings', () => {
       });
 
       render(<LapTraceSettings />);
-      fireEvent.click(await screen.findByText('Reset session best'));
+      await startSessionBestReset();
       fireEvent.click(screen.getByText('Delete'));
 
       expect(await screen.findByRole('alert')).toHaveTextContent(message);
@@ -539,7 +545,7 @@ describe('LapTraceSettings', () => {
     });
 
     render(<LapTraceSettings />);
-    fireEvent.click(await screen.findByText('Reset session best'));
+    await startSessionBestReset();
     getCurrentBestLapInfo.mockResolvedValue({
       ...stored,
       hasSessionBest: false,

@@ -34,6 +34,22 @@ describe('preview dashboard bridge', () => {
     expect(onSave).toHaveBeenCalledOnce();
   });
 
+  it('forwards the preview simulator and only reports changes', async () => {
+    const { bridge, update } = createPreviewDashboardBridge(defaultDashboard, {
+      simulator: 'iracing',
+    });
+    expect(await bridge.getActiveSimulator?.()).toBe('iracing');
+    const receive = vi.fn();
+    const stop = bridge.onSimulatorChanged?.(receive);
+    update(defaultDashboard, 'lmu');
+    update(changed);
+    expect(await bridge.getActiveSimulator?.()).toBe('lmu');
+    expect(receive).toHaveBeenCalledExactlyOnceWith('lmu');
+    stop?.();
+    update(defaultDashboard, null);
+    expect(receive).toHaveBeenCalledOnce();
+  });
+
   it('reads assets only through the owning host callback', async () => {
     const readAsset = vi.fn(async () => 'data:image/png;base64,sample');
     const { bridge } = createPreviewDashboardBridge(defaultDashboard, {

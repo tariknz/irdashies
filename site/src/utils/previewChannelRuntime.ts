@@ -3,6 +3,8 @@ import {
   type ChannelName,
   type ChannelPayloads,
   type IrSdkSourceBridge,
+  type WidgetPreviewBridge,
+  type WidgetPreviewDemo,
 } from '@irdashies/types';
 import logger from '@irdashies/utils/logger';
 import { ChannelSubscriptions } from '../../../src/shared/channelSubscriptions';
@@ -23,6 +25,8 @@ import { createWidgetPreviewRuntime } from '../../../src/app/bridge/widgetPrevie
 
 export interface PreviewChannelRuntime {
   bridge: ChannelBridge;
+  getSession: ReturnType<typeof createWidgetPreviewRuntime>['getSession'];
+  getTelemetry: ReturnType<typeof createWidgetPreviewRuntime>['getTelemetry'];
   dispose: () => void;
 }
 
@@ -32,7 +36,8 @@ const noopMetrics = {
 };
 
 export function createPreviewChannelRuntime(
-  source: IrSdkSourceBridge
+  source:
+    Pick<IrSdkSourceBridge, 'onSessionData' | 'onTelemetry'> | WidgetPreviewDemo
 ): PreviewChannelRuntime {
   let disposed = false;
 
@@ -59,10 +64,10 @@ export function createPreviewChannelRuntime(
       // mounted at page load freeze on the processor's empty initial
       // snapshot. One clone per delivery, shared by all consumers — exactly
       // what a renderer receives from a single IPC delivery.
-      subscriptions.deliver(
-        channel,
-        structuredClone(payload) as ChannelPayloads[ChannelName]
-      );
+      // The settings iframe gets this copy from postMessage already.
+      const snapshot =
+        typeof source === 'string' ? payload : structuredClone(payload);
+      subscriptions.deliver(channel, snapshot as ChannelPayloads[ChannelName]);
     },
   };
 
@@ -70,7 +75,7 @@ export function createPreviewChannelRuntime(
     target,
     noopMetrics,
     (message, error) => logger.error(message, error),
-    { source }
+    typeof source === 'string' ? { demo: source } : { source }
   );
 
   const subscriptions = new ChannelSubscriptions(
@@ -104,11 +109,50 @@ export function createPreviewChannelRuntime(
 
   return {
     bridge,
+    getSession: runtime.getSession,
+    getTelemetry: runtime.getTelemetry,
     dispose: () => {
       if (disposed) return;
       disposed = true;
       runtime.dispose();
       subscriptions.clear();
+    },
+  };
+}
+
+/** The settings iframe owns one disposable demo, independent of the race. */
+export function createSitePreviewBridge(
+  container: HTMLElement
+): WidgetPreviewBridge {
+  let runtime: PreviewChannelRuntime | undefined;
+  return {
+    async connect(demo = 'full') {
+      runtime?.dispose();
+      runtime = createPreviewChannelRuntime(demo);
+      return runtime.getSession();
+    },
+    async disconnect() {
+      runtime?.dispose();
+      runtime = undefined;
+    },
+    subscribe(channel, callback, rate) {
+      return (
+        runtime?.bridge.subscribe(channel, callback, rate) ?? (() => undefined)
+      );
+    },
+    async getTelemetry() {
+      return runtime?.getTelemetry() ?? null;
+    },
+    onStatus(callback) {
+      if (!window.IntersectionObserver) {
+        callback({ driving: false, windowHidden: false });
+        return () => undefined;
+      }
+      const observer = new IntersectionObserver(([entry]) => {
+        callback({ driving: false, windowHidden: !entry.isIntersecting });
+      });
+      observer.observe(container);
+      return () => observer.disconnect();
     },
   };
 }

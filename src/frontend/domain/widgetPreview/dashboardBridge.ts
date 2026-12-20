@@ -1,6 +1,12 @@
-import type { DashboardBridge, DashboardLayout } from '@irdashies/types';
+import type {
+  ActiveSimulator,
+  DashboardBridge,
+  DashboardLayout,
+} from '@irdashies/types';
 
 interface PreviewDashboardOptions {
+  demoMode?: boolean;
+  simulator?: ActiveSimulator | null;
   readAsset?: (
     kind: 'garageCover' | 'playerIcon',
     filename: string
@@ -12,7 +18,12 @@ interface PreviewDashboardOptions {
 /** All mutations remain inside the preview, never reaching Electron or the sim. */
 export function createPreviewDashboardBridge(
   initial: DashboardLayout,
-  { readAsset = async () => null, onSave }: PreviewDashboardOptions = {}
+  {
+    readAsset = async () => null,
+    onSave,
+    demoMode = true,
+    simulator = null,
+  }: PreviewDashboardOptions = {}
 ) {
   let dashboard = initial;
   const callbacks = new Set<(value: DashboardLayout) => void>();
@@ -24,8 +35,13 @@ export function createPreviewDashboardBridge(
   };
   const noop = () => undefined;
   const done = async () => undefined;
-  const update = (value: DashboardLayout) => {
+  const simulatorListeners = new Set<(value: ActiveSimulator | null) => void>();
+  const update = (value: DashboardLayout, nextSimulator = simulator) => {
     dashboard = value;
+    if (nextSimulator !== simulator) {
+      simulator = nextSimulator;
+      simulatorListeners.forEach((notify) => notify(simulator));
+    }
     callbacks.forEach((callback) => callback(value));
   };
   const bridge: DashboardBridge = {
@@ -49,11 +65,15 @@ export function createPreviewDashboardBridge(
     getAppVersion: async () => '',
     toggleDemoMode: noop,
     onDemoModeChanged: (callback) => {
-      callback(true);
+      callback(demoMode);
       return noop;
     },
-    getIsDemoMode: async () => true,
-    getActiveSimulator: async () => null,
+    getIsDemoMode: async () => demoMode,
+    getActiveSimulator: async () => simulator,
+    onSimulatorChanged: (notify) => {
+      simulatorListeners.add(notify);
+      return () => simulatorListeners.delete(notify);
+    },
     getCurrentDashboard: () => dashboard,
     saveGarageCoverImage: async () => '',
     getGarageCoverImageAsDataUrl: (filename) =>

@@ -139,9 +139,12 @@ function renderPreview(config: WidgetPreviewConfig, session?: Session) {
   currentType = type;
   const value = previewDashboard(config.dashboard, widget);
   if (!dashboard) {
-    dashboard = createPreviewDashboardBridge(value, { readAsset });
+    dashboard = createPreviewDashboardBridge(value, {
+      readAsset,
+      simulator: config.simulator,
+    });
     window.dashboardBridge = dashboard.bridge;
-  } else dashboard.update(value);
+  } else dashboard.update(value, config.simulator ?? null);
   if (session) {
     useSessionStore.getState().setSession(session);
     storage.updateSession(session);
