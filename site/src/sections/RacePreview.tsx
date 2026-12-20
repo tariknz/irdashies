@@ -162,7 +162,7 @@ export function RacePreview({
   }, [video]);
   const startFromTap = () => {
     // Safari can require play() directly in the gesture handler.
-    play();
+    if (visible) play();
     setWanted(true);
   };
   useEffect(() => {
