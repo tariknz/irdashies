@@ -192,27 +192,11 @@ export function LivePreview() {
       }).bridge
   );
   return (
-    <section
-      className="relative py-8 px-4 sm:px-6"
-      aria-labelledby="race-heading"
-    >
-      <div className="mx-auto w-full max-w-7xl mb-4">
-        <h2
-          id="race-heading"
-          className="text-2xl md:text-3xl font-black uppercase tracking-tight"
-        >
-          See It In <span className="text-red-600">Action</span>
-        </h2>
-        <p className="text-sm text-slate-400 mt-1">
-          Road Atlanta · Ferrari 296 GT3 · Recorded iRacing telemetry
-        </p>
-      </div>
-      <DashboardProvider bridge={bridge}>
-        <DashboardReady>
-          <PreviewEditor />
-        </DashboardReady>
-      </DashboardProvider>
-    </section>
+    <DashboardProvider bridge={bridge}>
+      <DashboardReady>
+        <PreviewEditor />
+      </DashboardReady>
+    </DashboardProvider>
   );
 }
 
@@ -291,12 +275,16 @@ function PreviewEditor() {
     useState<PreviewSettingsRequest | null>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    // Match the phone poster's stacked layout before the first paint.
+    setCanvasSize({ width: canvas.clientWidth, height: canvas.clientHeight });
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
       if (width > 0 && height > 0) setCanvasSize({ width, height });
     });
-    if (canvasRef.current) observer.observe(canvasRef.current);
+    observer.observe(canvas);
     return () => observer.disconnect();
   }, []);
   useEffect(() => {

@@ -1,70 +1,177 @@
+import { useState } from 'react';
 import {
+  CaretDown,
+  Keyboard,
+  MagnifyingGlassPlus,
   Monitor,
   Palette,
-  Keyboard,
-  Wrench,
   Tag,
+  Trophy,
   UserCircleGear,
+  Wrench,
 } from '@phosphor-icons/react';
-import type { ReactNode } from 'react';
+import league from '../assets/features/league.png';
+import profiles from '../assets/features/profiles.png';
+import themes from '../assets/features/themes.png';
+import obs from '../assets/features/obs.png';
+import keys from '../assets/features/keys.png';
+import setup from '../assets/features/setup.png';
+import tags from '../assets/features/tags.png';
 
-interface FeatureProps {
-  icon: ReactNode;
-  title: string;
-  description: string;
-}
-
-function Feature({ icon, title, description }: FeatureProps) {
-  return (
-    <div className="flex gap-3">
-      <div className="text-slate-400 shrink-0 mt-0.5">{icon}</div>
-      <div>
-        <h3 className="text-sm font-bold text-white mb-0.5">{title}</h3>
-        <p className="text-sm text-slate-400 leading-relaxed">{description}</p>
-      </div>
-    </div>
-  );
-}
+const features = [
+  {
+    title: 'League Mode',
+    icon: Trophy,
+    description:
+      'Create custom classes, assign drivers by rule and show nicknames across overlays.',
+    image: league,
+    alt: 'League settings with Sunday Cup selected and Pro and Am classes',
+  },
+  {
+    title: 'Profiles',
+    icon: UserCircleGear,
+    description:
+      'Switch profiles automatically for practice, qualifying, racing and spotting.',
+    image: profiles,
+    alt: 'Default and Endurance profiles with layout switching controls',
+  },
+  {
+    title: 'Appearance',
+    icon: Palette,
+    description:
+      'Set fonts, text size, background colours and highlights for your overlays.',
+    image: themes,
+    alt: 'Font size preview, compact mode, black theme and red highlight settings',
+  },
+  {
+    title: 'Driver Tags',
+    icon: Tag,
+    description:
+      'Mark drivers with custom colours and icons in Standings and Relative.',
+    image: tags,
+    alt: 'Default driver tags and custom groups for teammates and league drivers',
+  },
+  {
+    title: 'Setup Comparison',
+    icon: Wrench,
+    description:
+      'Save iRacing setup snapshots and compare the settings that changed between runs.',
+    image: setup,
+    alt: 'Three setup snapshots with changes in tyre pressure and temperature highlighted',
+  },
+  {
+    title: 'OBS & VR',
+    icon: Monitor,
+    description:
+      'Set up a separate layout for OBS, Streamlabs or OpenKneeboard.',
+    image: obs,
+    alt: 'Profile browser source addresses and Copy for OBS button',
+  },
+  {
+    title: 'Key Bindings',
+    icon: Keyboard,
+    description:
+      'Bind keyboard shortcuts or wheel buttons to toggle widgets, edit layouts and switch profiles.',
+    image: keys,
+    alt: 'Keyboard shortcuts for editing the layout and switching profiles',
+  },
+];
 
 export function Features() {
+  const [selected, setSelected] = useState(features[0]);
   return (
-    <section className="relative py-16 px-6">
-      <div className="max-w-5xl mx-auto">
-        <h2 className="text-3xl md:text-4xl font-black uppercase tracking-tight mb-3">
-          Beyond the <span className="text-red-600">Overlays</span>
+    <section
+      aria-labelledby="features-title"
+      className="border-t border-slate-800 py-10 lg:py-14"
+    >
+      <div className="mb-5 flex items-center justify-between gap-2">
+        <h2
+          id="features-title"
+          className="text-2xl font-black uppercase tracking-tight text-white md:text-3xl"
+        >
+          Additional <span className="text-red-600">Features</span>
         </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-10 gap-y-8 mt-8">
-          <Feature
-            icon={<UserCircleGear size={20} weight="bold" />}
-            title="Layouts & Profiles"
-            description="Switch layouts automatically between sessions. Import, export, and share your setup."
-          />
-          <Feature
-            icon={<Palette size={20} weight="bold" />}
-            title="Themes & Appearance"
-            description="Choose your colours, fonts, and backgrounds. Move and resize widgets to suit your screen."
-          />
-          <Feature
-            icon={<Monitor size={20} weight="bold" />}
-            title="OBS & VR"
-            description="Each widget has its own browser-source URL for OBS, Streamlabs, or OpenKneeboard."
-          />
-          <Feature
-            icon={<Wrench size={20} weight="bold" />}
-            title="Setup Compare"
-            description="Save car setup snapshots and compare what changed between runs."
-          />
-          <Feature
-            icon={<Keyboard size={20} weight="bold" />}
-            title="Keyboard & Wheel Controls"
-            description="Bind keys and controller buttons to toggle widgets, edit layouts, and switch profiles."
-          />
-          <Feature
-            icon={<Tag size={20} weight="bold" />}
-            title="Driver Tags"
-            description="Mark friends and other drivers with custom colours and icons in Standings and Relative."
-          />
+        <a
+          href={selected.image}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={'Open full-size screenshot of ' + selected.title}
+          className="flex min-h-11 min-w-11 items-center justify-center gap-2 text-sm font-bold text-slate-300 transition-colors hover:text-white"
+        >
+          <MagnifyingGlassPlus size={18} weight="bold" />
+          <span className="hidden sm:inline">View full size</span>
+        </a>
+      </div>
+      <div className="grid items-start gap-4 md:grid-cols-[13rem_minmax(0,1fr)] md:gap-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-10">
+        <div>
+          <div
+            className="hidden gap-1 md:grid"
+            role="group"
+            aria-label="Additional features"
+          >
+            {features.map((feature) => (
+              <button
+                type="button"
+                key={feature.title}
+                aria-pressed={selected === feature}
+                aria-controls="feature-preview"
+                onClick={() => setSelected(feature)}
+                className="group flex cursor-pointer items-center gap-3 rounded-md border border-transparent px-3 py-2 text-left text-sm font-semibold text-slate-300 transition-colors hover:bg-slate-900 hover:text-white focus-visible:outline-red-500 aria-pressed:border-red-500/30 aria-pressed:bg-red-500/10 aria-pressed:text-white"
+              >
+                <feature.icon
+                  size={17}
+                  className="shrink-0 text-slate-400 group-aria-pressed:text-red-500"
+                />
+                {feature.title}
+              </button>
+            ))}
+          </div>
+          <label className="relative flex items-center md:hidden">
+            <selected.icon
+              size={18}
+              className="pointer-events-none absolute left-3 text-red-500"
+            />
+            <select
+              aria-label="Feature"
+              aria-controls="feature-preview"
+              value={selected.title}
+              onChange={(event) =>
+                setSelected(features[event.currentTarget.selectedIndex])
+              }
+              className="min-h-11 w-full appearance-none rounded-md border border-slate-700 bg-slate-900 px-10 text-base font-bold text-white"
+            >
+              {features.map(({ title }) => (
+                <option key={title}>{title}</option>
+              ))}
+            </select>
+            <CaretDown
+              size={16}
+              className="pointer-events-none absolute right-3"
+            />
+          </label>
+          <p
+            aria-live="polite"
+            className="mt-3 text-sm leading-relaxed text-slate-400 md:mt-5 md:border-t md:border-slate-800 md:pt-4"
+          >
+            {selected.description}
+          </p>
         </div>
+        <a
+          id="feature-preview"
+          href={selected.image}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="block overflow-hidden rounded-lg border border-slate-700 transition-colors hover:border-slate-500 focus-visible:outline-red-500"
+        >
+          <img
+            src={selected.image}
+            alt={selected.alt}
+            width={980}
+            height={720}
+            loading="lazy"
+            className="h-auto w-full"
+          />
+        </a>
       </div>
     </section>
   );

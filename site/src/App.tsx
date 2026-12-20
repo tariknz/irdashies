@@ -1,6 +1,7 @@
 import { lazy } from 'react';
-import { DeferredPreview } from './components/DeferredPreview';
 import { GithubLogo } from '@phosphor-icons/react';
+import { DeferredPreview } from './components/DeferredPreview';
+import { RacePoster } from './components/RacePoster';
 import { Hero } from './sections/Hero';
 import { Features } from './sections/Features';
 import { RacingTools } from './sections/RacingTools';
@@ -11,23 +12,6 @@ const LivePreview = lazy(() =>
   import('./sections/LivePreview').then((m) => ({ default: m.LivePreview }))
 );
 const WidgetExplorer = lazy(() => import('./sections/WidgetExplorer'));
-
-function PreviewFallback() {
-  return (
-    <section className="py-8 px-6">
-      <div className="max-w-7xl mx-auto">
-        <h2 className="text-2xl md:text-3xl font-black uppercase tracking-tight mb-4">
-          See It In <span className="text-red-600">Action</span>
-        </h2>
-        <div className="h-100 lg:h-160 bg-slate-900/40 border border-slate-800/50 rounded-sm flex items-center justify-center">
-          <div role="status" className="text-slate-400 text-sm">
-            Loading preview...
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
 
 export function App() {
   return (
@@ -42,14 +26,44 @@ export function App() {
         GitHub
       </a>
       <Hero />
-      <DeferredPreview id="preview" fallback={<PreviewFallback />}>
-        <LivePreview />
-      </DeferredPreview>
+      <section
+        id="preview"
+        aria-labelledby="race-heading"
+        className="px-4 py-8 sm:px-6"
+      >
+        <div className="mx-auto w-full max-w-7xl mb-4">
+          <h2
+            id="race-heading"
+            className="text-2xl md:text-3xl font-black uppercase tracking-tight"
+          >
+            See It In <span className="text-red-600">Action</span>
+          </h2>
+          <p className="text-sm text-slate-400 mt-1">
+            Road Atlanta · Ferrari 296 GT3 · Recorded iRacing telemetry
+          </p>
+        </div>
+        <DeferredPreview
+          threshold={0.5}
+          fallback={
+            <a
+              href="#preview"
+              aria-label="View race preview"
+              className="relative mx-auto block max-w-7xl overflow-hidden rounded-sm border border-slate-700/50 bg-slate-900 pt-[39px]"
+            >
+              <div className="aspect-[640/648] motion-reduce:aspect-video md:aspect-video" />
+              <RacePoster />
+            </a>
+          }
+        >
+          <LivePreview />
+        </DeferredPreview>
+      </section>
       <DeferredPreview
         id="widgets"
+        threshold={0.1}
         fallback={
           <div
-            className="h-180 grid place-items-center text-sm text-slate-400"
+            className="grid h-298 place-items-center text-sm text-slate-400 lg:h-226"
             role="status"
           >
             Loading widgets…
@@ -58,8 +72,12 @@ export function App() {
       >
         <WidgetExplorer />
       </DeferredPreview>
-      <RacingTools />
-      <Features />
+      <div className="mt-6 px-4 text-base leading-relaxed text-slate-300 sm:px-6">
+        <div className="mx-auto max-w-7xl">
+          <RacingTools />
+          <Features />
+        </div>
+      </div>
       <Community />
       <Footer />
     </div>

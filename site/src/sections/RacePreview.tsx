@@ -1,3 +1,4 @@
+import { RacePoster } from '../components/RacePoster';
 import {
   type ReactNode,
   type Ref,
@@ -116,7 +117,7 @@ export function RacePreview({
   );
   const [visible, setVisible] = useState(false);
   const playback = useRacePlayback(video, recording);
-  const showInstruments = stacked && started && !error;
+  const showInstruments = stacked && (wanted || started) && !error;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -213,19 +214,7 @@ export function RacePreview({
             <RaceOverlay>{children}</RaceOverlay>
           </LivePreviewProvider>
         )}
-        {!started && (
-          <picture className="pointer-events-none absolute inset-0">
-            <source
-              media="(max-width: 767px)"
-              srcSet="/road-atlanta-mobile.jpg"
-            />
-            <img
-              className="size-full object-cover"
-              src="/road-atlanta.jpg"
-              alt=""
-            />
-          </picture>
-        )}
+        {!started && <RacePoster />}
         {(error || !recording) && (
           <div
             className="absolute inset-0 grid place-content-center bg-slate-950/70 px-4 text-center text-sm"

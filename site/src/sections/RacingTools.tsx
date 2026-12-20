@@ -8,6 +8,7 @@ import incidents from '../../../docs/assets/gantry-standings-incidents.png';
 import graph from '../../../docs/assets/gantry-chart.png';
 import stops from '../../../docs/assets/gantry-pit-stops.png';
 import { corners } from './lapTraceCorners';
+import { DeferredPreview } from '../components/DeferredPreview';
 
 const gantryViews = [
   {
@@ -84,12 +85,13 @@ function Gantry() {
         aria-label={'Open full-size screenshot of ' + view.name.toLowerCase()}
         className="group flex flex-col gap-2"
       >
-        <img
-          src={view.image}
-          alt={view.alt}
-          loading="lazy"
-          className="aspect-[7/4] w-full rounded-lg border border-slate-700 bg-slate-900 object-contain"
-        />
+        <DeferredPreview fallback={<div className="aspect-[7/4]" />}>
+          <img
+            src={view.image}
+            alt={view.alt}
+            className="aspect-[7/4] w-full rounded-lg border border-slate-700 bg-slate-900 object-contain"
+          />
+        </DeferredPreview>
         <span className="flex items-center justify-end gap-1.5 text-xs text-slate-400 group-hover:text-white">
           <MagnifyingGlassPlus size={16} /> View full size
         </span>
@@ -137,13 +139,14 @@ function LapTrace() {
           ))}
         </div>
       </div>
-      <iframe
-        id="lap-trace-demo"
-        title="Lap Trace at Road Atlanta"
-        loading="lazy"
-        className="h-78 w-full rounded-xl border border-slate-700 bg-slate-900 sm:h-88"
-        src={'/index-lap-trace.html#' + corner.name}
-      />
+      <DeferredPreview fallback={<div className="h-78 sm:h-88" />}>
+        <iframe
+          id="lap-trace-demo"
+          title="Lap Trace at Road Atlanta"
+          className="block h-78 w-full rounded-xl border border-slate-700 bg-slate-900 sm:h-88"
+          src={'/index-lap-trace.html#' + corner.name}
+        />
+      </DeferredPreview>
     </section>
   );
 }
@@ -370,10 +373,10 @@ function Performance() {
 
 export function RacingTools() {
   return (
-    <div className="mx-auto mt-6 max-w-[84rem] px-4 text-base leading-relaxed text-slate-300 sm:px-6">
+    <>
       <Gantry />
       <LapTrace />
       <Performance />
-    </div>
+    </>
   );
 }

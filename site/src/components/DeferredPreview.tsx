@@ -4,10 +4,12 @@ export function DeferredPreview({
   id,
   children,
   fallback,
+  threshold = 0,
 }: {
   id?: string;
   children: ReactNode;
   fallback: ReactNode;
+  threshold?: number;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
@@ -20,17 +22,22 @@ export function DeferredPreview({
       return;
     }
     const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
+      ([entry]) => {
+        // A short landscape viewport may never fit the requested fraction.
+        if (
+          entry.isIntersecting &&
+          (entry.intersectionRatio >= threshold ||
+            entry.boundingClientRect.height * threshold >= window.innerHeight)
+        ) {
           setVisible(true);
           observer.disconnect();
         }
       },
-      { rootMargin: '100px' }
+      threshold ? { threshold: [0, threshold] } : { rootMargin: '150px' }
     );
     observer.observe(container);
     return () => observer.disconnect();
-  }, []);
+  }, [threshold]);
 
   return (
     <div id={id} ref={containerRef}>
