@@ -78,9 +78,8 @@ describe('IncidentProcessor', () => {
   });
 
   describe('stopping after a finish', () => {
-    const setupFinish = () => {
+    const setupFinish = (session = raceSession()) => {
       const processor = new IncidentProcessor();
-      const session = raceSession();
       const leader = session.DriverInfo.Drivers[0];
       session.DriverInfo.Drivers.push({
         ...leader,
@@ -122,7 +121,11 @@ describe('IncidentProcessor', () => {
           incidents.push(...processor.snapshot());
         }
       };
-      return { processor, session, incidents, progress, drive };
+      const resumeAt = (frameTick: number) => {
+        tick = frameTick;
+        processor.resetDetectionHistory();
+      };
+      return { processor, session, incidents, progress, drive, resumeAt };
     };
 
     const braking = (tick: number) => Math.max(120 - tick * 1.5, 0);
@@ -173,6 +176,50 @@ describe('IncidentProcessor', () => {
       drive(SessionState.Racing, 1);
       drive(SessionState.Checkered, 1);
       processor.resumeAfterSeek();
+      drive(SessionState.Checkered, 40);
+      drive(SessionState.Checkered, 140, braking);
+
+      expect(incidents.find((i) => i.carIdx === 0)?.debug?.trigger).toBe(
+        'sustained-slow'
+      );
+    });
+
+    it('reports a stopped car when replay resumes before its known finish', () => {
+      const { progress, drive, incidents, resumeAt } = setupFinish();
+      progress[1] = 2.92;
+      drive(SessionState.Racing, 10);
+      drive(SessionState.Checkered, 250);
+
+      // The leader has finished at this replay point, but the lapped car
+      // still has part of its last lap to run.
+      resumeAt(60);
+      progress[0] = 4.005;
+      progress[1] = 2.94;
+      drive(SessionState.Checkered, 20);
+      drive(SessionState.Checkered, 140, braking);
+
+      expect(incidents.map((i) => [i.carIdx, i.debug?.trigger])).toEqual([
+        [1, 'sustained-slow'],
+      ]);
+    });
+
+    it('requires a crossing time to apply official results to a checkered frame', () => {
+      const { drive, incidents } = setupFinish(
+        raceSession({
+          SessionInfo: {
+            Sessions: [
+              {
+                SessionNum: 0,
+                SessionType: 'Race',
+                ResultsOfficial: 1,
+                ResultsPositions: [
+                  { CarIdx: 0, Position: 1, LapsComplete: 4, Time: 0 },
+                ],
+              },
+            ],
+          },
+        })
+      );
       drive(SessionState.Checkered, 40);
       drive(SessionState.Checkered, 140, braking);
 

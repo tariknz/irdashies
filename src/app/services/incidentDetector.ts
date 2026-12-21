@@ -773,7 +773,12 @@ export class IncidentDetector {
       // garage area, has never been above the slow threshold. Once a car
       // finishes, slowing to a stop is expected. Keep impact and off-track
       // detection, and keep looking for stops on the cars still racing.
-      const finished = sessionOver || Boolean(snap.raceFinishTimings?.[carIdx]);
+      // Results can arrive while replay is showing an earlier frame. During
+      // Checkered, require a crossing at or before this frame's session time.
+      const crossingTime = snap.raceFinishTimings?.[carIdx]?.crossingTime;
+      const finished =
+        sessionOver ||
+        (crossingTime !== undefined && crossingTime <= snap.sessionTime);
       // Preserve a stop that already qualified while waiting for a tow,
       // even if its peak decays during that extra time.
       const wasMoving =
