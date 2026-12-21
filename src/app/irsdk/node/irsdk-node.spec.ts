@@ -138,6 +138,35 @@ describe('irsdk-node', () => {
     expect(next.LapDistPct.value).toEqual([0.25]);
   });
 
+  it('reuses one frame object while the variable layout is unchanged', () => {
+    const buffer = new ArrayBuffer(16);
+    const bytes = new DataView(buffer);
+    const variable = (offset: number) => ({
+      value: new Uint8Array(buffer, offset, 4),
+      varType: 4,
+    });
+    const layout = {
+      Speed: variable(0),
+      Throttle: variable(4),
+    } as unknown as NativeTelemetryDataView;
+    const getTelemetryDataView = vi.fn().mockReturnValue(layout);
+    mockSdk.getTelemetryDataView = getTelemetryDataView;
+
+    bytes.setFloat32(0, 10, true);
+    const first = sdk.getTelemetry();
+    bytes.setFloat32(0, 20, true);
+    const next = sdk.getTelemetry();
+    expect(next).toBe(first);
+    expect(next.Speed.value).toEqual([20]);
+
+    getTelemetryDataView.mockReturnValue({
+      Speed: variable(0),
+    } as unknown as NativeTelemetryDataView);
+    const changed = sdk.getTelemetry();
+    expect(changed).not.toBe(first);
+    expect(Object.keys(changed)).toEqual(['Speed']);
+  });
+
   it('reuses the parsed session without copying the text while the revision is unchanged', () => {
     let revision = 3;
     mockSdk.getSessionVersionNum = vi.fn(() => revision);
@@ -1016,7 +1045,7 @@ CarSetup:
       values[0] = 2;
       const second = sdk.getTelemetry();
 
-      expect(second).not.toBe(first);
+      expect(second).toBe(first);
       expect(second.Speed.value).toBe(retained);
       expect(retained).toEqual([2]);
     });
