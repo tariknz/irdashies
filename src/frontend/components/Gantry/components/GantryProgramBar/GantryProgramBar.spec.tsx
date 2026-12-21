@@ -82,7 +82,7 @@ describe('GantryProgramBar', () => {
         isCutAway={true}
       />
     );
-    fireEvent.click(screen.getByText('Return to live'));
+    fireEvent.click(screen.getByRole('button', { name: 'Go live' }));
     expect(cb).toHaveBeenCalledOnce();
   });
 

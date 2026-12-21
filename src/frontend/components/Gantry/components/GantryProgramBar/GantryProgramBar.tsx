@@ -64,9 +64,13 @@ export const GantryProgramBar = memo(
           <button
             type="button"
             onClick={onBackToProgram}
-            className="inline-flex items-center gap-1 px-2.5 h-6 rounded text-xs font-medium text-amber-900 bg-amber-400 transition-colors hover:bg-amber-300 shrink-0"
+            className="inline-flex items-center gap-1.5 px-2.5 h-6 rounded border border-zinc-600 bg-zinc-900 text-xs font-semibold text-white transition-colors hover:bg-zinc-800 shrink-0"
           >
-            Return to live
+            <span
+              aria-hidden="true"
+              className="size-2 rounded-full bg-red-500 motion-safe:animate-pulse"
+            />
+            Go live
           </button>
         )}
       </div>
