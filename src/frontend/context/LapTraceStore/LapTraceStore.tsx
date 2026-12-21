@@ -583,6 +583,11 @@ if (typeof window !== 'undefined') {
 
 /** Newest optimal lap queued for building; older queued builds give way. */
 let optimalTaskToken = 0;
+/**
+ * Moves when this window stops saving laps (another Lap Trace took over), so
+ * a build queued while it still did does not overwrite the new owner's lap.
+ */
+let optimalWriteGeneration = 0;
 
 function saveBestRecord(
   bridge: LapTraceBridge | undefined,
@@ -922,6 +927,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       // session before then drops or runs the queued build.
       const generation = sessionGeneration;
       const token = ++optimalTaskToken;
+      const writeAt = optimalWriteGeneration;
       const current = () =>
         generation === sessionGeneration && token === optimalTaskToken;
       later(() => {
@@ -948,7 +954,9 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
             });
           });
         }
-        saveOptimalRecord(bridge, record);
+        if (writeAt === optimalWriteGeneration) {
+          saveOptimalRecord(bridge, record);
+        }
       });
     }
 
@@ -1215,6 +1223,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
 
   cancelOptimalReload: () => {
     optimalReloadGeneration++;
+    optimalWriteGeneration++;
     optimal.seed(null);
   },
 

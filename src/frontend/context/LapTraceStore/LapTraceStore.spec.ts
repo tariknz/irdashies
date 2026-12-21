@@ -2378,6 +2378,15 @@ describe('LapTraceStore optimal lap', () => {
     expect(optimalSaves(bridge)[0].slice(0, 2)).toEqual([1, 'testcar']);
   });
 
+  it('does not save a queued optimal lap once another window took over saving', async () => {
+    const bridge = await queueOptimalBuild();
+
+    useLapTraceStore.getState().cancelOptimalReload();
+    runPendingLapTraceWork();
+
+    expect(optimalSaves(bridge)).toHaveLength(0);
+  });
+
   it('builds and saves a queued optimal lap when the page is hidden', async () => {
     const bridge = await queueOptimalBuild();
 
