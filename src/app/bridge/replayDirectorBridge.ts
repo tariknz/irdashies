@@ -4,7 +4,15 @@ import type { ReplayDirectorRuntime } from '../processors/replayDirectorRuntime'
 export const setupReplayDirectorBridge = (
   runtime: ReplayDirectorRuntime
 ): void => {
-  ipcMain.handle('replayDirector:backToProgram', () => runtime.backToProgram());
-  ipcMain.handle('replayDirector:resumeAtCut', () => runtime.resumeAtCut());
-  ipcMain.handle('replayDirector:stayHere', () => runtime.stayHere());
+  for (const action of ['backToProgram', 'resumeAtCut', 'stayHere'] as const) {
+    ipcMain.handle('replayDirector:' + action, (_, cutId: unknown) => {
+      if (
+        typeof cutId !== 'number' ||
+        !Number.isSafeInteger(cutId) ||
+        cutId <= 0
+      )
+        return;
+      return runtime[action](cutId);
+    });
+  }
 };

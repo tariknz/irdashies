@@ -13,7 +13,9 @@ const CHANNEL = 'replay.timecode';
  */
 export class ReplayDirectorRuntime {
   private readonly processor: ReplayTimecodeProcessor;
-  private subscribers = 0;
+  private subscribers: number;
+  private unsubscribeSession?: () => void;
+  private unsubscribeTelemetry?: () => void;
   private driverInfo: Session['DriverInfo'] | undefined;
   private readonly disconnects: (() => void)[] = [];
 
@@ -23,16 +25,19 @@ export class ReplayDirectorRuntime {
     private readonly getTapeReplayStatus: () => unknown
   ) {
     this.processor = new ReplayTimecodeProcessor();
+    this.subscribers = bus.subscriberCount(CHANNEL);
 
     this.disconnects.push(
-      lifecycle.onEnter(() => this.processor.onLifecycle({ type: 'enter' })),
-      lifecycle.onDisconnect(() =>
-        this.processor.onLifecycle({ type: 'disconnect' })
-      ),
+      lifecycle.onEnter(() => this.processor.reset()),
+      lifecycle.onDisconnect(() => {
+        this.driverInfo = undefined;
+        this.processor.reset();
+      }),
       bus.onSubscriberCountChanged((channel, count) => {
         if (channel !== CHANNEL) return;
         const gained = count > 0 && this.subscribers === 0;
         this.subscribers = count;
+        if (!count && !this.processor.getCue()) this.processor.reset();
         if (gained) this.bus.publish(CHANNEL, this.processor.snapshot());
       })
     );
@@ -42,21 +47,21 @@ export class ReplayDirectorRuntime {
   }
 
   private wireSource(): void {
+    this.unsubscribeSession?.();
+    this.unsubscribeTelemetry?.();
+    this.processor.reset();
     this.driverInfo = undefined;
     const bridge = getCurrentBridge();
-    if (!bridge) return;
-
-    this.disconnects.push(
-      bridge.onSessionData((session) => {
-        this.driverInfo = session.DriverInfo;
-        this.processor.onSession();
-      }) ?? (() => undefined),
-      bridge.onTelemetry((telemetry: Telemetry) => {
-        if (this.isInactive()) return;
-        const changed = this.processor.onFrame(telemetry);
-        if (changed) this.bus.publish(CHANNEL, this.processor.snapshot());
-      }) ?? (() => undefined)
-    );
+    this.unsubscribeSession = bridge?.onSessionData((session) => {
+      this.driverInfo = session.DriverInfo;
+    });
+    this.unsubscribeTelemetry = bridge?.onTelemetry((telemetry: Telemetry) => {
+      if ((!this.subscribers && !this.processor.getCue()) || this.isInactive())
+        return;
+      const changed = this.processor.onFrame(telemetry);
+      if (changed && this.subscribers)
+        this.bus.publish(CHANNEL, this.processor.snapshot());
+    });
   }
 
   private isInactive(): boolean {
@@ -69,85 +74,66 @@ export class ReplayDirectorRuntime {
     this.bus.publish(CHANNEL, this.processor.snapshot());
   }
 
-  async backToProgram(): Promise<void> {
-    if (this.isInactive()) return;
+  async backToProgram(cutId = this.processor.getCue()?.id): Promise<void> {
+    if (this.isInactive() || this.processor.getCue()?.id !== cutId) return;
     const target = this.processor.programTarget();
     const bridge = getCurrentBridge();
-    if (!bridge) return;
+    if (!bridge || !target) return;
 
-    if (target === null) {
-      logger.info('[ReplayDirector] backToProgram: already on program');
-      return;
-    }
-
-    const snap = this.processor.snapshot();
-    this.processor.expectProgrammaticSeek();
-    if (snap.atLiveEdge) {
-      logger.info('[ReplayDirector] backToProgram: live edge — seeking to end');
-      bridge.changeReplaySpeed(1, false);
-      bridge.triggerReplaySessionSearch(
-        target.sessionNum,
-        target.sessionTime * 1000
-      );
-    } else {
-      logger.info(
-        `[ReplayDirector] backToProgram: seeking to frame ${target.frame} sessionTime ${target.sessionTime}`
-      );
-      bridge.changeReplaySpeed(1, false);
-      bridge.triggerReplaySessionSearch(
-        target.sessionNum,
-        target.sessionTime * 1000
-      );
-    }
-
-    this.processor.returned({
+    bridge.changeReplaySpeed(1, false);
+    bridge.triggerReplaySessionSearch(
+      target.sessionNum,
+      target.sessionTime * 1000
+    );
+    this.processor.requestReturn({
       sessionNum: target.sessionNum,
       sessionTime: target.sessionTime,
       playSpeed: 1,
       slowMotion: false,
+      restoreCamera: false,
     });
-    this.bus.publish(CHANNEL, this.processor.snapshot());
   }
 
-  async resumeAtCut(): Promise<void> {
+  async resumeAtCut(cutId: number): Promise<void> {
     if (this.isInactive()) return;
     const cue = this.processor.getCue();
     const bridge = getCurrentBridge();
-    if (!bridge || !cue) return;
-
-    logger.info(
-      `[ReplayDirector] resumeAtCut: seeking to cue frame ${cue.frame}`
-    );
-    this.processor.expectProgrammaticSeek();
-    bridge.changeReplaySpeed(cue.playSpeed, cue.slowMotion);
-    bridge.triggerReplaySessionSearch(cue.sessionNum, cue.sessionTime * 1000);
+    if (!bridge || !cue || cue.id !== cutId) return;
     const driver = this.driverInfo?.Drivers.find(
       (driver) => driver.CarIdx === cue.camCarIdx
     );
-    if (driver?.CarNumber) {
-      bridge.changeCameraNumber(
-        driver.CarNumber,
-        cue.camGroupNum,
-        cue.camCameraNum
+    if (!driver?.CarNumber) {
+      logger.warn(
+        '[ReplayDirector] Cannot restore cutaway camera without a car number'
       );
+      return;
     }
 
-    this.processor.returned({
+    bridge.changeReplaySpeed(cue.playSpeed, cue.slowMotion);
+    bridge.triggerReplaySessionSearch(cue.sessionNum, cue.sessionTime * 1000);
+    bridge.changeCameraNumber(
+      driver.CarNumber,
+      cue.camGroupNum,
+      cue.camCameraNum
+    );
+    this.processor.requestReturn({
       sessionNum: cue.sessionNum,
       sessionTime: cue.sessionTime,
       playSpeed: cue.playSpeed,
       slowMotion: cue.slowMotion,
+      restoreCamera: true,
     });
-    this.bus.publish(CHANNEL, this.processor.snapshot());
   }
 
-  async stayHere(): Promise<void> {
-    if (this.isInactive()) return;
-    this.processor.returned();
-    this.bus.publish(CHANNEL, this.processor.snapshot());
+  async stayHere(cutId: number): Promise<void> {
+    if (this.isInactive() || this.processor.getCue()?.id !== cutId) return;
+    if (this.processor.stayHere())
+      this.bus.publish(CHANNEL, this.processor.snapshot());
   }
 
   dispose(): void {
+    this.unsubscribeSession?.();
+    this.unsubscribeTelemetry?.();
     this.disconnects.forEach((d) => d());
     this.disconnects.length = 0;
   }

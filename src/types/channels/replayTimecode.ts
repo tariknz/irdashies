@@ -9,10 +9,6 @@ export interface ReplayTimecodeSnapshot {
   sessionNum: number;
   /** Whole seconds. */
   sessionTime: number;
-  frame: number;
-  frameEnd: number;
-  playSpeed: number;
-  slowMotion: boolean;
   /**
    * True while a live session has the playhead within LIVE_EDGE_FRAMES of
    * frameEnd.
@@ -20,6 +16,7 @@ export interface ReplayTimecodeSnapshot {
   atLiveEdge: boolean;
   program: {
     state: ProgramState;
+    cutId: number | null;
     sessionNum: number;
     /** Whole seconds. */
     sessionTime: number;

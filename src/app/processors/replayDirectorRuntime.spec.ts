@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IrSdkSourceBridge, Session, Telemetry } from '@irdashies/types';
-import { getCurrentBridge } from '../bridge/iracingSdk/setup';
+import { getCurrentBridge, onBridgeChanged } from '../bridge/iracingSdk/setup';
 
 vi.mock('../bridge/iracingSdk/setup', () => ({
   getCurrentBridge: vi.fn(() => undefined),
@@ -14,6 +14,13 @@ vi.mock('../logger', () => ({
 import { ChannelBus } from '../bridge/channelBridge';
 import { createSessionLifecycle } from '../sessionLifecycle';
 import { ReplayDirectorRuntime } from './replayDirectorRuntime';
+
+function subscribe(bus: ChannelBus) {
+  bus.subscribe(
+    { id: 1, isDestroyed: () => false, isVisible: () => true, send: vi.fn() },
+    'replay.timecode'
+  );
+}
 
 describe('ReplayDirectorRuntime', () => {
   beforeEach(() => vi.mocked(getCurrentBridge).mockReturnValue(undefined));
@@ -44,6 +51,7 @@ describe('ReplayDirectorRuntime', () => {
         createSessionLifecycle(),
         () => null
       );
+      subscribe(bus);
       const publish = vi.spyOn(bus, 'publish');
       const sessionCallback = bridge.onSessionData.mock.calls[0][0] as (
         session: Session
@@ -51,10 +59,7 @@ describe('ReplayDirectorRuntime', () => {
       const telemetryCallback = bridge.onTelemetry.mock.calls[0][0] as (
         telemetry: Telemetry
       ) => void;
-      sessionCallback({
-        DriverInfo: { Drivers: [{ CarIdx: 7, CarNumber: '042' }] },
-      } as unknown as Session);
-      telemetryCallback({
+      const departure = {
         IsReplayPlaying: { value: [true] },
         ReplayFrameNum: { value: [6000] },
         ReplayFrameNumEnd: { value: [10000] },
@@ -65,9 +70,16 @@ describe('ReplayDirectorRuntime', () => {
         CamCarIdx: { value: [7] },
         CamGroupNumber: { value: [3] },
         CamCameraNumber: { value: [5] },
-      } as unknown as Telemetry);
+      } as unknown as Telemetry;
+      telemetryCallback(departure);
       runtime.cut();
-      await runtime.resumeAtCut();
+      await runtime.resumeAtCut(1);
+      expect(bridge.changeReplaySpeed).not.toHaveBeenCalled();
+      expect(bridge.triggerReplaySessionSearch).not.toHaveBeenCalled();
+      sessionCallback({
+        DriverInfo: { Drivers: [{ CarIdx: 7, CarNumber: '042' }] },
+      } as unknown as Session);
+      await runtime.resumeAtCut(1);
 
       expect(bridge.changeReplaySpeed).toHaveBeenCalledExactlyOnceWith(
         playSpeed,
@@ -91,7 +103,17 @@ describe('ReplayDirectorRuntime', () => {
         ReplaySessionTime: { value: [50] },
         ReplaySessionNum: { value: [2] },
       } as unknown as Telemetry);
+      expect(publish).toHaveBeenLastCalledWith(
+        'replay.timecode',
+        expect.objectContaining({
+          program: expect.objectContaining({ state: 'cutAway', cutId: 1 }),
+        })
+      );
       const speed = slowMotion ? 1 / playSpeed : playSpeed;
+      telemetryCallback({
+        ...departure,
+        ReplaySessionTime: { value: [100 + elapsed * speed] },
+      } as unknown as Telemetry);
       expect(publish).toHaveBeenLastCalledWith(
         'replay.timecode',
         expect.objectContaining({
@@ -104,6 +126,36 @@ describe('ReplayDirectorRuntime', () => {
       runtime.dispose();
     }
   );
+
+  it('detaches both listeners on every swap and skips idle frames', () => {
+    const off = vi.fn();
+    const bridge = {
+      onSessionData: vi.fn(() => off),
+      onTelemetry: vi.fn<IrSdkSourceBridge['onTelemetry']>(() => off),
+    };
+    vi.mocked(getCurrentBridge).mockReturnValue(
+      bridge as unknown as IrSdkSourceBridge
+    );
+    const status = vi.fn(() => null);
+    const bus = new ChannelBus();
+    const runtime = new ReplayDirectorRuntime(
+      bus,
+      createSessionLifecycle(),
+      status
+    );
+    const rewire = vi.mocked(onBridgeChanged).mock.lastCall?.[0];
+    rewire?.(bridge as unknown as IrSdkSourceBridge);
+    rewire?.(bridge as unknown as IrSdkSourceBridge);
+    expect(off).toHaveBeenCalledTimes(4);
+    const emit = bridge.onTelemetry.mock.calls[2][0];
+    emit({} as Telemetry);
+    expect(status).not.toHaveBeenCalled();
+    subscribe(bus);
+    emit({} as Telemetry);
+    expect(status).toHaveBeenCalledOnce();
+    runtime.dispose();
+    expect(off).toHaveBeenCalledTimes(6);
+  });
 
   it('inactive on tape — does not publish when tape replay is active', () => {
     const bus = new ChannelBus();
@@ -144,29 +196,79 @@ describe('ReplayDirectorRuntime', () => {
     runtime.dispose();
   });
 
-  it('stayHere clears cut-away state', async () => {
+  it('rejects stale actions during a hotkey return and after another cut', async () => {
+    const bridge = {
+      onSessionData: vi.fn<IrSdkSourceBridge['onSessionData']>(),
+      onTelemetry: vi.fn<IrSdkSourceBridge['onTelemetry']>(),
+      changeReplaySpeed: vi.fn(),
+      triggerReplaySessionSearch: vi.fn(),
+      changeCameraNumber: vi.fn(),
+    };
+    vi.mocked(getCurrentBridge).mockReturnValue(
+      bridge as unknown as IrSdkSourceBridge
+    );
     const bus = new ChannelBus();
-    const lifecycle = createSessionLifecycle();
-    const getTapeReplayStatus = vi.fn(() => null);
-
     const runtime = new ReplayDirectorRuntime(
       bus,
-      lifecycle,
-      getTapeReplayStatus
+      createSessionLifecycle(),
+      () => null
     );
-    const publishSpy = vi.spyOn(bus, 'publish');
-
+    subscribe(bus);
+    const publish = vi.spyOn(bus, 'publish');
+    const telemetry = bridge.onTelemetry.mock.calls[0][0];
+    bridge.onSessionData.mock.calls[0][0]({
+      DriverInfo: { Drivers: [{ CarIdx: 0, CarNumber: '42' }] },
+    } as unknown as Session);
+    const observe = (time: number) =>
+      telemetry({
+        IsReplayPlaying: { value: [true] },
+        ReplaySessionTime: { value: [time] },
+        ReplaySessionNum: { value: [0] },
+        ReplayPlaySpeed: { value: [1] },
+        ReplayPlaySlowMotion: { value: [false] },
+      } as unknown as Telemetry);
+    observe(100);
     runtime.cut();
-    publishSpy.mockClear();
-
-    await runtime.stayHere();
-    expect(publishSpy).toHaveBeenCalledWith(
+    observe(50);
+    await runtime.backToProgram();
+    await runtime.stayHere(1);
+    observe(50);
+    expect(publish).toHaveBeenLastCalledWith(
       'replay.timecode',
       expect.objectContaining({
-        program: expect.objectContaining({ state: 'onProgram' }),
+        program: expect.objectContaining({ cutId: 1, state: 'cutAway' }),
       })
     );
-
+    await runtime.backToProgram(1);
+    observe(100);
+    expect(publish).toHaveBeenLastCalledWith(
+      'replay.timecode',
+      expect.objectContaining({
+        program: expect.objectContaining({ cutId: null, state: 'onProgram' }),
+      })
+    );
+    publish.mockClear();
+    await runtime.stayHere(1);
+    expect(publish).not.toHaveBeenCalled();
+    runtime.cut();
+    await runtime.backToProgram(1);
+    await runtime.resumeAtCut(1);
+    await runtime.stayHere(1);
+    expect(bridge.triggerReplaySessionSearch).toHaveBeenCalledTimes(2);
+    expect(bridge.changeCameraNumber).not.toHaveBeenCalled();
+    expect(publish).toHaveBeenLastCalledWith(
+      'replay.timecode',
+      expect.objectContaining({
+        program: expect.objectContaining({ cutId: 2, state: 'cutAway' }),
+      })
+    );
+    await runtime.stayHere(2);
+    expect(publish).toHaveBeenLastCalledWith(
+      'replay.timecode',
+      expect.objectContaining({
+        program: expect.objectContaining({ cutId: null, state: 'onProgram' }),
+      })
+    );
     runtime.dispose();
   });
 });

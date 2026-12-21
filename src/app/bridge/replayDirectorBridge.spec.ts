@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReplayDirectorRuntime } from '../processors/replayDirectorRuntime';
 
-const handlers = new Map<string, () => Promise<void>>();
+const handlers = new Map<
+  string,
+  (event: unknown, cutId: unknown) => Promise<void> | undefined
+>();
 vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn((name, handler) => handlers.set(name, handler)) },
 }));
@@ -25,7 +28,11 @@ describe('replayDirectorBridge', () => {
       expect(handlers.size).toBe(3);
       const handler = handlers.get(`replayDirector:${method}`);
       expect(handler).toBeDefined();
-      expect(handler?.()).toBe(promise);
+      for (const invalid of [undefined, null, 0, -1, 1.2, '4', Infinity]) {
+        expect(handler?.({}, invalid)).toBeUndefined();
+      }
+      expect(handler?.({}, 4)).toBe(promise);
+      expect(runtime[method]).toHaveBeenCalledWith(4);
       await promise;
       for (const name of [
         'backToProgram',

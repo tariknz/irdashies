@@ -18,6 +18,7 @@ const cutAway = (overrides: Partial<ReplayTimecodeSnapshot> = {}) =>
       sessionTime: 200,
       program: {
         state: 'cutAway',
+        cutId: 42,
         sessionNum: 0,
         sessionTime: 100,
         cutawaySessionTime: 90,
@@ -50,7 +51,7 @@ describe('GantryProgramBar', () => {
     expect(screen.getByRole('status').textContent).toContain('Live: 01:01:20');
   });
 
-  it('clears the Cutaway clock when on program', () => {
+  it('shows only a non-interactive Live status on program', () => {
     render(
       <GantryProgramBar
         onBackToProgram={vi.fn()}
@@ -62,11 +63,8 @@ describe('GantryProgramBar', () => {
         isCutAway={false}
       />
     );
-    expect(screen.getByRole('status').textContent).toContain('Cutaway: ');
-    expect(screen.getByRole('status').textContent).not.toContain(
-      'Cutaway: 00:'
-    );
-    expect(screen.getByRole('status').textContent).toContain('Live: 00:01:40');
+    expect(screen.getByRole('status').textContent).toBe('Live');
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('calls onBackToProgram when clicked', () => {
@@ -132,7 +130,7 @@ describe('GantryProgramBarContainer', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
-  it('shows the current replay timecode when onProgram', () => {
+  it('shows Live when on program', () => {
     act(() =>
       useReplayTimecodeStore.getState().setSnapshot({
         ...INITIAL_REPLAY_TIMECODE,
@@ -142,16 +140,24 @@ describe('GantryProgramBarContainer', () => {
       })
     );
     render(<GantryProgramBarContainer />);
-    expect(screen.getByRole('status').textContent).toContain(
-      'Current: 00:02:03'
-    );
+    expect(screen.getByRole('status').textContent).toBe('Live');
     expect(screen.queryByText('Return to cutaway')).toBeNull();
     expect(screen.queryByText('Make current live')).toBeNull();
   });
 
-  it('renders bar when cutAway', async () => {
+  it('sends the displayed cut ID with every action', async () => {
+    const bridge = {
+      backToProgram: vi.fn(),
+      resumeAtCut: vi.fn(),
+      stayHere: vi.fn(),
+    };
+    window.replayDirectorBridge = bridge;
     render(<GantryProgramBarContainer />);
     await cutAway();
-    expect(screen.getByRole('status')).toBeTruthy();
+    for (const name of ['Go live', 'Return to cutaway', 'Make current live']) {
+      fireEvent.click(screen.getByRole('button', { name }));
+    }
+    for (const action of Object.values(bridge))
+      expect(action).toHaveBeenCalledExactlyOnceWith(42);
   });
 });

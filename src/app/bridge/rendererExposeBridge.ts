@@ -545,8 +545,10 @@ export function exposeBridge() {
       ipcRenderer.invoke('lapHistory:getArchived', sessionNum),
   });
   defineBridge<ReplayDirectorBridge>('replayDirectorBridge', {
-    backToProgram: () => ipcRenderer.invoke('replayDirector:backToProgram'),
-    resumeAtCut: () => ipcRenderer.invoke('replayDirector:resumeAtCut'),
-    stayHere: () => ipcRenderer.invoke('replayDirector:stayHere'),
+    backToProgram: (cutId) =>
+      ipcRenderer.invoke('replayDirector:backToProgram', cutId),
+    resumeAtCut: (cutId) =>
+      ipcRenderer.invoke('replayDirector:resumeAtCut', cutId),
+    stayHere: (cutId) => ipcRenderer.invoke('replayDirector:stayHere', cutId),
   });
 }

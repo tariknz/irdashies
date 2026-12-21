@@ -40,16 +40,12 @@ describe('ReplayTimecodeProcessor', () => {
         active: true,
         sessionNum: recorded.ReplaySessionNum.value[0],
         sessionTime: Math.floor(recorded.ReplaySessionTime.value[0]),
-        frame: recorded.ReplayFrameNum.value[0],
-        frameEnd: recorded.ReplayFrameNumEnd.value[0],
-        playSpeed: recorded.ReplayPlaySpeed.value[0],
-        slowMotion: recorded.ReplayPlaySlowMotion.value[0],
         atLiveEdge: true,
         program: { state: 'onProgram' },
       });
       expect(p.getCue()).toBeNull();
     }
-    expect(p.fps_()).toBeCloseTo(60, 1);
+    expect(p.measuredFps()).toBeCloseTo(60, 1);
     p.onFrame(recordedReplayStopped as unknown as Telemetry);
     expect(p.snapshot().active).toBe(false);
   });
@@ -75,8 +71,13 @@ describe('ReplayTimecodeProcessor', () => {
         })
       );
       p.cut();
-      p.expectProgrammaticSeek();
-      p.returned({ sessionNum: 0, sessionTime: 100, playSpeed, slowMotion });
+      p.requestReturn({
+        restoreCamera: false,
+        sessionNum: 0,
+        sessionTime: 100,
+        playSpeed,
+        slowMotion,
+      });
       nowMs = delayMs;
       p.onFrame(
         frame({
@@ -153,18 +154,34 @@ describe('ReplayTimecodeProcessor', () => {
     expect(p.snapshot().program.state).toBe('onProgram');
   });
 
-  it('ignores the seek initiated by a replay action', () => {
+  it('keeps the original cue through unrelated jumps and expired requests', () => {
     let nowMs = 0;
     const p = new ReplayTimecodeProcessor(() => nowMs);
-    p.onFrame(frame({ ReplayFrameNum: 6000, ReplaySessionTime: 100 }));
+    p.onFrame(frame());
     p.cut();
-    p.expectProgrammaticSeek();
-    p.returned();
-    nowMs = 1000;
-    p.onFrame(frame({ ReplayFrameNum: 3000, ReplaySessionTime: 50 }));
-
-    expect(p.getCue()).toBeNull();
-    expect(p.snapshot().program.state).toBe('onProgram');
+    const cue = p.getCue();
+    p.requestReturn({
+      sessionNum: 0,
+      sessionTime: 100,
+      playSpeed: 1,
+      slowMotion: false,
+      restoreCamera: false,
+    });
+    for (const overrides of [
+      { ReplaySessionNum: 1 },
+      { ReplaySessionTime: 50 },
+      { ReplayPlaySpeed: 0 },
+      { ReplayPlaySlowMotion: true },
+      { ReplayPlaySpeed: undefined },
+    ]) {
+      p.onFrame(frame({ ReplayFrameNum: 3000, ...overrides }));
+      expect(p.getCue()).toBe(cue);
+      expect(p.stayHere()).toBe(false);
+    }
+    nowMs = 11000;
+    p.onFrame(frame({ ReplaySessionTime: 111 }));
+    expect(p.getCue()).toBe(cue);
+    expect(p.stayHere()).toBe(true);
   });
 
   it('returning to cutaway resets Live to the frozen departure and clears Cutaway', () => {
@@ -177,17 +194,28 @@ describe('ReplayTimecodeProcessor', () => {
     expect(p.snapshot().program.sessionTime).toBe(110);
     expect(p.snapshot().program.cutawaySessionTime).toBe(100);
 
-    p.expectProgrammaticSeek();
-    p.returned({
+    p.requestReturn({
+      restoreCamera: true,
       sessionNum: 0,
       sessionTime: 100,
       playSpeed: 1,
       slowMotion: false,
     });
-    expect(p.snapshot().program.sessionTime).toBe(100);
-    expect(p.snapshot().program.cutawaySessionTime).toBeNull();
     nowMs = 11_000;
     p.onFrame(frame({ ReplayFrameNum: 3060, ReplaySessionTime: 51 }));
+    expect(p.snapshot().program.cutawaySessionTime).toBe(100);
+    for (const camera of [
+      { CamCarIdx: 2 },
+      { CamGroupNumber: 2 },
+      { CamCameraNumber: 2 },
+    ]) {
+      p.onFrame(
+        frame({ ReplayFrameNum: 6060, ReplaySessionTime: 101, ...camera })
+      );
+      expect(p.snapshot().program.cutawaySessionTime).toBe(100);
+    }
+    p.onFrame(frame({ ReplayFrameNum: 6060, ReplaySessionTime: 101 }));
+    expect(p.snapshot().program.cutawaySessionTime).toBeNull();
     expect(p.snapshot().program.sessionTime).toBe(101);
   });
 
@@ -257,24 +285,49 @@ describe('ReplayTimecodeProcessor', () => {
     expect(cue2?.frame).toBe(cue1?.frame);
   });
 
-  it('programTarget clamps to frameEnd', () => {
-    let nowMs = 0;
-    const p = new ReplayTimecodeProcessor(() => nowMs);
-    p.onFrame(frame({ ReplayFrameNum: 9990, ReplayFrameNumEnd: 10000 }));
-    for (let i = 0; i < 5; i++) {
+  it.each([0, 1])(
+    'advances the target across session %i while retaining the departure',
+    (sessionNum) => {
+      let nowMs = 0;
+      const p = new ReplayTimecodeProcessor(() => nowMs);
+      p.onFrame(frame({ ReplaySessionNum: sessionNum }));
+      p.cut();
+      nowMs = 1000;
       p.onFrame(
         frame({
-          ReplayFrameNum: 9990 + i * 60,
-          ReplayFrameNumEnd: 10000,
-          ReplaySessionTime: 100.0 + i,
+          ReplaySessionNum: sessionNum + 1,
+          ReplaySessionTime: 0,
+          ReplayFrameNum: 1060,
         })
       );
+      expect(p.snapshot().program).toMatchObject({
+        sessionNum: sessionNum + 1,
+        sessionTime: 0,
+        cutawaySessionTime: 100,
+      });
+      nowMs = 3000;
+      expect(p.programTarget()).toEqual({
+        sessionNum: sessionNum + 1,
+        sessionTime: 2,
+      });
+      expect(p.getCue()).toMatchObject({ sessionNum, sessionTime: 100 });
     }
-    p.onFrame(frame({ ReplayFrameNum: 9990, ReplayFrameNumEnd: 10000 }));
+  );
+
+  it('follows the live session rollover while the playhead stays behind', () => {
+    const p = new ReplayTimecodeProcessor(() => 0);
+    p.onFrame(frame({ SessionNum: 0, SessionTime: 100 }));
     p.cut();
-    nowMs = 1000;
-    const target = p.programTarget();
-    expect(target?.frame).toBeLessThanOrEqual(10000);
+    p.onFrame(
+      frame({
+        SessionNum: 1,
+        SessionTime: 3,
+        ReplaySessionTime: 50,
+        ReplayFrameNum: 100,
+      })
+    );
+    expect(p.programTarget()).toEqual({ sessionNum: 1, sessionTime: 3 });
+    expect(p.getCue()?.sessionNum).toBe(0);
   });
 
   it('atLiveEdge when frame >= frameEnd - LIVE_EDGE_FRAMES', () => {
@@ -298,41 +351,23 @@ describe('ReplayTimecodeProcessor', () => {
     for (let i = 0; i < 10; i++) {
       p.onFrame(frame({ ReplayFrameNum: i * 30, ReplaySessionTime: i * 0.5 }));
     }
-    expect(p.fps_()).toBeCloseTo(60, 0);
+    expect(p.measuredFps()).toBeCloseTo(60, 0);
   });
 
-  it('lifecycle enter clears cue', () => {
+  it('reset clears the cue and deactivates the processor', () => {
     const p = new ReplayTimecodeProcessor();
     p.onFrame(frame());
     p.cut();
-    expect(p.getCue()).not.toBeNull();
-    p.onLifecycle({ type: 'enter' });
-    expect(p.getCue()).toBeNull();
-  });
-
-  it('lifecycle disconnect clears cue and sets inactive', () => {
-    const p = new ReplayTimecodeProcessor();
-    p.onFrame(frame());
-    p.cut();
-    p.onLifecycle({ type: 'disconnect' });
+    p.reset();
     expect(p.getCue()).toBeNull();
     expect(p.snapshot().active).toBe(false);
   });
 
-  it('lifecycle sessionNumChange keeps cue', () => {
+  it('stayHere clears cue and restores onProgram', () => {
     const p = new ReplayTimecodeProcessor();
     p.onFrame(frame());
     p.cut();
-    const cue = p.getCue();
-    p.onLifecycle({ type: 'sessionNumChange' });
-    expect(p.getCue()).toBe(cue);
-  });
-
-  it('returned clears cue and restores onProgram', () => {
-    const p = new ReplayTimecodeProcessor();
-    p.onFrame(frame());
-    p.cut();
-    p.returned();
+    p.stayHere();
     expect(p.getCue()).toBeNull();
     expect(p.snapshot().program.state).toBe('onProgram');
     expect(p.snapshot().program.sessionTime).toBe(p.snapshot().sessionTime);

@@ -5,9 +5,11 @@ export const LIVE_EDGE_FRAMES = 60;
 
 const FPS_MIN_WINDOW_SECONDS = 2;
 const FPS_DEFAULT = 60;
+const RETURN_TIMEOUT_SECONDS = 10;
 const SEEK_THRESHOLD_SECONDS = 3;
 
 interface ReplayCue {
+  id: number;
   frame: number;
   sessionNum: number;
   sessionTime: number;
@@ -16,11 +18,11 @@ interface ReplayCue {
   camCarIdx: number;
   camGroupNum: number;
   camCameraNum: number;
-  wallMs: number;
   wasLive: boolean;
 }
 
-interface PendingLivePosition {
+interface PendingReturn {
+  restoreCamera: boolean;
   sessionNum: number;
   sessionTime: number;
   playSpeed: number;
@@ -43,20 +45,19 @@ export class ReplayTimecodeProcessor {
   private sessionNum = 0;
   private sessionTime = 0;
   private frame = 0;
-  private frameEnd = 0;
+  private programStartMs = 0;
+  private liveSessionNum: number | undefined;
   private playSpeed = 1;
   private slowMotion = false;
   private atLiveEdge = false;
-  private pendingLivePosition: PendingLivePosition | null = null;
+  private pendingReturn: PendingReturn | null = null;
   private lastFrameWallMs: number | null = null;
-  private suppressNextSeek = false;
+  private nextCutId = 1;
   private programState: ProgramState = 'onProgram';
   private programSessionNum = 0;
   private programSessionTime = 0;
 
   private fps = FPS_DEFAULT;
-  private fpsWindowFrames = 0;
-  private fpsWindowTime = 0;
   private fpsBaseFrame: number | null = null;
   private fpsBaseSessionTime: number | null = null;
 
@@ -70,16 +71,7 @@ export class ReplayTimecodeProcessor {
 
     if (!isReplayPlaying) {
       if (this.active) {
-        this.active = false;
-        this.cue = null;
-        this.fpsBaseFrame = null;
-        this.fpsBaseSessionTime = null;
-        this.fpsWindowFrames = 0;
-        this.fpsWindowTime = 0;
-        this.lastFrameWallMs = null;
-        this.suppressNextSeek = false;
-        this.pendingLivePosition = null;
-        this.version++;
+        this.reset();
         return true;
       }
       return false;
@@ -127,56 +119,69 @@ export class ReplayTimecodeProcessor {
         Math.abs(rawSessionTimeF - this.sessionTime - expectedAdvance) >
           SEEK_THRESHOLD_SECONDS);
 
-    const programmaticSeekArrived = isSeek && this.suppressNextSeek;
+    const pending = this.pendingReturn;
+    const cue = this.cue;
+    let confirmed = false;
+    if (pending && cue) {
+      const elapsed = Math.max(0, (wallMs - pending.wallMs) / 1000);
+      const expectedTime =
+        pending.sessionTime + elapsed * effectiveSpeed(pending);
+      if (elapsed > RETURN_TIMEOUT_SECONDS) {
+        this.pendingReturn = null;
+      } else if (
+        telemetry.ReplaySessionNum?.value?.[0] === pending.sessionNum &&
+        telemetry.ReplaySessionTime?.value?.[0] != null &&
+        Math.abs(rawSessionTimeF - expectedTime) < 1 &&
+        telemetry.ReplayPlaySpeed?.value?.[0] === pending.playSpeed &&
+        telemetry.ReplayPlaySlowMotion?.value?.[0] === pending.slowMotion &&
+        (!pending.restoreCamera ||
+          (telemetry.CamCarIdx?.value?.[0] === cue.camCarIdx &&
+            telemetry.CamGroupNumber?.value?.[0] === cue.camGroupNum &&
+            telemetry.CamCameraNumber?.value?.[0] === cue.camCameraNum))
+      ) {
+        this.pendingReturn = null;
+        this.cue = null;
+        confirmed = true;
+      }
+    }
     if (isSeek) {
       this.fpsBaseFrame = null;
       this.fpsBaseSessionTime = null;
-      if (this.suppressNextSeek) {
-        this.suppressNextSeek = false;
-      } else {
-        this.cut(this.lastFrameWallMs ?? wallMs);
-      }
-    } else if (this.suppressNextSeek && elapsedSeconds > 5) {
-      this.suppressNextSeek = false;
+      if (!confirmed) this.cut(this.lastFrameWallMs ?? wallMs);
     }
     this.lastFrameWallMs = wallMs;
     this.measureFps(rawFrame, rawSessionTimeF);
 
     const atLiveEdge =
       rawFrameEnd > 0 && rawFrame >= rawFrameEnd - LIVE_EDGE_FRAMES;
+    const liveSessionNum = telemetry.SessionNum?.value?.[0];
+    const liveSessionTime = telemetry.SessionTime?.value?.[0];
     let newProgramSessionNum: number;
     let newProgramSessionTime: number;
     if (this.cue === null) {
-      const pending = this.pendingLivePosition;
-      const pendingNow = pending
-        ? pending.sessionTime +
-          Math.max(0, (wallMs - pending.wallMs) / 1000) *
-            effectiveSpeed(pending)
-        : 0;
-      if (
-        pending &&
-        (programmaticSeekArrived ||
-          (rawSessionNum === pending.sessionNum &&
-            Math.abs(rawSessionTimeF - pendingNow) < 2))
-      ) {
-        this.pendingLivePosition = null;
-        this.suppressNextSeek = false;
-      }
-      if (this.pendingLivePosition) {
-        const anchor = this.pendingLivePosition;
-        const elapsed = Math.max(0, (wallMs - anchor.wallMs) / 1000);
-        newProgramSessionNum = anchor.sessionNum;
-        newProgramSessionTime = Math.floor(
-          anchor.sessionTime + elapsed * effectiveSpeed(anchor)
-        );
-      } else {
-        newProgramSessionNum = rawSessionNum;
-        newProgramSessionTime = rawSessionTime;
-      }
+      newProgramSessionNum = rawSessionNum;
+      newProgramSessionTime = rawSessionTime;
     } else {
-      const elapsed = (this.now() - this.cue.wallMs) / 1000;
-      newProgramSessionTime = Math.floor(this.cue.sessionTime + elapsed);
-      newProgramSessionNum = this.cue.sessionNum;
+      newProgramSessionNum = this.programSessionNum;
+      if (
+        !isSeek &&
+        rawSessionNum > this.programSessionNum &&
+        this.sessionNum === this.programSessionNum &&
+        rawFrame >= this.frame &&
+        Math.abs(this.sessionTime - this.programSessionTime) <= 1
+      ) {
+        newProgramSessionNum = rawSessionNum;
+        this.programStartMs = wallMs - rawSessionTimeF * 1000;
+      } else if (
+        liveSessionNum !== undefined &&
+        liveSessionTime !== undefined &&
+        this.liveSessionNum === this.programSessionNum &&
+        liveSessionNum > this.programSessionNum
+      ) {
+        newProgramSessionNum = liveSessionNum;
+        this.programStartMs = wallMs - liveSessionTime * 1000;
+      }
+      newProgramSessionTime = Math.floor((wallMs - this.programStartMs) / 1000);
     }
 
     const newProgramState: ProgramState =
@@ -184,18 +189,20 @@ export class ReplayTimecodeProcessor {
 
     const wasActive = this.active;
     const changed =
+      confirmed ||
       !wasActive ||
       rawSessionTime !== this.sessionTime ||
       rawSessionNum !== this.sessionNum ||
       atLiveEdge !== this.atLiveEdge ||
       newProgramState !== this.programState ||
+      newProgramSessionNum !== this.programSessionNum ||
       newProgramSessionTime !== this.programSessionTime;
 
     this.active = true;
     this.sessionNum = rawSessionNum;
     this.sessionTime = rawSessionTime;
     this.frame = rawFrame;
-    this.frameEnd = rawFrameEnd;
+    this.liveSessionNum = liveSessionNum;
     this.playSpeed = rawPlaySpeed;
     this.slowMotion = rawSlowMotion;
     this.atLiveEdge = atLiveEdge;
@@ -229,8 +236,6 @@ export class ReplayTimecodeProcessor {
     ) {
       this.fpsBaseFrame = frame;
       this.fpsBaseSessionTime = sessionTimeF;
-      this.fpsWindowFrames = 0;
-      this.fpsWindowTime = 0;
       return;
     }
 
@@ -251,7 +256,11 @@ export class ReplayTimecodeProcessor {
   cut(wallMs = this.now()): void {
     if (this.cue !== null) return;
     if (!this.active) return;
+    this.programState = 'cutAway';
+    this.version++;
+    this.programStartMs = wallMs - this.sessionTime * 1000;
     this.cue = {
+      id: this.nextCutId++,
       frame: this.frame,
       sessionNum: this.sessionNum,
       sessionTime: this.sessionTime,
@@ -260,74 +269,46 @@ export class ReplayTimecodeProcessor {
       camCarIdx: this.camCarIdx,
       camGroupNum: this.camGroupNum,
       camCameraNum: this.camCameraNum,
-      wallMs,
       wasLive: this.atLiveEdge,
     };
   }
 
-  programTarget(): {
-    frame: number;
-    sessionNum: number;
-    sessionTime: number;
-  } | null {
-    if (this.cue === null) return null;
-    const elapsed = (this.now() - this.cue.wallMs) / 1000;
-    const targetFrame = Math.min(
-      this.cue.frame + Math.round(elapsed * this.fps),
-      this.frameEnd
-    );
+  programTarget(): { sessionNum: number; sessionTime: number } | null {
+    if (!this.cue) return null;
     return {
-      frame: targetFrame,
-      sessionNum: this.cue.sessionNum,
-      sessionTime: Math.floor(this.cue.sessionTime + elapsed),
+      sessionNum: this.programSessionNum,
+      sessionTime: Math.floor((this.now() - this.programStartMs) / 1000),
     };
-  }
-
-  cueFrame(): number | null {
-    return this.cue?.frame ?? null;
   }
 
   getCue(): Readonly<ReplayCue> | null {
     return this.cue;
   }
 
-  returned(target?: {
-    sessionNum: number;
-    sessionTime: number;
-    playSpeed: number;
-    slowMotion: boolean;
-  }): void {
+  requestReturn(target: Omit<PendingReturn, 'wallMs'>): void {
+    if (this.cue) this.pendingReturn = { ...target, wallMs: this.now() };
+  }
+
+  stayHere(): boolean {
+    if (!this.cue || this.pendingReturn) return false;
     this.cue = null;
     this.programState = 'onProgram';
-    this.pendingLivePosition = target
-      ? { ...target, wallMs: this.now() }
-      : null;
-    this.programSessionNum = target?.sessionNum ?? this.sessionNum;
-    this.programSessionTime = target?.sessionTime ?? this.sessionTime;
+    this.programSessionNum = this.sessionNum;
+    this.programSessionTime = this.sessionTime;
     this.version++;
+    return true;
   }
 
-  expectProgrammaticSeek(): void {
-    this.suppressNextSeek = true;
-  }
-
-  onLifecycle(event: {
-    type: 'enter' | 'disconnect' | 'sessionNumChange';
-  }): void {
-    if (event.type === 'enter' || event.type === 'disconnect') {
-      this.cue = null;
-      this.lastFrameWallMs = null;
-      this.suppressNextSeek = false;
-      this.pendingLivePosition = null;
-      if (event.type === 'disconnect') {
-        this.active = false;
-      }
-      this.version++;
-    }
-  }
-
-  onSession(): void {
-    // Session is consumed by the runtime for car-number lookup.
+  reset(): void {
+    this.cue = null;
+    this.lastFrameWallMs = null;
+    this.pendingReturn = null;
+    this.programState = 'onProgram';
+    this.active = false;
+    this.fps = FPS_DEFAULT;
+    this.fpsBaseFrame = null;
+    this.fpsBaseSessionTime = null;
+    this.version++;
   }
 
   snapshot(): ReplayTimecodeSnapshot {
@@ -336,15 +317,12 @@ export class ReplayTimecodeProcessor {
         active: false,
         sessionNum: 0,
         sessionTime: 0,
-        frame: 0,
-        frameEnd: 0,
-        playSpeed: 1,
-        slowMotion: false,
         atLiveEdge: false,
         program: {
           state: 'onProgram',
           sessionNum: 0,
           sessionTime: 0,
+          cutId: null,
           cutawaySessionTime: null,
           offsetSeconds: 0,
           wasLive: false,
@@ -359,15 +337,12 @@ export class ReplayTimecodeProcessor {
       active: true,
       sessionNum: this.sessionNum,
       sessionTime: this.sessionTime,
-      frame: this.frame,
-      frameEnd: this.frameEnd,
-      playSpeed: this.playSpeed,
-      slowMotion: this.slowMotion,
       atLiveEdge: this.atLiveEdge,
       program: {
         state: this.programState,
         sessionNum: this.programSessionNum,
         sessionTime: this.programSessionTime,
+        cutId: this.cue?.id ?? null,
         cutawaySessionTime: this.cue?.sessionTime ?? null,
         offsetSeconds,
         wasLive: this.cue?.wasLive ?? false,
@@ -376,7 +351,7 @@ export class ReplayTimecodeProcessor {
     };
   }
 
-  fps_(): number {
+  measuredFps(): number {
     return this.fps;
   }
 }
