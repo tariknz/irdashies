@@ -56,8 +56,18 @@ parentPort.on('message', ({ id, value }) => {
 
 interface Pending {
   resolve: (json: string) => void;
+  reject: (error: Error) => void;
   value: unknown;
 }
+
+/** Serialise in this thread, settling the job either way. */
+const settleInThread = (job: Pending) => {
+  try {
+    job.resolve(serialiseLapTraceInThread(job.value));
+  } catch (error) {
+    job.reject(error instanceof Error ? error : new Error(String(error)));
+  }
+};
 
 let worker: Worker | null = null;
 let workerFailed = false;
@@ -76,7 +86,7 @@ const failOver = (reason: unknown) => {
   worker = null;
   for (const [id, job] of pending) {
     pending.delete(id);
-    job.resolve(serialiseLapTraceInThread(job.value));
+    settleInThread(job);
   }
 };
 
@@ -91,11 +101,10 @@ const startWorker = (): Worker | null => {
         const job = pending.get(message.id);
         if (!job) return;
         pending.delete(message.id);
-        job.resolve(
-          typeof message.json === 'string'
-            ? message.json
-            : serialiseLapTraceInThread(job.value)
-        );
+        // The same conversion failed in the worker: the value cannot be
+        // written, so the save fails rather than trying again here.
+        if (typeof message.json === 'string') job.resolve(message.json);
+        else job.reject(new Error(message.error ?? 'Lap trace not serialised'));
       }
     );
     started.on('error', failOver);
@@ -113,13 +122,14 @@ const startWorker = (): Worker | null => {
  * Serialise a lap trace off the main thread. Converting tens of thousands of
  * floats to text takes ~20 ms, which would otherwise block the main process
  * at every new best lap. Falls back to this thread if the worker cannot run.
+ * Rejects if the value cannot be converted to JSON.
  */
 export const serialiseLapTrace = (value: unknown): Promise<string> => {
   const target = startWorker();
   if (!target) return Promise.resolve(serialiseLapTraceInThread(value));
-  return new Promise<string>((resolve) => {
+  return new Promise<string>((resolve, reject) => {
     const id = nextId++;
-    pending.set(id, { resolve, value });
+    pending.set(id, { resolve, reject, value });
     try {
       target.postMessage({ id, value });
     } catch (error) {

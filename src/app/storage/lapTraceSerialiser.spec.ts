@@ -46,4 +46,13 @@ describe('lap trace serialiser', () => {
     const texts = await Promise.all(values.map((v) => serialiseLapTrace(v)));
     expect(texts.map((t) => JSON.parse(t).trackId)).toEqual([1, 2, 3]);
   });
+
+  it('rejects a value JSON cannot hold, and goes on serialising after it', async () => {
+    await expect(
+      serialiseLapTrace({ ...record(), extra: BigInt(1) })
+    ).rejects.toThrow(/BigInt/);
+    await expect(serialiseLapTrace(record())).resolves.toBe(
+      serialiseLapTraceInThread(record())
+    );
+  });
 });
