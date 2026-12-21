@@ -1193,6 +1193,31 @@ describe('LapTracePlot', () => {
       expect(Math.max(...xs(true))).toBeCloseTo(Math.min(...xs(false)), 6);
     });
 
+    it("keeps the join from the last lap's tail to this lap's first sample, before the first step", async () => {
+      await useLapTraceStore
+        .getState()
+        .initialize(undefined, 1, '', 'car', TRACK_LENGTH_M);
+      seedReference();
+      // This lap's first sample is at 1 m, not on the line; the last lap's
+      // tail ends at 4999 m. At 10 m the settled part ends at 0 m.
+      pushGhost(everyMetres(10, 1, () => ({ throttle: 0.5 }), 1));
+      seedCarryOver(everyMetres(4999, 1, () => ({ throttle: 0.5 }), 4900));
+      const { container } = render(
+        <LapTracePlot {...defaultProps} carDistanceMOverride={10} />
+      );
+      const xs = (settled: boolean) =>
+        tilesOf(container, 'ghost', 'throttle')
+          .filter((t) => (t.svg.style.transform !== '') === settled)
+          .flatMap((t) => t.points.map((p) => p.x));
+      await waitFor(() => {
+        expect(xs(true).length).toBeGreaterThan(0);
+        expect(xs(false).length).toBeGreaterThan(0);
+      });
+      // The settled part runs over the line to the 1 m sample, where the
+      // live part starts.
+      expect(Math.max(...xs(true))).toBeCloseTo(Math.min(...xs(false)), 6);
+    });
+
     it('rebuilds the settled part when the car rolls back past where it was drawn from', async () => {
       await useLapTraceStore
         .getState()

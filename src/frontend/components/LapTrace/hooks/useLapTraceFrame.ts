@@ -660,6 +660,7 @@ export const useLapTraceFrame = (
       originM: Number.NaN,
       fromM: Number.NaN,
       toM: Number.NaN,
+      limitM: Number.NaN,
       lap: null as unknown,
       lapSerial: -1,
       samples: -1,
@@ -1106,10 +1107,19 @@ export const useLapTraceFrame = (
         s.lastDistanceM()
       );
       const originM = Math.floor(loM / fixedBlockM) * fixedBlockM;
+      // The settled part ends on the last sample at or before fixedToM, where
+      // the live part starts, so the two meet without drawing any stretch
+      // twice (a translucent ABS fill would show the overlap). Before this
+      // lap's first sample it runs on to that sample instead: the live part
+      // draws nothing before it, so the join across the line stays here.
+      const firstM = s.length > 0 ? s.distanceM[0] : Number.NaN;
+      const fixedLimitM =
+        firstM > fixedToM ? Math.min(firstM, carDistanceM) : fixedToM;
       if (
         originM !== fixedBuilt.originM ||
         !(loM >= fixedBuilt.fromM) ||
         fixedToM !== fixedBuilt.toM ||
+        !(fixedLimitM === fixedBuilt.limitM) ||
         activeLap !== fixedBuilt.lap ||
         activeLap.lapSerial !== fixedBuilt.lapSerial ||
         s.length < fixedBuilt.samples ||
@@ -1135,13 +1145,11 @@ export const useLapTraceFrame = (
         thisLap.fromM = Math.max(0, loM);
         thisLap.toM = fixedToM;
         thisLap.offsetM = 0;
-        // Ends on the last sample at or before fixedToM: the live part starts
-        // on that same sample, so the two meet without drawing any stretch
-        // twice (a translucent ABS fill would show the overlap).
-        drawPieces(fixed, pieceCount, speedMin, speedRange, fixedToM);
+        drawPieces(fixed, pieceCount, speedMin, speedRange, fixedLimitM);
         fixedBuilt.originM = originM;
         fixedBuilt.fromM = loM;
         fixedBuilt.toM = fixedToM;
+        fixedBuilt.limitM = fixedLimitM;
         fixedBuilt.lap = activeLap;
         fixedBuilt.lapSerial = activeLap.lapSerial;
         fixedBuilt.samples = s.length;
