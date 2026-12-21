@@ -782,7 +782,7 @@ describe('LapTraceStore', () => {
     expect(reference?.samples.length).toBe(STEPS + 1);
   });
 
-  it('counts a new best at the line, and shows and saves it in idle frames after', async () => {
+  it('counts and saves a new best at the line, and shows it in an idle frame after', async () => {
     const bridge = makeBridge();
 
     useLapTraceStore.getState().reset();
@@ -804,19 +804,19 @@ describe('LapTraceStore', () => {
 
     expect(useLapTraceStore.getState().bestLapTimeSec).toBe(90);
     expect(useLapTraceStore.getState().referenceLap).toBeNull();
-    expect(bridge.saveLapTrace).not.toHaveBeenCalled();
-
-    runPendingLapTraceWork();
-    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBe(90);
     expect(bridge.saveLapTrace).toHaveBeenCalledWith(
       7,
       'gt3car',
       'best',
       expect.objectContaining({ lapTimeSec: 90 })
     );
+
+    runPendingLapTraceWork();
+    expect(useLapTraceStore.getState().referenceLap?.lapTimeSec).toBe(90);
+    expect(bridge.saveLapTrace).toHaveBeenCalledTimes(1);
   });
 
-  it('saves a queued best when the store is reset before an idle frame', async () => {
+  it('does not show or save a new best again once it is cleared before an idle frame', async () => {
     const bridge = makeBridge();
 
     useLapTraceStore.getState().reset();
@@ -834,15 +834,17 @@ describe('LapTraceStore', () => {
       bridge,
       sample({ pct: 0.02, time: 90, lastLapTime: 90, lapCompleted: 1 })
     );
-    expect(bridge.saveLapTrace).not.toHaveBeenCalled();
+    expect(bridge.saveLapTrace).toHaveBeenCalledTimes(1);
 
-    useLapTraceStore.getState().reset();
-    expect(bridge.saveLapTrace).toHaveBeenCalledWith(
-      7,
-      'gt3car',
-      'best',
-      expect.objectContaining({ lapTimeSec: 90 })
+    await useLapTraceStore.getState().clearBestLap(bridge as never);
+    runPendingLapTraceWork();
+
+    // Saved before the clear, never after it, and not shown.
+    expect(bridge.saveLapTrace).toHaveBeenCalledTimes(1);
+    expect(bridge.saveLapTrace.mock.invocationCallOrder[0]).toBeLessThan(
+      bridge.clearLapTrace.mock.invocationCallOrder[0]
     );
+    expect(useLapTraceStore.getState().referenceLap).toBeNull();
   });
 
   it('persists a promoted lap through the bridge', async () => {
@@ -2270,6 +2272,8 @@ describe('LapTraceStore optimal lap', () => {
     { startM: 50, endM: 100 },
   ];
   let time = 1000;
+  // Off to leave lap-line work queued, as it is until the next idle frame.
+  let runIdleWork = true;
 
   const feedWith = (
     bridge: ReturnType<typeof makeBridge> | undefined,
@@ -2283,7 +2287,7 @@ describe('LapTraceStore optimal lap', () => {
         >[0],
         sample(frame)
       );
-    runPendingLapTraceWork();
+    if (runIdleWork) runPendingLapTraceWork();
   };
 
   /** One lap from the line, each half of it taking its own time. */
@@ -2339,6 +2343,47 @@ describe('LapTraceStore optimal lap', () => {
   beforeEach(() => {
     useLapTraceStore.getState().reset();
     time = 1000;
+    runIdleWork = true;
+  });
+
+  /** Two laps, the second improving the optimal; its build left queued. */
+  const queueOptimalBuild = async () => {
+    const bridge = await start();
+    driveLap(bridge, 8, 8);
+    runIdleWork = false;
+    driveLap(bridge, 5, 5);
+    crossAndSettle(bridge);
+    expect(optimalSaves(bridge)).toHaveLength(0);
+    return bridge;
+  };
+
+  it('drops a queued optimal lap when it is cleared before it is built', async () => {
+    const bridge = await queueOptimalBuild();
+
+    await useLapTraceStore.getState().clearOptimalLap(bridge as never);
+    runPendingLapTraceWork();
+
+    expect(optimalSaves(bridge)).toHaveLength(0);
+    expect(useLapTraceStore.getState().referenceLap).toBeNull();
+  });
+
+  it('builds and saves a queued optimal lap before another session starts', async () => {
+    const bridge = await queueOptimalBuild();
+
+    await useLapTraceStore
+      .getState()
+      .initialize(bridge as never, 2, 'Oval', 'othercar', TRACK_LENGTH_M);
+
+    expect(optimalSaves(bridge)).toHaveLength(1);
+    expect(optimalSaves(bridge)[0].slice(0, 2)).toEqual([1, 'testcar']);
+  });
+
+  it('builds and saves a queued optimal lap when the page is hidden', async () => {
+    const bridge = await queueOptimalBuild();
+
+    window.dispatchEvent(new Event('pagehide'));
+
+    expect(optimalSaves(bridge)).toHaveLength(1);
   });
 
   it('shows and stores the optimal lap once a whole lap of segments is known', async () => {

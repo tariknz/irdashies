@@ -534,9 +534,10 @@ const takeQueuedSessionBest = () => {
 
 /**
  * Lap-line work that can wait for the frames after the line: building the
- * optimal lap, showing a new reference, saving. One task runs per idle
- * period, so each lands in a frame of its own instead of all in the one
- * where the lap ends. Tasks run in the order queued.
+ * optimal lap and showing a new reference. One task runs per idle period,
+ * so each lands in a frame of its own instead of all in the one where the
+ * lap ends. Tasks run in the order queued. A new best is saved at the line
+ * itself, so a quit or a clear right after it cannot lose or revive it.
  */
 const IDLE_TIMEOUT_MS = 500;
 const idleTasks: (() => void)[] = [];
@@ -567,10 +568,18 @@ const later = (task: () => void) => {
   scheduleIdleTask();
 };
 
-/** Runs every queued lap-line task now. For tests. */
+/**
+ * Runs every queued lap-line task now: before a session change, a reset, or
+ * the page going away (a refresh or the window closing), so an optimal lap
+ * built from this session is saved against it.
+ */
 export const runPendingLapTraceWork = () => {
   while (idleTasks.length > 0) idleTasks.shift()?.();
 };
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', runPendingLapTraceWork);
+}
 
 /** Newest optimal lap queued for building; older queued builds give way. */
 let optimalTaskToken = 0;
@@ -587,7 +596,8 @@ function saveBestRecord(
 
 /**
  * A new best at the line. Its time counts at once, so the next lap is
- * measured against it; showing it and saving it follow in idle frames.
+ * measured against it, and it is sent to be saved at once (about 1 ms);
+ * showing it follows in an idle frame.
  */
 function promoteBestAtLine(
   set: StoreApi<LapTraceState>['setState'],
@@ -615,9 +625,7 @@ function promoteBestAtLine(
       set({ referenceLap: hydrateLapTrace(record), referenceError: null });
     });
   }
-  // Saved even if the session has moved on: the lap is still this track
-  // and car's best. Queued in order, so a newer best is saved after it.
-  later(() => saveBestRecord(bridge, record));
+  saveBestRecord(bridge, record);
 }
 
 function promoteBest(
@@ -756,6 +764,9 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     trackLengthM
   ) => {
     if (!(trackLengthM > 0) || !carPath || trackId <= 0) return;
+
+    // Finish the last session's lap-line work against that session first.
+    runPendingLapTraceWork();
 
     // This call now owns the session; anything still in flight is stale. The
     // reference generation moves too — the cleared referenceLap below belongs
@@ -907,7 +918,8 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     if (sample.sessionTime >= 0 && optimal.observe(lap, sample.sessionTime)) {
       // Stitching the optimal lap together takes several milliseconds, and
       // the tracker keeps what it stitches from, so it waits for an idle
-      // frame; showing it and saving it each take one of their own.
+      // frame and is saved there; showing it takes another. A clear or a new
+      // session before then drops or runs the queued build.
       const generation = sessionGeneration;
       const token = ++optimalTaskToken;
       const current = () =>
@@ -936,7 +948,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
             });
           });
         }
-        later(() => saveOptimalRecord(bridge, record));
+        saveOptimalRecord(bridge, record);
       });
     }
 
@@ -1351,6 +1363,8 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     const { trackId, carPath, referenceSource } = get();
     optimalGeneration++;
     optimalReferenceGeneration++;
+    // A build queued at the last line must not save what was just cleared.
+    optimalTaskToken++;
     optimal.restart();
     if (referenceSource === 'optimal') {
       set({ referenceLap: null, referenceError: null });
@@ -1365,8 +1379,8 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
   },
 
   reset: () => {
-    // Saves and anything else queued at the last line happen now, against
-    // the session they belong to, before it is cleared.
+    // An optimal lap still queued at the last line is built and saved now,
+    // against the session it belongs to, before that is cleared.
     runPendingLapTraceWork();
     optimal.setSegments([], 0);
     optimal.clear();
