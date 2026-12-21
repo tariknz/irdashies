@@ -623,6 +623,8 @@ function promoteBestAtLine(
         generation !== sessionGeneration ||
         shownAt !== referenceGeneration ||
         promotedBest !== record ||
+        // A reload may have found a faster lap stored meanwhile.
+        get().bestLapTimeSec !== record.lapTimeSec ||
         get().referenceSource !== 'best'
       ) {
         return;

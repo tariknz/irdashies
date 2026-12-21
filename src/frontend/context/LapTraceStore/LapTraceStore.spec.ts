@@ -75,10 +75,11 @@ const sample = (frame: Frame): LapTraceSampleSnapshot => ({
 });
 
 // Lap-line work waits for idle frames in the app. These tests check what it
-// does, so each frame runs it at once.
+// does, so each frame runs it at once unless a test turns this off.
+let feedRunsIdleWork = true;
 const feed = (frame: Frame) => {
   useLapTraceStore.getState().collectPlayerFrame(undefined, sample(frame));
-  runPendingLapTraceWork();
+  if (feedRunsIdleWork) runPendingLapTraceWork();
 };
 
 /**
@@ -2915,6 +2916,7 @@ describe('LapTraceStore.reloadBestLapTime', () => {
 
   beforeEach(() => {
     clock = 0;
+    feedRunsIdleWork = true;
     useLapTraceStore.getState().reset();
   });
 
@@ -2924,6 +2926,21 @@ describe('LapTraceStore.reloadBestLapTime', () => {
     bridge.getLapTrace.mockResolvedValue(stored(85));
 
     await useLapTraceStore.getState().reloadBestLapTime(bridge);
+
+    const state = useLapTraceStore.getState();
+    expect(state.bestLapTimeSec).toBe(85);
+    expect(state.referenceLap?.lapTimeSec).toBe(85);
+  });
+
+  it('keeps a faster stored lap on screen over a slower best still queued to show', async () => {
+    const bridge = makeBridge(null);
+    feedRunsIdleWork = false;
+    await recordedHere(bridge);
+    expect(useLapTraceStore.getState().referenceLap).toBeNull();
+    bridge.getLapTrace.mockResolvedValue(stored(85));
+
+    await useLapTraceStore.getState().reloadBestLapTime(bridge);
+    runPendingLapTraceWork();
 
     const state = useLapTraceStore.getState();
     expect(state.bestLapTimeSec).toBe(85);
