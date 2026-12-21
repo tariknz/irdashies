@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import logger from '../logger';
+import { SAMPLE_PRECISION, serialiseLapTrace } from './lapTraceSerialiser';
 
 const dataPath = app.getPath('userData');
 
@@ -39,29 +40,6 @@ const SHUTDOWN_FLUSH_ATTEMPTS = 3;
 
 /** File names past this length are shortened and made unique by a hash. */
 const MAX_FILE_STEM_LENGTH = 120;
-
-/**
- * Decimal places kept per sample array when serialising. Float32 -> JSON
- * otherwise writes 0.34 as 0.3400000035762787, roughly tripling the file for
- * noise that is far below the resolution of anything we render.
- *
- * Also the reviver's allowlist: only arrays under these names come back as
- * Float32Array, so a new sample field must be registered here or it loads as
- * a plain array.
- */
-const SAMPLE_PRECISION: Record<string, number> = {
-  // 1 cm along the lap. Pedal application points are interpolated from these,
-  // so this is what bounds "where exactly did the reference brake".
-  distanceM: 2,
-  // Corner deltas are shown to 10 ms and come from subtracting two of these;
-  // 0.1 ms keeps the quantisation noise an order of magnitude below that.
-  timeSec: 4,
-  throttle: 3,
-  brake: 3,
-  speed: 2,
-  gear: 0,
-  absActive: 0,
-};
 
 /**
  * Laps read or written this run, by file name; null for one known not to be
@@ -124,23 +102,6 @@ const fileNameOf = (key: string): string => {
 };
 
 const filePathOf = (fileName: string): string => path.join(dirPath, fileName);
-
-const quantise = (arr: Float32Array, decimals: number): number[] => {
-  const factor = 10 ** decimals;
-  const out = new Array<number>(arr.length);
-  for (let i = 0; i < arr.length; i++) {
-    out[i] = Math.round(arr[i] * factor) / factor;
-  }
-  return out;
-};
-
-/** JSON replacer: Float32Array sample arrays -> quantised number arrays. */
-const replacer = (key: string, value: unknown): unknown => {
-  if (value instanceof Float32Array) {
-    return quantise(value, SAMPLE_PRECISION[key] ?? 3);
-  }
-  return value;
-};
 
 /** JSON reviver: sample arrays -> Float32Array. */
 const reviver = (key: string, value: unknown): unknown => {
@@ -258,7 +219,7 @@ const rewriteLegacyFile = async (): Promise<void> => {
   } else {
     const remaining: Record<string, LapTraceRecord> = {};
     for (const { key, record } of unmigrated.values()) remaining[key] = record;
-    await writeAtomically(legacyFilePath, JSON.stringify(remaining, replacer));
+    await writeAtomically(legacyFilePath, await serialiseLapTrace(remaining));
   }
   inLegacyFile.clear();
   for (const name of kept) inLegacyFile.add(name);
@@ -339,7 +300,7 @@ const migrateLegacyFile = async (): Promise<void> => {
         continue;
       }
       const file = filePathOf(name);
-      await writeAtomically(file, JSON.stringify(record, replacer));
+      await writeAtomically(file, await serialiseLapTrace(record));
       await keepAge(file, record);
       migrated += 1;
     }
@@ -446,9 +407,10 @@ const flushAsync = async (): Promise<void> => {
     const record = cache.get(name);
     try {
       if (record) {
+        // Main-thread time only: the conversion itself runs in a worker.
         await writeAtomically(
           filePathOf(name),
-          JSON.stringify(record, replacer)
+          await serialiseLapTrace(record)
         );
         written += 1;
       } else if (inLegacyFile.has(name) || tombstones.has(name)) {
@@ -475,6 +437,7 @@ const flushAsync = async (): Promise<void> => {
     pruneDirty = true;
   } else if (written > 0 || pruneDirty) {
     try {
+      // Wall time, disk waits included: it does not block the main thread.
       await pruneToCap();
       pruneDirty = false;
     } catch (error) {
