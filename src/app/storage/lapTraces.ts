@@ -407,7 +407,6 @@ const flushAsync = async (): Promise<void> => {
     const record = cache.get(name);
     try {
       if (record) {
-        // Main-thread time only: the conversion itself runs in a worker.
         await writeAtomically(
           filePathOf(name),
           await serialiseLapTrace(record)
@@ -437,7 +436,6 @@ const flushAsync = async (): Promise<void> => {
     pruneDirty = true;
   } else if (written > 0 || pruneDirty) {
     try {
-      // Wall time, disk waits included: it does not block the main thread.
       await pruneToCap();
       pruneDirty = false;
     } catch (error) {
