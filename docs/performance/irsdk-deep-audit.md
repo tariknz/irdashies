@@ -174,8 +174,9 @@ discussion.
 
 **Confirmed.** The actual ownership contract is:
 
-- `getTelemetry()` allocates a new outer object each call
-  (`irsdk-node.ts:618-640`), but `copyTelemData()` reuses cached inner
+- `getTelemetry()` returns the same outer object each call while the
+  variable layout is unchanged, and a new one when the layout changes
+  (`irsdk-node.ts:613-649`). `copyTelemData()` reuses cached inner
   `{ value: [...] }` objects and overwrites their elements
   (`irsdk-node.ts:127-190`).
 - For `varType === 0` the old implementation would otherwise make a new

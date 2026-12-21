@@ -603,9 +603,11 @@ export class IRacingSDK {
   /**
    * Get the current value of the telemetry variables.
    *
-   * The outer object is fresh on every read, but its inner arrays are reused
-   * and overwritten on subsequent reads. Telemetry values are mutable frames
-   * intended for synchronous consumption only. An async consumer must copy
+   * The returned frame is reused: while the variable layout is unchanged,
+   * every read returns the same outer object and overwrites its values and
+   * inner arrays in place. A layout change returns a new object. Telemetry
+   * frames are intended for synchronous consumption only; do not keep a frame
+   * as a snapshot or compare frames by identity. An async consumer must copy
    * the values it intends to retain.
    */
   public getTelemetry(): TelemetryVarList {
