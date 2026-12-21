@@ -81,6 +81,34 @@ describe('getRejoinGap', () => {
     expect(read()).toEqual({ status: 'caution', cars: 1, seconds: 1.5 });
   });
 
+  it('ignores missing positions only for cars excluded from the league field', () => {
+    const positions = {
+      ...gaps,
+      relativePcts: [0, null, null, null, null, null, -0.05],
+    };
+    expect(read(positions)).toEqual({ status: 'unknown' });
+    expect(
+      getRejoinGap(positions, traffic, 0, 1, settings, new Set([5]))
+    ).toEqual({
+      status: 'caution',
+      cars: 1,
+      seconds: 1.5,
+    });
+  });
+
+  it('holds while the last two cars overlap, even with nobody behind', () => {
+    expect(
+      read(
+        { relativePcts: [0, null, null, null, null, 0.001, 0.002] },
+        { carLeftRight: CarLeftRight.Cars2Left }
+      )
+    ).toEqual({
+      status: 'stop',
+      cars: 2,
+      seconds: 0,
+    });
+  });
+
   it('includes cars level with the player', () => {
     expect(
       read({ relativePcts: [0, null, null, null, null, 0, -0.05] })

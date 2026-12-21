@@ -9,7 +9,7 @@ import {
 export type RejoinGap =
   | { status: 'clear'; seconds: number | null }
   | { status: 'stop' | 'caution'; cars: number; seconds: number }
-  | { status: 'alongside' | 'unknown' };
+  | { status: 'unknown' };
 
 export type GapSettings = Pick<RejoinIndicatorConfig, 'careGap' | 'stopGap'>;
 
@@ -50,7 +50,8 @@ export function getRejoinGap(
   traffic: RejoinTraffic,
   playerIndex: number,
   paceCarIdx: number,
-  settings: GapSettings
+  settings: GapSettings,
+  hiddenCars?: ReadonlySet<number>
 ): RejoinGap | null {
   if (
     gaps.sessionNum !== traffic.sessionNum ||
@@ -66,6 +67,7 @@ export function getRejoinGap(
     if (
       i === playerIndex ||
       i === paceCarIdx ||
+      hiddenCars?.has(i) ||
       traffic.carIdxOnPitRoad[i] ||
       surface === TrackLocation.InPitStall ||
       !(surface > TrackLocation.NotInWorld)
@@ -87,9 +89,10 @@ export function getRejoinGap(
   const alongside = traffic.carLeftRight > CarLeftRight.Clear;
   if (!hasOpponent && !alongside) return null;
   const opening = findOpening(arrivals, settings);
-  if (alongside) {
-    if (!('cars' in opening)) return { status: 'alongside' };
-    return { ...opening, status: 'stop' };
-  }
-  return opening;
+  if (!alongside) return opening;
+  if ('cars' in opening) return { ...opening, status: 'stop' };
+
+  // Keep the final Hold unchanged until the spotter reports clear.
+  const cars = traffic.carLeftRight >= CarLeftRight.CarLeftRight ? 2 : 1;
+  return { status: 'stop', cars, seconds: 0 };
 }

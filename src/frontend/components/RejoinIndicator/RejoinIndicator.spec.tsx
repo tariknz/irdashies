@@ -80,7 +80,7 @@ describe('RejoinIndicator', () => {
   });
 
   it('counts down to the tail and waits for overlap to end before showing the opening', () => {
-    const { sendTrack, sendGaps } = mountIndicator();
+    const { sendTrack, sendGaps, container, onRender } = mountIndicator();
     sendTrack();
     sendGaps([-0.6, -1.5, -2.8, -7]);
     expect(screen.getByText('2.8s')).toAppearBefore(
@@ -93,13 +93,11 @@ describe('RejoinIndicator', () => {
     expect(screen.getByText('Caution · 1 car')).toBeTruthy();
     sendTrack({ carLeftRight: CarLeftRight.CarLeft });
     sendGaps([2.2, 1.3, -0.01, -4.2]);
-    expect(
-      screen.getByText('Hold · 1 car').previousElementSibling
-    ).toBeEmptyDOMElement();
+    expect(container.textContent).toBe('Hold · 1 car');
+    onRender.mockClear();
     sendGaps([2.2, 1.3, 0.01, -4.2]);
-    expect(screen.getByText('Car alongside')).toAppearBefore(
-      screen.getByText('Hold')
-    );
+    expect(onRender).not.toHaveBeenCalled();
+    expect(container.textContent).toBe('Hold · 1 car');
     sendTrack();
     expect(screen.getByText('4.2s gap')).toAppearBefore(
       screen.getByText('Clear')

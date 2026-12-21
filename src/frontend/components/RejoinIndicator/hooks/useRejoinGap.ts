@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { shallow } from 'zustand/shallow';
 import {
   useChannelSelector,
+  useLeagueView,
   useSessionStore,
   useTrackStateSelector,
 } from '@irdashies/context';
@@ -44,6 +45,7 @@ const useLiveRejoinGap = (
   { careGap, stopGap }: GapSettings
 ) => {
   const enabled = playerIndex !== undefined;
+  const hiddenCars = useLeagueView()?.hidden;
   const paceCarIdx =
     useSessionStore((s) => s.session?.DriverInfo?.PaceCarIdx) ?? -1;
   const traffic = useTrackStateSelector(selectTraffic, {
@@ -53,12 +55,19 @@ const useLiveRejoinGap = (
   const selectGap = useCallback(
     (gaps: RelativeGapsSnapshot) =>
       playerIndex !== undefined && traffic
-        ? getRejoinGap(gaps, traffic, playerIndex, paceCarIdx, {
-            careGap,
-            stopGap,
-          })
+        ? getRejoinGap(
+            gaps,
+            traffic,
+            playerIndex,
+            paceCarIdx,
+            {
+              careGap,
+              stopGap,
+            },
+            hiddenCars
+          )
         : null,
-    [traffic, playerIndex, paceCarIdx, careGap, stopGap]
+    [traffic, playerIndex, paceCarIdx, careGap, stopGap, hiddenCars]
   );
   return useChannelSelector('relative-gaps.snapshot', selectGap, {
     enabled,

@@ -178,7 +178,7 @@ export const AllStates: Story = {
       <RejoinIndicatorDisplay
         gap={{ status: 'caution', cars: 1, seconds: 1.2 }}
       />
-      <RejoinIndicatorDisplay gap={{ status: 'alongside' }} />
+      <RejoinIndicatorDisplay gap={{ status: 'stop', cars: 1, seconds: 0 }} />
       <RejoinIndicatorDisplay gap={{ status: 'clear', seconds: 4.2 }} />
       <RejoinIndicatorDisplay gap={{ status: 'clear', seconds: null }} />
       <RejoinIndicatorDisplay gap={{ status: 'unknown' }} />

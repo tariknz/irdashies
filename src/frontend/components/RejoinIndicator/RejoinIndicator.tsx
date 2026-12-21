@@ -44,19 +44,14 @@ export const RejoinIndicatorDisplay = ({ gap }: { gap: RejoinGap }) => {
         : 'bg-red-700';
 
   let label = 'Hold';
-  let detail: string;
+  let detail = '';
   if (gap.status === 'clear') {
     label = 'Clear';
-    detail =
-      gap.seconds === null
-        ? 'No cars behind'
-        : `${gap.seconds.toFixed(1)}s gap`;
+    if (gap.seconds !== null) detail = `${gap.seconds.toFixed(1)}s gap`;
   } else if ('cars' in gap) {
     const action = gap.status === 'caution' ? 'Caution' : 'Hold';
     label = `${action} · ${gap.cars} ${gap.cars === 1 ? 'car' : 'cars'}`;
-    detail = gap.seconds < 0.05 ? '' : `${gap.seconds.toFixed(1)}s`;
-  } else {
-    detail = gap.status === 'alongside' ? 'Car alongside' : 'Gap unknown';
+    if (gap.seconds >= 0.05) detail = `${gap.seconds.toFixed(1)}s`;
   }
 
   return (
