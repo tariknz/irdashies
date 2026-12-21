@@ -658,6 +658,7 @@ export const useLapTraceFrame = (
     // What the fixed span was last built from; NaN forces a build.
     const fixedBuilt = {
       originM: Number.NaN,
+      fromM: Number.NaN,
       toM: Number.NaN,
       lap: null as unknown,
       lapSerial: -1,
@@ -1107,6 +1108,7 @@ export const useLapTraceFrame = (
       const originM = Math.floor(loM / fixedBlockM) * fixedBlockM;
       if (
         originM !== fixedBuilt.originM ||
+        !(loM >= fixedBuilt.fromM) ||
         fixedToM !== fixedBuilt.toM ||
         activeLap !== fixedBuilt.lap ||
         activeLap.lapSerial !== fixedBuilt.lapSerial ||
@@ -1117,8 +1119,8 @@ export const useLapTraceFrame = (
         speedRange !== fixedBuilt.speedRange
       ) {
         // Placed from the span's origin, but drawn only from the window's
-        // left edge: the window moves on, never back, until the next build,
-        // so nothing left of it can come into view again.
+        // left edge. A window that moves back past that edge (the car rolling
+        // back) rebuilds, so nothing left undrawn can come into view.
         geometry.tileStartM = originM;
         let pieceCount = 0;
         if (loM < 0 && carry.length > 0) {
@@ -1133,8 +1135,12 @@ export const useLapTraceFrame = (
         thisLap.fromM = Math.max(0, loM);
         thisLap.toM = fixedToM;
         thisLap.offsetM = 0;
-        drawPieces(fixed, pieceCount, speedMin, speedRange, carDistanceM);
+        // Ends on the last sample at or before fixedToM: the live part starts
+        // on that same sample, so the two meet without drawing any stretch
+        // twice (a translucent ABS fill would show the overlap).
+        drawPieces(fixed, pieceCount, speedMin, speedRange, fixedToM);
         fixedBuilt.originM = originM;
+        fixedBuilt.fromM = loM;
         fixedBuilt.toM = fixedToM;
         fixedBuilt.lap = activeLap;
         fixedBuilt.lapSerial = activeLap.lapSerial;

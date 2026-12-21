@@ -875,14 +875,20 @@ describe('LapTracePlot', () => {
     );
 
     await waitFor(() => {
-      const [brake] = tilesOf(container, 'ghost', 'brake');
+      const [brake, live] = tilesOf(container, 'ghost', 'brake');
       expect(brake.d.match(/M/g)).toHaveLength(2);
+      // The settled part ends on the last sample before its step (280 m);
+      // the live part runs from that sample to the car.
       expect(brake.points).toEqual([
         { x: 0, y: yForNorm(0) },
         { x: 50, y: yForNorm(0) },
         { x: 75, y: yForNorm(0.5) },
         { x: 125, y: yForNorm(0.5) },
         { x: 400, y: yForNorm(0.5) },
+        { x: 450, y: yForNorm(0.5) },
+      ]);
+      expect(live.points).toEqual([
+        { x: 450, y: yForNorm(0.5) },
         { x: 500, y: yForNorm(0.5) },
       ]);
     });
@@ -1158,6 +1164,60 @@ describe('LapTracePlot', () => {
       expect(live?.shown.length ?? 0).toBeLessThan(
         (before.settled?.shown.length ?? 0) / 4
       );
+    });
+
+    it('fills the settled and live ABS areas without painting any stretch twice', async () => {
+      await useLapTraceStore
+        .getState()
+        .initialize(undefined, 1, '', 'car', TRACK_LENGTH_M);
+      seedReference();
+      pushGhost(everyMetres(1010, 1, () => ({ brake: 0.8, abs: 1 })));
+      const { container } = render(
+        <LapTracePlot
+          {...defaultProps}
+          showAbs
+          absStyle="bar"
+          carDistanceMOverride={1010}
+        />
+      );
+      const xs = (settled: boolean) =>
+        tilesOf(container, 'abs-area', 'abs-area')
+          .filter((t) => (t.svg.style.transform !== '') === settled)
+          .flatMap((t) => t.points.map((p) => p.x));
+      await waitFor(() => {
+        expect(xs(true).length).toBeGreaterThan(0);
+        expect(xs(false).length).toBeGreaterThan(0);
+      });
+      // The settled part ends where the live part starts (998 m, the last
+      // sample before the 998.4 m step), not a sample further on.
+      expect(Math.max(...xs(true))).toBeCloseTo(Math.min(...xs(false)), 6);
+    });
+
+    it('rebuilds the settled part when the car rolls back past where it was drawn from', async () => {
+      await useLapTraceStore
+        .getState()
+        .initialize(undefined, 1, '', 'car', TRACK_LENGTH_M);
+      seedReference();
+      pushGhost(everyMetres(1015, 1, () => ({ throttle: 0.5 })));
+      const moveTo = sampleBridge();
+      const view = render(<LapTracePlot {...defaultProps} />);
+      moveTo(1015 / TRACK_LENGTH_M);
+      const settledFrom = () => {
+        const settled = tilesOf(view.container, 'ghost', 'throttle').find(
+          (t) => t.svg.style.transform !== ''
+        );
+        // In the settled layer's own units, which stay fixed to its origin.
+        return Math.min(
+          ...(settled?.points.map((p) => p.x - settled.offset) ?? [Infinity])
+        );
+      };
+      await waitFor(() => expect(settledFrom()).toBeLessThan(Infinity));
+      const before = settledFrom();
+
+      // 5 m back: same 800 m origin and 998.4 m end, but the window now
+      // starts at 810 m, left of the 815 m the settled part was drawn from.
+      moveTo(1010 / TRACK_LENGTH_M);
+      await waitFor(() => expect(settledFrom()).toBeLessThan(before - 1));
     });
 
     it('slides the reference and rewrites only changed driver paths', async () => {
