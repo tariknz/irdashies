@@ -56,27 +56,41 @@ const SpanLayer = ({
 );
 
 /**
- * A layer of the driver's lap, drawn in window coordinates and rebuilt as it
- * is driven. The whole plot, like the grid beneath it.
+ * A layer of the driver's lap, in two parts with the same contents. The
+ * settled part sits in a span the frame loop sizes and slides, like a
+ * reference span, and is rebuilt only every few metres; the window layer
+ * over it holds just the stretch from there to the car, redrawn per frame.
  */
 const WindowLayer = ({
   layerRef,
+  spanRef,
   layer,
   children,
 }: {
   layerRef: RefObject<SVGSVGElement | null>;
+  spanRef: RefObject<SVGSVGElement | null>;
   layer: string;
   children: ReactNode;
 }) => (
-  <svg
-    ref={layerRef}
-    data-layer={layer}
-    className="absolute inset-0 h-full w-full"
-    viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
-    preserveAspectRatio="none"
-  >
-    {children}
-  </svg>
+  <>
+    <svg
+      ref={spanRef}
+      data-layer={layer}
+      className={SPAN_CLASS}
+      preserveAspectRatio="none"
+    >
+      {children}
+    </svg>
+    <svg
+      ref={layerRef}
+      data-layer={layer}
+      className="absolute inset-0 h-full w-full"
+      viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
+      preserveAspectRatio="none"
+    >
+      {children}
+    </svg>
+  </>
 );
 
 export interface LapTracePlotProps {
@@ -155,6 +169,9 @@ export const LapTracePlot = memo(
     const ghost = useRef<SVGSVGElement>(null);
     const absArea = useRef<SVGSVGElement>(null);
     const ghostOverlay = useRef<SVGSVGElement>(null);
+    const ghostSpan = useRef<SVGSVGElement>(null);
+    const absAreaSpan = useRef<SVGSVGElement>(null);
+    const ghostOverlaySpan = useRef<SVGSVGElement>(null);
 
     const refs = useMemo<LapTraceFrameRefs>(
       () => ({
@@ -164,6 +181,9 @@ export const LapTracePlot = memo(
         ghost,
         absArea,
         ghostOverlay,
+        ghostSpan,
+        absAreaSpan,
+        ghostOverlaySpan,
       }),
       []
     );
@@ -266,7 +286,7 @@ export const LapTracePlot = memo(
               reference, bright and solid — it is the input the driver is
               actually watching, not a faint background layer. */}
           {showGhost && (
-            <WindowLayer layerRef={ghost} layer="ghost">
+            <WindowLayer layerRef={ghost} spanRef={ghostSpan} layer="ghost">
               <g strokeOpacity={driverOpacity}>
                 {showSpeed && (
                   <path
@@ -303,7 +323,11 @@ export const LapTracePlot = memo(
               of just covering it up; the frame loop sets the blend only
               while there is ABS to draw. */}
           {showGhost && showAbsArea && (
-            <WindowLayer layerRef={absArea} layer="abs-area">
+            <WindowLayer
+              layerRef={absArea}
+              spanRef={absAreaSpan}
+              layer="abs-area"
+            >
               <path
                 data-trace="abs-area"
                 fill={colors.absFill}
@@ -316,7 +340,11 @@ export const LapTracePlot = memo(
           {/* Over the fill, so the ABS runs sit on top of the stretch of
               brake they belong to. */}
           {showGhost && (showAbsLine || showAbsBar) && (
-            <WindowLayer layerRef={ghostOverlay} layer="ghost-overlay">
+            <WindowLayer
+              layerRef={ghostOverlay}
+              spanRef={ghostOverlaySpan}
+              layer="ghost-overlay"
+            >
               {showAbsLine && (
                 <g strokeOpacity={driverOpacity}>
                   <path

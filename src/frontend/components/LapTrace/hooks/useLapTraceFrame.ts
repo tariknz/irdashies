@@ -80,6 +80,14 @@ export interface LapTraceFrameRefs {
   absArea: RefObject<SVGSVGElement | null>;
   /** ABS on top of the driver's lap: `brake-abs` and the `abs-bar` strip. */
   ghostOverlay: RefObject<SVGSVGElement | null>;
+  /**
+   * The same three layers for the settled part of the driver's lap, sized
+   * and slid like a reference span. The window layers above draw only the
+   * stretch from where these end up to the car.
+   */
+  ghostSpan: RefObject<SVGSVGElement | null>;
+  absAreaSpan: RefObject<SVGSVGElement | null>;
+  ghostOverlaySpan: RefObject<SVGSVGElement | null>;
 }
 
 export interface LapTraceFrameOptions {
@@ -136,6 +144,9 @@ class PathBuilder {
   private lastY = 0;
   private pendingFlatEnd = false;
   private closeToBaseline = false;
+  /** Points and characters emitted since the counters were last read. */
+  points = 0;
+  chars = 0;
 
   begin(closeToBaseline: boolean): void {
     this.hasFillWidth = false;
@@ -156,6 +167,7 @@ class PathBuilder {
     this.flushFlatEnd();
     if (!this.pen) this.segStartX = x;
     this.parts.push(`${this.pen ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`);
+    this.points += 1;
     this.pen = true;
     this.lastX = x;
     this.lastY = y;
@@ -184,7 +196,9 @@ class PathBuilder {
 
   end(): string {
     this.break();
-    return this.parts.join('');
+    const d = this.parts.join('');
+    this.chars += d.length;
+    return d;
   }
 }
 
@@ -367,6 +381,36 @@ function appendGateBar(
 
 function setPath(el: SVGPathElement | null, d: string): void {
   if (el && el.getAttribute('d') !== d) el.setAttribute('d', d);
+}
+
+/** Where one copy of the driver's lap is drawn: its paths and layers. */
+interface GhostTarget {
+  speed: SVGPathElement | null;
+  throttle: SVGPathElement | null;
+  brake: SVGPathElement | null;
+  absLayer: SVGSVGElement | null;
+  absArea: SVGPathElement | null;
+  brakeAbs: SVGPathElement | null;
+  absBar: SVGPathElement | null;
+  /** Whether the ABS area is blended; undefined until first set. */
+  absBlend: boolean | undefined;
+}
+
+function ghostTarget(
+  lines: SVGSVGElement | null,
+  absLayer: SVGSVGElement | null,
+  overlay: SVGSVGElement | null
+): GhostTarget {
+  return {
+    speed: tracePath(lines, 'speed'),
+    throttle: tracePath(lines, 'throttle'),
+    brake: tracePath(lines, 'brake'),
+    absLayer,
+    absArea: tracePath(absLayer, 'abs-area'),
+    brakeAbs: tracePath(overlay, 'brake-abs'),
+    absBar: tracePath(overlay, 'abs-bar'),
+    absBlend: undefined,
+  };
 }
 
 function tracePath(
@@ -586,15 +630,44 @@ export const useLapTraceFrame = (
     };
 
     const spans = spanSlots(refs);
-    const ghost = refs.ghost.current;
-    const ghostSpeed = tracePath(ghost, 'speed');
-    const ghostThrottle = tracePath(ghost, 'throttle');
-    const ghostBrake = tracePath(ghost, 'brake');
-    const absLayer = refs.absArea.current;
-    const absArea = tracePath(absLayer, 'abs-area');
-    const ghostOverlay = refs.ghostOverlay.current;
-    const brakeAbs = tracePath(ghostOverlay, 'brake-abs');
-    const absBar = tracePath(ghostOverlay, 'abs-bar');
+    // The stretch nearest the car, redrawn every frame in window coordinates.
+    const head = ghostTarget(
+      refs.ghost.current,
+      refs.absArea.current,
+      refs.ghostOverlay.current
+    );
+    // Everything behind that, drawn once in a span and slid like the
+    // reference: rebuilt only when the car has moved on by `fixedStepM`.
+    const fixed = ghostTarget(
+      refs.ghostSpan.current,
+      refs.absAreaSpan.current,
+      refs.ghostOverlaySpan.current
+    );
+    const fixedLayers = [
+      refs.ghostSpan.current,
+      refs.absAreaSpan.current,
+      refs.ghostOverlaySpan.current,
+    ];
+    // The span starts on a grid of `fixedBlockM`, at most that far behind
+    // the window, so it always reaches the car.
+    const fixedBlockM = (metersBehind + metersAhead) / 4;
+    const fixedSpanM = metersBehind + (metersBehind + metersAhead) / 2;
+    for (const layer of fixedLayers) {
+      sizeSpan(layer, fixedSpanM, metersBehind + metersAhead);
+    }
+    // What the fixed span was last built from; NaN forces a build.
+    const fixedBuilt = {
+      originM: Number.NaN,
+      toM: Number.NaN,
+      lap: null as unknown,
+      lapSerial: -1,
+      samples: -1,
+      carry: null as unknown,
+      carryLength: -1,
+      speedMin: Number.NaN,
+      speedRange: Number.NaN,
+      shown: true,
+    };
 
     let layout: TileLayout | null = null;
 
@@ -606,9 +679,6 @@ export const useLapTraceFrame = (
     let lastActiveLap: ReturnType<
       typeof useLapTraceStore.getState
     >['activeLap'];
-    let absOriginM = Number.NaN;
-    let firstAbsM = -Infinity;
-    let lastAbsM = -Infinity;
 
     const hideReference = () => {
       for (const slot of spans) showSpan(slot, false);
@@ -617,7 +687,6 @@ export const useLapTraceFrame = (
     /** Resize every span for a new layout, and forget what they held. */
     const applyLayout = (next: TileLayout) => {
       layout = next;
-      absOriginM = Number.NaN;
       geometry.binM = next.binM;
       for (const slot of spans) {
         sizeSpan(slot.traces, next.spanM, next.windowM);
@@ -893,156 +962,102 @@ export const useLapTraceFrame = (
     // Whether the ABS area is blended. Set only while it has something to
     // draw: a blended layer makes Chromium composite the plot beneath it as
     // an isolated group, which is pure cost while the path is empty.
-    let absBlendOn: boolean | undefined;
-    const setAbsBlend = (on: boolean) => {
-      if (!absLayer || absBlendOn === on) return;
-      absLayer.style.mixBlendMode = on ? ABS_BLEND_MODE : '';
-      absBlendOn = on;
+    const setAbsBlend = (target: GhostTarget, on: boolean) => {
+      if (!target.absLayer || target.absBlend === on) return;
+      target.absLayer.style.mixBlendMode = on ? ABS_BLEND_MODE : '';
+      target.absBlend = on;
     };
 
-    // Within a lap, samples are append-only. While the same ABS samples
-    // are visible, slide the already painted fill and highlights together.
-    // Include the sample entering from the left, just like appendSamples.
-    const slideAbs = (pieceCount: number, carDistanceM: number) => {
-      let first = -Infinity;
-      let last = -Infinity;
-      for (let p = 0; p < pieceCount; p++) {
-        const { samples, fromM, toM, offsetM } = ghostPieces[p];
-        const { distanceM, absActive } = samples;
-        let i = Math.max(0, indexAtOrBefore(samples, fromM));
-        const end = indexAtOrBefore(samples, toM);
-        while (i <= end && !(absActive[i] > 0)) i++;
-        if (i > end) continue;
-        if (first === -Infinity) first = distanceM[i] + offsetM;
-        let j = end;
-        while (j > i && !(absActive[j] > 0)) j--;
-        last = distanceM[j] + offsetM;
-      }
+    const clearTarget = (target: GhostTarget) => {
+      setPath(target.speed, '');
+      setPath(target.throttle, '');
+      setPath(target.brake, '');
+      setPath(target.absArea, '');
+      setAbsBlend(target, false);
+      setPath(target.brakeAbs, '');
+      setPath(target.absBar, '');
+    };
 
-      // Moving back past the origin could expose pixels clipped off the
-      // left edge of the original SVG. Rebuild at the new position.
-      const reuse =
-        carDistanceM >= absOriginM && first === firstAbsM && last === lastAbsM;
-      if (reuse && first === -Infinity) return true;
-      if (!reuse) {
-        absOriginM = carDistanceM;
-        firstAbsM = first;
-        lastAbsM = last;
+    const showFixed = (shown: boolean) => {
+      if (fixedBuilt.shown === shown) return;
+      for (const layer of fixedLayers) {
+        if (layer) layer.style.display = shown ? '' : 'none';
       }
-      const shift = ((absOriginM - carDistanceM) / geometry.windowM) * 100;
-      const transform =
-        first === -Infinity ? '' : `translate3d(${shift}%, 0, 0)`;
-      if (absLayer) absLayer.style.transform = transform;
-      if (ghostOverlay) ghostOverlay.style.transform = transform;
-      return reuse;
+      fixedBuilt.shown = shown;
     };
 
     const clearGhost = () => {
-      absOriginM = Number.NaN;
-      setPath(ghostSpeed, '');
-      setPath(ghostThrottle, '');
-      setPath(ghostBrake, '');
-      setPath(absArea, '');
-      setAbsBlend(false);
-      setPath(brakeAbs, '');
-      setPath(absBar, '');
+      clearTarget(head);
+      clearTarget(fixed);
+      showFixed(false);
+      fixedBuilt.originM = Number.NaN;
     };
 
-    const drawGhost = (
-      carDistanceM: number,
-      activeLap: ReturnType<typeof useLapTraceStore.getState>['activeLap'],
+    /** Draw `ghostPieces[0..pieceCount)` into one target. */
+    const drawPieces = (
+      target: GhostTarget,
+      pieceCount: number,
       speedMin: number,
       speedRange: number,
-      trackLengthM: number
+      limitM: number
     ) => {
-      if (!activeLap || !showGhost) {
-        clearGhost();
-        return;
-      }
-      const s = activeLap.samples;
-      // This lap has only been driven up to the car, so the ghost never runs
-      // past it. Behind the line it continues into the carry-over the
-      // recorder kept of the lap just finished, which is empty on the first
-      // lap and after anything that broke the line's continuity.
-      const loM = carDistanceM - metersBehind;
-      geometry.tileStartM = loM;
-      let pieceCount = 0;
-
-      const carry = activeLap.carryOver;
-      if (loM < 0 && carry.length > 0) {
-        const piece = ghostPieces[pieceCount++];
-        piece.samples = carry;
-        piece.fromM = Math.max(0, trackLengthM + loM);
-        piece.toM = trackLengthM;
-        piece.offsetM = -trackLengthM;
-      }
-
-      const thisLap = ghostPieces[pieceCount++];
-      thisLap.samples = s;
-      thisLap.fromM = Math.max(0, loM);
-      thisLap.toM = Math.min(s.lastDistanceM(), carDistanceM);
-      thisLap.offsetM = 0;
-
       buildGhostTrace(
-        ghostThrottle,
+        target.throttle,
         pieceCount,
         'throttle',
         0,
         1,
         false,
         false,
-        carDistanceM
+        limitM
       );
       buildGhostTrace(
-        ghostBrake,
+        target.brake,
         pieceCount,
         'brake',
         0,
         1,
         false,
         false,
-        carDistanceM
+        limitM
       );
       buildGhostTrace(
-        ghostSpeed,
+        target.speed,
         pieceCount,
         'speed',
         speedMin,
         speedRange,
         false,
         false,
-        carDistanceM
+        limitM
       );
-      // Without a blended fill Chromium can paint the line and strip with
-      // the driver trace. Promoting them separately costs extra raster work.
-      if (absArea && slideAbs(pieceCount, carDistanceM)) return;
       // ABS is drawn as a highlight over the brake trace it belongs to,
       // gated to the samples where it engaged, so the driver sees where the
       // system took over rather than just how hard they pressed.
       buildGhostTrace(
-        brakeAbs,
+        target.brakeAbs,
         pieceCount,
         'brake',
         0,
         1,
         false,
         true,
-        carDistanceM
+        limitM
       );
       // The 'bar' style: the same run, filled down to the axis.
       const area = buildGhostTrace(
-        absArea,
+        target.absArea,
         pieceCount,
         'brake',
         0,
         1,
         true,
         true,
-        carDistanceM
+        limitM
       );
-      setAbsBlend(area !== '');
+      setAbsBlend(target, area !== '');
 
-      if (absBar) {
+      if (target.absBar) {
         path.begin(false);
         for (let p = 0; p < pieceCount; p++) {
           const piece = ghostPieces[p];
@@ -1057,7 +1072,101 @@ export const useLapTraceFrame = (
             geometry
           );
         }
-        setPath(absBar, path.end());
+        setPath(target.absBar, path.end());
+      }
+    };
+
+    const drawGhost = (
+      carDistanceM: number,
+      activeLap: ReturnType<typeof useLapTraceStore.getState>['activeLap'],
+      speedMin: number,
+      speedRange: number,
+      trackLengthM: number,
+      binM: number
+    ) => {
+      if (!activeLap || !showGhost) {
+        clearGhost();
+        return;
+      }
+      const s = activeLap.samples;
+      // This lap has only been driven up to the car, so the ghost never runs
+      // past it. Behind the line it continues into the carry-over the
+      // recorder kept of the lap just finished, which is empty on the first
+      // lap and after anything that broke the line's continuity.
+      const loM = carDistanceM - metersBehind;
+      const carry = activeLap.carryOver;
+
+      // The settled part ends on a bin boundary, so the live part's bins
+      // line up with it, and a step behind the car, so it changes only when
+      // the car has moved on by a step.
+      const stepM = binM * Math.max(1, Math.round(metersBehind / 8 / binM));
+      const fixedToM = Math.min(
+        Math.floor(carDistanceM / stepM) * stepM,
+        s.lastDistanceM()
+      );
+      const originM = Math.floor(loM / fixedBlockM) * fixedBlockM;
+      if (
+        originM !== fixedBuilt.originM ||
+        fixedToM !== fixedBuilt.toM ||
+        activeLap !== fixedBuilt.lap ||
+        activeLap.lapSerial !== fixedBuilt.lapSerial ||
+        s.length < fixedBuilt.samples ||
+        carry !== fixedBuilt.carry ||
+        carry.length !== fixedBuilt.carryLength ||
+        speedMin !== fixedBuilt.speedMin ||
+        speedRange !== fixedBuilt.speedRange
+      ) {
+        // Placed from the span's origin, but drawn only from the window's
+        // left edge: the window moves on, never back, until the next build,
+        // so nothing left of it can come into view again.
+        geometry.tileStartM = originM;
+        let pieceCount = 0;
+        if (loM < 0 && carry.length > 0) {
+          const piece = ghostPieces[pieceCount++];
+          piece.samples = carry;
+          piece.fromM = Math.max(0, trackLengthM + loM);
+          piece.toM = trackLengthM;
+          piece.offsetM = -trackLengthM;
+        }
+        const thisLap = ghostPieces[pieceCount++];
+        thisLap.samples = s;
+        thisLap.fromM = Math.max(0, loM);
+        thisLap.toM = fixedToM;
+        thisLap.offsetM = 0;
+        drawPieces(fixed, pieceCount, speedMin, speedRange, carDistanceM);
+        fixedBuilt.originM = originM;
+        fixedBuilt.toM = fixedToM;
+        fixedBuilt.lap = activeLap;
+        fixedBuilt.lapSerial = activeLap.lapSerial;
+        fixedBuilt.samples = s.length;
+        fixedBuilt.carry = carry;
+        fixedBuilt.carryLength = carry.length;
+        fixedBuilt.speedMin = speedMin;
+        fixedBuilt.speedRange = speedRange;
+      }
+      const transform = `translateX(${tileTranslatePct(
+        originM,
+        fixedSpanM,
+        carDistanceM,
+        metersBehind
+      ).toFixed(3)}%)`;
+      for (const layer of fixedLayers) {
+        if (layer) layer.style.transform = transform;
+      }
+      showFixed(true);
+
+      // The rest, from where the settled part ends to the car.
+      geometry.tileStartM = loM;
+      const thisLap = ghostPieces[0];
+      thisLap.samples = s;
+      thisLap.fromM = Math.max(0, loM, fixedToM);
+      thisLap.toM = Math.min(s.lastDistanceM(), carDistanceM);
+      thisLap.offsetM = 0;
+      // On a step boundary the settled part already reaches the car.
+      if (thisLap.toM > thisLap.fromM) {
+        drawPieces(head, 1, speedMin, speedRange, carDistanceM);
+      } else {
+        clearTarget(head);
       }
     };
 
@@ -1100,7 +1209,6 @@ export const useLapTraceFrame = (
         prepareNextSpan(carDistanceM, referenceLap, tiles);
         return;
       }
-      if (!sameLap) absOriginM = Number.NaN;
       lastActiveLap = activeLap;
       lastCarDistanceM = carDistanceM;
       lastReference = referenceLap;
@@ -1118,8 +1226,17 @@ export const useLapTraceFrame = (
         referenceLap?.speedMaxMs ?? activeLap?.speedMaxMs
       );
 
+      path.points = 0;
+      path.chars = 0;
       const built = placeReference(carDistanceM, referenceLap, tiles);
-      drawGhost(carDistanceM, activeLap, speed.min, speed.range, trackLengthM);
+      drawGhost(
+        carDistanceM,
+        activeLap,
+        speed.min,
+        speed.range,
+        trackLengthM,
+        tiles.binM
+      );
       if (built) {
         // Leave the next span for a frame of its own rather than doubling
         // this one's work, and make sure there is one even if the car stops
@@ -1150,9 +1267,6 @@ export const useLapTraceFrame = (
 
     return () => {
       scheduler.dispose();
-      // The overlay can survive switching from a filled to a line-only ABS trace.
-      if (ghostOverlay) ghostOverlay.style.transform = '';
-      if (absLayer) absLayer.style.transform = '';
       requestDrawRef.current = () => undefined;
     };
   }, [
