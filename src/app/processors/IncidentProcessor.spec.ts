@@ -77,6 +77,178 @@ describe('IncidentProcessor', () => {
     expect(processor.snapshot()).toEqual([]);
   });
 
+  describe('stopping after a finish', () => {
+    const setupFinish = (session = raceSession()) => {
+      const processor = new IncidentProcessor();
+      const leader = session.DriverInfo.Drivers[0];
+      session.DriverInfo.Drivers.push({
+        ...leader,
+        CarIdx: 1,
+        CarNumber: '10',
+      });
+      processor.init(session);
+      const incidents: Incident[] = [];
+      const progress = [3.985, 2.99];
+      let tick = 0;
+      const drive = (
+        state: SessionState,
+        ticks: number,
+        speedAt: (tick: number) => number = () => 120,
+        sessionNum = 0
+      ) => {
+        for (let i = 0; i < ticks; i++) {
+          const advance = speedAt(i) / 3.6 / 20 / 5000;
+          progress[0] += advance;
+          progress[1] += advance;
+          const laps = progress.map(Math.floor);
+          processor.onFrame(
+            frame({
+              SessionTime: { value: [100 + tick++ / 20] },
+              SessionNum: { value: [sessionNum] },
+              SessionState: { value: [state] },
+              CarIdxLap: { value: laps.map((lap) => lap + 1) },
+              CarIdxLapCompleted: { value: laps },
+              CarIdxLapDistPct: {
+                value: progress.map((pct, car) => pct - laps[car]),
+              },
+              CarIdxPosition: { value: [1, 2] },
+              CarIdxTrackSurface: {
+                value: [TrackLocation.OnTrack, TrackLocation.OnTrack],
+              },
+              CarIdxOnPitRoad: { value: [false, false] },
+            })
+          );
+          incidents.push(...processor.snapshot());
+        }
+      };
+      const resumeAt = (frameTick: number) => {
+        tick = frameTick;
+        processor.resetDetectionHistory();
+      };
+      return { processor, session, incidents, progress, drive, resumeAt };
+    };
+
+    const braking = (tick: number) => Math.max(120 - tick * 1.5, 0);
+
+    it('ignores the winner slowing to exit while detecting a stopped lapped car still racing', () => {
+      const { processor, drive, incidents } = setupFinish();
+      drive(SessionState.Racing, 10);
+      // The lapped car crosses before the winner, so it still owes a lap.
+      drive(SessionState.Checkered, 40);
+      drive(SessionState.Checkered, 140, braking);
+      processor.onFrame(
+        frame({
+          SessionTime: { value: [110] },
+          SessionState: { value: [SessionState.Checkered] },
+          CarIdxTrackSurface: { value: [TrackLocation.NotInWorld] },
+        })
+      );
+      incidents.push(...processor.snapshot());
+
+      expect(
+        incidents.map((i) => [i.carIdx, i.type, i.debug?.trigger])
+      ).toEqual([[1, IncidentType.Crash, 'sustained-slow']]);
+    });
+
+    it('keeps reporting a real impact after a car finishes', () => {
+      const { drive, incidents } = setupFinish();
+      drive(SessionState.Racing, 10);
+      drive(SessionState.Checkered, 40);
+      drive(SessionState.Checkered, 60, () => 200);
+      drive(SessionState.Checkered, 60, () => 0);
+
+      expect(incidents.find((i) => i.carIdx === 0)?.debug?.trigger).toBe(
+        'impact'
+      );
+    });
+
+    it('ignores cooldown stops even when no finish crossing was observed', () => {
+      const { drive, incidents } = setupFinish();
+      drive(SessionState.CoolDown, 40);
+      drive(SessionState.CoolDown, 140, braking);
+
+      expect(incidents).toEqual([]);
+    });
+
+    it('does not infer a finish across a replay seek', () => {
+      const { processor, progress, drive, incidents } = setupFinish();
+      progress[0] = 3.9992;
+      drive(SessionState.Racing, 1);
+      drive(SessionState.Checkered, 1);
+      processor.resumeAfterSeek();
+      drive(SessionState.Checkered, 40);
+      drive(SessionState.Checkered, 140, braking);
+
+      expect(incidents.find((i) => i.carIdx === 0)?.debug?.trigger).toBe(
+        'sustained-slow'
+      );
+    });
+
+    it('reports a stopped car when replay resumes before its known finish', () => {
+      const { progress, drive, incidents, resumeAt } = setupFinish();
+      progress[1] = 2.92;
+      drive(SessionState.Racing, 10);
+      drive(SessionState.Checkered, 250);
+
+      // The leader has finished at this replay point, but the lapped car
+      // still has part of its last lap to run.
+      resumeAt(60);
+      progress[0] = 4.005;
+      progress[1] = 2.94;
+      drive(SessionState.Checkered, 20);
+      drive(SessionState.Checkered, 140, braking);
+
+      expect(incidents.map((i) => [i.carIdx, i.debug?.trigger])).toEqual([
+        [1, 'sustained-slow'],
+      ]);
+    });
+
+    it('requires a crossing time to apply official results to a checkered frame', () => {
+      const { drive, incidents } = setupFinish(
+        raceSession({
+          SessionInfo: {
+            Sessions: [
+              {
+                SessionNum: 0,
+                SessionType: 'Race',
+                ResultsOfficial: 1,
+                ResultsPositions: [
+                  { CarIdx: 0, Position: 1, LapsComplete: 4, Time: 0 },
+                ],
+              },
+            ],
+          },
+        })
+      );
+      drive(SessionState.Checkered, 40);
+      drive(SessionState.Checkered, 140, braking);
+
+      expect(incidents.find((i) => i.carIdx === 0)?.debug?.trigger).toBe(
+        'sustained-slow'
+      );
+    });
+
+    it.each(['phase switch', 'disconnect'] as const)(
+      'clears finishes after a %s',
+      (boundary) => {
+        const { processor, session, drive, incidents } = setupFinish();
+        drive(SessionState.Racing, 10);
+        drive(SessionState.Checkered, 40);
+        if (boundary === 'disconnect') {
+          processor.onLifecycle({ type: 'disconnect' });
+          processor.init(session);
+        }
+        const sessionNum = boundary === 'phase switch' ? 1 : 0;
+        drive(SessionState.Checkered, 40, () => 120, sessionNum);
+        drive(SessionState.Checkered, 140, braking, sessionNum);
+
+        expect(incidents.find((i) => i.carIdx === 0)?.debug?.trigger).toBe(
+          'sustained-slow'
+        );
+      }
+    );
+  });
+
   it.each(['3590.354736328125 m', '3.590354736328125 km'])(
     'reports one driven pit entry at 80 km/h with a track length of %s',
     (trackLength) => {
