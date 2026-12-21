@@ -94,7 +94,6 @@ const startWorker = (): Worker | null => {
   if (worker || workerFailed) return worker;
   try {
     const started = new Worker(WORKER_SOURCE, { eval: true });
-    started.unref();
     started.on(
       'message',
       (message: { id: number; json?: string; error?: string }) => {
@@ -111,6 +110,8 @@ const startWorker = (): Worker | null => {
     started.on('exit', (code) => {
       if (worker === started) failOver(`exited with code ${code}`);
     });
+    // After the listeners: adding a 'message' listener refs the worker again.
+    started.unref();
     worker = started;
   } catch (error) {
     failOver(error);

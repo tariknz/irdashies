@@ -1,3 +1,4 @@
+import { Worker } from 'node:worker_threads';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../logger', () => ({ default: { warn: vi.fn() } }));
@@ -45,6 +46,25 @@ describe('lap trace serialiser', () => {
     const values = [1, 2, 3].map((trackId) => ({ ...record(), trackId }));
     const texts = await Promise.all(values.map((v) => serialiseLapTrace(v)));
     expect(texts.map((t) => JSON.parse(t).trackId)).toEqual([1, 2, 3]);
+  });
+
+  it('lets the app exit while the worker waits: unref comes after its listeners', async () => {
+    const on = vi.spyOn(Worker.prototype, 'on');
+    const unref = vi.spyOn(Worker.prototype, 'unref');
+    try {
+      await serialiseLapTrace(record());
+      const message = on.mock.calls.findIndex(([event]) => event === 'message');
+      expect(message).toBeGreaterThanOrEqual(0);
+      expect(unref).toHaveBeenCalledTimes(1);
+      // Adding a 'message' listener refs the worker again, so an earlier
+      // unref would not hold.
+      expect(unref.mock.invocationCallOrder[0]).toBeGreaterThan(
+        on.mock.invocationCallOrder[message]
+      );
+    } finally {
+      on.mockRestore();
+      unref.mockRestore();
+    }
   });
 
   it('rejects a value JSON cannot hold, and goes on serialising after it', async () => {
