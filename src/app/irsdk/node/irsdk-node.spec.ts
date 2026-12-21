@@ -85,6 +85,7 @@ describe('irsdk-node', () => {
     await sdk.ready();
     mockSdk = await getSdkOrMock();
     delete mockSdk.getTelemetryDataView;
+    delete mockSdk.getSessionVersionNum;
     vi.clearAllMocks();
     vi.mocked(mockSdk.isRunning).mockReturnValue(true);
     vi.mocked(mockSdk.waitForData).mockReturnValue(true);
@@ -135,6 +136,39 @@ describe('irsdk-node', () => {
     expect(next.IsOnTrack.value).toEqual([false]);
     expect(next.LapDistPct.value).toBe(first.LapDistPct.value);
     expect(next.LapDistPct.value).toEqual([0.25]);
+  });
+
+  it('reuses the parsed session without copying the text while the revision is unchanged', () => {
+    let revision = 3;
+    mockSdk.getSessionVersionNum = vi.fn(() => revision);
+    Object.defineProperty(mockSdk, 'currDataVersion', {
+      get: () => revision,
+      configurable: true,
+    });
+    vi.mocked(mockSdk.getSessionData).mockReturnValue(
+      'WeekendInfo:\n  TrackID: 1\n'
+    );
+
+    const first = sdk.getSessionData();
+    expect(sdk.getSessionData()).toBe(first);
+    expect(mockSdk.getSessionData).toHaveBeenCalledTimes(1);
+
+    revision = 4;
+    vi.mocked(mockSdk.getSessionData).mockReturnValue(
+      'WeekendInfo:\n  TrackID: 2\n'
+    );
+    expect(sdk.getSessionData()?.WeekendInfo?.TrackID).toBe(2);
+    expect(mockSdk.getSessionData).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads the session text every time when the SDK has no revision call', () => {
+    vi.mocked(mockSdk.getSessionData).mockReturnValue(
+      'WeekendInfo:\n  TrackID: 1\n'
+    );
+
+    const first = sdk.getSessionData();
+    expect(sdk.getSessionData()).toBe(first);
+    expect(mockSdk.getSessionData).toHaveBeenCalledTimes(2);
   });
 
   it.each(sessionFixtureDirectories)(

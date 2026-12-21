@@ -461,6 +461,18 @@ export class IRacingSDK {
 
     try {
       if (this.currDataVersion === -1) this.resetSessionData();
+      // The session text runs to tens of KB and is polled twice a second.
+      // While the SDK still reports the revision already parsed, skip copying
+      // it out: each copy is a string the main process must later collect.
+      const revision = this._sdk.getSessionVersionNum?.();
+      if (
+        this._sessionData &&
+        revision !== undefined &&
+        revision >= 0 &&
+        revision === this._dataVer
+      ) {
+        return this._sessionData;
+      }
       const seshString = this._sdk.getSessionData();
       // currDataVersion is only updated after getSessionData is called
       const version = this.currDataVersion;
