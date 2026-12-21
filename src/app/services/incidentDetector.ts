@@ -4,8 +4,13 @@ import type {
   CarIncidentState,
   IncidentDebugSnapshot,
 } from '../../types/raceControl';
+import type { RaceFinishTiming } from '@irdashies/types';
 import { IncidentType } from '../../types/raceControl';
-import { TrackLocation, GlobalFlags } from '../../types/irSdk/enums';
+import {
+  TrackLocation,
+  GlobalFlags,
+  SessionState,
+} from '../../types/irSdk/enums';
 import logger from '../logger';
 import {
   baselineSpeed,
@@ -70,6 +75,7 @@ interface TelemetrySnapshot {
   carIdxTrackSurface: number[];
   carIdxSessionFlags: number[];
   carIdxOnPitRoad: boolean[];
+  raceFinishTimings?: readonly (RaceFinishTiming | null)[];
   /** Direct speed from LMU. Missing for iRacing and -1 for unavailable cars. */
   carIdxSpeedMs?: readonly number[];
 }
@@ -451,6 +457,7 @@ export class IncidentDetector {
 
   processTelemetry(snap: TelemetrySnapshot, trackLengthM: number) {
     const cooldownTime = snap.sessionTime;
+    const sessionOver = snap.sessionState === SessionState.CoolDown;
     const numCars = snap.carIdxLapDistPct.length;
 
     for (let carIdx = 0; carIdx < numCars; carIdx++) {
@@ -761,20 +768,18 @@ export class IncidentDetector {
       ) {
         state.towCheck = null;
       }
-      // No session-state or session-type gate. Detection has to work the same
-      // in a race, a qualifying run, a warmup, a time trial and a test drive.
-      //
       // What actually separates a stopped car from a parked one is whether it
       // was moving in the first place. A car on the grid, or sitting in the
-      // garage area, has never been above the slow threshold, so it is not
-      // reported; a car that was circulating and is now stationary is. That
-      // holds in every session type, which the old Race-only gate did not.
+      // garage area, has never been above the slow threshold. Once a car
+      // finishes, slowing to a stop is expected. Keep impact and off-track
+      // detection, and keep looking for stops on the cars still racing.
+      const finished = sessionOver || Boolean(snap.raceFinishTimings?.[carIdx]);
       // Preserve a stop that already qualified while waiting for a tow,
       // even if its peak decays during that extra time.
       const wasMoving =
         state.recentPeakSpeed > this.thresholds.slowSpeedThreshold ||
         (state.towCheck === 'pending' && !jumped);
-      if (!(isOnRacingSurface && !isOnPitRoad && wasMoving)) {
+      if (finished || !(isOnRacingSurface && !isOnPitRoad && wasMoving)) {
         state.slowSinceSessionTime = null;
         state.towCheck = null;
         state.slowReported = false;
