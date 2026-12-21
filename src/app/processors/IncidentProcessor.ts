@@ -162,25 +162,24 @@ export class IncidentProcessor implements TelemetryProcessor<Incident[]> {
     this.rewound = true;
   }
 
+  /** Rebuild speed history after a pause while retaining confirmed finishes. */
+  resetDetectionHistory(): void {
+    this.maxSessionTimeSeen = null;
+    this.rewound = false;
+    this.detector.resetCarStates();
+    this.raceFinish.breakContinuity();
+  }
+
   onLifecycle(event: SessionLifecycleEvent): void {
+    // onFrame owns phase transitions.
+    if (event.type === 'sessionNumChange') return;
+
+    this.resetDetectionHistory();
+    this.raceFinish.reset();
     if (event.type === 'disconnect') {
       this.lastSession = null;
       this.trackLengthM = 0;
       this.currentSessionNum = null;
-      this.maxSessionTimeSeen = null;
-      this.rewound = false;
-      this.detector.resetCarStates();
-      this.raceFinish.reset();
-      return;
-    }
-    // Entering a session must not inherit the previous one's speed history or
-    // debounce counters. sessionNumChange is deliberately not handled here —
-    // onFrame already owns that transition.
-    if (event.type === 'enter') {
-      this.maxSessionTimeSeen = null;
-      this.rewound = false;
-      this.detector.resetCarStates();
-      this.raceFinish.reset();
     }
   }
 
