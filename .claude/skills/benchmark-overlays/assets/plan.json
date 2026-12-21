@@ -1,0 +1,16 @@
+{
+  "environment": "Record CPU, GPU, resolution, refresh, FPS cap, graphics preset and restart policy",
+  "layout": "Standings and Relative",
+  "setups": {
+    "irdashies": {
+      "label": "irDashies build or version",
+      "processes": ["irDashies"],
+      "layout": "11 Standings rows, 9 Relative rows"
+    },
+    "target": {
+      "label": "Target app version and tier",
+      "processes": ["TargetOverlay"],
+      "layout": "Record actual visible rows, fields and sizing differences"
+    }
+  }
+}

@@ -2,12 +2,14 @@ import {
   defineWidgetDemo,
   demoValue,
 } from '@irdashies/frontend/widgetDemo/demoable';
-import { useCarBehindGap } from './hooks/useCarBehindGap';
+import { useRejoinGap } from './hooks/useRejoinGap';
+import { findOpening, type GapSettings } from './rejoinGap';
 
-const DEMO_GAP_SECONDS = 1.5;
-
-const useDemoCarBehindGap = (): number => DEMO_GAP_SECONDS;
+const useDemoRejoinGap = (
+  _playerIndex: number | undefined,
+  settings: GapSettings
+) => findOpening([0.6, 1.5, 2.8, 7], settings);
 
 export default defineWidgetDemo('rejoin', [
-  demoValue(useCarBehindGap, useDemoCarBehindGap),
+  demoValue(useRejoinGap, useDemoRejoinGap),
 ]);
