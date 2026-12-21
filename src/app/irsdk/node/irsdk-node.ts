@@ -164,6 +164,14 @@ export class IRacingSDK {
   private _telemetryReaders: TelemetryReader[] = [];
   private _lastRawTelemetry:
     TelemetryVarList | NativeTelemetryDataView | undefined;
+  /**
+   * The frame object handed out while the variable layout stays the same.
+   * Its values are overwritten in place each frame, as the value arrays
+   * already are; building a new object of several hundred keys per frame
+   * was most of the main process's allocation.
+   */
+  private _telemetryFrame: Partial<Record<TelemetryKey, { value: unknown }>> =
+    {};
 
   constructor() {
     this._sdkReq = this._loadSDK();
@@ -393,6 +401,7 @@ export class IRacingSDK {
     this.resetSessionData();
     this._telemetryReaders = [];
     this._lastRawTelemetry = undefined;
+    this._telemetryFrame = {};
   }
 
   /**
@@ -461,6 +470,18 @@ export class IRacingSDK {
 
     try {
       if (this.currDataVersion === -1) this.resetSessionData();
+      // The session text runs to tens of KB and is polled twice a second.
+      // While the SDK still reports the revision already parsed, skip copying
+      // it out: each copy is a string the main process must later collect.
+      const revision = this._sdk.getSessionVersionNum?.();
+      if (
+        this._sessionData &&
+        revision !== undefined &&
+        revision >= 0 &&
+        revision === this._dataVer
+      ) {
+        return this._sessionData;
+      }
       const seshString = this._sdk.getSessionData();
       // currDataVersion is only updated after getSessionData is called
       const version = this.currDataVersion;
@@ -582,23 +603,27 @@ export class IRacingSDK {
   /**
    * Get the current value of the telemetry variables.
    *
-   * The outer object is fresh on every read, but its inner arrays are reused
-   * and overwritten on subsequent reads. Telemetry values are mutable frames
-   * intended for synchronous consumption only. An async consumer must copy
+   * The returned frame is reused: while the variable layout is unchanged,
+   * every read returns the same outer object and overwrites its values and
+   * inner arrays in place. A layout change returns a new object. Telemetry
+   * frames are intended for synchronous consumption only; do not keep a frame
+   * as a snapshot or compare frames by identity. An async consumer must copy
    * the values it intends to retain.
    */
   public getTelemetry(): TelemetryVarList {
     const rawData = this._sdk?.getTelemetryDataView
       ? this._sdk.getTelemetryDataView()
       : this._sdk?.getTelemetryData();
-    const data: Partial<Record<TelemetryKey, { value: unknown }>> = {};
-    if (!rawData) return data as TelemetryVarList;
+    if (!rawData) return {} as TelemetryVarList;
 
     const readers = this._telemetryReaders;
     const keys =
       rawData !== this._lastRawTelemetry
         ? (Object.keys(rawData) as TelemetryKey[])
         : undefined;
+    const data: Partial<Record<TelemetryKey, { value: unknown }>> = keys
+      ? {}
+      : this._telemetryFrame;
     const count = keys?.length ?? readers.length;
     for (let i = 0; i < count; i++) {
       let reader = readers[i];
@@ -618,6 +643,7 @@ export class IRacingSDK {
     if (keys) {
       readers.length = count;
       this._lastRawTelemetry = rawData;
+      this._telemetryFrame = data;
     }
     return data as TelemetryVarList;
   }
