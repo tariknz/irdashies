@@ -1,4 +1,5 @@
 import { FuelWidgetSettings } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
 import { SettingsSection } from '../../components/SettingSection';
 import { SettingNumberRow } from '../../components/SettingNumberRow';
 import { SettingSelectRow } from '../../components/SettingSelectRow';
@@ -15,15 +16,16 @@ export const PitStrategySection = ({
   settings,
   onChange,
 }: PitStrategySectionProps) => {
+  const t = useT('widgets/fuel');
   return (
-    <SettingsSection title="Pit Strategy">
+    <SettingsSection title={t('settings.pitStrategy.title')}>
       <SettingProp path="enableTargetPitLap" />
 
       {settings.config.enableTargetPitLap && (
         <SettingsSection>
           <SettingNumberRow
-            title="Target Pit Lap"
-            description="Scenarios will include this lap as a 4th row. Target message will show fuel required."
+            title={t('settings.targetPitLap.title')}
+            description={t('settings.targetPitLap.description')}
             value={settings.config.targetPitLap ?? 15}
             min={1}
             max={200}
@@ -32,19 +34,21 @@ export const PitStrategySection = ({
           />
 
           <SettingSelectRow<'avg' | 'avg10' | 'last' | 'max' | 'min' | 'qual'>
-            title="Calculated From"
-            description="Lap or laps to base the caluclation on."
+            title={t('settings.calculatedFrom.title')}
+            description={t('settings.calculatedFrom.description')}
             value={settings.config.targetPitLapBasis ?? 'avg'}
             options={[
               {
-                label: 'Average (' + settings.config.avgLapsCount + ')',
+                label: t('settings.calculatedFrom.average', {
+                  laps: settings.config.avgLapsCount,
+                }),
                 value: 'avg',
               },
-              { label: 'Avg 10 Laps', value: 'avg10' },
-              { label: 'Last Lap', value: 'last' },
-              { label: 'Max Lap', value: 'max' },
-              { label: 'Min Lap', value: 'min' },
-              { label: 'Qualify Max', value: 'qual' },
+              { label: t('settings.calculatedFrom.average10'), value: 'avg10' },
+              { label: t('common:settingsPage.lastLap'), value: 'last' },
+              { label: t('settings.calculatedFrom.max'), value: 'max' },
+              { label: t('settings.calculatedFrom.min'), value: 'min' },
+              { label: t('settings.grid.qualifyMax'), value: 'qual' },
             ]}
             onChange={(e) =>
               onChange({

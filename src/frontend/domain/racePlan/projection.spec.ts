@@ -5,8 +5,6 @@ import type {
   RacePlanning,
 } from '@irdashies/types';
 import {
-  UNASSIGNED_DRIVER,
-  UNKNOWN_DRIVER,
   currentStint,
   driverName,
   elapsedToEpochMs,
@@ -20,6 +18,9 @@ import {
   plannedStintCount,
   selectStrategy,
 } from './projection';
+import { windowLanguage } from '../../i18n/windowLanguage';
+
+const t = windowLanguage.getSnapshot().translator('common');
 
 const START = Date.parse('2030-06-01T12:00:00Z');
 
@@ -110,27 +111,27 @@ describe('formatRaceTime', () => {
 
 describe('formatCountdown', () => {
   it('rounds up to whole minutes', () => {
-    expect(formatCountdown(2 * 3600 + 10 * 60)).toBe('2h 10m');
-    expect(formatCountdown(2 * 3600 + 5 * 60)).toBe('2h 05m');
-    expect(formatCountdown(45 * 60)).toBe('45m');
-    expect(formatCountdown(30)).toBe('1m');
+    expect(formatCountdown(t, 2 * 3600 + 10 * 60)).toBe('2h 10m');
+    expect(formatCountdown(t, 2 * 3600 + 5 * 60)).toBe('2h 05m');
+    expect(formatCountdown(t, 45 * 60)).toBe('45m');
+    expect(formatCountdown(t, 30)).toBe('1m');
   });
 
   it('says now once the time has passed', () => {
-    expect(formatCountdown(0)).toBe('now');
-    expect(formatCountdown(-5)).toBe('now');
+    expect(formatCountdown(t, 0)).toBe('now');
+    expect(formatCountdown(t, -5)).toBe('now');
   });
 });
 
 describe('driverName', () => {
   it('finds the driver in the planning', () => {
-    expect(driverName(planning, 102)).toBe('Driver B');
+    expect(driverName(t, planning, 102)).toBe('Driver B');
   });
 
   it('handles an unassigned stint and an unknown driver', () => {
-    expect(driverName(planning, null)).toBe(UNASSIGNED_DRIVER);
-    expect(driverName(planning, 999)).toBe(UNKNOWN_DRIVER);
-    expect(driverName(null, 101)).toBe(UNKNOWN_DRIVER);
+    expect(driverName(t, planning, null)).toBe('Unassigned');
+    expect(driverName(t, planning, 999)).toBe('Unknown driver');
+    expect(driverName(t, null, 101)).toBe('Unknown driver');
   });
 });
 
@@ -221,25 +222,25 @@ describe('myNextStintText', () => {
   ];
 
   it('says when the next stint starts', () => {
-    expect(myNextStintText({ ...base, stints }, 101, { timeZone: 'UTC' })).toBe(
-      'Your next stint in 2h 10m (15:10)'
-    );
+    expect(
+      myNextStintText(t, { ...base, stints }, 101, { timeZone: 'UTC' })
+    ).toBe('Your next stint in 2h 10m (15:10)');
   });
 
   it('covers driving now, none left and not in the plan', () => {
-    expect(myNextStintText({ ...base, stints }, 102)).toBe(
+    expect(myNextStintText(t, { ...base, stints }, 102)).toBe(
       'You are driving your last stint'
     );
-    expect(myNextStintText({ ...base, stints: stints.slice(0, 2) }, 101)).toBe(
-      'No more stints for you'
-    );
-    expect(myNextStintText({ ...base, stints }, 999)).toBeNull();
-    expect(myNextStintText({ ...base, stints }, undefined)).toBeNull();
+    expect(
+      myNextStintText(t, { ...base, stints: stints.slice(0, 2) }, 101)
+    ).toBe('No more stints for you');
+    expect(myNextStintText(t, { ...base, stints }, 999)).toBeNull();
+    expect(myNextStintText(t, { ...base, stints }, undefined)).toBeNull();
   });
 
   it('gives the next stint while driving', () => {
     const more = [...stints, stint(4, 102, 'upcoming', 3600 + 45 * 60)];
-    expect(myNextStintText({ ...base, stints: more }, 102)).toBe(
+    expect(myNextStintText(t, { ...base, stints: more }, 102)).toBe(
       'You are driving now. Next stint in 45m'
     );
   });

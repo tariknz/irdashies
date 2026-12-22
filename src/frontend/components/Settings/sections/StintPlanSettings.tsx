@@ -1,4 +1,5 @@
 import { useDashboard } from '@irdashies/context';
+import { useT } from '@irdashies/i18n';
 import {
   getWidgetDefaultConfig,
   type StintPlanWidgetSettings,
@@ -25,18 +26,19 @@ export const StintPlanSettings = ({
 }: {
   widgetId?: string;
 }) => {
+  const t = useT('widgets/stintplan');
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
     (w) => w.id === widgetId
   ) as StintPlanWidgetSettings | undefined;
   const settings = fromSaved(savedSettings);
 
-  if (!currentDashboard) return <>Loading...</>;
+  if (!currentDashboard) return <>{t('common:action.loading')}</>;
 
   return (
     <BaseSettingsSection
-      title="Stint Plan"
-      description="Where your car stands against the race plan: stint, box lap, fuel target, who drives next and how far off the plan you are. Needs a race plan from Tools, Race Plan."
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings}
       widgetId={widgetId}
     >
@@ -46,7 +48,10 @@ export const StintPlanSettings = ({
           config={settings.config}
           onChange={handleConfigChange}
         >
-          <SettingsSection title="Display" scaleWidgetId={widgetId}>
+          <SettingsSection
+            title={t('common:settingsPage.display')}
+            scaleWidgetId={widgetId}
+          >
             <SettingProp path="showElapsedTime" />
             <SettingProp path="showFuel" />
             <SettingProp path="showNextDriver" />

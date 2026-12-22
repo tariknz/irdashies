@@ -15,6 +15,10 @@ export const TRANSLATED_WIDGETS: readonly WidgetId[] = [
   // Lap timing
 
   // Fuel and pit
+  'fuel',
+  'pitlanehelper',
+  'stintplan',
+  'strategytimeline',
 
   // Car and controls
 

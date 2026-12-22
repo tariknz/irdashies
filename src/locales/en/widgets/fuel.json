@@ -36,7 +36,6 @@
   "display.layoutError": "Layout Error",
   "display.missingSettings": "Missing Settings",
   "economyPredict.fuelPerLap": "{{fuel}}/lap",
-  "economyPredict.litresPerLap": "L/lap",
   "economyPredict.needsFuelData": "Needs Fuel Data",
   "finishFuel.title": "Fuel at end",
   "gauge.capacity": "{{tank}} cap",

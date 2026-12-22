@@ -1,4 +1,6 @@
 import React from 'react';
+import { Trans } from 'react-i18next';
+import { useT } from '@irdashies/i18n';
 import { formatFuel } from '@irdashies/domain/units/fuel';
 import type { FuelCalculation, FuelCalculatorSettings } from '../types';
 
@@ -56,6 +58,8 @@ export const getFuelStatusColors = (
   }
 };
 
+const DOT_STYLE = { 1: <span className="text-slate-500 font-medium" /> };
+
 export const FuelCalculatorGauge: React.FC<FuelCalculatorWidgetProps> = ({
   fuelData,
   displayData,
@@ -65,6 +69,7 @@ export const FuelCalculatorGauge: React.FC<FuelCalculatorWidgetProps> = ({
   customStyles,
   compactMode = 'off',
 }) => {
+  const t = useT('widgets/fuel');
   const widgetStyle =
     customStyles || (widgetId && settings?.widgetStyles?.[widgetId]) || {};
   const labelFontSize = widgetStyle.labelFontSize
@@ -111,20 +116,24 @@ export const FuelCalculatorGauge: React.FC<FuelCalculatorWidgetProps> = ({
           className="uppercase tracking-wide"
           style={{ fontSize: labelFontSize }}
         >
-          Tank
+          {t('gauge.tank')}
         </span>
         <span
           className="text-white font-bold tracking-wide"
           style={{ fontSize: valueFontSize }}
         >
-          {fuelString} <span className="text-slate-500 font-medium">·</span>{' '}
-          {lapsString} laps
+          <Trans
+            t={t}
+            i18nKey="gauge.fuelAndLaps"
+            values={{ fuel: fuelString, laps: lapsString }}
+            components={DOT_STYLE}
+          />
         </span>
         <span
           className="uppercase tracking-wide"
           style={{ fontSize: labelFontSize }}
         >
-          {tankString} cap
+          {t('gauge.capacity', { tank: tankString })}
         </span>
       </div>
       <div className="h-1.5 bg-slate-700/80 rounded-sm overflow-hidden">

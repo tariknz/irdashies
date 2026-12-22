@@ -1,4 +1,5 @@
 import React from 'react';
+import { useT } from '@irdashies/i18n';
 import { formatFuel } from '@irdashies/domain/units/fuel';
 import type { FuelCalculation, FuelCalculatorSettings } from '../types';
 
@@ -27,6 +28,7 @@ export const FuelCalculatorFinishFuel: React.FC<
   customStyles,
   compactMode,
 }) => {
+  const t = useT('widgets/fuel');
   if (!fuelData) return null;
 
   const widgetStyle =
@@ -51,7 +53,7 @@ export const FuelCalculatorFinishFuel: React.FC<
         className="font-semibold tracking-wide text-slate-400 uppercase"
         style={{ fontSize: labelFontSize }}
       >
-        Fuel at end
+        {t('finishFuel.title')}
       </span>
       <span
         className={`font-bold tabular-nums ${isShort ? 'text-red-400' : 'text-emerald-400'}`}
