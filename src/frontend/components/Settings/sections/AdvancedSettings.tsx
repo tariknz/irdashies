@@ -13,8 +13,10 @@ import { SettingsTabBar } from '../components/SettingsTabBar';
 import { SettingsTabType } from '@irdashies/types';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import logger from '@irdashies/utils/logger';
+import { useT } from '@irdashies/i18n';
 
 export const AdvancedSettings = () => {
+  const t = useT('settings');
   const { currentDashboard, onDashboardUpdated, resetDashboard, bridge } =
     useDashboard();
   const [dashboardInput, setDashboardInput] = useState<string | undefined>(
@@ -27,7 +29,7 @@ export const AdvancedSettings = () => {
   const [error, setError] = useState<string | null>(null);
 
   if (!currentDashboard || !onDashboardUpdated) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   const onInputUpdated = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -45,7 +47,7 @@ export const AdvancedSettings = () => {
       onDashboardUpdated(dashboard, { forceReload: true });
     } catch (e) {
       logger.error(e);
-      setError('Invalid JSON format. Fix the configuration before saving.');
+      setError(t('advanced.invalidJson.save'));
     }
   };
 
@@ -58,8 +60,8 @@ export const AdvancedSettings = () => {
       logger.error('Export failed:', e);
       setError(
         e instanceof SyntaxError
-          ? 'Invalid JSON format. Fix the configuration before exporting.'
-          : 'Could not export the dashboard. Try again.'
+          ? t('advanced.invalidJson.export')
+          : t('advanced.exportError')
       );
     }
   };
@@ -83,7 +85,7 @@ export const AdvancedSettings = () => {
       setDashboardInput(JSON.stringify(result, undefined, 2));
     } catch (e) {
       logger.error('Failed to reset dashboard:', e);
-      setError('Failed to reset dashboard. Try again.');
+      setError(t('advanced.resetError'));
     } finally {
       setPending(false);
     }
@@ -93,11 +95,9 @@ export const AdvancedSettings = () => {
     <div className="flex flex-col h-full">
       <div className="flex-none border-b border-slate-700 px-1 pb-5 pt-1">
         <h2 className="mb-1 text-xl font-semibold tracking-tight text-white">
-          Advanced
+          {t('advanced.title')}
         </h2>
-        <p className="text-slate-400 text-sm">
-          Configure advanced system settings and preferences.
-        </p>
+        <p className="text-slate-400 text-sm">{t('advanced.description')}</p>
       </div>
 
       <div className="flex-none mt-4 px-4">
@@ -107,21 +107,21 @@ export const AdvancedSettings = () => {
             activeTab={activeTab}
             setActiveTab={setActiveTab}
           >
-            Dashboard
+            {t('advanced.tab.dashboard')}
           </TabButton>
           <TabButton
             id="telemetry"
             activeTab={activeTab}
             setActiveTab={setActiveTab}
           >
-            Telemetry Inspector
+            {t('advanced.tab.telemetryInspector')}
           </TabButton>
           <TabButton
             id="chromium"
             activeTab={activeTab}
             setActiveTab={setActiveTab}
           >
-            Chromium
+            {t('advanced.tab.chromium')}
           </TabButton>
         </SettingsTabBar>
       </div>
@@ -129,7 +129,7 @@ export const AdvancedSettings = () => {
       {activeTab === 'dashboard' && (
         <div className="flex flex-col flex-1 min-h-0 px-4 pt-3 pb-4 gap-3">
           <p className="flex-none text-sm text-slate-400">
-            Directly edit the dashboard configuration file and apply changes
+            {t('advanced.dashboard.description')}
           </p>
 
           <div className="flex flex-col flex-1 min-h-0 rounded border border-settings-boundary overflow-hidden">
@@ -144,7 +144,7 @@ export const AdvancedSettings = () => {
                   className="settings-button"
                 >
                   <UploadSimpleIcon size={13} />
-                  Import
+                  {t('common:action.import')}
                 </button>
                 <button
                   type="button"
@@ -152,7 +152,7 @@ export const AdvancedSettings = () => {
                   className="settings-button"
                 >
                   <DownloadSimpleIcon size={13} />
-                  Export
+                  {t('common:action.export')}
                 </button>
                 <div className="w-px bg-settings-control mx-1" />
                 <button
@@ -160,18 +160,18 @@ export const AdvancedSettings = () => {
                   onClick={handleSave}
                   className="settings-button"
                 >
-                  Save
+                  {t('common:action.save')}
                 </button>
               </div>
             </div>
             <textarea
-              aria-label="Dashboard configuration JSON"
+              aria-label={t('advanced.dashboard.ariaLabel')}
               aria-invalid={error?.startsWith('Invalid JSON') ?? false}
               aria-describedby={error ? 'dashboard-json-error' : undefined}
               className="settings-field flex-1 w-full resize-none font-mono"
               value={dashboardInput}
               onChange={onInputUpdated}
-              placeholder="Dashboard configuration JSON..."
+              placeholder={t('advanced.dashboard.placeholder')}
             />
           </div>
 
@@ -186,7 +186,7 @@ export const AdvancedSettings = () => {
           )}
           <div className="flex-none flex flex-wrap items-center gap-3 border-t border-slate-700/50 pt-3">
             <span className="text-xs text-slate-500 uppercase tracking-wide">
-              Logs
+              {t('advanced.logs.title')}
             </span>
             <button
               type="button"
@@ -194,7 +194,7 @@ export const AdvancedSettings = () => {
               className="settings-button"
             >
               <FolderOpenIcon size={13} />
-              Open log folder
+              {t('advanced.openLogFolder')}
             </button>
             <button
               type="button"
@@ -202,13 +202,13 @@ export const AdvancedSettings = () => {
               className="settings-button"
             >
               <FileTextIcon size={13} />
-              Export log file
+              {t('advanced.exportLogFile')}
             </button>
           </div>
 
           <div className="flex-none flex flex-wrap items-center gap-3 border-t border-slate-700/50 pt-3">
             <span className="text-xs text-slate-500 uppercase tracking-wide">
-              Reset
+              {t('common:action.reset')}
             </span>
             <button
               type="button"
@@ -216,7 +216,7 @@ export const AdvancedSettings = () => {
               disabled={pending}
               className="settings-button-danger"
             >
-              Widget configs only
+              {t('advanced.reset.configsOnly')}
             </button>
             <button
               type="button"
@@ -224,7 +224,7 @@ export const AdvancedSettings = () => {
               disabled={pending}
               className="settings-button-danger"
             >
-              Everything to factory defaults
+              {t('advanced.reset.everything')}
             </button>
           </div>
         </div>
@@ -245,16 +245,18 @@ export const AdvancedSettings = () => {
         isOpen={resetScope !== null}
         title={
           resetScope === 'all'
-            ? 'Reset entire dashboard?'
-            : 'Reset widget configurations?'
+            ? t('advanced.resetAll.title')
+            : t('advanced.resetConfigs.title')
         }
         message={
           resetScope === 'all'
-            ? 'Reset all widget positions, enabled states and configurations to factory defaults.'
-            : 'Reset all widget configurations to defaults. Widget positions and enabled states are preserved.'
+            ? t('advanced.resetAll.message')
+            : t('advanced.resetConfigs.message')
         }
         confirmText={
-          resetScope === 'all' ? 'Reset Everything' : 'Reset Configurations'
+          resetScope === 'all'
+            ? t('advanced.resetAll.confirm')
+            : t('advanced.resetConfigs.confirm')
         }
         onConfirm={() => void handleReset()}
         onCancel={() => setResetScope(null)}

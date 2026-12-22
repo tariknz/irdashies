@@ -1,4 +1,11 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   ArrowLeftIcon,
   GearIcon,
@@ -12,7 +19,7 @@ import {
   useDashboard,
   useSimWidgetSupport,
 } from '@irdashies/context';
-import { WIDGET_CATEGORIES, widgetDisabledMessage } from '@irdashies/types';
+import { WIDGET_CATEGORIES, type WidgetCategory } from '@irdashies/types';
 import {
   generalItems,
   toolItems,
@@ -20,6 +27,7 @@ import {
   widgetItems,
   bottomItems,
   menuHasToggle,
+  translateMenuItem,
   type MenuItem,
 } from './menuItems';
 import {
@@ -33,13 +41,17 @@ import { ToggleSwitch } from './components/ToggleSwitch';
 import { MenuSortControl } from './components/MenuSortControl';
 import { AppUpdateButton } from './components/AppUpdateButton';
 import {
-  MENU_SORT_LABELS,
   readMenuSort,
   saveMenuSort,
   sortMenuItems,
   type MenuSortMode,
 } from './menuSort';
+import { compareMenuLabels } from './menuLabelOrder';
+import { simDisabledText } from './simSupportText';
+import { simValueKey } from '../../../locales/valueKey';
+import { useLanguage, useT } from '@irdashies/i18n';
 
+/** A row; `item` holds its label as shown, in the user's language. */
 const MenuLink = ({
   item,
   pathname,
@@ -72,6 +84,7 @@ const MenuLink = ({
    */
   revealKey?: string;
 }) => {
+  const t = useT('settings');
   const isActive = pathname === item.to;
   const linkRef = useRef<HTMLAnchorElement>(null);
   const countId = useId();
@@ -140,7 +153,9 @@ const MenuLink = ({
             {showCount && (
               <span
                 aria-hidden="true"
-                title={`${instanceCount} instances activated`}
+                title={t('menu.instancesActivated', {
+                  instances: instanceCount,
+                })}
                 className="ml-0.5 align-super text-[10px] leading-none"
               >
                 x{instanceCount}
@@ -155,26 +170,26 @@ const MenuLink = ({
         </span>
         {isNew && (
           <span className="rounded bg-accent-400/15 px-1.5 py-0.5 text-[10px] font-semibold text-accent-300">
-            New
+            {t('menu.new.short')}
           </span>
         )}
         {changed && (
           <span
-            title="Changed"
+            title={t('menu.changed')}
             className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-400"
           />
         )}
       </Link>
       {showCount && (
         <span id={countId} hidden>
-          {instanceCount} instances activated
+          {t('menu.instancesActivated', { instances: instanceCount })}
         </span>
       )}
       {onToggle && (
         <ToggleSwitch
           small
           enabled={!!isEnabled}
-          ariaLabel={`Enable ${item.label}`}
+          ariaLabel={t('menu.enableOverlay.ariaLabel', { label: item.label })}
           onToggle={onToggle}
         />
       )}
@@ -183,9 +198,9 @@ const MenuLink = ({
 };
 
 const NAV_LABELS: Record<SettingsPageKind, string> = {
-  app: 'App settings pages',
-  tool: 'Tools pages',
-  overlay: 'Overlay settings',
+  app: 'menu.pages.app',
+  tool: 'menu.pages.tool',
+  overlay: 'menu.pages.overlay',
 };
 
 export const SettingsMenu = ({
@@ -202,6 +217,8 @@ export const SettingsMenu = ({
   previewMode?: boolean;
   excludedWidgetTypes?: ReadonlySet<string>;
 }) => {
+  const t = useT('settings');
+  const language = useLanguage();
   const { status: releaseNotesStatus } = useReleaseNotesStatus();
   // Without a trailing slash: TrailingSlashRedirect at the route sees to it.
   const { pathname } = useLocation();
@@ -291,20 +308,34 @@ export const SettingsMenu = ({
   const isItemEnabled = (item: MenuItem) =>
     !!item.widgetType && isWidgetEnabled(item.widgetType);
 
-  const menuItems = widgetItems.filter(
+  const translatedItems = useMemo(
+    () =>
+      widgetItems
+        .map((item) => translateMenuItem(item, t))
+        .sort((a, b) => compareMenuLabels(a.label, b.label, language)),
+    [t, language]
+  );
+  const menuItems = translatedItems.filter(
     (item) =>
       !item.hideInMenu && !excludedWidgetTypes?.has(item.widgetType ?? '')
   );
   const unsupported = (item: MenuItem) =>
-    widgetDisabledMessage(supportConfig, item.widgetType, simulator);
+    simDisabledText(t, supportConfig, item.widgetType, simulator);
   // Widgets the running sim cannot support are left out unless asked for.
   const supportedItems = menuItems.filter((item) => !unsupported(item));
   const hiddenCount = menuItems.length - supportedItems.length;
+  const categoryLabel = (category: WidgetCategory) =>
+    t(`category.${simValueKey(category)}`);
+  // Both languages match: forums and guides name the widgets in English.
   const searchQuery = query.trim().toLowerCase();
   const visibleItems = (showHidden ? menuItems : supportedItems).filter(
     (item) =>
-      item.label.toLowerCase().includes(searchQuery) ||
-      item.category?.toLowerCase().includes(searchQuery)
+      [
+        item.label,
+        item.englishLabel,
+        item.category,
+        item.category && categoryLabel(item.category),
+      ].some((text) => text?.toLowerCase().includes(searchQuery))
   );
   const categories = [...WIDGET_CATEGORIES]
     .map((category) => ({
@@ -377,17 +408,17 @@ export const SettingsMenu = ({
 
   return (
     <nav
-      aria-label={NAV_LABELS[pageKind]}
+      aria-label={t(NAV_LABELS[pageKind])}
       className="flex w-[232px] shrink-0 flex-col border-r border-slate-700 bg-slate-950 p-3 xl:w-[252px]"
     >
       {appPage && (
         <section
           ref={asideScroll}
-          aria-label="App pages"
+          aria-label={t('menu.appPages.ariaLabel')}
           className="settings-menu-scroll min-h-0 flex-1 overflow-y-auto pb-3"
         >
           <h2 className="px-3 pb-2 text-xs font-semibold uppercase tracking-[0.12em] text-slate-400">
-            App settings
+            {t('menu.appSettings')}
           </h2>
           <ul className="space-y-0.5">
             {[...generalItems, ...bottomItems]
@@ -400,7 +431,7 @@ export const SettingsMenu = ({
               .map((item) => (
                 <MenuLink
                   key={item.path}
-                  item={item}
+                  item={translateMenuItem(item, t)}
                   pathname={pathname}
                   showIcon
                   changed={
@@ -423,17 +454,17 @@ export const SettingsMenu = ({
       {toolPage && (
         <section
           ref={asideScroll}
-          aria-label="Tool pages"
+          aria-label={t('menu.toolPages.ariaLabel')}
           className="settings-menu-scroll min-h-0 flex-1 overflow-y-auto pb-3"
         >
           <h2 className="px-3 pb-2 text-xs font-semibold uppercase tracking-[0.12em] text-slate-400">
-            Tools
+            {t('menu.tools')}
           </h2>
           <ul className="space-y-0.5">
             {toolItems.map((item) => (
               <MenuLink
                 key={item.path}
-                item={item}
+                item={translateMenuItem(item, t)}
                 pathname={pathname}
                 showIcon
               />
@@ -451,8 +482,8 @@ export const SettingsMenu = ({
             <MagnifyingGlassIcon size={16} className="shrink-0" />
             <input
               type="search"
-              aria-label="Find an overlay"
-              placeholder="Find an overlay"
+              aria-label={t('menu.findAnOverlay.ariaLabel')}
+              placeholder={t('menu.findAnOverlay.placeholder')}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               className="min-h-9 w-full min-w-0 bg-transparent text-sm text-slate-200 outline-none placeholder:text-slate-400 focus-visible:outline-none!"
@@ -478,17 +509,17 @@ export const SettingsMenu = ({
                 className="text-xs text-slate-400 hover:text-slate-200 cursor-pointer"
               >
                 {showHidden
-                  ? `(showing ${hiddenCount} hidden)`
-                  : `(${hiddenCount} hidden)`}
+                  ? t('menu.hiddenShowing', { hidden: hiddenCount })
+                  : t('menu.hidden', { hidden: hiddenCount })}
               </button>
             </div>
           )}
           {sortMode === 'category' ? (
             <div className="space-y-4 pb-3">
               {categories.map(({ category, items }) => (
-                <section key={category} aria-label={category}>
+                <section key={category} aria-label={categoryLabel(category)}>
                   <h3 className="px-2 pt-2 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">
-                    {category}
+                    {categoryLabel(category)}
                   </h3>
                   <ul className="flex flex-col gap-0.5">
                     {items.map(renderLink)}
@@ -499,7 +530,11 @@ export const SettingsMenu = ({
           ) : (
             sortedItems.length > 0 && (
               <ul
-                aria-label={`Overlays, ${MENU_SORT_LABELS[sortMode].toLowerCase()}`}
+                aria-label={
+                  sortMode === 'alpha'
+                    ? t('menu.overlayList.alphabetical.ariaLabel')
+                    : t('menu.overlayList.activatedFirst.ariaLabel')
+                }
                 className="flex flex-col gap-0.5 pt-2 pb-3"
               >
                 {sortedItems.map(renderLink)}
@@ -508,7 +543,7 @@ export const SettingsMenu = ({
           )}
           {visibleItems.length === 0 && (
             <p role="status" className="px-2 py-4 text-sm text-slate-400">
-              No overlays match “{query}”.
+              {t('menu.noOverlaysMatch', { query })}
             </p>
           )}
         </div>
@@ -520,14 +555,14 @@ export const SettingsMenu = ({
             className="flex h-10 items-center gap-2 rounded-md border-l-2 border-transparent px-2 py-1.5 text-sm text-slate-400 transition-colors hover:bg-slate-700/50 hover:text-white"
           >
             <ArrowLeftIcon size={14} aria-hidden="true" />
-            Back to overlays
+            {t('menu.backToOverlays')}
           </Link>
         ) : (
           <>
             <Link
               to={appTo}
-              aria-label="App settings"
-              title="App settings"
+              aria-label={t('menu.appSettings')}
+              title={t('menu.appSettings')}
               className="grid size-10 place-items-center rounded-md text-slate-400 transition-colors hover:bg-slate-700/50 hover:text-white focus-visible:text-white"
             >
               <GearIcon size={24} aria-hidden="true" />
@@ -535,8 +570,8 @@ export const SettingsMenu = ({
             {!previewMode && (
               <Link
                 to={toolsTo}
-                aria-label="Tools"
-                title="Tools"
+                aria-label={t('menu.tools')}
+                title={t('menu.tools')}
                 className="grid size-10 place-items-center rounded-md text-slate-400 transition-colors hover:bg-slate-700/50 hover:text-white focus-visible:text-white"
               >
                 <ToolboxIcon size={24} aria-hidden="true" />

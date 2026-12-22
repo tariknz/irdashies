@@ -38,7 +38,7 @@ import { WidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
 import { WidgetInstanceProvider } from '@irdashies/domain/widgetInstance';
 import { ThemeManager } from './frontend/components/ThemeManager/ThemeManager';
 import { ErrorBoundary } from './frontend/components/ErrorBoundary/ErrorBoundary';
-import { LanguageProvider } from './frontend/i18n';
+import { LanguageProvider, useT } from './frontend/i18n';
 import { startPreviewLanguage } from './frontend/i18n/previewLanguage';
 const GantryPreview = lazy(() =>
   import('./frontend/windows/GantryWindow').then((module) => ({
@@ -135,6 +135,18 @@ const LapTraceRecorder = ({
   return null;
 };
 
+const DisplayError = () => (
+  <p className="p-4 text-sm text-slate-300">
+    {useT('settings')('preview.displayError')}
+  </p>
+);
+
+const LoadingWidget = () => (
+  <p className="p-4 text-sm text-slate-400">
+    {useT('settings')('preview.loadingWidget')}
+  </p>
+);
+
 function renderPreview(config: WidgetPreviewConfig, session?: Session) {
   const widget = resolvePreviewWidget(config.dashboard, config.widgetId);
   if (!widget) return;
@@ -173,19 +185,9 @@ function renderPreview(config: WidgetPreviewConfig, session?: Session) {
               <WidgetScale scale={widget.scale} corners={widget.corners}>
                 <ErrorBoundary
                   label={`preview:${type}`}
-                  fallback={
-                    <p className="p-4 text-sm text-slate-300">
-                      This preview could not be displayed.
-                    </p>
-                  }
+                  fallback={<DisplayError />}
                 >
-                  <Suspense
-                    fallback={
-                      <p className="p-4 text-sm text-slate-400">
-                        Loading widget…
-                      </p>
-                    }
-                  >
+                  <Suspense fallback={<LoadingWidget />}>
                     {type === 'gantry' ? (
                       <GantryPreview />
                     ) : (
