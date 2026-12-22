@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import type { Gap } from '@irdashies/domain';
 import {
   normalizeReactiveColumns,
+  type CompoundConfig,
   type LmuFinishState,
 } from '@irdashies/types';
 import { formatDeltaValue } from './components/DriverInfoRow/cells/DeltaCell';
@@ -46,6 +47,7 @@ export interface ReactiveRow {
 export interface ReactiveConfig {
   /** Column ids that are reactive. None unless the user turns some on. */
   reactiveColumns?: readonly string[];
+  compound?: CompoundConfig;
   displayOrder?: string[];
   driverName?: { enabled?: boolean; showStatusBadges?: boolean };
   lapTimeDeltas?: { enabled: boolean; numLaps: number };
@@ -96,7 +98,9 @@ export const REACTIVE_COLUMNS: Record<string, Check> = {
   fastestTime: (row) => hasTime(row.fastestTime),
   lastTime: (row) => hasTime(row.lastTime),
   // The same rule the cell draws by, so unknown LMU compounds stay hidden.
-  compound: (row) => compoundShows(row.tireCompound, row.wheelCompounds),
+  compound: (row, { config }) =>
+    !!config.compound?.showPitCount ||
+    compoundShows(row.tireCompound, row.wheelCompounds),
   lapTimeDeltas: (row, context) => lapDeltaCount(row, context) > 0,
 };
 

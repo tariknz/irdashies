@@ -59,6 +59,21 @@ describe('pit stop history store', () => {
     expect(reopened.get({ ...key, sessionNum: 1 })).toBeNull();
   });
 
+  it('retains mixed tyres and interrupted stops across restarts', async () => {
+    const store = createPitStopHistoryStore(file);
+    await store.load();
+    const saved = stop({
+      wheelsIn: [1, 1, 0, 0],
+      wheelsOut: [0, 0, 1, 1],
+      interrupted: true,
+    });
+    store.save(key, [saved]);
+    await store.flush();
+    const reopened = createPitStopHistoryStore(file);
+    await reopened.load();
+    expect(reopened.get(key)).toEqual([saved]);
+  });
+
   it('keeps the league class positions recorded with a stop', async () => {
     const store = createPitStopHistoryStore(file);
     await store.load();

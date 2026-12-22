@@ -1,9 +1,17 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
 import { useSessionStore } from '@irdashies/context';
-import type { Session } from '@irdashies/types';
+import {
+  getWidgetDefaultConfig,
+  deepMergeConfig,
+  type TyreHistorySnapshot,
+  type Session,
+} from '@irdashies/types';
 import { Compound } from './Compound';
-import { CompoundCell } from '../../Standings/components/DriverInfoRow/cells/CompoundCell';
+import {
+  CompoundCell,
+  TyreDisplay,
+} from '../../Standings/components/DriverInfoRow/cells/CompoundCell';
 
 const TIRES = [
   { TireIndex: 0, TireCompoundType: 'Hard' },
@@ -71,6 +79,162 @@ describe('Compound', () => {
     );
     expect(screen.getAllByRole('img')).toHaveLength(3);
   });
+
+  it.each(['all', 'changes', 'current'] as const)(
+    'keeps the Academy all-weather colour and optionally shows A in %s history',
+    (history) => {
+      const config = { enabled: true, history };
+      const props = { carId: 217, tireCompound: 0 };
+      const { rerender } = render(<TyreDisplay {...props} config={config} />);
+      const tyre = screen.getByRole('img', { name: 'All-weather' });
+      expect(tyre).toHaveStyle({ borderColor: '#9aafc8' });
+      expect(tyre).toBeEmptyDOMElement();
+      rerender(
+        <TyreDisplay {...props} config={{ ...config, showLetters: true }} />
+      );
+      expect(tyre).toHaveTextContent('A');
+      expect(tyre).toHaveStyle({ borderColor: '#9aafc8' });
+    }
+  );
+
+  it.each(['relative', 'standings'] as const)(
+    'keeps the saved %s toggle and defaults to latest only with Stack and no letters or count',
+    (widget) => {
+      const config = deepMergeConfig(
+        { ...getWidgetDefaultConfig(widget) },
+        {
+          compound: { enabled: true },
+        }
+      );
+      expect(config.compound).toEqual({
+        enabled: true,
+        displayMode: 'stack',
+        history: 'current',
+        showLetters: false,
+        showPitCount: false,
+      });
+      for (const history of ['changes', 'all']) {
+        const saved = deepMergeConfig(
+          { ...getWidgetDefaultConfig(widget) },
+          { compound: { history } }
+        );
+        expect(saved.compound).toMatchObject({ history });
+      }
+    }
+  );
+
+  it('shares one history subscription across cars and releases it in current-only mode', () => {
+    const unsubscribe = vi.fn();
+    let publish: (snapshot: TyreHistorySnapshot) => void;
+    const subscribe = vi.fn((_channel: string, callback: typeof publish) => {
+      publish = callback;
+      return unsubscribe;
+    });
+    vi.stubGlobal('channelBridge', { subscribe });
+    try {
+      const rows = (current: boolean) => (
+        <table>
+          <tbody>
+            {[1, 2].map((carIdx) => (
+              <tr key={carIdx}>
+                <CompoundCell
+                  carIdx={carIdx}
+                  carId={218}
+                  tireCompound={1}
+                  config={{
+                    enabled: true,
+                    history: current ? 'current' : 'changes',
+                  }}
+                />
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      );
+      const { rerender } = render(rows(false));
+      expect(subscribe).toHaveBeenCalledOnce();
+      expect(subscribe.mock.calls[0][0]).toBe('tyre-history.snapshot');
+      act(() => publish({ 2: { count: 1, all: [0], changes: [0] } }));
+      expect(
+        screen.getAllByRole('img').map((img) => img.getAttribute('aria-label'))
+      ).toEqual(['Wet', 'Dry', 'Wet']);
+      rerender(rows(true));
+      expect(unsubscribe).toHaveBeenCalledOnce();
+      expect(screen.getAllByRole('img')).toHaveLength(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each(['trail', 'stack', 'dots'] as const)(
+    'starts with just the latest tyre and can include repeated stops in %s mode',
+    (displayMode) => {
+      useSessionStore
+        .getState()
+        .setSession({ DriverInfo: { DriverTires: TIRES } } as Session);
+      const history = { count: 5, all: [0, 1, 1, 2], changes: [1, 2] };
+      const props = { carId: 1, tireCompound: 0, history };
+      const { rerender } = render(
+        <TyreDisplay {...props} config={{ enabled: true, displayMode }} />
+      );
+      const tyres = () =>
+        screen.getAllByRole('img').map((img) => img.getAttribute('aria-label'));
+      expect(tyres()).toEqual(['Hard']);
+      rerender(
+        <TyreDisplay
+          {...props}
+          config={{ enabled: true, displayMode, history: 'all' }}
+        />
+      );
+      expect(tyres()).toEqual(['Medium', 'Medium', 'Soft', 'Hard']);
+      expect(screen.getByText('\u2026')).toBeInTheDocument();
+      expect(screen.queryByText('5')).toBeNull();
+      for (const tyre of screen.getAllByRole('img')) {
+        expect(tyre).toBeEmptyDOMElement();
+      }
+      rerender(
+        <TyreDisplay
+          {...props}
+          config={{
+            enabled: true,
+            displayMode,
+            history: 'all',
+            showLetters: true,
+          }}
+        />
+      );
+      expect(screen.getByRole('img', { name: 'Hard' })).toHaveTextContent('H');
+      expect(screen.getByRole('img', { name: 'Soft' }).textContent).toBe(
+        displayMode === 'trail' ? 'S' : ''
+      );
+      rerender(
+        <TyreDisplay
+          {...props}
+          config={{
+            enabled: true,
+            displayMode,
+            history: 'changes',
+            showPitCount: true,
+          }}
+        />
+      );
+      expect(tyres()).toEqual(['Medium', 'Soft', 'Hard']);
+      expect(screen.getByText('5')).toBeInTheDocument();
+      rerender(
+        <TyreDisplay
+          {...props}
+          config={{
+            enabled: true,
+            displayMode,
+            history: 'current',
+            showPitCount: true,
+          }}
+        />
+      );
+      expect(tyres()).toEqual(['Hard']);
+      expect(screen.getByText('5')).toBeInTheDocument();
+    }
+  );
 
   it('draws one glyph when the sim reports a single compound', () => {
     const { container } = render(

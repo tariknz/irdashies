@@ -1,6 +1,8 @@
 import type {
   PitStopRecord,
   PitStopsSnapshot,
+  TyreHistorySnapshot,
+  TyreSet,
   Session,
   SessionLifecycleEvent,
   Telemetry,
@@ -22,6 +24,29 @@ const ABANDON_SECONDS = 120;
 /** Less time on pit road than this, without stopping, is a line brush. */
 const MIN_PIT_ROAD_SECONDS = 5;
 
+// Copy the four corners only on pit entry/exit, and only for a split set.
+function mixedWheels(frame: Telemetry, carIdx: number) {
+  const wheels = frame.LmuCarIdxWheelCompounds?.value;
+  const i = carIdx * 4;
+  if (!wheels || wheels.length < i + 4) return;
+  if (
+    wheels[i] === wheels[i + 1] &&
+    wheels[i] === wheels[i + 2] &&
+    wheels[i] === wheels[i + 3]
+  )
+    return;
+  return wheels.slice(i, i + 4);
+}
+
+function sameTyres(a: TyreSet, b: TyreSet) {
+  return (
+    a === b ||
+    (typeof a !== 'number' &&
+      typeof b !== 'number' &&
+      a.every((v, i) => v === b[i]))
+  );
+}
+
 interface RosterEntry {
   userId: number | null;
   name: string;
@@ -34,7 +59,7 @@ interface RosterEntry {
  *
  * Retention: PIT_STOP_CAPACITY stops per session, oldest dropped first.
  * Per-car buffers grow when telemetry reports more slots. Steady-state
- * frames reuse them and allocate only when a stop starts.
+ * frames reuse them and allocate only when a stop starts or ends.
  */
 export class PitStopProcessor implements TelemetryProcessor<
   PitStopsSnapshot,
@@ -58,6 +83,42 @@ export class PitStopProcessor implements TelemetryProcessor<
   private subSessionId: number | null = null;
   private sessionTime = 0;
   private nextId = 1;
+  private tyres: TyreHistorySnapshot = {};
+  private readonly lastExit = new Map<number, TyreSet>();
+
+  tyreHistory(): TyreHistorySnapshot {
+    return this.tyres;
+  }
+
+  // The live standings supply the rightmost tyre. Keep the sets displaced
+  // by completed stops, so a fuel-only stop can still have a history entry.
+  private recordTyres(stop: PitStopRecord): void {
+    if (stop.exitTime === null || stop.interrupted || stop.stallTime === null)
+      return;
+    // A missing entry sample need not erase the previous pit exit.
+    const before =
+      stop.wheelsIn ??
+      (stop.compoundIn >= 0
+        ? stop.compoundIn
+        : (this.lastExit.get(stop.carIdx) ?? -1));
+    const after = stop.wheelsOut ?? stop.compoundOut;
+    const previous = this.tyres[stop.carIdx];
+    const changes = previous?.changes ?? [];
+    const changed =
+      (typeof before !== 'number' || before >= 0) &&
+      (typeof after !== 'number' || after >= 0) &&
+      !sameTyres(before, after);
+    this.lastExit.set(stop.carIdx, after);
+    this.tyres = {
+      ...this.tyres,
+      [stop.carIdx]: {
+        count: (previous?.count ?? 0) + 1,
+        all: [...(previous?.all ?? []).slice(-3), before],
+        changes: changed ? [...changes.slice(-3), before] : changes,
+      },
+    };
+  }
+
   private readonly latest: PitStopsSnapshot = {
     subSessionId: null,
     sessionNum: null,
@@ -173,6 +234,8 @@ export class PitStopProcessor implements TelemetryProcessor<
             compound: toInt(compounds?.[carIdx], -1),
             repairs: toInt(repairs?.[carIdx], 0),
           });
+          const wheels = mixedWheels(frame, carIdx);
+          if (wheels) stop.wheelsIn = wheels;
           changed = true;
         }
       }
@@ -182,6 +245,7 @@ export class PitStopProcessor implements TelemetryProcessor<
       if (surface === TrackLocation.NotInWorld) {
         if (Number.isNaN(this.goneSince[carIdx])) this.goneSince[carIdx] = now;
         if (now - this.goneSince[carIdx] >= ABANDON_SECONDS) {
+          stop.interrupted = true;
           this.finish(carIdx, stop, this.goneSince[carIdx], 0, -1, 0);
           changed = true;
         }
@@ -202,6 +266,8 @@ export class PitStopProcessor implements TelemetryProcessor<
       }
 
       if (!onPit && surface !== TrackLocation.InPitStall) {
+        const wheels = mixedWheels(frame, carIdx);
+        if (wheels) stop.wheelsOut = wheels;
         this.finish(
           carIdx,
           stop,
@@ -227,7 +293,10 @@ export class PitStopProcessor implements TelemetryProcessor<
     this.open.fill(null);
     this.goneSince.fill(NaN);
     for (const stop of this.latest.stops) {
-      if (stop.exitTime === null) this.close(stop, this.sessionTime);
+      if (stop.exitTime === null) {
+        stop.interrupted = true;
+        this.close(stop, this.sessionTime);
+      }
     }
     this.bump();
   }
@@ -245,7 +314,11 @@ export class PitStopProcessor implements TelemetryProcessor<
   restore(stops: readonly PitStopRecord[]): boolean {
     const restored = stops
       .filter((stop) => stop.exitTime !== null)
-      .map((stop) => ({ ...stop }));
+      .map((stop) => ({
+        ...stop,
+        ...(stop.wheelsIn && { wheelsIn: stop.wheelsIn.slice() }),
+        ...(stop.wheelsOut && { wheelsOut: stop.wheelsOut.slice() }),
+      }));
     if (restored.length === 0) return false;
     const lastRestored = restored[restored.length - 1].entryTime;
     const live = this.latest.stops.filter(
@@ -255,6 +328,9 @@ export class PitStopProcessor implements TelemetryProcessor<
     for (const stop of live) stop.id = ++id;
     this.nextId = id + 1;
     this.latest.stops = [...restored, ...live].slice(-PIT_STOP_CAPACITY);
+    this.tyres = {};
+    this.lastExit.clear();
+    for (const stop of this.latest.stops) this.recordTyres(stop);
     for (let carIdx = 0; carIdx < this.open.length; carIdx += 1) {
       const open = this.open[carIdx];
       if (open && !live.includes(open)) this.open[carIdx] = null;
@@ -344,6 +420,7 @@ export class PitStopProcessor implements TelemetryProcessor<
       delete stop.leagueClassPositionOut;
     }
     if (compound >= 0) stop.compoundOut = compound;
+    this.recordTyres(stop);
     stop.fastRepairs = Math.max(0, fastRepairs);
     const driver = this.roster.get(carIdx);
     if (driver) {
@@ -389,6 +466,8 @@ export class PitStopProcessor implements TelemetryProcessor<
     this.raced.fill(false);
     this.open.fill(null);
     this.goneSince.fill(NaN);
+    this.tyres = {};
+    this.lastExit.clear();
     this.latest.stops = [];
     this.nextId = 1;
     this.bump();

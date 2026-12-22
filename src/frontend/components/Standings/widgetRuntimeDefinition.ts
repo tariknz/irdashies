@@ -6,6 +6,7 @@ export default {
   pitLaneData: true,
   channels: [
     'lap-times.snapshot',
+    'tyre-history.snapshot',
     'reference-laps.snapshot',
     'radio.snapshot',
     'session-timing.snapshot',
@@ -14,5 +15,5 @@ export default {
     'track-state.snapshot',
   ],
   ratePreset: 'gapTiming',
-  channelRates: { 'radio.snapshot': 25 },
+  channelRates: { 'radio.snapshot': 25, 'tyre-history.snapshot': 2 },
 } satisfies WidgetRuntimeDefinition;

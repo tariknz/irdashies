@@ -1,9 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { PitStopRecord, Session, Telemetry } from '@irdashies/types';
+import type {
+  DashboardLayout,
+  PitStopRecord,
+  Session,
+  Telemetry,
+} from '@irdashies/types';
 import { TrackLocation } from '@irdashies/types';
 import { ChannelBus } from '../bridge/channelBridge';
 import { createSessionLifecycle } from '../sessionLifecycle';
-import { PitStopRuntime, type PitStopPersistence } from './pitStopRuntime';
+import {
+  shouldRecordPitStops,
+  PitStopRuntime,
+  type PitStopPersistence,
+} from './pitStopRuntime';
 
 const session = (subSessionId: number): Session =>
   ({
@@ -60,10 +69,81 @@ const setup = () => {
   );
   const published = () =>
     publish.mock.calls.at(-1)?.[1] as { stops: PitStopRecord[] } | undefined;
-  return { runtime, persistence, loads, published };
+  return { runtime, persistence, loads, published, bus, publish };
 };
 
 describe('PitStopRuntime', () => {
+  it('records for history and count readers, including duplicate widgets', () => {
+    const layout = (
+      history?: string,
+      showPitCount = false,
+      enabled = true
+    ): DashboardLayout => ({
+      widgets: [
+        {
+          id: 'relative-2',
+          type: 'relative',
+          layout: { x: 0, y: 0, width: 480, height: 200 },
+          enabled,
+          config: { compound: { enabled: true, history, showPitCount } },
+        },
+      ],
+    });
+    expect(shouldRecordPitStops(layout())).toBe(false);
+    expect(shouldRecordPitStops(layout('current'))).toBe(false);
+    expect(shouldRecordPitStops(layout('current', true))).toBe(true);
+    expect(shouldRecordPitStops(layout('changes'))).toBe(true);
+    expect(shouldRecordPitStops(layout('all', false, false))).toBe(false);
+  });
+
+  it('records a browser-only source until it unsubscribes', () => {
+    const { runtime, bus, persistence } = setup();
+    runtime.updateEnabled(false);
+    runtime.onSession(session(1001));
+    runtime.onFrame(frame(5));
+    expect(persistence.load).not.toHaveBeenCalled();
+    bus.subscribe(
+      { id: 1, isVisible: () => true, isDestroyed: () => false, send: vi.fn() },
+      'tyre-history.snapshot'
+    );
+    runtime.onFrame(frame(6));
+    expect(persistence.load).toHaveBeenCalledOnce();
+    bus.unsubscribe(1, 'tyre-history.snapshot');
+    runtime.onSession(session(2002));
+    runtime.onFrame(frame(7));
+    expect(persistence.load).toHaveBeenCalledOnce();
+    runtime.dispose();
+    bus.dispose();
+  });
+
+  it('seeds the tyre channel on demand and skips unrelated frames and replay seeks', async () => {
+    const { runtime, bus, publish, loads } = setup();
+    runtime.onSession(session(1001));
+    runtime.onFrame(frame(100));
+    loads.get(1001)?.([savedStop]);
+    await settle();
+    const histories = () =>
+      publish.mock.calls.filter((call) => call[0] === 'tyre-history.snapshot');
+    expect(histories()).toHaveLength(0);
+    bus.subscribe(
+      { id: 1, isVisible: () => true, isDestroyed: () => false, send: vi.fn() },
+      'tyre-history.snapshot'
+    );
+    expect(histories()).toEqual([
+      ['tyre-history.snapshot', { 0: { count: 1, all: [0], changes: [] } }],
+    ]);
+    runtime.onFrame(frame(110));
+    runtime.updateReplayPaused(true);
+    runtime.onFrame(frame(10));
+    runtime.updateReplayPaused(false);
+    runtime.onFrame(frame(120));
+    expect(histories()).toHaveLength(1);
+    runtime.onSession(session(2002));
+    expect(histories().at(-1)?.[1]).toEqual({});
+    runtime.dispose();
+    bus.dispose();
+  });
+
   it('restores the saved stops of the current session', async () => {
     const { runtime, loads, published } = setup();
     runtime.onSession(session(1001));

@@ -13,6 +13,7 @@ import {
 import { DriverInfoRow } from './DriverInfoRow';
 
 vi.mock('@irdashies/context', () => ({
+  useChannelSelector: vi.fn(),
   useDashboard: vi.fn(() => ({ currentDashboard: undefined })),
 }));
 

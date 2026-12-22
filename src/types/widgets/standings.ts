@@ -1,5 +1,9 @@
 import { defaultSessionBar } from '../sessionBar';
-import { numberOptions, timeFormatOptions } from './properties';
+import {
+  compoundProperties,
+  numberOptions,
+  timeFormatOptions,
+} from './properties';
 import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
@@ -91,6 +95,10 @@ export default defineWidgetManifest({
     },
     compound: {
       enabled: true,
+      displayMode: 'stack',
+      history: 'current',
+      showLetters: false,
+      showPitCount: false,
     },
     carManufacturer: {
       enabled: true,
@@ -178,6 +186,7 @@ export default defineWidgetManifest({
     },
   },
   properties: {
+    ...compoundProperties,
     customClassOrdering: {
       type: 'boolean',
       label: 'Position-based class ordering',

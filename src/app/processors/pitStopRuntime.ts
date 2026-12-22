@@ -1,9 +1,13 @@
 import type {
   PitStopRecord,
+  TyreHistorySnapshot,
+  CompoundConfig,
+  DashboardLayout,
   PitStopSessionKey,
   Session,
   Telemetry,
 } from '@irdashies/types';
+import { needsTyreHistory } from '@irdashies/types';
 import type { ChannelBus } from '../bridge/channelBus';
 import type { SessionLifecycle } from '../sessionLifecycle';
 import { PitStopProcessor } from './PitStopProcessor';
@@ -17,19 +21,36 @@ export interface PitStopPersistence {
 
 const CHANNEL = 'pit-stops.snapshot';
 
+export function shouldRecordPitStops(layout?: DashboardLayout): boolean {
+  return (
+    layout?.widgets.some((widget) => {
+      if (!widget.enabled) return false;
+      const type = widget.type ?? widget.id;
+      if (type === 'gantry') return true;
+      if (type !== 'standings' && type !== 'relative') return false;
+      const order = widget.config?.displayOrder;
+      return needsTyreHistory(
+        widget.config?.compound as CompoundConfig | undefined,
+        Array.isArray(order) ? order : undefined
+      );
+    }) ?? false
+  );
+}
+
 /**
- * Hosts pit stop recording outside the ProcessorHost, the way lap history is
- * hosted: an enabled Gantry keeps recording while its window is closed, and a
- * user who never enables it pays no frame cost. Finished stops are saved per
+ * An enabled Gantry or tyre history keeps recording while hidden. Finished stops are saved per
  * session so a restart mid-race keeps them.
  */
 export class PitStopRuntime {
   private readonly processor = new PitStopProcessor();
+  private dashboardEnabled = true;
   private enabled = true;
   private replayPaused = false;
   private lastPublishedVersion = -1;
   private lastSavedVersion = -1;
   private subscribers = 0;
+  private tyreSubscribers = 0;
+  private lastTyres?: TyreHistorySnapshot;
   /** The session a restore was last started for. */
   private restoreKey = '';
   private restorePending = false;
@@ -41,15 +62,25 @@ export class PitStopRuntime {
     private readonly metrics: PerformanceSections,
     private readonly persistence: PitStopPersistence
   ) {
+    this.tyreSubscribers = bus.subscriberCount('tyre-history.snapshot');
+    this.subscribers = bus.subscriberCount(CHANNEL);
     this.disconnects = [
       lifecycle.onDisconnect(() => {
         this.processor.onLifecycle({ type: 'disconnect' });
         this.publish(false);
       }),
       bus.onSubscriberCountChanged((channel, count) => {
+        if (channel === 'tyre-history.snapshot') {
+          this.tyreSubscribers = count;
+          this.updateDemand();
+          if (!count) this.lastTyres = undefined;
+          else this.publishTyres();
+          return;
+        }
         if (channel !== CHANNEL) return;
         const gained = count > 0 && this.subscribers === 0;
         this.subscribers = count;
+        this.updateDemand();
         if (gained) this.publish(true);
       }),
     ];
@@ -76,6 +107,14 @@ export class PitStopRuntime {
   }
 
   updateEnabled(enabled: boolean): void {
+    this.dashboardEnabled = enabled;
+    this.updateDemand();
+  }
+
+  // Browser sources can display a widget disabled on the desktop.
+  private updateDemand(): void {
+    const enabled =
+      this.dashboardEnabled || this.tyreSubscribers > 0 || this.subscribers > 0;
     if (enabled === this.enabled) return;
     this.enabled = enabled;
     // Re-baseline: cars moved on while recording was off.
@@ -134,12 +173,20 @@ export class PitStopRuntime {
       });
   }
 
+  private publishTyres(): void {
+    const history = this.processor.tyreHistory();
+    if (!this.tyreSubscribers || this.lastTyres === history) return;
+    this.lastTyres = history;
+    this.bus.publish('tyre-history.snapshot', history);
+  }
+
   private publish(force: boolean): void {
     const snapshot = this.processor.snapshot();
     if (!force && snapshot.version === this.lastPublishedVersion) return;
     this.lastPublishedVersion = snapshot.version;
     this.metrics.markStart('pitStopPublication');
     this.bus.publish(CHANNEL, snapshot);
+    this.publishTyres();
     this.metrics.markEnd('pitStopPublication');
     this.save();
   }

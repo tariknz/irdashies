@@ -34,6 +34,9 @@ const isInt = (value: unknown): value is number =>
 const isId = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 
+const isWheelSet = (value: unknown): value is number[] =>
+  Array.isArray(value) && value.length === 4 && value.every(isInt);
+
 const sanitizeStop = (value: unknown): PitStopRecord | null => {
   if (!value || typeof value !== 'object') return null;
   const raw = value as Record<string, unknown>;
@@ -93,6 +96,9 @@ const sanitizeStop = (value: unknown): PitStopRecord | null => {
       : {}),
     compoundIn: raw.compoundIn,
     compoundOut: raw.compoundOut,
+    ...(isWheelSet(raw.wheelsIn) ? { wheelsIn: raw.wheelsIn } : {}),
+    ...(isWheelSet(raw.wheelsOut) ? { wheelsOut: raw.wheelsOut } : {}),
+    ...(raw.interrupted === true ? { interrupted: true } : {}),
     fastRepairs: raw.fastRepairs,
   };
 };

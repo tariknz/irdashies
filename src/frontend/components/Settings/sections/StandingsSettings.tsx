@@ -96,7 +96,12 @@ const sortableSettings: SortableSetting[] = [
   },
   { id: 'fastestTime', label: 'Best Time', configKey: 'fastestTime' },
   { id: 'lastTime', label: 'Last Time', configKey: 'lastTime' },
-  { id: 'compound', label: 'Tire Compound', configKey: 'compound' },
+  {
+    id: 'compound',
+    label: 'Tire Compound',
+    configKey: 'compound',
+    hasSubSetting: true,
+  },
   {
     id: 'lapTimeDeltas',
     label: 'Lap Time Deltas',
@@ -209,6 +214,17 @@ const DisplaySettingsList = ({
                   />
                 </>
               )}
+            {configKey === 'compound' && settings.config.compound.enabled && (
+              <>
+                <SettingProp path="compound.history" variant="compact" />
+                {(settings.config.compound.history ?? 'current') !==
+                  'current' && (
+                  <SettingProp path="compound.displayMode" variant="compact" />
+                )}
+                <SettingProp path="compound.showLetters" variant="compact" />
+                <SettingProp path="compound.showPitCount" variant="compact" />
+              </>
+            )}
             {setting.hasSubSetting &&
               configKey === 'pitStatus' &&
               settings.config.pitStatus.enabled && (

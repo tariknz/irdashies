@@ -3,6 +3,7 @@ import type { WidgetPreviewDemo } from '../../types/widgetPreview';
 import { ChannelBus, type RendererTarget } from './channelBus';
 import { generateMockData } from '../demo/generateMockData';
 import { createDemoTimeline } from '../demo/demoScenario';
+import { createPreviewTyres } from '../demo/previewTyres';
 import { createDefaultProcessorHost } from '../processors/processorRegistry';
 import { IncidentProcessor } from '../processors/IncidentProcessor';
 import { PitStopProcessor } from '../processors/PitStopProcessor';
@@ -21,13 +22,16 @@ export function createWidgetPreviewRuntime(
   target: RendererTarget,
   metrics: ProcessorMetrics,
   logError: (message: string, error: unknown) => void,
-  {
-    demo = 'full',
-    source = generateMockData(undefined, {
-      timeline: createDemoTimeline({ steadyPlayer: demo === 'steadyPlayer' }),
-    }),
-  }: WidgetPreviewRuntimeOptions = {}
+  { demo = 'full', source: suppliedSource }: WidgetPreviewRuntimeOptions = {}
 ) {
+  const previewTyres =
+    !suppliedSource && demo === 'tyres' ? createPreviewTyres() : undefined;
+  const source =
+    suppliedSource ??
+    generateMockData(undefined, {
+      timeline: createDemoTimeline({ steadyPlayer: demo === 'steadyPlayer' }),
+      previewTyres,
+    });
   const bus = new ChannelBus();
   const host = createDefaultProcessorHost({
     bus,
@@ -36,6 +40,11 @@ export function createWidgetPreviewRuntime(
     referenceLapPersistence: { load: () => null, save: () => undefined },
   });
   const pitStops = new PitStopProcessor();
+  // Latest only releases the subscription. Seed every new reader immediately.
+  const unsubscribeHistory = bus.onSubscriberCountChanged((channel, count) => {
+    if (channel === 'tyre-history.snapshot' && count > 0)
+      bus.publish(channel, previewTyres?.history ?? pitStops.tyreHistory());
+  });
   const incidents = new IncidentProcessor();
   let pitStopsVersion = -1;
   host.enterSession(false);
@@ -56,6 +65,8 @@ export function createWidgetPreviewRuntime(
     if (stops.version !== pitStopsVersion) {
       pitStopsVersion = stops.version;
       bus.publish('pit-stops.snapshot', stops);
+      if (!previewTyres)
+        bus.publish('tyre-history.snapshot', pitStops.tyreHistory());
     }
     incidents.onFrame(frame);
     for (const incident of incidents.snapshot()) {
@@ -77,6 +88,7 @@ export function createWidgetPreviewRuntime(
     show: () => bus.rendererBecameVisible(target.id),
     hide: () => bus.rendererBecameHidden(target.id),
     dispose: () => {
+      unsubscribeHistory();
       unsubscribeTelemetry?.();
       unsubscribeSession?.();
       host.dispose();

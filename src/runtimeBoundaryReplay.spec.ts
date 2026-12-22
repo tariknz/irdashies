@@ -34,6 +34,7 @@ type EventChannelName =
 type RuntimeOwnedChannelName =
   | 'lap-history.snapshot'
   | 'pit-stops.snapshot'
+  | 'tyre-history.snapshot'
   | 'replay.context'
   | 'streamchat.messages'
   | 'streamchat.emotes';

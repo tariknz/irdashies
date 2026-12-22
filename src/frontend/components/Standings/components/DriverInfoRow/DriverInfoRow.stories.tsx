@@ -3,7 +3,10 @@ import { DriverInfoRow } from './DriverInfoRow';
 import { useCurrentSessionType } from '@irdashies/context';
 import type { StandingsWidgetSettings } from '@irdashies/types';
 import { CAR_ID_TO_CAR_MANUFACTURER } from '../../../shared/CarManufacturer/carManufacturerMapping';
-import { TelemetryDecorator } from '@irdashies/storybook';
+import {
+  ChannelSnapshotDecorator,
+  TelemetryDecorator,
+} from '@irdashies/storybook';
 import type { ResolvedDriverTag } from '../../hooks/useDriverTagMap';
 
 export default {
@@ -61,6 +64,39 @@ export const Primary: Story = {
     penalty: false,
     slowdown: false,
   },
+};
+
+export const TyreHistory: Story = {
+  decorators: [
+    ChannelSnapshotDecorator({
+      'tyre-history.snapshot': { 1: { count: 2, all: [0, 0], changes: [0] } },
+    }),
+  ],
+  render: () => (
+    <>
+      {(['stack', 'trail', 'dots'] as const).map((displayMode) => (
+        <DriverInfoRow
+          key={displayMode}
+          {...(Primary.args as React.ComponentProps<typeof DriverInfoRow>)}
+          carId={218}
+          name={displayMode}
+          displayOrder={['driverName', 'compound']}
+          config={
+            {
+              driverName: { enabled: true },
+              compound: {
+                enabled: true,
+                history: 'all',
+                displayMode,
+                showLetters: true,
+                showPitCount: true,
+              },
+            } as StandingsWidgetSettings['config']
+          }
+        />
+      ))}
+    </>
+  ),
 };
 
 export const RowOpacity: Story = {
