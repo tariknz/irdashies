@@ -44,6 +44,11 @@ export type TemperatureUnit = 'Metric' | 'Imperial';
 export interface DriverNameConfig {
   enabled: boolean;
   showStatusBadges: boolean;
+  /**
+   * While the widget sizes to its content (some column is reactive): status
+   * badges add width beside the name, or share the name's fixed width.
+   */
+  reactiveStatusBadges?: boolean;
   removeNumbersFromName: boolean;
   nameFormat?: NameFormat;
 }
@@ -160,6 +165,13 @@ export type RelativeBadgeFormat =
 
 export interface StandingsConfig {
   customClassOrdering: boolean;
+  /**
+   * Columns hidden until some driver has data for them. While any is
+   * switched on, the widget sizes to its content.
+   */
+  reactiveColumns?: string[];
+  /** A faint line under every driver row. */
+  rowSeparators?: boolean;
   iratingChange: { enabled: boolean; estimateInPractice?: boolean };
   positionChange: { enabled: boolean };
   /**
@@ -243,6 +255,13 @@ export interface AverageLapTimeConfig {
 
 export interface RelativeConfig {
   buffer: number;
+  /**
+   * Columns hidden until some driver has data for them. While any is
+   * switched on, the widget sizes to its content.
+   */
+  reactiveColumns?: string[];
+  /** A faint line under every driver row. */
+  rowSeparators?: boolean;
   background: { opacity: number };
   foreground?: { opacity: number };
   countryFlags: { enabled: boolean };
@@ -367,8 +386,11 @@ export interface FlatTrackMapConfig {
 }
 
 export interface SteerConfig {
-  style: 'formula' | 'lmp' | 'nascar' | 'ushape' | 'default' | 'ring';
+  style:
+    'formula' | 'lmp' | 'nascar' | 'ushape' | 'default' | 'ring' | 'custom';
   color: 'dark' | 'light';
+  /** Filename of an app-managed PNG for the `custom` style. */
+  customImageFilename?: string;
 }
 
 export interface InputConfig {
@@ -391,6 +413,8 @@ export interface InputConfig {
     includeBrake: boolean;
     includeThrottle: boolean;
     includeAbs: boolean;
+    /** Bar width in percent of the original 1:4 shape, 50-300. */
+    width?: number;
   };
   gear: {
     enabled: boolean;
@@ -839,6 +863,7 @@ export interface RadarTuning {
 }
 
 export interface RejoinIndicatorConfig {
+  displayMode?: 'classic' | 'closing-bar';
   showAtSpeed: number;
   careGap: number;
   stopGap: number;

@@ -1,8 +1,15 @@
-import type { DashboardBridge, DashboardLayout } from '@irdashies/types';
+import type {
+  ActiveSimulator,
+  DashboardBridge,
+  DashboardLayout,
+  WidgetPreviewAssetKind,
+} from '@irdashies/types';
 
 interface PreviewDashboardOptions {
+  demoMode?: boolean;
+  simulator?: ActiveSimulator | null;
   readAsset?: (
-    kind: 'garageCover' | 'playerIcon',
+    kind: WidgetPreviewAssetKind,
     filename: string
   ) => Promise<string | null>;
   /** Only editable hosts opt in; the settings frame stays read-only. */
@@ -12,9 +19,15 @@ interface PreviewDashboardOptions {
 /** All mutations remain inside the preview, never reaching Electron or the sim. */
 export function createPreviewDashboardBridge(
   initial: DashboardLayout,
-  { readAsset = async () => null, onSave }: PreviewDashboardOptions = {}
+  {
+    readAsset = async () => null,
+    onSave,
+    demoMode = true,
+    simulator = null,
+  }: PreviewDashboardOptions = {}
 ) {
   let dashboard = initial;
+  const wheelImages = new Map<string, string>();
   const callbacks = new Set<(value: DashboardLayout) => void>();
   const profile = {
     id: 'preview',
@@ -24,8 +37,13 @@ export function createPreviewDashboardBridge(
   };
   const noop = () => undefined;
   const done = async () => undefined;
-  const update = (value: DashboardLayout) => {
+  const simulatorListeners = new Set<(value: ActiveSimulator | null) => void>();
+  const update = (value: DashboardLayout, nextSimulator = simulator) => {
     dashboard = value;
+    if (nextSimulator !== simulator) {
+      simulator = nextSimulator;
+      simulatorListeners.forEach((notify) => notify(simulator));
+    }
     callbacks.forEach((callback) => callback(value));
   };
   const bridge: DashboardBridge = {
@@ -49,11 +67,15 @@ export function createPreviewDashboardBridge(
     getAppVersion: async () => '',
     toggleDemoMode: noop,
     onDemoModeChanged: (callback) => {
-      callback(true);
+      callback(demoMode);
       return noop;
     },
-    getIsDemoMode: async () => true,
-    getActiveSimulator: async () => null,
+    getIsDemoMode: async () => demoMode,
+    getActiveSimulator: async () => simulator,
+    onSimulatorChanged: (notify) => {
+      simulatorListeners.add(notify);
+      return () => simulatorListeners.delete(notify);
+    },
     getCurrentDashboard: () => dashboard,
     saveGarageCoverImage: async () => '',
     getGarageCoverImageAsDataUrl: (filename) =>
@@ -61,6 +83,28 @@ export function createPreviewDashboardBridge(
     savePlayerIconImage: async () => '',
     getPlayerIconImageAsDataUrl: (filename) =>
       readAsset('playerIcon', filename),
+    saveWheelImage: onSave
+      ? async (bytes) => {
+          const buffer = Uint8Array.from(bytes);
+          const digest = new Uint8Array(
+            await crypto.subtle.digest('SHA-256', buffer)
+          );
+          const hash = Array.from(digest, (byte) =>
+            byte.toString(16).padStart(2, '0')
+          ).join('');
+          const filename = `steering-wheel-${hash}.png`;
+          const image = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result));
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(new Blob([buffer], { type: 'image/png' }));
+          });
+          wheelImages.set(filename, image);
+          return filename;
+        }
+      : undefined,
+    getWheelImageAsDataUrl: async (filename) =>
+      wheelImages.get(filename) ?? readAsset('steeringWheel', filename),
     getAnalyticsOptOut: async () => true,
     setAnalyticsOptOut: done,
     listProfiles: async () => [profile],

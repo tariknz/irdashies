@@ -67,7 +67,7 @@ export const HeaderProfilePicker = ({
         aria-expanded={open}
         aria-controls="settings-header-profiles"
         onClick={() => setOpen((value) => !value)}
-        className="flex min-h-7 max-w-full items-center gap-1.5 rounded-md px-2 text-xs text-slate-300 hover:bg-slate-800 hover:text-white"
+        className="settings-picker-trigger"
       >
         <span className="truncate">
           {currentProfile?.name ?? 'Loading'} Profile

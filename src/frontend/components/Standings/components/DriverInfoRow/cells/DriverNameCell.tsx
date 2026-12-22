@@ -178,11 +178,16 @@ export const DriverNameCell = memo(
             <SpeakerHighIcon className="mt-px" size={16} />
           </span>
 
-          <div className="flex-1 min-w-0 overflow-hidden mask-[linear-gradient(90deg,#000_90%,transparent)]">
+          <div
+            data-driver-name
+            className="flex-1 min-w-0 overflow-hidden mask-[linear-gradient(90deg,#000_90%,transparent)]"
+          >
             {shouldAnimate ? (
               <div
                 className={[
-                  'relative overflow-hidden h-[1lh]',
+                  // Both texts share one grid cell, in flow, so the cell is
+                  // as wide as the longer one when the table sizes to content.
+                  'grid overflow-hidden h-[1lh]',
                   hasTeamSubtext
                     ? 'text-[0.92em] leading-[1.1] font-semibold'
                     : '',
@@ -190,13 +195,13 @@ export const DriverNameCell = memo(
               >
                 <span
                   ref={spanPrimaryRef}
-                  className="absolute inset-0 flex items-center whitespace-nowrap"
+                  className="[grid-area:1/1] flex items-center whitespace-nowrap"
                 >
                   {displayName}
                 </span>
                 <span
                   ref={spanSecondaryRef}
-                  className="absolute inset-0 flex items-center whitespace-nowrap"
+                  className="[grid-area:1/1] flex items-center whitespace-nowrap"
                 >
                   {label}
                 </span>

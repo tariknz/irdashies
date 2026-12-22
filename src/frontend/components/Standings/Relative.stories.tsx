@@ -1,6 +1,7 @@
 import { type Decorator, Meta, StoryObj } from '@storybook/react-vite';
 import { expect } from 'storybook/test';
 import { Relative } from './Relative';
+import { REACTIVE_COLUMNS } from './reactiveColumns';
 import {
   TelemetryDecorator,
   DynamicTelemetrySelector,
@@ -341,6 +342,44 @@ export const Primary: Story = {
   ],
 };
 
+/** Reactive columns: the widget fits its content and grows to the left. */
+export const ReactiveColumns: Story = {
+  decorators: [
+    TelemetryDecoratorWithConfig(undefined, {
+      relative: {
+        reactiveColumns: Object.keys(REACTIVE_COLUMNS),
+        lapTimeDeltas: { enabled: true, numLaps: 3 },
+        sessionVisibility: {
+          race: true,
+          loneQualify: true,
+          openQualify: true,
+          practice: true,
+          offlineTesting: true,
+        },
+      },
+    }),
+  ],
+};
+
+export const RowSeparators: Story = {
+  decorators: [
+    TelemetryDecoratorWithConfig(undefined, {
+      relative: {
+        rowSeparators: true,
+        headerBar: { enabled: true },
+        footerBar: { enabled: true },
+        sessionVisibility: {
+          race: true,
+          loneQualify: true,
+          openQualify: true,
+          practice: true,
+          offlineTesting: true,
+        },
+      },
+    }),
+  ],
+};
+
 export const DynamicTelemetry: Story = {
   decorators: [
     (Story, context) => {
@@ -580,6 +619,20 @@ export const TeamSession: Story = {
           'lastTime',
           'lapTimeDeltas',
         ],
+      },
+    }),
+  ],
+};
+
+export const ReactiveTeamNames: Story = {
+  decorators: [
+    CaptureChannelDecorator('/test-data/1763227688917'),
+    TelemetryDecoratorWithConfig('/test-data/1763227688917', {
+      relative: {
+        driverName: { enabled: false },
+        teamName: { enabled: true },
+        pitStatus: { enabled: true },
+        reactiveColumns: ['pitStatus'],
       },
     }),
   ],

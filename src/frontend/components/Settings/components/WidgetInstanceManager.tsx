@@ -18,19 +18,24 @@ export interface WidgetInstanceManagerProps {
 const iconButton =
   'rounded-md p-1.5 text-slate-300 hover:bg-slate-700 hover:text-white focus-visible:outline-accent-400 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent';
 
-const instanceName = (widget: DashboardWidget) =>
-  widget.placement === 'gantry' ? `${widget.id} (Gantry)` : widget.id;
-
 const InstanceLabel = ({
   widget,
+  isPrimary,
   nameId,
+  truncate = false,
 }: {
   widget: DashboardWidget;
+  isPrimary: boolean;
   nameId?: string;
+  truncate?: boolean;
 }) => (
   <>
-    <span id={nameId} className="min-w-0 flex-1 truncate text-left">
-      {instanceName(widget)}
+    <span
+      id={nameId}
+      className={`min-w-0 flex-1 text-left ${truncate ? 'truncate' : 'wrap-anywhere'}`}
+    >
+      {isPrimary ? 'Default' : widget.id}
+      {widget.placement === 'gantry' && ' (Gantry)'}
     </span>
     {widget.enabled && widget.placement !== 'gantry' && (
       <span
@@ -80,16 +85,21 @@ export const WidgetInstanceManager = ({
             setOpen(true);
           }
         }}
-        className="settings-field flex flex-1 cursor-pointer items-center gap-2"
+        className="settings-picker-trigger flex-1 cursor-pointer"
       >
         {current ? (
-          <InstanceLabel widget={current} nameId={valueId} />
+          <InstanceLabel
+            widget={current}
+            isPrimary={isPrimary}
+            nameId={valueId}
+            truncate
+          />
         ) : (
           <span id={valueId} className="flex-1 truncate text-left">
-            {widgetId}
+            {isPrimary ? 'Default' : widgetId}
           </span>
         )}
-        <CaretDownIcon size={12} className="shrink-0 text-slate-400" />
+        <CaretDownIcon size={12} className="shrink-0" aria-hidden="true" />
       </button>
       <SettingsPopover
         open={open}
@@ -141,7 +151,10 @@ export const WidgetInstanceManager = ({
                 : 'border-transparent hover:bg-slate-800'
             }`}
           >
-            <InstanceLabel widget={widget} />
+            <InstanceLabel
+              widget={widget}
+              isPrimary={widget.id === widgetType}
+            />
           </button>
         ))}
       </SettingsPopover>

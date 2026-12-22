@@ -38,8 +38,7 @@ function previewModules(): Plugin {
     enforce: 'pre',
     async load(id) {
       if (path.resolve(id.split('?')[0]) !== APP_TRACK_LOADER) return null;
-      // The demo drives one circuit. Replace the loader with that drawing so
-      // site builds only package that drawing from the checked-in library.
+      // Only ship the explorer circuit and the Road Atlanta recording.
       this.addWatchFile(MOCK_SESSION);
       const session = JSON.parse(await readFile(MOCK_SESSION, 'utf8')) as {
         WeekendInfo: { TrackID: number };
@@ -48,14 +47,16 @@ function previewModules(): Plugin {
       if (!Number.isSafeInteger(trackId) || trackId < 0) {
         throw new Error('Invalid track ID for preview');
       }
-      const drawingFile = path.join(APP_TRACK_DIRECTORY, `${trackId}.json`);
-      this.addWatchFile(drawingFile);
-      const drawing: unknown = JSON.parse(await readFile(drawingFile, 'utf8'));
+      const drawings: Record<number, unknown> = {};
+      for (const id of new Set([trackId, 127])) {
+        const drawingFile = path.join(APP_TRACK_DIRECTORY, `${id}.json`);
+        this.addWatchFile(drawingFile);
+        drawings[id] = JSON.parse(await readFile(drawingFile, 'utf8'));
+      }
       return `
-        const drawing = ${JSON.stringify(drawing)};
-        export const availableTrackIds = [${trackId}];
-        export const loadTrackDrawing = async (id) =>
-          id === ${trackId} ? drawing : null;
+        const drawings = ${JSON.stringify(drawings)};
+        export const availableTrackIds = Object.keys(drawings).map(Number);
+        export const loadTrackDrawing = async (id) => drawings[id] ?? null;
       `;
     },
     async resolveId(source, importer, options) {
@@ -99,6 +100,13 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
+    rolldownOptions: {
+      input: {
+        home: path.resolve(import.meta.dirname, 'index.html'),
+        lapTrace: path.resolve(import.meta.dirname, 'index-lap-trace.html'),
+        preview: path.resolve(import.meta.dirname, 'index-widget-preview.html'),
+      },
+    },
     minify: 'terser',
     terserOptions: {
       compress: {

@@ -10,6 +10,7 @@ import {
 } from '@irdashies/context';
 import { widgetAllowsInstances, type WidgetLayout } from '@irdashies/types';
 import { WidgetContainer } from '../WidgetContainer';
+import { withWidgetLayout } from '../WidgetContainer/resizeScale';
 import { getWidget } from '../../WidgetIndex';
 import { XIcon } from '@phosphor-icons/react';
 import { ErrorBoundary } from '../ErrorBoundary/ErrorBoundary';
@@ -68,18 +69,9 @@ export const OverlayContainer = memo(() => {
   );
 
   const handleLayoutChange = useCallback(
-    (widgetId: string, layout: WidgetLayout) => {
+    (widgetId: string, layout: WidgetLayout, scale?: number) => {
       onDashboardUpdated?.(
-        (latest) => {
-          if (!latest.widgets.some((widget) => widget.id === widgetId))
-            return latest;
-          return {
-            ...latest,
-            widgets: latest.widgets.map((widget) =>
-              widget.id === widgetId ? { ...widget, layout } : widget
-            ),
-          };
-        },
+        (latest) => withWidgetLayout(latest, widgetId, layout, scale),
         { profileId: dashboardProfileId, skipWindowRefresh: true }
       );
     },

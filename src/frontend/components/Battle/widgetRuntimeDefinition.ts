@@ -14,6 +14,7 @@ export default {
   channelRates: {
     'car-speeds.snapshot': 10,
     'lap-history.snapshot': 2,
+    'relative-gaps.snapshot': 5,
     'standings.snapshot': 5,
   },
 } satisfies WidgetRuntimeDefinition;

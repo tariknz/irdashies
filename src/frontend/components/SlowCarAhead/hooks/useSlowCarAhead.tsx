@@ -1,25 +1,35 @@
 ﻿import {
   useActiveSimulator,
-  useCarIdxOffTrack,
+  useCarIdxSpeed,
   useFocusCarIdx,
   useSessionDrivers,
-  useTrackStateSnapshot,
+  useTrackStateSelector,
   useTrackLength,
 } from '@irdashies/context';
-import { useCallback, useMemo } from 'react';
-import { Driver, TrackLocation } from '@irdashies/types';
-import { useCarIdxSpeed } from '@irdashies/context';
+import { useCallback } from 'react';
+import {
+  TrackLocation,
+  type Driver,
+  type TrackStateSnapshot,
+} from '@irdashies/types';
 import { useSlowCarAheadSettings } from './useSlowCarAheadSettings';
 import { demoable } from '@irdashies/frontend/widgetDemo/demoable';
 
-const EMPTY_POSITIONS: readonly number[] = [];
-const EMPTY_PIT_STATE: readonly boolean[] = [];
-const EMPTY_TRACK_SURFACES: readonly number[] = [];
 const LMU_IGNORED_SURFACES: readonly number[] = [
   TrackLocation.InPitStall,
   TrackLocation.ApproachingPits,
   TrackLocation.NotInWorld,
 ];
+
+interface SlowCarWarning {
+  driver: Driver;
+  distance: number;
+  isStopped: boolean;
+  isOffTrack: boolean;
+}
+
+export const getSlowCarAheadBarWidth = (distance: number, maxDistance: number) =>
+  Math.round((1 - distance / maxDistance) * 100);
 
 /**
  * Determines the closest slow car ahead, if one exists.
@@ -28,123 +38,112 @@ const useLiveSlowCarAhead = () => {
   const trackLength = useTrackLength();
   const driverIdx = useFocusCarIdx();
   const drivers = useSessionDrivers();
-  const trackState = useTrackStateSnapshot();
-  const driversLapDist = trackState?.carIdxLapDistPct ?? EMPTY_POSITIONS;
-  const carIdxOnPitRoad = trackState?.carIdxOnPitRoad ?? EMPTY_PIT_STATE;
-  const carIdxOffTrack = useCarIdxOffTrack();
   const carSpeeds = useCarIdxSpeed();
-  const settings = useSlowCarAheadSettings();
+  const { slowSpeedThreshold, stoppedSpeedThreshold, maxDistance } =
+    useSlowCarAheadSettings();
   const simulator = useActiveSimulator();
-  const lmuTrackSurfaces =
-    simulator === 'lmu'
-      ? (trackState?.carIdxTrackSurface ?? EMPTY_TRACK_SURFACES)
-      : undefined;
 
-  // Gets the distance, in meters, to a driver
-  const calculateRelativeDist = useCallback(
-    (opponentIdx: number) => {
-      if (driverIdx === undefined) {
-        return NaN;
+  const selectWarning = useCallback(
+    (trackState: TrackStateSnapshot): SlowCarWarning | null => {
+      if (drivers === undefined || driverIdx === undefined) {
+        return null;
       }
 
-      const playerDistPct = driversLapDist[driverIdx];
-      const opponentDistPct = driversLapDist[opponentIdx];
-
-      let relativePct = opponentDistPct - playerDistPct;
-
-      if (relativePct > 0.5) {
-        relativePct -= 1.0;
-      } else if (relativePct < -0.5) {
-        relativePct += 1.0;
+      const { carIdxLapDistPct, carIdxOnPitRoad, carIdxTrackSurface } = trackState;
+      const focusProgress = carIdxLapDistPct[driverIdx];
+      const focusSpeed = carSpeeds[driverIdx];
+      if (
+        !Number.isFinite(focusProgress) ||
+        focusProgress < 0 ||
+        !Number.isFinite(focusSpeed)
+      ) {
+        return null;
       }
 
-      return relativePct * trackLength;
+      let driver: Driver | undefined;
+      let distance = Number.POSITIVE_INFINITY;
+      for (const opponent of drivers) {
+        const { CarIdx: carIdx } = opponent;
+        const surface = carIdxTrackSurface[carIdx];
+        if (
+          carIdx === driverIdx ||
+          opponent.CarIsPaceCar ||
+          carIdxOnPitRoad[carIdx] ||
+          (simulator === 'lmu' && LMU_IGNORED_SURFACES.includes(surface))
+        ) {
+          continue;
+        }
+
+        const speed = carSpeeds[carIdx];
+        if (
+          !Number.isFinite(speed) ||
+          speed > slowSpeedThreshold ||
+          speed + slowSpeedThreshold > focusSpeed
+        ) {
+          continue;
+        }
+
+        const progress = carIdxLapDistPct[carIdx];
+        if (!Number.isFinite(progress) || progress < 0) {
+          continue;
+        }
+
+        let relativeProgress = progress - focusProgress;
+        if (relativeProgress > 0.5) {
+          relativeProgress -= 1;
+        } else if (relativeProgress < -0.5) {
+          relativeProgress += 1;
+        }
+
+        const distanceToPlayer = relativeProgress * trackLength;
+        if (
+          distanceToPlayer > 0 &&
+          distanceToPlayer <= maxDistance &&
+          distanceToPlayer <= distance
+        ) {
+          driver = opponent;
+          distance = distanceToPlayer;
+        }
+      }
+
+      if (driver === undefined) {
+        return null;
+      }
+
+      return {
+        driver,
+        distance,
+        isStopped: carSpeeds[driver.CarIdx] <= stoppedSpeedThreshold,
+        isOffTrack: carIdxTrackSurface[driver.CarIdx] === TrackLocation.OffTrack,
+      };
     },
-    [driverIdx, driversLapDist, trackLength]
+    [
+      drivers,
+      driverIdx,
+      carSpeeds,
+      simulator,
+      trackLength,
+      slowSpeedThreshold,
+      stoppedSpeedThreshold,
+      maxDistance,
+    ]
   );
 
-  return useMemo(() => {
-    let driver: Driver | undefined = undefined;
-    let distance = Number.POSITIVE_INFINITY;
-    let isStopped = false;
-    let isOffTrack = false;
+  const sameWarning = useCallback(
+    (previous: SlowCarWarning | null, next: SlowCarWarning | null) =>
+      previous === next ||
+      (previous !== null &&
+        next !== null &&
+        previous.driver === next.driver &&
+        previous.isStopped === next.isStopped &&
+        previous.isOffTrack === next.isOffTrack &&
+        Math.round(previous.distance) === Math.round(next.distance) &&
+        getSlowCarAheadBarWidth(previous.distance, maxDistance) ===
+          getSlowCarAheadBarWidth(next.distance, maxDistance)),
+    [maxDistance]
+  );
 
-    if (drivers === undefined || driverIdx === undefined) {
-      return null;
-    }
-
-    for (const d of drivers) {
-      if (d.CarIdx == driverIdx || d.CarIsPaceCar) {
-        continue;
-      }
-
-      // Opponent in the pits
-      if (carIdxOnPitRoad[d.CarIdx]) {
-        continue;
-      }
-
-      if (
-        lmuTrackSurfaces !== undefined &&
-        LMU_IGNORED_SURFACES.includes(lmuTrackSurfaces[d.CarIdx])
-      ) {
-        continue;
-      }
-
-      const speed = carSpeeds[d.CarIdx];
-      // Opponent not going that slow
-      if (speed > settings.slowSpeedThreshold) {
-        continue;
-      }
-
-      // Opponent not going that much slower than player
-      if (speed + settings.slowSpeedThreshold > carSpeeds[driverIdx]) {
-        continue;
-      }
-
-      // Opponent behind the player
-      const distanceToPlayer = calculateRelativeDist(d.CarIdx);
-      if (distanceToPlayer <= 0) {
-        continue;
-      }
-
-      // Opponent too far ahead of player
-      if (distanceToPlayer > settings.maxDistance) {
-        continue;
-      }
-
-      // We already found a slow car that is closer
-      if (distanceToPlayer > distance) {
-        continue;
-      }
-
-      driver = d;
-      distance = distanceToPlayer;
-      isStopped = speed <= settings.stoppedSpeedThreshold;
-      isOffTrack = carIdxOffTrack[d.CarIdx];
-    }
-
-    if (driver === undefined) {
-      return null;
-    }
-
-    return {
-      driver,
-      isStopped,
-      distance,
-      isOffTrack,
-    };
-  }, [
-    drivers,
-    driverIdx,
-    carIdxOnPitRoad,
-    lmuTrackSurfaces,
-    carIdxOffTrack,
-    carSpeeds,
-    settings.slowSpeedThreshold,
-    settings.maxDistance,
-    settings.stoppedSpeedThreshold,
-    calculateRelativeDist,
-  ]);
+  return useTrackStateSelector(selectWarning, { equality: sameWarning }) ?? null;
 };
 
 export const useSlowCarAhead = demoable(useLiveSlowCarAhead);

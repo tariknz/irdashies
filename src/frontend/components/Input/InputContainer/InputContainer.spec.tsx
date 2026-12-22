@@ -1,5 +1,5 @@
-import { render } from '@testing-library/react';
-import { describe, it, expect } from 'vitest';
+import { act, render, waitFor } from '@testing-library/react';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { getWidgetDefaultConfig } from '@irdashies/types';
 import { InputContainer } from './InputContainer';
 
@@ -16,6 +16,8 @@ const gearOnly = {
 };
 
 describe('InputContainer', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it('renders only the elements in the layout tree', () => {
     const { container, getByText } = render(
       <InputContainer gear={3} speed={20} settings={gearOnly} />
@@ -44,5 +46,71 @@ describe('InputContainer', () => {
 
     rerender(<InputContainer gear={3} settings={gearOnly} />);
     expect(root.style.backgroundColor).toBe('');
+  });
+
+  it('loads the custom wheel by filename and falls back for an invalid reference', async () => {
+    const filename = `steering-wheel-${'a'.repeat(64)}.png`;
+    const image = 'data:image/png;base64,iVBORw0KGgo=';
+    const load = vi.fn().mockResolvedValueOnce(null).mockResolvedValue(image);
+    let reconnect: (() => void) | undefined;
+    const unsubscribe = vi.fn();
+    vi.stubGlobal('dashboardBridge', {
+      getWheelImageAsDataUrl: load,
+      onConnectionOpened: (callback: () => void) => {
+        reconnect = callback;
+        return unsubscribe;
+      },
+    });
+    vi.stubGlobal(
+      'Image',
+      class {
+        decode = async () => undefined;
+      }
+    );
+    const settings = {
+      ...defaults,
+      layoutTree: { ...gearOnly.layoutTree, widgets: ['steer'] },
+      steer: {
+        ...defaults.steer,
+        enabled: true,
+        config: {
+          ...defaults.steer.config,
+          style: 'custom' as const,
+          customImageFilename: filename,
+        },
+      },
+    };
+    const { container, rerender } = render(
+      <InputContainer settings={settings} />
+    );
+    expect(container.querySelector('img')).toBeNull();
+    expect(load).toHaveBeenCalledExactlyOnceWith(filename);
+
+    await act(async () => reconnect?.());
+    await waitFor(() =>
+      expect(container.querySelector('img')).toHaveAttribute('src', image)
+    );
+
+    rerender(<InputContainer steer={1} settings={settings} />);
+    expect(load.mock.calls).toEqual([[filename], [filename]]);
+
+    rerender(
+      <InputContainer
+        settings={{
+          ...settings,
+          steer: {
+            ...settings.steer,
+            config: {
+              ...settings.steer.config,
+              customImageFilename: 'external.png',
+            },
+          },
+        }}
+      />
+    );
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.querySelector('svg')).toBeInTheDocument();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(unsubscribe).toHaveBeenCalledOnce();
   });
 });

@@ -5,6 +5,7 @@ import {
   type Telemetry,
   type Session,
   type DashboardLayout,
+  type InputConfig,
 } from '@irdashies/types';
 import type {
   IrSdkSourceBridge,
@@ -18,13 +19,35 @@ import {
 } from '../bridge/iracingSdk/setup';
 import { getAvailableSimulators } from '../bridge/iracingSdk/sims/registry';
 import { loadSimWidgetSupport } from '../storage/simWidgetSupport';
+import { getDashboardAsync } from '../storage/dashboards';
 import logger from '../logger';
 import { getHiddenWidgets, onWidgetHiddenChanged } from '../widgetVisibility';
 import type { ChannelBus } from '../bridge/channelBridge';
 import { getRacePlanState, onRacePlanState } from '../services/racePlanSource';
+import { isWheelImageFilename } from '@irdashies/shared/wheelImage';
 
 // Export current state so it can be accessed by other parts of the app
 export let currentDashboard: DashboardLayout | null = null;
+
+async function dashboardUsesWheel(
+  filename: string,
+  profileId: string | undefined
+): Promise<boolean> {
+  const dashboard = profileId
+    ? await getDashboardAsync(profileId)
+    : currentDashboard;
+  return (
+    dashboard?.widgets?.some((widget) => {
+      if (!widget.enabled || (widget.type ?? widget.id) !== 'input')
+        return false;
+      const steer = widget.config?.steer as InputConfig['steer'] | undefined;
+      return (
+        steer?.config?.style === 'custom' &&
+        steer.config.customImageFilename === filename
+      );
+    }) ?? false
+  );
+}
 
 /**
  * Bridge proxy that exposes Electron bridge data via WebSocket
@@ -462,6 +485,32 @@ export function createBridgeProxy(
                 })
               );
             }
+            break;
+          }
+          case 'getWheelImageAsDataUrl': {
+            const { requestId, data } = parsed;
+            const filename = data?.filename;
+            const profileId = data?.profileId;
+            let image: string | null = null;
+            if (
+              isWheelImageFilename(filename) &&
+              (profileId === undefined ||
+                (typeof profileId === 'string' && profileId.length <= 128)) &&
+              (await dashboardUsesWheel(filename, profileId))
+            ) {
+              const loaded =
+                await dashboardBridge?.getWheelImageAsDataUrl?.(filename);
+              // A profile or widget can change while the asset is being read.
+              if (await dashboardUsesWheel(filename, profileId))
+                image = loaded ?? null;
+            }
+            ws.send(
+              JSON.stringify({
+                type: parsed.type,
+                requestId,
+                data: image,
+              })
+            );
             break;
           }
           case 'getCurrentProfile': {

@@ -29,6 +29,9 @@ import {
 } from './hooks';
 import { SessionBar } from './components/SessionBar/SessionBar';
 import { TitleBar } from './components/TitleBar/TitleBar';
+import { useReactiveColumns } from './reactiveColumns';
+import { fitContentTableClass } from './fitContent';
+import { rowSeparatorsClass } from './rowSeparators';
 import { useIsSingleMake } from './hooks/useIsSingleMake';
 import { useTrackLimitsMax } from './hooks/useTrackLimitsMax';
 import { calculateLapDeltas } from './hooks';
@@ -38,7 +41,7 @@ import { getFlagContourStyle } from '@irdashies/utils/getFlagContourStyle';
 
 /** The relative widget: the cars just ahead of and behind the focus car. */
 export const Relative = () => {
-  const settings = useRelativeSettings();
+  const savedSettings = useRelativeSettings();
   const generalSettings = useGeneralSettings();
   // Resolved here and passed down, so the rows stay driven by props rather
   // than reaching into context themselves.
@@ -56,11 +59,11 @@ export const Relative = () => {
       hiddenRatingColumns(simulator),
     [simulator]
   );
-  const buffer = settings?.buffer ?? 3;
+  const buffer = savedSettings?.buffer ?? 3;
   const { isDriving } = useDrivingState();
   const standings = useDriverRelatives({
     buffer,
-    hideDriversInPitStall: settings?.hideDriversInPitStall ?? false,
+    hideDriversInPitStall: savedSettings?.hideDriversInPitStall ?? false,
   });
   // LMU reports no iRacing flair id, so a grid of LMU drivers is all zeroes
   // here and the column would stay hidden however many flags are available.
@@ -75,14 +78,18 @@ export const Relative = () => {
     [standings]
   );
   const highlightColor = useHighlightColor();
-  const { tagMap, hasAnyTag } = useDriverTagMap(settings?.driverTag?.enabled);
+  const { tagMap, hasAnyTag } = useDriverTagMap(
+    savedSettings?.driverTag?.enabled
+  );
   const numCarClasses = useWeekendInfoNumCarClasses();
   const isMultiClass = (numCarClasses ?? 0) > 1;
-  const isSessionVisible = useSessionVisibility(settings?.sessionVisibility);
+  const isSessionVisible = useSessionVisibility(
+    savedSettings?.sessionVisibility
+  );
 
   const sessionFlags =
     useTrackStateSelector(trackStateSelectors.sessionFlags) ?? 0;
-  const flagContourSetting = settings?.stylingOptions?.flagContour;
+  const flagContourSetting = savedSettings?.stylingOptions?.flagContour;
   const flagContourStyle = flagContourSetting?.enabled
     ? getFlagContourStyle(getFlag(sessionFlags).label)
     : undefined;
@@ -90,15 +97,15 @@ export const Relative = () => {
 
   const p2pDisplayStates = useP2PDisplayStates();
 
-  const lapTimeDeltasEnabled = settings?.lapTimeDeltas?.enabled ?? false;
+  const lapTimeDeltasEnabled = savedSettings?.lapTimeDeltas?.enabled ?? false;
   useLapTimesStoreUpdater(
-    lapTimeDeltasEnabled || !!settings?.avgLapTime?.enabled
+    lapTimeDeltasEnabled || !!savedSettings?.avgLapTime?.enabled
   );
   const avgLapTimes = useCarIdxRollingAvgLapTime(
-    settings?.avgLapTime?.numLaps ?? 5,
-    settings?.avgLapTime?.excludePitLaps ?? false
+    savedSettings?.avgLapTime?.numLaps ?? 5,
+    savedSettings?.avgLapTime?.excludePitLaps ?? false
   );
-  const numLapDeltas = settings?.lapTimeDeltas?.numLaps ?? 3;
+  const numLapDeltas = savedSettings?.lapTimeDeltas?.numLaps ?? 3;
   const focusCarIdx = useFocusCarIdx();
   const lapTimeHistory = useLapTimeHistory();
   const lapDeltasByCarIdx = useMemo(
@@ -109,6 +116,19 @@ export const Relative = () => {
   const pitStopDurations = usePitStopDuration();
   const pitExitPct = usePitLaneStore((s) => s.pitExitPct);
   const pitExitAfterSF = pitExitPct !== null && pitExitPct > 0.85;
+  // Reactive columns: `settings` below is what to draw, with any reactive
+  // column that no driver has data for switched off.
+  const { settings, fitContent } = useReactiveColumns(
+    savedSettings,
+    () => standings,
+    {
+      pitExitAfterSF,
+      lapTimeDeltas: (row) =>
+        lapDeltasByCarIdx?.[row.carIdx]?.slice(-numLapDeltas),
+    }
+  );
+  const showLapDeltas = settings?.lapTimeDeltas?.enabled ?? false;
+  const shownLapDeltas = settings?.lapTimeDeltas?.numLaps ?? numLapDeltas;
 
   const isSingleMake = useIsSingleMake(
     !!settings?.carManufacturer?.hideIfSingleMake
@@ -171,7 +191,7 @@ export const Relative = () => {
           onTrack={true}
           radioActive={false}
           tireCompound={settings?.compound?.enabled ? 0 : undefined}
-          numLapDeltasToShow={lapTimeDeltasEnabled ? numLapDeltas : undefined}
+          numLapDeltasToShow={showLapDeltas ? shownLapDeltas : undefined}
           highlightColor={highlightColor}
           dnf={false}
           repair={false}
@@ -228,7 +248,7 @@ export const Relative = () => {
             radioActive={false}
             tireCompound={settings?.compound?.enabled ? 0 : undefined}
             lastLap={undefined}
-            numLapDeltasToShow={lapTimeDeltasEnabled ? numLapDeltas : undefined}
+            numLapDeltasToShow={showLapDeltas ? shownLapDeltas : undefined}
             highlightColor={highlightColor}
             dnf={false}
             repair={false}
@@ -310,11 +330,11 @@ export const Relative = () => {
           positionChange={result.positionChange}
           delta={(settings?.delta?.enabled ?? true) ? result.delta : undefined}
           lapTimeDeltas={
-            lapTimeDeltasEnabled
+            showLapDeltas
               ? (lapDeltasByCarIdx?.[result.carIdx]?.slice(-numLapDeltas) ?? [])
               : undefined
           }
-          numLapDeltasToShow={lapTimeDeltasEnabled ? numLapDeltas : undefined}
+          numLapDeltasToShow={showLapDeltas ? shownLapDeltas : undefined}
           displayOrder={settings?.displayOrder}
           avgLapTime={
             settings?.avgLapTime?.enabled
@@ -357,7 +377,8 @@ export const Relative = () => {
     hasAnyTag,
     hasAnyCountryFlag,
     generalSettings?.compactMode,
-    lapTimeDeltasEnabled,
+    showLapDeltas,
+    shownLapDeltas,
     numLapDeltas,
     lapDeltasByCarIdx,
     avgLapTimes,
@@ -378,6 +399,7 @@ export const Relative = () => {
         flags={{ enabled: flagContourStyle !== undefined }}
         {...flagContourStyle}
         backgroundOpacity={settings?.background?.opacity ?? 0}
+        fit={fitContent ? 'right' : undefined}
         borderWidth={borderWidth}
       >
         <TitleBar titleBarSettings={settings?.titleBar} />
@@ -389,7 +411,7 @@ export const Relative = () => {
           />
         )}
         <table
-          className={`w-full table-auto text-sm border-separate ${tableBorderSpacing}`}
+          className={`${fitContentTableClass('relative', fitContent, settings?.driverName?.reactiveStatusBadges ?? true)} table-auto text-sm border-separate ${tableBorderSpacing} ${rowSeparatorsClass(settings?.rowSeparators)}`}
         >
           <tbody>{rows}</tbody>
         </table>
@@ -410,6 +432,7 @@ export const Relative = () => {
       flags={{ enabled: flagContourStyle !== undefined }}
       {...flagContourStyle}
       backgroundOpacity={settings?.background?.opacity ?? 0}
+      fit={fitContent ? 'right' : undefined}
       borderWidth={borderWidth}
     >
       <TitleBar titleBarSettings={settings?.titleBar} />
@@ -421,7 +444,7 @@ export const Relative = () => {
         />
       )}
       <table
-        className={`w-full table-auto text-sm border-separate ${tableBorderSpacing}`}
+        className={`${fitContentTableClass('relative', fitContent, settings?.driverName?.reactiveStatusBadges ?? true)} table-auto text-sm border-separate ${tableBorderSpacing} ${rowSeparatorsClass(settings?.rowSeparators)}`}
       >
         <tbody>{rows}</tbody>
       </table>

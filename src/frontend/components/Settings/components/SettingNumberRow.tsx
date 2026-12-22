@@ -2,6 +2,7 @@ import { useId } from 'react';
 
 interface SettingNumberRowProps {
   title: string;
+  compact?: boolean;
   description?: string;
   details?: string;
   value: number;
@@ -15,6 +16,7 @@ interface SettingNumberRowProps {
 
 export function SettingNumberRow({
   title,
+  compact = false,
   description,
   details,
   value,
@@ -28,7 +30,15 @@ export function SettingNumberRow({
   return (
     <div className="flex min-h-9 flex-wrap items-center justify-between gap-4">
       <div className="min-w-0 flex-1 basis-40">
-        <h4 className="text-md font-medium text-slate-300">{title}</h4>
+        <h4
+          className={
+            compact
+              ? 'text-sm text-slate-300'
+              : 'text-md font-medium text-slate-300'
+          }
+        >
+          {title}
+        </h4>
         {description && (
           <p id={descriptionId} className="text-sm text-slate-400 mt-1">
             {description}

@@ -1,122 +1,127 @@
-/**
- * Main Rejoin Indicator Component
- * Displays a widget showing the gap to the car behind and if its safe to rejoin, need to exercise caution or you should not rejoin until the car has passed
- * Hidden until player is at a user defined speed (Default 30) and not in the pit lane. The gap thresholds are user configured as well
- */
-
 import {
-  useTrackStateSnapshot,
+  useTrackStateSelector,
   useFocusCarIdx,
   useDrivingState,
 } from '@irdashies/context';
 import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
-import { useRejoinSettings } from './hooks/useRejoinSettings';
-import { useCarBehindGap } from './hooks/useCarBehindGap';
+import {
+  getWidgetDefaultConfig,
+  type RejoinIndicatorConfig,
+} from '@irdashies/types';
 import { speedFromMs } from '@irdashies/utils/units';
+import { getClosingBarMarkers, getClosingBarWidth } from './closingBar';
+import { useRejoinSettings } from './hooks/useRejoinSettings';
+import { useRejoinGap } from './hooks/useRejoinGap';
+import type { RejoinGap } from './rejoinGap';
 
 export const RejoinIndicator = () => {
-  const settings = useRejoinSettings();
-
-  // Must call all hooks in same order every render
+  const { enabled, config } = useRejoinSettings();
   const playerIndex = useFocusCarIdx();
-  const trackState = useTrackStateSnapshot();
-  const playerInPitStall = trackState?.playerCarInPitStall ?? false;
-  const carIdxOnPitRoad = trackState?.carIdxOnPitRoad ?? [];
-  const carSpeedForPlayer = trackState?.speed;
-  const sessionTime = trackState?.sessionTime ?? 0;
-  const sessionState = trackState?.sessionState ?? 0;
   const { isDriving } = useDrivingState();
-  const gap = useCarBehindGap(playerIndex);
-
-  // Read telemetry and computed car speed for the focused car index
-  const speedKmH = speedFromMs(carSpeedForPlayer ?? 0, 'km/h');
-
-  // Player on pit road uses previously read telemetry
-  const playerOnPitRoad =
-    playerIndex !== undefined ? !!carIdxOnPitRoad?.[playerIndex] : false;
-
-  // Decide visibility based on configured speed (km/h)
-  const isHiddenBySpeed = speedKmH > (settings?.config.showAtSpeed ?? 0);
-
-  // Decide visibility based on player location (garage / pit stall / on pit road)
-  const isHiddenByLocation = playerInPitStall || playerOnPitRoad;
-
-  // Hide during standing start: pre-race session states (< 4) or session time < 3 seconds during racing
-  // SessionState 2 = WarmUp/ParadeLaps (pre-race), 3 = GetInCar (unlikely), 4 = Racing
-  const isHiddenBySessionStart =
-    sessionState < 4 || (sessionState === 4 && sessionTime < 3);
-
-  const visible = useWidgetVisibility(
-    settings?.config?.sessionVisibility,
-    settings?.enabled ?? false,
-    isDriving,
-    !isHiddenBySpeed,
-    !isHiddenByLocation,
-    !isHiddenBySessionStart
+  const showAtCurrentSpeedAndLocation = useTrackStateSelector(
+    (state) =>
+      playerIndex !== undefined &&
+      !state.playerCarInPitStall &&
+      !state.carIdxOnPitRoad[playerIndex] &&
+      speedFromMs(state.speed, 'km/h') <= config.showAtSpeed &&
+      // Suppress standing starts.
+      (state.sessionState > 4 ||
+        (state.sessionState === 4 && state.sessionTime >= 3))
   );
-
-  // If we don't have dashboard settings or no focused player, hide
-  if (!settings) return null;
-  if (playerIndex === undefined) return null;
-  if (!visible) return null;
-
-  const gapLabel = Number.isFinite(gap) ? gap.toFixed(1) : '--';
-
-  const cfg = settings
-    ? settings.config
-    : { careGap: Number.POSITIVE_INFINITY, stopGap: Number.POSITIVE_INFINITY };
-  const status = !Number.isFinite(gap)
-    ? { label: 'Clear', color: 'green' }
-    : gap >= cfg.careGap
-      ? { label: 'Clear', color: 'green' }
-      : gap >= cfg.stopGap
-        ? { label: 'Caution', color: 'amber' }
-        : { label: 'Do Not Rejoin', color: 'red' };
-
-  // Decide visibility when there is no valid on-track car behind
-  const isHiddenByNoCarBehind = !Number.isFinite(gap);
-
-  if (isHiddenByNoCarBehind) return null;
-
-  const statusBg =
-    status.color === 'green'
-      ? 'bg-green-700'
-      : status.color === 'amber'
-        ? 'bg-amber-600'
-        : 'bg-red-700';
+  const visible = useWidgetVisibility(
+    config.sessionVisibility,
+    enabled,
+    isDriving,
+    showAtCurrentSpeedAndLocation ?? false
+  );
+  const gap = useRejoinGap(visible ? playerIndex : undefined, config);
+  if (!visible || !gap) return null;
 
   return (
-    <div
-      className={`w-full flex justify-between rounded-sm p-2 font-bold text-white ${statusBg}`}
-    >
-      <div className="text-lg">{gapLabel}s</div>
-      <div className="text-lg">{status.label}</div>
-    </div>
+    <RejoinIndicatorDisplay
+      gap={gap}
+      displayMode={config.displayMode}
+      careGap={config.careGap}
+    />
   );
 };
 
 export const RejoinIndicatorDisplay = ({
   gap,
-  status,
+  displayMode,
+  careGap = getWidgetDefaultConfig('rejoin').careGap,
 }: {
-  gap?: number | string;
-  status?: 'Clear' | 'Caution' | 'Do Not Rejoin';
+  gap: RejoinGap;
+  displayMode?: RejoinIndicatorConfig['displayMode'];
+  careGap?: number;
 }) => {
-  const statusBg =
-    status === 'Clear'
+  const background =
+    gap.status === 'clear'
       ? 'bg-green-700'
-      : status === 'Caution'
+      : gap.status === 'caution'
         ? 'bg-amber-600'
         : 'bg-red-700';
 
-  const gapLabel = gap ?? '--s';
+  let label = 'Hold';
+  let detail = '';
+  if (gap.status === 'clear') {
+    label = 'Clear';
+    if (gap.seconds !== null) detail = `${gap.seconds.toFixed(1)}s gap`;
+  } else if ('cars' in gap) {
+    const action = gap.status === 'caution' ? 'Caution' : 'Hold';
+    label = `${action} · ${gap.cars} ${gap.cars === 1 ? 'car' : 'cars'}`;
+    if (gap.seconds >= 0.05) detail = `${gap.seconds.toFixed(1)}s`;
+  }
+
+  if (displayMode === 'closing-bar') {
+    const width = `${getClosingBarWidth(gap, careGap)}%`;
+    const markers = getClosingBarMarkers(gap, careGap);
+    const clear = gap.status === 'clear';
+    const lineColor = clear
+      ? 'bg-green-500'
+      : gap.status === 'caution'
+        ? 'bg-amber-500'
+        : 'bg-red-600';
+    const readout = clear ? 'Clear' : detail || 'Hold';
+    // Mirror the whole right rail so each tick stays aligned with its partner.
+    const rail = (
+      <div
+        aria-hidden="true"
+        className="relative h-2.5 flex-1 rounded-full bg-black/20 last:-scale-x-100"
+      >
+        <div className={`h-full rounded-full ${lineColor}`} style={{ width }} />
+        {markers.map((position) => (
+          <span
+            className="absolute inset-y-0.5 w-0.5 rounded-full bg-white/80 shadow-[0_0_0_1px_rgb(0_0_0/0.45)]"
+            key={position}
+            style={{
+              left: `clamp(2px, calc(${position}% - 1px), calc(100% - 4px))`,
+            }}
+          />
+        ))}
+      </div>
+    );
+    return (
+      <div
+        className="flex w-full items-center gap-1"
+        role="img"
+        aria-label={detail ? `${label}, ${detail}` : label}
+      >
+        {rail}
+        <div className="w-14 shrink-0 rounded-full bg-black text-center text-sm leading-5 font-semibold text-white tabular-nums">
+          {readout}
+        </div>
+        {rail}
+      </div>
+    );
+  }
 
   return (
     <div
-      className={`w-full flex justify-between rounded-sm p-2 font-bold text-white ${statusBg}`}
+      className={`flex w-full flex-wrap justify-between gap-x-2 rounded-sm p-2 text-lg font-bold text-white tabular-nums ${background}`}
     >
-      <div className="text-lg">{gapLabel}</div>
-      <div className="text-lg">{status}</div>
+      <span>{detail}</span>
+      <span>{label}</span>
     </div>
   );
 };

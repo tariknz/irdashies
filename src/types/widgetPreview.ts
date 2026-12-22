@@ -82,11 +82,14 @@ export interface WidgetPreviewConfig {
   simulator?: ActiveSimulator | null;
 }
 
+export type WidgetPreviewAssetKind =
+  'garageCover' | 'playerIcon' | 'steeringWheel';
+
 export type WidgetPreviewRequest =
   | { type: 'preview:ready' }
   | {
       type: 'preview:asset';
-      kind: 'garageCover' | 'playerIcon';
+      kind: WidgetPreviewAssetKind;
       filename: string;
       requestId: number;
     }

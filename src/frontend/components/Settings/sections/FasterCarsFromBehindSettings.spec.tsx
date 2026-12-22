@@ -116,9 +116,9 @@ describe('FasterCarsFromBehindSettings display order', () => {
   it('offers the class position only while Class is on', () => {
     render(<FasterCarsFromBehindSettings />);
     const classPosition = () =>
-      screen.queryByRole('switch', { name: 'Show Position' });
+      screen.queryByRole('checkbox', { name: 'Show Position' });
 
-    expect(classPosition()).toHaveAttribute('aria-checked', 'true');
+    expect(classPosition()).toBeChecked();
     fireEvent.click(classPosition() as HTMLElement);
     expect(savedConfig()?.showClassPosition).toBe(false);
     expect(savedConfig()?.showPosition).toBe(false);
@@ -130,7 +130,7 @@ describe('FasterCarsFromBehindSettings display order', () => {
   it('offers Remove Numbers From Names only while Driver Name is on', () => {
     render(<FasterCarsFromBehindSettings />);
     const removeNumbers = () =>
-      screen.queryByRole('switch', { name: 'Remove Numbers From Names' });
+      screen.queryByRole('checkbox', { name: 'Remove Numbers From Names' });
 
     expect(removeNumbers()).not.toBeNull();
     fireEvent.click(removeNumbers() as HTMLElement);
@@ -145,7 +145,7 @@ describe('FasterCarsFromBehindSettings display order', () => {
     render(<FasterCarsFromBehindSettings />);
 
     expect(
-      screen.queryByRole('switch', { name: 'Remove Numbers From Names' })
+      screen.queryByRole('checkbox', { name: 'Remove Numbers From Names' })
     ).toBeNull();
   });
 

@@ -43,6 +43,14 @@ describe('preview protocol', () => {
     expect(
       parsePreviewRequest({
         type: 'preview:asset',
+        kind: 'steeringWheel',
+        filename: 'wheel.png',
+        requestId: 2,
+      })
+    ).toMatchObject({ kind: 'steeringWheel', filename: 'wheel.png' });
+    expect(
+      parsePreviewRequest({
+        type: 'preview:asset',
         kind: 'arbitraryFile',
         filename: 'config.json',
         requestId: 1,

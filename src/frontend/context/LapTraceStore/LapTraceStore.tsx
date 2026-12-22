@@ -532,6 +532,109 @@ const takeQueuedSessionBest = () => {
   return queued;
 };
 
+/**
+ * Lap-line work that can wait for the frames after the line: building the
+ * optimal lap and showing a new reference. One task runs per idle period,
+ * so each lands in a frame of its own instead of all in the one where the
+ * lap ends. Tasks run in the order queued. A new best is saved at the line
+ * itself, so a quit or a clear right after it cannot lose or revive it.
+ */
+const IDLE_TIMEOUT_MS = 500;
+const idleTasks: (() => void)[] = [];
+let idleScheduled = false;
+
+const runIdleTask = () => {
+  idleScheduled = false;
+  const task = idleTasks.shift();
+  try {
+    task?.();
+  } finally {
+    if (idleTasks.length > 0) scheduleIdleTask();
+  }
+};
+
+function scheduleIdleTask() {
+  if (idleScheduled) return;
+  idleScheduled = true;
+  if (typeof requestIdleCallback === 'function') {
+    requestIdleCallback(runIdleTask, { timeout: IDLE_TIMEOUT_MS });
+  } else {
+    setTimeout(runIdleTask, 0);
+  }
+}
+
+const later = (task: () => void) => {
+  idleTasks.push(task);
+  scheduleIdleTask();
+};
+
+/**
+ * Runs every queued lap-line task now: before a session change, a reset, or
+ * the page going away (a refresh or the window closing), so an optimal lap
+ * built from this session is saved against it.
+ */
+export const runPendingLapTraceWork = () => {
+  while (idleTasks.length > 0) idleTasks.shift()?.();
+};
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', runPendingLapTraceWork);
+}
+
+/** Newest optimal lap queued for building; older queued builds give way. */
+let optimalTaskToken = 0;
+/**
+ * Moves when this window stops saving laps (another Lap Trace took over), so
+ * a build queued while it still did does not overwrite the new owner's lap.
+ */
+let optimalWriteGeneration = 0;
+
+function saveBestRecord(
+  bridge: LapTraceBridge | undefined,
+  record: LapTraceRecord
+) {
+  if (!bridge) return;
+  bridge
+    .saveLapTrace(record.trackId, record.carPath, 'best', record)
+    .catch((e: Error) => logger.error('[LapTrace] Failed to save best lap', e));
+}
+
+/**
+ * A new best at the line. Its time counts at once, so the next lap is
+ * measured against it, and it is sent to be saved at once (about 1 ms);
+ * showing it follows in an idle frame.
+ */
+function promoteBestAtLine(
+  set: StoreApi<LapTraceState>['setState'],
+  get: StoreApi<LapTraceState>['getState'],
+  bridge: LapTraceBridge | undefined,
+  record: LapTraceRecord,
+  extra: Partial<LapTraceState>
+) {
+  const isShowingBest = get().referenceSource === 'best';
+  if (isShowingBest) invalidateBestRead();
+  promotedBest = record;
+  set({ ...extra, bestLapTimeSec: record.lapTimeSec });
+  if (isShowingBest) {
+    const generation = sessionGeneration;
+    const shownAt = referenceGeneration;
+    later(() => {
+      if (
+        generation !== sessionGeneration ||
+        shownAt !== referenceGeneration ||
+        promotedBest !== record ||
+        // A reload may have found a faster lap stored meanwhile.
+        get().bestLapTimeSec !== record.lapTimeSec ||
+        get().referenceSource !== 'best'
+      ) {
+        return;
+      }
+      set({ referenceLap: hydrateLapTrace(record), referenceError: null });
+    });
+  }
+  saveBestRecord(bridge, record);
+}
+
 function promoteBest(
   set: StoreApi<LapTraceState>['setState'],
   get: StoreApi<LapTraceState>['getState'],
@@ -549,9 +652,7 @@ function promoteBest(
       ? { referenceLap: hydrateLapTrace(record), referenceError: null }
       : {}),
   });
-  bridge
-    ?.saveLapTrace(record.trackId, record.carPath, 'best', record)
-    .catch((e: Error) => logger.error('[LapTrace] Failed to save best lap', e));
+  saveBestRecord(bridge, record);
 }
 
 function createLapImportActions(
@@ -670,6 +771,9 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     trackLengthM
   ) => {
     if (!(trackLengthM > 0) || !carPath || trackId <= 0) return;
+
+    // Finish the last session's lap-line work against that session first.
+    runPendingLapTraceWork();
 
     // This call now owns the session; anything still in flight is stale. The
     // reference generation moves too — the cleared referenceLap below belongs
@@ -796,7 +900,9 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       // when the driver is comparing against their best — swapping it in
       // under an imported Garage 61 lap would replace their chosen target
       // silently.
-      promoteBest(set, get, bridge, record, { pendingBest: step.pending });
+      promoteBestAtLine(set, get, bridge, record, {
+        pendingBest: step.pending,
+      });
       logger.info(
         `[LapTrace] New best lap recorded (${lastLapTime.toFixed(3)}s, lap ${sample.lapCompleted})`
       );
@@ -817,17 +923,43 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     if (step.notify) set({ activeLap: lap });
 
     if (sample.sessionTime >= 0 && optimal.observe(lap, sample.sessionTime)) {
-      const record = optimalRecord(get());
-      if (record) {
+      // Stitching the optimal lap together takes several milliseconds, and
+      // the tracker keeps what it stitches from, so it waits for an idle
+      // frame and is saved there; showing it takes another. A clear or a new
+      // session before then drops or runs the queued build.
+      const generation = sessionGeneration;
+      const token = ++optimalTaskToken;
+      const writeAt = optimalWriteGeneration;
+      const current = () =>
+        generation === sessionGeneration && token === optimalTaskToken;
+      later(() => {
+        if (!current()) return;
+        const record = optimalRecord(get());
+        if (!record) return;
         optimalReferenceGeneration++;
-        if (get().referenceSource === 'optimal') {
-          set({ referenceLap: hydrateLapTrace(record), referenceError: null });
-        }
-        saveOptimalRecord(bridge, record);
+        const shownAt = optimalReferenceGeneration;
         logger.info(
           `[LapTrace] Optimal lap improved (${record.lapTimeSec.toFixed(3)}s)`
         );
-      }
+        if (get().referenceSource === 'optimal') {
+          later(() => {
+            if (
+              !current() ||
+              shownAt !== optimalReferenceGeneration ||
+              get().referenceSource !== 'optimal'
+            ) {
+              return;
+            }
+            set({
+              referenceLap: hydrateLapTrace(record),
+              referenceError: null,
+            });
+          });
+        }
+        if (writeAt === optimalWriteGeneration) {
+          saveOptimalRecord(bridge, record);
+        }
+      });
     }
 
     const pendingReference = state.pendingReference;
@@ -1093,6 +1225,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
 
   cancelOptimalReload: () => {
     optimalReloadGeneration++;
+    optimalWriteGeneration++;
     optimal.seed(null);
   },
 
@@ -1241,6 +1374,8 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     const { trackId, carPath, referenceSource } = get();
     optimalGeneration++;
     optimalReferenceGeneration++;
+    // A build queued at the last line must not save what was just cleared.
+    optimalTaskToken++;
     optimal.restart();
     if (referenceSource === 'optimal') {
       set({ referenceLap: null, referenceError: null });
@@ -1255,6 +1390,9 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
   },
 
   reset: () => {
+    // An optimal lap still queued at the last line is built and saved now,
+    // against the session it belongs to, before that is cleared.
+    runPendingLapTraceWork();
     optimal.setSegments([], 0);
     optimal.clear();
     promotedBest = null;

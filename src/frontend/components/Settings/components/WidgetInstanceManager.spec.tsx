@@ -71,12 +71,12 @@ describe('WidgetInstanceManager', () => {
   it('lists every instance of the widget type', () => {
     renderManager('input');
 
-    fireEvent.click(screen.getByRole('button', { name: /^Instance\b/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Instance Default' }));
 
     const options = screen
       .getAllByRole('option')
       .map((option) => option.textContent);
-    expect(options).toEqual(['input', 'input-a']);
+    expect(options).toEqual(['Default', 'input-a']);
   });
 
   it('names the edited instance on the picker', () => {
@@ -191,12 +191,14 @@ describe('WidgetInstanceManager', () => {
   });
 
   it('duplicates the instance being edited, settings included', () => {
+    const corners = { tl: 0, tr: 8, br: 16, bl: 24 };
     mocks.dashboard?.widgets.push({
       id: 'input-b',
       type: 'input',
       enabled: false,
       layout: { x: 10, y: 30, width: 400, height: 120 },
       scale: 150,
+      corners,
       placement: 'gantry',
       config: { trace: { enabled: false, includeAbs: true } },
     });
@@ -212,10 +214,12 @@ describe('WidgetInstanceManager', () => {
       enabled: true,
       layout: { x: 30, y: 50, width: 400, height: 120 },
       scale: 150,
+      corners,
       config: { trace: { enabled: false, includeAbs: true } },
     });
     expect(copy.id).toMatch(/^input-/);
     expect(copy.id).not.toBe('input-b');
+    expect(copy.corners).not.toBe(corners);
     expect(copy.config).not.toBe(mocks.dashboard?.widgets[3].config);
     expect(mocks.navigate).toHaveBeenCalledWith(`/settings/${copy.id}`);
   });
@@ -244,6 +248,7 @@ describe('WidgetInstanceManager', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Duplicate instance' }));
 
+    expect(saved().widgets[4]).not.toHaveProperty('corners');
     expect(saved().widgets[4].config?.browserPosition).toEqual({
       x: 120,
       y: 220,

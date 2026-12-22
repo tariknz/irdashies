@@ -95,6 +95,61 @@ describe('dashboards', () => {
     });
   });
 
+  it('repairs malformed Hide when empty preferences while filling dashboard defaults', () => {
+    const layout = { x: 0, y: 0, width: 400, height: 200 };
+    const dashboard = withDashboardDefaults({
+      widgets: [
+        {
+          id: 'standings',
+          enabled: true,
+          layout,
+          config: { reactiveColumns: 'pitStatus' },
+        },
+        {
+          id: 'relative-2',
+          type: 'relative',
+          enabled: true,
+          layout,
+          config: { reactiveColumns: ['delta', 42] },
+        },
+      ],
+    });
+    expect(dashboard.widgets[0].config?.reactiveColumns).toEqual([]);
+    expect(dashboard.widgets[1].config?.reactiveColumns).toEqual(['delta']);
+  });
+
+  it('keeps only managed steering wheel filenames when loading dashboards', () => {
+    const filename = `steering-wheel-${'a'.repeat(64)}.png`;
+    const layout = { x: 0, y: 0, width: 396, height: 92 };
+    const dashboard = withDashboardDefaults({
+      widgets: [filename, 'external.png'].map((customImageFilename, index) => ({
+        id: `input-${index}`,
+        type: 'input',
+        enabled: true,
+        layout,
+        config: {
+          steer: {
+            config: {
+              style: 'custom',
+              color: 'dark',
+              customImageFilename,
+              customImage: 'old inline image',
+            },
+          },
+        },
+      })),
+    });
+    expect(dashboard.widgets[0].config?.steer).toMatchObject({
+      config: { style: 'custom', color: 'dark', customImageFilename: filename },
+    });
+    expect(dashboard.widgets[0].config).not.toHaveProperty(
+      'steer.config.customImage'
+    );
+    expect(dashboard.widgets[1].config).not.toHaveProperty(
+      'steer.config.customImageFilename'
+    );
+  });
+
   describe('Twitch Chat to Stream Chat migration', () => {
     it('migrates twitchchat next to a null entry instead of throwing', () => {
       const result = withDashboardDefaults({

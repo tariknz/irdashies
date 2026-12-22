@@ -88,19 +88,15 @@ const DisplaySettingsList = ({
               <SettingProp path="removeNumbersFromName" variant="compact" />
             )}
             {setting.id === 'badge' && isEnabled && (
-              <div className="mt-2 flex flex-wrap items-center gap-4 pl-8">
-                <FormatSelect
-                  label="iRacing"
-                  value={config.badgeFormat as IRacingBadgeFormat}
-                  options={IRACING_BADGE_FORMATS}
-                  renderOption={(format) => (
-                    <BadgeFormatPreview format={format} />
-                  )}
-                  onChange={(badgeFormat) =>
-                    handleConfigChange({ badgeFormat })
-                  }
-                />
-              </div>
+              <FormatSelect
+                label="iRacing"
+                value={config.badgeFormat as IRacingBadgeFormat}
+                options={IRACING_BADGE_FORMATS}
+                renderOption={(format) => (
+                  <BadgeFormatPreview format={format} />
+                )}
+                onChange={(badgeFormat) => handleConfigChange({ badgeFormat })}
+              />
             )}
           </DraggableSettingItem>
         );

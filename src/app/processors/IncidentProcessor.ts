@@ -5,7 +5,9 @@ import type {
 } from '@irdashies/types';
 import type { Incident, IncidentThresholds } from '../../types/raceControl';
 import { IncidentDetector } from '../services/incidentDetector';
+import { SessionState } from '../../types/irSdk/enums';
 import { simSessionOf } from '../league/simSession';
+import { RaceFinishTracker } from './RaceFinishTracker';
 import type { TelemetryProcessor } from './TelemetryProcessor';
 import logger from '../logger';
 
@@ -38,6 +40,7 @@ export class IncidentProcessor implements TelemetryProcessor<Incident[]> {
   readonly tickRateHz = 'event' as const;
 
   private readonly detector: IncidentDetector;
+  private readonly raceFinish = new RaceFinishTracker();
   private trackLengthM = 0;
   private currentSessionNum: number | null = null;
   private lastSession: Session | null = null;
@@ -90,6 +93,7 @@ export class IncidentProcessor implements TelemetryProcessor<Incident[]> {
     if ((frame.SessionNum?.value?.[0] ?? 0) !== this.currentSessionNum) {
       this.maxSessionTimeSeen = null;
       this.rewound = false;
+      this.raceFinish.reset();
     }
     if (
       this.maxSessionTimeSeen !== null &&
@@ -108,9 +112,14 @@ export class IncidentProcessor implements TelemetryProcessor<Incident[]> {
       carIdxLapDistPct: frame.CarIdxLapDistPct?.value ?? [],
       carIdxLap: frame.CarIdxLap?.value ?? [],
       carIdxTrackSurface: frame.CarIdxTrackSurface?.value ?? [],
+      carIdxPosition:
+        frame.LeagueSimCarIdxPosition?.value ??
+        frame.CarIdxPosition?.value ??
+        [],
       carIdxSessionFlags: frame.CarIdxSessionFlags?.value ?? [],
       carIdxOnPitRoad: frame.CarIdxOnPitRoad?.value ?? [],
       carIdxSpeedMs: frame.LmuCarIdxSpeed?.value,
+      raceFinishTimings: this.raceFinish.timings,
     };
 
     // Detect session-phase change (e.g. Practice -> Qualify -> Race within the
@@ -132,7 +141,19 @@ export class IncidentProcessor implements TelemetryProcessor<Incident[]> {
       // Only the first new frame can confirm whether a stop we were
       // checking before the rewind is still at the same location.
       this.detector.reseedCarStates(snap);
+      this.raceFinish.breakContinuity();
     }
+    if (
+      snap.sessionState < SessionState.Checkered &&
+      this.raceFinish.timings.length > 0
+    ) {
+      this.raceFinish.reset();
+    }
+    this.raceFinish.update(
+      snap,
+      frame.CarIdxLapCompleted?.value,
+      this.lastSession ?? undefined
+    );
     this.detector.processTelemetry(snap, this.trackLengthM);
   }
 
@@ -141,23 +162,24 @@ export class IncidentProcessor implements TelemetryProcessor<Incident[]> {
     this.rewound = true;
   }
 
+  /** Rebuild speed history after a pause while retaining confirmed finishes. */
+  resetDetectionHistory(): void {
+    this.maxSessionTimeSeen = null;
+    this.rewound = false;
+    this.detector.resetCarStates();
+    this.raceFinish.breakContinuity();
+  }
+
   onLifecycle(event: SessionLifecycleEvent): void {
+    // onFrame owns phase transitions.
+    if (event.type === 'sessionNumChange') return;
+
+    this.resetDetectionHistory();
+    this.raceFinish.reset();
     if (event.type === 'disconnect') {
       this.lastSession = null;
       this.trackLengthM = 0;
       this.currentSessionNum = null;
-      this.maxSessionTimeSeen = null;
-      this.rewound = false;
-      this.detector.resetCarStates();
-      return;
-    }
-    // Entering a session must not inherit the previous one's speed history or
-    // debounce counters. sessionNumChange is deliberately not handled here —
-    // onFrame already owns that transition.
-    if (event.type === 'enter') {
-      this.maxSessionTimeSeen = null;
-      this.rewound = false;
-      this.detector.resetCarStates();
     }
   }
 

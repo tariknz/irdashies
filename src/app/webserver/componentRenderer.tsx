@@ -85,10 +85,11 @@ export class WebSocketBridge
     (widgetId: string, hide: boolean) => void
   >();
   private racePlanCallbacks = new Set<(state: RacePlanState) => void>();
+  private connectionOpenedCallbacks = new Set<() => void>();
   /** Counts pushes so a reconnect seed older than a push is dropped. */
   private racePlanPushCount = 0;
 
-  constructor() {
+  constructor(private readonly profileId?: string) {
     this.telemetryCallbacks = new Set();
     this.sessionCallbacks = new Set();
     this.runningCallbacks = new Set();
@@ -435,6 +436,13 @@ export class WebSocketBridge
               );
           }
           resolve();
+          this.connectionOpenedCallbacks.forEach((callback) => {
+            try {
+              callback();
+            } catch (error) {
+              logger.error('Error in connection opened callback:', error);
+            }
+          });
         };
 
         ws.onmessage = (event) => {
@@ -598,6 +606,7 @@ export class WebSocketBridge
     this.demoModeCallbacks.clear();
     this.simulatorCallbacks.clear();
     this.racePlanCallbacks.clear();
+    this.connectionOpenedCallbacks.clear();
   }
 
   private publishSimulator(simulator: ActiveSimulator | null): void {
@@ -620,7 +629,8 @@ export class WebSocketBridge
    */
   private request<T>(type: string, fallback: T, data?: unknown): Promise<T> {
     return new Promise<T>((resolve) => {
-      if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
+      const socket = this.socket;
+      if (!socket || socket.readyState !== WebSocket.OPEN) {
         resolve(fallback);
         return;
       }
@@ -629,7 +639,7 @@ export class WebSocketBridge
         try {
           const message = JSON.parse(event.data);
           if (message.type === type && message.requestId === requestId) {
-            this.socket?.removeEventListener('message', handler);
+            socket.removeEventListener('message', handler);
             clearTimeout(timeout);
             resolve((message.data ?? fallback) as T);
           }
@@ -638,11 +648,11 @@ export class WebSocketBridge
         }
       };
       const timeout = setTimeout(() => {
-        this.socket?.removeEventListener('message', handler);
+        socket.removeEventListener('message', handler);
         resolve(fallback);
       }, 5000);
-      this.socket.addEventListener('message', handler);
-      this.socket.send(JSON.stringify({ type, requestId, data }));
+      socket.addEventListener('message', handler);
+      socket.send(JSON.stringify({ type, requestId, data }));
     });
   }
 
@@ -1242,6 +1252,19 @@ export class WebSocketBridge
       }
     });
   }
+
+  getWheelImageAsDataUrl = (filename: string): Promise<string | null> =>
+    this.request<string | null>('getWheelImageAsDataUrl', null, {
+      filename,
+      profileId: this.profileId,
+    });
+
+  onConnectionOpened = (callback: () => void): (() => void) => {
+    this.connectionOpenedCallbacks.add(callback);
+    return () => {
+      this.connectionOpenedCallbacks.delete(callback);
+    };
+  };
 
   async getPlayerIconImageAsDataUrl(imagePath: string): Promise<string | null> {
     return new Promise((resolve) => {

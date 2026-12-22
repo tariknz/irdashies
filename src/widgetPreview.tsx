@@ -97,7 +97,10 @@ let dashboard: ReturnType<typeof createPreviewDashboardBridge> | undefined;
 let currentType: string | undefined;
 let assetId = 0;
 const assets = new Map<number, (dataUrl: string | null) => void>();
-const readAsset = (kind: 'garageCover' | 'playerIcon', filename: string) =>
+const readAsset = (
+  kind: Extract<WidgetPreviewRequest, { type: 'preview:asset' }>['kind'],
+  filename: string
+) =>
   new Promise<string | null>((resolve) => {
     const requestId = ++assetId;
     const timer = setTimeout(() => {
@@ -139,9 +142,12 @@ function renderPreview(config: WidgetPreviewConfig, session?: Session) {
   currentType = type;
   const value = previewDashboard(config.dashboard, widget);
   if (!dashboard) {
-    dashboard = createPreviewDashboardBridge(value, { readAsset });
+    dashboard = createPreviewDashboardBridge(value, {
+      readAsset,
+      simulator: config.simulator,
+    });
     window.dashboardBridge = dashboard.bridge;
-  } else dashboard.update(value);
+  } else dashboard.update(value, config.simulator ?? null);
   if (session) {
     useSessionStore.getState().setSession(session);
     storage.updateSession(session);
@@ -159,7 +165,7 @@ function renderPreview(config: WidgetPreviewConfig, session?: Session) {
                 simulator={config.simulator ?? null}
               />
             )}
-            <WidgetScale scale={widget.scale}>
+            <WidgetScale scale={widget.scale} corners={widget.corners}>
               <ErrorBoundary
                 label={`preview:${type}`}
                 fallback={

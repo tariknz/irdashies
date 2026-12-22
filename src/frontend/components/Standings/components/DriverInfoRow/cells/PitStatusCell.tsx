@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { DriverStatusBadges } from './DriverStatusBadges';
+import { pitStatusBadges } from './pitStatus';
 
 interface PitStatusCellProps {
   onPitRoad?: boolean;
@@ -44,26 +45,15 @@ export const PitStatusCell = memo(
   }: PitStatusCellProps) => {
     const widthClass = showPitTime ? 'w-[7rem]' : 'w-[4.5rem]';
     const pxClass = compactMode === 'ultra' ? '' : 'px-1';
-    const tow =
-      carTrackSurface == 1 &&
-      prevCarTrackSurface != undefined &&
-      prevCarTrackSurface !== 2 &&
-      currentSessionType == 'Race' &&
-      !!lastLap;
-    const pit =
-      onPitRoad &&
-      (carTrackSurface == 2 ||
-        (carTrackSurface === 1 && prevCarTrackSurface == 2) ||
-        prevCarTrackSurface == undefined ||
-        currentSessionType != 'Race');
-    const lastPit =
-      !onPitRoad && !!lastPitLap && lastPitLap > 1 && carTrackSurface != -1;
-    const out =
-      !onPitRoad &&
-      !!lastPitLap &&
-      (lastPitLap == lastLap ||
-        (!!pitExitAfterSF && lastPitLap + 1 == lastLap)) &&
-      carTrackSurface != -1;
+    const { tow, pit, lastPit, out } = pitStatusBadges({
+      onPitRoad,
+      carTrackSurface,
+      prevCarTrackSurface,
+      lastPitLap,
+      lastLap,
+      currentSessionType,
+      pitExitAfterSF,
+    });
 
     return (
       <td

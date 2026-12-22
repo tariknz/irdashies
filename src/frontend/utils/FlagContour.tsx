@@ -24,6 +24,11 @@ export interface FlagContourProps {
   accentColor?: string;
   backgroundOpacity?: number;
   borderWidth?: number;
+  /**
+   * Shrink the box to its content and anchor it to one side, so new
+   * columns widen it away from that side ('right' grows to the left).
+   */
+  fit?: 'left' | 'right';
 }
 
 export const FlagContour = ({
@@ -35,6 +40,7 @@ export const FlagContour = ({
   accentColor = '#ffffff',
   backgroundOpacity = 0,
   borderWidth = 5,
+  fit,
 }: FlagContourProps) => {
   const isCheckered = flags.enabled && pattern === 'checkered';
   const isOutlined = flags.enabled && pattern === 'outlined';
@@ -47,7 +53,7 @@ export const FlagContour = ({
   // Two squares across the border width, and a tile is two squares.
   const tileSize = width;
 
-  const containerClassName = `w-full bg-slate-800/(--bg-opacity) rounded-sm ${
+  const containerClassName = `${fit ? 'w-fit' : 'w-full'} bg-slate-800/(--bg-opacity) rounded-sm ${
     !compactMode ? 'p-2' : ''
   } overflow-hidden ${flags.enabled ? 'border-solid' : ''}`;
 
@@ -58,7 +64,13 @@ export const FlagContour = ({
   };
 
   return (
-    <div className="relative w-full">
+    <div
+      className={
+        fit
+          ? `relative w-fit ${fit === 'right' ? 'ml-auto' : 'mr-auto'}`
+          : 'relative w-full'
+      }
+    >
       <div className={containerClassName} style={containerStyle}>
         {children}
       </div>

@@ -22,6 +22,7 @@ import {
   listDashboards,
   setCurrentProfile,
 } from './app/storage/dashboards';
+import { migrateLegacyWheelImages } from './app/storage/wheelImages';
 import { getSessionProfileMap } from './app/storage/appSettings';
 import { createSessionProfileSwitcher } from './app/services/sessionProfileSwitcher';
 import type { SessionProfileSwitcher } from './app/services/sessionProfileSwitcher';
@@ -499,6 +500,9 @@ void app.whenReady().then(async () => {
     initializeSettingsWindowBounds(),
     initializeDriverTagSettings(),
     initializeLeagueSettings(),
+    migrateLegacyWheelImages().catch((error) =>
+      log.warn('Could not migrate steering wheel images:', error)
+    ),
   ]);
 
   if (perfRun.enabled) {

@@ -1,5 +1,6 @@
-import { Meta, StoryObj } from '@storybook/react-vite';
+import { Decorator, Meta, StoryObj } from '@storybook/react-vite';
 import { Standings } from './Standings';
+import { REACTIVE_COLUMNS } from './reactiveColumns';
 import {
   CaptureChannelDecorator,
   TelemetryDecorator,
@@ -28,11 +29,16 @@ import {
   type P2PDisplayState,
 } from '@irdashies/context';
 import type {
+  ChannelPayloads,
   SessionTimingSnapshot,
   StandingsConfig,
   StandingsWidgetSettings,
 } from '@irdashies/types';
-import { defaultDashboard, getWidgetDefaultConfig } from '@irdashies/types';
+import {
+  defaultDashboard,
+  getWidgetDefaultConfig,
+  type WidgetCorners,
+} from '@irdashies/types';
 import {
   calculateIRatingGain,
   type CalculationResult,
@@ -45,6 +51,8 @@ import type { ResolvedDriverTag } from './hooks/useDriverTagMap';
 import { SessionBar } from './components/SessionBar/SessionBar';
 
 import { TitleBar } from './components/TitleBar/TitleBar';
+import { ThemeManager } from '../ThemeManager/ThemeManager';
+import { WidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
 import {
   useCarClassStats,
   useDriverStandings,
@@ -232,6 +240,29 @@ export const Primary: Story = {
   decorators: [TelemetryDecorator()],
 };
 
+/**
+ * Every column that can be reactive is: each stays hidden until a driver has
+ * data for it, and the widget fits its content.
+ */
+export const ReactiveColumns: Story = {
+  decorators: [
+    TelemetryDecoratorWithConfig(undefined, {
+      standings: {
+        reactiveColumns: Object.keys(REACTIVE_COLUMNS),
+        lapTimeDeltas: { enabled: true, numLaps: 3 },
+      },
+    }),
+  ],
+};
+
+export const RowSeparators: Story = {
+  decorators: [
+    TelemetryDecoratorWithConfig(undefined, {
+      standings: { rowSeparators: true },
+    }),
+  ],
+};
+
 export const DynamicTelemetry: Story = {
   decorators: [
     (Story, context) => {
@@ -261,6 +292,46 @@ export const MultiClassPCCWithClio: Story = {
 };
 
 const strengthOfFieldCapture = '/test-data/1767346240219';
+
+/** General > Corner Radius: 0 is square, 100% the default, up to 400%. */
+export const CornerRadius: StoryObj<{ cornerRadius: number }> = {
+  args: { cornerRadius: 300 },
+  argTypes: {
+    cornerRadius: { control: { type: 'range', min: 0, max: 400, step: 25 } },
+  },
+  decorators: [
+    (Story, context) =>
+      TelemetryDecoratorWithConfig(
+        undefined,
+        {},
+        { cornerRadius: context.args.cornerRadius }
+      )(Story, context),
+  ],
+  render: () => (
+    <ThemeManager>
+      <Standings />
+    </ThemeManager>
+  ),
+};
+
+/** A widget's own corners, which override the general Corner Radius. */
+export const OwnCorners: StoryObj<WidgetCorners> = {
+  args: { tl: 16, tr: 0, br: 16, bl: 0 },
+  argTypes: Object.fromEntries(
+    ['tl', 'tr', 'br', 'bl'].map((corner) => [
+      corner,
+      { control: { type: 'range', min: 0, max: 32, step: 1 } },
+    ])
+  ),
+  decorators: [TelemetryDecorator()],
+  render: (corners) => (
+    <ThemeManager>
+      <WidgetScale corners={corners}>
+        <Standings />
+      </WidgetScale>
+    </ThemeManager>
+  ),
+};
 
 export const StrengthOfField: StoryObj<{ showStrengthOfField: boolean }> = {
   args: { showStrengthOfField: true },
@@ -505,6 +576,46 @@ export const GT3Practice: Story = {
   decorators: [TelemetryDecorator('/test-data/1732355190142')],
 };
 
+const flagsBeforeTimedLapCapture = '/test-data/1732355190142';
+const REPAIR_FLAG = 0x00100000;
+
+/**
+ * Flags every third car for repair, so practice drivers with and without a
+ * timed lap both carry a meatball. Wraps the capture's channel bridge.
+ */
+const RepairFlagDecorator: Decorator = (Story) => {
+  const base = window.channelBridge;
+  window.channelBridge = useMemo(
+    () =>
+      base && {
+        ...base,
+        subscribe: (channel, callback) =>
+          base.subscribe(channel, (payload) => {
+            if (channel !== 'standings.snapshot') return callback(payload);
+            const standings = payload as ChannelPayloads['standings.snapshot'];
+            const flagged: ChannelPayloads['standings.snapshot'] = {
+              ...standings,
+              carIdxSessionFlags: standings.carIdxSessionFlags.map(
+                (flags, carIdx) =>
+                  carIdx % 3 === 0 ? flags | REPAIR_FLAG : flags
+              ),
+            };
+            callback(flagged as typeof payload);
+          }),
+      },
+    [base]
+  );
+  return <Story />;
+};
+
+export const FlagsBeforeTimedLap: Story = {
+  decorators: [
+    RepairFlagDecorator,
+    CaptureChannelDecorator(flagsBeforeTimedLapCapture),
+    TelemetryDecorator(flagsBeforeTimedLapCapture),
+  ],
+};
+
 export const GT3Race: Story = {
   decorators: [TelemetryDecorator('/test-data/1732359661942')],
 };
@@ -559,6 +670,22 @@ export const TeamSession: Story = {
           'lastTime',
           'lapTimeDeltas',
         ],
+      },
+    }),
+  ],
+};
+
+const reactiveTeamCapture = '/test-data/1763227688917';
+
+export const ReactiveTeamNames: Story = {
+  decorators: [
+    CaptureChannelDecorator(reactiveTeamCapture),
+    TelemetryDecoratorWithConfig(reactiveTeamCapture, {
+      standings: {
+        driverName: { enabled: false },
+        teamName: { enabled: true },
+        pitStatus: { enabled: true },
+        reactiveColumns: ['pitStatus'],
       },
     }),
   ],

@@ -122,6 +122,35 @@ describe('WebSocketBridge channels', () => {
     }
   });
 
+  it('notifies asset consumers only when the current socket opens', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+    const bridge = new WebSocketBridge();
+    try {
+      const connecting = bridge.connect('http://localhost:3000');
+      const original = FakeWebSocket.latest;
+      original?.onopen?.();
+      await connecting;
+      const opened = vi.fn();
+      const unsubscribe = bridge.onConnectionOpened(opened);
+
+      original?.close();
+      original?.onclose?.();
+      expect(opened).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      const replacement = FakeWebSocket.latest;
+      expect(replacement).not.toBe(original);
+      replacement?.onopen?.();
+      expect(opened).toHaveBeenCalledOnce();
+      original?.onopen?.();
+      expect(opened).toHaveBeenCalledOnce();
+      unsubscribe();
+    } finally {
+      bridge.stop();
+      vi.useRealTimers();
+    }
+  });
+
   it('subscribes at the highest local rate and dispatches channel snapshots', async () => {
     vi.stubGlobal('WebSocket', FakeWebSocket);
 

@@ -62,6 +62,8 @@ export default defineWidgetManifest({
     driverRow: {
       opacity: 70,
     },
+    reactiveColumns: [],
+    rowSeparators: false,
     countryFlags: {
       enabled: true,
     },
@@ -71,6 +73,7 @@ export default defineWidgetManifest({
     driverName: {
       enabled: true,
       showStatusBadges: true,
+      reactiveStatusBadges: true,
       removeNumbersFromName: false,
       subtext: 'teamName',
     },
@@ -385,6 +388,11 @@ export default defineWidgetManifest({
         { value: 'driverName', label: 'Driver Name' },
       ],
     },
+    rowSeparators: {
+      type: 'boolean',
+      label: 'Row Separators',
+      description: 'Draw a faint line under every driver row.',
+    },
     'driverName.removeNumbersFromName': {
       type: 'boolean',
       label: 'Remove Numbers From Names',
@@ -392,6 +400,12 @@ export default defineWidgetManifest({
     'driverName.showStatusBadges': {
       type: 'boolean',
       label: 'Status Badges',
+    },
+    'driverName.reactiveStatusBadges': {
+      type: 'boolean',
+      label: 'Badges Add Width',
+      description:
+        'With Hide when empty on, status badges widen the name column. Uncheck to keep the name column at a fixed width.',
     },
   },
 });

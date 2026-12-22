@@ -48,6 +48,31 @@ describe('WidgetScale', () => {
     expect(content.parentElement?.parentElement).toBe(frame);
   });
 
+  it("sets a widget's own corners as CSS variables, clamped to 0-64px", () => {
+    render(
+      <WidgetScale corners={{ tl: 4, tr: 0, br: 99, bl: -5 }}>
+        <div data-testid="content" />
+      </WidgetScale>
+    );
+    const area = screen.getByTestId('content').parentElement as HTMLElement;
+    expect(area).toHaveAttribute('data-widget-corners');
+    expect(area.style.getPropertyValue('--corner-tl')).toBe('4px');
+    expect(area.style.getPropertyValue('--corner-tr')).toBe('0px');
+    expect(area.style.getPropertyValue('--corner-br')).toBe('64px');
+    expect(area.style.getPropertyValue('--corner-bl')).toBe('0px');
+  });
+
+  it('leaves corners to the general Corner Radius when a widget has none', () => {
+    render(
+      <WidgetScale>
+        <div data-testid="content" />
+      </WidgetScale>
+    );
+    const area = screen.getByTestId('content').parentElement as HTMLElement;
+    expect(area).not.toHaveAttribute('data-widget-corners');
+    expect(area.style.getPropertyValue('--corner-tl')).toBe('');
+  });
+
   it('gives nested widgets an independent scale', () => {
     render(
       <WidgetScale scale={200}>

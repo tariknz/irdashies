@@ -121,7 +121,7 @@ export class IncidentRuntime {
   updateEnabled(enabled: boolean): void {
     if (enabled === this.enabled) return;
     this.enabled = enabled;
-    this.processor.onLifecycle({ type: 'enter', replay: false });
+    if (enabled) this.processor.resetDetectionHistory();
   }
 
   /**
@@ -132,7 +132,7 @@ export class IncidentRuntime {
   updateReplayPaused(paused: boolean): void {
     if (paused === this.replayPaused) return;
     this.replayPaused = paused;
-    if (!paused) this.processor.onLifecycle({ type: 'enter', replay: false });
+    if (!paused) this.processor.resetDetectionHistory();
   }
 
   getTemporaryIncidents(): Incident[] {
