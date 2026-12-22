@@ -3,22 +3,26 @@ import { Profiler } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CarLeftRight,
+  getWidgetDefaultConfig,
   TrackLocation,
+  type RejoinIndicatorConfig,
   type RelativeGapsSnapshot,
   type TrackStateSnapshot,
 } from '@irdashies/types';
 import { trackStateStorySnapshot } from '../../../../.storybook/trackStateSnapshot';
 import { WidgetRuntimeProvider } from '../../widgetRuntime';
 import { RejoinIndicator } from './RejoinIndicator';
+import { useRejoinSettings } from './hooks/useRejoinSettings';
 
 vi.mock('./hooks/useRejoinSettings', () => ({
-  useRejoinSettings: () => ({
-    enabled: true,
-    config: { showAtSpeed: 30, careGap: 2, stopGap: 1 },
-  }),
+  useRejoinSettings: vi.fn(),
 }));
 
-function mountIndicator() {
+function mountIndicator(displayMode?: RejoinIndicatorConfig['displayMode']) {
+  vi.mocked(useRejoinSettings).mockReturnValue({
+    enabled: true,
+    config: { ...getWidgetDefaultConfig('rejoin'), displayMode },
+  });
   let track: (state: TrackStateSnapshot) => void;
   let gaps: (state: RelativeGapsSnapshot) => void;
   let now = 0;
@@ -152,6 +156,66 @@ describe('RejoinIndicator', () => {
       expect.any(Function),
       5
     );
+  });
+
+  it('fills both bars as the countdown drops, even between visible tenths', () => {
+    const { container, onRender, sendTrack, sendGaps } =
+      mountIndicator('closing-bar');
+    sendTrack();
+    sendGaps([-4.5]);
+    const bars = container.querySelectorAll('[aria-hidden="true"] > div');
+    expect(bars).toHaveLength(2);
+    for (const bar of bars) expect(bar).toHaveStyle({ width: '0%' });
+    expect(container.textContent).toBe('Clear');
+
+    sendGaps([-1.24]);
+    for (const bar of bars) expect(bar).toHaveStyle({ width: '69%' });
+    expect(screen.getByText('1.2s')).toBeTruthy();
+    onRender.mockClear();
+    sendGaps([-1.23]);
+    expect(onRender).not.toHaveBeenCalled();
+    sendGaps([-1.21]);
+    for (const bar of bars) expect(bar).toHaveStyle({ width: '70%' });
+    expect(screen.getByText('1.2s')).toBeTruthy();
+
+    sendTrack({ carLeftRight: CarLeftRight.CarLeft });
+    sendGaps([0.1, -4.5]);
+    for (const bar of bars) expect(bar).toHaveStyle({ width: '100%' });
+    expect(container.textContent).toBe('Hold');
+  });
+
+  it('mirrors each car on both bars while the pack countdown holds steady', () => {
+    const { container, onRender, sendTrack, sendGaps, subscribe } =
+      mountIndicator('closing-bar');
+    const markerPositions = (rail: Element) =>
+      Array.from(rail.querySelectorAll('span'), (marker) => marker.style.left);
+    sendTrack();
+    sendGaps([-0.65, -1.5, -2.8, -7]);
+    expect(subscribe).toHaveBeenLastCalledWith(
+      'relative-gaps.snapshot',
+      expect.any(Function),
+      25
+    );
+    const [left, right] = container.querySelectorAll('[aria-hidden="true"]');
+    expect(markerPositions(left)).toEqual([
+      expect.stringContaining('84%'),
+      expect.stringContaining('63%'),
+      expect.stringContaining('30%'),
+    ]);
+    expect(markerPositions(right)).toEqual(markerPositions(left));
+    expect(container.textContent).toBe('2.8s');
+    expect(screen.getByRole('img')).toHaveAccessibleName('Hold · 3 cars, 2.8s');
+
+    onRender.mockClear();
+    sendGaps([-0.6, -1.5, -2.8, -7], 0, 40);
+    expect(markerPositions(left)[0]).toContain('85%');
+    expect(markerPositions(right)).toEqual(markerPositions(left));
+    expect(screen.getByText('2.8s')).toBeTruthy();
+    expect(onRender).toHaveBeenCalledOnce();
+
+    onRender.mockClear();
+    sendGaps([-0.61, -1.5, -2.8, -7], 0, 40);
+    expect(onRender).not.toHaveBeenCalled();
   });
 
   it('counts down to the tail and waits for overlap to end before showing the opening', () => {

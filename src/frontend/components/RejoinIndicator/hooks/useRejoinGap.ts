@@ -11,6 +11,7 @@ import type {
   TrackStateSnapshot,
 } from '@irdashies/types';
 import { demoable } from '@irdashies/frontend/widgetDemo/demoable';
+import { getClosingBarMarkers, getClosingBarWidth } from '../closingBar';
 import {
   getRejoinGap,
   type GapSettings,
@@ -48,7 +49,7 @@ const rateForGap = (gap: RejoinGap | null | undefined) =>
 
 const useLiveRejoinGap = (
   playerIndex: number | undefined,
-  { careGap, stopGap }: GapSettings
+  { careGap, stopGap, displayMode }: GapSettings
 ) => {
   const enabled = playerIndex !== undefined;
   const hiddenCars = useLeagueView()?.hidden;
@@ -70,16 +71,39 @@ const useLiveRejoinGap = (
             {
               careGap,
               stopGap,
+              displayMode,
             },
             hiddenCars
           )
         : null,
-    [traffic, playerIndex, paceCarIdx, careGap, stopGap, hiddenCars]
+    [
+      traffic,
+      playerIndex,
+      paceCarIdx,
+      careGap,
+      stopGap,
+      displayMode,
+      hiddenCars,
+    ]
+  );
+  const sameClosingBar = useCallback(
+    (a: RejoinGap | null, b: RejoinGap | null) => {
+      if (!a || !b) return a === b;
+      return (
+        sameDisplay(a, b) &&
+        getClosingBarWidth(a, careGap) === getClosingBarWidth(b, careGap) &&
+        shallow(
+          getClosingBarMarkers(a, careGap),
+          getClosingBarMarkers(b, careGap)
+        )
+      );
+    },
+    [careGap]
   );
   return useChannelSelector('relative-gaps.snapshot', selectGap, {
     enabled,
     rateHzForSelection: rateForGap,
-    equality: sameDisplay,
+    equality: displayMode === 'closing-bar' ? sameClosingBar : sameDisplay,
   });
 };
 

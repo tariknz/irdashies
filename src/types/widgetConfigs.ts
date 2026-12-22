@@ -841,6 +841,7 @@ export interface RadarTuning {
 }
 
 export interface RejoinIndicatorConfig {
+  displayMode?: 'classic' | 'closing-bar';
   showAtSpeed: number;
   careGap: number;
   stopGap: number;

@@ -6,23 +6,28 @@ import {
   type TrackStateSnapshot,
 } from '@irdashies/types';
 
-export type RejoinGap =
+export type RejoinGap = (
   | { status: 'clear'; seconds: number | null }
   | { status: 'stop' | 'caution'; cars: number; seconds: number }
-  | { status: 'unknown' };
+  | { status: 'unknown' }
+) & { arrivals?: readonly number[] };
 
-export type GapSettings = Pick<RejoinIndicatorConfig, 'careGap' | 'stopGap'>;
+export type GapSettings = Pick<
+  RejoinIndicatorConfig,
+  'careGap' | 'stopGap' | 'displayMode'
+>;
 
 export const findOpening = (
   arrivals: number[],
-  { careGap, stopGap }: GapSettings
+  { careGap, stopGap, displayMode }: GapSettings
 ): RejoinGap => {
   // Class-specific reference laps can put arrival times in a different
   // order from track position. Sort only our local list of seconds.
   arrivals.sort((a, b) => a - b);
+  const markerData = displayMode === 'closing-bar' ? { arrivals } : undefined;
   const first = arrivals[0];
   if (first === undefined || first >= careGap) {
-    return { status: 'clear', seconds: first ?? null };
+    return { status: 'clear', seconds: first ?? null, ...markerData };
   }
 
   // Each car closer than careGap to the previous one extends the wait.
@@ -37,6 +42,7 @@ export const findOpening = (
     status: first < stopGap ? 'stop' : 'caution',
     cars,
     seconds: arrivals[cars - 1],
+    ...markerData,
   };
 };
 
@@ -94,5 +100,5 @@ export function getRejoinGap(
 
   // Keep the final Hold unchanged until the spotter reports clear.
   const cars = traffic.carLeftRight >= CarLeftRight.CarLeftRight ? 2 : 1;
-  return { status: 'stop', cars, seconds: 0 };
+  return { ...opening, status: 'stop', cars, seconds: 0 };
 }

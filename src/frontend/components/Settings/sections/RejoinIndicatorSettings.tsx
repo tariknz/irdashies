@@ -79,6 +79,7 @@ export const RejoinIndicatorSettings = ({
                     title="Widget options"
                     scaleWidgetId={widgetId}
                   >
+                    <SettingProp path="displayMode" />
                     <SettingProp path="showAtSpeed" />
                     <SettingProp path="careGap" />
                     <SettingProp path="stopGap" />

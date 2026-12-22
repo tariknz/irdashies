@@ -4,7 +4,12 @@ import {
   useDrivingState,
 } from '@irdashies/context';
 import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
+import {
+  getWidgetDefaultConfig,
+  type RejoinIndicatorConfig,
+} from '@irdashies/types';
 import { speedFromMs } from '@irdashies/utils/units';
+import { getClosingBarMarkers, getClosingBarWidth } from './closingBar';
 import { useRejoinSettings } from './hooks/useRejoinSettings';
 import { useRejoinGap } from './hooks/useRejoinGap';
 import type { RejoinGap } from './rejoinGap';
@@ -32,10 +37,24 @@ export const RejoinIndicator = () => {
   const gap = useRejoinGap(visible ? playerIndex : undefined, config);
   if (!visible || !gap) return null;
 
-  return <RejoinIndicatorDisplay gap={gap} />;
+  return (
+    <RejoinIndicatorDisplay
+      gap={gap}
+      displayMode={config.displayMode}
+      careGap={config.careGap}
+    />
+  );
 };
 
-export const RejoinIndicatorDisplay = ({ gap }: { gap: RejoinGap }) => {
+export const RejoinIndicatorDisplay = ({
+  gap,
+  displayMode,
+  careGap = getWidgetDefaultConfig('rejoin').careGap,
+}: {
+  gap: RejoinGap;
+  displayMode?: RejoinIndicatorConfig['displayMode'];
+  careGap?: number;
+}) => {
   const background =
     gap.status === 'clear'
       ? 'bg-green-700'
@@ -52,6 +71,49 @@ export const RejoinIndicatorDisplay = ({ gap }: { gap: RejoinGap }) => {
     const action = gap.status === 'caution' ? 'Caution' : 'Hold';
     label = `${action} · ${gap.cars} ${gap.cars === 1 ? 'car' : 'cars'}`;
     if (gap.seconds >= 0.05) detail = `${gap.seconds.toFixed(1)}s`;
+  }
+
+  if (displayMode === 'closing-bar') {
+    const width = `${getClosingBarWidth(gap, careGap)}%`;
+    const markers = getClosingBarMarkers(gap, careGap);
+    const clear = gap.status === 'clear';
+    const lineColor = clear
+      ? 'bg-green-500'
+      : gap.status === 'caution'
+        ? 'bg-amber-500'
+        : 'bg-red-600';
+    const readout = clear ? 'Clear' : detail || 'Hold';
+    // Mirror the whole right rail so each tick stays aligned with its partner.
+    const rail = (
+      <div
+        aria-hidden="true"
+        className="relative h-2.5 flex-1 rounded-full bg-black/20 last:-scale-x-100"
+      >
+        <div className={`h-full rounded-full ${lineColor}`} style={{ width }} />
+        {markers.map((position) => (
+          <span
+            className="absolute inset-y-0.5 w-0.5 rounded-full bg-white/80 shadow-[0_0_0_1px_rgb(0_0_0/0.45)]"
+            key={position}
+            style={{
+              left: `clamp(2px, calc(${position}% - 1px), calc(100% - 4px))`,
+            }}
+          />
+        ))}
+      </div>
+    );
+    return (
+      <div
+        className="flex w-full items-center gap-1"
+        role="img"
+        aria-label={detail ? `${label}, ${detail}` : label}
+      >
+        {rail}
+        <div className="w-14 shrink-0 rounded-full bg-black text-center text-sm leading-5 font-semibold text-white tabular-nums">
+          {readout}
+        </div>
+        {rail}
+      </div>
+    );
   }
 
   return (
