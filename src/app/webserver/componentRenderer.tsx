@@ -84,6 +84,9 @@ export class WebSocketBridge
   private widgetToggleCallbacks = new Set<
     (widgetId: string, hide: boolean) => void
   >();
+  private languageCallbacks = new Set<(language: string) => void>();
+  /** The overlay language, so a late subscriber is told at once. */
+  private currentLanguage: string | undefined;
   private racePlanCallbacks = new Set<(state: RacePlanState) => void>();
   private connectionOpenedCallbacks = new Set<() => void>();
   /** Counts pushes so a reconnect seed older than a push is dropped. */
@@ -227,6 +230,7 @@ export class WebSocketBridge
           if (state.simulator !== undefined) {
             this.publishSimulator(state.simulator);
           }
+          this.publishLanguage(state.language);
           if (Array.isArray(state.hiddenWidgets)) {
             // A reconnect may follow a toggle we missed; resync both ways.
             const next = new Set<string>(state.hiddenWidgets);
@@ -298,6 +302,9 @@ export class WebSocketBridge
           break;
         case 'simulatorChanged':
           this.publishSimulator(data ?? null);
+          break;
+        case 'languageChanged':
+          this.publishLanguage(data);
           break;
         case 'widgetToggleHide':
           if (typeof data?.widgetId === 'string') {
@@ -606,6 +613,7 @@ export class WebSocketBridge
     this.demoModeCallbacks.clear();
     this.simulatorCallbacks.clear();
     this.racePlanCallbacks.clear();
+    this.languageCallbacks.clear();
     this.connectionOpenedCallbacks.clear();
   }
 
@@ -917,6 +925,28 @@ export class WebSocketBridge
         logger.error('Error in widget toggle callback:', e);
       }
     });
+  }
+
+  private publishLanguage(language: unknown) {
+    if (typeof language !== 'string' || language === this.currentLanguage)
+      return;
+    this.currentLanguage = language;
+    this.languageCallbacks.forEach((cb) => {
+      try {
+        cb(language);
+      } catch (e) {
+        logger.error('Error in language callback:', e);
+      }
+    });
+  }
+
+  /** The app's overlay language: now, once the server has sent it, and later. */
+  onLanguage(callback: (language: string) => void): () => void {
+    this.languageCallbacks.add(callback);
+    if (this.currentLanguage) callback(this.currentLanguage);
+    return () => {
+      this.languageCallbacks.delete(callback);
+    };
   }
 
   /** Per-widget hotkey hide/show, mirroring the overlay windows. */
