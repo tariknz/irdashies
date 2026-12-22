@@ -24,8 +24,7 @@ export const CONFIRM_PREROLL_S = 2;
  * Watches 16x-downsampled frames for signals that an incident may have
  * occurred, and emits windows for pass-2 confirmation.
  *
- * Over-reports deliberately: the loose thresholds here ensure no real incident
- * is missed. Pass 2 runs the full detector at impact speed.
+ * Over-reports deliberately to identify windows for the full detector.
  */
 export class SuspicionScanner {
   private readonly carStates = new Map<number, CarState>();

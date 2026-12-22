@@ -33,9 +33,6 @@ const defaultThresholds = defaultIncidentThresholds;
 export interface IncidentProcessorOptions {
   thresholds?: IncidentThresholds;
   isDev?: boolean;
-  /** Pass true for pass-1 rebuild sweeps: skip position-derived deceleration
-   *  detection, which needs ~30 samples per race-second and is unreliable at
-   *  speeds above 2x. SuspicionScanner finds the windows; pass 2 confirms. */
   skipImpactDetection?: boolean;
 }
 

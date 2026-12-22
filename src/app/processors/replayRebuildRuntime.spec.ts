@@ -26,18 +26,20 @@ const frame = (
   replayFrame: number,
   sessionTime: number,
   onPitRoad = false,
-  sessionState = SessionState.Racing
+  sessionState = SessionState.Racing,
+  sessionNum = 0,
+  trackSurface = TrackLocation.OnTrack
 ): Telemetry =>
   ({
     ReplayFrameNum: { value: [replayFrame] },
     ReplayFrameNumEnd: { value: [200] },
     ReplayPlaySpeed: { value: [16] },
     SessionTime: { value: [sessionTime] },
-    SessionNum: { value: [0] },
+    SessionNum: { value: [sessionNum] },
     SessionState: { value: [sessionState] },
     CarIdxLapDistPct: { value: [0.5] },
     CarIdxLap: { value: [3] },
-    CarIdxTrackSurface: { value: [TrackLocation.OnTrack] },
+    CarIdxTrackSurface: { value: [trackSurface] },
     CarIdxSessionFlags: { value: [0] },
     CarIdxOnPitRoad: { value: [onPitRoad] },
   }) as unknown as Telemetry;
@@ -149,6 +151,96 @@ describe('ReplayRebuildRuntime', () => {
           channel === 'replay.rebuild' && payload.status.kind === 'done'
       )
     ).toBe(true);
+  });
+
+  it('continues from practice through qualifying and race at 16x', async () => {
+    const complete = vi.fn().mockResolvedValue(undefined);
+    const triggerReplaySessionSearch = vi.fn();
+    const changeReplaySpeed = vi.fn();
+    const bridge = {
+      triggerReplaySessionSearch,
+      changeReplaySpeed,
+      changeReplayPosition: vi.fn(),
+    } as unknown as IrSdkSourceBridge;
+    const runtime = new ReplayRebuildRuntime(
+      { publish: vi.fn() } as unknown as ChannelBus,
+      () => bridge,
+      vi.fn().mockResolvedValue(undefined),
+      { save: vi.fn(), seal: vi.fn(), load: vi.fn() },
+      { save: vi.fn(), load: vi.fn() },
+      complete,
+      vi.fn()
+    );
+
+    runtime.onSession(session());
+    runtime.onFrame(frame(6000, 100));
+    await runtime.start([0, 1, 2]);
+    runtime.onFrame(frame(0, 0));
+    runtime.onFrame(frame(48, 0.8, false, SessionState.CoolDown));
+    expect(runtime.getSnapshot().status).toMatchObject({
+      kind: 'sweeping',
+      sessionNum: 1,
+      totalSessions: 3,
+    });
+
+    runtime.onFrame(frame(50, 0, false, SessionState.Racing, 1));
+    runtime.onFrame(frame(98, 0.8, false, SessionState.CoolDown, 1));
+    expect(runtime.getSnapshot().status).toMatchObject({
+      kind: 'sweeping',
+      sessionNum: 2,
+      totalSessions: 3,
+    });
+
+    runtime.onFrame(frame(100, 0, false, SessionState.Racing, 2));
+    runtime.onFrame(frame(148, 0.8, false, SessionState.CoolDown, 2));
+
+    await vi.waitFor(() => expect(complete).toHaveBeenCalledOnce());
+    expect(complete.mock.calls[0][0].sessionNums).toEqual([0, 1, 2]);
+    expect(complete.mock.calls[0][0].sweepSpeed).toBe(16);
+    expect(complete.mock.calls[0][0].confirmSpeed).toBe(16);
+    expect(triggerReplaySessionSearch.mock.calls).toEqual([
+      [0, 0],
+      [1, 0],
+      [2, 0],
+    ]);
+    expect(changeReplaySpeed.mock.calls.slice(0, 3)).toEqual([
+      [16, false],
+      [16, false],
+      [16, false],
+    ]);
+  });
+
+  it('keeps confirmation windows at 16x', async () => {
+    const changeReplaySpeed = vi.fn();
+    const bridge = {
+      triggerReplaySessionSearch: vi.fn(),
+      changeReplaySpeed,
+      changeReplayPosition: vi.fn(),
+    } as unknown as IrSdkSourceBridge;
+    const runtime = new ReplayRebuildRuntime(
+      { publish: vi.fn() } as unknown as ChannelBus,
+      () => bridge,
+      vi.fn().mockResolvedValue(undefined),
+      { save: vi.fn(), seal: vi.fn(), load: vi.fn() },
+      { save: vi.fn(), load: vi.fn() },
+      vi.fn().mockResolvedValue(undefined),
+      vi.fn()
+    );
+
+    runtime.onSession(session());
+    runtime.onFrame(frame(6000, 100));
+    await runtime.start([0]);
+    runtime.onFrame(frame(0, 0));
+    runtime.onFrame(
+      frame(24, 0.4, false, SessionState.Racing, 0, TrackLocation.OffTrack)
+    );
+    runtime.onFrame(frame(48, 0.8, false, SessionState.CoolDown));
+
+    expect(runtime.getSnapshot().status.kind).toBe('confirming');
+    expect(changeReplaySpeed.mock.calls).toEqual([
+      [16, false],
+      [16, false],
+    ]);
   });
 
   it('can finish the current scan without waiting for later replay sessions', async () => {

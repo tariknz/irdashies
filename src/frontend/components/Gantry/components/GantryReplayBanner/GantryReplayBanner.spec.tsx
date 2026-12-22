@@ -4,11 +4,13 @@ import type {
   ChannelName,
   ChannelPayloads,
   ReplayContextSnapshot,
+  Session,
 } from '@irdashies/types';
 import { trackStateStorySnapshot } from '../../../../../../.storybook/trackStateSnapshot';
 import {
   INITIAL_REPLAY_CONTEXT,
   useReplayContextStore,
+  useSessionStore,
 } from '@irdashies/context';
 import { GantryReplayBanner, GantryReplayNotice } from './GantryReplayBanner';
 import { useReplayRebuildStore } from '@irdashies/context';
@@ -44,6 +46,7 @@ beforeEach(() => {
 
 afterEach(() => {
   Reflect.deleteProperty(window, 'channelBridge');
+  useSessionStore.getState().resetSession();
 });
 
 describe('GantryReplayBanner', () => {
@@ -120,6 +123,32 @@ describe('GantryReplayBanner', () => {
     expect(
       screen.getByRole('button', { name: 'Scan for missing events' })
     ).toBeTruthy();
+  });
+
+  it('scans practice, qualifying, and race from the session list', () => {
+    const start = vi.fn().mockResolvedValue(undefined);
+    window.replayRebuildBridge = {
+      start,
+      resume: vi.fn(),
+      cancel: vi.fn(),
+      finishScan: vi.fn(),
+    };
+    act(() =>
+      useSessionStore.getState().setSession({
+        SessionInfo: {
+          Sessions: [
+            { SessionNum: 2, SessionType: 'Race' },
+            { SessionNum: 0, SessionType: 'Practice' },
+            { SessionNum: 1, SessionType: 'Qualify' },
+          ],
+        },
+      } as Session)
+    );
+
+    render(<GantryReplayBanner provenance="foreign" onDismiss={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Rebuild event log' }));
+
+    expect(start).toHaveBeenCalledExactlyOnceWith([0, 1, 2]);
   });
 });
 

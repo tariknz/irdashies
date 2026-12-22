@@ -400,7 +400,7 @@ export class ReplayRebuildRuntime {
         fromFrame: this.observedReplayFrame,
       };
       bridge.triggerReplaySessionSearch(window.sessionNum, prerollTime * 1000);
-      bridge.changeReplaySpeed(REBUILD_SPEEDS.impact, false);
+      bridge.changeReplaySpeed(REBUILD_SPEEDS.confirm, false);
     }
   }
 
@@ -497,7 +497,7 @@ export class ReplayRebuildRuntime {
         sessionNums,
         completedAt: Date.now(),
         sweepSpeed: REBUILD_SPEEDS.sweep,
-        confirmSpeed: REBUILD_SPEEDS.impact,
+        confirmSpeed: REBUILD_SPEEDS.confirm,
         coverage: sessionNums.map((sn) => {
           const snap = progress.lapSnapshots.get(sn);
           const laps = snap ? snap.count.reduce((a, b) => a + b, 0) : 0;

@@ -42,7 +42,19 @@ export const GantryReplayBanner = memo(
     const currentSessionNum = useTrackStateSelector(
       trackStateSelectors.sessionNum
     );
-    const rebuildSessionNum = currentSessionNum ?? sessions?.at(-1)?.SessionNum;
+    const listedSessionNums =
+      sessions
+        ?.map((session) => session.SessionNum)
+        .filter(
+          (sessionNum) => Number.isInteger(sessionNum) && sessionNum >= 0
+        ) ?? [];
+    const rebuildSessionNums = listedSessionNums.length
+      ? [...new Set(listedSessionNums)].sort((a, b) => a - b)
+      : typeof currentSessionNum === 'number' &&
+          Number.isInteger(currentSessionNum) &&
+          currentSessionNum >= 0
+        ? [currentSessionNum]
+        : [];
     const rebuildStatus = rebuildSnapshot.status;
     const isRunning =
       rebuildStatus.kind === 'sweeping' ||
@@ -57,8 +69,8 @@ export const GantryReplayBanner = memo(
         : MESSAGES[provenance];
 
     const handleRebuild = () => {
-      if (typeof rebuildSessionNum !== 'number') return;
-      void window.replayRebuildBridge?.start([rebuildSessionNum]);
+      if (rebuildSessionNums.length === 0) return;
+      void window.replayRebuildBridge?.start(rebuildSessionNums);
     };
 
     const handleResume = () => {
@@ -94,7 +106,7 @@ export const GantryReplayBanner = memo(
           {canRebuild &&
             !isRunning &&
             !isInterrupted &&
-            rebuildSessionNum != null && (
+            rebuildSessionNums.length > 0 && (
               <button
                 type="button"
                 onClick={handleRebuild}
