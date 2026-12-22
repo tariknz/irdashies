@@ -75,11 +75,14 @@ const TargetScenarioRow: React.FC<{
   );
 
   const lapsToPit = Math.max(0, targetLap - fuelData.currentLap);
-  const reachableLaps =
-    displayData.lapsWithBudget ??
-    (displayData.isEnergyLimited ? undefined : displayData.lapsWithFuel);
+  const fuelReachableLaps =
+    consumption > 0 ? displayData.fuelLevel / consumption : 0;
+  const energyReachableLaps = displayData.isEnergyLimited
+    ? displayData.lapsWithEnergy
+    : Infinity;
   const targetReachable =
-    reachableLaps !== undefined && lapsToPit <= reachableLaps;
+    energyReachableLaps !== undefined &&
+    lapsToPit <= Math.min(fuelReachableLaps, energyReachableLaps);
   const canShow = !isTesting && consumption > 0 && targetReachable;
   const addDisplay = canShow ? `+${fuelToAddHypothetical.toFixed(1)}` : '--';
   const finishDisplay = canShow ? estimatedFinishFuel.toFixed(1) : '--';

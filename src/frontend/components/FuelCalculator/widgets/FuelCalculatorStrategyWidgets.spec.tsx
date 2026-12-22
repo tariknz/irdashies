@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { defaultFuelCalculatorSettings } from '../defaults';
 import { demoFuelData } from '../demoData';
+import { FuelCalculatorConsumptionGrid } from './FuelCalculatorConsumptionGrid';
 import { FuelCalculatorPitScenarios } from './FuelCalculatorPitScenarios';
 import { FuelCalculatorTargetMessage } from './FuelCalculatorTargetMessage';
 
@@ -16,8 +17,12 @@ const settings = {
 };
 
 describe('energy-aware pit strategy widgets', () => {
-  it('hides the target fuel need when the configured pit lap is unreachable', () => {
-    const displayData = { ...demoFuelData, lapsWithBudget: 10 };
+  it('hides the target fuel need when verified virtual energy cannot reach it', () => {
+    const displayData = {
+      ...demoFuelData,
+      isEnergyLimited: true,
+      lapsWithEnergy: 10,
+    };
     const view = render(
       <FuelCalculatorTargetMessage
         fuelData={demoFuelData}
@@ -30,10 +35,26 @@ describe('energy-aware pit strategy widgets', () => {
     view.rerender(
       <FuelCalculatorTargetMessage
         fuelData={demoFuelData}
-        displayData={{ ...displayData, lapsWithBudget: 12 }}
+        displayData={{ ...displayData, lapsWithEnergy: 13 }}
         settings={settings}
       />
     );
+    expect(screen.queryByText('--')).toBeNull();
+  });
+
+  it('keeps fuel-only targets on the selected consumption basis', () => {
+    render(
+      <FuelCalculatorTargetMessage
+        fuelData={demoFuelData}
+        displayData={{ ...demoFuelData, isEnergyLimited: false }}
+        settings={{
+          ...settings,
+          targetPitLap: 17,
+          targetPitLapBasis: 'min',
+        }}
+      />
+    );
+
     expect(screen.queryByText('--')).toBeNull();
   });
 
@@ -58,5 +79,32 @@ describe('energy-aware pit strategy widgets', () => {
     expect(screen.getByText('Ideal')).toBeInTheDocument();
     expect(screen.getByText('-1 Lap')).toBeInTheDocument();
     expect(screen.getByText('+1 Lap')).toBeInTheDocument();
+  });
+
+  it('checks tank capacity at the planned stop instead of the window open', () => {
+    const fuelData = { ...demoFuelData, fuelTankCapacity: 100 };
+    const displayData = {
+      ...demoFuelData,
+      fuelLevel: 100,
+      lapsWithFuel: 20,
+      lapsWithEnergy: 25,
+      avgLaps: 5,
+      avg10Laps: 5,
+      fuelToAdd: 80,
+      currentLap: 9,
+      pitWindowOpen: 10,
+      pitWindowClose: 25,
+      isEnergyLimited: true,
+    };
+
+    render(
+      <FuelCalculatorConsumptionGrid
+        fuelData={fuelData}
+        displayData={displayData}
+        settings={defaultFuelCalculatorSettings}
+      />
+    );
+
+    expect(screen.getByText('+80.00 L')).toHaveClass('text-emerald-400');
   });
 });

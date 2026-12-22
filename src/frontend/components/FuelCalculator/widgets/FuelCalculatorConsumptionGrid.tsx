@@ -215,6 +215,17 @@ export const FuelCalculatorConsumptionGrid: React.FC<
     currentRatio !== undefined &&
     recommendedRatio !== undefined &&
     Math.abs(currentRatio - recommendedRatio) < 0.02;
+  // `fuelToAdd` is planned at pit-window close, so the tank check must use the
+  // fuel left after that many laps on the same consumption basis.
+  const plannedStopUsage =
+    displayData?.lapsWithFuel && displayData.lapsWithFuel > 0
+      ? frozenFuelLevel / displayData.lapsWithFuel
+      : avg || retainedUsage;
+  const fuelAtPlannedStop = Math.max(
+    0,
+    frozenFuelLevel -
+      Math.max(0, pitWindowClose - currentLap) * plannedStopUsage
+  );
   const pitWindowStart = Math.ceil(pitWindowOpen);
   const pitWindowEnd = Math.floor(pitWindowClose);
   const pitWindowLabel = !hasStrategy
@@ -579,14 +590,7 @@ export const FuelCalculatorConsumptionGrid: React.FC<
                     refuel: displayData.fuelToAdd,
                     fitsInTank:
                       tankCapacity <= 0 ||
-                      Math.max(
-                        0,
-                        displayData.fuelLevel -
-                          Math.max(0, frozenPitWindowOpen - currentLap) *
-                            retainedUsage
-                      ) +
-                        displayData.fuelToAdd <=
-                        tankCapacity,
+                      fuelAtPlannedStop + displayData.fuelToAdd <= tankCapacity,
                   }
                 : avgData
             )}

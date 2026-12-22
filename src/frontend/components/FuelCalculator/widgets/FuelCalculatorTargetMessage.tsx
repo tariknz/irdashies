@@ -87,11 +87,14 @@ export const FuelCalculatorTargetMessage: React.FC<
       : '16px';
 
   const lapsToTarget = Math.max(0, targetLap - fuelData.currentLap);
-  const reachableLaps =
-    displayData.lapsWithBudget ??
-    (displayData.isEnergyLimited ? undefined : displayData.lapsWithFuel);
+  const fuelReachableLaps =
+    consumption > 0 ? displayData.fuelLevel / consumption : 0;
+  const energyReachableLaps = displayData.isEnergyLimited
+    ? displayData.lapsWithEnergy
+    : Infinity;
   const targetReachable =
-    reachableLaps !== undefined && lapsToTarget <= reachableLaps;
+    energyReachableLaps !== undefined &&
+    lapsToTarget <= Math.min(fuelReachableLaps, energyReachableLaps);
   const needDisplay =
     isTesting || consumption === 0 || !targetReachable
       ? '--'
