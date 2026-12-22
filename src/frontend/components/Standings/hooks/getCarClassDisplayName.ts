@@ -1,4 +1,5 @@
 import type { Driver } from '@irdashies/types';
+import type { Translate } from '@irdashies/i18n';
 
 const CAR_CATEGORY_BY_ID: Readonly<Record<number, string>> = {
   // GT3
@@ -28,7 +29,8 @@ const nonEmpty = (value: string | null | undefined) => value?.trim() || null;
 
 export const getCarClassDisplayName = (
   classId: number,
-  drivers: Driver[]
+  drivers: Driver[],
+  t: Translate
 ): string => {
   const suppliedName = drivers
     .map((driver) => nonEmpty(driver.CarClassShortName))
@@ -51,5 +53,5 @@ export const getCarClassDisplayName = (
     if (modelName) return modelName;
   }
 
-  return `Class ${classId}`;
+  return t('classNumber', { number: classId });
 };

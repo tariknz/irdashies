@@ -4,6 +4,8 @@ import {
   type LmuDriverRating,
   type LmuRank,
 } from '@irdashies/types';
+import { useT, type Translate } from '@irdashies/i18n';
+import { simValueKey } from '../../../../locales/valueKey';
 import { lmuRankArt, type LmuRankKind } from './lmuRankArt';
 import { LmuSprite } from './LmuSprite';
 
@@ -64,8 +66,12 @@ const MINIMAL_COLORS: Record<LmuRank, string> = {
  * initial plus its tier, e.g. `G3`. A tiered rank with no tier falls back to
  * the bare initial rather than printing a zero.
  */
-export const lmuRankLabel = (rank: LmuRank, tier?: number): string => {
-  if (rank === 'Pro') return 'PRO';
+export const lmuRankLabel = (
+  rank: LmuRank,
+  tier: number | undefined,
+  t: Translate
+): string => {
+  if (rank === 'Pro') return t('common:rating.pro.short');
   return tier && tier > 0 ? `${rank.charAt(0)}${tier}` : rank.charAt(0);
 };
 
@@ -79,12 +85,14 @@ const BARE_COLORS: Record<LmuRank, string> = {
 };
 
 const Chip = ({
+  t,
   rank,
   tier,
   isMinimal,
   title,
   chrome = true,
 }: {
+  t: Translate;
   rank: LmuRank;
   tier?: number;
   isMinimal?: boolean;
@@ -104,7 +112,7 @@ const Chip = ({
           `text-center text-nowrap px-1 text-xs leading-tight min-w-[1.8em] ${BARE_COLORS[rank]}`
     }
   >
-    {lmuRankLabel(rank, tier)}
+    {lmuRankLabel(rank, tier, t)}
   </div>
 );
 
@@ -116,12 +124,14 @@ const Chip = ({
  * decides how big it is, with the aspect carried by the cell.
  */
 const Plate = ({
+  t,
   kind,
   rank,
   tier,
   isMinimal,
   title,
 }: {
+  t: Translate;
   kind: LmuRankKind;
   rank: LmuRank;
   tier?: number;
@@ -130,7 +140,9 @@ const Plate = ({
 }) => {
   const art = lmuRankArt(kind, rank, tier);
   if (!art)
-    return <Chip rank={rank} tier={tier} isMinimal={isMinimal} title={title} />;
+    return (
+      <Chip t={t} rank={rank} tier={tier} isMinimal={isMinimal} title={title} />
+    );
   return <LmuSprite cell={art} title={title} />;
 };
 
@@ -147,12 +159,31 @@ const Plate = ({
 export const lmuHasRanks = (rating?: LmuDriverRating): boolean =>
   Boolean(rating?.driverRank || rating?.safetyRank);
 
-export const LmuRatingBadge = ({
+/** `Driver rating: Gold 2`, or without the tier for a rank that has none. */
+const ratingTitle = (
+  kind: 'driver' | 'safety',
+  lmuRank: LmuRank,
+  tier: number | undefined,
+  t: Translate
+): string => {
+  const rank = t(`common:rating.rank.${simValueKey(lmuRank)}`);
+  if (kind === 'driver')
+    return tier
+      ? t('common:rating.driverWithTier', { rank, tier })
+      : t('common:rating.driver', { rank });
+  return tier
+    ? t('common:rating.safetyWithTier', { rank, tier })
+    : t('common:rating.safety', { rank });
+};
+
+/** Draws the badge with the texts of its table row. */
+export const LmuRatingBadgeView = ({
+  t,
   rating,
   isMinimal,
   showSafety = true,
   format = 'plates',
-}: LmuRatingBadgeProps) => {
+}: LmuRatingBadgeProps & { t: Translate }) => {
   const driverRank = rating?.driverRank;
   const safetyRank = showSafety ? rating?.safetyRank : undefined;
 
@@ -162,12 +193,12 @@ export const LmuRatingBadge = ({
   // is the caller's job, since only it knows the entry is an AI.
   if (!driverRank && !safetyRank) return null;
 
-  const driverTitle = `Driver rating: ${driverRank}${
-    rating?.driverTier ? ` ${rating.driverTier}` : ''
-  }`;
-  const safetyTitle = `Safety rating: ${safetyRank}${
-    rating?.safetyTier ? ` ${rating.safetyTier}` : ''
-  }`;
+  const driverTitle = driverRank
+    ? ratingTitle('driver', driverRank, rating?.driverTier, t)
+    : '';
+  const safetyTitle = safetyRank
+    ? ratingTitle('safety', safetyRank, rating?.safetyTier, t)
+    : '';
 
   const useArt = format === 'plates';
   const chrome = lmuChipChrome(format);
@@ -177,6 +208,7 @@ export const LmuRatingBadge = ({
       {driverRank &&
         (useArt ? (
           <Plate
+            t={t}
             kind="dr"
             rank={driverRank}
             tier={rating?.driverTier}
@@ -185,6 +217,7 @@ export const LmuRatingBadge = ({
           />
         ) : (
           <Chip
+            t={t}
             rank={driverRank}
             tier={rating?.driverTier}
             isMinimal={isMinimal}
@@ -195,6 +228,7 @@ export const LmuRatingBadge = ({
       {safetyRank &&
         (useArt ? (
           <Plate
+            t={t}
             kind="sr"
             rank={safetyRank}
             tier={rating?.safetyTier}
@@ -203,6 +237,7 @@ export const LmuRatingBadge = ({
           />
         ) : (
           <Chip
+            t={t}
             rank={safetyRank}
             tier={rating?.safetyTier}
             isMinimal={isMinimal}
@@ -213,3 +248,7 @@ export const LmuRatingBadge = ({
     </div>
   );
 };
+
+export const LmuRatingBadge = (props: LmuRatingBadgeProps) => (
+  <LmuRatingBadgeView {...props} t={useT('common')} />
+);

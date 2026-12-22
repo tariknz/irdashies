@@ -1,11 +1,13 @@
 import { memo } from 'react';
 import { GaugeIcon } from '@phosphor-icons/react';
 import { useSessionBarSnapshot } from '@irdashies/context';
+import { useT } from '@irdashies/i18n';
 import { resolveSpeedUnit, speedFromMs } from '@irdashies/utils/units';
 import { sessionBarItemWrapperClass } from '../../sessionBarItemWrapperClass';
 import type { SessionBarItemProps } from '../../sessionBarItemTypes';
 
 export const TopSpeedItem = memo(({ standalone }: SessionBarItemProps) => {
+  const t = useT('common');
   const {
     displayUnits,
     lastLapTopSpeed: lastLapTopSpeedMs,
@@ -19,7 +21,10 @@ export const TopSpeedItem = memo(({ standalone }: SessionBarItemProps) => {
   const unit = resolveSpeedUnit('auto', displayUnits);
   const last =
     lastLapTopSpeedMs !== null
-      ? `${speedFromMs(lastLapTopSpeedMs, unit).toFixed(0)} ${unit}`
+      ? t(
+          unit === 'mph' ? 'measure.milesPerHour' : 'measure.kilometresPerHour',
+          { value: speedFromMs(lastLapTopSpeedMs, unit).toFixed(0) }
+        )
       : '—';
   const best =
     sessionBestTopSpeedMs !== null

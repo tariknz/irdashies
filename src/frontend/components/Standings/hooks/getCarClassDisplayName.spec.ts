@@ -1,6 +1,9 @@
 import type { Driver } from '@irdashies/types';
 import { describe, expect, it } from 'vitest';
 import { getCarClassDisplayName } from './getCarClassDisplayName';
+import { windowLanguage } from '../../../i18n/windowLanguage';
+
+const t = windowLanguage.getSnapshot().translator('widgets/standings');
 
 const driver = (overrides: Partial<Driver>): Driver =>
   ({
@@ -14,7 +17,11 @@ const driver = (overrides: Partial<Driver>): Driver =>
 describe('getCarClassDisplayName', () => {
   it('prefers a class name supplied by iRacing', () => {
     expect(
-      getCarClassDisplayName(4011, [driver({ CarClassShortName: 'GT3 2025' })])
+      getCarClassDisplayName(
+        4011,
+        [driver({ CarClassShortName: 'GT3 2025' })],
+        t
+      )
     ).toBe('GT3 2025');
   });
 
@@ -26,29 +33,38 @@ describe('getCarClassDisplayName', () => {
     expect(
       getCarClassDisplayName(
         classId,
-        carIds.map((CarID) => driver({ CarClassID: classId, CarID }))
+        carIds.map((CarID) => driver({ CarClassID: classId, CarID })),
+        t
       )
     ).toBe(expected);
   });
 
   it('uses the car name for an unmapped single-model class', () => {
     expect(
-      getCarClassDisplayName(9999, [
-        driver({
-          CarClassID: 9999,
-          CarID: 999,
-          CarScreenNameShort: 'Example Cup Car',
-        }),
-      ])
+      getCarClassDisplayName(
+        9999,
+        [
+          driver({
+            CarClassID: 9999,
+            CarID: 999,
+            CarScreenNameShort: 'Example Cup Car',
+          }),
+        ],
+        t
+      )
     ).toBe('Example Cup Car');
   });
 
   it('uses the class ID when a multi-model class cannot be inferred', () => {
     expect(
-      getCarClassDisplayName(9999, [
-        driver({ CarClassID: 9999, CarID: 998 }),
-        driver({ CarClassID: 9999, CarID: 999 }),
-      ])
+      getCarClassDisplayName(
+        9999,
+        [
+          driver({ CarClassID: 9999, CarID: 998 }),
+          driver({ CarClassID: 9999, CarID: 999 }),
+        ],
+        t
+      )
     ).toBe('Class 9999');
   });
 });
