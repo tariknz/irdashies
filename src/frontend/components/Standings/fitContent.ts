@@ -1,7 +1,7 @@
 /**
  * Table classes while a Standings or Relative widget sizes to its content
- * (some column is reactive). Driver names get a cap instead of filling the
- * spare width, so the widget grows only when a column appears.
+ * (some column is reactive). Driver and team names size to their text up to
+ * a cap, including when the team name is the only name column.
  *
  * Status badges either add width beside the name (`badgesAddWidth`) or share
  * the name's fixed width, so the widget keeps its size when a badge shows.
@@ -9,7 +9,7 @@
  * Both widgets' classes are written out in full so Tailwind generates them.
  */
 const BASE =
-  'w-max [&_td[data-column=driverName]]:max-w-none [&_td[data-column=driverName]]:w-auto [&_td[data-column=pitStatus]]:w-auto [&_[data-driver-name]]:mask-none';
+  'w-max [&_td[data-column=driverName]]:max-w-none [&_td[data-column=driverName]]:w-auto [&_td[data-column=teamName]]:w-auto [&_td[data-column=teamName]]:max-w-[150px] [&_td[data-column=pitStatus]]:w-auto [&_[data-driver-name]]:mask-none';
 
 const NAME = {
   standings: {
