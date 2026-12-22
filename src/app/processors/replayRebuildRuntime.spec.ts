@@ -118,6 +118,82 @@ describe('ReplayRebuildRuntime', () => {
     expect(bridge.changeReplayPosition).toHaveBeenCalled();
   });
 
+  it('saves discovered incidents while the sweep is still running', async () => {
+    vi.useFakeTimers();
+    try {
+      const mergeIncidents = vi.fn().mockResolvedValue(undefined);
+      const bridge = {
+        triggerReplaySessionSearch: vi.fn(),
+        changeReplaySpeed: vi.fn(),
+        changeReplayPosition: vi.fn(),
+      } as unknown as IrSdkSourceBridge;
+      const runtime = new ReplayRebuildRuntime(
+        { publish: vi.fn() } as unknown as ChannelBus,
+        () => bridge,
+        mergeIncidents,
+        { save: vi.fn(), seal: vi.fn(), load: vi.fn() },
+        { save: vi.fn(), load: vi.fn() },
+        vi.fn().mockResolvedValue(undefined),
+        vi.fn()
+      );
+
+      runtime.onSession(session());
+      runtime.onFrame(frame(6000, 100));
+      await runtime.start([0]);
+      runtime.onFrame(frame(0, 0));
+      runtime.onFrame(frame(24, 0.4, true));
+      runtime.onFrame(frame(48, 0.8, true));
+      runtime.onFrame(frame(72, 1.2, true));
+      expect(mergeIncidents).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(1000);
+
+      expect(runtime.getSnapshot().status.kind).toBe('sweeping');
+      expect(mergeIncidents).toHaveBeenCalledOnce();
+      expect(mergeIncidents.mock.calls[0][0]).toBe('123');
+      expect(mergeIncidents.mock.calls[0][1]).toMatchObject([
+        { type: IncidentType.PitEntry },
+      ]);
+      await runtime.cancel();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('interrupts the scan if an incident checkpoint cannot be saved', async () => {
+    vi.useFakeTimers();
+    try {
+      const runtime = new ReplayRebuildRuntime(
+        { publish: vi.fn() } as unknown as ChannelBus,
+        () =>
+          ({
+            triggerReplaySessionSearch: vi.fn(),
+            changeReplaySpeed: vi.fn(),
+            changeReplayPosition: vi.fn(),
+          }) as unknown as IrSdkSourceBridge,
+        vi.fn().mockRejectedValue(new Error('disk full')),
+        { save: vi.fn(), seal: vi.fn(), load: vi.fn() },
+        { save: vi.fn(), load: vi.fn() },
+        vi.fn().mockResolvedValue(undefined),
+        vi.fn()
+      );
+
+      runtime.onSession(session());
+      runtime.onFrame(frame(6000, 100));
+      await runtime.start([0]);
+      runtime.onFrame(frame(0, 0));
+      runtime.onFrame(frame(24, 0.4, true));
+      runtime.onFrame(frame(48, 0.8, true));
+      runtime.onFrame(frame(72, 1.2, true));
+
+      await vi.advanceTimersByTimeAsync(1000);
+
+      expect(runtime.getSnapshot().status.kind).toBe('interrupted');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('finishes the sweep when scoring reaches CoolDown, before replay end', async () => {
     const publish = vi.fn();
     const complete = vi.fn().mockResolvedValue(undefined);

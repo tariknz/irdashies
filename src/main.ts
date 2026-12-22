@@ -200,6 +200,7 @@ const channelBus = new ChannelBus({
 let disconnectLifecycleChannel: (() => void) | undefined;
 let sessionProfileSwitcher: SessionProfileSwitcher | undefined;
 let incidentRuntime: IncidentRuntime | undefined;
+let replayRebuildRuntime: ReplayRebuildRuntime | undefined;
 let personalBestDatabase:
   ReturnType<typeof setupPersonalBestLapTimesBridge> | undefined;
 let disposeLapHistoryRuntime: (() => void) | undefined;
@@ -610,7 +611,7 @@ void app.whenReady().then(async () => {
   });
   setupLapHistoryRuntime(dashboard, replayContextRuntime);
   setupPitStopRuntime(dashboard, replayContextRuntime);
-  const replayRebuildRuntime = new ReplayRebuildRuntime(
+  const runtime = new ReplayRebuildRuntime(
     channelBus,
     () => getCurrentBridge(),
     mergeIncidents,
@@ -621,11 +622,12 @@ void app.whenReady().then(async () => {
     },
     () => replayContextRuntime.reloadArchive()
   );
+  replayRebuildRuntime = runtime;
   followTelemetrySource(
-    (session) => replayRebuildRuntime.onSession(session),
-    (telemetry) => replayRebuildRuntime.onFrame(telemetry)
+    (session) => runtime.onSession(session),
+    (telemetry) => runtime.onFrame(telemetry)
   );
-  setupReplayRebuildBridge(replayRebuildRuntime);
+  setupReplayRebuildBridge(runtime);
   disposeStreamChat = setupStreamChat(channelBus, listDashboards);
   // Returns false when the Gantry widget is disabled, so Settings can explain
   // why the button did nothing instead of appearing to be broken.
@@ -844,7 +846,7 @@ const handleBeforeQuit = createBeforeQuitHandler({
       personalBestDatabase?.flush(),
       flushDriverTagSettings(),
       drainLeagueSaves().then(flushLeagueSettings),
-      flushIncidentsOnShutdown(),
+      replayRebuildRuntime?.flushOnShutdown().then(flushIncidentsOnShutdown),
       flushLapHistoryOnShutdown(),
       knownLocalUserIds.flush(),
       flushRadarPoleSideOverrides(),
