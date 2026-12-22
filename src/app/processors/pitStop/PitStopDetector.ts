@@ -30,6 +30,8 @@ export interface DetectorFrame {
   fuelLevel: number;
   pitSvFlags: number;
   repairLeft: number;
+  optionalRepairLeft?: number;
+  speed?: number | null;
   playerTowing: boolean;
   playerReversing: boolean;
   /** Window margins around the lane, as lap fractions. */
@@ -54,6 +56,8 @@ export interface CompletedStop {
   windowStartPct: number;
   windowEndPct: number;
   windowSeconds: number;
+  pitRoadSeconds: number;
+  distanceMetres: number | null;
   stationarySeconds: number;
   /** Caution, tow, lost position, or a very long stop: not a clean sample. */
   tainted: boolean;
@@ -76,6 +80,7 @@ export interface PlayerStopProgress {
   stationarySeconds: number;
   /** Service has run and finished. */
   serviceDone: boolean;
+  repairRemaining: number;
 }
 
 export interface DetectorEvents {
@@ -92,6 +97,8 @@ interface CarStop {
   exitTime: number;
   exitPct: number;
   stationary: number;
+  distanceMetres: number | null;
+  lastSpeed: number;
   taintReasons: PitStopTaintReason[];
   firstTaintSeconds: number | null;
   caution: boolean;
@@ -112,6 +119,7 @@ interface ServiceState {
   lastRise: number | null;
   flags: number;
   repair: number;
+  remaining: number;
   result: ServiceObservation | null;
 }
 
@@ -164,6 +172,7 @@ export class PitStopDetector {
       lastRise: null,
       flags: 0,
       repair: 0,
+      remaining: 0,
       result: null,
     };
   }
@@ -202,6 +211,14 @@ export class PitStopDetector {
     const valid = pct >= 0 && surface !== TrackLocation.NotInWorld;
 
     if (stop) {
+      if (isPlayer && stop.phase === 'inLane' && stop.distanceMetres !== null) {
+        if (dt > 0.5 || frame.speed == null || !(frame.speed >= 0)) {
+          stop.distanceMetres = null;
+        } else {
+          stop.distanceMetres += (dt * (stop.lastSpeed + frame.speed)) / 2;
+          stop.lastSpeed = frame.speed;
+        }
+      }
       if (frame.caution) {
         stop.caution = true;
         taint(stop, 'caution', frame.time);
@@ -248,6 +265,9 @@ export class PitStopDetector {
           exitTime: NaN,
           exitPct: NaN,
           stationary: 0,
+          distanceMetres:
+            isPlayer && frame.speed != null && frame.speed >= 0 ? 0 : null,
+          lastSpeed: frame.speed ?? 0,
           caution: cautionOnApproach,
           taintReasons: [],
           firstTaintSeconds: null,
@@ -338,6 +358,8 @@ export class PitStopDetector {
       exitPct: stop.exitPct,
       windowStartPct: stop.windowStartPct,
       windowEndPct,
+      distanceMetres: stop.taintReasons.length ? null : stop.distanceMetres,
+      pitRoadSeconds: stop.exitTime - stop.entryTime,
       windowSeconds: crossing - stop.windowStartTime,
       stationarySeconds: stop.stationary,
       caution: stop.caution,
@@ -361,6 +383,7 @@ export class PitStopDetector {
       windowStartTime: stop.windowStartTime,
       windowStartPct: stop.windowStartPct,
       stationarySeconds: stop.stationary,
+      repairRemaining: this.service.active ? this.service.remaining : 0,
       serviceDone: this.service.result !== null,
     };
   }
@@ -410,6 +433,17 @@ export class PitStopDetector {
     const state = this.service;
     if (!this.stops.has(frame.playerCarIdx)) return;
 
+    // A counter may first appear mid-service and clear before the car leaves.
+    // Timers may run concurrently. Keep the peak for exclusion, only the
+    // current value for the countdown, even if optional work is cancelled.
+    if (frame.pitstopActive || state.active) {
+      state.remaining = Math.max(
+        0,
+        frame.repairLeft,
+        frame.optionalRepairLeft ?? 0
+      );
+      state.repair = Math.max(state.repair, state.remaining);
+    }
     if (frame.pitstopActive && !state.active) {
       state.active = true;
       state.start = frame.time;
@@ -418,7 +452,7 @@ export class PitStopDetector {
       state.beforeFirstRise = null;
       state.lastRise = null;
       state.flags = frame.pitSvFlags;
-      state.repair = Math.max(0, frame.repairLeft);
+
       state.result = null;
       this.lastServiceFrame = frame.time;
       return;

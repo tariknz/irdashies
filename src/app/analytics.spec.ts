@@ -46,6 +46,8 @@ vi.mock('electron-log/main', () => ({
 vi.mock('./storage/storage', () => ({
   readData: vi.fn(),
   writeData: vi.fn(),
+  readDataAsync: vi.fn(),
+  writeDataAsync: vi.fn(),
 }));
 
 vi.mock('./storage/analytics', () => ({
@@ -73,7 +75,12 @@ vi.mock('./storage/simulatorUsage', async (importOriginal) => {
 import { Analytics, withSimulatorOnException } from './analytics';
 import logger from './logger';
 import { getAnalyticsOptOut } from './storage/analytics';
-import { readData, writeData } from './storage/storage';
+import {
+  readDataAsync,
+  writeDataAsync,
+  readData,
+  writeData,
+} from './storage/storage';
 import { app, screen } from 'electron';
 import type { PitLaneAnalyticsCheckpoint } from './storage/pitLaneAnalyticsCheckpoint';
 import {
@@ -464,6 +471,63 @@ describe('Analytics startup pit lane calibration', () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     await fs.rm(userDataPath.value, { recursive: true, force: true });
+  });
+
+  it('shares only aggregated timing with the pilot enabled and skips acknowledged data', async () => {
+    const { getPitStopModelStore } = await import('./storage/pitStopModel');
+    const store = getPitStopModelStore();
+    vi.spyOn(store, 'read').mockReturnValue({
+      ...store.read(),
+      transit: {
+        example: [
+          {
+            source: 'player',
+            trackId: 127,
+            carClassId: 5,
+            pitSpeedLimitKph: 72.42,
+            windowSeconds: 50,
+            stationarySeconds: 10,
+            referenceSeconds: 17,
+            at: 42,
+            build: 'private',
+            seriesId: 0,
+            ruleSet: 'default',
+            carId: 3,
+            entryPct: 0.9,
+            exitPct: 0.05,
+            windowStartPct: 0.85,
+            windowEndPct: 0.1,
+          },
+        ],
+      },
+    });
+    try {
+      vi.stubEnv('IRDASHIES_SHARE_PIT_TIMINGS', '1');
+      await startAndSettle();
+      await vi.waitFor(() =>
+        expect(writeDataAsync).toHaveBeenCalledWith(
+          'pit-timing-summary-hash',
+          expect.any(String)
+        )
+      );
+      expect(calibrationEvents()).toEqual([
+        expect.objectContaining({
+          event: 'pit_timing_summary',
+          properties: {
+            schema: 1,
+            timings: { '127:5:724': { count: 1, seconds: 23 } },
+          },
+        }),
+      ]);
+      vi.mocked(readDataAsync).mockResolvedValueOnce(
+        vi.mocked(writeDataAsync).mock.calls[0][1]
+      );
+      await startAndSettle(new Analytics(provider));
+      await vi.waitFor(() => expect(readDataAsync).toHaveBeenCalledTimes(2));
+      expect(calibrationEvents()).toHaveLength(1);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('publishes the actual validated file contents with the identified installation and version', async () => {

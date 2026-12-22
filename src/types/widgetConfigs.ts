@@ -572,6 +572,9 @@ export interface BoxConfig {
 }
 
 export interface FuelConfig {
+  rejoinIdentity?: 'both' | 'name' | 'number';
+  rejoinShowLoss?: boolean;
+  rejoinWhen?: 'always' | 'needed';
   showOnlyWhenOnTrack: boolean;
   fuelUnits: 'L' | 'gal';
   layout: 'vertical' | 'horizontal';

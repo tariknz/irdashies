@@ -70,10 +70,11 @@ interface ProcessorRegistryOptions {
     /** Epoch milliseconds; defaults to Date.now. */
     now?: () => number;
   };
+  validatePitStops?: boolean;
   /** Learned pit timings. Without it the pit exit estimate stays hidden. */
   pitStopEstimate?: Pick<
     PitStopEstimateDependencies,
-    'persistence' | 'pitLane' | 'report' | 'now'
+    'persistence' | 'pitLane' | 'personalBest' | 'report' | 'now'
   >;
 }
 
@@ -114,6 +115,7 @@ export const createProcessorDefinitions = ({
   racePlan,
   sessionBest,
   pitStopEstimate,
+  validatePitStops,
 }: ProcessorRegistryOptions): readonly AnyProcessorDefinition[] => [
   defineProcessor({
     channel: 'blind-spot.snapshot',
@@ -170,6 +172,7 @@ export const createProcessorDefinitions = ({
     ],
     // Keep learning from other cars' stops while the map is minimised.
     processWhileHidden: true,
+    recordWithoutSubscribers: validatePitStops,
     metricsPrefix: 'pitStopEstimate',
     create: ({ aggregateReplay, snapshot }) =>
       new PitStopEstimateProcessor(
@@ -179,6 +182,9 @@ export const createProcessorDefinitions = ({
               persistence: aggregateReplay
                 ? memoryOverlay(pitStopEstimate.persistence)
                 : pitStopEstimate.persistence,
+              personalBest: aggregateReplay
+                ? undefined
+                : pitStopEstimate.personalBest,
               report: aggregateReplay ? undefined : pitStopEstimate.report,
               now: aggregateReplay ? tapeClock : pitStopEstimate.now,
               referenceLaps: () => snapshot('reference-laps.snapshot'),

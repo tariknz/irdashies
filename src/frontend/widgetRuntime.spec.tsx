@@ -18,9 +18,10 @@ const widget = (id: string, type?: string): DashboardWidget => ({
 });
 
 describe('widget runtime metadata', () => {
-  it('discovers Fuel as a channel-only widget', () => {
+  it('allows Fuel to resolve pit neighbours from session drivers', () => {
     expect(getWidgetRuntimeDefinition('fuel')).toMatchObject({
-      channels: ['fuel.projection'],
+      sessionData: true,
+      channels: ['fuel.projection', 'pit-stop-estimate.snapshot'],
     });
     expect(rendererNeedsTelemetryInspector([widget('fuel')])).toBe(false);
   });

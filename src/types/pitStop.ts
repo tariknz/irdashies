@@ -15,6 +15,7 @@ export interface PitServiceRule {
 }
 
 export type PitEstimateSource =
+  | 'community'
   | 'override'
   | 'learnedCar'
   | 'learnedClass'
@@ -103,6 +104,7 @@ export interface PitStopEstimateSnapshot {
   /** The player is making a stop: the rejoin point counts down the loss left. */
   inStop: boolean;
   /** The nearest cars each side of the rejoin point when the player gets there. */
+  trafficUncertain?: boolean;
   aheadCarIdx: number | null;
   /** Seconds on the player's reference lap, to one decimal place. */
   aheadGapSeconds: number | null;
@@ -163,6 +165,22 @@ export interface PitStopReport {
   ruleSet: string;
   build: string;
   predicted: PitStopEstimateBreakdown | null;
+  validation?: {
+    layout: string;
+    reference: 'session' | 'personalBest' | 'class' | 'nominal';
+    pitSpeedLimitKph: number;
+    distanceMetres: number | null;
+    pitRoadMotion: number;
+    racingSegment: number | null;
+    transitionLoss: number | null;
+    laneLoss: number | null;
+    coldLane: number | null;
+    peakRepair: number;
+    overheadExcluded: string | null;
+    exitAhead: number | null;
+    exitBehind: number | null;
+    trafficUncertain: boolean;
+  };
   actualLossSeconds: number | null;
   actualStationarySeconds: number;
   actualServiceSeconds: number;

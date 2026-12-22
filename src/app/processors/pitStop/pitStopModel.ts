@@ -20,6 +20,7 @@ const ALL_TYRES = 0b1111;
 
 /** Half-widths of the uncertainty band, in seconds, by source. */
 const SPREAD_SECONDS: Record<PitEstimateSource, number> = {
+  community: 3,
   override: 0.5,
   learnedCar: 1,
   learnedClass: 2,
@@ -186,6 +187,8 @@ export interface LaneLossInput {
   exitPct: number | null;
   trackLengthMetres: number;
   pitSpeedLimitKph: number;
+  nominalLapSeconds?: number;
+  community?: { seconds: number; spread: number };
 }
 
 export interface Estimate {
@@ -248,7 +251,12 @@ const lossesFrom = (
 export const resolveLaneLoss = (input: LaneLossInput): Estimate | null => {
   const { file, trackId, carId, carClassId, reference } = input;
 
-  const carSamples = file.transit[transitKey(trackId, carId)] ?? [];
+  const compatible = (sample: PitTransitSample) =>
+    !(input.pitSpeedLimitKph > 0) ||
+    Math.abs(input.pitSpeedLimitKph - sample.pitSpeedLimitKph) < 1;
+  const carSamples = (file.transit[transitKey(trackId, carId)] ?? []).filter(
+    compatible
+  );
   const player = lossesFrom(
     carSamples.filter((sample) => sample.source === 'player'),
     reference
@@ -260,13 +268,22 @@ export const resolveLaneLoss = (input: LaneLossInput): Estimate | null => {
   const prefix = `${trackId}:`;
   const sameTrack: PitTransitSample[] = [];
   for (const [key, samples] of Object.entries(file.transit)) {
-    if (key.startsWith(prefix)) sameTrack.push(...samples);
+    if (key.startsWith(prefix)) sameTrack.push(...samples.filter(compatible));
   }
   const sameClass = lossesFrom(
     sameTrack.filter((sample) => sample.carClassId === carClassId),
     reference
   );
   if (sameClass.length > 0) return fromLosses(sameClass, 'learnedClass');
+  if (input.community) {
+    const { seconds, spread } = input.community;
+    return {
+      seconds,
+      nearSeconds: Math.max(0, seconds - spread),
+      farSeconds: seconds + spread,
+      source: 'community',
+    };
+  }
   const anyCar = lossesFrom(sameTrack, reference);
   if (anyCar.length > 0) return fromLosses(anyCar, 'learnedTrack');
 
@@ -276,17 +293,31 @@ export const resolveLaneLoss = (input: LaneLossInput): Estimate | null => {
 export const modelLaneLoss = (input: LaneLossInput): Estimate | null => {
   const { entryPct, exitPct, reference, trackLengthMetres, pitSpeedLimitKph } =
     input;
-  if (entryPct === null || exitPct === null || !reference) return null;
+  if (entryPct === null || exitPct === null) return null;
   if (!(trackLengthMetres > 0) || !(pitSpeedLimitKph > 0)) return null;
   const fraction = forwardPct(entryPct, exitPct);
   if (fraction <= 0 || fraction > MAX_LANE_FRACTION) return null;
-  const onTrack = spanSeconds(reference, entryPct, exitPct);
+  const onTrack = reference
+    ? spanSeconds(reference, entryPct, exitPct)
+    : input.nominalLapSeconds && input.nominalLapSeconds > 0
+      ? fraction * input.nominalLapSeconds
+      : null;
   if (onTrack === null) return null;
-  const inLane = (fraction * trackLengthMetres) / (pitSpeedLimitKph / 3.6);
+  // Only use the trimmed SVG where its endpoints and length were checked
+  // against real stops. Other layouts keep the wrapped marker estimate.
+  const verified =
+    input.trackId === 127 &&
+    Math.abs(entryPct - 0.957) < 0.002 &&
+    Math.abs(exitPct - 0.088) < 0.002 &&
+    Math.abs(trackLengthMetres - 4057) < 50;
+  const inLane =
+    (verified ? 505.58 : fraction * trackLengthMetres) /
+    (pitSpeedLimitKph / 3.6);
   const seconds = inLane - onTrack + LANE_MODEL_ALLOWANCE_SECONDS;
+  if (!(seconds > 0)) return null;
   return {
     seconds,
-    nearSeconds: seconds - SPREAD_SECONDS.model,
+    nearSeconds: Math.max(0, seconds - SPREAD_SECONDS.model),
     farSeconds: seconds + SPREAD_SECONDS.model,
     source: 'model',
   };
@@ -325,26 +356,41 @@ const learnedFuelRate = (samples: readonly PitServiceSample[]) =>
     ).map((sample) => sample.fuelAddedLitres / (sample.fuelSeconds as number))
   );
 
-/**
- * The fixed time per stop, from fuel-only stops: time stopped minus fuelling
- * and repairs. Stops with tyres cannot separate it from tyre time.
- */
+// Check historical data too. A repair timer cannot be subtracted reliably
+// because it can overlap refuelling. Fuel flow remains independently useful.
+export function overheadExclusion(
+  sample: Pick<
+    PitServiceSample,
+    | 'repairSeconds'
+    | 'fastRepair'
+    | 'tyresChanged'
+    | 'fuelSeconds'
+    | 'stationarySeconds'
+    | 'fuelAddedLitres'
+  >
+) {
+  if (sample.repairSeconds > 0 || sample.fastRepair) return 'repair';
+  if (sample.tyresChanged) return 'tyres requested';
+  if (
+    sample.stationarySeconds === undefined ||
+    !sample.fuelSeconds ||
+    sample.fuelSeconds <= 0 ||
+    sample.fuelAddedLitres <= MIN_FUELLING_LITRES
+  )
+    return 'no measured fuel flow';
+  const residual = sample.stationarySeconds - sample.fuelSeconds;
+  // Allow up to three times the normal stop/release delay.
+  return residual < 0 || residual > 3 * DEFAULT_STOP_OVERHEAD_SECONDS
+    ? 'unexplained delay'
+    : null;
+}
+
 const learnedOverhead = (samples: readonly PitServiceSample[]) =>
   median(
-    recent(
-      samples.filter(
-        (sample) =>
-          sample.stationarySeconds !== undefined &&
-          sample.tyresChanged === 0 &&
-          sample.fuelSeconds !== null &&
-          sample.fuelSeconds > 0
-      )
-    )
+    recent(samples.filter((sample) => overheadExclusion(sample) === null))
       .map(
         (sample) =>
-          (sample.stationarySeconds as number) -
-          (sample.fuelSeconds as number) -
-          sample.repairSeconds
+          (sample.stationarySeconds as number) - (sample.fuelSeconds as number)
       )
       .filter((value) => value >= 0)
   );
@@ -363,6 +409,8 @@ const learnedTyreSeconds = (
     recent(
       samples.filter(
         (sample) =>
+          !sample.fastRepair &&
+          sample.repairSeconds === 0 &&
           sample.tyresChanged === ALL_TYRES &&
           (sample.fuelSeconds !== null ||
             sample.fuelAddedLitres <= MIN_FUELLING_LITRES)
@@ -377,7 +425,10 @@ const learnedTyreSeconds = (
         if (sequencing === 'fuelThenTyres') return working - fuel;
         return working > fuel + 1 ? working : null;
       })
-      .filter((value): value is number => value !== null && value > 0)
+      .filter(
+        (value): value is number =>
+          value !== null && value > 0 && value <= 2 * GENERIC_FOUR_TYRE_SECONDS
+      )
   );
 
 export const resolveServiceRule = (
