@@ -211,10 +211,15 @@ layer(base);
   }
 }
 
+/* Standard height and padding for fields, buttons and selectable options. */
+@utility settings-control-size {
+  @apply min-h-9 px-3 py-1.5;
+}
+
 /* Explicit settings control roles: a boundary must never become a fill.
    Opt-in utility for legacy action buttons while preserving native semantics. */
 @utility settings-button {
-  @apply inline-flex min-h-9 items-center justify-center gap-2 rounded-md border border-settings-boundary bg-settings-control px-3 py-1.5 text-sm font-normal text-slate-200 transition-colors;
+  @apply settings-control-size inline-flex items-center justify-center gap-2 rounded-md border border-settings-boundary bg-settings-control text-sm font-normal text-slate-200 transition-colors;
   &:hover {
     background-color: var(--color-settings-hover);
   }
@@ -238,9 +243,17 @@ layer(base);
   }
 }
 
+/* The sortable item owns the inset and vertical gap for all its options. */
+@utility settings-option-row {
+  @apply flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-slate-300;
+  & > select {
+    @apply w-44 max-w-full;
+  }
+}
+
 /* Opt-in text, number and select fields; never applied to overlay inputs. */
 @utility settings-field {
-  @apply min-h-9 min-w-0 rounded-md border border-settings-boundary bg-settings-control px-3 py-1.5 text-sm font-normal text-slate-200 transition-colors;
+  @apply settings-control-size min-w-0 rounded-md border border-settings-boundary bg-settings-control text-sm font-normal text-slate-200 transition-colors;
   &:is(select):not([multiple]) {
     @apply appearance-none pr-9;
     /* Phosphor's regular CaretDown, inset to match the field's text padding. */

@@ -13,7 +13,10 @@ import { SessionVisibility } from '../../components/SessionVisibility';
 import { SettingButtonGroupRow } from '../../components/SettingButtonGroupRow';
 import { SettingSelectRow } from '../../components/SettingSelectRow';
 import { SettingSliderRow } from '../../components/SettingSliderRow';
-import { SettingToggleRow } from '../../components/SettingToggleRow';
+import {
+  SettingCheckboxRow,
+  SettingToggleRow,
+} from '../../components/SettingToggleRow';
 import {
   ClassSizeRows,
   ColorPickRow,
@@ -113,6 +116,7 @@ const toggle = (
   const spec = specOf(key, 'boolean');
   if (!spec) return hiddenItem(key);
   const { label, description } = spec;
+  const Row = hidden ? SettingCheckboxRow : SettingToggleRow;
   return {
     id: key,
     level,
@@ -121,7 +125,7 @@ const toggle = (
     keys: [key],
     hidden,
     render: ({ view, set }) => (
-      <SettingToggleRow
+      <Row
         title={label}
         description={description}
         enabled={view[key]}

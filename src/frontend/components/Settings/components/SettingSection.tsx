@@ -1,3 +1,4 @@
+import { NestedSettings } from './SettingToggleRow';
 import { WidgetScaleSettings } from './WidgetScaleSettings';
 import { WidgetCornerSettings } from './WidgetCornerSettings';
 
@@ -45,7 +46,7 @@ export function SettingsSection({
             />
           </>
         )}
-        {children}
+        <NestedSettings value={variant === 'inline'}>{children}</NestedSettings>
       </div>
     </section>
   );

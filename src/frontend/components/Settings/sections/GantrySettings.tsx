@@ -30,7 +30,7 @@ import { SettingDivider } from '../components/SettingDivider';
 import { SettingNumberRow } from '../components/SettingNumberRow';
 import { SettingSelectRow } from '../components/SettingSelectRow';
 import { SettingToggleRow } from '../components/SettingToggleRow';
-import { DriverNamePreview } from '../components/DriverNamePreview';
+import { DriverNameOptions } from '../components/DisplayOrderOptions';
 import { GantryDockSettings } from './GantryDockSettings';
 import { GantryStandingsSettings } from './GantryStandingsSettings';
 import { GantryPitStopSettings } from './GantryPitStopSettings';
@@ -143,15 +143,6 @@ const thresholdFields: ThresholdField[] = [
     ...INCIDENT_THRESHOLD_BOUNDS.cooldownSeconds,
   },
 ];
-
-const NAME_FORMATS = [
-  'name-middlename-surname',
-  'name-m.-surname',
-  'name-surname',
-  'n.-surname',
-  'surname-n.',
-  'surname',
-] as const;
 
 const retentionOptions = [
   { label: 'All', value: 'all' },
@@ -364,29 +355,14 @@ export const GantrySettings = memo(() => {
                     {resolveGantryStandings(currentDashboard).status !==
                       'ready' && (
                       <div className="py-2">
-                        <div className="text-sm text-slate-300">
-                          Driver Name
-                        </div>
-                        <div className="text-xs text-slate-400 mt-1">
-                          How names are written in the built-in Gantry standings
-                          list. Surname only keeps the column narrow, which is
-                          what the panel is sized for.
-                        </div>
-                        <div className="grid grid-cols-2 xl:grid-cols-3 gap-2 mt-3">
-                          {NAME_FORMATS.map((format) => (
-                            <DriverNamePreview
-                              key={format}
-                              format={format}
-                              selected={
-                                (config.driverNameFormat ?? 'surname') ===
-                                format
-                              }
-                              onClick={() =>
-                                handleConfigChange({ driverNameFormat: format })
-                              }
-                            />
-                          ))}
-                        </div>
+                        <DriverNameOptions
+                          label="Driver Name"
+                          description="How names are written in the built-in Gantry standings list. Surname only keeps the column narrow, which is what the panel is sized for."
+                          value={config.driverNameFormat ?? 'surname'}
+                          onChange={(driverNameFormat) =>
+                            handleConfigChange({ driverNameFormat })
+                          }
+                        />
                       </div>
                     )}
 

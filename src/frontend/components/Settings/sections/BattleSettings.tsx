@@ -94,23 +94,17 @@ const DisplaySettingsList = ({
             {setting.hasSubSetting &&
               setting.configKey === 'lastTime' &&
               settings.config.lastTime.enabled && (
-                <div className="pl-8 mt-2">
-                  <SettingProp path="lastTime.timeFormat" />
-                </div>
+                <SettingProp path="lastTime.timeFormat" variant="compact" />
               )}
             {setting.hasSubSetting &&
               setting.configKey === 'speed' &&
               settings.config.speed.enabled && (
-                <div className="pl-8 mt-2">
-                  <SettingProp path="speed.unit" />
-                </div>
+                <SettingProp path="speed.unit" variant="compact" />
               )}
             {setting.hasSubSetting &&
               setting.configKey === 'gap' &&
               settings.config.gap.enabled && (
-                <div className="pl-8 mt-2">
-                  <SettingProp path="gap.decimalPlaces" />
-                </div>
+                <SettingProp path="gap.decimalPlaces" variant="compact" />
               )}
           </DraggableSettingItem>
         );

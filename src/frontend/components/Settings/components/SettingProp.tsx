@@ -13,8 +13,7 @@ import { SettingButtonGroupRow } from './SettingButtonGroupRow';
 import { SettingNumberRow } from './SettingNumberRow';
 import { SettingSelectRow } from './SettingSelectRow';
 import { SettingSliderRow } from './SettingSliderRow';
-import { SettingToggleRow } from './SettingToggleRow';
-import { ToggleSwitch } from './ToggleSwitch';
+import { SettingCheckboxRow, SettingToggleRow } from './SettingToggleRow';
 
 interface SettingPropsValue {
   widget: string;
@@ -70,7 +69,7 @@ interface SettingPropProps<P extends string = string> {
   path: P;
   /**
    * 'compact' = the inline sub-setting inside a DraggableSettingItem, for
-   * toggles and enums. Numbers have no compact control and keep their row.
+   * toggles and enums. Number inputs keep their own controls.
    */
   variant?: 'row' | 'compact';
   /** Enum options to leave out of the control, e.g. one the running sim lacks. */
@@ -130,30 +129,31 @@ const SettingPropRow = ({
     ctx.onChange({ [top]: setPath(ctx.config, path, next)[top] });
   };
 
-  if (variant === 'compact' && spec.type !== 'number') {
+  if (variant === 'compact' && spec.type === 'boolean') {
     return (
-      <div className="flex items-center justify-between pl-8 mt-2 indent-8">
-        <span className="text-sm text-slate-300">{spec.label}</span>
-        {spec.type === 'boolean' ? (
-          <ToggleSwitch
-            enabled={value as boolean}
-            onToggle={change}
-            ariaLabel={spec.label}
-          />
-        ) : (
-          <select
-            value={String(value)}
-            onChange={(e) => change(fromString(options, e.target.value))}
-            aria-label={spec.label}
-            className="settings-field"
-          >
-            {options.map((o) => (
-              <option key={o.value} value={String(o.value)}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        )}
+      <SettingCheckboxRow
+        title={spec.label}
+        enabled={value as boolean}
+        onToggle={change}
+      />
+    );
+  }
+  if (variant === 'compact' && spec.type === 'enum') {
+    return (
+      <div className="settings-option-row">
+        <span>{spec.label}</span>
+        <select
+          value={String(value)}
+          onChange={(e) => change(fromString(options, e.target.value))}
+          aria-label={spec.label}
+          className="settings-field"
+        >
+          {options.map((o) => (
+            <option key={o.value} value={String(o.value)}>
+              {o.label}
+            </option>
+          ))}
+        </select>
       </div>
     );
   }
@@ -163,6 +163,7 @@ const SettingPropRow = ({
       if (spec.control === 'input') {
         return (
           <SettingNumberRow
+            compact={variant === 'compact'}
             title={spec.label}
             description={spec.description}
             value={value as number}
