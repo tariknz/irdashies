@@ -373,6 +373,7 @@ export interface TrackMapConfig {
     labelFontSize: number;
   };
   showCarNumbers: boolean;
+  showDriverStatus: boolean;
   displayMode?: 'carNumber' | 'sessionPosition' | 'livePosition';
   invertTrackColors: boolean;
   driverCircleSize: number;
