@@ -471,7 +471,9 @@ export class ProcessorHost {
     if (!state.definition.followSubscriberRate || typeof baseRateHz !== 'number')
       return;
 
-    const subscriberRateHz = this.bus.maxActiveRateHz(state.definition.channel);
+    const subscriberRateHz = this.bus.maxActiveProcessorRateHz(
+      state.definition.channel
+    );
     const tickRateHz = Math.max(baseRateHz, subscriberRateHz ?? baseRateHz);
     if (tickRateHz === state.tickRateHz) return;
     state.tickRateHz = tickRateHz;

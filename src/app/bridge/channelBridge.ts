@@ -36,6 +36,7 @@ const targetFor = (
   isAlwaysFed: (sender: Electron.WebContents) => boolean
 ): RendererTarget => ({
   id: sender.id,
+  allowProcessorRateIncrease: true,
   isDestroyed: () => sender.isDestroyed(),
   isVisible: () =>
     isAlwaysFed(sender) ||

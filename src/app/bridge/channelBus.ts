@@ -17,6 +17,8 @@ export const CHANNEL_DELIVERY = 'channels:delivery';
  */
 export interface RendererTarget {
   readonly id: number;
+  /** Assigned by the host to app windows allowed to request faster processing. */
+  readonly allowProcessorRateIncrease?: boolean;
   isDestroyed(): boolean;
   isVisible(): boolean;
   send(channel: string, name: string, payload: unknown): void;
@@ -293,24 +295,30 @@ export class ChannelBus {
   }
 
   /**
-   * Highest delivery rate any visible subscriber currently wants, optionally
-   * limited to one channel. The SDK poll loop uses the overall rate to choose
-   * how often to poll the sim.
+   * Highest delivery rate any visible subscriber currently wants. The SDK poll
+   * loop uses this rate to choose how often to poll the sim.
    */
-  maxActiveRateHz(channel?: string): number | undefined {
+  maxActiveRateHz(): number | undefined {
     let max: number | undefined;
-    const groups =
-      channel === undefined
-        ? this.subscriptions.values()
-        : [this.subscriptions.get(channel)];
-    for (const subscribers of groups) {
-      if (!subscribers) continue;
+    for (const subscribers of this.subscriptions.values()) {
       for (const subscription of subscribers.values()) {
         if (!subscription.active || subscription.rateHz === 'event') continue;
         if (max === undefined || subscription.rateHz > max) {
           max = subscription.rateHz;
         }
       }
+    }
+    return max;
+  }
+
+  maxActiveProcessorRateHz(channel: string): number | undefined {
+    const subscribers = this.subscriptions.get(channel);
+    if (!subscribers) return undefined;
+    let max: number | undefined;
+    for (const { active, target, rateHz } of subscribers.values()) {
+      if (!active || !target.allowProcessorRateIncrease || rateHz === 'event')
+        continue;
+      if (max === undefined || rateHz > max) max = rateHz;
     }
     return max;
   }

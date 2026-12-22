@@ -151,9 +151,10 @@ describe('ProcessorHost', () => {
     const channel = 'relative-gaps.snapshot';
     const bus = new ChannelBus({ deliveryEnabled: false });
     const slow = target(1);
-    const fast = target(2);
+    const fast = { ...target(2), allowProcessorRateIncrease: true };
     const processor = fakeProcessor(channel, 5);
     bus.subscribe(slow, channel, 5);
+    bus.subscribe(target(3), channel, 25);
     const host = new ProcessorHost({
       bus,
       metrics: metrics(),
@@ -190,7 +191,7 @@ describe('ProcessorHost', () => {
   it('anchors a changed cadence to the last processed frame', () => {
     const channel = 'relative-gaps.snapshot';
     const bus = new ChannelBus({ deliveryEnabled: false });
-    const renderer = target(1);
+    const renderer = { ...target(1), allowProcessorRateIncrease: true };
     const processor = fakeProcessor(channel, 5);
     let now = 0;
     bus.subscribe(renderer, channel, 25);

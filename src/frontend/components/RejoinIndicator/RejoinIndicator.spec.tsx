@@ -57,14 +57,14 @@ function mountIndicator() {
           ...changes,
         });
       }),
-    sendGaps: (times: number[], sessionNum = 0, elapsedMs = 200) =>
+    sendGaps: (times: (number | null)[], sessionNum = 0, elapsedMs = 200) =>
       act(() => {
         now += elapsedMs;
         gaps({
           sessionNum,
           version: 1,
           focusCarIdx: 0,
-          relativePcts: [0, ...times.map((t) => t / 100)],
+          relativePcts: [0, ...times.map((t) => (t === null ? null : t / 100))],
           deltas: [0, ...times],
         });
       }),
@@ -179,6 +179,52 @@ describe('RejoinIndicator', () => {
     );
   });
 
+  it('keeps static Clear and unknown at 5 Hz', () => {
+    const { sendTrack, sendGaps, subscribe, container } = mountIndicator();
+    sendTrack();
+    sendGaps([1]);
+    expect(container.textContent).toBe('Clear');
+    sendGaps([null]);
+    expect(container.textContent).toBe('Hold');
+    expect(subscribe).not.toHaveBeenCalledWith(
+      'relative-gaps.snapshot',
+      expect.any(Function),
+      25
+    );
+
+    sendGaps([-2.5]);
+    expect(screen.getByText('2.5s gap')).toBeTruthy();
+    expect(subscribe).toHaveBeenLastCalledWith(
+      'relative-gaps.snapshot',
+      expect.any(Function),
+      25
+    );
+    sendGaps([0.1], 0, 40);
+    expect(container.textContent).toBe('Clear');
+    expect(subscribe).toHaveBeenLastCalledWith(
+      'relative-gaps.snapshot',
+      expect.any(Function),
+      5
+    );
+  });
+
+  it('uses the new session gaps when its track snapshot arrives second', () => {
+    const { sendTrack, sendGaps, container, subscribe } = mountIndicator();
+    sendTrack();
+    sendGaps([-4]);
+    expect(screen.getByText('4.0s gap')).toBeTruthy();
+
+    sendGaps([-2.2], 1, 40);
+    expect(container).toBeEmptyDOMElement();
+    sendTrack({ sessionNum: 1 }, 40);
+    expect(screen.getByText('2.2s gap')).toBeTruthy();
+    expect(subscribe).toHaveBeenLastCalledWith(
+      'relative-gaps.snapshot',
+      expect.any(Function),
+      25
+    );
+  });
+
   it('drops hidden demand and waits for matching snapshots after a session change or reconnect', () => {
     const { container, subscribe, unsubscribe, sendTrack, sendGaps } =
       mountIndicator();
@@ -196,7 +242,7 @@ describe('RejoinIndicator', () => {
     expect(screen.getByText('Caution · 1 car')).toBeTruthy();
     unsubscribe.mockClear();
     sendTrack({ isReplayPlaying: true });
-    expect(unsubscribe).toHaveBeenCalled();
+    expect(unsubscribe).toHaveBeenCalledOnce();
     sendTrack({ dataStale: true });
     sendTrack();
     expect(container).toBeEmptyDOMElement();

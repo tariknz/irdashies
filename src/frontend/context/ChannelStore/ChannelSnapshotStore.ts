@@ -52,7 +52,7 @@ export class ChannelSelectionStore<
     private readonly parent: ChannelSnapshotStore<K>,
     selector: ChannelSelector<K, Selected>,
     equality: ChannelEquality<Selected>,
-    readonly rateHz?: number,
+    public rateHz?: number,
     private readonly enabled = true
   ) {
     this.selector = selector;
@@ -83,6 +83,12 @@ export class ChannelSelectionStore<
     this.selector = selector;
     this.equality = equality;
     this.parent.refresh(this);
+  }
+
+  setRateHz(rateHz: number | undefined): void {
+    if (this.rateHz === rateHz) return;
+    this.rateHz = rateHz;
+    this.parent.updateRate(this);
   }
 
   evaluate(
@@ -197,6 +203,10 @@ export class ChannelSnapshotStore<K extends ChannelName> {
   refresh(selection: ChannelSelection<K>): void {
     if (!this.selections.has(selection)) return;
     selection.refresh(this.now());
+  }
+
+  updateRate(selection: ChannelSelection<K>): void {
+    if (this.selections.has(selection)) this.syncBridgeSubscription();
   }
 
   report(error: unknown): void {
