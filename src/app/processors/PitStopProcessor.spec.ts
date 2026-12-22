@@ -105,6 +105,41 @@ describe('PitStopProcessor', () => {
     ]);
   });
 
+  it('preserves open stops while growing and records stops above index 63', () => {
+    const processor = new PitStopProcessor();
+    const cars = Array.from({ length: 64 }, () => onTrack());
+    processor.init(session([{ carIdx: 71, userId: 31, name: 'Driver C' }]));
+    processor.onFrame(frame(100, cars));
+    cars[0] = onPitRoad();
+    processor.onFrame(frame(101, cars));
+
+    cars.push(...Array.from({ length: 8 }, () => onTrack()));
+    cars[0] = inStall();
+    cars[64] = inStall();
+    processor.onFrame(frame(110, cars));
+    expect(stopsOf(processor)).toHaveLength(1);
+
+    cars[71] = { ...onPitRoad(), repairs: 1 };
+    processor.onFrame(frame(120, cars));
+    cars[71] = inStall();
+    processor.onFrame(frame(128, cars));
+    cars[0] = onTrack(6);
+    cars[71] = { ...onTrack(6), repairs: 2 };
+    processor.onFrame(frame(140, cars));
+
+    expect(stopsOf(processor)).toEqual([
+      expect.objectContaining({ carIdx: 0, entryTime: 101, stallSeconds: 30 }),
+      expect.objectContaining({
+        carIdx: 71,
+        entryTime: 120,
+        exitTime: 140,
+        stallSeconds: 12,
+        driverNameIn: 'Driver C',
+        fastRepairs: 1,
+      }),
+    ]);
+  });
+
   it('records the sim roster and class, and the league class at the time', () => {
     const sim = session([
       { carIdx: 0, userId: 11, name: 'Driver A' },
@@ -386,15 +421,24 @@ describe('PitStopProcessor', () => {
   it('keeps recorded stops after a disconnect', () => {
     const processor = new PitStopProcessor();
     processor.init(session(ROSTER));
-    processor.onFrame(frame(100, [onTrack(), onTrack()]));
-    processor.onFrame(frame(101, [onPitRoad(), onTrack()]));
-    processor.onFrame(frame(110, [inStall(), onTrack()]));
+    const cars = Array.from({ length: 65 }, () => onTrack());
+    processor.onFrame(frame(100, cars));
+    cars[64] = onPitRoad();
+    processor.onFrame(frame(101, cars));
+    cars[64] = inStall();
+    processor.onFrame(frame(110, cars));
     processor.onLifecycle({ type: 'disconnect' });
 
     expect(stopsOf(processor)[0]).toMatchObject({
+      carIdx: 64,
       exitTime: 110,
       stallEnteredAt: null,
     });
+    processor.onFrame(frame(150, cars));
+    cars[64] = onTrack();
+    processor.onFrame(frame(155, cars));
+    expect(stopsOf(processor)).toHaveLength(1);
+    expect(stopsOf(processor)[0].exitTime).toBe(110);
   });
 
   it('restores saved stops ahead of ones recorded since a restart', () => {
