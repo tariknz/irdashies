@@ -1,5 +1,6 @@
 import type { TrackGeometry } from '@irdashies/domain/track';
 import type { DiveHint } from './radarHints';
+import type { RadarText } from './radarText';
 import type { RadarArcStyle, RadarHazardKind } from '@irdashies/types';
 
 export interface RadarDrawCar {
@@ -148,6 +149,7 @@ export interface RadarScene {
   cars: readonly RadarDrawCar[];
   follow: RadarDrawFollow | null;
   style: RadarStyle;
+  text: RadarText;
   /** Seconds, for the pulse on cars alongside. */
   time: number;
   /** Metres we have driven, for the moving dashes. */

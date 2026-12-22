@@ -18,6 +18,7 @@ import {
   RatingBadge,
   type RatingBadgeProps,
 } from '../shared/DriverRatingBadge/RatingBadge';
+import { useT } from '@irdashies/i18n';
 import { formatClassLabel } from './formatClassLabel';
 import {
   normalizeFasterCarsDisplayOrder,
@@ -72,6 +73,7 @@ const CARD_DENSITY = {
 } satisfies Record<NonNullable<GeneralSettingsType['compactMode']>, unknown>;
 
 export const FasterCarsFromBehind = () => {
+  const t = useT('widgets/fastercarsfrombehind');
   const numCarClasses = useWeekendInfoNumCarClasses();
   const isMultiClass = (numCarClasses ?? 0) > 1;
   const settings = useFasterCarsSettings();
@@ -104,7 +106,7 @@ export const FasterCarsFromBehind = () => {
   return (
     <div
       role="list"
-      aria-label="Faster cars behind"
+      aria-label={t('ariaLabel')}
       className={`flex h-full flex-col ${density.spacing} ${containerAlignment}`}
     >
       {orderedCars.map((car) => (
@@ -136,6 +138,7 @@ export const FasterCarsFromBehindDisplay = memo(
     isMultiClass = false,
     isClosest = false,
   }: FasterCarsFromBehindProps) => {
+    const t = useT('widgets/fastercarsfrombehind');
     const settings = useFasterCarsSettings();
     const density = CARD_DENSITY[useGeneralSettings()?.compactMode ?? 'off'];
 
@@ -172,11 +175,11 @@ export const FasterCarsFromBehindDisplay = memo(
         style={{ transform: `scaleX(${proximity / 100})` }}
       />
     );
-    const classText = classLabel === '—' ? 'Class unavailable' : classLabel;
+    const classText = classLabel === '—' ? t('class.unavailable') : classLabel;
     const positionText =
       position === undefined
-        ? 'class position unavailable'
-        : `class position ${position}`;
+        ? t('row.classPositionUnavailable')
+        : t('row.classPosition', { position });
     const classDescription = settings?.showClassPosition
       ? `${classText}, ${positionText}`
       : classText;
@@ -226,13 +229,15 @@ export const FasterCarsFromBehindDisplay = memo(
         key="distance"
         aria-label={
           validDistance
-            ? `${Math.abs(distance).toFixed(1)} seconds behind`
-            : 'Gap unavailable'
+            ? t('gap.ariaLabel', { seconds: Math.abs(distance).toFixed(1) })
+            : t('gap.unavailable.ariaLabel')
         }
         className={`min-w-[5ch] shrink-0 text-right leading-none font-semibold tabular-nums ${density.countdown} ${urgent ? 'text-red-300' : ''}`}
       >
         {validDistance ? `−${Math.abs(distance).toFixed(1)}` : '—'}
-        <span className="ml-1 text-[11px] font-normal text-[#a5afbd]">s</span>
+        <span className="ml-1 text-[11px] font-normal text-[#a5afbd]">
+          {t('common:unit.second')}
+        </span>
       </span>
     );
 
@@ -254,7 +259,9 @@ export const FasterCarsFromBehindDisplay = memo(
         </span>
         {settings?.showClassPosition && (
           <span className="max-w-full truncate px-1 text-[#edf0f4] tabular-nums">
-            {position === undefined ? '—' : `P${position}`}
+            {position === undefined
+              ? '—'
+              : t('common:position.short', { position })}
           </span>
         )}
       </span>
@@ -265,12 +272,14 @@ export const FasterCarsFromBehindDisplay = memo(
         key="position"
         aria-label={
           position === undefined
-            ? 'Class position unavailable'
-            : `Class position ${position}`
+            ? t('position.unavailable.ariaLabel')
+            : t('position.ariaLabel', { position })
         }
         className="min-w-[3ch] shrink-0 text-right font-semibold tabular-nums"
       >
-        {position === undefined ? '—' : `P${position}`}
+        {position === undefined
+          ? '—'
+          : t('common:position.short', { position })}
       </span>
     );
 

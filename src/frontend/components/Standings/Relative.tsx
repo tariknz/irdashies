@@ -91,7 +91,7 @@ export const Relative = () => {
     useTrackStateSelector(trackStateSelectors.sessionFlags) ?? 0;
   const flagContourSetting = savedSettings?.stylingOptions?.flagContour;
   const flagContourStyle = flagContourSetting?.enabled
-    ? getFlagContourStyle(getFlag(sessionFlags).label)
+    ? getFlagContourStyle(getFlag(sessionFlags).flag)
     : undefined;
   const borderWidth = flagContourSetting?.borderWidth ?? 5;
 

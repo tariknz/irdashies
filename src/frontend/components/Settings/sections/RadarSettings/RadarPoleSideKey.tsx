@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { KeybindingsMap } from '@irdashies/types';
 import logger from '@irdashies/utils/logger';
 import { BindingRow } from '../KeybindingsSettings';
+import { useT } from '@irdashies/i18n';
 
 const ACTION_ID = 'radar-flip-pole-side';
 
@@ -11,6 +12,7 @@ const ACTION_ID = 'radar-flip-pole-side';
  * the player can flip it and have it remembered.
  */
 export const RadarPoleSideKey = () => {
+  const t = useT('widgets/radar');
   const [bindings, setBindings] = useState<KeybindingsMap | null>(null);
 
   useEffect(() => {
@@ -27,13 +29,10 @@ export const RadarPoleSideKey = () => {
   return (
     <div className="space-y-1">
       <div className="text-xs uppercase tracking-wider text-slate-500">
-        Pole side key
+        {t('settings.poleSideKey.label')}
       </div>
       <p className="text-sm text-slate-400">
-        In some cases the radar may draw the lanes on the wrong side at a start,
-        restart or standing grid, because the sim does not say which side the
-        pole line is on. The key flips the side on the current track and
-        remembers it for future races.
+        {t('settings.poleSideKey.description')}
       </p>
       {entry && (
         <BindingRow
