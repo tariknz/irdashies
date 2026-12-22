@@ -85,6 +85,11 @@ export class WebSocketBridge
     (widgetId: string, hide: boolean) => void
   >();
   private languageCallbacks = new Set<(language: string) => void>();
+  /**
+   * The sim's running state, so a late subscriber is told at once: the page
+   * renders after initialState landed, and only changes follow it.
+   */
+  private currentIsRunning: boolean | undefined;
   /** The overlay language, so a late subscriber is told at once. */
   private currentLanguage: string | undefined;
   private racePlanCallbacks = new Set<(state: RacePlanState) => void>();
@@ -209,13 +214,7 @@ export class WebSocketBridge
             });
           }
           if (state.isRunning !== undefined) {
-            this.runningCallbacks.forEach((cb) => {
-              try {
-                cb(state.isRunning);
-              } catch (e) {
-                logger.error('Error in running state callback:', e);
-              }
-            });
+            this.publishRunningState(state.isRunning);
           }
           if (state.isDemoMode !== undefined) {
             this.currentIsDemoMode = state.isDemoMode;
@@ -264,13 +263,7 @@ export class WebSocketBridge
           });
           break;
         case 'runningState':
-          this.runningCallbacks.forEach((cb) => {
-            try {
-              cb(data);
-            } catch (e) {
-              logger.error('Error in running state callback:', e);
-            }
-          });
+          this.publishRunningState(data);
           break;
         case 'dashboardUpdated': {
           const {
@@ -553,6 +546,7 @@ export class WebSocketBridge
   ): (() => void) | undefined {
     if (!callback) return undefined;
     this.runningCallbacks.add(callback);
+    if (this.currentIsRunning !== undefined) callback(this.currentIsRunning);
     return () => this.runningCallbacks.delete(callback);
   }
 
@@ -615,6 +609,17 @@ export class WebSocketBridge
     this.racePlanCallbacks.clear();
     this.languageCallbacks.clear();
     this.connectionOpenedCallbacks.clear();
+  }
+
+  private publishRunningState(running: boolean): void {
+    this.currentIsRunning = running;
+    this.runningCallbacks.forEach((cb) => {
+      try {
+        cb(running);
+      } catch (e) {
+        logger.error('Error in running state callback:', e);
+      }
+    });
   }
 
   private publishSimulator(simulator: ActiveSimulator | null): void {
