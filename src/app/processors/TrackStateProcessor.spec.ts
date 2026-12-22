@@ -31,7 +31,7 @@ describe('TrackStateProcessor', () => {
 
     expect(processor.snapshot()).toMatchObject({
       focusCarIdx: 2,
-      carIdxLapDistPct: [0.1, 0.201, 0.3],
+      carIdxLapDistPct: [0.1004, 0.2005, 0.30049],
       carIdxOnPitRoad: [false, true, false],
       carIdxTrackSurface: [3, 2, 3],
       carIdxClassPosition: [1, 2, 3],
@@ -48,32 +48,35 @@ describe('TrackStateProcessor', () => {
     });
   });
 
-  it('reuses buffers, publishes only changes, and resets on disconnect', () => {
-    const processor = new TrackStateProcessor();
-    const telemetry = frame({ CarIdxLapDistPct: [0.25], IsOnTrack: [true] });
-    processor.onFrame(telemetry);
-    const positions = processor.snapshot().carIdxLapDistPct;
-    processor.onFrame(telemetry);
-    expect(processor.snapshot().version).toBe(1);
-    expect(processor.snapshot().carIdxLapDistPct).toBe(positions);
+  it.each(['disconnect', 'sessionNumChange'] as const)(
+    'reuses buffers, publishes only changes, and resets on %s',
+    (type) => {
+      const processor = new TrackStateProcessor();
+      const telemetry = frame({ CarIdxLapDistPct: [0.25], IsOnTrack: [true] });
+      processor.onFrame(telemetry);
+      const positions = processor.snapshot().carIdxLapDistPct;
+      processor.onFrame(telemetry);
+      expect(processor.snapshot().version).toBe(1);
+      expect(processor.snapshot().carIdxLapDistPct).toBe(positions);
 
-    processor.onLifecycle({ type: 'disconnect' });
-    expect(processor.snapshot()).toMatchObject({
-      carIdxLapDistPct: [],
-      isOnTrack: false,
-      sessionNum: null,
-      version: 2,
-    });
-  });
+      processor.onLifecycle({ type });
+      expect(processor.snapshot()).toMatchObject({
+        carIdxLapDistPct: [],
+        isOnTrack: false,
+        sessionNum: null,
+        version: 2,
+      });
+    }
+  );
 
-  it('ignores sub-millipercent position movement', () => {
+  it('publishes position changes smaller than one thousandth of a lap', () => {
     const processor = new TrackStateProcessor();
     processor.onFrame(frame({ CarIdxLapDistPct: [0.12341] }));
     processor.onFrame(frame({ CarIdxLapDistPct: [0.12344] }));
 
     expect(processor.snapshot()).toMatchObject({
-      carIdxLapDistPct: [0.123],
-      version: 1,
+      carIdxLapDistPct: [0.12344],
+      version: 2,
     });
   });
 

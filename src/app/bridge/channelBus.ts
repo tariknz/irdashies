@@ -17,6 +17,8 @@ export const CHANNEL_DELIVERY = 'channels:delivery';
  */
 export interface RendererTarget {
   readonly id: number;
+  /** Assigned by the host to app windows allowed to request faster processing. */
+  readonly allowProcessorRateIncrease?: boolean;
   isDestroyed(): boolean;
   isVisible(): boolean;
   send(channel: string, name: string, payload: unknown): void;
@@ -293,10 +295,8 @@ export class ChannelBus {
   }
 
   /**
-   * Highest delivery rate any visible subscriber currently wants, across all
-   * snapshot channels — undefined when nothing visible is subscribed. The SDK
-   * poll loop reads this to decide whether a 60 Hz consumer (LapTrace's sample
-   * channel, the Input widget) is on screen and worth polling the sim for.
+   * Highest delivery rate any visible subscriber currently wants. The SDK poll
+   * loop uses this rate to choose how often to poll the sim.
    */
   maxActiveRateHz(): number | undefined {
     let max: number | undefined;
@@ -307,6 +307,18 @@ export class ChannelBus {
           max = subscription.rateHz;
         }
       }
+    }
+    return max;
+  }
+
+  maxActiveProcessorRateHz(channel: string): number | undefined {
+    const subscribers = this.subscriptions.get(channel);
+    if (!subscribers) return undefined;
+    let max: number | undefined;
+    for (const { active, target, rateHz } of subscribers.values()) {
+      if (!active || !target.allowProcessorRateIncrease || rateHz === 'event')
+        continue;
+      if (max === undefined || rateHz > max) max = rateHz;
     }
     return max;
   }

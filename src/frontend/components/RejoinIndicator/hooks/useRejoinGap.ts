@@ -17,6 +17,7 @@ import {
   type RejoinGap,
   type RejoinTraffic,
 } from '../rejoinGap';
+import { REJOIN_UPDATE_RATE_HZ } from '../widgetRuntimeDefinition';
 
 const selectTraffic = (state: TrackStateSnapshot): RejoinTraffic => ({
   sessionNum: state.sessionNum,
@@ -40,6 +41,11 @@ const sameDisplay = (a: RejoinGap | null, b: RejoinGap | null) => {
   return true;
 };
 
+const rateForGap = (gap: RejoinGap | null | undefined) =>
+  gap && ('cars' in gap || (gap.status === 'clear' && gap.seconds !== null))
+    ? REJOIN_UPDATE_RATE_HZ
+    : undefined;
+
 const useLiveRejoinGap = (
   playerIndex: number | undefined,
   { careGap, stopGap }: GapSettings
@@ -50,6 +56,7 @@ const useLiveRejoinGap = (
     useSessionStore((s) => s.session?.DriverInfo?.PaceCarIdx) ?? -1;
   const traffic = useTrackStateSelector(selectTraffic, {
     enabled,
+    rateHz: REJOIN_UPDATE_RATE_HZ,
     equality: sameTraffic,
   });
   const selectGap = useCallback(
@@ -71,6 +78,7 @@ const useLiveRejoinGap = (
   );
   return useChannelSelector('relative-gaps.snapshot', selectGap, {
     enabled,
+    rateHzForSelection: rateForGap,
     equality: sameDisplay,
   });
 };

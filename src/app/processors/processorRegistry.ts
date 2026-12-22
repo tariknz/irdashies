@@ -140,6 +140,7 @@ export const createProcessorDefinitions = ({
   defineProcessor({
     channel: 'relative-gaps.snapshot',
     dependencies: ['reference-laps.snapshot'],
+    followSubscriberRate: true,
     metricsPrefix: 'relativeGap',
     create: ({ snapshot }) =>
       new RelativeGapProcessor({
