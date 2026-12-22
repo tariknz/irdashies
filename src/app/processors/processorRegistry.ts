@@ -44,6 +44,7 @@ import { CarDynamicsProcessor } from './CarDynamicsProcessor';
 import { SessionTimingProcessor } from './SessionTimingProcessor';
 import { StandingsProcessor } from './StandingsProcessor';
 import { TrackStateProcessor } from './TrackStateProcessor';
+import { MapDriverStatusProcessor } from './MapDriverStatusProcessor';
 import type { PoleSideSettings } from '@irdashies/types';
 
 interface ProcessorRegistryOptions {
@@ -210,6 +211,11 @@ export const createProcessorDefinitions = ({
     channel: 'track-state.snapshot',
     metricsPrefix: 'trackState',
     create: () => new TrackStateProcessor(),
+  }),
+  defineProcessor({
+    channel: 'map-driver-status.snapshot',
+    metricsPrefix: 'mapDriverStatus',
+    create: () => new MapDriverStatusProcessor(),
   }),
   defineProcessor({
     channel: 'camera.state',

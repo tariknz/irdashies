@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import type { MapDriverStatusSnapshot } from '@irdashies/types';
 import { useTrackId } from './hooks/useTrackId';
 import { useDriverProgress } from './hooks/useDriverProgress';
 import { useTrackMapSettings } from './hooks/useTrackMapSettings';
@@ -8,6 +9,7 @@ import { usePlayerIconImage } from './hooks/usePlayerIconImage';
 import { TrackCanvas } from './TrackCanvas';
 import { useDriverLivePositions } from '@irdashies/domain';
 import {
+  useChannelSelector,
   useSessionVisibility,
   useTrackStateSnapshot,
   useSessionStore,
@@ -21,6 +23,8 @@ const debug = import.meta.env.DEV || import.meta.env.MODE === 'storybook';
 const EMBEDDED_MAX_FPS = 30;
 
 const NO_SECTORS: never[] = [];
+const selectDriverStatus = (snapshot: MapDriverStatusSnapshot) =>
+  snapshot.statusByCarIdx;
 
 export const TrackMap = ({ embedded = false }: { embedded?: boolean }) => {
   const trackId = useTrackId();
@@ -56,14 +60,16 @@ export const TrackMap = ({ embedded = false }: { embedded?: boolean }) => {
   const driverLivePositions = useDriverLivePositions({
     enabled: settings?.displayMode === 'livePosition',
   });
+  const sessionVisible = useSessionVisibility(settings?.sessionVisibility);
+  const showMap =
+    sessionVisible && (!settings?.showOnlyWhenOnTrack || isOnTrack);
+  const driverStatus = useChannelSelector(
+    'map-driver-status.snapshot',
+    selectDriverStatus,
+    { enabled: !!trackId && !!showMap && settings?.showDriverStatus === true }
+  );
 
-  if (!useSessionVisibility(settings?.sessionVisibility)) return <></>;
-
-  if (settings?.showOnlyWhenOnTrack && !isOnTrack) {
-    return <></>;
-  }
-
-  if (!trackId) return <></>;
+  if (!trackId || !showMap) return <></>;
 
   return (
     <div className="w-full h-full">
@@ -73,6 +79,7 @@ export const TrackMap = ({ embedded = false }: { embedded?: boolean }) => {
         driverIdentities={identities}
         turnLabels={turnLabels}
         showCarNumbers={settings?.showCarNumbers ?? true}
+        driverStatus={driverStatus ?? undefined}
         displayMode={settings?.displayMode ?? 'carNumber'}
         invertTrackColors={settings?.invertTrackColors ?? false}
         driverCircleSize={settings?.driverCircleSize ?? 40}

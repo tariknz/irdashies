@@ -39,6 +39,7 @@ export interface ChannelPayloads {
   'session-bar.snapshot': SessionBarSnapshot;
   'standings.snapshot': StandingsSnapshot;
   'track-state.snapshot': TrackStateSnapshot;
+  'map-driver-status.snapshot': MapDriverStatusSnapshot;
   'lap-trace.sample': LapTraceSampleSnapshot;
   'lap-trace.session-best': SessionBestLapSnapshot;
   'session.lifecycle': SessionLifecycleEvent;
@@ -55,6 +56,16 @@ export interface ChannelPayloads {
   'pit-stops.snapshot': PitStopsSnapshot;
   'tyre-history.snapshot': TyreHistoryUpdate | null;
   'camera.state': CameraStateSnapshot;
+}
+
+export type MapDriverStatus = 'repair' | 'penalty' | 'slowdown';
+export type MapDriverStatusByCarIdx = Readonly<
+  Partial<Record<number, MapDriverStatus>>
+>;
+
+export interface MapDriverStatusSnapshot {
+  readonly statusByCarIdx: MapDriverStatusByCarIdx | null;
+  readonly version: number;
 }
 
 export interface TrackStateSnapshot {
@@ -859,6 +870,11 @@ export const channelRegistry = {
     kind: 'snapshot',
     defaultRateHz: 25,
     maxRateHz: 25,
+  },
+  'map-driver-status.snapshot': {
+    kind: 'snapshot',
+    defaultRateHz: 5,
+    maxRateHz: 5,
   },
   'lap-trace.sample': {
     kind: 'snapshot',
