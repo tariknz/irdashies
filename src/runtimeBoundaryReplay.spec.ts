@@ -36,6 +36,7 @@ type RuntimeOwnedChannelName =
   | 'pit-stops.snapshot'
   | 'replay.context'
   | 'streamchat.messages'
+  | 'grid.playback'
   | 'streamchat.emotes';
 type SnapshotChannelName = Exclude<
   ChannelName,

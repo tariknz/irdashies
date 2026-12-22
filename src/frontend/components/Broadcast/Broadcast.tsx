@@ -1,3 +1,5 @@
+import { useGrid } from '@irdashies/domain/broadcast/useGrid';
+import { useWidgetOfType } from '@irdashies/domain/widgetInstance';
 import { useMemo } from 'react';
 import {
   sessionBarSelectors,
@@ -51,6 +53,18 @@ const ordinal = (n: number) =>
   `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? 'th'}`;
 
 export const Broadcast = () => {
+  const widget = useWidgetOfType('startinggrid');
+  const settings = useBroadcastConfig('startinggrid');
+  return widget?.enabled && settings?.hideTower ? (
+    <GuardedTower />
+  ) : (
+    <BroadcastTower />
+  );
+};
+function GuardedTower() {
+  return useGrid().frame ? null : <BroadcastTower />;
+}
+const BroadcastTower = () => {
   const settings = useBroadcastConfig('broadcast');
   const isSessionVisible = useSessionVisibility(settings?.sessionVisibility);
   const trackName = useTrackDisplayName();

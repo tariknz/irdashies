@@ -53,6 +53,7 @@ export interface ChannelPayloads {
   'streamchat.emotes': StreamChatEmotesSnapshot;
   'race-plan.progress': RacePlanProgressSnapshot;
   'pit-stops.snapshot': PitStopsSnapshot;
+  'grid.playback': import('../gridPlayback').GridPlayback;
   'camera.state': CameraStateSnapshot;
 }
 
@@ -870,6 +871,7 @@ export const channelRegistry = {
     maxRateHz: 2,
   },
   // Publishes on change only: the sim switched camera group, camera or car.
+  'grid.playback': { kind: 'snapshot', defaultRateHz: 10, maxRateHz: 10 },
   'camera.state': {
     kind: 'snapshot',
     defaultRateHz: 5,

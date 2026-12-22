@@ -5,6 +5,7 @@ export default {
   sessionData: true,
   // raceControl.incidents is an event channel, subscribed directly.
   channels: [
+    'grid.playback',
     'car-speeds.snapshot',
     'lap-times.snapshot',
     'radio.snapshot',

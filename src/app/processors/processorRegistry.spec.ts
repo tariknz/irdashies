@@ -18,6 +18,7 @@ const RUNTIME_OWNED_CHANNELS = [
   'replay.context',
   'streamchat.messages',
   'streamchat.emotes',
+  'grid.playback',
 ];
 
 describe('processor registry', () => {
