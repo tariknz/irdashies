@@ -98,7 +98,7 @@ export class PitStopRuntime {
       // A restore still loading belongs to the previous event.
       this.restore = undefined;
     }
-    this.publish(false);
+    if (this.publish(false)) this.save();
   }
 
   onFrame(frame: Telemetry): void {

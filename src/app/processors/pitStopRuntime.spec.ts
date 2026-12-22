@@ -15,10 +15,10 @@ import {
   type PitStopPersistence,
 } from './pitStopRuntime';
 
-const session = (subSessionId: number): Session =>
+const session = (subSessionId: number, driverId = 11, name = 'A'): Session =>
   ({
     WeekendInfo: { SubSessionID: subSessionId },
-    DriverInfo: { Drivers: [{ CarIdx: 0, UserID: 11, UserName: 'A' }] },
+    DriverInfo: { Drivers: [{ CarIdx: 0, UserID: driverId, UserName: name }] },
   }) as unknown as Session;
 
 const frame = (sessionTime: number): Telemetry =>
@@ -268,6 +268,48 @@ describe('PitStopRuntime', () => {
         tyres: { 0: { count: 1, all: [0], changes: [0], lastExit: 1 } },
       }
     );
+    runtime.dispose();
+  });
+
+  it('saves a late driver correction without another completed stop', async () => {
+    const { runtime, loads, persistence, published } = setup();
+    runtime.onSession(session(1001));
+    runtime.onFrame(frame(5));
+    loads.get(1001)?.(null);
+    await settle();
+    recordStop(runtime);
+    expect(persistence.save).toHaveBeenCalledOnce();
+    expect(persistence.save).toHaveBeenLastCalledWith(
+      { subSessionId: 1001, sessionNum: 0 },
+      expect.objectContaining({
+        stops: [
+          expect.objectContaining({ driverIdOut: 11, driverNameOut: 'A' }),
+        ],
+      })
+    );
+
+    runtime.onSession(session(1001, 22, 'B'));
+    expect(published()?.stops[0]).toMatchObject({
+      driverIdOut: 22,
+      driverNameOut: 'B',
+    });
+    expect(persistence.save).toHaveBeenCalledTimes(2);
+    expect(persistence.save).toHaveBeenLastCalledWith(
+      { subSessionId: 1001, sessionNum: 0 },
+      expect.objectContaining({
+        stops: [
+          expect.objectContaining({
+            driverIdIn: 11,
+            driverNameIn: 'A',
+            driverIdOut: 22,
+            driverNameOut: 'B',
+          }),
+        ],
+      })
+    );
+    runtime.onSession(session(1001, 22, 'B'));
+    runtime.onFrame(frame(21));
+    expect(persistence.save).toHaveBeenCalledTimes(2);
     runtime.dispose();
   });
 
