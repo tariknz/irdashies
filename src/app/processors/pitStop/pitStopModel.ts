@@ -1,6 +1,7 @@
 import type {
   FuelLapData,
   PitEstimateSource,
+  PitRejoinPosition,
   PitRuleFamily,
   PitServiceRule,
   PitServiceSample,
@@ -624,7 +625,14 @@ export const rejoinOffset = (
   return { offsetPct: forwardPct(then, playerPct), lapsLost };
 };
 
+export interface RaceField {
+  playerIdx: number;
+  completed: readonly number[];
+  classOf: (idx: number) => number | undefined;
+}
+
 export interface TrafficInput {
+  race?: RaceField;
   playerPct: number;
   /** The rejoin point behind the player, as published in the snapshot. */
   offsetPct: number;
@@ -641,6 +649,7 @@ export interface TrafficInput {
 }
 
 export interface Traffic {
+  position?: PitRejoinPosition;
   ahead: number | null;
   behind: number | null;
   /** Seconds on the player's reference lap. */
@@ -682,16 +691,54 @@ export const projectTraffic = (input: TrafficInput): Traffic => {
   const driveSeconds = exitPct !== null ? between(playerPct, exitPct) : 0;
   const stopSeconds = Math.max(0, lossSeconds);
 
-  const result = { ...none };
+  // Neighbours wrap every lap. Race position instead compares absolute
+  // progress, including cars a lap down and stops longer than one lap.
+  const race = input.race;
+  const playerLap = race?.completed[race.playerIdx] ?? -1;
+  const playerClass = race?.classOf(race.playerIdx);
+  const position =
+    playerLap >= 0 && playerClass !== undefined
+      ? { classBefore: 1, classAfter: 1, overallBefore: 1, overallAfter: 1 }
+      : undefined;
+  const playerTime = reference
+    ? (timeAtPct(reference, playerPct) ?? playerPct * lap)
+    : playerPct * lap;
+  const ghostTime = reference
+    ? (timeAtPct(reference, ghost) ?? ghost * lap)
+    : ghost * lap;
+  const result: Traffic = { ...none };
+  if (position) result.position = position;
   for (let carIdx = 0; carIdx < carPcts.length; carIdx++) {
     const carPct = carPcts[carIdx];
-    if (!(carPct >= 0) || !include(carIdx)) continue;
-    const own = carLapSeconds(carIdx);
+    if (!(carPct >= 0 && carPct <= 1) || carIdx === race?.playerIdx) continue;
+    const moving = include(carIdx);
+    const carClass = position ? race?.classOf(carIdx) : undefined;
+    if (!moving && carClass === undefined) continue;
+    const own = moving ? carLapSeconds(carIdx) : 0;
     const pace = own > 0 ? own : playerLapSeconds;
-    let gap = between(ghost, carPct);
-    gap +=
-      driveSeconds * (playerLapSeconds / pace - 1) +
-      stopSeconds * (lap / pace - 1);
+    const carTime = reference
+      ? (timeAtPct(reference, carPct) ?? carPct * lap)
+      : carPct * lap;
+    const paceChange = driveSeconds * (playerLapSeconds / pace - 1);
+    const completed = race?.completed[carIdx] ?? -1;
+    if (position && carClass !== undefined && completed >= 0) {
+      const current = (completed - playerLap) * lap + carTime - playerTime;
+      // Another car already in the pits has an unknown release time.
+      // Preserve its order until it returns to the racing surface.
+      const projected = moving
+        ? current + paceChange + (stopSeconds * lap) / pace
+        : current;
+      if (current > 0) {
+        position.overallBefore++;
+        if (carClass === playerClass) position.classBefore++;
+      }
+      if (projected > 0) {
+        position.overallAfter++;
+        if (carClass === playerClass) position.classAfter++;
+      }
+    }
+    if (!moving) continue;
+    let gap = carTime - ghostTime + paceChange + stopSeconds * (lap / pace - 1);
     gap = ((((gap + lap / 2) % lap) + lap) % lap) - lap / 2;
     if (gap > 0 && (result.aheadGap === null || gap < result.aheadGap)) {
       result.ahead = carIdx;

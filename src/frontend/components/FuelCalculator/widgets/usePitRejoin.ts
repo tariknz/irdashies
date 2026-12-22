@@ -3,6 +3,7 @@ import { useChannelSelector, useSessionDrivers } from '@irdashies/context';
 import type { Driver, PitStopEstimateSnapshot } from '@irdashies/types';
 
 const select = (s: PitStopEstimateSnapshot) => ({
+  position: s.position,
   state: s.state,
   inStop: s.inStop,
   loss: s.lossSeconds,
@@ -13,8 +14,13 @@ const select = (s: PitStopEstimateSnapshot) => ({
   behindGap: s.behindGapSeconds,
   needed: s.fuelStopNeeded,
 });
-export type Prediction = ReturnType<typeof select>;
+export type Prediction = Omit<ReturnType<typeof select>, 'position'> &
+  Pick<PitStopEstimateSnapshot, 'position'>;
 const equal = (a: Prediction, b: Prediction) =>
+  a.position?.classBefore === b.position?.classBefore &&
+  a.position?.classAfter === b.position?.classAfter &&
+  a.position?.overallBefore === b.position?.overallBefore &&
+  a.position?.overallAfter === b.position?.overallAfter &&
   a.state === b.state &&
   a.inStop === b.inStop &&
   a.loss === b.loss &&
