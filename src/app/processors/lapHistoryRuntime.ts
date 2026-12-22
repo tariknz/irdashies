@@ -24,9 +24,9 @@ export interface StoredLapHistory {
 
 export interface LapHistoryPersistence {
   /** Saves the session being recorded, under its session number. */
-  save(sessionId: string, snapshot: LapHistorySnapshot): void;
+  save(sessionId: string, snapshot: LapHistorySnapshot): void | Promise<void>;
   /** Copies a finished session now, before its buffers are reused. */
-  seal(sessionId: string, snapshot: LapHistorySnapshot): void;
+  seal(sessionId: string, snapshot: LapHistorySnapshot): void | Promise<void>;
   /** Reads stored crossings. The runtime decides when to apply them. */
   load(sessionId: string): Promise<StoredLapHistory | null>;
 }

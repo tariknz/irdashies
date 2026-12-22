@@ -158,6 +158,60 @@ describe('incidentStorage', () => {
     expect(onDisk[0].id).toBe('1');
   });
 
+  it('creates and updates an event log with only missing incidents', async () => {
+    const { appendIncident, mergeIncidents, loadIncidents } =
+      await import('./incidentStorage');
+    await mergeIncidents(
+      'replay123',
+      [{ ...makeIncident('old'), sessionTime: 10 }],
+      tmpDir
+    );
+    await appendIncident(
+      'replay123',
+      { ...makeIncident('other-session'), sessionNum: 1 },
+      tmpDir
+    );
+    await mergeIncidents(
+      'replay123',
+      [
+        { ...makeIncident('same-event'), sessionTime: 11 },
+        { ...makeIncident('new'), sessionTime: 20 },
+      ],
+      tmpDir
+    );
+
+    expect((await loadIncidents('replay123', tmpDir)).map((i) => i.id)).toEqual(
+      ['old', 'other-session', 'new']
+    );
+    expect(
+      (
+        JSON.parse(
+          fs.readFileSync(path.join(tmpDir, 'incidents-replay123.json'), 'utf8')
+        ) as Incident[]
+      ).map((i) => i.id)
+    ).toEqual(['old', 'other-session', 'new']);
+
+    await mergeIncidents('replay123', [], tmpDir);
+    expect((await loadIncidents('replay123', tmpDir)).map((i) => i.id)).toEqual(
+      ['old', 'other-session', 'new']
+    );
+  });
+
+  it('reports a failed merge instead of treating it as a completed scan', async () => {
+    const { mergeIncidents } = await import('./incidentStorage');
+    const blockedDir = path.join(tmpDir, 'blocked');
+    fs.writeFileSync(blockedDir, 'file');
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+
+    await expect(
+      mergeIncidents('replay123', [makeIncident('new')], blockedDir)
+    ).rejects.toThrow('Failed to persist merged incidents');
+
+    warn.mockRestore();
+    error.mockRestore();
+  });
+
   it('clearIncidents removes the session file', async () => {
     const { appendIncident, clearIncidents, loadIncidents } =
       await import('./incidentStorage');

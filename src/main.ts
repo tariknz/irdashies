@@ -89,6 +89,7 @@ import { createPitStopPersistence } from './app/processors/pitStopPersistence';
 import {
   flushIncidentsOnShutdown,
   appendIncident,
+  mergeIncidents,
   listArchivedIncidentSessions,
 } from './app/storage/incidentStorage';
 import {
@@ -111,9 +112,18 @@ import {
   sealLapHistorySession,
 } from './app/storage/lapHistoryStorage';
 import { ReplayContextRuntime } from './app/processors/replayContextRuntime';
+import { ReplayRebuildRuntime } from './app/processors/replayRebuildRuntime';
+import { setupReplayRebuildBridge } from './app/bridge/replayRebuildBridge';
+import {
+  saveRebuildRecord,
+  createRebuildIndex,
+} from './app/storage/replayRebuilds';
 import { setupTapeReplayBridge } from './app/bridge/tapeReplayBridge';
 import { createTapeReplayWindow } from './app/tapeReplayWindow';
-import type { ArchiveIndex } from './app/processors/ReplayContextProcessor';
+import type {
+  ArchiveIndex,
+  RebuildIndex,
+} from './app/processors/ReplayContextProcessor';
 import { flushRadarPoleSideOverrides } from './app/storage/radarPoleSideOverrides';
 import { createKnownLocalUserIdStore } from './app/storage/knownLocalUserIds';
 import { setupLapHistoryBridge } from './app/bridge/lapHistoryBridge';
@@ -217,7 +227,7 @@ const isLiveHistorySource = () =>
 const incidentPersistence: IncidentPersistence = {
   save: (sessionId, incident) => {
     if (!isLiveHistorySource()) return;
-    appendIncident(sessionId, incident).catch((err) =>
+    return appendIncident(sessionId, incident).catch((err) =>
       log.error('[RaceControl] Failed to persist incident:', err)
     );
   },
@@ -225,13 +235,13 @@ const incidentPersistence: IncidentPersistence = {
 const lapHistoryPersistence: LapHistoryPersistence = {
   save: (sessionId, snapshot) => {
     if (!isLiveHistorySource()) return;
-    saveLapHistory(sessionId, snapshot).catch((err) =>
+    return saveLapHistory(sessionId, snapshot).catch((err) =>
       log.error('[LapHistory] Failed to persist lap history:', err)
     );
   },
   seal: (sessionId, snapshot) => {
     if (!isLiveHistorySource()) return;
-    sealLapHistorySession(sessionId, snapshot).catch((err) =>
+    return sealLapHistorySession(sessionId, snapshot).catch((err) =>
       log.error('[LapHistory] Failed to persist lap history:', err)
     );
   },
@@ -401,7 +411,8 @@ function setupPitStopRuntime(
  * ids are remembered.
  */
 function setupReplayContextRuntime(
-  initialDashboard: DashboardLayout
+  initialDashboard: DashboardLayout,
+  rebuildIndex?: RebuildIndex
 ): ReplayContextRuntime {
   const runtime = new ReplayContextRuntime(
     channelBus,
@@ -409,7 +420,8 @@ function setupReplayContextRuntime(
     runtimePerfMetrics,
     replayArchiveIndex,
     knownLocalUserIds,
-    { isLiveSource: isLiveHistorySource }
+    { isLiveSource: isLiveHistorySource },
+    rebuildIndex
   );
 
   let readFrames = false;
@@ -577,7 +589,11 @@ void app.whenReady().then(async () => {
   setupChromiumFlagsBridge();
   racePlan = setupRacePlanBridge();
   ipcMain.handle('widgetVisibility:getHidden', () => getHiddenWidgets());
-  const replayContextRuntime = setupReplayContextRuntime(dashboard);
+  const rebuildIndex = createRebuildIndex();
+  const replayContextRuntime = setupReplayContextRuntime(
+    dashboard,
+    rebuildIndex
+  );
   const incidents = new IncidentRuntime(
     channelBus,
     getSessionLifecycle(),
@@ -594,6 +610,22 @@ void app.whenReady().then(async () => {
   });
   setupLapHistoryRuntime(dashboard, replayContextRuntime);
   setupPitStopRuntime(dashboard, replayContextRuntime);
+  const replayRebuildRuntime = new ReplayRebuildRuntime(
+    channelBus,
+    () => getCurrentBridge(),
+    mergeIncidents,
+    lapHistoryPersistence,
+    pitStopPersistence,
+    async (record) => {
+      await saveRebuildRecord(record);
+    },
+    () => replayContextRuntime.reloadArchive()
+  );
+  followTelemetrySource(
+    (session) => replayRebuildRuntime.onSession(session),
+    (telemetry) => replayRebuildRuntime.onFrame(telemetry)
+  );
+  setupReplayRebuildBridge(replayRebuildRuntime);
   disposeStreamChat = setupStreamChat(channelBus, listDashboards);
   // Returns false when the Gantry widget is disabled, so Settings can explain
   // why the button did nothing instead of appearing to be broken.

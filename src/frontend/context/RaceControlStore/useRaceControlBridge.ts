@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import logger from '@irdashies/utils/logger';
 import { currentHydrationEpoch, useRaceControlStore } from './RaceControlStore';
 import { useReplayContextStore } from '../ReplayContextStore/ReplayContextStore';
+import { useReplayRebuildStore } from '../ReplayRebuildStore/ReplayRebuildStore';
 
 export const useRaceControlBridge = () => {
   const hydrateIncidents = useRaceControlStore((s) => s.hydrateIncidents);
@@ -11,7 +12,18 @@ export const useRaceControlBridge = () => {
 
   useEffect(() => {
     if (!window.channelBridge) return;
-    return window.channelBridge.subscribe('raceControl.incidents', addIncident);
+    const unsubscribeLive = window.channelBridge.subscribe(
+      'raceControl.incidents',
+      addIncident
+    );
+    const unsubscribeRebuild = window.channelBridge.subscribe(
+      'replay.rebuild.incident',
+      addIncident
+    );
+    return () => {
+      unsubscribeLive();
+      unsubscribeRebuild();
+    };
   }, [addIncident]);
 
   useEffect(() => {
@@ -79,9 +91,35 @@ export const useRaceControlBridge = () => {
       if (mode !== 'replayFile' || provenance === prev.snapshot.provenance) {
         return;
       }
-      if (provenance === 'archived') load();
+      if (provenance === 'archived' || provenance === 'reconstructed') load();
       else if (provenance !== 'none') resetForSession();
     });
+    const unsubscribeRebuild = useReplayRebuildStore.subscribe(
+      (state, prev) => {
+        const kind = state.snapshot.status.kind;
+        const previous = prev.snapshot.status.kind;
+        if (
+          (kind === 'preparing' || kind === 'sweeping') &&
+          (previous === 'idle' || previous === 'done')
+        ) {
+          resetForSession();
+        } else if (kind === 'done' && previous !== 'done') {
+          resetForSession();
+          load();
+        } else if (
+          kind === 'idle' &&
+          previous !== 'idle' &&
+          previous !== 'done'
+        ) {
+          resetForSession();
+          const provenance =
+            useReplayContextStore.getState().snapshot.provenance;
+          if (provenance === 'archived' || provenance === 'reconstructed') {
+            load();
+          }
+        }
+      }
+    );
     const reloadWhenVisible = () => {
       if (document.visibilityState === 'visible') load();
     };
@@ -91,6 +129,7 @@ export const useRaceControlBridge = () => {
       cancelled = true;
       unsubscribe?.();
       unsubscribeReplay();
+      unsubscribeRebuild();
       document.removeEventListener('visibilitychange', reloadWhenVisible);
     };
   }, [hydrateIncidents, clearIncidents, resetForSession]);

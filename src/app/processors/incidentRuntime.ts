@@ -17,7 +17,7 @@ import logger from '../logger';
 import type { PerformanceSections } from '../perfMetrics';
 
 export interface IncidentPersistence {
-  save(sessionId: string, incident: Incident): void;
+  save(sessionId: string, incident: Incident): void | Promise<void>;
 }
 
 export interface IncidentRuntimeOptions {

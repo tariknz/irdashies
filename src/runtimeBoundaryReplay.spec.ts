@@ -20,6 +20,7 @@ import {
 type EventChannelName =
   | 'session.lifecycle'
   | 'raceControl.incidents'
+  | 'replay.rebuild.incident'
   | 'raceControl.sessionId'
   | 'pit-lane.reset';
 /**
@@ -35,6 +36,7 @@ type RuntimeOwnedChannelName =
   | 'lap-history.snapshot'
   | 'pit-stops.snapshot'
   | 'replay.context'
+  | 'replay.rebuild'
   | 'streamchat.messages'
   | 'streamchat.emotes';
 type SnapshotChannelName = Exclude<

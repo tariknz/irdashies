@@ -98,6 +98,12 @@ export interface Incident {
   debug?: IncidentDebugSnapshot;
 }
 
+export const isSameIncident = (a: Incident, b: Incident): boolean =>
+  a.sessionNum === b.sessionNum &&
+  a.carIdx === b.carIdx &&
+  a.type === b.type &&
+  Math.abs(a.sessionTime - b.sessionTime) <= 3;
+
 /** Which sessions the incident feed shows: every one, the live one, or one by number. */
 export type IncidentSessionFilter = 'all' | 'current' | number;
 

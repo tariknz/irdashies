@@ -12,7 +12,10 @@ import type { PerformanceSections } from '../perfMetrics';
 
 export interface PitStopPersistence {
   load(key: PitStopSessionKey): Promise<PitStopRecord[] | null>;
-  save(key: PitStopSessionKey, stops: readonly PitStopRecord[]): void;
+  save(
+    key: PitStopSessionKey,
+    stops: readonly PitStopRecord[]
+  ): void | Promise<void>;
 }
 
 const CHANNEL = 'pit-stops.snapshot';

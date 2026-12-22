@@ -1,8 +1,13 @@
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
-import { IncidentType, type Incident } from '../../types/raceControl';
+import {
+  IncidentType,
+  isSameIncident,
+  type Incident,
+} from '../../types/raceControl';
 import { MAX_INCIDENTS_PER_SESSION } from '../eventHistory';
 import logger from '../logger';
+import { writeFileAtomically } from './atomicFile';
 import {
   createArchiveWriter,
   isArchiveFileId,
@@ -176,6 +181,35 @@ export function appendIncident(
   const operation = appendIncidentInternal(sessionId, incident, storageDir);
   pendingAppends.add(operation);
   return operation.finally(() => pendingAppends.delete(operation));
+}
+
+export async function mergeIncidents(
+  sessionId: string,
+  incidents: readonly Incident[],
+  storageDir = getStorageDir()
+): Promise<void> {
+  if (!hasSessionId(sessionId)) return;
+  const filePath = getFilePath(sessionId, storageDir);
+  const entry = await ensureCache(filePath);
+  await entry.writer.pause();
+  const previous = entry.incidents;
+  const merged = [...previous];
+  for (const incident of incidents) {
+    if (!merged.some((existing) => isSameIncident(existing, incident))) {
+      merged.push(incident);
+    }
+  }
+  entry.incidents = merged.slice(-MAX_INCIDENTS_PER_SESSION);
+  try {
+    await fsp.mkdir(path.dirname(filePath), { recursive: true });
+    await writeFileAtomically(filePath, JSON.stringify(entry.incidents));
+  } catch (error) {
+    entry.incidents = previous;
+    logger.error('[IncidentStorage] Failed to merge incidents:', error);
+    throw new Error('Failed to persist merged incidents', { cause: error });
+  } finally {
+    entry.writer.resume();
+  }
 }
 
 export async function clearIncidents(

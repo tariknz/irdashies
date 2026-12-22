@@ -1,11 +1,17 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ReplayContextSnapshot } from '@irdashies/types';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type {
+  ChannelName,
+  ChannelPayloads,
+  ReplayContextSnapshot,
+} from '@irdashies/types';
+import { trackStateStorySnapshot } from '../../../../../../.storybook/trackStateSnapshot';
 import {
   INITIAL_REPLAY_CONTEXT,
   useReplayContextStore,
 } from '@irdashies/context';
 import { GantryReplayBanner, GantryReplayNotice } from './GantryReplayBanner';
+import { useReplayRebuildStore } from '@irdashies/context';
 
 const replay = (
   provenance: ReplayContextSnapshot['provenance'],
@@ -22,7 +28,33 @@ const replay = (
     })
   );
 
+beforeEach(() => {
+  window.channelBridge = {
+    subscribe: <K extends ChannelName>(
+      channel: K,
+      callback: (payload: ChannelPayloads[K]) => void
+    ) => {
+      if (channel === 'track-state.snapshot') {
+        callback(trackStateStorySnapshot as unknown as ChannelPayloads[K]);
+      }
+      return () => undefined;
+    },
+  };
+});
+
+afterEach(() => {
+  Reflect.deleteProperty(window, 'channelBridge');
+});
+
 describe('GantryReplayBanner', () => {
+  afterEach(() => {
+    window.replayRebuildBridge = undefined;
+    useReplayRebuildStore.getState().setSnapshot({
+      status: { kind: 'idle' },
+      version: 0,
+    });
+  });
+
   it.each([
     ['archived', 'showing events recorded on this PC'],
     ['localNotArchived', "irDashies wasn't recording"],
@@ -42,6 +74,52 @@ describe('GantryReplayBanner', () => {
     );
 
     expect(onDismiss).toHaveBeenCalledOnce();
+  });
+
+  it('offers Finish scan while scoring is being scanned', () => {
+    const finishScan = vi.fn().mockResolvedValue(undefined);
+    window.replayRebuildBridge = {
+      start: vi.fn(),
+      resume: vi.fn(),
+      cancel: vi.fn(),
+      finishScan,
+    };
+    useReplayRebuildStore.getState().setSnapshot({
+      status: {
+        kind: 'sweeping',
+        sessionNum: 0,
+        sessionIndex: 0,
+        totalSessions: 1,
+        canFinishScan: true,
+        progressPct: 50,
+        windowsFound: 0,
+        lapsFound: 3,
+      },
+      version: 1,
+    });
+
+    render(<GantryReplayBanner provenance="foreign" onDismiss={vi.fn()} />);
+    expect(screen.getByRole('status').textContent).toContain(
+      'Incidents appear below as they are found.'
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Finish scan' }));
+    expect(finishScan).toHaveBeenCalledOnce();
+  });
+
+  it('offers another scan after a completed reconstruction', () => {
+    render(
+      <GantryReplayBanner provenance="reconstructed" onDismiss={vi.fn()} />
+    );
+    expect(
+      screen.getByRole('button', { name: 'Re-scan event log' })
+    ).toBeTruthy();
+  });
+
+  it('allows an archived event log to be scanned for missing events', () => {
+    render(<GantryReplayBanner provenance="archived" onDismiss={vi.fn()} />);
+    expect(
+      screen.getByRole('button', { name: 'Scan for missing events' })
+    ).toBeTruthy();
   });
 });
 

@@ -1,9 +1,15 @@
 import { memo, useState } from 'react';
-import { FilmStrip, Info, X } from '@phosphor-icons/react';
-import { useReplayContextSnapshot } from '@irdashies/context';
+import { FilmStrip, Info, Spinner, X } from '@phosphor-icons/react';
+import {
+  useReplayContextSnapshot,
+  useReplayRebuildSnapshot,
+  useSessionList,
+  trackStateSelectors,
+  useTrackStateSelector,
+} from '@irdashies/context';
 
 export type GantryReplayBannerProvenance =
-  'archived' | 'localNotArchived' | 'foreign';
+  'archived' | 'localNotArchived' | 'foreign' | 'reconstructed';
 
 interface GantryReplayBannerProps {
   provenance: GantryReplayBannerProvenance;
@@ -16,26 +22,136 @@ const MESSAGES: Record<GantryReplayBannerProvenance, string> = {
     "irDashies wasn't recording when this session ran, so there is no event log for this replay. Standings still follow the replay.",
   foreign:
     'This replay was recorded on another computer. Event history is only available for sessions irDashies recorded on this PC. Standings still follow the replay.',
+  reconstructed:
+    'Event log rebuilt from this replay. Incidents and lap history were reconstructed in a background scan.',
 };
+
+const REBUILD_PROVENANCES: GantryReplayBannerProvenance[] = [
+  'archived',
+  'localNotArchived',
+  'foreign',
+  'reconstructed',
+];
 
 export const GantryReplayBanner = memo(
   ({ provenance, onDismiss }: GantryReplayBannerProps) => {
     const Icon = provenance === 'archived' ? FilmStrip : Info;
+    const canRebuild = REBUILD_PROVENANCES.includes(provenance);
+    const rebuildSnapshot = useReplayRebuildSnapshot();
+    const sessions = useSessionList();
+    const currentSessionNum = useTrackStateSelector(
+      trackStateSelectors.sessionNum
+    );
+    const rebuildSessionNum = currentSessionNum ?? sessions?.at(-1)?.SessionNum;
+    const rebuildStatus = rebuildSnapshot.status;
+    const isRunning =
+      rebuildStatus.kind === 'sweeping' ||
+      rebuildStatus.kind === 'confirming' ||
+      rebuildStatus.kind === 'preparing' ||
+      rebuildStatus.kind === 'writing';
+    const isInterrupted = rebuildStatus.kind === 'interrupted';
+    const message = isRunning
+      ? 'Rebuilding the event log. Incidents appear below as they are found.'
+      : isInterrupted
+        ? 'Rebuild paused. Resume to continue scanning.'
+        : MESSAGES[provenance];
+
+    const handleRebuild = () => {
+      if (typeof rebuildSessionNum !== 'number') return;
+      void window.replayRebuildBridge?.start([rebuildSessionNum]);
+    };
+
+    const handleResume = () => {
+      void window.replayRebuildBridge?.resume();
+    };
+
+    const handleCancel = () => {
+      void window.replayRebuildBridge?.cancel();
+    };
+
+    const handleFinishScan = () => {
+      void window.replayRebuildBridge?.finishScan();
+    };
+
+    const progressText = (() => {
+      if (rebuildStatus.kind === 'preparing') return 'Preparing…';
+      if (rebuildStatus.kind === 'sweeping')
+        return `Scanning session ${rebuildStatus.sessionIndex + 1}/${rebuildStatus.totalSessions}…`;
+      if (rebuildStatus.kind === 'confirming')
+        return `Confirming window ${rebuildStatus.windowIndex + 1}/${rebuildStatus.totalWindows}…`;
+      if (rebuildStatus.kind === 'writing') return 'Writing results…';
+      return null;
+    })();
+
     return (
       <div
         role="status"
-        className="settings-shell flex items-center gap-2 px-4 py-1.5 bg-slate-800 border-b border-slate-700 text-sm text-slate-300 shrink-0"
+        className="settings-shell flex flex-col gap-1 px-4 py-1.5 bg-slate-800 border-b border-slate-700 text-sm text-slate-300 shrink-0"
       >
-        <Icon size={16} className="text-amber-400 shrink-0" />
-        <span className="flex-1 min-w-0">{MESSAGES[provenance]}</span>
-        <button
-          type="button"
-          aria-label="Dismiss replay message"
-          onClick={onDismiss}
-          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-slate-400 transition-colors hover:bg-slate-700 hover:text-slate-200"
-        >
-          <X size={14} />
-        </button>
+        <div className="flex items-center gap-2">
+          <Icon size={16} className="text-amber-400 shrink-0" />
+          <span className="flex-1 min-w-0">{message}</span>
+          {canRebuild &&
+            !isRunning &&
+            !isInterrupted &&
+            rebuildSessionNum != null && (
+              <button
+                type="button"
+                onClick={handleRebuild}
+                className="shrink-0 rounded px-2 py-0.5 text-xs font-medium bg-amber-600/20 text-amber-300 hover:bg-amber-600/40 transition-colors"
+              >
+                {provenance === 'archived'
+                  ? 'Scan for missing events'
+                  : provenance === 'reconstructed'
+                    ? 'Re-scan event log'
+                    : 'Rebuild event log'}
+              </button>
+            )}
+          {canRebuild && isInterrupted && (
+            <button
+              type="button"
+              onClick={handleResume}
+              className="shrink-0 rounded px-2 py-0.5 text-xs font-medium bg-amber-600/20 text-amber-300 hover:bg-amber-600/40 transition-colors"
+            >
+              Resume rebuild
+            </button>
+          )}
+          {canRebuild &&
+            isRunning &&
+            rebuildStatus.kind === 'sweeping' &&
+            rebuildStatus.canFinishScan && (
+              <button
+                type="button"
+                onClick={handleFinishScan}
+                className="shrink-0 rounded px-2 py-0.5 text-xs font-medium bg-amber-600/20 text-amber-300 hover:bg-amber-600/40 transition-colors"
+              >
+                Finish scan
+              </button>
+            )}
+          {canRebuild && isRunning && (
+            <button
+              type="button"
+              onClick={handleCancel}
+              className="shrink-0 rounded px-2 py-0.5 text-xs font-medium bg-slate-600/40 text-slate-300 hover:bg-slate-600/60 transition-colors"
+            >
+              Cancel
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label="Dismiss replay message"
+            onClick={onDismiss}
+            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-slate-400 transition-colors hover:bg-slate-700 hover:text-slate-200"
+          >
+            <X size={14} />
+          </button>
+        </div>
+        {isRunning && progressText && (
+          <div className="flex items-center gap-1.5 text-xs text-slate-400 pl-5">
+            <Spinner size={12} className="animate-spin" />
+            <span>{progressText}</span>
+          </div>
+        )}
       </div>
     );
   }
