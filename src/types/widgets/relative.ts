@@ -23,6 +23,7 @@ export default defineWidgetManifest({
     foreground: {
       opacity: 70,
     },
+    rowSeparators: false,
     position: {
       enabled: true,
     },
@@ -286,6 +287,11 @@ export default defineWidgetManifest({
         { value: 'lastPitLap', label: 'Last pit lap' },
         { value: 'lapsSinceLastPit', label: 'Laps since last pit' },
       ],
+    },
+    rowSeparators: {
+      type: 'boolean',
+      label: 'Row Separators',
+      description: 'Draw a faint line under every driver row.',
     },
     'driverName.removeNumbersFromName': {
       type: 'boolean',

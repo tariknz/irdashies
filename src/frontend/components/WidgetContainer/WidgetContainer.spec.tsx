@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { WidgetLayout } from '@irdashies/types';
 import { WidgetContainer } from './WidgetContainer';
@@ -46,6 +46,121 @@ describe('WidgetContainer scaling', () => {
         .getByRole('button', { name: 'Open settings for Standings' })
         .closest('[data-widget-scale]')
     ).toBeNull();
+  });
+});
+
+describe('WidgetContainer Resizing Scales Widgets', () => {
+  afterEach(() => {
+    dashboard.currentDashboard = undefined;
+    vi.useRealTimers();
+  });
+
+  /** The right-edge handle: handles render as n, s, e, w, then corners. */
+  const rightEdge = (container: HTMLElement) =>
+    container.querySelectorAll('.touch-none')[2] as HTMLElement;
+
+  /**
+   * Stands in for the dashboard: each save updates the widget's layout and
+   * scale, as OverlayContainer does, so part-way saves feed back in.
+   */
+  const renderSaving = () => {
+    const saves: { layout: WidgetLayout; scale?: number }[] = [];
+    let widget = {
+      id: 'standings',
+      enabled: true,
+      scale: 100,
+      layout: { x: 0, y: 0, width: 400, height: 200 },
+    };
+    const element = () => (
+      <WidgetContainer
+        widget={widget}
+        editMode
+        zIndex={1}
+        onLayoutChange={(_id, layout, scale) => {
+          saves.push({ layout, scale });
+          widget = { ...widget, layout, ...(scale !== undefined && { scale }) };
+          // Saves can come from inside an effect, so update afterwards.
+          setTimeout(() => view.rerender(element()));
+        }}
+      >
+        <div>Standings content</div>
+      </WidgetContainer>
+    );
+    const view = render(element());
+    return { view, saves };
+  };
+  const shownScale = () =>
+    screen
+      .getByText('Standings content')
+      .closest('[data-widget-scale]')
+      ?.getAttribute('data-widget-scale');
+
+  it('measures from where the drag started, however often it pauses', () => {
+    vi.useFakeTimers();
+    dashboard.currentDashboard = {
+      generalSettings: { editMode: { resizeScalesContent: true } },
+    };
+    const { view, saves } = renderSaving();
+    fireEvent.pointerDown(rightEdge(view.container), {
+      clientX: 400,
+      clientY: 100,
+    });
+
+    fireEvent.pointerMove(window, { clientX: 600, clientY: 100 });
+    expect(shownScale()).toBe('150');
+    // A pause saves the layout part-way through the drag.
+    act(() => vi.advanceTimersByTime(150));
+    expect(saves.at(-1)?.scale).toBe(150);
+
+    fireEvent.pointerMove(window, { clientX: 800, clientY: 100 });
+    expect(shownScale()).toBe('200');
+    fireEvent.pointerUp(window);
+    act(() => vi.advanceTimersByTime(150));
+
+    // 400 to 800 px wide doubles the starting 100%, pause or not.
+    expect(saves.at(-1)).toEqual({
+      layout: { x: 0, y: 0, width: 800, height: 200 },
+      scale: 200,
+    });
+  });
+
+  it('returns to the starting scale after dragging past a limit and back', () => {
+    vi.useFakeTimers();
+    dashboard.currentDashboard = {
+      generalSettings: { editMode: { resizeScalesContent: true } },
+    };
+    const { view, saves } = renderSaving();
+    fireEvent.pointerDown(rightEdge(view.container), {
+      clientX: 400,
+      clientY: 100,
+    });
+    // Far past the 200% limit, saved there, then back to the start width.
+    fireEvent.pointerMove(window, { clientX: 1600, clientY: 100 });
+    act(() => vi.advanceTimersByTime(150));
+    expect(saves.at(-1)?.scale).toBe(200);
+    fireEvent.pointerMove(window, { clientX: 400, clientY: 100 });
+    fireEvent.pointerUp(window);
+    act(() => vi.advanceTimersByTime(150));
+
+    expect(saves.at(-1)).toEqual({
+      layout: { x: 0, y: 0, width: 400, height: 200 },
+      scale: 100,
+    });
+    expect(shownScale()).toBe('100');
+  });
+
+  it('leaves the scale alone when the setting is off', () => {
+    vi.useFakeTimers();
+    const { view, saves } = renderSaving();
+    fireEvent.pointerDown(rightEdge(view.container), {
+      clientX: 400,
+      clientY: 100,
+    });
+    fireEvent.pointerMove(window, { clientX: 800, clientY: 100 });
+    expect(shownScale()).toBe('100');
+    fireEvent.pointerUp(window);
+    act(() => vi.advanceTimersByTime(150));
+    expect(saves.at(-1)?.scale).toBeUndefined();
   });
 });
 

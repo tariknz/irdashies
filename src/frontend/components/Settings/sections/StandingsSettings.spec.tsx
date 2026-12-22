@@ -104,6 +104,26 @@ describe('StandingsSettings', () => {
     expect(screen.queryByText('Max manufacturers to show')).toBeNull();
   });
 
+  it('turns Row Separators on from Options, off by default', () => {
+    expect(getWidgetDefaultConfig('standings').rowSeparators).toBe(false);
+    render(<StandingsSettings />);
+    fireEvent.click(screen.getByRole('button', { name: 'Options' }));
+    const rowSeparators = screen.getByRole('switch', {
+      name: 'Row Separators',
+    });
+    expect(rowSeparators).toHaveAttribute('aria-checked', 'false');
+
+    fireEvent.click(rowSeparators);
+
+    const next = mocks.onDashboardUpdated.mock.calls.at(
+      -1
+    )?.[0] as DashboardLayout;
+    expect(
+      next.widgets.find((widget) => widget.id === 'standings')?.config
+        ?.rowSeparators
+    ).toBe(true);
+  });
+
   it('is the overlay page by default', () => {
     render(<StandingsSettings />);
 

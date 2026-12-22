@@ -33,7 +33,11 @@ import type {
   StandingsConfig,
   StandingsWidgetSettings,
 } from '@irdashies/types';
-import { defaultDashboard, getWidgetDefaultConfig } from '@irdashies/types';
+import {
+  defaultDashboard,
+  getWidgetDefaultConfig,
+  type WidgetCorners,
+} from '@irdashies/types';
 import {
   calculateIRatingGain,
   type CalculationResult,
@@ -46,6 +50,8 @@ import type { ResolvedDriverTag } from './hooks/useDriverTagMap';
 import { SessionBar } from './components/SessionBar/SessionBar';
 
 import { TitleBar } from './components/TitleBar/TitleBar';
+import { ThemeManager } from '../ThemeManager/ThemeManager';
+import { WidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
 import {
   useCarClassStats,
   useDriverStandings,
@@ -233,6 +239,14 @@ export const Primary: Story = {
   decorators: [TelemetryDecorator()],
 };
 
+export const RowSeparators: Story = {
+  decorators: [
+    TelemetryDecoratorWithConfig(undefined, {
+      standings: { rowSeparators: true },
+    }),
+  ],
+};
+
 export const DynamicTelemetry: Story = {
   decorators: [
     (Story, context) => {
@@ -262,6 +276,46 @@ export const MultiClassPCCWithClio: Story = {
 };
 
 const strengthOfFieldCapture = '/test-data/1767346240219';
+
+/** General > Corner Radius: 0 is square, 100% the default, up to 400%. */
+export const CornerRadius: StoryObj<{ cornerRadius: number }> = {
+  args: { cornerRadius: 300 },
+  argTypes: {
+    cornerRadius: { control: { type: 'range', min: 0, max: 400, step: 25 } },
+  },
+  decorators: [
+    (Story, context) =>
+      TelemetryDecoratorWithConfig(
+        undefined,
+        {},
+        { cornerRadius: context.args.cornerRadius }
+      )(Story, context),
+  ],
+  render: () => (
+    <ThemeManager>
+      <Standings />
+    </ThemeManager>
+  ),
+};
+
+/** A widget's own corners, which override the general Corner Radius. */
+export const OwnCorners: StoryObj<WidgetCorners> = {
+  args: { tl: 16, tr: 0, br: 16, bl: 0 },
+  argTypes: Object.fromEntries(
+    ['tl', 'tr', 'br', 'bl'].map((corner) => [
+      corner,
+      { control: { type: 'range', min: 0, max: 32, step: 1 } },
+    ])
+  ),
+  decorators: [TelemetryDecorator()],
+  render: (corners) => (
+    <ThemeManager>
+      <WidgetScale corners={corners}>
+        <Standings />
+      </WidgetScale>
+    </ThemeManager>
+  ),
+};
 
 export const StrengthOfField: StoryObj<{ showStrengthOfField: boolean }> = {
   args: { showStrengthOfField: true },

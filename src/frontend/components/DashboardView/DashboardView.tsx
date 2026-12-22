@@ -101,7 +101,7 @@ const DashboardWidgetItem = memo(
             `}</style>
             <div className="widget-content w-full h-full">
               <WidgetRuntimeProvider widgetType={widget.type || widget.id}>
-                <WidgetScale scale={widget.scale}>
+                <WidgetScale scale={widget.scale} corners={widget.corners}>
                   <WidgetInstanceProvider widget={widget}>
                     <WidgetComponent {...widget.config} />
                   </WidgetInstanceProvider>
@@ -165,7 +165,7 @@ const SoloWidgetView = ({ widgetId, widgets }: SoloWidgetViewProps) => {
         {/* Hidden by its hotkey; the page stays up so the source keeps its slot. */}
         {!hiddenWidgetIds.has(widget.id) && (
           <WidgetRuntimeProvider widgetType={widget.type || widget.id}>
-            <WidgetScale scale={widget.scale}>
+            <WidgetScale scale={widget.scale} corners={widget.corners}>
               <WidgetInstanceProvider widget={widget}>
                 <WidgetComponent {...widget.config} />
               </WidgetInstanceProvider>
