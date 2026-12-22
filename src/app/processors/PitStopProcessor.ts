@@ -13,7 +13,6 @@ import {
 import { simSessionOf } from '../league/simSession';
 import type { TelemetryProcessor } from './TelemetryProcessor';
 
-const MAX_CARS = 64;
 /** Surface value for a car not seen yet this session. */
 const UNSEEN = -2;
 /** The roster lags a driver swap by a few seconds, so the out driver settles. */
@@ -34,8 +33,8 @@ interface RosterEntry {
  * repairs. A tow to the stall from the track counts as a stop.
  *
  * Retention: PIT_STOP_CAPACITY stops per session, oldest dropped first.
- * Per-car state is held in arrays sized once; a frame allocates nothing
- * unless a stop starts.
+ * Per-car buffers grow when telemetry reports more slots. Steady-state
+ * frames reuse them and allocate only when a stop starts.
  */
 export class PitStopProcessor implements TelemetryProcessor<
   PitStopsSnapshot,
@@ -44,13 +43,13 @@ export class PitStopProcessor implements TelemetryProcessor<
   readonly channel = 'pit-stops.snapshot';
   readonly tickRateHz = 'event' as const;
 
-  private readonly surface = new Array<number>(MAX_CARS).fill(UNSEEN);
-  private readonly onPitRoad = new Array<boolean>(MAX_CARS).fill(false);
+  private readonly surface: number[] = [];
+  private readonly onPitRoad: boolean[] = [];
   /** Seen on track this session, so a later appearance in the stall is a tow. */
-  private readonly raced = new Array<boolean>(MAX_CARS).fill(false);
-  private readonly open = new Array<PitStopRecord | null>(MAX_CARS).fill(null);
-  private readonly repairsAtEntry = new Array<number>(MAX_CARS).fill(0);
-  private readonly goneSince = new Array<number>(MAX_CARS).fill(NaN);
+  private readonly raced: boolean[] = [];
+  private readonly open: (PitStopRecord | null)[] = [];
+  private readonly repairsAtEntry: number[] = [];
+  private readonly goneSince: number[] = [];
   private readonly roster = new Map<number, RosterEntry>();
   private readonly leagueClassOf = new Map<number, string>();
   private readonly ignored = new Set<number>();
@@ -124,8 +123,17 @@ export class PitStopProcessor implements TelemetryProcessor<
     const compounds = frame.CarIdxTireCompound?.value;
     const repairs = frame.CarIdxFastRepairsUsed?.value;
 
+    const cars = surfaces.length;
+    for (let carIdx = this.surface.length; carIdx < cars; carIdx += 1) {
+      this.surface.push(UNSEEN);
+      this.onPitRoad.push(false);
+      this.raced.push(false);
+      this.open.push(null);
+      this.repairsAtEntry.push(0);
+      this.goneSince.push(NaN);
+    }
+
     let changed = false;
-    const cars = Math.min(surfaces.length, MAX_CARS);
     for (let carIdx = 0; carIdx < cars; carIdx += 1) {
       if (this.ignored.has(carIdx)) continue;
       const surface = toInt(surfaces[carIdx], TrackLocation.NotInWorld);
@@ -247,7 +255,7 @@ export class PitStopProcessor implements TelemetryProcessor<
     for (const stop of live) stop.id = ++id;
     this.nextId = id + 1;
     this.latest.stops = [...restored, ...live].slice(-PIT_STOP_CAPACITY);
-    for (let carIdx = 0; carIdx < MAX_CARS; carIdx += 1) {
+    for (let carIdx = 0; carIdx < this.open.length; carIdx += 1) {
       const open = this.open[carIdx];
       if (open && !live.includes(open)) this.open[carIdx] = null;
     }

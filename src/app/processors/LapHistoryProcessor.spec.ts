@@ -275,7 +275,7 @@ describe('LapHistoryProcessor', () => {
 
     // Lap 0 only sets the baseline, so total + 1 frames give `total` crossings.
     for (let lap = 0; lap <= total; lap += 1) {
-      processor.onFrame(frame({ sessionTime: lap * 90, laps: [lap] }));
+      processor.onFrame(frame({ sessionTime: lap * 90, laps: [lap, -1] }));
     }
 
     const snapshot = processor.snapshot();
@@ -310,7 +310,67 @@ describe('LapHistoryProcessor', () => {
     expect(crossings(snapshot, 2)[0].classPosition).toBe(3);
   });
 
-  it('reuses one snapshot object so a crossing allocates nothing', () => {
+  it('grows the rings in place and records crossings above index 63', () => {
+    const league = (cars: number, lap: number, sessionTime: number) => {
+      const laps = new Array<number>(cars).fill(lap);
+      return {
+        ...frame({ laps, sessionTime }),
+        LeagueSimCarIdxPosition: { value: laps.map((_, carIdx) => carIdx + 1) },
+      } as unknown as Telemetry;
+    };
+    const processor = run([league(64, 4, 100), league(64, 5, 190)]);
+    const { count, lap, position } = processor.snapshot();
+
+    processor.onFrame(league(73, 5, 200));
+    const snapshot = processor.snapshot();
+    expect(snapshot.carCount).toBe(73);
+    expect(snapshot.count).toBe(count);
+    expect(snapshot.lap).toBe(lap);
+    expect(snapshot.position).toBe(position);
+    expect(snapshot.lap).toHaveLength(73 * snapshot.capacity);
+    expect(snapshot.position).toHaveLength(73 * snapshot.capacity);
+    expect(snapshot.count[64]).toBe(0);
+    expect(snapshot.count[72]).toBe(0);
+
+    processor.onFrame(league(73, 6, 280));
+    processor.onFrame(league(64, 6, 290));
+    expect(snapshot.carCount).toBe(73);
+    expect(crossings(snapshot, 0).map((crossing) => crossing.lap)).toEqual([
+      4, 5,
+    ]);
+    for (const carIdx of [64, 72]) {
+      expect(crossings(snapshot, carIdx)).toEqual([
+        { lap: 5, sessionTime: 280, classPosition: 1, flags: 0 },
+      ]);
+      expect(snapshot.position?.[carIdx * snapshot.capacity]).toBe(carIdx + 1);
+    }
+  });
+
+  it('rebaselines the expanded slots after a seek and clears them on session change', () => {
+    const laps = (lap: number) => new Array<number>(72).fill(lap);
+    const processor = run([
+      frame({ laps: laps(4), sessionTime: 100 }),
+      frame({ laps: laps(5), sessionTime: 190 }),
+    ]);
+    const snapshot = processor.snapshot();
+    expect(snapshot.count[71]).toBe(1);
+
+    processor.resumeAfterSeek();
+    processor.onFrame(frame({ laps: laps(2), sessionTime: 50 }));
+    processor.onFrame(frame({ laps: laps(6), sessionTime: 200 }));
+    expect(snapshot.count[71]).toBe(1);
+    processor.onFrame(frame({ laps: laps(7), sessionTime: 280 }));
+    expect(crossings(snapshot, 71).map((crossing) => crossing.lap)).toEqual([
+      4, 6,
+    ]);
+
+    processor.onFrame(frame({ laps: [1], sessionNum: 1 }));
+    expect(snapshot.count[71]).toBe(0);
+    processor.onFrame(frame({ laps: laps(8), sessionNum: 1 }));
+    expect(snapshot.count[71]).toBe(0);
+  });
+
+  it('reuses one snapshot object and its buffers across crossings', () => {
     const processor = new LapHistoryProcessor();
     processor.init(session());
     processor.onFrame(frame({ sessionTime: 100, laps: [4] }));
