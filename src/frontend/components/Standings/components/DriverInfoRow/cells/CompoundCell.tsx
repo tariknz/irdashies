@@ -26,6 +26,7 @@ export const CompoundCell = memo(
           {tireCompound !== undefined && carId !== undefined && (
             <Compound
               tireCompound={tireCompound}
+              carId={carId}
               wheelCompounds={wheelCompounds}
             />
           )}

@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import { render } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { useSessionStore } from '@irdashies/context';
+import type { Session } from '@irdashies/types';
 import { Compound } from './Compound';
+import { CompoundCell } from '../../Standings/components/DriverInfoRow/cells/CompoundCell';
 
 const TIRES = [
   { TireIndex: 0, TireCompoundType: 'Hard' },
@@ -26,6 +29,49 @@ const colors = (container: HTMLElement): string[] =>
   );
 
 describe('Compound', () => {
+  afterEach(() => useSessionStore.getState().resetSession());
+
+  it('distinguishes the Academy from the 420R in the same standings table', () => {
+    useSessionStore.getState().setSession({
+      DriverInfo: {
+        DriverTires: [
+          { TireIndex: 0, TireCompoundType: 'Hard' },
+          { TireIndex: 1, TireCompoundType: 'Wet' },
+        ],
+      },
+    } as Session);
+
+    render(
+      <table>
+        <tbody>
+          <tr>
+            <CompoundCell carId={217} tireCompound={0} />
+          </tr>
+          <tr>
+            <CompoundCell carId={218} tireCompound={0} />
+          </tr>
+          <tr>
+            <CompoundCell carId={218} tireCompound={1} />
+          </tr>
+          <tr>
+            <CompoundCell carId={217} tireCompound={-1} />
+          </tr>
+        </tbody>
+      </table>
+    );
+
+    expect(screen.getByRole('img', { name: 'All-weather' })).toContainHTML(
+      'stroke="#9aafc8"'
+    );
+    expect(screen.getByRole('img', { name: 'Dry' })).toContainHTML(
+      'stroke="#4d4d4d"'
+    );
+    expect(screen.getByRole('img', { name: 'Wet' })).toContainHTML(
+      'stroke="#078cd1"'
+    );
+    expect(screen.getAllByRole('img')).toHaveLength(3);
+  });
+
   it('draws one glyph when the sim reports a single compound', () => {
     const { container } = render(
       <Compound tireCompound={1} mockTires={TIRES} />

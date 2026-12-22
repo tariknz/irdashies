@@ -349,7 +349,7 @@ const GantryDriverRow = memo(
         <span className={COL.name}>{displayName}</span>
         <span className={`${COL.compound} flex items-center justify-center`}>
           {driver.tireCompound !== undefined && driver.carId !== undefined && (
-            <Compound tireCompound={driver.tireCompound} />
+            <Compound tireCompound={driver.tireCompound} carId={driver.carId} />
           )}
         </span>
         {/* iR -- empty under a sim with no rating system; the column keeps
