@@ -74,6 +74,8 @@ export interface ProcessorDefinition<K extends ProcessorChannel> {
   readonly channel: K;
   readonly dependencies?: readonly ProcessorChannel[];
   readonly retainWhenInactive?: boolean;
+  /** Local recording explicitly requested without any renderer subscription. */
+  readonly recordWithoutSubscribers?: boolean;
   readonly processWhileUnsubscribed?: boolean;
   /**
    * Keep processing frames while every subscribed window is hidden. Demand then
@@ -406,6 +408,7 @@ export class ProcessorHost {
     };
     for (const channel of this.directDemand) include(channel);
     for (const { definition, processor } of this.states) {
+      if (definition.recordWithoutSubscribers) include(definition.channel);
       if (
         keepUnsubscribed &&
         processor &&
@@ -468,7 +471,10 @@ export class ProcessorHost {
 
   private updateTickRate(state: RuntimeState): void {
     const baseRateHz = state.processor?.tickRateHz;
-    if (!state.definition.followSubscriberRate || typeof baseRateHz !== 'number')
+    if (
+      !state.definition.followSubscriberRate ||
+      typeof baseRateHz !== 'number'
+    )
       return;
 
     const subscriberRateHz = this.bus.maxActiveProcessorRateHz(

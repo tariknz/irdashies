@@ -1,5 +1,6 @@
-import { useMemo, useState, useEffect } from 'react';
+import { Fragment, useMemo, useState, useEffect } from 'react';
 import { useT } from '@irdashies/i18n';
+import { FuelPitRejoin } from './widgets/FuelPitRejoin';
 import { useDashboard, useFuelProjectionSnapshot } from '@irdashies/context';
 import {
   FuelCalculatorHeader,
@@ -238,6 +239,17 @@ export const FuelCalculatorDisplay = ({
             displayData={frozenDisplayData}
           />
         );
+      case 'fuelPitRejoin':
+        return (
+          <FuelPitRejoin
+            rejoinWhen={settings.rejoinWhen}
+            rejoinShowLoss={settings.rejoinShowLoss}
+            rejoinIdentity={settings.rejoinIdentity}
+            labelSize={derivedFontStyles[widgetId]?.labelFontSize}
+            valueSize={derivedFontStyles[widgetId]?.valueFontSize}
+            compact={derivedCompactMode !== 'off'}
+          />
+        );
       case 'fuelScenarios':
         return (
           <FuelCalculatorPitScenarios
@@ -283,7 +295,7 @@ export const FuelCalculatorDisplay = ({
     }
   };
 
-  const RecursiveWidgetRenderer = ({ node }: { node: LayoutNode }) => {
+  const renderLayout = (node: LayoutNode): React.ReactNode => {
     if (!node || !node.type) return null;
     if (node.type === 'box') {
       const isHorizontalBox = node.direction === 'row';
@@ -315,7 +327,7 @@ export const FuelCalculatorDisplay = ({
           style={{ flex: `${node.weight || 1} 1 0%` }}
         >
           {node.children?.map((child: LayoutNode) => (
-            <RecursiveWidgetRenderer key={child.id} node={child} />
+            <Fragment key={child.id}>{renderLayout(child)}</Fragment>
           ))}
         </div>
       );
@@ -348,7 +360,7 @@ export const FuelCalculatorDisplay = ({
       }}
     >
       {layoutTree ? (
-        <RecursiveWidgetRenderer node={layoutTree} />
+        renderLayout(layoutTree)
       ) : (
         <div className="text-red-500">{t('display.layoutError')}</div>
       )}

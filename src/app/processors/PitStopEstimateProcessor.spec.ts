@@ -362,6 +362,48 @@ describe('PitStopEstimateProcessor', () => {
     expect(Math.abs(fasterCar - samePace)).toBeGreaterThan(5);
   });
 
+  it.each(['Practice', 'Offline Testing'])(
+    'scores a solo stop in %s and keeps cancelled repairs out of overhead after reload',
+    (type) => {
+      const store = memoryStore(learnedFile());
+      const report = vi.fn();
+      const processor = create(store, report);
+      processor.init(session(type));
+      for (let i = 0; i <= 1100; i++) {
+        const t = i / 10;
+        const f = frame(t, pittingCar(t), drivingCar(0.2)(t));
+        f.PitSvFlags.value[0] = 0x10;
+        f.PitSvFuel.value[0] = 40;
+        f.PitOptRepairLeft = {
+          value: [t >= 52 && t < 58 ? 192 : 0],
+        } as Telemetry['PitOptRepairLeft'];
+        processor.onFrame(f);
+        if (i === 530)
+          expect(processor.snapshot().lossSeconds).toBeGreaterThan(190);
+        if (i === 590)
+          expect(processor.snapshot().lossSeconds).toBeLessThan(40);
+      }
+      expect(report).toHaveBeenCalledOnce();
+      expect(report.mock.calls[0][0]).toMatchObject({
+        predicted: { tyres: 0 },
+        validation: {
+          peakRepair: 192,
+          overheadExcluded: 'repair',
+          reference: 'class',
+        },
+      });
+      const restored = create(
+        memoryStore(structuredClone(store.read())),
+        report
+      );
+      drive(restored, pittingCar, drivingCar(0.2));
+      expect(report.mock.calls[1][0].predicted).toMatchObject({
+        overheadSource: 'generic',
+        fuelRateSource: 'learnedCar',
+      });
+    }
+  );
+
   it('flags a caution during the stop and reports no actual loss', () => {
     const report = vi.fn();
     const processor = create(memoryStore(learnedFile()), report);
@@ -465,6 +507,28 @@ describe('PitStopEstimateProcessor', () => {
       }
     );
   });
+
+  it.each(['disconnect', 'seek', 'session'] as const)(
+    'drops a partial stop across a %s',
+    (boundary) => {
+      const store = memoryStore(learnedFile());
+      const report = vi.fn();
+      const processor = create(store, report);
+      const opponent = drivingCar(0.2);
+      drive(processor, pittingCar, opponent, 60);
+      if (boundary === 'disconnect') {
+        processor.onLifecycle({ type: 'disconnect' });
+        processor.onLifecycle({ type: 'enter', replay: false });
+        processor.init(session());
+      } else if (boundary === 'seek') {
+        processor.onFrame(frame(51, pittingCar(51), opponent(51)));
+      } else processor.init(inSubsession(2));
+      drive(processor, pittingCar, opponent, 110, false, 60.1);
+      expect(report).not.toHaveBeenCalled();
+      expect(store.addTransit).not.toHaveBeenCalled();
+      expect(store.addService).not.toHaveBeenCalled();
+    }
+  );
 
   it('accepts frames from the start of a new subsession', () => {
     const store = memoryStore();
@@ -818,10 +882,10 @@ describe('PitStopEstimateProcessor', () => {
     expect(processor.snapshot().state).toBe('unreliable');
   });
 
-  it('is hidden outside races but still learns', () => {
+  it('is hidden in qualifying but still learns', () => {
     const store = memoryStore();
     const processor = create(store);
-    processor.init(session('Practice'));
+    processor.init(session('Open Qualify'));
     drive(processor, drivingCar(0.3), pittingCar);
     expect(processor.snapshot().state).toBe('hidden');
     expect(store.addTransit).toHaveBeenCalledTimes(1);

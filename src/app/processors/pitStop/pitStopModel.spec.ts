@@ -224,6 +224,17 @@ describe('resolveLaneLoss', () => {
     expect(resolveLaneLoss({ ...base, file })?.seconds).toBeCloseTo(27);
   });
 
+  it('prefers local measurements at the current limit, then a community estimate', () => {
+    const file = emptyFile();
+    file.transit['10:20'] = [transit({ source: 'player' })];
+    const input = { ...base, file, community: { seconds: 23, spread: 2 } };
+    expect(resolveLaneLoss(input)?.source).toBe('learnedCar');
+    expect(resolveLaneLoss({ ...input, pitSpeedLimitKph: 80 })).toMatchObject({
+      source: 'community',
+      nearSeconds: 21,
+      farSeconds: 25,
+    });
+  });
   it('models the loss when nothing has been learned', () => {
     const result = resolveLaneLoss({ ...base, file: emptyFile() });
     // 750 m at 60 km/h = 45 s, minus 13.5 s on track, plus 6 s allowance.
@@ -291,6 +302,25 @@ describe('resolveServiceRule and serviceSeconds', () => {
     ).toBe(0);
   });
 
+  it.each([{}, { repairSeconds: 192 }, { fastRepair: true }])(
+    'excludes old repair and abnormal delays while retaining fuel flow %j',
+    (flags) => {
+      const file = emptyFile();
+      file.service['default:20'] = [
+        service({
+          tyresChanged: 0,
+          stationarySeconds: Object.keys(flags).length ? 8.6 : 195.9,
+          fuelAddedLitres: 15,
+          fuelSeconds: 6.1,
+          ...flags,
+        }),
+      ];
+      expect(resolveServiceRule({ ...base, file })).toMatchObject({
+        overheadSource: 'generic',
+        fuelRateSource: 'learnedCar',
+      });
+    }
+  );
   it('learns the overhead from a fuel-only stop', () => {
     const file = emptyFile();
     // Stopped 9.6 s, fuelling 6.9 s of it: 2.7 s waiting at either end.

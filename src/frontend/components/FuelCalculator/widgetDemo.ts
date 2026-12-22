@@ -1,3 +1,4 @@
+import { usePitRejoin, type RejoinData } from './widgets/usePitRejoin';
 import { useMemo } from 'react';
 import { useFuelStore } from '@irdashies/context';
 import { useDemoFrame } from '@irdashies/frontend/widgetDemo/demoFrame';
@@ -47,6 +48,23 @@ const useDemoFuelHistory = ({
 };
 
 export default defineWidgetDemo('fuel', [
+  demoValue(usePitRejoin, (): RejoinData => ({
+    drivers: [
+      { CarIdx: 1, CarNumber: '24', UserName: 'Alex Morgan' },
+      { CarIdx: 2, CarNumber: '12', UserName: 'Sam Lee' },
+    ],
+    prediction: {
+      state: 'ok',
+      loss: 31.2,
+      needed: true,
+      inStop: false,
+      uncertain: false,
+      ahead: 1,
+      aheadGap: 2.8,
+      behind: 2,
+      behindGap: 1.6,
+    },
+  })),
   demoValue(useFuelCalculation, useDemoFuelCalculation),
   demoValue(useFuelHistory, useDemoFuelHistory),
 ]);

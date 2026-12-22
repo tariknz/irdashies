@@ -74,6 +74,29 @@ const definition = <K extends ProcessorChannel>(
 });
 
 describe('ProcessorHost', () => {
+  it('keeps a local validation recorder and its dependencies running without an overlay', () => {
+    const bus = new ChannelBus();
+    const pit = fakeProcessor('pit-stop-estimate.snapshot', 10);
+    const lap = fakeProcessor('reference-laps.snapshot', 10);
+    const host = new ProcessorHost({
+      bus,
+      metrics: metrics(),
+      definitions: [
+        definition(lap.channel, () => lap),
+        {
+          ...definition(pit.channel, () => pit, [lap.channel]),
+          recordWithoutSubscribers: true,
+        },
+      ],
+    });
+    host.onFrame({ SessionTick: { value: [1] } } as Telemetry, true);
+    expect(lap.onFrame).toHaveBeenCalledOnce();
+    expect(pit.onFrame).toHaveBeenCalledOnce();
+    expect(bus.subscriberCount(pit.channel)).toBe(0);
+    host.dispose();
+    bus.dispose();
+  });
+
   it.each(['lap-trace.sample', 'driver-controls.snapshot'] as const)(
     'delivers every changed %s sample when several SDK ticks arrive together',
     (channel) => {

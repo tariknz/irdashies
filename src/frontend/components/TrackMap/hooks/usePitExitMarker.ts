@@ -55,7 +55,10 @@ export const toPitExitMarker = (
     offsetPct: snapshot.offsetPct,
     nearPct: snapshot.offsetNearPct ?? snapshot.offsetPct,
     farPct: snapshot.offsetFarPct ?? snapshot.offsetPct,
-    state: snapshot.state,
+    state:
+      snapshot.trafficUncertain && snapshot.state === 'ok'
+        ? 'calibrating'
+        : snapshot.state,
     ahead: neighbour(snapshot.aheadCarIdx, snapshot.aheadGapSeconds),
     behind: neighbour(snapshot.behindCarIdx, snapshot.behindGapSeconds),
   };

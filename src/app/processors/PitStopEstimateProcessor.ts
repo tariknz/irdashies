@@ -30,6 +30,8 @@ import {
   parseTrackLengthMetres,
   rejoinOffset,
   resolveLaneLoss,
+  modelLaneLoss,
+  overheadExclusion,
   resolveServiceRule,
   serviceEstimate,
   serviceKey,
@@ -42,6 +44,8 @@ import {
   type Estimate,
   type ResolvedServiceRule,
 } from './pitStop/pitStopModel';
+import { timingKey, type CommunityTable } from './pitStop/communityTiming';
+import baselines from './pitStop/communityBaselines.json';
 import { ruleSetKey } from './pitStop/pitServiceRules';
 
 export const PIT_STOP_ESTIMATE_CHANNEL = 'pit-stop-estimate.snapshot';
@@ -59,7 +63,16 @@ export interface PitStopEstimateDependencies {
   lapTimes?: () => LapTimesSnapshot | undefined;
   fuel: () => FuelProjectionSnapshot | undefined;
   /** Saved pit lane calibration, used until a stop has been seen here. */
-  pitLane?: (trackId: string) => Promise<PitLaneTrackData | null>;
+  pitLane?: (
+    trackId: string,
+    layout: string
+  ) => Promise<PitLaneTrackData | null>;
+  personalBest?: (
+    layout: string,
+    car: string,
+    user: number,
+    length: number
+  ) => Promise<ReferenceLap | null>;
   report?: (report: PitStopReport) => void;
   now?: () => number;
 }
@@ -192,6 +205,13 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
   private highWaterTime: number | null = null;
   private rewound = false;
   private calibration: PitLaneTrackData | null = null;
+  private layout = '';
+  private personal: ReferenceLap | null = null;
+  private personalKey = '';
+  private personalRequest = 0;
+  private resolvedEnd: number | null = null;
+  private coldLane: number | null = null;
+  private exitTraffic: Around | null = null;
   private calibrationTrack = '';
   private calibrationScope = '';
   private calibrationRequest = 0;
@@ -215,6 +235,9 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     | ({
         breakdown: PitStopEstimateBreakdown | null;
         lap: number | null;
+        coldLane: number | null;
+        reference: NonNullable<PitStopReport['validation']>['reference'];
+        uncertain: boolean;
       } & Around)
     | null = null;
 
@@ -253,13 +276,48 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     );
     this.resolvedFor = null;
     const subSessionId = String(weekend?.SubSessionID ?? '');
-    if (subSessionId !== this.subSessionId) {
+    if (
+      subSessionId !== this.subSessionId ||
+      this.layout !== (weekend?.TrackName ?? '')
+    ) {
+      this.forgetCalibrationLookup();
+      this.clearReferences();
       this.subSessionId = subSessionId;
       this.highWaterTime = null;
       this.rewound = false;
       this.dropStopState();
     }
+    this.layout = weekend?.TrackName ?? '';
     this.loadCalibration(subSessionId);
+    const player = this.cars.get(this.playerCarIdx);
+    const user = driverInfo?.DriverUserID;
+    const key = JSON.stringify([
+      this.layout,
+      player?.carPath,
+      user,
+      subSessionId,
+    ]);
+    if (this.personalKey !== key) {
+      this.personalKey = key;
+      this.personal = null;
+      const request = ++this.personalRequest;
+      if (player && user && !this.isReplay()) {
+        this.dependencies
+          ?.personalBest?.(
+            this.layout,
+            player.carPath,
+            user,
+            this.trackLengthMetres
+          )
+          .then((lap) => {
+            if (request === this.personalRequest) {
+              this.personal = lap;
+              this.resolvedFor = null;
+            }
+          })
+          .catch(() => undefined);
+      }
+    }
   }
 
   private loadCalibration(scope: string) {
@@ -274,7 +332,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     this.calibrationTrack = trackId;
     this.calibrationScope = scope;
     const request = ++this.calibrationRequest;
-    pitLane(trackId)
+    pitLane(trackId, this.layout)
       .then((data) => {
         if (request !== this.calibrationRequest) return;
         this.calibration = data ?? this.calibration;
@@ -284,6 +342,9 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
   }
 
   private forgetCalibrationLookup() {
+    this.personalRequest++;
+    this.personal = null;
+    this.personalKey = '';
     this.calibrationTrack = '';
     this.calibrationScope = '';
     this.calibrationRequest++;
@@ -336,6 +397,8 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       fuelLevel: numberAt(frame, 'FuelLevel') ?? 0,
       pitSvFlags,
       repairLeft: numberAt(frame, 'PitRepairLeft') ?? 0,
+      speed: numberAt(frame, 'Speed'),
+      optionalRepairLeft: numberAt(frame, 'PitOptRepairLeft') ?? 0,
       playerTowing: (numberAt(frame, 'PlayerCarTowTime') ?? 0) > 0,
       playerReversing: (numberAt(frame, 'Gear') ?? 0) < 0,
       beforePct: window.before,
@@ -351,12 +414,31 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
 
     if (events.playerEntered) {
       const lap = frame.CarIdxLap?.value?.[this.playerCarIdx];
+      this.exitTraffic = null;
       this.pendingPrediction = {
+        coldLane: this.coldLane,
+        reference: this.referenceSource(),
+        uncertain: this.latest.trafficUncertain ?? false,
         breakdown: this.lastBreakdown,
         lap: typeof lap === 'number' && lap >= 0 ? lap : null,
         ...this.lastTraffic,
       };
       this.stopPlan = this.lastPlan;
+    }
+    if (
+      this.pendingPrediction &&
+      !this.exitTraffic &&
+      !onPitRoad[this.playerCarIdx]
+    ) {
+      this.exitTraffic = this.projectedTraffic(
+        pcts,
+        include,
+        0,
+        0,
+        null,
+        this.referenceFor(this.playerCarIdx),
+        this.cars.get(this.playerCarIdx)?.classEstLapSeconds ?? null
+      );
     }
     for (const stop of events.completed) this.recordStop(stop, pcts, include);
 
@@ -437,6 +519,15 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     };
   }
 
+  private clearReferences() {
+    this.bestLaps.clear();
+    this.classLaps.clear();
+    this.referenceVersion = -1;
+    this.resolvedFor = null;
+    this.coldLane = null;
+    this.resolvedEnd = null;
+  }
+
   private refreshReferenceLaps() {
     const snapshot = this.dependencies?.referenceLaps();
     if (!snapshot || snapshot.version === this.referenceVersion) return;
@@ -445,10 +536,19 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     this.classLaps = new Map(snapshot.persistedLaps);
   }
 
+  private referenceSource(): NonNullable<
+    PitStopReport['validation']
+  >['reference'] {
+    if (this.bestLaps.has(this.playerCarIdx)) return 'session';
+    if (this.personal) return 'personalBest';
+    return this.referenceFor(this.playerCarIdx) ? 'class' : 'nominal';
+  }
+
   private referenceFor(carIdx: number): ReferenceLap | null {
     const car = this.cars.get(carIdx);
     return (
       this.bestLaps.get(carIdx) ??
+      (carIdx === this.playerCarIdx ? this.personal : null) ??
       (car ? this.classLaps.get(car.carClassId) : undefined) ??
       null
     );
@@ -506,7 +606,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     const service = stop.service;
     if (
       !this.isReplay() &&
-      !stop.taintReasons.includes('reversed') &&
+      !stop.tainted &&
       service &&
       service.serviceSeconds > 0
     ) {
@@ -541,7 +641,41 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       this.referenceFor(this.playerCarIdx),
       car.classEstLapSeconds > 0 ? car.classEstLapSeconds : null
     );
+    const racingSegment = reference
+      ? spanSeconds(reference, stop.entryPct, stop.exitPct)
+      : null;
+    const motion = stop.pitRoadSeconds - stop.stationarySeconds;
+    const laneLoss =
+      !stop.tainted && referenceSeconds !== null
+        ? stop.windowSeconds - stop.stationarySeconds - referenceSeconds
+        : null;
     deps.report?.({
+      validation: {
+        layout: this.layout,
+        reference: prediction?.reference ?? this.referenceSource(),
+        pitSpeedLimitKph: this.pitSpeedLimitKph,
+        distanceMetres: round(stop.distanceMetres, 2),
+        pitRoadMotion: Number(motion.toFixed(2)),
+        racingSegment: round(racingSegment, 2),
+        transitionLoss:
+          laneLoss !== null && racingSegment !== null
+            ? round(laneLoss - motion + racingSegment, 2)
+            : null,
+        laneLoss: round(laneLoss, 2),
+        coldLane: round(prediction?.coldLane ?? null, 2),
+        peakRepair: service?.repairSeconds ?? 0,
+        overheadExcluded: stop.tainted
+          ? 'invalid stop'
+          : service
+            ? overheadExclusion({
+                ...service,
+                stationarySeconds: stop.stationarySeconds,
+              })
+            : 'no service',
+        exitAhead: this.exitTraffic?.ahead ?? null,
+        exitBehind: this.exitTraffic?.behind ?? null,
+        trafficUncertain: prediction?.uncertain ?? false,
+      },
       at: now,
       seriesId: this.seriesId,
       sessionType:
@@ -618,7 +752,13 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     this.resolvedSamples = this.samplesAdded;
     this.resolvedReferenceVersion = this.referenceVersion;
     const { entryPct, exitPct } = this.entryExit(file);
-    this.resolvedLane = resolveLaneLoss({
+    this.resolvedEnd =
+      exitPct === null ? null : wrap01(exitPct + this.windowPct().after);
+    const input = {
+      community: (baselines as CommunityTable)[
+        timingKey(this.trackId, player.carClassId, this.pitSpeedLimitKph)
+      ],
+      nominalLapSeconds: player.classEstLapSeconds,
       file,
       trackId: this.trackId,
       carId: player.carId,
@@ -628,7 +768,9 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       exitPct,
       trackLengthMetres: this.trackLengthMetres,
       pitSpeedLimitKph: this.pitSpeedLimitKph,
-    });
+    };
+    this.coldLane = modelLaneLoss(input)?.seconds ?? null;
+    this.resolvedLane = resolveLaneLoss(input);
     this.resolvedService = resolveServiceRule({
       file,
       ruleSet: this.ruleSet,
@@ -657,7 +799,9 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       !!player &&
       !this.isReplay() &&
       this.sessionNum !== null &&
-      this.sessionTypes.get(this.sessionNum) === 'Race' &&
+      ['Race', 'Practice', 'Offline Testing'].includes(
+        this.sessionTypes.get(this.sessionNum) ?? ''
+      ) &&
       booleanAt(frame, 'IsOnTrack') &&
       playerPct >= 0 &&
       (plan !== null || onPitRoad[this.playerCarIdx] !== true) &&
@@ -757,6 +901,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
 
     const weak =
       lane.source === 'model' ||
+      lane.source === 'community' ||
       (request.fuelLitres > 0 && service.fuelRateSource === 'generic') ||
       (request.tyres > 0 && service.tyreSource === 'generic');
     this.lastPlan = {
@@ -805,7 +950,9 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     const lostSoFar = time - startTime - driven;
     const stall = progress.stationarySeconds;
     const service = (planned: number) =>
-      progress.serviceDone ? stall : Math.max(planned, stall);
+      progress.serviceDone
+        ? stall
+        : Math.max(planned, stall + progress.repairRemaining);
     const left = (lane: number, planned: number) =>
       Math.max(0, lane + service(planned) - lostSoFar);
 
@@ -860,8 +1007,16 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       fallbackLap
     );
     this.lastTraffic = traffic;
+    // A neighbour inside the loss band can switch sides. Reuse the signed
+    // gaps from the centre projection instead of scanning the field again.
+    const trafficUncertain =
+      (traffic.aheadGap !== null &&
+        traffic.aheadGap <= losses.mid - losses.near) ||
+      (traffic.behindGap !== null &&
+        traffic.behindGap <= losses.far - losses.mid);
     this.publish({
       state: input.state,
+      trafficUncertain,
       offsetPct: round(mid?.offsetPct ?? null, 4),
       offsetNearPct: round(near?.offsetPct ?? null, 4),
       offsetFarPct: round(far?.offsetPct ?? null, 4),
@@ -882,6 +1037,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     const current = this.latest;
     if (
       current.state === next.state &&
+      current.trafficUncertain === next.trafficUncertain &&
       current.offsetPct === next.offsetPct &&
       current.offsetNearPct === next.offsetNearPct &&
       current.offsetFarPct === next.offsetFarPct &&
@@ -902,10 +1058,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
   }
 
   private windowEndPct(): number | null {
-    const { exitPct } = this.entryExit(
-      (this.dependencies as PitStopEstimateDependencies).persistence.read()
-    );
-    return exitPct === null ? null : wrap01(exitPct + this.windowPct().after);
+    return this.resolvedEnd;
   }
 
   private isReplay(): boolean {
@@ -913,6 +1066,10 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
   }
 
   private dropStopState(): void {
+    this.lastPlan = null;
+    this.lastBreakdown = null;
+    this.lastTraffic = NO_AROUND;
+    this.exitTraffic = null;
     this.detector.reset();
     this.pendingPrediction = null;
     this.stopPlan = null;
@@ -922,19 +1079,14 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     if (event.type === 'enter') this.watchingReplay = event.replay;
     if (event.type === 'disconnect') this.forgetCalibrationLookup();
     if (event.type === 'enter' || event.type === 'disconnect') {
-      this.detector.reset();
+      this.dropStopState();
+      this.clearReferences();
       this.sessionNum = null;
-      this.pendingPrediction = null;
-      this.stopPlan = null;
-      this.lastBreakdown = null;
-      this.lastPlan = null;
-      this.lastTraffic = NO_AROUND;
       this.publish(hiddenSnapshot(0));
     }
     if (event.type === 'sessionNumChange') {
-      this.detector.reset();
-      this.pendingPrediction = null;
-      this.stopPlan = null;
+      this.dropStopState();
+      this.clearReferences();
     }
   }
 
