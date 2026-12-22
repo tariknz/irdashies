@@ -31,6 +31,7 @@ import { SessionBar } from './components/SessionBar/SessionBar';
 import { TitleBar } from './components/TitleBar/TitleBar';
 import { useReactiveColumns } from './reactiveColumns';
 import { fitContentTableClass } from './fitContent';
+import { rowSeparatorsClass } from './rowSeparators';
 import { useIsSingleMake } from './hooks/useIsSingleMake';
 import { useTrackLimitsMax } from './hooks/useTrackLimitsMax';
 import { calculateLapDeltas } from './hooks';
@@ -410,7 +411,7 @@ export const Relative = () => {
           />
         )}
         <table
-          className={`${fitContentTableClass('relative', fitContent, settings?.driverName?.reactiveStatusBadges ?? true)} table-auto text-sm border-separate ${tableBorderSpacing}`}
+          className={`${fitContentTableClass('relative', fitContent, settings?.driverName?.reactiveStatusBadges ?? true)} table-auto text-sm border-separate ${tableBorderSpacing} ${rowSeparatorsClass(settings?.rowSeparators)}`}
         >
           <tbody>{rows}</tbody>
         </table>
@@ -443,7 +444,7 @@ export const Relative = () => {
         />
       )}
       <table
-        className={`${fitContentTableClass('relative', fitContent, settings?.driverName?.reactiveStatusBadges ?? true)} table-auto text-sm border-separate ${tableBorderSpacing}`}
+        className={`${fitContentTableClass('relative', fitContent, settings?.driverName?.reactiveStatusBadges ?? true)} table-auto text-sm border-separate ${tableBorderSpacing} ${rowSeparatorsClass(settings?.rowSeparators)}`}
       >
         <tbody>{rows}</tbody>
       </table>

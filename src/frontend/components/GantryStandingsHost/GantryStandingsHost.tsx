@@ -143,7 +143,7 @@ export const GantryStandingsHost = memo(
           {running || holding ? (
             <>
               <StandingsUpdaters config={config} />
-              <WidgetScale scale={widget.scale}>
+              <WidgetScale scale={widget.scale} corners={widget.corners}>
                 <WidgetInstanceProvider widget={renderedWidget}>
                   <StandingsInteractionProvider value={interaction}>
                     <div className="h-full overflow-y-auto">

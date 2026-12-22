@@ -1,4 +1,7 @@
-﻿import { useSlowCarAhead } from './hooks/useSlowCarAhead';
+﻿import {
+  getSlowCarAheadBarWidth,
+  useSlowCarAhead,
+} from './hooks/useSlowCarAhead';
 import { SlowCarAheadConfig } from '@irdashies/types';
 import { useSlowCarAheadSettings } from './hooks/useSlowCarAheadSettings';
 import { useDrivingState } from '@irdashies/context';
@@ -51,7 +54,7 @@ export const SlowCarAheadDisplay = ({
     lineColor = 'bg-amber-500';
   }
 
-  const lineWidthPct = Math.round((1 - distance / settings.maxDistance) * 100);
+  const lineWidthPct = getSlowCarAheadBarWidth(distance, settings.maxDistance);
 
   return (
     <div className="flex flex-row items-center justify-center gap-1">

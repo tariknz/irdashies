@@ -51,6 +51,8 @@ export interface INativeSDK {
   isRunning(): boolean;
   waitForData(timeout?: number): boolean;
   getSessionData(): string; // full yaml
+  /** The SDK's session revision, without copying the session text. */
+  getSessionVersionNum?(): number;
   getTelemetryData(): TelemetryVarList;
   getTelemetryDataView?: () => NativeTelemetryDataView;
 
@@ -147,6 +149,8 @@ export class NativeSDK implements INativeSDK {
   public waitForData(timeout?: number): boolean;
 
   public getSessionData(): string; // full yaml
+
+  public getSessionVersionNum?(): number;
 
   public getTelemetryData(): TelemetryVarList;
   public getTelemetryDataView?: () => NativeTelemetryDataView;

@@ -116,7 +116,7 @@ Key ownership boundaries:
 | --- | --- | --- |
 | Shared memory → `irsdk_capture` | Raw frame bytes + var headers | Native-owned vectors, reused each frame |
 | `irsdk_capture` → N-API frame | One `ArrayBuffer`, byte views | Persistent native refs; buffer contents mutate in place |
-| N-API frame → `IRacingSDK` | Decoded JS arrays | Fresh outer object, reused inner arrays |
+| N-API frame → `IRacingSDK` | Decoded JS arrays | Outer object and inner arrays reused while the layout is unchanged |
 | `IRacingSDK` → processors | Same mutable frame object | Synchronous consumption only |
 | Processor → `ChannelBus` → renderer | Processor-owned snapshots | Structured-cloned by `webContents.send` at delivery time |
 
@@ -174,8 +174,9 @@ discussion.
 
 **Confirmed.** The actual ownership contract is:
 
-- `getTelemetry()` allocates a new outer object each call
-  (`irsdk-node.ts:618-640`), but `copyTelemData()` reuses cached inner
+- `getTelemetry()` returns the same outer object each call while the
+  variable layout is unchanged, and a new one when the layout changes
+  (`irsdk-node.ts:613-649`). `copyTelemData()` reuses cached inner
   `{ value: [...] }` objects and overwrites their elements
   (`irsdk-node.ts:127-190`).
 - For `varType === 0` the old implementation would otherwise make a new

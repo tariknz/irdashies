@@ -1,49 +1,41 @@
+import { CheckIcon } from '@phosphor-icons/react';
+import type { NameFormat } from '@irdashies/types';
+
+const examples: Record<NameFormat, string> = {
+  'name-middlename-surname': 'Max Emilian Verstappen',
+  'name-m.-surname': 'Max E. Verstappen',
+  'name-surname': 'Max Verstappen',
+  'n.-surname': 'M. Verstappen',
+  'surname-n.': 'Verstappen M.',
+  surname: 'Verstappen',
+};
+
 export const DriverNamePreview = ({
   format,
   selected,
   onClick,
 }: {
-  format: string;
+  format: NameFormat;
   selected: boolean;
   onClick: () => void;
-}) => {
-  const renderPreview = () => {
-    switch (format) {
-      case 'name-middlename-surname':
-        return <div> Max Emilian Verstappen </div>;
-      case 'name-m.-surname':
-        return <div> Max E. Verstappen </div>;
-      case 'name-surname':
-        return <div> Max Verstappen </div>;
-      case 'n.-surname':
-        return <div> M. Verstappen </div>;
-      case 'surname-n.':
-        return <div> Verstappen M. </div>;
-      case 'surname':
-        return <div> Verstappen </div>;
-      default:
-        return null;
-    }
-  };
-
-  return (
-    <button
-      type="button"
-      aria-pressed={selected}
-      onClick={onClick}
-      className={`min-h-12 w-full gap-2 px-3 py-1.5 text-sm font-normal rounded-md border cursor-pointer transition-colors inline-flex items-center text-left ${
-        selected
-          ? 'border-accent-400 bg-accent-400/10 text-accent-200'
-          : 'border-settings-boundary bg-settings-control text-slate-300 hover:bg-settings-hover'
-      }`}
-    >
+}) => (
+  <button
+    type="button"
+    aria-pressed={selected}
+    onClick={onClick}
+    className={`settings-control-size relative w-full pr-9 text-sm font-normal rounded-md border cursor-pointer transition-colors text-left ${
+      selected
+        ? 'border-accent-400 bg-accent-400/10 text-accent-200'
+        : 'border-settings-boundary bg-settings-control text-slate-300 hover:bg-settings-hover'
+    }`}
+  >
+    {examples[format]}
+    {selected && (
       <CheckIcon
-        size={14}
+        size={16}
         aria-hidden="true"
-        className={selected ? 'shrink-0' : 'invisible shrink-0'}
+        className="absolute top-1/2 right-3 -translate-y-1/2"
       />
-      {renderPreview()}
-    </button>
-  );
-};
-import { CheckIcon } from '@phosphor-icons/react';
+    )}
+  </button>
+);

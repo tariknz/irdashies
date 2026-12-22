@@ -12,6 +12,7 @@ export * from './TelemetryStore/StoryTelemetryProvider';
 export * from './TelemetryInspectorStore';
 export * from './ChannelStore';
 export * from './TelemetryStore/TelemetryStore';
+export { arrayCompareRounded } from './TelemetryStore/telemetryCompare';
 export * from './PitLapStore/PitLapStore';
 export * from './PitLapStore/PitLapStoreUpdater';
 export * from './PitLaneStore/PitLaneStore';

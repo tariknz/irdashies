@@ -26,6 +26,7 @@ import {
   useSessionDrivers,
   useSessionLeagueHiddenDrivers,
 } from '@irdashies/context';
+import { useReorderAnimation } from '../../../SortableList/useReorderAnimation';
 import { ReorderControls } from '../../components/ReorderControls';
 import { LeagueClassSelect } from './LeagueClassSelect';
 
@@ -435,7 +436,8 @@ const RuleRowView = <T extends RuleRowValue>({
   );
   return (
     <li
-      className="grid items-start gap-x-2 gap-y-1 px-2 py-1"
+      data-rule-id={rule.id}
+      className="relative grid items-start gap-x-2 gap-y-1 px-2 py-1"
       style={{
         gridTemplateColumns: classes
           ? 'auto minmax(0, 1fr) auto auto auto auto'
@@ -595,16 +597,29 @@ export const LeagueRuleList = <T extends RuleRowValue>({
     const { rules: current, onChange: change } = latest.current;
     change(current.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   }, []);
-  const onMove = useCallback((id: string, position: number) => {
-    const { rules: current, onChange: change } = latest.current;
-    const from = current.findIndex((r) => r.id === id);
-    const to = position - 1;
-    if (from < 0 || to === from || to < 0 || to >= current.length) return;
-    const next = [...current];
-    const [rule] = next.splice(from, 1);
-    next.splice(to, 0, rule);
-    change(next);
-  }, []);
+  const capture = useReorderAnimation();
+  const onMove = useCallback(
+    (id: string, position: number) => {
+      const { rules: current, onChange: change } = latest.current;
+      const from = current.findIndex((r) => r.id === id);
+      const to = position - 1;
+      if (from < 0 || to === from || to < 0 || to >= current.length) return;
+      const rows =
+        scrollRef.current?.querySelectorAll<HTMLElement>('[data-rule-id]');
+      if (rows) {
+        const visible = Array.from(rows);
+        capture(
+          visible,
+          visible.find((row) => row.dataset.ruleId === id)
+        );
+      }
+      const next = [...current];
+      const [rule] = next.splice(from, 1);
+      next.splice(to, 0, rule);
+      change(next);
+    },
+    [capture]
+  );
   const onDelete = useCallback((id: string) => {
     const { rules: current, onChange: change } = latest.current;
     change(current.filter((r) => r.id !== id));

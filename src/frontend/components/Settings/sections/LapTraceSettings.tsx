@@ -936,11 +936,10 @@ export const LapTraceSettings = ({
                   <SettingProp path="showAbs" />
 
                   {(settings.config.showAbs ?? true) && (
-                    <SettingProp path="absStyle" />
-                  )}
-
-                  {(settings.config.showAbs ?? true) && (
-                    <SettingProp path="showAbsBar" />
+                    <SettingsSection>
+                      <SettingProp path="absStyle" />
+                      <SettingProp path="showAbsBar" />
+                    </SettingsSection>
                   )}
 
                   <SettingProp path="referenceFilled" />

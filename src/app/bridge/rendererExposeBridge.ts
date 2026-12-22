@@ -324,6 +324,10 @@ export function exposeBridge() {
     getPlayerIconImageAsDataUrl: (imagePath: string) => {
       return ipcRenderer.invoke('getPlayerIconImageAsDataUrl', imagePath);
     },
+    saveWheelImage: (bytes: Uint8Array) =>
+      ipcRenderer.invoke('saveWheelImage', bytes),
+    getWheelImageAsDataUrl: (filename: string) =>
+      ipcRenderer.invoke('getWheelImageAsDataUrl', filename),
     getAnalyticsOptOut: () => {
       return ipcRenderer.invoke('getAnalyticsOptOut');
     },

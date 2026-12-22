@@ -16,21 +16,22 @@ import {
   normalizeWidgetScale,
   WIDGET_SCALE,
 } from '@irdashies/types';
-import { readData, writeData, writeDataAsync } from './storage';
+import { readData, readDataAsync, writeData, writeDataAsync } from './storage';
 import {
   writeFile,
   mkdir,
   readFile,
   unlink,
-  rename,
   readdir,
   stat,
 } from 'node:fs/promises';
 import { resolve, basename, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { app } from 'electron';
-import { randomUUID, createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { isWheelImageFilename } from '@irdashies/shared/wheelImage';
 import logger from '../logger';
+import { publishImageAsset } from './publishImageAsset';
 import { migrateLegacyStreamChat } from './streamChatMigration';
 import {
   isHashedGarageCover,
@@ -299,6 +300,17 @@ export const withDashboardDefaults = (
         string,
         unknown
       >;
+      if (type === 'input') {
+        const wheel = (
+          merged.steer as { config?: Record<string, unknown> } | undefined
+        )?.config;
+        if (wheel && typeof wheel === 'object') {
+          delete wheel.customImage;
+          if (!isWheelImageFilename(wheel.customImageFilename)) {
+            delete wheel.customImageFilename;
+          }
+        }
+      }
       return {
         ...widget,
         config:
@@ -382,6 +394,12 @@ export const getDashboard = (id: string) => {
   if (!dashboards) return null;
 
   return dashboards[id] ?? null;
+};
+
+export const getDashboardAsync = async (id: string) => {
+  const dashboards =
+    await readDataAsync<Record<string, DashboardLayout>>(DASHBOARDS_KEY);
+  return dashboards?.[id] ?? null;
 };
 
 export const updateDashboardWidget = (
@@ -586,7 +604,9 @@ export const getGarageCoverImageAsDataUrl = async (
   try {
     const userDataPath = app.getPath('userData');
     const allowedBase = resolve(userDataPath, 'frontend', 'assets', 'img');
-    const imagePath = resolve(allowedBase, basename(imageFilenameOrPath));
+    const filename = basename(imageFilenameOrPath);
+    if (isWheelImageFilename(filename.toLowerCase())) return null;
+    const imagePath = resolve(allowedBase, filename);
     if (!imagePath.startsWith(allowedBase + sep)) {
       logger.warn(
         'Blocked path traversal attempt in getGarageCoverImageAsDataUrl:',
@@ -621,32 +641,6 @@ const playerIconErrorDetails = (error: unknown) => ({
     .replaceAll(app.getPath('userData'), '<userData>')
     .replaceAll(homedir(), '<home>'),
 });
-
-/**
- * Icon saves in flight, by destination path.
- *
- * Identical uploads share one content-named destination. Two renames replacing
- * the same file at once can fail on Windows with EPERM, so a save whose path is
- * already being published waits for that one instead of racing it: the name is
- * the content hash, so it publishes the same bytes.
- */
-const playerIconWrites = new Map<string, Promise<void>>();
-
-const publishPlayerIcon = async (
-  assetsPath: string,
-  imagePath: string,
-  buffer: Uint8Array
-): Promise<void> => {
-  // A failed replacement (even re-uploading identical contents) must not
-  // truncate an existing image. Publish the completed file atomically.
-  const temporaryPath = resolve(assetsPath, `.player-icon-${randomUUID()}.tmp`);
-  try {
-    await writeFile(temporaryPath, buffer);
-    await rename(temporaryPath, imagePath);
-  } finally {
-    await unlink(temporaryPath).catch(() => undefined);
-  }
-};
 
 // Profiles and in-flight settings updates can share an uploaded image. Keep
 // image files when replacing/removing icons; unused uploads remain on disk.
@@ -705,14 +699,7 @@ export const savePlayerIconImage = async (
     const hash = createHash('sha1').update(buffer).digest('hex').slice(0, 10);
     const imagePath = resolve(assetsPath, `player-icon-${hash}.${extension}`);
 
-    let write = playerIconWrites.get(imagePath);
-    if (!write) {
-      write = publishPlayerIcon(assetsPath, imagePath, buffer).finally(() =>
-        playerIconWrites.delete(imagePath)
-      );
-      playerIconWrites.set(imagePath, write);
-    }
-    await write;
+    await publishImageAsset(imagePath, buffer);
     logger.info('[PlayerIcon] File written successfully');
 
     return imagePath;
@@ -736,7 +723,9 @@ export const getPlayerIconImageAsDataUrl = async (
   try {
     const userDataPath = app.getPath('userData');
     const allowedBase = resolve(userDataPath, 'frontend', 'assets', 'img');
-    const imagePath = resolve(allowedBase, basename(imageFilenameOrPath));
+    const filename = basename(imageFilenameOrPath);
+    if (isWheelImageFilename(filename.toLowerCase())) return null;
+    const imagePath = resolve(allowedBase, filename);
     if (!imagePath.startsWith(allowedBase + sep)) {
       logger.warn(
         'Blocked path traversal attempt in getPlayerIconImageAsDataUrl:',

@@ -69,16 +69,15 @@ export const GridOrderSettingsList = ({
             sortableProps={sortableProps}
           >
             {row.id === 'avg' && isEnabled && (
-              <div className="pl-12 pt-4">
-                <SettingNumberRow
-                  title="Average Laps"
-                  value={settings.config.avgLapsCount ?? 3}
-                  min={1}
-                  max={50}
-                  step={1}
-                  onChange={(v) => handleConfigChange({ avgLapsCount: v })}
-                />
-              </div>
+              <SettingNumberRow
+                compact
+                title="Average Laps"
+                value={settings.config.avgLapsCount ?? 3}
+                min={1}
+                max={50}
+                step={1}
+                onChange={(v) => handleConfigChange({ avgLapsCount: v })}
+              />
             )}
           </DraggableSettingItem>
         );

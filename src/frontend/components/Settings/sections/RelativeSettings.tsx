@@ -14,10 +14,12 @@ import { reactiveColumnToggle } from '../components/reactiveColumnToggle';
 import { BadgeFormatPreview } from '../components/BadgeFormatPreview';
 import { RELATIVE_BADGE_FORMATS } from '../components/badgeFormats';
 import { FormatSelect } from '../components/FormatSelect';
-import { type RelativeBadgeFormat } from '@irdashies/types';
 import { DEFAULT_SESSION_BAR_DISPLAY_ORDER } from '@irdashies/types';
 import { SessionVisibility } from '../components/SessionVisibility';
-import { DriverNamePreview } from '../components/DriverNamePreview';
+import {
+  DriverNameOptions,
+  LapTimeFormat,
+} from '../components/DisplayOrderOptions';
 import { SettingDivider } from '../components/SettingDivider';
 import { SettingsSection } from '../components/SettingSection';
 import { SettingActionButton } from '../components/SettingActionButton';
@@ -122,7 +124,8 @@ const DisplaySettingsList = ({
       items={items}
       onReorder={(newItems) => onReorder(newItems.map((i) => i.id))}
       renderItem={(setting, sortableProps) => {
-        const configValue = settings.config[setting.configKey];
+        const { configKey } = setting;
+        const configValue = settings.config[configKey];
         const isEnabled = (configValue as { enabled: boolean }).enabled;
 
         return (
@@ -131,12 +134,12 @@ const DisplaySettingsList = ({
             label={setting.label}
             enabled={isEnabled}
             onToggle={(enabled) => {
-              const cv = settings.config[setting.configKey] as {
+              const cv = settings.config[configKey] as {
                 enabled: boolean;
                 [key: string]: unknown;
               };
               handleConfigChange({
-                [setting.configKey]: { ...cv, enabled },
+                [configKey]: { ...cv, enabled },
               });
             }}
             sortableProps={sortableProps}
@@ -146,135 +149,35 @@ const DisplaySettingsList = ({
               (reactiveColumns) => handleConfigChange({ reactiveColumns })
             )}
           >
-            {setting.configKey === 'badge' &&
-              (configValue as { enabled: boolean }).enabled && (
-                // One line, indented like the compact sub-settings
-                // above (pl-8), since these belong to Rating rather
-                // than standing on their own. Wraps rather than
-                // overflowing a narrow settings panel.
-                <div className="mt-2 flex flex-wrap items-center gap-4 pl-8">
-                  <FormatSelect
-                    label="iRacing"
-                    value={
-                      (configValue as { badgeFormat: RelativeBadgeFormat })
-                        .badgeFormat
-                    }
-                    options={RELATIVE_BADGE_FORMATS}
-                    renderOption={(format) => (
-                      <BadgeFormatPreview format={format} />
-                    )}
-                    onChange={(badgeFormat) => {
-                      const cv = settings.config[setting.configKey] as Record<
-                        string,
-                        unknown
-                      >;
-                      handleConfigChange({
-                        [setting.configKey]: { ...cv, badgeFormat },
-                      });
-                    }}
-                  />
-                </div>
-              )}
-            {setting.configKey === 'driverName' &&
-              (configValue as { enabled: boolean }).enabled && (
-                <div className="mt-3">
-                  <p className="mb-2 text-sm text-slate-400">Name format</p>
-                  <div
-                    role="group"
-                    aria-label="Driver name format"
-                    className="grid grid-cols-2 gap-2 xl:grid-cols-3"
-                  >
-                    {(
-                      [
-                        'name-middlename-surname',
-                        'name-m.-surname',
-                        'name-surname',
-                        'n.-surname',
-                        'surname-n.',
-                        'surname',
-                      ] as const
-                    ).map((format) => (
-                      <DriverNamePreview
-                        key={format}
-                        format={format}
-                        selected={
-                          ((
-                            configValue as {
-                              enabled: boolean;
-                              nameFormat: string;
-                            }
-                          ).nameFormat ?? 'name-middlename-surname') === format
-                        }
-                        onClick={() => {
-                          const cv = settings.config[setting.configKey] as {
-                            enabled: boolean;
-                            nameFormat: string;
-                            [key: string]: unknown;
-                          };
-                          handleConfigChange({
-                            [setting.configKey]: { ...cv, nameFormat: format },
-                          });
-                        }}
-                      />
-                    ))}
-                  </div>
-                </div>
-              )}
-            {(setting.configKey === 'fastestTime' ||
-              setting.configKey === 'lastTime') &&
-              (configValue as { enabled: boolean }).enabled && (
-                <div className="flex items-center justify-between mt-2">
-                  <span className="text-sm text-slate-300"></span>
-                  <select
-                    value={
-                      (configValue as { enabled: boolean; timeFormat: string })
-                        .timeFormat
-                    }
-                    onChange={(e) => {
-                      const cv = settings.config[setting.configKey] as {
-                        enabled: boolean;
-                        timeFormat: string;
-                        [key: string]: unknown;
-                      };
-                      handleConfigChange({
-                        [setting.configKey]: {
-                          ...cv,
-                          timeFormat: e.target.value as
-                            | 'full'
-                            | 'mixed'
-                            | 'minutes'
-                            | 'seconds-full'
-                            | 'seconds-mixed'
-                            | 'seconds',
-                        },
-                      });
-                    }}
-                    className="settings-field"
-                  >
-                    <option value="full">1:42.123</option>
-                    <option value="mixed">1:42.1</option>
-                    <option value="minutes">1:42</option>
-                    <option value="seconds-full">42.123</option>
-                    <option value="seconds-mixed">42.1</option>
-                    <option value="seconds">42</option>
-                  </select>
-                </div>
-              )}
-            {setting.hasSubSetting &&
-              setting.configKey === 'pitStatus' &&
-              settings.config.pitStatus.enabled && (
-                <>
-                  <SettingProp path="pitStatus.showPitTime" variant="compact" />
-                  <SettingProp
-                    path="pitStatus.pitLapDisplayMode"
-                    variant="compact"
-                  />
-                </>
-              )}
-            {setting.hasSubSetting &&
-              setting.configKey === 'driverName' &&
+            {configKey === 'badge' && isEnabled && (
+              <FormatSelect
+                label="iRacing"
+                value={settings.config.badge.badgeFormat}
+                options={RELATIVE_BADGE_FORMATS}
+                renderOption={(format) => (
+                  <BadgeFormatPreview format={format} />
+                )}
+                onChange={(badgeFormat) =>
+                  handleConfigChange({
+                    badge: { ...settings.config.badge, badgeFormat },
+                  })
+                }
+              />
+            )}
+            {configKey === 'driverName' &&
               settings.config.driverName.enabled && (
                 <>
+                  <DriverNameOptions
+                    value={settings.config.driverName.nameFormat}
+                    onChange={(nameFormat) =>
+                      handleConfigChange({
+                        driverName: {
+                          ...settings.config.driverName,
+                          nameFormat,
+                        },
+                      })
+                    }
+                  />
                   <SettingProp
                     path="driverName.removeNumbersFromName"
                     variant="compact"
@@ -292,15 +195,40 @@ const DisplaySettingsList = ({
                     )}
                 </>
               )}
+            {(configKey === 'fastestTime' || configKey === 'lastTime') &&
+              settings.config[configKey].enabled && (
+                <LapTimeFormat
+                  value={settings.config[configKey].timeFormat}
+                  onChange={(timeFormat) =>
+                    handleConfigChange({
+                      [configKey]: {
+                        ...settings.config[configKey],
+                        timeFormat,
+                      },
+                    })
+                  }
+                />
+              )}
             {setting.hasSubSetting &&
-              setting.configKey === 'carManufacturer' &&
+              configKey === 'pitStatus' &&
+              settings.config.pitStatus.enabled && (
+                <>
+                  <SettingProp path="pitStatus.showPitTime" variant="compact" />
+                  <SettingProp
+                    path="pitStatus.pitLapDisplayMode"
+                    variant="compact"
+                  />
+                </>
+              )}
+            {setting.hasSubSetting &&
+              configKey === 'carManufacturer' &&
               settings.config.carManufacturer.enabled && (
                 <SettingProp
                   path="carManufacturer.hideIfSingleMake"
                   variant="compact"
                 />
               )}
-            {setting.configKey === 'avgLapTime' &&
+            {configKey === 'avgLapTime' &&
               settings.config.avgLapTime?.enabled && (
                 <>
                   <SettingProp path="avgLapTime.numLaps" variant="compact" />
@@ -312,7 +240,7 @@ const DisplaySettingsList = ({
                 </>
               )}
             {setting.hasSubSetting &&
-              setting.configKey === 'lapTimeDeltas' &&
+              configKey === 'lapTimeDeltas' &&
               settings.config.lapTimeDeltas.enabled && (
                 <>
                   <SettingProp path="lapTimeDeltas.numLaps" variant="compact" />
@@ -486,6 +414,7 @@ export const RelativeSettings = ({
                     <SettingsSection title="Background">
                       <SettingProp path="background.opacity" />
                       <SettingProp path="foreground.opacity" />
+                      <SettingProp path="rowSeparators" />
                     </SettingsSection>
 
                     <SettingDivider />
@@ -501,7 +430,7 @@ export const RelativeSettings = ({
                     <SettingProp path="headerBar.enabled" />
 
                     {settings.config.headerBar.enabled && (
-                      <SettingsSection variant="inline">
+                      <>
                         <SessionBarItemsList
                           items={settings.config.headerBar.displayOrder}
                           onReorder={(newOrder) => {
@@ -562,7 +491,7 @@ export const RelativeSettings = ({
                             });
                           }}
                         />
-                      </SettingsSection>
+                      </>
                     )}
                   </SettingsSection>
                 )}
@@ -572,7 +501,7 @@ export const RelativeSettings = ({
                     <SettingProp path="footerBar.enabled" />
 
                     {settings.config.footerBar.enabled && (
-                      <SettingsSection variant="inline">
+                      <>
                         <SessionBarItemsList
                           items={settings.config.footerBar.displayOrder}
                           onReorder={(newOrder) => {
@@ -633,7 +562,7 @@ export const RelativeSettings = ({
                             });
                           }}
                         />
-                      </SettingsSection>
+                      </>
                     )}
                   </SettingsSection>
                 )}

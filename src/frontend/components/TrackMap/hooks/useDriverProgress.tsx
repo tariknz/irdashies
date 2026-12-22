@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import {
+  arrayCompareRounded,
   useFocusCarIdx,
   useSessionDrivers,
   useSessionLeagueHiddenDrivers,
@@ -11,6 +12,11 @@ import {
 } from '@irdashies/context';
 
 const EMPTY_POSITIONS: readonly number[] = [];
+
+const sameDisplayProgress = (
+  previous: readonly number[],
+  next: readonly number[]
+) => arrayCompareRounded(3, previous, next);
 
 const samePositions = (
   previous: readonly number[] | undefined,
@@ -30,8 +36,9 @@ export const useDriverProgress = () => {
   const drivers = useSessionDrivers();
   const hiddenDrivers = useSessionLeagueHiddenDrivers();
   const driversLapDist =
-    useTrackStateSelector(trackStateSelectors.carIdxLapDistPct) ??
-    EMPTY_POSITIONS;
+    useTrackStateSelector(trackStateSelectors.carIdxLapDistPct, {
+      equality: sameDisplayProgress,
+    }) ?? EMPTY_POSITIONS;
   const carIdxClassPosition = useTrackStateSelector(
     trackStateSelectors.carIdxClassPosition,
     { equality: samePositions }

@@ -170,6 +170,8 @@ export interface StandingsConfig {
    * switched on, the widget sizes to its content.
    */
   reactiveColumns?: string[];
+  /** A faint line under every driver row. */
+  rowSeparators?: boolean;
   iratingChange: { enabled: boolean; estimateInPractice?: boolean };
   positionChange: { enabled: boolean };
   /**
@@ -258,6 +260,8 @@ export interface RelativeConfig {
    * switched on, the widget sizes to its content.
    */
   reactiveColumns?: string[];
+  /** A faint line under every driver row. */
+  rowSeparators?: boolean;
   background: { opacity: number };
   foreground?: { opacity: number };
   countryFlags: { enabled: boolean };
@@ -382,8 +386,11 @@ export interface FlatTrackMapConfig {
 }
 
 export interface SteerConfig {
-  style: 'formula' | 'lmp' | 'nascar' | 'ushape' | 'default' | 'ring';
+  style:
+    'formula' | 'lmp' | 'nascar' | 'ushape' | 'default' | 'ring' | 'custom';
   color: 'dark' | 'light';
+  /** Filename of an app-managed PNG for the `custom` style. */
+  customImageFilename?: string;
 }
 
 export interface InputConfig {
@@ -406,6 +413,8 @@ export interface InputConfig {
     includeBrake: boolean;
     includeThrottle: boolean;
     includeAbs: boolean;
+    /** Bar width in percent of the original 1:4 shape, 50-300. */
+    width?: number;
   };
   gear: {
     enabled: boolean;

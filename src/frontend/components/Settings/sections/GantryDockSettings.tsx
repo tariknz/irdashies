@@ -87,7 +87,7 @@ const PanelRowControls = ({
   };
 
   return (
-    <div className="mt-2 ml-7 space-y-2">
+    <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <select
           aria-label="Panel type"

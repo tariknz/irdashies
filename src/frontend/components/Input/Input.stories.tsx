@@ -68,6 +68,38 @@ export const Bigger: Story = {
   args: {},
 };
 
+/**
+ * Bar Width in the standard 396 x 92 layout, where the trace and gear leave the
+ * bars little room, next to a roomy bars-only layout.
+ */
+export const BarWidthInLayout: Story = {
+  render: () => (
+    <div className="flex flex-col gap-3 text-white text-xs">
+      {[50, 100, 300].map((width) => (
+        <div key={width} data-testid={`layout-${width}`}>
+          <div>Standard layout, Bar Width {width}%</div>
+          <div style={{ width: 396, height: 92 }}>
+            {InputWithConfig({ bar: { ...defaultConfig.bar, width } })}
+          </div>
+        </div>
+      ))}
+      {[50, 100, 300].map((width) => (
+        <div key={`roomy-${width}`}>
+          <div>Bars only, Bar Width {width}%</div>
+          <div style={{ width: 396, height: 92 }}>
+            {InputWithConfig({
+              bar: { ...defaultConfig.bar, width },
+              trace: { ...defaultConfig.trace, enabled: false },
+              gear: { ...defaultConfig.gear, enabled: false },
+              steer: { ...defaultConfig.steer, enabled: false },
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  ),
+};
+
 export const WithConfig: Story = {
   decorators: [
     driverControls,

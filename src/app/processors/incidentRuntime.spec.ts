@@ -214,6 +214,51 @@ describe('IncidentRuntime', () => {
     expect(persistence.save).not.toHaveBeenCalled();
   });
 
+  it.each(['Gantry enable', 'replay pause'] as const)(
+    'keeps a confirmed finish across a %s toggle',
+    (toggle) => {
+      const persistence = { save: vi.fn() };
+      const runtime = new IncidentRuntime(
+        new ChannelBus(),
+        createSessionLifecycle(),
+        newMetrics(),
+        persistence
+      );
+      runtime.onSession(raceSession());
+
+      let progress = 3.985;
+      for (let tick = 0; tick < 200; tick++) {
+        if (tick === 50) {
+          // The leader has crossed the line and is still at race speed.
+          if (toggle === 'Gantry enable') {
+            runtime.updateEnabled(false);
+            runtime.updateEnabled(true);
+          } else {
+            runtime.updateReplayPaused(true);
+            runtime.updateReplayPaused(false);
+          }
+        }
+        const speedKmh = Math.max(0, 120 - Math.max(0, tick - 60) * 1.5);
+        progress += speedKmh / 3.6 / 20 / 5000;
+        const lap = Math.floor(progress);
+        runtime.onFrame(
+          frame({
+            SessionTime: { value: [100 + tick / 20] },
+            SessionState: {
+              value: [tick < 10 ? SessionState.Racing : SessionState.Checkered],
+            },
+            CarIdxLap: { value: [lap + 1] },
+            CarIdxLapCompleted: { value: [lap] },
+            CarIdxLapDistPct: { value: [progress - lap] },
+            CarIdxPosition: { value: [1] },
+          })
+        );
+      }
+
+      expect(persistence.save).not.toHaveBeenCalled();
+    }
+  );
+
   it('detects, publishes, and persists incidents even with zero channel subscribers', () => {
     const bus = new ChannelBus();
     const publish = vi.spyOn(bus, 'publish');

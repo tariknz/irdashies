@@ -7,6 +7,7 @@ import { SessionBar } from './components/SessionBar/SessionBar';
 import { TitleBar } from './components/TitleBar/TitleBar';
 import { useReactiveColumns } from './reactiveColumns';
 import { fitContentTableClass } from './fitContent';
+import { rowSeparatorsClass } from './rowSeparators';
 import {
   useCarClassStats,
   useDriverStandings,
@@ -327,7 +328,7 @@ export const Standings = () => {
             />
           )}
         <table
-          className={`${fitContentTableClass('standings', fitContent, settings?.driverName?.reactiveStatusBadges ?? true)} table-auto text-sm border-separate ${tableBorderSpacing}`}
+          className={`${fitContentTableClass('standings', fitContent, settings?.driverName?.reactiveStatusBadges ?? true)} table-auto text-sm border-separate ${tableBorderSpacing} ${rowSeparatorsClass(settings?.rowSeparators)}`}
         >
           <tbody>
             {standings.map(([classId, classStandings], index) => {

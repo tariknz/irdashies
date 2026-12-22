@@ -361,6 +361,25 @@ export const ReactiveColumns: Story = {
   ],
 };
 
+export const RowSeparators: Story = {
+  decorators: [
+    TelemetryDecoratorWithConfig(undefined, {
+      relative: {
+        rowSeparators: true,
+        headerBar: { enabled: true },
+        footerBar: { enabled: true },
+        sessionVisibility: {
+          race: true,
+          loneQualify: true,
+          openQualify: true,
+          practice: true,
+          offlineTesting: true,
+        },
+      },
+    }),
+  ],
+};
+
 export const DynamicTelemetry: Story = {
   decorators: [
     (Story, context) => {
@@ -600,6 +619,20 @@ export const TeamSession: Story = {
           'lastTime',
           'lapTimeDeltas',
         ],
+      },
+    }),
+  ],
+};
+
+export const ReactiveTeamNames: Story = {
+  decorators: [
+    CaptureChannelDecorator('/test-data/1763227688917'),
+    TelemetryDecoratorWithConfig('/test-data/1763227688917', {
+      relative: {
+        driverName: { enabled: false },
+        teamName: { enabled: true },
+        pitStatus: { enabled: true },
+        reactiveColumns: ['pitStatus'],
       },
     }),
   ],

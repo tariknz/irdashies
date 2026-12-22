@@ -112,7 +112,7 @@ describe('StandingsSettings', () => {
     expect(reactive).toHaveAttribute('aria-checked', 'false');
     // Badge width only matters once some column is reactive.
     expect(
-      screen.queryByRole('switch', { name: 'Badges Add Width' })
+      screen.queryByRole('checkbox', { name: 'Badges Add Width' })
     ).toBeNull();
 
     fireEvent.click(reactive);
@@ -123,8 +123,8 @@ describe('StandingsSettings', () => {
       ).widgets.find((widget) => widget.id === 'standings')?.config;
     expect(saved()?.reactiveColumns).toEqual(['pitStatus']);
     expect(
-      screen.getByRole('switch', { name: 'Badges Add Width' })
-    ).toHaveAttribute('aria-checked', 'true');
+      screen.getByRole('checkbox', { name: 'Badges Add Width' })
+    ).toBeChecked();
 
     fireEvent.click(
       screen.getByRole('switch', { name: 'Pit Status reactive' })
@@ -142,6 +142,26 @@ describe('StandingsSettings', () => {
     ).toBeNull();
   });
 
+  it('turns Row Separators on from Options, off by default', () => {
+    expect(getWidgetDefaultConfig('standings').rowSeparators).toBe(false);
+    render(<StandingsSettings />);
+    fireEvent.click(screen.getByRole('button', { name: 'Options' }));
+    const rowSeparators = screen.getByRole('switch', {
+      name: 'Row Separators',
+    });
+    expect(rowSeparators).toHaveAttribute('aria-checked', 'false');
+
+    fireEvent.click(rowSeparators);
+
+    const next = mocks.onDashboardUpdated.mock.calls.at(
+      -1
+    )?.[0] as DashboardLayout;
+    expect(
+      next.widgets.find((widget) => widget.id === 'standings')?.config
+        ?.rowSeparators
+    ).toBe(true);
+  });
+
   it('is the overlay page by default', () => {
     render(<StandingsSettings />);
 
@@ -149,6 +169,36 @@ describe('StandingsSettings', () => {
     expect(screen.queryByText('Gantry')).toBeNull();
     expect(screen.queryByText('Copy settings from overlay')).toBeNull();
   });
+
+  it.each(['Header', 'Footer'])(
+    'uses switches for %s bar items and checkboxes for their options',
+    (bar) => {
+      render(<StandingsSettings />);
+      fireEvent.click(screen.getByRole('button', { name: bar }));
+      const master = screen.getByRole('switch', { name: `Show ${bar} Bar` });
+      const item = () =>
+        screen.getByRole('switch', { name: 'Manufacturer Position' });
+
+      expect(item()).not.toBeChecked();
+      fireEvent.click(item());
+      expect(item()).toBeChecked();
+      expect(master).toBeChecked();
+      const option = () =>
+        screen.getByRole('checkbox', {
+          name: 'Hide if single make in session',
+        });
+      fireEvent.click(option());
+      expect(option()).toBeChecked();
+
+      fireEvent.click(master);
+      expect(
+        screen.queryByRole('switch', { name: 'Manufacturer Position' })
+      ).toBeNull();
+      fireEvent.click(master);
+      expect(item()).toBeChecked();
+      expect(option()).toBeChecked();
+    }
+  );
 
   it('shows the rendered default name format and saves a new explicit selection', () => {
     render(<StandingsSettings />);
@@ -168,6 +218,39 @@ describe('StandingsSettings', () => {
       next.widgets.find((widget) => widget.id === 'standings')?.config
         ?.driverName
     ).toMatchObject({ nameFormat: 'name-surname' });
+  });
+
+  it('uses a checkbox for the title bar sub-setting and keeps the parent switch on', () => {
+    render(<StandingsSettings />);
+    fireEvent.click(screen.getByRole('button', { name: 'Options' }));
+    const parent = screen.getByRole('switch', { name: 'Show Title Bar' });
+    if (parent.getAttribute('aria-checked') === 'false')
+      fireEvent.click(parent);
+    const progress = screen.getByRole('checkbox', {
+      name: 'Show Progress Bar',
+    });
+    const wasChecked = (progress as HTMLInputElement).checked;
+    fireEvent.click(progress);
+    expect((progress as HTMLInputElement).checked).toBe(!wasChecked);
+    expect(parent).toBeChecked();
+  });
+
+  it('labels each lap time format and only changes the selected column', () => {
+    render(<StandingsSettings />);
+    const timeFormat = (label: string) =>
+      within(
+        screen.getByRole('group', { name: label + ' settings' })
+      ).getByRole('combobox', { name: 'Time Format' });
+    fireEvent.change(timeFormat('Best Time'), { target: { value: 'mixed' } });
+    expect(timeFormat('Best Time')).toHaveValue('mixed');
+    expect(timeFormat('Last Time')).toHaveValue('full');
+    const next = mocks.onDashboardUpdated.mock.calls.at(
+      -1
+    )?.[0] as DashboardLayout;
+    expect(
+      next.widgets.find((widget) => widget.id === 'standings')?.config
+        ?.fastestTime
+    ).toMatchObject({ enabled: true, timeFormat: 'mixed' });
   });
 
   it('edits the Gantry-only layout it is given and marks it', () => {

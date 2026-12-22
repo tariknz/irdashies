@@ -13,7 +13,6 @@ type Story = StoryObj<typeof meta>;
 
 const noopSortableProps: SortableItemProps = {
   isDragging: false,
-  isOver: false,
   position: 1,
   total: 1,
   dragHandleProps: {
@@ -25,9 +24,7 @@ const noopSortableProps: SortableItemProps = {
     'data-sortable-id': 'preview',
     ref: () => undefined,
     onDragOver: () => undefined,
-    onDragLeave: () => undefined,
     onDrop: () => undefined,
-    style: {},
   },
 };
 
@@ -69,9 +66,9 @@ export const WithSubSettings: Story = {
         onToggle={setEnabled}
         sortableProps={noopSortableProps}
       >
-        <div className="flex items-center justify-between pl-8 mt-2">
+        <div className="settings-option-row">
           <span className="text-sm text-slate-300">Pit Time</span>
-          <select className="bg-slate-700 text-white rounded-md px-2 py-1">
+          <select className="settings-field">
             <option>Last pit lap</option>
             <option>Laps since last pit</option>
           </select>

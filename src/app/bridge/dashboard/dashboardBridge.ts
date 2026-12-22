@@ -35,6 +35,10 @@ import {
   withDashboardDefaults,
 } from '../../storage/dashboards';
 import { writeData } from '../../storage/storage';
+import {
+  getWheelImageAsDataUrl,
+  saveWheelImage,
+} from '../../storage/wheelImages';
 import { OverlayManager } from '../../overlayManager';
 import { loadSimWidgetSupport } from '../../storage/simWidgetSupport';
 import {
@@ -235,6 +239,8 @@ export const dashboardBridge: DashboardBridge = {
   getPlayerIconImageAsDataUrl: (imagePath: string) => {
     return getPlayerIconImageAsDataUrl(imagePath);
   },
+  saveWheelImage,
+  getWheelImageAsDataUrl,
   exportDashboardToFile: async () => false,
   importDashboardFromFile: async () => null,
   openLogFolder: async () => undefined,
@@ -438,6 +444,12 @@ export async function publishDashboardUpdates(
       throw err;
     }
   });
+  ipcMain.handle('saveWheelImage', (_, bytes: unknown) =>
+    saveWheelImage(bytes)
+  );
+  ipcMain.handle('getWheelImageAsDataUrl', (_, filename: unknown) =>
+    getWheelImageAsDataUrl(filename)
+  );
 
   ipcMain.handle(
     'getPlayerIconImageAsDataUrl',

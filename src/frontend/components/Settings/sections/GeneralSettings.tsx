@@ -105,6 +105,7 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
     closeToTray: savedSettings?.closeToTray ?? true,
     simulator: savedSettings?.simulator ?? 'auto',
     compactMode: savedSettings?.compactMode ?? 'off',
+    cornerRadius: savedSettings?.cornerRadius ?? 100,
     overlayAlwaysOnTop: savedSettings?.overlayAlwaysOnTop ?? true,
     overlayWindowMode:
       savedSettings?.overlayWindowMode === 'widget' ? 'widget' : 'display',
@@ -113,6 +114,8 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
     editMode: {
       pixelDistances: savedSettings?.editMode?.pixelDistances ?? false,
       snapToGrid: savedSettings?.editMode?.snapToGrid ?? false,
+      resizeScalesContent:
+        savedSettings?.editMode?.resizeScalesContent ?? false,
     },
   };
 
@@ -302,6 +305,12 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
     }));
   };
 
+  const handleResizeScalesContentChange = (enabled: boolean) => {
+    updateDashboard((current) => ({
+      editMode: { ...current.editMode, resizeScalesContent: enabled },
+    }));
+  };
+
   return (
     <div className="flex min-h-0 h-full flex-col">
       <header className="flex-none border-b border-slate-700 px-1 pb-5 pt-1">
@@ -448,6 +457,36 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
           </div>
 
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] items-center gap-x-5 gap-y-2">
+            <div
+              className="flex flex-wrap items-center justify-between gap-2"
+              title="How rounded every overlay's corners are: backgrounds, rows and badges. Each widget can override it per corner."
+            >
+              <h4 className="text-md font-medium text-slate-200">
+                Corner Radius
+              </h4>
+              <span className="text-sm tabular-nums text-slate-300">
+                {settings.cornerRadius === 0
+                  ? 'Square'
+                  : `${settings.cornerRadius}%`}
+              </span>
+            </div>
+            <div className="min-w-0">
+              <input
+                aria-label="Overlay corner radius"
+                type="range"
+                min="0"
+                max="400"
+                step="25"
+                value={settings.cornerRadius}
+                onChange={(e) =>
+                  updateDashboard({ cornerRadius: Number(e.target.value) })
+                }
+                className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer slider accent-accent-500"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] items-center gap-x-5 gap-y-2">
             <h4 className="text-md font-medium text-slate-200">Color Theme</h4>
             <select
               aria-label="Overlay color theme"
@@ -534,6 +573,28 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
                 handleSnapEditModeWidgetsToGridChange(checked)
               }
               ariaLabelledBy="snap-edit-mode-widgets-to-grid-label"
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <h4
+                id="resize-scales-content-label"
+                className="text-md font-medium text-slate-300"
+              >
+                Resizing Scales Widgets
+              </h4>
+              <p className="text-sm text-slate-500 pr-8">
+                Resizing a widget also scales its content, so text and rows grow
+                and shrink with it. A corner drag follows the side that changed
+                least. Off: resizing only changes the widget&apos;s area, which
+                gives cut-off columns more room.
+              </p>
+            </div>
+            <ToggleSwitch
+              enabled={settings.editMode?.resizeScalesContent ?? false}
+              onToggle={(checked) => handleResizeScalesContentChange(checked)}
+              ariaLabelledBy="resize-scales-content-label"
             />
           </div>
         </BaseSettingsSection>

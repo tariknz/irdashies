@@ -31,6 +31,54 @@ layer(base);
   font-weight: var(--font-weight-extrabold);
 }
 
+/* General Corner Radius: --corner-scale multiplies every overlay's
+   Tailwind radius (1 = default, 0 = square). rounded-full stays a circle. */
+.overlay-window {
+  --radius-xs: calc(0.125rem * var(--corner-scale, 1));
+  --radius-sm: calc(0.25rem * var(--corner-scale, 1));
+  --radius-md: calc(0.375rem * var(--corner-scale, 1));
+  --radius-lg: calc(0.5rem * var(--corner-scale, 1));
+  --radius-xl: calc(0.75rem * var(--corner-scale, 1));
+  --radius-2xl: calc(1rem * var(--corner-scale, 1));
+}
+
+.overlay-window .rounded {
+  border-radius: calc(0.25rem * var(--corner-scale, 1));
+}
+
+/* A widget's own corners override the general radius on its outer background:
+   the rounded block surfaces with no rounded ancestor inside the widget.
+   @scope keeps both checks within the widget's own boundary, so a rounded
+   host around it (a Gantry panel) does not count, and a widget nested inside
+   with its own corners is left to its own rule. Inline badges (spans) are
+   never treated as a background, so a widget without a rounded background
+   keeps its look. */
+@scope ([data-widget-corners]) to ([data-widget-corners]) {
+  :is(
+      .rounded,
+      .rounded-xs,
+      .rounded-sm,
+      .rounded-md,
+      .rounded-lg,
+      .rounded-xl,
+      .rounded-2xl
+    ):not(span):not(
+      :scope
+        :is(
+          .rounded,
+          .rounded-xs,
+          .rounded-sm,
+          .rounded-md,
+          .rounded-lg,
+          .rounded-xl,
+          .rounded-2xl
+        )
+        *
+    ) {
+    border-radius: var(--corner-tl) var(--corner-tr) var(--corner-br)
+      var(--corner-bl);
+  }
+}
 @theme {
   --color-settings-page: #1b222b;
   --color-settings-control: #242c36;
@@ -163,10 +211,15 @@ layer(base);
   }
 }
 
+/* Standard height and padding for fields, buttons and selectable options. */
+@utility settings-control-size {
+  @apply min-h-9 px-3 py-1.5;
+}
+
 /* Explicit settings control roles: a boundary must never become a fill.
    Opt-in utility for legacy action buttons while preserving native semantics. */
 @utility settings-button {
-  @apply inline-flex min-h-9 items-center justify-center gap-2 rounded-md border border-settings-boundary bg-settings-control px-3 py-1.5 text-sm font-normal text-slate-200 transition-colors;
+  @apply settings-control-size inline-flex items-center justify-center gap-2 rounded-md border border-settings-boundary bg-settings-control text-sm font-normal text-slate-200 transition-colors;
   &:hover {
     background-color: var(--color-settings-hover);
   }
@@ -190,9 +243,17 @@ layer(base);
   }
 }
 
+/* The sortable item owns the inset and vertical gap for all its options. */
+@utility settings-option-row {
+  @apply flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-slate-300;
+  & > select {
+    @apply w-44 max-w-full;
+  }
+}
+
 /* Opt-in text, number and select fields; never applied to overlay inputs. */
 @utility settings-field {
-  @apply min-h-9 min-w-0 rounded-md border border-settings-boundary bg-settings-control px-3 py-1.5 text-sm font-normal text-slate-200 transition-colors;
+  @apply settings-control-size min-w-0 rounded-md border border-settings-boundary bg-settings-control text-sm font-normal text-slate-200 transition-colors;
   &:is(select):not([multiple]) {
     @apply appearance-none pr-9;
     /* Phosphor's regular CaretDown, inset to match the field's text padding. */

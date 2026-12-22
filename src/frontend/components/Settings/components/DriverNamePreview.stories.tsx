@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import type { NameFormat } from '@irdashies/types';
+import { DriverNameOptions } from './DisplayOrderOptions';
 import { DriverNamePreview } from './DriverNamePreview';
 
 export default {
@@ -9,24 +11,12 @@ export default {
 
 export const Selection: StoryObj<typeof DriverNamePreview> = {
   render: () => {
-    const [selected, setSelected] = useState('name-middlename-surname');
+    const [selected, setSelected] = useState<NameFormat>(
+      'name-middlename-surname'
+    );
     return (
-      <div className="settings-shell flex max-w-2xl flex-wrap gap-3 bg-slate-900 p-6">
-        {[
-          'name-middlename-surname',
-          'name-m.-surname',
-          'name-surname',
-          'n.-surname',
-          'surname-n.',
-          'surname',
-        ].map((format) => (
-          <DriverNamePreview
-            key={format}
-            format={format}
-            selected={selected === format}
-            onClick={() => setSelected(format)}
-          />
-        ))}
+      <div className="settings-shell max-w-2xl bg-slate-900 p-6">
+        <DriverNameOptions value={selected} onChange={setSelected} />
       </div>
     );
   },
