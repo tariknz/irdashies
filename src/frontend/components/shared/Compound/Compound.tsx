@@ -21,6 +21,7 @@ interface CompoundProps {
   wheelCompounds?: readonly number[];
   mockTires?: Tire[];
   marker?: 'ring' | 'letter' | 'stack' | 'dot';
+  showLetter?: boolean;
 }
 
 /** Grey, but visibly a compound: named something this build does not know. */
@@ -93,6 +94,13 @@ const nameFor = (
   return raw;
 };
 
+const letterForName = (name: string | undefined): string => {
+  if (!name) return '?';
+  if (COMPOUND_COLORS[name]) return name[0];
+  const color = colorForName(name);
+  return COMPOUND_PATTERNS.find(([, c]) => c === color)?.[2] ?? '?';
+};
+
 // A letter keeps adjacent compounds distinguishable at small scales.
 const TyreMarker = ({
   name,
@@ -103,10 +111,6 @@ const TyreMarker = ({
 }) => {
   const color = name === 'Dry' ? '#808080' : colorForName(name);
   const label = name ?? 'Unknown tyre';
-  const letter =
-    marker === 'letter' && name && !COMPOUND_COLORS[name]
-      ? COMPOUND_PATTERNS.find(([, c]) => c === color)?.[2]
-      : name?.[0];
   return (
     <span
       role="img"
@@ -127,13 +131,19 @@ const TyreMarker = ({
       }
     >
       {marker === 'letter' && (
-        <span className="text-[0.68em]">{letter ?? '?'}</span>
+        <span className="text-[0.68em]">{letterForName(name)}</span>
       )}
     </span>
   );
 };
 
-const Tyre = ({ name }: { name?: string }) => (
+const Tyre = ({
+  name,
+  showLetter,
+}: {
+  name?: string;
+  showLetter?: boolean;
+}) => (
   <svg
     viewBox="0 0 100 100"
     className="inline-block w-[1.2em] h-[1.2em] shrink-0"
@@ -177,6 +187,23 @@ const Tyre = ({ name }: { name?: string }) => (
       fill="none"
     />
     <circle cx="50" cy="50" r="2" fill="none" />
+    {showLetter && (
+      <text
+        x="50"
+        y="50"
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontSize="42"
+        fontWeight="700"
+        fill="#fff"
+        stroke="#111419"
+        strokeWidth="6"
+        paintOrder="stroke"
+        aria-hidden="true"
+      >
+        {letterForName(name)}
+      </text>
+    )}
   </svg>
 );
 
@@ -210,6 +237,7 @@ export const Compound = memo(
     wheelCompounds,
     mockTires,
     marker,
+    showLetter,
   }: CompoundProps) => {
     const sessionDriverTires = useDriverTires();
     const tires = mockTires || sessionDriverTires;
@@ -240,7 +268,7 @@ export const Compound = memo(
     return marker ? (
       <TyreMarker name={name} marker={marker} />
     ) : (
-      <Tyre name={name} />
+      <Tyre name={name} showLetter={showLetter} />
     );
   }
 );

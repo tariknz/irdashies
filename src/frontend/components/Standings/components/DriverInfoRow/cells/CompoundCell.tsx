@@ -29,13 +29,14 @@ export const TyreDisplay = ({
 }: TyreDisplayProps) => {
   const mode = config?.displayMode ?? 'stack';
   const ring = config?.showLetters ? 'letter' : 'ring';
-  const prior =
-    config?.history === 'all' || config?.history === 'changes'
-      ? history?.[config.history]
-      : undefined;
+  const historyMode = config?.history;
+  const showHistory = historyMode === 'all' || historyMode === 'changes';
+  const prior = showHistory ? history?.[historyMode] : undefined;
   const count = history?.count ?? 0;
   return (
-    <div className="flex items-center justify-end">
+    <div
+      className={`flex items-center ${showHistory || config?.showPitCount ? 'justify-end' : 'justify-center'}`}
+    >
       {prior && prior.length > 3 && (
         <span className="mr-[0.18em] text-[0.75em]">&hellip;</span>
       )}
@@ -65,7 +66,8 @@ export const TyreDisplay = ({
           tireCompound={tireCompound}
           carId={carId}
           wheelCompounds={wheelCompounds}
-          marker={config ? ring : undefined}
+          marker={showHistory ? ring : undefined}
+          showLetter={!showHistory && config?.showLetters}
         />
       ) : prior?.length ? (
         <span title="Current tyre unknown">?</span>

@@ -80,7 +80,7 @@ describe('Compound', () => {
     expect(screen.getAllByRole('img')).toHaveLength(3);
   });
 
-  it.each(['all', 'changes', 'current'] as const)(
+  it.each(['all', 'changes'] as const)(
     'keeps the Academy all-weather colour and optionally shows A in %s history',
     (history) => {
       const config = { enabled: true, history };
@@ -96,6 +96,21 @@ describe('Compound', () => {
       expect(tyre).toHaveStyle({ borderColor: '#9aafc8' });
     }
   );
+
+  it('uses the original all-weather tyre with an optional A in Latest only', () => {
+    const config = { enabled: true, history: 'current' } as const;
+    const props = { carId: 217, tireCompound: 0 };
+    const { rerender } = render(<TyreDisplay {...props} config={config} />);
+    const tyre = screen.getByRole('img', { name: 'All-weather' });
+    expect(tyre.tagName).toBe('svg');
+    expect(tyre).toContainHTML('stroke="#9aafc8"');
+    expect(tyre.querySelector('text')).toBeNull();
+    rerender(
+      <TyreDisplay {...props} config={{ ...config, showLetters: true }} />
+    );
+    expect(tyre.querySelector('text')).toHaveTextContent('A');
+    expect(tyre).toContainHTML('stroke="#9aafc8"');
+  });
 
   it.each(['relative', 'standings'] as const)(
     'keeps the saved %s toggle and defaults to latest only with Stack and no letters or count',
@@ -180,6 +195,7 @@ describe('Compound', () => {
       const tyres = () =>
         screen.getAllByRole('img').map((img) => img.getAttribute('aria-label'));
       expect(tyres()).toEqual(['Hard']);
+      expect(screen.getByRole('img', { name: 'Hard' }).tagName).toBe('svg');
       rerender(
         <TyreDisplay
           {...props}
@@ -187,6 +203,7 @@ describe('Compound', () => {
         />
       );
       expect(tyres()).toEqual(['Medium', 'Medium', 'Soft', 'Hard']);
+      expect(screen.getByRole('img', { name: 'Hard' }).tagName).toBe('SPAN');
       expect(screen.getByText('\u2026')).toBeInTheDocument();
       expect(screen.queryByText('5')).toBeNull();
       for (const tyre of screen.getAllByRole('img')) {
