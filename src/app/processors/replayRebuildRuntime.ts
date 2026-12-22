@@ -6,20 +6,12 @@ import type {
   Session,
   Telemetry,
 } from '@irdashies/types';
-import {
-  ReplayPositionCommand,
-  SessionState,
-  isSameIncident,
-} from '@irdashies/types';
+import { ReplayPositionCommand, isSameIncident } from '@irdashies/types';
 import type { ChannelBus } from '../bridge/channelBus';
 import type { IrSdkSourceBridge } from '@irdashies/types';
-import {
-  IncidentProcessor,
-  defaultIncidentThresholds,
-} from './IncidentProcessor';
+import { IncidentProcessor } from './IncidentProcessor';
 import { LapHistoryProcessor } from './LapHistoryProcessor';
 import { PitStopProcessor } from './PitStopProcessor';
-import { SuspicionScanner, CONFIRM_PREROLL_S } from './suspicionScanner';
 import { REBUILD_SPEEDS } from './rebuildSpeeds';
 import type { LapHistoryPersistence } from './lapHistoryRuntime';
 import type { PitStopPersistence } from './pitStopRuntime';
@@ -41,8 +33,6 @@ interface RebuildProgress {
   incidents: Incident[];
   lapSnapshots: Map<number, LapHistorySnapshot>;
   pitStops: Map<string, PitStopRecord[]>;
-  windows: { sessionNum: number; startTime: number; endTime: number }[];
-  windowsConfirmed: number;
 }
 
 type RebuildState =
@@ -52,12 +42,7 @@ type RebuildState =
       kind: 'running';
       sessionNums: number[];
       currentSessionIdx: number;
-      phase: 'sweep' | 'confirm';
-      windowIdx: number;
-      windowStartIdx: number;
-      windowEndIdx: number;
       progress: RebuildProgress;
-      prerollDone: boolean;
       sessionStartFrame: number | null;
     }
   | {
@@ -90,8 +75,6 @@ export class ReplayRebuildRuntime {
   private sweepLapProc: LapHistoryProcessor | null = null;
   private sweepPitProc: PitStopProcessor | null = null;
   private sweepIncidentProc: IncidentProcessor | null = null;
-  private sweepScanner: SuspicionScanner | null = null;
-  private confirmIncidentProc: IncidentProcessor | null = null;
 
   constructor(
     private readonly bus: ChannelBus,
@@ -113,7 +96,6 @@ export class ReplayRebuildRuntime {
     if (this.sweepLapProc) this.sweepLapProc.init(session);
     if (this.sweepPitProc) this.sweepPitProc.init(session);
     if (this.sweepIncidentProc) this.sweepIncidentProc.init(session);
-    if (this.confirmIncidentProc) this.confirmIncidentProc.init(session);
   }
 
   onFrame(frame: Telemetry): void {
@@ -142,7 +124,11 @@ export class ReplayRebuildRuntime {
       this.lastReplayFrame = null;
     }
 
-    if (this.lastReplayFrame !== null && st.sessionStartFrame !== null) {
+    if (
+      this.lastReplayFrame !== null &&
+      st.sessionStartFrame !== null &&
+      sessionNum === st.sessionNums[st.currentSessionIdx]
+    ) {
       const delta = replayFrame - this.lastReplayFrame;
       const expectedDir = replaySpeed > 0 ? 1 : -1;
       if (
@@ -155,18 +141,7 @@ export class ReplayRebuildRuntime {
     }
     this.lastReplayFrame = replayFrame;
 
-    if (st.phase === 'sweep') {
-      this.runSweepFrame(
-        frame,
-        st,
-        replayFrame,
-        replayFrameEnd,
-        sessionNum,
-        sessionTime
-      );
-    } else {
-      this.runConfirmFrame(frame, st, sessionTime);
-    }
+    this.runSweepFrame(frame, st, replayFrame, replayFrameEnd, sessionNum);
 
     this.maybePublish();
   }
@@ -201,8 +176,6 @@ export class ReplayRebuildRuntime {
       incidents: [],
       lapSnapshots: new Map(),
       pitStops: new Map(),
-      windows: [],
-      windowsConfirmed: 0,
     });
   }
 
@@ -227,15 +200,11 @@ export class ReplayRebuildRuntime {
 
   finishScan(): void {
     const st = this.state;
-    if (
-      st.kind !== 'running' ||
-      st.phase !== 'sweep' ||
-      st.sessionStartFrame === null
-    ) {
+    if (st.kind !== 'running' || st.sessionStartFrame === null) {
       return;
     }
     st.sessionNums = st.sessionNums.slice(0, st.currentSessionIdx + 1);
-    this.finishSweep(st);
+    this.finishSweep(st, true);
     this.publish();
   }
 
@@ -250,7 +219,8 @@ export class ReplayRebuildRuntime {
   private startSweep(
     sessionNums: number[],
     sessionIdx: number,
-    progress: RebuildProgress
+    progress: RebuildProgress,
+    seek = true
   ): void {
     if (sessionIdx >= sessionNums.length) {
       void this.finishRebuild(sessionNums, progress);
@@ -264,10 +234,7 @@ export class ReplayRebuildRuntime {
 
     this.sweepLapProc = new LapHistoryProcessor();
     this.sweepPitProc = new PitStopProcessor();
-    this.sweepIncidentProc = new IncidentProcessor({
-      skipImpactDetection: true,
-    });
-    this.sweepScanner = new SuspicionScanner(defaultIncidentThresholds);
+    this.sweepIncidentProc = new IncidentProcessor();
 
     if (this.currentSession) {
       this.sweepLapProc.init(this.currentSession);
@@ -279,23 +246,20 @@ export class ReplayRebuildRuntime {
       kind: 'running',
       sessionNums,
       currentSessionIdx: sessionIdx,
-      phase: 'sweep',
-      windowIdx: 0,
-      windowStartIdx: 0,
-      windowEndIdx: 0,
       progress,
-      prerollDone: true,
       sessionStartFrame: null,
     };
 
     const bridge = this.getSourceBridge();
     if (bridge) {
-      this.pendingSeek = {
-        sessionNum,
-        sessionTime: 0,
-        fromFrame: this.observedReplayFrame,
-      };
-      bridge.triggerReplaySessionSearch(sessionNum, 0);
+      if (seek) {
+        this.pendingSeek = {
+          sessionNum,
+          sessionTime: 0,
+          fromFrame: this.observedReplayFrame,
+        };
+        bridge.triggerReplaySessionSearch(sessionNum, 0);
+      }
       bridge.changeReplaySpeed(REBUILD_SPEEDS.sweep, false);
     }
     this.publish();
@@ -306,8 +270,7 @@ export class ReplayRebuildRuntime {
     st: Extract<RebuildState, { kind: 'running' }>,
     replayFrame: number,
     replayFrameEnd: number,
-    sessionNum: number,
-    sessionTime: number
+    sessionNum: number
   ): void {
     const targetSession = st.sessionNums[st.currentSessionIdx];
 
@@ -322,35 +285,30 @@ export class ReplayRebuildRuntime {
       for (const incident of this.sweepIncidentProc?.snapshot() ?? []) {
         this.recordIncident(st.progress, incident);
       }
-
-      const trackLengthM =
-        parseFloat(this.currentSession?.WeekendInfo?.TrackLength ?? '0') * 1000;
-      this.sweepScanner?.onFrame({
-        sessionNum,
-        sessionTime,
-        carIdxLapDistPct: frame.CarIdxLapDistPct?.value ?? [],
-        carIdxTrackSurface: frame.CarIdxTrackSurface?.value ?? [],
-        carIdxOnPitRoad: frame.CarIdxOnPitRoad?.value ?? [],
-        trackLengthM,
-      });
     }
 
     const sweepDone =
       sessionNum !== targetSession && st.sessionStartFrame !== null;
-    const scoringFinished =
-      sessionNum === targetSession &&
-      frame.SessionState?.value?.[0] === SessionState.CoolDown;
     const atEnd =
       st.sessionStartFrame !== null &&
       replayFrameEnd > 0 &&
       replayFrame >= replayFrameEnd - 10;
 
-    if (sweepDone || scoringFinished || atEnd) {
-      this.finishSweep(st);
+    if (sweepDone || atEnd) {
+      if (atEnd) {
+        st.sessionNums = st.sessionNums.slice(0, st.currentSessionIdx + 1);
+      }
+      this.finishSweep(st, atEnd);
+      if (sweepDone && this.state.kind === 'running') {
+        this.onFrame(frame);
+      }
     }
   }
 
-  private finishSweep(st: Extract<RebuildState, { kind: 'running' }>): void {
+  private finishSweep(
+    st: Extract<RebuildState, { kind: 'running' }>,
+    seekNext: boolean
+  ): void {
     const targetSession = st.sessionNums[st.currentSessionIdx];
 
     const lapSnapshot = this.sweepLapProc?.snapshot();
@@ -368,100 +326,20 @@ export class ReplayRebuildRuntime {
       st.progress.pitStops.set(key, [...pitSnapshot.stops]);
     }
 
-    const windows = this.sweepScanner?.snapshot() ?? [];
-    st.windowStartIdx = st.progress.windows.length;
-    st.progress.windows.push(...windows);
-    st.windowEndIdx = st.progress.windows.length;
-
-    logger.info(
-      `[ReplayRebuild] Sweep done session ${targetSession}: ` +
-        `${windows.length} suspicion windows`
-    );
+    logger.info(`[ReplayRebuild] Sweep done session ${targetSession}`);
 
     this.sweepLapProc = null;
     this.sweepPitProc = null;
     this.sweepIncidentProc = null;
-    this.sweepScanner = null;
-
-    if (windows.length === 0) {
-      this.advanceToNextSession(st);
-      return;
-    }
-
-    st.phase = 'confirm';
-    st.windowIdx = st.windowStartIdx;
-    this.seekToWindow(st, st.windowStartIdx);
-  }
-
-  private seekToWindow(
-    st: Extract<RebuildState, { kind: 'running' }>,
-    windowIdx: number
-  ): void {
-    const window = st.progress.windows[windowIdx];
-    if (!window) {
-      this.advanceToNextSession(st);
-      return;
-    }
-
-    st.windowIdx = windowIdx;
-    st.prerollDone = false;
-
-    this.confirmIncidentProc = new IncidentProcessor();
-    if (this.currentSession) {
-      this.confirmIncidentProc.init(this.currentSession);
-    }
-
-    const bridge = this.getSourceBridge();
-    if (bridge) {
-      const prerollTime = Math.max(0, window.startTime - CONFIRM_PREROLL_S);
-      this.pendingSeek = {
-        sessionNum: window.sessionNum,
-        sessionTime: prerollTime,
-        fromFrame: this.observedReplayFrame,
-      };
-      bridge.triggerReplaySessionSearch(window.sessionNum, prerollTime * 1000);
-      bridge.changeReplaySpeed(REBUILD_SPEEDS.confirm, false);
-    }
-  }
-
-  private runConfirmFrame(
-    frame: Telemetry,
-    st: Extract<RebuildState, { kind: 'running' }>,
-    sessionTime: number
-  ): void {
-    const window = st.progress.windows[st.windowIdx];
-    if (!window) return;
-
-    if (!st.prerollDone && sessionTime >= window.startTime) {
-      st.prerollDone = true;
-    }
-
-    this.confirmIncidentProc?.onFrame(frame);
-
-    if (st.prerollDone && this.confirmIncidentProc) {
-      for (const inc of this.confirmIncidentProc.snapshot()) {
-        this.recordIncident(st.progress, inc);
-      }
-    }
-
-    if (sessionTime >= window.endTime) {
-      st.progress.windowsConfirmed += 1;
-      this.confirmIncidentProc = null;
-
-      const nextIdx = st.windowIdx + 1;
-      if (nextIdx < st.windowEndIdx) {
-        this.seekToWindow(st, nextIdx);
-      } else {
-        this.advanceToNextSession(st);
-      }
-    }
+    this.advanceToNextSession(st, seekNext);
   }
 
   private advanceToNextSession(
-    st: Extract<RebuildState, { kind: 'running' }>
+    st: Extract<RebuildState, { kind: 'running' }>,
+    seek: boolean
   ): void {
     const nextIdx = st.currentSessionIdx + 1;
-    this.startSweep(st.sessionNums, nextIdx, st.progress);
+    this.startSweep(st.sessionNums, nextIdx, st.progress, seek);
   }
 
   private recordIncident(progress: RebuildProgress, incident: Incident): void {
@@ -559,7 +437,6 @@ export class ReplayRebuildRuntime {
         sessionNums,
         completedAt: Date.now(),
         sweepSpeed: REBUILD_SPEEDS.sweep,
-        confirmSpeed: REBUILD_SPEEDS.confirm,
         coverage: sessionNums.map((sn) => {
           const snap = progress.lapSnapshots.get(sn);
           const laps = snap ? snap.count.reduce((a, b) => a + b, 0) : 0;
@@ -596,8 +473,6 @@ export class ReplayRebuildRuntime {
     this.sweepLapProc = null;
     this.sweepPitProc = null;
     this.sweepIncidentProc = null;
-    this.sweepScanner = null;
-    this.confirmIncidentProc = null;
     this.pendingSeek = null;
     this.state = {
       kind: 'interrupted',
@@ -618,8 +493,6 @@ export class ReplayRebuildRuntime {
     this.sweepLapProc = null;
     this.sweepPitProc = null;
     this.sweepIncidentProc = null;
-    this.sweepScanner = null;
-    this.confirmIncidentProc = null;
     this.pendingSeek = null;
     this.state = { kind: 'idle' };
     this.publish();
@@ -660,31 +533,12 @@ export class ReplayRebuildRuntime {
         for (const snap of st.progress.lapSnapshots.values()) {
           lapsFound += snap.count.reduce((a, b) => a + b, 0);
         }
-        if (st.phase === 'sweep') {
-          return {
-            kind: 'sweeping',
-            sessionNum,
-            sessionIndex: idx,
-            totalSessions: total,
-            canFinishScan: st.sessionStartFrame !== null,
-            progressPct: 0,
-            windowsFound: st.progress.windows.length,
-            lapsFound,
-          };
-        }
-        const totalWindows = st.windowEndIdx - st.windowStartIdx;
         return {
-          kind: 'confirming',
+          kind: 'sweeping',
           sessionNum,
           sessionIndex: idx,
           totalSessions: total,
-          windowIndex: st.windowIdx - st.windowStartIdx,
-          totalWindows,
-          progressPct:
-            totalWindows > 0
-              ? ((st.windowIdx - st.windowStartIdx) / totalWindows) * 100
-              : 100,
-          incidentsFound: st.progress.incidents.length,
+          canFinishScan: st.sessionStartFrame !== null,
           lapsFound,
         };
       }

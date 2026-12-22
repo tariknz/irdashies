@@ -28,11 +28,12 @@ const frame = (
   onPitRoad = false,
   sessionState = SessionState.Racing,
   sessionNum = 0,
-  trackSurface = TrackLocation.OnTrack
+  trackSurface = TrackLocation.OnTrack,
+  replayFrameEnd = 200
 ): Telemetry =>
   ({
     ReplayFrameNum: { value: [replayFrame] },
-    ReplayFrameNumEnd: { value: [200] },
+    ReplayFrameNumEnd: { value: [replayFrameEnd] },
     ReplayPlaySpeed: { value: [16] },
     SessionTime: { value: [sessionTime] },
     SessionNum: { value: [sessionNum] },
@@ -194,8 +195,7 @@ describe('ReplayRebuildRuntime', () => {
     }
   });
 
-  it('finishes the sweep when scoring reaches CoolDown, before replay end', async () => {
-    const publish = vi.fn();
+  it('waits through CoolDown and advances on the next session frame', async () => {
     const complete = vi.fn().mockResolvedValue(undefined);
     const bridge = {
       triggerReplaySessionSearch: vi.fn(),
@@ -203,7 +203,7 @@ describe('ReplayRebuildRuntime', () => {
       changeReplayPosition: vi.fn(),
     } as unknown as IrSdkSourceBridge;
     const runtime = new ReplayRebuildRuntime(
-      { publish } as unknown as ChannelBus,
+      { publish: vi.fn() } as unknown as ChannelBus,
       () => bridge,
       vi.fn().mockResolvedValue(undefined),
       { save: vi.fn(), seal: vi.fn(), load: vi.fn() },
@@ -214,22 +214,28 @@ describe('ReplayRebuildRuntime', () => {
 
     runtime.onSession(session());
     runtime.onFrame(frame(6000, 100));
-    await runtime.start([0]);
+    await runtime.start([0, 1]);
     runtime.onFrame(frame(0, 0));
     runtime.onFrame(frame(24, 0.4, false, SessionState.Checkered));
     expect(complete).not.toHaveBeenCalled();
     runtime.onFrame(frame(48, 0.8, false, SessionState.CoolDown));
 
-    await vi.waitFor(() => expect(complete).toHaveBeenCalledOnce());
-    expect(
-      publish.mock.calls.some(
-        ([channel, payload]) =>
-          channel === 'replay.rebuild' && payload.status.kind === 'done'
-      )
-    ).toBe(true);
+    expect(runtime.getSnapshot().status).toMatchObject({
+      kind: 'sweeping',
+      sessionNum: 0,
+    });
+    runtime.onFrame(
+      frame(500, 0, false, SessionState.Racing, 1, TrackLocation.OnTrack, 2000)
+    );
+    expect(runtime.getSnapshot().status).toMatchObject({
+      kind: 'sweeping',
+      sessionNum: 1,
+    });
+    expect(bridge.triggerReplaySessionSearch).toHaveBeenCalledOnce();
+    expect(complete).not.toHaveBeenCalled();
   });
 
-  it('continues from practice through qualifying and race at 16x', async () => {
+  it('continues through practice, qualifying, warmup, and race at 16x', async () => {
     const complete = vi.fn().mockResolvedValue(undefined);
     const triggerReplaySessionSearch = vi.fn();
     const changeReplaySpeed = vi.fn();
@@ -250,43 +256,42 @@ describe('ReplayRebuildRuntime', () => {
 
     runtime.onSession(session());
     runtime.onFrame(frame(6000, 100));
-    await runtime.start([0, 1, 2]);
+    await runtime.start([0, 1, 2, 3]);
     runtime.onFrame(frame(0, 0));
     runtime.onFrame(frame(48, 0.8, false, SessionState.CoolDown));
     expect(runtime.getSnapshot().status).toMatchObject({
       kind: 'sweeping',
-      sessionNum: 1,
-      totalSessions: 3,
+      sessionNum: 0,
+      totalSessions: 4,
     });
 
     runtime.onFrame(frame(50, 0, false, SessionState.Racing, 1));
     runtime.onFrame(frame(98, 0.8, false, SessionState.CoolDown, 1));
     expect(runtime.getSnapshot().status).toMatchObject({
       kind: 'sweeping',
-      sessionNum: 2,
-      totalSessions: 3,
+      sessionNum: 1,
+      totalSessions: 4,
     });
 
     runtime.onFrame(frame(100, 0, false, SessionState.Racing, 2));
     runtime.onFrame(frame(148, 0.8, false, SessionState.CoolDown, 2));
+    runtime.onFrame(frame(150, 0, false, SessionState.Racing, 3));
+    runtime.onFrame(frame(195, 0.8, false, SessionState.CoolDown, 3));
 
     await vi.waitFor(() => expect(complete).toHaveBeenCalledOnce());
-    expect(complete.mock.calls[0][0].sessionNums).toEqual([0, 1, 2]);
+    expect(complete.mock.calls[0][0].sessionNums).toEqual([0, 1, 2, 3]);
     expect(complete.mock.calls[0][0].sweepSpeed).toBe(16);
-    expect(complete.mock.calls[0][0].confirmSpeed).toBe(16);
-    expect(triggerReplaySessionSearch.mock.calls).toEqual([
-      [0, 0],
-      [1, 0],
-      [2, 0],
-    ]);
-    expect(changeReplaySpeed.mock.calls.slice(0, 3)).toEqual([
+    expect(triggerReplaySessionSearch.mock.calls).toEqual([[0, 0]]);
+    expect(changeReplaySpeed.mock.calls.slice(0, 4)).toEqual([
+      [16, false],
       [16, false],
       [16, false],
       [16, false],
     ]);
   });
 
-  it('keeps confirmation windows at 16x', async () => {
+  it('detects incidents during the sweep without seeking back', async () => {
+    const publish = vi.fn();
     const changeReplaySpeed = vi.fn();
     const bridge = {
       triggerReplaySessionSearch: vi.fn(),
@@ -294,7 +299,7 @@ describe('ReplayRebuildRuntime', () => {
       changeReplayPosition: vi.fn(),
     } as unknown as IrSdkSourceBridge;
     const runtime = new ReplayRebuildRuntime(
-      { publish: vi.fn() } as unknown as ChannelBus,
+      { publish } as unknown as ChannelBus,
       () => bridge,
       vi.fn().mockResolvedValue(undefined),
       { save: vi.fn(), seal: vi.fn(), load: vi.fn() },
@@ -310,13 +315,21 @@ describe('ReplayRebuildRuntime', () => {
     runtime.onFrame(
       frame(24, 0.4, false, SessionState.Racing, 0, TrackLocation.OffTrack)
     );
-    runtime.onFrame(frame(48, 0.8, false, SessionState.CoolDown));
+    runtime.onFrame(
+      frame(48, 0.8, false, SessionState.Racing, 0, TrackLocation.OffTrack)
+    );
+    runtime.onFrame(frame(72, 1.2, false, SessionState.CoolDown));
 
-    expect(runtime.getSnapshot().status.kind).toBe('confirming');
-    expect(changeReplaySpeed.mock.calls).toEqual([
-      [16, false],
-      [16, false],
-    ]);
+    expect(runtime.getSnapshot().status.kind).toBe('sweeping');
+    expect(changeReplaySpeed.mock.calls).toEqual([[16, false]]);
+    expect(bridge.triggerReplaySessionSearch).toHaveBeenCalledOnce();
+    expect(
+      publish.mock.calls.some(
+        ([channel, incident]) =>
+          channel === 'replay.rebuild.incident' &&
+          incident.type === IncidentType.OffTrack
+      )
+    ).toBe(true);
   });
 
   it('can finish the current scan without waiting for later replay sessions', async () => {

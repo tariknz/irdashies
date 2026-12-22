@@ -58,7 +58,6 @@ export const GantryReplayBanner = memo(
     const rebuildStatus = rebuildSnapshot.status;
     const isRunning =
       rebuildStatus.kind === 'sweeping' ||
-      rebuildStatus.kind === 'confirming' ||
       rebuildStatus.kind === 'preparing' ||
       rebuildStatus.kind === 'writing';
     const isInterrupted = rebuildStatus.kind === 'interrupted';
@@ -89,8 +88,6 @@ export const GantryReplayBanner = memo(
       if (rebuildStatus.kind === 'preparing') return 'Preparing…';
       if (rebuildStatus.kind === 'sweeping')
         return `Scanning session ${rebuildStatus.sessionIndex + 1}/${rebuildStatus.totalSessions}…`;
-      if (rebuildStatus.kind === 'confirming')
-        return `Confirming window ${rebuildStatus.windowIndex + 1}/${rebuildStatus.totalWindows}…`;
       if (rebuildStatus.kind === 'writing') return 'Writing results…';
       return null;
     })();

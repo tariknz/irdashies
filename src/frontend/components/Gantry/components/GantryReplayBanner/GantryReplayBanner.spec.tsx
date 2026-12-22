@@ -94,8 +94,6 @@ describe('GantryReplayBanner', () => {
         sessionIndex: 0,
         totalSessions: 1,
         canFinishScan: true,
-        progressPct: 50,
-        windowsFound: 0,
         lapsFound: 3,
       },
       version: 1,

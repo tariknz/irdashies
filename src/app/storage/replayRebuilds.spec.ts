@@ -26,7 +26,6 @@ const record = (
   sessionNums: [sessionNum],
   completedAt: sessionNum + lapsFound,
   sweepSpeed: 16,
-  confirmSpeed: 2,
   coverage: [{ sessionNum, lapsFound, lapsInResults: lapsFound }],
 });
 

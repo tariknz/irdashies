@@ -17,6 +17,7 @@ const trackState = vi.hoisted(() => ({
   snapshot: undefined as
     { isReplayPlaying: boolean; sessionNum?: number | null } | undefined,
 }));
+const replayContext = vi.hoisted(() => ({ mode: 'live' }));
 
 const feed = vi.hoisted(() => ({
   activeTypes: undefined as Set<string> | undefined,
@@ -87,7 +88,7 @@ vi.mock('@irdashies/context', async () => ({
   useLapTimesStoreUpdater: vi.fn(),
   useLapHistorySnapshot: () => undefined,
   useReplayContextSnapshot: () => ({
-    mode: 'live',
+    mode: replayContext.mode,
     provenance: 'none',
     subSessionId: '',
   }),
@@ -177,6 +178,7 @@ const headings = () =>
     .map((h) => h.textContent ?? '');
 
 beforeEach(() => {
+  replayContext.mode = 'live';
   feed.activeTypes = undefined;
   trackState.snapshot = undefined;
   feed.incidents = [incident];
@@ -256,6 +258,27 @@ describe('GantryIncidents sessions', () => {
     render(<GantryIncidents />);
 
     expect(headings()[0]).toContain('REPLAY');
+  });
+
+  it('lists every replay session even when some have no known incidents', () => {
+    replayContext.mode = 'replayFile';
+    trackState.snapshot = { isReplayPlaying: true, sessionNum: 2 };
+    feed.filtered = [race];
+    feed.incidents = [race];
+    render(<GantryIncidents />);
+
+    expect(headings()).toEqual([
+      'RaceREPLAY1 incident',
+      'Qualify0 incidents',
+      'Practice0 incidents',
+    ]);
+    expect(sessionOptions()).toEqual([
+      'All sessions',
+      'Current session',
+      'Race (1)',
+      'Qualify (0)',
+      'Practice (0)',
+    ]);
   });
 
   it('shows the current session even before it has incidents', () => {

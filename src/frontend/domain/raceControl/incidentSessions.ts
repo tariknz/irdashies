@@ -65,15 +65,11 @@ const sessionLabels = (
 const labelFor = (labels: Map<number, string>, sessionNum: number) =>
   labels.get(sessionNum) ?? `Session ${sessionNum + 1}`;
 
-/**
- * Groups already-filtered incidents by session, newest session first, with a
- * separator row before each group. The current session always gets a
- * separator, even when empty, so a session change is visible straight away.
- */
 export const buildIncidentFeedRows = (
   incidents: readonly Incident[],
   sessions: readonly IncidentSessionInfo[],
-  currentSessionNum: number | null
+  currentSessionNum: number | null,
+  showEmptySessions = false
 ): IncidentFeedRow[] => {
   const groups = new Map<number, Incident[]>();
   for (const incident of incidents) {
@@ -83,6 +79,11 @@ export const buildIncidentFeedRows = (
   }
   if (currentSessionNum !== null && !groups.has(currentSessionNum)) {
     groups.set(currentSessionNum, []);
+  }
+  if (showEmptySessions) {
+    for (const session of sessions) {
+      if (!groups.has(session.SessionNum)) groups.set(session.SessionNum, []);
+    }
   }
 
   const labels = sessionLabels(sessions);
@@ -106,17 +107,16 @@ export const buildIncidentFeedRows = (
   return rows;
 };
 
-/**
- * One option per session with at least one incident, newest session first.
- * A selected session stays listed after its incidents are cleared, so the
- * dropdown never shows a value it has no option for.
- */
 export const buildSessionFilterOptions = (
   allIncidents: readonly Incident[],
   sessions: readonly IncidentSessionInfo[],
-  selectedSessionNum: number | null = null
+  selectedSessionNum: number | null = null,
+  showEmptySessions = false
 ): SessionFilterOption[] => {
   const counts = new Map<number, number>();
+  if (showEmptySessions) {
+    for (const session of sessions) counts.set(session.SessionNum, 0);
+  }
   if (selectedSessionNum !== null) counts.set(selectedSessionNum, 0);
   for (const incident of allIncidents) {
     counts.set(incident.sessionNum, (counts.get(incident.sessionNum) ?? 0) + 1);

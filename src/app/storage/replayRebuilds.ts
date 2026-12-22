@@ -8,7 +8,7 @@ export interface ReplayRebuildRecord {
   sessionNums: number[];
   completedAt: number;
   sweepSpeed: number;
-  confirmSpeed: number;
+  confirmSpeed?: number;
   coverage: { sessionNum: number; lapsFound: number; lapsInResults: number }[];
 }
 
@@ -33,7 +33,7 @@ const isRecord = (value: unknown): value is ReplayRebuildRecord => {
     Array.isArray(r.sessionNums) &&
     typeof r.completedAt === 'number' &&
     typeof r.sweepSpeed === 'number' &&
-    typeof r.confirmSpeed === 'number' &&
+    (r.confirmSpeed === undefined || typeof r.confirmSpeed === 'number') &&
     Array.isArray(r.coverage)
   );
 };

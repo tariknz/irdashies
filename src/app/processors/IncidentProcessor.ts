@@ -33,7 +33,6 @@ const defaultThresholds = defaultIncidentThresholds;
 export interface IncidentProcessorOptions {
   thresholds?: IncidentThresholds;
   isDev?: boolean;
-  skipImpactDetection?: boolean;
 }
 
 export class IncidentProcessor implements TelemetryProcessor<Incident[]> {
@@ -53,12 +52,7 @@ export class IncidentProcessor implements TelemetryProcessor<Incident[]> {
   private rewound = false;
 
   constructor(options: IncidentProcessorOptions = {}) {
-    const thresholds = options.skipImpactDetection
-      ? {
-          ...(options.thresholds ?? defaultThresholds),
-          impactDecelKmhPerSec: Infinity,
-        }
-      : (options.thresholds ?? defaultThresholds);
+    const thresholds = options.thresholds ?? defaultThresholds;
     this.detector = new IncidentDetector(thresholds, options.isDev ?? false);
     this.detector.onIncident((incident) => {
       this.emittedThisFrame.push(incident);

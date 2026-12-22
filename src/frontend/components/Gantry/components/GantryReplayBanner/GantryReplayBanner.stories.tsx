@@ -59,8 +59,6 @@ const ScanningReplayBanner = (
         sessionIndex: 0,
         totalSessions: 1,
         canFinishScan: true,
-        progressPct: 50,
-        windowsFound: 2,
         lapsFound: 12,
       },
       version: 1,

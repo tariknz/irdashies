@@ -1,5 +1,3 @@
-export type ReplayRebuildPhase = 'sweep' | 'confirm';
-
 export type ReplayRebuildStatus =
   | { kind: 'idle' }
   | { kind: 'preparing' }
@@ -9,19 +7,6 @@ export type ReplayRebuildStatus =
       sessionIndex: number;
       totalSessions: number;
       canFinishScan: boolean;
-      progressPct: number;
-      windowsFound: number;
-      lapsFound: number;
-    }
-  | {
-      kind: 'confirming';
-      sessionNum: number;
-      sessionIndex: number;
-      totalSessions: number;
-      windowIndex: number;
-      totalWindows: number;
-      progressPct: number;
-      incidentsFound: number;
       lapsFound: number;
     }
   | {
