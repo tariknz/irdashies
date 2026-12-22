@@ -221,6 +221,7 @@ export const SingleFuelWidgetSettings = ({
                         Add Pit Now in the Layout editor to see who you will
                         rejoin behind and ahead of.
                       </p>
+                      <SettingProp path="rejoinPosition" />
                       <SettingProp path="rejoinIdentity" />
                       <SettingProp path="rejoinWhen" />
                       <SettingProp path="rejoinShowLoss" />

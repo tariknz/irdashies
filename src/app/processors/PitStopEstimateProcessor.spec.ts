@@ -8,7 +8,7 @@ import type {
   Session,
   Telemetry,
 } from '@irdashies/types';
-import { GlobalFlags, TrackLocation } from '@irdashies/types';
+import { GlobalFlags, TrackLocation, SessionState } from '@irdashies/types';
 import type { PitStopModelPersistence } from '../storage/pitStopModel';
 import {
   memoryOverlay,
@@ -403,6 +403,32 @@ describe('PitStopEstimateProcessor', () => {
       });
     }
   );
+
+  it('retains the pre-entry race position while cars pass and scores the eventual rejoin', () => {
+    const report = vi.fn();
+    const processor = create(memoryStore(learnedFile()), report);
+    for (let i = 0; i <= 1100; i++) {
+      const t = i / 10;
+      const f = frame(t, pittingCar(t), drivingCar(0.3)(t));
+      f.SessionState = {
+        value: [SessionState.Racing],
+      } as Telemetry['SessionState'];
+      f.CarIdxLapCompleted = {
+        value: [t >= 80 ? 3 : 2, t >= 70 ? 3 : 2],
+      } as Telemetry['CarIdxLapCompleted'];
+      processor.onFrame(f);
+      if (i === 390 || i === 760)
+        expect(processor.snapshot().position).toMatchObject({
+          classBefore: 1,
+          classAfter: 2,
+        });
+    }
+    expect(report.mock.calls[0][0].validation).toMatchObject({
+      position: { classBefore: 1, classAfter: 2 },
+      actualClassPosition: 2,
+      actualOverallPosition: 2,
+    });
+  });
 
   it('flags a caution during the stop and reports no actual loss', () => {
     const report = vi.fn();

@@ -55,6 +55,12 @@ export default defineWidgetDemo('fuel', [
     ],
     prediction: {
       state: 'ok',
+      position: {
+        classBefore: 4,
+        classAfter: 7,
+        overallBefore: 12,
+        overallAfter: 16,
+      },
       loss: 31.2,
       needed: true,
       inStop: false,

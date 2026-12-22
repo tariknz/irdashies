@@ -3,7 +3,7 @@ import type { FuelConfig } from '@irdashies/types';
 import { usePitRejoin, type RejoinData } from './usePitRejoin';
 type Options = Pick<
   FuelConfig,
-  'rejoinIdentity' | 'rejoinShowLoss' | 'rejoinWhen'
+  'rejoinPosition' | 'rejoinIdentity' | 'rejoinShowLoss' | 'rejoinWhen'
 > & {
   labelSize?: number;
   valueSize?: number;
@@ -18,6 +18,7 @@ export const FuelPitRejoin = memo(function FuelPitRejoin(options: Options) {
 export function PitRejoinView({
   prediction: p,
   drivers,
+  rejoinPosition = 'class',
   rejoinIdentity = 'both',
   rejoinShowLoss = true,
   rejoinWhen,
@@ -31,6 +32,37 @@ export function PitRejoinView({
     (rejoinWhen === 'needed' && !p.needed && !p.inStop)
   )
     return null;
+  const positionRow = (label: string, before: number, after: number) => {
+    const change = before - after;
+    const delta =
+      change === 0
+        ? 'Hold'
+        : change > 0
+          ? 'Gain ' + change
+          : 'Lose ' + Math.abs(change);
+    return (
+      <div
+        className="grid grid-cols-[5.8em_minmax(0,1fr)_auto] items-baseline gap-x-2 leading-snug"
+        style={{ fontSize: labelSize }}
+      >
+        <span className="font-semibold uppercase tracking-wide text-slate-300">
+          {label}
+        </span>
+        <span
+          className="whitespace-nowrap font-bold tabular-nums"
+          style={{ fontSize: valueSize }}
+        >
+          <span className="text-slate-300">P{before} &rarr; </span>P{after}
+        </span>
+        <span
+          className={`font-bold tabular-nums ${change < 0 ? 'text-amber-300' : change > 0 ? 'text-emerald-400' : 'text-slate-300'}`}
+          style={{ fontSize: valueSize }}
+        >
+          {delta}
+        </span>
+      </div>
+    );
+  };
   const row = (
     idx: number | null,
     gap: number | null,
@@ -100,6 +132,16 @@ export function PitRejoinView({
           </span>
         )}
       </div>
+      {p.position &&
+        (rejoinPosition === 'class' || rejoinPosition === 'both') &&
+        positionRow('Class', p.position.classBefore, p.position.classAfter)}
+      {p.position &&
+        (rejoinPosition === 'overall' || rejoinPosition === 'both') &&
+        positionRow(
+          'Overall',
+          p.position.overallBefore,
+          p.position.overallAfter
+        )}
       {front}
       {rear}
       {!front && !rear && (
