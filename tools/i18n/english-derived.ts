@@ -32,15 +32,6 @@ const CLASHES = 'src/frontend/domain/racePlan/clashes.ts';
 export const DERIVED: readonly Derived[] = [
   // Widgets.
   {
-    file: 'src/frontend/components/Broadcast/Broadcast.tsx',
-    texts: ['th', 'st', 'nd', 'rd'].map((ending) => `{{number}}${ending}`),
-  },
-  {
-    file: 'src/frontend/components/BroadcastEvents/BroadcastEvents.tsx',
-    template: '{{driver}} · Lap {{lap}}',
-    texts: ['Lap {{lap}}'],
-  },
-  {
     file: 'src/frontend/components/FuelCalculator/widgets/FuelCalculatorHeader.tsx',
     template: '{{confidence}} confidence',
     texts: [

@@ -43,6 +43,14 @@ export const TRANSLATED_WIDGETS: readonly WidgetId[] = [
   // Spotter, track and weather
 
   // Broadcast and streaming
+  'broadcast',
+  'broadcastevents',
+  'broadcastpodium',
+  'broadcastticker',
+  'broadcastweather',
+  'streamchat',
+  'heartrate',
+  'garagecover',
 
   // Gantry
 ];

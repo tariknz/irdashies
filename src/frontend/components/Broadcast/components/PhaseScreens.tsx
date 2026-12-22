@@ -1,5 +1,6 @@
 import type { Standings } from '@irdashies/domain';
 import type { Groups } from '@irdashies/domain/broadcast/broadcastRows';
+import { useT } from '@irdashies/i18n';
 import { ClassTitle } from '../../shared/Broadcast/ClassTitle';
 import { classColor, driverName } from '../../shared/Broadcast/format';
 
@@ -25,25 +26,28 @@ export const GridCard = ({
 }: {
   groups: Groups;
   perClass: number;
-}) => (
-  <div className="overflow-hidden rounded-sm bg-slate-950/(--bg-opacity) pb-2 text-white">
-    <div className="bg-linear-to-r from-slate-700 to-slate-900 px-2 py-0.5 font-bold italic text-cyan-300 uppercase">
-      Starting Grid
-    </div>
-    {groups.map(([classId, drivers]) =>
-      drivers[0] ? (
-        <div key={classId}>
-          <ClassTitle standing={drivers[0]} />
-          <div className="grid grid-cols-2 gap-x-2 gap-y-1 px-2 pt-1">
-            {drivers.slice(0, perClass).map((s, i) => (
-              <div key={s.carIdx} className={i % 2 ? 'translate-y-3' : ''}>
-                <Slot standing={s} />
-              </div>
-            ))}
+}) => {
+  const t = useT('widgets/broadcast');
+  return (
+    <div className="overflow-hidden rounded-sm bg-slate-950/(--bg-opacity) pb-2 text-white">
+      <div className="bg-linear-to-r from-slate-700 to-slate-900 px-2 py-0.5 font-bold italic text-cyan-300 uppercase">
+        {t('grid.title')}
+      </div>
+      {groups.map(([classId, drivers]) =>
+        drivers[0] ? (
+          <div key={classId}>
+            <ClassTitle standing={drivers[0]} />
+            <div className="grid grid-cols-2 gap-x-2 gap-y-1 px-2 pt-1">
+              {drivers.slice(0, perClass).map((s, i) => (
+                <div key={s.carIdx} className={i % 2 ? 'translate-y-3' : ''}>
+                  <Slot standing={s} />
+                </div>
+              ))}
+            </div>
+            <div className="h-3" />
           </div>
-          <div className="h-3" />
-        </div>
-      ) : null
-    )}
-  </div>
-);
+        ) : null
+      )}
+    </div>
+  );
+};
