@@ -194,16 +194,16 @@ describe('widget instances', () => {
       screen.getByRole('heading', { name: 'Input Traces' })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: /^Instance\b/ })
-    ).toHaveTextContent('input');
+      screen.getByRole('button', { name: 'Instance Default' })
+    ).toBeInTheDocument();
   });
 
   it('shows the instance picker for any widget that allows instances', () => {
     renderWidget('relative', 'Relative');
 
     expect(
-      screen.getByRole('button', { name: /^Instance\b/ })
-    ).toHaveTextContent('relative');
+      screen.getByRole('button', { name: 'Instance Default' })
+    ).toBeInTheDocument();
   });
 
   it('greys the switch of an instance the running sim cannot show', () => {

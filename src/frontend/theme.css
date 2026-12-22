@@ -251,6 +251,10 @@ layer(base);
   }
 }
 
+@utility settings-picker-trigger {
+  @apply flex min-h-7 min-w-0 max-w-full items-center gap-1.5 rounded-md px-2 text-xs text-slate-300 hover:bg-slate-800 hover:text-white;
+}
+
 /* Opt-in text, number and select fields; never applied to overlay inputs. */
 @utility settings-field {
   @apply settings-control-size min-w-0 rounded-md border border-settings-boundary bg-settings-control text-sm font-normal text-slate-200 transition-colors;

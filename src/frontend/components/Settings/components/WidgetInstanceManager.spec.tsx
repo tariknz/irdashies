@@ -71,12 +71,12 @@ describe('WidgetInstanceManager', () => {
   it('lists every instance of the widget type', () => {
     renderManager('input');
 
-    fireEvent.click(screen.getByRole('button', { name: /^Instance\b/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Instance Default' }));
 
     const options = screen
       .getAllByRole('option')
       .map((option) => option.textContent);
-    expect(options).toEqual(['input', 'input-a']);
+    expect(options).toEqual(['Default', 'input-a']);
   });
 
   it('names the edited instance on the picker', () => {
