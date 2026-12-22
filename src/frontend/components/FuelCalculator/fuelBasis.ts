@@ -653,6 +653,9 @@ export const applyFuelSettings = (
         Math.max(0, (maxVirtualEnergy ?? 100) - energyAtPlannedStop)
       )
     : undefined;
+  const plannedStopFuel = useEnergyBudget
+    ? Math.max(0, fuelLevel - plannedEnergyStopLaps * trendAdjustedConsumption)
+    : undefined;
 
   const canFinish =
     !energyUnverified &&
@@ -840,12 +843,8 @@ export const applyFuelSettings = (
   // Calculate fuel to add
   let fuelToAdd = 0;
   if (useEnergyBudget) {
-    const fuelAtPlannedStop = Math.max(
-      0,
-      fuelLevel - plannedEnergyStopLaps * trendAdjustedConsumption
-    );
     fuelToAdd = Math.min(
-      Math.max(0, fuelTankCapacity - fuelAtPlannedStop),
+      Math.max(0, fuelTankCapacity - (plannedStopFuel ?? 0)),
       (energyToAdd ?? 0) * (ratio ?? 0)
     );
   } else if (stopsRemaining !== undefined && stopsRemaining > 1) {
@@ -918,6 +917,7 @@ export const applyFuelSettings = (
     currentLap: lap,
     fuelToFinish: fuelNeeded,
     fuelToAdd,
+    plannedStopFuel,
     pitWindowOpen,
     pitWindowClose,
     canFinish,

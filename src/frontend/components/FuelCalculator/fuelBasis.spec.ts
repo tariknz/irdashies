@@ -268,6 +268,7 @@ describe('applyFuelSettings', () => {
     expect(calculation?.pitWindowClose).toBe(25);
     expect(calculation?.stopsRemaining).toBe(2);
     expect(calculation?.energyToAdd).toBeCloseTo(80, 5);
+    expect(calculation?.plannedStopFuel).toBeCloseTo(20, 5);
     expect(calculation?.fuelToAdd).toBeCloseTo(80, 5);
   });
 

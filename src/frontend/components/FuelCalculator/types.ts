@@ -42,6 +42,8 @@ export interface FuelCalculation {
   fuelToFinish: number;
   /** Amount of fuel to add at next pit stop (liters) */
   fuelToAdd: number;
+  /** Fuel level expected at the planned energy stop (liters) */
+  plannedStopFuel?: number;
   /** Earliest lap to pit (current lap + 1) */
   pitWindowOpen: number;
   /** Latest lap to pit before running out of fuel */

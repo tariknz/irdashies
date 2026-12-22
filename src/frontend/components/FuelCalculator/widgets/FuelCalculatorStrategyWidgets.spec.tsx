@@ -42,11 +42,37 @@ describe('energy-aware pit strategy widgets', () => {
     expect(screen.queryByText('--')).toBeNull();
   });
 
-  it('keeps fuel-only targets on the selected consumption basis', () => {
+  it('keeps fuel-only target estimates beyond current fuel reach', () => {
     render(
       <FuelCalculatorTargetMessage
         fuelData={demoFuelData}
         displayData={{ ...demoFuelData, isEnergyLimited: false }}
+        settings={{ ...settings, targetPitLap: 17 }}
+      />
+    );
+
+    expect(screen.queryByText('--')).toBeNull();
+  });
+
+  it('uses the selected consumption basis for energy-limited reachability', () => {
+    const displayData = {
+      ...demoFuelData,
+      isEnergyLimited: true,
+      lapsWithEnergy: 20,
+    };
+    const view = render(
+      <FuelCalculatorTargetMessage
+        fuelData={demoFuelData}
+        displayData={displayData}
+        settings={{ ...settings, targetPitLap: 17 }}
+      />
+    );
+    expect(screen.getByText('--')).toBeInTheDocument();
+
+    view.rerender(
+      <FuelCalculatorTargetMessage
+        fuelData={demoFuelData}
+        displayData={displayData}
         settings={{
           ...settings,
           targetPitLap: 17,
@@ -54,7 +80,6 @@ describe('energy-aware pit strategy widgets', () => {
         }}
       />
     );
-
     expect(screen.queryByText('--')).toBeNull();
   });
 
@@ -90,7 +115,8 @@ describe('energy-aware pit strategy widgets', () => {
       lapsWithEnergy: 25,
       avgLaps: 5,
       avg10Laps: 5,
-      fuelToAdd: 80,
+      fuelToAdd: 75,
+      plannedStopFuel: 25,
       currentLap: 9,
       pitWindowOpen: 10,
       pitWindowClose: 25,
@@ -105,6 +131,6 @@ describe('energy-aware pit strategy widgets', () => {
       />
     );
 
-    expect(screen.getByText('+80.00 L')).toHaveClass('text-emerald-400');
+    expect(screen.getByText('+75.00 L')).toHaveClass('text-emerald-400');
   });
 });

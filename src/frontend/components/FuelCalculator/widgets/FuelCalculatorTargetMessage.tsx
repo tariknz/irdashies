@@ -91,10 +91,11 @@ export const FuelCalculatorTargetMessage: React.FC<
     consumption > 0 ? displayData.fuelLevel / consumption : 0;
   const energyReachableLaps = displayData.isEnergyLimited
     ? displayData.lapsWithEnergy
-    : Infinity;
+    : undefined;
   const targetReachable =
-    energyReachableLaps !== undefined &&
-    lapsToTarget <= Math.min(fuelReachableLaps, energyReachableLaps);
+    !displayData.isEnergyLimited ||
+    (energyReachableLaps !== undefined &&
+      lapsToTarget <= Math.min(fuelReachableLaps, energyReachableLaps));
   const needDisplay =
     isTesting || consumption === 0 || !targetReachable
       ? '--'
