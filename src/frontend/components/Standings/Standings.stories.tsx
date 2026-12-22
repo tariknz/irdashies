@@ -1,5 +1,6 @@
 import { Decorator, Meta, StoryObj } from '@storybook/react-vite';
 import { Standings } from './Standings';
+import { REACTIVE_COLUMNS } from './reactiveColumns';
 import {
   CaptureChannelDecorator,
   TelemetryDecorator,
@@ -237,6 +238,21 @@ type Story = StoryObj<typeof Standings>;
 
 export const Primary: Story = {
   decorators: [TelemetryDecorator()],
+};
+
+/**
+ * Every column that can be reactive is: each stays hidden until a driver has
+ * data for it, and the widget fits its content.
+ */
+export const ReactiveColumns: Story = {
+  decorators: [
+    TelemetryDecoratorWithConfig(undefined, {
+      standings: {
+        reactiveColumns: Object.keys(REACTIVE_COLUMNS),
+        lapTimeDeltas: { enabled: true, numLaps: 3 },
+      },
+    }),
+  ],
 };
 
 export const RowSeparators: Story = {
@@ -654,6 +670,22 @@ export const TeamSession: Story = {
           'lastTime',
           'lapTimeDeltas',
         ],
+      },
+    }),
+  ],
+};
+
+const reactiveTeamCapture = '/test-data/1763227688917';
+
+export const ReactiveTeamNames: Story = {
+  decorators: [
+    CaptureChannelDecorator(reactiveTeamCapture),
+    TelemetryDecoratorWithConfig(reactiveTeamCapture, {
+      standings: {
+        driverName: { enabled: false },
+        teamName: { enabled: true },
+        pitStatus: { enabled: true },
+        reactiveColumns: ['pitStatus'],
       },
     }),
   ],

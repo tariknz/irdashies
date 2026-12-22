@@ -31,6 +31,7 @@ import { LapTimeDeltasCell } from './cells/LapTimeDeltasCell';
 import { PositionChangeCell } from './cells/PositionChangeCell';
 import { LastTimeCell } from './cells/LastTimeCell';
 import { PitStatusCell } from './cells/PitStatusCell';
+import { pitColumnShowsDnf } from './cells/pitStatus';
 import { PushToPassCell } from './cells/PushToPassCell';
 import { PositionCell } from './cells/PositionCell';
 import { TeamNameCell } from './cells/TeamNameCell';
@@ -338,17 +339,12 @@ export const DriverInfoRow = memo((props: DriverRowInfoProps) => {
 
   const badgeMinimal = config?.stylingOptions?.badge ?? false;
   const statusBadgesMinimal = config?.stylingOptions?.statusBadges ?? false;
-  // LMU's DQ also raises Disqualify, so the pit column would repeat as DNF
-  // what the name cell already writes out -- but only there: with the name
-  // cell's badges off or the column hidden, the pit column is the only sign.
-  // An LMU retirement raises no flag at all, so the pit column takes it from
-  // the finish status, or it would show nowhere.
-  const nameShowsRetirement =
-    (finishState === 'DNF' || finishState === 'DQ') &&
-    (displayOrder ? displayOrder.includes('driverName') : true) &&
-    (config?.driverName?.enabled ?? true) &&
-    (config?.driverName?.showStatusBadges ?? true);
-  const pitStatusDnf = (dnf || finishState === 'DNF') && !nameShowsRetirement;
+  const pitStatusDnf = pitColumnShowsDnf({
+    dnf,
+    finishState,
+    displayOrder,
+    driverName: config?.driverName,
+  });
   const positionBackground =
     config?.stylingOptions?.driverPosition?.background ?? true;
   const numberBackground =
