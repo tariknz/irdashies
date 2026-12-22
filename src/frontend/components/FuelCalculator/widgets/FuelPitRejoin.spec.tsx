@@ -10,12 +10,46 @@ it('describes each gap from the point of view of the pitting driver', () => {
       <FuelPitRejoin />
     </WithWidgetDemo>
   );
+  expect(screen.getByText('Class').parentElement?.textContent).toContain(
+    'P4 \u2192 P7Lose 3'
+  );
+  expect(screen.queryByText('Overall')).toBeNull();
   expect(screen.getByText('Behind').parentElement?.textContent).toContain(
     '#24 Alex Morgan2.8s'
   );
   expect(screen.getByText('Ahead of').parentElement?.textContent).toContain(
     '#12 Sam Lee1.6s'
   );
+});
+
+it('can show both positions, only overall or hide position changes', () => {
+  const prediction = {
+    state: 'ok' as const,
+    needed: true,
+    inStop: false,
+    loss: 20,
+    uncertain: false,
+    ahead: null,
+    behind: null,
+    aheadGap: null,
+    behindGap: null,
+    position: {
+      classBefore: 3,
+      classAfter: 3,
+      overallBefore: 9,
+      overallAfter: 8,
+    },
+  };
+  const { rerender } = render(
+    <PitRejoinView prediction={prediction} rejoinPosition="both" />
+  );
+  expect(screen.getByText('Hold')).toBeTruthy();
+  expect(screen.getByText('Gain 1')).toBeTruthy();
+  rerender(<PitRejoinView prediction={prediction} rejoinPosition="overall" />);
+  expect(screen.queryByText('Class')).toBeNull();
+  expect(screen.getByText('Overall')).toBeTruthy();
+  rerender(<PitRejoinView prediction={prediction} rejoinPosition="off" />);
+  expect(screen.queryByText('Overall')).toBeNull();
 });
 
 it('uses the configured label, loss and visibility, including during service', () => {

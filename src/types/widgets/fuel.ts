@@ -30,6 +30,7 @@ export default defineWidgetManifest({
     rejoinIdentity: 'both',
     rejoinWhen: 'always',
     rejoinShowLoss: true,
+    rejoinPosition: 'class',
     showEnduranceStrategy: true,
     showFuelScenarios: true,
     showFuelRequired: true,
@@ -171,6 +172,17 @@ export default defineWidgetManifest({
       type: 'boolean',
       label: 'Enable Debug Logging',
       description: 'Log comprehensive data to file for troubleshooting.',
+    },
+    rejoinPosition: {
+      type: 'enum',
+      label: 'Race position change',
+      control: 'select',
+      options: [
+        { value: 'class', label: 'In class' },
+        { value: 'overall', label: 'Overall' },
+        { value: 'both', label: 'Class and overall' },
+        { value: 'off', label: 'Off' },
+      ],
     },
     rejoinIdentity: {
       type: 'enum',

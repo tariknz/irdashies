@@ -542,6 +542,52 @@ describe('projectTraffic', () => {
     include: () => true,
   };
 
+  it('keeps track neighbours distinct from class and overall race order across the line', () => {
+    const race = {
+      playerIdx: 0,
+      completed: [5, 4, 5, 5, 5, 6, 4],
+      classOf: (i: number) => (i === 3 ? 20 : 10),
+    };
+    const input = {
+      ...base,
+      playerPct: 0.1,
+      carPcts: [0.1, 0.95, 0.08, 0.06, 0.3, 0.04, 0.03],
+      carLapSeconds: () => 100,
+      race,
+    };
+    // The car at 0.95 is just behind on the previous lap. Car 6 is a full lap back.
+    expect(projectTraffic(input).position).toEqual({
+      classBefore: 3,
+      classAfter: 5,
+      overallBefore: 3,
+      overallAfter: 6,
+    });
+    expect(
+      projectTraffic({ ...input, lossSeconds: 120 }).position?.classAfter
+    ).toBe(6);
+    expect(
+      projectTraffic({ ...input, race: undefined }).position
+    ).toBeUndefined();
+  });
+
+  it('allows a gain when a slower car ahead loses more than the stop on the way to pit exit', () => {
+    const result = projectTraffic({
+      ...base,
+      exitPct: 0.95,
+      lossSeconds: 5,
+      offsetPct: 0.05,
+      carPcts: [0.5, 0.55],
+      carLapSeconds: () => 150,
+      race: { playerIdx: 0, completed: [2, 2], classOf: () => 10 },
+    });
+    expect(result.position).toEqual({
+      classBefore: 2,
+      classAfter: 1,
+      overallBefore: 2,
+      overallAfter: 1,
+    });
+  });
+
   it('matches plain positions when every car runs the player pace', () => {
     const result = projectTraffic({
       ...base,

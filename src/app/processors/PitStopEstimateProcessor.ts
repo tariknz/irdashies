@@ -3,6 +3,7 @@ import type {
   PitLaneTrackData,
   PitStopEstimateBreakdown,
   PitStopEstimateSnapshot,
+  PitRejoinPosition,
   PitStopModelFile,
   PitStopReport,
   ReferenceLap,
@@ -13,7 +14,7 @@ import type {
   Telemetry,
 } from '@irdashies/types';
 import { GlobalFlags, TrackLocation } from '@irdashies/types';
-import { PitSvFlags } from '../../types/irSdk/enums';
+import { PitSvFlags, SessionState } from '../../types/irSdk/enums';
 import type { PitStopModelPersistence } from '../storage/pitStopModel';
 import type { TelemetryProcessor } from './TelemetryProcessor';
 import { PitStopDetector } from './pitStop/PitStopDetector';
@@ -42,6 +43,7 @@ import {
   transitKey,
   tyreCount,
   type Estimate,
+  type RaceField,
   type ResolvedServiceRule,
 } from './pitStop/pitStopModel';
 import { timingKey, type CommunityTable } from './pitStop/communityTiming';
@@ -78,6 +80,7 @@ export interface PitStopEstimateDependencies {
 }
 
 interface Around {
+  position?: PitRejoinPosition;
   ahead: number | null;
   behind: number | null;
   aheadGap: number | null;
@@ -229,6 +232,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
 
   private lastBreakdown: PitStopEstimateBreakdown | null = null;
   private lastPlan: StopPlan | null = null;
+  private race?: RaceField;
   private lastTraffic: Around = NO_AROUND;
   private stopPlan: StopPlan | null = null;
   private pendingPrediction:
@@ -406,6 +410,25 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     });
 
     this.refreshReferenceLaps();
+    const completed = frame.CarIdxLapCompleted?.value;
+    this.race =
+      completed &&
+      sessionNum !== null &&
+      this.sessionTypes.get(sessionNum) === 'Race' &&
+      numberAt(frame, 'SessionState') === SessionState.Racing
+        ? {
+            completed,
+            playerIdx: this.playerCarIdx,
+            classOf: (idx) => {
+              const car = this.cars.get(idx);
+              return car &&
+                !car.ignored &&
+                surfaces[idx] !== TrackLocation.NotInWorld
+                ? car.carClassId
+                : undefined;
+            },
+          }
+        : undefined;
     const include: Include = (carIdx) =>
       carIdx !== this.playerCarIdx &&
       !this.cars.get(carIdx)?.ignored &&
@@ -484,6 +507,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
         ? playerPace / player.classEstLapSeconds
         : 1;
     const traffic = projectTraffic({
+      race: this.race,
       playerPct: pcts[this.playerCarIdx],
       offsetPct,
       lossSeconds,
@@ -502,6 +526,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     const round2 = (value: number | null) =>
       value === null ? null : Number(value.toFixed(2));
     return {
+      position: traffic.position,
       ahead: traffic.ahead,
       behind: traffic.behind,
       aheadGap: round2(traffic.aheadGap),
@@ -675,6 +700,9 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
         exitAhead: this.exitTraffic?.ahead ?? null,
         exitBehind: this.exitTraffic?.behind ?? null,
         trafficUncertain: prediction?.uncertain ?? false,
+        position: prediction?.position,
+        actualClassPosition: actual.position?.classBefore,
+        actualOverallPosition: actual.position?.overallBefore,
       },
       at: now,
       seriesId: this.seriesId,
@@ -1006,6 +1034,15 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       reference,
       fallbackLap
     );
+    const entry = input.inStop ? this.pendingPrediction?.position : undefined;
+    const position =
+      entry && traffic.position
+        ? {
+            ...traffic.position,
+            classBefore: entry.classBefore,
+            overallBefore: entry.overallBefore,
+          }
+        : traffic.position;
     this.lastTraffic = traffic;
     // A neighbour inside the loss band can switch sides. Reuse the signed
     // gaps from the centre projection instead of scanning the field again.
@@ -1016,6 +1053,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
         traffic.behindGap <= losses.far - losses.mid);
     this.publish({
       state: input.state,
+      position,
       trafficUncertain,
       offsetPct: round(mid?.offsetPct ?? null, 4),
       offsetNearPct: round(near?.offsetPct ?? null, 4),
@@ -1037,6 +1075,10 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     const current = this.latest;
     if (
       current.state === next.state &&
+      current.position?.classBefore === next.position?.classBefore &&
+      current.position?.classAfter === next.position?.classAfter &&
+      current.position?.overallBefore === next.position?.overallBefore &&
+      current.position?.overallAfter === next.position?.overallAfter &&
       current.trafficUncertain === next.trafficUncertain &&
       current.offsetPct === next.offsetPct &&
       current.offsetNearPct === next.offsetNearPct &&
@@ -1066,6 +1108,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
   }
 
   private dropStopState(): void {
+    this.race = undefined;
     this.lastPlan = null;
     this.lastBreakdown = null;
     this.lastTraffic = NO_AROUND;

@@ -86,7 +86,16 @@ export interface PitStopModelFile {
 export type PitStopEstimateState =
   'hidden' | 'calibrating' | 'ok' | 'unreliable';
 
+export interface PitRejoinPosition {
+  classBefore: number;
+  classAfter: number;
+  overallBefore: number;
+  overallAfter: number;
+}
+
 export interface PitStopEstimateSnapshot {
+  /** Live race order before pit entry and estimated order at rejoin. */
+  position?: PitRejoinPosition;
   state: PitStopEstimateState;
   /**
    * Distance behind the player's car where it would rejoin, as a fraction of
@@ -180,6 +189,9 @@ export interface PitStopReport {
     exitAhead: number | null;
     exitBehind: number | null;
     trafficUncertain: boolean;
+    position?: PitRejoinPosition;
+    actualClassPosition?: number;
+    actualOverallPosition?: number;
   };
   actualLossSeconds: number | null;
   actualStationarySeconds: number;

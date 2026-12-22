@@ -239,6 +239,7 @@ export const FuelCalculatorDisplay = ({
       case 'fuelPitRejoin':
         return (
           <FuelPitRejoin
+            rejoinPosition={settings.rejoinPosition}
             rejoinWhen={settings.rejoinWhen}
             rejoinShowLoss={settings.rejoinShowLoss}
             rejoinIdentity={settings.rejoinIdentity}
