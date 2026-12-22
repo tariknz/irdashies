@@ -13,6 +13,11 @@ export const TRANSLATED_WIDGETS: readonly WidgetId[] = [
   // Standings
 
   // Lap timing
+  'battle',
+  'deltaspeed',
+  'laptimelog',
+  'laptrace',
+  'sectordelta',
 
   // Fuel and pit
 

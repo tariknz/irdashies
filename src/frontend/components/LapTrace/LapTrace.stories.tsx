@@ -45,7 +45,7 @@ const seedReference = () => {
 /** Parses the shared Garage 61 fixture directly, without touching Electron IPC. */
 const seedGarage61Reference = () => {
   const result = parseGarage61Csv(sampleGarage61Csv, sampleGarage61FileName);
-  if (!result.ok) throw new Error(result.message);
+  if (!result.ok) throw new Error(result.error.key);
   useLapTraceStore.setState({
     referenceLap: hydrateLapTrace(result.record),
     referenceError: null,
@@ -776,12 +776,7 @@ export const InvalidLapSimInvalidated: Story = {
 /** A source that is not implemented yet reports itself instead of blanking. */
 export const SourceComingSoon: Story = {
   args: { referenceSource: 'manual' },
-  loaders: [
-    async () => (
-      clearReference('Importing a saved .ibt lap is not available yet'),
-      {}
-    ),
-  ],
+  loaders: [async () => (clearReference('reference.importIbtInSettings'), {})],
 };
 
 const seedSessionBest = () => {
@@ -844,7 +839,7 @@ export const SessionBestWaiting: Story = {
   args: { referenceSource: 'session' },
   loaders: [
     async () => (
-      clearReference('Waiting for a clean lap by a driver in your car'),
+      clearReference('reference.waitingForCleanLap'),
       useLapTraceStore.setState({ sessionBestNotice: null }),
       {}
     ),

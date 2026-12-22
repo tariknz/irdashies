@@ -5,6 +5,7 @@ import {
   RulerIcon,
   TimerIcon,
 } from '@phosphor-icons/react';
+import { useT } from '@irdashies/i18n';
 import { formatDelta } from '@irdashies/utils/time';
 import type { SpeedUnit } from '@irdashies/utils/units';
 import {
@@ -328,6 +329,7 @@ const LastCornerChip = ({
   speedUnit,
   iconSize,
 }: LastCornerChipProps) => {
+  const t = useT('widgets/laptrace');
   const chipClass = (value: number | null, goodIsNegative: boolean) =>
     `flex items-center gap-[0.15em] whitespace-nowrap font-semibold ${deltaColour(value, goodIsNegative)}`;
 
@@ -339,7 +341,9 @@ const LastCornerChip = ({
         <span className={chipClass(entry?.timeDeltaSec ?? null, true)}>
           <ClockIcon size={iconSize} weight="bold" className="text-slate-500" />
           {formatCornerTime(value)}
-          <span className="font-normal text-slate-500">s</span>
+          <span className="font-normal text-slate-500">
+            {t('common:unit.second')}
+          </span>
         </span>
       );
     }
@@ -350,7 +354,9 @@ const LastCornerChip = ({
         <span className={chipClass(value, true)}>
           <TimerIcon size={iconSize} weight="bold" className="text-slate-500" />
           {formatDelta(value)}
-          <span className="font-normal text-slate-500">s</span>
+          <span className="font-normal text-slate-500">
+            {t('common:unit.second')}
+          </span>
         </span>
       );
     }
@@ -361,7 +367,9 @@ const LastCornerChip = ({
         <span className={chipClass(value, false)}>
           <RulerIcon size={iconSize} weight="bold" className="text-slate-500" />
           {formatBrakePointDelta(value)}
-          <span className="font-normal text-slate-500">m</span>
+          <span className="font-normal text-slate-500">
+            {t('common:unit.metre')}
+          </span>
         </span>
       );
     }
@@ -371,7 +379,13 @@ const LastCornerChip = ({
       <span className={chipClass(value, false)}>
         <GaugeIcon size={iconSize} weight="bold" className="text-slate-500" />
         {formatSpeedDelta(value)}
-        <span className="font-normal text-slate-500">{speedUnit}</span>
+        <span className="font-normal text-slate-500">
+          {t(
+            speedUnit === 'mph'
+              ? 'common:unit.milesPerHour'
+              : 'common:unit.kilometresPerHour'
+          )}
+        </span>
       </span>
     );
   })();
@@ -496,10 +510,6 @@ export interface LastCornerPanelProps {
   unavailable?: boolean;
 }
 
-/** What the panel says when the track and layout have no corner data. */
-export const LAST_CORNER_UNAVAILABLE_TEXT =
-  'Corners are not available for this track and layout';
-
 /**
  * The recently completed corners, newest at the top, every one measured
  * against the reference lap. Every corner is a single row; the newest is drawn
@@ -528,6 +538,7 @@ export const LastCornerPanel = ({
   latestScale = 1,
   unavailable = false,
 }: LastCornerPanelProps) => {
+  const t = useT('widgets/laptrace');
   const container = useRef<HTMLDivElement>(null);
   const requested = Math.max(1, count);
   const [visible, setVisible] = useState(requested);
@@ -699,7 +710,7 @@ export const LastCornerPanel = ({
           data-testid="last-corner-unavailable"
           className="leading-tight text-slate-400"
         >
-          {LAST_CORNER_UNAVAILABLE_TEXT}
+          {t('lastCorner.notAvailable')}
         </span>
       ) : (
         // Keyed by slot, not by section: the same corner legitimately appears

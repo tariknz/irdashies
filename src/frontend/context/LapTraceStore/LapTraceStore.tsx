@@ -38,6 +38,10 @@ import {
   resetPedalEventTracker,
 } from '@irdashies/utils/lapTrace/pedalEvents';
 import { parseGarage61Csv } from '@irdashies/utils/lapTrace/garage61CsvImport';
+import {
+  importFailureText,
+  type LapTraceText,
+} from '@irdashies/utils/lapTrace/lapTraceText';
 import { ibtSamplesToLapTrace } from '@irdashies/utils/lapTrace/ibtLapImport';
 import type {
   SamplePoint,
@@ -68,11 +72,10 @@ declare global {
  * buffer can keep being reused.
  */
 
-export const SESSION_BEST_WAITING_MESSAGE =
-  'Waiting for a clean lap by a driver in your car';
+/** Keys of the Lap Trace texts, like every `referenceError`. */
+export const SESSION_BEST_WAITING_KEY = 'reference.waitingForCleanLap';
 
-export const SESSION_BEST_NEEDS_APP_MESSAGE =
-  'The session best is only shown in the desktop overlay';
+export const SESSION_BEST_NEEDS_APP_KEY = 'reference.sessionBestDesktopOnly';
 
 export const SESSION_BEST_NOTICE_MS = 4000;
 
@@ -87,22 +90,7 @@ export interface SessionBestNotice {
  * source. It can record and show a lap driven in that view, but the stored and
  * imported laps live on disk behind IPC that only the desktop app has.
  */
-export const IMPORTED_LAP_NEEDS_APP_MESSAGE =
-  'Imported laps are only shown in the desktop overlay';
-
-/**
- * Electron wraps whatever an IPC handler throws as "Error invoking remote
- * method '<channel>': <original>". The channel is an internal name that means
- * nothing to a driver and buries the sentence that does, so it is stripped
- * before the message is shown.
- */
-const unwrapIpcError = (error: unknown, fallback: string): string => {
-  if (!(error instanceof Error) || !error.message) return fallback;
-  const unwrapped = /^Error invoking remote method '[^']*':\s*([\s\S]*)$/.exec(
-    error.message
-  );
-  return (unwrapped?.[1] ?? error.message).trim() || fallback;
-};
+export const IMPORTED_LAP_NEEDS_APP_KEY = 'reference.importedDesktopOnly';
 
 /**
  * How much of a finished lap is carried past the start/finish line for the
@@ -136,6 +124,7 @@ export interface LapTraceState {
 
   activeLap: ActiveLap | null;
   referenceLap: LapTraceView | null;
+  /** Key of the Lap Trace text that says why there is no reference. */
   referenceError: string | null;
   demoReference: {
     lap: LapTraceView;
@@ -223,7 +212,7 @@ export interface LapTraceState {
         car?: string;
         track?: string;
       }
-    | { ok: false; error: string }
+    | { ok: false; error: LapTraceText }
     | { ok: 'cancelled' }
   >;
 
@@ -243,7 +232,7 @@ export interface LapTraceState {
         car?: string;
         track?: string;
       }
-    | { ok: false; error: string }
+    | { ok: false; error: LapTraceText }
     | { ok: 'cancelled' }
   >;
 
@@ -671,7 +660,7 @@ function createLapImportActions(
       await get().discardImportedLap(bridge, kind);
       return {
         ok: false as const,
-        error: unwrapIpcError(error, 'Could not save the imported lap'),
+        error: { key: 'reference.saveFailed' },
       };
     }
     const state = get();
@@ -694,7 +683,7 @@ function createLapImportActions(
 
   return {
     importGarage61Lap: async (bridge) => {
-      const fail = async (error: string) => {
+      const fail = async (error: LapTraceText) => {
         await get().discardImportedLap(bridge, 'garage61');
         return { ok: false as const, error };
       };
@@ -704,21 +693,25 @@ function createLapImportActions(
         picked = await bridge.pickGarage61Csv();
       } catch (e) {
         logger.warn('[LapTrace] Garage 61 file picker failed', e);
-        return fail(unwrapIpcError(e, 'Could not open the file picker'));
+        return fail({ key: 'reference.filePickerFailed' });
       }
       if (!picked) return { ok: 'cancelled' };
+      if ('error' in picked) return fail(importFailureText(picked));
 
       const result = parseGarage61Csv(picked.csvText, picked.fileName);
       if (!result.ok) {
-        logger.warn(`[LapTrace] Garage 61 CSV parse failed: ${result.message}`);
-        return fail(result.message);
+        logger.warn(
+          `[LapTrace] Garage 61 CSV parse failed: ${result.error.key}`,
+          result.error.values
+        );
+        return fail(result.error);
       }
 
       return saveImportedLap(bridge, 'garage61', result.record);
     },
 
     importIbtLap: async (bridge) => {
-      const fail = async (error: string) => {
+      const fail = async (error: LapTraceText) => {
         await get().discardImportedLap(bridge, 'manual');
         return { ok: false as const, error };
       };
@@ -728,19 +721,24 @@ function createLapImportActions(
         result = await bridge.pickAndParseIbtLap();
       } catch (e) {
         logger.warn('[LapTrace] .ibt import failed', e);
-        return fail(unwrapIpcError(e, 'Could not import the .ibt file'));
+        return fail({ key: 'reference.ibtImportFailed' });
       }
       if (!result) return { ok: 'cancelled' };
+      if ('error' in result) return fail(importFailureText(result));
 
-      let record: LapTraceRecord;
+      let lap;
       try {
-        record = ibtSamplesToLapTrace(result);
+        lap = ibtSamplesToLapTrace(result);
       } catch (e) {
         logger.warn('[LapTrace] Failed to build lap from .ibt samples', e);
-        return fail(unwrapIpcError(e, 'The .ibt lap could not be processed'));
+        return fail({ key: 'reference.ibtProcessFailed' });
+      }
+      if (!lap.ok) {
+        logger.warn(`[LapTrace] Unusable .ibt lap: ${lap.error.key}`);
+        return fail(lap.error);
       }
 
-      const saved = await saveImportedLap(bridge, 'manual', record);
+      const saved = await saveImportedLap(bridge, 'manual', lap.record);
       return saved.ok ? { ...saved, fileName: result.fileName } : saved;
     },
   };
@@ -988,7 +986,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       set({
         referenceLap: null,
         pendingReference: null,
-        referenceError: SESSION_BEST_WAITING_MESSAGE,
+        referenceError: SESSION_BEST_WAITING_KEY,
       });
       return;
     }
@@ -1052,7 +1050,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       if (!bridge) {
         set({
           referenceLap: null,
-          referenceError: SESSION_BEST_NEEDS_APP_MESSAGE,
+          referenceError: SESSION_BEST_NEEDS_APP_KEY,
           referenceSource: kind,
         });
         return;
@@ -1063,7 +1061,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
         if (generation !== referenceGeneration) return;
         set({
           referenceLap: lap,
-          referenceError: lap ? null : SESSION_BEST_WAITING_MESSAGE,
+          referenceError: lap ? null : SESSION_BEST_WAITING_KEY,
           referenceSource: kind,
         });
       } catch (e) {
@@ -1071,7 +1069,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
         logger.warn('[LapTrace] Failed to load the session best', e);
         set({
           referenceLap: null,
-          referenceError: 'Could not load lap',
+          referenceError: 'reference.loadFailed',
           referenceSource: kind,
         });
       }
@@ -1098,7 +1096,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
         referenceGeneration++;
         set({
           referenceLap: null,
-          referenceError: IMPORTED_LAP_NEEDS_APP_MESSAGE,
+          referenceError: IMPORTED_LAP_NEEDS_APP_KEY,
           referenceSource: kind,
         });
       } else if (get().referenceSource !== 'best') {
@@ -1177,7 +1175,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       }
       set({
         referenceLap: null,
-        referenceError: importedSlot?.missingMessage ?? null,
+        referenceError: importedSlot?.missingKey ?? null,
         referenceSource: kind,
       });
     } catch (e) {
@@ -1185,7 +1183,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       logger.warn(`[LapTrace] Failed to load ${kind} reference lap`, e);
       set({
         referenceLap: null,
-        referenceError: importedSlot?.missingMessage ?? 'Could not load lap',
+        referenceError: importedSlot?.missingKey ?? 'reference.loadFailed',
         referenceSource: kind,
       });
     }
@@ -1201,7 +1199,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
    * to show the "nothing imported" message and the error beside it.
    */
   discardImportedLap: async (bridge, kind) => {
-    const { trackId, carPath, missingMessage } = importedLapSlots[kind];
+    const { trackId, carPath, missingKey } = importedLapSlots[kind];
     try {
       await bridge.clearLapTrace(trackId, carPath, kind);
     } catch (e) {
@@ -1212,7 +1210,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       referenceGeneration++;
       set({
         referenceLap: null,
-        referenceError: missingMessage,
+        referenceError: missingKey,
       });
     }
     // Always, not just when this window was showing it: the lap is gone from

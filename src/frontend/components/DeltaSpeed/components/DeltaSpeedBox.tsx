@@ -1,4 +1,5 @@
-import { memo, useEffect, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
+import { useT } from '@irdashies/i18n';
 import { speedFromKph } from '@irdashies/utils/units';
 import { applyUpdateThreshold, clampMagnitude } from '../displayValue';
 
@@ -66,6 +67,17 @@ export const DeltaSpeedBox = memo(
     showNumber,
     density = 'normal',
   }: DeltaSpeedBoxProps) => {
+    const t = useT('widgets/deltaspeed');
+    // The box redraws with every new delta, so the unit is looked up once.
+    const unitLabel = useMemo(
+      () =>
+        t(
+          unit === 'mph'
+            ? 'common:unit.milesPerHour'
+            : 'common:unit.kilometresPerHour'
+        ),
+      [t, unit]
+    );
     const rawValue = speedFromKph(deltaKph, unit);
 
     // Intensity tracks the true delta, not the capped one: past the cap the
@@ -120,7 +132,7 @@ export const DeltaSpeedBox = memo(
           <div className="font-bold leading-none tabular-nums text-white">
             {text}
             <span className="ml-1 text-xs font-normal text-white/70">
-              {unit}
+              {unitLabel}
             </span>
           </div>
         )}

@@ -6,6 +6,7 @@ import {
   useLapTraceStore,
   useLovelyTrackData,
 } from '@irdashies/context';
+import { useT, type Translate } from '@irdashies/i18n';
 import { compareCorner } from '../../../domain/lapTrace/cornerComparison';
 import type { SamplePoint } from '../../../domain/lapTrace/optimalLap';
 import { keptCornerSections } from '../../../domain/lapTrace/trackCorners';
@@ -115,7 +116,8 @@ const groupSections = (
  */
 const labelCorners = (
   kept: readonly LovelyTrackSection[],
-  labelStyle: LastCornerLabelStyle
+  labelStyle: LastCornerLabelStyle,
+  t: Translate
 ): PanelCorner[] => {
   const groups = groupSections(kept);
   const numbered = labelStyle === 'number';
@@ -125,7 +127,7 @@ const labelCorners = (
     const base = numbered
       ? useTrackNumbers
         ? (group[0].corner_number as string)
-        : `T${groupIdx + 1}`
+        : t('common:turn.short', { number: groupIdx + 1 })
       : baseLabelOf(group[0]);
 
     return group.map((section, idx) => {
@@ -176,6 +178,7 @@ const useTrackCorners = (
   enabled: boolean,
   labelStyle: LastCornerLabelStyle
 ): PanelCorner[] => {
+  const t = useT('widgets/laptrace');
   const { sections } = useLovelyTrackData();
 
   return useMemo(() => {
@@ -183,8 +186,8 @@ const useTrackCorners = (
     if (!enabled) return [];
 
     const kept = keptCornerSections(sections);
-    return labelCorners(kept, labelStyle);
-  }, [sections, enabled, labelStyle]);
+    return labelCorners(kept, labelStyle, t);
+  }, [sections, enabled, labelStyle, t]);
 };
 
 /**
