@@ -4,7 +4,10 @@ import {
   useSessionStore,
 } from '@irdashies/context';
 import { useMemo } from 'react';
+import { Trans } from 'react-i18next';
 import type { DashboardWidget } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
+import { watchedLabel } from './quickProperties';
 
 interface TelemetryInspectorConfig {
   background?: { opacity: number };
@@ -74,8 +77,9 @@ const TELEMETRY_UNITS: Readonly<Record<string, string>> = {
   LmuLastImpactET: 's',
 };
 
-const formatValue = (value: unknown): string => {
-  if (value === undefined || value === null) return 'N/A';
+const formatValue = (value: unknown, notAvailable: string): string => {
+  const format = (item: unknown) => formatValue(item, notAvailable);
+  if (value === undefined || value === null) return notAvailable;
   if (typeof value === 'number') {
     if (Number.isInteger(value)) return value.toString();
     return value.toFixed(4);
@@ -83,9 +87,9 @@ const formatValue = (value: unknown): string => {
   if (typeof value === 'boolean') return value ? 'true' : 'false';
   if (Array.isArray(value)) {
     if (value.length === 0) return '[]';
-    if (value.length === 1) return formatValue(value[0]);
-    if (value.length <= 5) return `[${value.map(formatValue).join(', ')}]`;
-    return `[${value.map(formatValue).join(', ')}... (${value.length} items)]`;
+    if (value.length === 1) return format(value[0]);
+    if (value.length <= 5) return `[${value.map(format).join(', ')}]`;
+    return `[${value.map(format).join(', ')}... (${value.length} items)]`;
   }
   if (typeof value === 'object') return JSON.stringify(value);
   return String(value);
@@ -95,9 +99,16 @@ interface PropertyRowProps {
   label: string;
   path: string;
   source: 'telemetry' | 'session';
+  /** Shown for a value the sim does not send. */
+  notAvailable: string;
 }
 
-const PropertyRow = ({ label, path, source }: PropertyRowProps) => {
+const PropertyRow = ({
+  label,
+  path,
+  source,
+  notAvailable,
+}: PropertyRowProps) => {
   const unit = source === 'telemetry' ? TELEMETRY_UNITS[path] : undefined;
   const telemetry = useTelemetryStore((state) => state.telemetry);
   const session = useSessionStore((state) => state.session);
@@ -128,7 +139,7 @@ const PropertyRow = ({ label, path, source }: PropertyRowProps) => {
         className="text-white text-xs font-mono text-right"
         title={String(value)}
       >
-        {formatValue(value)}
+        {formatValue(value, notAvailable)}
         {unit !== undefined && (
           <span className="text-slate-500 ml-1">{unit}</span>
         )}
@@ -138,6 +149,7 @@ const PropertyRow = ({ label, path, source }: PropertyRowProps) => {
 };
 
 export const TelemetryInspector = (config?: TelemetryInspectorConfig) => {
+  const t = useT('widgets/telemetryinspector');
   const { currentDashboard } = useDashboard();
   const widgetConfig = currentDashboard?.widgets?.find(
     (w: DashboardWidget) => w.id === 'telemetryinspector'
@@ -155,9 +167,7 @@ export const TelemetryInspector = (config?: TelemetryInspectorConfig) => {
         }}
       >
         <div className="text-slate-400 text-xs text-center">
-          No properties configured.
-          <br />
-          Add properties in widget settings.
+          <Trans t={t} i18nKey="display.empty" components={{ 1: <br /> }} />
         </div>
       </div>
     );
@@ -171,15 +181,16 @@ export const TelemetryInspector = (config?: TelemetryInspectorConfig) => {
       }}
     >
       <div className="text-slate-300 text-xs font-semibold mb-1 border-b border-slate-600 pb-1">
-        Telemetry Inspector
+        {t('display.title')}
       </div>
       <div className="flex flex-col">
         {properties.map((prop, index) => (
           <PropertyRow
             key={`${prop.source}-${prop.path}-${index}`}
-            label={prop.label ?? prop.path}
+            label={watchedLabel(prop, t) ?? prop.path}
             path={prop.path}
             source={prop.source}
+            notAvailable={t('display.notAvailable')}
           />
         ))}
       </div>

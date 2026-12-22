@@ -314,15 +314,13 @@ export interface RadarSnapshot {
  * that judgement so consumers do not each re-derive it.
  */
 export interface CarSystemAdjustment {
-  /** Telemetry variable name, e.g. 'dcABS'. Stable identity for the row. */
-  key: string;
   /**
-   * The catalogue name, e.g. 'ABS'. Not necessarily what is on screen: a car
-   * that wires this channel to a different control renames it at render, via
-   * `resolveCarSystemDefinition`. Resolving it here instead would mean giving
-   * the processor a car identity it does not otherwise need.
+   * Telemetry variable name, e.g. 'dcABS'. Stable identity for the row. Its
+   * name on screen comes from the catalogue at render, in the window's
+   * language and via `resolveCarSystemDefinition`, because a car can wire the
+   * channel to a different control.
    */
-  label: string;
+  key: string;
   value: number;
   /** True only when the car's scale is unsigned and the value is 0. */
   isOff: boolean;

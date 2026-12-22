@@ -4,15 +4,16 @@ import {
   GasPumpIcon,
   ThermometerSimpleIcon,
 } from '@phosphor-icons/react';
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { EngineWarnings } from '@irdashies/types';
 import { useElementSize } from '@irdashies/context';
+import { useT } from '@irdashies/i18n';
 import { useWidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
 import type { DamageBodyStyle } from '../bodyStyle';
 import type { DamageSnapshot } from '../logic';
 import {
   BODY_FILL,
-  CORNER_LABELS,
+  CORNER_KEYS,
   CORNER_OK_BG,
   SUSP_FILL,
   aeroIntegrity,
@@ -113,9 +114,6 @@ function IntegrityRow({
   );
 }
 
-export const engineWarningText = (name: string, active: boolean): string =>
-  active ? `${name} warning active` : name;
-
 function StatusIcons({
   warnings,
   shown,
@@ -123,6 +121,7 @@ function StatusIcons({
   warnings: number;
   shown: readonly WarningIcon[];
 }) {
+  const t = useT('widgets/damage');
   const oil =
     !!(warnings & EngineWarnings.OilPressureWarning) ||
     !!(warnings & EngineWarnings.OilTempWarning);
@@ -131,14 +130,35 @@ function StatusIcons({
   const engine = !!(warnings & EngineWarnings.EngineStalled);
 
   const items = [
-    { key: 'oil', Icon: DropIcon, active: oil, name: 'Oil' },
-    { key: 'fuel', Icon: GasPumpIcon, active: fuel, name: 'Fuel pressure' },
-    { key: 'engine', Icon: EngineIcon, active: engine, name: 'Engine' },
+    {
+      key: 'oil',
+      Icon: DropIcon,
+      active: oil,
+      textKey: oil ? 'engineWarning.oil.ariaLabel' : 'engineWarning.oil',
+    },
+    {
+      key: 'fuel',
+      Icon: GasPumpIcon,
+      active: fuel,
+      textKey: fuel
+        ? 'engineWarning.fuelPressure.ariaLabel'
+        : 'engineWarning.fuelPressure',
+    },
+    {
+      key: 'engine',
+      Icon: EngineIcon,
+      active: engine,
+      textKey: engine
+        ? 'engineWarning.engine.ariaLabel'
+        : 'engineWarning.engine',
+    },
     {
       key: 'temp',
       Icon: ThermometerSimpleIcon,
       active: water,
-      name: 'Water temp',
+      textKey: water
+        ? 'engineWarning.waterTemperature.ariaLabel'
+        : 'engineWarning.waterTemperature',
     },
   ] as const;
 
@@ -146,12 +166,12 @@ function StatusIcons({
     <div className="flex shrink-0 flex-col gap-1 self-center">
       {items
         .filter(({ key }) => shown.includes(key))
-        .map(({ key, Icon, active, name }) => (
+        .map(({ key, Icon, active, textKey }) => (
           <div
             key={key}
             role="img"
-            title={engineWarningText(name, active)}
-            aria-label={engineWarningText(name, active)}
+            title={t(textKey)}
+            aria-label={t(textKey)}
             className={[
               'flex h-5 w-5 items-center justify-center rounded-sm border',
               active
@@ -194,6 +214,18 @@ export const DamageDisplay = ({
   bodyStyle = 'gtMid',
   warningIcons = ALL_WARNING_ICONS,
 }: DamageDisplayProps) => {
+  const t = useT('widgets/damage');
+  const texts = useMemo(
+    () => ({
+      title: t('title'),
+      corners: CORNER_KEYS.map((key) => t(key)),
+      aero: t('part.aero'),
+      body: t('part.body'),
+      suspension: t('part.suspension.short'),
+      tyre: t('part.tyre'),
+    }),
+    [t]
+  );
   const frameRef = useRef<HTMLDivElement>(null);
   const frame = useElementSize(frameRef);
   const widgetScale = useWidgetScale();
@@ -305,7 +337,7 @@ export const DamageDisplay = ({
         }}
       >
         <div className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-amber-300">
-          Vehicle Damage
+          {texts.title}
         </div>
 
         <div className="flex min-h-0 flex-1 gap-1.5 overflow-hidden">
@@ -329,7 +361,7 @@ export const DamageDisplay = ({
 
         {showCornerBadges && (
           <div className="grid shrink-0 grid-cols-2 gap-1">
-            {CORNER_LABELS.map((label, index) => {
+            {texts.corners.map((label, index) => {
               const badgeFill =
                 hasSusp || data.wheelDetached[index]
                   ? suspFill[index]
@@ -338,7 +370,7 @@ export const DamageDisplay = ({
               const hole = punctured[index];
               return (
                 <div
-                  key={label}
+                  key={CORNER_KEYS[index]}
                   className={[
                     'rounded-sm px-1 py-0.5 text-center text-[10px] font-bold tracking-wide',
                     style.className,
@@ -361,17 +393,17 @@ export const DamageDisplay = ({
         {showStats && (
           <div className="flex shrink-0 flex-col gap-0.5">
             <IntegrityRow
-              label="Aero"
+              label={texts.aero}
               value={aeroIntegrity(data.aeroDamage)}
               warnAt={0.5}
             />
             <IntegrityRow
-              label="Body"
+              label={texts.body}
               value={bodyIntegrity(hasDents ? dents : [])}
               warnAt={0.5}
             />
             <IntegrityRow
-              label="Susp"
+              label={texts.suspension}
               value={suspensionIntegrity(
                 data.suspensionDamage,
                 data.wheelDetached
@@ -379,7 +411,7 @@ export const DamageDisplay = ({
               warnAt={0.7}
             />
             <IntegrityRow
-              label="Tyre"
+              label={texts.tyre}
               value={tyreIntegrity(
                 data.tyreWear,
                 [0, 1, 2, 3].map(
@@ -390,17 +422,21 @@ export const DamageDisplay = ({
             />
             {data.repairTime !== undefined && data.repairTime > 0 && (
               <div className="mt-0.5 text-center font-mono text-[10px] text-slate-400">
-                Repair {data.repairTime.toFixed(1)}s
+                {t('repair.time.short', {
+                  seconds: data.repairTime.toFixed(1),
+                })}
               </div>
             )}
             {data.optRepairTime !== undefined && data.optRepairTime > 0 && (
               <div className="text-center font-mono text-[10px] text-slate-500">
-                Opt {data.optRepairTime.toFixed(1)}s
+                {t('repair.optionalTime.short', {
+                  seconds: data.optRepairTime.toFixed(1),
+                })}
               </div>
             )}
             {!hasDents && (repairNeeded || optRepairNeeded) && (
               <div className="text-center text-[10px] text-amber-400">
-                {repairNeeded ? 'Repair needed' : 'Optional repair'}
+                {t(repairNeeded ? 'repair.needed' : 'repair.optional')}
               </div>
             )}
           </div>

@@ -9,7 +9,7 @@ import {
   type WidgetId,
 } from '@irdashies/types';
 import logger from '@irdashies/utils/logger';
-import { useT } from '@irdashies/i18n';
+import { useT, type Translate } from '@irdashies/i18n';
 import { isTranslatedWidget } from '../../../../locales/translatedWidgets';
 import { optionValueKey } from '../../../../locales/valueKey';
 import { SettingButtonGroupRow } from './SettingButtonGroupRow';
@@ -65,6 +65,13 @@ const fromString = (
   options: readonly { value: string | number }[],
   chosen: string
 ) => options.find((o) => String(o.value) === chosen)?.value;
+
+/**
+ * The unit after a number. `samples` is the one that is a word; the others
+ * are symbols and the same in every language.
+ */
+const unitText = (units: string | undefined, t: Translate) =>
+  units === ' samples' ? ` ${t('common:unit.samples')}` : units;
 
 const warnedPaths = new Set<string>();
 
@@ -192,7 +199,7 @@ const SettingPropRow = ({
             min={spec.min}
             max={spec.max}
             step={spec.step}
-            units={spec.units}
+            units={translated ? unitText(spec.units, t) : spec.units}
             onChange={change}
           />
         );
@@ -205,7 +212,7 @@ const SettingPropRow = ({
           min={spec.min}
           max={spec.max}
           step={spec.step}
-          units={spec.units}
+          units={translated ? unitText(spec.units, t) : spec.units}
           onChange={change}
         />
       );

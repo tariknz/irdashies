@@ -1,6 +1,7 @@
 import { useStoredTab } from '../hooks/useStoredTab';
 import { useDashboard } from '@irdashies/context';
 import { useMemo } from 'react';
+import { useT } from '@irdashies/i18n';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
 import { SessionVisibility } from '../components/SessionVisibility';
 import { TabButton } from '../components/TabButton';
@@ -64,6 +65,12 @@ export const InputSettings = ({ widgetId }: { widgetId?: string }) => {
 };
 
 const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
+  const t = useT('widgets/input');
+  const layoutElements = useMemo(
+    () =>
+      INPUT_ELEMENTS.map(({ id, labelKey }) => ({ id, label: t(labelKey) })),
+    [t]
+  );
   const { bridge, currentDashboard, currentProfile } = useDashboard();
 
   const savedSettings = currentDashboard?.widgets.find(
@@ -90,13 +97,13 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
   const wheelImage = useWheelImage(wheelFilename);
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   return (
     <BaseSettingsSection
-      title="Input Traces"
-      description="Configure the input traces display settings for throttle, brake, and clutch."
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings}
       widgetId={widgetId}
     >
@@ -122,43 +129,44 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Layout
+                  {t('common:settingsPage.tab.layout')}
                 </TabButton>
                 <TabButton
                   id="options"
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Options
+                  {t('common:settingsPage.tab.options')}
                 </TabButton>
                 <TabButton
                   id="visibility"
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Visibility
+                  {t('common:settingsPage.tab.visibility')}
                 </TabButton>
               </SettingsTabBar>
 
               <div>
                 {activeTab === 'layout' && (
-                  <SettingsSection title="Layout Editor">
+                  <SettingsSection
+                    title={t('common:settingsPage.layoutEditor')}
+                  >
                     {isEmptyLayoutTree(currentTree) ? (
                       <div className="h-[450px] flex items-center justify-center bg-slate-900 border border-slate-700 rounded text-sm text-slate-400">
-                        This layout shows no elements. Use Reset to Default
-                        Layout to start editing.
+                        {t('settings.layoutEditor.empty')}
                       </div>
                     ) : (
                       <LayoutVisualizer
                         tree={currentTree}
                         onChange={handleTreeUpdate}
-                        availableWidgets={INPUT_ELEMENTS}
+                        availableWidgets={layoutElements}
                         resizable
                       />
                     )}
 
                     <SettingActionButton
-                      label="Reset to Default Layout"
+                      label={t('common:settingsPage.resetToDefaultLayout')}
                       onClick={() =>
                         handleTreeUpdate(buildDefaultInputTree(defaultConfig))
                       }
@@ -169,17 +177,19 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                 {activeTab === 'options' && (
                   <div className="space-y-5">
                     <SettingsSection
-                      title="Widget options"
+                      title={t('common:settingsPage.widgetOptions')}
                       scaleWidgetId={widgetId}
                     >
                       <SettingProp path="useRawValues" />
                       <SettingProp path="background.opacity" />
                     </SettingsSection>
 
-                    <SettingsSection title="Shift Flash">
+                    <SettingsSection title={t('settings.shiftFlash')}>
                       <SettingToggleRow
-                        title="Flash Layout at Shift Point"
-                        description="Flash the whole layout background when it is time to shift"
+                        title={t('settings.flashLayoutShiftPoint.title')}
+                        description={t(
+                          'settings.flashLayoutShiftPoint.description'
+                        )}
                         enabled={shiftFlash.enabled}
                         onToggle={(enabled) =>
                           handleConfigChange({
@@ -191,12 +201,18 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                       {shiftFlash.enabled && (
                         <SettingsSection>
                           <SettingButtonGroupRow<'redline' | 'shiftPoints'>
-                            title="Flash At"
-                            description="Shift Points uses the custom shift points set for this car in the Tachometer settings. Gears without one use the redline."
+                            title={t('settings.flashAt.title')}
+                            description={t('settings.flashAt.description')}
                             value={shiftFlash.source}
                             options={[
-                              { label: 'Redline', value: 'redline' },
-                              { label: 'Shift Points', value: 'shiftPoints' },
+                              {
+                                label: t('settings.flashAt.redline'),
+                                value: 'redline',
+                              },
+                              {
+                                label: t('settings.flashAt.shiftPoints'),
+                                value: 'shiftPoints',
+                              },
                             ]}
                             onChange={(source) =>
                               handleConfigChange({
@@ -207,10 +223,10 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
 
                           <div className="flex items-center justify-between">
                             <span className="text-md text-slate-300">
-                              Flash Color
+                              {t('settings.flashColor')}
                             </span>
                             <input
-                              aria-label="Flash Color"
+                              aria-label={t('settings.flashColor')}
                               type="color"
                               value={shiftFlash.color}
                               onChange={(e) =>
@@ -228,10 +244,10 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                       )}
                     </SettingsSection>
 
-                    <SettingsSection title="Gear Flash">
+                    <SettingsSection title={t('settings.gearFlash')}>
                       <SettingToggleRow
-                        title="Flash Gear on Shift"
-                        description="Briefly color the gear number on an upshift or downshift"
+                        title={t('settings.flashGearShift.title')}
+                        description={t('settings.flashGearShift.description')}
                         enabled={gearFlash.enabled}
                         onToggle={(enabled) =>
                           handleConfigChange({
@@ -244,16 +260,16 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                         <SettingsSection>
                           {(
                             [
-                              ['upColor', 'Upshift Color'],
-                              ['downColor', 'Downshift Color'],
+                              ['upColor', 'settings.upshiftColor'],
+                              ['downColor', 'settings.downshiftColor'],
                             ] as const
-                          ).map(([key, label]) => (
+                          ).map(([key, labelKey]) => (
                             <label
                               key={key}
                               className="flex items-center justify-between"
                             >
                               <span className="text-md text-slate-300">
-                                {label}
+                                {t(labelKey)}
                               </span>
                               <input
                                 type="color"
@@ -274,7 +290,7 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                       )}
                     </SettingsSection>
 
-                    <SettingsSection title="Trace">
+                    <SettingsSection title={t('settings.trace')}>
                       <SettingProp path="trace.includeClutch" />
 
                       <SettingProp path="trace.includeThrottle" />
@@ -285,16 +301,16 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
 
                       {config.trace.includeAbs && (
                         <SettingSelectRow<'overlay' | 'bar'>
-                          title="ABS Style"
-                          description="How ABS is shown in the trace"
+                          title={t('settings.absStyle.title')}
+                          description={t('settings.absStyle.description')}
                           value={config.trace.absStyle ?? 'overlay'}
                           options={[
                             {
-                              label: 'Overlay',
+                              label: t('settings.absStyle.overlay'),
                               value: 'overlay',
                             },
                             {
-                              label: 'Bar (fill under curve)',
+                              label: t('settings.absStyle.bar'),
                               value: 'bar',
                             },
                           ]}
@@ -316,7 +332,7 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                       <SettingProp path="trace.maxSamples" />
                     </SettingsSection>
 
-                    <SettingsSection title="Bar">
+                    <SettingsSection title={t('settings.bar')}>
                       <SettingProp path="bar.includeClutch" />
 
                       <SettingProp path="bar.includeThrottle" />
@@ -327,7 +343,7 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                       <SettingProp path="bar.width" />
                     </SettingsSection>
 
-                    <SettingsSection title="Steer">
+                    <SettingsSection title={t('settings.steer')}>
                       <SettingProp path="steer.config.style" />
 
                       {config.steer.config.style !== 'custom' && (
@@ -355,7 +371,7 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                       )}
                     </SettingsSection>
 
-                    <SettingsSection title="Gear">
+                    <SettingsSection title={t('common:settingsPage.gear')}>
                       <SettingProp path="gear.size" />
 
                       <SettingProp path="gear.showspeed" />
@@ -374,7 +390,9 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                 )}
 
                 {activeTab === 'visibility' && (
-                  <SettingsSection title="Session Visibility">
+                  <SettingsSection
+                    title={t('common:settingsPage.sessionVisibility')}
+                  >
                     <SessionVisibility
                       sessionVisibility={settings.config.sessionVisibility}
                       handleConfigChange={handleConfigChange}

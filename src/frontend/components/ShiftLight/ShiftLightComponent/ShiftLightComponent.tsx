@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { CarData } from '@irdashies/utils/carData';
 import type { ShiftPointSettings } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
 import { useCustomShiftPoints } from '../hooks/useCustomShiftPoints';
 
 /** Pedal travel that counts as accelerating, and as braking. */
@@ -49,6 +50,12 @@ export const ShiftLight = ({
   shiftPointSettings = undefined,
   opacity = 100,
 }: ShiftLightProps) => {
+  const t = useT('widgets/shiftlight');
+  // Drawn on each rpm change, so looked up once per language.
+  const texts = useMemo(
+    () => ({ rpm: t('display.rpm.short'), shift: t('display.shift.short') }),
+    [t]
+  );
   const [customShiftFlash, setCustomShiftFlash] = useState(false);
 
   const clampedRpm = Math.max(0, Math.min(rpm || 0, maxRpm));
@@ -168,17 +175,17 @@ export const ShiftLight = ({
             {showRpmText && (
               <>
                 {shouldShowShift ? (
-                  <span className="font-bold text-[2em]">SHIFT</span>
+                  <span className="font-bold text-[2em]">{texts.shift}</span>
                 ) : (
                   <>
                     {Math.round(clampedRpm).toLocaleString('en-US')}
-                    <span className="text-[0.6em] ml-2">RPM</span>
+                    <span className="text-[0.6em] ml-2">{texts.rpm}</span>
                   </>
                 )}
               </>
             )}
             {!showRpmText && shouldShowShift && (
-              <span className="font-bold text-[2em]">SHIFT</span>
+              <span className="font-bold text-[2em]">{texts.shift}</span>
             )}
           </div>
         </div>
