@@ -18,19 +18,19 @@ export interface WidgetInstanceManagerProps {
 const iconButton =
   'rounded-md p-1.5 text-slate-300 hover:bg-slate-700 hover:text-white focus-visible:outline-accent-400 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent';
 
-const instanceName = (widget: DashboardWidget) =>
-  widget.placement === 'gantry' ? `${widget.id} (Gantry)` : widget.id;
-
 const InstanceLabel = ({
   widget,
+  isPrimary,
   nameId,
 }: {
   widget: DashboardWidget;
+  isPrimary: boolean;
   nameId?: string;
 }) => (
   <>
     <span id={nameId} className="min-w-0 flex-1 truncate text-left">
-      {instanceName(widget)}
+      {isPrimary ? 'Default' : widget.id}
+      {widget.placement === 'gantry' && ' (Gantry)'}
     </span>
     {widget.enabled && widget.placement !== 'gantry' && (
       <span
@@ -80,16 +80,20 @@ export const WidgetInstanceManager = ({
             setOpen(true);
           }
         }}
-        className="settings-field flex flex-1 cursor-pointer items-center gap-2"
+        className="settings-picker-trigger cursor-pointer"
       >
         {current ? (
-          <InstanceLabel widget={current} nameId={valueId} />
+          <InstanceLabel
+            widget={current}
+            isPrimary={isPrimary}
+            nameId={valueId}
+          />
         ) : (
-          <span id={valueId} className="flex-1 truncate text-left">
-            {widgetId}
+          <span id={valueId} className="truncate">
+            {isPrimary ? 'Default' : widgetId}
           </span>
         )}
-        <CaretDownIcon size={12} className="shrink-0 text-slate-400" />
+        <CaretDownIcon size={12} className="shrink-0" aria-hidden="true" />
       </button>
       <SettingsPopover
         open={open}
@@ -98,7 +102,6 @@ export const WidgetInstanceManager = ({
         role="listbox"
         label="Instances"
         id={listId}
-        matchAnchorWidth
       >
         {instances.map((widget, index) => (
           <button
@@ -141,7 +144,10 @@ export const WidgetInstanceManager = ({
                 : 'border-transparent hover:bg-slate-800'
             }`}
           >
-            <InstanceLabel widget={widget} />
+            <InstanceLabel
+              widget={widget}
+              isPrimary={widget.id === widgetType}
+            />
           </button>
         ))}
       </SettingsPopover>
@@ -158,7 +164,7 @@ export const WidgetInstanceManager = ({
         onClick={add}
         title="New instance"
         aria-label="New instance"
-        className={iconButton}
+        className={`ml-auto ${iconButton}`}
       >
         <PlusIcon size={16} weight="bold" />
       </button>
