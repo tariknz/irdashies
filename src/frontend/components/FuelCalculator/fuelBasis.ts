@@ -251,6 +251,9 @@ export const applyFuelSettings = (
     typeof sessionLaps === 'string'
       ? Number.parseInt(sessionLaps, 10) || 0
       : (sessionLaps ?? 0);
+  const emptyEnergyLimited =
+    maxVirtualEnergy !== undefined ||
+    (virtualEnergyPct !== undefined && virtualEnergyPct > 0);
   const emptyCalculation: FuelCalculation = {
     fuelLevel: fuelLevel ?? 0,
     lastLapUsage: 0,
@@ -261,6 +264,7 @@ export const applyFuelSettings = (
     minLapUsage: 0,
     maxLapUsage: 0,
     lapsWithFuel: 0,
+    lapsWithBudget: emptyEnergyLimited ? undefined : 0,
     lapsRemaining: hasRaceDistance
       ? estimatedLapsRemaining
       : basis.raceStartTimeRemaining !== undefined
@@ -280,7 +284,7 @@ export const applyFuelSettings = (
     fuelAtFinish: 0,
     avgLapTime: 0,
     sessionTimeTotal: sessionTimeTotal ?? 0,
-    stopsRemaining: 0,
+    stopsRemaining: emptyEnergyLimited ? undefined : 0,
     lapsPerStint: 0,
     targetScenarios: [],
     earliestPitLap: undefined,
@@ -297,9 +301,8 @@ export const applyFuelSettings = (
     virtualEnergy: virtualEnergyPct,
     maxVirtualEnergy:
       maxVirtualEnergy ?? (virtualEnergyPct !== undefined ? 100 : undefined),
-    isEnergyLimited:
-      maxVirtualEnergy !== undefined ||
-      (virtualEnergyPct !== undefined && virtualEnergyPct > 0),
+    isEnergyLimited: emptyEnergyLimited,
+    energyUnverified: emptyEnergyLimited,
     currentFuelRatio: fuelRatio && fuelRatio > 0 ? fuelRatio : undefined,
   };
 
@@ -411,6 +414,7 @@ export const applyFuelSettings = (
       ? virtualEnergyPct
       : undefined;
   const useEnergyBudget = energyBudgetPct !== undefined;
+  const energyUnverified = isEnergyLimited && !useEnergyBudget;
 
   const lapsWithEnergy = useEnergyBudget
     ? energyBudgetPct / avgVirtualEnergyPerLap
@@ -651,6 +655,7 @@ export const applyFuelSettings = (
     : undefined;
 
   const canFinish =
+    !energyUnverified &&
     fuelLevel >= fuelNeeded &&
     (!useEnergyBudget || energyBudgetPct >= energyNeeded);
 
@@ -777,6 +782,7 @@ export const applyFuelSettings = (
   }
 
   if (
+    !energyUnverified &&
     lapsRemaining > 0 &&
     fuelTankCapacity > 0 &&
     trendAdjustedConsumption > 0 &&
@@ -796,14 +802,19 @@ export const applyFuelSettings = (
         let energyStops = 0;
         let firstPostStopStint: number | undefined;
         let feasiblePlan = true;
+        let firstStint = true;
         while (coveredLaps < targetLaps && energyStops < 100) {
-          const stint = Math.max(
+          const available = Math.max(
             0,
             Math.min(
               fuel / trendAdjustedConsumption,
               energy / avgVirtualEnergyPerLap
             )
           );
+          const stint = firstStint
+            ? Math.min(available, plannedEnergyStopLaps)
+            : available;
+          firstStint = false;
           coveredLaps += stint;
           fuel = Math.max(0, fuel - stint * trendAdjustedConsumption);
           energy = Math.max(0, energy - stint * avgVirtualEnergyPerLap);
@@ -845,8 +856,8 @@ export const applyFuelSettings = (
 
   // Calculate target scenarios
   const targetScenarios: FuelCalculation['targetScenarios'] = [];
-  if (lapsWithFuel >= 0.5) {
-    const currentLapTarget = Math.floor(lapsWithFuel);
+  if (!energyUnverified && lapsWithBudget >= 0.5) {
+    const currentLapTarget = Math.floor(lapsWithBudget);
     const scenarios: number[] = [];
 
     if (currentLapTarget > 1) {
@@ -901,6 +912,7 @@ export const applyFuelSettings = (
     maxLapUsage,
     maxQualify: qualifyConsumption,
     lapsWithFuel,
+    lapsWithBudget: energyUnverified ? undefined : lapsWithBudget,
     lapsRemaining,
     totalLaps,
     currentLap: lap,
@@ -925,6 +937,7 @@ export const applyFuelSettings = (
     virtualEnergy: isEnergyLimited ? virtualEnergyPct : undefined,
     maxVirtualEnergy: isEnergyLimited ? (maxVirtualEnergy ?? 100) : undefined,
     isEnergyLimited,
+    energyUnverified,
     lastLapVirtualEnergyUsage: basis.lastLapVirtualEnergyUsage,
     avgVirtualEnergyPerLap: useEnergyBudget
       ? avgVirtualEnergyPerLap

@@ -199,7 +199,7 @@ export const FuelCalculatorConsumptionGrid: React.FC<
   const avg10 = displayData?.avg10Laps || 0;
   const pitWindowOpen = frozenPitWindowOpen;
   const pitWindowClose = displayData?.pitWindowClose ?? 0;
-  const hasStrategy = isRace && avg > 0;
+  const hasStrategy = isRace && avg > 0 && !displayData?.energyUnverified;
 
   const showVirtualEnergy =
     (settings?.showVirtualEnergy ?? true) && !!displayData?.isEnergyLimited;

@@ -30,6 +30,8 @@ export interface FuelCalculation {
   maxLapUsage: number;
   /** Estimated number of laps possible with current fuel */
   lapsWithFuel: number;
+  /** Laps possible within both fuel and virtual energy; undefined until verified */
+  lapsWithBudget?: number;
   /** Number of laps remaining in the session */
   lapsRemaining: number;
   /** Total laps in the session */
@@ -82,6 +84,8 @@ export interface FuelCalculation {
   maxVirtualEnergy?: number;
   /** Whether the car runs on a virtual-energy budget (LMU Hypercar/LMDh) */
   isEnergyLimited?: boolean;
+  /** True when an energy-limited car lacks a current reading or measured usage */
+  energyUnverified?: boolean;
   /** Virtual energy used on the most recent completed lap (percent) */
   lastLapVirtualEnergyUsage?: number;
   /** Average virtual energy consumption per lap (percent) */
