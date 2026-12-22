@@ -48,7 +48,7 @@ export const WidgetCornerSettings = ({
       aria-labelledby={`${id}-label`}
       className={`space-y-2 ${separated ? 'border-b border-slate-700 pb-3' : ''}`}
     >
-      <div className="flex min-h-9 max-w-xl items-center justify-between gap-3">
+      <div className="flex min-h-9 items-center justify-between gap-3 pr-1">
         <span
           id={`${id}-label`}
           className="text-md text-slate-300"
