@@ -31,7 +31,11 @@ import {
   publishDashboardUpdates,
   dashboardBridge,
 } from './app/bridge/dashboard/dashboardBridge';
-import { setupPitLaneBridge } from './app/bridge/pitLaneBridge';
+import { setupPitLaneRuntime } from './app/bridge/pitLaneRuntime';
+import {
+  followTelemetrySource,
+  isLiveHistorySource,
+} from './app/bridge/iracingSdk/telemetrySource';
 import { setupFuelCalculatorBridge } from './app/bridge/fuelCalculatorBridge';
 import { OverlayManager } from './app/overlayManager';
 import {
@@ -54,7 +58,6 @@ import {
   flushReferenceLapsOnShutdown,
 } from './app/storage/referenceLaps';
 import { flushLapTracesOnShutdown } from './app/storage/lapTraces';
-import { flushPitLaneDataOnShutdown } from './app/storage/pitLaneData';
 import {
   flushGarage61SearchSessionOnShutdown,
   saveGarage61SearchSession,
@@ -123,7 +126,7 @@ import {
 } from './app/storage/dashboardEvents';
 import { setupStreamChat } from './app/streamChat/setupStreamChat';
 import { loadSimWidgetSupport } from './app/storage/simWidgetSupport';
-import type { DashboardLayout, Session, Telemetry } from '@irdashies/types';
+import type { DashboardLayout, Session } from '@irdashies/types';
 import {
   getActivePerfMetrics,
   type PerformanceSections,
@@ -194,7 +197,7 @@ let personalBestDatabase:
   ReturnType<typeof setupPersonalBestLapTimesBridge> | undefined;
 let disposeLapHistoryRuntime: (() => void) | undefined;
 let disposePitStopRuntime: (() => void) | undefined;
-let disposePitLaneLearning: (() => Promise<void>) | undefined;
+let pitLaneRuntime: ReturnType<typeof setupPitLaneRuntime> | undefined;
 let disposeStreamChat: (() => void) | undefined;
 let disposeReplayContextRuntime: (() => void) | undefined;
 const knownLocalUserIds = createKnownLocalUserIdStore();
@@ -207,14 +210,6 @@ const runtimePerfMetrics: PerformanceSections = {
   markStart: (label) => getActivePerfMetrics()?.markStart(label),
   markEnd: (label) => getActivePerfMetrics()?.markEnd(label),
 };
-// A tape can attach after the lifecycle entry, so guard the storage boundary
-// as well as the recorders. A real sim showing a .rpy still reads its archive.
-const isLiveHistorySource = () =>
-  !getIsMockSource() &&
-  !process.env.IRDASHIES_TELEMETRY_REPLAY &&
-  !process.env.IRDASHIES_LMU_REPLAY &&
-  process.env.IRDASHIES_IRSDK_REPLAY !== '1';
-
 const incidentPersistence: IncidentPersistence = {
   save: (sessionId, incident) => {
     if (!isLiveHistorySource()) return;
@@ -257,34 +252,6 @@ const replayArchiveIndex: ArchiveIndex = {
   },
 };
 let disposeRendererDataSubscriptions: (() => void) | undefined;
-
-function followTelemetrySource(
-  onSession: (session: Session) => void,
-  onFrame: (telemetry: Telemetry) => void
-): () => void {
-  let unsubscribeSession: (() => void) | undefined;
-  let unsubscribeTelemetry: (() => void) | undefined;
-
-  const unsubscribeSource = () => {
-    unsubscribeSession?.();
-    unsubscribeTelemetry?.();
-    unsubscribeSession = undefined;
-    unsubscribeTelemetry = undefined;
-  };
-  const bindSource = () => {
-    unsubscribeSource();
-    const bridge = getCurrentBridge();
-    unsubscribeSession = bridge?.onSessionData(onSession);
-    unsubscribeTelemetry = bridge?.onTelemetry(onFrame);
-  };
-
-  bindSource();
-  const unsubscribeBridgeChanged = onBridgeChanged(bindSource);
-  return () => {
-    unsubscribeBridgeChanged();
-    unsubscribeSource();
-  };
-}
 
 /**
  * Hosts lap-history recording outside the ProcessorHost, the way the incident
@@ -560,18 +527,6 @@ void app.whenReady().then(async () => {
   );
   app.once('will-quit', disposeWidgetPreviews);
   fuelDatabase = setupFuelCalculatorBridge();
-  const pitLaneBridge = setupPitLaneBridge(
-    overlayManager,
-    channelBus,
-    getIsMockSource
-  );
-  onMockSourceChanged(() => {
-    pitLaneBridge
-      .refreshCalibrations()
-      .catch((err) =>
-        log.error('[PitLane] Failed to refresh calibrations:', err)
-      );
-  });
   personalBestDatabase = setupPersonalBestLapTimesBridge();
   setupLapTraceBridge(overlayManager);
   setupGarage61SearchSession(dashboard);
@@ -579,45 +534,12 @@ void app.whenReady().then(async () => {
   racePlan = setupRacePlanBridge();
   ipcMain.handle('widgetVisibility:getHidden', () => getHiddenWidgets());
   const replayContextRuntime = setupReplayContextRuntime(dashboard);
-  // Like pit stop history, learn once in main. Each overlay just receives
-  // the confirmed positions through its existing calibration subscription.
-  let livePitSession = false;
-  const stopPitSource = followTelemetrySource(
-    (session) => {
-      livePitSession =
-        isLiveHistorySource() && !replayContextRuntime.isReplayFile();
-      if (livePitSession) pitLaneBridge.onSession(session);
-      else pitLaneBridge.resetLearning();
-    },
-    (frame) => {
-      if (
-        !livePitSession ||
-        !channelBus.registeredSubscriberCount('pit-lane.reset')
-      )
-        return;
-      runtimePerfMetrics.markStart('pitLaneLearning');
-      try {
-        pitLaneBridge.onFrame(frame);
-      } finally {
-        runtimePerfMetrics.markEnd('pitLaneLearning');
-      }
-    }
+  pitLaneRuntime = setupPitLaneRuntime(
+    overlayManager,
+    channelBus,
+    replayContextRuntime,
+    runtimePerfMetrics
   );
-  const stopPitDemand = channelBus.onSubscriberCountChanged(
-    (channel, count) => {
-      if (channel === 'pit-lane.reset' && !count) pitLaneBridge.resetLearning();
-    }
-  );
-  const stopPitDisconnect = getSessionLifecycle().onDisconnect(() => {
-    livePitSession = false;
-    pitLaneBridge.resetLearning();
-  });
-  disposePitLaneLearning = () => {
-    stopPitSource();
-    stopPitDemand();
-    stopPitDisconnect();
-    return pitLaneBridge.drain();
-  };
   const incidents = new IncidentRuntime(
     channelBus,
     getSessionLifecycle(),
@@ -662,7 +584,7 @@ void app.whenReady().then(async () => {
     bridge,
     dashboardBridge,
     channelBus,
-    pitLaneBridge
+    pitLaneRuntime.bridge
   );
 
   ipcMain.handle('getComponentServerPort', () => getComponentServerPort());
@@ -834,7 +756,7 @@ const handleBeforeQuit = createBeforeQuitHandler({
     incidentRuntime?.dispose();
     disposeLapHistoryRuntime?.();
     disposePitStopRuntime?.();
-    const pendingPitLearning = disposePitLaneLearning?.();
+    pitLaneRuntime?.dispose();
     disposeStreamChat?.();
     disposeReplayContextRuntime?.();
     disposeGarage61SearchSession?.();
@@ -847,7 +769,7 @@ const handleBeforeQuit = createBeforeQuitHandler({
     // coordinator deadline before the process exits.
     await Promise.all([
       flushLapTracesOnShutdown(),
-      Promise.resolve(pendingPitLearning).then(flushPitLaneDataOnShutdown),
+      pitLaneRuntime?.flush(),
       flushReferenceLapsOnShutdown(),
       fuelDatabase?.flush(),
       personalBestDatabase?.flush(),
