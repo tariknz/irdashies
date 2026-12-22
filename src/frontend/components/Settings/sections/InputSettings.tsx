@@ -18,6 +18,7 @@ import { SettingSelectRow } from '../components/SettingSelectRow';
 import { SettingButtonGroupRow } from '../components/SettingButtonGroupRow';
 import { LayoutVisualizer } from './LayoutVisualizer';
 import { WheelImageUpload } from '../components/WheelImageUpload';
+import { useWheelImage } from '../../Input/InputSteer/useWheelImage';
 import {
   INPUT_ELEMENTS,
   buildDefaultInputTree,
@@ -63,7 +64,7 @@ export const InputSettings = ({ widgetId }: { widgetId?: string }) => {
 };
 
 const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
-  const { currentDashboard } = useDashboard();
+  const { bridge, currentDashboard, currentProfile } = useDashboard();
 
   const savedSettings = currentDashboard?.widgets.find(
     (w) => w.id === widgetId
@@ -81,6 +82,12 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
   );
 
   const [activeTab, setActiveTab] = useStoredTab('inputTab', TABS);
+  const wheelConfig = settings.config.steer?.config;
+  const wheelFilename =
+    activeTab === 'options' && wheelConfig?.style === 'custom'
+      ? wheelConfig.customImageFilename
+      : undefined;
+  const wheelImage = useWheelImage(wheelFilename);
 
   if (!currentDashboard) {
     return <>Loading...</>;
@@ -329,12 +336,18 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
 
                       {config.steer.config.style === 'custom' && (
                         <WheelImageUpload
-                          image={config.steer.config.customImage}
-                          onChange={(customImage) =>
+                          key={currentProfile?.id}
+                          filename={wheelFilename}
+                          image={wheelImage}
+                          saveImage={bridge.saveWheelImage}
+                          onChange={(customImageFilename) =>
                             handleConfigChange({
                               steer: {
                                 ...config.steer,
-                                config: { ...config.steer.config, customImage },
+                                config: {
+                                  ...config.steer.config,
+                                  customImageFilename,
+                                },
                               },
                             })
                           }

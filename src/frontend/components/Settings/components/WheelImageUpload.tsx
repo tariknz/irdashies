@@ -1,9 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { prepareWheelImage } from '../../Input/InputSteer/wheelImageUpload';
+import { isWheelImageFilename } from '@irdashies/shared/wheelImage';
 
 interface WheelImageUploadProps {
+  filename?: string;
   image?: string;
-  onChange: (image: string | undefined) => void;
+  saveImage?: (bytes: Uint8Array) => Promise<string>;
+  onChange: (filename: string | undefined) => void;
 }
 
 /**
@@ -12,7 +15,9 @@ interface WheelImageUploadProps {
  * wheel in place and shows why.
  */
 export const WheelImageUpload = ({
+  filename,
   image,
+  saveImage,
   onChange,
 }: WheelImageUploadProps) => {
   const inputId = useId();
@@ -36,8 +41,19 @@ export const WheelImageUpload = ({
       setError(result.error);
       return;
     }
+    let saved: string | undefined;
+    try {
+      saved = await saveImage?.(result.bytes);
+    } catch {
+      // Keep the current wheel if storage fails.
+    }
+    if (version !== readVersion.current) return;
+    if (!isWheelImageFilename(saved)) {
+      setError('This wheel image could not be saved.');
+      return;
+    }
     setError('');
-    onChange(result.dataUrl);
+    onChange(saved);
   };
 
   return (
@@ -92,7 +108,7 @@ export const WheelImageUpload = ({
           {error}
         </p>
       )}
-      {image && (
+      {filename && (
         <button
           type="button"
           onClick={() => {

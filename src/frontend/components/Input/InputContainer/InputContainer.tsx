@@ -4,6 +4,7 @@ import { InputAbsIndicator } from '../InputAbsIndicator/InputAbsIndicator';
 import { InputBar } from '../InputBar/InputBar';
 import { InputGear } from '../InputGear/InputGear';
 import { InputSteer } from '../InputSteer/InputSteer';
+import { useWheelImage } from '../InputSteer/useWheelImage';
 import { InputTrace } from '../InputTrace/InputTrace';
 import { getInputLayoutTree } from '../layout';
 
@@ -77,6 +78,11 @@ export const InputContainer = memo(
     gearFlashColor,
   }: InputProps) => {
     const tree = useMemo(() => getInputLayoutTree(settings), [settings]);
+    const customImage = useWheelImage(
+      settings.steer.config?.style === 'custom'
+        ? settings.steer.config.customImageFilename
+        : undefined
+    );
 
     const traceInput = useMemo(
       () => ({ brake, throttle, clutch, brakeAbsActive, steer, traceTick }),
@@ -122,7 +128,7 @@ export const InputContainer = memo(
                 angleRad={steer}
                 wheelStyle={settings.steer.config?.style}
                 wheelColor={settings.steer.config?.color}
-                customImage={settings.steer.config?.customImage}
+                customImage={customImage}
                 gear={gear}
                 speedMs={speed}
                 unit={unit}
@@ -145,6 +151,7 @@ export const InputContainer = memo(
         unit,
         brakeAbsActive,
         settings,
+        customImage,
         gearFlashColor,
       ]
     );

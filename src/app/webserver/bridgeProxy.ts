@@ -22,6 +22,7 @@ import logger from '../logger';
 import { getHiddenWidgets, onWidgetHiddenChanged } from '../widgetVisibility';
 import type { ChannelBus } from '../bridge/channelBridge';
 import { getRacePlanState, onRacePlanState } from '../services/racePlanSource';
+import { isWheelImageFilename } from '@irdashies/shared/wheelImage';
 
 // Export current state so it can be accessed by other parts of the app
 export let currentDashboard: DashboardLayout | null = null;
@@ -462,6 +463,20 @@ export function createBridgeProxy(
                 })
               );
             }
+            break;
+          }
+          case 'getWheelImageAsDataUrl': {
+            const { requestId, data } = parsed;
+            const image = isWheelImageFilename(data?.filename)
+              ? await dashboardBridge?.getWheelImageAsDataUrl?.(data.filename)
+              : null;
+            ws.send(
+              JSON.stringify({
+                type: parsed.type,
+                requestId,
+                data: image ?? null,
+              })
+            );
             break;
           }
           case 'getCurrentProfile': {

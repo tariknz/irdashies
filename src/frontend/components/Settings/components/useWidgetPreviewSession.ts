@@ -191,15 +191,27 @@ export function useWidgetPreviewSession(
           )?.config;
         const playerIcon = config?.playerIcon as
           { fileName?: unknown } | undefined;
-        const expected =
-          request.kind === 'garageCover'
-            ? config?.imageFilename
-            : playerIcon?.fileName;
+        const steer = config?.steer as
+          | { config?: { style?: unknown; customImageFilename?: unknown } }
+          | undefined;
         const assets = latest.current.dashboardBridge;
-        const read =
-          request.kind === 'garageCover'
-            ? assets?.getGarageCoverImageAsDataUrl
-            : assets?.getPlayerIconImageAsDataUrl;
+        const sources = {
+          garageCover: [
+            config?.imageFilename,
+            assets?.getGarageCoverImageAsDataUrl,
+          ],
+          playerIcon: [
+            playerIcon?.fileName,
+            assets?.getPlayerIconImageAsDataUrl,
+          ],
+          steeringWheel: [
+            steer?.config?.style === 'custom'
+              ? steer.config.customImageFilename
+              : undefined,
+            assets?.getWheelImageAsDataUrl,
+          ],
+        } as const;
+        const [expected, read] = sources[request.kind];
         void (
           expected === request.filename && read
             ? read(request.filename)

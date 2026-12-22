@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MAX_WHEEL_DIMENSION } from '@irdashies/shared/wheelImage';
 import {
-  MAX_WHEEL_DIMENSION,
   MAX_WHEEL_FILE_BYTES,
   prepareWheelImage,
   readPngSize,
@@ -46,12 +46,11 @@ afterEach(() => {
 });
 
 describe('prepareWheelImage', () => {
-  it('saves a small wheel at its own size, as a PNG data URL', async () => {
+  it('encodes a small wheel at its own size', async () => {
     const result = await prepareWheelImage(pngFile(200, 150));
     expect(result).toMatchObject({ ok: true, width: 200, height: 150 });
     if (!result.ok) return;
-    expect(result.dataUrl).toMatch(/^data:image\/png;base64,/);
-    expect(atob(result.dataUrl.split(',')[1])).toBe('200x150');
+    expect(new TextDecoder().decode(result.bytes)).toBe('200x150');
     expect(drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 200, 150);
   });
 
@@ -144,10 +143,8 @@ describe('prepareWheelImage when reading fails', () => {
   it('explains an image that cannot be saved, and still frees it', async () => {
     const close = vi.fn();
     decode.mockResolvedValueOnce({ width: 200, height: 150, close });
-    vi.spyOn(FileReader.prototype, 'readAsDataURL').mockImplementation(
-      function (this: FileReader) {
-        this.onerror?.(new ProgressEvent('error') as never);
-      }
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(
+      (callback) => callback(null)
     );
     expect(await prepareWheelImage(pngFile(200, 150))).toEqual({
       ok: false,

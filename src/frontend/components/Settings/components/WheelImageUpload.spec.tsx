@@ -8,7 +8,9 @@ vi.mock('../../Input/InputSteer/wheelImageUpload', () => ({
 }));
 
 const SAVED = 'data:image/png;base64,saved';
-const NEW = 'data:image/png;base64,new';
+const SAVED_FILENAME = `steering-wheel-${'a'.repeat(64)}.png`;
+const NEW_FILENAME = `steering-wheel-${'b'.repeat(64)}.png`;
+const BYTES = new Uint8Array([1, 2]);
 const file = (name = 'wheel.png') =>
   new File(['x'], name, { type: 'image/png' });
 
@@ -18,18 +20,20 @@ describe('WheelImageUpload', () => {
   it('checks a picked file and saves the result', async () => {
     vi.mocked(prepareWheelImage).mockResolvedValue({
       ok: true,
-      dataUrl: NEW,
+      bytes: BYTES,
       width: 512,
       height: 512,
     });
     const onChange = vi.fn();
-    render(<WheelImageUpload onChange={onChange} />);
+    const saveImage = vi.fn().mockResolvedValue(NEW_FILENAME);
+    render(<WheelImageUpload onChange={onChange} saveImage={saveImage} />);
     const picked = file();
     fireEvent.change(screen.getByLabelText('Wheel image'), {
       target: { files: [picked] },
     });
 
-    await waitFor(() => expect(onChange).toHaveBeenCalledWith(NEW));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(NEW_FILENAME));
+    expect(saveImage).toHaveBeenCalledWith(BYTES);
     expect(prepareWheelImage).toHaveBeenCalledWith(picked);
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -40,7 +44,13 @@ describe('WheelImageUpload', () => {
       error: 'Choose a PNG image.',
     });
     const onChange = vi.fn();
-    render(<WheelImageUpload image={SAVED} onChange={onChange} />);
+    render(
+      <WheelImageUpload
+        filename={SAVED_FILENAME}
+        image={SAVED}
+        onChange={onChange}
+      />
+    );
     const dropped = file('photo.jpg');
     const dropZone = screen.getByLabelText('Wheel image')
       .parentElement as HTMLElement;
@@ -67,16 +77,24 @@ describe('WheelImageUpload', () => {
       new Promise((resolve) => (finish = resolve))
     );
     const onChange = vi.fn();
-    render(<WheelImageUpload image={SAVED} onChange={onChange} />);
+    const saveImage = vi.fn().mockResolvedValue(NEW_FILENAME);
+    render(
+      <WheelImageUpload
+        filename={SAVED_FILENAME}
+        image={SAVED}
+        onChange={onChange}
+        saveImage={saveImage}
+      />
+    );
     fireEvent.change(screen.getByLabelText('Wheel image'), {
       target: { files: [file()] },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Remove image' }));
-    finish({ ok: true, dataUrl: NEW, width: 1, height: 1 });
+    finish({ ok: true, bytes: BYTES, width: 1, height: 1 });
 
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(undefined));
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(onChange).not.toHaveBeenCalledWith(NEW);
+    expect(saveImage).not.toHaveBeenCalled();
   });
 
   it('drops an upload still in progress when the page is left', async () => {
@@ -87,17 +105,54 @@ describe('WheelImageUpload', () => {
       new Promise((resolve) => (finish = resolve))
     );
     const onChange = vi.fn();
+    const saveImage = vi.fn().mockResolvedValue(NEW_FILENAME);
     const { unmount } = render(
-      <WheelImageUpload image={SAVED} onChange={onChange} />
+      <WheelImageUpload
+        filename={SAVED_FILENAME}
+        image={SAVED}
+        onChange={onChange}
+        saveImage={saveImage}
+      />
     );
     fireEvent.change(screen.getByLabelText('Wheel image'), {
       target: { files: [file()] },
     });
     // Leaving Options unmounts the uploader; a new one may remove the image.
     unmount();
-    finish({ ok: true, dataUrl: NEW, width: 1, height: 1 });
+    finish({ ok: true, bytes: BYTES, width: 1, height: 1 });
 
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('keeps the old wheel when writing the new file fails', async () => {
+    vi.mocked(prepareWheelImage).mockResolvedValue({
+      ok: true,
+      bytes: BYTES,
+      width: 1,
+      height: 1,
+    });
+    const onChange = vi.fn();
+    const saveImage = vi.fn().mockRejectedValue(new Error('Disk full'));
+    render(
+      <WheelImageUpload
+        filename={SAVED_FILENAME}
+        image={SAVED}
+        onChange={onChange}
+        saveImage={saveImage}
+      />
+    );
+    fireEvent.change(screen.getByLabelText('Wheel image'), {
+      target: { files: [file()] },
+    });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'could not be saved'
+    );
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('img', { name: 'Wheel preview' })).toHaveAttribute(
+      'src',
+      SAVED
+    );
   });
 });

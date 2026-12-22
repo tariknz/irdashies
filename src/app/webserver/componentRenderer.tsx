@@ -1243,6 +1243,9 @@ export class WebSocketBridge
     });
   }
 
+  getWheelImageAsDataUrl = (filename: string): Promise<string | null> =>
+    this.request<string | null>('getWheelImageAsDataUrl', null, { filename });
+
   async getPlayerIconImageAsDataUrl(imagePath: string): Promise<string | null> {
     return new Promise((resolve) => {
       if (this.socket && this.socket.readyState === WebSocket.OPEN) {

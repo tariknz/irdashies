@@ -97,7 +97,10 @@ let dashboard: ReturnType<typeof createPreviewDashboardBridge> | undefined;
 let currentType: string | undefined;
 let assetId = 0;
 const assets = new Map<number, (dataUrl: string | null) => void>();
-const readAsset = (kind: 'garageCover' | 'playerIcon', filename: string) =>
+const readAsset = (
+  kind: Extract<WidgetPreviewRequest, { type: 'preview:asset' }>['kind'],
+  filename: string
+) =>
   new Promise<string | null>((resolve) => {
     const requestId = ++assetId;
     const timer = setTimeout(() => {
