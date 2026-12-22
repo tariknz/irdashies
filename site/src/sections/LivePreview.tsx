@@ -33,6 +33,7 @@ import { createPreviewDashboardBridge } from '@irdashies/domain/widgetPreview/da
 import { RacePreview } from './RacePreview';
 import { RaceWidgetMenu, raceWidgetGroups } from './RaceWidgetMenu';
 import { useExpandedPreview } from '../utils/useExpandedPreview';
+import { trackSiteEvent } from '../utils/siteAnalytics';
 import {
   PreviewWidgetContent,
   PreviewWidgetItem,
@@ -279,6 +280,10 @@ function PreviewEditor() {
 
   const toggleWidget = useCallback(
     (id: string) => {
+      trackSiteEvent('widget_preview_interacted', {
+        widget: id,
+        source: 'race',
+      });
       onDashboardUpdated?.((dashboard) => ({
         ...dashboard,
         widgets: dashboard.widgets.map((w) =>
@@ -351,7 +356,16 @@ function PreviewEditor() {
                 Widget
                 <select
                   value={compactWidget}
-                  onChange={(event) => setCompactWidget(event.target.value)}
+                  onChange={(event) => {
+                    const widget = event.target.value;
+                    if (widget) {
+                      trackSiteEvent('widget_preview_interacted', {
+                        widget,
+                        source: 'race',
+                      });
+                    }
+                    setCompactWidget(widget);
+                  }}
                   className="min-w-0 flex-1 rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-base text-white"
                 >
                   <option value="">Race layout</option>
