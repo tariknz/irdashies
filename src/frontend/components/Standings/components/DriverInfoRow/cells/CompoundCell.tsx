@@ -20,7 +20,8 @@ interface CompoundCellProps {
 
 const NO_OBSERVED_STOPS: CarTyreHistory = { count: 0, all: [], changes: [] };
 
-type TyreDisplayProps = CompoundCellProps & { history?: CarTyreHistory };
+type DisplayedTyreHistory = Omit<CarTyreHistory, 'count'> & { count?: number };
+type TyreDisplayProps = CompoundCellProps & { history?: DisplayedTyreHistory };
 
 export const TyreDisplay = ({
   tireCompound,
@@ -116,10 +117,13 @@ export const CompoundCell = memo(
   ({ carIdx, compactMode, ...props }: CompoundCellProps) => {
     const history = useChannelSelector(
       'tyre-history.snapshot',
-      (snapshot) =>
-        snapshot && carIdx !== undefined
-          ? (snapshot[carIdx] ?? NO_OBSERVED_STOPS)
-          : undefined,
+      (snapshot): DisplayedTyreHistory | undefined => {
+        if (!snapshot || carIdx === undefined) return;
+        const history = snapshot.cars[carIdx] ?? NO_OBSERVED_STOPS;
+        return snapshot.countsAvailable
+          ? history
+          : { ...history, count: undefined };
+      },
       {
         enabled: carIdx !== undefined && needsTyreHistory(props.config),
         equality: (a, b) =>

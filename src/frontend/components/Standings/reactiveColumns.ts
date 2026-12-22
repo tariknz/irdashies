@@ -191,7 +191,9 @@ export const useReactiveColumns = <T extends ReactiveConfig>(
     (history) =>
       !!history &&
       hasHistoryMode &&
-      rows().some(({ carIdx }) => (history[carIdx]?.[mode].length ?? 0) > 0),
+      rows().some(
+        ({ carIdx }) => (history.cars[carIdx]?.[mode].length ?? 0) > 0
+      ),
     { enabled: hasHistoryMode && active.includes('compound'), rateHz: 2 }
   );
   const key =

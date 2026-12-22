@@ -3,7 +3,7 @@ import {
   IncidentType,
   type Incident,
   type PitStopsSnapshot,
-  type TyreHistorySnapshot,
+  type TyreHistoryUpdate,
 } from '@irdashies/types';
 import { createWidgetPreviewRuntime } from './widgetPreviewRuntime';
 import fixture from '../irsdk/node/utils/mock-data/telemetry.json';
@@ -14,7 +14,7 @@ describe('widget preview runtime', () => {
   it('immediately shows repeat stops, changes and live compounds when switching the tyre preview', async () => {
     vi.useFakeTimers();
     const original = [...fixture.CarIdxTireCompound.value];
-    const snapshots: TyreHistorySnapshot[] = [];
+    const snapshots: TyreHistoryUpdate[] = [];
     const runtime = createWidgetPreviewRuntime(
       {
         id: 1,
@@ -22,7 +22,7 @@ describe('widget preview runtime', () => {
         isVisible: () => true,
         send: (_, channel, data) => {
           if (channel === 'tyre-history.snapshot')
-            snapshots.push(data as TyreHistorySnapshot);
+            snapshots.push(data as TyreHistoryUpdate);
         },
       },
       { markStart: vi.fn(), markEnd: vi.fn() },
@@ -32,7 +32,8 @@ describe('widget preview runtime', () => {
     try {
       const { DriverCarIdx, DriverTires } = runtime.getSession().DriverInfo;
       runtime.subscribe('tyre-history.snapshot');
-      expect(snapshots[0][DriverCarIdx]).toEqual({
+      expect(snapshots[0].countsAvailable).toBe(true);
+      expect(snapshots[0].cars[DriverCarIdx]).toEqual({
         count: 2,
         all: [0, 0],
         changes: [0],

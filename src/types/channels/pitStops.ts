@@ -57,6 +57,8 @@ export interface PitStopRecord {
   wheelsOut?: number[];
   /** Closed without seeing the car leave pit road. */
   interrupted?: boolean;
+  /** A legacy record has no evidence that the car left pit road. */
+  completionUnknown?: boolean;
   /** Fast repairs used during the stop. */
   fastRepairs: number;
 }
@@ -66,12 +68,19 @@ export interface PitStopSessionKey {
   sessionNum: number;
 }
 
-export type PitStopCounts = Readonly<Record<number, number>>;
+export type PitStopTyreArchive = Readonly<
+  Record<
+    number,
+    CarTyreHistory & {
+      lastExit: TyreSet;
+    }
+  >
+>;
 
 export interface PitStopArchive {
   stops: readonly PitStopRecord[];
-  /** Includes completed stops that have aged out of the retained log. */
-  counts?: PitStopCounts;
+  /** Bounded tyre history and totals, including stops older than the retained log. */
+  tyres?: PitStopTyreArchive;
 }
 
 export interface PitStopsSnapshot {
@@ -97,3 +106,8 @@ export interface CarTyreHistory {
 }
 
 export type TyreHistorySnapshot = Readonly<Record<number, CarTyreHistory>>;
+
+export interface TyreHistoryUpdate {
+  cars: TyreHistorySnapshot;
+  countsAvailable: boolean;
+}

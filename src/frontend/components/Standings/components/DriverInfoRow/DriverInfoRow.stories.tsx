@@ -69,7 +69,10 @@ export const Primary: Story = {
 export const TyreHistory: Story = {
   decorators: [
     ChannelSnapshotDecorator({
-      'tyre-history.snapshot': { 1: { count: 2, all: [0, 0], changes: [0] } },
+      'tyre-history.snapshot': {
+        cars: { 1: { count: 2, all: [0, 0], changes: [0] } },
+        countsAvailable: true,
+      },
     }),
   ],
   render: () => (

@@ -2,7 +2,8 @@ import { createSessionHistoryStore } from './sessionHistoryStore';
 import path from 'node:path';
 import type {
   PitStopArchive,
-  PitStopCounts,
+  PitStopTyreArchive,
+  TyreSet,
   PitStopRecord,
   PitStopSessionKey,
 } from '@irdashies/types';
@@ -43,7 +44,10 @@ const isId = (value: unknown): value is number =>
 const isWheelSet = (value: unknown): value is number[] =>
   Array.isArray(value) && value.length === 4 && value.every(isInt);
 
-const sanitizeStop = (value: unknown): PitStopRecord | null => {
+const sanitizeStop = (
+  value: unknown,
+  legacy: boolean
+): PitStopRecord | null => {
   if (!value || typeof value !== 'object') return null;
   const raw = value as Record<string, unknown>;
   const nullableNumber = (field: unknown) =>
@@ -105,23 +109,49 @@ const sanitizeStop = (value: unknown): PitStopRecord | null => {
     ...(isWheelSet(raw.wheelsIn) ? { wheelsIn: raw.wheelsIn } : {}),
     ...(isWheelSet(raw.wheelsOut) ? { wheelsOut: raw.wheelsOut } : {}),
     ...(raw.interrupted === true ? { interrupted: true } : {}),
+    // Version 1 used the same close path for interrupted visits, leaving
+    // class position out at zero. Keep the log, but don't count those exits.
+    ...(raw.completionUnknown === true ||
+    (legacy && raw.stallTime !== null && raw.classPositionOut <= 0)
+      ? { completionUnknown: true }
+      : {}),
     fastRepairs: raw.fastRepairs,
   };
 };
 
-const sanitizeCounts = (value: unknown): PitStopCounts | undefined => {
+const isTyreSet = (value: unknown): value is TyreSet =>
+  (isInt(value) && value >= -1) ||
+  (isWheelSet(value) && value.every((wheel) => wheel >= -1));
+
+const isRecentTyreHistory = (value: unknown): value is TyreSet[] =>
+  Array.isArray(value) && value.length <= 4 && value.every(isTyreSet);
+
+const sanitizeTyres = (value: unknown): PitStopTyreArchive | undefined => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return;
-  return Object.fromEntries(
-    Object.entries(value).filter(
-      ([car, count]) =>
-        /^(0|[1-9]\d*)$/.test(car) &&
-        Number.isSafeInteger(Number(car)) &&
-        isId(count)
-    )
-  );
+  const cars: Record<number, PitStopTyreArchive[number]> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (!/^(0|[1-9]\d*)$/.test(key) || !Number.isSafeInteger(Number(key)))
+      continue;
+    if (!entry || typeof entry !== 'object') continue;
+    const { count, all, changes, lastExit } = entry as Record<string, unknown>;
+    if (
+      isId(count) &&
+      isRecentTyreHistory(all) &&
+      isRecentTyreHistory(changes) &&
+      all.length <= count &&
+      changes.length <= count &&
+      isTyreSet(lastExit)
+    ) {
+      cars[Number(key)] = { count, all, changes, lastExit };
+    }
+  }
+  return cars;
 };
 
-const sanitizeRecord = (value: unknown): StoredRecord | null => {
+const sanitizeRecord = (
+  value: unknown,
+  legacy: boolean
+): StoredRecord | null => {
   if (!value || typeof value !== 'object') return null;
   const raw = value as Record<string, unknown>;
   if (
@@ -134,7 +164,7 @@ const sanitizeRecord = (value: unknown): StoredRecord | null => {
     return null;
   const stops: PitStopRecord[] = [];
   for (const entry of raw.stops.slice(-PIT_STOP_CAPACITY)) {
-    const stop = sanitizeStop(entry);
+    const stop = sanitizeStop(entry, legacy);
     if (!stop) return null;
     stops.push(stop);
   }
@@ -143,7 +173,7 @@ const sanitizeRecord = (value: unknown): StoredRecord | null => {
     sessionNum: raw.sessionNum,
     savedAt: raw.savedAt,
     stops,
-    counts: sanitizeCounts(raw.counts),
+    tyres: legacy ? undefined : sanitizeTyres(raw.tyres),
   };
 };
 
@@ -160,7 +190,7 @@ export function sanitizePitStopHistory(value: unknown): StoredRecord[] | null {
   )
     return null;
   const records = raw.sessions
-    .map(sanitizeRecord)
+    .map((record) => sanitizeRecord(record, raw.version === 1))
     .filter((record): record is StoredRecord => record !== null)
     .sort((a, b) => b.savedAt - a.savedAt);
   return records
@@ -205,11 +235,11 @@ export function createPitStopHistoryStore(
       return record
         ? {
             stops: record.stops.map((stop) => ({ ...stop })),
-            ...(record.counts && { counts: { ...record.counts } }),
+            ...(record.tyres && { tyres: record.tyres }),
           }
         : null;
     },
-    save(key, { stops, counts }) {
+    save(key, { stops, tyres }) {
       if (!isId(key.subSessionId) || !isInt(key.sessionNum)) return;
       const finished = stops
         .filter((stop) => stop.exitTime !== null)
@@ -221,7 +251,7 @@ export function createPitStopHistoryStore(
         sessionNum: key.sessionNum,
         savedAt: now(),
         stops: finished,
-        counts: counts && { ...counts },
+        tyres,
       };
       history.save(next);
     },

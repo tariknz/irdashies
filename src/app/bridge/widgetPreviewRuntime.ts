@@ -43,7 +43,10 @@ export function createWidgetPreviewRuntime(
   // Latest only releases the subscription. Seed every new reader immediately.
   const unsubscribeHistory = bus.onSubscriberCountChanged((channel, count) => {
     if (channel === 'tyre-history.snapshot' && count > 0)
-      bus.publish(channel, previewTyres?.history ?? pitStops.tyreHistory());
+      bus.publish(channel, {
+        cars: previewTyres?.history ?? pitStops.tyreHistory(),
+        countsAvailable: true,
+      });
   });
   const incidents = new IncidentProcessor();
   let pitStopsVersion = -1;
@@ -66,7 +69,10 @@ export function createWidgetPreviewRuntime(
       pitStopsVersion = stops.version;
       bus.publish('pit-stops.snapshot', stops);
       if (!previewTyres)
-        bus.publish('tyre-history.snapshot', pitStops.tyreHistory());
+        bus.publish('tyre-history.snapshot', {
+          cars: pitStops.tyreHistory(),
+          countsAvailable: true,
+        });
     }
     incidents.onFrame(frame);
     for (const incident of incidents.snapshot()) {

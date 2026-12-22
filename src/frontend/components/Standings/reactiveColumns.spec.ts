@@ -147,7 +147,7 @@ describe('reactive columns', () => {
 describe('useReactiveColumns', () => {
   it('reveals recorded tyres when current compounds are unknown', () => {
     let publish: (
-      snapshot: import('@irdashies/types').TyreHistorySnapshot
+      snapshot: import('@irdashies/types').TyreHistoryUpdate
     ) => void = vi.fn();
     vi.stubGlobal('channelBridge', {
       subscribe: (_: string, next: typeof publish) => {
@@ -163,9 +163,19 @@ describe('useReactiveColumns', () => {
     );
     try {
       expect(result.current.settings?.compound?.enabled).toBe(false);
-      act(() => publish({ 2: { count: 1, all: [0], changes: [0] } }));
+      act(() =>
+        publish({
+          cars: { 2: { count: 1, all: [0], changes: [0] } },
+          countsAvailable: false,
+        })
+      );
       expect(result.current.settings?.compound?.enabled).toBe(false);
-      act(() => publish({ 1: { count: 1, all: [0], changes: [0] } }));
+      act(() =>
+        publish({
+          cars: { 1: { count: 1, all: [0], changes: [0] } },
+          countsAvailable: false,
+        })
+      );
       expect(result.current.settings?.compound?.enabled).toBe(true);
     } finally {
       unmount();

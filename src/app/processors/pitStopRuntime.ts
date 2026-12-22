@@ -1,6 +1,6 @@
 import type {
   PitStopArchive,
-  TyreHistorySnapshot,
+  TyreHistoryUpdate,
   CompoundConfig,
   DashboardLayout,
   PitStopSessionKey,
@@ -21,19 +21,28 @@ export interface PitStopPersistence {
 
 const CHANNEL = 'pit-stops.snapshot';
 
+export function gantryPitLogEnabled(layout?: DashboardLayout): boolean {
+  return (
+    layout?.widgets.some(
+      ({ id, type, enabled }) => enabled && (type ?? id) === 'gantry'
+    ) ?? false
+  );
+}
+
 export function shouldRecordPitStops(layout?: DashboardLayout): boolean {
   return (
-    layout?.widgets.some((widget) => {
+    gantryPitLogEnabled(layout) ||
+    (layout?.widgets.some((widget) => {
       if (!widget.enabled) return false;
       const type = widget.type ?? widget.id;
-      if (type === 'gantry') return true;
       if (type !== 'standings' && type !== 'relative') return false;
       const order = widget.config?.displayOrder;
       return needsTyreHistory(
         widget.config?.compound as CompoundConfig | undefined,
         Array.isArray(order) ? order : undefined
       );
-    }) ?? false
+    }) ??
+      false)
   );
 }
 
@@ -44,12 +53,13 @@ export function shouldRecordPitStops(layout?: DashboardLayout): boolean {
 export class PitStopRuntime {
   private readonly processor = new PitStopProcessor();
   private enabled = true;
+  private publishGantryLog = true;
   private replayPaused = false;
   private lastPublishedVersion = -1;
   private lastSavedVersion = -1;
   private subscribers = 0;
   private tyreSubscribers = 0;
-  private lastTyres?: TyreHistorySnapshot | null;
+  private lastTyres?: TyreHistoryUpdate | null;
   private restore?: { id: string; state: 'pending' | 'loaded' | 'failed' };
   private readonly disconnects: (() => void)[];
 
@@ -64,7 +74,7 @@ export class PitStopRuntime {
     this.disconnects = [
       lifecycle.onDisconnect(() => {
         this.processor.onLifecycle({ type: 'disconnect' });
-        this.publish(false);
+        if (this.publish(false)) this.save();
       }),
       bus.onSubscriberCountChanged((channel, count) => {
         if (channel === 'tyre-history.snapshot') {
@@ -97,16 +107,23 @@ export class PitStopRuntime {
     this.processor.onFrame(frame);
     this.metrics.markEnd('pitStopProcessing');
     this.restoreIfNewSession();
-    this.publish(false);
+    if (this.publish(false)) this.save();
   }
 
   /** Only the saved overlay layout controls capture. Subscriptions only read it. */
-  updateEnabled(enabled: boolean): void {
-    if (enabled === this.enabled) return;
-    this.enabled = enabled;
-    // Re-baseline: cars moved on while recording was off.
-    this.processor.onLifecycle({ type: 'enter', replay: false });
-    if (!enabled) this.publishTyres();
+  updateEnabled(enabled: boolean, publishGantryLog: boolean): void {
+    if (enabled !== this.enabled) {
+      this.enabled = enabled;
+      // Re-baseline: cars moved on while recording was off.
+      this.processor.onLifecycle({ type: 'enter', replay: false });
+      if (!enabled) this.publishTyres();
+    }
+    if (publishGantryLog !== this.publishGantryLog) {
+      this.publishGantryLog = publishGantryLog;
+      if (publishGantryLog) this.publish(true);
+      else
+        this.bus.publish(CHANNEL, { ...this.processor.snapshot(), stops: [] });
+    }
   }
 
   /** Pauses while an iRacing replay file is loaded; scrubbing is not racing. */
@@ -145,13 +162,15 @@ export class PitStopRuntime {
       .load(key)
       .then((archive) => {
         if (!isCurrent()) return;
-        if (archive && this.processor.restore(archive.stops, archive.counts)) {
+        if (archive && this.processor.restore(archive.stops, archive.tyres)) {
           logger.info(
             `[PitStops] restored ${archive.stops.length} stops for session ${id}`
           );
         }
         request.state = 'loaded';
         this.publish(true);
+        // Finishing a restore can release saves from before capture was disabled.
+        this.save();
       })
       .catch((err) => {
         if (!isCurrent()) return;
@@ -167,32 +186,45 @@ export class PitStopRuntime {
       this.enabled &&
       this.processor.snapshot().sessionNum !== null &&
       this.restore?.state !== 'pending';
-    const history = ready ? this.processor.tyreHistory() : null;
-    if (this.lastTyres === history) return;
-    this.lastTyres = history;
-    this.bus.publish('tyre-history.snapshot', history);
+    if (ready) {
+      const cars = this.processor.tyreHistory();
+      const countsAvailable = this.restore?.state !== 'failed';
+      if (
+        this.lastTyres?.cars === cars &&
+        this.lastTyres.countsAvailable === countsAvailable
+      )
+        return;
+      this.lastTyres = { cars, countsAvailable };
+    } else {
+      if (this.lastTyres === null) return;
+      this.lastTyres = null;
+    }
+    this.bus.publish('tyre-history.snapshot', this.lastTyres);
   }
 
-  private publish(force: boolean): void {
+  private publish(force: boolean): boolean {
     const snapshot = this.processor.snapshot();
-    if (!force && snapshot.version === this.lastPublishedVersion) return;
+    if (!force && snapshot.version === this.lastPublishedVersion) return false;
     this.lastPublishedVersion = snapshot.version;
     this.metrics.markStart('pitStopPublication');
-    this.bus.publish(CHANNEL, snapshot);
+    if (this.publishGantryLog) this.bus.publish(CHANNEL, snapshot);
     this.publishTyres();
     this.metrics.markEnd('pitStopPublication');
-    this.save();
+    return true;
   }
 
   /** Writes on any change; the store debounces and drops stops in progress. */
   private save(): void {
-    if (!this.enabled || this.restore?.state !== 'loaded') return;
+    if (this.restore?.state !== 'loaded') return;
     const key = this.currentKey();
     if (!key) return;
     const { stops, version } = this.processor.snapshot();
     if (version === this.lastSavedVersion) return;
     this.lastSavedVersion = version;
     if (stops.some((stop) => stop.exitTime !== null))
-      this.persistence.save(key, { stops, counts: this.processor.pitCounts() });
+      this.persistence.save(key, {
+        stops,
+        tyres: this.processor.tyreArchive(),
+      });
   }
 }

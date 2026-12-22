@@ -87,6 +87,7 @@ import {
 import {
   PitStopRuntime,
   shouldRecordPitStops,
+  gantryPitLogEnabled,
 } from './app/processors/pitStopRuntime';
 import { createPitStopPersistence } from './app/processors/pitStopPersistence';
 import {
@@ -372,7 +373,10 @@ function setupPitStopRuntime(
   );
 
   const applyDashboard = (layout: DashboardLayout | undefined) => {
-    runtime.updateEnabled(shouldRecordPitStops(layout));
+    runtime.updateEnabled(
+      shouldRecordPitStops(layout),
+      gantryPitLogEnabled(layout)
+    );
   };
   applyDashboard(initialDashboard);
   const unsubscribeDashboard = onDashboardUpdated(applyDashboard);

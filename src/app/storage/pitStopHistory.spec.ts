@@ -161,22 +161,44 @@ describe('pit stop history store', () => {
     expect(fs.readFileSync(file, 'utf8')).toBe('damaged history');
   });
 
-  it('imports legacy stops without rewriting the legacy file and persists counts', async () => {
+  it('imports the legacy log conservatively and writes tyre summaries to the new file', async () => {
     const modern = path.join(tmpDir, 'pit-stop-history-v2.json');
     const legacy = JSON.stringify({
       version: 1,
-      sessions: [{ ...key, savedAt: 1, stops: [stop()] }],
+      sessions: [
+        {
+          ...key,
+          savedAt: 1,
+          stops: [stop(), stop({ id: 2, classPositionOut: 0 })],
+        },
+      ],
     });
     fs.writeFileSync(file, legacy);
     const store = createPitStopHistoryStore(modern, Date.now, file);
     expect(await store.load()).toBe(true);
-    expect(store.get(key)).toEqual({ stops: [stop()] });
-    store.save(key, { stops: [stop()], counts: { 3: 4002 } });
+    expect(store.get(key)).toEqual({
+      stops: [
+        stop(),
+        stop({ id: 2, classPositionOut: 0, completionUnknown: true }),
+      ],
+    });
+    const archive = {
+      stops: [stop()],
+      tyres: {
+        3: {
+          count: 4002,
+          all: [0, [0, 0, 1, 1]],
+          changes: [0],
+          lastExit: [0, 0, 1, 1],
+        },
+      },
+    };
+    store.save(key, archive);
     await store.flush();
     expect(fs.readFileSync(file, 'utf8')).toBe(legacy);
     const reopened = createPitStopHistoryStore(modern, Date.now, file);
     expect(await reopened.load()).toBe(true);
-    expect(reopened.get(key)).toEqual({ stops: [stop()], counts: { 3: 4002 } });
+    expect(reopened.get(key)).toEqual(archive);
   });
 
   it('keeps a failed write pending, so the next flush saves it', async () => {

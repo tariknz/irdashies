@@ -8,7 +8,7 @@ import type {
 } from '../streamChat';
 import type { ReplayContextSnapshot } from './replayContext';
 import type { RacePlanProgressSnapshot } from './racePlanProgress';
-import type { PitStopsSnapshot, TyreHistorySnapshot } from './pitStops';
+import type { PitStopsSnapshot, TyreHistoryUpdate } from './pitStops';
 import type { CameraStateSnapshot } from './camera';
 import type { PitLaneCalibration } from '../pitLane';
 import type { SessionBestLapSnapshot } from '../lapTrace';
@@ -53,7 +53,7 @@ export interface ChannelPayloads {
   'streamchat.emotes': StreamChatEmotesSnapshot;
   'race-plan.progress': RacePlanProgressSnapshot;
   'pit-stops.snapshot': PitStopsSnapshot;
-  'tyre-history.snapshot': TyreHistorySnapshot | null;
+  'tyre-history.snapshot': TyreHistoryUpdate | null;
   'camera.state': CameraStateSnapshot;
 }
 

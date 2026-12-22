@@ -424,29 +424,63 @@ describe('PitStopProcessor', () => {
       changes: [],
     });
     const restored = new PitStopProcessor();
-    restored.restore(stopsOf(processor), processor.pitCounts());
+    restored.restore(stopsOf(processor), processor.tyreArchive());
     expect(restored.tyreHistory()).toEqual(processor.tyreHistory());
   });
 
-  it('preserves completed stop totals after the retained log rolls over and restores', () => {
+  it('restores histories and last exits after their stops age out of the log', () => {
     const processor = new PitStopProcessor();
-    processor.onFrame(frame(0, [onTrack()]));
-    const pit = (target: PitStopProcessor, time: number) => {
-      target.onFrame(frame(time, [onPitRoad()]));
-      target.onFrame(frame(time + 1, [inStall()]));
-      target.onFrame(frame(time + 2, [onTrack()]));
-    };
-    for (let i = 0; i < PIT_STOP_CAPACITY + 1; i++) pit(processor, 3 * i + 1);
+    processor.onFrame(frame(0, [onTrack(), onTrack()]));
+    processor.onFrame(frame(1, [onPitRoad(), onTrack()]));
+    processor.onFrame(frame(2, [inStall(), onTrack()]));
+    processor.onFrame(frame(3, [{ ...onTrack(), compound: 1 }, onTrack()]));
+    for (let i = 1; i <= PIT_STOP_CAPACITY + 1; i++) {
+      const time = 3 * i + 1;
+      processor.onFrame(frame(time, [onTrack(), onPitRoad()]));
+      processor.onFrame(frame(time + 1, [onTrack(), inStall()]));
+      processor.onFrame(frame(time + 2, [onTrack(), onTrack()]));
+    }
     const retained = stopsOf(processor);
     expect(retained).toHaveLength(PIT_STOP_CAPACITY);
-    expect(processor.pitCounts()[0]).toBe(PIT_STOP_CAPACITY + 1);
+    expect(retained.every(({ carIdx }) => carIdx === 1)).toBe(true);
+    expect(processor.tyreHistory()[1].count).toBe(PIT_STOP_CAPACITY + 1);
+
     const restored = new PitStopProcessor();
-    restored.onFrame(frame((PIT_STOP_CAPACITY + 2) * 3, [onTrack()]));
-    restored.restore(retained, processor.pitCounts());
-    expect(restored.pitCounts()[0]).toBe(PIT_STOP_CAPACITY + 1);
-    pit(restored, (PIT_STOP_CAPACITY + 2) * 3 + 1);
-    expect(restored.pitCounts()[0]).toBe(PIT_STOP_CAPACITY + 2);
+    const restartTime = (PIT_STOP_CAPACITY + 2) * 3 + 1;
+    restored.onFrame(frame(restartTime, [onTrack(), onTrack()]));
+    restored.restore(retained, processor.tyreArchive());
+    expect(restored.tyreHistory()).toEqual(processor.tyreHistory());
+    restored.onFrame(
+      frame(restartTime + 1, [{ ...onPitRoad(), compound: -1 }, onTrack()])
+    );
+    restored.onFrame(frame(restartTime + 2, [inStall(), onTrack()]));
+    restored.onFrame(
+      frame(restartTime + 3, [{ ...onTrack(), compound: 3 }, onTrack()])
+    );
+    expect(restored.tyreHistory()[0]).toEqual({
+      count: 2,
+      all: [0, 1],
+      changes: [0, 1],
+    });
     expect(stopsOf(restored)).toHaveLength(PIT_STOP_CAPACITY);
+  });
+
+  it('clears the old history when a different offline event starts with the same session number', () => {
+    const processor = new PitStopProcessor();
+    const offline = session(ROSTER, 0);
+    processor.init(offline);
+    processor.onFrame(frame(0, [onTrack()]));
+    processor.onFrame(frame(1, [onPitRoad()]));
+    processor.onFrame(frame(2, [inStall()]));
+    processor.onFrame(frame(3, [onTrack()]));
+    processor.init(offline);
+    expect(processor.tyreHistory()[0].count).toBe(1);
+    processor.onLifecycle({ type: 'disconnect' });
+    expect(processor.tyreHistory()[0].count).toBe(1);
+    processor.init(offline);
+    processor.onFrame(frame(0, [onTrack()]));
+    expect(processor.tyreHistory()).toEqual({});
+    expect(stopsOf(processor)).toEqual([]);
   });
 
   it('copies split wheel readings when only the rear axle changes', () => {

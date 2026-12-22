@@ -1,6 +1,6 @@
 import type {
   PitStopRecord,
-  PitStopCounts,
+  PitStopTyreArchive,
   PitStopsSnapshot,
   TyreHistorySnapshot,
   TyreSet,
@@ -86,6 +86,7 @@ export class PitStopProcessor implements TelemetryProcessor<
 
   private sessionNum: number | null = null;
   private subSessionId: number | null = null;
+  private offlineDisconnected = false;
   private sessionTime = 0;
   private nextId = 1;
   private tyres: TyreHistorySnapshot = {};
@@ -95,16 +96,24 @@ export class PitStopProcessor implements TelemetryProcessor<
     return this.tyres;
   }
 
-  pitCounts(): PitStopCounts {
+  tyreArchive(): PitStopTyreArchive {
     return Object.fromEntries(
-      Object.entries(this.tyres).map(([car, history]) => [car, history.count])
+      Object.entries(this.tyres).map(([car, history]) => [
+        car,
+        { ...history, lastExit: this.lastExit.get(Number(car)) ?? -1 },
+      ])
     );
   }
 
   // The live standings supply the rightmost tyre. Keep the sets displaced
   // by completed stops, so a fuel-only stop can still have a history entry.
   private recordTyres(stop: PitStopRecord): void {
-    if (stop.exitTime === null || stop.interrupted || stop.stallTime === null)
+    if (
+      stop.exitTime === null ||
+      stop.interrupted ||
+      stop.completionUnknown ||
+      stop.stallTime === null
+    )
       return;
     // A missing entry sample need not erase the previous pit exit.
     const before =
@@ -143,9 +152,13 @@ export class PitStopProcessor implements TelemetryProcessor<
     const subSessionId = typeof rawId === 'number' && rawId > 0 ? rawId : null;
     // A new event can reuse the session number, so the next frame would not
     // reset; its stops must not carry over.
-    if (subSessionId !== this.subSessionId && this.sessionNum !== null) {
+    if (
+      (subSessionId !== this.subSessionId || this.offlineDisconnected) &&
+      this.sessionNum !== null
+    ) {
       this.reset(null);
     }
+    this.offlineDisconnected = false;
     this.subSessionId = subSessionId;
     this.latest.subSessionId = subSessionId;
 
@@ -178,7 +191,11 @@ export class PitStopProcessor implements TelemetryProcessor<
     if (!Array.isArray(surfaces)) return;
 
     const sessionNum = numberValue(frame, 'SessionNum');
-    if (sessionNum !== null && sessionNum !== this.sessionNum) {
+    if (
+      this.offlineDisconnected ||
+      (sessionNum !== null && sessionNum !== this.sessionNum)
+    ) {
+      this.offlineDisconnected = false;
       this.reset(sessionNum);
     }
     this.sessionTime = numberValue(frame, 'SessionTime') ?? this.sessionTime;
@@ -297,6 +314,10 @@ export class PitStopProcessor implements TelemetryProcessor<
 
   onLifecycle(event: SessionLifecycleEvent): void {
     if (event.type === 'sessionNumChange') return;
+    // Without a stable event ID, the next session after a disconnect
+    // cannot safely inherit these stops. Roster refreshes are unaffected.
+    if (event.type === 'disconnect' && this.subSessionId === null)
+      this.offlineDisconnected = true;
     // Rebaseline: anything that happened while frames were not arriving was
     // not seen. Stops already recorded stay, so a finished race can be read.
     this.surface.fill(UNSEEN);
@@ -322,7 +343,10 @@ export class PitStopProcessor implements TelemetryProcessor<
    * recorded since. A live stop that began before the last saved one is a
    * duplicate of it and is dropped.
    */
-  restore(stops: readonly PitStopRecord[], counts?: PitStopCounts): boolean {
+  restore(
+    stops: readonly PitStopRecord[],
+    archive?: PitStopTyreArchive
+  ): boolean {
     const restored = stops
       .filter((stop) => stop.exitTime !== null)
       .map((stop) => ({
@@ -341,19 +365,19 @@ export class PitStopProcessor implements TelemetryProcessor<
     this.latest.stops = [...restored, ...live].slice(-PIT_STOP_CAPACITY);
     this.tyres = {};
     this.lastExit.clear();
-    for (const stop of restored) this.recordTyres(stop);
-    if (counts) {
+    // Rebuild cars missing from an older or partially usable archive.
+    for (const stop of restored) {
+      if (!archive?.[stop.carIdx]) this.recordTyres(stop);
+    }
+    if (archive) {
       const tyres = { ...this.tyres };
-      for (const [car, count] of Object.entries(counts)) {
+      const copy = (set: TyreSet) => (typeof set === 'number' ? set : [...set]);
+      for (const [car, { count, all, changes, lastExit }] of Object.entries(
+        archive
+      )) {
         const idx = Number(car);
-        const recorded = tyres[idx];
-        if (count > (recorded?.count ?? 0)) {
-          tyres[idx] = {
-            all: recorded?.all ?? [],
-            changes: recorded?.changes ?? [],
-            count,
-          };
-        }
+        tyres[idx] = { count, all: all.map(copy), changes: changes.map(copy) };
+        this.lastExit.set(idx, copy(lastExit));
       }
       this.tyres = tyres;
     }

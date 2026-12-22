@@ -4,7 +4,7 @@ import { useSessionStore } from '@irdashies/context';
 import {
   getWidgetDefaultConfig,
   deepMergeConfig,
-  type TyreHistorySnapshot,
+  type TyreHistoryUpdate,
   type Session,
 } from '@irdashies/types';
 import { Compound } from './Compound';
@@ -152,7 +152,7 @@ describe('Compound', () => {
 
   it('shares one history subscription across cars and releases it in current-only mode', () => {
     const unsubscribe = vi.fn();
-    let publish: (snapshot: TyreHistorySnapshot) => void;
+    let publish: (snapshot: TyreHistoryUpdate) => void;
     const subscribe = vi.fn((_channel: string, callback: typeof publish) => {
       publish = callback;
       return unsubscribe;
@@ -171,6 +171,7 @@ describe('Compound', () => {
                   config={{
                     enabled: true,
                     history: current ? 'current' : 'changes',
+                    showPitCount: !current,
                   }}
                 />
               </tr>
@@ -181,10 +182,18 @@ describe('Compound', () => {
       const { rerender } = render(rows(false));
       expect(subscribe).toHaveBeenCalledOnce();
       expect(subscribe.mock.calls[0][0]).toBe('tyre-history.snapshot');
-      act(() => publish({ 2: { count: 1, all: [0], changes: [0] } }));
+      act(() =>
+        publish({
+          cars: { 2: { count: 1, all: [0], changes: [0] } },
+          countsAvailable: false,
+        })
+      );
       expect(
         screen.getAllByRole('img').map((img) => img.getAttribute('aria-label'))
       ).toEqual(['Wet', 'Dry', 'Wet']);
+      expect(
+        screen.getAllByLabelText('Pit stop count unavailable')
+      ).toHaveLength(2);
       rerender(rows(true));
       expect(unsubscribe).toHaveBeenCalledOnce();
       expect(screen.getAllByRole('img')).toHaveLength(2);
