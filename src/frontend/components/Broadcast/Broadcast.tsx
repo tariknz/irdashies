@@ -32,6 +32,7 @@ import {
   CheckerOverlay,
 } from '../shared/Broadcast/BroadcastEnter';
 import { BattleCard, FocusCard } from './components/TowerCards';
+import { CATERHAM_420R_CAR_ID } from '../shared/Compound/Compound';
 import {
   ROW_HEIGHT,
   buildPages,
@@ -63,7 +64,9 @@ export const Broadcast = () => {
   const sessionNum = useSessionBarSelector(sessionBarSelectors.sessionNum);
   const changes = usePositionChanges(standings, sessionNum);
   const focusCarIdx = useFocusCarIdx();
-  const hasTyreChoice = (useDriverTires()?.length ?? 0) > 1;
+  const hasTyreChoice =
+    (useDriverTires()?.length ?? 0) > 1 ||
+    standings.some(({ carId }) => carId === CATERHAM_420R_CAR_ID);
   const { sessionType, state: sessionState } = useSessionTimeTiming();
   // The podium after the flag is its own module, Broadcast Podium.
   const showGrid =

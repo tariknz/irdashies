@@ -9,6 +9,7 @@ interface Tire {
 
 interface CompoundProps {
   tireCompound: number;
+  carId?: number;
   /**
    * The four wheels, FL, FR, RL, RR, where the sim reports them per wheel.
    *
@@ -26,6 +27,14 @@ const UNRECOGNISED = '#888888';
 /** Darker grey: no compound at all. The renderer's existing default. */
 const NO_DATA = '#4d4d4d';
 
+export const CATERHAM_420R_CAR_ID = 218;
+
+// iRacing publishes the player's tyre catalogue even in mixed-car sessions.
+const CATERHAM_COMPOUNDS: Partial<Record<number, readonly string[]>> = {
+  217: ['All-weather'],
+  [CATERHAM_420R_CAR_ID]: ['Dry', 'Wet'],
+};
+
 const COMPOUND_COLORS: Record<string, string> = {
   Hard: '#ffffff',
   Primary: '#ffffff',
@@ -34,6 +43,7 @@ const COMPOUND_COLORS: Record<string, string> = {
   Alternate: '#d40000',
   Wet: '#078cd1',
   Dry: '#4d4d4d',
+  'All-weather': '#9aafc8',
 };
 
 /**
@@ -82,13 +92,16 @@ const nameFor = (
   return raw;
 };
 
-const Tyre = ({ color }: { color: string }) => (
+const Tyre = ({ name }: { name?: string }) => (
   <svg
     viewBox="0 0 100 100"
     className="inline-block w-[1.2em] h-[1.2em] shrink-0"
     width="100%"
     height="100%"
+    role={name ? 'img' : undefined}
+    aria-label={name}
   >
+    {name && <title>{name}</title>}
     <circle
       cx="50"
       cy="50"
@@ -110,7 +123,7 @@ const Tyre = ({ color }: { color: string }) => (
       cx="50"
       cy="50"
       r="20"
-      stroke={color}
+      stroke={colorForName(name)}
       strokeWidth="12"
       fill="none"
     />
@@ -150,7 +163,7 @@ const WheelDots = ({ colors }: { colors: readonly string[] }) => (
 );
 
 export const Compound = memo(
-  ({ tireCompound, wheelCompounds, mockTires }: CompoundProps) => {
+  ({ tireCompound, carId, wheelCompounds, mockTires }: CompoundProps) => {
     const sessionDriverTires = useDriverTires();
     const tires = mockTires || sessionDriverTires;
     if (!compoundShows(tireCompound, wheelCompounds)) return null;
@@ -174,7 +187,9 @@ export const Compound = memo(
     // the colour.
     const index = uniform && wheels ? wheels[0] : tireCompound;
 
-    return <Tyre color={colorForName(nameFor(tires, index)) || NO_DATA} />;
+    const carCompound =
+      carId === undefined ? undefined : CATERHAM_COMPOUNDS[carId]?.[index];
+    return <Tyre name={carCompound ?? nameFor(tires, index)} />;
   }
 );
 
