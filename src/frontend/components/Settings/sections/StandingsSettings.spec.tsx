@@ -104,18 +104,21 @@ describe('StandingsSettings', () => {
     expect(screen.queryByText('Max manufacturers to show')).toBeNull();
   });
 
-  it('turns a column Reactive and back, with no column reactive by default', () => {
+  it('saves Hide when empty from the Pit Status options', () => {
     render(<StandingsSettings />);
-    const reactive = screen.getByRole('switch', {
-      name: 'Pit Status reactive',
+    const options = within(
+      screen.getByRole('group', { name: 'Pit Status settings' })
+    );
+    const hideWhenEmpty = options.getByRole('checkbox', {
+      name: 'Hide when empty',
     });
-    expect(reactive).toHaveAttribute('aria-checked', 'false');
+    expect(hideWhenEmpty).not.toBeChecked();
     // Badge width only matters once some column is reactive.
     expect(
       screen.queryByRole('checkbox', { name: 'Badges Add Width' })
     ).toBeNull();
 
-    fireEvent.click(reactive);
+    fireEvent.click(hideWhenEmpty);
 
     const saved = () =>
       (
@@ -126,19 +129,32 @@ describe('StandingsSettings', () => {
       screen.getByRole('checkbox', { name: 'Badges Add Width' })
     ).toBeChecked();
 
-    fireEvent.click(
-      screen.getByRole('switch', { name: 'Pit Status reactive' })
-    );
+    fireEvent.click(hideWhenEmpty);
     expect(saved()?.reactiveColumns).toEqual([]);
   });
 
-  it('offers Reactive only for columns that can be reactive', () => {
+  it('keeps Hide when empty collapsed when it is the only column option', () => {
     render(<StandingsSettings />);
+    const positionChange = screen.getByRole('switch', {
+      name: 'Position Change',
+    });
     expect(
-      screen.getByRole('switch', { name: 'Last Time reactive' })
-    ).toBeTruthy();
+      screen.queryByRole('button', { name: 'Position Change options' })
+    ).toBeNull();
+
+    fireEvent.click(positionChange);
+    const options = screen.getByRole('button', {
+      name: 'Position Change options',
+    });
+    expect(options).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(options);
     expect(
-      screen.queryByRole('switch', { name: 'Position reactive' })
+      within(
+        screen.getByRole('group', { name: 'Position Change settings' })
+      ).getByRole('checkbox', { name: 'Hide when empty' })
+    ).not.toBeChecked();
+    expect(
+      screen.queryByRole('button', { name: 'Position options' })
     ).toBeNull();
   });
 

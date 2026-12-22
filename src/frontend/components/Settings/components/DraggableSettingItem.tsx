@@ -2,6 +2,7 @@ import { Children, ReactNode, useState } from 'react';
 import { CaretRightIcon, DotsSixVerticalIcon } from '@phosphor-icons/react';
 import { ToggleSwitch } from './ToggleSwitch';
 import { ReorderControls } from './ReorderControls';
+import { SettingCheckboxRow } from './SettingToggleRow';
 import { SortableItemProps } from '../../SortableList';
 
 interface DraggableSettingItemProps {
@@ -10,11 +11,7 @@ interface DraggableSettingItemProps {
   onToggle: (enabled: boolean) => void;
   sortableProps: SortableItemProps;
   showToggle?: boolean;
-  /**
-   * Optional "Reactive" switch beside the enable switch. A reactive column
-   * stays hidden until some driver has data for it.
-   */
-  reactive?: { enabled: boolean; onToggle: (enabled: boolean) => void };
+  hideWhenEmpty?: { enabled: boolean; onToggle: (enabled: boolean) => void };
   children?: ReactNode;
 }
 
@@ -32,17 +29,19 @@ export function DraggableSettingItem({
     total,
   },
   showToggle = true,
-  reactive,
+  hideWhenEmpty,
   children,
 }: DraggableSettingItemProps) {
-  // A manual collapse lasts only until the item is disabled.
-  const [collapsed, setCollapsed] = useState(false);
-  if (!enabled && collapsed) setCollapsed(false);
+  const [expanded, setExpanded] = useState<boolean>();
+  if (!enabled && expanded !== undefined) setExpanded(undefined);
 
+  const hasOtherOptions = Children.toArray(children).length > 0;
   const hasOptions =
-    (!showToggle || enabled) && Children.toArray(children).length > 0;
+    (!showToggle || enabled) && (hasOtherOptions || !!hideWhenEmpty);
   const collapsible = showToggle && hasOptions;
-  const open = hasOptions && (!collapsible || !collapsed);
+  // Keep existing options open by default. Rows with only Hide when empty
+  // start collapsed so each of those columns still fits on one line.
+  const open = hasOptions && (!collapsible || (expanded ?? hasOtherOptions));
 
   return (
     <div {...itemProps}>
@@ -73,7 +72,7 @@ export function DraggableSettingItem({
               className="flex min-h-9 min-w-0 flex-1 items-center gap-1.5 rounded text-left hover:text-accent-200"
               aria-label={`${label} options`}
               aria-expanded={open}
-              onClick={() => setCollapsed(!collapsed)}
+              onClick={() => setExpanded(!open)}
             >
               {label}
               <CaretRightIcon
@@ -98,19 +97,6 @@ export function DraggableSettingItem({
             onMoveUp={onMoveUp}
             onMoveDown={onMoveDown}
           />
-          {reactive && (
-            <div
-              className={`flex shrink-0 items-center gap-1.5 ${enabled ? '' : 'invisible'}`}
-              title="Reactive: hidden until a driver has data for it. While any column is reactive the widget fits its content; turn them all off for a fixed width."
-            >
-              <span className="text-xs text-slate-400">Reactive</span>
-              <ToggleSwitch
-                enabled={reactive.enabled}
-                onToggle={reactive.onToggle}
-                ariaLabel={`${label} reactive`}
-              />
-            </div>
-          )}
           {showToggle && (
             <ToggleSwitch
               enabled={enabled}
@@ -126,6 +112,13 @@ export function DraggableSettingItem({
             className="relative flex flex-col gap-2 py-1 pl-8 before:absolute before:inset-y-1 before:left-3 before:w-px before:bg-slate-700"
           >
             {children}
+            {hideWhenEmpty && (
+              <SettingCheckboxRow
+                title="Hide when empty"
+                description="The overlay resizes as columns appear or disappear."
+                {...hideWhenEmpty}
+              />
+            )}
           </div>
         )}
       </div>

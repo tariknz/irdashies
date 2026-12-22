@@ -143,7 +143,7 @@ const DisplaySettingsList = ({
               });
             }}
             sortableProps={sortableProps}
-            reactive={reactiveColumnToggle(
+            hideWhenEmpty={reactiveColumnToggle(
               setting.id,
               settings.config.reactiveColumns,
               (reactiveColumns) => handleConfigChange({ reactiveColumns })

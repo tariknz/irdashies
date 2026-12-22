@@ -1,8 +1,7 @@
 import { REACTIVE_COLUMNS } from '../../Standings/reactiveColumns';
 
 /**
- * The Reactive switch for one Standings or Relative column, or undefined for
- * a column that cannot be reactive. No column is reactive until the user
+ * The Hide when empty checkbox for a supported Standings or Relative column. No column is reactive until the user
  * turns it on, so saved profiles keep their fixed width.
  */
 export const reactiveColumnToggle = (
