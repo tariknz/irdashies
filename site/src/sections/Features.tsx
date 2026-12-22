@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  ArrowUpRight,
   CaretDown,
   Keyboard,
   MagnifyingGlassPlus,
@@ -8,8 +9,10 @@ import {
   Tag,
   Trophy,
   UserCircleGear,
+  VirtualReality,
   Wrench,
 } from '@phosphor-icons/react';
+import lapTimer from '../../../docs/assets/laptimer.png';
 import league from '../assets/features/league.png';
 import profiles from '../assets/features/profiles.png';
 import themes from '../assets/features/themes.png';
@@ -60,10 +63,29 @@ const features = [
     alt: 'Three setup snapshots with changes in tyre pressure and temperature highlighted',
   },
   {
-    title: 'OBS & VR',
+    title: 'VR with OpenKneeboard',
+    icon: VirtualReality,
+    description: (
+      <>
+        See live overlays in your headset, even if you hide them on your
+        monitor. No OBS setup required.
+        <a
+          href="https://openkneeboard.com/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-2 flex w-fit items-center gap-1 font-bold text-slate-200 hover:text-white"
+        >
+          Get OpenKneeboard <ArrowUpRight weight="bold" />
+        </a>
+      </>
+    ),
+    preview: <OpenKneeboardPreview />,
+  },
+  {
+    title: 'OBS & Streamlabs',
     icon: Monitor,
     description:
-      'Set up a separate layout for OBS, Streamlabs or OpenKneeboard.',
+      'Add your profile URL as a browser source and arrange stream overlays separately from your desktop layout.',
     image: obs,
     alt: 'Profile browser source addresses and Copy for OBS button',
   },
@@ -77,6 +99,51 @@ const features = [
   },
 ];
 
+function OpenKneeboardPreview() {
+  return (
+    <div className="overflow-hidden rounded-lg border border-slate-700 bg-slate-900">
+      <div className="p-4 sm:p-6">
+        <h3 className="font-bold text-white">Set up OpenKneeboard</h3>
+        <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm marker:font-bold marker:text-red-400">
+          <li className="pl-1">
+            With irDashies running, open{' '}
+            <code className="text-white select-all">http://localhost:3000</code>{' '}
+            in your browser and copy a link under{' '}
+            <strong>Single widgets</strong>.
+          </li>
+          <li className="pl-1">
+            In OpenKneeboard, go to <strong>Settings → Tabs</strong>, add a{' '}
+            <strong>Web Dashboard</strong> tab and paste the link.
+          </li>
+          <li className="pl-1">
+            Use <strong>Settings → VR</strong> to size and position the overlay
+            in your cockpit.
+          </li>
+        </ol>
+        <details className="mt-3 text-sm text-slate-400">
+          <summary className="cursor-pointer hover:text-white">
+            Can’t open the widget list?
+          </summary>
+          <p className="mt-2">
+            Check that Enable Web Server is on in irDashies under Settings →
+            General. Restart irDashies if you turn it on. If the localhost URL
+            under Tools → Profiles shows a different port, use it in place of
+            3000.
+          </p>
+        </details>
+      </div>
+      <div className="relative">
+        <img src="/road-atlanta.jpg" alt="" className="aspect-video w-full" />
+        <img
+          src={lapTimer}
+          alt="Example of the Lap Timer overlay on the right side of the cockpit at Road Atlanta"
+          className="absolute right-[5%] bottom-[8%] w-[26%] rounded-md shadow-lg"
+        />
+      </div>
+    </div>
+  );
+}
+
 export function Features() {
   const [selected, setSelected] = useState(features[0]);
   return (
@@ -84,23 +151,25 @@ export function Features() {
       aria-labelledby="features-title"
       className="border-t border-slate-800 py-10 lg:py-14"
     >
-      <div className="mb-5 flex items-center justify-between gap-2">
+      <div className="mb-5 flex min-h-11 items-center justify-between gap-2">
         <h2
           id="features-title"
           className="text-2xl font-black uppercase tracking-tight text-white md:text-3xl"
         >
           Additional <span className="text-red-600">Features</span>
         </h2>
-        <a
-          href={selected.image}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={'Open full-size screenshot of ' + selected.title}
-          className="flex min-h-11 min-w-11 items-center justify-center gap-2 text-sm font-bold text-slate-300 transition-colors hover:text-white"
-        >
-          <MagnifyingGlassPlus size={18} weight="bold" />
-          <span className="hidden sm:inline">View full size</span>
-        </a>
+        {selected.image && (
+          <a
+            href={selected.image}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={'Open full-size screenshot of ' + selected.title}
+            className="flex min-h-11 min-w-11 items-center justify-center gap-2 text-sm font-bold text-slate-300 transition-colors hover:text-white"
+          >
+            <MagnifyingGlassPlus size={18} weight="bold" />
+            <span className="hidden sm:inline">View full size</span>
+          </a>
+        )}
       </div>
       <div className="grid items-start gap-4 md:grid-cols-[13rem_minmax(0,1fr)] md:gap-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-10">
         <div>
@@ -156,22 +225,25 @@ export function Features() {
             {selected.description}
           </p>
         </div>
-        <a
-          id="feature-preview"
-          href={selected.image}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="block overflow-hidden rounded-lg border border-slate-700 transition-colors hover:border-slate-500 focus-visible:outline-red-500"
-        >
-          <img
-            src={selected.image}
-            alt={selected.alt}
-            width={980}
-            height={720}
-            loading="lazy"
-            className="h-auto w-full"
-          />
-        </a>
+        <div id="feature-preview">
+          {selected.preview ?? (
+            <a
+              href={selected.image}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block overflow-hidden rounded-lg border border-slate-700 transition-colors hover:border-slate-500 focus-visible:outline-red-500"
+            >
+              <img
+                src={selected.image}
+                alt={selected.alt}
+                width={980}
+                height={720}
+                loading="lazy"
+                className="h-auto w-full"
+              />
+            </a>
+          )}
+        </div>
       </div>
     </section>
   );
