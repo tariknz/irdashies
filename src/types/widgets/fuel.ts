@@ -28,6 +28,9 @@ export default defineWidgetManifest({
     show10LapAvg: false,
     showMax: true,
     showPitWindow: true,
+    rejoinIdentity: 'both',
+    rejoinWhen: 'always',
+    rejoinShowLoss: true,
     showEnduranceStrategy: true,
     showFuelScenarios: true,
     showFuelRequired: true,
@@ -176,6 +179,26 @@ export default defineWidgetManifest({
       label: 'Enable Debug Logging',
       description: 'Log comprehensive data to file for troubleshooting.',
     },
+    rejoinIdentity: {
+      type: 'enum',
+      label: 'Driver label',
+      control: 'select',
+      options: [
+        { value: 'both', label: 'Number and name' },
+        { value: 'number', label: 'Car number' },
+        { value: 'name', label: 'Driver name' },
+      ],
+    },
+    rejoinWhen: {
+      type: 'enum',
+      label: 'Show prediction',
+      control: 'select',
+      options: [
+        { value: 'always', label: 'Whenever available' },
+        { value: 'needed', label: 'When fuel is needed or pitting' },
+      ],
+    },
+    rejoinShowLoss: { type: 'boolean', label: 'Show time lost' },
     enableTargetPitLap: {
       type: 'boolean',
       label: 'Fixed Target Lap',

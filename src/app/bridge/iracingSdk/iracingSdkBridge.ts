@@ -233,6 +233,8 @@ export async function publishIRacingSDKEvents(
             lifecycle,
             metrics: perfMetrics,
             aggregateReplay: isTapeReplay,
+            validatePitStops:
+              !isTapeReplay && process.env.IRDASHIES_VALIDATE_PITS === '1',
             fuelClock: isTapeReplay ? undefined : Date.now,
             logError: (message, error) => logger.error(message, error),
             referenceLapPersistence: {
@@ -250,7 +252,29 @@ export async function publishIRacingSDKEvents(
             },
             pitStopEstimate: pitStopModelStorage && {
               persistence: pitStopModelStorage.getPitStopModelStore(),
-              pitLane: pitLaneStorage?.getPitLaneDataForTrack,
+              pitLane: async (id, layout) => {
+                const saved = await pitLaneStorage?.getPitLaneDataForTrack(id);
+                if (saved?.pitEntryPct != null && saved.pitExitPct != null)
+                  return saved;
+                const { tracks } =
+                  await import('../../../frontend/assets/data/tracks-bundle.json');
+                const track = (
+                  tracks as Record<
+                    string,
+                    { pitentry?: number; pitexit?: number }
+                  >
+                )[layout];
+                return {
+                  pitEntryPct: saved?.pitEntryPct ?? track?.pitentry ?? null,
+                  pitExitPct: saved?.pitExitPct ?? track?.pitexit ?? null,
+                };
+              },
+              personalBest: async (...args) => {
+                const { app } = await import('electron');
+                const { readPitReference } =
+                  await import('../../storage/pitReferenceLap');
+                return readPitReference(app.getPath('documents'), ...args);
+              },
               report: (report) => {
                 logger.info(`[PitStopEstimate] ${JSON.stringify(report)}`);
                 void pitStopReportStorage?.appendPitStopReport(report);
