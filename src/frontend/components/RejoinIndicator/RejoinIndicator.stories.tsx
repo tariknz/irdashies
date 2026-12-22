@@ -4,7 +4,7 @@ import {
   PauseIcon,
   PlayIcon,
 } from '@phosphor-icons/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ComponentProps } from 'react';
 import {
   CarLeftRight,
   getWidgetDefaultConfig,
@@ -57,11 +57,13 @@ const samples = Array.from({ length: duration * rate + 1 }, (_, tick) => {
     },
     0,
     -1,
-    getWidgetDefaultConfig('rejoin')
+    { ...getWidgetDefaultConfig('rejoin'), displayMode: 'closing-bar' }
   );
 });
 
-function PassingTraffic() {
+function PassingTraffic({
+  displayMode,
+}: Pick<ComponentProps<typeof RejoinIndicatorDisplay>, 'displayMode'>) {
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState(1);
@@ -112,7 +114,9 @@ function PassingTraffic() {
           ))}
         </svg>
         <div className="absolute top-[7%] left-1/2 w-[min(300px,85%)] -translate-x-1/2 drop-shadow-lg max-[500px]:top-[4%] max-[500px]:[&>div]:py-1 max-[500px]:[&>div]:text-sm">
-          {gap && <RejoinIndicatorDisplay gap={gap} />}
+          {gap && (
+            <RejoinIndicatorDisplay gap={gap} displayMode={displayMode} />
+          )}
         </div>
       </div>
       <div className="mt-2 flex items-center gap-2 text-sm text-white tabular-nums [&>button]:cursor-pointer [&>button]:rounded-lg [&>button]:bg-slate-800 [&>button]:p-2 [&>button:hover]:bg-slate-700">
@@ -169,6 +173,11 @@ function PassingTraffic() {
 export const ThreeCarsThenAGap: Story = {
   name: 'Three cars then a gap',
   render: () => <PassingTraffic />,
+  parameters: { controls: { disable: true } },
+};
+
+export const ClosingBar: Story = {
+  render: () => <PassingTraffic displayMode="closing-bar" />,
   parameters: { controls: { disable: true } },
 };
 
