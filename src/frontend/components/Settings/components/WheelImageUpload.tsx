@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { prepareWheelImage } from '../../Input/InputSteer/wheelImageUpload';
 import { isWheelImageFilename } from '@irdashies/shared/wheelImage';
 
@@ -25,7 +25,7 @@ export const WheelImageUpload = ({
   const readVersion = useRef(0);
   // Leaving the page drops an upload still in progress: its result would
   // otherwise land after a newer choice made once the page is open again.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const version = readVersion;
     return () => {
       version.current += 1;

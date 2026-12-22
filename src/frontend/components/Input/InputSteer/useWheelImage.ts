@@ -6,32 +6,39 @@ import { validateImageDataUrl } from '@irdashies/utils/imageDataUrl';
 export function useWheelImage(
   filename: string | undefined
 ): string | undefined {
-  const read = useDashboardBridge()?.getWheelImageAsDataUrl;
+  const bridge = useDashboardBridge();
+  const read = bridge?.getWheelImageAsDataUrl;
+  const onConnectionOpened = bridge?.onConnectionOpened;
   const [image, setImage] = useState<{ filename: string; url: string }>();
 
   useEffect(() => {
     if (!isWheelImageFilename(filename) || !read) return;
-    let cancelled = false;
+    let request = 0;
     const load = async () => {
-      const url = validateImageDataUrl(await read(filename));
-      if (cancelled) return;
-      if (!url?.startsWith('data:image/png;base64,')) {
-        setImage(undefined);
-        return;
+      const current = ++request;
+      try {
+        const url = validateImageDataUrl(await read(filename));
+        if (current !== request) return;
+        if (!url?.startsWith('data:image/png;base64,')) {
+          setImage(undefined);
+          return;
+        }
+        const probe = new Image();
+        probe.src = url;
+        await probe.decode();
+        if (current === request) setImage({ filename, url });
+      } catch {
+        // Missing or undecodable assets leave the built-in wheel in place.
+        if (current === request) setImage(undefined);
       }
-      const probe = new Image();
-      probe.src = url;
-      await probe.decode();
-      if (!cancelled) setImage({ filename, url });
     };
-    // Missing or undecodable assets leave the built-in wheel in place.
-    void load().catch(() => {
-      if (!cancelled) setImage(undefined);
-    });
+    const unsubscribe = onConnectionOpened?.(() => void load());
+    void load();
     return () => {
-      cancelled = true;
+      request += 1;
+      unsubscribe?.();
     };
-  }, [filename, read]);
+  }, [filename, read, onConnectionOpened]);
 
   return image && image.filename === filename ? image.url : undefined;
 }

@@ -98,14 +98,15 @@ describe('WheelImageUpload', () => {
   });
 
   it('drops an upload still in progress when the page is left', async () => {
-    let finish: (
-      value: Awaited<ReturnType<typeof prepareWheelImage>>
-    ) => void = () => undefined;
-    vi.mocked(prepareWheelImage).mockReturnValue(
-      new Promise((resolve) => (finish = resolve))
-    );
+    vi.mocked(prepareWheelImage).mockResolvedValue({
+      ok: true,
+      bytes: BYTES,
+      width: 1,
+      height: 1,
+    });
+    const { promise, resolve: finish } = Promise.withResolvers<string>();
+    const saveImage = vi.fn(() => promise);
     const onChange = vi.fn();
-    const saveImage = vi.fn().mockResolvedValue(NEW_FILENAME);
     const { unmount } = render(
       <WheelImageUpload
         filename={SAVED_FILENAME}
@@ -117,9 +118,10 @@ describe('WheelImageUpload', () => {
     fireEvent.change(screen.getByLabelText('Wheel image'), {
       target: { files: [file()] },
     });
+    await waitFor(() => expect(saveImage).toHaveBeenCalledWith(BYTES));
     // Leaving Options unmounts the uploader; a new one may remove the image.
     unmount();
-    finish({ ok: true, bytes: BYTES, width: 1, height: 1 });
+    finish(NEW_FILENAME);
 
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(onChange).not.toHaveBeenCalled();

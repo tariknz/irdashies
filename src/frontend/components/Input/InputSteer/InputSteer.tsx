@@ -1,4 +1,4 @@
-import { useMemo, useRef, useEffect } from 'react';
+import { useMemo } from 'react';
 import {
   DefaultB,
   DefaultW,
@@ -66,24 +66,12 @@ export function InputSteer({
   gearSettings,
   flashColor,
 }: InputSteerProps) {
-  const wheelRef = useRef<HTMLDivElement>(null);
-
   // Memoize the wheel component selection (only changes when style/color change)
   const WheelComponent = useMemo(() => {
     const entry =
       wheelComponentMap[wheelStyle as keyof typeof wheelComponentMap];
     return (entry ?? wheelComponentMap.default)[wheelColor];
   }, [wheelStyle, wheelColor]);
-
-  // Use CSS custom properties for smooth updates without React re-renders
-  useEffect(() => {
-    if (wheelRef.current) {
-      wheelRef.current.style.setProperty(
-        '--wheel-rotation',
-        `${angleRad * -1}rad`
-      );
-    }
-  }, [angleRad]);
 
   if (wheelStyle === 'ring') {
     return (
@@ -102,10 +90,9 @@ export function InputSteer({
   return (
     <div className="w-full h-full flex fill-white relative">
       <div
-        ref={wheelRef}
         className="w-full h-full flex justify-center"
         style={{
-          transform: 'rotate(var(--wheel-rotation, 0rad))',
+          transform: `rotate(${-angleRad}rad)`,
           transformBox: 'fill-box',
           transformOrigin: 'center',
           willChange: 'transform',

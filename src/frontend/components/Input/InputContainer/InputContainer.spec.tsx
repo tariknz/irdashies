@@ -1,4 +1,4 @@
-import { render, waitFor } from '@testing-library/react';
+import { act, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { getWidgetDefaultConfig } from '@irdashies/types';
 import { InputContainer } from './InputContainer';
@@ -51,8 +51,16 @@ describe('InputContainer', () => {
   it('loads the custom wheel by filename and falls back for an invalid reference', async () => {
     const filename = `steering-wheel-${'a'.repeat(64)}.png`;
     const image = 'data:image/png;base64,iVBORw0KGgo=';
-    const load = vi.fn().mockResolvedValue(image);
-    vi.stubGlobal('dashboardBridge', { getWheelImageAsDataUrl: load });
+    const load = vi.fn().mockResolvedValueOnce(null).mockResolvedValue(image);
+    let reconnect: (() => void) | undefined;
+    const unsubscribe = vi.fn();
+    vi.stubGlobal('dashboardBridge', {
+      getWheelImageAsDataUrl: load,
+      onConnectionOpened: (callback: () => void) => {
+        reconnect = callback;
+        return unsubscribe;
+      },
+    });
     vi.stubGlobal(
       'Image',
       class {
@@ -75,12 +83,16 @@ describe('InputContainer', () => {
     const { container, rerender } = render(
       <InputContainer settings={settings} />
     );
+    expect(container.querySelector('img')).toBeNull();
+    expect(load).toHaveBeenCalledExactlyOnceWith(filename);
+
+    await act(async () => reconnect?.());
     await waitFor(() =>
       expect(container.querySelector('img')).toHaveAttribute('src', image)
     );
 
     rerender(<InputContainer steer={1} settings={settings} />);
-    expect(load).toHaveBeenCalledExactlyOnceWith(filename);
+    expect(load.mock.calls).toEqual([[filename], [filename]]);
 
     rerender(
       <InputContainer
@@ -98,6 +110,7 @@ describe('InputContainer', () => {
     );
     expect(container.querySelector('img')).toBeNull();
     expect(container.querySelector('svg')).toBeInTheDocument();
-    expect(load).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(unsubscribe).toHaveBeenCalledOnce();
   });
 });

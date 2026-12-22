@@ -10,13 +10,25 @@ describe('InputSteer custom wheel', () => {
       <InputSteer
         wheelStyle="custom"
         customImage={IMAGE}
-        angleRad={-Math.PI / 2}
+        angleRad={-1.5}
       />
     );
     const image = container.querySelector('img');
     expect(image).toHaveAttribute('src', IMAGE);
     // The image sits in the element that the steering angle rotates.
-    expect(image?.parentElement?.style.transform).toContain('--wheel-rotation');
+    expect(image?.parentElement?.style.transform).toBe('rotate(1.5rad)');
+  });
+
+  it('applies the current angle when switching away from Ring', () => {
+    const { container, rerender } = render(
+      <InputSteer wheelStyle="ring" angleRad={1} />
+    );
+    rerender(
+      <InputSteer wheelStyle="custom" customImage={IMAGE} angleRad={1} />
+    );
+    expect(container.querySelector('img')?.parentElement?.style.transform).toBe(
+      'rotate(-1rad)'
+    );
   });
 
   it('falls back to the default wheel until an image is uploaded', () => {

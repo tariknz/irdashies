@@ -101,6 +101,8 @@ export interface DashboardBridge {
   getPlayerIconImageAsDataUrl: (imagePath: string) => Promise<string | null>;
   saveWheelImage?: (bytes: Uint8Array) => Promise<string>;
   getWheelImageAsDataUrl?: (filename: string) => Promise<string | null>;
+  /** Browser source transport only. Notifies subscribers when a socket opens. */
+  onConnectionOpened?: (callback: () => void) => () => void;
   getAnalyticsOptOut: () => Promise<boolean>;
   setAnalyticsOptOut: (optOut: boolean) => Promise<void>;
   getCycleProfiles?: () => Promise<boolean>;
