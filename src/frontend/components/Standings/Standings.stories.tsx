@@ -675,9 +675,12 @@ export const TeamSession: Story = {
   ],
 };
 
+const reactiveTeamCapture = '/test-data/1763227688917';
+
 export const ReactiveTeamNames: Story = {
   decorators: [
-    TelemetryDecoratorWithConfig('/test-data/1763227688917', {
+    CaptureChannelDecorator(reactiveTeamCapture),
+    TelemetryDecoratorWithConfig(reactiveTeamCapture, {
       standings: {
         driverName: { enabled: false },
         teamName: { enabled: true },
