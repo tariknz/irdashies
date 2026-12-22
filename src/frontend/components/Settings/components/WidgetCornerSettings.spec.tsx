@@ -58,14 +58,16 @@ describe('WidgetCornerSettings', () => {
   it('starts off, following the general Corner Radius', () => {
     render(<WidgetCornerSettings widgetId="standings" />);
     expect(
-      screen.getByRole('switch', { name: 'Own Corner Radius' })
+      screen.getByRole('switch', { name: 'Override Corner Radius' })
     ).toHaveAttribute('aria-checked', 'false');
     expect(screen.queryByRole('slider')).toBeNull();
   });
 
   it('turns on with 6px corners, keeping the rest of the widget', () => {
     render(<WidgetCornerSettings widgetId="standings" />);
-    fireEvent.click(screen.getByRole('switch', { name: 'Own Corner Radius' }));
+    fireEvent.click(
+      screen.getByRole('switch', { name: 'Override Corner Radius' })
+    );
 
     expect(savedWidget('standings')).toMatchObject({
       scale: 125,
@@ -104,7 +106,9 @@ describe('WidgetCornerSettings', () => {
       ],
     };
     render(<WidgetCornerSettings widgetId="standings" />);
-    fireEvent.click(screen.getByRole('switch', { name: 'Own Corner Radius' }));
+    fireEvent.click(
+      screen.getByRole('switch', { name: 'Override Corner Radius' })
+    );
 
     expect(savedWidget('standings')).not.toHaveProperty('corners');
     expect(screen.queryByRole('slider')).toBeNull();

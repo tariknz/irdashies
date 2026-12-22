@@ -54,7 +54,7 @@ export const WidgetCornerSettings = ({
           className="text-md text-slate-300"
           title="Off: this widget uses General > Corner Radius. On: set each corner of this widget yourself."
         >
-          Own Corner Radius
+          Override Corner Radius
         </span>
         <ToggleSwitch
           ariaLabelledBy={`${id}-label`}
