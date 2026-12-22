@@ -22,13 +22,18 @@ const InstanceLabel = ({
   widget,
   isPrimary,
   nameId,
+  truncate = false,
 }: {
   widget: DashboardWidget;
   isPrimary: boolean;
   nameId?: string;
+  truncate?: boolean;
 }) => (
   <>
-    <span id={nameId} className="min-w-0 flex-1 truncate text-left">
+    <span
+      id={nameId}
+      className={`min-w-0 flex-1 text-left ${truncate ? 'truncate' : 'wrap-anywhere'}`}
+    >
       {isPrimary ? 'Default' : widget.id}
       {widget.placement === 'gantry' && ' (Gantry)'}
     </span>
@@ -87,6 +92,7 @@ export const WidgetInstanceManager = ({
             widget={current}
             isPrimary={isPrimary}
             nameId={valueId}
+            truncate
           />
         ) : (
           <span id={valueId} className="flex-1 truncate text-left">
