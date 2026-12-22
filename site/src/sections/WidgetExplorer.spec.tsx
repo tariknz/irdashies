@@ -20,6 +20,31 @@ it('keeps the iRacing race menu separate from the LMU explorer', () => {
   expect(EXCLUDED_RACE_WIDGETS.has('brakepressure')).toBe(true);
 });
 
+it('answers a preview frame at once, so it does not wait for a language', () => {
+  const { unmount } = render(<WidgetExplorer />);
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  const child = frame.contentWindow as Window;
+  const post = vi
+    .spyOn(child, 'postMessage')
+    .mockImplementation(() => undefined);
+  const ask = () =>
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        source: child,
+        data: { type: 'preview:language' },
+      })
+    );
+  ask();
+  expect(post.mock.calls).toEqual([
+    [{ type: 'preview:language', language: 'en' }, '*'],
+  ]);
+  unmount();
+  ask();
+  expect(post).toHaveBeenCalledOnce();
+  frame.remove();
+});
+
 it('filters both pickers and keeps only compatible selections across simulators', async () => {
   render(<WidgetExplorer />);
   const switchTo = (name: string) =>

@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ErrorBoundary } from './components/ErrorBoundary/ErrorBoundary';
 import { LanguageProvider } from './i18n';
-import { servePreviewLanguage } from './i18n/previewLanguage';
+import { servePreviewLanguage } from './i18n/servePreviewLanguage';
 import {
   startWindowLanguage,
   windowLanguageRole,
