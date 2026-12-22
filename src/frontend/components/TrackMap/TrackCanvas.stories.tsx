@@ -733,6 +733,7 @@ export const DriverStatus: StoryObj<
     trackId: 1,
     drivers: statusPreviewDrivers,
     debug: false,
+    isMinimalCar: false,
     showDriverStatus: true,
     driverStatus: { 2: 'repair', 10: 'penalty', 13: 'slowdown' },
   },

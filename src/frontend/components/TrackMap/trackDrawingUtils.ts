@@ -2,6 +2,7 @@ import { getColor } from '@irdashies/utils/colors';
 import type { TrackDriver } from './TrackCanvas';
 import type { TrackDrawing } from '@irdashies/domain/track';
 import type {
+  MapDriverStatus,
   MapDriverStatusByCarIdx,
   Sector,
   TrackMapConfig,
@@ -221,9 +222,23 @@ export const drawDrivers = (
     const color = driverColors[driver.CarIdx];
     if (!color) return;
 
-    if (isPlayer && hidePlayer) return;
-
+    const status = statusByCarIdx?.[driver.CarIdx];
+    const offTrack = !!driversOffTrack[driver.CarIdx];
     const circleRadius = isPlayer ? playerCircleSize : driverCircleSize;
+    if (isPlayer && hidePlayer) {
+      if (status) {
+        // Leave the status stroke outside the custom image drawn over the car.
+        drawDriverStatusRing(
+          ctx,
+          position,
+          circleRadius + OFF_TRACK_STROKE_WIDTH / 2,
+          status,
+          offTrack
+        );
+      }
+      return;
+    }
+
     const fontSize = circleRadius * (trackmapFontSize / 100);
     const originalColor = color.fill;
     let fillColor = color.fill;
@@ -248,13 +263,12 @@ export const drawDrivers = (
     ctx.arc(position.x, position.y, circleRadius, 0, 2 * Math.PI);
     ctx.fill();
 
-    // draw a border?
-    if (driversOffTrack[driver.CarIdx]) {
-      if (!statusByCarIdx?.[driver.CarIdx]) {
-        ctx.strokeStyle = getColor('yellow', 400);
-        ctx.lineWidth = OFF_TRACK_STROKE_WIDTH;
-        ctx.stroke();
-      }
+    if (status) {
+      drawDriverStatusRing(ctx, position, circleRadius, status, offTrack);
+    } else if (offTrack) {
+      ctx.strokeStyle = getColor('yellow', 400);
+      ctx.lineWidth = OFF_TRACK_STROKE_WIDTH;
+      ctx.stroke();
     } else if (
       !isPlayer &&
       !onPitRoad &&
@@ -306,63 +320,47 @@ export type PositionedTrackDriver = TrackDriver & {
   textMetricsCache?: TextMetricsCache;
 };
 
-/** Paint rings under the markers so neighbouring car numbers take priority. */
-export const drawDriverStatusRings = (
+const drawDriverStatusRing = (
   ctx: CanvasRenderingContext2D,
-  drivers: readonly PositionedTrackDriver[],
-  statusByCarIdx: MapDriverStatusByCarIdx,
-  driversOffTrack: readonly boolean[],
-  driverCircleSize: number,
-  playerCircleSize: number,
-  scale: number
+  { x, y }: PositionedTrackDriver['position'],
+  radius: number,
+  status: MapDriverStatus,
+  offTrack: boolean
 ) => {
-  for (const entry of drivers) {
-    const status = statusByCarIdx[entry.driver.CarIdx];
-    if (!status) continue;
-
-    const markerRadius = entry.isPlayer ? playerCircleSize : driverCircleSize;
-    const strokeWidth =
-      Math.min(2.6, Math.max(1.5, markerRadius * scale * 0.17)) / scale;
-    const radius =
-      markerRadius + LEADER_STROKE_WIDTH / 2 + 0.7 / scale + strokeWidth / 2;
-    const { x, y } = entry.position;
-    const offTrack = driversOffTrack[entry.driver.CarIdx];
-
-    ctx.lineWidth = strokeWidth;
-    if (offTrack) {
-      ctx.strokeStyle = getColor('yellow', 400);
-      ctx.beginPath();
-      ctx.arc(x, y, radius, 0, Math.PI);
-      ctx.stroke();
-    }
-
+  ctx.lineWidth = OFF_TRACK_STROKE_WIDTH;
+  if (offTrack) {
+    ctx.strokeStyle = getColor('yellow', 400);
     ctx.beginPath();
-    if (status === 'slowdown') {
-      // Leave the lower half solid on an off-track car.
-      for (let quadrant = offTrack ? 2 : 0; quadrant < 4; quadrant++) {
-        const start = (quadrant * Math.PI) / 2;
-        ctx.moveTo(x + Math.cos(start) * radius, y + Math.sin(start) * radius);
-        ctx.arc(x, y, radius, start, start + Math.PI / 3);
-      }
-    } else {
-      ctx.arc(x, y, radius, offTrack ? Math.PI : 0, 2 * Math.PI);
-    }
-
-    if (status === 'penalty') {
-      // Edge the same black stroke to keep it visible over dark surfaces.
-      ctx.strokeStyle = '#e2e8f0';
-      ctx.lineWidth = strokeWidth + 0.8 / scale;
-      ctx.stroke();
-      ctx.lineWidth = strokeWidth;
-    }
-    ctx.strokeStyle =
-      status === 'repair'
-        ? '#fb923c'
-        : status === 'penalty'
-          ? '#000000'
-          : '#facc15';
+    ctx.arc(x, y, radius, 0, Math.PI);
     ctx.stroke();
   }
+
+  ctx.beginPath();
+  if (status === 'slowdown') {
+    // Leave the lower half solid on an off-track car.
+    for (let quadrant = offTrack ? 2 : 0; quadrant < 4; quadrant++) {
+      const start = (quadrant * Math.PI) / 2;
+      ctx.moveTo(x + Math.cos(start) * radius, y + Math.sin(start) * radius);
+      ctx.arc(x, y, radius, start, start + Math.PI / 3);
+    }
+  } else {
+    ctx.arc(x, y, radius, offTrack ? Math.PI : 0, 2 * Math.PI);
+  }
+
+  if (status === 'penalty') {
+    // Edge the same black stroke to keep it visible over dark surfaces.
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = OFF_TRACK_STROKE_WIDTH + 4;
+    ctx.stroke();
+    ctx.lineWidth = OFF_TRACK_STROKE_WIDTH;
+  }
+  ctx.strokeStyle =
+    status === 'repair'
+      ? '#fb923c'
+      : status === 'penalty'
+        ? '#000000'
+        : '#facc15';
+  ctx.stroke();
 };
 
 // ---------------------------------------------------------------------------

@@ -195,7 +195,7 @@ it('adds and clears a status ring while idle without repainting the cached track
   expect(events(canvas)).toEqual(['clear', 'static', 'text:7']);
 });
 
-it('shares a single radius between off-track and slowdown arcs', () => {
+it('draws a split slowdown and off-track ring on the marker edge', () => {
   offTrack[7] = true;
   const view = render(
     <TrackCanvas
@@ -212,15 +212,17 @@ it('shares a single radius between off-track and slowdown arcs', () => {
     'stroke:#facc15',
     'text:7',
   ]);
-  const ringArcs = arcs.mock.calls
+  const [markerArc, ...ringArcs] = arcs.mock.calls
     .filter(([target]) => target === canvas)
-    .slice(-4, -1);
+    .slice(-4);
   expect(ringArcs.map(([, , start]) => start)).toEqual([
     0,
     Math.PI,
     (3 * Math.PI) / 2,
   ]);
-  expect(new Set(ringArcs.map(([, radius]) => radius)).size).toBe(1);
+  expect(ringArcs.map(([, radius]) => radius)).toEqual(
+    Array(3).fill(markerArc[1])
+  );
 });
 
 describe.each(['track', 'flat', 'both'] as const)(

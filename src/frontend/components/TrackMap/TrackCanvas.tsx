@@ -22,7 +22,6 @@ import {
   drawStartFinishLine,
   drawTurnNames,
   drawDrivers,
-  drawDriverStatusRings,
   drawSectorColors,
   drawSectorDividers,
   compareDriverDrawOrder,
@@ -464,17 +463,6 @@ const LoadedTrackCanvas = ({
 
       setupCanvasContext(ctx, scale, offsetX, offsetY, isMinimalCar);
       const hasIconOverlay = !!playerIconDataUrl;
-      if (driverStatus) {
-        drawDriverStatusRings(
-          ctx,
-          positionedDrivers,
-          driverStatus,
-          driversOffTrack,
-          driverCircleSize,
-          playerCircleSize,
-          scale
-        );
-      }
       drawDrivers(
         ctx,
         positionedDrivers,
