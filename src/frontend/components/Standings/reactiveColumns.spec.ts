@@ -154,6 +154,14 @@ describe('useReactiveColumns', () => {
     expect(rows).not.toHaveBeenCalled();
   });
 
+  it('keeps rendering at fixed width for a malformed saved preference', () => {
+    const cfg = config([], { reactiveColumns: { pitStatus: true } });
+    const rows = vi.fn(() => [car(1)]);
+    const { result } = renderHook(() => useReactiveColumns(cfg, rows, {}));
+    expect(result.current).toEqual({ settings: cfg, fitContent: false });
+    expect(rows).not.toHaveBeenCalled();
+  });
+
   it('fits the content while a reactive column is switched on', () => {
     const { result } = renderHook(() =>
       useReactiveColumns(config(['gap']), () => [car(1)], {})

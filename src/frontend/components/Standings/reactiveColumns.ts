@@ -1,6 +1,9 @@
 import { useMemo } from 'react';
 import type { Gap } from '@irdashies/domain';
-import type { LmuFinishState } from '@irdashies/types';
+import {
+  normalizeReactiveColumns,
+  type LmuFinishState,
+} from '@irdashies/types';
 import { formatDeltaValue } from './components/DriverInfoRow/cells/DeltaCell';
 import { compoundShows } from '../shared/Compound/compoundShows';
 import {
@@ -109,8 +112,9 @@ export const activeReactiveColumns = (
   config: ReactiveConfig | undefined
 ): string[] =>
   config
-    ? (config.reactiveColumns ?? []).filter(
-        (id) => id in REACTIVE_COLUMNS && !!columnOf(config, id)?.enabled
+    ? normalizeReactiveColumns(config.reactiveColumns).filter(
+        (id) =>
+          Object.hasOwn(REACTIVE_COLUMNS, id) && !!columnOf(config, id)?.enabled
       )
     : [];
 

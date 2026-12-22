@@ -307,7 +307,7 @@ export default defineWidgetManifest({
       type: 'boolean',
       label: 'Badges Add Width',
       description:
-        'With reactive columns on: a status badge adds width beside the name. Off: badges share the name width and the widget keeps its size.',
+        'With Hide when empty on, status badges widen the name column. Uncheck to keep the name column at a fixed width.',
     },
     'carManufacturer.hideIfSingleMake': {
       type: 'boolean',

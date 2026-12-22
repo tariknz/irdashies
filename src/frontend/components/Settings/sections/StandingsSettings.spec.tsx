@@ -129,8 +129,49 @@ describe('StandingsSettings', () => {
       screen.getByRole('checkbox', { name: 'Badges Add Width' })
     ).toBeChecked();
 
-    fireEvent.click(hideWhenEmpty);
+    const pitStatus = screen.getByRole('switch', { name: 'Pit Status' });
+    fireEvent.click(pitStatus);
+    expect(saved()?.reactiveColumns).toEqual(['pitStatus']);
+    expect(
+      screen.queryByRole('checkbox', { name: 'Badges Add Width' })
+    ).toBeNull();
+
+    fireEvent.click(pitStatus);
+    const restoredOptions = within(
+      screen.getByRole('group', { name: 'Pit Status settings' })
+    );
+    const restoredCheckbox = restoredOptions.getByRole('checkbox', {
+      name: 'Hide when empty',
+    });
+    expect(restoredCheckbox).toBeChecked();
+    expect(
+      screen.getByRole('checkbox', { name: 'Badges Add Width' })
+    ).toBeChecked();
+    fireEvent.click(restoredCheckbox);
     expect(saved()?.reactiveColumns).toEqual([]);
+  });
+
+  it('lets a checkbox replace a malformed Hide when empty preference', () => {
+    mocks.dashboard = {
+      widgets: [
+        {
+          ...overlay,
+          config: { ...overlay.config, reactiveColumns: 'pitStatus' },
+        },
+      ],
+    };
+    render(<StandingsSettings />);
+    const options = within(
+      screen.getByRole('group', { name: 'Pit Status settings' })
+    );
+    const hideWhenEmpty = options.getByRole('checkbox', {
+      name: 'Hide when empty',
+    });
+    expect(hideWhenEmpty).not.toBeChecked();
+    fireEvent.click(hideWhenEmpty);
+    expect(mocks.dashboard.widgets[0].config?.reactiveColumns).toEqual([
+      'pitStatus',
+    ]);
   });
 
   it('keeps Hide when empty collapsed when it is the only column option', () => {

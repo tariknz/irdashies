@@ -1,16 +1,16 @@
+import { normalizeReactiveColumns } from '@irdashies/types';
 import { REACTIVE_COLUMNS } from '../../Standings/reactiveColumns';
 
 /**
- * The Hide when empty checkbox for a supported Standings or Relative column. No column is reactive until the user
- * turns it on, so saved profiles keep their fixed width.
+ * The Hide when empty checkbox for a supported Standings or Relative column.
  */
 export const reactiveColumnToggle = (
   id: string,
   reactiveColumns: readonly string[] | undefined,
   onChange: (reactiveColumns: string[]) => void
 ) => {
-  if (!(id in REACTIVE_COLUMNS)) return undefined;
-  const current = reactiveColumns ?? [];
+  if (!Object.hasOwn(REACTIVE_COLUMNS, id)) return undefined;
+  const current = normalizeReactiveColumns(reactiveColumns);
   return {
     enabled: current.includes(id),
     onToggle: (on: boolean) => {

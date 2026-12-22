@@ -11,6 +11,7 @@ import { TabButton } from '../components/TabButton';
 import { SettingsTabBar } from '../components/SettingsTabBar';
 import { SortableList } from '../../SortableList';
 import { DraggableSettingItem } from '../components/DraggableSettingItem';
+import { activeReactiveColumns } from '../../Standings/reactiveColumns';
 import { reactiveColumnToggle } from '../components/reactiveColumnToggle';
 import { BadgeFormatPreview } from '../components/BadgeFormatPreview';
 import { IRACING_BADGE_FORMATS } from '../components/badgeFormats';
@@ -289,7 +290,7 @@ const DisplaySettingsList = ({
                     variant="compact"
                   />
                   {settings.config.driverName.showStatusBadges !== false &&
-                    (settings.config.reactiveColumns?.length ?? 0) > 0 && (
+                    activeReactiveColumns(settings.config).length > 0 && (
                       <SettingProp
                         path="driverName.reactiveStatusBadges"
                         variant="compact"
