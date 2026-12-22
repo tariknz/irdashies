@@ -96,6 +96,7 @@ export const useWidgetInstances = (widgetType: WidgetId, widgetId: string) => {
     create({
       layout: offset(current.layout),
       scale: current.scale,
+      ...(current.corners && { corners: { ...current.corners } }),
       config: copyConfig(current.config),
     });
   };
