@@ -37,6 +37,20 @@ const SETTLE_MS = 250;
 const SETTINGS_SIZE = [808, 656];
 const WIDGET_SIZE = [1920, 1080];
 
+const OPTIONS = ['story', 'lang', 'max', 'windows', 'minutes', 'json'];
+/** A mistyped option would otherwise start a scan of everything. */
+function checkOptions() {
+  const unknown = process.argv
+    .slice(2)
+    .find(
+      (argument) => !OPTIONS.some((name) => argument.startsWith(`--${name}=`))
+    );
+  if (unknown)
+    throw new Error(
+      `Unknown option ${unknown}. Use --name=value with: ${OPTIONS.join(', ')}`
+    );
+}
+
 const option = (name) =>
   process.argv
     .find((argument) => argument.startsWith(`--${name}=`))
@@ -373,6 +387,7 @@ async function main() {
   await app.whenReady();
   let server;
   try {
+    checkOptions();
     if (!fs.existsSync(path.join(ROOT, 'index.json')))
       throw new Error('Run `npm run build-storybook` first');
     server = await serve();
