@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PitStopRecord, Session, Telemetry } from '@irdashies/types';
-import { TrackLocation } from '@irdashies/types';
+import { PIT_STOP_CAPACITY, TrackLocation } from '@irdashies/types';
 import { DRIVER_SETTLE_SECONDS, PitStopProcessor } from './PitStopProcessor';
 import { rememberSimSession } from '../league/simSession';
 
@@ -124,9 +124,14 @@ describe('PitStopProcessor', () => {
     cars[71] = inStall();
     processor.onFrame(frame(128, cars));
     cars[0] = onTrack(6);
-    cars[71] = { ...onTrack(6), repairs: 2 };
+    cars[71] = { ...onTrack(6), repairs: 2, compound: 1 };
     processor.onFrame(frame(140, cars));
 
+    expect(processor.tyreHistory()[71]).toEqual({
+      count: 1,
+      all: [0],
+      changes: [0],
+    });
     expect(stopsOf(processor)).toEqual([
       expect.objectContaining({ carIdx: 0, entryTime: 101, stallSeconds: 30 }),
       expect.objectContaining({
@@ -365,6 +370,135 @@ describe('PitStopProcessor', () => {
     });
   });
 
+  it('records only completed stall visits and keeps separate bounded compound histories', () => {
+    const processor = new PitStopProcessor();
+    processor.init(session(ROSTER));
+    processor.onFrame(frame(0, [onTrack(), onTrack()]));
+    processor.onFrame(frame(1, [onPitRoad(), onTrack()]));
+    processor.onFrame(frame(13, [onTrack(), onTrack()]));
+    expect(processor.tyreHistory()).toEqual({});
+    const pit = (time: number, before: number, after: number) => {
+      const previous = processor.tyreHistory();
+      processor.onFrame(
+        frame(time, [{ ...onPitRoad(), compound: before }, onTrack()])
+      );
+      processor.onFrame(frame(time + 5, [inStall(), onTrack()]));
+      expect(processor.tyreHistory()).toBe(previous);
+      processor.onFrame(
+        frame(time + 20, [{ ...onTrack(), compound: after }, onTrack()])
+      );
+    };
+    pit(20, 0, 1);
+    pit(50, 1, 1);
+    const first = processor.tyreHistory();
+    expect(first).toEqual({ 0: { count: 2, all: [0, 1], changes: [0] } });
+    pit(80, -1, 2); // Missing entry, previous exit was compound 1.
+    pit(110, 2, 2);
+    pit(140, 2, 1);
+    expect(processor.tyreHistory()[0]).toEqual({
+      count: 5,
+      all: [1, 1, 2, 2],
+      changes: [0, 1, 2],
+    });
+    expect(first[0].count).toBe(2);
+    const restored = new PitStopProcessor();
+    restored.restore(stopsOf(processor));
+    expect(restored.tyreHistory()).toEqual(processor.tyreHistory());
+    processor.onFrame(frame(1, [onTrack()], 1));
+    expect(processor.tyreHistory()).toEqual({});
+  });
+
+  it('counts a completed stop with a missing exit sample without inventing a tyre change', () => {
+    const processor = new PitStopProcessor();
+    processor.onFrame(frame(0, [onTrack()]));
+    processor.onFrame({
+      ...frame(10, [onPitRoad()]),
+      LmuCarIdxWheelCompounds: { value: [0, 0, 1, 1] },
+    } as Telemetry);
+    processor.onFrame(frame(15, [inStall()]));
+    processor.onFrame(frame(30, [{ ...onTrack(), compound: -1 }]));
+    expect(stopsOf(processor)[0].compoundOut).toBe(-1);
+    expect(processor.tyreHistory()[0]).toEqual({
+      count: 1,
+      all: [[0, 0, 1, 1]],
+      changes: [],
+    });
+    const restored = new PitStopProcessor();
+    restored.restore(stopsOf(processor), processor.tyreArchive());
+    expect(restored.tyreHistory()).toEqual(processor.tyreHistory());
+  });
+
+  it('restores histories and last exits after their stops age out of the log', () => {
+    const processor = new PitStopProcessor();
+    processor.onFrame(frame(0, [onTrack(), onTrack()]));
+    processor.onFrame(frame(1, [onPitRoad(), onTrack()]));
+    processor.onFrame(frame(2, [inStall(), onTrack()]));
+    processor.onFrame(frame(3, [{ ...onTrack(), compound: 1 }, onTrack()]));
+    for (let i = 1; i <= PIT_STOP_CAPACITY + 1; i++) {
+      const time = 3 * i + 1;
+      processor.onFrame(frame(time, [onTrack(), onPitRoad()]));
+      processor.onFrame(frame(time + 1, [onTrack(), inStall()]));
+      processor.onFrame(frame(time + 2, [onTrack(), onTrack()]));
+    }
+    const retained = stopsOf(processor);
+    expect(retained).toHaveLength(PIT_STOP_CAPACITY);
+    expect(retained.every(({ carIdx }) => carIdx === 1)).toBe(true);
+    expect(processor.tyreHistory()[1].count).toBe(PIT_STOP_CAPACITY + 1);
+
+    const restored = new PitStopProcessor();
+    const restartTime = (PIT_STOP_CAPACITY + 2) * 3 + 1;
+    restored.onFrame(frame(restartTime, [onTrack(), onTrack()]));
+    restored.restore(retained, processor.tyreArchive());
+    expect(restored.tyreHistory()).toEqual(processor.tyreHistory());
+    restored.onFrame(
+      frame(restartTime + 1, [{ ...onPitRoad(), compound: -1 }, onTrack()])
+    );
+    restored.onFrame(frame(restartTime + 2, [inStall(), onTrack()]));
+    restored.onFrame(
+      frame(restartTime + 3, [{ ...onTrack(), compound: 3 }, onTrack()])
+    );
+    expect(restored.tyreHistory()[0]).toEqual({
+      count: 2,
+      all: [0, 1],
+      changes: [0, 1],
+    });
+    expect(stopsOf(restored)).toHaveLength(PIT_STOP_CAPACITY);
+  });
+
+  it('clears the old history when a different offline event starts with the same session number', () => {
+    const processor = new PitStopProcessor();
+    const offline = session(ROSTER, 0);
+    processor.init(offline);
+    processor.onFrame(frame(0, [onTrack()]));
+    processor.onFrame(frame(1, [onPitRoad()]));
+    processor.onFrame(frame(2, [inStall()]));
+    processor.onFrame(frame(3, [onTrack()]));
+    processor.init(offline);
+    expect(processor.tyreHistory()[0].count).toBe(1);
+    processor.onLifecycle({ type: 'disconnect' });
+    expect(processor.tyreHistory()[0].count).toBe(1);
+    processor.init(offline);
+    processor.onFrame(frame(0, [onTrack()]));
+    expect(processor.tyreHistory()).toEqual({});
+    expect(stopsOf(processor)).toEqual([]);
+  });
+
+  it('copies split wheel readings when only the rear axle changes', () => {
+    const processor = new PitStopProcessor();
+    const wheels = [0, 0, 1, 1];
+    const withWheels = (time: number, car: CarState) =>
+      ({
+        ...frame(time, [car]),
+        LmuCarIdxWheelCompounds: { value: wheels },
+      }) as Telemetry;
+    processor.onFrame(withWheels(0, onTrack()));
+    processor.onFrame(withWheels(10, onPitRoad()));
+    processor.onFrame(withWheels(15, inStall()));
+    wheels.fill(0);
+    processor.onFrame(withWheels(30, onTrack()));
+    expect(processor.tyreHistory()[0].changes).toEqual([[0, 0, 1, 1]]);
+  });
+
   it('skips the pace car', () => {
     const processor = new PitStopProcessor();
     processor.init(
@@ -428,6 +562,10 @@ describe('PitStopProcessor', () => {
     cars[64] = inStall();
     processor.onFrame(frame(110, cars));
     processor.onLifecycle({ type: 'disconnect' });
+    expect(processor.tyreHistory()).toEqual({});
+    const restored = new PitStopProcessor();
+    restored.restore(stopsOf(processor));
+    expect(restored.tyreHistory()).toEqual({});
 
     expect(stopsOf(processor)[0]).toMatchObject({
       carIdx: 64,

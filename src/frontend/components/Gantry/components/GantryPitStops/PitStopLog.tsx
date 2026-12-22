@@ -58,7 +58,10 @@ interface LogRowProps {
 const LogRow = memo(
   ({ row, followed, receivedAt, showClass, replay }: LogRowProps) => {
     const { stop, car } = row;
-    const compoundChanged = stop.compoundOut !== stop.compoundIn;
+    const compoundChanged =
+      stop.compoundIn >= 0 &&
+      stop.compoundOut >= 0 &&
+      stop.compoundIn !== stop.compoundOut;
     const sessionNum = replay.sessionNum;
     const canReplay = replay.available && sessionNum !== null && !!car;
     const handleReplay = () => {

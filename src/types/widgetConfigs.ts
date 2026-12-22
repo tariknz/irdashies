@@ -53,6 +53,27 @@ export interface DriverNameConfig {
   nameFormat?: NameFormat;
 }
 
+export interface CompoundConfig {
+  enabled: boolean;
+  displayMode?: 'trail' | 'stack' | 'dots';
+  history?: 'changes' | 'all' | 'current';
+  iconStyle?: 'original' | 'ring' | 'letter';
+  showPitCount?: boolean;
+}
+
+export function needsTyreHistory(
+  compound?: CompoundConfig,
+  displayOrder?: readonly string[]
+) {
+  return (
+    !!compound?.enabled &&
+    (!displayOrder || displayOrder.includes('compound')) &&
+    (compound.history === 'all' ||
+      compound.history === 'changes' ||
+      !!compound.showPitCount)
+  );
+}
+
 export interface PitStatusConfig {
   enabled: boolean;
   showPitTime?: boolean;
@@ -216,7 +237,7 @@ export interface StandingsConfig {
     /** Lists every driver instead of the slice around the player. */
     showAll?: boolean;
   };
-  compound: { enabled: boolean };
+  compound: CompoundConfig;
   carManufacturer: { enabled: boolean; hideIfSingleMake?: boolean };
   radio?: { persistenceSeconds: number };
   lapTimeDeltas: { enabled: boolean; numLaps: number; decimalPlaces: number };
@@ -268,7 +289,7 @@ export interface RelativeConfig {
   carNumber: { enabled: boolean };
   lastTime: { enabled: boolean; timeFormat: TimeFormat };
   fastestTime: { enabled: boolean; timeFormat: TimeFormat };
-  compound: { enabled: boolean };
+  compound: CompoundConfig;
   carManufacturer: { enabled: boolean; hideIfSingleMake?: boolean };
   radio?: { persistenceSeconds: number };
   titleBar: { enabled: boolean; progressBar: { enabled: boolean } };

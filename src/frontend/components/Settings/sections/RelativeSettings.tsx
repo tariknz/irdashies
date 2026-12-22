@@ -80,7 +80,12 @@ const sortableSettings: SortableSetting[] = [
     configKey: 'avgLapTime',
     hasSubSetting: true,
   },
-  { id: 'compound', label: 'Tire Compound', configKey: 'compound' },
+  {
+    id: 'compound',
+    label: 'Tire Compound',
+    configKey: 'compound',
+    hasSubSetting: true,
+  },
   {
     id: 'lapTimeDeltas',
     label: 'Lap Delta',
@@ -210,6 +215,17 @@ const DisplaySettingsList = ({
                   }
                 />
               )}
+            {configKey === 'compound' && settings.config.compound.enabled && (
+              <>
+                <SettingProp path="compound.history" variant="compact" />
+                {(settings.config.compound.history ?? 'current') !==
+                  'current' && (
+                  <SettingProp path="compound.displayMode" variant="compact" />
+                )}
+                <SettingProp path="compound.iconStyle" variant="compact" />
+                <SettingProp path="compound.showPitCount" variant="compact" />
+              </>
+            )}
             {setting.hasSubSetting &&
               configKey === 'pitStatus' &&
               settings.config.pitStatus.enabled && (

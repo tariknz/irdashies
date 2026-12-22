@@ -241,7 +241,7 @@ describe('settings widget preview', () => {
     expect(disconnect).not.toHaveBeenCalled();
   });
 
-  it('asks for a steady player demo for the lap trace, and the full one otherwise', async () => {
+  it('requests the matching demo for each preview', async () => {
     const ready = async (widgetId: string, title: string) => {
       const { unmount } = render(<WidgetPreview widgetId={widgetId} />);
       const frame = screen.getByTitle(title) as HTMLIFrameElement;
@@ -256,8 +256,15 @@ describe('settings widget preview', () => {
       unmount();
     };
     await ready('laptrace', 'Lap Trace demo');
+    await ready('standings', 'Standings demo');
+    await ready('relative', 'Relative demo');
     await ready('input', 'Input Traces demo');
-    expect(connect.mock.calls).toEqual([['steadyPlayer'], ['full']]);
+    expect(connect.mock.calls).toEqual([
+      ['steadyPlayer'],
+      ['tyres'],
+      ['tyres'],
+      ['full'],
+    ]);
   });
 
   it('tells the frame which sim the settings window sees', async () => {

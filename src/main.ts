@@ -84,7 +84,11 @@ import {
   flushPitStopHistoryOnShutdown,
   getPitStopHistoryStore,
 } from './app/storage/pitStopHistory';
-import { PitStopRuntime } from './app/processors/pitStopRuntime';
+import {
+  PitStopRuntime,
+  shouldRecordPitStops,
+  gantryPitLogEnabled,
+} from './app/processors/pitStopRuntime';
 import { createPitStopPersistence } from './app/processors/pitStopPersistence';
 import {
   flushIncidentsOnShutdown,
@@ -351,10 +355,6 @@ const pitStopPersistence = createPitStopPersistence(
   getIsMockSource
 );
 
-/**
- * Hosts pit stop recording like lap history: gated on the Gantry widget, and
- * kept running while the Gantry window is closed.
- */
 function setupPitStopRuntime(
   initialDashboard: DashboardLayout,
   replayContext: ReplayContextRuntime
@@ -373,8 +373,10 @@ function setupPitStopRuntime(
   );
 
   const applyDashboard = (layout: DashboardLayout | undefined) => {
-    const widget = layout?.widgets.find((w) => w.id === 'gantry');
-    runtime.updateEnabled(widget?.enabled ?? false);
+    runtime.updateEnabled(
+      shouldRecordPitStops(layout),
+      gantryPitLogEnabled(layout)
+    );
   };
   applyDashboard(initialDashboard);
   const unsubscribeDashboard = onDashboardUpdated(applyDashboard);

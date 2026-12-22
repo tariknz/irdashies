@@ -32,7 +32,7 @@ export const isWidgetPreviewStatus = (
  * an even pace, leaving out the scripted moments that slow it: a lap trace
  * slides with the car, so it would stand still through them.
  */
-export const WIDGET_PREVIEW_DEMOS = ['full', 'steadyPlayer'] as const;
+export const WIDGET_PREVIEW_DEMOS = ['full', 'steadyPlayer', 'tyres'] as const;
 export type WidgetPreviewDemo = (typeof WIDGET_PREVIEW_DEMOS)[number];
 
 export const isWidgetPreviewDemo = (
@@ -40,13 +40,13 @@ export const isWidgetPreviewDemo = (
 ): value is WidgetPreviewDemo =>
   WIDGET_PREVIEW_DEMOS.some((demo) => demo === value);
 
-const STEADY_PLAYER_WIDGETS: ReadonlySet<string> = new Set(['laptrace']);
-
 /** The demo a widget type is previewed with. */
 export const widgetPreviewDemoFor = (
   widgetType: string | undefined
-): WidgetPreviewDemo =>
-  widgetType && STEADY_PLAYER_WIDGETS.has(widgetType) ? 'steadyPlayer' : 'full';
+): WidgetPreviewDemo => {
+  if (widgetType === 'standings' || widgetType === 'relative') return 'tyres';
+  return widgetType === 'laptrace' ? 'steadyPlayer' : 'full';
+};
 
 /** A separate demo source; never changes the simulator feeding live overlays. */
 export interface WidgetPreviewBridge extends ChannelBridge {
