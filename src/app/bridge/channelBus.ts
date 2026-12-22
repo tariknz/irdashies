@@ -293,14 +293,18 @@ export class ChannelBus {
   }
 
   /**
-   * Highest delivery rate any visible subscriber currently wants, across all
-   * snapshot channels — undefined when nothing visible is subscribed. The SDK
-   * poll loop reads this to decide whether a 60 Hz consumer (LapTrace's sample
-   * channel, the Input widget) is on screen and worth polling the sim for.
+   * Highest delivery rate any visible subscriber currently wants, optionally
+   * limited to one channel. The SDK poll loop uses the overall rate to choose
+   * how often to poll the sim.
    */
-  maxActiveRateHz(): number | undefined {
+  maxActiveRateHz(channel?: string): number | undefined {
     let max: number | undefined;
-    for (const subscribers of this.subscriptions.values()) {
+    const groups =
+      channel === undefined
+        ? this.subscriptions.values()
+        : [this.subscriptions.get(channel)];
+    for (const subscribers of groups) {
+      if (!subscribers) continue;
       for (const subscription of subscribers.values()) {
         if (!subscription.active || subscription.rateHz === 'event') continue;
         if (max === undefined || subscription.rateHz > max) {

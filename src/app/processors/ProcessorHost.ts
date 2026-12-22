@@ -83,6 +83,8 @@ export interface ProcessorDefinition<K extends ProcessorChannel> {
    * visible again. Off by default so a hidden window costs nothing.
    */
   readonly processWhileHidden?: boolean;
+  /** Allow visible subscribers to raise the declared processor cadence. */
+  readonly followSubscriberRate?: boolean;
   readonly metricsPrefix: string;
   create(
     context: ProcessorFactoryContext
@@ -100,6 +102,7 @@ interface RuntimeState {
     ProcessorChannel
   >;
   tickSchedule: TickSchedule;
+  tickRateHz?: number;
   lastPublishedToken?: unknown;
 }
 
@@ -282,6 +285,7 @@ export class ProcessorHost {
             this.directDemand.delete(processorChannel);
           }
           this.reconcileDemand();
+          this.updateTickRate(state);
           // Seed the first visible window. For a processWhileHidden processor
           // this is the only way a re-shown window sees what it missed.
           if (!wasVisible && activeCount > 0 && state.processor) {
@@ -341,7 +345,11 @@ export class ProcessorHost {
       if (
         !processor ||
         !this.activeDemand.has(state.definition.channel) ||
-        !takeTick(state.tickSchedule, processor.tickRateHz, frameTime)
+        !takeTick(
+          state.tickSchedule,
+          state.tickRateHz ?? processor.tickRateHz,
+          frameTime
+        )
       ) {
         continue;
       }
@@ -455,6 +463,19 @@ export class ProcessorHost {
     });
     if (!succeeded) state.processor = undefined;
     state.tickSchedule = {};
+    this.updateTickRate(state);
+  }
+
+  private updateTickRate(state: RuntimeState): void {
+    const baseRateHz = state.processor?.tickRateHz;
+    if (!state.definition.followSubscriberRate || typeof baseRateHz !== 'number')
+      return;
+
+    const subscriberRateHz = this.bus.maxActiveRateHz(state.definition.channel);
+    const tickRateHz = Math.max(baseRateHz, subscriberRateHz ?? baseRateHz);
+    if (tickRateHz === state.tickRateHz) return;
+    state.tickRateHz = tickRateHz;
+    state.tickSchedule = {};
   }
 
   private deactivate(state: RuntimeState): void {
@@ -462,6 +483,7 @@ export class ProcessorHost {
     this.runSafely(state, 'deactivate', () => processor?.dispose?.());
     state.processor = undefined;
     state.tickSchedule = {};
+    state.tickRateHz = undefined;
     state.lastPublishedToken = undefined;
     // Log the first publishes again after a reconnect, so a mid-run rejoin is
     // as traceable as the first startup.

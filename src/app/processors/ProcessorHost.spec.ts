@@ -147,6 +147,46 @@ describe('ProcessorHost', () => {
     expect(processor.onFrame).toHaveBeenCalledTimes(3);
   });
 
+  it('raises a processor cadence only for visible subscribers that request it', () => {
+    const channel = 'relative-gaps.snapshot';
+    const bus = new ChannelBus({ deliveryEnabled: false });
+    const slow = target(1);
+    const fast = target(2);
+    const processor = fakeProcessor(channel, 5);
+    bus.subscribe(slow, channel, 5);
+    const host = new ProcessorHost({
+      bus,
+      metrics: metrics(),
+      definitions: [
+        {
+          ...definition(channel, () => processor),
+          followSubscriberRate: true,
+        },
+      ],
+    });
+    let tick = 0;
+    const runSecond = () => {
+      processor.onFrame.mockClear();
+      for (let frame = 0; frame < 60; frame++) {
+        host.onFrame({ SessionTick: { value: [tick++] } } as Telemetry);
+      }
+      return processor.onFrame.mock.calls.length;
+    };
+
+    expect(runSecond()).toBe(5);
+    bus.subscribe(fast, channel, 25);
+    expect(runSecond()).toBe(25);
+    bus.rendererBecameHidden(fast.id);
+    expect(runSecond()).toBe(5);
+    bus.rendererBecameVisible(fast.id);
+    expect(runSecond()).toBe(25);
+    bus.subscribe(fast, channel, 10);
+    expect(runSecond()).toBe(10);
+    bus.unsubscribe(fast.id, channel);
+    expect(runSecond()).toBe(5);
+    host.dispose();
+  });
+
   it('processes frames when the session clock is frozen', () => {
     const bus = new ChannelBus();
     bus.subscribe(target(14), 'track-state.snapshot');

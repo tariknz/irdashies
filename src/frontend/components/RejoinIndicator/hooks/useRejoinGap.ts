@@ -17,6 +17,7 @@ import {
   type RejoinGap,
   type RejoinTraffic,
 } from '../rejoinGap';
+import { REJOIN_UPDATE_RATE_HZ } from '../widgetRuntimeDefinition';
 
 const selectTraffic = (state: TrackStateSnapshot): RejoinTraffic => ({
   sessionNum: state.sessionNum,
@@ -50,6 +51,7 @@ const useLiveRejoinGap = (
     useSessionStore((s) => s.session?.DriverInfo?.PaceCarIdx) ?? -1;
   const traffic = useTrackStateSelector(selectTraffic, {
     enabled,
+    rateHz: REJOIN_UPDATE_RATE_HZ,
     equality: sameTraffic,
   });
   const selectGap = useCallback(

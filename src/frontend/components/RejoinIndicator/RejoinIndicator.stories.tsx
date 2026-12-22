@@ -12,6 +12,7 @@ import {
 } from '@irdashies/types';
 import { RejoinIndicatorDisplay } from './RejoinIndicator';
 import { getRejoinGap } from './rejoinGap';
+import { REJOIN_UPDATE_RATE_HZ } from './widgetRuntimeDefinition';
 import scene from './rejoinScene.svg?no-inline';
 
 const meta: Meta<typeof RejoinIndicatorDisplay> = {
@@ -30,7 +31,7 @@ const cars = [
   { pass: 7.8, y: 149 },
 ];
 const duration = 9.6;
-const rate = 5;
+const rate = REJOIN_UPDATE_RATE_HZ;
 
 // Sample the real indicator at its live cadence. The cars move continuously
 // at 150 pixels/s, so a 60-pixel car overlaps for 0.4s on each side.

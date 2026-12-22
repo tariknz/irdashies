@@ -8,6 +8,7 @@ import {
   type TrackStateSnapshot,
 } from '@irdashies/types';
 import { trackStateStorySnapshot } from '../../../../.storybook/trackStateSnapshot';
+import { WidgetRuntimeProvider } from '../../widgetRuntime';
 import { RejoinIndicator } from './RejoinIndicator';
 
 vi.mock('./hooks/useRejoinSettings', () => ({
@@ -20,6 +21,8 @@ vi.mock('./hooks/useRejoinSettings', () => ({
 function mountIndicator() {
   let track: (state: TrackStateSnapshot) => void;
   let gaps: (state: RelativeGapsSnapshot) => void;
+  let now = 0;
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
   const unsubscribe = vi.fn();
   const subscribe = vi.fn((channel: string, fn: typeof track & typeof gaps) => {
     if (channel === 'track-state.snapshot') track = fn;
@@ -33,7 +36,9 @@ function mountIndicator() {
   const onRender = vi.fn();
   const { container } = render(
     <Profiler id="rejoin" onRender={onRender}>
-      <RejoinIndicator />
+      <WidgetRuntimeProvider widgetType="rejoin">
+        <RejoinIndicator />
+      </WidgetRuntimeProvider>
     </Profiler>
   );
   return {
@@ -41,16 +46,17 @@ function mountIndicator() {
     onRender,
     subscribe,
     unsubscribe,
-    sendTrack: (changes: Partial<TrackStateSnapshot> = {}) =>
-      act(() =>
+    sendTrack: (changes: Partial<TrackStateSnapshot> = {}, elapsedMs = 200) =>
+      act(() => {
+        now += elapsedMs;
         track({
           ...trackStateStorySnapshot,
           focusCarIdx: 0,
           carIdxTrackSurface: Array(5).fill(TrackLocation.OnTrack),
           carIdxOnPitRoad: Array(5).fill(false),
           ...changes,
-        })
-      ),
+        });
+      }),
     sendGaps: (times: number[], sessionNum = 0) =>
       act(() =>
         gaps({
@@ -65,7 +71,10 @@ function mountIndicator() {
 }
 
 describe('RejoinIndicator', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
 
   it('skips invisible timing changes but updates across the unrounded threshold', () => {
     const { sendTrack, sendGaps, onRender } = mountIndicator();
@@ -77,6 +86,45 @@ describe('RejoinIndicator', () => {
     sendGaps([-1.99]);
     expect(onRender).toHaveBeenCalledOnce();
     expect(screen.getByText('Caution · 1 car')).toBeTruthy();
+  });
+
+  it('requests the faster cadence for both timing and overlap while counting down', () => {
+    const { sendTrack, sendGaps, subscribe } = mountIndicator();
+    expect(subscribe).toHaveBeenCalledWith(
+      'track-state.snapshot',
+      expect.any(Function),
+      5
+    );
+    sendTrack();
+    expect(subscribe).toHaveBeenCalledWith(
+      'track-state.snapshot',
+      expect.any(Function),
+      25
+    );
+    expect(subscribe).toHaveBeenCalledWith(
+      'relative-gaps.snapshot',
+      expect.any(Function),
+      25
+    );
+
+    sendGaps([-0.6, -1.5, -2.8, -7]);
+    expect(screen.getByText('2.8s')).toBeTruthy();
+    sendGaps([-0.56, -1.46, -2.76, -6.96]);
+    expect(screen.getByText('2.8s')).toBeTruthy();
+    sendGaps([-0.52, -1.42, -2.72, -6.92]);
+    expect(screen.getByText('2.7s')).toBeTruthy();
+
+    sendTrack({ carLeftRight: CarLeftRight.CarLeft }, 40);
+    sendGaps([-1.2, -2.1, -4.5]);
+    expect(screen.getByText('Hold · 2 cars')).toBeTruthy();
+
+    subscribe.mockClear();
+    sendTrack({ isReplayPlaying: true });
+    expect(subscribe).toHaveBeenCalledExactlyOnceWith(
+      'track-state.snapshot',
+      expect.any(Function),
+      5
+    );
   });
 
   it('counts down to the tail and waits for overlap to end before showing the opening', () => {
@@ -112,7 +160,7 @@ describe('RejoinIndicator', () => {
     sendTrack({ playerCarInPitStall: true });
     expect(subscribe).toHaveBeenCalledTimes(1);
     sendTrack();
-    expect(subscribe).toHaveBeenCalledTimes(2);
+    expect(subscribe).toHaveBeenCalledTimes(3);
     sendGaps([-4]);
     expect(screen.getByText('Clear')).toBeTruthy();
     sendTrack({ sessionNum: 1 });
