@@ -1,6 +1,6 @@
 import { app } from 'electron';
 import { createHash } from 'node:crypto';
-import { lstat, mkdir, readFile } from 'node:fs/promises';
+import { lstat, mkdir, readdir, readFile, rename } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { isUint8Array } from 'node:util/types';
 import {
@@ -12,7 +12,36 @@ import {
 import { publishImageAsset } from './publishImageAsset';
 
 const assetDirectory = () =>
+  resolve(app.getPath('userData'), 'steering-wheels');
+
+const legacyAssetDirectory = () =>
   resolve(app.getPath('userData'), 'frontend', 'assets', 'img');
+
+/** Move images saved by earlier PR builds out of the shared image directory. */
+export async function migrateLegacyWheelImages(): Promise<void> {
+  const previous = legacyAssetDirectory();
+  const entries = await readdir(previous, { withFileTypes: true }).catch(
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    }
+  );
+  const wheels = entries.filter(
+    (entry) => entry.isFile() && isWheelImageFilename(entry.name)
+  );
+  if (!wheels.length) return;
+
+  const directory = assetDirectory();
+  await mkdir(directory, { recursive: true });
+  const moves = await Promise.allSettled(
+    wheels.map(({ name }) =>
+      rename(resolve(previous, name), resolve(directory, name))
+    )
+  );
+  if (moves.some((move) => move.status === 'rejected')) {
+    throw new Error('Could not move all steering wheel images.');
+  }
+}
 
 const hasValidDimensions = (bytes: Uint8Array) => {
   if (bytes.byteLength > MAX_WHEEL_ASSET_BYTES) return false;

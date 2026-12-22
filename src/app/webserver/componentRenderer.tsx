@@ -89,7 +89,7 @@ export class WebSocketBridge
   /** Counts pushes so a reconnect seed older than a push is dropped. */
   private racePlanPushCount = 0;
 
-  constructor() {
+  constructor(private readonly profileId?: string) {
     this.telemetryCallbacks = new Set();
     this.sessionCallbacks = new Set();
     this.runningCallbacks = new Set();
@@ -1254,7 +1254,10 @@ export class WebSocketBridge
   }
 
   getWheelImageAsDataUrl = (filename: string): Promise<string | null> =>
-    this.request<string | null>('getWheelImageAsDataUrl', null, { filename });
+    this.request<string | null>('getWheelImageAsDataUrl', null, {
+      filename,
+      profileId: this.profileId,
+    });
 
   onConnectionOpened = (callback: () => void): (() => void) => {
     this.connectionOpenedCallbacks.add(callback);

@@ -120,7 +120,7 @@ describe('WebSocketBridge channels', () => {
     }
   });
 
-  it('notifies asset consumers when the replacement socket opens', async () => {
+  it('notifies asset consumers only when the current socket opens', async () => {
     vi.useFakeTimers();
     vi.stubGlobal('WebSocket', FakeWebSocket);
     const bridge = new WebSocketBridge();
@@ -140,9 +140,9 @@ describe('WebSocketBridge channels', () => {
       expect(replacement).not.toBe(original);
       replacement?.onopen?.();
       expect(opened).toHaveBeenCalledOnce();
-      unsubscribe();
       original?.onopen?.();
       expect(opened).toHaveBeenCalledOnce();
+      unsubscribe();
     } finally {
       bridge.stop();
       vi.useRealTimers();

@@ -29,7 +29,7 @@ if (debugMode) {
 
 async function initializeDashboardView() {
   const { WebSocketBridge } = await import('./app/webserver/componentRenderer');
-  const bridge = new WebSocketBridge();
+  const bridge = new WebSocketBridge(profileId);
 
   const closeBridge = (event: PageTransitionEvent) => {
     if (!event.persisted) bridge.stop();

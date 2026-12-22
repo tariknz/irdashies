@@ -16,7 +16,7 @@ import {
   normalizeWidgetScale,
   WIDGET_SCALE,
 } from '@irdashies/types';
-import { readData, writeData, writeDataAsync } from './storage';
+import { readData, readDataAsync, writeData, writeDataAsync } from './storage';
 import {
   writeFile,
   mkdir,
@@ -396,6 +396,12 @@ export const getDashboard = (id: string) => {
   return dashboards[id] ?? null;
 };
 
+export const getDashboardAsync = async (id: string) => {
+  const dashboards =
+    await readDataAsync<Record<string, DashboardLayout>>(DASHBOARDS_KEY);
+  return dashboards?.[id] ?? null;
+};
+
 export const updateDashboardWidget = (
   updatedWidget: DashboardWidget,
   dashboardId = 'default'
@@ -598,7 +604,9 @@ export const getGarageCoverImageAsDataUrl = async (
   try {
     const userDataPath = app.getPath('userData');
     const allowedBase = resolve(userDataPath, 'frontend', 'assets', 'img');
-    const imagePath = resolve(allowedBase, basename(imageFilenameOrPath));
+    const filename = basename(imageFilenameOrPath);
+    if (isWheelImageFilename(filename.toLowerCase())) return null;
+    const imagePath = resolve(allowedBase, filename);
     if (!imagePath.startsWith(allowedBase + sep)) {
       logger.warn(
         'Blocked path traversal attempt in getGarageCoverImageAsDataUrl:',
@@ -715,7 +723,9 @@ export const getPlayerIconImageAsDataUrl = async (
   try {
     const userDataPath = app.getPath('userData');
     const allowedBase = resolve(userDataPath, 'frontend', 'assets', 'img');
-    const imagePath = resolve(allowedBase, basename(imageFilenameOrPath));
+    const filename = basename(imageFilenameOrPath);
+    if (isWheelImageFilename(filename.toLowerCase())) return null;
+    const imagePath = resolve(allowedBase, filename);
     if (!imagePath.startsWith(allowedBase + sep)) {
       logger.warn(
         'Blocked path traversal attempt in getPlayerIconImageAsDataUrl:',
