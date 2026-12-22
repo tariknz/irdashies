@@ -1,74 +1,73 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import {
-  detectPitTransitions,
-  usePitLaneStore,
-} from '../../src/frontend/context/PitLaneStore/PitLaneStore';
+import { describe, expect, it } from 'vitest';
+import { PitLaneProcessor } from '../../src/app/processors/PitLaneProcessor';
+import { parseSession, telemetryFrom } from './processorInputs';
 import metadata from '../../test-data/telemetry/ai-race-10min.json';
 import { validateReplay, type ReplayProbe } from './validator';
+import type { PitLaneTrackData } from '@irdashies/types';
 
-// Optional 332 MB Git LFS capture. No pit exit occurs in this tape; ordinary
-// provider/store fixtures cover exit relearning and cross-window reset delivery.
-// IRDASHIES_TEST_CURATED_REPLAY=1 npx vitest run --no-coverage tools/telemetry-replay/pit-lane-reset.replay.spec.ts
+async function runTape(path: string, trackId: string) {
+  const detector = new PitLaneProcessor();
+  const learned: Partial<PitLaneTrackData> = {};
+  const probe: ReplayProbe<Partial<PitLaneTrackData> | null> = {
+    name: 'pit-markers',
+    schemaVersion: 1,
+    variables: [
+      'SessionTime',
+      'SessionNum',
+      'IsReplayPlaying',
+      'CarIdxOnPitRoad',
+      'CarIdxTrackSurface',
+      'CarIdxLapDistPct',
+    ],
+    onSessionInfo(text) {
+      detector.init(parseSession(text));
+      expect(detector.trackId).toBe(trackId);
+    },
+    onDisconnect: () => detector.reset(),
+    onFrame(frame) {
+      const change = detector.onFrame(telemetryFrom(frame));
+      if (change) Object.assign(learned, change);
+      return change ?? null;
+    },
+  };
+  const result = await validateReplay({
+    path,
+    expected:
+      trackId === '18'
+        ? { sha256: metadata.sha256, frameCount: metadata.frameCount }
+        : undefined,
+    probes: [probe],
+  });
+  return { frames: result.metadata.frameCount, learned };
+}
+
 describe.skipIf(process.env.IRDASHIES_TEST_CURATED_REPLAY !== '1')(
-  'pit calibration reset with curated telemetry',
+  'pit calibration on the curated Road America tape',
   () => {
-    afterEach(() => usePitLaneStore.getState().reset());
-
-    it('relearns the recorded entry after clearing an existing calibration', async () => {
-      const store = usePitLaneStore;
-      store
-        .getState()
-        .setCurrentTrack('18', { pitEntryPct: 0.5, pitExitPct: 0.6 }, 0);
-      let reset = false;
-      let observedEntry = false;
-      const probe: ReplayProbe<number | null> = {
-        name: 'pit-entry-reset',
-        schemaVersion: 1,
-        variables: [
-          'SessionTime',
-          'CarIdxOnPitRoad',
-          'CarIdxTrackSurface',
-          'CarIdxLapDistPct',
-        ],
-        onFrame(frame) {
-          const pits = (frame.CarIdxOnPitRoad as readonly number[]).map(
-            Boolean
-          );
-          const surfaces = frame.CarIdxTrackSurface as readonly number[];
-          const positions = frame.CarIdxLapDistPct as readonly number[];
-
-          // The recorded entry is at 151.600 s. Clear during the preceding
-          // second, letting the detector seed from fresh post-reset frames.
-          if (!reset && Number(frame.SessionTime) >= 151) {
-            store.getState().setCurrentTrack('18', null, 1);
-            expect(store.getState().pitEntryPct).toBeNull();
-            expect(store.getState().pitExitPct).toBeNull();
-            expect(store.getState().calibrationRevision).toBe(1);
-            reset = true;
-          }
-          detectPitTransitions(pits, surfaces, positions);
-
-          if (reset && store.getState().pitEntryPct !== null) {
-            expect(store.getState().pitEntryPct).toBeCloseTo(
-              0.9599710702896118,
-              8
-            );
-            // This capture contains no pit exit.
-            expect(store.getState().pitExitPct).toBeNull();
-            observedEntry = true;
-          }
-          return store.getState().pitEntryPct;
-        },
-      };
-
-      const result = await validateReplay({
-        path: 'test-data/telemetry/ai-race-10min.irdt',
-        expected: { sha256: metadata.sha256, frameCount: metadata.frameCount },
-        probes: [probe],
+    it('does not promote the only crossing, by pace car 64', async () => {
+      expect(
+        await runTape('test-data/telemetry/ai-race-10min.irdt', '18')
+      ).toEqual({
+        frames: 36000,
+        learned: {},
       });
-      expect(result.metadata.frameCount).toBe(36000);
-      expect(reset).toBe(true);
-      expect(observedEntry).toBe(true);
     }, 120_000);
+  }
+);
+
+// Optional local endurance captures. Never open the user's calibration store.
+describe.skipIf(process.env.IRDASHIES_TEST_PIT_TAPES !== '1')(
+  'Road Atlanta pit crossings',
+  () => {
+    it.each(['fuel-test.irdt', 'fuel-test2.irdt'])(
+      'confirms both lines on %s',
+      async (path) => {
+        const { learned, frames } = await runTape(path, '127');
+        console.info(path, frames, learned);
+        expect(learned.pitEntryPct).toBeCloseTo(0.95735, 3);
+        expect(learned.pitExitPct).toBeCloseTo(0.0883, 3);
+      },
+      240_000
+    );
   }
 );

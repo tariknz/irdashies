@@ -194,6 +194,7 @@ let personalBestDatabase:
   ReturnType<typeof setupPersonalBestLapTimesBridge> | undefined;
 let disposeLapHistoryRuntime: (() => void) | undefined;
 let disposePitStopRuntime: (() => void) | undefined;
+let disposePitLaneLearning: (() => Promise<void>) | undefined;
 let disposeStreamChat: (() => void) | undefined;
 let disposeReplayContextRuntime: (() => void) | undefined;
 const knownLocalUserIds = createKnownLocalUserIdStore();
@@ -578,6 +579,45 @@ void app.whenReady().then(async () => {
   racePlan = setupRacePlanBridge();
   ipcMain.handle('widgetVisibility:getHidden', () => getHiddenWidgets());
   const replayContextRuntime = setupReplayContextRuntime(dashboard);
+  // Like pit stop history, learn once in main. Each overlay just receives
+  // the confirmed positions through its existing calibration subscription.
+  let livePitSession = false;
+  const stopPitSource = followTelemetrySource(
+    (session) => {
+      livePitSession =
+        isLiveHistorySource() && !replayContextRuntime.isReplayFile();
+      if (livePitSession) pitLaneBridge.onSession(session);
+      else pitLaneBridge.resetLearning();
+    },
+    (frame) => {
+      if (
+        !livePitSession ||
+        !channelBus.registeredSubscriberCount('pit-lane.reset')
+      )
+        return;
+      runtimePerfMetrics.markStart('pitLaneLearning');
+      try {
+        pitLaneBridge.onFrame(frame);
+      } finally {
+        runtimePerfMetrics.markEnd('pitLaneLearning');
+      }
+    }
+  );
+  const stopPitDemand = channelBus.onSubscriberCountChanged(
+    (channel, count) => {
+      if (channel === 'pit-lane.reset' && !count) pitLaneBridge.resetLearning();
+    }
+  );
+  const stopPitDisconnect = getSessionLifecycle().onDisconnect(() => {
+    livePitSession = false;
+    pitLaneBridge.resetLearning();
+  });
+  disposePitLaneLearning = () => {
+    stopPitSource();
+    stopPitDemand();
+    stopPitDisconnect();
+    return pitLaneBridge.drain();
+  };
   const incidents = new IncidentRuntime(
     channelBus,
     getSessionLifecycle(),
@@ -794,6 +834,7 @@ const handleBeforeQuit = createBeforeQuitHandler({
     incidentRuntime?.dispose();
     disposeLapHistoryRuntime?.();
     disposePitStopRuntime?.();
+    const pendingPitLearning = disposePitLaneLearning?.();
     disposeStreamChat?.();
     disposeReplayContextRuntime?.();
     disposeGarage61SearchSession?.();
@@ -806,7 +847,7 @@ const handleBeforeQuit = createBeforeQuitHandler({
     // coordinator deadline before the process exits.
     await Promise.all([
       flushLapTracesOnShutdown(),
-      flushPitLaneDataOnShutdown(),
+      Promise.resolve(pendingPitLearning).then(flushPitLaneDataOnShutdown),
       flushReferenceLapsOnShutdown(),
       fuelDatabase?.flush(),
       personalBestDatabase?.flush(),
