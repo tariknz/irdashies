@@ -41,6 +41,9 @@ const sameDisplay = (a: RejoinGap | null, b: RejoinGap | null) => {
   return true;
 };
 
+const sameGapPresence = (a: RejoinGap | null, b: RejoinGap | null) =>
+  (a === null) === (b === null);
+
 const useLiveRejoinGap = (
   playerIndex: number | undefined,
   { careGap, stopGap }: GapSettings
@@ -71,10 +74,17 @@ const useLiveRejoinGap = (
         : null,
     [traffic, playerIndex, paceCarIdx, careGap, stopGap, hiddenCars]
   );
-  return useChannelSelector('relative-gaps.snapshot', selectGap, {
+  const gap = useChannelSelector('relative-gaps.snapshot', selectGap, {
     enabled,
+    equality: sameGapPresence,
+  });
+  // Keep the slower selection available while the faster one subscribes.
+  const fastGap = useChannelSelector('relative-gaps.snapshot', selectGap, {
+    enabled: enabled && gap != null,
+    rateHz: REJOIN_UPDATE_RATE_HZ,
     equality: sameDisplay,
   });
+  return fastGap === undefined ? gap : fastGap;
 };
 
 export const useRejoinGap = demoable(useLiveRejoinGap);

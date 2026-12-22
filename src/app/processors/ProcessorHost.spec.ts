@@ -187,6 +187,40 @@ describe('ProcessorHost', () => {
     host.dispose();
   });
 
+  it('anchors a changed cadence to the last processed frame', () => {
+    const channel = 'relative-gaps.snapshot';
+    const bus = new ChannelBus({ deliveryEnabled: false });
+    const renderer = target(1);
+    const processor = fakeProcessor(channel, 5);
+    let now = 0;
+    bus.subscribe(renderer, channel, 25);
+    const host = new ProcessorHost({
+      bus,
+      frameClock: () => now,
+      metrics: metrics(),
+      definitions: [
+        {
+          ...definition(channel, () => processor),
+          followSubscriberRate: true,
+        },
+      ],
+    });
+    const runAt = (time: number) => {
+      now = time;
+      host.onFrame({} as Telemetry);
+    };
+
+    runAt(0);
+    bus.subscribe(renderer, channel, 5);
+    runAt(0.01);
+    bus.subscribe(renderer, channel, 25);
+    runAt(0.02);
+    expect(processor.onFrame).toHaveBeenCalledTimes(1);
+    runAt(0.04);
+    expect(processor.onFrame).toHaveBeenCalledTimes(2);
+    host.dispose();
+  });
+
   it('processes frames when the session clock is frozen', () => {
     const bus = new ChannelBus();
     bus.subscribe(target(14), 'track-state.snapshot');

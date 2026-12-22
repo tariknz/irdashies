@@ -57,16 +57,17 @@ function mountIndicator() {
           ...changes,
         });
       }),
-    sendGaps: (times: number[], sessionNum = 0) =>
-      act(() =>
+    sendGaps: (times: number[], sessionNum = 0, elapsedMs = 200) =>
+      act(() => {
+        now += elapsedMs;
         gaps({
           sessionNum,
           version: 1,
           focusCarIdx: 0,
           relativePcts: [0, ...times.map((t) => t / 100)],
           deltas: [0, ...times],
-        })
-      ),
+        });
+      }),
   };
 }
 
@@ -89,7 +90,8 @@ describe('RejoinIndicator', () => {
   });
 
   it('requests the faster cadence for both timing and overlap while counting down', () => {
-    const { sendTrack, sendGaps, subscribe } = mountIndicator();
+    const { sendTrack, sendGaps, subscribe, container, onRender } =
+      mountIndicator();
     expect(subscribe).toHaveBeenCalledWith(
       'track-state.snapshot',
       expect.any(Function),
@@ -104,19 +106,44 @@ describe('RejoinIndicator', () => {
     expect(subscribe).toHaveBeenCalledWith(
       'relative-gaps.snapshot',
       expect.any(Function),
+      5
+    );
+    sendGaps([]);
+    expect(container).toBeEmptyDOMElement();
+    expect(subscribe).not.toHaveBeenCalledWith(
+      'relative-gaps.snapshot',
+      expect.any(Function),
       25
     );
 
     sendGaps([-0.6, -1.5, -2.8, -7]);
+    expect(subscribe).toHaveBeenLastCalledWith(
+      'relative-gaps.snapshot',
+      expect.any(Function),
+      25
+    );
     expect(screen.getByText('2.8s')).toBeTruthy();
-    sendGaps([-0.56, -1.46, -2.76, -6.96]);
+    sendGaps([-0.56, -1.46, -2.76, -6.96], 0, 40);
     expect(screen.getByText('2.8s')).toBeTruthy();
-    sendGaps([-0.52, -1.42, -2.72, -6.92]);
+    sendGaps([-0.52, -1.42, -2.72, -6.92], 0, 40);
     expect(screen.getByText('2.7s')).toBeTruthy();
+    onRender.mockClear();
+    sendGaps([-0.52, -1.42, -2.72, -6.92], 0, 120);
+    expect(onRender).not.toHaveBeenCalled();
 
     sendTrack({ carLeftRight: CarLeftRight.CarLeft }, 40);
     sendGaps([-1.2, -2.1, -4.5]);
     expect(screen.getByText('Hold · 2 cars')).toBeTruthy();
+
+    sendTrack({}, 40);
+    subscribe.mockClear();
+    sendGaps([]);
+    expect(container).toBeEmptyDOMElement();
+    expect(subscribe).toHaveBeenCalledExactlyOnceWith(
+      'relative-gaps.snapshot',
+      expect.any(Function),
+      5
+    );
 
     subscribe.mockClear();
     sendTrack({ isReplayPlaying: true });
@@ -167,8 +194,9 @@ describe('RejoinIndicator', () => {
     expect(container).toBeEmptyDOMElement();
     sendGaps([-1], 1);
     expect(screen.getByText('Caution · 1 car')).toBeTruthy();
+    unsubscribe.mockClear();
     sendTrack({ isReplayPlaying: true });
-    expect(unsubscribe).toHaveBeenCalledOnce();
+    expect(unsubscribe).toHaveBeenCalled();
     sendTrack({ dataStale: true });
     sendTrack();
     expect(container).toBeEmptyDOMElement();

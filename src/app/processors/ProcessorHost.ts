@@ -475,7 +475,10 @@ export class ProcessorHost {
     const tickRateHz = Math.max(baseRateHz, subscriberRateHz ?? baseRateHz);
     if (tickRateHz === state.tickRateHz) return;
     state.tickRateHz = tickRateHz;
-    state.tickSchedule = {};
+    const { lastRunAt } = state.tickSchedule;
+    if (lastRunAt !== undefined) {
+      state.tickSchedule.nextDueAt = lastRunAt + 1 / tickRateHz;
+    }
   }
 
   private deactivate(state: RuntimeState): void {
