@@ -9,6 +9,7 @@ import {
   GANTRY_DOCK_PANEL_LABELS,
   type ResolvedDockPanel,
 } from '@irdashies/types';
+import { useT, type Translate } from '@irdashies/i18n';
 import { getWidget } from '../../../WidgetIndex';
 import { WidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
 import { WidgetInstanceProvider } from '@irdashies/domain/widgetInstance';
@@ -24,8 +25,8 @@ const widgetType = (resolved: ResolvedDockPanel) =>
 export const dockPanelSettingsTarget = (resolved: ResolvedDockPanel) =>
   resolved.status === 'ready' ? resolved.widget.id : 'gantry';
 
-export const dockPanelLabel = (resolved: ResolvedDockPanel) =>
-  GANTRY_DOCK_PANEL_LABELS[resolved.panel.type];
+export const dockPanelLabel = (resolved: ResolvedDockPanel, t: Translate) =>
+  t(GANTRY_DOCK_PANEL_LABELS[resolved.panel.type]);
 
 const iconButtonClass =
   'p-0.5 rounded text-slate-500 hover:text-slate-200 hover:bg-slate-700/60 transition-colors';
@@ -47,33 +48,45 @@ export const DockPanelHeader = memo(
     collapsed,
     onToggleCollapsed,
     onOpenSettings,
-  }: DockPanelHeaderProps) => (
-    <div className="flex items-center gap-1 px-2 py-0.5 bg-slate-800/60 border-b border-slate-700/50 flex-shrink-0">
-      <span className="text-xs font-bold uppercase tracking-wider text-slate-400 truncate">
-        {label}
-      </span>
-      <div className="flex-1" />
-      <button
-        type="button"
-        className={iconButtonClass}
-        title={`Open ${label} settings`}
-        aria-label={`Open ${label} settings`}
-        onClick={() => onOpenSettings(settingsTarget)}
-      >
-        <GearIcon size={14} />
-      </button>
-      <button
-        type="button"
-        className={iconButtonClass}
-        title={collapsed ? `Expand ${label}` : `Collapse ${label}`}
-        aria-label={collapsed ? `Expand ${label}` : `Collapse ${label}`}
-        aria-expanded={!collapsed}
-        onClick={() => onToggleCollapsed(panelId)}
-      >
-        {collapsed ? <CaretRightIcon size={14} /> : <CaretDownIcon size={14} />}
-      </button>
-    </div>
-  )
+  }: DockPanelHeaderProps) => {
+    const t = useT('widgets/gantry');
+    const settingsLabel = t('dock.openSettings.ariaLabel', { panel: label });
+    const toggleLabel = t(
+      collapsed ? 'dock.expand.ariaLabel' : 'dock.collapse.ariaLabel',
+      { panel: label }
+    );
+    return (
+      <div className="flex items-center gap-1 px-2 py-0.5 bg-slate-800/60 border-b border-slate-700/50 flex-shrink-0">
+        <span className="text-xs font-bold uppercase tracking-wider text-slate-400 truncate">
+          {label}
+        </span>
+        <div className="flex-1" />
+        <button
+          type="button"
+          className={iconButtonClass}
+          title={settingsLabel}
+          aria-label={settingsLabel}
+          onClick={() => onOpenSettings(settingsTarget)}
+        >
+          <GearIcon size={14} />
+        </button>
+        <button
+          type="button"
+          className={iconButtonClass}
+          title={toggleLabel}
+          aria-label={toggleLabel}
+          aria-expanded={!collapsed}
+          onClick={() => onToggleCollapsed(panelId)}
+        >
+          {collapsed ? (
+            <CaretRightIcon size={14} />
+          ) : (
+            <CaretDownIcon size={14} />
+          )}
+        </button>
+      </div>
+    );
+  }
 );
 DockPanelHeader.displayName = 'DockPanelHeader';
 
@@ -99,9 +112,12 @@ const PanelMessage = ({
   </div>
 );
 
-const PANEL_ERROR = (
-  <PanelMessage message="This panel hit a problem. It will try again shortly." />
-);
+const PanelError = () => {
+  const t = useT('widgets/gantry');
+  return <PanelMessage message={t('dock.panelFailed')} />;
+};
+
+const PANEL_ERROR = <PanelError />;
 
 interface DockPanelContentProps {
   resolved: ResolvedDockPanel;
@@ -115,21 +131,22 @@ interface DockPanelContentProps {
  */
 export const DockPanelContent = memo(
   ({ resolved, running, onOpenSettings }: DockPanelContentProps) => {
+    const t = useT('widgets/gantry');
     if (resolved.status !== 'ready') {
       const message =
         resolved.status === 'unlinked'
-          ? 'Choose which fuel layout this panel shows.'
+          ? t('dock.fuelLayout.chooseHint')
           : resolved.panel.type === 'fuel'
-            ? 'The fuel layout this panel used was removed.'
-            : `The ${dockPanelLabel(resolved)} widget is missing from this profile.`;
+            ? t('dock.fuelLayout.removed')
+            : t('dock.widgetMissing', { panel: dockPanelLabel(resolved, t) });
       return (
         <PanelMessage
           message={message}
           action={{
             label:
               resolved.status === 'unlinked'
-                ? 'Choose a layout'
-                : 'Choose another',
+                ? t('dock.fuelLayout.choose')
+                : t('dock.fuelLayout.chooseAnother'),
             onClick: () => onOpenSettings('gantry'),
           }}
         />
@@ -141,7 +158,7 @@ export const DockPanelContent = memo(
     if (!Widget) return null;
 
     if (!running && !resolved.widget.alwaysEnabled) {
-      return <PanelMessage message="Waiting for iRacing." />;
+      return <PanelMessage message={t('dock.waitingForIRacing')} />;
     }
 
     return (

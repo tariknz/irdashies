@@ -3,6 +3,7 @@ import type {
   PitStopRecord,
   PitTyreChange,
 } from '@irdashies/types';
+import type { Translate } from '@irdashies/i18n';
 
 /** Measured stall time runs a little over the crew's service time. */
 const TOLERANCE_SECONDS = 2;
@@ -10,13 +11,34 @@ const TOLERANCE_SECONDS = 2;
 const CONFIDENT_LITRES = 5;
 const TYRE_CHANGES: PitTyreChange[] = ['front', 'rear', 'left', 'right', 'all'];
 
-const TYRE_LABELS: Record<PitTyreChange, string> = {
-  front: 'front tyres',
-  rear: 'rear tyres',
-  left: 'left tyres',
-  right: 'right tyres',
-  all: '4 tyres',
+const TYRES_ONLY: Record<PitTyreChange, string> = {
+  front: 'service.frontTyresOnly',
+  rear: 'service.rearTyresOnly',
+  left: 'service.leftTyresOnly',
+  right: 'service.rightTyresOnly',
+  all: 'service.allTyresOnly',
 };
+
+const FUEL_AND_TYRES: Record<PitTyreChange, string> = {
+  front: 'service.fuelAndFrontTyres',
+  rear: 'service.fuelAndRearTyres',
+  left: 'service.fuelAndLeftTyres',
+  right: 'service.fuelAndRightTyres',
+  all: 'service.fuelAndAllTyres',
+};
+
+/** A service in words, kept as keys of `widgets/gantry` until it is drawn. */
+export interface PitServiceLabel {
+  key: string;
+  litres?: number;
+  /** The rest of the stop, for a label that goes before it. */
+  service?: PitServiceLabel;
+}
+
+export const pitServiceText = (
+  { key, litres, service }: PitServiceLabel,
+  t: Translate
+): string => t(key, { litres, service: service && pitServiceText(service, t) });
 
 export type PitServiceKind =
   | 'service'
@@ -31,12 +53,12 @@ export interface PitServiceOption {
   tyres: PitTyreChange | null;
   /** Litres added. */
   fuel: number;
-  label: string;
+  label: PitServiceLabel;
 }
 
 export interface PitServiceEstimate {
   kind: PitServiceKind;
-  label: string;
+  label: PitServiceLabel;
   /** The service read from the stop; null when there is no estimate. */
   best: PitServiceOption | null;
   /** Other services that fit the same stall time. */
@@ -54,18 +76,22 @@ export interface PitServiceInput {
   profile: PitServiceProfile | undefined;
 }
 
-const describe = (tyres: PitTyreChange | null, fuel: number): string => {
+const describe = (
+  tyres: PitTyreChange | null,
+  fuel: number
+): PitServiceLabel => {
   const litres = Math.round(fuel);
-  if (tyres === null) return litres > 0 ? `Fuel ${litres} L` : 'No service';
-  const tyreLabel = TYRE_LABELS[tyres];
-  return litres > 0
-    ? `Fuel ${litres} L + ${tyreLabel}`
-    : `${tyreLabel[0].toUpperCase()}${tyreLabel.slice(1)} only`;
+  if (litres <= 0)
+    return { key: tyres === null ? 'service.none' : TYRES_ONLY[tyres] };
+  return {
+    key: tyres === null ? 'service.fuel' : FUEL_AND_TYRES[tyres],
+    litres,
+  };
 };
 
-const only = (kind: PitServiceKind, label: string): PitServiceEstimate => ({
+const only = (kind: PitServiceKind, key: string): PitServiceEstimate => ({
   kind,
-  label,
+  label: { key },
   best: null,
   alternatives: [],
   confident: true,
@@ -106,13 +132,17 @@ export const estimatePitService = ({
   stintLaps,
   profile,
 }: PitServiceInput): PitServiceEstimate => {
-  if (stop.kind === 'tow') return only('tow', 'Towed to the pits');
-  if (stop.stallTime === null) return only('drive-through', 'Drive-through');
+  if (stop.kind === 'tow') return only('tow', 'service.towed');
+  if (stop.stallTime === null)
+    return only('drive-through', 'service.driveThrough');
   if (stallSeconds < 3 && !driverChanged)
-    return only('no-service', 'Stop, no service');
+    return only('no-service', 'service.stopNoService');
   if (!profile) {
     return {
-      ...only('unknown', driverChanged ? 'Driver change' : 'Service'),
+      ...only(
+        'unknown',
+        driverChanged ? 'service.driverChange' : 'service.unknown'
+      ),
       confident: false,
     };
   }
@@ -125,7 +155,7 @@ export const estimatePitService = ({
   ) {
     return {
       kind: 'driver-change',
-      label: 'Driver change',
+      label: { key: 'service.driverChange' },
       best: null,
       alternatives: [],
       confident: false,
@@ -134,7 +164,10 @@ export const estimatePitService = ({
 
   const options = pitServiceOptions(stallSeconds, profile);
   if (options.length === 0) {
-    return { ...only('unknown', 'Repairs or a long stop'), confident: false };
+    return {
+      ...only('unknown', 'service.repairsOrLongStop'),
+      confident: false,
+    };
   }
 
   const expected =
@@ -160,10 +193,15 @@ export const estimatePitService = ({
         Math.abs(best.fuel - expected) >=
         CONFIDENT_LITRES);
 
-  const label = driverChanged ? `Driver change, ${best.label}` : best.label;
+  const label = driverChanged
+    ? { key: 'service.withDriverChange', service: best.label }
+    : best.label;
   return {
     kind: 'service',
-    label: stop.fastRepairs > 0 ? `Fast repair, ${label}` : label,
+    label:
+      stop.fastRepairs > 0
+        ? { key: 'service.withFastRepair', service: label }
+        : label,
     best,
     alternatives,
     confident,

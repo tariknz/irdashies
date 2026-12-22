@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import type { PitStopRow } from '@irdashies/domain';
 import logger from '@irdashies/utils/logger';
+import { useT } from '@irdashies/i18n';
 import { Tooltip } from '../Tooltip/Tooltip';
 import { LiveSeconds } from './LiveSeconds';
 import { formatSessionClock, formatSigned } from './pitStopFormat';
@@ -57,6 +58,7 @@ interface LogRowProps {
 
 const LogRow = memo(
   ({ row, followed, receivedAt, showClass, replay }: LogRowProps) => {
+    const t = useT('widgets/gantry');
     const { stop, car } = row;
     const compoundChanged =
       stop.compoundIn >= 0 &&
@@ -94,7 +96,9 @@ const LogRow = memo(
         </td>
         <td className="px-2 py-1">{stop.lap}</td>
         <td className="px-2 py-1 font-semibold">
-          {car ? `#${car.carNumber}` : `car ${stop.carIdx}`}
+          {car
+            ? `#${car.carNumber}`
+            : t('pitStops.carByIndex', { index: stop.carIdx })}
         </td>
         {showClass && (
           <td className="px-2 py-1 text-slate-400">{car?.className ?? ''}</td>
@@ -136,31 +140,46 @@ const LogRow = memo(
                     : 'text-slate-400'
               }
             >
-              P{stop.classPositionOut} ({formatSigned(row.positionChange)})
+              {t('pitStops.log.classPositionChange.short', {
+                position: stop.classPositionOut,
+                change: formatSigned(row.positionChange),
+              })}
             </span>
           )}
         </td>
         <td className="px-2 py-1">
           <div className="flex flex-wrap gap-1">
             {row.inProgress && (
-              <Badge tone="bg-yellow-500/20 text-yellow-400">In pits</Badge>
+              <Badge tone="bg-yellow-500/20 text-yellow-400">
+                {t('pitStops.log.badge.inPits.short')}
+              </Badge>
             )}
             {row.driverChanged && (
-              <Badge tone="bg-blue-500/20 text-blue-400">Driver change</Badge>
+              <Badge tone="bg-blue-500/20 text-blue-400">
+                {t('pitStops.log.badge.driverChange.short')}
+              </Badge>
             )}
             {stop.fastRepairs > 0 && (
-              <Badge tone="bg-red-500/20 text-red-400">Fast repair</Badge>
+              <Badge tone="bg-red-500/20 text-red-400">
+                {t('pitStops.log.badge.fastRepair.short')}
+              </Badge>
             )}
             {compoundChanged && (
-              <Badge tone="bg-emerald-500/20 text-emerald-400">Compound</Badge>
+              <Badge tone="bg-emerald-500/20 text-emerald-400">
+                {t('pitStops.log.badge.compound.short')}
+              </Badge>
             )}
             {stop.kind === 'tow' && (
-              <Badge tone="bg-orange-500/20 text-orange-400">Towed</Badge>
+              <Badge tone="bg-orange-500/20 text-orange-400">
+                {t('pitStops.log.badge.towed.short')}
+              </Badge>
             )}
             {stop.exitTime !== null &&
               stop.stallTime === null &&
               !stop.endedWithSession && (
-                <Badge tone="bg-white/10 text-slate-300">Drive-through</Badge>
+                <Badge tone="bg-white/10 text-slate-300">
+                  {t('pitStops.log.badge.driveThrough.short')}
+                </Badge>
               )}
           </div>
         </td>
@@ -170,8 +189,11 @@ const LogRow = memo(
             placement="bottom"
             content={
               canReplay
-                ? `Jumps the sim's replay to ${REPLAY_LEAD_SECONDS} seconds before #${car?.carNumber} reached its pit box, on the Far Chase camera.`
-                : 'Only works while a replay is playing. The sim is running live, so there is no replay position to jump to.'
+                ? t('pitStops.log.replay.tooltip', {
+                    seconds: REPLAY_LEAD_SECONDS,
+                    carNumber: car.carNumber,
+                  })
+                : t('pitStops.log.replay.unavailable.tooltip')
             }
           >
             <span className="inline-flex">
@@ -181,7 +203,9 @@ const LogRow = memo(
                 disabled={!canReplay}
                 className="settings-button min-h-7 px-2.5 py-0.5 tabular-nums"
               >
-                -{REPLAY_LEAD_SECONDS}s
+                {t('pitStops.log.replayLead.short', {
+                  seconds: REPLAY_LEAD_SECONDS,
+                })}
               </button>
             </span>
           </Tooltip>
@@ -208,10 +232,11 @@ export const PitStopLog = memo(
     showClass,
     replay,
   }: PitStopLogProps) => {
+    const t = useT('widgets/gantry');
     if (rows.length === 0) {
       return (
         <div className="flex h-full items-center justify-center text-sm text-slate-400">
-          No pit stops yet.
+          {t('pitStops.empty')}
         </div>
       );
     }
@@ -219,16 +244,22 @@ export const PitStopLog = memo(
       <table className="w-full border-collapse text-sm">
         <thead>
           <tr>
-            <th className={HEADER}>Time</th>
-            <th className={HEADER}>Lap</th>
-            <th className={HEADER}>Car</th>
-            {showClass && <th className={HEADER}>Class</th>}
-            <th className={HEADER}>Team / Driver</th>
-            <th className={HEADER}>Stop</th>
-            <th className={HEADER}>Stint</th>
-            <th className={HEADER}>Pit lane</th>
-            <th className={HEADER}>Stopped</th>
-            <th className={HEADER}>Class pos</th>
+            <th className={HEADER}>{t('pitStops.log.header.time.short')}</th>
+            <th className={HEADER}>{t('pitStops.log.header.lap.short')}</th>
+            <th className={HEADER}>{t('pitStops.log.header.car.short')}</th>
+            {showClass && (
+              <th className={HEADER}>{t('pitStops.log.header.class.short')}</th>
+            )}
+            <th className={HEADER}>
+              {t('pitStops.log.header.teamDriver.short')}
+            </th>
+            <th className={HEADER}>{t('pitStops.log.header.stop.short')}</th>
+            <th className={HEADER}>{t('pitStops.log.header.stint.short')}</th>
+            <th className={HEADER}>{t('pitStops.log.header.pitLane.short')}</th>
+            <th className={HEADER}>{t('pitStops.log.header.stopped.short')}</th>
+            <th className={HEADER}>
+              {t('pitStops.log.header.classPosition.short')}
+            </th>
             <th className={HEADER} />
             <th className={HEADER} />
           </tr>

@@ -7,6 +7,9 @@ import {
   type IncidentFeedRow,
   type IncidentSessionInfo,
 } from './incidentSessions';
+import { windowLanguage } from '../../i18n/windowLanguage';
+
+const t = windowLanguage.getSnapshot().translator('widgets/gantry');
 
 const incident = (
   id: string,
@@ -49,7 +52,8 @@ describe('buildIncidentFeedRows', () => {
     const rows = buildIncidentFeedRows(
       [incident('a', 3, 100), incident('b', 3, 300), incident('c', 3, 200)],
       WEEKEND,
-      3
+      3,
+      t
     );
 
     expect(describeRows(rows)).toEqual(['Feature:3*', 'b', 'c', 'a']);
@@ -67,7 +71,8 @@ describe('buildIncidentFeedRows', () => {
         incident('h1', 2, 40),
       ],
       WEEKEND,
-      3
+      3,
+      t
     );
 
     expect(describeRows(rows)).toEqual([
@@ -93,7 +98,8 @@ describe('buildIncidentFeedRows', () => {
         incident('q2', 1, 20),
       ],
       WEEKEND,
-      3
+      3,
+      t
     );
 
     const stripes = rows.flatMap((row) =>
@@ -103,7 +109,7 @@ describe('buildIncidentFeedRows', () => {
   });
 
   it('falls back to a numbered label when session info is missing', () => {
-    const rows = buildIncidentFeedRows([incident('a', 2, 10)], [], null);
+    const rows = buildIncidentFeedRows([incident('a', 2, 10)], [], null, t);
 
     expect(describeRows(rows)).toEqual(['Session 3:1', 'a']);
   });
@@ -112,10 +118,27 @@ describe('buildIncidentFeedRows', () => {
     const rows = buildIncidentFeedRows(
       [incident('a', 0, 10)],
       [{ SessionNum: 0, SessionName: '', SessionType: 'Offline Testing' }],
-      null
+      null,
+      t
     );
 
     expect(describeRows(rows)).toEqual(['Offline Testing:1', 'a']);
+  });
+
+  it('words known names through their keys and shows others as received', () => {
+    const asKey = ((key: string) => key) as unknown as typeof t;
+    const labels = (SessionName: string) =>
+      buildIncidentFeedRows(
+        [],
+        [{ SessionNum: 0, SessionName, SessionType: 'Race' }],
+        0,
+        asKey
+      ).map((row) => row.kind === 'session' && row.label.toLowerCase());
+
+    expect(labels('OPEN QUALIFY')).toEqual(['common:sessiontype.openqualify']);
+    expect(labels('HEAT 2')).toEqual(['common:sessionname.heat']);
+    expect(labels('SHOOTOUT 1')).toEqual(['shootout 1']);
+    expect(labels('constructor')).toEqual(['constructor']);
   });
 
   it('numbers sessions that share a name', () => {
@@ -126,7 +149,8 @@ describe('buildIncidentFeedRows', () => {
         { SessionNum: 1, SessionName: 'PRACTICE', SessionType: 'Practice' },
         { SessionNum: 2, SessionName: 'RACE', SessionType: 'Race' },
       ],
-      2
+      2,
+      t
     );
 
     expect(describeRows(rows)).toEqual([
@@ -140,13 +164,13 @@ describe('buildIncidentFeedRows', () => {
   });
 
   it('shows an empty current session so the session change is visible', () => {
-    const rows = buildIncidentFeedRows([incident('q1', 1, 10)], WEEKEND, 3);
+    const rows = buildIncidentFeedRows([incident('q1', 1, 10)], WEEKEND, 3, t);
 
     expect(describeRows(rows)).toEqual(['Feature:0*', 'Qualify:1', 'q1']);
   });
 
   it('shows only the current separator when nothing has happened yet', () => {
-    expect(describeRows(buildIncidentFeedRows([], WEEKEND, 0))).toEqual([
+    expect(describeRows(buildIncidentFeedRows([], WEEKEND, 0, t))).toEqual([
       'Practice:0*',
     ]);
   });
@@ -154,18 +178,18 @@ describe('buildIncidentFeedRows', () => {
   it('hides older sessions whose incidents were all filtered out', () => {
     // The caller already applied the type and driver filters, so sessions 0
     // and 1 simply have nothing left in the list.
-    const rows = buildIncidentFeedRows([incident('h1', 2, 10)], WEEKEND, 3);
+    const rows = buildIncidentFeedRows([incident('h1', 2, 10)], WEEKEND, 3, t);
 
     expect(describeRows(rows)).toEqual(['Feature:0*', 'Heat 1:1', 'h1']);
   });
 
   it('adds no current separator when the current session is unknown', () => {
-    expect(buildIncidentFeedRows([], WEEKEND, null)).toEqual([]);
+    expect(buildIncidentFeedRows([], WEEKEND, null, t)).toEqual([]);
   });
 
   it('does not reorder the input array', () => {
     const input = [incident('a', 0, 10), incident('b', 3, 10)];
-    buildIncidentFeedRows(input, WEEKEND, 3);
+    buildIncidentFeedRows(input, WEEKEND, 3, t);
 
     expect(input.map((i) => i.id)).toEqual(['a', 'b']);
   });
@@ -181,7 +205,9 @@ describe('buildSessionFilterOptions', () => {
         incident('f2', 3, 20),
         incident('f3', 3, 30),
       ],
-      WEEKEND
+      WEEKEND,
+      null,
+      t
     );
 
     expect(options).toEqual([
@@ -191,18 +217,18 @@ describe('buildSessionFilterOptions', () => {
   });
 
   it('labels sessions missing from session info by number', () => {
-    expect(buildSessionFilterOptions([incident('a', 0, 10)], [])).toEqual([
-      { sessionNum: 0, label: 'Session 1', count: 1 },
-    ]);
+    expect(
+      buildSessionFilterOptions([incident('a', 0, 10)], [], null, t)
+    ).toEqual([{ sessionNum: 0, label: 'Session 1', count: 1 }]);
   });
 
   it('returns nothing when there are no incidents', () => {
-    expect(buildSessionFilterOptions([], WEEKEND)).toEqual([]);
+    expect(buildSessionFilterOptions([], WEEKEND, null, t)).toEqual([]);
   });
 
   it('keeps the selected session listed after its incidents are cleared', () => {
     expect(
-      buildSessionFilterOptions([incident('f1', 3, 10)], WEEKEND, 1)
+      buildSessionFilterOptions([incident('f1', 3, 10)], WEEKEND, 1, t)
     ).toEqual([
       { sessionNum: 3, label: 'Feature', count: 1 },
       { sessionNum: 1, label: 'Qualify', count: 0 },

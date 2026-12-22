@@ -24,9 +24,6 @@ export interface Derived {
   inner?: readonly string[];
 }
 
-const PIT_PROFILES =
-  'src/frontend/components/Settings/sections/GantryPitStopSettings.tsx';
-const SERVICE = 'src/frontend/domain/pitStops/serviceEstimate.ts';
 
 export const DERIVED: readonly Derived[] = [
   // Widgets.
@@ -38,59 +35,6 @@ export const DERIVED: readonly Derived[] = [
     file: 'src/frontend/components/BroadcastEvents/BroadcastEvents.tsx',
     template: '{{driver}} · Lap {{lap}}',
     texts: ['Lap {{lap}}'],
-  },
-  {
-    file: 'src/frontend/components/Gantry/components/LapGraph/LapGraphView.tsx',
-    template:
-      'Seconds gained or lost against reference pace, from the first racing lap. Higher is better, and a flat line is running at that pace. Reference is {{reference}}.',
-    texts: [
-      "Seconds gained or lost against reference pace, from the first racing lap. Higher is better, and a flat line is running at that pace. Reference is the class leader's fastest lap so far.",
-      "Seconds gained or lost against reference pace, from the first racing lap. Higher is better, and a flat line is running at that pace. Reference is the class leader's median green lap, excluding the opening lap.",
-    ],
-  },
-  {
-    file: SERVICE,
-    template: 'Fuel {{litres}} L + {{tyres}}',
-    texts: [
-      'front tyres',
-      'rear tyres',
-      'left tyres',
-      'right tyres',
-      '4 tyres',
-    ].map((tyres) => `Fuel {{litres}} L + ${tyres}`),
-  },
-  {
-    file: SERVICE,
-    template: '{{first}}{{rest}} only',
-    texts: [
-      'Front tyres only',
-      'Rear tyres only',
-      'Left tyres only',
-      'Right tyres only',
-      '4 tyres only',
-    ],
-  },
-  {
-    file: PIT_PROFILES,
-    template: 'Imported {{cars}}.',
-    texts: ['Imported {{count}} car.', 'Imported {{count}} cars.'],
-  },
-  {
-    file: PIT_PROFILES,
-    template: 'Imported {{cars}}. Skipped {{skipped}}: the limit is {{max}}.',
-    texts: [
-      'Imported {{count}} car. Skipped {{count}} car: the limit is {{max}}.',
-      'Imported {{count}} cars. Skipped {{count}} cars: the limit is {{max}}.',
-    ],
-    sentences: true,
-  },
-  {
-    file: 'src/frontend/components/Settings/sections/GantrySettings.tsx',
-    texts: [
-      '{{label}} (seconds)',
-      '{{label}} ({{unit}})',
-      '{{label}} ({{unit}} per second)',
-    ],
   },
   {
     file: 'src/frontend/components/RejoinIndicator/RejoinIndicator.tsx',

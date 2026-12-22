@@ -12,6 +12,7 @@ import {
   type PitServiceProfile,
   type PitTyreChange,
 } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
 import { SettingNumberRow } from '../components/SettingNumberRow';
 import { SettingsSection } from '../components/SettingSection';
 import {
@@ -22,12 +23,13 @@ import {
   withGantryPitStops,
 } from './gantryPitStopEdits';
 
+/** `label` is a translation key. */
 const TYRE_FIELDS: { key: PitTyreChange; label: string }[] = [
-  { key: 'front', label: 'Front tyres' },
-  { key: 'rear', label: 'Rear tyres' },
-  { key: 'left', label: 'Left side tyres' },
-  { key: 'right', label: 'Right side tyres' },
-  { key: 'all', label: 'All four tyres' },
+  { key: 'front', label: 'settings.pitStops.frontTyres' },
+  { key: 'rear', label: 'settings.pitStops.rearTyres' },
+  { key: 'left', label: 'settings.pitStops.leftSideTyres' },
+  { key: 'right', label: 'settings.pitStops.rightSideTyres' },
+  { key: 'all', label: 'settings.pitStops.allFourTyres' },
 ];
 
 const ProfileEditor = ({
@@ -39,6 +41,7 @@ const ProfileEditor = ({
   onChange: (profile: PitServiceProfile) => void;
   onDelete: () => void;
 }) => {
+  const t = useT('widgets/gantry');
   const { tyreSeconds, fuelRate, driverChangeSeconds, fuelPerLap, tankLitres } =
     PIT_PROFILE_LIMITS;
   // The saved name is trimmed, so the field shows what was typed, spaces
@@ -53,7 +56,7 @@ const ProfileEditor = ({
     <div className="space-y-3 rounded-lg border border-settings-hover bg-settings-control/40 p-4">
       <div className="flex items-center gap-2">
         <input
-          aria-label="Profile name"
+          aria-label={t('settings.pitStops.profileName.ariaLabel')}
           value={name}
           onChange={(event) => {
             setName(event.target.value);
@@ -71,68 +74,68 @@ const ProfileEditor = ({
           className="settings-button-danger"
         >
           <TrashIcon size={16} />
-          Remove
+          {t('common:action.remove')}
         </button>
       </div>
       <SettingNumberRow
-        title="Fuel rate"
-        description="Litres added per second. Fuel and tyres are done one after the other; work it out from a fuel-only stop, such as 37.2 L in 38 s = 0.98."
+        title={t('settings.pitStops.fuelRate.title')}
+        description={t('settings.pitStops.fuelRate.description')}
         value={profile.fuelRate}
         min={fuelRate.min}
         max={fuelRate.max}
         step={0.01}
-        units="L/s"
+        units={t('common:unit.litresPerSecond')}
         onChange={(value) => onChange({ ...profile, fuelRate: value })}
       />
       {TYRE_FIELDS.map(({ key, label }) => (
         <SettingNumberRow
           key={key}
-          title={label}
+          title={t(label)}
           description={
             key === 'left'
-              ? 'For series that change one side at a time. Leave at 0 when the car does not offer it.'
+              ? t('settings.pitStops.sideTyres.description')
               : undefined
           }
           value={profile.tyres[key]}
           min={tyreSeconds.min}
           max={tyreSeconds.max}
           step={0.01}
-          units="s"
+          units={t('common:unit.second')}
           onChange={(value) =>
             onChange({ ...profile, tyres: { ...profile.tyres, [key]: value } })
           }
         />
       ))}
       <SettingNumberRow
-        title="Driver change"
-        description="A swap on its own. It runs alongside the service, so it only lengthens a stop shorter than this."
+        title={t('settings.pitStops.driverChange.title')}
+        description={t('settings.pitStops.driverChange.description')}
         value={profile.driverChangeSeconds}
         min={driverChangeSeconds.min}
         max={driverChangeSeconds.max}
         step={0.5}
-        units="s"
+        units={t('common:unit.second')}
         onChange={(value) =>
           onChange({ ...profile, driverChangeSeconds: value })
         }
       />
       <SettingNumberRow
-        title="Fuel per lap"
-        description="Typical use. With it, the stint length tells a long fuel stop from fuel and tyres. 0 if unknown."
+        title={t('settings.pitStops.fuelPerLap.title')}
+        description={t('settings.pitStops.fuelPerLap.description')}
         value={profile.fuelPerLap}
         min={fuelPerLap.min}
         max={fuelPerLap.max}
         step={0.01}
-        units="L"
+        units={t('common:unit.litre')}
         onChange={(value) => onChange({ ...profile, fuelPerLap: value })}
       />
       <SettingNumberRow
-        title="Tank size"
-        description="Rules out more fuel than the car holds. 0 if unknown."
+        title={t('settings.pitStops.tankSize.title')}
+        description={t('settings.pitStops.tankSize.description')}
         value={profile.tankLitres}
         min={tankLitres.min}
         max={tankLitres.max}
         step={1}
-        units="L"
+        units={t('common:unit.litre')}
         onChange={(value) => onChange({ ...profile, tankLitres: value })}
       />
     </div>
@@ -141,6 +144,7 @@ const ProfileEditor = ({
 
 /** Settings > Gantry > Pit Stops. */
 export const GantryPitStopSettings = () => {
+  const t = useT('widgets/gantry');
   const { currentDashboard, onDashboardUpdated } = useDashboard();
   const drivers = useSessionDrivers();
   const [message, setMessage] = useState('');
@@ -180,11 +184,9 @@ export const GantryPitStopSettings = () => {
   };
 
   return (
-    <SettingsSection title="Pit Stops">
+    <SettingsSection title={t('settings.pitStops.title')}>
       <p className="text-sm text-slate-400">
-        Pit timings for each car. The Pit Stops tab compares how long a car sat
-        in its stall with these to estimate what was done. Export them to share
-        with your team.
+        {t('settings.pitStops.description')}
       </p>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -201,7 +203,7 @@ export const GantryPitStopSettings = () => {
             className="settings-button"
           >
             <PlusIcon size={16} />
-            Add {car.name}
+            {t('settings.pitStops.addCar', { name: car.name })}
           </button>
         ))}
         <button
@@ -211,7 +213,7 @@ export const GantryPitStopSettings = () => {
           className="settings-button"
         >
           <DownloadSimpleIcon size={16} />
-          Export
+          {t('common:action.export')}
         </button>
         <button
           type="button"
@@ -219,13 +221,13 @@ export const GantryPitStopSettings = () => {
           className="settings-button"
         >
           <UploadSimpleIcon size={16} />
-          Import
+          {t('common:action.import')}
         </button>
         <input
           ref={fileInput}
           type="file"
           accept="application/json,.json"
-          aria-label="Pit timings file"
+          aria-label={t('settings.pitStops.file.ariaLabel')}
           className="hidden"
           onChange={(event) => {
             const file = event.target.files?.[0];
@@ -236,27 +238,32 @@ export const GantryPitStopSettings = () => {
               .then((text) => {
                 const result = importPitProfiles(pitStops.profiles, text);
                 if (!result)
-                  return setMessage('That file is not a pit timings export.');
+                  return setMessage(t('settings.pitStops.import.notAnExport'));
                 commit(result.profiles);
-                const cars = (count: number) =>
-                  `${count} car${count === 1 ? '' : 's'}`;
-                setMessage(
-                  `Imported ${cars(result.imported)}.` +
-                    (result.skipped > 0
-                      ? ` Skipped ${cars(result.skipped)}: the limit is ${GANTRY_PIT_PROFILES_MAX}.`
-                      : '')
-                );
+                const sentences = [
+                  t('settings.pitStops.import.imported', {
+                    count: result.imported,
+                  }),
+                ];
+                if (result.skipped > 0)
+                  sentences.push(
+                    t('settings.pitStops.import.skipped', {
+                      count: result.skipped,
+                      max: GANTRY_PIT_PROFILES_MAX,
+                    })
+                  );
+                setMessage(sentences.join(' '));
               })
-              .catch(() => setMessage('That file could not be read.'));
+              .catch(() =>
+                setMessage(t('settings.pitStops.import.unreadable'))
+              );
           }}
         />
         {message && <span className="text-sm text-slate-400">{message}</span>}
       </div>
 
       {pitStops.profiles.length === 0 && (
-        <p className="text-sm text-slate-400">
-          No cars yet. Join a session to add its cars, or import a file.
-        </p>
+        <p className="text-sm text-slate-400">{t('settings.pitStops.empty')}</p>
       )}
       {pitStops.profiles.map((profile, index) => (
         <ProfileEditor

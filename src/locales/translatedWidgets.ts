@@ -49,6 +49,7 @@ export const TRANSLATED_WIDGETS: readonly WidgetId[] = [
   // Broadcast and streaming
 
   // Gantry
+  'gantry',
 ];
 
 /** Accepts a raw string, because dashboards can hold unknown ids. */
