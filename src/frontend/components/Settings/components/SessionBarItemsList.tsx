@@ -1,11 +1,8 @@
 import { useCallback } from 'react';
-import { DotsSixVerticalIcon } from '@phosphor-icons/react';
-import { ToggleSwitch } from './ToggleSwitch';
-import { ReorderControls } from './ReorderControls';
-import { useSortableList } from '../../SortableList';
+import { SettingCheckboxRow } from './SettingToggleRow';
+import { DraggableSettingItem } from './DraggableSettingItem';
+import { SortableList } from '../../SortableList';
 import { SESSION_BAR_ITEM_LABELS } from '../sessionBarConstants';
-
-const getItemId = (item: { id: string }) => item.id;
 
 export interface SessionBarItemConfig {
   enabled: boolean;
@@ -49,179 +46,129 @@ export const SessionBarItemsList = ({
     [items, onReorder]
   );
 
-  const { getItemProps, displayItems } = useSortableList({
-    items: wrappedItems,
-    onReorder: handleReorder,
-    getItemId,
-  });
-
   return (
-    <div className="space-y-3">
-      {displayItems.map((item) => {
-        const {
-          dragHandleProps,
-          itemProps,
-          onMoveUp,
-          onMoveDown,
-          position,
-          total,
-        } = getItemProps(item);
+    <SortableList
+      items={wrappedItems}
+      onReorder={handleReorder}
+      renderItem={(item, sortableProps) => {
         const itemConfig = getItemConfig(item.id);
-
-        if (!itemConfig) {
-          return null;
-        }
-
+        if (!itemConfig) return null;
         return (
-          <div
+          <DraggableSettingItem
             key={item.id}
-            {...itemProps}
-            className="border-b border-slate-700 pb-3"
+            sortableProps={sortableProps}
+            label={SESSION_BAR_ITEM_LABELS[item.id]}
+            enabled={itemConfig.enabled}
+            onToggle={(enabled) => updateItemConfig(item.id, { enabled })}
           >
-            <div className="group flex min-h-9 items-center justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-2 flex-1">
-                <div
-                  {...dragHandleProps}
-                  className="cursor-grab opacity-60 hover:opacity-100 transition-opacity p-1 hover:bg-settings-hover rounded"
-                >
-                  <DotsSixVerticalIcon size={16} className="text-slate-400" />
-                </div>
-                <span className="text-md text-slate-300">
-                  {SESSION_BAR_ITEM_LABELS[item.id]}
-                </span>
-              </div>
-              <ReorderControls
-                label={SESSION_BAR_ITEM_LABELS[item.id]}
-                position={position}
-                total={total}
-                onMoveUp={onMoveUp}
-                onMoveDown={onMoveDown}
-              />
-              <ToggleSwitch
-                ariaLabel={SESSION_BAR_ITEM_LABELS[item.id]}
-                enabled={itemConfig.enabled}
-                onToggle={(enabled) => updateItemConfig(item.id, { enabled })}
-              />
-            </div>
-
             {(item.id === 'airTemperature' || item.id === 'trackTemperature') &&
               itemConfig.enabled && (
-                <div className="mt-2 grid max-w-xl grid-cols-2 gap-3 pl-8 sm:grid-cols-3">
-                  <label className="flex min-w-0 flex-col gap-1 text-xs text-slate-400">
-                    <span>Units</span>
-                    <select
-                      aria-label={`${SESSION_BAR_ITEM_LABELS[item.id]} units`}
-                      value={itemConfig.unit ?? 'Metric'}
-                      onChange={(e) =>
-                        updateItemConfig(item.id, {
-                          unit: e.target.value as 'Metric' | 'Imperial',
-                        })
-                      }
-                      className="settings-field w-full"
-                    >
-                      <option value="Metric">°C</option>
-                      <option value="Imperial">°F</option>
-                    </select>
-                  </label>
-                </div>
+                <label className="settings-option-row">
+                  <span>Units</span>
+                  <select
+                    aria-label={`${SESSION_BAR_ITEM_LABELS[item.id]} units`}
+                    value={itemConfig.unit ?? 'Metric'}
+                    onChange={(e) =>
+                      updateItemConfig(item.id, {
+                        unit: e.target.value as 'Metric' | 'Imperial',
+                      })
+                    }
+                    className="settings-field"
+                  >
+                    <option value="Metric">°C</option>
+                    <option value="Imperial">°F</option>
+                  </select>
+                </label>
               )}
 
             {item.id === 'wind' && itemConfig.enabled && (
-              <div className="mt-2 flex flex-wrap items-center gap-2 pl-8">
-                <span className="text-xs text-slate-400">Speed position</span>
-                {(['left', 'right'] as const).map((pos) => {
-                  const currentPos = itemConfig.speedPosition ?? 'right';
-                  const arrow = (
-                    <svg
-                      viewBox="50 80 650 720"
-                      className="w-3 h-3.5 fill-current shrink-0"
-                      style={{ rotate: '-14deg' }}
-                    >
-                      <path
-                        fillRule="nonzero"
-                        d="m373.75 91.496c-0.95-1.132-74.87 153.23-164.19 343.02-160.8 341.68-162.27 345.16-156.49 350.27 3.203 2.83 6.954 4.79 8.319 4.34 1.365-0.46 71.171-73.88 155.14-163.1 83.97-89.22 153.66-162.83 154.87-163.56 1.2-0.72 71.42 72.34 156.04 162.29s155.21 163.82 156.95 164.19 5.57-1.19 8.5-3.44c5.04-3.86-3.75-23.46-156.04-348-88.77-189.18-162.15-344.88-163.1-346.01z"
-                      />
-                    </svg>
-                  );
-                  return (
-                    <button
-                      key={pos}
-                      type="button"
-                      onClick={() =>
-                        updateItemConfig(item.id, { speedPosition: pos })
-                      }
-                      aria-pressed={currentPos === pos}
-                      aria-label={`Wind speed on ${pos}`}
-                      className="settings-button aria-pressed:border-accent-400 aria-pressed:bg-accent-400/10 aria-pressed:text-accent-200"
-                    >
-                      {pos === 'left' ? (
-                        <>
-                          <span>7</span>
-                          {arrow}
-                        </>
-                      ) : (
-                        <>
-                          {arrow}
-                          <span>7</span>
-                        </>
-                      )}
-                    </button>
-                  );
-                })}
+              <div className="settings-option-row">
+                <span>Speed position</span>
+                <div className="flex gap-2">
+                  {(['left', 'right'] as const).map((pos) => {
+                    const currentPos = itemConfig.speedPosition ?? 'right';
+                    const arrow = (
+                      <svg
+                        viewBox="50 80 650 720"
+                        className="w-3 h-3.5 fill-current shrink-0"
+                        style={{ rotate: '-14deg' }}
+                      >
+                        <path
+                          fillRule="nonzero"
+                          d="m373.75 91.496c-0.95-1.132-74.87 153.23-164.19 343.02-160.8 341.68-162.27 345.16-156.49 350.27 3.203 2.83 6.954 4.79 8.319 4.34 1.365-0.46 71.171-73.88 155.14-163.1 83.97-89.22 153.66-162.83 154.87-163.56 1.2-0.72 71.42 72.34 156.04 162.29s155.21 163.82 156.95 164.19 5.57-1.19 8.5-3.44c5.04-3.86-3.75-23.46-156.04-348-88.77-189.18-162.15-344.88-163.1-346.01z"
+                        />
+                      </svg>
+                    );
+                    return (
+                      <button
+                        key={pos}
+                        type="button"
+                        onClick={() =>
+                          updateItemConfig(item.id, { speedPosition: pos })
+                        }
+                        aria-pressed={currentPos === pos}
+                        aria-label={`Wind speed on ${pos}`}
+                        className="settings-button aria-pressed:border-accent-400 aria-pressed:bg-accent-400/10 aria-pressed:text-accent-200"
+                      >
+                        {pos === 'left' ? (
+                          <>
+                            <span>7</span>
+                            {arrow}
+                          </>
+                        ) : (
+                          <>
+                            {arrow}
+                            <span>7</span>
+                          </>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
 
             {item.id === 'sessionLaps' && itemConfig.enabled && (
-              <div className="mt-2 grid max-w-xl grid-cols-2 gap-3 pl-8 sm:grid-cols-3">
-                <label className="flex min-w-0 flex-col gap-1 text-xs text-slate-400">
-                  <span>Mode</span>
-                  <select
-                    aria-label={`${SESSION_BAR_ITEM_LABELS[item.id]} mode`}
-                    value={itemConfig.mode ?? 'Elapsed'}
-                    onChange={(e) =>
-                      updateItemConfig(item.id, {
-                        mode: e.target.value as 'Elapsed' | 'Remaining',
-                      })
-                    }
-                    className="settings-field w-full"
-                  >
-                    <option value="Elapsed">Elapsed</option>
-                    <option value="Remaining">Remaining</option>
-                  </select>
-                </label>
-              </div>
+              <label className="settings-option-row">
+                <span>Mode</span>
+                <select
+                  aria-label={`${SESSION_BAR_ITEM_LABELS[item.id]} mode`}
+                  value={itemConfig.mode ?? 'Elapsed'}
+                  onChange={(e) =>
+                    updateItemConfig(item.id, {
+                      mode: e.target.value as 'Elapsed' | 'Remaining',
+                    })
+                  }
+                  className="settings-field"
+                >
+                  <option value="Elapsed">Elapsed</option>
+                  <option value="Remaining">Remaining</option>
+                </select>
+              </label>
             )}
 
             {item.id === 'manufacturerPosition' && itemConfig.enabled && (
-              <div className="flex flex-col gap-2 pl-4 mt-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-slate-300">
-                    Hide if single make in session
-                  </span>
-                  <ToggleSwitch
-                    enabled={itemConfig.hideIfSingleMake ?? false}
-                    onToggle={(v) =>
-                      updateItemConfig(item.id, { hideIfSingleMake: v })
-                    }
-                  />
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-slate-300">
-                    Hide if only driver of that make
-                  </span>
-                  <ToggleSwitch
-                    enabled={itemConfig.hideIfSingleDriver ?? false}
-                    onToggle={(v) =>
-                      updateItemConfig(item.id, { hideIfSingleDriver: v })
-                    }
-                  />
-                </div>
-              </div>
+              <>
+                <SettingCheckboxRow
+                  title="Hide if single make in session"
+                  enabled={itemConfig.hideIfSingleMake ?? false}
+                  onToggle={(v) =>
+                    updateItemConfig(item.id, { hideIfSingleMake: v })
+                  }
+                />
+                <SettingCheckboxRow
+                  title="Hide if only driver of that make"
+                  enabled={itemConfig.hideIfSingleDriver ?? false}
+                  onToggle={(v) =>
+                    updateItemConfig(item.id, { hideIfSingleDriver: v })
+                  }
+                />
+              </>
             )}
 
             {item.id === 'sessionTime' && itemConfig.enabled && (
-              <div className="mt-2 grid max-w-xl grid-cols-2 gap-3 pl-8 sm:grid-cols-3">
-                <label className="flex min-w-0 flex-col gap-1 text-xs text-slate-400">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <label className="flex min-w-0 flex-col gap-1 text-sm text-slate-300">
                   <span>Mode</span>
                   <select
                     aria-label={`${SESSION_BAR_ITEM_LABELS[item.id]} mode`}
@@ -237,7 +184,7 @@ export const SessionBarItemsList = ({
                     <option value="Elapsed">Elapsed</option>
                   </select>
                 </label>
-                <label className="flex min-w-0 flex-col gap-1 text-xs text-slate-400">
+                <label className="flex min-w-0 flex-col gap-1 text-sm text-slate-300">
                   <span>Format</span>
                   <select
                     aria-label={`${SESSION_BAR_ITEM_LABELS[item.id]} total format`}
@@ -253,7 +200,7 @@ export const SessionBarItemsList = ({
                     <option value="hh:mm">00:12:34</option>
                   </select>
                 </label>
-                <label className="flex min-w-0 flex-col gap-1 text-xs text-slate-400">
+                <label className="flex min-w-0 flex-col gap-1 text-sm text-slate-300">
                   <span>Labels</span>
                   <select
                     aria-label={`${SESSION_BAR_ITEM_LABELS[item.id]} label style`}
@@ -273,9 +220,9 @@ export const SessionBarItemsList = ({
                 </label>
               </div>
             )}
-          </div>
+          </DraggableSettingItem>
         );
-      })}
-    </div>
+      }}
+    />
   );
 };

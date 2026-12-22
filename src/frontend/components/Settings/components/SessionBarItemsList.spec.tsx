@@ -167,6 +167,95 @@ describe('session bar secondary options', () => {
     ).toHaveAttribute('role', 'status');
     expect(update).not.toHaveBeenCalled();
   });
+  it('keeps expanded options with the item when it moves', () => {
+    function Harness() {
+      const [items, setItems] = useState(['sessionName', 'sessionTime']);
+      return (
+        <SessionBarItemsList
+          items={items}
+          onReorder={setItems}
+          getItemConfig={() => ({ enabled: true })}
+          updateItemConfig={vi.fn()}
+        />
+      );
+    }
+    render(<Harness />);
+    const options = screen.getByRole('button', {
+      name: 'Session Time options',
+    });
+    expect(options).toHaveAttribute('aria-expanded', 'true');
+    expect(
+      screen.queryByRole('button', { name: 'Session Name options' })
+    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Move Session Time up' })
+    );
+    expect(options).toHaveAttribute('aria-expanded', 'true');
+    expect(
+      screen.getByRole('combobox', { name: 'Session Time mode' })
+    ).toBeVisible();
+    fireEvent.click(options);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Move Session Time down' })
+    );
+    expect(options).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('combobox')).toBeNull();
+  });
+
+  it('reopens manually collapsed options when the item is enabled again', () => {
+    const list = (enabled: boolean) => (
+      <SessionBarItemsList
+        items={['sessionTime']}
+        onReorder={vi.fn()}
+        getItemConfig={() => ({ enabled })}
+        updateItemConfig={vi.fn()}
+      />
+    );
+    const { rerender } = render(list(true));
+    const options = () =>
+      screen.queryByRole('button', { name: 'Session Time options' });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Session Time options' })
+    );
+    expect(options()).toHaveAttribute('aria-expanded', 'false');
+    rerender(list(false));
+    expect(options()).toBeNull();
+    rerender(list(true));
+    expect(options()).toHaveAttribute('aria-expanded', 'true');
+    expect(
+      screen.getByRole('combobox', { name: 'Session Time mode' })
+    ).toBeVisible();
+  });
+
+  it('keeps a switch for the item and edits its two checkboxes independently', async () => {
+    const user = userEvent.setup();
+    const update = vi.fn();
+    render(
+      <SessionBarItemsList
+        items={['manufacturerPosition']}
+        onReorder={vi.fn()}
+        getItemConfig={() => ({ enabled: true, hideIfSingleMake: true })}
+        updateItemConfig={update}
+      />
+    );
+    const make = screen.getByRole('checkbox', {
+      name: 'Hide if single make in session',
+    });
+    expect(make).toBeChecked();
+    make.focus();
+    await user.keyboard(' ');
+    expect(update).toHaveBeenLastCalledWith('manufacturerPosition', {
+      hideIfSingleMake: false,
+    });
+    await user.click(screen.getByText('Hide if only driver of that make'));
+    expect(update).toHaveBeenLastCalledWith('manufacturerPosition', {
+      hideIfSingleDriver: true,
+    });
+    expect(
+      screen.getByRole('switch', { name: 'Manufacturer Position' })
+    ).toBeChecked();
+  });
+
   it('labels each enabled option visibly and updates only the selected property', () => {
     const update = vi.fn();
     const { rerender } = render(

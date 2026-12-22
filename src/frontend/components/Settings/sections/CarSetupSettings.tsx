@@ -2,6 +2,7 @@ import { TrashIcon } from '@phosphor-icons/react';
 import { useCarSetup } from '@irdashies/context';
 import type { CarSetupInfo } from '@irdashies/types';
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useReorderAnimation } from '../../SortableList/useReorderAnimation';
 import { ReorderControls } from '../components/ReorderControls';
 import { SettingsSection } from '../components/SettingSection';
 import { TabButton } from '../components/TabButton';
@@ -220,7 +221,16 @@ export const CarSetupSettings = () => {
     );
   };
 
+  const headingRow = useRef<HTMLTableRowElement>(null);
+  const capture = useReorderAnimation();
   const moveSnapshot = (id: number, offset: -1 | 1) => {
+    if (headingRow.current) {
+      const headings = Array.from(headingRow.current.cells).slice(1);
+      capture(
+        headings,
+        headings[snapshots.findIndex((snapshot) => snapshot.id === id)]
+      );
+    }
     setSnapshots((previous) => {
       const index = previous.findIndex((snapshot) => snapshot.id === id);
       const target = index + offset;
@@ -310,7 +320,7 @@ export const CarSetupSettings = () => {
                 <col span={snapshots.length} />
               </colgroup>
               <thead className="sticky top-0 z-10 bg-slate-800">
-                <tr>
+                <tr ref={headingRow}>
                   <th
                     scope="col"
                     className="sticky left-0 z-10 border-r border-b border-slate-700 bg-slate-800 px-3 py-2 text-left font-semibold text-slate-200"
@@ -325,7 +335,7 @@ export const CarSetupSettings = () => {
                         key={snapshot.id}
                         scope="col"
                         aria-label={label}
-                        className="border-r border-b border-slate-700 px-1.5 pt-2 pb-1 text-right font-normal last:border-r-transparent"
+                        className="relative border-r border-b border-slate-700 px-1.5 pt-2 pb-1 text-right font-normal last:border-r-transparent"
                       >
                         <div className="font-semibold text-slate-200">
                           {label}

@@ -142,13 +142,16 @@ describe('SettingProp enum extensions', () => {
   it('compact variant renders the inline sub-setting markup', () => {
     const onChange = renderStandings(config, true);
     expect(
-      screen.getByText('Number of Laps to Show').parentElement
-    ).toHaveClass('pl-8', 'mt-2', 'indent-8');
+      screen.getByRole('combobox', { name: 'Number of Laps to Show' })
+    ).toHaveValue('3');
+    expect(
+      screen.getByRole('checkbox', { name: 'Estimate During Practice' })
+    ).not.toBeChecked();
     fireEvent.change(screen.getByRole('combobox'), { target: { value: '5' } });
     expect(onChange).toHaveBeenLastCalledWith({
       lapTimeDeltas: { enabled: true, numLaps: 5, decimalPlaces: 1 },
     });
-    fireEvent.click(screen.getByRole('switch'));
+    fireEvent.click(screen.getByText('Estimate During Practice'));
     expect(onChange).toHaveBeenLastCalledWith({
       iratingChange: { enabled: true, estimateInPractice: true },
     });

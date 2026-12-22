@@ -223,7 +223,7 @@ export const BaseSettingsSection = <T,>({
           <button
             type="button"
             onClick={handleResetPosition}
-            className="min-h-9 rounded-md border border-settings-boundary bg-slate-800 px-3 py-1.5 text-sm text-slate-200 transition-colors hover:border-accent-400"
+            className="settings-control-size rounded-md border border-settings-boundary bg-slate-800 text-sm text-slate-200 transition-colors hover:border-accent-400"
           >
             Reset Position
           </button>

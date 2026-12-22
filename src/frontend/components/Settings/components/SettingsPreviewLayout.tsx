@@ -42,11 +42,11 @@ export const SettingsPreviewLayout = ({
       style={{ ['--preview-panel-width' as string]: `${panelWidth}px` }}
     >
       <div
-        className={`grid min-w-0 grid-cols-1 gap-5 @[59rem]/settings-preview:grid-cols-[minmax(37.5rem,1fr)_var(--preview-panel-width)] @[59rem]/settings-preview:grid-rows-1 ${scroll ? 'h-full min-h-0 grid-rows-[auto_minmax(0,1fr)]' : ''}`}
+        className={`grid min-w-0 grid-cols-1 gap-5 @[59rem]/settings-preview:grid-cols-[minmax(37.5rem,1fr)_var(--preview-panel-width)] @[59rem]/settings-preview:grid-rows-1 ${scroll ? 'h-full min-h-0 grid-rows-[max-content_max-content] overflow-y-auto @[59rem]/settings-preview:overflow-visible' : ''}`}
       >
         <aside
           aria-label="Widget preview"
-          className={`relative flex min-h-0 min-w-0 flex-col gap-3 self-start @[59rem]/settings-preview:col-start-2 @[59rem]/settings-preview:row-start-1 ${scroll ? 'max-h-full @[59rem]/settings-preview:h-full' : 'sticky top-0'}`}
+          className={`relative flex min-h-0 min-w-0 flex-col gap-3 self-start @[59rem]/settings-preview:col-start-2 @[59rem]/settings-preview:row-start-1 ${scroll ? 'max-h-full @[59rem]/settings-preview:h-full' : '@[59rem]/settings-preview:sticky @[59rem]/settings-preview:top-0'}`}
         >
           <div
             role="separator"
@@ -123,7 +123,7 @@ export const SettingsPreviewLayout = ({
           </div>
         </aside>
         <div
-          className={`min-h-0 min-w-0 @[59rem]/settings-preview:col-start-1 @[59rem]/settings-preview:row-start-1 ${scroll ? 'overflow-y-auto pr-1 [scrollbar-gutter:stable]' : ''}`}
+          className={`min-h-0 min-w-0 @[59rem]/settings-preview:col-start-1 @[59rem]/settings-preview:row-start-1 ${scroll ? '@[59rem]/settings-preview:overflow-y-auto @[59rem]/settings-preview:pr-1 @[59rem]/settings-preview:[scrollbar-gutter:stable]' : ''}`}
         >
           {children}
         </div>

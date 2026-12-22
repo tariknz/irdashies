@@ -8,7 +8,7 @@ import { SettingSliderRow } from '../components/SettingSliderRow';
 import { SettingToggleRow } from '../components/SettingToggleRow';
 import { SettingProps, settingPropFor } from '../components/SettingProp';
 import { SessionVisibility } from '../components/SessionVisibility';
-import { DriverNamePreview } from '../components/DriverNamePreview';
+import { DriverNameOptions } from '../components/DisplayOrderOptions';
 import { SettingButtonGroupRow } from '../components/SettingButtonGroupRow';
 import { useDashboard } from '@irdashies/context';
 import { getWidgetDefaultConfig } from '@irdashies/types';
@@ -411,8 +411,16 @@ export const BroadcastSettings = ({ obsUrl }: { obsUrl?: string }) => {
                     config={config}
                     onChange={handleConfigChange}
                   >
-                    {mark(['showLastLap'], <SettingProp path="showLastLap" />)}
-                    {mark(['showBestLap'], <SettingProp path="showBestLap" />)}
+                    <SettingsSection>
+                      {mark(
+                        ['showLastLap'],
+                        <SettingProp path="showLastLap" />
+                      )}
+                      {mark(
+                        ['showBestLap'],
+                        <SettingProp path="showBestLap" />
+                      )}
+                    </SettingsSection>
                   </SettingProps>
                 )}
                 {mark(
@@ -427,19 +435,14 @@ export const BroadcastSettings = ({ obsUrl }: { obsUrl?: string }) => {
                 {mark(
                   ['driverNameFormat'],
                   <div className="py-2">
-                    <div className="text-sm text-slate-300">Driver Name</div>
-                    <div className="flex flex-wrap gap-3 justify-end mt-3">
-                      {NAME_FORMATS.map((format) => (
-                        <DriverNamePreview
-                          key={format}
-                          format={format}
-                          selected={config.driverNameFormat === format}
-                          onClick={() =>
-                            handleConfigChange({ driverNameFormat: format })
-                          }
-                        />
-                      ))}
-                    </div>
+                    <DriverNameOptions
+                      label="Driver Name"
+                      formats={NAME_FORMATS}
+                      value={config.driverNameFormat}
+                      onChange={(driverNameFormat) =>
+                        handleConfigChange({ driverNameFormat })
+                      }
+                    />
                   </div>
                 )}
               </SettingsSection>

@@ -7,7 +7,10 @@ import {
 import { useDashboard } from '@irdashies/context';
 import { SessionVisibility } from '../components/SessionVisibility';
 import { SettingsSection } from '../components/SettingSection';
-import { SettingToggleRow } from '../components/SettingToggleRow';
+import {
+  SettingCheckboxRow,
+  SettingToggleRow,
+} from '../components/SettingToggleRow';
 import { SettingDivider } from '../components/SettingDivider';
 import { TabButton } from '../components/TabButton';
 import { SettingsTabBar } from '../components/SettingsTabBar';
@@ -218,7 +221,7 @@ export const TachometerSettings = ({
                     )}
 
                     {anyTempEnabled && (
-                      <SettingToggleRow
+                      <SettingCheckboxRow
                         title="Swap Oil/Water Sides"
                         enabled={tempSwapSides}
                         onToggle={(newValue) =>

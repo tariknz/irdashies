@@ -3,7 +3,7 @@ import { CaretDownIcon } from '@phosphor-icons/react';
 import { SettingsPopover } from './SettingsPopover';
 
 export interface FormatSelectProps<T extends string> {
-  /** Shown above the control, e.g. the simulator the formats belong to. */
+  /** Shown beside the control, e.g. the simulator the formats belong to. */
   label: string;
   value: T;
   options: readonly T[];
@@ -37,8 +37,8 @@ export const FormatSelect = <T extends string>({
   const listId = useId();
 
   return (
-    <div className="relative flex items-center gap-2">
-      <span className="text-xs text-slate-400 shrink-0">{label}</span>
+    <div className="relative settings-option-row">
+      <span>{label} rating format</span>
       <button
         ref={trigger}
         type="button"
@@ -104,7 +104,7 @@ export const FormatSelect = <T extends string>({
               setOpen(false);
               trigger.current?.focus();
             }}
-            className={`flex min-h-9 items-center justify-start rounded border px-2 py-1 cursor-pointer ${
+            className={`settings-control-size flex items-center justify-start rounded-md border cursor-pointer ${
               option === value
                 ? 'border-accent-500 bg-accent-500/10'
                 : 'border-transparent hover:bg-slate-800'
