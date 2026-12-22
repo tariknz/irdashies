@@ -45,12 +45,21 @@ export const displayLength = (text: string): number =>
 /**
  * The plural forms a language has, and those a count on screen can need.
  * Spanish, for example, has a form for whole millions, which may be left out.
+ * `single` are the forms that stand for one number only, such as "one" in
+ * German; in Russian that form is also 21, and in French also 0.
  */
 function pluralForms(language: string) {
   const rules = new Intl.PluralRules(language);
-  const needed = new Set<string>(['other']);
-  for (let count = 0; count <= 200; count++) needed.add(rules.select(count));
-  return { valid: rules.resolvedOptions().pluralCategories, needed };
+  const uses = new Map<string, number>();
+  for (let count = 0; count <= 200; count++) {
+    const form = rules.select(count);
+    uses.set(form, (uses.get(form) ?? 0) + 1);
+  }
+  return {
+    valid: rules.resolvedOptions().pluralCategories,
+    needed: new Set<string>(['other', ...uses.keys()]),
+    single: new Set([...uses].flatMap(([form, n]) => (n === 1 ? [form] : []))),
+  };
 }
 
 const isLanguageCode = (code: string) => {
@@ -193,8 +202,8 @@ export function checkCatalogues(
         if (original === undefined) continue;
         const expected = placeholders(original);
         const actual = placeholders(text);
-        // "one lap" may leave the number out.
-        const optional = pluralOf(key) && pluralOf(key) !== 'other';
+        // "one lap" may leave the number out, where it can only be 1.
+        const optional = forms.single.has(pluralOf(key) ?? '');
         const wrong = [
           ...expected.filter(
             (name) => !actual.includes(name) && !(optional && name === 'count')

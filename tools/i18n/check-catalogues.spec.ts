@@ -97,7 +97,7 @@ describe('checkCatalogues', () => {
     ],
     [
       'a plural form the language lacks',
-      { laps_one: 'x', laps_few: 'x', laps_other: '{{count}}' },
+      { laps_one: 'x', laps_few: '{{count}}', laps_other: '{{count}}' },
       'laps_few: de has no such plural',
     ],
     [
@@ -138,6 +138,28 @@ describe('checkCatalogues', () => {
     };
     expect(check(spanish, { language: 'es' }).errors).toEqual([]);
   });
+
+  it.each([
+    ['ru', 'many', 'кругов'],
+    ['ru', 'one', 'круг'],
+    ['fr', 'one', 'tour'],
+    ['pt-BR', 'one', 'volta'],
+    ['es', 'many', 'de vueltas'],
+  ])('needs the number in %s "%s", which is several numbers', (...row) => {
+    const [language, form, text] = row;
+    const { errors } = check({ [`laps_${form}`]: text }, { language });
+    expect(errors).toContain(
+      `${language}/common.json: laps_${form}: placeholders differ from English: count`
+    );
+  });
+
+  it.each(['de', 'es', 'pt-PT'])(
+    'lets %s leave the number out of "one", which is only 1',
+    (language) => {
+      const texts = { laps_one: 'x', laps_other: '{{count}} x' };
+      expect(check(texts, { language }).errors).toEqual([]);
+    }
+  );
 
   it('counts wide characters double', () => {
     expect(displayLength('上一圈')).toBe(6);
