@@ -80,7 +80,7 @@ export const WidgetInstanceManager = ({
             setOpen(true);
           }
         }}
-        className="settings-picker-trigger cursor-pointer"
+        className="settings-picker-trigger flex-1 cursor-pointer"
       >
         {current ? (
           <InstanceLabel
@@ -89,7 +89,7 @@ export const WidgetInstanceManager = ({
             nameId={valueId}
           />
         ) : (
-          <span id={valueId} className="truncate">
+          <span id={valueId} className="flex-1 truncate text-left">
             {isPrimary ? 'Default' : widgetId}
           </span>
         )}
@@ -102,6 +102,7 @@ export const WidgetInstanceManager = ({
         role="listbox"
         label="Instances"
         id={listId}
+        matchAnchorWidth
       >
         {instances.map((widget, index) => (
           <button
@@ -164,7 +165,7 @@ export const WidgetInstanceManager = ({
         onClick={add}
         title="New instance"
         aria-label="New instance"
-        className={`ml-auto ${iconButton}`}
+        className={iconButton}
       >
         <PlusIcon size={16} weight="bold" />
       </button>
