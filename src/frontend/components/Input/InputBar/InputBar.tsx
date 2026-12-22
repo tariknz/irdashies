@@ -17,13 +17,32 @@ export interface InputBarProps {
     includeBrake: boolean;
     includeThrottle: boolean;
     includeAbs: boolean;
+    /** Percent of the original width, 50-300. */
+    width?: number;
   };
 }
+
+/**
+ * A narrower bar keeps its slot, so the value labels above never
+ * crowd; it shrinks toward its own centre. A wider bar widens the slot.
+ */
+export const barSizing = (width: number | undefined) => {
+  const percent =
+    typeof width === 'number' && Number.isFinite(width)
+      ? Math.min(300, Math.max(50, width))
+      : 100;
+  const slot = Math.max(100, percent);
+  return {
+    aspectRatio: `${slot / 100} / 4`,
+    fillWidth: `${(percent / slot) * 100}%`,
+  };
+};
 
 export const InputBar = memo(
   ({ brake, throttle, clutch, brakeAbsActive, settings }: InputBarProps) => {
     const { includeAbs, includeClutch, includeBrake, includeThrottle } =
       settings;
+    const sizing = barSizing(settings.width);
 
     const activeInputs = useMemo(() => {
       return INPUT_CONFIG.filter(({ key }) => {
@@ -64,18 +83,19 @@ export const InputBar = memo(
             key={key}
             data-testid={`input-bar-${key}`}
             className="flex flex-col relative min-w-0 h-full"
-            style={{ aspectRatio: '1 / 4', width: 'auto' }}
+            style={{ aspectRatio: sizing.aspectRatio, width: 'auto' }}
           >
             <div
               className={`text-xs text-center flex justify-center ${value === 0 ? 'text-gray-400' : 'text-white'}`}
             >
               {(value * 100).toFixed(0)}
             </div>
-            <div className="flex-1 flex flex-col justify-end relative min-h-0">
+            <div className="flex-1 flex flex-col justify-end items-center relative min-h-0">
               <div
                 data-testid={`input-bar-fill-${key}`}
-                className="h-full w-full origin-bottom transition-transform duration-50 ease-out"
+                className="h-full origin-bottom transition-transform duration-50 ease-out"
                 style={{
+                  width: sizing.fillWidth,
                   transform: `scaleY(${Math.max(0, Math.min(1, value))})`,
                   backgroundColor: color,
                 }}

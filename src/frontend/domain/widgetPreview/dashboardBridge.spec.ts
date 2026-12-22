@@ -57,9 +57,12 @@ describe('preview dashboard bridge', () => {
     });
     await bridge.getGarageCoverImageAsDataUrl('garage.png');
     await bridge.getPlayerIconImageAsDataUrl('driver.png');
+    await bridge.getWheelImageAsDataUrl?.('wheel.png');
+    expect(bridge.saveWheelImage).toBeUndefined();
     expect(readAsset.mock.calls).toEqual([
       ['garageCover', 'garage.png'],
       ['playerIcon', 'driver.png'],
+      ['steeringWheel', 'wheel.png'],
     ]);
   });
 });

@@ -58,6 +58,39 @@ export const Primary: Story = {
   },
 };
 
+export const NarrowBars: Story = {
+  ...Primary,
+  args: {
+    ...Primary.args,
+    settings: { ...Primary.args?.settings, width: 50 },
+  } as Story['args'],
+};
+
+export const WideBars: Story = {
+  ...Primary,
+  args: {
+    ...Primary.args,
+    settings: { ...Primary.args?.settings, width: 200 },
+  } as Story['args'],
+};
+
+/** The same inputs at 50%, 100% and 200% Bar Width, in equal boxes. */
+export const WidthComparison: Story = {
+  render: (args) => (
+    <div className="flex gap-8 w-max">
+      {[50, 100, 200].map((width) => (
+        <div key={width} className="flex flex-col items-center gap-1">
+          <div className="w-[160px] h-[120px]">
+            <InputBar {...args} settings={{ ...args.settings, width }} />
+          </div>
+          <span className="text-xs text-slate-300">{width}%</span>
+        </div>
+      ))}
+    </div>
+  ),
+  args: Primary.args,
+};
+
 export const Zero: Story = {
   ...Primary,
   args: {

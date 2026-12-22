@@ -15,6 +15,7 @@ import { ChannelBus } from '../bridge/channelBus';
 import logger from '../logger';
 import { createBridgeProxy } from './bridgeProxy';
 import { setRacePlanSource } from '../services/racePlanSource';
+import { getDashboardAsync } from '../storage/dashboards';
 
 // Exercise the real proxy handlers synchronously, without network timing.
 vi.mock('ws', async (importOriginal) => {
@@ -33,6 +34,9 @@ vi.mock('../bridge/iracingSdk/sims/registry', () => ({
 }));
 vi.mock('../storage/simWidgetSupport', () => ({
   loadSimWidgetSupport: vi.fn(),
+}));
+vi.mock('../storage/dashboards', () => ({
+  getDashboardAsync: vi.fn(),
 }));
 vi.mock('../widgetVisibility', () => ({
   getHiddenWidgets: () => [],
@@ -462,6 +466,78 @@ describe('browser Inspector serialization demand', () => {
     bus.publish('session.lifecycle', { type: 'disconnect' });
     expect(ordinary.messages('channel')).toHaveLength(1);
     bus.dispose();
+  });
+});
+
+describe('browser steering wheel requests', () => {
+  beforeEach(() => vi.mocked(getDashboardAsync).mockReset());
+  afterEach(() => vi.restoreAllMocks());
+
+  it('only serves wheels used by the active dashboard, including during a profile switch', async () => {
+    const filename = `steering-wheel-${'a'.repeat(64)}.png`;
+    const image = 'data:image/png;base64,iVBORw0KGgo=';
+    const dashboard: DashboardLayout = {
+      widgets: [
+        {
+          id: 'input-2',
+          type: 'input',
+          enabled: true,
+          layout: { x: 0, y: 0, width: 396, height: 92 },
+          config: {
+            steer: {
+              config: { style: 'custom', customImageFilename: filename },
+            },
+          },
+        },
+      ],
+    };
+    const dashboardUpdated = vi.fn<DashboardBridge['dashboardUpdated']>();
+    const load = vi.fn().mockResolvedValue(image);
+    const { connect } = setup({
+      getCurrentDashboard: () => dashboard,
+      dashboardUpdated,
+      getWheelImageAsDataUrl: load,
+    } as unknown as DashboardBridge);
+    const client = connect();
+    const request = (reference: string, profileId?: string) =>
+      client.emit(
+        'message',
+        Buffer.from(
+          JSON.stringify({
+            type: 'getWheelImageAsDataUrl',
+            data: { filename: reference, profileId },
+          })
+        )
+      );
+    const messages = () =>
+      client.messages('getWheelImageAsDataUrl').map(({ data }) => data);
+
+    request(filename);
+    await vi.waitFor(() => expect(messages()).toEqual([image]));
+
+    const pending = Promise.withResolvers<string>();
+    load.mockReturnValueOnce(pending.promise);
+    request(filename);
+    await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+    dashboardUpdated.mock.calls[0][0]({ widgets: [] }, 'another-profile');
+    pending.resolve(image);
+    await vi.waitFor(() => expect(messages()).toEqual([image, null]));
+
+    request(filename);
+    await vi.waitFor(() => expect(messages()).toEqual([image, null, null]));
+    expect(load).toHaveBeenCalledTimes(2);
+
+    // Explicit profile URLs continue showing a wheel from their pinned profile.
+    vi.mocked(getDashboardAsync).mockImplementation(async (id) =>
+      id === 'race' ? dashboard : null
+    );
+    request(filename, 'missing-profile');
+    request(filename, 'race');
+    await vi.waitFor(() =>
+      expect(messages()).toEqual([image, null, null, null, image])
+    );
+    expect(load).toHaveBeenCalledTimes(3);
+    client.close();
   });
 });
 
