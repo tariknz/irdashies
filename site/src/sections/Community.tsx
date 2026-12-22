@@ -1,4 +1,5 @@
 import { DiscordLogo } from '@phosphor-icons/react';
+import { trackSiteEvent } from '../utils/siteAnalytics';
 
 export function Community() {
   return (
@@ -13,6 +14,9 @@ export function Community() {
 
         <a
           href="https://discord.gg/YMAqduF2Ft"
+          onClick={() =>
+            trackSiteEvent('community_link_clicked', { destination: 'discord' })
+          }
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex items-center gap-2 px-8 py-3 bg-[#5865F2] hover:bg-[#4752C4] text-white font-bold uppercase tracking-wide text-sm rounded-sm transition-colors"

@@ -107,6 +107,7 @@
     "lint-staged": "^17.7.1",
     "node-addon-api": "^8.9.2",
     "postcss": "^8.5.35",
+    "posthog-js": "^1.467.2",
     "prettier": "^3.10.3",
     "storybook": "^11.0.7",
     "svg-path-properties": "^2.2.1",

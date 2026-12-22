@@ -1,5 +1,6 @@
 import { lazy } from 'react';
 import { GithubLogo } from '@phosphor-icons/react';
+import { trackSiteEvent } from './utils/siteAnalytics';
 import { DeferredPreview } from './components/DeferredPreview';
 import { RacePoster } from './components/RacePoster';
 import { Hero } from './sections/Hero';
@@ -18,6 +19,9 @@ export function App() {
     <div className="min-h-screen bg-slate-950 text-white font-sans antialiased">
       <a
         href="https://github.com/tariknz/irdashies"
+        onClick={() =>
+          trackSiteEvent('community_link_clicked', { destination: 'github' })
+        }
         target="_blank"
         rel="noopener noreferrer"
         className="fixed top-4 right-4 z-50 hidden sm:flex items-center gap-2 px-3 py-2 bg-slate-800/80 hover:bg-slate-700/80 backdrop-blur-sm border border-slate-700/50 rounded-sm text-slate-300 hover:text-white text-sm font-medium transition-colors"
