@@ -53,7 +53,7 @@ export interface ChannelPayloads {
   'streamchat.emotes': StreamChatEmotesSnapshot;
   'race-plan.progress': RacePlanProgressSnapshot;
   'pit-stops.snapshot': PitStopsSnapshot;
-  'tyre-history.snapshot': TyreHistorySnapshot;
+  'tyre-history.snapshot': TyreHistorySnapshot | null;
   'camera.state': CameraStateSnapshot;
 }
 

@@ -57,7 +57,7 @@ export interface CompoundConfig {
   enabled: boolean;
   displayMode?: 'trail' | 'stack' | 'dots';
   history?: 'changes' | 'all' | 'current';
-  showLetters?: boolean;
+  iconStyle?: 'original' | 'ring' | 'letter';
   showPitCount?: boolean;
 }
 

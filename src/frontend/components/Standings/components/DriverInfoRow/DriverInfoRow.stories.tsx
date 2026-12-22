@@ -88,7 +88,7 @@ export const TyreHistory: Story = {
                 enabled: true,
                 history: 'all',
                 displayMode,
-                showLetters: true,
+                iconStyle: 'letter',
                 showPitCount: true,
               },
             } as StandingsWidgetSettings['config']

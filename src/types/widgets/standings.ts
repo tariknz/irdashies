@@ -97,7 +97,7 @@ export default defineWidgetManifest({
       enabled: true,
       displayMode: 'stack',
       history: 'current',
-      showLetters: false,
+      iconStyle: 'original',
       showPitCount: false,
     },
     carManufacturer: {

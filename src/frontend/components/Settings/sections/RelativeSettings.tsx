@@ -222,7 +222,7 @@ const DisplaySettingsList = ({
                   'current' && (
                   <SettingProp path="compound.displayMode" variant="compact" />
                 )}
-                <SettingProp path="compound.showLetters" variant="compact" />
+                <SettingProp path="compound.iconStyle" variant="compact" />
                 <SettingProp path="compound.showPitCount" variant="compact" />
               </>
             )}

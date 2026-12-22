@@ -22,11 +22,14 @@ export const compoundProperties = {
       { value: 'changes', label: 'Changes only' },
     ],
   },
-  'compound.showLetters': {
-    type: 'boolean',
-    label: 'Show Letters',
-    description:
-      'Show the compound letter on the latest tyre and on earlier tyres in Trail mode.',
+  'compound.iconStyle': {
+    type: 'enum',
+    label: 'Tyre Icon',
+    options: [
+      { value: 'original', label: 'Original tyre' },
+      { value: 'ring', label: 'Coloured ring' },
+      { value: 'letter', label: 'Ring with letter' },
+    ],
   },
   'compound.showPitCount': {
     type: 'boolean',

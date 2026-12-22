@@ -89,7 +89,7 @@ export default defineWidgetManifest({
       enabled: false,
       displayMode: 'stack',
       history: 'current',
-      showLetters: false,
+      iconStyle: 'original',
       showPitCount: false,
     },
     lapTimeDeltas: {

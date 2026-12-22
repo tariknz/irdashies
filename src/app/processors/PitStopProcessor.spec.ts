@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PitStopRecord, Session, Telemetry } from '@irdashies/types';
-import { TrackLocation } from '@irdashies/types';
+import { PIT_STOP_CAPACITY, TrackLocation } from '@irdashies/types';
 import { DRIVER_SETTLE_SECONDS, PitStopProcessor } from './PitStopProcessor';
 import { rememberSimSession } from '../league/simSession';
 
@@ -406,6 +406,47 @@ describe('PitStopProcessor', () => {
     expect(restored.tyreHistory()).toEqual(processor.tyreHistory());
     processor.onFrame(frame(1, [onTrack()], 1));
     expect(processor.tyreHistory()).toEqual({});
+  });
+
+  it('counts a completed stop with a missing exit sample without inventing a tyre change', () => {
+    const processor = new PitStopProcessor();
+    processor.onFrame(frame(0, [onTrack()]));
+    processor.onFrame({
+      ...frame(10, [onPitRoad()]),
+      LmuCarIdxWheelCompounds: { value: [0, 0, 1, 1] },
+    } as Telemetry);
+    processor.onFrame(frame(15, [inStall()]));
+    processor.onFrame(frame(30, [{ ...onTrack(), compound: -1 }]));
+    expect(stopsOf(processor)[0].compoundOut).toBe(-1);
+    expect(processor.tyreHistory()[0]).toEqual({
+      count: 1,
+      all: [[0, 0, 1, 1]],
+      changes: [],
+    });
+    const restored = new PitStopProcessor();
+    restored.restore(stopsOf(processor), processor.pitCounts());
+    expect(restored.tyreHistory()).toEqual(processor.tyreHistory());
+  });
+
+  it('preserves completed stop totals after the retained log rolls over and restores', () => {
+    const processor = new PitStopProcessor();
+    processor.onFrame(frame(0, [onTrack()]));
+    const pit = (target: PitStopProcessor, time: number) => {
+      target.onFrame(frame(time, [onPitRoad()]));
+      target.onFrame(frame(time + 1, [inStall()]));
+      target.onFrame(frame(time + 2, [onTrack()]));
+    };
+    for (let i = 0; i < PIT_STOP_CAPACITY + 1; i++) pit(processor, 3 * i + 1);
+    const retained = stopsOf(processor);
+    expect(retained).toHaveLength(PIT_STOP_CAPACITY);
+    expect(processor.pitCounts()[0]).toBe(PIT_STOP_CAPACITY + 1);
+    const restored = new PitStopProcessor();
+    restored.onFrame(frame((PIT_STOP_CAPACITY + 2) * 3, [onTrack()]));
+    restored.restore(retained, processor.pitCounts());
+    expect(restored.pitCounts()[0]).toBe(PIT_STOP_CAPACITY + 1);
+    pit(restored, (PIT_STOP_CAPACITY + 2) * 3 + 1);
+    expect(restored.pitCounts()[0]).toBe(PIT_STOP_CAPACITY + 2);
+    expect(stopsOf(restored)).toHaveLength(PIT_STOP_CAPACITY);
   });
 
   it('copies split wheel readings when only the rear axle changes', () => {

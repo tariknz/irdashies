@@ -80,36 +80,48 @@ describe('Compound', () => {
     expect(screen.getAllByRole('img')).toHaveLength(3);
   });
 
-  it.each(['all', 'changes'] as const)(
-    'keeps the Academy all-weather colour and optionally shows A in %s history',
+  it.each(['all', 'changes', 'current'] as const)(
+    'applies each icon style to the all-weather tyre in %s history',
     (history) => {
       const config = { enabled: true, history };
       const props = { carId: 217, tireCompound: 0 };
       const { rerender } = render(<TyreDisplay {...props} config={config} />);
-      const tyre = screen.getByRole('img', { name: 'All-weather' });
-      expect(tyre).toHaveStyle({ borderColor: '#9aafc8' });
-      expect(tyre).toBeEmptyDOMElement();
+      const tyre = () => screen.getByRole('img', { name: 'All-weather' });
+      expect(tyre().tagName).toBe('svg');
+      expect(tyre()).toContainHTML('stroke="#9aafc8"');
       rerender(
-        <TyreDisplay {...props} config={{ ...config, showLetters: true }} />
+        <TyreDisplay {...props} config={{ ...config, iconStyle: 'ring' }} />
       );
-      expect(tyre).toHaveTextContent('A');
-      expect(tyre).toHaveStyle({ borderColor: '#9aafc8' });
+      expect(tyre()).toHaveStyle({ borderColor: '#9aafc8' });
+      expect(tyre()).toBeEmptyDOMElement();
+      rerender(
+        <TyreDisplay {...props} config={{ ...config, iconStyle: 'letter' }} />
+      );
+      expect(tyre()).toHaveTextContent('A');
+      expect(tyre()).toHaveStyle({ borderColor: '#9aafc8' });
     }
   );
 
-  it('uses the original all-weather tyre with an optional A in Latest only', () => {
-    const config = { enabled: true, history: 'current' } as const;
-    const props = { carId: 217, tireCompound: 0 };
-    const { rerender } = render(<TyreDisplay {...props} config={config} />);
-    const tyre = screen.getByRole('img', { name: 'All-weather' });
-    expect(tyre.tagName).toBe('svg');
-    expect(tyre).toContainHTML('stroke="#9aafc8"');
-    expect(tyre.querySelector('text')).toBeNull();
+  it('uses the tighter original icons for stacked history and distinguishes missing counts', () => {
+    const config = {
+      enabled: true,
+      history: 'all',
+      showPitCount: true,
+    } as const;
+    const props = { carId: 218, tireCompound: 1, config };
+    const { rerender } = render(<TyreDisplay {...props} />);
+    expect(
+      screen.getByLabelText('Pit stop count unavailable')
+    ).toHaveTextContent('\u2014');
     rerender(
-      <TyreDisplay {...props} config={{ ...config, showLetters: true }} />
+      <TyreDisplay {...props} history={{ count: 1, all: [0], changes: [0] }} />
     );
-    expect(tyre.querySelector('text')).toHaveTextContent('A');
-    expect(tyre).toContainHTML('stroke="#9aafc8"');
+    const dry = screen.getByRole('img', { name: 'Dry' });
+    expect(dry.tagName).toBe('svg');
+    expect(dry.parentElement).toHaveClass('-mr-[0.62em]');
+    expect(screen.getByLabelText('1 observed pit stops')).toHaveTextContent(
+      '1'
+    );
   });
 
   it.each(['relative', 'standings'] as const)(
@@ -125,7 +137,7 @@ describe('Compound', () => {
         enabled: true,
         displayMode: 'stack',
         history: 'current',
-        showLetters: false,
+        iconStyle: 'original',
         showPitCount: false,
       });
       for (const history of ['changes', 'all']) {
@@ -199,7 +211,12 @@ describe('Compound', () => {
       rerender(
         <TyreDisplay
           {...props}
-          config={{ enabled: true, displayMode, history: 'all' }}
+          config={{
+            enabled: true,
+            displayMode,
+            history: 'all',
+            iconStyle: 'ring',
+          }}
         />
       );
       expect(tyres()).toEqual(['Medium', 'Medium', 'Soft', 'Hard']);
@@ -216,7 +233,7 @@ describe('Compound', () => {
             enabled: true,
             displayMode,
             history: 'all',
-            showLetters: true,
+            iconStyle: 'letter',
           }}
         />
       );

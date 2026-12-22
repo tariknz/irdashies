@@ -50,12 +50,12 @@ describe('pit stop history store', () => {
   it('saves finished stops and reads them back after a restart', async () => {
     const store = createPitStopHistoryStore(file);
     await store.load();
-    store.save(key, [stop(), stop({ id: 2, exitTime: null })]);
+    store.save(key, { stops: [stop(), stop({ id: 2, exitTime: null })] });
     await store.flush();
 
     const reopened = createPitStopHistoryStore(file);
     await reopened.load();
-    expect(reopened.get(key)).toEqual([stop()]);
+    expect(reopened.get(key)).toEqual({ stops: [stop()] });
     expect(reopened.get({ ...key, sessionNum: 1 })).toBeNull();
   });
 
@@ -67,11 +67,11 @@ describe('pit stop history store', () => {
       wheelsOut: [0, 0, 1, 1],
       interrupted: true,
     });
-    store.save(key, [saved]);
+    store.save(key, { stops: [saved] });
     await store.flush();
     const reopened = createPitStopHistoryStore(file);
     await reopened.load();
-    expect(reopened.get(key)).toEqual([saved]);
+    expect(reopened.get(key)).toEqual({ stops: [saved] });
   });
 
   it('keeps the league class positions recorded with a stop', async () => {
@@ -82,24 +82,26 @@ describe('pit stop history store', () => {
       leagueClassPositionIn: 1,
       leagueClassPositionOut: 2,
     });
-    store.save(key, [leagueStop]);
+    store.save(key, { stops: [leagueStop] });
     await store.flush();
 
     const reopened = createPitStopHistoryStore(file);
     await reopened.load();
-    expect(reopened.get(key)).toEqual([leagueStop]);
+    expect(reopened.get(key)).toEqual({ stops: [leagueStop] });
   });
 
   it('keeps a stop whose league positions are damaged, without them', async () => {
     const store = createPitStopHistoryStore(file);
     await store.load();
-    store.save(key, [
-      stop({
-        leagueClass: 'cup/pro',
-        leagueClassPositionIn: 1,
-        leagueClassPositionOut: 2,
-      }),
-    ]);
+    store.save(key, {
+      stops: [
+        stop({
+          leagueClass: 'cup/pro',
+          leagueClassPositionIn: 1,
+          leagueClassPositionOut: 2,
+        }),
+      ],
+    });
     await store.flush();
     fs.writeFileSync(
       file,
@@ -110,7 +112,7 @@ describe('pit stop history store', () => {
 
     const reopened = createPitStopHistoryStore(file);
     await reopened.load();
-    expect(reopened.get(key)).toEqual([stop()]);
+    expect(reopened.get(key)).toEqual({ stops: [stop()] });
   });
 
   it('keeps only the most recent sessions', async () => {
@@ -118,7 +120,7 @@ describe('pit stop history store', () => {
     const store = createPitStopHistoryStore(file, () => ++clock);
     await store.load();
     for (let i = 1; i <= MAX_PIT_STOP_HISTORY_SESSIONS + 2; i += 1) {
-      store.save({ subSessionId: i, sessionNum: 0 }, [stop()]);
+      store.save({ subSessionId: i, sessionNum: 0 }, { stops: [stop()] });
     }
     await store.flush();
 
@@ -129,7 +131,7 @@ describe('pit stop history store', () => {
       reopened.get({
         subSessionId: MAX_PIT_STOP_HISTORY_SESSIONS + 2,
         sessionNum: 0,
-      })
+      })?.stops
     ).toHaveLength(1);
   });
 
@@ -149,19 +151,47 @@ describe('pit stop history store', () => {
     expect(warn).toHaveBeenCalled();
   });
 
+  it('does not replace an unreadable history file when a new stop arrives', async () => {
+    vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    fs.writeFileSync(file, 'damaged history');
+    const store = createPitStopHistoryStore(file);
+    expect(await store.load()).toBe(false);
+    store.save(key, { stops: [stop()] });
+    await store.flush();
+    expect(fs.readFileSync(file, 'utf8')).toBe('damaged history');
+  });
+
+  it('imports legacy stops without rewriting the legacy file and persists counts', async () => {
+    const modern = path.join(tmpDir, 'pit-stop-history-v2.json');
+    const legacy = JSON.stringify({
+      version: 1,
+      sessions: [{ ...key, savedAt: 1, stops: [stop()] }],
+    });
+    fs.writeFileSync(file, legacy);
+    const store = createPitStopHistoryStore(modern, Date.now, file);
+    expect(await store.load()).toBe(true);
+    expect(store.get(key)).toEqual({ stops: [stop()] });
+    store.save(key, { stops: [stop()], counts: { 3: 4002 } });
+    await store.flush();
+    expect(fs.readFileSync(file, 'utf8')).toBe(legacy);
+    const reopened = createPitStopHistoryStore(modern, Date.now, file);
+    expect(await reopened.load()).toBe(true);
+    expect(reopened.get(key)).toEqual({ stops: [stop()], counts: { 3: 4002 } });
+  });
+
   it('keeps a failed write pending, so the next flush saves it', async () => {
     vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     const blocked = path.join(tmpDir, 'blocked');
     fs.writeFileSync(blocked, '');
     const target = path.join(blocked, 'pit-stop-history.json');
     const store = createPitStopHistoryStore(target);
-    store.save(key, [stop()]);
+    store.save(key, { stops: [stop()] });
     await store.flush();
     fs.rmSync(blocked);
     await store.flush();
 
     const reopened = createPitStopHistoryStore(target);
     await reopened.load();
-    expect(reopened.get(key)).toEqual([stop()]);
+    expect(reopened.get(key)).toEqual({ stops: [stop()] });
   });
 });

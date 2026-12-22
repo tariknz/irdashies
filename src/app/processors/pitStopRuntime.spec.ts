@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type {
   DashboardLayout,
   PitStopRecord,
+  PitStopArchive,
   Session,
   Telemetry,
 } from '@irdashies/types';
@@ -52,7 +53,7 @@ const savedStop: PitStopRecord = {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const setup = () => {
-  const loads = new Map<number, (stops: PitStopRecord[] | null) => void>();
+  const loads = new Map<number, (archive: PitStopArchive | null) => void>();
   const persistence = {
     load: vi.fn<PitStopPersistence['load']>(
       (key) => new Promise((resolve) => loads.set(key.subSessionId, resolve))
@@ -96,22 +97,44 @@ describe('PitStopRuntime', () => {
     expect(shouldRecordPitStops(layout('all', false, false))).toBe(false);
   });
 
-  it('records a browser-only source until it unsubscribes', () => {
-    const { runtime, bus, persistence } = setup();
+  it('does not start capture for a browser source on its own', () => {
+    const { runtime, bus, persistence, publish } = setup();
     runtime.updateEnabled(false);
     runtime.onSession(session(1001));
-    runtime.onFrame(frame(5));
-    expect(persistence.load).not.toHaveBeenCalled();
-    bus.subscribe(
-      { id: 1, isVisible: () => true, isDestroyed: () => false, send: vi.fn() },
-      'tyre-history.snapshot'
-    );
+    const target = {
+      id: 1,
+      isVisible: () => true,
+      isDestroyed: () => false,
+      send: vi.fn(),
+    };
+    bus.subscribe(target, 'tyre-history.snapshot');
+    bus.subscribe(target, 'pit-stops.snapshot');
     runtime.onFrame(frame(6));
-    expect(persistence.load).toHaveBeenCalledOnce();
-    bus.unsubscribe(1, 'tyre-history.snapshot');
-    runtime.onSession(session(2002));
+    expect(persistence.load).not.toHaveBeenCalled();
+    expect(persistence.save).not.toHaveBeenCalled();
+    expect(publish).toHaveBeenCalledWith('tyre-history.snapshot', null);
+    runtime.updateEnabled(true);
     runtime.onFrame(frame(7));
     expect(persistence.load).toHaveBeenCalledOnce();
+    runtime.dispose();
+    bus.dispose();
+  });
+
+  it('reports unavailable counts during restore and publishes zero when no stops were observed', async () => {
+    const { runtime, bus, loads, publish } = setup();
+    const target = {
+      id: 1,
+      isVisible: () => true,
+      isDestroyed: () => false,
+      send: vi.fn(),
+    };
+    bus.subscribe(target, 'tyre-history.snapshot');
+    runtime.onSession(session(1001));
+    runtime.onFrame(frame(6));
+    expect(publish).toHaveBeenCalledWith('tyre-history.snapshot', null);
+    loads.get(1001)?.(null);
+    await settle();
+    expect(publish).toHaveBeenLastCalledWith('tyre-history.snapshot', {});
     runtime.dispose();
     bus.dispose();
   });
@@ -120,7 +143,7 @@ describe('PitStopRuntime', () => {
     const { runtime, bus, publish, loads } = setup();
     runtime.onSession(session(1001));
     runtime.onFrame(frame(100));
-    loads.get(1001)?.([savedStop]);
+    loads.get(1001)?.({ stops: [savedStop] });
     await settle();
     const histories = () =>
       publish.mock.calls.filter((call) => call[0] === 'tyre-history.snapshot');
@@ -139,16 +162,40 @@ describe('PitStopRuntime', () => {
     runtime.onFrame(frame(120));
     expect(histories()).toHaveLength(1);
     runtime.onSession(session(2002));
-    expect(histories().at(-1)?.[1]).toEqual({});
+    expect(histories().at(-1)?.[1]).toBeNull();
     runtime.dispose();
     bus.dispose();
+  });
+
+  it('preserves the existing archive when the initial read fails', async () => {
+    const { runtime, persistence, published } = setup();
+    persistence.load.mockRejectedValueOnce(new Error('File unavailable'));
+    runtime.onSession(session(1001));
+    runtime.onFrame(frame(5));
+    await settle();
+    const withSurface = (
+      time: number,
+      surface: TrackLocation,
+      onPitRoad: boolean
+    ) =>
+      ({
+        ...frame(time),
+        CarIdxTrackSurface: { value: [surface] },
+        CarIdxOnPitRoad: { value: [onPitRoad] },
+      }) as Telemetry;
+    runtime.onFrame(withSurface(6, TrackLocation.ApproachingPits, true));
+    runtime.onFrame(withSurface(10, TrackLocation.InPitStall, true));
+    runtime.onFrame(frame(20));
+    expect(published()?.stops[0].exitTime).toBe(20);
+    expect(persistence.save).not.toHaveBeenCalled();
+    runtime.dispose();
   });
 
   it('restores the saved stops of the current session', async () => {
     const { runtime, loads, published } = setup();
     runtime.onSession(session(1001));
     runtime.onFrame(frame(100));
-    loads.get(1001)?.([savedStop]);
+    loads.get(1001)?.({ stops: [savedStop] });
     await settle();
     expect(published()?.stops).toEqual([savedStop]);
   });
@@ -158,7 +205,7 @@ describe('PitStopRuntime', () => {
     runtime.onSession(session(1001));
     runtime.onFrame(frame(100));
     runtime.onSession(session(2002));
-    loads.get(1001)?.([savedStop]);
+    loads.get(1001)?.({ stops: [savedStop] });
     await settle();
 
     expect(published()?.stops ?? []).toEqual([]);

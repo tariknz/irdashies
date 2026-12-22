@@ -1,5 +1,6 @@
 import type {
   PitStopRecord,
+  PitStopCounts,
   PitStopsSnapshot,
   TyreHistorySnapshot,
   TyreSet,
@@ -36,6 +37,10 @@ function mixedWheels(frame: Telemetry, carIdx: number) {
   )
     return;
   return wheels.slice(i, i + 4);
+}
+
+function tyresObserved(set: TyreSet): boolean {
+  return typeof set === 'number' ? set >= 0 : set.every((wheel) => wheel >= 0);
 }
 
 function sameTyres(a: TyreSet, b: TyreSet) {
@@ -90,6 +95,12 @@ export class PitStopProcessor implements TelemetryProcessor<
     return this.tyres;
   }
 
+  pitCounts(): PitStopCounts {
+    return Object.fromEntries(
+      Object.entries(this.tyres).map(([car, history]) => [car, history.count])
+    );
+  }
+
   // The live standings supply the rightmost tyre. Keep the sets displaced
   // by completed stops, so a fuel-only stop can still have a history entry.
   private recordTyres(stop: PitStopRecord): void {
@@ -105,8 +116,8 @@ export class PitStopProcessor implements TelemetryProcessor<
     const previous = this.tyres[stop.carIdx];
     const changes = previous?.changes ?? [];
     const changed =
-      (typeof before !== 'number' || before >= 0) &&
-      (typeof after !== 'number' || after >= 0) &&
+      tyresObserved(before) &&
+      tyresObserved(after) &&
       !sameTyres(before, after);
     this.lastExit.set(stop.carIdx, after);
     this.tyres = {
@@ -311,7 +322,7 @@ export class PitStopProcessor implements TelemetryProcessor<
    * recorded since. A live stop that began before the last saved one is a
    * duplicate of it and is dropped.
    */
-  restore(stops: readonly PitStopRecord[]): boolean {
+  restore(stops: readonly PitStopRecord[], counts?: PitStopCounts): boolean {
     const restored = stops
       .filter((stop) => stop.exitTime !== null)
       .map((stop) => ({
@@ -330,7 +341,23 @@ export class PitStopProcessor implements TelemetryProcessor<
     this.latest.stops = [...restored, ...live].slice(-PIT_STOP_CAPACITY);
     this.tyres = {};
     this.lastExit.clear();
-    for (const stop of this.latest.stops) this.recordTyres(stop);
+    for (const stop of restored) this.recordTyres(stop);
+    if (counts) {
+      const tyres = { ...this.tyres };
+      for (const [car, count] of Object.entries(counts)) {
+        const idx = Number(car);
+        const recorded = tyres[idx];
+        if (count > (recorded?.count ?? 0)) {
+          tyres[idx] = {
+            all: recorded?.all ?? [],
+            changes: recorded?.changes ?? [],
+            count,
+          };
+        }
+      }
+      this.tyres = tyres;
+    }
+    for (const stop of live) this.recordTyres(stop);
     for (let carIdx = 0; carIdx < this.open.length; carIdx += 1) {
       const open = this.open[carIdx];
       if (open && !live.includes(open)) this.open[carIdx] = null;
@@ -375,7 +402,7 @@ export class PitStopProcessor implements TelemetryProcessor<
           }
         : {}),
       compoundIn: at.compound,
-      compoundOut: at.compound,
+      compoundOut: -1,
       fastRepairs: 0,
     };
     this.repairsAtEntry[carIdx] = at.repairs;
@@ -419,7 +446,7 @@ export class PitStopProcessor implements TelemetryProcessor<
       delete stop.leagueClassPositionIn;
       delete stop.leagueClassPositionOut;
     }
-    if (compound >= 0) stop.compoundOut = compound;
+    stop.compoundOut = compound;
     this.recordTyres(stop);
     stop.fastRepairs = Math.max(0, fastRepairs);
     const driver = this.roster.get(carIdx);

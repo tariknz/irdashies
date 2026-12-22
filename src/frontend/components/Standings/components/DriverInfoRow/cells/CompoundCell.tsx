@@ -18,6 +18,8 @@ interface CompoundCellProps {
   compactMode?: string;
 }
 
+const NO_OBSERVED_STOPS: CarTyreHistory = { count: 0, all: [], changes: [] };
+
 type TyreDisplayProps = CompoundCellProps & { history?: CarTyreHistory };
 
 export const TyreDisplay = ({
@@ -28,11 +30,16 @@ export const TyreDisplay = ({
   history,
 }: TyreDisplayProps) => {
   const mode = config?.displayMode ?? 'stack';
-  const ring = config?.showLetters ? 'letter' : 'ring';
+  const marker =
+    config?.iconStyle === 'original' ? undefined : config?.iconStyle;
+  const pastMarker =
+    mode === 'dots' ? 'dot' : mode === 'stack' && marker ? 'stack' : marker;
+  const spacing =
+    mode !== 'stack' ? 'mr-[0.18em]' : marker ? '-mr-[0.42em]' : '-mr-[0.62em]';
   const historyMode = config?.history;
   const showHistory = historyMode === 'all' || historyMode === 'changes';
   const prior = showHistory ? history?.[historyMode] : undefined;
-  const count = history?.count ?? 0;
+  const count = history?.count;
   return (
     <div
       className={`flex items-center ${showHistory || config?.showPitCount ? 'justify-end' : 'justify-center'}`}
@@ -43,7 +50,7 @@ export const TyreDisplay = ({
       {prior?.slice(-3).map((set, i) => (
         <div
           key={i}
-          className={`flex shrink-0 items-center text-[0.82em] ${mode === 'stack' ? '-mr-[0.42em]' : 'mr-[0.18em]'}`}
+          className={`flex shrink-0 items-center text-[0.82em] ${spacing}`}
         >
           {typeof set === 'number' && set < 0 ? (
             <span title="Unknown tyre">?</span>
@@ -52,9 +59,7 @@ export const TyreDisplay = ({
               carId={carId}
               tireCompound={typeof set === 'number' ? set : set[0]}
               wheelCompounds={typeof set === 'number' ? undefined : set}
-              marker={
-                mode === 'dots' ? 'dot' : mode === 'stack' ? 'stack' : ring
-              }
+              marker={pastMarker}
             />
           )}
         </div>
@@ -66,8 +71,7 @@ export const TyreDisplay = ({
           tireCompound={tireCompound}
           carId={carId}
           wheelCompounds={wheelCompounds}
-          marker={showHistory ? ring : undefined}
-          showLetter={!showHistory && config?.showLetters}
+          marker={marker}
         />
       ) : prior?.length ? (
         <span title="Current tyre unknown">?</span>
@@ -75,9 +79,18 @@ export const TyreDisplay = ({
       {config?.showPitCount && (
         <span
           className="ml-[0.45em] min-w-[1.4em] rounded-[0.2em] bg-slate-600 px-[0.2em] text-center text-[0.75em] font-bold leading-[1.35] text-white tabular-nums"
-          aria-label={`${count} completed pit stops`}
+          aria-label={
+            count === undefined
+              ? 'Pit stop count unavailable'
+              : `${count} observed pit stops`
+          }
+          title={
+            count === undefined
+              ? 'Pit stop count unavailable'
+              : 'Completed pit stops observed while recording'
+          }
         >
-          {count}
+          {count ?? '\u2014'}
         </span>
       )}
     </div>
@@ -103,7 +116,10 @@ export const CompoundCell = memo(
   ({ carIdx, compactMode, ...props }: CompoundCellProps) => {
     const history = useChannelSelector(
       'tyre-history.snapshot',
-      (snapshot) => (carIdx === undefined ? undefined : snapshot[carIdx]),
+      (snapshot) =>
+        snapshot && carIdx !== undefined
+          ? (snapshot[carIdx] ?? NO_OBSERVED_STOPS)
+          : undefined,
       {
         enabled: carIdx !== undefined && needsTyreHistory(props.config),
         equality: (a, b) =>

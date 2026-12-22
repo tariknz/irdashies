@@ -221,7 +221,9 @@ export function createRacePlanHistoryStore(
     sameSession: (a, b) => a.subSessionId === b.subSessionId,
   });
   return {
-    load: history.load,
+    async load() {
+      await history.load();
+    },
     flush: history.flush,
     get(subSessionId) {
       const record = history.find(

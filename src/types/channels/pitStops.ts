@@ -50,6 +50,7 @@ export interface PitStopRecord {
    */
   leagueClass?: string;
   compoundIn: number;
+  /** Compound observed on exit. -1 means no sample. */
   compoundOut: number;
   /** Four corners for a mixed LMU set only. */
   wheelsIn?: number[];
@@ -63,6 +64,14 @@ export interface PitStopRecord {
 export interface PitStopSessionKey {
   subSessionId: number;
   sessionNum: number;
+}
+
+export type PitStopCounts = Readonly<Record<number, number>>;
+
+export interface PitStopArchive {
+  stops: readonly PitStopRecord[];
+  /** Includes completed stops that have aged out of the retained log. */
+  counts?: PitStopCounts;
 }
 
 export interface PitStopsSnapshot {

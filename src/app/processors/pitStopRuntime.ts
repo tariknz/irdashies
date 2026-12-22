@@ -1,5 +1,5 @@
 import type {
-  PitStopRecord,
+  PitStopArchive,
   TyreHistorySnapshot,
   CompoundConfig,
   DashboardLayout,
@@ -15,8 +15,8 @@ import logger from '../logger';
 import type { PerformanceSections } from '../perfMetrics';
 
 export interface PitStopPersistence {
-  load(key: PitStopSessionKey): Promise<PitStopRecord[] | null>;
-  save(key: PitStopSessionKey, stops: readonly PitStopRecord[]): void;
+  load(key: PitStopSessionKey): Promise<PitStopArchive | null>;
+  save(key: PitStopSessionKey, archive: PitStopArchive): void;
 }
 
 const CHANNEL = 'pit-stops.snapshot';
@@ -43,17 +43,14 @@ export function shouldRecordPitStops(layout?: DashboardLayout): boolean {
  */
 export class PitStopRuntime {
   private readonly processor = new PitStopProcessor();
-  private dashboardEnabled = true;
   private enabled = true;
   private replayPaused = false;
   private lastPublishedVersion = -1;
   private lastSavedVersion = -1;
   private subscribers = 0;
   private tyreSubscribers = 0;
-  private lastTyres?: TyreHistorySnapshot;
-  /** The session a restore was last started for. */
-  private restoreKey = '';
-  private restorePending = false;
+  private lastTyres?: TyreHistorySnapshot | null;
+  private restore?: { id: string; state: 'pending' | 'loaded' | 'failed' };
   private readonly disconnects: (() => void)[];
 
   constructor(
@@ -72,7 +69,6 @@ export class PitStopRuntime {
       bus.onSubscriberCountChanged((channel, count) => {
         if (channel === 'tyre-history.snapshot') {
           this.tyreSubscribers = count;
-          this.updateDemand();
           if (!count) this.lastTyres = undefined;
           else this.publishTyres();
           return;
@@ -80,7 +76,6 @@ export class PitStopRuntime {
         if (channel !== CHANNEL) return;
         const gained = count > 0 && this.subscribers === 0;
         this.subscribers = count;
-        this.updateDemand();
         if (gained) this.publish(true);
       }),
     ];
@@ -91,8 +86,7 @@ export class PitStopRuntime {
     this.processor.init(session);
     if (this.processor.snapshot().subSessionId !== previous) {
       // A restore still loading belongs to the previous event.
-      this.restoreKey = '';
-      this.restorePending = false;
+      this.restore = undefined;
     }
     this.publish(false);
   }
@@ -106,19 +100,13 @@ export class PitStopRuntime {
     this.publish(false);
   }
 
+  /** Only the saved overlay layout controls capture. Subscriptions only read it. */
   updateEnabled(enabled: boolean): void {
-    this.dashboardEnabled = enabled;
-    this.updateDemand();
-  }
-
-  // Browser sources can display a widget disabled on the desktop.
-  private updateDemand(): void {
-    const enabled =
-      this.dashboardEnabled || this.tyreSubscribers > 0 || this.subscribers > 0;
     if (enabled === this.enabled) return;
     this.enabled = enabled;
     // Re-baseline: cars moved on while recording was off.
     this.processor.onLifecycle({ type: 'enter', replay: false });
+    if (!enabled) this.publishTyres();
   }
 
   /** Pauses while an iRacing replay file is loaded; scrubbing is not racing. */
@@ -148,34 +136,39 @@ export class PitStopRuntime {
   private restoreIfNewSession(): void {
     const key = this.currentKey();
     const id = this.currentKeyId();
-    if (!key || !id || id === this.restoreKey) return;
-    this.restoreKey = id;
-    this.restorePending = true;
+    if (!key || !id || id === this.restore?.id) return;
+    const request: NonNullable<typeof this.restore> = { id, state: 'pending' };
+    this.restore = request;
+    const isCurrent = () =>
+      request === this.restore && id === this.currentKeyId();
     this.persistence
       .load(key)
-      .then((stops) => {
-        if (id !== this.restoreKey || id !== this.currentKeyId() || !stops)
-          return;
-        if (this.processor.restore(stops)) {
+      .then((archive) => {
+        if (!isCurrent()) return;
+        if (archive && this.processor.restore(archive.stops, archive.counts)) {
           logger.info(
-            `[PitStops] restored ${stops.length} stops for session ${id}`
+            `[PitStops] restored ${archive.stops.length} stops for session ${id}`
           );
-          this.publish(true);
         }
+        request.state = 'loaded';
+        this.publish(true);
       })
-      .catch((err) =>
-        logger.warn('[PitStops] Failed to read stored pit stops:', err)
-      )
-      .finally(() => {
-        if (id !== this.restoreKey) return;
-        this.restorePending = false;
-        this.save();
+      .catch((err) => {
+        if (!isCurrent()) return;
+        request.state = 'failed';
+        logger.warn('[PitStops] Failed to read stored pit stops:', err);
+        this.publishTyres();
       });
   }
 
   private publishTyres(): void {
-    const history = this.processor.tyreHistory();
-    if (!this.tyreSubscribers || this.lastTyres === history) return;
+    if (!this.tyreSubscribers) return;
+    const ready =
+      this.enabled &&
+      this.processor.snapshot().sessionNum !== null &&
+      this.restore?.state !== 'pending';
+    const history = ready ? this.processor.tyreHistory() : null;
+    if (this.lastTyres === history) return;
     this.lastTyres = history;
     this.bus.publish('tyre-history.snapshot', history);
   }
@@ -193,13 +186,13 @@ export class PitStopRuntime {
 
   /** Writes on any change; the store debounces and drops stops in progress. */
   private save(): void {
-    if (this.restorePending) return;
+    if (!this.enabled || this.restore?.state !== 'loaded') return;
     const key = this.currentKey();
     if (!key) return;
     const { stops, version } = this.processor.snapshot();
     if (version === this.lastSavedVersion) return;
     this.lastSavedVersion = version;
     if (stops.some((stop) => stop.exitTime !== null))
-      this.persistence.save(key, stops);
+      this.persistence.save(key, { stops, counts: this.processor.pitCounts() });
   }
 }
