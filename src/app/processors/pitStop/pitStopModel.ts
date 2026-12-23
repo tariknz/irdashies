@@ -27,6 +27,7 @@ const SPREAD_SECONDS: Record<PitEstimateSource, number> = {
   learnedCar: 1,
   learnedClass: 2,
   learnedTrack: 3,
+  otherCars: 3,
   table: 2,
   tableDefault: 3,
   model: 5,
@@ -42,6 +43,8 @@ const MIN_FUELLING_LITRES = 1;
 const WHOLE_LAP_TOLERANCE_SECONDS = 1e-6;
 const DEFAULT_OVERHEAD_SPREAD_SECONDS = 1;
 const LEARNED_OVERHEAD_SPREAD_SECONDS = 0.5;
+const LANE_AGREEMENT_SECONDS = 4;
+export const MIN_LANE_SAMPLE_STATIONARY_SECONDS = 2;
 /** Longer stops are usually repairs, with the car driven slowly; not learned. */
 export const MAX_LANE_SAMPLE_STATIONARY_SECONDS = 60;
 /** Lanes longer than this fraction of a lap are treated as bad detections. */
@@ -189,6 +192,7 @@ export interface LaneLossInput {
   exitPct: number | null;
   trackLengthMetres: number;
   pitSpeedLimitKph: number;
+  maxStationarySeconds?: number;
   nominalLapSeconds?: number;
   community?: { seconds: number; spread: number };
 }
@@ -233,13 +237,15 @@ const fromLosses = (
 
 const lossesFrom = (
   samples: readonly PitTransitSample[],
-  reference: ReferenceLap | null
+  reference: ReferenceLap | null,
+  maxStationarySeconds = MAX_LANE_SAMPLE_STATIONARY_SECONDS
 ) =>
   recent(
     samples
       .filter(
         (sample) =>
-          sample.stationarySeconds <= MAX_LANE_SAMPLE_STATIONARY_SECONDS
+          sample.stationarySeconds >= MIN_LANE_SAMPLE_STATIONARY_SECONDS &&
+          sample.stationarySeconds <= maxStationarySeconds
       )
       .map((sample) => ({
         at: sample.at,
@@ -251,54 +257,31 @@ const lossesFrom = (
       )
   ).map((entry) => entry.loss);
 
-// One opponent's slow approach can shift the projection through a whole pack.
-const supportedLoss = (
-  samples: readonly PitTransitSample[],
-  reference: ReferenceLap | null,
-  source: 'learnedCar' | 'learnedClass' | 'learnedTrack'
-) => {
-  const losses = lossesFrom(samples, reference);
-  // With three or more observations the median tolerates a single outlier.
-  // With two, require overlapping timing bands even in a wider pool.
-  if (
-    losses.length < 2 ||
-    (losses.length === 2 &&
-      Math.abs(losses[0] - losses[1]) > 2 * SPREAD_SECONDS.learnedCar)
-  )
-    return null;
-  return fromLosses(losses, source);
-};
-
 export const resolveLaneLoss = (input: LaneLossInput): Estimate | null => {
-  const { file, trackId, carId, carClassId, reference } = input;
-
-  const compatible = (sample: PitTransitSample) =>
-    !(input.pitSpeedLimitKph > 0) ||
-    Math.abs(input.pitSpeedLimitKph - sample.pitSpeedLimitKph) < 1;
-  const carSamples = (file.transit[transitKey(trackId, carId)] ?? []).filter(
-    compatible
-  );
-  const player = lossesFrom(
-    carSamples.filter((sample) => sample.source === 'player'),
-    reference
-  );
-  if (player.length > 0) return fromLosses(player, 'learnedCar');
-  const own = supportedLoss(carSamples, reference, 'learnedCar');
-  if (own) return own;
-
-  const prefix = `${trackId}:`;
-  const sameTrack: PitTransitSample[] = [];
+  const { file, trackId, carId, carClassId, reference, community } = input;
+  const player: PitTransitSample[] = [];
+  const opponents: PitTransitSample[] = [];
   for (const [key, samples] of Object.entries(file.transit)) {
-    if (key.startsWith(prefix)) sameTrack.push(...samples.filter(compatible));
+    if (!key.startsWith(`${trackId}:`)) continue;
+    for (const sample of samples) {
+      if (
+        input.pitSpeedLimitKph > 0 &&
+        Math.abs(input.pitSpeedLimitKph - sample.pitSpeedLimitKph) >= 1
+      )
+        continue;
+      (sample.source === 'player' ? player : opponents).push(sample);
+    }
   }
-  const sameClass = supportedLoss(
-    sameTrack.filter((sample) => sample.carClassId === carClassId),
-    reference,
-    'learnedClass'
-  );
-  if (sameClass) return sameClass;
-  if (input.community) {
-    const { seconds, spread } = input.community;
+  const sameCar = (s: PitTransitSample) => s.carId === carId;
+  const sameClass = (s: PitTransitSample) => s.carClassId === carClassId;
+  const from = (samples: PitTransitSample[]) =>
+    lossesFrom(samples, reference, input.maxStationarySeconds);
+  const learned =
+    fromLosses(from(player.filter(sameCar)), 'learnedCar') ??
+    fromLosses(from(player.filter(sameClass)), 'learnedClass');
+  if (learned) return learned;
+  if (community) {
+    const { seconds, spread } = community;
     return {
       seconds,
       nearSeconds: Math.max(0, seconds - spread),
@@ -306,9 +289,35 @@ export const resolveLaneLoss = (input: LaneLossInput): Estimate | null => {
       source: 'community',
     };
   }
-  return (
-    supportedLoss(sameTrack, reference, 'learnedTrack') ?? modelLaneLoss(input)
-  );
+
+  // Even several AI cars can agree on a much slower route through the lane.
+  // Require independent support and check their median against the geometry.
+  const formula = modelLaneLoss(input);
+  for (const pool of [
+    opponents.filter(sameCar),
+    opponents.filter(sameClass),
+    opponents,
+  ]) {
+    const losses = from(pool);
+    if (
+      losses.length < 2 ||
+      (losses.length === 2 &&
+        Math.abs(losses[0] - losses[1]) > 2 * SPREAD_SECONDS.learnedCar)
+    )
+      continue;
+    const others = median(losses) as number;
+    if (!formula)
+      return {
+        seconds: others,
+        nearSeconds: Math.max(0, others - 5),
+        farSeconds: others + 5,
+        source: 'otherCars',
+      };
+    if (Math.abs(others - formula.seconds) > LANE_AGREEMENT_SECONDS)
+      return formula;
+    return fromLosses([(others + formula.seconds) / 2], 'otherCars');
+  }
+  return formula;
 };
 
 export const modelLaneLoss = (input: LaneLossInput): Estimate | null => {
@@ -383,6 +392,7 @@ export function overheadExclusion(
   sample: Pick<
     PitServiceSample,
     | 'repairSeconds'
+    | 'optionalRepairSeconds'
     | 'fastRepair'
     | 'tyresChanged'
     | 'fuelSeconds'
@@ -390,7 +400,12 @@ export function overheadExclusion(
     | 'fuelAddedLitres'
   >
 ) {
-  if (sample.repairSeconds > 0 || sample.fastRepair) return 'repair';
+  if (
+    sample.repairSeconds > 0 ||
+    (sample.optionalRepairSeconds ?? 0) > 0 ||
+    sample.fastRepair
+  )
+    return 'repair';
   if (sample.tyresChanged) return 'tyres requested';
   if (
     sample.stationarySeconds === undefined ||
@@ -400,8 +415,8 @@ export function overheadExclusion(
   )
     return 'no measured fuel flow';
   const residual = sample.stationarySeconds - sample.fuelSeconds;
-  // Allow up to three times the normal stop/release delay.
-  return residual < 0 || residual > 3 * DEFAULT_STOP_OVERHEAD_SECONDS
+  // Allow up to twice the normal stop/release delay.
+  return residual < 0 || residual > 2 * DEFAULT_STOP_OVERHEAD_SECONDS
     ? 'unexplained delay'
     : null;
 }
@@ -424,33 +439,43 @@ const learnedOverhead = (samples: readonly PitServiceSample[]) =>
 const learnedTyreSeconds = (
   samples: readonly PitServiceSample[],
   sequencing: PitServiceRule['sequencing'],
-  overheadSeconds: number
-) =>
-  median(
+  overheadSeconds: number,
+  baseTyreSeconds: number
+) => {
+  const tyreSecondsOf = (sample: PitServiceSample) => {
+    const working =
+      sample.stationarySeconds !== undefined
+        ? Math.min(
+            sample.stationarySeconds - overheadSeconds,
+            sample.serviceSeconds
+          )
+        : sample.serviceSeconds;
+    const fuel = sample.fuelSeconds ?? 0;
+    const seconds =
+      sequencing === 'fuelThenTyres'
+        ? working - fuel
+        : working > fuel + 1
+          ? working
+          : null;
+    return seconds !== null && seconds > 0 && seconds <= baseTyreSeconds * 3
+      ? seconds
+      : null;
+  };
+  return median(
     recent(
       samples.filter(
         (sample) =>
+          sample.tyresChanged === ALL_TYRES &&
           !sample.fastRepair &&
           sample.repairSeconds === 0 &&
-          sample.tyresChanged === ALL_TYRES &&
+          !sample.optionalRepairSeconds &&
           (sample.fuelSeconds !== null ||
-            sample.fuelAddedLitres <= MIN_FUELLING_LITRES)
+            sample.fuelAddedLitres <= MIN_FUELLING_LITRES) &&
+          tyreSecondsOf(sample) !== null
       )
-    )
-      .map((sample) => {
-        const working =
-          sample.stationarySeconds !== undefined
-            ? sample.stationarySeconds - overheadSeconds - sample.repairSeconds
-            : sample.serviceSeconds - sample.repairSeconds;
-        const fuel = sample.fuelSeconds ?? 0;
-        if (sequencing === 'fuelThenTyres') return working - fuel;
-        return working > fuel + 1 ? working : null;
-      })
-      .filter(
-        (value): value is number =>
-          value !== null && value > 0 && value <= 2 * GENERIC_FOUR_TYRE_SECONDS
-      )
+    ).map((sample) => tyreSecondsOf(sample) as number)
   );
+};
 
 export const resolveServiceRule = (
   input: ServiceRuleInput
@@ -509,11 +534,17 @@ export const resolveServiceRule = (
   const ownTyres = learnedTyreSeconds(
     own,
     rule.sequencing,
-    rule.overheadSeconds
+    rule.overheadSeconds,
+    rule.fourTyreSeconds
   );
   const classTyres =
     ownTyres === null
-      ? learnedTyreSeconds(sameClass, rule.sequencing, rule.overheadSeconds)
+      ? learnedTyreSeconds(
+          sameClass,
+          rule.sequencing,
+          rule.overheadSeconds,
+          rule.fourTyreSeconds
+        )
       : null;
   if (ownTyres !== null) {
     rule.fourTyreSeconds = ownTyres;
@@ -551,50 +582,192 @@ export interface ServiceRequest {
 const requestsService = (request: ServiceRequest) =>
   request.fuelLitres > 0 || request.tyres > 0 || request.repairSeconds > 0;
 
-/** Time stopped in the box: the fixed overhead plus the work. */
+const fuelSecondsFor = (rule: PitServiceRule, litres: number) =>
+  litres > 0 && rule.fuelLitresPerSecond > 0
+    ? litres / rule.fuelLitresPerSecond
+    : 0;
+
+const tyreSecondsFor = (rule: PitServiceRule, tyres: number) =>
+  (Math.min(4, Math.max(0, tyres)) / 4) * rule.fourTyreSeconds;
+
+const combineWork = (rule: PitServiceRule, fuel: number, tyres: number) =>
+  rule.sequencing === 'simultaneous' ? Math.max(fuel, tyres) : fuel + tyres;
+
+/**
+ * Time stopped in the box: the fixed overhead plus the work. Repairs run
+ * alongside the rest of the service.
+ */
 export const serviceSeconds = (
   rule: PitServiceRule,
   request: ServiceRequest
 ): number => {
   if (!requestsService(request)) return 0;
-  const fuel =
-    request.fuelLitres > 0 && rule.fuelLitresPerSecond > 0
-      ? request.fuelLitres / rule.fuelLitresPerSecond
-      : 0;
-  const tyres =
-    (Math.min(4, Math.max(0, request.tyres)) / 4) * rule.fourTyreSeconds;
-  const repair = Math.max(0, request.repairSeconds);
-  const work =
-    rule.sequencing === 'simultaneous'
-      ? Math.max(fuel, tyres) + repair
-      : fuel + tyres + repair;
-  return rule.overheadSeconds + work;
+  const work = combineWork(
+    rule,
+    fuelSecondsFor(rule, request.fuelLitres),
+    tyreSecondsFor(rule, request.tyres)
+  );
+  return rule.overheadSeconds + Math.max(work, request.repairSeconds);
 };
+
+/** The longest a stop can reasonably take: a full tank and four tyres. */
+export const longestStopSeconds = (rule: PitServiceRule, tankLitres: number) =>
+  Math.max(
+    MAX_LANE_SAMPLE_STATIONARY_SECONDS,
+    1.25 *
+      serviceSeconds(rule, {
+        fuelLitres: tankLitres,
+        tyres: 4,
+        repairSeconds: 0,
+      })
+  );
+
+const workSpread = (resolved: ResolvedServiceRule, request: ServiceRequest) =>
+  Math.max(
+    request.fuelLitres > 0 ? SPREAD_SECONDS[resolved.fuelRateSource] : 0,
+    request.tyres > 0 ? SPREAD_SECONDS[resolved.tyreSource] : 0
+  );
+
+const serviceSource = (
+  resolved: ResolvedServiceRule,
+  request: ServiceRequest
+) =>
+  request.fuelLitres > 0 || request.tyres <= 0
+    ? resolved.fuelRateSource
+    : resolved.tyreSource;
 
 export const serviceEstimate = (
   resolved: ResolvedServiceRule,
   request: ServiceRequest
 ): Estimate => {
   const seconds = serviceSeconds(resolved.rule, request);
-  const usesFuel = request.fuelLitres > 0;
-  const usesTyres = request.tyres > 0;
   const overheadSpread = !requestsService(request)
     ? 0
     : resolved.overheadSource === 'generic'
       ? DEFAULT_OVERHEAD_SPREAD_SECONDS
       : LEARNED_OVERHEAD_SPREAD_SECONDS;
-  const spread =
-    Math.max(
-      usesFuel ? SPREAD_SECONDS[resolved.fuelRateSource] : 0,
-      usesTyres ? SPREAD_SECONDS[resolved.tyreSource] : 0
-    ) + overheadSpread;
-  const source =
-    usesFuel || !usesTyres ? resolved.fuelRateSource : resolved.tyreSource;
+  const spread = workSpread(resolved, request) + overheadSpread;
   return {
     seconds,
     nearSeconds: Math.max(0, seconds - spread),
     farSeconds: seconds + spread,
-    source,
+    source: serviceSource(resolved, request),
+  };
+};
+
+export interface LiveService {
+  /** Time stopped in the box so far. */
+  stationarySeconds: number;
+  /** Service is running (`PitstopActive`). */
+  active: boolean;
+  /** Service has finished. */
+  done: boolean;
+  /** The car has left the box. */
+  exited: boolean;
+  /** From the current menu flags, which clear as each item completes. */
+  request: ServiceRequest;
+  fuelAddedLitres: number;
+  /** 0 when a fast repair is being used. */
+  repairLeftSeconds: number;
+  /** 0 when a fast repair is being used. */
+  optRepairLeftSeconds: number;
+  /** From `advanceTyres`. */
+  tyresLeftSeconds: number;
+}
+
+export interface TyreClock {
+  count: number;
+  leftSeconds: number;
+  /** Time stopped when last advanced. */
+  at: number;
+}
+
+export const newTyreClock = (): TyreClock => ({
+  count: 0,
+  leftSeconds: 0,
+  at: 0,
+});
+
+/**
+ * iRacing does not report tyre progress, so the time left is counted down
+ * while tyres can be worked on, and topped up when more are requested.
+ */
+export const advanceTyres = (
+  clock: TyreClock,
+  rule: PitServiceRule,
+  live: Pick<
+    LiveService,
+    'active' | 'request' | 'fuelAddedLitres' | 'stationarySeconds'
+  >
+): number => {
+  const elapsed = live.stationarySeconds - clock.at;
+  clock.at = live.stationarySeconds;
+  if (!live.active) {
+    clock.count = 0;
+    clock.leftSeconds = 0;
+    return 0;
+  }
+  const { fuelLitres, tyres } = live.request;
+  const waiting =
+    rule.sequencing === 'fuelThenTyres' && fuelLitres > live.fuelAddedLitres;
+  if (!waiting) clock.leftSeconds = Math.max(0, clock.leftSeconds - elapsed);
+  // Flags can clear several seconds before the work finishes. Accept new
+  // requests but keep counting down work already started until service ends.
+  if (tyres > clock.count) {
+    clock.leftSeconds += tyreSecondsFor(rule, tyres - clock.count);
+    clock.count = tyres;
+  }
+  return clock.leftSeconds;
+};
+
+/** Total time stopped for the stop in progress, not the time left. */
+export const liveServiceEstimate = (
+  resolved: ResolvedServiceRule,
+  live: LiveService
+): Estimate => {
+  const { rule } = resolved;
+  const { request, stationarySeconds, repairLeftSeconds } = live;
+
+  if (live.done || live.exited) {
+    return {
+      seconds: stationarySeconds,
+      nearSeconds: stationarySeconds,
+      farSeconds: stationarySeconds,
+      source: serviceSource(resolved, request),
+    };
+  }
+  const hold = Math.min(1, rule.overheadSeconds);
+  if (!live.active) {
+    const estimate = serviceEstimate(resolved, request);
+    // Waiting longer than the overhead allows for pushes everything back.
+    const late = requestsService(request)
+      ? Math.max(0, stationarySeconds + hold - rule.overheadSeconds)
+      : 0;
+    return {
+      seconds: Math.max(stationarySeconds, estimate.seconds + late),
+      nearSeconds: Math.max(stationarySeconds, estimate.nearSeconds + late),
+      farSeconds: Math.max(stationarySeconds, estimate.farSeconds + late),
+      source: estimate.source,
+    };
+  }
+
+  const fuel = fuelSecondsFor(rule, request.fuelLitres - live.fuelAddedLitres);
+  const work = combineWork(rule, fuel, live.tyresLeftSeconds);
+  const spread = Math.min(
+    work,
+    Math.max(
+      workSpread(resolved, request),
+      live.tyresLeftSeconds > 0 ? SPREAD_SECONDS[resolved.tyreSource] : 0
+    )
+  );
+  const base = Math.max(stationarySeconds + hold, rule.overheadSeconds);
+  const repairs = Math.max(0, repairLeftSeconds, live.optRepairLeftSeconds);
+  return {
+    seconds: base + Math.max(work, repairs),
+    // The driver can leave without the optional repairs.
+    nearSeconds: base + Math.max(work - spread, repairLeftSeconds),
+    farSeconds: base + Math.max(work + spread, repairs),
+    source: serviceSource(resolved, request),
   };
 };
 
@@ -674,6 +847,8 @@ export interface TrafficInput {
   /** Each car's own lap time; 0 or less when unknown. */
   carLapSeconds: (carIdx: number) => number;
   include: (carIdx: number) => boolean;
+  /** Remaining pit loss for a known stop, null for cars we cannot place. */
+  pitLossSeconds?: (carIdx: number) => number | null;
 }
 
 export interface Traffic extends PitRejoinNeighbours {
@@ -750,7 +925,9 @@ export const projectTraffic = (input: TrafficInput): Traffic => {
   for (let carIdx = 0; carIdx < carPcts.length; carIdx++) {
     const carPct = carPcts[carIdx];
     if (!(carPct >= 0 && carPct <= 1) || carIdx === race?.playerIdx) continue;
-    const moving = include(carIdx);
+    const running = include(carIdx);
+    const pitLoss = running ? null : input.pitLossSeconds?.(carIdx);
+    const moving = running || pitLoss != null;
     const carClass = position ? race?.classOf(carIdx) : undefined;
     if (!moving && carClass === undefined) continue;
     const own = moving ? carLapSeconds(carIdx) : 0;
@@ -759,13 +936,20 @@ export const projectTraffic = (input: TrafficInput): Traffic => {
       ? (timeAtPct(reference, carPct) ?? carPct * lap)
       : carPct * lap;
     const paceChange = driveSeconds * (playerLapSeconds / pace - 1);
+    // A car still stationary when we arrive cannot travel backwards.
+    const delay =
+      pitLoss == null
+        ? 0
+        : Math.min(
+            pitLoss,
+            stopSeconds + (driveSeconds * playerLapSeconds) / lap
+          );
     const completed = race?.completed[carIdx] ?? -1;
     if (position && carClass !== undefined && completed >= 0) {
       const current = (completed - playerLap) * lap + carTime - playerTime;
-      // Another car already in the pits has an unknown release time.
-      // Preserve its order until it returns to the racing surface.
+      // Hold the current order for unseen entries and parked cars.
       const projected = moving
-        ? current + paceChange + (stopSeconds * lap) / pace
+        ? current + paceChange + ((stopSeconds - delay) * lap) / pace
         : current;
       // Class rivals are ranked by absolute progress. A leader catching
       // the last car to lap it is still ahead in the race.
@@ -782,7 +966,12 @@ export const projectTraffic = (input: TrafficInput): Traffic => {
       }
     }
     if (!moving) continue;
-    let gap = carTime - ghostTime + paceChange + stopSeconds * (lap / pace - 1);
+    let gap =
+      carTime -
+      ghostTime +
+      paceChange +
+      stopSeconds * (lap / pace - 1) -
+      (delay * lap) / pace;
     gap = ((((gap + lap / 2) % lap) + lap) % lap) - lap / 2;
     considerNeighbour(result, carIdx, gap);
     if (!position && result.classTraffic && input.sameClass?.(carIdx)) {

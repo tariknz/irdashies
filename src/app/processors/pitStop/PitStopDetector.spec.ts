@@ -396,6 +396,57 @@ describe('PitStopDetector', () => {
     expect(seen[95]).toBeNull();
   });
 
+  it('makes room for more cars without losing the approaches already seen', () => {
+    const detector = new PitStopDetector();
+    const completed: { carIdx: number; tainted: boolean }[] = [];
+
+    for (let i = 0; i <= 1400; i++) {
+      const t = i / 10;
+      const cars = t < 39.5 ? 64 : 71;
+      const pct = new Array<number>(cars).fill(-1);
+      const onPitRoad = new Array<boolean>(cars).fill(false);
+      const surface = new Array<number>(cars).fill(TrackLocation.NotInWorld);
+      const place = (carIdx: number, car: CarState) => {
+        pct[carIdx] = car.pct;
+        onPitRoad[carIdx] = car.onPitRoad;
+        surface[carIdx] = car.surface;
+      };
+      place(0, pittingCar(t, 20));
+      if (cars > 70) place(70, pittingCar(t - 30, 20));
+      const events = detector.update({
+        time: t,
+        pct,
+        onPitRoad,
+        surface,
+        caution: false,
+        playerCarIdx: 3,
+        pitstopActive: false,
+        fuelLevel: 10,
+        pitSvFlags: 0,
+        repairLeft: 0,
+        optionalRepairLeft: 0,
+        playerTowing: false,
+        playerReversing: false,
+        beforePct: 0.02,
+        afterPct: 0.02,
+      });
+      for (const { carIdx, tainted } of events.completed) {
+        completed.push({ carIdx, tainted });
+      }
+
+      if (t === 90)
+        expect(detector.opponentStop(70)).toMatchObject({
+          entryTime: 70,
+          stationary: expect.closeTo(10, 0),
+        });
+    }
+    expect(completed).toEqual([
+      { carIdx: 0, tainted: false },
+      { carIdx: 70, tainted: false },
+    ]);
+    expect(detector.opponentStop(70)).toBeUndefined();
+  });
+
   it('ignores a car that appears in its stall, as after a tow or reset', () => {
     const towed = (t: number): CarState =>
       t < 5

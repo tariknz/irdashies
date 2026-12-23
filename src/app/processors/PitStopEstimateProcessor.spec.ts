@@ -8,6 +8,7 @@ import type {
   Session,
   Telemetry,
 } from '@irdashies/types';
+import { PitSvFlags } from '../../types/irSdk/enums';
 import { GlobalFlags, TrackLocation, SessionState } from '@irdashies/types';
 import type { PitStopModelPersistence } from '../storage/pitStopModel';
 import {
@@ -125,7 +126,7 @@ const learnedFile = (): PitStopModelFile => {
 const classmatesFile = (at: number): PitStopModelFile => {
   const file = emptyFile();
   const [sample] = learnedFile().transit['10:20'];
-  [10, 10, 10, 20, 20].forEach((loss, index) => {
+  [39, 39, 39, 35, 35].forEach((loss, index) => {
     const carId = 22 + index;
     file.transit[`10:${carId}`] = [
       {
@@ -133,8 +134,8 @@ const classmatesFile = (at: number): PitStopModelFile => {
         at: at + index,
         carId,
         source: 'opponent',
-        windowSeconds: 20 + loss,
-        stationarySeconds: 0,
+        windowSeconds: 40 + loss,
+        stationarySeconds: 20,
         referenceSeconds: 20,
       },
     ];
@@ -299,6 +300,44 @@ describe('PitStopEstimateProcessor', () => {
     expect(sample.windowSeconds).toBeCloseTo(66, 0);
     expect(sample.stationarySeconds).toBeCloseTo(20, 0);
     expect(sample.referenceSeconds).toBeCloseTo(31, 0);
+  });
+
+  it('keeps a required repair seen only on approach to the stall out of lane and overhead learning', () => {
+    const store = memoryStore();
+    const report = vi.fn();
+    const processor = create(store, report);
+    for (let i = 0; i <= 1100; i++) {
+      const t = i / 10;
+      const f = frame(t, pittingCar(t), drivingCar(0.2)(t));
+      if (t === 45) f.PitRepairLeft.value[0] = 5;
+      processor.onFrame(f);
+    }
+    expect(store.addTransit).not.toHaveBeenCalled();
+    expect(store.addService).toHaveBeenCalledWith(
+      'default:20',
+      expect.objectContaining({ repairSeconds: 5 })
+    );
+    expect(report.mock.calls[0][0].validation).toMatchObject({
+      laneRejected: 'repair',
+      overheadExcluded: 'repair',
+    });
+  });
+
+  it('excludes a repeated service without losing the independent lane measurement', () => {
+    const store = memoryStore();
+    const report = vi.fn();
+    const processor = create(store, report);
+    for (let i = 0; i <= 1100; i++) {
+      const t = i / 10;
+      const f = frame(t, pittingCar(t), drivingCar(0.2)(t));
+      if (t === 60) f.PitstopActive.value[0] = false;
+      processor.onFrame(f);
+    }
+    expect(store.addService).not.toHaveBeenCalled();
+    expect(store.addTransit).toHaveBeenCalledOnce();
+    expect(report.mock.calls[0][0].validation.serviceRejected).toBe(
+      'repeatedService'
+    );
   });
 
   it('records the player service and reports predicted against actual', () => {
@@ -489,6 +528,8 @@ describe('PitStopEstimateProcessor', () => {
         predicted: { tyres: 0 },
         validation: {
           peakRepair: 192,
+          optionalRepairSeconds: 192,
+          laneRejected: 'notRace',
           overheadExcluded: 'repair',
           reference: 'class',
         },
@@ -659,7 +700,7 @@ describe('PitStopEstimateProcessor', () => {
     };
 
     it.each(clocks)(
-      'counts a new car in the class lane loss under %s',
+      'uses the five newest class observations alongside the model under %s',
       (_, storeFor, now) => {
         const lossAfter = (opponent: (t: number) => CarState) => {
           const store = storeFor(classmatesFile(10_000));
@@ -671,7 +712,8 @@ describe('PitStopEstimateProcessor', () => {
         const unchanged = lossAfter(drivingCar(0.2));
 
         expect(stopped.store.read().transit['10:21'][0].at).toBe(10_005);
-        expect(stopped.loss - unchanged.loss).toBeCloseTo(5, 1);
+        // Replacing the oldest sample shifts the median from 39 to 35 s.
+        expect(stopped.loss - unchanged.loss).toBeCloseTo(-2, 1);
       }
     );
 
@@ -808,6 +850,159 @@ describe('PitStopEstimateProcessor', () => {
     expect(sent.actualBehindGapSeconds).toBeCloseTo(5, 0);
   });
 
+  it('uses a full rolling lap for close class rivals during a stop', () => {
+    const gap = (samples: number[]) => {
+      const processor = new PitStopEstimateProcessor({
+        persistence: memoryStore(learnedFile()),
+        referenceLaps: () => ({
+          ...references,
+          bestLaps: [[OPPONENT, referenceLap()]],
+        }),
+        fuel: () => undefined,
+        lapTimes: () => ({
+          lapTimes: [],
+          cleanLapTimeHistory: [[100], samples],
+          lapTimeHistory: [[100], samples],
+          sessionNum: 0,
+          version: 1,
+        }),
+      });
+      processor.onLifecycle({ type: 'enter', replay: false });
+      processor.init(session());
+      drive(
+        processor,
+        (t) => (t < 100 ? drivingCar(0.5)(t) : pittingCar(t - 100)),
+        (t) => drivingCar(0.25 + t / 106)(0),
+        145
+      );
+      const snapshot = processor.snapshot();
+      expect(snapshot.inStop).toBe(true);
+      return snapshot.aheadGapSeconds ?? -(snapshot.behindGapSeconds ?? NaN);
+    };
+    // The fresh split suggests 106 s. The overlapping rolling lap carries
+    // half weight against the 100 s median while we're in the lane.
+    expect(gap([100, 100, 106])).toBe(gap([103]));
+    expect(gap([100, 100, 106])).not.toBe(gap([106]));
+  });
+
+  it('follows the pit menu when it changes in the lane', () => {
+    const lossAt45 = (changeAt: number) => {
+      const processor = create(memoryStore(learnedFile()));
+      for (let i = 0; i <= 450; i++) {
+        const t = i / 10;
+        processor.onFrame({
+          ...frame(t, pittingCar(t), drivingCar(0.2)(t)),
+          PitSvFlags: { value: [t < changeAt ? 0 : 0x10] },
+        } as unknown as Telemetry);
+      }
+      return processor.snapshot().lossSeconds ?? NaN;
+    };
+    expect(lossAt45(43)).toBe(lossAt45(0));
+    expect(lossAt45(43)).toBeGreaterThan(lossAt45(99) + 15);
+  });
+
+  it('counts an active stop down by the fuel and repair left', () => {
+    const lossAt60 = (extra: object) => {
+      const processor = create(memoryStore(learnedFile()));
+      for (let i = 0; i <= 600; i++) {
+        const t = i / 10;
+        processor.onFrame({
+          ...frame(t, pittingCar(t), drivingCar(0.2)(t)),
+          PitSvFlags: { value: [0x10] },
+          ...(t >= 50 ? extra : {}),
+        } as unknown as Telemetry);
+      }
+      return processor.snapshot();
+    };
+    const fuelOnly = lossAt60({});
+    // 60 L asked for, 20 L in: 16 s left, on top of 15 s lane and 10 s stood,
+    // of which 17.5 s has gone.
+    expect(fuelOnly.lossSeconds).toBeGreaterThan(22);
+    expect(fuelOnly.lossSeconds).toBeLessThan(28);
+    const repair = lossAt60({ PitRepairLeft: { value: [60] } });
+    expect(repair.lossSeconds).toBeGreaterThan(60);
+    const fast = lossAt60({
+      PitRepairLeft: { value: [60] },
+      PitSvFlags: { value: [0x10 | PitSvFlags.FastRepair] },
+    });
+    expect(fast.lossSeconds).toBe(fuelOnly.lossSeconds);
+    const optional = lossAt60({ PitOptRepairLeft: { value: [60] } });
+    expect(optional.offsetNearPct).toBeCloseTo(
+      fuelOnly.offsetNearPct ?? NaN,
+      2
+    );
+    expect(optional.offsetFarPct ?? 0).toBeGreaterThan(
+      fuelOnly.offsetFarPct ?? NaN
+    );
+  });
+
+  it('places a car that is in the pits where it will rejoin', () => {
+    // Both cars stop together, so neither gains on the other.
+    const processor = create(memoryStore(learnedFile()));
+    const other = (t: number): CarState => pittingCar(t + 3);
+    drive(processor, pittingCar, other, 60);
+    const snapshot = processor.snapshot();
+    expect([snapshot.aheadCarIdx, snapshot.behindCarIdx]).toContain(OPPONENT);
+  });
+
+  it('places a car by its real stop once it has left its stall', () => {
+    const store = memoryStore(learnedFile());
+    const processor = create(store);
+    // An earlier 20 s stop sets what to expect; the next lasts 5 s.
+    const second = (t: number): CarState => {
+      if (t < 115) return pittingCar(t);
+      const s = t - 115;
+      if (s < 40) return drivingCar(0.5)(s);
+      return s < 55 ? pittingCar(s) : pittingCar(s + 15);
+    };
+    // Level with the other car when it reaches its stall.
+    const signed = () => {
+      const { aheadGapSeconds, behindGapSeconds } = processor.snapshot();
+      return aheadGapSeconds ?? -(behindGapSeconds ?? NaN);
+    };
+    drive(processor, drivingCar(0.7), second, 115 + 60);
+    const inLane = signed();
+    drive(processor, drivingCar(0.7), second, 115 + 78, false, 115 + 60.1);
+    expect(Math.abs(signed() - inLane)).toBeLessThan(1.5);
+  });
+
+  it('keeps counting tyres added while fuelling', () => {
+    const processor = create(memoryStore(learnedFile()));
+    const longStop = (t: number): CarState => pittingCar(Math.min(t, 60));
+    const total = (from: number, until: number) => {
+      for (let i = Math.round(from * 10); i <= until * 10; i++) {
+        const t = i / 10;
+        const fuelDone = t >= 74;
+        processor.onFrame({
+          ...frame(t, longStop(t), drivingCar(0.2)(t)),
+          PitSvFlags: {
+            value: [(t >= 60 ? 0b1111 : 0) | (fuelDone ? 0 : 0x10)],
+          },
+          FuelLevel: {
+            value: [t < 52 ? 20 : Math.min(75, 20 + 2.5 * (t - 52))],
+          },
+        } as unknown as Telemetry);
+      }
+      return processor.snapshot().lossSeconds ?? NaN;
+    };
+    const fuelling = total(0, 73.9);
+    const changing = total(74, 80);
+    // 6.1 s later the loss left has gone down by 6.1 s, not by the tyres.
+    expect(fuelling - changing).toBeGreaterThan(4);
+    expect(fuelling - changing).toBeLessThan(9);
+  });
+
+  it('leaves out a car that has been parked in the pits', () => {
+    const processor = create(memoryStore(learnedFile()));
+    const parked = (t: number): CarState =>
+      t < 70 ? pittingCar(t) : pittingCar(60);
+    drive(processor, drivingCar(0.7), parked, 200);
+    expect(processor.snapshot()).toMatchObject({
+      aheadCarIdx: null,
+      behindCarIdx: null,
+    });
+  });
+
   it('keeps the rejoin point through the stop, counting down the loss', () => {
     const processor = create(memoryStore(learnedFile()));
     let next = 0;
@@ -825,8 +1020,8 @@ describe('PitStopEstimateProcessor', () => {
       lossSeconds: 59,
     });
     expect(inLane.offsetPct).toBeCloseTo(0.59, 2);
-    // 10 s into a stall planned at 46.5 s: still the plan.
-    expect(at(60).lossSeconds).toBeCloseTo(46.5, 1);
+    // Fuel started 0.6 s later than planned. The remaining 40 L and tyres still need service.
+    expect(at(60).lossSeconds).toBeCloseTo(47.1, 1);
     // Service done after 20 s: 15 s lane + 20 s stall, 27.5 s lost so far.
     expect(at(75).lossSeconds).toBeCloseTo(7.5, 1);
     // Rejoined: the full 35 s is lost.
@@ -1137,6 +1332,7 @@ describe('PitStopEstimateProcessor', () => {
       fasterClass?: boolean;
       pace?: number;
       previousPace?: number;
+      firstHalfPace?: number;
       history?: number;
       caution?: boolean;
     }) => {
@@ -1164,13 +1360,26 @@ describe('PitStopEstimateProcessor', () => {
       });
       processor.onLifecycle({ type: 'enter', replay: false });
       processor.init(info);
-      for (let i = 0; i <= 600; i++) {
+      const duration = options.firstHalfPace ? 120 : 60;
+      for (let i = 0; i <= duration * 10; i++) {
         const t = i / 10;
-        const previous = Math.min(0, t - 60 + pace / 4);
-        const pct = 0.8 + previous / previousPace + (t - 60 - previous) / pace;
-        const f = frame(t, drivingCar(0.3)(t), drivingCar(pct)(0), {
-          caution: options.caution && i === 250,
-        });
+        const previous = Math.min(0, t - duration + pace / 4);
+        const firstHalf = Math.min(0, previous + previousPace / 4);
+        const pct =
+          0.8 +
+          firstHalf / (options.firstHalfPace ?? previousPace) +
+          (previous - firstHalf) / previousPace +
+          (t - duration - previous) / pace;
+        const f = frame(
+          t,
+          drivingCar(1.9)(t - duration),
+          drivingCar(pct + 1)(0),
+          {
+            caution: options.caution && i === 250,
+          }
+        );
+        // Hold the player's tank space constant across both observation windows.
+        f.FuelLevel.value[0] = 40;
         f.CarIdxLastLapTime = {
           value: [100, options.lap ?? history],
         } as Telemetry['CarIdxLastLapTime'];
@@ -1188,6 +1397,10 @@ describe('PitStopEstimateProcessor', () => {
     expect(gap({ pace: 108, lap: -1, caution: true })).toBe(steady);
     expect(gap({ pace: 108, lap: 100 })).toBe(steady);
     expect(gap({ pace: 95, fasterClass: true })).toBe(quick);
+    expect(gap({ pace: 95, firstHalfPace: 105, fasterClass: true })).toBe(
+      steady
+    );
+    expect(gap({ pace: 95, firstHalfPace: 95, fasterClass: true })).toBe(quick);
     expect(gap({ pace: 95, previousPace: 105, fasterClass: true })).toBe(
       steady
     );
@@ -1292,13 +1505,24 @@ describe('PitStopEstimateProcessor', () => {
     expect(processor.snapshot().state).toBe('unreliable');
   });
 
-  it('is hidden in qualifying but still learns', () => {
+  it('keeps a drive-through out of the lane history', () => {
+    const store = memoryStore();
+    const report = vi.fn();
+    const processor = create(store, report);
+    drive(processor, (t) => pittingCar(t < 50 ? t : t + 20), drivingCar(0.2));
+    expect(store.addTransit).not.toHaveBeenCalled();
+    expect(report.mock.calls[0][0].validation.laneRejected).toBe(
+      'driveThrough'
+    );
+  });
+
+  it('excludes qualifying from lane learning', () => {
     const store = memoryStore();
     const processor = create(store);
     processor.init(session('Open Qualify'));
     drive(processor, drivingCar(0.3), pittingCar);
     expect(processor.snapshot().state).toBe('hidden');
-    expect(store.addTransit).toHaveBeenCalledTimes(1);
+    expect(store.addTransit).not.toHaveBeenCalled();
   });
 
   it('neither shows nor learns while an iRacing replay is watched', () => {
