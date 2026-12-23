@@ -15,6 +15,21 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import logger from '@irdashies/utils/logger';
 import { useT } from '@irdashies/i18n';
 
+/**
+ * The Advanced error showing, as its text key. The text is looked up when
+ * drawn, so it follows a language change, and `aria-invalid` comes from the
+ * key rather than the words, which differ in every language.
+ */
+type AdvancedError =
+  | 'advanced.invalidJson.save'
+  | 'advanced.invalidJson.export'
+  | 'advanced.exportError'
+  | 'advanced.resetError';
+
+const isInvalidJson = (error: AdvancedError | null): boolean =>
+  error === 'advanced.invalidJson.save' ||
+  error === 'advanced.invalidJson.export';
+
 export const AdvancedSettings = () => {
   const t = useT('settings');
   const { currentDashboard, onDashboardUpdated, resetDashboard, bridge } =
@@ -26,7 +41,7 @@ export const AdvancedSettings = () => {
 
   const [resetScope, setResetScope] = useState<'configs' | 'all' | null>(null);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<AdvancedError | null>(null);
 
   if (!currentDashboard || !onDashboardUpdated) {
     return <>{t('common:action.loading')}</>;
@@ -47,7 +62,7 @@ export const AdvancedSettings = () => {
       onDashboardUpdated(dashboard, { forceReload: true });
     } catch (e) {
       logger.error(e);
-      setError(t('advanced.invalidJson.save'));
+      setError('advanced.invalidJson.save');
     }
   };
 
@@ -60,8 +75,8 @@ export const AdvancedSettings = () => {
       logger.error('Export failed:', e);
       setError(
         e instanceof SyntaxError
-          ? t('advanced.invalidJson.export')
-          : t('advanced.exportError')
+          ? 'advanced.invalidJson.export'
+          : 'advanced.exportError'
       );
     }
   };
@@ -85,7 +100,7 @@ export const AdvancedSettings = () => {
       setDashboardInput(JSON.stringify(result, undefined, 2));
     } catch (e) {
       logger.error('Failed to reset dashboard:', e);
-      setError(t('advanced.resetError'));
+      setError('advanced.resetError');
     } finally {
       setPending(false);
     }
@@ -166,7 +181,7 @@ export const AdvancedSettings = () => {
             </div>
             <textarea
               aria-label={t('advanced.dashboard.ariaLabel')}
-              aria-invalid={error?.startsWith('Invalid JSON') ?? false}
+              aria-invalid={isInvalidJson(error)}
               aria-describedby={error ? 'dashboard-json-error' : undefined}
               className="settings-field flex-1 w-full resize-none font-mono"
               value={dashboardInput}
@@ -181,7 +196,7 @@ export const AdvancedSettings = () => {
               role="alert"
               className="text-sm text-red-300"
             >
-              {error}
+              {t(error)}
             </p>
           )}
           <div className="flex-none flex flex-wrap items-center gap-3 border-t border-slate-700/50 pt-3">
