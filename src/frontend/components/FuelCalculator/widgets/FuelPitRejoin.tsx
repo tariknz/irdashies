@@ -3,7 +3,11 @@ import type { FuelConfig } from '@irdashies/types';
 import { usePitRejoin, type RejoinData } from './usePitRejoin';
 type Options = Pick<
   FuelConfig,
-  'rejoinPosition' | 'rejoinIdentity' | 'rejoinShowLoss' | 'rejoinWhen'
+  | 'rejoinPosition'
+  | 'rejoinTraffic'
+  | 'rejoinIdentity'
+  | 'rejoinShowLoss'
+  | 'rejoinWhen'
 > & {
   labelSize?: number;
   valueSize?: number;
@@ -11,7 +15,7 @@ type Options = Pick<
 };
 
 export const FuelPitRejoin = memo(function FuelPitRejoin(options: Options) {
-  const data = usePitRejoin();
+  const data = usePitRejoin(options.rejoinTraffic);
   return <PitRejoinView {...options} {...data} />;
 });
 
@@ -19,6 +23,7 @@ export function PitRejoinView({
   prediction: p,
   drivers,
   rejoinPosition = 'class',
+  rejoinTraffic = 'class',
   rejoinIdentity = 'both',
   rejoinShowLoss = true,
   rejoinWhen,
@@ -128,7 +133,8 @@ export function PitRejoinView({
             className="text-white tabular-nums normal-case"
             style={{ fontSize: valueSize }}
           >
-            {p.loss.toFixed(1)}s {p.inStop ? 'left' : 'loss'}
+            {p.inStop ? Math.ceil(p.loss) : p.loss.toFixed(1)}s{' '}
+            {p.inStop ? 'left' : 'loss'}
           </span>
         )}
       </div>
@@ -146,7 +152,11 @@ export function PitRejoinView({
       {rear}
       {!front && !rear && (
         <div className="text-slate-400" style={{ fontSize: valueSize }}>
-          {p.loss === null ? 'Learning pit time' : 'No traffic projected'}
+          {p.loss === null
+            ? 'Learning pit time'
+            : rejoinTraffic === 'class'
+              ? 'No class rivals projected'
+              : 'No traffic projected'}
         </div>
       )}
     </section>

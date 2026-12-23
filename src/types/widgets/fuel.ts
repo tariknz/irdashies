@@ -27,6 +27,7 @@ export default defineWidgetManifest({
     show10LapAvg: false,
     showMax: true,
     showPitWindow: true,
+    rejoinTraffic: 'class',
     rejoinIdentity: 'both',
     rejoinWhen: 'always',
     rejoinShowLoss: true,
@@ -182,6 +183,15 @@ export default defineWidgetManifest({
         { value: 'overall', label: 'Overall' },
         { value: 'both', label: 'Class and overall' },
         { value: 'off', label: 'Off' },
+      ],
+    },
+    rejoinTraffic: {
+      type: 'enum',
+      label: 'Drivers ahead and behind',
+      control: 'select',
+      options: [
+        { value: 'class', label: 'My class (race order)' },
+        { value: 'all', label: 'All classes (track order)' },
       ],
     },
     rejoinIdentity: {

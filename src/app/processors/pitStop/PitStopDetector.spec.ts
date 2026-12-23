@@ -106,6 +106,24 @@ const run = (options: {
 };
 
 describe('PitStopDetector', () => {
+  it('only times uninterrupted green running for the traffic pace estimate', () => {
+    run({
+      cautionAt: 10,
+      cautionUntil: 11,
+      onFrame(t, detector) {
+        if (t === 30) {
+          expect(detector.greenSecondsSince(0, 0.55)).toBeNull();
+          expect(detector.greenSecondsSince(0, 0.65)).toBeCloseTo(15);
+        }
+        if (t === 100) {
+          expect(detector.greenSecondsSince(0, 0.95)).toBeNull();
+          expect(detector.greenSecondsSince(0, 0.1)).toBeCloseTo(5);
+          expect(detector.greenSecondsSince(1, 0.1)).toBeNull();
+        }
+      },
+    });
+  });
+
   it('measures the window, stall time and lane positions of a stop', () => {
     const { completed, entered } = run({});
     expect(entered).toBe(true);

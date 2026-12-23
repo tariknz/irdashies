@@ -12,15 +12,21 @@ const error = (
 function score(r: PitStopReport) {
   const v = r.validation;
   const p = r.predicted;
+  const expectedClass = v?.predictedClassTraffic;
+  const observedClass = v?.actualClassTraffic;
   const hasTraffic = [
     r.predictedAheadCarIdx,
     r.predictedBehindCarIdx,
     r.actualAheadCarIdx,
     r.actualBehindCarIdx,
   ].some((i) => i != null);
-  const right =
-    r.predictedAheadCarIdx === r.actualAheadCarIdx &&
-    r.predictedBehindCarIdx === r.actualBehindCarIdx;
+  const aheadRight = r.predictedAheadCarIdx === r.actualAheadCarIdx;
+  const behindRight = r.predictedBehindCarIdx === r.actualBehindCarIdx;
+  const switched =
+    (r.predictedAheadCarIdx != null &&
+      r.predictedAheadCarIdx === r.actualBehindCarIdx) ||
+    (r.predictedBehindCarIdx != null &&
+      r.predictedBehindCarIdx === r.actualAheadCarIdx);
   return {
     track: v?.layout || r.trackId,
     lap: r.lap,
@@ -40,13 +46,38 @@ function score(r: PitStopReport) {
     coldLaneError: error(v?.coldLane, v?.laneLoss),
     laneError: error(p?.laneSeconds, v?.laneLoss),
     serviceError: error(p?.serviceSeconds, r.actualStationarySeconds),
-    neighbours: !p || !hasTraffic ? '—' : right ? 'match' : 'miss',
-    aheadError: right
-      ? error(p && r.predictedAheadGapSeconds, r.actualAheadGapSeconds)
-      : '—',
-    behindError: right
-      ? error(p && r.predictedBehindGapSeconds, r.actualBehindGapSeconds)
-      : '—',
+    approachLoss: seconds(p?.approachLossSeconds),
+    classNeighbours:
+      !p ||
+      !expectedClass ||
+      !observedClass ||
+      [
+        expectedClass.ahead,
+        expectedClass.behind,
+        observedClass.ahead,
+        observedClass.behind,
+      ].every((i) => i == null)
+        ? '—'
+        : expectedClass.ahead === observedClass.ahead &&
+            expectedClass.behind === observedClass.behind
+          ? 'match'
+          : 'miss',
+    neighbours:
+      !p || !hasTraffic
+        ? '—'
+        : aheadRight && behindRight
+          ? 'match'
+          : switched
+            ? 'switched sides'
+            : 'miss',
+    aheadError:
+      p && aheadRight
+        ? error(r.predictedAheadGapSeconds, r.actualAheadGapSeconds)
+        : '—',
+    behindError:
+      p && behindRight
+        ? error(r.predictedBehindGapSeconds, r.actualBehindGapSeconds)
+        : '—',
     note:
       r.taintReasons.join(', ') ||
       (v?.peakRepair
@@ -102,6 +133,7 @@ async function main() {
         'classFrom',
         'predictedClass',
         'actualClass',
+        'classNeighbours',
         'neighbours',
         'note',
       ]);
@@ -118,6 +150,7 @@ async function main() {
         'coldLaneError',
         'laneError',
         'serviceError',
+        'approachLoss',
         'aheadError',
         'behindError',
       ]);

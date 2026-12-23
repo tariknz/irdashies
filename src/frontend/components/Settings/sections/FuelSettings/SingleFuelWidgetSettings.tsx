@@ -208,6 +208,7 @@ export const SingleFuelWidgetSettings = ({
                         rejoin behind and ahead of.
                       </p>
                       <SettingProp path="rejoinPosition" />
+                      <SettingProp path="rejoinTraffic" />
                       <SettingProp path="rejoinIdentity" />
                       <SettingProp path="rejoinWhen" />
                       <SettingProp path="rejoinShowLoss" />

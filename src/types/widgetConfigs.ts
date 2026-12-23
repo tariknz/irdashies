@@ -572,6 +572,7 @@ export interface BoxConfig {
 }
 
 export interface FuelConfig {
+  rejoinTraffic?: 'class' | 'all';
   rejoinIdentity?: 'both' | 'name' | 'number';
   rejoinShowLoss?: boolean;
   rejoinPosition?: 'class' | 'overall' | 'both' | 'off';
