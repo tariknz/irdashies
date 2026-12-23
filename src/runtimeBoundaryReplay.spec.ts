@@ -11,6 +11,7 @@ import { createDefaultProcessorHost } from './app/processors/processorRegistry';
 import type { ProcessorHost } from './app/processors/ProcessorHost';
 import { createSessionLifecycle } from './app/sessionLifecycle';
 import type { SessionLifecycle } from './app/sessionLifecycle';
+import { GlobalFlags } from './types/irSdk/enums';
 import {
   ChannelSelectionStore,
   ChannelSnapshotStore,
@@ -34,6 +35,7 @@ type EventChannelName =
 type RuntimeOwnedChannelName =
   | 'lap-history.snapshot'
   | 'pit-stops.snapshot'
+  | 'tyre-history.snapshot'
   | 'replay.context'
   | 'streamchat.messages'
   | 'grid.playback'
@@ -62,6 +64,7 @@ const SNAPSHOT_CHANNELS = [
   'session-bar.snapshot',
   'standings.snapshot',
   'track-state.snapshot',
+  'map-driver-status.snapshot',
   'lap-trace.sample',
   'lap-trace.session-best',
   'race-plan.progress',
@@ -346,6 +349,7 @@ interface FrameOptions {
   readonly fuel?: number;
   readonly radio?: readonly number[];
   readonly throttle?: number;
+  readonly carFlags?: readonly number[];
 }
 
 const frame = ({
@@ -357,6 +361,7 @@ const frame = ({
   fuel = 40,
   radio = [1, -1],
   throttle = 0.7,
+  carFlags = [0, 0],
 }: FrameOptions): Telemetry => {
   const values: Record<string, unknown> = {
     SessionTime: time,
@@ -380,7 +385,7 @@ const frame = ({
     CarIdxF2Time: [0, 1.1],
     CarIdxTrackSurface: [3, 3],
     CarIdxTireCompound: [1, 1],
-    CarIdxSessionFlags: [0, 0],
+    CarIdxSessionFlags: carFlags,
     CarIdxP2PStatus: [false, false],
     CarIdxP2PCount: [0, 0],
     CarIdxClass: [10, 10],
@@ -577,6 +582,7 @@ const summarize = (snapshots: SnapshotRecord) => ({
     sessionNum: snapshots['track-state.snapshot'].sessionNum,
     version: snapshots['track-state.snapshot'].version,
   },
+  'map-driver-status.snapshot': snapshots['map-driver-status.snapshot'],
   'lap-trace.sample': {
     lapDistPct: snapshots['lap-trace.sample'].lapDistPct,
     throttle: snapshots['lap-trace.sample'].throttle,
@@ -599,7 +605,7 @@ const summarize = (snapshots: SnapshotRecord) => ({
 });
 
 describe('runtime boundary replay', () => {
-  it('matches a fixed golden across all 14 live-tape and mock snapshots', () => {
+  it('matches a fixed golden across live-tape and mock snapshots', () => {
     const run = (kind: SourceKind, rendererId: number) => {
       const harness = createHarness(kind, rendererId);
       const stores = attachStores(harness.bridge);
@@ -624,6 +630,36 @@ describe('runtime boundary replay', () => {
     // This literal is intentionally maintained by hand. There is no update
     // mode or generated snapshot file that can silently accept contract drift.
     expect(summarize(mock)).toEqual(FIXED_GOLDEN);
+  });
+
+  it('delivers map status on demand and only when the visible status changes', () => {
+    const { source, bridge, host, bus } = createHarness('live-tape');
+    const channel = 'map-driver-status.snapshot';
+    source.enter();
+    source.session(session());
+    source.frame(frame({ time: 1, carFlags: [GlobalFlags.Black] }));
+    expect(host.snapshot(channel)).toBeUndefined();
+
+    const stores = attachStores(bridge, [channel]);
+    source.frame(frame({ time: 2, carFlags: [GlobalFlags.Repair] }));
+    expect(stores.snapshot(channel)?.statusByCarIdx).toEqual({ 0: 'repair' });
+    const deliveries = bus.metricsSnapshot().deliveries[`1:${channel}`];
+    source.frame(
+      frame({ time: 3, carFlags: [GlobalFlags.Repair | GlobalFlags.Black] })
+    );
+    expect(bus.metricsSnapshot().deliveries[`1:${channel}`]).toBe(deliveries);
+
+    source.disconnect();
+    expect(stores.snapshot(channel)?.statusByCarIdx).toBeNull();
+    source.enter();
+    source.session(session());
+    source.frame(frame({ time: 1, carFlags: [0, GlobalFlags.Furled] }));
+    expect(stores.snapshot(channel)?.statusByCarIdx).toEqual({ 1: 'slowdown' });
+    stores.dispose();
+    expect(host.snapshot(channel)).toBeUndefined();
+    bridge.dispose();
+    host.dispose();
+    bus.dispose();
   });
 
   it('clears stale data across visibility, churn, lifecycle, and host restart', () => {
@@ -823,6 +859,7 @@ const FIXED_GOLDEN = {
     sessionNum: 1,
     version: 5,
   },
+  'map-driver-status.snapshot': { statusByCarIdx: null, version: 0 },
   'lap-trace.sample': {
     lapDistPct: 0.18,
     // The raw pedals: the frame's BrakeRaw is 0.11 against a processed Brake

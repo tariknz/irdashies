@@ -704,6 +704,8 @@ export const DriverInfoRow = memo((props: DriverRowInfoProps) => {
         component: (
           <CompoundCell
             key="compound"
+            carIdx={carIdx}
+            config={config?.compound}
             tireCompound={tireCompound}
             wheelCompounds={wheelCompounds}
             carId={carId}
@@ -861,6 +863,7 @@ export const DriverInfoRow = memo((props: DriverRowInfoProps) => {
     penalty,
     slowdown,
     pitStopDuration,
+    carIdx,
     carId,
     license,
     rating,

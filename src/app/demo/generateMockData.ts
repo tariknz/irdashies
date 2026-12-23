@@ -5,6 +5,7 @@ import mockTelemetry from '../irsdk/node/utils/mock-data/telemetry.json';
 import type { TelemetryPerfMetrics } from '../perfMetrics';
 import { createDemoSession, DEMO_DISPLAY_UNITS_METRIC } from './demoSession';
 import { createDemoTimeline } from './demoScenario';
+import type { createPreviewTyres } from './previewTyres';
 import { DEMO_WEATHER } from './demoWeather';
 import { DemoMotion, parseDemoTrackLength } from './demoMotion';
 import { DemoResults } from './demoResults';
@@ -195,10 +196,12 @@ export function generateMockData(
     metrics,
     timeline = createDemoTimeline(),
     speed = DEMO_SPEED,
+    previewTyres,
   }: {
     metrics?: MockPerfMetrics;
     timeline?: DemoTimeline;
     speed?: number;
+    previewTyres?: ReturnType<typeof createPreviewTyres>;
   } = {}
 ): IrSdkSourceBridge {
   const tickSec = speed / MOCK_TICKS_PER_SEC;
@@ -213,6 +216,16 @@ export function generateMockData(
   let sessionIdx = 0;
 
   let prevTelemetry = mockTelemetry as unknown as Telemetry;
+  if (previewTyres) {
+    demoSession.DriverInfo.DriverTires = previewTyres.catalogue;
+    prevTelemetry = {
+      ...prevTelemetry,
+      CarIdxTireCompound: {
+        ...prevTelemetry.CarIdxTireCompound,
+        value: previewTyres.current,
+      },
+    };
+  }
 
   const mockState = {
     fuelLevel: 45.0, // FUEL_START

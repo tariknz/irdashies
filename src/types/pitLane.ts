@@ -3,6 +3,12 @@ export interface PitLaneTrackData {
   pitExitPct: number | null;
 }
 
+/** Untagged positions predate confirmation and are fallbacks only. */
+export interface SavedPitLaneData extends PitLaneTrackData {
+  pitEntrySource?: 'confirmed' | 'manual';
+  pitExitSource?: 'confirmed' | 'manual';
+}
+
 export interface PitLaneBridge {
   getPitLaneData: (trackId: string) => Promise<PitLaneCalibration>;
   updatePitLaneData: (
@@ -25,7 +31,7 @@ export interface PitLaneCalibration {
   sourceId: string;
   /** Reset generation. Saves from an older generation cannot restore old data. */
   revision: number;
-  data: PitLaneTrackData | null;
+  data: SavedPitLaneData | null;
 }
 
 export interface CurrentTrackPitLaneInfo {

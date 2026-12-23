@@ -97,6 +97,7 @@ describe('widget runtime metadata', () => {
     expect(getWidgetRuntimeDefinition('standings')).toMatchObject({
       channels: [
         'lap-times.snapshot',
+        'tyre-history.snapshot',
         'reference-laps.snapshot',
         'radio.snapshot',
         'session-timing.snapshot',
@@ -104,11 +105,12 @@ describe('widget runtime metadata', () => {
         'standings.snapshot',
         'track-state.snapshot',
       ],
-      channelRates: { 'radio.snapshot': 25 },
+      channelRates: { 'radio.snapshot': 25, 'tyre-history.snapshot': 2 },
     });
     expect(getWidgetRuntimeDefinition('relative')).toMatchObject({
       channels: [
         'lap-times.snapshot',
+        'tyre-history.snapshot',
         'radio.snapshot',
         'session-timing.snapshot',
         'session-bar.snapshot',
@@ -116,7 +118,7 @@ describe('widget runtime metadata', () => {
         'standings.snapshot',
         'track-state.snapshot',
       ],
-      channelRates: { 'radio.snapshot': 25 },
+      channelRates: { 'radio.snapshot': 25, 'tyre-history.snapshot': 2 },
     });
   });
 

@@ -20,6 +20,7 @@ interface CompoundProps {
    */
   wheelCompounds?: readonly number[];
   mockTires?: Tire[];
+  marker?: 'ring' | 'letter' | 'stack' | 'dot';
 }
 
 /** Grey, but visibly a compound: named something this build does not know. */
@@ -54,11 +55,11 @@ const COMPOUND_COLORS: Record<string, string> = {
  * first on purpose: "Hard Wet" is a wet, and matching "hard" first would paint
  * it as a dry.
  */
-const COMPOUND_PATTERNS: readonly [readonly string[], string][] = [
-  [['wet', 'rain'], '#078cd1'],
-  [['hard'], '#ffffff'],
-  [['medium', 'med'], '#f0d700'],
-  [['soft'], '#d40000'],
+const COMPOUND_PATTERNS: readonly [readonly string[], string, string][] = [
+  [['wet', 'rain'], '#078cd1', 'W'],
+  [['hard'], '#ffffff', 'H'],
+  [['medium', 'med'], '#f0d700', 'M'],
+  [['soft'], '#d40000', 'S'],
 ];
 
 const colorForName = (name: string | undefined): string => {
@@ -90,6 +91,49 @@ const nameFor = (
     return 'Dry';
   }
   return raw;
+};
+
+const letterForName = (name: string | undefined): string => {
+  if (!name) return '?';
+  if (COMPOUND_COLORS[name]) return name[0];
+  const color = colorForName(name);
+  return COMPOUND_PATTERNS.find(([, c]) => c === color)?.[2] ?? '?';
+};
+
+// A letter keeps adjacent compounds distinguishable at small scales.
+const TyreMarker = ({
+  name,
+  marker,
+}: {
+  name?: string;
+  marker: NonNullable<CompoundProps['marker']>;
+}) => {
+  const color = name === 'Dry' ? '#808080' : colorForName(name);
+  const label = name ?? 'Unknown tyre';
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      className={
+        marker === 'dot'
+          ? 'inline-block size-[0.48em] rounded-full'
+          : 'inline-grid size-[1.2em] place-items-center rounded-full border-solid bg-[#111419] font-bold leading-none text-white shadow-[0_0_0_1px_#0009]'
+      }
+      style={
+        marker === 'dot'
+          ? { background: color }
+          : {
+              borderColor: color,
+              borderWidth: marker === 'letter' ? '0.14em' : '0.22em',
+            }
+      }
+    >
+      {marker === 'letter' && (
+        <span className="text-[0.68em]">{letterForName(name)}</span>
+      )}
+    </span>
+  );
 };
 
 const Tyre = ({ name }: { name?: string }) => (
@@ -163,7 +207,13 @@ const WheelDots = ({ colors }: { colors: readonly string[] }) => (
 );
 
 export const Compound = memo(
-  ({ tireCompound, carId, wheelCompounds, mockTires }: CompoundProps) => {
+  ({
+    tireCompound,
+    carId,
+    wheelCompounds,
+    mockTires,
+    marker,
+  }: CompoundProps) => {
     const sessionDriverTires = useDriverTires();
     const tires = mockTires || sessionDriverTires;
     if (!compoundShows(tireCompound, wheelCompounds)) return null;
@@ -189,7 +239,12 @@ export const Compound = memo(
 
     const carCompound =
       carId === undefined ? undefined : CATERHAM_COMPOUNDS[carId]?.[index];
-    return <Tyre name={carCompound ?? nameFor(tires, index)} />;
+    const name = carCompound ?? nameFor(tires, index);
+    return marker ? (
+      <TyreMarker name={name} marker={marker} />
+    ) : (
+      <Tyre name={name} />
+    );
   }
 );
 

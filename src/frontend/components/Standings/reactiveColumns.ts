@@ -1,7 +1,9 @@
 import { useMemo } from 'react';
+import { useChannelSelector } from '@irdashies/context';
 import type { Gap } from '@irdashies/domain';
 import {
   normalizeReactiveColumns,
+  type CompoundConfig,
   type LmuFinishState,
 } from '@irdashies/types';
 import { formatDeltaValue } from './components/DriverInfoRow/cells/DeltaCell';
@@ -46,6 +48,7 @@ export interface ReactiveRow {
 export interface ReactiveConfig {
   /** Column ids that are reactive. None unless the user turns some on. */
   reactiveColumns?: readonly string[];
+  compound?: CompoundConfig;
   displayOrder?: string[];
   driverName?: { enabled?: boolean; showStatusBadges?: boolean };
   lapTimeDeltas?: { enabled: boolean; numLaps: number };
@@ -54,6 +57,7 @@ export interface ReactiveConfig {
 export interface ReactiveContext {
   config: ReactiveConfig;
   pitExitAfterSF?: boolean;
+  tyreHistoryVisible?: boolean;
   /** A row's lap deltas, where they are not on the row itself (Relative). */
   lapTimeDeltas?: (row: ReactiveRow) => readonly number[] | undefined;
 }
@@ -95,8 +99,10 @@ export const REACTIVE_COLUMNS: Record<string, Check> = {
   interval: (row) => formatDeltaValue(row.interval, 3) !== undefined,
   fastestTime: (row) => hasTime(row.fastestTime),
   lastTime: (row) => hasTime(row.lastTime),
-  // The same rule the cell draws by, so unknown LMU compounds stay hidden.
-  compound: (row) => compoundShows(row.tireCompound, row.wheelCompounds),
+  compound: (row, { config, tyreHistoryVisible }) =>
+    !!config.compound?.showPitCount ||
+    !!tyreHistoryVisible ||
+    compoundShows(row.tireCompound, row.wheelCompounds),
   lapTimeDeltas: (row, context) => lapDeltaCount(row, context) > 0,
 };
 
@@ -177,9 +183,26 @@ export const useReactiveColumns = <T extends ReactiveConfig>(
   context: Omit<ReactiveContext, 'config'>
 ): { settings: T | undefined; fitContent: boolean } => {
   const active = useMemo(() => activeReactiveColumns(config), [config]);
+  const mode = config?.compound?.history;
+  const hasHistoryMode = mode === 'all' || mode === 'changes';
+  // Select only whether a displayed car can fill a currently reactive column.
+  const tyreHistoryVisible = useChannelSelector(
+    'tyre-history.snapshot',
+    (history) =>
+      !!history &&
+      hasHistoryMode &&
+      rows().some(
+        ({ carIdx }) => (history.cars[carIdx]?.[mode].length ?? 0) > 0
+      ),
+    { enabled: hasHistoryMode && active.includes('compound'), rateHz: 2 }
+  );
   const key =
     config && active.length > 0
-      ? reactiveVisibilityKey(active, rows(), { ...context, config })
+      ? reactiveVisibilityKey(active, rows(), {
+          ...context,
+          config,
+          tyreHistoryVisible,
+        })
       : '';
   const settings = useMemo(
     () => (config && key ? applyReactiveVisibility(config, key) : config),

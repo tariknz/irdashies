@@ -8,7 +8,7 @@ import type {
 } from '../streamChat';
 import type { ReplayContextSnapshot } from './replayContext';
 import type { RacePlanProgressSnapshot } from './racePlanProgress';
-import type { PitStopsSnapshot } from './pitStops';
+import type { PitStopsSnapshot, TyreHistoryUpdate } from './pitStops';
 import type { CameraStateSnapshot } from './camera';
 import type { PitLaneCalibration } from '../pitLane';
 import type { SessionBestLapSnapshot } from '../lapTrace';
@@ -39,6 +39,7 @@ export interface ChannelPayloads {
   'session-bar.snapshot': SessionBarSnapshot;
   'standings.snapshot': StandingsSnapshot;
   'track-state.snapshot': TrackStateSnapshot;
+  'map-driver-status.snapshot': MapDriverStatusSnapshot;
   'lap-trace.sample': LapTraceSampleSnapshot;
   'lap-trace.session-best': SessionBestLapSnapshot;
   'session.lifecycle': SessionLifecycleEvent;
@@ -54,7 +55,18 @@ export interface ChannelPayloads {
   'race-plan.progress': RacePlanProgressSnapshot;
   'pit-stops.snapshot': PitStopsSnapshot;
   'grid.playback': import('../gridPlayback').GridPlayback;
+  'tyre-history.snapshot': TyreHistoryUpdate | null;
   'camera.state': CameraStateSnapshot;
+}
+
+export type MapDriverStatus = 'repair' | 'penalty' | 'slowdown';
+export type MapDriverStatusByCarIdx = Readonly<
+  Partial<Record<number, MapDriverStatus>>
+>;
+
+export interface MapDriverStatusSnapshot {
+  readonly statusByCarIdx: MapDriverStatusByCarIdx | null;
+  readonly version: number;
 }
 
 export interface TrackStateSnapshot {
@@ -860,6 +872,11 @@ export const channelRegistry = {
     defaultRateHz: 25,
     maxRateHz: 25,
   },
+  'map-driver-status.snapshot': {
+    kind: 'snapshot',
+    defaultRateHz: 5,
+    maxRateHz: 5,
+  },
   'lap-trace.sample': {
     kind: 'snapshot',
     defaultRateHz: 60,
@@ -870,8 +887,8 @@ export const channelRegistry = {
     defaultRateHz: 2,
     maxRateHz: 2,
   },
-  // Publishes on change only: the sim switched camera group, camera or car.
   'grid.playback': { kind: 'snapshot', defaultRateHz: 10, maxRateHz: 10 },
+  // Publishes on change only: the sim switched camera group, camera or car.
   'camera.state': {
     kind: 'snapshot',
     defaultRateHz: 5,
@@ -911,6 +928,11 @@ export const channelRegistry = {
   'pit-stops.snapshot': {
     kind: 'snapshot',
     defaultRateHz: 1,
+    maxRateHz: 2,
+  },
+  'tyre-history.snapshot': {
+    kind: 'snapshot',
+    defaultRateHz: 2,
     maxRateHz: 2,
   },
 } as const satisfies ChannelRegistry;

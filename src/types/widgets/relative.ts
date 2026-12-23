@@ -1,5 +1,9 @@
 import { defaultSessionBar } from '../sessionBar';
-import { numberOptions, timeFormatOptions } from './properties';
+import {
+  compoundProperties,
+  numberOptions,
+  timeFormatOptions,
+} from './properties';
 import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
@@ -83,6 +87,10 @@ export default defineWidgetManifest({
     },
     compound: {
       enabled: false,
+      displayMode: 'stack',
+      history: 'current',
+      iconStyle: 'original',
+      showPitCount: false,
     },
     lapTimeDeltas: {
       enabled: false,
@@ -156,6 +164,7 @@ export default defineWidgetManifest({
     },
   },
   properties: {
+    ...compoundProperties,
     'avgLapTime.numLaps': {
       type: 'number',
       control: 'input',
