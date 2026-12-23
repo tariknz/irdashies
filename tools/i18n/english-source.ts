@@ -26,7 +26,15 @@ export interface KeyUse {
   text: string;
   /** The key is built from this start and a value. */
   prefix: boolean;
+  /** The file named before the key, as in `common:units.laps`. */
+  namespace?: string;
 }
+
+/** `common:units.laps` is the key `units.laps` of `common`. */
+const splitKey = (text: string): Pick<KeyUse, 'text' | 'namespace'> => {
+  const named = /^([\w/-]+):(.*)$/.exec(text);
+  return named ? { namespace: named[1], text: named[2] } : { text };
+};
 
 /**
  * Keys a converted file reads: any string shaped like `place.name`, or the
@@ -50,10 +58,10 @@ const findUsedKeys = (sourceFile: ts.SourceFile): KeyUse[] => {
       ts.isStringLiteralLike(node) &&
       (/^([\w/-]+:)?[\w-]+(\.[\w-]+)+$/.test(node.text) || isKeyPlace(node))
     )
-      used.push({ text: node.text.replace(/^[\w/-]+:/, ''), prefix: false });
+      used.push({ ...splitKey(node.text), prefix: false });
     if (ts.isTemplateExpression(node) && isKeyPlace(node)) {
-      const start = node.head.text.replace(/^[\w/-]+:/, '');
-      if (start.includes('.')) used.push({ text: start, prefix: true });
+      const start = splitKey(node.head.text);
+      if (start.text.includes('.')) used.push({ ...start, prefix: true });
     }
     ts.forEachChild(node, visit);
   };
