@@ -129,6 +129,7 @@ export class PitStopDetector {
   private readonly passed: Float64Array;
   private readonly prevPct: Float64Array;
   private readonly prevTime: Float64Array;
+  private readonly lastPitTime: Float64Array;
   private readonly prevOnPitRoad: Uint8Array;
   private readonly prevSurface: Int8Array;
   private readonly stops = new Map<number, CarStop>();
@@ -145,6 +146,7 @@ export class PitStopDetector {
     this.passed = new Float64Array(maxCars * BUCKETS);
     this.prevPct = new Float64Array(maxCars);
     this.prevTime = new Float64Array(maxCars);
+    this.lastPitTime = new Float64Array(maxCars);
     this.prevOnPitRoad = new Uint8Array(maxCars);
     this.prevSurface = new Int8Array(maxCars);
     this.reset();
@@ -154,6 +156,7 @@ export class PitStopDetector {
     this.passed.fill(NaN);
     this.prevPct.fill(-1);
     this.prevTime.fill(NaN);
+    this.lastPitTime.fill(NaN);
     this.prevOnPitRoad.fill(0);
     this.prevSurface.fill(TrackLocation.NotInWorld);
     this.stops.clear();
@@ -204,6 +207,7 @@ export class PitStopDetector {
     const pct = frame.pct[carIdx];
     const surface = frame.surface[carIdx] ?? TrackLocation.NotInWorld;
     const onPitRoad = frame.onPitRoad[carIdx] ?? false;
+    if (onPitRoad) this.lastPitTime[carIdx] = frame.time;
     const wasOnPitRoad = this.prevOnPitRoad[carIdx] === 1;
     const prevSurface = this.prevSurface[carIdx];
     const isPlayer = carIdx === frame.playerCarIdx;
@@ -414,6 +418,25 @@ export class PitStopDetector {
       }
       this.passed[base + bucket] = time;
     }
+  }
+
+  /** Exclude any segment containing a stop, caution or missing crossing. */
+  greenSecondsSince(carIdx: number, startPct: number): number | null {
+    const start = this.timeAt(carIdx, startPct);
+    if (this.lastPitTime[carIdx] >= start || this.lastCautionTime >= start)
+      return null;
+    const elapsed = this.lastTime - start;
+    return elapsed > 0 ? elapsed : null;
+  }
+
+  /** Time already spent on the approach, using the same clock as the stop. */
+  approachSeconds(
+    carIdx: number,
+    startPct: number,
+    time: number
+  ): number | null {
+    const elapsed = time - this.timeAt(carIdx, startPct);
+    return elapsed >= 0 && elapsed <= MAX_APPROACH_SECONDS ? elapsed : null;
   }
 
   /** When the car last passed `pct`, interpolated between buckets. */
