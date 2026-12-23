@@ -1,20 +1,26 @@
 import { demoable } from '@irdashies/frontend/widgetDemo/demoable';
 import { useChannelSelector, useSessionDrivers } from '@irdashies/context';
-import type { Driver, PitStopEstimateSnapshot } from '@irdashies/types';
+import type {
+  Driver,
+  FuelConfig,
+  PitStopEstimateSnapshot,
+} from '@irdashies/types';
 
-const select = (s: PitStopEstimateSnapshot) => ({
+const selectRejoin = (all: boolean) => (s: PitStopEstimateSnapshot) => ({
   position: s.position,
   state: s.state,
   inStop: s.inStop,
   loss: s.lossSeconds,
-  uncertain: s.trafficUncertain,
-  ahead: s.aheadCarIdx,
-  behind: s.behindCarIdx,
-  aheadGap: s.aheadGapSeconds,
-  behindGap: s.behindGapSeconds,
+  uncertain: all ? s.trafficUncertain : s.classTraffic?.uncertain,
+  ahead: all ? s.aheadCarIdx : (s.classTraffic?.ahead ?? null),
+  behind: all ? s.behindCarIdx : (s.classTraffic?.behind ?? null),
+  aheadGap: all ? s.aheadGapSeconds : (s.classTraffic?.aheadGap ?? null),
+  behindGap: all ? s.behindGapSeconds : (s.classTraffic?.behindGap ?? null),
   needed: s.fuelStopNeeded,
 });
-export type Prediction = Omit<ReturnType<typeof select>, 'position'> &
+const selectAll = selectRejoin(true);
+const selectClass = selectRejoin(false);
+export type Prediction = Omit<ReturnType<typeof selectAll>, 'position'> &
   Pick<PitStopEstimateSnapshot, 'position'>;
 const equal = (a: Prediction, b: Prediction) =>
   a.position?.classBefore === b.position?.classBefore &&
@@ -35,11 +41,18 @@ export interface RejoinData {
   prediction?: Prediction;
   drivers?: readonly Pick<Driver, 'CarIdx' | 'CarNumber' | 'UserName'>[];
 }
-export const usePitRejoin = demoable(function useLivePitRejoin(): RejoinData {
-  const prediction = useChannelSelector('pit-stop-estimate.snapshot', select, {
-    rateHz: 4,
-    equality: equal,
-  });
+export const usePitRejoin = demoable(function useLivePitRejoin(
+  traffic?: FuelConfig['rejoinTraffic']
+): RejoinData {
+  const prediction = useChannelSelector(
+    'pit-stop-estimate.snapshot',
+    traffic === 'all' ? selectAll : selectClass,
+    {
+      rateHz: 4,
+      rateHzForSelection: (value) => (value?.inStop ? 1 : 4),
+      equality: equal,
+    }
+  );
   const drivers = useSessionDrivers();
   return { prediction, drivers };
 });

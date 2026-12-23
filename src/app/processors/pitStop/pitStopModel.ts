@@ -1,6 +1,7 @@
 import type {
   FuelLapData,
   PitEstimateSource,
+  PitRejoinNeighbours,
   PitRejoinPosition,
   PitRuleFamily,
   PitServiceRule,
@@ -182,7 +183,7 @@ export interface LaneLossInput {
   trackId: number;
   carId: number;
   carClassId: number;
-  /** Fills in samples recorded before a reference lap existed. */
+  /** Can fill in the player's own stops recorded before a reference existed. */
   reference: ReferenceLap | null;
   entryPct: number | null;
   exitPct: number | null;
@@ -205,10 +206,10 @@ const transitLoss = (
 ): number | null => {
   const referenceSeconds =
     sample.referenceSeconds ??
-    (reference
+    (sample.source === 'player' && reference
       ? spanSeconds(reference, sample.windowStartPct, sample.windowEndPct)
       : null);
-  if (referenceSeconds === null) return null;
+  if (referenceSeconds === null || referenceSeconds <= 0) return null;
   return sample.windowSeconds - sample.stationarySeconds - referenceSeconds;
 };
 
@@ -245,9 +246,28 @@ const lossesFrom = (
         loss: transitLoss(sample, reference),
       }))
       .filter(
-        (entry): entry is { at: number; loss: number } => entry.loss !== null
+        (entry): entry is { at: number; loss: number } =>
+          entry.loss !== null && entry.loss > 0
       )
   ).map((entry) => entry.loss);
+
+// One opponent's slow approach can shift the projection through a whole pack.
+const supportedLoss = (
+  samples: readonly PitTransitSample[],
+  reference: ReferenceLap | null,
+  source: 'learnedCar' | 'learnedClass' | 'learnedTrack'
+) => {
+  const losses = lossesFrom(samples, reference);
+  // With three or more observations the median tolerates a single outlier.
+  // With two, require overlapping timing bands even in a wider pool.
+  if (
+    losses.length < 2 ||
+    (losses.length === 2 &&
+      Math.abs(losses[0] - losses[1]) > 2 * SPREAD_SECONDS.learnedCar)
+  )
+    return null;
+  return fromLosses(losses, source);
+};
 
 export const resolveLaneLoss = (input: LaneLossInput): Estimate | null => {
   const { file, trackId, carId, carClassId, reference } = input;
@@ -263,19 +283,20 @@ export const resolveLaneLoss = (input: LaneLossInput): Estimate | null => {
     reference
   );
   if (player.length > 0) return fromLosses(player, 'learnedCar');
-  const own = lossesFrom(carSamples, reference);
-  if (own.length > 0) return fromLosses(own, 'learnedCar');
+  const own = supportedLoss(carSamples, reference, 'learnedCar');
+  if (own) return own;
 
   const prefix = `${trackId}:`;
   const sameTrack: PitTransitSample[] = [];
   for (const [key, samples] of Object.entries(file.transit)) {
     if (key.startsWith(prefix)) sameTrack.push(...samples.filter(compatible));
   }
-  const sameClass = lossesFrom(
+  const sameClass = supportedLoss(
     sameTrack.filter((sample) => sample.carClassId === carClassId),
-    reference
+    reference,
+    'learnedClass'
   );
-  if (sameClass.length > 0) return fromLosses(sameClass, 'learnedClass');
+  if (sameClass) return sameClass;
   if (input.community) {
     const { seconds, spread } = input.community;
     return {
@@ -285,10 +306,9 @@ export const resolveLaneLoss = (input: LaneLossInput): Estimate | null => {
       source: 'community',
     };
   }
-  const anyCar = lossesFrom(sameTrack, reference);
-  if (anyCar.length > 0) return fromLosses(anyCar, 'learnedTrack');
-
-  return modelLaneLoss(input);
+  return (
+    supportedLoss(sameTrack, reference, 'learnedTrack') ?? modelLaneLoss(input)
+  );
 };
 
 export const modelLaneLoss = (input: LaneLossInput): Estimate | null => {
@@ -633,6 +653,7 @@ export interface RaceField {
 
 export interface TrafficInput {
   race?: RaceField;
+  sameClass?: (idx: number) => boolean;
   playerPct: number;
   /** The rejoin point behind the player, as published in the snapshot. */
   offsetPct: number;
@@ -648,14 +669,24 @@ export interface TrafficInput {
   include: (carIdx: number) => boolean;
 }
 
-export interface Traffic {
+export interface Traffic extends PitRejoinNeighbours {
   position?: PitRejoinPosition;
-  ahead: number | null;
-  behind: number | null;
-  /** Seconds on the player's reference lap. */
-  aheadGap: number | null;
-  behindGap: number | null;
+  classTraffic?: PitRejoinNeighbours;
 }
+
+const considerNeighbour = (
+  pair: PitRejoinNeighbours,
+  carIdx: number,
+  gap: number
+) => {
+  if (gap > 0 && (pair.aheadGap === null || gap < pair.aheadGap)) {
+    pair.ahead = carIdx;
+    pair.aheadGap = gap;
+  } else if (gap <= 0 && (pair.behindGap === null || -gap < pair.behindGap)) {
+    pair.behind = carIdx;
+    pair.behindGap = -gap;
+  }
+};
 
 /**
  * The cars just ahead of and behind the player when it rejoins. Each car
@@ -707,6 +738,7 @@ export const projectTraffic = (input: TrafficInput): Traffic => {
     ? (timeAtPct(reference, ghost) ?? ghost * lap)
     : ghost * lap;
   const result: Traffic = { ...none };
+  if (position || input.sameClass) result.classTraffic = { ...none };
   if (position) result.position = position;
   for (let carIdx = 0; carIdx < carPcts.length; carIdx++) {
     const carPct = carPcts[carIdx];
@@ -728,6 +760,11 @@ export const projectTraffic = (input: TrafficInput): Traffic => {
       const projected = moving
         ? current + paceChange + (stopSeconds * lap) / pace
         : current;
+      // Class rivals are ranked by absolute progress. A leader catching
+      // the last car to lap it is still ahead in the race.
+      if (moving && carClass === playerClass && result.classTraffic) {
+        considerNeighbour(result.classTraffic, carIdx, projected);
+      }
       if (current > 0) {
         position.overallBefore++;
         if (carClass === playerClass) position.classBefore++;
@@ -740,15 +777,9 @@ export const projectTraffic = (input: TrafficInput): Traffic => {
     if (!moving) continue;
     let gap = carTime - ghostTime + paceChange + stopSeconds * (lap / pace - 1);
     gap = ((((gap + lap / 2) % lap) + lap) % lap) - lap / 2;
-    if (gap > 0 && (result.aheadGap === null || gap < result.aheadGap)) {
-      result.ahead = carIdx;
-      result.aheadGap = gap;
-    } else if (
-      gap <= 0 &&
-      (result.behindGap === null || -gap < result.behindGap)
-    ) {
-      result.behind = carIdx;
-      result.behindGap = -gap;
+    considerNeighbour(result, carIdx, gap);
+    if (!position && result.classTraffic && input.sameClass?.(carIdx)) {
+      considerNeighbour(result.classTraffic, carIdx, gap);
     }
   }
   return result;

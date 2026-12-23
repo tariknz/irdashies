@@ -93,9 +93,18 @@ export interface PitRejoinPosition {
   overallAfter: number;
 }
 
+export interface PitRejoinNeighbours {
+  ahead: number | null;
+  behind: number | null;
+  aheadGap: number | null;
+  behindGap: number | null;
+}
+
 export interface PitStopEstimateSnapshot {
   /** Live race order before pit entry and estimated order at rejoin. */
   position?: PitRejoinPosition;
+  /** Class rivals in race order, or in track order outside a race. */
+  classTraffic?: PitRejoinNeighbours & { uncertain: boolean };
   state: PitStopEstimateState;
   /**
    * Distance behind the player's car where it would rejoin, as a fraction of
@@ -136,6 +145,8 @@ export type PitStopTaintReason =
   | 'jumped';
 
 export interface PitStopEstimateBreakdown {
+  /** Portion of the full window loss already incurred when projecting traffic. */
+  approachLossSeconds?: number;
   lossSeconds: number;
   lossFarSeconds: number;
   lossNearSeconds: number;
@@ -189,6 +200,8 @@ export interface PitStopReport {
     exitAhead: number | null;
     exitBehind: number | null;
     trafficUncertain: boolean;
+    predictedClassTraffic?: PitRejoinNeighbours;
+    actualClassTraffic?: PitRejoinNeighbours;
     position?: PitRejoinPosition;
     actualClassPosition?: number;
     actualOverallPosition?: number;
