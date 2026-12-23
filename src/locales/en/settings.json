@@ -297,6 +297,7 @@
   "general.language.overlay.description": "Overlays, the Gantry and browser views. A widget without a translation stays in English.",
   "general.language.overlay.title": "Overlay language",
   "general.language.sameAsApp": "Same as the app",
+  "general.language.storageError": "Could not save the language. It may reset the next time irDashies starts.",
   "general.language.title": "Language",
   "general.networkAccess.description": "When enabled, the component server binds to all network interfaces (0.0.0.0), allowing other devices on your network to access the dashboard. When disabled, only localhost connections are allowed. (requires restart)",
   "general.networkAccess.title": "Enable Network Access",

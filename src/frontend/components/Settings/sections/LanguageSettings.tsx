@@ -106,6 +106,11 @@ export const LanguageSettings = ({
           {t('general.language.error')}
         </p>
       )}
+      {state.saveFailed && (
+        <p role="alert" className="text-sm text-amber-200">
+          {t('general.language.storageError')}
+        </p>
+      )}
     </section>
   );
 };

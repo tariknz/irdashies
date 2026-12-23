@@ -70,6 +70,16 @@ it('keeps the language and says so when a change fails', async () => {
   expect(picker('App language')).toHaveValue('');
 });
 
+it('warns when the language could not be saved', () => {
+  const onChanged = bridge.onChanged;
+  bridge.onChanged = (listener) =>
+    onChanged((state) => listener({ ...state, saveFailed: true }));
+  render(<LanguageSettings languages={LANGUAGES} />);
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'Could not save the language. It may reset the next time irDashies starts.'
+  );
+});
+
 it('is not shown on a page without the app', () => {
   window.languageBridge = undefined;
   const { container } = render(<LanguageSettings />);

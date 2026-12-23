@@ -7,13 +7,19 @@ export function mockLanguageBridge(): LanguageBridge {
     preference: { app: null, overlay: null },
     app: 'en',
     overlay: 'en',
+    saveFailed: false,
   };
   return {
     get: async () => state,
     set: async (change) => {
       const preference = { ...state.preference, ...change };
       const app = preference.app ?? 'en';
-      state = { preference, app, overlay: preference.overlay ?? app };
+      state = {
+        preference,
+        app,
+        overlay: preference.overlay ?? app,
+        saveFailed: false,
+      };
       listeners.forEach((listener) => listener(state));
       return state;
     },
