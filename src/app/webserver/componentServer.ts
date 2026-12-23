@@ -434,6 +434,11 @@ export async function startComponentServer(
         params.widget = widgetMatch[1];
       }
 
+      // `?lang=de` shows this view in another language than the overlays. The
+      // page checks it against the languages it has.
+      const lang = url.searchParams.get('lang');
+      if (lang) params.lang = lang;
+
       const title = widgetMatch
         ? `irDashies - ${widgetMatch[1]}`
         : 'irDashies - Dashboard';

@@ -190,6 +190,11 @@ export class OverlayManager {
   private skipTaskbar = true;
   private overlayAlwaysOnTop = true;
   private hasSingleInstanceLock = false;
+  private resolveLanguageReady!: () => void;
+  /** Windows ask for their language as they open; see markLanguageReady. */
+  private readonly languageReady = new Promise<void>((resolve) => {
+    this.resolveLanguageReady = resolve;
+  });
   private onWindowReadyCallbacks = new Set<(windowId: string) => void>();
   private rendererDataSubscriptions?: RendererDataSubscriptions;
   private latestSessionData: unknown;
@@ -1330,11 +1335,22 @@ export class OverlayManager {
     app.on('second-instance', () => {
       // A second launch can arrive while the first is still initializing.
       void app.whenReady().then(async () => {
-        await initializeSettingsWindowBounds();
+        await Promise.all([
+          initializeSettingsWindowBounds(),
+          this.languageReady,
+        ]);
         this.focusSettingsWindow();
       });
     });
     return true;
+  }
+
+  /**
+   * Startup calls this once the language bridge answers. A Settings window a
+   * second launch opens earlier would miss its language subscription.
+   */
+  public markLanguageReady(): void {
+    this.resolveLanguageReady();
   }
 
   /**

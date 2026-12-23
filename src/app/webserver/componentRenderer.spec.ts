@@ -290,6 +290,44 @@ describe('WebSocketBridge simulator compatibility', () => {
     expect(seen).toHaveBeenCalledWith('lmu');
   });
 
+  it('reports the overlay language now, on a change and after a reconnect', async () => {
+    const { bridge, socket } = await connected();
+    const early = vi.fn();
+    bridge.onLanguage(early);
+    expect(early).not.toHaveBeenCalled();
+    socket.deliver({ type: 'initialState', data: { language: 'de' } });
+    expect(early.mock.calls).toEqual([['de']]);
+
+    const late = vi.fn();
+    const unsubscribe = bridge.onLanguage(late);
+    expect(late.mock.calls).toEqual([['de']]);
+    socket.deliver({ type: 'languageChanged', data: 'fr' });
+    socket.deliver({ type: 'languageChanged', data: null });
+    unsubscribe();
+    // A reconnect repeats the initial state.
+    socket.deliver({ type: 'initialState', data: { language: 'fr' } });
+    socket.deliver({ type: 'initialState', data: { language: 'en' } });
+    expect(late.mock.calls).toEqual([['de'], ['fr']]);
+    expect(early.mock.calls).toEqual([['de'], ['fr'], ['en']]);
+  });
+
+  it('reports the running state to a page that renders after it arrived', async () => {
+    const { bridge, socket } = await connected();
+    const early = vi.fn();
+    bridge.onRunningState(early);
+    expect(early).not.toHaveBeenCalled();
+    socket.deliver({ type: 'initialState', data: { isRunning: true } });
+
+    const late = vi.fn();
+    const unsubscribe = bridge.onRunningState(late);
+    expect(late.mock.calls).toEqual([[true]]);
+    socket.deliver({ type: 'runningState', data: false });
+    unsubscribe?.();
+    socket.deliver({ type: 'runningState', data: true });
+    expect(late.mock.calls).toEqual([[true], [false]]);
+    expect(early.mock.calls).toEqual([[true], [false], [true]]);
+  });
+
   it('forwards a simulator change to its subscribers', async () => {
     const { bridge, socket } = await connected();
     const seen = vi.fn();

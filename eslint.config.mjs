@@ -39,6 +39,7 @@ const serverImportPatterns = [
       '@irdashies/frontend/*',
       '@irdashies/utils/*',
       '@irdashies/context',
+      '@irdashies/i18n',
     ],
     message: 'Use the main-process bridge or shared types.',
   },
@@ -71,6 +72,13 @@ export default defineConfig([
       'architecture/widget-imports': 'error',
       'architecture/plain-ui-text': 'error',
     },
+  },
+  {
+    // Off for a widget until src/locales/translatedWidgets.ts lists it. Once
+    // Settings itself is translated, add `{ interface: true }` for its files.
+    files: ['src/frontend/components/**/*.{ts,tsx}'],
+    ignores: ['**/*.spec.*', '**/*.stories.*', '**/widgetDemo.ts'],
+    rules: { 'architecture/translated-ui-text': 'error' },
   },
   {
     files: ['src/app/storage/**/*.{ts,tsx}'],
@@ -201,6 +209,7 @@ export default defineConfig([
                 '**/app/**',
                 '**/frontend/**',
                 '@irdashies/context',
+                '@irdashies/i18n',
                 '@irdashies/domain',
                 '@irdashies/domain/*',
                 '@irdashies/utils/*',

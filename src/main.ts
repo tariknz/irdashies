@@ -47,6 +47,7 @@ import started from 'electron-squirrel-startup';
 import { Analytics } from './app/analytics';
 import { onAnalyticsOptOutChanged } from './app/storage/analytics';
 import { setupKeybindingsBridge } from './app/bridge/keybindingsBridge';
+import { setupLanguageBridge } from './app/bridge/languageBridge';
 import { setupLogBridge } from './app/bridge/logBridge';
 import { setupPersonalBestLapTimesBridge } from './app/bridge/personalBestLapTimesBridge';
 import {
@@ -188,6 +189,7 @@ const releaseNotes = overlayManager.hasLock()
   ? setupReleaseNotesBridge()
   : undefined;
 let appUpdates: Awaited<ReturnType<typeof setupAppUpdatesBridge>> | undefined;
+let language: Awaited<ReturnType<typeof setupLanguageBridge>> | undefined;
 overlayManager.setupAutoStart();
 
 let keybindingManager: KeybindingManager | undefined;
@@ -465,7 +467,11 @@ void app.whenReady().then(async () => {
     return;
   }
 
-  appUpdates = await setupAppUpdatesBridge();
+  [appUpdates, language] = await Promise.all([
+    setupAppUpdatesBridge(),
+    setupLanguageBridge(),
+  ]);
+  overlayManager.markLanguageReady();
   await Promise.all([
     initializeSettingsWindowBounds(),
     initializeDriverTagSettings(),
@@ -750,6 +756,7 @@ const handleBeforeQuit = createBeforeQuitHandler({
   prepareToQuit: () => overlayManager.markQuitting(),
   shutdown: async () => {
     appUpdates?.stop();
+    language?.dispose();
     flushWindowMovementSaves();
     keybindingManager?.stopGamepad();
     disconnectLifecycleChannel?.();
@@ -783,6 +790,7 @@ const handleBeforeQuit = createBeforeQuitHandler({
       flushRadarPoleSideOverrides(),
       releaseNotes?.flush(),
       appUpdates?.flush(),
+      language?.flush(),
       racePlan?.flush(),
       flushRacePlanHistoryOnShutdown(),
       flushPitStopHistoryOnShutdown(),

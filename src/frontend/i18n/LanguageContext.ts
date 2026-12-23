@@ -1,0 +1,28 @@
+import { createContext, use, useContext } from 'react';
+import type { TranslationNamespace } from '@irdashies/types';
+import type { Translate } from '@irdashies/shared/i18n/translations';
+import { windowLanguage } from './windowLanguage';
+
+/** Changes only when the language does. English without a provider. */
+export const LanguageContext = createContext(windowLanguage.getSnapshot());
+
+/**
+ * The texts of one translation file:
+ *
+ *     const t = useT('widgets/fuel');
+ *     t('pitWindow.title');
+ *     t('common:units.laps', { count: 3 });
+ *
+ * `t` is stable until the language changes, so it can be a dependency or a
+ * prop. The first use of a file in another language suspends until it has
+ * loaded; a language change loads first and never suspends.
+ */
+export function useT(namespace: TranslationNamespace): Translate {
+  const language = useContext(LanguageContext);
+  const ready: Promise<void> | undefined = language.ready(namespace);
+  if (ready) use(ready);
+  return language.translator(namespace);
+}
+
+/** The window's language code, for `Intl` and `canvasFontStack`. */
+export const useLanguage = (): string => useContext(LanguageContext).language;

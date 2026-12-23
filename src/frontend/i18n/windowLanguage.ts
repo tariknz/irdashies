@@ -1,0 +1,39 @@
+import {
+  createTranslations,
+  type Catalogue,
+} from '@irdashies/shared/i18n/translations';
+import { createLanguageStore } from '@irdashies/shared/i18n/languageStore';
+import {
+  PSEUDO_LANGUAGE,
+  pseudoCatalogue,
+} from '@irdashies/shared/i18n/pseudo';
+import logger from '../utils/logger';
+
+const translations = createTranslations({
+  english: import.meta.glob<Catalogue>(
+    ['../../locales/en/**/*.json', '!**/language.json', '!**/main.json'],
+    { eager: true, import: 'default' }
+  ),
+  loaders: import.meta.glob<Catalogue>(
+    [
+      '../../locales/*/**/*.json',
+      '!../../locales/en/**',
+      '!**/language.json',
+      '!**/main.json',
+    ],
+    { import: 'default' }
+  ),
+  onLoadError: (file, error) =>
+    logger.error(`[Language] Could not load ${file}`, error),
+});
+
+if (import.meta.env.MODE !== 'production')
+  translations.addGeneratedLanguage(PSEUDO_LANGUAGE.code, pseudoCatalogue);
+
+/**
+ * The language of this window. Starts in English, synchronously, so specs
+ * need no setup. CSS picks the font fallbacks from the `lang` attribute.
+ */
+export const windowLanguage = createLanguageStore(translations, (language) => {
+  document.documentElement.lang = language;
+});
