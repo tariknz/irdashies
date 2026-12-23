@@ -1,6 +1,10 @@
 {
   "common:clockWithUnit.hours.short": 11,
   "common:clockWithUnit.minutes.short": 13,
+  "common:compound.letter.hard.short": 1,
+  "common:compound.letter.medium.short": 1,
+  "common:compound.letter.soft.short": 1,
+  "common:compound.letter.wet.short": 1,
   "common:finish.disqualified.short": 4,
   "common:finish.dnf.short": 5,
   "common:finish.finished.short": 11,

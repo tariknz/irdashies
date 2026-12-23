@@ -29,6 +29,12 @@ export const IGNORE: readonly IgnoreRule[] = [
     text: /^(iRacing|Twitch|YouTube|HypeRate|Garage 61|irdashies|IMSA|WEC|F1|Le Mans Ultimate|irDashies|ir<1>Dashies<\/1>|irDashies \{\{version\}\}|Lato|Noto Sans|Figtree|Inter|Roboto)$/,
   },
   {
+    reason:
+      'Region codes, and the name and filler of the made-up test language',
+    file: /shared\/i18n\/(languages|pseudo)\.ts$/,
+    text: /^(PT|AO|MZ|Pseudo \[Þšéûðö\]|one two three four five six seven eight nine ten)$/,
+  },
+  {
     reason: 'Camera group names of the simulator',
     text: /^Far Chase$/,
   },

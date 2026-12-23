@@ -34,7 +34,13 @@ const DRIVING_METRICS = [
 
 const AREAS: readonly Area[] = [
   // Shared types and helpers.
-  [/^src\/types\/widgets\/properties\.ts$/, 'common'],
+  // The tyre settings are part of the Standings and Relative manifests.
+  [
+    /^src\/types\/widgets\/properties\.ts$/,
+    'common',
+    widget('standings'),
+    widget('relative'),
+  ],
   [/^src\/types\/widgets\/types\.ts$/, 'settings'],
   [/^src\/types\/carSystems\.ts$/, widget('carsystems')],
   [/^src\/types\/gantryDock\.ts$/, widget('gantry')],

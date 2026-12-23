@@ -9,6 +9,8 @@
   "manifest.playerCircleSize.label": "Player Circle Size",
   "manifest.showCarNumbers.description": "Display car numbers on driver circles",
   "manifest.showCarNumbers.label": "Show Car Numbers",
+  "manifest.showDriverStatus.description": "Show a repair, penalty or slowdown ring around affected cars",
+  "manifest.showDriverStatus.label": "Show driver status",
   "manifest.showOnlyWhenOnTrack.description": "If enabled, track map will only be shown when driving",
   "manifest.showOnlyWhenOnTrack.label": "Show only when on track",
   "manifest.styling.isMinimalCar.description": "Remove the drop shadow from the car markers",
