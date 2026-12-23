@@ -73,6 +73,29 @@ const definition = <K extends ProcessorChannel>(
 });
 
 describe('ProcessorHost', () => {
+  it('keeps a local validation recorder and its dependencies running without an overlay', () => {
+    const bus = new ChannelBus();
+    const pit = fakeProcessor('pit-stop-estimate.snapshot', 10);
+    const lap = fakeProcessor('reference-laps.snapshot', 10);
+    const host = new ProcessorHost({
+      bus,
+      metrics: metrics(),
+      definitions: [
+        definition(lap.channel, () => lap),
+        {
+          ...definition(pit.channel, () => pit, [lap.channel]),
+          recordWithoutSubscribers: true,
+        },
+      ],
+    });
+    host.onFrame({ SessionTick: { value: [1] } } as Telemetry);
+    expect(lap.onFrame).toHaveBeenCalledOnce();
+    expect(pit.onFrame).toHaveBeenCalledOnce();
+    expect(bus.subscriberCount(pit.channel)).toBe(0);
+    host.dispose();
+    bus.dispose();
+  });
+
   it('runs benchmark processors without renderer subscribers when forced', () => {
     vi.stubEnv('PERF_FORCE_PROCESSOR_DEMAND', '1');
     const bus = new ChannelBus();
@@ -89,7 +112,9 @@ describe('ProcessorHost', () => {
     host.onFrame({} as Telemetry);
 
     expect(processor.onFrame).toHaveBeenCalledTimes(1);
-    expect(bus.metricsSnapshot().channelPublications['standings.snapshot']).toBeGreaterThan(0);
+    expect(
+      bus.metricsSnapshot().channelPublications['standings.snapshot']
+    ).toBeGreaterThan(0);
   });
 
   it('enforces numeric processor cadence using an injected frame clock', () => {

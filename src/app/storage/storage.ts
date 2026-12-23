@@ -101,6 +101,14 @@ export const readData = <T>(
   return contents[key] as T;
 };
 
+export const readDataAsync = async <T>(
+  key: string,
+  filePath: string = FILEPATH
+): Promise<T | undefined> => {
+  const loaded = cache.get(filePath) ?? (await parseDataAsync(filePath));
+  return (cache.get(filePath) ?? loaded)[key] as T | undefined;
+};
+
 const toContents = (raw: unknown): Contents => {
   if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
     return raw as Contents;

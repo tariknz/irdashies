@@ -1,6 +1,8 @@
 import type {
   FuelLapData,
   PitEstimateSource,
+  PitRejoinNeighbours,
+  PitRejoinPosition,
   PitRuleFamily,
   PitServiceRule,
   PitServiceSample,
@@ -20,6 +22,7 @@ const ALL_TYRES = 0b1111;
 
 /** Half-widths of the uncertainty band, in seconds, by source. */
 const SPREAD_SECONDS: Record<PitEstimateSource, number> = {
+  community: 3,
   override: 0.5,
   learnedCar: 1,
   learnedClass: 2,
@@ -180,12 +183,14 @@ export interface LaneLossInput {
   trackId: number;
   carId: number;
   carClassId: number;
-  /** Fills in samples recorded before a reference lap existed. */
+  /** Can fill in the player's own stops recorded before a reference existed. */
   reference: ReferenceLap | null;
   entryPct: number | null;
   exitPct: number | null;
   trackLengthMetres: number;
   pitSpeedLimitKph: number;
+  nominalLapSeconds?: number;
+  community?: { seconds: number; spread: number };
 }
 
 export interface Estimate {
@@ -201,10 +206,10 @@ const transitLoss = (
 ): number | null => {
   const referenceSeconds =
     sample.referenceSeconds ??
-    (reference
+    (sample.source === 'player' && reference
       ? spanSeconds(reference, sample.windowStartPct, sample.windowEndPct)
       : null);
-  if (referenceSeconds === null) return null;
+  if (referenceSeconds === null || referenceSeconds <= 0) return null;
   return sample.windowSeconds - sample.stationarySeconds - referenceSeconds;
 };
 
@@ -241,52 +246,99 @@ const lossesFrom = (
         loss: transitLoss(sample, reference),
       }))
       .filter(
-        (entry): entry is { at: number; loss: number } => entry.loss !== null
+        (entry): entry is { at: number; loss: number } =>
+          entry.loss !== null && entry.loss > 0
       )
   ).map((entry) => entry.loss);
+
+// One opponent's slow approach can shift the projection through a whole pack.
+const supportedLoss = (
+  samples: readonly PitTransitSample[],
+  reference: ReferenceLap | null,
+  source: 'learnedCar' | 'learnedClass' | 'learnedTrack'
+) => {
+  const losses = lossesFrom(samples, reference);
+  // With three or more observations the median tolerates a single outlier.
+  // With two, require overlapping timing bands even in a wider pool.
+  if (
+    losses.length < 2 ||
+    (losses.length === 2 &&
+      Math.abs(losses[0] - losses[1]) > 2 * SPREAD_SECONDS.learnedCar)
+  )
+    return null;
+  return fromLosses(losses, source);
+};
 
 export const resolveLaneLoss = (input: LaneLossInput): Estimate | null => {
   const { file, trackId, carId, carClassId, reference } = input;
 
-  const carSamples = file.transit[transitKey(trackId, carId)] ?? [];
+  const compatible = (sample: PitTransitSample) =>
+    !(input.pitSpeedLimitKph > 0) ||
+    Math.abs(input.pitSpeedLimitKph - sample.pitSpeedLimitKph) < 1;
+  const carSamples = (file.transit[transitKey(trackId, carId)] ?? []).filter(
+    compatible
+  );
   const player = lossesFrom(
     carSamples.filter((sample) => sample.source === 'player'),
     reference
   );
   if (player.length > 0) return fromLosses(player, 'learnedCar');
-  const own = lossesFrom(carSamples, reference);
-  if (own.length > 0) return fromLosses(own, 'learnedCar');
+  const own = supportedLoss(carSamples, reference, 'learnedCar');
+  if (own) return own;
 
   const prefix = `${trackId}:`;
   const sameTrack: PitTransitSample[] = [];
   for (const [key, samples] of Object.entries(file.transit)) {
-    if (key.startsWith(prefix)) sameTrack.push(...samples);
+    if (key.startsWith(prefix)) sameTrack.push(...samples.filter(compatible));
   }
-  const sameClass = lossesFrom(
+  const sameClass = supportedLoss(
     sameTrack.filter((sample) => sample.carClassId === carClassId),
-    reference
+    reference,
+    'learnedClass'
   );
-  if (sameClass.length > 0) return fromLosses(sameClass, 'learnedClass');
-  const anyCar = lossesFrom(sameTrack, reference);
-  if (anyCar.length > 0) return fromLosses(anyCar, 'learnedTrack');
-
-  return modelLaneLoss(input);
+  if (sameClass) return sameClass;
+  if (input.community) {
+    const { seconds, spread } = input.community;
+    return {
+      seconds,
+      nearSeconds: Math.max(0, seconds - spread),
+      farSeconds: seconds + spread,
+      source: 'community',
+    };
+  }
+  return (
+    supportedLoss(sameTrack, reference, 'learnedTrack') ?? modelLaneLoss(input)
+  );
 };
 
 export const modelLaneLoss = (input: LaneLossInput): Estimate | null => {
   const { entryPct, exitPct, reference, trackLengthMetres, pitSpeedLimitKph } =
     input;
-  if (entryPct === null || exitPct === null || !reference) return null;
+  if (entryPct === null || exitPct === null) return null;
   if (!(trackLengthMetres > 0) || !(pitSpeedLimitKph > 0)) return null;
   const fraction = forwardPct(entryPct, exitPct);
   if (fraction <= 0 || fraction > MAX_LANE_FRACTION) return null;
-  const onTrack = spanSeconds(reference, entryPct, exitPct);
+  const onTrack = reference
+    ? spanSeconds(reference, entryPct, exitPct)
+    : input.nominalLapSeconds && input.nominalLapSeconds > 0
+      ? fraction * input.nominalLapSeconds
+      : null;
   if (onTrack === null) return null;
-  const inLane = (fraction * trackLengthMetres) / (pitSpeedLimitKph / 3.6);
+  // Only use the trimmed SVG where its endpoints and length were checked
+  // against real stops. Other layouts keep the wrapped marker estimate.
+  const verified =
+    input.trackId === 127 &&
+    Math.abs(entryPct - 0.957) < 0.002 &&
+    Math.abs(exitPct - 0.088) < 0.002 &&
+    Math.abs(trackLengthMetres - 4057) < 50;
+  const inLane =
+    (verified ? 505.58 : fraction * trackLengthMetres) /
+    (pitSpeedLimitKph / 3.6);
   const seconds = inLane - onTrack + LANE_MODEL_ALLOWANCE_SECONDS;
+  if (!(seconds > 0)) return null;
   return {
     seconds,
-    nearSeconds: seconds - SPREAD_SECONDS.model,
+    nearSeconds: Math.max(0, seconds - SPREAD_SECONDS.model),
     farSeconds: seconds + SPREAD_SECONDS.model,
     source: 'model',
   };
@@ -325,26 +377,41 @@ const learnedFuelRate = (samples: readonly PitServiceSample[]) =>
     ).map((sample) => sample.fuelAddedLitres / (sample.fuelSeconds as number))
   );
 
-/**
- * The fixed time per stop, from fuel-only stops: time stopped minus fuelling
- * and repairs. Stops with tyres cannot separate it from tyre time.
- */
+// Check historical data too. A repair timer cannot be subtracted reliably
+// because it can overlap refuelling. Fuel flow remains independently useful.
+export function overheadExclusion(
+  sample: Pick<
+    PitServiceSample,
+    | 'repairSeconds'
+    | 'fastRepair'
+    | 'tyresChanged'
+    | 'fuelSeconds'
+    | 'stationarySeconds'
+    | 'fuelAddedLitres'
+  >
+) {
+  if (sample.repairSeconds > 0 || sample.fastRepair) return 'repair';
+  if (sample.tyresChanged) return 'tyres requested';
+  if (
+    sample.stationarySeconds === undefined ||
+    !sample.fuelSeconds ||
+    sample.fuelSeconds <= 0 ||
+    sample.fuelAddedLitres <= MIN_FUELLING_LITRES
+  )
+    return 'no measured fuel flow';
+  const residual = sample.stationarySeconds - sample.fuelSeconds;
+  // Allow up to three times the normal stop/release delay.
+  return residual < 0 || residual > 3 * DEFAULT_STOP_OVERHEAD_SECONDS
+    ? 'unexplained delay'
+    : null;
+}
+
 const learnedOverhead = (samples: readonly PitServiceSample[]) =>
   median(
-    recent(
-      samples.filter(
-        (sample) =>
-          sample.stationarySeconds !== undefined &&
-          sample.tyresChanged === 0 &&
-          sample.fuelSeconds !== null &&
-          sample.fuelSeconds > 0
-      )
-    )
+    recent(samples.filter((sample) => overheadExclusion(sample) === null))
       .map(
         (sample) =>
-          (sample.stationarySeconds as number) -
-          (sample.fuelSeconds as number) -
-          sample.repairSeconds
+          (sample.stationarySeconds as number) - (sample.fuelSeconds as number)
       )
       .filter((value) => value >= 0)
   );
@@ -363,6 +430,8 @@ const learnedTyreSeconds = (
     recent(
       samples.filter(
         (sample) =>
+          !sample.fastRepair &&
+          sample.repairSeconds === 0 &&
           sample.tyresChanged === ALL_TYRES &&
           (sample.fuelSeconds !== null ||
             sample.fuelAddedLitres <= MIN_FUELLING_LITRES)
@@ -377,7 +446,10 @@ const learnedTyreSeconds = (
         if (sequencing === 'fuelThenTyres') return working - fuel;
         return working > fuel + 1 ? working : null;
       })
-      .filter((value): value is number => value !== null && value > 0)
+      .filter(
+        (value): value is number =>
+          value !== null && value > 0 && value <= 2 * GENERIC_FOUR_TYRE_SECONDS
+      )
   );
 
 export const resolveServiceRule = (
@@ -573,7 +645,15 @@ export const rejoinOffset = (
   return { offsetPct: forwardPct(then, playerPct), lapsLost };
 };
 
+export interface RaceField {
+  playerIdx: number;
+  completed: readonly number[];
+  classOf: (idx: number) => number | undefined;
+}
+
 export interface TrafficInput {
+  race?: RaceField;
+  sameClass?: (idx: number) => boolean;
   playerPct: number;
   /** The rejoin point behind the player, as published in the snapshot. */
   offsetPct: number;
@@ -589,13 +669,24 @@ export interface TrafficInput {
   include: (carIdx: number) => boolean;
 }
 
-export interface Traffic {
-  ahead: number | null;
-  behind: number | null;
-  /** Seconds on the player's reference lap. */
-  aheadGap: number | null;
-  behindGap: number | null;
+export interface Traffic extends PitRejoinNeighbours {
+  position?: PitRejoinPosition;
+  classTraffic?: PitRejoinNeighbours;
 }
+
+const considerNeighbour = (
+  pair: PitRejoinNeighbours,
+  carIdx: number,
+  gap: number
+) => {
+  if (gap > 0 && (pair.aheadGap === null || gap < pair.aheadGap)) {
+    pair.ahead = carIdx;
+    pair.aheadGap = gap;
+  } else if (gap <= 0 && (pair.behindGap === null || -gap < pair.behindGap)) {
+    pair.behind = carIdx;
+    pair.behindGap = -gap;
+  }
+};
 
 /**
  * The cars just ahead of and behind the player when it rejoins. Each car
@@ -631,26 +722,64 @@ export const projectTraffic = (input: TrafficInput): Traffic => {
   const driveSeconds = exitPct !== null ? between(playerPct, exitPct) : 0;
   const stopSeconds = Math.max(0, lossSeconds);
 
-  const result = { ...none };
+  // Neighbours wrap every lap. Race position instead compares absolute
+  // progress, including cars a lap down and stops longer than one lap.
+  const race = input.race;
+  const playerLap = race?.completed[race.playerIdx] ?? -1;
+  const playerClass = race?.classOf(race.playerIdx);
+  const position =
+    playerLap >= 0 && playerClass !== undefined
+      ? { classBefore: 1, classAfter: 1, overallBefore: 1, overallAfter: 1 }
+      : undefined;
+  const playerTime = reference
+    ? (timeAtPct(reference, playerPct) ?? playerPct * lap)
+    : playerPct * lap;
+  const ghostTime = reference
+    ? (timeAtPct(reference, ghost) ?? ghost * lap)
+    : ghost * lap;
+  const result: Traffic = { ...none };
+  if (position || input.sameClass) result.classTraffic = { ...none };
+  if (position) result.position = position;
   for (let carIdx = 0; carIdx < carPcts.length; carIdx++) {
     const carPct = carPcts[carIdx];
-    if (!(carPct >= 0) || !include(carIdx)) continue;
-    const own = carLapSeconds(carIdx);
+    if (!(carPct >= 0 && carPct <= 1) || carIdx === race?.playerIdx) continue;
+    const moving = include(carIdx);
+    const carClass = position ? race?.classOf(carIdx) : undefined;
+    if (!moving && carClass === undefined) continue;
+    const own = moving ? carLapSeconds(carIdx) : 0;
     const pace = own > 0 ? own : playerLapSeconds;
-    let gap = between(ghost, carPct);
-    gap +=
-      driveSeconds * (playerLapSeconds / pace - 1) +
-      stopSeconds * (lap / pace - 1);
+    const carTime = reference
+      ? (timeAtPct(reference, carPct) ?? carPct * lap)
+      : carPct * lap;
+    const paceChange = driveSeconds * (playerLapSeconds / pace - 1);
+    const completed = race?.completed[carIdx] ?? -1;
+    if (position && carClass !== undefined && completed >= 0) {
+      const current = (completed - playerLap) * lap + carTime - playerTime;
+      // Another car already in the pits has an unknown release time.
+      // Preserve its order until it returns to the racing surface.
+      const projected = moving
+        ? current + paceChange + (stopSeconds * lap) / pace
+        : current;
+      // Class rivals are ranked by absolute progress. A leader catching
+      // the last car to lap it is still ahead in the race.
+      if (moving && carClass === playerClass && result.classTraffic) {
+        considerNeighbour(result.classTraffic, carIdx, projected);
+      }
+      if (current > 0) {
+        position.overallBefore++;
+        if (carClass === playerClass) position.classBefore++;
+      }
+      if (projected > 0) {
+        position.overallAfter++;
+        if (carClass === playerClass) position.classAfter++;
+      }
+    }
+    if (!moving) continue;
+    let gap = carTime - ghostTime + paceChange + stopSeconds * (lap / pace - 1);
     gap = ((((gap + lap / 2) % lap) + lap) % lap) - lap / 2;
-    if (gap > 0 && (result.aheadGap === null || gap < result.aheadGap)) {
-      result.ahead = carIdx;
-      result.aheadGap = gap;
-    } else if (
-      gap <= 0 &&
-      (result.behindGap === null || -gap < result.behindGap)
-    ) {
-      result.behind = carIdx;
-      result.behindGap = -gap;
+    considerNeighbour(result, carIdx, gap);
+    if (!position && result.classTraffic && input.sameClass?.(carIdx)) {
+      considerNeighbour(result.classTraffic, carIdx, gap);
     }
   }
   return result;

@@ -74,6 +74,8 @@ export interface ProcessorDefinition<K extends ProcessorChannel> {
   readonly channel: K;
   readonly dependencies?: readonly ProcessorChannel[];
   readonly retainWhenInactive?: boolean;
+  /** Local recording explicitly requested without any renderer subscription. */
+  readonly recordWithoutSubscribers?: boolean;
   /**
    * Keep processing frames while every subscribed window is hidden. Demand then
    * follows registered subscriptions instead of visible ones, so state built up
@@ -391,6 +393,9 @@ export class ProcessorHost {
       }
     };
     for (const channel of this.directDemand) include(channel);
+    for (const { definition } of this.states) {
+      if (definition.recordWithoutSubscribers) include(definition.channel);
+    }
     this.activeDemand = desired;
 
     for (const state of [...this.states].reverse()) {

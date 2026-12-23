@@ -27,12 +27,15 @@ describe('RendererDataProviders', () => {
     dashboard = { widgets: [] };
   });
 
-  it('does not mount diagnostic providers for a Fuel-only renderer', () => {
+  it('mounts session drivers for Fuel rejoin gaps without raw telemetry', () => {
     dashboard.widgets = [{ id: 'fuel', enabled: true, layout }];
 
-    const { container } = render(<RendererDataProviders />);
-
-    expect(container).toBeEmptyDOMElement();
+    render(<RendererDataProviders />);
+    expect(screen.getByTestId('session-provider')).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('telemetry-inspector-provider')
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId('pitlane-provider')).not.toBeInTheDocument();
   });
 
   it('mounts raw data only for the explicit Telemetry Inspector', () => {
@@ -46,7 +49,7 @@ describe('RendererDataProviders', () => {
     expect(
       screen.getByTestId('telemetry-inspector-provider')
     ).toBeInTheDocument();
-    expect(screen.queryByTestId('session-provider')).not.toBeInTheDocument();
+    expect(screen.getByTestId('session-provider')).toBeInTheDocument();
   });
 
   it('mounts session and pit-lane providers without diagnostic telemetry', () => {

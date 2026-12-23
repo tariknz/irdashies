@@ -30,6 +30,8 @@ export interface DetectorFrame {
   fuelLevel: number;
   pitSvFlags: number;
   repairLeft: number;
+  optionalRepairLeft?: number;
+  speed?: number | null;
   playerTowing: boolean;
   playerReversing: boolean;
   /** Window margins around the lane, as lap fractions. */
@@ -54,6 +56,8 @@ export interface CompletedStop {
   windowStartPct: number;
   windowEndPct: number;
   windowSeconds: number;
+  pitRoadSeconds: number;
+  distanceMetres: number | null;
   stationarySeconds: number;
   /** Caution, tow, lost position, or a very long stop: not a clean sample. */
   tainted: boolean;
@@ -76,6 +80,7 @@ export interface PlayerStopProgress {
   stationarySeconds: number;
   /** Service has run and finished. */
   serviceDone: boolean;
+  repairRemaining: number;
 }
 
 export interface DetectorEvents {
@@ -92,6 +97,8 @@ interface CarStop {
   exitTime: number;
   exitPct: number;
   stationary: number;
+  distanceMetres: number | null;
+  lastSpeed: number;
   taintReasons: PitStopTaintReason[];
   firstTaintSeconds: number | null;
   caution: boolean;
@@ -112,6 +119,7 @@ interface ServiceState {
   lastRise: number | null;
   flags: number;
   repair: number;
+  remaining: number;
   result: ServiceObservation | null;
 }
 
@@ -121,6 +129,7 @@ export class PitStopDetector {
   private readonly passed: Float64Array;
   private readonly prevPct: Float64Array;
   private readonly prevTime: Float64Array;
+  private readonly lastPitTime: Float64Array;
   private readonly prevOnPitRoad: Uint8Array;
   private readonly prevSurface: Int8Array;
   private readonly stops = new Map<number, CarStop>();
@@ -137,6 +146,7 @@ export class PitStopDetector {
     this.passed = new Float64Array(maxCars * BUCKETS);
     this.prevPct = new Float64Array(maxCars);
     this.prevTime = new Float64Array(maxCars);
+    this.lastPitTime = new Float64Array(maxCars);
     this.prevOnPitRoad = new Uint8Array(maxCars);
     this.prevSurface = new Int8Array(maxCars);
     this.reset();
@@ -146,6 +156,7 @@ export class PitStopDetector {
     this.passed.fill(NaN);
     this.prevPct.fill(-1);
     this.prevTime.fill(NaN);
+    this.lastPitTime.fill(NaN);
     this.prevOnPitRoad.fill(0);
     this.prevSurface.fill(TrackLocation.NotInWorld);
     this.stops.clear();
@@ -164,6 +175,7 @@ export class PitStopDetector {
       lastRise: null,
       flags: 0,
       repair: 0,
+      remaining: 0,
       result: null,
     };
   }
@@ -195,6 +207,7 @@ export class PitStopDetector {
     const pct = frame.pct[carIdx];
     const surface = frame.surface[carIdx] ?? TrackLocation.NotInWorld;
     const onPitRoad = frame.onPitRoad[carIdx] ?? false;
+    if (onPitRoad) this.lastPitTime[carIdx] = frame.time;
     const wasOnPitRoad = this.prevOnPitRoad[carIdx] === 1;
     const prevSurface = this.prevSurface[carIdx];
     const isPlayer = carIdx === frame.playerCarIdx;
@@ -202,6 +215,14 @@ export class PitStopDetector {
     const valid = pct >= 0 && surface !== TrackLocation.NotInWorld;
 
     if (stop) {
+      if (isPlayer && stop.phase === 'inLane' && stop.distanceMetres !== null) {
+        if (dt > 0.5 || frame.speed == null || !(frame.speed >= 0)) {
+          stop.distanceMetres = null;
+        } else {
+          stop.distanceMetres += (dt * (stop.lastSpeed + frame.speed)) / 2;
+          stop.lastSpeed = frame.speed;
+        }
+      }
       if (frame.caution) {
         stop.caution = true;
         taint(stop, 'caution', frame.time);
@@ -248,6 +269,9 @@ export class PitStopDetector {
           exitTime: NaN,
           exitPct: NaN,
           stationary: 0,
+          distanceMetres:
+            isPlayer && frame.speed != null && frame.speed >= 0 ? 0 : null,
+          lastSpeed: frame.speed ?? 0,
           caution: cautionOnApproach,
           taintReasons: [],
           firstTaintSeconds: null,
@@ -338,6 +362,8 @@ export class PitStopDetector {
       exitPct: stop.exitPct,
       windowStartPct: stop.windowStartPct,
       windowEndPct,
+      distanceMetres: stop.taintReasons.length ? null : stop.distanceMetres,
+      pitRoadSeconds: stop.exitTime - stop.entryTime,
       windowSeconds: crossing - stop.windowStartTime,
       stationarySeconds: stop.stationary,
       caution: stop.caution,
@@ -361,6 +387,7 @@ export class PitStopDetector {
       windowStartTime: stop.windowStartTime,
       windowStartPct: stop.windowStartPct,
       stationarySeconds: stop.stationary,
+      repairRemaining: this.service.active ? this.service.remaining : 0,
       serviceDone: this.service.result !== null,
     };
   }
@@ -393,6 +420,25 @@ export class PitStopDetector {
     }
   }
 
+  /** Exclude any segment containing a stop, caution or missing crossing. */
+  greenSecondsSince(carIdx: number, startPct: number): number | null {
+    const start = this.timeAt(carIdx, startPct);
+    if (this.lastPitTime[carIdx] >= start || this.lastCautionTime >= start)
+      return null;
+    const elapsed = this.lastTime - start;
+    return elapsed > 0 ? elapsed : null;
+  }
+
+  /** Time already spent on the approach, using the same clock as the stop. */
+  approachSeconds(
+    carIdx: number,
+    startPct: number,
+    time: number
+  ): number | null {
+    const elapsed = time - this.timeAt(carIdx, startPct);
+    return elapsed >= 0 && elapsed <= MAX_APPROACH_SECONDS ? elapsed : null;
+  }
+
   /** When the car last passed `pct`, interpolated between buckets. */
   private timeAt(carIdx: number, pct: number): number {
     const base = carIdx * BUCKETS;
@@ -410,6 +456,17 @@ export class PitStopDetector {
     const state = this.service;
     if (!this.stops.has(frame.playerCarIdx)) return;
 
+    // A counter may first appear mid-service and clear before the car leaves.
+    // Timers may run concurrently. Keep the peak for exclusion, only the
+    // current value for the countdown, even if optional work is cancelled.
+    if (frame.pitstopActive || state.active) {
+      state.remaining = Math.max(
+        0,
+        frame.repairLeft,
+        frame.optionalRepairLeft ?? 0
+      );
+      state.repair = Math.max(state.repair, state.remaining);
+    }
     if (frame.pitstopActive && !state.active) {
       state.active = true;
       state.start = frame.time;
@@ -418,7 +475,7 @@ export class PitStopDetector {
       state.beforeFirstRise = null;
       state.lastRise = null;
       state.flags = frame.pitSvFlags;
-      state.repair = Math.max(0, frame.repairLeft);
+
       state.result = null;
       this.lastServiceFrame = frame.time;
       return;

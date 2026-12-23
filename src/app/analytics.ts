@@ -5,7 +5,12 @@ import { physicalScreenSize } from './analytics/screenResolution';
 import os from 'node:os';
 import crypto from 'node:crypto';
 import type { ActiveSimulator, DashboardLayout } from '@irdashies/types';
-import { readData, writeData } from './storage/storage';
+import {
+  readData,
+  writeData,
+  readDataAsync,
+  writeDataAsync,
+} from './storage/storage';
 import {
   readRadarPoleSideReportHash,
   writeRadarPoleSideReportHash,
@@ -324,6 +329,15 @@ export class Analytics {
     ).catch(() => {
       logger.warn('[Analytics] Could not publish pit lane calibration');
     });
+    // Pilot only. Enabling ordinary analytics alone never opts a driver in.
+    if (
+      process.env.IRDASHIES_SHARE_PIT_TIMINGS === '1' &&
+      !process.env.IRDASHIES_TELEMETRY_REPLAY
+    ) {
+      void this.pitLaneCalibrationTask.then(() =>
+        this.capturePitTimings(userId)
+      );
+    }
     // After the pit lane report, so startup does one thing at a time.
     this.radarPoleSideTask ??= this.pitLaneCalibrationTask.then(() =>
       this.captureRadarPoleSides(userId, version)
@@ -499,6 +513,35 @@ export class Analytics {
 
   waitForCalibrationUpload(): Promise<void> {
     return this.pitLaneCalibrationTask ?? Promise.resolve();
+  }
+
+  private async capturePitTimings(userId: string) {
+    try {
+      if (!this.provider || getAnalyticsOptOut()) return;
+      const { getPitStopModelStore } = await import('./storage/pitStopModel');
+      const { summarizeTiming } =
+        await import('./processors/pitStop/communityTiming');
+      const timings = summarizeTiming(getPitStopModelStore().read());
+      const body = JSON.stringify(timings);
+      if (body === '{}' || Buffer.byteLength(body) > 64 * 1024) return;
+      const hash = crypto
+        .createHash('sha256')
+        .update(userId)
+        .update(body)
+        .digest('hex');
+      const key = 'pit-timing-summary-hash';
+      if ((await readDataAsync<string>(key)) === hash || getAnalyticsOptOut())
+        return;
+      await this.provider.captureConfirmed({
+        distinctId: userId,
+        event: 'pit_timing_summary',
+        uuid: crypto.randomUUID(),
+        properties: { schema: 1, timings },
+      });
+      if (!getAnalyticsOptOut()) await writeDataAsync(key, hash);
+    } catch {
+      logger.warn('[Analytics] Could not publish pit timing summary');
+    }
   }
 
   private async capturePitLaneCalibration(

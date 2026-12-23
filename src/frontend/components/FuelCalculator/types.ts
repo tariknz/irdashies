@@ -1,4 +1,5 @@
 import type {
+  FuelConfig,
   SessionVisibilitySettings,
   LayoutNode,
   FuelLapData,
@@ -82,7 +83,14 @@ export interface FuelCalculation {
 /**
  * Fuel calculator widget settings
  */
-export interface FuelCalculatorSettings {
+export interface FuelCalculatorSettings extends Pick<
+  FuelConfig,
+  | 'rejoinPosition'
+  | 'rejoinTraffic'
+  | 'rejoinIdentity'
+  | 'rejoinShowLoss'
+  | 'rejoinWhen'
+> {
   showOnlyWhenOnTrack: boolean;
   /** Fuel units to display */
   fuelUnits: 'L' | 'gal';

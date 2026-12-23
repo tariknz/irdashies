@@ -143,7 +143,10 @@ describe('resolveLaneLoss', () => {
 
   it('prefers samples for the same track and car', () => {
     const file = emptyFile();
-    file.transit['10:20'] = [transit({ windowSeconds: 60 })];
+    file.transit['10:20'] = [
+      transit({ windowSeconds: 59 }),
+      transit({ at: 2, windowSeconds: 61 }),
+    ];
     file.transit['10:21'] = [transit({ carId: 21, windowSeconds: 80 })];
     const result = resolveLaneLoss({ ...base, file });
     expect(result).toMatchObject({ seconds: 20, source: 'learnedCar' });
@@ -165,7 +168,10 @@ describe('resolveLaneLoss', () => {
 
   it('falls back to the same class, then any car at the track', () => {
     const file = emptyFile();
-    file.transit['10:21'] = [transit({ carId: 21, windowSeconds: 62 })];
+    file.transit['10:21'] = [
+      transit({ carId: 21, windowSeconds: 62 }),
+      transit({ carId: 21, at: 2, windowSeconds: 62 }),
+    ];
     file.transit['10:22'] = [
       transit({ carId: 22, carClassId: 31, windowSeconds: 70 }),
     ];
@@ -176,6 +182,50 @@ describe('resolveLaneLoss', () => {
     expect(resolveLaneLoss({ ...base, file, carClassId: 99 })?.source).toBe(
       'learnedTrack'
     );
+  });
+
+  it('keeps the geometry estimate after a lone Watkins Glen warmup stop', () => {
+    const file = emptyFile();
+    const warmup = transit({
+      carId: 21,
+      referenceSeconds: null,
+      windowSeconds: 98.1583,
+      stationarySeconds: 41.6833,
+      windowStartPct: 0.89773,
+      windowEndPct: 0.13339,
+      entryPct: 0.953215,
+      exitPct: 0.040918,
+      pitSpeedLimitKph: 64.37,
+    });
+    file.transit['10:21'] = [warmup];
+    const input = {
+      ...base,
+      file,
+      reference: referenceLap(107.34),
+      trackLengthMetres: 5407,
+      pitSpeedLimitKph: warmup.pitSpeedLimitKph,
+      entryPct: warmup.entryPct,
+      exitPct: warmup.exitPct,
+    };
+    expect(resolveLaneLoss(input)).toEqual(modelLaneLoss(input));
+    // Never fill an opponent's missing reference with the player's pace,
+    // even if we have enough such stops to form a median.
+    file.transit['10:21'].push({ ...warmup, at: 2 }, { ...warmup, at: 3 });
+    expect(resolveLaneLoss(input)?.source).toBe('model');
+  });
+
+  it('needs a second compatible opponent stop before overriding a baseline', () => {
+    const file = emptyFile();
+    const input = { ...base, file, community: { seconds: 23, spread: 2 } };
+    file.transit['10:20'] = [transit()];
+    expect(resolveLaneLoss(input)?.source).toBe('community');
+    file.transit['10:20'].push(transit({ at: 2, windowSeconds: 76 }));
+    expect(resolveLaneLoss({ ...base, file })?.source).toBe('model');
+    file.transit['10:20'].push(transit({ at: 3, windowSeconds: 61 }));
+    expect(resolveLaneLoss(input)).toMatchObject({
+      source: 'learnedCar',
+      seconds: 21,
+    });
   });
 
   it('uses the median of the five newest samples, so one bad stop does not skew it', () => {
@@ -195,16 +245,19 @@ describe('resolveLaneLoss', () => {
     const file = emptyFile();
     file.transit['10:20'] = [
       transit({ at: 1, windowSeconds: 60 }),
-      transit({ at: 2, windowSeconds: 466, stationarySeconds: 417 }),
+      transit({ at: 2, windowSeconds: 60 }),
+      transit({ at: 3, windowSeconds: 466, stationarySeconds: 417 }),
     ];
     const result = resolveLaneLoss({ ...base, file });
     expect(result?.seconds).toBe(20);
     expect(result?.farSeconds).toBe(21);
   });
 
-  it('fills a missing reference time from the current reference lap', () => {
+  it('fills a missing player reference time from the current reference lap', () => {
     const file = emptyFile();
-    file.transit['10:20'] = [transit({ referenceSeconds: null })];
+    file.transit['10:20'] = [
+      transit({ source: 'player', referenceSeconds: null }),
+    ];
     // 0.88 to 0.08 is 0.2 of a 90 s lap at even pace.
     expect(resolveLaneLoss({ ...base, file })?.seconds).toBeCloseTo(17);
   });
@@ -212,9 +265,14 @@ describe('resolveLaneLoss', () => {
   it('keeps an older measured sample when newer ones cannot be measured yet', () => {
     const file = emptyFile();
     file.transit['10:20'] = [
-      transit({ at: 1, windowSeconds: 60 }),
+      transit({ at: 1, source: 'player', windowSeconds: 60 }),
       ...[2, 3, 4, 5, 6].map((at) =>
-        transit({ at, windowSeconds: 70, referenceSeconds: null })
+        transit({
+          at,
+          source: 'player',
+          windowSeconds: 70,
+          referenceSeconds: null,
+        })
       ),
     ];
     expect(resolveLaneLoss({ ...base, file, reference: null })).toMatchObject({
@@ -224,6 +282,17 @@ describe('resolveLaneLoss', () => {
     expect(resolveLaneLoss({ ...base, file })?.seconds).toBeCloseTo(27);
   });
 
+  it('prefers local measurements at the current limit, then a community estimate', () => {
+    const file = emptyFile();
+    file.transit['10:20'] = [transit({ source: 'player' })];
+    const input = { ...base, file, community: { seconds: 23, spread: 2 } };
+    expect(resolveLaneLoss(input)?.source).toBe('learnedCar');
+    expect(resolveLaneLoss({ ...input, pitSpeedLimitKph: 80 })).toMatchObject({
+      source: 'community',
+      nearSeconds: 21,
+      farSeconds: 25,
+    });
+  });
   it('models the loss when nothing has been learned', () => {
     const result = resolveLaneLoss({ ...base, file: emptyFile() });
     // 750 m at 60 km/h = 45 s, minus 13.5 s on track, plus 6 s allowance.
@@ -291,6 +360,25 @@ describe('resolveServiceRule and serviceSeconds', () => {
     ).toBe(0);
   });
 
+  it.each([{}, { repairSeconds: 192 }, { fastRepair: true }])(
+    'excludes old repair and abnormal delays while retaining fuel flow %j',
+    (flags) => {
+      const file = emptyFile();
+      file.service['default:20'] = [
+        service({
+          tyresChanged: 0,
+          stationarySeconds: Object.keys(flags).length ? 8.6 : 195.9,
+          fuelAddedLitres: 15,
+          fuelSeconds: 6.1,
+          ...flags,
+        }),
+      ];
+      expect(resolveServiceRule({ ...base, file })).toMatchObject({
+        overheadSource: 'generic',
+        fuelRateSource: 'learnedCar',
+      });
+    }
+  );
   it('learns the overhead from a fuel-only stop', () => {
     const file = emptyFile();
     // Stopped 9.6 s, fuelling 6.9 s of it: 2.7 s waiting at either end.
@@ -511,6 +599,99 @@ describe('projectTraffic', () => {
     playerLapSeconds: 100,
     include: () => true,
   };
+
+  it('keeps track neighbours distinct from class and overall race order across the line', () => {
+    const race = {
+      playerIdx: 0,
+      completed: [5, 4, 5, 5, 5, 6, 4],
+      classOf: (i: number) => (i === 3 ? 20 : 10),
+    };
+    const input = {
+      ...base,
+      playerPct: 0.1,
+      carPcts: [0.1, 0.95, 0.08, 0.06, 0.3, 0.04, 0.03],
+      carLapSeconds: () => 100,
+      race,
+    };
+    // The car at 0.95 is just behind on the previous lap. Car 6 is a full lap back.
+    expect(projectTraffic(input).position).toEqual({
+      classBefore: 3,
+      classAfter: 5,
+      overallBefore: 3,
+      overallAfter: 6,
+    });
+    expect(
+      projectTraffic({ ...input, lossSeconds: 120 }).position?.classAfter
+    ).toBe(6);
+    expect(
+      projectTraffic({ ...input, race: undefined }).position
+    ).toBeUndefined();
+  });
+
+  it('allows a gain when a slower car ahead loses more than the stop on the way to pit exit', () => {
+    const result = projectTraffic({
+      ...base,
+      exitPct: 0.95,
+      lossSeconds: 5,
+      offsetPct: 0.05,
+      carPcts: [0.5, 0.55],
+      carLapSeconds: () => 150,
+      race: { playerIdx: 0, completed: [2, 2], classOf: () => 10 },
+    });
+    expect(result.position).toEqual({
+      classBefore: 2,
+      classAfter: 1,
+      overallBefore: 2,
+      overallAfter: 1,
+    });
+  });
+
+  it('finds the next class rivals beyond closer prototypes in one projection', () => {
+    const result = projectTraffic({
+      ...base,
+      race: {
+        playerIdx: 0,
+        completed: [2, 2, 2, 2, 2],
+        classOf: (i) => (i === 1 || i === 2 ? 20 : 10),
+      },
+      carPcts: [0.5, 0.31, 0.29, 0.38, 0.26],
+      carLapSeconds: () => 100,
+    });
+    expect(result).toMatchObject({
+      ahead: 1,
+      behind: 2,
+      classTraffic: { ahead: 3, behind: 4 },
+      position: { classAfter: 2, overallAfter: 3 },
+    });
+    expect(result.classTraffic?.aheadGap).toBeCloseTo(8);
+    expect(result.classTraffic?.behindGap).toBeCloseTo(4);
+  });
+
+  it('never puts the class leader behind a last-place rejoin because of a lap wrap', () => {
+    const input = {
+      ...base,
+      carPcts: [0.5, 0.29, 0.42, 0.28],
+      carLapSeconds: () => 100,
+      sameClass: (i: number) => i !== 3,
+      include: (i: number) => i !== 0,
+    };
+    const result = projectTraffic({
+      ...input,
+      race: {
+        playerIdx: 0,
+        completed: [4, 5, 4, 4],
+        classOf: (i) => (i === 3 ? 20 : 10),
+      },
+    });
+    expect(result).toMatchObject({
+      behind: 1,
+      classTraffic: { ahead: 2, behind: null, behindGap: null },
+    });
+    expect(projectTraffic(input).classTraffic).toMatchObject({
+      ahead: 2,
+      behind: 1,
+    });
+  });
 
   it('matches plain positions when every car runs the player pace', () => {
     const result = projectTraffic({
