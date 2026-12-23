@@ -186,6 +186,26 @@ describe('Starting Grid', () => {
       ).toBe(15);
     }
   );
+  it('keeps the last 12 of 14 drivers visible on paused Next with no final hold', () => {
+    const c = gridConfig({
+      rows: 6,
+      effect: 'scroll',
+      finish: 'hide',
+      finalHold: 0,
+    });
+    const t = timeline(field.slice(0, 14), c);
+    const paused = { ...playing, paused: true };
+    const first = frameAt(t, c, paused, 1000);
+    if (!first) throw new Error('Missing initial rows');
+    const offset = jump(t, c, first, 1);
+    expect(offset).toBe(t.duration);
+    const last = frameAt(t, c, { ...paused, offset }, 999999);
+    expect(last).toMatchObject({ first: 2, last: 14, wait: undefined });
+    const loop = { ...c, finish: 'loop' as const };
+    expect(frameAt(t, loop, { ...paused, offset }, 999999)?.first).toBe(2);
+    expect(frameAt(t, loop, { ...playing, offset }, 1000)?.first).toBe(0);
+    expect(frameAt(t, c, { ...playing, offset }, 1000)).toBeUndefined();
+  });
   it('scrolls, pauses and seeks to the last full viewport', () => {
     const c = gridConfig();
     const t = timeline(field, c);

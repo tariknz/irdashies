@@ -214,9 +214,12 @@ export function frameAt(
     return;
   const elapsed =
     state.offset + (state.paused ? 0 : Math.max(0, now - state.started));
-  if (elapsed >= t.duration && c.finish === 'hide') return;
+  const pausedAtEnd = state.paused && elapsed === t.duration;
+  if (!pausedAtEnd && elapsed >= t.duration && c.finish === 'hide') return;
   const time =
-    c.finish === 'loop' ? elapsed % t.duration : Math.min(elapsed, t.duration);
+    c.finish === 'loop' && !pausedAtEnd
+      ? elapsed % t.duration
+      : Math.min(elapsed, t.duration);
   const index = t.pages.findLastIndex((p) => p.start <= time);
   const page = t.pages[index];
   const local = time - page.start;

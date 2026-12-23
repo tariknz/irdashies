@@ -1,4 +1,4 @@
-import { it, expect, vi, afterEach } from 'vitest';
+import { it, expect, vi, afterEach, onTestFinished } from 'vitest';
 import { ChannelBus } from './channelBus';
 import { watchGrid, validCommand } from './gridPlayback';
 import {
@@ -18,10 +18,14 @@ it('rejects invalid commands', () => {
   ])
     expect(validCommand(value)).toBe(false);
 });
-it('shares playback across renderers, releases demand and resets at green, rewind and disconnect', () => {
+function setup() {
   vi.useFakeTimers();
   const bus = new ChannelBus({ now: () => Date.now() });
   const grid = watchGrid(bus);
+  onTestFinished(() => {
+    grid.dispose();
+    bus.dispose();
+  });
   const seen: GridPlayback[] = [];
   const target = {
     id: 22,
@@ -30,8 +34,6 @@ it('shares playback across renderers, releases demand and resets at green, rewin
     send: (_: string, _name: string, value: unknown) =>
       seen.push(value as GridPlayback),
   };
-  expect(bus.subscriberCount('session-timing.snapshot')).toBe(0);
-  bus.subscribe(target, 'grid.playback');
   const step = () => vi.advanceTimersByTime(300);
   const frame = (state: SessionState, time: number) => {
     bus.publish('session-timing.snapshot', {
@@ -43,6 +45,54 @@ it('shares playback across renderers, releases demand and resets at green, rewin
     });
     step();
   };
+  return { bus, grid, target, seen, step, frame };
+}
+it.each([
+  ['show', 'manual', SessionState.ParadeLaps],
+  ['hide', 'hidden', SessionState.ParadeLaps],
+  ['show', 'manual', SessionState.Racing],
+] as const)(
+  'keeps %s after a profile reset until a real phase change (%s, %i)',
+  (action, mode, state) => {
+    const { bus, grid, target, seen, step, frame } = setup();
+    bus.subscribe(target, 'grid.playback');
+    frame(state, 70);
+    grid.reset();
+    grid.command({ action });
+    step();
+    const started = seen.at(-1)?.started;
+    frame(state, 71);
+    frame(state, 72);
+    expect(seen.at(-1)).toMatchObject({
+      mode,
+      started,
+      gridding: state === SessionState.ParadeLaps,
+    });
+    if (state === SessionState.ParadeLaps) {
+      frame(SessionState.Racing, 73);
+      expect(seen.at(-1)?.mode).toBe('auto');
+    }
+  }
+);
+it('seeds the first grid subscriber from cached timing after an inactive profile reset', () => {
+  const { bus, grid, target, seen, frame } = setup();
+  bus.subscribe(
+    { ...target, id: 23, send: vi.fn() },
+    'session-timing.snapshot'
+  );
+  frame(SessionState.ParadeLaps, 80);
+  grid.reset();
+  bus.subscribe(target, 'grid.playback');
+  expect(seen).toEqual([
+    expect.objectContaining({ mode: 'auto', gridding: true }),
+  ]);
+  frame(SessionState.ParadeLaps, 81);
+  expect(seen).toHaveLength(1);
+});
+it('shares playback across renderers, releases demand and resets at green, rewind and disconnect', () => {
+  const { bus, grid, target, seen, step, frame } = setup();
+  expect(bus.subscriberCount('session-timing.snapshot')).toBe(0);
+  bus.subscribe(target, 'grid.playback');
   frame(SessionState.ParadeLaps, 80);
   expect(seen.at(-1)?.gridding).toBe(true);
   const count = seen.length;
@@ -80,6 +130,4 @@ it('shares playback across renderers, releases demand and resets at green, rewin
   bus.removeRenderer(22);
   bus.removeRenderer(23);
   expect(bus.subscriberCount('session-timing.snapshot')).toBe(0);
-  grid.dispose();
-  bus.dispose();
 });

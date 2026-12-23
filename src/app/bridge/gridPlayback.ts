@@ -37,12 +37,13 @@ export function validCommand(value: unknown): value is GridCommand {
 }
 
 export function watchGrid(bus: ChannelBus) {
+  let watching = false;
   let previous: SessionTimingSnapshot | undefined;
   const initial = (gridding = false) => autoPlayback(gridding, Date.now());
   let current = initial();
   function publish(next: GridPlayback) {
     current = next;
-    bus.publish('grid.playback', current);
+    if (watching) bus.publish('grid.playback', current);
   }
   function reset() {
     previous = undefined;
@@ -57,14 +58,18 @@ export function watchGrid(bus: ChannelBus) {
       frame.sessionType === 'Race' &&
       frame.state === SessionState.Racing &&
       previous?.state !== SessionState.Racing;
-    if (
-      !previous ||
+    if (!previous) {
+      if (current.mode === 'auto') publish(initial(grid));
+      else if (grid !== current.gridding)
+        publish({ ...current, gridding: grid });
+    } else if (
       previous.sessionNum !== frame.sessionNum ||
       previous.time > frame.time + 1 ||
       grid !== current.gridding ||
       green
-    )
+    ) {
       publish(initial(grid));
+    }
     previous = frame;
   }
   const target: RendererTarget = {
@@ -76,7 +81,6 @@ export function watchGrid(bus: ChannelBus) {
       else timing(data as SessionTimingSnapshot);
     },
   };
-  let watching = false;
   const remove = bus.onSubscriberCountChanged((name, count) => {
     const active = count > 0;
     if (name !== 'grid.playback' || watching === active) return;
@@ -86,8 +90,7 @@ export function watchGrid(bus: ChannelBus) {
       bus.subscribe(target, 'session-timing.snapshot', 5);
     } else {
       bus.removeRenderer(target.id);
-      previous = undefined;
-      current = initial();
+      reset();
     }
   });
   function command(value: unknown) {
