@@ -153,7 +153,7 @@
   "cornerRadius.override.tooltip": "Off: this widget uses General > Corner Radius. On: set each corner of this widget yourself.",
   "cornerRadius.topLeft": "Top Left",
   "cornerRadius.topRight": "Top Right",
-  "cornerRadius.valueText_one": "{{count}} pixels",
+  "cornerRadius.valueText_one": "{{count}} pixel",
   "cornerRadius.valueText_other": "{{count}} pixels",
   "customShiftPoints.addCar": "Add Car",
   "customShiftPoints.car.ariaLabel": "Shift points for {{car}}",
