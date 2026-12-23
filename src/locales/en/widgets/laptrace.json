@@ -242,7 +242,7 @@
   "settings.sessionBest.none": "No session best stored for {{track}} — {{car}}.",
   "settings.sessionBest.reset": "Reset session best",
   "settings.sessionBest.startDriving": "Start driving to manage the session best for the current track and car.",
-  "settings.sound.at1Second": "Sound at 1 seconds",
+  "settings.sound.at1Second": "Sound at 1 second",
   "settings.sound.at2Seconds": "Sound at 2 seconds",
   "settings.sound.at3Seconds": "Sound at 3 seconds",
   "settings.sound.atBrakePoint": "Sound at brake point",
