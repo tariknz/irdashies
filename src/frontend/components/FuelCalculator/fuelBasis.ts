@@ -867,9 +867,19 @@ export const applyFuelSettings = (
 
     for (const lapCount of scenarios) {
       if (lapCount > 0) {
+        let fuelPerLap = fuelLevel / lapCount;
+        if (
+          isEnergyLimited &&
+          avgVirtualEnergyPerLap > 0 &&
+          ratio &&
+          energyBudgetPct !== undefined
+        ) {
+          const energyPerLap = energyBudgetPct / lapCount;
+          fuelPerLap = Math.max(fuelPerLap, energyPerLap * ratio);
+        }
         targetScenarios.push({
           laps: lapCount,
-          fuelPerLap: fuelLevel / lapCount,
+          fuelPerLap,
           isCurrentTarget: lapCount === currentLapTarget,
         });
       }
