@@ -596,6 +596,7 @@ describe('projectTraffic', () => {
     lossSeconds: 20,
     exitPct: null,
     reference: referenceLap(100),
+    fallbackLapSeconds: null,
     playerLapSeconds: 100,
     include: () => true,
   };
@@ -753,6 +754,31 @@ describe('projectTraffic', () => {
     const slowerPlayer = rejoin(120);
     expect(slowerPlayer.ahead).toBe(0);
     expect(slowerPlayer.aheadGap).toBeCloseTo(1);
+  });
+
+  it('keeps the map and race order on the same fallback lap when clean pace differs', () => {
+    // A 100 s coordinate lap places the marker at 0.30. The player takes
+    // 12 s to reach 0.60, so the 100 s rival gains 2 s on approach.
+    const fallbackLapSeconds = 100;
+    const offset = rejoinOffset(0.5, 20, null, fallbackLapSeconds);
+    if (!offset) throw new Error('Expected a fallback rejoin point');
+    const result = projectTraffic({
+      ...base,
+      reference: null,
+      fallbackLapSeconds,
+      offsetPct: offset.offsetPct,
+      exitPct: 0.6,
+      playerLapSeconds: 120,
+      carPcts: [0.5, 0.27],
+      carLapSeconds: () => 100,
+      race: { playerIdx: 0, completed: [4, 4], classOf: () => 10 },
+    });
+    expect(result.ahead).toBeNull();
+    expect(result.behind).toBe(1);
+    expect(result.behindGap).toBeCloseTo(1);
+    expect(result.classTraffic?.behind).toBe(1);
+    expect(result.classTraffic?.behindGap).toBeCloseTo(1);
+    expect(result.position?.classAfter).toBe(1);
   });
 
   it('moves a car at the player pace against the reference rejoin point', () => {
