@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { useChannelSelector } from '@irdashies/context';
+import { useT } from '@irdashies/i18n';
 import {
   needsTyreHistory,
   type CompoundConfig,
@@ -30,6 +31,7 @@ export const TyreDisplay = ({
   config,
   history,
 }: TyreDisplayProps) => {
+  const t = useT('widgets/standings');
   const mode = config?.displayMode ?? 'stack';
   const marker =
     config?.iconStyle === 'original' ? undefined : config?.iconStyle;
@@ -54,7 +56,7 @@ export const TyreDisplay = ({
           className={`flex shrink-0 items-center text-[0.82em] ${spacing}`}
         >
           {typeof set === 'number' && set < 0 ? (
-            <span title="Unknown tyre">?</span>
+            <span title={t('common:compound.unknown')}>?</span>
           ) : (
             <Compound
               carId={carId}
@@ -75,20 +77,20 @@ export const TyreDisplay = ({
           marker={marker}
         />
       ) : prior?.length ? (
-        <span title="Current tyre unknown">?</span>
+        <span title={t('compound.currentUnknown')}>?</span>
       ) : null}
       {config?.showPitCount && (
         <span
           className="ml-[0.45em] min-w-[1.4em] rounded-[0.2em] bg-slate-600 px-[0.2em] text-center text-[0.75em] font-bold leading-[1.35] text-white tabular-nums"
           aria-label={
             count === undefined
-              ? 'Pit stop count unavailable'
-              : `${count} observed pit stops`
+              ? t('pitCount.unavailable')
+              : t('pitCount.observed', { count })
           }
           title={
             count === undefined
-              ? 'Pit stop count unavailable'
-              : 'Completed pit stops observed while recording'
+              ? t('pitCount.unavailable')
+              : t('pitCount.description')
           }
         >
           {count ?? '\u2014'}

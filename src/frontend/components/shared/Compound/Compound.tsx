@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { useDriverTires } from '@irdashies/context';
+import { useT } from '@irdashies/i18n';
 import { compoundShows } from './compoundShows';
 
 interface Tire {
@@ -108,8 +109,10 @@ const TyreMarker = ({
   name?: string;
   marker: NonNullable<CompoundProps['marker']>;
 }) => {
+  const t = useT('common');
   const color = name === 'Dry' ? '#808080' : colorForName(name);
-  const label = name ?? 'Unknown tyre';
+  // The simulator names the compound; only a missing one is worded here.
+  const label = name ?? t('compound.unknown');
   return (
     <span
       role="img"
