@@ -1,7 +1,12 @@
 import { useCanvasCleanup } from '@irdashies/domain/canvas/useCanvasCleanup';
 import { useWidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { Driver, Sector, TrackMapConfig } from '@irdashies/types';
+import type {
+  Driver,
+  MapDriverStatusByCarIdx,
+  Sector,
+  TrackMapConfig,
+} from '@irdashies/types';
 import {
   useSessionTrackDrawing,
   type TrackDrawing,
@@ -44,6 +49,7 @@ export interface TrackProps {
   driverIdentities?: DriverIdentity[];
   turnLabels?: TrackMapConfig['turnLabels'];
   showCarNumbers?: boolean;
+  driverStatus?: MapDriverStatusByCarIdx;
   displayMode?: 'carNumber' | 'sessionPosition' | 'livePosition';
   invertTrackColors?: boolean;
   driverCircleSize?: number;
@@ -104,6 +110,7 @@ const LoadedTrackCanvas = ({
   driverIdentities,
   turnLabels = DEFAULT_TURN_LABELS,
   showCarNumbers = true,
+  driverStatus,
   displayMode = 'carNumber',
   invertTrackColors = false,
   driverCircleSize = 40,
@@ -469,7 +476,8 @@ const LoadedTrackCanvas = ({
         displayMode,
         driverLivePositions,
         carIdxIsOnPitRoad,
-        hasIconOverlay
+        hasIconOverlay,
+        driverStatus
       );
       ctx.restore();
 

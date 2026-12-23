@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PitLaneTrackData } from '@irdashies/types';
+import type { SavedPitLaneData, Session, Telemetry } from '@irdashies/types';
 import { createPitLaneBridge, setupPitLaneBridge } from './pitLaneBridge';
 import { ChannelBus } from './channelBus';
 import { DEMO_PIT_LANE, DEMO_TRACK_ID } from '../demo/demoPitLane';
@@ -30,7 +30,7 @@ vi.mock('../storage/pitLaneData', () => ({
   resumePitLaneDataLearning: mocks.resume,
 }));
 
-let data: Map<string, PitLaneTrackData>;
+let data: Map<string, SavedPitLaneData>;
 let manager: {
   getLatestSessionData: ReturnType<typeof vi.fn<() => unknown>>;
   getRunningState: ReturnType<typeof vi.fn<() => boolean>>;
@@ -78,6 +78,78 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.restoreAllMocks());
+
+describe('live pit lane learning', () => {
+  let time = 0;
+  const observe = (car: number, entering = true) => {
+    for (const crossed of [false, true]) {
+      const pct = entering ? 0.95 : 0.05;
+      const flags = [false, false];
+      const positions = [-1, -1];
+      flags[car] = crossed === entering;
+      positions[car] = crossed ? pct + 0.0002 : pct;
+      time += 0.02;
+      bridge.onFrame({
+        SessionTime: { value: [time] },
+        SessionNum: { value: [1] },
+        CarIdxLapDistPct: { value: positions },
+        CarIdxOnPitRoad: { value: flags },
+        CarIdxTrackSurface: { value: [2, 2] },
+      } as unknown as Telemetry);
+    }
+  };
+  beforeEach(() => {
+    bridge.onSession({
+      WeekendInfo: { TrackID: 47, TrackLength: '4 km' },
+      DriverInfo: { Drivers: [{ CarIdx: 0 }, { CarIdx: 1 }] },
+    } as Session);
+  });
+  it('broadcasts a confirmed correction to all windows and protects the manually edited exit', async () => {
+    data.set('47', {
+      pitEntryPct: 0.38,
+      pitExitPct: 0.09,
+      pitExitSource: 'manual',
+    });
+    const publish = vi.spyOn(bus, 'publish');
+    observe(0);
+    await bridge.drain();
+    expect(mocks.update).not.toHaveBeenCalled();
+    observe(1);
+    observe(0, false);
+    observe(1, false);
+    await bridge.drain();
+    expect(mocks.update).toHaveBeenCalledExactlyOnceWith('47', {
+      pitEntryPct: expect.closeTo(0.9501, 8),
+      pitEntrySource: 'confirmed',
+    });
+    expect(publish).toHaveBeenCalledExactlyOnceWith('pit-lane.reset', {
+      trackId: '47',
+      revision: 1,
+      sourceId: 'test-source',
+      data: {
+        pitEntryPct: expect.closeTo(0.9501, 8),
+        pitEntrySource: 'confirmed',
+        pitExitPct: 0.09,
+        pitExitSource: 'manual',
+      },
+    });
+    expect((await bridge.getPitLaneData('47')).data).toEqual(data.get('47'));
+  });
+  it('discards observations queued behind a reset and starts fresh', async () => {
+    observe(0);
+    const reset = bridge.resetPitLaneData('47');
+    observe(1);
+    await reset;
+    await bridge.drain();
+    expect(mocks.update).not.toHaveBeenCalled();
+    observe(0);
+    await bridge.drain();
+    expect(mocks.update).not.toHaveBeenCalled();
+    observe(1);
+    await bridge.drain();
+    expect(mocks.update).toHaveBeenCalledOnce();
+  });
+});
 
 describe('pit lane reset bridge', () => {
   it('resolves the track in main without a settings session subscription', async () => {

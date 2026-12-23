@@ -5,6 +5,7 @@ import { availableTrackIds } from '@irdashies/domain/track';
 import { BROKEN_TRACKS } from '@irdashies/domain/track/tracks/brokenTracks';
 import { useSessionStore, useTelemetryStore } from '@irdashies/context';
 import type { LmuTrackMap, Session, Telemetry } from '@irdashies/types';
+import { TrackLocation } from '@irdashies/types';
 import lmuTrackMapStoryData from '@irdashies/domain/track/lmuTrackMapFixture.json';
 import { useTrackId } from './hooks/useTrackId';
 import {
@@ -703,6 +704,48 @@ const mockSectors = [
   { SectorNum: 4, SectorStartPct: 0.734279 },
   { SectorNum: 5, SectorStartPct: 0.829332 },
 ];
+
+const statusPreviewDrivers = [
+  sampleData[0],
+  sampleData[2],
+  sampleData[3],
+  sampleData[4],
+].map((entry, index) => ({
+  ...entry,
+  progress: 0.12 + index * 0.23,
+  isPlayer: index === 3,
+}));
+
+export const DriverStatus: StoryObj<
+  TrackProps & { showDriverStatus: boolean }
+> = {
+  decorators: [
+    ChannelSnapshotDecorator({
+      'track-state.snapshot': {
+        ...trackStateStorySnapshot,
+        carIdxTrackSurface: Array.from({ length: 16 }, (_, index) =>
+          index === 15 ? TrackLocation.OffTrack : TrackLocation.OnTrack
+        ),
+      },
+    }),
+  ],
+  args: {
+    trackId: 1,
+    drivers: statusPreviewDrivers,
+    debug: false,
+    isMinimalCar: false,
+    showDriverStatus: true,
+    driverStatus: { 2: 'repair', 10: 'penalty', 13: 'slowdown' },
+  },
+  render: ({ showDriverStatus, driverStatus, ...args }) => (
+    <div className="aspect-[407/227] w-full max-w-[760px] bg-slate-900">
+      <TrackCanvas
+        {...args}
+        driverStatus={showDriverStatus ? driverStatus : undefined}
+      />
+    </div>
+  ),
+};
 
 export const SectorColorsAllTypes: Story = {
   args: {

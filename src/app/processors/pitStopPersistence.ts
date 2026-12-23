@@ -34,7 +34,8 @@ export const createPitStopPersistence = (
       }
       try {
         const store = getStore();
-        await store.load();
+        if (!(await store.load()))
+          throw new Error('Pit stop history could not be read');
         return store.get(key);
       } finally {
         binding.loading = false;
@@ -45,12 +46,12 @@ export const createPitStopPersistence = (
         }
       }
     },
-    save: (key, stops) => {
+    save: (key, archive) => {
       const binding = bindings.get(keyId(key));
       const isMock = binding ? binding.isMock : isMockSource();
       if (binding?.grace) endGrace(binding);
       if (isMock) return;
-      getStore().save(key, stops);
+      getStore().save(key, archive);
     },
     sourceChanged: (isMock) => {
       for (const binding of bindings.values()) {

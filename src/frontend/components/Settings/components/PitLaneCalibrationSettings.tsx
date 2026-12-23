@@ -82,9 +82,7 @@ export const PitLaneCalibrationSettings = ({
       );
       if (currentTrackId.current === selected.trackId) {
         feedbackTrackId.current = selected.trackId;
-        setMessage(
-          `Calibration reset for ${selected.trackName}. Pit entry and exit will be learned again as cars use the pit lane.`
-        );
+        setMessage(`Calibration reset for ${selected.trackName}.`);
       }
       try {
         applyTrackInfo(await bridge.getCurrentTrackPitLaneInfo());
@@ -157,11 +155,16 @@ export const PitLaneCalibrationSettings = ({
       : track.learningPaused
         ? 'Automatic learning is paused while editing. Save changes, then Reload file to resume learning and enable Reset.'
         : !track.hasCalibration
-          ? 'No learned calibration for this track. Pit entry and exit are learned as cars use the pit lane.'
-          : 'Clear learned pit entry and exit positions for this track. Other tracks are kept.';
+          ? 'No saved calibration for this track.'
+          : 'Reset clears only the positions saved for this track.';
 
   return (
     <SettingsSection title="Pit Lane Calibration">
+      <p className="text-sm text-slate-400">
+        irDashies starts with Lovely Track Data and uses older saved positions
+        where markers are missing. Two crossings within 5 metres of each other
+        confirm a new entry or exit position.
+      </p>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 flex-1 basis-52">
           <h4 className="text-md font-medium text-slate-300">
@@ -186,9 +189,10 @@ export const PitLaneCalibrationSettings = ({
             Calibration file
           </h4>
           <p className="mt-1 text-sm text-slate-500">
-            View or edit pitLaneData.json. Positions are lap fractions from 0 to
-            1, or null. Opening pauses automatic learning. Save changes, then
-            Reload file to apply them and resume learning.
+            Opening pitLaneData.json pauses learning. Edit positions as lap
+            fractions from 0 to 1, then save and choose Reload file. Edited
+            positions override automatic learning. Set a position to null to
+            resume learning it.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             {bridge.openPitLaneDataFile && (
@@ -234,7 +238,7 @@ export const PitLaneCalibrationSettings = ({
       <ConfirmDialog
         isOpen={confirmTrack !== null}
         title="Reset pit lane calibration?"
-        message={`Clear learned pit entry and exit positions for ${confirmTrack?.trackName ?? 'this track'}? The overlay will relearn them as cars use the pit lane.`}
+        message={`Clear saved pit entry and exit positions for ${confirmTrack?.trackName ?? 'this track'}? This also clears manual overrides. Lovely Track Data will supply any available defaults.`}
         confirmText="Reset calibration"
         onConfirm={() => void reset()}
         onCancel={() => setConfirmTrack(null)}

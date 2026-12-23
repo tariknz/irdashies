@@ -16,6 +16,7 @@ vi.mock('@irdashies/domain/standings/useDriverLivePositions', () => ({
 vi.mock('@irdashies/context', () => {
   const useTelemetryValue = vi.fn();
   return {
+    useChannelSelector: vi.fn(),
     useDashboard: vi.fn(),
     useSessionVisibility: vi.fn(),
     useTelemetryValue,
@@ -40,6 +41,7 @@ import { useDriverProgress } from './hooks/useDriverProgress';
 import { useTrackMapSettings } from './hooks/useTrackMapSettings';
 import { useHighlightColor } from './hooks/useHighlightColor';
 import {
+  useChannelSelector,
   useDashboard,
   useSessionVisibility,
   useTelemetryValue,
@@ -174,5 +176,46 @@ describe('TrackMap', () => {
       expect(canvasProps[0].maxFps).toBeUndefined();
       expect(canvasProps[1].maxFps).toBe(30);
     });
+
+    it('leaves status delivery off for default and legacy configurations', () => {
+      const view = render(<TrackMap />);
+      expect(getWidgetDefaultConfig('map').showDriverStatus).toBe(false);
+      expect(useChannelSelector).toHaveBeenLastCalledWith(
+        'map-driver-status.snapshot',
+        expect.any(Function),
+        { enabled: false }
+      );
+      expect(canvasProps.at(-1)?.driverStatus).toBeUndefined();
+
+      vi.mocked(useTrackMapSettings).mockReturnValue(
+        getWidgetDefaultConfig('map')
+      );
+      view.rerender(<TrackMap />);
+      expect(useChannelSelector).toHaveBeenLastCalledWith(
+        'map-driver-status.snapshot',
+        expect.any(Function),
+        { enabled: false }
+      );
+    });
+
+    it.each([false, true])(
+      'renders the configured statuses with embedded=%s',
+      (embedded) => {
+        const driverStatus = { 95: 'penalty' };
+        vi.mocked(useTrackMapSettings).mockReturnValue({
+          ...getWidgetDefaultConfig('map'),
+          showDriverStatus: true,
+        });
+        vi.mocked(useChannelSelector).mockReturnValue(driverStatus);
+        render(<TrackMap embedded={embedded} />);
+
+        expect(useChannelSelector).toHaveBeenLastCalledWith(
+          'map-driver-status.snapshot',
+          expect.any(Function),
+          { enabled: true }
+        );
+        expect(canvasProps.at(-1)?.driverStatus).toBe(driverStatus);
+      }
+    );
   });
 });

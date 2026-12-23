@@ -18,6 +18,8 @@ const state = vi.hoisted(() => ({
     bounds: { x: 0, y: 0, width: 2560, height: 1440 },
     workArea: { x: 0, y: 40, width: 2560, height: 1400 },
   },
+  /** Holds the Settings bounds read back until a test lets it finish. */
+  boundsGate: undefined as Promise<void> | undefined,
   store: undefined as
     | ReturnType<
         typeof import('./storage/settingsWindowBounds').createSettingsWindowBoundsStore
@@ -96,7 +98,10 @@ vi.mock('./storage/settingsWindowBounds', async (importOriginal) => {
     await importOriginal<typeof import('./storage/settingsWindowBounds')>();
   return {
     ...actual,
-    initializeSettingsWindowBounds: () => currentStore().load(),
+    initializeSettingsWindowBounds: async () => {
+      await state.boundsGate;
+      return currentStore().load();
+    },
     readSettingsWindowBounds: () => state.store?.get(),
     saveSettingsWindowBounds: (rect: Rect) => state.store?.save(rect),
   };
@@ -128,6 +133,7 @@ let directory: string;
 beforeEach(async () => {
   vi.clearAllMocks();
   windows.length = 0;
+  state.boundsGate = undefined;
   state.primary = {
     id: 1,
     scaleFactor: 1,
@@ -318,9 +324,33 @@ describe('settings BrowserWindow construction and persistence', () => {
     Reflect.apply(secondInstance, app, []);
     expect(windows).toHaveLength(0);
     await currentStore().load();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    // Settings subscribes to its language as it opens, so it waits for that too.
+    expect(windows).toHaveLength(0);
+    manager.markLanguageReady();
     // Drain the whenReady continuation that awaited the same initialization.
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(windows).toHaveLength(1);
+    expect(windows[0].rectangle).toMatchObject({ width: 1600, height: 900 });
+  });
+
+  it('waits for the Settings bounds when the language is ready first', async () => {
+    let openBounds: () => void = () => undefined;
+    state.boundsGate = new Promise<void>((resolve) => {
+      openBounds = resolve;
+    });
+    const manager = new OverlayManager();
+    manager.setupSingleInstanceLock();
+    const secondInstance = appEvents.on.mock.calls.find(
+      ([name]) => name === 'second-instance'
+    )?.[1];
+    if (!secondInstance) throw new Error('missing second-instance handler');
+    manager.markLanguageReady();
+    Reflect.apply(secondInstance, app, []);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(windows).toHaveLength(0);
+    openBounds();
+    await vi.waitFor(() => expect(windows).toHaveLength(1));
     expect(windows[0].rectangle).toMatchObject({ width: 1600, height: 900 });
   });
 });

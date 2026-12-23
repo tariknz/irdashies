@@ -13,15 +13,12 @@ import {
 } from '@irdashies/types';
 import type { TelemetryProcessor } from './TelemetryProcessor';
 
-/** Car slots the buffers are sized for. iRacing's hard limit is 64. */
-const MAX_CARS = 64;
-
 /**
  * Retention cap: LAP_HISTORY_CAPACITY (300) crossings per car, held in a ring
  * buffer. Past 300 laps the oldest crossing is overwritten, so a long
  * endurance race keeps a rolling window of the most recent laps rather than
- * growing without bound. Four arrays of 64 x 300, allocated once at startup,
- * with no allocation per crossing.
+ * growing without bound. Buffers grow when more car slots are needed and
+ * are reused across frames and session changes.
  */
 export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapshot> {
   readonly channel = 'lap-history.snapshot';
@@ -29,18 +26,17 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
   readonly tickRateHz = 'event' as const;
 
   private readonly capacity = LAP_HISTORY_CAPACITY;
-  private readonly count = new Array<number>(MAX_CARS).fill(0);
-  private readonly start = new Array<number>(MAX_CARS).fill(0);
-  private readonly dropped = new Array<number>(MAX_CARS).fill(0);
-  private readonly lap = zeroes(MAX_CARS * LAP_HISTORY_CAPACITY);
-  private readonly sessionTime = zeroes(MAX_CARS * LAP_HISTORY_CAPACITY);
-  private readonly classPosition = zeroes(MAX_CARS * LAP_HISTORY_CAPACITY);
-  private readonly flags = zeroes(MAX_CARS * LAP_HISTORY_CAPACITY);
+  private readonly count: number[] = [];
+  private readonly start: number[] = [];
+  private readonly dropped: number[] = [];
+  private readonly lap: number[] = [];
+  private readonly sessionTime: number[] = [];
+  private readonly classPosition: number[] = [];
+  private readonly flags: number[] = [];
 
   /** Last seen lap per car, used to detect a crossing. -1 = no baseline yet. */
-  private readonly previousLap = new Array<number>(MAX_CARS).fill(-1);
+  private readonly previousLap: number[] = [];
 
-  private lastSlot = 0;
   private sessionNum: number | null = null;
   private version = 0;
   private maxSessionTimeSeen = 0;
@@ -49,7 +45,7 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
 
   constructor() {
     this.latest = {
-      carCount: MAX_CARS,
+      carCount: 0,
       capacity: this.capacity,
       count: this.count,
       start: this.start,
@@ -85,6 +81,13 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
       this.resumeTime = null;
     }
     this.maxSessionTimeSeen = Math.max(this.maxSessionTimeSeen, sessionTime);
+    const cars = carIdxLap.length;
+    if (cars > this.previousLap.length) {
+      growBuffer(this.previousLap, cars, -1);
+      // Restoring an archive can grow the history before these cars are seen.
+      if (cars > this.latest.carCount) this.growHistory(cars);
+    }
+
     const classPositions = (
       frame.LeagueSimCarIdxClassPosition ?? frame.CarIdxClassPosition
     )?.value;
@@ -103,7 +106,6 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
     }
 
     let changed = false;
-    const cars = Math.min(carIdxLap.length, MAX_CARS);
     for (let carIdx = 0; carIdx < cars; carIdx += 1) {
       const lap = toInt(carIdxLap[carIdx]);
       const previous = this.previousLap[carIdx];
@@ -133,15 +135,16 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
         crossingFlags |= LAP_CROSSING_LAPPED;
       }
 
-      this.append(carIdx, {
-        // The lap just completed is the one the car was on before the tick.
-        lap: previous,
+      // The lap just completed is the one the car was on before the tick.
+      const slot = this.append(
+        carIdx,
+        previous,
         sessionTime,
-        classPosition: clampByte(toInt(classPositions?.[carIdx] ?? 0)),
-        flags: crossingFlags,
-      });
+        clampByte(toInt(classPositions?.[carIdx] ?? 0)),
+        crossingFlags
+      );
       if (positions) {
-        positions[this.lastSlot] = clampByte(toInt(overall?.[carIdx] ?? 0));
+        positions[slot] = clampByte(toInt(overall?.[carIdx] ?? 0));
       }
       changed = true;
     }
@@ -174,22 +177,33 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
     return this.latest;
   }
 
-  private ensurePositions(): number[] {
-    if (!this.latest.position) {
-      this.latest.position = zeroes(MAX_CARS * LAP_HISTORY_CAPACITY);
+  private growHistory(cars: number): void {
+    const slots = cars * this.capacity;
+    growBuffer(this.count, cars);
+    growBuffer(this.start, cars);
+    growBuffer(this.dropped, cars);
+    growBuffer(this.lap, slots);
+    growBuffer(this.sessionTime, slots);
+    growBuffer(this.classPosition, slots);
+    growBuffer(this.flags, slots);
+    if (this.latest.position) {
+      growBuffer(this.latest.position as number[], slots);
     }
+    this.latest.carCount = cars;
+  }
+
+  private ensurePositions(): number[] {
+    this.latest.position ??= new Array<number>(this.lap.length).fill(0);
     return this.latest.position as number[];
   }
 
   private append(
     carIdx: number,
-    crossing: {
-      lap: number;
-      sessionTime: number;
-      classPosition: number;
-      flags: number;
-    }
-  ): void {
+    lap: number,
+    sessionTime: number,
+    classPosition: number,
+    flags: number
+  ): number {
     const base = carIdx * this.capacity;
     const used = this.count[carIdx];
     const offset =
@@ -197,12 +211,10 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
         ? (this.start[carIdx] + used) % this.capacity
         : this.start[carIdx];
     const slot = base + offset;
-    this.lastSlot = slot;
-
-    this.lap[slot] = crossing.lap;
-    this.sessionTime[slot] = crossing.sessionTime;
-    this.classPosition[slot] = crossing.classPosition;
-    this.flags[slot] = crossing.flags;
+    this.lap[slot] = lap;
+    this.sessionTime[slot] = sessionTime;
+    this.classPosition[slot] = classPosition;
+    this.flags[slot] = flags;
 
     if (used < this.capacity) {
       this.count[carIdx] = used + 1;
@@ -211,6 +223,7 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
       this.start[carIdx] = (this.start[carIdx] + 1) % this.capacity;
       this.dropped[carIdx] = 1;
     }
+    return slot;
   }
 
   private publish(): void {
@@ -232,7 +245,11 @@ export class LapHistoryProcessor implements TelemetryProcessor<LapHistorySnapsho
   }
 }
 
-const zeroes = (length: number): number[] => new Array<number>(length).fill(0);
+const growBuffer = (buffer: number[], length: number, value = 0): void => {
+  const previousLength = buffer.length;
+  buffer.length = length;
+  buffer.fill(value, previousLength);
+};
 
 const toInt = (value: unknown): number => {
   const numeric = Number(value);

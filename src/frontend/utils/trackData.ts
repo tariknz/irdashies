@@ -12,7 +12,7 @@
  * Update with: npm run fetch-lovely-track-data
  */
 
-import { lmuTrackDataId } from '@irdashies/types';
+import { lmuTrackDataId, type PitLaneTrackData } from '@irdashies/types';
 import trackDataBundle from '../assets/data/tracks-bundle.json';
 import lmuTrackDataBundle from '../assets/data/lmu-tracks-bundle.json';
 import { createLovelyIdLookup } from './lovelyBundleIds';
@@ -194,4 +194,22 @@ export function loadSessionTrackData(trackName: string): LovelyTrack | null {
     (alias ? loadTrackData(alias) : null) ??
     loadTrackData(trackName)
   );
+}
+
+const pitMarker = (value: number | undefined) =>
+  typeof value === 'number' && value >= 0 && value <= 1 ? value : null;
+
+/** Pit markers must match the layout. The corner lookup can guess a sibling layout. */
+export function loadLovelyPitLane(trackName: string): PitLaneTrackData | null {
+  let track = loadLmuTrackData(trackName);
+  if (!track) {
+    const id = findTrackId(lmuTrackDataId(trackName) ?? trackName);
+    if (!id) return null;
+    track = (trackDataBundle as unknown as TrackDataBundleType).tracks[id];
+  }
+  const pitEntryPct = pitMarker(track.pitentry);
+  const pitExitPct = pitMarker(track.pitexit);
+  return pitEntryPct === null && pitExitPct === null
+    ? null
+    : { pitEntryPct, pitExitPct };
 }
