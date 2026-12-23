@@ -1,6 +1,12 @@
 import { createSessionHistoryStore } from './sessionHistoryStore';
 import path from 'node:path';
-import type { PitStopRecord, PitStopSessionKey } from '@irdashies/types';
+import type {
+  PitStopArchive,
+  PitStopTyreArchive,
+  TyreSet,
+  PitStopRecord,
+  PitStopSessionKey,
+} from '@irdashies/types';
 import { PIT_STOP_CAPACITY } from '@irdashies/types';
 
 /**
@@ -8,14 +14,15 @@ import { PIT_STOP_CAPACITY } from '@irdashies/types';
  * before it. Cap: the 5 most recently saved sessions, each with at most
  * PIT_STOP_CAPACITY stops.
  */
-const FILE_NAME = 'pit-stop-history.json';
-const FILE_VERSION = 1;
+const LEGACY_FILE_NAME = 'pit-stop-history.json';
+const FILE_NAME = 'pit-stop-history-v2.json';
+const FILE_VERSION = 2;
 export const MAX_PIT_STOP_HISTORY_SESSIONS = 5;
 const MAX_FILE_BYTES = 10_000_000;
 // A busy field stops every few seconds; the file is rewritten whole.
 const WRITE_DEBOUNCE_MS = 2000;
 
-interface StoredRecord extends PitStopSessionKey {
+interface StoredRecord extends PitStopSessionKey, PitStopArchive {
   savedAt: number;
   stops: PitStopRecord[];
 }
@@ -34,7 +41,13 @@ const isInt = (value: unknown): value is number =>
 const isId = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 
-const sanitizeStop = (value: unknown): PitStopRecord | null => {
+const isWheelSet = (value: unknown): value is number[] =>
+  Array.isArray(value) && value.length === 4 && value.every(isInt);
+
+const sanitizeStop = (
+  value: unknown,
+  legacy: boolean
+): PitStopRecord | null => {
   if (!value || typeof value !== 'object') return null;
   const raw = value as Record<string, unknown>;
   const nullableNumber = (field: unknown) =>
@@ -93,11 +106,52 @@ const sanitizeStop = (value: unknown): PitStopRecord | null => {
       : {}),
     compoundIn: raw.compoundIn,
     compoundOut: raw.compoundOut,
+    ...(isWheelSet(raw.wheelsIn) ? { wheelsIn: raw.wheelsIn } : {}),
+    ...(isWheelSet(raw.wheelsOut) ? { wheelsOut: raw.wheelsOut } : {}),
+    ...(raw.interrupted === true ? { interrupted: true } : {}),
+    // Version 1 used the same close path for interrupted visits, leaving
+    // class position out at zero. Keep the log, but don't count those exits.
+    ...(raw.completionUnknown === true ||
+    (legacy && raw.stallTime !== null && raw.classPositionOut <= 0)
+      ? { completionUnknown: true }
+      : {}),
     fastRepairs: raw.fastRepairs,
   };
 };
 
-const sanitizeRecord = (value: unknown): StoredRecord | null => {
+const isTyreSet = (value: unknown): value is TyreSet =>
+  (isInt(value) && value >= -1) ||
+  (isWheelSet(value) && value.every((wheel) => wheel >= -1));
+
+const isRecentTyreHistory = (value: unknown): value is TyreSet[] =>
+  Array.isArray(value) && value.length <= 4 && value.every(isTyreSet);
+
+const sanitizeTyres = (value: unknown): PitStopTyreArchive | undefined => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return;
+  const cars: Record<number, PitStopTyreArchive[number]> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (!/^(0|[1-9]\d*)$/.test(key) || !Number.isSafeInteger(Number(key)))
+      continue;
+    if (!entry || typeof entry !== 'object') continue;
+    const { count, all, changes, lastExit } = entry as Record<string, unknown>;
+    if (
+      isId(count) &&
+      isRecentTyreHistory(all) &&
+      isRecentTyreHistory(changes) &&
+      all.length <= count &&
+      changes.length <= count &&
+      isTyreSet(lastExit)
+    ) {
+      cars[Number(key)] = { count, all, changes, lastExit };
+    }
+  }
+  return cars;
+};
+
+const sanitizeRecord = (
+  value: unknown,
+  legacy: boolean
+): StoredRecord | null => {
   if (!value || typeof value !== 'object') return null;
   const raw = value as Record<string, unknown>;
   if (
@@ -110,7 +164,7 @@ const sanitizeRecord = (value: unknown): StoredRecord | null => {
     return null;
   const stops: PitStopRecord[] = [];
   for (const entry of raw.stops.slice(-PIT_STOP_CAPACITY)) {
-    const stop = sanitizeStop(entry);
+    const stop = sanitizeStop(entry, legacy);
     if (!stop) return null;
     stops.push(stop);
   }
@@ -119,6 +173,7 @@ const sanitizeRecord = (value: unknown): StoredRecord | null => {
     sessionNum: raw.sessionNum,
     savedAt: raw.savedAt,
     stops,
+    tyres: legacy ? undefined : sanitizeTyres(raw.tyres),
   };
 };
 
@@ -129,9 +184,13 @@ const sameKey = (a: PitStopSessionKey, b: PitStopSessionKey) =>
 export function sanitizePitStopHistory(value: unknown): StoredRecord[] | null {
   if (!value || typeof value !== 'object') return null;
   const raw = value as Partial<Record<keyof StoredFile, unknown>>;
-  if (raw.version !== FILE_VERSION || !Array.isArray(raw.sessions)) return null;
+  if (
+    (raw.version !== FILE_VERSION && raw.version !== 1) ||
+    !Array.isArray(raw.sessions)
+  )
+    return null;
   const records = raw.sessions
-    .map(sanitizeRecord)
+    .map((record) => sanitizeRecord(record, raw.version === 1))
     .filter((record): record is StoredRecord => record !== null)
     .sort((a, b) => b.savedAt - a.savedAt);
   return records
@@ -143,22 +202,24 @@ export function sanitizePitStopHistory(value: unknown): StoredRecord[] | null {
 }
 
 export interface PitStopHistoryStore {
-  /** Reads the file once. Resolves with no history on any error. */
-  load(): Promise<void>;
-  /** The finished stops saved for a session, from memory. */
-  get(key: PitStopSessionKey): PitStopRecord[] | null;
-  /** Replaces the session's finished stops. Writes are debounced. */
-  save(key: PitStopSessionKey, stops: readonly PitStopRecord[]): void;
+  /** True if the previous file was readable or absent. */
+  load(): Promise<boolean>;
+  /** The finished stops and counts saved for a session, from memory. */
+  get(key: PitStopSessionKey): PitStopArchive | null;
+  /** Replaces the session's archive. Writes are debounced. */
+  save(key: PitStopSessionKey, archive: PitStopArchive): void;
   /** Writes any pending change now. */
   flush(): Promise<void>;
 }
 
 export function createPitStopHistoryStore(
   filePath: string,
-  now: () => number = Date.now
+  now: () => number = Date.now,
+  fallbackFilePath?: string
 ): PitStopHistoryStore {
   const history = createSessionHistoryStore<StoredRecord>({
     filePath,
+    fallbackFilePath,
     version: FILE_VERSION,
     maxBytes: MAX_FILE_BYTES,
     maxSessions: MAX_PIT_STOP_HISTORY_SESSIONS,
@@ -171,9 +232,14 @@ export function createPitStopHistoryStore(
     flush: history.flush,
     get(key) {
       const record = history.find((candidate) => sameKey(candidate, key));
-      return record ? record.stops.map((stop) => ({ ...stop })) : null;
+      return record
+        ? {
+            stops: record.stops.map((stop) => ({ ...stop })),
+            ...(record.tyres && { tyres: record.tyres }),
+          }
+        : null;
     },
-    save(key, stops) {
+    save(key, { stops, tyres }) {
       if (!isId(key.subSessionId) || !isInt(key.sessionNum)) return;
       const finished = stops
         .filter((stop) => stop.exitTime !== null)
@@ -185,6 +251,7 @@ export function createPitStopHistoryStore(
         sessionNum: key.sessionNum,
         savedAt: now(),
         stops: finished,
+        tyres,
       };
       history.save(next);
     },
@@ -198,8 +265,11 @@ export function getPitStopHistoryStore(): PitStopHistoryStore {
   if (!defaultStore) {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { app } = require('electron') as typeof import('electron');
+    const folder = app.getPath('userData');
     defaultStore = createPitStopHistoryStore(
-      path.join(app.getPath('userData'), FILE_NAME)
+      path.join(folder, FILE_NAME),
+      Date.now,
+      path.join(folder, LEGACY_FILE_NAME)
     );
   }
   return defaultStore;

@@ -441,6 +441,8 @@ export const TrackMapSettings = ({
                       </SettingsSection>
                     )}
 
+                    <SettingProp path="showDriverStatus" />
+
                     <SettingProp path="driverCircleSize" />
 
                     <SettingProp path="playerCircleSize" />

@@ -1,4 +1,4 @@
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { getWidgetDefaultConfig } from '@irdashies/types';
 import {
@@ -145,6 +145,44 @@ describe('reactive columns', () => {
 });
 
 describe('useReactiveColumns', () => {
+  it('reveals recorded tyres when current compounds are unknown', () => {
+    let publish: (
+      snapshot: import('@irdashies/types').TyreHistoryUpdate
+    ) => void = vi.fn();
+    vi.stubGlobal('channelBridge', {
+      subscribe: (_: string, next: typeof publish) => {
+        publish = next;
+        return () => undefined;
+      },
+    });
+    const cfg = config(['compound'], {
+      compound: { enabled: true, history: 'all' },
+    });
+    const { result, unmount } = renderHook(() =>
+      useReactiveColumns(cfg, () => [car(1, { tireCompound: -1 })], {})
+    );
+    try {
+      expect(result.current.settings?.compound?.enabled).toBe(false);
+      act(() =>
+        publish({
+          cars: { 2: { count: 1, all: [0], changes: [0] } },
+          countsAvailable: false,
+        })
+      );
+      expect(result.current.settings?.compound?.enabled).toBe(false);
+      act(() =>
+        publish({
+          cars: { 1: { count: 1, all: [0], changes: [0] } },
+          countsAvailable: false,
+        })
+      );
+      expect(result.current.settings?.compound?.enabled).toBe(true);
+    } finally {
+      unmount();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('does no work and keeps a fixed width with no reactive column', () => {
     const rows = vi.fn(() => [car(1)]);
     const cfg = config([]);

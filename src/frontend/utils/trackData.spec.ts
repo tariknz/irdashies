@@ -2,11 +2,37 @@ import { describe, expect, it } from 'vitest';
 import lmuTrackDataBundle from '../assets/data/lmu-tracks-bundle.json';
 import { lmuTrackDataId } from '@irdashies/types';
 import {
+  loadLovelyPitLane,
   loadSessionTrackData,
   loadLmuTrackData,
   loadTrackData,
 } from './trackData';
 import { mapLovelyToTrackData } from './lovelyTrackData';
+
+describe('loadLovelyPitLane', () => {
+  it('keeps a marker at the start/finish line', () => {
+    expect(loadLovelyPitLane('interlagos gp')).toEqual({
+      pitEntryPct: 0,
+      pitExitPct: 0.069,
+    });
+  });
+
+  it('prefers the native LMU layout and supports explicit aliases', () => {
+    expect(loadLovelyPitLane('Circuit de Spa-Francorchamps')).toEqual({
+      pitEntryPct: 0.973,
+      pitExitPct: 0.03,
+    });
+    expect(loadLovelyPitLane('Michelin Raceway Road Atlanta')).toEqual({
+      pitEntryPct: 0.957,
+      pitExitPct: 0.088,
+    });
+  });
+
+  it('does not borrow markers from a different layout at the same circuit', () => {
+    expect(loadLovelyPitLane('daytona 2011 oval')).toBeNull();
+    expect(loadLovelyPitLane('monza junior')).toBeNull();
+  });
+});
 
 /**
  * Covers the name matching, which is the part that can be confidently wrong.

@@ -7,15 +7,10 @@ import type {
   Session,
 } from '@irdashies/types';
 import { useSessionStore } from '../SessionStore/SessionStore';
+import { DemoModeContext } from '@irdashies/frontend/widgetDemo/demoable';
 import { usePitLaneStore } from './PitLaneStore';
 import { PitLaneProvider } from './PitLaneProvider';
 
-let telemetry: readonly [
-  readonly boolean[],
-  readonly number[],
-  readonly number[],
-];
-vi.mock('../ChannelStore', () => ({ useTrackStateSelector: () => telemetry }));
 vi.mock('@irdashies/utils/logger', () => ({ default: { error: vi.fn() } }));
 const callbacks = new Set<(value: PitLaneCalibration) => void>();
 const learned = { pitEntryPct: 0.95, pitExitPct: 0.08 };
@@ -23,7 +18,6 @@ let bridge: PitLaneBridge;
 
 beforeEach(() => {
   callbacks.clear();
-  telemetry = [[false], [3], [0.9]];
   usePitLaneStore.getState().reset();
   useSessionStore.setState({
     session: { WeekendInfo: { TrackID: 47 } } as Session,
@@ -60,6 +54,83 @@ const resetFromAnotherWindow = (trackId = '47') => {
   );
 };
 
+const setLayout = (TrackName: string) =>
+  act(() =>
+    useSessionStore.setState({
+      session: { WeekendInfo: { TrackID: 47, TrackName } } as Session,
+    })
+  );
+
+describe('PitLaneProvider layout selection', () => {
+  it('starts with Lovely, then applies confirmations and edits independently', async () => {
+    setLayout('interlagos gp');
+    render(<PitLaneProvider bridge={bridge} />);
+    const defaults = { pitEntryPct: 0, pitExitPct: 0.069 };
+    expect(usePitLaneStore.getState()).toMatchObject(defaults);
+    await waitFor(() =>
+      expect(usePitLaneStore.getState().calibrationRevision).toBe(0)
+    );
+    expect(usePitLaneStore.getState()).toMatchObject(defaults);
+    const publish = (revision: number, data: PitLaneCalibration['data']) =>
+      act(() =>
+        callbacks.forEach((callback) =>
+          callback({ trackId: '47', sourceId: 'test-source', revision, data })
+        )
+      );
+    publish(1, { ...learned, pitEntrySource: 'confirmed' });
+    expect(usePitLaneStore.getState()).toMatchObject({
+      pitEntryPct: learned.pitEntryPct,
+      pitExitPct: 0.069,
+    });
+    publish(2, {
+      ...learned,
+      pitEntrySource: 'confirmed',
+      pitExitSource: 'manual',
+    });
+    expect(usePitLaneStore.getState()).toMatchObject(learned);
+    publish(3, null);
+    expect(usePitLaneStore.getState()).toMatchObject(defaults);
+    expect(bridge.updatePitLaneData).not.toHaveBeenCalled();
+  });
+
+  it('switches between saved and bundled layouts and clears markers on disconnect', async () => {
+    setLayout('daytona 2011 oval');
+    render(<PitLaneProvider bridge={bridge} />);
+    await waitFor(() =>
+      expect(usePitLaneStore.getState()).toMatchObject(learned)
+    );
+    setLayout('daytona 2011 road');
+    resetFromAnotherWindow();
+    expect(usePitLaneStore.getState()).toMatchObject({
+      pitEntryPct: 0.959,
+      pitExitPct: 0.099,
+    });
+    act(() => useSessionStore.getState().resetSession());
+    expect(usePitLaneStore.getState()).toMatchObject({
+      currentTrackId: null,
+      pitEntryPct: null,
+      pitExitPct: null,
+    });
+    setLayout('monza junior');
+    await waitFor(() =>
+      expect(usePitLaneStore.getState()).toMatchObject(learned)
+    );
+    expect(bridge.updatePitLaneData).not.toHaveBeenCalled();
+  });
+
+  it('uses the simulated pit lane in demo mode even on a covered layout', async () => {
+    setLayout('virginia 2022 full');
+    render(
+      <DemoModeContext.Provider value>
+        <PitLaneProvider bridge={bridge} />
+      </DemoModeContext.Provider>
+    );
+    await waitFor(() =>
+      expect(usePitLaneStore.getState()).toMatchObject(learned)
+    );
+  });
+});
+
 describe('PitLaneProvider reset and persistence', () => {
   it('hydrates without re-saving learned values and removes its reset listener', async () => {
     const { unmount } = render(<PitLaneProvider bridge={bridge} />);
@@ -71,8 +142,8 @@ describe('PitLaneProvider reset and persistence', () => {
     expect(callbacks.size).toBe(0);
   });
 
-  it('clears running data from another window and relearns only from fresh entry/exit transitions', async () => {
-    const view = render(<PitLaneProvider bridge={bridge} />);
+  it('clears running data from another window', async () => {
+    render(<PitLaneProvider bridge={bridge} />);
     await waitFor(() =>
       expect(usePitLaneStore.getState().pitEntryPct).toBe(0.95)
     );
@@ -80,24 +151,6 @@ describe('PitLaneProvider reset and persistence', () => {
     expect(usePitLaneStore.getState().pitEntryPct).toBeNull();
     expect(usePitLaneStore.getState().pitExitPct).toBeNull();
     expect(bridge.updatePitLaneData).not.toHaveBeenCalled();
-    telemetry = [[true], [2], [0.91]];
-    view.rerender(<PitLaneProvider bridge={bridge} />);
-    expect(usePitLaneStore.getState().pitEntryPct).toBe(0.9);
-    expect(bridge.updatePitLaneData).toHaveBeenCalledWith(
-      '47',
-      { pitEntryPct: 0.9 },
-      1,
-      'test-source'
-    );
-    telemetry = [[false], [2], [0.05]];
-    view.rerender(<PitLaneProvider bridge={bridge} />);
-    expect(usePitLaneStore.getState().pitExitPct).toBe(0.05);
-    expect(bridge.updatePitLaneData).toHaveBeenCalledWith(
-      '47',
-      { pitExitPct: 0.05 },
-      1,
-      'test-source'
-    );
   });
 
   it('does not clear the current track when another track is reset', async () => {
@@ -165,7 +218,7 @@ describe('PitLaneProvider reset and persistence', () => {
     expect(usePitLaneStore.getState().currentTrackId).toBe('181');
   });
   it('accepts a new main-instance identity even when its revision starts again at zero', async () => {
-    const view = render(<PitLaneProvider bridge={bridge} />);
+    render(<PitLaneProvider bridge={bridge} />);
     await waitFor(() =>
       expect(usePitLaneStore.getState().pitEntryPct).toBe(0.95)
     );
@@ -182,15 +235,6 @@ describe('PitLaneProvider reset and persistence', () => {
     expect(usePitLaneStore.getState().calibrationRevision).toBe(0);
     expect(usePitLaneStore.getState().calibrationSourceId).toBe('new-instance');
     expect(usePitLaneStore.getState().pitEntryPct).toBeNull();
-    telemetry = [[true], [2], [0.91]];
-    view.rerender(<PitLaneProvider bridge={bridge} />);
-    expect(usePitLaneStore.getState().pitEntryPct).toBe(0.9);
-    expect(bridge.updatePitLaneData).toHaveBeenCalledWith(
-      '47',
-      { pitEntryPct: 0.9 },
-      0,
-      'new-instance'
-    );
   });
 
   it('ignores a previous main instance response that arrives after reconnect', async () => {

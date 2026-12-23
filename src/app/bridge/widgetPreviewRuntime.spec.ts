@@ -3,6 +3,7 @@ import {
   IncidentType,
   type Incident,
   type PitStopsSnapshot,
+  type TyreHistoryUpdate,
 } from '@irdashies/types';
 import { createWidgetPreviewRuntime } from './widgetPreviewRuntime';
 import fixture from '../irsdk/node/utils/mock-data/telemetry.json';
@@ -10,6 +11,48 @@ import fixture from '../irsdk/node/utils/mock-data/telemetry.json';
 afterEach(() => vi.useRealTimers());
 
 describe('widget preview runtime', () => {
+  it('immediately shows repeat stops, changes and live compounds when switching the tyre preview', async () => {
+    vi.useFakeTimers();
+    const original = [...fixture.CarIdxTireCompound.value];
+    const snapshots: TyreHistoryUpdate[] = [];
+    const runtime = createWidgetPreviewRuntime(
+      {
+        id: 1,
+        isDestroyed: () => false,
+        isVisible: () => true,
+        send: (_, channel, data) => {
+          if (channel === 'tyre-history.snapshot')
+            snapshots.push(data as TyreHistoryUpdate);
+        },
+      },
+      { markStart: vi.fn(), markEnd: vi.fn() },
+      vi.fn(),
+      { demo: 'tyres' }
+    );
+    try {
+      const { DriverCarIdx, DriverTires } = runtime.getSession().DriverInfo;
+      runtime.subscribe('tyre-history.snapshot');
+      expect(snapshots[0].countsAvailable).toBe(true);
+      expect(snapshots[0].cars[DriverCarIdx]).toEqual({
+        count: 2,
+        all: [0, 0],
+        changes: [0],
+      });
+      runtime.unsubscribe('tyre-history.snapshot');
+      await vi.advanceTimersByTimeAsync(250);
+      const telemetry = runtime.getTelemetry();
+      if (!telemetry) throw new Error('Preview did not publish a frame');
+      const current = telemetry.CarIdxTireCompound.value[DriverCarIdx];
+      expect(DriverTires[current].TireCompoundType).toBe('Hard');
+      expect(DriverTires[0].TireCompoundType).toBe('Medium');
+      runtime.subscribe('tyre-history.snapshot');
+      expect(snapshots).toEqual([snapshots[0], snapshots[0]]);
+      expect(fixture.CarIdxTireCompound.value).toEqual(original);
+    } finally {
+      runtime.dispose();
+    }
+  });
+
   it('runs real demo channels in separate buses and stops all timers on disposal', async () => {
     vi.useFakeTimers();
     const originalFlags = [...fixture.SessionFlags.value];

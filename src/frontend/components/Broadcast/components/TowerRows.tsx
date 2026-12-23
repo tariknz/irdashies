@@ -158,7 +158,10 @@ export const DriverRow = ({
         {page.kind === 'pits' &&
           (standing.lastPitLap ? `L${standing.lastPitLap}` : '-')}
         {page.kind === 'tyres' && (
-          <Compound tireCompound={standing.tireCompound} />
+          <Compound
+            tireCompound={standing.tireCompound}
+            carId={standing.carId}
+          />
         )}
       </span>
     </div>

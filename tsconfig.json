@@ -18,6 +18,7 @@
       "@irdashies/frontend/*": ["./src/frontend/*"],
       "@irdashies/utils/*": ["./src/frontend/utils/*"],
       "@irdashies/context": ["./src/frontend/context"],
+      "@irdashies/i18n": ["./src/frontend/i18n"],
       "@irdashies/domain": ["./src/frontend/domain"],
       "@irdashies/domain/*": ["./src/frontend/domain/*"],
       "@irdashies/types": ["./src/types"],

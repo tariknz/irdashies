@@ -1,7 +1,12 @@
 import { getColor } from '@irdashies/utils/colors';
 import type { TrackDriver } from './TrackCanvas';
 import type { TrackDrawing } from '@irdashies/domain/track';
-import type { Sector, TrackMapConfig } from '@irdashies/types';
+import type {
+  MapDriverStatus,
+  MapDriverStatusByCarIdx,
+  Sector,
+  TrackMapConfig,
+} from '@irdashies/types';
 import type { SectorColor } from '@irdashies/context';
 
 export interface TextMetricsCache {
@@ -186,6 +191,9 @@ export const compareDriverDrawOrder = (
   return safePosition(b.sessionPosition) - safePosition(a.sessionPosition);
 };
 
+const OFF_TRACK_STROKE_WIDTH = 10;
+const LEADER_STROKE_WIDTH = 4;
+
 export const drawDrivers = (
   ctx: CanvasRenderingContext2D,
   positionedDriverData:
@@ -200,7 +208,8 @@ export const drawDrivers = (
   displayMode: 'carNumber' | 'sessionPosition' | 'livePosition' = 'carNumber',
   driverLivePositions: Record<number, number>,
   carIdxIsOnPitRoad?: readonly boolean[],
-  hidePlayer?: boolean
+  hidePlayer?: boolean,
+  statusByCarIdx?: MapDriverStatusByCarIdx
 ) => {
   // Arrays are pre-sorted by the RAF caller to avoid per-frame allocations.
   const positionedDrivers = Array.isArray(positionedDriverData)
@@ -213,9 +222,23 @@ export const drawDrivers = (
     const color = driverColors[driver.CarIdx];
     if (!color) return;
 
-    if (isPlayer && hidePlayer) return;
-
+    const status = statusByCarIdx?.[driver.CarIdx];
+    const offTrack = !!driversOffTrack[driver.CarIdx];
     const circleRadius = isPlayer ? playerCircleSize : driverCircleSize;
+    if (isPlayer && hidePlayer) {
+      if (status) {
+        // Leave the status stroke outside the custom image drawn over the car.
+        drawDriverStatusRing(
+          ctx,
+          position,
+          circleRadius + OFF_TRACK_STROKE_WIDTH / 2,
+          status,
+          offTrack
+        );
+      }
+      return;
+    }
+
     const fontSize = circleRadius * (trackmapFontSize / 100);
     const originalColor = color.fill;
     let fillColor = color.fill;
@@ -240,10 +263,11 @@ export const drawDrivers = (
     ctx.arc(position.x, position.y, circleRadius, 0, 2 * Math.PI);
     ctx.fill();
 
-    // draw a border?
-    if (driversOffTrack[driver.CarIdx]) {
+    if (status) {
+      drawDriverStatusRing(ctx, position, circleRadius, status, offTrack);
+    } else if (offTrack) {
       ctx.strokeStyle = getColor('yellow', 400);
-      ctx.lineWidth = 10;
+      ctx.lineWidth = OFF_TRACK_STROKE_WIDTH;
       ctx.stroke();
     } else if (
       !isPlayer &&
@@ -252,7 +276,7 @@ export const drawDrivers = (
       livePosition === 1
     ) {
       ctx.strokeStyle = originalColor;
-      ctx.lineWidth = 4;
+      ctx.lineWidth = LEADER_STROKE_WIDTH;
       ctx.stroke();
     }
 
@@ -294,6 +318,49 @@ export type PositionedTrackDriver = TrackDriver & {
   position: { x: number; y: number };
   sessionPosition?: number;
   textMetricsCache?: TextMetricsCache;
+};
+
+const drawDriverStatusRing = (
+  ctx: CanvasRenderingContext2D,
+  { x, y }: PositionedTrackDriver['position'],
+  radius: number,
+  status: MapDriverStatus,
+  offTrack: boolean
+) => {
+  ctx.lineWidth = OFF_TRACK_STROKE_WIDTH;
+  if (offTrack) {
+    ctx.strokeStyle = getColor('yellow', 400);
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI);
+    ctx.stroke();
+  }
+
+  ctx.beginPath();
+  if (status === 'slowdown') {
+    // Leave the lower half solid on an off-track car.
+    for (let quadrant = offTrack ? 2 : 0; quadrant < 4; quadrant++) {
+      const start = (quadrant * Math.PI) / 2;
+      ctx.moveTo(x + Math.cos(start) * radius, y + Math.sin(start) * radius);
+      ctx.arc(x, y, radius, start, start + Math.PI / 3);
+    }
+  } else {
+    ctx.arc(x, y, radius, offTrack ? Math.PI : 0, 2 * Math.PI);
+  }
+
+  if (status === 'penalty') {
+    // Edge the same black stroke to keep it visible over dark surfaces.
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = OFF_TRACK_STROKE_WIDTH + 4;
+    ctx.stroke();
+    ctx.lineWidth = OFF_TRACK_STROKE_WIDTH;
+  }
+  ctx.strokeStyle =
+    status === 'repair'
+      ? '#fb923c'
+      : status === 'penalty'
+        ? '#000000'
+        : '#facc15';
+  ctx.stroke();
 };
 
 // ---------------------------------------------------------------------------

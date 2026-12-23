@@ -3,7 +3,7 @@ import type { PitStopRecord } from '@irdashies/types';
 import { createPitStopPersistence } from './pitStopPersistence';
 
 const liveKey = { subSessionId: 1, sessionNum: 2 };
-const stops = [] as PitStopRecord[];
+const archive = { stops: [] as PitStopRecord[] };
 
 const setup = () => {
   let finishLoad: () => void = () => undefined;
@@ -11,9 +11,9 @@ const setup = () => {
   const store = {
     load: vi.fn(
       () =>
-        new Promise<void>((resolve) => {
-          finishLoad = resolve;
-          if (!holdLoad) resolve();
+        new Promise<boolean>((resolve) => {
+          finishLoad = () => resolve(true);
+          if (!holdLoad) resolve(true);
         })
     ),
     get: vi.fn(() => null),
@@ -55,9 +55,9 @@ describe('createPitStopPersistence', () => {
     switchSource(true);
     finishLoad();
     await load;
-    persistence.save(liveKey, stops);
-    expect(store.save).toHaveBeenCalledWith(liveKey, stops);
-    persistence.save(liveKey, stops);
+    persistence.save(liveKey, archive);
+    expect(store.save).toHaveBeenCalledWith(liveKey, archive);
+    persistence.save(liveKey, archive);
     expect(store.save).toHaveBeenCalledOnce();
   });
 
@@ -69,7 +69,7 @@ describe('createPitStopPersistence', () => {
     finishLoad();
     await load;
     await vi.runAllTimersAsync();
-    persistence.save(liveKey, stops);
+    persistence.save(liveKey, archive);
     expect(store.save).not.toHaveBeenCalled();
   });
 
@@ -77,12 +77,12 @@ describe('createPitStopPersistence', () => {
     const { store, persistence, switchSource } = setup();
     await persistence.load(liveKey);
     switchSource(true);
-    persistence.save(liveKey, stops);
+    persistence.save(liveKey, archive);
     switchSource(false);
-    persistence.save(liveKey, stops);
+    persistence.save(liveKey, archive);
     expect(store.save).not.toHaveBeenCalled();
     await persistence.load(liveKey);
-    persistence.save(liveKey, stops);
+    persistence.save(liveKey, archive);
     expect(store.save).toHaveBeenCalledOnce();
   });
 
@@ -91,7 +91,7 @@ describe('createPitStopPersistence', () => {
     switchSource(true);
     await persistence.load(liveKey);
     switchSource(false);
-    persistence.save(liveKey, stops);
+    persistence.save(liveKey, archive);
     expect(store.save).not.toHaveBeenCalled();
   });
 
@@ -104,8 +104,8 @@ describe('createPitStopPersistence', () => {
     finishLoad();
     await load;
     await vi.runAllTimersAsync();
-    persistence.save(liveKey, stops);
-    persistence.save(liveKey, stops);
+    persistence.save(liveKey, archive);
+    persistence.save(liveKey, archive);
     expect(store.save).toHaveBeenCalledTimes(2);
   });
 
@@ -113,7 +113,7 @@ describe('createPitStopPersistence', () => {
     const { store, persistence, switchSource } = setup();
     switchSource(true);
     expect(await persistence.load(liveKey)).toBeNull();
-    persistence.save(liveKey, stops);
+    persistence.save(liveKey, archive);
     expect(store.load).not.toHaveBeenCalled();
     expect(store.save).not.toHaveBeenCalled();
   });
@@ -121,10 +121,10 @@ describe('createPitStopPersistence', () => {
   it('follows the running source for a session it never bound', () => {
     const { store, persistence, switchSource } = setup();
     switchSource(true);
-    persistence.save(liveKey, stops);
+    persistence.save(liveKey, archive);
     expect(store.save).not.toHaveBeenCalled();
     switchSource(false);
-    persistence.save(liveKey, stops);
+    persistence.save(liveKey, archive);
     expect(store.save).toHaveBeenCalledOnce();
   });
 });

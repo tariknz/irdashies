@@ -50,10 +50,13 @@ describe('PitLaneCalibrationSettings', () => {
     ).toBeDisabled();
   });
 
-  it('confirms the selected track before resetting and shows relearning status', async () => {
+  it('explains the fallback and confirms which calibration was reset', async () => {
     const bridge = makeBridge();
     render(<PitLaneCalibrationSettings bridge={bridge} />);
     await screen.findByText('Laguna Seca');
+    expect(screen.getByText(/Lovely Track Data/)).toHaveTextContent(
+      /Two crossings within 5 metres/
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Reset calibration' }));
     expect(screen.getByText('Reset pit lane calibration?')).toBeInTheDocument();
     expect(bridge.resetPitLaneData).not.toHaveBeenCalled();
@@ -68,7 +71,7 @@ describe('PitLaneCalibrationSettings', () => {
       expect(bridge.resetPitLaneData).toHaveBeenCalledWith('47')
     );
     expect(await screen.findByRole('status')).toHaveTextContent(
-      /learned again/
+      'Calibration reset for Laguna Seca.'
     );
     expect(
       screen.getByRole('button', { name: 'Reset calibration' })

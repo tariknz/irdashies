@@ -129,6 +129,33 @@ describe('PitLaneDataStore', () => {
 });
 
 describe('pit lane calibration file editing', () => {
+  it('releases a manual position set to null without affecting the confirmed opposite marker', async () => {
+    const saved = {
+      pitEntryPct: 0.91,
+      pitEntrySource: 'manual',
+      pitExitPct: 0.05,
+      pitExitSource: 'confirmed',
+    };
+    await writeFile(file, JSON.stringify({ '47': saved }));
+    await store.prepareFile();
+    await writeFile(
+      file,
+      JSON.stringify({ '47': { ...saved, pitEntryPct: null } })
+    );
+    await store.reload();
+    expect(await new PitLaneDataStore(file).get('47')).toEqual({
+      pitEntryPct: null,
+      pitExitPct: 0.05,
+      pitExitSource: 'confirmed',
+    });
+    expect(
+      await store.update('47', {
+        pitEntryPct: 0.95,
+        pitEntrySource: 'confirmed',
+      })
+    ).toBe(true);
+  });
+
   it('creates an empty file only when missing, without requiring a session', async () => {
     expect(await store.prepareFile()).toBe(file);
     expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({});
@@ -160,15 +187,19 @@ describe('pit lane calibration file editing', () => {
     };
     const bytes = JSON.stringify(edited);
     await writeFile(file, bytes);
+    const tagged = {
+      '47': { ...edited['47'], pitEntrySource: 'manual' },
+      '321': { ...edited['321'], pitExitSource: 'manual' },
+    };
     expect(await store.reload()).toEqual([
-      { trackId: '47', data: edited['47'] },
+      { trackId: '47', data: tagged['47'] },
       { trackId: '181', data: null },
-      { trackId: '321', data: edited['321'] },
+      { trackId: '321', data: tagged['321'] },
     ]);
-    expect(await store.get('47')).toEqual(edited['47']);
+    expect(await store.get('47')).toEqual(tagged['47']);
     expect(await store.get('181')).toBeNull();
     await store.flush();
-    expect(await readFile(file, 'utf8')).toBe(bytes);
+    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual(tagged);
   });
 
   it('cancels an unflushed learned value before reading external edits', async () => {
@@ -184,9 +215,17 @@ describe('pit lane calibration file editing', () => {
       await writeFile(file, bytes);
       await store.reload();
       await vi.advanceTimersByTimeAsync(500);
-      expect(await store.get('47')).toEqual(edited['47']);
+      const manual = {
+        ...edited['47'],
+        pitEntrySource: 'manual',
+        pitExitSource: 'manual',
+      };
+      expect(await store.get('47')).toEqual(manual);
       expect(await store.get('181')).toEqual(original['181']);
-      expect(await readFile(file, 'utf8')).toBe(bytes);
+      expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({
+        ...edited,
+        '47': manual,
+      });
     } finally {
       vi.useRealTimers();
     }
@@ -220,8 +259,16 @@ describe('pit lane calibration file editing', () => {
     expect(reading).not.toHaveBeenCalled();
     release();
     await Promise.all([writing, reloading]);
-    expect(await store.get('47')).toEqual(edited['47']);
-    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual(edited);
+    const manual = {
+      ...edited['47'],
+      pitEntrySource: 'manual',
+      pitExitSource: 'manual',
+    };
+    expect(await store.get('47')).toEqual(manual);
+    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({
+      ...edited,
+      '47': manual,
+    });
   });
 
   it.each([
@@ -233,6 +280,7 @@ describe('pit lane calibration file editing', () => {
     '{"47":{"pitEntryPct":"0.9","pitExitPct":0.05}}',
     '{"47":{"pitEntryPct":0.9}}',
     '{"47":{"pitEntryPct":0.9,"pitExitPct":0.05,"unexpected":true}}',
+    '{"47":{"pitEntryPct":0.9,"pitExitPct":0.05,"pitEntrySource":"fake"}}',
   ])(
     'rejects invalid edits %s and preserves good cache plus original edited bytes',
     async (invalid) => {
@@ -398,7 +446,7 @@ describe('protecting external calibration edits from automatic learning', () => 
     await Promise.all([opening, draining]);
     const edited = {
       ...original,
-      '47': { pitEntryPct: 0.7, pitExitPct: 0.03 },
+      '47': { pitEntryPct: 0.7, pitExitPct: 0.05 },
     };
     const bytes = JSON.stringify(edited);
     await writeFile(file, bytes);
@@ -410,11 +458,25 @@ describe('protecting external calibration edits from automatic learning', () => 
     expect(await readFile(file, 'utf8')).toBe(bytes);
     await store.reload();
     expect(store.isEditing()).toBe(false);
-    expect(await store.update('47', { pitExitPct: 0.04 })).toBe(true);
+    store = new PitLaneDataStore(file);
+    expect(
+      await store.update('47', {
+        pitEntryPct: 0.8,
+        pitEntrySource: 'confirmed',
+      })
+    ).toBe(false);
+    expect(
+      await store.update('47', { pitExitPct: 0.04, pitExitSource: 'confirmed' })
+    ).toBe(true);
     await store.flush();
     expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({
       ...edited,
-      '47': { pitEntryPct: 0.7, pitExitPct: 0.04 },
+      '47': {
+        pitEntryPct: 0.7,
+        pitExitPct: 0.04,
+        pitEntrySource: 'manual',
+        pitExitSource: 'confirmed',
+      },
     });
   });
 

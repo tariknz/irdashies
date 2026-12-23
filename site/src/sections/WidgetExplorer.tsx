@@ -17,6 +17,7 @@ import {
 } from '@irdashies/types';
 import { TabButton } from '@irdashies/frontend/components/Settings/components/TabButton';
 import { SettingsLoader } from '@irdashies/frontend/components/Settings/SettingsLoader';
+import { servePreviewLanguage } from '@irdashies/frontend/i18n/servePreviewLanguage';
 import { createPreviewDashboardBridge } from '@irdashies/domain/widgetPreview/dashboardBridge';
 import { DashboardReady } from '../components/DashboardReady';
 import { WidgetErrorBoundary } from '../components/WidgetErrorBoundary';
@@ -148,7 +149,9 @@ export default function WidgetExplorer() {
     if (!container.current) return;
     const bridge = createSitePreviewBridge(container.current);
     window.widgetPreviewBridge = bridge;
+    const stopLanguage = servePreviewLanguage('en');
     return () => {
+      stopLanguage();
       void bridge.disconnect();
       delete window.widgetPreviewBridge;
     };
