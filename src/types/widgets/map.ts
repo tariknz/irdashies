@@ -13,6 +13,7 @@ export default defineWidgetManifest({
     height: 227,
   },
   config: {
+    showPitRoad: false,
     turnLabels: {
       enabled: false,
       labelType: 'both',
@@ -65,6 +66,12 @@ export default defineWidgetManifest({
       type: 'boolean',
       label: 'Invert Track Colors',
       description: 'Swap black and white colors for the track',
+    },
+    showPitRoad: {
+      type: 'boolean',
+      label: 'Show Pit Road',
+      description:
+        'Draw the pit lane and route cars along it on supported iRacing layouts.',
     },
     'turnLabels.labelType': {
       type: 'enum',
