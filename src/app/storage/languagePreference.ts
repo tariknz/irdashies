@@ -12,11 +12,13 @@ type Role = keyof LanguagePreference;
  *
  * A file that exists but could not be read, for example while another program
  * holds it, is read again before the first save: a change to one language
- * must not overwrite the other with automatic.
+ * must not overwrite the other with automatic. `onRecovered` hears what was
+ * read then, merged with the user's changes, so the app can apply it.
  */
 export async function openLanguagePreference(
   filePath: string,
-  isAvailable: (language: string) => boolean
+  isAvailable: (language: string) => boolean,
+  onRecovered: (preference: LanguagePreference) => void = () => undefined
 ) {
   const fileName = path.basename(filePath);
   const choice = (value: unknown) =>
@@ -62,22 +64,30 @@ export async function openLanguagePreference(
   /** Roles the user changed while the file was unread. */
   const changed = new Set<Role>();
   let recovering: Promise<void> | undefined;
+  const settle = (stored: LanguagePreference) => {
+    unread = false;
+    const kept = { ...stored };
+    for (const role of changed) kept[role] = preference[role];
+    changed.clear();
+    preference = kept;
+    writer.schedule();
+    onRecovered(preference);
+  };
   const recover = () =>
     (recovering ??= read()
-      .then(
-        (stored) => {
-          unread = false;
-          const kept = { ...stored };
-          for (const role of changed) kept[role] = preference[role];
-          preference = kept;
-          writer.schedule();
-        },
-        (error: unknown) =>
+      .then(settle, (error: unknown) => {
+        // Gone or damaged since: as at startup, there is nothing to keep.
+        if (
+          (error as NodeJS.ErrnoException).code === 'ENOENT' ||
+          error instanceof SyntaxError
+        )
+          settle({ app: null, overlay: null });
+        else
           warn(
             '[Language] Not saving the language preference until it can be read',
             error
-          )
-      )
+          );
+      })
       .finally(() => {
         recovering = undefined;
       }));
@@ -100,7 +110,8 @@ export async function openLanguagePreference(
       void recover();
     },
     flush: async () => {
-      await recovering;
+      // Changes still unsaved: the file may be readable by now.
+      await (unread && changed.size > 0 ? recover() : recovering);
       return writer.flush();
     },
   };

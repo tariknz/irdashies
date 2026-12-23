@@ -86,6 +86,51 @@ it('keeps the other language when the file could not be read at first', async ()
   expect(preference.value).toEqual({ app: 'de', overlay: 'de' });
 });
 
+it('applies what it reads late, with the user change on top', async () => {
+  await mkdir(file);
+  const recovered = vi.fn();
+  const preference = await openLanguagePreference(file, available, recovered);
+  await rm(file, { recursive: true });
+  await writeFile(file, '{"app": "de", "overlay": "en"}');
+  preference.save({ app: null, overlay: 'de' }, ['overlay']);
+  await preference.flush();
+  expect(recovered).toHaveBeenCalledExactlyOnceWith({
+    app: 'de',
+    overlay: 'de',
+  });
+});
+
+it.each([
+  ['removed', undefined],
+  ['damaged', '{"app": '],
+])('saves the change when the unread file was %s since', async (_, content) => {
+  await mkdir(file);
+  const preference = await open();
+  await rm(file, { recursive: true });
+  if (content !== undefined) await writeFile(file, content);
+  preference.save({ app: 'de', overlay: null }, ['app']);
+  await preference.flush();
+  expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({
+    app: 'de',
+    overlay: null,
+  });
+});
+
+it('tries the unread file again on quit', async () => {
+  await mkdir(file);
+  const preference = await open();
+  preference.save({ app: null, overlay: 'de' }, ['overlay']);
+  // The save tried and failed: the folder is still there.
+  await vi.waitFor(() => expect(logger.warn).toHaveBeenCalledTimes(2));
+  await rm(file, { recursive: true });
+  await writeFile(file, '{"app": "de", "overlay": null}');
+  await preference.flush();
+  expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({
+    app: 'de',
+    overlay: 'de',
+  });
+});
+
 it('does not save over a file it still cannot read', async () => {
   await mkdir(file);
   const preference = await open();

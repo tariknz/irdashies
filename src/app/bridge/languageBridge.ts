@@ -20,12 +20,14 @@ import { defineRendererSubscriptionBridge } from './defineBridge';
 export async function setupLanguageBridge() {
   const available = languageCodes(selectableLanguages);
   const systemLanguages = app.getPreferredSystemLanguages();
-  const preference = await openLanguagePreference(
-    path.join(app.getPath('userData'), 'language.json'),
-    (language) => available.includes(language)
-  );
   const apply = (next: LanguagePreference) =>
     applyLanguagePreference(next, systemLanguages, available);
+  const preference = await openLanguagePreference(
+    path.join(app.getPath('userData'), 'language.json'),
+    (language) => available.includes(language),
+    // A file read late keeps the language the user did not change.
+    (recovered) => apply(recovered)
+  );
   await mainLanguage.setLanguage(apply(preference.value).app);
 
   const subscriptions = defineRendererSubscriptionBridge({

@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
     isVisible: () => boolean;
     webContents: { id: number; send: ReturnType<typeof vi.fn> };
   }[],
+  onRecovered: undefined as
+    ((preference: Record<string, string | null>) => void) | undefined,
   preference: {
     value: { app: null, overlay: null } as Record<string, string | null>,
     save: vi.fn(),
@@ -31,7 +33,14 @@ vi.mock('electron', () => ({
 }));
 vi.mock('../logger', () => ({ default: { warn: vi.fn(), error: vi.fn() } }));
 vi.mock('../storage/languagePreference', () => ({
-  openLanguagePreference: async () => mocks.preference,
+  openLanguagePreference: async (
+    _path: string,
+    _isAvailable: unknown,
+    onRecovered: (preference: Record<string, string | null>) => void
+  ) => {
+    mocks.onRecovered = onRecovered;
+    return mocks.preference;
+  },
 }));
 import { mainLanguage } from '../i18n/mainLanguage';
 import { setupLanguageBridge } from './languageBridge';
@@ -107,5 +116,18 @@ it('starts in the saved language, main process included', async () => {
   const bridge = await setupLanguageBridge();
   expect(mainLanguage.getSnapshot().language).toBe('en-XA');
   expect(call('language:get')).toMatchObject({ app: 'en-XA', overlay: 'en' });
+  bridge.dispose();
+});
+
+it('applies a preference the storage reads late', async () => {
+  const bridge = await setupLanguageBridge();
+  const subscribed = addWindow(1);
+  call('language:subscribe', 'state', subscribed);
+  mocks.onRecovered?.({ app: null, overlay: 'en-XA' });
+  expect(call('language:get')).toMatchObject({ app: 'en', overlay: 'en-XA' });
+  expect(subscribed.send).toHaveBeenLastCalledWith(
+    'language:changed',
+    call('language:get')
+  );
   bridge.dispose();
 });
