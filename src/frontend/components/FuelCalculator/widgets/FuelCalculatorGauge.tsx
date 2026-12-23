@@ -110,7 +110,7 @@ export const FuelCalculatorGauge: React.FC<FuelCalculatorWidgetProps> = ({
   return (
     <div className={`${paddingClass} mb-1`}>
       <div
-        className={`flex justify-between text-[0.75em] text-slate-400 font-medium items-end ${compactMode !== 'off' ? 'mb-0.5' : 'mb-1'}`}
+        className={`flex justify-between gap-x-1 text-[0.75em] text-slate-400 font-medium items-end ${compactMode !== 'off' ? 'mb-0.5' : 'mb-1'}`}
       >
         <span
           className="uppercase tracking-wide"

@@ -102,7 +102,7 @@
   "settings.alerts.title": "Fuel Status Alerts",
   "settings.calculatedFrom.average": "Average ({{laps}})",
   "settings.calculatedFrom.average10": "Avg 10 Laps",
-  "settings.calculatedFrom.description": "Lap or laps to base the caluclation on.",
+  "settings.calculatedFrom.description": "Lap or laps to base the calculation on.",
   "settings.calculatedFrom.max": "Max Lap",
   "settings.calculatedFrom.min": "Min Lap",
   "settings.calculatedFrom.title": "Calculated From",
