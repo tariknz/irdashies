@@ -62,6 +62,28 @@ function pluralForms(language: string) {
   };
 }
 
+/**
+ * Whether a key of the file's object is written twice, however the file is laid
+ * out. Reads the JSON as tokens from the start, so a quote inside a text never
+ * passes for a key, and compares the keys once decoded: `"a"` and `"\u0061"`
+ * are the same. Only valid JSON reaches it.
+ */
+function hasDuplicateKey(content: string): boolean {
+  const tokens = content.match(/"(?:[^"\\]|\\.)*"|[{}[\]:,]|[^\s"{}[\]:,]+/g);
+  const keys: Set<string>[] = [];
+  for (const [index, token] of (tokens ?? []).entries()) {
+    if (token === '{' || token === '[') keys.push(new Set());
+    else if (token === '}' || token === ']') keys.pop();
+    else if (token.startsWith('"') && tokens?.[index + 1] === ':') {
+      const key = JSON.parse(token) as string;
+      const seen = keys.at(-1);
+      if (seen?.has(key)) return true;
+      seen?.add(key);
+    }
+  }
+  return false;
+}
+
 const isLanguageCode = (code: string) => {
   try {
     return Intl.getCanonicalLocales(code)[0] === code;
@@ -130,9 +152,7 @@ export function checkCatalogues(
       );
     const texts: Texts = new Map();
     // JSON.parse keeps the last of two equal keys without a word.
-    const written = [...content.matchAll(/^\s*("(?:[^"\\]|\\.)*")\s*:/gm)];
-    if (new Set(written.map(([, key]) => key)).size !== written.length)
-      errors.push(`${path}: the same key twice`);
+    if (hasDuplicateKey(content)) errors.push(`${path}: the same key twice`);
     for (const [key, text] of Object.entries(json)) {
       const at = `${path}: ${key}`;
       if (!KEY.test(key)) {

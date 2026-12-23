@@ -318,6 +318,10 @@ describe('settings BrowserWindow construction and persistence', () => {
     Reflect.apply(secondInstance, app, []);
     expect(windows).toHaveLength(0);
     await currentStore().load();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    // Settings subscribes to its language as it opens, so it waits for that too.
+    expect(windows).toHaveLength(0);
+    manager.markLanguageReady();
     // Drain the whenReady continuation that awaited the same initialization.
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(windows).toHaveLength(1);

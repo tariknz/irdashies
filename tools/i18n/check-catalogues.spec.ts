@@ -190,6 +190,17 @@ describe('checkCatalogues', () => {
     ]);
   });
 
+  it('finds a key written twice however the file is laid out', () => {
+    const twice = (content: string) =>
+      checkCatalogues({ 'en/settings.json': content }, options).errors.includes(
+        'en/settings.json: the same key twice'
+      );
+    expect(twice('{"a": "x", "a": "y"}')).toBe(true);
+    expect(twice('{"a": "x", "\\u0061": "y"}')).toBe(true);
+    // A quote and a colon inside a text are not a key.
+    expect(twice('{"a": "say \\"a\\": now", "b": "a"}')).toBe(false);
+  });
+
   it('rejects broken files', () => {
     const { errors } = checkCatalogues(
       {

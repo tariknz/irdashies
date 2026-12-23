@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain } from 'electron';
 import path from 'node:path';
 import type { LanguagePreference } from '@irdashies/types';
+type LanguageRole = keyof LanguagePreference;
 import {
   languageCodes,
   selectableLanguages,
@@ -48,7 +49,8 @@ export async function setupLanguageBridge() {
   ipcMain.handle('language:get', () => getLanguageState());
   ipcMain.handle('language:set', (_event, change: unknown) => {
     const next = mergeLanguageChange(preference.value, change, available);
-    preference.save(next);
+    // Validated above: the keys of the change are the roles the user chose.
+    preference.save(next, Object.keys(change as object) as LanguageRole[]);
     return apply(next);
   });
 

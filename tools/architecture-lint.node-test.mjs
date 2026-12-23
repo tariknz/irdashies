@@ -103,6 +103,7 @@ test(RULE + ' finds text wherever it is drawn', async () => {
         Humidity
         <>{wet && 'Raining'}</>
         <b>{\`\${count} laps left\`}</b>
+        <i>{\`\${wet ? 'Soaked' : 'Damp'}\`}</i>
         <Row helpText={'Shown to ' + name} />
       </section>
     );`;
@@ -110,10 +111,12 @@ test(RULE + ' finds text wherever it is drawn', async () => {
     (await rawTexts(code, WEATHER, { translatedWidgets: ['weather'] })).sort(),
     [
       'CAR LEFT',
+      'Damp',
       'Gust',
       'Humidity',
       'Raining',
       'Shown to',
+      'Soaked',
       'Track state',
       'Wet track',
       'Wind speed',

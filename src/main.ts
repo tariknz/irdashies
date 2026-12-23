@@ -471,6 +471,7 @@ void app.whenReady().then(async () => {
     setupAppUpdatesBridge(),
     setupLanguageBridge(),
   ]);
+  overlayManager.markLanguageReady();
   await Promise.all([
     initializeSettingsWindowBounds(),
     initializeDriverTagSettings(),

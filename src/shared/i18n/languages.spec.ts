@@ -47,6 +47,10 @@ describe('matchLanguage', () => {
       expect(matchLanguage('zh-TW', ['en', folder])).toBeUndefined();
     }
     expect(matchLanguage('zh-HK', ['zh-CN', 'zh-Hant'])).toBe('zh-Hant');
+    // Any language whose folder names a script or region.
+    expect(matchLanguage('sr-Latn-RS', ['en', 'sr-Latn'])).toBe('sr-Latn');
+    expect(matchLanguage('sr-RS', ['en', 'sr-Latn'])).toBeUndefined();
+    expect(matchLanguage('es-MX', ['en', 'es-ES'])).toBe('es-ES');
   });
 
   it('never returns a language that is not there', () => {

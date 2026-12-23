@@ -294,6 +294,9 @@ const translatedUiText = {
           const text = node.quasis.map((q) => q.value.cooked).join(' ');
           if (hasWords(text) && !(allowCode && isCode(text)))
             report(node, text);
+          // `${wet ? 'Wet' : 'Dry'}` gives text too.
+          for (const expression of node.expressions)
+            check(expression, allowCode);
           return;
         }
         case 'Literal':

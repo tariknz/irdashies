@@ -1,4 +1,11 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -60,4 +67,30 @@ it('does not log the path of a file it cannot read', async () => {
   expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toContain(
     path.basename(path.dirname(directory))
   );
+});
+
+it('keeps the other language when the file could not be read at first', async () => {
+  // Reading a folder fails like a file another program holds.
+  await mkdir(file);
+  const preference = await open();
+  expect(preference.value).toEqual({ app: null, overlay: null });
+  await rm(file, { recursive: true });
+  await writeFile(file, '{"app": "de", "overlay": "en"}');
+
+  preference.save({ app: null, overlay: 'de' }, ['overlay']);
+  await preference.flush();
+  expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({
+    app: 'de',
+    overlay: 'de',
+  });
+  expect(preference.value).toEqual({ app: 'de', overlay: 'de' });
+});
+
+it('does not save over a file it still cannot read', async () => {
+  await mkdir(file);
+  const preference = await open();
+  preference.save({ app: 'de', overlay: null }, ['app']);
+  await preference.flush();
+  expect(await readdir(file)).toEqual([]);
+  expect(preference.value).toEqual({ app: 'de', overlay: null });
 });

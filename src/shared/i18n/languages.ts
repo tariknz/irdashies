@@ -75,12 +75,13 @@ export function matchLanguage(
   const script = scriptOf(requested);
   return (
     exact ??
-    available.find((code) => {
-      // The Chinese folder may be named by region or script, not only `zh`.
-      const candidate =
-        wanted.language === 'zh' ? parseLocale(code)?.language : code;
-      return candidate === wanted.language && scriptOf(code) === script;
-    })
+    // A folder may be named by region or script, such as `zh-CN` or
+    // `sr-Latn`: its language and script decide, not its whole code.
+    available.find(
+      (code) =>
+        parseLocale(code)?.language === wanted.language &&
+        scriptOf(code) === script
+    )
   );
 }
 

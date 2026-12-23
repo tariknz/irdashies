@@ -79,10 +79,10 @@ it('answers with the state, validates changes and tells subscribed windows', asy
 
   const changed = call('language:set', { overlay: 'en-XA' }) as LanguageState;
   expect(changed).toMatchObject({ app: 'en', overlay: 'en-XA' });
-  expect(mocks.preference.save).toHaveBeenCalledExactlyOnceWith({
-    app: null,
-    overlay: 'en-XA',
-  });
+  expect(mocks.preference.save).toHaveBeenCalledExactlyOnceWith(
+    { app: null, overlay: 'en-XA' },
+    ['overlay']
+  );
   // Hidden windows are kept, so they have to follow too.
   for (const sender of [subscribed, hidden])
     expect(sender.send).toHaveBeenLastCalledWith('language:changed', changed);
