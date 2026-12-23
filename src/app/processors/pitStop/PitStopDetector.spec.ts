@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TrackLocation } from '@irdashies/types';
+import { PitSvFlags } from '../../../types/irSdk/enums';
 import { PitStopDetector, type DetectorFrame } from './PitStopDetector';
 
 /**
@@ -60,6 +61,7 @@ const run = (options: {
   fuel?: (t: number) => number;
   repairLeft?: (t: number) => number;
   optRepairLeft?: (t: number) => number;
+  pitSvFlags?: (t: number) => number;
   until?: number;
   car?: (t: number) => CarState;
   /** Called after each frame, for looking at a stop in progress. */
@@ -69,6 +71,7 @@ const run = (options: {
   const car = options.car ?? ((t: number) => pittingCar(t, stall));
   const detector = new PitStopDetector(2);
   const completed = [];
+  const exits: number[] = [];
   let entered = false;
   const frames = Math.round((options.until ?? 110) * 10);
   for (let i = 0; i <= frames; i++) {
@@ -86,7 +89,7 @@ const run = (options: {
       playerCarIdx: 0,
       pitstopActive: state.surface === TrackLocation.InPitStall,
       fuelLevel: (options.fuel ?? fuelAt)(t),
-      pitSvFlags: 0b1111 | 0x10,
+      pitSvFlags: options.pitSvFlags?.(t) ?? 0x1f,
       repairLeft: options.repairLeft?.(t) ?? 0,
       optRepairLeft: options.optRepairLeft?.(t) ?? 0,
       playerTowing:
@@ -103,9 +106,10 @@ const run = (options: {
     const events = detector.update(frame);
     completed.push(...events.completed.map((stop) => ({ ...stop })));
     entered ||= events.playerEntered;
+    if (events.playerExited) exits.push(t);
     options.onFrame?.(t, detector);
   }
-  return { completed, entered };
+  return { completed, entered, exits };
 };
 
 describe('PitStopDetector', () => {
@@ -144,6 +148,53 @@ describe('PitStopDetector', () => {
     }).completed[0].service;
     expect(service?.repairSeconds).toBeCloseTo(4, 0);
     expect(service?.optionalRepairSeconds).toBeCloseTo(17, 0);
+  });
+
+  it('remembers an optional repair cancelled during service', () => {
+    const service = run({
+      optRepairLeft: (t) => (t >= 50 && t < 52 ? 192.1 : 0),
+    }).completed[0].service;
+    expect(service?.optionalRepairSeconds).toBe(192.1);
+    expect(service?.repairSeconds).toBe(0);
+  });
+
+  it('remembers repairs seen on pit road only before or after service', () => {
+    const service = run({
+      repairLeft: (t) => (t >= 42 && t < 45 ? 30 : 0),
+      optRepairLeft: (t) => (t >= 75 && t < 78 ? 12 : 0),
+    }).completed[0].service;
+    expect(service?.repairSeconds).toBe(30);
+    expect(service?.optionalRepairSeconds).toBe(12);
+  });
+
+  it('ignores repairs seen before pit entry', () => {
+    const service = run({ repairLeft: (t) => (t < 39 ? 30 : 0) }).completed[0]
+      .service;
+    expect(service?.repairSeconds).toBe(0);
+  });
+
+  it('remembers fast repair and tear-off set at any time during service', () => {
+    const service = run({
+      pitSvFlags: (t) => {
+        if (t >= 55 && t < 56) return PitSvFlags.FastRepair;
+        if (t >= 57 && t < 58) return PitSvFlags.WindshieldTearoff;
+        return 0;
+      },
+    }).completed[0].service;
+    expect(service?.fastRepair).toBe(true);
+    expect(service?.tearOff).toBe(true);
+    expect(service?.tyresChanged).toBe(0);
+  });
+
+  it('ignores fast repair and tear-off set outside service', () => {
+    const service = run({
+      pitSvFlags: (t) =>
+        t < 50 || t > 71
+          ? PitSvFlags.FastRepair | PitSvFlags.WindshieldTearoff
+          : 0,
+    }).completed[0].service;
+    expect(service?.fastRepair).toBe(false);
+    expect(service?.tearOff).toBe(false);
   });
 
   it('measures a drive-through with no stall time', () => {
@@ -347,6 +398,96 @@ describe('PitStopDetector', () => {
     expect(seen[75]?.stationarySeconds).toBeCloseTo(20, 0);
     expect(seen[75]?.serviceDone).toBe(true);
     expect(seen[95]).toBeNull();
+  });
+
+  it('reports service, fuel and exit through the player stop', () => {
+    const seen: Record<number, ReturnType<PitStopDetector['playerStop']>> = {};
+    run({
+      onFrame: (t, detector) => {
+        if ([45, 60, 75, 91].includes(t)) seen[t] = detector.playerStop(0);
+      },
+    });
+    expect(seen[45]).toMatchObject({
+      exited: false,
+      serviceActive: false,
+      serviceDone: false,
+      fuelAddedLitres: 0,
+    });
+    expect(seen[60]).toMatchObject({
+      exited: false,
+      serviceActive: true,
+      serviceDone: false,
+      fuelAddedLitres: 16,
+    });
+    expect(seen[75]).toMatchObject({
+      exited: false,
+      serviceActive: false,
+      serviceDone: true,
+      fuelAddedLitres: 32,
+    });
+    expect(seen[91]).toMatchObject({ exited: true, fuelAddedLitres: 32 });
+  });
+
+  it('reports the player leaving pit road once', () => {
+    expect(run({}).exits).toEqual([90]);
+  });
+
+  it('makes room for more cars without losing the approaches already seen', () => {
+    const detector = new PitStopDetector();
+    const completed: { carIdx: number; tainted: boolean }[] = [];
+    let playerExited = false;
+    let inLane: ReturnType<PitStopDetector['stopProgress']> = null;
+    for (let i = 0; i <= 1400; i++) {
+      const t = i / 10;
+      const cars = t < 39.5 ? 64 : 71;
+      const pct = new Array<number>(cars).fill(-1);
+      const onPitRoad = new Array<boolean>(cars).fill(false);
+      const surface = new Array<number>(cars).fill(TrackLocation.NotInWorld);
+      const place = (carIdx: number, car: CarState) => {
+        pct[carIdx] = car.pct;
+        onPitRoad[carIdx] = car.onPitRoad;
+        surface[carIdx] = car.surface;
+      };
+      place(0, pittingCar(t, 20));
+      if (cars > 70) place(70, pittingCar(t - 30, 20));
+      const events = detector.update({
+        time: t,
+        pct,
+        onPitRoad,
+        surface,
+        caution: false,
+        playerCarIdx: 3,
+        pitstopActive: false,
+        fuelLevel: 10,
+        pitSvFlags: 0,
+        repairLeft: 0,
+        optRepairLeft: 0,
+        playerTowing: false,
+        playerReversing: false,
+        beforePct: 0.02,
+        afterPct: 0.02,
+      });
+      for (const { carIdx, tainted } of events.completed) {
+        completed.push({ carIdx, tainted });
+      }
+      playerExited ||= events.playerExited;
+      if (t === 90) inLane = detector.stopProgress(70);
+    }
+    expect(completed).toEqual([
+      { carIdx: 0, tainted: false },
+      { carIdx: 70, tainted: false },
+    ]);
+    expect(playerExited).toBe(false);
+    expect(inLane).toEqual({
+      entryTime: 70,
+      entryPct: expect.closeTo(0.9, 2),
+      windowStartTime: expect.closeTo(68, 0),
+      windowStartPct: expect.closeTo(0.88, 2),
+      stationarySeconds: expect.closeTo(10, 0),
+      leftStall: expect.any(Boolean),
+    });
+    expect(detector.stopProgress(70)).toBeNull();
+    expect(detector.stopProgress(5)).toBeNull();
   });
 
   it('ignores a car that appears in its stall, as after a tow or reset', () => {

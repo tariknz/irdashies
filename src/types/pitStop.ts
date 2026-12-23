@@ -19,6 +19,8 @@ export type PitEstimateSource =
   | 'learnedCar'
   | 'learnedClass'
   | 'learnedTrack'
+  /** Other cars' stops, averaged with the pit lane model. */
+  | 'otherCars'
   | 'table'
   | 'tableDefault'
   | 'model'
@@ -110,6 +112,8 @@ export interface PitStopEstimateSnapshot {
   aheadGapSeconds: number | null;
   behindCarIdx: number | null;
   behindGapSeconds: number | null;
+  /** The cars either side change within the range of the time estimate. */
+  trafficUncertain: boolean;
   sessionNum: number | null;
   version: number;
 }
@@ -125,6 +129,17 @@ export type PitStopTaintReason =
   | 'longStop'
   | 'reversed'
   | 'jumped';
+
+/** Why a clean-looking part of a stop was not learned from. */
+export type PitSampleRejection =
+  | 'replay'
+  | 'tainted'
+  | 'notRace'
+  | 'driveThrough'
+  | 'longStop'
+  | 'repair'
+  | 'repeatedService'
+  | 'noService';
 
 export interface PitStopEstimateBreakdown {
   lossSeconds: number;
@@ -180,4 +195,17 @@ export interface PitStopReport {
   predictedBehindGapSeconds: number | null;
   actualAheadGapSeconds: number | null;
   actualBehindGapSeconds: number | null;
+  /** The same cars and gaps at the moment the car left pit road. */
+  exitAheadCarIdx: number | null;
+  exitBehindCarIdx: number | null;
+  exitAheadGapSeconds: number | null;
+  exitBehindGapSeconds: number | null;
+  /** Loss without the time stopped; null when the stop was tainted. */
+  actualLaneSeconds: number | null;
+  actualRepairSeconds: number;
+  actualOptionalRepairSeconds: number;
+  referenceSource: 'best' | 'class' | 'none';
+  /** Null when that part of the stop was learned from. */
+  laneRejected: PitSampleRejection | null;
+  serviceRejected: PitSampleRejection | null;
 }

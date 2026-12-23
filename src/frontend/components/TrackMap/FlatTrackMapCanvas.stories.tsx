@@ -505,6 +505,7 @@ export const PitExitEstimate: Story = {
       state: 'ok',
       ahead: { carIdx: 30, gapSeconds: 6.1 },
       behind: { carIdx: 22, gapSeconds: 2.3 },
+      trafficUncertain: false,
     },
   },
 };
@@ -531,6 +532,7 @@ export const PitExitEstimateCalibrating: Story = {
       state: 'calibrating',
       ahead: null,
       behind: null,
+      trafficUncertain: false,
     },
   },
 };
@@ -546,6 +548,23 @@ export const PitExitEstimateUnreliable: Story = {
       state: 'unreliable',
       ahead: null,
       behind: null,
+      trafficUncertain: false,
+    },
+  },
+};
+
+export const PitExitEstimateUncertainTraffic: Story = {
+  args: {
+    ...pitExitArgs,
+    pitExit: {
+      anchorCarIdx: 24,
+      offsetPct: 0.42,
+      nearPct: 0.37,
+      farPct: 0.47,
+      state: 'ok',
+      ahead: { carIdx: 30, gapSeconds: 2.2 },
+      behind: { carIdx: 22, gapSeconds: 0.3 },
+      trafficUncertain: true,
     },
   },
 };

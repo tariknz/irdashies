@@ -576,7 +576,14 @@ export interface PitExitDrawing {
   nearPct: number;
   farPct: number;
   state: 'ok' | 'calibrating' | 'unreliable';
+  trafficUncertain?: boolean;
 }
+
+const PIT_EXIT_FADED_ALPHA = 0.6;
+
+export const isPitExitTrafficApproximate = (
+  marker: Pick<PitExitDrawing, 'state' | 'trafficUncertain'>
+): boolean => marker.trafficUncertain === true || marker.state !== 'ok';
 
 type Project = (progress: number, output: { x: number; y: number }) => void;
 
@@ -679,7 +686,8 @@ const keepInside = (
  * The rejoin point as a white ring with a black edge and a "PIT" tag, drawn
  * over the cars, with the cars either side listed below it. It relies on shape
  * and contrast, not colour, so it stands out from every class colour. Dashed
- * while calibrating; dashed and faded under caution.
+ * while calibrating; dashed and faded under caution. The car list fades while
+ * its gaps are only approximate.
  */
 export const drawPitExitMarker = (
   ctx: CanvasRenderingContext2D,
@@ -697,7 +705,7 @@ export const drawPitExitMarker = (
 
   ctx.save();
   ctx.shadowColor = 'transparent';
-  ctx.globalAlpha = marker.state === 'unreliable' ? 0.6 : 1;
+  ctx.globalAlpha = marker.state === 'unreliable' ? PIT_EXIT_FADED_ALPHA : 1;
   ctx.setLineDash(dash);
 
   ctx.beginPath();
@@ -747,6 +755,9 @@ export const drawPitExitMarker = (
       ) -
       boxHeight / 2;
     const boxX = keepInside(x, boxWidth, visible?.x);
+    if (isPitExitTrafficApproximate(marker)) {
+      ctx.globalAlpha = PIT_EXIT_FADED_ALPHA;
+    }
     ctx.fillStyle = 'black';
     ctx.beginPath();
     ctx.roundRect(

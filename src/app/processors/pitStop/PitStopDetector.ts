@@ -38,6 +38,9 @@ export interface DetectorFrame {
   afterPct: number;
 }
 
+/** Less than this is driving through the stall, not stopping in it. */
+const MIN_STALL_SECONDS = 2;
+
 export interface ServiceObservation {
   serviceSeconds: number;
   fuelAddedLitres: number;
@@ -47,6 +50,8 @@ export interface ServiceObservation {
   optionalRepairSeconds: number;
   fastRepair: boolean;
   tearOff: boolean;
+  /** Service ran more than once; the other fields cover only the last. */
+  repeated: boolean;
 }
 
 export interface CompletedStop {
@@ -68,21 +73,33 @@ export interface CompletedStop {
   service: ServiceObservation | null;
 }
 
-/** The player's stop in progress, from pit entry to the window end. */
-export interface PlayerStopProgress {
+/** Any car's stop in progress, from pit entry to the window end. */
+export interface StopProgress {
   entryTime: number;
   entryPct: number;
   /** NaN when the approach was not seen. */
   windowStartTime: number;
   windowStartPct: number;
   stationarySeconds: number;
+  /** Has stopped in its stall and driven off again. */
+  leftStall: boolean;
+}
+
+export interface PlayerStopProgress extends StopProgress {
+  /** Off pit road, on the way to the window end. */
+  exited: boolean;
+  serviceActive: boolean;
   /** Service has run and finished. */
   serviceDone: boolean;
+  /** Since service started, 0 before. */
+  fuelAddedLitres: number;
 }
 
 export interface DetectorEvents {
   completed: CompletedStop[];
   playerEntered: boolean;
+  /** Only on the frame the player's tracked stop leaves pit road. */
+  playerExited: boolean;
 }
 
 interface CarStop {
@@ -112,20 +129,35 @@ interface ServiceState {
   lastFuel: number;
   beforeFirstRise: number | null;
   lastRise: number | null;
-  flags: number;
+  /** As service started: iRacing clears each flag once its work is done. */
+  startFlags: number;
+  /** Every flag set at any time during service. */
+  seenFlags: number;
+  /** Longest repair times seen on pit road, not only during service. */
   repair: number;
   optRepair: number;
+  runs: number;
   result: ServiceObservation | null;
 }
 
 const wrap01 = (value: number) => ((value % 1) + 1) % 1;
 
+const extend = <T extends Float64Array | Uint8Array | Int8Array>(
+  next: T,
+  previous: T,
+  empty: number
+): T => {
+  next.fill(empty);
+  next.set(previous);
+  return next;
+};
+
 export class PitStopDetector {
-  private readonly passed: Float64Array;
-  private readonly prevPct: Float64Array;
-  private readonly prevTime: Float64Array;
-  private readonly prevOnPitRoad: Uint8Array;
-  private readonly prevSurface: Int8Array;
+  private passed: Float64Array;
+  private prevPct: Float64Array;
+  private prevTime: Float64Array;
+  private prevOnPitRoad: Uint8Array;
+  private prevSurface: Int8Array;
   private readonly stops = new Map<number, CarStop>();
   private service: ServiceState = this.freshService();
   private lastServiceFrame = 0;
@@ -134,15 +166,29 @@ export class PitStopDetector {
   private readonly events: DetectorEvents = {
     completed: [],
     playerEntered: false,
+    playerExited: false,
   };
 
-  constructor(private readonly maxCars = 64) {
-    this.passed = new Float64Array(maxCars * BUCKETS);
-    this.prevPct = new Float64Array(maxCars);
-    this.prevTime = new Float64Array(maxCars);
-    this.prevOnPitRoad = new Uint8Array(maxCars);
-    this.prevSurface = new Int8Array(maxCars);
+  constructor(private capacity = 64) {
+    this.passed = new Float64Array(capacity * BUCKETS);
+    this.prevPct = new Float64Array(capacity);
+    this.prevTime = new Float64Array(capacity);
+    this.prevOnPitRoad = new Uint8Array(capacity);
+    this.prevSurface = new Int8Array(capacity);
     this.reset();
+  }
+
+  private grow(cars: number): void {
+    this.passed = extend(new Float64Array(cars * BUCKETS), this.passed, NaN);
+    this.prevPct = extend(new Float64Array(cars), this.prevPct, -1);
+    this.prevTime = extend(new Float64Array(cars), this.prevTime, NaN);
+    this.prevOnPitRoad = extend(new Uint8Array(cars), this.prevOnPitRoad, 0);
+    this.prevSurface = extend(
+      new Int8Array(cars),
+      this.prevSurface,
+      TrackLocation.NotInWorld
+    );
+    this.capacity = cars;
   }
 
   reset(): void {
@@ -165,9 +211,11 @@ export class PitStopDetector {
       lastFuel: 0,
       beforeFirstRise: null,
       lastRise: null,
-      flags: 0,
+      startFlags: 0,
+      seenFlags: 0,
       repair: 0,
       optRepair: 0,
+      runs: 0,
       result: null,
     };
   }
@@ -176,6 +224,7 @@ export class PitStopDetector {
     const events = this.events;
     events.completed.length = 0;
     events.playerEntered = false;
+    events.playerExited = false;
 
     const dt =
       Number.isFinite(this.lastTime) && frame.time > this.lastTime
@@ -186,7 +235,8 @@ export class PitStopDetector {
     }
     if (frame.caution) this.lastCautionTime = frame.time;
 
-    const cars = Math.min(this.maxCars, frame.pct.length);
+    const cars = frame.pct.length;
+    if (cars > this.capacity) this.grow(cars);
     for (let carIdx = 0; carIdx < cars; carIdx++) {
       this.updateCar(carIdx, frame, dt);
     }
@@ -281,6 +331,7 @@ export class PitStopDetector {
       current.phase = 'exiting';
       current.exitTime = frame.time;
       current.exitPct = valid ? pct : this.prevPct[carIdx];
+      if (isPlayer) this.events.playerExited = true;
     }
 
     if (current?.phase === 'exiting' && !valid) {
@@ -355,9 +406,9 @@ export class PitStopDetector {
     });
   }
 
-  /** The player's stop in progress, or null outside one. */
-  playerStop(playerCarIdx: number): PlayerStopProgress | null {
-    const stop = this.stops.get(playerCarIdx);
+  /** A car's stop in progress, or null outside one. */
+  stopProgress(carIdx: number): StopProgress | null {
+    const stop = this.stops.get(carIdx);
     if (!stop) return null;
     return {
       entryTime: stop.entryTime,
@@ -365,7 +416,23 @@ export class PitStopDetector {
       windowStartTime: stop.windowStartTime,
       windowStartPct: stop.windowStartPct,
       stationarySeconds: stop.stationary,
-      serviceDone: this.service.result !== null,
+      leftStall:
+        stop.stationary >= MIN_STALL_SECONDS &&
+        this.prevSurface[carIdx] !== TrackLocation.InPitStall,
+    };
+  }
+
+  /** The player's stop in progress, or null outside one. */
+  playerStop(playerCarIdx: number): PlayerStopProgress | null {
+    const progress = this.stopProgress(playerCarIdx);
+    if (!progress) return null;
+    const { active, result, lastFuel, fuelStart } = this.service;
+    return {
+      ...progress,
+      exited: this.stops.get(playerCarIdx)?.phase === 'exiting',
+      serviceActive: active,
+      serviceDone: result !== null,
+      fuelAddedLitres: result?.fuelAddedLitres ?? lastFuel - fuelStart,
     };
   }
 
@@ -412,18 +479,30 @@ export class PitStopDetector {
 
   private updateService(frame: DetectorFrame) {
     const state = this.service;
-    if (!this.stops.has(frame.playerCarIdx)) return;
+    const stop = this.stops.get(frame.playerCarIdx);
+    if (!stop) return;
+
+    if (stop.phase === 'inLane') {
+      if (frame.repairLeft > state.repair) state.repair = frame.repairLeft;
+      if (frame.optRepairLeft > state.optRepair) {
+        state.optRepair = frame.optRepairLeft;
+      }
+      if (state.result) {
+        state.result.repairSeconds = state.repair;
+        state.result.optionalRepairSeconds = state.optRepair;
+      }
+    }
+    if (frame.pitstopActive) state.seenFlags |= frame.pitSvFlags;
 
     if (frame.pitstopActive && !state.active) {
       state.active = true;
+      state.runs++;
       state.start = frame.time;
       state.fuelStart = frame.fuelLevel;
       state.lastFuel = frame.fuelLevel;
       state.beforeFirstRise = null;
       state.lastRise = null;
-      state.flags = frame.pitSvFlags;
-      state.repair = Math.max(0, frame.repairLeft);
-      state.optRepair = Math.max(0, frame.optRepairLeft);
+      state.startFlags = frame.pitSvFlags;
       state.result = null;
       this.lastServiceFrame = frame.time;
       return;
@@ -435,8 +514,6 @@ export class PitStopDetector {
         state.lastRise = frame.time;
       }
       state.lastFuel = Math.max(state.lastFuel, frame.fuelLevel);
-      state.repair = Math.max(state.repair, frame.repairLeft);
-      state.optRepair = Math.max(state.optRepair, frame.optRepairLeft);
       this.lastServiceFrame = frame.time;
       return;
     }
@@ -457,11 +534,12 @@ export class PitStopDetector {
           state.beforeFirstRise !== null && state.lastRise !== null
             ? state.lastRise - state.beforeFirstRise
             : null,
-        tyresChanged: state.flags & TYRE_BITS,
+        tyresChanged: state.startFlags & TYRE_BITS,
         repairSeconds: state.repair,
         optionalRepairSeconds: state.optRepair,
-        fastRepair: (state.flags & PitSvFlags.FastRepair) !== 0,
-        tearOff: (state.flags & PitSvFlags.WindshieldTearoff) !== 0,
+        fastRepair: (state.seenFlags & PitSvFlags.FastRepair) !== 0,
+        tearOff: (state.seenFlags & PitSvFlags.WindshieldTearoff) !== 0,
+        repeated: state.runs > 1,
       };
     }
   }

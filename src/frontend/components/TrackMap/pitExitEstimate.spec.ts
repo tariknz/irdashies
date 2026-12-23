@@ -18,6 +18,7 @@ const snapshot = (
   aheadGapSeconds: null,
   behindCarIdx: null,
   behindGapSeconds: null,
+  trafficUncertain: false,
   sessionNum: 0,
   version: 1,
   ...overrides,
@@ -35,6 +36,7 @@ describe('toPitExitMarker', () => {
       state: 'ok',
       ahead: null,
       behind: null,
+      trafficUncertain: false,
     });
   });
 
@@ -51,6 +53,17 @@ describe('toPitExitMarker', () => {
     );
     expect(marker?.ahead).toEqual({ carIdx: 3, gapSeconds: 1.4 });
     expect(marker?.behind).toEqual({ carIdx: 9, gapSeconds: 2 });
+  });
+
+  it('carries uncertain traffic, treating a missing flag as certain', () => {
+    expect(
+      toPitExitMarker(snapshot({ trafficUncertain: true }), 7, on)
+        ?.trafficUncertain
+    ).toBe(true);
+    expect(
+      toPitExitMarker(snapshot({ trafficUncertain: undefined }), 7, on)
+        ?.trafficUncertain
+    ).toBe(false);
   });
 
   it('stays up during a stop after refuelling clears "fuel stop needed"', () => {
@@ -90,11 +103,13 @@ describe('toPitExitMarker', () => {
 describe('pitExitTrafficLines', () => {
   const numbers: Record<number, string> = { 3: '12', 9: '7' };
   const carNumber = (carIdx: number) => numbers[carIdx];
+  const certain = { state: 'ok' as const, trafficUncertain: false };
 
   it('lists the car ahead then the car behind, with the gaps', () => {
     expect(
       pitExitTrafficLines(
         {
+          ...certain,
           ahead: { carIdx: 3, gapSeconds: 1.4 },
           behind: { carIdx: 9, gapSeconds: 2 },
         },
@@ -106,16 +121,37 @@ describe('pitExitTrafficLines', () => {
   it('leaves out a side with no car, or a car it cannot name', () => {
     expect(
       pitExitTrafficLines(
-        { ahead: null, behind: { carIdx: 9, gapSeconds: 0.3 } },
+        {
+          ...certain,
+          ahead: null,
+          behind: { carIdx: 9, gapSeconds: 0.3 },
+        },
         carNumber
       )
     ).toEqual(['#7 0.3s behind']);
     expect(
       pitExitTrafficLines(
-        { ahead: { carIdx: 99, gapSeconds: 1 }, behind: null },
+        { ...certain, ahead: { carIdx: 99, gapSeconds: 1 }, behind: null },
         carNumber
       )
     ).toEqual([]);
+  });
+
+  it.each([
+    { state: 'ok' as const, trafficUncertain: true },
+    { state: 'calibrating' as const, trafficUncertain: false },
+    { state: 'unreliable' as const, trafficUncertain: false },
+  ])('rounds the gaps to whole seconds for %o', (confidence) => {
+    expect(
+      pitExitTrafficLines(
+        {
+          ...confidence,
+          ahead: { carIdx: 3, gapSeconds: 1.4 },
+          behind: { carIdx: 9, gapSeconds: 0.4 },
+        },
+        carNumber
+      )
+    ).toEqual(['#12 ~1s ahead', '#7 ~<1s behind']);
   });
 });
 
@@ -271,6 +307,29 @@ describe('pit exit drawing', () => {
       scratch()
     );
     expect(caution.ctx.globalAlpha).toBe(0.6);
+  });
+
+  it('fades only the car list while the traffic is uncertain', () => {
+    const alphaByText = (trafficUncertain: boolean) => {
+      const { ctx } = context();
+      const alphas: Record<string, number> = {};
+      vi.mocked(ctx.fillText).mockImplementation((text) => {
+        alphas[text] = ctx.globalAlpha;
+      });
+      drawPitExitMarker(
+        ctx,
+        { ...marker, trafficUncertain },
+        0.5,
+        flat,
+        10,
+        8,
+        scratch(),
+        ['cars']
+      );
+      return alphas;
+    };
+    expect(alphaByText(true)).toEqual({ PIT: 1, cars: 0.6 });
+    expect(alphaByText(false)).toEqual({ PIT: 1, cars: 1 });
   });
 
   it('shades the range dark on a light track and light on a dark one', () => {
