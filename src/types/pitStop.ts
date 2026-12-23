@@ -187,7 +187,7 @@ export interface PitStopReport {
   predicted: PitStopEstimateBreakdown | null;
   validation?: {
     layout: string;
-    reference: 'session' | 'personalBest' | 'class' | 'nominal';
+    reference: 'session' | 'personalBest' | 'class' | 'observed' | 'nominal';
     pitSpeedLimitKph: number;
     distanceMetres: number | null;
     pitRoadMotion: number;
