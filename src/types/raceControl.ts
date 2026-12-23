@@ -185,6 +185,9 @@ export interface RaceControlBridge {
    * Switches the sim to a camera group from the session's CameraInfo, keeping
    * the car the camera is pointed at.
    */
+  gridCommand?: (
+    command: import('./gridPlayback').GridCommand
+  ) => Promise<void>;
   switchCamera: (groupNum: number) => Promise<void>;
   clearIncidents: () => Promise<void>;
   /** Resolves false when the Gantry widget is disabled and nothing opened. */

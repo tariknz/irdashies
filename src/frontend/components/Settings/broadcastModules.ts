@@ -10,6 +10,7 @@ export const BROADCAST_MODULE_TYPES = [
   'broadcastevents',
   'broadcastweather',
   'broadcastpodium',
+  'startinggrid',
 ] as const;
 
 export type BroadcastModuleType = (typeof BROADCAST_MODULE_TYPES)[number];

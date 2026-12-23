@@ -38,6 +38,7 @@ type RuntimeOwnedChannelName =
   | 'tyre-history.snapshot'
   | 'replay.context'
   | 'streamchat.messages'
+  | 'grid.playback'
   | 'streamchat.emotes';
 type SnapshotChannelName = Exclude<
   ChannelName,

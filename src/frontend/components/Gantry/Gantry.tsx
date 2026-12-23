@@ -1,4 +1,5 @@
 import React, { memo, useMemo, useState, type ReactNode } from 'react';
+import { GridControls } from '../shared/Broadcast/GridControls';
 import { GantryTabBar } from './components/GantryTabBar/GantryTabBar';
 import { GantryStandings } from './components/GantryStandings/GantryStandings';
 import { GantryIncidents } from './components/GantryIncidents/GantryIncidents';
@@ -104,6 +105,7 @@ export const Gantry = memo(({ dock, standings }: GantryProps) => {
         alwaysOnTop={alwaysOnTop}
         onAlwaysOnTopChange={setAlwaysOnTop}
       />
+      {running && <GridControls />}
       <GantryReplayNotice />
       <GantrySessionEndedNotice />
       <GantryCameraLayout>

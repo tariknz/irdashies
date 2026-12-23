@@ -9,11 +9,14 @@ import {
   gantryArgTypes,
   gantryStoryArgs,
   mockIncidents,
+  RACE_SESSION_NUM,
+  standingsStorySnapshot,
   type GantryChannels,
   type GantryDecoratorOptions,
   type GantryStoryArgs,
 } from '@irdashies/storybook';
-import type { Incident } from '@irdashies/types';
+import { SessionState, type Incident } from '@irdashies/types';
+import { WidgetInstanceProvider } from '@irdashies/domain/widgetInstance';
 import { Gantry, type GantryProps } from './Gantry';
 import { useEffect, useState } from 'react';
 import { GantrySessionHoldProvider } from './hooks/useGantrySessionHold';
@@ -67,6 +70,42 @@ type Story = StoryObj<GantryStoryArgs & GantryProps>;
 export const Default: Story = {
   decorators: gantrySetup(),
 };
+
+const gridLap = (lap: number): Story => ({
+  decorators: [
+    (Story) => (
+      <WidgetInstanceProvider
+        widget={{
+          id: 'startinggrid',
+          enabled: true,
+          layout: { x: 0, y: 0, width: 752, height: 524 },
+        }}
+      >
+        <Story />
+      </WidgetInstanceProvider>
+    ),
+    ...gantrySetup({
+      incidents: [],
+      channels: {
+        'lap-history.snapshot': emptyLapHistory,
+        'standings.snapshot': {
+          ...standingsStorySnapshot,
+          sessionNum: RACE_SESSION_NUM,
+          sessionState: SessionState.Racing,
+          carIdxLap: standingsStorySnapshot.carIdxPosition.map((position) =>
+            position === 1 ? lap : 1
+          ),
+          carIdxLapCompleted: standingsStorySnapshot.carIdxPosition.map(
+            (position) => (position === 1 ? lap - 1 : 0)
+          ),
+        },
+      },
+    }),
+  ],
+});
+
+export const StartingGridLapOne = gridLap(1);
+export const StartingGridLapTwo = gridLap(2);
 
 /** 60 cars over 2 classes, 500 laps. Past the 300-lap cap the ring has wrapped. */
 export const Endurance: Story = {

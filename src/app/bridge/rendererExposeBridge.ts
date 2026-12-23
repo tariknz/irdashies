@@ -581,6 +581,8 @@ export function exposeBridge() {
     switchCamera: (groupNum: number) =>
       ipcRenderer.invoke('raceControl:switchCamera', groupNum),
     clearIncidents: () => ipcRenderer.invoke('raceControl:clearIncidents'),
+    gridCommand: (command) =>
+      ipcRenderer.invoke('raceControl:gridCommand', command),
     showGantryWindow: () => ipcRenderer.invoke('raceControl:showGantryWindow'),
   });
   defineBridge<LapHistoryBridge>('lapHistoryBridge', {

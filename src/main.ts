@@ -142,6 +142,7 @@ import {
   PERF_CAPTURE_ORIGIN_LOG_PREFIX,
   PERF_VISIBILITY_LOG_PREFIX,
 } from './app/perfRunConfig';
+import { watchGrid } from './app/bridge/gridPlayback';
 import { ChannelBus, setupChannelBridge } from './app/bridge/channelBridge';
 import { connectSessionLifecycleChannel } from './app/bridge/sessionLifecycleChannel';
 import { setupRendererDataSubscriptions } from './app/bridge/rendererDataSubscriptions';
@@ -201,6 +202,7 @@ let personalBestDatabase:
   ReturnType<typeof setupPersonalBestLapTimesBridge> | undefined;
 let disposeLapHistoryRuntime: (() => void) | undefined;
 let disposePitStopRuntime: (() => void) | undefined;
+let disposeGrid: (() => void) | undefined;
 let pitLaneRuntime: ReturnType<typeof setupPitLaneRuntime> | undefined;
 let disposeStreamChat: (() => void) | undefined;
 let disposeReplayContextRuntime: (() => void) | undefined;
@@ -496,6 +498,16 @@ void app.whenReady().then(async () => {
   await loadSimWidgetSupport();
   disposeLeagueBridge = setupLeagueBridge();
 
+  const grid = watchGrid(channelBus);
+  const stopProfileReset = onBeforeProfileChange(grid.reset);
+  ipcMain.handle('raceControl:gridCommand', (_, command: unknown) =>
+    grid.command(command)
+  );
+  disposeGrid = () => {
+    stopProfileReset();
+    grid.dispose();
+    ipcMain.removeHandler('raceControl:gridCommand');
+  };
   setupChannelBridge(channelBus, {
     isAlwaysFed: (sender) => overlayManager.isGantryWebContents(sender),
   });
@@ -758,6 +770,7 @@ const handleBeforeQuit = createBeforeQuitHandler({
     incidentRuntime?.dispose();
     disposeLapHistoryRuntime?.();
     disposePitStopRuntime?.();
+    disposeGrid?.();
     pitLaneRuntime?.dispose();
     disposeStreamChat?.();
     disposeReplayContextRuntime?.();
