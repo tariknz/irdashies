@@ -1,0 +1,9 @@
+{
+  "settings.page.description": "The top three of each class on steps, up after the checkered flag of a race. Demo mode shows it all the time so it can be placed.",
+  "settings.page.title": "Broadcast Podium",
+  "settings.style.description": "Gold, silver and bronze steps, or a trophy for each place.",
+  "settings.style.steps": "Steps",
+  "settings.style.title": "Style",
+  "settings.style.trophies": "Trophies",
+  "title": "Podium"
+}
