@@ -95,6 +95,16 @@ const DEMO_FUEL_BASE: FuelCalculation = {
   fuelStatus: 'safe',
   lapsRange: [31, 34],
   maxQualify: null,
+  isEnergyLimited: true,
+  virtualEnergy: 75.4,
+  maxVirtualEnergy: 100,
+  avgVirtualEnergyPerLap: 3.2,
+  lapsWithEnergy: 23.5,
+  energyToFinish: 102.4,
+  energyToAdd: 27.0,
+  recommendedFuelRatio: 0.72,
+  currentFuelRatio: 0.75,
+  lastLapVirtualEnergyUsage: 3.15,
 };
 
 /** Static snapshot for stories / specs. */

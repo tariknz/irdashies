@@ -1,18 +1,23 @@
 import { useRef, useEffect } from 'react';
+import type { FuelCalculatorSettings } from './types';
 import logger from '@irdashies/utils/logger';
 
 /**
  * Hook to log detailed fuel calculation data to a file for analysis.
- * Nothing is written while `data` is null.
+ * Logs are written only if `enableLogging` is true in settings.
  *
  * @param data The fuel calculation data to log
+ * @param settings The fuel calculator settings containing the toggle
  */
-export function useFuelLogger(data: unknown) {
+export function useFuelLogger(
+  data: unknown,
+  settings?: FuelCalculatorSettings
+) {
   const lastLogTimeRef = useRef<number>(0);
 
   useEffect(() => {
     // Only proceed if logging is enabled AND we have data
-    if (!data) return;
+    if (!settings?.enableLogging || !data) return;
 
     // Rate limit logging to avoid performance impact (e.g., max once per second or on every update?)
     // The user said "save ALL data". strict interpretation means every update.
@@ -41,5 +46,5 @@ export function useFuelLogger(data: unknown) {
       .catch((err) => {
         logger.error('[FuelLogger] Failed to log data:', err);
       });
-  }, [data]);
+  }, [data, settings?.enableLogging]);
 }
