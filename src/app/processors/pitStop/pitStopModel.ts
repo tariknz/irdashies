@@ -613,6 +613,11 @@ export interface RejoinOffset {
   lapsLost: number;
 }
 
+const coordinateLapSeconds = (
+  reference: ReferenceLap | null,
+  fallbackLapSeconds: number | null
+) => (reference ? lapSeconds(reference) : (fallbackLapSeconds ?? 0));
+
 /**
  * Where the player would be `lossSeconds` ago on the reference lap. Other
  * cars are assumed to keep the reference pace, so that is also where the
@@ -624,7 +629,7 @@ export const rejoinOffset = (
   reference: ReferenceLap | null,
   fallbackLapSeconds: number | null
 ): RejoinOffset | null => {
-  const total = reference ? lapSeconds(reference) : (fallbackLapSeconds ?? 0);
+  const total = coordinateLapSeconds(reference, fallbackLapSeconds);
   if (!(total > 0) || !Number.isFinite(lossSeconds)) return null;
   const loss = Math.max(0, lossSeconds);
   let lapsLost = Math.floor(loss / total);
@@ -661,6 +666,8 @@ export interface TrafficInput {
   /** Where the player rejoins; null adds no driving time before the stop. */
   exitPct: number | null;
   reference: ReferenceLap | null;
+  /** The same lap used by rejoinOffset to map seconds to track distance. */
+  fallbackLapSeconds: number | null;
   /** The player's lap time, the pace it drives to the pit exit at. */
   playerLapSeconds: number;
   carPcts: readonly number[];
@@ -711,7 +718,7 @@ export const projectTraffic = (input: TrafficInput): Traffic => {
     aheadGap: null,
     behindGap: null,
   };
-  const lap = reference ? lapSeconds(reference) : playerLapSeconds;
+  const lap = coordinateLapSeconds(reference, input.fallbackLapSeconds);
   if (!(lap > 0) || !(playerLapSeconds > 0) || !(playerPct >= 0)) return none;
 
   const between = (from: number, to: number) =>
