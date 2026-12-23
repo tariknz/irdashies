@@ -646,6 +646,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       lossSeconds,
       exitPct: rejoinPct,
       reference,
+      fallbackLapSeconds: fallbackLap,
       playerLapSeconds: playerPace,
       carPcts: pcts,
       carLapSeconds: (carIdx) => {

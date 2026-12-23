@@ -344,6 +344,35 @@ describe('PitStopEstimateProcessor', () => {
     expect(sent.predictedAheadGapSeconds).not.toBeNull();
   });
 
+  it('uses class distance and clean pace together before a reference lap is available', () => {
+    const processor = new PitStopEstimateProcessor({
+      persistence: memoryStore(learnedFile()),
+      referenceLaps: () => undefined,
+      fuel: () => undefined,
+      lapTimes: () => ({
+        lapTimes: [120, 100],
+        cleanLapTimeHistory: [[120], [100]],
+        lapTimeHistory: [[120], [100]],
+        sessionNum: 0,
+        version: 1,
+      }),
+    });
+    processor.onLifecycle({ type: 'enter', replay: false });
+    processor.init(session());
+    // The 15 s loss places the marker at 0.90. By the end of the
+    // measurement window (0.15), the rival has gained 2 s of its 3 s gap.
+    const f = frame(0, drivingCar(0.05)(0), drivingCar(0.87)(0));
+    f.PitSvFlags.value[0] = 0;
+    processor.onFrame(f);
+    expect(processor.snapshot()).toMatchObject({
+      offsetPct: 0.15,
+      aheadCarIdx: null,
+      behindCarIdx: OPPONENT,
+      behindGapSeconds: 1,
+      classTraffic: { behind: OPPONENT, behindGap: 1 },
+    });
+  });
+
   it('moves other cars at their own pace in the predicted gaps', () => {
     // Positive: the other car ahead of the rejoin point; negative: behind.
     const signedGap = (lapTimes: number[]) => {
