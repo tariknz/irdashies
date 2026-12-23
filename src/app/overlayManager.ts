@@ -70,6 +70,7 @@ import {
   readSettingsWindowBounds,
 } from './storage/settingsWindowBounds';
 import logger from './logger';
+import { mainText } from './i18n/mainLanguage';
 import { createRendererPerfArguments } from './perfRendererArguments';
 import {
   refreshSessionDataForVisibleWindow,
@@ -1304,7 +1305,7 @@ export class OverlayManager {
 
     new Notification({
       title: 'irDashies',
-      body: 'Settings window is still accessible via the system tray icon',
+      body: mainText()('notification.settingsInTray.body'),
     }).show();
     writeData('trayNotificationShown', true);
   }
