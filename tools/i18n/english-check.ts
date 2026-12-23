@@ -150,16 +150,27 @@ export const checkEnglish = (
   const files = new Map(source.map((entry) => [entry.file, entry]));
   const problems = checkDerived(files, derived);
 
-  const usedKeys = source.flatMap((entry) => entry.usedKeys);
-  const usedWhole = new Set(
-    usedKeys.filter((key) => !key.prefix).map((key) => key.text)
-  );
-  const usedStarts = usedKeys.filter((key) => key.prefix);
-  const isUsed = (key: string) => {
+  // A key read without a file name comes from the reader's own files or
+  // `common`; the same key in another widget's file is a different text.
+  const used = new Map<string, { whole: Set<string>; starts: string[] }>();
+  for (const entry of source)
+    for (const key of entry.usedKeys)
+      for (const namespace of key.namespace
+        ? [key.namespace]
+        : ['common', ...entry.namespaces]) {
+        let keys = used.get(namespace);
+        if (!keys)
+          used.set(namespace, (keys = { whole: new Set(), starts: [] }));
+        if (key.prefix) keys.starts.push(key.text);
+        else keys.whole.add(key.text);
+      }
+  const isUsed = (namespace: string, key: string) => {
     const base = key.replace(/_(zero|one|two|few|many|other)$/, '');
+    const keys = used.get(namespace);
     return (
-      usedWhole.has(base) ||
-      usedStarts.some(({ text }) => base.startsWith(text))
+      !!keys &&
+      (keys.whole.has(base) ||
+        keys.starts.some((start) => base.startsWith(start)))
     );
   };
 
@@ -178,7 +189,7 @@ export const checkEnglish = (
     if (namespace === 'common')
       simValues.forEach((text) => texts.add(dropNumbers(text)));
     for (const [key, value] of Object.entries(catalogue)) {
-      if (isGeneratedKey(namespace, key) || isUsed(key)) continue;
+      if (isGeneratedKey(namespace, key) || isUsed(namespace, key)) continue;
       if (!texts.has(normalizeValue(value)))
         problems.push(`${namespace}:${key}: the app no longer says "${value}"`);
     }
@@ -195,14 +206,17 @@ export const checkSimValues = (root: string): string[] =>
       .map((value) => `${file}: has no "${value}"`);
   });
 
-export const runEnglishCheck = (root: string): string[] => {
+export const runEnglishCheck = (
+  root: string,
+  source: readonly SourceFile[] = readAppSource(root)
+): string[] => {
   const catalogues = readCatalogues(root);
   const widgetIds = Object.keys(catalogues)
     .filter((namespace) => namespace.startsWith('widgets/'))
     .map((namespace) => namespace.replace('widgets/', ''));
   return [
     ...checkSimValues(root),
-    ...checkEnglish(catalogues, readAppSource(root), {
+    ...checkEnglish(catalogues, source, {
       translatedWidgets: readTranslatedWidgets(root, widgetIds),
     }),
   ];

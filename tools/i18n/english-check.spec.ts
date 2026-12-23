@@ -1,18 +1,35 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import type { Catalogues } from './english-catalogue';
 import { checkDerived, checkEnglish, runEnglishCheck } from './english-check';
+import { readCatalogues, type Catalogues } from './english-catalogue';
 import { coverage } from './english-coverage';
-import { readSource } from './english-source';
+import { readAppSource, readSource, type SourceFile } from './english-source';
 
 // Reading the whole app takes several seconds, more on a busy machine.
 const WHOLE_APP_TIMEOUT = 120_000;
 
 describe('English files', () => {
+  const root = process.cwd();
+  let app: SourceFile[] | undefined;
+  const appSource = () => (app ??= readAppSource(root));
+
   it(
     'still say what the app says',
     () => {
-      expect(runEnglishCheck(process.cwd())).toEqual([]);
+      expect(runEnglishCheck(root, appSource())).toEqual([]);
+    },
+    WHOLE_APP_TIMEOUT
+  );
+
+  it(
+    'have a key for every text the app shows',
+    () => {
+      const report = coverage(readCatalogues(root), appSource());
+      expect(report.missing).toEqual([]);
+      const unusedRules = [...report.ignored]
+        .filter(([, count]) => count === 0)
+        .map(([rule]) => rule.reason);
+      expect(unusedRules).toEqual([]);
     },
     WHOLE_APP_TIMEOUT
   );
@@ -94,6 +111,29 @@ describe('English check', () => {
         [FUEL]: `export const A = () => <p>{t('grid.empty')}</p>;`,
       })
     ).toEqual([]);
+  });
+
+  it('leaves a key alone only in the files its reader uses', () => {
+    const both = {
+      'widgets/fuel': { 'settings.page.title': 'Fuel Calculator' },
+      'widgets/radar': { 'settings.page.title': 'Radar' },
+    };
+    const reported = check(both, {
+      [FUEL]: 'export const A = () => <p>Fuel</p>;',
+      [RADAR]: `export const B = () => <p>{t('settings.page.title')}</p>;`,
+    });
+    expect(reported).toEqual([
+      'widgets/fuel:settings.page.title: the app no longer says "Fuel Calculator"',
+    ]);
+    // A key named with its file counts for that file.
+    expect(
+      check(both, {
+        [FUEL]: 'export const A = () => <p>Fuel</p>;',
+        [RADAR]: `export const B = () => <p>{t('widgets/fuel:settings.page.title')}</p>;`,
+      })
+    ).toEqual([
+      'widgets/radar:settings.page.title: the app no longer says "Radar"',
+    ]);
   });
 
   it('leaves translated widgets alone', () => {
