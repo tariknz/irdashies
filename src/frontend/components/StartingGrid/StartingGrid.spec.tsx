@@ -23,8 +23,22 @@ const state = {
   gridding: false,
 };
 const send = vi.fn();
-function Harness() {
-  const view = usePresentation(sample, c, state);
+function Harness({
+  field = sample,
+  available = true,
+  paused = false,
+}: {
+  field?: typeof sample;
+  available?: boolean;
+  paused?: boolean;
+}) {
+  const view = usePresentation(
+    field,
+    c,
+    { ...state, paused },
+    undefined,
+    available
+  );
   return (
     <>
       <GridPanel view={view} send={send} />
@@ -35,6 +49,22 @@ function Harness() {
 afterEach(() => {
   vi.useRealTimers();
   send.mockClear();
+});
+it('shows class stripes only when the overall field has multiple classes', () => {
+  const { rerender } = render(<Harness paused />);
+  expect(screen.getAllByTitle('Pro').length).toBeGreaterThan(0);
+  rerender(
+    <Harness paused field={sample.filter((entry) => entry.key === 'pro')} />
+  );
+  expect(screen.queryByTitle('Pro')).toBeNull();
+  expect(screen.getByText('T. Dadswell')).toBeTruthy();
+});
+it('takes even a paused grid off air when the controls close', () => {
+  const { rerender } = render(<Harness paused />);
+  expect(screen.getByText('ON AIR')).toBeTruthy();
+  rerender(<Harness paused available={false} />);
+  expect(screen.queryByLabelText('Starting Grid')).toBeNull();
+  expect(screen.queryByText('T. Dadswell')).toBeNull();
 });
 it('keeps Gantry progress in step with the cards and expires the last page', () => {
   vi.useFakeTimers();

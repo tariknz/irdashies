@@ -13,6 +13,7 @@ export function GridPanel({
   view: Presentation;
   send: (command: GridCommand) => void;
 }) {
+  if (!view.available) return null;
   const { t, c, frame, state } = view;
   const paused = state?.paused;
   const button =

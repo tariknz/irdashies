@@ -1,6 +1,18 @@
 import { describe, it, expect } from 'vitest';
-import type { Driver, GridPlayback, SessionResults } from '@irdashies/types';
-import { entries, gridConfig, timeline, frameAt, jump } from './gridModel';
+import {
+  SessionState,
+  type Driver,
+  type GridPlayback,
+  type SessionResults,
+} from '@irdashies/types';
+import {
+  entries,
+  gridAvailable,
+  gridConfig,
+  timeline,
+  frameAt,
+  jump,
+} from './gridModel';
 
 const drivers = Array.from(
   { length: 15 },
@@ -32,6 +44,76 @@ const playing: GridPlayback = {
   gridding: false,
 };
 describe('Starting Grid', () => {
+  it('allows warmup and pre-race phases but excludes unrelated and finished sessions', () => {
+    const snapshot = {
+      sessionState: SessionState.Racing,
+      carIdxLap: [4],
+      carIdxLapCompleted: [3],
+    };
+    expect(gridAvailable('Warmup', snapshot, drivers)).toBe(true);
+    for (const sessionType of [
+      'Practice',
+      'Open Qualify',
+      'Lone Qualify',
+      undefined,
+    ]) {
+      expect(
+        gridAvailable(
+          sessionType,
+          { ...snapshot, sessionState: SessionState.Warmup },
+          drivers
+        )
+      ).toBe(false);
+    }
+    for (const sessionState of [
+      SessionState.GetInCar,
+      SessionState.Warmup,
+      SessionState.ParadeLaps,
+    ]) {
+      expect(
+        gridAvailable('Race', { ...snapshot, sessionState }, drivers)
+      ).toBe(true);
+    }
+    for (const sessionState of [
+      SessionState.Invalid,
+      SessionState.Checkered,
+      SessionState.CoolDown,
+    ]) {
+      expect(
+        gridAvailable(
+          'Race',
+          { sessionState, carIdxLap: [1], carIdxLapCompleted: [0] },
+          drivers
+        )
+      ).toBe(false);
+    }
+  });
+  it('closes when the first competitor starts lap two and reopens on rewind', () => {
+    const roster = [
+      { ...drivers[0], CarIsPaceCar: 1 },
+      { ...drivers[1], IsSpectator: 1 },
+      drivers[2],
+      drivers[3],
+    ];
+    const openingLap = {
+      sessionState: SessionState.Racing,
+      carIdxLap: [4, 3, 1, 1],
+      carIdxLapCompleted: [3, 2, 0, 0],
+    };
+    expect(gridAvailable('Race', openingLap, roster)).toBe(true);
+    expect(
+      gridAvailable('Race', { ...openingLap, carIdxLap: [4, 3, 1, 2] }, roster)
+    ).toBe(false);
+    expect(
+      gridAvailable(
+        'Race',
+        { ...openingLap, carIdxLapCompleted: [3, 2, 1, 0] },
+        roster
+      )
+    ).toBe(false);
+    expect(gridAvailable('Race', openingLap, roster)).toBe(true);
+    expect(gridAvailable('Race', openingLap, undefined)).toBe(false);
+  });
   it('accepts zero-based qualifying and one-based heat results without losing pole', () => {
     expect(field[0]).toMatchObject({
       name: 'Nick 0',

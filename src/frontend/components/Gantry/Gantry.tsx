@@ -105,7 +105,7 @@ export const Gantry = memo(({ dock, standings }: GantryProps) => {
         alwaysOnTop={alwaysOnTop}
         onAlwaysOnTopChange={setAlwaysOnTop}
       />
-      <GridControls />
+      {running && <GridControls />}
       <GantryReplayNotice />
       <GantrySessionEndedNotice />
       <GantryCameraLayout>

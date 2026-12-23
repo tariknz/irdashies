@@ -7,9 +7,11 @@ import { sample } from './sample';
 export function GridPreview({
   config,
   still = false,
+  field = sample,
 }: {
   config?: Partial<StartingGridConfig>;
   still?: boolean;
+  field?: typeof sample;
 }) {
   const c = useMemo(
     () => ({
@@ -26,6 +28,6 @@ export function GridPreview({
     started: Date.now(),
     gridding: true,
   }));
-  const view = usePresentation(sample, c, state, 'pro');
+  const view = usePresentation(field, c, state, 'pro');
   return <GridView view={view} />;
 }

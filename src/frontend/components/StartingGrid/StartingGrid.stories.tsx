@@ -21,6 +21,16 @@ const preview = (config: Partial<StartingGridConfig>, still = true) => (
   </div>
 );
 export const Aligned: Story = { render: () => preview({ rows: 3 }) };
+export const SingleClass: Story = {
+  render: () => (
+    <div className="w-[752px]">
+      <GridPreview
+        config={{ rows: 3 }}
+        field={sample.filter((entry) => entry.key === 'pro')}
+      />
+    </div>
+  ),
+};
 export const Staggered: Story = {
   render: () => preview({ stagger: true, mode: 'classes' }),
 };

@@ -33,8 +33,9 @@ export function StartingGridSettings({ obsUrl }: { obsUrl?: string }) {
       widgetId="startinggrid"
       description={
         <BroadcastModuleDescription obsUrl={obsUrl}>
-          Present qualifying results from the Gantry. The grid closes at green
-          and can be recalled during the race.
+          Show qualifying results from the Gantry during warmup or gridding. The
+          grid closes at green. You can show it again until the leader starts
+          lap 2.
         </BroadcastModuleDescription>
       }
       settings={{ enabled: widget?.enabled ?? false, config: c }}

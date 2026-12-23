@@ -6,6 +6,7 @@ import {
   useSessionDrivers,
   useSessionQualifyingResults,
   useSessionQualifyPositions,
+  useSessionType,
   standingsSelectors,
   useStandingsSelector,
 } from '@irdashies/context';
@@ -21,6 +22,7 @@ import { useBroadcastExcludedCarIdxs } from '@irdashies/domain/broadcast/useBroa
 import {
   entries,
   frameAt,
+  gridAvailable,
   gridConfig,
   timeline,
   type Entry,
@@ -30,7 +32,8 @@ export function usePresentation(
   field: Entry[],
   c: StartingGridConfig,
   state: GridPlayback | undefined,
-  mine?: string
+  mine?: string,
+  available = true
 ) {
   const t = useMemo(
     () => timeline(field, c, mine, state?.classKey),
@@ -38,15 +41,18 @@ export function usePresentation(
   );
   const [tick, wake] = useReducer(() => clock(), 0);
   const frame = useMemo(
-    () => state && frameAt(t, c, state, Math.max(tick, clock())),
-    [state, t, c, tick]
+    () =>
+      available && state
+        ? frameAt(t, c, state, Math.max(tick, clock()))
+        : undefined,
+    [available, state, t, c, tick]
   );
   useEffect(() => {
     if (frame?.wait === undefined) return;
     const id = setTimeout(wake, frame.wait);
     return () => clearTimeout(id);
   }, [frame]);
-  return { t, c, state, frame };
+  return { t, c, state, frame, available };
 }
 function clock() {
   return Date.now();
@@ -59,6 +65,10 @@ export const useGrid = demoable(function useLiveGrid() {
   const player = drivers?.find((d) => d.CarIdx === idx);
   const exclusions = useBroadcastExcludedCarIdxs();
   const num = useStandingsSelector(standingsSelectors.sessionNum);
+  const sessionType = useSessionType(num ?? undefined);
+  const available = useStandingsSelector((snapshot) =>
+    gridAvailable(sessionType, snapshot, drivers)
+  );
   const raw = useSessionQualifyingResults();
   const heat = useSessionQualifyPositions(num ?? undefined);
   const field = useMemo(
@@ -77,7 +87,8 @@ export const useGrid = demoable(function useLiveGrid() {
     field,
     c,
     hidden ? undefined : playback,
-    player ? leagueClassKeyOf(player) : undefined
+    player ? leagueClassKeyOf(player) : undefined,
+    available ?? false
   );
 });
 export type Presentation = ReturnType<typeof useGrid>;

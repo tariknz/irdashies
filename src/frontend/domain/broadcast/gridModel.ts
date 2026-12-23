@@ -1,13 +1,40 @@
 import {
   getWidgetDefaultConfig,
   leagueClassKeyOf,
+  SessionState,
   type Driver,
   type GridPlayback,
   type SessionResults,
+  type StandingsSnapshot,
   type StartingGridConfig,
 } from '@irdashies/types';
 import { competitorsOnly } from '@irdashies/domain/broadcast/excludedCars';
 import { formatTime } from '@irdashies/utils/time';
+import { racePhase } from './broadcastRows';
+
+export function gridAvailable(
+  sessionType: string | undefined,
+  {
+    sessionState,
+    carIdxLap,
+    carIdxLapCompleted,
+  }: Pick<
+    StandingsSnapshot,
+    'sessionState' | 'carIdxLap' | 'carIdxLapCompleted'
+  >,
+  drivers: readonly Driver[] | undefined
+) {
+  if (sessionType === 'Warmup') return true;
+  if (sessionType !== 'Race') return false;
+  if (racePhase(sessionType, sessionState) === 'grid') return true;
+  if (sessionState !== SessionState.Racing || !drivers?.length) return false;
+  return !drivers.some(
+    (driver) =>
+      !driver.CarIsPaceCar &&
+      !driver.IsSpectator &&
+      (carIdxLap[driver.CarIdx] >= 2 || carIdxLapCompleted[driver.CarIdx] >= 1)
+  );
+}
 
 export const defaults = getWidgetDefaultConfig('startinggrid');
 export const limits = {

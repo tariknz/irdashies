@@ -15,10 +15,12 @@ const Card = memo(function Card({
   r,
   c,
   grouped,
+  multiclass,
 }: {
   r: Entry;
   c: Presentation['c'];
   grouped: boolean;
+  multiclass: boolean;
 }) {
   const color = '#' + (r.color & 0xffffff).toString(16).padStart(6, '0');
   const number = grouped ? r.classPosition : r.position;
@@ -39,7 +41,7 @@ const Card = memo(function Card({
       </div>
       <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 px-3 text-sm leading-5">
         <div className="flex items-center gap-2">
-          {!grouped && (
+          {multiclass && !grouped && (
             <span
               title={r.label}
               className="h-3 w-1 shrink-0 rounded-sm"
@@ -176,7 +178,12 @@ function Sheet({
                 transform: c.stagger && i % 2 ? 'translateY(36px)' : undefined,
               }}
             >
-              <Card r={r} c={c} grouped={t.grouped} />
+              <Card
+                r={r}
+                c={c}
+                grouped={t.grouped}
+                multiclass={t.classes.size > 1}
+              />
             </div>
           ))}
         </div>

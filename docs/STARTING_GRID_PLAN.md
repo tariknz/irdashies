@@ -42,7 +42,8 @@ Give the operator a dedicated Starting Grid panel.
 - Move to the previous or next group of drivers, or jump to a class.
 - Select Auto to return control to the automatic presentation settings.
 - Show an ON AIR indicator and the visible range, such as “13–24 of 48”.
-- At the race start, immediately hide the grid even if the operator paused it or took manual control. Release any tower suppression. The operator can show the grid again after green.
+- Show the controls during warmup, gridding, formation laps and the first racing lap. Close the grid at green and allow the operator to recall it until the first competitor starts lap 2. At that point hide the controls, close any remaining grid and release tower suppression.
+- In the overall grid, show a class colour beside each driver only when the field has multiple classes.
 
 ## Adjustable playback settings
 
