@@ -845,6 +845,60 @@ describe('projectTraffic', () => {
     include: () => true,
   };
 
+  it('keeps a marginal pass tied during a stop, then reports the true order as the band closes', () => {
+    const input = {
+      ...base,
+      race: {
+        playerIdx: 0,
+        completed: [3, 3, 3],
+        classOf: (idx: number) => (idx === 2 ? 20 : 10),
+      },
+      carLapSeconds: () => 100,
+      carPcts: [0.5, 0.297, 0.299],
+    };
+    const previous = projectTraffic(input);
+    expect(previous.behind).toBe(2);
+    expect(previous.classTraffic?.behind).toBe(1);
+    const close = { ...input, previous, carPcts: [0.5, 0.302, 0.29] };
+    expect(projectTraffic({ ...close, tieSeconds: 0.5 })).toMatchObject({
+      behind: 1,
+      behindGap: 0,
+      ahead: null,
+      classTraffic: { behind: 1, behindGap: 0, ahead: null },
+      position: { classAfter: 1, overallAfter: 1 },
+    });
+    for (const tieSeconds of [0.1, 0]) {
+      expect(projectTraffic({ ...close, tieSeconds })).toMatchObject({
+        ahead: 1,
+        classTraffic: { ahead: 1 },
+        position: { classAfter: 2, overallAfter: 2 },
+      });
+    }
+    expect(
+      projectTraffic({ ...close, tieSeconds: 1, carPcts: [0.5, 0.32, 0.29] })
+        .ahead
+    ).toBe(1);
+  });
+
+  it('breaks equivalent displayed gaps in favour of the last neighbour only during a stop', () => {
+    const input = {
+      ...base,
+      carPcts: [0.3161, 0.3162],
+      carLapSeconds: () => 100,
+    };
+    const previous = projectTraffic({ ...input, carPcts: [0.317, 0.3162] });
+    expect(projectTraffic({ ...input, previous }).ahead).toBe(0);
+    expect(projectTraffic({ ...input, previous, tieSeconds: 1 }).ahead).toBe(1);
+    expect(
+      projectTraffic({
+        ...input,
+        previous,
+        tieSeconds: 1,
+        carPcts: [0.314, 0.3162],
+      }).ahead
+    ).toBe(0);
+  });
+
   it('accounts for a rival’s remaining pit loss in track gaps and class position together', () => {
     const forecast = (seconds: number | null) =>
       projectTraffic({

@@ -1087,7 +1087,8 @@ describe('PitStopEstimateProcessor', () => {
       persistence: memoryStore(),
       referenceLaps: () => references,
       fuel: () => undefined,
-      pitLane: () => Promise.resolve({ pitEntryPct: 0.9, pitExitPct: 0.05 }),
+      pitLane: () =>
+        Promise.resolve({ saved: { pitEntryPct: 0.9, pitExitPct: 0.05 } }),
     });
     withCalibration.onLifecycle({ type: 'enter', replay: false });
     withCalibration.init(session());
@@ -1113,7 +1114,7 @@ describe('PitStopEstimateProcessor', () => {
         persistence: memoryStore(),
         referenceLaps: () => references,
         fuel: () => undefined,
-        pitLane,
+        pitLane: async (id) => ({ saved: await pitLane(id) }),
       });
       processor.onLifecycle({ type: 'enter', replay: false });
       return processor;
@@ -1122,6 +1123,41 @@ describe('PitStopEstimateProcessor', () => {
       drive(processor, drivingCar(0.7), drivingCar(0.2), t, false, t);
       return processor.snapshot().lossSeconds;
     };
+
+    it('reports the entry forecast separately from the crossings learned during that stop', async () => {
+      const report = vi.fn<(stop: PitStopReport) => void>();
+      const processor = new PitStopEstimateProcessor({
+        persistence: memoryStore(),
+        referenceLaps: () => references,
+        fuel: () => undefined,
+        pitLane: async () => ({
+          lovely: { pitEntryPct: 0.904, pitExitPct: 0.052 },
+          saved: {
+            pitEntryPct: 0.998,
+            pitExitPct: 0.053,
+            pitExitSource: 'manual',
+          },
+        }),
+        report,
+      });
+      processor.onLifecycle({ type: 'enter', replay: false });
+      processor.init(session());
+      await settle();
+      drive(processor, pittingCar, drivingCar(0.2));
+      const validation = report.mock.calls[0][0].validation;
+      expect(validation?.forecastMarkers).toEqual({
+        pitEntryPct: 0.904,
+        pitEntrySource: 'lovely',
+        pitExitPct: 0.053,
+        pitExitSource: 'manual',
+      });
+      // The detector brackets the lane with the last off-road-flag frame
+      // before entering and the first frame back out.
+      expect(validation?.measuredMarkers).toEqual({
+        pitEntryPct: pittingCar(39.9).pct,
+        pitExitPct: pittingCar(90).pct,
+      });
+    });
 
     it('reads again in a new connection after a failed read', async () => {
       const pitLane = vi
@@ -1261,6 +1297,33 @@ describe('PitStopEstimateProcessor', () => {
     expect(gapFor([125, 125, 125, 125, 125, 100, 100, 100, 100, 100])).toBe(
       quick
     );
+  });
+
+  it('confirms acceleration with a full green circuit and rejects interrupted or implausible laps', () => {
+    const gap = (history: number[], pace: number, caution = false) => {
+      const processor = create(
+        memoryStore(learnedFile()),
+        vi.fn(),
+        [],
+        [[100], history]
+      );
+      drive(
+        processor,
+        drivingCar(0.2),
+        (t) => drivingCar(2.8 + (t - 110) / pace)(0),
+        110,
+        (t) => caution && t === 55
+      );
+      const snap = processor.snapshot();
+      return snap.aheadGapSeconds ?? -(snap.behindGapSeconds ?? NaN);
+    };
+    const fast = gap([98], 96);
+    const last = gap([100], 96);
+    expect(fast).not.toBe(last);
+    expect(gap([130, 110, 100], 96)).toBe(fast);
+    expect(gap([130, 110, 100], 96, true)).toBe(last);
+    expect(gap([130, 110, 100], 80)).toBe(last);
+    expect(gap([130, 110, 100], 102)).toBe(last);
   });
 
   it('uses green quarter-lap pace only within the bounds of the last lap and median', () => {

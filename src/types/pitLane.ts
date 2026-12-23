@@ -9,6 +9,15 @@ export interface SavedPitLaneData extends PitLaneTrackData {
   pitExitSource?: 'confirmed' | 'manual';
 }
 
+export type PitMarkerSource =
+  'manual' | 'confirmed' | 'observed' | 'lovely' | 'legacy';
+
+/** The exact layout fractions used for a forecast, independent of later learning. */
+export interface PitLaneMarkers extends PitLaneTrackData {
+  pitEntrySource: PitMarkerSource | null;
+  pitExitSource: PitMarkerSource | null;
+}
+
 export interface PitLaneBridge {
   getPitLaneData: (trackId: string) => Promise<PitLaneCalibration>;
   updatePitLaneData: (

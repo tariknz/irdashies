@@ -849,6 +849,9 @@ export interface TrafficInput {
   include: (carIdx: number) => boolean;
   /** Remaining pit loss for a known stop, null for cars we cannot place. */
   pitLossSeconds?: (carIdx: number) => number | null;
+  /** Only supplied during a stop, while the forecast still has a loss range. */
+  previous?: Traffic;
+  tieSeconds?: number;
 }
 
 export interface Traffic extends PitRejoinNeighbours {
@@ -856,18 +859,41 @@ export interface Traffic extends PitRejoinNeighbours {
   classTraffic?: PitRejoinNeighbours;
 }
 
+// A projected pass inside the uncertainty band is a tie. Keep the previous
+// side with a zero gap until the pass is clear, or the forecast converges.
+const aheadOfPlayer = (
+  carIdx: number,
+  gap: number,
+  previous: PitRejoinNeighbours | undefined,
+  tieSeconds: number
+) => {
+  if (previous && Math.abs(gap) < tieSeconds) {
+    if (previous.ahead === carIdx) return true;
+    if (previous.behind === carIdx) return false;
+  }
+  return gap > 0;
+};
+
 const considerNeighbour = (
   pair: PitRejoinNeighbours,
   carIdx: number,
-  gap: number
+  gap: number,
+  ahead: boolean,
+  previous?: PitRejoinNeighbours
 ) => {
-  if (gap > 0 && (pair.aheadGap === null || gap < pair.aheadGap)) {
-    pair.ahead = carIdx;
-    pair.aheadGap = gap;
-  } else if (gap <= 0 && (pair.behindGap === null || -gap < pair.behindGap)) {
-    pair.behind = carIdx;
-    pair.behindGap = -gap;
+  const side = ahead ? 'ahead' : 'behind';
+  const key = ahead ? 'aheadGap' : 'behindGap';
+  const distance = Math.max(0, ahead ? gap : -gap);
+  const current = pair[key];
+  if (current !== null) {
+    // Don't swap two candidates that are indistinguishable at display precision.
+    if (previous && Math.round(current * 10) === Math.round(distance * 10)) {
+      if (previous[side] === pair[side]) return;
+      if (previous[side] !== carIdx && distance >= current) return;
+    } else if (distance >= current) return;
   }
+  pair[side] = carIdx;
+  pair[key] = distance;
 };
 
 /**
@@ -903,6 +929,8 @@ export const projectTraffic = (input: TrafficInput): Traffic => {
   const ghost = wrap01(playerPct - offsetPct);
   const driveSeconds = exitPct !== null ? between(playerPct, exitPct) : 0;
   const stopSeconds = Math.max(0, lossSeconds);
+  const tieSeconds = input.tieSeconds ?? 0;
+  const previous = tieSeconds > 0 ? input.previous : undefined;
 
   // Neighbours wrap every lap. Race position instead compares absolute
   // progress, including cars a lap down and stops longer than one lap.
@@ -945,22 +973,31 @@ export const projectTraffic = (input: TrafficInput): Traffic => {
             stopSeconds + (driveSeconds * playerLapSeconds) / lap
           );
     const completed = race?.completed[carIdx] ?? -1;
+    let closeRaceOrder: boolean | undefined;
     if (position && carClass !== undefined && completed >= 0) {
       const current = (completed - playerLap) * lap + carTime - playerTime;
       // Hold the current order for unseen entries and parked cars.
       const projected = moving
         ? current + paceChange + ((stopSeconds - delay) * lap) / pace
         : current;
+      const prior =
+        carClass === playerClass ? previous?.classTraffic : previous;
+      const ahead = moving
+        ? aheadOfPlayer(carIdx, projected, prior, tieSeconds)
+        : current > 0;
+      // A class neighbour need not also be the closest car on track. When
+      // they're on our lap, keep both views on the same side of a close call.
+      if (previous && Math.abs(projected) < tieSeconds) closeRaceOrder = ahead;
       // Class rivals are ranked by absolute progress. A leader catching
       // the last car to lap it is still ahead in the race.
       if (moving && carClass === playerClass && result.classTraffic) {
-        considerNeighbour(result.classTraffic, carIdx, projected);
+        considerNeighbour(result.classTraffic, carIdx, projected, ahead, prior);
       }
       if (current > 0) {
         position.overallBefore++;
         if (carClass === playerClass) position.classBefore++;
       }
-      if (projected > 0) {
+      if (ahead) {
         position.overallAfter++;
         if (carClass === playerClass) position.classAfter++;
       }
@@ -973,9 +1010,18 @@ export const projectTraffic = (input: TrafficInput): Traffic => {
       stopSeconds * (lap / pace - 1) -
       (delay * lap) / pace;
     gap = ((((gap + lap / 2) % lap) + lap) % lap) - lap / 2;
-    considerNeighbour(result, carIdx, gap);
+    const ahead =
+      closeRaceOrder ?? aheadOfPlayer(carIdx, gap, previous, tieSeconds);
+    considerNeighbour(result, carIdx, gap, ahead, previous);
     if (!position && result.classTraffic && input.sameClass?.(carIdx)) {
-      considerNeighbour(result.classTraffic, carIdx, gap);
+      const prior = previous?.classTraffic;
+      considerNeighbour(
+        result.classTraffic,
+        carIdx,
+        gap,
+        aheadOfPlayer(carIdx, gap, prior, tieSeconds),
+        prior
+      );
     }
   }
   return result;

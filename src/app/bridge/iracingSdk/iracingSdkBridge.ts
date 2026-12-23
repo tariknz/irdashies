@@ -254,8 +254,8 @@ export async function publishIRacingSDKEvents(
               persistence: pitStopModelStorage.getPitStopModelStore(),
               pitLane: async (id, layout) => {
                 const saved = await pitLaneStorage?.getPitLaneDataForTrack(id);
-                if (saved?.pitEntryPct != null && saved.pitExitPct != null)
-                  return saved;
+                if (saved?.pitEntrySource && saved.pitExitSource)
+                  return { saved };
                 const { tracks } =
                   await import('../../../frontend/assets/data/tracks-bundle.json');
                 const track = (
@@ -265,9 +265,11 @@ export async function publishIRacingSDKEvents(
                   >
                 )[layout];
                 return {
-                  ...saved,
-                  pitEntryPct: saved?.pitEntryPct ?? track?.pitentry ?? null,
-                  pitExitPct: saved?.pitExitPct ?? track?.pitexit ?? null,
+                  saved,
+                  lovely: {
+                    pitEntryPct: track?.pitentry ?? null,
+                    pitExitPct: track?.pitexit ?? null,
+                  },
                 };
               },
               personalBest: async (...args) => {
