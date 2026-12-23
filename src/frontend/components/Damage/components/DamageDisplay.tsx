@@ -97,16 +97,16 @@ function IntegrityRow({
   if (value === null) return null;
   const warn = value <= warnAt;
   return (
-    <div className="flex items-center gap-1 text-[10px] leading-tight">
-      <span className="w-8 shrink-0 text-slate-400">{label}</span>
-      <div className="h-1.5 flex-1 overflow-hidden rounded-sm bg-slate-700">
+    <div className="contents text-[10px] leading-tight">
+      <span className="text-slate-400">{label}</span>
+      <div className="h-1.5 overflow-hidden rounded-sm bg-slate-700">
         <div
           className={`h-full ${warn ? 'bg-red-500' : 'bg-slate-300'}`}
           style={{ width: `${value * 100}%` }}
         />
       </div>
       <span
-        className={`w-8 shrink-0 text-right font-mono ${warn ? 'text-red-400' : 'text-slate-100'}`}
+        className={`text-right font-mono ${warn ? 'text-red-400' : 'text-slate-100'}`}
       >
         {formatIntegrityPct(value)}
       </span>
@@ -391,7 +391,7 @@ export const DamageDisplay = ({
         )}
 
         {showStats && (
-          <div className="flex shrink-0 flex-col gap-0.5">
+          <div className="grid shrink-0 grid-cols-[minmax(2rem,auto)_1fr_2rem] items-center gap-x-1 gap-y-0.5">
             <IntegrityRow
               label={texts.aero}
               value={aeroIntegrity(data.aeroDamage)}
@@ -421,21 +421,21 @@ export const DamageDisplay = ({
               warnAt={0.2}
             />
             {data.repairTime !== undefined && data.repairTime > 0 && (
-              <div className="mt-0.5 text-center font-mono text-[10px] text-slate-400">
+              <div className="col-span-3 mt-0.5 text-center font-mono text-[10px] text-slate-400">
                 {t('repair.time.short', {
                   seconds: data.repairTime.toFixed(1),
                 })}
               </div>
             )}
             {data.optRepairTime !== undefined && data.optRepairTime > 0 && (
-              <div className="text-center font-mono text-[10px] text-slate-500">
+              <div className="col-span-3 text-center font-mono text-[10px] text-slate-500">
                 {t('repair.optionalTime.short', {
                   seconds: data.optRepairTime.toFixed(1),
                 })}
               </div>
             )}
             {!hasDents && (repairNeeded || optRepairNeeded) && (
-              <div className="text-center text-[10px] text-amber-400">
+              <div className="col-span-3 text-center text-[10px] text-amber-400">
                 {t(repairNeeded ? 'repair.needed' : 'repair.optional')}
               </div>
             )}
