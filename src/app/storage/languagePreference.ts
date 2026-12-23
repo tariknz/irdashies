@@ -9,6 +9,9 @@ type Role = keyof LanguagePreference;
 /**
  * A language that is not available, because its folder was removed or the file
  * was edited by hand, reads as automatic. So does a file that cannot be read.
+ * The file is only written when the user changes a language: a language that
+ * comes back in a later version is chosen again, and a damaged file stays as
+ * it is until then.
  *
  * A file that exists but could not be read, for example while another program
  * holds it, is read again before the first save: a change to one language

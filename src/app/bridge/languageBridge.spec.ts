@@ -123,11 +123,18 @@ it('applies a preference the storage reads late', async () => {
   const bridge = await setupLanguageBridge();
   const subscribed = addWindow(1);
   call('language:subscribe', 'state', subscribed);
-  mocks.onRecovered?.({ app: null, overlay: 'en-XA' });
-  expect(call('language:get')).toMatchObject({ app: 'en', overlay: 'en-XA' });
+  mocks.onRecovered?.({ app: 'en-XA', overlay: null });
+  expect(call('language:get')).toMatchObject({
+    app: 'en-XA',
+    overlay: 'en-XA',
+  });
   expect(subscribed.send).toHaveBeenLastCalledWith(
     'language:changed',
     call('language:get')
+  );
+  // The main process follows too: tray, dialogs and notifications.
+  await vi.waitFor(() =>
+    expect(mainLanguage.getSnapshot().language).toBe('en-XA')
   );
   bridge.dispose();
 });
