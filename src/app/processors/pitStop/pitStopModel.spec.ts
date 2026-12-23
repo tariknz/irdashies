@@ -7,6 +7,9 @@ import type {
   ReferenceLap,
 } from '@irdashies/types';
 import {
+  advanceTyres,
+  newTyreClock,
+  liveServiceEstimate,
   fuelStopNeeded,
   median,
   modelLaneLoss,
@@ -144,10 +147,12 @@ describe('resolveLaneLoss', () => {
   it('prefers samples for the same track and car', () => {
     const file = emptyFile();
     file.transit['10:20'] = [
-      transit({ windowSeconds: 59 }),
-      transit({ at: 2, windowSeconds: 61 }),
+      transit({ source: 'player', windowSeconds: 59 }),
+      transit({ source: 'player', at: 2, windowSeconds: 61 }),
     ];
-    file.transit['10:21'] = [transit({ carId: 21, windowSeconds: 80 })];
+    file.transit['10:21'] = [
+      transit({ source: 'player', carId: 21, windowSeconds: 80 }),
+    ];
     const result = resolveLaneLoss({ ...base, file });
     expect(result).toMatchObject({ seconds: 20, source: 'learnedCar' });
   });
@@ -166,22 +171,46 @@ describe('resolveLaneLoss', () => {
     });
   });
 
-  it('falls back to the same class, then any car at the track', () => {
+  it('prefers a player stop in another car of the class over AI in the same car', () => {
     const file = emptyFile();
+    file.transit['10:20'] = [transit(), transit({ at: 2 })];
     file.transit['10:21'] = [
-      transit({ carId: 21, windowSeconds: 62 }),
-      transit({ carId: 21, at: 2, windowSeconds: 62 }),
-    ];
-    file.transit['10:22'] = [
-      transit({ carId: 22, carClassId: 31, windowSeconds: 70 }),
+      transit({ source: 'player', carId: 21, windowSeconds: 62 }),
     ];
     expect(resolveLaneLoss({ ...base, file })).toMatchObject({
       seconds: 22,
       source: 'learnedClass',
     });
     expect(resolveLaneLoss({ ...base, file, carClassId: 99 })?.source).toBe(
-      'learnedTrack'
+      'model'
     );
+  });
+
+  it('limits the influence of a field of slower AI and widens the band without geometry', () => {
+    const file = emptyFile();
+    const input = { ...base, file };
+    file.transit['10:20'] = [1, 2, 3].map((at) =>
+      transit({ at, windowSeconds: 84.5 })
+    );
+    expect(resolveLaneLoss(input)).toEqual(modelLaneLoss(input));
+    expect(resolveLaneLoss({ ...input, entryPct: null })).toMatchObject({
+      seconds: 44.5,
+      nearSeconds: 39.5,
+      farSeconds: 49.5,
+      source: 'otherCars',
+    });
+    file.transit['10:20'] = [1, 2].map((at) =>
+      transit({ at, windowSeconds: 79.5 })
+    );
+    expect(resolveLaneLoss(input)?.seconds).toBeCloseTo(38.5);
+  });
+
+  it('skips a drive-through already in storage', () => {
+    const file = emptyFile();
+    file.transit['10:20'] = [
+      transit({ source: 'player', stationarySeconds: 0 }),
+    ];
+    expect(resolveLaneLoss({ ...base, file })?.source).toBe('model');
   });
 
   it('keeps the geometry estimate after a lone Watkins Glen warmup stop', () => {
@@ -214,7 +243,7 @@ describe('resolveLaneLoss', () => {
     expect(resolveLaneLoss(input)?.source).toBe('model');
   });
 
-  it('needs a second compatible opponent stop before overriding a baseline', () => {
+  it('keeps a community baseline ahead of opponent observations', () => {
     const file = emptyFile();
     const input = { ...base, file, community: { seconds: 23, spread: 2 } };
     file.transit['10:20'] = [transit()];
@@ -223,20 +252,20 @@ describe('resolveLaneLoss', () => {
     expect(resolveLaneLoss({ ...base, file })?.source).toBe('model');
     file.transit['10:20'].push(transit({ at: 3, windowSeconds: 61 }));
     expect(resolveLaneLoss(input)).toMatchObject({
-      source: 'learnedCar',
-      seconds: 21,
+      source: 'community',
+      seconds: 23,
     });
   });
 
   it('uses the median of the five newest samples, so one bad stop does not skew it', () => {
     const file = emptyFile();
     file.transit['10:20'] = [
-      transit({ at: 1, windowSeconds: 200 }),
-      transit({ at: 2, windowSeconds: 60 }),
-      transit({ at: 3, windowSeconds: 61 }),
-      transit({ at: 4, windowSeconds: 59 }),
-      transit({ at: 5, windowSeconds: 90 }),
-      transit({ at: 6, windowSeconds: 60 }),
+      transit({ source: 'player', at: 1, windowSeconds: 200 }),
+      transit({ source: 'player', at: 2, windowSeconds: 60 }),
+      transit({ source: 'player', at: 3, windowSeconds: 61 }),
+      transit({ source: 'player', at: 4, windowSeconds: 59 }),
+      transit({ source: 'player', at: 5, windowSeconds: 90 }),
+      transit({ source: 'player', at: 6, windowSeconds: 60 }),
     ];
     expect(resolveLaneLoss({ ...base, file })?.seconds).toBe(20);
   });
@@ -244,9 +273,14 @@ describe('resolveLaneLoss', () => {
   it('does not learn from long stops, where the car is usually damaged', () => {
     const file = emptyFile();
     file.transit['10:20'] = [
-      transit({ at: 1, windowSeconds: 60 }),
-      transit({ at: 2, windowSeconds: 60 }),
-      transit({ at: 3, windowSeconds: 466, stationarySeconds: 417 }),
+      transit({ source: 'player', at: 1, windowSeconds: 60 }),
+      transit({ source: 'player', at: 2, windowSeconds: 60 }),
+      transit({
+        source: 'player',
+        at: 3,
+        windowSeconds: 466,
+        stationarySeconds: 417,
+      }),
     ];
     const result = resolveLaneLoss({ ...base, file });
     expect(result?.seconds).toBe(20);
@@ -342,11 +376,14 @@ describe('resolveServiceRule and serviceSeconds', () => {
     expect(serviceSeconds(dtm.rule, request)).toBeCloseTo(26.5);
   });
 
-  it('adds repairs after the service', () => {
+  it('overlaps repairs with the service', () => {
     const resolved = resolveServiceRule({ ...base, file: emptyFile() });
     expect(
       serviceSeconds(resolved.rule, { ...request, repairSeconds: 10 })
-    ).toBeCloseTo(56.5);
+    ).toBeCloseTo(46.5);
+    expect(
+      serviceSeconds(resolved.rule, { ...request, repairSeconds: 60 })
+    ).toBeCloseTo(62.5);
   });
 
   it('adds nothing for a drive-through with no service', () => {
@@ -401,6 +438,28 @@ describe('resolveServiceRule and serviceSeconds', () => {
         repairSeconds: 0,
       })
     ).toBeCloseTo(9.6);
+  });
+
+  it('ignores long waits and optional repairs in saved timing samples', () => {
+    const file = emptyFile();
+    file.service['default:20'] = [
+      service({ tyresChanged: 0, fuelSeconds: 10, stationarySeconds: 17 }),
+      service({
+        tyresChanged: 0,
+        fuelSeconds: 10,
+        stationarySeconds: 13,
+        optionalRepairSeconds: 5,
+      }),
+      service({
+        tyresChanged: 15,
+        fuelSeconds: 10,
+        stationarySeconds: 150,
+        serviceSeconds: 30,
+      }),
+    ];
+    const resolved = resolveServiceRule({ ...base, file });
+    expect(resolved.overheadSource).toBe('generic');
+    expect(resolved.rule.fourTyreSeconds).toBeCloseTo(20);
   });
 
   it('learns tyre time net of the overhead when the time stopped is known', () => {
@@ -502,6 +561,191 @@ describe('resolveServiceRule and serviceSeconds', () => {
   });
 });
 
+describe('liveServiceEstimate', () => {
+  // 2.5 L/s, 20 s for four tyres, 2.5 s overhead of which 1 s is the release.
+  const resolve = (ruleSet = 'default') =>
+    resolveServiceRule({
+      ruleSet,
+      carId: 20,
+      carClassId: 30,
+      carPath: 'ferrari296gt3',
+      tankLitres: 100,
+      file: emptyFile(),
+    });
+  const live = {
+    stationarySeconds: 0,
+    active: true,
+    done: false,
+    exited: false,
+    request: { fuelLitres: 60, tyres: 4, repairSeconds: 0 },
+    fuelAddedLitres: 0,
+    repairLeftSeconds: 0,
+    optRepairLeftSeconds: 0,
+    tyresLeftSeconds: 20,
+  };
+  const nothing = { fuelLitres: 0, tyres: 0, repairSeconds: 0 };
+
+  it.each([{ done: true }, { exited: true }])(
+    'is exactly the time stopped once %o',
+    (state) => {
+      const result = liveServiceEstimate(resolve(), {
+        ...live,
+        ...state,
+        stationarySeconds: 31.2,
+        optRepairLeftSeconds: 90,
+      });
+      expect(result).toMatchObject({
+        seconds: 31.2,
+        nearSeconds: 31.2,
+        farSeconds: 31.2,
+      });
+    }
+  );
+
+  it('is the full estimate before service starts, later if it starts late', () => {
+    const waiting = { ...live, active: false };
+    const resolved = resolve();
+    expect(
+      liveServiceEstimate(resolved, { ...waiting, stationarySeconds: 1 })
+    ).toEqual(serviceEstimate(resolved, live.request));
+    // 10 s waiting, 44 s of work and 1 s to release.
+    expect(
+      liveServiceEstimate(resolved, { ...waiting, stationarySeconds: 10 })
+        .seconds
+    ).toBeCloseTo(55);
+  });
+
+  it('holds the total steady while fuelling to plan', () => {
+    const total = (stationarySeconds: number, fuelAddedLitres: number) =>
+      liveServiceEstimate(resolve(), {
+        ...live,
+        stationarySeconds,
+        fuelAddedLitres,
+      }).seconds;
+    expect(total(1.5, 0)).toBeCloseTo(46.5);
+    expect(total(11.5, 25)).toBeCloseTo(46.5);
+    // Fuelling 4 s behind plan.
+    expect(total(15.5, 25)).toBeCloseTo(50.5);
+  });
+
+  it('takes the longer of fuel and tyres when the two overlap', () => {
+    const result = liveServiceEstimate(resolve('imsa'), {
+      ...live,
+      stationarySeconds: 4.5,
+      request: { fuelLitres: 10, tyres: 4, repairSeconds: 0 },
+      fuelAddedLitres: 7.5,
+      tyresLeftSeconds: 17,
+    });
+    expect(result.seconds).toBeCloseTo(22.5);
+  });
+
+  it('waits for repairs, but leaves optional ones out of the near bound', () => {
+    const repairing = {
+      ...live,
+      stationarySeconds: 10,
+      request: nothing,
+      tyresLeftSeconds: 0,
+      repairLeftSeconds: 15,
+      optRepairLeftSeconds: 90,
+    };
+    expect(liveServiceEstimate(resolve(), repairing)).toMatchObject({
+      nearSeconds: 26,
+      seconds: 101,
+      farSeconds: 101,
+    });
+  });
+
+  it('narrows the range as the work runs out', () => {
+    const result = liveServiceEstimate(resolve(), {
+      ...live,
+      stationarySeconds: 25,
+      request: { ...nothing, fuelLitres: 60 },
+      tyresLeftSeconds: 0,
+      fuelAddedLitres: 59,
+    });
+    expect(result.seconds).toBeCloseTo(26.4);
+    expect(result.nearSeconds).toBeCloseTo(26);
+    expect(result.farSeconds).toBeCloseTo(26.8);
+  });
+});
+
+describe('advanceTyres', () => {
+  const rule = (sequencing: 'fuelThenTyres' | 'simultaneous') => ({
+    fuelLitresPerSecond: 2.5,
+    fourTyreSeconds: 20,
+    sequencing,
+    overheadSeconds: 2.5,
+  });
+  const run = (
+    sequencing: 'fuelThenTyres' | 'simultaneous',
+    steps: [at: number, fuelLitres: number, tyres: number, active?: boolean][]
+  ) => {
+    const clock = newTyreClock();
+    return steps.map(([stationarySeconds, fuelLitres, tyres, active = true]) =>
+      advanceTyres(clock, rule(sequencing), {
+        active,
+        stationarySeconds,
+        fuelAddedLitres: 0,
+        request: { fuelLitres, tyres, repairSeconds: 0 },
+      })
+    );
+  };
+
+  it('waits for fuel, then counts down', () => {
+    expect(
+      run('fuelThenTyres', [
+        [1, 60, 4],
+        [20, 60, 4],
+        [25, 0, 4],
+        [30, 0, 4],
+      ])
+    ).toEqual([20, 20, 15, 10]);
+  });
+
+  it('counts down alongside fuel when the two overlap', () => {
+    expect(
+      run('simultaneous', [
+        [1, 60, 4],
+        [11, 60, 4],
+      ])
+    ).toEqual([20, 10]);
+  });
+
+  it('adds tyres requested during service, and starts again for a second one', () => {
+    expect(
+      run('fuelThenTyres', [
+        [1, 0, 2],
+        [6, 0, 4],
+        [30, 0, 4],
+        [31, 0, 4, false],
+        [32, 0, 4],
+      ])
+    ).toEqual([10, 15, 0, 0, 20]);
+  });
+
+  it('keeps tyre work in progress when flags clear early at Road Atlanta', () => {
+    expect(
+      run('simultaneous', [
+        [0, 15, 4],
+        [1, 15, 3],
+        [3, 15, 2],
+        [12, 0, 0],
+        [18, 0, 0],
+      ])
+    ).toEqual([20, 19, 17, 8, 2]);
+  });
+
+  it('does not count twice when flags clear one tyre at a time', () => {
+    expect(
+      run('fuelThenTyres', [
+        [1, 0, 4],
+        [6, 0, 3],
+        [11, 0, 2],
+      ])
+    ).toEqual([20, 15, 10]);
+  });
+});
+
 describe('tyreCount', () => {
   it('counts the four tyre bits only', () => {
     expect(tyreCount(0b1111)).toBe(4);
@@ -600,6 +844,35 @@ describe('projectTraffic', () => {
     playerLapSeconds: 100,
     include: () => true,
   };
+
+  it('accounts for a rival’s remaining pit loss in track gaps and class position together', () => {
+    const forecast = (seconds: number | null) =>
+      projectTraffic({
+        ...base,
+        carPcts: [0.5, 0.4],
+        carLapSeconds: () => 100,
+        race: { playerIdx: 0, completed: [3, 3], classOf: () => 10 },
+        include: () => false,
+        pitLossSeconds: () => seconds,
+      });
+    expect(forecast(5)).toMatchObject({
+      ahead: 1,
+      position: { classAfter: 2, overallAfter: 2 },
+      classTraffic: { ahead: 1 },
+    });
+    expect(forecast(15)).toMatchObject({
+      behind: 1,
+      position: { classAfter: 1 },
+      classTraffic: { behind: 1 },
+    });
+    expect(forecast(15).behindGap).toBeCloseTo(5);
+    expect(forecast(60).behindGap).toBeCloseTo(10);
+    expect(forecast(null)).toMatchObject({
+      ahead: null,
+      behind: null,
+      position: { classAfter: 1 },
+    });
+  });
 
   it('keeps track neighbours distinct from class and overall race order across the line', () => {
     const race = {

@@ -276,6 +276,19 @@ describe('parsePitStopModel', () => {
     expect(result.data.service['default:20'][0].stationarySeconds).toBe(9.6);
   });
 
+  it('loads an old service sample without optional repair time unchanged', () => {
+    const old = service();
+    expect(old).not.toHaveProperty('optionalRepairSeconds');
+    const result = parsePitStopModel({
+      version: 1,
+      transit: {},
+      service: { 'default:20': [old] },
+    });
+    expect(result.writable).toBe(true);
+    expect(result.droppedSamples).toBe(0);
+    expect(result.data.service['default:20']).toEqual([old]);
+  });
+
   it('is read-only when an override is invalid or the version is unknown', () => {
     expect(
       parsePitStopModel({

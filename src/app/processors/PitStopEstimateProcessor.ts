@@ -1,6 +1,7 @@
 import type {
   FuelProjectionSnapshot,
-  PitLaneTrackData,
+  SavedPitLaneData,
+  PitSampleRejection,
   PitStopEstimateBreakdown,
   PitStopEstimateSnapshot,
   PitRejoinNeighbours,
@@ -25,6 +26,11 @@ import type {
 } from './pitStop/PitStopDetector';
 import {
   circularMedian,
+  advanceTyres,
+  liveServiceEstimate,
+  newTyreClock,
+  type TyreClock,
+  type ServiceRequest,
   fuelStopNeeded,
   lapSeconds,
   parseSpeedKph,
@@ -42,6 +48,8 @@ import {
   median,
   spanSeconds,
   MAX_LANE_SAMPLE_STATIONARY_SECONDS,
+  MIN_LANE_SAMPLE_STATIONARY_SECONDS,
+  longestStopSeconds,
   transitKey,
   tyreCount,
   type Estimate,
@@ -58,6 +66,8 @@ export const PIT_STOP_ESTIMATE_CHANNEL = 'pit-stop-estimate.snapshot';
 const WINDOW_BEFORE_METRES = 300;
 const WINDOW_AFTER_METRES = 500;
 const FALLBACK_WINDOW_PCT = 0.05;
+const MAX_OPPONENT_STOPS = 15;
+const PACE_AGREEMENT = 0.02;
 const ENTRY_TOLERANCE_PCT = 0.002;
 const CAUTION = GlobalFlags.Caution | GlobalFlags.CautionWaving;
 
@@ -71,7 +81,7 @@ export interface PitStopEstimateDependencies {
   pitLane?: (
     trackId: string,
     layout: string
-  ) => Promise<PitLaneTrackData | null>;
+  ) => Promise<SavedPitLaneData | null>;
   personalBest?: (
     layout: string,
     car: string,
@@ -105,7 +115,7 @@ interface CarInfo {
 /** The estimate as it stood at pit entry, counted down during the stop. */
 interface StopPlan {
   lane: Estimate;
-  service: Estimate;
+  serviceRule: ResolvedServiceRule;
   weak: boolean;
   reference: ReferenceLap | null;
   fallbackLap: number | null;
@@ -211,7 +221,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
   private simReplay = false;
   private highWaterTime: number | null = null;
   private rewound = false;
-  private calibration: PitLaneTrackData | null = null;
+  private calibration: SavedPitLaneData | null = null;
   private layout = '';
   private personal: ReferenceLap | null = null;
   private personalKey = '';
@@ -226,6 +236,11 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
   private calibrationRequest = 0;
   private subSessionId = '';
 
+  private readonly opponentStops = new Map<
+    number,
+    { stops: number[]; typical: number }
+  >();
+  private maxStopSeconds = MAX_LANE_SAMPLE_STATIONARY_SECONDS;
   private resolvedService: ResolvedServiceRule | null = null;
   private resolvedLane: Estimate | null = null;
   private resolvedFor: unknown = null;
@@ -241,6 +256,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
   private lastPlan: StopPlan | null = null;
   private race?: RaceField;
   private lastTraffic: Around = NO_AROUND;
+  private tyres: TyreClock = newTyreClock();
   private stopPlan: StopPlan | null = null;
   private pendingPrediction:
     | ({
@@ -467,6 +483,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
         ...this.lastTraffic,
       };
       this.stopPlan = this.lastPlan;
+      this.tyres = newTyreClock();
     }
     if (
       this.pendingPrediction &&
@@ -600,14 +617,28 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       car.classEstLapSeconds > 0 &&
       car.classEstLapSeconds < player.classEstLapSeconds;
     if (latest === base && !fasterClass) return base;
-    const pace = ref
-      ? this.segmentPace(carIdx, ref, 0.25)
-      : this.detector.greenLapSeconds(carIdx);
+    // While stopped, a single corner can repeatedly swap close class rivals.
+    // Prefer a full rolling lap when there is one. Other classes can still
+    // clear traffic quickly, so keep their shorter pace samples.
+    const rolling =
+      !ref || (this.stopPlan && car?.carClassId === player?.carClassId)
+        ? this.detector.greenLapSeconds(carIdx)
+        : null;
+    const pace = rolling ?? (ref ? this.segmentPace(carIdx, ref, 0.25) : null);
     if (pace === null || !(pace > latest * 0.9 && pace < latest * 1.1))
       return base;
     if (fasterClass && pace < base) {
+      // The quarter and half lap overlap. A quick sector can skew both,
+      // so check the last full circuit as well when it was uninterrupted.
+      const full = this.detector.greenLapSeconds(carIdx);
+      if (full !== null && Math.abs(full - pace) > PACE_AGREEMENT * full)
+        return base;
       const half = this.segmentPace(carIdx, ref, 0.5);
-      if (half !== null && half < base && Math.abs(half - pace) <= 0.02 * half)
+      if (
+        half !== null &&
+        half < base &&
+        Math.abs(half - pace) <= PACE_AGREEMENT * half
+      )
         return half;
     }
     // Bound the trend by the two full-lap estimates. A rolling lap overlaps
@@ -616,7 +647,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       Math.min(latest, base),
       Math.min(Math.max(latest, base), pace)
     );
-    return ref ? bounded : (base + bounded) / 2;
+    return rolling === null ? bounded : (base + bounded) / 2;
   }
 
   /**
@@ -631,7 +662,8 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     lossSeconds: number,
     rejoinPct: number | null,
     reference: ReferenceLap | null,
-    fallbackLap: number | null
+    fallbackLap: number | null,
+    pitLossSeconds?: (carIdx: number) => number | null
   ): Around {
     const player = this.cars.get(this.playerCarIdx);
     if (offsetPct === null || !player) return NO_AROUND;
@@ -659,6 +691,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       fallbackLapSeconds: fallbackLap,
       playerLapSeconds: playerPace,
       carPcts: pcts,
+      pitLossSeconds,
       carLapSeconds: (carIdx) => {
         const own = this.cleanPace(carIdx, laps);
         if (own > 0) return own;
@@ -763,12 +796,17 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       ruleSet: this.ruleSet,
     };
 
-    if (
-      !this.isReplay() &&
-      !stop.tainted &&
-      stop.windowSeconds > 0 &&
-      stop.stationarySeconds <= MAX_LANE_SAMPLE_STATIONARY_SECONDS
-    ) {
+    const laneRejected = this.laneRejection(stop);
+    if (laneRejected === null) {
+      if (!isPlayer) {
+        const stops = this.opponentStops.get(car.carClassId)?.stops ?? [];
+        stops.push(stop.stationarySeconds);
+        if (stops.length > MAX_OPPONENT_STOPS) stops.shift();
+        this.opponentStops.set(car.carClassId, {
+          stops,
+          typical: median(stops) ?? stop.stationarySeconds,
+        });
+      }
       const key = transitKey(this.trackId, car.carId);
       deps.persistence.addTransit(key, {
         ...context,
@@ -788,12 +826,16 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
 
     if (!isPlayer) return;
     const service = stop.service;
-    if (
-      !this.isReplay() &&
-      !stop.tainted &&
-      service &&
-      service.serviceSeconds > 0
-    ) {
+    const serviceRejected: PitSampleRejection | null = this.isReplay()
+      ? 'replay'
+      : stop.tainted
+        ? 'tainted'
+        : !service || service.serviceSeconds <= 0
+          ? 'noService'
+          : service.repeated
+            ? 'repeatedService'
+            : null;
+    if (service && serviceRejected === null) {
       const key = serviceKey(this.ruleSet, car.carId);
       deps.persistence.addService(key, {
         ...context,
@@ -806,6 +848,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
         tankPct: this.tankPct,
         tyresChanged: service.tyresChanged,
         repairSeconds: service.repairSeconds,
+        optionalRepairSeconds: service.optionalRepairSeconds,
         fastRepair: service.fastRepair,
         tearOff: service.tearOff,
       });
@@ -847,7 +890,13 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
             : null,
         laneLoss: round(laneLoss, 2),
         coldLane: round(prediction?.coldLane ?? null, 2),
-        peakRepair: service?.repairSeconds ?? 0,
+        peakRepair: Math.max(
+          stop.requiredRepairSeconds,
+          service?.optionalRepairSeconds ?? 0
+        ),
+        optionalRepairSeconds: service?.optionalRepairSeconds ?? 0,
+        laneRejected,
+        serviceRejected,
         overheadExcluded: stop.tainted
           ? 'invalid stop'
           : service
@@ -905,6 +954,23 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     });
   }
 
+  private laneRejection(stop: CompletedStop): PitSampleRejection | null {
+    if (this.isReplay()) return 'replay';
+    if (stop.tainted || !(stop.windowSeconds > 0)) return 'tainted';
+    if (
+      this.sessionNum === null ||
+      this.sessionTypes.get(this.sessionNum) !== 'Race'
+    )
+      return 'notRace';
+    if (stop.stationarySeconds < MIN_LANE_SAMPLE_STATIONARY_SECONDS) {
+      return 'driveThrough';
+    }
+    if (stop.stationarySeconds > this.maxStopSeconds) return 'longStop';
+    // A car that needed repairs may have limped through the lane.
+    if (stop.requiredRepairSeconds > 0) return 'repair';
+    return null;
+  }
+
   private entryExit(file: PitStopModelFile): {
     entryPct: number | null;
     exitPct: number | null;
@@ -921,8 +987,19 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     }
     return {
       entryPct:
-        circularMedian(entries) ?? this.calibration?.pitEntryPct ?? null,
-      exitPct: circularMedian(exits) ?? this.calibration?.pitExitPct ?? null,
+        (this.calibration?.pitEntrySource
+          ? this.calibration.pitEntryPct
+          : null) ??
+        circularMedian(entries) ??
+        this.calibration?.pitEntryPct ??
+        null,
+      exitPct:
+        (this.calibration?.pitExitSource
+          ? this.calibration.pitExitPct
+          : null) ??
+        circularMedian(exits) ??
+        this.calibration?.pitExitPct ??
+        null,
     };
   }
 
@@ -952,7 +1029,20 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       entryPct === null ? null : wrap01(entryPct - window.before);
     this.approachLength = window.before + ENTRY_TOLERANCE_PCT;
     this.resolvedEnd = exitPct === null ? null : wrap01(exitPct + window.after);
+    this.resolvedService = resolveServiceRule({
+      file,
+      ruleSet: this.ruleSet,
+      carId: player.carId,
+      carClassId: player.carClassId,
+      carPath: player.carPath,
+      tankLitres: this.tankLitres,
+    });
+    this.maxStopSeconds = longestStopSeconds(
+      this.resolvedService.rule,
+      this.tankLitres * this.tankPct
+    );
     const input = {
+      maxStationarySeconds: this.maxStopSeconds,
       community: (baselines as CommunityTable)[
         timingKey(this.trackId, player.carClassId, this.pitSpeedLimitKph)
       ],
@@ -969,14 +1059,6 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     };
     this.coldLane = modelLaneLoss(input)?.seconds ?? null;
     this.resolvedLane = resolveLaneLoss(input);
-    this.resolvedService = resolveServiceRule({
-      file,
-      ruleSet: this.ruleSet,
-      carId: player.carId,
-      carClassId: player.carClassId,
-      carPath: player.carPath,
-      tankLitres: this.tankLitres,
-    });
   }
 
   private onApproach(pct: number) {
@@ -1058,6 +1140,8 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       this.publishStop(
         plan,
         progress,
+        frame,
+        pitSvFlags,
         time,
         pcts,
         include,
@@ -1071,20 +1155,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     const lane = this.resolvedLane;
     const service = this.resolvedService as ResolvedServiceRule;
 
-    const fuelLevel = numberAt(frame, 'FuelLevel') ?? 0;
-    const space = Math.max(0, this.tankLitres * this.tankPct - fuelLevel);
-    const fuelWanted =
-      (pitSvFlags & PitSvFlags.FuelFill) !== 0
-        ? Math.min(space, Math.max(0, numberAt(frame, 'PitSvFuel') ?? 0))
-        : 0;
-    const request = {
-      fuelLitres: fuelWanted,
-      tyres: tyreCount(pitSvFlags),
-      repairSeconds:
-        (pitSvFlags & PitSvFlags.FastRepair) !== 0
-          ? 0
-          : Math.max(0, numberAt(frame, 'PitRepairLeft') ?? 0),
-    };
+    const request = this.serviceRequest(frame, pitSvFlags);
     const serviceTime = serviceEstimate(service, request);
 
     if (!lane) {
@@ -1131,11 +1202,12 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     const weak =
       lane.source === 'model' ||
       lane.source === 'community' ||
+      lane.source === 'otherCars' ||
       (request.fuelLitres > 0 && service.fuelRateSource === 'generic') ||
       (request.tyres > 0 && service.tyreSource === 'generic');
     this.lastPlan = {
       lane,
-      service: serviceTime,
+      serviceRule: service,
       weak,
       reference,
       fallbackLap,
@@ -1154,24 +1226,50 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       state: caution ? 'unreliable' : weak ? 'calibrating' : 'ok',
       stopNeeded,
       inStop: false,
+      laneSeconds: lane.seconds,
+      serviceSeconds: serviceTime.seconds,
+      time,
     });
   }
 
+  /** What the pit menu asks for now. Flags clear as each job is finished. */
+  private serviceRequest(
+    frame: Telemetry,
+    pitSvFlags: number,
+    fuelAdded = 0
+  ): ServiceRequest {
+    const fuelAtStart = (numberAt(frame, 'FuelLevel') ?? 0) - fuelAdded;
+    const space = Math.max(0, this.tankLitres * this.tankPct - fuelAtStart);
+    return {
+      fuelLitres:
+        (pitSvFlags & PitSvFlags.FuelFill) !== 0
+          ? Math.min(space, Math.max(0, numberAt(frame, 'PitSvFuel') ?? 0))
+          : 0,
+      tyres: tyreCount(pitSvFlags),
+      repairSeconds:
+        (pitSvFlags & PitSvFlags.FastRepair) !== 0
+          ? 0
+          : Math.max(0, numberAt(frame, 'PitRepairLeft') ?? 0),
+    };
+  }
+
   /**
-   * During a stop: the loss planned at pit entry, less the time already lost
-   * since the window start. Service time is the real stall time once it runs
-   * longer than planned or has finished.
+   * During a stop: the lane loss planned at pit entry plus the service as it
+   * stands now, less the time already lost since the window start.
    */
   private publishStop(
     plan: StopPlan,
     progress: PlayerStopProgress,
+    frame: Telemetry,
+    pitSvFlags: number,
     time: number,
     pcts: readonly number[],
     include: Include,
     caution: boolean,
     stopNeeded: boolean | null
   ) {
-    const { reference, fallbackLap } = plan;
+    const { reference, fallbackLap, serviceRule } = plan;
+    const { rule } = serviceRule;
     const playerPct = pcts[this.playerCarIdx];
     const anchored = Number.isFinite(progress.windowStartTime);
     const startTime = anchored ? progress.windowStartTime : progress.entryTime;
@@ -1181,11 +1279,42 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
         forwardPct(startPct, playerPct) * lapSeconds(reference))
       : forwardPct(startPct, playerPct) * (fallbackLap ?? 0);
     const lostSoFar = time - startTime - driven;
-    const stall = progress.stationarySeconds;
-    const service = (planned: number) =>
-      progress.serviceDone
-        ? stall
-        : Math.max(planned, stall + progress.repairRemaining);
+    const request = this.serviceRequest(
+      frame,
+      pitSvFlags,
+      progress.fuelAddedLitres
+    );
+    // A second axle can be requested after the first flags have cleared.
+    if (progress.serviceActive) request.tyres = tyreCount(progress.tyreFlags);
+    const gone = progress.exitPct !== null || progress.leftStall;
+    const fastRepair = (pitSvFlags & PitSvFlags.FastRepair) !== 0;
+    // Some sources supply a request without usable tank telemetry. Until
+    // flow is observable, count down the plan instead of charging the entire
+    // request again on every service tick.
+    const measuredFuel = (numberAt(frame, 'FuelLevel') ?? 0) > 0;
+    const live = {
+      stationarySeconds: progress.stationarySeconds,
+      active: progress.serviceActive,
+      done: progress.serviceDone,
+      exited: gone,
+      request,
+      fuelAddedLitres: measuredFuel
+        ? progress.fuelAddedLitres
+        : Math.max(
+            0,
+            progress.stationarySeconds -
+              rule.overheadSeconds +
+              Math.min(1, rule.overheadSeconds)
+          ) * rule.fuelLitresPerSecond,
+      repairLeftSeconds: request.repairSeconds,
+      optRepairLeftSeconds: fastRepair
+        ? 0
+        : Math.max(0, numberAt(frame, 'PitOptRepairLeft') ?? 0),
+    };
+    const service = liveServiceEstimate(serviceRule, {
+      ...live,
+      tyresLeftSeconds: advanceTyres(this.tyres, rule, live),
+    });
     // Once the car leaves the lane, use the same finish as the detector.
     // Fade any model error out of the countdown as the actual order takes over.
     let windowEnd = this.windowEndPct();
@@ -1197,7 +1326,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       if (travelled < 0.5) remaining = Math.max(0, 1 - travelled / after);
     }
     const left = (lane: number, planned: number) =>
-      remaining * Math.max(0, lane + service(planned) - lostSoFar);
+      remaining * Math.max(0, lane + planned - lostSoFar);
 
     const rejoinPct =
       windowEnd !== null && forwardPct(playerPct, windowEnd) < 0.5
@@ -1206,9 +1335,9 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
 
     this.publishRejoin({
       losses: {
-        mid: left(plan.lane.seconds, plan.service.seconds),
-        near: left(plan.lane.nearSeconds, plan.service.nearSeconds),
-        far: left(plan.lane.farSeconds, plan.service.farSeconds),
+        mid: left(plan.lane.seconds, service.seconds),
+        near: left(plan.lane.nearSeconds, service.nearSeconds),
+        far: left(plan.lane.farSeconds, service.farSeconds),
       },
       pcts,
       include,
@@ -1218,10 +1347,17 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       state: caution ? 'unreliable' : plan.weak ? 'calibrating' : 'ok',
       stopNeeded,
       inStop: true,
+      laneSeconds: plan.lane.seconds,
+      serviceSeconds:
+        this.pendingPrediction?.breakdown?.serviceSeconds ?? service.seconds,
+      time,
     });
   }
 
   private publishRejoin(input: {
+    laneSeconds: number;
+    serviceSeconds: number;
+    time: number;
     losses: { mid: number; near: number; far: number };
     pcts: readonly number[];
     include: Include;
@@ -1246,7 +1382,31 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       losses.mid,
       input.rejoinPct,
       reference,
-      fallbackLap
+      fallbackLap,
+      (idx) => {
+        const stop = this.detector.opponentStop(idx);
+        if (
+          !stop ||
+          idx === this.playerCarIdx ||
+          stop.stationary > this.maxStopSeconds
+        )
+          return null;
+        const car = this.cars.get(idx);
+        if (!car || car.ignored) return null;
+        const driven = reference
+          ? spanSeconds(reference, stop.windowStartPct, pcts[idx])
+          : fallbackLap &&
+            forwardPct(stop.windowStartPct, pcts[idx]) * fallbackLap;
+        if (driven === null) return null;
+        const expected =
+          this.opponentStops.get(car.carClassId)?.typical ??
+          input.serviceSeconds;
+        const stationary = this.detector.leftStall(idx)
+          ? stop.stationary
+          : Math.max(stop.stationary, expected);
+        const lost = input.time - stop.windowStartTime - driven;
+        return Math.max(0, input.laneSeconds + stationary - lost);
+      }
     );
     const entry = input.inStop ? this.pendingPrediction?.position : undefined;
     const position =
@@ -1339,6 +1499,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     this.lastTraffic = NO_AROUND;
     this.exitTraffic = null;
     this.detector.reset();
+    this.opponentStops.clear();
     this.pendingPrediction = null;
     this.stopPlan = null;
   }

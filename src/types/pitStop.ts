@@ -20,6 +20,7 @@ export type PitEstimateSource =
   | 'learnedCar'
   | 'learnedClass'
   | 'learnedTrack'
+  | 'otherCars'
   | 'table'
   | 'tableDefault'
   | 'model'
@@ -67,6 +68,7 @@ export interface PitServiceSample extends PitSampleContext {
   /** Bitmask LF=1, RF=2, LR=4, RR=8. */
   tyresChanged: number;
   repairSeconds: number;
+  optionalRepairSeconds?: number;
   fastRepair: boolean;
   tearOff: boolean;
 }
@@ -144,6 +146,16 @@ export type PitStopTaintReason =
   | 'reversed'
   | 'jumped';
 
+export type PitSampleRejection =
+  | 'replay'
+  | 'tainted'
+  | 'notRace'
+  | 'driveThrough'
+  | 'longStop'
+  | 'repair'
+  | 'repeatedService'
+  | 'noService';
+
 export interface PitStopEstimateBreakdown {
   /** Portion of the full window loss already incurred when projecting traffic. */
   approachLossSeconds?: number;
@@ -174,7 +186,7 @@ export interface PitStopReport {
   /** The player's lap when entering the pit lane. */
   lap: number | null;
   cautionDuringStop: boolean;
-  /** Empty for a clean stop, which is learned from. */
+  /** Empty for a clean measurement. Learning also checks eligibility. */
   taintReasons: PitStopTaintReason[];
   /** Seconds after pit entry when the stop was first tainted. */
   firstTaintSeconds: number | null;
@@ -196,6 +208,9 @@ export interface PitStopReport {
     laneLoss: number | null;
     coldLane: number | null;
     peakRepair: number;
+    optionalRepairSeconds?: number;
+    laneRejected?: PitSampleRejection | null;
+    serviceRejected?: PitSampleRejection | null;
     overheadExcluded: string | null;
     exitAhead: number | null;
     exitBehind: number | null;
