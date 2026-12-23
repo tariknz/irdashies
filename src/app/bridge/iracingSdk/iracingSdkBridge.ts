@@ -265,6 +265,7 @@ export async function publishIRacingSDKEvents(
                   >
                 )[layout];
                 return {
+                  ...saved,
                   pitEntryPct: saved?.pitEntryPct ?? track?.pitentry ?? null,
                   pitExitPct: saved?.pitExitPct ?? track?.pitexit ?? null,
                 };

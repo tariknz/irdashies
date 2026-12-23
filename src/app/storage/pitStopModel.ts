@@ -70,6 +70,8 @@ export const isServiceSample = (value: unknown): value is PitServiceSample =>
   isNumber(value.tankPct) &&
   isNumber(value.tyresChanged) &&
   isNumber(value.repairSeconds) &&
+  (value.optionalRepairSeconds === undefined ||
+    isNumber(value.optionalRepairSeconds)) &&
   typeof value.fastRepair === 'boolean' &&
   typeof value.tearOff === 'boolean';
 
