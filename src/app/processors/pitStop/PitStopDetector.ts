@@ -1,4 +1,8 @@
-import { TrackLocation, type PitStopTaintReason } from '@irdashies/types';
+import {
+  TrackLocation,
+  type PitStopTaintReason,
+  type ReferenceLap,
+} from '@irdashies/types';
 import { PitSvFlags } from '../../../types/irSdk/enums';
 import { forwardPct } from './pitStopModel';
 
@@ -74,6 +78,7 @@ export interface CompletedStop {
 export interface PlayerStopProgress {
   entryTime: number;
   entryPct: number;
+  exitPct: number | null;
   /** NaN when the approach was not seen. */
   windowStartTime: number;
   windowStartPct: number;
@@ -127,6 +132,7 @@ const wrap01 = (value: number) => ((value % 1) + 1) % 1;
 
 export class PitStopDetector {
   private readonly passed: Float64Array;
+  private readonly rollingLap: Float64Array;
   private readonly prevPct: Float64Array;
   private readonly prevTime: Float64Array;
   private readonly lastPitTime: Float64Array;
@@ -137,6 +143,10 @@ export class PitStopDetector {
   private lastServiceFrame = 0;
   private lastTime = NaN;
   private lastCautionTime = NaN;
+  private lastGapTime = NaN;
+  private playerIdx = -1;
+  private lastInvalidTime = NaN;
+  private observedLap: ReferenceLap | null = null;
   private readonly events: DetectorEvents = {
     completed: [],
     playerEntered: false,
@@ -144,6 +154,7 @@ export class PitStopDetector {
 
   constructor(private readonly maxCars = 64) {
     this.passed = new Float64Array(maxCars * BUCKETS);
+    this.rollingLap = new Float64Array(maxCars);
     this.prevPct = new Float64Array(maxCars);
     this.prevTime = new Float64Array(maxCars);
     this.lastPitTime = new Float64Array(maxCars);
@@ -154,6 +165,7 @@ export class PitStopDetector {
 
   reset(): void {
     this.passed.fill(NaN);
+    this.rollingLap.fill(NaN);
     this.prevPct.fill(-1);
     this.prevTime.fill(NaN);
     this.lastPitTime.fill(NaN);
@@ -163,6 +175,10 @@ export class PitStopDetector {
     this.service = this.freshService();
     this.lastTime = NaN;
     this.lastCautionTime = NaN;
+    this.lastGapTime = NaN;
+    this.playerIdx = -1;
+    this.lastInvalidTime = NaN;
+    this.observedLap = null;
   }
 
   private freshService(): ServiceState {
@@ -193,6 +209,24 @@ export class PitStopDetector {
       this.reset();
     }
     if (frame.caution) this.lastCautionTime = frame.time;
+    if (dt >= 1) this.lastGapTime = frame.time;
+    if (frame.caution || dt >= 1) this.rollingLap.fill(NaN);
+    const player = frame.playerCarIdx;
+    if (this.playerIdx !== player) {
+      this.playerIdx = player;
+      this.observedLap = null;
+      this.lastInvalidTime = frame.time;
+    }
+    if (
+      dt >= 1 ||
+      frame.caution ||
+      frame.playerTowing ||
+      frame.playerReversing ||
+      frame.onPitRoad[player] ||
+      frame.surface[player] !== TrackLocation.OnTrack ||
+      !(frame.pct[player] >= 0)
+    )
+      this.lastInvalidTime = frame.time;
 
     const cars = Math.min(this.maxCars, frame.pct.length);
     for (let carIdx = 0; carIdx < cars; carIdx++) {
@@ -207,7 +241,10 @@ export class PitStopDetector {
     const pct = frame.pct[carIdx];
     const surface = frame.surface[carIdx] ?? TrackLocation.NotInWorld;
     const onPitRoad = frame.onPitRoad[carIdx] ?? false;
-    if (onPitRoad) this.lastPitTime[carIdx] = frame.time;
+    if (onPitRoad) {
+      this.lastPitTime[carIdx] = frame.time;
+      this.rollingLap[carIdx] = NaN;
+    }
     const wasOnPitRoad = this.prevOnPitRoad[carIdx] === 1;
     const prevSurface = this.prevSurface[carIdx];
     const isPlayer = carIdx === frame.playerCarIdx;
@@ -339,6 +376,7 @@ export class PitStopDetector {
     } else if (Number.isFinite(this.prevTime[carIdx])) {
       const base = carIdx * BUCKETS;
       this.passed.fill(NaN, base, base + BUCKETS);
+      this.rollingLap[carIdx] = NaN;
       this.prevTime[carIdx] = NaN;
     }
   }
@@ -384,11 +422,53 @@ export class PitStopDetector {
     return {
       entryTime: stop.entryTime,
       entryPct: stop.entryPct,
+      exitPct: stop.phase === 'exiting' ? stop.exitPct : null,
       windowStartTime: stop.windowStartTime,
       windowStartPct: stop.windowStartPct,
       stationarySeconds: stop.stationary,
       repairRemaining: this.service.active ? this.service.remaining : 0,
       serviceDone: this.service.result !== null,
+    };
+  }
+
+  /** Pit predictions only. Never publish a coarse lap as a driver best. */
+  playerReference(carIdx: number): ReferenceLap | null {
+    return carIdx === this.playerIdx ? this.observedLap : null;
+  }
+
+  // The previous lap's crossing times are still intact just before bucket zero
+  // is overwritten. Only copy a complete, quicker green lap, once at the line.
+  private crossLine(base: number, finish: number) {
+    const start = this.passed[base];
+    if (!(start > this.lastInvalidTime)) return;
+    const duration = finish - start;
+    if (
+      !(duration > 1) ||
+      (this.observedLap && duration >= this.observedLap.finishTime)
+    )
+      return;
+    let previous = start;
+    for (let i = 1; i < BUCKETS; i++) {
+      const time = this.passed[base + i];
+      if (!(time > previous && time < finish)) return;
+      previous = time;
+    }
+    const pointPos = new Float32Array(BUCKETS);
+    const times = new Float32Array(BUCKETS);
+    for (let i = 1; i < BUCKETS; i++) {
+      pointPos[i] = i / BUCKETS;
+      times[i] = this.passed[base + i] - start;
+    }
+    this.observedLap = {
+      pointPos,
+      times,
+      tangents: new Float32Array(BUCKETS),
+      interval: 1 / BUCKETS,
+      pointsCount: BUCKETS,
+      startTime: 0,
+      finishTime: duration,
+      lastTrackedPct: 1,
+      isCleanLap: true,
     };
   }
 
@@ -407,17 +487,38 @@ export class PitStopDetector {
       for (let guard = 0; guard <= BUCKETS; guard++) {
         const bucketPct = b / BUCKETS;
         const along = forwardPct(prevPct, bucketPct);
-        if (along > step) break;
-        this.passed[base + b] = prevTime + (along / step) * (time - prevTime);
+        // Rounding at an exact boundary can put the bucket one ulp beyond
+        // the step. Dropping it would leave a hole for the rest of the lap.
+        if (along > step + Number.EPSILON) break;
+        const crossing =
+          prevTime + Math.min(1, along / step) * (time - prevTime);
+        const prior = this.passed[base + b];
+        this.rollingLap[carIdx] =
+          this.lastPitTime[carIdx] >= prior ||
+          this.lastCautionTime >= prior ||
+          this.lastGapTime >= prior
+            ? NaN
+            : crossing - prior;
+        if (b === 0 && carIdx === this.playerIdx)
+          this.crossLine(base, crossing);
+        this.passed[base + b] = crossing;
         if (b === bucket) break;
         b = (b + 1) % BUCKETS;
       }
     } else if (step > MAX_STEP_PCT) {
+      this.rollingLap[carIdx] = NaN;
+      if (carIdx === this.playerIdx) this.lastInvalidTime = time;
       if (step < 1 - MAX_STEP_PCT) {
         this.passed.fill(NaN, base, base + BUCKETS);
       }
       this.passed[base + bucket] = time;
     }
+  }
+
+  /** Time between passes of the most recent bucket, independent of corner speed. */
+  greenLapSeconds(carIdx: number): number | null {
+    const seconds = this.rollingLap[carIdx];
+    return seconds > 0 ? seconds : null;
   }
 
   /** Exclude any segment containing a stop, caution or missing crossing. */

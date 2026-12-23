@@ -373,6 +373,77 @@ describe('PitStopEstimateProcessor', () => {
     });
   });
 
+  it('ignores a one-second class placeholder and uses clean pace until a lap is observed', () => {
+    const data = session();
+    for (const driver of data.DriverInfo.Drivers) driver.CarClassEstLapTime = 1;
+    let samples: number[][] = [];
+    const processor = new PitStopEstimateProcessor({
+      persistence: memoryStore(learnedFile()),
+      referenceLaps: () => undefined,
+      fuel: () => undefined,
+      lapTimes: () => ({
+        lapTimes: [],
+        cleanLapTimeHistory: samples,
+        lapTimeHistory: samples,
+        sessionNum: 0,
+        version: 1,
+      }),
+    });
+    processor.onLifecycle({ type: 'enter', replay: false });
+    processor.init(data);
+    const sample = (time: number, pct: number) => {
+      const f = frame(time, drivingCar(pct)(0), drivingCar(0.8)(0));
+      f.PitSvFlags.value[0] = 0;
+      processor.onFrame(f);
+      return processor.snapshot();
+    };
+    expect(sample(0, 0.99)).toMatchObject({
+      offsetPct: null,
+      lapsLost: 0,
+      aheadCarIdx: null,
+      behindCarIdx: null,
+    });
+    samples = [[100]];
+    expect(sample(0.1, 0.995).offsetPct).toBe(0.15);
+    // A 100 s lap with 70 s in the first half and 30 s in the second.
+    // At the line a 15 s loss now puts us at 75%, behind the rival at 80%.
+    for (let i = 0; i <= 1000; i++) {
+      const t = i / 10;
+      sample(t + 0.2, t < 70 ? t / 140 : 0.5 + (t - 70) / 60);
+    }
+    expect(processor.snapshot()).toMatchObject({
+      offsetPct: 0.25,
+      aheadCarIdx: OPPONENT,
+      aheadGapSeconds: 3,
+    });
+    sample(5, 0.2);
+    expect(sample(101, 0).offsetPct).toBe(0.15);
+  });
+
+  it('uses a rival’s rolling lap to confirm a slowdown without a reference', () => {
+    const gapFor = (samples: number[], caution = false) => {
+      const processor = create(
+        memoryStore(learnedFile()),
+        vi.fn(),
+        [],
+        [[100], samples]
+      );
+      drive(
+        processor,
+        drivingCar(0.5),
+        (t) => drivingCar(0.2 + t / 106)(0),
+        110,
+        (t) => caution && t === 20
+      );
+      const snap = processor.snapshot();
+      return snap.aheadGapSeconds ?? -(snap.behindGapSeconds ?? NaN);
+    };
+    const slowing = [100, 100, 106];
+    expect(gapFor(slowing)).toBe(gapFor([103]));
+    expect(gapFor(slowing, true)).toBe(gapFor([100]));
+    expect(gapFor(slowing)).not.toBe(gapFor([100]));
+  });
+
   it('moves other cars at their own pace in the predicted gaps', () => {
     // Positive: the other car ahead of the rejoin point; negative: behind.
     const signedGap = (lapTimes: number[]) => {
@@ -764,6 +835,26 @@ describe('PitStopEstimateProcessor', () => {
     const after = at(101);
     expect(after.inStop).toBe(false);
     expect(after.lossSeconds).toBeGreaterThan(30);
+  });
+
+  it('lets the observed order take over after a quicker than planned pit exit', () => {
+    const file = learnedFile();
+    file.transit['10:20'][0].windowSeconds += 4;
+    const processor = create(memoryStore(file));
+    // Four seconds of model error would put a rival 1 s behind on the wrong side.
+    const rival = drivingCar(0.14);
+    drive(processor, pittingCar, rival, 90);
+    expect(processor.snapshot()).toMatchObject({
+      inStop: true,
+      lossSeconds: 4,
+    });
+    drive(processor, pittingCar, rival, 99.9, false, 90.1);
+    expect(processor.snapshot()).toMatchObject({
+      inStop: true,
+      lossSeconds: 0,
+      behindCarIdx: OPPONENT,
+      behindGapSeconds: 1,
+    });
   });
 
   it('shows the cars either side of the rejoin point', () => {
