@@ -1,33 +1,11 @@
 import { useContext, useEffect, useMemo } from 'react';
-import type {
-  PitLaneBridge,
-  PitLaneCalibration,
-  PitLaneTrackData,
-  SavedPitLaneData,
-} from '@irdashies/types';
+import type { PitLaneBridge, PitLaneCalibration } from '@irdashies/types';
+import { resolvePitLane } from '../../../shared/pitLane';
 import { DemoModeContext } from '@irdashies/frontend/widgetDemo/demoable';
 import { loadLovelyPitLane } from '@irdashies/utils/trackData';
 import logger from '@irdashies/utils/logger';
 import { useSessionStore } from '../SessionStore/SessionStore';
 import { usePitLaneStore } from './PitLaneStore';
-
-export function resolvePitLane(
-  lovely: PitLaneTrackData | null,
-  saved: SavedPitLaneData | null
-): PitLaneTrackData {
-  return {
-    pitEntryPct:
-      (saved?.pitEntrySource ? saved.pitEntryPct : null) ??
-      lovely?.pitEntryPct ??
-      saved?.pitEntryPct ??
-      null,
-    pitExitPct:
-      (saved?.pitExitSource ? saved.pitExitPct : null) ??
-      lovely?.pitExitPct ??
-      saved?.pitExitPct ??
-      null,
-  };
-}
 
 /** Apply the bundled default immediately and follow confirmed changes from main. */
 export const usePitLaneDetection = (

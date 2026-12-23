@@ -1,3 +1,5 @@
+import type { PitLaneMarkers, PitLaneTrackData } from './pitLane';
+
 /** Rule families from the 26S4 pit regulations table. */
 export type PitRuleFamily = 'default' | 'imsa' | 'nec' | 'dtm';
 
@@ -207,6 +209,8 @@ export interface PitStopReport {
     transitionLoss: number | null;
     laneLoss: number | null;
     coldLane: number | null;
+    forecastMarkers?: PitLaneMarkers | null;
+    measuredMarkers?: PitLaneTrackData;
     peakRepair: number;
     optionalRepairSeconds?: number;
     laneRejected?: PitSampleRejection | null;

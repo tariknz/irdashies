@@ -28,7 +28,9 @@ const mocks = vi.hoisted(() => {
   return {
     ...host,
     connected: true,
-    startFrameWaiter: vi.fn<(hz: number, wake: () => void) => boolean>(() => false),
+    startFrameWaiter: vi.fn<(hz: number, wake: () => void) => boolean>(
+      () => false
+    ),
     setFrameRate: vi.fn(),
     readFrame: vi.fn(() => 0),
     getSessionData: vi.fn((): Session | null => null),
@@ -739,6 +741,20 @@ describe('pit stop estimate during tape playback', () => {
     expect(mocks.appendPitStopReport).not.toHaveBeenCalled();
     expect(mocks.addTransit).not.toHaveBeenCalled();
     expect(mocks.addService).not.toHaveBeenCalled();
+  });
+
+  it('loads the exact layout even when both untagged Road America markers exist', async () => {
+    mocks.pitLane.mockResolvedValueOnce({
+      pitEntryPct: 0.998,
+      pitExitPct: 0.054,
+    });
+    const { bridge } = await startBridge();
+    bridge.stop();
+    const lookup = mocks.createHost.mock.calls[0][0].pitStopEstimate?.pitLane;
+    expect(await lookup?.('596', 'roadamerica 2026 full')).toEqual({
+      saved: { pitEntryPct: 0.998, pitExitPct: 0.054 },
+      lovely: { pitEntryPct: 0.954, pitExitPct: 0.055 },
+    });
   });
 
   it('saves the report for the same stop outside tape playback', async () => {
