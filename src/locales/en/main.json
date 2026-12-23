@@ -22,8 +22,6 @@
   "ibt.truncatedVariables": "Variable header array is truncated",
   "ibt.unsupportedVersion": "Unsupported .ibt version ({{version}})",
   "incidents.unknownDriver": "Unknown",
-  "keybindings.conflict": "Shortcut already bound to \"{{action}}\" in irDashies. Choose another combination.",
-  "keybindings.invalidButton": "Invalid controller button. Choose another button.",
   "keybindings.streamChat.description": "Show / hide the Stream Chat widget",
   "keybindings.streamChat.label": "Stream Chat",
   "lapTrace.couldNotImportIbt": "Could not import the selected .ibt file",

@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { useT } from '@irdashies/i18n';
 
 interface SettingNumberRowProps {
   title: string;
@@ -26,6 +27,7 @@ export function SettingNumberRow({
   units,
   onChange,
 }: SettingNumberRowProps) {
+  const t = useT('settings');
   const descriptionId = useId();
   return (
     <div className="flex min-h-9 flex-wrap items-center justify-between gap-4">
@@ -47,7 +49,7 @@ export function SettingNumberRow({
         {details && (
           <details className="mt-1 text-sm text-slate-400">
             <summary className="min-h-9 cursor-pointer py-2 text-slate-300">
-              Why adjust this?
+              {t('control.whyAdjustThis')}
             </summary>
             <p className="pb-2 leading-relaxed">{details}</p>
           </details>

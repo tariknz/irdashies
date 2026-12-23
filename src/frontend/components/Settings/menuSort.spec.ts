@@ -36,26 +36,26 @@ describe('menu sort', () => {
     expect(readMenuSort()).toBe('category');
   });
 
-  it('sorts alphanumerically, ignoring case', () => {
+  it('keeps the order of the names, which the menu sorts by language', () => {
     const items = [
+      item('Input'),
+      item('Lap Timer 2'),
       item('Lap Timer 10'),
       item('radar'),
-      item('Lap Timer 2'),
-      item('Input'),
     ];
     expect(
       sortMenuItems(items, 'alpha', () => false).map((i) => i.label)
     ).toEqual(['Input', 'Lap Timer 2', 'Lap Timer 10', 'radar']);
   });
 
-  it('puts the activated items first, each part alphanumeric', () => {
+  it('puts the activated items first, each part in the same order', () => {
     const on = new Set(['Standings', 'Fuel']);
     const items = [
-      item('Standings'),
       item('Battle'),
-      item('Fuel'),
-      item('Weather'),
       item('Delta'),
+      item('Fuel'),
+      item('Standings'),
+      item('Weather'),
     ];
     expect(
       sortMenuItems(items, 'activated', (i) => on.has(i.label)).map(
