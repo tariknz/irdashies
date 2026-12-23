@@ -353,17 +353,6 @@ export const DERIVED: readonly Derived[] = [
     file: 'src/frontend/utils/getFlag.tsx',
     texts: ['BLACK', 'BLUE', 'NO'],
   },
-
-  // Main process.
-  {
-    file: 'src/app/webserver/componentServer.ts',
-    texts: [
-      'Full dashboard',
-      'Single widgets',
-      'This profile has no widgets.',
-      'off on desktop',
-    ],
-  },
 ];
 
 /** Words the simulators send, shown as they are, and recorded data with them. */
