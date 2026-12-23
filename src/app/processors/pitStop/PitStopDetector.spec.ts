@@ -106,6 +106,48 @@ const run = (options: {
 };
 
 describe('PitStopDetector', () => {
+  it('keeps only a complete green player lap and clears it on reset', () => {
+    run({
+      until: 251,
+      car: (t) => ({
+        pct: (0.5 + t / 100) % 1,
+        onPitRoad: false,
+        surface: TrackLocation.OnTrack,
+      }),
+      cautionAt: 160,
+      cautionUntil: 161,
+      onFrame(t, detector) {
+        if (t === 149) expect(detector.playerReference(0)).toBeNull();
+        if (t !== 251) return;
+        expect(detector.playerReference(0)?.finishTime).toBeCloseTo(100);
+        expect(detector.playerReference(0)?.times[200]).toBeCloseTo(50);
+        expect(detector.playerReference(1)).toBeNull();
+        expect(detector.greenLapSeconds(0)).toBeNull();
+        detector.reset();
+        expect(detector.playerReference(0)).toBeNull();
+      },
+    });
+  });
+
+  it.each([
+    { cautionAt: 80, cautionUntil: 81 },
+    { towedAt: 80 },
+    { reversedAt: 80 },
+  ])('rejects an interrupted first lap %o', (interruption) => {
+    run({
+      ...interruption,
+      until: 151,
+      car: (t) => ({
+        pct: (0.5 + t / 100) % 1,
+        onPitRoad: false,
+        surface: TrackLocation.OnTrack,
+      }),
+      onFrame(t, detector) {
+        if (t === 151) expect(detector.playerReference(0)).toBeNull();
+      },
+    });
+  });
+
   it('only times uninterrupted green running for the traffic pace estimate', () => {
     run({
       cautionAt: 10,
