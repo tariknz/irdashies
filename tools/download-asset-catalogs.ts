@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 
 const catalogs = {
   cars: 'car/get',
+  'car-classes': 'carclass/get',
   flairs: 'lookup/flairs',
   series: 'series/get',
   tracks: 'track/assets',
