@@ -35,6 +35,7 @@ export interface DetectorFrame {
   pitSvFlags: number;
   repairLeft: number;
   optionalRepairLeft?: number;
+  fastRepairUsed?: number;
   speed?: number | null;
   playerTowing: boolean;
   playerReversing: boolean;
@@ -75,6 +76,7 @@ export interface CompletedStop {
   caution: boolean;
   /** Peak on pit road, including visits without an active service event. */
   requiredRepairSeconds: number;
+  optionalRepairSeconds: number;
   service: ServiceObservation | null;
 }
 
@@ -130,6 +132,8 @@ interface ServiceState {
   beforeFirstRise: number | null;
   lastRise: number | null;
   seenFlags: number;
+  fastRepairAtEntry?: number;
+  usedFastRepair: boolean;
   runs: number;
   optRepair: number;
   repair: number;
@@ -224,6 +228,7 @@ export class PitStopDetector {
       beforeFirstRise: null,
       lastRise: null,
       seenFlags: 0,
+      usedFastRepair: false,
       runs: 0,
       optRepair: 0,
       repair: 0,
@@ -428,6 +433,7 @@ export class PitStopDetector {
     this.stops.delete(carIdx);
     const service = isPlayer ? this.service.result : null;
     const requiredRepairSeconds = isPlayer ? this.service.repair : 0;
+    const optionalRepairSeconds = isPlayer ? this.service.optRepair : 0;
     if (isPlayer) this.service = this.freshService();
     if (stop.stationary > MAX_STATIONARY_SECONDS) {
       taint(stop, 'longStop', crossing);
@@ -450,6 +456,7 @@ export class PitStopDetector {
           ? null
           : Number(stop.firstTaintSeconds.toFixed(1)),
       requiredRepairSeconds,
+      optionalRepairSeconds,
       service,
     });
   }
@@ -618,6 +625,13 @@ export class PitStopDetector {
     if (!stop) return;
 
     if (stop.phase === 'inLane') {
+      // The request flag can disappear on the first active service frame.
+      // FastRepairUsed counts the whole session, so compare with this entry.
+      if (frame.fastRepairUsed !== undefined) {
+        state.fastRepairAtEntry ??= frame.fastRepairUsed;
+        state.usedFastRepair ||= frame.fastRepairUsed > state.fastRepairAtEntry;
+        if (state.result) state.result.fastRepair = state.usedFastRepair;
+      }
       if (frame.repairLeft > state.repair) state.repair = frame.repairLeft;
       state.optRepair = Math.max(
         state.optRepair,
@@ -673,7 +687,10 @@ export class PitStopDetector {
         tyresChanged: state.seenFlags & TYRE_BITS,
         repairSeconds: state.repair,
         optionalRepairSeconds: state.optRepair,
-        fastRepair: (state.seenFlags & PitSvFlags.FastRepair) !== 0,
+        fastRepair:
+          state.fastRepairAtEntry === undefined
+            ? (state.seenFlags & PitSvFlags.FastRepair) !== 0
+            : state.usedFastRepair,
         tearOff: (state.seenFlags & PitSvFlags.WindshieldTearoff) !== 0,
         repeated: state.runs > 1,
       };

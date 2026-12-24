@@ -3,38 +3,52 @@ import { useChannelSelector, useSessionDrivers } from '@irdashies/context';
 import type {
   Driver,
   FuelConfig,
+  PitRejoinProjection,
   PitStopEstimateSnapshot,
 } from '@irdashies/types';
 
-const selectRejoin = (all: boolean) => (s: PitStopEstimateSnapshot) => ({
+const selectTraffic = (s: PitRejoinProjection, all: boolean) => ({
   position: s.position,
-  state: s.state,
-  inStop: s.inStop,
   loss: s.lossSeconds,
   uncertain: all ? s.trafficUncertain : s.classTraffic?.uncertain,
   ahead: all ? s.aheadCarIdx : (s.classTraffic?.ahead ?? null),
   behind: all ? s.behindCarIdx : (s.classTraffic?.behind ?? null),
   aheadGap: all ? s.aheadGapSeconds : (s.classTraffic?.aheadGap ?? null),
   behindGap: all ? s.behindGapSeconds : (s.classTraffic?.behindGap ?? null),
+});
+const selectRejoin = (all: boolean) => (s: PitStopEstimateSnapshot) => ({
+  ...selectTraffic(s, all),
+  state: s.state,
+  inStop: s.inStop,
+  leaveNow: s.leaveNow && selectTraffic(s.leaveNow, all),
   needed: s.fuelStopNeeded,
 });
 const selectAll = selectRejoin(true);
 const selectClass = selectRejoin(false);
-export type Prediction = Omit<ReturnType<typeof selectAll>, 'position'> &
-  Pick<PitStopEstimateSnapshot, 'position'>;
-const equal = (a: Prediction, b: Prediction) =>
+type Traffic = Omit<ReturnType<typeof selectTraffic>, 'position'> &
+  Pick<PitRejoinProjection, 'position'>;
+export type Prediction = Traffic &
+  Pick<ReturnType<typeof selectAll>, 'state' | 'inStop' | 'needed'> & {
+    leaveNow?: Traffic;
+  };
+const equalTraffic = (a: Traffic, b: Traffic) =>
   a.position?.classBefore === b.position?.classBefore &&
   a.position?.classAfter === b.position?.classAfter &&
   a.position?.overallBefore === b.position?.overallBefore &&
   a.position?.overallAfter === b.position?.overallAfter &&
-  a.state === b.state &&
-  a.inStop === b.inStop &&
   a.loss === b.loss &&
   a.uncertain === b.uncertain &&
   a.ahead === b.ahead &&
   a.behind === b.behind &&
   a.aheadGap === b.aheadGap &&
-  a.behindGap === b.behindGap &&
+  a.behindGap === b.behindGap;
+const equal = (a: Prediction, b: Prediction) =>
+  equalTraffic(a, b) &&
+  (a.leaveNow && b.leaveNow
+    ? equalTraffic(a.leaveNow, b.leaveNow)
+    : a.leaveNow === b.leaveNow) &&
+  a.state === b.state &&
+  a.inStop === b.inStop &&
   a.needed === b.needed;
 
 export interface RejoinData {

@@ -50,3 +50,30 @@ export const InPitLane: Story = {
 export const CloseCall: Story = {
   args: { prediction: { ...prediction, uncertain: true, behindGap: 0.3 } },
 };
+
+export const OptionalRepairs: Story = {
+  args: {
+    drivers: [
+      { CarIdx: 1, CarNumber: '24', UserName: 'Alex Morgan' },
+      { CarIdx: 2, CarNumber: '12', UserName: 'Sam Lee' },
+      { CarIdx: 3, CarNumber: '88', UserName: 'Jamie Reed' },
+      { CarIdx: 4, CarNumber: '35', UserName: 'Chris Park' },
+    ],
+    prediction: {
+      ...prediction,
+      inStop: true,
+      loss: 114.2,
+      position: {
+        classBefore: 4,
+        classAfter: 19,
+        overallBefore: 12,
+        overallAfter: 30,
+      },
+      ahead: 3,
+      behind: 4,
+      aheadGap: 3.2,
+      behindGap: 5.7,
+      leaveNow: { ...prediction, loss: 8.2 },
+    },
+  },
+};

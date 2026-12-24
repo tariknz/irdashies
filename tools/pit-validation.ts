@@ -9,44 +9,48 @@ const error = (
   guess: number | null | undefined,
   truth: number | null | undefined
 ) => (guess == null || truth == null ? '—' : seconds(guess - truth));
-function score(r: PitStopReport) {
+function score(r: PitStopReport, atService = false) {
   const v = r.validation;
-  const p = r.predicted;
-  const expectedClass = v?.predictedClassTraffic;
+  const start = atService ? v?.serviceStart : undefined;
+  const p = atService ? start : r.predicted;
+  const expectedClass = atService
+    ? start?.classTraffic
+    : v?.predictedClassTraffic;
+  const position = atService ? start?.position : v?.position;
+  const ahead = atService ? start?.ahead : r.predictedAheadCarIdx;
+  const behind = atService ? start?.behind : r.predictedBehindCarIdx;
   const observedClass = v?.actualClassTraffic;
   const hasTraffic = [
-    r.predictedAheadCarIdx,
-    r.predictedBehindCarIdx,
+    ahead,
+    behind,
     r.actualAheadCarIdx,
     r.actualBehindCarIdx,
   ].some((i) => i != null);
-  const aheadRight = r.predictedAheadCarIdx === r.actualAheadCarIdx;
-  const behindRight = r.predictedBehindCarIdx === r.actualBehindCarIdx;
+  const aheadRight = ahead === r.actualAheadCarIdx;
+  const behindRight = behind === r.actualBehindCarIdx;
   const switched =
-    (r.predictedAheadCarIdx != null &&
-      r.predictedAheadCarIdx === r.actualBehindCarIdx) ||
-    (r.predictedBehindCarIdx != null &&
-      r.predictedBehindCarIdx === r.actualAheadCarIdx);
+    (ahead != null && ahead === r.actualBehindCarIdx) ||
+    (behind != null && behind === r.actualAheadCarIdx);
   return {
     track: v?.layout || r.trackId,
     lap: r.lap,
-    classFrom: v?.position?.classBefore,
-    predictedClass: v?.position?.classAfter,
-    actualClass: v?.actualClassPosition,
-    overallFrom: v?.position?.overallBefore,
-    predictedOverall: v?.position?.overallAfter,
-    actualOverall: v?.actualOverallPosition,
+    classFrom: position?.classBefore ?? '—',
+    predictedClass: position?.classAfter ?? '—',
+    actualClass: v?.actualClassPosition ?? '—',
+    overallFrom: position?.overallBefore ?? '—',
+    predictedOverall: position?.overallAfter ?? '—',
+    actualOverall: v?.actualOverallPosition ?? '—',
     fuel: seconds(r.actualFuelLitres),
     tyreRequests: r.actualTyres,
     reference: v?.reference ?? '—',
-    source: p?.laneSource ?? '—',
+    source: r.predicted?.laneSource ?? '—',
     predicted: seconds(p?.lossSeconds),
     observed: seconds(r.actualLossSeconds),
     error: error(p?.lossSeconds, r.actualLossSeconds),
     coldLaneError: error(v?.coldLane, v?.laneLoss),
-    laneError: error(p?.laneSeconds, v?.laneLoss),
+    laneError: error(r.predicted?.laneSeconds, v?.laneLoss),
     serviceError: error(p?.serviceSeconds, r.actualStationarySeconds),
-    approachLoss: seconds(p?.approachLossSeconds),
+    approachLoss: seconds(r.predicted?.approachLossSeconds),
     classNeighbours:
       !p ||
       !expectedClass ||
@@ -72,11 +76,17 @@ function score(r: PitStopReport) {
             : 'miss',
     aheadError:
       p && aheadRight
-        ? error(r.predictedAheadGapSeconds, r.actualAheadGapSeconds)
+        ? error(
+            atService ? start?.aheadGap : r.predictedAheadGapSeconds,
+            r.actualAheadGapSeconds
+          )
         : '—',
     behindError:
       p && behindRight
-        ? error(r.predictedBehindGapSeconds, r.actualBehindGapSeconds)
+        ? error(
+            atService ? start?.behindGap : r.predictedBehindGapSeconds,
+            r.actualBehindGapSeconds
+          )
         : '—',
     note:
       r.taintReasons.join(', ') ||
@@ -123,7 +133,8 @@ async function main() {
   if (process.argv[2] || process.env.npm_lifecycle_event === 'pit:results') {
     const rows = await reports(file);
     if (rows.length) {
-      const results = rows.map(score);
+      const results = rows.map((r) => score(r));
+      console.log('At pit entry');
       console.table(results, [
         'track',
         'lap',
@@ -154,6 +165,30 @@ async function main() {
         'aheadError',
         'behindError',
       ]);
+      if (rows.some((r) => r.validation?.serviceStart)) {
+        console.log(
+          'At service start (total loss, including changes made in the lane)'
+        );
+        console.table(
+          rows.map((r) => score(r, true)),
+          [
+            'track',
+            'lap',
+            'predicted',
+            'observed',
+            'error',
+            'serviceError',
+            'predictedClass',
+            'actualClass',
+            'classNeighbours',
+            'predictedOverall',
+            'actualOverall',
+            'neighbours',
+            'aheadError',
+            'behindError',
+          ]
+        );
+      }
     } else
       console.log(
         'Waiting for a completed stop. Drive at least 500 m beyond pit exit.'
