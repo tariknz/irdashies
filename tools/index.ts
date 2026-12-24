@@ -8,11 +8,16 @@ import { login } from './login';
 
 const main = async () => {
   const accessToken = await login();
-  await downloadAssetCatalogs(accessToken);
+  const downloaded = await downloadAssetCatalogs(accessToken);
   await downloadTrackSvgs(accessToken);
   await generateTrackJson();
   generateSeriesMapping();
-  generateCarClassMapping();
+  // A file left by an earlier run must not rewrite the bundled classes.
+  if (downloaded.has('car-classes')) generateCarClassMapping();
+  else
+    console.warn(
+      'Car class catalog not downloaded: left the bundled class mapping unchanged'
+    );
   await analyzeTracks();
 };
 
