@@ -40,6 +40,7 @@ import {
   projectTraffic,
   parseTrackLengthMetres,
   rejoinOffset,
+  rejoinSplitSeconds,
   resolveLaneLoss,
   modelLaneLoss,
   overheadExclusion,
@@ -47,7 +48,7 @@ import {
   serviceEstimate,
   serviceKey,
   forwardPct,
-  LANE_MODEL_ALLOWANCE_SECONDS,
+  adjustModelApproach,
   median,
   spanSeconds,
   MAX_LANE_SAMPLE_STATIONARY_SECONDS,
@@ -68,6 +69,7 @@ export const PIT_STOP_ESTIMATE_CHANNEL = 'pit-stop-estimate.snapshot';
 /** Measuring window around the lane, in metres. */
 const WINDOW_BEFORE_METRES = 300;
 const WINDOW_AFTER_METRES = 500;
+const MAX_APPROACH_DELTA_SECONDS = 6;
 const FALLBACK_WINDOW_PCT = 0.05;
 const MAX_OPPONENT_STOPS = 15;
 const PACE_AGREEMENT = 0.02;
@@ -120,6 +122,8 @@ interface CarInfo {
 /** The estimate as it stood at pit entry, counted down during the stop. */
 interface StopPlan {
   lane: Estimate;
+  service: Estimate;
+  serviceChanged?: boolean;
   serviceRule: ResolvedServiceRule;
   weak: boolean;
   reference: ReferenceLap | null;
@@ -262,6 +266,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
   private lastPlan: StopPlan | null = null;
   private race?: RaceField;
   private lastTraffic: Around = NO_AROUND;
+  private entryGaps = new Float64Array(0);
   private tyres: TyreClock = newTyreClock();
   private stopPlan: StopPlan | null = null;
   private pendingPrediction:
@@ -696,6 +701,11 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       player.classEstLapSeconds > 0
         ? playerPace / player.classEstLapSeconds
         : 1;
+    if (this.entryGaps.length < pcts.length) {
+      const next = new Float64Array(pcts.length).fill(NaN);
+      next.set(this.entryGaps);
+      this.entryGaps = next;
+    }
     const traffic = projectTraffic({
       race: this.race,
       sameClass: (idx) => this.cars.get(idx)?.carClassId === player.carClassId,
@@ -710,6 +720,25 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       pitLossSeconds,
       previous: this.lastTraffic,
       tieSeconds,
+      entryGaps:
+        rejoinPct === null || this.stopPlan?.serviceChanged
+          ? undefined
+          : this.entryGaps,
+      inStop: !!this.stopPlan,
+      segmentSeconds: (carIdx, end, expected, pace) => {
+        const rolling = this.detector.greenLapSeconds(carIdx);
+        if (rolling === null) return null;
+        const elapsed = this.detector.greenSecondsSince(carIdx, end);
+        if (elapsed === null) return null;
+        const ref = this.bestLaps.get(carIdx);
+        return rejoinSplitSeconds(
+          expected,
+          pace,
+          rolling,
+          elapsed,
+          ref ? spanSeconds(ref, pcts[carIdx], end) : null
+        );
+      },
       carLapSeconds: (carIdx) => {
         const own = this.cleanPace(carIdx, laps);
         if (own > 0) return own;
@@ -1087,18 +1116,18 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
   ) {
     const start = this.approachStart;
     // Allow a little marker jitter at the last frame before OnPitRoad.
-    if (!reference || start === null || !this.onApproach(pct)) return 0;
+    if (!reference || start === null || !this.onApproach(pct)) return null;
     const elapsed = this.detector.approachSeconds(
       this.playerCarIdx,
       start,
       time
     );
-    if (elapsed === null) return 0;
+    if (elapsed === null) return null;
     const expected = spanSeconds(reference, start, pct);
-    if (expected === null) return 0;
+    if (expected === null) return null;
     const lost = elapsed - expected;
-    // Don't count a spin or a stale crossing as normal entry braking.
-    return lost > 0 && lost <= LANE_MODEL_ALLOWANCE_SECONDS ? lost : 0;
+    // An entry bypassing the last corner may be faster than the racing line.
+    return Math.abs(lost) <= MAX_APPROACH_DELTA_SECONDS ? lost : null;
   }
 
   private predict(
@@ -1162,7 +1191,18 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     }
 
     this.resolve(player, reference, fallbackLap);
-    const lane = this.resolvedLane;
+    const measured = this.approachLoss(time, playerPct, reference);
+    const lane =
+      this.resolvedLane && measured !== null && this.approachStart !== null
+        ? adjustModelApproach(
+            this.resolvedLane,
+            measured,
+            (this.approachLength -
+              ENTRY_TOLERANCE_PCT -
+              forwardPct(this.approachStart, playerPct)) *
+              this.trackLengthMetres
+          )
+        : this.resolvedLane;
     const service = this.resolvedService as ResolvedServiceRule;
 
     const request = this.serviceRequest(frame, pitSvFlags);
@@ -1185,7 +1225,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     const near = lane.nearSeconds + serviceTime.nearSeconds;
     const far = lane.farSeconds + serviceTime.farSeconds;
 
-    const approach = this.approachLoss(time, playerPct, reference);
+    const approach = measured ?? 0;
     this.lastBreakdown = {
       approachLossSeconds: approach,
       lossSeconds: loss,
@@ -1217,6 +1257,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       (request.tyres > 0 && service.tyreSource === 'generic');
     this.lastPlan = {
       lane,
+      service: serviceTime,
       serviceRule: service,
       weak,
       reference,
@@ -1325,6 +1366,13 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       ...live,
       tyresLeftSeconds: advanceTyres(this.tyres, rule, live),
     });
+    // New work or an unplanned wait can put us in an entirely different
+    // group. Discard the entry order once the original service range fails.
+    if (
+      service.seconds < plan.service.nearSeconds ||
+      service.seconds > plan.service.farSeconds
+    )
+      plan.serviceChanged = true;
     // Once the car leaves the lane, use the same finish as the detector.
     // Fade any model error out of the countdown as the actual order takes over.
     let windowEnd = this.windowEndPct();
@@ -1419,9 +1467,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       },
       // Cap close calls at one second and let the band shrink to zero
       // as the car reaches the measurement point. Never bias actual results.
-      input.inStop
-        ? Math.min(1, losses.mid - losses.near, losses.far - losses.mid)
-        : 0
+      input.inStop ? Math.min(1, (losses.far - losses.near) / 2) : 0
     );
     const entry = input.inStop ? this.pendingPrediction?.position : undefined;
     const position =
@@ -1507,6 +1553,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
   }
 
   private dropStopState(): void {
+    this.entryGaps.fill(NaN);
     this.fractions.length = this.completedLaps.length = 0;
     this.race = undefined;
     this.lastPlan = null;

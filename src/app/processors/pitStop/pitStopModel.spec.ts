@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 import type {
   FuelLapData,
   PitServiceSample,
@@ -7,6 +7,7 @@ import type {
   ReferenceLap,
 } from '@irdashies/types';
 import {
+  adjustModelApproach,
   advanceTyres,
   newTyreClock,
   liveServiceEstimate,
@@ -16,6 +17,7 @@ import {
   pctAtTime,
   projectTraffic,
   rejoinOffset,
+  rejoinSplitSeconds,
   resolveLaneLoss,
   resolveServiceRule,
   serviceEstimate,
@@ -202,7 +204,11 @@ describe('resolveLaneLoss', () => {
     file.transit['10:20'] = [1, 2].map((at) =>
       transit({ at, windowSeconds: 79.5 })
     );
-    expect(resolveLaneLoss(input)?.seconds).toBeCloseTo(38.5);
+    const model = modelLaneLoss(input);
+    assert(model);
+    expect(resolveLaneLoss(input)?.seconds).toBeCloseTo(
+      (model.seconds + 39.5) / 2
+    );
   });
 
   it('skips a drive-through already in storage', () => {
@@ -329,9 +335,67 @@ describe('resolveLaneLoss', () => {
   });
   it('models the loss when nothing has been learned', () => {
     const result = resolveLaneLoss({ ...base, file: emptyFile() });
-    // 750 m at 60 km/h = 45 s, minus 13.5 s on track, plus 6 s allowance.
+    // 45 s on the limiter minus 13.5 s racing, plus braking, box and exit.
     expect(result).toMatchObject({ source: 'model' });
-    expect(result?.seconds).toBeCloseTo(37.5);
+    expect(result?.seconds).toBeCloseTo(36.89);
+  });
+
+  it('allows less time to accelerate when the racing line slows after the exit', () => {
+    const input = {
+      ...base,
+      file: emptyFile(),
+      reference: referenceLap(90, 100, true),
+    };
+    // Two equal-length lanes on different halves of the same circuit.
+    const lossBeyondLimiter = (entryPct: number, exitPct: number) => {
+      const lane = modelLaneLoss({ ...input, entryPct, exitPct });
+      const racing = spanSeconds(input.reference, entryPct, exitPct);
+      assert(lane?.brakingSeconds !== undefined && racing !== null);
+      return lane.seconds - lane.brakingSeconds - 45 + racing;
+    };
+    expect(lossBeyondLimiter(0.1, 0.25)).toBeLessThan(
+      lossBeyondLimiter(0.6, 0.75)
+    );
+  });
+
+  it('replaces braking progressively, including a faster pit approach across the line', () => {
+    const lane = modelLaneLoss({
+      ...base,
+      file: emptyFile(),
+      entryPct: 0.01,
+      exitPct: 0.16,
+    });
+    assert(lane?.brakingSeconds !== undefined);
+    expect(adjustModelApproach(lane, 1, 150)).toBe(lane);
+    expect(adjustModelApproach(lane, 1, 50).seconds).toBeCloseTo(
+      lane.seconds + 1 - lane.brakingSeconds / 2
+    );
+    const atLine = adjustModelApproach(lane, -0.6, 0);
+    expect(atLine.seconds).toBeCloseTo(
+      lane.seconds - lane.brakingSeconds - 0.6
+    );
+    expect(atLine.farSeconds - atLine.nearSeconds).toBeCloseTo(10);
+    const learned = {
+      seconds: 15,
+      nearSeconds: 14,
+      farSeconds: 16,
+      source: 'learnedCar' as const,
+    };
+    expect(adjustModelApproach(learned, 2, 0)).toBe(learned);
+  });
+
+  it('uses pit speed and nominal pace when there is no track reference', () => {
+    const input = {
+      ...base,
+      file: emptyFile(),
+      reference: null,
+      nominalLapSeconds: 90,
+    };
+    expect(modelLaneLoss(input)?.seconds).toBeCloseTo(36.89);
+    expect(
+      modelLaneLoss({ ...input, pitSpeedLimitKph: 80 })?.seconds
+    ).toBeLessThan(30);
+    expect(modelLaneLoss({ ...input, nominalLapSeconds: 0 })).toBeNull();
   });
 
   it('refuses a lane longer than a quarter lap', () => {
@@ -832,6 +896,22 @@ describe('fuelStopNeeded', () => {
   });
 });
 
+describe('rejoinSplitSeconds', () => {
+  it('uses only the part of a split correction supported by both laps', () => {
+    expect(rejoinSplitSeconds(40, 100, 100, 62, 39)).toBe(39);
+    expect(rejoinSplitSeconds(40, 100, 100, 58, 43)).toBe(42);
+    expect(rejoinSplitSeconds(40, 100, 100, 62, 41)).toBeNull();
+    expect(rejoinSplitSeconds(40, 100, 100, 62, null)).toBe(38);
+    expect(rejoinSplitSeconds(40, 100, 100, 58, null)).toBeNull();
+  });
+
+  it('rejects a changed pace, a disrupted split and timing noise', () => {
+    expect(rejoinSplitSeconds(40, 100, 110, 72, 38)).toBeNull();
+    expect(rejoinSplitSeconds(40, 100, 100, 70, 30)).toBeNull();
+    expect(rejoinSplitSeconds(40, 100, 100, 60.1, 39)).toBeNull();
+  });
+});
+
 describe('projectTraffic', () => {
   // Player at 0.5 on an even 100 s lap, rejoining 0.2 of a lap back at 0.3.
   const base = {
@@ -844,6 +924,80 @@ describe('projectTraffic', () => {
     playerLapSeconds: 100,
     include: () => true,
   };
+
+  it('uses a close rival’s split in both class and physical order, only before entry', () => {
+    const cars = {
+      ...base,
+      exitPct: 0.7,
+      race: {
+        playerIdx: 0,
+        completed: [3, 3, 3, 3],
+        classOf: (i: number) => (i === 3 ? 20 : 10),
+      },
+      carPcts: [0.5, 0.29, 0.1, 0.28],
+      carLapSeconds: () => 100,
+      entryGaps: new Float64Array(4),
+    };
+    const calls: number[] = [];
+    const segmentSeconds = (i: number, _end: number, expected: number) => {
+      calls.push(i);
+      return expected - 2;
+    };
+    const forecast = projectTraffic({ ...cars, segmentSeconds });
+    expect(forecast).toMatchObject({
+      ahead: 1,
+      position: { classAfter: 2, overallAfter: 2 },
+      classTraffic: { ahead: 1 },
+    });
+    expect(cars.entryGaps[1]).toBeCloseTo(1);
+    expect(Number.isNaN(cars.entryGaps[3])).toBe(true);
+    const live = projectTraffic({
+      ...cars,
+      segmentSeconds,
+      inStop: true,
+      tieSeconds: 1,
+      previous: forecast,
+    });
+    expect(live.classTraffic?.ahead).toBe(1);
+    const changed = projectTraffic({
+      ...cars,
+      segmentSeconds,
+      inStop: true,
+      tieSeconds: 1,
+      previous: live,
+      lossSeconds: 10,
+      offsetPct: 0.1,
+    });
+    expect(changed.classTraffic?.behindGap).toBeCloseTo(11);
+    expect(calls).toEqual([1]);
+  });
+
+  it('retains a third car’s side during a close call and releases it at the measurement point', () => {
+    const field = {
+      ...base,
+      race: { playerIdx: 0, completed: [3, 3, 3, 3], classOf: () => 10 },
+      exitPct: 0.7,
+      carPcts: [0.5, 0.301, 0.299, 0.306],
+      carLapSeconds: () => 100,
+      entryGaps: new Float64Array(4),
+    };
+    const previous = projectTraffic(field);
+    expect(previous.position?.classAfter).toBe(3);
+    const live = {
+      ...field,
+      previous,
+      inStop: true,
+      carPcts: [0.5, 0.301, 0.299, 0.293],
+    };
+    expect(
+      projectTraffic({ ...live, tieSeconds: 1 }).position?.classAfter
+    ).toBe(3);
+    expect(
+      projectTraffic({ ...live, tieSeconds: 0 }).position?.classAfter
+    ).toBe(2);
+    projectTraffic({ ...field, include: (i) => i !== 3 });
+    expect(Number.isNaN(field.entryGaps[3])).toBe(true);
+  });
 
   it('keeps a marginal pass tied during a stop, then reports the true order as the band closes', () => {
     const input = {

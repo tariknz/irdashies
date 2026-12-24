@@ -35,8 +35,14 @@ const SPREAD_SECONDS: Record<PitEstimateSource, number> = {
   none: 0,
 };
 
-/** Braking into and accelerating out of the lane, and in and out of the box. */
-export const LANE_MODEL_ALLOWANCE_SECONDS = 6;
+/** Effective rates in m/s² for a stop without a measured lane time. */
+const BRAKING = 9;
+const ACCELERATION = 5;
+const BRAKING_METRES = 100;
+// Combined time lost against constant limiter speed while entering and
+// leaving the stall, excluding time counted as stationary by the SDK.
+const BOX_LOSS_SECONDS_PER_MPS = 0.1;
+const CLOSE_TRAFFIC_SECONDS = 5;
 const GENERIC_FULL_TANK_SECONDS = 40;
 const GENERIC_FOUR_TYRE_SECONDS = 20;
 const MIN_FUELLING_LITRES = 1;
@@ -202,6 +208,8 @@ export interface Estimate {
   nearSeconds: number;
   farSeconds: number;
   source: PitEstimateSource;
+  /** Only the unlearned model needs to replace its braking estimate on approach. */
+  brakingSeconds?: number;
 }
 
 const transitLoss = (
@@ -340,16 +348,55 @@ export const modelLaneLoss = (input: LaneLossInput): Estimate | null => {
     Math.abs(entryPct - 0.957) < 0.002 &&
     Math.abs(exitPct - 0.088) < 0.002 &&
     Math.abs(trackLengthMetres - 4057) < 50;
-  const inLane =
-    (verified ? 505.58 : fraction * trackLengthMetres) /
-    (pitSpeedLimitKph / 3.6);
-  const seconds = inLane - onTrack + LANE_MODEL_ALLOWANCE_SECONDS;
+  const limit = pitSpeedLimitKph / 3.6;
+  const inLane = (verified ? 505.58 : fraction * trackLengthMetres) / limit;
+  // Compare a speed change at the limiter line with the same section of
+  // the racing lap. A slow corner immediately after exit limits the loss.
+  const transition = (metres: number, entering: boolean) => {
+    const d = Math.min(metres, trackLengthMetres * 0.1);
+    const pct = d / trackLengthMetres;
+    const start = entering ? entryPct - pct : exitPct;
+    const normal = reference
+      ? spanSeconds(reference, start, start + pct)
+      : null;
+    const rate = entering ? BRAKING : ACCELERATION;
+    const duration =
+      (2 * d) / (limit + Math.sqrt(limit * limit + 2 * rate * d));
+    return Math.max(0, duration - (normal ?? (onTrack * pct) / fraction));
+  };
+  const brakingSeconds = transition(BRAKING_METRES, true);
+  // Blend short and longer merges so a single braking point at the
+  // end of the pit wall doesn't determine the entire exit penalty.
+  const exitSeconds = (transition(100, false) + transition(200, false)) / 2;
+  const boxSeconds = limit * BOX_LOSS_SECONDS_PER_MPS;
+  const seconds = inLane - onTrack + brakingSeconds + boxSeconds + exitSeconds;
   if (!(seconds > 0)) return null;
   return {
     seconds,
     nearSeconds: Math.max(0, seconds - SPREAD_SECONDS.model),
     farSeconds: seconds + SPREAD_SECONDS.model,
     source: 'model',
+    brakingSeconds,
+  };
+};
+
+/** Replace the part of the braking estimate already covered by telemetry. */
+export const adjustModelApproach = (
+  lane: Estimate,
+  elapsedLoss: number,
+  distanceToEntry: number
+): Estimate => {
+  if (lane.brakingSeconds === undefined || distanceToEntry >= BRAKING_METRES)
+    return lane;
+  const spent =
+    lane.brakingSeconds * (1 - Math.max(0, distanceToEntry) / BRAKING_METRES);
+  const delta = elapsedLoss - spent;
+  if (lane.seconds + delta <= 0) return lane;
+  return {
+    ...lane,
+    seconds: lane.seconds + delta,
+    nearSeconds: Math.max(0, lane.seconds + delta - SPREAD_SECONDS.model),
+    farSeconds: lane.farSeconds + delta,
   };
 };
 
@@ -829,6 +876,34 @@ export interface RaceField {
   classOf: (idx: number) => number | undefined;
 }
 
+/**
+ * Estimate a rival's remaining split from the previous green traversal.
+ * Reject a different stint, large disruptions and sub-second timing noise.
+ * When a personal lap is available, require agreement and use the smaller
+ * correction. Without one, don't extrapolate a delay in traffic.
+ */
+export const rejoinSplitSeconds = (
+  expected: number,
+  pace: number,
+  rolling: number,
+  elapsed: number,
+  best: number | null
+): number | null => {
+  if (Math.abs(rolling - pace) > pace * 0.04) return null;
+  const prior = rolling - elapsed;
+  const difference = expected - prior;
+  if (Math.abs(difference) > expected * 0.1 || Math.abs(difference) < 0.4)
+    return null;
+  if (best === null)
+    return difference > 0 ? prior * Math.min(1, pace / rolling) : null;
+  if (
+    (expected - best) * difference <= 0 ||
+    Math.abs(best - prior) > prior * 0.1
+  )
+    return null;
+  return difference > 0 ? Math.max(best, prior) : Math.min(best, prior);
+};
+
 export interface TrafficInput {
   race?: RaceField;
   sameClass?: (idx: number) => boolean;
@@ -846,12 +921,22 @@ export interface TrafficInput {
   carPcts: readonly number[];
   /** Each car's own lap time; 0 or less when unknown. */
   carLapSeconds: (carIdx: number) => number;
+  /** A recent green traversal of the section leading to the timing point. */
+  segmentSeconds?: (
+    carIdx: number,
+    end: number,
+    expected: number,
+    pace: number
+  ) => number | null;
   include: (carIdx: number) => boolean;
   /** Remaining pit loss for a known stop, null for cars we cannot place. */
   pitLossSeconds?: (carIdx: number) => number | null;
   /** Only supplied during a stop, while the forecast still has a loss range. */
   previous?: Traffic;
   tieSeconds?: number;
+  /** Caller-owned scratch space. Keep the last forecast at entry until exit. */
+  entryGaps?: Float64Array;
+  inStop?: boolean;
 }
 
 export interface Traffic extends PitRejoinNeighbours {
@@ -865,11 +950,16 @@ const aheadOfPlayer = (
   carIdx: number,
   gap: number,
   previous: PitRejoinNeighbours | undefined,
-  tieSeconds: number
+  tieSeconds: number,
+  entryGap?: number
 ) => {
-  if (previous && Math.abs(gap) < tieSeconds) {
-    if (previous.ahead === carIdx) return true;
-    if (previous.behind === carIdx) return false;
+  if (Math.abs(gap) < tieSeconds) {
+    if (previous?.ahead === carIdx) return true;
+    if (previous?.behind === carIdx) return false;
+    // A third car in the same pack may cross the player before either
+    // immediate neighbour. Keep its side too while the call is uncertain.
+    if (entryGap !== undefined && Number.isFinite(entryGap))
+      return entryGap > 0;
   }
   return gap > 0;
 };
@@ -879,15 +969,21 @@ const considerNeighbour = (
   carIdx: number,
   gap: number,
   ahead: boolean,
-  previous?: PitRejoinNeighbours
+  previous?: PitRejoinNeighbours,
+  tolerance = 0
 ) => {
   const side = ahead ? 'ahead' : 'behind';
   const key = ahead ? 'aheadGap' : 'behindGap';
   const distance = Math.max(0, ahead ? gap : -gap);
   const current = pair[key];
   if (current !== null) {
-    // Don't swap two candidates that are indistinguishable at display precision.
-    if (previous && Math.round(current * 10) === Math.round(distance * 10)) {
+    // During a stop, prefer the same neighbour when the difference
+    // is smaller than our timing uncertainty or the display precision.
+    if (
+      previous &&
+      (Math.abs(current - distance) < tolerance ||
+        Math.round(current * 10) === Math.round(distance * 10))
+    ) {
       if (previous[side] === pair[side]) return;
       if (previous[side] !== carIdx && distance >= current) return;
     } else if (distance >= current) return;
@@ -931,6 +1027,9 @@ export const projectTraffic = (input: TrafficInput): Traffic => {
   const stopSeconds = Math.max(0, lossSeconds);
   const tieSeconds = input.tieSeconds ?? 0;
   const previous = tieSeconds > 0 ? input.previous : undefined;
+  const entryGaps = input.entryGaps;
+  if (entryGaps && !input.inStop) entryGaps.fill(NaN);
+  const arrival = stopSeconds + (driveSeconds * playerLapSeconds) / lap;
 
   // Neighbours wrap every lap. Race position instead compares absolute
   // progress, including cars a lap down and stops longer than one lap.
@@ -965,25 +1064,59 @@ export const projectTraffic = (input: TrafficInput): Traffic => {
       : carPct * lap;
     const paceChange = driveSeconds * (playerLapSeconds / pace - 1);
     // A car still stationary when we arrive cannot travel backwards.
-    const delay =
-      pitLoss == null
-        ? 0
-        : Math.min(
-            pitLoss,
-            stopSeconds + (driveSeconds * playerLapSeconds) / lap
-          );
+    const delay = pitLoss == null ? 0 : Math.min(pitLoss, arrival);
     const completed = race?.completed[carIdx] ?? -1;
     let closeRaceOrder: boolean | undefined;
+    let correction = 0;
     if (position && carClass !== undefined && completed >= 0) {
       const current = (completed - playerLap) * lap + carTime - playerTime;
       // Hold the current order for unseen entries and parked cars.
-      const projected = moving
+      const baseline = moving
         ? current + paceChange + ((stopSeconds - delay) * lap) / pace
         : current;
-      const prior =
-        carClass === playerClass ? previous?.classTraffic : previous;
+      const sameClass = carClass === playerClass;
+      const entryGap =
+        input.inStop && running && sameClass ? entryGaps?.[carIdx] : undefined;
+      if (running && sameClass && exitPct !== null) {
+        if (!input.inStop) {
+          // Only refine cars arriving near us on this lap. A whole-lap
+          // pace ratio can misplace a rival through a slow technical sector.
+          if (
+            input.segmentSeconds &&
+            arrival < pace &&
+            Math.abs(baseline) < CLOSE_TRAFFIC_SECONDS
+          ) {
+            const expected = arrival - (baseline * pace) / lap;
+            if (expected > 0 && expected < pace) {
+              const segment = input.segmentSeconds(
+                carIdx,
+                exitPct,
+                expected,
+                pace
+              );
+              if (segment !== null)
+                correction = ((expected - segment) * lap) / pace;
+            }
+          }
+          if (entryGaps) entryGaps[carIdx] = baseline + correction;
+        } else if (
+          entryGap !== undefined &&
+          Math.abs(entryGap) < CLOSE_TRAFFIC_SECONDS &&
+          Math.abs(entryGap - baseline) < CLOSE_TRAFFIC_SECONDS &&
+          tieSeconds > 0
+        ) {
+          // Retain some of the entry split while the live order is close.
+          // Large changes (e.g. extra service) take effect immediately.
+          correction = Math.max(
+            -tieSeconds,
+            Math.min(tieSeconds, (entryGap - baseline) / 2)
+          );
+        }
+      }
+      const projected = baseline + correction;
+      const prior = sameClass ? previous?.classTraffic : previous;
       const ahead = moving
-        ? aheadOfPlayer(carIdx, projected, prior, tieSeconds)
+        ? aheadOfPlayer(carIdx, projected, prior, tieSeconds, entryGap)
         : current > 0;
       // A class neighbour need not also be the closest car on track. When
       // they're on our lap, keep both views on the same side of a close call.
@@ -991,7 +1124,14 @@ export const projectTraffic = (input: TrafficInput): Traffic => {
       // Class rivals are ranked by absolute progress. A leader catching
       // the last car to lap it is still ahead in the race.
       if (moving && carClass === playerClass && result.classTraffic) {
-        considerNeighbour(result.classTraffic, carIdx, projected, ahead, prior);
+        considerNeighbour(
+          result.classTraffic,
+          carIdx,
+          projected,
+          ahead,
+          prior,
+          tieSeconds / 2
+        );
       }
       if (current > 0) {
         position.overallBefore++;
@@ -1007,12 +1147,20 @@ export const projectTraffic = (input: TrafficInput): Traffic => {
       carTime -
       ghostTime +
       paceChange +
+      correction +
       stopSeconds * (lap / pace - 1) -
       (delay * lap) / pace;
     gap = ((((gap + lap / 2) % lap) + lap) % lap) - lap / 2;
     const ahead =
       closeRaceOrder ?? aheadOfPlayer(carIdx, gap, previous, tieSeconds);
-    considerNeighbour(result, carIdx, gap, ahead, previous);
+    considerNeighbour(
+      result,
+      carIdx,
+      gap,
+      ahead,
+      previous,
+      position ? tieSeconds / 2 : 0
+    );
     if (!position && result.classTraffic && input.sameClass?.(carIdx)) {
       const prior = previous?.classTraffic;
       considerNeighbour(
