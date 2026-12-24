@@ -146,7 +146,7 @@ describe('colors', () => {
       const rules =
         document.getElementById('irdashies-class-colors')?.textContent ?? '';
       expect(rules).toContain(
-        '.class-color-dc2626-icon{background-color:color-mix(in oklch, #dc2626 65%, black);border-color:#dc2626}'
+        '.class-color-dc2626-icon{background-color:oklch(from #dc2626 min(calc(l * 0.65), 0.476) calc(c * 0.65) h);border-color:#dc2626}'
       );
       expect(rules).not.toContain('#dc26264d');
     });
