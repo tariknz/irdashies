@@ -102,6 +102,8 @@ export interface LmuSessionRecord {
   seenAt: number;
   /** The sim had called the session over. */
   over: boolean;
+  /** The clock when the sim reported EndSession, or null. */
+  endedAt: number | null;
 }
 
 export interface LmuSessionIdentity {
@@ -177,8 +179,6 @@ export const createLmuSessionIdentity = ({
   let live = false;
   let laps: number | undefined;
   let lapsSlot: number | undefined;
-  /** The clock when EndSession was reported, or null. */
-  let endedAt: number | null = null;
   let recordedAt = Number.NEGATIVE_INFINITY;
   let id = 0;
   let change: LmuSessionChange | null = null;
@@ -281,11 +281,11 @@ export const createLmuSessionIdentity = ({
           movedAt: at,
           seenAt: at,
           over: false,
+          endedAt: null,
         };
         change = reason ?? 'stamp';
         laps = undefined;
         lapsSlot = undefined;
-        endedAt = null;
         recordedAt = Number.NEGATIVE_INFINITY;
       } else if (!live) {
         id = last.id;
@@ -306,12 +306,20 @@ export const createLmuSessionIdentity = ({
         laps = sample.playerLaps;
         lapsSlot = sample.playerSlot;
       }
-      if (sample.sessionEnded) endedAt = clock;
+      const wasEndedAt = last.endedAt;
+      if (sample.sessionEnded) last.endedAt = clock;
       // Leaving a session ends it too. Back in it, the clock runs on.
-      else if (endedAt !== null && clock > endedAt + CLOCK_TOLERANCE_SECONDS)
-        endedAt = null;
+      else if (
+        last.endedAt !== null &&
+        clock > last.endedAt + CLOCK_TOLERANCE_SECONDS
+      )
+        last.endedAt = null;
 
-      if (last.over !== wasOver || at - recordedAt >= RECORD_INTERVAL_MS)
+      if (
+        last.over !== wasOver ||
+        last.endedAt !== wasEndedAt ||
+        at - recordedAt >= RECORD_INTERVAL_MS
+      )
         record(at);
       return id;
     },
@@ -325,14 +333,13 @@ export const createLmuSessionIdentity = ({
     },
 
     ended() {
-      return endedAt !== null;
+      return live && last !== null && last.endedAt !== null;
     },
 
     reset() {
       live = false;
       laps = undefined;
       lapsSlot = undefined;
-      endedAt = null;
       id = 0;
       change = null;
     },

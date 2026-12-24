@@ -283,6 +283,7 @@ describe('createLmuSessionIdentity', () => {
       movedAt: 1_000_000,
       seenAt: 1_000_000,
       over: false,
+      endedAt: null,
       ...change,
     });
 
@@ -348,6 +349,37 @@ describe('createLmuSessionIdentity', () => {
       identity.reset();
       time.seconds += 30;
       expect(identity.observe(sample)).toBe(before);
+    });
+
+    it('remembers over an app restart that the session ended', () => {
+      const before = setup();
+      const id = before.identity.observe(sample);
+      before.time.seconds += 5;
+      before.identity.observe({ ...sample, sessionEnded: true });
+      const record = before.records.at(-1) ?? null;
+      expect(record).toMatchObject({ id, endedAt: 100 });
+
+      const { identity, records, time } = setup(record, 1000 + 60);
+      expect(identity.ended()).toBe(false);
+      expect(identity.observe(sample)).toBe(id);
+      expect(identity.ended()).toBe(true);
+      // Rejoined: the clock runs on, and that is stored at once too.
+      time.seconds += 5;
+      expect(identity.observe({ ...sample, currentET: 105 })).toBe(id);
+      expect(identity.ended()).toBe(false);
+      expect(records.at(-1)).toMatchObject({ clock: 105, endedAt: null });
+    });
+
+    it('remembers the end over a dropout, but not for the next session', () => {
+      const { identity, time } = setup();
+      identity.observe({ ...sample, sessionEnded: true });
+      identity.reset();
+      expect(identity.ended()).toBe(false);
+      time.seconds += 5;
+      identity.observe(sample);
+      expect(identity.ended()).toBe(true);
+      identity.observe({ ...sample, session: 10 });
+      expect(identity.ended()).toBe(false);
     });
 
     it('hands over a record at once, then only now and then', () => {

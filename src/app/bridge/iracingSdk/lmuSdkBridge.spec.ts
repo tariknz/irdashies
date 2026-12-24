@@ -793,6 +793,8 @@ describe('publishLmuSDKEvents and REST-sourced session values', () => {
     // The snapshot opens the run too: no frame goes out before its session.
     await vi.waitFor(() => expect(order.length).toBeGreaterThan(3));
     expect(order[0]).toBe('session');
+    // With its number, which the lifecycle needs before the first frame.
+    expect(lifecycle._onSession).toHaveBeenLastCalledWith(expect.anything(), 1);
 
     // Between two polls, so waiting for the next one would let frames through.
     await new Promise((resolve) => setTimeout(resolve, 100));

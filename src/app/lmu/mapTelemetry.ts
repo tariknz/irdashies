@@ -472,6 +472,8 @@ export function mapLmuTelemetry(
    */
   gameState?: LmuGameState,
   sessionLengthState?: LmuSessionLengthState,
+  /** The session clock stands still, whether or not the sim still writes. */
+  clockStopped?: boolean,
   /**
    * Each car's latest contact, read by the caller from LMU's results text.
    * Omitted, the two contact channels are absent.
@@ -1308,7 +1310,7 @@ export function mapLmuTelemetry(
       (raw.gamePhase === LMU_PHASE_SESSION_OVER &&
         !isLmuRaceSession(raw.session))
   );
-  t.LmuClockStopped = bool('LmuClockStopped', dataFrozen ?? false);
+  t.LmuClockStopped = bool('LmuClockStopped', clockStopped ?? false);
   // The sim's word that the player is not in the car. IsOnTrack already says
   // so, but the driving gate ORs in the pit flags, and a car left in the pit
   // lane or stall keeps those set, live, while the player sits at the monitor.

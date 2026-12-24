@@ -174,14 +174,18 @@ describe('mapLmuTelemetry', () => {
   });
 
   it('says when the session clock stands still', () => {
-    const stopped = (frozen?: boolean) =>
+    const stopped = (clockStopped?: boolean) =>
       mapLmuTelemetry(
         fixture(),
         undefined,
         undefined,
         undefined,
         undefined,
-        frozen
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        clockStopped
       ).LmuClockStopped?.value[0];
     expect(stopped()).toBe(false);
     expect(stopped(true)).toBe(true);
@@ -1566,6 +1570,7 @@ describe('mapLmuTelemetry contacts', () => {
     };
     const t = mapLmuTelemetry(
       fixture(),
+      undefined,
       undefined,
       undefined,
       undefined,

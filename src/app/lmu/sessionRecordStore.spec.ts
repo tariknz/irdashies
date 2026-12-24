@@ -16,7 +16,8 @@ const record: LmuSessionRecord = {
   clock: 128.2,
   movedAt: 1_700_000_000_000,
   seenAt: 1_700_000_060_000,
-  over: false,
+  over: true,
+  endedAt: 128.2,
 };
 
 describe('LmuSessionRecordStore', () => {
@@ -58,6 +59,13 @@ describe('LmuSessionRecordStore', () => {
     const store = new LmuSessionRecordStore(filePath);
     expect(await store.load()).toBeNull();
     await store.close();
+  });
+
+  it('reads a record from before the end was kept', () => {
+    expect(parseLmuSessionRecord({ ...record, endedAt: undefined })).toEqual({
+      ...record,
+      endedAt: null,
+    });
   });
 
   it.each([
