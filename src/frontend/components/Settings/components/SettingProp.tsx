@@ -10,6 +10,7 @@ import {
 } from '@irdashies/types';
 import logger from '@irdashies/utils/logger';
 import { useT } from '@irdashies/i18n';
+import { isTranslatedWidget } from '../../../../locales/translatedWidgets';
 import { optionValueKey } from '../../../../locales/valueKey';
 import { SettingButtonGroupRow } from './SettingButtonGroupRow';
 import { SettingNumberRow } from './SettingNumberRow';
@@ -121,17 +122,28 @@ const SettingPropRow = ({
     !!hideOptions?.some((value) => value === option);
   const value =
     fallbackValue !== undefined && hidden(saved) ? fallbackValue : saved;
+  // A widget that is not translated keeps the English of its manifest, and
+  // its English file is not loaded.
+  const translated = isTranslatedWidget(widget);
   const options =
     spec.type === 'enum'
       ? spec.options
           .filter((option) => !hidden(option.value))
-          .map(({ value }) => ({
-            value,
-            label: t(`manifest.${path}.options.${optionValueKey(value)}.label`),
-          }))
+          .map((option) =>
+            translated
+              ? {
+                  value: option.value,
+                  label: t(
+                    `manifest.${path}.options.${optionValueKey(option.value)}.label`
+                  ),
+                }
+              : option
+          )
       : [];
-  const label = t(`manifest.${path}.label`);
-  const description = spec.description && t(`manifest.${path}.description`);
+  const label = translated ? t(`manifest.${path}.label`) : spec.label;
+  const description =
+    spec.description &&
+    (translated ? t(`manifest.${path}.description`) : spec.description);
   // handleConfigChange only merges top-level keys, so send the whole
   // top-level branch with this one leaf changed.
   const change = (next: unknown) => {
