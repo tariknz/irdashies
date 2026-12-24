@@ -8,8 +8,8 @@ const withWall = (from: string, strength: string) =>
 
 const setup = () => {
   const reports = new LmuContactReports();
-  const update = (currentET: number, resultsStream?: string, session = 10) =>
-    reports.update({ session, currentET, resultsStream });
+  const update = (currentET: number, resultsStream?: string, sessionId = 10) =>
+    reports.update({ sessionId, currentET, resultsStream });
   return { update };
 };
 
@@ -58,12 +58,15 @@ describe('LmuContactReports', () => {
     expect(second.time.value[3]).toBe(10);
   });
 
-  it('forgets the last session, whether its number or its clock changes', () => {
+  it('forgets the last session, not a contact on the first read of the next', () => {
     const { update } = setup();
     update(1249, withWall('Ann(3)', '500.00'));
     expect(update(1250, undefined, 11).time.value[3]).toBe(-1);
     update(1251, withWall('Ann(3)', '500.00'), 11);
     expect(update(2, undefined, 11).time.value[3]).toBe(-1);
+    // Another track, with a clock further on than this one's.
+    const next = update(1300, withWall('Bo(4)', '900.00'), 12);
+    expect(next.time.value.slice(3, 5)).toEqual([-1, 1300]);
   });
 
   it('ignores lines it cannot read and ids it has no slot for', () => {

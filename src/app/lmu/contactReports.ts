@@ -15,7 +15,8 @@ export interface LmuContactCells {
 }
 
 interface ContactSample {
-  session: number;
+  /** The id given to this session, which a dropout does not change. */
+  sessionId: number;
   /** Scoring's clock, which moves with each block of results text. */
   currentET: number;
   resultsStream?: string;
@@ -30,13 +31,13 @@ interface ContactSample {
  * also the time kept: the ones in the text can repeat between two blocks.
  */
 export class LmuContactReports {
-  private session: number | null = null;
+  private sessionId: number | null = null;
   private readET = Number.NEGATIVE_INFINITY;
   private latest = noContacts();
 
   update(sample: ContactSample): LmuContactCells {
-    if (sample.session !== this.session || sample.currentET < this.readET) {
-      this.session = sample.session;
+    if (sample.sessionId !== this.sessionId || sample.currentET < this.readET) {
+      this.sessionId = sample.sessionId;
       this.readET = Number.NEGATIVE_INFINITY;
       this.latest = noContacts();
     }

@@ -682,10 +682,6 @@ export async function publishLmuSDKEvents(
         unavailableSince = null;
       }
 
-      // Before anything can skip this pass: LMU shows each block of results
-      // for one scoring update only.
-      const contacts = contactReports.update(raw);
-
       if (raw.trackName !== activeTrackName) {
         activeTrackName = raw.trackName;
         trackWidth.setTrack(activeTrackName);
@@ -778,6 +774,13 @@ export async function publishLmuSDKEvents(
             ? raw.playerVehicleIdx
             : undefined,
         sessionEnded: raw.sessionEnded,
+      });
+      // Before anything can skip this pass: LMU shows each block of results
+      // for one scoring update only.
+      const contacts = contactReports.update({
+        sessionId: sessionIdentity.current(),
+        currentET: raw.currentET,
+        resultsStream: raw.resultsStream,
       });
       // Where the player is, as the sim says, polled once a second. When it
       // is known it alone decides in-car and in-session in the frame below;
