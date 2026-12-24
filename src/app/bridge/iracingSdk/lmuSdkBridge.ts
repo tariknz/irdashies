@@ -593,6 +593,8 @@ export async function publishLmuSDKEvents(
     let lastSessionPollTime = Number.NEGATIVE_INFINITY;
     let wasRunning = false;
     let unavailableSince: number | null = null;
+    /** The session id moved and the snapshot naming it is not out yet. */
+    let sessionDue = false;
     let lastSlowIterationLog = Number.NEGATIVE_INFINITY;
     let worstIteration = 0;
     let worstRead = 0;
@@ -651,6 +653,7 @@ export async function publishLmuSDKEvents(
           sectorBoundaries.reset(activeTrackName, activeLapDistM);
           rosterGate.reset();
           sessionIdentity.reset();
+          sessionDue = false;
           dataFreeze.reset();
           nationalityWatch.reset();
           // Cleared with the REST data below, so its going is not news.
@@ -796,19 +799,14 @@ export async function publishLmuSDKEvents(
 
       const sessionChange = sessionIdentity.lastChange();
       if (sessionChange) {
-        // The frame takes the new id at once, so the snapshot has to as well:
-        // read now rather than at the next poll, with nothing held back for
-        // the grid to settle. Until it is published, every store that keys on
-        // SubSessionID would file this session's frames under the last one.
+        // The frame takes the new id at once, so the snapshot has to as well,
+        // with nothing held back for the grid to settle. Until it is
+        // published, every store that keys on SubSessionID would file this
+        // session's frames under the last one.
+        sessionDue = true;
         lastSessionSignature = null;
         rosterGate.reset();
         mapRecorder.reset(activeTrackName);
-        if (!rawSession) {
-          perfMetrics.markStart('sdkSessionRead');
-          const sessionRead = sdk.readSession();
-          perfMetrics.markEnd('sdkSessionRead');
-          if (sessionRead.running) rawSession = sessionRead;
-        }
         // Nothing else in the log would say why every consumer just reset, or
         // why one did not.
         logger.info(
@@ -816,6 +814,14 @@ export async function publishLmuSDKEvents(
             ? `[lmuSdkBridge] Same session as before; id=${sessionIdentity.current()}`
             : `[lmuSdkBridge] New session (${sessionChange}); id=${sessionIdentity.current()}`
         );
+      }
+      // Read now rather than at the next poll, and again on each pass until a
+      // read succeeds.
+      if (sessionDue && !rawSession) {
+        perfMetrics.markStart('sdkSessionRead');
+        const sessionRead = sdk.readSession();
+        perfMetrics.markEnd('sdkSessionRead');
+        if (sessionRead.running) rawSession = sessionRead;
       }
 
       if (rawSession) {
@@ -931,10 +937,20 @@ export async function publishLmuSDKEvents(
         );
       }
 
-      // Ahead of the frame that carries the new id, for the same reason.
-      if (sessionChange && session) {
+      // Ahead of the frame that carries the new id, for the same reason. With
+      // no snapshot to send, the frame waits too.
+      const sessionChanged = sessionDue;
+      if (sessionDue) {
+        if (!session) {
+          perfMetrics.markEnd('processTelemetry');
+          await new Promise((resolve) =>
+            setTimeout(resolve, TELEMETRY_POLL_INTERVAL)
+          );
+          continue;
+        }
         publishSession(session, tickTime);
         session = null;
+        sessionDue = false;
       }
 
       perfMetrics.markStart('lifecycleTelemetry');
@@ -999,7 +1015,7 @@ export async function publishLmuSDKEvents(
       latestLapDistM = raw.lapDist;
       perfMetrics.markStart('lmuWorldTrack');
       const sessionRestarted =
-        sessionChange !== null ||
+        sessionChanged ||
         (lastSessionNumber !== undefined &&
           raw.session !== lastSessionNumber) ||
         raw.currentET < lastScoringET - 1;

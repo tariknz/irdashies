@@ -281,6 +281,7 @@ describe('createLmuSessionIdentity', () => {
       serverName: sample.serverName,
       clock: 100,
       movedAt: 1_000_000,
+      seenAt: 1_000_000,
       over: false,
       ...change,
     });
@@ -315,6 +316,38 @@ describe('createLmuSessionIdentity', () => {
       expect(identity.lastChange()).toBeNull();
       time.seconds += 30;
       expect(identity.observe({ ...sample, currentET: 130 })).toBe(before);
+    });
+
+    it('keeps the id over an app restart during a long pause', () => {
+      const before = setup();
+      const id = before.identity.observe(sample);
+      for (let minute = 0; minute < 40; minute += 1) {
+        before.time.seconds += 60;
+        before.identity.observe({ ...sample, gamePhase: 9 });
+      }
+      const record = before.records.at(-1) ?? null;
+      expect(record).toMatchObject({ clock: 100, movedAt: 1_000_000 });
+
+      const at = before.time.seconds + 60;
+      // Still paused, and resumed while the app was closed.
+      for (const currentET of [100, 150]) {
+        const { identity } = setup(record, at);
+        expect(identity.observe({ ...sample, currentET })).toBe(id);
+        expect(identity.lastChange()).toBe('resumed');
+      }
+      // Further on than the time unread allows: a later session.
+      const { identity } = setup(record, at);
+      expect(identity.observe({ ...sample, currentET: 700 })).not.toBe(id);
+    });
+
+    it('keeps the id over a short dropout during a long pause', () => {
+      const { identity, time } = setup();
+      const before = identity.observe(sample);
+      time.seconds += 3600;
+      identity.observe(sample);
+      identity.reset();
+      time.seconds += 30;
+      expect(identity.observe(sample)).toBe(before);
     });
 
     it('hands over a record at once, then only now and then', () => {

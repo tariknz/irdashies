@@ -20,7 +20,8 @@ export const parseLmuSessionRecord = (
     !isFiniteNumber(raw.session) ||
     typeof raw.serverName !== 'string' ||
     !isFiniteNumber(raw.clock) ||
-    !isFiniteNumber(raw.movedAt)
+    !isFiniteNumber(raw.movedAt) ||
+    !isFiniteNumber(raw.seenAt)
   )
     return null;
   return {
@@ -30,6 +31,7 @@ export const parseLmuSessionRecord = (
     serverName: raw.serverName,
     clock: raw.clock,
     movedAt: raw.movedAt,
+    seenAt: raw.seenAt,
     over: raw.over === true,
   };
 };

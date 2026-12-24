@@ -476,6 +476,8 @@ export class PitStopProcessor implements TelemetryProcessor<
     if (
       stop.kind === 'pit' &&
       stop.stallTime === null &&
+      // Cut short by the end, so its length says nothing about the visit.
+      !stop.endedWithSession &&
       at - stop.entryTime < MIN_PIT_ROAD_SECONDS
     ) {
       const index = this.latest.stops.indexOf(stop);
@@ -547,6 +549,8 @@ export class PitStopProcessor implements TelemetryProcessor<
     this.tyres = {};
     this.lastExit.clear();
     this.latest.stops = [];
+    // Left unset on iRacing, which never says.
+    if (this.latest.clockStopped) this.latest.clockStopped = false;
     this.nextId = 1;
     this.bump();
   }

@@ -98,6 +98,8 @@ export interface LmuSessionRecord {
   /** The session clock when it last moved, and the real time it did. */
   clock: number;
   movedAt: number;
+  /** The real time it was last read, moving or not. */
+  seenAt: number;
   /** The sim had called the session over. */
   over: boolean;
 }
@@ -134,7 +136,7 @@ export interface LmuSessionIdentityOptions {
   previous?: LmuSessionRecord | null;
   /**
    * Called with a copy for the caller to store: at once for a new session or
-   * one that ends, then every RECORD_INTERVAL_MS while the clock runs.
+   * one that ends, then every RECORD_INTERVAL_MS while it is being read.
    */
   onRecord?: (record: LmuSessionRecord) => void;
 }
@@ -151,7 +153,7 @@ const CLOCK_TOLERANCE_SECONDS = 2;
 /** How far the session clock may run ahead of real time. */
 const AHEAD_TOLERANCE_SECONDS = 10;
 /**
- * How old the last reading may be. Beyond it, only a clock that kept pace with
+ * How long a session may go unread. Beyond it, only a clock that kept pace with
  * real time the whole way is taken for the same session.
  */
 const STALE_AFTER_SECONDS = 15 * 60;
@@ -206,9 +208,13 @@ export const createLmuSessionIdentity = ({
     const gap = Math.max(0, (at - last.movedAt) / 1000);
     const advance = clock - last.clock;
     if (advance > gap + AHEAD_TOLERANCE_SECONDS) return 'jump';
-    // A pause while the session is being read picks up where it stopped,
-    // however long it lasted. After a gap in reading that proves nothing.
-    const carriedOn = live && advance <= AHEAD_TOLERANCE_SECONDS;
+    // A pause picks up where it stopped, however long it lasted, as long as
+    // the session was being read. The clock can have run on only while nobody
+    // read it, and a long time unread proves nothing.
+    const unread = live ? 0 : Math.max(0, (at - last.seenAt) / 1000);
+    const carriedOn =
+      unread <= STALE_AFTER_SECONDS &&
+      advance <= unread + AHEAD_TOLERANCE_SECONDS;
     if (
       gap > STALE_AFTER_SECONDS &&
       gap - advance > AHEAD_TOLERANCE_SECONDS &&
@@ -273,6 +279,7 @@ export const createLmuSessionIdentity = ({
           serverName: sample.serverName ?? '',
           clock,
           movedAt: at,
+          seenAt: at,
           over: false,
         };
         change = reason ?? 'stamp';
@@ -286,11 +293,11 @@ export const createLmuSessionIdentity = ({
       }
       live = true;
 
-      const moved = clock !== last.clock;
-      if (moved) {
+      if (clock !== last.clock) {
         last.clock = clock;
         last.movedAt = at;
       }
+      last.seenAt = at;
       if (sample.serverName) last.serverName = sample.serverName;
       const wasOver = last.over;
       if (sample.gamePhase !== undefined && sample.gamePhase !== PHASE_PAUSED)
@@ -304,11 +311,7 @@ export const createLmuSessionIdentity = ({
       else if (endedAt !== null && clock > endedAt + CLOCK_TOLERANCE_SECONDS)
         endedAt = null;
 
-      if (
-        recordedAt === Number.NEGATIVE_INFINITY ||
-        last.over !== wasOver ||
-        (moved && at - recordedAt >= RECORD_INTERVAL_MS)
-      )
+      if (last.over !== wasOver || at - recordedAt >= RECORD_INTERVAL_MS)
         record(at);
       return id;
     },

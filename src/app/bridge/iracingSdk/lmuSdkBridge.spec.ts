@@ -16,6 +16,8 @@ const sdkState = vi.hoisted(() => ({
   running: true,
   /** The session clock, so a spec can start a new session by setting it back. */
   currentET: 100,
+  /** Makes a session read find nothing, as when the sim is mid-write. */
+  sessionReadFails: false,
   /** Makes every shared-memory read throw, as a vanished mapping would. */
   readThrows: false,
   /** The grid a session poll reports, so a spec can choose its names. */
@@ -157,6 +159,7 @@ vi.mock('../../lmu/native', () => ({
     read = vi.fn(rawFrame);
     readSession = vi.fn(() => ({
       ...rawFrame(),
+      ...(sdkState.sessionReadFails ? { running: false } : {}),
       classes: [],
       drivers: sdkState.drivers,
     }));
@@ -611,6 +614,7 @@ describe('publishLmuSDKEvents and REST-sourced session values', () => {
     vi.clearAllMocks();
     sdkState.running = true;
     sdkState.readThrows = false;
+    sdkState.sessionReadFails = false;
     sdkState.currentET = 100;
     restState.data.revision = 0;
     restState.data.session = {};
@@ -802,6 +806,39 @@ describe('publishLmuSDKEvents and REST-sourced session values', () => {
     await vi.waitFor(() => expect(order.at(-1)).toBe('frame'));
     info.mockReset();
 
+    const at = order.indexOf('change');
+    expect(order.slice(at, at + 3)).toEqual(['change', 'session', 'frame']);
+    bridge.stop();
+  });
+
+  it('holds the frames of a new session until its snapshot is out', async () => {
+    const lifecycle = createLifecycle();
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const order: string[] = [];
+    vi.mocked(lifecycle._onSession).mockImplementation(() => {
+      order.push('session');
+    });
+    vi.mocked(lifecycle._onTelemetry).mockImplementation(() => {
+      order.push('frame');
+    });
+    const bridge = await publishLmuSDKEvents(createOverlayManager(), lifecycle);
+    await vi.waitFor(() => expect(order.length).toBeGreaterThan(3));
+
+    // Between two polls, so the telemetry read sees the change by itself.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const info = vi.mocked(logger.info);
+    info.mockImplementation((message: unknown) => {
+      if (String(message).includes('New session (clock)')) order.push('change');
+    });
+    sdkState.sessionReadFails = true;
+    sdkState.currentET = 0;
+    await vi.waitFor(() => expect(order).toContain('change'));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(order.at(-1)).toBe('change');
+
+    sdkState.sessionReadFails = false;
+    await vi.waitFor(() => expect(order.at(-1)).toBe('frame'));
+    info.mockReset();
     const at = order.indexOf('change');
     expect(order.slice(at, at + 3)).toEqual(['change', 'session', 'frame']);
     bridge.stop();

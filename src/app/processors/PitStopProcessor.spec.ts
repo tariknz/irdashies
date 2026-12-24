@@ -642,6 +642,32 @@ describe('PitStopProcessor', () => {
       expect(processor.tyreHistory()).toEqual({});
     });
 
+    it('keeps a stop the end cuts short before the stall', () => {
+      const processor = start();
+      processor.onFrame(lmuFrame(110, [onPitRoad(), onTrack()]));
+      processor.onFrame(
+        lmuFrame(112, [onPitRoad(), onTrack()], { over: true })
+      );
+      expect(stopsOf(processor)).toEqual([
+        expect.objectContaining({
+          carIdx: 0,
+          entryTime: 110,
+          exitTime: 112,
+          endedWithSession: true,
+        }),
+      ]);
+    });
+
+    it('does not carry a stopped clock into the next session', () => {
+      const processor = start();
+      processor.onFrame(
+        lmuFrame(110, [onTrack(), onTrack()], { clockStopped: true })
+      );
+      expect(processor.snapshot().clockStopped).toBe(true);
+      processor.init(session(ROSTER, 1002));
+      expect(processor.snapshot().clockStopped).toBe(false);
+    });
+
     it('leaves the cars still racing alone when others have finished', () => {
       const processor = start();
       processor.onFrame(lmuFrame(110, [inStall(), onTrack()]));

@@ -15,6 +15,7 @@ const record: LmuSessionRecord = {
   serverName: '',
   clock: 128.2,
   movedAt: 1_700_000_000_000,
+  seenAt: 1_700_000_060_000,
   over: false,
 };
 
@@ -56,6 +57,7 @@ describe('LmuSessionRecordStore', () => {
     { ...record, trackName: '' },
     { ...record, clock: null },
     { ...record, movedAt: '5' },
+    { ...record, seenAt: undefined },
   ])('rejects %j', (value) => {
     expect(parseLmuSessionRecord(value)).toBeNull();
   });

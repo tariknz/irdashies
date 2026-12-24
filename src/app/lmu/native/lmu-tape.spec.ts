@@ -157,6 +157,32 @@ describeIfBuilt('lmu_replay tape', () => {
     expect(latest?.numVehicles).toBe(2);
   });
 
+  it('reports the end of the session on the frame that ends it only', () => {
+    const tape = tapeFor('ended');
+    writeFixture(tape, 400);
+    const sdk = openTape(tape);
+    sdk.start();
+
+    const seen = new Map<number, unknown>();
+    const lastFrame = 399;
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline && !seen.has(lastFrame)) {
+      const frame = sdk.read();
+      if (frame?.running)
+        seen.set(
+          Math.round((frame.elapsedTime as number) * 100),
+          frame.sessionEnded
+        );
+    }
+    sdk.stop();
+
+    // EndSession is event 7, so a counter would report it on frame 7.
+    expect(seen.get(7)).toBe(false);
+    expect(
+      [...seen].filter(([, ended]) => ended).map(([frame]) => frame)
+    ).toEqual([lastFrame]);
+  });
+
   it('advances the recorded clock as it plays', () => {
     const tape = tapeFor('clock');
     writeFixture(tape, 400);
