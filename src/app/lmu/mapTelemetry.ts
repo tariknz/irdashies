@@ -895,6 +895,18 @@ export function mapLmuTelemetry(
       copyNumbers
     );
   }
+  if (raw.vehLastImpactET && raw.vehLastImpactMagnitude) {
+    t.LmuCarIdxImpactTime = holdArray(
+      'LmuCarIdxImpactTime',
+      raw.vehLastImpactET,
+      copyNumbers
+    );
+    t.LmuCarIdxImpactMagnitude = holdArray(
+      'LmuCarIdxImpactMagnitude',
+      raw.vehLastImpactMagnitude,
+      copyNumbers
+    );
+  }
   if (raw.vehCountLapFlag) {
     t.LmuCarIdxCountLapFlag = holdArray(
       'LmuCarIdxCountLapFlag',

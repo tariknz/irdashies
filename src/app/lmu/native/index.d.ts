@@ -298,6 +298,13 @@ export interface LmuRawTelemetry {
    * an empty battery, not a missing reading, which is why the sentinel is -1.
    */
   vehVirtualEnergy?: ArrayLike<number>;
+  /**
+   * When each car last hit something, on the session clock, and how hard. LMU
+   * gives no unit. -1 where the car had no telemetry block that frame. Another
+   * player's car often reports none of its impacts.
+   */
+  vehLastImpactET?: ArrayLike<number>;
+  vehLastImpactMagnitude?: ArrayLike<number>;
 }
 
 export interface LmuRawSession extends LmuRawTelemetry {

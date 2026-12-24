@@ -1558,6 +1558,18 @@ describe('mapLmuTelemetry penalty kinds', () => {
   });
 });
 
+describe('mapLmuTelemetry impacts', () => {
+  it('publishes when each car last hit something and how hard', () => {
+    const t = mapLmuTelemetry({
+      ...fixture(),
+      vehLastImpactET: Float64Array.from([0, 1249.5, -1]),
+      vehLastImpactMagnitude: Float64Array.from([0, 2630, -1]),
+    });
+    expect(t.LmuCarIdxImpactTime?.value).toEqual([0, 1249.5, -1]);
+    expect(t.LmuCarIdxImpactMagnitude?.value).toEqual([0, 2630, -1]);
+  });
+});
+
 describe('mapLmuTelemetry finish status', () => {
   it("publishes each car's mFinishStatus as it stands", () => {
     // 0 none, 1 finished, 2 DNF, 3 DQ: the codes go out unchanged and the

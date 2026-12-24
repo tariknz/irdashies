@@ -153,6 +153,11 @@ export interface CarIncidentState {
   pitEntryReported: boolean;
   offTrackReported: boolean;
   slowReported: boolean;
+  /** LMU only: the latest impact seen, and the latest worth calling contact. */
+  lmuImpactTime?: number;
+  lmuContactTime?: number;
+  /** LMU only: outstanding penalties last seen. */
+  lmuPenalties?: number;
   /** Last incident time by type, in telemetry session seconds. */
   lastIncidentTime: Record<string, number>;
   hasPrevFrame: boolean;
