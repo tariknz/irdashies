@@ -324,6 +324,55 @@ describe('PitStopEstimateProcessor', () => {
     });
   });
 
+  it.each([false, true])(
+    'excludes cancelled optional repair from lane learning and detects fast repair use (%s)',
+    (used) => {
+      const store = memoryStore();
+      const report = vi.fn();
+      const processor = create(store, report);
+      for (let i = 0; i <= 1100; i++) {
+        const t = i / 10;
+        const f = frame(t, pittingCar(t), drivingCar(0.2)(t));
+        if (t < 50) f.PitSvFlags.value[0] |= PitSvFlags.FastRepair;
+        processor.onFrame({
+          ...f,
+          FastRepairUsed: { value: [used && t >= 50 ? 2 : 1] },
+          PitOptRepairLeft: { value: [t === 45 ? 106 : 0] },
+        } as Telemetry);
+      }
+      expect(store.addTransit).not.toHaveBeenCalled();
+      expect(store.addService).toHaveBeenCalledWith(
+        'default:20',
+        expect.objectContaining({
+          fastRepair: used,
+          optionalRepairSeconds: 106,
+        })
+      );
+      expect(report.mock.calls[0][0].validation).toMatchObject({
+        fastRepair: used,
+        laneRejected: 'repair',
+        peakRepair: 106,
+      });
+    }
+  );
+
+  it('saves the in-lane menu once at service start without changing the entry score', () => {
+    const report = vi.fn();
+    const processor = create(memoryStore(learnedFile()), report);
+    for (let i = 0; i <= 1100; i++) {
+      const t = i / 10;
+      const f = frame(t, pittingCar(t), drivingCar(0.2)(t));
+      f.PitSvFlags.value[0] = t < 43 ? 0 : t < 55 ? 0x10 : 0x1f;
+      processor.onFrame(f);
+    }
+    const r = report.mock.calls[0][0];
+    expect(r.predicted.serviceSeconds).toBe(0);
+    expect(r.validation.serviceStart.serviceSeconds).toBeCloseTo(26.5);
+    expect(r.validation.serviceStart.lossSeconds).toBeCloseTo(
+      r.predicted.laneSeconds + 26.5
+    );
+  });
+
   it('excludes a repeated service without losing the independent lane measurement', () => {
     const store = memoryStore();
     const report = vi.fn();
@@ -910,6 +959,8 @@ describe('PitStopEstimateProcessor', () => {
         processor.onFrame({
           ...frame(t, pittingCar(t), drivingCar(0.2)(t)),
           PitSvFlags: { value: [0x10] },
+          SessionState: { value: [SessionState.Racing] },
+          CarIdxLapCompleted: { value: [2, 2] },
           ...(t >= 50 ? extra : {}),
         } as unknown as Telemetry);
       }
@@ -928,6 +979,18 @@ describe('PitStopEstimateProcessor', () => {
     });
     expect(fast.lossSeconds).toBe(fuelOnly.lossSeconds);
     const optional = lossAt60({ PitOptRepairLeft: { value: [60] } });
+    expect(optional.leaveNow).toBeUndefined();
+    const onlyRepair = lossAt60({
+      PitOptRepairLeft: { value: [30] },
+      PitSvFlags: { value: [0] },
+    });
+    expect(onlyRepair.leaveNow?.lossSeconds).toBeCloseTo(
+      (onlyRepair.lossSeconds ?? NaN) - 30
+    );
+    expect(onlyRepair.leaveNow?.position?.classAfter).toBe(1);
+    expect(onlyRepair.position?.classAfter).toBe(2);
+    expect(onlyRepair.leaveNow?.classTraffic?.behind).toBe(1);
+    expect(onlyRepair.classTraffic?.ahead).toBe(1);
     expect(optional.offsetNearPct).toBeCloseTo(
       fuelOnly.offsetNearPct ?? NaN,
       2

@@ -649,6 +649,32 @@ describe('liveServiceEstimate', () => {
   };
   const nothing = { fuelLitres: 0, tyres: 0, repairSeconds: 0 };
 
+  it('offers early departure only while optional repairs are the last job', () => {
+    const repair = {
+      ...live,
+      request: nothing,
+      stationarySeconds: 15,
+      optRepairLeftSeconds: 106,
+      tyresLeftSeconds: 0,
+    };
+    expect(liveServiceEstimate(resolve(), repair)).toMatchObject({
+      seconds: 122,
+      leaveNowSeconds: 16,
+    });
+    for (const change of [
+      { repairLeftSeconds: 1 },
+      { tyresLeftSeconds: 1 },
+      { active: false },
+      { done: true },
+      { exited: true },
+      { optRepairLeftSeconds: 0 },
+    ]) {
+      expect(
+        liveServiceEstimate(resolve(), { ...repair, ...change }).leaveNowSeconds
+      ).toBeUndefined();
+    }
+  });
+
   it.each([{ done: true }, { exited: true }])(
     'is exactly the time stopped once %o',
     (state) => {
@@ -775,6 +801,23 @@ describe('advanceTyres', () => {
     ).toEqual([20, 10]);
   });
 
+  it('matches the Brands Hatch partial set and charges setup only once', () => {
+    const sequential = { ...rule('fuelThenTyres'), fourTyreSeconds: 40 };
+    const clock = newTyreClock();
+    const update = (tyres: number) =>
+      advanceTyres(clock, sequential, {
+        stationarySeconds: 0,
+        active: true,
+        fuelAddedLitres: 0,
+        request: { fuelLitres: 0, tyres, repairSeconds: 0 },
+      });
+    expect(update(0)).toBe(0);
+    expect(update(2)).toBe(23);
+    expect(update(4)).toBe(40);
+    expect(update(0)).toBe(40);
+    expect(run('simultaneous', [[0, 0, 2]])).toEqual([10]);
+  });
+
   it('adds tyres requested during service, and starts again for a second one', () => {
     expect(
       run('fuelThenTyres', [
@@ -784,7 +827,7 @@ describe('advanceTyres', () => {
         [31, 0, 4, false],
         [32, 0, 4],
       ])
-    ).toEqual([10, 15, 0, 0, 20]);
+    ).toEqual([11.5, 15, 0, 0, 20]);
   });
 
   it('keeps tyre work in progress when flags clear early at Road Atlanta', () => {

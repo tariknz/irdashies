@@ -8,6 +8,8 @@ import type {
   PitStopEstimateSnapshot,
   PitRejoinNeighbours,
   PitRejoinPosition,
+  PitRejoinProjection,
+  PitServiceStartForecast,
   PitStopModelFile,
   PitStopReport,
   ReferenceLap,
@@ -110,6 +112,30 @@ const NO_AROUND: Around = {
   aheadGap: null,
   behindGap: null,
 };
+
+function sameProjection(
+  current?: PitRejoinProjection,
+  next?: PitRejoinProjection
+) {
+  if (!current || !next) return current === next;
+  return (
+    current.lossSeconds === next.lossSeconds &&
+    current.position?.classBefore === next.position?.classBefore &&
+    current.position?.classAfter === next.position?.classAfter &&
+    current.position?.overallBefore === next.position?.overallBefore &&
+    current.position?.overallAfter === next.position?.overallAfter &&
+    current.trafficUncertain === next.trafficUncertain &&
+    current.classTraffic?.ahead === next.classTraffic?.ahead &&
+    current.classTraffic?.behind === next.classTraffic?.behind &&
+    current.classTraffic?.aheadGap === next.classTraffic?.aheadGap &&
+    current.classTraffic?.behindGap === next.classTraffic?.behindGap &&
+    current.classTraffic?.uncertain === next.classTraffic?.uncertain &&
+    current.aheadCarIdx === next.aheadCarIdx &&
+    current.aheadGapSeconds === next.aheadGapSeconds &&
+    current.behindCarIdx === next.behindCarIdx &&
+    current.behindGapSeconds === next.behindGapSeconds
+  );
+}
 
 interface CarInfo {
   carId: number;
@@ -272,6 +298,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
   private pendingPrediction:
     | ({
         breakdown: PitStopEstimateBreakdown | null;
+        serviceStart?: PitServiceStartForecast;
         lap: number | null;
         coldLane: number | null;
         markers: PitLaneMarkers | null;
@@ -450,6 +477,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       fuelLevel: numberAt(frame, 'FuelLevel') ?? 0,
       pitSvFlags,
       repairLeft: numberAt(frame, 'PitRepairLeft') ?? 0,
+      fastRepairUsed: numberAt(frame, 'FastRepairUsed') ?? undefined,
       speed: numberAt(frame, 'Speed'),
       optionalRepairLeft: numberAt(frame, 'PitOptRepairLeft') ?? 0,
       playerTowing: (numberAt(frame, 'PlayerCarTowTime') ?? 0) > 0,
@@ -945,9 +973,11 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
         },
         peakRepair: Math.max(
           stop.requiredRepairSeconds,
-          service?.optionalRepairSeconds ?? 0
+          stop.optionalRepairSeconds
         ),
-        optionalRepairSeconds: service?.optionalRepairSeconds ?? 0,
+        optionalRepairSeconds: stop.optionalRepairSeconds,
+        fastRepair: service?.fastRepair,
+        serviceStart: prediction?.serviceStart,
         laneRejected,
         serviceRejected,
         overheadExcluded: stop.tainted
@@ -1020,7 +1050,8 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     }
     if (stop.stationarySeconds > this.maxStopSeconds) return 'longStop';
     // A car that needed repairs may have limped through the lane.
-    if (stop.requiredRepairSeconds > 0) return 'repair';
+    if (stop.requiredRepairSeconds > 0 || stop.optionalRepairSeconds > 0)
+      return 'repair';
     return null;
   }
 
@@ -1394,6 +1425,10 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     this.publishRejoin({
       losses: {
         mid: left(plan.lane.seconds, service.seconds),
+        leaveNow:
+          service.leaveNowSeconds === undefined
+            ? undefined
+            : left(plan.lane.seconds, service.leaveNowSeconds),
         near: left(plan.lane.nearSeconds, service.nearSeconds),
         far: left(plan.lane.farSeconds, service.farSeconds),
       },
@@ -1410,13 +1445,24 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
         this.pendingPrediction?.breakdown?.serviceSeconds ?? service.seconds,
       time,
     });
+
+    // Freeze the first active frame, including any menu edits on the way in.
+    // Score the whole window, since the live countdown subtracts elapsed loss.
+    const pending = this.pendingPrediction;
+    if (progress.serviceActive && pending && !pending.serviceStart) {
+      pending.serviceStart = {
+        ...this.lastTraffic,
+        lossSeconds: plan.lane.seconds + service.seconds,
+        serviceSeconds: service.seconds,
+      };
+    }
   }
 
   private publishRejoin(input: {
     laneSeconds: number;
     serviceSeconds: number;
     time: number;
-    losses: { mid: number; near: number; far: number };
+    losses: { mid: number; near: number; far: number; leaveNow?: number };
     pcts: readonly number[];
     include: Include;
     reference: ReferenceLap | null;
@@ -1433,79 +1479,100 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     const mid = offset(losses.mid);
     const near = offset(losses.near);
     const far = offset(losses.far);
-    const traffic = this.projectedTraffic(
-      pcts,
-      input.include,
-      mid?.offsetPct ?? null,
+    const project = (loss: number, placement: typeof mid, tieSeconds: number) =>
+      this.projectedTraffic(
+        pcts,
+        input.include,
+        placement?.offsetPct ?? null,
+        loss,
+        input.rejoinPct,
+        reference,
+        fallbackLap,
+        (idx) => {
+          const stop = this.detector.opponentStop(idx);
+          if (
+            !stop ||
+            idx === this.playerCarIdx ||
+            stop.stationary > this.maxStopSeconds
+          )
+            return null;
+          const car = this.cars.get(idx);
+          if (!car || car.ignored) return null;
+          const driven = reference
+            ? spanSeconds(reference, stop.windowStartPct, pcts[idx])
+            : fallbackLap &&
+              forwardPct(stop.windowStartPct, pcts[idx]) * fallbackLap;
+          if (driven === null) return null;
+          const expected =
+            this.opponentStops.get(car.carClassId)?.typical ??
+            input.serviceSeconds;
+          const stationary = this.detector.leftStall(idx)
+            ? stop.stationary
+            : Math.max(stop.stationary, expected);
+          const lost = input.time - stop.windowStartTime - driven;
+          return Math.max(0, input.laneSeconds + stationary - lost);
+        },
+        tieSeconds
+      );
+    const traffic = project(
       losses.mid,
-      input.rejoinPct,
-      reference,
-      fallbackLap,
-      (idx) => {
-        const stop = this.detector.opponentStop(idx);
-        if (
-          !stop ||
-          idx === this.playerCarIdx ||
-          stop.stationary > this.maxStopSeconds
-        )
-          return null;
-        const car = this.cars.get(idx);
-        if (!car || car.ignored) return null;
-        const driven = reference
-          ? spanSeconds(reference, stop.windowStartPct, pcts[idx])
-          : fallbackLap &&
-            forwardPct(stop.windowStartPct, pcts[idx]) * fallbackLap;
-        if (driven === null) return null;
-        const expected =
-          this.opponentStops.get(car.carClassId)?.typical ??
-          input.serviceSeconds;
-        const stationary = this.detector.leftStall(idx)
-          ? stop.stationary
-          : Math.max(stop.stationary, expected);
-        const lost = input.time - stop.windowStartTime - driven;
-        return Math.max(0, input.laneSeconds + stationary - lost);
-      },
+      mid,
       // Cap close calls at one second and let the band shrink to zero
       // as the car reaches the measurement point. Never bias actual results.
       input.inStop ? Math.min(1, (losses.far - losses.near) / 2) : 0
     );
     const entry = input.inStop ? this.pendingPrediction?.position : undefined;
-    const position =
-      entry && traffic.position
-        ? {
-            ...traffic.position,
-            classBefore: entry.classBefore,
-            overallBefore: entry.overallBefore,
-          }
-        : traffic.position;
+    const projection = (traffic: Around, loss: number): PitRejoinProjection => {
+      const position =
+        entry && traffic.position
+          ? {
+              ...traffic.position,
+              classBefore: entry.classBefore,
+              overallBefore: entry.overallBefore,
+            }
+          : traffic.position;
+      // Each repair choice has its own lane uncertainty, independent of
+      // the time the driver chooses to spend on optional repairs.
+      const nearer = (losses.leaveNow ?? losses.mid) - losses.near;
+      const farther = losses.far - losses.mid;
+      // A neighbour inside the loss band can switch sides. Reuse the signed
+      // gaps from the centre projection instead of scanning the field again.
+      const uncertain = (pair: PitRejoinNeighbours) =>
+        (pair.aheadGap !== null && pair.aheadGap <= nearer) ||
+        (pair.behindGap !== null && pair.behindGap <= farther);
+      const rivals = traffic.classTraffic;
+      return {
+        position,
+        trafficUncertain: uncertain(traffic),
+        classTraffic: rivals && {
+          ...rivals,
+          uncertain: uncertain(rivals),
+          aheadGap: round(rivals.aheadGap, 1),
+          behindGap: round(rivals.behindGap, 1),
+        },
+        aheadCarIdx: traffic.ahead,
+        aheadGapSeconds: round(traffic.aheadGap, 1),
+        behindCarIdx: traffic.behind,
+        behindGapSeconds: round(traffic.behindGap, 1),
+        lossSeconds: round(loss, 1),
+      };
+    };
+    const leave = losses.leaveNow;
+    const leaveNow =
+      leave === undefined
+        ? undefined
+        : projection(project(leave, offset(leave), 0), leave);
     this.lastTraffic = traffic;
-    // A neighbour inside the loss band can switch sides. Reuse the signed
-    // gaps from the centre projection instead of scanning the field again.
-    const uncertain = (pair: PitRejoinNeighbours) =>
-      (pair.aheadGap !== null && pair.aheadGap <= losses.mid - losses.near) ||
-      (pair.behindGap !== null && pair.behindGap <= losses.far - losses.mid);
-    const rivals = traffic.classTraffic;
     this.publish({
       state: input.state,
-      position,
-      trafficUncertain: uncertain(traffic),
-      classTraffic: rivals && {
-        ...rivals,
-        uncertain: uncertain(rivals),
-        aheadGap: round(rivals.aheadGap, 1),
-        behindGap: round(rivals.behindGap, 1),
-      },
+      ...projection(traffic, losses.mid),
+      leaveNow,
       offsetPct: round(mid?.offsetPct ?? null, 4),
       offsetNearPct: round(near?.offsetPct ?? null, 4),
       offsetFarPct: round(far?.offsetPct ?? null, 4),
       lapsLost: mid?.lapsLost ?? 0,
-      lossSeconds: round(losses.mid, 1),
       fuelStopNeeded: input.stopNeeded,
       inStop: input.inStop,
-      aheadCarIdx: traffic.ahead,
-      aheadGapSeconds: round(traffic.aheadGap, 1),
-      behindCarIdx: traffic.behind,
-      behindGapSeconds: round(traffic.behindGap, 1),
       sessionNum: this.sessionNum,
       version: 0,
     });
@@ -1515,27 +1582,14 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     const current = this.latest;
     if (
       current.state === next.state &&
-      current.position?.classBefore === next.position?.classBefore &&
-      current.position?.classAfter === next.position?.classAfter &&
-      current.position?.overallBefore === next.position?.overallBefore &&
-      current.position?.overallAfter === next.position?.overallAfter &&
-      current.trafficUncertain === next.trafficUncertain &&
-      current.classTraffic?.ahead === next.classTraffic?.ahead &&
-      current.classTraffic?.behind === next.classTraffic?.behind &&
-      current.classTraffic?.aheadGap === next.classTraffic?.aheadGap &&
-      current.classTraffic?.behindGap === next.classTraffic?.behindGap &&
-      current.classTraffic?.uncertain === next.classTraffic?.uncertain &&
+      sameProjection(current, next) &&
+      sameProjection(current.leaveNow, next.leaveNow) &&
       current.offsetPct === next.offsetPct &&
       current.offsetNearPct === next.offsetNearPct &&
       current.offsetFarPct === next.offsetFarPct &&
       current.lapsLost === next.lapsLost &&
-      current.lossSeconds === next.lossSeconds &&
       current.fuelStopNeeded === next.fuelStopNeeded &&
       current.inStop === next.inStop &&
-      current.aheadCarIdx === next.aheadCarIdx &&
-      current.aheadGapSeconds === next.aheadGapSeconds &&
-      current.behindCarIdx === next.behindCarIdx &&
-      current.behindGapSeconds === next.behindGapSeconds &&
       current.sessionNum === next.sessionNum
     ) {
       return;

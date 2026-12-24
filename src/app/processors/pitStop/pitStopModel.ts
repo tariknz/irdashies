@@ -634,8 +634,15 @@ const fuelSecondsFor = (rule: PitServiceRule, litres: number) =>
     ? litres / rule.fuelLitresPerSecond
     : 0;
 
-const tyreSecondsFor = (rule: PitServiceRule, tyres: number) =>
-  (Math.min(4, Math.max(0, tyres)) / 4) * rule.fourTyreSeconds;
+const tyreSecondsFor = (rule: PitServiceRule, tyres: number) => {
+  if (tyres <= 0) return 0;
+  const full = rule.fourTyreSeconds;
+  if (tyres >= 4) return full;
+  // Sequential service measured 23 s for a pair and 40 s for a set.
+  // Model a shared setup (6 of 40 s), scaling with the car's full set.
+  const setup = rule.sequencing === 'fuelThenTyres' ? full * 0.15 : 0;
+  return setup + (full - setup) * (tyres / 4);
+};
 
 const combineWork = (rule: PitServiceRule, fuel: number, tyres: number) =>
   rule.sequencing === 'simultaneous' ? Math.max(fuel, tyres) : fuel + tyres;
@@ -761,7 +768,8 @@ export const advanceTyres = (
   // Flags can clear several seconds before the work finishes. Accept new
   // requests but keep counting down work already started until service ends.
   if (tyres > clock.count) {
-    clock.leftSeconds += tyreSecondsFor(rule, tyres - clock.count);
+    clock.leftSeconds +=
+      tyreSecondsFor(rule, tyres) - tyreSecondsFor(rule, clock.count);
     clock.count = tyres;
   }
   return clock.leftSeconds;
@@ -771,7 +779,7 @@ export const advanceTyres = (
 export const liveServiceEstimate = (
   resolved: ResolvedServiceRule,
   live: LiveService
-): Estimate => {
+): Estimate & { leaveNowSeconds?: number } => {
   const { rule } = resolved;
   const { request, stationarySeconds, repairLeftSeconds } = live;
 
@@ -811,6 +819,10 @@ export const liveServiceEstimate = (
   const repairs = Math.max(0, repairLeftSeconds, live.optRepairLeftSeconds);
   return {
     seconds: base + Math.max(work, repairs),
+    leaveNowSeconds:
+      work === 0 && repairLeftSeconds <= 0 && live.optRepairLeftSeconds > 0
+        ? base
+        : undefined,
     // The driver can leave without the optional repairs.
     nearSeconds: base + Math.max(work - spread, repairLeftSeconds),
     farSeconds: base + Math.max(work + spread, repairs),
