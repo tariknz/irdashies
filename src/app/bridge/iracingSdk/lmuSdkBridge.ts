@@ -528,7 +528,11 @@ export async function publishLmuSDKEvents(
     runningStateCallbacks.forEach((callback) => callback(isSimRunning));
   };
 
-  const publishSession = (session: Session, tickTime: number) => {
+  const publishSession = (
+    session: Session,
+    sessionNum: number,
+    tickTime: number
+  ) => {
     leagueChanged = false;
     latestRawSession = session;
     const leagueSession = league.session(session);
@@ -539,7 +543,7 @@ export async function publishLmuSDKEvents(
     // different things.
     perfMetrics.markStart('publishSession');
     const publishStartedAt = performance.now();
-    lifecycle?._onSession(session);
+    lifecycle?._onSession(session, sessionNum);
     processorHost?.onSession(leagueSession);
     overlayManager.publishMessage('sessionData', leagueSession);
     sentTrackMap = publishedTrackMap;
@@ -948,7 +952,7 @@ export async function publishLmuSDKEvents(
           );
           continue;
         }
-        publishSession(session, tickTime);
+        publishSession(session, raw.session, tickTime);
         session = null;
         sessionDue = false;
       }
@@ -968,7 +972,8 @@ export async function publishLmuSDKEvents(
         frozen,
         penaltyChannels,
         gameState,
-        sessionLengthState
+        sessionLengthState,
+        dataFreeze.clockStopped()
       );
       lifecycle?._onTelemetry(telemetry);
       perfMetrics.markEnd('lifecycleTelemetry');
@@ -1176,7 +1181,7 @@ export async function publishLmuSDKEvents(
         // charge it with the last rebuild's time.
         mapSessionMs = 0;
       }
-      if (session) publishSession(session, tickTime);
+      if (session) publishSession(session, raw.session, tickTime);
 
       perfMetrics.markEnd('processTelemetry');
 

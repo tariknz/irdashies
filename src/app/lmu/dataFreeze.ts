@@ -52,6 +52,11 @@ export interface LmuDataFreeze {
    */
   observe(sample: LmuDataFreezeSample, now: number): boolean;
   frozen(): boolean;
+  /**
+   * Whether the session clock stands still, written or not. True for a paused
+   * session too, which is not frozen.
+   */
+  clockStopped(): boolean;
   /** True on the observation that changed it, for the caller to log. */
   justChanged(): boolean;
   reset(): void;
@@ -61,6 +66,8 @@ export const createLmuDataFreeze = (): LmuDataFreeze => {
   let lastUpdates: number | undefined;
   let lastET: number | undefined;
   let movedAt: number | null = null;
+  let etMovedAt: number | null = null;
+  let isClockStopped = false;
   let isFrozen = false;
   let changed = false;
 
@@ -68,9 +75,12 @@ export const createLmuDataFreeze = (): LmuDataFreeze => {
     observe(sample, now) {
       const updates = sample.scoringUpdates;
       const et = sample.currentET;
+      const clockMoved = typeof et === 'number' && et !== lastET;
       const moved =
-        (typeof updates === 'number' && updates !== lastUpdates) ||
-        (typeof et === 'number' && et !== lastET);
+        (typeof updates === 'number' && updates !== lastUpdates) || clockMoved;
+
+      if (clockMoved || etMovedAt === null) etMovedAt = now;
+      isClockStopped = now - etMovedAt >= FREEZE_AFTER_MS;
 
       lastUpdates = updates;
       lastET = et;
@@ -98,6 +108,10 @@ export const createLmuDataFreeze = (): LmuDataFreeze => {
       return isFrozen;
     },
 
+    clockStopped() {
+      return isClockStopped;
+    },
+
     justChanged() {
       return changed;
     },
@@ -106,6 +120,8 @@ export const createLmuDataFreeze = (): LmuDataFreeze => {
       lastUpdates = undefined;
       lastET = undefined;
       movedAt = null;
+      etMovedAt = null;
+      isClockStopped = false;
       isFrozen = false;
       changed = false;
     },

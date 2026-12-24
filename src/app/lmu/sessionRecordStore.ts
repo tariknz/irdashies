@@ -36,6 +36,8 @@ export const parseLmuSessionRecord = (
     movedAt: raw.movedAt,
     seenAt: raw.seenAt,
     over: raw.over === true,
+    // Absent from records written before it was kept.
+    endedAt: isFiniteNumber(raw.endedAt) ? raw.endedAt : null,
   };
 };
 
