@@ -3,6 +3,9 @@ import type { LmuSessionRecord } from './sessionIdentity';
 
 const KEY = 'last';
 
+/** Settles once every store closed so far has finished writing. */
+let closing: Promise<unknown> = Promise.resolve();
+
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
 
@@ -48,6 +51,8 @@ export class LmuSessionRecordStore {
   }
 
   async load(): Promise<LmuSessionRecord | null> {
+    // A bridge replacing another starts while the old one may still be writing.
+    await closing;
     await this.store.restore();
     return parseLmuSessionRecord(this.store.get(KEY));
   }
@@ -58,6 +63,8 @@ export class LmuSessionRecordStore {
   }
 
   close(): Promise<void> {
-    return this.store.close();
+    const closed = this.store.close();
+    closing = Promise.allSettled([closing, closed]);
+    return closed;
   }
 }

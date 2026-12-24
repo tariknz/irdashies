@@ -603,13 +603,14 @@ export async function publishLmuSDKEvents(
     while (!shouldStop) {
       const pollStartedAt = performance.now();
       const shouldPollSession =
+        sessionDue ||
         pollStartedAt - lastSessionPollTime >= SESSION_POLL_INTERVAL;
       perfMetrics.markStart('processTelemetry');
       perfMetrics.markStart(
         shouldPollSession ? 'sdkSessionRead' : 'sdkTelemetryRead'
       );
       const readStartedAt = performance.now();
-      let rawSession = shouldPollSession ? sdk.readSession() : null;
+      const rawSession = shouldPollSession ? sdk.readSession() : null;
       const raw = rawSession ?? sdk.read();
       const readMs = performance.now() - readStartedAt;
       perfMetrics.markEnd(
@@ -815,14 +816,6 @@ export async function publishLmuSDKEvents(
             : `[lmuSdkBridge] New session (${sessionChange}); id=${sessionIdentity.current()}`
         );
       }
-      // Read now rather than at the next poll, and again on each pass until a
-      // read succeeds.
-      if (sessionDue && !rawSession) {
-        perfMetrics.markStart('sdkSessionRead');
-        const sessionRead = sdk.readSession();
-        perfMetrics.markEnd('sdkSessionRead');
-        if (sessionRead.running) rawSession = sessionRead;
-      }
 
       if (rawSession) {
         lastSessionPollTime = tickTime;
@@ -937,8 +930,10 @@ export async function publishLmuSDKEvents(
         );
       }
 
-      // Ahead of the frame that carries the new id, for the same reason. With
-      // no snapshot to send, the frame waits too.
+      // Ahead of the frame that carries the new id, for the same reason. A
+      // change seen on a telemetry read has no snapshot to send, so its frame
+      // is held and the next pass reads the session. A second read here could
+      // land in a later session than the one the id was given for.
       const sessionChanged = sessionDue;
       if (sessionDue) {
         if (!session) {

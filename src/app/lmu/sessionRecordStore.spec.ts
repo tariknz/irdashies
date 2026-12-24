@@ -42,6 +42,17 @@ describe('LmuSessionRecordStore', () => {
     await next.close();
   });
 
+  it('waits for a store still closing before it loads', async () => {
+    const old = new LmuSessionRecordStore(filePath);
+    await old.load();
+    old.save(record);
+    const closed = old.close();
+
+    const next = new LmuSessionRecordStore(filePath);
+    expect(await next.load()).toEqual(record);
+    await Promise.all([closed, next.close()]);
+  });
+
   it('starts fresh from a file it cannot read', async () => {
     await fsp.writeFile(filePath, '{"last": ');
     const store = new LmuSessionRecordStore(filePath);

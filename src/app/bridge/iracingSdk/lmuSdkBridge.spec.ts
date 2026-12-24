@@ -844,6 +844,42 @@ describe('publishLmuSDKEvents and REST-sourced session values', () => {
     bridge.stop();
   });
 
+  it('never publishes a later session under the id of the one before', async () => {
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const published: { track: string; id: number }[] = [];
+    mapSessionSpy.mockImplementation((raw, _map, _rest, _rating, identity) => {
+      published.push({
+        track: (raw as { trackName: string }).trackName,
+        id: (identity as { current(): number }).current(),
+      });
+      return { drivers: [], DriverInfo: { Drivers: [] } };
+    });
+    const bridge = await publishLmuSDKEvents(createOverlayManager());
+    await vi.waitFor(() => expect(published).toHaveLength(1));
+
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    let passedId = 0;
+    const info = vi.mocked(logger.info);
+    info.mockImplementation((message: unknown) => {
+      const match = /New session \(clock\); id=(\d+)/.exec(String(message));
+      if (!match) return;
+      passedId = Number(match[1]);
+      // The sim moves on right after the read that saw this session.
+      sdkState.trackName = 'Later Track';
+    });
+    sdkState.currentET = 0;
+    await vi.waitFor(() => expect(published.at(-1)?.track).toBe('Later Track'));
+    bridge.stop();
+    info.mockReset();
+    sdkState.trackName = 'Test Track';
+    mapSessionSpy.mockReset();
+    mapSessionSpy.mockReturnValue({ drivers: [], DriverInfo: { Drivers: [] } });
+
+    expect(passedId).toBeGreaterThan(0);
+    const later = published.filter(({ track }) => track === 'Later Track');
+    expect(later.map(({ id }) => id)).not.toContain(passedId);
+  });
+
   it('stores the session it is in and picks a stored one up again', async () => {
     const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
     const first = await publishLmuSDKEvents(createOverlayManager());

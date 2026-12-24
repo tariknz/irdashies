@@ -177,7 +177,8 @@ describeIfBuilt('lmu_replay tape', () => {
     sdk.stop();
 
     // EndSession is event 7, so a counter would report it on frame 7.
-    expect(seen.get(7)).toBe(false);
+    for (const ordinary of [6, 7, 8, lastFrame - 1])
+      expect(seen.get(ordinary)).toBe(false);
     expect(
       [...seen].filter(([, ended]) => ended).map(([frame]) => frame)
     ).toEqual([lastFrame]);
