@@ -61,7 +61,35 @@ it('defaults to class gaps and slows just the fuel display during a stop', () =>
     rerender(<FuelPitRejoin rejoinTraffic="all" />);
     expect(container.textContent).toContain('Behind#1 Prototype0.2s');
     expect(screen.getByText('Close call')).toBeTruthy();
-    act(() => send({ ...snapshot, version: 3, classTraffic: undefined }));
+    const optional = {
+      ...snapshot,
+      inStop: true,
+      version: 3,
+      leaveNow: {
+        ...snapshot,
+        lossSeconds: 6,
+        aheadGapSeconds: 1.2,
+        trafficUncertain: false,
+      },
+    };
+    act(() => send(optional));
+    expect(screen.getByText('Leave now')).toBeTruthy();
+    expect(screen.getByText('Finish repairs')).toBeTruthy();
+    expect(container.textContent).toContain('Behind#1 Prototype1.2s');
+    rerender(<FuelPitRejoin />);
+    expect(screen.getAllByText('17.1s')).toHaveLength(2);
+    expect(container.textContent).not.toContain('Prototype');
+    act(() =>
+      send({
+        ...optional,
+        version: 4,
+        leaveNow: { ...optional.leaveNow, lossSeconds: 5 },
+      })
+    );
+    expect(screen.getByText('5s left')).toBeTruthy();
+    expect(rateHz).toBe(1);
+    act(() => send({ ...snapshot, version: 5, classTraffic: undefined }));
+    expect(screen.queryByText('Leave now')).toBeNull();
     expect(rateHz).toBe(4);
     rerender(<FuelPitRejoin />);
     expect(container.textContent).not.toContain('Prototype');

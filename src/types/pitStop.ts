@@ -104,11 +104,24 @@ export interface PitRejoinNeighbours {
   behindGap: number | null;
 }
 
-export interface PitStopEstimateSnapshot {
+export interface PitRejoinProjection {
   /** Live race order before pit entry and estimated order at rejoin. */
   position?: PitRejoinPosition;
   /** Class rivals in race order, or in track order outside a race. */
   classTraffic?: PitRejoinNeighbours & { uncertain: boolean };
+  lossSeconds: number | null;
+  /** The nearest cars each side of the rejoin point when the player gets there. */
+  trafficUncertain?: boolean;
+  aheadCarIdx: number | null;
+  /** Seconds on the player's reference lap, to one decimal place. */
+  aheadGapSeconds: number | null;
+  behindCarIdx: number | null;
+  behindGapSeconds: number | null;
+}
+
+export interface PitStopEstimateSnapshot extends PitRejoinProjection {
+  /** Alternative to waiting for the full repair, only when all other work is done. */
+  leaveNow?: PitRejoinProjection;
   state: PitStopEstimateState;
   /**
    * Distance behind the player's car where it would rejoin, as a fraction of
@@ -120,18 +133,10 @@ export interface PitStopEstimateSnapshot {
   /** Bound with the smaller loss, so closer behind. */
   offsetNearPct: number | null;
   lapsLost: number;
-  lossSeconds: number | null;
   /** True when a fuel stop is still needed to finish; null if unknown. */
   fuelStopNeeded: boolean | null;
   /** The player is making a stop: the rejoin point counts down the loss left. */
   inStop: boolean;
-  /** The nearest cars each side of the rejoin point when the player gets there. */
-  trafficUncertain?: boolean;
-  aheadCarIdx: number | null;
-  /** Seconds on the player's reference lap, to one decimal place. */
-  aheadGapSeconds: number | null;
-  behindCarIdx: number | null;
-  behindGapSeconds: number | null;
   sessionNum: number | null;
   version: number;
 }
@@ -179,6 +184,14 @@ export interface PitStopEstimateBreakdown {
   ruleFamily: PitRuleFamily;
 }
 
+export interface PitServiceStartForecast extends PitRejoinNeighbours {
+  /** Total predicted loss over the same window as the entry forecast. */
+  lossSeconds: number;
+  serviceSeconds: number;
+  position?: PitRejoinPosition;
+  classTraffic?: PitRejoinNeighbours;
+}
+
 /** Written to the log when a player stop ends, for testers to send back. */
 export interface PitStopReport {
   /** Epoch milliseconds when the stop ended. */
@@ -211,6 +224,8 @@ export interface PitStopReport {
     coldLane: number | null;
     forecastMarkers?: PitLaneMarkers | null;
     measuredMarkers?: PitLaneTrackData;
+    serviceStart?: PitServiceStartForecast;
+    fastRepair?: boolean;
     peakRepair: number;
     optionalRepairSeconds?: number;
     laneRejected?: PitSampleRejection | null;
