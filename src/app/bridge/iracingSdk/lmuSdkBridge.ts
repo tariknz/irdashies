@@ -807,7 +807,13 @@ export async function publishLmuSDKEvents(
         sessionDue = true;
         lastSessionSignature = null;
         rosterGate.reset();
-        mapRecorder.reset(activeTrackName);
+        // The same session picked up again keeps what it has learned so far.
+        if (sessionChange !== 'resumed') {
+          mapRecorder.reset(activeTrackName);
+          mapRegistration.restart();
+          worldTracks.restart();
+          sampleGate.reset();
+        }
         // Nothing else in the log would say why every consumer just reset, or
         // why one did not.
         logger.info(
@@ -934,7 +940,6 @@ export async function publishLmuSDKEvents(
       // change seen on a telemetry read has no snapshot to send, so its frame
       // is held and the next pass reads the session. A second read here could
       // land in a later session than the one the id was given for.
-      const sessionChanged = sessionDue;
       if (sessionDue) {
         if (!session) {
           perfMetrics.markEnd('processTelemetry');
@@ -1010,7 +1015,6 @@ export async function publishLmuSDKEvents(
       latestLapDistM = raw.lapDist;
       perfMetrics.markStart('lmuWorldTrack');
       const sessionRestarted =
-        sessionChanged ||
         (lastSessionNumber !== undefined &&
           raw.session !== lastSessionNumber) ||
         raw.currentET < lastScoringET - 1;
