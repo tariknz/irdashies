@@ -366,6 +366,7 @@ export interface WindConfig {
 }
 
 export interface TrackMapConfig {
+  showPitRoad?: boolean;
   turnLabels: {
     enabled: boolean;
     labelType: 'names' | 'numbers' | 'both';

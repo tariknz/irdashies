@@ -1,4 +1,5 @@
 import { getColor } from '@irdashies/utils/colors';
+import { TrackLocation } from '@irdashies/types';
 import type { TrackDriver } from './TrackCanvas';
 import type { TrackDrawing } from '@irdashies/domain/track';
 import type {
@@ -50,9 +51,43 @@ export const setupCanvasContext = (
   }
 };
 
+/** The approach and merge extend beyond the speed-limit flags in iRacing. */
+export const positionOnPitRoad = (
+  road: NonNullable<TrackDrawing['pitRoad']>,
+  progress: number,
+  onPitRoad: boolean,
+  surface: number | undefined,
+  output: { x: number; y: number }
+): boolean => {
+  if (
+    !onPitRoad &&
+    surface !== TrackLocation.ApproachingPits &&
+    surface !== TrackLocation.InPitStall
+  )
+    return false;
+
+  // Use lap progress, not time spent in the lane, so stalls and seeks work too.
+  if (road.length < 2 || !(progress >= 0 && progress <= 1)) return false;
+  const pct = progress < road[0].progress ? progress + 1 : progress;
+  if (pct > road[road.length - 1].progress) return false;
+  let low = 1;
+  let high = road.length - 1;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (pct > road[mid].progress) low = mid + 1;
+    else high = mid;
+  }
+  const start = road[low - 1];
+  const end = road[low];
+  const amount = (pct - start.progress) / (end.progress - start.progress);
+  output.x = start.x + (end.x - start.x) * amount;
+  output.y = start.y + (end.y - start.y) * amount;
+  return true;
+};
+
 export const drawTrack = (
   ctx: CanvasRenderingContext2D,
-  path2DObjects: { inside: Path2D | null },
+  path2DObjects: { inside: Path2D | null; pitRoad?: Path2D },
   invertTrackColors: boolean,
   trackLineWidth: number,
   trackOutlineWidth: number,
@@ -62,6 +97,20 @@ export const drawTrack = (
 
   const outlineColor = invertTrackColors ? 'white' : 'black';
   const trackColor = invertTrackColors ? 'black' : 'white';
+
+  if (path2DObjects.pitRoad) {
+    ctx.save();
+    ctx.lineJoin = 'round';
+    if (!isMinimal) {
+      ctx.strokeStyle = outlineColor;
+      ctx.lineWidth = trackOutlineWidth * 0.65;
+      ctx.stroke(path2DObjects.pitRoad);
+    }
+    ctx.strokeStyle = invertTrackColors ? '#475569' : '#cbd5e1';
+    ctx.lineWidth = trackLineWidth * 0.65;
+    ctx.stroke(path2DObjects.pitRoad);
+    ctx.restore();
+  }
 
   if (!isMinimal) {
     // Draw outline first
@@ -253,7 +302,8 @@ export const drawDrivers = (
 
     // on pit road?
     const onPitRoad = !!carIdxIsOnPitRoad?.[driver.CarIdx];
-    if (onPitRoad) {
+    // Keep the player identifiable among multiple P markers in the lane.
+    if (onPitRoad && !(isPlayer && entry.onPitRoadPath)) {
       fillColor = '#999999';
       textColor = 'white';
     }
@@ -316,6 +366,7 @@ export const drawDrivers = (
 
 export type PositionedTrackDriver = TrackDriver & {
   position: { x: number; y: number };
+  onPitRoadPath?: boolean;
   sessionPosition?: number;
   textMetricsCache?: TextMetricsCache;
 };

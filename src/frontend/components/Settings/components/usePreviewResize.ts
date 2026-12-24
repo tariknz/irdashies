@@ -6,16 +6,17 @@ import {
 } from '@irdashies/domain/widgetPresentation/resizeWidget';
 import type { PreviewViewport } from '@irdashies/domain/widgetPreview/viewport';
 import type { WidgetLayout } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
 
-const labels: Record<ResizeDirection, string> = {
+const HANDLE_KEYS: Record<ResizeDirection, string> = {
   n: 'top',
   s: 'bottom',
   e: 'right',
   w: 'left',
-  ne: 'top right',
-  nw: 'top left',
-  se: 'bottom right',
-  sw: 'bottom left',
+  ne: 'top-right',
+  nw: 'top-left',
+  se: 'bottom-right',
+  sw: 'bottom-left',
 };
 
 export function usePreviewResize({
@@ -33,6 +34,7 @@ export function usePreviewResize({
   setPan: (pan: { x: number; y: number }) => void;
   onSizeChange: (size: { width: number; height: number }) => void;
 }) {
+  const t = useT('settings');
   const [resizing, setResizing] = useState(false);
   const drag = useRef<{
     pointerId: number;
@@ -74,8 +76,8 @@ export function usePreviewResize({
   const getResizeHandleProps = (direction: ResizeDirection) => ({
     role: 'button',
     tabIndex: enabled ? 0 : -1,
-    'aria-label': `Resize widget ${labels[direction]}`,
-    title: 'Drag to resize the preview frame; arrow keys also resize',
+    'aria-label': t(`preview.resizeFrame.${HANDLE_KEYS[direction]}.ariaLabel`),
+    title: t('preview.resizeFrame.title'),
     onPointerDown: (event: PointerEvent<HTMLElement>) => {
       if (!enabled || event.button !== 0 || drag.current) return;
       event.stopPropagation();

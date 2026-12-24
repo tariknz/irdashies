@@ -16,6 +16,7 @@ import { renderDriverIcon } from '@irdashies/utils/driverIcons';
 import { IconPicker } from '../IconPicker';
 import { GroupSelect } from './GroupSelect';
 import { useDriverTagGlobalSettings } from './useDriverTagGlobalSettings';
+import { useT } from '@irdashies/i18n';
 
 type IconMode = 'name' | 'image';
 
@@ -36,6 +37,7 @@ const toEntryDraft = (e: DriverTagEntry, key: string): EntryDraft => ({
 });
 
 export const DriverTagsSettings = () => {
+  const t = useT('settings');
   const { tagSettings, loading, saveTagSettings } =
     useDriverTagGlobalSettings();
 
@@ -334,9 +336,21 @@ export const DriverTagsSettings = () => {
     [sortField]
   );
 
+  // Twitch and YouTube are names; the other two are words.
+  const presetTags = useMemo(
+    () =>
+      PRESET_DRIVER_TAGS.map((preset) => ({
+        ...preset,
+        name:
+          preset.id === 'dangerous' || preset.id === 'friend'
+            ? t(`driverTags.defaultGroup.${preset.id}`)
+            : preset.name,
+      })),
+    [t]
+  );
   const allGroups = useMemo(
-    () => [...PRESET_DRIVER_TAGS, ...(settings.groups ?? [])],
-    [settings.groups]
+    () => [...presetTags, ...(settings.groups ?? [])],
+    [presetTags, settings.groups]
   );
 
   const filteredEntries = useMemo(() => {
@@ -379,26 +393,25 @@ export const DriverTagsSettings = () => {
   }, [filteredEntries, sortField, sortDirection, allGroups]);
 
   if (loading) {
-    return <div className="p-4 text-slate-400">Loading...</div>;
+    return (
+      <div className="p-4 text-slate-400">{t('common:action.loading')}</div>
+    );
   }
 
   return (
     <div className="flex flex-col h-full">
       <div className="border-b border-slate-700 px-1 pb-5 pt-1">
         <h2 className="mb-1 text-xl font-semibold tracking-tight text-white">
-          Driver Tags
+          {t('driverTags.title')}
         </h2>
-        <p className="text-slate-400">
-          Create color-coded or icon driver tag groups and assign drivers by
-          iRacing ID (preferred) or iRacing Name.
-        </p>
+        <p className="text-slate-400">{t('driverTags.description')}</p>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto space-y-6 pt-5 pr-1 [scrollbar-gutter:stable]">
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-medium text-slate-200">
-              Display Style
+              {t('driverTags.displayStyle.label')}
             </h3>
           </div>
 
@@ -436,20 +449,24 @@ export const DriverTagsSettings = () => {
               }}
               className="settings-field w-full"
             >
-              <option value="badge-fill">Badges (icons, filled)</option>
-              <option value="badge-regular">Badges (icons, outlined)</option>
-              <option value="tag">Tags (colored pills)</option>
+              <option value="badge-fill">
+                {t('driverTags.displayStyle.badgesFilled')}
+              </option>
+              <option value="badge-regular">
+                {t('driverTags.displayStyle.badgesOutlined')}
+              </option>
+              <option value="tag">{t('driverTags.displayStyle.tags')}</option>
             </select>
           </div>
         </div>
 
         <div className="space-y-4 pt-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-lg">Default Groups</h3>
+            <h3 className="text-lg">{t('driverTags.defaultGroups')}</h3>
           </div>
 
           <div className="flex items-center justify-between gap-3 ps-4">
-            {PRESET_DRIVER_TAGS.map((preset) => (
+            {presetTags.map((preset) => (
               <div
                 key={preset.id}
                 className="inline-flex items-center gap-2 px-2 py-1 rounded bg-slate-800 text-sm text-slate-100"
@@ -488,12 +505,12 @@ export const DriverTagsSettings = () => {
 
         <div className="space-y-4 pt-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-lg">Custom Groups</h3>
+            <h3 className="text-lg">{t('driverTags.customGroups')}</h3>
             <button
               onClick={addGroup}
               className="min-h-9 rounded-md bg-accent-500 px-3 py-1.5 text-sm text-on-accent hover:bg-accent-600"
             >
-              Add Group
+              {t('driverTags.addGroup')}
             </button>
           </div>
           <div className="pt-3 ps-4">
@@ -513,7 +530,7 @@ export const DriverTagsSettings = () => {
                       <input
                         value={editingGroupName}
                         onChange={(e) => setEditingGroupName(e.target.value)}
-                        placeholder="Group Name"
+                        placeholder={t('driverTags.groupName')}
                         className="settings-field min-w-0 flex-1 basis-40"
                       />
                       {settings.display?.displayStyle === 'tag' ? (
@@ -560,7 +577,7 @@ export const DriverTagsSettings = () => {
                               aria-pressed={editingGroupIconMode === 'name'}
                               className="settings-button aria-pressed:border-accent-400 aria-pressed:bg-accent-400/10 aria-pressed:text-accent-200"
                             >
-                              Icon
+                              {t('driverTags.icon')}
                             </button>
                             <button
                               onClick={() => {
@@ -574,7 +591,7 @@ export const DriverTagsSettings = () => {
                               aria-pressed={editingGroupIconMode === 'image'}
                               className="settings-button aria-pressed:border-accent-400 aria-pressed:bg-accent-400/10 aria-pressed:text-accent-200"
                             >
-                              Custom Image
+                              {t('driverTags.customImage')}
                             </button>
                           </div>
                           {editingGroupIconMode === 'name' ? (
@@ -630,14 +647,14 @@ export const DriverTagsSettings = () => {
                                 onClick={() => fileInputRef.current?.click()}
                                 className="settings-button"
                               >
-                                Select an Image
+                                {t('driverTags.selectAnImage')}
                               </button>
                               {typeof editingGroupIcon === 'string' &&
                                 editingGroupIcon.startsWith('data:') && (
                                   <div style={{ width: 24, height: 24 }}>
                                     <img
                                       src={editingGroupIcon}
-                                      alt="preview"
+                                      alt={t('driverTags.imagePreview.alt')}
                                       className="object-contain"
                                     />
                                   </div>
@@ -687,7 +704,7 @@ export const DriverTagsSettings = () => {
                           }}
                           className="min-h-9 rounded-md bg-accent-500 px-3 py-1.5 text-sm text-on-accent transition-colors hover:bg-accent-600 disabled:opacity-40 disabled:cursor-not-allowed"
                         >
-                          Save
+                          {t('common:action.save')}
                         </button>
                         <button
                           onClick={() => {
@@ -700,7 +717,7 @@ export const DriverTagsSettings = () => {
                           }}
                           className="settings-button"
                         >
-                          Cancel
+                          {t('common:action.cancel')}
                         </button>
                       </div>
                     </div>
@@ -766,13 +783,13 @@ export const DriverTagsSettings = () => {
                           }}
                           className="min-h-8 flex-none px-3 py-1 text-sm text-slate-300 hover:bg-settings-hover rounded-md"
                         >
-                          Edit
+                          {t('common:action.edit')}
                         </button>
                         <button
                           onClick={() => removeGroup(g.id)}
                           className="min-h-8 flex-none px-3 py-1 text-sm text-red-300 hover:bg-red-950/40 rounded-md"
                         >
-                          Delete
+                          {t('common:action.delete')}
                         </button>
                       </div>
                     </>
@@ -784,10 +801,9 @@ export const DriverTagsSettings = () => {
         </div>
 
         <div className="pt-4">
-          <h3 className="text-lg">Driver Assignments</h3>
+          <h3 className="text-lg">{t('driverTags.assignments.title')}</h3>
           <p className="text-sm text-slate-400">
-            Assign drivers by iRacing ID (preferred) and/or display name. Each
-            driver may belong to one group.
+            {t('driverTags.assignments.description')}
           </p>
 
           <div className="space-y-4 pt-4">
@@ -797,9 +813,9 @@ export const DriverTagsSettings = () => {
                 aria-pressed={activeGroupFilter === null}
                 className={`px-3 py-1 rounded font-medium transition-colors shadow-sm ${activeGroupFilter === null ? 'bg-accent-500 text-on-accent ring-2 ring-accent-300' : 'bg-slate-700 text-slate-200 hover:bg-settings-hover'}`}
               >
-                All
+                {t('driverTags.allGroups')}
               </button>
-              {PRESET_DRIVER_TAGS.map((g) => {
+              {presetTags.map((g) => {
                 const override = settings.presetOverrides?.[g.id];
                 const colorNum = override?.color ?? g.color;
                 const icon = override?.icon ?? g.icon;
@@ -897,10 +913,10 @@ export const DriverTagsSettings = () => {
               <div className="flex flex-wrap items-center gap-3 pt-4 text-sm text-slate-400 lg:grid lg:grid-cols-[5rem_9rem_9rem_minmax(0,1fr)_6rem]">
                 {(
                   [
-                    ['id', 'iRacing ID'],
-                    ['name', 'iRacing Name'],
-                    ['label', 'Driver Label'],
-                    ['groupId', 'Group'],
+                    ['id', 'driverTags.column.iRacingId'],
+                    ['name', 'driverTags.column.iRacingName'],
+                    ['label', 'driverTags.column.driverLabel'],
+                    ['groupId', 'driverTags.column.group'],
                   ] as const
                 ).map(([field, label]) => {
                   if (field === 'groupId' && searchOpen) {
@@ -910,7 +926,7 @@ export const DriverTagsSettings = () => {
                         autoFocus
                         value={searchText}
                         onChange={(e) => setSearchText(e.target.value)}
-                        placeholder="Search for a Driver ..."
+                        placeholder={t('driverTags.search.placeholder')}
                         className="settings-field w-full"
                       />
                     );
@@ -921,7 +937,7 @@ export const DriverTagsSettings = () => {
                       onClick={() => handleSort(field)}
                       className="flex py-0.5 items-center justify-center gap-0.5 text-left hover:text-slate-200 transition-colors"
                     >
-                      {label}
+                      {t(label)}
                       {sortField === field ? (
                         sortDirection === 'asc' ? (
                           <CaretUpIcon size={10} weight="bold" />
@@ -937,7 +953,11 @@ export const DriverTagsSettings = () => {
                     setSearchOpen((v) => !v);
                     if (searchOpen) setSearchText('');
                   }}
-                  title={searchOpen ? 'Close search' : 'Search drivers'}
+                  title={
+                    searchOpen
+                      ? t('driverTags.search.close')
+                      : t('driverTags.search.open')
+                  }
                   className={`flex w-full py-0.5 items-center justify-center transition-colors ${searchOpen ? 'text-accent-400' : 'text-slate-400 hover:text-slate-200'}`}
                 >
                   {searchOpen ? (
@@ -956,7 +976,7 @@ export const DriverTagsSettings = () => {
               >
                 <label className="min-w-0">
                   <span className="mb-1 block text-xs text-slate-400 lg:sr-only">
-                    iRacing ID
+                    {t('driverTags.field.iRacingId')}
                   </span>
                   <input
                     ref={(el) => {
@@ -978,7 +998,7 @@ export const DriverTagsSettings = () => {
                       if (e.key === 'Enter')
                         (e.currentTarget as HTMLInputElement).blur();
                     }}
-                    placeholder="e.g. 123456"
+                    placeholder={t('driverTags.field.iRacingId.placeholder')}
                     aria-invalid={
                       entryError?.key === row.uiKey && entryError.field === 'id'
                     }
@@ -992,7 +1012,7 @@ export const DriverTagsSettings = () => {
                 </label>
                 <label className="min-w-0">
                   <span className="mb-1 block text-xs text-slate-400 lg:sr-only">
-                    iRacing name
+                    {t('driverTags.field.iRacingName')}
                   </span>
                   <input
                     ref={(el) => {
@@ -1014,7 +1034,7 @@ export const DriverTagsSettings = () => {
                       if (e.key === 'Enter')
                         (e.currentTarget as HTMLInputElement).blur();
                     }}
-                    placeholder="iRacing Full Name"
+                    placeholder={t('driverTags.field.iRacingName.placeholder')}
                     aria-invalid={
                       entryError?.key === row.uiKey &&
                       entryError.field === 'name'
@@ -1029,7 +1049,7 @@ export const DriverTagsSettings = () => {
                 </label>
                 <label className="min-w-0">
                   <span className="mb-1 block text-xs text-slate-400 lg:sr-only">
-                    Driver label
+                    {t('driverTags.field.driverLabel')}
                   </span>
                   <input
                     ref={(el) => {
@@ -1051,16 +1071,29 @@ export const DriverTagsSettings = () => {
                       if (e.key === 'Enter')
                         (e.currentTarget as HTMLInputElement).blur();
                     }}
-                    placeholder="Badge label"
+                    placeholder={t('driverTags.field.driverLabel.placeholder')}
                     className="settings-field w-full min-w-0"
                   />
                 </label>
                 <div className="min-w-0">
                   <span className="mb-1 block text-xs text-slate-400 lg:sr-only">
-                    Group
+                    {t('driverTags.field.group')}
                   </span>
                   <GroupSelect
-                    label={`Driver group for ${row.name || row.id || `new driver ${rowIndex + 1}`}${row.name && row.id ? ` (${row.id})` : ''}`}
+                    label={
+                      row.name && row.id
+                        ? t('driverTags.groupFor.nameAndId', {
+                            name: row.name,
+                            id: row.id,
+                          })
+                        : row.name || row.id
+                          ? t('driverTags.groupFor.name', {
+                              name: row.name || row.id,
+                            })
+                          : t('driverTags.groupFor.newDriver', {
+                              number: rowIndex + 1,
+                            })
+                    }
                     value={row.groupId}
                     onChange={(value) => updateEntryGroup(row.uiKey, value)}
                     groups={allGroups}
@@ -1070,11 +1103,17 @@ export const DriverTagsSettings = () => {
                 </div>
                 <button
                   onClick={() => removeEntry(row.uiKey)}
-                  aria-label={`Remove ${row.name || row.id || 'driver'}`}
+                  aria-label={
+                    row.name || row.id
+                      ? t('driverTags.removeNamed.ariaLabel', {
+                          name: row.name || row.id,
+                        })
+                      : t('driverTags.removeDriver.ariaLabel')
+                  }
                   className="col-span-2 inline-flex min-h-9 items-center justify-self-start gap-2 rounded-md px-2 py-1.5 text-sm text-red-200 hover:bg-red-950/40 lg:col-span-1"
                 >
                   <TrashIcon size={16} aria-hidden="true" />
-                  Remove
+                  {t('common:action.remove')}
                 </button>
                 {entryError?.key === row.uiKey && (
                   <p
@@ -1082,7 +1121,7 @@ export const DriverTagsSettings = () => {
                     role="alert"
                     className="col-span-full text-sm text-red-400"
                   >
-                    Driver already exists
+                    {t('driverTags.driverAlreadyExists')}
                   </p>
                 )}
               </div>
@@ -1093,29 +1132,29 @@ export const DriverTagsSettings = () => {
                 onClick={addEntry}
                 className="min-h-9 rounded-md bg-accent-500 px-3 py-1.5 text-sm text-on-accent hover:bg-accent-600"
               >
-                Add Driver
+                {t('driverTags.addDriver')}
               </button>
             </div>
 
             {sortedFilteredEntries.length > 0 && (
               <p className="mt-1 text-sm text-slate-400">
-                * iRacing ID is matched first when provided. Display name is
-                used as a fallback if no ID is set or no match is found.
+                {t('driverTags.matchingNote')}
               </p>
             )}
           </div>
         </div>
 
         <div className="pt-4">
-          <h3 className="text-lg">Name Display</h3>
+          <h3 className="text-lg">{t('driverTags.nameDisplay.title')}</h3>
           <p className="text-sm text-slate-400">
-            When a Driver Label is provided, choose what is displayed for the
-            Driver Name in the Standings and Relative overlays.
+            {t('driverTags.nameDisplay.description')}
           </p>
 
           <div className="space-y-3 mt-3">
             <div className="flex items-center justify-between">
-              <span className="text-sm text-slate-300">Display mode</span>
+              <span className="text-sm text-slate-300">
+                {t('driverTags.displayMode.label')}
+              </span>
               <select
                 value={settings.display?.nameDisplay ?? 'both'}
                 onChange={(e) =>
@@ -1129,16 +1168,20 @@ export const DriverTagsSettings = () => {
                 }
                 className="settings-field"
               >
-                <option value="both">Both (Alternate)</option>
-                <option value="label">Label only</option>
-                <option value="name">Name only</option>
+                <option value="both">{t('driverTags.displayMode.both')}</option>
+                <option value="label">
+                  {t('driverTags.displayMode.label-only')}
+                </option>
+                <option value="name">
+                  {t('driverTags.displayMode.name-only')}
+                </option>
               </select>
             </div>
 
             {(settings.display?.nameDisplay ?? 'both') === 'both' && (
               <div className="flex items-center justify-between">
                 <span className="text-sm text-slate-300">
-                  Alternate Frequency
+                  {t('driverTags.alternateFrequency')}
                 </span>
                 <div className="flex items-center gap-2">
                   <input

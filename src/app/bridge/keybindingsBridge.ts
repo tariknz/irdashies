@@ -3,7 +3,7 @@ import type {
   KeybindingActionId,
   KeybindingUpdateResult,
 } from '@irdashies/types';
-import { DEFAULT_KEYBINDINGS, KEYBINDING_MESSAGES } from '@irdashies/types';
+import { DEFAULT_KEYBINDINGS } from '@irdashies/types';
 import {
   isGamepadBinding,
   isValidWidgetToggleActionId,
@@ -71,27 +71,20 @@ export function setupKeybindingsBridge(
         ) {
           throw new Error('Invalid keybinding arguments');
         }
-        const conflict = findKeybindingConflict(
+        const usedBy = findKeybindingConflict(
           getKeybindings(),
           actionId,
           accelerator
         );
-        if (conflict !== undefined) {
-          return {
-            error: `Shortcut already bound to "${conflict}" in irDashies. Choose another combination.`,
-          };
-        }
+        if (usedBy) return { error: { reason: 'duplicate', usedBy } };
         if (accelerator) {
           if (isGamepadBinding(accelerator)) {
             if (!parseGamepadTokens(accelerator)) {
-              return {
-                error: 'Invalid controller button. Choose another button.',
-              };
+              return { error: { reason: 'invalidButton' } };
             }
           } else {
             const result = KeybindingManager.checkAccelerator(accelerator);
-            if (result !== 'available')
-              return { error: KEYBINDING_MESSAGES[result] };
+            if (result !== 'available') return { error: { reason: result } };
           }
         }
 
@@ -102,7 +95,7 @@ export function setupKeybindingsBridge(
         return result;
       } catch (err) {
         if (err instanceof KeybindingConflictError)
-          return { error: err.message };
+          return { error: { reason: 'duplicate', usedBy: err.usedBy } };
         logger.error('Failed to update keybinding:', err);
         throw err;
       }

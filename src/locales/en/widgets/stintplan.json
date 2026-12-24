@@ -1,0 +1,21 @@
+{
+  "availabilityWarning_one": "{{count}} availability warning",
+  "availabilityWarning_other": "{{count}} availability warnings",
+  "clash_one": "{{count}} clash with driver availability",
+  "clash_other": "{{count}} clashes with driver availability",
+  "fuel.actual": "Actual",
+  "fuel.litresPerLap": "L/lap",
+  "fuel.target": "Target",
+  "manifest.background.opacity.label": "Background Opacity",
+  "manifest.showElapsedTime.description": "Show the race time next to the local time, for example 01:42 (+12:42).",
+  "manifest.showElapsedTime.label": "Show race elapsed time",
+  "manifest.showFuel.description": "Compare the plan's fuel per lap with the measured figure. Hidden when the team car's fuel cannot be seen.",
+  "manifest.showFuel.label": "Show fuel target",
+  "manifest.showNextDriver.description": "Show who drives next and when their stint starts.",
+  "manifest.showNextDriver.label": "Show next driver",
+  "next": "Next",
+  "settings.page.description": "Where your car stands against the race plan: stint, box lap, fuel target, who drives next and how far off the plan you are. Needs a race plan from Tools, Race Plan.",
+  "settings.page.title": "Stint Plan",
+  "state.raceFinished": "Race finished",
+  "state.waitingGreenFlag": "Waiting for the green flag"
+}

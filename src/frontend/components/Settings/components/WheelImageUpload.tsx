@@ -1,6 +1,10 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { prepareWheelImage } from '../../Input/InputSteer/wheelImageUpload';
+import {
+  MAX_WHEEL_SOURCE_DIMENSION,
+  prepareWheelImage,
+} from '../../Input/InputSteer/wheelImageUpload';
 import { isWheelImageFilename } from '@irdashies/shared/wheelImage';
+import { useT } from '@irdashies/i18n';
 
 interface WheelImageUploadProps {
   filename?: string;
@@ -20,6 +24,7 @@ export const WheelImageUpload = ({
   saveImage,
   onChange,
 }: WheelImageUploadProps) => {
+  const t = useT('settings');
   const inputId = useId();
   const [error, setError] = useState('');
   const readVersion = useRef(0);
@@ -38,7 +43,7 @@ export const WheelImageUpload = ({
     const result = await prepareWheelImage(file);
     if (version !== readVersion.current) return;
     if (!result.ok) {
-      setError(result.error);
+      setError(t(result.error, { max: MAX_WHEEL_SOURCE_DIMENSION }));
       return;
     }
     let saved: string | undefined;
@@ -49,7 +54,7 @@ export const WheelImageUpload = ({
     }
     if (version !== readVersion.current) return;
     if (!isWheelImageFilename(saved)) {
-      setError('This wheel image could not be saved.');
+      setError(t('wheelImage.saveError'));
       return;
     }
     setError('');
@@ -58,7 +63,7 @@ export const WheelImageUpload = ({
 
   return (
     <div className="space-y-2">
-      <div className="text-slate-300">Wheel Image</div>
+      <div className="text-slate-300">{t('wheelImage.title')}</div>
       <div
         onDrop={(event) => {
           event.preventDefault();
@@ -79,7 +84,7 @@ export const WheelImageUpload = ({
             event.target.value = '';
             void selectImage(file);
           }}
-          aria-label="Wheel image"
+          aria-label={t('wheelImage.input.ariaLabel')}
           className="sr-only"
           id={inputId}
         />
@@ -88,17 +93,15 @@ export const WheelImageUpload = ({
             <div className="text-slate-300">
               <img
                 src={image}
-                alt="Wheel preview"
+                alt={t('wheelImage.preview.alt')}
                 className="max-h-24 mx-auto mb-2"
               />
-              <p className="text-sm">Click or drag to replace image</p>
+              <p className="text-sm">{t('wheelImage.replace')}</p>
             </div>
           ) : (
             <div className="text-slate-400">
-              <p className="mb-1">Drag and drop your wheel PNG here</p>
-              <p className="text-sm">
-                or click to select one (a transparent background looks best)
-              </p>
+              <p className="mb-1">{t('wheelImage.drop')}</p>
+              <p className="text-sm">{t('wheelImage.dropHint')}</p>
             </div>
           )}
         </label>
@@ -118,7 +121,7 @@ export const WheelImageUpload = ({
           }}
           className="settings-button"
         >
-          Remove image
+          {t('wheelImage.remove')}
         </button>
       )}
     </div>

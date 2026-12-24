@@ -1,0 +1,15 @@
+{
+  "manifest.fontSize.description": "Base font size for corner names (px)",
+  "manifest.fontSize.label": "Font Size",
+  "manifest.showCornerNumber.description": "Display the corner number badge (e.g. T1, T3)",
+  "manifest.showCornerNumber.label": "Show Corner Number",
+  "manifest.showProgressBar.description": "Display progress through the current section",
+  "manifest.showProgressBar.label": "Show Progress Bar",
+  "manifest.showTrackPct.description": "Display overall track position percentage",
+  "manifest.showTrackPct.label": "Show Track Percentage",
+  "settings.appearance": "Appearance",
+  "settings.opacity.title": "Opacity",
+  "settings.page.description": "Displays the current track section name, corner number, and progress through the section. Track data sourced from lovely-track-data.",
+  "settings.page.title": "Corner Names",
+  "settings.tab.appearance": "Appearance"
+}
