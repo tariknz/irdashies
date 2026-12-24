@@ -19,6 +19,7 @@ export default defineWidgetManifest({
     layout: 'vertical',
     showConsumption: true,
     showFuelLevel: true,
+    showVirtualEnergy: true,
     showLapsRemaining: true,
     showMin: true,
     showCurrentLap: true,
@@ -147,6 +148,12 @@ export default defineWidgetManifest({
       min: 0,
       max: 50,
       step: 0.1,
+    },
+    showVirtualEnergy: {
+      type: 'boolean',
+      label: 'Show Virtual Energy',
+      description:
+        'LMU Hypercar/LMDh: show virtual energy use, laps and the recommended fuel ratio.',
     },
     showOnlyWhenOnTrack: {
       type: 'boolean',

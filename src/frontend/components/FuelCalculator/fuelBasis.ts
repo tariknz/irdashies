@@ -83,6 +83,10 @@ export const buildFuelBasis = (
     isLapDistPctReset: projection?.engine.isLapDistPctReset ?? false,
     currentLapUsage:
       lapStartFuel > 0 && fuelLevel ? Math.max(0, lapStartFuel - fuelLevel) : 0,
+    virtualEnergyPct: projection?.virtualEnergyPct,
+    maxVirtualEnergy: projection?.maxVirtualEnergy,
+    fuelRatio: projection?.fuelRatio,
+    lastLapVirtualEnergyUsage: projection?.lastLapVirtualEnergyUsage,
   };
 
   if (
@@ -235,6 +239,9 @@ export const applyFuelSettings = (
     fuelTankCapacityFromSession,
     qualifyConsumption,
     currentLapUsage,
+    virtualEnergyPct,
+    maxVirtualEnergy,
+    fuelRatio,
     laps,
   } = basis;
 
@@ -244,6 +251,9 @@ export const applyFuelSettings = (
     typeof sessionLaps === 'string'
       ? Number.parseInt(sessionLaps, 10) || 0
       : (sessionLaps ?? 0);
+  const emptyEnergyLimited =
+    maxVirtualEnergy !== undefined ||
+    (virtualEnergyPct !== undefined && virtualEnergyPct > 0);
   const emptyCalculation: FuelCalculation = {
     fuelLevel: fuelLevel ?? 0,
     lastLapUsage: 0,
@@ -254,6 +264,7 @@ export const applyFuelSettings = (
     minLapUsage: 0,
     maxLapUsage: 0,
     lapsWithFuel: 0,
+    lapsWithBudget: emptyEnergyLimited ? undefined : 0,
     lapsRemaining: hasRaceDistance
       ? estimatedLapsRemaining
       : basis.raceStartTimeRemaining !== undefined
@@ -273,7 +284,7 @@ export const applyFuelSettings = (
     fuelAtFinish: 0,
     avgLapTime: 0,
     sessionTimeTotal: sessionTimeTotal ?? 0,
-    stopsRemaining: 0,
+    stopsRemaining: emptyEnergyLimited ? undefined : 0,
     lapsPerStint: 0,
     targetScenarios: [],
     earliestPitLap: undefined,
@@ -287,6 +298,12 @@ export const applyFuelSettings = (
         : DEFAULT_TANK_CAPACITY,
     fuelStatus: 'safe',
     maxQualify: qualifyConsumption,
+    virtualEnergy: virtualEnergyPct,
+    maxVirtualEnergy:
+      maxVirtualEnergy ?? (virtualEnergyPct !== undefined ? 100 : undefined),
+    isEnergyLimited: emptyEnergyLimited,
+    energyUnverified: emptyEnergyLimited,
+    currentFuelRatio: fuelRatio && fuelRatio > 0 ? fuelRatio : undefined,
   };
 
   if (
@@ -365,6 +382,48 @@ export const applyFuelSettings = (
   // Calculate laps possible with current fuel - use trend-adjusted for safety
   const lapsWithFuel =
     trendAdjustedConsumption > 0 ? fuelLevel / trendAdjustedConsumption : 0;
+
+  // Virtual energy (LMU energy-limited cars). Their stint ends when either
+  // budget runs out, so once VE data exists every strategy figure below
+  // uses the tighter of the two.
+  const veLapsWithData = lapsToUse.filter(
+    (l) => typeof l.virtualEnergyUsed === 'number' && l.virtualEnergyUsed > 0
+  );
+  const measuredVeLaps = veLapsWithData.filter(
+    (l) => typeof l.fuelUsed === 'number' && l.fuelUsed > 0
+  );
+  const isEnergyLimited =
+    maxVirtualEnergy !== undefined ||
+    (virtualEnergyPct !== undefined && virtualEnergyPct > 0) ||
+    veLapsWithData.length > 0;
+
+  const recentVeLaps = measuredVeLaps.slice(0, avgLapsCount);
+  const avgVirtualEnergyPerLap =
+    recentVeLaps.length > 0
+      ? recentVeLaps.reduce((sum, l) => sum + (l.virtualEnergyUsed ?? 0), 0) /
+        recentVeLaps.length
+      : 0;
+  const avgMeasuredFuelPerLap =
+    recentVeLaps.length > 0
+      ? recentVeLaps.reduce((sum, l) => sum + l.fuelUsed, 0) /
+        recentVeLaps.length
+      : avgFuelPerLapForConsumption;
+
+  const energyBudgetPct =
+    isEnergyLimited && avgVirtualEnergyPerLap > 0
+      ? virtualEnergyPct
+      : undefined;
+  const useEnergyBudget = energyBudgetPct !== undefined;
+  const energyUnverified = isEnergyLimited && !useEnergyBudget;
+
+  const lapsWithEnergy = useEnergyBudget
+    ? energyBudgetPct / avgVirtualEnergyPerLap
+    : undefined;
+
+  // The ratio at which fuel and virtual energy run out on the same lap
+  const recommendedFuelRatio = useEnergyBudget
+    ? avgMeasuredFuelPerLap / avgVirtualEnergyPerLap
+    : undefined;
 
   // Calculate remaining distance in current lap
   const currentLapRemainingPct = Math.max(0, 1 - (lapDistPct || 0));
@@ -564,13 +623,53 @@ export const applyFuelSettings = (
   // CRITICAL FIX: Use lapsRemainingRefuel (Optimistic) for fuel calculation
   const fuelNeeded =
     lapsRemainingRefuel * trendAdjustedConsumption + adjustedMargin;
-  const canFinish = fuelLevel >= fuelNeeded;
+
+  // Same margin expressed in laps, so the energy budget can carry it too
+  const marginLaps =
+    trendAdjustedConsumption > 0
+      ? adjustedMargin / trendAdjustedConsumption
+      : 0;
+  const energyNeeded = useEnergyBudget
+    ? (lapsRemainingRefuel + marginLaps) * avgVirtualEnergyPerLap
+    : 0;
+  const fuelDeficit = Math.max(0, fuelNeeded - fuelLevel);
+  const ratio = fuelRatio && fuelRatio > 0 ? fuelRatio : recommendedFuelRatio;
+  const energyDeficit = Math.max(0, energyNeeded - (energyBudgetPct ?? 0));
+  const energyRefillNeeded = useEnergyBudget
+    ? Math.max(energyDeficit, ratio && ratio > 0 ? fuelDeficit / ratio : 0)
+    : 0;
+  const plannedEnergyStopLaps = useEnergyBudget
+    ? Math.max(1, Math.floor(Math.min(lapsWithFuel, lapsWithEnergy ?? 0) * 0.8))
+    : 0;
+  const energyAtPlannedStop = useEnergyBudget
+    ? Math.max(
+        0,
+        energyBudgetPct - plannedEnergyStopLaps * avgVirtualEnergyPerLap
+      )
+    : 0;
+  const energyToAdd = useEnergyBudget
+    ? Math.min(
+        energyRefillNeeded,
+        Math.max(0, (maxVirtualEnergy ?? 100) - energyAtPlannedStop)
+      )
+    : undefined;
+  const plannedStopFuel = useEnergyBudget
+    ? Math.max(0, fuelLevel - plannedEnergyStopLaps * trendAdjustedConsumption)
+    : undefined;
+
+  const canFinish =
+    !energyUnverified &&
+    fuelLevel >= fuelNeeded &&
+    (!useEnergyBudget || energyBudgetPct >= energyNeeded);
 
   // Calculate pit window with trend adjustment
+  const lapsWithBudget = useEnergyBudget
+    ? Math.min(lapsWithFuel, lapsWithEnergy ?? 0)
+    : lapsWithFuel;
   const pitWindowOpen = lap + 1;
   const pitWindowClose = Math.max(
     pitWindowOpen,
-    lap + Math.floor(lapsWithFuel * 0.8)
+    lap + Math.floor(lapsWithBudget * 0.8)
   ); // 80% of estimated laps
 
   // Target consumption for fuel saving (Use realistic lapsRemaining)
@@ -654,13 +753,20 @@ export const applyFuelSettings = (
           ? lastLapUsage
           : trendAdjustedConsumption;
 
-  const lapsLeftOnBasis = basisUsageValue > 0 ? fuelLevel / basisUsageValue : 0;
+  const lapsLeftOnBasisFuel =
+    basisUsageValue > 0 ? fuelLevel / basisUsageValue : 0;
+  const lapsLeftOnBasis = useEnergyBudget
+    ? Math.min(lapsLeftOnBasisFuel, lapsWithEnergy ?? 0)
+    : lapsLeftOnBasisFuel;
 
   const effectiveRedLaps = isQualifyingOrPractice
     ? Math.min(redLapsThreshold, 1)
     : redLapsThreshold;
 
-  if (lapsLeftOnBasis < effectiveRedLaps && lapsLeftOnBasis > 0) {
+  if (
+    lapsLeftOnBasis < effectiveRedLaps &&
+    (lapsLeftOnBasis > 0 || useEnergyBudget)
+  ) {
     fuelStatus = 'danger';
   } else if (
     isQualifyingOrPractice &&
@@ -679,37 +785,78 @@ export const applyFuelSettings = (
   }
 
   if (
+    !energyUnverified &&
     lapsRemaining > 0 &&
     fuelTankCapacity > 0 &&
     trendAdjustedConsumption > 0 &&
     fuelLevel >= 0
   ) {
-    if (fuelLevel >= fuelNeeded) {
+    if (canFinish) {
       stopsRemaining = 0;
     } else {
-      const fuelDeficit = fuelNeeded - fuelLevel;
+      const fuelDeficit = Math.max(0, fuelNeeded - fuelLevel);
       stopsRemaining = Math.ceil(fuelDeficit / fuelTankCapacity);
+      if (useEnergyBudget) {
+        const maxEnergy = maxVirtualEnergy ?? 100;
+        const targetLaps = lapsRemainingRefuel + marginLaps;
+        let fuel = fuelLevel;
+        let energy = energyBudgetPct ?? 0;
+        let coveredLaps = 0;
+        let energyStops = 0;
+        let firstPostStopStint: number | undefined;
+        let feasiblePlan = true;
+        let firstStint = true;
+        while (coveredLaps < targetLaps && energyStops < 100) {
+          const available = Math.max(
+            0,
+            Math.min(
+              fuel / trendAdjustedConsumption,
+              energy / avgVirtualEnergyPerLap
+            )
+          );
+          const stint = firstStint
+            ? Math.min(available, plannedEnergyStopLaps)
+            : available;
+          firstStint = false;
+          coveredLaps += stint;
+          fuel = Math.max(0, fuel - stint * trendAdjustedConsumption);
+          energy = Math.max(0, energy - stint * avgVirtualEnergyPerLap);
+          if (coveredLaps >= targetLaps) break;
+          energyStops += 1;
+          const energyAdded = Math.max(0, maxEnergy - energy);
+          energy += energyAdded;
+          fuel = Math.min(fuelTankCapacity, fuel + energyAdded * (ratio ?? 0));
+          firstPostStopStint ??= Math.min(
+            fuel / trendAdjustedConsumption,
+            energy / avgVirtualEnergyPerLap
+          );
+        }
+        feasiblePlan = coveredLaps >= targetLaps;
+        stopsRemaining = feasiblePlan
+          ? Math.max(stopsRemaining, energyStops)
+          : undefined;
+        lapsPerStint = firstPostStopStint ?? lapsPerStint;
+      }
     }
   }
 
   // Calculate fuel to add
   let fuelToAdd = 0;
-  if (stopsRemaining !== undefined && stopsRemaining > 1) {
-    // More than 1 stop: Fill to capacity
+  if (useEnergyBudget) {
+    fuelToAdd = Math.min(
+      Math.max(0, fuelTankCapacity - (plannedStopFuel ?? 0)),
+      (energyToAdd ?? 0) * (ratio ?? 0)
+    );
+  } else if (stopsRemaining !== undefined && stopsRemaining > 1) {
     fuelToAdd = Math.max(0, fuelTankCapacity - fuelLevel);
   } else {
-    // 0 or 1 stop: Add exactly what is needed to finish
-    // We calculate the total deficit.
-    // We do NOT clamp to tank capacity here immediately, because this value
-    // typically represents "amount to add at the next stop".
-    // If the deficit > capacity, stopsRemaining should have been > 1.
     fuelToAdd = Math.max(0, fuelNeeded - fuelLevel);
   }
 
   // Calculate target scenarios
   const targetScenarios: FuelCalculation['targetScenarios'] = [];
-  if (lapsWithFuel >= 0.5) {
-    const currentLapTarget = Math.floor(lapsWithFuel);
+  if (!energyUnverified && lapsWithBudget >= 0.5) {
+    const currentLapTarget = Math.floor(lapsWithBudget);
     const scenarios: number[] = [];
 
     if (currentLapTarget > 1) {
@@ -720,9 +867,19 @@ export const applyFuelSettings = (
 
     for (const lapCount of scenarios) {
       if (lapCount > 0) {
+        let fuelPerLap = fuelLevel / lapCount;
+        if (
+          isEnergyLimited &&
+          avgVirtualEnergyPerLap > 0 &&
+          ratio &&
+          energyBudgetPct !== undefined
+        ) {
+          const energyPerLap = energyBudgetPct / lapCount;
+          fuelPerLap = Math.max(fuelPerLap, energyPerLap * ratio);
+        }
         targetScenarios.push({
           laps: lapCount,
-          fuelPerLap: fuelLevel / lapCount,
+          fuelPerLap,
           isCurrentTarget: lapCount === currentLapTarget,
         });
       }
@@ -764,11 +921,13 @@ export const applyFuelSettings = (
     maxLapUsage,
     maxQualify: qualifyConsumption,
     lapsWithFuel,
+    lapsWithBudget: energyUnverified ? undefined : lapsWithBudget,
     lapsRemaining,
     totalLaps,
     currentLap: lap,
     fuelToFinish: fuelNeeded,
     fuelToAdd,
+    plannedStopFuel,
     pitWindowOpen,
     pitWindowClose,
     canFinish,
@@ -785,6 +944,20 @@ export const applyFuelSettings = (
     lastFinishedLap: lapsToUse.length > 0 ? lapsToUse[0].lapNumber : undefined,
     fuelStatus,
     lapsRange,
+    virtualEnergy: isEnergyLimited ? virtualEnergyPct : undefined,
+    maxVirtualEnergy: isEnergyLimited ? (maxVirtualEnergy ?? 100) : undefined,
+    isEnergyLimited,
+    energyUnverified,
+    lastLapVirtualEnergyUsage: basis.lastLapVirtualEnergyUsage,
+    avgVirtualEnergyPerLap: useEnergyBudget
+      ? avgVirtualEnergyPerLap
+      : undefined,
+    lapsWithEnergy,
+    energyToFinish: useEnergyBudget ? energyNeeded : undefined,
+    energyToAdd,
+    currentFuelRatio:
+      isEnergyLimited && fuelRatio && fuelRatio > 0 ? fuelRatio : undefined,
+    recommendedFuelRatio,
   };
 };
 
@@ -796,6 +969,8 @@ export const finishedRace = (
   lapsRemaining: 0,
   fuelToFinish: 0,
   fuelToAdd: 0,
+  energyToFinish: 0,
+  energyToAdd: 0,
   canFinish: true,
   fuelStatus: 'safe',
   stopsRemaining: 0,

@@ -74,6 +74,7 @@ export const FuelCalculatorConsumptionGrid: React.FC<
   const min = displayData?.minLapUsage || 0;
   const qual = displayData?.maxQualify || 0;
   const currentUsage = predictiveUsage ?? displayData?.projectedLapUsage ?? 0;
+  const retainedUsage = displayData?.projectedLapUsage ?? currentUsage;
   const tankCapacity = fuelData?.fuelTankCapacity ?? 0;
   const frozenPitWindowOpen = displayData?.pitWindowOpen ?? currentLap;
 
@@ -198,7 +199,36 @@ export const FuelCalculatorConsumptionGrid: React.FC<
   const avg10 = displayData?.avg10Laps || 0;
   const pitWindowOpen = frozenPitWindowOpen;
   const pitWindowClose = displayData?.pitWindowClose ?? 0;
-  const hasStrategy = isRace && avg > 0;
+  const hasStrategy = isRace && avg > 0 && !displayData?.energyUnverified;
+
+  const showVirtualEnergy =
+    (settings?.showVirtualEnergy ?? true) && !!displayData?.isEnergyLimited;
+  const veLevel = displayData?.virtualEnergy;
+  const vePerLap = displayData?.avgVirtualEnergyPerLap ?? 0;
+  const veLaps = displayData?.lapsWithEnergy;
+  const veToAdd = displayData?.energyToAdd ?? 0;
+  const veBudget = displayData?.maxVirtualEnergy ?? 100;
+  const currentRatio =
+    liveFuelData?.currentFuelRatio ?? displayData?.currentFuelRatio;
+  const recommendedRatio = displayData?.recommendedFuelRatio;
+  const ratioMatches =
+    currentRatio !== undefined &&
+    recommendedRatio !== undefined &&
+    Math.abs(currentRatio - recommendedRatio) < 0.02;
+  // `fuelToAdd` is planned at pit-window close. Use the producer's fuel level
+  // at that stop; the display transform rewrites `lapsWithFuel`, so deriving
+  // consumption from it would lose the trend-adjusted basis.
+  const plannedStopUsage =
+    displayData?.lapsWithFuel && displayData.lapsWithFuel > 0
+      ? frozenFuelLevel / displayData.lapsWithFuel
+      : avg || retainedUsage;
+  const fuelAtPlannedStop =
+    displayData?.plannedStopFuel ??
+    Math.max(
+      0,
+      frozenFuelLevel -
+        Math.max(0, pitWindowClose - currentLap) * plannedStopUsage
+    );
   const pitWindowStart = Math.ceil(pitWindowOpen);
   const pitWindowEnd = Math.floor(pitWindowClose);
   const pitWindowLabel = !hasStrategy
@@ -237,7 +267,12 @@ export const FuelCalculatorConsumptionGrid: React.FC<
             ? ` / ${displayData?.totalLaps.toFixed(0)}`
             : ''}
         </span>
-        <span>Fuel {fmtFuel(frozenFuelLevel)}</span>
+        <span>
+          Fuel {fmtFuel(frozenFuelLevel)}
+          {showVirtualEnergy && veLevel !== undefined
+            ? ` · VE ${veLevel.toFixed(0)}%`
+            : ''}
+        </span>
       </div>
       <div className="col-span-4 mt-0.5 grid grid-cols-subgrid bg-slate-900/30">
         <div aria-hidden="true" />
@@ -497,6 +532,36 @@ export const FuelCalculatorConsumptionGrid: React.FC<
         const uniqueOrder = Array.from(new Set(order));
         return uniqueOrder.map((id) => renderRow(id));
       })()}
+      {showVirtualEnergy && (
+        <div className={recommendedRowCls}>
+          <div
+            className={`text-white font-semibold ${rowPadding}`}
+            style={{ fontSize: labelFontSize }}
+          >
+            VE
+          </div>
+          <div
+            className={`text-white text-center ${rowPadding} font-bold`}
+            style={{ fontSize: valueFontSize }}
+          >
+            {vePerLap > 0 ? `${vePerLap.toFixed(1)}%` : '--'}
+          </div>
+          <div
+            className={`text-white text-center ${rowPadding} font-bold`}
+            style={{ fontSize: valueFontSize }}
+          >
+            {veLaps !== undefined ? veLaps.toFixed(1) : '--'}
+          </div>
+          <div
+            className={`${veToAdd > veBudget ? 'text-red-400' : 'text-emerald-400'} text-center ${actionCellCls} font-bold`}
+            style={{ fontSize: valueFontSize }}
+          >
+            {isTesting || vePerLap <= 0
+              ? '--'
+              : `+${veToAdd > 0 ? Math.ceil(veToAdd) : 0}%`}
+          </div>
+        </div>
+      )}
       <div className="col-span-4 mt-1 grid grid-cols-[1fr_auto] items-center bg-slate-900/30 px-1 py-1 tabular-nums">
         <div className="flex items-baseline gap-1">
           <span
@@ -520,13 +585,62 @@ export const FuelCalculatorConsumptionGrid: React.FC<
             ADD
           </span>
           <strong
-            className={getFuelToAddClass(avgData)}
+            className={getFuelToAddClass(
+              displayData?.isEnergyLimited &&
+                displayData.fuelToAdd !== undefined
+                ? {
+                    ...avgData,
+                    refuel: displayData.fuelToAdd,
+                    fitsInTank:
+                      tankCapacity <= 0 ||
+                      fuelAtPlannedStop + displayData.fuelToAdd <= tankCapacity,
+                  }
+                : avgData
+            )}
             style={{ fontSize: valueFontSize }}
           >
-            {hasStrategy ? `+${fmtFuel(avgData.refuel)} ${fuelUnits}` : '--'}
+            {hasStrategy
+              ? `+${fmtFuel(
+                  displayData?.isEnergyLimited &&
+                    displayData.fuelToAdd !== undefined
+                    ? displayData.fuelToAdd
+                    : avgData.refuel
+                )} ${fuelUnits}`
+              : '--'}
           </strong>
         </div>
       </div>
+      {showVirtualEnergy && (
+        <div className="col-span-4 grid grid-cols-[1fr_auto] items-center bg-slate-900/30 px-1 py-1 tabular-nums border-t border-slate-700/40">
+          <span
+            className="font-semibold tracking-wide text-slate-500"
+            style={{ fontSize: labelFontSize }}
+          >
+            FUEL RATIO
+          </span>
+          <span
+            className="text-slate-300"
+            style={{ fontSize: valueFontSize }}
+            title="Setup ratio → recommended ratio (litres per % of virtual energy)"
+          >
+            {currentRatio !== undefined ? currentRatio.toFixed(2) : '--'}
+            {' → '}
+            <strong
+              className={
+                recommendedRatio === undefined
+                  ? 'text-slate-300'
+                  : ratioMatches
+                    ? 'text-emerald-400'
+                    : 'text-amber-300'
+              }
+            >
+              {recommendedRatio !== undefined
+                ? recommendedRatio.toFixed(2)
+                : '--'}
+            </strong>
+          </span>
+        </div>
+      )}
     </div>
   );
 };
