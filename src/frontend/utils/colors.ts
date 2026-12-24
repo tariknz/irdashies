@@ -244,6 +244,12 @@ const CLASS_COLOR_STYLES: Record<string, ColorStyleDefinition> = {
 
 const CUSTOM_COLOR_STYLE_ID = 'irdashies-class-colors';
 
+// A sim class pairs a -500 header with an opaque -800 class info. Tailwind's
+// -800 keeps about 65% of the -500 lightness, so a custom (league) colour
+// gets the same darker, opaque shade by mixing it that far towards black.
+const customIconBackground = (hex: string) =>
+  `color-mix(in oklch, ${hex} 65%, black)`;
+
 const customColorStyles = new Map<string, ColorStyleDefinition>();
 
 let customColorSheet:
@@ -266,7 +272,7 @@ const registerCustomColor = (key: string, hex: string) => {
   customColorSheet.element.appendChild(
     document.createTextNode(
       `@layer utilities {` +
-        `.class-color-${key}-icon{background-color:${hex}4d;border-color:${hex}}` +
+        `.class-color-${key}-icon{background-color:${customIconBackground(hex)};border-color:${hex}}` +
         `.class-color-${key}-header{background-color:${hex};border-color:${hex}}` +
         `.class-color-${key}-fill{fill:${hex}}` +
         `.class-color-${key}-border{border-color:${hex}}` +
