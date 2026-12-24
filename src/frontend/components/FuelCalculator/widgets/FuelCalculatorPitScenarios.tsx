@@ -74,12 +74,19 @@ const TargetScenarioRow: React.FC<{
     fuelToAddHypothetical - fuelBurnedToFinish
   );
 
-  const addDisplay =
-    isTesting || consumption === 0
-      ? '--'
-      : `+${fuelToAddHypothetical.toFixed(1)}`;
-  const finishDisplay =
-    isTesting || consumption === 0 ? '--' : estimatedFinishFuel.toFixed(1);
+  const lapsToPit = Math.max(0, targetLap - fuelData.currentLap);
+  const fuelReachableLaps =
+    consumption > 0 ? displayData.fuelLevel / consumption : 0;
+  const energyReachableLaps = displayData.isEnergyLimited
+    ? displayData.lapsWithEnergy
+    : undefined;
+  const targetReachable =
+    !displayData.isEnergyLimited ||
+    (energyReachableLaps !== undefined &&
+      lapsToPit <= Math.min(fuelReachableLaps, energyReachableLaps));
+  const canShow = !isTesting && consumption > 0 && targetReachable;
+  const addDisplay = canShow ? `+${fuelToAddHypothetical.toFixed(1)}` : '--';
+  const finishDisplay = canShow ? estimatedFinishFuel.toFixed(1) : '--';
   const rowColor = 'text-white font-bold';
   const cellPadding =
     compactMode === 'ultra' ? '' : compactMode === 'compact' ? 'p-1' : 'p-2';
@@ -227,10 +234,13 @@ export const FuelCalculatorPitScenarios: React.FC<
             fuelToAddHypothetical - fuelBurnedToFinish
           );
 
+          const budgetLaps =
+            displayData.lapsWithBudget ??
+            (displayData.isEnergyLimited ? 0 : displayData.lapsWithFuel || 0);
           let windowStatus;
           if (scenario.isCurrentTarget) {
             windowStatus = 'Ideal';
-          } else if (scenario.laps < (displayData.lapsWithFuel || 0)) {
+          } else if (scenario.laps < budgetLaps) {
             windowStatus = '-1 Lap';
           } else {
             windowStatus = '+1 Lap';
