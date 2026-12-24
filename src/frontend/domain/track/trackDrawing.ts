@@ -1,4 +1,6 @@
 export interface TrackDrawing {
+  /** In driving order. Progress continues past 1 when pit road crosses the line. */
+  pitRoad?: readonly { progress: number; x: number; y: number }[];
   active: {
     inside: string;
     outside: string;

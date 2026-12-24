@@ -10,9 +10,14 @@ import {
 import logger from '../utils/logger';
 
 const translations = createTranslations({
+  // Only the English files a window can show: a widget's file joins this
+  // list when the widget joins TRANSLATED_WIDGETS. Every window bundles them.
   english: import.meta.glob<Catalogue>(
-    ['../../locales/en/**/*.json', '!**/language.json', '!**/main.json'],
-    { eager: true, import: 'default' }
+    ['../../locales/en/{common,settings}.json'],
+    {
+      eager: true,
+      import: 'default',
+    }
   ),
   loaders: import.meta.glob<Catalogue>(
     [

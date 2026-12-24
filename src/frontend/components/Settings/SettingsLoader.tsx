@@ -51,6 +51,7 @@ import { drivingMetricSettingsPages } from './sections/DrivingMetricSettings';
 import { DamageSettings } from './sections/DamageSettings';
 import { StintPlanSettings } from './sections/StintPlanSettings';
 import { StrategyTimelineSettings } from './sections/StrategyTimelineSettings';
+import { useT } from '@irdashies/i18n';
 
 /**
  * Settings page per widget type. Telemetry Inspector has none of its own: its
@@ -105,6 +106,7 @@ interface SettingsLoaderProps {
 }
 
 export const SettingsLoader = ({ previewMode }: SettingsLoaderProps = {}) => {
+  const t = useT('settings');
   const { widgetId } = useParams<{ widgetId: string }>();
   const { currentDashboard } = useDashboard();
 
@@ -143,8 +145,10 @@ export const SettingsLoader = ({ previewMode }: SettingsLoaderProps = {}) => {
     );
 
   return widget ? (
-    <div className="text-red-400">No settings available for {type}</div>
+    <div className="text-red-400">
+      {t('layout.noSettingsForWidget', { type })}
+    </div>
   ) : (
-    <div className="text-slate-400">Select a widget to edit</div>
+    <div className="text-slate-400">{t('layout.selectWidgetEdit')}</div>
   );
 };

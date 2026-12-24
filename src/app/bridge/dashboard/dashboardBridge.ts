@@ -61,6 +61,7 @@ import {
 } from '@irdashies/types';
 import { Analytics } from '../../analytics';
 import logger from '../../logger';
+import { mainText } from '../../i18n/mainLanguage';
 
 const PROFILE_TRIGGER_KEYS: ProfileTriggerKey[] = [
   ...SESSION_PROFILE_KEYS,
@@ -556,7 +557,7 @@ export async function publishDashboardUpdates(
     async (_, dashboard: DashboardLayout) => {
       const { dialog } = await import('electron');
       const { canceled, filePath } = await dialog.showSaveDialog({
-        title: 'Export Dashboard',
+        title: mainText()('dialog.exportDashboard.title'),
         defaultPath: 'dashboard.json',
         filters: [{ name: 'JSON', extensions: ['json'] }],
       });
@@ -588,9 +589,14 @@ export async function publishDashboardUpdates(
     }
 
     const { canceled, filePath } = await dialog.showSaveDialog({
-      title: 'Export Log File',
+      title: mainText()('dialog.exportLogFile.title'),
       defaultPath: 'irdashies.log',
-      filters: [{ name: 'Log Files', extensions: ['log', 'txt'] }],
+      filters: [
+        {
+          name: mainText()('dialog.filter.logFiles'),
+          extensions: ['log', 'txt'],
+        },
+      ],
     });
     if (canceled || !filePath) return false;
 
@@ -601,7 +607,7 @@ export async function publishDashboardUpdates(
   ipcMain.handle('importDashboardFromFile', async () => {
     const { dialog } = await import('electron');
     const { canceled, filePaths } = await dialog.showOpenDialog({
-      title: 'Import Dashboard',
+      title: mainText()('dialog.importDashboard.title'),
       filters: [{ name: 'JSON', extensions: ['json'] }],
       properties: ['openFile'],
     });

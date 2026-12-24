@@ -8,6 +8,7 @@ import type {
   PitLaneBridge,
 } from '@irdashies/types';
 import logger from '../logger';
+import { mainLanguage, mainText } from '../i18n/mainLanguage';
 import { currentDashboard } from './bridgeProxy';
 import { getGarageCoverImageAsDataUrl } from '../storage/dashboards';
 
@@ -484,23 +485,26 @@ export async function startComponentServer(
       // One row per widget. This is the page people copy URLs out of
       // when setting up a VR overlay host, so each row shows the URL itself
       // rather than only linking it.
+      const t = mainText();
       const widgets = listDashboardWidgets();
       const widgetLinks = widgets
         .map(({ id, enabled }) => {
           const href = `/widget/${encodeURIComponent(id)}`;
           const full = `http://${SERVER_IP}:${actualPort}${href}`;
-          const badge = enabled ? '' : '<em>off on desktop</em>';
+          const badge = enabled
+            ? ''
+            : `<em>${escapeHtml(t('webServer.offOnDesktop'))}</em>`;
           return `<a href="${href}"><span>${escapeHtml(id)}${badge}</span><code>${escapeHtml(full)}</code></a>`;
         })
         .join('');
 
       const widgetSection = widgets.length
-        ? `<h2>Single widgets</h2><div class="widgets">${widgetLinks}</div>`
-        : `<h2>Single widgets</h2><p class="empty">This profile has no widgets.</p>`;
+        ? `<h2>${escapeHtml(t('webServer.singleWidgets'))}</h2><div class="widgets">${widgetLinks}</div>`
+        : `<h2>${escapeHtml(t('webServer.singleWidgets'))}</h2><p class="empty">${escapeHtml(t('webServer.noWidgets'))}</p>`;
 
       const html = `
       <!DOCTYPE html>
-      <html>
+      <html lang="${mainLanguage.getSnapshot().language}">
       <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -522,7 +526,7 @@ export async function startComponentServer(
       <body>
         <div class="container">
           <h1>irDashies</h1>
-          <h2>Full dashboard</h2>
+          <h2>${escapeHtml(t('webServer.fullDashboard'))}</h2>
           <div class="profiles">${profileLinks}</div>
           ${widgetSection}
         </div>

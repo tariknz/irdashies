@@ -13,6 +13,7 @@ import {
   type TapeReplayCommand,
   type TapeReplayStatus,
 } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
 
 function timestamp(seconds: number): string {
   const total = Math.floor(Math.max(0, seconds));
@@ -32,6 +33,7 @@ export function TapeReplayControls({
   busy = false,
   error,
 }: TapeReplayControlsProps) {
+  const t = useT('settings');
   const [draft, setDraft] = useState<number | null>(null);
   const position = draft ?? status.position;
   const seek = (seconds: number) => {
@@ -49,12 +51,13 @@ export function TapeReplayControls({
 
   return (
     <section
-      aria-label="Telemetry replay controls"
+      aria-label={t('tapeReplay.telemetryReplayControls.ariaLabel')}
       className="settings-shell rounded-lg border border-slate-700 bg-slate-950 px-4 py-2 text-slate-200"
     >
       <header className="flex cursor-move items-center justify-between gap-3 text-xs text-slate-400 [-webkit-app-region:drag]">
         <span className="flex shrink-0 items-center gap-2 font-medium text-slate-200">
-          <DotsSixIcon size={16} className="text-slate-400" /> Telemetry replay
+          <DotsSixIcon size={16} className="text-slate-400" />{' '}
+          {t('tapeReplay.telemetryReplay')}
         </span>
         <span
           role={error ? 'alert' : undefined}
@@ -62,10 +65,10 @@ export function TapeReplayControls({
         >
           {error ??
             (status.ended
-              ? 'End of tape'
+              ? t('tapeReplay.status.endOfTape')
               : status.paused
-                ? 'Paused'
-                : 'Playing')}
+                ? t('tapeReplay.paused')
+                : t('tapeReplay.playing'))}
         </span>
       </header>
       <div className="mt-2 flex items-center gap-3">
@@ -73,8 +76,11 @@ export function TapeReplayControls({
           {timestamp(position)}
         </span>
         <input
-          aria-label="Replay position"
-          aria-valuetext={`${timestamp(position)} of ${timestamp(status.duration)}`}
+          aria-label={t('tapeReplay.replayPosition.ariaLabel')}
+          aria-valuetext={t('tapeReplay.replayPosition.valueText', {
+            position: timestamp(position),
+            duration: timestamp(status.duration),
+          })}
           type="range"
           min={0}
           max={status.duration}
@@ -93,8 +99,8 @@ export function TapeReplayControls({
       </div>
       <div className="mt-3 flex items-center justify-center gap-2">
         <button
-          aria-label="Restart replay"
-          title="Restart replay"
+          aria-label={t('tapeReplay.restartReplay.ariaLabel')}
+          title={t('tapeReplay.restartReplay.ariaLabel')}
           className={buttonClass}
           disabled={busy}
           onClick={() => seek(0)}
@@ -102,18 +108,20 @@ export function TapeReplayControls({
           <SkipBackIcon size={16} weight="fill" />
         </button>
         <button
-          aria-label="Rewind 10 seconds"
-          title="Rewind 10 seconds"
+          aria-label={t('tapeReplay.rewind10Seconds.ariaLabel')}
+          title={t('tapeReplay.rewind10Seconds.ariaLabel')}
           className={buttonClass}
           disabled={busy}
           onClick={() => seek(status.position - 10)}
         >
           <ArrowCounterClockwiseIcon size={16} />
-          <span className="text-xs">10s</span>
+          <span className="text-xs">{t('tapeReplay.tenSeconds.short')}</span>
         </button>
         <button
           aria-label={
-            status.paused || status.ended ? 'Play replay' : 'Pause replay'
+            status.paused || status.ended
+              ? t('tapeReplay.play.ariaLabel')
+              : t('tapeReplay.pause.ariaLabel')
           }
           className="settings-button-primary h-7 min-h-7 px-2 py-1"
           disabled={busy}
@@ -131,19 +139,19 @@ export function TapeReplayControls({
           )}
         </button>
         <button
-          aria-label="Fast forward 10 seconds"
-          title="Fast forward 10 seconds"
+          aria-label={t('tapeReplay.fastForward10Seconds.ariaLabel')}
+          title={t('tapeReplay.fastForward10Seconds.ariaLabel')}
           className={buttonClass}
           disabled={busy}
           onClick={() => seek(status.position + 10)}
         >
-          <span className="text-xs">10s</span>
+          <span className="text-xs">{t('tapeReplay.tenSeconds.short')}</span>
           <ArrowClockwiseIcon size={16} />
         </button>
         <label className="ml-3 flex items-center gap-2 text-xs text-slate-400">
-          Speed
+          {t('tapeReplay.speed')}
           <select
-            aria-label="Playback speed"
+            aria-label={t('tapeReplay.playbackSpeed.ariaLabel')}
             value={status.speed}
             disabled={busy}
             onChange={(event) =>
@@ -172,6 +180,7 @@ export function TapeReplayOverlay({
 }: {
   bridge?: TapeReplayBridge;
 }) {
+  const t = useT('settings');
   const [status, setStatus] = useState<TapeReplayStatus | null>(null);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -190,7 +199,7 @@ export function TapeReplayOverlay({
         const next = await bridge.getStatus();
         if (active && version === revision.current) setStatus(next);
       } catch {
-        if (active) setError('Could not read replay status');
+        if (active) setError(t('tapeReplay.readError'));
       } finally {
         polling = false;
       }
@@ -201,7 +210,7 @@ export function TapeReplayOverlay({
       active = false;
       clearInterval(timer);
     };
-  }, [bridge]);
+  }, [bridge, t]);
 
   const command = async (next: TapeReplayCommand) => {
     if (!bridge || commandPending.current) return;
@@ -212,7 +221,7 @@ export function TapeReplayOverlay({
       setStatus(await bridge.command(next));
       setError(undefined);
     } catch {
-      setError('Could not update replay playback');
+      setError(t('tapeReplay.updateError'));
     } finally {
       commandPending.current = false;
       setBusy(false);
@@ -228,7 +237,7 @@ export function TapeReplayOverlay({
     />
   ) : (
     <div className="settings-shell rounded-lg border border-slate-700 bg-slate-950 p-4 text-sm text-slate-300">
-      {error ?? 'Waiting for telemetry replay…'}
+      {error ?? t('tapeReplay.waiting')}
     </div>
   );
 }

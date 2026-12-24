@@ -3,6 +3,7 @@ import { useAvailableSimulators, useDashboard } from '@irdashies/context';
 import { SIMULATOR_IDS, SIMULATOR_LABELS } from '@irdashies/types';
 import type { GeneralSettingsType } from '@irdashies/types';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
+import { useT } from '@irdashies/i18n';
 
 const FONT_PRESETS = {
   lato: 'Lato',
@@ -13,31 +14,31 @@ const FONT_PRESETS = {
 };
 
 const FONT_SIZE_PRESETS = {
-  '4xs': 'Tiny',
-  '3xs': '3x Small',
-  '2xs': '2x Small',
-  xs: 'Extra Small',
-  sm: 'Small',
-  md: 'Medium',
-  lg: 'Large',
-  xl: 'Extra Large',
-  '2xl': '2X Large',
-  '3xl': '3X Large',
-  '4xl': '4X Large',
-  '5xl': '5X Large',
-  '6xl': '6X Large',
-  '7xl': '7X Large',
-  '8xl': '8X Large',
-  '9xl': '9X Large',
+  '4xs': 'general.fontSize.4xs',
+  '3xs': 'general.fontSize.3xs',
+  '2xs': 'general.fontSize.2xs',
+  xs: 'general.fontSize.xs',
+  sm: 'general.fontSize.sm',
+  md: 'general.fontSize.md',
+  lg: 'general.fontSize.lg',
+  xl: 'general.fontSize.xl',
+  '2xl': 'general.fontSize.2xl',
+  '3xl': 'general.fontSize.3xl',
+  '4xl': 'general.fontSize.4xl',
+  '5xl': 'general.fontSize.5xl',
+  '6xl': 'general.fontSize.6xl',
+  '7xl': 'general.fontSize.7xl',
+  '8xl': 'general.fontSize.8xl',
+  '9xl': 'general.fontSize.9xl',
 };
 
 const FONT_WEIGHT_PRESETS = {
-  light: 'Light',
-  normal: 'Normal',
-  medium: 'Medium',
-  semibold: 'Semibold',
-  bold: 'Bold',
-  extrabold: 'Extrabold',
+  light: 'general.fontWeight.light',
+  normal: 'general.fontWeight.normal',
+  medium: 'general.fontWeight.medium',
+  semibold: 'general.fontWeight.semibold',
+  bold: 'general.fontWeight.bold',
+  extrabold: 'general.fontWeight.extrabold',
 };
 
 const FONT_WEIGHT_RESTRICTIONS: Record<string, string[]> = {
@@ -54,6 +55,7 @@ const resolveFontWeight = (
     ? weight
     : 'normal';
 
+/** By their English names, which are also their keys: `common:color.red`. */
 export const HIGHLIGHT_COLOR_PRESETS = new Map([
   [15680580, 'Red'],
   [16347926, 'Orange'],
@@ -77,10 +79,10 @@ export const HIGHLIGHT_COLOR_PRESETS = new Map([
 ]);
 
 const COLOR_THEME_PRESETS: Record<string, string> = {
-  default: 'Slate (default)',
-  black: 'Black',
-  zinc: 'Zinc',
-  stone: 'Stone',
+  default: 'general.theme.default',
+  black: 'general.theme.black',
+  zinc: 'general.theme.zinc',
+  stone: 'general.theme.stone',
 };
 
 interface GeneralSettingsProps {
@@ -88,6 +90,7 @@ interface GeneralSettingsProps {
 }
 
 export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
+  const t = useT('settings');
   const { bridge, currentDashboard, onDashboardUpdated } = useDashboard();
   const availableSimulators = useAvailableSimulators();
   const savedSettings = currentDashboard?.generalSettings;
@@ -120,7 +123,7 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
   };
 
   if (!currentDashboard || !onDashboardUpdated) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   const updateDashboard = (
@@ -315,31 +318,30 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
     <div className="flex min-h-0 h-full flex-col">
       <header className="flex-none border-b border-slate-700 px-1 pb-5 pt-1">
         <h2 className="mb-1 text-xl font-semibold tracking-tight text-white">
-          General
+          {t('general.title')}
         </h2>
-        <p className="text-sm text-slate-400">
-          Configure general application settings and preferences.
-        </p>
+        <p className="text-sm text-slate-400">{t('general.description')}</p>
       </header>
 
       <div className="min-h-0 flex-1 space-y-6 overflow-y-auto pt-5 pr-1 [scrollbar-gutter:stable]">
         <section className="space-y-5 rounded-lg border border-slate-700 bg-slate-800/40 p-4">
           <div>
             <h3 className="text-lg font-semibold text-slate-200">
-              Overlay appearance
+              {t('general.appearance.title')}
             </h3>
             <p className="mt-1 text-sm text-slate-400">
-              These preferences apply to racing overlays. Settings keeps its own
-              readable text size.
+              {t('general.appearance.description')}
             </p>
           </div>
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] items-center gap-x-5 gap-y-2">
             <div className="flex items-center justify-between">
-              <h4 className="text-md font-medium text-slate-200">Font</h4>
+              <h4 className="text-md font-medium text-slate-200">
+                {t('general.font.title')}
+              </h4>
             </div>
             <div className="min-w-0">
               <select
-                aria-label="Overlay font"
+                aria-label={t('general.font.ariaLabel')}
                 value={settings.fontType ?? 'lato'}
                 onChange={(e) =>
                   handleFontChange(
@@ -362,12 +364,12 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] items-center gap-x-5 gap-y-2">
             <div className="flex items-center justify-between">
               <h4 className="text-md font-medium text-slate-200">
-                Font Weight
+                {t('general.fontWeight.title')}
               </h4>
             </div>
             <div className="min-w-0">
               <select
-                aria-label="Overlay font weight"
+                aria-label={t('general.fontWeight.ariaLabel')}
                 value={resolvedFontWeight}
                 onChange={(e) =>
                   handleFontWeightChange(
@@ -378,9 +380,9 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
                 }
                 className="settings-field w-full"
               >
-                {Object.entries(filteredWeights).map(([key, value]) => (
+                {Object.entries(filteredWeights).map(([key, textKey]) => (
                   <option key={key} value={key}>
-                    {value}
+                    {t(textKey)}
                   </option>
                 ))}
               </select>
@@ -389,17 +391,19 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
 
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] items-center gap-x-5 gap-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-md font-medium text-slate-200">Font Size</h4>
+              <h4 className="text-md font-medium text-slate-200">
+                {t('general.fontSize.title')}
+              </h4>
               <div className="flex items-center gap-2">
                 <span className="text-sm text-slate-300">
-                  {FONT_SIZE_PRESETS[settings.fontSize ?? 'sm']}
+                  {t(FONT_SIZE_PRESETS[settings.fontSize ?? 'sm'])}
                 </span>
               </div>
             </div>
 
             <div className="min-w-0">
               <input
-                aria-label="Overlay font size"
+                aria-label={t('general.fontSize.ariaLabel')}
                 type="range"
                 min="0"
                 max="15"
@@ -412,33 +416,33 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
           </div>
 
           <figure
-            aria-label="Overlay font sample"
+            aria-label={t('general.fontSample.title')}
             className="space-y-2 border-y border-slate-700 py-3"
           >
             <figcaption className="flex flex-wrap items-baseline justify-between gap-2 text-xs text-slate-400">
-              <span>Overlay font sample</span>
+              <span>{t('general.fontSample.title')}</span>
               <span>
                 {FONT_PRESETS[settings.fontType ?? 'lato']} /{' '}
-                {FONT_WEIGHT_PRESETS[resolvedFontWeight]} /{' '}
-                {FONT_SIZE_PRESETS[settings.fontSize ?? 'sm']}
+                {t(FONT_WEIGHT_PRESETS[resolvedFontWeight])} /{' '}
+                {t(FONT_SIZE_PRESETS[settings.fontSize ?? 'sm'])}
               </span>
             </figcaption>
             <p
               className={`overlay-window overlay-theme-${settings.fontSize ?? 'sm'} overlay-theme-font-face-${settings.fontType ?? 'lato'} overlay-theme-font-weight-${resolvedFontWeight} text-base break-words text-slate-200`}
             >
-              irDashies overlay text 0123456789
+              {t('general.fontSample.text')}
             </p>
           </figure>
 
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] items-center gap-x-5 gap-y-2">
             <div className="flex items-center justify-between">
               <h4 className="text-md font-medium text-slate-200">
-                Compact Mode
+                {t('general.compactMode.title')}
               </h4>
             </div>
             <div className="min-w-0">
               <select
-                aria-label="Overlay compact mode"
+                aria-label={t('general.compactMode.ariaLabel')}
                 value={settings.compactMode ?? 'off'}
                 onChange={(e) =>
                   handleCompactModeChange(
@@ -449,9 +453,11 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
                 }
                 className="settings-field w-full"
               >
-                <option value="off">Off</option>
-                <option value="compact">Compact</option>
-                <option value="ultra">Ultra</option>
+                <option value="off">{t('general.compactMode.off')}</option>
+                <option value="compact">
+                  {t('general.compactMode.compact')}
+                </option>
+                <option value="ultra">{t('general.compactMode.ultra')}</option>
               </select>
             </div>
           </div>
@@ -459,20 +465,20 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] items-center gap-x-5 gap-y-2">
             <div
               className="flex flex-wrap items-center justify-between gap-2"
-              title="How rounded every overlay's corners are: backgrounds, rows and badges. Each widget can override it per corner."
+              title={t('general.cornerRadius.description')}
             >
               <h4 className="text-md font-medium text-slate-200">
-                Corner Radius
+                {t('general.cornerRadius.title')}
               </h4>
               <span className="text-sm tabular-nums text-slate-300">
                 {settings.cornerRadius === 0
-                  ? 'Square'
+                  ? t('general.cornerRadius.square')
                   : `${settings.cornerRadius}%`}
               </span>
             </div>
             <div className="min-w-0">
               <input
-                aria-label="Overlay corner radius"
+                aria-label={t('general.cornerRadius.ariaLabel')}
                 type="range"
                 min="0"
                 max="400"
@@ -487,9 +493,11 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
           </div>
 
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] items-center gap-x-5 gap-y-2">
-            <h4 className="text-md font-medium text-slate-200">Color Theme</h4>
+            <h4 className="text-md font-medium text-slate-200">
+              {t('general.colorTheme.title')}
+            </h4>
             <select
-              aria-label="Overlay color theme"
+              aria-label={t('general.colorTheme.ariaLabel')}
               value={settings.colorPalette ?? 'default'}
               onChange={(e) =>
                 handleColorThemeChange(
@@ -500,17 +508,17 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
             >
               {Object.entries(COLOR_THEME_PRESETS).map(([key, value]) => (
                 <option key={key} value={key}>
-                  {value}
+                  {t(value)}
                 </option>
               ))}
             </select>
           </div>
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] items-center gap-x-5 gap-y-2">
             <h4 className="text-md font-medium text-slate-200">
-              Highlight Color
+              {t('general.highlightColor.title')}
             </h4>
             <select
-              aria-label="Overlay highlight color"
+              aria-label={t('general.highlightColor.ariaLabel')}
               value={settings.highlightColor ?? 960745}
               onChange={(e) =>
                 handleHighlightColorChange(parseInt(e.target.value))
@@ -520,7 +528,7 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
               {Array.from(HIGHLIGHT_COLOR_PRESETS.entries()).map(
                 ([key, value]) => (
                   <option key={key} value={key}>
-                    {value}
+                    {t(`common:color.${value.toLowerCase()}`)}
                   </option>
                 )
               )}
@@ -528,8 +536,8 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
           </div>
         </section>
         <BaseSettingsSection
-          title="Edit Mode"
-          description="Controls for positioning and sizing widgets while editing the overlay layout."
+          title={t('general.editMode.title')}
+          description={t('general.editMode.description')}
         >
           <div className="flex items-center justify-between gap-4">
             <div>
@@ -537,11 +545,10 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
                 id="show-edit-mode-pixel-distances-label"
                 className="text-md font-medium text-slate-300"
               >
-                Show Pixel Distances
+                {t('general.pixelDistances.title')}
               </h4>
               <p className="text-sm text-slate-500 pr-8">
-                Shows the pixel distance from widgets to each edge of the
-                viewport.
+                {t('general.pixelDistances.description')}
               </p>
             </div>
             <ToggleSwitch
@@ -559,12 +566,10 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
                 id="snap-edit-mode-widgets-to-grid-label"
                 className="text-md font-medium text-slate-300"
               >
-                Snap Widgets to Grid
+                {t('general.snapToGrid.title')}
               </h4>
               <p className="text-sm text-slate-500 pr-8">
-                Snaps widget movement and resizing to the pixel grid. Hold
-                &apos;Shift&apos; while dragging or resizing to temporarily
-                disable snapping.
+                {t('general.snapToGrid.description')}
               </p>
             </div>
             <ToggleSwitch
@@ -582,13 +587,10 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
                 id="resize-scales-content-label"
                 className="text-md font-medium text-slate-300"
               >
-                Resizing Scales Widgets
+                {t('general.resizingScales.title')}
               </h4>
               <p className="text-sm text-slate-500 pr-8">
-                Resizing a widget also scales its content, so text and rows grow
-                and shrink with it. A corner drag follows the side that changed
-                least. Off: resizing only changes the widget&apos;s area, which
-                gives cut-off columns more room.
+                {t('general.resizingScales.description')}
               </p>
             </div>
             <ToggleSwitch
@@ -601,15 +603,14 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
 
         {previewMode && (
           <div className="p-3 bg-slate-700/50 rounded text-sm text-slate-400">
-            More settings are available in the desktop app, including taskbar
-            visibility, startup options, and hardware acceleration.
+            {t('general.desktopOnlyNote')}
           </div>
         )}
 
         {!previewMode && (
           <section className="space-y-6 rounded-lg border border-slate-700 bg-slate-800/40 p-4">
             <h3 className="text-lg font-semibold text-slate-200">
-              Application &amp; connectivity
+              {t('general.application.title')}
             </h3>
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-4">
@@ -618,17 +619,13 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
                     id="individual-overlay-windows-label"
                     className="text-md font-medium text-slate-200"
                   >
-                    Individual Overlay Windows
+                    {t('general.individualWindows.title')}
                   </h4>
                   <p className="text-sm text-slate-400">
-                    Give each widget its own window, allowing it to span
-                    monitors. Applies immediately. Edit Layout temporarily uses
-                    shared screen windows and restarts local chart history and
-                    any in-progress Lap Trace recording.
+                    {t('general.individualWindows.description')}
                   </p>
                   <p className="text-sm text-amber-300">
-                    Warning: increases CPU usage compared with shared display
-                    windows.
+                    {t('general.individualWindows.warning')}
                   </p>
                 </div>
                 <ToggleSwitch
@@ -646,12 +643,10 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
                     id="skip-taskbar-label"
                     className="text-md font-medium text-slate-200"
                   >
-                    Hide Overlays from Taskbar
+                    {t('general.hideFromTaskbar.title')}
                   </h4>
                   <p className="text-sm text-slate-400">
-                    When enabled, overlay windows won&apos;t appear in the
-                    taskbar. The app is still accessible via the system tray.
-                    (requires restart)
+                    {t('general.hideFromTaskbar.description')}
                   </p>
                 </div>
                 <ToggleSwitch
@@ -669,11 +664,10 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
                     id="overlay-always-on-top-label"
                     className="text-md font-medium text-slate-200"
                   >
-                    Keep Overlays Always On Top
+                    {t('general.alwaysOnTop.title')}
                   </h4>
                   <p className="text-sm text-slate-400">
-                    When enabled, overlay windows will always stay on top of
-                    other applications. (requires restart)
+                    {t('general.alwaysOnTop.description')}
                   </p>
                 </div>
                 <ToggleSwitch
@@ -693,14 +687,10 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
                     id="enable-web-server-label"
                     className="text-md font-medium text-slate-200"
                   >
-                    Enable Web Server
+                    {t('general.webServer.title')}
                   </h4>
                   <p className="text-sm text-slate-400">
-                    Runs the built-in web server that exposes your overlays as
-                    browser sources for OBS. When disabled, the app listens on
-                    no ports at all &mdash; freeing port 3000 &mdash; and the
-                    OBS browser source URLs stop working. Leave enabled if you
-                    stream or record. (requires restart)
+                    {t('general.webServer.description')}
                   </p>
                 </div>
                 <ToggleSwitch
@@ -718,13 +708,10 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
                     id="enable-network-access-label"
                     className="text-md font-medium text-slate-200"
                   >
-                    Enable Network Access
+                    {t('general.networkAccess.title')}
                   </h4>
                   <p className="text-sm text-slate-400">
-                    When enabled, the component server binds to all network
-                    interfaces (0.0.0.0), allowing other devices on your network
-                    to access the dashboard. When disabled, only localhost
-                    connections are allowed. (requires restart)
+                    {t('general.networkAccess.description')}
                   </p>
                 </div>
                 <ToggleSwitch
@@ -742,12 +729,10 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
                     id="hardware-acceleration-label"
                     className="text-md font-medium text-slate-200"
                   >
-                    Hardware Acceleration
+                    {t('general.hardwareAcceleration.title')}
                   </h4>
                   <p className="text-sm text-slate-400">
-                    Uses GPU hardware acceleration for rendering. Only disable
-                    this if you are experiencing compatibility issues, as it
-                    will significantly impact performance. (requires restart)
+                    {t('general.hardwareAcceleration.description')}
                   </p>
                 </div>
                 <ToggleSwitch
@@ -767,11 +752,10 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
                     id="auto-start-label"
                     className="text-md font-medium text-slate-200"
                   >
-                    Start on system startup
+                    {t('general.startOnStartup.title')}
                   </h4>
                   <p className="text-sm text-slate-400">
-                    If enabled, irDashies will start automatically on system
-                    start up.
+                    {t('general.startOnStartup.description')}
                   </p>
                 </div>
                 <ToggleSwitch
@@ -789,11 +773,10 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
                     id="start-minimized-label"
                     className="text-md font-medium text-slate-200"
                   >
-                    Start minimized
+                    {t('general.startMinimized.title')}
                   </h4>
                   <p className="text-sm text-slate-400">
-                    If enabled, the main settings window will start minimized to
-                    the system tray.
+                    {t('general.startMinimized.description')}
                   </p>
                 </div>
                 <ToggleSwitch
@@ -811,11 +794,10 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
                     id="close-to-tray-label"
                     className="text-md font-medium text-slate-200"
                   >
-                    Close to tray
+                    {t('general.closeToTray.title')}
                   </h4>
                   <p className="text-sm text-slate-400">
-                    If enabled, closing the app will minimise to the system tray
-                    rather than quitting.
+                    {t('general.closeToTray.description')}
                   </p>
                 </div>
                 <ToggleSwitch
@@ -830,11 +812,10 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
               <div className="flex items-center justify-between gap-4">
                 <div>
                   <h4 className="text-md font-medium text-slate-200">
-                    Simulator
+                    {t('general.simulator.title')}
                   </h4>
                   <p className="text-sm text-slate-400">
-                    Which simulator to read telemetry from. Auto picks whichever
-                    supported simulator is running.
+                    {t('general.simulator.description')}
                   </p>
                 </div>
                 <select
@@ -848,7 +829,7 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
                   }
                   className="settings-field shrink-0"
                 >
-                  <option value="auto">Auto</option>
+                  <option value="auto">{t('general.simulator.auto')}</option>
                   {SIMULATOR_IDS.map((id) => {
                     // Listed but disabled when this build has no source for it,
                     // which says more than omitting it would: the option
@@ -856,8 +837,11 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
                     const unavailable = !availableSimulators.includes(id);
                     return (
                       <option key={id} value={id} disabled={unavailable}>
-                        {SIMULATOR_LABELS[id]}
-                        {unavailable ? ' (not available in this build)' : ''}
+                        {unavailable
+                          ? t('general.simulator.notAvailable', {
+                              simulator: SIMULATOR_LABELS[id],
+                            })
+                          : SIMULATOR_LABELS[id]}
                       </option>
                     );
                   })}
