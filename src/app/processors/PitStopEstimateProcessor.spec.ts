@@ -126,7 +126,8 @@ const learnedFile = (): PitStopModelFile => {
 const classmatesFile = (at: number): PitStopModelFile => {
   const file = emptyFile();
   const [sample] = learnedFile().transit['10:20'];
-  [39, 39, 39, 35, 35].forEach((loss, index) => {
+  // Both medians must be within the agreement band of the model (~35 s).
+  [37, 37, 37, 33, 33].forEach((loss, index) => {
     const carId = 22 + index;
     file.transit[`10:${carId}`] = [
       {
@@ -712,7 +713,7 @@ describe('PitStopEstimateProcessor', () => {
         const unchanged = lossAfter(drivingCar(0.2));
 
         expect(stopped.store.read().transit['10:21'][0].at).toBe(10_005);
-        // Replacing the oldest sample shifts the median from 39 to 35 s.
+        // Replacing the oldest sample shifts the median from 37 to 33 s.
         expect(stopped.loss - unchanged.loss).toBeCloseTo(-2, 1);
       }
     );
