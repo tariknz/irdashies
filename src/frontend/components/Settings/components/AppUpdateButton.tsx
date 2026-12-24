@@ -7,8 +7,10 @@ import {
 import type { AppUpdateAction } from '@irdashies/types';
 import logger from '@irdashies/utils/logger';
 import { useAppUpdateStatus } from '../AppUpdateStatusContext';
+import { useT } from '@irdashies/i18n';
 
 export const AppUpdateButton = () => {
+  const t = useT('settings');
   const status = useAppUpdateStatus();
   const bridge = window.appUpdatesBridge;
   const [pending, setPending] = useState<AppUpdateAction | null>(null);
@@ -20,26 +22,26 @@ export const AppUpdateButton = () => {
   const ready = phase === 'ready' || phase === 'restart-error';
   const progressMessage =
     phase === 'restarting' || pending === 'restart'
-      ? 'Restarting irDashies…'
+      ? t('appUpdateButton.restartingIrDashies')
       : phase === 'downloading'
-        ? 'Downloading update…'
+        ? t('appUpdateButton.downloadingUpdate')
         : pending === 'download' ||
             (phase === 'checking' && newerVersionAvailable)
-          ? 'Checking for update…'
+          ? t('appUpdateButton.checkingForUpdate')
           : '';
 
   if (!newerVersionAvailable && !ready && !progressMessage) return null;
 
   const busy = !!progressMessage;
   const actionLabel = ready
-    ? 'Restart app to install update'
-    : 'Download update';
+    ? t('appUpdateButton.restartAppInstallUpdate')
+    : t('appUpdateButton.downloadUpdate');
   const label = progressMessage || actionLabel;
   const feedback =
     failed || phase === 'error' || phase === 'restart-error'
-      ? 'Update action failed. Try again.'
+      ? t('appUpdateButton.actionFailed')
       : phase === 'no-update'
-        ? 'Update is not available for this installation yet.'
+        ? t('appUpdateButton.notAvailableYet')
         : '';
   const Icon = busy
     ? CircleNotchIcon
@@ -93,7 +95,7 @@ export const AppUpdateButton = () => {
       <span role="status" className="sr-only">
         {progressMessage ||
           feedback ||
-          (ready ? actionLabel : 'Update available')}
+          (ready ? actionLabel : t('appUpdateButton.updateAvailable'))}
       </span>
     </div>
   );

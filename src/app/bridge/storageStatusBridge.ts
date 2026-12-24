@@ -2,6 +2,7 @@ import { app, BrowserWindow, Notification } from 'electron';
 import { getStorageStatus, onStorageStatus } from '../storage/storageStatus';
 import { defineRendererSubscriptionBridge } from './defineBridge';
 import logger from '../logger';
+import { mainText } from '../i18n/mainLanguage';
 
 export function setupStorageStatusBridge() {
   const subscriptions = defineRendererSubscriptionBridge({
@@ -35,8 +36,8 @@ export function setupStorageStatusBridge() {
     try {
       if (status.diskFull && Notification.isSupported()) {
         notification = new Notification({
-          title: 'irDashies: disk full',
-          body: 'Fuel history or reference laps cannot be saved. Free disk space to resume saving.',
+          title: mainText()('notification.diskFull.title'),
+          body: mainText()('notification.diskFull.body'),
         });
         notification.show();
       } else if (!status.diskFull) {

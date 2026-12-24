@@ -39,6 +39,7 @@ import {
   parseLeagueCsv,
   type CollectedDrivers,
 } from './leagueEdits';
+import { useT, type Translate } from '@irdashies/i18n';
 
 const SAVE_DELAY_MS = 400;
 
@@ -50,11 +51,26 @@ const readFileText = (file: File) =>
     reader.readAsText(file);
   });
 
+const collectedMessage = (
+  { names, alreadyListed: listed }: CollectedDrivers,
+  t: Translate
+) => {
+  const count = names.length;
+  if (count === 0)
+    return listed
+      ? t('league.collectDrivers.allListed', { listed })
+      : t('league.collectDrivers.none');
+  return listed
+    ? t('league.collectDrivers.foundSomeListed', { count, listed })
+    : t('league.collectDrivers.found', { count });
+};
+
 export const LeagueSettings = ({
   bridge = window.leagueBridge,
 }: {
   bridge?: LeagueBridge;
 }) => {
+  const t = useT('settings');
   const stored = useLeagueSettings(bridge);
   const [draft, setDraft] = useState<LeagueSettingsValue | null>(null);
   const pending = useRef<LeagueSettingsValue | null>(null);
@@ -166,14 +182,12 @@ export const LeagueSettings = ({
   const hiddenDrivers = useSessionLeagueHiddenDrivers();
 
   if (!bridge) {
-    return (
-      <p className="p-4 text-slate-400">
-        League settings are only available in the irDashies app.
-      </p>
-    );
+    return <p className="p-4 text-slate-400">{t('league.desktopOnly')}</p>;
   }
   if (!settings) {
-    return <div className="p-4 text-slate-400">Loading...</div>;
+    return (
+      <div className="p-4 text-slate-400">{t('common:action.loading')}</div>
+    );
   }
 
   const league = settings.leagues.find(
@@ -223,7 +237,7 @@ export const LeagueSettings = ({
 
   const loadAsNew = (loaded: League, base = settings) => {
     addLeague({ ...loaded, id: newLeagueId() }, base);
-    setStatus(`Imported ${leagueLabel(loaded)}.`);
+    setStatus(t('league.status.imported', { league: leagueLabel(loaded, t) }));
   };
 
   const replaceLeague = (loaded: League, existingId: string) => {
@@ -242,7 +256,7 @@ export const LeagueSettings = ({
       },
       true
     );
-    setStatus(`Replaced ${leagueLabel(loaded)} with the saved file.`);
+    setStatus(t('league.status.replaced', { league: leagueLabel(loaded, t) }));
   };
 
   const importLeague = async (file: File) => {
@@ -251,19 +265,17 @@ export const LeagueSettings = ({
       const parsed = normalizeLeague(JSON.parse(await readFileText(file)));
       if (!mounted.current) return;
       if (!parsed) {
-        setStatus('That file is not an irDashies league.');
+        setStatus(t('league.status.notALeague'));
         return;
       }
       const base = latestSettings.current;
       if (!base || base.profileId !== profileId) {
-        setStatus(
-          'The profile changed while the file was read; load it again.'
-        );
+        setStatus(t('league.status.profileChanged'));
         return;
       }
-      const name = leagueLabel(parsed).toLowerCase();
+      const name = leagueLabel(parsed, t).toLowerCase();
       const existing = base.leagues.find(
-        (entry) => leagueLabel(entry).toLowerCase() === name
+        (entry) => leagueLabel(entry, t).toLowerCase() === name
       );
       if (existing) {
         setPendingImport({
@@ -275,7 +287,7 @@ export const LeagueSettings = ({
       }
       loadAsNew(parsed, base);
     } catch {
-      setStatus('That file is not an irDashies league.');
+      setStatus(t('league.status.notALeague'));
     }
   };
 
@@ -288,21 +300,19 @@ export const LeagueSettings = ({
       text = await readFileText(file);
     } catch (err) {
       logger.error('[League] Could not read the CSV file', err);
-      if (mounted.current) setStatus('That CSV file could not be read.');
+      if (mounted.current) setStatus(t('league.status.csvUnreadable'));
       return;
     }
     if (!mounted.current) return;
     const { rows, skipped } = parseLeagueCsv(text);
     if (rows.length === 0) {
-      setStatus('No drivers found in that CSV file.');
+      setStatus(t('league.status.csvNoDrivers'));
       return;
     }
     const base = latestSettings.current;
     const target = base?.leagues.find((entry) => entry.id === leagueId);
     if (!base || !target || base.profileId !== profileId) {
-      setStatus(
-        'The league or profile changed while the CSV file was read; import it again.'
-      );
+      setStatus(t('league.status.csvLeagueChanged'));
       return;
     }
     const result = applyLeagueCsv(target, rows);
@@ -312,12 +322,16 @@ export const LeagueSettings = ({
         entry.id === leagueId ? result.league : entry
       ),
     });
+    const counts = {
+      count: rows.length,
+      added: result.rulesAdded,
+      updated: result.rulesUpdated,
+      classes: t('league.csvClassesCreated', { count: result.classesCreated }),
+    };
     setStatus(
-      `Imported ${rows.length} ${rows.length === 1 ? 'line' : 'lines'}: ` +
-        `${result.rulesAdded} added, ${result.rulesUpdated} updated, ` +
-        `${result.classesCreated} ${result.classesCreated === 1 ? 'class' : 'classes'} created` +
-        (skipped ? `, ${skipped} skipped` : '') +
-        '.'
+      skipped
+        ? t('league.csvResultWithSkipped', { ...counts, skipped })
+        : t('league.csvResult', counts)
     );
   };
 
@@ -325,10 +339,12 @@ export const LeagueSettings = ({
     if (!league) return;
     try {
       if (await bridge.exportLeague(league))
-        setStatus(`Exported ${leagueLabel(league)}.`);
+        setStatus(
+          t('league.status.exported', { league: leagueLabel(league, t) })
+        );
     } catch (err) {
       logger.error('[League] Export failed', err);
-      setStatus('The league could not be exported.');
+      setStatus(t('league.status.exportError'));
     }
   };
 
@@ -339,24 +355,17 @@ export const LeagueSettings = ({
       <div className="flex items-start justify-between gap-4 border-b border-slate-700 px-1 pb-5 pt-1">
         <div className="min-w-0">
           <h2 className="mb-1 text-xl font-semibold tracking-tight text-white">
-            League
+            {t('league.title')}
           </h2>
-          <p className="text-slate-400">
-            Give cars league classes, colors and nicknames, or hide them. In
-            league mode every overlay shows them this way. Leagues are shared by
-            all profiles; each profile keeps its own league mode and league.
-          </p>
-          <p className="mt-2 text-slate-400">
-            League mode applies to every session you join, whether league,
-            hosted or official, and to practice, qualifying and race alike.
-          </p>
+          <p className="text-slate-400">{t('league.description')}</p>
+          <p className="mt-2 text-slate-400">{t('league.appliesTo')}</p>
         </div>
         <ToggleSwitch
-          label="League mode"
-          ariaLabel="League mode"
+          label={t('league.leagueMode.title')}
+          ariaLabel={t('league.leagueMode.title')}
           enabled={settings.enabled}
           disabled={!league}
-          disabledReason="Create or load a league first."
+          disabledReason={t('league.leagueMode.disabledReason')}
           onToggle={(enabled) => update({ ...settings, enabled }, true)}
         />
       </div>
@@ -365,8 +374,8 @@ export const LeagueSettings = ({
         {failedSave && (
           <p role="alert" className="px-1 text-sm text-amber-300">
             {failedSave.profileId === settings.profileId && draft
-              ? 'Your last change could not be saved. It is still shown here; change anything to try again.'
-              : 'A league change made in another profile could not be saved; make it again in that profile.'}
+              ? t('league.saveError.thisProfile')
+              : t('league.saveError.otherProfile')}
           </p>
         )}
         {status && (
@@ -378,7 +387,7 @@ export const LeagueSettings = ({
         <SettingsSection variant="panel">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <div className="flex min-w-0 items-center gap-2 text-sm text-slate-300">
-              <span>League</span>
+              <span>{t('league.league')}</span>
               <LeagueNamePicker
                 leagues={settings.leagues}
                 activeLeagueId={settings.activeLeagueId}
@@ -393,22 +402,22 @@ export const LeagueSettings = ({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                aria-label="New league"
+                aria-label={t('league.newLeague')}
                 onClick={() => addLeague(createLeague('New league'))}
                 className="settings-button-primary"
               >
                 <PlusIcon size={14} aria-hidden="true" />
-                New
+                {t('league.new')}
               </button>
               <button
                 type="button"
-                aria-label="Duplicate league"
+                aria-label={t('league.duplicateLeague.ariaLabel')}
                 disabled={!league}
                 onClick={() => league && addLeague(duplicateLeague(league))}
                 className="settings-button"
               >
                 <CopyIcon size={14} aria-hidden="true" />
-                Duplicate
+                {t('league.duplicate')}
               </button>
               <button
                 type="button"
@@ -416,7 +425,7 @@ export const LeagueSettings = ({
                 className="settings-button"
               >
                 <UploadSimpleIcon size={14} aria-hidden="true" />
-                Load from file
+                {t('league.loadFromFile')}
               </button>
               <input
                 ref={importRef}
@@ -436,12 +445,12 @@ export const LeagueSettings = ({
                 className="settings-button"
               >
                 <DownloadSimpleIcon size={14} aria-hidden="true" />
-                Save to file
+                {t('league.saveToFile')}
               </button>
               <button
                 type="button"
                 disabled={!league}
-                aria-label="Delete league"
+                aria-label={t('league.deleteLeague.ariaLabel')}
                 onClick={() =>
                   league &&
                   setConfirmDelete({
@@ -452,7 +461,7 @@ export const LeagueSettings = ({
                 className="settings-button-danger"
               >
                 <TrashIcon size={14} aria-hidden="true" />
-                Delete
+                {t('common:action.delete')}
               </button>
             </div>
           </div>
@@ -460,16 +469,14 @@ export const LeagueSettings = ({
 
         {league && (
           <>
-            <SettingsSection title="Classes">
+            <SettingsSection title={t('league.classes.title')}>
               <p className="text-sm text-slate-400">
-                The class with the highest speed is listed first. iRacing class
-                speeds run from about 15 to 220, so a league class with a speed
-                above 220 always comes before the sim&apos;s classes. The first
-                class starts at 300 and each new class is one below the class
-                before it.
+                {t('league.classes.description')}
               </p>
               {league.classes.length === 0 ? (
-                <p className="text-sm text-slate-400">No classes yet.</p>
+                <p className="text-sm text-slate-400">
+                  {t('league.noClassesYet')}
+                </p>
               ) : (
                 <ul className="divide-y divide-slate-700">
                   {league.classes.map((leagueClass, index) => {
@@ -486,13 +493,17 @@ export const LeagueSettings = ({
                         className="flex flex-wrap items-center gap-3 py-2"
                       >
                         <LeagueColorPicker
-                          label={`Color of class ${index + 1}`}
+                          label={t('league.colorOfClass.ariaLabel', {
+                            number: index + 1,
+                          })}
                           value={leagueClass.color}
                           onChange={(color) => setClass({ color })}
                         />
                         <input
-                          aria-label={`Name of class ${index + 1}`}
-                          placeholder="Class name"
+                          aria-label={t('league.nameOfClass.ariaLabel', {
+                            number: index + 1,
+                          })}
+                          placeholder={t('league.nameOfClass.placeholder')}
                           value={leagueClass.name}
                           onChange={(event) =>
                             setClass({ name: event.target.value })
@@ -500,10 +511,12 @@ export const LeagueSettings = ({
                           className="settings-field min-w-0 flex-1 basis-48"
                         />
                         <label className="flex items-center gap-2 text-sm text-slate-300">
-                          Speed
+                          {t('league.speed')}
                           <input
                             type="number"
-                            aria-label={`Speed of class ${index + 1}`}
+                            aria-label={t('league.speedOfClass.ariaLabel', {
+                              number: index + 1,
+                            })}
                             value={leagueClass.speed}
                             onChange={(event) =>
                               setClass({
@@ -515,8 +528,10 @@ export const LeagueSettings = ({
                         </label>
                         <button
                           type="button"
-                          aria-label={`Delete class ${index + 1}`}
-                          title="Delete class"
+                          aria-label={t('league.deleteClassNumber.ariaLabel', {
+                            number: index + 1,
+                          })}
+                          title={t('league.deleteClass')}
                           onClick={() =>
                             updateLeague((current) => ({
                               ...current,
@@ -548,15 +563,13 @@ export const LeagueSettings = ({
                 className="settings-button"
               >
                 <PlusIcon size={14} aria-hidden="true" />
-                Add class
+                {t('league.addClass')}
               </button>
             </SettingsSection>
 
-            <SettingsSection title="Class rules">
+            <SettingsSection title={t('league.classRules.title')}>
               <div className="flex flex-wrap items-center gap-3 text-sm text-slate-300">
-                <span id={fallbackLabelId}>
-                  If no rule gives the car a class
-                </span>
+                <span id={fallbackLabelId}>{t('league.fallback.title')}</span>
                 <select
                   aria-labelledby={fallbackLabelId}
                   value={league.fallback}
@@ -570,15 +583,15 @@ export const LeagueSettings = ({
                   }}
                   className="settings-field min-w-0 flex-1 basis-60 sm:max-w-sm"
                 >
-                  <option value="sim">
-                    Keep the Sim class and driver name
+                  <option value="sim">{t('league.fallback.keepSim')}</option>
+                  <option value="class">
+                    {t('league.fallback.putInClass')}
                   </option>
-                  <option value="class">Put it in the class</option>
-                  <option value="ignore">Hide the car from overlays</option>
+                  <option value="ignore">{t('league.fallback.hide')}</option>
                 </select>
                 {league.fallback === 'class' && (
                   <LeagueClassSelect
-                    label="Class for cars no rule gives a class"
+                    label={t('league.fallback.classFor')}
                     value={league.fallbackClassId}
                     classes={league.classes}
                     onChange={(fallbackClassId) =>
@@ -594,22 +607,17 @@ export const LeagueSettings = ({
                 )}
               </div>
               <p className="text-sm text-slate-400">
-                Rules are checked from the top; the first one that matches a car
-                applies. Match a driver by iRacing ID, by car number starting
-                with #, or by iRacing name.
+                {t('league.classRules.order')}
               </p>
               <p className="text-sm text-slate-400">
-                A name also matches a team name: in a team race, a rule with the
-                team&apos;s name follows the car whoever drives it.
+                {t('league.classRules.teamName')}
               </p>
               <LeagueRuleList
                 rules={league.rules}
                 classes={league.classes}
-                label="rule"
+                texts="classRules"
                 query={ruleQuery}
                 onQueryChange={setRuleQuery}
-                searchPlaceholder="Find a rule by driver, value, nickname or class"
-                addLabel="Add rule"
                 onAdd={() => {
                   setRuleQuery('');
                   updateLeague((current) => ({
@@ -637,20 +645,20 @@ export const LeagueSettings = ({
                       leagueId: league.id,
                     })
                   }
-                  title="Adds every driver in the current session as a rule matched by their iRacing name, without a class. You confirm first; drivers already in the list are skipped."
+                  title={t('league.collectDrivers.tooltip')}
                   className="settings-button"
                 >
                   <UsersThreeIcon size={14} aria-hidden="true" />
-                  Collect drivers
+                  {t('league.collectDrivers.title')}
                 </button>
                 <button
                   type="button"
                   onClick={() => csvRef.current?.click()}
-                  title="CSV lines: iRacing ID, #car number or driver name; class name; class color; class speed; nickname (optional)."
+                  title={t('league.importCsv.tooltip')}
                   className="settings-button"
                 >
                   <UploadSimpleIcon size={14} aria-hidden="true" />
-                  Import CSV
+                  {t('league.importCsv.label')}
                 </button>
                 <input
                   ref={csvRef}
@@ -666,15 +674,13 @@ export const LeagueSettings = ({
               </div>
             </SettingsSection>
 
-            <SettingsSection title="Hidden cars">
+            <SettingsSection title={t('league.hiddenCars.title')}>
               <p className="text-sm text-slate-400">
-                Cars matching any of these rules never show in lists, for
-                example a safety car. The radar and track maps still show them.
-                A name also matches a team name.
+                {t('league.hiddenCars.description')}
               </p>
               <SettingToggleRow
-                title="Never hide your own car"
-                description="Even if a rule or the fallback would hide it."
+                title={t('league.neverHideOwnCar.title')}
+                description={t('league.neverHideOwnCar.description')}
                 enabled={league.neverHideOwnCar !== false}
                 onToggle={(enabled) =>
                   updateLeague((current) => {
@@ -687,11 +693,9 @@ export const LeagueSettings = ({
               />
               <LeagueRuleList
                 rules={league.ignoreRules}
-                label="hidden car rule"
+                texts="hiddenCars"
                 query={hiddenQuery}
                 onQueryChange={setHiddenQuery}
-                searchPlaceholder="Find a hidden car rule by driver or value"
-                addLabel="Add hidden car rule"
                 onAdd={() => {
                   setHiddenQuery('');
                   updateLeague((current) => ({
@@ -716,9 +720,15 @@ export const LeagueSettings = ({
 
       <ConfirmDialog
         isOpen={confirmDelete !== null}
-        title="Delete league"
-        message={`Delete ${league ? leagueLabel(league) : 'this league'}? This cannot be undone.`}
-        confirmText="Delete"
+        title={t('league.deleteLeague.ariaLabel')}
+        message={
+          league
+            ? t('league.deleteLeague.message', {
+                league: leagueLabel(league, t),
+              })
+            : t('league.deleteLeague.messageUnnamed')
+        }
+        confirmText={t('common:action.delete')}
         onConfirm={() => {
           const target = confirmDelete;
           setConfirmDelete(null);
@@ -729,14 +739,16 @@ export const LeagueSettings = ({
       <ConfirmDialog
         isOpen={pendingImport !== null && !confirmDelete && !collected}
         variant="warning"
-        title="League already exists"
+        title={t('league.leagueAlreadyExists.title')}
         message={
           pendingImport
-            ? `You already have a league named ${leagueLabel(pendingImport.league)}. Replace it with the saved file, or load the file as a new league?`
+            ? t('league.leagueAlreadyExists.message', {
+                league: leagueLabel(pendingImport.league, t),
+              })
             : ''
         }
-        confirmText="Replace"
-        secondaryText="Load as new"
+        confirmText={t('league.leagueAlreadyExists.confirm')}
+        secondaryText={t('league.leagueAlreadyExists.secondary')}
         onConfirm={() => {
           if (pendingImport?.profileId === settings.profileId && pendingImport)
             replaceLeague(pendingImport.league, pendingImport.existingId);
@@ -752,22 +764,14 @@ export const LeagueSettings = ({
       <ConfirmDialog
         isOpen={collected !== null}
         variant="info"
-        title="Collect drivers"
-        message={
-          collected === null
-            ? ''
-            : collected.preview.names.length === 0
-              ? `No new drivers in the current session${collected.preview.alreadyListed ? `: all ${collected.preview.alreadyListed} are already in the list` : ''}.`
-              : `${collected.preview.names.length} ${collected.preview.names.length === 1 ? 'driver' : 'drivers'} collected from the current session` +
-                (collected.preview.alreadyListed
-                  ? ` (${collected.preview.alreadyListed} already in the list)`
-                  : '') +
-                '. They are added by name, without a class.'
-        }
+        title={t('league.collectDrivers.title')}
+        message={collected ? collectedMessage(collected.preview, t) : ''}
         confirmText={
           collected && collected.preview.names.length > 0
-            ? `Add ${collected.preview.names.length}`
-            : 'OK'
+            ? t('league.collectDrivers.confirm', {
+                drivers: collected.preview.names.length,
+              })
+            : t('common:action.ok')
         }
         onConfirm={() => {
           const target = collected;

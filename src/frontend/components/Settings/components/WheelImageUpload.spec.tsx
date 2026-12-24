@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { WheelImageUpload } from './WheelImageUpload';
 import { prepareWheelImage } from '../../Input/InputSteer/wheelImageUpload';
 
-vi.mock('../../Input/InputSteer/wheelImageUpload', () => ({
+vi.mock('../../Input/InputSteer/wheelImageUpload', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   prepareWheelImage: vi.fn(),
 }));
 
@@ -41,7 +42,7 @@ describe('WheelImageUpload', () => {
   it('checks a dropped file too, and keeps the current wheel when it fails', async () => {
     vi.mocked(prepareWheelImage).mockResolvedValue({
       ok: false,
-      error: 'Choose a PNG image.',
+      error: 'wheelImage.error.notPng',
     });
     const onChange = vi.fn();
     render(

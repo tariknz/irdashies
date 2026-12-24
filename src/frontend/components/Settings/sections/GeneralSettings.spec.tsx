@@ -209,6 +209,14 @@ describe('individual window setting', () => {
     });
   });
 
+  it('names the weights of the font', () => {
+    render(<GeneralSettings />);
+    const weights = screen.getByRole<HTMLSelectElement>('combobox', {
+      name: 'Overlay font weight',
+    });
+    expect([...weights.options].map(({ text }) => text)).toContain('Light');
+  });
+
   it('saves the new font and its compatible weight together', () => {
     mocks.dashboard.generalSettings = {
       fontType: 'inter',
