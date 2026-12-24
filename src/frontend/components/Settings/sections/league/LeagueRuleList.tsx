@@ -29,14 +29,15 @@ import {
 import { useReorderAnimation } from '../../../SortableList/useReorderAnimation';
 import { ReorderControls } from '../../components/ReorderControls';
 import { LeagueClassSelect } from './LeagueClassSelect';
+import { useT } from '@irdashies/i18n';
 
 const CONDITION_LABELS: Record<LeagueConditionType, string> = {
-  driver: 'Driver',
-  iRating: 'iRating',
-  safetyRating: 'Safety rating',
-  carName: 'Car name',
-  carClass: 'Car class',
-  carNumberRange: 'Car # range',
+  driver: 'league.rules.match.driver',
+  iRating: 'league.rules.match.iRating',
+  safetyRating: 'league.rules.match.safetyRating',
+  carName: 'league.rules.match.carName',
+  carClass: 'league.rules.match.carClass',
+  carNumberRange: 'league.rules.match.carNumberRange',
 };
 
 const emptyCondition = (type: LeagueConditionType): LeagueCondition => {
@@ -72,6 +73,7 @@ const CarClassInput = ({
   describedBy?: string;
   onChange: (value: string) => void;
 }) => {
+  const t = useT('settings');
   const listId = useId();
   const drivers = useSessionDrivers();
   const hiddenDrivers = useSessionLeagueHiddenDrivers();
@@ -89,10 +91,10 @@ const CarClassInput = ({
   return (
     <>
       <input
-        aria-label="Car class in the sim"
+        aria-label={t('league.rules.simClass.ariaLabel')}
         aria-invalid={invalid}
         aria-describedby={describedBy}
-        placeholder="Sim class regex, GT3, LMP2, GT.*"
+        placeholder={t('league.rules.simClass.placeholder')}
         list={listId}
         value={value}
         onChange={(event) => onChange(event.target.value)}
@@ -184,6 +186,7 @@ const ConditionRow = ({
   onChange: (condition: LeagueCondition) => void;
   onRemove?: () => void;
 }) => {
+  const t = useT('settings');
   const patternErrorId = useId();
   const patternText =
     condition.type === 'carName'
@@ -196,17 +199,17 @@ const ConditionRow = ({
   const patternError = invalidPattern && (
     <span id={patternErrorId} className="text-xs text-amber-300">
       {patternProblem === 'risky'
-        ? 'Too complex to run safely: this rule matches no car. Per alternative, use at most 3 of * + ? {} and grouped |, at most 2 of them * or +; no repeated group, no back reference, at most 200 characters.'
-        : 'Not a valid regular expression: this rule matches no car.'}
+        ? t('league.rules.tooComplex')
+        : t('league.rules.invalidRegex')}
     </span>
   );
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2">
       <span className="w-8 shrink-0 text-xs text-slate-400">
-        {index === 0 ? 'If' : 'and'}
+        {index === 0 ? t('league.rules.if') : t('league.rules.and')}
       </span>
       <select
-        aria-label="Match on"
+        aria-label={t('league.rules.matchOn.ariaLabel')}
         value={condition.type}
         onChange={(event) =>
           onChange(emptyCondition(event.target.value as LeagueConditionType))
@@ -215,14 +218,14 @@ const ConditionRow = ({
       >
         {Object.entries(CONDITION_LABELS).map(([type, label]) => (
           <option key={type} value={type}>
-            {label}
+            {t(label)}
           </option>
         ))}
       </select>
       {condition.type === 'driver' && (
         <input
-          aria-label="iRacing ID, #car number or driver name"
-          placeholder="iRacing ID, #car number or driver name"
+          aria-label={t('league.rules.driver.ariaLabel')}
+          placeholder={t('league.rules.driver.placeholder')}
           value={condition.value}
           onChange={(event) =>
             onChange({ ...condition, value: event.target.value })
@@ -233,7 +236,7 @@ const ConditionRow = ({
       {(condition.type === 'iRating' || condition.type === 'safetyRating') && (
         <span className="flex shrink-0 items-center gap-2">
           <select
-            aria-label="Comparison"
+            aria-label={t('league.rules.comparison.ariaLabel')}
             value={condition.op}
             onChange={(event) =>
               onChange({
@@ -243,11 +246,11 @@ const ConditionRow = ({
             }
             className="settings-field min-h-7! w-32 py-0.5!"
           >
-            <option value="lt">less than</option>
-            <option value="gt">greater than</option>
+            <option value="lt">{t('league.rules.lessThan')}</option>
+            <option value="gt">{t('league.rules.greaterThan')}</option>
           </select>
           <RatingInput
-            label={CONDITION_LABELS[condition.type]}
+            label={t(CONDITION_LABELS[condition.type])}
             decimals={condition.type === 'safetyRating' ? 2 : 0}
             max={condition.type === 'safetyRating' ? 4.99 : undefined}
             value={condition.value}
@@ -268,16 +271,16 @@ const ConditionRow = ({
       )}
       {condition.type === 'carNumberRange' && (
         <span className="flex shrink-0 items-center gap-2 text-sm text-slate-300">
-          between
+          {t('league.rules.between')}
           <CarNumberInput
-            label="Lowest car number"
+            label={t('league.rules.lowestCarNumber')}
             placeholder="100"
             value={condition.min}
             onChange={(min) => onChange({ ...condition, min })}
           />
-          and
+          {t('league.rules.rangeAnd')}
           <CarNumberInput
-            label="Highest car number"
+            label={t('league.rules.highestCarNumber')}
             placeholder="199"
             value={condition.max}
             onChange={(max) => onChange({ ...condition, max })}
@@ -287,10 +290,10 @@ const ConditionRow = ({
       {condition.type === 'carName' && (
         <div className="flex min-w-40 flex-1 basis-48 flex-col gap-1">
           <input
-            aria-label="Car name regular expression"
+            aria-label={t('league.rules.carName.ariaLabel')}
             aria-invalid={invalidPattern}
             aria-describedby={invalidPattern ? patternErrorId : undefined}
-            placeholder="Regular expression, e.g. porsche|ferrari"
+            placeholder={t('league.rules.carName.placeholder')}
             value={condition.pattern}
             onChange={(event) =>
               onChange({ ...condition, pattern: event.target.value })
@@ -303,8 +306,8 @@ const ConditionRow = ({
       {onRemove && (
         <button
           type="button"
-          aria-label="Remove condition"
-          title="Remove condition"
+          aria-label={t('league.rules.removeCondition.ariaLabel')}
+          title={t('league.rules.removeCondition.ariaLabel')}
           onClick={onRemove}
           className="grid size-7 shrink-0 place-items-center rounded-md text-slate-400 hover:bg-slate-700/50 hover:text-white"
         >
@@ -314,6 +317,9 @@ const ConditionRow = ({
     </div>
   );
 };
+
+/** Which list it is, as in the keys of its texts: `league.classRules.add`. */
+type RuleTexts = 'classRules' | 'hiddenCars';
 
 export interface RuleRowValue {
   id: string;
@@ -360,11 +366,13 @@ const PositionInput = ({
   total,
   onMove,
 }: {
+  /** Names the rule: "Position of rule 3". */
   label: string;
   position: number;
   total: number;
   onMove: (position: number) => void;
 }) => {
+  const t = useT('settings');
   const [text, setText] = useState<string | null>(null);
   const commit = () => {
     if (text === null) return;
@@ -376,8 +384,8 @@ const PositionInput = ({
   return (
     <input
       type="number"
-      aria-label={`Position of ${label}`}
-      title="Type a position and press Enter to move the rule there"
+      aria-label={label}
+      title={t('league.rules.position.title')}
       min={1}
       max={total}
       value={text ?? String(position)}
@@ -397,7 +405,7 @@ interface RuleRowProps<T extends RuleRowValue> {
   index: number;
   total: number;
   classes?: LeagueClass[];
-  label: string;
+  texts: RuleTexts;
   searching: boolean;
   onUpdate: (id: string, patch: Partial<RuleRowValue>) => void;
   onMove: (id: string, position: number) => void;
@@ -409,13 +417,14 @@ const RuleRowView = <T extends RuleRowValue>({
   index,
   total,
   classes,
-  label,
+  texts,
   searching,
   onUpdate,
   onMove,
   onDelete,
 }: RuleRowProps<T>) => {
-  const name = `${label} ${index + 1}`;
+  const t = useT('settings');
+  const name = t(`league.${texts}.itemName`, { number: index + 1 });
   const { conditions } = rule;
   const setConditions = (next: LeagueCondition[]) =>
     onUpdate(rule.id, { conditions: next });
@@ -445,7 +454,7 @@ const RuleRowView = <T extends RuleRowValue>({
       }}
     >
       <PositionInput
-        label={name}
+        label={t(`league.${texts}.position.ariaLabel`, { number: index + 1 })}
         position={index + 1}
         total={total}
         onMove={(position) => onMove(rule.id, position)}
@@ -456,15 +465,15 @@ const RuleRowView = <T extends RuleRowValue>({
       {classes && (
         <>
           <LeagueClassSelect
-            label={`Class for ${name}`}
+            label={t('league.rules.classFor', { name })}
             compact
             value={rule.classId}
             classes={classes}
             onChange={(classId) => onUpdate(rule.id, { classId })}
           />
           <input
-            aria-label={`Nickname for ${name}`}
-            placeholder="Nickname"
+            aria-label={t('league.rules.nickname.ariaLabel', { name })}
+            placeholder={t('league.rules.nickname.placeholder')}
             value={rule.nickname ?? ''}
             onChange={(event) =>
               onUpdate(rule.id, {
@@ -491,8 +500,8 @@ const RuleRowView = <T extends RuleRowValue>({
       />
       <button
         type="button"
-        aria-label={`Delete ${name}`}
-        title="Delete"
+        aria-label={t('league.rules.delete.ariaLabel', { name })}
+        title={t('common:action.delete')}
         onClick={() => onDelete(rule.id)}
         className="grid size-7 shrink-0 place-items-center rounded-md text-slate-400 hover:bg-slate-700/50 hover:text-red-300"
       >
@@ -513,8 +522,8 @@ const RuleRowView = <T extends RuleRowValue>({
         >
           <PlusIcon size={12} aria-hidden="true" />
           {conditions.length === 0
-            ? 'Add a condition'
-            : 'And another condition'}
+            ? t('league.rules.addFirstCondition')
+            : t('league.rules.addAnotherCondition')}
         </button>
       </div>
     </li>
@@ -523,30 +532,24 @@ const RuleRowView = <T extends RuleRowValue>({
 
 const RuleRow = memo(RuleRowView) as typeof RuleRowView;
 
-const plural = (count: number, label: string) =>
-  `${count} ${label}${count === 1 ? '' : 's'}`;
-
 export const LeagueRuleList = <T extends RuleRowValue>({
   rules,
   classes,
-  label,
+  texts,
   query = '',
   onQueryChange,
-  searchPlaceholder,
-  addLabel,
   onAdd,
   onChange,
 }: {
   rules: T[];
   classes?: LeagueClass[];
-  label: string;
+  texts: RuleTexts;
   query?: string;
   onQueryChange?: (query: string) => void;
-  searchPlaceholder?: string;
-  addLabel: string;
   onAdd: () => void;
   onChange: (rules: T[]) => void;
 }) => {
+  const t = useT('settings');
   const searching = query.trim() !== '';
   const latest = useRef({ rules, onChange });
   latest.current = { rules, onChange };
@@ -633,11 +636,13 @@ export const LeagueRuleList = <T extends RuleRowValue>({
 
   let body: ReactNode;
   if (rules.length === 0) {
-    body = <p className="text-sm text-slate-400">No {label}s yet.</p>;
+    body = (
+      <p className="text-sm text-slate-400">{t(`league.${texts}.empty`)}</p>
+    );
   } else if (shown.size === 0) {
     body = (
       <p role="status" className="text-sm text-slate-400">
-        No {label}s match “{query.trim()}”.
+        {t(`league.${texts}.noMatch`, { query: query.trim() })}
       </p>
     );
   } else {
@@ -675,7 +680,7 @@ export const LeagueRuleList = <T extends RuleRowValue>({
                   index={index}
                   total={rules.length}
                   classes={classes}
-                  label={label}
+                  texts={texts}
                   searching={searching}
                   onUpdate={onUpdate}
                   onMove={onMove}
@@ -697,8 +702,8 @@ export const LeagueRuleList = <T extends RuleRowValue>({
             <MagnifyingGlassIcon size={16} className="shrink-0" />
             <input
               type="search"
-              aria-label={`Find a ${label}`}
-              placeholder={searchPlaceholder}
+              aria-label={t(`league.${texts}.find.ariaLabel`)}
+              placeholder={t(`league.${texts}.searchPlaceholder`)}
               value={query}
               onChange={(event) => onQueryChange(event.target.value)}
               className="min-h-9 w-full min-w-0 bg-transparent text-sm text-slate-200 outline-none placeholder:text-slate-400 focus-visible:outline-none!"
@@ -710,12 +715,15 @@ export const LeagueRuleList = <T extends RuleRowValue>({
           className="ml-auto text-sm tabular-nums text-slate-400"
         >
           {searching
-            ? `${shown.size} of ${plural(rules.length, label)}`
-            : plural(rules.length, label)}
+            ? t(`league.${texts}.matchCount`, {
+                shown: shown.size,
+                count: rules.length,
+              })
+            : t(`league.${texts}.count`, { count: rules.length })}
         </span>
         <button type="button" onClick={onAdd} className="settings-button">
           <PlusIcon size={14} aria-hidden="true" />
-          {addLabel}
+          {t(`league.${texts}.add`)}
         </button>
       </div>
       {body}

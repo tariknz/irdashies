@@ -5,17 +5,19 @@ import { SettingToggleRow } from '../components/SettingToggleRow';
 import { SettingSelectRow } from '../components/SettingSelectRow';
 import { SettingsSection } from '../components/SettingSection';
 import logger from '@irdashies/utils/logger';
+import { Trans } from 'react-i18next';
+import { useT } from '@irdashies/i18n';
 
 const ANGLE_OPTIONS: {
   label: string;
   value: NonNullable<ChromiumFlagsType['angleBackend']>;
 }[] = [
-  { label: 'Default (Chromium chooses)', value: 'default' },
-  { label: 'OpenGL (gl)', value: 'gl' },
-  { label: 'Direct3D 11 (d3d11)', value: 'd3d11' },
-  { label: 'Direct3D 9 (d3d9)', value: 'd3d9' },
-  { label: 'Vulkan', value: 'vulkan' },
-  { label: 'Metal (macOS)', value: 'metal' },
+  { label: 'chromiumFlags.backend.default', value: 'default' },
+  { label: 'chromiumFlags.backend.opengl', value: 'gl' },
+  { label: 'chromiumFlags.backend.d3d11', value: 'd3d11' },
+  { label: 'chromiumFlags.backend.d3d9', value: 'd3d9' },
+  { label: 'chromiumFlags.backend.vulkan', value: 'vulkan' },
+  { label: 'chromiumFlags.backend.metal', value: 'metal' },
 ];
 
 const PLACEHOLDER = `# One switch per line, no leading "--"
@@ -24,6 +26,7 @@ const PLACEHOLDER = `# One switch per line, no leading "--"
 # force-color-profile=srgb`;
 
 export const ChromiumFlagsSettings = () => {
+  const t = useT('settings');
   const [flags, setFlags] = useState<ChromiumFlagsType | null>(() => {
     if (!window.chromiumFlagsBridge) {
       logger.warn('chromiumFlagsBridge unavailable; using defaults');
@@ -45,7 +48,11 @@ export const ChromiumFlagsSettings = () => {
   }, []);
 
   if (!flags) {
-    return <div className="px-4 text-sm text-slate-400">Loading...</div>;
+    return (
+      <div className="px-4 text-sm text-slate-400">
+        {t('common:action.loading')}
+      </div>
+    );
   }
 
   const persist = (next: ChromiumFlagsType) => {
@@ -72,44 +79,51 @@ export const ChromiumFlagsSettings = () => {
     <div className="flex flex-col h-full">
       <div className="flex-1 overflow-y-auto min-h-0 pb-4 space-y-6">
         <p className="text-sm text-slate-400 px-4">
-          Override Chromium command-line switches. Use these only if you
-          experience rendering glitches like black flickering on transparent
-          overlays. These settings are stored locally per machine (separate from
-          dashboard.json) and require an app restart to take effect.
+          {t('chromiumFlags.description')}
         </p>
 
-        <SettingsSection title="Recommended fixes">
+        <SettingsSection title={t('chromiumFlags.recommendedFixes')}>
           <SettingToggleRow
-            title="Disable native window occlusion"
-            description="Prevents Chromium from blanking the overlay when it incorrectly thinks the window is hidden. Most common fix for black flickering on NVIDIA GPUs (sets --disable-features=CalculateNativeWinOcclusion)."
+            title={t('chromiumFlags.disableNativeWindowOcclusion.title')}
+            description={t(
+              'chromiumFlags.disableNativeWindowOcclusion.description'
+            )}
             enabled={flags.disableNativeWinOcclusion ?? false}
             onToggle={(v) => update('disableNativeWinOcclusion', v)}
           />
 
           <SettingSelectRow
-            title="ANGLE graphics backend"
-            description="Forces Chromium's graphics backend. Switching to OpenGL often resolves NVIDIA RTX-series transparency bugs at a small performance cost (sets --use-angle)."
+            title={t('chromiumFlags.angleGraphicsBackend.title')}
+            description={t('chromiumFlags.angleGraphicsBackend.description')}
             value={flags.angleBackend ?? 'default'}
-            options={ANGLE_OPTIONS}
+            options={ANGLE_OPTIONS.map((option) => ({
+              ...option,
+              label: t(option.label),
+            }))}
             onChange={(v) => update('angleBackend', v)}
           />
 
           <SettingToggleRow
-            title="Disable Direct Composition"
-            description="Disables Windows DirectComposition for transparent windows. Heavier fallback than the occlusion fix while still keeping GPU rendering enabled (sets --disable-direct-composition)."
+            title={t('chromiumFlags.disableDirectComposition.title')}
+            description={t(
+              'chromiumFlags.disableDirectComposition.description'
+            )}
             enabled={flags.disableDirectComposition ?? false}
             onToggle={(v) => update('disableDirectComposition', v)}
           />
         </SettingsSection>
 
-        <SettingsSection title="Additional features">
+        <SettingsSection title={t('chromiumFlags.additionalFeatures')}>
           <div className="space-y-2">
             <h4 className="text-md font-medium text-slate-300">
-              Disable features
+              {t('chromiumFlags.disableFeatures.title')}
             </h4>
             <p className="text-sm text-slate-500">
-              Comma- or space-separated feature names appended to{' '}
-              <code className="text-slate-400">--disable-features</code>.
+              <Trans
+                t={t}
+                i18nKey="chromiumFlags.disableFeatures.description"
+                components={{ 1: <code className="text-slate-400" /> }}
+              />
             </p>
             <textarea
               className="settings-field w-full resize-y font-mono"
@@ -118,17 +132,20 @@ export const ChromiumFlagsSettings = () => {
               onChange={(e) =>
                 update('disableFeatures', featuresToList(e.target.value))
               }
-              placeholder="e.g. HardwareMediaKeyHandling, WidgetLayering"
+              placeholder={t('chromiumFlags.disableFeatures.placeholder')}
             />
           </div>
 
           <div className="space-y-2">
             <h4 className="text-md font-medium text-slate-300">
-              Enable features
+              {t('chromiumFlags.enableFeatures.title')}
             </h4>
             <p className="text-sm text-slate-500">
-              Comma- or space-separated feature names appended to{' '}
-              <code className="text-slate-400">--enable-features</code>.
+              <Trans
+                t={t}
+                i18nKey="chromiumFlags.enableFeatures.description"
+                components={{ 1: <code className="text-slate-400" /> }}
+              />
             </p>
             <textarea
               className="settings-field w-full resize-y font-mono"
@@ -137,18 +154,23 @@ export const ChromiumFlagsSettings = () => {
               onChange={(e) =>
                 update('enableFeatures', featuresToList(e.target.value))
               }
-              placeholder="e.g. CanvasOopRasterization"
+              placeholder={t('chromiumFlags.enableFeatures.placeholder')}
             />
           </div>
         </SettingsSection>
 
-        <SettingsSection title="Custom switches">
+        <SettingsSection title={t('chromiumFlags.customSwitches.title')}>
           <p className="text-sm text-slate-500">
-            Freeform Chromium switches, one per line. Format:{' '}
-            <code className="text-slate-400">switch-name</code> or{' '}
-            <code className="text-slate-400">switch-name=value</code> (no
-            leading <code className="text-slate-400">--</code>). Lines starting
-            with <code className="text-slate-400">#</code> are ignored.
+            <Trans
+              t={t}
+              i18nKey="chromiumFlags.customSwitches.description"
+              components={{
+                1: <code className="text-slate-400" />,
+                2: <code className="text-slate-400" />,
+                3: <code className="text-slate-400" />,
+                4: <code className="text-slate-400" />,
+              }}
+            />
           </p>
           <textarea
             className="settings-field w-full resize-y font-mono"
@@ -166,7 +188,7 @@ export const ChromiumFlagsSettings = () => {
             onClick={() => persist({ ...DEFAULT_CHROMIUM_FLAGS })}
             className="text-xs text-amber-400 hover:text-amber-300 underline underline-offset-2 transition-colors cursor-pointer"
           >
-            Reset all Chromium flags
+            {t('chromiumFlags.resetAll')}
           </button>
         </div>
       </div>

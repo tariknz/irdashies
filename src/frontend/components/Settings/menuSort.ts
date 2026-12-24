@@ -1,6 +1,5 @@
 import type { MenuItem } from './menuItems';
 import { readLocalSetting, writeLocalSetting } from './localSetting';
-import { compareMenuLabels } from './menuLabelOrder';
 
 /** How the overlay list in the settings menu is ordered. */
 export type MenuSortMode = 'category' | 'alpha' | 'activated';
@@ -13,9 +12,9 @@ export const MENU_SORT_MODES: readonly MenuSortMode[] = [
 ];
 
 export const MENU_SORT_LABELS: Record<MenuSortMode, string> = {
-  category: 'By category',
-  alpha: 'Alphabetical',
-  activated: 'Activated first',
+  category: 'menuSort.byCategory',
+  alpha: 'menuSort.alphabetical',
+  activated: 'menuSort.activatedFirst',
 };
 
 export const DEFAULT_MENU_SORT: MenuSortMode = 'category';
@@ -39,10 +38,6 @@ export const saveMenuSort = (mode: MenuSortMode): void =>
 export const nextMenuSort = (mode: MenuSortMode): MenuSortMode =>
   MENU_SORT_MODES[(MENU_SORT_MODES.indexOf(mode) + 1) % MENU_SORT_MODES.length];
 
-/** The menu's label order: alphanumeric, ignoring case. */
-const byLabel = (a: MenuItem, b: MenuItem) =>
-  compareMenuLabels(a.label, b.label);
-
 /**
  * The items as one list, for the orders without categories: alphanumeric, or
  * the activated ones first and then the rest, each part alphanumeric.
@@ -52,10 +47,9 @@ export const sortMenuItems = (
   mode: Exclude<MenuSortMode, 'category'>,
   isActivated: (item: MenuItem) => boolean
 ): MenuItem[] => {
-  const sorted = [...items].sort(byLabel);
-  if (mode === 'alpha') return sorted;
+  if (mode === 'alpha') return [...items];
   return [
-    ...sorted.filter(isActivated),
-    ...sorted.filter((item) => !isActivated(item)),
+    ...items.filter(isActivated),
+    ...items.filter((item) => !isActivated(item)),
   ];
 };

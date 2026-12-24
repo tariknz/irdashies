@@ -2,6 +2,7 @@ import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
 import type { TrackDrawing } from '@irdashies/domain/track';
+import atlanta from '@irdashies/domain/track/tracks/by-id/127.json';
 import { TrackCanvas, type TrackDriver } from './TrackCanvas';
 import { FlatTrackMapCanvas } from './FlatTrackMapCanvas';
 
@@ -21,7 +22,7 @@ const drawing: TrackDrawing = {
     direction: 'clockwise',
   },
 };
-const pitState: readonly boolean[] = [];
+const pitState: boolean[] = [];
 const offTrack: boolean[] = [];
 const turnLabels = {
   enabled: false,
@@ -31,7 +32,7 @@ const turnLabels = {
 } as const;
 
 vi.mock('@irdashies/domain/track', () => ({
-  useSessionTrackDrawing: () => drawing,
+  useSessionTrackDrawing: (id: number) => (id === 127 ? atlanta : drawing),
 }));
 vi.mock('@irdashies/context', () => ({
   useTrackStateSnapshot: () => ({ carIdxOnPitRoad: pitState }),
@@ -66,6 +67,7 @@ const frame = (time: number) => {
 };
 
 beforeEach(() => {
+  pitState.length = 0;
   offTrack.length = 0;
   arcs.mockClear();
   vi.useFakeTimers();
@@ -119,12 +121,12 @@ beforeEach(() => {
           drawImage: () => canvasEvents.push('static'),
           moveTo: () => canvasEvents.push('move'),
           arc: (
-            _x: number,
-            _y: number,
+            x: number,
+            y: number,
             radius: number,
             start: number,
             end: number
-          ) => arcs(this, radius, start, end),
+          ) => arcs(this, radius, start, end, x, y),
           stroke(this: CanvasRenderingContext2D) {
             canvasEvents.push(`stroke:${this.strokeStyle}`);
           },
@@ -144,6 +146,25 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+it('switches a stationary Road Atlanta marker between pit road and the main straight', () => {
+  const source = drivers(0.053599);
+  pitState[7] = true;
+  const view = render(<TrackCanvas trackId={127} drivers={source} showPitRoad />);
+  const canvas = view.container.querySelector('canvas');
+  const pitX = arcs.mock.calls.at(-1)?.[4];
+  expect(events(canvas).at(-1)).toBe('text:P');
+
+  view.rerender(<TrackCanvas trackId={127} drivers={source} />);
+  expect(events(canvas).at(-1)).toBe('text:P');
+  expect(arcs.mock.calls.at(-1)?.[4] - pitX).toBeGreaterThan(80);
+
+  pitState[7] = false;
+  view.rerender(<TrackCanvas trackId={127} drivers={source} showPitRoad />);
+  expect(events(canvas).at(-1)).toBe('text:7');
+  expect(arcs.mock.calls.at(-1)?.[4] - pitX).toBeGreaterThan(80);
+  expect(callbacks.size).toBe(0);
 });
 
 it('coalesces positional commits when turn labels are omitted', () => {

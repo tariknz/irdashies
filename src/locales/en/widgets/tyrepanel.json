@@ -1,0 +1,20 @@
+{
+  "bands": "In · Mid · Out",
+  "corner.frontLeft.short": "FL",
+  "corner.frontRight.short": "FR",
+  "corner.rearLeft.short": "RL",
+  "corner.rearRight.short": "RR",
+  "settings.coldBelow.description": "Temperature in °C. Display-unit changes do not alter thresholds.",
+  "settings.coldBelow.title": "Cold below",
+  "settings.hotAbove.title": "Hot above",
+  "settings.replaceBelow.title": "Replace at or below",
+  "settings.temperatureBands.title": "Temperature bands",
+  "settings.treadBands.title": "Tread bands",
+  "settings.useFahrenheit": "Use Fahrenheit",
+  "settings.usePsi": "Use PSI",
+  "settings.wornBelow.description": "Remaining tread percentage.",
+  "settings.wornBelow.title": "Worn at or below",
+  "state.live": "Live",
+  "state.pitSnapshot": "Pit snapshot",
+  "title": "Tyres"
+}

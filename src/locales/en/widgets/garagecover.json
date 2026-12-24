@@ -1,0 +1,13 @@
+{
+  "alt": "Garage Cover",
+  "settings.browserSourceUrl": "Browser Source URL:",
+  "settings.image.ariaLabel": "Garage image",
+  "settings.image.preview.alt": "Garage preview",
+  "settings.image.remove": "Remove Image",
+  "settings.image.replace": "Click or drag to replace image",
+  "settings.image.select": "or click to select an image",
+  "settings.image.title": "Garage Image",
+  "settings.note": "<1>Note:</1> The garage cover is intended for use whilst streaming. It only appears when you have the garage window open in iRacing.",
+  "settings.page.description": "Configure settings for the garage cover widget that displays when in the garage.",
+  "settings.page.title": "Garage Cover"
+}

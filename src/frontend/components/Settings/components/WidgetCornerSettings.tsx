@@ -2,12 +2,13 @@ import { useId } from 'react';
 import { useDashboard } from '@irdashies/context';
 import type { WidgetCorners } from '@irdashies/types';
 import { ToggleSwitch } from './ToggleSwitch';
+import { useT } from '@irdashies/i18n';
 
 const CORNERS: { key: keyof WidgetCorners; label: string }[] = [
-  { key: 'tl', label: 'Top Left' },
-  { key: 'tr', label: 'Top Right' },
-  { key: 'bl', label: 'Bottom Left' },
-  { key: 'br', label: 'Bottom Right' },
+  { key: 'tl', label: 'cornerRadius.topLeft' },
+  { key: 'tr', label: 'cornerRadius.topRight' },
+  { key: 'bl', label: 'cornerRadius.bottomLeft' },
+  { key: 'br', label: 'cornerRadius.bottomRight' },
 ];
 
 const DEFAULT_CORNER_PX = 6;
@@ -24,6 +25,7 @@ export const WidgetCornerSettings = ({
   widgetId,
   separated = false,
 }: WidgetCornerSettingsProps) => {
+  const t = useT('settings');
   const id = useId();
   const { currentDashboard, onDashboardUpdated } = useDashboard();
   const widget = currentDashboard?.widgets.find((w) => w.id === widgetId);
@@ -52,9 +54,9 @@ export const WidgetCornerSettings = ({
         <span
           id={`${id}-label`}
           className="text-md text-slate-300"
-          title="Off: this widget uses General > Corner Radius. On: set each corner of this widget yourself."
+          title={t('cornerRadius.override.tooltip')}
         >
-          Override Corner Radius
+          {t('cornerRadius.override.title')}
         </span>
         <ToggleSwitch
           ariaLabelledBy={`${id}-label`}
@@ -78,7 +80,7 @@ export const WidgetCornerSettings = ({
           {CORNERS.map(({ key, label }) => (
             <label key={key} className="flex items-center gap-2">
               <span className="w-24 shrink-0 text-sm text-slate-400">
-                {label}
+                {t(label)}
               </span>
               <input
                 type="range"
@@ -86,7 +88,9 @@ export const WidgetCornerSettings = ({
                 max={MAX_CORNER_PX}
                 step={1}
                 value={corners[key]}
-                aria-valuetext={`${corners[key]} pixels`}
+                aria-valuetext={t('cornerRadius.valueText', {
+                  count: corners[key],
+                })}
                 onChange={(e) =>
                   setCorners({ ...corners, [key]: Number(e.target.value) })
                 }

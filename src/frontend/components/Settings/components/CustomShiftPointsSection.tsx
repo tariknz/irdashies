@@ -5,6 +5,8 @@ import { getAvailableCars } from '@irdashies/utils/carData';
 import logger from '@irdashies/utils/logger';
 import { ToggleSwitch } from './ToggleSwitch';
 import { SettingToggleRow } from './SettingToggleRow';
+import { Trans } from 'react-i18next';
+import { useT } from '@irdashies/i18n';
 
 export const DEFAULT_SHIFT_RPM_RATIO = 0.9;
 const MIN_SHIFT_RPM = 1000;
@@ -27,6 +29,7 @@ export const CustomShiftPointsSection = ({
   enableDescription: string;
   currentModelCar?: CurrentModelCar;
 }) => {
+  const t = useT('settings');
   const fieldId = useId();
   const [expandedCarId, setExpandedCarId] = useState<string | null>(null);
   const [availableCars, setAvailableCars] = useState<
@@ -56,16 +59,14 @@ export const CustomShiftPointsSection = ({
         setAvailableCars(cars);
       } catch (err) {
         logger.error('Failed to load cars:', err);
-        setError(
-          err instanceof Error ? err.message : 'Failed to load car data'
-        );
+        setError(t('customShiftPoints.loadFailed'));
       } finally {
         setLoading(false);
       }
     };
 
     loadAvailableCars();
-  }, [customShiftPoints.enabled, availableCars.length]);
+  }, [customShiftPoints.enabled, availableCars.length, t]);
 
   const addCurrentModelCar = (car: CurrentModelCar) => {
     const gearShiftPoints: Record<string, { shiftRpm: number }> = {};
@@ -193,7 +194,7 @@ export const CustomShiftPointsSection = ({
   return (
     <div className="space-y-3">
       <SettingToggleRow
-        title="Enable Custom Shift Points"
+        title={t('customShiftPoints.enable')}
         description={enableDescription}
         enabled={customShiftPoints.enabled ?? false}
         onToggle={(enabled) => updateCustomShiftPoints({ enabled })}
@@ -201,7 +202,7 @@ export const CustomShiftPointsSection = ({
 
       {configuredCars.length > 0 && (
         <div className="text-md text-slate-300">
-          ({configuredCars.length} cars)
+          {t('customShiftPoints.carCount', { cars: configuredCars.length })}
         </div>
       )}
 
@@ -210,11 +211,15 @@ export const CustomShiftPointsSection = ({
           <div className="bg-slate-800/40 border border-slate-700 rounded p-3 text-xs">
             <div className="flex items-start gap-2">
               <div className="flex-1">
-                <p className="text-slate-200 mb-1">Demo Mode Car</p>
+                <p className="text-slate-200 mb-1">
+                  {t('customShiftPoints.demoCar.title')}
+                </p>
                 <p className="text-slate-400">
-                  Demo mode uses the <strong>BMW M4 GT4</strong> (bmwm4gt4).
-                  Configure custom shift points for this car to test in demo
-                  mode.
+                  <Trans
+                    t={t}
+                    i18nKey="customShiftPoints.demoCar.description"
+                    components={{ 1: <strong /> }}
+                  />
                 </p>
               </div>
             </div>
@@ -225,7 +230,7 @@ export const CustomShiftPointsSection = ({
               htmlFor={`${fieldId}-type`}
               className="text-sm text-slate-300"
             >
-              Indicator Type
+              {t('customShiftPoints.indicatorType.title')}
             </label>
             <select
               id={`${fieldId}-type`}
@@ -237,9 +242,15 @@ export const CustomShiftPointsSection = ({
               }
               className="settings-field w-full"
             >
-              <option value="glow">Glow</option>
-              <option value="pulse">Pulse</option>
-              <option value="border">Border</option>
+              <option value="glow">
+                {t('customShiftPoints.indicatorType.glow')}
+              </option>
+              <option value="pulse">
+                {t('customShiftPoints.indicatorType.pulse')}
+              </option>
+              <option value="border">
+                {t('customShiftPoints.indicatorType.border')}
+              </option>
             </select>
           </div>
 
@@ -248,7 +259,7 @@ export const CustomShiftPointsSection = ({
               htmlFor={`${fieldId}-color`}
               className="text-sm text-slate-300"
             >
-              Indicator Color
+              {t('customShiftPoints.indicatorColor')}
             </label>
             <input
               type="color"
@@ -266,7 +277,7 @@ export const CustomShiftPointsSection = ({
               htmlFor={`${fieldId}-car`}
               className="text-sm text-slate-300"
             >
-              Add Car
+              {t('customShiftPoints.addCar')}
             </label>
             <div className="flex gap-2">
               <select
@@ -276,10 +287,12 @@ export const CustomShiftPointsSection = ({
                 className="settings-field flex-1"
                 disabled={loading}
               >
-                <option value="">Select a car...</option>
+                <option value="">{t('customShiftPoints.selectCar')}</option>
                 {canAddCurrentModelCar && (
                   <option value={currentModelCar.carId}>
-                    {currentModelCar.carId} (current car)
+                    {t('customShiftPoints.currentCar', {
+                      car: currentModelCar.carId,
+                    })}
                   </option>
                 )}
                 {availableToAdd.map((car) => (
@@ -293,7 +306,7 @@ export const CustomShiftPointsSection = ({
                 disabled={!selectedCarId || loading}
                 className="settings-button-primary"
               >
-                Add
+                {t('common:action.add')}
               </button>
             </div>
             {error && <p className="text-xs text-red-400">{error}</p>}
@@ -301,7 +314,9 @@ export const CustomShiftPointsSection = ({
 
           {configuredCars.length > 0 && (
             <div className="space-y-2">
-              <label className="text-xs text-slate-400">Configured Cars</label>
+              <label className="text-xs text-slate-400">
+                {t('customShiftPoints.configuredCars')}
+              </label>
               <div className="space-y-2">
                 {configuredCars.map((car) => (
                   <div
@@ -317,7 +332,9 @@ export const CustomShiftPointsSection = ({
                             )
                           }
                           type="button"
-                          aria-label={`Shift points for ${car.carName}`}
+                          aria-label={t('customShiftPoints.car.ariaLabel', {
+                            car: car.carName,
+                          })}
                           aria-expanded={expandedCarId === car.carId}
                           aria-controls={`${fieldId}-${car.carId}`}
                           className="settings-button h-9 w-9 shrink-0 p-0"
@@ -336,16 +353,22 @@ export const CustomShiftPointsSection = ({
                       </div>
                       <div className="flex items-center gap-2">
                         <ToggleSwitch
-                          ariaLabel={`Enable custom shift points for ${car.carName}`}
+                          ariaLabel={t(
+                            'customShiftPoints.car.enable.ariaLabel',
+                            { car: car.carName }
+                          )}
                           enabled={car.enabled}
                           onToggle={(enabled) => toggleCar(car.carId, enabled)}
                         />
                         <button
-                          aria-label={`Delete shift points for ${car.carName}`}
+                          aria-label={t(
+                            'customShiftPoints.car.delete.ariaLabel',
+                            { car: car.carName }
+                          )}
                           onClick={() => deleteCar(car.carId)}
                           className="settings-button-danger"
                         >
-                          Delete
+                          {t('common:action.delete')}
                         </button>
                       </div>
                     </div>
@@ -356,7 +379,9 @@ export const CustomShiftPointsSection = ({
                         className="space-y-3 pt-3 border-t border-slate-700"
                       >
                         <p className="text-xs text-slate-400">
-                          Redline: {car.redlineRpm} RPM
+                          {t('customShiftPoints.car.redline', {
+                            rpm: car.redlineRpm,
+                          })}
                         </p>
                         <div className="grid grid-cols-2 gap-2">
                           {Object.entries(car.gearShiftPoints).map(
@@ -366,10 +391,13 @@ export const CustomShiftPointsSection = ({
                                 className="flex items-center gap-2"
                               >
                                 <label className="text-xs text-slate-400 w-12">
-                                  Gear {gear}:
+                                  {t('customShiftPoints.car.gear', { gear })}
                                 </label>
                                 <input
-                                  aria-label={`${car.carName}, gear ${gear} shift RPM`}
+                                  aria-label={t(
+                                    'customShiftPoints.car.gear.ariaLabel',
+                                    { car: car.carName, gear }
+                                  )}
                                   type="number"
                                   value={
                                     editingValues[`${car.carId}-${gear}`] ??

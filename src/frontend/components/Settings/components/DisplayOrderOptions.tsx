@@ -4,6 +4,7 @@ import {
   timeFormatOptions,
 } from '@irdashies/types';
 import { DriverNamePreview } from './DriverNamePreview';
+import { useT } from '@irdashies/i18n';
 
 const nameFormats: readonly NameFormat[] = [
   'name-middlename-surname',
@@ -15,7 +16,7 @@ const nameFormats: readonly NameFormat[] = [
 ];
 
 export function DriverNameOptions({
-  label = 'Name format',
+  label,
   description,
   formats = nameFormats,
   value = 'name-middlename-surname',
@@ -27,9 +28,12 @@ export function DriverNameOptions({
   value?: NameFormat;
   onChange: (format: NameFormat) => void;
 }) {
+  const t = useT('settings');
   return (
     <fieldset className="@container min-w-0">
-      <legend className="mb-2 text-sm text-slate-300">{label}</legend>
+      <legend className="mb-2 text-sm text-slate-300">
+        {label ?? t('control.nameFormat')}
+      </legend>
       {description && (
         <p className="mb-2 text-xs text-slate-400">{description}</p>
       )}
@@ -56,9 +60,10 @@ export function LapTimeFormat({
   value: TimeFormat;
   onChange: (format: TimeFormat) => void;
 }) {
+  const t = useT('settings');
   return (
     <label className="settings-option-row">
-      <span>Time Format</span>
+      <span>{t('control.timeFormat')}</span>
       <select
         className="settings-field"
         value={value}

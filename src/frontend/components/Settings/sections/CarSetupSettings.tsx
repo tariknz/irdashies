@@ -6,6 +6,7 @@ import { useReorderAnimation } from '../../SortableList/useReorderAnimation';
 import { ReorderControls } from '../components/ReorderControls';
 import { SettingsSection } from '../components/SettingSection';
 import { TabButton } from '../components/TabButton';
+import { useDateLocale, useT, type Translate } from '@irdashies/i18n';
 
 type SetupData = CarSetupInfo &
   Partial<Record<'Tires' | 'Dampers' | 'Drivetrain' | 'Systems', object>>;
@@ -19,14 +20,14 @@ interface Snapshot {
 }
 
 const setupSections = [
-  ['Tires', 'Tires'],
-  ['TiresAero', 'Tires & Aero'],
-  ['Chassis', 'Chassis'],
-  ['Suspension', 'Suspension'],
-  ['Dampers', 'Dampers'],
-  ['Drivetrain', 'Drivetrain'],
-  ['DriveBrake', 'Drive & Brake'],
-  ['Systems', 'Systems'],
+  ['Tires', 'carSetup.section.tires'],
+  ['TiresAero', 'carSetup.section.tiresAero'],
+  ['Chassis', 'carSetup.section.chassis'],
+  ['Suspension', 'carSetup.section.suspension'],
+  ['Dampers', 'carSetup.section.dampers'],
+  ['Drivetrain', 'carSetup.section.drivetrain'],
+  ['DriveBrake', 'carSetup.section.driveBrake'],
+  ['Systems', 'carSetup.section.systems'],
 ] as const;
 
 const formatSetupLabel = (label: string) =>
@@ -37,12 +38,17 @@ const formatSetupLabel = (label: string) =>
 const isSetupGroup = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
-const getSetupValue = (data: SetupData, path: string[]): SetupValue => {
+const getSetupValue = (
+  data: SetupData,
+  path: string[],
+  t: Translate
+): SetupValue => {
   const value = path.reduce<unknown>(
     (group, key) => (isSetupGroup(group) ? group[key] : undefined),
     data
   );
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (typeof value === 'boolean')
+    return value ? t('common:action.yes') : t('common:action.no');
   if (typeof value === 'number' || typeof value === 'string') return value;
 };
 
@@ -59,33 +65,38 @@ interface SetupRowProps {
   mode: ComparisonMode;
 }
 
-const SetupRow = ({ label, values, mode }: SetupRowProps) => (
-  <tr>
-    <th
-      scope="row"
-      className="sticky left-0 border-r border-b border-slate-700/60 bg-slate-900 px-3 py-1.5 text-left align-top font-normal wrap-anywhere text-slate-300"
-    >
-      {formatSetupLabel(label)}
-    </th>
-    {values.map((value, index) => {
-      const reference = values[mode === 'first' ? 0 : index - 1];
-      const changed = index > 0 && isChanged(value, reference);
-      return (
-        <td
-          key={index}
-          className={`border-r border-b border-slate-700/60 px-1.5 py-1.5 text-right align-top font-mono wrap-anywhere tabular-nums last:border-r-transparent ${
-            changed
-              ? 'bg-amber-500/10 font-semibold text-amber-400'
-              : 'text-slate-200'
-          }`}
-        >
-          {changed && <span className="sr-only">Changed </span>}
-          {value === undefined || value === '' ? '—' : value}
-        </td>
-      );
-    })}
-  </tr>
-);
+const SetupRow = ({ label, values, mode }: SetupRowProps) => {
+  const t = useT('settings');
+  return (
+    <tr>
+      <th
+        scope="row"
+        className="sticky left-0 border-r border-b border-slate-700/60 bg-slate-900 px-3 py-1.5 text-left align-top font-normal wrap-anywhere text-slate-300"
+      >
+        {formatSetupLabel(label)}
+      </th>
+      {values.map((value, index) => {
+        const reference = values[mode === 'first' ? 0 : index - 1];
+        const changed = index > 0 && isChanged(value, reference);
+        return (
+          <td
+            key={index}
+            className={`border-r border-b border-slate-700/60 px-1.5 py-1.5 text-right align-top font-mono wrap-anywhere tabular-nums last:border-r-transparent ${
+              changed
+                ? 'bg-amber-500/10 font-semibold text-amber-400'
+                : 'text-slate-200'
+            }`}
+          >
+            {changed && (
+              <span className="sr-only">{t('carSetup.changed')} </span>
+            )}
+            {value === undefined || value === '' ? '—' : value}
+          </td>
+        );
+      })}
+    </tr>
+  );
+};
 
 interface SetupSectionProps {
   title: string;
@@ -102,11 +113,12 @@ const SetupTableSection = ({
   snapshots,
   mode,
 }: SetupSectionProps) => {
+  const t = useT('settings');
   const renderRow = (label: string, path: string[]) => (
     <SetupRow
       key={label}
       label={label}
-      values={snapshots.map(({ data }) => getSetupValue(data, path))}
+      values={snapshots.map(({ data }) => getSetupValue(data, path, t))}
       mode={mode}
     />
   );
@@ -171,6 +183,8 @@ const SetupGroup = ({
 );
 
 export const CarSetupSettings = () => {
+  const t = useT('settings');
+  const locale = useDateLocale();
   const setup: SetupData | undefined = useCarSetup();
   const [snapshots, setSnapshots] = useState<Snapshot[]>([]);
   const [mode, setMode] = useState<ComparisonMode>('first');
@@ -247,11 +261,9 @@ export const CarSetupSettings = () => {
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-700 pt-1 pb-3">
         <div>
           <h2 className="mb-1 text-xl font-semibold tracking-tight text-slate-100">
-            Setup Comparison
+            {t('carSetup.title')}
           </h2>
-          <p className="text-sm text-slate-400">
-            Capture and compare car setups from iRacing.
-          </p>
+          <p className="text-sm text-slate-400">{t('carSetup.description')}</p>
         </div>
         {hasData && (
           <div className="flex flex-wrap gap-2">
@@ -262,7 +274,7 @@ export const CarSetupSettings = () => {
               disabled={!canTakeSnapshot}
               className="settings-button-primary"
             >
-              Take Snapshot
+              {t('carSetup.takeSnapshot')}
             </button>
             {snapshots.length > 0 && (
               <button
@@ -270,7 +282,7 @@ export const CarSetupSettings = () => {
                 onClick={clearSnapshots}
                 className="settings-button-danger"
               >
-                Clear All
+                {t('carSetup.clearAll')}
               </button>
             )}
           </div>
@@ -279,9 +291,7 @@ export const CarSetupSettings = () => {
       {!setup || !hasData || snapshots.length === 0 ? (
         <SettingsSection variant="panel">
           <p className="text-sm text-slate-300">
-            {hasData
-              ? 'Take a snapshot to start comparing setups.'
-              : 'Join an iRacing session and get in the car to load setup data.'}
+            {hasData ? t('carSetup.empty') : t('carSetup.notInCar')}
           </p>
         </SettingsSection>
       ) : (
@@ -289,24 +299,26 @@ export const CarSetupSettings = () => {
           <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2">
             <div
               role="group"
-              aria-label="Comparison mode"
+              aria-label={t('carSetup.comparisonMode.ariaLabel')}
               className="flex flex-wrap items-center gap-x-2"
             >
-              <span className="text-sm text-slate-300">Compare</span>
+              <span className="text-sm text-slate-300">
+                {t('carSetup.compare')}
+              </span>
               <TabButton id="first" activeTab={mode} setActiveTab={setMode}>
-                To First
+                {t('carSetup.compareToFirst')}
               </TabButton>
               <TabButton id="previous" activeTab={mode} setActiveTab={setMode}>
-                To Previous
+                {t('carSetup.compareToPrevious')}
               </TabButton>
             </div>
             <p className="text-sm text-slate-400">
-              Changed values are highlighted.
+              {t('carSetup.changedValuesHighlighted')}
             </p>
           </div>
           <div
             role="region"
-            aria-label="Setup snapshots"
+            aria-label={t('carSetup.snapshots.ariaLabel')}
             tabIndex={0}
             className="min-h-40 overflow-auto rounded-lg border border-slate-700 focus-visible:-outline-offset-4"
           >
@@ -314,7 +326,9 @@ export const CarSetupSettings = () => {
               className="w-full min-w-[calc(var(--setup-label-width)+var(--snapshot-count)*8rem)] table-fixed border-separate border-spacing-0 text-sm [--setup-label-width:9rem] lg:[--setup-label-width:14rem]"
               style={{ '--snapshot-count': snapshots.length } as CSSProperties}
             >
-              <caption className="sr-only">Car setup comparison</caption>
+              <caption className="sr-only">
+                {t('carSetup.table.caption')}
+              </caption>
               <colgroup>
                 <col className="w-(--setup-label-width)" />
                 <col span={snapshots.length} />
@@ -325,10 +339,10 @@ export const CarSetupSettings = () => {
                     scope="col"
                     className="sticky left-0 z-10 border-r border-b border-slate-700 bg-slate-800 px-3 py-2 text-left font-semibold text-slate-200"
                   >
-                    Setting
+                    {t('carSetup.setting')}
                   </th>
                   {snapshots.map((snapshot, index) => {
-                    const label = `Snapshot ${snapshot.id}`;
+                    const label = t('carSetup.snapshot', { id: snapshot.id });
                     const capturedAt = new Date(snapshot.timestamp);
                     return (
                       <th
@@ -344,7 +358,7 @@ export const CarSetupSettings = () => {
                           dateTime={capturedAt.toISOString()}
                           className="text-xs text-slate-400 tabular-nums"
                         >
-                          {capturedAt.toLocaleTimeString()}
+                          {capturedAt.toLocaleTimeString(locale)}
                         </time>
                         <div className="flex justify-end">
                           <ReorderControls
@@ -370,8 +384,12 @@ export const CarSetupSettings = () => {
                               else removeButtons.current.delete(snapshot.id);
                             }}
                             type="button"
-                            aria-label={`Remove ${label}`}
-                            title={`Remove ${label}`}
+                            aria-label={t('carSetup.removeSnapshot', {
+                              snapshot: label,
+                            })}
+                            title={t('carSetup.removeSnapshot', {
+                              snapshot: label,
+                            })}
                             onClick={() => removeSnapshot(index)}
                             className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-red-300 hover:bg-red-950/60"
                           >
@@ -391,7 +409,7 @@ export const CarSetupSettings = () => {
                 return (
                   <SetupTableSection
                     key={key}
-                    title={title}
+                    title={t(title)}
                     sectionKey={key}
                     data={
                       key === 'Suspension'
