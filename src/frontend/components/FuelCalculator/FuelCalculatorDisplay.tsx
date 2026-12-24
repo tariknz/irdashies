@@ -192,7 +192,7 @@ export const FuelCalculatorDisplay = ({
       ...frozenFuelData,
       fuelLevel: level,
       lapsWithFuel,
-      pitWindowClose: frozenFuelData.currentLap + lapsWithFuel - 1,
+      pitWindowClose: frozenFuelData.pitWindowClose,
       fuelAtFinish,
       targetScenarios: frozenFuelData.targetScenarios,
       maxQualify: qualifyConsumption,
