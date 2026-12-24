@@ -79,6 +79,7 @@ export const TrackMap = ({ embedded = false }: { embedded?: boolean }) => {
         driverIdentities={identities}
         turnLabels={turnLabels}
         showCarNumbers={settings?.showCarNumbers ?? true}
+        showPitRoad={settings?.showPitRoad === true}
         driverStatus={driverStatus ?? undefined}
         displayMode={settings?.displayMode ?? 'carNumber'}
         invertTrackColors={settings?.invertTrackColors ?? false}
