@@ -5,7 +5,11 @@ type CarClassCatalog = Readonly<
   Record<number, readonly [name: string, relativeSpeed: number] | undefined>
 >;
 
-const isBlank = (value: string | null | undefined) => !value?.trim();
+// The session YAML reads an unquoted numeric class name as a number.
+const isBlank = (value: unknown) =>
+  value === null ||
+  value === undefined ||
+  (typeof value === 'string' && !value.trim());
 
 const needsClass = (driver: Driver, catalog: CarClassCatalog) =>
   !driver.CarIsPaceCar &&

@@ -71,6 +71,13 @@ describe('fillMissingCarClasses', () => {
     });
   });
 
+  it('keeps a class name the session YAML read as a number', () => {
+    const raw = session([
+      driver({ CarClassShortName: 2024 as never, CarClassRelSpeed: 49 }),
+    ]);
+    expect(fillMissingCarClasses(raw, catalog)).toBe(raw);
+  });
+
   it('leaves unknown classes, the pace car and spectators alone', () => {
     const raw = session([
       driver({ CarIdx: 0, CarClassID: 9999 }),
