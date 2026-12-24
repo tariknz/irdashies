@@ -13,7 +13,10 @@ const translations = createTranslations({
   // Only the English files a window can show: a widget's file joins this
   // list when the widget joins TRANSLATED_WIDGETS. Every window bundles them.
   english: import.meta.glob<Catalogue>(
-    ['../../locales/en/{common,settings}.json'],
+    [
+      '../../locales/en/{common,settings}.json',
+      '../../locales/en/widgets/{battle,deltaspeed,laptimelog,laptrace,sectordelta}.json',
+    ],
     {
       eager: true,
       import: 'default',
