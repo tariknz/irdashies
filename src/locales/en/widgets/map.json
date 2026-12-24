@@ -13,6 +13,8 @@
   "manifest.showDriverStatus.label": "Show driver status",
   "manifest.showOnlyWhenOnTrack.description": "If enabled, track map will only be shown when driving",
   "manifest.showOnlyWhenOnTrack.label": "Show only when on track",
+  "manifest.showPitRoad.description": "Draw the pit lane and route cars along it on supported iRacing layouts.",
+  "manifest.showPitRoad.label": "Show Pit Road",
   "manifest.styling.isMinimalCar.description": "Remove the drop shadow from the car markers",
   "manifest.styling.isMinimalCar.label": "Minimal Car Markers",
   "manifest.styling.isMinimalTrack.description": "Remove the drop shadow from the track",
