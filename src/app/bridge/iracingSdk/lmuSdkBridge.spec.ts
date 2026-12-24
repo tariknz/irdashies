@@ -888,6 +888,9 @@ describe('publishLmuSDKEvents and REST-sourced session values', () => {
     first.stop();
     expect(sessionRecordSpies.close).toHaveBeenCalled();
 
+    const updates = recorderUpdate.mock.calls.length;
+    recorderReset.mockClear();
+    worldTrackState.restart.mockClear();
     sessionRecordSpies.load.mockResolvedValueOnce(stored);
     const second = await publishLmuSDKEvents(createOverlayManager());
     await vi.waitFor(() =>
@@ -895,6 +898,12 @@ describe('publishLmuSDKEvents and REST-sourced session values', () => {
         `[lmuSdkBridge] Same session as before; id=${stored.id}`
       )
     );
+    await vi.waitFor(() =>
+      expect(recorderUpdate.mock.calls.length).toBeGreaterThan(updates)
+    );
+    // Once for the track itself, and nothing restarted for the session.
+    expect(recorderReset).toHaveBeenCalledTimes(1);
+    expect(worldTrackState.restart).not.toHaveBeenCalled();
     second.stop();
   });
 
