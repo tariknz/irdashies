@@ -43,6 +43,7 @@ import {
   updateLmuClassPositions,
 } from './classPosition';
 import { lmuOffTrackFlags } from './trackWidth';
+import type { LmuContactCells } from './contactReports';
 
 type Raw = import('./native').LmuRawTelemetry;
 
@@ -470,7 +471,12 @@ export function mapLmuTelemetry(
    * gameState.ts.
    */
   gameState?: LmuGameState,
-  sessionLengthState?: LmuSessionLengthState
+  sessionLengthState?: LmuSessionLengthState,
+  /**
+   * Each car's latest contact, read by the caller from LMU's results text.
+   * Omitted, the two contact channels are absent.
+   */
+  contacts?: LmuContactCells
 ): Telemetry {
   const playerIdx =
     raw.playerHasVehicle && raw.playerVehicleIdx >= 0
@@ -895,17 +901,9 @@ export function mapLmuTelemetry(
       copyNumbers
     );
   }
-  if (raw.vehLastImpactET && raw.vehLastImpactMagnitude) {
-    t.LmuCarIdxImpactTime = holdArray(
-      'LmuCarIdxImpactTime',
-      raw.vehLastImpactET,
-      copyNumbers
-    );
-    t.LmuCarIdxImpactMagnitude = holdArray(
-      'LmuCarIdxImpactMagnitude',
-      raw.vehLastImpactMagnitude,
-      copyNumbers
-    );
+  if (contacts) {
+    t.LmuCarIdxContactTime = contacts.time;
+    t.LmuCarIdxContactStrength = contacts.strength;
   }
   if (raw.vehCountLapFlag) {
     t.LmuCarIdxCountLapFlag = holdArray(

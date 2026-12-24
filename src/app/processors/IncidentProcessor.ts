@@ -176,8 +176,8 @@ export class IncidentProcessor implements TelemetryProcessor<Incident[]> {
       sessionOver: frame.LmuSessionOver?.value[0] === true,
       finishStatus,
       penalties: frame.LmuCarIdxPenalties?.value,
-      impactTimes: frame.LmuCarIdxImpactTime?.value,
-      impactMagnitudes: frame.LmuCarIdxImpactMagnitude?.value,
+      contactTimes: frame.LmuCarIdxContactTime?.value,
+      contactStrengths: frame.LmuCarIdxContactStrength?.value,
     };
   }
 

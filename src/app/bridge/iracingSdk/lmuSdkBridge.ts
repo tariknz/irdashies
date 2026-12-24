@@ -76,6 +76,7 @@ import {
 import { LmuTrackWidth } from '../../lmu/trackWidth';
 import { defaultLmuTrackGeometry } from '../../lmu/bundledTrackGeometry';
 import { LmuSampleGate } from '../../lmu/sampleGate';
+import { LmuContactReports } from '../../lmu/contactReports';
 import { createRaceosClient, type RaceosClient } from '../../lmu/raceos/client';
 import { raceosUsername } from '../../lmu/raceos/parse';
 import { createLmuTapeRatingClient } from '../../lmu/raceos/tapeRatings';
@@ -277,6 +278,7 @@ export async function publishLmuSDKEvents(
     worldTrackStorage.restore(),
   ]);
   const sampleGate = new LmuSampleGate();
+  const contactReports = new LmuContactReports();
   const worldTracks = new LmuWorldTrackSource(
     worldTrackStorage,
     worldTrackLogger,
@@ -680,6 +682,10 @@ export async function publishLmuSDKEvents(
         unavailableSince = null;
       }
 
+      // Before anything can skip this pass: LMU shows each block of results
+      // for one scoring update only.
+      const contacts = contactReports.update(raw);
+
       if (raw.trackName !== activeTrackName) {
         activeTrackName = raw.trackName;
         trackWidth.setTrack(activeTrackName);
@@ -968,7 +974,8 @@ export async function publishLmuSDKEvents(
         frozen,
         penaltyChannels,
         gameState,
-        sessionLengthState
+        sessionLengthState,
+        contacts
       );
       lifecycle?._onTelemetry(telemetry);
       perfMetrics.markEnd('lifecycleTelemetry');

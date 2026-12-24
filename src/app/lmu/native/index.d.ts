@@ -83,6 +83,11 @@ export interface LmuRawTelemetry {
   serverName: string;
   session: number;
   currentET: number;
+  /**
+   * What the last scoring update added to LMU's results log, one XML-like line
+   * each: contacts, track limits, penalties, laps. Absent when it added none.
+   */
+  resultsStream?: string;
   endET: number;
   maxLaps: number;
   lapDist: number;
@@ -298,13 +303,6 @@ export interface LmuRawTelemetry {
    * an empty battery, not a missing reading, which is why the sentinel is -1.
    */
   vehVirtualEnergy?: ArrayLike<number>;
-  /**
-   * When each car last hit something, on the session clock, and how hard. LMU
-   * gives no unit. -1 where the car had no telemetry block that frame. Another
-   * player's car often reports none of its impacts.
-   */
-  vehLastImpactET?: ArrayLike<number>;
-  vehLastImpactMagnitude?: ArrayLike<number>;
 }
 
 export interface LmuRawSession extends LmuRawTelemetry {

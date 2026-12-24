@@ -1558,15 +1558,27 @@ describe('mapLmuTelemetry penalty kinds', () => {
   });
 });
 
-describe('mapLmuTelemetry impacts', () => {
-  it('publishes when each car last hit something and how hard', () => {
-    const t = mapLmuTelemetry({
-      ...fixture(),
-      vehLastImpactET: Float64Array.from([0, 1249.5, -1]),
-      vehLastImpactMagnitude: Float64Array.from([0, 2630, -1]),
-    });
-    expect(t.LmuCarIdxImpactTime?.value).toEqual([0, 1249.5, -1]);
-    expect(t.LmuCarIdxImpactMagnitude?.value).toEqual([0, 2630, -1]);
+describe('mapLmuTelemetry contacts', () => {
+  it('publishes the contacts it is given, and no channel without them', () => {
+    const contacts = {
+      time: { value: [-1, 1249.5] },
+      strength: { value: [-1, 2630] },
+    };
+    const t = mapLmuTelemetry(
+      fixture(),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      contacts
+    );
+    expect(t.LmuCarIdxContactTime).toBe(contacts.time);
+    expect(t.LmuCarIdxContactStrength).toBe(contacts.strength);
+    expect(mapLmuTelemetry(fixture()).LmuCarIdxContactTime).toBeUndefined();
   });
 });
 

@@ -767,7 +767,7 @@ describe('IncidentProcessor', () => {
       garage?: boolean;
       finish?: number;
       penalties?: number;
-      impact?: [time: number, magnitude: number];
+      contact?: [time: number, strength: number];
     }
     const setup = () => {
       const processor = new IncidentProcessor();
@@ -793,8 +793,8 @@ describe('IncidentProcessor', () => {
           LmuCarIdxOffTrack: { value: [car.off ? 1 : 0] },
           LmuCarIdxFinishStatus: { value: [car.finish ?? 0] },
           LmuCarIdxPenalties: { value: [car.penalties ?? 0] },
-          LmuCarIdxImpactTime: { value: [car.impact?.[0] ?? 0] },
-          LmuCarIdxImpactMagnitude: { value: [car.impact?.[1] ?? 0] },
+          LmuCarIdxContactTime: { value: [car.contact?.[0] ?? 0] },
+          LmuCarIdxContactStrength: { value: [car.contact?.[1] ?? 0] },
           LmuSessionOver: { value: [over] },
         });
       const read = (built: Telemetry) => {
@@ -853,29 +853,29 @@ describe('IncidentProcessor', () => {
       expect(car.types()).toEqual([IncidentType.OffTrack]);
     });
 
-    it('reports a hard impact once and leaves light contact out', () => {
+    it('reports a hard contact once and leaves a light one out', () => {
       const car = setup();
       car.drive(2);
-      car.drive(2, { impact: [car.now(), 1082] });
+      car.drive(2, { contact: [car.now(), 1082] });
       expect(car.types()).toEqual([]);
-      car.drive(2, { impact: [car.now(), 2630] });
+      car.drive(2, { contact: [car.now(), 2630] });
       expect(car.types()).toEqual([IncidentType.Crash]);
       expect(car.incidents[0].debug?.trigger).toBe('impact');
     });
 
-    it('ignores an impact from before the car was first seen', () => {
+    it('ignores a contact from before the car was first seen', () => {
       const car = setup();
-      car.drive(10, { impact: [95, 4000] });
+      car.drive(10, { contact: [95, 4000] });
       expect(car.types()).toEqual([]);
     });
 
-    it('does not report the stop an impact caused as a second crash', () => {
+    it('does not report the stop a contact caused as a second crash', () => {
       const car = setup();
       car.drive(2);
-      const impact: [number, number] = [car.now(), 3764];
-      car.drive(5, { impact });
-      car.stop(150, { impact });
-      car.drive(12, { kmh: 0, impact });
+      const contact: [number, number] = [car.now(), 3764];
+      car.drive(5, { contact });
+      car.stop(150, { contact });
+      car.drive(12, { kmh: 0, contact });
       expect(car.types()).toEqual([IncidentType.Crash]);
     });
 
@@ -902,10 +902,10 @@ describe('IncidentProcessor', () => {
             CarIdxOnPitRoad: { value: [false, false] },
             LmuCarIdxOffTrack: { value: [time > 107.2 ? 1 : 0, 0] },
             LmuCarIdxFinishStatus: { value: [0, 0] },
-            LmuCarIdxImpactTime: {
+            LmuCarIdxContactTime: {
               value: [hit ? 102 : 0, time > 107 ? 107 : 0],
             },
-            LmuCarIdxImpactMagnitude: {
+            LmuCarIdxContactStrength: {
               value: [hit ? 3000 : 0, time > 107 ? 3000 : 0],
             },
           })
@@ -946,9 +946,9 @@ describe('IncidentProcessor', () => {
     it('does not wait for the garage after contact', () => {
       const car = setup();
       car.drive(2);
-      const impact: [number, number] = [car.now(), 400];
-      car.stop(150, { impact });
-      car.drive(2, { kmh: 0, impact });
+      const contact: [number, number] = [car.now(), 400];
+      car.stop(150, { contact });
+      car.drive(2, { kmh: 0, contact });
       expect(car.types()).toEqual([IncidentType.Crash]);
     });
 

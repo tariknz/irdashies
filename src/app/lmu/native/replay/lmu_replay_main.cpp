@@ -15,6 +15,7 @@
 #include <cmath>
 #include <csignal>
 #include <cstddef>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -1628,6 +1629,20 @@ int runFixture(const Options& options) {
           offsetof(LMUEvent, SME_END_SESSION) / sizeof(std::uint32_t);
     std::memcpy(&snapshot.generic.events, events.data(), sizeof(events));
     snapshot.scoring.scoringInfo.mCurrentET = seconds;
+    // The results text one scoring update adds, held until the next replaces it.
+    if (frame % 20 == 0) {
+      auto& results = snapshot.scoring.scoringStream;
+      std::memset(results, 0, sizeof(results));
+      if (frame % 100 == 0) {
+        std::snprintf(
+            reinterpret_cast<char*>(results),
+            sizeof(results),
+            "<Incident et=\"%.1f\">Synthetic Player(0) reported contact "
+            "(1750.25) with another vehicle S\xc3\xa9" "bastien Rival(1)"
+            "</Incident>\n",
+            seconds);
+      }
+    }
     for (int car = 0; car < 2; ++car) {
       auto& scoring = snapshot.scoring.vehScoringInfo[car];
       scoring.mID = car;

@@ -153,8 +153,8 @@ export interface CarIncidentState {
   pitEntryReported: boolean;
   offTrackReported: boolean;
   slowReported: boolean;
-  /** LMU only: the latest impact seen, and the latest worth calling contact. */
-  lmuImpactTime?: number;
+  /** LMU only: the latest contact seen, and the latest hard enough to matter. */
+  lmuContactSeen?: number;
   lmuContactTime?: number;
   /** LMU only: outstanding penalties last seen. */
   lmuPenalties?: number;

@@ -304,11 +304,6 @@ void LmuSdkNode::FillVehicleArrays(Napi::Object &out)
   // a car has none this frame -- 0 is an empty battery, not a missing one.
   auto virtualEnergy = _vehicleArrays.Take<double>(env, cap, -1.0);
 
-  // Each car's latest impact. -1 for a car with no telemetry block, since 0 is
-  // a car that has not hit anything.
-  auto lastImpactET = _vehicleArrays.Take<double>(env, cap, -1.0);
-  auto lastImpactMagnitude = _vehicleArrays.Take<double>(env, cap, -1.0);
-
   for (int i = 0; i < count; ++i)
   {
     const auto &v = scoring.vehScoringInfo[i];
@@ -378,8 +373,6 @@ void LmuSdkNode::FillVehicleArrays(Napi::Object &out)
             telemetryVehicle->mWheels[wheel].mCompoundIndex;
       trackLimitsSteps[id] = telemetryVehicle->mTrackLimitsSteps;
       virtualEnergy[id] = telemetryVehicle->mVirtualEnergy;
-      lastImpactET[id] = telemetryVehicle->mLastImpactET;
-      lastImpactMagnitude[id] = telemetryVehicle->mLastImpactMagnitude;
     }
   }
 
@@ -436,8 +429,6 @@ void LmuSdkNode::FillVehicleArrays(Napi::Object &out)
   out.Set("vehNumPenalties", numPenalties);
   out.Set("vehFuelFraction", fuelFraction);
   out.Set("vehVirtualEnergy", virtualEnergy);
-  out.Set("vehLastImpactET", lastImpactET);
-  out.Set("vehLastImpactMagnitude", lastImpactMagnitude);
 }
 
 Napi::Value LmuSdkNode::Read(const Napi::CallbackInfo &info)
@@ -462,6 +453,11 @@ Napi::Value LmuSdkNode::Read(const Napi::CallbackInfo &info)
   SetString(out, "serverName", scoring.mServerName, sizeof(scoring.mServerName));
   out.Set("session", scoring.mSession);
   out.Set("currentET", scoring.mCurrentET);
+  // Empty after most scoring updates, so the string is only made when there is
+  // something to read.
+  const auto &results = _snapshot.scoring.scoringStream;
+  if (results[0] != 0)
+    SetString(out, "resultsStream", reinterpret_cast<const char *>(results), sizeof(results));
   out.Set("endET", scoring.mEndET);
   out.Set("maxLaps", scoring.mMaxLaps);
   out.Set("lapDist", scoring.mLapDist);

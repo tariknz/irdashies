@@ -65,14 +65,18 @@ const IMPACT_CONFIRM_S = 0.1;
  */
 const MAX_PLAUSIBLE_SPEED_KMH = 450;
 
-/** LMU magnitude from which an impact is a crash. Below it are light touches. */
-const LMU_CRASH_MAGNITUDE = 1500;
-/** LMU magnitude that is enough to believe a stop that follows it. */
-const LMU_CONTACT_MAGNITUDE = 300;
+/**
+ * Strength from which an LMU contact is a crash by itself. In recorded sessions
+ * three cars in four stopped after one this hard, and one in three after a
+ * weaker one that still counts as contact.
+ */
+const LMU_CRASH_STRENGTH = 1500;
+/** Contact strength that is enough to believe a stop that follows it. */
+const LMU_CONTACT_STRENGTH = 300;
 /** How long after contact, or a reported crash, a stop counts as its result. */
 const LMU_CONTACT_STOP_S = 15;
-/** An impact older than this was not made by the car seen now. */
-const LMU_IMPACT_MAX_AGE_S = 2;
+/** A contact older than this was not made by the car seen now. */
+const LMU_CONTACT_MAX_AGE_S = 2;
 /**
  * LMU drivers pull over and return to the garage from the track. Most who do
  * are gone within this long of stopping, so a stop waits to see.
@@ -86,9 +90,9 @@ export interface LmuIncidentSignals {
   /** Above 0 once a car has finished, retired or been disqualified. */
   finishStatus: readonly number[];
   penalties?: readonly number[];
-  /** Session time and size of the latest impact, -1 without a reading. */
-  impactTimes?: readonly number[];
-  impactMagnitudes?: readonly number[];
+  /** Session time and strength of the latest contact, -1 without one. */
+  contactTimes?: readonly number[];
+  contactStrengths?: readonly number[];
 }
 
 interface TelemetrySnapshot {
@@ -490,7 +494,7 @@ export class IncidentDetector {
     isLmu: boolean
   ): boolean {
     if (this.isCoolingDown(state, IncidentType.Crash, sessionTime)) return true;
-    // An LMU impact is reported as it happens, and the car can slide or roll
+    // An LMU contact is reported as it happens, and the car can slide or roll
     // on for longer than the cooldown.
     const last = state.lastIncidentTime[IncidentType.Crash];
     return (
@@ -541,25 +545,25 @@ export class IncidentDetector {
     );
   }
 
-  /** Reports a hard LMU impact, and remembers any that could stop the car. */
-  private checkLmuImpact(
+  /** Reports a hard LMU contact, and remembers any that could stop the car. */
+  private checkLmuContact(
     carIdx: number,
     state: CarIncidentState,
     snap: TelemetrySnapshot,
     onTrack: boolean
   ): void {
-    const time = snap.lmu?.impactTimes?.[carIdx] ?? -1;
-    if (time < 0 || time === state.lmuImpactTime) return;
+    const time = snap.lmu?.contactTimes?.[carIdx] ?? -1;
+    if (time < 0 || time === state.lmuContactSeen) return;
     const isNew =
-      time > (state.lmuImpactTime ?? 0) &&
-      Math.abs(snap.sessionTime - time) < LMU_IMPACT_MAX_AGE_S;
-    state.lmuImpactTime = time;
+      time > (state.lmuContactSeen ?? 0) &&
+      Math.abs(snap.sessionTime - time) < LMU_CONTACT_MAX_AGE_S;
+    state.lmuContactSeen = time;
     if (!isNew || !onTrack) return;
-    const magnitude = snap.lmu?.impactMagnitudes?.[carIdx] ?? 0;
-    if (magnitude >= LMU_CONTACT_MAGNITUDE)
+    const strength = snap.lmu?.contactStrengths?.[carIdx] ?? 0;
+    if (strength >= LMU_CONTACT_STRENGTH)
       state.lmuContactTime = snap.sessionTime;
     if (
-      magnitude >= LMU_CRASH_MAGNITUDE &&
+      strength >= LMU_CRASH_STRENGTH &&
       !this.isCoolingDown(state, IncidentType.Crash, snap.sessionTime)
     ) {
       this.reportCrash(
@@ -567,7 +571,7 @@ export class IncidentDetector {
         state,
         snap,
         'impact',
-        `Impact of ${magnitude.toFixed(0)} at ${state.currentAvgSpeed.toFixed(0)} km/h`
+        `Contact of ${strength.toFixed(0)} at ${state.currentAvgSpeed.toFixed(0)} km/h`
       );
     }
   }
@@ -607,7 +611,7 @@ export class IncidentDetector {
         // this, seeding mid-pit-stop (a fresh session, or resuming after a
         // replay) makes a stationary car look like it just entered the pits.
         state.pitEntryReported = onPitRoad;
-        state.lmuImpactTime = lmu?.impactTimes?.[carIdx] ?? 0;
+        state.lmuContactSeen = lmu?.contactTimes?.[carIdx] ?? 0;
         state.lmuPenalties = lmu?.penalties?.[carIdx] ?? 0;
         state.offTrackReported = surface === TrackLocation.OffTrack;
         state.hasPrevFrame = true;
@@ -785,7 +789,7 @@ export class IncidentDetector {
       }
 
       if (lmu) {
-        this.checkLmuImpact(
+        this.checkLmuContact(
           carIdx,
           state,
           snap,

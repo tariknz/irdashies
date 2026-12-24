@@ -6,6 +6,8 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
+import { LmuContactReports, type LmuContactCells } from '../contactReports';
+import type { LmuRawTelemetry } from '.';
 
 /**
  * Covers the LMU tape end to end: the recorder's synthetic fixture, the
@@ -182,6 +184,29 @@ describeIfBuilt('lmu_replay tape', () => {
     expect(
       [...seen].filter(([, ended]) => ended).map(([frame]) => frame)
     ).toEqual([lastFrame]);
+  });
+
+  it("passes on LMU's contact reports for both cars", () => {
+    const tape = tapeFor('contacts');
+    writeFixture(tape, 400);
+    const sdk = openTape(tape);
+    sdk.start();
+
+    const reports = new LmuContactReports();
+    let sawEmpty = false;
+    let latest: LmuContactCells | undefined;
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline && !(sawEmpty && latest)) {
+      const frame = sdk.read() as unknown as LmuRawTelemetry;
+      if (!frame?.running) continue;
+      if (frame.resultsStream === undefined) sawEmpty = true;
+      const contacts = reports.update(frame);
+      if (contacts.time.value[0] >= 0) latest = contacts;
+    }
+    sdk.stop();
+
+    expect(sawEmpty).toBe(true);
+    expect(latest?.strength.value.slice(0, 3)).toEqual([1750.25, 1750.25, -1]);
   });
 
   it('advances the recorded clock as it plays', () => {
