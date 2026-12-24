@@ -463,9 +463,10 @@ export const LeagueSettings = ({
             <SettingsSection title="Classes">
               <p className="text-sm text-slate-400">
                 The class with the highest speed is listed first. iRacing class
-                speeds run from about 35 to 100, so a league class with a speed
-                above 100 always comes before the sim&apos;s classes. New
-                classes start at 101.
+                speeds run from about 15 to 220, so a league class with a speed
+                above 220 always comes before the sim&apos;s classes. The first
+                class starts at 300 and each new class is one below the class
+                before it.
               </p>
               {league.classes.length === 0 ? (
                 <p className="text-sm text-slate-400">No classes yet.</p>
@@ -570,7 +571,7 @@ export const LeagueSettings = ({
                   className="settings-field min-w-0 flex-1 basis-60 sm:max-w-sm"
                 >
                   <option value="sim">
-                    Keep the iRacing class and driver name
+                    Keep the Sim class and driver name
                   </option>
                   <option value="class">Put it in the class</option>
                   <option value="ignore">Hide the car from overlays</option>
