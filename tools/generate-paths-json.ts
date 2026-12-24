@@ -10,11 +10,14 @@ import {
 } from './svg-utils';
 import type { TrackDrawing } from '../src/frontend/domain/track/trackDrawing';
 import { writeTrackDrawings } from './track-drawings';
+import { generateTrackPitRoad } from './generate-pit-road';
+import { isBrokenTrack } from '../src/frontend/domain/track/tracks/brokenTracks';
 
 interface TrackInfo {
   track_id: number;
   track_name: string;
   config_name: string;
+  track_dirpath?: string;
 }
 
 export const generateTrackJsonForTrack = (
@@ -49,6 +52,7 @@ export const generateTrackJsonForTrack = (
     return undefined;
   }
 
+  let pitRoadSvg: SVGSVGElement | undefined;
   const json = fs
     .readdirSync(trackPath)
     .sort(
@@ -71,6 +75,8 @@ export const generateTrackJsonForTrack = (
       const prop = id.replace(/([-_][a-z])/g, (group) =>
         group.toUpperCase().replace('-', '').replace('_', '')
       );
+
+      if (prop === 'pitroad' && svg) pitRoadSvg = svg;
 
       if (prop === 'active') {
         const path = svg.querySelector('path') as SVGPathElement | null;
@@ -162,6 +168,17 @@ export const generateTrackJsonForTrack = (
       return acc;
     }, {} as TrackDrawing);
 
+  const pitRoad = `./tools/tracks/overrides/${trackIdStr}/pit-road.json`;
+  if (fs.existsSync(pitRoad)) {
+    json.pitRoad = JSON.parse(fs.readFileSync(pitRoad, 'utf8'));
+  } else if (pitRoadSvg && !isBrokenTrack(Number(trackIdStr))) {
+    const generated = generateTrackPitRoad(
+      track.track_dirpath,
+      pitRoadSvg,
+      json
+    );
+    if (generated) json.pitRoad = generated;
+  }
   return json;
 };
 

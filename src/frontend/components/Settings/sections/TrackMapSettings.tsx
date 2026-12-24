@@ -252,6 +252,8 @@ export const TrackMapSettings = ({
 
                     <SettingProp path="invertTrackColors" />
 
+                    <SettingProp path="showPitRoad" />
+
                     <SettingDivider />
 
                     <SettingToggleRow

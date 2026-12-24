@@ -29,7 +29,7 @@ export const lineIntersection = (
 // path commands. Arcs and curves are approximated as chords (start→end point).
 // This is used as a fallback when svg-path-properties cannot parse the path
 // (e.g. degenerate arcs where chord length exceeds diameter).
-const extractSegmentsFromPath = (
+export const extractSegmentsFromPath = (
   d: string
 ): { x1: number; y1: number; x2: number; y2: number }[] => {
   const NUM_RE = /-?[0-9]*\.?[0-9]+(?:e[-+]?\d+)?/gi;
@@ -342,7 +342,7 @@ export const rectToPath = (rect: SVGRectElement): string => {
 
 // Parse an SVG transform string into a 2D matrix [a,b,c,d,e,f]
 // where: x' = a*x + c*y + e,  y' = b*x + d*y + f
-const parseTransformMatrix = (
+export const parseTransformMatrix = (
   transform: string
 ): [number, number, number, number, number, number] => {
   type Mat = [number, number, number, number, number, number];
@@ -396,7 +396,7 @@ const parseTransformMatrix = (
   return mat;
 };
 
-const applyMatrix = (
+export const applyMatrix = (
   mat: [number, number, number, number, number, number],
   x: number,
   y: number
