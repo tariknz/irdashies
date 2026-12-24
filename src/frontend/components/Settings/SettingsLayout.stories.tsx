@@ -331,6 +331,18 @@ export const GeneralSettings: Story = {
   },
 };
 
+/** The language choice could not be saved, so it may reset on restart. */
+export const GeneralSettingsLanguageNotSaved: Story = {
+  args: { initialPath: '/settings/general' },
+  beforeEach: () => {
+    const previous = window.languageBridge;
+    window.languageBridge = mockLanguageBridge({ saveFailed: true });
+    return () => {
+      window.languageBridge = previous;
+    };
+  },
+};
+
 /** The About page, with what usage analytics collects. */
 export const AboutRoute: Story = {
   args: { initialPath: '/settings/about' },
