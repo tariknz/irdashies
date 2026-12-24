@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'fs';
+import { existsSync, readFileSync, writeFileSync } from 'fs';
 import { iracingCarClasses } from '../src/app/league/iracingCarClasses';
 
 export interface CatalogCarClass {
@@ -25,9 +25,10 @@ export const buildCarClassMapping = (
   for (const carClass of catalog) {
     const name = carClass.short_name?.trim();
     if (!Number.isInteger(carClass.car_class_id) || !name) continue;
+    // Keep the known speed when the download has none.
     const speed = Number.isFinite(carClass.relative_speed)
       ? carClass.relative_speed
-      : 0;
+      : (merged.get(carClass.car_class_id)?.[1] ?? 0);
     merged.set(carClass.car_class_id, [name, speed]);
   }
   return [...merged.entries()].sort((a, b) => a[0] - b[0]);
@@ -65,6 +66,12 @@ ${entries
 export const generateCarClassMapping = (
   source = './asset-data/car-classes.json'
 ) => {
+  if (!existsSync(source)) {
+    console.warn(
+      `No car class catalog at ${source}: left the bundled class mapping unchanged`
+    );
+    return;
+  }
   const catalog: CatalogCarClass[] = JSON.parse(readFileSync(source, 'utf8'));
   const entries = buildCarClassMapping(catalog, iracingCarClasses);
   writeFileSync(OUTPUT, renderCarClassMapping(entries), 'utf8');

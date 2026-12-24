@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   buildCarClassMapping,
+  generateCarClassMapping,
   renderCarClassMapping,
 } from './generate-car-class-mapping';
 
@@ -20,6 +21,38 @@ describe('buildCarClassMapping', () => {
       [2268, ['GT4 Class', 49]],
       [4012, ['Toyota GR86', 38]],
     ]);
+  });
+
+  it('keeps the known speed when the download has none', () => {
+    const entries = buildCarClassMapping(
+      [
+        {
+          car_class_id: 4012,
+          short_name: 'Toyota GR86',
+          relative_speed: null as never,
+        },
+        { car_class_id: 6000, short_name: 'New Class', relative_speed: NaN },
+      ],
+      { 4012: ['Toyota GR86', 36] }
+    );
+
+    expect(entries).toEqual([
+      [4012, ['Toyota GR86', 36]],
+      [6000, ['New Class', 0]],
+    ]);
+  });
+});
+
+describe('generateCarClassMapping', () => {
+  it('leaves the bundled mapping alone when no catalog was downloaded', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    expect(() =>
+      generateCarClassMapping('./asset-data/no-such-catalog.json')
+    ).not.toThrow();
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('left the bundled class mapping unchanged')
+    );
+    warn.mockRestore();
   });
 });
 
