@@ -17,7 +17,7 @@ export const IGNORE: readonly IgnoreRule[] = [
   // Names.
   {
     reason: 'Car, series, manufacturer, track and country names and codes',
-    file: /(CountryFlag|carManufacturerMapping|seriesMapping|nationality|lmu\/cars|trackAliases|brokenTracks|gantryPitStops)\.tsx?$/,
+    file: /(CountryFlag|carManufacturerMapping|seriesMapping|nationality|lmu\/cars|iracingCarClasses|trackAliases|brokenTracks|gantryPitStops)\.tsx?$/,
   },
   {
     reason: 'Car class names and codes',
