@@ -112,6 +112,7 @@ const settingsSections = join(components, 'Settings', 'sections');
  * folder `sections/<name>/`. A file of the settings interface is not listed.
  */
 export const WIDGET_SECTIONS = {
+  '../components/PitLaneCalibrationSettings': ['pitlanehelper'],
   BattleSettings: ['battle'],
   BlindSpotMonitorSettings: ['blindspotmonitor'],
   BroadcastEventsSettings: ['broadcastevents'],
@@ -181,6 +182,7 @@ export const WIDGET_SECTIONS = {
   StrategyTimelineSettings: ['strategytimeline'],
   StreamChatSettings: ['streamchat'],
   TachometerSettings: ['tachometer'],
+  TelemetryInspectorSettings: ['telemetryinspector'],
   TrackMapSettings: ['map'],
   WeatherSettings: ['weather'],
   WindSettings: ['wind'],
@@ -208,8 +210,13 @@ function widgetIdsOf(file) {
     return [...source.matchAll(/\bid:\s*'([^']+)'/g)].map(([, id]) => id);
   }
   const path = relative(settingsSections, file);
-  if (isAbsolute(path) || path.startsWith('..')) return [];
-  const section = path.split(sep)[0].replace(/\.tsx?$/, '');
+  if (isAbsolute(path)) return [];
+  const parts = path.split(sep);
+  // Outside the folder the whole path counts: `../components/<name>`.
+  const section = (parts[0] === '..' ? parts.join('/') : parts[0]).replace(
+    /\.tsx?$/,
+    ''
+  );
   return Object.hasOwn(WIDGET_SECTIONS, section)
     ? WIDGET_SECTIONS[section]
     : [];
@@ -219,12 +226,18 @@ function widgetIdsOf(file) {
 const KEPT_WORDS = new Set(
   (
     'iR SR DNF ABS TC DRS LMU iRacing irDashies OBS VR Twitch YouTube Discord ' +
-    'GitHub Garage61 HypeRate km mph kph kPa psi kg lb lbs gal ms rpm RPM Nm mm cm'
+    'GitHub Garage61 HypeRate km mph kph kPa psi kg lb lbs gal ms rpm RPM Nm mm cm px ' +
+    // The two halves of the logo.
+    'ir Dashies'
   ).split(' ')
 );
 
+/** A web address or a file name, which is shown as it is. */
+const isAddress = (text) => /^\s*(https?:\/\/\S+|[\w-]+\.json)\s*$/.test(text);
+
 /** Whether text holds a word: not only symbols, numbers, units or P1. */
 const hasWords = (text) =>
+  !isAddress(text) &&
   (text.replace(/&#?\w+;/g, ' ').match(/[\p{L}\p{N}]+/gu) ?? []).some(
     (word) => /^\p{L}{2,}/u.test(word) && !KEPT_WORDS.has(word)
   );
@@ -233,7 +246,7 @@ const hasWords = (text) =>
 const isCode = (text) =>
   /^[\w-]+(\.[\w-]+)+$/.test(text) ||
   /^[a-z][a-zA-Z0-9_]*$/.test(text) ||
-  /^[a-z]+:\/\//.test(text) ||
+  /^[a-z]+:\S+$/.test(text) ||
   (/^[a-z0-9:[\]/.#%()_\s-]+$/.test(text) && /[a-z]-[a-z0-9[]/.test(text));
 
 const TEXT_NAME =
@@ -292,7 +305,9 @@ const translatedUiText = {
           return check(node.right, allowCode);
         case 'TemplateLiteral': {
           const text = node.quasis.map((q) => q.value.cooked).join(' ');
-          if (hasWords(text) && !(allowCode && isCode(text)))
+          // A value stands in for each hole: `widget.${id}.name` is a key.
+          const filled = node.quasis.map((q) => q.value.cooked).join('x');
+          if (hasWords(text) && !(allowCode && isCode(filled)))
             report(node, text);
           // `${wet ? 'Wet' : 'Dry'}` gives text too.
           for (const expression of node.expressions)
@@ -312,7 +327,11 @@ const translatedUiText = {
       JSXText(node) {
         if (hasWords(node.value)) report(node, node.value);
       },
-      'JSXElement > JSXExpressionContainer': (node) => check(node, false),
+      'JSXElement > JSXExpressionContainer'(node) {
+        // The content of `<style>` is CSS.
+        if (node.parent.openingElement.name.name !== 'style')
+          check(node, false);
+      },
       'JSXFragment > JSXExpressionContainer': (node) => check(node, false),
       JSXAttribute(node) {
         if (TEXT_NAME.test(node.name.name)) check(node.value, true);

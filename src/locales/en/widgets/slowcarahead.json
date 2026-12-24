@@ -1,0 +1,14 @@
+{
+  "manifest.barThickness.description": "The thickness of the colored bar of the widget (px).",
+  "manifest.barThickness.label": "Bar Thickness",
+  "manifest.maxDistance.description": "The maximum distance the slow car can be for the widget to be visible.",
+  "manifest.maxDistance.label": "Maximum Distance (m)",
+  "manifest.showOnlyWhenOnTrack.description": "If enabled, widget will only be shown when driving",
+  "manifest.showOnlyWhenOnTrack.label": "Show only when on track",
+  "manifest.slowSpeedThreshold.description": "The threshold for when a car is considered slow, and the widget will appear.",
+  "manifest.slowSpeedThreshold.label": "Slow Speed Threshold (km/h)",
+  "manifest.stoppedSpeedThreshold.description": "The threshold for when a car is considered stopped, and the bar will turn red.",
+  "manifest.stoppedSpeedThreshold.label": "Stopped Speed Threshold (km/h)",
+  "settings.page.description": "Display indicator for slow cars ahead",
+  "settings.page.title": "Slow Car Ahead"
+}

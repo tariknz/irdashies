@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import logger from '@irdashies/utils/logger';
+import { useT } from '@irdashies/i18n';
 
 export interface AudioOutputDevice {
   /** `MediaDeviceInfo.deviceId`, the value AudioContext.setSinkId takes. */
@@ -24,6 +25,7 @@ export interface AudioOutputDevice {
 export const useAudioOutputDevices = (
   enabled: boolean
 ): AudioOutputDevice[] => {
+  const t = useT('settings');
   const [devices, setDevices] = useState<AudioOutputDevice[]>([]);
 
   useEffect(() => {
@@ -49,7 +51,9 @@ export const useAudioOutputDevices = (
               )
               .map((device, index) => ({
                 deviceId: device.deviceId,
-                label: device.label || `Audio output ${index + 1}`,
+                label:
+                  device.label ||
+                  t('audioOutput.unnamedDevice', { index: index + 1 }),
               }))
           );
         })
@@ -64,7 +68,7 @@ export const useAudioOutputDevices = (
       cancelled = true;
       media.removeEventListener?.('devicechange', refresh);
     };
-  }, [enabled]);
+  }, [enabled, t]);
 
   return devices;
 };

@@ -45,7 +45,7 @@ describe('Broadcast navigation', () => {
     const settings = generalItems.find(
       (item) => item.to === BROADCAST_SETTINGS_PAGE
     );
-    expect(settings?.label).toBe('Broadcast Settings');
+    expect(settings?.label).toBe('menu.item.broadcastSettings');
     expect(settings?.widgetType).toBeUndefined();
     expect(settingsPageKind(BROADCAST_SETTINGS_PAGE)).toBe('app');
     expect(

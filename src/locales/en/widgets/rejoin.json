@@ -1,0 +1,21 @@
+{
+  "carsInGap.caution_one": "Caution · {{count}} car",
+  "carsInGap.caution_other": "Caution · {{count}} cars",
+  "carsInGap.hold_one": "Hold · {{count}} car",
+  "carsInGap.hold_other": "Hold · {{count}} cars",
+  "gap": "{{seconds}}s gap",
+  "manifest.careGap.description": "Distance to the car behind where you need to be cautious when rejoining. Note: the clear status will show when next car is above this gap",
+  "manifest.careGap.label": "Care Gap",
+  "manifest.displayMode.label": "Display Mode",
+  "manifest.displayMode.options.classic.label": "Classic",
+  "manifest.displayMode.options.closing-bar.label": "Closing Bar",
+  "manifest.showAtSpeed.description": "Display the rejoin indicator widget when you are at or below this speed",
+  "manifest.showAtSpeed.label": "Show At Speed",
+  "manifest.stopGap.description": "Distance to the car behind where it is not safe to rejoin",
+  "manifest.stopGap.label": "Stop Gap",
+  "settings.page.description": "Configure settings for the Rejoin Indicator. Note: The widget automatically hides while you're in the garage, in a pit stall, or on pit road.",
+  "settings.page.title": "Rejoin Indicator",
+  "state.caution": "Caution",
+  "state.clear": "Clear",
+  "state.hold": "Hold"
+}

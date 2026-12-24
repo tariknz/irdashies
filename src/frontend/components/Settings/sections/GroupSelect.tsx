@@ -3,6 +3,7 @@ import { SettingsPopover } from '../components/SettingsPopover';
 import type { TagGroup } from '@irdashies/types';
 import { renderDriverIcon } from '@irdashies/utils/driverIcons';
 import { CaretDownIcon } from '@phosphor-icons/react';
+import { useT } from '@irdashies/i18n';
 
 interface GroupSelectProps {
   value: string;
@@ -36,12 +37,14 @@ const renderIcon = (
 
 export const GroupSelect = ({
   value,
-  label = 'Driver group',
+  label: customLabel,
   onChange,
   groups,
   displayStyle = 'badge',
   iconWeight,
 }: GroupSelectProps) => {
+  const t = useT('settings');
+  const label = customLabel ?? t('driverTags.driverGroup');
   const [isOpen, setIsOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const optionsId = useId();
@@ -123,7 +126,7 @@ export const GroupSelect = ({
         anchorRef={triggerRef}
         onClose={() => setIsOpen(false)}
         id={optionsId}
-        label={`${label} options`}
+        label={t('control.listOptions.ariaLabel', { label })}
         matchAnchorWidth
       >
         {groups.map((g) => (

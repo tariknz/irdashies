@@ -143,6 +143,21 @@ describe('TrackMap', () => {
     expect(canvasProps.at(-1)?.displayMode).toBe('sessionPosition');
   });
 
+  it('opts in to the pit-road drawing and leaves it off with older saved settings', () => {
+    const saved = { ...getWidgetDefaultConfig('map') };
+    delete saved.showPitRoad;
+    vi.mocked(useTrackMapSettings).mockReturnValue(saved);
+    const view = render(<TrackMap />);
+    expect(canvasProps.at(-1)?.showPitRoad).toBe(false);
+
+    vi.mocked(useTrackMapSettings).mockReturnValue({
+      ...saved,
+      showPitRoad: true,
+    });
+    view.rerender(<TrackMap />);
+    expect(canvasProps.at(-1)?.showPitRoad).toBe(true);
+  });
+
   describe('canvas props', () => {
     beforeEach(() => {
       vi.mocked(useTrackMapSettings).mockReturnValue({

@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { DEFAULT_KEYBINDINGS, KEYBINDING_MESSAGES } from '@irdashies/types';
-import type { KeybindingsBridge } from '@irdashies/types';
+import { DEFAULT_KEYBINDINGS } from '@irdashies/types';
+import type { KeybindingProblem, KeybindingsBridge } from '@irdashies/types';
 import { BindingRow } from './KeybindingsSettings';
 
 const bridge: KeybindingsBridge = {
@@ -14,6 +14,11 @@ const bridge: KeybindingsBridge = {
   startRecording: vi.fn(async () => undefined),
   stopRecording: vi.fn(async () => undefined),
   onGamepadCaptured: () => () => undefined,
+};
+const TEXTS = {
+  invalid: 'Invalid keyboard shortcut. Choose another combination.',
+  unavailable:
+    'Shortcut unavailable—may be used by another application. Choose another combination.',
 };
 const onUpdated = vi.fn();
 const renderRow = () =>
@@ -43,38 +48,61 @@ it.each(['invalid', 'unavailable'] as const)(
   'shows persisted %s feedback before recording',
   async (status) => {
     vi.mocked(bridge.getRegistrationErrors).mockResolvedValue({
-      'toggle-hide-ui': KEYBINDING_MESSAGES[status],
+      'toggle-hide-ui': { reason: status },
     });
     renderRow();
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      KEYBINDING_MESSAGES[status]
-    );
+    expect(await screen.findByRole('status')).toHaveTextContent(TEXTS[status]);
     expect(bridge.startRecording).not.toHaveBeenCalled();
   }
 );
 
-it.each([
-  KEYBINDING_MESSAGES.invalid,
-  KEYBINDING_MESSAGES.unavailable,
-  'Shortcut already bound in irDashies.',
-])('preserves the saved shortcut after rejection: %s', async (message) => {
-  vi.mocked(bridge.updateKeybinding).mockResolvedValue({ error: message });
-  renderRow();
-  await userEvent.click(
-    screen.getByRole('button', { name: 'Change shortcut for Hide / Show UI' })
-  );
-  await screen.findByText('Press keys...');
-  fireEvent.keyDown(window, { key: 'F8' });
-  expect(await screen.findByRole('status')).toHaveTextContent(`F8: ${message}`);
-  expect(screen.getByText('Alt + H')).toBeInTheDocument();
-  expect(onUpdated).not.toHaveBeenCalled();
-  await waitFor(() => expect(bridge.stopRecording).toHaveBeenCalledOnce());
-});
+it.each<[KeybindingProblem, string]>([
+  [{ reason: 'invalid' }, TEXTS.invalid],
+  [{ reason: 'unavailable' }, TEXTS.unavailable],
+  [
+    {
+      reason: 'duplicate',
+      usedBy: { id: 'radar-flip-pole-side', label: 'saved name' },
+    },
+    'Shortcut already bound to "Radar: Flip Pole Side" in irDashies. Choose another combination.',
+  ],
+  [
+    {
+      reason: 'duplicate',
+      usedBy: { id: 'toggle-widget:map', label: 'saved name' },
+    },
+    'Shortcut already bound to "Track Map" in irDashies. Choose another combination.',
+  ],
+  [
+    {
+      reason: 'duplicate',
+      usedBy: { id: 'toggle-widget:map-2', label: 'saved name' },
+    },
+    'Shortcut already bound to "saved name" in irDashies. Choose another combination.',
+  ],
+])(
+  'preserves the saved shortcut after rejection: %j',
+  async (error, message) => {
+    vi.mocked(bridge.updateKeybinding).mockResolvedValue({ error });
+    renderRow();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Change shortcut for Hide / Show UI' })
+    );
+    await screen.findByText('Press keys...');
+    fireEvent.keyDown(window, { key: 'F8' });
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      `F8: ${message}`
+    );
+    expect(screen.getByText('Alt + H')).toBeInTheDocument();
+    expect(onUpdated).not.toHaveBeenCalled();
+    await waitFor(() => expect(bridge.stopRecording).toHaveBeenCalledOnce());
+  }
+);
 
 it('refreshes startup feedback after recording and a successful edit', async () => {
   vi.mocked(bridge.getRegistrationErrors)
     .mockResolvedValueOnce({
-      'toggle-hide-ui': KEYBINDING_MESSAGES.unavailable,
+      'toggle-hide-ui': { reason: 'unavailable' },
     })
     .mockResolvedValue({});
   vi.mocked(bridge.updateKeybinding).mockResolvedValue({

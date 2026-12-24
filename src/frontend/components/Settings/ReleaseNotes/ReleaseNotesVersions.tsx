@@ -2,6 +2,7 @@ import { TagIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
 import type { ReleaseNotesSummary } from '@irdashies/types';
 import { useReleaseNotesHistory } from './useReleaseNotesHistory';
+import { useDateLocale, useT } from '@irdashies/i18n';
 
 interface ReleaseNotesVersionsProps {
   currentVersion: string;
@@ -18,6 +19,8 @@ export const ReleaseNotesVersions = ({
   selectedVersion,
   onSelect,
 }: ReleaseNotesVersionsProps) => {
+  const t = useT('settings');
+  const locale = useDateLocale();
   const history = useReleaseNotesHistory();
   const [visibleCount, setVisibleCount] = useState(VERSIONS_PER_BATCH);
   const versions = new Map<string, ReleaseNotesSummary>();
@@ -26,7 +29,7 @@ export const ReleaseNotesVersions = ({
     if (version)
       versions.set(version, {
         version,
-        title: `irDashies ${version}`,
+        title: t('releaseNotes.versionTitle', { version }),
         publishedAt: null,
       });
   }
@@ -42,11 +45,11 @@ export const ReleaseNotesVersions = ({
 
   return (
     <nav
-      aria-label="Release versions"
+      aria-label={t('releaseNotes.versions.list.ariaLabel')}
       className="w-36 shrink-0 overflow-y-auto border-r border-settings-boundary pr-3 sm:w-44 sm:pr-4"
     >
       <h3 className="mb-3 px-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
-        Versions
+        {t('releaseNotes.versions.title')}
       </h3>
       <ul className="space-y-1">
         {releases.slice(0, visibleCount).map((release) => (
@@ -63,19 +66,21 @@ export const ReleaseNotesVersions = ({
               <TagIcon size={16} className="mt-0.5 shrink-0" />
               <span className="min-w-0">
                 <span className="block break-words text-sm font-semibold">
-                  v{release.version}
+                  {t('releaseNotes.versions.version', {
+                    version: release.version,
+                  })}
                 </span>{' '}
                 {release.version === currentVersion ? (
                   <span className="mt-1 block text-xs text-slate-400">
-                    Installed
+                    {t('releaseNotes.versions.installed')}
                   </span>
                 ) : release.version === availableVersion ? (
                   <span className="mt-1 block text-xs text-slate-400">
-                    Downloaded update
+                    {t('releaseNotes.versions.downloadedUpdate')}
                   </span>
                 ) : release.publishedAt ? (
                   <span className="mt-1 block text-xs text-slate-400">
-                    {new Date(release.publishedAt).toLocaleDateString()}
+                    {new Date(release.publishedAt).toLocaleDateString(locale)}
                   </span>
                 ) : null}
               </span>
@@ -85,15 +90,15 @@ export const ReleaseNotesVersions = ({
       </ul>
       {history.loading && (
         <p role="status" className="px-3 py-3 text-xs text-slate-400">
-          Loading versions…
+          {t('releaseNotes.versions.loading')}
         </p>
       )}
       {history.error || history.cached ? (
         <div className="px-3 py-3 text-xs text-slate-400">
           <p>
             {history.error
-              ? 'Could not load older versions.'
-              : 'Showing saved versions.'}
+              ? t('releaseNotes.versions.loadOlderError')
+              : t('releaseNotes.versions.showingSaved')}
           </p>
           <button
             type="button"
@@ -101,7 +106,7 @@ export const ReleaseNotesVersions = ({
             disabled={history.loading}
             className="mt-2 text-accent-300 hover:underline disabled:opacity-50"
           >
-            Retry version list
+            {t('releaseNotes.versions.retry')}
           </button>
         </div>
       ) : null}
@@ -111,7 +116,7 @@ export const ReleaseNotesVersions = ({
           onClick={loadMore}
           className="mt-3 w-full rounded-md px-3 py-2 text-left text-xs text-accent-300 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-accent-300"
         >
-          Load older versions
+          {t('releaseNotes.versions.loadOlder')}
         </button>
       )}
     </nav>

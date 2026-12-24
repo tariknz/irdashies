@@ -8,6 +8,7 @@
  * Electron windows, in each language and in English, and lists the
  * texts that exceed their box and the table columns that grew. What English
  * exceeds too is left out: a long driver name is cut off in every language.
+ * Also lists text keys on screen, where a `t()` is missing.
  *
  *   --story=<text,...>  only stories whose title, name or id contains one
  *   --lang=<code,...>   only these languages (default: all, with the pseudo one)
@@ -168,8 +169,34 @@ function measure() {
       text: cell.textContent.trim().slice(0, 60),
     }));
   });
-  return { overflows, columns };
+  const keyLike = [...document.querySelectorAll('#storybook-root *')]
+    .flatMap(({ childNodes, title, ariaLabel, placeholder }) => [
+      ...[...childNodes]
+        .filter(({ nodeType }) => nodeType === Node.TEXT_NODE)
+        .map(({ data }) => data.trim()),
+      title,
+      ariaLabel,
+      placeholder,
+    ])
+    .filter((text) => /^[a-z][\w-]*(\.[\w-]+)+$/.test(text));
+  return { overflows, columns, keyLike: [...new Set(keyLike)] };
 }
+
+/** Every key of the English files. */
+function readKeys() {
+  const folder = path.resolve(__dirname, '../../src/locales/en');
+  return new Set(
+    fs
+      .readdirSync(folder, { recursive: true })
+      .filter((file) => file.endsWith('.json'))
+      .flatMap((file) =>
+        Object.keys(
+          JSON.parse(fs.readFileSync(path.join(folder, file), 'utf8'))
+        )
+      )
+  );
+}
+const TEXT_KEYS = readKeys();
 
 /** Runs in the page. Resolves once the story has rendered, or failed to. */
 function whenRendered(language) {
@@ -244,7 +271,14 @@ async function scanStory(window, origin, story, languages) {
   // English again: a late font or changing demo data also moves the layout,
   // and must not count as a difference between languages.
   const last = await measureIn('en');
-  const findings = [];
+  const findings = last.keyLike
+    .filter((text) => TEXT_KEYS.has(text))
+    .map((text) => ({
+      story: story.id,
+      language: 'en',
+      problem: 'shows a key instead of its text',
+      text,
+    }));
   for (const [language, { overflows, columns }] of translated) {
     const at = { story: story.id, language };
     for (const [key, overflow] of Object.entries(overflows))
@@ -366,7 +400,9 @@ function report({ stories, languages, findings, failures }) {
   for (const { story, language, problem, by, text, element } of findings) {
     if (heading !== `${story} ${language}`)
       console.log(`\n${(heading = `${story} ${language}`)}`);
-    console.log(`  ${problem} by ${by}px: "${text}" (${element})`);
+    console.log(
+      `  ${problem}${by ? ` by ${by}px` : ''}: "${text}"${element ? ` (${element})` : ''}`
+    );
   }
   for (const { story, error } of failures)
     console.log(`\nFailed: ${story}: ${error}`);

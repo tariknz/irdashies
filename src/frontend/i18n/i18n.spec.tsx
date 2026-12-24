@@ -7,7 +7,9 @@ import {
   createTranslations,
   type Catalogue,
 } from '@irdashies/shared/i18n/translations';
+import { TRANSLATED_WIDGETS } from '../../locales/translatedWidgets';
 import { LanguageProvider, useLanguage, useT } from '.';
+import { windowLanguage } from './windowLanguage';
 
 function setup() {
   let finish: (() => void) | undefined;
@@ -138,4 +140,14 @@ it('draws a sentence with elements through Trans', async () => {
   await finishLoading();
   await act(async () => change);
   expect(container.innerHTML).toBe('<p>Lies <strong>das</strong></p>');
+});
+
+it('bundles the English file of every widget a window can show translated', () => {
+  const { i18n } = windowLanguage.translations;
+  for (const namespace of [
+    'common',
+    'settings',
+    ...TRANSLATED_WIDGETS.map((id) => `widgets/${id}`),
+  ])
+    expect(i18n.hasResourceBundle('en', namespace), namespace).toBe(true);
 });
