@@ -61,7 +61,7 @@ export const IGNORE: readonly IgnoreRule[] = [
   {
     reason: 'Log messages and their parts',
     usage:
-      /^call:(warn|debugLog|notifyEach|logError|apply|applyBaselineSecurity|safe|runSafely|buildDebugSnapshot|listArchiveFiles|createArchiveWriter|pruneArchiveFile)$/,
+      /^call:(warn|debugLog|notifyEach|logError|apply|applyBaselineSecurity|safe|runSafely|buildDebugSnapshot|reportCrash|listArchiveFiles|createArchiveWriter|pruneArchiveFile)$/,
   },
   {
     reason: 'Log messages and their parts',
