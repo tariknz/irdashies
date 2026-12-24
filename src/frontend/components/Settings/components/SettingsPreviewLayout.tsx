@@ -21,15 +21,19 @@ export const SettingsPreviewLayout = ({
   scroll = true,
 }: SettingsPreviewLayoutProps) => {
   const t = useT('settings');
-  const localWidth = useState(420);
+  const localWidth = useState<number>();
   const [preferredWidth, setPreferredWidth] =
     useContext(SettingsPreviewPanelContext) ?? localWidth;
   const container = useRef<HTMLDivElement>(null);
   const { width: containerWidth } = useElementSize(container);
-  const maxWidth = containerWidth
-    ? Math.max(320, Math.floor(containerWidth) - 620)
-    : Math.max(420, preferredWidth);
-  const panelWidth = Math.min(maxWidth, Math.max(320, preferredWidth));
+  const availableWidth = Math.floor(containerWidth);
+  // Give the preview the extra space after the settings column reaches 1000px.
+  const defaultWidth = Math.max(420, availableWidth - 1020);
+  const requestedWidth = preferredWidth ?? defaultWidth;
+  const maxWidth = availableWidth
+    ? Math.max(320, availableWidth - 620)
+    : requestedWidth;
+  const panelWidth = Math.min(maxWidth, Math.max(320, requestedWidth));
   const drag = useRef<{ pointerId: number; x: number; width: number } | null>(
     null
   );
@@ -87,7 +91,7 @@ export const SettingsPreviewLayout = ({
               drag.current = null;
               setResizing(false);
             }}
-            onDoubleClick={() => setPreferredWidth(420)}
+            onDoubleClick={() => setPreferredWidth(undefined)}
             onKeyDown={(event) => {
               const step = event.shiftKey ? 50 : 10;
               switch (event.key) {

@@ -64,7 +64,7 @@ export const SettingsLayout = () => (
 
 const SettingsLayoutContent = () => {
   const t = useT('settings');
-  const previewPanelWidth = useState(420);
+  const previewPanelWidth = useState<number>();
   const { bridge, isDemoMode, toggleDemoMode, currentDashboard } =
     useDashboard();
   // Without a trailing slash: TrailingSlashRedirect at the route sees to it.
@@ -325,7 +325,7 @@ const SettingsLayoutContent = () => {
             className="min-w-0 flex-1 bg-slate-900 px-4 pt-4 pb-3 focus:outline-none lg:px-7 lg:pt-7"
           >
             <div
-              className={`mx-auto flex h-full flex-col overflow-hidden ${appPage ? 'max-w-[960px]' : 'max-w-[1440px]'}`}
+              className={`mx-auto flex h-full w-full flex-col overflow-hidden ${appPage ? 'max-w-[960px]' : ''} ${toolPage ? 'max-w-[1440px]' : ''}`}
             >
               <SettingsPreviewPanelContext value={previewPanelWidth}>
                 <Routes>
