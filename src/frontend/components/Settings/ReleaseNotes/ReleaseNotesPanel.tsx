@@ -10,6 +10,7 @@ import {
 } from './ReleaseNotesMedia';
 import { ArrowSquareOutIcon, ArrowClockwiseIcon } from '@phosphor-icons/react';
 import type { ReleaseNotesResult } from '@irdashies/types';
+import { useDateLocale, useT } from '@irdashies/i18n';
 
 const releaseNotesComponents: Components = {
   a: ({ children, href, node }) => {
@@ -99,17 +100,21 @@ export const ReleaseNotesPanel = ({
   state,
   onRetry,
 }: ReleaseNotesPanelProps) => {
+  const t = useT('settings');
+  const locale = useDateLocale();
   const release = state.status === 'ready' ? state.release : null;
   return (
     <div className="flex flex-col gap-4 min-w-0">
       <div className="flex items-start justify-between gap-4">
         <div>
           <h3 className="text-lg font-semibold">
-            {release?.title || `irDashies ${version}`}
+            {release?.title || t('releaseNotes.versionTitle', { version })}
           </h3>
           {release?.publishedAt && (
             <p className="mt-1 text-sm text-slate-400">
-              Released {new Date(release.publishedAt).toLocaleDateString()}
+              {t('releaseNotes.released', {
+                date: new Date(release.publishedAt).toLocaleDateString(locale),
+              })}
             </p>
           )}
         </div>
@@ -122,12 +127,12 @@ export const ReleaseNotesPanel = ({
           rel="noopener noreferrer"
           className="flex shrink-0 items-center gap-1 text-sm text-accent-300 hover:underline"
         >
-          View on GitHub <ArrowSquareOutIcon size={16} />
+          {t('releaseNotes.viewOnGitHub')} <ArrowSquareOutIcon size={16} />
         </a>
       </div>
       {state.status === 'loading' && (
         <p role="status" className="text-slate-300">
-          Loading release notes…
+          {t('releaseNotes.loadingReleaseNotes')}
         </p>
       )}
       {state.status === 'unavailable' && (
@@ -137,15 +142,15 @@ export const ReleaseNotesPanel = ({
         >
           <p>
             {state.reason === 'not-found'
-              ? 'Release notes have not been published for this version.'
-              : 'Could not load release notes. Check your connection and try again.'}
+              ? t('releaseNotes.notPublished')
+              : t('releaseNotes.loadError')}
           </p>
           {onRetry && (
             <button
               onClick={onRetry}
               className="mt-3 flex items-center gap-2 text-accent-300 hover:underline"
             >
-              <ArrowClockwiseIcon size={16} /> Try again
+              <ArrowClockwiseIcon size={16} /> {t('common:action.tryAgain')}
             </button>
           )}
         </div>
@@ -175,9 +180,7 @@ export const ReleaseNotesPanel = ({
             </Markdown>
           </div>
         ) : (
-          <p className="text-slate-400">
-            No release notes were included for this version.
-          </p>
+          <p className="text-slate-400">{t('releaseNotes.empty')}</p>
         ))}
     </div>
   );

@@ -1,0 +1,16 @@
+{
+  "manifest.background.opacity.label": "Background Opacity",
+  "manifest.sessionVisibility.loneQualify.label": "Lone Qualify",
+  "manifest.sessionVisibility.offlineTesting.label": "Offline Testing",
+  "manifest.sessionVisibility.openQualify.label": "Open Qualify",
+  "manifest.sessionVisibility.practice.label": "Practice",
+  "manifest.sessionVisibility.race.label": "Race",
+  "manifest.showOnlyWhenOnTrack.description": "If enabled, wind will only be shown when driving",
+  "manifest.showOnlyWhenOnTrack.label": "Show only when on track",
+  "manifest.units.label": "Speed Units",
+  "manifest.units.options.Imperial.label": "mph",
+  "manifest.units.options.Metric.label": "km/h",
+  "manifest.units.options.auto.label": "Auto",
+  "settings.page.description": "Show wind direction and speed.",
+  "title": "Wind"
+}

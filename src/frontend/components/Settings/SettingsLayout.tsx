@@ -36,6 +36,7 @@ import { ReleaseNotesStatusProvider } from './ReleaseNotes/ReleaseNotesStatusCon
 import { ReleaseNotesAnnouncement } from './ReleaseNotes/ReleaseNotesAnnouncement';
 import { GitHubStarPrompt } from './GitHubStarPrompt/GitHubStarPrompt';
 import { SettingsPreviewPanelContext } from '@irdashies/domain/widgetPreview/settingsPreviewContext';
+import { useT } from '@irdashies/i18n';
 
 /** How many overlay pages Back to overlays can walk back through. */
 const VISITED_OVERLAYS = 20;
@@ -44,15 +45,15 @@ const VISITED_OVERLAYS = 20;
 const RESTORED = { restoredWidgetPage: true };
 
 const PAGE_HEADINGS: Record<SettingsPageKind, string> = {
-  app: 'App settings',
-  tool: 'Tools',
-  overlay: 'Overlay Settings',
+  app: 'layout.area.app',
+  tool: 'layout.area.tool',
+  overlay: 'layout.area.overlay',
 };
 
 const MAIN_LABELS: Record<SettingsPageKind, string> = {
-  app: 'App settings page',
-  tool: 'Tools page',
-  overlay: 'Overlay settings page',
+  app: 'layout.areaPage.app',
+  tool: 'layout.areaPage.tool',
+  overlay: 'layout.areaPage.overlay',
 };
 
 export const SettingsLayout = () => (
@@ -62,6 +63,7 @@ export const SettingsLayout = () => (
 );
 
 const SettingsLayoutContent = () => {
+  const t = useT('settings');
   const previewPanelWidth = useState<number>();
   const { bridge, isDemoMode, toggleDemoMode, currentDashboard } =
     useDashboard();
@@ -191,7 +193,7 @@ const SettingsLayoutContent = () => {
   };
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   // Settings open on the widget page left last, while it can be reopened.
@@ -215,14 +217,14 @@ const SettingsLayoutContent = () => {
           }}
           className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:rounded-md focus:bg-slate-800 focus:px-4 focus:py-2 focus:text-slate-200 [-webkit-app-region:no-drag]"
         >
-          Skip to settings
+          {t('layout.skipToSettings')}
         </a>
         {!appPage && (
           <Link
             to={lastApp.current}
             className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:rounded-md focus:bg-slate-800 focus:px-4 focus:py-2 focus:text-slate-200 [-webkit-app-region:no-drag]"
           >
-            Go to App settings
+            {t('layout.goAppSettings')}
           </Link>
         )}
         <ReleaseNotesAnnouncement />
@@ -239,7 +241,7 @@ const SettingsLayoutContent = () => {
               'calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 1rem)',
           }}
         >
-          <h1 className="sr-only">{PAGE_HEADINGS[pageKind]}</h1>
+          <h1 className="sr-only">{t(PAGE_HEADINGS[pageKind])}</h1>
           <div className="flex min-w-0 items-center gap-3">
             <img src={logo} alt="" className="h-7 w-7 shrink-0" />
             <span className="hidden shrink-0 text-lg font-semibold tracking-[-0.04em] text-white md:inline">
@@ -259,7 +261,9 @@ const SettingsLayoutContent = () => {
                   className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400"
                   aria-hidden="true"
                 />
-                <span className="truncate">{simulatorName} connected</span>
+                <span className="truncate">
+                  {t('layout.simulatorConnected', { simulator: simulatorName })}
+                </span>
               </>
             )}
           </div>
@@ -267,25 +271,37 @@ const SettingsLayoutContent = () => {
             <button
               type="button"
               onClick={toggleDemoMode}
-              aria-label={isDemoMode ? 'Exit Demo' : 'Demo Mode'}
-              title={isDemoMode ? 'Exit Demo' : 'Demo Mode'}
+              aria-label={
+                isDemoMode
+                  ? t('layout.demoMode.exit')
+                  : t('layout.demoMode.enter')
+              }
+              title={
+                isDemoMode
+                  ? t('layout.demoMode.exit')
+                  : t('layout.demoMode.enter')
+              }
               aria-pressed={isDemoMode}
               className="flex min-h-8 items-center gap-2 rounded-md border border-settings-boundary bg-slate-800 px-2 py-1 text-sm font-semibold transition-colors hover:border-accent-400 lg:px-3 aria-pressed:border-accent-400 aria-pressed:text-accent-300"
             >
               <PresentationChartIcon size={16} weight="bold" />
               <span className="hidden lg:inline">
-                {isDemoMode ? 'Exit Demo' : 'Demo Mode'}
+                {isDemoMode
+                  ? t('layout.demoMode.exit')
+                  : t('layout.demoMode.enter')}
               </span>
             </button>
             <button
               type="button"
               onClick={handleToggleLock}
-              aria-label="Edit Layout"
-              title={`Edit Layout (${editModeAccelerator})`}
+              aria-label={t('layout.editLayout')}
+              title={t('layout.editLayout.title', {
+                shortcut: editModeAccelerator,
+              })}
               className="flex min-h-8 items-center gap-2 rounded-md border border-settings-boundary bg-slate-800 px-2 py-1 text-sm font-semibold transition-colors hover:border-accent-400 lg:px-3"
             >
               <LockIcon size={16} weight="bold" />
-              <span className="hidden lg:inline">Edit Layout</span>
+              <span className="hidden lg:inline">{t('layout.editLayout')}</span>
               <kbd className="ml-1 hidden rounded bg-black/20 px-1 text-xs lg:inline">
                 {editModeAccelerator}
               </kbd>
@@ -305,7 +321,7 @@ const SettingsLayoutContent = () => {
             id="settings-content"
             ref={mainRef}
             tabIndex={-1}
-            aria-label={MAIN_LABELS[pageKind]}
+            aria-label={t(MAIN_LABELS[pageKind])}
             className="min-w-0 flex-1 bg-slate-900 px-4 pt-4 pb-3 focus:outline-none lg:px-7 lg:pt-7"
           >
             <div

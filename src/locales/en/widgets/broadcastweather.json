@@ -1,0 +1,20 @@
+{
+  "card.air": "Air",
+  "card.rain": "Rain",
+  "card.rubber": "Rubber",
+  "card.surface": "Surface",
+  "card.title": "Weather",
+  "card.track": "Track",
+  "headline.conditions": "Conditions",
+  "headline.rainStarted": "Rain started",
+  "headline.rainStopped": "Rain stopped",
+  "headline.trackDrying": "Track drying",
+  "headline.trackGettingWetter": "Track getting wetter",
+  "headline.trackTempFalling": "Track temp falling",
+  "headline.trackTempRising": "Track temp rising",
+  "headline.update": "Weather update",
+  "settings.alsoEvery": "Also Every (0 = Only On Change)",
+  "settings.page.description": "Pops up with an animated card when rain starts or stops, the track gets wetter or dries, or track temperature swings by 3 degrees.",
+  "settings.page.title": "Broadcast Weather",
+  "settings.showFor": "Show For"
+}

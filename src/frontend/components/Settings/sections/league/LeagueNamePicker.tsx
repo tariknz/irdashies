@@ -2,9 +2,10 @@ import { useId, useRef, useState } from 'react';
 import { CaretDownIcon, CheckIcon } from '@phosphor-icons/react';
 import type { League } from '@irdashies/types';
 import { SettingsPopover } from '../../components/SettingsPopover';
+import { useT, type Translate } from '@irdashies/i18n';
 
-export const leagueLabel = (league: League) =>
-  league.name.trim() || 'Untitled league';
+export const leagueLabel = (league: League, t: Translate) =>
+  league.name.trim() || t('league.untitledLeague');
 
 export const LeagueNamePicker = ({
   leagues,
@@ -17,6 +18,7 @@ export const LeagueNamePicker = ({
   onSelect: (id: string) => void;
   onRename: (name: string) => void;
 }) => {
+  const t = useT('settings');
   const [open, setOpen] = useState(false);
   const anchorRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -31,8 +33,10 @@ export const LeagueNamePicker = ({
     >
       <input
         ref={inputRef}
-        aria-label="League name"
-        placeholder={active ? 'Untitled league' : 'No league yet'}
+        aria-label={t('league.leagueName.ariaLabel')}
+        placeholder={
+          active ? t('league.untitledLeague') : t('league.noLeagueYet')
+        }
         disabled={!active}
         value={active?.name ?? ''}
         onChange={(event) => onRename(event.target.value)}
@@ -41,7 +45,7 @@ export const LeagueNamePicker = ({
       <button
         ref={chooserRef}
         type="button"
-        aria-label="Choose a league"
+        aria-label={t('league.chooseALeague.ariaLabel')}
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         disabled={leagues.length === 0}
@@ -59,7 +63,7 @@ export const LeagueNamePicker = ({
         focusRef={chooserRef}
         onClose={() => setOpen(false)}
         id={listId}
-        label="Leagues"
+        label={t('league.leagues')}
         matchAnchorWidth
       >
         {leagues.map((league) => (
@@ -79,7 +83,7 @@ export const LeagueNamePicker = ({
             }`}
           >
             <span className="min-w-0 flex-1 truncate">
-              {leagueLabel(league)}
+              {leagueLabel(league, t)}
             </span>
             {league.id === activeLeagueId && (
               <CheckIcon size={14} aria-hidden="true" />
