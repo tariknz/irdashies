@@ -602,4 +602,123 @@ describe('PitStopProcessor', () => {
     processor.onFrame(frame(540, [onTrack(), onTrack(6)]));
     expect(stopsOf(processor)[1].exitTime).toBe(540);
   });
+
+  describe('at the end of an LMU session', () => {
+    const lmuFrame = (
+      sessionTime: number,
+      cars: (CarState & { finish?: number })[],
+      { over = false, clockStopped = false } = {}
+    ): Telemetry =>
+      ({
+        ...frame(sessionTime, cars),
+        LmuSessionOver: { value: [over] },
+        LmuClockStopped: { value: [clockStopped] },
+        LmuCarIdxFinishStatus: { value: cars.map((car) => car.finish ?? 0) },
+      }) as unknown as Telemetry;
+
+    const start = () => {
+      const processor = new PitStopProcessor();
+      processor.init(session(ROSTER));
+      processor.onFrame(lmuFrame(100, [onTrack(), onTrack()]));
+      return processor;
+    };
+
+    it('closes the stops in progress and starts no new ones', () => {
+      const processor = start();
+      processor.onFrame(lmuFrame(110, [inStall(), onTrack()]));
+      processor.onFrame(lmuFrame(150, [inStall(), onTrack()], { over: true }));
+      processor.onFrame(lmuFrame(170, [inStall(), inStall()], { over: true }));
+
+      expect(stopsOf(processor)).toEqual([
+        expect.objectContaining({
+          carIdx: 0,
+          exitTime: 150,
+          stallSeconds: 40,
+          stallEnteredAt: null,
+          interrupted: true,
+          endedWithSession: true,
+        }),
+      ]);
+      expect(processor.tyreHistory()).toEqual({});
+    });
+
+    it('leaves the cars still racing alone when others have finished', () => {
+      const processor = start();
+      processor.onFrame(lmuFrame(110, [inStall(), onTrack()]));
+      const finished = { finish: 1 };
+      processor.onFrame(
+        lmuFrame(120, [inStall(), { ...onTrack(), ...finished }])
+      );
+      processor.onFrame(
+        lmuFrame(130, [inStall(), { ...onPitRoad(), ...finished }])
+      );
+      expect(stopsOf(processor)).toHaveLength(1);
+      expect(stopsOf(processor)[0].exitTime).toBeNull();
+
+      processor.onFrame(
+        lmuFrame(140, [onTrack(6), { ...inStall(), ...finished }])
+      );
+      expect(stopsOf(processor)).toHaveLength(1);
+      expect(stopsOf(processor)[0]).toMatchObject({ exitTime: 140 });
+      expect(stopsOf(processor)[0].interrupted).toBeUndefined();
+    });
+
+    it('closes the stop of a car that retires in the pits', () => {
+      const processor = start();
+      processor.onFrame(lmuFrame(110, [inStall(), onTrack()]));
+      processor.onFrame(
+        lmuFrame(125, [{ ...inStall(), finish: 2 }, onTrack()])
+      );
+      expect(stopsOf(processor)[0]).toMatchObject({
+        exitTime: 125,
+        interrupted: true,
+      });
+    });
+
+    it('records again after leaving the session and rejoining it', () => {
+      const processor = start();
+      processor.onFrame(lmuFrame(110, [onTrack(), onTrack()], { over: true }));
+      // Pitted while nobody watched, so the entry was never seen.
+      processor.onFrame(lmuFrame(300, [inStall(), onTrack()]));
+      processor.onFrame(lmuFrame(310, [onTrack(9), onTrack()]));
+      expect(stopsOf(processor)).toEqual([]);
+      processor.onFrame(lmuFrame(320, [onTrack(9), onPitRoad()]));
+      expect(stopsOf(processor)).toHaveLength(1);
+    });
+
+    it('says when the clock stops, so timers can stop with it', () => {
+      const processor = start();
+      expect(processor.snapshot().clockStopped).toBeUndefined();
+      processor.onFrame(lmuFrame(110, [inStall(), onTrack()]));
+      const { version } = processor.snapshot();
+      const still = { clockStopped: true };
+      processor.onFrame(lmuFrame(112, [inStall(), onTrack()], still));
+      expect(processor.snapshot()).toMatchObject({
+        clockStopped: true,
+        sessionTime: 112,
+        version: version + 1,
+      });
+      // One change, one publication.
+      processor.onFrame(lmuFrame(112, [inStall(), onTrack()], still));
+      expect(processor.snapshot().version).toBe(version + 1);
+      processor.onFrame(lmuFrame(112.2, [inStall(), onTrack()]));
+      expect(processor.snapshot().clockStopped).toBe(false);
+      expect(stopsOf(processor)[0].exitTime).toBeNull();
+    });
+  });
+
+  it('keeps an iRacing stop in progress after the checkered flag', () => {
+    const processor = new PitStopProcessor();
+    processor.init(session(ROSTER));
+    const coolDown = (at: number, cars: CarState[]) =>
+      ({ ...frame(at, cars), SessionState: { value: [6] } }) as Telemetry;
+    processor.onFrame(coolDown(100, [onTrack(), onTrack()]));
+    processor.onFrame(coolDown(110, [inStall(), onTrack()]));
+    processor.onFrame(coolDown(150, [inStall(), inStall()]));
+    expect(stopsOf(processor).map((stop) => stop.exitTime)).toEqual([
+      null,
+      null,
+    ]);
+    expect('clockStopped' in processor.snapshot()).toBe(false);
+  });
 });

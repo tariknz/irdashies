@@ -25,15 +25,12 @@ import { fnv1a32 } from './hash';
  * - **server** so two servers running the same event do not share stored lap
  *   history.
  *
- * Deliberately stable rather than unique per join: reconnecting to the same
- * event is the same session, and should find its history where it left it.
- * That is also why the clock is not in it.
- *
- * Which leaves one case the stamp alone cannot see, and it is the common one
- * online: a server rolling its practice session. Nothing identifying moves --
- * same track, same type, same server, often the same length -- so the stamp is
- * unchanged and every consumer keeps its state. `createLmuSessionIdentity`
- * below closes that, the way TinyPedal's `is_same_session` does.
+ * The stamp alone repeats: a restarted race, the next practice on the same
+ * track and tomorrow's practice all share it, and history stored under a
+ * repeated id loads into the wrong session. `createLmuSessionIdentity` below
+ * is what the bridge publishes. It mixes in the moment a session was first
+ * seen, so an id never comes back, and it carries the id over a dropout or an
+ * app restart when the clock shows the same session is still running.
  */
 
 /** Just enough of either raw shape; both come from the addon's `read`. */
@@ -57,18 +54,27 @@ export const lmuSessionUniqueId = (raw: LmuSessionIdentitySource): number => {
 };
 
 /**
- * Why the identity advanced, for the caller to log. Null when it did not.
+ * Why the id moved, for the caller to log. Null when it did not.
+ *
+ * - `stamp`: another track, session type or server, or the first one seen.
+ * - `clock`: the session clock went backwards.
+ * - `restart`: the session was over and is running again.
+ * - `jump`: the clock moved further than real time allows, or the last reading
+ *   is too old to belong to this session.
+ * - `laps`: the player's completed laps went backwards in the same slot.
+ * - `resumed`: not a new session. The id of one already seen, picked up again
+ *   after a dropout or an app restart.
  */
-export type LmuSessionChange = 'stamp' | 'event' | 'clock' | 'laps';
+export type LmuSessionChange =
+  'stamp' | 'clock' | 'restart' | 'jump' | 'laps' | 'resumed';
 
 export interface LmuSessionIdentitySample {
   trackName?: string;
   session?: number;
   serverName?: string;
-  /** Session length in seconds; part of the stamp, as TinyPedal has it. */
-  endET?: number;
   /** Seconds into the session. Must not go backwards within one session. */
   currentET?: number;
+  gamePhase?: number;
   /** The player's completed laps, or undefined when there is no player car. */
   playerLaps?: number;
   /**
@@ -79,23 +85,26 @@ export interface LmuSessionIdentitySample {
    * often 0, and that is the same session, not a new one.
    */
   playerSlot?: number;
-  /**
-   * The sim's own session callbacks, as monotonic counters.
-   *
-   * Checked before the heuristics below and preferred over them, because an
-   * increment here is the sim stating that a session started or ended rather
-   * than this inferring it. Ending an online practice bumps
-   * `sessionEndEvents` and changes nothing else: the window stays open, the
-   * clock stops rather than resets, and the grid empties one driver at a time
-   * -- so nothing else would have noticed.
-   */
-  sessionStartEvents?: number;
-  sessionEndEvents?: number;
+  /** The sim is reporting its EndSession event on this read. */
+  sessionEnded?: boolean;
+}
+
+/** What has to survive a dropout or an app restart to recognise a session. */
+export interface LmuSessionRecord {
+  id: number;
+  trackName: string;
+  session: number;
+  serverName: string;
+  /** The session clock when it last moved, and the real time it did. */
+  clock: number;
+  movedAt: number;
+  /** The sim had called the session over. */
+  over: boolean;
 }
 
 export interface LmuSessionIdentity {
   /**
-   * Takes a reading and returns the id, advancing it if this is a new session.
+   * Takes a reading and returns the id, moving it if this is a new session.
    *
    * Called once per loop iteration by the bridge, which then hands the id to
    * both mappers -- so the frame and the snapshot cannot disagree about which
@@ -106,7 +115,28 @@ export interface LmuSessionIdentity {
   current(): number;
   /** What the last observation changed, or null. Valid until the next one. */
   lastChange(): LmuSessionChange | null;
+  /**
+   * The sim reported EndSession and the clock has not moved on since. The id
+   * stays, so the results do too until the next session loads.
+   */
+  ended(): boolean;
+  /**
+   * The sim has gone. The session is remembered, so coming back to it while
+   * it is still running keeps its id.
+   */
   reset(): void;
+}
+
+export interface LmuSessionIdentityOptions {
+  /** Real time in milliseconds. */
+  now?: () => number;
+  /** The session seen before the app last closed. */
+  previous?: LmuSessionRecord | null;
+  /**
+   * Called with a copy for the caller to store: at once for a new session or
+   * one that ends, then every RECORD_INTERVAL_MS while the clock runs.
+   */
+  onRecord?: (record: LmuSessionRecord) => void;
 }
 
 /**
@@ -118,90 +148,168 @@ export interface LmuSessionIdentity {
  * with the tolerance stated rather than implied by a cast.
  */
 const CLOCK_TOLERANCE_SECONDS = 2;
+/** How far the session clock may run ahead of real time. */
+const AHEAD_TOLERANCE_SECONDS = 10;
+/**
+ * How old the last reading may be. Beyond it, only a clock that kept pace with
+ * real time the whole way is taken for the same session.
+ */
+const STALE_AFTER_SECONDS = 15 * 60;
+/**
+ * A stored record need not be fresh: an older one pairs an older clock with an
+ * older time, and the comparison holds for both.
+ */
+export const RECORD_INTERVAL_MS = 30_000;
 
-export const createLmuSessionIdentity = (): LmuSessionIdentity => {
-  let stamp: string | null = null;
-  let elapsed = 0;
+const PHASE_SESSION_OVER = 8;
+/** Reported while paused and while a session loads, so it says neither. */
+const PHASE_PAUSED = 9;
+
+export const createLmuSessionIdentity = ({
+  now = Date.now,
+  previous = null,
+  onRecord,
+}: LmuSessionIdentityOptions = {}): LmuSessionIdentity => {
+  let last: LmuSessionRecord | null = previous ? { ...previous } : null;
+  /** Whether `last` is the session being read, not one from before a gap. */
+  let live = false;
   let laps: number | undefined;
   let lapsSlot: number | undefined;
-  let events: number | undefined;
-  let epoch = 0;
+  /** The clock when EndSession was reported, or null. */
+  let endedAt: number | null = null;
+  let recordedAt = Number.NEGATIVE_INFINITY;
   let id = 0;
   let change: LmuSessionChange | null = null;
 
-  const recompute = () => {
-    const next = fnv1a32(`${stamp}${SEP}${epoch}`);
-    id = next === 0 ? 1 : next;
+  const boundary = (
+    sample: LmuSessionIdentitySample,
+    clock: number,
+    at: number
+  ): LmuSessionChange | null => {
+    if (
+      !last ||
+      sample.trackName !== last.trackName ||
+      (sample.session ?? -1) !== last.session ||
+      // Blank while the sim is still filling it in, which is not a change.
+      (sample.serverName &&
+        last.serverName &&
+        sample.serverName !== last.serverName)
+    )
+      return 'stamp';
+    if (clock < last.clock - CLOCK_TOLERANCE_SECONDS) return 'clock';
+    if (
+      last.over &&
+      sample.gamePhase !== undefined &&
+      sample.gamePhase < PHASE_SESSION_OVER
+    )
+      return 'restart';
+    const gap = Math.max(0, (at - last.movedAt) / 1000);
+    const advance = clock - last.clock;
+    if (advance > gap + AHEAD_TOLERANCE_SECONDS) return 'jump';
+    // A pause while the session is being read picks up where it stopped,
+    // however long it lasted. After a gap in reading that proves nothing.
+    const carriedOn = live && advance <= AHEAD_TOLERANCE_SECONDS;
+    if (
+      gap > STALE_AFTER_SECONDS &&
+      gap - advance > AHEAD_TOLERANCE_SECONDS &&
+      !carriedOn
+    )
+      return 'jump';
+    if (
+      live &&
+      laps !== undefined &&
+      sample.playerLaps !== undefined &&
+      sample.playerLaps >= 0 &&
+      sample.playerSlot === lapsSlot &&
+      sample.playerLaps < laps
+    )
+      return 'laps';
+    return null;
+  };
+
+  const newId = (sample: LmuSessionIdentitySample, at: number): number => {
+    let next: number;
+    let salt = 0;
+    // 0 is reserved, see lmuSessionUniqueId.
+    do {
+      next = fnv1a32(
+        `${sample.trackName ?? ''}${SEP}${sample.session ?? -1}` +
+          `${SEP}${sample.serverName ?? ''}${SEP}${Math.round(at)}${SEP}${salt}`
+      );
+      salt += 1;
+    } while (next === 0 || next === id || next === last?.id);
+    return next;
+  };
+
+  const record = (at: number) => {
+    if (!last) return;
+    recordedAt = at;
+    onRecord?.({ ...last });
   };
 
   return {
     observe(sample) {
-      const nextStamp =
-        `${sample.trackName ?? ''}${SEP}${sample.session ?? -1}` +
-        `${SEP}${sample.serverName ?? ''}${SEP}${Math.round(sample.endET ?? -1)}`;
-      const nextElapsed =
+      change = null;
+      const at = now();
+      // Between sessions the sim can publish no track. That names no session,
+      // so the one before it stands until another is named.
+      if (!sample.trackName) {
+        if (id === 0) id = newId(sample, at);
+        return id;
+      }
+      const clock =
         typeof sample.currentET === 'number' &&
         Number.isFinite(sample.currentET)
           ? sample.currentET
-          : elapsed;
-      const nextLaps =
-        typeof sample.playerLaps === 'number' && sample.playerLaps >= 0
-          ? sample.playerLaps
-          : undefined;
+          : (last?.clock ?? 0);
 
-      // One number, because either callback firing is a boundary and both
-      // only ever go up; which of the two it was does not change the answer.
-      const nextEvents =
-        typeof sample.sessionStartEvents === 'number' ||
-        typeof sample.sessionEndEvents === 'number'
-          ? (sample.sessionStartEvents ?? 0) + (sample.sessionEndEvents ?? 0)
-          : undefined;
-
-      change = null;
-      if (nextStamp !== stamp) {
-        // A different event, or the same one at a different length. The epoch
-        // starts over so returning to a session already seen reuses its id,
-        // and with it whatever was stored under it.
-        stamp = nextStamp;
-        epoch = 0;
-        change = 'stamp';
-      } else if (
-        nextEvents !== undefined &&
-        events !== undefined &&
-        nextEvents !== events
-      ) {
-        // The sim said so. Preferred over the two heuristics below, and the
-        // only thing that catches a session ending without being replaced --
-        // where the clock stops rather than going backwards.
-        epoch += 1;
-        change = 'event';
-      } else if (nextElapsed < elapsed - CLOCK_TOLERANCE_SECONDS) {
-        // The clock cannot run backwards inside a session, so this is a new
-        // one wearing the old one's name -- a server rolling its practice.
-        epoch += 1;
-        change = 'clock';
-      } else if (
-        nextLaps !== undefined &&
-        laps !== undefined &&
-        sample.playerSlot === lapsSlot &&
-        nextLaps < laps
-      ) {
-        // Same reasoning on the lap count, which catches a roll whose clock
-        // happens to land near where the last one ended. Only within one
-        // slot: another car's count says nothing about this one's.
-        epoch += 1;
-        change = 'laps';
+      const reason = boundary(sample, clock, at);
+      if (!last || reason) {
+        id = newId(sample, at);
+        last = {
+          id,
+          trackName: sample.trackName,
+          session: sample.session ?? -1,
+          serverName: sample.serverName ?? '',
+          clock,
+          movedAt: at,
+          over: false,
+        };
+        change = reason ?? 'stamp';
+        laps = undefined;
+        lapsSlot = undefined;
+        endedAt = null;
+        recordedAt = Number.NEGATIVE_INFINITY;
+      } else if (!live) {
+        id = last.id;
+        change = 'resumed';
       }
+      live = true;
 
-      // Adopted unconditionally, so the lower values after a roll become the
-      // new baseline instead of re-triggering on every tick.
-      elapsed = nextElapsed;
-      if (nextLaps !== undefined) {
-        laps = nextLaps;
+      const moved = clock !== last.clock;
+      if (moved) {
+        last.clock = clock;
+        last.movedAt = at;
+      }
+      if (sample.serverName) last.serverName = sample.serverName;
+      const wasOver = last.over;
+      if (sample.gamePhase !== undefined && sample.gamePhase !== PHASE_PAUSED)
+        last.over = sample.gamePhase === PHASE_SESSION_OVER;
+      if (sample.playerLaps !== undefined && sample.playerLaps >= 0) {
+        laps = sample.playerLaps;
         lapsSlot = sample.playerSlot;
       }
-      if (nextEvents !== undefined) events = nextEvents;
-      if (change) recompute();
+      if (sample.sessionEnded) endedAt = clock;
+      // Leaving a session ends it too. Back in it, the clock runs on.
+      else if (endedAt !== null && clock > endedAt + CLOCK_TOLERANCE_SECONDS)
+        endedAt = null;
+
+      if (
+        recordedAt === Number.NEGATIVE_INFINITY ||
+        last.over !== wasOver ||
+        (moved && at - recordedAt >= RECORD_INTERVAL_MS)
+      )
+        record(at);
       return id;
     },
 
@@ -213,13 +321,15 @@ export const createLmuSessionIdentity = (): LmuSessionIdentity => {
       return change;
     },
 
+    ended() {
+      return endedAt !== null;
+    },
+
     reset() {
-      stamp = null;
-      elapsed = 0;
+      live = false;
       laps = undefined;
       lapsSlot = undefined;
-      events = undefined;
-      epoch = 0;
+      endedAt = null;
       id = 0;
       change = null;
     },

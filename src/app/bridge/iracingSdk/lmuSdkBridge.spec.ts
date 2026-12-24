@@ -14,8 +14,8 @@ import type { SessionLifecycle } from '../../sessionLifecycle';
 
 const sdkState = vi.hoisted(() => ({
   running: true,
-  /** The sim's EndSession counter, so a spec can end a session. */
-  sessionEndEvents: 0,
+  /** The session clock, so a spec can start a new session by setting it back. */
+  currentET: 100,
   /** Makes every shared-memory read throw, as a vanished mapping would. */
   readThrows: false,
   /** The grid a session poll reports, so a spec can choose its names. */
@@ -88,6 +88,12 @@ const worldTrackState = vi.hoisted(() => ({
   restart: vi.fn(),
 }));
 
+const sessionRecordSpies = vi.hoisted(() => ({
+  load: vi.fn<() => Promise<unknown>>(async () => null),
+  save: vi.fn(),
+  close: vi.fn(async () => undefined),
+}));
+
 const trackWidthSpies = vi.hoisted(() => ({
   setTrack: vi.fn(),
   update: vi.fn(),
@@ -119,7 +125,7 @@ const rawFrame = () => {
     activeVehicles: 2,
     playerVehicleIdx: 0,
     playerHasVehicle: true,
-    sessionEndEvents: sdkState.sessionEndEvents,
+    currentET: sdkState.currentET,
     lapDist: 5000,
     speed: 0,
     speedLimiter: 0,
@@ -231,6 +237,15 @@ vi.mock('../../lmu/worldTrack', () => ({
   },
   worldTrackFitsLap: () => false,
   parseLmuWorldTrack: () => undefined,
+}));
+
+// Keeps the last session off the filesystem.
+vi.mock('../../lmu/sessionRecordStore', () => ({
+  LmuSessionRecordStore: class {
+    load = sessionRecordSpies.load;
+    save = sessionRecordSpies.save;
+    close = sessionRecordSpies.close;
+  },
 }));
 
 vi.mock('../../lmu/bundledTrackGeometry', () => ({
@@ -596,7 +611,7 @@ describe('publishLmuSDKEvents and REST-sourced session values', () => {
     vi.clearAllMocks();
     sdkState.running = true;
     sdkState.readThrows = false;
-    sdkState.sessionEndEvents = 0;
+    sdkState.currentET = 100;
     restState.data.revision = 0;
     restState.data.session = {};
     worldTrackState.map = null;
@@ -741,22 +756,73 @@ describe('publishLmuSDKEvents and REST-sourced session values', () => {
   });
 
   it('republishes the session when the session identity moves', async () => {
-    // An online practice ending bumps the EndSession counter and nothing the
-    // signature hashes. The frame takes the new id at once, so the snapshot
+    // A server starting its next practice sets the clock back and changes
+    // nothing the signature hashes. The frame takes the new id at once, so the snapshot
     // must be rebuilt or its SubSessionID keeps naming the old session.
-    sdkState.sessionEndEvents = 0;
+    sdkState.currentET = 100;
     const overlayManager = createOverlayManager();
     const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
     const bridge = await publishLmuSDKEvents(overlayManager);
 
     await vi.waitFor(() => expect(sessionPublishCount(overlayManager)).toBe(1));
 
-    sdkState.sessionEndEvents = 1;
+    sdkState.currentET = 0;
 
     await vi.waitFor(() =>
       expect(sessionPublishCount(overlayManager)).toBeGreaterThan(1)
     );
     bridge.stop();
+  });
+
+  it('publishes a new session at once, ahead of its first frame', async () => {
+    const overlayManager = createOverlayManager();
+    const lifecycle = createLifecycle();
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const order: string[] = [];
+    vi.mocked(lifecycle._onSession).mockImplementation(() => {
+      order.push('session');
+    });
+    vi.mocked(lifecycle._onTelemetry).mockImplementation(() => {
+      order.push('frame');
+    });
+    const bridge = await publishLmuSDKEvents(overlayManager, lifecycle);
+    // The snapshot opens the run too: no frame goes out before its session.
+    await vi.waitFor(() => expect(order.length).toBeGreaterThan(3));
+    expect(order[0]).toBe('session');
+
+    // Between two polls, so waiting for the next one would let frames through.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    order.length = 0;
+    const info = vi.mocked(logger.info);
+    info.mockImplementation((message: unknown) => {
+      if (String(message).includes('New session (clock)')) order.push('change');
+    });
+    sdkState.currentET = 0;
+    await vi.waitFor(() => expect(order).toContain('change'));
+    await vi.waitFor(() => expect(order.at(-1)).toBe('frame'));
+    info.mockReset();
+
+    const at = order.indexOf('change');
+    expect(order.slice(at, at + 3)).toEqual(['change', 'session', 'frame']);
+    bridge.stop();
+  });
+
+  it('stores the session it is in and picks a stored one up again', async () => {
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const first = await publishLmuSDKEvents(createOverlayManager());
+    await vi.waitFor(() => expect(sessionRecordSpies.save).toHaveBeenCalled());
+    const stored = sessionRecordSpies.save.mock.lastCall?.[0];
+    first.stop();
+    expect(sessionRecordSpies.close).toHaveBeenCalled();
+
+    sessionRecordSpies.load.mockResolvedValueOnce(stored);
+    const second = await publishLmuSDKEvents(createOverlayManager());
+    await vi.waitFor(() =>
+      expect(vi.mocked(logger.info)).toHaveBeenCalledWith(
+        `[lmuSdkBridge] Same session as before; id=${stored.id}`
+      )
+    );
+    second.stop();
   });
 
   it('restarts the track-map recording and world track checks when a new session starts on the same track', async () => {
@@ -768,7 +834,7 @@ describe('publishLmuSDKEvents and REST-sourced session values', () => {
     const resetsBefore = recorderReset.mock.calls.length;
     const restartsBefore = worldTrackState.restart.mock.calls.length;
 
-    sdkState.sessionEndEvents = 1;
+    sdkState.currentET = 0;
 
     await vi.waitFor(() =>
       expect(recorderReset.mock.calls.length).toBeGreaterThan(resetsBefore)
@@ -854,7 +920,7 @@ describe('publishLmuSDKEvents and learned sector boundaries', () => {
     vi.clearAllMocks();
     sdkState.running = true;
     sdkState.readThrows = false;
-    sdkState.sessionEndEvents = 0;
+    sdkState.currentET = 100;
     sdkState.drivers = [];
     sdkState.trackName = 'Test Track';
     sdkState.sectorFrames = [];
@@ -875,7 +941,7 @@ describe('publishLmuSDKEvents and learned sector boundaries', () => {
     bridge?.stop();
     bridge = undefined;
     mapSessionSpy.mockReset();
-    sdkState.sessionEndEvents = 0;
+    sdkState.currentET = 100;
     sdkState.trackName = 'Test Track';
     sdkState.sectorFrames = [];
   });
@@ -909,7 +975,7 @@ describe('publishLmuSDKEvents and learned sector boundaries', () => {
 
     const publishesBeforeNewSession =
       publishedSectorStarts(overlayManager).length;
-    sdkState.sessionEndEvents = 1;
+    sdkState.currentET = 0;
     await vi.waitFor(
       () =>
         expect(publishedSectorStarts(overlayManager).length).toBeGreaterThan(
