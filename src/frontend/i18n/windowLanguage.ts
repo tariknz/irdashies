@@ -19,6 +19,7 @@ const translations = createTranslations({
       '../../locales/en/widgets/{battle,deltaspeed,laptimelog,laptrace,sectordelta}.json',
       '../../locales/en/widgets/{fuel,pitlanehelper,stintplan,strategytimeline}.json',
       '../../locales/en/widgets/{input,tachometer,shiftlight,carsystems,damage,tyrepanel,brakepressure,cruiseodometer,frictioncircle,steeringmeter,suspensionposition,stinthistory,trackclock,telemetryinspector}.json',
+      '../../locales/en/widgets/gantry.json',
     ],
     {
       eager: true,

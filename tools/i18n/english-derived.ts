@@ -24,7 +24,6 @@ export interface Derived {
   inner?: readonly string[];
 }
 
-
 export const DERIVED: readonly Derived[] = [
   // Widgets.
   {
