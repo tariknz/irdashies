@@ -1,6 +1,7 @@
 import { Fragment, useId, useRef, useState } from 'react';
 import { LayoutNode, BoxConfig } from '@irdashies/types';
 import { DotsSixVerticalIcon, TrashIcon } from '@phosphor-icons/react';
+import { useT } from '@irdashies/i18n';
 
 // --- Types ---
 type DropZone = 'top' | 'bottom' | 'left' | 'right' | 'center' | null;
@@ -167,6 +168,7 @@ const SplitDivider = ({
   onResize: ResizeHandler;
   availableWidgets: { id: string; label: string }[];
 }) => {
+  const t = useT('settings');
   const drag = useRef<{
     pointerId: number;
     start: number;
@@ -188,7 +190,7 @@ const SplitDivider = ({
   const nodeLabel = (node: LayoutNode) =>
     getUsedWidgetIds(node)
       .map((id) => getWidgetLabel(id, availableWidgets))
-      .join(', ') || 'empty group';
+      .join(', ') || t('layoutEditor.emptyGroup');
 
   const resize = (
     nextFirst: number,
@@ -211,7 +213,10 @@ const SplitDivider = ({
       role="separator"
       tabIndex={0}
       aria-orientation={row ? 'vertical' : 'horizontal'}
-      aria-label={`Resize ${nodeLabel(before)} and ${nodeLabel(after)}`}
+      aria-label={t('layoutEditor.resize.ariaLabel', {
+        before: nodeLabel(before),
+        after: nodeLabel(after),
+      })}
       aria-valuemin={Math.min(MIN_SHARE * 100, share)}
       aria-valuemax={Math.max((1 - MIN_SHARE) * 100, share)}
       aria-valuenow={share}
@@ -307,6 +312,15 @@ const getUsedWidgetIds = (node: LayoutNode): string[] => {
   return node.children?.flatMap(getUsedWidgetIds) || [];
 };
 
+const MOVED_TEXT = {
+  first: 'layoutEditor.moved.firstIn',
+  last: 'layoutEditor.moved.lastIn',
+  top: 'layoutEditor.moved.above',
+  bottom: 'layoutEditor.moved.below',
+  left: 'layoutEditor.moved.leftOf',
+  right: 'layoutEditor.moved.rightOf',
+} as const;
+
 const getWidgetLabel = (
   id: string,
   availableWidgets: { id: string; label: string }[]
@@ -345,6 +359,7 @@ const RecursiveRenderer = ({
   onResize?: ResizeHandler;
   resizeColumnsOnly?: boolean;
 }) => {
+  const t = useT('settings');
   const isTarget = dragState.targetId === node.id;
   const dropZone = isTarget ? dragState.dropZone : null;
 
@@ -365,7 +380,7 @@ const RecursiveRenderer = ({
   if (!node || !node.type) {
     return (
       <div className="p-2 m-1 bg-red-900/50 border border-red-500 text-red-200 text-xs rounded">
-        Invalid Node
+        {t('layoutEditor.invalidNode')}
       </div>
     );
   }
@@ -386,11 +401,19 @@ const RecursiveRenderer = ({
             onDragStart={(e) => onDragStart(e, node)}
           >
             <DotsSixVerticalIcon className="text-slate-600 cursor-grab" />
-            <span className="sr-only">Group</span>
+            <span className="sr-only">{t('layoutEditor.group')}</span>
           </div>
           <button
             type="button"
-            aria-label={`Remove group: ${(node.widgets ?? []).map((id) => getWidgetLabel(id, availableWidgets)).join(', ') || 'empty'}`}
+            aria-label={
+              node.widgets?.length
+                ? t('layoutEditor.removeGroup.ariaLabel', {
+                    widgets: node.widgets
+                      .map((id) => getWidgetLabel(id, availableWidgets))
+                      .join(', '),
+                  })
+                : t('layoutEditor.removeEmptyGroup.ariaLabel')
+            }
             onClick={(e) => {
               e.stopPropagation();
               onRemoveBox(node.id);
@@ -461,7 +484,9 @@ const RecursiveRenderer = ({
                   </span>
                   <button
                     type="button"
-                    aria-label={`Remove ${getWidgetLabel(wId, availableWidgets)} from group`}
+                    aria-label={t('layoutEditor.removeFromGroup.ariaLabel', {
+                      widget: getWidgetLabel(wId, availableWidgets),
+                    })}
                     onClick={(e) => {
                       e.stopPropagation();
                       onRemoveWidgetFromBox(node.id, idx);
@@ -484,7 +509,9 @@ const RecursiveRenderer = ({
             );
           })}
           {(!node.widgets || node.widgets.length === 0) && (
-            <span className="text-xs text-slate-500 italic p-1">Empty</span>
+            <span className="text-xs text-slate-500 italic p-1">
+              {t('layoutEditor.empty')}
+            </span>
           )}
         </div>
 
@@ -502,7 +529,7 @@ const RecursiveRenderer = ({
         )}
         {dropZone === 'center' && (
           <div className="absolute inset-0 bg-accent-500/20 border-2 border-accent-500 animate-pulse pointer-events-none rounded flex items-center justify-center text-accent-200 font-bold text-xs">
-            ADD TO GROUP
+            {t('layoutEditor.addToGroup')}
           </div>
         )}
       </div>
@@ -780,6 +807,7 @@ const LayoutArrangementControls = ({
   onChange: (tree: LayoutNode) => void;
   availableWidgets: { id: string; label: string }[];
 }) => {
+  const t = useT('settings');
   const id = useId();
   const [sourceKey, setSourceKey] = useState('');
   const [targetKey, setTargetKey] = useState('');
@@ -789,7 +817,14 @@ const LayoutArrangementControls = ({
   const [announcement, setAnnouncement] = useState('');
   const boxes = layoutBoxes(tree);
   const groupLabel = (box: (typeof boxes)[number], index: number) =>
-    `Group ${index + 1}: ${box.widgets.map((widget) => getWidgetLabel(widget, availableWidgets)).join(', ') || 'empty'}`;
+    box.widgets.length === 0
+      ? t('layoutEditor.emptyGroupName', { index: index + 1 })
+      : t('layoutEditor.groupName', {
+          index: index + 1,
+          widgets: box.widgets
+            .map((widget) => getWidgetLabel(widget, availableWidgets))
+            .join(', '),
+        });
   const used = getUsedWidgetIds(tree);
   const sources = [
     ...boxes.flatMap((box, index) => [
@@ -802,7 +837,10 @@ const LayoutArrangementControls = ({
       },
       ...box.widgets.map((widget, widgetIndex) => ({
         key: `item-${box.id}-${widget}`,
-        label: `${getWidgetLabel(widget, availableWidgets)} (group ${index + 1})`,
+        label: t('layoutEditor.itemInGroup', {
+          widget: getWidgetLabel(widget, availableWidgets),
+          index: index + 1,
+        }),
         boxId: box.id,
         widgetIndex,
         widgetId: undefined as string | undefined,
@@ -812,7 +850,7 @@ const LayoutArrangementControls = ({
       .filter((widget) => !used.includes(widget.id))
       .map((widget) => ({
         key: `new-${widget.id}`,
-        label: `${widget.label} (available)`,
+        label: t('layoutEditor.availableItem', { label: widget.label }),
         widgetId: widget.id,
         boxId: undefined as string | undefined,
         widgetIndex: undefined as number | undefined,
@@ -834,14 +872,14 @@ const LayoutArrangementControls = ({
   return (
     <details className="rounded-md border border-slate-700 p-3">
       <summary className="min-h-9 cursor-pointer text-sm text-slate-300">
-        Arrange without dragging
+        {t('layoutEditor.arrangeWithoutDragging')}
       </summary>
       <div className="mt-3 grid grid-cols-2 items-end gap-3">
         <label
           htmlFor={`${id}-source`}
           className="flex min-w-0 flex-col gap-1 text-sm text-slate-300"
         >
-          Item
+          {t('layoutEditor.item')}
           <select
             id={`${id}-source`}
             value={source?.key ?? ''}
@@ -859,7 +897,7 @@ const LayoutArrangementControls = ({
           htmlFor={`${id}-target`}
           className="flex min-w-0 flex-col gap-1 text-sm text-slate-300"
         >
-          Destination group
+          {t('layoutEditor.destinationGroup')}
           <select
             id={`${id}-target`}
             value={target?.id ?? ''}
@@ -867,7 +905,9 @@ const LayoutArrangementControls = ({
             className="settings-field w-full"
             disabled={!target}
           >
-            {!target && <option value="">Choose an individual item</option>}
+            {!target && (
+              <option value="">{t('layoutEditor.chooseIndividualItem')}</option>
+            )}
             {targets.map((box) => (
               <option key={box.id} value={box.id}>
                 {groupLabel(box, boxes.indexOf(box))}
@@ -879,7 +919,7 @@ const LayoutArrangementControls = ({
           htmlFor={`${id}-placement`}
           className="flex min-w-0 flex-col gap-1 text-sm text-slate-300"
         >
-          Placement
+          {t('layoutEditor.placement')}
           <select
             id={`${id}-placement`}
             value={effectivePlacement}
@@ -888,14 +928,16 @@ const LayoutArrangementControls = ({
             }
             className="settings-field w-full"
           >
-            <option value="first">First in group</option>
-            <option value="last">Last in group</option>
+            <option value="first">{t('layoutEditor.firstInGroup')}</option>
+            <option value="last">{t('layoutEditor.lastInGroup')}</option>
             {!sameSingle && (
               <>
-                <option value="top">New group above</option>
-                <option value="bottom">New group below</option>
-                <option value="left">New group to left</option>
-                <option value="right">New group to right</option>
+                <option value="top">{t('layoutEditor.newGroupAbove')}</option>
+                <option value="bottom">
+                  {t('layoutEditor.newGroupBelow')}
+                </option>
+                <option value="left">{t('layoutEditor.newGroupLeft')}</option>
+                <option value="right">{t('layoutEditor.newGroupRight')}</option>
               </>
             )}
           </select>
@@ -910,11 +952,14 @@ const LayoutArrangementControls = ({
               arrangeLayoutItem(tree, source, target.id, effectivePlacement)
             );
             setAnnouncement(
-              `${source.label} moved ${effectivePlacement === 'first' || effectivePlacement === 'last' ? `${effectivePlacement} in` : effectivePlacement === 'top' ? 'above' : effectivePlacement === 'bottom' ? 'below' : `to the ${effectivePlacement} of`} ${groupLabel(target, boxes.indexOf(target))}.`
+              t(MOVED_TEXT[effectivePlacement], {
+                label: source.label,
+                target: groupLabel(target, boxes.indexOf(target)),
+              })
             );
           }}
         >
-          Apply arrangement
+          {t('layoutEditor.applyArrangement')}
         </button>
       </div>
       <p role="status" className="mt-2 text-sm text-slate-400">
@@ -935,6 +980,7 @@ export const LayoutVisualizer = ({
   availableWidgets: { id: string; label: string }[];
   resizable?: boolean | 'columns';
 }) => {
+  const t = useT('settings');
   const [resizePreview, setResizePreview] = useState<{
     source: LayoutNode;
     tree: LayoutNode;
@@ -1208,10 +1254,11 @@ export const LayoutVisualizer = ({
           </div>
           <div className="p-2 bg-slate-800 text-xs text-slate-400 border-t border-slate-700 flex justify-between items-center">
             <span>
-              Drag items to split. Drop in CENTER to join group.
               {resizable === 'columns'
-                ? ' Drag the lines between columns to resize them.'
-                : resizable && ' Drag the lines between groups to resize them.'}
+                ? t('layoutEditor.help.resizeColumns')
+                : resizable
+                  ? t('layoutEditor.help.resizeGroups')
+                  : t('layoutEditor.help.default')}
             </span>
           </div>
         </div>
@@ -1265,7 +1312,7 @@ export const LayoutVisualizer = ({
         >
           <div className="flex items-center justify-between">
             <h4 className="text-sm font-medium text-slate-300">
-              Available Widgets
+              {t('layoutEditor.availableWidgets')}
             </h4>
             {dragState.draggedNode && (
               <TrashIcon className="text-red-400 animate-pulse" weight="fill" />
@@ -1293,7 +1340,7 @@ export const LayoutVisualizer = ({
             ))}
             {unusedWidgets.length === 0 && (
               <span className="text-xs text-slate-500 italic">
-                All widgets used
+                {t('layoutEditor.allWidgetsUsed')}
               </span>
             )}
           </div>
@@ -1301,7 +1348,9 @@ export const LayoutVisualizer = ({
           {dragState.draggedNode && (
             <div className="mt-auto p-4 border-2 border-dashed border-red-500/30 rounded-lg flex flex-col items-center justify-center text-red-300 gap-2 bg-slate-900/50">
               <TrashIcon size={24} />
-              <span className="text-xs font-medium">Drop to Remove</span>
+              <span className="text-xs font-medium">
+                {t('layoutEditor.dropToRemove')}
+              </span>
             </div>
           )}
         </div>

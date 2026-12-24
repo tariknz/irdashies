@@ -8,7 +8,6 @@ import {
   normalizeSimWidgetSupport,
   normalizeSimWidgetSupportVerbose,
   widgetDisabledMessage,
-  widgetIncompatibleLabel,
   type SimWidgetSupportConfig,
 } from './simWidgetSupport';
 
@@ -92,14 +91,6 @@ describe('per-simulator widget support', () => {
       configured.message
     );
     expect(widgetDisabledMessage(configured, 'standings', 'lmu')).toBeNull();
-  });
-
-  it('names the sim in the toggle label', () => {
-    expect(widgetIncompatibleLabel('iracing')).toBe('Not iRacing compatible');
-    expect(widgetIncompatibleLabel('lmu')).toBe(
-      'Not Le Mans Ultimate compatible'
-    );
-    expect(widgetIncompatibleLabel(null)).toBeNull();
   });
 
   it('uses whatever the file says, not the defaults', () => {

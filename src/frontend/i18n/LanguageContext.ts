@@ -1,7 +1,11 @@
 import { createContext, use, useContext } from 'react';
+import { setI18n } from 'react-i18next';
 import type { TranslationNamespace } from '@irdashies/types';
 import type { Translate } from '@irdashies/shared/i18n/translations';
 import { windowLanguage } from './windowLanguage';
+
+// `<Trans>` without a provider, as in unit tests, then draws English too.
+setI18n(windowLanguage.translations.i18n);
 
 /** Changes only when the language does. English without a provider. */
 export const LanguageContext = createContext(windowLanguage.getSnapshot());

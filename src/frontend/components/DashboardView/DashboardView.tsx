@@ -8,6 +8,7 @@ import { getWidget } from '../../WidgetIndex';
 import { getWidgetName } from '../../constants/widgetNames';
 import { ResizeIcon, XIcon } from '@phosphor-icons/react';
 import type { DashboardWidget, WidgetLayout } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
 import { useWidgetLayoutEditor } from '../WidgetContainer/useWidgetLayoutEditor';
 import { ResizeHandles } from '../WidgetContainer/ResizeHandle';
 import { WidgetRuntimeProvider } from '../../widgetRuntime';
@@ -34,6 +35,7 @@ const DashboardWidgetItem = memo(
     onClick,
     onCloseBorder,
   }: DashboardWidgetItemProps) => {
+    const t = useT('settings');
     const {
       displayedLayout: localLayout,
       dragHandleProps,
@@ -50,7 +52,7 @@ const DashboardWidgetItem = memo(
       return null;
     }
 
-    const widgetName = getWidgetName(widget.id);
+    const widgetName = getWidgetName(widget.id, t);
 
     const containerStyle: CSSProperties = {
       position: 'absolute',
@@ -78,7 +80,7 @@ const DashboardWidgetItem = memo(
                     onCloseBorder();
                   }}
                   className="pointer-events-auto ml-2 hover:bg-sky-600 rounded p-1 transition-colors"
-                  title="Close"
+                  title={t('common:action.close')}
                 >
                   <XIcon size={16} />
                 </button>
@@ -132,6 +134,7 @@ interface SoloWidgetViewProps {
  * are set by whatever is showing the page rather than saved to the dashboard.
  */
 const SoloWidgetView = ({ widgetId, widgets }: SoloWidgetViewProps) => {
+  const t = useT('settings');
   const widget = useMemo(
     () => widgets.find((w) => w.id === widgetId),
     [widgets, widgetId]
@@ -146,9 +149,9 @@ const SoloWidgetView = ({ widgetId, widgets }: SoloWidgetViewProps) => {
     return (
       <div className="flex items-center justify-center h-screen bg-slate-900 text-white">
         <div className="text-center">
-          <div className="text-xl mb-2">Unknown widget</div>
+          <div className="text-xl mb-2">{t('overlay.unknownWidget')}</div>
           <div className="text-sm text-gray-400">
-            This profile has no widget called &quot;{widgetId}&quot;
+            {t('overlay.unknownWidget.description', { widgetId })}
           </div>
         </div>
       </div>
@@ -192,6 +195,7 @@ interface DashboardViewProps {
 }
 
 export const DashboardView = ({ soloWidgetId }: DashboardViewProps = {}) => {
+  const t = useT('settings');
   const {
     currentDashboard,
     currentProfile,
@@ -300,7 +304,7 @@ export const DashboardView = ({ soloWidgetId }: DashboardViewProps = {}) => {
     return (
       <div className="flex items-center justify-center h-screen bg-slate-900 text-white">
         <div className="text-center">
-          <div className="text-xl">Loading dashboard...</div>
+          <div className="text-xl">{t('overlay.loadingDashboard')}</div>
         </div>
       </div>
     );
@@ -341,9 +345,9 @@ export const DashboardView = ({ soloWidgetId }: DashboardViewProps = {}) => {
       {enabledWidgets.length === 0 && (
         <div className="flex items-center justify-center h-full">
           <div className="text-center text-gray-400">
-            <div className="text-xl mb-2">No overlays enabled</div>
+            <div className="text-xl mb-2">{t('overlay.noOverlaysEnabled')}</div>
             <div className="text-sm">
-              Enable overlays in Settings to see them here
+              {t('overlay.noOverlaysEnabled.description')}
             </div>
           </div>
         </div>

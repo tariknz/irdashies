@@ -9,6 +9,7 @@ import type { DashboardWidget, WidgetId } from '@irdashies/types';
 import { useWidgetInstances } from '../hooks/useWidgetInstances';
 import { ConfirmDialog } from './ConfirmDialog';
 import { SettingsPopover } from './SettingsPopover';
+import { useT } from '@irdashies/i18n';
 
 export interface WidgetInstanceManagerProps {
   widgetType: WidgetId;
@@ -28,30 +29,39 @@ const InstanceLabel = ({
   isPrimary: boolean;
   nameId?: string;
   truncate?: boolean;
-}) => (
-  <>
-    <span
-      id={nameId}
-      className={`min-w-0 flex-1 text-left ${truncate ? 'truncate' : 'wrap-anywhere'}`}
-    >
-      {isPrimary ? 'Default' : widget.id}
-      {widget.placement === 'gantry' && ' (Gantry)'}
-    </span>
-    {widget.enabled && widget.placement !== 'gantry' && (
+}) => {
+  const t = useT('settings');
+  return (
+    <>
       <span
-        role="img"
-        title="Activated"
-        aria-label="Activated"
-        className="h-2 w-2 shrink-0 rounded-full bg-accent-500"
-      />
-    )}
-  </>
-);
+        id={nameId}
+        className={`min-w-0 flex-1 text-left ${truncate ? 'truncate' : 'wrap-anywhere'}`}
+      >
+        {widget.placement === 'gantry'
+          ? isPrimary
+            ? t('instances.defaultGantry')
+            : t('instances.namedGantry', { id: widget.id })
+          : isPrimary
+            ? t('instances.default')
+            : widget.id}
+      </span>
+      {widget.enabled && widget.placement !== 'gantry' && (
+        <span
+          role="img"
+          title={t('instances.activated')}
+          aria-label={t('instances.activated')}
+          className="h-2 w-2 shrink-0 rounded-full bg-accent-500"
+        />
+      )}
+    </>
+  );
+};
 
 export const WidgetInstanceManager = ({
   widgetType,
   widgetId,
 }: WidgetInstanceManagerProps) => {
+  const t = useT('settings');
   const { instances, isPrimary, select, add, duplicate, remove } =
     useWidgetInstances(widgetType, widgetId);
   const [open, setOpen] = useState(false);
@@ -69,7 +79,7 @@ export const WidgetInstanceManager = ({
         id={labelId}
         className="flex-none text-sm font-medium text-slate-200"
       >
-        Instance
+        {t('instances.label')}
       </span>
       <button
         ref={trigger}
@@ -96,7 +106,7 @@ export const WidgetInstanceManager = ({
           />
         ) : (
           <span id={valueId} className="flex-1 truncate text-left">
-            {isPrimary ? 'Default' : widgetId}
+            {isPrimary ? t('instances.default') : widgetId}
           </span>
         )}
         <CaretDownIcon size={12} className="shrink-0" aria-hidden="true" />
@@ -106,7 +116,7 @@ export const WidgetInstanceManager = ({
         anchorRef={trigger}
         onClose={() => setOpen(false)}
         role="listbox"
-        label="Instances"
+        label={t('instances.list.ariaLabel')}
         id={listId}
         matchAnchorWidth
       >
@@ -161,16 +171,16 @@ export const WidgetInstanceManager = ({
       {isGantryOnly && (
         <span
           className="flex-none px-1.5 py-0.5 text-xs font-bold uppercase tracking-wider rounded bg-amber-500/20 text-amber-300 border border-amber-500/40"
-          title="Only shown docked in the Gantry, never on the overlay."
+          title={t('instances.gantryOnly.tooltip')}
         >
-          Gantry
+          {t('instances.gantryOnly.badge')}
         </span>
       )}
       <button
         type="button"
         onClick={add}
-        title="New instance"
-        aria-label="New instance"
+        title={t('instances.new')}
+        aria-label={t('instances.new')}
         className={iconButton}
       >
         <PlusIcon size={16} weight="bold" />
@@ -179,8 +189,8 @@ export const WidgetInstanceManager = ({
         type="button"
         onClick={duplicate}
         disabled={!current}
-        title="Duplicate instance"
-        aria-label="Duplicate instance"
+        title={t('instances.duplicate')}
+        aria-label={t('instances.duplicate')}
         className={iconButton}
       >
         <CopyIcon size={16} />
@@ -191,19 +201,19 @@ export const WidgetInstanceManager = ({
         disabled={isPrimary}
         title={
           isPrimary
-            ? 'The default instance cannot be deleted. Disable it instead.'
-            : 'Delete Instance'
+            ? t('instances.defaultCannotBeDeleted')
+            : t('instances.delete.title')
         }
-        aria-label="Delete Instance"
+        aria-label={t('instances.delete.title')}
         className={iconButton}
       >
         <TrashIcon size={16} />
       </button>
       <ConfirmDialog
         isOpen={confirmDelete}
-        title="Delete Instance"
-        message={`Delete ${widgetId} and all its settings? This cannot be undone.`}
-        confirmText="Delete"
+        title={t('instances.delete.title')}
+        message={t('instances.delete.message', { widget: widgetId })}
+        confirmText={t('common:action.delete')}
         onConfirm={() => {
           setConfirmDelete(false);
           remove();
