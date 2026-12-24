@@ -133,6 +133,54 @@ export const FuelCalculatorGauge: React.FC<FuelCalculatorWidgetProps> = ({
           style={{ width: `${fuelPct}%` }}
         />
       </div>
+      {(settings?.showVirtualEnergy ?? true) &&
+        fuelData.isEnergyLimited &&
+        fuelData.virtualEnergy !== undefined && (
+          <div className="mt-1">
+            <div
+              className={`flex justify-between text-[0.75em] text-slate-400 font-medium items-end ${compactMode !== 'off' ? 'mb-0.5' : 'mb-1'}`}
+            >
+              <span
+                className="uppercase tracking-wide"
+                style={{ fontSize: labelFontSize }}
+              >
+                VE
+              </span>
+              <span
+                className="text-white font-bold tracking-wide"
+                style={{ fontSize: valueFontSize }}
+              >
+                {fuelData.virtualEnergy.toFixed(0)}%{' '}
+                <span className="text-slate-500 font-medium">·</span>{' '}
+                {fuelData.lapsWithEnergy !== undefined
+                  ? `${fuelData.lapsWithEnergy.toFixed(1)} laps`
+                  : '-- laps'}
+              </span>
+              <span
+                className="uppercase tracking-wide"
+                style={{ fontSize: labelFontSize }}
+              >
+                {(fuelData.maxVirtualEnergy ?? 100).toFixed(0)}% cap
+              </span>
+            </div>
+            <div className="h-1.5 bg-slate-700/80 rounded-sm overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-cyan-500 to-cyan-400 transition-all duration-300"
+                style={{
+                  width: `${Math.min(
+                    100,
+                    Math.max(
+                      0,
+                      (fuelData.virtualEnergy /
+                        (fuelData.maxVirtualEnergy ?? 100)) *
+                        100
+                    )
+                  )}%`,
+                }}
+              />
+            </div>
+          </div>
+        )}
     </div>
   );
 };
