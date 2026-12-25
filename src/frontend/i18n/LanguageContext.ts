@@ -12,6 +12,22 @@ setI18n(windowLanguage.translations.i18n);
 export const LanguageContext = createContext(windowLanguage.getSnapshot());
 
 /**
+ * The widget the parts below are drawn for. Parts shared between widgets,
+ * such as Standings' rows in Relative, then follow that widget: in English
+ * when it is not translated into the language.
+ */
+const WidgetOwnerContext = createContext<string | undefined>(undefined);
+
+export const WidgetLanguageOwner = WidgetOwnerContext.Provider;
+
+/** The window's texts, or the widget's when drawn inside one. */
+const useShownLanguage = () => {
+  const language = useContext(LanguageContext);
+  const owner = useContext(WidgetOwnerContext);
+  return owner === undefined ? language : language.forWidget(owner);
+};
+
+/**
  * The texts of one translation file:
  *
  *     const t = useT('widgets/fuel');
@@ -23,7 +39,7 @@ export const LanguageContext = createContext(windowLanguage.getSnapshot());
  * loaded; a language change loads first and never suspends.
  */
 export function useT(namespace: TranslationNamespace): Translate {
-  const language = useContext(LanguageContext);
+  const language = useShownLanguage();
   const ready: Promise<void> | undefined = language.ready(namespace);
   if (ready) use(ready);
   return language.translator(namespace);
@@ -41,5 +57,5 @@ export const englishCommon: Translate = windowLanguage.translations.translator(
   'common'
 );
 
-/** The window's language code, for `Intl` and `canvasFontStack`. */
-export const useLanguage = (): string => useContext(LanguageContext).language;
+/** The language code shown, for `Intl` and `canvasFontStack`. */
+export const useLanguage = (): string => useShownLanguage().language;
