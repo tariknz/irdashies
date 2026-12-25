@@ -813,6 +813,30 @@ describe('publishLmuSDKEvents and REST-sourced session values', () => {
     bridge.stop();
   });
 
+  it('publishes a snapshot ahead of the first frame when LMU has no track yet', async () => {
+    sdkState.trackName = '';
+    const lifecycle = createLifecycle();
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const order: string[] = [];
+    vi.mocked(lifecycle._onSession).mockImplementation(() => {
+      order.push('session');
+    });
+    vi.mocked(lifecycle._onTelemetry).mockImplementation(() => {
+      order.push('frame');
+    });
+    const bridge = await publishLmuSDKEvents(createOverlayManager(), lifecycle);
+    await vi.waitFor(() => expect(order.length).toBeGreaterThan(3));
+    bridge.stop();
+    sdkState.trackName = 'Test Track';
+
+    expect(order[0]).toBe('session');
+    expect(vi.mocked(logger.info)).toHaveBeenCalledWith(
+      expect.stringMatching(/^\[lmuSdkBridge\] No track yet; id=\d+$/)
+    );
+    // Nothing learned yet, so nothing is restarted for it.
+    expect(worldTrackState.restart).not.toHaveBeenCalled();
+  });
+
   it('holds the frames of a new session until its snapshot is out', async () => {
     const lifecycle = createLifecycle();
     const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
@@ -907,6 +931,27 @@ describe('publishLmuSDKEvents and REST-sourced session values', () => {
     expect(recorderReset).toHaveBeenCalledTimes(1);
     expect(worldTrackState.restart).not.toHaveBeenCalled();
     second.stop();
+  });
+
+  it('keeps the world track checks through a clock step back the session id allows', async () => {
+    const overlayManager = createOverlayManager();
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const bridge = await publishLmuSDKEvents(overlayManager);
+
+    await vi.waitFor(() => expect(sessionPublishCount(overlayManager)).toBe(1));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const restartsBefore = worldTrackState.restart.mock.calls.length;
+    const updates = recorderUpdate.mock.calls.length;
+
+    // 1.5 s back: more than the old 1 s check, within the id's 2 s.
+    sdkState.currentET = 98.5;
+    await vi.waitFor(() =>
+      expect(recorderUpdate.mock.calls.length).toBeGreaterThan(updates + 2)
+    );
+    bridge.stop();
+    sdkState.currentET = 100;
+
+    expect(worldTrackState.restart.mock.calls.length).toBe(restartsBefore);
   });
 
   it('restarts the track-map recording and world track checks when a new session starts on the same track', async () => {

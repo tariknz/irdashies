@@ -42,16 +42,21 @@ describe('createLmuDataFreeze', () => {
   });
 
   it('says the clock stopped in a paused session, and when it runs again', () => {
+    // What LMU writes: the scoring "counter" is a slot of the event list and
+    // reads 16 in every frame recorded so far, paused or not. Only the clock
+    // moves, so a pause also reads as frozen; the bridge lets GetGameState
+    // decide being in the car while it lasts.
     const freeze = createLmuDataFreeze();
-    freeze.observe({ scoringUpdates: 9, currentET: 500 }, 0);
-    freeze.observe({ scoringUpdates: 10, currentET: 500 }, 1000);
+    freeze.observe({ scoringUpdates: 16, currentET: 500 }, 0);
+    freeze.observe({ scoringUpdates: 16, currentET: 500 }, 1000);
     expect(freeze.clockStopped()).toBe(false);
-    freeze.observe({ scoringUpdates: 11, currentET: 500 }, FREEZE_AFTER_MS);
+    freeze.observe({ scoringUpdates: 16, currentET: 500 }, FREEZE_AFTER_MS);
     expect(freeze.clockStopped()).toBe(true);
-    expect(freeze.frozen()).toBe(false);
-    freeze.observe({ scoringUpdates: 12, currentET: 500.2 }, 5000);
+    expect(freeze.frozen()).toBe(true);
+    freeze.observe({ scoringUpdates: 16, currentET: 500.2 }, 5000);
     expect(freeze.clockStopped()).toBe(false);
-    freeze.observe({ scoringUpdates: 13, currentET: 500.2 }, 9000);
+    expect(freeze.frozen()).toBe(false);
+    freeze.observe({ scoringUpdates: 16, currentET: 500.2 }, 9000);
     freeze.reset();
     expect(freeze.clockStopped()).toBe(false);
   });

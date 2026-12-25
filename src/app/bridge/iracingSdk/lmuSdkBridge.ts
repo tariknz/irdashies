@@ -23,7 +23,10 @@ import {
   lmuSessionSignature,
 } from '../../lmu/sessionSignature';
 import { createRosterGate } from '../../lmu/rosterSettle';
-import { createLmuSessionIdentity } from '../../lmu/sessionIdentity';
+import {
+  CLOCK_TOLERANCE_SECONDS,
+  createLmuSessionIdentity,
+} from '../../lmu/sessionIdentity';
 import { LmuSessionRecordStore } from '../../lmu/sessionRecordStore';
 import {
   createLmuSessionLengthState,
@@ -811,8 +814,9 @@ export async function publishLmuSDKEvents(
         sessionDue = true;
         lastSessionSignature = null;
         rosterGate.reset();
-        // The same session picked up again keeps what it has learned so far.
-        if (sessionChange !== 'resumed') {
+        // The same session picked up again keeps what it has learned so far,
+        // and a placeholder for no track has nothing to throw away.
+        if (sessionChange !== 'resumed' && sessionChange !== 'unnamed') {
           mapRecorder.reset(activeTrackName);
           mapRegistration.restart();
           worldTracks.restart();
@@ -823,7 +827,9 @@ export async function publishLmuSDKEvents(
         logger.info(
           sessionChange === 'resumed'
             ? `[lmuSdkBridge] Same session as before; id=${sessionIdentity.current()}`
-            : `[lmuSdkBridge] New session (${sessionChange}); id=${sessionIdentity.current()}`
+            : sessionChange === 'unnamed'
+              ? `[lmuSdkBridge] No track yet; id=${sessionIdentity.current()}`
+              : `[lmuSdkBridge] New session (${sessionChange}); id=${sessionIdentity.current()}`
         );
       }
 
@@ -1019,10 +1025,12 @@ export async function publishLmuSDKEvents(
       }
       latestLapDistM = raw.lapDist;
       perfMetrics.markStart('lmuWorldTrack');
+      // The same tolerance as the session id, so a step back that keeps the
+      // session does not throw away what it has registered.
       const sessionRestarted =
         (lastSessionNumber !== undefined &&
           raw.session !== lastSessionNumber) ||
-        raw.currentET < lastScoringET - 1;
+        raw.currentET < lastScoringET - CLOCK_TOLERANCE_SECONDS;
       lastSessionNumber = raw.session;
       lastScoringET = raw.currentET;
       if (sessionRestarted) {
