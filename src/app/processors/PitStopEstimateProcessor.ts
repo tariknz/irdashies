@@ -45,6 +45,7 @@ import {
   rejoinSplitSeconds,
   resolveLaneLoss,
   modelLaneLoss,
+  verifiedLane,
   overheadExclusion,
   resolveServiceRule,
   serviceEstimate,
@@ -430,7 +431,19 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     if (time === null || !rawPcts || !onPitRoad || !surfaces) return;
 
     const sessionNum = numberAt(frame, 'SessionNum');
-    if (sessionNum !== this.sessionNum) {
+    // Restarting an offline AI race can reuse both session IDs. A fresh
+    // grid with a reset clock must not wait for the old race to catch up.
+    const gridReset =
+      this.highWaterTime !== null &&
+      time < this.highWaterTime &&
+      time < 1 &&
+      this.race !== undefined &&
+      this.subSessionId === '0' &&
+      !this.isReplay() &&
+      !booleanAt(frame, 'IsReplayPlaying') &&
+      numberAt(frame, 'SessionState') === SessionState.GetInCar &&
+      !booleanAt(frame, 'IsOnTrack');
+    if (sessionNum !== this.sessionNum || gridReset) {
       this.sessionNum = sessionNum;
       this.highWaterTime = null;
       this.rewound = false;
@@ -587,9 +600,26 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
         this.fractions[i] >= 0.98 &&
         this.completedLaps[i] >= 0 &&
         lap === this.completedLaps[i] + 1;
-      this.completedLaps[i] = !present ? -1 : early ? lap - 1 : lap;
       // Sub-metre negative fractions occur at the line. -1 is still missing.
-      this.fractions[i] = present && pct < 0 && pct >= -0.0001 ? 0 : pct;
+      const fraction = present && pct < 0 && pct >= -0.0001 ? 0 : pct;
+      // Reversing into a stall across the line can add a phantom lap.
+      // Count forward and backward crossings between continuous samples
+      // during the stop, including on short circuits with long pit lanes.
+      if (
+        i === this.playerCarIdx &&
+        this.stopPlan &&
+        continuous &&
+        present &&
+        lap >= 0 &&
+        fraction >= 0 &&
+        this.fractions[i] >= 0 &&
+        this.completedLaps[i] >= 0
+      ) {
+        this.completedLaps[i] += Math.round(this.fractions[i] - fraction);
+      } else {
+        this.completedLaps[i] = !present ? -1 : early ? lap - 1 : lap;
+      }
+      this.fractions[i] = fraction;
     }
   }
 
@@ -1066,10 +1096,26 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
         exits.push(sample.exitPct);
       }
     }
-    return resolvePitLane(this.calibration?.lovely, this.calibration?.saved, {
-      pitEntryPct: circularMedian(entries),
-      pitExitPct: circularMedian(exits),
-    });
+    const markers = resolvePitLane(
+      this.calibration?.lovely,
+      this.calibration?.saved,
+      {
+        pitEntryPct: circularMedian(entries),
+        pitExitPct: circularMedian(exits),
+      }
+    );
+    // A cold start can precede the asynchronous calibration lookup. Keep
+    // measured and configured endpoints authoritative when they arrive.
+    const lane = verifiedLane(this.trackId, this.trackLengthMetres);
+    if (lane && markers.pitEntryPct === null) {
+      markers.pitEntryPct = lane.entry;
+      markers.pitEntrySource = 'geometry';
+    }
+    if (lane && markers.pitExitPct === null) {
+      markers.pitExitPct = lane.exit;
+      markers.pitExitSource = 'geometry';
+    }
+    return markers;
   }
 
   private resolve(
@@ -1143,11 +1189,19 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
   private approachLoss(
     time: number,
     pct: number,
-    reference: ReferenceLap | null
+    reference: ReferenceLap | null,
+    approaching: boolean
   ) {
-    const start = this.approachStart;
+    let start = this.approachStart;
     // Allow a little marker jitter at the last frame before OnPitRoad.
-    if (!reference || start === null || !this.onApproach(pct)) return null;
+    if (!reference || start === null) return null;
+    if (!this.onApproach(pct)) {
+      // Some markers describe the pit road fork, well before the limiter.
+      // While still approaching, measure the same rolling window as the detector.
+      const before = this.approachLength - ENTRY_TOLERANCE_PCT;
+      if (!approaching || forwardPct(start, pct) > before * 2) return null;
+      start = wrap01(pct - before);
+    }
     const elapsed = this.detector.approachSeconds(
       this.playerCarIdx,
       start,
@@ -1222,9 +1276,17 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     }
 
     this.resolve(player, reference, fallbackLap);
-    const measured = this.approachLoss(time, playerPct, reference);
+    const measured = this.approachLoss(
+      time,
+      playerPct,
+      reference,
+      surfaces[this.playerCarIdx] === TrackLocation.ApproachingPits
+    );
     const lane =
-      this.resolvedLane && measured !== null && this.approachStart !== null
+      this.resolvedLane &&
+      measured !== null &&
+      this.approachStart !== null &&
+      this.onApproach(playerPct)
         ? adjustModelApproach(
             this.resolvedLane,
             measured,

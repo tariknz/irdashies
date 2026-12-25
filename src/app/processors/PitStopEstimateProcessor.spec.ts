@@ -596,6 +596,46 @@ describe('PitStopEstimateProcessor', () => {
     }
   );
 
+  it('keeps race order when reversing across the pit timing line and crossing it again', () => {
+    const processor = create(memoryStore(learnedFile()));
+    for (let i = 0; i <= 500; i++) {
+      const t = i / 10;
+      const player = pittingCar(t);
+      if (t >= 40)
+        player.pct = t < 45 ? 0.995 : t < 46 ? 0.001 : t < 49 ? 0.9991 : 0.001;
+      const counts = [t < 45 ? 3 : t < 49 ? 4 : 5, 4];
+      const f = {
+        ...frame(t, player, drivingCar(0.1)(0)),
+        SessionState: { value: [SessionState.Racing] },
+        CarIdxLapCompleted: { value: counts },
+        PitSvFlags: { value: [0] },
+        Gear: { value: [t === 46 ? -1 : 1] },
+      } as Telemetry;
+      processor.onFrame(f);
+      if (t === 47 || t === 50) {
+        expect(processor.snapshot().position?.classAfter).toBe(2);
+        expect(f.CarIdxLapCompleted.value[0]).toBe(t === 47 ? 4 : 5);
+      }
+    }
+  });
+
+  it('counts a full crossing even when the pit lane spans over half a lap', () => {
+    const processor = create(memoryStore(learnedFile()));
+    for (let i = 0; i <= 1500; i++) {
+      const t = i / 10;
+      const player = pittingCar(Math.min(t, 45));
+      const progress = t < 40 ? player.pct : 0.9 + (t - 40) * LANE_SPEED;
+      player.pct = progress % 1;
+      processor.onFrame({
+        ...frame(t, player, drivingCar(0.1)(0)),
+        SessionState: { value: [SessionState.Racing] },
+        CarIdxLapCompleted: { value: [3 + Math.floor(progress), 4] },
+        PitSvFlags: { value: [0] },
+      } as Telemetry);
+    }
+    expect(processor.snapshot().position?.classAfter).toBe(1);
+  });
+
   it('retains the pre-entry race position while cars pass and scores the eventual rejoin', () => {
     const report = vi.fn();
     const processor = create(memoryStore(learnedFile()), report);
@@ -1188,6 +1228,49 @@ describe('PitStopEstimateProcessor', () => {
       return processor.snapshot().lossSeconds;
     };
 
+    it('uses verified geometry for a cold Road Atlanta start and yields to calibration', async () => {
+      const processor = withLookup(async () => lane);
+      const atlanta = session();
+      atlanta.WeekendInfo.TrackID = 127;
+      atlanta.WeekendInfo.TrackLength = '4.0569 km';
+      processor.init(atlanta);
+      const cold = lossAt(processor, 1);
+      expect(cold).toBeGreaterThan(0);
+      await settle();
+      expect(lossAt(processor, 2)).not.toBe(cold);
+      const wrongLength = withLookup(async () => null);
+      const other = session();
+      other.WeekendInfo.TrackID = 127;
+      wrongLength.init(other);
+      expect(lossAt(wrongLength, 1)).toBeNull();
+    });
+
+    it('deducts braking past an early marker only on the pit approach', async () => {
+      const forecast = async (surface: TrackLocation) => {
+        const processor = withLookup(async () => ({
+          pitEntryPct: 0.87,
+          pitExitPct: 0.05,
+        }));
+        processor.init(session());
+        await settle();
+        drive(processor, drivingCar(0.5), drivingCar(0.2), 35);
+        for (let i = 351; i <= 430; i++) {
+          const t = i / 10;
+          processor.onFrame(
+            frame(
+              t,
+              { pct: 0.85 + (t - 35) * 0.005, onPitRoad: false, surface },
+              drivingCar(0.2)(t)
+            )
+          );
+        }
+        return processor.snapshot().lossSeconds ?? NaN;
+      };
+      const onTrack = await forecast(TrackLocation.OnTrack);
+      const approaching = await forecast(TrackLocation.ApproachingPits);
+      expect(onTrack - approaching).toBeCloseTo(4, 1);
+    });
+
     it('reports the entry forecast separately from the crossings learned during that stop', async () => {
       const report = vi.fn<(stop: PitStopReport) => void>();
       const processor = new PitStopEstimateProcessor({
@@ -1302,6 +1385,29 @@ describe('PitStopEstimateProcessor', () => {
     expect(report).not.toHaveBeenCalled();
     expect(processor.snapshot().state).toBe('hidden');
   });
+
+  it.each([false, true])(
+    'rearms only on a live offline grid reset with reused session IDs (replay playing: %s)',
+    (playing) => {
+      const processor = create(memoryStore(learnedFile()));
+      const ai = session();
+      ai.WeekendInfo.SubSessionID = 0;
+      processor.init(ai);
+      const sample = (time: number, state: SessionState) =>
+        ({
+          ...frame(time, drivingCar(0.5)(time), drivingCar(0.3)(time)),
+          SessionState: { value: [state] },
+          CarIdxLapCompleted: { value: [3, 3] },
+          IsReplayPlaying: { value: [playing] },
+          IsOnTrack: { value: [state === SessionState.Racing] },
+        }) as Telemetry;
+      processor.onFrame(sample(765, SessionState.Racing));
+      processor.onFrame(sample(0.05, SessionState.GetInCar));
+      expect(processor.snapshot().state).toBe('hidden');
+      processor.onFrame(sample(180, SessionState.Racing));
+      expect(processor.snapshot().state === 'hidden').toBe(playing);
+    }
+  );
 
   it('does not learn or report a stop twice when a replay is rewound', () => {
     const store = memoryStore(learnedFile());
