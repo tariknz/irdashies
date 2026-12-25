@@ -8,8 +8,12 @@ const withWall = (from: string, strength: string) =>
 
 const setup = () => {
   const reports = new LmuContactReports();
-  const update = (currentET: number, resultsStream?: string, sessionId = 10) =>
-    reports.update({ sessionId, currentET, resultsStream });
+  const update = (
+    currentET: number,
+    resultsStream?: string,
+    sessionId = 10,
+    sessionTime = currentET
+  ) => reports.update({ sessionId, currentET, sessionTime, resultsStream });
   return { update };
 };
 
@@ -56,6 +60,24 @@ describe('LmuContactReports', () => {
     expect(second).not.toBe(first);
     expect(first.time.value[4]).toBe(-1);
     expect(second.time.value[3]).toBe(10);
+  });
+
+  it('stamps a contact with the session time, which the detector ages it by', () => {
+    // The player's clock behind scoring's after a hitch: a contact stamped
+    // 100 would look 2.4 s in the future and be dropped as not this car's.
+    const { update } = setup();
+    const { time } = update(100, withWall('Ann(3)', '2000.00'), 10, 97.6);
+    expect(time.value[3]).toBe(97.6);
+  });
+
+  it('reads the text of a scoring time that arrives after the time did', () => {
+    const { update } = setup();
+    const empty = update(100, undefined, 10, 99.9);
+    const read = update(100, withWall('Ann(3)', '2000.00'), 10, 100.1);
+    expect(read).not.toBe(empty);
+    // Stamped as its block, not as the read that found the text.
+    expect([read.time.value[3], read.strength.value[3]]).toEqual([99.9, 2000]);
+    expect(update(100, withWall('Ann(3)', '2000.00'), 10, 100.2)).toBe(read);
   });
 
   it('forgets the last session, not a contact on the first read of the next', () => {

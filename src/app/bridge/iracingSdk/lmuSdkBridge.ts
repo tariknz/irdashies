@@ -40,6 +40,7 @@ import {
   shouldHoldLmuRunningState,
 } from '../../lmu/runningState';
 import { mapLmuTelemetry } from '../../lmu/mapTelemetry';
+import { lmuSessionClock } from '../../lmu/sessionClock';
 import { lmuRelativePositionsAvailable } from '../../lmu/proximity';
 import {
   LmuMapRegistration,
@@ -784,6 +785,7 @@ export async function publishLmuSDKEvents(
       const contacts = contactReports.update({
         sessionId: sessionIdentity.current(),
         currentET: raw.currentET,
+        sessionTime: lmuSessionClock(raw),
         resultsStream: raw.resultsStream,
       });
       // Where the player is, as the sim says, polled once a second. When it

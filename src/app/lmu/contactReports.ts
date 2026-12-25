@@ -8,7 +8,10 @@ const CONTACT =
   /^<Incident .*\((\d+)\) reported contact \(([\d.]+)\) with (?:another vehicle .*\((\d+)\))?/;
 
 export interface LmuContactCells {
-  /** Session time LMU reported each car's latest contact, -1 without one. */
+  /**
+   * When LMU reported each car's latest contact, by the clock published as
+   * SessionTime, -1 without one.
+   */
   time: TelemetryVar<number[]>;
   /** How hard it was, in LMU's own unitless scale. */
   strength: TelemetryVar<number[]>;
@@ -19,6 +22,12 @@ interface ContactSample {
   sessionId: number;
   /** Scoring's clock, which moves with each block of results text. */
   currentET: number;
+  /**
+   * The clock published as SessionTime. The player's, which can be seconds
+   * apart from scoring's, so the contacts are stamped with it: the incident
+   * detector judges a contact's age against SessionTime.
+   */
+  sessionTime: number;
   resultsStream?: string;
 }
 
@@ -27,12 +36,16 @@ interface ContactSample {
  *
  * The results text lists contacts for every car, online too, where the impact
  * fields in telemetry are mostly empty for other drivers. Each scoring update
- * replaces the text, so a block is read once, by its scoring time. That is
- * also the time kept: the ones in the text can repeat between two blocks.
+ * replaces the text, so a block is read once, by its scoring time, and again
+ * only if the text of that time changes length. Its contacts all get the
+ * session time of its first read: the times in the text can repeat between
+ * two blocks.
  */
 export class LmuContactReports {
   private sessionId: number | null = null;
   private readET = Number.NEGATIVE_INFINITY;
+  private readLength = 0;
+  private stamp = 0;
   private latest = noContacts();
 
   update(sample: ContactSample): LmuContactCells {
@@ -41,10 +54,18 @@ export class LmuContactReports {
       this.readET = Number.NEGATIVE_INFINITY;
       this.latest = noContacts();
     }
-    if (sample.currentET === this.readET) return this.latest;
-    this.readET = sample.currentET;
+    // The same block, unless its text arrived after its time did. Reading it
+    // again is harmless: a contact already kept for this time is not changed.
+    const length = sample.resultsStream?.length ?? 0;
+    if (sample.currentET === this.readET && length === this.readLength)
+      return this.latest;
+    if (sample.currentET !== this.readET) {
+      this.readET = sample.currentET;
+      this.stamp = sample.sessionTime;
+    }
+    this.readLength = length;
     if (sample.resultsStream?.includes('<Incident')) {
-      this.read(sample.resultsStream, sample.currentET);
+      this.read(sample.resultsStream, this.stamp);
     }
     return this.latest;
   }

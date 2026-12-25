@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { LmuContactReports, type LmuContactCells } from '../contactReports';
+import { lmuSessionClock } from '../sessionClock';
 import type { LmuRawTelemetry } from '.';
 
 /**
@@ -203,6 +204,7 @@ describeIfBuilt('lmu_replay tape', () => {
       const contacts = reports.update({
         sessionId: 1,
         currentET: frame.currentET,
+        sessionTime: lmuSessionClock(frame),
         resultsStream: frame.resultsStream,
       });
       if (contacts.time.value[0] >= 0) latest = contacts;
@@ -641,6 +643,7 @@ describeIfBuilt('lmu_replay anonymise', () => {
     const { strength } = new LmuContactReports().update({
       sessionId: 1,
       currentET: 1,
+      sessionTime: 1,
       resultsStream: text,
     });
     expect(strength.value.slice(0, 3)).toEqual([1750.25, 1750.25, -1]);
