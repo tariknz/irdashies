@@ -42,10 +42,12 @@ export const setAnalyticsOptOut = (optOut: boolean): void => {
 
 // This is an installation preference, never a dashboard export or profile setting.
 const TIMING_KEY = 'sharePitTimings';
-export async function getPitTimingSharing(): Promise<boolean | undefined> {
+export async function getPitTimingSharing(): Promise<boolean> {
   const value = await readDataAsync<unknown>(TIMING_KEY);
-  // Only installations with no saved choice can use the legacy lane pilot.
-  return value === undefined ? undefined : value === true;
+  // A saved preference wins. Keep explicit pilot opt-outs on older installs.
+  if (value === undefined)
+    return process.env.IRDASHIES_SHARE_PIT_TIMINGS !== '0';
+  return value === true;
 }
 
 export async function setPitTimingSharing(enabled: unknown): Promise<void> {

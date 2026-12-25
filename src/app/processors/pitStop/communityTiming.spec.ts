@@ -32,9 +32,6 @@ it('shares only measured player transits with a known reference and a stop', () 
     '127:5:724': { seconds: 23, count: 1 },
     '127:car-173:724': { seconds: 23, count: 1 },
   });
-  expect(summarizeTiming(file, false)).toEqual({
-    '127:5:724': { seconds: 23, count: 1 },
-  });
 });
 it('replaces old contributions and requires five independent agreeing sources', () => {
   const event = (id: number, seconds: number) => ({
@@ -125,7 +122,6 @@ it('isolates fuel, overhead and four-tyre times without exporting raw details', 
     { ...fuel, fuelSeconds: null },
   ];
   expect(summarizeTiming(file)).toEqual(summary);
-  expect(summarizeTiming(file, false)).toEqual({});
 });
 
 it('gives each installation one vote even for large histories and out-of-order exports', () => {

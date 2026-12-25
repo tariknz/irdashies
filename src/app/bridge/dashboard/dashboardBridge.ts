@@ -469,9 +469,8 @@ export async function publishDashboardUpdates(
 
   ipcMain.handle(
     'getPitTimingSharing',
-    async ({ sender }) =>
-      overlayManager.isSettingsWebContents(sender) &&
-      (await getPitTimingSharing()) === true
+    ({ sender }) =>
+      overlayManager.isSettingsWebContents(sender) && getPitTimingSharing()
   );
   ipcMain.handle('setPitTimingSharing', ({ sender }, enabled: unknown) => {
     if (!overlayManager.isSettingsWebContents(sender))

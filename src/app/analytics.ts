@@ -530,22 +530,13 @@ export class Analytics {
     try {
       if (!this.provider || getAnalyticsOptOut()) return;
       if (process.env.IRDASHIES_TELEMETRY_REPLAY) return;
-      // Existing pilot consent only covered lane times. Service summaries
-      // require a separate choice in Settings, even on pilot installations.
-      const consent = await getPitTimingSharing();
-      if (
-        consent === false ||
-        (consent === undefined &&
-          process.env.IRDASHIES_SHARE_PIT_TIMINGS !== '1')
-      )
-        return;
-      const services = consent === true;
+      if (!(await getPitTimingSharing())) return;
       const { getPitStopModelStore } = await import('./storage/pitStopModel');
       const { summarizeTiming } =
         await import('./processors/pitStop/communityTiming');
-      const timings = summarizeTiming(getPitStopModelStore().read(), services);
+      const timings = summarizeTiming(getPitStopModelStore().read());
       if (!Object.keys(timings).length) return;
-      const properties = { schema: services ? 2 : 1, timings };
+      const properties = { schema: 2, timings };
       const body = JSON.stringify(properties);
       if (Buffer.byteLength(body) > 64 * 1024) return;
       const hash = crypto
@@ -556,7 +547,7 @@ export class Analytics {
       const key = 'pit-timing-summary-hash';
       if (
         (await readDataAsync<string>(key)) === hash ||
-        (await getPitTimingSharing()) !== consent ||
+        !(await getPitTimingSharing()) ||
         getAnalyticsOptOut()
       )
         return;

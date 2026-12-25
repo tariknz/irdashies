@@ -115,17 +115,12 @@ function addService(buckets: Buckets, sample: PitServiceSample) {
 
 // Only bucket, median and count leave the installation. Never send an
 // individual stop, prediction, car path, driver name or session identifier.
-export function summarizeTiming(
-  model: PitStopModelFile,
-  services = true
-): TimingSummary {
+export function summarizeTiming(model: PitStopModelFile): TimingSummary {
   const buckets: Buckets = new Map();
   for (const samples of Object.values(model.transit)) {
     for (const sample of samples) {
       if (
         sample.source !== 'player' ||
-        // The original lane pilot never included a car ID.
-        (!services && sample.carClassId === 0) ||
         sample.referenceSeconds === null ||
         sample.referenceSeconds <= 0 ||
         sample.stationarySeconds < 1 ||
@@ -147,10 +142,8 @@ export function summarizeTiming(
       );
     }
   }
-  if (services) {
-    for (const samples of Object.values(model.service ?? {}))
-      for (const sample of samples) addService(buckets, sample);
-  }
+  for (const samples of Object.values(model.service))
+    for (const sample of samples) addService(buckets, sample);
   const summary: TimingSummary = {};
   for (const [key, values] of [...buckets].sort(([a], [b]) =>
     a.localeCompare(b)

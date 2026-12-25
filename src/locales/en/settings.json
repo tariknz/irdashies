@@ -31,7 +31,7 @@
   "about.joinOurDiscordCommunity": "Join our Discord Community",
   "about.legalBasis.description": "Analytics data is processed under our legitimate interest in maintaining, improving, and securing the application.",
   "about.legalBasis.title": "Legal Basis",
-  "about.pitTiming.description": "Help drivers predict their first stop. At startup, irDashies sends updated medians and counts for lane travel, refuelling, service delays and four-tyre stops. These include track, car and class IDs, pit speed limits, rule groups and an installation ID. Driver names and individual stop logs stay on your computer.",
+  "about.pitTiming.description": "On by default when analytics is enabled. Help drivers predict their first stop. At startup, irDashies sends updated medians and counts for lane travel, refuelling, service delays and four-tyre stops. These include track, car and class IDs, pit speed limits, rule groups and an installation ID. Driver names and individual stop logs stay on your computer.",
   "about.pitTiming.disabled": "Sharing is paused while analytics is off.",
   "about.pitTiming.error": "Could not confirm the sharing preference. Reopen Settings to check it.",
   "about.pitTiming.title": "Share iRacing pit stop times",

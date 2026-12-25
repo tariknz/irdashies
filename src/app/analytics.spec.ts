@@ -474,7 +474,7 @@ describe('Analytics startup pit lane calibration', () => {
     await fs.rm(userDataPath.value, { recursive: true, force: true });
   });
 
-  it('requires explicit consent and rechecks before publishing a service summary', async () => {
+  it('skips disabled sharing and replays and rechecks before publishing a service summary', async () => {
     const { getPitStopModelStore } = await import('./storage/pitStopModel');
     const store = getPitStopModelStore();
     const original = store.read();
@@ -539,7 +539,7 @@ describe('Analytics startup pit lane calibration', () => {
     }
   });
 
-  it('shares only aggregated timing with the pilot enabled and skips acknowledged data', async () => {
+  it('shares timing summaries without a pilot flag and skips acknowledged data', async () => {
     const { getPitStopModelStore } = await import('./storage/pitStopModel');
     const store = getPitStopModelStore();
     vi.spyOn(store, 'read').mockReturnValue({
@@ -568,8 +568,7 @@ describe('Analytics startup pit lane calibration', () => {
       },
     });
     try {
-      vi.stubEnv('IRDASHIES_SHARE_PIT_TIMINGS', '1');
-      vi.mocked(getPitTimingSharing).mockResolvedValue(undefined);
+      vi.mocked(getPitTimingSharing).mockResolvedValue(true);
       await startAndSettle();
       await vi.waitFor(() =>
         expect(writeDataAsync).toHaveBeenCalledWith(
@@ -581,7 +580,7 @@ describe('Analytics startup pit lane calibration', () => {
         expect.objectContaining({
           event: 'pit_timing_summary',
           properties: {
-            schema: 1,
+            schema: 2,
             timings: { '127:5:724': { count: 1, seconds: 23 } },
           },
         }),
@@ -597,7 +596,6 @@ describe('Analytics startup pit lane calibration', () => {
       expect(calibrationEvents()).toHaveLength(1);
     } finally {
       vi.mocked(getPitTimingSharing).mockResolvedValue(false);
-      vi.unstubAllEnvs();
     }
   });
 

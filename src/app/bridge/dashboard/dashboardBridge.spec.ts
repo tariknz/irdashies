@@ -103,13 +103,16 @@ it('limits pit timing consent to a boolean from desktop Settings', async () => {
   const set = mocks.handlers.get('setPitTimingSharing');
   const settings = { sender: 'settings' };
   expect(await mocks.handlers.get('getPitTimingSharing')?.(settings)).toBe(
-    false
+    true
   );
+  expect(
+    await mocks.handlers.get('getPitTimingSharing')?.({ sender: 'overlay' })
+  ).toBe(false);
   expect(() => set?.({ sender: 'overlay' }, true)).toThrow();
   await expect(set?.(settings, 'true')).rejects.toThrow();
   expect(mocks.writeDataAsync).not.toHaveBeenCalled();
-  await set?.(settings, true);
-  expect(mocks.writeDataAsync).toHaveBeenCalledWith('sharePitTimings', true);
+  await set?.(settings, false);
+  expect(mocks.writeDataAsync).toHaveBeenCalledWith('sharePitTimings', false);
 });
 
 describe('driver tag settings', () => {

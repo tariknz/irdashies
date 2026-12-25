@@ -17,10 +17,21 @@ const timing = () =>
 beforeEach(() => {
   vi.clearAllMocks();
   bridge.getAnalyticsOptOut.mockResolvedValue(false);
-  bridge.getPitTimingSharing.mockResolvedValue(false);
+  bridge.getPitTimingSharing.mockResolvedValue(true);
 });
 
-it('requires a separate choice even with analytics enabled', async () => {
+it('shows the default and lets drivers turn off timing sharing independently', async () => {
+  render(<AboutSettings />);
+  await waitFor(() => expect(timing()).toBeChecked());
+  expect(bridge.setPitTimingSharing).not.toHaveBeenCalled();
+  fireEvent.click(timing());
+  await waitFor(() => expect(timing()).not.toBeChecked());
+  expect(bridge.setPitTimingSharing).toHaveBeenCalledWith(false);
+  expect(bridge.setAnalyticsOptOut).not.toHaveBeenCalled();
+});
+
+it('preserves a saved opt-out until explicitly re-enabled', async () => {
+  bridge.getPitTimingSharing.mockResolvedValue(false);
   render(<AboutSettings />);
   await waitFor(() => expect(timing()).toBeEnabled());
   expect(timing()).not.toBeChecked();
