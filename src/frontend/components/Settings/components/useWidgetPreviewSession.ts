@@ -46,6 +46,7 @@ export function useWidgetPreviewSession(
   const [playInCar, setPlayInCar] = useState(false);
   const [ready, setReady] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  /** The translation key of what went wrong; empty while nothing did. */
   const [error, setError] = useState('');
   const heldInCar = !!status?.driving && !playInCar;
   const playing = !userPaused && visible && !status?.windowHidden && !heldInCar;
@@ -117,10 +118,7 @@ export function useWidgetPreviewSession(
     };
     const startTimeout = () => {
       clearTimeout(timeout);
-      timeout = setTimeout(
-        () => fail('The preview could not load. Try again.'),
-        15000
-      );
+      timeout = setTimeout(() => fail('preview.loadError'), 15000);
     };
     const receive = (event: MessageEvent<unknown>) => {
       if (event.source !== frame.contentWindow) return;
@@ -179,7 +177,7 @@ export function useWidgetPreviewSession(
           .catch((reason: unknown) => {
             if (disposed) return;
             logger.error('Could not start widget preview', reason);
-            fail('The demo could not start. Try again.');
+            fail('preview.startError');
           });
       } else if (request.type === 'preview:asset') {
         if (!connected) return;

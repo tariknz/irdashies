@@ -13,6 +13,7 @@ import {
   nextMenuSort,
   type MenuSortMode,
 } from '../menuSort';
+import { useT } from '@irdashies/i18n';
 
 /**
  * Phosphor has no A-to-Z icon, so the alphabetical order shows the plain
@@ -35,20 +36,19 @@ export interface MenuSortControlProps {
  * tooltip.
  */
 export const MenuSortControl = ({ mode, onChange }: MenuSortControlProps) => {
+  const t = useT('settings');
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const listId = useId();
   const CurrentIcon = SORT_ICONS[mode];
-  const next = nextMenuSort(mode);
-  const cycleLabel = `${MENU_SORT_LABELS[mode]}. Click for ${MENU_SORT_LABELS[next].toLowerCase()}`;
 
   return (
     <div className="flex h-9 shrink-0 items-stretch rounded-md border border-settings-boundary bg-slate-900 text-slate-400">
       <button
         type="button"
-        aria-label={`Sort overlays: ${cycleLabel}`}
-        title={cycleLabel}
-        onClick={() => onChange(next)}
+        aria-label={t(`menuSort.cycle.${mode}.ariaLabel`)}
+        title={t(`menuSort.cycle.${mode}`)}
+        onClick={() => onChange(nextMenuSort(mode))}
         className="flex w-8 items-center justify-center rounded-l-md cursor-pointer hover:bg-slate-800 hover:text-white"
       >
         <CurrentIcon size={16} />
@@ -59,8 +59,8 @@ export const MenuSortControl = ({ mode, onChange }: MenuSortControlProps) => {
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
-        aria-label="Choose how overlays are sorted"
-        title="Choose how overlays are sorted"
+        aria-label={t('menuSort.choose')}
+        title={t('menuSort.choose')}
         onClick={() => setOpen((wasOpen) => !wasOpen)}
         onKeyDown={(event) => {
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -78,7 +78,7 @@ export const MenuSortControl = ({ mode, onChange }: MenuSortControlProps) => {
         anchorRef={trigger}
         onClose={() => setOpen(false)}
         role="listbox"
-        label="Sort overlays"
+        label={t('menuSort.list.ariaLabel')}
         id={listId}
         minWidth={0}
       >
@@ -90,8 +90,8 @@ export const MenuSortControl = ({ mode, onChange }: MenuSortControlProps) => {
               type="button"
               role="option"
               aria-selected={option === mode}
-              aria-label={MENU_SORT_LABELS[option]}
-              title={MENU_SORT_LABELS[option]}
+              aria-label={t(MENU_SORT_LABELS[option])}
+              title={t(MENU_SORT_LABELS[option])}
               tabIndex={option === mode ? 0 : -1}
               onKeyDown={(event) => {
                 const step =

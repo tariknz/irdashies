@@ -12,6 +12,7 @@ import {
   getLanguageState,
   mergeLanguageChange,
   onLanguageChanged,
+  setLanguageSaveFailed,
 } from '../services/language';
 import { openLanguagePreference } from '../storage/languagePreference';
 import { defineRendererSubscriptionBridge } from './defineBridge';
@@ -26,7 +27,8 @@ export async function setupLanguageBridge() {
     path.join(app.getPath('userData'), 'language.json'),
     (language) => available.includes(language),
     // A file read late keeps the language the user did not change.
-    (recovered) => apply(recovered)
+    (recovered) => apply(recovered),
+    setLanguageSaveFailed
   );
   await mainLanguage.setLanguage(apply(preference.value).app);
 

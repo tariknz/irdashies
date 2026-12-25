@@ -3,6 +3,7 @@ import { DotsSixVerticalIcon } from '@phosphor-icons/react';
 import { useElementSize } from '@irdashies/context';
 import { SettingsPreviewPanelContext } from '@irdashies/domain/widgetPreview/settingsPreviewContext';
 import { WidgetPreview } from './WidgetPreview';
+import { useT } from '@irdashies/i18n';
 
 interface SettingsPreviewLayoutProps {
   widgetId: string;
@@ -19,15 +20,20 @@ export const SettingsPreviewLayout = ({
   panelHeader,
   scroll = true,
 }: SettingsPreviewLayoutProps) => {
-  const localWidth = useState(420);
+  const t = useT('settings');
+  const localWidth = useState<number>();
   const [preferredWidth, setPreferredWidth] =
     useContext(SettingsPreviewPanelContext) ?? localWidth;
   const container = useRef<HTMLDivElement>(null);
   const { width: containerWidth } = useElementSize(container);
-  const maxWidth = containerWidth
-    ? Math.max(320, Math.floor(containerWidth) - 620)
-    : Math.max(420, preferredWidth);
-  const panelWidth = Math.min(maxWidth, Math.max(320, preferredWidth));
+  const availableWidth = Math.floor(containerWidth);
+  // Give the preview the extra space after the settings column reaches 1000px.
+  const defaultWidth = Math.max(420, availableWidth - 1020);
+  const requestedWidth = preferredWidth ?? defaultWidth;
+  const maxWidth = availableWidth
+    ? Math.max(320, availableWidth - 620)
+    : requestedWidth;
+  const panelWidth = Math.min(maxWidth, Math.max(320, requestedWidth));
   const drag = useRef<{ pointerId: number; x: number; width: number } | null>(
     null
   );
@@ -45,18 +51,18 @@ export const SettingsPreviewLayout = ({
         className={`grid min-w-0 grid-cols-1 gap-5 @[59rem]/settings-preview:grid-cols-[minmax(37.5rem,1fr)_var(--preview-panel-width)] @[59rem]/settings-preview:grid-rows-1 ${scroll ? 'h-full min-h-0 grid-rows-[max-content_max-content] overflow-y-auto @[59rem]/settings-preview:overflow-visible' : ''}`}
       >
         <aside
-          aria-label="Widget preview"
+          aria-label={t('preview.panel.ariaLabel')}
           className={`relative flex min-h-0 min-w-0 flex-col gap-3 self-start @[59rem]/settings-preview:col-start-2 @[59rem]/settings-preview:row-start-1 ${scroll ? 'max-h-full @[59rem]/settings-preview:h-full' : '@[59rem]/settings-preview:sticky @[59rem]/settings-preview:top-0'}`}
         >
           <div
             role="separator"
-            aria-label="Resize preview panel"
+            aria-label={t('preview.resizePanel.ariaLabel')}
             aria-orientation="vertical"
             aria-valuemin={320}
             aria-valuemax={Math.floor(maxWidth)}
             aria-valuenow={Math.round(panelWidth)}
             tabIndex={0}
-            title="Drag to resize preview panel; arrow keys adjust width"
+            title={t('preview.resizePanel.title')}
             className={`group absolute -left-5 top-0 bottom-0 hidden w-5 touch-none cursor-col-resize items-center justify-center outline-none @[59rem]/settings-preview:flex ${resizing ? 'text-accent-300' : 'text-slate-500 hover:text-accent-300 focus-visible:text-accent-300'}`}
             onPointerDown={(event) => {
               if (event.button !== 0 || drag.current) return;
@@ -85,7 +91,7 @@ export const SettingsPreviewLayout = ({
               drag.current = null;
               setResizing(false);
             }}
-            onDoubleClick={() => setPreferredWidth(420)}
+            onDoubleClick={() => setPreferredWidth(undefined)}
             onKeyDown={(event) => {
               const step = event.shiftKey ? 50 : 10;
               switch (event.key) {

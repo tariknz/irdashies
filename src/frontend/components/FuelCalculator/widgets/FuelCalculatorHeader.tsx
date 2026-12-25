@@ -60,7 +60,7 @@ export const FuelCalculatorHeader: React.FC<FuelCalculatorWidgetProps> = ({
 
   if (!fuelData) return null;
 
-  const stopsRemaining = fuelData.stopsRemaining ?? 0;
+  const stopsRemaining = fuelData.stopsRemaining;
   const pitWindowOpen = fuelData.pitWindowOpen;
 
   // Confidence logic (mapping from existing data)
@@ -131,7 +131,7 @@ export const FuelCalculatorHeader: React.FC<FuelCalculatorWidgetProps> = ({
             className="text-white font-bold tabular-nums"
             style={{ fontSize: valueFontSize }}
           >
-            {stopsRemaining}
+            {stopsRemaining === undefined ? '--' : stopsRemaining}
           </span>
         </div>
       </div>

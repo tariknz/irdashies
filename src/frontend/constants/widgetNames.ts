@@ -1,19 +1,17 @@
 import type { WidgetId } from '@irdashies/types';
 import { WIDGET_MANIFESTS } from '@irdashies/types';
+import type { Translate } from '@irdashies/i18n';
 
-/**
- * Mapping of widget IDs to their display names
- * Used for showing friendly names in Edit Mode and other UI elements
- */
+/** Widget names in English, by widget ID. */
 export const WIDGET_NAMES = Object.fromEntries(
   WIDGET_MANIFESTS.map(({ id, name }) => [id, name])
 ) as Record<WidgetId, string>;
 
 /**
- * Get the display name for a widget ID
+ * The name of a widget as edit mode shows it.
  * @param widgetId - The widget ID from the route
- * @returns The friendly display name, or the ID itself if not found
+ * @param t - The settings texts
+ * @returns The translated name, or the ID itself if not found
  */
-export function getWidgetName(widgetId: string): string {
-  return WIDGET_NAMES[widgetId as WidgetId] || widgetId;
-}
+export const getWidgetName = (widgetId: string, t: Translate): string =>
+  widgetId in WIDGET_NAMES ? t(`widget.${widgetId}.name`) : widgetId;

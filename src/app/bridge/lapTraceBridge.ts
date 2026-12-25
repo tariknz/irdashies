@@ -23,6 +23,7 @@ import { parseIbtFile } from '../ibt/ibtImport';
 import { IbtImportError } from '../ibt/ibtErrors';
 import type { OverlayManager } from '../overlayManager';
 import logger from '../logger';
+import { mainText } from '../i18n/mainLanguage';
 import { sessionBestKeyForSession } from '../services/sessionBestKey';
 import {
   isSessionBestReadOnly,
@@ -376,8 +377,13 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
       remembered ?? path.join(app.getPath('documents'), 'iRacing', 'telemetry');
 
     const { canceled, filePaths } = await dialog.showOpenDialog({
-      title: 'Import Lap from .ibt Telemetry',
-      filters: [{ name: 'iRacing Telemetry', extensions: ['ibt'] }],
+      title: mainText()('dialog.importIbtLap.title'),
+      filters: [
+        {
+          name: mainText()('dialog.filter.iRacingTelemetry'),
+          extensions: ['ibt'],
+        },
+      ],
       properties: ['openFile'],
       defaultPath,
     });
@@ -428,7 +434,7 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
     const { dialog } = await import('electron');
     const defaultPath = getGarage61LastFolder();
     const { canceled, filePaths } = await dialog.showOpenDialog({
-      title: 'Import Garage 61 Lap',
+      title: mainText()('dialog.importGarage61Lap.title'),
       filters: [{ name: 'CSV', extensions: ['csv'] }],
       properties: ['openFile'],
       ...(defaultPath ? { defaultPath } : {}),

@@ -1,16 +1,15 @@
 import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsPreviewPanelContext } from '@irdashies/domain/widgetPreview/settingsPreviewContext';
 import { SettingsPreviewLayout } from './SettingsPreviewLayout';
 
-vi.mock('@irdashies/context', () => ({
-  useElementSize: () => ({ width: 1280, height: 700 }),
-}));
+const { useElementSize } = vi.hoisted(() => ({ useElementSize: vi.fn() }));
+vi.mock('@irdashies/context', () => ({ useElementSize }));
 vi.mock('./WidgetPreview', () => ({ WidgetPreview: () => null }));
 
 function Page() {
-  const preference = useState(420);
+  const preference = useState<number>();
   const [widget, setWidget] = useState('input');
   return (
     <SettingsPreviewPanelContext value={preference}>
@@ -23,6 +22,24 @@ function Page() {
 }
 
 describe('settings preview divider', () => {
+  beforeEach(() => {
+    useElementSize.mockReturnValue({ width: 1280, height: 700 });
+  });
+
+  it('gives the preview extra room on wide pages and resets to that width', () => {
+    const { rerender } = render(<Page />);
+    const divider = screen.getByRole('separator');
+    expect(divider).toHaveAttribute('aria-valuenow', '420');
+
+    useElementSize.mockReturnValue({ width: 2200, height: 1000 });
+    rerender(<Page />);
+    expect(divider).toHaveAttribute('aria-valuenow', '1180');
+    fireEvent.keyDown(divider, { key: 'ArrowRight' });
+    expect(divider).toHaveAttribute('aria-valuenow', '1170');
+    fireEvent.doubleClick(divider);
+    expect(divider).toHaveAttribute('aria-valuenow', '1180');
+  });
+
   it('resizes by keyboard within both column minimums', () => {
     render(<Page />);
     const divider = screen.getByRole('separator', {

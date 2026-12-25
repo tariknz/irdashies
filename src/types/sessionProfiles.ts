@@ -26,15 +26,15 @@ export const SESSION_PROFILE_KEYS: SessionProfileKey[] = [
   'offlineTesting',
 ];
 
-/** Display labels for the settings UI, in the order sessions normally run. */
+/** Translation keys of the settings page's labels, in the order sessions run. */
 export const SESSION_PROFILE_LABELS: Record<SessionProfileKey, string> = {
-  practice: 'Practice',
-  timeTrial: 'Time Trial',
-  openQualify: 'Open Qualifying',
-  loneQualify: 'Lone Qualifying',
-  warmup: 'Warmup',
-  race: 'Race',
-  offlineTesting: 'Offline Testing',
+  practice: 'profiles.trigger.practice',
+  timeTrial: 'profiles.trigger.timeTrial',
+  openQualify: 'profiles.trigger.openQualify',
+  loneQualify: 'profiles.trigger.loneQualify',
+  warmup: 'profiles.trigger.warmup',
+  race: 'profiles.trigger.race',
+  offlineTesting: 'profiles.trigger.offlineTesting',
 };
 
 /**
@@ -47,7 +47,7 @@ export type ProfileTriggerKey = SessionProfileKey | 'spotting';
 
 export const SPOTTING_TRIGGER_KEY = 'spotting' as const;
 
-export const SPOTTING_TRIGGER_LABEL = 'Spotting / watching';
+export const SPOTTING_TRIGGER_LABEL = 'profiles.trigger.spottingWatching';
 
 /**
  * Maps a profile id to each trigger. A key that is absent, or set to an empty
