@@ -57,6 +57,8 @@ export interface PitStopRecord {
   wheelsOut?: number[];
   /** Closed without seeing the car leave pit road. */
   interrupted?: boolean;
+  /** LMU only: the session, or this car's part in it, ended mid-stop. */
+  endedWithSession?: boolean;
   /** A legacy record has no evidence that the car left pit road. */
   completionUnknown?: boolean;
   /** Fast repairs used during the stop. */
@@ -90,6 +92,11 @@ export interface PitStopsSnapshot {
   /** Session clock when this snapshot was published. */
   sessionTime: number;
   stops: PitStopRecord[];
+  /**
+   * The session clock is standing still, so stops in progress must not age.
+   * Only LMU reports it.
+   */
+  clockStopped?: boolean;
   version: number;
 }
 

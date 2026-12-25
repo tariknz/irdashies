@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
+import { LanguageProvider } from '@irdashies/i18n';
+import { windowLanguage } from '../../i18n/windowLanguage';
 import { TelemetryInspector } from './TelemetryInspector';
 
 const stores = vi.hoisted(() => ({
@@ -43,6 +45,28 @@ describe('TelemetryInspector', () => {
 
     expect(screen.getByText('4')).toBeInTheDocument();
     expect(screen.queryByText('m/s')).not.toBeInTheDocument();
+  });
+
+  it('counts the values of a long array in the widget language', async () => {
+    stores.telemetry = { CarIdxLap: { value: [1, 2, 3, 4, 5, 6, 7] } };
+    const { container } = render(
+      <LanguageProvider>
+        <TelemetryInspector
+          properties={[
+            { source: 'telemetry', path: 'CarIdxLap', label: 'Laps' },
+          ]}
+        />
+      </LanguageProvider>
+    );
+    expect(container.textContent).toContain('(7 items)');
+
+    try {
+      await act(() => windowLanguage.setLanguage('en-XA'));
+      expect(container.textContent).not.toContain('(7 items)');
+      expect(container.textContent).toMatch(/\(\[7 .+\]\)/);
+    } finally {
+      await act(() => windowLanguage.setLanguage('en'));
+    }
   });
 
   it('resolves a nested session path, such as the fuel capacity', () => {
