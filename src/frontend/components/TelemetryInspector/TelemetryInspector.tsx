@@ -6,7 +6,7 @@ import {
 import { useMemo } from 'react';
 import { Trans } from 'react-i18next';
 import type { DashboardWidget } from '@irdashies/types';
-import { useT } from '@irdashies/i18n';
+import { useT, type Translate } from '@irdashies/i18n';
 import { watchedLabel } from './quickProperties';
 
 interface TelemetryInspectorConfig {
@@ -77,9 +77,9 @@ const TELEMETRY_UNITS: Readonly<Record<string, string>> = {
   LmuLastImpactET: 's',
 };
 
-const formatValue = (value: unknown, notAvailable: string): string => {
-  const format = (item: unknown) => formatValue(item, notAvailable);
-  if (value === undefined || value === null) return notAvailable;
+const formatValue = (value: unknown, t: Translate): string => {
+  const format = (item: unknown) => formatValue(item, t);
+  if (value === undefined || value === null) return t('display.notAvailable');
   if (typeof value === 'number') {
     if (Number.isInteger(value)) return value.toString();
     return value.toFixed(4);
@@ -89,7 +89,7 @@ const formatValue = (value: unknown, notAvailable: string): string => {
     if (value.length === 0) return '[]';
     if (value.length === 1) return format(value[0]);
     if (value.length <= 5) return `[${value.map(format).join(', ')}]`;
-    return `[${value.map(format).join(', ')}... (${value.length} items)]`;
+    return `[${value.map(format).join(', ')}... (${t('display.items', { count: value.length })})]`;
   }
   if (typeof value === 'object') return JSON.stringify(value);
   return String(value);
@@ -99,16 +99,11 @@ interface PropertyRowProps {
   label: string;
   path: string;
   source: 'telemetry' | 'session';
-  /** Shown for a value the sim does not send. */
-  notAvailable: string;
+  /** The widget's texts, for a missing value and an item count. */
+  t: Translate;
 }
 
-const PropertyRow = ({
-  label,
-  path,
-  source,
-  notAvailable,
-}: PropertyRowProps) => {
+const PropertyRow = ({ label, path, source, t }: PropertyRowProps) => {
   const unit = source === 'telemetry' ? TELEMETRY_UNITS[path] : undefined;
   const telemetry = useTelemetryStore((state) => state.telemetry);
   const session = useSessionStore((state) => state.session);
@@ -139,7 +134,7 @@ const PropertyRow = ({
         className="text-white text-xs font-mono text-right"
         title={String(value)}
       >
-        {formatValue(value, notAvailable)}
+        {formatValue(value, t)}
         {unit !== undefined && (
           <span className="text-slate-500 ml-1">{unit}</span>
         )}
@@ -190,7 +185,7 @@ export const TelemetryInspector = (config?: TelemetryInspectorConfig) => {
             label={watchedLabel(prop, t) ?? prop.path}
             path={prop.path}
             source={prop.source}
-            notAvailable={t('display.notAvailable')}
+            t={t}
           />
         ))}
       </div>
