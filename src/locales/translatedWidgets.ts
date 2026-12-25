@@ -17,6 +17,20 @@ export const TRANSLATED_WIDGETS: readonly WidgetId[] = [
   // Fuel and pit
 
   // Car and controls
+  'input',
+  'tachometer',
+  'shiftlight',
+  'carsystems',
+  'damage',
+  'tyrepanel',
+  'brakepressure',
+  'cruiseodometer',
+  'frictioncircle',
+  'steeringmeter',
+  'suspensionposition',
+  'stinthistory',
+  'trackclock',
+  'telemetryinspector',
 
   // Spotter, track and weather
 
