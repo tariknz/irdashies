@@ -2,6 +2,7 @@ import { it, expect } from 'vitest';
 import { resolveServiceRule, serviceSeconds } from './pitStopModel';
 import {
   summarizeTiming,
+  summarizeObservations,
   aggregateTiming,
   communityService,
   timingKey,
@@ -219,4 +220,60 @@ it('matches car and rules, counts the hold once, and yields per component to loc
   });
   file.overrides['imsa:173'] = { fourTyreSeconds: 15 };
   expect(resolveServiceRule(input).tyreSource).toBe('override');
+});
+
+const observations = (subSessionId: number, indices = [1, 2, 3]) => {
+  const file = model();
+  file.transit.k = indices.map((carIdx) => ({
+    ...fuel,
+    source: 'opponent',
+    raceKind: 'official',
+    observation: { subSessionId, sessionNum: 2, carIdx, lap: 5 },
+    entryPct: 0.9,
+    exitPct: 0.02,
+    pitSpeedLimitKph: 72,
+    windowSeconds: carIdx === 4 ? 95 : 53,
+    stationarySeconds: 10,
+    referenceSeconds: 20,
+    windowStartPct: 0.88,
+    windowEndPct: 0.08,
+  }));
+  return file;
+};
+it('shares only consensus lane loss from different cars, without raw identifiers or services', () => {
+  const file = observations(12345678, [1, 2, 2, 3, 4]);
+  const [sample] = file.transit.k;
+  file.transit.k.push(
+    { ...sample, raceKind: 'ai' },
+    { ...sample, raceKind: 'hosted' }
+  );
+  expect(summarizeObservations(file)).toEqual([
+    {
+      race: expect.stringMatching(/^[a-f0-9]{24}$/),
+      key: '434:2708:720',
+      seconds: 23,
+      count: 3,
+    },
+  ]);
+  expect(summarizeTiming(file)).toEqual({});
+  expect(summarizeObservations(observations(1, [1, 1, 2]))).toEqual([]);
+  expect(summarizeObservations(observations(1, [1, 2, 4]))).toEqual([]);
+});
+it('requires independent races and installations, including for overlapping spectator feeds', () => {
+  const event = (id: number, ...races: number[]) => ({
+    distinct_id: String(id),
+    properties: {
+      timings: {},
+      schema: 2,
+      observations: races.flatMap((r) =>
+        summarizeObservations(observations(r))
+      ),
+    },
+  });
+  const ids = [1, 2, 3, 4, 5];
+  expect(aggregateTiming(ids.map((id) => event(id, 1)))).toEqual({});
+  expect(aggregateTiming([event(1, ...ids)])).toEqual({});
+  expect(aggregateTiming(ids.map((id) => event(id, id)))).toEqual({
+    'observed:434:2708:720': { seconds: 23, contributors: 5, spread: 2 },
+  });
 });

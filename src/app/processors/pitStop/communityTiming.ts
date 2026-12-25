@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { PitStopModelFile, PitServiceSample } from '@irdashies/types';
 import {
   median,
@@ -155,6 +156,85 @@ export function summarizeTiming(model: PitStopModelFile): TimingSummary {
   return summary;
 }
 
+interface RaceSummary {
+  race: string;
+  key: string;
+  seconds: number;
+  count: number;
+}
+
+// A race contributes once per bucket, irrespective of the number of stints
+// or spectators. The token lets observers agree on a race without sending
+// session, driver, car index or lap identifiers.
+export function summarizeObservations(model: PitStopModelFile): RaceSummary[] {
+  const races = new Map<string, Map<string, Map<number, number[]>>>();
+  for (const samples of Object.values(model.transit)) {
+    for (const s of samples) {
+      const o = s.observation;
+      if (
+        s.source !== 'opponent' ||
+        s.raceKind !== 'official' ||
+        !o ||
+        !Number.isSafeInteger(o.subSessionId) ||
+        o.subSessionId <= 0 ||
+        !Number.isSafeInteger(o.sessionNum) ||
+        o.sessionNum < 0 ||
+        !Number.isSafeInteger(o.carIdx) ||
+        o.carIdx < 0 ||
+        o.carIdx >= 64 ||
+        !Number.isSafeInteger(o.lap) ||
+        o.lap < 1 ||
+        !s.referenceSeconds ||
+        s.referenceSeconds <= 0 ||
+        s.stationarySeconds < 1 ||
+        s.stationarySeconds > MAX_LANE_SAMPLE_STATIONARY_SECONDS
+      )
+        continue;
+      const key = timingKey(
+        s.trackId,
+        s.carClassId,
+        s.pitSpeedLimitKph,
+        s.carId
+      );
+      const loss = s.windowSeconds - s.stationarySeconds - s.referenceSeconds;
+      if (bounds(key) !== limits.lane || !(loss > 0 && loss < 180)) continue;
+      const id = o.subSessionId + ':' + o.sessionNum;
+      const race = races.get(id) ?? new Map<string, Map<number, number[]>>();
+      const cars = race.get(key) ?? new Map<number, number[]>();
+      const values = cars.get(o.carIdx) ?? [];
+      values.push(loss);
+      cars.set(o.carIdx, values);
+      race.set(key, cars);
+      races.set(id, race);
+    }
+  }
+  const summary: RaceSummary[] = [];
+  for (const [id, groups] of races) {
+    const race = createHash('sha256')
+      .update('irdashies-lane:' + id)
+      .digest('hex')
+      .slice(0, 24);
+    for (const [key, cars] of groups) {
+      const values = [...cars.values()].map((v) => median(v) as number);
+      const mid = median(values);
+      if (mid === null) continue;
+      const agreed = values.filter(
+        (v) => Math.abs(v - mid) <= limits.lane.tolerance
+      );
+      if (agreed.length < 3 || agreed.length < values.length * 0.75) continue;
+      summary.push({
+        race,
+        key,
+        seconds: Number((median(agreed) ?? mid).toFixed(2)),
+        count: agreed.length,
+      });
+    }
+  }
+  return summary.sort(
+    (a, b) => a.race.localeCompare(b.race) || a.key.localeCompare(b.key)
+  );
+}
+
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
 
@@ -163,7 +243,12 @@ const record = (value: unknown): value is Record<string, unknown> =>
 export function aggregateTiming(events: readonly unknown[]): CommunityTable {
   const latest = new Map<
     string,
-    { time: number; rows: Record<string, unknown>; pilot: boolean }
+    {
+      time: number;
+      rows: Record<string, unknown>;
+      pilot: boolean;
+      observations: unknown[];
+    }
   >();
   for (const event of events) {
     if (
@@ -174,7 +259,7 @@ export function aggregateTiming(events: readonly unknown[]): CommunityTable {
       !record(event.properties)
     )
       continue;
-    const { timings, schema } = event.properties;
+    const { timings, schema, observations } = event.properties;
     if (
       !record(timings) ||
       (schema !== undefined && schema !== 1 && schema !== 2)
@@ -187,10 +272,52 @@ export function aggregateTiming(events: readonly unknown[]): CommunityTable {
       (latest.get(event.distinct_id)?.time ?? 0) > time
     )
       continue;
-    latest.set(event.distinct_id, { time, rows: timings, pilot: schema !== 2 });
+    latest.set(event.distinct_id, {
+      time,
+      rows: timings,
+      pilot: schema !== 2,
+      observations:
+        schema === 2 && Array.isArray(observations) ? observations : [],
+    });
   }
   const buckets: Buckets = new Map();
-  for (const { rows, pilot } of latest.values()) {
+  const observed: Buckets = new Map();
+  const races = new Map<string, { observer: string; row: RaceSummary }>();
+  for (const [observer, { rows, pilot, observations }] of latest) {
+    for (const row of observations) {
+      if (
+        !record(row) ||
+        typeof row.race !== 'string' ||
+        !/^[0-9a-f]{24}$/.test(row.race) ||
+        typeof row.key !== 'string' ||
+        bounds(row.key) !== limits.lane ||
+        typeof row.count !== 'number' ||
+        !Number.isSafeInteger(row.count) ||
+        row.count < 3 ||
+        row.count > 64 ||
+        typeof row.seconds !== 'number' ||
+        !(row.seconds > 0 && row.seconds < 180)
+      )
+        continue;
+      const id = row.race + ':' + row.key;
+      const prior = races.get(id);
+      // Keep the observation with the most cars. Break ties consistently
+      // across differently ordered exports.
+      if (
+        !prior ||
+        row.count > prior.row.count ||
+        (row.count === prior.row.count && observer < prior.observer)
+      )
+        races.set(id, {
+          observer,
+          row: {
+            race: row.race,
+            key: row.key,
+            count: row.count,
+            seconds: row.seconds,
+          },
+        });
+    }
     for (const [key, row] of Object.entries(rows)) {
       if (
         !record(row) ||
@@ -204,6 +331,23 @@ export function aggregateTiming(events: readonly unknown[]): CommunityTable {
       add(buckets, key, row.seconds);
     }
   }
+  // After deduplicating races, give each installation at most one vote
+  // per lane. Never pool spectator estimates with player measurements.
+  const perObserver = new Map<string, Buckets>();
+  for (const { observer, row } of races.values()) {
+    const votes = perObserver.get(observer) ?? new Map<string, number[]>();
+    add(votes, row.key, row.seconds);
+    perObserver.set(observer, votes);
+  }
+  for (const votes of perObserver.values())
+    for (const [key, values] of votes) {
+      const seconds = median(values);
+      if (seconds !== null) add(observed, key, seconds);
+    }
+  return { ...consensus(buckets, ''), ...consensus(observed, 'observed:') };
+}
+
+function consensus(buckets: Buckets, prefix: string) {
   const result: CommunityTable = {};
   for (const [key, values] of [...buckets].sort(([a], [b]) =>
     a.localeCompare(b)
@@ -221,7 +365,7 @@ export function aggregateTiming(events: readonly unknown[]): CommunityTable {
       (max, x) => Math.max(max, Math.abs(x - seconds)),
       range.floor
     );
-    result[key] = {
+    result[prefix + key] = {
       seconds: Number(seconds.toFixed(3)),
       spread: Number(spread.toFixed(3)),
       contributors: agreed.length,

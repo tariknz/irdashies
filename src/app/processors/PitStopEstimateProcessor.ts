@@ -24,6 +24,10 @@ import { resolvePitLane } from '../../shared/pitLane';
 import { PitSvFlags, SessionState } from '../../types/irSdk/enums';
 import type { PitStopModelPersistence } from '../storage/pitStopModel';
 import type { TelemetryProcessor } from './TelemetryProcessor';
+import {
+  capTransitSamples,
+  MAX_SAMPLES_PER_KEY,
+} from '../../shared/pitTransitHistory';
 import { PitStopDetector } from './pitStop/PitStopDetector';
 import type {
   CompletedStop,
@@ -69,6 +73,7 @@ import {
   type CommunityTable,
 } from './pitStop/communityTiming';
 import baselines from './pitStop/communityBaselines.json';
+import { PitObserver, raceKind, type ObserverField } from './pitStop/observer';
 import { ruleSetKey } from './pitStop/pitServiceRules';
 
 export const PIT_STOP_ESTIMATE_CHANNEL = 'pit-stop-estimate.snapshot';
@@ -203,7 +208,7 @@ const hiddenSnapshot = (version: number): PitStopEstimateSnapshot => ({
   version,
 });
 
-export const OVERLAY_SAMPLES_PER_KEY = 12;
+export const OVERLAY_SAMPLES_PER_KEY = MAX_SAMPLES_PER_KEY;
 
 /** In-memory copy for tape replays, so they never change saved data. */
 export const memoryOverlay = (
@@ -213,14 +218,10 @@ export const memoryOverlay = (
   return {
     read: () => data,
     addTransit: (key, sample) => {
-      const samples = [...(data.transit[key] ?? []), sample];
-      const sameSource = samples.filter(
-        (entry) => entry.source === sample.source
-      );
-      if (sameSource.length > OVERLAY_SAMPLES_PER_KEY) {
-        samples.splice(samples.indexOf(sameSource[0]), 1);
-      }
-      data.transit[key] = samples;
+      data.transit[key] = capTransitSamples([
+        ...(data.transit[key] ?? []),
+        sample,
+      ]);
     },
     addService: (key, sample) => {
       data.service[key] = [...(data.service[key] ?? []), sample].slice(
@@ -246,6 +247,8 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
   private version = 0;
 
   private cars = new Map<number, CarInfo>();
+  private readonly observer = new PitObserver();
+  private kind: ReturnType<typeof raceKind> = 'other';
   private playerCarIdx = -1;
   private trackId = 0;
   private seriesId = 0;
@@ -321,6 +324,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     const driverInfo = session.DriverInfo;
     this.cars = new Map();
     for (const driver of driverInfo?.Drivers ?? []) {
+      if (!driver) continue;
       this.cars.set(driver.CarIdx, {
         carId: driver.CarID,
         carClassId: driver.CarClassID,
@@ -334,7 +338,9 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
         ignored: driver.CarIsPaceCar === 1 || driver.IsSpectator === 1,
       });
     }
+    this.kind = raceKind(session);
     this.playerCarIdx = driverInfo?.DriverCarIdx ?? -1;
+    if (this.cars.get(this.playerCarIdx)?.ignored) this.playerCarIdx = -1;
     this.trackId = weekend?.TrackID ?? 0;
     this.seriesId = weekend?.SeriesID ?? 0;
     this.ruleSet = ruleSetKey(weekend?.AltAssetTag);
@@ -558,7 +564,34 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
         this.fallbackLap()
       );
     }
-    for (const stop of events.completed) this.recordStop(stop, pcts, include);
+    // Only scan the field for observer projections at a pit transition.
+    const observerField: ObserverField | undefined =
+      (events.opponentsEntered.length || events.completed.length) &&
+      this.kind === 'official' &&
+      this.race &&
+      !this.isReplay()
+        ? { race: this.race, pcts, onPitRoad, laps: this.bestLaps }
+        : undefined;
+    if (observerField) {
+      for (const idx of events.opponentsEntered) {
+        const stop = this.detector.opponentStop(idx);
+        const reference = this.bestLaps.get(idx);
+        if (!stop || !reference) continue;
+        const expected = spanSeconds(reference, stop.windowStartPct, pcts[idx]);
+        const approach =
+          expected === null
+            ? 0
+            : Math.max(0, time - stop.windowStartTime - expected);
+        this.observer.enter(
+          observerField,
+          idx,
+          frame.CarIdxLap?.value?.[idx] ?? -1,
+          approach
+        );
+      }
+    }
+    for (const stop of events.completed)
+      this.recordStop(stop, pcts, include, observerField);
 
     this.predict(
       frame,
@@ -884,7 +917,8 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
   private recordStop(
     stop: CompletedStop,
     pcts: readonly number[],
-    include: Include
+    include: Include,
+    observerField?: ObserverField
   ) {
     const deps = this.dependencies;
     const car = this.cars.get(stop.carIdx);
@@ -907,6 +941,35 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     };
 
     const laneRejected = this.laneRejection(stop);
+    const key = transitKey(this.trackId, car.carId);
+    const observation =
+      !isPlayer &&
+      !laneRejected &&
+      stop.stationarySeconds <= MAX_LANE_SAMPLE_STATIONARY_SECONDS &&
+      observerField &&
+      referenceSeconds !== null &&
+      this.sessionNum !== null
+        ? this.observer.finish(
+            observerField,
+            stop.carIdx,
+            Number(this.subSessionId),
+            this.sessionNum,
+            stop.windowSeconds - referenceSeconds,
+            stop.windowEndPct
+          )
+        : undefined;
+    if (!isPlayer && this.kind === 'official' && !observation) return;
+    if (
+      observation &&
+      file.transit[key]?.some(
+        ({ observation: previous }) =>
+          previous?.subSessionId === observation.subSessionId &&
+          previous.sessionNum === observation.sessionNum &&
+          previous.carIdx === observation.carIdx &&
+          previous.lap === observation.lap
+      )
+    )
+      return;
     if (laneRejected === null) {
       if (!isPlayer) {
         const stops = this.opponentStops.get(car.carClassId)?.stops ?? [];
@@ -917,8 +980,8 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
           typical: median(stops) ?? stop.stationarySeconds,
         });
       }
-      const key = transitKey(this.trackId, car.carId);
       deps.persistence.addTransit(key, {
+        ...(!isPlayer ? { raceKind: this.kind, observation } : {}),
         ...context,
         at: sampleTime(file.transit, now),
         source: isPlayer ? 'player' : 'opponent',
@@ -1096,6 +1159,12 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     for (const [key, samples] of Object.entries(file.transit)) {
       if (!key.startsWith(prefix)) continue;
       for (const sample of samples) {
+        if (
+          this.kind === 'official' &&
+          sample.source === 'opponent' &&
+          sample.raceKind !== 'official'
+        )
+          continue;
         entries.push(sample.entryPct);
         exits.push(sample.exitPct);
       }
@@ -1162,16 +1231,19 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       this.resolvedService.rule,
       this.tankLitres * this.tankPct
     );
+    const key = timingKey(
+      this.trackId,
+      player.carClassId,
+      this.pitSpeedLimitKph,
+      player.carId
+    );
+    const table: CommunityTable = baselines;
     const input = {
+      raceKind: this.kind,
       maxStationarySeconds: this.maxStopSeconds,
-      community: (baselines as CommunityTable)[
-        timingKey(
-          this.trackId,
-          player.carClassId,
-          this.pitSpeedLimitKph,
-          player.carId
-        )
-      ],
+      community:
+        table[key] ??
+        (this.kind === 'official' ? table['observed:' + key] : undefined),
       nominalLapSeconds: fallbackLap ?? 0,
       file,
       trackId: this.trackId,
@@ -1694,6 +1766,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     this.exitTraffic = null;
     this.detector.reset();
     this.opponentStops.clear();
+    this.observer.reset();
     this.pendingPrediction = null;
     this.stopPlan = null;
   }

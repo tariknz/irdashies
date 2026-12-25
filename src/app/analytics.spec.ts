@@ -539,6 +539,68 @@ describe('Analytics startup pit lane calibration', () => {
     }
   });
 
+  it('can share a race summary with no player stops and no individual observations', async () => {
+    const { getPitStopModelStore } = await import('./storage/pitStopModel');
+    const store = getPitStopModelStore();
+    vi.spyOn(store, 'read').mockReturnValue({
+      ...store.read(),
+      service: {},
+      transit: {
+        example: [0, 1, 2].map((carIdx) => ({
+          source: 'opponent',
+          raceKind: 'official',
+          trackId: 127,
+          carClassId: 5,
+          pitSpeedLimitKph: 72.42,
+          windowSeconds: 50,
+          stationarySeconds: 10,
+          referenceSeconds: 17,
+          at: 42,
+          build: 'private',
+          seriesId: 92,
+          ruleSet: 'default',
+          carId: 3,
+          entryPct: 0.9,
+          exitPct: 0.05,
+          windowStartPct: 0.85,
+          windowEndPct: 0.1,
+          observation: {
+            subSessionId: 12345678,
+            sessionNum: 2,
+            carIdx,
+            lap: 7,
+            classAfter: 3,
+          },
+        })),
+      },
+    });
+    try {
+      vi.mocked(getPitTimingSharing).mockResolvedValue(true);
+      await startAndSettle();
+      expect(calibrationEvents()).toEqual([
+        expect.objectContaining({
+          event: 'pit_timing_summary',
+          properties: {
+            schema: 2,
+            timings: {},
+            observations: [
+              {
+                race: expect.stringMatching(/^[a-f0-9]{24}$/),
+                key: '127:5:724',
+                count: 3,
+                seconds: 23,
+              },
+            ],
+          },
+        }),
+      ]);
+    } finally {
+      vi.mocked(getPitTimingSharing).mockResolvedValue(false);
+      vi.mocked(readDataAsync).mockClear();
+      vi.mocked(writeDataAsync).mockClear();
+    }
+  });
+
   it('shares timing summaries without a pilot flag and skips acknowledged data', async () => {
     const { getPitStopModelStore } = await import('./storage/pitStopModel');
     const store = getPitStopModelStore();

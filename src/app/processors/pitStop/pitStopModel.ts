@@ -199,6 +199,7 @@ export interface LaneLossInput {
   exitPct: number | null;
   trackLengthMetres: number;
   pitSpeedLimitKph: number;
+  raceKind?: PitTransitSample['raceKind'];
   maxStationarySeconds?: number;
   nominalLapSeconds?: number;
   community?: { seconds: number; spread: number };
@@ -276,6 +277,13 @@ export const resolveLaneLoss = (input: LaneLossInput): Estimate | null => {
       if (
         input.pitSpeedLimitKph > 0 &&
         Math.abs(input.pitSpeedLimitKph - sample.pitSpeedLimitKph) >= 1
+      )
+        continue;
+      if (
+        sample.source === 'opponent' &&
+        input.raceKind &&
+        sample.raceKind !== input.raceKind &&
+        (input.raceKind === 'official' || sample.raceKind !== undefined)
       )
         continue;
       (sample.source === 'player' ? player : opponents).push(sample);

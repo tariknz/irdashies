@@ -532,11 +532,17 @@ export class Analytics {
       if (process.env.IRDASHIES_TELEMETRY_REPLAY) return;
       if (!(await getPitTimingSharing())) return;
       const { getPitStopModelStore } = await import('./storage/pitStopModel');
-      const { summarizeTiming } =
+      const { summarizeTiming, summarizeObservations } =
         await import('./processors/pitStop/communityTiming');
-      const timings = summarizeTiming(getPitStopModelStore().read());
-      if (!Object.keys(timings).length) return;
-      const properties = { schema: 2, timings };
+      const model = getPitStopModelStore().read();
+      const timings = summarizeTiming(model);
+      const observations = summarizeObservations(model);
+      if (!Object.keys(timings).length && !observations.length) return;
+      const properties = {
+        schema: 2,
+        timings,
+        ...(observations.length ? { observations } : {}),
+      };
       const body = JSON.stringify(properties);
       if (Buffer.byteLength(body) > 64 * 1024) return;
       const hash = crypto

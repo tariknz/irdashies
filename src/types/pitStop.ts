@@ -41,9 +41,28 @@ interface PitSampleContext {
   ruleSet: string;
 }
 
+export type PitRaceKind = 'official' | 'ai' | 'hosted' | 'other';
+
+/** Local race results. Only a per-race median and count can be shared. */
+export interface PitObservation {
+  subSessionId: number;
+  sessionNum: number;
+  carIdx: number;
+  lap: number;
+  classBefore?: number;
+  classAfter?: number;
+  predictedClass?: number;
+  aheadCorrect?: boolean;
+  behindCorrect?: boolean;
+  aheadGapError?: number;
+  behindGapError?: number;
+}
+
 /** One car's drive through the pit lane. Recorded for every car. */
 export interface PitTransitSample extends PitSampleContext {
   source: 'player' | 'opponent';
+  raceKind?: PitRaceKind;
+  observation?: PitObservation;
   pitSpeedLimitKph: number;
   entryPct: number;
   exitPct: number;
@@ -151,7 +170,8 @@ export type PitStopTaintReason =
   | 'approachTooOld'
   | 'longStop'
   | 'reversed'
-  | 'jumped';
+  | 'jumped'
+  | 'telemetryGap';
 
 export type PitSampleRejection =
   | 'replay'
