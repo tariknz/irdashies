@@ -1,5 +1,7 @@
 {
   "display.empty": "No properties configured.<1/>Add properties in widget settings.",
+  "display.items_one": "{{count}} item",
+  "display.items_other": "{{count}} items",
   "display.notAvailable": "N/A",
   "display.title": "Telemetry Inspector",
   "settings.addCustom.label.placeholder": "Label (optional)",

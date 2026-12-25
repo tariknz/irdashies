@@ -23,7 +23,11 @@ import {
   lmuSessionSignature,
 } from '../../lmu/sessionSignature';
 import { createRosterGate } from '../../lmu/rosterSettle';
-import { createLmuSessionIdentity } from '../../lmu/sessionIdentity';
+import {
+  CLOCK_TOLERANCE_SECONDS,
+  createLmuSessionIdentity,
+} from '../../lmu/sessionIdentity';
+import { LmuSessionRecordStore } from '../../lmu/sessionRecordStore';
 import {
   createLmuSessionLengthState,
   resetLmuSessionLengthState,
@@ -261,7 +265,20 @@ export async function publishLmuSDKEvents(
     path.join(app.getPath('userData'), 'lmu-world-tracks.json'),
     worldTrackLogger
   );
-  await Promise.all([mapStorage.restore(), worldTrackStorage.restore()]);
+  const isTapeReplay = Boolean(process.env.IRDASHIES_LMU_REPLAY);
+  // A tape's clock is not today's, and replaying one must not replace the
+  // session the player was last in.
+  const sessionRecords = isTapeReplay
+    ? undefined
+    : new LmuSessionRecordStore(
+        path.join(app.getPath('userData'), 'lmu-session.json'),
+        worldTrackLogger
+      );
+  const [previousSession] = await Promise.all([
+    sessionRecords?.load(),
+    mapStorage.restore(),
+    worldTrackStorage.restore(),
+  ]);
   const sampleGate = new LmuSampleGate();
   const worldTracks = new LmuWorldTrackSource(
     worldTrackStorage,
@@ -301,7 +318,6 @@ export async function publishLmuSDKEvents(
   // rather than hit a port the sim is not serving. Everything above the
   // transport is identical either way, which is the point of injecting it:
   // a replay exercises the real poller, not a shortcut around it.
-  const isTapeReplay = Boolean(process.env.IRDASHIES_LMU_REPLAY);
   const restTransport = isTapeReplay
     ? createLmuTapeRestTransport(sdk)
     : createLmuRestTransport(lmuRestOrigin());
@@ -398,10 +414,13 @@ export async function publishLmuSDKEvents(
    * mappers, so the frame and the snapshot cannot disagree about it.
    *
    * Stateful because LMU gives no unique id and the only way to tell a server
-   * rolling its practice session from the same session continuing is that the
-   * clock and the lap count go backwards. See sessionIdentity.ts.
+   * rolling its practice session from the same session continuing is what the
+   * clock and the lap count do. See sessionIdentity.ts.
    */
-  const sessionIdentity = createLmuSessionIdentity();
+  const sessionIdentity = createLmuSessionIdentity({
+    previous: previousSession,
+    onRecord: (record) => sessionRecords?.save(record),
+  });
   /**
    * Whether the sim has stopped writing shared memory.
    *
@@ -512,6 +531,46 @@ export async function publishLmuSDKEvents(
     runningStateCallbacks.forEach((callback) => callback(isSimRunning));
   };
 
+  const publishSession = (
+    session: Session,
+    sessionNum: number,
+    tickTime: number
+  ) => {
+    leagueChanged = false;
+    latestRawSession = session;
+    const leagueSession = league.session(session);
+    latestSession = leagueSession;
+    // The other half: a whole-snapshot structured clone to every visible
+    // overlay window, plus whatever the lifecycle and the processors do
+    // with it. Measured apart from the build because the two are fixed by
+    // different things.
+    perfMetrics.markStart('publishSession');
+    const publishStartedAt = performance.now();
+    lifecycle?._onSession(session, sessionNum);
+    processorHost?.onSession(leagueSession);
+    overlayManager.publishMessage('sessionData', leagueSession);
+    sentTrackMap = publishedTrackMap;
+    const publishMs = performance.now() - publishStartedAt;
+    perfMetrics.markEnd('publishSession');
+
+    // Reported without PERF_METRICS, because by the time someone wants
+    // this number the sim has already stuttered and they are reading the
+    // log they have rather than relaunching to collect a better one.
+    const total = mapSessionMs + publishMs;
+    if (
+      total >= SLOW_SESSION_MS &&
+      tickTime - lastSlowSessionLog >= SLOW_SESSION_LOG_INTERVAL_MS
+    ) {
+      lastSlowSessionLog = tickTime;
+      logger.warn(
+        `[lmuSdkBridge] Slow session update: ${total.toFixed(1)}ms ` +
+          `(build ${mapSessionMs.toFixed(1)}ms, publish ${publishMs.toFixed(1)}ms) ` +
+          `for ${session.DriverInfo?.Drivers?.length ?? 0} drivers`
+      );
+    }
+    sessionCallbacks.forEach((callback) => callback(leagueSession));
+  };
+
   // Held so stop() can let go of it. setupBridge rebuilds this bridge on every
   // source change, and auto-detect rebuilds it on every sim takeover, so a
   // listener left registered belongs to a bridge that has stopped -- and it
@@ -541,6 +600,8 @@ export async function publishLmuSDKEvents(
     let lastSessionPollTime = Number.NEGATIVE_INFINITY;
     let wasRunning = false;
     let unavailableSince: number | null = null;
+    /** The session id moved and the snapshot naming it is not out yet. */
+    let sessionDue = false;
     let lastSlowIterationLog = Number.NEGATIVE_INFINITY;
     let worstIteration = 0;
     let worstRead = 0;
@@ -549,6 +610,7 @@ export async function publishLmuSDKEvents(
     while (!shouldStop) {
       const pollStartedAt = performance.now();
       const shouldPollSession =
+        sessionDue ||
         pollStartedAt - lastSessionPollTime >= SESSION_POLL_INTERVAL;
       perfMetrics.markStart('processTelemetry');
       perfMetrics.markStart(
@@ -599,6 +661,7 @@ export async function publishLmuSDKEvents(
           sectorBoundaries.reset(activeTrackName, activeLapDistM);
           rosterGate.reset();
           sessionIdentity.reset();
+          sessionDue = false;
           dataFreeze.reset();
           nationalityWatch.reset();
           // Cleared with the REST data below, so its going is not news.
@@ -705,8 +768,8 @@ export async function publishLmuSDKEvents(
         trackName: raw.trackName,
         session: raw.session,
         serverName: raw.serverName,
-        endET: raw.endET,
         currentET: raw.currentET,
+        gamePhase: raw.gamePhase,
         playerLaps:
           raw.playerHasVehicle && raw.playerVehicleIdx >= 0
             ? raw.vehTotalLaps?.[raw.playerVehicleIdx]
@@ -715,8 +778,7 @@ export async function publishLmuSDKEvents(
           raw.playerHasVehicle && raw.playerVehicleIdx >= 0
             ? raw.playerVehicleIdx
             : undefined,
-        sessionStartEvents: raw.sessionStartEvents,
-        sessionEndEvents: raw.sessionEndEvents,
+        sessionEnded: raw.sessionEnded,
       });
       // Where the player is, as the sim says, polled once a second. When it
       // is known it alone decides in-car and in-session in the frame below;
@@ -744,28 +806,30 @@ export async function publishLmuSDKEvents(
       }
 
       const sessionChange = sessionIdentity.lastChange();
-      // The frame takes the new id at once; the snapshot has to as well, or
-      // its SubSessionID keeps naming the session before. Its signature sees
-      // neither the epoch nor the server or length in the stamp, so an
-      // online practice that ends with the clock and grid standing still
-      // would never be rebuilt.
       if (sessionChange) {
+        // The frame takes the new id at once, so the snapshot has to as well,
+        // with nothing held back for the grid to settle. Until it is
+        // published, every store that keys on SubSessionID would file this
+        // session's frames under the last one.
+        sessionDue = true;
         lastSessionSignature = null;
-        mapRecorder.reset(activeTrackName);
-      }
-      if (sessionChange && sessionChange !== 'stamp') {
-        // 'event' is the sim's own StartSession/EndSession callback. The other
-        // two are inferences from the clock or the lap count, and worth
-        // telling apart in the log when one of them fires instead.
-        // A stamp change is already obvious from the track or session-type
-        // lines around it. These two are not: nothing else in the log would
-        // say why every consumer just reset.
+        rosterGate.reset();
+        // The same session picked up again keeps what it has learned so far,
+        // and a placeholder for no track has nothing to throw away.
+        if (sessionChange !== 'resumed' && sessionChange !== 'unnamed') {
+          mapRecorder.reset(activeTrackName);
+          mapRegistration.restart();
+          worldTracks.restart();
+          sampleGate.reset();
+        }
+        // Nothing else in the log would say why every consumer just reset, or
+        // why one did not.
         logger.info(
-          sessionChange === 'event'
-            ? `[lmuSdkBridge] Session boundary reported by the sim; ` +
-                `id=${sessionIdentity.current()}`
-            : `[lmuSdkBridge] New session detected from the ${sessionChange} ` +
-                `going backwards; id=${sessionIdentity.current()}`
+          sessionChange === 'resumed'
+            ? `[lmuSdkBridge] Same session as before; id=${sessionIdentity.current()}`
+            : sessionChange === 'unnamed'
+              ? `[lmuSdkBridge] No track yet; id=${sessionIdentity.current()}`
+              : `[lmuSdkBridge] New session (${sessionChange}); id=${sessionIdentity.current()}`
         );
       }
 
@@ -882,6 +946,23 @@ export async function publishLmuSDKEvents(
         );
       }
 
+      // Ahead of the frame that carries the new id, for the same reason. A
+      // change seen on a telemetry read has no snapshot to send, so its frame
+      // is held and the next pass reads the session. A second read here could
+      // land in a later session than the one the id was given for.
+      if (sessionDue) {
+        if (!session) {
+          perfMetrics.markEnd('processTelemetry');
+          await new Promise((resolve) =>
+            setTimeout(resolve, TELEMETRY_POLL_INTERVAL)
+          );
+          continue;
+        }
+        publishSession(session, raw.session, tickTime);
+        session = null;
+        sessionDue = false;
+      }
+
       perfMetrics.markStart('lifecycleTelemetry');
       const telemetry = mapLmuTelemetry(
         raw,
@@ -897,7 +978,8 @@ export async function publishLmuSDKEvents(
         frozen,
         penaltyChannels,
         gameState,
-        sessionLengthState
+        sessionLengthState,
+        dataFreeze.clockStopped()
       );
       lifecycle?._onTelemetry(telemetry);
       perfMetrics.markEnd('lifecycleTelemetry');
@@ -943,11 +1025,12 @@ export async function publishLmuSDKEvents(
       }
       latestLapDistM = raw.lapDist;
       perfMetrics.markStart('lmuWorldTrack');
+      // The same tolerance as the session id, so a step back that keeps the
+      // session does not throw away what it has registered.
       const sessionRestarted =
-        sessionChange !== null ||
         (lastSessionNumber !== undefined &&
           raw.session !== lastSessionNumber) ||
-        raw.currentET < lastScoringET - 1;
+        raw.currentET < lastScoringET - CLOCK_TOLERANCE_SECONDS;
       lastSessionNumber = raw.session;
       lastScoringET = raw.currentET;
       if (sessionRestarted) {
@@ -1106,41 +1189,7 @@ export async function publishLmuSDKEvents(
         // charge it with the last rebuild's time.
         mapSessionMs = 0;
       }
-      if (session) {
-        leagueChanged = false;
-        latestRawSession = session;
-        const leagueSession = league.session(session);
-        latestSession = leagueSession;
-        // The other half: a whole-snapshot structured clone to every visible
-        // overlay window, plus whatever the lifecycle and the processors do
-        // with it. Measured apart from the build because the two are fixed by
-        // different things.
-        perfMetrics.markStart('publishSession');
-        const publishStartedAt = performance.now();
-        lifecycle?._onSession(session);
-        processorHost?.onSession(leagueSession);
-        overlayManager.publishMessage('sessionData', leagueSession);
-        sentTrackMap = publishedTrackMap;
-        const publishMs = performance.now() - publishStartedAt;
-        perfMetrics.markEnd('publishSession');
-
-        // Reported without PERF_METRICS, because by the time someone wants
-        // this number the sim has already stuttered and they are reading the
-        // log they have rather than relaunching to collect a better one.
-        const total = mapSessionMs + publishMs;
-        if (
-          total >= SLOW_SESSION_MS &&
-          tickTime - lastSlowSessionLog >= SLOW_SESSION_LOG_INTERVAL_MS
-        ) {
-          lastSlowSessionLog = tickTime;
-          logger.warn(
-            `[lmuSdkBridge] Slow session update: ${total.toFixed(1)}ms ` +
-              `(build ${mapSessionMs.toFixed(1)}ms, publish ${publishMs.toFixed(1)}ms) ` +
-              `for ${session.DriverInfo?.Drivers?.length ?? 0} drivers`
-          );
-        }
-        sessionCallbacks.forEach((callback) => callback(leagueSession));
-      }
+      if (session) publishSession(session, raw.session, tickTime);
 
       perfMetrics.markEnd('processTelemetry');
 
@@ -1232,7 +1281,11 @@ export async function publishLmuSDKEvents(
       unsubscribeLeague();
       restPoller.stop();
       trackWidth.flush();
-      void Promise.all([mapStorage.close(), worldTrackStorage.close()]);
+      void Promise.all([
+        mapStorage.close(),
+        worldTrackStorage.close(),
+        sessionRecords?.close(),
+      ]);
       ratingClient.reset();
       // Cache writes are debounced behind an unref'd timer, so a rating
       // resolved in the last second before a quit is only on disk if it is

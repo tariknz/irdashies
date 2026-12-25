@@ -613,6 +613,31 @@ describe('sessionLifecycle', () => {
       expect(typeSpy).toHaveBeenCalledExactlyOnceWith('Practice');
     });
 
+    it('tells of a new session number that comes with the session info', () => {
+      const lifecycle = createSessionLifecycle();
+      const numberSpy = vi.fn();
+      lifecycle.onSessionNumChange(numberSpy);
+      const enter = (subSession: number, sessionNum: number) => {
+        lifecycle._onSession(
+          makeSessionList(
+            [{ SessionNum: sessionNum, SessionType: 'Practice' }],
+            subSession
+          ),
+          sessionNum
+        );
+        lifecycle._onTelemetry(makeTelemetry(sessionNum));
+      };
+
+      enter(1001, 1);
+      expect(numberSpy).not.toHaveBeenCalled();
+      enter(2002, 5);
+      expect(numberSpy).toHaveBeenCalledTimes(1);
+      // The same kind of session again, and the same session again.
+      enter(3003, 5);
+      enter(3003, 5);
+      expect(numberSpy).toHaveBeenCalledTimes(1);
+    });
+
     it('stays quiet while the event is the same', () => {
       const lifecycle = createSessionLifecycle();
       const typeSpy = vi.fn();

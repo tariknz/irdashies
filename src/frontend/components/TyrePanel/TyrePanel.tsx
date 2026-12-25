@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import {
   useActiveSimulator,
   useCarConditionSnapshot,
@@ -15,9 +16,15 @@ import {
   type TyreZoneReading,
   type WearCondition,
 } from './tyreConditions';
+import { useT } from '@irdashies/i18n';
 import { useWidgetOfType } from '@irdashies/domain/widgetInstance';
 
-const corners = ['FL', 'FR', 'RL', 'RR'] as const;
+const CORNER_KEYS = [
+  'corner.frontLeft.short',
+  'corner.frontRight.short',
+  'corner.rearLeft.short',
+  'corner.rearRight.short',
+] as const;
 
 const temperatureStyles: Record<TemperatureCondition, string> = {
   cold: 'text-sky-300',
@@ -56,6 +63,17 @@ export function TyrePanelView({
   wear,
   isLive,
 }: TyrePanelViewProps) {
+  const t = useT('widgets/tyrepanel');
+  const texts = useMemo(
+    () => ({
+      title: t('title'),
+      bands: t('bands'),
+      live: t('state.live'),
+      pitSnapshot: t('state.pitSnapshot'),
+      corners: CORNER_KEYS.map((key) => t(key)),
+    }),
+    [t]
+  );
   const coldThreshold = config.temperatureThresholds?.cold ?? 70;
   const hotThreshold = config.temperatureThresholds?.hot ?? 100;
   const wornThreshold = config.wearThresholds?.worn ?? 60;
@@ -69,14 +87,14 @@ export function TyrePanelView({
       }}
     >
       <div className="mb-1 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider">
-        <span className="text-slate-400">Tyres</span>
-        <span className="text-slate-500">In · Mid · Out</span>
+        <span className="text-slate-400">{texts.title}</span>
+        <span className="text-slate-500">{texts.bands}</span>
         <span className={isLive ? 'text-emerald-400/80' : 'text-amber-300/80'}>
-          {isLive ? 'Live' : 'Pit snapshot'}
+          {isLive ? texts.live : texts.pitSnapshot}
         </span>
       </div>
       <div className="grid h-[calc(100%-18px)] grid-cols-2 gap-x-3 gap-y-1.5">
-        {corners.map((corner, index) => {
+        {texts.corners.map((corner, index) => {
           const zones = temperatures?.[index] ?? [];
           const pressureKpa = pressure?.[index];
           const displayedPressure =
@@ -92,7 +110,7 @@ export function TyrePanelView({
           return (
             <div
               className="flex min-w-0 items-start justify-between rounded-sm border border-slate-700/70 bg-slate-800/70 px-2 py-1"
-              key={corner}
+              key={CORNER_KEYS[index]}
             >
               <span className="text-xs font-bold leading-4 text-white">
                 {corner}

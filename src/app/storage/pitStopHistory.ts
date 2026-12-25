@@ -109,6 +109,7 @@ const sanitizeStop = (
     ...(isWheelSet(raw.wheelsIn) ? { wheelsIn: raw.wheelsIn } : {}),
     ...(isWheelSet(raw.wheelsOut) ? { wheelsOut: raw.wheelsOut } : {}),
     ...(raw.interrupted === true ? { interrupted: true } : {}),
+    ...(raw.endedWithSession === true ? { endedWithSession: true } : {}),
     // Version 1 used the same close path for interrupted visits, leaving
     // class position out at zero. Keep the log, but don't count those exits.
     ...(raw.completionUnknown === true ||

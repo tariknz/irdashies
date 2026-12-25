@@ -298,8 +298,10 @@ PitStopsView.displayName = 'PitStopsView';
 export const GantryPitStops = memo((props: ViewState) => {
   const data = usePitStopData();
   const isReplayPlaying = Boolean(useTrackStateSelector(selectIsReplayPlaying));
-  // Matches when the main process stops recording stops.
-  const timersPaused = useReplayContextSnapshot().mode === 'replayFile';
+  // Matches when the main process stops recording stops, or the sim's clock
+  // stops under them.
+  const isReplayFile = useReplayContextSnapshot().mode === 'replayFile';
+  const timersPaused = isReplayFile || data.clockStopped === true;
   return (
     <PitStopsView
       {...props}

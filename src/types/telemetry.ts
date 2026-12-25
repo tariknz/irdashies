@@ -109,6 +109,17 @@ export type Telemetry = {
    */
   LmuNotInSession?: TelemetryVar<boolean[]>;
   /**
+   * True once the session is over for every car: time is up in practice or
+   * qualifying, the sim reported its end, or the player left it. A race waits
+   * for each car, see LmuCarIdxFinishStatus. iRacing never publishes it.
+   */
+  LmuSessionOver?: TelemetryVar<boolean[]>;
+  /**
+   * True while LMU's session clock stands still: paused, or left behind by a
+   * session that ended. iRacing never publishes it.
+   */
+  LmuClockStopped?: TelemetryVar<boolean[]>;
+  /**
    * True while LMU's GetGameState says the player is not in the car: at the
    * monitor, or out of any session or game. The driving gate reads it before
    * the pit terms, which stay true for a car left in the pit lane or stall

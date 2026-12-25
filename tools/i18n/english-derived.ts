@@ -41,16 +41,6 @@ export const DERIVED: readonly Derived[] = [
     texts: ['Lap {{lap}}'],
   },
   {
-    file: 'src/frontend/components/Damage/components/DamageDisplay.tsx',
-    template: '{{name}} warning active',
-    texts: [
-      'Oil warning active',
-      'Fuel pressure warning active',
-      'Engine warning active',
-      'Water temp warning active',
-    ],
-  },
-  {
     file: 'src/frontend/components/FuelCalculator/widgets/FuelCalculatorHeader.tsx',
     template: '{{confidence}} confidence',
     texts: [
