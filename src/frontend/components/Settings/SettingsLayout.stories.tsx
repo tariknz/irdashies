@@ -930,8 +930,8 @@ const leaguePreview: LeagueSettings = {
       id: 'sunday-cup',
       name: 'Sunday Cup',
       classes: [
-        { id: 'pro', name: 'Pro', color: '#dc2626', speed: 102 },
-        { id: 'am', name: 'Am', color: '#3b82f6', speed: 101 },
+        { id: 'pro', name: 'Pro', color: '#dc2626', speed: 300 },
+        { id: 'am', name: 'Am', color: '#3b82f6', speed: 299 },
       ],
       rules: [
         {
