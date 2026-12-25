@@ -27,10 +27,20 @@ import { BRAKE_POINT_LOOKBACK_M } from '../layout';
  */
 export type LastCornerLabelStyle = 'name' | 'number';
 
-/** A kept corner with its display label resolved. */
+/**
+ * A kept corner. Its id is made unique within a split complex, and it carries
+ * no label: the label follows the label style and the language, and neither
+ * may restart the comparison that holds the history.
+ */
 interface PanelCorner extends LovelyTrackSection {
-  label: string;
+  /** Index of its complex in lap order, for a counted turn number. */
+  group: number;
+  /** A, B … within a split complex; empty for a corner on its own. */
+  suffix: string;
 }
+
+/** A completed corner as recorded; its label is added when it is shown. */
+type RecordedCorner = Omit<LastCornerEntry, 'label'>;
 
 export interface LastCornerEntry {
   sectionId: string;
@@ -58,6 +68,7 @@ export interface LastCornerEntry {
 export const MAX_LAST_CORNER_HISTORY = 5;
 
 const EMPTY: LastCornerEntry[] = [];
+const NOTHING_RECORDED: RecordedCorner[] = [];
 const NO_BRAKE_POINTS = new Float32Array(0);
 
 /**
@@ -103,9 +114,27 @@ const groupSections = (
 };
 
 /**
- * Label every kept section, and give the halves of a split complex distinct
- * `section_id`s — the id is a row's identity, and it deliberately does not
- * depend on `labelStyle` so history survives that setting being toggled.
+ * Give the halves of a split complex distinct `section_id`s. The id is a row's
+ * identity, and it deliberately depends on neither the label style nor the
+ * language, so history survives either being changed.
+ */
+const splitCorners = (kept: readonly LovelyTrackSection[]): PanelCorner[] =>
+  groupSections(kept).flatMap((group, groupIdx) =>
+    group.map((section, idx) => {
+      const suffix = group.length > 1 ? suffixAt(idx) : '';
+      return {
+        ...section,
+        section_id: suffix
+          ? `${section.section_id}_${suffix.toLowerCase()}`
+          : section.section_id,
+        group: groupIdx,
+        suffix,
+      };
+    })
+  );
+
+/**
+ * The display label of each corner, parallel to `corners`.
  *
  * Turn numbers come from the track data where it has them, and are otherwise
  * counted off the corners themselves. All-or-nothing rather than per corner:
@@ -115,35 +144,29 @@ const groupSections = (
  * and T20 that way), so they count *named* corners.
  */
 const labelCorners = (
-  kept: readonly LovelyTrackSection[],
+  corners: readonly PanelCorner[],
   labelStyle: LastCornerLabelStyle,
   t: Translate
-): PanelCorner[] => {
-  const groups = groupSections(kept);
+): string[] => {
   const numbered = labelStyle === 'number';
-  const useTrackNumbers = groups.every((group) => !!group[0].corner_number);
+  // The first section of each complex names it.
+  const firsts = corners.filter(
+    (corner, idx) => idx === 0 || corners[idx - 1].group !== corner.group
+  );
+  const useTrackNumbers = firsts.every((first) => !!first.corner_number);
 
-  return groups.flatMap((group, groupIdx) => {
+  return corners.map((corner) => {
+    const first = firsts[corner.group];
     const base = numbered
       ? useTrackNumbers
-        ? (group[0].corner_number as string)
-        : t('common:turn.short', { number: groupIdx + 1 })
-      : baseLabelOf(group[0]);
-
-    return group.map((section, idx) => {
-      const suffix = group.length > 1 ? suffixAt(idx) : '';
-      return {
-        ...section,
-        section_id: suffix
-          ? `${section.section_id}_${suffix.toLowerCase()}`
-          : section.section_id,
-        label: numbered
-          ? `${base}${suffix}`
-          : suffix
-            ? `${base} ${suffix}`
-            : base,
-      };
-    });
+        ? (first.corner_number as string)
+        : t('common:turn.short', { number: corner.group + 1 })
+      : baseLabelOf(first);
+    return numbered
+      ? `${base}${corner.suffix}`
+      : corner.suffix
+        ? `${base} ${corner.suffix}`
+        : base;
   });
 };
 
@@ -170,24 +193,32 @@ const labelCorners = (
 const NO_LABELS: string[] = [];
 
 /**
- * Every corner on the current track, in lap order, with its display label
- * resolved. Memoised on the bundled track data, so the two hooks below share
- * one pass over it per track rather than each doing their own.
+ * Every corner on the current track, in lap order. Memoised on the bundled
+ * track data alone, so the two hooks below share one pass over it per track
+ * rather than each doing their own.
  */
-const useTrackCorners = (
-  enabled: boolean,
-  labelStyle: LastCornerLabelStyle
-): PanelCorner[] => {
-  const t = useT('widgets/laptrace');
+const useTrackCorners = (enabled: boolean): PanelCorner[] => {
   const { sections } = useLovelyTrackData();
 
   return useMemo(() => {
     // Nothing below is worth doing for a panel that is switched off.
     if (!enabled) return [];
 
-    const kept = keptCornerSections(sections);
-    return labelCorners(kept, labelStyle, t);
-  }, [sections, enabled, labelStyle, t]);
+    return splitCorners(keptCornerSections(sections));
+  }, [sections, enabled]);
+};
+
+/** The label of each corner, parallel to `corners`. */
+const useCornerLabels = (
+  corners: readonly PanelCorner[],
+  labelStyle: LastCornerLabelStyle
+): string[] => {
+  const t = useT('widgets/laptrace');
+  return useMemo(
+    () =>
+      corners.length === 0 ? NO_LABELS : labelCorners(corners, labelStyle, t),
+    [corners, labelStyle, t]
+  );
 };
 
 /**
@@ -204,12 +235,7 @@ export const useLastCornerLabels = (
   enabled: boolean,
   labelStyle: LastCornerLabelStyle = 'name'
 ): string[] => {
-  const corners = useTrackCorners(enabled, labelStyle);
-
-  return useMemo(
-    () => (corners.length === 0 ? NO_LABELS : corners.map((c) => c.label)),
-    [corners]
-  );
+  return useCornerLabels(useTrackCorners(enabled), labelStyle);
 };
 
 export const useLastCornerComparison = (
@@ -226,7 +252,8 @@ export const useLastCornerComparison = (
   const referenceLap = useLapTraceStore((s) => s.referenceLap);
   const trackLengthM = useLapTraceStore((s) => s.trackLengthM);
 
-  const corners = useTrackCorners(enabled, labelStyle);
+  const corners = useTrackCorners(enabled);
+  const labels = useCornerLabels(corners, labelStyle);
 
   /**
    * The reference lap's brake point for each corner, parallel to `corners`.
@@ -262,8 +289,8 @@ export const useLastCornerComparison = (
     });
   }, [corners, referenceLap, trackLengthM, brakeCueMinPeak]);
 
-  const [entries, setEntries] = useState<LastCornerEntry[]>(EMPTY);
-  const entriesRef = useRef<LastCornerEntry[]>(EMPTY);
+  const [entries, setEntries] = useState<RecordedCorner[]>(NOTHING_RECORDED);
+  const entriesRef = useRef<RecordedCorner[]>(NOTHING_RECORDED);
   // Read inside the per-frame callback, so it never restarts the subscription.
   const brakePointsRef = useRef(cornerBrakePointsM);
   brakePointsRef.current = cornerBrakePointsM;
@@ -278,7 +305,7 @@ export const useLastCornerComparison = (
     lapSerial: -1,
   });
 
-  const publish = useCallback((next: LastCornerEntry[]) => {
+  const publish = useCallback((next: RecordedCorner[]) => {
     entriesRef.current = next;
     setEntries(next);
   }, []);
@@ -291,7 +318,7 @@ export const useLastCornerComparison = (
    */
   const clearHistory = useCallback(() => {
     if (entriesRef.current.length === 0) return;
-    publish(EMPTY);
+    publish(NOTHING_RECORDED);
   }, [publish]);
 
   /**
@@ -311,9 +338,8 @@ export const useLastCornerComparison = (
       } | null
     ) => {
       if (!deltas) return;
-      const entry: LastCornerEntry = {
+      const entry: RecordedCorner = {
         sectionId: corner.section_id,
-        label: corner.label,
         completedAt: Date.now(),
         ...deltas,
       };
@@ -518,5 +544,17 @@ export const useLastCornerComparison = (
     };
   }, [corners, enabled, clearHistory, addCompletedCorner]);
 
-  return entries;
+  // Labelled when shown, so a new label style or language relabels the
+  // history instead of clearing it. A corner of another track is dropped: it
+  // is cleared once the comparison restarts for the new one.
+  return useMemo(() => {
+    if (entries.length === 0) return EMPTY;
+    const labelOf = new Map(
+      corners.map((corner, idx) => [corner.section_id, labels[idx]])
+    );
+    return entries.flatMap((entry) => {
+      const label = labelOf.get(entry.sectionId);
+      return label === undefined ? [] : [{ ...entry, label }];
+    });
+  }, [entries, corners, labels]);
 };
