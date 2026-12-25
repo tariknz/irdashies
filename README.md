@@ -87,6 +87,7 @@ Displays the throttle, clutch, and brake input traces, as well as the current ge
   - Optional raw input values showing actual pedal/wheel inputs without sim processing (e.g. ABS, traction control)
 - Current gear display with speed (auto/mph/km/h units) and dynamic sizing to fit container
 - Optional speed-first gear layout
+- Optional corner speeds: top speed before braking and lowest speed in the corner, each next to the previous lap, with optional green/red comparison colors
 - Steering wheel visualization with multiple styles (default, formula, LMP, NASCAR, U-shape, ring) and color themes (light/dark)
 - Customizable display order for all components
 - Drag-and-drop layout editor to arrange traces, bars, steering, gear, and ABS indicators

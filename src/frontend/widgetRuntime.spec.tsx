@@ -74,7 +74,11 @@ describe('widget runtime metadata', () => {
   it('discovers Input and Tachometer as driver-control channel consumers', () => {
     expect(getWidgetRuntimeDefinition('input')).toMatchObject({
       sessionData: true,
-      channels: ['driver-controls.snapshot', 'track-state.snapshot'],
+      channels: [
+        'driver-controls.snapshot',
+        'track-state.snapshot',
+        'lap-trace.sample',
+      ],
       channelRates: { 'driver-controls.snapshot': 60 },
     });
     expect(getWidgetRuntimeDefinition('tachometer')).toMatchObject({

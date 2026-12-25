@@ -3,12 +3,14 @@ import { resolveLayoutTree } from '@irdashies/domain/layoutTree';
 
 export { hasLayoutTree, isEmptyLayoutTree } from '@irdashies/domain/layoutTree';
 
-export type InputElementId = 'trace' | 'bar' | 'gear' | 'abs' | 'steer';
+export type InputElementId =
+  'trace' | 'bar' | 'gear' | 'cornerSpeeds' | 'abs' | 'steer';
 
 export const INPUT_ELEMENTS: { id: InputElementId; label: string }[] = [
   { id: 'trace', label: 'Trace' },
   { id: 'bar', label: 'Bar' },
   { id: 'gear', label: 'Gear' },
+  { id: 'cornerSpeeds', label: 'Corner Speeds' },
   { id: 'abs', label: 'ABS' },
   { id: 'steer', label: 'Steer' },
 ];
@@ -36,6 +38,8 @@ export const buildDefaultInputTree = (
     trace: !!config.trace?.enabled,
     bar: !!config.bar?.enabled,
     gear: !!config.gear?.enabled && !steerIsRing,
+    // Newer than the enabled flags: only ever added in the layout editor.
+    cornerSpeeds: false,
     abs: !!config.abs?.enabled,
     steer: !!config.steer?.enabled,
   };

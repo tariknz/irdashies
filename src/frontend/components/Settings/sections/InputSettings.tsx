@@ -370,6 +370,15 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                         </SettingsSection>
                       )}
                     </SettingsSection>
+
+                    <SettingsSection title="Corner Speeds">
+                      <p className="text-sm text-slate-400">
+                        Top speed before braking and lowest speed in the corner,
+                        each next to the previous lap. Add it from the Layout
+                        tab. Uses the Speed Unit set for Gear.
+                      </p>
+                      <SettingProp path="cornerSpeeds.colorComparison" />
+                    </SettingsSection>
                   </div>
                 )}
 
