@@ -40,6 +40,7 @@ it('exposes get, set and a checked subscription', async () => {
     preference: { app: 'de', overlay: null },
     app: 'de',
     overlay: 'de',
+    saveFailed: false,
   };
   for (const listener of mock.listeners) {
     listener({}, null);

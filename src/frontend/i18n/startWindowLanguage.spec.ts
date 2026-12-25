@@ -13,6 +13,7 @@ const state = (app: string, overlay: string): LanguageState => ({
   preference: { app: null, overlay: null },
   app,
   overlay,
+  saveFailed: false,
 });
 
 /** The preload's bridge, as a window sees it. */

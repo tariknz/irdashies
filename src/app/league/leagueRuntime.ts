@@ -1,3 +1,4 @@
+import { fillMissingCarClasses } from './carClassCatalog';
 import { rememberSimSession } from './simSession';
 import {
   activeLeague,
@@ -42,7 +43,18 @@ export interface LeagueAdapter {
   onChange(callback: () => void): () => void;
 }
 
-export const createLeagueAdapter = (): LeagueAdapter => {
+export interface LeagueAdapterOptions {
+  /**
+   * Fill car class names a saved iRacing replay blanks from iRacing's class
+   * catalog before the league rules run. iRacing class ids only: LMU's
+   * classes are its own.
+   */
+  fillCarClasses?: boolean;
+}
+
+export const createLeagueAdapter = ({
+  fillCarClasses = false,
+}: LeagueAdapterOptions = {}): LeagueAdapter => {
   const rewriter = new LeagueFrameRewriter();
   let lastRaw: Session | null = null;
   let lastVersion = -1;
@@ -58,8 +70,9 @@ export const createLeagueAdapter = (): LeagueAdapter => {
         lastResult = raw;
         return raw;
       }
-      const result = applyLeagueToSession(raw, compiled);
-      rememberSimSession(result.session, raw);
+      const sim = fillCarClasses ? fillMissingCarClasses(raw) : raw;
+      const result = applyLeagueToSession(sim, compiled);
+      rememberSimSession(result.session, sim);
       rewriter.setPlan(result.plan);
       lastResult = result.session;
       return result.session;

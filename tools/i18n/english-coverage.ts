@@ -41,6 +41,14 @@ export const coverage = (
       .filter(([key]) => isGeneratedKey('settings', key))
       .map(([, value]) => normalizeValue(value)),
   ]);
+  // A key of these files, wherever the source holds it until it is looked up.
+  const isKey = (text: string, namespaces: readonly string[]) => {
+    const [key, name] = text.split(':').reverse();
+    return (name ? [name] : namespaces).some((namespace) => {
+      const catalogue = catalogues[namespace] ?? {};
+      return key in catalogue || `${key}_other` in catalogue;
+    });
+  };
   const ignored = new Map(rules.map((rule) => [rule, 0]));
   const missing: CoverageReport['missing'] = [];
   let covered = 0;
@@ -93,7 +101,8 @@ export const coverage = (
       for (const variant of text.shown) {
         const value = normalizeValue(variant);
         const rule = ignoreReason(text, variant, rules);
-        if (has(value) || isDerived(value)) covered++;
+        if (has(value) || isDerived(value) || isKey(variant, entry.namespaces))
+          covered++;
         else if (rule) ignored.set(rule, (ignored.get(rule) ?? 0) + 1);
         else
           missing.push({

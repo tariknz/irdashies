@@ -139,6 +139,18 @@ describe('colors', () => {
       });
     });
 
+    it('gives a custom color an opaque, darker class info like the sim classes', () => {
+      document.getElementById('irdashies-class-colors')?.remove();
+      getTailwindStyle(0xdc2626, undefined, true);
+
+      const rules =
+        document.getElementById('irdashies-class-colors')?.textContent ?? '';
+      expect(rules).toContain(
+        '.class-color-dc2626-icon{background-color:oklch(from #dc2626 min(calc(l * 0.65), 0.476) calc(c * 0.65) h);border-color:#dc2626}'
+      );
+      expect(rules).not.toContain('#dc26264d');
+    });
+
     it('adds the rules for a custom color once per document', () => {
       document.getElementById('irdashies-class-colors')?.remove();
       getTailwindStyle(0x123abc, undefined, true);

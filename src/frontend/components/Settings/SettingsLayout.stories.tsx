@@ -22,6 +22,7 @@ import type {
   Session,
 } from '@irdashies/types';
 import { DEFAULT_KEYBINDINGS, releaseNotesFixture } from '@irdashies/types';
+import { mockLanguageBridge } from './mockLanguageBridge';
 import { SettingsLayout } from './SettingsLayout';
 import { GitHubStarNotice } from './GitHubStarPrompt/GitHubStarPrompt';
 import {
@@ -321,6 +322,25 @@ export const OverlaysActivatedFirst: Story = {
 
 export const GeneralSettings: Story = {
   args: { initialPath: '/settings/general' },
+  beforeEach: () => {
+    const previous = window.languageBridge;
+    window.languageBridge = mockLanguageBridge();
+    return () => {
+      window.languageBridge = previous;
+    };
+  },
+};
+
+/** The language choice could not be saved, so it may reset on restart. */
+export const GeneralSettingsLanguageNotSaved: Story = {
+  args: { initialPath: '/settings/general' },
+  beforeEach: () => {
+    const previous = window.languageBridge;
+    window.languageBridge = mockLanguageBridge({ saveFailed: true });
+    return () => {
+      window.languageBridge = previous;
+    };
+  },
 };
 
 /** The About page, with what usage analytics collects. */
@@ -910,8 +930,8 @@ const leaguePreview: LeagueSettings = {
       id: 'sunday-cup',
       name: 'Sunday Cup',
       classes: [
-        { id: 'pro', name: 'Pro', color: '#dc2626', speed: 102 },
-        { id: 'am', name: 'Am', color: '#3b82f6', speed: 101 },
+        { id: 'pro', name: 'Pro', color: '#dc2626', speed: 300 },
+        { id: 'am', name: 'Am', color: '#3b82f6', speed: 299 },
       ],
       rules: [
         {

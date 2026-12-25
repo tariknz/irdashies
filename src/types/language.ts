@@ -18,6 +18,8 @@ export type LanguageRole = keyof LanguagePreference;
 /** The preference, and the available language each part resolves to. */
 export interface LanguageState extends Record<LanguageRole, string> {
   preference: LanguagePreference;
+  /** The last choice could not be saved, so the next start may not keep it. */
+  saveFailed: boolean;
 }
 
 export interface LanguageBridge {
@@ -30,12 +32,14 @@ export interface LanguageBridge {
 
 export const isLanguageState = (value: unknown): value is LanguageState => {
   if (!value || typeof value !== 'object') return false;
-  const { app, overlay, preference } = value as Partial<LanguageState>;
+  const { app, overlay, preference, saveFailed } =
+    value as Partial<LanguageState>;
   const isChoice = (choice: unknown) =>
     choice === null || typeof choice === 'string';
   return (
     typeof app === 'string' &&
     typeof overlay === 'string' &&
+    typeof saveFailed === 'boolean' &&
     !!preference &&
     typeof preference === 'object' &&
     isChoice(preference.app) &&
