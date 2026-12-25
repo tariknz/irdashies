@@ -42,6 +42,8 @@ import {
 import { OverlayManager } from '../../overlayManager';
 import { loadSimWidgetSupport } from '../../storage/simWidgetSupport';
 import {
+  getPitTimingSharing,
+  setPitTimingSharing,
   getAnalyticsOptOut as getAnalyticsOptOutStorage,
   setAnalyticsOptOut as setAnalyticsOptOutStorage,
 } from '../../storage/analytics';
@@ -464,6 +466,18 @@ export async function publishDashboardUpdates(
     }
   );
   ipcMain.handle('getSimWidgetSupport', () => loadSimWidgetSupport());
+
+  ipcMain.handle(
+    'getPitTimingSharing',
+    async ({ sender }) =>
+      overlayManager.isSettingsWebContents(sender) &&
+      (await getPitTimingSharing()) === true
+  );
+  ipcMain.handle('setPitTimingSharing', ({ sender }, enabled: unknown) => {
+    if (!overlayManager.isSettingsWebContents(sender))
+      throw new Error('Only Settings can change pit timing sharing');
+    return setPitTimingSharing(enabled);
+  });
 
   ipcMain.handle('getAnalyticsOptOut', () => {
     return getAnalyticsOptOutStorage();

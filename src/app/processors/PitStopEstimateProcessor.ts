@@ -63,7 +63,11 @@ import {
   type RaceField,
   type ResolvedServiceRule,
 } from './pitStop/pitStopModel';
-import { timingKey, type CommunityTable } from './pitStop/communityTiming';
+import {
+  communityService,
+  timingKey,
+  type CommunityTable,
+} from './pitStop/communityTiming';
 import baselines from './pitStop/communityBaselines.json';
 import { ruleSetKey } from './pitStop/pitServiceRules';
 
@@ -1146,6 +1150,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     this.approachLength = window.before + ENTRY_TOLERANCE_PCT;
     this.resolvedEnd = exitPct === null ? null : wrap01(exitPct + window.after);
     this.resolvedService = resolveServiceRule({
+      community: communityService(baselines, player.carId, this.ruleSet),
       file,
       ruleSet: this.ruleSet,
       carId: player.carId,
@@ -1160,7 +1165,12 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     const input = {
       maxStationarySeconds: this.maxStopSeconds,
       community: (baselines as CommunityTable)[
-        timingKey(this.trackId, player.carClassId, this.pitSpeedLimitKph)
+        timingKey(
+          this.trackId,
+          player.carClassId,
+          this.pitSpeedLimitKph,
+          player.carId
+        )
       ],
       nominalLapSeconds: fallbackLap ?? 0,
       file,
@@ -1346,8 +1356,14 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       lane.source === 'model' ||
       lane.source === 'community' ||
       lane.source === 'otherCars' ||
-      (request.fuelLitres > 0 && service.fuelRateSource === 'generic') ||
-      (request.tyres > 0 && service.tyreSource === 'generic');
+      (request.fuelLitres > 0 &&
+        (service.fuelRateSource === 'generic' ||
+          service.fuelRateSource === 'community')) ||
+      (request.tyres > 0 &&
+        (service.tyreSource === 'generic' ||
+          service.tyreSource === 'community')) ||
+      ((request.fuelLitres > 0 || request.tyres > 0) &&
+        service.overheadSource === 'community');
     this.lastPlan = {
       lane,
       service: serviceTime,

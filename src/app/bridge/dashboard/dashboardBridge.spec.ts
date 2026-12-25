@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   listeners: new Map<string, (...args: unknown[]) => unknown>(),
   readFile: vi.fn(),
   writeData: vi.fn(),
+  writeDataAsync: vi.fn(),
   refresh: vi.fn(),
   publish: vi.fn(),
   closeOrCreate: vi.fn(),
@@ -46,6 +47,8 @@ vi.mock('../../storage/storage', () => ({
         ? mocks.dashboards
         : undefined,
   writeData: mocks.writeData,
+  writeDataAsync: mocks.writeDataAsync,
+  readDataAsync: async () => undefined,
 }));
 vi.mock('../../storage/driverTagSettings', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../storage/driverTagSettings')>()),
@@ -85,6 +88,7 @@ beforeEach(() => {
 beforeAll(async () => {
   await publishDashboardUpdates(
     {
+      isSettingsWebContents: (sender: unknown) => sender === 'settings',
       closeOrCreateWindows: mocks.closeOrCreate,
       publishMessage: mocks.publish,
       publishProfileTransition: vi.fn(),
@@ -93,6 +97,19 @@ beforeAll(async () => {
     } as unknown as OverlayManager,
     {} as Analytics
   );
+});
+
+it('limits pit timing consent to a boolean from desktop Settings', async () => {
+  const set = mocks.handlers.get('setPitTimingSharing');
+  const settings = { sender: 'settings' };
+  expect(await mocks.handlers.get('getPitTimingSharing')?.(settings)).toBe(
+    false
+  );
+  expect(() => set?.({ sender: 'overlay' }, true)).toThrow();
+  await expect(set?.(settings, 'true')).rejects.toThrow();
+  expect(mocks.writeDataAsync).not.toHaveBeenCalled();
+  await set?.(settings, true);
+  expect(mocks.writeDataAsync).toHaveBeenCalledWith('sharePitTimings', true);
 });
 
 describe('driver tag settings', () => {

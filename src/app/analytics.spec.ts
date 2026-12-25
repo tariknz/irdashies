@@ -51,6 +51,7 @@ vi.mock('./storage/storage', () => ({
 }));
 
 vi.mock('./storage/analytics', () => ({
+  getPitTimingSharing: vi.fn().mockResolvedValue(false),
   getAnalyticsOptOut: vi.fn().mockReturnValue(true),
 }));
 
@@ -74,7 +75,7 @@ vi.mock('./storage/simulatorUsage', async (importOriginal) => {
 
 import { Analytics, withSimulatorOnException } from './analytics';
 import logger from './logger';
-import { getAnalyticsOptOut } from './storage/analytics';
+import { getAnalyticsOptOut, getPitTimingSharing } from './storage/analytics';
 import {
   readDataAsync,
   writeDataAsync,
@@ -473,6 +474,71 @@ describe('Analytics startup pit lane calibration', () => {
     await fs.rm(userDataPath.value, { recursive: true, force: true });
   });
 
+  it('requires explicit consent and rechecks before publishing a service summary', async () => {
+    const { getPitStopModelStore } = await import('./storage/pitStopModel');
+    const store = getPitStopModelStore();
+    const original = store.read();
+    const read = vi.spyOn(store, 'read').mockReturnValue({
+      ...original,
+      service: {
+        'imsa:173': [
+          {
+            at: 123,
+            build: 'private',
+            seriesId: 5,
+            trackId: 434,
+            carId: 173,
+            carClassId: 2708,
+            ruleSet: 'imsa',
+            serviceSeconds: 7,
+            stationarySeconds: 8,
+            fuelAddedLitres: 15,
+            fuelSeconds: 6,
+            tankLitres: 100,
+            tankPct: 1,
+            tyresChanged: 0,
+            repairSeconds: 0,
+            optionalRepairSeconds: 0,
+            fastRepair: false,
+            tearOff: true,
+          },
+        ],
+      },
+    });
+    try {
+      await startAndSettle();
+      expect(read).not.toHaveBeenCalled();
+      vi.mocked(getPitTimingSharing).mockResolvedValue(true);
+      vi.stubEnv('IRDASHIES_TELEMETRY_REPLAY', '1');
+      await startAndSettle(new Analytics(provider));
+      expect(read).not.toHaveBeenCalled();
+      vi.unstubAllEnvs();
+      vi.mocked(getPitTimingSharing)
+        .mockResolvedValueOnce(true)
+        .mockResolvedValueOnce(false);
+      await startAndSettle(new Analytics(provider));
+      expect(calibrationEvents()).toEqual([]);
+      await startAndSettle(new Analytics(provider));
+      expect(calibrationEvents()).toEqual([
+        expect.objectContaining({
+          event: 'pit_timing_summary',
+          properties: {
+            schema: 2,
+            timings: {
+              'fuel10:imsa:173': { seconds: 4, count: 1 },
+              'overhead:imsa:173': { seconds: 2, count: 1 },
+            },
+          },
+        }),
+      ]);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.mocked(getPitTimingSharing).mockResolvedValue(false);
+      vi.mocked(readDataAsync).mockClear();
+      vi.mocked(writeDataAsync).mockClear();
+    }
+  });
+
   it('shares only aggregated timing with the pilot enabled and skips acknowledged data', async () => {
     const { getPitStopModelStore } = await import('./storage/pitStopModel');
     const store = getPitStopModelStore();
@@ -503,6 +569,7 @@ describe('Analytics startup pit lane calibration', () => {
     });
     try {
       vi.stubEnv('IRDASHIES_SHARE_PIT_TIMINGS', '1');
+      vi.mocked(getPitTimingSharing).mockResolvedValue(undefined);
       await startAndSettle();
       await vi.waitFor(() =>
         expect(writeDataAsync).toHaveBeenCalledWith(
@@ -525,7 +592,11 @@ describe('Analytics startup pit lane calibration', () => {
       await startAndSettle(new Analytics(provider));
       await vi.waitFor(() => expect(readDataAsync).toHaveBeenCalledTimes(2));
       expect(calibrationEvents()).toHaveLength(1);
+      vi.mocked(getPitTimingSharing).mockResolvedValue(false);
+      await startAndSettle(new Analytics(provider));
+      expect(calibrationEvents()).toHaveLength(1);
     } finally {
+      vi.mocked(getPitTimingSharing).mockResolvedValue(false);
       vi.unstubAllEnvs();
     }
   });

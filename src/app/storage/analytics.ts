@@ -1,5 +1,5 @@
 import logger from '../logger';
-import { readData, writeData } from './storage';
+import { readData, writeData, readDataAsync, writeDataAsync } from './storage';
 
 const ANALYTICS_OPT_OUT_KEY = 'analyticsOptOut';
 let analyticsOptOut: boolean | undefined;
@@ -39,3 +39,17 @@ export const setAnalyticsOptOut = (optOut: boolean): void => {
     }
   }
 };
+
+// This is an installation preference, never a dashboard export or profile setting.
+const TIMING_KEY = 'sharePitTimings';
+export async function getPitTimingSharing(): Promise<boolean | undefined> {
+  const value = await readDataAsync<unknown>(TIMING_KEY);
+  // Only installations with no saved choice can use the legacy lane pilot.
+  return value === undefined ? undefined : value === true;
+}
+
+export async function setPitTimingSharing(enabled: unknown): Promise<void> {
+  if (typeof enabled !== 'boolean' || (enabled && getAnalyticsOptOut()))
+    throw new Error('Invalid pit timing preference');
+  await writeDataAsync(TIMING_KEY, enabled);
+}
