@@ -3,6 +3,7 @@ import type { IrSdkSourceBridge, Session } from '@irdashies/types';
 import logger from '../../logger';
 import type { OverlayManager } from '../../overlayManager';
 import type { SessionLifecycle } from '../../sessionLifecycle';
+import type { LmuGameState } from '../../lmu/gameState';
 
 /**
  * The LMU bridge's telemetry loop is the only thing that ever reports the sim
@@ -74,7 +75,12 @@ const mapSessionSpy = vi.hoisted(() =>
  * bump its revision without any HTTP.
  */
 const restState = vi.hoisted(() => ({
-  data: { revision: 0, cells: {}, session: {} as Record<string, unknown> },
+  data: {
+    revision: 0,
+    cells: {},
+    session: {} as Record<string, unknown>,
+    gameState: undefined as LmuGameState | undefined,
+  },
   poller: {
     setActive: vi.fn(),
     invalidateOnce: vi.fn(),
@@ -1262,12 +1268,15 @@ describe('publishLmuSDKEvents and nationality retries', () => {
     sdkState.drivers = [{ id: 0, name: 'Ana Silva', control: 2 }];
     restState.data.revision = 0;
     restState.data.session = {};
+    restState.data.gameState = undefined;
     worldTrackState.map = { marker: 'world track' };
   });
 
   afterEach(() => {
     sdkState.gameMode = 0;
     sdkState.drivers = [];
+    sdkState.trackName = 'Test Track';
+    restState.data.gameState = undefined;
     vi.restoreAllMocks();
   });
 
@@ -1335,6 +1344,98 @@ describe('publishLmuSDKEvents and nationality retries', () => {
       bridge.stop();
     }
   });
+
+  it('asks afresh after a disconnect and reconnect', async () => {
+    let now = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const overlayManager = createOverlayManager();
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const bridge = await publishLmuSDKEvents(overlayManager);
+
+    try {
+      await vi.waitFor(() => expect(teamsBursts()).toHaveLength(1));
+      expect(teamsBursts()[0][1]).toMatchObject({ delayMs: 1000 });
+
+      sdkState.running = false;
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      now += 3100;
+      await vi.waitFor(
+        () =>
+          expect(restState.poller.setActive).toHaveBeenLastCalledWith(false),
+        { timeout: 3000 }
+      );
+      sdkState.running = true;
+      now += 500;
+      await vi.waitFor(() => expect(teamsBursts()).toHaveLength(2), {
+        timeout: 3000,
+      });
+      expect(teamsBursts()[1][1]).toMatchObject({ delayMs: 1000 });
+    } finally {
+      bridge.stop();
+    }
+  });
+
+  it('asks afresh after a track change', async () => {
+    let now = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const overlayManager = createOverlayManager();
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const bridge = await publishLmuSDKEvents(overlayManager);
+
+    try {
+      await vi.waitFor(() => expect(teamsBursts()).toHaveLength(1));
+      expect(teamsBursts()[0][1]).toMatchObject({ delayMs: 1000 });
+
+      now += 500;
+      sdkState.trackName = 'Next Track';
+      await vi.waitFor(() => expect(teamsBursts()).toHaveLength(2));
+      expect(teamsBursts()[1][1]).toMatchObject({ delayMs: 1000 });
+    } finally {
+      bridge.stop();
+    }
+  });
+
+  it.each(['notInSession', 'notInGame'] as const)(
+    'stops timed retries when REST reports %s',
+    async (gameState) => {
+      let now = 1000;
+      vi.spyOn(performance, 'now').mockImplementation(() => now);
+      restState.data.gameState = gameState;
+      const overlayManager = createOverlayManager();
+      const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+      const bridge = await publishLmuSDKEvents(overlayManager);
+
+      try {
+        await vi.waitFor(() => expect(teamsBursts()).toHaveLength(1));
+        now = 121_500;
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        expect(teamsBursts()).toHaveLength(1);
+      } finally {
+        bridge.stop();
+      }
+    }
+  );
+
+  it.each(['driving', 'paused', 'monitor'] as const)(
+    'keeps timed retries while in session (%s)',
+    async (gameState) => {
+      let now = 1000;
+      vi.spyOn(performance, 'now').mockImplementation(() => now);
+      restState.data.gameState = gameState;
+      const overlayManager = createOverlayManager();
+      const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+      const bridge = await publishLmuSDKEvents(overlayManager);
+
+      try {
+        await vi.waitFor(() => expect(teamsBursts()).toHaveLength(1));
+        now = 121_500;
+        await vi.waitFor(() => expect(teamsBursts()).toHaveLength(2));
+        expect(teamsBursts()[1][1]).toMatchObject({ delayMs: 0 });
+      } finally {
+        bridge.stop();
+      }
+    }
+  );
 });
 
 /**

@@ -29,7 +29,11 @@ import {
   resetLmuSessionLengthState,
 } from '../../lmu/sessionLength';
 import { createLmuDataFreeze } from '../../lmu/dataFreeze';
-import { describeLmuGameState, type LmuGameState } from '../../lmu/gameState';
+import {
+  describeLmuGameState,
+  lmuInSession,
+  type LmuGameState,
+} from '../../lmu/gameState';
 import {
   createLmuNationalityWatch,
   NATIONALITY_JOIN_DELAY_MS,
@@ -791,11 +795,14 @@ export async function publishLmuSDKEvents(
         // driver arrives, until every driver on it has one or the burst runs
         // out. The sim fills the countries in over minutes, so a burst that
         // ran out is asked again, slowly, while a driver on the grid is still
-        // without a flag. Offline, the watch never calls for one.
+        // without a flag and REST has not confirmed the session ended. Offline,
+        // the watch never calls for one.
         const joined = nationalityWatch.observe(rawSession);
+        const sessionLive = gameState === undefined || lmuInSession(gameState);
         if (
           joined ||
-          (tickTime - lastNationalityBurstAt >= NATIONALITY_BURST_RETRY_MS &&
+          (sessionLive &&
+            tickTime - lastNationalityBurstAt >= NATIONALITY_BURST_RETRY_MS &&
             nationalityWatch.incomplete(restData.session.nationalities))
         ) {
           lastNationalityBurstAt = tickTime;
