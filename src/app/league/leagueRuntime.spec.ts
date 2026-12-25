@@ -141,4 +141,82 @@ describe('createLeagueAdapter', () => {
       adapter.session(rawSession()).DriverInfo.Drivers[0].LeagueClassKey
     ).toBe('copy/pro');
   });
+
+  describe('in a saved iRacing replay', () => {
+    const classLeague: League = {
+      ...league,
+      rules: [
+        {
+          id: 'gt4',
+          conditions: [{ type: 'carClass', value: 'GT4' }],
+          classId: 'pro',
+        },
+      ],
+    };
+    const classSettings = (enabled: boolean): LeagueSettings => ({
+      enabled,
+      activeLeagueId: 'l',
+      leagues: [classLeague],
+    });
+    // What a replay keeps: the class id, with the name and speed blanked.
+    const replaySession = () =>
+      ({
+        WeekendInfo: { SimMode: 'replay' },
+        DriverInfo: {
+          DriverCarIdx: 0,
+          Drivers: [
+            {
+              CarIdx: 0,
+              CarNumber: '7',
+              CarClassID: 2268,
+              CarClassShortName: '',
+              CarClassRelSpeed: 0,
+              UserName: 'A',
+            },
+          ],
+        },
+        SessionInfo: { Sessions: [] },
+      }) as unknown as Session;
+
+    it('matches Car class rules on the class names from the catalog', () => {
+      setLeagueSettings(classSettings(true));
+      const adapter = createLeagueAdapter({ fillCarClasses: true });
+      const leagueSession = adapter.session(replaySession());
+
+      expect(leagueSession.DriverInfo.Drivers[0]).toMatchObject({
+        CarClassID: LEAGUE_CLASS_ID_BASE,
+        SimCarClassShortName: 'GT4 Class',
+      });
+      expect(simSessionOf(leagueSession).DriverInfo.Drivers[0]).toMatchObject({
+        CarClassShortName: 'GT4 Class',
+        CarClassRelSpeed: 49,
+      });
+    });
+
+    it('shows the catalog names when no rule changes the car', () => {
+      setLeagueSettings({
+        ...classSettings(true),
+        leagues: [{ ...classLeague, rules: [] }],
+      });
+      const adapter = createLeagueAdapter({ fillCarClasses: true });
+      expect(
+        adapter.session(replaySession()).DriverInfo.Drivers[0].CarClassShortName
+      ).toBe('GT4 Class');
+    });
+
+    it('changes nothing while league mode is off', () => {
+      setLeagueSettings(classSettings(false));
+      const adapter = createLeagueAdapter({ fillCarClasses: true });
+      const raw = replaySession();
+      expect(adapter.session(raw)).toBe(raw);
+    });
+
+    it('leaves classes alone for a source that does not ask for it', () => {
+      setLeagueSettings(classSettings(true));
+      const adapter = createLeagueAdapter();
+      const driver = adapter.session(replaySession()).DriverInfo.Drivers[0];
+      expect(driver.CarClassID).toBe(2268);
+      expect(driver.CarClassShortName).toBe('');
+    });
+  });
 });

@@ -139,3 +139,40 @@ it('does not save over a file it still cannot read', async () => {
   expect(await readdir(file)).toEqual([]);
   expect(preference.value).toEqual({ app: 'de', overlay: null });
 });
+
+it('says when a save fails, and when one works again', async () => {
+  const saveFailed = vi.fn();
+  const preference = await openLanguagePreference(
+    file,
+    available,
+    undefined,
+    saveFailed
+  );
+  // A folder where the file goes makes the write fail.
+  await mkdir(file);
+  preference.save({ app: 'de', overlay: null });
+  await preference.flush();
+  expect(saveFailed).toHaveBeenLastCalledWith(true);
+  await rm(file, { recursive: true });
+  preference.save({ app: 'de', overlay: 'en' });
+  await preference.flush();
+  expect(saveFailed).toHaveBeenLastCalledWith(false);
+  expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({
+    app: 'de',
+    overlay: 'en',
+  });
+});
+
+it('says a change is not saved while the file still cannot be read', async () => {
+  await mkdir(file);
+  const saveFailed = vi.fn();
+  const preference = await openLanguagePreference(
+    file,
+    available,
+    undefined,
+    saveFailed
+  );
+  preference.save({ app: 'de', overlay: null }, ['app']);
+  await preference.flush();
+  expect(saveFailed).toHaveBeenCalledWith(true);
+});

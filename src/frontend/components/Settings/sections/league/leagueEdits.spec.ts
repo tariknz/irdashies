@@ -260,26 +260,28 @@ describe('duplicateLeague', () => {
 });
 
 describe('createLeagueClass', () => {
-  it('numbers the class and puts it above the fastest one', () => {
+  it('starts at 300 and puts each new class one below the previous one', () => {
+    expect(createLeagueClass([]).speed).toBe(300);
     expect(
-      createLeagueClass([{ id: 'a', name: 'A', color: '#ffffff', speed: 4 }])
-    ).toMatchObject({ name: 'Class 2', speed: 101, color: '#dc2626' });
-    expect(createLeagueClass([]).speed).toBe(101);
+      createLeagueClass([{ id: 'a', name: 'A', color: '#ffffff', speed: 300 }])
+    ).toMatchObject({ name: 'Class 2', speed: 299, color: '#dc2626' });
     expect(
-      createLeagueClass([{ id: 'a', name: 'A', color: '#ffffff', speed: 150 }])
-        .speed
-    ).toBe(151);
+      createLeagueClass([
+        { id: 'a', name: 'A', color: '#ffffff', speed: 150 },
+        { id: 'b', name: 'B', color: '#ffffff', speed: 240 },
+      ]).speed
+    ).toBe(239);
   });
 
-  it('gives CSV classes without a speed the next speed above the sim classes', () => {
+  it('gives CSV classes without a speed one below the previous class', () => {
     const { league } = applyLeagueCsv(createLeague('L'), [
       { key: '1', className: 'Pro' },
       { key: '2', className: 'Am' },
       { key: '3', className: 'Rookie', speed: 50 },
     ]);
     expect(league.classes.map((c) => [c.name, c.speed])).toEqual([
-      ['Pro', 101],
-      ['Am', 102],
+      ['Pro', 300],
+      ['Am', 299],
       ['Rookie', 50],
     ]);
   });

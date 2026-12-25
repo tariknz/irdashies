@@ -17,7 +17,7 @@ export const IGNORE: readonly IgnoreRule[] = [
   // Names.
   {
     reason: 'Car, series, manufacturer, track and country names and codes',
-    file: /(CountryFlag|carManufacturerMapping|seriesMapping|nationality|lmu\/cars|trackAliases|brokenTracks|gantryPitStops)\.tsx?$/,
+    file: /(CountryFlag|carManufacturerMapping|seriesMapping|nationality|lmu\/cars|iracingCarClasses|trackAliases|brokenTracks|gantryPitStops)\.tsx?$/,
   },
   {
     reason: 'Car class names and codes',
@@ -42,7 +42,7 @@ export const IGNORE: readonly IgnoreRule[] = [
   // Written for the translation files themselves.
   {
     reason: 'Keys of the translation files',
-    usage: /^(call:t|shown:label)$/,
+    usage: /^(call:t|shown:(label|title|description))$/,
     text: /^(common:)?[a-z][\w-]*(\.[\w{}-]+)+$/,
   },
 
@@ -155,7 +155,7 @@ export const IGNORE: readonly IgnoreRule[] = [
   // Code.
   {
     reason: 'CSS, SVG and script',
-    text: /^(\.[\w-]+(::| \{)|(min|max)\(|\dpx |0 25px|@layer |<userData>|M\{\{|L\{\{(x|lastX|playerX)|translateX|\{\{inside\}\} Z|w-max |inline-block |\[&|border[ -]|bg-|text-|stroke |markers |\(\(\) => |const \{ )/,
+    text: /^(\.[\w-]+(::| \{)|(min|max)\(|oklch\(from |\dpx |0 25px|@layer |<userData>|M\{\{|L\{\{(x|lastX|playerX)|translateX|\{\{inside\}\} Z|w-max |inline-block |\[&|border[ -]|bg-|text-|stroke |markers |\(\(\) => |const \{ )/,
   },
   {
     reason: 'CSS, SVG and script',

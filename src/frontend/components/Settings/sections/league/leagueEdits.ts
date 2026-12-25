@@ -55,10 +55,12 @@ export const duplicateLeague = (league: League): League => ({
   )}${COPY_SUFFIX}`,
 });
 
-export const SIM_CLASS_SPEED_MAX = 100;
+export const FIRST_LEAGUE_CLASS_SPEED = 300;
 
-export const nextLeagueClassSpeed = (existing: readonly LeagueClass[]) =>
-  existing.reduce((max, c) => Math.max(max, c.speed), SIM_CLASS_SPEED_MAX) + 1;
+export const nextLeagueClassSpeed = (existing: readonly LeagueClass[]) => {
+  const previous = existing.at(-1);
+  return previous ? previous.speed - 1 : FIRST_LEAGUE_CLASS_SPEED;
+};
 
 export const createLeagueClass = (
   existing: readonly LeagueClass[]

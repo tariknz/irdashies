@@ -4,6 +4,7 @@ import {
   getLanguageState,
   mergeLanguageChange,
   onLanguageChanged,
+  setLanguageSaveFailed,
 } from './language';
 
 const available = ['en', 'de', 'fr'];
@@ -16,6 +17,7 @@ it('resolves automatic and "same as app", and tells listeners of changes', () =>
     preference: automatic,
     app: 'de',
     overlay: 'de',
+    saveFailed: false,
   });
   expect(listener).toHaveBeenCalledExactlyOnceWith(getLanguageState());
 
@@ -35,6 +37,25 @@ it('resolves automatic and "same as app", and tells listeners of changes', () =>
   unsubscribe();
   applyLanguagePreference(automatic, [], available);
   expect(listener).toHaveBeenCalledTimes(4);
+});
+
+it('tells listeners once when saving fails and when it works again', () => {
+  const listener = vi.fn();
+  const unsubscribe = onLanguageChanged(listener);
+  setLanguageSaveFailed(true);
+  setLanguageSaveFailed(true);
+  expect(listener).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ saveFailed: true })
+  );
+  // A language change keeps the notice until a save works.
+  applyLanguagePreference({ app: 'fr', overlay: null }, [], available);
+  expect(getLanguageState()).toMatchObject({ app: 'fr', saveFailed: true });
+  setLanguageSaveFailed(false);
+  expect(listener).toHaveBeenLastCalledWith(
+    expect.objectContaining({ saveFailed: false })
+  );
+  expect(listener).toHaveBeenCalledTimes(3);
+  unsubscribe();
 });
 
 it('merges a valid change', () => {

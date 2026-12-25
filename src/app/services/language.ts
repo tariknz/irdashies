@@ -15,6 +15,7 @@ let state: LanguageState = {
   preference: { app: null, overlay: null },
   app: SOURCE_LANGUAGE,
   overlay: SOURCE_LANGUAGE,
+  saveFailed: false,
 };
 
 /** The app and overlay language in use. English until the preference is read. */
@@ -32,7 +33,12 @@ export function applyLanguagePreference(
   available: readonly string[]
 ): LanguageState {
   const app = preference.app ?? closestLanguage(systemLanguages, available);
-  const next = { preference, app, overlay: preference.overlay ?? app };
+  const next = {
+    preference,
+    app,
+    overlay: preference.overlay ?? app,
+    saveFailed: state.saveFailed,
+  };
   const changed =
     next.app !== state.app ||
     next.overlay !== state.overlay ||
@@ -41,6 +47,13 @@ export function applyLanguagePreference(
   state = next;
   if (changed) for (const listener of listeners) listener(next);
   return next;
+}
+
+/** Settings shows a notice while the preference cannot be saved. */
+export function setLanguageSaveFailed(saveFailed: boolean) {
+  if (saveFailed === state.saveFailed) return;
+  state = { ...state, saveFailed };
+  for (const listener of listeners) listener(state);
 }
 
 const ROLES: readonly LanguageRole[] = ['app', 'overlay'];

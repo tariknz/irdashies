@@ -17,11 +17,14 @@ type Role = keyof LanguagePreference;
  * holds it, is read again before the first save: a change to one language
  * must not overwrite the other with automatic. `onRecovered` hears what was
  * read then, merged with the user's changes, so the app can apply it.
+ * `onSaveFailed` hears whether the last save worked: a failed write, or a
+ * change held back because the file still cannot be read.
  */
 export async function openLanguagePreference(
   filePath: string,
   isAvailable: (language: string) => boolean,
-  onRecovered: (preference: LanguagePreference) => void = () => undefined
+  onRecovered: (preference: LanguagePreference) => void = () => undefined,
+  onSaveFailed: (failed: boolean) => void = () => undefined
 ) {
   const fileName = path.basename(filePath);
   const choice = (value: unknown) =>
@@ -59,9 +62,11 @@ export async function openLanguagePreference(
   const writer = createDebouncedAtomicWriter({
     filePath,
     serialize: () => JSON.stringify(preference),
-    onSuccess: () => undefined,
-    onError: () =>
-      logger.warn('[Language] Could not save the language preference'),
+    onSuccess: () => onSaveFailed(false),
+    onError: () => {
+      logger.warn('[Language] Could not save the language preference');
+      onSaveFailed(true);
+    },
   });
 
   /** Roles the user changed while the file was unread. */
@@ -85,11 +90,13 @@ export async function openLanguagePreference(
           error instanceof SyntaxError
         )
           settle({ app: null, overlay: null });
-        else
+        else {
           warn(
             '[Language] Not saving the language preference until it can be read',
             error
           );
+          onSaveFailed(true);
+        }
       })
       .finally(() => {
         recovering = undefined;
