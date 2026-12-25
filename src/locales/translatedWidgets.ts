@@ -9,7 +9,21 @@ import type { TranslationNamespace, WidgetId } from '../types';
  * for the widget. That rule reads this file as text, so keep the list a plain
  * array of quoted ids.
  */
-export const TRANSLATED_WIDGETS: readonly WidgetId[] = [];
+export const TRANSLATED_WIDGETS: readonly WidgetId[] = [
+  // Standings
+
+  // Lap timing
+
+  // Fuel and pit
+
+  // Car and controls
+
+  // Spotter, track and weather
+
+  // Broadcast and streaming
+
+  // Gantry
+];
 
 /** Accepts a raw string, because dashboards can hold unknown ids. */
 export const isTranslatedWidget = (

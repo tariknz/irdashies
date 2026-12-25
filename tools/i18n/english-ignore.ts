@@ -42,7 +42,7 @@ export const IGNORE: readonly IgnoreRule[] = [
   // Written for the translation files themselves.
   {
     reason: 'Keys of the translation files',
-    usage: /^(call:t|shown:label)$/,
+    usage: /^(call:t|shown:(label|title|description))$/,
     text: /^(common:)?[a-z][\w-]*(\.[\w{}-]+)+$/,
   },
 

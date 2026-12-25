@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   }[],
   onRecovered: undefined as
     ((preference: Record<string, string | null>) => void) | undefined,
+  onSaveFailed: undefined as ((failed: boolean) => void) | undefined,
   preference: {
     value: { app: null, overlay: null } as Record<string, string | null>,
     save: vi.fn(),
@@ -36,9 +37,11 @@ vi.mock('../storage/languagePreference', () => ({
   openLanguagePreference: async (
     _path: string,
     _isAvailable: unknown,
-    onRecovered: (preference: Record<string, string | null>) => void
+    onRecovered: (preference: Record<string, string | null>) => void,
+    onSaveFailed: (failed: boolean) => void
   ) => {
     mocks.onRecovered = onRecovered;
+    mocks.onSaveFailed = onSaveFailed;
     return mocks.preference;
   },
 }));
@@ -73,6 +76,7 @@ it('answers with the state, validates changes and tells subscribed windows', asy
     preference: { app: null, overlay: null },
     app: 'en',
     overlay: 'en',
+    saveFailed: false,
   });
 
   const subscribed = addWindow(1);
@@ -136,5 +140,20 @@ it('applies a preference the storage reads late', async () => {
   await vi.waitFor(() =>
     expect(mainLanguage.getSnapshot().language).toBe('en-XA')
   );
+  bridge.dispose();
+});
+
+it('tells windows when the language could not be saved', async () => {
+  const bridge = await setupLanguageBridge();
+  const subscribed = addWindow(1);
+  call('language:subscribe', 'state', subscribed);
+  mocks.onSaveFailed?.(true);
+  expect(call('language:get')).toMatchObject({ saveFailed: true });
+  expect(subscribed.send).toHaveBeenLastCalledWith(
+    'language:changed',
+    expect.objectContaining({ saveFailed: true })
+  );
+  mocks.onSaveFailed?.(false);
+  expect(call('language:get')).toMatchObject({ saveFailed: false });
   bridge.dispose();
 });

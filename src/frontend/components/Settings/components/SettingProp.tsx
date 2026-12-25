@@ -9,6 +9,9 @@ import {
   type WidgetId,
 } from '@irdashies/types';
 import logger from '@irdashies/utils/logger';
+import { useT } from '@irdashies/i18n';
+import { isTranslatedWidget } from '../../../../locales/translatedWidgets';
+import { optionValueKey } from '../../../../locales/valueKey';
 import { SettingButtonGroupRow } from './SettingButtonGroupRow';
 import { SettingNumberRow } from './SettingNumberRow';
 import { SettingSelectRow } from './SettingSelectRow';
@@ -100,6 +103,7 @@ const SettingPropRow = ({
   hideOptions,
   fallbackValue,
 }: SettingPropProps & { widget: string }) => {
+  const t = useT(`widgets/${widget as WidgetId}`);
   const ctx = useContext(SettingPropsContext);
   const spec = ctx?.widget === widget ? ctx.specs[path] : undefined;
   if (!ctx || !spec) {
@@ -118,10 +122,28 @@ const SettingPropRow = ({
     !!hideOptions?.some((value) => value === option);
   const value =
     fallbackValue !== undefined && hidden(saved) ? fallbackValue : saved;
+  // A widget that is not translated keeps the English of its manifest, and
+  // its English file is not loaded.
+  const translated = isTranslatedWidget(widget);
   const options =
     spec.type === 'enum'
-      ? spec.options.filter((option) => !hidden(option.value))
+      ? spec.options
+          .filter((option) => !hidden(option.value))
+          .map((option) =>
+            translated
+              ? {
+                  value: option.value,
+                  label: t(
+                    `manifest.${path}.options.${optionValueKey(option.value)}.label`
+                  ),
+                }
+              : option
+          )
       : [];
+  const label = translated ? t(`manifest.${path}.label`) : spec.label;
+  const description =
+    spec.description &&
+    (translated ? t(`manifest.${path}.description`) : spec.description);
   // handleConfigChange only merges top-level keys, so send the whole
   // top-level branch with this one leaf changed.
   const change = (next: unknown) => {
@@ -132,7 +154,7 @@ const SettingPropRow = ({
   if (variant === 'compact' && spec.type === 'boolean') {
     return (
       <SettingCheckboxRow
-        title={spec.label}
+        title={label}
         enabled={value as boolean}
         onToggle={change}
       />
@@ -141,11 +163,11 @@ const SettingPropRow = ({
   if (variant === 'compact' && spec.type === 'enum') {
     return (
       <div className="settings-option-row">
-        <span>{spec.label}</span>
+        <span>{label}</span>
         <select
           value={String(value)}
           onChange={(e) => change(fromString(options, e.target.value))}
-          aria-label={spec.label}
+          aria-label={label}
           className="settings-field"
         >
           {options.map((o) => (
@@ -164,8 +186,8 @@ const SettingPropRow = ({
         return (
           <SettingNumberRow
             compact={variant === 'compact'}
-            title={spec.label}
-            description={spec.description}
+            title={label}
+            description={description}
             value={value as number}
             min={spec.min}
             max={spec.max}
@@ -177,8 +199,8 @@ const SettingPropRow = ({
       }
       return (
         <SettingSliderRow
-          title={spec.label}
-          description={spec.description}
+          title={label}
+          description={description}
           value={value as number}
           min={spec.min}
           max={spec.max}
@@ -191,21 +213,18 @@ const SettingPropRow = ({
       if (spec.control === 'select') {
         return (
           <SettingSelectRow
-            title={spec.label}
-            description={spec.description}
+            title={label}
+            description={description}
             value={String(value)}
-            options={options.map((o) => ({
-              value: String(o.value),
-              label: o.label,
-            }))}
+            options={options.map((o) => ({ ...o, value: String(o.value) }))}
             onChange={(v) => change(fromString(options, v))}
           />
         );
       }
       return (
         <SettingButtonGroupRow
-          title={spec.label}
-          description={spec.description}
+          title={label}
+          description={description}
           value={value as string}
           options={options.map(({ value, label }) => ({
             value: value as string,
@@ -217,8 +236,8 @@ const SettingPropRow = ({
     case 'boolean':
       return (
         <SettingToggleRow
-          title={spec.label}
-          description={spec.description}
+          title={label}
+          description={description}
           enabled={value as boolean}
           onToggle={change}
         />
