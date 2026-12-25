@@ -9,10 +9,12 @@
 // our own addon, so the tape is played in-process by lmu_tape_node instead.
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
 #include <csignal>
+#include <cstddef>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -1610,8 +1612,21 @@ int runFixture(const Options& options) {
 
   for (std::uint32_t frame = 0; frame < options.frames; ++frame) {
     const double seconds = static_cast<double>(frame) / 100.0;
-    snapshot.generic.events.SME_UPDATE_TELEMETRY = frame;
-    snapshot.generic.events.SME_UPDATE_SCORING = frame / 20;
+    // As the sim writes it: a list of the events being reported, each by its
+    // number, with 16 in every unused word. The last frame ends the session.
+    std::array<std::uint32_t, sizeof(LMUEvent) / sizeof(std::uint32_t)> events;
+    static_assert(sizeof(events) == sizeof(LMUEvent), "one word per event");
+    events.fill(static_cast<std::uint32_t>(events.size()));
+    std::size_t reported = 0;
+    events[reported++] =
+        offsetof(LMUEvent, SME_UPDATE_TELEMETRY) / sizeof(std::uint32_t);
+    if (frame % 20 == 0)
+      events[reported++] =
+          offsetof(LMUEvent, SME_UPDATE_SCORING) / sizeof(std::uint32_t);
+    if (frame + 1 == options.frames)
+      events[reported++] =
+          offsetof(LMUEvent, SME_END_SESSION) / sizeof(std::uint32_t);
+    std::memcpy(&snapshot.generic.events, events.data(), sizeof(events));
     snapshot.scoring.scoringInfo.mCurrentET = seconds;
     for (int car = 0; car < 2; ++car) {
       auto& scoring = snapshot.scoring.vehScoringInfo[car];

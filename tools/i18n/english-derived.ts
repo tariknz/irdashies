@@ -40,16 +40,6 @@ export const DERIVED: readonly Derived[] = [
     texts: ['Lap {{lap}}'],
   },
   {
-    file: 'src/frontend/components/Damage/components/DamageDisplay.tsx',
-    template: '{{name}} warning active',
-    texts: [
-      'Oil warning active',
-      'Fuel pressure warning active',
-      'Engine warning active',
-      'Water temp warning active',
-    ],
-  },
-  {
     file: 'src/frontend/components/Gantry/components/LapGraph/LapGraphView.tsx',
     template:
       'Seconds gained or lost against reference pace, from the first racing lap. Higher is better, and a flat line is running at that pace. Reference is {{reference}}.',

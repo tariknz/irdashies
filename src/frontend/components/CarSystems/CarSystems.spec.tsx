@@ -38,7 +38,6 @@ const snapshot: CarSystemsSnapshot = {
   adjustments: [
     {
       key: 'dcBrakeBias',
-      label: 'Brake Bias',
       value: 54.5,
       isOff: false,
       precision: 1,
@@ -46,7 +45,6 @@ const snapshot: CarSystemsSnapshot = {
     },
     {
       key: 'dcABS',
-      label: 'ABS',
       value: 3,
       isOff: false,
       precision: 0,
@@ -187,7 +185,6 @@ describe('CarSystems', () => {
       adjustments: [
         {
           key: 'dcBrakeBias',
-          label: 'Brake Bias',
           value: 52,
           isOff: false,
           precision: 1,
@@ -195,7 +192,6 @@ describe('CarSystems', () => {
         },
         {
           key: 'dcPeakBrakeBias',
-          label: 'Rear Brake Valve',
           value: 3,
           isOff: false,
           precision: 0,
@@ -218,7 +214,6 @@ describe('CarSystems', () => {
       adjustments: [
         {
           key: 'dcBrakeBias',
-          label: 'Brake Bias',
           value: 54.5,
           isOff: false,
           precision: 1,
@@ -226,7 +221,6 @@ describe('CarSystems', () => {
         },
         {
           key: 'dcABS',
-          label: 'ABS',
           value: 0,
           isOff: true,
           precision: 0,
@@ -250,7 +244,6 @@ describe('CarSystems', () => {
       adjustments: [
         {
           key: 'dcABS',
-          label: 'ABS',
           value: 0,
           isOff: true,
           precision: 0,

@@ -282,6 +282,7 @@
   "unit.millimetre": "mm",
   "unit.millisecond": "ms",
   "unit.minute": "min",
+  "unit.samples": "samples",
   "unit.second": "s",
   "unit.seconds": "seconds"
 }

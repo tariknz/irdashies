@@ -1,4 +1,5 @@
 import { useStoredTab } from '../hooks/useStoredTab';
+import { useT } from '@irdashies/i18n';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
 import {
   ShiftLightWidgetSettings,
@@ -60,12 +61,13 @@ const ShiftLightShiftPoints = ({
   shiftPoints: ShiftPointSettings;
   onChange: (shiftPoints: ShiftPointSettings) => void;
 }) => {
+  const t = useT('widgets/shiftlight');
   const currentModelCar = useCurrentModelCar();
   return (
     <CustomShiftPointsSection
       shiftPoints={shiftPoints}
       onChange={onChange}
-      enableDescription="If enabled, custom shift points will be displayed"
+      enableDescription={t('settings.customShiftPoints.description')}
       currentModelCar={currentModelCar}
     />
   );
@@ -78,6 +80,7 @@ export const ShiftLightSettings = ({
 }: {
   widgetId?: string;
 }) => {
+  const t = useT('widgets/shiftlight');
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
     (w) => w.id === widgetId
@@ -96,13 +99,13 @@ export const ShiftLightSettings = ({
   ]);
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   return (
     <BaseSettingsSection
-      title="Shift Light"
-      description="Configure the Shift Light. Hint: enable 'Show RPM Text' to see where the box is."
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings}
       widgetId={widgetId}
     >
@@ -122,27 +125,30 @@ export const ShiftLightSettings = ({
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Display
+                  {t('common:settingsPage.tab.display')}
                 </TabButton>
                 <TabButton
                   id="options"
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Custom Shift Points
+                  {t('common:settingsPage.tab.customShiftPoints')}
                 </TabButton>
                 <TabButton
                   id="visibility"
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Visibility
+                  {t('common:settingsPage.tab.visibility')}
                 </TabButton>
               </SettingsTabBar>
 
               {activeTab === 'display' && (
                 <>
-                  <SettingsSection title="Display" scaleWidgetId={widgetId}>
+                  <SettingsSection
+                    title={t('common:settingsPage.display')}
+                    scaleWidgetId={widgetId}
+                  >
                     <SettingProp path="background.opacity" />
 
                     <SettingProp path="showRpmText" />
@@ -151,7 +157,9 @@ export const ShiftLightSettings = ({
               )}
 
               {activeTab === 'options' && (
-                <SettingsSection title="Custom Shift Points">
+                <SettingsSection
+                  title={t('common:settingsPage.customShiftPoints')}
+                >
                   <ShiftLightShiftPoints
                     shiftPoints={config.shiftPointSettings}
                     onChange={(shiftPointSettings) =>
@@ -162,7 +170,9 @@ export const ShiftLightSettings = ({
               )}
 
               {activeTab === 'visibility' && (
-                <SettingsSection title="Session Visibility">
+                <SettingsSection
+                  title={t('common:settingsPage.sessionVisibility')}
+                >
                   <SessionVisibility
                     sessionVisibility={settings.config.sessionVisibility}
                     handleConfigChange={handleConfigChange}

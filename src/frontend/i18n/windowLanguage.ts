@@ -16,6 +16,7 @@ const translations = createTranslations({
     [
       '../../locales/en/{common,settings}.json',
       '../../locales/en/widgets/{fuel,pitlanehelper,stintplan,strategytimeline}.json',
+      '../../locales/en/widgets/{input,tachometer,shiftlight,carsystems,damage,tyrepanel,brakepressure,cruiseodometer,frictioncircle,steeringmeter,suspensionposition,stinthistory,trackclock,telemetryinspector}.json',
     ],
     {
       eager: true,
