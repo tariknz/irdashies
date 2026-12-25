@@ -2,6 +2,7 @@ import { memo, useCallback, useMemo, type ReactNode } from 'react';
 import type { InputWidgetSettings, LayoutNode } from '@irdashies/types';
 import { InputAbsIndicator } from '../InputAbsIndicator/InputAbsIndicator';
 import { InputBar } from '../InputBar/InputBar';
+import { InputCornerSpeeds } from '../InputCornerSpeeds/InputCornerSpeeds';
 import { InputGear } from '../InputGear/InputGear';
 import { InputSteer } from '../InputSteer/InputSteer';
 import { useWheelImage } from '../InputSteer/useWheelImage';
@@ -111,6 +112,13 @@ export const InputContainer = memo(
                 unit={unit}
                 settings={settings.gear}
                 flashColor={gearFlashColor}
+              />
+            );
+          case 'cornerSpeeds':
+            return (
+              <InputCornerSpeeds
+                unit={settings.gear.unit}
+                colorComparison={settings.cornerSpeeds?.colorComparison}
               />
             );
           case 'abs':

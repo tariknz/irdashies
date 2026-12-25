@@ -41,6 +41,9 @@ export default defineWidgetManifest({
       swapSpeedUnit: false,
       unit: 'auto',
     },
+    cornerSpeeds: {
+      colorComparison: false,
+    },
     abs: {
       enabled: false,
     },
@@ -170,6 +173,12 @@ export default defineWidgetManifest({
       ],
     },
     'gear.showspeedunit': { type: 'boolean', label: 'Show Speed Unit Label' },
+    'cornerSpeeds.colorComparison': {
+      type: 'boolean',
+      label: 'Color by Previous Lap',
+      description:
+        'Show the latest speed in green when it is faster than the previous lap and red when it is slower.',
+    },
     'gear.swapSpeedUnit': { type: 'boolean', label: 'Swap Speed & Unit' },
     showOnlyWhenOnTrack: {
       type: 'boolean',

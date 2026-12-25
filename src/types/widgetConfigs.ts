@@ -448,6 +448,11 @@ export interface InputConfig {
     /** Swap the speed number and the km/h unit (order + emphasis). Default false. */
     swapSpeedUnit?: boolean;
   };
+  /** Top and lowest speed around each corner. Shown when in the layoutTree. */
+  cornerSpeeds?: {
+    /** Colour the latest speed green or red against the previous lap. */
+    colorComparison: boolean;
+  };
   abs: { enabled: boolean };
   steer: {
     enabled: boolean;
