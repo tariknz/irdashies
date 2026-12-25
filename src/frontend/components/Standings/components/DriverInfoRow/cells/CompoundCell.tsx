@@ -63,6 +63,7 @@ export const TyreDisplay = ({
               tireCompound={typeof set === 'number' ? set : set[0]}
               wheelCompounds={typeof set === 'number' ? undefined : set}
               marker={pastMarker}
+              t={t}
             />
           )}
         </div>
@@ -75,6 +76,7 @@ export const TyreDisplay = ({
           carId={carId}
           wheelCompounds={wheelCompounds}
           marker={marker}
+          t={t}
         />
       ) : prior?.length ? (
         <span title={t('compound.currentUnknown')}>?</span>

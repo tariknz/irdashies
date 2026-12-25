@@ -1,4 +1,4 @@
-import { useT, type Translate } from '@irdashies/i18n';
+import { englishCommon, type Translate } from '@irdashies/i18n';
 
 export interface DriverRatingBadgeProps {
   license?: string;
@@ -256,6 +256,10 @@ export const DriverRatingBadgeView = ({
   }
 };
 
+/**
+ * In English, for a widget that is not translated yet. A translated widget
+ * draws DriverRatingBadgeView with its own texts.
+ */
 export const DriverRatingBadge = (props: DriverRatingBadgeProps) => (
-  <DriverRatingBadgeView {...props} t={useT('common')} />
+  <DriverRatingBadgeView {...props} t={englishCommon} />
 );

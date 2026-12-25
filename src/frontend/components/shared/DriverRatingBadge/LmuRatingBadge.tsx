@@ -4,7 +4,7 @@ import {
   type LmuDriverRating,
   type LmuRank,
 } from '@irdashies/types';
-import { useT, type Translate } from '@irdashies/i18n';
+import { englishCommon, type Translate } from '@irdashies/i18n';
 import { simValueKey } from '../../../../locales/valueKey';
 import { lmuRankArt, type LmuRankKind } from './lmuRankArt';
 import { LmuSprite } from './LmuSprite';
@@ -249,6 +249,10 @@ export const LmuRatingBadgeView = ({
   );
 };
 
+/**
+ * In English, for a widget that is not translated yet. A translated widget
+ * draws LmuRatingBadgeView with its own texts.
+ */
 export const LmuRatingBadge = (props: LmuRatingBadgeProps) => (
-  <LmuRatingBadgeView {...props} t={useT('common')} />
+  <LmuRatingBadgeView {...props} t={englishCommon} />
 );

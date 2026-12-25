@@ -1,5 +1,5 @@
 import type { LmuBadgeFormat, LmuDriverRating } from '@irdashies/types';
-import { useT, type Translate } from '@irdashies/i18n';
+import { englishCommon, type Translate } from '@irdashies/i18n';
 import {
   DriverRatingBadgeView,
   type DriverRatingBadgeProps,
@@ -83,6 +83,10 @@ export const RatingBadgeView = ({
     />
   ) : null;
 
+/**
+ * In English, for a widget that is not translated yet. A translated widget
+ * draws RatingBadgeView with its own texts.
+ */
 export const RatingBadge = (props: RatingBadgeProps) => (
-  <RatingBadgeView {...props} t={useT('common')} />
+  <RatingBadgeView {...props} t={englishCommon} />
 );

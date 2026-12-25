@@ -2,6 +2,7 @@ import { createContext, use, useContext } from 'react';
 import { setI18n } from 'react-i18next';
 import type { TranslationNamespace } from '@irdashies/types';
 import type { Translate } from '@irdashies/shared/i18n/translations';
+import { SOURCE_LANGUAGE } from '@irdashies/shared/i18n/languages';
 import { windowLanguage } from './windowLanguage';
 
 // `<Trans>` without a provider, as in unit tests, then draws English too.
@@ -27,6 +28,18 @@ export function useT(namespace: TranslationNamespace): Translate {
   if (ready) use(ready);
   return language.translator(namespace);
 }
+
+/**
+ * The English `common` texts, whatever the window's language.
+ *
+ * The default of a shared part, such as a rating badge, that widgets which
+ * are not translated yet also draw: there it stays English like the rest of
+ * the widget. A translated widget passes its own `useT` instead.
+ */
+export const englishCommon: Translate = windowLanguage.translations.translator(
+  SOURCE_LANGUAGE,
+  'common'
+);
 
 /** The window's language code, for `Intl` and `canvasFontStack`. */
 export const useLanguage = (): string => useContext(LanguageContext).language;
