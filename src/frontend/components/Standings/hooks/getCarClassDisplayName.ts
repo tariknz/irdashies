@@ -1,5 +1,6 @@
 import type { Driver } from '@irdashies/types';
 import type { Translate } from '@irdashies/i18n';
+import type { CarClassStats } from './useCarClassStats';
 
 const CAR_CATEGORY_BY_ID: Readonly<Record<number, string>> = {
   // GT3
@@ -27,11 +28,14 @@ const CAR_CATEGORY_BY_ID: Readonly<Record<number, string>> = {
 
 const nonEmpty = (value: string | null | undefined) => value?.trim() || null;
 
+/**
+ * The name the session gives a class, or one known for its cars. Undefined
+ * when there is none: the widget then words "Class N" when it draws it, so a
+ * held value never keeps the text of another language.
+ */
 export const getCarClassDisplayName = (
-  classId: number,
-  drivers: Driver[],
-  t: Translate
-): string => {
+  drivers: Driver[]
+): string | undefined => {
   const suppliedName = drivers
     .map((driver) => nonEmpty(driver.CarClassShortName))
     .find((name): name is string => name !== null);
@@ -53,5 +57,13 @@ export const getCarClassDisplayName = (
     if (modelName) return modelName;
   }
 
-  return t('classNumber', { number: classId });
+  return undefined;
 };
+
+/** The class header's name, "Class N" in the widget's language without one. */
+export const carClassLabel = (
+  stats: CarClassStats | undefined,
+  classId: number | string,
+  t: Translate
+): string | undefined =>
+  stats && (stats.shortName ?? t('classNumber', { number: classId }));

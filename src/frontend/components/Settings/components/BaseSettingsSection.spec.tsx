@@ -248,7 +248,13 @@ describe('page language', () => {
           settings={{ enabled: true, config: {} }}
         >
           <SessionVisibility
-            sessionVisibility={{}}
+            sessionVisibility={{
+              race: true,
+              loneQualify: true,
+              openQualify: true,
+              practice: true,
+              offlineTesting: true,
+            }}
             handleConfigChange={vi.fn()}
             sessions={['practice']}
           />

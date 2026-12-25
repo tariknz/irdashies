@@ -1,11 +1,11 @@
 import { useSessionDrivers } from '@irdashies/context';
 import { calculateStrengthOfField, type Driver } from '@irdashies/types';
-import { useT } from '@irdashies/i18n';
 import { useMemo } from 'react';
 import { getCarClassDisplayName } from './getCarClassDisplayName';
 
 export interface CarClassStats {
-  shortName: string;
+  /** Undefined without a name; see `carClassLabel`. */
+  shortName: string | undefined;
   color: number;
   total: number;
   sof: number | undefined;
@@ -18,7 +18,6 @@ interface InternalStats {
 }
 
 export const useCarClassStats = () => {
-  const t = useT('widgets/standings');
   const sessionDrivers = useSessionDrivers();
 
   return useMemo(() => {
@@ -52,11 +51,7 @@ export const useCarClassStats = () => {
             return [
               classId,
               {
-                shortName: getCarClassDisplayName(
-                  Number(classId),
-                  stats.drivers,
-                  t
-                ),
+                shortName: getCarClassDisplayName(stats.drivers),
                 color: stats.color,
                 total: stats.total,
                 sof: calculateStrengthOfField(
@@ -67,5 +62,5 @@ export const useCarClassStats = () => {
           })
         )
       : undefined;
-  }, [sessionDrivers, t]);
+  }, [sessionDrivers]);
 };

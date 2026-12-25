@@ -61,6 +61,8 @@ import {
 } from './hooks';
 import { useDriverIncidents, useSessionLapCount, useBrakeBias } from './hooks';
 import { useCurrentTime } from './hooks/useCurrentTime';
+import { carClassLabel } from './hooks/getCarClassDisplayName';
+import { useT } from '@irdashies/i18n';
 import { useTrackWetness } from './hooks/useTrackWetness';
 import { usePrecipitation } from './hooks/usePrecipitation';
 import { useTrackTemperature } from './hooks/useTrackTemperature';
@@ -85,6 +87,7 @@ const StandingsWithoutHeaderFooter = () => {
 
   const standings = useDriverStandings(settings);
   const classStats = useCarClassStats();
+  const t = useT('widgets/standings');
   const numCarClasses = useWeekendInfoNumCarClasses();
   const isMultiClass = (numCarClasses ?? 0) > 1;
   const highlightColor = useHighlightColor();
@@ -108,7 +111,7 @@ const StandingsWithoutHeaderFooter = () => {
               <Fragment key={classId}>
                 <DriverClassHeader
                   key={classId}
-                  className={classStats?.[classId]?.shortName}
+                  className={carClassLabel(classStats?.[classId], classId, t)}
                   classColor={
                     isMultiClass ? classStats?.[classId]?.color : highlightColor
                   }
@@ -358,6 +361,7 @@ const StandingsWithIRatingCalculation = () => {
   const { isDriving } = useDrivingState();
   const standings = useDriverStandings(settings);
   const classStats = useCarClassStats();
+  const t = useT('widgets/standings');
   const numCarClasses = useWeekendInfoNumCarClasses();
   const isMultiClass = (numCarClasses ?? 0) > 1;
   const highlightColor = useHighlightColor();
@@ -415,7 +419,7 @@ const StandingsWithIRatingCalculation = () => {
               <Fragment key={classId}>
                 <DriverClassHeader
                   key={classId}
-                  className={classStats?.[classId]?.shortName}
+                  className={carClassLabel(classStats?.[classId], classId, t)}
                   classColor={
                     isMultiClass ? classStats?.[classId]?.color : highlightColor
                   }
@@ -785,6 +789,7 @@ const StandingsWithoutHeader = () => {
 
   const standings = useDriverStandings(settings);
   const classStats = useCarClassStats();
+  const t = useT('widgets/standings');
   const numCarClasses = useWeekendInfoNumCarClasses();
   const isMultiClass = (numCarClasses ?? 0) > 1;
   const highlightColor = useHighlightColor();
@@ -808,7 +813,7 @@ const StandingsWithoutHeader = () => {
               <Fragment key={classId}>
                 <DriverClassHeader
                   key={classId}
-                  className={classStats?.[classId]?.shortName}
+                  className={carClassLabel(classStats?.[classId], classId, t)}
                   classColor={
                     isMultiClass ? classStats?.[classId]?.color : highlightColor
                   }
@@ -940,6 +945,7 @@ const StandingsWithoutFooter = () => {
 
   const standings = useDriverStandings(settings);
   const classStats = useCarClassStats();
+  const t = useT('widgets/standings');
   const numCarClasses = useWeekendInfoNumCarClasses();
   const isMultiClass = (numCarClasses ?? 0) > 1;
   const highlightColor = useHighlightColor();
@@ -966,7 +972,7 @@ const StandingsWithoutFooter = () => {
               <Fragment key={classId}>
                 <DriverClassHeader
                   key={classId}
-                  className={classStats?.[classId]?.shortName}
+                  className={carClassLabel(classStats?.[classId], classId, t)}
                   classColor={
                     isMultiClass ? classStats?.[classId]?.color : highlightColor
                   }
@@ -1194,6 +1200,7 @@ const StandingsWithFullHeader = () => {
 
   const standings = useDriverStandings(settings);
   const classStats = useCarClassStats();
+  const t = useT('widgets/standings');
   const numCarClasses = useWeekendInfoNumCarClasses();
   const isMultiClass = (numCarClasses ?? 0) > 1;
   const highlightColor = useHighlightColor();
@@ -1218,7 +1225,7 @@ const StandingsWithFullHeader = () => {
               <Fragment key={classId}>
                 <DriverClassHeader
                   key={classId}
-                  className={classStats?.[classId]?.shortName}
+                  className={carClassLabel(classStats?.[classId], classId, t)}
                   classColor={
                     isMultiClass ? classStats?.[classId]?.color : highlightColor
                   }

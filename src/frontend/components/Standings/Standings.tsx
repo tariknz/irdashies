@@ -8,6 +8,7 @@ import { TitleBar } from './components/TitleBar/TitleBar';
 import { useReactiveColumns } from './reactiveColumns';
 import { fitContentTableClass } from './fitContent';
 import { rowSeparatorsClass } from './rowSeparators';
+import { carClassLabel } from './hooks/getCarClassDisplayName';
 import {
   useCarClassStats,
   useDriverStandings,
@@ -359,7 +360,7 @@ export const Standings = () => {
                 <Fragment key={classId}>
                   <DriverClassHeader
                     key={classId}
-                    className={classStats?.[classId]?.shortName}
+                    className={carClassLabel(classStats?.[classId], classId, t)}
                     classColor={classColor}
                     totalDrivers={classStats?.[classId]?.total}
                     sof={classStats?.[classId]?.sof}
