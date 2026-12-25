@@ -253,7 +253,15 @@ export async function publishIRacingSDKEvents(
             pitStopEstimate: pitStopModelStorage && {
               persistence: pitStopModelStorage.getPitStopModelStore(),
               pitLane: async (id, layout) => {
-                const saved = await pitLaneStorage?.getPitLaneDataForTrack(id);
+                const saved = await pitLaneStorage
+                  ?.getPitLaneDataForTrack(id)
+                  .catch((error: unknown) => {
+                    logger.warn(
+                      '[iracingSdkBridge] Could not read saved pit markers',
+                      error
+                    );
+                    return null;
+                  });
                 if (saved?.pitEntrySource && saved.pitExitSource)
                   return { saved };
                 const { tracks } =

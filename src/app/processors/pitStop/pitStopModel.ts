@@ -43,6 +43,7 @@ const BRAKING_METRES = 100;
 // leaving the stall, excluding time counted as stationary by the SDK.
 const BOX_LOSS_SECONDS_PER_MPS = 0.1;
 const CLOSE_TRAFFIC_SECONDS = 5;
+const PACK_GAP_SECONDS = 1;
 const GENERIC_FULL_TANK_SECONDS = 40;
 const GENERIC_FOUR_TYRE_SECONDS = 20;
 const MIN_FUELLING_LITRES = 1;
@@ -328,6 +329,12 @@ export const resolveLaneLoss = (input: LaneLossInput): Estimate | null => {
   return formula;
 };
 
+const ROAD_ATLANTA = { entry: 0.957, exit: 0.088, metres: 505.58 };
+
+/** Only use a surveyed lane on the matching layout and track length. */
+export const verifiedLane = (trackId: number, length: number) =>
+  trackId === 127 && Math.abs(length - 4057) < 50 ? ROAD_ATLANTA : null;
+
 export const modelLaneLoss = (input: LaneLossInput): Estimate | null => {
   const { entryPct, exitPct, reference, trackLengthMetres, pitSpeedLimitKph } =
     input;
@@ -343,13 +350,14 @@ export const modelLaneLoss = (input: LaneLossInput): Estimate | null => {
   if (onTrack === null) return null;
   // Only use the trimmed SVG where its endpoints and length were checked
   // against real stops. Other layouts keep the wrapped marker estimate.
+  const lane = verifiedLane(input.trackId, trackLengthMetres);
   const verified =
-    input.trackId === 127 &&
-    Math.abs(entryPct - 0.957) < 0.002 &&
-    Math.abs(exitPct - 0.088) < 0.002 &&
-    Math.abs(trackLengthMetres - 4057) < 50;
+    lane &&
+    Math.abs(entryPct - lane.entry) < 0.002 &&
+    Math.abs(exitPct - lane.exit) < 0.002;
   const limit = pitSpeedLimitKph / 3.6;
-  const inLane = (verified ? 505.58 : fraction * trackLengthMetres) / limit;
+  const inLane =
+    (verified ? lane.metres : fraction * trackLengthMetres) / limit;
   // Compare a speed change at the limiter line with the same section of
   // the racing lap. A slow corner immediately after exit limits the loss.
   const transition = (metres: number, entering: boolean) => {
@@ -1061,6 +1069,16 @@ export const projectTraffic = (input: TrafficInput): Traffic => {
   const result: Traffic = { ...none };
   if (position || input.sameClass) result.classTraffic = { ...none };
   if (position) result.position = position;
+  // Keep the nearest live runners separately. Pairwise tie-breaking can
+  // otherwise give a different winner depending on SDK car index order.
+  let liveAhead = Infinity;
+  let liveBehind = -Infinity;
+  let aheadIdx = -1;
+  let behindIdx = -1;
+  let aheadForecast = NaN;
+  let behindForecast = NaN;
+  let aheadCurrent = NaN;
+  let behindCurrent = NaN;
   for (let carIdx = 0; carIdx < carPcts.length; carIdx++) {
     const carPct = carPcts[carIdx];
     if (!(carPct >= 0 && carPct <= 1) || carIdx === race?.playerIdx) continue;
@@ -1136,14 +1154,29 @@ export const projectTraffic = (input: TrafficInput): Traffic => {
       // Class rivals are ranked by absolute progress. A leader catching
       // the last car to lap it is still ahead in the race.
       if (moving && carClass === playerClass && result.classTraffic) {
+        const pair = result.classTraffic;
         considerNeighbour(
-          result.classTraffic,
+          pair,
           carIdx,
           projected,
           ahead,
           prior,
           tieSeconds / 2
         );
+        if (ahead && pair.ahead === carIdx)
+          aheadCurrent = running ? current : NaN;
+        if (!ahead && pair.behind === carIdx)
+          behindCurrent = running ? current : NaN;
+        if (running && ahead && current > 0 && current < liveAhead) {
+          liveAhead = current;
+          aheadIdx = carIdx;
+          aheadForecast = projected;
+        }
+        if (running && !ahead && current < 0 && current > liveBehind) {
+          liveBehind = current;
+          behindIdx = carIdx;
+          behindForecast = -projected;
+        }
       }
       if (current > 0) {
         position.overallBefore++;
@@ -1182,6 +1215,32 @@ export const projectTraffic = (input: TrafficInput): Traffic => {
         aheadOfPlayer(carIdx, gap, prior, tieSeconds),
         prior
       );
+    }
+  }
+  // Lap pace alone is weak evidence for a pass within a nose-to-tail
+  // pack. Keep the live order only for a marginal swap well away from
+  // the player. Never change a pass involving the player or a pitting car.
+  const pair = result.classTraffic;
+  if (pair && stopSeconds > 0) {
+    if (
+      pair.aheadGap !== null &&
+      pair.aheadGap > CLOSE_TRAFFIC_SECONDS &&
+      aheadCurrent > 0 &&
+      Math.abs(aheadCurrent - liveAhead) < PACK_GAP_SECONDS &&
+      Math.abs(aheadForecast - pair.aheadGap) < PACK_GAP_SECONDS
+    ) {
+      pair.ahead = aheadIdx;
+      pair.aheadGap = aheadForecast;
+    }
+    if (
+      pair.behindGap !== null &&
+      pair.behindGap > CLOSE_TRAFFIC_SECONDS &&
+      behindCurrent < 0 &&
+      Math.abs(behindCurrent - liveBehind) < PACK_GAP_SECONDS &&
+      Math.abs(behindForecast - pair.behindGap) < PACK_GAP_SECONDS
+    ) {
+      pair.behind = behindIdx;
+      pair.behindGap = behindForecast;
     }
   }
   return result;

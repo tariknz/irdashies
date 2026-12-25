@@ -743,6 +743,17 @@ describe('pit stop estimate during tape playback', () => {
     expect(mocks.addService).not.toHaveBeenCalled();
   });
 
+  it('still loads the bundled layout when saved pit markers cannot be read', async () => {
+    mocks.pitLane.mockRejectedValueOnce(new Error('read failed'));
+    const { bridge } = await startBridge();
+    bridge.stop();
+    const lookup = mocks.createHost.mock.calls[0][0].pitStopEstimate?.pitLane;
+    expect(await lookup?.('127', 'roadatlanta full')).toEqual({
+      saved: null,
+      lovely: { pitEntryPct: 0.957, pitExitPct: 0.088 },
+    });
+  });
+
   it('loads the exact layout even when both untagged Road America markers exist', async () => {
     mocks.pitLane.mockResolvedValueOnce({
       pitEntryPct: 0.998,

@@ -10,7 +10,7 @@ export interface SavedPitLaneData extends PitLaneTrackData {
 }
 
 export type PitMarkerSource =
-  'manual' | 'confirmed' | 'observed' | 'lovely' | 'legacy';
+  'manual' | 'confirmed' | 'observed' | 'lovely' | 'legacy' | 'geometry';
 
 /** The exact layout fractions used for a forecast, independent of later learning. */
 export interface PitLaneMarkers extends PitLaneTrackData {
