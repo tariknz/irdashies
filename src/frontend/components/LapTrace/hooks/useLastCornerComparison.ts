@@ -39,8 +39,12 @@ interface PanelCorner extends LovelyTrackSection {
   suffix: string;
 }
 
-/** A completed corner as recorded; its label is added when it is shown. */
-type RecordedCorner = Omit<LastCornerEntry, 'label'>;
+/**
+ * A completed corner as recorded; its label is added when it is shown. It
+ * keeps the corner itself, because a track can give two separate corners the
+ * same id, and a corner of another track must not take a label from this one.
+ */
+type RecordedCorner = Omit<LastCornerEntry, 'label'> & { corner: PanelCorner };
 
 export interface LastCornerEntry {
   sectionId: string;
@@ -339,6 +343,7 @@ export const useLastCornerComparison = (
     ) => {
       if (!deltas) return;
       const entry: RecordedCorner = {
+        corner,
         sectionId: corner.section_id,
         completedAt: Date.now(),
         ...deltas,
@@ -545,16 +550,14 @@ export const useLastCornerComparison = (
   }, [corners, enabled, clearHistory, addCompletedCorner]);
 
   // Labelled when shown, so a new label style or language relabels the
-  // history instead of clearing it. A corner of another track is dropped: it
-  // is cleared once the comparison restarts for the new one.
+  // history instead of clearing it. A corner of another track is not in
+  // `corners` and is dropped: it is cleared once the comparison restarts for
+  // the new one.
   return useMemo(() => {
     if (entries.length === 0) return EMPTY;
-    const labelOf = new Map(
-      corners.map((corner, idx) => [corner.section_id, labels[idx]])
-    );
-    return entries.flatMap((entry) => {
-      const label = labelOf.get(entry.sectionId);
-      return label === undefined ? [] : [{ ...entry, label }];
+    return entries.flatMap(({ corner, ...entry }) => {
+      const idx = corners.indexOf(corner);
+      return idx === -1 ? [] : [{ ...entry, label: labels[idx] }];
     });
   }, [entries, corners, labels]);
 };

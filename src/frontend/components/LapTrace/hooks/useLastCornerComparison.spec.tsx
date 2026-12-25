@@ -1032,6 +1032,75 @@ describe('useLastCornerComparison', () => {
       }
     });
 
+    it('labels each of two corners that share an id as itself', () => {
+      // Algarve has two separate corners named Turn 4, both with the id turn_4.
+      mockSections.mockReturnValue([
+        corner({
+          section_id: 'turn_4',
+          name: 'Turn 4',
+          corner_number: undefined,
+          start_pct: 0.2,
+          end_pct: 0.25,
+        }),
+        corner({
+          section_id: 'turn_5',
+          name: 'Turn 5',
+          corner_number: undefined,
+          start_pct: 0.3,
+          end_pct: 0.35,
+        }),
+        corner({
+          section_id: 'turn_4',
+          name: 'Turn 4',
+          corner_number: undefined,
+          start_pct: 0.4,
+          end_pct: 0.45,
+        }),
+      ]);
+      const { result } = renderHook(() =>
+        useLastCornerComparison(true, 'number')
+      );
+
+      drive(0.1, 0.26);
+
+      expect(result.current.map((e) => e.label)).toEqual(['T1']);
+    });
+
+    it('never shows a corner of the last track with a label of the new one', () => {
+      mockSections.mockReturnValue([
+        corner({
+          section_id: 'turn_1',
+          name: 'Tosa',
+          corner_number: undefined,
+          start_pct: 0.2,
+          end_pct: 0.25,
+        }),
+      ]);
+      const shown: string[][] = [];
+      const { result, rerender } = renderHook(() => {
+        const entries = useLastCornerComparison(true);
+        shown.push(entries.map((e) => e.label));
+        return entries;
+      });
+
+      drive(0.1, 0.26);
+      expect(result.current).toHaveLength(1);
+      // Another track whose corner has the same id.
+      mockSections.mockReturnValue([
+        corner({
+          section_id: 'turn_1',
+          name: 'Elsewhere',
+          corner_number: undefined,
+          start_pct: 0.2,
+          end_pct: 0.25,
+        }),
+      ]);
+      rerender();
+
+      expect(shown.flat()).not.toContain('Elsewhere');
+      expect(result.current).toEqual([]);
+    });
+
     it('uses the track data turn numbers where it has them', () => {
       // T4, not the T1 a count off the corners would give it.
       mockSections.mockReturnValue([
