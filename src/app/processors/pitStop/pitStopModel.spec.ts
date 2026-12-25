@@ -1042,6 +1042,55 @@ describe('projectTraffic', () => {
     expect(Number.isNaN(field.entryGaps[3])).toBe(true);
   });
 
+  it.each([false, true])(
+    'keeps a distant pack in running order across the line (reversed indices: %s)',
+    (reverse) => {
+      const close = reverse ? 2 : 1;
+      const field = {
+        ...base,
+        playerPct: 0.95,
+        race: { playerIdx: 0, completed: [4, 5, 5], classOf: () => 1 },
+        carPcts: reverse ? [0.95, 0.104, 0.1] : [0.95, 0.1, 0.104],
+        carLapSeconds: (idx: number) => (idx === close ? 100 : 104),
+      };
+      const forecast = projectTraffic(field);
+      expect(forecast.classTraffic?.ahead).toBe(close);
+      expect(forecast.classTraffic?.aheadGap).toBeCloseTo(35);
+      expect(forecast.position?.classAfter).toBe(3);
+      expect(
+        projectTraffic({
+          ...field,
+          carLapSeconds: (i) => (i === close ? 100 : 115),
+        }).classTraffic?.ahead
+      ).not.toBe(close);
+      expect(
+        projectTraffic({
+          ...field,
+          carPcts: [0.95, 0.104, 0.1],
+          lossSeconds: 0,
+          offsetPct: 0,
+        }).classTraffic?.ahead
+      ).toBe(2);
+    }
+  );
+
+  it('keeps the leader of a trailing pack unless that car is in the pits', () => {
+    const field = {
+      ...base,
+      race: { playerIdx: 0, completed: [2, 2, 2], classOf: () => 1 },
+      carPcts: [0.5, 0.15, 0.146],
+      carLapSeconds: (i: number) => (i === 1 ? 100 : 96),
+    };
+    expect(projectTraffic(field).classTraffic).toMatchObject({ behind: 1 });
+    expect(
+      projectTraffic({
+        ...field,
+        include: (i) => i !== 1,
+        pitLossSeconds: () => 0.2,
+      }).classTraffic?.behind
+    ).toBe(2);
+  });
+
   it('keeps a marginal pass tied during a stop, then reports the true order as the band closes', () => {
     const input = {
       ...base,
