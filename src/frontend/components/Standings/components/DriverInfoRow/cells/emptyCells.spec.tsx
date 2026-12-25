@@ -4,14 +4,16 @@ import { CountryFlagsCell } from './CountryFlagsCell';
 import { CarManufacturerCell } from './CarManufacturerCell';
 
 /**
- * Cells that have nothing to draw draw nothing -- not a digit.
+ * Cells that draw nothing draw nothing -- not a digit.
  *
- * Both of these guarded their content with `{value && <Thing/>}`, and both
- * values are ids whose "absent" value is 0. A falsy non-boolean on the left of
- * `&&` is what the expression evaluates to, and React renders a number as
- * text, so the row showed a literal `0` wherever the id was missing. Under LMU
- * that is every AI for the flag -- it has no nationality and no flair id --
- * and every car whose marque did not resolve for the badge.
+ * The car-manufacturer cell guards its content with `{carId && <Thing/>}`, and
+ * carId's "absent" value is 0. A falsy non-boolean on the left of `&&` is what
+ * the expression evaluates to, and React renders a number as text, so the row
+ * showed a literal `0` wherever the marque was missing.
+ *
+ * The country-flag cell is deliberately unguarded: CountryFlag now draws the UN
+ * flag when there is no country (every LMU AI has no nationality and no flair
+ * id), so it never leaks a 0 either.
  *
  * Covered at the cell rather than only at the component because the component
  * was always right: it is the caller's guard that leaked.
@@ -25,17 +27,17 @@ const cellContent = (element: React.ReactElement, column: string) =>
     </table>
   ).container.querySelector(`[data-column="${column}"]`) as HTMLElement;
 
-describe('CountryFlagsCell with no country', () => {
-  it('renders nothing, not a zero', () => {
+describe('CountryFlagsCell with no country draws the UN flag', () => {
+  it('renders the UN flag, not a zero', () => {
     const cell = cellContent(<CountryFlagsCell />, 'countryFlags');
     expect(cell.textContent).toBe('');
-    expect(cell.childElementCount).toBe(0);
+    expect(cell.querySelector('.fi.fi-un')).not.toBeNull();
   });
 
-  it('renders nothing for a flair id of 0', () => {
+  it('renders the UN flag for a flair id of 0', () => {
     // What an LMU driver carries: the flair id is iRacing's and is left at 0.
     const cell = cellContent(<CountryFlagsCell flairId={0} />, 'countryFlags');
-    expect(cell.textContent).toBe('');
+    expect(cell.querySelector('.fi.fi-un')).not.toBeNull();
   });
 
   it('renders no text for a country flag-icons does not carry', () => {
