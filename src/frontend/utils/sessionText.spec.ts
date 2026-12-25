@@ -22,12 +22,16 @@ describe('sessionText', () => {
     expect(sessionText(session, t)).toBe(session);
   });
 
-  it.each(['TIME TRIAL', 'Sunday Special', 'Unlisted: 50% {{lap}}', ''])(
-    'shows the unknown "%s" as received',
-    (session) => {
-      expect(sessionText(session, t)).toBe(session);
-    }
-  );
+  it.each([
+    'TIME TRIAL',
+    'Sunday Special',
+    'Unlisted: 50% {{lap}}',
+    '',
+    'HEAT',
+    'Heat',
+  ])('shows the unknown "%s" as received', (session) => {
+    expect(sessionText(session, t)).toBe(session);
+  });
 
   it('translates types, names and heats', () => {
     const keys = ((key: string, options?: { number?: string }) =>
