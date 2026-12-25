@@ -147,29 +147,44 @@ export const FuelCalculatorGauge: React.FC<FuelCalculatorWidgetProps> = ({
         fuelData.virtualEnergy !== undefined && (
           <div className="mt-1">
             <div
-              className={`flex justify-between text-[0.75em] text-slate-400 font-medium items-end ${compactMode !== 'off' ? 'mb-0.5' : 'mb-1'}`}
+              className={`flex justify-between gap-x-1 text-[0.75em] text-slate-400 font-medium items-end ${compactMode !== 'off' ? 'mb-0.5' : 'mb-1'}`}
             >
               <span
                 className="uppercase tracking-wide"
                 style={{ fontSize: labelFontSize }}
               >
-                VE
+                {t('gauge.virtualEnergy.short')}
               </span>
               <span
                 className="text-white font-bold tracking-wide"
                 style={{ fontSize: valueFontSize }}
               >
-                {fuelData.virtualEnergy.toFixed(0)}%{' '}
-                <span className="text-slate-500 font-medium">·</span>{' '}
-                {fuelData.lapsWithEnergy !== undefined
-                  ? `${fuelData.lapsWithEnergy.toFixed(1)} laps`
-                  : '-- laps'}
+                {fuelData.lapsWithEnergy !== undefined ? (
+                  <Trans
+                    t={t}
+                    i18nKey="gauge.energyAndLaps"
+                    values={{
+                      energy: fuelData.virtualEnergy.toFixed(0),
+                      laps: fuelData.lapsWithEnergy.toFixed(1),
+                    }}
+                    components={DOT_STYLE}
+                  />
+                ) : (
+                  <Trans
+                    t={t}
+                    i18nKey="gauge.energyNoLaps"
+                    values={{ energy: fuelData.virtualEnergy.toFixed(0) }}
+                    components={DOT_STYLE}
+                  />
+                )}
               </span>
               <span
                 className="uppercase tracking-wide"
                 style={{ fontSize: labelFontSize }}
               >
-                {(fuelData.maxVirtualEnergy ?? 100).toFixed(0)}% cap
+                {t('gauge.energyCapacity', {
+                  energy: (fuelData.maxVirtualEnergy ?? 100).toFixed(0),
+                })}
               </span>
             </div>
             <div className="h-1.5 bg-slate-700/80 rounded-sm overflow-hidden">

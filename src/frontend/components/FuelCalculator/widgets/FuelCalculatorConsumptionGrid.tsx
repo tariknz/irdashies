@@ -549,7 +549,7 @@ export const FuelCalculatorConsumptionGrid: React.FC<
             className={`text-white font-semibold ${rowPadding}`}
             style={{ fontSize: labelFontSize }}
           >
-            VE
+            {t('consumptionGrid.row.virtualEnergy.short')}
           </div>
           <div
             className={`text-white text-center ${rowPadding} font-bold`}
@@ -627,12 +627,12 @@ export const FuelCalculatorConsumptionGrid: React.FC<
             className="font-semibold tracking-wide text-slate-500"
             style={{ fontSize: labelFontSize }}
           >
-            FUEL RATIO
+            {t('consumptionGrid.fuelRatio.short')}
           </span>
           <span
             className="text-slate-300"
             style={{ fontSize: valueFontSize }}
-            title="Setup ratio → recommended ratio (litres per % of virtual energy)"
+            title={t('consumptionGrid.fuelRatio.description')}
           >
             {currentRatio !== undefined ? currentRatio.toFixed(2) : '--'}
             {' → '}
