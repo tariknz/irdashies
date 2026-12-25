@@ -155,7 +155,7 @@ export const IGNORE: readonly IgnoreRule[] = [
   // Code.
   {
     reason: 'CSS, SVG and script',
-    text: /^(\.[\w-]+(::| \{)|(min|max)\(|\dpx |0 25px|@layer |<userData>|M\{\{|L\{\{(x|lastX|playerX)|translateX|\{\{inside\}\} Z|w-max |inline-block |\[&|border[ -]|bg-|text-|stroke |markers |\(\(\) => |const \{ )/,
+    text: /^(\.[\w-]+(::| \{)|(min|max)\(|oklch\(from |\dpx |0 25px|@layer |<userData>|M\{\{|L\{\{(x|lastX|playerX)|translateX|\{\{inside\}\} Z|w-max |inline-block |\[&|border[ -]|bg-|text-|stroke |markers |\(\(\) => |const \{ )/,
   },
   {
     reason: 'CSS, SVG and script',
