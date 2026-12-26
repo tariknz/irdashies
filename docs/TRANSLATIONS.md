@@ -63,6 +63,9 @@ with `architecture/translated-ui-text`.
   setting names and descriptions, and the limits of new `.short` keys.
 - When the meaning of a text changes, give it a new key. The other languages
   then show the new English text instead of an outdated translation.
+- When a key is renamed or removed, delete it from the other languages' files
+  too, or the catalogue test fails on it as unknown. The new key shows in
+  English until it is translated.
 - Look texts up once per language or data change, not per telemetry update.
 - Never compare, save or send translated text. Saved profiles, window titles
   and simulator values stay in English.
