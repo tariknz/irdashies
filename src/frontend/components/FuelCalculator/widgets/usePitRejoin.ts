@@ -4,12 +4,12 @@ import type {
   Driver,
   FuelConfig,
   PitRejoinProjection,
+  PitRejoinTraffic,
   PitStopEstimateSnapshot,
 } from '@irdashies/types';
 
-const selectTraffic = (s: PitRejoinProjection, all: boolean) => ({
+const selectTraffic = (s: PitRejoinTraffic, all: boolean) => ({
   position: s.position,
-  loss: s.lossSeconds,
   uncertain: all ? s.trafficUncertain : s.classTraffic?.uncertain,
   ahead: all ? s.aheadCarIdx : (s.classTraffic?.ahead ?? null),
   behind: all ? s.behindCarIdx : (s.classTraffic?.behind ?? null),
@@ -17,16 +17,20 @@ const selectTraffic = (s: PitRejoinProjection, all: boolean) => ({
   behindGap: all ? s.behindGapSeconds : (s.classTraffic?.behindGap ?? null),
 });
 const selectRejoin = (all: boolean) => (s: PitStopEstimateSnapshot) => ({
-  ...selectTraffic(s, all),
+  ...selectTraffic(s.fuelTraffic ?? s, all),
+  loss: s.lossSeconds,
   state: s.state,
   inStop: s.inStop,
-  leaveNow: s.leaveNow && selectTraffic(s.leaveNow, all),
+  leaveNow: s.leaveNow && {
+    ...selectTraffic(s.leaveNow, all),
+    loss: s.leaveNow.lossSeconds,
+  },
   needed: s.fuelStopNeeded,
 });
 const selectAll = selectRejoin(true);
 const selectClass = selectRejoin(false);
 type Traffic = Omit<ReturnType<typeof selectTraffic>, 'position'> &
-  Pick<PitRejoinProjection, 'position'>;
+  Pick<PitRejoinProjection, 'position'> & { loss: number | null };
 export type Prediction = Traffic &
   Pick<ReturnType<typeof selectAll>, 'state' | 'inStop' | 'needed'> & {
     leaveNow?: Traffic;

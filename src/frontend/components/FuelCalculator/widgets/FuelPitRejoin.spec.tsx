@@ -54,10 +54,19 @@ it('defaults to class gaps and slows just the fuel display during a stop', () =>
     expect(container.textContent).not.toContain('Prototype');
     expect(screen.queryByText('Close call')).toBeNull();
     act(() =>
-      send({ ...snapshot, inStop: true, lossSeconds: 12.3, version: 2 })
+      send({
+        ...snapshot,
+        inStop: true,
+        lossSeconds: 12.3,
+        version: 2,
+        fuelTraffic: snapshot,
+        classTraffic: undefined,
+        aheadCarIdx: null,
+      })
     );
     expect(rateHz).toBe(1);
     expect(container.textContent).toContain('13s left');
+    expect(container.textContent).toContain('Behind#49 Class rival17.1s');
     rerender(<FuelPitRejoin rejoinTraffic="all" />);
     expect(container.textContent).toContain('Behind#1 Prototype0.2s');
     expect(screen.getByText('Close call')).toBeTruthy();

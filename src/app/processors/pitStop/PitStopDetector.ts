@@ -1,9 +1,5 @@
-import {
-  TrackLocation,
-  type PitStopTaintReason,
-  type ReferenceLap,
-} from '@irdashies/types';
-import { PitSvFlags } from '../../../types/irSdk/enums';
+import type { PitStopTaintReason, ReferenceLap } from '@irdashies/types';
+import { PitSvFlags, TrackLocation } from '../../../types/irSdk/enums';
 import { forwardPct } from './pitStopModel';
 
 /** Buckets per lap for each car's "last passed at" times. */

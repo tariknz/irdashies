@@ -977,6 +977,8 @@ export interface TrafficInput {
   include: (carIdx: number) => boolean;
   /** Remaining pit loss for a known stop, null for cars we cannot place. */
   pitLossSeconds?: (carIdx: number) => number | null;
+  /** A rival can affect race position before it can be named as traffic. */
+  pitNeighbour?: (carIdx: number) => boolean;
   /** Only supplied during a stop, while the forecast still has a loss range. */
   previous?: Traffic;
   tieSeconds?: number;
@@ -1111,6 +1113,8 @@ export const projectTraffic = (input: TrafficInput): Traffic => {
     const running = include(carIdx);
     const pitLoss = running ? null : input.pitLossSeconds?.(carIdx);
     const moving = running || pitLoss != null;
+    const neighbour =
+      running || (moving && (input.pitNeighbour?.(carIdx) ?? true));
     const carClass = position ? race?.classOf(carIdx) : undefined;
     if (!moving && carClass === undefined) continue;
     const own = moving ? carLapSeconds(carIdx) : 0;
@@ -1179,7 +1183,7 @@ export const projectTraffic = (input: TrafficInput): Traffic => {
       if (previous && Math.abs(projected) < tieSeconds) closeRaceOrder = ahead;
       // Class rivals are ranked by absolute progress. A leader catching
       // the last car to lap it is still ahead in the race.
-      if (moving && carClass === playerClass && result.classTraffic) {
+      if (neighbour && carClass === playerClass && result.classTraffic) {
         const pair = result.classTraffic;
         considerNeighbour(
           pair,
@@ -1213,7 +1217,7 @@ export const projectTraffic = (input: TrafficInput): Traffic => {
         if (carClass === playerClass) position.classAfter++;
       }
     }
-    if (!moving) continue;
+    if (!neighbour) continue;
     let gap =
       carTime -
       ghostTime +
