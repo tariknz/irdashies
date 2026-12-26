@@ -1,0 +1,9 @@
+{
+  "page.fastestLap": "Schnellste Runde",
+  "page.manufacturers": "Hersteller",
+  "page.standings": "Rangliste",
+  "settings.page.description": "Laufband am unteren Bildrand. Nach jedem vollen Durchlauf geht es weiter: Rangliste, schnellste Runden, dann das beste Auto jedes Herstellers.",
+  "settings.page.title": "Broadcast-Ticker",
+  "settings.secondsPerCar": "Sekunden pro Auto",
+  "settings.translucent.description": "Macht das ganze Widget samt Text durchscheinend, damit es weniger vom Stream verdeckt."
+}

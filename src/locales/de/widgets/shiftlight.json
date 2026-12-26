@@ -1,0 +1,11 @@
+{
+  "display.rpm.short": "U/min",
+  "display.shift.short": "SHIFT",
+  "manifest.background.opacity.label": "Hintergrunddeckkraft",
+  "manifest.showOnlyWhenOnTrack.description": "Wenn aktiviert, wird das Schaltlicht nur beim Fahren angezeigt",
+  "manifest.showOnlyWhenOnTrack.label": "Nur auf der Strecke anzeigen",
+  "manifest.showRpmText.label": "Drehzahl als Text anzeigen",
+  "settings.customShiftPoints.description": "Wenn aktiviert, werden eigene Schaltpunkte angezeigt",
+  "settings.page.description": "Schaltlicht einstellen. Tipp: Aktiviere „Drehzahl als Text anzeigen“, um zu sehen, wo das Feld liegt.",
+  "settings.page.title": "Schaltlicht"
+}

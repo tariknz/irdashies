@@ -1,0 +1,9 @@
+{
+  "manifest.background.opacity.label": "Hintergrunddeckkraft",
+  "manifest.foreground.opacity.label": "Deckkraft der Sessionleiste",
+  "manifest.showOnlyWhenOnTrack.description": "Blendet das Widget aus, wenn du nicht im Auto sitzt",
+  "manifest.showOnlyWhenOnTrack.label": "Nur auf der Strecke anzeigen",
+  "settings.displayOrder.description": "Aktiviere und sortiere die Elemente der Infoleiste.",
+  "settings.page.description": "Eine eigenständige Leiste mit Informationen zu Session und Zeiten.",
+  "settings.page.title": "Infoleiste"
+}
