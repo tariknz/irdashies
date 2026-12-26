@@ -151,6 +151,14 @@ describe('buildIncidentFeedRows', () => {
     ]);
   });
 
+  it('shows replay sessions with no known incidents', () => {
+    expect(
+      describeRows(
+        buildIncidentFeedRows([incident('f1', 3, 10)], WEEKEND, 3, true)
+      )
+    ).toEqual(['Feature:1*', 'f1', 'Heat 1:0', 'Qualify:0', 'Practice:0']);
+  });
+
   it('hides older sessions whose incidents were all filtered out', () => {
     // The caller already applied the type and driver filters, so sessions 0
     // and 1 simply have nothing left in the list.
@@ -198,6 +206,15 @@ describe('buildSessionFilterOptions', () => {
 
   it('returns nothing when there are no incidents', () => {
     expect(buildSessionFilterOptions([], WEEKEND)).toEqual([]);
+  });
+
+  it('offers replay sessions even when they have no known incidents', () => {
+    expect(buildSessionFilterOptions([], WEEKEND, null, true)).toEqual([
+      { sessionNum: 3, label: 'Feature', count: 0 },
+      { sessionNum: 2, label: 'Heat 1', count: 0 },
+      { sessionNum: 1, label: 'Qualify', count: 0 },
+      { sessionNum: 0, label: 'Practice', count: 0 },
+    ]);
   });
 
   it('keeps the selected session listed after its incidents are cleared', () => {

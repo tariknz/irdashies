@@ -220,6 +220,35 @@ describe('ReplayContextProcessor', () => {
     expect(archive.has).toHaveBeenCalledTimes(1);
   });
 
+  it('reloads rebuilt history without reopening the replay', async () => {
+    const archive = {
+      has: vi
+        .fn<ArchiveIndex['has']>()
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([0]),
+    };
+    const rebuild = {
+      has: vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true),
+    };
+    const processor = new ReplayContextProcessor(
+      archive,
+      knownUsers(),
+      () => true,
+      rebuild
+    );
+
+    processor.init(session({ simMode: 'replay' }));
+    await settle();
+    expect(processor.snapshot().provenance).toBe('foreign');
+
+    processor.reloadArchive();
+    await settle();
+    expect(processor.snapshot()).toMatchObject({
+      provenance: 'reconstructed',
+      archivedSessionNums: [0],
+    });
+  });
+
   it('re-resolves provenance when known users arrive late', async () => {
     const ids: number[] = [];
     const processor = new ReplayContextProcessor(archiveOf(), {

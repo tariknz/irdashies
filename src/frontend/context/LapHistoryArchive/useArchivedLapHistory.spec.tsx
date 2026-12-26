@@ -1,4 +1,5 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { useReplayRebuildStore } from '../ReplayRebuildStore/ReplayRebuildStore';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { LapHistoryBridge, LapHistorySnapshot } from '@irdashies/types';
 import { useArchivedLapHistory } from './useArchivedLapHistory';
@@ -16,6 +17,29 @@ describe('useArchivedLapHistory', () => {
   afterEach(() => {
     delete window.lapHistoryBridge;
     useSessionStore.getState().resetSession();
+  });
+
+  it('reloads the same session once a rescan completes', async () => {
+    const get = vi.fn().mockResolvedValue(history(2));
+    installBridge(get);
+    const { unmount } = renderHook(() => useArchivedLapHistory(2, '123'));
+    await waitFor(() => expect(get).toHaveBeenCalledOnce());
+    act(() =>
+      useReplayRebuildStore
+        .getState()
+        .setSnapshot({
+          version: 3,
+          status: {
+            kind: 'done',
+            incidentsTotal: 1,
+            lapsTotal: 3,
+            completedAt: 5,
+          },
+        })
+    );
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    unmount();
+    useReplayRebuildStore.getState().reset();
   });
 
   it('shows the league classes of the replay session loaded for it', async () => {

@@ -48,5 +48,6 @@ declare global {
     /** Absent outside the Electron preload, e.g. the browser server. */
     racePlanBridge?: import('./types/racePlan').RacePlanBridge;
     leagueBridge?: import('./types/league').LeagueBridge;
+    replayRebuildBridge?: import('./types/replayRebuild').ReplayRebuildBridge;
   }
 }

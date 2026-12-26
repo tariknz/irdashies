@@ -20,6 +20,7 @@ import {
   useActiveSimulator,
   useRaceControlBridge,
   useReplayContextUpdater,
+  useReplayRebuildUpdater,
   useRunningState,
   useSessionDrivers,
 } from '@irdashies/context';
@@ -67,6 +68,7 @@ export const Gantry = memo(({ dock, standings }: GantryProps) => {
   const [pitTeamFilter, setPitTeamFilter] = useState<number | null>(null);
 
   useReplayContextUpdater();
+  useReplayRebuildUpdater();
   useRaceControlBridge(); // subscribe to incidents on mount
 
   const activeSimulator = useActiveSimulator();

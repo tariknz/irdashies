@@ -11,6 +11,7 @@ import {
   detectReplayMode,
   type ArchiveIndex,
   type KnownUserIds,
+  type RebuildIndex,
 } from './ReplayContextProcessor';
 import logger from '../logger';
 import type { PerformanceSections } from '../perfMetrics';
@@ -50,12 +51,14 @@ export class ReplayContextRuntime {
     private readonly metrics: PerformanceSections,
     archive: ArchiveIndex,
     private readonly knownUserIds: KnownUserIdRecorder,
-    private readonly options: ReplayContextRuntimeOptions
+    private readonly options: ReplayContextRuntimeOptions,
+    rebuildIndex?: RebuildIndex
   ) {
     this.processor = new ReplayContextProcessor(
       archive,
       knownUserIds,
-      options.isLiveSource
+      options.isLiveSource,
+      rebuildIndex
     );
     this.disconnects = [
       this.processor.onChange((snapshot) => this.onChanged(snapshot)),
@@ -113,7 +116,9 @@ export class ReplayContextRuntime {
     return (
       isArchivableSubSessionId(subSessionId) &&
       (eventId === undefined || eventId === subSessionId) &&
-      (mode !== 'replayFile' || provenance === 'archived')
+      (mode !== 'replayFile' ||
+        provenance === 'archived' ||
+        provenance === 'reconstructed')
     );
   }
 
@@ -125,6 +130,15 @@ export class ReplayContextRuntime {
     listener(this.isReplayFile());
     this.replayFileListeners.add(listener);
     return () => this.replayFileListeners.delete(listener);
+  }
+
+  /** Re-evaluates provenance, e.g. after a rebuild record is written. */
+  refresh(): void {
+    this.processor.refresh();
+  }
+
+  reloadArchive(): Promise<void> {
+    return this.processor.reloadArchive();
   }
 
   dispose(): void {

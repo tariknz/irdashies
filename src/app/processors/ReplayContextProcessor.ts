@@ -17,6 +17,11 @@ export interface ArchiveIndex {
   has(subSessionId: string): Promise<number[]>;
 }
 
+export interface RebuildIndex {
+  /** True when a completed rebuild record exists for the SubSessionID. */
+  has(subSessionId: string): Promise<boolean>;
+}
+
 export interface KnownUserIds {
   has(userId: number): boolean;
 }
@@ -85,6 +90,7 @@ export class ReplayContextProcessor implements TelemetryProcessor<
   private userId: number | null = null;
   private archived: number[] = [];
   private archiveAllowed = true;
+  private rebuilt = false;
   private lookupPending = false;
   /** Bumped per identity change so a late lookup cannot land on a new replay. */
   private lookupToken = 0;
@@ -96,7 +102,8 @@ export class ReplayContextProcessor implements TelemetryProcessor<
   constructor(
     private readonly archive: ArchiveIndex,
     private readonly knownUserIds: KnownUserIds,
-    private readonly isLiveSource: () => boolean = () => true
+    private readonly isLiveSource: () => boolean = () => true,
+    private readonly rebuildIndex?: RebuildIndex
   ) {}
 
   init(session: Session): void {
@@ -132,6 +139,7 @@ export class ReplayContextProcessor implements TelemetryProcessor<
     this.subSessionId = '';
     this.userId = null;
     this.archived = [];
+    this.rebuilt = false;
     this.lookupPending = false;
     this.lookupToken += 1;
     this.update();
@@ -140,6 +148,12 @@ export class ReplayContextProcessor implements TelemetryProcessor<
   /** Re-resolves provenance, for when the known user ids finish loading. */
   refresh(): void {
     this.update();
+  }
+
+  async reloadArchive(): Promise<void> {
+    const lookup = this.startLookup();
+    this.update();
+    await lookup;
   }
 
   snapshot(): ReplayContextSnapshot {
@@ -158,34 +172,43 @@ export class ReplayContextProcessor implements TelemetryProcessor<
     });
   }
 
-  private startLookup(): void {
+  private startLookup(): Promise<void> | undefined {
     this.lookupToken += 1;
     this.archived = [];
+    this.rebuilt = false;
     this.lookupPending = false;
     if (!this.archiveAllowed || this.mode() !== 'replayFile') return;
     if (!isArchivableSubSessionId(this.subSessionId)) return;
 
     const token = this.lookupToken;
     this.lookupPending = true;
-    this.archive
-      .has(this.subSessionId)
-      .catch((err: unknown) => {
+    const rebuildIndex = this.rebuildIndex;
+    return Promise.all([
+      this.archive.has(this.subSessionId).catch((err: unknown) => {
         logger.warn('[ReplayContext] Archive lookup failed:', err);
         return [] as number[];
-      })
-      .then((sessionNums) => {
-        if (token !== this.lookupToken) return;
-        this.lookupPending = false;
-        this.archived = toSessionNums(
-          Array.isArray(sessionNums) ? sessionNums : []
-        );
-        this.update();
-      });
+      }),
+      rebuildIndex
+        ? rebuildIndex.has(this.subSessionId).catch((err: unknown) => {
+            logger.warn('[ReplayContext] Rebuild lookup failed:', err);
+            return false;
+          })
+        : Promise.resolve(false),
+    ]).then(([sessionNums, rebuilt]) => {
+      if (token !== this.lookupToken) return;
+      this.lookupPending = false;
+      this.archived = toSessionNums(
+        Array.isArray(sessionNums) ? sessionNums : []
+      );
+      this.rebuilt = rebuilt;
+      this.update();
+    });
   }
 
   private provenance(mode: ReplayMode): ReplayProvenance {
     if (mode !== 'replayFile') return 'none';
     if (!this.archiveAllowed || this.lookupPending) return 'none';
+    if (this.rebuilt) return 'reconstructed';
     if (this.archived.length > 0) return 'archived';
     return this.userId !== null && this.knownUserIds.has(this.userId)
       ? 'localNotArchived'
@@ -196,7 +219,9 @@ export class ReplayContextProcessor implements TelemetryProcessor<
     const mode = this.mode();
     const provenance = this.provenance(mode);
     const archivedSessionNums =
-      provenance === 'archived' ? this.archived : INITIAL.archivedSessionNums;
+      provenance === 'archived' || provenance === 'reconstructed'
+        ? this.archived
+        : INITIAL.archivedSessionNums;
     const previous = this.latest;
     if (
       previous.mode === mode &&

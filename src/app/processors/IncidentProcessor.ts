@@ -21,7 +21,7 @@ function parseTrackLengthM(raw: string): number {
   return unit === 'm' ? length : length * 1000;
 }
 
-const defaultThresholds: IncidentThresholds = {
+export const defaultIncidentThresholds: IncidentThresholds = {
   slowSpeedThreshold: 15,
   slowDurationSeconds: 1,
   impactDecelKmhPerSec: 150,
@@ -30,6 +30,8 @@ const defaultThresholds: IncidentThresholds = {
   pitEntryDurationSeconds: 0.6,
   cooldownSeconds: 5,
 };
+
+const defaultThresholds = defaultIncidentThresholds;
 
 export interface IncidentProcessorOptions {
   thresholds?: IncidentThresholds;
@@ -55,10 +57,8 @@ export class IncidentProcessor implements TelemetryProcessor<Incident[]> {
   private readonly lmuSurfaces: number[] = [];
 
   constructor(options: IncidentProcessorOptions = {}) {
-    this.detector = new IncidentDetector(
-      options.thresholds ?? defaultThresholds,
-      options.isDev ?? false
-    );
+    const thresholds = options.thresholds ?? defaultThresholds;
+    this.detector = new IncidentDetector(thresholds, options.isDev ?? false);
     this.detector.onIncident((incident) => {
       this.emittedThisFrame.push(incident);
     });

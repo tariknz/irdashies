@@ -1,8 +1,17 @@
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
-import { IncidentType, type Incident } from '../../types/raceControl';
+import {
+  IncidentType,
+  isSameIncident,
+  type Incident,
+} from '../../types/raceControl';
 import { MAX_INCIDENTS_PER_SESSION } from '../eventHistory';
 import logger from '../logger';
+import {
+  readForRebuild,
+  serializeRebuild,
+  writeRebuild,
+} from './rebuildArchive';
 import {
   createArchiveWriter,
   isArchiveFileId,
@@ -46,6 +55,18 @@ interface SessionCache {
 const caches = new Map<string, SessionCache>();
 const removals = new Map<string, Promise<void>>();
 const pendingAppends = new Set<Promise<void>>();
+const beforeRemoval = new Set<(sessionId: string) => void>();
+
+export function onIncidentArchiveRemoval(
+  listener: (sessionId: string) => void
+) {
+  beforeRemoval.add(listener);
+  return () => beforeRemoval.delete(listener);
+}
+
+function stopRebuild(sessionId: string) {
+  for (const listener of beforeRemoval) listener(sessionId);
+}
 
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
@@ -173,9 +194,56 @@ export function appendIncident(
   incident: Incident,
   storageDir = getStorageDir()
 ): Promise<void> {
-  const operation = appendIncidentInternal(sessionId, incident, storageDir);
+  // Queue live appends behind an in-flight merge for the same archive.
+  const operation = serializeRebuild(getFilePath(sessionId, storageDir), () =>
+    appendIncidentInternal(sessionId, incident, storageDir)
+  );
   pendingAppends.add(operation);
   return operation.finally(() => pendingAppends.delete(operation));
+}
+
+export async function mergeIncidents(
+  sessionId: string,
+  incidents: readonly Incident[],
+  storageDir = getStorageDir()
+): Promise<void> {
+  if (!hasSessionId(sessionId)) return;
+  const filePath = getFilePath(sessionId, storageDir);
+  await serializeRebuild(filePath, async () => {
+    const entry = await ensureCache(filePath);
+    await entry.writer.pause();
+    try {
+      const disk = await readForRebuild(filePath);
+      if (
+        disk !== undefined &&
+        (!Array.isArray(disk) || !disk.every(isIncident))
+      )
+        throw new Error('Invalid incident archive');
+      const merged: Incident[] = disk ?? [];
+      const ids = new Set(merged.map((item) => item.id));
+      // Include live appends that have not reached the debounced writer.
+      const pending = entry.incidents.filter((item) => !ids.has(item.id));
+      if (merged.length + pending.length > MAX_INCIDENTS_PER_SESSION)
+        throw new Error('Incident archive full');
+      merged.push(...pending);
+      const count = merged.length;
+      for (const incident of incidents) {
+        if (!merged.some((existing) => isSameIncident(existing, incident))) {
+          if (merged.length >= MAX_INCIDENTS_PER_SESSION)
+            throw new Error('Incident archive full');
+          merged.push(incident);
+        }
+      }
+      if (count === merged.length && !pending.length) return;
+      await writeRebuild(filePath, merged);
+      entry.incidents = merged;
+    } catch (error) {
+      logger.error('[IncidentStorage] Failed to merge incidents:', error);
+      throw new Error('Failed to persist merged incidents', { cause: error });
+    } finally {
+      entry.writer.resume();
+    }
+  });
 }
 
 export async function clearIncidents(
@@ -185,6 +253,7 @@ export async function clearIncidents(
   if (!hasSessionId(sessionId)) return;
   const filePath = getFilePath(sessionId, storageDir);
 
+  stopRebuild(sessionId);
   await removeArchiveFile(filePath, caches, removals);
 }
 
@@ -202,9 +271,10 @@ export async function pruneOldSessions(
   const files = await listSessionFiles(storageDir);
   const toDelete = files.slice(0, Math.max(0, files.length - retention));
   await Promise.all(
-    toDelete.map((filePath) =>
-      pruneArchiveFile(filePath, caches, removals, '[IncidentStorage]')
-    )
+    toDelete.map((filePath) => {
+      stopRebuild(path.basename(filePath, '.json').slice('incidents-'.length));
+      return pruneArchiveFile(filePath, caches, removals, '[IncidentStorage]');
+    })
   );
 }
 

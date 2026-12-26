@@ -10,6 +10,7 @@ import type { ReplayContextSnapshot } from './replayContext';
 import type { RacePlanProgressSnapshot } from './racePlanProgress';
 import type { PitStopsSnapshot, TyreHistoryUpdate } from './pitStops';
 import type { CameraStateSnapshot } from './camera';
+import type { ReplayRebuildSnapshot } from './replayRebuild';
 import type { PitLaneCalibration } from '../pitLane';
 import type { SessionBestLapSnapshot } from '../lapTrace';
 
@@ -44,6 +45,7 @@ export interface ChannelPayloads {
   'lap-trace.session-best': SessionBestLapSnapshot;
   'session.lifecycle': SessionLifecycleEvent;
   'raceControl.incidents': Incident;
+  'replay.rebuild.incident': Incident;
   /**
    * Fires when the SubSessionID the incident store is keyed on changes; '' when
    * disconnected. The Gantry reloads its persisted incidents on each change.
@@ -56,6 +58,7 @@ export interface ChannelPayloads {
   'pit-stops.snapshot': PitStopsSnapshot;
   'tyre-history.snapshot': TyreHistoryUpdate | null;
   'camera.state': CameraStateSnapshot;
+  'replay.rebuild': ReplayRebuildSnapshot;
 }
 
 export type MapDriverStatus = 'repair' | 'penalty' | 'slowdown';
@@ -910,6 +913,7 @@ export const channelRegistry = {
   },
   'session.lifecycle': { kind: 'event' },
   'raceControl.incidents': { kind: 'event' },
+  'replay.rebuild.incident': { kind: 'event' },
   'raceControl.sessionId': { kind: 'event' },
   // Publishes on change only: a replay is loaded, or its provenance resolves.
   'replay.context': {
@@ -943,6 +947,12 @@ export const channelRegistry = {
     kind: 'snapshot',
     defaultRateHz: 1,
     maxRateHz: 2,
+  },
+  // Rebuild progress published at ~2 Hz; idle state has negligible traffic.
+  'replay.rebuild': {
+    kind: 'snapshot',
+    defaultRateHz: 2,
+    maxRateHz: 4,
   },
   'tyre-history.snapshot': {
     kind: 'snapshot',

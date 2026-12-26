@@ -790,3 +790,93 @@ describe('lapHistoryStorage', () => {
     });
   });
 });
+
+it('fills missing crossings once without replacing recorded laps or other sessions', async () => {
+  const { mergeLapHistory, loadLapHistory, __resetForTests } =
+    await import('./lapHistoryStorage');
+  const crossing = (lap: number) => ({
+    lap,
+    sessionTime: lap * 90 + 0.123,
+    classPosition: 2,
+    flags: 1,
+  });
+  const saved = makeSnapshot();
+  for (const lap of [1, 3, 4]) append(saved, 0, crossing(lap));
+  await mergeLapHistory('123', saved, tmpDir);
+  await mergeLapHistory('123', { ...saved, sessionNum: 1 }, tmpDir);
+  const scan = makeSnapshot();
+  append(scan, 0, { ...crossing(1), sessionTime: 91, flags: 0 });
+  append(scan, 0, crossing(2));
+  await mergeLapHistory('123', scan, tmpDir);
+  await mergeLapHistory('123', scan, tmpDir);
+  __resetForTests();
+  const result = await loadLapHistory('123', tmpDir);
+  if (!result) throw new Error('Missing merged archive');
+  expect(readBack(result.sessions[0], 0)).toEqual([1, 2, 3, 4].map(crossing));
+  expect(result.sessions[1]).toEqual({ ...saved, sessionNum: 1 });
+});
+
+it('refuses ring eviction and partial recovery of a damaged lap file', async () => {
+  const { mergeLapHistory } = await import('./lapHistoryStorage');
+  const saved = makeSnapshot(1, 1);
+  append(saved, 0, { lap: 1, sessionTime: 90, classPosition: 2, flags: 0 });
+  await mergeLapHistory('123', saved, tmpDir);
+  const file = path.join(tmpDir, 'lap-history-123.json');
+  const before = fs.readFileSync(file, 'utf8');
+  await expect(
+    mergeLapHistory('123', { ...saved, lap: [2] }, tmpDir)
+  ).rejects.toThrow();
+  expect(fs.readFileSync(file, 'utf8')).toBe(before);
+  const bad = JSON.stringify({ schema: 2, sessions: { 0: saved, 1: null } });
+  fs.writeFileSync(file, bad);
+  await expect(mergeLapHistory('123', saved, tmpDir)).rejects.toThrow();
+  expect(fs.readFileSync(file, 'utf8')).toBe(bad);
+});
+
+it('retains dropped flags even when every scanned crossing already exists', async () => {
+  const { mergeLapHistory, loadLapHistory } =
+    await import('./lapHistoryStorage');
+  const saved = makeSnapshot(2, 1);
+  append(saved, 0, { lap: 3, sessionTime: 90, classPosition: 2, flags: 0 });
+  await mergeLapHistory('123', { ...saved, dropped: [0, 1] }, tmpDir);
+  await mergeLapHistory('123', { ...saved, dropped: [1, 0] }, tmpDir);
+  expect((await loadLapHistory('123', tmpDir))?.sessions[0].dropped).toEqual([
+    1, 1,
+  ]);
+});
+
+it('keeps crossings sealed during a rebuild write and owns their dropped flags', async () => {
+  const { mergeLapHistory, sealLapHistorySession, loadLapHistory } =
+    await import('./lapHistoryStorage');
+  const atomic = await import('./atomicFile');
+  const write = atomic.writeFileAtomically;
+  const scan = makeSnapshot();
+  const live = makeSnapshot();
+  const dropped = [1, 0, 0, 0];
+  const crossing = (lap: number) => ({
+    lap,
+    sessionTime: lap * 60,
+    classPosition: 2,
+    flags: 0,
+  });
+  append(scan, 0, crossing(1));
+  append(live, 0, crossing(2));
+  const spy = vi
+    .spyOn(atomic, 'writeFileAtomically')
+    .mockImplementationOnce(async (file, payload) => {
+      const seal = sealLapHistorySession('123', { ...live, dropped }, tmpDir);
+      dropped[0] = 0;
+      await seal;
+      await write(file, payload);
+    });
+  try {
+    await mergeLapHistory('123', scan, tmpDir);
+    const stored = await loadLapHistory('123', tmpDir);
+    const saved = stored?.sessions[0];
+    if (!saved) throw new Error('Missing session');
+    expect(readBack(saved, 0)).toEqual([crossing(1), crossing(2)]);
+    expect(saved.dropped?.[0]).toBe(1);
+  } finally {
+    spy.mockRestore();
+  }
+});

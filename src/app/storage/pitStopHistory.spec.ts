@@ -218,3 +218,108 @@ describe('pit stop history store', () => {
     expect(reopened.get(key)).toEqual({ stops: [stop()] });
   });
 });
+
+it('preserves three archived stops after an early finish and only adds missing visits once', async () => {
+  const key = { subSessionId: 123, sessionNum: 0 };
+  const store = createPitStopHistoryStore(file);
+  const original = [
+    stop(),
+    stop({ id: 2, entryTime: 1300, exitTime: 1350 }),
+    stop({ id: 3, entryTime: 1600, exitTime: 1650 }),
+  ];
+  store.save(key, { stops: original });
+  await store.merge(key, [stop({ entryTime: 1000.2, driverNameIn: 'scan' })]);
+  const reload = async () => {
+    const next = createPitStopHistoryStore(file);
+    await next.load();
+    return next.get(key)?.stops;
+  };
+  expect(await reload()).toEqual(original);
+  const missing = stop({ entryTime: 1150, exitTime: 1200 });
+  await store.merge(key, [missing]);
+  await store.merge(key, [missing]);
+  expect(await reload()).toEqual([
+    original[0],
+    { ...missing, id: 4 },
+    ...original.slice(1),
+  ]);
+});
+
+it('refuses to evict another session or sanitize a damaged session away', async () => {
+  const store = createPitStopHistoryStore(file);
+  for (let i = 0; i < MAX_PIT_STOP_HISTORY_SESSIONS; i++)
+    store.save({ subSessionId: 1, sessionNum: i }, { stops: [stop()] });
+  await store.flush();
+  const before = fs.readFileSync(file, 'utf8');
+  await expect(
+    store.merge({ subSessionId: 2, sessionNum: 0 }, [stop()])
+  ).rejects.toThrow();
+  expect(fs.readFileSync(file, 'utf8')).toBe(before);
+  const bad = '{"version":1,"sessions":[null]}';
+  fs.writeFileSync(file, bad);
+  await expect(
+    store.merge({ subSessionId: 2, sessionNum: 0 }, [stop()])
+  ).rejects.toThrow();
+  expect(fs.readFileSync(file, 'utf8')).toBe(bad);
+});
+
+it('preserves tyre records, sanitizes the memory view and keeps the newest session after a live save', async () => {
+  const tyres = { 3: { count: 1, all: [0], changes: [0], lastExit: 0 } };
+  const bad = stop({ leagueClass: 'A', leagueClassPositionIn: 1 });
+  const sessions = Array.from({ length: 4 }, (_, i) => ({
+    ...key,
+    sessionNum: i,
+    savedAt: i + 1,
+    tyres,
+    stops: [{ ...bad, leagueClassPositionOut: 'invalid' }],
+  }));
+  fs.writeFileSync(file, JSON.stringify({ version: 2, sessions }));
+  const store = createPitStopHistoryStore(file, () => 20);
+  const added = { ...key, sessionNum: 4 };
+  await store.merge(added, [stop()]);
+  expect(store.get(key)?.stops[0].leagueClassPositionOut).toBeUndefined();
+  expect(store.get(key)?.tyres).toEqual(tyres);
+  store.save({ ...key, sessionNum: 5 }, { stops: [stop()] });
+  await store.flush();
+  expect(store.get(added)?.stops).toEqual([stop()]);
+  expect(store.get({ ...key, sessionNum: 0 })).toBeNull();
+});
+
+it('merges legacy pit sessions into the v2 archive without modifying the original', async () => {
+  const old = JSON.stringify({
+    version: 1,
+    sessions: [{ ...key, savedAt: 1, stops: [stop()] }],
+  });
+  fs.writeFileSync(file, old);
+  const modern = path.join(tmpDir, 'v2.json');
+  const store = createPitStopHistoryStore(modern, Date.now, file);
+  await store.merge({ ...key, sessionNum: 3 }, [stop()]);
+  const reopened = createPitStopHistoryStore(modern);
+  await reopened.load();
+  expect(reopened.get(key)?.stops).toEqual([stop()]);
+  expect(fs.readFileSync(file, 'utf8')).toBe(old);
+});
+
+it('retains a rebuilt stop when a live save arrives during the atomic write', async () => {
+  const atomic = await import('./atomicFile');
+  const write = atomic.writeFileAtomically;
+  const store = createPitStopHistoryStore(file);
+  const original = stop();
+  const added = stop({ entryTime: 1300, exitTime: 1350 });
+  store.save(key, { stops: [original] });
+  await store.flush();
+  vi.spyOn(atomic, 'writeFileAtomically').mockImplementationOnce(
+    async (path, payload) => {
+      store.save(key, { stops: [{ ...original, driverNameIn: 'live' }] });
+      await write(path, payload);
+    }
+  );
+  await store.merge(key, [added]);
+  await store.flush();
+  const reopened = createPitStopHistoryStore(file);
+  await reopened.load();
+  expect(reopened.get(key)?.stops).toEqual([
+    { ...original, driverNameIn: 'live' },
+    { ...added, id: 2 },
+  ]);
+});

@@ -1,9 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import logger from '@irdashies/utils/logger';
 import { currentHydrationEpoch, useRaceControlStore } from './RaceControlStore';
 import { useReplayContextStore } from '../ReplayContextStore/ReplayContextStore';
+import { useReplayRebuildStore } from '../ReplayRebuildStore/ReplayRebuildStore';
 
 export const useRaceControlBridge = () => {
+  const previewActive = useRef(false);
   const hydrateIncidents = useRaceControlStore((s) => s.hydrateIncidents);
   const addIncident = useRaceControlStore((s) => s.addIncident);
   const clearIncidents = useRaceControlStore((s) => s.clearIncidents);
@@ -11,8 +13,24 @@ export const useRaceControlBridge = () => {
 
   useEffect(() => {
     if (!window.channelBridge) return;
-    return window.channelBridge.subscribe('raceControl.incidents', addIncident);
-  }, [addIncident]);
+    const unsubscribeLive = window.channelBridge.subscribe(
+      'raceControl.incidents',
+      addIncident
+    );
+    const unsubscribeRebuild = window.channelBridge.subscribe(
+      'replay.rebuild.incident',
+      (incident) => {
+        // Events can beat the throttled status snapshot. Clear only once.
+        if (!previewActive.current) resetForSession();
+        previewActive.current = true;
+        addIncident(incident);
+      }
+    );
+    return () => {
+      unsubscribeLive();
+      unsubscribeRebuild();
+    };
+  }, [addIncident, resetForSession]);
 
   useEffect(() => {
     const bridge = window.raceControlBridge;
@@ -79,9 +97,45 @@ export const useRaceControlBridge = () => {
       if (mode !== 'replayFile' || provenance === prev.snapshot.provenance) {
         return;
       }
-      if (provenance === 'archived') load();
+      if (provenance === 'archived' || provenance === 'reconstructed') load();
       else if (provenance !== 'none') resetForSession();
     });
+    const unsubscribeRebuild = useReplayRebuildStore.subscribe(
+      (state, prev) => {
+        const kind = state.snapshot.status.kind;
+        const previous = prev.snapshot.status.kind;
+        if (kind === 'preparing' || kind === 'sweeping') {
+          if (
+            !previewActive.current &&
+            (previous === 'idle' || previous === 'done')
+          )
+            resetForSession();
+          previewActive.current = true;
+        } else if (
+          kind === 'done' &&
+          (previous !== 'done' || previewActive.current)
+        ) {
+          previewActive.current = false;
+          resetForSession();
+          load();
+        } else if (
+          kind === 'idle' &&
+          (previewActive.current ||
+            (previous !== 'idle' && previous !== 'done'))
+        ) {
+          previewActive.current = false;
+          // A disconnect resets the rebuild store to version zero. Keep
+          // its visible feed available for post-session review.
+          if (state.snapshot.version === 0) return;
+          resetForSession();
+          const provenance =
+            useReplayContextStore.getState().snapshot.provenance;
+          if (provenance === 'archived' || provenance === 'reconstructed') {
+            load();
+          }
+        }
+      }
+    );
     const reloadWhenVisible = () => {
       if (document.visibilityState === 'visible') load();
     };
@@ -91,6 +145,7 @@ export const useRaceControlBridge = () => {
       cancelled = true;
       unsubscribe?.();
       unsubscribeReplay();
+      unsubscribeRebuild();
       document.removeEventListener('visibilitychange', reloadWhenVisible);
     };
   }, [hydrateIncidents, clearIncidents, resetForSession]);

@@ -8,6 +8,7 @@ import {
   INITIAL_REPLAY_CONTEXT,
   useReplayContextStore,
 } from '../ReplayContextStore/ReplayContextStore';
+import { useReplayRebuildStore } from '../ReplayRebuildStore/ReplayRebuildStore';
 
 const incident = (id: string, timestamp: number): Incident => ({
   id,
@@ -54,6 +55,10 @@ describe('useRaceControlBridge', () => {
       hydrationEpoch: 0,
     });
     useReplayContextStore.getState().reset();
+    useReplayRebuildStore.getState().setSnapshot({
+      status: { kind: 'idle' },
+      version: 0,
+    });
   });
 
   afterEach(() => {
@@ -94,6 +99,99 @@ describe('useRaceControlBridge', () => {
     await waitFor(() =>
       expect(useRaceControlStore.getState().incidents.map((i) => i.id)).toEqual(
         ['live', 'persisted']
+      )
+    );
+  });
+
+  it('keeps previews delivered before the first scan status', () => {
+    const { bridge, publish } = createChannelBridge();
+    window.channelBridge = bridge;
+    window.raceControlBridge = {
+      getIncidents: vi.fn().mockResolvedValue(snapshot('111', [])),
+    } as unknown as typeof window.raceControlBridge;
+    renderHook(() => useRaceControlBridge());
+    publish('raceControl.incidents', incident('old', 10));
+    publish('replay.rebuild.incident', incident('early', 100));
+    publish('replay.rebuild.incident', incident('second', 110));
+    useReplayRebuildStore
+      .getState()
+      .setSnapshot({ status: { kind: 'preparing' }, version: 1 });
+    expect(useRaceControlStore.getState().incidents.map((i) => i.id)).toEqual([
+      'second',
+      'early',
+    ]);
+  });
+
+  it('keeps the incident preview for post-session review on disconnect', () => {
+    const { bridge, publish } = createChannelBridge();
+    window.channelBridge = bridge;
+    window.raceControlBridge = {
+      getIncidents: vi.fn().mockResolvedValue(snapshot('111', [])),
+    } as unknown as typeof window.raceControlBridge;
+    renderHook(() => useRaceControlBridge());
+    useReplayRebuildStore
+      .getState()
+      .setSnapshot({ status: { kind: 'preparing' }, version: 1 });
+    publish('replay.rebuild.incident', incident('preview', 100));
+    useReplayRebuildStore.getState().reset();
+    expect(useRaceControlStore.getState().incidents.map((i) => i.id)).toEqual([
+      'preview',
+    ]);
+  });
+
+  it('shows rebuilding incidents immediately and clears a cancelled preview', () => {
+    const { bridge, publish } = createChannelBridge();
+    window.channelBridge = bridge;
+    window.raceControlBridge = {
+      getIncidents: vi.fn().mockResolvedValue(snapshot('111', [])),
+    } as unknown as typeof window.raceControlBridge;
+
+    renderHook(() => useRaceControlBridge());
+    useReplayRebuildStore.getState().setSnapshot({
+      status: { kind: 'preparing' },
+      version: 1,
+    });
+    publish('replay.rebuild.incident', incident('preview', 100));
+    expect(useRaceControlStore.getState().incidents.map((i) => i.id)).toEqual([
+      'preview',
+    ]);
+
+    useReplayRebuildStore.getState().setSnapshot({
+      status: { kind: 'idle' },
+      version: 2,
+    });
+    expect(useRaceControlStore.getState().incidents).toEqual([]);
+  });
+
+  it('replaces the scan preview with the merged archive after completion', async () => {
+    const { bridge, publish } = createChannelBridge();
+    window.channelBridge = bridge;
+    window.raceControlBridge = {
+      getIncidents: vi
+        .fn()
+        .mockResolvedValueOnce(snapshot('111', []))
+        .mockResolvedValue(snapshot('111', [incident('stored', 100)])),
+    } as unknown as typeof window.raceControlBridge;
+
+    renderHook(() => useRaceControlBridge());
+    useReplayRebuildStore.getState().setSnapshot({
+      status: { kind: 'preparing' },
+      version: 1,
+    });
+    publish('replay.rebuild.incident', incident('preview', 101));
+    useReplayRebuildStore.getState().setSnapshot({
+      status: {
+        kind: 'done',
+        incidentsTotal: 1,
+        lapsTotal: 0,
+        completedAt: 1,
+      },
+      version: 2,
+    });
+
+    await waitFor(() =>
+      expect(useRaceControlStore.getState().incidents.map((i) => i.id)).toEqual(
+        ['stored']
       )
     );
   });

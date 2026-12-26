@@ -1,3 +1,8 @@
+import {
+  readForRebuild,
+  serializeRebuild,
+  writeRebuild,
+} from './rebuildArchive';
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import type { LapHistorySnapshot } from '@irdashies/types';
@@ -159,7 +164,8 @@ const isSessionKey = (key: string): boolean =>
  */
 export function migrateLapHistoryFile(
   value: unknown,
-  fileName: string
+  fileName: string,
+  strict = false
 ): PersistedLapHistory | null {
   if (!value || typeof value !== 'object') return null;
   const candidate = value as Record<string, unknown>;
@@ -201,6 +207,7 @@ export function migrateLapHistoryFile(
     ) {
       sessions[key] = history;
     } else {
+      if (strict) return null;
       logger.warn(
         `[LapHistoryStorage] Dropped session ${key} with an invalid shape:`,
         fileName
@@ -535,4 +542,115 @@ export function __resetForTests(): void {
   caches.clear();
   removals.clear();
   pendingSaves.clear();
+}
+
+// Rebuilds fill holes in a car's ring. Never feed them through the live
+// append path, which overwrites the oldest crossing when the ring is full.
+function addCrossings(saved: LapHistorySnapshot, scan: LapHistorySnapshot) {
+  if (saved.capacity !== scan.capacity || saved.carCount !== scan.carCount)
+    throw new Error('Incompatible lap history layout');
+  const result = copySnapshot(saved);
+  if (saved.dropped || scan.dropped)
+    result.dropped = saved.count.map(
+      (count, car) =>
+        saved.dropped?.[car] ??
+        (count >= saved.capacity && saved.start[car] !== 0 ? 1 : 0)
+    );
+  const { capacity } = saved;
+  let changed = false;
+  for (let car = 0; car < saved.carCount; car++) {
+    if (scan.dropped?.[car] && result.dropped && !result.dropped[car]) {
+      writable(result.dropped)[car] = 1;
+      changed = true;
+    }
+    if (!scan.count[car]) continue;
+    const slots = (source: LapHistorySnapshot) =>
+      Array.from({ length: source.count[car] }, (_, i) => ({
+        source,
+        index: car * capacity + ((source.start[car] + i) % capacity),
+      }));
+    const crossings = slots(saved);
+    const laps = new Set(crossings.map(({ index }) => saved.lap[index]));
+    for (const slot of slots(scan)) {
+      const lap = scan.lap[slot.index];
+      if (laps.has(lap)) continue;
+      laps.add(lap);
+      crossings.push(slot);
+    }
+    if (crossings.length === saved.count[car]) continue;
+    if (crossings.length > capacity) throw new Error('Lap history full');
+    changed = true;
+    if (scan.position && !result.position)
+      result.position = new Array<number>(saved.lap.length).fill(0);
+    crossings.sort(
+      (a, b) => a.source.sessionTime[a.index] - b.source.sessionTime[b.index]
+    );
+    writable(result.count)[car] = crossings.length;
+    crossings.forEach(({ source, index }, i) => {
+      const target = car * capacity + ((saved.start[car] + i) % capacity);
+      for (const field of [
+        'lap',
+        'sessionTime',
+        'classPosition',
+        'flags',
+        'position',
+      ] as const) {
+        const values = result[field];
+        if (values) writable(values)[target] = source[field]?.[index] ?? 0;
+      }
+    });
+  }
+  return changed ? result : saved;
+}
+
+export async function mergeLapHistory(
+  sessionId: string,
+  scan: LapHistorySnapshot,
+  storageDir = getStorageDir()
+) {
+  if (
+    !isArchiveFileId(sessionId) ||
+    !isLapHistorySnapshot(scan) ||
+    scan.sessionNum === null ||
+    !isSessionKey(String(scan.sessionNum))
+  )
+    throw new Error('Invalid rebuild lap history');
+  if (!hasCrossings(scan)) return;
+  const num = scan.sessionNum;
+  const file = getFilePath(sessionId, storageDir);
+  await serializeRebuild(file, async () => {
+    const entry = await ensureCache(file);
+    await entry.loaded;
+    await entry.writer.flush();
+    await entry.writer.pause();
+    try {
+      if (entry.live || entry.writer.isDirty())
+        throw new Error('Lap history still being recorded');
+      const raw = await readForRebuild(file);
+      const stored: PersistedLapHistory | null =
+        raw === undefined
+          ? { schema: 2, sessions: {} }
+          : migrateLapHistoryFile(raw, path.basename(file), true);
+      if (!stored) throw new Error('Invalid lap archive');
+      if (entry.writer.isDirty())
+        throw new Error('Lap history changed during rebuild');
+      const priorSeal = entry.sealed.get(num);
+      const saved = stored.sessions[num];
+      const merged = saved ? addCrossings(saved, scan) : copySnapshot(scan);
+      if (merged === saved) return;
+      stored.sessions[num] = merged;
+      if (Object.keys(stored.sessions).length > MAX_SESSIONS_PER_FILE)
+        throw new Error('Lap session archive full');
+      await writeRebuild(file, stored);
+      // A live seal can arrive while the atomic rename is pending. Keep
+      // its values and add only missing crossings to its queued write.
+      const latest = entry.sealed.get(num);
+      entry.sealed.set(
+        num,
+        latest && latest !== priorSeal ? addCrossings(latest, merged) : merged
+      );
+    } finally {
+      entry.writer.resume();
+    }
+  });
 }

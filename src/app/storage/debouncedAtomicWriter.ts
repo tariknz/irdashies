@@ -52,6 +52,7 @@ export function createDebouncedWrite(
   };
 
   return {
+    isDirty: () => dirty,
     schedule,
     cancel,
     pause() {

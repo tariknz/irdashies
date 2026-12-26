@@ -1,5 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { useEffect, type ComponentProps } from 'react';
 import { GantryReplayBanner } from './GantryReplayBanner';
+import { useReplayRebuildStore } from '@irdashies/context';
+import { GantryChannelDecorator } from '@irdashies/storybook';
 
 const meta: Meta<typeof GantryReplayBanner> = {
   component: GantryReplayBanner,
@@ -19,6 +22,7 @@ const meta: Meta<typeof GantryReplayBanner> = {
         <Story />
       </div>
     ),
+    GantryChannelDecorator(),
   ],
 };
 export default meta;
@@ -38,4 +42,50 @@ export const LocalNotArchived: Story = {
 /** Case C: the replay came from another computer. */
 export const Foreign: Story = {
   args: { provenance: 'foreign' },
+};
+
+export const Reconstructed: Story = {
+  args: { provenance: 'reconstructed' },
+};
+
+const ScanningReplayBanner = ({
+  failed,
+  ...props
+}: ComponentProps<typeof GantryReplayBanner> & { failed?: boolean }) => {
+  useEffect(() => {
+    useReplayRebuildStore.getState().setSnapshot({
+      status: failed
+        ? {
+            kind: 'interrupted',
+            retry: 'finish',
+            sessionIndex: 0,
+            totalSessions: 1,
+          }
+        : {
+            kind: 'sweeping',
+            sessionNum: 0,
+            sessionIndex: 0,
+            totalSessions: 1,
+            canFinishScan: true,
+            lapsFound: 12,
+          },
+      version: 1,
+    });
+    return () =>
+      useReplayRebuildStore.getState().setSnapshot({
+        status: { kind: 'idle' },
+        version: 0,
+      });
+  }, [failed]);
+  return <GantryReplayBanner {...props} />;
+};
+
+export const Scanning: Story = {
+  args: { provenance: 'foreign' },
+  render: (args) => <ScanningReplayBanner {...args} />,
+};
+
+export const RetrySave: Story = {
+  args: { provenance: 'foreign' },
+  render: (args) => <ScanningReplayBanner {...args} failed />,
 };

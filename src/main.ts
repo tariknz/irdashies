@@ -97,6 +97,8 @@ import { createPitStopPersistence } from './app/processors/pitStopPersistence';
 import {
   flushIncidentsOnShutdown,
   appendIncident,
+  onIncidentArchiveRemoval,
+  mergeIncidents,
   listArchivedIncidentSessions,
 } from './app/storage/incidentStorage';
 import {
@@ -112,6 +114,7 @@ import {
   flushLapHistoryOnShutdown,
   listArchivedLapHistorySessions,
   loadArchivedLapHistory,
+  mergeLapHistory,
   loadLapHistory,
   pruneOldSessions as pruneOldLapHistorySessions,
   rehydrateLapHistory,
@@ -119,9 +122,18 @@ import {
   sealLapHistorySession,
 } from './app/storage/lapHistoryStorage';
 import { ReplayContextRuntime } from './app/processors/replayContextRuntime';
+import { ReplayRebuildRuntime } from './app/processors/replayRebuildRuntime';
+import { setupReplayRebuildBridge } from './app/bridge/replayRebuildBridge';
+import {
+  saveRebuildRecord,
+  createRebuildIndex,
+} from './app/storage/replayRebuilds';
 import { setupTapeReplayBridge } from './app/bridge/tapeReplayBridge';
 import { createTapeReplayWindow } from './app/tapeReplayWindow';
-import type { ArchiveIndex } from './app/processors/ReplayContextProcessor';
+import type {
+  ArchiveIndex,
+  RebuildIndex,
+} from './app/processors/ReplayContextProcessor';
 import { flushRadarPoleSideOverrides } from './app/storage/radarPoleSideOverrides';
 import { createKnownLocalUserIdStore } from './app/storage/knownLocalUserIds';
 import { setupLapHistoryBridge } from './app/bridge/lapHistoryBridge';
@@ -199,6 +211,8 @@ const channelBus = new ChannelBus({
 let disconnectLifecycleChannel: (() => void) | undefined;
 let sessionProfileSwitcher: SessionProfileSwitcher | undefined;
 let incidentRuntime: IncidentRuntime | undefined;
+let disposeRebuild: (() => void) | undefined;
+let replayRebuildRuntime: ReplayRebuildRuntime | undefined;
 let personalBestDatabase:
   ReturnType<typeof setupPersonalBestLapTimesBridge> | undefined;
 let disposeLapHistoryRuntime: (() => void) | undefined;
@@ -219,7 +233,7 @@ const runtimePerfMetrics: PerformanceSections = {
 const incidentPersistence: IncidentPersistence = {
   save: (sessionId, incident) => {
     if (!isLiveHistorySource()) return;
-    appendIncident(sessionId, incident).catch((err) =>
+    void appendIncident(sessionId, incident).catch((err) =>
       log.error('[RaceControl] Failed to persist incident:', err)
     );
   },
@@ -227,13 +241,13 @@ const incidentPersistence: IncidentPersistence = {
 const lapHistoryPersistence: LapHistoryPersistence = {
   save: (sessionId, snapshot) => {
     if (!isLiveHistorySource()) return;
-    saveLapHistory(sessionId, snapshot).catch((err) =>
+    void saveLapHistory(sessionId, snapshot).catch((err) =>
       log.error('[LapHistory] Failed to persist lap history:', err)
     );
   },
   seal: (sessionId, snapshot) => {
     if (!isLiveHistorySource()) return;
-    sealLapHistorySession(sessionId, snapshot).catch((err) =>
+    void sealLapHistorySession(sessionId, snapshot).catch((err) =>
       log.error('[LapHistory] Failed to persist lap history:', err)
     );
   },
@@ -373,7 +387,8 @@ function setupPitStopRuntime(
  * ids are remembered.
  */
 function setupReplayContextRuntime(
-  initialDashboard: DashboardLayout
+  initialDashboard: DashboardLayout,
+  rebuildIndex?: RebuildIndex
 ): ReplayContextRuntime {
   const runtime = new ReplayContextRuntime(
     channelBus,
@@ -381,7 +396,8 @@ function setupReplayContextRuntime(
     runtimePerfMetrics,
     replayArchiveIndex,
     knownLocalUserIds,
-    { isLiveSource: isLiveHistorySource }
+    { isLiveSource: isLiveHistorySource },
+    rebuildIndex
   );
 
   let readFrames = false;
@@ -541,7 +557,11 @@ void app.whenReady().then(async () => {
   setupChromiumFlagsBridge();
   racePlan = setupRacePlanBridge();
   ipcMain.handle('widgetVisibility:getHidden', () => getHiddenWidgets());
-  const replayContextRuntime = setupReplayContextRuntime(dashboard);
+  const rebuildIndex = createRebuildIndex();
+  const replayContextRuntime = setupReplayContextRuntime(
+    dashboard,
+    rebuildIndex
+  );
   pitLaneRuntime = setupPitLaneRuntime(
     overlayManager,
     channelBus,
@@ -564,6 +584,40 @@ void app.whenReady().then(async () => {
   });
   setupLapHistoryRuntime(dashboard, replayContextRuntime);
   setupPitStopRuntime(dashboard, replayContextRuntime);
+  const runtime = new ReplayRebuildRuntime(
+    channelBus,
+    () => getCurrentBridge(),
+    mergeIncidents,
+    mergeLapHistory,
+    (key, stops) => getPitStopHistoryStore().merge(key, stops),
+    async (record) => {
+      await saveRebuildRecord(record);
+    },
+    () => replayContextRuntime.reloadArchive()
+  );
+  replayRebuildRuntime = runtime;
+  const stopStatus = runtime.watchSubscribers();
+  const stopRemoval = onIncidentArchiveRemoval((id) =>
+    runtime.onArchiveRemoval(id)
+  );
+  const stopDisconnect = getSessionLifecycle().onDisconnect(() =>
+    runtime.onSourceChanged()
+  );
+  const stopRebuild = followTelemetrySource(
+    (session) => {
+      if (isLiveHistorySource()) runtime.onSession(session);
+      else runtime.onSourceChanged();
+    },
+    (telemetry) => runtime.onFrame(telemetry),
+    () => runtime.onSourceChanged()
+  );
+  disposeRebuild = () => {
+    stopRebuild();
+    stopDisconnect();
+    stopStatus();
+    stopRemoval();
+  };
+  setupReplayRebuildBridge(runtime);
   disposeStreamChat = setupStreamChat(channelBus, listDashboards);
   // Returns false when the Gantry widget is disabled, so Settings can explain
   // why the button did nothing instead of appearing to be broken.
@@ -763,6 +817,7 @@ const handleBeforeQuit = createBeforeQuitHandler({
     sessionProfileSwitcher?.dispose();
     disposeRendererDataSubscriptions?.();
     incidentRuntime?.dispose();
+    disposeRebuild?.();
     disposeLapHistoryRuntime?.();
     disposePitStopRuntime?.();
     pitLaneRuntime?.dispose();
@@ -784,7 +839,7 @@ const handleBeforeQuit = createBeforeQuitHandler({
       personalBestDatabase?.flush(),
       flushDriverTagSettings(),
       drainLeagueSaves().then(flushLeagueSettings),
-      flushIncidentsOnShutdown(),
+      replayRebuildRuntime?.flushOnShutdown().then(flushIncidentsOnShutdown),
       flushLapHistoryOnShutdown(),
       knownLocalUserIds.flush(),
       flushRadarPoleSideOverrides(),

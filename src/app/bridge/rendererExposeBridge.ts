@@ -51,7 +51,7 @@ import {
   createSubscriptionBridgeClient,
   defineBridge,
 } from './defineBridge';
-import type { TapeReplayBridge } from '@irdashies/types';
+import type { TapeReplayBridge, ReplayRebuildBridge } from '@irdashies/types';
 // The module itself, not the barrel: preload needs this one list, not every
 // default the types package exports.
 import { RENDERER_PERF_MEASURE_NAMES } from '../../types/performance';
@@ -586,5 +586,12 @@ export function exposeBridge() {
   defineBridge<LapHistoryBridge>('lapHistoryBridge', {
     getArchived: (sessionNum: number) =>
       ipcRenderer.invoke('lapHistory:getArchived', sessionNum),
+  });
+  defineBridge<ReplayRebuildBridge>('replayRebuildBridge', {
+    start: (sessionNums: number[]) =>
+      ipcRenderer.invoke('replayRebuild:start', sessionNums),
+    resume: () => ipcRenderer.invoke('replayRebuild:resume'),
+    cancel: () => ipcRenderer.invoke('replayRebuild:cancel'),
+    finishScan: () => ipcRenderer.invoke('replayRebuild:finishScan'),
   });
 }
