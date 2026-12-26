@@ -172,7 +172,7 @@ export class ReplayRebuildRuntime {
       if (idx >= 0)
         st.sessionNums.splice(st.currentSessionIdx, idx - st.currentSessionIdx);
       else if (replayFrameEnd > 0 && replayFrame >= replayFrameEnd - 1)
-        this.interrupt('Requested session missing from replay');
+        this.interrupt('missingSession');
       if (idx < 0) return;
     }
     if (this.pendingSeek) {
@@ -201,7 +201,7 @@ export class ReplayRebuildRuntime {
             idx - st.currentSessionIdx
           );
         } else {
-          if (end) this.interrupt('Requested session missing from replay');
+          if (end) this.interrupt('missingSession');
           return;
         }
       } else if (!arrived && !end) return;
@@ -220,7 +220,7 @@ export class ReplayRebuildRuntime {
         Math.abs(delta) > FRAME_JUMP_TOLERANCE ||
         (delta !== 0 && Math.sign(delta) !== expectedDir)
       ) {
-        this.interrupt('scrub detected');
+        this.interrupt('scrub');
         return;
       }
     }
@@ -475,7 +475,7 @@ export class ReplayRebuildRuntime {
     );
     if (duplicate) return;
     if (progress.incidents.length >= MAX_INCIDENTS_PER_SESSION) {
-      this.interrupt('Incident archive full');
+      this.interrupt('capacity');
       return;
     }
     car.push(incident);
@@ -517,7 +517,7 @@ export class ReplayRebuildRuntime {
           '[ReplayRebuild] Failed to save incident checkpoint:',
           err
         );
-        this.interrupt('incident archive write failed');
+        this.interrupt('checkpoint');
       }
     });
     await this.incidentSaveChain;
@@ -611,7 +611,9 @@ export class ReplayRebuildRuntime {
     }
   }
 
-  private interrupt(reason: string): void {
+  private interrupt(
+    reason: 'missingSession' | 'scrub' | 'capacity' | 'checkpoint'
+  ): void {
     if (this.state.kind !== 'running') return;
     const { sessionNums, currentSessionIdx, progress } = this.state;
     logger.info(`[ReplayRebuild] Interrupted: ${reason}`);

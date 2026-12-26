@@ -73,6 +73,8 @@ export const GantryReplayBanner = memo(
             ? 'Rebuild paused. Resume to continue scanning.'
             : MESSAGES[provenance]);
 
+    const requestFailed =
+      'Couldn’t update the event log. Check that the replay has a valid event ID and the archive is writable.';
     const run = async (action: () => Promise<void> | undefined) => {
       setError(null);
       try {
@@ -80,9 +82,7 @@ export const GantryReplayBanner = memo(
         if (!request) throw new Error('Unavailable');
         await request;
       } catch {
-        setError(
-          'Couldn’t update the event log. Check that the replay has a valid event ID and the archive is writable.'
-        );
+        setError(requestFailed);
       }
     };
     const handleRebuild = () =>
