@@ -1,5 +1,6 @@
 import { gallonsToLiters } from '@irdashies/domain/units/fuel';
 import React from 'react';
+import { useT } from '@irdashies/i18n';
 import type { FuelCalculation, FuelCalculatorSettings } from '../types';
 import { useFuelProjectionSnapshot } from '@irdashies/context';
 
@@ -36,6 +37,7 @@ const TargetScenarioRow: React.FC<{
   isTesting,
   compactMode,
 }) => {
+  const t = useT('widgets/fuel');
   const lapsLeftAfterPit = Math.max(0, fuelData.totalLaps - targetLap);
   const safetyMargin = settings?.safetyMargin ?? 0.05;
   // Select consumption based on basis setting
@@ -97,7 +99,7 @@ const TargetScenarioRow: React.FC<{
         className={`${rowColor} text-center ${cellPadding}`}
         style={{ fontSize: valueFontSize }}
       >
-        L{targetLap}
+        {t('common:lap.number.short', { lap: targetLap })}
       </div>
       <div
         className={`${rowColor} text-center ${cellPadding}`}
@@ -115,7 +117,7 @@ const TargetScenarioRow: React.FC<{
         className={`${rowColor} text-center ${cellPadding}`}
         style={{ fontSize: valueFontSize }}
       >
-        TARGET
+        {t('pitScenarios.target.short')}
       </div>
     </div>
   );
@@ -131,6 +133,7 @@ export const FuelCalculatorPitScenarios: React.FC<
   customStyles,
   compactMode,
 }) => {
+  const t = useT('widgets/fuel');
   const widgetStyle =
     customStyles || (widgetId && settings?.widgetStyles?.[widgetId]) || {};
   const labelFontSize = widgetStyle.labelFontSize
@@ -163,7 +166,7 @@ export const FuelCalculatorPitScenarios: React.FC<
           className="text-[0.75em] text-center text-slate-400 mb-3 py-2 bg-slate-900/40 rounded"
           style={{ fontSize: labelFontSize }}
         >
-          Pit scenarios available after more laps
+          {t('pitScenarios.availableLater')}
         </div>
       </div>
     );
@@ -180,25 +183,25 @@ export const FuelCalculatorPitScenarios: React.FC<
           className="text-slate-500 text-center"
           style={{ fontSize: labelFontSize }}
         >
-          PIT @
+          {t('pitScenarios.header.pitAt.short')}
         </div>
         <div
           className="text-slate-500 text-center"
           style={{ fontSize: labelFontSize }}
         >
-          ADD
+          {t('pitScenarios.header.add.short')}
         </div>
         <div
           className="text-slate-500 text-center"
           style={{ fontSize: labelFontSize }}
         >
-          FINISH
+          {t('pitScenarios.header.finish.short')}
         </div>
         <div
           className="text-slate-500 text-center"
           style={{ fontSize: labelFontSize }}
         >
-          WINDOW
+          {t('pitScenarios.header.window.short')}
         </div>
 
         {displayData.targetScenarios.map((scenario) => {
@@ -239,11 +242,11 @@ export const FuelCalculatorPitScenarios: React.FC<
             (displayData.isEnergyLimited ? 0 : displayData.lapsWithFuel || 0);
           let windowStatus;
           if (scenario.isCurrentTarget) {
-            windowStatus = 'Ideal';
+            windowStatus = t('pitScenarios.ideal.short');
           } else if (scenario.laps < budgetLaps) {
-            windowStatus = '-1 Lap';
+            windowStatus = t('pitScenarios.minusOneLap.short');
           } else {
-            windowStatus = '+1 Lap';
+            windowStatus = t('pitScenarios.plusOneLap.short');
           }
 
           const addDisplay = isTesting
@@ -274,7 +277,7 @@ export const FuelCalculatorPitScenarios: React.FC<
                 className={`${rowColor} text-center ${cellPadding}`}
                 style={{ fontSize: valueFontSize }}
               >
-                L{pitLap}
+                {t('common:lap.number.short', { lap: pitLap })}
               </div>
               <div
                 className={`${rowColor} text-center ${cellPadding}`}

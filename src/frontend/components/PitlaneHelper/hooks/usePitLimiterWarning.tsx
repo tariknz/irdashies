@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { useTrackStateSelector, useSessionStore } from '@irdashies/context';
 import { EngineWarnings, type TrackStateSnapshot } from '@irdashies/types';
 import { shallow } from 'zustand/shallow';
+import { useT } from '@irdashies/i18n';
 
 export interface PitLimiterWarningResult {
   showWarning: boolean;
@@ -27,6 +28,7 @@ const selectLimiterState = (snapshot: TrackStateSnapshot) =>
 export const usePitLimiterWarning = (
   enabled: boolean
 ): PitLimiterWarningResult => {
+  const t = useT('widgets/pitlanehelper');
   const session = useSessionStore((state) => state.session);
   const [onPitRoad, limiterActive, pitstopActive, engineWarnings] =
     useTrackStateSelector(selectLimiterState, { equality: shallow }) ??
@@ -127,7 +129,7 @@ export const usePitLimiterWarning = (
       return {
         showWarning: true,
         isTeamRaceWarning: true,
-        warningText: 'ACTIVATE LIMITER',
+        warningText: t('warning.activateLimiter'),
       };
     }
 
@@ -137,7 +139,7 @@ export const usePitLimiterWarning = (
       return {
         showWarning: true,
         isTeamRaceWarning: false,
-        warningText: 'DISABLE LIMITER',
+        warningText: t('warning.disableLimiter'),
       };
     }
 
@@ -146,7 +148,7 @@ export const usePitLimiterWarning = (
       return {
         showWarning: true,
         isTeamRaceWarning: false,
-        warningText: 'ACTIVATE LIMITER',
+        warningText: t('warning.activateLimiter'),
       };
     }
 
@@ -162,5 +164,6 @@ export const usePitLimiterWarning = (
     limiterActive,
     limiterEngaged,
     autoLimiterDetected,
+    t,
   ]);
 };

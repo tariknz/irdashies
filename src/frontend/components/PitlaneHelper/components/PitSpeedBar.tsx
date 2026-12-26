@@ -1,4 +1,5 @@
-import { memo } from 'react';
+import { memo, useMemo } from 'react';
+import { useT } from '@irdashies/i18n';
 
 export interface PitSpeedBarProps {
   /** Current speed in display units */
@@ -20,6 +21,8 @@ export interface PitSpeedBarProps {
  */
 export const PitSpeedBar = memo(
   ({ speed, limit, orientation }: PitSpeedBarProps) => {
+    const t = useT('widgets/pitlanehelper');
+    const label = useMemo(() => t('pitSpeedBar.speed'), [t]);
     // The bar represents 0 → 2× the limit. The midpoint (50%) = limit.
     const maxSpeed = limit * 2;
     const clampedSpeed = Math.max(0, Math.min(speed, maxSpeed));
@@ -53,7 +56,7 @@ export const PitSpeedBar = memo(
           </div>
 
           <div className="flex justify-center items-center text-[11px] w-full">
-            <span className="text-slate-400">Speed</span>
+            <span className="text-slate-400">{label}</span>
           </div>
         </div>
       );
@@ -63,7 +66,7 @@ export const PitSpeedBar = memo(
     return (
       <div className="flex flex-col h-full flex-1 gap-1">
         <div className="flex justify-between items-center text-xs">
-          <span className="text-slate-400">Speed</span>
+          <span className="text-slate-400">{label}</span>
           <span className="text-white font-medium tabular-nums">
             {speed.toFixed(1)}
           </span>
