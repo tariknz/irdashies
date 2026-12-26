@@ -4,6 +4,7 @@ import type {
   RacePlanStop,
   RacePlanStrategy,
 } from '@irdashies/types';
+import type { Translate } from '@irdashies/i18n';
 
 export type RacePlanBoxState =
   { kind: 'box-now' } | { kind: 'box-in'; laps: number } | { kind: 'unknown' };
@@ -20,14 +21,14 @@ export const boxState = (
     : { kind: 'box-in', laps: lapsUntilBox };
 };
 
-export const boxLabel = (state: RacePlanBoxState): string => {
+export const boxLabel = (t: Translate, state: RacePlanBoxState): string => {
   switch (state.kind) {
     case 'box-now':
-      return 'Box this lap';
+      return t('common:racePlan.boxThisLap');
     case 'box-in':
-      return `Box in ${state.laps}`;
+      return t('common:racePlan.boxInLaps', { laps: state.laps });
     default:
-      return 'Box lap unknown';
+      return t('common:racePlan.boxLapUnknown');
   }
 };
 
@@ -55,15 +56,18 @@ const formatSpan = (seconds: number) => {
 };
 
 /** "+2:14 behind plan", "-0:45 ahead of plan" or "On plan"; null when unknown. */
-export const driftText = (driftSec: number | null): string | null => {
+export const driftText = (
+  t: Translate,
+  driftSec: number | null
+): string | null => {
   if (driftSec === null || !Number.isFinite(driftSec)) return null;
   switch (driftLevel(driftSec)) {
     case 'behind':
-      return `+${formatSpan(driftSec)} behind plan`;
+      return t('common:racePlan.behindPlan', { time: formatSpan(driftSec) });
     case 'ahead':
-      return `-${formatSpan(driftSec)} ahead of plan`;
+      return t('common:racePlan.aheadOfPlan', { time: formatSpan(driftSec) });
     default:
-      return 'On plan';
+      return t('common:racePlan.onPlan');
   }
 };
 
@@ -100,14 +104,27 @@ export const fuelLevel = (
 };
 
 /** "Stop lap 147: fuel, no driver change". */
-export const describeStop = (stop: RacePlanStop): string => {
+export const describeStop = (t: Translate, stop: RacePlanStop): string => {
   const parts: string[] = [];
-  if (stop.fuelAssumed) parts.push('fuel (assumed)');
-  else if (stop.fuelAdded === null) parts.push('fuel unknown');
-  else parts.push(stop.fuelAdded > 0 ? 'fuel' : 'no fuel');
-  parts.push(stop.driverChanged ? 'driver change' : 'no driver change');
-  if (stop.compoundChanged) parts.push('tyre change');
-  return `Stop lap ${stop.lap}: ${parts.join(', ')}`;
+  if (stop.fuelAssumed) parts.push(t('common:racePlan.stop.fuelAssumed'));
+  else if (stop.fuelAdded === null)
+    parts.push(t('common:racePlan.stop.fuelUnknown'));
+  else
+    parts.push(
+      stop.fuelAdded > 0
+        ? t('common:racePlan.stop.fuel')
+        : t('common:racePlan.stop.noFuel')
+    );
+  parts.push(
+    stop.driverChanged
+      ? t('common:racePlan.stop.driverChange')
+      : t('common:racePlan.stop.noDriverChange')
+  );
+  if (stop.compoundChanged) parts.push(t('common:racePlan.stop.tyreChange'));
+  return t('common:racePlan.stop.summary', {
+    lap: stop.lap,
+    parts: parts.join(', '),
+  });
 };
 
 /** The most recent unplanned stops, newest first. */

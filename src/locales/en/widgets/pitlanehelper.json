@@ -89,7 +89,6 @@
   "settings.warnings": "Warnings",
   "speed.limit.short": "lim {{limit}}",
   "speed.limiter.short": "LIMIT",
-  "speed.title": "Speed",
   "traffic": "{{carsAhead}} ahead · {{carsBehind}} behind",
   "warning.activateLimiter": "ACTIVATE LIMITER",
   "warning.disableLimiter": "DISABLE LIMITER",

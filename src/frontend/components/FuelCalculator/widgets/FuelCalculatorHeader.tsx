@@ -1,5 +1,6 @@
 import React from 'react';
 import { GasPumpIcon } from '@phosphor-icons/react';
+import { useT } from '@irdashies/i18n';
 import type { FuelCalculatorSettings, FuelCalculation } from '../types';
 
 interface FuelCalculatorWidgetProps {
@@ -16,6 +17,14 @@ interface FuelCalculatorWidgetProps {
   };
   compactMode?: 'off' | 'compact' | 'ultra';
 }
+
+/** Translation keys. */
+const CONFIDENCE_TEXT: Record<FuelCalculation['confidence'], string> = {
+  high: 'header.confidence.high',
+  medium: 'header.confidence.medium',
+  low: 'header.confidence.low',
+  'very-low': 'header.confidence.veryLow',
+};
 
 const getConfidenceConfig = (confidence: string) => {
   switch (confidence) {
@@ -45,6 +54,7 @@ export const FuelCalculatorHeader: React.FC<FuelCalculatorWidgetProps> = ({
   customStyles,
   compactMode = 'off',
 }) => {
+  const t = useT('widgets/fuel');
   const widgetStyle =
     customStyles || (widgetId && settings?.widgetStyles?.[widgetId]) || {};
   const labelFontSize = widgetStyle.labelFontSize
@@ -66,11 +76,18 @@ export const FuelCalculatorHeader: React.FC<FuelCalculatorWidgetProps> = ({
   // Confidence logic (mapping from existing data)
   const confidence = fuelData.confidence || 'low';
   const confConfig = getConfidenceConfig(confidence);
-  let lapsText = `${Math.ceil(fuelData.lapsRemaining)} LAPS`;
+  let lapsText = t('header.lapsRemaining.short', {
+    laps: Math.ceil(fuelData.lapsRemaining),
+  });
   if (confidence === 'medium')
-    lapsText = `~${Math.ceil(fuelData.lapsRemaining)} LAPS`;
+    lapsText = t('header.aboutLapsRemaining.short', {
+      laps: Math.ceil(fuelData.lapsRemaining),
+    });
   if (confidence === 'low' || confidence === 'very-low')
-    lapsText = `${Math.floor(fuelData.lapsRemaining)}-${Math.ceil(fuelData.lapsRemaining + 2)} LAPS`;
+    lapsText = t('header.lapsRemainingRange.short', {
+      min: Math.floor(fuelData.lapsRemaining),
+      max: Math.ceil(fuelData.lapsRemaining + 2),
+    });
 
   // If no data (avgLaps is 0), show --
   if ((fuelData.avgLaps || 0) <= 0) {
@@ -93,12 +110,12 @@ export const FuelCalculatorHeader: React.FC<FuelCalculatorWidgetProps> = ({
             style={{ fontSize: labelFontSize }}
           >
             <GasPumpIcon size={12} weight="fill" />
-            <span>To go</span>
+            <span>{t('header.toGo.short')}</span>
           </div>
           <div
             className={`flex items-center gap-1 ${confConfig.color} font-bold tabular-nums`}
             style={{ fontSize: valueFontSize }}
-            title={`${confidence} confidence`}
+            title={t(CONFIDENCE_TEXT[confidence])}
           >
             <span
               className={`w-1.5 h-1.5 rounded-full ${confConfig.bg} ${confConfig.pulse}`}
@@ -111,13 +128,13 @@ export const FuelCalculatorHeader: React.FC<FuelCalculatorWidgetProps> = ({
             className="text-slate-500 font-semibold tracking-wide uppercase"
             style={{ fontSize: labelFontSize }}
           >
-            Next pit
+            {t('header.nextPit.short')}
           </span>
           <span
             className="text-white font-bold tabular-nums"
             style={{ fontSize: valueFontSize }}
           >
-            L{pitWindowOpen}
+            {t('common:lap.number.short', { lap: pitWindowOpen })}
           </span>
         </div>
         <div className="flex items-baseline gap-1 whitespace-nowrap pb-px">
@@ -125,7 +142,7 @@ export const FuelCalculatorHeader: React.FC<FuelCalculatorWidgetProps> = ({
             className="text-slate-500 font-semibold tracking-wide uppercase"
             style={{ fontSize: labelFontSize }}
           >
-            Stops
+            {t('header.stops.short')}
           </span>
           <span
             className="text-white font-bold tabular-nums"

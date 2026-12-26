@@ -17,6 +17,7 @@ const translations = createTranslations({
       '../../locales/en/{common,settings}.json',
       '../../locales/en/widgets/{standings,relative,infobar}.json',
       '../../locales/en/widgets/{battle,deltaspeed,laptimelog,laptrace,sectordelta}.json',
+      '../../locales/en/widgets/{fuel,pitlanehelper,stintplan,strategytimeline}.json',
       '../../locales/en/widgets/{input,tachometer,shiftlight,carsystems,damage,tyrepanel,brakepressure,cruiseodometer,frictioncircle,steeringmeter,suspensionposition,stinthistory,trackclock,telemetryinspector}.json',
       '../../locales/en/widgets/{broadcast,broadcastevents,broadcastpodium,broadcastticker,broadcastweather,streamchat,heartrate,garagecover}.json',
     ],

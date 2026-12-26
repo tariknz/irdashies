@@ -5,6 +5,7 @@ import {
   WarningIcon,
   WrenchIcon,
 } from '@phosphor-icons/react';
+import { useT } from '@irdashies/i18n';
 import type { RacePlanDriftLevel, RacePlanStopRow } from '@irdashies/domain';
 
 export const TimelineFrame = ({
@@ -78,11 +79,12 @@ export const TimelineHeader = memo(
 TimelineHeader.displayName = 'TimelineHeader';
 
 export const StopsList = memo(({ stops }: { stops: RacePlanStopRow[] }) => {
+  const t = useT('widgets/strategytimeline');
   if (stops.length === 0) return null;
   return (
     <div className="flex flex-none flex-col gap-0.5 border-t border-slate-700/60 pt-1 text-xs">
       <span className="font-bold uppercase tracking-wider text-slate-400">
-        Unplanned stops
+        {t('unplannedStops')}
       </span>
       {stops.map((stop) => (
         <div key={stop.key} className="flex items-center gap-1 text-slate-200">

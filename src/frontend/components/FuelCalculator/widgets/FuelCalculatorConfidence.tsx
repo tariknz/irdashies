@@ -1,4 +1,6 @@
 import React from 'react';
+import { Trans } from 'react-i18next';
+import { useT, type Translate } from '@irdashies/i18n';
 import { WarningCircleIcon } from '@phosphor-icons/react';
 import type { FuelCalculation, FuelCalculatorSettings } from '../types';
 
@@ -19,6 +21,17 @@ export interface FuelCalculatorWidgetProps {
   compactMode?: 'off' | 'compact' | 'ultra';
 }
 
+const LAPS_STYLE = { 1: <span className="text-white font-medium" /> };
+
+const WorstCase = ({ t, laps }: { t: Translate; laps: number }) => (
+  <Trans
+    t={t}
+    i18nKey="confidence.worstCase"
+    values={{ laps }}
+    components={LAPS_STYLE}
+  />
+);
+
 export const FuelCalculatorConfidence: React.FC<FuelCalculatorWidgetProps> = ({
   fuelData,
   settings,
@@ -26,6 +39,7 @@ export const FuelCalculatorConfidence: React.FC<FuelCalculatorWidgetProps> = ({
   customStyles,
   compactMode,
 }) => {
+  const t = useT('widgets/fuel');
   if (!fuelData) return null;
 
   const confidence = fuelData.confidence || 'low';
@@ -61,7 +75,9 @@ export const FuelCalculatorConfidence: React.FC<FuelCalculatorWidgetProps> = ({
         >
           <span className="text-red-400 inline-flex items-center gap-1">
             <WarningCircleIcon size={14} weight="fill" />
-            {confidence === 'very-low' ? 'Not enough data' : 'Low confidence'}
+            {confidence === 'very-low'
+              ? t('confidence.notEnoughData')
+              : t('confidence.low')}
           </span>
         </div>
         <div
@@ -69,9 +85,7 @@ export const FuelCalculatorConfidence: React.FC<FuelCalculatorWidgetProps> = ({
           style={{ fontSize: valueFontSize }}
         >
           <span className="text-slate-400">
-            Fuelling for{' '}
-            <span className="text-white font-medium">{fuelForLaps}</span> laps
-            (worst case)
+            <WorstCase t={t} laps={fuelForLaps} />
           </span>
         </div>
       </div>
@@ -85,12 +99,10 @@ export const FuelCalculatorConfidence: React.FC<FuelCalculatorWidgetProps> = ({
       >
         <div className="text-center" style={{ fontSize: valueFontSize }}>
           <span className="text-slate-400">
-            Fuelling for{' '}
-            <span className="text-white font-medium">{fuelForLaps}</span> laps
-            (worst case){' '}
+            <WorstCase t={t} laps={fuelForLaps} />{' '}
             <span className="text-amber-400 inline-flex items-center gap-1">
               <WarningCircleIcon size={14} weight="fill" />
-              Lap count uncertain
+              {t('confidence.lapCountUncertain')}
             </span>
           </span>
         </div>
@@ -105,9 +117,7 @@ export const FuelCalculatorConfidence: React.FC<FuelCalculatorWidgetProps> = ({
     >
       <div className="text-center" style={{ fontSize: valueFontSize }}>
         <span className="text-slate-400">
-          Fuelling for{' '}
-          <span className="text-white font-medium">{fuelForLaps}</span> laps
-          (worst case)
+          <WorstCase t={t} laps={fuelForLaps} />
         </span>
       </div>
     </div>
