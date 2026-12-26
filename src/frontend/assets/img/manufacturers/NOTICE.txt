@@ -1,0 +1,8 @@
+Manufacturer logos - not for redistribution
+
+This notice covers the SVG logos in this directory.
+
+The irDashies MIT licence does not apply to this artwork. The logos
+belong to their respective owners and are used for identification.
+irDashies grants no permission to redistribute them. Any separate
+permissions or licence terms from the rights holders still apply.

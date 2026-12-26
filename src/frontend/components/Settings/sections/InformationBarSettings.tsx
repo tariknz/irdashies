@@ -1,3 +1,4 @@
+import { ManufacturerLogoStyleRow } from '../components/ManufacturerLogoStyleRow';
 import { useStoredTab } from '../hooks/useStoredTab';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
 import {
@@ -104,6 +105,14 @@ export const InformationBarSettings = ({
                       {t('settings.displayOrder.description')}
                     </p>
                     <SessionBarItemsList
+                      manufacturerLogoStyleRow={
+                        <ManufacturerLogoStyleRow
+                          value={settings.config.manufacturerLogoStyle}
+                          onChange={(manufacturerLogoStyle) =>
+                            handleConfigChange({ manufacturerLogoStyle })
+                          }
+                        />
+                      }
                       items={settings.config.displayOrder}
                       onReorder={(newOrder) =>
                         handleConfigChange({ displayOrder: newOrder })

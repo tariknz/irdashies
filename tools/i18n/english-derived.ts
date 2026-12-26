@@ -35,26 +35,11 @@ export const DERIVED: readonly Derived[] = [
     template: '{{driver}} · Lap {{lap}}',
     texts: ['Lap {{lap}}'],
   },
-  {
-    file: 'src/frontend/components/RejoinIndicator/RejoinIndicator.tsx',
-    template: '{{action}} · {{count}} car',
-    texts: ['Hold · {{count}} car', 'Caution · {{count}} car'],
-  },
-  {
-    file: 'src/frontend/components/RejoinIndicator/RejoinIndicator.tsx',
-    template: '{{action}} · {{count}} cars',
-    texts: ['Hold · {{count}} cars', 'Caution · {{count}} cars'],
-  },
 
   // Shared.
   {
     file: 'src/frontend/utils/time.ts',
     texts: ['{{time}}h', '{{time}}min'],
-  },
-  {
-    // The Flag widget cuts the label at the first space for a narrow flag.
-    file: 'src/frontend/utils/getFlag.tsx',
-    texts: ['BLACK', 'BLUE', 'NO'],
   },
 ];
 

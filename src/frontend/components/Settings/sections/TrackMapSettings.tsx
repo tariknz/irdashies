@@ -22,6 +22,7 @@ import {
 } from '../../TrackMap/playerIconUpload';
 import { SettingProps, settingPropFor } from '../components/SettingProp';
 import { instanceStorageKey } from '../instanceStorageKey';
+import { useT } from '@irdashies/i18n';
 
 const SUPPORTED_IMAGE_TYPES = [
   'image/png',
@@ -42,6 +43,7 @@ export const TrackMapSettings = ({
 }: {
   widgetId?: string;
 }) => {
+  const t = useT('widgets/map');
   const storageKey = instanceStorageKey(LOCALSTORAGE_KEY, widgetId, SETTING_ID);
   const { currentDashboard, bridge } = useDashboard();
 
@@ -126,13 +128,13 @@ export const TrackMapSettings = ({
   }, [imageFilename, useBrowserMode, dashboardBridge, storageKey]);
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   return (
     <BaseSettingsSection
-      title="Track Map"
-      description="Configure track map visualization settings."
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings}
       widgetId={widgetId}
     >
@@ -141,9 +143,7 @@ export const TrackMapSettings = ({
 
         const handleIconFile = (file: File) => {
           if (!SUPPORTED_IMAGE_TYPES.includes(file.type)) {
-            setImageError(
-              'Unsupported format. Please use PNG, JPG, GIF, WebP or SVG.'
-            );
+            setImageError(t('settings.playerIcon.unsupportedFormat'));
             return;
           }
           setImageError(null);
@@ -218,34 +218,36 @@ export const TrackMapSettings = ({
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Track
+                  {t('common:settingsPage.tab.track')}
                 </TabButton>
                 <TabButton
                   id="drivers"
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Drivers
+                  {t('common:settingsPage.tab.drivers')}
                 </TabButton>
                 <TabButton
                   id="styling"
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Styling
+                  {t('common:settingsPage.tab.styling')}
                 </TabButton>
                 <TabButton
                   id="visibility"
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Visibility
+                  {t('common:settingsPage.tab.visibility')}
                 </TabButton>
               </SettingsTabBar>
 
               <div>
                 {activeTab === 'track' && (
-                  <SettingsSection title="Track Settings">
+                  <SettingsSection
+                    title={t('common:settingsPage.trackSettings')}
+                  >
                     <SettingProp path="trackLineWidth" />
 
                     <SettingProp path="trackOutlineWidth" />
@@ -257,8 +259,11 @@ export const TrackMapSettings = ({
                     <SettingDivider />
 
                     <SettingToggleRow
-                      title="Sector Colors"
-                      description={`Color each sector based on your session performance (purple: session best, green: within ${greenPct}%, yellow: within ${yellowPct}%, red: ${yellowPct}%+ off pace). Thresholds are set in Sector Delta settings.`}
+                      title={t('settings.sectorColors.title')}
+                      description={t('settings.sectorColors.description', {
+                        green: greenPct,
+                        yellow: yellowPct,
+                      })}
                       enabled={settings.config.sectorColoring?.enabled ?? false}
                       onToggle={(newValue) =>
                         handleConfigChange({
@@ -272,8 +277,8 @@ export const TrackMapSettings = ({
                     <SettingDivider />
 
                     <SettingToggleRow
-                      title="Enable Turn Labels"
-                      description="Show turn numbers and names on the track map"
+                      title={t('settings.enableTurnLabels.title')}
+                      description={t('settings.enableTurnLabels.description')}
                       enabled={settings.config.turnLabels?.enabled ?? false}
                       onToggle={(newValue) =>
                         handleConfigChange({
@@ -298,10 +303,14 @@ export const TrackMapSettings = ({
                 )}
 
                 {activeTab === 'drivers' && (
-                  <SettingsSection title="Driver Circles">
+                  <SettingsSection
+                    title={t('common:settingsPage.driverCircles')}
+                  >
                     <SettingToggleRow
-                      title="Use custom icon for player"
-                      description="Replace the player circle with a custom image"
+                      title={t('settings.useCustomIconPlayer.title')}
+                      description={t(
+                        'settings.useCustomIconPlayer.description'
+                      )}
                       enabled={settings.config.playerIcon?.enabled ?? false}
                       onToggle={(newValue) => {
                         handleConfigChange({
@@ -340,7 +349,9 @@ export const TrackMapSettings = ({
                               e.target.value = '';
                             }}
                             className="sr-only"
-                            aria-label="Player icon image"
+                            aria-label={t(
+                              'settings.playerIcon.image.ariaLabel'
+                            )}
                             id="player-icon-input"
                           />
                           <label
@@ -351,20 +362,20 @@ export const TrackMapSettings = ({
                               <div className="flex items-center gap-3">
                                 <img
                                   src={previewUrl}
-                                  alt="Player icon"
+                                  alt={t('settings.playerIcon.title')}
                                   className="w-10 h-10 rounded object-contain bg-slate-700"
                                 />
                                 <span className="text-sm text-slate-300">
-                                  Click or drag to replace icon
+                                  {t('settings.playerIcon.replace')}
                                 </span>
                               </div>
                             ) : (
                               <div className="text-slate-400">
                                 <p className="mb-1 text-sm">
-                                  Drag and drop an image here
+                                  {t('common:settingsPage.dragImageHere')}
                                 </p>
                                 <p className="text-xs">
-                                  or click to select (PNG, JPG, GIF, WebP, SVG)
+                                  {t('settings.playerIcon.selectHint')}
                                 </p>
                               </div>
                             )}
@@ -379,7 +390,7 @@ export const TrackMapSettings = ({
                           (showRemoveConfirm ? (
                             <div className="flex items-center gap-2">
                               <span className="text-sm text-slate-300">
-                                Remove icon?
+                                {t('settings.playerIcon.confirmRemove')}
                               </span>
                               <button
                                 onClick={() => {
@@ -397,13 +408,13 @@ export const TrackMapSettings = ({
                                 }}
                                 className="settings-button-danger"
                               >
-                                Yes, remove
+                                {t('settings.playerIcon.yesRemove')}
                               </button>
                               <button
                                 onClick={() => setShowRemoveConfirm(false)}
                                 className="settings-button"
                               >
-                                Cancel
+                                {t('common:action.cancel')}
                               </button>
                             </div>
                           ) : (
@@ -411,7 +422,7 @@ export const TrackMapSettings = ({
                               onClick={() => setShowRemoveConfirm(true)}
                               className="settings-button-danger"
                             >
-                              Remove icon
+                              {t('settings.playerIcon.remove')}
                             </button>
                           ))}
                       </div>
@@ -426,15 +437,21 @@ export const TrackMapSettings = ({
                         <SettingButtonGroupRow<
                           'carNumber' | 'sessionPosition' | 'livePosition'
                         >
-                          title="Display Mode"
+                          title={t('settings.displayMode.title')}
                           value={settings.config.displayMode ?? 'carNumber'}
                           options={[
-                            { label: 'Car Number', value: 'carNumber' },
                             {
-                              label: 'Session Position',
+                              label: t('common:settingsPage.carNumber'),
+                              value: 'carNumber',
+                            },
+                            {
+                              label: t('settings.displayMode.sessionPosition'),
                               value: 'sessionPosition',
                             },
-                            { label: 'Live Position', value: 'livePosition' },
+                            {
+                              label: t('settings.displayMode.livePosition'),
+                              value: 'livePosition',
+                            },
                           ]}
                           onChange={(v) =>
                             handleConfigChange({ displayMode: v })
@@ -459,9 +476,12 @@ export const TrackMapSettings = ({
 
                 {activeTab === 'styling' && (
                   <>
-                    <SettingsSection title="Styling" scaleWidgetId={widgetId}>
+                    <SettingsSection
+                      title={t('common:settingsPage.styling')}
+                      scaleWidgetId={widgetId}
+                    >
                       <h4 className="text-md font-medium text-slate-200">
-                        Minimal Styling
+                        {t('settings.minimalStyling')}
                       </h4>
                       <SettingProp path="styling.isMinimalTrack" />
                       <SettingProp path="styling.isMinimalCar" />
@@ -470,7 +490,9 @@ export const TrackMapSettings = ({
                 )}
 
                 {activeTab === 'visibility' && (
-                  <SettingsSection title="Session Visibility">
+                  <SettingsSection
+                    title={t('common:settingsPage.sessionVisibility')}
+                  >
                     <SessionVisibility
                       sessionVisibility={settings.config.sessionVisibility}
                       handleConfigChange={handleConfigChange}

@@ -1,3 +1,4 @@
+import { ManufacturerLogoContext } from '../shared/CarManufacturer/ManufacturerLogoContext';
 import { Fragment, useMemo } from 'react';
 import { shallow } from 'zustand/shallow';
 import { DriverClassHeader } from './components/DriverClassHeader/DriverClassHeader';
@@ -316,7 +317,7 @@ export const Standings = () => {
     return <></>;
   }
 
-  return (
+  const content = (
     <div className="w-full h-full overflow-hidden">
       <div
         className={`bg-slate-800/(--bg-opacity) rounded-sm text-white ${!isCompact ? 'p-2' : ''} ${fitContent ? 'w-fit' : ''}`}
@@ -558,5 +559,12 @@ export const Standings = () => {
           )}
       </div>
     </div>
+  );
+  return (
+    <ManufacturerLogoContext
+      value={savedSettings?.manufacturerLogoStyle ?? 'colour'}
+    >
+      {content}
+    </ManufacturerLogoContext>
   );
 };

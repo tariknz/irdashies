@@ -1,3 +1,4 @@
+import { ManufacturerLogoContext } from '../shared/CarManufacturer/ManufacturerLogoContext';
 import { useEffect, useMemo, useRef } from 'react';
 import {
   FlagCheckeredIcon,
@@ -268,7 +269,7 @@ export const BroadcastEvents = () => {
   if (!visible || !current) return null;
   if (isExcludedEvent(current, excludedCarIdxs)) return null;
 
-  return (
+  const content = (
     <EventCard
       event={current}
       standing={
@@ -276,6 +277,13 @@ export const BroadcastEvents = () => {
       }
       opacity={settings?.background?.opacity}
     />
+  );
+  return (
+    <ManufacturerLogoContext
+      value={settings?.manufacturerLogoStyle ?? 'colour'}
+    >
+      {content}
+    </ManufacturerLogoContext>
   );
 };
 

@@ -152,9 +152,9 @@ test(RULE + ' is limited to what is translated', async () => {
   const count = async (file, options) =>
     (await rawTexts(code, file, options)).length;
   const map = 'src/frontend/components/TrackMap/fixture.tsx';
-  // Today's list is empty; the interface of Settings is translated.
-  assert.equal(await count(WEATHER), 0);
-  assert.equal(await count(`${SETTINGS}/WeatherSettings.tsx`), 0);
+  // The interface of Settings and the weather widget are translated.
+  assert.equal(await count(WEATHER), 1);
+  assert.equal(await count(`${SETTINGS}/WeatherSettings.tsx`), 1);
   assert.equal(await count(`${SETTINGS}/AboutSettings.tsx`), 1);
   assert.equal(await count(`${PARTS}/ConfirmDialog.tsx`), 1);
   // An unlisted widget keeps its own text, on its display and its settings.
