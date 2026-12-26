@@ -1,0 +1,20 @@
+{
+  "card.air": "Ar",
+  "card.rain": "Chuva",
+  "card.rubber": "Borracha",
+  "card.surface": "Piso",
+  "card.title": "Meteorologia",
+  "card.track": "Pista",
+  "headline.conditions": "Condições",
+  "headline.rainStarted": "Começou a chover",
+  "headline.rainStopped": "Parou de chover",
+  "headline.trackDrying": "Pista a secar",
+  "headline.trackGettingWetter": "Pista cada vez mais molhada",
+  "headline.trackTempFalling": "Temp. da pista a descer",
+  "headline.trackTempRising": "Temp. da pista a subir",
+  "headline.update": "Atualização meteorológica",
+  "settings.alsoEvery": "Também a cada (0 = só quando muda)",
+  "settings.page.description": "Surge com um cartão animado quando começa ou para de chover, quando o piso fica mais molhado ou mais seco, ou quando a temperatura da pista varia 3 graus.",
+  "settings.page.title": "Meteorologia da transmissão",
+  "settings.showFor": "Mostrar durante"
+}
