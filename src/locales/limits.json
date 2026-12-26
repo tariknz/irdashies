@@ -123,6 +123,7 @@
   "widgets/fuel:pitRejoin.leaveNow.short": 12,
   "widgets/fuel:pitRejoin.lose.short": 17,
   "widgets/fuel:pitRejoin.loss.short": 16,
+  "widgets/fuel:pitRejoin.overall.short": 10,
   "widgets/fuel:pitRejoin.pitNow.short": 10,
   "widgets/fuel:pitRejoin.rejoining.short": 12,
   "widgets/fuel:pitRejoin.remaining.short": 16,
