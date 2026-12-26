@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef } from 'react';
+import { useT } from '@irdashies/i18n';
 import { buildHyperateEmbedUrl } from '../hyperateUrl';
 
 interface HeartRateEmbedProps {
@@ -78,6 +79,7 @@ const unionBox = (a: Box, b: Box): Box => {
 
 export const HeartRateEmbed = memo(
   ({ deviceId, widgetUrl }: HeartRateEmbedProps) => {
+    const t = useT('widgets/heartrate');
     const src = buildHyperateEmbedUrl(deviceId, widgetUrl);
     const hostRef = useRef<HTMLDivElement>(null);
 
@@ -165,7 +167,7 @@ export const HeartRateEmbed = memo(
         {!isElectron && (
           <iframe
             src={src}
-            title="HypeRate heart rate"
+            title={t('embed.title')}
             scrolling="no"
             allow="autoplay"
             className="absolute inset-0 block h-full w-full border-0 bg-transparent"

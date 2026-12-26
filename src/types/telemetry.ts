@@ -77,6 +77,12 @@ export type Telemetry = {
   LmuCarIdxFinishStatus?: TelemetryVar<number[]>;
   LmuCarIdxPitState?: TelemetryVar<number[]>;
   /**
+   * Session time LMU reported each car's latest contact, and how hard it was in
+   * LMU's own unitless scale. -1 for a car with no contact so far.
+   */
+  LmuCarIdxContactTime?: TelemetryVar<number[]>;
+  LmuCarIdxContactStrength?: TelemetryVar<number[]>;
+  /**
    * Seconds a time penalty will add to each car's race time. 0 for a clean
    * car and for the two kinds that are served on track rather than paid in
    * time. From the same websocket as the kind above.

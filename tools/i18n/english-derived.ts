@@ -25,17 +25,6 @@ export interface Derived {
 }
 
 export const DERIVED: readonly Derived[] = [
-  // Widgets.
-  {
-    file: 'src/frontend/components/Broadcast/Broadcast.tsx',
-    texts: ['th', 'st', 'nd', 'rd'].map((ending) => `{{number}}${ending}`),
-  },
-  {
-    file: 'src/frontend/components/BroadcastEvents/BroadcastEvents.tsx',
-    template: '{{driver}} · Lap {{lap}}',
-    texts: ['Lap {{lap}}'],
-  },
-
   // Shared.
   {
     file: 'src/frontend/utils/time.ts',

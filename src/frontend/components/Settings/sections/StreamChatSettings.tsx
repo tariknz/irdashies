@@ -8,6 +8,7 @@ import {
   TWITCH_CHANNEL_PATTERN,
   YOUTUBE_HANDLE_PATTERN,
 } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
 import { useDashboard } from '@irdashies/context';
 import { SettingsSection } from '../components/SettingSection';
 import { SettingProps, settingPropFor } from '../components/SettingProp';
@@ -73,6 +74,7 @@ export const StreamChatSettings = ({
 }: {
   widgetId?: string;
 }) => {
+  const t = useT('widgets/streamchat');
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
     (w) => w.id === widgetId
@@ -87,7 +89,7 @@ export const StreamChatSettings = ({
   const [activeTab, setActiveTab] = useStoredTab(TAB_STORAGE_KEY, TABS);
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   const twitchChannel = settings.config.twitch?.channel ?? '';
@@ -95,8 +97,8 @@ export const StreamChatSettings = ({
 
   return (
     <BaseSettingsSection
-      title="Stream Chat"
-      description="Show live Twitch and YouTube chat in one overlay."
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings}
       widgetId={widgetId}
     >
@@ -113,7 +115,7 @@ export const StreamChatSettings = ({
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Display
+                {t('common:settingsPage.tab.display')}
               </TabButton>
               <TabButton
                 id="twitch"
@@ -139,13 +141,13 @@ export const StreamChatSettings = ({
 
             {activeTab === 'display' && (
               <div className="space-y-5">
-                <SettingsSection title="Display">
+                <SettingsSection title={t('common:settingsPage.display')}>
                   <SettingProp path="display.background.opacity" />
                   <SettingProp path="display.fontSize" />
                   <SettingProp path="display.showPlatformIcons" />
                 </SettingsSection>
 
-                <SettingsSection title="Message visibility">
+                <SettingsSection title={t('settings.messageVisibility')}>
                   <SettingProp path="display.autoHide.enabled" />
                   {(settings.config.display?.autoHide?.enabled ?? false) && (
                     <SettingProp path="display.autoHide.intervalSeconds" />
@@ -157,13 +159,13 @@ export const StreamChatSettings = ({
             {activeTab === 'twitch' && (
               <SettingsSection title="Twitch">
                 <ChannelField
-                  label="Twitch channel:"
+                  label={t('settings.twitchChannel.label')}
                   value={twitchChannel}
-                  placeholder="channelname"
-                  description="Name of the Twitch channel to read chat from. Leave empty to turn Twitch chat off."
+                  placeholder={t('settings.twitchChannel.placeholder')}
+                  description={t('settings.twitchChannel.description')}
                   error={
                     twitchChannel && !TWITCH_CHANNEL_PATTERN.test(twitchChannel)
-                      ? 'Use the channel name only: letters, digits and underscore.'
+                      ? t('settings.twitchChannel.error')
                       : undefined
                   }
                   onChange={(channel) =>
@@ -178,14 +180,14 @@ export const StreamChatSettings = ({
             {activeTab === 'youtube' && (
               <SettingsSection title="YouTube">
                 <ChannelField
-                  label="YouTube channel:"
+                  label={t('settings.youTubeChannel.label')}
                   value={youtubeChannel}
-                  placeholder="@channelname"
-                  description="Handle of the YouTube channel, starting with @. Chat connects while the channel is live. Leave empty to turn YouTube chat off."
+                  placeholder={t('settings.youTubeChannel.placeholder')}
+                  description={t('settings.youTubeChannel.description')}
                   error={
                     youtubeChannel &&
                     !YOUTUBE_HANDLE_PATTERN.test(youtubeChannel)
-                      ? 'Enter the handle with a leading @, for example @channelname.'
+                      ? t('settings.youTubeChannel.error')
                       : undefined
                   }
                   onChange={(channel) =>

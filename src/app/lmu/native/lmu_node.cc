@@ -453,6 +453,11 @@ Napi::Value LmuSdkNode::Read(const Napi::CallbackInfo &info)
   SetString(out, "serverName", scoring.mServerName, sizeof(scoring.mServerName));
   out.Set("session", scoring.mSession);
   out.Set("currentET", scoring.mCurrentET);
+  // Empty after most scoring updates, so the string is only made when there is
+  // something to read.
+  const auto &results = _snapshot.scoring.scoringStream;
+  if (results[0] != 0)
+    SetString(out, "resultsStream", reinterpret_cast<const char *>(results), sizeof(results));
   out.Set("endET", scoring.mEndET);
   out.Set("maxLaps", scoring.mMaxLaps);
   out.Set("lapDist", scoring.mLapDist);

@@ -6,6 +6,9 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
+import { LmuContactReports, type LmuContactCells } from '../contactReports';
+import { lmuSessionClock } from '../sessionClock';
+import type { LmuRawTelemetry } from '.';
 
 /**
  * Covers the LMU tape end to end: the recorder's synthetic fixture, the
@@ -182,6 +185,34 @@ describeIfBuilt('lmu_replay tape', () => {
     expect(
       [...seen].filter(([, ended]) => ended).map(([frame]) => frame)
     ).toEqual([lastFrame]);
+  });
+
+  it("passes on LMU's contact reports for both cars", () => {
+    const tape = tapeFor('contacts');
+    writeFixture(tape, 400);
+    const sdk = openTape(tape);
+    sdk.start();
+
+    const reports = new LmuContactReports();
+    let sawEmpty = false;
+    let latest: LmuContactCells | undefined;
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline && !(sawEmpty && latest)) {
+      const frame = sdk.read() as unknown as LmuRawTelemetry;
+      if (!frame?.running) continue;
+      if (frame.resultsStream === undefined) sawEmpty = true;
+      const contacts = reports.update({
+        sessionId: 1,
+        currentET: frame.currentET,
+        sessionTime: lmuSessionClock(frame),
+        resultsStream: frame.resultsStream,
+      });
+      if (contacts.time.value[0] >= 0) latest = contacts;
+    }
+    sdk.stop();
+
+    expect(sawEmpty).toBe(true);
+    expect(latest?.strength.value.slice(0, 3)).toEqual([1750.25, 1750.25, -1]);
   });
 
   it('advances the recorded clock as it plays', () => {
@@ -580,6 +611,43 @@ describeIfBuilt('lmu_replay anonymise', () => {
    * every id it publishes, in shared memory and over its own REST API alike.
    */
   const PLAYER_NAME = 'Synthetic Player';
+
+  it('keeps the contact reports, without the names in them', () => {
+    // The incident list is built from these, so a shared tape has to keep them.
+    const { source, names, output } = scenario('contacts');
+    expect(anonymise(source, names, output).status).toBe(0);
+
+    const script = [
+      'const { LmuSdkNode } = require(process.argv[1]);',
+      'const sdk = new LmuSdkNode();',
+      'sdk.start();',
+      'const deadline = Date.now() + 5000;',
+      'let text;',
+      'while (Date.now() < deadline && !text) text = sdk.read()?.resultsStream;',
+      'sdk.stop();',
+      'process.stdout.write(text || "");',
+    ].join(' ');
+    const text = execFileSync(process.execPath, ['-e', script, addonPath], {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        IRDASHIES_LMU_REPLAY: output,
+        IRDASHIES_LMU_REPLAY_SPEED: '100',
+        IRDASHIES_LMU_REPLAY_LOOP: '0',
+      },
+    });
+
+    expect(text).toMatch(
+      /^<Incident et="[\d.]+">Driver\(0\) reported contact \(1750\.25\) with another vehicle Driver\(1\)<\/Incident>\n$/
+    );
+    const { strength } = new LmuContactReports().update({
+      sessionId: 1,
+      currentET: 1,
+      sessionTime: 1,
+      resultsStream: text,
+    });
+    expect(strength.value.slice(0, 3)).toEqual([1750.25, 1750.25, -1]);
+  });
 
   it('replaces every Steam id with a synthetic one', () => {
     // A Steam id resolves publicly to an account, so leaving it next to a

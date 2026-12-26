@@ -116,7 +116,8 @@ as well as the shared-memory snapshots. `test-data/telemetry/lmu-session.json`
 beside it records what the capture is and what was done to it.
 
 It is **anonymised** — every driver name replaced, the player name, the server
-name and its address cleared, and the profile paths zeroed — with
+name and its address cleared, and the profile paths zeroed. Of LMU's results
+text only the contact reports are kept, without names. This is done with
 `npm run lmu:anonymise`, described below. Do the same to any capture of your
 own before sharing it, and check the result.
 

@@ -11,7 +11,7 @@ describe('previewEvent', () => {
     expect(previewEvent(1, [5, 6], enabled)).toMatchObject({
       kind: 'fastestLap',
       carIdx: 6,
-      detail: '1:47.382',
+      lapTime: '1:47.382',
     });
   });
 

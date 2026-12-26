@@ -4,8 +4,11 @@ import type {
   Telemetry,
 } from '@irdashies/types';
 import type { Incident, IncidentThresholds } from '../../types/raceControl';
-import { IncidentDetector } from '../services/incidentDetector';
-import { SessionState } from '../../types/irSdk/enums';
+import {
+  IncidentDetector,
+  type LmuIncidentSignals,
+} from '../services/incidentDetector';
+import { SessionState, TrackLocation } from '../../types/irSdk/enums';
 import { simSessionOf } from '../league/simSession';
 import { RaceFinishTracker } from './RaceFinishTracker';
 import type { TelemetryProcessor } from './TelemetryProcessor';
@@ -48,6 +51,8 @@ export class IncidentProcessor implements TelemetryProcessor<Incident[]> {
   /** Furthest session time already detected on, so rewinds can be skipped. */
   private maxSessionTimeSeen: number | null = null;
   private rewound = false;
+  /** Reused every frame, so LMU's surfaces allocate nothing. */
+  private readonly lmuSurfaces: number[] = [];
 
   constructor(options: IncidentProcessorOptions = {}) {
     this.detector = new IncidentDetector(
@@ -95,11 +100,14 @@ export class IncidentProcessor implements TelemetryProcessor<Incident[]> {
       this.rewound = false;
       this.raceFinish.reset();
     }
+    const lmu = this.lmuSignals(frame);
     if (
       this.maxSessionTimeSeen !== null &&
       frameSessionTime <= this.maxSessionTimeSeen
     ) {
-      this.rewound = true;
+      // LMU is read faster than its clock moves, so the same time twice is
+      // ordinary there. A clock that really goes back is a new session id.
+      if (!lmu) this.rewound = true;
       return;
     }
     this.maxSessionTimeSeen = frameSessionTime;
@@ -111,7 +119,9 @@ export class IncidentProcessor implements TelemetryProcessor<Incident[]> {
       replayFrameNum: frame.ReplayFrameNum?.value?.[0] ?? 0,
       carIdxLapDistPct: frame.CarIdxLapDistPct?.value ?? [],
       carIdxLap: frame.CarIdxLap?.value ?? [],
-      carIdxTrackSurface: frame.CarIdxTrackSurface?.value ?? [],
+      carIdxTrackSurface: lmu
+        ? this.surfacesWithOffTrack(frame, lmu)
+        : (frame.CarIdxTrackSurface?.value ?? []),
       carIdxPosition:
         frame.LeagueSimCarIdxPosition?.value ??
         frame.CarIdxPosition?.value ??
@@ -120,6 +130,7 @@ export class IncidentProcessor implements TelemetryProcessor<Incident[]> {
       carIdxOnPitRoad: frame.CarIdxOnPitRoad?.value ?? [],
       carIdxSpeedMs: frame.LmuCarIdxSpeed?.value,
       raceFinishTimings: this.raceFinish.timings,
+      lmu,
     };
 
     // Detect session-phase change (e.g. Practice -> Qualify -> Race within the
@@ -155,6 +166,46 @@ export class IncidentProcessor implements TelemetryProcessor<Incident[]> {
       this.lastSession ?? undefined
     );
     this.detector.processTelemetry(snap, this.trackLengthM);
+  }
+
+  /** The signals only LMU publishes, or undefined for iRacing. */
+  private lmuSignals(frame: Telemetry): LmuIncidentSignals | undefined {
+    const finishStatus = frame.LmuCarIdxFinishStatus?.value;
+    if (!finishStatus) return undefined;
+    return {
+      sessionOver: frame.LmuSessionOver?.value[0] === true,
+      finishStatus,
+      penalties: frame.LmuCarIdxPenalties?.value,
+      contactTimes: frame.LmuCarIdxContactTime?.value,
+      contactStrengths: frame.LmuCarIdxContactStrength?.value,
+    };
+  }
+
+  /**
+   * LMU's surfaces never say off track. Its position against the track edge
+   * does, but the grid, the formation lap and a car that has finished all
+   * leave the road without an incident.
+   */
+  private surfacesWithOffTrack(
+    frame: Telemetry,
+    lmu: LmuIncidentSignals
+  ): number[] {
+    const surfaces = frame.CarIdxTrackSurface?.value ?? [];
+    const offTrack = frame.LmuCarIdxOffTrack?.value;
+    const started =
+      (frame.SessionState?.value?.[0] ?? 0) >= SessionState.Racing;
+    const out = this.lmuSurfaces;
+    out.length = surfaces.length;
+    for (let carIdx = 0; carIdx < surfaces.length; carIdx += 1) {
+      const isOff =
+        started &&
+        !lmu.sessionOver &&
+        offTrack?.[carIdx] === 1 &&
+        (lmu.finishStatus[carIdx] ?? 0) === 0 &&
+        surfaces[carIdx] === TrackLocation.OnTrack;
+      out[carIdx] = isOff ? TrackLocation.OffTrack : surfaces[carIdx];
+    }
+    return out;
   }
 
   /** Keep the time high-water mark, but seed fresh deltas on the next live frame. */

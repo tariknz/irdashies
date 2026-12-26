@@ -43,6 +43,8 @@ import {
   updateLmuClassPositions,
 } from './classPosition';
 import { lmuOffTrackFlags } from './trackWidth';
+import type { LmuContactCells } from './contactReports';
+import { lmuSessionClock } from './sessionClock';
 
 type Raw = import('./native').LmuRawTelemetry;
 
@@ -58,12 +60,6 @@ const PHASE_TO_SESSION_STATE: Record<number, number> = {
   8: SessionState.CoolDown,
   9: SessionState.Racing,
 };
-
-/**
- * How far the player's clock may sit from scoring's within one session. They
- * stay within 0.4 s, or 2.4 s across a hitch.
- */
-const MAX_CLOCK_GAP_SECONDS = 5;
 
 /** `mGamePhase` once the session is over. */
 const LMU_PHASE_SESSION_OVER = 8;
@@ -472,7 +468,12 @@ export function mapLmuTelemetry(
   gameState?: LmuGameState,
   sessionLengthState?: LmuSessionLengthState,
   /** The session clock stands still, whether or not the sim still writes. */
-  clockStopped?: boolean
+  clockStopped?: boolean,
+  /**
+   * Each car's latest contact, read by the caller from LMU's results text.
+   * Omitted, the two contact channels are absent.
+   */
+  contacts?: LmuContactCells
 ): Telemetry {
   const playerIdx =
     raw.playerHasVehicle && raw.playerVehicleIdx >= 0
@@ -531,17 +532,7 @@ export function mapLmuTelemetry(
   // rate limits, which cannot throttle on a clock that stands still; the LMU
   // bridge passes sessionSecondsFrameClock because this is seconds, not
   // iRacing's 60 Hz ticks.
-  //
-  // mElapsedTime is absent with no player car (spectating, garage), hence the
-  // fallback. It also lags a session change: while the race loads it still
-  // reads the end of qualifying, and a race that opened there would have
-  // everything up to that time ignored as already seen.
-  const sessionClock =
-    typeof raw.elapsedTime === 'number' &&
-    raw.elapsedTime >= 0 &&
-    !(Math.abs(raw.elapsedTime - raw.currentET) > MAX_CLOCK_GAP_SECONDS)
-      ? raw.elapsedTime
-      : raw.currentET;
+  const sessionClock = lmuSessionClock(raw);
   // Only a race can be lap-limited; practice and qualifying are always timed,
   // and an endurance race usually is too. In those, mMaxLaps is not a lap
   // count -- rF2 signals "no limit" with a value far beyond any real race, so
@@ -896,6 +887,10 @@ export function mapLmuTelemetry(
       raw.vehLapInvalidated,
       copyNumbers
     );
+  }
+  if (contacts) {
+    t.LmuCarIdxContactTime = contacts.time;
+    t.LmuCarIdxContactStrength = contacts.strength;
   }
   if (raw.vehCountLapFlag) {
     t.LmuCarIdxCountLapFlag = holdArray(

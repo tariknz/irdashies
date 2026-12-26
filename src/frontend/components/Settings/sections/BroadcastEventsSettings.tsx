@@ -10,6 +10,7 @@ import { SessionVisibility } from '../components/SessionVisibility';
 import { TabButton } from '../components/TabButton';
 import { SettingsTabBar } from '../components/SettingsTabBar';
 import { useStoredTab } from '../hooks/useStoredTab';
+import { useT } from '@irdashies/i18n';
 import { useDashboard } from '@irdashies/context';
 import { getWidgetDefaultConfig } from '@irdashies/types';
 import type {
@@ -21,32 +22,33 @@ const SETTING_ID = 'broadcastevents';
 
 const defaultConfig = getWidgetDefaultConfig('broadcastevents');
 
-const KIND_LABELS: Record<keyof BroadcastEventsConfig['kinds'], string> = {
-  crash: 'Incidents (crash, impact)',
-  slowdown: 'Slow / stopped car',
-  offTrack: 'Off track',
-  blackFlag: 'Black flag',
-  yellow: 'Yellow flag',
-  caution: 'Full course yellow',
-  fastestLap: 'Fastest lap in class',
-  pitStop: 'Pit stop (pit lane time)',
-  meatball: 'Meatball (repair) flag',
-  disqualified: 'Disqualified',
-  finalLap: 'Final lap (white flag)',
-  checkered: 'Checkered flag with winner',
+const KIND_LABEL_KEYS: Record<keyof BroadcastEventsConfig['kinds'], string> = {
+  crash: 'settings.event.crash',
+  slowdown: 'settings.event.slowdown',
+  offTrack: 'settings.event.offTrack',
+  blackFlag: 'settings.event.blackFlag',
+  yellow: 'settings.event.yellow',
+  caution: 'settings.event.caution',
+  fastestLap: 'settings.event.fastestLap',
+  pitStop: 'settings.event.pitStop',
+  meatball: 'settings.event.meatball',
+  disqualified: 'settings.event.disqualified',
+  finalLap: 'settings.event.finalLap',
+  checkered: 'settings.event.checkered',
 };
 
 type ModuleTab = 'options' | 'events' | 'visibility';
 
-const TABS: { id: ModuleTab; label: string }[] = [
-  { id: 'options', label: 'Options' },
-  { id: 'events', label: 'Events' },
-  { id: 'visibility', label: 'Visibility' },
+const TABS: { id: ModuleTab; labelKey: string }[] = [
+  { id: 'options', labelKey: 'common:settingsPage.tab.options' },
+  { id: 'events', labelKey: 'settings.events.title' },
+  { id: 'visibility', labelKey: 'common:settingsPage.tab.visibility' },
 ];
 
 const TAB_IDS = TABS.map((tab) => tab.id);
 
 export const BroadcastEventsSettings = ({ obsUrl }: { obsUrl?: string }) => {
+  const t = useT('widgets/broadcastevents');
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
     (w) => w.id === SETTING_ID
@@ -59,7 +61,7 @@ export const BroadcastEventsSettings = ({ obsUrl }: { obsUrl?: string }) => {
   const [tab, setTab] = useStoredTab(`${SETTING_ID}Tab`, TAB_IDS);
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   const { config } = settings;
@@ -69,12 +71,10 @@ export const BroadcastEventsSettings = ({ obsUrl }: { obsUrl?: string }) => {
   return (
     <BaseSettingsSection
       disableInternalScroll
-      title="Broadcast Events"
+      title={t('settings.page.title')}
       description={
         <BroadcastModuleDescription obsUrl={obsUrl}>
-          Race control popups for the stream: incidents, yellow and black flags,
-          with a card for the driver involved. Uses the Gantry incident detector
-          and its thresholds.
+          {t('settings.page.description')}
         </BroadcastModuleDescription>
       }
       settings={settings}
@@ -88,21 +88,21 @@ export const BroadcastEventsSettings = ({ obsUrl }: { obsUrl?: string }) => {
         return (
           <div className="space-y-4">
             <SettingsTabBar>
-              {TABS.map(({ id, label }) => (
+              {TABS.map(({ id, labelKey }) => (
                 <TabButton
                   key={id}
                   id={id}
                   activeTab={tab}
                   setActiveTab={setTab}
                 >
-                  {label}
+                  {t(labelKey)}
                 </TabButton>
               ))}
             </SettingsTabBar>
 
             {tab === 'options' && (
               <SettingsSection
-                title="Widget options"
+                title={t('common:settingsPage.widgetOptions')}
                 scaleWidgetId={SETTING_ID}
               >
                 {mark(
@@ -117,7 +117,7 @@ export const BroadcastEventsSettings = ({ obsUrl }: { obsUrl?: string }) => {
                 {mark(
                   ['background'],
                   <SettingSliderRow
-                    title="Background Opacity"
+                    title={t('common:settingsPage.backgroundOpacity')}
                     value={config.background.opacity}
                     units="%"
                     min={0}
@@ -131,9 +131,9 @@ export const BroadcastEventsSettings = ({ obsUrl }: { obsUrl?: string }) => {
                 {mark(
                   ['showSeconds'],
                   <SettingSliderRow
-                    title="Show Each Event For"
+                    title={t('settings.showEachEvent')}
                     value={config.showSeconds}
-                    units="s"
+                    units={t('common:unit.second')}
                     min={3}
                     max={20}
                     step={1}
@@ -144,17 +144,17 @@ export const BroadcastEventsSettings = ({ obsUrl }: { obsUrl?: string }) => {
             )}
 
             {tab === 'events' && (
-              <SettingsSection title="Events">
+              <SettingsSection title={t('settings.events.title')}>
                 {(
                   Object.keys(
-                    KIND_LABELS
+                    KIND_LABEL_KEYS
                   ) as (keyof BroadcastEventsConfig['kinds'])[]
                 ).map((kind) => (
                   <Fragment key={kind}>
                     {markKind(
                       [kind],
                       <SettingToggleRow
-                        title={KIND_LABELS[kind]}
+                        title={t(KIND_LABEL_KEYS[kind])}
                         enabled={kinds[kind]}
                         onToggle={(v) =>
                           handleConfigChange({ kinds: { ...kinds, [kind]: v } })
@@ -167,7 +167,7 @@ export const BroadcastEventsSettings = ({ obsUrl }: { obsUrl?: string }) => {
             )}
 
             {tab === 'visibility' && (
-              <SettingsSection title="Visibility">
+              <SettingsSection title={t('common:settingsPage.visibility')}>
                 {mark(
                   ['sessionVisibility'],
                   <SessionVisibility

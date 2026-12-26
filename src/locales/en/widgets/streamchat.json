@@ -3,7 +3,6 @@
   "badge.moderator": "Moderator",
   "badge.owner": "Owner",
   "badge.verified": "Verified",
-  "error.channelNotFound": "Channel not found",
   "manifest.display.autoHide.enabled.description": "Messages will automatically disappear after the set time.",
   "manifest.display.autoHide.enabled.label": "Automatic message disappearance",
   "manifest.display.autoHide.intervalSeconds.label": "Disappearance interval",

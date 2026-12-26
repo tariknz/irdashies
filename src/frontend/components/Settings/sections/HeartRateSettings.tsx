@@ -1,6 +1,8 @@
 import { useId } from 'react';
+import { Trans } from 'react-i18next';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
 import { SettingsSection } from '../components/SettingSection';
+import { useT } from '@irdashies/i18n';
 import { useDashboard } from '@irdashies/context';
 import { getWidgetDefaultConfig } from '@irdashies/types';
 import type { HeartRateWidgetSettings } from '@irdashies/types';
@@ -15,6 +17,7 @@ export const HeartRateSettings = ({
   widgetId?: string;
 }) => {
   const fieldId = useId();
+  const t = useT('widgets/heartrate');
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
     (w) => w.id === widgetId
@@ -26,13 +29,13 @@ export const HeartRateSettings = ({
   };
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   return (
     <BaseSettingsSection
-      title="Heart Rate"
-      description="Display your live heart rate via HypeRate — no API key needed."
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings}
       widgetId={widgetId}
     >
@@ -43,14 +46,14 @@ export const HeartRateSettings = ({
               htmlFor={`${fieldId}-session`}
               className="text-sm text-slate-300"
             >
-              Session ID
+              {t('settings.sessionId.label')}
             </label>
             <input
               type="text"
               id={`${fieldId}-session`}
               aria-describedby={`${fieldId}-session-help`}
               value={settings.config.deviceId}
-              placeholder="e.g. KiY"
+              placeholder={t('settings.sessionId.placeholder')}
               onChange={(e) =>
                 handleConfigChange({ deviceId: e.target.value.trim() })
               }
@@ -60,8 +63,7 @@ export const HeartRateSettings = ({
               id={`${fieldId}-session-help`}
               className="text-sm text-slate-400"
             >
-              Use the code at the end of your HypeRate share link, for example
-              KiY.
+              {t('settings.sessionId.description')}
             </p>
           </div>
 
@@ -70,22 +72,25 @@ export const HeartRateSettings = ({
               htmlFor={`${fieldId}-theme`}
               className="text-sm text-slate-300"
             >
-              Widget / theme <span className="text-slate-500">(optional)</span>
+              <Trans
+                t={t}
+                i18nKey="settings.widgetTheme.label"
+                components={{ 1: <span className="text-slate-500" /> }}
+              />
             </label>
             <input
               type="text"
               id={`${fieldId}-theme`}
               aria-describedby={`${fieldId}-theme-help`}
               value={settings.config.widgetUrl}
-              placeholder="e.g. Bouncing_Heart_Widget"
+              placeholder={t('settings.widgetTheme.placeholder')}
               onChange={(e) =>
                 handleConfigChange({ widgetUrl: e.target.value.trim() })
               }
               className="settings-field w-full"
             />
             <p id={`${fieldId}-theme-help`} className="text-sm text-slate-400">
-              Paste a HypeRate widget link or name. Your Session ID is filled in
-              automatically; leave blank for the default animated heart.
+              {t('settings.widgetTheme.description')}
             </p>
           </div>
         </SettingsSection>

@@ -23,8 +23,10 @@ export interface BroadcastEvent {
   carNumber?: string;
   driverName?: string;
   lap?: number;
-  /** Extra line under the driver, e.g. a lap or pit lane time. */
-  detail?: string;
+  /** A fastest lap's time, as shown. */
+  lapTime?: string;
+  /** How long the car was in the pit lane. */
+  pitLaneSeconds?: number;
 }
 
 const INCIDENT_KINDS: Partial<Record<IncidentType, EventKind>> = {
@@ -108,13 +110,17 @@ export const carEvents = (
   const next = emptyCarTracker();
   next.classBest = new Map(tracker.classBest);
   const events: BroadcastEvent[] = [];
-  const event = (s: Standings, kind: EventKind, detail?: string) =>
+  const event = (
+    s: Standings,
+    kind: EventKind,
+    detail?: Pick<BroadcastEvent, 'lapTime' | 'pitLaneSeconds'>
+  ) =>
     events.push({
       id: `${kind}-${s.carIdx}-${now}`,
       kind,
       carIdx: s.carIdx,
       lap: s.lap,
-      detail,
+      ...detail,
     });
 
   for (const s of standings) {
@@ -125,8 +131,7 @@ export const carEvents = (
     if (was) {
       if (s.onPitRoad && !was.onPitRoad) pitSince = now;
       if (!s.onPitRoad && was.onPitRoad && was.pitSince !== undefined) {
-        const seconds = (now - was.pitSince) / 1000;
-        event(s, 'pitStop', `Pit lane ${seconds.toFixed(1)}s`);
+        event(s, 'pitStop', { pitLaneSeconds: (now - was.pitSince) / 1000 });
       }
       if (s.repair && !was.repair) event(s, 'meatball');
       if (disqualified && !was.dnf) event(s, 'disqualified');
@@ -143,7 +148,7 @@ export const carEvents = (
       next.classBest.set(s.carClass.id, s.fastestTime);
       // The first lap of a class is everyone's fastest; that is not news.
       if (primed && best !== undefined) {
-        event(s, 'fastestLap', formatTime(s.fastestTime, 'full'));
+        event(s, 'fastestLap', { lapTime: formatTime(s.fastestTime, 'full') });
       }
     }
   }

@@ -121,10 +121,9 @@ const toBadges = (author: NonNullable<YtChatItem['author']>) => {
   // is OWNER, the same way is_moderator is derived from a MODERATOR icon.
   const isOwner =
     author.is_creator || author.badges?.some((b) => b.icon_type === 'OWNER');
-  if (isOwner) badges.push({ kind: 'owner', label: 'Owner' });
-  if (author.is_moderator)
-    badges.push({ kind: 'moderator', label: 'Moderator' });
-  if (author.is_verified) badges.push({ kind: 'verified', label: 'Verified' });
+  if (isOwner) badges.push({ kind: 'owner' });
+  if (author.is_moderator) badges.push({ kind: 'moderator' });
+  if (author.is_verified) badges.push({ kind: 'verified' });
   for (const badge of author.badges ?? []) {
     const image = badge.custom_thumbnail?.[0]?.url;
     // Membership badges carry their own image; the role badges are covered
@@ -132,7 +131,7 @@ const toBadges = (author: NonNullable<YtChatItem['author']>) => {
     if (image) {
       badges.push({
         kind: 'member',
-        label: badge.tooltip ?? badge.label ?? 'Member',
+        label: badge.tooltip ?? badge.label,
         imageUrl: upgradeImageUrl(image),
       });
     }

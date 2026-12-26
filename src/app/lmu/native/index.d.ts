@@ -83,6 +83,11 @@ export interface LmuRawTelemetry {
   serverName: string;
   session: number;
   currentET: number;
+  /**
+   * What the last scoring update added to LMU's results log, one XML-like line
+   * each: contacts, track limits, penalties, laps. Absent when it added none.
+   */
+  resultsStream?: string;
   endET: number;
   maxLaps: number;
   lapDist: number;

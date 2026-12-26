@@ -1562,6 +1562,31 @@ describe('mapLmuTelemetry penalty kinds', () => {
   });
 });
 
+describe('mapLmuTelemetry contacts', () => {
+  it('publishes the contacts it is given, and no channel without them', () => {
+    const contacts = {
+      time: { value: [-1, 1249.5] },
+      strength: { value: [-1, 2630] },
+    };
+    const t = mapLmuTelemetry(
+      fixture(),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      contacts
+    );
+    expect(t.LmuCarIdxContactTime).toBe(contacts.time);
+    expect(t.LmuCarIdxContactStrength).toBe(contacts.strength);
+    expect(mapLmuTelemetry(fixture()).LmuCarIdxContactTime).toBeUndefined();
+  });
+});
+
 describe('mapLmuTelemetry finish status', () => {
   it("publishes each car's mFinishStatus as it stands", () => {
     // 0 none, 1 finished, 2 DNF, 3 DQ: the codes go out unchanged and the

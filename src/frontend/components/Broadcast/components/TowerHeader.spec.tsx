@@ -14,6 +14,17 @@ vi.mock('@irdashies/context', () => ({
   }),
 }));
 
+describe('TowerHeader clock', () => {
+  it('counts the laps, with the time next to them', () => {
+    const { container, rerender } = render(
+      <TowerHeader title="Series" theme="imsa" />
+    );
+    expect(container).toHaveTextContent('SeriesLAP 1 / 10');
+    rerender(<TowerHeader title="Series" theme="imsa" clock="laps-time" />);
+    expect(container).toHaveTextContent('SeriesLAP 1 / 10 · 0');
+  });
+});
+
 describe('TowerHeader logo', () => {
   it('renders a validated inline image', () => {
     const logo = 'data:image/png;base64,YQ==';
