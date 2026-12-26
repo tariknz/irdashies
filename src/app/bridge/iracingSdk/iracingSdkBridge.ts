@@ -217,6 +217,15 @@ export async function publishIRacingSDKEvents(
         ).getRacePlanHistoryStore()
       : undefined;
     await racePlanHistory?.load();
+    const pitStopModelStorage = channelBus
+      ? await import('../../storage/pitStopModel')
+      : undefined;
+    const pitLaneStorage = channelBus
+      ? await import('../../storage/pitLaneData')
+      : undefined;
+    const pitStopReportStorage = channelBus
+      ? await import('../../storage/pitStopReports')
+      : undefined;
     const processorHost =
       channelBus && referenceLapStorage
         ? createDefaultProcessorHost({
@@ -224,6 +233,8 @@ export async function publishIRacingSDKEvents(
             lifecycle,
             metrics: perfMetrics,
             aggregateReplay: isTapeReplay,
+            validatePitStops:
+              !isTapeReplay && process.env.IRDASHIES_VALIDATE_PITS === '1',
             fuelClock: isTapeReplay ? undefined : Date.now,
             logError: (message, error) => logger.error(message, error),
             referenceLapPersistence: {
@@ -237,6 +248,47 @@ export async function publishIRacingSDKEvents(
               persistence: {
                 load: (subSessionId) => racePlanHistory.get(subSessionId),
                 save: (record) => racePlanHistory.save(record),
+              },
+            },
+            pitStopEstimate: pitStopModelStorage && {
+              persistence: pitStopModelStorage.getPitStopModelStore(),
+              pitLane: async (id, layout) => {
+                const saved = await pitLaneStorage
+                  ?.getPitLaneDataForTrack(id)
+                  .catch((error: unknown) => {
+                    logger.warn(
+                      '[iracingSdkBridge] Could not read saved pit markers',
+                      error
+                    );
+                    return null;
+                  });
+                if (saved?.pitEntrySource && saved.pitExitSource)
+                  return { saved };
+                const { tracks } =
+                  await import('../../../frontend/assets/data/tracks-bundle.json');
+                const track = (
+                  tracks as Record<
+                    string,
+                    { pitentry?: number; pitexit?: number }
+                  >
+                )[layout];
+                return {
+                  saved,
+                  lovely: {
+                    pitEntryPct: track?.pitentry ?? null,
+                    pitExitPct: track?.pitexit ?? null,
+                  },
+                };
+              },
+              personalBest: async (...args) => {
+                const { app } = await import('electron');
+                const { readPitReference } =
+                  await import('../../storage/pitReferenceLap');
+                return readPitReference(app.getPath('documents'), ...args);
+              },
+              report: (report) => {
+                logger.info(`[PitStopEstimate] ${JSON.stringify(report)}`);
+                void pitStopReportStorage?.appendPitStopReport(report);
               },
             },
           })

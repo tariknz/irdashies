@@ -65,6 +65,47 @@ describe('pit marker confirmation', () => {
     });
   });
 
+  it('confirms the separate road edges only on visits through the cones', () => {
+    for (const i of [0, 1]) {
+      sample(i, 0.97, false, 3);
+      sample(i, 0.9702, false, 2);
+      sample(i, 0.9704, false, 3); // apron only
+      sample(i, 0.98, false, 3);
+      sample(i, 0.9802, false, 2);
+      sample(i, 0.9804, false, 2);
+      const entry = sample(i, 0.9806, true, 2);
+      if (!i) expect(entry).toBeUndefined();
+      else
+        expect(entry).toEqual({
+          pitRoadEntryPct: expect.closeTo(0.9801, 7),
+          pitEntryPct: expect.closeTo(0.9805, 7),
+        });
+      sample(i, 0.02, true, 2);
+      sample(i, 0.0202, false, 2);
+      const exit = sample(i, 0.0204, false, 3);
+      if (!i) expect(exit).toBeUndefined();
+      else expect(exit).toEqual({ pitRoadExitPct: expect.closeTo(0.0203, 7) });
+    }
+  });
+
+  it('does not carry a road approach through a seek or a reverse', () => {
+    for (const i of [0, 1]) {
+      sample(i, 0.98, false, 3);
+      sample(i, 0.9802, false, 2);
+      sample(i, 0.9801, false, 2);
+      sample(i, 0.9804, false, 2);
+      expect(sample(i, 0.9806, true, 2)?.pitRoadEntryPct).toBeUndefined();
+    }
+    detector.reset();
+    for (const i of [0, 1]) {
+      sample(i, 0.98, false, 3);
+      sample(i, 0.9802, false, 2);
+      time -= 0.1;
+      sample(i, 0.9804, false, 2);
+      expect(sample(i, 0.9806, true, 2)?.pitRoadEntryPct).toBeUndefined();
+    }
+  });
+
   it('allows independent visits by a solo driver but rejects repeated flag chatter', () => {
     expect(cross(0, 0.9)).toBeUndefined();
     expect(cross(0, 0.9)).toBeUndefined();

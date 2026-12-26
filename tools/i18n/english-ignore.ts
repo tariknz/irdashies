@@ -20,6 +20,11 @@ export const IGNORE: readonly IgnoreRule[] = [
     file: /(CountryFlag|carManufacturerMapping|seriesMapping|nationality|lmu\/cars|iracingCarClasses|trackAliases|brokenTracks|gantryPitStops)\.tsx?$/,
   },
   {
+    reason: 'Car names and simulator IDs used to select pit service rules',
+    file: /\/pitStop\/pitServiceRules\.ts$/,
+    usage: /^field:(name|carIds)$/,
+  },
+  {
     reason: 'Car class names and codes',
     file: /(getCarClassDisplayName|formatClassLabel|lmu\/mapSession)\.ts$/,
     text: /^(GT3|LMP2|LMP3|GTP|HYPR|LGT3|LGTE|SUPR|LMGT3|LMGTE|IC|Hypercar|Innovative|Sports Car|LMU)$/,
@@ -84,9 +89,15 @@ export const IGNORE: readonly IgnoreRule[] = [
     text: /^Shortcut already bound to /,
   },
   {
+    reason: 'Pit stop learning exclusions in the diagnostic report',
+    file: /\/processors\/(PitStopEstimateProcessor|pitStop\/pitStopModel)\.ts$/,
+    usage: /^(field:overheadExcluded|return)$/,
+    text: /^(invalid stop|no service|tyres requested|no measured fuel flow|unexplained delay)$/,
+  },
+  {
     reason: 'Error codes in logs',
     file: /src\/app\/storage\//,
-    text: /^UNKNOWN$/,
+    text: /^(UNKNOWN|EFBIG)$/,
   },
   {
     reason: 'Debug drawing, switched on by developers',

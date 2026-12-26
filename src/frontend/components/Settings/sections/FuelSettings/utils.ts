@@ -6,6 +6,7 @@ export const AVAILABLE_WIDGETS_FUEL: { id: string; labelKey: string }[] = [
   { id: 'fuelConfidence', labelKey: 'settings.element.confidence' },
   { id: 'fuelGauge', labelKey: 'settings.element.gauge' },
   { id: 'fuelGrid', labelKey: 'settings.element.consumptionGrid' },
+  { id: 'fuelPitRejoin', labelKey: 'settings.pitRejoin.title' },
   { id: 'fuelScenarios', labelKey: 'settings.element.pitScenarios' },
   { id: 'fuelTargetMessage', labelKey: 'settings.element.targetMessage' },
   { id: 'fuelAtFinish', labelKey: 'settings.element.fuelAtEnd' },

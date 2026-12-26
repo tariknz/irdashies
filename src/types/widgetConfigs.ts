@@ -395,6 +395,12 @@ export interface TrackMapConfig {
     enabled: boolean;
   };
   playerIcon?: { enabled: boolean; fileName: string };
+  pitExitEstimate?: PitExitEstimateSettings;
+}
+
+export interface PitExitEstimateSettings {
+  enabled: boolean;
+  showWhen: 'always' | 'fuelStopNeeded';
 }
 
 export interface FlatTrackMapConfig {
@@ -410,6 +416,7 @@ export interface FlatTrackMapConfig {
   invertLeaderColor: boolean;
   showOnlyWhenOnTrack: boolean;
   sessionVisibility: SessionVisibilitySettings;
+  pitExitEstimate?: PitExitEstimateSettings;
 }
 
 export interface SteerConfig {
@@ -569,6 +576,11 @@ export interface BoxConfig {
 }
 
 export interface FuelConfig {
+  rejoinTraffic?: 'class' | 'all';
+  rejoinIdentity?: 'both' | 'name' | 'number';
+  rejoinShowLoss?: boolean;
+  rejoinPosition?: 'class' | 'overall' | 'both' | 'off';
+  rejoinWhen?: 'always' | 'needed';
   showOnlyWhenOnTrack: boolean;
   fuelUnits: 'L' | 'gal';
   layout: 'vertical' | 'horizontal';

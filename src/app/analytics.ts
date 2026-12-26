@@ -5,12 +5,17 @@ import { physicalScreenSize } from './analytics/screenResolution';
 import os from 'node:os';
 import crypto from 'node:crypto';
 import type { ActiveSimulator, DashboardLayout } from '@irdashies/types';
-import { readData, writeData } from './storage/storage';
+import {
+  readData,
+  writeData,
+  readDataAsync,
+  writeDataAsync,
+} from './storage/storage';
 import {
   readRadarPoleSideReportHash,
   writeRadarPoleSideReportHash,
 } from './storage/radarPoleSideReportHash';
-import { getAnalyticsOptOut } from './storage/analytics';
+import { getAnalyticsOptOut, getPitTimingSharing } from './storage/analytics';
 import { serializeLogArgs, MAX_LOG_JSON_LENGTH } from '@irdashies/types';
 import { createLogPathScrubber } from './analytics/logMessage';
 import logger from './logger';
@@ -137,6 +142,7 @@ export class Analytics {
   private userId: string | undefined;
   private pendingUserId: string | undefined;
   private pitLaneCalibrationAttempted = false;
+  private pitTimingTask: Promise<void> | undefined;
   private pitLaneCalibrationTask: Promise<void> | undefined;
   private radarPoleSideTask: Promise<void> | undefined;
   private poleSideEvent: { hash: string; uuid: string } | undefined;
@@ -338,6 +344,9 @@ export class Analytics {
     ).catch(() => {
       logger.warn('[Analytics] Could not publish pit lane calibration');
     });
+    this.pitTimingTask ??= this.pitLaneCalibrationTask.then(() =>
+      this.capturePitTimings(userId)
+    );
     // After the pit lane report, so startup does one thing at a time.
     this.radarPoleSideTask ??= this.pitLaneCalibrationTask.then(() =>
       this.captureRadarPoleSides(userId, version)
@@ -512,7 +521,52 @@ export class Analytics {
   }
 
   waitForCalibrationUpload(): Promise<void> {
-    return this.pitLaneCalibrationTask ?? Promise.resolve();
+    return (
+      this.pitTimingTask ?? this.pitLaneCalibrationTask ?? Promise.resolve()
+    );
+  }
+
+  private async capturePitTimings(userId: string) {
+    try {
+      if (!this.provider || getAnalyticsOptOut()) return;
+      if (process.env.IRDASHIES_TELEMETRY_REPLAY) return;
+      if (!(await getPitTimingSharing())) return;
+      const { getPitStopModelStore } = await import('./storage/pitStopModel');
+      const { summarizeTiming, summarizeObservations } =
+        await import('./processors/pitStop/communityTiming');
+      const model = getPitStopModelStore().read();
+      const timings = summarizeTiming(model);
+      const observations = summarizeObservations(model);
+      if (!Object.keys(timings).length && !observations.length) return;
+      const properties = {
+        schema: 2,
+        timings,
+        ...(observations.length ? { observations } : {}),
+      };
+      const body = JSON.stringify(properties);
+      if (Buffer.byteLength(body) > 64 * 1024) return;
+      const hash = crypto
+        .createHash('sha256')
+        .update(userId)
+        .update(body)
+        .digest('hex');
+      const key = 'pit-timing-summary-hash';
+      if (
+        (await readDataAsync<string>(key)) === hash ||
+        !(await getPitTimingSharing()) ||
+        getAnalyticsOptOut()
+      )
+        return;
+      await this.provider.captureConfirmed({
+        distinctId: userId,
+        event: 'pit_timing_summary',
+        uuid: crypto.randomUUID(),
+        properties,
+      });
+      if (!getAnalyticsOptOut()) await writeDataAsync(key, hash);
+    } catch {
+      logger.warn('[Analytics] Could not publish pit timing summary');
+    }
   }
 
   private async capturePitLaneCalibration(
@@ -534,7 +588,15 @@ export class Analytics {
       // object key order, ignored fields, and app version irrelevant.
       const canonical = Object.keys(tracks)
         .sort((a, b) => Number(a) - Number(b))
-        .map((id) => [id, tracks[id].pitEntryPct, tracks[id].pitExitPct]);
+        .map((id) => {
+          const { pitEntryPct, pitExitPct, pitRoadEntryPct, pitRoadExitPct } =
+            tracks[id];
+          const row = [id, pitEntryPct, pitExitPct];
+          // Preserve acknowledged hashes for cone-only files.
+          if (pitRoadEntryPct != null || pitRoadExitPct != null)
+            row.push(pitRoadEntryPct ?? null, pitRoadExitPct ?? null);
+          return row;
+        });
       const dataHash = crypto
         .createHash('sha256')
         .update(JSON.stringify(canonical))
