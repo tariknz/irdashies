@@ -1,3 +1,9 @@
+import {
+  bounds,
+  limits,
+  MIN_CONTRIBUTORS,
+  type CommunityTable,
+} from '../../../shared/pitTimingCatalogue';
 import { createHash } from 'node:crypto';
 import type { PitStopModelFile, PitServiceSample } from '@irdashies/types';
 import {
@@ -8,11 +14,6 @@ import {
 import { ruleFamilyFromTag } from './pitServiceRules';
 
 export type TimingSummary = Record<string, { seconds: number; count: number }>;
-export type CommunityTable = Record<
-  string,
-  { seconds: number; spread: number; contributors: number }
->;
-
 export const timingKey = (
   track: number,
   carClass: number,
@@ -44,28 +45,6 @@ export function communityService(
   };
 }
 
-// All values are seconds. Fuel is normalised to ten litres. The tyre
-// observation includes the hold and is independent of the local model.
-const limits = {
-  transition: { min: -15, max: 15, tolerance: 1.5, floor: 0.5 },
-  lane: { min: 0.01, max: 179.99, tolerance: 5, floor: 2 },
-  fuel10: { min: 0.5, max: 30, tolerance: 0.5, floor: 0.1 },
-  overhead: { min: 0, max: 5, tolerance: 1, floor: 0.25 },
-  tyres4: { min: 5, max: 90, tolerance: 3, floor: 1 },
-};
-function bounds(key: string) {
-  if (/^[1-9]\d{0,7}:(?:car-)?[1-9]\d{0,7}:[1-9]\d{1,3}$/.test(key))
-    return limits.lane;
-  if (
-    /^(approach|merge):[1-9]\d{0,7}:(?:car-)?[1-9]\d{0,7}:[1-9]\d{1,3}$/.test(
-      key
-    )
-  )
-    return limits.transition;
-  const match =
-    /^(fuel10|overhead|tyres4):(default|imsa|nec|dtm):[1-9]\d{0,7}$/.exec(key);
-  return match ? limits[match[1] as keyof typeof limits] : null;
-}
 type Buckets = Map<string, number[]>;
 function add(buckets: Buckets, key: string, seconds: number) {
   const range = bounds(key);
@@ -369,7 +348,11 @@ function consensus(buckets: Buckets, prefix: string) {
     const agreed = values.filter(
       (value) => Math.abs(value - mid) <= range.tolerance
     );
-    if (agreed.length < 5 || agreed.length < values.length * 0.75) continue;
+    if (
+      agreed.length < MIN_CONTRIBUTORS ||
+      agreed.length < values.length * 0.75
+    )
+      continue;
     const seconds = median(agreed) ?? mid;
     const spread = agreed.reduce(
       (max, x) => Math.max(max, Math.abs(x - seconds)),

@@ -73,11 +73,8 @@ import {
   type RaceField,
   type ResolvedServiceRule,
 } from './pitStop/pitStopModel';
-import {
-  communityService,
-  timingKey,
-  type CommunityTable,
-} from './pitStop/communityTiming';
+import { communityService, timingKey } from './pitStop/communityTiming';
+import type { CommunityTable } from '../../shared/pitTimingCatalogue';
 import baselines from './pitStop/communityBaselines.json';
 import { PitObserver, raceKind, type ObserverField } from './pitStop/observer';
 import { ruleSetKey } from './pitStop/pitServiceRules';
@@ -100,6 +97,7 @@ interface PitLaneInputs {
 }
 
 export interface PitStopEstimateDependencies {
+  communityTiming?: () => CommunityTable | undefined;
   persistence: PitStopModelPersistence;
   referenceLaps: () => ReferenceLapsSnapshot | undefined;
   /** Each car's recent pace, so cars move at their own speed during a stop. */
@@ -304,6 +302,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
   private calibrationScope = '';
   private calibrationRequest = 0;
   private subSessionId = '';
+  private community: CommunityTable | null = null;
 
   private readonly opponentStops = new Map<
     number,
@@ -383,10 +382,16 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     );
     this.resolvedFor = null;
     const subSessionId = String(weekend?.SubSessionID ?? '');
-    if (
+    const changedWeekend =
       subSessionId !== this.subSessionId ||
-      this.layout !== (weekend?.TrackName ?? '')
-    ) {
+      this.layout !== (weekend?.TrackName ?? '');
+    // Pin the catalogue for the whole weekend, including session YAML updates.
+    if (!this.community || changedWeekend) {
+      this.community = this.isReplay()
+        ? baselines
+        : (this.dependencies?.communityTiming?.() ?? baselines);
+    }
+    if (changedWeekend) {
       this.forgetCalibrationLookup();
       this.clearReferences();
       this.subSessionId = subSessionId;
@@ -1275,7 +1280,11 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     this.approachLength = window.before + ENTRY_TOLERANCE_PCT;
     this.resolvedEnd = exitPct === null ? null : wrap01(exitPct + window.after);
     this.resolvedService = resolveServiceRule({
-      community: communityService(baselines, player.carId, this.ruleSet),
+      community: communityService(
+        this.community ?? baselines,
+        player.carId,
+        this.ruleSet
+      ),
       file,
       ruleSet: this.ruleSet,
       carId: player.carId,
@@ -1293,7 +1302,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       this.pitSpeedLimitKph,
       player.carId
     );
-    const table: CommunityTable = baselines;
+    const table: CommunityTable = this.community ?? baselines;
     const input = {
       raceKind: this.kind,
       maxStationarySeconds: this.maxStopSeconds,
@@ -1911,7 +1920,10 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
 
   onLifecycle(event: SessionLifecycleEvent): void {
     if (event.type === 'enter') this.watchingReplay = event.replay;
-    if (event.type === 'disconnect') this.forgetCalibrationLookup();
+    if (event.type === 'disconnect') {
+      this.community = null;
+      this.forgetCalibrationLookup();
+    }
     if (event.type === 'enter' || event.type === 'disconnect') {
       this.dropStopState();
       this.clearReferences();
