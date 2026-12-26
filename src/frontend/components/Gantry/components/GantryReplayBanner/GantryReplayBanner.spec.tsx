@@ -107,6 +107,22 @@ describe('GantryReplayBanner', () => {
     expect(finishScan).toHaveBeenCalledOnce();
   });
 
+  it('blocks a second start before the scan status arrives', async () => {
+    const start = vi.fn().mockResolvedValue(undefined);
+    window.replayRebuildBridge = {
+      start,
+      resume: vi.fn(),
+      cancel: vi.fn(),
+      finishScan: vi.fn(),
+    };
+    render(<GantryReplayBanner provenance="foreign" onDismiss={vi.fn()} />);
+    const button = screen.getByRole('button', { name: 'Rebuild event log' });
+    fireEvent.click(button);
+    await Promise.resolve();
+    fireEvent.click(button);
+    expect(start).toHaveBeenCalledOnce();
+  });
+
   it('shows rejected starts and keeps the action available', async () => {
     window.replayRebuildBridge = {
       start: vi.fn().mockRejectedValue(new Error('invalid ID')),
@@ -130,17 +146,15 @@ describe('GantryReplayBanner', () => {
       cancel: vi.fn(),
       finishScan: vi.fn(),
     };
-    useReplayRebuildStore
-      .getState()
-      .setSnapshot({
-        status: {
-          kind: 'interrupted',
-          sessionIndex: 0,
-          totalSessions: 1,
-          retry: 'finish',
-        },
-        version: 1,
-      });
+    useReplayRebuildStore.getState().setSnapshot({
+      status: {
+        kind: 'interrupted',
+        sessionIndex: 0,
+        totalSessions: 1,
+        retry: 'finish',
+      },
+      version: 1,
+    });
     render(<GantryReplayBanner provenance="foreign" onDismiss={vi.fn()} />);
     expect(
       screen.queryByRole('button', { name: 'Dismiss replay message' })

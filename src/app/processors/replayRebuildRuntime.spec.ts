@@ -33,11 +33,11 @@ const frame = (
   sessionState = SessionState.Racing,
   sessionNum = 0,
   trackSurface = TrackLocation.OnTrack,
-  replayFrameEnd = 200
+  framesRemaining = replayFrame <= 200 ? 200 - replayFrame : 1000
 ): Telemetry =>
   ({
     ReplayFrameNum: { value: [replayFrame] },
-    ReplayFrameNumEnd: { value: [replayFrameEnd] },
+    ReplayFrameNumEnd: { value: [framesRemaining] },
     ReplayPlaySpeed: { value: [16] },
     SessionTime: { value: [sessionTime] },
     SessionNum: { value: [sessionNum] },
@@ -110,7 +110,7 @@ describe('ReplayRebuildRuntime', () => {
     expect(streamed[0].type).toBe(IncidentType.PitEntry);
     expect(mergeIncidents).not.toHaveBeenCalled();
 
-    runtime.onFrame(frame(195, 2, true));
+    runtime.onFrame(frame(199, 2, true));
     await vi.waitFor(() =>
       expect(
         publish.mock.calls.some(
@@ -280,7 +280,7 @@ describe('ReplayRebuildRuntime', () => {
     runtime.onFrame(frame(100, 0, false, SessionState.Racing, 2));
     runtime.onFrame(frame(148, 0.8, false, SessionState.CoolDown, 2));
     runtime.onFrame(frame(150, 0, false, SessionState.Racing, 3));
-    runtime.onFrame(frame(195, 0.8, false, SessionState.CoolDown, 3));
+    runtime.onFrame(frame(199, 0.8, false, SessionState.CoolDown, 3));
 
     await vi.waitFor(() => expect(complete).toHaveBeenCalledOnce());
     expect(complete.mock.calls[0][0].sessionNums).toEqual([0, 1, 2, 3]);
@@ -581,3 +581,54 @@ it.each(['cancel', 'finish'])(
     expect(complete).toHaveBeenCalledTimes(operation === 'cancel' ? 0 : 1);
   }
 );
+
+it('continues past halfway and completes when the remaining-frame counter reaches zero', async () => {
+  const { runtime, complete } = scanHarness();
+  await runtime.start([0, 1]);
+  for (let i = 0; i <= 1200; i += 100) {
+    runtime.onFrame(
+      frame(
+        i,
+        i / 60,
+        false,
+        SessionState.Racing,
+        i < 800 ? 0 : 1,
+        TrackLocation.OnTrack,
+        1200 - i
+      )
+    );
+    if (i < 1200) expect(runtime.getSnapshot().status.kind).toBe('sweeping');
+  }
+  await runtime.flushOnShutdown();
+  expect(complete.mock.calls[0][0].sessionNums).toEqual([0, 1]);
+});
+
+it('restores the paused bookmark once on shutdown during a sweep', async () => {
+  const { runtime, bridge } = scanHarness();
+  const paused = frame(610, 10);
+  paused.ReplayPlaySpeed.value[0] = 0;
+  runtime.onFrame(paused);
+  await runtime.start([0]);
+  runtime.onFrame(frame(0, 0));
+  await runtime.flushOnShutdown();
+  await runtime.flushOnShutdown();
+  expect(bridge.changeReplayPosition).toHaveBeenCalledExactlyOnceWith(0, 610);
+  expect(bridge.changeReplaySpeed).toHaveBeenLastCalledWith(0, false);
+});
+
+it('interrupts a backwards session seek and preserves the bookmark on immediate resume', async () => {
+  const { runtime, bridge, complete } = scanHarness();
+  const paused = frame(750, 10);
+  paused.ReplayPlaySpeed.value[0] = 0;
+  runtime.onFrame(paused);
+  await runtime.start([0, 1]);
+  runtime.onFrame(frame(0, 0));
+  runtime.onFrame(frame(60, 0, false, SessionState.Racing, 1));
+  runtime.onFrame(frame(20, 0.3));
+  expect(runtime.getSnapshot().status.kind).toBe('interrupted');
+  await runtime.resume();
+  await runtime.cancel();
+  expect(complete).not.toHaveBeenCalled();
+  expect(bridge.changeReplayPosition).toHaveBeenLastCalledWith(0, 750);
+  expect(bridge.changeReplaySpeed).toHaveBeenLastCalledWith(0, false);
+});

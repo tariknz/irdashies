@@ -35,7 +35,8 @@ const REBUILD_PROVENANCES: GantryReplayBannerProvenance[] = [
 
 export const GantryReplayBanner = memo(
   ({ provenance, onDismiss }: GantryReplayBannerProps) => {
-    const [error, setError] = useState<string | null>(null);
+    const [failureVersion, setFailureVersion] = useState<number | null>(null);
+    const [startingVersion, setStartingVersion] = useState<number | null>(null);
     const Icon = provenance === 'archived' ? FilmStrip : Info;
     const canRebuild = REBUILD_PROVENANCES.includes(provenance);
     const rebuildSnapshot = useReplayRebuildSnapshot();
@@ -63,30 +64,34 @@ export const GantryReplayBanner = memo(
       rebuildStatus.kind === 'writing';
     const isInterrupted = rebuildStatus.kind === 'interrupted';
     const retry = isInterrupted && rebuildStatus.retry;
-    const message =
-      error ??
-      (retry
-        ? 'Couldn’t save the event log. Retry to save the pending results.'
-        : isRunning
-          ? 'Rebuilding the event log. Incidents appear below as they are found.'
-          : isInterrupted
-            ? 'Rebuild paused. Resume to continue scanning.'
-            : MESSAGES[provenance]);
-
     const requestFailed =
       'Couldn’t update the event log. Check that the replay has a valid event ID and the archive is writable.';
+    const message =
+      failureVersion === rebuildSnapshot.version
+        ? requestFailed
+        : retry
+          ? 'Couldn’t save the event log. Retry to save the pending results.'
+          : isRunning
+            ? 'Rebuilding the event log. Incidents appear below as they are found.'
+            : isInterrupted
+              ? 'Rebuild paused. Resume to continue scanning.'
+              : MESSAGES[provenance];
+
     const run = async (action: () => Promise<void> | undefined) => {
-      setError(null);
+      setFailureVersion(null);
       try {
         const request = action();
         if (!request) throw new Error('Unavailable');
         await request;
       } catch {
-        setError(requestFailed);
+        setStartingVersion(null);
+        setFailureVersion(rebuildSnapshot.version);
       }
     };
-    const handleRebuild = () =>
-      run(() => window.replayRebuildBridge?.start(rebuildSessionNums));
+    const handleRebuild = () => {
+      setStartingVersion(rebuildSnapshot.version);
+      return run(() => window.replayRebuildBridge?.start(rebuildSessionNums));
+    };
     const handleResume = () => run(() => window.replayRebuildBridge?.resume());
     const handleCancel = () => run(() => window.replayRebuildBridge?.cancel());
     const handleFinishScan = () =>
@@ -114,6 +119,7 @@ export const GantryReplayBanner = memo(
             rebuildSessionNums.length > 0 && (
               <button
                 type="button"
+                disabled={startingVersion === rebuildSnapshot.version}
                 onClick={handleRebuild}
                 className="shrink-0 rounded px-2 py-0.5 text-xs font-medium bg-amber-600/20 text-amber-300 hover:bg-amber-600/40 transition-colors"
               >

@@ -1,10 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import logger from '@irdashies/utils/logger';
 import { currentHydrationEpoch, useRaceControlStore } from './RaceControlStore';
 import { useReplayContextStore } from '../ReplayContextStore/ReplayContextStore';
 import { useReplayRebuildStore } from '../ReplayRebuildStore/ReplayRebuildStore';
 
 export const useRaceControlBridge = () => {
+  const previewActive = useRef(false);
   const hydrateIncidents = useRaceControlStore((s) => s.hydrateIncidents);
   const addIncident = useRaceControlStore((s) => s.addIncident);
   const clearIncidents = useRaceControlStore((s) => s.clearIncidents);
@@ -18,13 +19,18 @@ export const useRaceControlBridge = () => {
     );
     const unsubscribeRebuild = window.channelBridge.subscribe(
       'replay.rebuild.incident',
-      addIncident
+      (incident) => {
+        // Events can beat the throttled status snapshot. Clear only once.
+        if (!previewActive.current) resetForSession();
+        previewActive.current = true;
+        addIncident(incident);
+      }
     );
     return () => {
       unsubscribeLive();
       unsubscribeRebuild();
     };
-  }, [addIncident]);
+  }, [addIncident, resetForSession]);
 
   useEffect(() => {
     const bridge = window.raceControlBridge;
@@ -98,19 +104,29 @@ export const useRaceControlBridge = () => {
       (state, prev) => {
         const kind = state.snapshot.status.kind;
         const previous = prev.snapshot.status.kind;
-        if (
-          (kind === 'preparing' || kind === 'sweeping') &&
-          (previous === 'idle' || previous === 'done')
+        if (kind === 'preparing' || kind === 'sweeping') {
+          if (
+            !previewActive.current &&
+            (previous === 'idle' || previous === 'done')
+          )
+            resetForSession();
+          previewActive.current = true;
+        } else if (
+          kind === 'done' &&
+          (previous !== 'done' || previewActive.current)
         ) {
-          resetForSession();
-        } else if (kind === 'done' && previous !== 'done') {
+          previewActive.current = false;
           resetForSession();
           load();
         } else if (
           kind === 'idle' &&
-          previous !== 'idle' &&
-          previous !== 'done'
+          (previewActive.current ||
+            (previous !== 'idle' && previous !== 'done'))
         ) {
+          previewActive.current = false;
+          // A disconnect resets the rebuild store to version zero. Keep
+          // its visible feed available for post-session review.
+          if (state.snapshot.version === 0) return;
           resetForSession();
           const provenance =
             useReplayContextStore.getState().snapshot.provenance;

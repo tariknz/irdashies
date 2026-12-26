@@ -57,3 +57,11 @@ it('keeps previous coverage after a partial rescan and refuses corrupt metadata'
   await expect(saveRebuildRecord(record(1, 2), storageDir)).rejects.toThrow();
   expect(await fsp.readFile(file, 'utf8')).toBe(corrupt);
 });
+
+it('does not report coverage for a different event under the requested filename', async () => {
+  await fsp.writeFile(
+    path.join(storageDir, 'rebuild-123.json'),
+    JSON.stringify({ ...record(0, 5), subSessionId: '456' })
+  );
+  expect(await loadRebuildRecord('123', storageDir)).toBeNull();
+});

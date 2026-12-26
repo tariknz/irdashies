@@ -844,3 +844,39 @@ it('retains dropped flags even when every scanned crossing already exists', asyn
     1, 1,
   ]);
 });
+
+it('keeps crossings sealed during a rebuild write and owns their dropped flags', async () => {
+  const { mergeLapHistory, sealLapHistorySession, loadLapHistory } =
+    await import('./lapHistoryStorage');
+  const atomic = await import('./atomicFile');
+  const write = atomic.writeFileAtomically;
+  const scan = makeSnapshot();
+  const live = makeSnapshot();
+  const dropped = [1, 0, 0, 0];
+  const crossing = (lap: number) => ({
+    lap,
+    sessionTime: lap * 60,
+    classPosition: 2,
+    flags: 0,
+  });
+  append(scan, 0, crossing(1));
+  append(live, 0, crossing(2));
+  const spy = vi
+    .spyOn(atomic, 'writeFileAtomically')
+    .mockImplementationOnce(async (file, payload) => {
+      const seal = sealLapHistorySession('123', { ...live, dropped }, tmpDir);
+      dropped[0] = 0;
+      await seal;
+      await write(file, payload);
+    });
+  try {
+    await mergeLapHistory('123', scan, tmpDir);
+    const stored = await loadLapHistory('123', tmpDir);
+    const saved = stored?.sessions[0];
+    if (!saved) throw new Error('Missing session');
+    expect(readBack(saved, 0)).toEqual([crossing(1), crossing(2)]);
+    expect(saved.dropped?.[0]).toBe(1);
+  } finally {
+    spy.mockRestore();
+  }
+});

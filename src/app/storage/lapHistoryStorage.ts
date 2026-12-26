@@ -632,6 +632,9 @@ export async function mergeLapHistory(
           ? { schema: 2, sessions: {} }
           : migrateLapHistoryFile(raw, path.basename(file), true);
       if (!stored) throw new Error('Invalid lap archive');
+      if (entry.writer.isDirty())
+        throw new Error('Lap history changed during rebuild');
+      const priorSeal = entry.sealed.get(num);
       const saved = stored.sessions[num];
       const merged = saved ? addCrossings(saved, scan) : copySnapshot(scan);
       if (merged === saved) return;
@@ -639,7 +642,13 @@ export async function mergeLapHistory(
       if (Object.keys(stored.sessions).length > MAX_SESSIONS_PER_FILE)
         throw new Error('Lap session archive full');
       await writeRebuild(file, stored);
-      entry.sealed.set(num, merged);
+      // A live seal can arrive while the atomic rename is pending. Keep
+      // its values and add only missing crossings to its queued write.
+      const latest = entry.sealed.get(num);
+      entry.sealed.set(
+        num,
+        latest && latest !== priorSeal ? addCrossings(latest, merged) : merged
+      );
     } finally {
       entry.writer.resume();
     }

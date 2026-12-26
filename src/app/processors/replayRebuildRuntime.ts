@@ -160,7 +160,9 @@ export class ReplayRebuildRuntime {
     const replaySpeed = frame.ReplayPlaySpeed?.value?.[0] ?? 0;
     const sessionNum = frame.SessionNum?.value?.[0] ?? 0;
     const sessionTime = frame.SessionTime?.value?.[0] ?? 0;
-    const replayFrameEnd = frame.ReplayFrameNumEnd?.value?.[0] ?? 0;
+    // The SDK counts back from the end independently of the absolute playhead.
+    const remaining = frame.ReplayFrameNumEnd?.value?.[0];
+    const atTapeEnd = remaining === 0 || remaining === 1;
 
     // A saved file may omit whole phases, including between two recorded sessions.
     if (
@@ -171,8 +173,7 @@ export class ReplayRebuildRuntime {
       const idx = st.sessionNums.indexOf(sessionNum, st.currentSessionIdx + 1);
       if (idx >= 0)
         st.sessionNums.splice(st.currentSessionIdx, idx - st.currentSessionIdx);
-      else if (replayFrameEnd > 0 && replayFrame >= replayFrameEnd - 1)
-        this.interrupt('missingSession');
+      else if (atTapeEnd) this.interrupt('missingSession');
       if (idx < 0) return;
     }
     if (this.pendingSeek) {
@@ -185,30 +186,33 @@ export class ReplayRebuildRuntime {
         Math.abs(sessionTime - targetTime) <= 5 ||
         (fromFrame !== null &&
           Math.abs(replayFrame - fromFrame) > FRAME_JUMP_TOLERANCE);
-      const end =
-        replayFrameEnd > 0 &&
-        replayFrame >= replayFrameEnd - 1 &&
-        replayFrame <= replayFrameEnd;
       if (sessionNum !== targetSession) {
         // Clips can start in a later phase than SessionInfo lists.
         const idx = st.sessionNums.indexOf(
           sessionNum,
           st.currentSessionIdx + 1
         );
-        if (idx >= 0 && (arrived || end)) {
+        if (idx >= 0 && (arrived || atTapeEnd)) {
           st.sessionNums.splice(
             st.currentSessionIdx,
             idx - st.currentSessionIdx
           );
         } else {
-          if (end) this.interrupt('missingSession');
+          if (atTapeEnd) this.interrupt('missingSession');
           return;
         }
-      } else if (!arrived && !end) return;
+      } else if (!arrived && !atTapeEnd) return;
       this.pendingSeek = null;
       this.lastReplayFrame = null;
     }
 
+    if (
+      st.sessionStartFrame !== null &&
+      sessionNum < st.sessionNums[st.currentSessionIdx]
+    ) {
+      this.interrupt('scrub');
+      return;
+    }
     if (
       this.lastReplayFrame !== null &&
       st.sessionStartFrame !== null &&
@@ -226,7 +230,7 @@ export class ReplayRebuildRuntime {
     }
     this.lastReplayFrame = replayFrame;
 
-    this.runSweepFrame(frame, st, replayFrame, replayFrameEnd, sessionNum);
+    this.runSweepFrame(frame, st, replayFrame, atTapeEnd, sessionNum);
 
     this.maybePublish();
   }
@@ -337,6 +341,7 @@ export class ReplayRebuildRuntime {
   }
 
   async flushOnShutdown(): Promise<void> {
+    this.restoreReplay();
     await this.finishing;
     await this.savePendingIncidents();
   }
@@ -394,7 +399,7 @@ export class ReplayRebuildRuntime {
     frame: Telemetry,
     st: Extract<RebuildState, { kind: 'running' }>,
     replayFrame: number,
-    replayFrameEnd: number,
+    atTapeEnd: boolean,
     sessionNum: number
   ): void {
     const targetSession = st.sessionNums[st.currentSessionIdx];
@@ -415,10 +420,7 @@ export class ReplayRebuildRuntime {
 
     const sweepDone =
       sessionNum !== targetSession && st.sessionStartFrame !== null;
-    const atEnd =
-      st.sessionStartFrame !== null &&
-      replayFrameEnd > 0 &&
-      replayFrame >= replayFrameEnd - 10;
+    const atEnd = st.sessionStartFrame !== null && atTapeEnd && !sweepDone;
 
     if (sweepDone || atEnd) {
       if (atEnd) {
@@ -651,6 +653,11 @@ export class ReplayRebuildRuntime {
     this.bookmark = undefined;
     const bridge = this.getSourceBridge();
     if (!saved || !bridge) return;
+    // A quick Resume may precede the next SDK sample. Until then the last
+    // observation belongs to the sweep, not the restored playback.
+    this.observedReplayFrame = saved.frame;
+    this.observedSpeed = saved.speed;
+    this.observedSlow = saved.slow;
     if (saved.frame !== null)
       bridge.changeReplayPosition(ReplayPositionCommand.Begin, saved.frame);
     bridge.changeReplaySpeed(saved.speed, saved.slow);

@@ -129,12 +129,20 @@ export function createSessionHistoryStore<T>({
           if (writer.isDirty()) {
             // Keep newer live sessions queued during the atomic write.
             const newer = records.filter((item) => !before.includes(item));
-            records = [
+            const combined = [
               ...newer,
               ...validated.filter(
                 (row) => !newer.some((item) => sameSession(item, row))
               ),
             ].slice(0, maxSessions);
+            // Reapply the additions to same-session saves queued during I/O.
+            // The callback may mutate its input, so detach the memory view.
+            const updated =
+              merge({ version, sessions: structuredClone(combined) }) ??
+              combined;
+            if (updated.length > maxSessions)
+              throw new Error('Session history full');
+            records = updated;
           } else records = validated;
         } finally {
           writer.resume();

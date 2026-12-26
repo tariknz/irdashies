@@ -232,7 +232,7 @@ const runtimePerfMetrics: PerformanceSections = {
 const incidentPersistence: IncidentPersistence = {
   save: (sessionId, incident) => {
     if (!isLiveHistorySource()) return;
-    return appendIncident(sessionId, incident).catch((err) =>
+    void appendIncident(sessionId, incident).catch((err) =>
       log.error('[RaceControl] Failed to persist incident:', err)
     );
   },
@@ -240,13 +240,13 @@ const incidentPersistence: IncidentPersistence = {
 const lapHistoryPersistence: LapHistoryPersistence = {
   save: (sessionId, snapshot) => {
     if (!isLiveHistorySource()) return;
-    return saveLapHistory(sessionId, snapshot).catch((err) =>
+    void saveLapHistory(sessionId, snapshot).catch((err) =>
       log.error('[LapHistory] Failed to persist lap history:', err)
     );
   },
   seal: (sessionId, snapshot) => {
     if (!isLiveHistorySource()) return;
-    return sealLapHistorySession(sessionId, snapshot).catch((err) =>
+    void sealLapHistorySession(sessionId, snapshot).catch((err) =>
       log.error('[LapHistory] Failed to persist lap history:', err)
     );
   },

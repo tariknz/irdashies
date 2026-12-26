@@ -174,7 +174,7 @@ describe('incidentStorage', () => {
     await mergeIncidents(
       'replay123',
       [
-        { ...makeIncident('same-event'), sessionTime: 11 },
+        { ...makeIncident('same-event'), sessionTime: 10.2 },
         { ...makeIncident('new'), sessionTime: 20 },
       ],
       tmpDir
@@ -464,4 +464,33 @@ it('serializes overlapping rebuild checkpoints without losing either addition', 
   expect(
     (await loadIncidents('123', tmpDir)).map((item) => item.sessionTime)
   ).toEqual([10, 20, 30]);
+});
+
+it('keeps distinct off-tracks at the minimum cooldown across rescans', async () => {
+  const { mergeIncidents, loadIncidents } = await import('./incidentStorage');
+  const events = [100.1, 101.1, 102.4].map((sessionTime) => ({
+    ...makeIncident(String(sessionTime)),
+    type: IncidentType.OffTrack,
+    sessionTime,
+  }));
+  await mergeIncidents('123', events.slice(0, 1), tmpDir);
+  await mergeIncidents('123', events, tmpDir);
+  await mergeIncidents('123', events, tmpDir);
+  expect(await loadIncidents('123', tmpDir)).toEqual(events);
+});
+
+it('rejects overflow from pending live appends before rewriting the archive', async () => {
+  const { appendIncident, mergeIncidents } = await import('./incidentStorage');
+  const { MAX_INCIDENTS_PER_SESSION } = await import('../eventHistory');
+  const file = path.join(tmpDir, 'incidents-123.json');
+  const before = JSON.stringify(
+    Array.from({ length: MAX_INCIDENTS_PER_SESSION }, (_, i) => ({
+      ...makeIncident(String(i)),
+      sessionTime: i,
+    }))
+  );
+  fs.writeFileSync(file, before);
+  await appendIncident('123', makeIncident('live'), tmpDir);
+  await expect(mergeIncidents('123', [], tmpDir)).rejects.toThrow();
+  expect(fs.readFileSync(file, 'utf8')).toBe(before);
 });

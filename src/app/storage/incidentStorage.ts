@@ -182,7 +182,10 @@ export function appendIncident(
   incident: Incident,
   storageDir = getStorageDir()
 ): Promise<void> {
-  const operation = appendIncidentInternal(sessionId, incident, storageDir);
+  // Queue live appends behind an in-flight merge for the same archive.
+  const operation = serializeRebuild(getFilePath(sessionId, storageDir), () =>
+    appendIncidentInternal(sessionId, incident, storageDir)
+  );
   pendingAppends.add(operation);
   return operation.finally(() => pendingAppends.delete(operation));
 }
@@ -208,6 +211,8 @@ export async function mergeIncidents(
       const ids = new Set(merged.map((item) => item.id));
       // Include live appends that have not reached the debounced writer.
       const pending = entry.incidents.filter((item) => !ids.has(item.id));
+      if (merged.length + pending.length > MAX_INCIDENTS_PER_SESSION)
+        throw new Error('Incident archive full');
       merged.push(...pending);
       const count = merged.length;
       for (const incident of incidents) {
@@ -218,9 +223,8 @@ export async function mergeIncidents(
         }
       }
       if (count === merged.length && !pending.length) return;
-      const cachedCount = entry.incidents.length;
       await writeRebuild(filePath, merged);
-      entry.incidents = [...merged, ...entry.incidents.slice(cachedCount)];
+      entry.incidents = merged;
     } catch (error) {
       logger.error('[IncidentStorage] Failed to merge incidents:', error);
       throw new Error('Failed to persist merged incidents', { cause: error });

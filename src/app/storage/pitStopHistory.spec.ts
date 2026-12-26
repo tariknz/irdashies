@@ -299,3 +299,27 @@ it('merges legacy pit sessions into the v2 archive without modifying the origina
   expect(reopened.get(key)?.stops).toEqual([stop()]);
   expect(fs.readFileSync(file, 'utf8')).toBe(old);
 });
+
+it('retains a rebuilt stop when a live save arrives during the atomic write', async () => {
+  const atomic = await import('./atomicFile');
+  const write = atomic.writeFileAtomically;
+  const store = createPitStopHistoryStore(file);
+  const original = stop();
+  const added = stop({ entryTime: 1300, exitTime: 1350 });
+  store.save(key, { stops: [original] });
+  await store.flush();
+  vi.spyOn(atomic, 'writeFileAtomically').mockImplementationOnce(
+    async (path, payload) => {
+      store.save(key, { stops: [{ ...original, driverNameIn: 'live' }] });
+      await write(path, payload);
+    }
+  );
+  await store.merge(key, [added]);
+  await store.flush();
+  const reopened = createPitStopHistoryStore(file);
+  await reopened.load();
+  expect(reopened.get(key)?.stops).toEqual([
+    { ...original, driverNameIn: 'live' },
+    { ...added, id: 2 },
+  ]);
+});

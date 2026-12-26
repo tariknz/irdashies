@@ -93,7 +93,9 @@ export async function loadRebuildRecord(
   try {
     const text = await fsp.readFile(filePath, 'utf8');
     const parsed: unknown = JSON.parse(text);
-    return isRecord(parsed) ? parsed : null;
+    return isRecord(parsed) && parsed.subSessionId === subSessionId
+      ? parsed
+      : null;
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
       logger.warn(`[ReplayRebuilds] Failed to read rebuild record:`, err);
