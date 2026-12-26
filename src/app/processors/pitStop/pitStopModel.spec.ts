@@ -350,6 +350,75 @@ describe('resolveLaneLoss', () => {
       farSeconds: 25,
     });
   });
+  it('ranks local learning and player consensus above bundled and observed times', () => {
+    const file = emptyFile();
+    const input = {
+      ...base,
+      file,
+      reference: null,
+      nominalLapSeconds: 90,
+      raceKind: 'official' as const,
+      baseline: { source: 'measured' as const, seconds: 21 },
+      communityObserved: { seconds: 25, spread: 2 },
+    };
+    expect(resolveLaneLoss(input)).toMatchObject({
+      source: 'measured',
+      seconds: 21,
+      nearSeconds: 19,
+      farSeconds: 23,
+    });
+    expect(
+      resolveLaneLoss({
+        ...input,
+        baseline: { source: 'observed', seconds: 22 },
+      })
+    ).toMatchObject({
+      source: 'observed',
+      seconds: 25,
+      nearSeconds: 22,
+      farSeconds: 28,
+    });
+    expect(
+      resolveLaneLoss({ ...input, baseline: undefined, raceKind: 'ai' })?.source
+    ).toBe('model');
+    expect(
+      resolveLaneLoss({ ...input, community: { seconds: 23, spread: 2 } })
+        ?.source
+    ).toBe('community');
+    file.transit['10:20'] = [transit({ source: 'player' })];
+    expect(resolveLaneLoss(input)?.source).toBe('learnedCar');
+  });
+  it.each(['measured', 'observed', 'calculated'] as const)(
+    'prefers the live braking profile to a %s baseline when the lap and markers are available',
+    (source) => {
+      const input = {
+        ...base,
+        file: emptyFile(),
+        raceKind: 'official' as const,
+        baseline: { source, seconds: 33 },
+      };
+      expect(resolveLaneLoss({ ...input, reference: null })?.source).toBe(
+        source
+      );
+      expect(resolveLaneLoss({ ...input, entryPct: null })?.source).toBe(
+        source
+      );
+      expect(resolveLaneLoss(input)).toEqual(modelLaneLoss(input));
+    }
+  );
+  it('gives a calculated baseline the full model uncertainty band', () => {
+    const input = {
+      ...base,
+      file: emptyFile(),
+      baseline: { source: 'calculated' as const, seconds: 33 },
+    };
+    expect(resolveLaneLoss({ ...input, reference: null })).toMatchObject({
+      source: 'calculated',
+      seconds: 33,
+      nearSeconds: 28,
+      farSeconds: 38,
+    });
+  });
   it('models the loss when nothing has been learned', () => {
     const result = resolveLaneLoss({ ...base, file: emptyFile() });
     // 45 s on the limiter minus 13.5 s racing, plus braking, box and exit.

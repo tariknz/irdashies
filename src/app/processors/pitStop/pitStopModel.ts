@@ -16,6 +16,7 @@ import {
   resolveTableRule,
   ruleFamilyFromTag,
 } from './pitServiceRules';
+import type { LaneBaseline } from './laneBaselines';
 
 /** Estimates use the median of this many most recent samples. */
 export const RECENT_SAMPLES = 5;
@@ -23,6 +24,9 @@ const ALL_TYRES = 0b1111;
 
 /** Half-widths of the uncertainty band, in seconds, by source. */
 const SPREAD_SECONDS: Record<PitEstimateSource, number> = {
+  measured: 2,
+  observed: 3,
+  calculated: 5,
   community: 3,
   override: 0.5,
   learnedCar: 1,
@@ -204,6 +208,8 @@ export interface LaneLossInput {
   maxStationarySeconds?: number;
   nominalLapSeconds?: number;
   community?: { seconds: number; spread: number } & PitTransitionLoss;
+  communityObserved?: { seconds: number; spread: number };
+  baseline?: LaneBaseline;
 }
 
 export interface Estimate extends PitTransitionLoss {
@@ -344,9 +350,34 @@ export const resolveLaneLoss = (input: LaneLossInput): Estimate | null => {
     };
   }
 
+  // A live reference captures the current braking and acceleration profile.
+  // Keep that correction once both the lap and the lane geometry are usable.
+  const geometry = modelLaneLoss(input);
+  const baseline = reference && geometry ? undefined : input.baseline;
+  const { communityObserved } = input;
+  if (baseline?.source === 'measured')
+    return fromLosses([baseline.seconds], baseline.source);
+  if (input.raceKind === 'official') {
+    if (communityObserved) {
+      const { seconds, spread } = communityObserved;
+      const band = Math.max(spread, SPREAD_SECONDS.observed);
+      return {
+        source: 'observed',
+        seconds,
+        nearSeconds: Math.max(0, seconds - band),
+        farSeconds: seconds + band,
+      };
+    }
+    if (baseline?.source === 'observed')
+      return fromLosses([baseline.seconds], baseline.source);
+  }
+
   // Even several AI cars can agree on a much slower route through the lane.
   // Require independent support and check their median against the geometry.
-  const formula = modelLaneLoss(input);
+  const formula =
+    baseline?.source === 'calculated'
+      ? fromLosses([baseline.seconds], baseline.source)
+      : geometry;
   for (const pool of [
     opponents.filter(sameCar),
     opponents.filter(sameClass),

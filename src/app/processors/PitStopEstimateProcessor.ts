@@ -76,6 +76,7 @@ import {
 import { communityService, timingKey } from './pitStop/communityTiming';
 import type { CommunityTable } from '../../shared/pitTimingCatalogue';
 import baselines from './pitStop/communityBaselines.json';
+import { laneBaseline } from './pitStop/laneBaselines';
 import { PitObserver, raceKind, type ObserverField } from './pitStop/observer';
 import { ruleSetKey } from './pitStop/pitServiceRules';
 
@@ -1312,9 +1313,16 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
             approachSeconds: table['approach:' + key]?.seconds,
             mergeSeconds: table['merge:' + key]?.seconds,
           }
-        : this.kind === 'official'
-          ? table['observed:' + key]
-          : undefined,
+        : undefined,
+      communityObserved: table['observed:' + key],
+      baseline: laneBaseline(
+        this.trackId,
+        this.trackLengthMetres,
+        this.pitSpeedLimitKph,
+        player,
+        this.kind,
+        this.markers
+      ),
       nominalLapSeconds: fallbackLap ?? 0,
       file,
       trackId: this.trackId,
@@ -1496,6 +1504,9 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     };
 
     const weak =
+      lane.source === 'measured' ||
+      lane.source === 'observed' ||
+      lane.source === 'calculated' ||
       lane.source === 'model' ||
       lane.source === 'community' ||
       lane.source === 'otherCars' ||
