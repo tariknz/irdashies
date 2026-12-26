@@ -47,6 +47,11 @@ export interface Translations {
     namespace: TranslationNamespace
   ): FilePromise | undefined;
   translator(language: string, namespace: TranslationNamespace): Translate;
+  /**
+   * The language a widget is shown in: this one when the widget is translated
+   * into it, otherwise English.
+   */
+  widgetLanguage(language: string, widget: string): string;
   /** Adds a language made from the English files, such as the pseudo one. */
   addGeneratedLanguage(
     language: string,
@@ -169,6 +174,8 @@ export function createTranslations(options: {
     },
     translator: (language, namespace) =>
       instance.getFixedT(languageFor(language, namespace), namespace),
+    widgetLanguage: (language, widget) =>
+      widgetLanguage(widget, language, hasCatalogue, options.translatedWidgets),
     addGeneratedLanguage: (language, generate) => {
       generated.set(language, generate);
     },

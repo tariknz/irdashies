@@ -316,6 +316,7 @@ export const DriverTagsSettings = () => {
   ) =>
     renderDriverIcon(
       icon,
+      t,
       size,
       className,
       colorNum,

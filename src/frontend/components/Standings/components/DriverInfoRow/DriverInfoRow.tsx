@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef } from 'react';
 import { getTailwindStyle } from '@irdashies/utils/colors';
 import { formatTime, type TimeFormat } from '@irdashies/utils/time';
 import { useDashboard, type P2PDisplayState } from '@irdashies/context';
+import { useT } from '@irdashies/i18n';
 import type { ResolvedDriverTag } from '../../hooks';
 import { useStandingsInteraction } from '@irdashies/domain';
 import type { Gap, LastTimeState } from '@irdashies/domain';
@@ -232,6 +233,8 @@ const propsAreEqual = (
 };
 
 export const DriverInfoRow = memo((props: DriverRowInfoProps) => {
+  // The row's one read of the language; its cells get `t`.
+  const t = useT('widgets/standings');
   // Transform props for hidden rows
   const displayProps = getDisplayProps(props);
 
@@ -414,6 +417,7 @@ export const DriverInfoRow = memo((props: DriverRowInfoProps) => {
             >
               {hidden ? null : (
                 <DriverTagCell
+                  t={t}
                   tag={resolvedTag}
                   widthPx={
                     tagSettings?.display?.widthPx ?? config?.driverTag?.widthPx
@@ -449,6 +453,7 @@ export const DriverInfoRow = memo((props: DriverRowInfoProps) => {
         component: (
           <DriverNameCell
             key="driverName"
+            t={t}
             radioActive={radioActive}
             repair={repair}
             penaltyKind={penaltyKind}
@@ -511,6 +516,7 @@ export const DriverInfoRow = memo((props: DriverRowInfoProps) => {
         component: (
           <PitStatusCell
             key="pitStatus"
+            t={t}
             onPitRoad={onPitRoad}
             carTrackSurface={carTrackSurface}
             prevCarTrackSurface={prevCarTrackSurface}
@@ -564,6 +570,7 @@ export const DriverInfoRow = memo((props: DriverRowInfoProps) => {
         component: (
           <BadgeCell
             key="badge"
+            t={t}
             license={license}
             rating={rating}
             lmuRating={lmuRating}
@@ -613,6 +620,7 @@ export const DriverInfoRow = memo((props: DriverRowInfoProps) => {
         component: (
           <DeltaCell
             key="delta"
+            t={t}
             delta={delta}
             decimalPlaces={deltaDecimalPlaces}
             compactMode={compactMode}
@@ -627,6 +635,7 @@ export const DriverInfoRow = memo((props: DriverRowInfoProps) => {
         component: (
           <DeltaCell
             key="gap"
+            t={t}
             delta={gap}
             showSign={
               config && 'gap' in config && config.gap.reference === 'player'
@@ -635,7 +644,7 @@ export const DriverInfoRow = memo((props: DriverRowInfoProps) => {
               position === 1 &&
               !hideLeaderGapIntervalLabels &&
               !(config && 'gap' in config && config.gap.reference === 'player')
-                ? 'gap'
+                ? t('leaderGap.short')
                 : undefined
             }
             decimalPlaces={
@@ -655,9 +664,12 @@ export const DriverInfoRow = memo((props: DriverRowInfoProps) => {
         component: (
           <DeltaCell
             key="interval"
+            t={t}
             delta={interval}
             showForUndefined={
-              position === 1 && !hideLeaderGapIntervalLabels ? 'int' : undefined
+              position === 1 && !hideLeaderGapIntervalLabels
+                ? t('leaderInterval.short')
+                : undefined
             }
             decimalPlaces={
               config && 'interval' in config
@@ -762,6 +774,7 @@ export const DriverInfoRow = memo((props: DriverRowInfoProps) => {
         component: (
           <LapCountCell
             key="lapCount"
+            t={t}
             lap={currentLap}
             unknown={lapCountUnknown}
             showBorder={!(config?.stylingOptions?.lapCount?.minimal ?? false)}
@@ -805,7 +818,9 @@ export const DriverInfoRow = memo((props: DriverRowInfoProps) => {
         shouldRender:
           (displayOrder ? displayOrder.includes('pushToPass') : false) &&
           (config?.pushToPass?.enabled ?? false),
-        component: <PushToPassCell key="pushToPass" state={p2pDisplayState} />,
+        component: (
+          <PushToPassCell key="pushToPass" t={t} state={p2pDisplayState} />
+        ),
       },
     ];
 
@@ -834,6 +849,7 @@ export const DriverInfoRow = memo((props: DriverRowInfoProps) => {
 
     return renderable.filter((col) => col.shouldRender);
   }, [
+    t,
     displayOrder,
     hiddenColumns,
     hasDriverRatings,

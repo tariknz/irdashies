@@ -1,6 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { DeltaCell } from './DeltaCell';
+import { windowLanguage } from '../../../../../i18n/windowLanguage';
+
+const t = windowLanguage.getSnapshot().translator('widgets/standings');
 
 describe('signed player gap cells', () => {
   it.each([
@@ -15,7 +18,7 @@ describe('signed player gap cells', () => {
       <table>
         <tbody>
           <tr>
-            <DeltaCell delta={gap} showSign decimalPlaces={1} />
+            <DeltaCell t={t} delta={gap} showSign decimalPlaces={1} />
           </tr>
         </tbody>
       </table>
@@ -28,7 +31,11 @@ describe('signed player gap cells', () => {
       <table>
         <tbody>
           <tr>
-            <DeltaCell delta={{ value: 12.34, laps: 0 }} decimalPlaces={1} />
+            <DeltaCell
+              t={t}
+              delta={{ value: 12.34, laps: 0 }}
+              decimalPlaces={1}
+            />
           </tr>
         </tbody>
       </table>

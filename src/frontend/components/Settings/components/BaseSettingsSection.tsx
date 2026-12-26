@@ -19,7 +19,7 @@ import { WidgetPreview } from './WidgetPreview';
 import { SettingsPreviewLayout } from './SettingsPreviewLayout';
 import { WidgetInstanceManager } from './WidgetInstanceManager';
 import { simDisabledText } from '../simSupportText';
-import { useT } from '@irdashies/i18n';
+import { useT, WidgetLanguageOwner } from '@irdashies/i18n';
 
 const isConfigObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -221,7 +221,11 @@ export const BaseSettingsSection = <T,>({
     <>
       {children && (
         <div className="space-y-4">
-          {typeof children === 'function' ? children(updateWidget) : children}
+          {/* The page's own rows follow the widget's translation, so a widget
+              that is not translated keeps every row of its page in English. */}
+          <WidgetLanguageOwner value={widgetType}>
+            {typeof children === 'function' ? children(updateWidget) : children}
+          </WidgetLanguageOwner>
         </div>
       )}
       {!hidePositionReset && (

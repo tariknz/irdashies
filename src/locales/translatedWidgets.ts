@@ -11,6 +11,9 @@ import type { TranslationNamespace, WidgetId } from '../types';
  */
 export const TRANSLATED_WIDGETS: readonly WidgetId[] = [
   // Standings
+  'standings',
+  'relative',
+  'infobar',
 
   // Lap timing
 
