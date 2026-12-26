@@ -97,6 +97,7 @@ import { createPitStopPersistence } from './app/processors/pitStopPersistence';
 import {
   flushIncidentsOnShutdown,
   appendIncident,
+  onIncidentArchiveRemoval,
   mergeIncidents,
   listArchivedIncidentSessions,
 } from './app/storage/incidentStorage';
@@ -596,6 +597,9 @@ void app.whenReady().then(async () => {
   );
   replayRebuildRuntime = runtime;
   const stopStatus = runtime.watchSubscribers();
+  const stopRemoval = onIncidentArchiveRemoval((id) =>
+    runtime.onArchiveRemoval(id)
+  );
   const stopDisconnect = getSessionLifecycle().onDisconnect(() =>
     runtime.onSourceChanged()
   );
@@ -611,6 +615,7 @@ void app.whenReady().then(async () => {
     stopRebuild();
     stopDisconnect();
     stopStatus();
+    stopRemoval();
   };
   setupReplayRebuildBridge(runtime);
   disposeStreamChat = setupStreamChat(channelBus, listDashboards);

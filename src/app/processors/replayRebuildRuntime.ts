@@ -119,6 +119,16 @@ export class ReplayRebuildRuntime {
     });
   }
 
+  onArchiveRemoval(id: string): void {
+    if (id !== this.checkpointSubSessionId) return;
+    // Invalidate even checkpoints queued behind an earlier asynchronous save.
+    // A writer already in storage will finish before the file is removed.
+    this.pendingIncidentSaves = [];
+    this.incidentSaveError = null;
+    this.completed = undefined;
+    if (this.state.kind !== 'writing') this.reset();
+  }
+
   onSourceChanged(): void {
     this.currentSession = null;
     this.bookmark = undefined;
@@ -509,6 +519,7 @@ export class ReplayRebuildRuntime {
     const eventId = this.checkpointSubSessionId;
     const queue = this.pendingIncidentSaves;
     this.incidentSaveChain = this.incidentSaveChain.then(async () => {
+      if (queue !== this.pendingIncidentSaves) return;
       try {
         await this.mergeIncidents(eventId, incidents);
       } catch (err) {
@@ -533,19 +544,23 @@ export class ReplayRebuildRuntime {
     this.publish();
 
     const subSessionId = this.checkpointSubSessionId;
+    const queue = this.pendingIncidentSaves;
     logger.info(`[ReplayRebuild] Writing results for ${subSessionId}`);
 
     try {
       await this.savePendingIncidents();
+      if (queue !== this.pendingIncidentSaves) return;
       if (this.incidentSaveError) {
         throw new Error('Failed to save incident checkpoint', {
           cause: this.incidentSaveError,
         });
       }
       await this.mergeIncidents(subSessionId, progress.incidents);
+      if (queue !== this.pendingIncidentSaves) return;
 
       for (const lapSnapshot of progress.lapSnapshots.values()) {
         await this.mergeLaps(subSessionId, lapSnapshot);
+        if (queue !== this.pendingIncidentSaves) return;
       }
 
       for (const [key, stops] of progress.pitStops) {
@@ -561,6 +576,7 @@ export class ReplayRebuildRuntime {
           if (String(subNum) !== subSessionId)
             throw new Error('Pit archive event mismatch');
           await this.mergeStops(pitKey, stops);
+          if (queue !== this.pendingIncidentSaves) return;
         }
       }
 
@@ -581,7 +597,9 @@ export class ReplayRebuildRuntime {
         }),
       };
       await this.onRebuildComplete(record);
+      if (queue !== this.pendingIncidentSaves) return;
       await this.onReplayContextRefresh();
+      if (queue !== this.pendingIncidentSaves) return;
       this.state = { kind: 'idle' };
       if (
         this.currentSession?.WeekendInfo?.SubSessionID?.toString() ===
@@ -595,6 +613,7 @@ export class ReplayRebuildRuntime {
         };
       this.publish();
     } catch (err) {
+      if (queue !== this.pendingIncidentSaves) return;
       logger.error('[ReplayRebuild] Failed to write results:', err);
       this.state =
         this.currentSession?.WeekendInfo?.SubSessionID?.toString() ===
@@ -609,7 +628,8 @@ export class ReplayRebuildRuntime {
           : { kind: 'idle' };
       this.publish();
     } finally {
-      this.restoreReplay();
+      if (queue !== this.pendingIncidentSaves) this.reset();
+      else this.restoreReplay();
     }
   }
 

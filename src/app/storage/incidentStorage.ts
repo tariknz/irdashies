@@ -55,6 +55,18 @@ interface SessionCache {
 const caches = new Map<string, SessionCache>();
 const removals = new Map<string, Promise<void>>();
 const pendingAppends = new Set<Promise<void>>();
+const beforeRemoval = new Set<(sessionId: string) => void>();
+
+export function onIncidentArchiveRemoval(
+  listener: (sessionId: string) => void
+) {
+  beforeRemoval.add(listener);
+  return () => beforeRemoval.delete(listener);
+}
+
+function stopRebuild(sessionId: string) {
+  for (const listener of beforeRemoval) listener(sessionId);
+}
 
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
@@ -241,6 +253,7 @@ export async function clearIncidents(
   if (!hasSessionId(sessionId)) return;
   const filePath = getFilePath(sessionId, storageDir);
 
+  stopRebuild(sessionId);
   await removeArchiveFile(filePath, caches, removals);
 }
 
@@ -258,9 +271,10 @@ export async function pruneOldSessions(
   const files = await listSessionFiles(storageDir);
   const toDelete = files.slice(0, Math.max(0, files.length - retention));
   await Promise.all(
-    toDelete.map((filePath) =>
-      pruneArchiveFile(filePath, caches, removals, '[IncidentStorage]')
-    )
+    toDelete.map((filePath) => {
+      stopRebuild(path.basename(filePath, '.json').slice('incidents-'.length));
+      return pruneArchiveFile(filePath, caches, removals, '[IncidentStorage]');
+    })
   );
 }
 

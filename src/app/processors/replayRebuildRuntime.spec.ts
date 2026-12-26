@@ -632,3 +632,30 @@ it('interrupts a backwards session seek and preserves the bookmark on immediate 
   expect(bridge.changeReplayPosition).toHaveBeenLastCalledWith(0, 750);
   expect(bridge.changeReplaySpeed).toHaveBeenLastCalledWith(0, false);
 });
+
+it.each(['buffered', 'writing'])(
+  'does not recreate cleared incidents from a %s scan',
+  async (phase) => {
+    const pending = Promise.withResolvers<undefined>();
+    const merge = vi.fn().mockReturnValue(pending.promise);
+    const { runtime, complete } = scanHarness(merge);
+    await runtime.start([0]);
+    runtime.onFrame(frame(0, 0));
+    runtime.onFrame(frame(20, 0.4, true));
+    runtime.onFrame(frame(40, 0.8, true));
+    runtime.onFrame(frame(60, 1.2, true));
+    runtime.onArchiveRemoval('456');
+    expect(runtime.getSnapshot().status.kind).toBe('sweeping');
+    if (phase === 'writing') {
+      runtime.finishScan();
+      await vi.waitFor(() => expect(merge).toHaveBeenCalledOnce());
+    }
+    runtime.onArchiveRemoval('123');
+    pending.resolve(undefined);
+    await runtime.flushOnShutdown();
+    await runtime.resume();
+    expect(merge).toHaveBeenCalledTimes(phase === 'writing' ? 1 : 0);
+    expect(complete).not.toHaveBeenCalled();
+    expect(runtime.getSnapshot().status.kind).toBe('idle');
+  }
+);

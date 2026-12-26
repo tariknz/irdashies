@@ -494,3 +494,49 @@ it('rejects overflow from pending live appends before rewriting the archive', as
   await expect(mergeIncidents('123', [], tmpDir)).rejects.toThrow();
   expect(fs.readFileSync(file, 'utf8')).toBe(before);
 });
+
+it('orders a clear after an overlapping atomic rebuild write', async () => {
+  const { mergeIncidents, clearIncidents, loadIncidents } =
+    await import('./incidentStorage');
+  const atomic = await import('./atomicFile');
+  const write = atomic.writeFileAtomically;
+  const started = Promise.withResolvers<undefined>();
+  const release = Promise.withResolvers<undefined>();
+  const spy = vi
+    .spyOn(atomic, 'writeFileAtomically')
+    .mockImplementationOnce(async (file, payload) => {
+      started.resolve(undefined);
+      await release.promise;
+      await write(file, payload);
+    });
+  try {
+    const merging = mergeIncidents('123', [makeIncident('old')], tmpDir);
+    await started.promise;
+    const clearing = clearIncidents('123', tmpDir);
+    await new Promise((resolve) => setImmediate(resolve));
+    release.resolve(undefined);
+    await Promise.all([merging, clearing]);
+    expect(fs.existsSync(path.join(tmpDir, 'incidents-123.json'))).toBe(false);
+    expect(await loadIncidents('123', tmpDir)).toEqual([]);
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+it('notifies a rebuild before retention deletes its event', async () => {
+  const { onIncidentArchiveRemoval, pruneOldSessions } =
+    await import('./incidentStorage');
+  const removed = vi.fn();
+  const off = onIncidentArchiveRemoval(removed);
+  try {
+    for (let id = 1; id <= 6; id++) {
+      const file = path.join(tmpDir, 'incidents-' + id + '.json');
+      fs.writeFileSync(file, '[]');
+      fs.utimesSync(file, id, id);
+    }
+    await pruneOldSessions(5, tmpDir);
+    expect(removed).toHaveBeenCalledExactlyOnceWith('1');
+  } finally {
+    off();
+  }
+});
