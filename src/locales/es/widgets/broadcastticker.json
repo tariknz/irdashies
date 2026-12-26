@@ -1,0 +1,9 @@
+{
+  "page.fastestLap": "Vueltas rápidas",
+  "page.manufacturers": "Fabricantes",
+  "page.standings": "Clasificación",
+  "settings.page.description": "Ticker que se desplaza por la parte inferior de la pantalla. Tras cada recorrido completo pasa a lo siguiente: clasificación, vueltas rápidas y el mejor coche de cada fabricante.",
+  "settings.page.title": "Ticker TV",
+  "settings.secondsPerCar": "Segundos por coche",
+  "settings.translucent.description": "Atenúa todo el widget, texto incluido, para que tape menos el stream."
+}
