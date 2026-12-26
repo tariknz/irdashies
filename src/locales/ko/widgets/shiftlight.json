@@ -1,0 +1,11 @@
+{
+  "display.rpm.short": "RPM",
+  "display.shift.short": "변속",
+  "manifest.background.opacity.label": "배경 불투명도",
+  "manifest.showOnlyWhenOnTrack.description": "켜면 주행 중에만 시프트 라이트를 표시합니다",
+  "manifest.showOnlyWhenOnTrack.label": "트랙 위에서만 표시",
+  "manifest.showRpmText.label": "RPM 텍스트 표시",
+  "settings.customShiftPoints.description": "켜면 사용자 지정 변속 포인트를 표시합니다",
+  "settings.page.description": "시프트 라이트를 설정합니다. 팁: 상자의 위치를 보려면 ‘RPM 텍스트 표시’를 켜세요.",
+  "settings.page.title": "시프트 라이트"
+}
