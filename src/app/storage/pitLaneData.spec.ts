@@ -29,6 +29,33 @@ afterEach(async () => {
 });
 
 describe('PitLaneDataStore', () => {
+  it('preserves the cone pair and protects separately edited road boundaries', async () => {
+    await writeFile(file, JSON.stringify(original));
+    await store.update('47', {
+      pitRoadExitPct: 0.09,
+      pitRoadExitSource: 'confirmed',
+    });
+    await store.flush();
+    const saved = JSON.parse(await readFile(file, 'utf8'));
+    expect(saved['47']).toMatchObject({
+      ...original['47'],
+      pitRoadExitPct: 0.09,
+    });
+    saved['47'].pitRoadEntryPct = 0.88;
+    await writeFile(file, JSON.stringify(saved));
+    const changes = await store.reload();
+    expect(changes).toEqual([
+      { trackId: '47', data: { ...saved['47'], pitRoadEntrySource: 'manual' } },
+    ]);
+    expect(
+      await store.update('47', {
+        pitRoadEntryPct: 0.87,
+        pitRoadEntrySource: 'confirmed',
+      })
+    ).toBe(false);
+    expect((await store.get('47'))?.pitRoadEntryPct).toBe(0.88);
+  });
+
   it('loads existing legacy calibration and partial null values', async () => {
     await writeFile(
       file,

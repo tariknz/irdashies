@@ -20,6 +20,14 @@ const isPct = (value: unknown): value is number | null =>
     value >= 0 &&
     value <= 1);
 
+const markers = [
+  ['pitEntryPct', 'pitEntrySource'],
+  ['pitExitPct', 'pitExitSource'],
+  ['pitRoadEntryPct', 'pitRoadEntrySource'],
+  ['pitRoadExitPct', 'pitRoadExitSource'],
+] as const;
+const fields = new Set<string>(markers.flat());
+
 const isTrackData = (
   trackId: string,
   value: unknown
@@ -33,14 +41,13 @@ const isTrackData = (
     return false;
   const record = value as Record<string, unknown>;
   return (
-    Object.keys(record).every((key) =>
-      ['pitEntryPct', 'pitExitPct', 'pitEntrySource', 'pitExitSource'].includes(
-        key
-      )
-    ) &&
-    [record.pitEntrySource, record.pitExitSource].every(
-      (source) =>
-        source === undefined || source === 'manual' || source === 'confirmed'
+    Object.keys(record).every((key) => fields.has(key)) &&
+    markers.every(
+      ([pct, source]) =>
+        (record[pct] === undefined || isPct(record[pct])) &&
+        (record[source] === undefined ||
+          record[source] === 'manual' ||
+          record[source] === 'confirmed')
     ) &&
     Object.hasOwn(record, 'pitEntryPct') &&
     Object.hasOwn(record, 'pitExitPct') &&
@@ -55,11 +62,14 @@ interface LoadedPitLaneData {
 }
 
 function clearEmptySources(data: SavedPitLaneData): boolean {
-  const clearEntry = data.pitEntryPct === null && data.pitEntrySource;
-  const clearExit = data.pitExitPct === null && data.pitExitSource;
-  if (clearEntry) delete data.pitEntrySource;
-  if (clearExit) delete data.pitExitSource;
-  return !!(clearEntry || clearExit);
+  let changed = false;
+  for (const [pct, source] of markers) {
+    if (data[pct] == null && data[source]) {
+      Reflect.deleteProperty(data, source);
+      changed = true;
+    }
+  }
+  return changed;
 }
 
 /** Shared cache prevents concurrent read/modify/write calls losing other tracks. */
@@ -150,12 +160,12 @@ export class PitLaneDataStore {
     const existing = data.get(trackId);
     // Old renderer clients may still send single, unconfirmed observations.
     if (
-      (update.pitEntryPct !== undefined &&
-        existing?.pitEntrySource &&
-        (existing.pitEntrySource === 'manual' || !update.pitEntrySource)) ||
-      (update.pitExitPct !== undefined &&
-        existing?.pitExitSource &&
-        (existing.pitExitSource === 'manual' || !update.pitExitSource))
+      markers.some(
+        ([pct, source]) =>
+          update[pct] !== undefined &&
+          existing?.[source] &&
+          (existing[source] === 'manual' || !update[source])
+      )
     )
       return false;
     data.set(trackId, {
@@ -312,12 +322,9 @@ export class PitLaneDataStore {
       const before = previous.get(trackId);
       if (clearEmptySources(value)) tagged = true;
       // A user may edit one position without overriding the opposite line.
-      for (const [pct, source] of [
-        ['pitEntryPct', 'pitEntrySource'],
-        ['pitExitPct', 'pitExitSource'],
-      ] as const) {
+      for (const [pct, source] of markers) {
         if (
-          value[pct] !== null &&
+          value[pct] != null &&
           value[pct] !== before?.[pct] &&
           value[source] !== 'manual'
         ) {
@@ -333,10 +340,11 @@ export class PitLaneDataStore {
       const after = next.get(trackId);
       if (
         this.incompleteReadTracks.has(trackId) ||
-        before?.pitEntryPct !== after?.pitEntryPct ||
-        before?.pitExitPct !== after?.pitExitPct ||
-        before?.pitEntrySource !== after?.pitEntrySource ||
-        before?.pitExitSource !== after?.pitExitSource
+        markers.some(
+          ([pct, source]) =>
+            before?.[pct] !== after?.[pct] ||
+            before?.[source] !== after?.[source]
+        )
       ) {
         changes.push({ trackId, data: after ?? null });
       }

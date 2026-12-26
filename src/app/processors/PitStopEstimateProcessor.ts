@@ -61,6 +61,7 @@ import {
   serviceKey,
   forwardPct,
   adjustModelApproach,
+  transitionLoss,
   median,
   spanSeconds,
   MAX_LANE_SAMPLE_STATIONARY_SECONDS,
@@ -162,6 +163,8 @@ interface CarInfo {
 
 /** The estimate as it stood at pit entry, counted down during the stop. */
 interface StopPlan {
+  approachCorrection?: number;
+  exitLoss?: number | null;
   entryTraffic?: PitRejoinTraffic;
   repairTraffic?: PitRejoinTraffic;
   releaseTraffic?: PitRejoinTraffic;
@@ -527,6 +530,9 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       optionalRepairLeft: numberAt(frame, 'PitOptRepairLeft') ?? 0,
       playerTowing: (numberAt(frame, 'PlayerCarTowTime') ?? 0) > 0,
       playerReversing: (numberAt(frame, 'Gear') ?? 0) < 0,
+      trackLengthMetres: this.trackLengthMetres,
+      roadEntryPct: this.calibration?.saved?.pitRoadEntryPct,
+      roadExitPct: this.calibration?.saved?.pitRoadExitPct,
       beforePct: window.before,
       afterPct: window.after,
     });
@@ -967,6 +973,23 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     };
 
     const laneRejected = this.laneRejection(stop);
+    const transitions =
+      laneRejected === null && reference && (stop.approach || stop.exitWindow)
+        ? {
+            approachSeconds: transitionLoss(
+              reference,
+              stop.approach,
+              stop.entryPct,
+              true
+            ),
+            mergeSeconds: transitionLoss(
+              reference,
+              stop.exitWindow,
+              stop.exitPct,
+              false
+            ),
+          }
+        : undefined;
     const key = transitKey(this.trackId, car.carId);
     const observation =
       !isPlayer &&
@@ -1009,6 +1032,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       deps.persistence.addTransit(key, {
         ...(!isPlayer ? { raceKind: this.kind, observation } : {}),
         ...context,
+        ...transitions,
         at: sampleTime(file.transit, now),
         source: isPlayer ? 'player' : 'opponent',
         pitSpeedLimitKph: this.pitSpeedLimitKph,
@@ -1083,6 +1107,10 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
         distanceMetres: round(stop.distanceMetres, 2),
         pitRoadMotion: Number(motion.toFixed(2)),
         racingSegment: round(racingSegment, 2),
+        transitions,
+        toRoadExitSeconds: transitions
+          ? transitionLoss(reference, stop.merge, stop.exitPct, false)
+          : undefined,
         transitionLoss:
           laneLoss !== null && racingSegment !== null
             ? round(laneLoss - motion + racingSegment, 2)
@@ -1091,6 +1119,8 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
         coldLane: round(prediction?.coldLane ?? null, 2),
         forecastMarkers: prediction?.markers ?? null,
         measuredMarkers: {
+          pitRoadEntryPct: stop.approach?.roadPct,
+          pitRoadExitPct: stop.merge?.roadPct,
           pitEntryPct: stop.entryPct,
           pitExitPct: stop.exitPct,
         },
@@ -1267,9 +1297,15 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     const input = {
       raceKind: this.kind,
       maxStationarySeconds: this.maxStopSeconds,
-      community:
-        table[key] ??
-        (this.kind === 'official' ? table['observed:' + key] : undefined),
+      community: table[key]
+        ? {
+            ...table[key],
+            approachSeconds: table['approach:' + key]?.seconds,
+            mergeSeconds: table['merge:' + key]?.seconds,
+          }
+        : this.kind === 'official'
+          ? table['observed:' + key]
+          : undefined,
       nominalLapSeconds: fallbackLap ?? 0,
       file,
       trackId: this.trackId,
@@ -1590,8 +1626,41 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       const travelled = forwardPct(progress.exitPct, playerPct);
       if (travelled < 0.5) remaining = Math.max(0, 1 - travelled / after);
     }
+    // Replace just the learned entry loss once the real approach is known.
+    // The total already includes both legs, so never add them a second time.
+    if (plan.approachCorrection === undefined) {
+      const actual = transitionLoss(
+        reference,
+        progress.approach,
+        progress.entryPct,
+        true
+      );
+      plan.approachCorrection =
+        actual !== undefined && plan.lane.approachSeconds !== undefined
+          ? actual - plan.lane.approachSeconds
+          : 0;
+    }
+    let correction = plan.approachCorrection;
+    if (
+      progress.exitPct !== null &&
+      progress.exitTime !== undefined &&
+      reference &&
+      plan.lane.mergeSeconds !== undefined
+    ) {
+      // Once across the line, the only remaining loss is acceleration
+      // and merging. Capture the full-window target once per stop.
+      if (plan.exitLoss === undefined) {
+        const green = spanSeconds(reference, startPct, progress.exitPct);
+        plan.exitLoss =
+          green === null
+            ? null
+            : progress.exitTime - startTime - green + plan.lane.mergeSeconds;
+      }
+      if (plan.exitLoss !== null)
+        correction = plan.exitLoss - plan.lane.seconds - service.seconds;
+    }
     const left = (lane: number, planned: number) =>
-      remaining * Math.max(0, lane + planned - lostSoFar);
+      remaining * Math.max(0, lane + planned + correction - lostSoFar);
 
     const rejoinPct =
       windowEnd !== null && forwardPct(playerPct, windowEnd) < 0.5
@@ -1629,7 +1698,8 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     if (progress.serviceActive && pending && !pending.serviceStart) {
       pending.serviceStart = {
         ...this.lastTraffic,
-        lossSeconds: plan.lane.seconds + service.seconds,
+        lossSeconds:
+          plan.lane.seconds + plan.approachCorrection + service.seconds,
         serviceSeconds: service.seconds,
       };
     }

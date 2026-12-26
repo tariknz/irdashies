@@ -34,6 +34,37 @@ it('shares only measured player transits with a known reference and a stop', () 
     '127:car-173:724': { seconds: 23, count: 1 },
   });
 });
+it('publishes transition medians separately with the same consensus threshold', () => {
+  const m = model();
+  const sample = {
+    source: 'player',
+    trackId: 127,
+    carClassId: 5,
+    pitSpeedLimitKph: 72.42,
+    windowSeconds: 50,
+    stationarySeconds: 10,
+    referenceSeconds: 17,
+    approachSeconds: -0.25,
+    mergeSeconds: 1.75,
+  };
+  m.transit['127:173'] = [
+    sample,
+    { ...sample, source: 'opponent', mergeSeconds: 8 },
+  ] as PitStopModelFile['transit'][string];
+  const timings = summarizeTiming(m);
+  expect(timings['approach:127:5:724']).toEqual({ seconds: -0.25, count: 1 });
+  expect(timings['merge:127:5:724']).toEqual({ seconds: 1.75, count: 1 });
+  const events = Array.from({ length: 5 }, (_, i) => ({
+    distinct_id: String(i),
+    properties: { schema: 2, timings },
+  }));
+  expect(aggregateTiming(events.slice(0, 4))).toEqual({});
+  expect(aggregateTiming(events)['approach:127:5:724']).toMatchObject({
+    seconds: -0.25,
+    contributors: 5,
+  });
+});
+
 it('replaces old contributions and requires five independent agreeing sources', () => {
   const event = (id: number, seconds: number) => ({
     distinct_id: String(id),

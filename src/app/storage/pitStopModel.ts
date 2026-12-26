@@ -88,6 +88,9 @@ export const isTransitSample = (value: unknown): value is PitTransitSample =>
     (value.source === 'opponent' &&
       value.raceKind === 'official' &&
       validObservation(value.observation))) &&
+  [value.approachSeconds, value.mergeSeconds].every(
+    (t) => t === undefined || (isNumber(t) && Math.abs(t) <= 15)
+  ) &&
   isNumber(value.pitSpeedLimitKph) &&
   isPct(value.entryPct) &&
   isPct(value.exitPct) &&

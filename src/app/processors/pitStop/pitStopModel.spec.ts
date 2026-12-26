@@ -146,6 +146,23 @@ describe('resolveLaneLoss', () => {
     pitSpeedLimitKph: 60,
   };
 
+  it('learns each transition independently at the same speed and preserves the measured total', () => {
+    const file = emptyFile();
+    file.transit['10:20'] = [
+      transit({ source: 'player', approachSeconds: -0.5, mergeSeconds: 1 }),
+      transit({ source: 'player', approachSeconds: -0.1 }),
+      transit({ source: 'player', mergeSeconds: 2 }),
+      transit({ source: 'player', mergeSeconds: 9, pitSpeedLimitKph: 80 }),
+      transit({ source: 'player', approachSeconds: 9, stationarySeconds: 0 }),
+      transit({ source: 'opponent', mergeSeconds: 9 }),
+    ];
+    expect(resolveLaneLoss({ ...base, file })).toMatchObject({
+      seconds: 20,
+      approachSeconds: -0.3,
+      mergeSeconds: 1.5,
+    });
+  });
+
   it('prefers samples for the same track and car', () => {
     const file = emptyFile();
     file.transit['10:20'] = [

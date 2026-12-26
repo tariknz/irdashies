@@ -740,6 +740,10 @@ describe('Analytics startup pit lane calibration', () => {
       '{"9007199254740992":{"pitEntryPct":0.9,"pitExitPct":0.1}}',
     ],
     ['missing exit', '{"42":{"pitEntryPct":0.9}}'],
+    [
+      'invalid road edge',
+      '{"42":{"pitEntryPct":0.2,"pitExitPct":0.3,"pitRoadExitPct":1.1}}',
+    ],
     ['negative entry', '{"42":{"pitEntryPct":-0.1,"pitExitPct":0.1}}'],
     ['exit over one', '{"42":{"pitEntryPct":0.9,"pitExitPct":1.1}}'],
     ['nonfinite position', '{"42":{"pitEntryPct":1e400,"pitExitPct":0.1}}'],
@@ -915,6 +919,13 @@ describe('Analytics startup pit lane calibration', () => {
     [
       'track added',
       { ...tracks, '1000': { pitEntryPct: 0.9, pitExitPct: 0.1 } },
+    ],
+    [
+      'only the road edges change',
+      {
+        ...tracks,
+        '42': { ...tracks['42'], pitRoadEntryPct: 0.94, pitRoadExitPct: 0.1 },
+      },
     ],
     ['track deleted', { '42': tracks['42'], '237': tracks['237'] }],
     ['map emptied', {}],

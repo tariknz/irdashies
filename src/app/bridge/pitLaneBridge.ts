@@ -147,7 +147,21 @@ export const createPitLaneBridge = (
           changes.pitExitPct = update.pitExitPct;
           changes.pitExitSource = 'confirmed';
         }
-        if (!changes.pitEntrySource && !changes.pitExitSource) return;
+        if (
+          update.pitRoadEntryPct != null &&
+          saved?.pitRoadEntrySource !== 'manual'
+        ) {
+          changes.pitRoadEntryPct = update.pitRoadEntryPct;
+          changes.pitRoadEntrySource = 'confirmed';
+        }
+        if (
+          update.pitRoadExitPct != null &&
+          saved?.pitRoadExitSource !== 'manual'
+        ) {
+          changes.pitRoadExitPct = update.pitRoadExitPct;
+          changes.pitRoadExitSource = 'confirmed';
+        }
+        if (!Object.keys(changes).length) return;
         if (await updatePitLaneDataForTrack(trackId, changes)) {
           publishReset(trackId, await calibrationFor(trackId));
         }
@@ -199,7 +213,11 @@ export const createPitLaneBridge = (
       const data = await serialize(() => calibrationFor(track.trackId));
       return {
         ...track,
-        hasCalibration: data?.pitEntryPct != null || data?.pitExitPct != null,
+        hasCalibration:
+          data?.pitEntryPct != null ||
+          data?.pitExitPct != null ||
+          data?.pitRoadEntryPct != null ||
+          data?.pitRoadExitPct != null,
         learningPaused: isPitLaneDataEditing(),
       };
     },

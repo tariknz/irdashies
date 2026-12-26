@@ -58,8 +58,15 @@ export interface PitObservation {
   behindGapError?: number;
 }
 
+export interface PitTransitionLoss {
+  /** Loss relative to green running, negative if the entry bypasses a corner. */
+  approachSeconds?: number;
+  /** From the limiter exit through acceleration to the measurement checkpoint. */
+  mergeSeconds?: number;
+}
+
 /** One car's drive through the pit lane. Recorded for every car. */
-export interface PitTransitSample extends PitSampleContext {
+export interface PitTransitSample extends PitSampleContext, PitTransitionLoss {
   source: 'player' | 'opponent';
   raceKind?: PitRaceKind;
   observation?: PitObservation;
@@ -245,6 +252,9 @@ export interface PitStopReport {
     pitRoadMotion: number;
     racingSegment: number | null;
     transitionLoss: number | null;
+    transitions?: PitTransitionLoss;
+    /** Diagnostic subset of the exit loss, up to the outer road edge. */
+    toRoadExitSeconds?: number;
     laneLoss: number | null;
     coldLane: number | null;
     forecastMarkers?: PitLaneMarkers | null;

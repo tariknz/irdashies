@@ -1,5 +1,6 @@
 import type { PitStopTaintReason, ReferenceLap } from '@irdashies/types';
 import { PitSvFlags, TrackLocation } from '../../../types/irSdk/enums';
+import { PitRoadBoundaries, type RoadCrossing } from './PitRoadBoundaries';
 import { forwardPct } from './pitStopModel';
 
 /** Buckets per lap for each car's "last passed at" times. */
@@ -36,6 +37,9 @@ export interface DetectorFrame {
   playerTowing: boolean;
   playerReversing: boolean;
   /** Window margins around the lane, as lap fractions. */
+  trackLengthMetres?: number;
+  roadEntryPct?: number | null;
+  roadExitPct?: number | null;
   beforePct: number;
   afterPct: number;
 }
@@ -52,7 +56,15 @@ export interface ServiceObservation {
   tearOff: boolean;
 }
 
+export interface Passage {
+  roadPct: number;
+  elapsed: number;
+}
+
 export interface CompletedStop {
+  approach?: Passage;
+  merge?: Passage;
+  exitWindow?: Passage;
   carIdx: number;
   entryPct: number;
   exitPct: number;
@@ -78,6 +90,8 @@ export interface CompletedStop {
 
 /** The player's stop in progress, from pit entry to the window end. */
 export interface PlayerStopProgress {
+  approach?: Passage;
+  exitTime?: number;
   entryTime: number;
   entryPct: number;
   exitPct: number | null;
@@ -100,6 +114,10 @@ export interface DetectorEvents {
 }
 
 interface CarStop {
+  approach?: Passage;
+  merge?: Passage;
+  savedExit?: number | null;
+  continuous: boolean;
   phase: 'inLane' | 'exiting';
   entryTime: number;
   entryPct: number;
@@ -151,6 +169,7 @@ const extend = <T extends Float64Array | Uint8Array | Int8Array>(
 };
 
 export class PitStopDetector {
+  private readonly road = new PitRoadBoundaries();
   private passed: Float64Array;
   private rollingLap: Float64Array;
   private prevPct: Float64Array;
@@ -164,6 +183,7 @@ export class PitStopDetector {
   private lastTime = NaN;
   private lastCautionTime = NaN;
   private lastGapTime = NaN;
+  private lastSplitGap = NaN;
   private playerIdx = -1;
   private lastInvalidTime = NaN;
   private observedLap: ReferenceLap | null = null;
@@ -208,10 +228,12 @@ export class PitStopDetector {
     this.prevOnPitRoad.fill(0);
     this.prevSurface.fill(TrackLocation.NotInWorld);
     this.stops.clear();
+    this.road.reset();
     this.service = this.freshService();
     this.lastTime = NaN;
     this.lastCautionTime = NaN;
     this.lastGapTime = NaN;
+    this.lastSplitGap = NaN;
     this.playerIdx = -1;
     this.lastInvalidTime = NaN;
     this.observedLap = null;
@@ -249,6 +271,7 @@ export class PitStopDetector {
       this.reset();
     }
     if (frame.caution) this.lastCautionTime = frame.time;
+    if (dt > 0.25) this.lastSplitGap = frame.time;
     if (dt >= 1) this.lastGapTime = frame.time;
     if (frame.caution || dt >= 1) this.rollingLap.fill(NaN);
     const player = frame.playerCarIdx;
@@ -292,7 +315,24 @@ export class PitStopDetector {
     const stop = this.stops.get(carIdx);
     const valid = pct >= 0 && surface !== TrackLocation.NotInWorld;
 
+    const outer = this.road.observe(
+      carIdx,
+      frame.time,
+      dt,
+      this.prevPct[carIdx],
+      pct,
+      prevSurface,
+      surface,
+      wasOnPitRoad,
+      onPitRoad,
+      frame.trackLengthMetres ?? 0
+    );
+
     if (stop) {
+      if (dt > 0.25) stop.continuous = false;
+      if (stop.phase === 'exiting' && outer && !onPitRoad && !stop.merge) {
+        stop.merge = this.passage(outer, stop.exitTime, stop.exitPct, false);
+      }
       if (isPlayer && stop.phase === 'inLane' && stop.distanceMetres !== null) {
         if (dt > 0.5 || frame.speed == null || !(frame.speed >= 0)) {
           stop.distanceMetres = null;
@@ -341,6 +381,17 @@ export class PitStopDetector {
             this.lastCautionTime >= windowStartTime);
         const created: CarStop = {
           phase: 'inLane',
+          continuous:
+            this.lastSplitGap < windowStartTime ||
+            !Number.isFinite(this.lastSplitGap),
+          approach: this.passage(
+            outer ?? this.savedCrossing(carIdx, frame.roadEntryPct),
+            // entryPct is the last sample before the flag, not this frame.
+            this.prevTime[carIdx],
+            entryPct,
+            true
+          ),
+          savedExit: frame.roadExitPct,
           entryTime: frame.time,
           entryPct,
           windowStartPct,
@@ -427,6 +478,30 @@ export class PitStopDetector {
     }
   }
 
+  private savedCrossing(
+    car: number,
+    pct?: number | null
+  ): RoadCrossing | undefined {
+    if (pct == null) return;
+    const time = this.timeAt(car, pct);
+    if (Number.isFinite(time)) return { pct, time };
+  }
+
+  private passage(
+    road: RoadCrossing | undefined,
+    coneTime: number,
+    conePct: number,
+    entering: boolean
+  ): Passage | undefined {
+    if (!road) return;
+    const elapsed = entering ? coneTime - road.time : road.time - coneTime;
+    const distance = entering
+      ? forwardPct(road.pct, conePct)
+      : forwardPct(conePct, road.pct);
+    if (elapsed > 0 && elapsed <= 60 && distance > 0 && distance < 0.25)
+      return { roadPct: road.pct, elapsed };
+  }
+
   private finish(
     carIdx: number,
     stop: CarStop,
@@ -442,7 +517,23 @@ export class PitStopDetector {
     if (stop.stationary > MAX_STATIONARY_SECONDS) {
       taint(stop, 'longStop', crossing);
     }
+    const merge =
+      stop.merge ??
+      this.passage(
+        this.savedCrossing(carIdx, stop.savedExit),
+        stop.exitTime,
+        stop.exitPct,
+        false
+      );
     this.events.completed.push({
+      exitWindow: stop.continuous
+        ? { roadPct: windowEndPct, elapsed: crossing - stop.exitTime }
+        : undefined,
+      approach: stop.continuous ? stop.approach : undefined,
+      merge:
+        stop.continuous && merge && merge.elapsed <= crossing - stop.exitTime
+          ? merge
+          : undefined,
       carIdx,
       entryPct: stop.entryPct,
       exitPct: stop.exitPct,
@@ -485,6 +576,8 @@ export class PitStopDetector {
     const stop = this.stops.get(playerCarIdx);
     if (!stop) return null;
     return {
+      approach: stop.continuous ? stop.approach : undefined,
+      exitTime: stop.phase === 'exiting' ? stop.exitTime : undefined,
       entryTime: stop.entryTime,
       entryPct: stop.entryPct,
       exitPct: stop.phase === 'exiting' ? stop.exitPct : null,
