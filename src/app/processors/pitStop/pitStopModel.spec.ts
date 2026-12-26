@@ -1146,7 +1146,7 @@ describe('projectTraffic', () => {
   });
 
   it('accounts for a rival’s remaining pit loss in track gaps and class position together', () => {
-    const forecast = (seconds: number | null) =>
+    const forecast = (seconds: number | null, released = true) =>
       projectTraffic({
         ...base,
         carPcts: [0.5, 0.4],
@@ -1154,11 +1154,18 @@ describe('projectTraffic', () => {
         race: { playerIdx: 0, completed: [3, 3], classOf: () => 10 },
         include: () => false,
         pitLossSeconds: () => seconds,
+        pitNeighbour: () => released,
       });
     expect(forecast(5)).toMatchObject({
       ahead: 1,
       position: { classAfter: 2, overallAfter: 2 },
       classTraffic: { ahead: 1 },
+    });
+    expect(forecast(5, false)).toMatchObject({
+      ahead: null,
+      behind: null,
+      position: { classAfter: 2, overallAfter: 2 },
+      classTraffic: { ahead: null, behind: null },
     });
     expect(forecast(15)).toMatchObject({
       behind: 1,

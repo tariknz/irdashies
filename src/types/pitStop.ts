@@ -123,12 +123,11 @@ export interface PitRejoinNeighbours {
   behindGap: number | null;
 }
 
-export interface PitRejoinProjection {
+export interface PitRejoinTraffic {
   /** Live race order before pit entry and estimated order at rejoin. */
   position?: PitRejoinPosition;
   /** Class rivals in race order, or in track order outside a race. */
   classTraffic?: PitRejoinNeighbours & { uncertain: boolean };
-  lossSeconds: number | null;
   /** The nearest cars each side of the rejoin point when the player gets there. */
   trafficUncertain?: boolean;
   aheadCarIdx: number | null;
@@ -138,7 +137,13 @@ export interface PitRejoinProjection {
   behindGapSeconds: number | null;
 }
 
+export interface PitRejoinProjection extends PitRejoinTraffic {
+  lossSeconds: number | null;
+}
+
 export interface PitStopEstimateSnapshot extends PitRejoinProjection {
+  /** Stable fuel widget order. The map and remaining loss stay live. */
+  fuelTraffic?: PitRejoinTraffic;
   /** Alternative to waiting for the full repair, only when all other work is done. */
   leaveNow?: PitRejoinProjection;
   state: PitStopEstimateState;
