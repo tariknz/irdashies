@@ -1,8 +1,9 @@
 import { memo, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import type { LapTraceColors } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
 import { carXForWindow } from '@irdashies/utils/lapTrace/lapTraceWindow';
 import { REFERENCE_SPAN_SLOTS } from '@irdashies/domain/lapTrace/lapTraceTiles';
-import { VIEW_HEIGHT, VIEW_WIDTH, yForNorm } from './layout';
+import { gearLabels, VIEW_HEIGHT, VIEW_WIDTH, yForNorm } from './layout';
 import {
   useLapTraceFrame,
   type LapTraceFrameRefs,
@@ -163,6 +164,8 @@ export const LapTracePlot = memo(
     strokeWidth,
     carDistanceMOverride,
   }: LapTracePlotProps) => {
+    const t = useT('widgets/laptrace');
+    const gearTexts = useMemo(() => gearLabels(t), [t]);
     const referenceSpans = useRef<(SVGSVGElement | null)[]>([]);
     const markerSpans = useRef<(SVGSVGElement | null)[]>([]);
     const gearLabelSpans = useRef<(HTMLDivElement | null)[]>([]);
@@ -196,6 +199,7 @@ export const LapTracePlot = memo(
       showSpeed,
       showGhost,
       showGearLabels,
+      gearLabels: gearTexts,
       showBrakePointMarkers,
       showThrottlePointMarkers,
       showAbs,
@@ -450,7 +454,7 @@ export const LapTracePlot = memo(
             metersBehind equals metersAhead — not fixed at the midpoint. */}
         <div className="flex-none relative h-3 text-[10px] leading-none text-slate-500 tabular-nums px-0.5 pt-0.5">
           <span className="absolute left-0.5">
-            -{Math.round(metersBehind)}m
+            {t('plot.behind.short', { metres: Math.round(metersBehind) })}
           </span>
           <span
             className="absolute -translate-x-1/2"
@@ -459,7 +463,7 @@ export const LapTracePlot = memo(
             0
           </span>
           <span className="absolute right-0.5">
-            +{Math.round(metersAhead)}m
+            {t('plot.ahead.short', { metres: Math.round(metersAhead) })}
           </span>
         </div>
       </div>

@@ -584,20 +584,37 @@ describe('lapTraceBridge', () => {
       expect(mockSetIbtLastFolder).toHaveBeenCalledWith('C:/laps/spa');
     });
 
-    it('surfaces a clean error message when parsing fails', async () => {
+    it('hands over a code for the window to word when parsing fails', async () => {
       mockShowOpenDialog.mockResolvedValue({
         canceled: false,
         filePaths: ['C:/laps/broken.ibt'],
       });
       const { IbtImportError } = await import('../ibt/ibtErrors');
       mockParseIbtFile.mockRejectedValue(
-        new IbtImportError('no-valid-lap', 'No complete, clean lap was found')
+        new IbtImportError('missing-channels', 'Missing: Speed', {
+          channels: 'Speed',
+        })
       );
 
-      await expect(call('lapTrace:pickAndParseIbt')).rejects.toThrow(
-        /no complete, clean lap/i
+      expect(await call('lapTrace:pickAndParseIbt')).toEqual({
+        error: 'missing-channels',
+        values: { channels: 'Speed' },
+      });
+      expect(mockLoggerWarn).toHaveBeenCalledWith(
+        expect.stringContaining('Missing: Speed')
       );
-      expect(mockLoggerWarn).toHaveBeenCalled();
+    });
+
+    it('keeps the message of an unexpected error in the log', async () => {
+      mockShowOpenDialog.mockResolvedValue({
+        canceled: false,
+        filePaths: ['C:/laps/broken.ibt'],
+      });
+      mockParseIbtFile.mockRejectedValue(new Error('EIO: C:/laps'));
+
+      expect(await call('lapTrace:pickAndParseIbt')).toEqual({
+        error: 'failed',
+      });
     });
   });
 
@@ -675,7 +692,7 @@ describe('lapTraceBridge', () => {
       });
       mockReadFile.mockRejectedValue(new Error('disk on fire'));
 
-      await expect(call('lapTrace:pickGarage61Csv')).rejects.toThrow();
+      await call('lapTrace:pickGarage61Csv');
 
       expect(mockSetGarage61LastFolder).toHaveBeenCalledWith(
         'C:/Users/driver/Downloads/secret'
@@ -697,16 +714,16 @@ describe('lapTraceBridge', () => {
       });
     });
 
-    it('throws a clear error and logs only the basename on a read failure', async () => {
+    it('hands over a code and logs only the basename on a read failure', async () => {
       mockShowOpenDialog.mockResolvedValue({
         canceled: false,
         filePaths: ['C:/Users/driver/Downloads/secret/lap.csv'],
       });
       mockReadFile.mockRejectedValue(new Error('disk on fire'));
 
-      await expect(call('lapTrace:pickGarage61Csv')).rejects.toThrow(
-        'Could not read the selected file'
-      );
+      expect(await call('lapTrace:pickGarage61Csv')).toEqual({
+        error: 'csv-unreadable',
+      });
       expect(mockLoggerError).toHaveBeenCalledWith(
         expect.stringContaining('lap.csv'),
         expect.any(Error)

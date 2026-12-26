@@ -654,7 +654,6 @@
   "preview.fit.label": "Fit",
   "preview.fit.title": "Fit and center preview",
   "preview.help": "Scroll to zoom. Drag to pan. Edges resize the demo frame. Sample data; session visibility filters are ignored. Your overlay layout is unchanged.",
-  "preview.importUnavailable": "Import reference laps in the irDashies app.",
   "preview.lightBackground.ariaLabel": "Light preview background",
   "preview.loadError": "The preview could not load. Try again.",
   "preview.loading": "Loading preview…",
