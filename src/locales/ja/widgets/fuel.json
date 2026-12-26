@@ -20,7 +20,7 @@
   "consumptionGrid.header.laps.short": "周回",
   "consumptionGrid.header.toAdd.short": "給油量",
   "consumptionGrid.header.usePerLap.short": "燃費/周",
-  "consumptionGrid.pitNow.short": "要ピット",
+  "consumptionGrid.pitNow.short": "ピットイン",
   "consumptionGrid.pitWindow.short": "ピット時期",
   "consumptionGrid.raceLap": "レース L{{lap}}",
   "consumptionGrid.raceLapOfTotal": "レース L{{lap}} / {{total}}",
