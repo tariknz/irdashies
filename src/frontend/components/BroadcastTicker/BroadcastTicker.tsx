@@ -7,6 +7,7 @@ import {
 import { useDriverStandings } from '@irdashies/domain/standings/useDriverStandings';
 import type { Standings } from '@irdashies/domain';
 import type { BroadcastTickerConfig } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
 import { getTailwindStyle } from '@irdashies/utils/colors';
 import { formatTime } from '@irdashies/utils/time';
 import { clampSetting } from '@irdashies/utils/clampSetting';
@@ -20,10 +21,10 @@ import { useBroadcastConfig } from '@irdashies/domain/broadcast/useBroadcastConf
 import { useBroadcastExcludedCarIdxs } from '@irdashies/domain/broadcast/useBroadcastExcludedCarIdxs';
 import { TICKER_MODES, tickerEntries, type TickerMode } from './tickerEntries';
 
-const MODE_LABELS: Record<TickerMode, string> = {
-  overall: 'Standings',
-  fastest: 'Fastest Lap',
-  manufacturers: 'Manufacturers',
+const MODE_LABEL_KEYS: Record<TickerMode, string> = {
+  overall: 'page.standings',
+  fastest: 'page.fastestLap',
+  manufacturers: 'page.manufacturers',
 };
 
 const Entry = ({
@@ -96,6 +97,7 @@ export const TickerView = ({
   groups: [string, Standings[]][];
   teamRacing: boolean;
 }) => {
+  const t = useT('widgets/broadcastticker');
   const [modeIndex, setModeIndex] = useState(0);
   const mode = TICKER_MODES[modeIndex % TICKER_MODES.length];
   const entries = useMemo(
@@ -144,7 +146,7 @@ export const TickerView = ({
       <BroadcastEnter id={mode}>
         <div className="flex gap-1 pl-6 text-sm font-bold uppercase">
           <span className="rounded-t-md bg-slate-900/(--bg-opacity) px-6 py-0.5">
-            {MODE_LABELS[mode]}
+            {t(MODE_LABEL_KEYS[mode])}
           </span>
         </div>
         <div className="flex h-10 items-center overflow-hidden bg-slate-900/(--bg-opacity)">

@@ -1,5 +1,6 @@
 import { ManufacturerLogoContext } from '../../shared/CarManufacturer/ManufacturerLogoContext';
 import { useEffect, useState } from 'react';
+import { useT } from '@irdashies/i18n';
 import { useDashboard } from '@irdashies/context';
 import type {
   BroadcastConfig,
@@ -18,6 +19,8 @@ import { DEMO_GROUPS as GROUPS } from '@irdashies/domain/broadcast/demoField';
 
 const STANDINGS = GROUPS.flatMap(([, drivers]) => drivers);
 const CAR_IDXS = STANDINGS.map((s) => s.carIdx);
+/** Made up, like the cars. */
+const PREVIEW_TRACK = 'Preview Raceway';
 /** The car the preview camera is on. */
 const FOCUS_CAR = 6;
 const CHANGES = new Map([
@@ -36,9 +39,10 @@ const useCycle = (seconds: number) => {
 };
 
 const EventsPreview = ({ config }: { config?: BroadcastEventsConfig }) => {
+  const t = useT('widgets/broadcast');
   const n = useCycle(config?.showSeconds ?? 8);
   const event = previewEvent(n, CAR_IDXS, config?.kinds);
-  if (!event) return <Empty>Every event kind is off.</Empty>;
+  if (!event) return <Empty>{t('settings.preview.everyEventOff')}</Empty>;
   return (
     <EventCard
       event={event}
@@ -58,7 +62,7 @@ const WeatherPreview = ({ config }: { config?: BroadcastWeatherConfig }) => {
       }}
     >
       <WeatherView
-        popup={{ id: n, headline: wet ? 'Rain started' : 'Conditions' }}
+        popup={{ id: n, headline: wet ? 'rainStarted' : 'conditions' }}
         sample={{
           wetness: wet ? 4 : 1,
           precipitation: wet ? 0.35 : 0,
@@ -81,6 +85,7 @@ const Empty = ({ children }: { children: string }) => (
  * changes show without a session running.
  */
 export const BroadcastPreview = ({ module }: { module: string }) => {
+  const t = useT('widgets/broadcast');
   const { currentDashboard } = useDashboard();
   const config = <T,>(id: string) =>
     currentDashboard?.widgets.find((w) => w.id === id)?.config as T | undefined;
@@ -120,7 +125,7 @@ export const BroadcastPreview = ({ module }: { module: string }) => {
           <TowerView
             settings={tower}
             groups={GROUPS}
-            title={tower?.title || 'Preview Raceway'}
+            title={tower?.title || PREVIEW_TRACK}
             focusCarIdx={FOCUS_CAR}
             changes={CHANGES}
             hasTyreChoice
@@ -134,7 +139,7 @@ export const BroadcastPreview = ({ module }: { module: string }) => {
   return (
     <div className="space-y-2">
       <div className="text-xs uppercase tracking-wider text-slate-500">
-        Preview
+        {t('settings.preview.title')}
       </div>
       {/* Remounts per module so each starts its animations fresh. */}
       <ManufacturerLogoContext

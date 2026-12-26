@@ -12,8 +12,8 @@ describe('describeWeatherChange', () => {
 
   it('reports rain starting and stopping', () => {
     const wet = { ...dry, precipitation: 0.4 };
-    expect(describeWeatherChange(dry, wet)).toBe('Rain started');
-    expect(describeWeatherChange(wet, dry)).toBe('Rain stopped');
+    expect(describeWeatherChange(dry, wet)).toBe('rainStarted');
+    expect(describeWeatherChange(wet, dry)).toBe('rainStopped');
   });
 
   it('does not flip on rain hovering around one level', () => {
@@ -24,8 +24,8 @@ describe('describeWeatherChange', () => {
 
   it('reports the track wetness trend', () => {
     const damp = { ...dry, wetness: 3 };
-    expect(describeWeatherChange(dry, damp)).toBe('Track getting wetter');
-    expect(describeWeatherChange(damp, dry)).toBe('Track drying');
+    expect(describeWeatherChange(dry, damp)).toBe('trackGettingWetter');
+    expect(describeWeatherChange(damp, dry)).toBe('trackDrying');
   });
 
   it('ignores an unknown wetness reading', () => {
@@ -34,10 +34,10 @@ describe('describeWeatherChange', () => {
 
   it('reports a big track temperature swing', () => {
     expect(describeWeatherChange(dry, { ...dry, trackTemp: 34 })).toBe(
-      'Track temp rising'
+      'trackTempRising'
     );
     expect(describeWeatherChange(dry, { ...dry, trackTemp: 26 })).toBe(
-      'Track temp falling'
+      'trackTempFalling'
     );
   });
 });

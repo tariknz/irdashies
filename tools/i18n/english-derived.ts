@@ -31,15 +31,6 @@ const SERVICE = 'src/frontend/domain/pitStops/serviceEstimate.ts';
 export const DERIVED: readonly Derived[] = [
   // Widgets.
   {
-    file: 'src/frontend/components/Broadcast/Broadcast.tsx',
-    texts: ['th', 'st', 'nd', 'rd'].map((ending) => `{{number}}${ending}`),
-  },
-  {
-    file: 'src/frontend/components/BroadcastEvents/BroadcastEvents.tsx',
-    template: '{{driver}} · Lap {{lap}}',
-    texts: ['Lap {{lap}}'],
-  },
-  {
     file: 'src/frontend/components/Gantry/components/LapGraph/LapGraphView.tsx',
     template:
       'Seconds gained or lost against reference pace, from the first racing lap. Higher is better, and a flat line is running at that pace. Reference is {{reference}}.',
