@@ -1,0 +1,16 @@
+{
+  "manifest.background.opacity.label": "배경 불투명도",
+  "manifest.sessionVisibility.loneQualify.label": "단독 예선",
+  "manifest.sessionVisibility.offlineTesting.label": "오프라인 테스트",
+  "manifest.sessionVisibility.openQualify.label": "오픈 예선",
+  "manifest.sessionVisibility.practice.label": "연습",
+  "manifest.sessionVisibility.race.label": "레이스",
+  "manifest.showOnlyWhenOnTrack.description": "켜면 주행 중에만 바람을 표시합니다",
+  "manifest.showOnlyWhenOnTrack.label": "트랙 위에서만 표시",
+  "manifest.units.label": "속도 단위",
+  "manifest.units.options.Imperial.label": "mph",
+  "manifest.units.options.Metric.label": "km/h",
+  "manifest.units.options.auto.label": "자동",
+  "settings.page.description": "풍향과 풍속을 표시합니다.",
+  "title": "바람"
+}

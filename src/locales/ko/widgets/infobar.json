@@ -1,0 +1,9 @@
+{
+  "manifest.background.opacity.label": "배경 불투명도",
+  "manifest.foreground.opacity.label": "세션 바 불투명도",
+  "manifest.showOnlyWhenOnTrack.description": "차량에 타고 있지 않으면 위젯을 숨깁니다",
+  "manifest.showOnlyWhenOnTrack.label": "트랙 위에서만 표시",
+  "settings.displayOrder.description": "정보 바의 항목을 켜고 순서를 바꿉니다.",
+  "settings.page.description": "세션과 타이밍 정보를 표시하는 독립된 바입니다.",
+  "settings.page.title": "정보 바"
+}
