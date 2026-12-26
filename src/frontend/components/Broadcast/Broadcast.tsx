@@ -1,3 +1,4 @@
+import { ManufacturerLogoContext } from '../shared/CarManufacturer/ManufacturerLogoContext';
 import { useMemo } from 'react';
 import {
   sessionBarSelectors,
@@ -75,7 +76,7 @@ export const Broadcast = () => {
 
   if (!isSessionVisible) return null;
 
-  return (
+  const content = (
     <TowerView
       settings={settings}
       groups={groups}
@@ -85,6 +86,13 @@ export const Broadcast = () => {
       hasTyreChoice={hasTyreChoice}
       showGrid={showGrid}
     />
+  );
+  return (
+    <ManufacturerLogoContext
+      value={settings?.manufacturerLogoStyle ?? 'colour'}
+    >
+      {content}
+    </ManufacturerLogoContext>
   );
 };
 

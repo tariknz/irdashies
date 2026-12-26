@@ -1,3 +1,4 @@
+import { ManufacturerLogoStyleRow } from '../components/ManufacturerLogoStyleRow';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
 import { BroadcastModuleDescription } from './BroadcastModuleDescription';
 import { changeMarker } from '../components/ChangedMark';
@@ -84,6 +85,15 @@ export const BroadcastTickerSettings = ({ obsUrl }: { obsUrl?: string }) => {
                 title="Widget options"
                 scaleWidgetId={SETTING_ID}
               >
+                {mark(
+                  ['manufacturerLogoStyle'],
+                  <ManufacturerLogoStyleRow
+                    value={settings.config.manufacturerLogoStyle}
+                    onChange={(manufacturerLogoStyle) =>
+                      handleConfigChange({ manufacturerLogoStyle })
+                    }
+                  />
+                )}
                 {mark(
                   ['background'],
                   <SettingSliderRow

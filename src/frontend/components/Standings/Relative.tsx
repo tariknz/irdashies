@@ -1,3 +1,4 @@
+import { ManufacturerLogoContext } from '../shared/CarManufacturer/ManufacturerLogoContext';
 import { useMemo } from 'react';
 import { DriverInfoRow } from './components/DriverInfoRow/DriverInfoRow';
 import {
@@ -392,41 +393,7 @@ export const Relative = () => {
     return <></>;
   }
 
-  if (playerIndex === -1) {
-    return (
-      <FlagContour
-        compactMode={isCompact}
-        flags={{ enabled: flagContourStyle !== undefined }}
-        {...flagContourStyle}
-        backgroundOpacity={settings?.background?.opacity ?? 0}
-        fit={fitContent ? 'right' : undefined}
-        borderWidth={borderWidth}
-      >
-        <TitleBar titleBarSettings={settings?.titleBar} />
-        {settings?.headerBar && (settings.headerBar.enabled ?? false) && (
-          <SessionBar
-            settings={settings.headerBar}
-            opacity={settings?.foreground?.opacity}
-            position="header"
-          />
-        )}
-        <table
-          className={`${fitContentTableClass('relative', fitContent, settings?.driverName?.reactiveStatusBadges ?? true)} table-auto text-sm border-separate ${tableBorderSpacing} ${rowSeparatorsClass(settings?.rowSeparators)}`}
-        >
-          <tbody>{rows}</tbody>
-        </table>
-        {settings?.footerBar && (settings.footerBar.enabled ?? true) && (
-          <SessionBar
-            settings={settings.footerBar}
-            opacity={settings?.foreground?.opacity}
-            position="footer"
-          />
-        )}
-      </FlagContour>
-    );
-  }
-
-  return (
+  const content = (
     <FlagContour
       compactMode={isCompact}
       flags={{ enabled: flagContourStyle !== undefined }}
@@ -456,5 +423,12 @@ export const Relative = () => {
         />
       )}
     </FlagContour>
+  );
+  return (
+    <ManufacturerLogoContext
+      value={savedSettings?.manufacturerLogoStyle ?? 'colour'}
+    >
+      {content}
+    </ManufacturerLogoContext>
   );
 };

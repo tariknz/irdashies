@@ -1,3 +1,4 @@
+import { ManufacturerLogoStyleRow } from '../components/ManufacturerLogoStyleRow';
 import { useStoredTab } from '../hooks/useStoredTab';
 import { useState } from 'react';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
@@ -282,10 +283,18 @@ const DisplaySettingsList = ({
             {setting.hasSubSetting &&
               configKey === 'carManufacturer' &&
               settings.config.carManufacturer.enabled && (
-                <SettingProp
-                  path="carManufacturer.hideIfSingleMake"
-                  variant="compact"
-                />
+                <>
+                  <ManufacturerLogoStyleRow
+                    value={settings.config.manufacturerLogoStyle}
+                    onChange={(manufacturerLogoStyle) =>
+                      handleConfigChange({ manufacturerLogoStyle })
+                    }
+                  />
+                  <SettingProp
+                    path="carManufacturer.hideIfSingleMake"
+                    variant="compact"
+                  />
+                </>
               )}
             {configKey === 'avgLapTime' &&
               settings.config.avgLapTime?.enabled && (
@@ -365,6 +374,14 @@ export const RelativeSettings = ({
       widgetId={widgetId}
     >
       {(handleConfigChange) => {
+        const manufacturerLogoStyleRow = (
+          <ManufacturerLogoStyleRow
+            value={settings.config.manufacturerLogoStyle}
+            onChange={(manufacturerLogoStyle) =>
+              handleConfigChange({ manufacturerLogoStyle })
+            }
+          />
+        );
         const handleDisplayOrderChange = (newOrder: string[]) => {
           setItemsOrder(newOrder);
           handleConfigChange({ displayOrder: newOrder });
@@ -500,6 +517,7 @@ export const RelativeSettings = ({
                     {settings.config.headerBar.enabled && (
                       <>
                         <SessionBarItemsList
+                          manufacturerLogoStyleRow={manufacturerLogoStyleRow}
                           items={settings.config.headerBar.displayOrder}
                           onReorder={(newOrder) => {
                             handleConfigChange({
@@ -571,6 +589,7 @@ export const RelativeSettings = ({
                     {settings.config.footerBar.enabled && (
                       <>
                         <SessionBarItemsList
+                          manufacturerLogoStyleRow={manufacturerLogoStyleRow}
                           items={settings.config.footerBar.displayOrder}
                           onReorder={(newOrder) => {
                             handleConfigChange({
