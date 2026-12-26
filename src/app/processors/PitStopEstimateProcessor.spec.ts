@@ -1136,6 +1136,55 @@ describe('PitStopEstimateProcessor', () => {
     expect(after.lossSeconds).toBeGreaterThan(30);
   });
 
+  it('holds fuel traffic until release, refreshes once and then uses actual order', () => {
+    const processor = create(memoryStore(learnedFile()));
+    const at = (tick: number) => {
+      const t = tick / 10;
+      processor.onFrame({
+        ...frame(t, pittingCar(t), drivingCar(0.1)(t)),
+        SessionState: { value: [SessionState.Racing] },
+        CarIdxLapCompleted: {
+          value: [2 + Number(t >= 80), 2 + Number(t >= 90)],
+        },
+      } as unknown as Telemetry);
+      return processor.snapshot();
+    };
+    for (let i = 0; i < 399; i++) at(i);
+    const entry = at(399);
+    const held = at(400).fuelTraffic;
+    expect(held?.position).toEqual(entry.position);
+    expect(held?.classTraffic).toEqual(entry.classTraffic);
+    expect(held?.aheadCarIdx).toBe(OPPONENT);
+    for (let i = 401; i < 700; i++) expect(at(i).fuelTraffic).toBe(held);
+    const release = at(700);
+    expect(release.lossSeconds).toBeLessThan(entry.lossSeconds ?? NaN);
+    expect(release.fuelTraffic?.position?.classBefore).toBe(
+      entry.position?.classBefore
+    );
+    expect(release.fuelTraffic?.classTraffic).toEqual(release.classTraffic);
+    expect(release.fuelTraffic?.behindCarIdx).toBe(OPPONENT);
+    for (let i = 701; i < 900; i++)
+      expect(at(i).fuelTraffic).toBe(release.fuelTraffic);
+    expect(at(900).fuelTraffic?.classTraffic?.behindGap).toBeCloseTo(5);
+    for (let i = 901; i < 1010; i++) at(i);
+    expect(at(1010).fuelTraffic).toBeUndefined();
+  });
+
+  it('drops the held traffic on seek, session change and disconnect', () => {
+    for (const reset of ['seek', 'session', 'disconnect']) {
+      const processor = create(memoryStore(learnedFile()));
+      drive(processor, pittingCar, drivingCar(0.2), 55);
+      expect(processor.snapshot().fuelTraffic).toBeDefined();
+      if (reset === 'disconnect') processor.onLifecycle({ type: 'disconnect' });
+      else
+        processor.onFrame({
+          ...frame(1, pittingCar(1), drivingCar(0.2)(1)),
+          SessionNum: { value: [reset === 'session' ? 1 : 0] },
+        } as unknown as Telemetry);
+      expect(processor.snapshot().fuelTraffic).toBeUndefined();
+    }
+  });
+
   it('lets the observed order take over after a quicker than planned pit exit', () => {
     const file = learnedFile();
     file.transit['10:20'][0].windowSeconds += 4;

@@ -12,6 +12,7 @@
     "start": "electron-forge start --enable-logging",
     "pit:validate": "tsx tools/pit-validation.ts",
     "pit:results": "tsx tools/pit-validation.ts",
+    "pit:eval": "tsx tools/pit-rejoin-eval.ts",
     "release-notes:check-discord": "node tools/check-discord-release.mts",
     "release-notes:preview": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/preview-release-notes.mjs",
     "generate-assets": "npx tsx ./tools/index.ts",

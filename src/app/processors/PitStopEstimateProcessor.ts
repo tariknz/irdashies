@@ -9,6 +9,7 @@ import type {
   PitRejoinNeighbours,
   PitRejoinPosition,
   PitRejoinProjection,
+  PitRejoinTraffic,
   PitServiceStartForecast,
   PitStopModelFile,
   PitStopReport,
@@ -19,9 +20,13 @@ import type {
   SessionLifecycleEvent,
   Telemetry,
 } from '@irdashies/types';
-import { GlobalFlags, TrackLocation } from '@irdashies/types';
 import { resolvePitLane } from '../../shared/pitLane';
-import { PitSvFlags, SessionState } from '../../types/irSdk/enums';
+import {
+  GlobalFlags,
+  TrackLocation,
+  PitSvFlags,
+  SessionState,
+} from '../../types/irSdk/enums';
 import type { PitStopModelPersistence } from '../storage/pitStopModel';
 import type { TelemetryProcessor } from './TelemetryProcessor';
 import { PitStopDetector } from './pitStop/PitStopDetector';
@@ -114,13 +119,10 @@ const NO_AROUND: Around = {
   behindGap: null,
 };
 
-function sameProjection(
-  current?: PitRejoinProjection,
-  next?: PitRejoinProjection
-) {
-  if (!current || !next) return current === next;
+function sameTraffic(current?: PitRejoinTraffic, next?: PitRejoinTraffic) {
+  if (current === next) return true;
+  if (!current || !next) return false;
   return (
-    current.lossSeconds === next.lossSeconds &&
     current.position?.classBefore === next.position?.classBefore &&
     current.position?.classAfter === next.position?.classAfter &&
     current.position?.overallBefore === next.position?.overallBefore &&
@@ -138,6 +140,9 @@ function sameProjection(
   );
 }
 
+const sameProjection = (a?: PitRejoinProjection, b?: PitRejoinProjection) =>
+  a?.lossSeconds === b?.lossSeconds && sameTraffic(a, b);
+
 interface CarInfo {
   carId: number;
   carClassId: number;
@@ -148,6 +153,9 @@ interface CarInfo {
 
 /** The estimate as it stood at pit entry, counted down during the stop. */
 interface StopPlan {
+  entryTraffic?: PitRejoinTraffic;
+  repairTraffic?: PitRejoinTraffic;
+  releaseTraffic?: PitRejoinTraffic;
   lane: Estimate;
   service: Estimate;
   serviceChanged?: boolean;
@@ -155,6 +163,20 @@ interface StopPlan {
   weak: boolean;
   reference: ReferenceLap | null;
   fallbackLap: number | null;
+}
+
+// Copy only the published display fields. Never retain an entire snapshot
+// (including the previous stop's order) or mutable detector state.
+function displayTraffic(p: PitRejoinProjection): PitRejoinTraffic {
+  return {
+    position: p.position,
+    classTraffic: p.classTraffic,
+    trafficUncertain: p.trafficUncertain,
+    aheadCarIdx: p.aheadCarIdx,
+    aheadGapSeconds: p.aheadGapSeconds,
+    behindCarIdx: p.behindCarIdx,
+    behindGapSeconds: p.behindGapSeconds,
+  };
 }
 
 type Include = (carIdx: number) => boolean;
@@ -537,6 +559,8 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
         ...this.lastTraffic,
       };
       this.stopPlan = this.lastPlan;
+      if (this.stopPlan)
+        this.stopPlan.entryTraffic = displayTraffic(this.latest);
       this.tyres = newTyreClock();
     }
     if (
@@ -742,7 +766,8 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     reference: ReferenceLap | null,
     fallbackLap: number | null,
     pitLossSeconds?: (carIdx: number) => number | null,
-    tieSeconds = 0
+    tieSeconds = 0,
+    pitNeighbour?: Include
   ): Around {
     const player = this.cars.get(this.playerCarIdx);
     if (offsetPct === null || !player) return NO_AROUND;
@@ -776,6 +801,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       playerLapSeconds: playerPace,
       carPcts: pcts,
       pitLossSeconds,
+      pitNeighbour,
       previous: this.lastTraffic,
       tieSeconds,
       entryGaps:
@@ -1502,6 +1528,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       state: caution ? 'unreliable' : plan.weak ? 'calibrating' : 'ok',
       stopNeeded,
       inStop: true,
+      progress,
       laneSeconds: plan.lane.seconds,
       serviceSeconds:
         this.pendingPrediction?.breakdown?.serviceSeconds ?? service.seconds,
@@ -1533,6 +1560,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     state: PitStopEstimateSnapshot['state'];
     stopNeeded: boolean | null;
     inStop: boolean;
+    progress?: PlayerStopProgress;
   }) {
     const { losses, pcts, reference, fallbackLap } = input;
     const playerPct = pcts[this.playerCarIdx];
@@ -1574,7 +1602,12 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
           const lost = input.time - stop.windowStartTime - driven;
           return Math.max(0, input.laneSeconds + stationary - lost);
         },
-        tieSeconds
+        tieSeconds,
+        // Count all known pit delays for position, but only name a pitting
+        // rival in the release forecast once it has also left its stall.
+        input.progress?.leftStall
+          ? (idx) => this.detector.leftStall(idx)
+          : undefined
       );
     const traffic = project(
       losses.mid,
@@ -1584,7 +1617,11 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       input.inStop ? Math.min(1, (losses.far - losses.near) / 2) : 0
     );
     const entry = input.inStop ? this.pendingPrediction?.position : undefined;
-    const projection = (traffic: Around, loss: number): PitRejoinProjection => {
+    const projection = (
+      traffic: Around,
+      loss: number,
+      observed = false
+    ): PitRejoinProjection => {
       const position =
         entry && traffic.position
           ? {
@@ -1600,8 +1637,9 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       // A neighbour inside the loss band can switch sides. Reuse the signed
       // gaps from the centre projection instead of scanning the field again.
       const uncertain = (pair: PitRejoinNeighbours) =>
-        (pair.aheadGap !== null && pair.aheadGap <= nearer) ||
-        (pair.behindGap !== null && pair.behindGap <= farther);
+        !observed &&
+        ((pair.aheadGap !== null && pair.aheadGap <= nearer) ||
+          (pair.behindGap !== null && pair.behindGap <= farther));
       const rivals = traffic.classTraffic;
       return {
         position,
@@ -1624,10 +1662,39 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       leave === undefined
         ? undefined
         : projection(project(leave, offset(leave), 0), leave);
+    const live = projection(traffic, losses.mid);
+    const { progress } = input;
+    const plan = this.stopPlan;
+    let fuelTraffic: PitRejoinTraffic | undefined;
+    if (progress && plan) {
+      if (progress.exitPct !== null) {
+        // Once back on track, report the observed order even if the map
+        // is still fading out a residual lane-time error.
+        const actual = this.projectedTraffic(
+          pcts,
+          input.include,
+          0,
+          0,
+          null,
+          reference,
+          fallbackLap
+        );
+        fuelTraffic = displayTraffic(projection(actual, 0, true));
+      } else {
+        // If the menu changes to a repair decision, the original estimate
+        // omits that wait. Hold the new finish order through the end of
+        // repairs. The alternative "leave now" continues to move with time.
+        if (leaveNow) plan.repairTraffic ??= displayTraffic(live);
+        if (progress.leftStall) plan.releaseTraffic ??= displayTraffic(live);
+        fuelTraffic =
+          plan.releaseTraffic ?? plan.repairTraffic ?? plan.entryTraffic;
+      }
+    }
     this.lastTraffic = traffic;
     this.publish({
       state: input.state,
-      ...projection(traffic, losses.mid),
+      ...live,
+      fuelTraffic,
       leaveNow,
       offsetPct: round(mid?.offsetPct ?? null, 4),
       offsetNearPct: round(near?.offsetPct ?? null, 4),
@@ -1645,6 +1712,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     if (
       current.state === next.state &&
       sameProjection(current, next) &&
+      sameTraffic(current.fuelTraffic, next.fuelTraffic) &&
       sameProjection(current.leaveNow, next.leaveNow) &&
       current.offsetPct === next.offsetPct &&
       current.offsetNearPct === next.offsetNearPct &&
