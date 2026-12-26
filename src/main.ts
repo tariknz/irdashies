@@ -64,6 +64,7 @@ import {
   loadPitStopModel,
 } from './app/storage/pitStopModel';
 import { flushPitStopReportsOnShutdown } from './app/storage/pitStopReports';
+import { startCommunityTiming } from './app/storage/communityTiming';
 import {
   flushGarage61SearchSessionOnShutdown,
   saveGarage61SearchSession,
@@ -524,6 +525,9 @@ void app.whenReady().then(async () => {
     channelBus
   );
   await loadPitStopModel();
+  if (app.isPackaged && !process.env.IRDASHIES_TELEMETRY_REPLAY) {
+    await startCommunityTiming(app.getPath('userData'));
+  }
   await iRacingSDKSetup(overlayManager, channelBus);
   setupTapeReplayBridge(getCurrentBridge);
   if (process.env.IRDASHIES_TELEMETRY_REPLAY) createTapeReplayWindow();

@@ -1,0 +1,92 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { CommunityTimingCache } from './communityTiming';
+import { MAX_CATALOGUE_BYTES } from '../../shared/pitTimingCatalogue';
+
+const key = '10:30:600';
+const entry = { seconds: 19, spread: 2, contributors: 5 };
+const timings = { [key]: entry };
+const catalogue = JSON.stringify({ version: 1, timings });
+const request = vi.fn<typeof fetch>();
+let folder: string;
+let file: string;
+
+beforeEach(async () => {
+  folder = await mkdtemp(join(tmpdir(), 'pit-cache-'));
+  file = join(folder, 'pit-timing.json');
+  vi.stubGlobal('fetch', request.mockReset());
+});
+
+afterEach(async () => {
+  vi.unstubAllGlobals();
+  await rm(folder, { recursive: true, force: true });
+});
+
+it('downloads without credentials, persists a cold start and skips fresh checks', async () => {
+  const cache = new CommunityTimingCache(file);
+  await cache.load();
+  expect(cache.read()).toBeUndefined();
+  request.mockResolvedValueOnce(new Response(catalogue));
+  await cache.refresh();
+  expect(request).toHaveBeenCalledWith(
+    'https://raw.githubusercontent.com/tariknz/irdashies/pit-timing-data/pit-timing.json',
+    { redirect: 'error', signal: expect.any(AbortSignal) }
+  );
+  expect(cache.read()).toEqual(timings);
+  const restarted = new CommunityTimingCache(file);
+  await restarted.load();
+  await restarted.refresh();
+  expect(restarted.read()).toEqual(timings);
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it('repairs a corrupt file and replaces stale tables instead of retaining withdrawn rows', async () => {
+  await writeFile(file, '{');
+  const cache = new CommunityTimingCache(file);
+  await cache.load();
+  request.mockResolvedValueOnce(new Response(catalogue));
+  await cache.refresh();
+  expect(cache.read()).toEqual(timings);
+  await utimes(file, 1, 1);
+  const next = { ['observed:' + key]: entry };
+  request.mockResolvedValueOnce(Response.json({ version: 1, timings: next }));
+  await cache.load();
+  await cache.refresh();
+  expect(cache.read()).toEqual(next);
+  expect(JSON.parse(await readFile(file, 'utf8')).timings).toEqual(next);
+});
+
+it('keeps the last good catalogue on failure, truncation or incompatible data', async () => {
+  await writeFile(file, catalogue);
+  await utimes(file, 1, 1);
+  const cache = new CommunityTimingCache(file);
+  await cache.load();
+  request.mockRejectedValueOnce(Error('offline'));
+  await cache.refresh();
+  for (const response of [
+    new Response(catalogue, { status: 500 }),
+    new Response('{'),
+    new Response(catalogue + ' '.repeat(MAX_CATALOGUE_BYTES)),
+    Response.json({ version: 2, timings }),
+    Response.json({ version: 1, timings: {} }),
+    ...[
+      { ...entry, seconds: 180 },
+      { ...entry, contributors: 4 },
+      { ...entry, spread: 20 },
+      { ...entry, driver: 'private' },
+    ].map((row) =>
+      Response.json({ version: 1, timings: { ...timings, '1:2:600': row } })
+    ),
+    Response.json({
+      version: 1,
+      timings: { 'observed:fuel10:imsa:12': entry },
+    }),
+  ]) {
+    request.mockResolvedValueOnce(response);
+    await cache.refresh();
+    expect(cache.read()).toEqual(timings);
+    expect(await readFile(file, 'utf8')).toBe(catalogue);
+  }
+});

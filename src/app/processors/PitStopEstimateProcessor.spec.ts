@@ -282,6 +282,37 @@ const drive = (
 };
 
 describe('PitStopEstimateProcessor', () => {
+  it('pins downloaded estimates until the next weekend and excludes replay sessions', () => {
+    let seconds = 19;
+    const communityTiming = vi.fn(() => ({
+      '10:30:600': { seconds, spread: 2, contributors: 5 },
+    }));
+    const processor = new PitStopEstimateProcessor({
+      persistence: memoryStore(),
+      referenceLaps: () => references,
+      fuel: () => undefined,
+      communityTiming,
+    });
+    const predict = (id: number) => {
+      const info = session();
+      info.WeekendInfo.SubSessionID = id;
+      processor.init(info);
+      const f = frame(0, drivingCar(0.05)(0), drivingCar(0.87)(0));
+      f.PitSvFlags.value[0] = 0;
+      processor.onFrame(f);
+      return processor.snapshot().lossSeconds;
+    };
+    processor.onLifecycle({ type: 'enter', replay: false });
+    expect(predict(1)).toBe(19);
+    seconds = 25;
+    expect(predict(1)).toBe(19);
+    expect(predict(2)).toBe(25);
+    processor.onLifecycle({ type: 'disconnect' });
+    processor.onLifecycle({ type: 'enter', replay: true });
+    expect(predict(2)).not.toBe(25);
+    expect(communityTiming).toHaveBeenCalledTimes(2);
+  });
+
   it('stays hidden without dependencies', () => {
     const processor = new PitStopEstimateProcessor(null);
     processor.init(session());

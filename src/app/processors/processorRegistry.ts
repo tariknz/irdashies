@@ -75,7 +75,12 @@ interface ProcessorRegistryOptions {
   /** Learned pit timings. Without it the pit exit estimate stays hidden. */
   pitStopEstimate?: Pick<
     PitStopEstimateDependencies,
-    'persistence' | 'pitLane' | 'personalBest' | 'report' | 'now'
+    | 'persistence'
+    | 'pitLane'
+    | 'personalBest'
+    | 'report'
+    | 'now'
+    | 'communityTiming'
   >;
 }
 
@@ -184,6 +189,9 @@ export const createProcessorDefinitions = ({
         pitStopEstimate
           ? {
               ...pitStopEstimate,
+              communityTiming: aggregateReplay
+                ? undefined
+                : pitStopEstimate.communityTiming,
               persistence: aggregateReplay
                 ? memoryOverlay(pitStopEstimate.persistence)
                 : pitStopEstimate.persistence,
