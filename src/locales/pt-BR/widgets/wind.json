@@ -1,0 +1,16 @@
+{
+  "manifest.background.opacity.label": "Opacidade do fundo",
+  "manifest.sessionVisibility.loneQualify.label": "Classificação individual",
+  "manifest.sessionVisibility.offlineTesting.label": "Testes offline",
+  "manifest.sessionVisibility.openQualify.label": "Classificação aberta",
+  "manifest.sessionVisibility.practice.label": "Treino",
+  "manifest.sessionVisibility.race.label": "Corrida",
+  "manifest.showOnlyWhenOnTrack.description": "Se ativado, o vento só aparece enquanto você pilota",
+  "manifest.showOnlyWhenOnTrack.label": "Mostrar só quando estiver na pista",
+  "manifest.units.label": "Unidades de velocidade",
+  "manifest.units.options.Imperial.label": "mph",
+  "manifest.units.options.Metric.label": "km/h",
+  "manifest.units.options.auto.label": "Automático",
+  "settings.page.description": "Mostra a direção e a velocidade do vento.",
+  "title": "Vento"
+}

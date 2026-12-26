@@ -1,0 +1,9 @@
+{
+  "page.fastestLap": "Volta mais rápida",
+  "page.manufacturers": "Montadoras",
+  "page.standings": "Classificação",
+  "settings.page.description": "Ticker rolando na parte de baixo da tela. Após cada volta completa ele avança: classificação, voltas mais rápidas e depois o melhor carro de cada montadora.",
+  "settings.page.title": "Ticker da transmissão",
+  "settings.secondsPerCar": "Segundos por carro",
+  "settings.translucent.description": "Deixa o widget inteiro translúcido, texto incluído, para cobrir menos a transmissão."
+}
