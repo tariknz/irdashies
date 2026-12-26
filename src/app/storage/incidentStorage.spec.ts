@@ -426,3 +426,42 @@ describe('incidentStorage', () => {
     expect(onDisk.map((incident) => incident.id)).toEqual(['old', 'new']);
   });
 });
+
+it('rejects additions at capacity and refuses corrupt files even with a warm cache', async () => {
+  const { mergeIncidents, loadIncidents } = await import('./incidentStorage');
+  const { MAX_INCIDENTS_PER_SESSION } = await import('../eventHistory');
+  const file = path.join(tmpDir, 'incidents-123.json');
+  const before = JSON.stringify(
+    Array.from({ length: MAX_INCIDENTS_PER_SESSION }, (_, i) => ({
+      ...makeIncident(String(i)),
+      sessionTime: 10 + i * 5,
+    }))
+  );
+  fs.writeFileSync(file, before);
+  await loadIncidents('123', tmpDir);
+  await expect(
+    mergeIncidents('123', [makeIncident('new')], tmpDir)
+  ).rejects.toThrow();
+  expect(fs.readFileSync(file, 'utf8')).toBe(before);
+  fs.writeFileSync(file, '[null]');
+  await expect(mergeIncidents('123', [], tmpDir)).rejects.toThrow();
+  expect(fs.readFileSync(file, 'utf8')).toBe('[null]');
+});
+
+it('serializes overlapping rebuild checkpoints without losing either addition', async () => {
+  const { mergeIncidents, loadIncidents, __resetForTests } =
+    await import('./incidentStorage');
+  await Promise.all(
+    [10, 20, 30].map((sessionTime) =>
+      mergeIncidents(
+        '123',
+        [{ ...makeIncident(String(sessionTime)), sessionTime }],
+        tmpDir
+      )
+    )
+  );
+  __resetForTests();
+  expect(
+    (await loadIncidents('123', tmpDir)).map((item) => item.sessionTime)
+  ).toEqual([10, 20, 30]);
+});

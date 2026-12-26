@@ -13,8 +13,6 @@ import { IncidentProcessor } from './IncidentProcessor';
 import { LapHistoryProcessor } from './LapHistoryProcessor';
 import { PitStopProcessor } from './PitStopProcessor';
 import { REBUILD_SPEEDS } from './rebuildSpeeds';
-import type { LapHistoryPersistence } from './lapHistoryRuntime';
-import type { PitStopPersistence } from './pitStopRuntime';
 import type { ReplayRebuildRecord } from '../storage/replayRebuilds';
 import { isArchivableSubSessionId } from './ReplayContextProcessor';
 import logger from '../logger';
@@ -66,6 +64,7 @@ export class ReplayRebuildRuntime {
   } | null = null;
   private savedReplayFrame: number | null = null;
   private currentSession: Session | null = null;
+  private finishing?: Promise<void>;
   private checkpointSubSessionId = '';
   private pendingIncidentSaves: Incident[] = [];
   private incidentSaveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -83,15 +82,37 @@ export class ReplayRebuildRuntime {
       subSessionId: string,
       incidents: readonly Incident[]
     ) => Promise<void>,
-    private readonly lapHistoryPersistence: LapHistoryPersistence,
-    private readonly pitStopPersistence: PitStopPersistence,
+    private readonly mergeLaps: (
+      id: string,
+      snapshot: LapHistorySnapshot
+    ) => Promise<void>,
+    private readonly mergeStops: (
+      key: PitStopSessionKey,
+      stops: readonly PitStopRecord[]
+    ) => Promise<void>,
     private readonly onRebuildComplete: (
       record: ReplayRebuildRecord
     ) => Promise<void>,
     private readonly onReplayContextRefresh: () => void
   ) {}
 
+  onSourceChanged(): void {
+    this.currentSession = null;
+    this.savedReplayFrame = null;
+    this.observedReplayFrame = null;
+    if (this.state.kind === 'running' || this.state.kind === 'interrupted') {
+      void this.savePendingIncidents();
+      this.reset();
+    }
+  }
+
   onSession(session: Session): void {
+    if (
+      this.currentSession &&
+      this.currentSession.WeekendInfo?.SubSessionID !==
+        session.WeekendInfo?.SubSessionID
+    )
+      this.onSourceChanged();
     this.currentSession = session;
     if (this.sweepLapProc) this.sweepLapProc.init(session);
     if (this.sweepPitProc) this.sweepPitProc.init(session);
@@ -181,7 +202,9 @@ export class ReplayRebuildRuntime {
 
   async resume(): Promise<void> {
     if (this.state.kind !== 'interrupted') return;
+    const interrupted = this.state;
     await this.incidentSaveChain;
+    if (this.state !== interrupted) return;
     this.incidentSaveError = null;
     if (this.pendingIncidentSaves.length > 0) this.scheduleIncidentSave();
     const { sessionNums, currentSessionIdx, progress } = this.state;
@@ -213,6 +236,7 @@ export class ReplayRebuildRuntime {
   }
 
   async flushOnShutdown(): Promise<void> {
+    await this.finishing;
     await this.savePendingIncidents();
   }
 
@@ -223,7 +247,7 @@ export class ReplayRebuildRuntime {
     seek = true
   ): void {
     if (sessionIdx >= sessionNums.length) {
-      void this.finishRebuild(sessionNums, progress);
+      this.finishing = this.finishRebuild(sessionNums, progress);
       return;
     }
 
@@ -371,10 +395,13 @@ export class ReplayRebuildRuntime {
       await this.incidentSaveChain;
       return;
     }
+    const eventId = this.checkpointSubSessionId;
+    const queue = this.pendingIncidentSaves;
     this.incidentSaveChain = this.incidentSaveChain.then(async () => {
       try {
-        await this.mergeIncidents(this.checkpointSubSessionId, incidents);
+        await this.mergeIncidents(eventId, incidents);
       } catch (err) {
+        if (queue !== this.pendingIncidentSaves) return;
         this.pendingIncidentSaves.unshift(...incidents);
         this.incidentSaveError = err;
         logger.error(
@@ -394,8 +421,7 @@ export class ReplayRebuildRuntime {
     this.state = { kind: 'writing' };
     this.publish();
 
-    const subSessionId =
-      this.currentSession?.WeekendInfo?.SubSessionID?.toString() ?? '';
+    const subSessionId = this.checkpointSubSessionId;
     logger.info(`[ReplayRebuild] Writing results for ${subSessionId}`);
 
     try {
@@ -407,10 +433,8 @@ export class ReplayRebuildRuntime {
       }
       await this.mergeIncidents(subSessionId, progress.incidents);
 
-      for (const [sessionNum, lapSnapshot] of progress.lapSnapshots) {
-        await this.lapHistoryPersistence.save(subSessionId, lapSnapshot);
-        await this.lapHistoryPersistence.seal(subSessionId, lapSnapshot);
-        void sessionNum;
+      for (const lapSnapshot of progress.lapSnapshots.values()) {
+        await this.mergeLaps(subSessionId, lapSnapshot);
       }
 
       for (const [key, stops] of progress.pitStops) {
@@ -423,7 +447,9 @@ export class ReplayRebuildRuntime {
             subSessionId: subNum,
             sessionNum,
           };
-          await this.pitStopPersistence.save(pitKey, stops);
+          if (String(subNum) !== subSessionId)
+            throw new Error('Pit archive event mismatch');
+          await this.mergeStops(pitKey, stops);
         }
       }
 

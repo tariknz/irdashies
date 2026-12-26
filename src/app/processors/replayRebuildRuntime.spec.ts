@@ -1,3 +1,7 @@
+import * as fs from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import { createPitStopHistoryStore } from '../storage/pitStopHistory';
 import { describe, expect, it, vi } from 'vitest';
 import type { IrSdkSourceBridge, Session, Telemetry } from '@irdashies/types';
 import { IncidentType } from '@irdashies/types';
@@ -52,8 +56,8 @@ describe('ReplayRebuildRuntime', () => {
       { publish: vi.fn() } as unknown as ChannelBus,
       () => undefined,
       mergeIncidents,
-      { save: vi.fn(), seal: vi.fn(), load: vi.fn() },
-      { save: vi.fn(), load: vi.fn() },
+      vi.fn(),
+      vi.fn(),
       vi.fn().mockResolvedValue(undefined),
       vi.fn()
     );
@@ -78,8 +82,8 @@ describe('ReplayRebuildRuntime', () => {
       { publish } as unknown as ChannelBus,
       () => bridge,
       mergeIncidents,
-      { save: vi.fn(), seal: vi.fn(), load: vi.fn() },
-      { save: vi.fn(), load: vi.fn() },
+      vi.fn(),
+      vi.fn(),
       vi.fn().mockResolvedValue(undefined),
       vi.fn()
     );
@@ -132,8 +136,8 @@ describe('ReplayRebuildRuntime', () => {
         { publish: vi.fn() } as unknown as ChannelBus,
         () => bridge,
         mergeIncidents,
-        { save: vi.fn(), seal: vi.fn(), load: vi.fn() },
-        { save: vi.fn(), load: vi.fn() },
+        vi.fn(),
+        vi.fn(),
         vi.fn().mockResolvedValue(undefined),
         vi.fn()
       );
@@ -173,8 +177,8 @@ describe('ReplayRebuildRuntime', () => {
             changeReplayPosition: vi.fn(),
           }) as unknown as IrSdkSourceBridge,
         vi.fn().mockRejectedValue(new Error('disk full')),
-        { save: vi.fn(), seal: vi.fn(), load: vi.fn() },
-        { save: vi.fn(), load: vi.fn() },
+        vi.fn(),
+        vi.fn(),
         vi.fn().mockResolvedValue(undefined),
         vi.fn()
       );
@@ -206,8 +210,8 @@ describe('ReplayRebuildRuntime', () => {
       { publish: vi.fn() } as unknown as ChannelBus,
       () => bridge,
       vi.fn().mockResolvedValue(undefined),
-      { save: vi.fn(), seal: vi.fn(), load: vi.fn() },
-      { save: vi.fn(), load: vi.fn() },
+      vi.fn(),
+      vi.fn(),
       complete,
       vi.fn()
     );
@@ -248,8 +252,8 @@ describe('ReplayRebuildRuntime', () => {
       { publish: vi.fn() } as unknown as ChannelBus,
       () => bridge,
       vi.fn().mockResolvedValue(undefined),
-      { save: vi.fn(), seal: vi.fn(), load: vi.fn() },
-      { save: vi.fn(), load: vi.fn() },
+      vi.fn(),
+      vi.fn(),
       complete,
       vi.fn()
     );
@@ -302,8 +306,8 @@ describe('ReplayRebuildRuntime', () => {
       { publish } as unknown as ChannelBus,
       () => bridge,
       vi.fn().mockResolvedValue(undefined),
-      { save: vi.fn(), seal: vi.fn(), load: vi.fn() },
-      { save: vi.fn(), load: vi.fn() },
+      vi.fn(),
+      vi.fn(),
       vi.fn().mockResolvedValue(undefined),
       vi.fn()
     );
@@ -343,8 +347,8 @@ describe('ReplayRebuildRuntime', () => {
           changeReplayPosition: vi.fn(),
         }) as unknown as IrSdkSourceBridge,
       vi.fn().mockResolvedValue(undefined),
-      { save: vi.fn(), seal: vi.fn(), load: vi.fn() },
-      { save: vi.fn(), load: vi.fn() },
+      vi.fn(),
+      vi.fn(),
       complete,
       vi.fn()
     );
@@ -362,4 +366,109 @@ describe('ReplayRebuildRuntime', () => {
     await vi.waitFor(() => expect(complete).toHaveBeenCalledOnce());
     expect(complete.mock.calls[0][0].sessionNums).toEqual([0]);
   });
+});
+
+it.each(['event', 'source'])(
+  'discards scan progress on a %s change and pins pending incidents to the original archive',
+  async (change) => {
+    const merge = vi.fn().mockResolvedValue(undefined);
+    const complete = vi.fn();
+    const runtime = new ReplayRebuildRuntime(
+      { publish: vi.fn() } as unknown as ChannelBus,
+      () => undefined,
+      merge,
+      vi.fn(),
+      vi.fn(),
+      complete,
+      vi.fn()
+    );
+    runtime.onSession(session());
+    await runtime.start([0]);
+    runtime.onFrame(frame(0, 0));
+    runtime.onFrame(frame(24, 0.4, true));
+    runtime.onFrame(frame(48, 0.8, true));
+    runtime.onFrame(frame(72, 1.2, true));
+    if (change === 'source') runtime.onSourceChanged();
+    else {
+      const next = session();
+      next.WeekendInfo.SubSessionID = 456;
+      runtime.onSession(next);
+    }
+    await runtime.resume();
+    runtime.finishScan();
+    await runtime.flushOnShutdown();
+    expect(runtime.getSnapshot().status.kind).toBe('idle');
+    expect(merge).toHaveBeenCalledExactlyOnceWith(
+      '123',
+      expect.arrayContaining([
+        expect.objectContaining({ type: IncidentType.PitEntry }),
+      ])
+    );
+    expect(complete).not.toHaveBeenCalled();
+  }
+);
+
+it('waits for history persistence on shutdown and never reports completion after a failed write', async () => {
+  const complete = vi.fn();
+  const pending = Promise.withResolvers<undefined>();
+  const mergeLaps = vi.fn(() => pending.promise);
+  const runtime = new ReplayRebuildRuntime(
+    { publish: vi.fn() } as unknown as ChannelBus,
+    () => undefined,
+    vi.fn(),
+    mergeLaps,
+    vi.fn(),
+    complete,
+    vi.fn()
+  );
+  runtime.onSession(session());
+  await runtime.start([0]);
+  runtime.onFrame(frame(0, 0));
+  runtime.finishScan();
+  const shutdown = runtime.flushOnShutdown();
+  await vi.waitFor(() => expect(mergeLaps).toHaveBeenCalled());
+  expect(complete).not.toHaveBeenCalled();
+  pending.reject(new Error('write failed'));
+  await shutdown;
+  expect(complete).not.toHaveBeenCalled();
+  expect(runtime.getSnapshot().status.kind).toBe('idle');
+});
+
+it('retains all three completed stops on disk after Finish scan at the first stop', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'rebuild-pits-'));
+  try {
+    const file = path.join(dir, 'pits.json');
+    const key = { subSessionId: 123, sessionNum: 0 };
+    const scan = async (visits: number) => {
+      const store = createPitStopHistoryStore(file);
+      const complete = vi.fn();
+      const runtime = new ReplayRebuildRuntime(
+        { publish: vi.fn() } as unknown as ChannelBus,
+        () => undefined,
+        vi.fn(),
+        vi.fn(),
+        store.merge,
+        complete,
+        vi.fn()
+      );
+      runtime.onSession(session());
+      await runtime.start([0]);
+      runtime.onFrame(frame(0, 0));
+      for (let i = 0; i < visits; i++) {
+        runtime.onFrame(frame(i * 50 + 10, i * 100 + 10, true));
+        runtime.onFrame(frame(i * 50 + 30, i * 100 + 40, false));
+      }
+      runtime.finishScan();
+      await runtime.flushOnShutdown();
+      expect(complete).toHaveBeenCalledOnce();
+      const reopened = createPitStopHistoryStore(file);
+      await reopened.load();
+      return reopened.get(key);
+    };
+    const before = await scan(3);
+    expect(before).toHaveLength(3);
+    expect(await scan(1)).toEqual(before);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
 });

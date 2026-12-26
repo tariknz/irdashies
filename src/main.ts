@@ -105,6 +105,7 @@ import {
   flushLapHistoryOnShutdown,
   listArchivedLapHistorySessions,
   loadArchivedLapHistory,
+  mergeLapHistory,
   loadLapHistory,
   pruneOldSessions as pruneOldLapHistorySessions,
   rehydrateLapHistory,
@@ -270,7 +271,8 @@ let disposeRendererDataSubscriptions: (() => void) | undefined;
 
 function followTelemetrySource(
   onSession: (session: Session) => void,
-  onFrame: (telemetry: Telemetry) => void
+  onFrame: (telemetry: Telemetry) => void,
+  onSourceChanged?: () => void
 ): () => void {
   let unsubscribeSession: (() => void) | undefined;
   let unsubscribeTelemetry: (() => void) | undefined;
@@ -283,6 +285,7 @@ function followTelemetrySource(
   };
   const bindSource = () => {
     unsubscribeSource();
+    onSourceChanged?.();
     const bridge = getCurrentBridge();
     unsubscribeSession = bridge?.onSessionData(onSession);
     unsubscribeTelemetry = bridge?.onTelemetry(onFrame);
@@ -615,8 +618,8 @@ void app.whenReady().then(async () => {
     channelBus,
     () => getCurrentBridge(),
     mergeIncidents,
-    lapHistoryPersistence,
-    pitStopPersistence,
+    mergeLapHistory,
+    (key, stops) => getPitStopHistoryStore().merge(key, stops),
     async (record) => {
       await saveRebuildRecord(record);
     },
@@ -624,8 +627,12 @@ void app.whenReady().then(async () => {
   );
   replayRebuildRuntime = runtime;
   followTelemetrySource(
-    (session) => runtime.onSession(session),
-    (telemetry) => runtime.onFrame(telemetry)
+    (session) => {
+      if (isLiveHistorySource()) runtime.onSession(session);
+      else runtime.onSourceChanged();
+    },
+    (telemetry) => runtime.onFrame(telemetry),
+    () => runtime.onSourceChanged()
   );
   setupReplayRebuildBridge(runtime);
   disposeStreamChat = setupStreamChat(channelBus, listDashboards);

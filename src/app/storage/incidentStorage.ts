@@ -7,7 +7,11 @@ import {
 } from '../../types/raceControl';
 import { MAX_INCIDENTS_PER_SESSION } from '../eventHistory';
 import logger from '../logger';
-import { writeFileAtomically } from './atomicFile';
+import {
+  readForRebuild,
+  serializeRebuild,
+  writeRebuild,
+} from './rebuildArchive';
 import {
   createArchiveWriter,
   isArchiveFileId,
@@ -190,26 +194,40 @@ export async function mergeIncidents(
 ): Promise<void> {
   if (!hasSessionId(sessionId)) return;
   const filePath = getFilePath(sessionId, storageDir);
-  const entry = await ensureCache(filePath);
-  await entry.writer.pause();
-  const previous = entry.incidents;
-  const merged = [...previous];
-  for (const incident of incidents) {
-    if (!merged.some((existing) => isSameIncident(existing, incident))) {
-      merged.push(incident);
+  await serializeRebuild(filePath, async () => {
+    const entry = await ensureCache(filePath);
+    await entry.writer.pause();
+    try {
+      const disk = await readForRebuild(filePath);
+      if (
+        disk !== undefined &&
+        (!Array.isArray(disk) || !disk.every(isIncident))
+      )
+        throw new Error('Invalid incident archive');
+      const merged: Incident[] = disk ?? [];
+      const ids = new Set(merged.map((item) => item.id));
+      // Include live appends that have not reached the debounced writer.
+      const pending = entry.incidents.filter((item) => !ids.has(item.id));
+      merged.push(...pending);
+      const count = merged.length;
+      for (const incident of incidents) {
+        if (!merged.some((existing) => isSameIncident(existing, incident))) {
+          if (merged.length >= MAX_INCIDENTS_PER_SESSION)
+            throw new Error('Incident archive full');
+          merged.push(incident);
+        }
+      }
+      if (count === merged.length && !pending.length) return;
+      const cachedCount = entry.incidents.length;
+      await writeRebuild(filePath, merged);
+      entry.incidents = [...merged, ...entry.incidents.slice(cachedCount)];
+    } catch (error) {
+      logger.error('[IncidentStorage] Failed to merge incidents:', error);
+      throw new Error('Failed to persist merged incidents', { cause: error });
+    } finally {
+      entry.writer.resume();
     }
-  }
-  entry.incidents = merged.slice(-MAX_INCIDENTS_PER_SESSION);
-  try {
-    await fsp.mkdir(path.dirname(filePath), { recursive: true });
-    await writeFileAtomically(filePath, JSON.stringify(entry.incidents));
-  } catch (error) {
-    entry.incidents = previous;
-    logger.error('[IncidentStorage] Failed to merge incidents:', error);
-    throw new Error('Failed to persist merged incidents', { cause: error });
-  } finally {
-    entry.writer.resume();
-  }
+  });
 }
 
 export async function clearIncidents(

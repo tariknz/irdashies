@@ -1,7 +1,11 @@
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import logger from '../logger';
-import { listArchiveFiles, pruneArchiveFile } from './sessionArchiveFiles';
+import {
+  readForRebuild,
+  serializeRebuild,
+  writeRebuild,
+} from './rebuildArchive';
 
 export interface ReplayRebuildRecord {
   subSessionId: string;
@@ -13,7 +17,6 @@ export interface ReplayRebuildRecord {
 }
 
 const FILE_PREFIX = 'rebuild-';
-const MAX_REBUILD_FILES = 20;
 
 function getStorageDir(): string {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -31,10 +34,18 @@ const isRecord = (value: unknown): value is ReplayRebuildRecord => {
   return (
     typeof r.subSessionId === 'string' &&
     Array.isArray(r.sessionNums) &&
+    r.sessionNums.every(Number.isSafeInteger) &&
     typeof r.completedAt === 'number' &&
     typeof r.sweepSpeed === 'number' &&
     (r.confirmSpeed === undefined || typeof r.confirmSpeed === 'number') &&
-    Array.isArray(r.coverage)
+    Array.isArray(r.coverage) &&
+    r.coverage.every(
+      (item) =>
+        item &&
+        Number.isSafeInteger(item.sessionNum) &&
+        Number.isFinite(item.lapsFound) &&
+        Number.isFinite(item.lapsInResults)
+    )
   );
 };
 
@@ -42,37 +53,36 @@ export async function saveRebuildRecord(
   record: ReplayRebuildRecord,
   storageDir = getStorageDir()
 ): Promise<void> {
-  const previous = await loadRebuildRecord(record.subSessionId, storageDir);
-  const coverage = new Map(
-    previous?.coverage.map((item) => [item.sessionNum, item]) ?? []
-  );
-  for (const item of record.coverage) coverage.set(item.sessionNum, item);
-  const updated: ReplayRebuildRecord = {
-    ...record,
-    sessionNums: [
-      ...new Set([...(previous?.sessionNums ?? []), ...record.sessionNums]),
-    ].sort((a, b) => a - b),
-    coverage: [...coverage.values()].sort(
-      (a, b) => a.sessionNum - b.sessionNum
-    ),
-  };
-  await fsp.mkdir(storageDir, { recursive: true });
-
-  const filePath = getFilePath(record.subSessionId, storageDir);
-  const tempPath = `${filePath}.${process.pid}.tmp`;
-  try {
-    await fsp.writeFile(tempPath, JSON.stringify(updated), 'utf8');
-    await fsp.rename(tempPath, filePath);
-    logger.info(
-      `[ReplayRebuilds] Saved rebuild record for ${record.subSessionId}`
+  const file = getFilePath(record.subSessionId, storageDir);
+  await serializeRebuild(file, async () => {
+    const previous = await readForRebuild(file);
+    if (
+      previous !== undefined &&
+      (!isRecord(previous) || previous.subSessionId !== record.subSessionId)
+    )
+      throw new Error('Invalid rebuild record');
+    const coverage = new Map(
+      previous?.coverage.map((item) => [item.sessionNum, item]) ?? []
     );
-  } catch (err) {
-    await fsp.unlink(tempPath).catch(() => undefined);
-    logger.error('[ReplayRebuilds] Failed to save rebuild record:', err);
-    throw err;
-  }
-
-  await pruneOldRebuildFiles(storageDir);
+    for (const item of record.coverage) {
+      const old = coverage.get(item.sessionNum);
+      coverage.set(item.sessionNum, {
+        ...item,
+        lapsFound: Math.max(item.lapsFound, old?.lapsFound ?? 0),
+        lapsInResults: Math.max(item.lapsInResults, old?.lapsInResults ?? 0),
+      });
+    }
+    const updated: ReplayRebuildRecord = {
+      ...record,
+      sessionNums: [
+        ...new Set([...(previous?.sessionNums ?? []), ...record.sessionNums]),
+      ].sort((a, b) => a - b),
+      coverage: [...coverage.values()].sort(
+        (a, b) => a.sessionNum - b.sessionNum
+      ),
+    };
+    await writeRebuild(file, updated);
+  });
 }
 
 export async function loadRebuildRecord(
@@ -90,21 +100,6 @@ export async function loadRebuildRecord(
     }
     return null;
   }
-}
-
-async function pruneOldRebuildFiles(storageDir: string): Promise<void> {
-  const files = await listArchiveFiles(
-    storageDir,
-    FILE_PREFIX,
-    '[ReplayRebuilds]'
-  );
-  if (files.length <= MAX_REBUILD_FILES) return;
-  const toRemove = files.slice(0, files.length - MAX_REBUILD_FILES);
-  await Promise.all(
-    toRemove.map((f) =>
-      pruneArchiveFile(f, new Map(), new Map(), '[ReplayRebuilds]')
-    )
-  );
 }
 
 export function createRebuildIndex() {

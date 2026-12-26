@@ -149,6 +149,7 @@ export interface PitStopHistoryStore {
   get(key: PitStopSessionKey): PitStopRecord[] | null;
   /** Replaces the session's finished stops. Writes are debounced. */
   save(key: PitStopSessionKey, stops: readonly PitStopRecord[]): void;
+  merge(key: PitStopSessionKey, stops: readonly PitStopRecord[]): Promise<void>;
   /** Writes any pending change now. */
   flush(): Promise<void>;
 }
@@ -172,6 +173,57 @@ export function createPitStopHistoryStore(
     get(key) {
       const record = history.find((candidate) => sameKey(candidate, key));
       return record ? record.stops.map((stop) => ({ ...stop })) : null;
+    },
+    merge(key, stops) {
+      if (
+        !isId(key.subSessionId) ||
+        !isInt(key.sessionNum) ||
+        key.sessionNum < 0
+      )
+        throw new Error('Invalid pit session');
+      return history.mergeForRebuild((raw) => {
+        const file = raw as StoredFile | undefined;
+        const sessions = file === undefined ? [] : sanitizePitStopHistory(file);
+        if (
+          !sessions ||
+          (file &&
+            (sessions.length !== file.sessions.length ||
+              file.sessions.some(
+                (record) => record.stops.length > PIT_STOP_CAPACITY
+              )))
+        )
+          throw new Error('Invalid pit history');
+        // Keep original objects, including any optional fields unknown to this version.
+        const records = file?.sessions ?? [];
+        const existing = records.find((row) => sameKey(row, key));
+        const merged = [...(existing?.stops ?? [])];
+        let id = merged.reduce((max, stop) => Math.max(max, stop.id), 0);
+        for (const stop of stops) {
+          const exit = stop.exitTime;
+          if (exit === null) continue;
+          // IDs are local to a scan. Match the same car's overlapping pit visit.
+          if (
+            merged.some(
+              (old) =>
+                old.carIdx === stop.carIdx &&
+                old.exitTime !== null &&
+                old.entryTime <= exit &&
+                stop.entryTime <= old.exitTime
+            )
+          )
+            continue;
+          const addition = sanitizeStop({ ...stop, id: ++id });
+          if (!addition) throw new Error('Invalid rebuilt stop');
+          if (merged.length >= PIT_STOP_CAPACITY)
+            throw new Error('Pit history full');
+          merged.push(addition);
+        }
+        if (merged.length === (existing?.stops.length ?? 0)) return null;
+        merged.sort((a, b) => a.entryTime - b.entryTime);
+        if (existing) existing.stops = merged;
+        else records.push({ ...key, savedAt: now(), stops: merged });
+        return records;
+      });
     },
     save(key, stops) {
       if (!isId(key.subSessionId) || !isInt(key.sessionNum)) return;

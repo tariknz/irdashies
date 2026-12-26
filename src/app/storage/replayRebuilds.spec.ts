@@ -44,3 +44,16 @@ describe('replayRebuilds', () => {
     });
   });
 });
+
+it('keeps previous coverage after a partial rescan and refuses corrupt metadata', async () => {
+  await saveRebuildRecord(record(0, 8), storageDir);
+  await saveRebuildRecord(record(0, 1), storageDir);
+  expect((await loadRebuildRecord('123', storageDir))?.coverage).toEqual(
+    record(0, 8).coverage
+  );
+  const file = path.join(storageDir, 'rebuild-123.json');
+  const corrupt = JSON.stringify({ ...record(0, 8), coverage: [null] });
+  await fsp.writeFile(file, corrupt);
+  await expect(saveRebuildRecord(record(1, 2), storageDir)).rejects.toThrow();
+  expect(await fsp.readFile(file, 'utf8')).toBe(corrupt);
+});

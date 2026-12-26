@@ -150,3 +150,47 @@ describe('pit stop history store', () => {
     expect(reopened.get(key)).toEqual([stop()]);
   });
 });
+
+it('preserves three archived stops after an early finish and only adds missing visits once', async () => {
+  const key = { subSessionId: 123, sessionNum: 0 };
+  const store = createPitStopHistoryStore(file);
+  const original = [
+    stop(),
+    stop({ id: 2, entryTime: 1300, exitTime: 1350 }),
+    stop({ id: 3, entryTime: 1600, exitTime: 1650 }),
+  ];
+  store.save(key, original);
+  await store.merge(key, [stop({ entryTime: 1000.2, driverNameIn: 'scan' })]);
+  const reload = async () => {
+    const next = createPitStopHistoryStore(file);
+    await next.load();
+    return next.get(key);
+  };
+  expect(await reload()).toEqual(original);
+  const missing = stop({ entryTime: 1150, exitTime: 1200 });
+  await store.merge(key, [missing]);
+  await store.merge(key, [missing]);
+  expect(await reload()).toEqual([
+    original[0],
+    { ...missing, id: 4 },
+    ...original.slice(1),
+  ]);
+});
+
+it('refuses to evict another session or sanitize a damaged session away', async () => {
+  const store = createPitStopHistoryStore(file);
+  for (let i = 0; i < MAX_PIT_STOP_HISTORY_SESSIONS; i++)
+    store.save({ subSessionId: 1, sessionNum: i }, [stop()]);
+  await store.flush();
+  const before = fs.readFileSync(file, 'utf8');
+  await expect(
+    store.merge({ subSessionId: 2, sessionNum: 0 }, [stop()])
+  ).rejects.toThrow();
+  expect(fs.readFileSync(file, 'utf8')).toBe(before);
+  const bad = '{"version":1,"sessions":[null]}';
+  fs.writeFileSync(file, bad);
+  await expect(
+    store.merge({ subSessionId: 2, sessionNum: 0 }, [stop()])
+  ).rejects.toThrow();
+  expect(fs.readFileSync(file, 'utf8')).toBe(bad);
+});
