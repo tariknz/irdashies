@@ -1,0 +1,15 @@
+{
+  "manifest.fontSize.description": "弯道名称的基础字号 (px)",
+  "manifest.fontSize.label": "字号",
+  "manifest.showCornerNumber.description": "显示弯号徽章（例如 T1、T3）",
+  "manifest.showCornerNumber.label": "显示弯号",
+  "manifest.showProgressBar.description": "显示当前路段内的进度",
+  "manifest.showProgressBar.label": "显示进度条",
+  "manifest.showTrackPct.description": "显示在整条赛道中的位置百分比",
+  "manifest.showTrackPct.label": "显示赛道百分比",
+  "settings.appearance": "外观",
+  "settings.opacity.title": "不透明度",
+  "settings.page.description": "显示当前路段名称、弯号以及路段内的进度。赛道数据来自 lovely-track-data。",
+  "settings.page.title": "弯道名称",
+  "settings.tab.appearance": "外观"
+}

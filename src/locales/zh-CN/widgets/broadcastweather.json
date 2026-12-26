@@ -1,0 +1,20 @@
+{
+  "card.air": "气温",
+  "card.rain": "降雨",
+  "card.rubber": "铺胶",
+  "card.surface": "路面",
+  "card.title": "天气",
+  "card.track": "赛道",
+  "headline.conditions": "赛道条件",
+  "headline.rainStarted": "开始下雨",
+  "headline.rainStopped": "雨已停",
+  "headline.trackDrying": "赛道正在变干",
+  "headline.trackGettingWetter": "赛道越来越湿",
+  "headline.trackTempFalling": "赛道温度下降",
+  "headline.trackTempRising": "赛道温度上升",
+  "headline.update": "天气更新",
+  "settings.alsoEvery": "额外定时显示（0 = 仅在变化时）",
+  "settings.page.description": "开始下雨或雨停、赛道变湿或变干，或赛道温度变化 3 度时，弹出动画卡片。",
+  "settings.page.title": "转播天气",
+  "settings.showFor": "显示时长"
+}
