@@ -51,7 +51,7 @@ const Entry = ({
           )}
     </span>
     {standing.carId !== undefined && (
-      <span className="text-xl">
+      <span className="flex items-center text-xl">
         <CarManufacturer carId={standing.carId} />
       </span>
     )}
