@@ -125,7 +125,7 @@ describe('buildIncidentFeedRows', () => {
     expect(describeRows(rows)).toEqual(['Offline Testing:1', 'a']);
   });
 
-  it('words known names through their keys and shows others as received', () => {
+  it('words known names through their keys and title-cases others', () => {
     const asKey = ((key: string) => key) as unknown as typeof t;
     const labels = (SessionName: string) =>
       buildIncidentFeedRows(
@@ -133,12 +133,16 @@ describe('buildIncidentFeedRows', () => {
         [{ SessionNum: 0, SessionName, SessionType: 'Race' }],
         0,
         asKey
-      ).map((row) => row.kind === 'session' && row.label.toLowerCase());
+      ).map((row) => row.kind === 'session' && row.label);
 
-    expect(labels('OPEN QUALIFY')).toEqual(['common:sessiontype.openqualify']);
-    expect(labels('HEAT 2')).toEqual(['common:sessionname.heat']);
-    expect(labels('SHOOTOUT 1')).toEqual(['shootout 1']);
-    expect(labels('constructor')).toEqual(['constructor']);
+    // Known names are title-cased after translation, which changes the key.
+    expect(labels('OPEN QUALIFY')[0]).toMatch(
+      /^common:sessiontype\.openqualify$/i
+    );
+    expect(labels('HEAT 2')[0]).toMatch(/^common:sessionname\.heat$/i);
+    // Unknown names keep their words, title-cased as they always were.
+    expect(labels('SHOOTOUT 1')).toEqual(['Shootout 1']);
+    expect(labels('constructor')).toEqual(['Constructor']);
   });
 
   it('numbers sessions that share a name', () => {

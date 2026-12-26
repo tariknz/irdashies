@@ -45,7 +45,7 @@ const SESSION_NAME_KEYS: ReadonlyMap<string, string> = new Map([
   ['feature', 'common:sessionName.feature'],
 ]);
 
-/** A session name in the reader's language; an unknown one as received. */
+/** A session name in the reader's language; an unknown one title-cased. */
 const sessionNameText = (name: string, t: Translate): string => {
   const heat = /^heat (\d+)$/i.exec(name)?.[1];
   if (heat) return titleCase(t('common:sessionName.heat', { number: heat }));
