@@ -1,0 +1,9 @@
+{
+  "manifest.background.opacity.label": "Непрозрачность фона",
+  "manifest.foreground.opacity.label": "Непрозрачность панели сессии",
+  "manifest.showOnlyWhenOnTrack.description": "Скрывать виджет, когда вы не в машине",
+  "manifest.showOnlyWhenOnTrack.label": "Показывать только на трассе",
+  "settings.displayOrder.description": "Включайте элементы информационной панели и меняйте их порядок.",
+  "settings.page.description": "Отдельная панель с данными о сессии и времени.",
+  "settings.page.title": "Информационная панель"
+}
