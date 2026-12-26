@@ -61,6 +61,8 @@ describe('static Radar rings layer', () => {
         before
       );
     }
+    // Back to `look` first, so the next draw changes only the text.
+    layer.draw(target, 301, look, TEXT);
     const beforeLanguage = vi.mocked(cached.fillText).mock.calls.length;
     layer.draw(target, 301, look, { ...TEXT, metres: '\uE000 м' });
     expect(vi.mocked(cached.fillText).mock.calls.length).toBeGreaterThan(

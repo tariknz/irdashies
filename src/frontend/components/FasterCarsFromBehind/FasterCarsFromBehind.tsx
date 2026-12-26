@@ -15,7 +15,7 @@ import { useCarBehind } from './hooks/useCarBehind';
 import { useFasterCarsSettings } from './hooks/useFasterCarsSettings';
 import { getTailwindStyle } from '@irdashies/utils/colors';
 import {
-  RatingBadge,
+  RatingBadgeView,
   type RatingBadgeProps,
 } from '../shared/DriverRatingBadge/RatingBadge';
 import { useT } from '@irdashies/i18n';
@@ -213,7 +213,8 @@ export const FasterCarsFromBehindDisplay = memo(
 
     const badgeItem = settings?.showBadge && (
       <div key="badge" className="flex shrink-0 items-center empty:hidden">
-        <RatingBadge
+        <RatingBadgeView
+          t={t}
           license={license}
           rating={rating}
           lmuRating={lmuRating}
