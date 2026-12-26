@@ -9,6 +9,7 @@ import {
   useTrackStateSnapshot,
 } from '@irdashies/context';
 import { useDriverLivePositions } from '@irdashies/domain';
+import { useT } from '@irdashies/i18n';
 
 const debug = import.meta.env.DEV || import.meta.env.MODE === 'storybook';
 
@@ -16,6 +17,7 @@ const debug = import.meta.env.DEV || import.meta.env.MODE === 'storybook';
 const EMBEDDED_MAX_FPS = 30;
 
 export const FlatTrackMap = ({ embedded = false }: { embedded?: boolean }) => {
+  const t = useT('widgets/flatmap');
   const trackId = useTrackId();
   const { drivers: driversTrackData } = useDriverProgress();
   const settings = useFlatTrackMapSettings();
@@ -41,7 +43,7 @@ export const FlatTrackMap = ({ embedded = false }: { embedded?: boolean }) => {
   if (!trackId || !trackDrawing) {
     return debug ? (
       <div className="w-full h-full flex items-center justify-center text-white">
-        <p>No track data available</p>
+        <p>{t('noTrackData')}</p>
       </div>
     ) : (
       <></>

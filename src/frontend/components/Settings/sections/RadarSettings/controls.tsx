@@ -5,11 +5,12 @@ import { SettingSliderRow } from '../../components/SettingSliderRow';
 import { SettingSelectRow } from '../../components/SettingSelectRow';
 import { HIGHLIGHT_COLOR_PRESETS } from '../GeneralSettings';
 import { paler } from '../../../Radar/radarColors';
+import { useT } from '@irdashies/i18n';
 
 const COLOR_OPTIONS = [
-  { label: 'White', value: '16777215' },
-  ...Array.from(HIGHLIGHT_COLOR_PRESETS.entries()).map(([value, label]) => ({
-    label,
+  { labelKey: 'settings.rivalFill.white', value: '16777215' },
+  ...Array.from(HIGHLIGHT_COLOR_PRESETS.entries()).map(([value, name]) => ({
+    labelKey: `common:color.${name.toLowerCase()}`,
     value: String(value),
   })),
 ];
@@ -26,23 +27,29 @@ export const ColorRow = ({
   description?: string;
   value: number;
   onChange: (value: number) => void;
-}) => (
-  <div className="flex items-center gap-3">
-    <span
-      className="rounded border-2 border-settings-boundary shrink-0"
-      style={{ width: 20, height: 20, backgroundColor: hex(value) }}
-    />
-    <div className="flex-1">
-      <SettingSelectRow
-        title={title}
-        description={description}
-        value={String(value)}
-        options={COLOR_OPTIONS}
-        onChange={(v) => onChange(parseInt(v, 10))}
+}) => {
+  const t = useT('widgets/radar');
+  return (
+    <div className="flex items-center gap-3">
+      <span
+        className="rounded border-2 border-settings-boundary shrink-0"
+        style={{ width: 20, height: 20, backgroundColor: hex(value) }}
       />
+      <div className="flex-1">
+        <SettingSelectRow
+          title={title}
+          description={description}
+          value={String(value)}
+          options={COLOR_OPTIONS.map(({ labelKey, value }) => ({
+            label: t(labelKey),
+            value,
+          }))}
+          onChange={(v) => onChange(parseInt(v, 10))}
+        />
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 /** Free colour pick; until one is made, a paler shade of our own car. */
 export const CustomColorRow = ({
@@ -54,13 +61,18 @@ export const CustomColorRow = ({
   playerColor: number;
   onChange: (value: number | null) => void;
 }) => {
+  const t = useT('widgets/radar');
   const shown = value === null ? paler(hex(playerColor)) : hex(value);
   return (
     <div className="flex items-center justify-between gap-3">
       <div>
-        <div className="text-sm text-slate-300">Rival Fill</div>
+        <div className="text-sm text-slate-300">
+          {t('settings.rivalFill.title')}
+        </div>
         <div className="text-xs text-slate-500">
-          {value === null ? 'A paler shade of your car.' : 'Your own pick.'}
+          {value === null
+            ? t('settings.rivalFill.palerShade')
+            : t('settings.rivalFill.ownPick')}
         </div>
       </div>
       <div className="flex items-center gap-2">
@@ -70,12 +82,12 @@ export const CustomColorRow = ({
             className="text-xs text-slate-400 hover:text-slate-200"
             onClick={() => onChange(null)}
           >
-            Reset
+            {t('common:action.reset')}
           </button>
         )}
         <input
           type="color"
-          aria-label="Rival Fill"
+          aria-label={t('settings.rivalFill.title')}
           value={shown}
           onChange={(e) => onChange(parseInt(e.target.value.slice(1), 16))}
           className="w-10 h-8 bg-slate-700 rounded cursor-pointer"
@@ -104,6 +116,7 @@ export const ClassSizeRows = ({
   fallback: CarSize;
   onChange: (classSizes: Record<string, CarSize>) => void;
 }) => {
+  const t = useT('widgets/radar');
   const drivers = useSessionDrivers();
   const classes = useMemo(() => {
     const byName = new Map<string, SessionClass>();
@@ -125,7 +138,7 @@ export const ClassSizeRows = ({
   if (classes.length === 0) {
     return (
       <p className="text-xs text-slate-400">
-        Join a session to adjust the size of each class in it.
+        {t('settings.classSizes.joinSession')}
       </p>
     );
   }
@@ -166,25 +179,27 @@ export const ClassSizeRows = ({
                   className="text-xs text-slate-400 hover:text-slate-200"
                   onClick={() => setSize(carClass.name, undefined)}
                 >
-                  Reset
+                  {t('common:action.reset')}
                 </button>
               ) : (
-                <span className="text-xs text-slate-500">typical</span>
+                <span className="text-xs text-slate-500">
+                  {t('settings.classSizes.typical')}
+                </span>
               )}
             </div>
             <SettingSliderRow
-              title="Length"
+              title={t('settings.classSizes.length')}
               value={size.length}
-              units="m"
+              units={t('common:unit.metre')}
               min={3}
               max={6}
               step={0.05}
               onChange={(length) => setSize(carClass.name, { ...size, length })}
             />
             <SettingSliderRow
-              title="Width"
+              title={t('settings.classSizes.width')}
               value={size.width}
-              units="m"
+              units={t('common:unit.metre')}
               min={1.4}
               max={2.4}
               step={0.05}

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { FlagDisplay } from './Flag';
+import type { FlagName } from '@irdashies/utils/getFlag';
 
 const meta: Meta<typeof FlagDisplay> = {
   title: 'widgets/Flag',
@@ -11,45 +12,45 @@ export default meta;
 
 type Story = StoryObj<typeof FlagDisplay>;
 
-const FLAG_COLORS: Record<string, string> = {
-  'NO FLAG': 'text-slate-500',
-  GREEN: 'text-green-500',
-  YELLOW: 'text-yellow-400',
-  BLUE: 'text-blue-500',
-  WHITE: 'text-white',
-  RED: 'text-red-500',
-  BLACK: 'text-white',
-  MEATBALL: 'text-orange-500',
-  CHECKERED: 'text-white',
-  DEBRIS: 'text-yellow-400',
-  DISQUALIFIED: 'text-red-500',
+const FLAG_COLORS: Record<FlagName, string> = {
+  none: 'text-slate-500',
+  green: 'text-green-500',
+  yellow: 'text-yellow-400',
+  blue: 'text-blue-500',
+  white: 'text-white',
+  red: 'text-red-500',
+  black: 'text-white',
+  meatball: 'text-orange-500',
+  checkered: 'text-white',
+  debris: 'text-yellow-400',
+  disqualified: 'text-red-500',
 };
 
 export const AllStates: Story = {
   render: () => (
     <div className="flex flex-col gap-4 w-full">
-      {Object.entries(FLAG_COLORS).map(([label, textColor]) => (
-        <div key={label} className="flex items-start gap-4">
+      {(Object.keys(FLAG_COLORS) as FlagName[]).map((flag) => (
+        <div key={flag} className="flex items-start gap-4">
           <div style={{ width: 360 }}>
             <FlagDisplay
-              label={label}
-              textColor={textColor}
+              flag={flag}
+              textColor={FLAG_COLORS[flag]}
               showLabel={true}
               matrixSize={8}
             />
           </div>
           <div style={{ width: 360 }}>
             <FlagDisplay
-              label={label}
-              textColor={textColor}
+              flag={flag}
+              textColor={FLAG_COLORS[flag]}
               showLabel={true}
               matrixSize={16}
             />
           </div>
           <div style={{ width: 360 }}>
             <FlagDisplay
-              label={label}
-              textColor={textColor}
+              flag={flag}
+              textColor={FLAG_COLORS[flag]}
               showLabel={true}
               matrixSize={1}
             />
@@ -62,7 +63,7 @@ export const AllStates: Story = {
 
 // -------- Interactive Story with animation options --------
 interface InteractiveFlagArgs {
-  label: string;
+  flag: FlagName;
   matrixMode: '8x8' | '16x16' | 'uniform';
   showLabel: boolean;
   animate: boolean;
@@ -71,7 +72,7 @@ interface InteractiveFlagArgs {
 }
 
 const FlagWrapper: React.FC<InteractiveFlagArgs> = ({
-  label,
+  flag,
   matrixMode,
   showLabel,
   animate,
@@ -90,14 +91,14 @@ const FlagWrapper: React.FC<InteractiveFlagArgs> = ({
     return () => clearInterval(id);
   }, [animate, blinkPeriod]);
 
-  const displayLabel = animate && !on ? 'NO FLAG' : label;
-  const textColor = FLAG_COLORS[displayLabel] || 'text-slate-500';
+  const displayFlag = animate && !on ? 'none' : flag;
+  const textColor = FLAG_COLORS[displayFlag];
   const matrixSize = matrixMode === '8x8' ? 8 : matrixMode === '16x16' ? 16 : 1;
 
   return (
     <div style={{ width: 420 }}>
       <FlagDisplay
-        label={displayLabel}
+        flag={displayFlag}
         textColor={textColor}
         showLabel={showLabel}
         matrixSize={matrixSize}
@@ -109,7 +110,7 @@ const FlagWrapper: React.FC<InteractiveFlagArgs> = ({
 
 export const Interactive: StoryObj<typeof FlagWrapper> = {
   argTypes: {
-    label: { control: 'select', options: Object.keys(FLAG_COLORS) },
+    flag: { control: 'select', options: Object.keys(FLAG_COLORS) },
     matrixMode: { control: 'select', options: ['8x8', '16x16', 'uniform'] },
     showLabel: { control: 'boolean' },
     animate: { control: 'boolean' },
@@ -117,7 +118,7 @@ export const Interactive: StoryObj<typeof FlagWrapper> = {
     enableGlow: { control: 'boolean' },
   },
   args: {
-    label: 'YELLOW',
+    flag: 'yellow',
     matrixMode: '16x16',
     showLabel: true,
     animate: false,

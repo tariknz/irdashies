@@ -15,13 +15,14 @@ import { SettingDivider } from '../components/SettingDivider';
 import { SettingsSection } from '../components/SettingSection';
 import { SettingActionButton } from '../components/SettingActionButton';
 import { SettingProps, settingPropFor } from '../components/SettingProp';
+import { useT } from '@irdashies/i18n';
 
 const SETTING_ID = 'weather';
 const SettingProp = settingPropFor(SETTING_ID);
 
 interface SortableSetting {
   id: string;
-  label: string;
+  labelKey: string;
   configKey: keyof WeatherWidgetSettings['config'];
 }
 
@@ -35,13 +36,29 @@ interface DisplaySettingsListProps {
 }
 
 const sortableSettings: SortableSetting[] = [
-  { id: 'trackTemp', label: 'Track Temperature', configKey: 'trackTemp' },
-  { id: 'airTemp', label: 'Air Temperature', configKey: 'airTemp' },
-  { id: 'wind', label: 'Wind', configKey: 'wind' },
-  { id: 'humidity', label: 'Humidity', configKey: 'humidity' },
-  { id: 'precipitation', label: 'Precipitation', configKey: 'precipitation' },
-  { id: 'wetness', label: 'Wetness', configKey: 'wetness' },
-  { id: 'trackState', label: 'Track State', configKey: 'trackState' },
+  {
+    id: 'trackTemp',
+    labelKey: 'common:settingsPage.trackTemperature',
+    configKey: 'trackTemp',
+  },
+  {
+    id: 'airTemp',
+    labelKey: 'common:settingsPage.airTemperature',
+    configKey: 'airTemp',
+  },
+  { id: 'wind', labelKey: 'common:settingsPage.wind', configKey: 'wind' },
+  { id: 'humidity', labelKey: 'settings.item.humidity', configKey: 'humidity' },
+  {
+    id: 'precipitation',
+    labelKey: 'settings.item.precipitation',
+    configKey: 'precipitation',
+  },
+  { id: 'wetness', labelKey: 'settings.item.wetness', configKey: 'wetness' },
+  {
+    id: 'trackState',
+    labelKey: 'settings.item.trackState',
+    configKey: 'trackState',
+  },
 ];
 
 const defaultConfig = getWidgetDefaultConfig('weather');
@@ -61,6 +78,7 @@ const DisplaySettingsList = ({
   settings,
   handleConfigChange,
 }: DisplaySettingsListProps) => {
+  const t = useT('widgets/weather');
   const items = itemsOrder
     .map((id) => {
       const setting = sortableSettings.find((s) => s.id === id);
@@ -80,7 +98,7 @@ const DisplaySettingsList = ({
         return (
           <DraggableSettingItem
             key={setting.id}
-            label={setting.label}
+            label={t(setting.labelKey)}
             enabled={isEnabled}
             onToggle={(enabled) => {
               const cv =
@@ -104,6 +122,7 @@ export const WeatherSettings = ({
 }: {
   widgetId?: string;
 }) => {
+  const t = useT('widgets/weather');
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
     (w) => w.id === widgetId
@@ -126,15 +145,15 @@ export const WeatherSettings = ({
   ]);
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   // Render settings using the BaseSettingsSection helper.
   // Children is provided as a function which receives `handleConfigChange`.
   return (
     <BaseSettingsSection
-      title="Weather"
-      description="Show weather related readings (air/track temperature, wind, wetness, track state)."
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings}
       widgetId={widgetId}
     >
@@ -157,30 +176,33 @@ export const WeatherSettings = ({
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Display
+                  {t('common:settingsPage.tab.display')}
                 </TabButton>
                 <TabButton
                   id="options"
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Options
+                  {t('common:settingsPage.tab.options')}
                 </TabButton>
                 <TabButton
                   id="visibility"
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Visibility
+                  {t('common:settingsPage.tab.visibility')}
                 </TabButton>
               </SettingsTabBar>
 
               <div>
                 {activeTab === 'display' && (
                   <>
-                    <SettingsSection title="Display" scaleWidgetId={widgetId}>
+                    <SettingsSection
+                      title={t('common:settingsPage.display')}
+                      scaleWidgetId={widgetId}
+                    >
                       <h4 className="text-md font-medium text-slate-200">
-                        Display Order
+                        {t('common:settingsPage.displayOrder')}
                       </h4>
                       <DisplaySettingsList
                         itemsOrder={itemsOrder}
@@ -190,7 +212,7 @@ export const WeatherSettings = ({
                       />
 
                       <SettingActionButton
-                        label="Reset to Default Order"
+                        label={t('common:settingsPage.resetToDefaultOrder')}
                         onClick={() => {
                           const defaultOrder = sortableSettings.map(
                             (s) => s.id
@@ -204,7 +226,7 @@ export const WeatherSettings = ({
                 )}
 
                 {activeTab === 'options' && (
-                  <SettingsSection title="Options">
+                  <SettingsSection title={t('common:settingsPage.options')}>
                     <SettingProp path="background.opacity" />
 
                     <SettingProp path="layout" />
@@ -218,7 +240,9 @@ export const WeatherSettings = ({
                 )}
 
                 {activeTab === 'visibility' && (
-                  <SettingsSection title="Session Visibility">
+                  <SettingsSection
+                    title={t('common:settingsPage.sessionVisibility')}
+                  >
                     <SessionVisibility
                       sessionVisibility={settings.config.sessionVisibility}
                       handleConfigChange={handleConfigChange}

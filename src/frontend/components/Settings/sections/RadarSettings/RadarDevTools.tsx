@@ -8,6 +8,7 @@ import {
   type RadarConfig,
 } from '@irdashies/types';
 import { isValidSize, type CarSize } from '@irdashies/domain/radar/carSizes';
+import { useT, type Translate } from '@irdashies/i18n';
 
 const RADAR_DEFAULTS = getWidgetDefaultConfig('radar');
 const PROFILE_DEFAULTS: Record<string, unknown> = Object.fromEntries(
@@ -33,6 +34,7 @@ const CHOICES: Record<string, readonly string[]> = {
 const wrongTypes = (
   value: Record<string, unknown>,
   defaults: Record<string, unknown>,
+  t: Translate,
   prefix = ''
 ): string[] =>
   Object.entries(value).flatMap(([key, item]) => {
@@ -43,20 +45,26 @@ const wrongTypes = (
       const kind = NULLABLE_KINDS[key];
       return item === null || kindOf(item) === kind
         ? []
-        : [`${path} (expected ${kind} or null)`];
+        : [t('settings.import.expectedOrNull', { path, kind })];
     }
     if (fallback === undefined) return [];
     if (kindOf(item) !== kindOf(fallback)) {
-      return [`${path} (expected ${kindOf(fallback)})`];
+      return [t('settings.import.expected', { path, kind: kindOf(fallback) })];
     }
     const choices = CHOICES[key];
     if (choices && !choices.includes(item as string)) {
-      return [`${path} (expected one of ${choices.join(', ')})`];
+      return [
+        t('settings.import.expectedOneOf', {
+          path,
+          choices: choices.join(', '),
+        }),
+      ];
     }
     return kindOf(fallback) === 'object'
       ? wrongTypes(
           item as Record<string, unknown>,
           fallback as Record<string, unknown>,
+          t,
           `${path}.`
         )
       : [];
@@ -67,30 +75,33 @@ const wrongTypes = (
  * used) and the class sizes (keyed by class name) have no default to compare
  * with, so each is checked against what it holds.
  */
-const wrongSettings = (settings: Record<string, unknown>): string[] => {
+const wrongSettings = (
+  settings: Record<string, unknown>,
+  t: Translate
+): string[] => {
   const { ovalProfile, classSizes, ...rest } = settings;
-  const wrong = wrongTypes(rest, { ...RADAR_DEFAULTS });
+  const wrong = wrongTypes(rest, { ...RADAR_DEFAULTS }, t);
   if (ovalProfile != null) {
     if (kindOf(ovalProfile) !== 'object') {
-      wrong.push('ovalProfile (expected object or null)');
+      wrong.push(t('settings.import.ovalProfileNotObject'));
     } else {
       const profile = ovalProfile as Record<string, unknown>;
       for (const key of Object.keys(profile)) {
         if (!(key in PROFILE_DEFAULTS)) {
-          wrong.push(`ovalProfile.${key} (not an oval setting)`);
+          wrong.push(t('settings.import.notOvalSetting', { key }));
         }
       }
-      wrong.push(...wrongTypes(profile, PROFILE_DEFAULTS, 'ovalProfile.'));
+      wrong.push(...wrongTypes(profile, PROFILE_DEFAULTS, t, 'ovalProfile.'));
     }
   }
   if (classSizes !== undefined) {
     if (kindOf(classSizes) !== 'object') {
-      wrong.push('classSizes (expected object)');
+      wrong.push(t('settings.import.classSizesNotObject'));
     } else {
       const sizes = classSizes as Record<string, unknown>;
       for (const [name, size] of Object.entries(sizes)) {
         if (!isValidSize(size as CarSize)) {
-          wrong.push(`classSizes.${name} (expected a length and width)`);
+          wrong.push(t('settings.import.classSizesIncomplete', { name }));
         }
       }
     }
@@ -109,6 +120,7 @@ export const ConfigJson = ({
   config: RadarConfig;
   onApply: (change: Partial<RadarConfig>) => void;
 }) => {
+  const t = useT('widgets/radar');
   const current = JSON.stringify(config, null, 2);
   const [text, setText] = useState(current);
   const [edited, setEdited] = useState(false);
@@ -121,45 +133,53 @@ export const ConfigJson = ({
     try {
       const parsed: unknown = JSON.parse(text);
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        setMessage('Expected a JSON object of settings.');
+        setMessage(t('settings.import.expectedObject'));
         return;
       }
       const unknown = Object.keys(parsed).filter(
         (key) => !(key in RADAR_DEFAULTS)
       );
       if (unknown.length) {
-        setMessage(`Unknown settings: ${unknown.join(', ')}`);
+        setMessage(
+          t('settings.import.unknownSettings', { settings: unknown.join(', ') })
+        );
         return;
       }
       // A wrong type would be saved as is and break the radar, e.g. a null
       // tuning drops every tuning default when spread over them.
-      const wrong = wrongSettings(parsed as Record<string, unknown>);
+      const wrong = wrongSettings(parsed as Record<string, unknown>, t);
       if (wrong.length) {
-        setMessage(`Wrong type: ${wrong.join(', ')}`);
+        setMessage(
+          t('settings.import.wrongType', { settings: wrong.join(', ') })
+        );
         return;
       }
       onApply(parsed as Partial<RadarConfig>);
       setEdited(false);
-      setMessage('Applied.');
+      setMessage(t('settings.import.applied'));
     } catch (error) {
-      setMessage(`Not valid JSON: ${(error as Error).message}`);
+      setMessage(
+        t('settings.import.notValidJson', { message: (error as Error).message })
+      );
     }
   };
 
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);
-      setMessage('Copied.');
+      setMessage(t('settings.export.copied'));
     } catch {
-      setMessage('Could not copy; select the text and copy it by hand.');
+      setMessage(t('settings.export.copyFailed'));
     }
   };
 
   return (
     <div className="space-y-2">
-      <h4 className="text-md font-medium text-slate-300">Export / Import</h4>
+      <h4 className="text-md font-medium text-slate-300">
+        {t('settings.exportImport')}
+      </h4>
       <textarea
-        aria-label="Radar settings as JSON"
+        aria-label={t('settings.export.json.ariaLabel')}
         spellCheck={false}
         className="settings-field w-full h-48 font-mono"
         value={text}
@@ -171,10 +191,10 @@ export const ConfigJson = ({
       />
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className={BUTTON} onClick={copy}>
-          Copy
+          {t('common:action.copy')}
         </button>
         <button type="button" className={BUTTON} onClick={apply}>
-          Apply Pasted
+          {t('settings.import.applyPasted')}
         </button>
         {edited && (
           <button
@@ -185,7 +205,7 @@ export const ConfigJson = ({
               setMessage(null);
             }}
           >
-            Discard
+            {t('settings.discard')}
           </button>
         )}
         {message && <span className="text-xs text-slate-400">{message}</span>}

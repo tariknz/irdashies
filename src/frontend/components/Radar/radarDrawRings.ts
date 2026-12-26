@@ -1,6 +1,7 @@
 import type { RadarStyle } from './radarDrawTypes';
 import { formatDistance } from './radarStyle';
 import { MIN_TEXT_PX } from './radarDrawShared';
+import type { RadarText } from './radarText';
 
 export const GUIDE_STROKE = 'rgba(148, 163, 184, 0.35)';
 export const GUIDE_DASH = [4, 4];
@@ -10,11 +11,12 @@ export const drawRadarRings = (
   centre: number,
   radius: number,
   style: RadarStyle,
+  text: RadarText,
   pixelsPerMetre: number
 ) => {
   if (style.ringSpacing <= 0) return;
   const fontSize = Math.max(MIN_TEXT_PX, Math.round(radius / 14));
-  ctx.font = `${fontSize}px Lato, sans-serif`;
+  ctx.font = `${fontSize}px ${text.fonts}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'bottom';
   ctx.lineWidth = 1;
@@ -32,7 +34,7 @@ export const drawRadarRings = (
     ctx.setLineDash([]);
     ctx.fillStyle = 'rgba(203, 213, 225, 0.6)';
     ctx.fillText(
-      formatDistance(metres, style.metric),
+      formatDistance(metres, style.metric, text),
       centre,
       centre - ringRadius - 1
     );
@@ -46,6 +48,7 @@ export class RadarRingsLayer {
   private range = -1;
   private spacing = -1;
   private metric: boolean | undefined;
+  private text: RadarText | undefined;
   private readonly fonts =
     typeof document === 'undefined' ? undefined : document.fonts;
   private readonly invalidate = () => {
@@ -65,7 +68,12 @@ export class RadarRingsLayer {
     this.fonts?.removeEventListener('loadingerror', this.invalidate);
   }
 
-  draw(ctx: CanvasRenderingContext2D, size: number, style: RadarStyle): void {
+  draw(
+    ctx: CanvasRenderingContext2D,
+    size: number,
+    style: RadarStyle,
+    text: RadarText
+  ): void {
     if (style.ringSpacing <= 0) return;
     const centre = size / 2;
     const radius = centre - 1;
@@ -74,21 +82,23 @@ export class RadarRingsLayer {
       this.size !== size ||
       this.range !== style.range ||
       this.spacing !== style.ringSpacing ||
-      this.metric !== style.metric
+      this.metric !== style.metric ||
+      this.text !== text
     ) {
       const canvas = (this.canvas ??= this.createCanvas());
       canvas.width = canvas.height = Math.round(size * this.pixelRatio);
       const cacheCtx = canvas.getContext('2d');
       if (!cacheCtx) {
-        drawRadarRings(ctx, centre, radius, style, pixelsPerMetre);
+        drawRadarRings(ctx, centre, radius, style, text, pixelsPerMetre);
         return;
       }
       cacheCtx.setTransform(this.pixelRatio, 0, 0, this.pixelRatio, 0, 0);
-      drawRadarRings(cacheCtx, centre, radius, style, pixelsPerMetre);
+      drawRadarRings(cacheCtx, centre, radius, style, text, pixelsPerMetre);
       this.size = size;
       this.range = style.range;
       this.spacing = style.ringSpacing;
       this.metric = style.metric;
+      this.text = text;
     }
     // Copy device pixels 1:1, including fractional DPR/widget-scale ratios.
     // The caller's existing device-space disc clip stays in effect.
@@ -99,7 +109,7 @@ export class RadarRingsLayer {
     ctx.drawImage(canvas, 0, 0);
     ctx.restore();
     // Preserve the context state left by the uncached ring draw for later layers.
-    ctx.font = `${Math.max(MIN_TEXT_PX, Math.round(radius / 14))}px Lato, sans-serif`;
+    ctx.font = `${Math.max(MIN_TEXT_PX, Math.round(radius / 14))}px ${text.fonts}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
     ctx.lineWidth = 1;

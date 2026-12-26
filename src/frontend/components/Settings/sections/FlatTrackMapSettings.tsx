@@ -11,6 +11,7 @@ import { SessionVisibility } from '../components/SessionVisibility';
 import { SettingsSection } from '../components/SettingSection';
 import { SettingDivider } from '../components/SettingDivider';
 import { SettingProps, settingPropFor } from '../components/SettingProp';
+import { useT } from '@irdashies/i18n';
 
 const SETTING_ID = 'flatmap';
 const SettingProp = settingPropFor(SETTING_ID);
@@ -22,6 +23,7 @@ export const FlatTrackMapSettings = ({
 }: {
   widgetId?: string;
 }) => {
+  const t = useT('widgets/flatmap');
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
     (w) => w.id === widgetId
@@ -42,13 +44,13 @@ export const FlatTrackMapSettings = ({
   ]);
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   return (
     <BaseSettingsSection
-      title="Flat Track Map"
-      description="Configure flat track map visualization settings."
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings}
       widgetId={widgetId}
     >
@@ -65,21 +67,21 @@ export const FlatTrackMapSettings = ({
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Track
+                {t('common:settingsPage.tab.track')}
               </TabButton>
               <TabButton
                 id="drivers"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Drivers
+                {t('common:settingsPage.tab.drivers')}
               </TabButton>
               <TabButton
                 id="visibility"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Visibility
+                {t('common:settingsPage.tab.visibility')}
               </TabButton>
             </SettingsTabBar>
 
@@ -87,7 +89,7 @@ export const FlatTrackMapSettings = ({
               {activeTab === 'track' && (
                 <>
                   <SettingsSection
-                    title="Track Settings"
+                    title={t('common:settingsPage.trackSettings')}
                     scaleWidgetId={widgetId}
                   >
                     <SettingProp path="trackLineWidth" />
@@ -100,7 +102,7 @@ export const FlatTrackMapSettings = ({
               )}
 
               {activeTab === 'drivers' && (
-                <SettingsSection title="Driver Circles">
+                <SettingsSection title={t('common:settingsPage.driverCircles')}>
                   <SettingProp path="showCarNumbers" />
 
                   {settings.config.showCarNumbers && (
@@ -122,7 +124,9 @@ export const FlatTrackMapSettings = ({
               )}
 
               {activeTab === 'visibility' && (
-                <SettingsSection title="Session Visibility">
+                <SettingsSection
+                  title={t('common:settingsPage.sessionVisibility')}
+                >
                   <SessionVisibility
                     sessionVisibility={settings.config.sessionVisibility}
                     handleConfigChange={handleConfigChange}
