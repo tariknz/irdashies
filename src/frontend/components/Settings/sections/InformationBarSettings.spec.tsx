@@ -155,7 +155,17 @@ describe('Information Bar shared items', () => {
     mocks.dashboard = dashboardFor(load(savedConfig() ?? {}));
     unmount();
     render(<InformationBarSettings />);
-    expect(style()).toHaveValue('monochrome');
+    const selector = screen.getByRole('combobox', {
+      name: 'Manufacturer logo style',
+    });
+    expect(selector).toHaveValue('monochrome');
+    expect(
+      within(selector)
+        .getAllByRole('option')
+        .map((option) => option.textContent)
+    ).toEqual(['Coloured SVG', 'Monochrome SVG', 'Original PNG']);
+    fireEvent.change(selector, { target: { value: 'png' } });
+    expect(savedConfig()?.manufacturerLogoStyle).toBe('png');
   });
 
   it('retains manufacturer visibility choices when enabling the item', () => {

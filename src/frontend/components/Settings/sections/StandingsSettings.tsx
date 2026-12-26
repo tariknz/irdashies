@@ -434,6 +434,14 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
       hidePositionReset={isGantryOnly}
     >
       {(handleConfigChange) => {
+        const manufacturerLogoStyleRow = (
+          <ManufacturerLogoStyleRow
+            value={settings.config.manufacturerLogoStyle}
+            onChange={(manufacturerLogoStyle) =>
+              handleConfigChange({ manufacturerLogoStyle })
+            }
+          />
+        );
         const handleDisplayOrderChange = (newOrder: string[]) => {
           handleConfigChange({ displayOrder: newOrder });
         };
@@ -604,6 +612,7 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                     {settings.config.headerBar.enabled && (
                       <>
                         <SessionBarItemsList
+                          manufacturerLogoStyleRow={manufacturerLogoStyleRow}
                           items={settings.config.headerBar.displayOrder}
                           onReorder={(newOrder) => {
                             handleConfigChange({
@@ -675,6 +684,7 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                     {settings.config.footerBar.enabled && (
                       <>
                         <SessionBarItemsList
+                          manufacturerLogoStyleRow={manufacturerLogoStyleRow}
                           items={settings.config.footerBar.displayOrder}
                           onReorder={(newOrder) => {
                             handleConfigChange({
@@ -848,6 +858,7 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                             data-testid="manufacturer-counts-options"
                             className="ml-2 pl-4 border-l-2 border-settings-boundary space-y-3"
                           >
+                            {manufacturerLogoStyleRow}
                             <SettingSelectRow
                               title={t('settings.maxManufacturersShow')}
                               value={
