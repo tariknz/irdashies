@@ -1,5 +1,6 @@
 import { memo, useRef, useLayoutEffect } from 'react';
 import type { LmuFinishState, LmuPenaltyKind } from '@irdashies/types';
+import type { Translate } from '@irdashies/i18n';
 import { SpeakerHighIcon } from '@phosphor-icons/react';
 import { DriverStatusBadges } from './DriverStatusBadges';
 import {
@@ -76,6 +77,8 @@ const secondaryKeyframes: Keyframe[] = [
 ];
 
 interface DriverNameCellProps {
+  /** The row's texts, so that no cell reads the language on its own. */
+  t: Translate;
   name?: string;
   fullName?: string;
   teamName?: string;
@@ -100,6 +103,7 @@ interface DriverNameCellProps {
 
 export const DriverNameCell = memo(
   ({
+    t,
     name,
     fullName,
     teamName,
@@ -227,6 +231,7 @@ export const DriverNameCell = memo(
 
           {showStatusBadges && (
             <DriverStatusBadges
+              t={t}
               repair={repair}
               penaltyKind={penaltyKind}
               penaltySeconds={penaltySeconds}

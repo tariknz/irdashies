@@ -1,3 +1,5 @@
+import { englishCommon, type Translate } from '@irdashies/i18n';
+
 export interface DriverRatingBadgeProps {
   license?: string;
   rating?: number;
@@ -17,12 +19,14 @@ export interface DriverRatingBadgeProps {
     | 'rating-only-color-rating-bw';
 }
 
-export const DriverRatingBadge = ({
+/** Draws the badge with the texts of its table row. */
+export const DriverRatingBadgeView = ({
+  t,
   license = 'R 0.0',
   rating = 0,
   isMinimal = false,
   format = 'license-color-rating-bw',
-}: DriverRatingBadgeProps) => {
+}: DriverRatingBadgeProps & { t: Translate }) => {
   const licenseLevel = license?.charAt(0) || 'R';
   const colorMap: Record<string, string> = {
     W: 'border-zinc-100 bg-zinc-500',
@@ -68,7 +72,7 @@ export const DriverRatingBadge = ({
         <div
           className={`text-white text-center text-nowrap border-2 px-1 rounded-md text-xs leading-tight min-w-[1.8em] ${(isMinimal ? minimalColorMap : colorMap)['A']}`}
         >
-          {'AI'}
+          {t('common:rating.ai.short')}
         </div>
       </div>
     );
@@ -251,3 +255,11 @@ export const DriverRatingBadge = ({
     }
   }
 };
+
+/**
+ * In English, for a widget that is not translated yet. A translated widget
+ * draws DriverRatingBadgeView with its own texts.
+ */
+export const DriverRatingBadge = (props: DriverRatingBadgeProps) => (
+  <DriverRatingBadgeView {...props} t={englishCommon} />
+);

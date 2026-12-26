@@ -1,5 +1,6 @@
 import { isValidElement, cloneElement, createElement } from 'react';
 import type { CSSProperties, ReactNode, ReactElement } from 'react';
+import type { Translate } from '@irdashies/i18n';
 import { colorNumToHex } from '@irdashies/utils/colors';
 import { PHOSPHOR_ICON_MAP } from './phosphorIconMap';
 
@@ -20,6 +21,7 @@ type IconFactory = (props: {
  */
 export function renderDriverIcon(
   icon: unknown,
+  t: Translate,
   size = 24,
   className?: string,
   colorNum?: number,
@@ -34,7 +36,7 @@ export function renderDriverIcon(
     return (
       <img
         src={icon}
-        alt="icon"
+        alt={t('common:driverIcon.alt')}
         className={className}
         style={{
           width: size,

@@ -9,6 +9,12 @@ export interface LanguageSnapshot {
   ready(namespace: TranslationNamespace): FilePromise | undefined;
   /** The same function for a namespace until the language changes. */
   translator(namespace: TranslationNamespace): Translate;
+  /**
+   * The texts for the parts a widget draws, shared ones included: these, or
+   * English when the widget is not translated into this language, so that it
+   * never mixes two languages.
+   */
+  forWidget(widget: string): LanguageSnapshot;
 }
 
 export interface LanguageStore {
@@ -32,10 +38,17 @@ export function createLanguageStore(
   const listeners = new Set<() => void>();
   let request = 0;
 
+  // One English snapshot, so a widget shown in English keeps its translators.
+  let english: LanguageSnapshot | undefined;
   const createSnapshot = (language: string): LanguageSnapshot => {
     const translators = new Map<TranslationNamespace, Translate>();
-    return {
+    const snapshot: LanguageSnapshot = {
       language,
+      forWidget: (widget) =>
+        language === SOURCE_LANGUAGE ||
+        translations.widgetLanguage(language, widget) === language
+          ? snapshot
+          : (english ??= createSnapshot(SOURCE_LANGUAGE)),
       ready: (namespace) => {
         used.add(namespace);
         return translations.ready(language, namespace);
@@ -50,8 +63,10 @@ export function createLanguageStore(
         return translate;
       },
     };
+    return snapshot;
   };
-  let snapshot = createSnapshot(SOURCE_LANGUAGE);
+  english = createSnapshot(SOURCE_LANGUAGE);
+  let snapshot = english;
 
   return {
     translations,
@@ -70,7 +85,10 @@ export function createLanguageStore(
         await translations.load(language, used);
         if (current !== request) return;
       } while (used.size !== loaded);
-      snapshot = createSnapshot(language);
+      snapshot =
+        language === SOURCE_LANGUAGE && english
+          ? english
+          : createSnapshot(language);
       onApplied?.(language);
       for (const listener of listeners) listener();
     },

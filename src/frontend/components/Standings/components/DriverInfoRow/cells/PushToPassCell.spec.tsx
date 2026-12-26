@@ -2,13 +2,16 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { P2PDisplayState } from '@irdashies/context';
 import { PushToPassCell } from './PushToPassCell';
+import { windowLanguage } from '../../../../../i18n/windowLanguage';
+
+const t = windowLanguage.getSnapshot().translator('widgets/standings');
 
 const renderCell = (state?: P2PDisplayState) =>
   render(
     <table>
       <tbody>
         <tr>
-          <PushToPassCell state={state} />
+          <PushToPassCell t={t} state={state} />
         </tr>
       </tbody>
     </table>

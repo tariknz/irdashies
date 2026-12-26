@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COLUMN_LABELS } from '../frontend/components/Standings/Standings';
+import { COLUMN_LABEL_KEYS } from '../frontend/components/Standings/Standings';
 import {
   hiddenRatingColumns,
   RATING_COLUMN_IDS,
@@ -25,7 +25,7 @@ describe('RATING_COLUMN_IDS', () => {
   it('names only columns that exist', () => {
     // A typo would hide nothing at all, and do it silently -- the same
     // reasoning as the widget-id assertion in simWidgetSupport.spec.ts.
-    const known = new Set(Object.keys(COLUMN_LABELS));
+    const known = new Set(Object.keys(COLUMN_LABEL_KEYS));
     for (const id of RATING_COLUMN_IDS) {
       expect(known).toContain(id);
     }

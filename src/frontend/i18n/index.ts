@@ -1,4 +1,9 @@
-export { useT, useLanguage } from './LanguageContext';
+export {
+  useT,
+  useLanguage,
+  englishCommon,
+  WidgetLanguageOwner,
+} from './LanguageContext';
 export { LanguageProvider } from './LanguageProvider';
 export { useDateLocale } from './dateLocale';
 export { canvasFontStack } from './fontStack';
