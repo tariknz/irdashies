@@ -1,0 +1,16 @@
+{
+  "manifest.background.opacity.label": "Непрозрачность фона",
+  "manifest.sessionVisibility.loneQualify.label": "Одиночная квалификация",
+  "manifest.sessionVisibility.offlineTesting.label": "Офлайн-тесты",
+  "manifest.sessionVisibility.openQualify.label": "Общая квалификация",
+  "manifest.sessionVisibility.practice.label": "Практика",
+  "manifest.sessionVisibility.race.label": "Гонка",
+  "manifest.showOnlyWhenOnTrack.description": "Если включено, ветер виден, только когда вы за рулём",
+  "manifest.showOnlyWhenOnTrack.label": "Показывать только на трассе",
+  "manifest.units.label": "Единицы скорости",
+  "manifest.units.options.Imperial.label": "mph",
+  "manifest.units.options.Metric.label": "km/h",
+  "manifest.units.options.auto.label": "Авто",
+  "settings.page.description": "Показывает направление и скорость ветра.",
+  "title": "Ветер"
+}

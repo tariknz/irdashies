@@ -1,0 +1,13 @@
+{
+  "embed.title": "Пульс HypeRate",
+  "sample.bpm": "BPM",
+  "sample.description": "Это только образец. Настоящий вид задаёт HypeRate.",
+  "settings.page.description": "Показывает ваш пульс в реальном времени через HypeRate — ключ API не нужен.",
+  "settings.page.title": "Пульс",
+  "settings.sessionId.description": "Код в конце вашей ссылки HypeRate, например KiY.",
+  "settings.sessionId.label": "ID сессии",
+  "settings.sessionId.placeholder": "например, KiY",
+  "settings.widgetTheme.description": "Вставьте ссылку на виджет HypeRate или его название. ID сессии подставится автоматически; оставьте поле пустым, чтобы видеть стандартное анимированное сердце.",
+  "settings.widgetTheme.label": "Виджет / тема <1>(необязательно)</1>",
+  "settings.widgetTheme.placeholder": "например, Bouncing_Heart_Widget"
+}
