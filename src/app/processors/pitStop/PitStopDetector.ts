@@ -100,6 +100,7 @@ export interface PlayerStopProgress {
 export interface DetectorEvents {
   completed: CompletedStop[];
   playerEntered: boolean;
+  opponentsEntered: number[];
 }
 
 interface CarStop {
@@ -173,6 +174,7 @@ export class PitStopDetector {
   private readonly events: DetectorEvents = {
     completed: [],
     playerEntered: false,
+    opponentsEntered: [],
   };
 
   constructor(private maxCars = 64) {
@@ -241,6 +243,7 @@ export class PitStopDetector {
     const events = this.events;
     events.completed.length = 0;
     events.playerEntered = false;
+    events.opponentsEntered.length = 0;
 
     const dt =
       Number.isFinite(this.lastTime) && frame.time > this.lastTime
@@ -302,6 +305,7 @@ export class PitStopDetector {
           stop.lastSpeed = frame.speed;
         }
       }
+      if (!isPlayer && dt >= 1) taint(stop, 'telemetryGap', frame.time);
       if (frame.caution) {
         stop.caution = true;
         taint(stop, 'caution', frame.time);
@@ -355,6 +359,8 @@ export class PitStopDetector {
           taintReasons: [],
           firstTaintSeconds: null,
         };
+        if (!isPlayer && this.lastGapTime >= windowStartTime)
+          taint(created, 'telemetryGap', frame.time);
         if (cautionOnApproach) taint(created, 'caution', frame.time);
         if (isPlayer && frame.playerTowing) {
           taint(created, 'towed', frame.time);
@@ -371,6 +377,8 @@ export class PitStopDetector {
         if (isPlayer) {
           this.events.playerEntered = true;
           this.service = this.freshService();
+        } else if (!created.taintReasons.length) {
+          this.events.opponentsEntered.push(carIdx);
         }
       }
     }

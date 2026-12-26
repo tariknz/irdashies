@@ -10,6 +10,8 @@
   "main": ".vite/build/main.cjs",
   "scripts": {
     "start": "electron-forge start --enable-logging",
+    "pit:observations": "tsx tools/pit-observations.ts",
+    "pit:aggregate": "tsx tools/aggregate-pit-timing.ts",
     "pit:validate": "tsx tools/pit-validation.ts",
     "pit:results": "tsx tools/pit-validation.ts",
     "release-notes:check-discord": "node tools/check-discord-release.mts",

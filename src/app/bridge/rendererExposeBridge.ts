@@ -328,6 +328,9 @@ export function exposeBridge() {
       ipcRenderer.invoke('saveWheelImage', bytes),
     getWheelImageAsDataUrl: (filename: string) =>
       ipcRenderer.invoke('getWheelImageAsDataUrl', filename),
+    getPitTimingSharing: () => ipcRenderer.invoke('getPitTimingSharing'),
+    setPitTimingSharing: (enabled) =>
+      ipcRenderer.invoke('setPitTimingSharing', enabled),
     getAnalyticsOptOut: () => {
       return ipcRenderer.invoke('getAnalyticsOptOut');
     },

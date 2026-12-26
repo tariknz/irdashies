@@ -76,6 +76,11 @@ export interface ProcessorDefinition<K extends ProcessorChannel> {
   readonly retainWhenInactive?: boolean;
   /** Local recording explicitly requested without any renderer subscription. */
   readonly recordWithoutSubscribers?: boolean;
+  /** Background recording can use a subset of the display dependencies. */
+  readonly sessionRecorder?: {
+    when: (session: Session, sessionNum?: number) => boolean;
+    dependencies: readonly ProcessorChannel[];
+  };
   readonly processWhileUnsubscribed?: boolean;
   /**
    * Keep processing frames while every subscribed window is hidden. Demand then
@@ -228,6 +233,7 @@ export class ProcessorHost {
   private readonly logError: (message: string, error: unknown) => void;
   private readonly states: readonly RuntimeState[];
   private readonly statesByChannel = new Map<ProcessorChannel, RuntimeState>();
+  private readonly recording = new Set<ProcessorChannel>();
   private readonly directDemand = new Set<ProcessorChannel>();
   private readonly forceDemand: boolean;
   private activeDemand = new Set<ProcessorChannel>();
@@ -321,6 +327,10 @@ export class ProcessorHost {
   enterSession(replay: boolean): void {
     if (this.disposed) return;
     this.sourceReplay = replay;
+    if (replay && this.recording.size) {
+      this.recording.clear();
+      this.reconcileDemand();
+    }
     this.dispatchLifecycle({
       type: 'enter',
       replay: replay && !this.aggregateReplay,
@@ -337,6 +347,22 @@ export class ProcessorHost {
       );
       if (succeeded) this.publishIfChanged(state);
     }
+    // Reconcile on session changes only. Newly activated processors are
+    // initialised by activate() from latestSession, exactly once.
+    let changed = false;
+    for (const { definition } of this.states) {
+      const recorder = definition.sessionRecorder;
+      if (!recorder) continue;
+      const active =
+        !this.aggregateReplay &&
+        !this.sourceReplay &&
+        recorder.when(session, sessionNum);
+      if (active === this.recording.has(definition.channel)) continue;
+      changed = true;
+      if (active) this.recording.add(definition.channel);
+      else this.recording.delete(definition.channel);
+    }
+    if (changed) this.reconcileDemand();
   }
 
   onFrame(frame: Telemetry, sourcePaced = false): void {
@@ -416,6 +442,13 @@ export class ProcessorHost {
       ) {
         include(definition.channel);
       }
+    }
+    for (const channel of this.recording) {
+      if (desired.has(channel)) continue;
+      const recorder =
+        this.statesByChannel.get(channel)?.definition.sessionRecorder;
+      for (const dep of recorder?.dependencies ?? []) include(dep);
+      desired.add(channel);
     }
     this.activeDemand = desired;
 
@@ -527,7 +560,10 @@ export class ProcessorHost {
       state.tickSchedule = {};
       if (succeeded) this.publishIfChanged(state);
     }
-    if (event.type === 'disconnect') this.reconcileDemand(false);
+    if (event.type === 'disconnect') {
+      this.recording.clear();
+      this.reconcileDemand(false);
+    }
   }
 
   private publishIfChanged(
