@@ -131,7 +131,10 @@ describe('parseGarage61Csv', () => {
     const result = parseGarage61Csv(withoutBrake, sampleGarage61FileName);
     expect(result.ok).toBe(false);
     if (result.ok) return;
-    expect(result.message).toMatch(/Brake/);
+    expect(result.error).toEqual({
+      key: 'import.garage61.missingColumns',
+      values: { columns: 'Brake' },
+    });
   });
 
   it('rejects a CSV with too few rows', () => {
@@ -141,7 +144,10 @@ describe('parseGarage61Csv', () => {
     const result = parseGarage61Csv(truncated, sampleGarage61FileName);
     expect(result.ok).toBe(false);
     if (result.ok) return;
-    expect(result.message).toMatch(/too few rows/i);
+    expect(result.error).toEqual({
+      key: 'import.garage61.tooFewRows',
+      values: { rows: 3 },
+    });
   });
 
   it('produces a record that hydrates cleanly', () => {

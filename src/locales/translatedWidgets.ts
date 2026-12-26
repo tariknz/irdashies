@@ -16,6 +16,11 @@ export const TRANSLATED_WIDGETS: readonly WidgetId[] = [
   'infobar',
 
   // Lap timing
+  'battle',
+  'deltaspeed',
+  'laptimelog',
+  'laptrace',
+  'sectordelta',
 
   // Fuel and pit
   'fuel',
