@@ -725,8 +725,10 @@ export const LMU_REST_TASKS: readonly LmuRestTask[] = [
     // used to be caught most of a grid before its flags existed and never
     // asked again. The bridge starts a burst a second after a new driver
     // appears in an online session, and it runs until every driver on the
-    // grid has a flag or sixteen seconds have gone by. Offline sessions have
-    // no nationalities and never start one.
+    // grid has a flag or sixteen seconds have gone by; while a driver is still
+    // without one it starts another every couple of minutes, since a grid this
+    // size fills its countries in over minutes. Offline sessions have no
+    // nationalities and never start one.
     mode: 'burst',
     baseIntervalMs: 2000,
     burstMs: 16_000,

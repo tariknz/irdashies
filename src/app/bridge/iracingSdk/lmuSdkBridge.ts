@@ -33,7 +33,11 @@ import {
   resetLmuSessionLengthState,
 } from '../../lmu/sessionLength';
 import { createLmuDataFreeze } from '../../lmu/dataFreeze';
-import { describeLmuGameState, type LmuGameState } from '../../lmu/gameState';
+import {
+  describeLmuGameState,
+  lmuInSession,
+  type LmuGameState,
+} from '../../lmu/gameState';
 import {
   createLmuNationalityWatch,
   NATIONALITY_JOIN_DELAY_MS,
@@ -229,6 +233,13 @@ const gridUsernames = (raw: {
 const NO_MAP_FRAME: { value: number[] } = { value: [] };
 const NO_ROAD_EDGES: { value: number[] } = { value: [] };
 const TRACKMAP_BURST_RETRY_MS = 120_000;
+/**
+ * How often to ask again for nationalities while a driver on the grid still
+ * has none. The sim fills a grid's countries in over minutes rather than
+ * seconds, so the burst started for a join usually runs out incomplete; one
+ * fetch per two minutes picks up whatever it filled in since.
+ */
+const NATIONALITY_BURST_RETRY_MS = 120_000;
 
 export async function publishLmuSDKEvents(
   overlayManager: OverlayManager,
@@ -441,6 +452,8 @@ export async function publishLmuSDKEvents(
    * only when one arrives. See nationalityWatch.ts.
    */
   const nationalityWatch = createLmuNationalityWatch();
+  /** When the last teams burst was asked for, brake on the retry below. */
+  let lastNationalityBurstAt = Number.NEGATIVE_INFINITY;
   let activeTrackName = '';
   let activeLapDistM: number | undefined;
   let trackMap: LmuTrackMap | null = null;
@@ -667,6 +680,7 @@ export async function publishLmuSDKEvents(
           sessionDue = false;
           dataFreeze.reset();
           nationalityWatch.reset();
+          lastNationalityBurstAt = Number.NEGATIVE_INFINITY;
           // Cleared with the REST data below, so its going is not news.
           lastGameState = undefined;
           restPoller.setActive(false);
@@ -723,6 +737,7 @@ export async function publishLmuSDKEvents(
         restPoller.invalidateOnce();
         // A new event, so its grid's flags are asked for afresh.
         nationalityWatch.reset();
+        lastNationalityBurstAt = Number.NEGATIVE_INFINITY;
         resetLmuLapDistanceState(lapDistanceState);
         resetLmuOpponentLapDistanceState(opponentLapDistanceState);
         lastSessionSignature = null;
@@ -853,10 +868,21 @@ export async function publishLmuSDKEvents(
         ratingClient.request(gridUsernames(rawSession));
         // Flags for an online grid: a burst of teams polls a second after a
         // driver arrives, until every driver on it has one or the burst runs
-        // out. Offline, the watch never calls for one.
-        if (nationalityWatch.observe(rawSession)) {
+        // out. The sim fills the countries in over minutes, so a burst that
+        // ran out is asked again, slowly, while a driver on the grid is still
+        // without a flag and REST has not confirmed the session ended. Offline,
+        // the watch never calls for one.
+        const joined = nationalityWatch.observe(rawSession);
+        const sessionLive = gameState === undefined || lmuInSession(gameState);
+        if (
+          joined ||
+          (sessionLive &&
+            tickTime - lastNationalityBurstAt >= NATIONALITY_BURST_RETRY_MS &&
+            nationalityWatch.incomplete(restData.session.nationalities))
+        ) {
+          lastNationalityBurstAt = tickTime;
           restPoller.burst(LMU_TEAMS_TASK_ID, {
-            delayMs: NATIONALITY_JOIN_DELAY_MS,
+            delayMs: joined ? NATIONALITY_JOIN_DELAY_MS : 0,
             isComplete: () =>
               nationalityWatch.complete(restData.session.nationalities),
           });
