@@ -1,0 +1,20 @@
+{
+  "card.air": "Luft",
+  "card.rain": "Regen",
+  "card.rubber": "Gummi",
+  "card.surface": "Fahrbahn",
+  "card.title": "Wetter",
+  "card.track": "Strecke",
+  "headline.conditions": "Bedingungen",
+  "headline.rainStarted": "Regen setzt ein",
+  "headline.rainStopped": "Regen hört auf",
+  "headline.trackDrying": "Strecke trocknet ab",
+  "headline.trackGettingWetter": "Strecke wird nasser",
+  "headline.trackTempFalling": "Streckentemperatur fällt",
+  "headline.trackTempRising": "Streckentemperatur steigt",
+  "headline.update": "Wetter-Update",
+  "settings.alsoEvery": "Zusätzlich alle (0 = nur bei Änderung)",
+  "settings.page.description": "Blendet eine animierte Karte ein, wenn Regen einsetzt oder aufhört, die Strecke nasser oder trockener wird oder sich die Streckentemperatur um 3 Grad ändert.",
+  "settings.page.title": "Broadcast-Wetter",
+  "settings.showFor": "Anzeigedauer"
+}

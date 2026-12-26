@@ -1,0 +1,20 @@
+{
+  "availabilityWarning_one": "{{count}} Warnung zur Verfügbarkeit",
+  "availabilityWarning_other": "{{count}} Warnungen zur Verfügbarkeit",
+  "clash_one": "{{count}} Konflikt mit der Fahrerverfügbarkeit",
+  "clash_other": "{{count}} Konflikte mit der Fahrerverfügbarkeit",
+  "fuel.actual": "Ist",
+  "fuel.litresPerLap": "L/Runde",
+  "fuel.target": "Soll",
+  "manifest.background.opacity.label": "Hintergrunddeckkraft",
+  "manifest.showElapsedTime.description": "Zeigt die Rennzeit neben der lokalen Zeit, zum Beispiel 01:42 (+12:42).",
+  "manifest.showElapsedTime.label": "Vergangene Rennzeit anzeigen",
+  "manifest.showFuel.description": "Vergleicht den geplanten Spritverbrauch pro Runde mit dem gemessenen Wert. Ausgeblendet, wenn der Sprit des Teamautos nicht sichtbar ist.",
+  "manifest.showFuel.label": "Sprit-Soll anzeigen",
+  "manifest.showNextDriver.description": "Zeigt, wer als Nächstes fährt und wann der Stint beginnt.",
+  "manifest.showNextDriver.label": "Nächsten Fahrer anzeigen",
+  "settings.page.description": "Zeigt, wo dein Auto gegenüber dem Rennplan steht: Stint, Boxenrunde, Sprit-Soll, wer als Nächstes fährt und wie weit du vom Plan abweichst. Benötigt einen Rennplan unter Tools, Rennplan.",
+  "settings.page.title": "Stintplan",
+  "state.raceFinished": "Rennen beendet",
+  "state.waitingGreenFlag": "Warten auf die grüne Flagge"
+}

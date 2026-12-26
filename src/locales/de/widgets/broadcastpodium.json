@@ -1,0 +1,9 @@
+{
+  "settings.page.description": "Die ersten drei jeder Klasse auf dem Podest, eingeblendet nach der Zielflagge eines Rennens. Im Demomodus ist es immer sichtbar, damit du es platzieren kannst.",
+  "settings.page.title": "Broadcast-Podium",
+  "settings.style.description": "Stufen in Gold, Silber und Bronze oder ein Pokal für jeden Platz.",
+  "settings.style.steps": "Stufen",
+  "settings.style.title": "Stil",
+  "settings.style.trophies": "Pokale",
+  "title": "Podium"
+}

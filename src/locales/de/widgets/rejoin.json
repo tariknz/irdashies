@@ -1,0 +1,20 @@
+{
+  "carsInGap.caution_one": "Vorsicht · {{count}} Auto",
+  "carsInGap.caution_other": "Vorsicht · {{count}} Autos",
+  "carsInGap.hold_one": "Warten · {{count}} Auto",
+  "carsInGap.hold_other": "Warten · {{count}} Autos",
+  "gap": "{{seconds}}s Lücke",
+  "manifest.careGap.description": "Abstand zum Auto hinter dir, bei dem du beim Rejoin vorsichtig sein musst. Hinweis: „Frei“ erscheint, wenn das nächste Auto weiter weg ist als dieser Abstand",
+  "manifest.careGap.label": "Abstand für Vorsicht",
+  "manifest.displayMode.label": "Anzeigemodus",
+  "manifest.displayMode.options.classic.label": "Klassisch",
+  "manifest.displayMode.options.closing-bar.label": "Annäherungsbalken",
+  "manifest.showAtSpeed.description": "Zeigt die Rejoin-Anzeige, wenn du höchstens so schnell bist",
+  "manifest.showAtSpeed.label": "Anzeigen bis Tempo",
+  "manifest.stopGap.description": "Abstand zum Auto hinter dir, bei dem der Rejoin nicht sicher ist",
+  "manifest.stopGap.label": "Abstand für Warten",
+  "settings.page.description": "Einstellungen für die Rejoin-Anzeige. Hinweis: Das Widget wird automatisch ausgeblendet, solange du in der Garage, auf deinem Boxenplatz oder in der Boxengasse bist.",
+  "settings.page.title": "Rejoin-Anzeige",
+  "state.clear": "Frei",
+  "state.hold": "Warten"
+}

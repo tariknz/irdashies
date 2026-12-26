@@ -1,0 +1,20 @@
+{
+  "bands": "Innen · Mitte · Außen",
+  "corner.frontLeft.short": "VL",
+  "corner.frontRight.short": "VR",
+  "corner.rearLeft.short": "HL",
+  "corner.rearRight.short": "HR",
+  "settings.coldBelow.description": "Temperatur in °C. Eine andere Anzeigeeinheit ändert die Schwellenwerte nicht.",
+  "settings.coldBelow.title": "Kalt unter",
+  "settings.hotAbove.title": "Heiß über",
+  "settings.replaceBelow.title": "Wechseln ab höchstens",
+  "settings.temperatureBands.title": "Temperaturbereiche",
+  "settings.treadBands.title": "Profilbereiche",
+  "settings.useFahrenheit": "Fahrenheit verwenden",
+  "settings.usePsi": "PSI verwenden",
+  "settings.wornBelow.description": "Restprofil in Prozent.",
+  "settings.wornBelow.title": "Abgefahren ab höchstens",
+  "state.live": "Live",
+  "state.pitSnapshot": "Stand vom Boxenstopp",
+  "title": "Reifen"
+}

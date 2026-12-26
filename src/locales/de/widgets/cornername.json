@@ -1,0 +1,15 @@
+{
+  "manifest.fontSize.description": "Grundschriftgröße für Kurvennamen (px)",
+  "manifest.fontSize.label": "Schriftgröße",
+  "manifest.showCornerNumber.description": "Zeigt das Badge mit der Kurvennummer (z. B. T1, T3)",
+  "manifest.showCornerNumber.label": "Kurvennummer anzeigen",
+  "manifest.showProgressBar.description": "Zeigt den Fortschritt im aktuellen Streckenabschnitt",
+  "manifest.showProgressBar.label": "Fortschrittsbalken anzeigen",
+  "manifest.showTrackPct.description": "Zeigt die Position auf der gesamten Strecke in Prozent",
+  "manifest.showTrackPct.label": "Streckenprozent anzeigen",
+  "settings.appearance": "Aussehen",
+  "settings.opacity.title": "Deckkraft",
+  "settings.page.description": "Zeigt den Namen des aktuellen Streckenabschnitts, die Kurvennummer und den Fortschritt im Abschnitt. Die Streckendaten stammen aus lovely-track-data.",
+  "settings.page.title": "Kurvennamen",
+  "settings.tab.appearance": "Aussehen"
+}
