@@ -216,10 +216,9 @@ export const SingleFuelWidgetSettings = ({
                       onChange={handleConfigChange}
                     />
 
-                    <SettingsSection title="Pit Now — Rejoin Gaps">
+                    <SettingsSection title={t('settings.pitRejoin.title')}>
                       <p className="text-sm text-slate-400">
-                        Add Pit Now in the Layout editor to see who you will
-                        rejoin behind and ahead of.
+                        {t('settings.pitRejoin.description')}
                       </p>
                       <SettingProp path="rejoinPosition" />
                       <SettingProp path="rejoinTraffic" />

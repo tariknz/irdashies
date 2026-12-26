@@ -303,8 +303,8 @@ export const TrackMapSettings = ({
                     <SettingDivider />
 
                     <SettingToggleRow
-                      title="Pit Exit Estimate"
-                      description="Show where you would rejoin, and the likely range, if you pitted now. Learns from every stop it sees, so it improves over a race and between races."
+                      title={t('settings.pitExitEstimate.title')}
+                      description={t('settings.pitExitEstimate.description')}
                       enabled={
                         settings.config.pitExitEstimate?.enabled ?? false
                       }

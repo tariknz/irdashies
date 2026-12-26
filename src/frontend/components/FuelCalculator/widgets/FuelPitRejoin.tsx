@@ -1,6 +1,11 @@
 import { memo } from 'react';
+import { Trans } from 'react-i18next';
+import { useT } from '@irdashies/i18n';
 import type { FuelConfig } from '@irdashies/types';
 import { usePitRejoin, type RejoinData } from './usePitRejoin';
+
+const positionStyle = { 1: <span className="text-slate-300" /> };
+
 type Options = Pick<
   FuelConfig,
   | 'rejoinPosition'
@@ -31,6 +36,7 @@ export function PitRejoinView({
   valueSize = 14,
   compact,
 }: Options & RejoinData) {
+  const t = useT('widgets/fuel');
   if (
     !prediction ||
     prediction.state === 'hidden' ||
@@ -41,10 +47,10 @@ export function PitRejoinView({
     const change = before - after;
     const delta =
       change === 0
-        ? 'Hold'
+        ? t('pitRejoin.hold.short')
         : change > 0
-          ? 'Gain ' + change
-          : 'Lose ' + Math.abs(change);
+          ? t('pitRejoin.gain.short', { change })
+          : t('pitRejoin.lose.short', { change: Math.abs(change) });
     return (
       <div
         className="grid grid-cols-[5.8em_minmax(0,1fr)_auto] items-baseline gap-x-2 leading-snug"
@@ -57,7 +63,12 @@ export function PitRejoinView({
           className="whitespace-nowrap font-bold tabular-nums"
           style={{ fontSize: valueSize }}
         >
-          <span className="text-slate-300">P{before} &rarr; </span>P{after}
+          <Trans
+            t={t}
+            i18nKey="pitRejoin.position"
+            values={{ before, after }}
+            components={positionStyle}
+          />
         </span>
         <span
           className={`font-bold tabular-nums ${change < 0 ? 'text-amber-300' : change > 0 ? 'text-emerald-400' : 'text-slate-300'}`}
@@ -68,11 +79,7 @@ export function PitRejoinView({
       </div>
     );
   };
-  const row = (
-    idx: number | null,
-    gap: number | null,
-    side: 'Ahead of' | 'Behind'
-  ) => {
+  const row = (idx: number | null, gap: number | null, side: string) => {
     if (idx === null || gap === null) return null;
     const driver = drivers?.find((d) => d.CarIdx === idx);
     if (!driver) return null;
@@ -101,7 +108,7 @@ export function PitRejoinView({
           className="tabular-nums font-bold"
           style={{ fontSize: valueSize }}
         >
-          {gap.toFixed(1)}s
+          {t('common:measure.seconds.short', { value: gap.toFixed(1) })}
         </span>
       </div>
     );
@@ -109,19 +116,19 @@ export function PitRejoinView({
   const { inStop, state, leaveNow } = prediction;
   const option = (p: NonNullable<typeof leaveNow>, label: string) => {
     // The car ahead of the ghost is the car the player rejoins BEHIND.
-    const front = row(p.ahead, p.aheadGap, 'Behind');
-    const rear = row(p.behind, p.behindGap, 'Ahead of');
+    const front = row(p.ahead, p.aheadGap, t('pitRejoin.behind.short'));
+    const rear = row(p.behind, p.behindGap, t('pitRejoin.aheadOf.short'));
     const warning =
       state === 'unreliable'
-        ? 'Caution'
+        ? t('pitRejoin.caution.short')
         : p.uncertain
-          ? 'Close call'
+          ? t('pitRejoin.closeCall.short')
           : state === 'calibrating' && p.loss !== null
-            ? 'Estimate'
+            ? t('pitRejoin.estimate.short')
             : null;
     return (
       <section
-        aria-label={leaveNow ? label : 'Predicted pit rejoin'}
+        aria-label={leaveNow ? label : t('pitRejoin.ariaLabel')}
         className={`border-t border-slate-600/40 ${compact ? 'py-1' : 'p-2'}`}
       >
         <div
@@ -135,18 +142,23 @@ export function PitRejoinView({
               className="text-white tabular-nums normal-case"
               style={{ fontSize: valueSize }}
             >
-              {inStop ? Math.ceil(p.loss) : p.loss.toFixed(1)}s{' '}
-              {inStop ? 'left' : 'loss'}
+              {inStop
+                ? t('pitRejoin.remaining.short', { loss: Math.ceil(p.loss) })
+                : t('pitRejoin.loss.short', { loss: p.loss.toFixed(1) })}
             </span>
           )}
         </div>
         {p.position &&
           (rejoinPosition === 'class' || rejoinPosition === 'both') &&
-          positionRow('Class', p.position.classBefore, p.position.classAfter)}
+          positionRow(
+            t('pitRejoin.class.short'),
+            p.position.classBefore,
+            p.position.classAfter
+          )}
         {p.position &&
           (rejoinPosition === 'overall' || rejoinPosition === 'both') &&
           positionRow(
-            'Overall',
+            t('pitRejoin.overall.short'),
             p.position.overallBefore,
             p.position.overallAfter
           )}
@@ -155,10 +167,10 @@ export function PitRejoinView({
         {!front && !rear && (
           <div className="text-slate-400" style={{ fontSize: valueSize }}>
             {p.loss === null
-              ? 'Learning pit time'
+              ? t('pitRejoin.learning')
               : rejoinTraffic === 'class'
-                ? 'No class rivals projected'
-                : 'No traffic projected'}
+                ? t('pitRejoin.noClassRivals')
+                : t('pitRejoin.noTraffic')}
           </div>
         )}
       </section>
@@ -167,9 +179,12 @@ export function PitRejoinView({
   if (inStop && leaveNow)
     return (
       <>
-        {option(leaveNow, 'Leave now')}
-        {option(prediction, 'Finish repairs')}
+        {option(leaveNow, t('pitRejoin.leaveNow.short'))}
+        {option(prediction, t('pitRejoin.finishRepairs.short'))}
       </>
     );
-  return option(prediction, inStop ? 'Rejoining' : 'Pit now');
+  return option(
+    prediction,
+    inStop ? t('pitRejoin.rejoining.short') : t('pitRejoin.pitNow.short')
+  );
 }

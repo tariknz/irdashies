@@ -120,6 +120,7 @@
   "pitRejoin.loss.short": "{{loss}}s loss",
   "pitRejoin.noClassRivals": "No class rivals projected",
   "pitRejoin.noTraffic": "No traffic projected",
+  "pitRejoin.overall.short": "Overall",
   "pitRejoin.pitNow.short": "Pit now",
   "pitRejoin.position": "<1>P{{before}} → </1>P{{after}}",
   "pitRejoin.rejoining.short": "Rejoining",
