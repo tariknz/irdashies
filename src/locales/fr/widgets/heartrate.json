@@ -1,0 +1,13 @@
+{
+  "embed.title": "Fréquence cardiaque HypeRate",
+  "sample.bpm": "BPM",
+  "sample.description": "Exemple uniquement. L'apparence en direct vient de HypeRate.",
+  "settings.page.description": "Affichez votre fréquence cardiaque en direct via HypeRate — aucune clé API nécessaire.",
+  "settings.page.title": "Fréquence cardiaque",
+  "settings.sessionId.description": "Utilisez le code à la fin de votre lien de partage HypeRate, par exemple KiY.",
+  "settings.sessionId.label": "ID de session",
+  "settings.sessionId.placeholder": "p. ex. KiY",
+  "settings.widgetTheme.description": "Collez un lien ou un nom de widget HypeRate. Votre ID de session est ajouté automatiquement ; laissez vide pour le cœur animé par défaut.",
+  "settings.widgetTheme.label": "Widget / thème <1>(facultatif)</1>",
+  "settings.widgetTheme.placeholder": "p. ex. Bouncing_Heart_Widget"
+}

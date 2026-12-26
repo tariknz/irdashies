@@ -1,0 +1,9 @@
+{
+  "settings.page.description": "Les trois premiers de chaque classe sur les marches, affichés après le drapeau à damier d'une course. Le mode démo l'affiche en permanence pour pouvoir le placer.",
+  "settings.page.title": "Podium TV",
+  "settings.style.description": "Marches or, argent et bronze, ou un trophée pour chaque place.",
+  "settings.style.steps": "Marches",
+  "settings.style.title": "Style",
+  "settings.style.trophies": "Trophées",
+  "title": "Podium"
+}
