@@ -98,12 +98,6 @@ export const InformationBarSettings = ({
                     title={t('common:settingsPage.display')}
                     scaleWidgetId={widgetId}
                   >
-                    <ManufacturerLogoStyleRow
-                      value={settings.config.manufacturerLogoStyle}
-                      onChange={(manufacturerLogoStyle) =>
-                        handleConfigChange({ manufacturerLogoStyle })
-                      }
-                    />
                     <h4 className="text-md font-medium text-slate-200">
                       {t('common:settingsPage.displayOrder')}
                     </h4>
@@ -111,6 +105,14 @@ export const InformationBarSettings = ({
                       {t('settings.displayOrder.description')}
                     </p>
                     <SessionBarItemsList
+                      manufacturerLogoStyleRow={
+                        <ManufacturerLogoStyleRow
+                          value={settings.config.manufacturerLogoStyle}
+                          onChange={(manufacturerLogoStyle) =>
+                            handleConfigChange({ manufacturerLogoStyle })
+                          }
+                        />
+                      }
                       items={settings.config.displayOrder}
                       onReorder={(newOrder) =>
                         handleConfigChange({ displayOrder: newOrder })

@@ -140,6 +140,24 @@ describe('Information Bar shared items', () => {
     }
   );
 
+  it('shows the saved logo style only when Manufacturer Position is enabled', () => {
+    mocks.dashboard = dashboardFor(
+      load({
+        manufacturerPosition: { enabled: false },
+        manufacturerLogoStyle: 'monochrome',
+      })
+    );
+    const { unmount } = render(<InformationBarSettings />);
+    const style = () =>
+      screen.queryByRole('combobox', { name: 'Manufacturer logo style' });
+    expect(style()).not.toBeInTheDocument();
+    fireEvent.click(itemSwitch('Manufacturer Position'));
+    mocks.dashboard = dashboardFor(load(savedConfig() ?? {}));
+    unmount();
+    render(<InformationBarSettings />);
+    expect(style()).toHaveValue('monochrome');
+  });
+
   it('retains manufacturer visibility choices when enabling the item', () => {
     mocks.dashboard = dashboardFor(
       load({

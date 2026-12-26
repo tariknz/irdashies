@@ -283,10 +283,18 @@ const DisplaySettingsList = ({
             {setting.hasSubSetting &&
               configKey === 'carManufacturer' &&
               settings.config.carManufacturer.enabled && (
-                <SettingProp
-                  path="carManufacturer.hideIfSingleMake"
-                  variant="compact"
-                />
+                <>
+                  <ManufacturerLogoStyleRow
+                    value={settings.config.manufacturerLogoStyle}
+                    onChange={(manufacturerLogoStyle) =>
+                      handleConfigChange({ manufacturerLogoStyle })
+                    }
+                  />
+                  <SettingProp
+                    path="carManufacturer.hideIfSingleMake"
+                    variant="compact"
+                  />
+                </>
               )}
             {configKey === 'avgLapTime' &&
               settings.config.avgLapTime?.enabled && (
@@ -430,12 +438,6 @@ export const RelativeSettings = ({
                       title={t('common:settingsPage.display')}
                       scaleWidgetId={widgetId}
                     >
-                      <ManufacturerLogoStyleRow
-                        value={settings.config.manufacturerLogoStyle}
-                        onChange={(manufacturerLogoStyle) =>
-                          handleConfigChange({ manufacturerLogoStyle })
-                        }
-                      />
                       <h4 className="text-md font-medium text-slate-200">
                         {t('common:settingsPage.displayOrder')}
                       </h4>
