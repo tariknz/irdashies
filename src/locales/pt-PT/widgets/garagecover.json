@@ -1,0 +1,13 @@
+{
+  "alt": "Cobertura da garagem",
+  "settings.browserSourceUrl": "URL da fonte de navegador:",
+  "settings.image.ariaLabel": "Imagem da garagem",
+  "settings.image.preview.alt": "Pré-visualização da garagem",
+  "settings.image.remove": "Remover imagem",
+  "settings.image.replace": "Clique ou arraste para substituir a imagem",
+  "settings.image.select": "ou clique para selecionar uma imagem",
+  "settings.image.title": "Imagem da garagem",
+  "settings.note": "<1>Nota:</1> a cobertura da garagem destina-se a ser usada durante uma stream. Só aparece quando a janela da garagem está aberta no iRacing.",
+  "settings.page.description": "Configure o widget Cobertura da garagem, que aparece quando está na garagem.",
+  "settings.page.title": "Cobertura da garagem"
+}

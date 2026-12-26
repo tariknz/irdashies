@@ -1,0 +1,15 @@
+{
+  "manifest.fontSize.description": "Tamanho base do texto dos nomes das curvas (px)",
+  "manifest.fontSize.label": "Tamanho do texto",
+  "manifest.showCornerNumber.description": "Mostra o distintivo com o número da curva (p. ex., C1, C3)",
+  "manifest.showCornerNumber.label": "Mostrar número da curva",
+  "manifest.showProgressBar.description": "Mostra o progresso na secção atual",
+  "manifest.showProgressBar.label": "Mostrar barra de progresso",
+  "manifest.showTrackPct.description": "Mostra a percentagem da posição na volta à pista",
+  "manifest.showTrackPct.label": "Mostrar percentagem da pista",
+  "settings.appearance": "Aspeto",
+  "settings.opacity.title": "Opacidade",
+  "settings.page.description": "Mostra o nome da secção atual da pista, o número da curva e o progresso na secção. Os dados da pista vêm de lovely-track-data.",
+  "settings.page.title": "Nomes das curvas",
+  "settings.tab.appearance": "Aspeto"
+}
