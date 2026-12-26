@@ -1,0 +1,11 @@
+{
+  "display.rpm.short": "RPM",
+  "display.shift.short": "SHIFT",
+  "manifest.background.opacity.label": "Непрозрачность фона",
+  "manifest.showOnlyWhenOnTrack.description": "Если включено, индикатор переключения виден, только когда вы за рулём",
+  "manifest.showOnlyWhenOnTrack.label": "Показывать только на трассе",
+  "manifest.showRpmText.label": "Показывать обороты текстом",
+  "settings.customShiftPoints.description": "Если включено, показываются свои точки переключения",
+  "settings.page.description": "Настройте индикатор переключения. Подсказка: включите «Показывать обороты текстом», чтобы увидеть, где находится виджет.",
+  "settings.page.title": "Индикатор переключения"
+}
