@@ -1,0 +1,20 @@
+{
+  "carsInGap.caution_one": "Cuidado · {{count}} carro",
+  "carsInGap.caution_other": "Cuidado · {{count}} carros",
+  "carsInGap.hold_one": "Aguarde · {{count}} carro",
+  "carsInGap.hold_other": "Aguarde · {{count}} carros",
+  "gap": "{{seconds}}s de diferença",
+  "manifest.careGap.description": "Distância até o carro de trás em que você precisa ter cuidado ao voltar à pista. Observação: o status Livre aparece quando o próximo carro estiver acima dessa distância",
+  "manifest.careGap.label": "Distância de cuidado",
+  "manifest.displayMode.label": "Modo de exibição",
+  "manifest.displayMode.options.classic.label": "Clássico",
+  "manifest.displayMode.options.closing-bar.label": "Barra de aproximação",
+  "manifest.showAtSpeed.description": "Mostra o widget Indicador de retorno à pista quando você está nesta velocidade ou abaixo dela",
+  "manifest.showAtSpeed.label": "Mostrar na velocidade",
+  "manifest.stopGap.description": "Distância até o carro de trás em que não é seguro voltar à pista",
+  "manifest.stopGap.label": "Distância de parada",
+  "settings.page.description": "Configure o Indicador de retorno à pista. Observação: o widget se oculta automaticamente enquanto você está na garagem, no box ou no pit lane.",
+  "settings.page.title": "Indicador de retorno à pista",
+  "state.clear": "Livre",
+  "state.hold": "Aguarde"
+}

@@ -1,0 +1,11 @@
+{
+  "display.rpm.short": "RPM",
+  "display.shift.short": "TROCA",
+  "manifest.background.opacity.label": "Opacidade do fundo",
+  "manifest.showOnlyWhenOnTrack.description": "Se ativado, a Luz de troca só aparece enquanto você pilota",
+  "manifest.showOnlyWhenOnTrack.label": "Mostrar só quando estiver na pista",
+  "manifest.showRpmText.label": "Mostrar texto de RPM",
+  "settings.customShiftPoints.description": "Se ativado, os pontos de troca personalizados são exibidos",
+  "settings.page.description": "Configure a Luz de troca. Dica: ative \"Mostrar texto de RPM\" para ver onde fica o widget.",
+  "settings.page.title": "Luz de troca"
+}
