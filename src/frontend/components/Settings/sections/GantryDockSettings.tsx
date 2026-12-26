@@ -14,6 +14,7 @@ import {
   type GantryDockWidgetType,
   type ResolvedDockPanel,
 } from '@irdashies/types';
+import { useT, type Translate } from '@irdashies/i18n';
 import { SortableList } from '../../SortableList';
 import { DraggableSettingItem } from '../components/DraggableSettingItem';
 import { SettingButtonGroupRow } from '../components/SettingButtonGroupRow';
@@ -34,10 +35,13 @@ const NO_SOURCE = '';
 const isFuel = (widget: DashboardWidget) =>
   (widget.type || widget.id) === 'fuel';
 
-const sourceLabel = (widget: DashboardWidget) =>
-  widget.placement === 'gantry'
-    ? `Gantry-only layout: ${widget.id}`
-    : `Use overlay: ${widget.id === 'fuel' ? 'Fuel Calculator' : widget.id}`;
+const sourceLabel = ({ id, placement }: DashboardWidget, t: Translate) => {
+  if (placement === 'gantry')
+    return t('settings.panel.gantryOnlyLayout', { id });
+  return id === 'fuel'
+    ? t('settings.panel.useOverlayFuelCalculator')
+    : t('settings.panel.useOverlayLayout', { id });
+};
 
 /** A panel that shows a single-instance widget can only appear once. */
 const isTypeTaken = (
@@ -73,7 +77,9 @@ const PanelRowControls = ({
   onRemove,
   onEdit,
 }: PanelRowProps) => {
+  const t = useT('widgets/gantry');
   const { panel } = resolved;
+  const panelLabel = t(GANTRY_DOCK_PANEL_LABELS[panel.type]);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   const linked = resolved.status === 'ready' ? resolved.widget : undefined;
   const usesGantryLayout = linked?.placement === 'gantry';
@@ -90,7 +96,7 @@ const PanelRowControls = ({
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <select
-          aria-label="Panel type"
+          aria-label={t('settings.panel.type.ariaLabel')}
           className={selectClass}
           value={panel.type}
           onChange={(e) =>
@@ -103,14 +109,14 @@ const PanelRowControls = ({
               value={type}
               disabled={isTypeTaken(type, panels, panel.id)}
             >
-              {GANTRY_DOCK_PANEL_LABELS[type]}
+              {t(GANTRY_DOCK_PANEL_LABELS[type])}
             </option>
           ))}
         </select>
 
         {panel.type === 'fuel' && (
           <select
-            aria-label="Source"
+            aria-label={t('common:settingsPage.source')}
             className={selectClass}
             value={panel.widgetId ?? NO_SOURCE}
             onChange={(e) =>
@@ -118,11 +124,13 @@ const PanelRowControls = ({
             }
           >
             {!panel.widgetId && (
-              <option value={NO_SOURCE}>Choose a fuel layout</option>
+              <option value={NO_SOURCE}>
+                {t('settings.panel.chooseFuelLayout')}
+              </option>
             )}
             {resolved.status === 'removed' && (
               <option value={panel.widgetId} disabled>
-                Removed layout: {panel.widgetId}
+                {t('settings.panel.removedLayout', { id: panel.widgetId })}
               </option>
             )}
             {fuelWidgets.map((widget) => (
@@ -131,7 +139,7 @@ const PanelRowControls = ({
                 value={widget.id}
                 disabled={usedElsewhere.has(widget.id)}
               >
-                {sourceLabel(widget)}
+                {sourceLabel(widget, t)}
               </option>
             ))}
           </select>
@@ -142,8 +150,8 @@ const PanelRowControls = ({
         <button
           type="button"
           onClick={handleRemove}
-          aria-label="Remove panel"
-          title="Remove panel"
+          aria-label={t('settings.panel.remove.ariaLabel')}
+          title={t('settings.panel.remove.ariaLabel')}
           className="p-1 rounded text-slate-400 hover:text-red-300 hover:bg-settings-hover"
         >
           <TrashIcon size={16} />
@@ -157,7 +165,7 @@ const PanelRowControls = ({
             onClick={() => onCreateGantryFuel(panel.id)}
             className={`settings-button-primary`}
           >
-            <PlusIcon size={12} /> Create Gantry fuel layout
+            <PlusIcon size={12} /> {t('settings.panel.createFuelLayout')}
           </button>
           {linked && (
             <button
@@ -165,19 +173,21 @@ const PanelRowControls = ({
               onClick={() => onEdit(`/settings/${linked.id}`)}
               className={`${smallButtonClass} bg-slate-700 hover:bg-settings-hover text-slate-200 border-settings-boundary`}
             >
-              Edit fuel layout
+              {t('settings.panel.editFuelLayout')}
             </button>
           )}
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
-          <span>Uses the {GANTRY_DOCK_PANEL_LABELS[panel.type]} settings.</span>
+          <span>
+            {t('settings.panel.usesWidgetSettings', { panel: panelLabel })}
+          </span>
           <button
             type="button"
             onClick={() => onEdit(`/settings/${panel.type}`)}
             className="text-accent-400 hover:text-accent-300 underline"
           >
-            Edit {GANTRY_DOCK_PANEL_LABELS[panel.type]} settings
+            {t('settings.panel.editWidgetSettings', { panel: panelLabel })}
           </button>
         </div>
       )}
@@ -186,36 +196,36 @@ const PanelRowControls = ({
         <p className="flex items-center gap-1 text-xs text-amber-300">
           <WarningIcon size={14} />
           {panel.type === 'fuel'
-            ? 'The fuel layout this panel used was removed. Choose another.'
-            : `The ${GANTRY_DOCK_PANEL_LABELS[panel.type]} widget is missing from this profile.`}
+            ? t('settings.panel.fuelLayoutRemoved')
+            : t('settings.panel.widgetMissing', { panel: panelLabel })}
         </p>
       )}
 
       {confirmingRemove && (
         <div className="flex flex-wrap items-center gap-2 p-2 rounded bg-slate-800 border border-settings-boundary text-xs text-slate-300">
           <span className="flex-1">
-            This panel uses a Gantry-only fuel layout. Delete the layout too?
+            {t('settings.panel.deleteLayoutQuestion')}
           </span>
           <button
             type="button"
             onClick={() => onRemove(panel.id, true)}
             className={`${smallButtonClass} bg-red-900/50 hover:bg-red-900 text-red-200 border-red-800`}
           >
-            Delete layout
+            {t('settings.panel.deleteLayout')}
           </button>
           <button
             type="button"
             onClick={() => onRemove(panel.id, false)}
             className={`${smallButtonClass} bg-slate-700 hover:bg-settings-hover text-slate-200 border-settings-boundary`}
           >
-            Keep layout
+            {t('settings.panel.keepLayout')}
           </button>
           <button
             type="button"
             onClick={() => setConfirmingRemove(false)}
             className="px-2 py-1 text-slate-400 hover:text-slate-200"
           >
-            Cancel
+            {t('common:action.cancel')}
           </button>
         </div>
       )}
@@ -225,6 +235,7 @@ const PanelRowControls = ({
 
 /** Settings > Gantry > Docked Panels. */
 export const GantryDockSettings = () => {
+  const t = useT('widgets/gantry');
   const { currentDashboard, onDashboardUpdated } = useDashboard();
   const navigate = useNavigate();
   if (!currentDashboard) return null;
@@ -267,10 +278,10 @@ export const GantryDockSettings = () => {
   const full = dock.panels.length >= GANTRY_DOCK_MAX_PANELS;
 
   return (
-    <SettingsSection title="Docked Panels">
+    <SettingsSection title={t('settings.dockedPanels')}>
       <SettingToggleRow
-        title="Show docked panels below the incident feed"
-        description="Shows overlay widgets such as the fuel calculator and track map under the incident feed on the Standings & Incidents tab. Drag the divider in the Gantry to resize them."
+        title={t('settings.showDockedPanels.title')}
+        description={t('settings.showDockedPanels.description')}
         enabled={dock.enabled}
         onToggle={(enabled) =>
           updateDock((current) => ({ ...current, enabled }))
@@ -278,12 +289,12 @@ export const GantryDockSettings = () => {
       />
 
       <SettingButtonGroupRow<GantryDockConfig['arrangement']>
-        title="Arrangement"
-        description="Side by side shows every panel at once. Tabs shows one at a time, which suits a narrow window."
+        title={t('settings.arrangement.title')}
+        description={t('settings.arrangement.description')}
         value={dock.arrangement}
         options={[
-          { label: 'Side by side', value: 'row' },
-          { label: 'Tabs', value: 'tabs' },
+          { label: t('settings.sideBySide'), value: 'row' },
+          { label: t('settings.tabs'), value: 'tabs' },
         ]}
         onChange={(arrangement) =>
           updateDock((current) => ({ ...current, arrangement }))
@@ -293,16 +304,18 @@ export const GantryDockSettings = () => {
       <SettingDivider />
 
       <div>
-        <h4 className="text-md font-medium text-slate-300">Panels</h4>
+        <h4 className="text-md font-medium text-slate-300">
+          {t('settings.panels')}
+        </h4>
         <p className="text-sm text-slate-500 mt-1">
-          Drag to reorder. Up to {GANTRY_DOCK_MAX_PANELS} panels. A fuel panel
-          can show one of your overlay fuel layouts, or a Gantry-only layout
-          that never appears on the overlay. Track maps use their own settings.
+          {t('settings.panels.description', { max: GANTRY_DOCK_MAX_PANELS })}
         </p>
       </div>
 
       {resolved.length === 0 ? (
-        <p className="text-sm text-slate-500 italic">No panels yet.</p>
+        <p className="text-sm text-slate-500 italic">
+          {t('settings.panels.empty')}
+        </p>
       ) : (
         <SortableList
           items={resolved.map((r) => ({ id: r.panel.id, resolved: r }))}
@@ -315,7 +328,7 @@ export const GantryDockSettings = () => {
           renderItem={({ resolved: row }, sortableProps) => (
             <DraggableSettingItem
               key={row.panel.id}
-              label={GANTRY_DOCK_PANEL_LABELS[row.panel.type]}
+              label={t(GANTRY_DOCK_PANEL_LABELS[row.panel.type])}
               enabled
               onToggle={() => undefined}
               showToggle={false}
@@ -353,7 +366,10 @@ export const GantryDockSettings = () => {
             onClick={() => addPanel(type)}
             className={`${smallButtonClass} bg-slate-700 hover:bg-settings-hover text-slate-200 border-settings-boundary disabled:opacity-40 disabled:cursor-not-allowed`}
           >
-            <PlusIcon size={12} /> Add {GANTRY_DOCK_PANEL_LABELS[type]}
+            <PlusIcon size={12} />{' '}
+            {t('settings.panels.add', {
+              panel: t(GANTRY_DOCK_PANEL_LABELS[type]),
+            })}
           </button>
         ))}
       </div>

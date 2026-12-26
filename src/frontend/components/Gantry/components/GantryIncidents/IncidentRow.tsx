@@ -3,27 +3,29 @@ import { Copy } from '@phosphor-icons/react';
 import type { Incident } from '@irdashies/types';
 import { IncidentType } from '@irdashies/types';
 import { Tooltip } from '../Tooltip/Tooltip';
+import { useT } from '@irdashies/i18n';
 import logger from '@irdashies/utils/logger';
 
+/** `label` is a translation key. */
 const TYPE_STYLES: Record<IncidentType, { label: string; classes: string }> = {
   [IncidentType.PitEntry]: {
-    label: 'Pit Entry',
+    label: 'incident.badge.pitEntry.short',
     classes: 'bg-blue-500/20 text-blue-400',
   },
   [IncidentType.OffTrack]: {
-    label: 'Off Track',
+    label: 'incident.badge.offTrack.short',
     classes: 'bg-yellow-500/20 text-yellow-400',
   },
   [IncidentType.Slowdown]: {
-    label: 'Slowdown',
+    label: 'incident.badge.slowdown.short',
     classes: 'bg-orange-500/20 text-orange-400',
   },
   [IncidentType.Crash]: {
-    label: 'Crash',
+    label: 'incident.badge.crash.short',
     classes: 'bg-red-500/20 text-red-400',
   },
   [IncidentType.BlackFlag]: {
-    label: 'Black Flag',
+    label: 'incident.badge.blackFlag.short',
     classes: 'bg-white/10 text-slate-300',
   },
 };
@@ -43,6 +45,7 @@ interface Props {
 }
 
 export const IncidentRow = memo(({ incident, isReplayPlaying }: Props) => {
+  const t = useT('widgets/gantry');
   const canReplay = isReplayPlaying;
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>(
     'idle'
@@ -76,7 +79,7 @@ export const IncidentRow = memo(({ incident, isReplayPlaying }: Props) => {
         <span
           className={`flex-shrink-0 rounded-sm px-2 py-px text-xs font-semibold ${style.classes}`}
         >
-          {style.label}
+          {t(style.label)}
         </span>
         <span className="text-md font-semibold text-white tabular-nums">
           #{incident.carNumber}
@@ -85,7 +88,7 @@ export const IncidentRow = memo(({ incident, isReplayPlaying }: Props) => {
           {incident.driverName}
         </span>
         <span className="flex-shrink-0 text-sm text-slate-400 tabular-nums">
-          L{incident.lapNum}
+          {t('common:lap.number.short', { lap: incident.lapNum })}
         </span>
         <span className="flex-shrink-0 text-sm text-slate-400 tabular-nums">
           {formatSessionTime(incident.sessionTime)}
@@ -94,7 +97,7 @@ export const IncidentRow = memo(({ incident, isReplayPlaying }: Props) => {
       <div className="flex items-center justify-end gap-1.5">
         {!canReplay && (
           <span className="flex-1 text-sm text-slate-400">
-            Live -- replay unavailable
+            {t('incident.liveReplayUnavailable')}
           </span>
         )}
         {([5, 10, 30] as const).map((seconds) => (
@@ -103,8 +106,11 @@ export const IncidentRow = memo(({ incident, isReplayPlaying }: Props) => {
             key={seconds}
             content={
               canReplay
-                ? `Jumps the sim's replay to ${seconds} seconds before this incident and points the camera at #${incident.carNumber}.`
-                : 'Only works while a replay is playing. The sim is running live, so there is no replay position to jump to.'
+                ? t('incident.replay.tooltip', {
+                    seconds,
+                    carNumber: incident.carNumber,
+                  })
+                : t('incident.replay.unavailable.tooltip')
             }
           >
             <span className="inline-flex">
@@ -113,23 +119,23 @@ export const IncidentRow = memo(({ incident, isReplayPlaying }: Props) => {
                 disabled={!canReplay}
                 className="settings-button min-h-7 px-2.5 py-0.5 tabular-nums"
               >
-                -{seconds}s
+                {t('incident.replayLead.short', { seconds })}
               </button>
             </span>
           </Tooltip>
         ))}
         {incident.debug && (
-          <Tooltip content="Copies this incident's detection snapshot — what triggered it, the evidence, and the thresholds in force — to the clipboard.">
+          <Tooltip content={t('incident.log.tooltip')}>
             <button
               onClick={handleCopyLog}
               className="settings-button min-h-7 px-2.5 py-0.5"
             >
               <Copy aria-hidden="true" size={14} />
               {copyState === 'copied'
-                ? 'Copied!'
+                ? t('incident.log.copied.short')
                 : copyState === 'failed'
-                  ? 'Failed'
-                  : 'Log'}
+                  ? t('incident.log.failed.short')
+                  : t('incident.log.short')}
             </button>
           </Tooltip>
         )}

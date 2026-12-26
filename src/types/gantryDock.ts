@@ -69,14 +69,15 @@ export const sanitizeGantryDock = (value: unknown): GantryDockConfig => {
   };
 };
 
+/** Translation keys of `widgets/gantry`. */
 export const GANTRY_DOCK_PANEL_LABELS: Readonly<
   Record<GantryDockWidgetType, string>
 > = {
-  fuel: 'Fuel Calculator',
-  map: 'Track Map',
-  flatmap: 'Flat Track Map',
-  strategytimeline: 'Strategy Timeline',
-  laptimelog: 'Lap Timer',
+  fuel: 'dock.panel.fuel',
+  map: 'dock.panel.map',
+  flatmap: 'dock.panel.flatmap',
+  strategytimeline: 'dock.panel.strategytimeline',
+  laptimelog: 'dock.panel.laptimelog',
 };
 
 /**
