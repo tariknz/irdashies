@@ -1,6 +1,7 @@
 import type { RadarDrawFollow } from './radarDrawTypes';
 import { MIN_TEXT_PX, pose } from './radarDrawShared';
 import { formatDistance } from './radarStyle';
+import type { RadarText } from './radarText';
 
 const FOLLOW_COLOR = '#22c55e';
 export const PACE_CAR_FILL = '#e2e8f0';
@@ -87,7 +88,8 @@ export const drawFollowPointer = (
   centre: number,
   radius: number,
   follow: RadarDrawFollow,
-  metric: boolean
+  metric: boolean,
+  radarText: RadarText
 ) => {
   const bearing = Math.atan2(pose.y - centre, pose.x - centre);
   const tipX = centre + Math.cos(bearing) * (radius - 3);
@@ -106,12 +108,12 @@ export const drawFollowPointer = (
   ctx.restore();
 
   const fontSize = Math.max(MIN_TEXT_PX, Math.round(radius / 11));
-  ctx.font = `bold ${fontSize}px Lato, sans-serif`;
+  ctx.font = `bold ${fontSize}px ${radarText.fonts}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const labelDistance = radius - size - fontSize * 1.2;
   const text =
-    `${follow.label} ${formatDistance(Math.abs(follow.dist), metric)}`.trim();
+    `${follow.label} ${formatDistance(Math.abs(follow.dist), metric, radarText)}`.trim();
   ctx.fillStyle = FOLLOW_COLOR;
   ctx.fillText(
     text,

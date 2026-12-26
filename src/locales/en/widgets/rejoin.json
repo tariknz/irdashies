@@ -15,7 +15,6 @@
   "manifest.stopGap.label": "Stop Gap",
   "settings.page.description": "Configure settings for the Rejoin Indicator. Note: The widget automatically hides while you're in the garage, in a pit stall, or on pit road.",
   "settings.page.title": "Rejoin Indicator",
-  "state.caution": "Caution",
   "state.clear": "Clear",
   "state.hold": "Hold"
 }
