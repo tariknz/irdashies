@@ -1,0 +1,13 @@
+{
+  "alt": "ガレージカバー",
+  "settings.browserSourceUrl": "ブラウザーソースのURL：",
+  "settings.image.ariaLabel": "ガレージの画像",
+  "settings.image.preview.alt": "ガレージのプレビュー",
+  "settings.image.remove": "画像を削除",
+  "settings.image.replace": "クリックまたはドラッグで画像を差し替え",
+  "settings.image.select": "またはクリックして画像を選択",
+  "settings.image.title": "ガレージ画像",
+  "settings.note": "<1>注意：</1>ガレージカバーは配信中の使用を想定しています。iRacingでガレージ画面を開いているときのみ表示されます。",
+  "settings.page.description": "ガレージにいるときに表示する、ガレージカバーウィジェットの設定を行います。",
+  "settings.page.title": "ガレージカバー"
+}

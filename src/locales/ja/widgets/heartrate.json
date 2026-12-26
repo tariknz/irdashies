@@ -1,0 +1,13 @@
+{
+  "embed.title": "HypeRateの心拍数",
+  "sample.bpm": "BPM",
+  "sample.description": "サンプルです。実際の見た目はHypeRateの設定によります。",
+  "settings.page.description": "HypeRateを使って心拍数をリアルタイムで表示します。APIキーは不要です。",
+  "settings.page.title": "心拍数",
+  "settings.sessionId.description": "HypeRateの共有リンクの末尾にあるコードを入力します。例：KiY",
+  "settings.sessionId.label": "セッションID",
+  "settings.sessionId.placeholder": "例：KiY",
+  "settings.widgetTheme.description": "HypeRateのウィジェットのリンクまたは名前を貼り付けます。セッションIDは自動で入力されます。空欄の場合は、デフォルトの動くハートを表示します。",
+  "settings.widgetTheme.label": "ウィジェット/テーマ<1>（任意）</1>",
+  "settings.widgetTheme.placeholder": "例：Bouncing_Heart_Widget"
+}

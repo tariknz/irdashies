@@ -1,0 +1,9 @@
+{
+  "manifest.background.opacity.label": "背景の不透明度",
+  "manifest.foreground.opacity.label": "セッションバーの不透明度",
+  "manifest.showOnlyWhenOnTrack.description": "車両に乗っていないときはウィジェットを非表示にします",
+  "manifest.showOnlyWhenOnTrack.label": "走行中のみ表示",
+  "settings.displayOrder.description": "情報バーの項目の有効化と並べ替えを行います。",
+  "settings.page.description": "セッション情報とタイミング情報を表示する独立したバーです。",
+  "settings.page.title": "情報バー"
+}

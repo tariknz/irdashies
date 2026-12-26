@@ -1,0 +1,9 @@
+{
+  "page.fastestLap": "ファステストラップ",
+  "page.manufacturers": "メーカー",
+  "page.standings": "順位表",
+  "settings.page.description": "画面下部を流れるティッカーです。ひと回りするごとに、順位表、ファステストラップ、各メーカーの最上位車両へと順に切り替わります。",
+  "settings.page.title": "中継ティッカー",
+  "settings.secondsPerCar": "1台あたりの秒数",
+  "settings.translucent.description": "文字も含めてウィジェット全体を半透明にし、配信画面が隠れにくいようにします。"
+}
