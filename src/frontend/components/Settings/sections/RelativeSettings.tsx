@@ -1,3 +1,4 @@
+import { ManufacturerLogoStyleRow } from '../components/ManufacturerLogoStyleRow';
 import { useStoredTab } from '../hooks/useStoredTab';
 import { useState } from 'react';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
@@ -429,6 +430,12 @@ export const RelativeSettings = ({
                       title={t('common:settingsPage.display')}
                       scaleWidgetId={widgetId}
                     >
+                      <ManufacturerLogoStyleRow
+                        value={settings.config.manufacturerLogoStyle}
+                        onChange={(manufacturerLogoStyle) =>
+                          handleConfigChange({ manufacturerLogoStyle })
+                        }
+                      />
                       <h4 className="text-md font-medium text-slate-200">
                         {t('common:settingsPage.displayOrder')}
                       </h4>
