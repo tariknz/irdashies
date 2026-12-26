@@ -2,6 +2,9 @@ import React from 'react';
 import { render } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
 import { PitStatusCell } from './PitStatusCell';
+import { windowLanguage } from '../../../../../i18n/windowLanguage';
+
+const t = windowLanguage.getSnapshot().translator('widgets/standings');
 
 const renderInTable = (component: React.ReactElement) => {
   return render(
@@ -15,7 +18,7 @@ const renderInTable = (component: React.ReactElement) => {
 
 describe('PitStatusCell', () => {
   it('renders empty cell with default width when no props are provided', () => {
-    const { container } = renderInTable(<PitStatusCell />);
+    const { container } = renderInTable(<PitStatusCell t={t} />);
 
     const td = container.querySelector('td[data-column="pitStatus"]');
     expect(td).toBeTruthy();
@@ -24,7 +27,7 @@ describe('PitStatusCell', () => {
   });
 
   it('renders empty cell when hidden', () => {
-    const { container } = renderInTable(<PitStatusCell />);
+    const { container } = renderInTable(<PitStatusCell t={t} />);
 
     const td = container.querySelector('td[data-column="pitStatus"]');
     expect(td).toBeTruthy();
@@ -32,7 +35,9 @@ describe('PitStatusCell', () => {
   });
 
   it('uses a wider width when showPitTime is enabled', () => {
-    const { container } = renderInTable(<PitStatusCell showPitTime={true} />);
+    const { container } = renderInTable(
+      <PitStatusCell t={t} showPitTime={true} />
+    );
 
     const td = container.querySelector('td[data-column="pitStatus"]');
     expect(td?.className).toContain('w-[7rem]');
@@ -41,6 +46,7 @@ describe('PitStatusCell', () => {
   it('shows OUT status when conditions are met', () => {
     const { container } = renderInTable(
       <PitStatusCell
+        t={t}
         onPitRoad={false}
         lastPitLap={3}
         lastLap={3}
@@ -54,6 +60,7 @@ describe('PitStatusCell', () => {
   it('does not show OUT when car is off track', () => {
     const { container } = renderInTable(
       <PitStatusCell
+        t={t}
         onPitRoad={false}
         lastPitLap={3}
         lastLap={3}
@@ -70,6 +77,7 @@ describe('PitStatusCell', () => {
       // was in the last 15% of the lap so OUT should still show
       const { container } = renderInTable(
         <PitStatusCell
+          t={t}
           onPitRoad={false}
           lastPitLap={5}
           lastLap={6}
@@ -86,6 +94,7 @@ describe('PitStatusCell', () => {
       // should be gone even with pitExitAfterSF
       const { container } = renderInTable(
         <PitStatusCell
+          t={t}
           onPitRoad={false}
           lastPitLap={5}
           lastLap={7}
@@ -101,6 +110,7 @@ describe('PitStatusCell', () => {
       // Normal track: once S/F is crossed, OUT disappears
       const { container } = renderInTable(
         <PitStatusCell
+          t={t}
           onPitRoad={false}
           lastPitLap={5}
           lastLap={6}

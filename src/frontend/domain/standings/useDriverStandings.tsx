@@ -310,6 +310,9 @@ export const useDriverStandingsWithExcluded = (
             )
           : positionChangeAugmentedGroupedByClass;
 
+        const liveOrder =
+          useLivePositionStandings && hasLiveOrder(driverLivePositions);
+
         // Calculate gap to class leader when enabled OR when interval is enabled (interval needs gap data)
         const gapAugmentedGroupedByClass =
           gapEnabled || intervalEnabled
@@ -320,7 +323,9 @@ export const useDriverStandingsWithExcluded = (
                 carIdxOnPitRoad,
                 carIdxEstTime,
                 useLivePositionStandings,
-                sessionType
+                sessionType,
+                liveOrder,
+                carIdxLapCompleted
               )
             : iratingAugmentedGroupedByClass;
 
@@ -331,9 +336,7 @@ export const useDriverStandingsWithExcluded = (
                 carIdxLap,
                 carIdxLapDistPct,
                 intervalDisplayMode === 'laps',
-                useLivePositionStandings && hasLiveOrder(driverLivePositions)
-                  ? carIdxOnPitRoad
-                  : undefined,
+                liveOrder ? carIdxOnPitRoad : undefined,
                 carIdxLapCompleted
               )
             )

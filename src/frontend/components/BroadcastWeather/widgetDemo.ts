@@ -8,7 +8,7 @@ import type { WeatherSample } from './weatherChange';
 const useDemoWeatherPopup = (
   sample: WeatherSample | undefined
 ): WeatherPopup | null => ({
-  headline: 'Conditions',
+  headline: 'conditions',
   id: Math.floor((sample?.wetness ?? 0) + 1),
 });
 

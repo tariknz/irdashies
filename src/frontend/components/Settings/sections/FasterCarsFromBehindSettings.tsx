@@ -21,6 +21,7 @@ import { SettingsSection } from '../components/SettingSection';
 import { SettingDivider } from '../components/SettingDivider';
 import { SettingSliderRow } from '../components/SettingSliderRow';
 import { SettingProps, settingPropFor } from '../components/SettingProp';
+import { useT } from '@irdashies/i18n';
 
 const SETTING_ID = 'fastercarsfrombehind';
 const SettingProp = settingPropFor(SETTING_ID);
@@ -31,22 +32,38 @@ type IRacingBadgeFormat = (typeof IRACING_BADGE_FORMATS)[number];
 
 interface DisplayItemSetting {
   id: FasterCarsDisplayItem;
-  label: string;
+  labelKey: string;
   configKey:
     'showClass' | 'showName' | 'showBadge' | 'showDistance' | 'showPosition';
 }
 
 const DISPLAY_ITEM_SETTINGS: Record<FasterCarsDisplayItem, DisplayItemSetting> =
   {
-    class: { id: 'class', label: 'Class', configKey: 'showClass' },
+    class: {
+      id: 'class',
+      labelKey: 'settings.item.class',
+      configKey: 'showClass',
+    },
     driverName: {
       id: 'driverName',
-      label: 'Driver Name',
+      labelKey: 'common:settingsPage.driverName',
       configKey: 'showName',
     },
-    badge: { id: 'badge', label: 'Rating', configKey: 'showBadge' },
-    distance: { id: 'distance', label: 'Relative', configKey: 'showDistance' },
-    position: { id: 'position', label: 'Position', configKey: 'showPosition' },
+    badge: {
+      id: 'badge',
+      labelKey: 'common:settingsPage.rating',
+      configKey: 'showBadge',
+    },
+    distance: {
+      id: 'distance',
+      labelKey: 'common:settingsPage.relative',
+      configKey: 'showDistance',
+    },
+    position: {
+      id: 'position',
+      labelKey: 'common:settingsPage.position',
+      configKey: 'showPosition',
+    },
   };
 
 interface DisplaySettingsListProps {
@@ -58,6 +75,7 @@ const DisplaySettingsList = ({
   config,
   handleConfigChange,
 }: DisplaySettingsListProps) => {
+  const t = useT('widgets/fastercarsfrombehind');
   const items = normalizeFasterCarsDisplayOrder(config.displayOrder).map(
     (id) => DISPLAY_ITEM_SETTINGS[id]
   );
@@ -74,7 +92,7 @@ const DisplaySettingsList = ({
         return (
           <DraggableSettingItem
             key={setting.id}
-            label={setting.label}
+            label={t(setting.labelKey)}
             enabled={isEnabled}
             onToggle={(enabled) =>
               handleConfigChange({ [setting.configKey]: enabled })
@@ -110,6 +128,7 @@ export const FasterCarsFromBehindSettings = ({
 }: {
   widgetId?: string;
 }) => {
+  const t = useT('widgets/fastercarsfrombehind');
   const { currentDashboard } = useDashboard();
   const savedWidget = currentDashboard?.widgets.find((w) => w.id === widgetId);
   const settings: FasterCarsFromBehindWidgetSettings = {
@@ -123,13 +142,13 @@ export const FasterCarsFromBehindSettings = ({
   ]);
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   return (
     <BaseSettingsSection
-      title="Faster Cars From Behind"
-      description="Configure settings for the faster cars detection widget."
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings}
       widgetId={widgetId}
     >
@@ -146,23 +165,26 @@ export const FasterCarsFromBehindSettings = ({
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Display
+                {t('common:settingsPage.tab.display')}
               </TabButton>
               <TabButton
                 id="visibility"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Visibility
+                {t('common:settingsPage.tab.visibility')}
               </TabButton>
             </SettingsTabBar>
 
             <div>
               {activeTab === 'display' && (
                 <>
-                  <SettingsSection title="Display" scaleWidgetId={widgetId}>
+                  <SettingsSection
+                    title={t('common:settingsPage.display')}
+                    scaleWidgetId={widgetId}
+                  >
                     <h4 className="text-md font-medium text-slate-200">
-                      Display Order
+                      {t('common:settingsPage.displayOrder')}
                     </h4>
                     <DisplaySettingsList
                       config={settings.config}
@@ -170,7 +192,7 @@ export const FasterCarsFromBehindSettings = ({
                     />
 
                     <SettingActionButton
-                      label="Reset to Default Order"
+                      label={t('common:settingsPage.resetToDefaultOrder')}
                       onClick={() =>
                         handleConfigChange({
                           displayOrder: [...FASTER_CARS_DISPLAY_ITEMS],
@@ -179,11 +201,10 @@ export const FasterCarsFromBehindSettings = ({
                     />
 
                     <SettingSliderRow
-                      title="Distance Threshold"
-                      description="Minimum gap to a faster car before it is displayed. Smaller values
-                    show cars that are closer behind you."
+                      title={t('settings.distanceThreshold.title')}
+                      description={t('settings.distanceThreshold.description')}
                       value={Math.abs(settings.config.distanceThreshold)}
-                      units="seconds"
+                      units={t('common:unit.seconds')}
                       min={0.3}
                       max={20}
                       step={0.1}
@@ -206,7 +227,9 @@ export const FasterCarsFromBehindSettings = ({
               )}
 
               {activeTab === 'visibility' && (
-                <SettingsSection title="Session Visibility">
+                <SettingsSection
+                  title={t('common:settingsPage.sessionVisibility')}
+                >
                   <SessionVisibility
                     sessionVisibility={settings.config.sessionVisibility}
                     handleConfigChange={handleConfigChange}

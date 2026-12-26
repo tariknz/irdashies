@@ -1,5 +1,6 @@
 import { memo, useMemo } from 'react';
 import { curveMonotoneX, line } from 'd3-shape';
+import { useT } from '@irdashies/i18n';
 import { formatTime } from '@irdashies/utils/time';
 import { getColor } from '@irdashies/utils/colors';
 import type { LapEntry } from '../demoData';
@@ -31,6 +32,7 @@ export const LapHistoryChart = memo(
     alltime,
     foregroundOpacity,
   }: LapHistoryChartProps) => {
+    const t = useT('widgets/laptimelog');
     // chronological order: oldest lap on the left, newest on the right
     const laps = useMemo(
       () => [...history].sort((a, b) => a.lap - b.lap),
@@ -86,6 +88,8 @@ export const LapHistoryChart = memo(
     if (!chart) return null;
 
     const opacity = foregroundOpacity ?? 70;
+    const lapText = ({ lap, time }: LapEntry) =>
+      t('chart.lap', { lap, time: formatTime(time) });
 
     return (
       <div
@@ -134,14 +138,11 @@ export const LapHistoryChart = memo(
           ))}
         </svg>
         <div className="flex justify-between text-[0.65em] text-zinc-400 tabular-nums px-1">
-          <span>
-            L{laps[0].lap} · {formatTime(laps[0].time)}
+          <span>{lapText(laps[0])}</span>
+          <span className="text-sky-400">
+            {t('chart.average.short', { average: formatTime(chart.average) })}
           </span>
-          <span className="text-sky-400">AVG {formatTime(chart.average)}</span>
-          <span>
-            L{laps[laps.length - 1].lap} ·{' '}
-            {formatTime(laps[laps.length - 1].time)}
-          </span>
+          <span>{lapText(laps[laps.length - 1])}</span>
         </div>
       </div>
     );

@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { type ReactNode, useCallback } from 'react';
 import { SettingCheckboxRow } from './SettingToggleRow';
 import { DraggableSettingItem } from './DraggableSettingItem';
 import { SortableList } from '../../SortableList';
@@ -17,6 +17,7 @@ export interface SessionBarItemConfig {
 }
 
 interface SessionBarItemsListProps {
+  manufacturerLogoStyleRow?: ReactNode;
   items: string[];
   onReorder: (newOrder: string[]) => void;
   getItemConfig: (id: string) => SessionBarItemConfig | undefined;
@@ -25,6 +26,7 @@ interface SessionBarItemsListProps {
 
 export const SessionBarItemsList = ({
   items,
+  manufacturerLogoStyleRow,
   onReorder,
   getItemConfig,
   updateItemConfig,
@@ -167,6 +169,7 @@ export const SessionBarItemsList = ({
 
             {item.id === 'manufacturerPosition' && itemConfig.enabled && (
               <>
+                {manufacturerLogoStyleRow}
                 <SettingCheckboxRow
                   title={t('sessionBar.hideIfSingleMake')}
                   enabled={itemConfig.hideIfSingleMake ?? false}

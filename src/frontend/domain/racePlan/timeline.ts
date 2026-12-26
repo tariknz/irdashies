@@ -4,6 +4,7 @@ import type {
   RacePlanStintStatus,
   RacePlanning,
 } from '@irdashies/types';
+import type { Translate } from '@irdashies/i18n';
 import {
   findClashes,
   type RacePlanClashLevel,
@@ -53,6 +54,7 @@ export interface TimelineOptions extends RaceTimeOptions {
 }
 
 export const buildTimelineRows = (
+  t: Translate,
   snapshot: TimelineSnapshot,
   planning: RacePlanning | null | undefined,
   userId: number | null | undefined,
@@ -65,7 +67,7 @@ export const buildTimelineRows = (
     const clash = byStint.get(stint.number);
     return {
       number: stint.number,
-      driverName: driverName(planning, stint.driverId),
+      driverName: driverName(t, planning, stint.driverId),
       mine:
         userId !== null && userId !== undefined && stint.driverId === userId,
       status: stint.status,
@@ -160,14 +162,15 @@ export interface StrategyTimelineView {
   stops: RacePlanStopRow[];
 }
 
-const stallTime = (seconds: number) => {
+const stallTime = (t: Translate, seconds: number) => {
   const total = Math.round(seconds);
   return total < 60
-    ? `${total}s`
+    ? t('common:measure.seconds.short', { value: total })
     : `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 };
 
 export const buildStrategyTimelineView = (
+  t: Translate,
   snapshot: RacePlanProgressSnapshot,
   planState: RacePlanState | null | undefined,
   userId: number | null | undefined,
@@ -180,15 +183,15 @@ export const buildStrategyTimelineView = (
 ): StrategyTimelineView => {
   const planning = planState?.planning ?? null;
   const strategy = selectStrategy(planState, snapshot.strategyId);
-  const clashes = snapshotClashes(snapshot, planning, options.timeZone);
-  const rows = buildTimelineRows(snapshot, planning, userId, clashes, {
+  const clashes = snapshotClashes(t, snapshot, planning, options.timeZone);
+  const rows = buildTimelineRows(t, snapshot, planning, userId, clashes, {
     planRaceStartMs: strategy?.raceStartMs,
     ...options,
   });
   const strip = buildStrip(snapshot, userId, clashes);
   return {
-    header: myNextStintText(snapshot, userId, options),
-    driftText: driftText(snapshot.driftSec),
+    header: myNextStintText(t, snapshot, userId, options),
+    driftText: driftText(t, snapshot.driftSec),
     driftLevel: driftLevel(snapshot.driftSec ?? 0),
     rows: showDoneStints ? rows : rows.filter((row) => row.status !== 'done'),
     strip,
@@ -196,16 +199,17 @@ export const buildStrategyTimelineView = (
     stripEnd: formatRaceTime(snapshot.raceStartMs, strip.spanSec, options),
     stops: recentUnplannedStops(snapshot.stops).map((stop) => ({
       key: `${stop.lap}-${stop.elapsedSec}`,
-      text: describeStop(stop),
-      duration: stallTime(stop.durationSec),
+      text: describeStop(t, stop),
+      duration: stallTime(t, stop.durationSec),
     })),
   };
 };
 
 /** Clashes for the snapshot's stints against the planning's availability. */
 export const snapshotClashes = (
+  t: Translate,
   snapshot: Pick<RacePlanProgressSnapshot, 'stints' | 'raceStartMs'>,
   planning: RacePlanning | null | undefined,
   timeZone?: string
 ): RacePlanStintClash[] =>
-  findClashes(snapshot.stints, planning, snapshot.raceStartMs, timeZone);
+  findClashes(t, snapshot.stints, planning, snapshot.raceStartMs, timeZone);

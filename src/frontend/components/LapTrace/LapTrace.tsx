@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from 'react';
 import { TrophyIcon } from '@phosphor-icons/react';
-import type { LapTraceConfig } from '@irdashies/types';
+import type { LapTraceConfig, LapTraceSource } from '@irdashies/types';
 import {
   DEFAULT_AUDIO_OUTPUT_DEVICE_ID,
   DEFAULT_LAP_TRACE_COLORS,
@@ -16,6 +16,7 @@ import {
   useTrackStateSelector,
 } from '@irdashies/context';
 import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
+import { useT } from '@irdashies/i18n';
 import { formatTime } from '@irdashies/utils/time';
 import { resolveSpeedUnit, speedFromMs } from '@irdashies/utils/units';
 import {
@@ -32,7 +33,7 @@ import {
   LastCornerPanel,
   LAST_CORNER_DEFAULT_FONT_SIZE,
 } from './components/LastCornerPanel';
-import { invalidLapMessage } from './invalidLapMessage';
+import { invalidLapMessageKey } from './invalidLapMessage';
 import { useTrackHasCorners } from '@irdashies/domain/lapTrace/useTrackHasCorners';
 import { useLapTraceSettings } from './hooks/useLapTraceSettings';
 import {
@@ -54,8 +55,15 @@ export type LapTraceProps = Partial<LapTraceConfig> & {
   carDistanceMOverride?: number;
 };
 
-const OPTIMAL_UNAVAILABLE_MESSAGE =
-  'No corner data for this track: showing My best lap';
+/**
+ * Laps recorded here carry an English label in their file, so it is worded by
+ * kind. An imported lap is labelled with names and shows them as they are.
+ */
+const SOURCE_LABEL_KEYS: Partial<Record<LapTraceSource, string>> = {
+  best: 'reference.personalBest',
+  optimal: 'reference.optimalLap',
+  session: 'reference.sessionBest',
+};
 
 /** Stable identity so the countdown's effects do not restart every render. */
 const EMPTY_CUE_POINTS = new Float32Array(0);
@@ -67,6 +75,7 @@ const EMPTY_CUE_POINTS = new Float32Array(0);
  * reference or not.
  */
 const RecordingProgress = () => {
+  const t = useT('widgets/laptrace');
   const percent = useLapTraceRecordingPercent();
   return (
     <>
@@ -77,36 +86,39 @@ const RecordingProgress = () => {
         />
       </div>
       <span className="text-slate-500 text-[10px] tabular-nums">
-        Recording {percent}%
+        {t('trace.recordingPercent', { percent })}
       </span>
     </>
   );
 };
 
 const SessionBestNoticeBanner = () => {
+  const t = useT('widgets/laptrace');
   const notice = useLapTraceStore((s) => s.sessionBestNotice);
   if (!notice) return null;
+  const text = t('trace.newSessionBestByDriver', { driver: notice.driverName });
   return (
     <span
       className="ml-auto flex min-w-0 items-center gap-1 text-[10px] text-emerald-300"
-      title={`New best lap captured by ${notice.driverName}`}
+      title={text}
     >
       <TrophyIcon size={10} weight="fill" className="flex-none" />
-      <span className="truncate">
-        New best lap captured by {notice.driverName}
-      </span>
+      <span className="truncate">{text}</span>
     </span>
   );
 };
 
 const PendingSessionBest = () => {
+  const t = useT('widgets/laptrace');
   const lapTimeSec = useLapTraceStore((s) =>
     s.pendingReference?.source.kind === 'session'
       ? s.pendingReference.lapTimeSec
       : null
   );
   if (lapTimeSec === null || !(lapTimeSec > 0)) return null;
-  const text = `New session best: ${formatTime(lapTimeSec)} (waiting for next lap)`;
+  const text = t('trace.newSessionBestWaiting', {
+    time: formatTime(lapTimeSec),
+  });
   return (
     <span
       className="min-w-0 truncate text-[10px] text-sky-300 tabular-nums"
@@ -124,6 +136,7 @@ const PendingSessionBest = () => {
  * ghost so the two can be read against each other directly.
  */
 export const LapTrace = (props: LapTraceProps) => {
+  const t = useT('widgets/laptrace');
   const settings = useLapTraceSettings();
   const config = { ...settings, ...props };
 
@@ -156,10 +169,15 @@ export const LapTrace = (props: LapTraceProps) => {
       ? referenceLap.source.driver
       : undefined
   );
+  const sourceLabelKey =
+    referenceLap && SOURCE_LABEL_KEYS[referenceLap.source.kind];
+  const sourceLabel = sourceLabelKey
+    ? t(sourceLabelKey)
+    : referenceLap?.source.label;
   const referenceLabel =
     referenceLap?.source.kind === 'session' && referenceDriver
-      ? `${referenceLap.source.label} · ${referenceDriver}`
-      : referenceLap?.source.label;
+      ? `${sourceLabel} · ${referenceDriver}`
+      : sourceLabel;
 
   const referenceError = useLapTraceStore((s) => s.referenceError);
   const trackLengthM = useLapTraceStore((s) => s.trackLengthM);
@@ -313,7 +331,7 @@ export const LapTrace = (props: LapTraceProps) => {
           className="text-slate-400 uppercase tracking-wide max-w-[65%] truncate text-[9px]"
           title={referenceLabel ?? undefined}
         >
-          {referenceLabel ?? 'Lap Trace'}
+          {referenceLabel ?? t('trace.lapTrace')}
         </span>
         {referenceLap && referenceLap.lapTimeSec > 0 && (
           <span className="text-amber-300 font-semibold tabular-nums">
@@ -323,8 +341,10 @@ export const LapTrace = (props: LapTraceProps) => {
         {referenceLap?.source.kind === 'garage61' && (
           <img
             src={garage61Logo}
+            // A product name, the same in every language.
+            // eslint-disable-next-line architecture/translated-ui-text
             alt="Garage 61"
-            title="Garage 61 reference lap"
+            title={t('trace.garage61ReferenceLap')}
             data-testid="garage61-logo"
             className="h-3 w-3 flex-none self-center"
           />
@@ -333,9 +353,9 @@ export const LapTrace = (props: LapTraceProps) => {
           <span
             data-testid="optimal-unavailable"
             className="min-w-0 truncate text-[9px] text-slate-500"
-            title={OPTIMAL_UNAVAILABLE_MESSAGE}
+            title={t('trace.noCornerDataShowingBest')}
           >
-            {OPTIMAL_UNAVAILABLE_MESSAGE}
+            {t('trace.noCornerDataShowingBest')}
           </span>
         )}
         <PendingSessionBest />
@@ -354,7 +374,7 @@ export const LapTrace = (props: LapTraceProps) => {
       ) : (
         <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-1 text-center">
           <span className="text-slate-400 text-xs">
-            {referenceError ?? 'Drive a clean lap to record a reference'}
+            {t(referenceError ?? 'trace.driveCleanLapRecordReference')}
           </span>
           {/* A reference that failed to load is the more serious problem and
               keeps the line above to itself; below it goes either the live
@@ -365,7 +385,7 @@ export const LapTrace = (props: LapTraceProps) => {
             trackLengthM > 0 &&
             (invalidReason ? (
               <span className="text-slate-500 text-[10px]">
-                {invalidLapMessage(invalidReason)}
+                {t(invalidLapMessageKey(invalidReason))}
               </span>
             ) : (
               <RecordingProgress />

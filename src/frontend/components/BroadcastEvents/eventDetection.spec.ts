@@ -86,14 +86,14 @@ describe('carEvents', () => {
   const run = (frames: Partial<Standings>[][], step = 1000) => {
     let tracker = emptyCarTracker();
     const kinds: string[][] = [];
-    const details: (string | undefined)[][] = [];
+    const pitTimes: (number | undefined)[][] = [];
     frames.forEach((frame, i) => {
       const out = carEvents(tracker, frame.map(car), i * step);
       tracker = out.tracker;
       kinds.push(out.events.map((e) => e.kind));
-      details.push(out.events.map((e) => e.detail));
+      pitTimes.push(out.events.map((e) => e.pitLaneSeconds));
     });
-    return { kinds, details };
+    return { kinds, pitTimes };
   };
 
   it('sets a baseline first, so a mid-race open stays quiet', () => {
@@ -102,12 +102,12 @@ describe('carEvents', () => {
   });
 
   it('times a pit stop from entry to exit', () => {
-    const { kinds, details } = run(
+    const { kinds, pitTimes } = run(
       [[{}], [{ onPitRoad: true }], [{ onPitRoad: true }], [{}]],
       10_000
     );
     expect(kinds[3]).toEqual(['pitStop']);
-    expect(details[3]).toEqual(['Pit lane 20.0s']);
+    expect(pitTimes[3]).toEqual([20]);
   });
 
   it('skips a pit exit whose entry it never saw', () => {

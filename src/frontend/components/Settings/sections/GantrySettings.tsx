@@ -40,6 +40,7 @@ import {
   speedFromKph,
   type SpeedUnit,
 } from '@irdashies/utils/units';
+import { useT, type Translate } from '@irdashies/i18n';
 import { SettingProps, settingPropFor } from '../components/SettingProp';
 
 const SETTING_ID = 'gantry';
@@ -72,6 +73,7 @@ type ThresholdKey =
 
 interface ThresholdField {
   key: ThresholdKey;
+  /** `label` and `description` are translation keys. */
   label: string;
   description: string;
   /** Bounds are always expressed in km/h for speed fields. */
@@ -89,67 +91,77 @@ interface ThresholdField {
 const thresholdFields: ThresholdField[] = [
   {
     key: 'slowSpeedThreshold',
-    label: 'Slow Speed Threshold',
-    description:
-      'A car travelling below this speed counts as crawling. Raise it to also pick up cars limping back to the pits; lower it so only near-stationary cars are reported and you get fewer false alarms in slow corners.',
+    label: 'settings.slowSpeedThreshold.label',
+    description: 'settings.slowSpeedThreshold.description',
     ...INCIDENT_THRESHOLD_BOUNDS.slowSpeedThreshold,
     isSpeed: true,
   },
   {
     key: 'slowDurationSeconds',
-    label: 'Slow For',
-    description:
-      'How long a car must stay below the slow speed before it is logged. Raise it to ignore brief lifts and hairpins; lower it to react sooner.',
+    label: 'settings.slowFor.label',
+    description: 'settings.slowFor.description',
     ...INCIDENT_THRESHOLD_BOUNDS.slowDurationSeconds,
     isSeconds: true,
   },
   {
     key: 'impactDecelKmhPerSec',
-    label: 'Crash: Impact Severity',
-    description:
-      'How much speed a car must shed each second for it to count as a crash. This is what separates a crash from braking: the hardest braking a road car manages is about 1.3g and a high-downforce car about 2.5g, while hitting a wall starts near 7g. The default sits at roughly 4g. Lower it to catch lighter contact; raise it if hard braking is being reported.',
+    label: 'settings.crashImpactSeverity.label',
+    description: 'settings.crashImpactSeverity.description',
     ...INCIDENT_THRESHOLD_BOUNDS.impactDecelKmhPerSec,
     isRate: true,
   },
   {
     key: 'impactMinSpeed',
-    label: 'Crash: Minimum Speed',
-    description:
-      'How fast a car must have been going for an impact to be worth reporting. Keeps pit-lane bumps and low-speed nudges out of the feed.',
+    label: 'settings.crashMinimumSpeed.label',
+    description: 'settings.crashMinimumSpeed.description',
     ...INCIDENT_THRESHOLD_BOUNDS.impactMinSpeed,
     isSpeed: true,
   },
   {
     key: 'offTrackDurationSeconds',
-    label: 'Off-Track For',
-    description:
-      'How long a car must be off the racing surface before an off-track is logged. Raise it to ignore cars clipping a kerb or putting a wheel wide; lower it to catch every excursion.',
+    label: 'settings.offTrackFor.label',
+    description: 'settings.offTrackFor.description',
     ...INCIDENT_THRESHOLD_BOUNDS.offTrackDurationSeconds,
     isSeconds: true,
   },
   {
     key: 'pitEntryDurationSeconds',
-    label: 'Pit Entry After',
-    description:
-      'How long a car must be on pit road before a pit entry is logged. Raise it to avoid false entries from cars hugging the pit exit line; lower it to log entries sooner.',
+    label: 'settings.pitEntryAfter.label',
+    description: 'settings.pitEntryAfter.description',
     ...INCIDENT_THRESHOLD_BOUNDS.pitEntryDurationSeconds,
     isSeconds: true,
   },
   {
     key: 'cooldownSeconds',
-    label: 'Per-Type Cooldown',
-    description:
-      'How long to stay quiet before the same car can trigger the same kind of incident again. Raise it so one long spin does not fill the feed; lower it if you want every separate moment listed.',
+    label: 'settings.perTypeCooldown.label',
+    description: 'settings.perTypeCooldown.description',
     ...INCIDENT_THRESHOLD_BOUNDS.cooldownSeconds,
   },
 ];
 
-const retentionOptions = [
-  { label: 'All', value: 'all' },
-  { label: 'Last 5', value: '5' },
-  { label: 'Last 10', value: '10' },
-  { label: 'Last 20', value: '20' },
+/** `label` is a translation key. */
+const RETENTION_OPTIONS = [
+  { label: 'common:settingsPage.all', value: 'all' },
+  { label: 'settings.last5', value: '5' },
+  { label: 'settings.last10', value: '10' },
+  { label: 'settings.last20', value: '20' },
 ];
+
+const SPEED_UNIT_KEYS: Record<SpeedUnit, string> = {
+  'km/h': 'common:unit.kilometresPerHour',
+  mph: 'common:unit.milesPerHour',
+};
+
+const translateLabels = <O extends { label: string }>(
+  options: readonly O[],
+  t: Translate
+): O[] => options.map((option) => ({ ...option, label: t(option.label) }));
+
+/** The first sentence of a text; the rest goes behind "Why adjust this". */
+const splitDescription = (text: string) => {
+  const [summary, ...rest] = text.split(/\. |。(?=.)/);
+  return { summary, details: rest.length > 0 ? text : undefined };
+};
 
 const toSessionRetention = (value: string): SessionRetention =>
   value === 'all' ? 'all' : (Number(value) as SessionRetention);
@@ -176,6 +188,7 @@ const cameraGroupOptions = (
 
 interface YAxisModeOption {
   value: LapGraphYAxisMode;
+  /** `label` and `description` are translation keys. */
   label: string;
   description: string;
 }
@@ -183,21 +196,18 @@ interface YAxisModeOption {
 const Y_AXIS_MODES: YAxisModeOption[] = [
   {
     value: 'trace',
-    label: 'Race Trace',
-    description:
-      "How far ahead of or behind a reference pace each car is, lap by lap. A flat line means lapping exactly at the reference pace, and higher is better. The reference pace is the class leader's median lap.",
+    label: 'settings.raceTrace.label',
+    description: 'settings.raceTrace.description',
   },
   {
     value: 'position',
-    label: 'Position',
-    description:
-      'Where each car ran in its class at the end of every lap. A line moving up is a place gained.',
+    label: 'common:settingsPage.position',
+    description: 'settings.position.description',
   },
   {
     value: 'gap',
-    label: 'Gap to Leader',
-    description:
-      'How many seconds behind the class leader each car was at the end of every lap. The leader sits on zero.',
+    label: 'settings.gapToLeader.label',
+    description: 'settings.gapToLeader.description',
   },
 ];
 
@@ -206,12 +216,14 @@ const yAxisModeButtons = Y_AXIS_MODES.map(({ value, label }) => ({
   label,
 }));
 
+/** `label` is a translation key. */
 const axisFitButtons: { value: LapGraphAxisFit; label: string }[] = [
-  { value: 'shown', label: 'Shown drivers' },
-  { value: 'all', label: 'All drivers' },
+  { value: 'shown', label: 'settings.shownDrivers' },
+  { value: 'all', label: 'settings.allDrivers' },
 ];
 
 export const GantrySettings = memo(() => {
+  const t = useT('widgets/gantry');
   const { currentDashboard } = useDashboard();
   const displayUnits = useTrackStateSelector(selectDisplayUnits); // 0 = imperial, 1 = metric
   const savedSettings = currentDashboard?.widgets.find(
@@ -234,11 +246,12 @@ export const GantrySettings = memo(() => {
   const [showDisabledHint, setShowDisabledHint] = useState(false);
   const cameraGroups = useSessionCameraGroups();
 
-  if (!currentDashboard) return <>Loading...</>;
+  if (!currentDashboard) return <>{t('common:action.loading')}</>;
 
   const config = settings.config;
   const unitSetting = config.speedUnit ?? 'auto';
   const speedUnit = resolveSpeedUnit(unitSetting, displayUnits);
+  const unit = t(SPEED_UNIT_KEYS[speedUnit]);
   // The track-state channel only publishes while the sim is connected, so Auto
   // falls back to the shared default until then.
   const autoUnresolved = unitSetting === 'auto' && displayUnits === undefined;
@@ -250,8 +263,8 @@ export const GantrySettings = memo(() => {
 
   return (
     <BaseSettingsSection
-      title="Gantry"
-      description="Race control window with live standings, an incident feed and a lap gap graph."
+      title={t('window.title')}
+      description={t('settings.gantry.description')}
       settings={settings}
       widgetId={SETTING_ID}
     >
@@ -268,35 +281,35 @@ export const GantrySettings = memo(() => {
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Options
+                {t('common:settingsPage.tab.options')}
               </TabButton>
               <TabButton
                 id="standings"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Standings
+                {t('settings.tab.standings')}
               </TabButton>
               <TabButton
                 id="incidents"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Incidents
+                {t('settings.tab.incidents')}
               </TabButton>
               <TabButton
                 id="dock"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Docked Panels
+                {t('settings.dockedPanels')}
               </TabButton>
               <TabButton
                 id="pitstops"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Pit Stops
+                {t('settings.pitStops.title')}
               </TabButton>
             </SettingsTabBar>
 
@@ -304,17 +317,17 @@ export const GantrySettings = memo(() => {
               {activeTab === 'options' && (
                 <>
                   <SettingsSection
-                    title="Widget options"
+                    title={t('common:settingsPage.widgetOptions')}
                     scaleWidgetId={SETTING_ID}
                   >
                     <SettingActionButton
-                      title="Gantry Window"
-                      description={`The Gantry runs in its own resizable window rather than as an on-screen overlay. Use this to bring it back if you closed it.${
+                      title={t('settings.gantryWindow.title')}
+                      description={t(
                         showDisabledHint
-                          ? ' Turn the Gantry on above to open its window.'
-                          : ''
-                      }`}
-                      label="Show Window"
+                          ? 'settings.gantryWindow.description.disabled'
+                          : 'settings.gantryWindow.description'
+                      )}
+                      label={t('settings.gantryWindow.label')}
                       onClick={() =>
                         void window.raceControlBridge
                           ?.showGantryWindow()
@@ -335,17 +348,17 @@ export const GantrySettings = memo(() => {
                     <SettingDivider />
 
                     <SettingButtonGroupRow<GantryConfig['speedUnit']>
-                      title="Speed Units"
-                      description={`Units for the speed settings on the Incidents tab. Values are always saved in km/h, so switching units never changes how incidents are detected.${
+                      title={t('settings.speedUnits.title')}
+                      description={
                         autoUnresolved
-                          ? ` Auto follows iRacing's own unit setting, which is only known while the sim is running, so it shows ${speedUnit} for now.`
-                          : ''
-                      }`}
+                          ? t('settings.speedUnits.description.auto', { unit })
+                          : t('settings.speedUnits.description')
+                      }
                       value={unitSetting}
                       options={[
-                        { label: 'Auto', value: 'auto' },
-                        { label: 'km/h', value: 'km/h' },
-                        { label: 'mph', value: 'mph' },
+                        { label: t('common:settingsPage.auto'), value: 'auto' },
+                        { label: t(SPEED_UNIT_KEYS['km/h']), value: 'km/h' },
+                        { label: t(SPEED_UNIT_KEYS.mph), value: 'mph' },
                       ]}
                       onChange={(v) => handleConfigChange({ speedUnit: v })}
                     />
@@ -356,8 +369,8 @@ export const GantrySettings = memo(() => {
                       'ready' && (
                       <div className="py-2">
                         <DriverNameOptions
-                          label="Driver Name"
-                          description="How names are written in the built-in Gantry standings list. Surname only keeps the column narrow, which is what the panel is sized for."
+                          label={t('common:settingsPage.driverName')}
+                          description={t('settings.driverName.description')}
                           value={config.driverNameFormat ?? 'surname'}
                           onChange={(driverNameFormat) =>
                             handleConfigChange({ driverNameFormat })
@@ -367,8 +380,8 @@ export const GantrySettings = memo(() => {
                     )}
 
                     <SettingSelectRow
-                      title="Incident Camera"
-                      description="Which iRacing camera the incident replay buttons switch to. The list comes from the current session, so it fills in once you are on track. Falls back to the camera already selected when a track does not offer this group."
+                      title={t('settings.incidentCamera.title')}
+                      description={t('settings.incidentCamera.description')}
                       value={cameraGroup}
                       options={cameraGroupOptions(cameraGroups, cameraGroup)}
                       onChange={(v) =>
@@ -377,10 +390,10 @@ export const GantrySettings = memo(() => {
                     />
 
                     <SettingSelectRow
-                      title="Keep Sessions"
-                      description="How many past sessions the Gantry keeps in its history. Lower it if the incident feed gets long and you only care about the current race; All keeps everything until you clear it."
+                      title={t('settings.keepSessions.title')}
+                      description={t('settings.keepSessions.description')}
                       value={String(config.sessionRetention)}
-                      options={retentionOptions}
+                      options={translateLabels(RETENTION_OPTIONS, t)}
                       onChange={(v) =>
                         handleConfigChange({
                           sessionRetention: toSessionRetention(v),
@@ -392,12 +405,12 @@ export const GantrySettings = memo(() => {
               )}
 
               {activeTab === 'options' && (
-                <SettingsSection title="Lap Graph">
+                <SettingsSection title={t('settings.lapGraph')}>
                   <SettingButtonGroupRow<LapGraphYAxisMode>
-                    title="Default Y Axis"
-                    description="What the Lap Graph tab measures when the Gantry opens. You can still switch axis on the tab itself."
+                    title={t('settings.defaultYAxis.title')}
+                    description={t('settings.defaultYAxis.description')}
                     value={lapGraph.yAxisMode}
-                    options={yAxisModeButtons}
+                    options={translateLabels(yAxisModeButtons, t)}
                     onChange={(v) =>
                       handleConfigChange({
                         lapGraph: { ...lapGraph, yAxisMode: v },
@@ -415,14 +428,14 @@ export const GantrySettings = memo(() => {
                               isActive ? 'text-slate-300' : 'text-slate-500'
                             }`}
                           >
-                            {mode.label}
+                            {t(mode.label)}
                           </dt>
                           <dd
                             className={
                               isActive ? 'text-slate-400' : 'text-slate-500'
                             }
                           >
-                            {mode.description}
+                            {t(mode.description)}
                           </dd>
                         </div>
                       );
@@ -432,10 +445,10 @@ export const GantrySettings = memo(() => {
                   <SettingDivider />
 
                   <SettingButtonGroupRow<LapGraphAxisFit>
-                    title="Y-axis range"
-                    description="What the Race Trace and Gap axes are sized to. Shown drivers fits your car and the pinned cars, so a car far behind rides along the edge instead of flattening the battle you are watching. All drivers fits every car in the class."
+                    title={t('settings.yAxisRange.title')}
+                    description={t('settings.yAxisRange.description')}
                     value={lapGraph.axisFit === 'all' ? 'all' : 'shown'}
-                    options={axisFitButtons}
+                    options={translateLabels(axisFitButtons, t)}
                     onChange={(v) =>
                       handleConfigChange({
                         lapGraph: { ...lapGraph, axisFit: v },
@@ -446,8 +459,11 @@ export const GantrySettings = memo(() => {
                   <SettingDivider />
 
                   <SettingNumberRow
-                    title="Max gap shown (s)"
-                    description={`Caps the top of the Gap axis at this many seconds. Cars further back ride along the top edge and the readout still shows their true gap. 0 turns the cap off. ${LAP_GRAPH_GAP_MAX_BOUNDS.min} to ${LAP_GRAPH_GAP_MAX_BOUNDS.max} seconds.`}
+                    title={t('settings.maxGapShownS.title')}
+                    description={t(
+                      'settings.maxGapShownS.description',
+                      LAP_GRAPH_GAP_MAX_BOUNDS
+                    )}
                     value={lapGraph.gapMaxSeconds ?? 0}
                     min={LAP_GRAPH_GAP_MAX_BOUNDS.min}
                     max={LAP_GRAPH_GAP_MAX_BOUNDS.max}
@@ -462,8 +478,11 @@ export const GantrySettings = memo(() => {
                   <SettingDivider />
 
                   <SettingNumberRow
-                    title="Laps Shown"
-                    description={`How many laps fit on the graph at once. It follows the latest lap, so earlier laps scroll off the left; you can still pan back to them. ${LAP_GRAPH_LAP_WINDOW_BOUNDS.min} to ${LAP_GRAPH_LAP_WINDOW_BOUNDS.max} laps.`}
+                    title={t('settings.lapsShown.title')}
+                    description={t(
+                      'settings.lapsShown.description',
+                      LAP_GRAPH_LAP_WINDOW_BOUNDS
+                    )}
                     value={lapGraph.lapWindow}
                     min={LAP_GRAPH_LAP_WINDOW_BOUNDS.min}
                     max={LAP_GRAPH_LAP_WINDOW_BOUNDS.max}
@@ -478,8 +497,8 @@ export const GantrySettings = memo(() => {
                   <SettingDivider />
 
                   <SettingToggleRow
-                    title="Pin Cars Automatically"
-                    description="Start with your car, the class leader and the cars around you already drawn. Turn it off to open an empty graph and pick the cars yourself."
+                    title={t('settings.pinCarsAutomatically.title')}
+                    description={t('settings.pinCarsAutomatically.description')}
                     enabled={lapGraph.autoPin}
                     onToggle={(v) =>
                       handleConfigChange({
@@ -491,31 +510,31 @@ export const GantrySettings = memo(() => {
               )}
 
               {activeTab === 'incidents' && (
-                <SettingsSection title="Incident Detection">
+                <SettingsSection title={t('settings.incidentDetection')}>
                   {thresholdFields.map((field) => {
                     const isSeconds =
                       field.isSeconds || field.key === 'cooldownSeconds';
                     // A deceleration rate scales with the speed unit, so it is
                     // converted like a speed and labelled per second.
                     const converts = field.isSpeed || field.isRate;
-                    const suffix = field.isRate
-                      ? ` (${speedUnit} per second)`
+                    const label = t(field.label);
+                    const title = field.isRate
+                      ? t('settings.labelWithUnitPerSecond', { label, unit })
                       : field.isSpeed
-                        ? ` (${speedUnit})`
+                        ? t('settings.labelWithUnit', { label, unit })
                         : isSeconds
-                          ? ' (seconds)'
-                          : '';
+                          ? t('settings.labelWithSeconds', { label })
+                          : label;
+                    const { summary, details } = splitDescription(
+                      t(field.description)
+                    );
 
                     return (
                       <SettingNumberRow
                         key={field.key}
-                        title={`${field.label}${suffix}`}
-                        description={field.description.split('. ')[0]}
-                        details={
-                          field.description.includes('. ')
-                            ? field.description
-                            : undefined
-                        }
+                        title={title}
+                        description={summary}
+                        details={details}
                         value={
                           converts
                             ? toDisplay(config[field.key], speedUnit)

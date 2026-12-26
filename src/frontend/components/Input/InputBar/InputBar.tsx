@@ -1,4 +1,5 @@
 import { memo, useMemo } from 'react';
+import { useT } from '@irdashies/i18n';
 import { getColor } from '@irdashies/utils/colors';
 
 const INPUT_CONFIG = [
@@ -40,6 +41,8 @@ export const barSizing = (width: number | undefined) => {
 
 export const InputBar = memo(
   ({ brake, throttle, clutch, brakeAbsActive, settings }: InputBarProps) => {
+    const t = useT('widgets/input');
+    const absText = useMemo(() => t('bar.abs.short'), [t]);
     const { includeAbs, includeClutch, includeBrake, includeThrottle } =
       settings;
     const sizing = barSizing(settings.width);
@@ -102,7 +105,7 @@ export const InputBar = memo(
               />
               {showAbs && (
                 <div className="absolute bottom-1 left-1/2 -translate-x-1/2 text-[11px] font-bold text-white text-shadow-md pointer-events-none">
-                  ABS
+                  {absText}
                 </div>
               )}
             </div>

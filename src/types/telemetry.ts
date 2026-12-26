@@ -77,6 +77,12 @@ export type Telemetry = {
   LmuCarIdxFinishStatus?: TelemetryVar<number[]>;
   LmuCarIdxPitState?: TelemetryVar<number[]>;
   /**
+   * Session time LMU reported each car's latest contact, and how hard it was in
+   * LMU's own unitless scale. -1 for a car with no contact so far.
+   */
+  LmuCarIdxContactTime?: TelemetryVar<number[]>;
+  LmuCarIdxContactStrength?: TelemetryVar<number[]>;
+  /**
    * Seconds a time penalty will add to each car's race time. 0 for a clean
    * car and for the two kinds that are served on track rather than paid in
    * time. From the same websocket as the kind above.
@@ -108,6 +114,17 @@ export type Telemetry = {
    * unknown.
    */
   LmuNotInSession?: TelemetryVar<boolean[]>;
+  /**
+   * True once the session is over for every car: time is up in practice or
+   * qualifying, the sim reported its end, or the player left it. A race waits
+   * for each car, see LmuCarIdxFinishStatus. iRacing never publishes it.
+   */
+  LmuSessionOver?: TelemetryVar<boolean[]>;
+  /**
+   * True while LMU's session clock stands still: paused, or left behind by a
+   * session that ended. iRacing never publishes it.
+   */
+  LmuClockStopped?: TelemetryVar<boolean[]>;
   /**
    * True while LMU's GetGameState says the player is not in the car: at the
    * monitor, or out of any session or game. The driving gate reads it before

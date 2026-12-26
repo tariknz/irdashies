@@ -1,6 +1,7 @@
 import { memo, useMemo } from 'react';
 import { Check } from '@phosphor-icons/react';
 import { getTailwindStyle } from '@irdashies/utils/colors';
+import { useT } from '@irdashies/i18n';
 import {
   identityForGridSlot,
   swatchDashArrayForGridSlot,
@@ -53,6 +54,7 @@ export const LapGraphDriverList = memo(
     onToggle,
     onHover,
   }: LapGraphDriverListProps) => {
+    const t = useT('widgets/gantry');
     const shown = new Set(shownCarIdxs);
     // Match CarNumberCell: class-colour chip via the same shared helper.
     const tailwindStyles = useMemo(
@@ -65,7 +67,7 @@ export const LapGraphDriverList = memo(
         <div className="min-h-0 flex-1 overflow-y-auto">
           {drivers.length === 0 && (
             <div className="px-4 py-3 text-sm text-slate-400">
-              Waiting for the grid.
+              {t('lapGraph.empty.waitingForGrid')}
             </div>
           )}
           {drivers.map((entry) => {
@@ -108,10 +110,17 @@ export const LapGraphDriverList = memo(
                 onBlur={() => onHover(null)}
                 title={
                   !entry.hasLine
-                    ? `${entry.displayName} has no completed laps yet`
+                    ? t('lapGraph.driverList.noLapsYet.tooltip', {
+                        name: entry.displayName,
+                      })
                     : entry.isPlayer
-                      ? 'Your own line is always drawn'
-                      : `${isShown ? 'Hide' : 'Show'} ${entry.displayName}`
+                      ? t('lapGraph.driverList.ownLine.tooltip')
+                      : t(
+                          isShown
+                            ? 'lapGraph.driverList.hide.tooltip'
+                            : 'lapGraph.driverList.show.tooltip',
+                          { name: entry.displayName }
+                        )
                 }
                 className={[
                   'flex min-h-9 w-full items-center gap-2 border-b border-settings-hover px-4 py-1 text-left text-sm tabular-nums transition-colors',

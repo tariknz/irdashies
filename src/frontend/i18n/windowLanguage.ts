@@ -13,7 +13,16 @@ const translations = createTranslations({
   // Only the English files a window can show: a widget's file joins this
   // list when the widget joins TRANSLATED_WIDGETS. Every window bundles them.
   english: import.meta.glob<Catalogue>(
-    ['../../locales/en/{common,settings}.json'],
+    [
+      '../../locales/en/{common,settings}.json',
+      '../../locales/en/widgets/{standings,relative,infobar}.json',
+      '../../locales/en/widgets/{battle,deltaspeed,laptimelog,laptrace,sectordelta}.json',
+      '../../locales/en/widgets/{fuel,pitlanehelper,stintplan,strategytimeline}.json',
+      '../../locales/en/widgets/{input,tachometer,shiftlight,carsystems,damage,tyrepanel,brakepressure,cruiseodometer,frictioncircle,steeringmeter,suspensionposition,stinthistory,trackclock,telemetryinspector}.json',
+      '../../locales/en/widgets/{radar,blindspotmonitor,fastercarsfrombehind,flag,rejoin,slowcarahead,map,flatmap,cornername,weather,wind}.json',
+      '../../locales/en/widgets/{broadcast,broadcastevents,broadcastpodium,broadcastticker,broadcastweather,streamchat,heartrate,garagecover}.json',
+      '../../locales/en/widgets/gantry.json',
+    ],
     {
       eager: true,
       import: 'default',

@@ -5,6 +5,7 @@ import {
   resolveGantryStandings,
   type GantryStandingsSource,
 } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
 import { SettingSelectRow } from '../components/SettingSelectRow';
 import { SettingsSection } from '../components/SettingSection';
 import {
@@ -16,20 +17,19 @@ import {
   withGantryStandings,
 } from './gantryStandingsEdits';
 
+/** `label` is a translation key. */
 const SOURCE_OPTIONS: { label: string; value: GantryStandingsSource }[] = [
-  { label: 'Built-in Gantry view', value: 'builtin' },
-  { label: 'Use overlay: Standings', value: 'overlay' },
-  { label: 'Gantry-only standings layout', value: 'gantry' },
+  { label: 'settings.standingsView.builtIn', value: 'builtin' },
+  { label: 'settings.standingsView.useOverlay', value: 'overlay' },
+  { label: 'settings.standingsView.gantryOnly', value: 'gantry' },
 ];
-
-const SOURCE_DESCRIPTION =
-  'The built-in view is the Gantry table with its fixed columns. The other two draw the full Standings widget, so every Standings option applies. A Gantry-only layout starts as a copy of the overlay settings and can then be changed without touching the overlay.';
 
 const smallButtonClass =
   'flex items-center gap-1 px-2 py-1 text-xs rounded border transition-colors';
 
 /** Settings > Gantry > Standings. */
 export const GantryStandingsSettings = () => {
+  const t = useT('widgets/gantry');
   const { currentDashboard, onDashboardUpdated } = useDashboard();
   const navigate = useNavigate();
   if (!currentDashboard) return null;
@@ -51,13 +51,14 @@ export const GantryStandingsSettings = () => {
   };
 
   return (
-    <SettingsSection title="Standings">
+    <SettingsSection title={t('settings.tab.standings')}>
       <SettingSelectRow<GantryStandingsSource>
-        title="Standings view"
-        description={SOURCE_DESCRIPTION}
+        title={t('settings.standingsView.title')}
+        description={t('settings.standingsView.hint')}
         value={saved.source}
         options={SOURCE_OPTIONS.map((option) => ({
           ...option,
+          label: t(option.label),
           disabled: option.value === 'overlay' && !hasOverlay,
         }))}
         onChange={(source) =>
@@ -67,8 +68,7 @@ export const GantryStandingsSettings = () => {
 
       {saved.source === 'overlay' && (
         <p className="text-xs text-slate-400">
-          Uses the overlay Standings settings as they are. The Gantry always
-          lists every driver and ignores the overlay's visibility rules.
+          {t('settings.standingsView.description')}
         </p>
       )}
 
@@ -81,8 +81,8 @@ export const GantryStandingsSettings = () => {
                 onClick={createLayout}
                 className={`settings-button-primary`}
               >
-                <PlusIcon size={12} /> Create Gantry standings layout (copy of
-                overlay)
+                <PlusIcon size={12} />{' '}
+                {t('settings.standingsView.createLayout')}
               </button>
             )}
             {layoutId && (
@@ -92,7 +92,7 @@ export const GantryStandingsSettings = () => {
                   onClick={() => navigate(`/settings/${layoutId}`)}
                   className={`${smallButtonClass} bg-slate-700 hover:bg-settings-hover text-slate-200 border-settings-boundary`}
                 >
-                  Edit standings layout
+                  {t('settings.standingsView.editLayout')}
                 </button>
                 <button
                   type="button"
@@ -103,7 +103,7 @@ export const GantryStandingsSettings = () => {
                   }
                   className={`${smallButtonClass} bg-slate-700 hover:bg-settings-hover text-slate-200 border-settings-boundary`}
                 >
-                  Copy settings from overlay
+                  {t('common:settingsPage.copySettingsFromOverlay')}
                 </button>
                 <button
                   type="button"
@@ -114,7 +114,7 @@ export const GantryStandingsSettings = () => {
                   }
                   className={`${smallButtonClass} bg-red-900/50 hover:bg-red-900 text-red-200 border-red-800`}
                 >
-                  <TrashIcon size={12} /> Delete layout
+                  <TrashIcon size={12} /> {t('settings.panel.deleteLayout')}
                 </button>
               </>
             )}
@@ -124,8 +124,8 @@ export const GantryStandingsSettings = () => {
             <p className="flex items-center gap-1 text-xs text-amber-300">
               <WarningIcon size={14} />
               {resolved.status === 'removed'
-                ? 'The Gantry-only standings layout was removed. The built-in view is showing until you create another.'
-                : 'No Gantry-only layout yet. The built-in view is showing until you create one.'}
+                ? t('settings.standingsView.layoutRemoved')
+                : t('settings.standingsView.noLayoutYet')}
             </p>
           )}
         </div>

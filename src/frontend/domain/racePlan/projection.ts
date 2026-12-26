@@ -5,6 +5,7 @@ import type {
   RacePlanStrategy,
   RacePlanning,
 } from '@irdashies/types';
+import type { Translate } from '@irdashies/i18n';
 
 /** Race elapsed seconds to epoch milliseconds; null without a race start. */
 export const elapsedToEpochMs = (
@@ -67,26 +68,28 @@ export const formatRaceTime = (
 };
 
 /** A wait as "2h 10m" or "45m"; "now" once it has passed. */
-export const formatCountdown = (seconds: number): string => {
-  if (seconds <= 0) return 'now';
+export const formatCountdown = (t: Translate, seconds: number): string => {
+  if (seconds <= 0) return t('common:racePlan.countdown.now');
   const minutes = Math.ceil(seconds / 60);
   const hours = Math.floor(minutes / 60);
-  if (hours === 0) return `${minutes}m`;
-  return `${hours}h ${String(minutes % 60).padStart(2, '0')}m`;
+  if (hours === 0) return t('common:racePlan.countdown.minutes', { minutes });
+  return t('common:racePlan.countdown.hoursAndMinutes', {
+    hours,
+    minutes: String(minutes % 60).padStart(2, '0'),
+  });
 };
-
-export const UNASSIGNED_DRIVER = 'Unassigned';
-export const UNKNOWN_DRIVER = 'Unknown driver';
 
 /** The driver's name from the planning; covers no driver and an unknown id. */
 export const driverName = (
+  t: Translate,
   planning: RacePlanning | null | undefined,
   driverId: number | null | undefined
 ): string => {
-  if (driverId === null || driverId === undefined) return UNASSIGNED_DRIVER;
+  if (driverId === null || driverId === undefined)
+    return t('common:racePlan.unassigned');
   return (
     planning?.drivers.find((driver) => driver.iracingId === driverId)?.name ??
-    UNKNOWN_DRIVER
+    t('common:racePlan.unknownDriver')
   );
 };
 
@@ -148,6 +151,7 @@ export const findMyNextStint = (
 
 /** Header line for the team view, e.g. "Your next stint in 2h 10m (01:42)". */
 export const myNextStintText = (
+  t: Translate,
   snapshot: Pick<
     RacePlanProgressSnapshot,
     'stints' | 'currentStintIndex' | 'elapsedSec' | 'raceStartMs'
@@ -164,14 +168,19 @@ export const myNextStintText = (
       userId
     );
     return next
-      ? `You are driving now. Next stint in ${formatCountdown(next.startSec - snapshot.elapsedSec)}`
-      : 'You are driving your last stint';
+      ? t('common:racePlan.drivingNowNextStint', {
+          countdown: formatCountdown(t, next.startSec - snapshot.elapsedSec),
+        })
+      : t('common:racePlan.drivingLastStint');
   }
   const next = findMyNextStint(snapshot.stints, userId);
-  if (!next) return 'No more stints for you';
-  const at = formatRaceTime(snapshot.raceStartMs, next.startSec, {
+  if (!next) return t('common:racePlan.noMoreStints');
+  const time = formatRaceTime(snapshot.raceStartMs, next.startSec, {
     ...options,
     showElapsed: false,
   });
-  return `Your next stint in ${formatCountdown(next.startSec - snapshot.elapsedSec)} (${at})`;
+  return t('common:racePlan.nextStintIn', {
+    countdown: formatCountdown(t, next.startSec - snapshot.elapsedSec),
+    time,
+  });
 };

@@ -1,3 +1,4 @@
+import { ManufacturerLogoContext } from '../shared/CarManufacturer/ManufacturerLogoContext';
 import {
   useGeneralSettings,
   useDrivingState,
@@ -28,7 +29,7 @@ export const InformationBar = () => {
     generalSettings?.compactMode === 'compact' ||
     generalSettings?.compactMode === 'ultra';
 
-  return (
+  const content = (
     <div
       className={`w-full bg-slate-800/(--bg-opacity) rounded-sm ${!isCompact ? 'p-2' : ''} overflow-hidden pointer-events-none`}
       style={{
@@ -41,6 +42,13 @@ export const InformationBar = () => {
         standalone
       />
     </div>
+  );
+  return (
+    <ManufacturerLogoContext
+      value={settings?.manufacturerLogoStyle ?? 'colour'}
+    >
+      {content}
+    </ManufacturerLogoContext>
   );
 };
 

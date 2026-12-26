@@ -1,3 +1,4 @@
+import { ManufacturerLogoContext } from '../shared/CarManufacturer/ManufacturerLogoContext';
 import { Fragment, useMemo } from 'react';
 import { shallow } from 'zustand/shallow';
 import { DriverClassHeader } from './components/DriverClassHeader/DriverClassHeader';
@@ -8,6 +9,7 @@ import { TitleBar } from './components/TitleBar/TitleBar';
 import { useReactiveColumns } from './reactiveColumns';
 import { fitContentTableClass } from './fitContent';
 import { rowSeparatorsClass } from './rowSeparators';
+import { carClassLabel } from './hooks/getCarClassDisplayName';
 import {
   useCarClassStats,
   useDriverStandings,
@@ -40,39 +42,41 @@ import {
   hiddenRatingColumns,
   simulatorHasDriverRatings,
 } from '@irdashies/types';
+import { useT, type Translate } from '@irdashies/i18n';
 import { getTailwindStyle } from '@irdashies/utils/colors';
 import { useIsSingleMake } from './hooks/useIsSingleMake';
 import { useTrackLimitsMax } from './hooks/useTrackLimitsMax';
 import { computeStintLap } from './components/DriverInfoRow/cells/lapCountUtils';
 
-export const COLUMN_LABELS: Record<string, string> = {
+/** The header text of each column; empty for a column without one. */
+export const COLUMN_LABEL_KEYS: Record<string, string> = {
   position: '',
   carNumber: '',
-  driverTag: 'TAG',
+  driverTag: 'header.driverTag.short',
   countryFlags: '',
   driverName: '',
   teamName: '',
-  pitStatus: 'PIT',
+  pitStatus: 'header.pitStatus.short',
   carManufacturer: '',
   lmuBadge: '',
   badge: '',
   iratingChange: '',
   positionChange: '',
-  delta: 'DELTA',
-  gap: 'GAP',
-  interval: 'INT',
-  fastestTime: 'BEST',
-  lastTime: 'LAST',
-  compound: 'TIRE',
-  lapTimeDeltas: 'DELTA',
-  avgLapTime: 'AVG',
-  lapCount: 'LAPS',
-  trackLimits: 'TL',
-  lmuVirtualEnergy: 'VE',
-  pushToPass: 'P2P',
+  delta: 'header.delta.short',
+  gap: 'header.gap.short',
+  interval: 'header.interval.short',
+  fastestTime: 'header.fastestTime.short',
+  lastTime: 'header.lastTime.short',
+  compound: 'header.compound.short',
+  lapTimeDeltas: 'header.lapTimeDeltas.short',
+  avgLapTime: 'header.averageLapTime.short',
+  lapCount: 'header.lapCount.short',
+  trackLimits: 'header.trackLimits.short',
+  lmuVirtualEnergy: 'header.virtualEnergy.short',
+  pushToPass: 'header.pushToPass.short',
 };
 
-const COLUMN_ORDER = Object.keys(COLUMN_LABELS);
+const COLUMN_ORDER = Object.keys(COLUMN_LABEL_KEYS);
 
 export interface OrderedColumn {
   id: string;
@@ -90,7 +94,8 @@ export const getOrderedColumns = (
   hasAnyCountryFlag: boolean,
   isTeamRacing: boolean,
   hideCarManufacturer: boolean,
-  hiddenColumns: ReadonlySet<string>
+  hiddenColumns: ReadonlySet<string>,
+  t: Translate
 ): OrderedColumn[] => {
   const isEnabled = (value: unknown): boolean =>
     typeof value === 'object' &&
@@ -123,10 +128,10 @@ export const getOrderedColumns = (
   );
 
   return orderedColumns.map((id) => {
-    const label = COLUMN_LABELS[id];
+    const labelKey = COLUMN_LABEL_KEYS[id];
     return {
       id,
-      label,
+      label: labelKey && t(labelKey),
       colSpan:
         id === 'lapTimeDeltas'
           ? Math.max(1, config.lapTimeDeltas?.numLaps ?? 1)
@@ -134,7 +139,7 @@ export const getOrderedColumns = (
       // Columns without a label (position, driver name, ...) are merged
       // into the class header's info bar; columns with a label get their
       // own header cell so it lines up with the matching data column.
-      kind: label ? 'data' : 'identity',
+      kind: labelKey ? 'data' : 'identity',
     };
   });
 };
@@ -149,6 +154,7 @@ const isFalse = (value: boolean | undefined) => !value;
 
 /** The standings widget: the field in position order, by class. */
 export const Standings = () => {
+  const t = useT('widgets/standings');
   const savedSettings = useStandingsSettings();
   const { holding } = useSessionHold();
   const generalSettings = useGeneralSettings();
@@ -283,7 +289,8 @@ export const Standings = () => {
             !!hasAnyCountryFlag,
             !!isTeamRacing,
             hideCarManufacturer,
-            hiddenColumns
+            hiddenColumns,
+            t
           )
         : undefined,
     [
@@ -293,6 +300,7 @@ export const Standings = () => {
       isTeamRacing,
       hideCarManufacturer,
       hiddenColumns,
+      t,
     ]
   );
 
@@ -309,7 +317,7 @@ export const Standings = () => {
     return <></>;
   }
 
-  return (
+  const content = (
     <div className="w-full h-full overflow-hidden">
       <div
         className={`bg-slate-800/(--bg-opacity) rounded-sm text-white ${!isCompact ? 'p-2' : ''} ${fitContent ? 'w-fit' : ''}`}
@@ -353,7 +361,7 @@ export const Standings = () => {
                 <Fragment key={classId}>
                   <DriverClassHeader
                     key={classId}
-                    className={classStats?.[classId]?.shortName}
+                    className={carClassLabel(classStats?.[classId], classId, t)}
                     classColor={classColor}
                     totalDrivers={classStats?.[classId]?.total}
                     sof={classStats?.[classId]?.sof}
@@ -551,5 +559,12 @@ export const Standings = () => {
           )}
       </div>
     </div>
+  );
+  return (
+    <ManufacturerLogoContext
+      value={savedSettings?.manufacturerLogoStyle ?? 'colour'}
+    >
+      {content}
+    </ManufacturerLogoContext>
   );
 };

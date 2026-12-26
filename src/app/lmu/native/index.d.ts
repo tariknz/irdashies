@@ -83,6 +83,11 @@ export interface LmuRawTelemetry {
   serverName: string;
   session: number;
   currentET: number;
+  /**
+   * What the last scoring update added to LMU's results log, one XML-like line
+   * each: contacts, track limits, penalties, laps. Absent when it added none.
+   */
+  resultsStream?: string;
   endET: number;
   maxLaps: number;
   lapDist: number;
@@ -97,15 +102,10 @@ export interface LmuRawTelemetry {
   sessionTimeRemaining: number;
   timeOfDay: number;
   /**
-   * The sim's session callbacks, as monotonic counters.
-   *
-   * LMU calls EndSession when a session finishes and StartSession when one
-   * begins, and bumps these. An increment is the only unambiguous statement
-   * that a session boundary happened -- the clock freezing or the grid
-   * emptying are both inferences.
+   * The sim is reporting its EndSession event. It lasts a few frames, so one
+   * read can miss it: a sign that the session ended, not the only one.
    */
-  sessionStartEvents: number;
-  sessionEndEvents: number;
+  sessionEnded: boolean;
   /** Scoring's write counter. Stalls when the session stops being scored. */
   scoringUpdates: number;
   trackGripLevel: number;

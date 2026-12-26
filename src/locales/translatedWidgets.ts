@@ -11,18 +11,64 @@ import type { TranslationNamespace, WidgetId } from '../types';
  */
 export const TRANSLATED_WIDGETS: readonly WidgetId[] = [
   // Standings
+  'standings',
+  'relative',
+  'infobar',
 
   // Lap timing
+  'battle',
+  'deltaspeed',
+  'laptimelog',
+  'laptrace',
+  'sectordelta',
 
   // Fuel and pit
+  'fuel',
+  'pitlanehelper',
+  'stintplan',
+  'strategytimeline',
 
   // Car and controls
+  'input',
+  'tachometer',
+  'shiftlight',
+  'carsystems',
+  'damage',
+  'tyrepanel',
+  'brakepressure',
+  'cruiseodometer',
+  'frictioncircle',
+  'steeringmeter',
+  'suspensionposition',
+  'stinthistory',
+  'trackclock',
+  'telemetryinspector',
 
   // Spotter, track and weather
+  'radar',
+  'blindspotmonitor',
+  'fastercarsfrombehind',
+  'flag',
+  'rejoin',
+  'slowcarahead',
+  'map',
+  'flatmap',
+  'cornername',
+  'weather',
+  'wind',
 
   // Broadcast and streaming
+  'broadcast',
+  'broadcastevents',
+  'broadcastpodium',
+  'broadcastticker',
+  'broadcastweather',
+  'streamchat',
+  'heartrate',
+  'garagecover',
 
   // Gantry
+  'gantry',
 ];
 
 /** Accepts a raw string, because dashboards can hold unknown ids. */

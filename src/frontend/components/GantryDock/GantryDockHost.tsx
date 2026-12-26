@@ -19,6 +19,7 @@ import {
   type ResolvedDock,
   type ResolvedDockPanel,
 } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
 import { WidgetRuntimeProvider } from '../../widgetRuntime';
 import { RendererDataProviders } from '../RendererDataProviders/RendererDataProviders';
 import {
@@ -70,6 +71,7 @@ const RowArrangement = ({
   running,
   onOpenSettings,
 }: ArrangementProps) => {
+  const t = useT('widgets/gantry');
   const { collapsed, toggleCollapsed } = useDockCollapsed();
   const expanded = panels.filter(
     (resolved) => !collapsed.has(resolved.panel.id)
@@ -156,7 +158,10 @@ const RowArrangement = ({
         <PanelDivider
           key={`divider:${previous.panel.id}:${id}`}
           index={dividerIndex}
-          label={`${dockPanelLabel(previous)} and ${dockPanelLabel(resolved)} split`}
+          label={t('split.dockedPanels.ariaLabel', {
+            first: dockPanelLabel(previous, t),
+            second: dockPanelLabel(resolved, t),
+          })}
           position={dividerPosition(widths, dividerIndex)}
           min={MIN_PANEL_PERCENT}
           max={100 - MIN_PANEL_PERCENT}
@@ -176,7 +181,7 @@ const RowArrangement = ({
           if (element) sectionRefs.current.set(id, element);
           else sectionRefs.current.delete(id);
         }}
-        aria-label={dockPanelLabel(resolved)}
+        aria-label={dockPanelLabel(resolved, t)}
         className={[
           'flex flex-col min-w-0 min-h-0',
           isCollapsed ? 'flex-none' : '',
@@ -188,7 +193,7 @@ const RowArrangement = ({
       >
         <DockPanelHeader
           panelId={id}
-          label={dockPanelLabel(resolved)}
+          label={dockPanelLabel(resolved, t)}
           settingsTarget={dockPanelSettingsTarget(resolved)}
           collapsed={isCollapsed}
           onToggleCollapsed={toggleCollapsed}
@@ -217,16 +222,20 @@ const TabsArrangement = ({
   running,
   onOpenSettings,
 }: ArrangementProps) => {
+  const t = useT('widgets/gantry');
   const [activeId, setActiveId] = useState(panels[0]?.panel.id);
   const active =
     panels.find((resolved) => resolved.panel.id === activeId) ?? panels[0];
   if (!active) return null;
+  const settingsLabel = t('dock.openSettings.ariaLabel', {
+    panel: dockPanelLabel(active, t),
+  });
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
       <div
         role="tablist"
-        aria-label="Docked panels"
+        aria-label={t('dock.ariaLabel')}
         className="flex items-center gap-1 px-2 py-1 bg-slate-800/60 border-b border-slate-700/50 flex-shrink-0"
       >
         {panels.map((resolved) => {
@@ -245,7 +254,7 @@ const TabsArrangement = ({
                   : 'text-slate-400 hover:text-slate-200',
               ].join(' ')}
             >
-              {dockPanelLabel(resolved)}
+              {dockPanelLabel(resolved, t)}
             </button>
           );
         })}
@@ -253,8 +262,8 @@ const TabsArrangement = ({
         <button
           type="button"
           className="p-0.5 rounded text-slate-500 hover:text-slate-200 hover:bg-slate-700/60 transition-colors"
-          title={`Open ${dockPanelLabel(active)} settings`}
-          aria-label={`Open ${dockPanelLabel(active)} settings`}
+          title={settingsLabel}
+          aria-label={settingsLabel}
           onClick={() => onOpenSettings(dockPanelSettingsTarget(active))}
         >
           <GearIcon size={14} />

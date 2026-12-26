@@ -1,3 +1,4 @@
+import { ManufacturerLogoStyleRow } from '../components/ManufacturerLogoStyleRow';
 import { useStoredTab } from '../hooks/useStoredTab';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
 import {
@@ -5,6 +6,7 @@ import {
   getWidgetDefaultConfig,
 } from '@irdashies/types';
 import { useDashboard } from '@irdashies/context';
+import { useT } from '@irdashies/i18n';
 import { TabButton } from '../components/TabButton';
 import { SettingsTabBar } from '../components/SettingsTabBar';
 import { SettingsSection } from '../components/SettingSection';
@@ -28,6 +30,7 @@ export const InformationBarSettings = ({
 }: {
   widgetId?: string;
 }) => {
+  const t = useT('widgets/infobar');
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
     (w) => w.id === widgetId
@@ -47,13 +50,13 @@ export const InformationBarSettings = ({
   ]);
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   return (
     <BaseSettingsSection
-      title="Information Bar"
-      description="A standalone bar displaying session and timing information."
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings}
       widgetId={widgetId}
     >
@@ -70,35 +73,46 @@ export const InformationBarSettings = ({
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Display
+                {t('common:settingsPage.tab.display')}
               </TabButton>
               <TabButton
                 id="styling"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Styling
+                {t('common:settingsPage.tab.styling')}
               </TabButton>
               <TabButton
                 id="visibility"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Visibility
+                {t('common:settingsPage.tab.visibility')}
               </TabButton>
             </SettingsTabBar>
 
             <div className="pt-4 space-y-4">
               {activeTab === 'display' && (
                 <>
-                  <SettingsSection title="Display" scaleWidgetId={widgetId}>
+                  <SettingsSection
+                    title={t('common:settingsPage.display')}
+                    scaleWidgetId={widgetId}
+                  >
                     <h4 className="text-md font-medium text-slate-200">
-                      Display Order
+                      {t('common:settingsPage.displayOrder')}
                     </h4>
                     <p className="text-xs text-slate-400 px-4 mb-4">
-                      Enable and reorder items for the information bar.
+                      {t('settings.displayOrder.description')}
                     </p>
                     <SessionBarItemsList
+                      manufacturerLogoStyleRow={
+                        <ManufacturerLogoStyleRow
+                          value={settings.config.manufacturerLogoStyle}
+                          onChange={(manufacturerLogoStyle) =>
+                            handleConfigChange({ manufacturerLogoStyle })
+                          }
+                        />
+                      }
                       items={settings.config.displayOrder}
                       onReorder={(newOrder) =>
                         handleConfigChange({ displayOrder: newOrder })
@@ -134,7 +148,7 @@ export const InformationBarSettings = ({
                     />
                     <div className="mt-4">
                       <SettingActionButton
-                        label="Reset to Default Order"
+                        label={t('common:settingsPage.resetToDefaultOrder')}
                         onClick={() =>
                           handleConfigChange({
                             displayOrder: [
@@ -149,14 +163,16 @@ export const InformationBarSettings = ({
               )}
 
               {activeTab === 'styling' && (
-                <SettingsSection title="Background">
+                <SettingsSection title={t('common:settingsPage.background')}>
                   <SettingProp path="background.opacity" />
                   <SettingProp path="foreground.opacity" />
                 </SettingsSection>
               )}
 
               {activeTab === 'visibility' && (
-                <SettingsSection title="Session Visibility">
+                <SettingsSection
+                  title={t('common:settingsPage.sessionVisibility')}
+                >
                   <SessionVisibility
                     sessionVisibility={settings.config.sessionVisibility}
                     handleConfigChange={handleConfigChange}

@@ -1,9 +1,11 @@
 import { memo, type ReactNode } from 'react';
 import {
+  LMU_OUT_TEXT_KEYS,
   lmuPenaltyBadgeText,
   type LmuFinishState,
   type LmuPenaltyKind,
 } from '@irdashies/types';
+import type { Translate } from '@irdashies/i18n';
 import { formatTime } from '@irdashies/utils/time';
 
 interface StatusBadgeProps {
@@ -53,13 +55,13 @@ const CHECKERED_SQUARES = Array.from({ length: 20 }, (_, i) => ({
  * too: StatusBadge's line height plus that border. So the flag matches the
  * badges and the row keeps its height.
  */
-const CheckeredFlagBadge = () => (
+const CheckeredFlagBadge = ({ label }: { label: string }) => (
   <span className="inline-flex text-xs leading-tight">
     <svg
       viewBox="0 0 5 4"
       className="h-[calc(1.25em+4px)] w-auto"
       role="img"
-      aria-label="Finished"
+      aria-label={label}
       data-testid="finish-flag"
     >
       <rect width="5" height="4" fill="white" />
@@ -70,7 +72,24 @@ const CheckeredFlagBadge = () => (
   </span>
 );
 
+// Stands in for the duration, which has a colour of its own, so that a
+// translation can put it anywhere in the text.
+const DURATION = '\u0000';
+
+const withDuration = (text: string, duration: ReactNode) => {
+  const [before, after] = text.split(DURATION);
+  return (
+    <>
+      {before}
+      {duration}
+      {after}
+    </>
+  );
+};
+
 interface DriverStatusBadgesProps {
+  /** The row's texts, so that no cell reads the language on its own. */
+  t: Translate;
   /**
    * LMU's penalty, by kind: `DT` for a drive-through, `SG` for a stop-go,
    * `TIME` for seconds added at the next stop.
@@ -114,6 +133,7 @@ interface DriverStatusBadgesProps {
 
 export const DriverStatusBadges = memo(
   ({
+    t,
     penaltyKind,
     penaltySeconds,
     finishState,
@@ -140,8 +160,8 @@ export const DriverStatusBadges = memo(
     // out, a penalty has nothing left to say.
     const redBadgeText =
       finishState === 'DNF' || finishState === 'DQ'
-        ? finishState
-        : penaltyKind && lmuPenaltyBadgeText(penaltyKind, penaltySeconds);
+        ? t(LMU_OUT_TEXT_KEYS[finishState])
+        : lmuPenaltyBadgeText(penaltyKind, penaltySeconds, t);
     const showPitRequest = !!pitRequested && !pit;
     const hasStatus =
       finishState ||
@@ -187,7 +207,9 @@ export const DriverStatusBadges = memo(
       >
         {/* First, so the reversed row draws it rightmost and a penalty
             badge keeps its own place beside it. */}
-        {finishState === 'FINISHED' && <CheckeredFlagBadge />}
+        {finishState === 'FINISHED' && (
+          <CheckeredFlagBadge label={t('badge.finished.ariaLabel')} />
+        )}
         {redBadgeText && (
           <StatusBadge
             textColor="text-white"
@@ -233,7 +255,7 @@ export const DriverStatusBadges = memo(
         )}
         {dnf && (
           <StatusBadge borderColorClass={isMinimal ? muted : 'border-red-500'}>
-            DNF
+            {t('badge.dnf.short')}
           </StatusBadge>
         )}
         {tow && (
@@ -241,14 +263,17 @@ export const DriverStatusBadges = memo(
             borderColorClass={isMinimal ? muted : 'border-orange-500'}
             animate
           >
-            TOW
+            {t('badge.tow.short')}
           </StatusBadge>
         )}
         {out && (
           <StatusBadge
             borderColorClass={isMinimal ? muted : 'border-green-700'}
           >
-            OUT {pitDuration}
+            {withDuration(
+              t('badge.out.short', { duration: DURATION }),
+              pitDuration
+            )}
           </StatusBadge>
         )}
         {pit && (
@@ -256,7 +281,7 @@ export const DriverStatusBadges = memo(
             borderColorClass={isMinimal ? muted : 'border-yellow-500'}
             animate
           >
-            PIT
+            {t('badge.pit.short')}
           </StatusBadge>
         )}
         {showPitRequest && (
@@ -266,14 +291,17 @@ export const DriverStatusBadges = memo(
             additionalClasses="inline-block min-w-6 font-bold bg-[#22AA00]"
             animate
           >
-            REQ
+            {t('badge.required.short')}
           </StatusBadge>
         )}
         {lastPit && !out && (
           <StatusBadge
             borderColorClass={isMinimal ? muted : 'border-yellow-500'}
           >
-            L {pitLap} {pitDuration}
+            {withDuration(
+              t('badge.lastPit.short', { lap: pitLap, duration: DURATION }),
+              pitDuration
+            )}
           </StatusBadge>
         )}
       </div>

@@ -9,7 +9,8 @@ import { useFlagSettings } from './hooks/useFlagSettings';
 import { useBlinkState } from './hooks/useBlinkState';
 import { getLedColor } from './hooks/getLedColor';
 import { getTextColorClass } from './hooks/getTextColorClass';
-import { getFlag } from '@irdashies/utils/getFlag';
+import { useT } from '@irdashies/i18n';
+import { getFlag, type FlagName } from '@irdashies/utils/getFlag';
 
 const EMPTY_FLAG_STATE: readonly [number, boolean] = [0, false];
 const selectFlagState = (snapshot: TrackStateSnapshot) =>
@@ -30,18 +31,17 @@ export const Flag = () => {
 
   const flagInfo = getFlag(sessionFlags);
 
-  const visibleLabel =
-    settings.animate && !blinkOn ? 'NO FLAG' : flagInfo.label;
+  const visibleFlag = settings.animate && !blinkOn ? 'none' : flagInfo.flag;
 
-  // 4. Hide widget if NO FLAG state is disabled and no flags are waved (check actual flag, not visible label)
-  if (flagInfo.label === 'NO FLAG' && !settings.showNoFlagState) return null;
+  // 4. Hide widget if NO FLAG state is disabled and no flags are waved (check actual flag, not visible flag)
+  if (flagInfo.flag === 'none' && !settings.showNoFlagState) return null;
 
   // Single flag
   if (!settings.doubleFlag) {
     return (
       <div className="h-full">
         <FlagDisplay
-          label={visibleLabel}
+          flag={visibleFlag}
           showLabel={settings.showLabel ?? true}
           matrixSize={
             settings.matrixMode === '8x8'
@@ -63,7 +63,7 @@ export const Flag = () => {
     <div className="flex h-full w-full justify-between items-stretch">
       <div className="h-full aspect-square">
         <FlagDisplay
-          label={visibleLabel}
+          flag={visibleFlag}
           showLabel={settings.showLabel ?? true}
           matrixSize={
             settings.matrixMode === '8x8'
@@ -80,7 +80,7 @@ export const Flag = () => {
 
       <div className="h-full aspect-square">
         <FlagDisplay
-          label={visibleLabel}
+          flag={visibleFlag}
           showLabel={settings.showLabel ?? true}
           matrixSize={
             settings.matrixMode === '8x8'
@@ -99,7 +99,7 @@ export const Flag = () => {
 };
 
 export const FlagDisplay = ({
-  label,
+  flag,
   showLabel = true,
   textColor,
   matrixSize = 16,
@@ -108,7 +108,7 @@ export const FlagDisplay = ({
   backgroundOpacity = 100,
   compactMode = 'off',
 }: {
-  label: string;
+  flag: FlagName;
   showLabel?: boolean;
   textColor?: string;
   matrixSize?: number;
@@ -117,14 +117,12 @@ export const FlagDisplay = ({
   backgroundOpacity?: number;
   compactMode?: GeneralSettingsType['compactMode'];
 }) => {
+  const t = useT('widgets/flag');
   const isUniform = matrixSize === 1;
   const cols = isUniform ? 1 : matrixSize;
   const rows = isUniform ? 1 : matrixSize;
-  const shortLabel = label.split(' ')[0];
 
-  const textColorClass = textColor ?? getTextColorClass(shortLabel);
-
-  const flagType = shortLabel;
+  const textColorClass = textColor ?? getTextColorClass(flag);
 
   const innerPadding = isUniform ? '1.5%' : '1%';
   const gap = isUniform ? 0 : '1.2%';
@@ -187,7 +185,7 @@ export const FlagDisplay = ({
   const leds = Array.from({ length: cols * rows }).map((_, i) => {
     const row = Math.floor(i / cols);
     const col = i % cols;
-    const bg = getLedColor(flagType, row, col, matrixSize, cols, rows);
+    const bg = getLedColor(flag, row, col, matrixSize, cols, rows);
     const glowIntensity = 8;
     const hasGlow = enableGlow && glowIntensity > 0;
     const boxShadow = hasGlow ? `0 0 ${glowIntensity}px ${bg}` : 'none';
@@ -245,13 +243,13 @@ export const FlagDisplay = ({
       style={{ paddingLeft: labelSidePadding, paddingRight: labelSidePadding }}
     >
       <span
-        className={`font-black uppercase rounded-md ${textColorClass} ${shortLabel === 'NO' ? 'opacity-0' : ''}`}
+        className={`font-black uppercase rounded-md ${textColorClass} ${flag === 'none' ? 'opacity-0' : ''}`}
         style={{
           fontSize: labelFontSize,
           padding: `${Math.round(labelFontSize * 0.25)}px ${Math.round(labelFontSize * 0.6)}px`,
         }}
       >
-        {shortLabel === 'NO' ? 'NO' : shortLabel}
+        {t(`common:flag.${flag}.short`)}
       </span>
     </div>
   );

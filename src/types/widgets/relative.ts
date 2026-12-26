@@ -19,6 +19,7 @@ export default defineWidgetManifest({
     height: 300,
   },
   config: {
+    manufacturerLogoStyle: 'colour',
     buffer: 3,
     useLivePosition: false,
     background: {

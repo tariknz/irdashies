@@ -19,6 +19,7 @@ import type {
 } from '@irdashies/types';
 import type { OverlayManager } from '../overlayManager';
 import type { ChannelBus } from './channelBus';
+import { mainText } from '../i18n/mainLanguage';
 import { DEMO_PIT_LANE, DEMO_TRACK_ID } from '../demo/demoPitLane';
 
 const isTrackId = (value: unknown): value is string =>
@@ -113,7 +114,9 @@ export const createPitLaneBridge = (
     return {
       trackId,
       trackName:
-        weekend?.TrackDisplayName || weekend?.TrackName || `Track ${trackId}`,
+        weekend?.TrackDisplayName ||
+        weekend?.TrackName ||
+        mainText()('pitLane.track', { id: trackId }),
     };
   };
 

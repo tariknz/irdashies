@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { CLIO_PIT_PROFILE, type PitServiceProfile } from '@irdashies/types';
-import { estimatePitService, pitServiceOptions } from './serviceEstimate';
+import { windowLanguage } from '../../i18n/windowLanguage';
+import {
+  estimatePitService,
+  pitServiceOptions,
+  pitServiceText,
+  type PitServiceLabel,
+} from './serviceEstimate';
+
+const t = windowLanguage.getSnapshot().translator('widgets/gantry');
+const textOf = ({ label }: { label: PitServiceLabel }) =>
+  pitServiceText(label, t);
 
 const withFuelUse: PitServiceProfile = { ...CLIO_PIT_PROFILE, fuelPerLap: 2 };
 
@@ -26,7 +36,7 @@ const estimate = (
 describe('pitServiceOptions', () => {
   it('splits a stop between tyres and fuel', () => {
     const options = pitServiceOptions(60, CLIO_PIT_PROFILE);
-    expect(options.map((option) => option.label)).toEqual([
+    expect(options.map(textOf)).toEqual([
       'Fuel 59 L',
       'Fuel 37 L + front tyres',
       'Fuel 37 L + rear tyres',
@@ -35,24 +45,18 @@ describe('pitServiceOptions', () => {
   });
 
   it('treats a stop the length of a tyre change as tyres only', () => {
-    const labels = pitServiceOptions(40.8, CLIO_PIT_PROFILE).map(
-      (option) => option.label
-    );
+    const labels = pitServiceOptions(40.8, CLIO_PIT_PROFILE).map(textOf);
     expect(labels).toContain('4 tyres only');
   });
 
   it('rules out more fuel than the tank holds', () => {
     const options = pitServiceOptions(78, CLIO_PIT_PROFILE);
     expect(options.some((option) => option.tyres === null)).toBe(false);
-    expect(options.map((option) => option.label)).toContain(
-      'Fuel 37 L + 4 tyres'
-    );
+    expect(options.map(textOf)).toContain('Fuel 37 L + 4 tyres');
   });
 
   it('skips tyre changes the car does not offer', () => {
-    const labels = pitServiceOptions(30, CLIO_PIT_PROFILE).map(
-      (option) => option.label
-    );
+    const labels = pitServiceOptions(30, CLIO_PIT_PROFILE).map(textOf);
     expect(labels.some((label) => label.includes('left'))).toBe(false);
   });
 });
@@ -60,7 +64,7 @@ describe('pitServiceOptions', () => {
 describe('estimatePitService', () => {
   it('matches the Clio table for fuel and four tyres', () => {
     const result = estimate(78, { stintLaps: 18, profile: withFuelUse });
-    expect(result.label).toBe('Fuel 37 L + 4 tyres');
+    expect(textOf(result)).toBe('Fuel 37 L + 4 tyres');
     expect(result.confident).toBe(true);
   });
 
@@ -78,7 +82,7 @@ describe('estimatePitService', () => {
   it('reports a swap with no longer service as a driver change', () => {
     const result = estimate(29, { driverChanged: true });
     expect(result.kind).toBe('driver-change');
-    expect(result.label).toBe('Driver change');
+    expect(textOf(result)).toBe('Driver change');
   });
 
   it('reads the service behind a swap when the stop runs longer', () => {
@@ -87,11 +91,11 @@ describe('estimatePitService', () => {
       stintLaps: 18,
       profile: withFuelUse,
     });
-    expect(result.label).toBe('Driver change, Fuel 37 L + 4 tyres');
+    expect(textOf(result)).toBe('Driver change, Fuel 37 L + 4 tyres');
   });
 
   it('names drive-throughs, tows and empty stops', () => {
-    expect(estimate(0, { stopOverrides: { stallTime: null } }).label).toBe(
+    expect(textOf(estimate(0, { stopOverrides: { stallTime: null } }))).toBe(
       'Drive-through'
     );
     expect(estimate(90, { stopOverrides: { kind: 'tow' } }).kind).toBe('tow');
@@ -104,7 +108,7 @@ describe('estimatePitService', () => {
       profile: withFuelUse,
       stopOverrides: { fastRepairs: 1 },
     });
-    expect(result.label).toMatch(/^Fast repair, /);
+    expect(textOf(result)).toMatch(/^Fast repair, /);
     expect(result.confident).toBe(false);
   });
 

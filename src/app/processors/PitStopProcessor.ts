@@ -87,6 +87,8 @@ export class PitStopProcessor implements TelemetryProcessor<
   private sessionNum: number | null = null;
   private subSessionId: number | null = null;
   private offlineDisconnected = false;
+  /** LMU only: the session is over, so no car can be making a stop. */
+  private sessionOver = false;
   private sessionTime = 0;
   private nextId = 1;
   private tyres: TyreHistorySnapshot = {};
@@ -212,6 +214,14 @@ export class PitStopProcessor implements TelemetryProcessor<
     const compounds = frame.CarIdxTireCompound?.value;
     const repairs = frame.CarIdxFastRepairsUsed?.value;
 
+    // iRacing publishes none of these three, so they change nothing there.
+    const sessionOver = frame.LmuSessionOver?.value[0] === true;
+    const clockStopped = frame.LmuClockStopped?.value[0] === true;
+    const finishStatus = frame.LmuCarIdxFinishStatus?.value;
+    // Back in the session: what the cars did meanwhile was not seen.
+    if (this.sessionOver && !sessionOver) this.surface.fill(UNSEEN);
+    this.sessionOver = sessionOver;
+
     const cars = surfaces.length;
     for (let carIdx = this.surface.length; carIdx < cars; carIdx += 1) {
       this.surface.push(UNSEEN);
@@ -223,6 +233,10 @@ export class PitStopProcessor implements TelemetryProcessor<
     }
 
     let changed = false;
+    if (clockStopped !== (this.latest.clockStopped ?? false)) {
+      this.latest.clockStopped = clockStopped;
+      changed = true;
+    }
     for (let carIdx = 0; carIdx < cars; carIdx += 1) {
       if (this.ignored.has(carIdx)) continue;
       const surface = toInt(surfaces[carIdx], TrackLocation.NotInWorld);
@@ -239,6 +253,18 @@ export class PitStopProcessor implements TelemetryProcessor<
       }
 
       let stop = this.open[carIdx];
+      // A finished car drives to the pits to park. A stop it was making when
+      // it finished ends there: it will never be seen to leave.
+      if (sessionOver || (finishStatus?.[carIdx] ?? 0) > 0) {
+        if (surface === TrackLocation.OnTrack) this.raced[carIdx] = true;
+        if (stop) {
+          stop.interrupted = true;
+          stop.endedWithSession = true;
+          this.finish(carIdx, stop, now, 0, -1, 0);
+          changed = true;
+        }
+        continue;
+      }
       if (!stop) {
         const pitted =
           onPit &&
@@ -450,6 +476,8 @@ export class PitStopProcessor implements TelemetryProcessor<
     if (
       stop.kind === 'pit' &&
       stop.stallTime === null &&
+      // Cut short by the end, so its length says nothing about the visit.
+      !stop.endedWithSession &&
       at - stop.entryTime < MIN_PIT_ROAD_SECONDS
     ) {
       const index = this.latest.stops.indexOf(stop);
@@ -512,6 +540,7 @@ export class PitStopProcessor implements TelemetryProcessor<
 
   private reset(sessionNum: number | null): void {
     this.sessionNum = sessionNum;
+    this.sessionOver = false;
     this.surface.fill(UNSEEN);
     this.onPitRoad.fill(false);
     this.raced.fill(false);
@@ -520,6 +549,8 @@ export class PitStopProcessor implements TelemetryProcessor<
     this.tyres = {};
     this.lastExit.clear();
     this.latest.stops = [];
+    // Left unset on iRacing, which never says.
+    if (this.latest.clockStopped) this.latest.clockStopped = false;
     this.nextId = 1;
     this.bump();
   }
