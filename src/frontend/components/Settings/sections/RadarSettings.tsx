@@ -36,23 +36,24 @@ import {
   type RadarSettingSection,
   type SettingsLevel,
 } from './RadarSettings/radarSettingsItems';
+import { useT } from '@irdashies/i18n';
 
 const SETTING_ID = 'radar';
 const LEVEL_KEY = 'radarSettingsLevel';
 const SECTION_KEY = 'radarSettingsSection';
 
-const GROUPS: { group: RadarSectionGroup; label: string }[] = [
-  { group: 'radar', label: 'Radar' },
-  { group: 'modules', label: 'Modules' },
-  { group: 'other', label: 'Other' },
-  { group: 'dev', label: 'Dev' },
+const GROUPS: { group: RadarSectionGroup; labelKey: string }[] = [
+  { group: 'radar', labelKey: 'settings.radar' },
+  { group: 'modules', labelKey: 'settings.section.modules' },
+  { group: 'other', labelKey: 'settings.section.other' },
+  { group: 'dev', labelKey: 'settings.level.dev' },
 ];
 
 /** A module's switch as an item, so it counts for changes and resets. */
 const masterItem = (key: keyof RadarConfig): RadarSettingItem => ({
   id: key,
   level: 0,
-  title: key,
+  title: () => key,
   keys: [key],
   render: () => null,
 });
@@ -65,10 +66,22 @@ const readSection = (): string => {
   }
 };
 
-const LEVELS: { level: SettingsLevel; label: string; active: string }[] = [
-  { level: 0, label: 'Basic', active: 'bg-settings-control text-white' },
-  { level: 1, label: 'Advanced', active: 'bg-teal-700 text-white' },
-  { level: 2, label: 'Dev', active: 'bg-amber-600 text-white' },
+const LEVELS: { level: SettingsLevel; labelKey: string; active: string }[] = [
+  {
+    level: 0,
+    labelKey: 'settings.level.basic',
+    active: 'bg-settings-control text-white',
+  },
+  {
+    level: 1,
+    labelKey: 'settings.level.advanced',
+    active: 'bg-teal-700 text-white',
+  },
+  {
+    level: 2,
+    labelKey: 'settings.level.dev',
+    active: 'bg-amber-600 text-white',
+  },
 ];
 
 const readLevel = (): SettingsLevel => {
@@ -108,8 +121,9 @@ const Segmented = <T extends string | number>({
   </div>
 );
 
-const LevelBadge = ({ level }: { level: SettingsLevel }) =>
-  level === 0 ? null : (
+const LevelBadge = ({ level }: { level: SettingsLevel }) => {
+  const t = useT('widgets/radar');
+  return level === 0 ? null : (
     <span
       className={`text-[10px] uppercase tracking-wider border rounded px-1 ${
         level === 1
@@ -117,9 +131,12 @@ const LevelBadge = ({ level }: { level: SettingsLevel }) =>
           : 'text-amber-300 border-amber-300/60'
       }`}
     >
-      {level === 1 ? 'Adv' : 'Dev'}
+      {level === 1
+        ? t('settings.level.advanced.short')
+        : t('settings.level.dev')}
     </span>
   );
+};
 
 const SectionView = ({
   section,
@@ -144,14 +161,18 @@ const SectionView = ({
   onOpen: (sectionId: string) => void;
   showScale: boolean;
 }) => {
+  const t = useT('widgets/radar');
   const master = section.master;
   const off = master !== undefined && !view[master];
+  const arcStyle = ARC_STYLES.find(
+    (option) => option.value === view[section.arc?.style ?? 'warningArcStyle']
+  );
   return (
-    <section aria-label={section.title} className="space-y-4">
+    <section aria-label={section.title(t)} className="space-y-4">
       <div className="space-y-1 pb-3 border-b border-slate-700/50">
         <div className="flex items-center justify-between gap-3">
           <h3 className="text-lg font-medium text-slate-200 flex items-center gap-2">
-            {section.title}
+            {section.title(t)}
             {section.dev && <LevelBadge level={2} />}
           </h3>
           <div className="flex items-center gap-4">
@@ -161,20 +182,20 @@ const SectionView = ({
                 className="text-xs text-accent-400 hover:text-accent-300"
                 onClick={() => onReset(changed)}
               >
-                Reset section
+                {t('settings.resetSection')}
               </button>
             )}
             {master && (
               <ToggleSwitch
                 enabled={view[master]}
                 onToggle={(value) => ctx.set({ [master]: value })}
-                label={off ? 'Off' : 'On'}
+                label={off ? t('settings.state.off') : t('settings.state.on')}
               />
             )}
           </div>
         </div>
         {section.summary && (
-          <p className="text-sm text-slate-500">{section.summary}</p>
+          <p className="text-sm text-slate-500">{section.summary(t)}</p>
         )}
       </div>
       {showScale && (
@@ -188,38 +209,31 @@ const SectionView = ({
       )}
       {section.dev && level === 2 && section.id === 'processing' && (
         <p className="text-sm rounded-md border border-amber-500/40 bg-amber-500/10 text-amber-200 px-3 py-2">
-          Internals the radar was tuned on. Odd values break lanes and warnings;
-          Reset section puts them back.
+          {t('settings.devHint')}
         </p>
       )}
       {off && (
-        <p className="text-sm text-slate-400">
-          Off. Turn it on to see its settings.
-        </p>
+        <p className="text-sm text-slate-400">{t('settings.offTurnOnHint')}</p>
       )}
       {!off && section.arc && (
         <div className="flex items-center justify-between gap-3 text-sm">
-          <span className="text-slate-300">Rim Arc</span>
+          <span className="text-slate-300">{t('settings.rimArc')}</span>
           <button
             type="button"
             className="text-accent-400 hover:text-accent-300"
             onClick={() => onOpen('arcs')}
           >
             {view[section.arc.on]
-              ? `${
-                  ARC_STYLES.find(
-                    (option) =>
-                      option.value ===
-                      view[section.arc?.style ?? 'warningArcStyle']
-                  )?.label ?? 'Arc'
-                }, set in Arcs`
-              : 'Off, set in Arcs'}
+              ? arcStyle
+                ? t('settings.arcLink.style', { style: t(arcStyle.labelKey) })
+                : t('settings.arcLink.arc')
+              : t('settings.arcLink.off')}
           </button>
         </div>
       )}
       {!off && !section.arc && items.length === 0 && !showScale && (
         <p className="text-sm text-slate-400">
-          Nothing here at this level. Advanced shows more.
+          {t('settings.nothingAtThisLevel')}
         </p>
       )}
       <div className="space-y-4">
@@ -235,8 +249,10 @@ const SectionView = ({
             {isChanged(item, view) && (
               <button
                 type="button"
-                title="Changed: click to reset"
-                aria-label={`Reset ${item.title}`}
+                title={t('settings.changed.reset.tooltip')}
+                aria-label={t('settings.changed.reset.ariaLabel', {
+                  title: item.title(t),
+                })}
                 className="absolute -left-3 top-2 w-2 h-2 rounded-full bg-accent-400 hover:bg-accent-300"
                 onClick={() => onReset([item])}
               />
@@ -254,6 +270,8 @@ export const RadarSettings = ({
 }: {
   widgetId?: string;
 }) => {
+  const t = useT('widgets/radar');
+  const tSettings = useT('settings');
   const sharedPreview = useContext(SettingsPreviewContext);
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
@@ -297,26 +315,36 @@ export const RadarSettings = ({
   const profile = profileOverride ?? activeProfile(settings.config, trackType);
 
   const config = settings.config;
+  const usesOval = config.autoProfile && isOvalTrack(trackType);
+  const trackDescriptionKey = trackName
+    ? usesOval
+      ? 'settings.pickByTrack.description.ovalTrack'
+      : 'settings.pickByTrack.description.roadTrack'
+    : usesOval
+      ? 'settings.pickByTrack.description.thisOvalTrack'
+      : 'settings.pickByTrack.description.thisRoadTrack';
   const view = useMemo(() => profileView(config, profile), [config, profile]);
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
+  const scaleTitle = tSettings('scale.title');
   const search = query.trim().toLowerCase();
   const scaleMatches =
     search.length > 0 &&
-    search
-      .split(/\s+/)
-      .every((word) =>
-        ['widget', 'scale'].some((keyword) => keyword.startsWith(word))
-      );
+    search.split(/\s+/).every((word) =>
+      scaleTitle
+        .toLowerCase()
+        .split(/\s+/)
+        .some((keyword) => keyword.startsWith(word))
+    );
   const preset = matchingPreset(view);
 
   return (
     <BaseSettingsSection
-      title="Radar"
-      description="A close-range radar centred on your car. The road turns with you, so the cars around you sit where they are on track."
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings}
       widgetId={widgetId}
     >
@@ -326,6 +354,7 @@ export const RadarSettings = ({
         const setTuning = (change: Partial<RadarTuning>) =>
           handleConfigChange({ tuning: { ...config.tuning, ...change } });
         const ctx: ItemContext = {
+          t,
           view,
           set,
           setTuning,
@@ -336,7 +365,7 @@ export const RadarSettings = ({
         const found = RADAR_SECTIONS.map((section) => ({
           section,
           items: section.items.filter((item) =>
-            matchesQuery(item, section, search)
+            matchesQuery(item, section, search, t)
           ),
         })).filter(
           ({ section, items }) =>
@@ -377,28 +406,27 @@ export const RadarSettings = ({
               <div className="flex flex-wrap gap-x-6 gap-y-3 items-start">
                 <div className="space-y-1">
                   <div className="text-xs uppercase tracking-wider text-slate-500">
-                    Profile
+                    {t('settings.profile.title')}
                   </div>
                   <Segmented
                     value={profile}
                     options={[
-                      { value: 'road', label: 'Road' },
-                      { value: 'oval', label: 'Oval' },
+                      { value: 'road', label: t('settings.profile.road') },
+                      { value: 'oval', label: t('settings.profile.oval') },
                     ]}
                     onChange={setProfileOverride}
                   />
                 </div>
                 <div className="flex-1 min-w-56">
                   <SettingToggleRow
-                    title="Pick by Track"
+                    title={t('settings.pickByTrack.title')}
                     description={
                       trackType
-                        ? `Now: ${trackName ?? 'this track'} (${trackType}), ${
-                            config.autoProfile && isOvalTrack(trackType)
-                              ? 'oval'
-                              : 'road'
-                          } profile. Look, distances and warnings are kept per profile.`
-                        : 'Use the oval profile on ovals. Look, distances and warnings are kept per profile.'
+                        ? t(trackDescriptionKey, {
+                            track: trackName,
+                            type: trackType,
+                          })
+                        : t('settings.pickByTrack.description')
                     }
                     enabled={config.autoProfile}
                     onToggle={(autoProfile) =>
@@ -409,7 +437,7 @@ export const RadarSettings = ({
               </div>
               <div className="space-y-1">
                 <div className="text-xs uppercase tracking-wider text-slate-500">
-                  Preset
+                  {t('settings.preset.title')}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {RADAR_PRESETS.map((option) => (
@@ -424,15 +452,15 @@ export const RadarSettings = ({
                           : 'border-transparent bg-slate-700 text-slate-200 hover:border-slate-500'
                       }`}
                     >
-                      {option.title}
+                      {option.title(t)}
                       <span className="ml-1 text-xs text-slate-400">
-                        {option.description}
+                        {option.description(t)}
                       </span>
                     </button>
                   ))}
                   {!preset && (
                     <span className="px-3 py-1 rounded-full text-sm border border-dashed border-settings-boundary text-slate-400">
-                      Custom
+                      {t('settings.preset.custom')}
                     </span>
                   )}
                 </div>
@@ -441,17 +469,17 @@ export const RadarSettings = ({
               <div className="flex flex-wrap gap-3 items-center">
                 <Segmented
                   value={level}
-                  options={LEVELS.map(({ level: value, label, active }) => ({
+                  options={LEVELS.map(({ level: value, labelKey, active }) => ({
                     value,
-                    label,
+                    label: t(labelKey),
                     active,
                   }))}
                   onChange={setLevel}
                 />
                 <input
                   type="search"
-                  aria-label="Find a setting"
-                  placeholder="Find a setting…"
+                  aria-label={t('settings.search.ariaLabel')}
+                  placeholder={t('settings.search.placeholder')}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   className="settings-field flex-1 min-w-40"
@@ -461,10 +489,10 @@ export const RadarSettings = ({
 
             <div className="flex flex-wrap gap-4 px-4 items-start">
               <nav
-                aria-label="Radar settings sections"
+                aria-label={t('settings.sections.ariaLabel')}
                 className="w-44 shrink-0 space-y-0.5"
               >
-                {GROUPS.map(({ group, label }) => {
+                {GROUPS.map(({ group, labelKey }) => {
                   const inGroup = railSections.filter(
                     (section) => section.group === group
                   );
@@ -472,7 +500,7 @@ export const RadarSettings = ({
                   return (
                     <div key={group} className="pb-2">
                       <div className="px-2 pt-1 pb-0.5 text-[10.5px] uppercase tracking-wider text-slate-500">
-                        {label}
+                        {t(labelKey)}
                       </div>
                       {inGroup.map((section) => {
                         const current = !search && section.id === open.id;
@@ -502,16 +530,16 @@ export const RadarSettings = ({
                               title={
                                 section.master
                                   ? view[section.master]
-                                    ? 'On'
-                                    : 'Off'
+                                    ? t('settings.state.on')
+                                    : t('settings.state.off')
                                   : undefined
                               }
                             />
-                            <span className="flex-1">{section.title}</span>
+                            <span className="flex-1">{section.title(t)}</span>
                             {changedIn(section).length > 0 && (
                               <span
                                 className="w-1.5 h-1.5 rounded-full bg-accent-400 shrink-0"
-                                title="Changed"
+                                title={t('settings.changed.tooltip')}
                               />
                             )}
                           </button>
@@ -525,8 +553,7 @@ export const RadarSettings = ({
               <div className="flex-1 min-w-64 space-y-6">
                 {search && found.length === 0 && (
                   <p className="text-sm text-slate-400">
-                    No setting matches. The search looks through every level,
-                    Dev included.
+                    {t('settings.search.noResults')}
                   </p>
                 )}
                 {shown.map(({ section, items }) => (

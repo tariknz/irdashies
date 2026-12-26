@@ -1,5 +1,6 @@
 import { CarLeftRight } from '@irdashies/types';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useT } from '@irdashies/i18n';
 
 export interface BlindSpotMonitorIndicatorProps {
   side: 'left' | 'right';
@@ -30,8 +31,16 @@ export const BlindSpotMonitorIndicator = ({
   // container), so double the former top percentage to keep identical motion.
   const translateY = `${50 - percent * 150}%`;
   const widthPx = `${width ?? 20}px`;
+  const t = useT('widgets/blindspotmonitor');
   const indicatorColorHex = `#${(indicatorColor ?? 16096779).toString(16).padStart(6, '0')}`;
-  const twoCarsText = state === CarLeftRight.Cars2Left ? '2 left' : '2 right';
+  // Looked up here, because the indicator renders for every step it moves.
+  const twoCarsText = useMemo(
+    () =>
+      state === CarLeftRight.Cars2Left
+        ? t('twoCars.left.short')
+        : t('twoCars.right.short'),
+    [t, state]
+  );
   const transitionTimeoutRef = useRef<number | null>(null);
   const [enableTransition, setEnableTransition] = useState(false);
 

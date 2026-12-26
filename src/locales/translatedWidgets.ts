@@ -45,6 +45,17 @@ export const TRANSLATED_WIDGETS: readonly WidgetId[] = [
   'telemetryinspector',
 
   // Spotter, track and weather
+  'radar',
+  'blindspotmonitor',
+  'fastercarsfrombehind',
+  'flag',
+  'rejoin',
+  'slowcarahead',
+  'map',
+  'flatmap',
+  'cornername',
+  'weather',
+  'wind',
 
   // Broadcast and streaming
 

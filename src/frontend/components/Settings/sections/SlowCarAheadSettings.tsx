@@ -11,6 +11,7 @@ import { SessionVisibility } from '../components/SessionVisibility';
 import { SettingsSection } from '../components/SettingSection';
 import { SettingDivider } from '../components/SettingDivider';
 import { SettingProps, settingPropFor } from '../components/SettingProp';
+import { useT } from '@irdashies/i18n';
 
 const SETTING_ID = 'slowcarahead';
 const SettingProp = settingPropFor(SETTING_ID);
@@ -22,6 +23,7 @@ export const SlowCarAheadSettings = ({
 }: {
   widgetId?: string;
 }) => {
+  const t = useT('widgets/slowcarahead');
   const { currentDashboard } = useDashboard();
 
   const savedSettings = currentDashboard?.widgets.find(
@@ -41,12 +43,12 @@ export const SlowCarAheadSettings = ({
     'visibility',
   ]);
 
-  if (!currentDashboard) return <>Loading...</>;
+  if (!currentDashboard) return <>{t('common:action.loading')}</>;
 
   return (
     <BaseSettingsSection
-      title="Slow Car Ahead"
-      description="Display indicator for slow cars ahead"
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings as SlowCarAheadWidgetSettings}
       widgetId={widgetId}
     >
@@ -63,21 +65,24 @@ export const SlowCarAheadSettings = ({
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Options
+                {t('common:settingsPage.tab.options')}
               </TabButton>
               <TabButton
                 id="visibility"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Visibility
+                {t('common:settingsPage.tab.visibility')}
               </TabButton>
             </SettingsTabBar>
 
             <div>
               {activeTab === 'options' && (
                 <>
-                  <SettingsSection title="Display" scaleWidgetId={widgetId}>
+                  <SettingsSection
+                    title={t('common:settingsPage.display')}
+                    scaleWidgetId={widgetId}
+                  >
                     <SettingProp path="maxDistance" />
                     <SettingProp path="slowSpeedThreshold" />
                     <SettingProp path="stoppedSpeedThreshold" />
@@ -87,7 +92,9 @@ export const SlowCarAheadSettings = ({
               )}
 
               {activeTab === 'visibility' && (
-                <SettingsSection title="Session Visibility">
+                <SettingsSection
+                  title={t('common:settingsPage.sessionVisibility')}
+                >
                   <SessionVisibility
                     sessionVisibility={settings.config.sessionVisibility}
                     handleConfigChange={handleConfigChange}

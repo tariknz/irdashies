@@ -139,6 +139,11 @@ export const IGNORE: readonly IgnoreRule[] = [
     text: /^(Elapsed|FINISHED)$/,
   },
   {
+    reason: 'Product, service, series and font names',
+    file: /radarDrawWarnings\.ts$/,
+    text: /^Lato, sans-serif$/,
+  },
+  {
     reason: 'Setting values and ids',
     file: /(sessionBarItemRegistry|useFasterCarsSettings)\.tsx?$/,
     usage: /^(shown:header|field:\w+)$/,

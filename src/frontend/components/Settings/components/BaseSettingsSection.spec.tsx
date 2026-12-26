@@ -265,13 +265,19 @@ describe('page language', () => {
   it('keeps the rows of a widget that is not translated in English', async () => {
     try {
       await act(() => windowLanguage.setLanguage('en-XA'));
-      const wind = page('wind');
+      // Not a real widget, so never in TRANSLATED_WIDGETS: real ones join it
+      // group by group until none is left untranslated.
+      const untranslated = page('not-yet-translated');
       // The page's own row stays English; the Settings chrome around it does not.
-      expect(within(wind.container).getByText('Practice')).toBeInTheDocument();
       expect(
-        within(wind.container).queryByRole('button', { name: 'Reset Position' })
+        within(untranslated.container).getByText('Practice')
+      ).toBeInTheDocument();
+      expect(
+        within(untranslated.container).queryByRole('button', {
+          name: 'Reset Position',
+        })
       ).not.toBeInTheDocument();
-      wind.unmount();
+      untranslated.unmount();
 
       const relative = page('relative');
       expect(

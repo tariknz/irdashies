@@ -93,11 +93,12 @@ export const drawHintText = (
   y: number,
   color: string,
   fontSize: number,
+  fonts: string,
   align: CanvasTextAlign
 ) => {
   // Saved, so the car-number font set up for the loop survives.
   ctx.save();
-  ctx.font = `bold ${fontSize}px Lato, sans-serif`;
+  ctx.font = `bold ${fontSize}px ${fonts}`;
   ctx.textAlign = align;
   ctx.textBaseline = 'middle';
   ctx.lineWidth = 3;
@@ -135,6 +136,7 @@ export const drawOverlapPercent = (
     y + sin * along + cos * across,
     color,
     fontSize,
+    'Lato, sans-serif',
     side < 0 ? 'right' : 'left'
   );
 };
