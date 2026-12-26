@@ -1,0 +1,20 @@
+{
+  "availabilityWarning_one": "{{count}} alerte de disponibilité",
+  "availabilityWarning_other": "{{count}} alertes de disponibilité",
+  "clash_one": "{{count}} conflit avec la disponibilité des pilotes",
+  "clash_other": "{{count}} conflits avec la disponibilité des pilotes",
+  "fuel.actual": "Réel",
+  "fuel.litresPerLap": "L/tour",
+  "fuel.target": "Cible",
+  "manifest.background.opacity.label": "Opacité du fond",
+  "manifest.showElapsedTime.description": "Affiche le temps de course à côté de l'heure locale, par exemple 01:42 (+12:42).",
+  "manifest.showElapsedTime.label": "Afficher le temps de course écoulé",
+  "manifest.showFuel.description": "Compare le carburant par tour prévu au plan à la valeur mesurée. Masqué si le carburant de la voiture de l'équipe n'est pas visible.",
+  "manifest.showFuel.label": "Afficher la cible de carburant",
+  "manifest.showNextDriver.description": "Affiche le prochain pilote et le début de son relais.",
+  "manifest.showNextDriver.label": "Afficher le prochain pilote",
+  "settings.page.description": "Où en est votre voiture par rapport au plan de course : relais, tour d'arrêt, cible de carburant, prochain pilote et écart avec le plan. Nécessite un plan de course défini dans Outils, Plan de course.",
+  "settings.page.title": "Plan de relais",
+  "state.raceFinished": "Course terminée",
+  "state.waitingGreenFlag": "En attente du drapeau vert"
+}

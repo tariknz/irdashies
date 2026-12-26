@@ -1,0 +1,11 @@
+{
+  "display.rpm.short": "RPM",
+  "display.shift.short": "SHIFT",
+  "manifest.background.opacity.label": "Opacité du fond",
+  "manifest.showOnlyWhenOnTrack.description": "Si activé, le shift light ne s'affiche que lorsque vous pilotez",
+  "manifest.showOnlyWhenOnTrack.label": "Afficher uniquement en piste",
+  "manifest.showRpmText.label": "Afficher le régime moteur",
+  "settings.customShiftPoints.description": "Si activé, les points de passage de rapport personnalisés sont affichés",
+  "settings.page.description": "Configurez le shift light. Astuce : activez « Afficher le régime moteur » pour voir où se trouve le cadre.",
+  "settings.page.title": "Shift light"
+}

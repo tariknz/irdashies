@@ -1,0 +1,20 @@
+{
+  "card.air": "Air",
+  "card.rain": "Pluie",
+  "card.rubber": "Gomme",
+  "card.surface": "Surface",
+  "card.title": "Météo",
+  "card.track": "Piste",
+  "headline.conditions": "Conditions",
+  "headline.rainStarted": "Début de la pluie",
+  "headline.rainStopped": "Fin de la pluie",
+  "headline.trackDrying": "La piste sèche",
+  "headline.trackGettingWetter": "La piste devient plus humide",
+  "headline.trackTempFalling": "Température de piste en baisse",
+  "headline.trackTempRising": "Température de piste en hausse",
+  "headline.update": "Point météo",
+  "settings.alsoEvery": "Aussi toutes les (0 = seulement en cas de changement)",
+  "settings.page.description": "Affiche une fiche animée quand la pluie commence ou s'arrête, quand la piste devient plus humide ou sèche, ou quand la température de la piste varie de 3 degrés.",
+  "settings.page.title": "Météo TV",
+  "settings.showFor": "Afficher pendant"
+}
