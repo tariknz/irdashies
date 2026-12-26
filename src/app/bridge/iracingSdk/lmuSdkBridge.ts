@@ -43,6 +43,7 @@ import {
   shouldHoldLmuRunningState,
 } from '../../lmu/runningState';
 import { mapLmuTelemetry } from '../../lmu/mapTelemetry';
+import { lmuSessionClock } from '../../lmu/sessionClock';
 import { lmuRelativePositionsAvailable } from '../../lmu/proximity';
 import {
   LmuMapRegistration,
@@ -79,6 +80,7 @@ import {
 import { LmuTrackWidth } from '../../lmu/trackWidth';
 import { defaultLmuTrackGeometry } from '../../lmu/bundledTrackGeometry';
 import { LmuSampleGate } from '../../lmu/sampleGate';
+import { LmuContactReports } from '../../lmu/contactReports';
 import { createRaceosClient, type RaceosClient } from '../../lmu/raceos/client';
 import { raceosUsername } from '../../lmu/raceos/parse';
 import { createLmuTapeRatingClient } from '../../lmu/raceos/tapeRatings';
@@ -280,6 +282,7 @@ export async function publishLmuSDKEvents(
     worldTrackStorage.restore(),
   ]);
   const sampleGate = new LmuSampleGate();
+  const contactReports = new LmuContactReports();
   const worldTracks = new LmuWorldTrackSource(
     worldTrackStorage,
     worldTrackLogger,
@@ -780,6 +783,14 @@ export async function publishLmuSDKEvents(
             : undefined,
         sessionEnded: raw.sessionEnded,
       });
+      // Before anything can skip this pass: LMU shows each block of results
+      // for one scoring update only.
+      const contacts = contactReports.update({
+        sessionId: sessionIdentity.current(),
+        currentET: raw.currentET,
+        sessionTime: lmuSessionClock(raw),
+        resultsStream: raw.resultsStream,
+      });
       // Where the player is, as the sim says, polled once a second. When it
       // is known it alone decides in-car and in-session in the frame below;
       // the freeze watch only paces the loop.
@@ -979,7 +990,8 @@ export async function publishLmuSDKEvents(
         penaltyChannels,
         gameState,
         sessionLengthState,
-        dataFreeze.clockStopped()
+        dataFreeze.clockStopped(),
+        contacts
       );
       lifecycle?._onTelemetry(telemetry);
       perfMetrics.markEnd('lifecycleTelemetry');

@@ -15,6 +15,7 @@
 #include <cmath>
 #include <csignal>
 #include <cstddef>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -22,6 +23,7 @@
 #include <iterator>
 #include <map>
 #include <mutex>
+#include <regex>
 #include <set>
 #include <sstream>
 #include <string>
@@ -1151,16 +1153,43 @@ class NamePool {
 };
 
 /**
+ * The contact reports in LMU's results text, without the names.
+ *
+ * Rebuilt from the numbers in each line rather than edited, so nothing else in
+ * it, a name the grid does not list included, can reach the tape.
+ */
+std::string contactsWithoutNames(const std::string& results) {
+  static const std::regex contact(
+      R"re(^<Incident et="([\d.]+)">.*\((\d+)\) reported contact \(([\d.]+)\) )re"
+      R"re(with (?:another vehicle .*\((\d+)\)|(Immovable|Sign|Wheel|Wing)))re");
+  // Far longer than any report, and short enough for std::regex to be safe on.
+  constexpr std::size_t kMaxLine = 512;
+  std::string kept;
+  std::istringstream lines(results);
+  std::string line;
+  std::smatch match;
+  while (std::getline(lines, line)) {
+    if (line.size() > kMaxLine || !std::regex_search(line, match, contact))
+      continue;
+    kept += "<Incident et=\"" + match[1].str() + "\">Driver(" +
+            match[2].str() + ") reported contact (" + match[3].str() +
+            ") with " +
+            (match[4].matched ? "another vehicle Driver(" + match[4].str() + ")"
+                              : match[5].str()) +
+            "</Incident>\n";
+  }
+  return kept;
+}
+
+/**
  * Every field in a snapshot that names a person, and what becomes of it.
  *
  * mPlrFileName is zeroed rather than renamed. It is the player's own
  * "<name>.PLR" on rF2-derived sims and nothing in the app reads it, so a tape
  * would otherwise carry a real name that no consumer could even be seen using.
  *
- * The scoring stream goes the same way for the same reason at larger scale:
- * 64 KB nothing reads, which on rF2 carries result lines with names in them.
- * Zeroing it costs nothing in the tape, since a constant buffer run-length
- * encodes away.
+ * The scoring stream carries result lines with names in them. Only its contact
+ * reports are read, so those are written out afresh and the rest is zeroed.
  *
  * mServerName is replaced rather than zeroed, so an anonymised tape can be
  * told apart from one recorded offline.
@@ -1214,10 +1243,12 @@ void anonymiseSnapshot(
   // without ever being looked at. Zeroed whole rather than field by field,
   // since none of it is wanted.
   std::memset(&snapshot.paths, 0, sizeof(snapshot.paths));
-  std::memset(
-      snapshot.scoring.scoringStream,
-      0,
-      sizeof(snapshot.scoring.scoringStream));
+  auto* results = reinterpret_cast<char*>(snapshot.scoring.scoringStream);
+  const std::size_t resultsSize = sizeof(snapshot.scoring.scoringStream);
+  writeBounded(
+      results,
+      resultsSize,
+      contactsWithoutNames(boundedString(results, resultsSize)));
   std::memset(
       snapshot.scoring.scoringStreamSize,
       0,
@@ -1628,6 +1659,20 @@ int runFixture(const Options& options) {
           offsetof(LMUEvent, SME_END_SESSION) / sizeof(std::uint32_t);
     std::memcpy(&snapshot.generic.events, events.data(), sizeof(events));
     snapshot.scoring.scoringInfo.mCurrentET = seconds;
+    // The results text one scoring update adds, held until the next replaces it.
+    if (frame % 20 == 0) {
+      auto& results = snapshot.scoring.scoringStream;
+      std::memset(results, 0, sizeof(results));
+      if (frame % 100 == 0) {
+        std::snprintf(
+            reinterpret_cast<char*>(results),
+            sizeof(results),
+            "<Incident et=\"%.1f\">Synthetic Player(0) reported contact "
+            "(1750.25) with another vehicle S\xc3\xa9" "bastien Rival(1)"
+            "</Incident>\n",
+            seconds);
+      }
+    }
     for (int car = 0; car < 2; ++car) {
       auto& scoring = snapshot.scoring.vehScoringInfo[car];
       scoring.mID = car;
