@@ -20,7 +20,7 @@
   "consumptionGrid.header.laps.short": "TOURS",
   "consumptionGrid.header.toAdd.short": "À METTRE",
   "consumptionGrid.header.usePerLap.short": "CONSO/T",
-  "consumptionGrid.pitNow.short": "AU STAND",
+  "consumptionGrid.pitNow.short": "RENTREZ",
   "consumptionGrid.pitWindow.short": "FENÊTRE ARRÊT",
   "consumptionGrid.raceLap": "Course T{{lap}}",
   "consumptionGrid.raceLapOfTotal": "Course T{{lap}} / {{total}}",
