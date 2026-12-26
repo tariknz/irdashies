@@ -85,6 +85,25 @@ describe('PitStopModelStore', () => {
     expect(samples[0].at).toBe(3);
   });
 
+  it('reads old stops alongside signed transition losses and drops invalid timings', () => {
+    const { data } = parsePitStopModel({
+      version: 1,
+      service: {},
+      transit: {
+        '10:20': [
+          transit(1),
+          { ...transit(2), approachSeconds: -0.25, mergeSeconds: 1.5 },
+          { ...transit(3), mergeSeconds: 999 },
+          { ...transit(4), approachSeconds: '1' },
+        ],
+      },
+    });
+    expect(data.transit['10:20']).toEqual([
+      transit(1),
+      { ...transit(2), approachSeconds: -0.25, mergeSeconds: 1.5 },
+    ]);
+  });
+
   it("keeps the player's samples when opponents' stops fill the key", async () => {
     await store.load();
     store.addTransit('10:20', { ...transit(0), source: 'player' });

@@ -47,6 +47,7 @@ export function communityService(
 // All values are seconds. Fuel is normalised to ten litres. The tyre
 // observation includes the hold and is independent of the local model.
 const limits = {
+  transition: { min: -15, max: 15, tolerance: 1.5, floor: 0.5 },
   lane: { min: 0.01, max: 179.99, tolerance: 5, floor: 2 },
   fuel10: { min: 0.5, max: 30, tolerance: 0.5, floor: 0.1 },
   overhead: { min: 0, max: 5, tolerance: 1, floor: 0.25 },
@@ -55,6 +56,12 @@ const limits = {
 function bounds(key: string) {
   if (/^[1-9]\d{0,7}:(?:car-)?[1-9]\d{0,7}:[1-9]\d{1,3}$/.test(key))
     return limits.lane;
+  if (
+    /^(approach|merge):[1-9]\d{0,7}:(?:car-)?[1-9]\d{0,7}:[1-9]\d{1,3}$/.test(
+      key
+    )
+  )
+    return limits.transition;
   const match =
     /^(fuel10|overhead|tyres4):(default|imsa|nec|dtm):[1-9]\d{0,7}$/.exec(key);
   return match ? limits[match[1] as keyof typeof limits] : null;
@@ -134,13 +141,16 @@ export function summarizeTiming(model: PitStopModelFile): TimingSummary {
         sample.pitSpeedLimitKph,
         sample.carId
       );
-      add(
-        buckets,
-        key,
+      const loss =
         sample.windowSeconds -
-          sample.stationarySeconds -
-          sample.referenceSeconds
-      );
+        sample.stationarySeconds -
+        sample.referenceSeconds;
+      if (!(loss > 0 && loss < 180)) continue;
+      add(buckets, key, loss);
+      if (sample.approachSeconds !== undefined)
+        add(buckets, 'approach:' + key, sample.approachSeconds);
+      if (sample.mergeSeconds !== undefined)
+        add(buckets, 'merge:' + key, sample.mergeSeconds);
     }
   }
   for (const samples of Object.values(model.service))

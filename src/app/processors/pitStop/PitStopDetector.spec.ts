@@ -52,6 +52,8 @@ const fuelAt = (t: number) => (t < 52 ? 10 : t < 68 ? 10 + 2 * (t - 52) : 42);
 
 const run = (options: {
   stall?: number;
+  savedRoad?: boolean;
+  skipAt?: number;
   cautionAt?: number;
   cautionUntil?: number;
   towedAt?: number;
@@ -71,6 +73,12 @@ const run = (options: {
   const frames = Math.round((options.until ?? 110) * 10);
   for (let i = 0; i <= frames; i++) {
     const t = i / 10;
+    if (
+      options.skipAt !== undefined &&
+      t >= options.skipAt &&
+      t < options.skipAt + 0.4
+    )
+      continue;
     const state = car(t);
     const frame: DetectorFrame = {
       time: t,
@@ -94,6 +102,9 @@ const run = (options: {
         options.reversedAt !== undefined &&
         t >= options.reversedAt &&
         t < options.reversedAt + (options.reversedFor ?? 1),
+      roadEntryPct: options.savedRoad ? 0.89 : undefined,
+      roadExitPct: options.savedRoad ? 0.06 : undefined,
+      trackLengthMetres: 5000,
       beforePct: 0.02,
       afterPct: 0.02,
     };
@@ -106,6 +117,38 @@ const run = (options: {
 };
 
 describe('PitStopDetector', () => {
+  it('times the outer transitions separately from the speed-limited section', () => {
+    const { completed } = run({
+      car: (t) => {
+        const state = pittingCar(t, 20);
+        if ((t >= 39 && t < 40) || (t >= 90 && t < 91))
+          state.surface = TrackLocation.ApproachingPits;
+        return state;
+      },
+    });
+    expect(completed[0].approach).toEqual({
+      roadPct: expect.closeTo(0.8895, 6),
+      elapsed: expect.closeTo(0.95, 6),
+    });
+    expect(completed[0].merge).toEqual({
+      roadPct: expect.closeTo(0.0595, 6),
+      elapsed: expect.closeTo(0.95, 6),
+    });
+    const direct = run({}).completed[0];
+    expect(direct.approach).toBeUndefined();
+    expect(direct.merge).toBeUndefined();
+  });
+
+  it('uses saved road edges when surface changes are missing, but never bridges a sampling gap', () => {
+    const complete = run({ savedRoad: true }).completed[0];
+    expect(complete.approach?.elapsed).toBeCloseTo(0.9, 5);
+    expect(complete.merge?.elapsed).toBeCloseTo(1, 5);
+    const gap = run({ savedRoad: true, skipAt: 89.7 }).completed[0];
+    expect(gap.approach).toBeUndefined();
+    expect(gap.merge).toBeUndefined();
+    expect(gap.exitWindow).toBeUndefined();
+  });
+
   it('keeps only a complete green player lap and clears it on reset', () => {
     run({
       until: 251,

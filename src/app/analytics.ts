@@ -588,7 +588,15 @@ export class Analytics {
       // object key order, ignored fields, and app version irrelevant.
       const canonical = Object.keys(tracks)
         .sort((a, b) => Number(a) - Number(b))
-        .map((id) => [id, tracks[id].pitEntryPct, tracks[id].pitExitPct]);
+        .map((id) => {
+          const { pitEntryPct, pitExitPct, pitRoadEntryPct, pitRoadExitPct } =
+            tracks[id];
+          const row = [id, pitEntryPct, pitExitPct];
+          // Preserve acknowledged hashes for cone-only files.
+          if (pitRoadEntryPct != null || pitRoadExitPct != null)
+            row.push(pitRoadEntryPct ?? null, pitRoadExitPct ?? null);
+          return row;
+        });
       const dataHash = crypto
         .createHash('sha256')
         .update(JSON.stringify(canonical))

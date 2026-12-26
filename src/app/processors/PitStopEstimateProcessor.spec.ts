@@ -289,6 +289,43 @@ describe('PitStopEstimateProcessor', () => {
     expect(processor.snapshot().state).toBe('hidden');
   });
 
+  it('replaces the learned approach once and anchors the merge at the observed exit', () => {
+    const prior = learnedFile();
+    Object.assign(prior.transit['10:20'][0], {
+      approachSeconds: 2,
+      mergeSeconds: 1.5,
+    });
+    const store = memoryStore(prior);
+    const report = vi.fn();
+    const processor = create(store, report);
+    const legacy = create(memoryStore(learnedFile()));
+    const car = (t: number) => {
+      const s = pittingCar(t);
+      if ((t >= 39 && t < 40) || (t >= 90 && t < 91))
+        s.surface = TrackLocation.ApproachingPits;
+      // Another second is lost accelerating after the surface returns to OnTrack.
+      if (t >= 91) s.pct -= Math.min(1, (t - 91) / 2) * TRACK_SPEED;
+      return s;
+    };
+    for (const p of [processor, legacy]) drive(p, car, drivingCar(0.2), 45);
+    // This approach took exactly the green-lap time, saving the two predicted seconds.
+    expect(processor.snapshot().lossSeconds).toBeCloseTo(
+      Number(legacy.snapshot().lossSeconds) - 2,
+      1
+    );
+    drive(processor, car, drivingCar(0.2), 90, false, 45.1);
+    expect(processor.snapshot().lossSeconds).toBeCloseTo(1.5, 1);
+    drive(processor, car, drivingCar(0.2), 110, false, 90.1);
+    expect(store.read().transit['10:20'].at(-1)).toMatchObject({
+      approachSeconds: expect.closeTo(0, 4),
+      mergeSeconds: expect.closeTo(1, 4),
+    });
+    expect(report.mock.calls[0][0].validation.toRoadExitSeconds).toBeCloseTo(
+      0,
+      4
+    );
+  });
+
   it('learns lane loss from an opponent stop', () => {
     const store = memoryStore();
     const processor = create(store);

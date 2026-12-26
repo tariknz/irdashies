@@ -35,7 +35,15 @@ const calibrationFrom = (
     ) {
       return undefined;
     }
+    const road: Partial<PitLaneTrackData> = {};
+    for (const key of ['pitRoadEntryPct', 'pitRoadExitPct'] as const) {
+      const pct = calibration[key];
+      if (pct === undefined) continue;
+      if (!isPosition(pct)) return undefined;
+      if (pct !== null) road[key] = pct;
+    }
     tracks[trackId] = {
+      ...road,
       pitEntryPct: calibration.pitEntryPct,
       pitExitPct: calibration.pitExitPct,
     };

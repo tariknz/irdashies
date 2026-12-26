@@ -8,6 +8,7 @@ import type {
   PitServiceSample,
   PitStopModelFile,
   PitTransitSample,
+  PitTransitionLoss,
   ReferenceLap,
 } from '@irdashies/types';
 import {
@@ -202,10 +203,10 @@ export interface LaneLossInput {
   raceKind?: PitTransitSample['raceKind'];
   maxStationarySeconds?: number;
   nominalLapSeconds?: number;
-  community?: { seconds: number; spread: number };
+  community?: { seconds: number; spread: number } & PitTransitionLoss;
 }
 
-export interface Estimate {
+export interface Estimate extends PitTransitionLoss {
   seconds: number;
   nearSeconds: number;
   farSeconds: number;
@@ -245,27 +246,45 @@ const fromLosses = (
   };
 };
 
-const lossesFrom = (
+const eligibleTransits = (
   samples: readonly PitTransitSample[],
   reference: ReferenceLap | null,
   maxStationarySeconds = MAX_LANE_SAMPLE_STATIONARY_SECONDS
 ) =>
-  recent(
-    samples
-      .filter(
-        (sample) =>
-          sample.stationarySeconds >= MIN_LANE_SAMPLE_STATIONARY_SECONDS &&
-          sample.stationarySeconds <= maxStationarySeconds
-      )
-      .map((sample) => ({
-        at: sample.at,
-        loss: transitLoss(sample, reference),
-      }))
-      .filter(
-        (entry): entry is { at: number; loss: number } =>
-          entry.loss !== null && entry.loss > 0
-      )
-  ).map((entry) => entry.loss);
+  samples
+    .filter(
+      (sample) =>
+        sample.stationarySeconds >= MIN_LANE_SAMPLE_STATIONARY_SECONDS &&
+        sample.stationarySeconds <= maxStationarySeconds
+    )
+    .map((sample) => ({
+      at: sample.at,
+      sample,
+      loss: transitLoss(sample, reference),
+    }))
+    .filter(
+      (
+        entry
+      ): entry is { at: number; sample: PitTransitSample; loss: number } =>
+        entry.loss !== null && entry.loss > 0
+    );
+
+// Compare the same section of the green lap, including start/finish wraps.
+// Large delays usually indicate a spin, tow or stale crossing.
+export function transitionLoss(
+  reference: ReferenceLap | null,
+  passage: { roadPct: number; elapsed: number } | undefined,
+  cone: number,
+  entering: boolean
+) {
+  if (!passage || !reference) return undefined;
+  const green = entering
+    ? spanSeconds(reference, passage.roadPct, cone)
+    : spanSeconds(reference, cone, passage.roadPct);
+  if (green === null || green <= 0) return undefined;
+  const loss = passage.elapsed - green;
+  return Math.abs(loss) <= 15 ? loss : undefined;
+}
 
 export const resolveLaneLoss = (input: LaneLossInput): Estimate | null => {
   const { file, trackId, carId, carClassId, reference, community } = input;
@@ -292,11 +311,27 @@ export const resolveLaneLoss = (input: LaneLossInput): Estimate | null => {
   const sameCar = (s: PitTransitSample) => s.carId === carId;
   const sameClass = (s: PitTransitSample) => s.carClassId === carClassId;
   const from = (samples: PitTransitSample[]) =>
-    lossesFrom(samples, reference, input.maxStationarySeconds);
-  const learned =
-    fromLosses(from(player.filter(sameCar)), 'learnedCar') ??
-    fromLosses(from(player.filter(sameClass)), 'learnedClass');
-  if (learned) return learned;
+    eligibleTransits(samples, reference, input.maxStationarySeconds);
+  for (const [match, source] of [
+    [sameCar, 'learnedCar'],
+    [sameClass, 'learnedClass'],
+  ] as const) {
+    const eligible = from(player.filter(match));
+    const learned = fromLosses(
+      recent(eligible).map((e) => e.loss),
+      source
+    );
+    if (!learned) continue;
+    for (const leg of ['approachSeconds', 'mergeSeconds'] as const) {
+      const seconds = median(
+        recent(eligible.filter(({ sample }) => sample[leg] !== undefined)).map(
+          ({ sample }) => sample[leg] as number
+        )
+      );
+      if (seconds !== null) learned[leg] = seconds;
+    }
+    return learned;
+  }
   if (community) {
     const { seconds, spread } = community;
     return {
@@ -304,6 +339,8 @@ export const resolveLaneLoss = (input: LaneLossInput): Estimate | null => {
       nearSeconds: Math.max(0, seconds - spread),
       farSeconds: seconds + spread,
       source: 'community',
+      approachSeconds: community.approachSeconds,
+      mergeSeconds: community.mergeSeconds,
     };
   }
 
@@ -315,7 +352,7 @@ export const resolveLaneLoss = (input: LaneLossInput): Estimate | null => {
     opponents.filter(sameClass),
     opponents,
   ]) {
-    const losses = from(pool);
+    const losses = recent(from(pool)).map((e) => e.loss);
     if (
       losses.length < 2 ||
       (losses.length === 2 &&
