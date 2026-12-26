@@ -1,0 +1,15 @@
+{
+  "manifest.fontSize.description": "코너 이름의 기본 글자 크기(px)입니다",
+  "manifest.fontSize.label": "글꼴 크기",
+  "manifest.showCornerNumber.description": "코너 번호 배지를 표시합니다(예: T1, T3)",
+  "manifest.showCornerNumber.label": "코너 번호 표시",
+  "manifest.showProgressBar.description": "현재 구간의 진행률을 표시합니다",
+  "manifest.showProgressBar.label": "진행률 막대 표시",
+  "manifest.showTrackPct.description": "트랙 전체에서의 위치를 퍼센트로 표시합니다",
+  "manifest.showTrackPct.label": "트랙 퍼센트 표시",
+  "settings.appearance": "외형",
+  "settings.opacity.title": "불투명도",
+  "settings.page.description": "현재 트랙 구간의 이름, 코너 번호, 구간 진행률을 표시합니다. 트랙 데이터 출처는 lovely-track-data입니다.",
+  "settings.page.title": "코너 이름",
+  "settings.tab.appearance": "외형"
+}

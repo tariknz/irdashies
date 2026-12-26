@@ -1,0 +1,9 @@
+{
+  "page.fastestLap": "패스티스트 랩",
+  "page.manufacturers": "제조사",
+  "page.standings": "순위표",
+  "settings.page.description": "화면 하단에서 흘러가는 티커입니다. 한 바퀴를 돌 때마다 순위표, 패스티스트 랩, 제조사별 최상위 차량 순으로 넘어갑니다.",
+  "settings.page.title": "중계 티커",
+  "settings.secondsPerCar": "차량당 시간(초)",
+  "settings.translucent.description": "글자를 포함한 위젯 전체를 흐리게 하여 방송 화면을 덜 가리게 합니다."
+}

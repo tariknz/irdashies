@@ -1,0 +1,20 @@
+{
+  "bands": "안 · 중 · 밖",
+  "corner.frontLeft.short": "FL",
+  "corner.frontRight.short": "FR",
+  "corner.rearLeft.short": "RL",
+  "corner.rearRight.short": "RR",
+  "settings.coldBelow.description": "°C 기준 온도입니다. 표시 단위를 바꿔도 기준값은 바뀌지 않습니다.",
+  "settings.coldBelow.title": "저온 기준(미만)",
+  "settings.hotAbove.title": "고온 기준(초과)",
+  "settings.replaceBelow.title": "교체 기준(이하)",
+  "settings.temperatureBands.title": "온도 구간",
+  "settings.treadBands.title": "트레드 구간",
+  "settings.useFahrenheit": "화씨 사용",
+  "settings.usePsi": "PSI 사용",
+  "settings.wornBelow.description": "남은 트레드 비율(%)입니다.",
+  "settings.wornBelow.title": "마모 기준(이하)",
+  "state.live": "실시간",
+  "state.pitSnapshot": "피트 측정값",
+  "title": "타이어"
+}

@@ -1,0 +1,14 @@
+{
+  "manifest.barThickness.description": "위젯의 색상 막대 두께(px)입니다.",
+  "manifest.barThickness.label": "막대 두께",
+  "manifest.maxDistance.description": "위젯을 표시할 저속 차량까지의 최대 거리입니다.",
+  "manifest.maxDistance.label": "최대 거리(m)",
+  "manifest.showOnlyWhenOnTrack.description": "켜면 주행 중에만 위젯을 표시합니다",
+  "manifest.showOnlyWhenOnTrack.label": "트랙 위에서만 표시",
+  "manifest.slowSpeedThreshold.description": "이 속도보다 느린 차량을 저속 차량으로 보고 위젯을 표시합니다.",
+  "manifest.slowSpeedThreshold.label": "저속 기준 속도(km/h)",
+  "manifest.stoppedSpeedThreshold.description": "이 속도보다 느린 차량을 정지한 것으로 보고 막대를 빨간색으로 바꿉니다.",
+  "manifest.stoppedSpeedThreshold.label": "정지 기준 속도(km/h)",
+  "settings.page.description": "앞쪽의 저속 차량을 알려 주는 표시기를 표시합니다",
+  "settings.page.title": "전방 저속 차량"
+}
