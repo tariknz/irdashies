@@ -1,0 +1,13 @@
+{
+  "alt": "Cache du garage",
+  "settings.browserSourceUrl": "URL de la source navigateur :",
+  "settings.image.ariaLabel": "Image du garage",
+  "settings.image.preview.alt": "Aperçu du garage",
+  "settings.image.remove": "Retirer l'image",
+  "settings.image.replace": "Cliquez ou glissez pour remplacer l'image",
+  "settings.image.select": "ou cliquez pour choisir une image",
+  "settings.image.title": "Image du garage",
+  "settings.note": "<1>Remarque :</1> le cache du garage est prévu pour le streaming. Il n'apparaît que lorsque la fenêtre du garage est ouverte dans iRacing.",
+  "settings.page.description": "Configurez le widget du cache du garage, qui s'affiche lorsque vous êtes dans le garage.",
+  "settings.page.title": "Cache du garage"
+}

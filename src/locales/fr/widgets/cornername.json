@@ -1,0 +1,15 @@
+{
+  "manifest.fontSize.description": "Taille de police de base des noms de virages (px)",
+  "manifest.fontSize.label": "Taille de police",
+  "manifest.showCornerNumber.description": "Affiche le badge du numéro de virage (p. ex. V1, V3)",
+  "manifest.showCornerNumber.label": "Afficher le numéro de virage",
+  "manifest.showProgressBar.description": "Affiche la progression dans la section actuelle",
+  "manifest.showProgressBar.label": "Afficher la barre de progression",
+  "manifest.showTrackPct.description": "Affiche la position globale sur la piste en pourcentage",
+  "manifest.showTrackPct.label": "Afficher le pourcentage de piste",
+  "settings.appearance": "Apparence",
+  "settings.opacity.title": "Opacité",
+  "settings.page.description": "Affiche le nom de la section de piste actuelle, le numéro du virage et la progression dans la section. Les données de circuit proviennent de lovely-track-data.",
+  "settings.page.title": "Noms des virages",
+  "settings.tab.appearance": "Apparence"
+}
