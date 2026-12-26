@@ -1,3 +1,4 @@
+import { ManufacturerLogoStyleRow } from '../components/ManufacturerLogoStyleRow';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
 import { BroadcastModuleDescription } from './BroadcastModuleDescription';
 import { changeMarker } from '../components/ChangedMark';
@@ -60,6 +61,15 @@ export const BroadcastPodiumSettings = ({ obsUrl }: { obsUrl?: string }) => {
             title={t('common:settingsPage.widgetOptions')}
             scaleWidgetId={SETTING_ID}
           >
+            {mark(
+              ['manufacturerLogoStyle'],
+              <ManufacturerLogoStyleRow
+                value={settings.config.manufacturerLogoStyle}
+                onChange={(manufacturerLogoStyle) =>
+                  handleConfigChange({ manufacturerLogoStyle })
+                }
+              />
+            )}
             {mark(
               ['style'],
               <SettingButtonGroupRow<BroadcastPodiumStyle>

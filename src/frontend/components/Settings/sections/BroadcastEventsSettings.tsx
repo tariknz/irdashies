@@ -1,3 +1,4 @@
+import { ManufacturerLogoStyleRow } from '../components/ManufacturerLogoStyleRow';
 import { Fragment } from 'react';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
 import { BroadcastModuleDescription } from './BroadcastModuleDescription';
@@ -104,6 +105,15 @@ export const BroadcastEventsSettings = ({ obsUrl }: { obsUrl?: string }) => {
                 title={t('common:settingsPage.widgetOptions')}
                 scaleWidgetId={SETTING_ID}
               >
+                {mark(
+                  ['manufacturerLogoStyle'],
+                  <ManufacturerLogoStyleRow
+                    value={settings.config.manufacturerLogoStyle}
+                    onChange={(manufacturerLogoStyle) =>
+                      handleConfigChange({ manufacturerLogoStyle })
+                    }
+                  />
+                )}
                 {mark(
                   ['background'],
                   <SettingSliderRow

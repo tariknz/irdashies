@@ -1,3 +1,4 @@
+import { ManufacturerLogoStyleRow } from '../components/ManufacturerLogoStyleRow';
 import { validateImageDataUrl } from '@irdashies/utils/imageDataUrl';
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
@@ -193,6 +194,15 @@ export const BroadcastSettings = ({ obsUrl }: { obsUrl?: string }) => {
                 title={t('common:settingsPage.look')}
                 scaleWidgetId={SETTING_ID}
               >
+                {mark(
+                  ['manufacturerLogoStyle'],
+                  <ManufacturerLogoStyleRow
+                    value={settings.config.manufacturerLogoStyle}
+                    onChange={(manufacturerLogoStyle) =>
+                      handleConfigChange({ manufacturerLogoStyle })
+                    }
+                  />
+                )}
                 {mark(
                   ['theme'],
                   <SettingButtonGroupRow<BroadcastTheme>

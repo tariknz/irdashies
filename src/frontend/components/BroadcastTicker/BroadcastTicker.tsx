@@ -1,3 +1,4 @@
+import { ManufacturerLogoContext } from '../shared/CarManufacturer/ManufacturerLogoContext';
 import { useMemo, useState } from 'react';
 import {
   useSessionVisibility,
@@ -51,7 +52,7 @@ const Entry = ({
           )}
     </span>
     {standing.carId !== undefined && (
-      <span className="text-xl">
+      <span className="flex items-center text-xl">
         <CarManufacturer carId={standing.carId} />
       </span>
     )}
@@ -74,8 +75,15 @@ export const BroadcastTicker = () => {
     excludedCarIdxs,
   });
   if (!isSessionVisible) return null;
-  return (
+  const content = (
     <TickerView settings={settings} groups={groups} teamRacing={teamRacing} />
+  );
+  return (
+    <ManufacturerLogoContext
+      value={settings?.manufacturerLogoStyle ?? 'colour'}
+    >
+      {content}
+    </ManufacturerLogoContext>
   );
 };
 

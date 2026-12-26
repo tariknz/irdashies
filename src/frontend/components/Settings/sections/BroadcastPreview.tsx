@@ -1,3 +1,4 @@
+import { ManufacturerLogoContext } from '../../shared/CarManufacturer/ManufacturerLogoContext';
 import { useEffect, useState } from 'react';
 import { useT } from '@irdashies/i18n';
 import { useDashboard } from '@irdashies/context';
@@ -141,7 +142,13 @@ export const BroadcastPreview = ({ module }: { module: string }) => {
         {t('settings.preview.title')}
       </div>
       {/* Remounts per module so each starts its animations fresh. */}
-      <div key={module}>{preview()}</div>
+      <ManufacturerLogoContext
+        value={
+          config<BroadcastConfig>(module)?.manufacturerLogoStyle ?? 'colour'
+        }
+      >
+        <div key={module}>{preview()}</div>
+      </ManufacturerLogoContext>
     </div>
   );
 };
