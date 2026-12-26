@@ -1,0 +1,20 @@
+{
+  "card.air": "Aire",
+  "card.rain": "Lluvia",
+  "card.rubber": "Goma",
+  "card.surface": "Superficie",
+  "card.title": "Clima",
+  "card.track": "Pista",
+  "headline.conditions": "Condiciones",
+  "headline.rainStarted": "Empieza a llover",
+  "headline.rainStopped": "Ha dejado de llover",
+  "headline.trackDrying": "La pista se seca",
+  "headline.trackGettingWetter": "La pista se moja más",
+  "headline.trackTempFalling": "Baja la temperatura de pista",
+  "headline.trackTempRising": "Sube la temperatura de pista",
+  "headline.update": "Parte del clima",
+  "settings.alsoEvery": "También cada (0 = solo si hay cambios)",
+  "settings.page.description": "Aparece con una tarjeta animada cuando empieza o deja de llover, la pista se moja más o se seca, o la temperatura de la pista varía 3 grados.",
+  "settings.page.title": "Clima TV",
+  "settings.showFor": "Mostrar durante"
+}

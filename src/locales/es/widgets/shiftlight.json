@@ -1,0 +1,11 @@
+{
+  "display.rpm.short": "RPM",
+  "display.shift.short": "CAMBIA",
+  "manifest.background.opacity.label": "Opacidad del fondo",
+  "manifest.showOnlyWhenOnTrack.description": "Si está activado, la Luz de cambio solo se muestra mientras conduces",
+  "manifest.showOnlyWhenOnTrack.label": "Mostrar solo en pista",
+  "manifest.showRpmText.label": "Mostrar texto de RPM",
+  "settings.customShiftPoints.description": "Si está activado, se muestran los puntos de cambio personalizados",
+  "settings.page.description": "Configura la Luz de cambio. Consejo: activa «Mostrar texto de RPM» para ver dónde está el recuadro.",
+  "settings.page.title": "Luz de cambio"
+}

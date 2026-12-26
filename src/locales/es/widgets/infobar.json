@@ -1,0 +1,9 @@
+{
+  "manifest.background.opacity.label": "Opacidad del fondo",
+  "manifest.foreground.opacity.label": "Opacidad de la barra de sesión",
+  "manifest.showOnlyWhenOnTrack.description": "Oculta el widget cuando no estás en el coche",
+  "manifest.showOnlyWhenOnTrack.label": "Mostrar solo en pista",
+  "settings.displayOrder.description": "Activa y reordena los elementos de la barra de información.",
+  "settings.page.description": "Una barra independiente con información de la sesión y los tiempos.",
+  "settings.page.title": "Barra de información"
+}

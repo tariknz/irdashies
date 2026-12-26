@@ -1,0 +1,20 @@
+{
+  "bands": "Int · Med · Ext",
+  "corner.frontLeft.short": "DI",
+  "corner.frontRight.short": "DD",
+  "corner.rearLeft.short": "TI",
+  "corner.rearRight.short": "TD",
+  "settings.coldBelow.description": "Temperatura en °C. Cambiar la unidad mostrada no altera los umbrales.",
+  "settings.coldBelow.title": "Frío por debajo de",
+  "settings.hotAbove.title": "Caliente por encima de",
+  "settings.replaceBelow.title": "Reemplazar con este valor o menos",
+  "settings.temperatureBands.title": "Rangos de temperatura",
+  "settings.treadBands.title": "Rangos de goma restante",
+  "settings.useFahrenheit": "Usar Fahrenheit",
+  "settings.usePsi": "Usar PSI",
+  "settings.wornBelow.description": "Porcentaje de goma restante.",
+  "settings.wornBelow.title": "Gastado con este valor o menos",
+  "state.live": "En directo",
+  "state.pitSnapshot": "Lectura de boxes",
+  "title": "Neumáticos"
+}

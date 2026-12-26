@@ -1,0 +1,9 @@
+{
+  "settings.page.description": "Los tres primeros de cada categoría en el podio, tras la bandera a cuadros de una carrera. El modo demo lo muestra siempre para que puedas colocarlo.",
+  "settings.page.title": "Podio TV",
+  "settings.style.description": "Escalones de oro, plata y bronce, o un trofeo para cada puesto.",
+  "settings.style.steps": "Escalones",
+  "settings.style.title": "Estilo",
+  "settings.style.trophies": "Trofeos",
+  "title": "Podio"
+}

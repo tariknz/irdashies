@@ -1,0 +1,14 @@
+{
+  "manifest.barThickness.description": "Grosor de la barra de color del widget (px).",
+  "manifest.barThickness.label": "Grosor de la barra",
+  "manifest.maxDistance.description": "Distancia máxima a la que puede estar el coche lento para que se vea el widget.",
+  "manifest.maxDistance.label": "Distancia máxima (m)",
+  "manifest.showOnlyWhenOnTrack.description": "Si está activado, el widget solo se muestra mientras conduces",
+  "manifest.showOnlyWhenOnTrack.label": "Mostrar solo en pista",
+  "manifest.slowSpeedThreshold.description": "Umbral a partir del cual un coche se considera lento y aparece el widget.",
+  "manifest.slowSpeedThreshold.label": "Umbral de velocidad lenta (km/h)",
+  "manifest.stoppedSpeedThreshold.description": "Umbral a partir del cual un coche se considera parado y la barra se pone roja.",
+  "manifest.stoppedSpeedThreshold.label": "Umbral de velocidad de coche parado (km/h)",
+  "settings.page.description": "Muestra un indicador de coches lentos por delante",
+  "settings.page.title": "Coche lento delante"
+}
