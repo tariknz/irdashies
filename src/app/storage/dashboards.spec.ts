@@ -95,6 +95,29 @@ describe('dashboards', () => {
     });
   });
 
+  it('repairs malformed Hide when empty preferences while filling dashboard defaults', () => {
+    const layout = { x: 0, y: 0, width: 400, height: 200 };
+    const dashboard = withDashboardDefaults({
+      widgets: [
+        {
+          id: 'standings',
+          enabled: true,
+          layout,
+          config: { reactiveColumns: 'pitStatus' },
+        },
+        {
+          id: 'relative-2',
+          type: 'relative',
+          enabled: true,
+          layout,
+          config: { reactiveColumns: ['delta', 42] },
+        },
+      ],
+    });
+    expect(dashboard.widgets[0].config?.reactiveColumns).toEqual([]);
+    expect(dashboard.widgets[1].config?.reactiveColumns).toEqual(['delta']);
+  });
+
   it('keeps only managed steering wheel filenames when loading dashboards', () => {
     const filename = `steering-wheel-${'a'.repeat(64)}.png`;
     const layout = { x: 0, y: 0, width: 396, height: 92 };

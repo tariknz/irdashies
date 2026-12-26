@@ -13,6 +13,7 @@ import {
   defaultDashboard,
   deepMergeConfig,
   normalizeProfileLeague,
+  normalizeReactiveColumns,
   normalizeWidgetScale,
   WIDGET_SCALE,
 } from '@irdashies/types';
@@ -300,6 +301,11 @@ export const withDashboardDefaults = (
         string,
         unknown
       >;
+      if (type === 'standings' || type === 'relative') {
+        merged.reactiveColumns = normalizeReactiveColumns(
+          merged.reactiveColumns
+        );
+      }
       if (type === 'input') {
         const wheel = (
           merged.steer as { config?: Record<string, unknown> } | undefined

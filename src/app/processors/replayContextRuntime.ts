@@ -137,8 +137,8 @@ export class ReplayContextRuntime {
     this.processor.refresh();
   }
 
-  reloadArchive(): void {
-    this.processor.reloadArchive();
+  reloadArchive(): Promise<void> {
+    return this.processor.reloadArchive();
   }
 
   dispose(): void {

@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { CaretDownIcon, CheckIcon } from '@phosphor-icons/react';
 import { Link } from 'react-router-dom';
 import { useDashboard } from '@irdashies/context';
+import { useT } from '@irdashies/i18n';
 
 export const HeaderProfilePicker = ({
   onManage,
 }: {
   onManage?: () => void;
 }) => {
+  const t = useT('settings');
   const { currentProfile, profiles, switchProfile } = useDashboard();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -37,7 +39,7 @@ export const HeaderProfilePicker = ({
       setOpen(false);
       trigger.current?.focus();
     } catch {
-      setError('Unable to switch profile. Try again.');
+      setError(t('profilePicker.switchError'));
       setOpen(true);
       trigger.current?.focus();
     } finally {
@@ -63,14 +65,20 @@ export const HeaderProfilePicker = ({
       <button
         ref={trigger}
         type="button"
-        aria-label={`Choose profile, current: ${currentProfile?.name ?? 'Loading'}`}
+        aria-label={
+          currentProfile
+            ? t('profilePicker.choose.ariaLabel', { name: currentProfile.name })
+            : t('profilePicker.chooseLoading.ariaLabel')
+        }
         aria-expanded={open}
         aria-controls="settings-header-profiles"
         onClick={() => setOpen((value) => !value)}
-        className="flex min-h-7 max-w-full items-center gap-1.5 rounded-md px-2 text-xs text-slate-300 hover:bg-slate-800 hover:text-white"
+        className="settings-picker-trigger"
       >
         <span className="truncate">
-          {currentProfile?.name ?? 'Loading'} Profile
+          {currentProfile
+            ? t('profilePicker.current', { name: currentProfile.name })
+            : t('profilePicker.loading')}
         </span>
         <CaretDownIcon size={12} className="shrink-0" aria-hidden="true" />
       </button>
@@ -79,7 +87,9 @@ export const HeaderProfilePicker = ({
           id="settings-header-profiles"
           className="absolute left-0 top-full z-50 mt-1 w-64 max-w-[calc(100vw-6rem)] rounded-md border border-settings-boundary bg-slate-950 p-2 shadow-xl"
         >
-          <p className="px-2 pb-1 text-xs text-slate-400">Switch profile</p>
+          <p className="px-2 pb-1 text-xs text-slate-400">
+            {t('profilePicker.title')}
+          </p>
           <div className="max-h-60 overflow-y-auto">
             {profiles.map((profile) => (
               <button
@@ -114,7 +124,7 @@ export const HeaderProfilePicker = ({
             }}
             className="mt-2 flex min-h-9 items-center border-t border-slate-700 px-2 pt-2 text-sm text-slate-200 hover:text-accent-200"
           >
-            Manage profiles…
+            {t('profilePicker.manage')}
           </Link>
           {error && (
             <p role="alert" className="px-2 pt-2 text-xs text-red-400">

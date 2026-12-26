@@ -150,9 +150,10 @@ export class ReplayContextProcessor implements TelemetryProcessor<
     this.update();
   }
 
-  reloadArchive(): void {
-    this.startLookup();
+  async reloadArchive(): Promise<void> {
+    const lookup = this.startLookup();
     this.update();
+    await lookup;
   }
 
   snapshot(): ReplayContextSnapshot {
@@ -171,7 +172,7 @@ export class ReplayContextProcessor implements TelemetryProcessor<
     });
   }
 
-  private startLookup(): void {
+  private startLookup(): Promise<void> | undefined {
     this.lookupToken += 1;
     this.archived = [];
     this.rebuilt = false;
@@ -182,7 +183,7 @@ export class ReplayContextProcessor implements TelemetryProcessor<
     const token = this.lookupToken;
     this.lookupPending = true;
     const rebuildIndex = this.rebuildIndex;
-    Promise.all([
+    return Promise.all([
       this.archive.has(this.subSessionId).catch((err: unknown) => {
         logger.warn('[ReplayContext] Archive lookup failed:', err);
         return [] as number[];

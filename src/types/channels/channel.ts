@@ -8,7 +8,7 @@ import type {
 } from '../streamChat';
 import type { ReplayContextSnapshot } from './replayContext';
 import type { RacePlanProgressSnapshot } from './racePlanProgress';
-import type { PitStopsSnapshot } from './pitStops';
+import type { PitStopsSnapshot, TyreHistoryUpdate } from './pitStops';
 import type { CameraStateSnapshot } from './camera';
 import type { ReplayRebuildSnapshot } from './replayRebuild';
 import type { PitLaneCalibration } from '../pitLane';
@@ -40,6 +40,7 @@ export interface ChannelPayloads {
   'session-bar.snapshot': SessionBarSnapshot;
   'standings.snapshot': StandingsSnapshot;
   'track-state.snapshot': TrackStateSnapshot;
+  'map-driver-status.snapshot': MapDriverStatusSnapshot;
   'lap-trace.sample': LapTraceSampleSnapshot;
   'lap-trace.session-best': SessionBestLapSnapshot;
   'session.lifecycle': SessionLifecycleEvent;
@@ -55,8 +56,19 @@ export interface ChannelPayloads {
   'streamchat.emotes': StreamChatEmotesSnapshot;
   'race-plan.progress': RacePlanProgressSnapshot;
   'pit-stops.snapshot': PitStopsSnapshot;
+  'tyre-history.snapshot': TyreHistoryUpdate | null;
   'camera.state': CameraStateSnapshot;
   'replay.rebuild': ReplayRebuildSnapshot;
+}
+
+export type MapDriverStatus = 'repair' | 'penalty' | 'slowdown';
+export type MapDriverStatusByCarIdx = Readonly<
+  Partial<Record<number, MapDriverStatus>>
+>;
+
+export interface MapDriverStatusSnapshot {
+  readonly statusByCarIdx: MapDriverStatusByCarIdx | null;
+  readonly version: number;
 }
 
 export interface TrackStateSnapshot {
@@ -305,15 +317,13 @@ export interface RadarSnapshot {
  * that judgement so consumers do not each re-derive it.
  */
 export interface CarSystemAdjustment {
-  /** Telemetry variable name, e.g. 'dcABS'. Stable identity for the row. */
-  key: string;
   /**
-   * The catalogue name, e.g. 'ABS'. Not necessarily what is on screen: a car
-   * that wires this channel to a different control renames it at render, via
-   * `resolveCarSystemDefinition`. Resolving it here instead would mean giving
-   * the processor a car identity it does not otherwise need.
+   * Telemetry variable name, e.g. 'dcABS'. Stable identity for the row. Its
+   * name on screen comes from the catalogue at render, in the window's
+   * language and via `resolveCarSystemDefinition`, because a car can wire the
+   * channel to a different control.
    */
-  label: string;
+  key: string;
   value: number;
   /** True only when the car's scale is unsigned and the value is 0. */
   isOff: boolean;
@@ -715,6 +725,10 @@ export interface FuelProjectionEngineSnapshot {
   lastLapDistPct: number;
   lastSessionFlags: number;
   wasOnPitRoad: boolean;
+  /** Virtual energy at the start of the current lap, percent. 0 = no VE car. */
+  lapStartVirtualEnergy: number;
+  /** Virtual energy topped up during the current lap, percent. */
+  accumulatedEnergyRefill: number;
 }
 
 export interface FuelProjectionSnapshot {
@@ -745,6 +759,20 @@ export interface FuelProjectionSnapshot {
   fuelTankCapacity?: number;
   completedLaps: readonly FuelLapData[];
   engine: FuelProjectionEngineSnapshot;
+  /**
+   * Virtual energy remaining, as a percent of the car's budget. Only set for
+   * LMU cars whose shared-memory block exports it; undefined everywhere else.
+   * A fuel-limited LMU car reports 0, so "> 0" is the energy-car test.
+   */
+  virtualEnergyPct?: number;
+  /** The budget virtualEnergyPct counts down from (LMU REST, usually 100). */
+  maxVirtualEnergy?: number;
+  /** Setup fuel ratio in litres per percent of virtual energy (LMU garage). */
+  fuelRatio?: number;
+  /** Virtual energy used so far in the current lap, percent. */
+  currentLapVirtualEnergyUsage?: number;
+  /** Virtual energy used on the most recent completed lap, percent. */
+  lastLapVirtualEnergyUsage?: number;
 }
 
 export type ChannelName = keyof ChannelPayloads;
@@ -862,6 +890,11 @@ export const channelRegistry = {
     defaultRateHz: 25,
     maxRateHz: 25,
   },
+  'map-driver-status.snapshot': {
+    kind: 'snapshot',
+    defaultRateHz: 5,
+    maxRateHz: 5,
+  },
   'lap-trace.sample': {
     kind: 'snapshot',
     defaultRateHz: 60,
@@ -920,6 +953,11 @@ export const channelRegistry = {
     kind: 'snapshot',
     defaultRateHz: 2,
     maxRateHz: 4,
+  },
+  'tyre-history.snapshot': {
+    kind: 'snapshot',
+    defaultRateHz: 2,
+    maxRateHz: 2,
   },
 } as const satisfies ChannelRegistry;
 

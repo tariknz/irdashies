@@ -1,4 +1,6 @@
 import React from 'react';
+import { Trans } from 'react-i18next';
+import { useT } from '@irdashies/i18n';
 import { formatFuel } from '@irdashies/domain/units/fuel';
 import type { FuelCalculation, FuelCalculatorSettings } from '../types';
 
@@ -56,6 +58,8 @@ export const getFuelStatusColors = (
   }
 };
 
+const DOT_STYLE = { 1: <span className="text-slate-500 font-medium" /> };
+
 export const FuelCalculatorGauge: React.FC<FuelCalculatorWidgetProps> = ({
   fuelData,
   displayData,
@@ -65,6 +69,7 @@ export const FuelCalculatorGauge: React.FC<FuelCalculatorWidgetProps> = ({
   customStyles,
   compactMode = 'off',
 }) => {
+  const t = useT('widgets/fuel');
   const widgetStyle =
     customStyles || (widgetId && settings?.widgetStyles?.[widgetId]) || {};
   const labelFontSize = widgetStyle.labelFontSize
@@ -105,26 +110,30 @@ export const FuelCalculatorGauge: React.FC<FuelCalculatorWidgetProps> = ({
   return (
     <div className={`${paddingClass} mb-1`}>
       <div
-        className={`flex justify-between text-[0.75em] text-slate-400 font-medium items-end ${compactMode !== 'off' ? 'mb-0.5' : 'mb-1'}`}
+        className={`flex justify-between gap-x-1 text-[0.75em] text-slate-400 font-medium items-end ${compactMode !== 'off' ? 'mb-0.5' : 'mb-1'}`}
       >
         <span
           className="uppercase tracking-wide"
           style={{ fontSize: labelFontSize }}
         >
-          Tank
+          {t('gauge.tank')}
         </span>
         <span
           className="text-white font-bold tracking-wide"
           style={{ fontSize: valueFontSize }}
         >
-          {fuelString} <span className="text-slate-500 font-medium">·</span>{' '}
-          {lapsString} laps
+          <Trans
+            t={t}
+            i18nKey="gauge.fuelAndLaps"
+            values={{ fuel: fuelString, laps: lapsString }}
+            components={DOT_STYLE}
+          />
         </span>
         <span
           className="uppercase tracking-wide"
           style={{ fontSize: labelFontSize }}
         >
-          {tankString} cap
+          {t('gauge.capacity', { tank: tankString })}
         </span>
       </div>
       <div className="h-1.5 bg-slate-700/80 rounded-sm overflow-hidden">
@@ -133,6 +142,69 @@ export const FuelCalculatorGauge: React.FC<FuelCalculatorWidgetProps> = ({
           style={{ width: `${fuelPct}%` }}
         />
       </div>
+      {(settings?.showVirtualEnergy ?? true) &&
+        fuelData.isEnergyLimited &&
+        fuelData.virtualEnergy !== undefined && (
+          <div className="mt-1">
+            <div
+              className={`flex justify-between gap-x-1 text-[0.75em] text-slate-400 font-medium items-end ${compactMode !== 'off' ? 'mb-0.5' : 'mb-1'}`}
+            >
+              <span
+                className="uppercase tracking-wide"
+                style={{ fontSize: labelFontSize }}
+              >
+                {t('gauge.virtualEnergy.short')}
+              </span>
+              <span
+                className="text-white font-bold tracking-wide"
+                style={{ fontSize: valueFontSize }}
+              >
+                {fuelData.lapsWithEnergy !== undefined ? (
+                  <Trans
+                    t={t}
+                    i18nKey="gauge.energyAndLaps"
+                    values={{
+                      energy: fuelData.virtualEnergy.toFixed(0),
+                      laps: fuelData.lapsWithEnergy.toFixed(1),
+                    }}
+                    components={DOT_STYLE}
+                  />
+                ) : (
+                  <Trans
+                    t={t}
+                    i18nKey="gauge.energyNoLaps"
+                    values={{ energy: fuelData.virtualEnergy.toFixed(0) }}
+                    components={DOT_STYLE}
+                  />
+                )}
+              </span>
+              <span
+                className="uppercase tracking-wide"
+                style={{ fontSize: labelFontSize }}
+              >
+                {t('gauge.energyCapacity', {
+                  energy: (fuelData.maxVirtualEnergy ?? 100).toFixed(0),
+                })}
+              </span>
+            </div>
+            <div className="h-1.5 bg-slate-700/80 rounded-sm overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-cyan-500 to-cyan-400 transition-all duration-300"
+                style={{
+                  width: `${Math.min(
+                    100,
+                    Math.max(
+                      0,
+                      (fuelData.virtualEnergy /
+                        (fuelData.maxVirtualEnergy ?? 100)) *
+                        100
+                    )
+                  )}%`,
+                }}
+              />
+            </div>
+          </div>
+        )}
     </div>
   );
 };

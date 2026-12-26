@@ -11,14 +11,15 @@ import {
 } from '@irdashies/context';
 import {
   widgetAllowsInstances,
-  widgetDisabledMessage,
-  widgetIncompatibleLabel,
+  SIMULATOR_LABELS,
   type WidgetId,
 } from '@irdashies/types';
 import { SettingsPreviewContext } from '@irdashies/domain/widgetPreview/settingsPreviewContext';
 import { WidgetPreview } from './WidgetPreview';
 import { SettingsPreviewLayout } from './SettingsPreviewLayout';
 import { WidgetInstanceManager } from './WidgetInstanceManager';
+import { simDisabledText } from '../simSupportText';
+import { useT, WidgetLanguageOwner } from '@irdashies/i18n';
 
 const isConfigObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -84,6 +85,7 @@ export const BaseSettingsSection = <T,>({
   hidePositionReset = false,
   previewWidgetId: explicitPreviewWidgetId,
 }: BaseSettingsSectionProps<T>) => {
+  const t = useT('settings');
   const selectedWidgetId = useContext(SettingsPreviewContext);
   const previewWidgetId =
     explicitPreviewWidgetId ??
@@ -95,7 +97,8 @@ export const BaseSettingsSection = <T,>({
   // setting is left untouched, so it returns as the user left it under a sim
   // that supports it.
   const savedWidget = currentDashboard?.widgets.find((w) => w.id === widgetId);
-  const simDisabledReason = widgetDisabledMessage(
+  const simDisabledReason = simDisabledText(
+    t,
     supportConfig,
     savedWidget?.type ?? widgetId,
     simulator
@@ -108,9 +111,12 @@ export const BaseSettingsSection = <T,>({
     menuHasToggle(widgetId, currentDashboard?.widgets.map((w) => w.id) ?? []);
   // The Gantry renders its own layouts whatever their enabled flag says.
   const isGantryOnly = savedWidget?.placement === 'gantry';
-  const simIncompatibleLabel = simDisabledReason
-    ? widgetIncompatibleLabel(simulator)
-    : null;
+  const simIncompatibleLabel =
+    simDisabledReason && simulator
+      ? t('simSupport.notCompatible', {
+          simulator: SIMULATOR_LABELS[simulator],
+        })
+      : null;
   const widgetType = savedWidget?.type ?? widgetId;
   const isInstance = !!savedWidget && widgetType !== savedWidget.id;
   const displayTitle = isInstance ? `${title} - ${widgetId}` : title;
@@ -215,7 +221,11 @@ export const BaseSettingsSection = <T,>({
     <>
       {children && (
         <div className="space-y-4">
-          {typeof children === 'function' ? children(updateWidget) : children}
+          {/* The page's own rows follow the widget's translation, so a widget
+              that is not translated keeps every row of its page in English. */}
+          <WidgetLanguageOwner value={widgetType}>
+            {typeof children === 'function' ? children(updateWidget) : children}
+          </WidgetLanguageOwner>
         </div>
       )}
       {!hidePositionReset && (
@@ -225,15 +235,15 @@ export const BaseSettingsSection = <T,>({
             onClick={handleResetPosition}
             className="settings-control-size rounded-md border border-settings-boundary bg-slate-800 text-sm text-slate-200 transition-colors hover:border-accent-400"
           >
-            Reset Position
+            {t('page.resetPosition.title')}
           </button>
         </div>
       )}
       <ConfirmDialog
         isOpen={showResetConfirm}
-        title="Reset Position"
-        message="This will reset the position for both the on-screen overlay and the browser/URL source version."
-        confirmText="Reset Position"
+        title={t('page.resetPosition.title')}
+        message={t('page.resetPosition.message')}
+        confirmText={t('page.resetPosition.title')}
         onConfirm={confirmResetPosition}
         onCancel={() => setShowResetConfirm(false)}
       />
@@ -267,7 +277,9 @@ export const BaseSettingsSection = <T,>({
             <div className="flex flex-col items-end gap-0.5">
               {!menuToggles && !isGantryOnly && (
                 <ToggleSwitch
-                  ariaLabel={`Enable ${displayTitle}`}
+                  ariaLabel={t('page.enableWidget.ariaLabel', {
+                    widget: displayTitle,
+                  })}
                   enabled={settings.enabled}
                   disabled={!!simDisabledReason}
                   disabledReason={simDisabledReason ?? undefined}

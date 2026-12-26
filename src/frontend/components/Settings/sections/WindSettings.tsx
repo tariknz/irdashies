@@ -11,6 +11,7 @@ import { SessionVisibility } from '../components/SessionVisibility';
 import { SettingDivider } from '../components/SettingDivider';
 import { SettingProps, settingPropFor } from '../components/SettingProp';
 import { SettingsSection } from '../components/SettingSection';
+import { useT } from '@irdashies/i18n';
 
 const SETTING_ID = 'wind';
 const SettingProp = settingPropFor(SETTING_ID);
@@ -31,6 +32,7 @@ export const WindSettings = ({
 }: {
   widgetId?: string;
 }) => {
+  const t = useT('widgets/wind');
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
     (w) => w.id === widgetId
@@ -42,13 +44,13 @@ export const WindSettings = ({
       : { enabled: false, config: defaultConfig };
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   return (
     <BaseSettingsSection
-      title="Wind"
-      description="Show wind direction and speed."
+      title={t('title')}
+      description={t('settings.page.description')}
       settings={settings}
       widgetId={widgetId}
     >
@@ -59,12 +61,15 @@ export const WindSettings = ({
           onChange={handleConfigChange}
         >
           <div className="space-y-4">
-            <SettingsSection title="Widget options" scaleWidgetId={widgetId}>
+            <SettingsSection
+              title={t('common:settingsPage.widgetOptions')}
+              scaleWidgetId={widgetId}
+            >
               <SettingProp path="background.opacity" />
               <SettingProp path="units" />
             </SettingsSection>
 
-            <SettingsSection title="Visibility">
+            <SettingsSection title={t('common:settingsPage.visibility')}>
               <SessionVisibility
                 sessionVisibility={settings.config.sessionVisibility}
                 handleConfigChange={handleConfigChange}

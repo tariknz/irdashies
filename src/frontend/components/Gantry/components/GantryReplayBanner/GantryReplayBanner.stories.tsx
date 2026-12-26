@@ -48,19 +48,27 @@ export const Reconstructed: Story = {
   args: { provenance: 'reconstructed' },
 };
 
-const ScanningReplayBanner = (
-  props: ComponentProps<typeof GantryReplayBanner>
-) => {
+const ScanningReplayBanner = ({
+  failed,
+  ...props
+}: ComponentProps<typeof GantryReplayBanner> & { failed?: boolean }) => {
   useEffect(() => {
     useReplayRebuildStore.getState().setSnapshot({
-      status: {
-        kind: 'sweeping',
-        sessionNum: 0,
-        sessionIndex: 0,
-        totalSessions: 1,
-        canFinishScan: true,
-        lapsFound: 12,
-      },
+      status: failed
+        ? {
+            kind: 'interrupted',
+            retry: 'finish',
+            sessionIndex: 0,
+            totalSessions: 1,
+          }
+        : {
+            kind: 'sweeping',
+            sessionNum: 0,
+            sessionIndex: 0,
+            totalSessions: 1,
+            canFinishScan: true,
+            lapsFound: 12,
+          },
       version: 1,
     });
     return () =>
@@ -68,11 +76,16 @@ const ScanningReplayBanner = (
         status: { kind: 'idle' },
         version: 0,
       });
-  }, []);
+  }, [failed]);
   return <GantryReplayBanner {...props} />;
 };
 
 export const Scanning: Story = {
   args: { provenance: 'foreign' },
   render: (args) => <ScanningReplayBanner {...args} />,
+};
+
+export const RetrySave: Story = {
+  args: { provenance: 'foreign' },
+  render: (args) => <ScanningReplayBanner {...args} failed />,
 };

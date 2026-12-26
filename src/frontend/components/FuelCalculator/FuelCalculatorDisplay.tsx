@@ -1,4 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
+import { useT } from '@irdashies/i18n';
 import { useDashboard, useFuelProjectionSnapshot } from '@irdashies/context';
 import {
   FuelCalculatorHeader,
@@ -46,6 +47,7 @@ export const FuelCalculatorDisplay = ({
   fuelData,
   ...settings
 }: FuelCalculatorSettings & { fuelData: FuelCalculation | null }) => {
+  const t = useT('widgets/fuel');
   // Visual Edit Mode & Demo Mode
   const { editMode, currentDashboard } = useDashboard();
   const generalSettings = currentDashboard?.generalSettings;
@@ -192,7 +194,7 @@ export const FuelCalculatorDisplay = ({
       ...frozenFuelData,
       fuelLevel: level,
       lapsWithFuel,
-      pitWindowClose: frozenFuelData.currentLap + lapsWithFuel - 1,
+      pitWindowClose: frozenFuelData.pitWindowClose,
       fuelAtFinish,
       targetScenarios: frozenFuelData.targetScenarios,
       maxQualify: qualifyConsumption,
@@ -202,7 +204,8 @@ export const FuelCalculatorDisplay = ({
   const hasSettings = !!settings;
 
   // Safety fallback
-  if (!hasSettings) return <div className="text-red-500">Missing Settings</div>;
+  if (!hasSettings)
+    return <div className="text-red-500">{t('display.missingSettings')}</div>;
 
   if (!editMode && settings?.showOnlyWhenOnTrack && !isOnTrack) return null;
   if (!editMode && !isSessionVisible) return <></>;
@@ -347,7 +350,7 @@ export const FuelCalculatorDisplay = ({
       {layoutTree ? (
         <RecursiveWidgetRenderer node={layoutTree} />
       ) : (
-        <div className="text-red-500">Layout Error</div>
+        <div className="text-red-500">{t('display.layoutError')}</div>
       )}
     </div>
   );

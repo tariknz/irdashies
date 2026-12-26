@@ -20,6 +20,7 @@ export type ReplayRebuildStatus =
     }
   | {
       kind: 'interrupted';
+      retry?: 'finish' | 'cancel';
       sessionIndex: number;
       totalSessions: number;
     };

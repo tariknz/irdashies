@@ -1,4 +1,6 @@
-import { memo } from 'react';
+import { ManufacturerLogoContext } from './ManufacturerLogoContext';
+import { images, badgeName } from './manufacturerArtwork';
+import { memo, useState, useContext } from 'react';
 import { LMU_CAR_ID_BASE } from '@irdashies/types';
 import carLogoImage from '../../../assets/img/car_manufacturer.png';
 import lmuCarLogoImage from '../../../assets/img/lmu_car_manufacturer.png';
@@ -19,20 +21,10 @@ interface CarManufacturerProps {
   className?: string;
 }
 
-/**
- * One manufacturer badge, from whichever simulator's sheet the car belongs to.
- *
- * Two sheets, because the two games share only some marques: LMU runs Oreca,
- * Duqueine, Ginetta, Glickenhaus, Vanwall and Isotta Fraschini, none of which
- * iRacing has. Keeping them apart means either can be regenerated without
- * touching the other.
- *
- * Which sheet is decided by the car id rather than by a prop. LMU's ids are
- * synthesised at or above LMU_CAR_ID_BASE and iRacing's are real and far
- * below, so the data already says which game a car came from and nothing has
- * to be threaded down to the row.
- */
+// Both the vector and the fallback sheet are selected by car ID.
 export const CarManufacturer = memo(({ carId }: CarManufacturerProps) => {
+  const style = useContext(ManufacturerLogoContext);
+  const [failedUrl, setFailedUrl] = useState<string>();
   const carData = CAR_ID_TO_CAR_MANUFACTURER[carId];
   const carManufacturer = carData?.manufacturer || 'unknown';
   const isLmu = carId >= LMU_CAR_ID_BASE;
@@ -48,6 +40,29 @@ export const CarManufacturer = memo(({ carId }: CarManufacturerProps) => {
   // wrong game entirely.
   if (carId <= 0 || !(carManufacturer in positions)) {
     return null;
+  }
+
+  const url =
+    style === 'png'
+      ? undefined
+      : images.get(
+          badgeName(carManufacturer, isLmu) +
+            (style === 'monochrome' ? '-mono.svg' : '.svg')
+        );
+  if (url && url !== failedUrl) {
+    return (
+      <img
+        alt=""
+        src={url}
+        className="inline-block size-[1em] min-w-[1em] max-w-none shrink-0 object-contain"
+        style={{
+          transform: 'scale(1.25)',
+          filter:
+            style === 'monochrome' ? 'brightness(0) invert(1)' : undefined,
+        }}
+        onError={() => setFailedUrl(url)}
+      />
+    );
   }
 
   const position = positions[carManufacturer];

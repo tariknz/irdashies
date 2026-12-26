@@ -1,7 +1,9 @@
+import { ManufacturerLogoStyleRow } from '../components/ManufacturerLogoStyleRow';
 import { useStoredTab } from '../hooks/useStoredTab';
 import { useState } from 'react';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
 import { useDashboard } from '@irdashies/context';
+import { useT } from '@irdashies/i18n';
 import {
   RelativeWidgetSettings,
   getWidgetDefaultConfig,
@@ -10,6 +12,8 @@ import { TabButton } from '../components/TabButton';
 import { SettingsTabBar } from '../components/SettingsTabBar';
 import { SortableList } from '../../SortableList';
 import { DraggableSettingItem } from '../components/DraggableSettingItem';
+import { activeReactiveColumns } from '../../Standings/reactiveColumns';
+import { reactiveColumnToggle } from '../components/reactiveColumnToggle';
 import { BadgeFormatPreview } from '../components/BadgeFormatPreview';
 import { RELATIVE_BADGE_FORMATS } from '../components/badgeFormats';
 import { FormatSelect } from '../components/FormatSelect';
@@ -33,63 +37,108 @@ const SettingProp = settingPropFor(SETTING_ID);
 
 interface SortableSetting {
   id: string;
-  label: string;
+  labelKey: string;
   configKey: keyof RelativeWidgetSettings['config'];
   hasSubSetting?: boolean;
 }
 
 const sortableSettings: SortableSetting[] = [
-  { id: 'position', label: 'Position', configKey: 'position' },
-  { id: 'carNumber', label: 'Car Number', configKey: 'carNumber' },
-  { id: 'countryFlags', label: 'Country Flags', configKey: 'countryFlags' },
+  {
+    id: 'position',
+    labelKey: 'common:settingsPage.position',
+    configKey: 'position',
+  },
+  {
+    id: 'carNumber',
+    labelKey: 'common:settingsPage.carNumber',
+    configKey: 'carNumber',
+  },
+  {
+    id: 'countryFlags',
+    labelKey: 'common:settingsPage.countryFlags',
+    configKey: 'countryFlags',
+  },
   {
     id: 'driverName',
-    label: 'Driver Name',
+    labelKey: 'common:settingsPage.driverName',
     configKey: 'driverName',
     hasSubSetting: true,
   },
-  { id: 'teamName', label: 'Team Name', configKey: 'teamName' },
+  {
+    id: 'teamName',
+    labelKey: 'common:settingsPage.teamName',
+    configKey: 'teamName',
+  },
   {
     id: 'pitStatus',
-    label: 'Pit Status',
+    labelKey: 'common:settingsPage.pitStatus',
     configKey: 'pitStatus',
     hasSubSetting: true,
   },
   {
     id: 'carManufacturer',
-    label: 'Car Manufacturer',
+    labelKey: 'common:settingsPage.carManufacturer',
     configKey: 'carManufacturer',
     hasSubSetting: true,
   },
-  { id: 'driverTag', label: 'Driver Tag', configKey: 'driverTag' },
-  { id: 'badge', label: 'Rating', configKey: 'badge' },
-  { id: 'iratingChange', label: 'iRating Change', configKey: 'iratingChange' },
+  {
+    id: 'driverTag',
+    labelKey: 'common:settingsPage.driverTag',
+    configKey: 'driverTag',
+  },
+  { id: 'badge', labelKey: 'common:settingsPage.rating', configKey: 'badge' },
+  {
+    id: 'iratingChange',
+    labelKey: 'common:settingsPage.iRatingChange',
+    configKey: 'iratingChange',
+  },
   {
     id: 'positionChange',
-    label: 'Position Change',
+    labelKey: 'common:settingsPage.positionChange',
     configKey: 'positionChange',
   },
-  { id: 'delta', label: 'Relative', configKey: 'delta' },
-  { id: 'fastestTime', label: 'Best Time', configKey: 'fastestTime' },
-  { id: 'lastTime', label: 'Last Time', configKey: 'lastTime' },
+  { id: 'delta', labelKey: 'common:settingsPage.relative', configKey: 'delta' },
+  {
+    id: 'fastestTime',
+    labelKey: 'common:settingsPage.bestTime',
+    configKey: 'fastestTime',
+  },
+  {
+    id: 'lastTime',
+    labelKey: 'common:settingsPage.lastTime',
+    configKey: 'lastTime',
+  },
   {
     id: 'avgLapTime',
-    label: 'Average Lap Time',
+    labelKey: 'common:settingsPage.averageLapTime',
     configKey: 'avgLapTime',
     hasSubSetting: true,
   },
-  { id: 'compound', label: 'Tire Compound', configKey: 'compound' },
+  {
+    id: 'compound',
+    labelKey: 'common:settingsPage.tireCompound',
+    configKey: 'compound',
+    hasSubSetting: true,
+  },
   {
     id: 'lapTimeDeltas',
-    label: 'Lap Delta',
+    labelKey: 'settings.lapDelta',
     configKey: 'lapTimeDeltas',
     hasSubSetting: true,
   },
-  { id: 'pushToPass', label: 'Push to Pass', configKey: 'pushToPass' },
-  { id: 'trackLimits', label: 'Track Limits', configKey: 'trackLimits' },
+  {
+    id: 'pushToPass',
+    labelKey: 'common:settingsPage.pushToPass',
+    configKey: 'pushToPass',
+  },
+  {
+    id: 'trackLimits',
+    labelKey: 'common:settingsPage.trackLimits',
+    configKey: 'trackLimits',
+  },
   {
     id: 'lmuVirtualEnergy',
-    label: 'LMU Virtual Energy',
+    labelKey: 'common:settingsPage.virtualEnergy',
     configKey: 'lmuVirtualEnergy',
   },
 ];
@@ -111,6 +160,7 @@ const DisplaySettingsList = ({
   settings,
   handleConfigChange,
 }: DisplaySettingsListProps) => {
+  const t = useT('widgets/relative');
   const items = itemsOrder
     .map((id) => {
       const setting = sortableSettings.find((s) => s.id === id);
@@ -130,7 +180,7 @@ const DisplaySettingsList = ({
         return (
           <DraggableSettingItem
             key={setting.id}
-            label={setting.label}
+            label={t(setting.labelKey)}
             enabled={isEnabled}
             onToggle={(enabled) => {
               const cv = settings.config[configKey] as {
@@ -142,6 +192,11 @@ const DisplaySettingsList = ({
               });
             }}
             sortableProps={sortableProps}
+            hideWhenEmpty={reactiveColumnToggle(
+              setting.id,
+              settings.config.reactiveColumns,
+              (reactiveColumns) => handleConfigChange({ reactiveColumns })
+            )}
           >
             {configKey === 'badge' && isEnabled && (
               <FormatSelect
@@ -180,6 +235,13 @@ const DisplaySettingsList = ({
                     path="driverName.showStatusBadges"
                     variant="compact"
                   />
+                  {settings.config.driverName.showStatusBadges !== false &&
+                    activeReactiveColumns(settings.config).length > 0 && (
+                      <SettingProp
+                        path="driverName.reactiveStatusBadges"
+                        variant="compact"
+                      />
+                    )}
                 </>
               )}
             {(configKey === 'fastestTime' || configKey === 'lastTime') &&
@@ -196,6 +258,17 @@ const DisplaySettingsList = ({
                   }
                 />
               )}
+            {configKey === 'compound' && settings.config.compound.enabled && (
+              <>
+                <SettingProp path="compound.history" variant="compact" />
+                {(settings.config.compound.history ?? 'current') !==
+                  'current' && (
+                  <SettingProp path="compound.displayMode" variant="compact" />
+                )}
+                <SettingProp path="compound.iconStyle" variant="compact" />
+                <SettingProp path="compound.showPitCount" variant="compact" />
+              </>
+            )}
             {setting.hasSubSetting &&
               configKey === 'pitStatus' &&
               settings.config.pitStatus.enabled && (
@@ -210,10 +283,18 @@ const DisplaySettingsList = ({
             {setting.hasSubSetting &&
               configKey === 'carManufacturer' &&
               settings.config.carManufacturer.enabled && (
-                <SettingProp
-                  path="carManufacturer.hideIfSingleMake"
-                  variant="compact"
-                />
+                <>
+                  <ManufacturerLogoStyleRow
+                    value={settings.config.manufacturerLogoStyle}
+                    onChange={(manufacturerLogoStyle) =>
+                      handleConfigChange({ manufacturerLogoStyle })
+                    }
+                  />
+                  <SettingProp
+                    path="carManufacturer.hideIfSingleMake"
+                    variant="compact"
+                  />
+                </>
               )}
             {configKey === 'avgLapTime' &&
               settings.config.avgLapTime?.enabled && (
@@ -249,6 +330,8 @@ export const RelativeSettings = ({
 }: {
   widgetId?: string;
 }) => {
+  const t = useT('widgets/relative');
+  const tSettings = useT('settings');
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
     (w) => w.id === widgetId
@@ -280,17 +363,25 @@ export const RelativeSettings = ({
   ]);
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   return (
     <BaseSettingsSection
-      title="Relative"
-      description="Configure the relative timing display settings."
+      title={tSettings('widget.relative.name')}
+      description={t('settings.page.description')}
       settings={settings}
       widgetId={widgetId}
     >
       {(handleConfigChange) => {
+        const manufacturerLogoStyleRow = (
+          <ManufacturerLogoStyleRow
+            value={settings.config.manufacturerLogoStyle}
+            onChange={(manufacturerLogoStyle) =>
+              handleConfigChange({ manufacturerLogoStyle })
+            }
+          />
+        );
         const handleDisplayOrderChange = (newOrder: string[]) => {
           setItemsOrder(newOrder);
           handleConfigChange({ displayOrder: newOrder });
@@ -309,51 +400,54 @@ export const RelativeSettings = ({
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Display
+                  {t('common:settingsPage.tab.display')}
                 </TabButton>
                 <TabButton
                   id="options"
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Options
+                  {t('common:settingsPage.tab.options')}
                 </TabButton>
                 <TabButton
                   id="header"
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Header
+                  {t('common:settingsPage.tab.header')}
                 </TabButton>
                 <TabButton
                   id="footer"
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Footer
+                  {t('common:settingsPage.tab.footer')}
                 </TabButton>
                 <TabButton
                   id="styling"
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Styling
+                  {t('common:settingsPage.tab.styling')}
                 </TabButton>
                 <TabButton
                   id="visibility"
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Visibility
+                  {t('common:settingsPage.tab.visibility')}
                 </TabButton>
               </SettingsTabBar>
 
               <div>
                 {activeTab === 'display' && (
                   <>
-                    <SettingsSection title="Display" scaleWidgetId={widgetId}>
+                    <SettingsSection
+                      title={t('common:settingsPage.display')}
+                      scaleWidgetId={widgetId}
+                    >
                       <h4 className="text-md font-medium text-slate-200">
-                        Display Order
+                        {t('common:settingsPage.displayOrder')}
                       </h4>
                       <DisplaySettingsList
                         itemsOrder={itemsOrder}
@@ -363,7 +457,7 @@ export const RelativeSettings = ({
                       />
 
                       <SettingActionButton
-                        label="Reset to Default Order"
+                        label={t('common:settingsPage.resetToDefaultOrder')}
                         onClick={() => {
                           const defaultOrder = sortableSettings.map(
                             (s) => s.id
@@ -378,7 +472,9 @@ export const RelativeSettings = ({
 
                 {activeTab === 'options' && (
                   <>
-                    <SettingsSection title="Driver Standings">
+                    <SettingsSection
+                      title={t('common:settingsPage.driverStandings')}
+                    >
                       <SettingProp path="buffer" />
                       <SettingProp path="useLivePosition" />
                       <SettingProp path="radio.persistenceSeconds" />
@@ -386,7 +482,7 @@ export const RelativeSettings = ({
 
                     <SettingDivider />
 
-                    <SettingsSection title="Title Bar">
+                    <SettingsSection title={t('common:settingsPage.titleBar')}>
                       <SettingProp path="titleBar.enabled" />
 
                       {settings.config.titleBar.enabled && (
@@ -398,7 +494,9 @@ export const RelativeSettings = ({
 
                     <SettingDivider />
 
-                    <SettingsSection title="Background">
+                    <SettingsSection
+                      title={t('common:settingsPage.background')}
+                    >
                       <SettingProp path="background.opacity" />
                       <SettingProp path="foreground.opacity" />
                       <SettingProp path="rowSeparators" />
@@ -406,19 +504,20 @@ export const RelativeSettings = ({
 
                     <SettingDivider />
 
-                    <SettingsSection title="Relative Time">
+                    <SettingsSection title={t('settings.relativeTime')}>
                       <SettingProp path="delta.precision" />
                     </SettingsSection>
                   </>
                 )}
 
                 {activeTab === 'header' && (
-                  <SettingsSection title="Header Bar">
+                  <SettingsSection title={t('common:settingsPage.headerBar')}>
                     <SettingProp path="headerBar.enabled" />
 
                     {settings.config.headerBar.enabled && (
                       <>
                         <SessionBarItemsList
+                          manufacturerLogoStyleRow={manufacturerLogoStyleRow}
                           items={settings.config.headerBar.displayOrder}
                           onReorder={(newOrder) => {
                             handleConfigChange({
@@ -466,7 +565,7 @@ export const RelativeSettings = ({
                         />
 
                         <SettingActionButton
-                          label="Reset to Default Order"
+                          label={t('common:settingsPage.resetToDefaultOrder')}
                           onClick={() => {
                             handleConfigChange({
                               headerBar: {
@@ -484,12 +583,13 @@ export const RelativeSettings = ({
                 )}
 
                 {activeTab === 'footer' && (
-                  <SettingsSection title="Footer Bar">
+                  <SettingsSection title={t('common:settingsPage.footerBar')}>
                     <SettingProp path="footerBar.enabled" />
 
                     {settings.config.footerBar.enabled && (
                       <>
                         <SessionBarItemsList
+                          manufacturerLogoStyleRow={manufacturerLogoStyleRow}
                           items={settings.config.footerBar.displayOrder}
                           onReorder={(newOrder) => {
                             handleConfigChange({
@@ -537,7 +637,7 @@ export const RelativeSettings = ({
                         />
 
                         <SettingActionButton
-                          label="Reset to Default Order"
+                          label={t('common:settingsPage.resetToDefaultOrder')}
                           onClick={() => {
                             handleConfigChange({
                               footerBar: {
@@ -556,21 +656,23 @@ export const RelativeSettings = ({
 
                 {activeTab === 'styling' && (
                   <div className="space-y-5">
-                    <SettingsSection title="Driver Position">
+                    <SettingsSection
+                      title={t('common:settingsPage.driverPosition')}
+                    >
                       <SettingProp path="stylingOptions.driverPosition.background" />
                     </SettingsSection>
 
-                    <SettingsSection title="Car Number">
+                    <SettingsSection title={t('common:settingsPage.carNumber')}>
                       <SettingProp path="stylingOptions.driverNumber.background" />
                       <SettingProp path="stylingOptions.driverNumber.border" />
                     </SettingsSection>
 
-                    <SettingsSection title="Badges">
+                    <SettingsSection title={t('common:settingsPage.badges')}>
                       <SettingProp path="stylingOptions.badge" />
                       <SettingProp path="stylingOptions.statusBadges" />
                     </SettingsSection>
 
-                    <SettingsSection title="Flag Contour">
+                    <SettingsSection title={t('settings.flagContour')}>
                       <SettingProp path="stylingOptions.flagContour.enabled" />
                       {settings.config.stylingOptions?.flagContour?.enabled && (
                         <SettingProp path="stylingOptions.flagContour.borderWidth" />
@@ -580,7 +682,9 @@ export const RelativeSettings = ({
                 )}
 
                 {activeTab === 'visibility' && (
-                  <SettingsSection title="Session Visibility">
+                  <SettingsSection
+                    title={t('common:settingsPage.sessionVisibility')}
+                  >
                     <SessionVisibility
                       sessionVisibility={settings.config.sessionVisibility}
                       handleConfigChange={handleConfigChange}

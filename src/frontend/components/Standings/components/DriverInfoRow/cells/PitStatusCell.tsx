@@ -1,7 +1,11 @@
 import { memo } from 'react';
+import type { Translate } from '@irdashies/i18n';
 import { DriverStatusBadges } from './DriverStatusBadges';
+import { pitStatusBadges } from './pitStatus';
 
 interface PitStatusCellProps {
+  /** The row's texts, so that no cell reads the language on its own. */
+  t: Translate;
   onPitRoad?: boolean;
   carTrackSurface?: number;
   prevCarTrackSurface?: number;
@@ -26,6 +30,7 @@ interface PitStatusCellProps {
 
 export const PitStatusCell = memo(
   ({
+    t,
     onPitRoad,
     carTrackSurface,
     prevCarTrackSurface,
@@ -44,26 +49,15 @@ export const PitStatusCell = memo(
   }: PitStatusCellProps) => {
     const widthClass = showPitTime ? 'w-[7rem]' : 'w-[4.5rem]';
     const pxClass = compactMode === 'ultra' ? '' : 'px-1';
-    const tow =
-      carTrackSurface == 1 &&
-      prevCarTrackSurface != undefined &&
-      prevCarTrackSurface !== 2 &&
-      currentSessionType == 'Race' &&
-      !!lastLap;
-    const pit =
-      onPitRoad &&
-      (carTrackSurface == 2 ||
-        (carTrackSurface === 1 && prevCarTrackSurface == 2) ||
-        prevCarTrackSurface == undefined ||
-        currentSessionType != 'Race');
-    const lastPit =
-      !onPitRoad && !!lastPitLap && lastPitLap > 1 && carTrackSurface != -1;
-    const out =
-      !onPitRoad &&
-      !!lastPitLap &&
-      (lastPitLap == lastLap ||
-        (!!pitExitAfterSF && lastPitLap + 1 == lastLap)) &&
-      carTrackSurface != -1;
+    const { tow, pit, lastPit, out } = pitStatusBadges({
+      onPitRoad,
+      carTrackSurface,
+      prevCarTrackSurface,
+      lastPitLap,
+      lastLap,
+      currentSessionType,
+      pitExitAfterSF,
+    });
 
     return (
       <td
@@ -71,6 +65,7 @@ export const PitStatusCell = memo(
         className={`${widthClass} ${pxClass} text-center align-middle whitespace-nowrap`}
       >
         <DriverStatusBadges
+          t={t}
           dnf={dnf}
           tow={tow}
           pit={pit}

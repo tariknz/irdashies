@@ -85,7 +85,7 @@ layer(base);
   --color-settings-hover: #343d49;
   --color-settings-boundary: #8794a6;
   --color-settings-track: #8794a6;
-  --font-sans: 'Lato', sans-serif;
+  --font-sans: 'Lato' var(--font-script-fallback,), sans-serif;
   --color-accent-100: var(--color-blue-100);
   --color-accent-200: var(--color-blue-200);
   --color-accent-300: var(--color-blue-300);
@@ -251,6 +251,10 @@ layer(base);
   }
 }
 
+@utility settings-picker-trigger {
+  @apply flex min-h-7 min-w-0 max-w-full items-center gap-1.5 rounded-md px-2 text-xs text-slate-300 hover:bg-slate-800 hover:text-white;
+}
+
 /* Opt-in text, number and select fields; never applied to overlay inputs. */
 @utility settings-field {
   @apply settings-control-size min-w-0 rounded-md border border-settings-boundary bg-settings-control text-sm font-normal text-slate-200 transition-colors;
@@ -285,10 +289,30 @@ html {
   color-scheme: dark;
 }
 
+/* The font that draws a script the chosen font lacks: without it, Russian in
+   Lato would use whichever system font Chromium finds. The value starts with
+   a comma, so that in a language without one the font lists stay as written.
+   Canvas text uses the same fonts from i18n/fontStack.ts. */
+:root:lang(ru, uk, be, bg, sr, mk) {
+  --font-script-fallback: , 'Noto Sans';
+}
+:root:lang(zh) {
+  --font-script-fallback: , 'Microsoft YaHei UI';
+}
+:root:lang(ja) {
+  --font-script-fallback: , 'Yu Gothic UI';
+}
+:root:lang(ko) {
+  --font-script-fallback: , 'Malgun Gothic';
+}
+
 /* Settings owns its type and palette. Overlay preferences remain on the
    overlay-window ancestor and must never determine these interface roles. */
 .settings-shell {
-  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-family:
+    'Segoe UI' var(--font-script-fallback,),
+    system-ui,
+    sans-serif;
   font-size: 14px;
   font-weight: 400;
   line-height: 1.5;
@@ -368,23 +392,33 @@ html {
 }
 
 .overlay-window.overlay-theme-font-face-lato {
-  font-family: 'Lato', sans-serif;
+  font-family:
+    'Lato' var(--font-script-fallback,),
+    sans-serif;
 }
 
 .overlay-window.overlay-theme-font-face-notosans {
-  font-family: 'Noto Sans', sans-serif;
+  font-family:
+    'Noto Sans' var(--font-script-fallback,),
+    sans-serif;
 }
 
 .overlay-window.overlay-theme-font-face-figtree {
-  font-family: 'Figtree', sans-serif;
+  font-family:
+    'Figtree' var(--font-script-fallback,),
+    sans-serif;
 }
 
 .overlay-window.overlay-theme-font-face-inter {
-  font-family: 'Inter', sans-serif;
+  font-family:
+    'Inter' var(--font-script-fallback,),
+    sans-serif;
 }
 
 .overlay-window.overlay-theme-font-face-roboto {
-  font-family: 'Roboto', sans-serif;
+  font-family:
+    'Roboto' var(--font-script-fallback,),
+    sans-serif;
 }
 
 /* Theme classes for different font sizes */

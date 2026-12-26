@@ -1,3 +1,4 @@
+import { ManufacturerLogoContext } from '../shared/CarManufacturer/ManufacturerLogoContext';
 import { useMemo } from 'react';
 import {
   sessionBarSelectors,
@@ -14,6 +15,7 @@ import type {
   BroadcastConfig,
   StandingsWidgetSettings,
 } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
 import { clampSetting } from '@irdashies/utils/clampSetting';
 import { useBroadcastConfig } from '@irdashies/domain/broadcast/useBroadcastConfig';
 import { useBroadcastExcludedCarIdxs } from '@irdashies/domain/broadcast/useBroadcastExcludedCarIdxs';
@@ -32,6 +34,7 @@ import {
   CheckerOverlay,
 } from '../shared/Broadcast/BroadcastEnter';
 import { BattleCard, FocusCard } from './components/TowerCards';
+import { CATERHAM_420R_CAR_ID } from '../shared/Compound/Compound';
 import {
   ROW_HEIGHT,
   buildPages,
@@ -46,8 +49,11 @@ const STANDINGS_OPTIONS = {
   interval: { enabled: true },
 } as StandingsWidgetSettings['config'];
 
-const ordinal = (n: number) =>
-  `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? 'th'}`;
+const ORDINAL_KEYS = ['ordinal.th', 'ordinal.st', 'ordinal.nd', 'ordinal.rd'];
+
+/** The English ending; a language without endings has one text for them all. */
+const ordinalKey = (n: number) =>
+  ORDINAL_KEYS[n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? ORDINAL_KEYS[0];
 
 export const Broadcast = () => {
   const settings = useBroadcastConfig('broadcast');
@@ -63,7 +69,9 @@ export const Broadcast = () => {
   const sessionNum = useSessionBarSelector(sessionBarSelectors.sessionNum);
   const changes = usePositionChanges(standings, sessionNum);
   const focusCarIdx = useFocusCarIdx();
-  const hasTyreChoice = (useDriverTires()?.length ?? 0) > 1;
+  const hasTyreChoice =
+    (useDriverTires()?.length ?? 0) > 1 ||
+    standings.some(({ carId }) => carId === CATERHAM_420R_CAR_ID);
   const { sessionType, state: sessionState } = useSessionTimeTiming();
   // The podium after the flag is its own module, Broadcast Podium.
   const showGrid =
@@ -72,7 +80,7 @@ export const Broadcast = () => {
 
   if (!isSessionVisible) return null;
 
-  return (
+  const content = (
     <TowerView
       settings={settings}
       groups={groups}
@@ -82,6 +90,13 @@ export const Broadcast = () => {
       hasTyreChoice={hasTyreChoice}
       showGrid={showGrid}
     />
+  );
+  return (
+    <ManufacturerLogoContext
+      value={settings?.manufacturerLogoStyle ?? 'colour'}
+    >
+      {content}
+    </ManufacturerLogoContext>
   );
 };
 
@@ -106,6 +121,7 @@ export const TowerView = ({
   hasTyreChoice: boolean;
   showGrid: boolean;
 }) => {
+  const t = useT('widgets/broadcast');
   const perClass = clampSetting(settings?.driversPerClass, 1, 30, 5);
   const standings = useMemo(() => groups.flatMap(([, d]) => d), [groups]);
   const rows = useMemo(
@@ -170,6 +186,7 @@ export const TowerView = ({
           BATTLE_GAP_SECONDS
         )
       : undefined;
+  const battlePosition = battle?.[0].classPosition ?? 0;
   const focus = standings.find((s) => s.carIdx === focusCarIdx);
   const nameFormat = settings?.driverNameFormat ?? 'surname';
   // Imported or hand-edited dashboards can carry an unknown theme name.
@@ -259,8 +276,12 @@ export const TowerView = ({
             id={`${tick}-${battle[0].carIdx}-${battle[1].carIdx}`}
           >
             <div className="border-t-2 border-white/10 px-2 py-0.5 font-bold italic text-white uppercase">
-              {page.className} battle for{' '}
-              {ordinal(battle[0].classPosition ?? 0)}
+              {t('tower.battle', {
+                class: page.className,
+                position: t(ordinalKey(battlePosition), {
+                  number: battlePosition,
+                }),
+              })}
             </div>
             <BattleCard standing={battle[0]} showGap={false} />
             <BattleCard standing={battle[1]} showGap />

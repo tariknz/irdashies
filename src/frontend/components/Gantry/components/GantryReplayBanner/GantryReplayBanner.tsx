@@ -35,6 +35,7 @@ const REBUILD_PROVENANCES: GantryReplayBannerProvenance[] = [
 
 export const GantryReplayBanner = memo(
   ({ provenance, onDismiss }: GantryReplayBannerProps) => {
+    const [error, setError] = useState<string | null>(null);
     const Icon = provenance === 'archived' ? FilmStrip : Info;
     const canRebuild = REBUILD_PROVENANCES.includes(provenance);
     const rebuildSnapshot = useReplayRebuildSnapshot();
@@ -61,28 +62,35 @@ export const GantryReplayBanner = memo(
       rebuildStatus.kind === 'preparing' ||
       rebuildStatus.kind === 'writing';
     const isInterrupted = rebuildStatus.kind === 'interrupted';
-    const message = isRunning
-      ? 'Rebuilding the event log. Incidents appear below as they are found.'
-      : isInterrupted
-        ? 'Rebuild paused. Resume to continue scanning.'
-        : MESSAGES[provenance];
+    const retry = isInterrupted && rebuildStatus.retry;
+    const message =
+      error ??
+      (retry
+        ? 'Couldn’t save the event log. Retry to save the pending results.'
+        : isRunning
+          ? 'Rebuilding the event log. Incidents appear below as they are found.'
+          : isInterrupted
+            ? 'Rebuild paused. Resume to continue scanning.'
+            : MESSAGES[provenance]);
 
-    const handleRebuild = () => {
-      if (rebuildSessionNums.length === 0) return;
-      void window.replayRebuildBridge?.start(rebuildSessionNums);
+    const run = async (action: () => Promise<void> | undefined) => {
+      setError(null);
+      try {
+        const request = action();
+        if (!request) throw new Error('Unavailable');
+        await request;
+      } catch {
+        setError(
+          'Couldn’t update the event log. Check that the replay has a valid event ID and the archive is writable.'
+        );
+      }
     };
-
-    const handleResume = () => {
-      void window.replayRebuildBridge?.resume();
-    };
-
-    const handleCancel = () => {
-      void window.replayRebuildBridge?.cancel();
-    };
-
-    const handleFinishScan = () => {
-      void window.replayRebuildBridge?.finishScan();
-    };
+    const handleRebuild = () =>
+      run(() => window.replayRebuildBridge?.start(rebuildSessionNums));
+    const handleResume = () => run(() => window.replayRebuildBridge?.resume());
+    const handleCancel = () => run(() => window.replayRebuildBridge?.cancel());
+    const handleFinishScan = () =>
+      run(() => window.replayRebuildBridge?.finishScan());
 
     const progressText = (() => {
       if (rebuildStatus.kind === 'preparing') return 'Preparing…';
@@ -122,7 +130,7 @@ export const GantryReplayBanner = memo(
               onClick={handleResume}
               className="shrink-0 rounded px-2 py-0.5 text-xs font-medium bg-amber-600/20 text-amber-300 hover:bg-amber-600/40 transition-colors"
             >
-              Resume rebuild
+              {retry ? 'Retry save' : 'Resume rebuild'}
             </button>
           )}
           {canRebuild &&
@@ -137,23 +145,27 @@ export const GantryReplayBanner = memo(
                 Finish scan
               </button>
             )}
-          {canRebuild && isRunning && (
+          {canRebuild &&
+            (rebuildStatus.kind === 'sweeping' ||
+              (isInterrupted && retry !== 'cancel')) && (
+              <button
+                type="button"
+                onClick={handleCancel}
+                className="shrink-0 rounded px-2 py-0.5 text-xs font-medium bg-slate-600/40 text-slate-300 hover:bg-slate-600/60 transition-colors"
+              >
+                Cancel
+              </button>
+            )}
+          {!isRunning && !isInterrupted && (
             <button
               type="button"
-              onClick={handleCancel}
-              className="shrink-0 rounded px-2 py-0.5 text-xs font-medium bg-slate-600/40 text-slate-300 hover:bg-slate-600/60 transition-colors"
+              aria-label="Dismiss replay message"
+              onClick={onDismiss}
+              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-slate-400 transition-colors hover:bg-slate-700 hover:text-slate-200"
             >
-              Cancel
+              <X size={14} />
             </button>
           )}
-          <button
-            type="button"
-            aria-label="Dismiss replay message"
-            onClick={onDismiss}
-            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-slate-400 transition-colors hover:bg-slate-700 hover:text-slate-200"
-          >
-            <X size={14} />
-          </button>
         </div>
         {isRunning && progressText && (
           <div className="flex items-center gap-1.5 text-xs text-slate-400 pl-5">
@@ -173,9 +185,14 @@ GantryReplayBanner.displayName = 'GantryReplayBanner';
  */
 export const GantryReplayNotice = () => {
   const { mode, provenance, version } = useReplayContextSnapshot();
+  const { status } = useReplayRebuildSnapshot();
   const [dismissedVersion, setDismissedVersion] = useState<number | null>(null);
   if (mode !== 'replayFile' || provenance === 'none') return null;
-  if (dismissedVersion === version) return null;
+  if (
+    dismissedVersion === version &&
+    (status.kind === 'idle' || status.kind === 'done')
+  )
+    return null;
   return (
     <GantryReplayBanner
       provenance={provenance}

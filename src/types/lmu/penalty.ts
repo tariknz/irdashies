@@ -125,8 +125,14 @@ export const lmuPenaltyBadge = (
   lmuPenaltyKindFromCode(penaltyCode) ??
   (isPlayer ? lmuPenaltyKind(penalties, penaltySeconds) : undefined);
 
+const PENALTY_TEXT_KEYS: Record<LmuPenaltyKind, string> = {
+  DT: 'common:penalty.driveThrough.short',
+  SG: 'common:penalty.stopGo.short',
+  TIME: 'common:penalty.time.short',
+};
+
 /**
- * What the badge actually reads.
+ * What the badge actually reads, in the language of `t`.
  *
  * The two that are served on track are named, because naming them says what
  * the driver has to do. A time penalty is not served at all -- it is added to
@@ -140,13 +146,14 @@ export const lmuPenaltyBadge = (
  */
 export const lmuPenaltyBadgeText = (
   kind: LmuPenaltyKind | undefined,
-  penaltySeconds?: number
+  penaltySeconds: number | undefined,
+  t: (key: string) => string
 ): string | undefined => {
   if (!kind) return undefined;
-  if (kind !== 'TIME') return kind;
+  if (kind !== 'TIME') return t(PENALTY_TEXT_KEYS[kind]);
   const seconds =
     typeof penaltySeconds === 'number' && Number.isFinite(penaltySeconds)
       ? Math.round(penaltySeconds)
       : 0;
-  return seconds > 0 ? `+${seconds}` : 'TIME';
+  return seconds > 0 ? `+${seconds}` : t(PENALTY_TEXT_KEYS.TIME);
 };

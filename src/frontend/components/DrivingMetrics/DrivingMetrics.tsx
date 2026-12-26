@@ -21,6 +21,7 @@ import type {
   TrackStateSnapshot,
   WidgetConfigMap,
 } from '@irdashies/types';
+import { useT, type Translate } from '@irdashies/i18n';
 import { formatTime } from '@irdashies/utils/time';
 import { groupStints, integrateDistance, mapGForce } from './logic';
 import { useStintLaps } from './hooks/useStintLaps';
@@ -36,6 +37,9 @@ const emptyVisibility = {
 function useSettings<K extends keyof WidgetConfigMap>(id: K) {
   return useWidgetConfig(id);
 }
+
+/** A widget's title, looked up once per language and not on each reading. */
+const useTitle = (t: Translate) => useMemo(() => t('title'), [t]);
 
 function MetricFrame({
   config,
@@ -68,6 +72,7 @@ function MetricFrame({
 }
 
 export function StintHistory() {
+  const t = useT('widgets/stinthistory');
   const config = useSettings('stinthistory') as StintHistoryConfig | undefined;
   const laps = useStintLaps();
   const stints = useMemo(
@@ -75,10 +80,10 @@ export function StintHistory() {
     [config?.maxStints, laps]
   );
   return (
-    <MetricFrame config={config} title="Stint history">
+    <MetricFrame config={config} title={t('title')}>
       <div className="space-y-1 text-xs">
         {stints.length === 0 && (
-          <div className="text-slate-500">No completed stint</div>
+          <div className="text-slate-500">{t('empty')}</div>
         )}
         {stints.map((stint) => (
           <div
@@ -86,12 +91,19 @@ export function StintHistory() {
             key={`${stint.sessionNum}-${stint.firstLap}-${stint.lastLap}`}
           >
             <span>
-              L{stint.firstLap}–{stint.lastLap}
+              {t('common:lap.range.short', {
+                from: stint.firstLap,
+                to: stint.lastLap,
+              })}
             </span>
             <span>{formatTime(stint.duration, 'mixed')}</span>
-            <span>{stint.fuelUsed.toFixed(1)} L</span>
+            <span>{t('fuelUsed', { fuel: stint.fuelUsed.toFixed(1) })}</span>
             <span>{formatTime(stint.averageLap, 'mixed')}</span>
-            <span>±{stint.consistency.toFixed(2)} s</span>
+            <span>
+              {t('common:measure.secondsPlusMinus', {
+                value: stint.consistency.toFixed(2),
+              })}
+            </span>
           </div>
         ))}
       </div>
@@ -105,6 +117,7 @@ const selectAcceleration = (snapshot: CarDynamicsSnapshot) => ({
 });
 
 export function FrictionCircle() {
+  const t = useT('widgets/frictioncircle');
   const config = useSettings('frictioncircle');
   const acceleration = useChannelSelector(
     'car-dynamics.snapshot',
@@ -125,13 +138,15 @@ export function FrictionCircle() {
   if (peak.sessionNum !== sessionNum || peak.value !== peakBrake) {
     setPeak({ sessionNum, value: peakBrake });
   }
+  const peakText = peakBrake.toFixed(2);
+  const title = useMemo(
+    () => t('title', { peakBrake: peakText }),
+    [t, peakText]
+  );
   const x = Math.max(-2, Math.min(2, g.lateral ?? 0));
   const y = Math.max(-2, Math.min(2, g.longitudinal ?? 0));
   return (
-    <MetricFrame
-      config={config}
-      title={`G force · brake ${peakBrake.toFixed(2)} g`}
-    >
+    <MetricFrame config={config} title={title}>
       <div className="relative mx-auto aspect-square h-[calc(100%-18px)] max-w-full rounded-full border border-slate-500">
         <div className="absolute left-1/2 top-0 h-full border-l border-slate-600" />
         <div className="absolute left-0 top-1/2 w-full border-t border-slate-600" />
@@ -146,21 +161,33 @@ export function FrictionCircle() {
   );
 }
 
-const corners = ['LF', 'RF', 'LR', 'RR'];
+const CORNER_KEYS = [
+  'corner.frontLeft.short',
+  'corner.frontRight.short',
+  'corner.rearLeft.short',
+  'corner.rearRight.short',
+] as const;
 
 function FourCorners({
+  t,
   values,
   transform = (value) => value,
   suffix,
 }: {
+  /** The texts of the widget, which names the corners. */
+  t: Translate;
   values?: readonly (number | null)[];
   transform?: (value: number) => number;
   suffix: string;
 }) {
+  const corners = useMemo(() => CORNER_KEYS.map((key) => t(key)), [t]);
   return (
     <div className="grid h-[calc(100%-18px)] grid-cols-2 gap-2">
       {corners.map((corner, index) => (
-        <div className="rounded bg-slate-800/70 p-1 text-center" key={corner}>
+        <div
+          className="rounded bg-slate-800/70 p-1 text-center"
+          key={CORNER_KEYS[index]}
+        >
           <div className="text-[10px] text-slate-500">{corner}</div>
           <div className="font-mono font-semibold">
             {Number.isFinite(values?.[index])
@@ -182,6 +209,8 @@ const selectSuspensionDeflection = (snapshot: CarDynamicsSnapshot) =>
   snapshot.suspensionDeflection;
 
 export function BrakePressure() {
+  const t = useT('widgets/brakepressure');
+  const title = useTitle(t);
   const config = useSettings('brakepressure');
   const pressure = useChannelSelector(
     'car-dynamics.snapshot',
@@ -190,17 +219,20 @@ export function BrakePressure() {
   );
   const isLmu = useActiveSimulator() === 'lmu';
   return (
-    <MetricFrame config={config} title="Brake pressure">
+    <MetricFrame config={config} title={title}>
       {isLmu ? (
-        <FourCorners values={pressure} transform={toPercent} suffix="%" />
+        <FourCorners t={t} values={pressure} transform={toPercent} suffix="%" />
       ) : (
-        <FourCorners values={pressure} suffix="" />
+        <FourCorners t={t} values={pressure} suffix="" />
       )}
     </MetricFrame>
   );
 }
 
 export function SuspensionPosition() {
+  const t = useT('widgets/suspensionposition');
+  const title = useTitle(t);
+  const suffix = useMemo(() => ` ${t('common:unit.millimetre')}`, [t]);
   const config = useSettings('suspensionposition');
   const deflection = useChannelSelector(
     'car-dynamics.snapshot',
@@ -208,17 +240,19 @@ export function SuspensionPosition() {
     { equality: shallow }
   );
   return (
-    <MetricFrame config={config} title="Suspension">
+    <MetricFrame config={config} title={title}>
       <FourCorners
+        t={t}
         values={deflection}
         transform={(value) => value * 1000}
-        suffix=" mm"
+        suffix={suffix}
       />
     </MetricFrame>
   );
 }
 
 export function TrackClock() {
+  const title = useTitle(useT('widgets/trackclock'));
   const config = useSettings('trackclock');
   const snapshot = useSessionBarSnapshot();
   const seconds = snapshot?.sessionTimeOfDay ?? null;
@@ -227,7 +261,7 @@ export function TrackClock() {
       ? '—'
       : `${String(Math.floor(seconds / 3600) % 24).padStart(2, '0')}:${String(Math.floor(seconds / 60) % 60).padStart(2, '0')}:${String(Math.floor(seconds) % 60).padStart(2, '0')}`;
   return (
-    <MetricFrame config={config} title="Track clock">
+    <MetricFrame config={config} title={title}>
       <div className="text-center font-mono text-2xl font-bold">{clock}</div>
     </MetricFrame>
   );
@@ -240,6 +274,7 @@ const selectSteeringWheelAngleMax = (snapshot: CarConditionSnapshot) =>
   snapshot.steeringWheelAngleMax;
 
 export function SteeringMeter() {
+  const title = useTitle(useT('widgets/steeringmeter'));
   const config = useSettings('steeringmeter');
   const wheelAngle = useChannelSelector(
     'driver-controls.snapshot',
@@ -255,7 +290,7 @@ export function SteeringMeter() {
       ? Math.max(-1, Math.min(1, (angle as number) / (max as number)))
       : null;
   return (
-    <MetricFrame config={config} title="Steering">
+    <MetricFrame config={config} title={title}>
       <div className="relative mt-4 h-3 rounded bg-slate-700">
         <div className="absolute left-1/2 h-full border-l border-white" />
         {ratio !== null && (
@@ -281,6 +316,7 @@ const formatDistance = (meters: number, divisor: number) =>
   (meters / divisor).toFixed(2);
 
 export function CruiseOdometer() {
+  const t = useT('widgets/cruiseodometer');
   const config = useSettings('cruiseodometer') as
     CruiseOdometerConfig | undefined;
   const trackLength = useTrackLength();
@@ -325,16 +361,16 @@ export function CruiseOdometer() {
     }
   );
   return (
-    <MetricFrame config={config} title="Cruise / odometer">
+    <MetricFrame config={config} title={t('title')}>
       <div className="grid grid-cols-2 text-center">
         <div>
-          <div className="text-xs text-slate-500">Track</div>
+          <div className="text-xs text-slate-500">{t('odometer.track')}</div>
           <div className="font-mono text-lg">
             {position ?? '—'} {unit}
           </div>
         </div>
         <div>
-          <div className="text-xs text-slate-500">Trip</div>
+          <div className="text-xs text-slate-500">{t('odometer.trip')}</div>
           <div className="font-mono text-lg">
             {formatDistance(odometer, divisor)} {unit}
           </div>

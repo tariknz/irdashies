@@ -17,8 +17,8 @@ describe('mapLmuTelemetry', () => {
     const t = mapLmuTelemetry(fixture());
     // Both clocks are the player's 100 Hz mElapsedTime, not scoring's 5 Hz
     // mCurrentET (1250.5 in the fixture). See the session-clock specs below.
-    expect(t.SessionTick.value[0]).toBe(250.4);
-    expect(t.SessionTime.value[0]).toBe(250.4);
+    expect(t.SessionTick.value[0]).toBe(1250.4);
+    expect(t.SessionTime.value[0]).toBe(1250.4);
     expect(t.SessionTimeTotal.value[0]).toBe(3600);
     expect(t.SessionTimeRemain.value[0]).toBe(2349.5);
     // The fixture is session 1 -- practice -- which is always timed, so both
@@ -72,7 +72,8 @@ describe('mapLmuTelemetry', () => {
 
   it('keeps the race length through the green with the bridge session identity', () => {
     const state = createLmuSessionLengthState();
-    const identity = createLmuSessionIdentity();
+    let now = 0;
+    const identity = createLmuSessionIdentity({ now: () => now });
     const frame = (
       gamePhase: number,
       currentET: number,
@@ -94,11 +95,11 @@ describe('mapLmuTelemetry', () => {
       frame(5, 127.8, 1928, 1799.8),
       frame(5, 237.8, 1928, 1689.8),
     ].map((raw) => {
+      now = raw.currentET * 1000;
       identity.observe({
         trackName: raw.trackName,
         session: raw.session,
         serverName: raw.serverName,
-        endET: raw.endET,
         currentET: raw.currentET,
       });
       return mapLmuTelemetry(
@@ -115,6 +116,79 @@ describe('mapLmuTelemetry', () => {
     });
 
     expect(totals).toEqual([1800, 1800, 1800, 1800, 1800]);
+  });
+
+  describe('LmuSessionOver', () => {
+    const over = (
+      change: Partial<ReturnType<typeof fixture>>,
+      gameState?: 'driving' | 'notInSession' | 'notInGame',
+      sessionEnded = false
+    ) => {
+      const raw = { ...fixture(), ...change };
+      const identity = createLmuSessionIdentity();
+      identity.observe({
+        trackName: raw.trackName,
+        session: raw.session,
+        currentET: raw.currentET,
+        sessionEnded,
+      });
+      return mapLmuTelemetry(
+        raw,
+        undefined,
+        undefined,
+        undefined,
+        identity,
+        undefined,
+        undefined,
+        gameState
+      ).LmuSessionOver?.value[0];
+    };
+
+    it.each([
+      ['practice under way', { session: 1, gamePhase: 5 }, false],
+      ['practice time up', { session: 1, gamePhase: 8 }, true],
+      ['qualifying time up', { session: 5, gamePhase: 8 }, true],
+      // The leader is home, the rest are still racing.
+      ['race flag shown', { session: 10, gamePhase: 8 }, false],
+    ])('%s: %s', (_, change, expected) => {
+      expect(over(change)).toBe(expected);
+    });
+
+    it('ends a race when the sim says so or the player leaves it', () => {
+      const race = { session: 10, gamePhase: 5 };
+      expect(over(race, 'driving')).toBe(false);
+      expect(over(race, 'driving', true)).toBe(true);
+      expect(over(race, 'notInSession')).toBe(true);
+      expect(over(race, 'notInGame')).toBe(true);
+    });
+  });
+
+  it('does not open a session on the clock of the one before', () => {
+    const clock = (elapsedTime: number, currentET: number) =>
+      mapLmuTelemetry({ ...fixture(), elapsedTime, currentET }).SessionTime
+        .value[0];
+    expect(clock(100.12, 100)).toBe(100.12);
+    expect(clock(102.4, 100)).toBe(102.4);
+    // Loading the race: the player's clock still reads qualifying's end.
+    expect(clock(665.58, 0)).toBe(0);
+  });
+
+  it('says when the session clock stands still', () => {
+    const stopped = (clockStopped?: boolean) =>
+      mapLmuTelemetry(
+        fixture(),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        clockStopped
+      ).LmuClockStopped?.value[0];
+    expect(stopped()).toBe(false);
+    expect(stopped(true)).toBe(true);
   });
 
   it('maps game phase to iRacing session state', () => {
@@ -686,7 +760,7 @@ describe('mapLmuTelemetry lap-distance reconstruction', () => {
     let previous = -Infinity;
     for (let i = 0; i < 200; i += 1) {
       const raw = fixture();
-      raw.elapsedTime = 250.4 + i * 0.008;
+      raw.elapsedTime = 1250.4 + i * 0.008;
       const value = mapLmuTelemetry(raw, state).LapDistPct?.value[0] as number;
       expect(value).toBeGreaterThanOrEqual(previous);
       previous = value;
@@ -700,12 +774,12 @@ describe('mapLmuTelemetry session clock', () => {
     // sample inside a 200 ms window with an identical time.
     const raw = fixture();
     raw.currentET = 1250.5;
-    raw.elapsedTime = 250.4;
+    raw.elapsedTime = 1250.4;
 
     const t = mapLmuTelemetry(raw);
 
-    expect(t.SessionTime?.value[0]).toBe(250.4);
-    expect(t.SessionTick?.value[0]).toBe(250.4);
+    expect(t.SessionTime?.value[0]).toBe(1250.4);
+    expect(t.SessionTick?.value[0]).toBe(1250.4);
   });
 
   it('falls back to scoring when there is no player car', () => {
@@ -1485,6 +1559,31 @@ describe('mapLmuTelemetry penalty kinds', () => {
     expect(
       Array.isArray(mapLmuTelemetry(fixture()).LmuCarIdxPenalties?.value)
     ).toBe(true);
+  });
+});
+
+describe('mapLmuTelemetry contacts', () => {
+  it('publishes the contacts it is given, and no channel without them', () => {
+    const contacts = {
+      time: { value: [-1, 1249.5] },
+      strength: { value: [-1, 2630] },
+    };
+    const t = mapLmuTelemetry(
+      fixture(),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      contacts
+    );
+    expect(t.LmuCarIdxContactTime).toBe(contacts.time);
+    expect(t.LmuCarIdxContactStrength).toBe(contacts.strength);
+    expect(mapLmuTelemetry(fixture()).LmuCarIdxContactTime).toBeUndefined();
   });
 });
 

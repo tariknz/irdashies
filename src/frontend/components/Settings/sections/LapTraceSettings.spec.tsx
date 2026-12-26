@@ -261,7 +261,7 @@ describe('LapTraceSettings', () => {
     for (const label of [
       'Sound at 3 seconds',
       'Sound at 2 seconds',
-      'Sound at 1 seconds',
+      'Sound at 1 second',
       'Sound at brake point',
     ]) {
       const legend = screen.getByText(label);

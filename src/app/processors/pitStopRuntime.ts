@@ -1,9 +1,13 @@
 import type {
-  PitStopRecord,
+  PitStopArchive,
+  TyreHistoryUpdate,
+  CompoundConfig,
+  DashboardLayout,
   PitStopSessionKey,
   Session,
   Telemetry,
 } from '@irdashies/types';
+import { needsTyreHistory } from '@irdashies/types';
 import type { ChannelBus } from '../bridge/channelBus';
 import type { SessionLifecycle } from '../sessionLifecycle';
 import { PitStopProcessor } from './PitStopProcessor';
@@ -11,31 +15,52 @@ import logger from '../logger';
 import type { PerformanceSections } from '../perfMetrics';
 
 export interface PitStopPersistence {
-  load(key: PitStopSessionKey): Promise<PitStopRecord[] | null>;
-  save(
-    key: PitStopSessionKey,
-    stops: readonly PitStopRecord[]
-  ): void | Promise<void>;
+  load(key: PitStopSessionKey): Promise<PitStopArchive | null>;
+  save(key: PitStopSessionKey, archive: PitStopArchive): void;
 }
 
 const CHANNEL = 'pit-stops.snapshot';
 
+export function gantryPitLogEnabled(layout?: DashboardLayout): boolean {
+  return (
+    layout?.widgets.some(
+      ({ id, type, enabled }) => enabled && (type ?? id) === 'gantry'
+    ) ?? false
+  );
+}
+
+export function shouldRecordPitStops(layout?: DashboardLayout): boolean {
+  return (
+    gantryPitLogEnabled(layout) ||
+    (layout?.widgets.some((widget) => {
+      if (!widget.enabled) return false;
+      const type = widget.type ?? widget.id;
+      if (type !== 'standings' && type !== 'relative') return false;
+      const order = widget.config?.displayOrder;
+      return needsTyreHistory(
+        widget.config?.compound as CompoundConfig | undefined,
+        Array.isArray(order) ? order : undefined
+      );
+    }) ??
+      false)
+  );
+}
+
 /**
- * Hosts pit stop recording outside the ProcessorHost, the way lap history is
- * hosted: an enabled Gantry keeps recording while its window is closed, and a
- * user who never enables it pays no frame cost. Finished stops are saved per
+ * An enabled Gantry or tyre history keeps recording while hidden. Finished stops are saved per
  * session so a restart mid-race keeps them.
  */
 export class PitStopRuntime {
   private readonly processor = new PitStopProcessor();
   private enabled = true;
+  private publishGantryLog = true;
   private replayPaused = false;
   private lastPublishedVersion = -1;
   private lastSavedVersion = -1;
   private subscribers = 0;
-  /** The session a restore was last started for. */
-  private restoreKey = '';
-  private restorePending = false;
+  private tyreSubscribers = 0;
+  private lastTyres?: TyreHistoryUpdate | null;
+  private restore?: { id: string; state: 'pending' | 'loaded' | 'failed' };
   private readonly disconnects: (() => void)[];
 
   constructor(
@@ -44,12 +69,20 @@ export class PitStopRuntime {
     private readonly metrics: PerformanceSections,
     private readonly persistence: PitStopPersistence
   ) {
+    this.tyreSubscribers = bus.subscriberCount('tyre-history.snapshot');
+    this.subscribers = bus.subscriberCount(CHANNEL);
     this.disconnects = [
       lifecycle.onDisconnect(() => {
         this.processor.onLifecycle({ type: 'disconnect' });
-        this.publish(false);
+        if (this.publish(false)) this.save();
       }),
       bus.onSubscriberCountChanged((channel, count) => {
+        if (channel === 'tyre-history.snapshot') {
+          this.tyreSubscribers = count;
+          if (!count) this.lastTyres = undefined;
+          else this.publishTyres();
+          return;
+        }
         if (channel !== CHANNEL) return;
         const gained = count > 0 && this.subscribers === 0;
         this.subscribers = count;
@@ -63,10 +96,9 @@ export class PitStopRuntime {
     this.processor.init(session);
     if (this.processor.snapshot().subSessionId !== previous) {
       // A restore still loading belongs to the previous event.
-      this.restoreKey = '';
-      this.restorePending = false;
+      this.restore = undefined;
     }
-    this.publish(false);
+    if (this.publish(false)) this.save();
   }
 
   onFrame(frame: Telemetry): void {
@@ -75,14 +107,23 @@ export class PitStopRuntime {
     this.processor.onFrame(frame);
     this.metrics.markEnd('pitStopProcessing');
     this.restoreIfNewSession();
-    this.publish(false);
+    if (this.publish(false)) this.save();
   }
 
-  updateEnabled(enabled: boolean): void {
-    if (enabled === this.enabled) return;
-    this.enabled = enabled;
-    // Re-baseline: cars moved on while recording was off.
-    this.processor.onLifecycle({ type: 'enter', replay: false });
+  /** Only the saved overlay layout controls capture. Subscriptions only read it. */
+  updateEnabled(enabled: boolean, publishGantryLog: boolean): void {
+    if (enabled !== this.enabled) {
+      this.enabled = enabled;
+      // Re-baseline: cars moved on while recording was off.
+      this.processor.onLifecycle({ type: 'enter', replay: false });
+      if (!enabled) this.publishTyres();
+    }
+    if (publishGantryLog !== this.publishGantryLog) {
+      this.publishGantryLog = publishGantryLog;
+      if (publishGantryLog) this.publish(true);
+      else
+        this.bus.publish(CHANNEL, { ...this.processor.snapshot(), stops: [] });
+    }
   }
 
   /** Pauses while an iRacing replay file is loaded; scrubbing is not racing. */
@@ -112,50 +153,78 @@ export class PitStopRuntime {
   private restoreIfNewSession(): void {
     const key = this.currentKey();
     const id = this.currentKeyId();
-    if (!key || !id || id === this.restoreKey) return;
-    this.restoreKey = id;
-    this.restorePending = true;
+    if (!key || !id || id === this.restore?.id) return;
+    const request: NonNullable<typeof this.restore> = { id, state: 'pending' };
+    this.restore = request;
+    const isCurrent = () =>
+      request === this.restore && id === this.currentKeyId();
     this.persistence
       .load(key)
-      .then((stops) => {
-        if (id !== this.restoreKey || id !== this.currentKeyId() || !stops)
-          return;
-        if (this.processor.restore(stops)) {
+      .then((archive) => {
+        if (!isCurrent()) return;
+        if (archive && this.processor.restore(archive.stops, archive.tyres)) {
           logger.info(
-            `[PitStops] restored ${stops.length} stops for session ${id}`
+            `[PitStops] restored ${archive.stops.length} stops for session ${id}`
           );
-          this.publish(true);
         }
-      })
-      .catch((err) =>
-        logger.warn('[PitStops] Failed to read stored pit stops:', err)
-      )
-      .finally(() => {
-        if (id !== this.restoreKey) return;
-        this.restorePending = false;
+        request.state = 'loaded';
+        this.publish(true);
+        // Finishing a restore can release saves from before capture was disabled.
         this.save();
+      })
+      .catch((err) => {
+        if (!isCurrent()) return;
+        request.state = 'failed';
+        logger.warn('[PitStops] Failed to read stored pit stops:', err);
+        this.publishTyres();
       });
   }
 
-  private publish(force: boolean): void {
+  private publishTyres(): void {
+    if (!this.tyreSubscribers) return;
+    const ready =
+      this.enabled &&
+      this.processor.snapshot().sessionNum !== null &&
+      this.restore?.state !== 'pending';
+    if (ready) {
+      const cars = this.processor.tyreHistory();
+      const countsAvailable = this.restore?.state !== 'failed';
+      if (
+        this.lastTyres?.cars === cars &&
+        this.lastTyres.countsAvailable === countsAvailable
+      )
+        return;
+      this.lastTyres = { cars, countsAvailable };
+    } else {
+      if (this.lastTyres === null) return;
+      this.lastTyres = null;
+    }
+    this.bus.publish('tyre-history.snapshot', this.lastTyres);
+  }
+
+  private publish(force: boolean): boolean {
     const snapshot = this.processor.snapshot();
-    if (!force && snapshot.version === this.lastPublishedVersion) return;
+    if (!force && snapshot.version === this.lastPublishedVersion) return false;
     this.lastPublishedVersion = snapshot.version;
     this.metrics.markStart('pitStopPublication');
-    this.bus.publish(CHANNEL, snapshot);
+    if (this.publishGantryLog) this.bus.publish(CHANNEL, snapshot);
+    this.publishTyres();
     this.metrics.markEnd('pitStopPublication');
-    this.save();
+    return true;
   }
 
   /** Writes on any change; the store debounces and drops stops in progress. */
   private save(): void {
-    if (this.restorePending) return;
+    if (this.restore?.state !== 'loaded') return;
     const key = this.currentKey();
     if (!key) return;
     const { stops, version } = this.processor.snapshot();
     if (version === this.lastSavedVersion) return;
     this.lastSavedVersion = version;
     if (stops.some((stop) => stop.exitTime !== null))
-      this.persistence.save(key, stops);
+      this.persistence.save(key, {
+        stops,
+        tyres: this.processor.tyreArchive(),
+      });
   }
 }

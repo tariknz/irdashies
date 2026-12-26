@@ -1,5 +1,6 @@
 import { Decorator, Meta, StoryObj } from '@storybook/react-vite';
 import { Standings } from './Standings';
+import { REACTIVE_COLUMNS } from './reactiveColumns';
 import {
   CaptureChannelDecorator,
   TelemetryDecorator,
@@ -60,6 +61,8 @@ import {
 } from './hooks';
 import { useDriverIncidents, useSessionLapCount, useBrakeBias } from './hooks';
 import { useCurrentTime } from './hooks/useCurrentTime';
+import { carClassLabel } from './hooks/getCarClassDisplayName';
+import { useT } from '@irdashies/i18n';
 import { useTrackWetness } from './hooks/useTrackWetness';
 import { usePrecipitation } from './hooks/usePrecipitation';
 import { useTrackTemperature } from './hooks/useTrackTemperature';
@@ -84,6 +87,7 @@ const StandingsWithoutHeaderFooter = () => {
 
   const standings = useDriverStandings(settings);
   const classStats = useCarClassStats();
+  const t = useT('widgets/standings');
   const numCarClasses = useWeekendInfoNumCarClasses();
   const isMultiClass = (numCarClasses ?? 0) > 1;
   const highlightColor = useHighlightColor();
@@ -107,7 +111,7 @@ const StandingsWithoutHeaderFooter = () => {
               <Fragment key={classId}>
                 <DriverClassHeader
                   key={classId}
-                  className={classStats?.[classId]?.shortName}
+                  className={carClassLabel(classStats?.[classId], classId, t)}
                   classColor={
                     isMultiClass ? classStats?.[classId]?.color : highlightColor
                   }
@@ -239,6 +243,21 @@ export const Primary: Story = {
   decorators: [TelemetryDecorator()],
 };
 
+/**
+ * Every column that can be reactive is: each stays hidden until a driver has
+ * data for it, and the widget fits its content.
+ */
+export const ReactiveColumns: Story = {
+  decorators: [
+    TelemetryDecoratorWithConfig(undefined, {
+      standings: {
+        reactiveColumns: Object.keys(REACTIVE_COLUMNS),
+        lapTimeDeltas: { enabled: true, numLaps: 3 },
+      },
+    }),
+  ],
+};
+
 export const RowSeparators: Story = {
   decorators: [
     TelemetryDecoratorWithConfig(undefined, {
@@ -342,6 +361,7 @@ const StandingsWithIRatingCalculation = () => {
   const { isDriving } = useDrivingState();
   const standings = useDriverStandings(settings);
   const classStats = useCarClassStats();
+  const t = useT('widgets/standings');
   const numCarClasses = useWeekendInfoNumCarClasses();
   const isMultiClass = (numCarClasses ?? 0) > 1;
   const highlightColor = useHighlightColor();
@@ -399,7 +419,7 @@ const StandingsWithIRatingCalculation = () => {
               <Fragment key={classId}>
                 <DriverClassHeader
                   key={classId}
-                  className={classStats?.[classId]?.shortName}
+                  className={carClassLabel(classStats?.[classId], classId, t)}
                   classColor={
                     isMultiClass ? classStats?.[classId]?.color : highlightColor
                   }
@@ -659,6 +679,22 @@ export const TeamSession: Story = {
   ],
 };
 
+const reactiveTeamCapture = '/test-data/1763227688917';
+
+export const ReactiveTeamNames: Story = {
+  decorators: [
+    CaptureChannelDecorator(reactiveTeamCapture),
+    TelemetryDecoratorWithConfig(reactiveTeamCapture, {
+      standings: {
+        driverName: { enabled: false },
+        teamName: { enabled: true },
+        pitStatus: { enabled: true },
+        reactiveColumns: ['pitStatus'],
+      },
+    }),
+  ],
+};
+
 export const TeamSessionWithoutSubtext: Story = {
   decorators: [
     TelemetryDecoratorWithConfig('/test-data/1763227688917', {
@@ -753,6 +789,7 @@ const StandingsWithoutHeader = () => {
 
   const standings = useDriverStandings(settings);
   const classStats = useCarClassStats();
+  const t = useT('widgets/standings');
   const numCarClasses = useWeekendInfoNumCarClasses();
   const isMultiClass = (numCarClasses ?? 0) > 1;
   const highlightColor = useHighlightColor();
@@ -776,7 +813,7 @@ const StandingsWithoutHeader = () => {
               <Fragment key={classId}>
                 <DriverClassHeader
                   key={classId}
-                  className={classStats?.[classId]?.shortName}
+                  className={carClassLabel(classStats?.[classId], classId, t)}
                   classColor={
                     isMultiClass ? classStats?.[classId]?.color : highlightColor
                   }
@@ -908,6 +945,7 @@ const StandingsWithoutFooter = () => {
 
   const standings = useDriverStandings(settings);
   const classStats = useCarClassStats();
+  const t = useT('widgets/standings');
   const numCarClasses = useWeekendInfoNumCarClasses();
   const isMultiClass = (numCarClasses ?? 0) > 1;
   const highlightColor = useHighlightColor();
@@ -934,7 +972,7 @@ const StandingsWithoutFooter = () => {
               <Fragment key={classId}>
                 <DriverClassHeader
                   key={classId}
-                  className={classStats?.[classId]?.shortName}
+                  className={carClassLabel(classStats?.[classId], classId, t)}
                   classColor={
                     isMultiClass ? classStats?.[classId]?.color : highlightColor
                   }
@@ -1162,6 +1200,7 @@ const StandingsWithFullHeader = () => {
 
   const standings = useDriverStandings(settings);
   const classStats = useCarClassStats();
+  const t = useT('widgets/standings');
   const numCarClasses = useWeekendInfoNumCarClasses();
   const isMultiClass = (numCarClasses ?? 0) > 1;
   const highlightColor = useHighlightColor();
@@ -1186,7 +1225,7 @@ const StandingsWithFullHeader = () => {
               <Fragment key={classId}>
                 <DriverClassHeader
                   key={classId}
-                  className={classStats?.[classId]?.shortName}
+                  className={carClassLabel(classStats?.[classId], classId, t)}
                   classColor={
                     isMultiClass ? classStats?.[classId]?.color : highlightColor
                   }

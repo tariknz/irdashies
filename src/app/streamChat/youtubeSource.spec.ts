@@ -147,9 +147,9 @@ describe('parseYoutubeAction', () => {
       })
     );
     expect(parsed?.badges).toEqual([
-      { kind: 'owner', label: 'Owner' },
-      { kind: 'moderator', label: 'Moderator' },
-      { kind: 'verified', label: 'Verified' },
+      { kind: 'owner' },
+      { kind: 'moderator' },
+      { kind: 'verified' },
       {
         kind: 'member',
         label: 'Member (2 years)',

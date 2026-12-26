@@ -30,6 +30,8 @@ export interface PitStopData {
   receivedAt: number;
   /** The session the stops were recorded in. */
   sessionNum: number | null;
+  /** The session clock is standing still, so stops in progress do not age. */
+  clockStopped?: boolean;
 }
 
 const isEmptyRoster = (drivers: readonly unknown[] | undefined) =>
@@ -128,6 +130,7 @@ const useLivePitStopData = (): PitStopData => {
           : (classes[0]?.id ?? null),
       receivedAt,
       sessionNum: snapshot?.sessionNum ?? null,
+      clockStopped: snapshot?.clockStopped,
     };
   }, [
     snapshot,

@@ -13,6 +13,7 @@ export default defineWidgetManifest({
     height: 227,
   },
   config: {
+    showPitRoad: false,
     turnLabels: {
       enabled: false,
       labelType: 'both',
@@ -20,6 +21,7 @@ export default defineWidgetManifest({
       labelFontSize: 100,
     },
     showCarNumbers: true,
+    showDriverStatus: false,
     invertTrackColors: false,
     driverCircleSize: 40,
     playerCircleSize: 40,
@@ -65,6 +67,12 @@ export default defineWidgetManifest({
       label: 'Invert Track Colors',
       description: 'Swap black and white colors for the track',
     },
+    showPitRoad: {
+      type: 'boolean',
+      label: 'Show Pit Road',
+      description:
+        'Draw the pit lane and route cars along it on supported iRacing layouts.',
+    },
     'turnLabels.labelType': {
       type: 'enum',
       label: 'Display Mode',
@@ -93,6 +101,12 @@ export default defineWidgetManifest({
       type: 'boolean',
       label: 'Show Car Numbers',
       description: 'Display car numbers on driver circles',
+    },
+    showDriverStatus: {
+      type: 'boolean',
+      label: 'Show driver status',
+      description:
+        'Show a repair, penalty or slowdown ring around affected cars',
     },
     driverCircleSize: {
       type: 'number',

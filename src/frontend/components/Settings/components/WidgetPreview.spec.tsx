@@ -214,6 +214,23 @@ describe('settings widget preview', () => {
     expect(toggleDemo).not.toHaveBeenCalled();
   });
 
+  it('names all eight resize handles', () => {
+    render(<WidgetPreview widgetId="broadcastticker" />);
+    for (const name of [
+      'top',
+      'bottom',
+      'left',
+      'right',
+      'top left',
+      'top right',
+      'bottom left',
+      'bottom right',
+    ])
+      expect(
+        screen.getByRole('button', { name: `Resize widget ${name}` })
+      ).toBeInTheDocument();
+  });
+
   it('resizes only the demo frame, including at a fitted scale, and resets its dimensions', () => {
     render(<WidgetPreview widgetId="broadcastticker" />);
     const frame = screen.getByTitle('Broadcast Ticker demo');
@@ -241,7 +258,7 @@ describe('settings widget preview', () => {
     expect(disconnect).not.toHaveBeenCalled();
   });
 
-  it('asks for a steady player demo for the lap trace, and the full one otherwise', async () => {
+  it('requests the matching demo for each preview', async () => {
     const ready = async (widgetId: string, title: string) => {
       const { unmount } = render(<WidgetPreview widgetId={widgetId} />);
       const frame = screen.getByTitle(title) as HTMLIFrameElement;
@@ -256,8 +273,15 @@ describe('settings widget preview', () => {
       unmount();
     };
     await ready('laptrace', 'Lap Trace demo');
+    await ready('standings', 'Standings demo');
+    await ready('relative', 'Relative demo');
     await ready('input', 'Input Traces demo');
-    expect(connect.mock.calls).toEqual([['steadyPlayer'], ['full']]);
+    expect(connect.mock.calls).toEqual([
+      ['steadyPlayer'],
+      ['tyres'],
+      ['tyres'],
+      ['full'],
+    ]);
   });
 
   it('tells the frame which sim the settings window sees', async () => {

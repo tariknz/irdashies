@@ -264,7 +264,7 @@ export async function publishIRacingSDKEvents(
       resume?.();
       resume = undefined;
     };
-    const league = createLeagueAdapter();
+    const league = createLeagueAdapter({ fillCarClasses: true });
     // Until a session carrying the change is published.
     let leagueChanged = false;
     // Until the session has been read once for it: a failed read leaves the

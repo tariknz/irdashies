@@ -2,13 +2,15 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
-import type { LapHistorySnapshot } from '@irdashies/types';
+import type { LapHistorySnapshot, Telemetry } from '@irdashies/types';
 import {
   LAP_CROSSING_IN_PIT,
   LAP_CROSSING_LAPPED,
   LAP_CROSSING_OFF_TRACK,
+  LAP_HISTORY_CAPACITY,
 } from '@irdashies/types';
 import logger from '../logger';
+import { LapHistoryProcessor } from '../processors/LapHistoryProcessor';
 
 let tmpDir: string;
 
@@ -435,6 +437,51 @@ describe('lapHistoryStorage', () => {
     expect(target.count[0]).toBe(2);
   });
 
+  it.each([
+    { savedCars: 64, liveCars: 72 },
+    { savedCars: 72, liveCars: 64 },
+  ])(
+    'resumes a $savedCars-slot archive on a $liveCars-slot feed',
+    async ({ savedCars, liveCars }) => {
+      const { rehydrateLapHistory } = await import('./lapHistoryStorage');
+      const source = makeSnapshot(savedCars, LAP_HISTORY_CAPACITY);
+      const savedCar = savedCars - 1;
+      const savedSlot = savedCar * LAP_HISTORY_CAPACITY;
+      const crossing = { lap: 4, sessionTime: 90, classPosition: 2, flags: 0 };
+      append(source, savedCar, crossing);
+      source.position = source.lap.map((_, slot) =>
+        slot === savedSlot ? 3 : 0
+      );
+
+      const processor = new LapHistoryProcessor();
+      const tick = (cars: number, lap: number, time: number) => {
+        processor.onFrame({
+          SessionNum: { value: [0] },
+          SessionTime: { value: [time] },
+          CarIdxLap: { value: new Array<number>(cars).fill(lap) },
+        } as unknown as Telemetry);
+      };
+      tick(liveCars, 5, 100);
+      const target = processor.snapshot();
+      const { count, lap } = target;
+      expect(rehydrateLapHistory(fileOf(source), target)).toBe(true);
+      expect(target.carCount).toBe(72);
+      expect(target.count).toBe(count);
+      expect(target.lap).toBe(lap);
+      expect(target.position).toHaveLength(72 * LAP_HISTORY_CAPACITY);
+      expect(readBack(target, savedCar)).toEqual([crossing]);
+
+      tick(72, 5, 110);
+      tick(72, 6, 200);
+      expect(readBack(target, savedCar)).toEqual([
+        crossing,
+        { lap: 5, sessionTime: 200, classPosition: 0, flags: 0 },
+      ]);
+      expect(target.position?.[savedSlot]).toBe(3);
+      expect(target.position?.[savedSlot + 1]).toBe(0);
+    }
+  );
+
   it('clearLapHistory removes the session file', async () => {
     const { saveLapHistory, clearLapHistory, loadLapHistory } =
       await import('./lapHistoryStorage');
@@ -784,4 +831,16 @@ it('refuses ring eviction and partial recovery of a damaged lap file', async () 
   fs.writeFileSync(file, bad);
   await expect(mergeLapHistory('123', saved, tmpDir)).rejects.toThrow();
   expect(fs.readFileSync(file, 'utf8')).toBe(bad);
+});
+
+it('retains dropped flags even when every scanned crossing already exists', async () => {
+  const { mergeLapHistory, loadLapHistory } =
+    await import('./lapHistoryStorage');
+  const saved = makeSnapshot(2, 1);
+  append(saved, 0, { lap: 3, sessionTime: 90, classPosition: 2, flags: 0 });
+  await mergeLapHistory('123', { ...saved, dropped: [0, 1] }, tmpDir);
+  await mergeLapHistory('123', { ...saved, dropped: [1, 0] }, tmpDir);
+  expect((await loadLapHistory('123', tmpDir))?.sessions[0].dropped).toEqual([
+    1, 1,
+  ]);
 });

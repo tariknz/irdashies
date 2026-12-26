@@ -1,5 +1,9 @@
 import { defaultSessionBar } from '../sessionBar';
-import { numberOptions, timeFormatOptions } from './properties';
+import {
+  compoundProperties,
+  numberOptions,
+  timeFormatOptions,
+} from './properties';
 import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
@@ -15,6 +19,7 @@ export default defineWidgetManifest({
     height: 774,
   },
   config: {
+    manufacturerLogoStyle: 'colour',
     customClassOrdering: false,
     useLivePosition: false,
     iratingChange: {
@@ -62,6 +67,7 @@ export default defineWidgetManifest({
     driverRow: {
       opacity: 70,
     },
+    reactiveColumns: [],
     rowSeparators: false,
     countryFlags: {
       enabled: true,
@@ -72,6 +78,7 @@ export default defineWidgetManifest({
     driverName: {
       enabled: true,
       showStatusBadges: true,
+      reactiveStatusBadges: true,
       removeNumbersFromName: false,
       subtext: 'teamName',
     },
@@ -89,6 +96,10 @@ export default defineWidgetManifest({
     },
     compound: {
       enabled: true,
+      displayMode: 'stack',
+      history: 'current',
+      iconStyle: 'original',
+      showPitCount: false,
     },
     carManufacturer: {
       enabled: true,
@@ -176,6 +187,7 @@ export default defineWidgetManifest({
     },
   },
   properties: {
+    ...compoundProperties,
     customClassOrdering: {
       type: 'boolean',
       label: 'Position-based class ordering',
@@ -398,6 +410,12 @@ export default defineWidgetManifest({
     'driverName.showStatusBadges': {
       type: 'boolean',
       label: 'Status Badges',
+    },
+    'driverName.reactiveStatusBadges': {
+      type: 'boolean',
+      label: 'Badges Add Width',
+      description:
+        'With Hide when empty on, status badges widen the name column. Uncheck to keep the name column at a fixed width.',
     },
   },
 });

@@ -43,8 +43,8 @@ describe('CarSystemsProcessor', () => {
       // A Formula Vee exposes brake bias and nothing else.
       processor.onFrame(frame({ dcBrakeBias: 48 }));
 
-      expect(processor.snapshot().adjustments.map((a) => a.label)).toEqual([
-        'Brake Bias',
+      expect(processor.snapshot().adjustments.map((a) => a.key)).toEqual([
+        'dcBrakeBias',
       ]);
     });
 
@@ -58,13 +58,11 @@ describe('CarSystemsProcessor', () => {
         })
       );
 
-      // The snapshot carries the full label; the widget renders the short form
-      // from the shared catalogue, so this is the settings-facing name.
-      expect(processor.snapshot().adjustments.map((a) => a.label)).toEqual([
-        'Brake Bias',
-        'ABS',
-        'Traction Control',
-        'Throttle Shape',
+      expect(processor.snapshot().adjustments.map((a) => a.key)).toEqual([
+        'dcBrakeBias',
+        'dcABS',
+        'dcTractionControl',
+        'dcThrottleShape',
       ]);
     });
 
@@ -103,10 +101,10 @@ describe('CarSystemsProcessor', () => {
         })
       );
 
-      expect(processor.snapshot().adjustments.map((a) => a.label)).toEqual([
-        'Brake Bias',
-        'Deploy Level',
-        'Regen Level',
+      expect(processor.snapshot().adjustments.map((a) => a.key)).toEqual([
+        'dcBrakeBias',
+        'dcMGUKDeployFixed',
+        'dcMGUKRegenGain',
       ]);
       expect(byKey(processor, 'dcMGUKRegenGain')?.value).toBe(0.7);
       expect(byKey(processor, 'dcMGUKRegenGain')?.isOff).toBe(false);
@@ -141,10 +139,10 @@ describe('CarSystemsProcessor', () => {
         frame({ dcBrakeBias: 46.814, dcFuelMixture: 1, dcWeightJackerRight: 0 })
       );
 
-      expect(processor.snapshot().adjustments.map((a) => a.label)).toEqual([
-        'Brake Bias',
-        'Fuel Mixture',
-        'Weight Jacker',
+      expect(processor.snapshot().adjustments.map((a) => a.key)).toEqual([
+        'dcBrakeBias',
+        'dcFuelMixture',
+        'dcWeightJackerRight',
       ]);
     });
 
@@ -212,9 +210,6 @@ describe('CarSystemsProcessor', () => {
         ['dcBrakeBias', 52],
         ['dcPeakBrakeBias', 3],
       ]);
-      expect(byKey(processor, 'dcPeakBrakeBias')?.label).toBe(
-        'Rear Brake Valve'
-      );
     });
 
     it('does not discover anything from an out-of-car frame', () => {

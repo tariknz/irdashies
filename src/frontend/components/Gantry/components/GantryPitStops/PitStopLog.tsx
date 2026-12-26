@@ -58,7 +58,10 @@ interface LogRowProps {
 const LogRow = memo(
   ({ row, followed, receivedAt, showClass, replay }: LogRowProps) => {
     const { stop, car } = row;
-    const compoundChanged = stop.compoundOut !== stop.compoundIn;
+    const compoundChanged =
+      stop.compoundIn >= 0 &&
+      stop.compoundOut >= 0 &&
+      stop.compoundIn !== stop.compoundOut;
     const sessionNum = replay.sessionNum;
     const canReplay = replay.available && sessionNum !== null && !!car;
     const handleReplay = () => {
@@ -154,9 +157,11 @@ const LogRow = memo(
             {stop.kind === 'tow' && (
               <Badge tone="bg-orange-500/20 text-orange-400">Towed</Badge>
             )}
-            {stop.exitTime !== null && stop.stallTime === null && (
-              <Badge tone="bg-white/10 text-slate-300">Drive-through</Badge>
-            )}
+            {stop.exitTime !== null &&
+              stop.stallTime === null &&
+              !stop.endedWithSession && (
+                <Badge tone="bg-white/10 text-slate-300">Drive-through</Badge>
+              )}
           </div>
         </td>
         <td className="px-2 py-1 text-right">

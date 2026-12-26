@@ -2,6 +2,9 @@ import { render } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { ReactElement } from 'react';
 import { DriverNameCell } from './DriverNameCell';
+import { windowLanguage } from '../../../../../i18n/windowLanguage';
+
+const t = windowLanguage.getSnapshot().translator('widgets/standings');
 
 const renderInTable = (component: ReactElement) => {
   return render(
@@ -42,14 +45,16 @@ describe('DriverNameCell', () => {
     delete (HTMLElement.prototype as any).animate;
   });
   it('renders the driver name when not hidden', () => {
-    const { container } = renderInTable(<DriverNameCell name="Driver A" />);
+    const { container } = renderInTable(
+      <DriverNameCell t={t} name="Driver A" />
+    );
 
     expect(container.textContent).toContain('Driver A');
   });
 
   it('shows the team name below the driver when configured', () => {
     const { container } = renderInTable(
-      <DriverNameCell fullName="Alice Smith" teamName="Apex Racing" />
+      <DriverNameCell t={t} fullName="Alice Smith" teamName="Apex Racing" />
     );
 
     const cell = container.querySelector('[data-column="driverName"]');
@@ -65,6 +70,7 @@ describe('DriverNameCell', () => {
     (value) => {
       const { container } = renderInTable(
         <DriverNameCell
+          t={t}
           fullName="Alice Smith"
           teamName={value as unknown as string}
         />
@@ -81,6 +87,7 @@ describe('DriverNameCell', () => {
     (value) => {
       const { container } = renderInTable(
         <DriverNameCell
+          t={t}
           fullName="Alice Smith"
           teamName={value as unknown as string}
         />
@@ -93,6 +100,7 @@ describe('DriverNameCell', () => {
   it('creates WAAPI animations when shouldAnimate is true', () => {
     renderInTable(
       <DriverNameCell
+        t={t}
         name="Driver A"
         label="Tag Label"
         nameDisplay="both"
@@ -109,12 +117,31 @@ describe('DriverNameCell', () => {
     expect(calls[1][1]).toEqual({ duration: 5000, iterations: Infinity });
   });
 
+  it('keeps an alternating name and tag in flow, so a content-sized table gives them width', () => {
+    const { getByText } = renderInTable(
+      <DriverNameCell
+        t={t}
+        name="Driver A"
+        label="Tag Label"
+        nameDisplay="both"
+        alternateFrequency={5}
+      />
+    );
+    for (const text of ['Driver A', 'Tag Label']) {
+      const span = getByText(text);
+      // Absolutely positioned text has no width to give its cell.
+      expect(span.className).not.toMatch(/\babsolute\b/);
+      expect(span.className).toContain('[grid-area:1/1]');
+    }
+    expect(getByText('Driver A').parentElement?.className).toMatch(/\bgrid\b/);
+  });
   it('seeks animations to Date.now() phase on mount', () => {
     // 2500ms % 5000ms = 2500ms
     vi.spyOn(Date, 'now').mockReturnValue(2500);
 
     renderInTable(
       <DriverNameCell
+        t={t}
         name="Driver A"
         label="Tag Label"
         nameDisplay="both"
@@ -132,6 +159,7 @@ describe('DriverNameCell', () => {
 
     const { rerender } = renderInTable(
       <DriverNameCell
+        t={t}
         name="Driver A"
         label="Tag Label"
         nameDisplay="both"
@@ -152,6 +180,7 @@ describe('DriverNameCell', () => {
         <tbody>
           <tr>
             <DriverNameCell
+              t={t}
               name="Driver A"
               label="Tag Label"
               nameDisplay="both"
@@ -173,14 +202,14 @@ describe('DriverNameCell', () => {
   });
 
   it('does not create animations when shouldAnimate is false', () => {
-    renderInTable(<DriverNameCell name="Driver A" nameDisplay="name" />);
+    renderInTable(<DriverNameCell t={t} name="Driver A" nameDisplay="name" />);
 
     expect(HTMLElement.prototype.animate).not.toHaveBeenCalled();
   });
 
   it('toggles radio icon visibility based on radioActive', () => {
     const { container, rerender } = renderInTable(
-      <DriverNameCell name="Driver A" radioActive />
+      <DriverNameCell t={t} name="Driver A" radioActive />
     );
     const icon = container.querySelector('span svg');
     expect(icon).toBeTruthy();
@@ -190,7 +219,7 @@ describe('DriverNameCell', () => {
       <table>
         <tbody>
           <tr>
-            <DriverNameCell name="Driver A" radioActive={false} />
+            <DriverNameCell t={t} name="Driver A" radioActive={false} />
           </tr>
         </tbody>
       </table>

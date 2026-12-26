@@ -561,7 +561,7 @@ describe('LapHistoryRuntime', () => {
 
     expect(metrics.markStart).not.toHaveBeenCalled();
     expect(persistence.save).not.toHaveBeenCalled();
-    expect(crossingCount(runtime.snapshot(), 0)).toBe(0);
+    expect(runtime.snapshot().carCount).toBe(0);
   });
 
   it('records, publishes, and persists with zero channel subscribers', async () => {
@@ -1066,7 +1066,7 @@ describe('LapHistoryRuntime', () => {
     runtime.onFrame(frame({ sessionTime: 100, laps: [4] }));
     runtime.onFrame(frame({ sessionTime: 190, laps: [5] }));
     expect(metrics.markStart).not.toHaveBeenCalled();
-    expect(crossingCount(runtime.snapshot(), 0)).toBe(0);
+    expect(runtime.snapshot().carCount).toBe(0);
     expect(persistence.save).not.toHaveBeenCalled();
 
     runtime.updateReplayPaused(false);

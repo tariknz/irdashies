@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { BaseSettingsSection } from '../../components/BaseSettingsSection';
 import { FuelWidgetSettings, LayoutNode } from '@irdashies/types';
 import { useDashboard } from '@irdashies/context';
+import { useT } from '@irdashies/i18n';
 import { SessionVisibility } from '../../components/SessionVisibility';
 import { TabButton } from '../../components/TabButton';
 import { SettingsTabBar } from '../../components/SettingsTabBar';
@@ -32,6 +33,7 @@ export const SingleFuelWidgetSettings = ({
   widgetId: string;
   disableInternalScroll?: boolean;
 }) => {
+  const t = useT('widgets/fuel');
   const { currentDashboard } = useDashboard();
 
   const savedSettings = currentDashboard?.widgets.find(
@@ -50,7 +52,14 @@ export const SingleFuelWidgetSettings = ({
       : savedConfig,
   };
 
-  const availableWidgets = AVAILABLE_WIDGETS_FUEL;
+  const availableWidgets = useMemo(
+    () =>
+      AVAILABLE_WIDGETS_FUEL.map(({ id, labelKey }) => ({
+        id,
+        label: t(labelKey),
+      })),
+    [t]
+  );
 
   // Calculate tree state from settings (migrating if needed)
   const currentTree = useMemo(() => {
@@ -71,14 +80,14 @@ export const SingleFuelWidgetSettings = ({
 
   if (!currentDashboard || !savedSettings) {
     return (
-      <div className="p-4 text-slate-400">Widget not found or loading...</div>
+      <div className="p-4 text-slate-400">{t('settings.widgetNotFound')}</div>
     );
   }
 
   return (
     <BaseSettingsSection
-      title="Fuel Calculator"
-      description="Configure the Fuel Calculator layout."
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings}
       widgetId={widgetId}
       disableInternalScroll={disableInternalScroll}
@@ -102,35 +111,35 @@ export const SingleFuelWidgetSettings = ({
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Layout
+                  {t('common:settingsPage.tab.layout')}
                 </TabButton>
                 <TabButton
                   id="display"
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Display
+                  {t('common:settingsPage.tab.display')}
                 </TabButton>
                 <TabButton
                   id="options"
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Options
+                  {t('common:settingsPage.tab.options')}
                 </TabButton>
                 <TabButton
                   id="history"
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  History
+                  {t('settings.tab.history')}
                 </TabButton>
                 <TabButton
                   id="visibility"
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Visibility
+                  {t('common:settingsPage.tab.visibility')}
                 </TabButton>
               </SettingsTabBar>
 
@@ -140,10 +149,10 @@ export const SingleFuelWidgetSettings = ({
                     <div className="space-y-4">
                       <div className="flex justify-between items-center">
                         <h3 className="text-lg font-medium text-slate-200">
-                          Layout Editor
+                          {t('common:settingsPage.layoutEditor')}
                         </h3>
                         <span className="text-xs text-slate-500">
-                          Drag to Split (Right/Bottom)
+                          {t('settings.layout.dragToSplit')}
                         </span>
                       </div>
 
@@ -161,7 +170,10 @@ export const SingleFuelWidgetSettings = ({
 
                 {activeTab === 'display' && (
                   <div className="space-y-5">
-                    <SettingsSection title="Display" scaleWidgetId={widgetId}>
+                    <SettingsSection
+                      title={t('common:settingsPage.display')}
+                      scaleWidgetId={widgetId}
+                    >
                       <SettingProp path="useGeneralCompactMode" />
 
                       <SettingProp path="background.opacity" />
@@ -171,10 +183,12 @@ export const SingleFuelWidgetSettings = ({
 
                 {activeTab === 'options' && (
                   <div className="space-y-8">
-                    <SettingsSection title="Options">
+                    <SettingsSection title={t('common:settingsPage.options')}>
                       <SettingProp path="fuelUnits" />
 
                       <SettingProp path="safetyMargin" />
+
+                      <SettingProp path="showVirtualEnergy" />
                     </SettingsSection>
 
                     <FuelStatusAlertsSection
@@ -182,7 +196,7 @@ export const SingleFuelWidgetSettings = ({
                       onChange={handleConfigChange}
                     />
 
-                    <SettingsSection title="Fuel Consumption">
+                    <SettingsSection title={t('settings.consumption.title')}>
                       <GridOrderSettingsList
                         itemsOrder={
                           settings.config.consumptionGridOrder ||
@@ -216,7 +230,9 @@ export const SingleFuelWidgetSettings = ({
                 )}
 
                 {activeTab === 'visibility' && (
-                  <SettingsSection title="Session Visibility">
+                  <SettingsSection
+                    title={t('common:settingsPage.sessionVisibility')}
+                  >
                     <SessionVisibility
                       sessionVisibility={settings.config.sessionVisibility}
                       handleConfigChange={handleConfigChange}

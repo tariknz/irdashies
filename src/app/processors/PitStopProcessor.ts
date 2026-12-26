@@ -1,6 +1,9 @@
 import type {
   PitStopRecord,
+  PitStopTyreArchive,
   PitStopsSnapshot,
+  TyreHistorySnapshot,
+  TyreSet,
   Session,
   SessionLifecycleEvent,
   Telemetry,
@@ -13,7 +16,6 @@ import {
 import { simSessionOf } from '../league/simSession';
 import type { TelemetryProcessor } from './TelemetryProcessor';
 
-const MAX_CARS = 64;
 /** Surface value for a car not seen yet this session. */
 const UNSEEN = -2;
 /** The roster lags a driver swap by a few seconds, so the out driver settles. */
@@ -22,6 +24,33 @@ export const DRIVER_SETTLE_SECONDS = 90;
 const ABANDON_SECONDS = 120;
 /** Less time on pit road than this, without stopping, is a line brush. */
 const MIN_PIT_ROAD_SECONDS = 5;
+
+// Copy the four corners only on pit entry/exit, and only for a split set.
+function mixedWheels(frame: Telemetry, carIdx: number) {
+  const wheels = frame.LmuCarIdxWheelCompounds?.value;
+  const i = carIdx * 4;
+  if (!wheels || wheels.length < i + 4) return;
+  if (
+    wheels[i] === wheels[i + 1] &&
+    wheels[i] === wheels[i + 2] &&
+    wheels[i] === wheels[i + 3]
+  )
+    return;
+  return wheels.slice(i, i + 4);
+}
+
+function tyresObserved(set: TyreSet): boolean {
+  return typeof set === 'number' ? set >= 0 : set.every((wheel) => wheel >= 0);
+}
+
+function sameTyres(a: TyreSet, b: TyreSet) {
+  return (
+    a === b ||
+    (typeof a !== 'number' &&
+      typeof b !== 'number' &&
+      a.every((v, i) => v === b[i]))
+  );
+}
 
 interface RosterEntry {
   userId: number | null;
@@ -34,8 +63,8 @@ interface RosterEntry {
  * repairs. A tow to the stall from the track counts as a stop.
  *
  * Retention: PIT_STOP_CAPACITY stops per session, oldest dropped first.
- * Per-car state is held in arrays sized once; a frame allocates nothing
- * unless a stop starts.
+ * Per-car buffers grow when telemetry reports more slots. Steady-state
+ * frames reuse them and allocate only when a stop starts or ends.
  */
 export class PitStopProcessor implements TelemetryProcessor<
   PitStopsSnapshot,
@@ -44,21 +73,74 @@ export class PitStopProcessor implements TelemetryProcessor<
   readonly channel = 'pit-stops.snapshot';
   readonly tickRateHz = 'event' as const;
 
-  private readonly surface = new Array<number>(MAX_CARS).fill(UNSEEN);
-  private readonly onPitRoad = new Array<boolean>(MAX_CARS).fill(false);
+  private readonly surface: number[] = [];
+  private readonly onPitRoad: boolean[] = [];
   /** Seen on track this session, so a later appearance in the stall is a tow. */
-  private readonly raced = new Array<boolean>(MAX_CARS).fill(false);
-  private readonly open = new Array<PitStopRecord | null>(MAX_CARS).fill(null);
-  private readonly repairsAtEntry = new Array<number>(MAX_CARS).fill(0);
-  private readonly goneSince = new Array<number>(MAX_CARS).fill(NaN);
+  private readonly raced: boolean[] = [];
+  private readonly open: (PitStopRecord | null)[] = [];
+  private readonly repairsAtEntry: number[] = [];
+  private readonly goneSince: number[] = [];
   private readonly roster = new Map<number, RosterEntry>();
   private readonly leagueClassOf = new Map<number, string>();
   private readonly ignored = new Set<number>();
 
   private sessionNum: number | null = null;
   private subSessionId: number | null = null;
+  private offlineDisconnected = false;
+  /** LMU only: the session is over, so no car can be making a stop. */
+  private sessionOver = false;
   private sessionTime = 0;
   private nextId = 1;
+  private tyres: TyreHistorySnapshot = {};
+  private readonly lastExit = new Map<number, TyreSet>();
+
+  tyreHistory(): TyreHistorySnapshot {
+    return this.tyres;
+  }
+
+  tyreArchive(): PitStopTyreArchive {
+    return Object.fromEntries(
+      Object.entries(this.tyres).map(([car, history]) => [
+        car,
+        { ...history, lastExit: this.lastExit.get(Number(car)) ?? -1 },
+      ])
+    );
+  }
+
+  // The live standings supply the rightmost tyre. Keep the sets displaced
+  // by completed stops, so a fuel-only stop can still have a history entry.
+  private recordTyres(stop: PitStopRecord): void {
+    if (
+      stop.exitTime === null ||
+      stop.interrupted ||
+      stop.completionUnknown ||
+      stop.stallTime === null
+    )
+      return;
+    // A missing entry sample need not erase the previous pit exit.
+    const before =
+      stop.wheelsIn ??
+      (stop.compoundIn >= 0
+        ? stop.compoundIn
+        : (this.lastExit.get(stop.carIdx) ?? -1));
+    const after = stop.wheelsOut ?? stop.compoundOut;
+    const previous = this.tyres[stop.carIdx];
+    const changes = previous?.changes ?? [];
+    const changed =
+      tyresObserved(before) &&
+      tyresObserved(after) &&
+      !sameTyres(before, after);
+    this.lastExit.set(stop.carIdx, after);
+    this.tyres = {
+      ...this.tyres,
+      [stop.carIdx]: {
+        count: (previous?.count ?? 0) + 1,
+        all: [...(previous?.all ?? []).slice(-3), before],
+        changes: changed ? [...changes.slice(-3), before] : changes,
+      },
+    };
+  }
+
   private readonly latest: PitStopsSnapshot = {
     subSessionId: null,
     sessionNum: null,
@@ -72,9 +154,13 @@ export class PitStopProcessor implements TelemetryProcessor<
     const subSessionId = typeof rawId === 'number' && rawId > 0 ? rawId : null;
     // A new event can reuse the session number, so the next frame would not
     // reset; its stops must not carry over.
-    if (subSessionId !== this.subSessionId && this.sessionNum !== null) {
+    if (
+      (subSessionId !== this.subSessionId || this.offlineDisconnected) &&
+      this.sessionNum !== null
+    ) {
       this.reset(null);
     }
+    this.offlineDisconnected = false;
     this.subSessionId = subSessionId;
     this.latest.subSessionId = subSessionId;
 
@@ -107,7 +193,11 @@ export class PitStopProcessor implements TelemetryProcessor<
     if (!Array.isArray(surfaces)) return;
 
     const sessionNum = numberValue(frame, 'SessionNum');
-    if (sessionNum !== null && sessionNum !== this.sessionNum) {
+    if (
+      this.offlineDisconnected ||
+      (sessionNum !== null && sessionNum !== this.sessionNum)
+    ) {
+      this.offlineDisconnected = false;
       this.reset(sessionNum);
     }
     this.sessionTime = numberValue(frame, 'SessionTime') ?? this.sessionTime;
@@ -124,8 +214,29 @@ export class PitStopProcessor implements TelemetryProcessor<
     const compounds = frame.CarIdxTireCompound?.value;
     const repairs = frame.CarIdxFastRepairsUsed?.value;
 
+    // iRacing publishes none of these three, so they change nothing there.
+    const sessionOver = frame.LmuSessionOver?.value[0] === true;
+    const clockStopped = frame.LmuClockStopped?.value[0] === true;
+    const finishStatus = frame.LmuCarIdxFinishStatus?.value;
+    // Back in the session: what the cars did meanwhile was not seen.
+    if (this.sessionOver && !sessionOver) this.surface.fill(UNSEEN);
+    this.sessionOver = sessionOver;
+
+    const cars = surfaces.length;
+    for (let carIdx = this.surface.length; carIdx < cars; carIdx += 1) {
+      this.surface.push(UNSEEN);
+      this.onPitRoad.push(false);
+      this.raced.push(false);
+      this.open.push(null);
+      this.repairsAtEntry.push(0);
+      this.goneSince.push(NaN);
+    }
+
     let changed = false;
-    const cars = Math.min(surfaces.length, MAX_CARS);
+    if (clockStopped !== (this.latest.clockStopped ?? false)) {
+      this.latest.clockStopped = clockStopped;
+      changed = true;
+    }
     for (let carIdx = 0; carIdx < cars; carIdx += 1) {
       if (this.ignored.has(carIdx)) continue;
       const surface = toInt(surfaces[carIdx], TrackLocation.NotInWorld);
@@ -142,6 +253,18 @@ export class PitStopProcessor implements TelemetryProcessor<
       }
 
       let stop = this.open[carIdx];
+      // A finished car drives to the pits to park. A stop it was making when
+      // it finished ends there: it will never be seen to leave.
+      if (sessionOver || (finishStatus?.[carIdx] ?? 0) > 0) {
+        if (surface === TrackLocation.OnTrack) this.raced[carIdx] = true;
+        if (stop) {
+          stop.interrupted = true;
+          stop.endedWithSession = true;
+          this.finish(carIdx, stop, now, 0, -1, 0);
+          changed = true;
+        }
+        continue;
+      }
       if (!stop) {
         const pitted =
           onPit &&
@@ -165,6 +288,8 @@ export class PitStopProcessor implements TelemetryProcessor<
             compound: toInt(compounds?.[carIdx], -1),
             repairs: toInt(repairs?.[carIdx], 0),
           });
+          const wheels = mixedWheels(frame, carIdx);
+          if (wheels) stop.wheelsIn = wheels;
           changed = true;
         }
       }
@@ -174,6 +299,7 @@ export class PitStopProcessor implements TelemetryProcessor<
       if (surface === TrackLocation.NotInWorld) {
         if (Number.isNaN(this.goneSince[carIdx])) this.goneSince[carIdx] = now;
         if (now - this.goneSince[carIdx] >= ABANDON_SECONDS) {
+          stop.interrupted = true;
           this.finish(carIdx, stop, this.goneSince[carIdx], 0, -1, 0);
           changed = true;
         }
@@ -194,6 +320,8 @@ export class PitStopProcessor implements TelemetryProcessor<
       }
 
       if (!onPit && surface !== TrackLocation.InPitStall) {
+        const wheels = mixedWheels(frame, carIdx);
+        if (wheels) stop.wheelsOut = wheels;
         this.finish(
           carIdx,
           stop,
@@ -212,6 +340,10 @@ export class PitStopProcessor implements TelemetryProcessor<
 
   onLifecycle(event: SessionLifecycleEvent): void {
     if (event.type === 'sessionNumChange') return;
+    // Without a stable event ID, the next session after a disconnect
+    // cannot safely inherit these stops. Roster refreshes are unaffected.
+    if (event.type === 'disconnect' && this.subSessionId === null)
+      this.offlineDisconnected = true;
     // Rebaseline: anything that happened while frames were not arriving was
     // not seen. Stops already recorded stay, so a finished race can be read.
     this.surface.fill(UNSEEN);
@@ -219,7 +351,10 @@ export class PitStopProcessor implements TelemetryProcessor<
     this.open.fill(null);
     this.goneSince.fill(NaN);
     for (const stop of this.latest.stops) {
-      if (stop.exitTime === null) this.close(stop, this.sessionTime);
+      if (stop.exitTime === null) {
+        stop.interrupted = true;
+        this.close(stop, this.sessionTime);
+      }
     }
     this.bump();
   }
@@ -234,10 +369,17 @@ export class PitStopProcessor implements TelemetryProcessor<
    * recorded since. A live stop that began before the last saved one is a
    * duplicate of it and is dropped.
    */
-  restore(stops: readonly PitStopRecord[]): boolean {
+  restore(
+    stops: readonly PitStopRecord[],
+    archive?: PitStopTyreArchive
+  ): boolean {
     const restored = stops
       .filter((stop) => stop.exitTime !== null)
-      .map((stop) => ({ ...stop }));
+      .map((stop) => ({
+        ...stop,
+        ...(stop.wheelsIn && { wheelsIn: stop.wheelsIn.slice() }),
+        ...(stop.wheelsOut && { wheelsOut: stop.wheelsOut.slice() }),
+      }));
     if (restored.length === 0) return false;
     const lastRestored = restored[restored.length - 1].entryTime;
     const live = this.latest.stops.filter(
@@ -247,7 +389,26 @@ export class PitStopProcessor implements TelemetryProcessor<
     for (const stop of live) stop.id = ++id;
     this.nextId = id + 1;
     this.latest.stops = [...restored, ...live].slice(-PIT_STOP_CAPACITY);
-    for (let carIdx = 0; carIdx < MAX_CARS; carIdx += 1) {
+    this.tyres = {};
+    this.lastExit.clear();
+    // Rebuild cars missing from an older or partially usable archive.
+    for (const stop of restored) {
+      if (!archive?.[stop.carIdx]) this.recordTyres(stop);
+    }
+    if (archive) {
+      const tyres = { ...this.tyres };
+      const copy = (set: TyreSet) => (typeof set === 'number' ? set : [...set]);
+      for (const [car, { count, all, changes, lastExit }] of Object.entries(
+        archive
+      )) {
+        const idx = Number(car);
+        tyres[idx] = { count, all: all.map(copy), changes: changes.map(copy) };
+        this.lastExit.set(idx, copy(lastExit));
+      }
+      this.tyres = tyres;
+    }
+    for (const stop of live) this.recordTyres(stop);
+    for (let carIdx = 0; carIdx < this.open.length; carIdx += 1) {
       const open = this.open[carIdx];
       if (open && !live.includes(open)) this.open[carIdx] = null;
     }
@@ -291,7 +452,7 @@ export class PitStopProcessor implements TelemetryProcessor<
           }
         : {}),
       compoundIn: at.compound,
-      compoundOut: at.compound,
+      compoundOut: -1,
       fastRepairs: 0,
     };
     this.repairsAtEntry[carIdx] = at.repairs;
@@ -315,6 +476,8 @@ export class PitStopProcessor implements TelemetryProcessor<
     if (
       stop.kind === 'pit' &&
       stop.stallTime === null &&
+      // Cut short by the end, so its length says nothing about the visit.
+      !stop.endedWithSession &&
       at - stop.entryTime < MIN_PIT_ROAD_SECONDS
     ) {
       const index = this.latest.stops.indexOf(stop);
@@ -335,7 +498,8 @@ export class PitStopProcessor implements TelemetryProcessor<
       delete stop.leagueClassPositionIn;
       delete stop.leagueClassPositionOut;
     }
-    if (compound >= 0) stop.compoundOut = compound;
+    stop.compoundOut = compound;
+    this.recordTyres(stop);
     stop.fastRepairs = Math.max(0, fastRepairs);
     const driver = this.roster.get(carIdx);
     if (driver) {
@@ -376,12 +540,17 @@ export class PitStopProcessor implements TelemetryProcessor<
 
   private reset(sessionNum: number | null): void {
     this.sessionNum = sessionNum;
+    this.sessionOver = false;
     this.surface.fill(UNSEEN);
     this.onPitRoad.fill(false);
     this.raced.fill(false);
     this.open.fill(null);
     this.goneSince.fill(NaN);
+    this.tyres = {};
+    this.lastExit.clear();
     this.latest.stops = [];
+    // Left unset on iRacing, which never says.
+    if (this.latest.clockStopped) this.latest.clockStopped = false;
     this.nextId = 1;
     this.bump();
   }

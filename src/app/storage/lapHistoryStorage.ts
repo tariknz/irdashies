@@ -241,15 +241,20 @@ export function serializeLapHistory(
 /** The snapshot exposes its buffers read-only; writers hold the real arrays. */
 const writable = (values: readonly number[]): number[] => values as number[];
 
-function copyInto(target: readonly number[], source: readonly number[]): void {
+function copyInto(
+  target: readonly number[],
+  source: readonly number[] | undefined,
+  length: number
+): void {
   const out = writable(target);
-  for (let i = 0; i < out.length; i += 1) out[i] = source[i] ?? 0;
+  out.length = length;
+  for (let i = 0; i < length; i += 1) out[i] = source?.[i] ?? 0;
 }
 
 /**
  * Copies the stored crossings for the target's session into its preallocated
- * buffers, so a running processor can be rehydrated in place. Returns false
- * when that session is not stored or its layout does not fit the target.
+ * buffers, extending them in place if the archive has more car slots.
+ * Per-car ring capacity must match so the stored indices stay valid.
  */
 export function rehydrateLapHistory(
   stored: PersistedLapHistory,
@@ -258,21 +263,20 @@ export function rehydrateLapHistory(
   if (target.sessionNum === null) return false;
   const history = stored.sessions[String(target.sessionNum)];
   if (!history) return false;
-  if (
-    history.capacity !== target.capacity ||
-    history.carCount !== target.carCount
-  ) {
+  if (history.capacity !== target.capacity) {
     logger.warn(
       `[LapHistoryStorage] Ignored history sized ${history.carCount}x${history.capacity}; target holds ${target.carCount}x${target.capacity}`
     );
     return false;
   }
-  copyInto(target.count, history.count);
-  copyInto(target.start, history.start);
-  copyInto(target.lap, history.lap);
-  copyInto(target.sessionTime, history.sessionTime);
-  copyInto(target.classPosition, history.classPosition);
-  copyInto(target.flags, history.flags);
+  const cars = Math.max(history.carCount, target.carCount);
+  const slots = cars * target.capacity;
+  copyInto(target.count, history.count, cars);
+  copyInto(target.start, history.start, cars);
+  copyInto(target.lap, history.lap, slots);
+  copyInto(target.sessionTime, history.sessionTime, slots);
+  copyInto(target.classPosition, history.classPosition, slots);
+  copyInto(target.flags, history.flags, slots);
   if (target.dropped) {
     // History saved before this was recorded: a ring that has moved its
     // start on has overwritten crossings.
@@ -281,18 +285,15 @@ export function rehydrateLapHistory(
       history.dropped ??
         history.count.map((count, carIdx) =>
           count >= history.capacity && history.start[carIdx] !== 0 ? 1 : 0
-        )
+        ),
+      cars
     );
   }
-  if (history.position) {
-    if (target.position) copyInto(target.position, history.position);
-    else target.position = [...history.position];
-  } else if (target.position) {
-    copyInto(
-      target.position,
-      new Array<number>(target.position.length).fill(0)
-    );
+  if (history.position || target.position) {
+    target.position ??= [];
+    copyInto(target.position, history.position, slots);
   }
+  target.carCount = cars;
   target.sessionNum = history.sessionNum;
   return true;
 }
@@ -549,9 +550,19 @@ function addCrossings(saved: LapHistorySnapshot, scan: LapHistorySnapshot) {
   if (saved.capacity !== scan.capacity || saved.carCount !== scan.carCount)
     throw new Error('Incompatible lap history layout');
   const result = copySnapshot(saved);
+  if (saved.dropped || scan.dropped)
+    result.dropped = saved.count.map(
+      (count, car) =>
+        saved.dropped?.[car] ??
+        (count >= saved.capacity && saved.start[car] !== 0 ? 1 : 0)
+    );
   const { capacity } = saved;
   let changed = false;
   for (let car = 0; car < saved.carCount; car++) {
+    if (scan.dropped?.[car] && result.dropped && !result.dropped[car]) {
+      writable(result.dropped)[car] = 1;
+      changed = true;
+    }
     if (!scan.count[car]) continue;
     const slots = (source: LapHistorySnapshot) =>
       Array.from({ length: source.count[car] }, (_, i) => ({

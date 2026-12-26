@@ -1374,38 +1374,47 @@ describe('LapTraceStore import failures', () => {
     return bridge;
   };
 
-  it('strips the IPC channel name from the message', async () => {
+  it('words a code of the main process, with its values', async () => {
+    const bridge = makeBridge();
+    bridge.pickAndParseIbtLap.mockResolvedValue({
+      error: 'missing-channels',
+      values: { channels: 'Speed, Gear' },
+    });
+
+    const result = await useLapTraceStore.getState().importIbtLap(bridge);
+
+    expect(result).toEqual({
+      ok: false,
+      error: {
+        key: 'import.ibt.missingChannels',
+        values: { channels: 'Speed, Gear' },
+      },
+    });
+    expect(bridge.saveLapTrace).not.toHaveBeenCalled();
+  });
+
+  it('reports a CSV file that could not be read', async () => {
+    const bridge = makeBridge();
+    bridge.pickGarage61Csv.mockResolvedValue({ error: 'csv-unreadable' });
+
+    const result = await useLapTraceStore.getState().importGarage61Lap(bridge);
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { key: 'import.garage61.couldNotRead' },
+    });
+  });
+
+  it('keeps the message of an unexpected failure out of the window', async () => {
     const bridge = failingBridge(
-      new Error(
-        "Error invoking remote method 'lapTrace:pickAndParseIbt': " +
-          'Error: No complete, clean lap was found in the file'
-      )
+      new Error("Error invoking remote method 'lapTrace:pickAndParseIbt': EIO")
     );
 
     const result = await useLapTraceStore.getState().importIbtLap(bridge);
 
     expect(result).toEqual({
       ok: false,
-      error: 'Error: No complete, clean lap was found in the file',
-    });
-  });
-
-  it('leaves a message that was never wrapped alone', async () => {
-    const bridge = failingBridge(new Error('Not a valid .ibt file'));
-
-    const result = await useLapTraceStore.getState().importIbtLap(bridge);
-
-    expect(result).toEqual({ ok: false, error: 'Not a valid .ibt file' });
-  });
-
-  it('falls back when the failure carries no message', async () => {
-    const bridge = failingBridge('not an error at all');
-
-    const result = await useLapTraceStore.getState().importIbtLap(bridge);
-
-    expect(result).toEqual({
-      ok: false,
-      error: 'Could not import the .ibt file',
+      error: { key: 'reference.ibtImportFailed' },
     });
   });
 
@@ -1427,7 +1436,9 @@ describe('LapTraceStore import failures', () => {
       'manual'
     );
     expect(useLapTraceStore.getState().referenceLap).toBeNull();
-    expect(useLapTraceStore.getState().referenceError).toContain('Import an');
+    expect(useLapTraceStore.getState().referenceError).toBe(
+      importedLapSlots.manual.missingKey
+    );
   });
 
   it('does the same for a failed Garage 61 import', async () => {
@@ -1555,7 +1566,7 @@ describe('LapTraceStore.setReferenceFromSource', () => {
 
     const state = useLapTraceStore.getState();
     expect(state.referenceLap).toBeNull();
-    expect(state.referenceError).toMatch(/import an \.ibt lap/i);
+    expect(state.referenceError).toBe(importedLapSlots.manual.missingKey);
   });
 
   it('leaves no error for a best lap that simply has not been driven', async () => {
@@ -1624,7 +1635,7 @@ describe('LapTraceStore.setReferenceFromSource', () => {
 
     const state = useLapTraceStore.getState();
     expect(state.referenceLap).toBeNull();
-    expect(state.referenceError).toBe(importedLapSlots.garage61.missingMessage);
+    expect(state.referenceError).toBe(importedLapSlots.garage61.missingKey);
   });
 });
 
@@ -1732,7 +1743,7 @@ describe('LapTraceStore stale async results', () => {
     const state = useLapTraceStore.getState();
     expect(state.referenceSource).toBe('garage61');
     expect(state.referenceLap).toBeNull();
-    expect(state.referenceError).toBe(importedLapSlots.garage61.missingMessage);
+    expect(state.referenceError).toBe(importedLapSlots.garage61.missingKey);
   });
 });
 
@@ -2002,9 +2013,7 @@ describe('LapTraceStore session best', () => {
     const state = useLapTraceStore.getState();
     expect(state.referenceSource).toBe('session');
     expect(state.referenceLap).toBeNull();
-    expect(state.referenceError).toBe(
-      'Waiting for a clean lap by a driver in your car'
-    );
+    expect(state.referenceError).toBe('reference.waitingForCleanLap');
   });
 
   it('shows the first session best at once, with a notice', async () => {
@@ -2182,9 +2191,7 @@ describe('LapTraceStore session best', () => {
 
     const state = useLapTraceStore.getState();
     expect(state.referenceLap).toBeNull();
-    expect(state.referenceError).toBe(
-      'Waiting for a clean lap by a driver in your car'
-    );
+    expect(state.referenceError).toBe('reference.waitingForCleanLap');
   });
 
   it('drops a lap fetched before the recorder entered this session', async () => {
@@ -2194,9 +2201,7 @@ describe('LapTraceStore session best', () => {
 
     const state = useLapTraceStore.getState();
     expect(state.referenceLap).toBeNull();
-    expect(state.referenceError).toBe(
-      'Waiting for a clean lap by a driver in your car'
-    );
+    expect(state.referenceError).toBe('reference.waitingForCleanLap');
   });
 
   it('shows a faster lap at once while the car is parked', async () => {
@@ -2249,7 +2254,7 @@ describe('LapTraceStore session best', () => {
       .setReferenceFromSource(undefined, 'session');
 
     expect(useLapTraceStore.getState().referenceError).toBe(
-      'The session best is only shown in the desktop overlay'
+      'reference.sessionBestDesktopOnly'
     );
   });
 

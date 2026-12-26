@@ -3,15 +3,10 @@ import type { RadarDrawHazard, RadarStyle } from './radarDrawTypes';
 import { MIN_TEXT_PX, pose, projector } from './radarDrawShared';
 import { arcThicknessPx, paintRimArc } from './radarArcs';
 import { drawHintText, drawWarningOutline } from './radarDrawWarnings';
-import { formatDistance, speedIn, speedUnit } from './radarStyle';
+import { formatDistance, formatSpeed } from './radarStyle';
+import type { RadarText } from './radarText';
 
 const HAZARD_YELLOW = '#facc15';
-const HAZARD_LABELS: Record<RadarHazardKind, string> = {
-  crash: 'CRASH',
-  slow: 'SLOW',
-  off: 'OFF',
-  rejoin: 'REJOIN',
-};
 /** Flashes per second of a near hazard. */
 export const HAZARD_FLASH_HZ = 2;
 /** A crashed car is drawn turned across the road, as wrecks usually are. */
@@ -93,6 +88,7 @@ export const drawHazardMarker = (
   hazard: RadarDrawHazard,
   others: number,
   style: RadarStyle,
+  text: RadarText,
   flash: number,
   /** Where the road is drawn across the disc, as `roadLateral` gives it. */
   roadLateral = 0
@@ -156,6 +152,7 @@ export const drawHazardMarker = (
       centre + sin * triangleAt - size * 0.4,
       '#e2e8f0',
       Math.max(MIN_TEXT_PX, fontSize - 2),
+      text.fonts,
       'left'
     );
   }
@@ -165,22 +162,24 @@ export const drawHazardMarker = (
   drawHintText(
     ctx,
     style.hazardShowLabel
-      ? `${HAZARD_LABELS[hazard.kind]} ${formatDistance(hazard.dist, style.metric)}`
-      : formatDistance(hazard.dist, style.metric),
+      ? `${text.hazard[hazard.kind]} ${formatDistance(hazard.dist, style.metric, text)}`
+      : formatDistance(hazard.dist, style.metric, text),
     labelX,
     labelY,
     color,
     fontSize,
+    text.fonts,
     'center'
   );
   if (style.hazardShowSpeed) {
     drawHintText(
       ctx,
-      `${speedIn(hazard.speed, style.metric)} ${speedUnit(style.metric)}`,
+      formatSpeed(hazard.speed, style.metric, text),
       labelX,
       labelY + fontSize * 1.15,
       '#e2e8f0',
       Math.max(MIN_TEXT_PX, fontSize - 2),
+      text.fonts,
       'center'
     );
   }
@@ -193,6 +192,7 @@ export const drawHazardOnCar = (
   carLength: number,
   carWidth: number,
   style: RadarStyle,
+  text: RadarText,
   flash: number,
   fontSize: number,
   centre: number
@@ -209,11 +209,12 @@ export const drawHazardOnCar = (
     const reach = Math.max(carLength, carWidth) / 2 + 4;
     drawHintText(
       ctx,
-      `${speedIn(hazard.speed, style.metric)} ${speedUnit(style.metric)}`,
+      formatSpeed(hazard.speed, style.metric, text),
       pose.x + outward * reach,
       pose.y,
       color,
       fontSize,
+      text.fonts,
       outward > 0 ? 'left' : 'right'
     );
   }

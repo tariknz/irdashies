@@ -12,6 +12,7 @@ import type { IrSdkSourceBridge } from '@irdashies/types';
 import { IncidentProcessor } from './IncidentProcessor';
 import { LapHistoryProcessor } from './LapHistoryProcessor';
 import { PitStopProcessor } from './PitStopProcessor';
+import { MAX_INCIDENTS_PER_SESSION } from '../eventHistory';
 import { REBUILD_SPEEDS } from './rebuildSpeeds';
 import type { ReplayRebuildRecord } from '../storage/replayRebuilds';
 import { isArchivableSubSessionId } from './ReplayContextProcessor';
@@ -29,6 +30,7 @@ const INCIDENT_CHECKPOINT_INTERVAL_MS = 1000;
 
 interface RebuildProgress {
   incidents: Incident[];
+  byCar: Map<number, Incident[]>;
   lapSnapshots: Map<number, LapHistorySnapshot>;
   pitStops: Map<string, PitStopRecord[]>;
 }
@@ -45,6 +47,7 @@ type RebuildState =
     }
   | {
       kind: 'interrupted';
+      retry?: 'finish' | 'cancel';
       sessionNums: number[];
       currentSessionIdx: number;
       progress: RebuildProgress;
@@ -62,7 +65,17 @@ export class ReplayRebuildRuntime {
     sessionTime: number;
     fromFrame: number | null;
   } | null = null;
-  private savedReplayFrame: number | null = null;
+  private observedSpeed = 1;
+  private observedSlow = false;
+  private bookmark?: { frame: number | null; speed: number; slow: boolean };
+  private completed?: ReplayRebuildStatus;
+  private captureReplay() {
+    this.bookmark = {
+      frame: this.observedReplayFrame,
+      speed: this.observedSpeed,
+      slow: this.observedSlow,
+    };
+  }
   private currentSession: Session | null = null;
   private finishing?: Promise<void>;
   private checkpointSubSessionId = '';
@@ -93,17 +106,34 @@ export class ReplayRebuildRuntime {
     private readonly onRebuildComplete: (
       record: ReplayRebuildRecord
     ) => Promise<void>,
-    private readonly onReplayContextRefresh: () => void
+    private readonly onReplayContextRefresh: () => void | Promise<void>
   ) {}
+
+  watchSubscribers() {
+    let active = false;
+    return this.bus.onSubscriberCountChanged((name, count) => {
+      if (name !== 'replay.rebuild') return;
+      const gained = !active && count > 0;
+      active = count > 0;
+      if (gained) this.bus.publish(name, this.getSnapshot());
+    });
+  }
 
   onSourceChanged(): void {
     this.currentSession = null;
-    this.savedReplayFrame = null;
+    this.bookmark = undefined;
+    this.observedSpeed = 1;
+    this.observedSlow = false;
+    this.completed = undefined;
     this.observedReplayFrame = null;
-    if (this.state.kind === 'running' || this.state.kind === 'interrupted') {
+    if (
+      this.state.kind === 'running' ||
+      this.state.kind === 'interrupted' ||
+      this.state.kind === 'preparing'
+    ) {
       void this.savePendingIncidents();
       this.reset();
-    }
+    } else this.publish();
   }
 
   onSession(session: Session): void {
@@ -120,6 +150,8 @@ export class ReplayRebuildRuntime {
   }
 
   onFrame(frame: Telemetry): void {
+    this.observedSpeed = frame.ReplayPlaySpeed?.value?.[0] ?? 1;
+    this.observedSlow = frame.ReplayPlaySlowMotion?.value?.[0] ?? false;
     this.observedReplayFrame = frame.ReplayFrameNum?.value?.[0] ?? null;
     if (this.state.kind !== 'running') return;
     const st = this.state;
@@ -130,6 +162,19 @@ export class ReplayRebuildRuntime {
     const sessionTime = frame.SessionTime?.value?.[0] ?? 0;
     const replayFrameEnd = frame.ReplayFrameNumEnd?.value?.[0] ?? 0;
 
+    // A saved file may omit whole phases, including between two recorded sessions.
+    if (
+      !this.pendingSeek &&
+      st.sessionStartFrame === null &&
+      sessionNum !== st.sessionNums[st.currentSessionIdx]
+    ) {
+      const idx = st.sessionNums.indexOf(sessionNum, st.currentSessionIdx + 1);
+      if (idx >= 0)
+        st.sessionNums.splice(st.currentSessionIdx, idx - st.currentSessionIdx);
+      else if (replayFrameEnd > 0 && replayFrame >= replayFrameEnd - 1)
+        this.interrupt('Requested session missing from replay');
+      if (idx < 0) return;
+    }
     if (this.pendingSeek) {
       const {
         sessionNum: targetSession,
@@ -140,7 +185,26 @@ export class ReplayRebuildRuntime {
         Math.abs(sessionTime - targetTime) <= 5 ||
         (fromFrame !== null &&
           Math.abs(replayFrame - fromFrame) > FRAME_JUMP_TOLERANCE);
-      if (sessionNum !== targetSession || !arrived) return;
+      const end =
+        replayFrameEnd > 0 &&
+        replayFrame >= replayFrameEnd - 1 &&
+        replayFrame <= replayFrameEnd;
+      if (sessionNum !== targetSession) {
+        // Clips can start in a later phase than SessionInfo lists.
+        const idx = st.sessionNums.indexOf(
+          sessionNum,
+          st.currentSessionIdx + 1
+        );
+        if (idx >= 0 && (arrived || end)) {
+          st.sessionNums.splice(
+            st.currentSessionIdx,
+            idx - st.currentSessionIdx
+          );
+        } else {
+          if (end) this.interrupt('Requested session missing from replay');
+          return;
+        }
+      } else if (!arrived && !end) return;
       this.pendingSeek = null;
       this.lastReplayFrame = null;
     }
@@ -186,15 +250,30 @@ export class ReplayRebuildRuntime {
     logger.info(
       `[ReplayRebuild] Starting rebuild for sessions ${sessionNums.join(', ')}`
     );
+    this.completed = undefined;
+    this.state = { kind: 'preparing' };
+    const preparing = this.state;
+    await this.incidentSaveChain;
+    if (this.state !== preparing) return;
+    if (this.pendingIncidentSaves.length) {
+      this.incidentSaveError = null;
+      await this.savePendingIncidents();
+      if (this.state !== preparing) return;
+      if (this.incidentSaveError) {
+        this.reset();
+        throw new Error('Previous checkpoint could not be saved');
+      }
+    }
     this.checkpointSubSessionId = subSessionId;
     this.pendingIncidentSaves = [];
     this.incidentSaveError = null;
-    this.state = { kind: 'preparing' };
+
     this.publish();
 
-    this.savedReplayFrame = this.observedReplayFrame;
+    this.captureReplay();
     this.startSweep(sessionNums, 0, {
       incidents: [],
+      byCar: new Map(),
       lapSnapshots: new Map(),
       pitStops: new Map(),
     });
@@ -206,19 +285,38 @@ export class ReplayRebuildRuntime {
     await this.incidentSaveChain;
     if (this.state !== interrupted) return;
     this.incidentSaveError = null;
+    if (interrupted.retry === 'finish') {
+      this.finishing = this.finishRebuild(
+        interrupted.sessionNums,
+        interrupted.progress
+      );
+      return this.finishing;
+    }
+    if (interrupted.retry === 'cancel') return this.cancel();
+    this.captureReplay();
     if (this.pendingIncidentSaves.length > 0) this.scheduleIncidentSave();
     const { sessionNums, currentSessionIdx, progress } = this.state;
     this.startSweep(sessionNums, currentSessionIdx, progress);
   }
 
   async cancel(): Promise<void> {
-    if (this.state.kind === 'idle' || this.state.kind === 'writing') return;
-    logger.info('[ReplayRebuild] Cancelled');
-    try {
-      await this.savePendingIncidents();
-    } finally {
-      this.reset();
+    const scan = this.state;
+    if (scan.kind !== 'running' && scan.kind !== 'interrupted') return;
+    this.state = { kind: 'writing' };
+    this.publish();
+    this.restoreReplay();
+    this.incidentSaveError = null;
+    await this.savePendingIncidents();
+    if (
+      this.incidentSaveError &&
+      this.currentSession?.WeekendInfo?.SubSessionID?.toString() ===
+        this.checkpointSubSessionId
+    ) {
+      this.state = { ...scan, kind: 'interrupted', retry: 'cancel' };
+      this.publish();
+      return;
     }
+    this.reset();
   }
 
   finishScan(): void {
@@ -232,7 +330,10 @@ export class ReplayRebuildRuntime {
   }
 
   getSnapshot(): ReplayRebuildSnapshot {
-    return { status: this.buildStatus(), version: this.version };
+    return {
+      status: this.completed ?? this.buildStatus(),
+      version: this.version,
+    };
   }
 
   async flushOnShutdown(): Promise<void> {
@@ -308,6 +409,7 @@ export class ReplayRebuildRuntime {
       this.sweepIncidentProc?.onFrame(frame);
       for (const incident of this.sweepIncidentProc?.snapshot() ?? []) {
         this.recordIncident(st.progress, incident);
+        if (this.state !== st) return;
       }
     }
 
@@ -367,10 +469,17 @@ export class ReplayRebuildRuntime {
   }
 
   private recordIncident(progress: RebuildProgress, incident: Incident): void {
-    const duplicate = progress.incidents.some((existing) =>
+    const car = progress.byCar.get(incident.carIdx) ?? [];
+    const duplicate = car.some((existing) =>
       isSameIncident(existing, incident)
     );
     if (duplicate) return;
+    if (progress.incidents.length >= MAX_INCIDENTS_PER_SESSION) {
+      this.interrupt('Incident archive full');
+      return;
+    }
+    car.push(incident);
+    progress.byCar.set(incident.carIdx, car);
     progress.incidents.push(incident);
     this.bus.publish('replay.rebuild.incident', incident);
     this.pendingIncidentSaves.push(incident);
@@ -470,22 +579,32 @@ export class ReplayRebuildRuntime {
         }),
       };
       await this.onRebuildComplete(record);
-      this.onReplayContextRefresh();
-
+      await this.onReplayContextRefresh();
       this.state = { kind: 'idle' };
-      this.version++;
-      this.bus.publish('replay.rebuild', {
-        status: {
+      if (
+        this.currentSession?.WeekendInfo?.SubSessionID?.toString() ===
+        subSessionId
+      )
+        this.completed = {
           kind: 'done',
           incidentsTotal: progress.incidents.length,
           lapsTotal,
           completedAt: record.completedAt,
-        },
-        version: this.version,
-      });
+        };
+      this.publish();
     } catch (err) {
       logger.error('[ReplayRebuild] Failed to write results:', err);
-      this.state = { kind: 'idle' };
+      this.state =
+        this.currentSession?.WeekendInfo?.SubSessionID?.toString() ===
+        subSessionId
+          ? {
+              kind: 'interrupted',
+              retry: 'finish',
+              sessionNums,
+              currentSessionIdx: sessionNums.length - 1,
+              progress,
+            }
+          : { kind: 'idle' };
       this.publish();
     } finally {
       this.restoreReplay();
@@ -526,14 +645,13 @@ export class ReplayRebuildRuntime {
   }
 
   private restoreReplay(): void {
+    const saved = this.bookmark;
+    this.bookmark = undefined;
     const bridge = this.getSourceBridge();
-    if (!bridge || this.savedReplayFrame === null) return;
-    bridge.changeReplayPosition(
-      ReplayPositionCommand.Current,
-      this.savedReplayFrame
-    );
-    bridge.changeReplaySpeed(1, false);
-    this.savedReplayFrame = null;
+    if (!saved || !bridge) return;
+    if (saved.frame !== null)
+      bridge.changeReplayPosition(ReplayPositionCommand.Begin, saved.frame);
+    bridge.changeReplaySpeed(saved.speed, saved.slow);
   }
 
   private buildStatus(): ReplayRebuildStatus {
@@ -548,6 +666,7 @@ export class ReplayRebuildRuntime {
       case 'interrupted':
         return {
           kind: 'interrupted',
+          retry: st.retry,
           sessionIndex: st.currentSessionIdx,
           totalSessions: st.sessionNums.length,
         };
@@ -574,7 +693,7 @@ export class ReplayRebuildRuntime {
   private publish(): void {
     this.version++;
     this.bus.publish('replay.rebuild', {
-      status: this.buildStatus(),
+      status: this.completed ?? this.buildStatus(),
       version: this.version,
     });
   }

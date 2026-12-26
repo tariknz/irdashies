@@ -14,6 +14,7 @@ import {
 import {
   LAP_TRACE_SCHEMA_VERSION,
   MAX_LAP_SAMPLES,
+  type LapTraceImportFailure,
   type LapTraceRecord,
   type LapTraceSource,
   type Session,
@@ -23,6 +24,7 @@ import { parseIbtFile } from '../ibt/ibtImport';
 import { IbtImportError } from '../ibt/ibtErrors';
 import type { OverlayManager } from '../overlayManager';
 import logger from '../logger';
+import { mainText } from '../i18n/mainLanguage';
 import { sessionBestKeyForSession } from '../services/sessionBestKey';
 import {
   isSessionBestReadOnly,
@@ -237,9 +239,8 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
     return {
       trackId,
       carPath,
-      trackName:
-        weekend?.TrackDisplayName || weekend?.TrackName || 'this track',
-      carName: player?.CarScreenName || 'this car',
+      trackName: weekend?.TrackDisplayName || weekend?.TrackName || '',
+      carName: player?.CarScreenName || '',
       hasBest,
       hasSessionBest: hasSessionBest === true,
       sessionBestKey: sessionBestKey?.id ?? null,
@@ -376,8 +377,13 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
       remembered ?? path.join(app.getPath('documents'), 'iRacing', 'telemetry');
 
     const { canceled, filePaths } = await dialog.showOpenDialog({
-      title: 'Import Lap from .ibt Telemetry',
-      filters: [{ name: 'iRacing Telemetry', extensions: ['ibt'] }],
+      title: mainText()('dialog.importIbtLap.title'),
+      filters: [
+        {
+          name: mainText()('dialog.filter.iRacingTelemetry'),
+          extensions: ['ibt'],
+        },
+      ],
       properties: ['openFile'],
       defaultPath,
     });
@@ -392,12 +398,16 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
       // Logged as basename only (R11.4) — never the absolute path.
       const fileName = path.basename(chosen);
       if (e instanceof IbtImportError) {
-        logger.warn(`[Main] .ibt import failed (${fileName}): ${e.code}`);
-        // Surface the clean, user-facing message; keep the original as cause.
-        throw new Error(e.message, { cause: e });
+        logger.warn(
+          `[Main] .ibt import failed (${fileName}): ${e.code}, ${e.message}`
+        );
+        return {
+          error: e.code,
+          values: e.values,
+        } satisfies LapTraceImportFailure;
       }
       logger.error(`[Main] .ibt import errored (${fileName}):`, e);
-      throw new Error('Could not import the selected .ibt file', { cause: e });
+      return { error: 'failed' } satisfies LapTraceImportFailure;
     }
   });
 
@@ -428,7 +438,7 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
     const { dialog } = await import('electron');
     const defaultPath = getGarage61LastFolder();
     const { canceled, filePaths } = await dialog.showOpenDialog({
-      title: 'Import Garage 61 Lap',
+      title: mainText()('dialog.importGarage61Lap.title'),
       filters: [{ name: 'CSV', extensions: ['csv'] }],
       properties: ['openFile'],
       ...(defaultPath ? { defaultPath } : {}),
@@ -449,7 +459,7 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
     } catch (e) {
       // Logged as basename only (R11.4) — never the absolute path.
       logger.error(`[Main] Failed to read Garage 61 CSV (${fileName}):`, e);
-      throw new Error('Could not read the selected file', { cause: e });
+      return { error: 'csv-unreadable' } satisfies LapTraceImportFailure;
     }
   });
 };

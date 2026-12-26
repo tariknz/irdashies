@@ -44,8 +44,34 @@ export type TemperatureUnit = 'Metric' | 'Imperial';
 export interface DriverNameConfig {
   enabled: boolean;
   showStatusBadges: boolean;
+  /**
+   * While the widget sizes to its content (some column is reactive): status
+   * badges add width beside the name, or share the name's fixed width.
+   */
+  reactiveStatusBadges?: boolean;
   removeNumbersFromName: boolean;
   nameFormat?: NameFormat;
+}
+
+export interface CompoundConfig {
+  enabled: boolean;
+  displayMode?: 'trail' | 'stack' | 'dots';
+  history?: 'changes' | 'all' | 'current';
+  iconStyle?: 'original' | 'ring' | 'letter';
+  showPitCount?: boolean;
+}
+
+export function needsTyreHistory(
+  compound?: CompoundConfig,
+  displayOrder?: readonly string[]
+) {
+  return (
+    !!compound?.enabled &&
+    (!displayOrder || displayOrder.includes('compound')) &&
+    (compound.history === 'all' ||
+      compound.history === 'changes' ||
+      !!compound.showPitCount)
+  );
 }
 
 export interface PitStatusConfig {
@@ -158,8 +184,16 @@ export type RelativeBadgeFormat =
 // Widget config types
 // ===========================
 
+export type ManufacturerLogoStyle = 'colour' | 'monochrome' | 'png';
+
 export interface StandingsConfig {
+  manufacturerLogoStyle?: ManufacturerLogoStyle;
   customClassOrdering: boolean;
+  /**
+   * Columns hidden until some driver has data for them. While any is
+   * switched on, the widget sizes to its content.
+   */
+  reactiveColumns?: string[];
   /** A faint line under every driver row. */
   rowSeparators?: boolean;
   iratingChange: { enabled: boolean; estimateInPractice?: boolean };
@@ -206,7 +240,7 @@ export interface StandingsConfig {
     /** Lists every driver instead of the slice around the player. */
     showAll?: boolean;
   };
-  compound: { enabled: boolean };
+  compound: CompoundConfig;
   carManufacturer: { enabled: boolean; hideIfSingleMake?: boolean };
   radio?: { persistenceSeconds: number };
   lapTimeDeltas: { enabled: boolean; numLaps: number; decimalPlaces: number };
@@ -244,7 +278,13 @@ export interface AverageLapTimeConfig {
 }
 
 export interface RelativeConfig {
+  manufacturerLogoStyle?: ManufacturerLogoStyle;
   buffer: number;
+  /**
+   * Columns hidden until some driver has data for them. While any is
+   * switched on, the widget sizes to its content.
+   */
+  reactiveColumns?: string[];
   /** A faint line under every driver row. */
   rowSeparators?: boolean;
   background: { opacity: number };
@@ -253,7 +293,7 @@ export interface RelativeConfig {
   carNumber: { enabled: boolean };
   lastTime: { enabled: boolean; timeFormat: TimeFormat };
   fastestTime: { enabled: boolean; timeFormat: TimeFormat };
-  compound: { enabled: boolean };
+  compound: CompoundConfig;
   carManufacturer: { enabled: boolean; hideIfSingleMake?: boolean };
   radio?: { persistenceSeconds: number };
   titleBar: { enabled: boolean; progressBar: { enabled: boolean } };
@@ -330,6 +370,7 @@ export interface WindConfig {
 }
 
 export interface TrackMapConfig {
+  showPitRoad?: boolean;
   turnLabels: {
     enabled: boolean;
     labelType: 'names' | 'numbers' | 'both';
@@ -337,6 +378,7 @@ export interface TrackMapConfig {
     labelFontSize: number;
   };
   showCarNumbers: boolean;
+  showDriverStatus: boolean;
   displayMode?: 'carNumber' | 'sessionPosition' | 'livePosition';
   invertTrackColors: boolean;
   driverCircleSize: number;
@@ -532,6 +574,8 @@ export interface FuelConfig {
   layout: 'vertical' | 'horizontal';
   showConsumption: boolean;
   showFuelLevel: boolean;
+  /** Show virtual energy and recommended fuel ratio (LMU energy-limited cars) */
+  showVirtualEnergy?: boolean;
   showLapsRemaining: boolean;
   showMin: boolean;
   showCurrentLap: boolean;
@@ -1443,6 +1487,7 @@ export interface ExcludedCar {
 
 /** TV-style leaderboard and focus-car card, meant for OBS capture. */
 export interface BroadcastConfig {
+  manufacturerLogoStyle?: ManufacturerLogoStyle;
   theme: BroadcastTheme;
   /**
    * Series logo above the tower title, as an image data URL. Stored inline so
@@ -1501,6 +1546,7 @@ export type BroadcastPodiumStyle = 'steps' | 'trophy';
 
 /** Podium of each class after the checkered flag of a race. */
 export interface BroadcastPodiumConfig {
+  manufacturerLogoStyle?: ManufacturerLogoStyle;
   background: { opacity: number };
   style: BroadcastPodiumStyle;
 }
@@ -1510,6 +1556,7 @@ export type BroadcastPodiumWidgetSettings =
 
 /** Scrolling bottom-of-screen ticker that cycles standings views. */
 export interface BroadcastTickerConfig {
+  manufacturerLogoStyle?: ManufacturerLogoStyle;
   background: { opacity: number };
   /** Fades the whole widget, text included, so it covers less of the stream. */
   translucent: { enabled: boolean; opacity: number };
@@ -1523,6 +1570,7 @@ export type BroadcastTickerWidgetSettings =
 
 /** Race control popups: incidents and flags, with the driver involved. */
 export interface BroadcastEventsConfig {
+  manufacturerLogoStyle?: ManufacturerLogoStyle;
   background: { opacity: number };
   /** How long each event stays up; queued events follow one by one. */
   showSeconds: number;
@@ -1551,6 +1599,7 @@ export type BroadcastEventsWidgetSettings =
 // ===========================
 
 export interface InformationBarConfig extends SessionBarConfig {
+  manufacturerLogoStyle?: ManufacturerLogoStyle;
   background: { opacity: number };
   foreground: { opacity: number };
   showOnlyWhenOnTrack: boolean;

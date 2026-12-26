@@ -2,11 +2,12 @@ import type { ComponentType } from 'react';
 import { useDashboard } from '@irdashies/context';
 import {
   getWidgetDefaultConfig,
-  getWidgetManifest,
   type BaseWidgetSettings,
   type WidgetConfigMap,
 } from '@irdashies/types';
 import { useStoredTab } from '../hooks/useStoredTab';
+import { useT } from '@irdashies/i18n';
+import { getWidgetName } from '../../../constants/widgetNames';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
 import { SessionVisibility } from '../components/SessionVisibility';
 import { SettingsTabBar } from '../components/SettingsTabBar';
@@ -33,6 +34,8 @@ export function DrivingMetricSettings<K extends DrivingMetricId>({
   id: K;
   widgetId?: string;
 }) {
+  const t = useT(`widgets/${id}`);
+  const tSettings = useT('settings');
   const { currentDashboard } = useDashboard();
   const saved = currentDashboard?.widgets.find(
     (widget) => widget.id === widgetId
@@ -51,8 +54,8 @@ export function DrivingMetricSettings<K extends DrivingMetricId>({
   };
   return (
     <BaseSettingsSection
-      title={getWidgetManifest(id)?.name ?? id}
-      description="Configure this driving telemetry widget."
+      title={getWidgetName(id, tSettings)}
+      description={t('common:settingsPage.drivingMetric.description')}
       settings={settings}
       widgetId={widgetId}
     >
@@ -65,21 +68,21 @@ export function DrivingMetricSettings<K extends DrivingMetricId>({
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Options
+                {t('common:settingsPage.tab.options')}
               </TabButton>
               <TabButton
                 id="visibility"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Visibility
+                {t('common:settingsPage.tab.visibility')}
               </TabButton>
             </SettingsTabBar>
           )}
           {id === 'stinthistory' && (
-            <SettingsSection title="History">
+            <SettingsSection title={t('settings.history.title')}>
               <SettingNumberRow
-                title="Stints shown"
+                title={t('settings.stintsShown')}
                 value={
                   (settings.config as WidgetConfigMap['stinthistory']).maxStints
                 }
@@ -103,9 +106,9 @@ export function DrivingMetricSettings<K extends DrivingMetricId>({
           )}
           {id === 'tyrepanel' && showOptions && (
             <>
-              <SettingsSection title="Units">
+              <SettingsSection title={t('common:settingsPage.units')}>
                 <SettingToggleRow
-                  title="Use Fahrenheit"
+                  title={t('settings.useFahrenheit')}
                   enabled={
                     (settings.config as WidgetConfigMap['tyrepanel'])
                       .temperatureUnit === 'F'
@@ -117,7 +120,7 @@ export function DrivingMetricSettings<K extends DrivingMetricId>({
                   }
                 />
                 <SettingToggleRow
-                  title="Use PSI"
+                  title={t('settings.usePsi')}
                   enabled={
                     (settings.config as WidgetConfigMap['tyrepanel'])
                       .pressureUnit === 'psi'
@@ -129,10 +132,10 @@ export function DrivingMetricSettings<K extends DrivingMetricId>({
                   }
                 />
               </SettingsSection>
-              <SettingsSection title="Temperature bands">
+              <SettingsSection title={t('settings.temperatureBands.title')}>
                 <SettingNumberRow
-                  title="Cold below"
-                  description="Temperature in °C. Display-unit changes do not alter thresholds."
+                  title={t('settings.coldBelow.title')}
+                  description={t('settings.coldBelow.description')}
                   value={
                     (settings.config as WidgetConfigMap['tyrepanel'])
                       .temperatureThresholds?.cold ?? 70
@@ -159,7 +162,7 @@ export function DrivingMetricSettings<K extends DrivingMetricId>({
                   }}
                 />
                 <SettingNumberRow
-                  title="Hot above"
+                  title={t('settings.hotAbove.title')}
                   value={
                     (settings.config as WidgetConfigMap['tyrepanel'])
                       .temperatureThresholds?.hot ?? 100
@@ -186,10 +189,10 @@ export function DrivingMetricSettings<K extends DrivingMetricId>({
                   }}
                 />
               </SettingsSection>
-              <SettingsSection title="Tread bands">
+              <SettingsSection title={t('settings.treadBands.title')}>
                 <SettingNumberRow
-                  title="Worn at or below"
-                  description="Remaining tread percentage."
+                  title={t('settings.wornBelow.title')}
+                  description={t('settings.wornBelow.description')}
                   value={
                     (settings.config as WidgetConfigMap['tyrepanel'])
                       .wearThresholds?.worn ?? 60
@@ -216,7 +219,7 @@ export function DrivingMetricSettings<K extends DrivingMetricId>({
                   }}
                 />
                 <SettingNumberRow
-                  title="Replace at or below"
+                  title={t('settings.replaceBelow.title')}
                   value={
                     (settings.config as WidgetConfigMap['tyrepanel'])
                       .wearThresholds?.replace ?? 30
@@ -246,9 +249,9 @@ export function DrivingMetricSettings<K extends DrivingMetricId>({
             </>
           )}
           {id === 'cruiseodometer' && (
-            <SettingsSection title="Units">
+            <SettingsSection title={t('common:settingsPage.units')}>
               <SettingToggleRow
-                title="Use miles"
+                title={t('settings.useMiles')}
                 enabled={
                   (settings.config as WidgetConfigMap['cruiseodometer'])
                     .distanceUnit === 'mi'
@@ -262,9 +265,12 @@ export function DrivingMetricSettings<K extends DrivingMetricId>({
             </SettingsSection>
           )}
           {showOptions && (
-            <SettingsSection title="Display" scaleWidgetId={widgetId}>
+            <SettingsSection
+              title={t('common:settingsPage.display')}
+              scaleWidgetId={widgetId}
+            >
               <SettingSliderRow
-                title="Background opacity"
+                title={t('common:settingsPage.drivingMetric.backgroundOpacity')}
                 value={settings.config.background.opacity}
                 units="%"
                 min={0}
@@ -279,7 +285,7 @@ export function DrivingMetricSettings<K extends DrivingMetricId>({
             </SettingsSection>
           )}
           {showVisibility && (
-            <SettingsSection title="Visibility">
+            <SettingsSection title={t('common:settingsPage.visibility')}>
               <SessionVisibility
                 sessionVisibility={settings.config.sessionVisibility}
                 handleConfigChange={
@@ -289,7 +295,7 @@ export function DrivingMetricSettings<K extends DrivingMetricId>({
                 }
               />
               <SettingToggleRow
-                title="Show only when on track"
+                title={t('common:settingsPage.showOnlyWhenOnTrack')}
                 enabled={settings.config.showOnlyWhenOnTrack}
                 onToggle={(showOnlyWhenOnTrack) =>
                   handleConfigChange({

@@ -38,6 +38,8 @@ import { WidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
 import { WidgetInstanceProvider } from '@irdashies/domain/widgetInstance';
 import { ThemeManager } from './frontend/components/ThemeManager/ThemeManager';
 import { ErrorBoundary } from './frontend/components/ErrorBoundary/ErrorBoundary';
+import { LanguageProvider, useT } from './frontend/i18n';
+import { startPreviewLanguage } from './frontend/i18n/previewLanguage';
 const GantryPreview = lazy(() =>
   import('./frontend/windows/GantryWindow').then((module) => ({
     default: module.GantryContent,
@@ -133,6 +135,18 @@ const LapTraceRecorder = ({
   return null;
 };
 
+const DisplayError = () => (
+  <p className="p-4 text-sm text-slate-300">
+    {useT('settings')('preview.displayError')}
+  </p>
+);
+
+const LoadingWidget = () => (
+  <p className="p-4 text-sm text-slate-400">
+    {useT('settings')('preview.loadingWidget')}
+  </p>
+);
+
 function renderPreview(config: WidgetPreviewConfig, session?: Session) {
   const widget = resolvePreviewWidget(config.dashboard, config.widgetId);
   if (!widget) return;
@@ -153,48 +167,42 @@ function renderPreview(config: WidgetPreviewConfig, session?: Session) {
     storage.updateSession(session);
   }
   root.render(
-    <DashboardProvider bridge={dashboard.bridge}>
-      <RunningStateProvider bridge={source}>
-        <ThemeManager>
-          <WidgetRuntimeProvider widgetType={type}>
-            <ReferenceStoreProvider bridge={channels.bridge} />
-            <SectorTimingUpdater enabled={['map', 'flatmap'].includes(type)} />
-            {type === 'laptrace' && (
-              <LapTraceRecorder
-                config={widget.config as unknown as LapTraceConfig}
-                simulator={config.simulator ?? null}
+    <LanguageProvider>
+      <DashboardProvider bridge={dashboard.bridge}>
+        <RunningStateProvider bridge={source}>
+          <ThemeManager>
+            <WidgetRuntimeProvider widgetType={type}>
+              <ReferenceStoreProvider bridge={channels.bridge} />
+              <SectorTimingUpdater
+                enabled={['map', 'flatmap'].includes(type)}
               />
-            )}
-            <WidgetScale scale={widget.scale} corners={widget.corners}>
-              <ErrorBoundary
-                label={`preview:${type}`}
-                fallback={
-                  <p className="p-4 text-sm text-slate-300">
-                    This preview could not be displayed.
-                  </p>
-                }
-              >
-                <Suspense
-                  fallback={
-                    <p className="p-4 text-sm text-slate-400">
-                      Loading widget…
-                    </p>
-                  }
+              {type === 'laptrace' && (
+                <LapTraceRecorder
+                  config={widget.config as unknown as LapTraceConfig}
+                  simulator={config.simulator ?? null}
+                />
+              )}
+              <WidgetScale scale={widget.scale} corners={widget.corners}>
+                <ErrorBoundary
+                  label={`preview:${type}`}
+                  fallback={<DisplayError />}
                 >
-                  {type === 'gantry' ? (
-                    <GantryPreview />
-                  ) : (
-                    <WidgetInstanceProvider widget={value.widgets[0]}>
-                      <Widget {...value.widgets[0].config} />
-                    </WidgetInstanceProvider>
-                  )}
-                </Suspense>
-              </ErrorBoundary>
-            </WidgetScale>
-          </WidgetRuntimeProvider>
-        </ThemeManager>
-      </RunningStateProvider>
-    </DashboardProvider>
+                  <Suspense fallback={<LoadingWidget />}>
+                    {type === 'gantry' ? (
+                      <GantryPreview />
+                    ) : (
+                      <WidgetInstanceProvider widget={value.widgets[0]}>
+                        <Widget {...value.widgets[0].config} />
+                      </WidgetInstanceProvider>
+                    )}
+                  </Suspense>
+                </ErrorBoundary>
+              </WidgetScale>
+            </WidgetRuntimeProvider>
+          </ThemeManager>
+        </RunningStateProvider>
+      </DashboardProvider>
+    </LanguageProvider>
   );
 }
 
@@ -234,4 +242,5 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
     channels.receive(message.channel, payload);
   }
 });
-send({ type: 'preview:ready' });
+// The host sends the widget once it hears `ready`, so the language is first.
+void startPreviewLanguage().finally(() => send({ type: 'preview:ready' }));

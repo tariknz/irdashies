@@ -431,7 +431,13 @@ it('waits for history persistence on shutdown and never reports completion after
   pending.reject(new Error('write failed'));
   await shutdown;
   expect(complete).not.toHaveBeenCalled();
-  expect(runtime.getSnapshot().status.kind).toBe('idle');
+  expect(runtime.getSnapshot().status).toMatchObject({
+    kind: 'interrupted',
+    retry: 'finish',
+  });
+  mergeLaps.mockResolvedValue(undefined);
+  await runtime.resume();
+  expect(complete).toHaveBeenCalledOnce();
 });
 
 it('retains all three completed stops on disk after Finish scan at the first stop', async () => {
@@ -463,7 +469,7 @@ it('retains all three completed stops on disk after Finish scan at the first sto
       expect(complete).toHaveBeenCalledOnce();
       const reopened = createPitStopHistoryStore(file);
       await reopened.load();
-      return reopened.get(key);
+      return reopened.get(key)?.stops;
     };
     const before = await scan(3);
     expect(before).toHaveLength(3);
@@ -472,3 +478,106 @@ it('retains all three completed stops on disk after Finish scan at the first sto
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+function scanHarness(merge = vi.fn().mockResolvedValue(undefined)) {
+  const complete = vi.fn();
+  const bridge = {
+    triggerReplaySessionSearch: vi.fn(),
+    changeReplaySpeed: vi.fn(),
+    changeReplayPosition: vi.fn(),
+  };
+  const bus = { publish: vi.fn(), onSubscriberCountChanged: vi.fn() };
+  const refresh = vi.fn();
+  const runtime = new ReplayRebuildRuntime(
+    bus as unknown as ChannelBus,
+    () => bridge as unknown as IrSdkSourceBridge,
+    merge,
+    vi.fn(),
+    vi.fn(),
+    complete,
+    refresh
+  );
+  runtime.onSession(session());
+  return { runtime, complete, bridge, bus, refresh };
+}
+
+it('restores absolute position and paused or slow playback on interruption and after Resume', async () => {
+  const { runtime, bridge } = scanHarness();
+  const paused = frame(610, 10);
+  paused.ReplayPlaySpeed.value[0] = 0;
+  runtime.onFrame(paused);
+  await runtime.start([0]);
+  runtime.onFrame(frame(0, 0));
+  runtime.onFrame(frame(500, 8));
+  expect(bridge.changeReplayPosition).toHaveBeenLastCalledWith(0, 610);
+  expect(bridge.changeReplaySpeed).toHaveBeenLastCalledWith(0, false);
+  const slow = frame(900, 15);
+  runtime.onFrame({
+    ...slow,
+    ReplayPlaySlowMotion: { value: [true] },
+  } as Telemetry);
+  await runtime.resume();
+  await runtime.cancel();
+  expect(bridge.changeReplayPosition).toHaveBeenLastCalledWith(0, 900);
+  expect(bridge.changeReplaySpeed).toHaveBeenLastCalledWith(16, true);
+});
+
+it('skips missing sessions in a race-only clip and republishes completion after archive lookup', async () => {
+  const { runtime, complete, refresh, bus } = scanHarness();
+  runtime.watchSubscribers();
+  const listener = bus.onSubscriberCountChanged.mock.calls[0][0];
+  const lookup = Promise.withResolvers<undefined>();
+  refresh.mockReturnValue(lookup.promise);
+  runtime.onFrame(frame(800, 20));
+  await runtime.start([0, 1, 2]);
+  runtime.onFrame(frame(0, 10, false, SessionState.Racing, 2));
+  runtime.onFrame(frame(100, 12, false, SessionState.Racing, 2));
+  runtime.onFrame(frame(199, 13, false, SessionState.Racing, 2));
+  await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+  expect(runtime.getSnapshot().status.kind).toBe('writing');
+  expect(complete.mock.calls[0][0].sessionNums).toEqual([2]);
+  lookup.resolve(undefined);
+  await runtime.flushOnShutdown();
+  bus.publish.mockClear();
+  listener('replay.rebuild', 1);
+  expect(bus.publish).toHaveBeenCalledWith(
+    'replay.rebuild',
+    expect.objectContaining({
+      status: expect.objectContaining({ kind: 'done' }),
+    })
+  );
+});
+
+it.each(['cancel', 'finish'])(
+  'retains failed %s checkpoints and blocks a replacement scan until retry',
+  async (operation) => {
+    const write = Promise.withResolvers<undefined>();
+    const merge = vi
+      .fn()
+      .mockReturnValueOnce(write.promise)
+      .mockResolvedValue(undefined);
+    const { runtime, complete } = scanHarness(merge);
+    await runtime.start([0]);
+    runtime.onFrame(frame(0, 0));
+    runtime.onFrame(frame(20, 0.4, true));
+    runtime.onFrame(frame(40, 0.8, true));
+    runtime.onFrame(frame(60, 1.2, true));
+    const saving =
+      operation === 'cancel' ? runtime.cancel() : runtime.finishScan();
+    runtime.onFrame(frame(199, 3));
+    await vi.waitFor(() => expect(merge).toHaveBeenCalledOnce());
+    write.reject(new Error('disk full'));
+    await saving;
+    await vi.waitFor(() =>
+      expect(runtime.getSnapshot().status).toMatchObject({
+        kind: 'interrupted',
+        retry: operation,
+      })
+    );
+    expect(complete).not.toHaveBeenCalled();
+    await expect(runtime.start([0])).rejects.toThrow();
+    await runtime.resume();
+    expect(merge.mock.calls[1]).toEqual(merge.mock.calls[0]);
+    expect(complete).toHaveBeenCalledTimes(operation === 'cancel' ? 0 : 1);
+  }
+);

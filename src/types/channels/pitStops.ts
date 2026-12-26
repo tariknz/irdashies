@@ -50,7 +50,17 @@ export interface PitStopRecord {
    */
   leagueClass?: string;
   compoundIn: number;
+  /** Compound observed on exit. -1 means no sample. */
   compoundOut: number;
+  /** Four corners for a mixed LMU set only. */
+  wheelsIn?: number[];
+  wheelsOut?: number[];
+  /** Closed without seeing the car leave pit road. */
+  interrupted?: boolean;
+  /** LMU only: the session, or this car's part in it, ended mid-stop. */
+  endedWithSession?: boolean;
+  /** A legacy record has no evidence that the car left pit road. */
+  completionUnknown?: boolean;
   /** Fast repairs used during the stop. */
   fastRepairs: number;
 }
@@ -60,6 +70,21 @@ export interface PitStopSessionKey {
   sessionNum: number;
 }
 
+export type PitStopTyreArchive = Readonly<
+  Record<
+    number,
+    CarTyreHistory & {
+      lastExit: TyreSet;
+    }
+  >
+>;
+
+export interface PitStopArchive {
+  stops: readonly PitStopRecord[];
+  /** Bounded tyre history and totals, including stops older than the retained log. */
+  tyres?: PitStopTyreArchive;
+}
+
 export interface PitStopsSnapshot {
   /** The event, or null when no session is loaded. */
   subSessionId: number | null;
@@ -67,8 +92,29 @@ export interface PitStopsSnapshot {
   /** Session clock when this snapshot was published. */
   sessionTime: number;
   stops: PitStopRecord[];
+  /**
+   * The session clock is standing still, so stops in progress must not age.
+   * Only LMU reports it.
+   */
+  clockStopped?: boolean;
   version: number;
 }
 
 /** Stops kept per session; well above a 24-hour race's worth for 64 cars. */
 export const PIT_STOP_CAPACITY = 4000;
+
+export type TyreSet = number | readonly number[];
+
+export interface CarTyreHistory {
+  count: number;
+  /** Up to three earlier sets plus one extra to indicate overflow. */
+  all: readonly TyreSet[];
+  changes: readonly TyreSet[];
+}
+
+export type TyreHistorySnapshot = Readonly<Record<number, CarTyreHistory>>;
+
+export interface TyreHistoryUpdate {
+  cars: TyreHistorySnapshot;
+  countsAvailable: boolean;
+}

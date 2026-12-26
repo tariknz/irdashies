@@ -1,3 +1,4 @@
+import { ManufacturerLogoStyleRow } from '../components/ManufacturerLogoStyleRow';
 import { validateImageDataUrl } from '@irdashies/utils/imageDataUrl';
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
@@ -10,6 +11,7 @@ import { SettingProps, settingPropFor } from '../components/SettingProp';
 import { SessionVisibility } from '../components/SessionVisibility';
 import { DriverNameOptions } from '../components/DisplayOrderOptions';
 import { SettingButtonGroupRow } from '../components/SettingButtonGroupRow';
+import { useT } from '@irdashies/i18n';
 import { useDashboard } from '@irdashies/context';
 import { getWidgetDefaultConfig } from '@irdashies/types';
 import { SettingSelectRow } from '../components/SettingSelectRow';
@@ -30,62 +32,68 @@ const SettingProp = settingPropFor(SETTING_ID);
 
 const defaultConfig = getWidgetDefaultConfig('broadcast');
 
+/* eslint-disable architecture/translated-ui-text -- names of racing series */
 const THEME_OPTIONS: { label: string; value: BroadcastTheme }[] = [
   { label: 'IMSA', value: 'imsa' },
   { label: 'WEC', value: 'wec' },
   { label: 'F1', value: 'f1' },
 ];
+/* eslint-enable architecture/translated-ui-text */
 
-const CLOCK_OPTIONS: { label: string; value: BroadcastHeaderClock }[] = [
-  { label: 'Session', value: 'session' },
-  { label: 'Session + Track Time', value: 'session-track' },
-  { label: 'Session + Local Time', value: 'session-local' },
-  { label: 'Laps + Time', value: 'laps-time' },
+const CLOCK_OPTIONS: { labelKey: string; value: BroadcastHeaderClock }[] = [
+  { labelKey: 'common:settingsPage.session', value: 'session' },
+  { labelKey: 'settings.headerClock.sessionAndTrack', value: 'session-track' },
+  { labelKey: 'settings.headerClock.sessionAndLocal', value: 'session-local' },
+  { labelKey: 'settings.headerClock.lapsAndTime', value: 'laps-time' },
 ];
 
 const PAGE_MODE_OPTIONS: {
-  label: string;
+  labelKey: string;
   value: BroadcastConfig['pageMode'];
 }[] = [
-  { label: 'Rotate', value: 'rotate' },
-  { label: 'Static', value: 'static' },
+  { labelKey: 'settings.pages.rotate', value: 'rotate' },
+  { labelKey: 'settings.pages.static', value: 'static' },
 ];
 
 const PAGE_OPTIONS: {
-  label: string;
+  labelKey: string;
   value: BroadcastPage;
-  description: string;
+  descriptionKey: string;
 }[] = [
-  { label: 'Names', value: 'names', description: 'Positions and drivers.' },
   {
-    label: 'Intervals',
+    labelKey: 'settings.page.names.label',
+    value: 'names',
+    descriptionKey: 'settings.page.names.description',
+  },
+  {
+    labelKey: 'settings.page.intervals.label',
     value: 'gaps',
-    description: 'One page per class, with the closest battle under it.',
+    descriptionKey: 'settings.page.intervals.description',
   },
   {
-    label: 'Last Lap',
+    labelKey: 'common:settingsPage.lastLap',
     value: 'lastLap',
-    description: 'Last lap time for each driver.',
+    descriptionKey: 'settings.page.lastLap.description',
   },
   {
-    label: 'Best Lap',
+    labelKey: 'settings.page.bestLap.label',
     value: 'bestLap',
-    description: 'Personal best lap time for each driver.',
+    descriptionKey: 'settings.page.bestLap.description',
   },
   {
-    label: '+/- Start',
+    labelKey: 'settings.page.gained.label',
     value: 'gained',
-    description: 'Places gained since the start. Races only.',
+    descriptionKey: 'settings.page.gained.description',
   },
   {
-    label: 'Last Pit',
+    labelKey: 'settings.page.lastPit.label',
     value: 'pits',
-    description: 'Lap of the last stop, once someone has pitted.',
+    descriptionKey: 'settings.page.lastPit.description',
   },
   {
-    label: 'Tyres',
+    labelKey: 'settings.page.tyres.label',
     value: 'tyres',
-    description: 'Current compound, when the car has a choice.',
+    descriptionKey: 'settings.page.tyres.description',
   },
 ];
 
@@ -96,10 +104,10 @@ const MAX_LOGO_BYTES = 300 * 1024;
 
 type TowerTab = 'look' | 'options' | 'visibility';
 
-const TABS: { id: TowerTab; label: string }[] = [
-  { id: 'look', label: 'Look' },
-  { id: 'options', label: 'Options' },
-  { id: 'visibility', label: 'Visibility' },
+const TABS: { id: TowerTab; labelKey: string }[] = [
+  { id: 'look', labelKey: 'common:settingsPage.look' },
+  { id: 'options', labelKey: 'common:settingsPage.tab.options' },
+  { id: 'visibility', labelKey: 'common:settingsPage.tab.visibility' },
 ];
 
 const TAB_IDS = TABS.map((tab) => tab.id);
@@ -112,6 +120,7 @@ const NAME_FORMATS: readonly NameFormat[] = [
 ];
 
 export const BroadcastSettings = ({ obsUrl }: { obsUrl?: string }) => {
+  const t = useT('widgets/broadcast');
   const { currentDashboard, currentProfile } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
     (w) => w.id === SETTING_ID
@@ -125,7 +134,7 @@ export const BroadcastSettings = ({ obsUrl }: { obsUrl?: string }) => {
       pages: { ...defaultConfig.pages, ...savedSettings?.config?.pages },
     },
   };
-  const [logoError, setLogoError] = useState('');
+  const [logoErrorKey, setLogoErrorKey] = useState('');
   const logoReadVersion = useRef(0);
   useLayoutEffect(
     () => () => {
@@ -136,7 +145,7 @@ export const BroadcastSettings = ({ obsUrl }: { obsUrl?: string }) => {
   const [tab, setTab] = useStoredTab(`${SETTING_ID}Tab`, TAB_IDS);
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   const { config } = settings;
@@ -145,12 +154,10 @@ export const BroadcastSettings = ({ obsUrl }: { obsUrl?: string }) => {
   return (
     <BaseSettingsSection
       disableInternalScroll
-      title="Broadcast Tower"
+      title={t('settings.page.title')}
       description={
         <BroadcastModuleDescription obsUrl={obsUrl}>
-          TV-style timing tower that cycles between names, per-class intervals
-          with close battles, positions gained, pit laps and tyres, plus a card
-          for the car on camera.
+          {t('settings.page.description')}
         </BroadcastModuleDescription>
       }
       settings={settings}
@@ -170,24 +177,36 @@ export const BroadcastSettings = ({ obsUrl }: { obsUrl?: string }) => {
         return (
           <div className="space-y-4">
             <SettingsTabBar>
-              {TABS.map(({ id, label }) => (
+              {TABS.map(({ id, labelKey }) => (
                 <TabButton
                   key={id}
                   id={id}
                   activeTab={tab}
                   setActiveTab={setTab}
                 >
-                  {label}
+                  {t(labelKey)}
                 </TabButton>
               ))}
             </SettingsTabBar>
 
             {tab === 'look' && (
-              <SettingsSection title="Look" scaleWidgetId={SETTING_ID}>
+              <SettingsSection
+                title={t('common:settingsPage.look')}
+                scaleWidgetId={SETTING_ID}
+              >
+                {mark(
+                  ['manufacturerLogoStyle'],
+                  <ManufacturerLogoStyleRow
+                    value={settings.config.manufacturerLogoStyle}
+                    onChange={(manufacturerLogoStyle) =>
+                      handleConfigChange({ manufacturerLogoStyle })
+                    }
+                  />
+                )}
                 {mark(
                   ['theme'],
                   <SettingButtonGroupRow<BroadcastTheme>
-                    title="Theme"
+                    title={t('settings.theme')}
                     value={config.theme}
                     options={THEME_OPTIONS}
                     onChange={(v) => handleConfigChange({ theme: v })}
@@ -196,10 +215,11 @@ export const BroadcastSettings = ({ obsUrl }: { obsUrl?: string }) => {
                 {mark(
                   ['logo'],
                   <div className="space-y-2 py-2">
-                    <div className="text-sm text-slate-300">Series Logo</div>
+                    <div className="text-sm text-slate-300">
+                      {t('settings.seriesLogo')}
+                    </div>
                     <p className="text-sm text-slate-500">
-                      Shown above the tower title. PNG with transparency works
-                      best, up to 300 KB.
+                      {t('settings.seriesLogo.description')}
                     </p>
                     <div className="flex flex-wrap items-center gap-3">
                       {logoSrc && (
@@ -211,7 +231,7 @@ export const BroadcastSettings = ({ obsUrl }: { obsUrl?: string }) => {
                       )}
                       <input
                         type="file"
-                        aria-label="Series logo image"
+                        aria-label={t('settings.seriesLogo.image.ariaLabel')}
                         accept="image/*"
                         className="min-h-9 min-w-0 max-w-full text-sm text-slate-300 file:mr-3 file:min-h-9 file:rounded-md file:border file:border-settings-boundary file:bg-settings-control file:px-3 file:text-sm file:text-slate-200 hover:file:bg-settings-hover"
                         onChange={(e) => {
@@ -220,19 +240,23 @@ export const BroadcastSettings = ({ obsUrl }: { obsUrl?: string }) => {
                           if (!file) return;
                           const version = ++logoReadVersion.current;
                           if (!file.type.startsWith('image/')) {
-                            return setLogoError('Pick an image file.');
+                            return setLogoErrorKey(
+                              'settings.seriesLogo.pickImage'
+                            );
                           }
                           if (file.size > MAX_LOGO_BYTES) {
-                            return setLogoError('That image is over 300 KB.');
+                            return setLogoErrorKey(
+                              'settings.seriesLogo.tooLarge'
+                            );
                           }
-                          setLogoError('');
+                          setLogoErrorKey('');
                           const reader = new FileReader();
                           reader.onload = () => {
                             if (version !== logoReadVersion.current) return;
                             const logo = validateImageDataUrl(reader.result);
                             if (!logo)
-                              return setLogoError(
-                                'Pick a supported image file.'
+                              return setLogoErrorKey(
+                                'settings.seriesLogo.unsupported'
                               );
                             handleConfigChange({ logo });
                           };
@@ -248,12 +272,12 @@ export const BroadcastSettings = ({ obsUrl }: { obsUrl?: string }) => {
                           }}
                           className="settings-button"
                         >
-                          Remove
+                          {t('common:action.remove')}
                         </button>
                       )}
                     </div>
-                    {logoError && (
-                      <p className="text-sm text-red-400">{logoError}</p>
+                    {logoErrorKey && (
+                      <p className="text-sm text-red-400">{t(logoErrorKey)}</p>
                     )}
                   </div>
                 )}
@@ -261,11 +285,11 @@ export const BroadcastSettings = ({ obsUrl }: { obsUrl?: string }) => {
             )}
 
             {tab === 'options' && (
-              <SettingsSection title="Options">
+              <SettingsSection title={t('common:settingsPage.options')}>
                 {mark(
                   ['background'],
                   <SettingSliderRow
-                    title="Background Opacity"
+                    title={t('common:settingsPage.backgroundOpacity')}
                     value={config.background.opacity}
                     units="%"
                     min={0}
@@ -279,8 +303,8 @@ export const BroadcastSettings = ({ obsUrl }: { obsUrl?: string }) => {
                 {markFade(
                   ['enabled'],
                   <SettingToggleRow
-                    title="Translucent"
-                    description="Fade the whole widget, text included, so it hides less of the stream."
+                    title={t('common:settingsPage.translucent')}
+                    description={t('settings.translucent.description')}
                     enabled={config.translucent.enabled}
                     onToggle={(v) =>
                       handleConfigChange({
@@ -293,7 +317,7 @@ export const BroadcastSettings = ({ obsUrl }: { obsUrl?: string }) => {
                   markFade(
                     ['opacity'],
                     <SettingSliderRow
-                      title="Widget Opacity"
+                      title={t('common:settingsPage.widgetOpacity')}
                       value={config.translucent.opacity}
                       units="%"
                       min={20}
@@ -309,7 +333,7 @@ export const BroadcastSettings = ({ obsUrl }: { obsUrl?: string }) => {
                 {mark(
                   ['driversPerClass'],
                   <SettingSliderRow
-                    title="Drivers Per Class"
+                    title={t('settings.driversPerClass')}
                     value={config.driversPerClass}
                     min={1}
                     max={30}
@@ -320,20 +344,26 @@ export const BroadcastSettings = ({ obsUrl }: { obsUrl?: string }) => {
                 {mark(
                   ['headerClock'],
                   <SettingSelectRow<BroadcastHeaderClock>
-                    title="Header Clock"
-                    description="The session clock, plus the time of day at the track or on this PC, or laps and time together."
+                    title={t('settings.headerClock.title')}
+                    description={t('settings.headerClock.description')}
                     value={config.headerClock}
-                    options={CLOCK_OPTIONS}
+                    options={CLOCK_OPTIONS.map(({ labelKey, value }) => ({
+                      label: t(labelKey),
+                      value,
+                    }))}
                     onChange={(v) => handleConfigChange({ headerClock: v })}
                   />
                 )}
                 {mark(
                   ['pageMode'],
                   <SettingButtonGroupRow<BroadcastConfig['pageMode']>
-                    title="Pages"
-                    description="Rotate through the pages you pick, or keep one page up."
+                    title={t('settings.pages.title')}
+                    description={t('settings.pages.description')}
                     value={config.pageMode}
-                    options={PAGE_MODE_OPTIONS}
+                    options={PAGE_MODE_OPTIONS.map(({ labelKey, value }) => ({
+                      label: t(labelKey),
+                      value,
+                    }))}
                     onChange={(v) => handleConfigChange({ pageMode: v })}
                   />
                 )}
@@ -341,22 +371,25 @@ export const BroadcastSettings = ({ obsUrl }: { obsUrl?: string }) => {
                   mark(
                     ['staticPage'],
                     <SettingSelectRow<BroadcastPage>
-                      title="Page"
-                      description="Intervals here show every class at once."
+                      title={t('settings.staticPage.title')}
+                      description={t('settings.staticPage.description')}
                       value={config.staticPage}
-                      options={PAGE_OPTIONS}
+                      options={PAGE_OPTIONS.map(({ labelKey, value }) => ({
+                        label: t(labelKey),
+                        value,
+                      }))}
                       onChange={(v) => handleConfigChange({ staticPage: v })}
                     />
                   )
                 ) : (
                   <>
-                    {PAGE_OPTIONS.map(({ label, value, description }) => (
+                    {PAGE_OPTIONS.map(({ labelKey, value, descriptionKey }) => (
                       <Fragment key={value}>
                         {markPages(
                           [value],
                           <SettingToggleRow
-                            title={label}
-                            description={description}
+                            title={t(labelKey)}
+                            description={t(descriptionKey)}
                             enabled={config.pages[value]}
                             onToggle={(v) =>
                               handleConfigChange({
@@ -370,9 +403,9 @@ export const BroadcastSettings = ({ obsUrl }: { obsUrl?: string }) => {
                     {mark(
                       ['pageSeconds'],
                       <SettingSliderRow
-                        title="Page Time"
+                        title={t('settings.pageTime')}
                         value={config.pageSeconds}
-                        units="s"
+                        units={t('common:unit.second')}
                         min={3}
                         max={30}
                         step={1}
@@ -384,11 +417,13 @@ export const BroadcastSettings = ({ obsUrl }: { obsUrl?: string }) => {
                 {mark(
                   ['title'],
                   <div className="space-y-2 py-2">
-                    <label className="text-sm text-slate-300">Title</label>
+                    <label className="text-sm text-slate-300">
+                      {t('settings.header.title')}
+                    </label>
                     <input
                       type="text"
                       value={config.title}
-                      placeholder="Track name"
+                      placeholder={t('settings.header.trackName')}
                       onChange={(e) =>
                         handleConfigChange({ title: e.target.value })
                       }
@@ -399,8 +434,8 @@ export const BroadcastSettings = ({ obsUrl }: { obsUrl?: string }) => {
                 {mark(
                   ['showFocusCard'],
                   <SettingToggleRow
-                    title="Focus Car Card"
-                    description="Show name, team and lap times of the car the camera is on."
+                    title={t('settings.focusCarCard.title')}
+                    description={t('settings.focusCarCard.description')}
                     enabled={config.showFocusCard}
                     onToggle={(v) => handleConfigChange({ showFocusCard: v })}
                   />
@@ -426,8 +461,8 @@ export const BroadcastSettings = ({ obsUrl }: { obsUrl?: string }) => {
                 {mark(
                   ['phaseScreens'],
                   <SettingToggleRow
-                    title="Starting Grid"
-                    description="Show the starting grid under the tower before the race starts. The podium is its own module."
+                    title={t('settings.startingGrid.title')}
+                    description={t('settings.startingGrid.description')}
                     enabled={config.phaseScreens}
                     onToggle={(v) => handleConfigChange({ phaseScreens: v })}
                   />
@@ -436,7 +471,7 @@ export const BroadcastSettings = ({ obsUrl }: { obsUrl?: string }) => {
                   ['driverNameFormat'],
                   <div className="py-2">
                     <DriverNameOptions
-                      label="Driver Name"
+                      label={t('common:settingsPage.driverName')}
                       formats={NAME_FORMATS}
                       value={config.driverNameFormat}
                       onChange={(driverNameFormat) =>
@@ -449,7 +484,7 @@ export const BroadcastSettings = ({ obsUrl }: { obsUrl?: string }) => {
             )}
 
             {tab === 'visibility' && (
-              <SettingsSection title="Visibility">
+              <SettingsSection title={t('common:settingsPage.visibility')}>
                 {mark(
                   ['sessionVisibility'],
                   <SessionVisibility

@@ -1,3 +1,4 @@
+/* eslint-disable architecture/translated-ui-text -- Shown only with the debug prop, in development and Storybook. */
 import type { TrackDrawing } from '@irdashies/domain/track';
 import { getBrokenTrackInfo } from '@irdashies/domain/track/tracks/brokenTracks';
 

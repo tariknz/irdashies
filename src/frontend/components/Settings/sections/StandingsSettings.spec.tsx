@@ -104,6 +104,101 @@ describe('StandingsSettings', () => {
     expect(screen.queryByText('Max manufacturers to show')).toBeNull();
   });
 
+  it('saves Hide when empty from the Pit Status options', () => {
+    render(<StandingsSettings />);
+    const options = within(
+      screen.getByRole('group', { name: 'Pit Status settings' })
+    );
+    const hideWhenEmpty = options.getByRole('checkbox', {
+      name: 'Hide when empty',
+    });
+    expect(hideWhenEmpty).not.toBeChecked();
+    // Badge width only matters once some column is reactive.
+    expect(
+      screen.queryByRole('checkbox', { name: 'Badges Add Width' })
+    ).toBeNull();
+
+    fireEvent.click(hideWhenEmpty);
+
+    const saved = () =>
+      (
+        mocks.onDashboardUpdated.mock.calls.at(-1)?.[0] as DashboardLayout
+      ).widgets.find((widget) => widget.id === 'standings')?.config;
+    expect(saved()?.reactiveColumns).toEqual(['pitStatus']);
+    expect(
+      screen.getByRole('checkbox', { name: 'Badges Add Width' })
+    ).toBeChecked();
+
+    const pitStatus = screen.getByRole('switch', { name: 'Pit Status' });
+    fireEvent.click(pitStatus);
+    expect(saved()?.reactiveColumns).toEqual(['pitStatus']);
+    expect(
+      screen.queryByRole('checkbox', { name: 'Badges Add Width' })
+    ).toBeNull();
+
+    fireEvent.click(pitStatus);
+    const restoredOptions = within(
+      screen.getByRole('group', { name: 'Pit Status settings' })
+    );
+    const restoredCheckbox = restoredOptions.getByRole('checkbox', {
+      name: 'Hide when empty',
+    });
+    expect(restoredCheckbox).toBeChecked();
+    expect(
+      screen.getByRole('checkbox', { name: 'Badges Add Width' })
+    ).toBeChecked();
+    fireEvent.click(restoredCheckbox);
+    expect(saved()?.reactiveColumns).toEqual([]);
+  });
+
+  it('lets a checkbox replace a malformed Hide when empty preference', () => {
+    mocks.dashboard = {
+      widgets: [
+        {
+          ...overlay,
+          config: { ...overlay.config, reactiveColumns: 'pitStatus' },
+        },
+      ],
+    };
+    render(<StandingsSettings />);
+    const options = within(
+      screen.getByRole('group', { name: 'Pit Status settings' })
+    );
+    const hideWhenEmpty = options.getByRole('checkbox', {
+      name: 'Hide when empty',
+    });
+    expect(hideWhenEmpty).not.toBeChecked();
+    fireEvent.click(hideWhenEmpty);
+    expect(mocks.dashboard.widgets[0].config?.reactiveColumns).toEqual([
+      'pitStatus',
+    ]);
+  });
+
+  it('keeps Hide when empty collapsed when it is the only column option', () => {
+    render(<StandingsSettings />);
+    const positionChange = screen.getByRole('switch', {
+      name: 'Position Change',
+    });
+    expect(
+      screen.queryByRole('button', { name: 'Position Change options' })
+    ).toBeNull();
+
+    fireEvent.click(positionChange);
+    const options = screen.getByRole('button', {
+      name: 'Position Change options',
+    });
+    expect(options).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(options);
+    expect(
+      within(
+        screen.getByRole('group', { name: 'Position Change settings' })
+      ).getByRole('checkbox', { name: 'Hide when empty' })
+    ).not.toBeChecked();
+    expect(
+      screen.queryByRole('button', { name: 'Position options' })
+    ).toBeNull();
+  });
+
   it('turns Row Separators on from Options, off by default', () => {
     expect(getWidgetDefaultConfig('standings').rowSeparators).toBe(false);
     render(<StandingsSettings />);

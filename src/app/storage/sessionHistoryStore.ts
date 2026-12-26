@@ -7,6 +7,7 @@ import { createDebouncedWrite } from './debouncedAtomicWriter';
 
 interface SessionHistoryOptions<T> {
   filePath: string;
+  fallbackFilePath?: string;
   version: number;
   maxBytes: number;
   maxSessions: number;
@@ -17,6 +18,7 @@ interface SessionHistoryOptions<T> {
 
 export function createSessionHistoryStore<T>({
   filePath,
+  fallbackFilePath,
   version,
   maxBytes,
   maxSessions,
@@ -26,43 +28,58 @@ export function createSessionHistoryStore<T>({
 }: SessionHistoryOptions<T>) {
   const fileName = path.basename(filePath);
   let records: T[] = [];
-  let loaded: Promise<void> | undefined;
+  let loaded: Promise<boolean> | undefined;
   const describeError = (error: unknown) =>
     error instanceof Error
       ? error.message.replaceAll(filePath, fileName)
       : String(error);
 
-  async function read() {
+  async function readFile(source: string): Promise<T[] | null> {
     try {
-      if ((await fsp.stat(filePath)).size > maxBytes)
+      if ((await fsp.stat(source)).size > maxBytes)
         throw new Error('File too large');
-      const stored = sanitize(JSON.parse(await fsp.readFile(filePath, 'utf8')));
-      if (!stored) {
-        logger.warn('Invalid session history file', fileName);
-        return;
-      }
+      const stored = sanitize(JSON.parse(await fsp.readFile(source, 'utf8')));
+      if (!stored) throw new Error('Invalid session history');
+      return stored;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw error;
+    }
+  }
+
+  async function read(): Promise<boolean> {
+    try {
+      const stored =
+        (await readFile(filePath)) ??
+        (fallbackFilePath ? await readFile(fallbackFilePath) : null) ??
+        [];
       records = [
         ...records,
         ...stored.filter(
           (record) => !records.some((saved) => sameSession(saved, record))
         ),
       ].slice(0, maxSessions);
+      return true;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-        logger.warn(
-          'Failed to read session history',
-          fileName,
-          describeError(error)
-        );
-      }
+      logger.warn(
+        'Failed to read session history',
+        fileName,
+        describeError(error)
+      );
+      return false;
     }
   }
 
-  const load = () => (loaded ??= read());
+  const load = () =>
+    (loaded ??= read().then((readable) => {
+      if (!readable) loaded = undefined;
+      return readable;
+    }));
   const writer = createDebouncedWrite(
     debounceMs,
     async () => {
-      await load();
+      if (!(await load()))
+        throw new Error('Existing session history could not be read');
       await fsp.mkdir(path.dirname(filePath), { recursive: true });
       await writeFileAtomically(
         filePath,
@@ -82,13 +99,18 @@ export function createSessionHistoryStore<T>({
     flush: writer.flush,
     mergeForRebuild(merge: (raw: unknown) => T[] | null) {
       return serializeRebuild(filePath, async () => {
-        await load();
+        if (!(await load())) throw new Error('Unreadable history');
         await writer.flush();
         await writer.pause();
         try {
           if (writer.isDirty())
             throw new Error('Pending session history write');
-          const next = merge(await readForRebuild(filePath));
+          const raw = await readForRebuild(filePath);
+          const next = merge(
+            raw === undefined && fallbackFilePath
+              ? await readForRebuild(fallbackFilePath)
+              : raw
+          );
           if (!next) return;
           const payload = JSON.stringify({ version, sessions: next });
           if (
@@ -98,6 +120,9 @@ export function createSessionHistoryStore<T>({
             throw new Error('Session history full');
           if (writer.isDirty())
             throw new Error('Session history changed during rebuild');
+          const validated = sanitize({ version, sessions: next });
+          if (!validated || validated.length !== next.length)
+            throw new Error('Invalid merged history');
           const before = records;
           await fsp.mkdir(path.dirname(filePath), { recursive: true });
           await writeFileAtomically(filePath, payload);
@@ -106,11 +131,11 @@ export function createSessionHistoryStore<T>({
             const newer = records.filter((item) => !before.includes(item));
             records = [
               ...newer,
-              ...next.filter(
+              ...validated.filter(
                 (row) => !newer.some((item) => sameSession(item, row))
               ),
             ].slice(0, maxSessions);
-          } else records = next;
+          } else records = validated;
         } finally {
           writer.resume();
         }

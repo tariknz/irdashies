@@ -1,7 +1,12 @@
 import { useCanvasCleanup } from '@irdashies/domain/canvas/useCanvasCleanup';
 import { useWidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { Driver, Sector, TrackMapConfig } from '@irdashies/types';
+import type {
+  Driver,
+  MapDriverStatusByCarIdx,
+  Sector,
+  TrackMapConfig,
+} from '@irdashies/types';
 import {
   useSessionTrackDrawing,
   type TrackDrawing,
@@ -14,6 +19,7 @@ import { useStartFinishLine } from './hooks/useStartFinishLine';
 import {
   setupCanvasContext,
   drawTrack,
+  positionOnPitRoad,
   drawStartFinishLine,
   drawTurnNames,
   drawDrivers,
@@ -44,6 +50,8 @@ export interface TrackProps {
   driverIdentities?: DriverIdentity[];
   turnLabels?: TrackMapConfig['turnLabels'];
   showCarNumbers?: boolean;
+  showPitRoad?: boolean;
+  driverStatus?: MapDriverStatusByCarIdx;
   displayMode?: 'carNumber' | 'sessionPosition' | 'livePosition';
   invertTrackColors?: boolean;
   driverCircleSize?: number;
@@ -104,6 +112,8 @@ const LoadedTrackCanvas = ({
   driverIdentities,
   turnLabels = DEFAULT_TURN_LABELS,
   showCarNumbers = true,
+  showPitRoad = false,
+  driverStatus,
   displayMode = 'carNumber',
   invertTrackColors = false,
   driverCircleSize = 40,
@@ -143,8 +153,9 @@ const LoadedTrackCanvas = ({
   const shouldShow = shouldShowTrack(trackId, trackDrawing);
 
   const driversOffTrack = useCarIdxOffTrack();
-  const carIdxIsOnPitRoad =
-    useTrackStateSnapshot()?.carIdxOnPitRoad ?? EMPTY_PIT_STATE;
+  const trackState = useTrackStateSnapshot();
+  const carIdxIsOnPitRoad = trackState?.carIdxOnPitRoad ?? EMPTY_PIT_STATE;
+  const pitRoad = showPitRoad ? trackDrawing.pitRoad : undefined;
 
   // Memoize Path2D objects to avoid re-creating them on every render
   const insidePath = trackDrawing?.active?.inside;
@@ -157,11 +168,15 @@ const LoadedTrackCanvas = ({
   const path2DObjects = useMemo(() => {
     if (!insidePath || !startFinishLinePath) return null;
 
+    const pitPath = pitRoad?.length
+      ? new Path2D('M' + pitRoad.map(({ x, y }) => `${x},${y}`).join('L'))
+      : undefined;
     return {
       inside: new Path2D(insidePath),
       startFinish: new Path2D(startFinishLinePath),
+      pitRoad: pitPath,
     };
-  }, [insidePath, startFinishLinePath]);
+  }, [insidePath, startFinishLinePath, pitRoad]);
 
   // Fall back to deriving identities from drivers when not provided (e.g. stories)
   const resolvedIdentities = driverIdentities ?? drivers;
@@ -223,6 +238,7 @@ const LoadedTrackCanvas = ({
           classPosition,
           sessionPosition: classPosition,
           position: { x: 0, y: 0 },
+          onPitRoadPath: false,
           textMetricsCache: { font: '', text: '', visualOffset: 0 },
           interpolationIndex,
         })
@@ -428,6 +444,17 @@ const LoadedTrackCanvas = ({
         if (entry.interpolationIndex >= count) continue;
         const progress = progressValues[entry.interpolationIndex];
         entry.progress = progress;
+        const carIdx = entry.driver.CarIdx;
+        entry.onPitRoadPath =
+          !!pitRoad &&
+          positionOnPitRoad(
+            pitRoad,
+            progress,
+            carIdxIsOnPitRoad[carIdx],
+            trackState?.carIdxTrackSurface?.[carIdx],
+            entry.position
+          );
+        if (entry.onPitRoadPath) continue;
         progressToTrackPoint(
           progress,
           trackPathPoints,
@@ -469,7 +496,8 @@ const LoadedTrackCanvas = ({
         displayMode,
         driverLivePositions,
         carIdxIsOnPitRoad,
-        hasIconOverlay
+        hasIconOverlay,
+        driverStatus
       );
       ctx.restore();
 

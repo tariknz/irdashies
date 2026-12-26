@@ -1,6 +1,12 @@
 import type { Driver } from '@irdashies/types';
 import { describe, expect, it } from 'vitest';
-import { getCarClassDisplayName } from './getCarClassDisplayName';
+import {
+  carClassLabel,
+  getCarClassDisplayName,
+} from './getCarClassDisplayName';
+import { windowLanguage } from '../../../i18n/windowLanguage';
+
+const t = windowLanguage.getSnapshot().translator('widgets/standings');
 
 const driver = (overrides: Partial<Driver>): Driver =>
   ({
@@ -14,7 +20,7 @@ const driver = (overrides: Partial<Driver>): Driver =>
 describe('getCarClassDisplayName', () => {
   it('prefers a class name supplied by iRacing', () => {
     expect(
-      getCarClassDisplayName(4011, [driver({ CarClassShortName: 'GT3 2025' })])
+      getCarClassDisplayName([driver({ CarClassShortName: 'GT3 2025' })])
     ).toBe('GT3 2025');
   });
 
@@ -25,7 +31,6 @@ describe('getCarClassDisplayName', () => {
   ])('infers class %s from its mapped cars', (classId, carIds, expected) => {
     expect(
       getCarClassDisplayName(
-        classId,
         carIds.map((CarID) => driver({ CarClassID: classId, CarID }))
       )
     ).toBe(expected);
@@ -33,7 +38,7 @@ describe('getCarClassDisplayName', () => {
 
   it('uses the car name for an unmapped single-model class', () => {
     expect(
-      getCarClassDisplayName(9999, [
+      getCarClassDisplayName([
         driver({
           CarClassID: 9999,
           CarID: 999,
@@ -43,12 +48,24 @@ describe('getCarClassDisplayName', () => {
     ).toBe('Example Cup Car');
   });
 
-  it('uses the class ID when a multi-model class cannot be inferred', () => {
+  it('leaves a multi-model class it cannot infer unnamed', () => {
     expect(
-      getCarClassDisplayName(9999, [
+      getCarClassDisplayName([
         driver({ CarClassID: 9999, CarID: 998 }),
         driver({ CarClassID: 9999, CarID: 999 }),
       ])
-    ).toBe('Class 9999');
+    ).toBeUndefined();
+  });
+});
+
+describe('carClassLabel', () => {
+  const stats = { color: 0, total: 2, sof: undefined };
+
+  it('words a class with no name by its ID, when it is drawn', () => {
+    expect(carClassLabel({ ...stats, shortName: undefined }, 9999, t)).toBe(
+      'Class 9999'
+    );
+    expect(carClassLabel({ ...stats, shortName: 'GT3' }, 9999, t)).toBe('GT3');
+    expect(carClassLabel(undefined, 9999, t)).toBeUndefined();
   });
 });

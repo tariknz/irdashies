@@ -35,7 +35,13 @@ export const SUSP_FILL: Record<SuspDamageTier, string> = {
   detached: '#27272a',
 };
 
-export const CORNER_LABELS = ['LF', 'RF', 'LR', 'RR'] as const;
+/** Keys of the corner names, in the order of the readings. */
+export const CORNER_KEYS = [
+  'corner.frontLeft.short',
+  'corner.frontRight.short',
+  'corner.rearLeft.short',
+  'corner.rearRight.short',
+] as const;
 export const CORNER_OK_BG = '#134e4a';
 
 export const bodyTier = (severity: number): BodyDamageTier => {

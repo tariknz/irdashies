@@ -1,3 +1,4 @@
+import { ManufacturerLogoStyleRow } from '../components/ManufacturerLogoStyleRow';
 import { useStoredTab } from '../hooks/useStoredTab';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
 import {
@@ -6,11 +7,14 @@ import {
   getWidgetDefaultConfig,
 } from '@irdashies/types';
 import { useDashboard } from '@irdashies/context';
+import { useT } from '@irdashies/i18n';
 import { copyOverlayToGantryStandings } from './gantryStandingsEdits';
 import { TabButton } from '../components/TabButton';
 import { SettingsTabBar } from '../components/SettingsTabBar';
 import { SortableList } from '../../SortableList';
 import { DraggableSettingItem } from '../components/DraggableSettingItem';
+import { activeReactiveColumns } from '../../Standings/reactiveColumns';
+import { reactiveColumnToggle } from '../components/reactiveColumnToggle';
 import { BadgeFormatPreview } from '../components/BadgeFormatPreview';
 import { IRACING_BADGE_FORMATS } from '../components/badgeFormats';
 import { FormatSelect } from '../components/FormatSelect';
@@ -39,84 +43,126 @@ const SettingProp = settingPropFor(SETTING_ID);
 
 interface SortableSetting {
   id: string;
-  label: string;
+  labelKey: string;
   configKey: keyof StandingsWidgetSettings['config'];
   hasSubSetting?: boolean;
 }
 
 const sortableSettings: SortableSetting[] = [
-  { id: 'position', label: 'Position', configKey: 'position' },
-  { id: 'carNumber', label: 'Car Number', configKey: 'carNumber' },
-  { id: 'countryFlags', label: 'Country Flags', configKey: 'countryFlags' },
+  {
+    id: 'position',
+    labelKey: 'common:settingsPage.position',
+    configKey: 'position',
+  },
+  {
+    id: 'carNumber',
+    labelKey: 'common:settingsPage.carNumber',
+    configKey: 'carNumber',
+  },
+  {
+    id: 'countryFlags',
+    labelKey: 'common:settingsPage.countryFlags',
+    configKey: 'countryFlags',
+  },
   {
     id: 'driverName',
-    label: 'Driver Name',
+    labelKey: 'common:settingsPage.driverName',
     configKey: 'driverName',
     hasSubSetting: true,
   },
   {
     id: 'teamName',
-    label: 'Team Name',
+    labelKey: 'common:settingsPage.teamName',
     configKey: 'teamName',
     hasSubSetting: true,
   },
   {
     id: 'pitStatus',
-    label: 'Pit Status',
+    labelKey: 'common:settingsPage.pitStatus',
     configKey: 'pitStatus',
     hasSubSetting: true,
   },
   {
     id: 'carManufacturer',
-    label: 'Car Manufacturer',
+    labelKey: 'common:settingsPage.carManufacturer',
     configKey: 'carManufacturer',
     hasSubSetting: true,
   },
-  { id: 'driverTag', label: 'Driver Tag', configKey: 'driverTag' },
-  { id: 'badge', label: 'Rating', configKey: 'badge' },
+  {
+    id: 'driverTag',
+    labelKey: 'common:settingsPage.driverTag',
+    configKey: 'driverTag',
+  },
+  { id: 'badge', labelKey: 'common:settingsPage.rating', configKey: 'badge' },
   {
     id: 'iratingChange',
-    label: 'iRating Change',
+    labelKey: 'common:settingsPage.iRatingChange',
     configKey: 'iratingChange',
     hasSubSetting: true,
   },
   {
     id: 'positionChange',
-    label: 'Position Change',
+    labelKey: 'common:settingsPage.positionChange',
     configKey: 'positionChange',
   },
-  { id: 'gap', label: 'Gap', configKey: 'gap', hasSubSetting: true },
+  {
+    id: 'gap',
+    labelKey: 'settings.column.gap',
+    configKey: 'gap',
+    hasSubSetting: true,
+  },
   {
     id: 'interval',
-    label: 'Interval',
+    labelKey: 'settings.column.interval',
     configKey: 'interval',
     hasSubSetting: true,
   },
-  { id: 'fastestTime', label: 'Best Time', configKey: 'fastestTime' },
-  { id: 'lastTime', label: 'Last Time', configKey: 'lastTime' },
-  { id: 'compound', label: 'Tire Compound', configKey: 'compound' },
+  {
+    id: 'fastestTime',
+    labelKey: 'common:settingsPage.bestTime',
+    configKey: 'fastestTime',
+  },
+  {
+    id: 'lastTime',
+    labelKey: 'common:settingsPage.lastTime',
+    configKey: 'lastTime',
+  },
+  {
+    id: 'compound',
+    labelKey: 'common:settingsPage.tireCompound',
+    configKey: 'compound',
+    hasSubSetting: true,
+  },
   {
     id: 'lapTimeDeltas',
-    label: 'Lap Time Deltas',
+    labelKey: 'settings.column.lapTimeDeltas',
     configKey: 'lapTimeDeltas',
     hasSubSetting: true,
   },
   {
     id: 'avgLapTime',
-    label: 'Average Lap Time',
+    labelKey: 'common:settingsPage.averageLapTime',
     configKey: 'avgLapTime',
     hasSubSetting: true,
   },
   {
     id: 'lapCount',
-    label: 'Lap Count',
+    labelKey: 'settings.column.lapCount',
     configKey: 'lapCount',
   },
-  { id: 'pushToPass', label: 'Push to Pass', configKey: 'pushToPass' },
-  { id: 'trackLimits', label: 'Track Limits', configKey: 'trackLimits' },
+  {
+    id: 'pushToPass',
+    labelKey: 'common:settingsPage.pushToPass',
+    configKey: 'pushToPass',
+  },
+  {
+    id: 'trackLimits',
+    labelKey: 'common:settingsPage.trackLimits',
+    configKey: 'trackLimits',
+  },
   {
     id: 'lmuVirtualEnergy',
-    label: 'LMU Virtual Energy',
+    labelKey: 'common:settingsPage.virtualEnergy',
     configKey: 'lmuVirtualEnergy',
   },
 ];
@@ -138,6 +184,7 @@ const DisplaySettingsList = ({
   settings,
   handleConfigChange,
 }: DisplaySettingsListProps) => {
+  const t = useT('widgets/standings');
   const items = itemsOrder
     .map((id) => {
       const setting = sortableSettings.find((s) => s.id === id);
@@ -158,7 +205,7 @@ const DisplaySettingsList = ({
         return (
           <DraggableSettingItem
             key={setting.id}
-            label={setting.label}
+            label={t(setting.labelKey)}
             enabled={isEnabled}
             onToggle={(enabled) => {
               const cv = settings.config[configKey] as {
@@ -170,6 +217,11 @@ const DisplaySettingsList = ({
               });
             }}
             sortableProps={sortableProps}
+            hideWhenEmpty={reactiveColumnToggle(
+              setting.id,
+              settings.config.reactiveColumns,
+              (reactiveColumns) => handleConfigChange({ reactiveColumns })
+            )}
           >
             {setting.hasSubSetting &&
               configKey === 'iratingChange' &&
@@ -202,6 +254,17 @@ const DisplaySettingsList = ({
                   />
                 </>
               )}
+            {configKey === 'compound' && settings.config.compound.enabled && (
+              <>
+                <SettingProp path="compound.history" variant="compact" />
+                {(settings.config.compound.history ?? 'current') !==
+                  'current' && (
+                  <SettingProp path="compound.displayMode" variant="compact" />
+                )}
+                <SettingProp path="compound.iconStyle" variant="compact" />
+                <SettingProp path="compound.showPitCount" variant="compact" />
+              </>
+            )}
             {setting.hasSubSetting &&
               configKey === 'pitStatus' &&
               settings.config.pitStatus.enabled && (
@@ -216,19 +279,25 @@ const DisplaySettingsList = ({
             {setting.hasSubSetting &&
               configKey === 'carManufacturer' &&
               settings.config.carManufacturer.enabled && (
-                <SettingProp
-                  path="carManufacturer.hideIfSingleMake"
-                  variant="compact"
-                />
+                <>
+                  <ManufacturerLogoStyleRow
+                    value={settings.config.manufacturerLogoStyle}
+                    onChange={(manufacturerLogoStyle) =>
+                      handleConfigChange({ manufacturerLogoStyle })
+                    }
+                  />
+                  <SettingProp
+                    path="carManufacturer.hideIfSingleMake"
+                    variant="compact"
+                  />
+                </>
               )}
             {configKey === 'gap' && settings.config.gap.enabled && (
               <>
                 <SettingProp path="gap.reference" variant="compact" />
                 {settings.config.gap.reference === 'player' && (
                   <p className="text-sm text-slate-400">
-                    Negative ahead, positive behind, across all classes. Uses
-                    track position in races and best laps in practice and
-                    qualifying. Follows the camera car when spectating.
+                    {t('settings.gapReference.playerDescription')}
                   </p>
                 )}
               </>
@@ -282,6 +351,13 @@ const DisplaySettingsList = ({
                     path="driverName.showStatusBadges"
                     variant="compact"
                   />
+                  {settings.config.driverName.showStatusBadges !== false &&
+                    activeReactiveColumns(settings.config).length > 0 && (
+                      <SettingProp
+                        path="driverName.reactiveStatusBadges"
+                        variant="compact"
+                      />
+                    )}
                 </>
               )}
             {configKey === 'teamName' && settings.config.teamName.enabled && (
@@ -319,6 +395,8 @@ const buildItemsOrder = (saved: string[] | undefined) => {
 };
 
 const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
+  const t = useT('widgets/standings');
+  const tSettings = useT('settings');
   const { currentDashboard, onDashboardUpdated } = useDashboard();
   const savedWidget = currentDashboard?.widgets.find((w) => w.id === widgetId);
   const savedSettings = savedWidget as StandingsWidgetSettings | undefined;
@@ -344,18 +422,26 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
     isGantryOnly && activeTab === 'visibility' ? 'display' : activeTab;
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   return (
     <BaseSettingsSection
-      title="Standings"
-      description="Configure how the standings widget appears and behaves."
+      title={tSettings('widget.standings.name')}
+      description={t('settings.page.description')}
       settings={settings}
       widgetId={widgetId}
       hidePositionReset={isGantryOnly}
     >
       {(handleConfigChange) => {
+        const manufacturerLogoStyleRow = (
+          <ManufacturerLogoStyleRow
+            value={settings.config.manufacturerLogoStyle}
+            onChange={(manufacturerLogoStyle) =>
+              handleConfigChange({ manufacturerLogoStyle })
+            }
+          />
+        );
         const handleDisplayOrderChange = (newOrder: string[]) => {
           handleConfigChange({ displayOrder: newOrder });
         };
@@ -371,9 +457,9 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                 <div className="flex flex-wrap items-center gap-3">
                   <span
                     className="px-1.5 py-0.5 text-xs font-bold uppercase tracking-wider rounded bg-amber-500/20 text-amber-300 border border-amber-500/40"
-                    title="Only shown in the Gantry, never on the overlay."
+                    title={t('settings.gantryOnlyHint')}
                   >
-                    Gantry
+                    {tSettings('instances.gantryOnly.badge')}
                   </span>
                   <button
                     type="button"
@@ -383,10 +469,10 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                         copyOverlayToGantryStandings(currentDashboard, widgetId)
                       )
                     }
-                    title="Replace this layout with the overlay Standings settings"
+                    title={t('settings.copyOverlaySettings')}
                     className="px-3 py-1 text-xs rounded border transition-colors bg-slate-700 hover:bg-settings-hover text-slate-200 border-settings-boundary"
                   >
-                    Copy settings from overlay
+                    {t('common:settingsPage.copySettingsFromOverlay')}
                   </button>
                 </div>
               )}
@@ -396,35 +482,35 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Display
+                  {t('common:settingsPage.tab.display')}
                 </TabButton>
                 <TabButton
                   id="options"
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Options
+                  {t('common:settingsPage.tab.options')}
                 </TabButton>
                 <TabButton
                   id="header"
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Header
+                  {t('common:settingsPage.tab.header')}
                 </TabButton>
                 <TabButton
                   id="footer"
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Footer
+                  {t('common:settingsPage.tab.footer')}
                 </TabButton>
                 <TabButton
                   id="styling"
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Styling
+                  {t('common:settingsPage.tab.styling')}
                 </TabButton>
                 {!isGantryOnly && (
                   <TabButton
@@ -432,7 +518,7 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                     activeTab={activeTab}
                     setActiveTab={setActiveTab}
                   >
-                    Visibility
+                    {t('common:settingsPage.tab.visibility')}
                   </TabButton>
                 )}
               </SettingsTabBar>
@@ -440,9 +526,12 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
               <div>
                 {shownTab === 'display' && (
                   <>
-                    <SettingsSection title="Display" scaleWidgetId={widgetId}>
+                    <SettingsSection
+                      title={t('common:settingsPage.display')}
+                      scaleWidgetId={widgetId}
+                    >
                       <h4 className="text-md font-medium text-slate-200">
-                        Display Order
+                        {t('common:settingsPage.displayOrder')}
                       </h4>
                       <DisplaySettingsList
                         itemsOrder={itemsOrder}
@@ -452,7 +541,7 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                       />
 
                       <SettingActionButton
-                        label="Reset to Default Order"
+                        label={t('common:settingsPage.resetToDefaultOrder')}
                         onClick={() => {
                           const defaultOrder = sortableSettings.map(
                             (s) => s.id
@@ -466,13 +555,15 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
 
                 {shownTab === 'options' && (
                   <>
-                    <SettingsSection title="Multiclass Standings">
+                    <SettingsSection title={t('settings.multiclass.title')}>
                       <SettingProp path="customClassOrdering" />
                     </SettingsSection>
 
                     <SettingDivider />
 
-                    <SettingsSection title="Driver Standings">
+                    <SettingsSection
+                      title={t('common:settingsPage.driverStandings')}
+                    >
                       <SettingProp path="driverStandings.buffer" />
                       <SettingProp path="driverStandings.numNonClassDrivers" />
                       <SettingProp path="driverStandings.minPlayerClassDrivers" />
@@ -491,7 +582,7 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
 
                     <SettingDivider />
 
-                    <SettingsSection title="Title Bar">
+                    <SettingsSection title={t('common:settingsPage.titleBar')}>
                       <SettingProp path="titleBar.enabled" />
 
                       {settings.config.titleBar.enabled && (
@@ -503,7 +594,9 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
 
                     <SettingDivider />
 
-                    <SettingsSection title="Background">
+                    <SettingsSection
+                      title={t('common:settingsPage.background')}
+                    >
                       <SettingProp path="background.opacity" />
                       <SettingProp path="foreground.opacity" />
                       <SettingProp path="driverRow.opacity" />
@@ -513,12 +606,13 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                 )}
 
                 {shownTab === 'header' && (
-                  <SettingsSection title="Header Bar">
+                  <SettingsSection title={t('common:settingsPage.headerBar')}>
                     <SettingProp path="headerBar.enabled" />
 
                     {settings.config.headerBar.enabled && (
                       <>
                         <SessionBarItemsList
+                          manufacturerLogoStyleRow={manufacturerLogoStyleRow}
                           items={settings.config.headerBar.displayOrder}
                           onReorder={(newOrder) => {
                             handleConfigChange({
@@ -566,7 +660,7 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                         />
 
                         <SettingActionButton
-                          label="Reset to Default Order"
+                          label={t('common:settingsPage.resetToDefaultOrder')}
                           onClick={() => {
                             handleConfigChange({
                               headerBar: {
@@ -584,12 +678,13 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                 )}
 
                 {shownTab === 'footer' && (
-                  <SettingsSection title="Footer Bar">
+                  <SettingsSection title={t('common:settingsPage.footerBar')}>
                     <SettingProp path="footerBar.enabled" />
 
                     {settings.config.footerBar.enabled && (
                       <>
                         <SessionBarItemsList
+                          manufacturerLogoStyleRow={manufacturerLogoStyleRow}
                           items={settings.config.footerBar.displayOrder}
                           onReorder={(newOrder) => {
                             handleConfigChange({
@@ -637,7 +732,7 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                         />
 
                         <SettingActionButton
-                          label="Reset to Default Order"
+                          label={t('common:settingsPage.resetToDefaultOrder')}
                           onClick={() => {
                             handleConfigChange({
                               footerBar: {
@@ -656,10 +751,12 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
 
                 {shownTab === 'styling' && (
                   <div className="space-y-5">
-                    <SettingsSection title="Class Header">
+                    <SettingsSection title={t('settings.classHeader.title')}>
                       <SettingToggleRow
-                        title="Class Name Background"
-                        description="Show a colored background on the class name badge"
+                        title={t('settings.classNameBackground.title')}
+                        description={t(
+                          'settings.classNameBackground.description'
+                        )}
                         enabled={
                           settings.config.classHeaderStyle?.className
                             ?.colorBackground ?? true
@@ -674,8 +771,10 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                         }
                       />
                       <SettingToggleRow
-                        title="Class Info Background"
-                        description="Show a colored background on the SOF and driver count badges"
+                        title={t('settings.classInfoBackground.title')}
+                        description={t(
+                          'settings.classInfoBackground.description'
+                        )}
                         enabled={
                           settings.config.classHeaderStyle?.classInfo
                             ?.colorBackground ?? true
@@ -690,8 +789,8 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                         }
                       />
                       <SettingToggleRow
-                        title="Bottom Border"
-                        description="Show a colored bottom border beneath the class header row"
+                        title={t('settings.bottomBorder.title')}
+                        description={t('settings.bottomBorder.description')}
                         enabled={
                           settings.config.classHeaderStyle?.classDivider
                             ?.bottomBorder ?? false
@@ -706,8 +805,10 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                         }
                       />
                       <SettingToggleRow
-                        title="Compact SoF Formatting"
-                        description='Display SoF as a compact value (e.g. "2.4k" instead of "2432")'
+                        title={t('settings.compactSoFFormatting.title')}
+                        description={t(
+                          'settings.compactSoFFormatting.description'
+                        )}
                         enabled={
                           settings.config.classHeaderStyle?.compactSof ?? false
                         }
@@ -722,8 +823,10 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                       />
                       <div className="space-y-3">
                         <SettingToggleRow
-                          title="Show Manufacturer Counts"
-                          description="Show manufacturer icons with driver counts in the class header (multi-make classes only)"
+                          title={t('settings.showManufacturerCounts.title')}
+                          description={t(
+                            'settings.showManufacturerCounts.description'
+                          )}
                           enabled={
                             settings.config.classHeaderStyle?.manufacturerStats
                               ?.enabled ?? false
@@ -755,8 +858,9 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                             data-testid="manufacturer-counts-options"
                             className="ml-2 pl-4 border-l-2 border-settings-boundary space-y-3"
                           >
+                            {manufacturerLogoStyleRow}
                             <SettingSelectRow
-                              title="Max manufacturers to show"
+                              title={t('settings.maxManufacturersShow')}
                               value={
                                 settings.config.classHeaderStyle?.manufacturerStats?.cap?.toString() ??
                                 'all'
@@ -766,7 +870,10 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                                   label: (i + 1).toString(),
                                   value: (i + 1).toString(),
                                 })),
-                                { label: 'All', value: 'all' },
+                                {
+                                  label: t('common:settingsPage.all'),
+                                  value: 'all',
+                                },
                               ]}
                               onChange={(v) =>
                                 handleConfigChange({
@@ -785,8 +892,10 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                               }
                             />
                             <SettingCheckboxRow
-                              title="Always show your manufacturer"
-                              description="If your manufacturer is outside the cap, it replaces the last shown entry"
+                              title={t('settings.alwaysShowManufacturer.title')}
+                              description={t(
+                                'settings.alwaysShowManufacturer.description'
+                              )}
                               enabled={
                                 settings.config.classHeaderStyle
                                   ?.manufacturerStats?.showPlayerManufacturer ??
@@ -822,10 +931,12 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                       </div>
                     </SettingsSection>
 
-                    <SettingsSection title="Columns">
+                    <SettingsSection title={t('common:settingsPage.columns')}>
                       <SettingToggleRow
-                        title="Show Column Headers"
-                        description="Show each enabled column header above its values"
+                        title={t('settings.showColumnHeaders.title')}
+                        description={t(
+                          'settings.showColumnHeaders.description'
+                        )}
                         enabled={
                           settings.config.stylingOptions?.columnHeaders
                             ?.enabled ?? false
@@ -841,10 +952,14 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                       />
                     </SettingsSection>
 
-                    <SettingsSection title="Driver Position">
+                    <SettingsSection
+                      title={t('common:settingsPage.driverPosition')}
+                    >
                       <SettingToggleRow
-                        title="Position Background"
-                        description="Highlight the player's position cell with a colored background"
+                        title={t('settings.positionBackground.title')}
+                        description={t(
+                          'settings.positionBackground.description'
+                        )}
                         enabled={
                           settings.config.stylingOptions?.driverPosition
                             ?.background ?? true
@@ -860,10 +975,10 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                       />
                     </SettingsSection>
 
-                    <SettingsSection title="Car Number">
+                    <SettingsSection title={t('common:settingsPage.carNumber')}>
                       <SettingToggleRow
-                        title="Number Background"
-                        description="Show a colored background on the car number cell"
+                        title={t('settings.numberBackground.title')}
+                        description={t('settings.numberBackground.description')}
                         enabled={
                           settings.config.stylingOptions?.driverNumber
                             ?.background ?? true
@@ -881,8 +996,8 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                         }
                       />
                       <SettingToggleRow
-                        title="Number Left Border"
-                        description="Show a colored left border on the car number cell"
+                        title={t('settings.numberLeftBorder.title')}
+                        description={t('settings.numberLeftBorder.description')}
                         enabled={
                           settings.config.stylingOptions?.driverNumber
                             ?.border ?? true
@@ -901,10 +1016,12 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                       />
                     </SettingsSection>
 
-                    <SettingsSection title="Badges">
+                    <SettingsSection title={t('common:settingsPage.badges')}>
                       <SettingToggleRow
-                        title="Minimal License Badge"
-                        description="Use desaturated colors for the iRating/license badge"
+                        title={t('settings.minimalLicenseBadge.title')}
+                        description={t(
+                          'settings.minimalLicenseBadge.description'
+                        )}
                         enabled={settings.config.stylingOptions?.badge ?? false}
                         onToggle={(newValue) =>
                           handleConfigChange({
@@ -916,8 +1033,10 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                         }
                       />
                       <SettingToggleRow
-                        title="Minimal Status Badges"
-                        description="Use muted borders for PIT, OUT, DNF and other status badges"
+                        title={t('settings.minimalStatusBadges.title')}
+                        description={t(
+                          'settings.minimalStatusBadges.description'
+                        )}
                         enabled={
                           settings.config.stylingOptions?.statusBadges ?? false
                         }
@@ -931,8 +1050,10 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                         }
                       />
                       <SettingToggleRow
-                        title="Minimal Lap Count Badge"
-                        description="Remove the border from the lap count badge"
+                        title={t('settings.minimalLapCountBadge.title')}
+                        description={t(
+                          'settings.minimalLapCountBadge.description'
+                        )}
                         enabled={
                           settings.config.stylingOptions?.lapCount?.minimal ??
                           false
@@ -951,7 +1072,9 @@ const StandingsSettingsPage = ({ widgetId }: { widgetId: string }) => {
                 )}
 
                 {shownTab === 'visibility' && (
-                  <SettingsSection title="Session Visibility">
+                  <SettingsSection
+                    title={t('common:settingsPage.sessionVisibility')}
+                  >
                     <SessionVisibility
                       sessionVisibility={settings.config.sessionVisibility}
                       handleConfigChange={handleConfigChange}

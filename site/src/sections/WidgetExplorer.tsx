@@ -17,11 +17,13 @@ import {
 } from '@irdashies/types';
 import { TabButton } from '@irdashies/frontend/components/Settings/components/TabButton';
 import { SettingsLoader } from '@irdashies/frontend/components/Settings/SettingsLoader';
+import { servePreviewLanguage } from '@irdashies/frontend/i18n/servePreviewLanguage';
 import { createPreviewDashboardBridge } from '@irdashies/domain/widgetPreview/dashboardBridge';
 import { DashboardReady } from '../components/DashboardReady';
 import { WidgetErrorBoundary } from '../components/WidgetErrorBoundary';
 import { createSitePreviewBridge } from '../utils/previewChannelRuntime';
 import { filterWidgetGroups, widgetGroups } from '../utils/previewWidgets';
+import { trackSiteEvent } from '../utils/siteAnalytics';
 
 function createExplorer(simulator: ActiveSimulator) {
   const { bridge } = createPreviewDashboardBridge(defaultDashboard, {
@@ -84,6 +86,12 @@ function WidgetBrowser({
                 <Link
                   key={id}
                   to={'/settings/' + id}
+                  onClick={() =>
+                    trackSiteEvent('widget_preview_interacted', {
+                      widget: id,
+                      source: 'explorer',
+                    })
+                  }
                   replace
                   aria-current={selected === id ? 'page' : undefined}
                   className="block rounded border-l-2 border-transparent px-3 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white aria-[current=page]:border-red-500 aria-[current=page]:bg-red-600/15 aria-[current=page]:text-white"
@@ -99,9 +107,14 @@ function WidgetBrowser({
         Widget
         <select
           value={selected}
-          onChange={(event) =>
-            navigate('/settings/' + event.target.value, { replace: true })
-          }
+          onChange={(event) => {
+            const widget = event.target.value;
+            trackSiteEvent('widget_preview_interacted', {
+              widget,
+              source: 'explorer',
+            });
+            navigate('/settings/' + widget, { replace: true });
+          }}
           className="min-w-0 flex-1 rounded-md border border-slate-600 bg-slate-800 px-3 py-2 text-base text-white"
         >
           {groups.map(({ category, widgets }) => (
@@ -136,7 +149,9 @@ export default function WidgetExplorer() {
     if (!container.current) return;
     const bridge = createSitePreviewBridge(container.current);
     window.widgetPreviewBridge = bridge;
+    const stopLanguage = servePreviewLanguage('en');
     return () => {
+      stopLanguage();
       void bridge.disconnect();
       delete window.widgetPreviewBridge;
     };

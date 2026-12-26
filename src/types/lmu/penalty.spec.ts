@@ -96,28 +96,35 @@ describe('lmuPenaltyBadge', () => {
   });
 });
 
+const ENGLISH: Record<string, string> = {
+  'common:penalty.driveThrough.short': 'DT',
+  'common:penalty.stopGo.short': 'SG',
+  'common:penalty.time.short': 'TIME',
+};
+const t = (key: string) => ENGLISH[key];
+
 describe('lmuPenaltyBadgeText', () => {
   it('names the two kinds that are served on track', () => {
-    expect(lmuPenaltyBadgeText('DT')).toBe('DT');
-    expect(lmuPenaltyBadgeText('SG', 10)).toBe('SG');
+    expect(lmuPenaltyBadgeText('DT', undefined, t)).toBe('DT');
+    expect(lmuPenaltyBadgeText('SG', 10, t)).toBe('SG');
   });
 
   it('shows a time penalty as its magnitude', () => {
     // Nothing is served: the seconds go onto the car's race time, so how
     // much is the only thing worth the badge's width.
-    expect(lmuPenaltyBadgeText('TIME', 10)).toBe('+10');
-    expect(lmuPenaltyBadgeText('TIME', 29.6)).toBe('+30');
+    expect(lmuPenaltyBadgeText('TIME', 10, t)).toBe('+10');
+    expect(lmuPenaltyBadgeText('TIME', 29.6, t)).toBe('+30');
   });
 
   it('still names a time penalty whose magnitude is unknown', () => {
     // "+0" would read as costing nothing.
-    expect(lmuPenaltyBadgeText('TIME')).toBe('TIME');
-    expect(lmuPenaltyBadgeText('TIME', 0)).toBe('TIME');
-    expect(lmuPenaltyBadgeText('TIME', NaN)).toBe('TIME');
-    expect(lmuPenaltyBadgeText('TIME', -5)).toBe('TIME');
+    expect(lmuPenaltyBadgeText('TIME', undefined, t)).toBe('TIME');
+    expect(lmuPenaltyBadgeText('TIME', 0, t)).toBe('TIME');
+    expect(lmuPenaltyBadgeText('TIME', NaN, t)).toBe('TIME');
+    expect(lmuPenaltyBadgeText('TIME', -5, t)).toBe('TIME');
   });
 
   it('draws nothing for a clean car', () => {
-    expect(lmuPenaltyBadgeText(undefined, 10)).toBeUndefined();
+    expect(lmuPenaltyBadgeText(undefined, 10, t)).toBeUndefined();
   });
 });

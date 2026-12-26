@@ -6,13 +6,17 @@ import {
 } from '@phosphor-icons/react';
 import type { Standings } from '@irdashies/domain';
 import type { NameFormat } from '@irdashies/types';
+import { useT, type Translate } from '@irdashies/i18n';
 import { formatTime } from '@irdashies/utils/time';
 import { CarManufacturer } from '../../shared/CarManufacturer/CarManufacturer';
 import { Compound } from '../../shared/Compound/Compound';
 import { CountryFlag } from '../../shared/CountryFlag/CountryFlag';
 import type { BroadcastRow } from '@irdashies/domain/broadcast/broadcastRows';
 import { classColor, driverName } from '../../shared/Broadcast/format';
-import { PAGE_LABELS, type Page } from '@irdashies/domain/broadcast/towerPages';
+import {
+  PAGE_LABEL_KEYS,
+  type Page,
+} from '@irdashies/domain/broadcast/towerPages';
 
 /**
  * Gained or lost a class place just now: an arrow that fades out. Placed by the
@@ -31,9 +35,10 @@ export const PositionArrow = ({ delta }: { delta: number }) => (
   </span>
 );
 
-const GapCell = ({ standing }: { standing: Standings }) => {
+const GapCell = ({ standing, t }: { standing: Standings; t: Translate }) => {
   if (standing.onPitRoad || standing.classPosition === 1) return null;
-  if (standing.gap?.laps) return <>-{standing.gap.laps}L</>;
+  if (standing.gap?.laps)
+    return <>{t('tower.lapsBehind.short', { laps: standing.gap.laps })}</>;
   if (standing.gap?.value === undefined) return null;
   return <>-{standing.gap.value.toFixed(3)}</>;
 };
@@ -53,11 +58,17 @@ const GainedCell = ({ change }: { change?: number }) => {
 };
 
 /** Pit, repair and penalty markers, like the circled P on TV towers. */
-const StatusBadges = ({ standing }: { standing: Standings }) => (
+const StatusBadges = ({
+  standing,
+  t,
+}: {
+  standing: Standings;
+  t: Translate;
+}) => (
   <>
     {standing.repair && (
       <span
-        title="Repair"
+        title={t('tower.repair.short')}
         className="size-3.5 rounded-full border-2 border-black bg-orange-500"
       />
     )}
@@ -90,6 +101,7 @@ export const DriverRow = ({
   /** The car the camera is on. */
   focused: boolean;
 }) => {
+  const t = useT('widgets/broadcast');
   const color = classColor(standing.carClass.color);
   const dimmed =
     page.kind === 'gaps' &&
@@ -127,9 +139,11 @@ export const DriverRow = ({
         {driverName(standing, nameFormat)}
       </span>
       {standing.radioActive && <MicrophoneIcon size={12} weight="fill" />}
-      <StatusBadges standing={standing} />
+      <StatusBadges standing={standing} t={t} />
       <span className="shrink-0 tabular-nums">
-        {page.kind === 'gaps' && !dimmed && <GapCell standing={standing} />}
+        {page.kind === 'gaps' && !dimmed && (
+          <GapCell standing={standing} t={t} />
+        )}
         {page.kind === 'lastLap' && (
           <span
             className={
@@ -156,9 +170,14 @@ export const DriverRow = ({
           <GainedCell change={standing.positionChange} />
         )}
         {page.kind === 'pits' &&
-          (standing.lastPitLap ? `L${standing.lastPitLap}` : '-')}
+          (standing.lastPitLap
+            ? t('common:lap.number.short', { lap: standing.lastPitLap })
+            : '-')}
         {page.kind === 'tyres' && (
-          <Compound tireCompound={standing.tireCompound} />
+          <Compound
+            tireCompound={standing.tireCompound}
+            carId={standing.carId}
+          />
         )}
       </span>
     </div>
@@ -172,24 +191,25 @@ export const ClassHeader = ({
   row: Extract<BroadcastRow, { kind: 'class' }>;
   page: Page;
 }) => {
-  const label =
+  const t = useT('widgets/broadcast');
+  const labelKey =
     page.kind === 'gaps'
       ? page.classId === undefined || `class-${page.classId}` === row.key
-        ? 'Intervals'
+        ? 'tower.page.intervals'
         : undefined
-      : PAGE_LABELS[page.kind];
+      : PAGE_LABEL_KEYS[page.kind];
   return (
     <div className="flex h-full items-end justify-between border-t-2 border-white/10 px-2 font-bold italic uppercase">
       <span className="flex items-center gap-2 text-white">
         <span className={`h-3 w-1 ${classColor(row.color)}`} />
         {row.name}
       </span>
-      {label && (
+      {labelKey && (
         <span
           key={page.kind}
           className="animate-broadcast-enter text-xs text-white/70"
         >
-          {label}
+          {t(labelKey)}
         </span>
       )}
     </div>

@@ -6,6 +6,7 @@ import { exposeBridge } from './app/bridge/rendererExposeBridge';
 import { exposeInMainWorld } from './app/rendererExpose';
 import { startRendererPerfMetrics } from './app/rendererPerfMetrics';
 import { exposeChannelBridge } from './app/bridge/channelRendererBridge';
+import { exposeLanguageBridge } from './app/bridge/languageRendererBridge';
 import { exposeWidgetPreviewBridge } from './app/bridge/widgetPreviewRendererBridge';
 
 startRendererPerfMetrics();
@@ -15,6 +16,7 @@ exposeChannelBridge();
 exposeWidgetPreviewBridge();
 exposeStorageStatusBridge();
 exposeWindowVisibilityBridge();
+exposeLanguageBridge();
 
 // Local-only feature bridges (git-excluded src/local/). Empty glob => no-op.
 // The negative pattern keeps co-located *.spec.ts test files out of the bundle.

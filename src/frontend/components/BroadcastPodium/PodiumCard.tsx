@@ -1,6 +1,7 @@
 import { TrophyIcon } from '@phosphor-icons/react';
 import type { Standings } from '@irdashies/domain';
 import type { BroadcastPodiumStyle } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
 import { CarManufacturer } from '../shared/CarManufacturer/CarManufacturer';
 import type { Groups } from '@irdashies/domain/broadcast/broadcastRows';
 import { ClassTitle } from '../shared/Broadcast/ClassTitle';
@@ -103,29 +104,32 @@ export const PodiumCard = ({
 }: {
   groups: Groups;
   look?: BroadcastPodiumStyle;
-}) => (
-  <div className="overflow-hidden rounded-sm bg-slate-950/(--bg-opacity) pb-2 text-white">
-    <MedalGradients />
-    <div className="bg-linear-to-r from-amber-500 to-slate-900 px-2 py-0.5 font-bold italic text-slate-900 uppercase">
-      Podium
-    </div>
-    {groups.map(([classId, drivers]) => {
-      const [first, second, third] = drivers;
-      if (!first) return null;
-      return (
-        <div key={classId}>
-          <ClassTitle standing={first} />
-          <div className="flex items-end gap-1 px-2 pt-1">
-            {[second, first, third].map((s, i) =>
-              s ? (
-                <Place key={s.carIdx} standing={s} look={look} />
-              ) : (
-                <div key={i} className="flex-1" />
-              )
-            )}
+}) => {
+  const t = useT('widgets/broadcastpodium');
+  return (
+    <div className="overflow-hidden rounded-sm bg-slate-950/(--bg-opacity) pb-2 text-white">
+      <MedalGradients />
+      <div className="bg-linear-to-r from-amber-500 to-slate-900 px-2 py-0.5 font-bold italic text-slate-900 uppercase">
+        {t('title')}
+      </div>
+      {groups.map(([classId, drivers]) => {
+        const [first, second, third] = drivers;
+        if (!first) return null;
+        return (
+          <div key={classId}>
+            <ClassTitle standing={first} />
+            <div className="flex items-end gap-1 px-2 pt-1">
+              {[second, first, third].map((s, i) =>
+                s ? (
+                  <Place key={s.carIdx} standing={s} look={look} />
+                ) : (
+                  <div key={i} className="flex-1" />
+                )
+              )}
+            </div>
           </div>
-        </div>
-      );
-    })}
-  </div>
-);
+        );
+      })}
+    </div>
+  );
+};

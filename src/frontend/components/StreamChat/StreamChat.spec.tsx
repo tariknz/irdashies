@@ -66,7 +66,7 @@ describe('ChatMessageList', () => {
             { type: 'text', text: 'go ' },
             { type: 'emoji', url: 'https://example.test/e.png', alt: ':fire:' },
           ],
-          badges: [{ kind: 'moderator', label: 'Moderator' }],
+          badges: [{ kind: 'moderator' }],
         }),
       ],
       false
