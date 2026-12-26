@@ -153,17 +153,6 @@ export const DERIVED: readonly Derived[] = [
     texts: ['{{time}}h', '{{time}}min'],
   },
   {
-    file: 'src/frontend/components/Standings/components/SessionBar/formatTotalTime.ts',
-    texts: [
-      '{{time}} hrs',
-      '{{time}} mins',
-      '{{time}} secs',
-      '{{time}} h',
-      '{{time}} m',
-      '{{time}} s',
-    ],
-  },
-  {
     // The Flag widget cuts the label at the first space for a narrow flag.
     file: 'src/frontend/utils/getFlag.tsx',
     texts: ['BLACK', 'BLUE', 'NO'],

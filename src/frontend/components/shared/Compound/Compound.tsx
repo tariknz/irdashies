@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { useDriverTires } from '@irdashies/context';
+import { englishCommon, type Translate } from '@irdashies/i18n';
 import { compoundShows } from './compoundShows';
 
 interface Tire {
@@ -21,6 +22,11 @@ interface CompoundProps {
   wheelCompounds?: readonly number[];
   mockTires?: Tire[];
   marker?: 'ring' | 'letter' | 'stack' | 'dot';
+  /**
+   * The texts of the widget drawing it. English by default, for a widget that
+   * is not translated yet.
+   */
+  t?: Translate;
 }
 
 /** Grey, but visibly a compound: named something this build does not know. */
@@ -104,12 +110,15 @@ const letterForName = (name: string | undefined): string => {
 const TyreMarker = ({
   name,
   marker,
+  t,
 }: {
   name?: string;
   marker: NonNullable<CompoundProps['marker']>;
+  t: Translate;
 }) => {
   const color = name === 'Dry' ? '#808080' : colorForName(name);
-  const label = name ?? 'Unknown tyre';
+  // The simulator names the compound; only a missing one is worded here.
+  const label = name ?? t('common:compound.unknown');
   return (
     <span
       role="img"
@@ -213,6 +222,7 @@ export const Compound = memo(
     wheelCompounds,
     mockTires,
     marker,
+    t = englishCommon,
   }: CompoundProps) => {
     const sessionDriverTires = useDriverTires();
     const tires = mockTires || sessionDriverTires;
@@ -241,7 +251,7 @@ export const Compound = memo(
       carId === undefined ? undefined : CATERHAM_COMPOUNDS[carId]?.[index];
     const name = carCompound ?? nameFor(tires, index);
     return marker ? (
-      <TyreMarker name={name} marker={marker} />
+      <TyreMarker name={name} marker={marker} t={t} />
     ) : (
       <Tyre name={name} />
     );

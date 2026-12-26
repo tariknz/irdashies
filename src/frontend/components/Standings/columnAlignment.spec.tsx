@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { RATING_COLUMN_IDS } from '@irdashies/types';
 import { getOrderedColumns } from './Standings';
 import { DriverInfoRow } from './components/DriverInfoRow/DriverInfoRow';
+import { windowLanguage } from '../../i18n/windowLanguage';
+
+const t = windowLanguage.getSnapshot().translator('widgets/standings');
 
 vi.mock('@irdashies/context', () => ({
   useDashboard: () => ({ currentDashboard: undefined }),
@@ -37,7 +40,7 @@ const config = {
 } as unknown as Parameters<typeof getOrderedColumns>[0];
 
 const headerIds = (hidden: ReadonlySet<string>, cfg = config) =>
-  getOrderedColumns(cfg, false, false, false, true, hidden).map((c) => c.id);
+  getOrderedColumns(cfg, false, false, false, true, hidden, t).map((c) => c.id);
 
 const rowIds = (hidden: ReadonlySet<string>, cfg = config) => {
   const { container } = render(

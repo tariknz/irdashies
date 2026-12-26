@@ -135,6 +135,11 @@ export const IGNORE: readonly IgnoreRule[] = [
   },
   {
     reason: 'Setting values and ids',
+    file: /(SessionLapsItem\.tsx|lmu\/finishStatus\.ts)$/,
+    text: /^(Elapsed|FINISHED)$/,
+  },
+  {
+    reason: 'Setting values and ids',
     file: /(sessionBarItemRegistry|useFasterCarsSettings)\.tsx?$/,
     usage: /^(shown:header|field:\w+)$/,
   },

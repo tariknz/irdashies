@@ -15,6 +15,7 @@ const translations = createTranslations({
   english: import.meta.glob<Catalogue>(
     [
       '../../locales/en/{common,settings}.json',
+      '../../locales/en/widgets/{standings,relative,infobar}.json',
       '../../locales/en/widgets/{battle,deltaspeed,laptimelog,laptrace,sectordelta}.json',
       '../../locales/en/widgets/{input,tachometer,shiftlight,carsystems,damage,tyrepanel,brakepressure,cruiseodometer,frictioncircle,steeringmeter,suspensionposition,stinthistory,trackclock,telemetryinspector}.json',
     ],

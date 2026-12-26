@@ -8,7 +8,7 @@ import {
   type Catalogue,
 } from '@irdashies/shared/i18n/translations';
 import { TRANSLATED_WIDGETS } from '../../locales/translatedWidgets';
-import { LanguageProvider, useLanguage, useT } from '.';
+import { LanguageProvider, useLanguage, useT, WidgetLanguageOwner } from '.';
 import { windowLanguage } from './windowLanguage';
 
 function setup() {
@@ -150,4 +150,49 @@ it('bundles the English file of every widget a window can show translated', () =
     ...TRANSLATED_WIDGETS.map((id) => `widgets/${id}`),
   ])
     expect(i18n.hasResourceBundle('en', namespace), namespace).toBe(true);
+});
+
+it('keeps a widget that is not translated in English, shared parts too', async () => {
+  // German has Standings and common only, not Relative or the Information Bar.
+  const translations = createTranslations({
+    english: {
+      '/locales/en/common.json': { laps: 'Laps' },
+      '/locales/en/widgets/standings.json': { position: 'Position' },
+      '/locales/en/widgets/relative.json': {},
+      '/locales/en/widgets/infobar.json': {},
+    },
+    loaders: {
+      '/locales/de/common.json': () => Promise.resolve({ laps: 'Runden' }),
+      '/locales/de/widgets/standings.json': () =>
+        Promise.resolve({ position: 'Platz' }),
+    },
+    onLoadError: vi.fn(),
+    translatedWidgets: ['standings', 'relative', 'infobar'],
+  });
+  const store = createLanguageStore(translations);
+  // A row or bar item Standings shares with the other two.
+  const SharedRow = () => {
+    const standings = useT('widgets/standings');
+    const common = useT('common');
+    return (
+      <p>{`${useLanguage()} ${standings('position')} ${common('laps')}`}</p>
+    );
+  };
+  await store.setLanguage('de');
+  await act(async () => {
+    render(
+      <LanguageProvider store={store}>
+        <Suspense fallback="loading">
+          {['standings', 'relative', 'infobar'].map((widget) => (
+            <WidgetLanguageOwner key={widget} value={widget}>
+              <SharedRow />
+            </WidgetLanguageOwner>
+          ))}
+        </Suspense>
+      </LanguageProvider>
+    );
+  });
+  expect(
+    (await screen.findAllByRole('paragraph')).map((row) => row.textContent)
+  ).toEqual(['de Platz Runden', 'en Position Laps', 'en Position Laps']);
 });

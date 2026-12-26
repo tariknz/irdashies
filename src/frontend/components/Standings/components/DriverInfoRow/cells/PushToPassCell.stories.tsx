@@ -1,6 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { P2PDisplayState } from '@irdashies/context';
-import { PushToPassCell } from './PushToPassCell';
+import type { ComponentProps } from 'react';
+import { useT } from '@irdashies/i18n';
+import { PushToPassCell as Cell } from './PushToPassCell';
+
+/** The cell with the texts its row gives it. */
+const PushToPassCell = (props: Omit<ComponentProps<typeof Cell>, 't'>) => (
+  <Cell {...props} t={useT('widgets/standings')} />
+);
 
 const meta = {
   title: 'Components/Standings/PushToPassCell',

@@ -1,8 +1,11 @@
 import { memo } from 'react';
+import type { Translate } from '@irdashies/i18n';
 import { DriverStatusBadges } from './DriverStatusBadges';
 import { pitStatusBadges } from './pitStatus';
 
 interface PitStatusCellProps {
+  /** The row's texts, so that no cell reads the language on its own. */
+  t: Translate;
   onPitRoad?: boolean;
   carTrackSurface?: number;
   prevCarTrackSurface?: number;
@@ -27,6 +30,7 @@ interface PitStatusCellProps {
 
 export const PitStatusCell = memo(
   ({
+    t,
     onPitRoad,
     carTrackSurface,
     prevCarTrackSurface,
@@ -61,6 +65,7 @@ export const PitStatusCell = memo(
         className={`${widthClass} ${pxClass} text-center align-middle whitespace-nowrap`}
       >
         <DriverStatusBadges
+          t={t}
           dnf={dnf}
           tow={tow}
           pit={pit}

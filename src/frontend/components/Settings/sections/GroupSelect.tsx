@@ -3,7 +3,7 @@ import { SettingsPopover } from '../components/SettingsPopover';
 import type { TagGroup } from '@irdashies/types';
 import { renderDriverIcon } from '@irdashies/utils/driverIcons';
 import { CaretDownIcon } from '@phosphor-icons/react';
-import { useT } from '@irdashies/i18n';
+import { useT, type Translate } from '@irdashies/i18n';
 
 interface GroupSelectProps {
   value: string;
@@ -18,6 +18,7 @@ interface GroupSelectProps {
 
 const renderIcon = (
   icon: unknown,
+  t: Translate,
   size: number,
   className?: string,
   colorNum?: number,
@@ -27,6 +28,7 @@ const renderIcon = (
 ) =>
   renderDriverIcon(
     icon,
+    t,
     size,
     className,
     colorNum,
@@ -98,6 +100,7 @@ export const GroupSelect = ({
                   ) : (
                     renderIcon(
                       selectedGroup.icon,
+                      t,
                       14,
                       undefined,
                       selectedGroup.color,
@@ -169,6 +172,7 @@ export const GroupSelect = ({
                 ) : (
                   renderIcon(
                     g.icon,
+                    t,
                     14,
                     undefined,
                     g.color,
