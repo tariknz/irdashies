@@ -1,9 +1,12 @@
 import { memo } from 'react';
 import type { Gap } from '@irdashies/domain';
+import type { Translate } from '@irdashies/i18n';
 import { formatGap } from '@irdashies/utils/time';
 import { buildDeltaPlaceholder } from './deltaPlaceholder';
 
 interface DeltaCellProps {
+  /** The row's texts, so that no cell reads the language on its own. */
+  t: Translate;
   delta?: number | Gap;
   showForUndefined?: string;
   decimalPlaces?: number;
@@ -12,16 +15,24 @@ interface DeltaCellProps {
 }
 
 // Row memoization compares exactly what the cell displays. Leave the fallback
-// to the cell since it also depends on the leader and header settings.
+// to the cell since it also depends on the leader and header settings. The
+// comparison leaves `t` out: the bare laps differ exactly when the text does,
+// and it runs for every row on every update.
 export const formatDeltaValue = (
   delta: DeltaCellProps['delta'],
   decimalPlaces: number,
-  showSign = false
+  showSign = false,
+  t?: Translate
 ): string | undefined => {
   if (delta === undefined) return undefined;
   if (typeof delta === 'number') return formatGap(delta, decimalPlaces);
-  if (delta.laps !== 0) {
-    return `${showSign && delta.laps > 0 ? '+' : ''}${delta.laps}L`;
+  const { laps } = delta;
+  if (laps !== 0) {
+    const signed = showSign && laps > 0;
+    if (!t) return `${signed ? '+' : ''}${laps}L`;
+    return signed
+      ? t('common:lap.behind.short', { laps })
+      : t('common:lap.count.short', { laps });
   }
   if (delta.value === undefined) return undefined;
   return `${showSign && delta.value > 0 ? '+' : ''}${formatGap(delta.value, decimalPlaces)}`;
@@ -29,6 +40,7 @@ export const formatDeltaValue = (
 
 export const DeltaCell = memo(
   ({
+    t,
     delta,
     showForUndefined,
     decimalPlaces = 2,
@@ -42,7 +54,7 @@ export const DeltaCell = memo(
           ? 'px-1'
           : 'px-2';
     const displayValue =
-      formatDeltaValue(delta, decimalPlaces, showSign) ??
+      formatDeltaValue(delta, decimalPlaces, showSign, t) ??
       showForUndefined ??
       buildDeltaPlaceholder(decimalPlaces);
 

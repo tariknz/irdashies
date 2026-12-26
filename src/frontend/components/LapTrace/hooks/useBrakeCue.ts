@@ -1,10 +1,11 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import type {
   BrakeCueTone,
   LapTraceColors,
   LapTraceSound,
 } from '@irdashies/types';
 import { getChannelSnapshotStore, useLapTraceStore } from '@irdashies/context';
+import { useT } from '@irdashies/i18n';
 import {
   playBrakeCueOn,
   primeBrakeCueAudioOn,
@@ -110,6 +111,16 @@ export const useBrakeCue = (
     carDistanceMOverride,
   }: BrakeCueOptions
 ): void => {
+  const t = useT('widgets/laptrace');
+  // The readout changes every few frames, so its words are looked up here once
+  // and a frame only puts the metres between them.
+  const readout = useMemo(() => {
+    const [beforeMetres, afterMetres = ''] = t('common:measure.metres.short', {
+      value: '|',
+    }).split('|');
+    return { brake: t('brakeCue.brake.short'), beforeMetres, afterMetres };
+  }, [t]);
+
   const sample = useRef({
     lapDistPct: -1,
     speedMs: 0,
@@ -254,9 +265,9 @@ export const useBrakeCue = (
       if (distanceEl) {
         const text =
           out.tone === 'red'
-            ? 'BRAKE'
+            ? readout.brake
             : Number.isFinite(out.distanceM)
-              ? `${Math.max(0, Math.round(out.distanceM))}m`
+              ? `${readout.beforeMetres}${Math.max(0, Math.round(out.distanceM))}${readout.afterMetres}`
               : '';
         if (text !== lastDistanceText) {
           distanceEl.textContent = text;
@@ -299,5 +310,6 @@ export const useBrakeCue = (
     cues,
     colors,
     carDistanceMOverride,
+    readout,
   ]);
 };

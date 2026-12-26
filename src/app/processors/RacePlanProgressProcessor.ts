@@ -7,6 +7,7 @@ import {
   type RacePlanProgressSnapshot,
   type RacePlanProgressStatus,
   type RacePlanProjectedStint,
+  type RacePlanStint,
   type RacePlanStop,
   type RacePlanStrategy,
   type RacePlanning,
@@ -37,6 +38,17 @@ export const MAX_RACE_PLAN_STOPS = 64;
 const MAX_STINTS = 64;
 /** A jump in session time longer than this is a gap: stale stop state goes. */
 const FRAME_GAP_SEC = 10;
+/**
+ * While the sim loads a race in progress, the driver, lap count and race clock
+ * arrive in pieces. They are trusted once unchanged for this long.
+ */
+export const JOIN_SETTLE_SEC = 15;
+/** The race clock correcting the elapsed time by more than this is a change. */
+const CLOCK_CORRECTION_SEC = 2;
+/** Share of a stint by which a stop may miss its planned lap when joining. */
+const JOIN_STOP_WINDOW = 0.25;
+/** More laps than this at the green means the race was already running. */
+const MAX_LAPS_AT_GREEN = 1;
 /** iRacing's SessionTimeRemain for a session with no time limit. */
 const UNLIMITED_TIME_REMAIN = 604800;
 const CAUTION_FLAGS =
@@ -82,11 +94,33 @@ interface OpenStop {
   driverId: number | null;
   compound: number | null;
   unplanned: boolean;
+  /** The current stint was estimated and may already be the one it starts. */
+  maybeCounted: boolean;
+  /** What was known on entry; null once the laps it relied on change. */
+  entry: { driverId: number | null; maybeCounted: boolean } | null;
 }
 
 interface StopExit {
   sessionTime: number;
   newStint: boolean;
+}
+
+interface JoinState {
+  /**
+   * `green`: saw the start. `late`: joined a race in progress, so the stint is
+   * an estimate. `resumed`: continues saved history.
+   */
+  kind: 'green' | 'late' | 'resumed';
+  /** Session time of the last change; null before the first race frame. */
+  since: number | null;
+  driverId: number | null;
+  /** The stint was last estimated with the car already in the stall. */
+  estimatedInStall: boolean;
+}
+
+interface PlanPosition {
+  planIndex: number;
+  startLap: number;
 }
 
 interface LapState {
@@ -160,6 +194,65 @@ const median = (values: readonly number[]): number => {
     : (sorted[middle - 1] + sorted[middle]) / 2;
 };
 
+const stopWindowLaps = (stint: RacePlanStint): number =>
+  Math.round(stint.laps * JOIN_STOP_WINDOW);
+
+/**
+ * The plan stint the car is in, from the lap count. Near a planned stop the
+ * driver decides whether the stop has happened. Counts from `from`, the last
+ * known stint.
+ */
+const planPositionAt = (
+  stints: readonly RacePlanStint[],
+  teamLaps: number,
+  driverId: number | null,
+  from: PlanPosition = { planIndex: 0, startLap: 0 }
+): PlanPosition => {
+  let { planIndex, startLap } = from;
+  for (; planIndex < stints.length - 1; planIndex += 1) {
+    const endLap = startLap + stints[planIndex].laps;
+    if (teamLaps < endLap) break;
+    startLap = endLap;
+  }
+  const stint = stints[planIndex];
+  if (!stint || driverId === null || stint.driverId === driverId) {
+    return { planIndex, startLap };
+  }
+  const window = stopWindowLaps(stint);
+  const previous =
+    planIndex > from.planIndex ? stints[planIndex - 1] : undefined;
+  if (previous?.driverId === driverId && teamLaps - startLap <= window) {
+    return { planIndex: planIndex - 1, startLap: startLap - previous.laps };
+  }
+  if (
+    stints[planIndex + 1]?.driverId === driverId &&
+    startLap + stint.laps - teamLaps <= window
+  ) {
+    return { planIndex: planIndex + 1, startLap: teamLaps };
+  }
+  return { planIndex, startLap };
+};
+
+/**
+ * When the stint began, given the laps done in it by `elapsed`. The lap count
+ * sets the planned tank; its start is scaled to the observed race clock so a
+ * different pace cannot put the start in the future.
+ */
+const joinedStintStartSec = (
+  stint: RacePlanStint,
+  laps: number,
+  elapsed: number
+): number => {
+  const progress = Math.min(1, Math.max(0, laps / Math.max(1, stint.laps)));
+  const plannedElapsed =
+    stint.startSec + progress * (stint.endSec - stint.startSec);
+  const startSec =
+    plannedElapsed > 0
+      ? Math.min(elapsed, (elapsed * stint.startSec) / plannedElapsed)
+      : 0;
+  return round(startSec, 1);
+};
+
 const planKeyOf = (plan: RacePlanSelection | null): string | null =>
   plan
     ? `${plan.planning.id}:${plan.strategy.id}:${plan.strategy.updatedAt}`
@@ -188,6 +281,8 @@ export class RacePlanProgressProcessor implements TelemetryProcessor<
   private session?: Session;
   private teamCarIdx = -1;
   private driverId: number | null = null;
+  /** The session info's driver; `driverId` follows it once it is trusted. */
+  private reportedDriverId: number | null = null;
   private teamId: number | null = null;
   private trackId: number | null = null;
   private subSessionId: number | null = null;
@@ -196,6 +291,7 @@ export class RacePlanProgressProcessor implements TelemetryProcessor<
   private readonly sessionTypes = new Map<number, string>();
 
   private race: RaceState | null = null;
+  private join: JoinState | null = null;
   private preGreenSessionNum: number | null = null;
   private stints: RacePlanHistoryStint[] = [];
   private stops: RacePlanStop[] = [];
@@ -237,7 +333,7 @@ export class RacePlanProgressProcessor implements TelemetryProcessor<
     const teamDriver = driverInfo?.Drivers?.find(
       (driver) => driver.CarIdx === this.teamCarIdx
     );
-    this.driverId = positiveIdOrNull(teamDriver?.UserID);
+    this.reportedDriverId = positiveIdOrNull(teamDriver?.UserID);
     this.teamId =
       typeof teamDriver?.TeamID === 'number' ? teamDriver.TeamID : null;
     this.trackId = positiveIdOrNull(session.WeekendInfo?.TrackID);
@@ -292,6 +388,7 @@ export class RacePlanProgressProcessor implements TelemetryProcessor<
       return;
     }
 
+    if (this.join?.kind !== 'resumed') this.driverId = this.reportedDriverId;
     const sessionTime = numberAt(frame, 'SessionTime') ?? 0;
     const sessionNum = numberAt(frame, 'SessionNum') ?? 0;
     if (!this.advanceHighWater(sessionNum, sessionTime)) return;
@@ -320,13 +417,43 @@ export class RacePlanProgressProcessor implements TelemetryProcessor<
     let persist = false;
 
     if (isRace) {
-      if (sessionState < SessionState.Racing) {
+      if (
+        sessionState > SessionState.Invalid &&
+        sessionState < SessionState.Racing
+      ) {
         this.preGreenSessionNum = sessionNum;
       } else if (!this.race && sessionState === SessionState.Racing) {
-        this.goGreen(frame, sessionNum, sessionTime, teamLaps, fuel, plan);
+        this.goGreen(
+          frame,
+          sessionNum,
+          sessionTime,
+          teamLaps,
+          surface === TrackLocation.InPitStall,
+          fuel,
+          plan
+        );
         event = true;
         persist = true;
       }
+    }
+
+    if (
+      this.join &&
+      this.race?.sessionNum === sessionNum &&
+      !this.race.finished
+    ) {
+      const joined = this.followJoin(
+        this.join,
+        this.race,
+        frame,
+        sessionTime,
+        teamLaps,
+        surface === TrackLocation.InPitStall,
+        fuel,
+        plan
+      );
+      event ||= joined.event;
+      persist ||= joined.persist;
     }
 
     const race = this.race?.sessionNum === sessionNum ? this.race : null;
@@ -345,6 +472,18 @@ export class RacePlanProgressProcessor implements TelemetryProcessor<
         this.checkeredLaps !== null && teamLaps > this.checkeredLaps;
       if (crossed || sessionState >= SessionState.CoolDown) {
         race.finished = true;
+        if (this.join?.kind === 'resumed') {
+          const lap = this.lastTeamLaps ?? teamLaps;
+          this.settleResumed(plan, sessionTime, lap, elapsed);
+          if (
+            this.driverId !== null &&
+            this.lastDriverId !== null &&
+            this.driverId !== this.lastDriverId
+          ) {
+            this.driverChanged(this.driverId, sessionTime, elapsed, lap);
+          }
+        }
+        this.join = null;
         this.awaitingFinalLap = !crossed;
         this.openStop = null;
         this.lastTeamLaps = teamLaps;
@@ -391,7 +530,7 @@ export class RacePlanProgressProcessor implements TelemetryProcessor<
     }
     this.lastFuel = fuel;
 
-    if (persist) this.persist();
+    if (persist && this.join?.kind !== 'late') this.persist();
 
     const remain = numberAt(frame, 'SessionTimeRemain');
     const remainingSec = race?.finished
@@ -457,52 +596,272 @@ export class RacePlanProgressProcessor implements TelemetryProcessor<
     sessionNum: number,
     sessionTime: number,
     teamLaps: number,
+    inStall: boolean,
     fuel: number | null,
     plan: RacePlanSelection | null
   ): void {
-    const sawStart = this.preGreenSessionNum === sessionNum;
-    const elapsedAtGreen = sawStart ? 0 : this.elapsedBeforeJoin(frame);
+    // A loading sim can report a race in progress as not yet started.
+    const sawStart =
+      this.preGreenSessionNum === sessionNum && teamLaps <= MAX_LAPS_AT_GREEN;
+    this.join = {
+      kind: sawStart ? 'green' : 'late',
+      since: sessionTime,
+      driverId: this.driverId,
+      estimatedInStall: inStall,
+    };
+    const elapsed = sawStart ? 0 : (this.elapsedBeforeJoin(frame) ?? 0);
     this.race = {
       sessionNum,
-      greenSessionTime: sessionTime - elapsedAtGreen,
-      raceStartMs: Math.round(this.now() - elapsedAtGreen * 1000),
+      greenSessionTime: sessionTime - elapsed,
+      raceStartMs: Math.round(this.now() - elapsed * 1000),
       finished: false,
     };
+    this.stops = [];
+    this.startFirstStint(
+      teamLaps,
+      fuel,
+      sawStart
+        ? { startLap: teamLaps, startSec: 0, planIndex: 0 }
+        : this.inferJoinedStint(
+            plan?.strategy,
+            teamLaps,
+            elapsed,
+            this.driverId
+          )
+    );
+  }
+
+  private startFirstStint(
+    teamLaps: number,
+    fuel: number | null,
+    stint: Pick<
+      RacePlanHistoryStint,
+      'startLap' | 'startSec' | 'planIndex' | 'provisional'
+    >
+  ): void {
     this.stints = [
       {
         driverId: this.driverId,
-        ...(sawStart
-          ? { startLap: teamLaps, startSec: 0, planIndex: 0 }
-          : this.inferJoinedStint(plan?.strategy, teamLaps, elapsedAtGreen)),
+        ...stint,
         endLap: null,
         endSec: null,
         fueled: true,
       },
     ];
-    this.stops = [];
     this.lastTeamLaps = teamLaps;
     this.lastDriverId = this.driverId;
+    if (this.openStop) {
+      const { entry, lap } = this.openStop;
+      this.openStop.driverId = this.driverId;
+      this.openStop.unplanned = this.isExtraStop(lap);
+      this.openStop.maybeCounted =
+        entry?.driverId === this.driverId && stint.startLap < lap
+          ? entry.maybeCounted
+          : true;
+    }
     // The start lap is not a clean lap.
     this.lap = { startFuel: fuel, dirty: true };
+  }
+
+  /** Moves the race start, and every time measured from it. */
+  private moveRaceStart(
+    race: RaceState,
+    sessionTime: number,
+    elapsed: number,
+    strategy: RacePlanStrategy | undefined
+  ): void {
+    const shift = elapsed - (sessionTime - race.greenSessionTime);
+    const moved = (seconds: number) => round(seconds + shift, 1);
+    race.greenSessionTime -= shift;
+    race.raceStartMs = Math.round(this.now() - elapsed * 1000);
+    for (const stint of this.stints) {
+      stint.startSec = moved(stint.startSec);
+      if (stint.endSec !== null) stint.endSec = moved(stint.endSec);
+    }
+    this.stops = this.stops.map((stop) => ({
+      ...stop,
+      elapsedSec: moved(stop.elapsedSec),
+    }));
+    if (this.openStop) this.openStop.entryElapsed += shift;
+    const first = this.stints[0];
+    const planned = strategy?.stints[first.planIndex];
+    if (
+      planned &&
+      !first.provisional &&
+      first.endLap !== null &&
+      first.endSec !== null
+    ) {
+      first.startSec = joinedStintStartSec(
+        planned,
+        first.endLap - first.startLap,
+        first.endSec
+      );
+    }
+  }
+
+  /**
+   * Corrects the start while the sim is still loading the race, so values that
+   * arrive late are not taken for driver swaps or a fresh start.
+   */
+  private followJoin(
+    join: JoinState,
+    race: RaceState,
+    frame: Telemetry,
+    sessionTime: number,
+    teamLaps: number,
+    inStall: boolean,
+    fuel: number | null,
+    plan: RacePlanSelection | null
+  ): { event: boolean; persist: boolean } {
+    const lapsJumped =
+      this.lastTeamLaps !== null && teamLaps - this.lastTeamLaps > 1;
+    const driverChanged = this.reportedDriverId !== join.driverId;
+    join.driverId = this.reportedDriverId;
+    if (join.kind === 'green' && lapsJumped) join.kind = 'late';
+    const clock = this.elapsedBeforeJoin(frame);
+    const clockCorrected =
+      join.kind === 'late' &&
+      clock !== null &&
+      Math.abs(clock - (sessionTime - race.greenSessionTime)) >
+        CLOCK_CORRECTION_SEC;
+    const changed = lapsJumped || driverChanged || clockCorrected;
+    if (lapsJumped && this.openStop) {
+      this.openStop.lap = teamLaps;
+      this.openStop.unplanned = this.isExtraStop(teamLaps);
+      this.openStop.entry = null;
+    }
+    const lapsKnown =
+      (numberAt(frame, 'CarIdxLapCompleted', this.teamCarIdx) ?? -1) >= 0;
+
+    if (changed && join.kind === 'late') {
+      if (clock !== null && clockCorrected) {
+        this.moveRaceStart(race, sessionTime, clock, plan?.strategy);
+      }
+      if (lapsJumped) this.stops = [];
+      // Once a stop has started a new stint, a driver change belongs to it.
+      if (lapsJumped || this.stints.length === 1) {
+        join.estimatedInStall = inStall;
+        this.startFirstStint(
+          teamLaps,
+          fuel,
+          this.inferJoinedStint(
+            plan?.strategy,
+            teamLaps,
+            sessionTime - race.greenSessionTime,
+            this.driverId
+          )
+        );
+      }
+    } else if (driverChanged && join.kind === 'green') {
+      this.stints[0].driverId = this.driverId;
+      this.lastDriverId = this.driverId;
+    }
+    if (changed || !lapsKnown || join.since === null) join.since = sessionTime;
+    if (sessionTime - join.since < JOIN_SETTLE_SEC) {
+      return { event: changed, persist: false };
+    }
+
+    if (join.kind !== 'resumed') {
+      this.join = null;
+      return { event: changed, persist: true };
+    }
+    const caughtUp = this.settleResumed(
+      plan,
+      sessionTime,
+      teamLaps,
+      sessionTime - race.greenSessionTime
+    );
+    return { event: caughtUp, persist: caughtUp };
+  }
+
+  /** Trusts the reported driver and adds the stint of a missed stop. */
+  private settleResumed(
+    plan: RacePlanSelection | null,
+    sessionTime: number,
+    teamLaps: number,
+    elapsed: number
+  ): boolean {
+    this.join = null;
+    this.driverId = this.reportedDriverId;
+    return (
+      plan !== null &&
+      this.catchUpStints(plan.strategy, sessionTime, teamLaps, elapsed)
+    );
+  }
+
+  /**
+   * Moves resumed history on to the stint the car is in now, when stops were
+   * missed while away. Stops that were not seen are not made up: after more
+   * than one, only the current stint is kept.
+   */
+  private catchUpStints(
+    strategy: RacePlanStrategy,
+    sessionTime: number,
+    teamLaps: number,
+    elapsed: number
+  ): boolean {
+    const current = this.stints.at(-1);
+    const planned = current && strategy.stints[current.planIndex];
+    if (!planned || current.endLap !== null || current.provisional) {
+      return false;
+    }
+    const sameDriver =
+      this.driverId === null ||
+      current.driverId === null ||
+      this.driverId === current.driverId;
+    const overrun = teamLaps - (current.startLap + planned.laps);
+    if (sameDriver && overrun <= UNPLANNED_WINDOW_LAPS) return false;
+    const position = planPositionAt(
+      strategy.stints,
+      teamLaps,
+      this.driverId,
+      current
+    );
+    const missed = position.planIndex - current.planIndex;
+    if (missed <= 0) return false;
+    const progress =
+      (position.startLap - current.startLap) /
+      Math.max(1, teamLaps - current.startLap);
+    const startSec = Math.min(
+      current.startSec + progress * (elapsed - current.startSec),
+      this.openStop?.entryElapsed ?? elapsed
+    );
+    this.startStint(
+      position.startLap,
+      startSec,
+      startSec,
+      this.driverId,
+      position.planIndex,
+      true
+    );
+    if (missed > 1) this.stints = this.stints.slice(-1);
+    this.resetMeasurements();
+    this.lastDriverId = this.driverId;
+    const nearSwap =
+      teamLaps - position.startLap <=
+      stopWindowLaps(strategy.stints[position.planIndex]);
+    if (this.openStop) {
+      this.openStop.unplanned = this.isExtraStop(this.openStop.lap);
+      this.openStop.maybeCounted = nearSwap;
+      if (!nearSwap) this.openStop.driverId = this.driverId;
+    } else if (nearSwap && !sameDriver && this.recentStop(sessionTime)) {
+      this.markLastStop({ driverChanged: true });
+    }
+    return true;
   }
 
   /** Estimates only the current stint; earlier stops were not observed. */
   private inferJoinedStint(
     strategy: RacePlanStrategy | undefined,
     teamLaps: number,
-    elapsed: number
+    elapsed: number,
+    driverId: number | null
   ): Pick<
     RacePlanHistoryStint,
     'startLap' | 'startSec' | 'planIndex' | 'provisional'
   > {
     const stints = strategy?.stints ?? [];
-    let planIndex = 0;
-    let startLap = 0;
-    for (; planIndex < stints.length - 1; planIndex += 1) {
-      const endLap = startLap + stints[planIndex].laps;
-      if (teamLaps < endLap) break;
-      startLap = endLap;
-    }
+    const { planIndex, startLap } = planPositionAt(stints, teamLaps, driverId);
     const stint = stints[planIndex];
     if (!stint) {
       return {
@@ -513,19 +872,8 @@ export class RacePlanProgressProcessor implements TelemetryProcessor<
       };
     }
 
-    // Lap count determines the planned tank. Scale its start to the observed
-    // race clock so different pace cannot put the start in the future.
-    const progress = Math.min(
-      1,
-      Math.max(0, (teamLaps - startLap) / Math.max(1, stint.laps))
-    );
-    const plannedElapsed =
-      stint.startSec + progress * (stint.endSec - stint.startSec);
-    const startSec =
-      plannedElapsed > 0
-        ? Math.min(elapsed, (elapsed * stint.startSec) / plannedElapsed)
-        : 0;
-    return { startLap, startSec: round(startSec, 1), planIndex };
+    const startSec = joinedStintStartSec(stint, teamLaps - startLap, elapsed);
+    return { startLap, startSec, planIndex };
   }
 
   private resolveProvisionalStint(strategy: RacePlanStrategy): boolean {
@@ -535,7 +883,8 @@ export class RacePlanProgressProcessor implements TelemetryProcessor<
     const inferred = this.inferJoinedStint(
       strategy,
       first.startLap,
-      first.startSec
+      first.startSec,
+      first.driverId
     );
     const offset = inferred.planIndex - first.planIndex;
     for (const stint of this.stints) stint.planIndex += offset;
@@ -545,8 +894,11 @@ export class RacePlanProgressProcessor implements TelemetryProcessor<
     return true;
   }
 
-  /** Joined after the green: the race clock is the best guess of elapsed. */
-  private elapsedBeforeJoin(frame: Telemetry): number {
+  /**
+   * Joined after the green: the race clock is the best guess of elapsed. Null
+   * when the clock is not running or not loaded.
+   */
+  private elapsedBeforeJoin(frame: Telemetry): number | null {
     const total = numberAt(frame, 'SessionTimeTotal');
     const remain = numberAt(frame, 'SessionTimeRemain');
     if (
@@ -556,7 +908,7 @@ export class RacePlanProgressProcessor implements TelemetryProcessor<
       remain >= UNLIMITED_TIME_REMAIN ||
       total < remain
     )
-      return 0;
+      return null;
     return total - remain;
   }
 
@@ -596,6 +948,7 @@ export class RacePlanProgressProcessor implements TelemetryProcessor<
     this.lastFuel = null;
     this.lap = { startFuel: null, dirty: true };
     this.lastDriverId = this.stints.at(-1)?.driverId ?? null;
+    this.preGreenSessionNum = null;
     this.pendingEvent = true;
   }
 
@@ -721,20 +1074,46 @@ export class RacePlanProgressProcessor implements TelemetryProcessor<
       fuel !== null && this.lastFuel !== null
         ? Math.min(fuel, this.lastFuel)
         : fuel;
-    const boxLap = this.result?.boxLap ?? null;
+    const join = this.join;
+    const driverId = this.lastDriverId ?? this.driverId;
+    const maybeCounted =
+      join?.kind === 'late' &&
+      this.stints.length === 1 &&
+      (join.estimatedInStall || !this.driverFixesStint());
     return {
       lap: teamLaps,
       entrySessionTime: sessionTime,
       entryElapsed: elapsed,
       entryFuel,
       maxFuel: fuel,
-      driverId: this.lastDriverId ?? this.driverId,
+      driverId,
       compound,
-      // No box call left means the stint runs to the flag: any stop is extra.
       unplanned:
-        this.result !== null &&
-        (boxLap === null || boxLap - (teamLaps + 1) > UNPLANNED_WINDOW_LAPS),
+        join?.kind === 'late'
+          ? this.isExtraStop(teamLaps)
+          : this.isUnplanned(teamLaps),
+      maybeCounted,
+      entry: { driverId, maybeCounted },
     };
+  }
+
+  /** No box call left means the stint runs to the flag: any stop is extra. */
+  private isUnplanned(teamLaps: number): boolean {
+    if (this.result === null) return false;
+    const { boxLap } = this.result;
+    return boxLap === null || boxLap - (teamLaps + 1) > UNPLANNED_WINDOW_LAPS;
+  }
+
+  /** As `isUnplanned`, from the plan alone: the box call may not be ready. */
+  private isExtraStop(teamLaps: number): boolean {
+    const current = this.stints.at(-1);
+    const stints = this.getPlan()?.strategy.stints;
+    const planned = current && stints?.[current.planIndex];
+    if (!planned) return false;
+    return (
+      current.planIndex === stints.length - 1 ||
+      current.startLap + planned.laps - (teamLaps + 1) > UNPLANNED_WINDOW_LAPS
+    );
   }
 
   private closeStop(
@@ -774,7 +1153,17 @@ export class RacePlanProgressProcessor implements TelemetryProcessor<
     });
     const fueled = fuelAssumed || (fuelAdded ?? 0) >= FUEL_ADDED_MIN;
     const newStint = fueled || driverChanged;
-    if (newStint) {
+    if (newStint && this.alreadyCounted(open)) {
+      const current = this.stints[this.stints.length - 1];
+      const previous = this.stints.at(-2);
+      if (previous) {
+        previous.endLap = open.lap;
+        previous.endSec = round(open.entryElapsed, 1);
+      }
+      current.driverId = this.driverId;
+      current.startLap = open.lap;
+      current.startSec = round(elapsed, 1);
+    } else if (newStint) {
       // An unplanned fuel stop by the same driver splits the plan stint.
       const nextSlot = driverChanged || !open.unplanned;
       this.startStint(
@@ -789,6 +1178,32 @@ export class RacePlanProgressProcessor implements TelemetryProcessor<
     this.lastStopExit = { sessionTime, newStint };
     this.lastDriverId = this.driverId ?? this.lastDriverId;
     this.lap.dirty = true;
+  }
+
+  /**
+   * The driver is due in for the current stint and was not for the one before,
+   * so the stop that starts it has been made.
+   */
+  private driverFixesStint(): boolean {
+    const current = this.stints.at(-1);
+    const stints = this.getPlan()?.strategy.stints;
+    if (!current || !stints || current.driverId === null) return false;
+    return (
+      stints[current.planIndex]?.driverId === current.driverId &&
+      stints[current.planIndex - 1]?.driverId !== current.driverId
+    );
+  }
+
+  /** The current stint is the one this stop starts, not the one it ends. */
+  private alreadyCounted(open: OpenStop): boolean {
+    const current = this.stints.at(-1);
+    if (!open.maybeCounted || !current || current.planIndex === 0) return false;
+    const sameDriver = current.driverId === this.driverId;
+    const fixed = this.driverFixesStint();
+    if (fixed && !sameDriver) return false;
+    const planned = this.getPlan()?.strategy.stints[current.planIndex]?.laps;
+    const window = fixed && planned ? planned / 2 : UNPLANNED_WINDOW_LAPS;
+    return open.lap - current.startLap <= window;
   }
 
   private driverChanged(
@@ -815,7 +1230,8 @@ export class RacePlanProgressProcessor implements TelemetryProcessor<
     if (exit.newStint && current) {
       // The stop's stint is a new driver's, so it takes the next plan slot.
       current.driverId = driverId;
-      current.planIndex = (this.stints.at(-2)?.planIndex ?? -1) + 1;
+      const previous = this.stints.at(-2);
+      if (previous) current.planIndex = previous.planIndex + 1;
       return;
     }
     // The swap is part of the stop: the new stint starts at its exit.
@@ -951,6 +1367,15 @@ export class RacePlanProgressProcessor implements TelemetryProcessor<
     this.stints = record.stints.map((stint) => ({ ...stint }));
     this.stops = record.stops.slice(-MAX_RACE_PLAN_STOPS);
     this.lastDriverId = this.stints.at(-1)?.driverId ?? null;
+    if (!record.finished) {
+      this.driverId = this.lastDriverId;
+      this.join = {
+        kind: 'resumed',
+        since: null,
+        driverId: this.reportedDriverId,
+        estimatedInStall: false,
+      };
+    }
     this.pendingEvent = true;
   }
 
@@ -969,6 +1394,7 @@ export class RacePlanProgressProcessor implements TelemetryProcessor<
 
   private resetRace(): void {
     this.race = null;
+    this.join = null;
     this.preGreenSessionNum = null;
     this.stints = [];
     this.stops = [];

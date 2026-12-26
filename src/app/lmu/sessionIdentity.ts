@@ -64,9 +64,11 @@ export const lmuSessionUniqueId = (raw: LmuSessionIdentitySource): number => {
  * - `laps`: the player's completed laps went backwards in the same slot.
  * - `resumed`: not a new session. The id of one already seen, picked up again
  *   after a dropout or an app restart.
+ * - `unnamed`: not a session either. The sim is running with no track, before
+ *   any session was seen, and the frames need an id with a snapshot behind it.
  */
 export type LmuSessionChange =
-  'stamp' | 'clock' | 'restart' | 'jump' | 'laps' | 'resumed';
+  'stamp' | 'clock' | 'restart' | 'jump' | 'laps' | 'resumed' | 'unnamed';
 
 export interface LmuSessionIdentitySample {
   trackName?: string;
@@ -151,7 +153,7 @@ export interface LmuSessionIdentityOptions {
  * compares with `<=`, which tolerates under a second; this is the same idea
  * with the tolerance stated rather than implied by a cast.
  */
-const CLOCK_TOLERANCE_SECONDS = 2;
+export const CLOCK_TOLERANCE_SECONDS = 2;
 /** How far the session clock may run ahead of real time. */
 const AHEAD_TOLERANCE_SECONDS = 10;
 /**
@@ -260,7 +262,10 @@ export const createLmuSessionIdentity = ({
       // Between sessions the sim can publish no track. That names no session,
       // so the one before it stands until another is named.
       if (!sample.trackName) {
-        if (id === 0) id = newId(sample, at);
+        if (id === 0) {
+          id = newId(sample, at);
+          change = 'unnamed';
+        }
         return id;
       }
       const clock =

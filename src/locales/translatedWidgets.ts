@@ -11,12 +11,38 @@ import type { TranslationNamespace, WidgetId } from '../types';
  */
 export const TRANSLATED_WIDGETS: readonly WidgetId[] = [
   // Standings
+  'standings',
+  'relative',
+  'infobar',
 
   // Lap timing
+  'battle',
+  'deltaspeed',
+  'laptimelog',
+  'laptrace',
+  'sectordelta',
 
   // Fuel and pit
+  'fuel',
+  'pitlanehelper',
+  'stintplan',
+  'strategytimeline',
 
   // Car and controls
+  'input',
+  'tachometer',
+  'shiftlight',
+  'carsystems',
+  'damage',
+  'tyrepanel',
+  'brakepressure',
+  'cruiseodometer',
+  'frictioncircle',
+  'steeringmeter',
+  'suspensionposition',
+  'stinthistory',
+  'trackclock',
+  'telemetryinspector',
 
   // Spotter, track and weather
 

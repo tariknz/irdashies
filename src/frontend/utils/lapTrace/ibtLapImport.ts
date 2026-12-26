@@ -1,10 +1,14 @@
 import { importedLapSlots } from './importedLapSlots';
+import type { LapTraceText } from './lapTraceText';
 import type { IbtImportResult, LapTraceRecord } from '@irdashies/types';
 import { LAP_TRACE_SCHEMA_VERSION } from '@irdashies/types';
 import {
   SampleBuffer,
   normalisePct,
 } from '@irdashies/shared/lapTrace/lapSamples';
+
+export type IbtLapResult =
+  { ok: true; record: LapTraceRecord } | { ok: false; error: LapTraceText };
 
 /**
  * Converts the fastest-lap samples returned by the main-process .ibt parser
@@ -19,7 +23,7 @@ import {
 export function ibtSamplesToLapTrace(
   result: IbtImportResult,
   importedAt: number = Date.now()
-): LapTraceRecord {
+): IbtLapResult {
   const { samples, trackLengthM } = result;
   const n = samples.pct.length;
 
@@ -35,11 +39,11 @@ export function ibtSamplesToLapTrace(
       samples.absActive[i] ? 1 : 0
     );
     if (pushed === 'full') {
-      throw new Error('The .ibt lap has too many samples to import');
+      return { ok: false, error: { key: 'import.ibt.tooManySamples' } };
     }
   }
   if (buffer.length < 2) {
-    throw new Error('The .ibt lap contains no usable samples');
+    return { ok: false, error: { key: 'import.ibt.noSamples' } };
   }
 
   const label = buildLabel(result);
@@ -67,7 +71,7 @@ export function ibtSamplesToLapTrace(
     recordedAt: importedAt,
   };
 
-  return record;
+  return { ok: true, record };
 }
 
 function buildLabel(result: IbtImportResult): string {

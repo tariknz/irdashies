@@ -5,6 +5,9 @@ import type {
   RacePlanning,
 } from '@irdashies/types';
 import { findClashes, findStintClash, summarizeClashes } from './clashes';
+import { windowLanguage } from '../../i18n/windowLanguage';
+
+const t = windowLanguage.getSnapshot().translator('common');
 
 const START = Date.parse('2030-06-01T00:00:00Z');
 const at = (hhmm: string) => Date.parse(`2030-06-01T${hhmm}:00Z`);
@@ -40,6 +43,7 @@ const window = (
 describe('findStintClash', () => {
   it('flags an overlap with an unavailable window as a clash', () => {
     const clash = findStintClash(
+      t,
       stint(4, '07:52', '08:53'),
       [window('unavailable', '07:30', '12:00')],
       START,
@@ -54,6 +58,7 @@ describe('findStintClash', () => {
 
   it('describes a window that ends during the stint by its end', () => {
     const clash = findStintClash(
+      t,
       stint(4, '07:52', '08:53'),
       [window('unavailable', '06:00', '08:30')],
       START,
@@ -66,6 +71,7 @@ describe('findStintClash', () => {
 
   it('gives both times for a window inside the stint', () => {
     const clash = findStintClash(
+      t,
       stint(4, '07:00', '09:00'),
       [window('unavailable', '07:30', '08:00')],
       START,
@@ -78,6 +84,7 @@ describe('findStintClash', () => {
 
   it('flags an overlap with a maybe window as a warning', () => {
     const clash = findStintClash(
+      t,
       stint(2, '01:00', '02:00'),
       [window('maybe', '01:30', '03:00')],
       START,
@@ -91,6 +98,7 @@ describe('findStintClash', () => {
 
   it('prefers a clash over a warning', () => {
     const clash = findStintClash(
+      t,
       stint(2, '01:00', '02:00'),
       [
         window('maybe', '00:30', '01:30'),
@@ -109,7 +117,7 @@ describe('findStintClash', () => {
       window('maybe', '00:00', '01:00'),
     ];
     expect(
-      findStintClash(stint(2, '01:00', '02:00'), windows, START, 'UTC')
+      findStintClash(t, stint(2, '01:00', '02:00'), windows, START, 'UTC')
     ).toBeNull();
   });
 
@@ -117,11 +125,17 @@ describe('findStintClash', () => {
     const windows = [window('unavailable', '00:00', '23:00')];
     for (const status of ['done', 'dropped', 'unassigned'] as const) {
       expect(
-        findStintClash(stint(1, '01:00', '02:00', { status }), windows, START)
+        findStintClash(
+          t,
+          stint(1, '01:00', '02:00', { status }),
+          windows,
+          START
+        )
       ).toBeNull();
     }
     expect(
       findStintClash(
+        t,
         stint(1, '01:00', '02:00', { status: 'current' }),
         windows,
         START
@@ -132,6 +146,7 @@ describe('findStintClash', () => {
   it('needs a race start', () => {
     expect(
       findStintClash(
+        t,
         stint(1, '01:00', '02:00'),
         [window('unavailable', '00:00', '23:00')],
         null
@@ -165,7 +180,7 @@ describe('findClashes', () => {
   ];
 
   it('returns a result per clashing stint in stint order', () => {
-    const clashes = findClashes(stints, planning, START, 'UTC');
+    const clashes = findClashes(t, stints, planning, START, 'UTC');
     expect(clashes.map((c) => [c.stintNumber, c.level])).toEqual([
       [2, 'clash'],
       [3, 'warning'],
@@ -173,12 +188,13 @@ describe('findClashes', () => {
   });
 
   it('is empty without a planning', () => {
-    expect(findClashes(stints, null, START)).toEqual([]);
+    expect(findClashes(t, stints, null, START)).toEqual([]);
   });
 
   it('summarises clashes for a tooltip', () => {
     const summary = summarizeClashes(
-      findClashes(stints, planning, START, 'UTC')
+      t,
+      findClashes(t, stints, planning, START, 'UTC')
     );
     expect(summary.clashes).toBe(1);
     expect(summary.warnings).toBe(1);

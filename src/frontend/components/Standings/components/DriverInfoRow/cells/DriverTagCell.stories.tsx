@@ -1,6 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { DriverTagCell } from './DriverTagCell';
+import type { ComponentProps } from 'react';
+import { useT } from '@irdashies/i18n';
+import { DriverTagCell as Cell } from './DriverTagCell';
 import type { ResolvedDriverTag } from '../../../hooks/useDriverTagMap';
+
+/** The cell with the texts its row gives it. */
+const DriverTagCell = (props: Omit<ComponentProps<typeof Cell>, 't'>) => (
+  <Cell {...props} t={useT('widgets/standings')} />
+);
 
 const meta: Meta<typeof DriverTagCell> = {
   component: DriverTagCell,

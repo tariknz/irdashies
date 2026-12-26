@@ -51,7 +51,13 @@ export const IGNORE: readonly IgnoreRule[] = [
     reason: 'Errors for developers and logs; the interface shows its own text',
     usage: /^(throw|call:(\w*Error|fail|failOver))$/,
     // Messages from these files reach the user, so they need a key.
-    file: /^(?!.*(app\/ibt\/|lapTraceBridge|wheelImageUpload|storage\/dashboards|utils\/lapTrace\/)).*$/,
+    file: /^(?!.*(lapTraceBridge|wheelImageUpload|storage\/dashboards|utils\/lapTrace\/)).*$/,
+  },
+  {
+    // The window words the code of the error; the sentence goes to the log.
+    reason: 'Errors for developers and logs; the interface shows its own text',
+    file: /src\/app\/ibt\/ibtImport\.ts$/,
+    usage: /^call:bad$/,
   },
   {
     reason: 'Errors for developers and logs; the interface shows its own text',
@@ -120,6 +126,17 @@ export const IGNORE: readonly IgnoreRule[] = [
   {
     reason: 'Setting values and ids',
     text: /^(Metric|Imperial|sessionVisibility\.\{\{key\}\}|ovalProfile\.|SHA-256|NFKD|interactive|T\{\{cornerMatch\}\})$/,
+  },
+  {
+    // Saved with the lap; the widget words it by the kind of lap.
+    reason: 'Setting values and ids',
+    file: /sessionBestLapStore\.ts$/,
+    text: /^Session Best$/,
+  },
+  {
+    reason: 'Setting values and ids',
+    file: /(SessionLapsItem\.tsx|lmu\/finishStatus\.ts)$/,
+    text: /^(Elapsed|FINISHED)$/,
   },
   {
     reason: 'Setting values and ids',

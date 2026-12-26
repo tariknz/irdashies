@@ -273,6 +273,20 @@ describe('createLmuSessionIdentity', () => {
     expect(identity.observe({})).toBeGreaterThan(0);
   });
 
+  it('says when it gives a no-track read an id, so a snapshot can name it', () => {
+    const { identity } = setup();
+    const unnamed = identity.observe({ ...sample, trackName: '' });
+    expect(identity.lastChange()).toBe('unnamed');
+    expect(identity.observe({ ...sample, trackName: '' })).toBe(unnamed);
+    expect(identity.lastChange()).toBeNull();
+    expect(identity.observe(sample)).not.toBe(unnamed);
+    expect(identity.lastChange()).toBe('stamp');
+    // Once a session is named, a no-track read keeps its id quietly.
+    const named = identity.current();
+    expect(identity.observe({ ...sample, trackName: '' })).toBe(named);
+    expect(identity.lastChange()).toBeNull();
+  });
+
   describe('across a gap in reading', () => {
     const stored = (change: Partial<LmuSessionRecord> = {}) => ({
       id: 4242,

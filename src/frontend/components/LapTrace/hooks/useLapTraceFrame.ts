@@ -20,7 +20,6 @@ import {
 import { scheduleLapTraceFrames } from './lapTraceFrameScheduler';
 import {
   ABS_BAR_Y,
-  GEAR_LABELS,
   PLOT_BOTTOM,
   PLOT_TOP,
   VIEW_HEIGHT,
@@ -100,6 +99,8 @@ export interface LapTraceFrameOptions {
   showSpeed: boolean;
   showGhost: boolean;
   showGearLabels: boolean;
+  /** From `gearLabels()`; the same array until the language changes. */
+  gearLabels: readonly string[];
   /** Dotted line at the reference's brake application points. */
   showBrakePointMarkers: boolean;
   /** Dotted line at the reference's throttle application point. */
@@ -578,6 +579,7 @@ export const useLapTraceFrame = (
     showSpeed,
     showGhost,
     showGearLabels,
+    gearLabels,
     showBrakePointMarkers,
     showThrottlePointMarkers,
     showAbs,
@@ -777,7 +779,7 @@ export const useLapTraceFrame = (
           const span = document.createElement('span');
           span.className = GEAR_LABEL_CLASS;
           span.style.left = `${(((metres - fromM) / (toM - fromM)) * 100).toFixed(3)}%`;
-          span.textContent = GEAR_LABELS[gears[c] + 1] ?? '';
+          span.textContent = gearLabels[gears[c] + 1] ?? '';
           labels.push(span);
         }
       }
@@ -1292,6 +1294,7 @@ export const useLapTraceFrame = (
     showSpeed,
     showGhost,
     showGearLabels,
+    gearLabels,
     showBrakePointMarkers,
     showThrottlePointMarkers,
     showAbs,

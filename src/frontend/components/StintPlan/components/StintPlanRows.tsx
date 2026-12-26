@@ -5,6 +5,7 @@ import {
   InfoIcon,
   WarningIcon,
 } from '@phosphor-icons/react';
+import { useT } from '@irdashies/i18n';
 import type {
   RacePlanBoxState,
   RacePlanDriftLevel,
@@ -51,11 +52,12 @@ interface ClashIconProps {
 }
 
 export const ClashIcon = memo(({ clashes, warnings, text }: ClashIconProps) => {
+  const t = useT('widgets/stintplan');
   if (clashes === 0 && warnings === 0) return null;
   const label =
     clashes > 0
-      ? `${clashes} ${clashes === 1 ? 'clash' : 'clashes'} with driver availability`
-      : `${warnings} availability ${warnings === 1 ? 'warning' : 'warnings'}`;
+      ? t('clash', { count: clashes })
+      : t('availabilityWarning', { count: warnings });
   return (
     <span
       title={`${label}\n${text}`}
@@ -127,16 +129,19 @@ interface FuelRowProps {
   level: RacePlanFuelLevel;
 }
 
-export const FuelRow = memo(({ target, actual, level }: FuelRowProps) => (
-  <div className="flex items-center gap-1.5 tabular-nums">
-    <GasPumpIcon size={14} className="flex-none text-slate-400" />
-    <span className="text-slate-400">Target</span>
-    <span>{target ?? '--'}</span>
-    <span className="text-slate-400">Actual</span>
-    <span className={FUEL_ACTUAL_CLASS[level]}>{actual ?? '--'}</span>
-    <span className="text-xs text-slate-400">L/lap</span>
-  </div>
-));
+export const FuelRow = memo(({ target, actual, level }: FuelRowProps) => {
+  const t = useT('widgets/stintplan');
+  return (
+    <div className="flex items-center gap-1.5 tabular-nums">
+      <GasPumpIcon size={14} className="flex-none text-slate-400" />
+      <span className="text-slate-400">{t('fuel.target')}</span>
+      <span>{target ?? '--'}</span>
+      <span className="text-slate-400">{t('fuel.actual')}</span>
+      <span className={FUEL_ACTUAL_CLASS[level]}>{actual ?? '--'}</span>
+      <span className="text-xs text-slate-400">{t('fuel.litresPerLap')}</span>
+    </div>
+  );
+});
 FuelRow.displayName = 'FuelRow';
 
 interface NextRowProps {

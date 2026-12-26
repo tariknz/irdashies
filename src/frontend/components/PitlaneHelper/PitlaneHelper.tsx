@@ -1,4 +1,6 @@
-﻿import { usePitlaneHelperSettings } from './hooks/usePitlaneHelperSettings';
+﻿import { useMemo } from 'react';
+import { useT } from '@irdashies/i18n';
+import { usePitlaneHelperSettings } from './hooks/usePitlaneHelperSettings';
 import { usePitlaneHelperView } from './hooks/usePitlaneHelperView';
 import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
 import type { PitSpeedResult } from './hooks/usePitSpeed';
@@ -9,6 +11,26 @@ import type { PitlaneHelperWidgetSettings } from '@irdashies/types';
 import { PitCountdownBar } from './components/PitCountdownBar';
 import { PitExitInputs } from './components/PitExitInputs';
 import { PitSpeedBar } from './components/PitSpeedBar';
+
+/** This widget redraws with the car's speed, so its words are looked up once. */
+const usePitlaneText = () => {
+  const t = useT('widgets/pitlanehelper');
+  return useMemo(
+    () => ({
+      kph: t('common:unit.kilometresPerHour'),
+      mph: t('common:unit.milesPerHour'),
+      limiter: t('speed.limiter.short'),
+      pitEntry: t('countdown.pitEntry'),
+      pitbox: t('countdown.pitbox'),
+      pastBox: t('countdown.pastBox'),
+      pitExit: t('countdown.pitExit'),
+      atPitbox: t('countdown.atPitbox'),
+      enteringPitLane: t('countdown.enteringPitLane'),
+      earlyPitbox: t('warning.earlyPitbox'),
+    }),
+    [t]
+  );
+};
 
 // Calculate color for countdown bars based on distance
 const getCountdownColor = (distance: number, maxDistance: number): string => {
@@ -53,6 +75,18 @@ export const PitlaneHelperBody = ({
   showEarlyPitboxWarning,
   traffic,
 }: PitlaneHelperBodyProps) => {
+  const t = useT('widgets/pitlanehelper');
+  const text = usePitlaneText();
+  const limit = (displayKph ? speed.limitKph : speed.limitMph).toFixed(0);
+  const limitText = useMemo(
+    () => t('speed.limit.short', { limit }),
+    [t, limit]
+  );
+  const { carsAhead, carsBehind } = traffic;
+  const trafficText = useMemo(
+    () => t('traffic', { carsAhead, carsBehind }),
+    [t, carsAhead, carsBehind]
+  );
   return (
     <div className="flex flex-col h-full">
       <div
@@ -98,37 +132,28 @@ export const PitlaneHelperBody = ({
                     </div>
                   </div>
                   <div className="text-xs text-slate-400">
-                    {displayKph ? 'km/h' : 'mph'}
+                    {displayKph ? text.kph : text.mph}
                   </div>
                 </>
               )}
               {config.speedLimitStyle === 'text' && speed.hasLimit && (
                 <div className="text-lg text-slate-300 flex items-center justify-center">
-                  lim{' '}
-                  {displayKph
-                    ? speed.limitKph.toFixed(0)
-                    : speed.limitMph.toFixed(0)}
+                  {limitText}
                 </div>
               )}
               {config.speedLimitStyle === 'european' && speed.hasLimit && (
                 <div className="text-3xl font-bold text-slate-800 m-2 w-[2.5em] h-[2.5em] bg-white border-3 border-red-500 rounded-full flex items-center justify-center">
                   <div className="-translate-y-[0.05em] text-[1.4em]">
-                    {displayKph
-                      ? speed.limitKph.toFixed(0)
-                      : speed.limitMph.toFixed(0)}
+                    {limit}
                   </div>
                 </div>
               )}
               {config.speedLimitStyle === 'american' && speed.hasLimit && (
                 <div className="font-bold text-3xl text-slate-800 m-2 w-[2.5em] h-[2.5em] bg-white border-3 border-black rounded-lg flex flex-col items-center justify-center">
                   <div className="text-[0.6em] font-semibold tracking-tight leading-none">
-                    LIMIT
+                    {text.limiter}
                   </div>
-                  <div className="text-[1.25em]">
-                    {displayKph
-                      ? speed.limitKph.toFixed(0)
-                      : speed.limitMph.toFixed(0)}
-                  </div>
+                  <div className="text-[1.25em]">{limit}</div>
                 </div>
               )}
             </div>
@@ -190,7 +215,7 @@ export const PitlaneHelperBody = ({
                         position.distanceToPitEntry,
                         config.approachDistance
                       )}
-                      targetName="Pit Entry"
+                      targetName={text.pitEntry}
                     />
                   )}
 
@@ -207,7 +232,7 @@ export const PitlaneHelperBody = ({
                           : 'rgb(34, 197, 94)'
                       }
                       targetName={
-                        position.distanceToPit > 0 ? 'Pitbox' : 'Past Box'
+                        position.distanceToPit > 0 ? text.pitbox : text.pastBox
                       }
                     />
                   )}
@@ -221,7 +246,7 @@ export const PitlaneHelperBody = ({
                       maxDistance={150}
                       orientation={config.progressBarOrientation}
                       color={getCountdownColor(position.distanceToPitExit, 150)}
-                      targetName="Pit Exit"
+                      targetName={text.pitExit}
                     />
                   )}
               </div>
@@ -254,13 +279,13 @@ export const PitlaneHelperBody = ({
         >
           {onPitRoad && Math.abs(position.distanceToPit) < 5 && (
             <div className="text-center text-xs font-bold py-1 px-2 bg-green-600 rounded">
-              At Pitbox
+              {text.atPitbox}
             </div>
           )}
 
           {inBlendZone && position.distanceToPitEntry === 0 && (
             <div className="text-center text-xs font-bold py-1 px-2 bg-amber-600 rounded">
-              Entering Pit Lane
+              {text.enteringPitLane}
             </div>
           )}
 
@@ -279,13 +304,13 @@ export const PitlaneHelperBody = ({
 
           {showEarlyPitboxWarning && (
             <div className="bg-amber-600 text-center text-xs font-bold py-1 px-2 rounded">
-              EARLY PITBOX
+              {text.earlyPitbox}
             </div>
           )}
 
           {config.showPitlaneTraffic && traffic.totalCars > 0 && (
             <div className="bg-blue-700 text-center text-xs py-1 px-2 rounded">
-              {traffic.carsAhead} ahead · {traffic.carsBehind} behind
+              {trafficText}
             </div>
           )}
         </div>

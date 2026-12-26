@@ -42,8 +42,6 @@
   "color.yellow": "Yellow",
   "color.zinc": "Zinc",
   "compound.allWeather": "All-weather",
-  "compound.ariaLabel": "Compound",
-  "compound.dry": "Dry",
   "compound.letter.hard.short": "H",
   "compound.letter.medium.short": "M",
   "compound.letter.soft.short": "S",
@@ -59,7 +57,6 @@
   "duration.seconds_other": "{{count}} secs",
   "finish.disqualified.short": "DQ",
   "finish.dnf.short": "DNF",
-  "finish.finished.short": "FINISHED",
   "flag.black": "BLACK FLAG",
   "flag.black.short": "BLACK",
   "flag.blue": "BLUE FLAG",
@@ -282,6 +279,7 @@
   "unit.millimetre": "mm",
   "unit.millisecond": "ms",
   "unit.minute": "min",
+  "unit.samples": "samples",
   "unit.second": "s",
   "unit.seconds": "seconds"
 }
