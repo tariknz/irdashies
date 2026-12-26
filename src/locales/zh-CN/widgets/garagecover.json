@@ -1,0 +1,13 @@
+{
+  "alt": "车库遮罩",
+  "settings.browserSourceUrl": "浏览器源网址：",
+  "settings.image.ariaLabel": "车库图片",
+  "settings.image.preview.alt": "车库预览",
+  "settings.image.remove": "移除图片",
+  "settings.image.replace": "点击或拖动以替换图片",
+  "settings.image.select": "或点击选择图片",
+  "settings.image.title": "车库图片",
+  "settings.note": "<1>注意：</1>车库遮罩用于直播，仅在 iRacing 中打开车库窗口时显示。",
+  "settings.page.description": "配置在车库中显示的车库遮罩组件。",
+  "settings.page.title": "车库遮罩"
+}

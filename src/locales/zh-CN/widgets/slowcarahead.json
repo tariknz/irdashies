@@ -1,0 +1,14 @@
+{
+  "manifest.barThickness.description": "组件彩色条的粗细 (px)。",
+  "manifest.barThickness.label": "条粗细",
+  "manifest.maxDistance.description": "显示该组件时慢车与自己的最大距离。",
+  "manifest.maxDistance.label": "最大距离 (m)",
+  "manifest.showOnlyWhenOnTrack.description": "启用后，仅在驾驶时显示该组件",
+  "manifest.showOnlyWhenOnTrack.label": "仅在赛道上时显示",
+  "manifest.slowSpeedThreshold.description": "赛车被视为慢车并显示该组件的速度阈值。",
+  "manifest.slowSpeedThreshold.label": "慢车速度阈值 (km/h)",
+  "manifest.stoppedSpeedThreshold.description": "赛车被视为停止、彩色条变红的速度阈值。",
+  "manifest.stoppedSpeedThreshold.label": "停止速度阈值 (km/h)",
+  "settings.page.description": "显示前方慢车提示",
+  "settings.page.title": "前方慢车"
+}

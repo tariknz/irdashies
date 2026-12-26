@@ -1,0 +1,18 @@
+{
+  "availabilityWarning_other": "{{count}} 条可上场时间警告",
+  "clash_other": "{{count}} 处与车手可上场时间冲突",
+  "fuel.actual": "实际",
+  "fuel.litresPerLap": "L/圈",
+  "fuel.target": "目标",
+  "manifest.background.opacity.label": "背景不透明度",
+  "manifest.showElapsedTime.description": "在本地时间旁显示比赛时间，例如 01:42 (+12:42)。",
+  "manifest.showElapsedTime.label": "显示比赛已用时间",
+  "manifest.showFuel.description": "将计划中的每圈油耗与实测值进行比较。无法读取车队赛车的燃油时隐藏。",
+  "manifest.showFuel.label": "显示燃油目标",
+  "manifest.showNextDriver.description": "显示下一位车手及其 Stint 开始时间。",
+  "manifest.showNextDriver.label": "显示下一位车手",
+  "settings.page.description": "自己的赛车相对于比赛计划的情况：Stint、进站圈、燃油目标、下一位车手以及偏离计划的程度。需要在“工具 → 比赛计划”中设置比赛计划。",
+  "settings.page.title": "Stint 计划",
+  "state.raceFinished": "比赛已结束",
+  "state.waitingGreenFlag": "正在等待绿旗"
+}

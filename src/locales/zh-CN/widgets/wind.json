@@ -1,0 +1,16 @@
+{
+  "manifest.background.opacity.label": "背景不透明度",
+  "manifest.sessionVisibility.loneQualify.label": "单人排位",
+  "manifest.sessionVisibility.offlineTesting.label": "离线测试",
+  "manifest.sessionVisibility.openQualify.label": "公开排位",
+  "manifest.sessionVisibility.practice.label": "练习赛",
+  "manifest.sessionVisibility.race.label": "正赛",
+  "manifest.showOnlyWhenOnTrack.description": "启用后，仅在驾驶时显示风",
+  "manifest.showOnlyWhenOnTrack.label": "仅在赛道上时显示",
+  "manifest.units.label": "速度单位",
+  "manifest.units.options.Imperial.label": "mph",
+  "manifest.units.options.Metric.label": "km/h",
+  "manifest.units.options.auto.label": "自动",
+  "settings.page.description": "显示风向和风速。",
+  "title": "风"
+}
