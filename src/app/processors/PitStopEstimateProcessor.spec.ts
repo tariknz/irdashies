@@ -8,6 +8,7 @@ import type {
   Session,
   Telemetry,
 } from '@irdashies/types';
+import { officialRace, raceKind } from './pitStop/observer';
 import { PitSvFlags } from '../../types/irSdk/enums';
 import { GlobalFlags, TrackLocation, SessionState } from '@irdashies/types';
 import type { PitStopModelPersistence } from '../storage/pitStopModel';
@@ -1768,11 +1769,91 @@ describe('PitStopEstimateProcessor', () => {
   });
 });
 
+describe('official race spectator', () => {
+  it('requires a live official race and excludes leagues, AI and replay files', () => {
+    const s = inSubsession(12345);
+    s.WeekendInfo.Official = 1;
+    s.WeekendInfo.SimMode = 'full';
+    expect(officialRace(s, 0)).toBe(true);
+    expect(officialRace(s, 1)).toBe(false);
+    s.WeekendInfo.SimMode = 'replay';
+    expect(officialRace(s, 0)).toBe(false);
+    s.WeekendInfo.SimMode = 'full';
+    s.WeekendInfo.LeagueID = 12;
+    expect(raceKind(s)).toBe('hosted');
+    s.WeekendInfo.LeagueID = 0;
+    s.DriverInfo.Drivers[1].CarIsAI = 1;
+    expect(raceKind(s)).toBe('ai');
+    expect(officialRace(s, 0)).toBe(false);
+  });
+
+  const watch = (
+    mode: 'live' | 'missing' | 'replay' | 'caution' | 'no lap',
+    store = memoryStore()
+  ) => {
+    const s = inSubsession(12345);
+    s.WeekendInfo.Official = 1;
+    s.WeekendInfo.SimMode = 'full';
+    s.DriverInfo.DriverCarIdx = -1;
+    const refs: ReferenceLapsSnapshot = {
+      ...references,
+      bestLaps: mode === 'no lap' ? [] : [[1, referenceLap()]],
+    };
+    const processor = new PitStopEstimateProcessor({
+      persistence: store,
+      referenceLaps: () => refs,
+      fuel: () => undefined,
+    });
+    processor.onLifecycle({ type: 'enter', replay: mode === 'replay' });
+    processor.init(s);
+    for (let i = 0; i <= 1100; i++) {
+      if (mode === 'missing' && i >= 600 && i <= 620) continue;
+      const t = i / 10;
+      processor.onFrame({
+        ...frame(t, drivingCar(0.2)(t), pittingCar(t), {
+          caution: mode === 'caution' && i === 500,
+        }),
+        IsOnTrack: { value: [false] },
+        IsReplayPlaying: { value: [true] },
+        SessionState: { value: [SessionState.Racing] },
+        CarIdxLapCompleted: {
+          value: [Math.floor(3.2 + t / 100), t < 80 ? 3 : 4],
+        },
+      } as Telemetry);
+    }
+    expect(store.addService).not.toHaveBeenCalled();
+    return store;
+  };
+  it('keeps one class observation across reconnects and never infers service', () => {
+    const store = watch('live');
+    watch('live', store);
+    expect(store.addTransit).toHaveBeenCalledOnce();
+    expect(store.read().transit['10:21'][0]).toMatchObject({
+      source: 'opponent',
+      raceKind: 'official',
+      observation: {
+        subSessionId: 12345,
+        sessionNum: 0,
+        carIdx: 1,
+        lap: 3,
+        classBefore: 1,
+        classAfter: 2,
+      },
+    });
+  });
+  it.each(['missing', 'replay', 'caution', 'no lap'] as const)(
+    'rejects %s',
+    (mode) => {
+      expect(watch(mode).addTransit).not.toHaveBeenCalled();
+    }
+  );
+});
+
 describe('memoryOverlay', () => {
   it('learns in memory without touching saved data', () => {
     const base = memoryStore();
     const overlay = memoryOverlay(base);
-    overlay.addTransit('10:20', {} as never);
+    overlay.addTransit('10:20', learnedFile().transit['10:20'][0]);
     expect(overlay.read().transit['10:20']).toHaveLength(1);
     expect(base.read().transit['10:20']).toBeUndefined();
     expect(base.addTransit).not.toHaveBeenCalled();

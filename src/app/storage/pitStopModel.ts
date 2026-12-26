@@ -11,7 +11,11 @@ import logger from '../logger';
 import { createDebouncedAtomicWriter } from './debouncedAtomicWriter';
 import { reportStorageResult, storageErrorCode } from './storageStatus';
 
-export const MAX_SAMPLES_PER_KEY = 12;
+import {
+  capTransitSamples,
+  MAX_SAMPLES_PER_KEY,
+} from '../../shared/pitTransitHistory';
+export { capTransitSamples, MAX_SAMPLES_PER_KEY };
 export const MAX_KEYS = 1000;
 const MAX_FILE_BYTES = 32 * 1024 * 1024;
 
@@ -45,10 +49,45 @@ const hasContext = (value: Record<string, unknown>) =>
   isNumber(value.carClassId) &&
   typeof value.ruleSet === 'string';
 
+const validObservation = (o: unknown) =>
+  isObject(o) &&
+  isNumber(o.subSessionId) &&
+  Number.isSafeInteger(o.subSessionId) &&
+  o.subSessionId > 0 &&
+  isNumber(o.sessionNum) &&
+  Number.isSafeInteger(o.sessionNum) &&
+  o.sessionNum >= 0 &&
+  isNumber(o.carIdx) &&
+  Number.isSafeInteger(o.carIdx) &&
+  o.carIdx >= 0 &&
+  o.carIdx < 64 &&
+  isNumber(o.lap) &&
+  Number.isSafeInteger(o.lap) &&
+  o.lap >= 1 &&
+  [
+    o.classBefore,
+    o.classAfter,
+    o.predictedClass,
+    o.aheadGapError,
+    o.behindGapError,
+  ].every((v) => v === undefined || isNumber(v)) &&
+  [o.aheadCorrect, o.behindCorrect].every(
+    (v) => v === undefined || typeof v === 'boolean'
+  );
+
 export const isTransitSample = (value: unknown): value is PitTransitSample =>
   isObject(value) &&
   hasContext(value) &&
   (value.source === 'player' || value.source === 'opponent') &&
+  (value.raceKind === undefined ||
+    value.raceKind === 'ai' ||
+    value.raceKind === 'hosted' ||
+    value.raceKind === 'other' ||
+    value.raceKind === 'official') &&
+  (value.observation === undefined ||
+    (value.source === 'opponent' &&
+      value.raceKind === 'official' &&
+      validObservation(value.observation))) &&
   isNumber(value.pitSpeedLimitKph) &&
   isPct(value.entryPct) &&
   isPct(value.exitPct) &&
@@ -98,20 +137,6 @@ const isOverride = (value: unknown): value is Partial<PitServiceRule> => {
 };
 
 const orderKey = (kind: 'transit' | 'service', key: string) => `${kind}|${key}`;
-
-export const capTransitSamples = (
-  samples: readonly PitTransitSample[]
-): PitTransitSample[] => {
-  const counts = { player: 0, opponent: 0 };
-  const kept: PitTransitSample[] = [];
-  for (let i = samples.length - 1; i >= 0; i--) {
-    const sample = samples[i];
-    if (counts[sample.source] >= MAX_SAMPLES_PER_KEY) continue;
-    counts[sample.source]++;
-    kept.push(sample);
-  }
-  return kept.reverse();
-};
 
 const capServiceSamples = <T>(samples: readonly T[]): T[] =>
   samples.slice(-MAX_SAMPLES_PER_KEY);
@@ -185,12 +210,27 @@ export const parsePitStopModel = (raw: unknown): ParseResult => {
   const ordered = new Set(order);
   for (const key of known) if (!ordered.has(key)) order.unshift(key);
   data.order = order;
-  prune(data);
+  prune(data, MAX_KEYS, true);
 
   return { data, writable, droppedSamples };
 };
 
-const prune = (data: PitStopModelFile, maxKeys = MAX_KEYS) => {
+const prune = (data: PitStopModelFile, maxKeys = MAX_KEYS, loading = false) => {
+  // Only the 48 most recently touched car/track groups keep the extra
+  // race history. Older groups shrink back to the original model limit.
+  const expired = data.order.length - 49;
+  for (let i = expired; i >= 0 && (loading || i === expired); i--) {
+    const id = data.order[i];
+    if (!id.startsWith('transit|')) continue;
+    const key = id.slice('transit|'.length);
+    const samples = data.transit[key];
+    if (
+      samples &&
+      samples.length > MAX_SAMPLES_PER_KEY &&
+      samples.some((s) => s.observation)
+    )
+      data.transit[key] = capTransitSamples(samples, false);
+  }
   if (data.order.length <= maxKeys) return;
   data.order = data.order.slice(data.order.length - maxKeys);
   const kept = new Set(data.order);

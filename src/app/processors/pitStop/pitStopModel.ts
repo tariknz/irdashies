@@ -199,6 +199,7 @@ export interface LaneLossInput {
   exitPct: number | null;
   trackLengthMetres: number;
   pitSpeedLimitKph: number;
+  raceKind?: PitTransitSample['raceKind'];
   maxStationarySeconds?: number;
   nominalLapSeconds?: number;
   community?: { seconds: number; spread: number };
@@ -276,6 +277,13 @@ export const resolveLaneLoss = (input: LaneLossInput): Estimate | null => {
       if (
         input.pitSpeedLimitKph > 0 &&
         Math.abs(input.pitSpeedLimitKph - sample.pitSpeedLimitKph) >= 1
+      )
+        continue;
+      if (
+        sample.source === 'opponent' &&
+        input.raceKind &&
+        sample.raceKind !== input.raceKind &&
+        (input.raceKind === 'official' || sample.raceKind !== undefined)
       )
         continue;
       (sample.source === 'player' ? player : opponents).push(sample);
@@ -412,6 +420,11 @@ export const adjustModelApproach = (
 // Service
 
 export interface ServiceRuleInput {
+  community?: {
+    tenLitreSeconds?: number;
+    overheadSeconds?: number;
+    fourTyreStopSeconds?: number;
+  };
   file: PitStopModelFile;
   ruleSet: string;
   carId: number;
@@ -566,6 +579,9 @@ export const resolveServiceRule = (
   } else if (classRate !== null) {
     rule.fuelLitresPerSecond = classRate;
     fuelRateSource = 'learnedClass';
+  } else if (input.community?.tenLitreSeconds) {
+    rule.fuelLitresPerSecond = 10 / input.community.tenLitreSeconds;
+    fuelRateSource = 'community';
   }
 
   const override = file.overrides[serviceKey(ruleSet, carId)];
@@ -579,6 +595,9 @@ export const resolveServiceRule = (
   } else if (classOverhead !== null) {
     rule.overheadSeconds = classOverhead;
     overheadSource = 'learnedClass';
+  } else if (input.community?.overheadSeconds !== undefined) {
+    rule.overheadSeconds = input.community.overheadSeconds;
+    overheadSource = 'community';
   }
   if (override?.overheadSeconds !== undefined) {
     rule.overheadSeconds = override.overheadSeconds;
@@ -607,6 +626,13 @@ export const resolveServiceRule = (
   } else if (classTyres !== null) {
     rule.fourTyreSeconds = classTyres;
     tyreSource = 'learnedClass';
+  } else if (
+    input.community?.fourTyreStopSeconds &&
+    input.community.fourTyreStopSeconds > rule.overheadSeconds
+  ) {
+    rule.fourTyreSeconds =
+      input.community.fourTyreStopSeconds - rule.overheadSeconds;
+    tyreSource = 'community';
   }
 
   if (override?.fuelLitresPerSecond !== undefined) {

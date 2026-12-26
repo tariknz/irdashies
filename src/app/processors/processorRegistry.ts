@@ -28,6 +28,7 @@ import type {
   ProcessorMetrics,
   ProcessorDefinition,
 } from './ProcessorHost';
+import { officialRace } from './pitStop/observer';
 import { ProcessorHost } from './ProcessorHost';
 import type { ChannelBus } from '../bridge/channelBus';
 import type { SessionLifecycle } from '../sessionLifecycle';
@@ -173,6 +174,10 @@ export const createProcessorDefinitions = ({
     // Keep learning from other cars' stops while the map is minimised.
     processWhileHidden: true,
     recordWithoutSubscribers: validatePitStops,
+    sessionRecorder: pitStopEstimate && {
+      when: officialRace,
+      dependencies: ['reference-laps.snapshot'],
+    },
     metricsPrefix: 'pitStopEstimate',
     create: ({ aggregateReplay, snapshot }) =>
       new PitStopEstimateProcessor(

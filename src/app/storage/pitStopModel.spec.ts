@@ -302,3 +302,25 @@ describe('parsePitStopModel', () => {
     expect(parsePitStopModel({ version: 2 }).writable).toBe(false);
   });
 });
+
+it('retains a large field alongside player history and drops malformed observations', () => {
+  const observed = Array.from({ length: 40 }, (_, carIdx) => ({
+    ...transit(carIdx + 1),
+    raceKind: 'official',
+    observation: { subSessionId: 123, sessionNum: 2, carIdx, lap: 4 },
+  }));
+  const { data, droppedSamples } = parsePitStopModel({
+    version: 1,
+    service: {},
+    transit: {
+      '10:20': [
+        { ...transit(), source: 'player' },
+        ...observed,
+        { ...observed[0], observation: {} },
+      ],
+    },
+  });
+  expect(droppedSamples).toBe(1);
+  expect(data.transit['10:20']).toHaveLength(41);
+  expect(data.transit['10:20'][0].source).toBe('player');
+});
