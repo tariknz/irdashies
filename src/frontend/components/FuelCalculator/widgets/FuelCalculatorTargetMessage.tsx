@@ -1,4 +1,5 @@
 import React from 'react';
+import { useT } from '@irdashies/i18n';
 import { formatFuel, gallonsToLiters } from '@irdashies/domain/units/fuel';
 import type { FuelCalculation, FuelCalculatorSettings } from '../types';
 import { useFuelProjectionSnapshot } from '@irdashies/context';
@@ -29,6 +30,7 @@ export const FuelCalculatorTargetMessage: React.FC<
   customStyles,
   compactMode,
 }) => {
+  const t = useT('widgets/fuel');
   const sessionType = useFuelProjectionSnapshot()?.sessionType;
   const isTesting =
     sessionType === 'Offline Testing' || sessionType === 'Practice';
@@ -112,18 +114,18 @@ export const FuelCalculatorTargetMessage: React.FC<
           className="text-slate-400 font-medium"
           style={{ fontSize: labelFontSize }}
         >
-          TARGET
+          {t('targetMessage.target.short')}
         </span>
         <span
           className="text-white font-bold"
           style={{ fontSize: valueFontSize }}
         >
-          L{targetLap}
+          {t('common:lap.number.short', { lap: targetLap })}
         </span>
       </div>
       <div className="text-xs">
         <span className="text-slate-400" style={{ fontSize: labelFontSize }}>
-          Need:
+          {t('targetMessage.need.short')}
         </span>
         <span
           className="text-white font-medium ml-1"

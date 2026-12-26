@@ -23,6 +23,10 @@ export const TRANSLATED_WIDGETS: readonly WidgetId[] = [
   'sectordelta',
 
   // Fuel and pit
+  'fuel',
+  'pitlanehelper',
+  'stintplan',
+  'strategytimeline',
 
   // Car and controls
   'input',

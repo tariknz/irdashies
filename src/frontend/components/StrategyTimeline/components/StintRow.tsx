@@ -1,14 +1,16 @@
 import { memo } from 'react';
 import { ArrowsClockwiseIcon, WarningIcon } from '@phosphor-icons/react';
+import { useT } from '@irdashies/i18n';
 import type { RacePlanClashLevel } from '@irdashies/domain';
 import type { RacePlanStintStatus } from '@irdashies/types';
 
+/** Translation keys. */
 const STATUS_LABEL: Record<RacePlanStintStatus, string> = {
-  done: 'Done',
-  current: 'In car',
-  upcoming: 'Upcoming',
-  unassigned: 'Unassigned',
-  dropped: 'Dropped',
+  done: 'common:action.done',
+  current: 'stint.inCar',
+  upcoming: 'stint.upcoming',
+  unassigned: 'stint.unassigned',
+  dropped: 'stint.dropped',
 };
 
 const STATUS_CHIP: Record<RacePlanStintStatus, string> = {
@@ -51,58 +53,64 @@ export const StintRow = memo(
     rebuilt,
     clashLevel,
     clashText,
-  }: StintRowProps) => (
-    <tr className={rowClass(status, mine)} aria-current={status === 'current'}>
-      <td className="px-1 py-0.5 text-right tabular-nums text-slate-400">
-        {number}
-      </td>
-      <td className="w-full max-w-0 px-1 py-0.5">
-        <div className="flex items-center gap-1">
+  }: StintRowProps) => {
+    const t = useT('widgets/strategytimeline');
+    return (
+      <tr
+        className={rowClass(status, mine)}
+        aria-current={status === 'current'}
+      >
+        <td className="px-1 py-0.5 text-right tabular-nums text-slate-400">
+          {number}
+        </td>
+        <td className="w-full max-w-0 px-1 py-0.5">
+          <div className="flex items-center gap-1">
+            <span
+              className={[
+                'truncate',
+                status === 'dropped' ? 'line-through' : '',
+                status === 'unassigned' ? 'italic' : '',
+              ].join(' ')}
+            >
+              {driverName}
+            </span>
+            {rebuilt && (
+              <span
+                title={t('stint.rebuilt')}
+                aria-label={t('stint.rebuilt')}
+                role="img"
+                className="flex-none text-sky-300"
+              >
+                <ArrowsClockwiseIcon size={12} />
+              </span>
+            )}
+            {clashLevel && clashText && (
+              <span
+                title={clashText}
+                aria-label={clashText}
+                role="img"
+                className={`flex-none ${clashLevel === 'clash' ? 'text-red-400' : 'text-amber-300'}`}
+              >
+                <WarningIcon size={14} weight="fill" />
+              </span>
+            )}
+          </div>
+        </td>
+        <td className="hidden whitespace-nowrap px-1 py-0.5 tabular-nums text-slate-400 @sm:table-cell">
+          {plannedStart ?? '--'}
+        </td>
+        <td className="whitespace-nowrap px-1 py-0.5 tabular-nums">
+          {projectedStart}
+        </td>
+        <td className="hidden px-1 py-0.5 @2xs:table-cell">
           <span
-            className={[
-              'truncate',
-              status === 'dropped' ? 'line-through' : '',
-              status === 'unassigned' ? 'italic' : '',
-            ].join(' ')}
+            className={`whitespace-nowrap rounded-sm px-1 text-[11px] font-normal ${STATUS_CHIP[status]}`}
           >
-            {driverName}
+            {t(STATUS_LABEL[status])}
           </span>
-          {rebuilt && (
-            <span
-              title="Rebuilt after a stop"
-              aria-label="Rebuilt after a stop"
-              role="img"
-              className="flex-none text-sky-300"
-            >
-              <ArrowsClockwiseIcon size={12} />
-            </span>
-          )}
-          {clashLevel && clashText && (
-            <span
-              title={clashText}
-              aria-label={clashText}
-              role="img"
-              className={`flex-none ${clashLevel === 'clash' ? 'text-red-400' : 'text-amber-300'}`}
-            >
-              <WarningIcon size={14} weight="fill" />
-            </span>
-          )}
-        </div>
-      </td>
-      <td className="hidden whitespace-nowrap px-1 py-0.5 tabular-nums text-slate-400 @sm:table-cell">
-        {plannedStart ?? '--'}
-      </td>
-      <td className="whitespace-nowrap px-1 py-0.5 tabular-nums">
-        {projectedStart}
-      </td>
-      <td className="hidden px-1 py-0.5 @2xs:table-cell">
-        <span
-          className={`whitespace-nowrap rounded-sm px-1 text-[11px] font-normal ${STATUS_CHIP[status]}`}
-        >
-          {STATUS_LABEL[status]}
-        </span>
-      </td>
-    </tr>
-  )
+        </td>
+      </tr>
+    );
+  }
 );
 StintRow.displayName = 'StintRow';

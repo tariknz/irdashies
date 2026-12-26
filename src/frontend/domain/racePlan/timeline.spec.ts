@@ -12,6 +12,9 @@ import {
   buildTimelineRows,
   snapshotClashes,
 } from './timeline';
+import { windowLanguage } from '../../i18n/windowLanguage';
+
+const t = windowLanguage.getSnapshot().translator('common');
 
 const START = Date.parse('2030-06-01T12:00:00Z');
 
@@ -77,8 +80,8 @@ const snapshot = {
 };
 
 describe('buildTimelineRows', () => {
-  const clashes = snapshotClashes(snapshot, planning, 'UTC');
-  const rows = buildTimelineRows(snapshot, planning, 101, clashes, {
+  const clashes = snapshotClashes(t, snapshot, planning, 'UTC');
+  const rows = buildTimelineRows(t, snapshot, planning, 101, clashes, {
     timeZone: 'UTC',
   });
 
@@ -110,7 +113,7 @@ describe('buildTimelineRows', () => {
   });
 
   it('shows planned times on the plan clock when given', () => {
-    const [first] = buildTimelineRows(snapshot, planning, 101, [], {
+    const [first] = buildTimelineRows(t, snapshot, planning, 101, [], {
       timeZone: 'UTC',
       showElapsed: false,
       planRaceStartMs: START - 600_000,
@@ -153,7 +156,7 @@ describe('buildStrategyTimelineView', () => {
   });
 
   it('puts the header, rows, strip and stops together', () => {
-    const view = buildStrategyTimelineView(demo, demoRacePlanState, 102, {
+    const view = buildStrategyTimelineView(t, demo, demoRacePlanState, 102, {
       timeZone: 'UTC',
     });
     expect(view.header).toMatch(/^Your next stint in \S+ \S+ \(\d\d:\d\d\)$/);
@@ -172,7 +175,7 @@ describe('buildStrategyTimelineView', () => {
   });
 
   it('can leave finished stints out', () => {
-    const view = buildStrategyTimelineView(demo, demoRacePlanState, 102, {
+    const view = buildStrategyTimelineView(t, demo, demoRacePlanState, 102, {
       showDoneStints: false,
     });
     expect(view.rows.map((row) => row.number)[0]).toBe(4);

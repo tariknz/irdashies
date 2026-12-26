@@ -27,7 +27,6 @@ export interface Derived {
 const PIT_PROFILES =
   'src/frontend/components/Settings/sections/GantryPitStopSettings.tsx';
 const SERVICE = 'src/frontend/domain/pitStops/serviceEstimate.ts';
-const CLASHES = 'src/frontend/domain/racePlan/clashes.ts';
 
 export const DERIVED: readonly Derived[] = [
   // Widgets.
@@ -39,23 +38,6 @@ export const DERIVED: readonly Derived[] = [
     file: 'src/frontend/components/BroadcastEvents/BroadcastEvents.tsx',
     template: '{{driver}} · Lap {{lap}}',
     texts: ['Lap {{lap}}'],
-  },
-  {
-    file: 'src/frontend/components/FuelCalculator/widgets/FuelCalculatorHeader.tsx',
-    template: '{{confidence}} confidence',
-    texts: [
-      'high confidence',
-      'medium confidence',
-      'low confidence',
-      'very-low confidence',
-    ],
-  },
-  {
-    file: 'src/frontend/components/FuelCalculator/widgets/FuelCalculatorConfidence.tsx',
-    texts: [
-      'Fuelling for <1>{{laps}}</1> laps (worst case)',
-      'Lap count uncertain',
-    ],
   },
   {
     file: 'src/frontend/components/Gantry/components/LapGraph/LapGraphView.tsx',
@@ -112,32 +94,6 @@ export const DERIVED: readonly Derived[] = [
   },
 
   // Shared.
-  {
-    file: 'src/frontend/domain/racePlan/progressNotice.ts',
-    template: 'This plan is for a different {{what}}',
-    texts: [
-      'This plan is for a different team',
-      'This plan is for a different track',
-      'This plan is for a different team and track',
-    ],
-  },
-  {
-    file: CLASHES,
-    template: '{{what}} from {{from}}',
-    texts: ['unavailable from {{from}}', 'maybe unavailable from {{from}}'],
-  },
-  {
-    file: CLASHES,
-    template: '{{what}} until {{until}}',
-    texts: ['unavailable until {{until}}', 'maybe unavailable until {{until}}'],
-  },
-  {
-    file: CLASHES,
-    texts: [
-      'unavailable {{from}}–{{until}}',
-      'maybe unavailable {{from}}–{{until}}',
-    ],
-  },
   {
     file: 'src/frontend/utils/time.ts',
     texts: ['{{time}}h', '{{time}}min'],
