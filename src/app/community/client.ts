@@ -145,12 +145,27 @@ export async function syncSummary(client: Installation) {
   if (!(await allowed())) return client.sync(undefined, allowed);
   const markers = await readPitLaneMarkers(app.getPath('userData'));
   if (!(await allowed())) return client.sync(undefined, allowed);
-  const model = getPitStopModelStore().read();
-  const timings = summarizeTiming(model, true);
-  const observations = summarizeObservations(model);
+  const model = await getPitStopModelStore().readForSharing();
+  if (!(await allowed())) return client.sync(undefined, allowed);
+  return client.sync(
+    encodeSummary(
+      summarizeTiming(model, true),
+      summarizeObservations(model),
+      markers
+    ),
+    allowed
+  );
+}
+
+export function encodeSummary(
+  timings: ReturnType<typeof summarizeTiming>,
+  observations: ReturnType<typeof summarizeObservations>,
+  markers: Awaited<ReturnType<typeof readPitLaneMarkers>>,
+  maxBytes = MAX_SUMMARY_BYTES
+) {
   const entries = Object.entries(timings);
   if (!entries.length && !observations.length && !Object.keys(markers).length)
-    return client.sync(undefined, allowed);
+    return undefined;
 
   const selected: typeof timings = {};
   const races: typeof observations = [];
@@ -159,25 +174,31 @@ export async function syncSummary(client: Installation) {
     timings: selected,
     observations: observations.length ? races : undefined,
   };
-  let remaining =
-    MAX_SUMMARY_BYTES - Buffer.byteLength(JSON.stringify(summary));
+  let remaining = maxBytes - Buffer.byteLength(JSON.stringify(summary));
   // Alternate the two sorted sources so neither can crowd out the other.
   // Count complete JSON rows and separators, keeping retry digests stable.
+  let selectedCount = 0;
   for (let i = 0; i < entries.length || i < observations.length; i++) {
-    const comma = i ? 1 : 0;
     if (i < entries.length) {
       const [key, row] = entries[i];
       const size =
-        Buffer.byteLength(JSON.stringify({ [key]: row })) - 2 + comma;
-      if (size > remaining) break;
-      remaining -= size;
-      selected[key] = row;
+        Buffer.byteLength(JSON.stringify({ [key]: row })) -
+        2 +
+        (selectedCount ? 1 : 0);
+      if (size <= remaining) {
+        remaining -= size;
+        selected[key] = row;
+        selectedCount++;
+      }
     }
     if (i < observations.length) {
-      const size = Buffer.byteLength(JSON.stringify(observations[i])) + comma;
-      if (size > remaining) break;
-      remaining -= size;
-      races.push(observations[i]);
+      const size =
+        Buffer.byteLength(JSON.stringify(observations[i])) +
+        (races.length ? 1 : 0);
+      if (size <= remaining) {
+        remaining -= size;
+        races.push(observations[i]);
+      }
     }
   }
 
@@ -188,15 +209,12 @@ export async function syncSummary(client: Installation) {
   for (const [id, row] of Object.entries(markers)) {
     const size =
       Buffer.byteLength(JSON.stringify({ [id]: row })) - 2 + (count ? 1 : 0);
-    if (size > remaining) break;
+    if (size > remaining) continue;
     remaining -= size;
     included[id] = row;
     count++;
   }
-  const body = JSON.stringify(
-    count ? { ...summary, markers: included } : summary
-  );
-  return client.sync(body, allowed);
+  return JSON.stringify(count ? { ...summary, markers: included } : summary);
 }
 
 export function cachedExecutableDigest(read = executableDigest) {
@@ -206,6 +224,8 @@ export function cachedExecutableDigest(read = executableDigest) {
 }
 
 export function startSummarySync(client: Installation) {
+  const retryDelay = 5 * 60_000;
+  let deniedDelay = retryDelay;
   let pending = Promise.resolve();
   let retry: NodeJS.Timeout | undefined;
   let stopped = false;
@@ -215,15 +235,19 @@ export function startSummarySync(client: Installation) {
       clearTimeout(retry);
       try {
         await syncSummary(client);
+        deniedDelay = retryDelay;
       } catch (error) {
+        let delay = retryDelay;
         if (error instanceof CommunityAccessDenied) {
-          logger.error(
-            `[Community] Access denied (HTTP ${error.status}). Pit timing sync paused. Any pending withdrawal remains unconfirmed.`
-          );
-          return;
+          if (deniedDelay === retryDelay)
+            logger.error(
+              `[Community] Access denied (HTTP ${error.status}). Retrying pit timing sync. Any pending withdrawal remains unconfirmed.`
+            );
+          delay = deniedDelay;
+          deniedDelay = Math.min(2 * deniedDelay, 60 * 60_000);
         }
         // Re-read consent on retry. Never replay a previously built payload.
-        if (!stopped) retry = setTimeout(reconcile, 5 * 60_000).unref();
+        if (!stopped) retry = setTimeout(reconcile, delay).unref();
       }
     });
   }

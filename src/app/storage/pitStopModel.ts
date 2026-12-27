@@ -293,8 +293,17 @@ export class PitStopModelStore implements PitStopModelPersistence {
   }
 
   load(): Promise<void> {
-    this.loading ??= this.readFile();
+    this.loading ??= this.readFile().finally(() => {
+      if (!this.writable) this.loading = null;
+    });
     return this.loading;
+  }
+
+  // An unreadable file is not evidence that the previous upload is empty.
+  async readForSharing(): Promise<PitStopModelFile> {
+    await this.load();
+    if (!this.writable) throw Error('Pit stop model unavailable');
+    return this.read();
   }
 
   private async readFile(): Promise<void> {
@@ -304,14 +313,14 @@ export class PitStopModelStore implements PitStopModelPersistence {
         logger.warn('pitStopModel.json is too large; learning is paused');
         return;
       }
-      const parsed = parsePitStopModel(
-        JSON.parse(await fsp.readFile(this.filePath, 'utf8'))
-      );
+      const raw = JSON.parse(await fsp.readFile(this.filePath, 'utf8'));
+      const parsed = parsePitStopModel(raw);
       this.data = parsed.data;
-      this.writable = parsed.writable;
-      if (!parsed.writable)
+      this.writable =
+        parsed.writable && isObject(raw.transit) && isObject(raw.service);
+      if (!this.writable)
         logger.warn(
-          'pitStopModel.json has invalid overrides or version; learning is paused until it is fixed'
+          'pitStopModel.json has an invalid structure, overrides or version; learning is paused until it is fixed'
         );
       if (parsed.droppedSamples > 0)
         logger.warn(
@@ -319,6 +328,7 @@ export class PitStopModelStore implements PitStopModelPersistence {
         );
     } catch (error) {
       if (storageErrorCode(error) === 'ENOENT') {
+        this.data = emptyPitStopModel();
         this.writable = true;
         return;
       }

@@ -179,8 +179,16 @@ export class Installation {
           ? AbortSignal.any([signal, AbortSignal.timeout(10000)])
           : AbortSignal.timeout(10000),
       });
-      if (response.status !== 401 || attempt > 0 || release === 'developer')
+      if (response.status !== 401 || attempt > 0 || release === 'developer') {
+        if (
+          method !== 'GET' &&
+          (response.status === 401 || response.status === 403)
+        ) {
+          await response.body?.cancel();
+          throw new CommunityAccessDenied(response.status);
+        }
         return response;
+      }
       await response.body?.cancel();
       signal?.throwIfAborted();
       credentials = await this.session(credentials, true);
@@ -220,8 +228,6 @@ export class Installation {
         const credentials =
           saved.expires > Date.now() ? saved : await this.session(saved);
         const response = await this.send(credentials, 'DELETE');
-        if (response.status === 401 || response.status === 403)
-          throw new CommunityAccessDenied(response.status);
         if (response.status !== 204) throw Error('Community withdrawal failed');
         await this.ack(undefined);
         return;

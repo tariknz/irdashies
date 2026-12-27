@@ -8,11 +8,13 @@ import {
   cachedExecutableDigest,
   communityClient,
   config,
+  encodeSummary,
   encryptedVault,
   startSummarySync,
   syncSummary,
 } from './client';
 import { CommunityAccessDenied, Installation } from './installation';
+import { getPitStopModelStore } from '../storage/pitStopModel';
 import { readPitLaneMarkers } from './pitLaneMarkers';
 vi.mock('./pitLaneMarkers', () => ({ readPitLaneMarkers: vi.fn() }));
 import logger from '../logger';
@@ -42,7 +44,8 @@ const client = new Installation(
   { load: async () => undefined, save: async () => undefined }
 );
 const sync = vi.spyOn(client, 'sync').mockResolvedValue();
-beforeEach(() => {
+beforeEach(async () => {
+  await getPitStopModelStore().load();
   sync.mockClear();
   vi.mocked(readPitLaneMarkers).mockReset().mockResolvedValue({});
   vi.mocked(getAnalyticsOptOut).mockReturnValue(false);
@@ -75,13 +78,21 @@ it('retries an offline withdrawal without restarting and stops retrying on quit'
   await stop();
   expect(vi.getTimerCount()).toBe(0);
 });
-it('reports a rejected session without retrying it on a timer', async () => {
+it('backs off a denied withdrawal and recovers without restarting', async () => {
   vi.useFakeTimers();
   vi.mocked(getAnalyticsOptOut).mockReturnValue(true);
-  sync.mockRejectedValueOnce(new CommunityAccessDenied(400));
+  sync
+    .mockRejectedValueOnce(new CommunityAccessDenied(400))
+    .mockRejectedValueOnce(new CommunityAccessDenied(403));
   const stop = startSummarySync(client);
   await vi.advanceTimersByTimeAsync(10 * 60_000);
-  expect(sync).toHaveBeenCalledTimes(1);
+  expect(sync).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  expect(sync.mock.calls.map(([body]) => body)).toEqual([
+    undefined,
+    undefined,
+    undefined,
+  ]);
   expect(vi.getTimerCount()).toBe(0);
   expect(logger.error).toHaveBeenCalledWith(
     expect.stringContaining('withdrawal remains unconfirmed')
@@ -221,6 +232,67 @@ it('drains a stalled refresh token write before quitting and skips queued downlo
 const markers = {
   '127': { pitEntryPct: 0.98, pitExitPct: 0.03, pitRoadEntryPct: 0.99 },
 };
+it('rechecks sharing before retrying a denied upload', async () => {
+  vi.useFakeTimers();
+  vi.mocked(readPitLaneMarkers).mockResolvedValue(markers);
+  sync.mockRejectedValueOnce(new CommunityAccessDenied(403));
+  const stop = startSummarySync(client);
+  await vi.advanceTimersByTimeAsync(0);
+  vi.mocked(getAnalyticsOptOut).mockReturnValue(true);
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  await stop();
+  expect(sync.mock.calls.map(([body]) => body)).toEqual([
+    expect.any(String),
+    undefined,
+  ]);
+  expect(readPitLaneMarkers).toHaveBeenCalledOnce();
+});
+it('preserves the whole snapshot on model failure but still honours opt-out', async () => {
+  const read = vi
+    .spyOn(getPitStopModelStore(), 'readForSharing')
+    .mockRejectedValue(Error('locked'));
+  try {
+    await expect(syncSummary(client)).rejects.toThrow('locked');
+    vi.mocked(readPitLaneMarkers).mockResolvedValue(markers);
+    await expect(syncSummary(client)).rejects.toThrow('locked');
+    expect(sync).not.toHaveBeenCalled();
+    vi.mocked(getPitTimingSharing).mockResolvedValue(false);
+    await syncSummary(client);
+    expect(sync.mock.calls.map(([body]) => body)).toEqual([undefined]);
+  } finally {
+    read.mockRestore();
+  }
+});
+it('skips rows independently and charges commas only between accepted rows', () => {
+  const row = { seconds: 12, count: 3 };
+  const race = { ...row, race: 'a'.repeat(64), key: '1:5:724' };
+  const expected = JSON.stringify({
+    schema: 2,
+    timings: { '1:5:724': row },
+    observations: [race],
+  });
+  const large = 'x'.repeat(256);
+  expect(
+    encodeSummary(
+      { [large]: row, '1:5:724': row },
+      [{ ...race, key: large }, race],
+      {},
+      Buffer.byteLength(expected)
+    )
+  ).toBe(expected);
+  const markerOnly = JSON.stringify({ schema: 2, timings: {}, markers });
+  expect(
+    encodeSummary(
+      {},
+      [],
+      {
+        '1': { ...markers['127'], pitEntryPct: 0.123456789 },
+        ...markers,
+      },
+      Buffer.byteLength(markerOnly)
+    )
+  ).toBe(markerOnly);
+});
 it('includes markers without any race history and withdraws a cleared calibration', async () => {
   vi.mocked(readPitLaneMarkers).mockResolvedValueOnce(markers);
   await syncSummary(client);

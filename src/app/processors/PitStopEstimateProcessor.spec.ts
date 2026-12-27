@@ -313,6 +313,48 @@ describe('PitStopEstimateProcessor', () => {
     expect(communityTiming).toHaveBeenCalledTimes(2);
   });
 
+  it('drops withdrawn estimates during a weekend but keeps an active stop intact', () => {
+    const withdrawal = new AbortController();
+    const createProcessor = (signal = withdrawal.signal) => {
+      const processor = new PitStopEstimateProcessor({
+        persistence: memoryStore(),
+        referenceLaps: () => references,
+        fuel: () => undefined,
+        communityTiming: () => ({
+          '10:30:600': { seconds: 19, spread: 2, contributors: 5 },
+        }),
+        communityWithdrawal: () => signal,
+      });
+      processor.onLifecycle({ type: 'enter', replay: false });
+      processor.init(session());
+      return processor;
+    };
+    const driving = createProcessor();
+    const pitting = createProcessor();
+    const control = createProcessor(new AbortController().signal);
+    const update = (
+      processor: PitStopEstimateProcessor,
+      t: number,
+      car: CarState
+    ) => {
+      const f = frame(t, car, drivingCar(0.2)(t));
+      f.PitSvFlags.value[0] = 0;
+      processor.onFrame(f);
+      return processor.snapshot();
+    };
+    expect(update(driving, 0, drivingCar(0.05)(0)).lossSeconds).toBe(19);
+    for (let i = 0; i <= 450; i++) {
+      update(pitting, i / 10, pittingCar(i / 10));
+      update(control, i / 10, pittingCar(i / 10));
+    }
+    expect(pitting.snapshot().inStop).toBe(true);
+    withdrawal.abort();
+    expect(update(driving, 1, drivingCar(0.05)(1)).lossSeconds).not.toBe(19);
+    const after = update(pitting, 45.1, pittingCar(45.1));
+    expect(after.inStop).toBe(true);
+    expect(after).toEqual(update(control, 45.1, pittingCar(45.1)));
+  });
+
   it('accepts a late cold-start baseline and pins it through the weekend', () => {
     const seed = (seconds: number) => ({
       'layout:10:600': {

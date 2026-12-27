@@ -158,7 +158,9 @@ it('retries an interrupted write and withdrawal without silently recreating a de
   await expect(client().sync('{}', yes)).rejects.toThrow('offline');
   expect((await vault.load())?.summary).toBe('pending');
   request.mockResolvedValueOnce(new Response(null, { status: 403 }));
-  await client().sync('{}', yes);
+  await expect(client().sync('{}', yes)).rejects.toBeInstanceOf(
+    CommunityAccessDenied
+  );
   expect((await vault.load())?.summary).toBe('pending');
   request.mockResolvedValueOnce(new Response(null, { status: 503 }));
   await expect(client().sync(undefined, yes)).rejects.toThrow(
@@ -237,6 +239,34 @@ it('uses the final seconds of a valid session for withdrawal without refreshing'
   ]);
   expect((await vault.load())?.summary).toBeUndefined();
 });
+it.each([401, 403])(
+  'retains a denied DELETE (%i) until access returns',
+  async (status) => {
+    const { client, vault, request } = setup();
+    request.mockResolvedValueOnce(auth()).mockResolvedValueOnce(ok());
+    await client().sync('{}', yes);
+    const saved = await vault.load();
+    if (status === 401)
+      request
+        .mockResolvedValueOnce(new Response(null, { status }))
+        .mockResolvedValueOnce(auth(2));
+    request.mockResolvedValueOnce(new Response(null, { status }));
+    await expect(client().sync(undefined, yes)).rejects.toMatchObject({
+      status,
+    });
+    expect(await vault.load()).toMatchObject({
+      summary: 'withdrawing',
+      privateKey: saved?.privateKey,
+    });
+    request.mockResolvedValueOnce(ok());
+    await client().sync(undefined, yes);
+    expect(request.mock.calls.at(-1)?.[1]?.method).toBe('DELETE');
+    expect(await vault.load()).toMatchObject({
+      summary: undefined,
+      privateKey: saved?.privateKey,
+    });
+  }
+);
 it('keeps a withdrawal outstanding on rejected refresh without replacing the identity', async () => {
   const { client, vault, request } = setup();
   request.mockResolvedValueOnce(auth()).mockResolvedValueOnce(ok());
@@ -255,6 +285,14 @@ it('keeps a withdrawal outstanding on rejected refresh without replacing the ide
   });
   expect(request).toHaveBeenCalledTimes(3);
   expect(request.mock.calls[2][0]).toContain('grant_type=refresh_token');
+  request.mockResolvedValueOnce(auth(2)).mockResolvedValueOnce(ok());
+  await client().sync(undefined, yes);
+  expect(request.mock.calls[3][0]).toContain('grant_type=refresh_token');
+  expect(request.mock.calls[4][1]?.method).toBe('DELETE');
+  expect(await vault.load()).toMatchObject({
+    privateKey: saved.privateKey,
+    summary: undefined,
+  });
 });
 it('rechecks consent after authentication and skips enrolment just to withdraw', async () => {
   const { client, request } = setup();

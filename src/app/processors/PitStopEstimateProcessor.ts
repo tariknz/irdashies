@@ -97,6 +97,7 @@ interface PitLaneInputs {
 
 export interface PitStopEstimateDependencies {
   communityTiming?: () => CommunityTable | undefined;
+  communityWithdrawal?: () => AbortSignal | undefined;
   persistence: PitStopModelPersistence;
   referenceLaps: () => ReferenceLapsSnapshot | undefined;
   /** Each car's recent pace, so cars move at their own speed during a stop. */
@@ -302,6 +303,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
   private calibrationRequest = 0;
   private subSessionId = '';
   private community: CommunityTable | null = null;
+  private communityWithdrawal?: AbortSignal;
 
   private readonly opponentStops = new Map<
     number,
@@ -386,6 +388,9 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       this.layout !== (weekend?.TrackName ?? '');
     // Pin the catalogue for the whole weekend, including session YAML updates.
     if (!this.community || changedWeekend) {
+      this.communityWithdrawal = this.isReplay()
+        ? undefined
+        : this.dependencies?.communityWithdrawal?.();
       this.community =
         this.isReplay() || !this.dependencies?.communityTiming
           ? {}
@@ -513,6 +518,16 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     );
     const pcts = this.fractions;
     this.highWaterTime = time;
+
+    if (this.communityWithdrawal?.aborted) {
+      // Invalidate future estimates, leaving the captured stopPlan intact.
+      this.communityWithdrawal = undefined;
+      this.community = {};
+      this.resolvedFor = null;
+      this.lastPlan = null;
+      this.lastBreakdown = null;
+      this.lastTraffic = NO_AROUND;
+    }
 
     const flags = numberAt(frame, 'SessionFlags') ?? 0;
     const caution = (flags & CAUTION) !== 0;
@@ -1925,6 +1940,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     if (event.type === 'enter') this.watchingReplay = event.replay;
     if (event.type === 'disconnect') {
       this.community = null;
+      this.communityWithdrawal = undefined;
       this.forgetCalibrationLookup();
     }
     if (event.type === 'enter' || event.type === 'disconnect') {
