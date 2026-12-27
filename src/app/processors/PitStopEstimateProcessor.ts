@@ -519,14 +519,17 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     const pcts = this.fractions;
     this.highWaterTime = time;
 
-    if (this.catalogueWithdrawal?.aborted) {
+    const withdrawn = this.catalogueWithdrawal?.aborted;
+    if (withdrawn) {
       // Invalidate future estimates, leaving the captured stopPlan intact.
       this.catalogueWithdrawal = undefined;
       this.catalogue = {};
       this.resolvedFor = null;
-      this.lastPlan = null;
-      this.lastBreakdown = null;
-      this.lastTraffic = NO_AROUND;
+      if (!this.stopPlan) {
+        this.lastPlan = null;
+        this.lastBreakdown = null;
+        this.lastTraffic = NO_AROUND;
+      }
     }
 
     const flags = numberAt(frame, 'SessionFlags') ?? 0;
@@ -582,7 +585,29 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       onPitRoad[carIdx] !== true &&
       surfaces[carIdx] !== TrackLocation.NotInWorld;
 
+    // The approach surface also covers pit exit. Only stop projecting
+    // a car at racing speed when it is on the known entry side.
+    const includeTraffic: Include = (i) =>
+      include(i) &&
+      !(
+        surfaces[i] === TrackLocation.ApproachingPits &&
+        this.onApproach(pcts[i])
+      );
     if (events.playerEntered) {
+      // The previous driving forecast was just revoked. Rebuild it before
+      // freezing the entry traffic, then use the normal in-lane countdown.
+      if (withdrawn && !this.stopPlan) {
+        this.predict(
+          frame,
+          time,
+          pcts,
+          includeTraffic,
+          surfaces,
+          caution,
+          pitSvFlags,
+          true
+        );
+      }
       const lap = frame.CarIdxLap?.value?.[this.playerCarIdx];
       this.exitTraffic = null;
       this.pendingPrediction = {
@@ -647,18 +672,11 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       frame,
       time,
       pcts,
-      // The approach surface also covers pit exit. Only stop projecting
-      // a car at racing speed when it is on the known entry side.
-      (i) =>
-        include(i) &&
-        !(
-          surfaces[i] === TrackLocation.ApproachingPits &&
-          this.onApproach(pcts[i])
-        ),
-      onPitRoad,
+      includeTraffic,
       surfaces,
       caution,
-      pitSvFlags
+      pitSvFlags,
+      onPitRoad[this.playerCarIdx] !== true
     );
   }
 
@@ -1391,10 +1409,10 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     time: number,
     pcts: readonly number[],
     include: Include,
-    onPitRoad: readonly boolean[],
     surfaces: readonly number[],
     caution: boolean,
-    pitSvFlags: number
+    pitSvFlags: number,
+    canPlan: boolean
   ) {
     const player = this.cars.get(this.playerCarIdx);
     const playerPct = pcts[this.playerCarIdx];
@@ -1409,7 +1427,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       ) &&
       booleanAt(frame, 'IsOnTrack') &&
       playerPct >= 0 &&
-      (plan !== null || onPitRoad[this.playerCarIdx] !== true) &&
+      (plan !== null || canPlan) &&
       surfaces[this.playerCarIdx] !== TrackLocation.NotInWorld;
     if (!visible || !player) {
       this.lastBreakdown = null;

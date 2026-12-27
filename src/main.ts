@@ -65,6 +65,7 @@ import {
 } from './app/storage/pitStopModel';
 import { flushPitStopReportsOnShutdown } from './app/storage/pitStopReports';
 import { createApiClient } from './app/api/client';
+import { AUTH_TIMEOUT_MS } from './app/api/installation';
 import { startPitTimingCatalogue } from './app/storage/pitTimingCatalogue';
 import {
   flushGarage61SearchSessionOnShutdown,
@@ -771,6 +772,11 @@ const SHUTDOWN_FLUSH_TIMEOUT_MS = 5_000;
 
 const handleBeforeQuit = createBeforeQuitHandler({
   prepareToQuit: () => overlayManager.markQuitting(),
+  credentialDrain: {
+    stop: () => stopPitTimingCatalogue?.(),
+    // Allow an already issued grant its request timeout plus a vault write.
+    timeoutMs: AUTH_TIMEOUT_MS + SHUTDOWN_FLUSH_TIMEOUT_MS,
+  },
   shutdown: async () => {
     appUpdates?.stop();
     language?.dispose();
@@ -796,7 +802,6 @@ const handleBeforeQuit = createBeforeQuitHandler({
     await Promise.all([
       flushLapTracesOnShutdown(),
       pitLaneRuntime?.flush(),
-      stopPitTimingCatalogue?.(),
       flushPitStopModelOnShutdown(),
       flushPitStopReportsOnShutdown(),
       flushReferenceLapsOnShutdown(),

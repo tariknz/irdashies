@@ -5,6 +5,10 @@ export interface BeforeQuitEvent {
 interface ShutdownCoordinatorOptions {
   prepareToQuit(): void;
   shutdown(): Promise<void>;
+  credentialDrain?: {
+    stop(): Promise<void> | undefined;
+    timeoutMs: number;
+  };
   quit(): void;
   reportFailure(error: unknown): void;
   timeoutMs: number;
@@ -19,11 +23,31 @@ type ShutdownState = 'idle' | 'running' | 'complete';
 export function createBeforeQuitHandler({
   prepareToQuit,
   shutdown,
+  credentialDrain,
   quit,
   reportFailure,
   timeoutMs,
 }: ShutdownCoordinatorOptions): (event: BeforeQuitEvent) => void {
   let state: ShutdownState = 'idle';
+
+  async function drain(stop: () => Promise<void> | undefined, limit: number) {
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const work = stop();
+      if (!work) return;
+      const deadline = new Promise<never>((_resolve, reject) => {
+        timeout = setTimeout(
+          () => reject(new Error('Shutdown timed out')),
+          limit
+        );
+      });
+      await Promise.race([work, deadline]);
+    } catch (error) {
+      reportFailure(error);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
 
   return (event) => {
     prepareToQuit();
@@ -33,20 +57,13 @@ export function createBeforeQuitHandler({
     if (state === 'running') return;
     state = 'running';
 
-    let timeout: ReturnType<typeof setTimeout>;
-    const deadline = new Promise<never>((_resolve, reject) => {
-      timeout = setTimeout(
-        () => reject(new Error('Shutdown timed out')),
-        timeoutMs
-      );
+    // An unrelated flush failure or timeout must not interrupt token rotation.
+    void Promise.all([
+      credentialDrain && drain(credentialDrain.stop, credentialDrain.timeoutMs),
+      drain(shutdown, timeoutMs),
+    ]).finally(() => {
+      state = 'complete';
+      quit();
     });
-
-    void Promise.race([shutdown(), deadline])
-      .catch(reportFailure)
-      .finally(() => {
-        clearTimeout(timeout);
-        state = 'complete';
-        quit();
-      });
   };
 }

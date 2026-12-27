@@ -355,6 +355,48 @@ describe('PitStopEstimateProcessor', () => {
     expect(after).toEqual(update(control, 45.1, pittingCar(45.1)));
   });
 
+  it('rebuilds the entry forecast from local data when the catalogue is withdrawn on pit entry', () => {
+    const withdrawal = new AbortController();
+    const report = vi.fn();
+    const processor = new PitStopEstimateProcessor({
+      persistence: memoryStore(learnedFile()),
+      referenceLaps: () => references,
+      fuel: () => undefined,
+      pitTimingCatalogue: () => ({
+        'fuel10:default:20': { seconds: 10, spread: 1, contributors: 5 },
+      }),
+      catalogueWithdrawal: () => withdrawal.signal,
+      report,
+    });
+    processor.onLifecycle({ type: 'enter', replay: false });
+    processor.init(session());
+    const rival = drivingCar(0.2);
+    const localReport = vi.fn();
+    const control = create(memoryStore(learnedFile()), localReport);
+    drive(processor, pittingCar, rival, 39.9);
+    drive(control, pittingCar, rival, 39.9);
+    expect(processor.snapshot().lossSeconds).not.toBe(
+      control.snapshot().lossSeconds
+    );
+    withdrawal.abort();
+    for (const t of [40, 40.1]) {
+      processor.onFrame(frame(t, pittingCar(t), rival(t)));
+      control.onFrame(frame(t, pittingCar(t), rival(t)));
+      expect(processor.snapshot()).toMatchObject({
+        inStop: true,
+        lossSeconds: control.snapshot().lossSeconds,
+        fuelTraffic: expect.any(Object),
+      });
+    }
+    drive(processor, pittingCar, rival, 110, false, 40.2);
+    drive(control, pittingCar, rival, 110, false, 40.2);
+    expect(report.mock.calls[0][0].predicted).toMatchObject({
+      laneSeconds: 15,
+      fuelRateSource: localReport.mock.calls[0][0].predicted.fuelRateSource,
+      serviceSeconds: localReport.mock.calls[0][0].predicted.serviceSeconds,
+    });
+  });
+
   it('accepts a late cold-start baseline and pins it through the weekend', () => {
     const seed = (seconds: number) => ({
       'layout:10:600': {
