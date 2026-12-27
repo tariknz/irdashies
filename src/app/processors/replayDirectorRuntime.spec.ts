@@ -63,7 +63,7 @@ describe('ReplayDirectorRuntime', () => {
         IsReplayPlaying: { value: [true] },
         ReplayFrameNum: { value: [6000] },
         ReplayFrameNumEnd: { value: [10000] },
-        ReplaySessionTime: { value: [100] },
+        ReplaySessionTime: { value: [120.95] },
         ReplaySessionNum: { value: [2] },
         ReplayPlaySpeed: { value: [playSpeed] },
         ReplayPlaySlowMotion: { value: [slowMotion] },
@@ -87,7 +87,7 @@ describe('ReplayDirectorRuntime', () => {
       );
       expect(bridge.triggerReplaySessionSearch).toHaveBeenCalledExactlyOnceWith(
         2,
-        100000
+        120950
       );
       expect(bridge.changeCameraNumber).toHaveBeenCalledExactlyOnceWith(
         '042',
@@ -112,16 +112,60 @@ describe('ReplayDirectorRuntime', () => {
       const speed = slowMotion ? 1 / playSpeed : playSpeed;
       telemetryCallback({
         ...departure,
-        ReplaySessionTime: { value: [100 + elapsed * speed] },
+        ReplaySessionTime: { value: [120.95 + elapsed * speed] },
       } as unknown as Telemetry);
       expect(publish).toHaveBeenLastCalledWith(
         'replay.timecode',
         expect.objectContaining({
           program: expect.objectContaining({
             state: 'onProgram',
-            sessionTime: 100 + elapsed * speed,
+            sessionTime: 120 + elapsed * speed,
           }),
         })
+      );
+      runtime.dispose();
+    }
+  );
+
+  it.each([0, 1])(
+    'seeks the advancing program after leaving session %i',
+    async (sessionNum): Promise<void> => {
+      vi.useFakeTimers();
+      vi.setSystemTime(0);
+      const bridge = {
+        onSessionData: vi.fn(),
+        onTelemetry: vi.fn<IrSdkSourceBridge['onTelemetry']>(),
+        changeReplaySpeed: vi.fn(),
+        triggerReplaySessionSearch: vi.fn(),
+      };
+      vi.mocked(getCurrentBridge).mockReturnValue(
+        bridge as unknown as IrSdkSourceBridge
+      );
+      const bus = new ChannelBus();
+      const runtime = new ReplayDirectorRuntime(
+        bus,
+        createSessionLifecycle(),
+        () => null
+      );
+      subscribe(bus);
+      const emit = bridge.onTelemetry.mock.calls[0][0];
+      const observe = (session: number, time: number, frame: number): void => {
+        emit({
+          IsReplayPlaying: { value: [true] },
+          ReplaySessionNum: { value: [session] },
+          ReplaySessionTime: { value: [time] },
+          ReplayFrameNum: { value: [frame] },
+        } as unknown as Telemetry);
+      };
+      observe(sessionNum, 120.95, 7257);
+      runtime.cut();
+      vi.setSystemTime(17);
+      observe(sessionNum + 1, 0.125, 7258);
+      vi.setSystemTime(2017);
+      await runtime.backToProgram();
+      expect(bridge.triggerReplaySessionSearch).toHaveBeenCalledExactlyOnceWith(
+        sessionNum + 1,
+        2125
       );
       runtime.dispose();
     }

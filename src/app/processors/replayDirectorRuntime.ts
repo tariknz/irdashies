@@ -83,7 +83,7 @@ export class ReplayDirectorRuntime {
     bridge.changeReplaySpeed(1, false);
     bridge.triggerReplaySessionSearch(
       target.sessionNum,
-      target.sessionTime * 1000
+      Math.round(target.sessionTime * 1000)
     );
     this.processor.requestReturn({
       sessionNum: target.sessionNum,
@@ -110,7 +110,10 @@ export class ReplayDirectorRuntime {
     }
 
     bridge.changeReplaySpeed(cue.playSpeed, cue.slowMotion);
-    bridge.triggerReplaySessionSearch(cue.sessionNum, cue.sessionTime * 1000);
+    bridge.triggerReplaySessionSearch(
+      cue.sessionNum,
+      Math.round(cue.sessionTime * 1000)
+    );
     bridge.changeCameraNumber(
       driver.CarNumber,
       cue.camGroupNum,

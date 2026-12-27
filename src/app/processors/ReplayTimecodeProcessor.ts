@@ -88,7 +88,7 @@ export class ReplayTimecodeProcessor {
       false;
     const rawSessionTimeF =
       (telemetry.ReplaySessionTime?.value?.[0] as number | undefined) ?? 0;
-    const rawSessionTime = Math.floor(rawSessionTimeF);
+    const displaySeconds = Math.floor(rawSessionTimeF);
     const rawSessionNum =
       (telemetry.ReplaySessionNum?.value?.[0] as number | undefined) ?? 0;
     const camCarIdx =
@@ -160,7 +160,7 @@ export class ReplayTimecodeProcessor {
     let newProgramSessionTime: number;
     if (this.cue === null) {
       newProgramSessionNum = rawSessionNum;
-      newProgramSessionTime = rawSessionTime;
+      newProgramSessionTime = displaySeconds;
     } else {
       newProgramSessionNum = this.programSessionNum;
       if (
@@ -191,7 +191,7 @@ export class ReplayTimecodeProcessor {
     const changed =
       confirmed ||
       !wasActive ||
-      rawSessionTime !== this.sessionTime ||
+      displaySeconds !== Math.floor(this.sessionTime) ||
       rawSessionNum !== this.sessionNum ||
       atLiveEdge !== this.atLiveEdge ||
       newProgramState !== this.programState ||
@@ -200,7 +200,7 @@ export class ReplayTimecodeProcessor {
 
     this.active = true;
     this.sessionNum = rawSessionNum;
-    this.sessionTime = rawSessionTime;
+    this.sessionTime = rawSessionTimeF;
     this.frame = rawFrame;
     this.liveSessionNum = liveSessionNum;
     this.playSpeed = rawPlaySpeed;
@@ -277,7 +277,7 @@ export class ReplayTimecodeProcessor {
     if (!this.cue) return null;
     return {
       sessionNum: this.programSessionNum,
-      sessionTime: Math.floor((this.now() - this.programStartMs) / 1000),
+      sessionTime: (this.now() - this.programStartMs) / 1000,
     };
   }
 
@@ -294,7 +294,7 @@ export class ReplayTimecodeProcessor {
     this.cue = null;
     this.programState = 'onProgram';
     this.programSessionNum = this.sessionNum;
-    this.programSessionTime = this.sessionTime;
+    this.programSessionTime = Math.floor(this.sessionTime);
     this.version++;
     return true;
   }
@@ -331,19 +331,20 @@ export class ReplayTimecodeProcessor {
       };
     }
 
-    const offsetSeconds = this.sessionTime - this.programSessionTime;
+    const sessionTime = Math.floor(this.sessionTime);
+    const offsetSeconds = sessionTime - this.programSessionTime;
 
     return {
       active: true,
       sessionNum: this.sessionNum,
-      sessionTime: this.sessionTime,
+      sessionTime,
       atLiveEdge: this.atLiveEdge,
       program: {
         state: this.programState,
         sessionNum: this.programSessionNum,
         sessionTime: this.programSessionTime,
         cutId: this.cue?.id ?? null,
-        cutawaySessionTime: this.cue?.sessionTime ?? null,
+        cutawaySessionTime: this.cue ? Math.floor(this.cue.sessionTime) : null,
         offsetSeconds,
         wasLive: this.cue?.wasLive ?? false,
       },
