@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { exportJWK, generateKeyPair, importJWK, SignJWT, type JWK } from 'jose';
 
 export const MAX_SUMMARY_BYTES = 64 * 1024;
+export const AUTH_TIMEOUT_MS = 10_000;
 
 export interface ApiConfig {
   base: string;
@@ -98,6 +99,9 @@ export class Installation {
       };
     }
     if (saved && !force && saved.expires > Date.now() + 60000) return saved;
+    // No new grants after shutdown begins, including a queued PUT/DELETE or
+    // a late 401. Once issued, a refresh must finish saving its rotated token.
+    this.downloads.signal.throwIfAborted();
     const grant = saved ? 'token?grant_type=refresh_token' : 'signup';
     const payload = saved ? { refresh_token: saved.refresh } : { data: {} };
     const auth = await fetch(this.config.base + '/auth/v1/' + grant, {
@@ -108,7 +112,7 @@ export class Installation {
       },
       body: JSON.stringify(payload),
       redirect: 'error',
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(AUTH_TIMEOUT_MS),
     });
     // Never re-enrol on denial, an expired refresh grant or a network error.
     if (saved && [400, 401, 403, 422].includes(auth.status))

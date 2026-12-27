@@ -1,7 +1,9 @@
 import { it, vi, expect, afterEach } from 'vitest';
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import { decodeProtectedHeader, importJWK, jwtVerify } from 'jose';
+import { createBeforeQuitHandler } from '../shutdownCoordinator';
 import {
+  AUTH_TIMEOUT_MS,
   ApiAccessDenied,
   Installation,
   type Credentials,
@@ -45,7 +47,83 @@ const yes = async () => true;
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
+it('waits past the normal quit deadline for an admitted refresh and vault write', async () => {
+  vi.useFakeTimers();
+  const { client, request, vault } = setup();
+  await vault.save({
+    privateKey: await developer.loadKey(),
+    access: 'expired',
+    refresh: 'refresh1',
+    expires: 0,
+  });
+  const grant = Promise.withResolvers<Response>();
+  request.mockReturnValueOnce(grant.promise);
+  const saved = Promise.withResolvers<undefined>();
+  const save = vault.save;
+  vi.spyOn(vault, 'save').mockImplementationOnce(async (value) => {
+    await saved.promise;
+    await save(value);
+  });
+  const instance = client();
+  const download = expect(instance.download()).rejects.toMatchObject({
+    name: 'AbortError',
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(request.mock.calls[0][0]).toContain('grant_type=refresh_token');
+  const quit = vi.fn();
+  const failure = vi.fn();
+  const handler = createBeforeQuitHandler({
+    prepareToQuit: vi.fn(),
+    shutdown: () => new Promise<void>(() => undefined),
+    timeoutMs: 5_000,
+    credentialDrain: {
+      stop: () => instance.stopDownloads(),
+      timeoutMs: AUTH_TIMEOUT_MS + 5_000,
+    },
+    quit,
+    reportFailure: failure,
+  });
+  handler({ preventDefault: vi.fn() });
+  await vi.advanceTimersByTimeAsync(6_000);
+  expect(failure).toHaveBeenCalledWith(
+    expect.objectContaining({ message: 'Shutdown timed out' })
+  );
+  expect(quit).not.toHaveBeenCalled();
+  expect(request.mock.calls[0][1]?.signal?.aborted).toBe(false);
+  grant.resolve(auth(2));
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(vault.save).toHaveBeenCalledOnce();
+  expect(quit).not.toHaveBeenCalled();
+  saved.resolve(undefined);
+  await download;
+  await vi.advanceTimersByTimeAsync(0);
+  expect(quit).toHaveBeenCalledOnce();
+  expect((await vault.load())?.refresh).toBe('refresh2');
+  expect(request).toHaveBeenCalledOnce();
+});
+
+it('does not start a new refresh for a late upload rejection during shutdown', async () => {
+  const { client, request, vault } = setup();
+  const upload = Promise.withResolvers<Response>();
+  const started = Promise.withResolvers<undefined>();
+  request.mockResolvedValueOnce(auth()).mockImplementationOnce(() => {
+    started.resolve(undefined);
+    return upload.promise;
+  });
+  const instance = client();
+  const result = expect(instance.sync('{}', yes)).rejects.toMatchObject({
+    name: 'AbortError',
+  });
+  await started.promise;
+  const stopped = instance.stopDownloads();
+  upload.resolve(new Response(null, { status: 401 }));
+  await Promise.all([result, stopped]);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect((await vault.load())?.summary).toBe('pending');
+});
+
 it('aborts a slow catalogue GET on shutdown without discarding the saved session', async () => {
   const { client, request, vault } = setup();
   const started = Promise.withResolvers<undefined>();
