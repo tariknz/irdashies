@@ -207,7 +207,8 @@ export class Installation {
       if (!body || !(await allowed())) {
         if (!saved?.summary) return;
         const response = await this.send(await this.session(saved), 'DELETE');
-        if (response.status === 204) await this.ack(undefined);
+        if (response.status !== 204) throw Error('Community withdrawal failed');
+        await this.ack(undefined);
         return;
       }
       const digest = hash(body);

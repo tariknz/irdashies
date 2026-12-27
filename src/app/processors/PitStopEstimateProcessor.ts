@@ -1055,6 +1055,10 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     }
 
     if (!isPlayer) return;
+    const sessionType =
+      this.sessionNum === null
+        ? undefined
+        : this.sessionTypes.get(this.sessionNum);
     const service = stop.service;
     const serviceRejected: PitSampleRejection | null = this.isReplay()
       ? 'replay'
@@ -1069,6 +1073,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       const key = serviceKey(this.ruleSet, car.carId);
       deps.persistence.addService(key, {
         raceKind: this.kind,
+        sessionType,
         ...context,
         at: sampleTime(file.service, now),
         serviceSeconds: service.serviceSeconds,
@@ -1160,10 +1165,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       },
       at: now,
       seriesId: this.seriesId,
-      sessionType:
-        (this.sessionNum !== null
-          ? this.sessionTypes.get(this.sessionNum)
-          : undefined) ?? '',
+      sessionType: sessionType ?? '',
       lap: prediction?.lap ?? null,
       cautionDuringStop: stop.caution,
       taintReasons: stop.taintReasons,

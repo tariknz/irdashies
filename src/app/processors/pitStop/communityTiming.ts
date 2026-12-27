@@ -138,7 +138,10 @@ export function summarizeTiming(
   }
   for (const samples of Object.values(model.service))
     for (const sample of samples)
-      if (!officialOnly || sample.raceKind === 'official')
+      if (
+        !officialOnly ||
+        (sample.raceKind === 'official' && sample.sessionType === 'Race')
+      )
         addService(buckets, sample);
   const summary: TimingSummary = {};
   for (const [key, values] of [...buckets].sort(([a], [b]) =>

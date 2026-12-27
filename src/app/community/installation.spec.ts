@@ -169,12 +169,19 @@ it('retries an interrupted write and withdrawal without silently recreating a de
   request.mockResolvedValueOnce(new Response(null, { status: 403 }));
   await client().sync('{}', yes);
   expect((await vault.load())?.summary).toBe('pending');
+  request.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  await expect(client().sync(undefined, yes)).rejects.toThrow(
+    'withdrawal failed'
+  );
+  expect((await vault.load())?.summary).toBe('pending');
   request.mockResolvedValueOnce(ok());
   await client().sync(undefined, yes);
+  expect((await vault.load())?.summary).toBeUndefined();
   expect(request.mock.calls.map(([, opts]) => opts?.method)).toEqual([
     'POST',
     'PUT',
     'PUT',
+    'DELETE',
     'DELETE',
   ]);
 });
