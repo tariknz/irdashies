@@ -1036,7 +1036,8 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
         });
       }
       deps.persistence.addTransit(key, {
-        ...(!isPlayer ? { raceKind: this.kind, observation } : {}),
+        raceKind: this.kind,
+        ...(!isPlayer ? { observation } : {}),
         ...context,
         ...transitions,
         at: sampleTime(file.transit, now),
@@ -1067,6 +1068,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     if (service && serviceRejected === null) {
       const key = serviceKey(this.ruleSet, car.carId);
       deps.persistence.addService(key, {
+        raceKind: this.kind,
         ...context,
         at: sampleTime(file.service, now),
         serviceSeconds: service.serviceSeconds,

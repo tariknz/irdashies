@@ -94,6 +94,13 @@ try {
         if ($signature.Status -ne 'Valid') {
             throw "Squirrel package contains $name with signature status $($signature.Status)."
         }
+        if ($name -eq 'irdashies.exe' -and $env:GITHUB_OUTPUT) {
+            $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $executable).Hash.ToLowerInvariant()
+            $signer = $signature.SignerCertificate.GetCertHashString([System.Security.Cryptography.HashAlgorithmName]::SHA256).ToLowerInvariant()
+            "digest=$digest" >> $env:GITHUB_OUTPUT
+            "signer=$signer" >> $env:GITHUB_OUTPUT
+            "version=$((Get-Content -Raw -LiteralPath package.json | ConvertFrom-Json).version)" >> $env:GITHUB_OUTPUT
+        }
         Write-Output "Verified signed $name in $($packages[0].Name)."
     }
 

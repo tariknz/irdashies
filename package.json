@@ -147,6 +147,7 @@
     "electron-squirrel-startup": "^1.0.1",
     "flag-icons": "^7.9.0",
     "i18next": "^27.2.16",
+    "jose": "6.3.1",
     "js-yaml": "^5.6.1",
     "posthog-node": "^6.13.1",
     "react": "^19.3.1",

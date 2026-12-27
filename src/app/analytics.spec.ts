@@ -51,7 +51,6 @@ vi.mock('./storage/storage', () => ({
 }));
 
 vi.mock('./storage/analytics', () => ({
-  getPitTimingSharing: vi.fn().mockResolvedValue(false),
   getAnalyticsOptOut: vi.fn().mockReturnValue(true),
 }));
 
@@ -75,13 +74,8 @@ vi.mock('./storage/simulatorUsage', async (importOriginal) => {
 
 import { Analytics, withSimulatorOnException } from './analytics';
 import logger from './logger';
-import { getAnalyticsOptOut, getPitTimingSharing } from './storage/analytics';
-import {
-  readDataAsync,
-  writeDataAsync,
-  readData,
-  writeData,
-} from './storage/storage';
+import { getAnalyticsOptOut } from './storage/analytics';
+import { readData, writeData } from './storage/storage';
 import { app, screen } from 'electron';
 import type { PitLaneAnalyticsCheckpoint } from './storage/pitLaneAnalyticsCheckpoint';
 import {
@@ -472,193 +466,6 @@ describe('Analytics startup pit lane calibration', () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     await fs.rm(userDataPath.value, { recursive: true, force: true });
-  });
-
-  it('skips disabled sharing and replays and rechecks before publishing a service summary', async () => {
-    const { getPitStopModelStore } = await import('./storage/pitStopModel');
-    const store = getPitStopModelStore();
-    const original = store.read();
-    const read = vi.spyOn(store, 'read').mockReturnValue({
-      ...original,
-      service: {
-        'imsa:173': [
-          {
-            at: 123,
-            build: 'private',
-            seriesId: 5,
-            trackId: 434,
-            carId: 173,
-            carClassId: 2708,
-            ruleSet: 'imsa',
-            serviceSeconds: 7,
-            stationarySeconds: 8,
-            fuelAddedLitres: 15,
-            fuelSeconds: 6,
-            tankLitres: 100,
-            tankPct: 1,
-            tyresChanged: 0,
-            repairSeconds: 0,
-            optionalRepairSeconds: 0,
-            fastRepair: false,
-            tearOff: true,
-          },
-        ],
-      },
-    });
-    try {
-      await startAndSettle();
-      expect(read).not.toHaveBeenCalled();
-      vi.mocked(getPitTimingSharing).mockResolvedValue(true);
-      vi.stubEnv('IRDASHIES_TELEMETRY_REPLAY', '1');
-      await startAndSettle(new Analytics(provider));
-      expect(read).not.toHaveBeenCalled();
-      vi.unstubAllEnvs();
-      vi.mocked(getPitTimingSharing)
-        .mockResolvedValueOnce(true)
-        .mockResolvedValueOnce(false);
-      await startAndSettle(new Analytics(provider));
-      expect(calibrationEvents()).toEqual([]);
-      await startAndSettle(new Analytics(provider));
-      expect(calibrationEvents()).toEqual([
-        expect.objectContaining({
-          event: 'pit_timing_summary',
-          properties: {
-            schema: 2,
-            timings: {
-              'fuel10:imsa:173': { seconds: 4, count: 1 },
-              'overhead:imsa:173': { seconds: 2, count: 1 },
-            },
-          },
-        }),
-      ]);
-    } finally {
-      vi.unstubAllEnvs();
-      vi.mocked(getPitTimingSharing).mockResolvedValue(false);
-      vi.mocked(readDataAsync).mockClear();
-      vi.mocked(writeDataAsync).mockClear();
-    }
-  });
-
-  it('can share a race summary with no player stops and no individual observations', async () => {
-    const { getPitStopModelStore } = await import('./storage/pitStopModel');
-    const store = getPitStopModelStore();
-    vi.spyOn(store, 'read').mockReturnValue({
-      ...store.read(),
-      service: {},
-      transit: {
-        example: [0, 1, 2].map((carIdx) => ({
-          source: 'opponent',
-          raceKind: 'official',
-          trackId: 127,
-          carClassId: 5,
-          pitSpeedLimitKph: 72.42,
-          windowSeconds: 50,
-          stationarySeconds: 10,
-          referenceSeconds: 17,
-          at: 42,
-          build: 'private',
-          seriesId: 92,
-          ruleSet: 'default',
-          carId: 3,
-          entryPct: 0.9,
-          exitPct: 0.05,
-          windowStartPct: 0.85,
-          windowEndPct: 0.1,
-          observation: {
-            subSessionId: 12345678,
-            sessionNum: 2,
-            carIdx,
-            lap: 7,
-            classAfter: 3,
-          },
-        })),
-      },
-    });
-    try {
-      vi.mocked(getPitTimingSharing).mockResolvedValue(true);
-      await startAndSettle();
-      expect(calibrationEvents()).toEqual([
-        expect.objectContaining({
-          event: 'pit_timing_summary',
-          properties: {
-            schema: 2,
-            timings: {},
-            observations: [
-              {
-                race: expect.stringMatching(/^[a-f0-9]{24}$/),
-                key: '127:5:724',
-                count: 3,
-                seconds: 23,
-              },
-            ],
-          },
-        }),
-      ]);
-    } finally {
-      vi.mocked(getPitTimingSharing).mockResolvedValue(false);
-      vi.mocked(readDataAsync).mockClear();
-      vi.mocked(writeDataAsync).mockClear();
-    }
-  });
-
-  it('shares timing summaries without a pilot flag and skips acknowledged data', async () => {
-    const { getPitStopModelStore } = await import('./storage/pitStopModel');
-    const store = getPitStopModelStore();
-    vi.spyOn(store, 'read').mockReturnValue({
-      ...store.read(),
-      transit: {
-        example: [
-          {
-            source: 'player',
-            trackId: 127,
-            carClassId: 5,
-            pitSpeedLimitKph: 72.42,
-            windowSeconds: 50,
-            stationarySeconds: 10,
-            referenceSeconds: 17,
-            at: 42,
-            build: 'private',
-            seriesId: 0,
-            ruleSet: 'default',
-            carId: 3,
-            entryPct: 0.9,
-            exitPct: 0.05,
-            windowStartPct: 0.85,
-            windowEndPct: 0.1,
-          },
-        ],
-      },
-    });
-    try {
-      vi.mocked(getPitTimingSharing).mockResolvedValue(true);
-      await startAndSettle();
-      await vi.waitFor(() =>
-        expect(writeDataAsync).toHaveBeenCalledWith(
-          'pit-timing-summary-hash',
-          expect.any(String)
-        )
-      );
-      expect(calibrationEvents()).toEqual([
-        expect.objectContaining({
-          event: 'pit_timing_summary',
-          properties: {
-            schema: 2,
-            timings: { '127:5:724': { count: 1, seconds: 23 } },
-          },
-        }),
-      ]);
-      vi.mocked(readDataAsync).mockResolvedValueOnce(
-        vi.mocked(writeDataAsync).mock.calls[0][1]
-      );
-      await startAndSettle(new Analytics(provider));
-      await vi.waitFor(() => expect(readDataAsync).toHaveBeenCalledTimes(2));
-      expect(calibrationEvents()).toHaveLength(1);
-      vi.mocked(getPitTimingSharing).mockResolvedValue(false);
-      await startAndSettle(new Analytics(provider));
-      expect(calibrationEvents()).toHaveLength(1);
-    } finally {
-      vi.mocked(getPitTimingSharing).mockResolvedValue(false);
-    }
   });
 
   it('publishes the actual validated file contents with the identified installation and version', async () => {

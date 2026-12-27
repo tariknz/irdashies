@@ -64,6 +64,7 @@ import {
   loadPitStopModel,
 } from './app/storage/pitStopModel';
 import { flushPitStopReportsOnShutdown } from './app/storage/pitStopReports';
+import { communityClient } from './app/community/client';
 import { startCommunityTiming } from './app/storage/communityTiming';
 import {
   flushGarage61SearchSessionOnShutdown,
@@ -215,6 +216,7 @@ let disposeReplayContextRuntime: (() => void) | undefined;
 const knownLocalUserIds = createKnownLocalUserIdStore();
 let disposeGarage61SearchSession: (() => void) | undefined;
 let racePlan: ReturnType<typeof setupRacePlanBridge> | undefined;
+let stopCommunity: (() => Promise<void>) | undefined;
 let disposeLeagueBridge: (() => void) | undefined;
 // Resolved per call: a runtime outlives any single SDK bridge, so it must
 // not hold a reference to a metrics instance that has stopped reporting.
@@ -525,8 +527,11 @@ void app.whenReady().then(async () => {
     channelBus
   );
   await loadPitStopModel();
-  if (app.isPackaged && !process.env.IRDASHIES_TELEMETRY_REPLAY) {
-    await startCommunityTiming(app.getPath('userData'));
+  const directory = app.getPath('userData');
+  const community = communityClient(directory);
+  if (community) {
+    stopCommunity = community.stop;
+    await startCommunityTiming(directory, community);
   }
   await iRacingSDKSetup(overlayManager, channelBus);
   setupTapeReplayBridge(getCurrentBridge);
@@ -789,6 +794,7 @@ const handleBeforeQuit = createBeforeQuitHandler({
     await Promise.all([
       flushLapTracesOnShutdown(),
       pitLaneRuntime?.flush(),
+      stopCommunity?.(),
       flushPitStopModelOnShutdown(),
       flushPitStopReportsOnShutdown(),
       flushReferenceLapsOnShutdown(),

@@ -9,14 +9,14 @@ const key = '10:30:600';
 const entry = { seconds: 19, spread: 2, contributors: 5 };
 const timings = { [key]: entry };
 const catalogue = JSON.stringify({ version: 1, timings });
-const request = vi.fn<typeof fetch>();
+const request = vi.fn<() => Promise<Response>>();
 let folder: string;
 let file: string;
 
 beforeEach(async () => {
   folder = await mkdtemp(join(tmpdir(), 'pit-cache-'));
   file = join(folder, 'pit-timing.json');
-  vi.stubGlobal('fetch', request.mockReset());
+  request.mockReset();
 });
 
 afterEach(async () => {
@@ -24,18 +24,14 @@ afterEach(async () => {
   await rm(folder, { recursive: true, force: true });
 });
 
-it('downloads without credentials, persists a cold start and skips fresh checks', async () => {
-  const cache = new CommunityTimingCache(file);
+it('downloads via the authenticated client, persists a cold start and skips fresh checks', async () => {
+  const cache = new CommunityTimingCache(file, request);
   await cache.load();
   expect(cache.read()).toBeUndefined();
   request.mockResolvedValueOnce(new Response(catalogue));
   await cache.refresh();
-  expect(request).toHaveBeenCalledWith(
-    'https://raw.githubusercontent.com/tariknz/irdashies/pit-timing-data/pit-timing.json',
-    { redirect: 'error', signal: expect.any(AbortSignal) }
-  );
   expect(cache.read()).toEqual(timings);
-  const restarted = new CommunityTimingCache(file);
+  const restarted = new CommunityTimingCache(file, request);
   await restarted.load();
   await restarted.refresh();
   expect(restarted.read()).toEqual(timings);
@@ -44,7 +40,7 @@ it('downloads without credentials, persists a cold start and skips fresh checks'
 
 it('repairs a corrupt file and replaces stale tables instead of retaining withdrawn rows', async () => {
   await writeFile(file, '{');
-  const cache = new CommunityTimingCache(file);
+  const cache = new CommunityTimingCache(file, request);
   await cache.load();
   request.mockResolvedValueOnce(new Response(catalogue));
   await cache.refresh();
@@ -61,7 +57,7 @@ it('repairs a corrupt file and replaces stale tables instead of retaining withdr
 it('keeps the last good catalogue on failure, truncation or incompatible data', async () => {
   await writeFile(file, catalogue);
   await utimes(file, 1, 1);
-  const cache = new CommunityTimingCache(file);
+  const cache = new CommunityTimingCache(file, request);
   await cache.load();
   request.mockRejectedValueOnce(Error('offline'));
   await cache.refresh();
@@ -89,4 +85,15 @@ it('keeps the last good catalogue on failure, truncation or incompatible data', 
     expect(cache.read()).toEqual(timings);
     expect(await readFile(file, 'utf8')).toBe(catalogue);
   }
+});
+
+it('evicts a stale catalogue only after explicit withdrawal from the service', async () => {
+  await writeFile(file, catalogue);
+  await utimes(file, 1, 1);
+  const cache = new CommunityTimingCache(file, request);
+  await cache.load();
+  request.mockResolvedValueOnce(Response.json({ version: 1, withdrawn: true }));
+  await cache.refresh();
+  expect(cache.read()).toBeUndefined();
+  await expect(readFile(file)).rejects.toMatchObject({ code: 'ENOENT' });
 });

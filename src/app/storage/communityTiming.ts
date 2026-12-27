@@ -6,15 +6,9 @@ import {
   type CommunityTable,
 } from '../../shared/pitTimingCatalogue';
 
-const URL =
-  'https://raw.githubusercontent.com/tariknz/irdashies/pit-timing-data/pit-timing.json';
 const DAY = 24 * 60 * 60 * 1000;
 
-async function download() {
-  const response = await fetch(URL, {
-    redirect: 'error',
-    signal: AbortSignal.timeout(10000),
-  });
+async function download(response: Response) {
   if (
     response.status !== 200 ||
     !response.body ||
@@ -37,14 +31,24 @@ async function download() {
     }
     chunks.push(Buffer.from(value));
   }
-  return parseCatalogue(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+  const data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  if (
+    data?.version === 1 &&
+    data.withdrawn === true &&
+    Object.keys(data).length === 2
+  )
+    return 'withdrawn';
+  return parseCatalogue(data);
 }
 
 export class CommunityTimingCache {
   private table?: CommunityTable;
   private checkedAt = 0;
 
-  constructor(private readonly file: string) {}
+  constructor(
+    private readonly file: string,
+    private readonly request: () => Promise<Response>
+  ) {}
 
   read = () => this.table;
 
@@ -72,8 +76,12 @@ export class CommunityTimingCache {
     if (age >= 0 && age < DAY) return DAY - age;
     const temp = this.file + '.' + process.pid + '.tmp';
     try {
-      const timings = await download();
-      if (timings) {
+      const timings = await download(await this.request());
+      if (timings === 'withdrawn') {
+        await rm(this.file, { force: true });
+        this.table = undefined;
+        this.checkedAt = Date.now();
+      } else if (timings) {
         await writeFile(temp, JSON.stringify({ version: 1, timings }));
         await rename(temp, this.file);
         this.table = timings;
@@ -90,8 +98,14 @@ export class CommunityTimingCache {
 let cache: CommunityTimingCache | undefined;
 export const getCommunityTiming = () => cache?.read();
 
-export async function startCommunityTiming(directory: string) {
-  cache = new CommunityTimingCache(join(directory, 'pit-timing.json'));
+export async function startCommunityTiming(
+  directory: string,
+  client: { cacheName: string; download: () => Promise<Response> }
+) {
+  cache = new CommunityTimingCache(
+    join(directory, client.cacheName),
+    client.download
+  );
   await cache.load();
   const current = cache;
   const refresh = async () => {
