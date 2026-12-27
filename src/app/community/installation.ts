@@ -158,6 +158,24 @@ export class Installation {
       this.send(await this.session(await this.vault.load()), 'GET')
     );
 
+  async testStaging() {
+    if (this.config.release !== 'staging' || !this.config.github) {
+      throw Error('Staging login required');
+    }
+    const fixture = JSON.stringify({
+      schema: 2,
+      timings: { '127:4011:724': { seconds: 21.49, count: 4 } },
+    });
+    const allowed = async () => true;
+    await this.sync(fixture, allowed);
+    if ((await this.vault.load())?.summary !== hash(fixture)) {
+      throw Error('Staging upload failed');
+    }
+    await this.sync(undefined, allowed);
+    if ((await this.vault.load())?.summary)
+      throw Error('Staging withdrawal failed');
+  }
+
   sync(body: string | undefined, allowed: () => Promise<boolean>) {
     return this.run(async () => {
       const saved = await this.vault.load();

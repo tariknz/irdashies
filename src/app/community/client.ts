@@ -5,6 +5,7 @@ import { readFile, writeFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Installation, type Vault, type CommunityConfig } from './installation';
 import { githubLogin } from './maintainer';
+import logger from '../logger';
 import {
   getAnalyticsOptOut,
   getPitTimingSharing,
@@ -147,6 +148,17 @@ export function communityClient(directory: string) {
   const stopAnalytics = onAnalyticsOptOutChanged(reconcile);
   const stopSharing = onPitTimingSharingChanged(reconcile);
   reconcile();
+  if (
+    options.mode === 'staging' &&
+    process.env.IRDASHIES_STAGING_FIXTURE === '1'
+  ) {
+    pending = client.testStaging().then(
+      () =>
+        logger.info('[Staging] Uploaded and removed a synthetic pit timing.'),
+      () =>
+        logger.error('[Staging] Could not confirm fixture upload and removal.')
+    );
+  }
   return {
     cacheName: app.isPackaged
       ? 'pit-timing.json'
