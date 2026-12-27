@@ -189,21 +189,14 @@ export const createProcessorDefinitions = ({
       new PitStopEstimateProcessor(
         pitStopEstimate
           ? {
-              ...pitStopEstimate,
-              pitTimingCatalogue: aggregateReplay
-                ? undefined
-                : pitStopEstimate.pitTimingCatalogue,
-              catalogueWithdrawal: aggregateReplay
-                ? undefined
-                : pitStopEstimate.catalogueWithdrawal,
-              persistence: aggregateReplay
-                ? memoryOverlay(pitStopEstimate.persistence)
-                : pitStopEstimate.persistence,
-              personalBest: aggregateReplay
-                ? undefined
-                : pitStopEstimate.personalBest,
-              report: aggregateReplay ? undefined : pitStopEstimate.report,
-              now: aggregateReplay ? tapeClock : pitStopEstimate.now,
+              // Tape playback gets only the inputs it can use offline.
+              ...(aggregateReplay
+                ? {
+                    pitLane: pitStopEstimate.pitLane,
+                    persistence: memoryOverlay(pitStopEstimate.persistence),
+                    now: tapeClock,
+                  }
+                : pitStopEstimate),
               referenceLaps: () => snapshot('reference-laps.snapshot'),
               fuel: () => snapshot('fuel.projection'),
               lapTimes: () => snapshot('lap-times.snapshot'),

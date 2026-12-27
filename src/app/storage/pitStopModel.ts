@@ -12,10 +12,11 @@ import { createDebouncedAtomicWriter } from './debouncedAtomicWriter';
 import { reportStorageResult, storageErrorCode } from './storageStatus';
 
 import {
+  capServiceSamples,
   capTransitSamples,
+  emptyPitStopModel,
   MAX_SAMPLES_PER_KEY,
 } from '../../shared/pitTransitHistory';
-export { capTransitSamples, MAX_SAMPLES_PER_KEY };
 export const MAX_KEYS = 1000;
 const MAX_FILE_BYTES = 32 * 1024 * 1024;
 
@@ -25,14 +26,6 @@ export interface PitStopModelPersistence {
   addTransit(key: string, sample: PitTransitSample): void;
   addService(key: string, sample: PitServiceSample): void;
 }
-
-export const emptyPitStopModel = (): PitStopModelFile => ({
-  version: 1,
-  transit: {},
-  service: {},
-  overrides: {},
-  order: [],
-});
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
@@ -141,9 +134,6 @@ const isOverride = (value: unknown): value is Partial<PitServiceRule> => {
 };
 
 const orderKey = (kind: 'transit' | 'service', key: string) => `${kind}|${key}`;
-
-const capServiceSamples = <T>(samples: readonly T[]): T[] =>
-  samples.slice(-MAX_SAMPLES_PER_KEY);
 
 export interface ParseResult {
   data: PitStopModelFile;

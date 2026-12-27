@@ -63,17 +63,7 @@ async function evaluate(path: string) {
     schedule: TickSchedule = {},
     time = 0;
   const processor = new PitStopEstimateProcessor({
-    persistence: memoryOverlay({
-      read: () => ({
-        version: 1,
-        transit: {},
-        service: {},
-        order: [],
-        overrides: {},
-      }),
-      addTransit: () => undefined,
-      addService: () => undefined,
-    }),
+    persistence: memoryOverlay(),
     referenceLaps: () => references.snapshot(),
     lapTimes: () => laps.snapshot(),
     fuel: () => undefined,

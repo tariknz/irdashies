@@ -14,9 +14,12 @@ import { GlobalFlags, TrackLocation, SessionState } from '@irdashies/types';
 import type { PitStopModelPersistence } from '../storage/pitStopModel';
 import {
   memoryOverlay,
-  OVERLAY_SAMPLES_PER_KEY,
   PitStopEstimateProcessor,
 } from './PitStopEstimateProcessor';
+import {
+  emptyPitStopModel as emptyFile,
+  MAX_SAMPLES_PER_KEY,
+} from '../../shared/pitTransitHistory';
 
 const PLAYER = 0;
 const OPPONENT = 1;
@@ -89,14 +92,6 @@ const references: ReferenceLapsSnapshot = {
   sessionNum: 0,
   version: 1,
 };
-
-const emptyFile = (): PitStopModelFile => ({
-  version: 1,
-  transit: {},
-  service: {},
-  overrides: {},
-  order: [],
-});
 
 /** One earlier player stop here with a 15 s lane loss. */
 const learnedFile = (): PitStopModelFile => {
@@ -282,6 +277,26 @@ const drive = (
 };
 
 describe('PitStopEstimateProcessor', () => {
+  it.each(['session', 'weekend'])(
+    'clears the previous stop before the first frame of a new %s',
+    (boundary) => {
+      const processor = create(memoryStore(learnedFile()));
+      drive(processor, pittingCar, drivingCar(0.2), 55);
+      expect(processor.snapshot().inStop).toBe(true);
+      if (boundary === 'session')
+        processor.onLifecycle({ type: 'sessionNumChange' });
+      else processor.init(inSubsession(99));
+      expect(processor.snapshot()).toMatchObject({
+        state: 'hidden',
+        inStop: false,
+        lossSeconds: null,
+        sessionNum: null,
+      });
+      processor.onFrame(frame(0, drivingCar(0.1)(0), drivingCar(0.2)(0)));
+      expect(processor.snapshot().state).not.toBe('hidden');
+    }
+  );
+
   it('pins downloaded estimates until the next weekend and excludes replay sessions', () => {
     let seconds = 19;
     const pitTimingCatalogue = vi.fn(() => ({
@@ -2150,7 +2165,7 @@ describe('memoryOverlay', () => {
   it('keeps the saved model caps per key and per source', () => {
     const overlay = memoryOverlay(memoryStore(learnedFile()));
     const [saved] = learnedFile().transit['10:20'];
-    const extra = OVERLAY_SAMPLES_PER_KEY + 3;
+    const extra = MAX_SAMPLES_PER_KEY + 3;
     for (let at = 2; at < 2 + extra; at++) {
       overlay.addTransit('10:20', { ...saved, at, source: 'opponent' });
       overlay.addService('default:20', { at } as never);
@@ -2161,10 +2176,10 @@ describe('memoryOverlay', () => {
     expect(transit.filter((entry) => entry.source === 'player')).toHaveLength(
       1
     );
-    expect(opponents).toHaveLength(OVERLAY_SAMPLES_PER_KEY);
-    expect(opponents[0].at).toBe(2 + extra - OVERLAY_SAMPLES_PER_KEY);
+    expect(opponents).toHaveLength(MAX_SAMPLES_PER_KEY);
+    expect(opponents[0].at).toBe(2 + extra - MAX_SAMPLES_PER_KEY);
     const service = overlay.read().service['default:20'];
-    expect(service).toHaveLength(OVERLAY_SAMPLES_PER_KEY);
+    expect(service).toHaveLength(MAX_SAMPLES_PER_KEY);
     expect(service[service.length - 1].at).toBe(1 + extra);
   });
 });

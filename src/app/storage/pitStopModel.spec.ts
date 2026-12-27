@@ -3,12 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PitServiceSample, PitTransitSample } from '@irdashies/types';
-import {
-  MAX_KEYS,
-  MAX_SAMPLES_PER_KEY,
-  parsePitStopModel,
-  PitStopModelStore,
-} from './pitStopModel';
+import { MAX_SAMPLES_PER_KEY } from '../../shared/pitTransitHistory';
+import { MAX_KEYS, parsePitStopModel, PitStopModelStore } from './pitStopModel';
 
 vi.mock('electron', () => ({ app: { getPath: () => '/mock/userData' } }));
 vi.mock('../logger', () => ({ default: { warn: vi.fn(), error: vi.fn() } }));

@@ -31,7 +31,8 @@ import type { PitStopModelPersistence } from '../storage/pitStopModel';
 import type { TelemetryProcessor } from './TelemetryProcessor';
 import {
   capTransitSamples,
-  MAX_SAMPLES_PER_KEY,
+  capServiceSamples,
+  emptyPitStopModel,
 } from '../../shared/pitTransitHistory';
 import { PitStopDetector } from './pitStop/PitStopDetector';
 import type {
@@ -214,7 +215,7 @@ const sampleTime = (
     now
   );
 
-const hiddenSnapshot = (version: number): PitStopEstimateSnapshot => ({
+const HIDDEN: PitStopEstimateSnapshot = {
   state: 'hidden',
   offsetPct: null,
   offsetFarPct: null,
@@ -228,16 +229,14 @@ const hiddenSnapshot = (version: number): PitStopEstimateSnapshot => ({
   behindCarIdx: null,
   behindGapSeconds: null,
   sessionNum: null,
-  version,
-});
-
-export const OVERLAY_SAMPLES_PER_KEY = MAX_SAMPLES_PER_KEY;
+  version: 0,
+};
 
 /** In-memory copy for tape replays, so they never change saved data. */
 export const memoryOverlay = (
-  base: PitStopModelPersistence
+  base?: Pick<PitStopModelPersistence, 'read'>
 ): PitStopModelPersistence => {
-  const data: PitStopModelFile = structuredClone(base.read());
+  const data = base ? structuredClone(base.read()) : emptyPitStopModel();
   return {
     read: () => data,
     addTransit: (key, sample) => {
@@ -247,9 +246,10 @@ export const memoryOverlay = (
       ]);
     },
     addService: (key, sample) => {
-      data.service[key] = [...(data.service[key] ?? []), sample].slice(
-        -OVERLAY_SAMPLES_PER_KEY
-      );
+      data.service[key] = capServiceSamples([
+        ...(data.service[key] ?? []),
+        sample,
+      ]);
     },
   };
 };
@@ -266,8 +266,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
   private readonly completedLaps: number[] = [];
   private readonly missingLapTime: boolean[] = [];
   private readonly recentMedians = new WeakMap<readonly number[], number>();
-  private latest: PitStopEstimateSnapshot = hiddenSnapshot(0);
-  private version = 0;
+  private latest = { ...HIDDEN };
 
   private cars = new Map<number, CarInfo>();
   private readonly observer = new PitObserver();
@@ -312,11 +311,9 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
   private maxStopSeconds = MAX_LANE_SAMPLE_STATIONARY_SECONDS;
   private resolvedService: ResolvedServiceRule | null = null;
   private resolvedLane: Estimate | null = null;
-  private resolvedFor: unknown = null;
+  private resolvedFor: PitStopModelFile | null = null;
   private resolvedReference: ReferenceLap | null = null;
   private resolvedFallback: number | null = null;
-  private samplesAdded = 0;
-  private resolvedSamples = -1;
   private referenceVersion = -1;
   private bestLaps = new Map<number, ReferenceLap>();
   private classLaps = new Map<number, ReferenceLap>();
@@ -398,11 +395,8 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     }
     if (changedWeekend) {
       this.forgetCalibrationLookup();
-      this.clearReferences();
+      this.resetSession();
       this.subSessionId = subSessionId;
-      this.highWaterTime = null;
-      this.rewound = false;
-      this.dropStopState();
     }
     this.layout = weekend?.TrackName ?? '';
     this.loadCalibration(subSessionId);
@@ -497,10 +491,8 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     if (this.highWaterTime !== null && time <= this.highWaterTime) {
       if (time < this.highWaterTime && !this.rewound) {
         this.rewound = true;
-        this.lastBreakdown = null;
-        this.lastPlan = null;
-        this.lastTraffic = NO_AROUND;
-        this.publish(hiddenSnapshot(0));
+        this.clearForecast();
+        this.publish(HIDDEN);
       }
       return;
     }
@@ -525,11 +517,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       this.catalogueWithdrawal = undefined;
       this.catalogue = {};
       this.resolvedFor = null;
-      if (!this.stopPlan) {
-        this.lastPlan = null;
-        this.lastBreakdown = null;
-        this.lastTraffic = NO_AROUND;
-      }
+      if (!this.stopPlan) this.clearForecast();
     }
 
     const flags = numberAt(frame, 'SessionFlags') ?? 0;
@@ -933,7 +921,11 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     };
   }
 
-  private clearReferences() {
+  private resetSession() {
+    this.dropStopState();
+    this.sessionNum = null;
+    this.highWaterTime = null;
+    this.rewound = false;
     this.bestLaps.clear();
     this.classLaps.clear();
     this.referenceVersion = -1;
@@ -942,6 +934,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     this.markers = null;
     this.approachStart = null;
     this.resolvedEnd = null;
+    this.publish(HIDDEN);
   }
 
   private refreshReferenceLaps() {
@@ -1083,7 +1076,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
         windowStartPct: stop.windowStartPct,
         windowEndPct: stop.windowEndPct,
       });
-      this.samplesAdded++;
+      this.resolvedFor = null;
     }
 
     if (!isPlayer) return;
@@ -1120,7 +1113,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
         fastRepair: service.fastRepair,
         tearOff: service.tearOff,
       });
-      this.samplesAdded++;
+      this.resolvedFor = null;
     }
 
     const prediction = this.pendingPrediction;
@@ -1308,7 +1301,6 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     const file = deps.persistence.read();
     if (
       this.resolvedFor === file &&
-      this.resolvedSamples === this.samplesAdded &&
       this.resolvedReference === reference &&
       this.resolvedFallback === fallbackLap &&
       this.resolvedService !== null
@@ -1316,7 +1308,6 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       return;
     }
     this.resolvedFor = file;
-    this.resolvedSamples = this.samplesAdded;
     this.resolvedReference = reference;
     this.resolvedFallback = fallbackLap;
     this.markers = this.entryExit(file);
@@ -1430,10 +1421,8 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       (plan !== null || canPlan) &&
       surfaces[this.playerCarIdx] !== TrackLocation.NotInWorld;
     if (!visible || !player) {
-      this.lastBreakdown = null;
-      this.lastPlan = null;
-      this.lastTraffic = NO_AROUND;
-      this.publish(hiddenSnapshot(0));
+      this.clearForecast();
+      this.publish(HIDDEN);
       return;
     }
 
@@ -1491,11 +1480,9 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     const serviceTime = serviceEstimate(service, request);
 
     if (!lane) {
-      this.lastBreakdown = null;
-      this.lastPlan = null;
-      this.lastTraffic = NO_AROUND;
+      this.clearForecast();
       this.publish({
-        ...hiddenSnapshot(0),
+        ...HIDDEN,
         state: 'calibrating',
         fuelStopNeeded: stopNeeded,
         sessionNum: this.sessionNum,
@@ -1565,7 +1552,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       include,
       reference,
       fallbackLap,
-      rejoinPct: this.windowEndPct(),
+      rejoinPct: this.resolvedEnd,
       state: caution ? 'unreliable' : weak ? 'calibrating' : 'ok',
       stopNeeded,
       inStop: false,
@@ -1667,7 +1654,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       plan.serviceChanged = true;
     // Once the car leaves the lane, use the same finish as the detector.
     // Fade any model error out of the countdown as the actual order takes over.
-    let windowEnd = this.windowEndPct();
+    let windowEnd = this.resolvedEnd;
     let remaining = 1;
     if (progress.exitPct !== null) {
       const { after } = this.windowPct();
@@ -1931,25 +1918,24 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     ) {
       return;
     }
-    this.version++;
-    this.latest = { ...next, version: this.version };
-  }
-
-  private windowEndPct(): number | null {
-    return this.resolvedEnd;
+    this.latest = { ...next, version: current.version + 1 };
   }
 
   private isReplay(): boolean {
     return this.watchingReplay || this.simReplay;
   }
 
-  private dropStopState(): void {
-    this.entryGaps.fill(NaN);
-    this.fractions.length = this.completedLaps.length = 0;
-    this.race = undefined;
+  private clearForecast(): void {
     this.lastPlan = null;
     this.lastBreakdown = null;
     this.lastTraffic = NO_AROUND;
+  }
+
+  private dropStopState(): void {
+    this.clearForecast();
+    this.entryGaps.fill(NaN);
+    this.fractions.length = this.completedLaps.length = 0;
+    this.race = undefined;
     this.exitTraffic = null;
     this.detector.reset();
     this.opponentStops.clear();
@@ -1965,16 +1951,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       this.catalogueWithdrawal = undefined;
       this.forgetCalibrationLookup();
     }
-    if (event.type === 'enter' || event.type === 'disconnect') {
-      this.dropStopState();
-      this.clearReferences();
-      this.sessionNum = null;
-      this.publish(hiddenSnapshot(0));
-    }
-    if (event.type === 'sessionNumChange') {
-      this.dropStopState();
-      this.clearReferences();
-    }
+    this.resetSession();
   }
 
   snapshot(): PitStopEstimateSnapshot {
