@@ -49,6 +49,7 @@ vi.mock('../../storage/storage', () => ({
   writeData: mocks.writeData,
   writeDataAsync: mocks.writeDataAsync,
   readDataAsync: async () => undefined,
+  readPreference: async () => undefined,
 }));
 vi.mock('../../storage/driverTagSettings', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../storage/driverTagSettings')>()),

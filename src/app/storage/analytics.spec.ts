@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { readData, readDataAsync, writeData, writeDataAsync } from './storage';
+import { readData, readPreference, writeData, writeDataAsync } from './storage';
 
 vi.mock('./storage', () => ({
   readData: vi.fn(),
   writeData: vi.fn(),
-  readDataAsync: vi.fn(),
+  readPreference: vi.fn(),
   writeDataAsync: vi.fn(),
 }));
 vi.mock('../logger', () => ({ default: { error: vi.fn() } }));
@@ -23,10 +23,10 @@ describe('pit timing sharing', () => {
     async (stored, flag, expected) => {
       vi.stubEnv('IRDASHIES_SHARE_PIT_TIMINGS', flag);
       try {
-        vi.mocked(readDataAsync).mockResolvedValueOnce(stored);
+        vi.mocked(readPreference).mockResolvedValueOnce(stored);
         const { getPitTimingSharing } = await import('./analytics');
         expect(await getPitTimingSharing()).toBe(expected);
-        expect(readDataAsync).toHaveBeenCalledWith('sharePitTimings');
+        expect(readPreference).toHaveBeenCalledWith('sharePitTimings');
         expect(writeDataAsync).not.toHaveBeenCalled();
       } finally {
         vi.unstubAllEnvs();

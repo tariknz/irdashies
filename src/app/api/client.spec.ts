@@ -410,6 +410,19 @@ it('never reads markers with sharing disabled and checks consent after reading',
     undefined,
   ]);
 });
+it('waits for a readable sharing preference before syncing', async () => {
+  vi.useFakeTimers();
+  vi.mocked(getPitTimingSharing)
+    .mockRejectedValueOnce(Error('unreadable config'))
+    .mockResolvedValueOnce(false);
+  const { stop } = startSummarySync(client);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sync).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  await stop();
+  expect(readPitLaneMarkers).not.toHaveBeenCalled();
+  expect(sync.mock.calls.map(([body]) => body)).toEqual([undefined]);
+});
 it('retries a failed marker read without withdrawing the previous snapshot', async () => {
   vi.useFakeTimers();
   vi.mocked(readPitLaneMarkers)

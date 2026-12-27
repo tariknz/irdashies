@@ -1,5 +1,5 @@
 import logger from '../logger';
-import { readData, writeData, readDataAsync, writeDataAsync } from './storage';
+import { readData, writeData, readPreference, writeDataAsync } from './storage';
 
 const ANALYTICS_OPT_OUT_KEY = 'analyticsOptOut';
 let analyticsOptOut: boolean | undefined;
@@ -48,7 +48,7 @@ export function onPitTimingSharingChanged(listener: () => void) {
 }
 const TIMING_KEY = 'sharePitTimings';
 export async function getPitTimingSharing(): Promise<boolean> {
-  const value = await readDataAsync<unknown>(TIMING_KEY);
+  const value = await readPreference(TIMING_KEY);
   // A saved preference wins. Keep explicit pilot opt-outs on older installs.
   if (value === undefined)
     return process.env.IRDASHIES_SHARE_PIT_TIMINGS !== '0';
