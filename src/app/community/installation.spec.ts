@@ -36,6 +36,44 @@ const yes = async () => true;
 afterEach(() => {
   vi.unstubAllGlobals();
 });
+it('only sends the synthetic fixture to authenticated staging and withdraws it', async () => {
+  const { config, client, request, vault } = setup(async () => ({
+    auth_code: 'code',
+    code_verifier: 'verifier',
+  }));
+  await expect(client().testStaging()).rejects.toThrow(
+    'Staging login required'
+  );
+  expect(request).not.toHaveBeenCalled();
+  config.release = 'staging';
+  request
+    .mockResolvedValueOnce(auth())
+    .mockResolvedValueOnce(ok())
+    .mockResolvedValueOnce(ok());
+  await client().testStaging();
+  expect(request.mock.calls.map(([, options]) => options?.method)).toEqual([
+    'POST',
+    'PUT',
+    'DELETE',
+  ]);
+  expect(JSON.parse(String(request.mock.calls[1][1]?.body))).toEqual({
+    schema: 2,
+    timings: { '127:4011:724': { seconds: 21.49, count: 4 } },
+  });
+  expect((await vault.load())?.summary).toBeUndefined();
+});
+it('does not delete a previous snapshot after a rejected fixture upload', async () => {
+  const { config, client, request } = setup(async () => ({
+    auth_code: 'code',
+    code_verifier: 'verifier',
+  }));
+  config.release = 'staging';
+  request
+    .mockResolvedValueOnce(auth())
+    .mockResolvedValueOnce(new Response(null, { status: 403 }));
+  await expect(client().testStaging()).rejects.toThrow('Staging upload failed');
+  expect(request.mock.calls.at(-1)?.[1]?.method).toBe('PUT');
+});
 it('serialises enrollment, signs each operation and persists the same key across refresh and restart', async () => {
   const { client, vault, request, config } = setup();
   request

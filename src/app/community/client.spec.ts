@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { config, encryptedVault, syncSummary } from './client';
 import { Installation } from './installation';
 import { getAnalyticsOptOut, getPitTimingSharing } from '../storage/analytics';
+vi.mock('../logger', () => ({ default: { info: vi.fn(), error: vi.fn() } }));
 vi.mock('electron', () => ({
   app: { isPackaged: false, getPath: () => '.' },
   safeStorage: {
