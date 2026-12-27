@@ -1,10 +1,10 @@
 import { open, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { CommunityAccessDenied } from '../community/installation';
+import { ApiAccessDenied } from '../api/installation';
 import {
   MAX_CATALOGUE_BYTES,
   parseCatalogue,
-  type CommunityTable,
+  type PitTimingCatalogue,
 } from '../../shared/pitTimingCatalogue';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -43,8 +43,8 @@ async function download(response: Response) {
   return parseCatalogue(data);
 }
 
-export class CommunityTimingCache {
-  private table?: CommunityTable;
+export class PitTimingCatalogueCache {
+  private table?: PitTimingCatalogue;
   private checkedAt = -Infinity;
   private pending = true;
   private dirty = false;
@@ -140,7 +140,7 @@ export class CommunityTimingCache {
         }
       } catch (error) {
         // An offline or invalid update leaves the last validated state intact.
-        denied = error instanceof CommunityAccessDenied;
+        denied = error instanceof ApiAccessDenied;
       }
     }
     // Allow a delayed release registration to recover a cold start.
@@ -159,12 +159,12 @@ export class CommunityTimingCache {
   }
 }
 
-const EMPTY: CommunityTable = {};
-let cache: CommunityTimingCache | undefined;
-export const getCommunityTiming = () => (cache ? cache.forSession() : EMPTY);
-export const getCommunityWithdrawal = () => cache?.withdrawalSignal();
+const EMPTY: PitTimingCatalogue = {};
+let cache: PitTimingCatalogueCache | undefined;
+export const getPitTimingCatalogue = () => (cache ? cache.forSession() : EMPTY);
+export const getCatalogueWithdrawal = () => cache?.withdrawalSignal();
 
-export function startCommunityTiming(
+export function startPitTimingCatalogue(
   directory: string,
   client: {
     cacheName: string;
@@ -172,7 +172,7 @@ export function startCommunityTiming(
     stop: () => Promise<void>;
   }
 ) {
-  const current = new CommunityTimingCache(
+  const current = new PitTimingCatalogueCache(
     join(directory, client.cacheName),
     client.download
   );

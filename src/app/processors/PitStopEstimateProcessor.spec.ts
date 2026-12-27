@@ -284,14 +284,14 @@ const drive = (
 describe('PitStopEstimateProcessor', () => {
   it('pins downloaded estimates until the next weekend and excludes replay sessions', () => {
     let seconds = 19;
-    const communityTiming = vi.fn(() => ({
+    const pitTimingCatalogue = vi.fn(() => ({
       '10:30:600': { seconds, spread: 2, contributors: 5 },
     }));
     const processor = new PitStopEstimateProcessor({
       persistence: memoryStore(),
       referenceLaps: () => references,
       fuel: () => undefined,
-      communityTiming,
+      pitTimingCatalogue,
     });
     const predict = (id: number) => {
       const info = session();
@@ -310,7 +310,7 @@ describe('PitStopEstimateProcessor', () => {
     processor.onLifecycle({ type: 'disconnect' });
     processor.onLifecycle({ type: 'enter', replay: true });
     expect(predict(2)).not.toBe(25);
-    expect(communityTiming).toHaveBeenCalledTimes(2);
+    expect(pitTimingCatalogue).toHaveBeenCalledTimes(2);
   });
 
   it('drops withdrawn estimates during a weekend but keeps an active stop intact', () => {
@@ -320,10 +320,10 @@ describe('PitStopEstimateProcessor', () => {
         persistence: memoryStore(),
         referenceLaps: () => references,
         fuel: () => undefined,
-        communityTiming: () => ({
+        pitTimingCatalogue: () => ({
           '10:30:600': { seconds: 19, spread: 2, contributors: 5 },
         }),
-        communityWithdrawal: () => signal,
+        catalogueWithdrawal: () => signal,
       });
       processor.onLifecycle({ type: 'enter', replay: false });
       processor.init(session());
@@ -364,12 +364,12 @@ describe('PitStopEstimateProcessor', () => {
         source: 'baseline' as const,
       },
     });
-    const communityTiming = vi.fn().mockReturnValue(undefined);
+    const pitTimingCatalogue = vi.fn().mockReturnValue(undefined);
     const processor = new PitStopEstimateProcessor({
       persistence: memoryStore(),
       referenceLaps: () => undefined,
       fuel: () => undefined,
-      communityTiming,
+      pitTimingCatalogue,
     });
     const predict = (time: number) => {
       const f = frame(time, drivingCar(0.05)(time), drivingCar(0.87)(time));
@@ -380,9 +380,9 @@ describe('PitStopEstimateProcessor', () => {
     processor.onLifecycle({ type: 'enter', replay: false });
     processor.init(session());
     expect(predict(0)).not.toBe(19);
-    communityTiming.mockReturnValue(seed(19));
+    pitTimingCatalogue.mockReturnValue(seed(19));
     expect(predict(1)).toBe(19);
-    communityTiming.mockReturnValue(seed(25));
+    pitTimingCatalogue.mockReturnValue(seed(25));
     expect(predict(2)).toBe(19);
     processor.onLifecycle({ type: 'disconnect' });
     processor.onLifecycle({ type: 'enter', replay: false });
@@ -399,7 +399,7 @@ describe('PitStopEstimateProcessor', () => {
       persistence: memoryStore(),
       referenceLaps: () => undefined,
       fuel: () => undefined,
-      communityTiming: () => ({
+      pitTimingCatalogue: () => ({
         '10:4011:604': {
           seconds: 19,
           spread: 3,

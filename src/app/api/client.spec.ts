@@ -6,14 +6,14 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   cachedExecutableDigest,
-  communityClient,
+  createApiClient,
   config,
   encodeSummary,
   encryptedVault,
   startSummarySync,
   syncSummary,
 } from './client';
-import { CommunityAccessDenied, Installation } from './installation';
+import { ApiAccessDenied, Installation } from './installation';
 import { getPitStopModelStore } from '../storage/pitStopModel';
 import { readPitLaneMarkers } from './pitLaneMarkers';
 vi.mock('./pitLaneMarkers', () => ({ readPitLaneMarkers: vi.fn() }));
@@ -82,8 +82,8 @@ it('backs off a denied withdrawal and recovers without restarting', async () => 
   vi.useFakeTimers();
   vi.mocked(getAnalyticsOptOut).mockReturnValue(true);
   sync
-    .mockRejectedValueOnce(new CommunityAccessDenied(400))
-    .mockRejectedValueOnce(new CommunityAccessDenied(403));
+    .mockRejectedValueOnce(new ApiAccessDenied(400))
+    .mockRejectedValueOnce(new ApiAccessDenied(403));
   const stop = startSummarySync(client);
   await vi.advanceTimersByTimeAsync(10 * 60_000);
   expect(sync).toHaveBeenCalledTimes(2);
@@ -100,8 +100,8 @@ it('backs off a denied withdrawal and recovers without restarting', async () => 
   await stop();
 });
 it('routes production pit requests through the proxy and keeps the existing Auth and vault host', async () => {
-  vi.stubGlobal('COMMUNITY_PROJECT', 'a'.repeat(20));
-  vi.stubGlobal('COMMUNITY_PUBLISHABLE_KEY', 'sb_publishable_test');
+  vi.stubGlobal('IRDASHIES_API_PROJECT', 'a'.repeat(20));
+  vi.stubGlobal('IRDASHIES_API_PUBLISHABLE_KEY', 'sb_publishable_test');
   try {
     expect(await config(true)).toMatchObject({
       mode: 'production',
@@ -113,10 +113,11 @@ it('routes production pit requests through the proxy and keeps the existing Auth
   }
 });
 it('uses only a configured developer key for live reads and keeps replays offline', async () => {
-  const folder = await mkdtemp(join(tmpdir(), 'community-dev-'));
-  const file = join(folder, '.env.community.local');
+  const folder = await mkdtemp(join(tmpdir(), 'api-dev-'));
+  const file = join(folder, '.env.api.local');
   const id = 'cbfc599b-64e2-47d4-9fc4-b349692872ab';
   const key = { kty: 'EC', crv: 'P-256', x: 'x', y: 'y', d: 'private' };
+  vi.stubEnv('IRDASHIES_API_MODE', undefined);
   vi.stubEnv('IRDASHIES_COMMUNITY', undefined);
   try {
     expect(await config(false, file)).toBeUndefined();
@@ -139,14 +140,16 @@ it('uses only a configured developer key for live reads and keeps replays offlin
       developer: { id },
     });
     expect(await options?.developer?.loadKey()).toEqual(key);
+    vi.stubEnv('IRDASHIES_COMMUNITY', 'off');
+    expect(await config(false, file)).toBeUndefined();
     for (const mode of ['production', 'staging', 'off']) {
-      vi.stubEnv('IRDASHIES_COMMUNITY', mode);
+      vi.stubEnv('IRDASHIES_API_MODE', mode);
       expect(await config(false, file)).toBeUndefined();
     }
-    vi.stubEnv('IRDASHIES_COMMUNITY', 'local');
+    vi.stubEnv('IRDASHIES_API_MODE', 'local');
     vi.stubEnv('IRDASHIES_DEV_PUBLISHABLE_KEY', 'test');
     expect((await config(false, file))?.base).toBe('http://127.0.0.1:54321');
-    vi.stubEnv('IRDASHIES_COMMUNITY', 'developer');
+    vi.stubEnv('IRDASHIES_API_MODE', 'developer');
     vi.stubEnv('IRDASHIES_TELEMETRY_REPLAY', '1');
     expect(await config(false, file)).toBeUndefined();
   } finally {
@@ -175,67 +178,69 @@ it('refuses plaintext storage and never replaces an unreadable credential', asyn
     await rm(folder, { recursive: true, force: true });
   }
 });
-it('drains a stalled refresh token write before quitting and skips queued downloads', async () => {
-  const folder = await mkdtemp(join(tmpdir(), 'community-quit-'));
-  const saving = Promise.withResolvers<undefined>();
-  const resume = Promise.withResolvers<undefined>();
-  try {
-    vi.stubEnv('IRDASHIES_COMMUNITY', 'local');
-    vi.stubEnv('IRDASHIES_DEV_PUBLISHABLE_KEY', 'test');
-    const vault = encryptedVault(join(folder, 'community-local-127.0.0.1.bin'));
-    await vault.save({
-      privateKey: { kty: 'EC' },
-      access: 'expired',
-      refresh: 'old',
-      expires: 0,
-    });
-    const request = vi.fn().mockResolvedValueOnce(
-      Response.json({
-        access_token: 'fresh',
-        refresh_token: 'rotated',
-        expires_in: 3600,
-      })
-    );
-    vi.stubGlobal('fetch', request);
-    vi.mocked(safeStorage.encryptStringAsync).mockImplementationOnce(
-      async (s) => {
-        saving.resolve(undefined);
-        await resume.promise;
-        return Buffer.from(s.split('').reverse().join(''));
-      }
-    );
-    const community = await communityClient(folder);
-    if (!community) throw Error('Expected a local community client');
-    const downloads = Promise.allSettled([
-      community.download(),
-      community.download(),
-    ]);
-    await saving.promise;
-    const finished = vi.fn();
-    const stopped = community.stop().then(finished);
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    expect(finished).not.toHaveBeenCalled();
-    resume.resolve(undefined);
-    await stopped;
-    expect((await vault.load())?.refresh).toBe('rotated');
-    expect(await downloads).toMatchObject([
-      { status: 'rejected', reason: { name: 'AbortError' } },
-      { status: 'rejected', reason: { name: 'AbortError' } },
-    ]);
-    expect(request).toHaveBeenCalledTimes(1);
-  } finally {
-    resume.resolve(undefined);
-    vi.unstubAllGlobals();
-    await rm(folder, { recursive: true, force: true });
+it.each(['api', 'community'])(
+  'drains refresh writes to the original %s vault and skips queued downloads on quit',
+  async (prefix) => {
+    const folder = await mkdtemp(join(tmpdir(), 'api-quit-'));
+    const saving = Promise.withResolvers<undefined>();
+    const resume = Promise.withResolvers<undefined>();
+    try {
+      vi.stubEnv('IRDASHIES_API_MODE', 'local');
+      vi.stubEnv('IRDASHIES_DEV_PUBLISHABLE_KEY', 'test');
+      const vault = encryptedVault(
+        join(folder, prefix + '-local-127.0.0.1.bin')
+      );
+      await vault.save({
+        privateKey: { kty: 'EC' },
+        access: 'expired',
+        refresh: 'old',
+        expires: 0,
+      });
+      const request = vi.fn().mockResolvedValueOnce(
+        Response.json({
+          access_token: 'fresh',
+          refresh_token: 'rotated',
+          expires_in: 3600,
+        })
+      );
+      vi.stubGlobal('fetch', request);
+      vi.mocked(safeStorage.encryptStringAsync).mockImplementationOnce(
+        async (s) => {
+          saving.resolve(undefined);
+          await resume.promise;
+          return Buffer.from(s.split('').reverse().join(''));
+        }
+      );
+      const api = await createApiClient(folder);
+      if (!api) throw Error('Expected a local API client');
+      const downloads = Promise.allSettled([api.download(), api.download()]);
+      await saving.promise;
+      const finished = vi.fn();
+      const stopped = api.stop().then(finished);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(finished).not.toHaveBeenCalled();
+      resume.resolve(undefined);
+      await stopped;
+      expect((await vault.load())?.refresh).toBe('rotated');
+      expect(await downloads).toMatchObject([
+        { status: 'rejected', reason: { name: 'AbortError' } },
+        { status: 'rejected', reason: { name: 'AbortError' } },
+      ]);
+      expect(request).toHaveBeenCalledTimes(1);
+    } finally {
+      resume.resolve(undefined);
+      vi.unstubAllGlobals();
+      await rm(folder, { recursive: true, force: true });
+    }
   }
-});
+);
 const markers = {
   '127': { pitEntryPct: 0.98, pitExitPct: 0.03, pitRoadEntryPct: 0.99 },
 };
 it('rechecks sharing before retrying a denied upload', async () => {
   vi.useFakeTimers();
   vi.mocked(readPitLaneMarkers).mockResolvedValue(markers);
-  sync.mockRejectedValueOnce(new CommunityAccessDenied(403));
+  sync.mockRejectedValueOnce(new ApiAccessDenied(403));
   const stop = startSummarySync(client);
   await vi.advanceTimersByTimeAsync(0);
   vi.mocked(getAnalyticsOptOut).mockReturnValue(true);

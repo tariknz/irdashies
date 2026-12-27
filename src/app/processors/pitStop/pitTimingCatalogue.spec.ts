@@ -8,10 +8,10 @@ import {
 import {
   summarizeTiming,
   summarizeObservations,
-  communityLane,
-  communityService,
+  catalogueLane,
+  catalogueService,
   timingKey,
-} from './communityTiming';
+} from './pitTimingCatalogue';
 import type { PitStopModelFile, PitServiceSample } from '@irdashies/types';
 
 it('shares only measured player transits with a known reference and a stop', () => {
@@ -144,13 +144,13 @@ it('matches car and rules, counts the hold once, and yields per component to loc
     ruleSet: 'imsa',
     carPath: 'ferrari296gt3',
     tankLitres: 100,
-    community: communityService(table, 173, 'imsa'),
+    catalogue: catalogueService(table, 173, 'imsa'),
   };
   const resolved = resolveServiceRule(input);
   expect(resolved).toMatchObject({
-    fuelRateSource: 'community',
-    tyreSource: 'community',
-    overheadSource: 'community',
+    fuelRateSource: 'consensus',
+    tyreSource: 'consensus',
+    overheadSource: 'consensus',
   });
   expect(
     serviceSeconds(resolved.rule, {
@@ -167,19 +167,19 @@ it('matches car and rules, counts the hold once, and yields per component to loc
     })
   ).toBe(8);
   for (const other of [
-    communityService(table, 160, 'imsa'),
-    communityService(table, 173, 'default'),
-    communityService(table, 173, 'custom'),
+    catalogueService(table, 160, 'imsa'),
+    catalogueService(table, 173, 'default'),
+    catalogueService(table, 173, 'custom'),
   ]) {
     expect(
-      resolveServiceRule({ ...input, community: other }).fuelRateSource
+      resolveServiceRule({ ...input, catalogue: other }).fuelRateSource
     ).toBe('table');
   }
   file.service['imsa:173'] = [{ ...fuel, fuelSeconds: 5 }];
   file.overrides['imsa:173'] = { overheadSeconds: 3.5 };
   expect(resolveServiceRule(input)).toMatchObject({
     fuelRateSource: 'learnedCar',
-    tyreSource: 'community',
+    tyreSource: 'consensus',
     overheadSource: 'override',
     rule: {
       fuelLitresPerSecond: 3,
@@ -243,30 +243,30 @@ it('uses only matching layouts and speed limits after the exact class lookup', (
     '127:4029:724': vote,
   };
   expect(parseCatalogue({ version: 2, timings: table })).toEqual(table);
-  expect(communityLane(table, 127, 4011, 72.42, 173).baseline?.seconds).toBe(
+  expect(catalogueLane(table, 127, 4011, 72.42, 173).baseline?.seconds).toBe(
     21
   );
-  expect(communityLane(table, 127, 4029, 72.42, 173)).toMatchObject({
-    community: vote,
+  expect(catalogueLane(table, 127, 4029, 72.42, 173)).toMatchObject({
+    catalogue: vote,
     baseline: undefined,
   });
-  expect(communityLane(table, 127, 0, 72.42, 173).baseline).toEqual(seed);
-  expect(communityLane(table, 127, 4011, 80, 173).baseline).toBeUndefined();
-  expect(communityLane(table, 128, 4011, 72.42, 173).baseline).toBeUndefined();
+  expect(catalogueLane(table, 127, 0, 72.42, 173).baseline).toEqual(seed);
+  expect(catalogueLane(table, 127, 4011, 80, 173).baseline).toBeUndefined();
+  expect(catalogueLane(table, 128, 4011, 72.42, 173).baseline).toBeUndefined();
 });
 it('matches a rounded speed only to a unique nearby seed on the same layout', () => {
   const table = { 'layout:145:724': seed };
-  const lookup = (speed: number) => communityLane(table, 145, 0, speed, 160);
+  const lookup = (speed: number) => catalogueLane(table, 145, 0, speed, 160);
   expect(lookup(72).baseline).toBe(seed);
   expect(lookup(72.9).baseline).toBe(seed);
   expect(lookup(72.91).baseline).toBeUndefined();
   expect(lookup(71.89).baseline).toBeUndefined();
   expect(lookup(80).baseline).toBeUndefined();
   const nearby = { ...table, 'layout:145:716': { ...seed, seconds: 24 } };
-  expect(communityLane(nearby, 145, 0, 72, 160).baseline).toBeUndefined();
-  expect(communityLane(nearby, 145, 0, 72.1, 160).baseline).toBe(seed);
+  expect(catalogueLane(nearby, 145, 0, 72, 160).baseline).toBeUndefined();
+  expect(catalogueLane(nearby, 145, 0, 72.1, 160).baseline).toBe(seed);
   const exact = { ...nearby, 'layout:145:720': { ...seed, seconds: 25 } };
-  expect(communityLane(exact, 145, 0, 72, 160).baseline?.seconds).toBe(25);
+  expect(catalogueLane(exact, 145, 0, 72, 160).baseline?.seconds).toBe(25);
 });
 
 it('infers only a compatible AI seed for a missing class and preserves car-specific votes', () => {
@@ -277,23 +277,23 @@ it('infers only a compatible AI seed for a missing class and preserves car-speci
     '434:4011:644': imsa,
     'layout:434:644': layout,
   };
-  expect(communityLane(table, 434, 0, 64.37, 173, 'imsa').baseline).toBe(imsa);
-  expect(communityLane(table, 434, 0, 64.37, 173, 'default').baseline).toBe(
+  expect(catalogueLane(table, 434, 0, 64.37, 173, 'imsa').baseline).toBe(imsa);
+  expect(catalogueLane(table, 434, 0, 64.37, 173, 'default').baseline).toBe(
     seed
   );
-  expect(communityLane(table, 434, 0, 64.37, 176, 'imsa').baseline).toBe(seed);
-  expect(communityLane(table, 434, 0, 64.37, 173).baseline).toBe(layout);
-  expect(communityLane(table, 434, 0, 64.37, 9999, 'imsa').baseline).toBe(
+  expect(catalogueLane(table, 434, 0, 64.37, 176, 'imsa').baseline).toBe(seed);
+  expect(catalogueLane(table, 434, 0, 64.37, 173).baseline).toBe(layout);
+  expect(catalogueLane(table, 434, 0, 64.37, 9999, 'imsa').baseline).toBe(
     layout
   );
-  expect(communityLane(table, 434, 4029, 64.37, 173, 'imsa').baseline).toBe(
+  expect(catalogueLane(table, 434, 4029, 64.37, 173, 'imsa').baseline).toBe(
     layout
   );
-  expect(communityLane(table, 434, 2708, 64.37, 173, 'imsa').baseline).toBe(
+  expect(catalogueLane(table, 434, 2708, 64.37, 173, 'imsa').baseline).toBe(
     seed
   );
   expect(
-    communityLane(
+    catalogueLane(
       { ...table, '434:car-173:644': vote },
       434,
       0,
@@ -302,7 +302,7 @@ it('infers only a compatible AI seed for a missing class and preserves car-speci
       'imsa'
     )
   ).toMatchObject({
-    community: vote,
+    catalogue: vote,
     baseline: undefined,
   });
   expect(timingKey(434, 0, 64.37, 173)).toBe('434:car-173:644');
@@ -315,17 +315,17 @@ it('never borrows votes, observed times or transitions for an inferred class or 
     'observed:434:4011:644': vote,
     '434:2708:644': seed,
   };
-  expect(communityLane(table, 434, 0, 64.37, 173, 'imsa')).toEqual({
+  expect(catalogueLane(table, 434, 0, 64.37, 173, 'imsa')).toEqual({
     baseline: seed,
-    community: undefined,
-    communityObserved: undefined,
+    catalogue: undefined,
+    catalogueObserved: undefined,
   });
-  expect(communityLane(table, 434, 4011, 64, 173)).toEqual({
+  expect(catalogueLane(table, 434, 4011, 64, 173)).toEqual({
     baseline: undefined,
-    community: undefined,
-    communityObserved: undefined,
+    catalogue: undefined,
+    catalogueObserved: undefined,
   });
-  expect(communityLane(table, 434, 2708, 64, 173).baseline).toBe(seed);
+  expect(catalogueLane(table, 434, 2708, 64, 173).baseline).toBe(seed);
 });
 
 it('requires explicit v2 seeds with zero votes and restricted keys', () => {
@@ -356,7 +356,7 @@ it('uses database service spreads only for the matching car and rules', () => {
     ruleSet: 'default',
     carPath: 'ferrari296gt3',
     tankLitres: 100,
-    community: communityService(timings, 173, 'default'),
+    catalogue: catalogueService(timings, 173, 'default'),
   };
   const rule = resolveServiceRule(input);
   expect(rule).toMatchObject({
@@ -377,10 +377,10 @@ it('uses database service spreads only for the matching car and rules', () => {
   };
   expect(band(30) - band(10)).toBeCloseTo(0.8);
   expect(
-    communityService(timings, 173, 'imsa')?.tenLitreSeconds
+    catalogueService(timings, 173, 'imsa')?.tenLitreSeconds
   ).toBeUndefined();
   expect(
-    communityService(timings, 160, 'default')?.fourTyreStopSeconds
+    catalogueService(timings, 160, 'default')?.fourTyreStopSeconds
   ).toBeUndefined();
   input.file.overrides['default:173'] = { fuelLitresPerSecond: 2 };
   expect(resolveServiceRule(input)).toMatchObject({

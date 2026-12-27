@@ -2,7 +2,7 @@ import { it, vi, expect, afterEach } from 'vitest';
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import { decodeProtectedHeader, importJWK, jwtVerify } from 'jose';
 import {
-  CommunityAccessDenied,
+  ApiAccessDenied,
   Installation,
   type Credentials,
 } from './installation';
@@ -159,7 +159,7 @@ it('retries an interrupted write and withdrawal without silently recreating a de
   expect((await vault.load())?.summary).toBe('pending');
   request.mockResolvedValueOnce(new Response(null, { status: 403 }));
   await expect(client().sync('{}', yes)).rejects.toBeInstanceOf(
-    CommunityAccessDenied
+    ApiAccessDenied
   );
   expect((await vault.load())?.summary).toBe('pending');
   request.mockResolvedValueOnce(new Response(null, { status: 503 }));
@@ -276,7 +276,7 @@ it('keeps a withdrawal outstanding on rejected refresh without replacing the ide
   await vault.save({ ...saved, expires: 0 });
   request.mockResolvedValueOnce(new Response(null, { status: 400 }));
   await expect(client().sync(undefined, yes)).rejects.toBeInstanceOf(
-    CommunityAccessDenied
+    ApiAccessDenied
   );
   expect(await vault.load()).toMatchObject({
     summary: 'withdrawing',

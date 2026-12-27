@@ -80,8 +80,8 @@ interface ProcessorRegistryOptions {
     | 'personalBest'
     | 'report'
     | 'now'
-    | 'communityTiming'
-    | 'communityWithdrawal'
+    | 'pitTimingCatalogue'
+    | 'catalogueWithdrawal'
   >;
 }
 
@@ -190,12 +190,12 @@ export const createProcessorDefinitions = ({
         pitStopEstimate
           ? {
               ...pitStopEstimate,
-              communityTiming: aggregateReplay
+              pitTimingCatalogue: aggregateReplay
                 ? undefined
-                : pitStopEstimate.communityTiming,
-              communityWithdrawal: aggregateReplay
+                : pitStopEstimate.pitTimingCatalogue,
+              catalogueWithdrawal: aggregateReplay
                 ? undefined
-                : pitStopEstimate.communityWithdrawal,
+                : pitStopEstimate.catalogueWithdrawal,
               persistence: aggregateReplay
                 ? memoryOverlay(pitStopEstimate.persistence)
                 : pitStopEstimate.persistence,

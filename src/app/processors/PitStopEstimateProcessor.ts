@@ -73,8 +73,8 @@ import {
   type RaceField,
   type ResolvedServiceRule,
 } from './pitStop/pitStopModel';
-import { communityLane, communityService } from './pitStop/communityTiming';
-import type { CommunityTable } from '../../shared/pitTimingCatalogue';
+import { catalogueLane, catalogueService } from './pitStop/pitTimingCatalogue';
+import type { PitTimingCatalogue } from '../../shared/pitTimingCatalogue';
 import { PitObserver, raceKind, type ObserverField } from './pitStop/observer';
 import { ruleSetKey } from './pitStop/pitServiceRules';
 
@@ -96,8 +96,8 @@ interface PitLaneInputs {
 }
 
 export interface PitStopEstimateDependencies {
-  communityTiming?: () => CommunityTable | undefined;
-  communityWithdrawal?: () => AbortSignal | undefined;
+  pitTimingCatalogue?: () => PitTimingCatalogue | undefined;
+  catalogueWithdrawal?: () => AbortSignal | undefined;
   persistence: PitStopModelPersistence;
   referenceLaps: () => ReferenceLapsSnapshot | undefined;
   /** Each car's recent pace, so cars move at their own speed during a stop. */
@@ -302,8 +302,8 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
   private calibrationScope = '';
   private calibrationRequest = 0;
   private subSessionId = '';
-  private community: CommunityTable | null = null;
-  private communityWithdrawal?: AbortSignal;
+  private catalogue: PitTimingCatalogue | null = null;
+  private catalogueWithdrawal?: AbortSignal;
 
   private readonly opponentStops = new Map<
     number,
@@ -387,14 +387,14 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       subSessionId !== this.subSessionId ||
       this.layout !== (weekend?.TrackName ?? '');
     // Pin the catalogue for the whole weekend, including session YAML updates.
-    if (!this.community || changedWeekend) {
-      this.communityWithdrawal = this.isReplay()
+    if (!this.catalogue || changedWeekend) {
+      this.catalogueWithdrawal = this.isReplay()
         ? undefined
-        : this.dependencies?.communityWithdrawal?.();
-      this.community =
-        this.isReplay() || !this.dependencies?.communityTiming
+        : this.dependencies?.catalogueWithdrawal?.();
+      this.catalogue =
+        this.isReplay() || !this.dependencies?.pitTimingCatalogue
           ? {}
-          : (this.dependencies.communityTiming() ?? null);
+          : (this.dependencies.pitTimingCatalogue() ?? null);
     }
     if (changedWeekend) {
       this.forgetCalibrationLookup();
@@ -519,10 +519,10 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     const pcts = this.fractions;
     this.highWaterTime = time;
 
-    if (this.communityWithdrawal?.aborted) {
+    if (this.catalogueWithdrawal?.aborted) {
       // Invalidate future estimates, leaving the captured stopPlan intact.
-      this.communityWithdrawal = undefined;
-      this.community = {};
+      this.catalogueWithdrawal = undefined;
+      this.catalogue = {};
       this.resolvedFor = null;
       this.lastPlan = null;
       this.lastBreakdown = null;
@@ -1279,9 +1279,13 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     const deps = this.dependencies as PitStopEstimateDependencies;
     // A cold launch can enter a session before the authenticated GET returns.
     // Pin the first result once, without changing an active stop plan.
-    if (this.community === null && !this.isReplay() && deps.communityTiming) {
-      this.community = deps.communityTiming() ?? null;
-      if (this.community) this.resolvedFor = null;
+    if (
+      this.catalogue === null &&
+      !this.isReplay() &&
+      deps.pitTimingCatalogue
+    ) {
+      this.catalogue = deps.pitTimingCatalogue() ?? null;
+      if (this.catalogue) this.resolvedFor = null;
     }
     const file = deps.persistence.read();
     if (
@@ -1304,9 +1308,9 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       entryPct === null ? null : wrap01(entryPct - window.before);
     this.approachLength = window.before + ENTRY_TOLERANCE_PCT;
     this.resolvedEnd = exitPct === null ? null : wrap01(exitPct + window.after);
-    const table = this.community ?? {};
+    const table = this.catalogue ?? {};
     this.resolvedService = resolveServiceRule({
-      community: communityService(table, player.carId, this.ruleSet),
+      catalogue: catalogueService(table, player.carId, this.ruleSet),
       file,
       ruleSet: this.ruleSet,
       carId: player.carId,
@@ -1321,7 +1325,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     const input = {
       raceKind: this.kind,
       maxStationarySeconds: this.maxStopSeconds,
-      ...communityLane(
+      ...catalogueLane(
         table,
         this.trackId,
         player.carClassId,
@@ -1513,18 +1517,18 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       lane.source === 'baseline' ||
       lane.source === 'observed' ||
       lane.source === 'model' ||
-      lane.source === 'community' ||
+      lane.source === 'consensus' ||
       lane.source === 'otherCars' ||
       (request.fuelLitres > 0 &&
         (service.fuelRateSource === 'generic' ||
           service.fuelRateSource === 'baseline' ||
-          service.fuelRateSource === 'community')) ||
+          service.fuelRateSource === 'consensus')) ||
       (request.tyres > 0 &&
         (service.tyreSource === 'generic' ||
           service.tyreSource === 'baseline' ||
-          service.tyreSource === 'community')) ||
+          service.tyreSource === 'consensus')) ||
       ((request.fuelLitres > 0 || request.tyres > 0) &&
-        service.overheadSource === 'community');
+        service.overheadSource === 'consensus');
     this.lastPlan = {
       lane,
       service: serviceTime,
@@ -1939,8 +1943,8 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
   onLifecycle(event: SessionLifecycleEvent): void {
     if (event.type === 'enter') this.watchingReplay = event.replay;
     if (event.type === 'disconnect') {
-      this.community = null;
-      this.communityWithdrawal = undefined;
+      this.catalogue = null;
+      this.catalogueWithdrawal = undefined;
       this.forgetCalibrationLookup();
     }
     if (event.type === 'enter' || event.type === 'disconnect') {

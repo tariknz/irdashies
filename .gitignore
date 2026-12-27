@@ -67,6 +67,7 @@ typings/
 .env
 .env.test
 .env.staging.local
+.env.api.local
 .env.community.local
 
 # parcel-bundler cache (https://parceljs.org/)

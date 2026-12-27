@@ -4,7 +4,7 @@ import { parseEnv } from 'node:util';
 import { calculateJwkThumbprint, exportJWK, generateKeyPair } from 'jose';
 
 // Only the public fingerprint is shared with the production administrator.
-const file = new URL('../.env.community.local', import.meta.url);
+const file = new URL('../.env.api.local', import.meta.url);
 let encoded;
 try {
   encoded = parseEnv(await readFile(file, 'utf8')).IRDASHIES_DEV_KEY;
@@ -31,6 +31,6 @@ try {
     await calculateJwkThumbprint(pub)
   );
 } catch {
-  console.error('Invalid key in .env.community.local');
+  console.error('Invalid key in .env.api.local');
   process.exitCode = 1;
 }
