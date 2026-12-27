@@ -1,12 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { exportJWK, generateKeyPair, importJWK, SignJWT, type JWK } from 'jose';
 
+export const API_ORIGIN = 'https://api.irdashies.com';
 export const MAX_SUMMARY_BYTES = 64 * 1024;
 export const AUTH_TIMEOUT_MS = 10_000;
 
 export interface ApiConfig {
   base: string;
-  useApiDomain?: boolean;
   publishableKey: string;
   release: string | (() => Promise<string>);
   developer?: { id: string; loadKey(): Promise<JWK> };
@@ -152,10 +152,7 @@ export class Installation {
   ) {
     const signal = method === 'GET' ? this.downloads.signal : undefined;
     signal?.throwIfAborted();
-    const base = this.config.useApiDomain
-      ? 'https://api.irdashies.com'
-      : this.config.base;
-    const url = base + '/functions/v1/pit-timing';
+    const url = this.config.base + '/functions/v1/pit-timing';
     const release =
       typeof this.config.release === 'string'
         ? this.config.release
@@ -173,7 +170,9 @@ export class Installation {
             : {}),
           authorization: 'Bearer ' + credentials.access,
           dpop: proof,
-          ...(this.config.useApiDomain ? { 'x-irdashies-api': 'v1' } : {}),
+          ...(this.config.base === API_ORIGIN
+            ? { 'x-irdashies-api': 'v1' }
+            : {}),
           ...(method === 'GET' ? { 'x-pit-catalogue-version': '2' } : {}),
           'content-type': 'application/json',
         },

@@ -2,11 +2,12 @@ import { app, safeStorage } from 'electron';
 import { parseEnv } from 'node:util';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { readFile, writeFile, rename, rm, stat } from 'node:fs/promises';
+import { readFile, writeFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ActiveSimulator } from '@irdashies/types';
 import type { ReplayContextRuntime } from '../processors/replayContextRuntime';
 import {
+  API_ORIGIN,
   ApiAccessDenied,
   MAX_SUMMARY_BYTES,
   Installation,
@@ -14,7 +15,7 @@ import {
   type ApiConfig,
 } from './installation';
 import { readPitLaneMarkers } from './pitLaneMarkers';
-import { validReleaseApiSettings } from './releaseSettings';
+import { validPublishableKey } from './releaseSettings';
 import logger from '../logger';
 import {
   getAnalyticsOptOut,
@@ -28,7 +29,6 @@ import {
   summarizeObservations,
 } from '../processors/pitStop/pitTimingCatalogue';
 
-declare const IRDASHIES_API_PROJECT: string;
 declare const IRDASHIES_API_PUBLISHABLE_KEY: string;
 
 export async function config(
@@ -42,9 +42,7 @@ export async function config(
   )
     return;
   if (!packaged) {
-    // Honour an existing local/off setting until the developer updates it.
-    const mode =
-      process.env.IRDASHIES_API_MODE ?? process.env.IRDASHIES_COMMUNITY;
+    const mode = process.env.IRDASHIES_API_MODE;
     if (mode === 'local' && process.env.IRDASHIES_DEV_PUBLISHABLE_KEY)
       return {
         mode,
@@ -75,8 +73,7 @@ export async function config(
         return;
       return {
         mode: 'developer',
-        base: 'https://api.irdashies.com',
-        useApiDomain: true,
+        base: API_ORIGIN,
         publishableKey: '',
         developer: { id, loadKey: async () => key },
       };
@@ -84,17 +81,9 @@ export async function config(
       return;
     }
   }
-  const project = IRDASHIES_API_PROJECT;
   const publishableKey = IRDASHIES_API_PUBLISHABLE_KEY;
-  if (!validReleaseApiSettings(project, publishableKey)) return;
-  const base = 'https://' + project + '.supabase.co';
-  return {
-    mode: 'production',
-    base,
-    // Keep Auth and the installation vault scoped to the original project.
-    useApiDomain: true,
-    publishableKey,
-  };
+  if (!validPublishableKey(publishableKey)) return;
+  return { mode: 'production', base: API_ORIGIN, publishableKey };
 }
 
 export function encryptedVault(file: string): Vault {
@@ -301,24 +290,11 @@ export function startSummarySync(client: Installation) {
   };
 }
 
-async function installationVault(directory: string, scope: string) {
-  // Keep using a previous installation's vault, including any pending DELETE.
-  // Only a confirmed missing file permits creating a new identity.
-  const legacy = join(directory, 'community-' + scope + '.bin');
-  try {
-    await stat(legacy);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT')
-      return encryptedVault(join(directory, 'api-' + scope + '.bin'));
-  }
-  return encryptedVault(legacy);
-}
-
 export async function createApiClient(directory: string) {
   const options = await config(app.isPackaged);
   if (!options) return;
   const scope = options.mode + '-' + new URL(options.base).hostname;
-  const vault = await installationVault(directory, scope);
+  const vault = encryptedVault(join(directory, 'api-' + scope + '.bin'));
   // Share the executable digest between catalogue reads and summary sync.
   const client = new Installation(
     {

@@ -244,11 +244,20 @@ jobs:
       # the signed full package keeps the embedded installer payload and the
       # RELEASES checksum consistent for fresh installs and auto-updates.
 
+      - name: Check release registration URL before signing
+        if: github.repository == 'tariknz/irdashies' && github.ref == 'refs/heads/main' && inputs.signing_smoke_test != true
+        shell: pwsh
+        env:
+          REGISTER_URL: ${{ vars.IRDASHIES_API_REGISTER_RELEASE_URL }}
+        run: |
+          if ($env:REGISTER_URL -cnotmatch '^https://[a-z0-9.-]+/[a-zA-Z0-9/_-]+$') {
+            throw 'Set a valid IRDASHIES_API_REGISTER_RELEASE_URL before signing a release.'
+          }
+
       - name: Package unsigned Windows application
         run: npx electron-forge package
         env:
           IRDASHIES_REQUIRE_API: ${{ github.repository == 'tariknz/irdashies' && inputs.signing_smoke_test != true }}
-          IRDASHIES_API_PROJECT: ${{ vars.IRDASHIES_API_PROJECT }}
           IRDASHIES_API_PUBLISHABLE_KEY: ${{ vars.IRDASHIES_API_PUBLISHABLE_KEY }}
           POSTHOG_KEY: ${{ secrets.POSTHOG_KEY }}
 
@@ -381,15 +390,14 @@ jobs:
     steps:
       - uses: actions/github-script@v8
         env:
-          PROJECT: ${{ vars.IRDASHIES_API_PROJECT }}
+          REGISTER_URL: ${{ vars.IRDASHIES_API_REGISTER_RELEASE_URL }}
           DIGEST: ${{ needs.release.outputs.digest }}
           SIGNER: ${{ needs.release.outputs.signer }}
           VERSION: ${{ needs.release.outputs.version }}
         with:
           script: |
-            const { PROJECT, DIGEST, VERSION, SIGNER } = process.env;
-            if (!/^[a-z]{20}$/.test(PROJECT)) throw Error('Invalid irDashies API project');
-            const url = 'https://' + PROJECT + '.supabase.co/functions/v1/register-release';
+            const { REGISTER_URL: url, DIGEST, VERSION, SIGNER } = process.env;
+            if (new URL(url).protocol !== 'https:') throw Error('Invalid release registration URL');
             const token = await core.getIDToken([url, DIGEST, VERSION, SIGNER].join('/'));
             const response = await fetch(url, {
               method: 'POST', redirect: 'error', headers: { Authorization: 'Bearer ' + token }

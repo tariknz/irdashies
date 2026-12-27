@@ -25,8 +25,7 @@ function setup(dev?: typeof developer) {
     },
   };
   const config = {
-    base: 'https://example.test',
-    useApiDomain: false,
+    base: 'https://api.irdashies.com',
     release: 'e'.repeat(64),
     publishableKey: 'sb_publishable_test',
     developer: dev,
@@ -151,7 +150,6 @@ it('aborts a slow catalogue GET on shutdown without discarding the saved session
 it('downloads the production catalogue with a developer signature without signing up or persisting the key', async () => {
   const { config, client, request, vault } = setup(developer);
   config.release = 'developer';
-  config.useApiDomain = true;
   config.publishableKey = '';
   request.mockResolvedValueOnce(Response.json({ version: 2, timings: {} }));
   expect((await client().download()).status).toBe(200);
@@ -171,9 +169,22 @@ it('downloads the production catalogue with a developer signature without signin
   expect(payload).toMatchObject({ release: 'developer', htu: url, htm: 'GET' });
   expect(await vault.load()).toBeUndefined();
 });
+it('keeps local authentication and signed requests on the local server', async () => {
+  const { config, client, request } = setup();
+  config.base = 'http://127.0.0.1:54321';
+  config.release = 'local';
+  request.mockResolvedValueOnce(auth()).mockResolvedValueOnce(ok());
+  await client().download();
+  expect(request.mock.calls.map(([url]) => url)).toEqual([
+    config.base + '/auth/v1/signup',
+    config.base + '/functions/v1/pit-timing',
+  ]);
+  expect(
+    new Headers(request.mock.calls[1][1]?.headers).has('x-irdashies-api')
+  ).toBe(false);
+});
 it('serialises enrollment, signs each operation and persists the same key across refresh and restart', async () => {
   const { client, vault, request, config } = setup();
-  config.useApiDomain = true;
   request
     .mockResolvedValueOnce(auth())
     .mockResolvedValueOnce(ok())
@@ -181,7 +192,9 @@ it('serialises enrollment, signs each operation and persists the same key across
   const first = client();
   await Promise.all([first.download(), first.sync('{}', yes)]);
   expect(request).toHaveBeenCalledTimes(3);
-  expect(request.mock.calls[0][0]).toBe(config.base + '/auth/v1/signup');
+  expect(request.mock.calls[0][0]).toBe(
+    'https://api.irdashies.com/auth/v1/signup'
+  );
   const state = await vault.load();
   expect(state?.refresh).toBe('refresh1');
   const second = client();
@@ -193,8 +206,15 @@ it('serialises enrollment, signs each operation and persists the same key across
     .mockResolvedValueOnce(ok());
   await second.download();
   expect(request.mock.calls[4][0]).toBe(
-    config.base + '/auth/v1/token?grant_type=refresh_token'
+    'https://api.irdashies.com/auth/v1/token?grant_type=refresh_token'
   );
+  for (const index of [0, 4]) {
+    const [, options] = request.mock.calls[index];
+    expect(options).toMatchObject({ method: 'POST', redirect: 'error' });
+    expect(new Headers(options?.headers).get('apikey')).toBe(
+      config.publishableKey
+    );
+  }
   expect((await vault.load())?.refresh).toBe('refresh2');
   request.mockResolvedValueOnce(ok());
   await second.sync(undefined, yes);
@@ -386,7 +406,6 @@ it('rechecks consent after authentication and skips enrolment just to withdraw',
 it('rejects developer writes and never falls back to anonymous signup', async () => {
   const { client, config, request } = setup();
   config.release = 'developer';
-  config.useApiDomain = true;
   await expect(client().download()).rejects.toThrow(
     'Registered developer key required'
   );
