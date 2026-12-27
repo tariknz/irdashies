@@ -148,16 +148,41 @@ export async function syncSummary(client: Installation) {
   const model = getPitStopModelStore().read();
   const timings = summarizeTiming(model, true);
   const observations = summarizeObservations(model);
+  const entries = Object.entries(timings);
+  if (!entries.length && !observations.length && !Object.keys(markers).length)
+    return client.sync(undefined, allowed);
+
+  const selected: typeof timings = {};
+  const races: typeof observations = [];
   const summary = {
     schema: 2,
-    timings,
-    ...(observations.length ? { observations } : {}),
+    timings: selected,
+    observations: observations.length ? races : undefined,
   };
-  const base = JSON.stringify(summary);
-  // Keep the timing report intact even for a large imported calibration map.
-  // Budget whole tracks in stable ID order, including JSON punctuation.
   let remaining =
-    MAX_SUMMARY_BYTES - Buffer.byteLength(base) - ',"markers":{}'.length;
+    MAX_SUMMARY_BYTES - Buffer.byteLength(JSON.stringify(summary));
+  // Alternate the two sorted sources so neither can crowd out the other.
+  // Count complete JSON rows and separators, keeping retry digests stable.
+  for (let i = 0; i < entries.length || i < observations.length; i++) {
+    const comma = i ? 1 : 0;
+    if (i < entries.length) {
+      const [key, row] = entries[i];
+      const size =
+        Buffer.byteLength(JSON.stringify({ [key]: row })) - 2 + comma;
+      if (size > remaining) break;
+      remaining -= size;
+      selected[key] = row;
+    }
+    if (i < observations.length) {
+      const size = Buffer.byteLength(JSON.stringify(observations[i])) + comma;
+      if (size > remaining) break;
+      remaining -= size;
+      races.push(observations[i]);
+    }
+  }
+
+  // Markers use only the space left after timings and observations.
+  remaining -= ',"markers":{}'.length;
   const included: typeof markers = {};
   let count = 0;
   for (const [id, row] of Object.entries(markers)) {
@@ -168,15 +193,10 @@ export async function syncSummary(client: Installation) {
     included[id] = row;
     count++;
   }
-  if (count)
-    return client.sync(
-      JSON.stringify({ ...summary, markers: included }),
-      allowed
-    );
-  return client.sync(
-    Object.keys(timings).length || observations.length ? base : undefined,
-    allowed
+  const body = JSON.stringify(
+    count ? { ...summary, markers: included } : summary
   );
+  return client.sync(body, allowed);
 }
 
 export function cachedExecutableDigest(read = executableDigest) {

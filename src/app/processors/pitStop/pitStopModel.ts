@@ -791,14 +791,18 @@ export const longestStopSeconds = (rule: PitServiceRule, tankLitres: number) =>
       })
   );
 
-const workSpread = (resolved: ResolvedServiceRule, request: ServiceRequest) =>
+const workSpread = (
+  resolved: ResolvedServiceRule,
+  fuelLitres: number,
+  hasTyres: boolean
+) =>
   Math.max(
-    request.fuelLitres > 0
+    fuelLitres > 0
       ? resolved.fuelBaselineSpread === undefined
         ? SPREAD_SECONDS[resolved.fuelRateSource]
-        : (resolved.fuelBaselineSpread * request.fuelLitres) / 10
+        : (resolved.fuelBaselineSpread * fuelLitres) / 10
       : 0,
-    request.tyres > 0
+    hasTyres
       ? (resolved.tyreBaselineSpread ?? SPREAD_SECONDS[resolved.tyreSource])
       : 0
   );
@@ -821,7 +825,9 @@ export const serviceEstimate = (
     : resolved.overheadSource === 'generic'
       ? DEFAULT_OVERHEAD_SPREAD_SECONDS
       : LEARNED_OVERHEAD_SPREAD_SECONDS;
-  const spread = workSpread(resolved, request) + overheadSpread;
+  const spread =
+    workSpread(resolved, request.fuelLitres, request.tyres > 0) +
+    overheadSpread;
   return {
     seconds,
     nearSeconds: Math.max(0, seconds - spread),
@@ -927,15 +933,18 @@ export const liveServiceEstimate = (
     };
   }
 
-  const fuel = fuelSecondsFor(rule, request.fuelLitres - live.fuelAddedLitres);
+  const remainingLitres = Math.max(
+    0,
+    request.fuelLitres - live.fuelAddedLitres
+  );
+  const fuel = fuelSecondsFor(rule, remainingLitres);
   const work = combineWork(rule, fuel, live.tyresLeftSeconds);
   const spread = Math.min(
     work,
-    Math.max(
-      workSpread(resolved, request),
-      live.tyresLeftSeconds > 0
-        ? (resolved.tyreBaselineSpread ?? SPREAD_SECONDS[resolved.tyreSource])
-        : 0
+    workSpread(
+      resolved,
+      remainingLitres,
+      request.tyres > 0 || live.tyresLeftSeconds > 0
     )
   );
   const base = Math.max(stationarySeconds + hold, rule.overheadSeconds);

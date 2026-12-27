@@ -1,4 +1,5 @@
 import { expect, it, vi, beforeEach, afterEach } from 'vitest';
+import type { PitTransitSample } from '@irdashies/types';
 import { safeStorage } from 'electron';
 import { tmpdir } from 'node:os';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -366,33 +367,85 @@ it('sends only an aggregated spectator report', async () => {
     ],
   });
 });
+const playerTransit: PitTransitSample = {
+  source: 'player',
+  raceKind: 'official',
+  trackId: 127,
+  carClassId: 5,
+  pitSpeedLimitKph: 72.42,
+  windowSeconds: 50,
+  stationarySeconds: 10,
+  referenceSeconds: 17,
+  at: 42,
+  build: 'private',
+  seriesId: 0,
+  ruleSet: 'default',
+  carId: 3,
+  entryPct: 0.9,
+  exitPct: 0.05,
+  windowStartPct: 0.85,
+  windowEndPct: 0.1,
+};
+
+it.each(['player', 'spectator', 'mixed'])(
+  'bounds large %s reports without dropping an entire source',
+  async (source) => {
+    const { getPitStopModelStore, MAX_KEYS } =
+      await import('../storage/pitStopModel');
+    const store = getPitStopModelStore();
+    const transit: Record<string, PitTransitSample[]> = {};
+    for (let trackId = 1; trackId <= MAX_KEYS; trackId++) {
+      const rows: PitTransitSample[] = [];
+      if (source !== 'spectator')
+        rows.push({
+          ...playerTransit,
+          trackId,
+          approachSeconds: 1,
+          mergeSeconds: 2,
+        });
+      if (source !== 'player')
+        for (let carIdx = 1; carIdx <= 3; carIdx++) {
+          rows.push({
+            ...playerTransit,
+            trackId,
+            source: 'opponent',
+            observation: {
+              subSessionId: trackId,
+              sessionNum: 1,
+              carIdx,
+              lap: 2,
+            },
+          });
+        }
+      transit[trackId + ':3'] = rows;
+    }
+    vi.spyOn(store, 'read').mockReturnValue({
+      ...store.read(),
+      service: {},
+      transit,
+    });
+    await syncSummary(client);
+    const body = sync.mock.calls[0][0] ?? '';
+    expect(Buffer.byteLength(body)).toBeLessThanOrEqual(64 * 1024);
+    const report = JSON.parse(body);
+    expect(report.schema).toBe(2);
+    if (source !== 'spectator')
+      expect(report.timings['1:5:724']).toEqual({ seconds: 23, count: 1 });
+    if (source !== 'player')
+      expect(report.observations[0]).toMatchObject({ seconds: 23, count: 3 });
+    // Stable selection preserves digest deduplication on restart.
+    await syncSummary(client);
+    expect(sync.mock.calls[1][0]).toBe(body);
+  }
+);
+
 it('keeps unlabelled and AI samples local', async () => {
   const { getPitStopModelStore } = await import('../storage/pitStopModel');
   const store = getPitStopModelStore();
   vi.spyOn(store, 'read').mockReturnValue({
     ...store.read(),
     transit: {
-      example: [
-        {
-          source: 'player',
-          raceKind: 'official',
-          trackId: 127,
-          carClassId: 5,
-          pitSpeedLimitKph: 72.42,
-          windowSeconds: 50,
-          stationarySeconds: 10,
-          referenceSeconds: 17,
-          at: 42,
-          build: 'private',
-          seriesId: 0,
-          ruleSet: 'default',
-          carId: 3,
-          entryPct: 0.9,
-          exitPct: 0.05,
-          windowStartPct: 0.85,
-          windowEndPct: 0.1,
-        },
-      ],
+      example: [{ ...playerTransit }],
     },
   });
   await syncSummary(client);
