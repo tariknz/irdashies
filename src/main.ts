@@ -558,6 +558,7 @@ void app.whenReady().then(async () => {
   racePlan = setupRacePlanBridge();
   ipcMain.handle('widgetVisibility:getHidden', () => getHiddenWidgets());
   const replayContextRuntime = setupReplayContextRuntime(dashboard);
+  api?.watchSessions?.(onConnectedSimulatorChanged, replayContextRuntime);
   pitLaneRuntime = setupPitLaneRuntime(
     overlayManager,
     channelBus,
