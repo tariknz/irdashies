@@ -13,8 +13,16 @@ export interface Credentials {
   access: string;
   refresh: string;
   expires: number;
-  // Persist intent before sending so an interrupted upload can still be withdrawn.
+  // A digest is acknowledged. Pending uploads and withdrawals have unknown
+  // server state and must reconcile in either direction after a restart.
   summary?: string;
+}
+
+export class CommunityAccessDenied extends Error {
+  constructor(readonly status: number) {
+    super();
+    this.name = 'CommunityAccessDenied';
+  }
 }
 
 export interface Vault {
@@ -100,6 +108,8 @@ export class Installation {
       signal: AbortSignal.timeout(10000),
     });
     // Never re-enrol on denial, an expired refresh grant or a network error.
+    if (saved && [400, 401, 403, 422].includes(auth.status))
+      throw new CommunityAccessDenied(auth.status);
     if (!auth.ok) throw Error('Community authentication unavailable');
     const data = await auth.json();
     if (
@@ -206,7 +216,19 @@ export class Installation {
       const saved = await this.vault.load();
       if (!body || !(await allowed())) {
         if (!saved?.summary) return;
-        const response = await this.send(await this.session(saved), 'DELETE');
+        // DELETE may succeed even when the response never arrives. Invalidate
+        // the digest first so renewed consent can re-upload identical data.
+        if (saved.summary !== 'withdrawing') {
+          saved.summary = 'withdrawing';
+          await this.vault.save(saved);
+        }
+        // Use the remaining lifetime even inside the normal refresh window.
+        // A 401 still gets one refresh attempt in send().
+        const credentials =
+          saved.expires > Date.now() ? saved : await this.session(saved);
+        const response = await this.send(credentials, 'DELETE');
+        if (response.status === 401 || response.status === 403)
+          throw new CommunityAccessDenied(response.status);
         if (response.status !== 204) throw Error('Community withdrawal failed');
         await this.ack(undefined);
         return;
@@ -217,6 +239,12 @@ export class Installation {
       credentials.summary = 'pending';
       await this.vault.save(credentials);
       const response = await this.send(credentials, 'PUT', body, allowed);
+      if (
+        response.status === 408 ||
+        response.status === 429 ||
+        response.status >= 500
+      )
+        throw Error('Community upload temporarily unavailable');
       if (response.status === 204) await this.ack(digest);
     });
   }

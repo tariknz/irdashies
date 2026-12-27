@@ -7,6 +7,7 @@ import {
 } from '../../shared/pitTimingCatalogue';
 
 const DAY = 24 * 60 * 60 * 1000;
+const DISK_RETRY = 5 * 60 * 1000;
 
 async function download(response: Response) {
   if (
@@ -44,6 +45,7 @@ async function download(response: Response) {
 export class CommunityTimingCache {
   private table?: CommunityTable;
   private checkedAt = 0;
+  private dirty = false;
 
   constructor(
     private readonly file: string,
@@ -53,6 +55,7 @@ export class CommunityTimingCache {
   read = () => this.table;
 
   async load() {
+    if (this.dirty) return;
     try {
       // A locked file may have survived an explicit withdrawal.
       try {
@@ -78,32 +81,64 @@ export class CommunityTimingCache {
     }
   }
 
-  async refresh() {
-    const age = Date.now() - this.checkedAt;
-    if (age >= 0 && age < DAY) return DAY - age;
+  private async persist() {
+    const marker = this.file + '.withdrawn';
+    if (!this.table) {
+      try {
+        await rm(this.file, { force: true });
+      } catch {
+        try {
+          await writeFile(marker, '');
+        } catch {
+          // Some filesystems allow writing an existing file but not creating
+          // or unlinking directory entries. Supersede the stale contents.
+          await writeFile(
+            this.file,
+            JSON.stringify({ version: 1, withdrawn: true })
+          );
+        }
+      }
+      return;
+    }
     const temp = this.file + '.' + process.pid + '.tmp';
     try {
-      const timings = await download(await this.request());
-      if (timings === 'withdrawn') {
-        this.table = undefined;
-        try {
-          await rm(this.file, { force: true });
-        } catch {
-          await writeFile(this.file + '.withdrawn', '');
-        }
-        this.checkedAt = Date.now();
-      } else if (timings) {
-        await writeFile(temp, JSON.stringify({ version: 1, timings }));
-        await rename(temp, this.file);
-        await rm(this.file + '.withdrawn', { force: true });
-        this.table = timings;
-        this.checkedAt = Date.now();
-      }
-    } catch {
-      // An offline or failed update leaves the last validated file intact.
+      await writeFile(
+        temp,
+        JSON.stringify({ version: 1, timings: this.table })
+      );
+      await rename(temp, this.file);
+      await rm(marker, { force: true });
+    } finally {
       await rm(temp, { force: true }).catch(() => undefined);
     }
-    return DAY;
+  }
+
+  async refresh() {
+    const age = Date.now() - this.checkedAt;
+    const due = age < 0 || age >= DAY;
+    if (due) {
+      try {
+        const timings = await download(await this.request());
+        if (timings) {
+          this.table = timings === 'withdrawn' ? undefined : timings;
+          this.checkedAt = Date.now();
+          this.dirty = true;
+        }
+      } catch {
+        // An offline or invalid update leaves the last validated state intact.
+      }
+    }
+    const delay = due ? DAY : DAY - age;
+    if (this.dirty) {
+      try {
+        await this.persist();
+        this.dirty = false;
+      } catch {
+        // Retry local persistence independently of the daily network check.
+        return Math.min(delay, DISK_RETRY);
+      }
+    }
+    return delay;
   }
 }
 

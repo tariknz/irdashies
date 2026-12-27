@@ -4,7 +4,12 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { readFile, writeFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Installation, type Vault, type CommunityConfig } from './installation';
+import {
+  CommunityAccessDenied,
+  Installation,
+  type Vault,
+  type CommunityConfig,
+} from './installation';
 import logger from '../logger';
 import {
   getAnalyticsOptOut,
@@ -162,7 +167,13 @@ export function startSummarySync(client: Installation) {
       clearTimeout(retry);
       try {
         await syncSummary(client);
-      } catch {
+      } catch (error) {
+        if (error instanceof CommunityAccessDenied) {
+          logger.error(
+            `[Community] Access denied (HTTP ${error.status}). Pit timing sync paused. Any pending withdrawal remains unconfirmed.`
+          );
+          return;
+        }
         // Re-read consent on retry. Never replay a previously built payload.
         if (!stopped) retry = setTimeout(reconcile, 5 * 60_000).unref();
       }

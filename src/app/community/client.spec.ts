@@ -11,7 +11,8 @@ import {
   startSummarySync,
   syncSummary,
 } from './client';
-import { Installation } from './installation';
+import { CommunityAccessDenied, Installation } from './installation';
+import logger from '../logger';
 import { getAnalyticsOptOut, getPitTimingSharing } from '../storage/analytics';
 vi.mock('../logger', () => ({ default: { info: vi.fn(), error: vi.fn() } }));
 vi.mock('electron', () => ({
@@ -69,6 +70,19 @@ it('retries an offline withdrawal without restarting and stops retrying on quit'
   expect(sync.mock.calls.map(([body]) => body)).toEqual([undefined, undefined]);
   await stop();
   expect(vi.getTimerCount()).toBe(0);
+});
+it('reports a rejected session without retrying it on a timer', async () => {
+  vi.useFakeTimers();
+  vi.mocked(getAnalyticsOptOut).mockReturnValue(true);
+  sync.mockRejectedValueOnce(new CommunityAccessDenied(400));
+  const stop = startSummarySync(client);
+  await vi.advanceTimersByTimeAsync(10 * 60_000);
+  expect(sync).toHaveBeenCalledTimes(1);
+  expect(vi.getTimerCount()).toBe(0);
+  expect(logger.error).toHaveBeenCalledWith(
+    expect.stringContaining('withdrawal remains unconfirmed')
+  );
+  await stop();
 });
 it('only allows explicit local or isolated staging targets in development', () => {
   vi.stubEnv('IRDASHIES_DEV_PUBLISHABLE_KEY', 'sb_publishable_test');
