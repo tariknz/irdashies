@@ -1250,7 +1250,7 @@ export interface LapTraceConfig {
   lastCornerFlashFaster: boolean;
   /** Column order for the last-corner history panel. */
   lastCornerDisplayOrder?: LastCornerDisplayColumn[];
-  /** Unit for the apex-speed delta. 'auto' follows iRacing's DisplayUnits. */
+  /** Unit for the apex-speed delta and the corner speeds. 'auto' follows iRacing's DisplayUnits. */
   lastCornerSpeedUnit: 'mph' | 'km/h' | 'auto';
   /**
    * How a corner is named. 'name' uses the track data's own name and wraps it
@@ -1269,6 +1269,8 @@ export interface LapTraceConfig {
    * time to read the last one's result.
    */
   lastCornerCount: number;
+  /** Colour the latest corner speeds green or red against the previous lap. */
+  cornerSpeedsColorComparison?: boolean;
   /**
    * Beeps 3, 2 and 1 seconds before the reference lap's brake point, and a
    * distinct tone at the point itself. Needs a reference lap carrying recorded
@@ -1308,11 +1310,11 @@ export interface LapTraceConfig {
    */
   brakeCueForceLine: boolean;
   /**
-   * Where the plot ('plot'), the last-corner panel ('corners') and the
-   * countdown strip ('brakeCue') sit, as edited on the Layout tab. An element
-   * shows only while the layout holds it. The last-corner panel summarises
-   * each corner just completed against the reference lap, and needs the
-   * bundled track data for the circuit. The countdown strip runs as a column
+   * Where the plot ('plot'), the last-corner panel ('corners'), the corner
+   * speeds ('cornerSpeeds') and the countdown strip ('brakeCue') sit, as
+   * edited on the Layout tab. An element shows only while the layout holds
+   * it. The last-corner panel summarises each corner just completed against
+   * the reference lap, and needs the bundled track data for the circuit. The countdown strip runs as a column
    * of 4 bars beside the trace, or one continuous bar above or below it.
    *
    * Replaced four settings (showLastCorner, lastCornerPosition, brakeCueBars,

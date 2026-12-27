@@ -114,6 +114,26 @@ describe('LapTraceSettings', () => {
     expect(saved()?.lastCornerFlashFaster).toBe(true);
   });
 
+  it('offers the corner speed settings only while they are in the layout', () => {
+    const name = 'Color by Previous Lap';
+    withLayout(cornersBesidePlot);
+    const { unmount } = render(<LapTraceSettings />);
+    expect(screen.queryByRole('switch', { name })).toBeNull();
+    unmount();
+
+    withLayout({
+      id: 'root',
+      type: 'split',
+      direction: 'row',
+      children: [box('plot'), box('cornerSpeeds')],
+    });
+    const saved = savedConfig();
+    render(<LapTraceSettings />);
+    expect(screen.getByText('Min Speed Unit')).toBeTruthy();
+    fireEvent.click(screen.getByRole('switch', { name }));
+    expect(saved()?.cornerSpeedsColorComparison).toBe(true);
+  });
+
   it('adds the corner time at the end of a column order saved before it existed', () => {
     withLayout(cornersBesidePlot, {
       lastCornerDisplayOrder: [

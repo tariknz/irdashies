@@ -1,10 +1,11 @@
 import type { LastCornerDisplayColumn, LayoutNode } from './widgetConfigs';
 
 /**
- * The lap trace's layout elements: the plot, the last-corner panel and the
- * countdown strip.
+ * The lap trace's layout elements: the plot, the last-corner panel, the
+ * corner speeds and the countdown strip.
  */
-export type LapTraceElementId = 'plot' | 'corners' | 'brakeCue';
+export type LapTraceElementId =
+  'plot' | 'corners' | 'cornerSpeeds' | 'brakeCue';
 
 /**
  * The four settings that placed the last-corner panel and the countdown strip
