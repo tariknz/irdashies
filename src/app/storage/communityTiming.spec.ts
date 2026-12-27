@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { CommunityTimingCache } from './communityTiming';
+import { CommunityTimingCache, startCommunityTiming } from './communityTiming';
 import { MAX_CATALOGUE_BYTES } from '../../shared/pitTimingCatalogue';
 
 const key = '10:30:600';
@@ -20,8 +20,42 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   await rm(folder, { recursive: true, force: true });
+});
+
+it('drains a refresh in progress without scheduling another one after shutdown', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const response = Promise.withResolvers<Response>();
+  request.mockReturnValueOnce(response.promise);
+  const timing = startCommunityTiming(folder, {
+    cacheName: 'pit-timing.json',
+    download: request,
+    stop: vi.fn(async () => undefined),
+  });
+  await timing.ready;
+  expect(request).toHaveBeenCalledTimes(1);
+  const stopped = timing.stop();
+  response.resolve(new Response(catalogue));
+  await stopped;
+  expect(await readFile(file, 'utf8')).toBe(catalogue);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('clears an existing daily timer on shutdown', async () => {
+  await writeFile(file, catalogue);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const timing = startCommunityTiming(folder, {
+    cacheName: 'pit-timing.json',
+    download: request,
+    stop: vi.fn(async () => undefined),
+  });
+  await timing.ready;
+  expect(vi.getTimerCount()).toBe(1);
+  await timing.stop();
+  expect(vi.getTimerCount()).toBe(0);
+  expect(request).not.toHaveBeenCalled();
 });
 
 it('downloads via the authenticated client, persists a cold start and skips fresh checks', async () => {

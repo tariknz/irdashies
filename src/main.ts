@@ -530,8 +530,9 @@ void app.whenReady().then(async () => {
   const directory = app.getPath('userData');
   const community = communityClient(directory);
   if (community) {
-    stopCommunity = community.stop;
-    await startCommunityTiming(directory, community);
+    const timing = startCommunityTiming(directory, community);
+    stopCommunity = timing.stop;
+    await timing.ready;
   }
   await iRacingSDKSetup(overlayManager, channelBus);
   setupTapeReplayBridge(getCurrentBridge);

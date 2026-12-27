@@ -98,19 +98,35 @@ export class CommunityTimingCache {
 let cache: CommunityTimingCache | undefined;
 export const getCommunityTiming = () => cache?.read();
 
-export async function startCommunityTiming(
+export function startCommunityTiming(
   directory: string,
-  client: { cacheName: string; download: () => Promise<Response> }
+  client: {
+    cacheName: string;
+    download: () => Promise<Response>;
+    stop: () => Promise<void>;
+  }
 ) {
-  cache = new CommunityTimingCache(
+  const current = new CommunityTimingCache(
     join(directory, client.cacheName),
     client.download
   );
-  await cache.load();
-  const current = cache;
-  const refresh = async () => {
-    const delay = await current.refresh();
-    setTimeout(refresh, Math.ceil(delay)).unref();
+  cache = current;
+  let stopped = false;
+  let timer: NodeJS.Timeout | undefined;
+  let active: Promise<void> | undefined;
+  function refresh() {
+    if (stopped) return;
+    active = current.refresh().then((delay) => {
+      if (!stopped) timer = setTimeout(refresh, Math.ceil(delay)).unref();
+    });
+  }
+  const ready = current.load().then(refresh);
+  return {
+    ready,
+    async stop() {
+      stopped = true;
+      clearTimeout(timer);
+      await Promise.all([client.stop(), ready, active]);
+    },
   };
-  void refresh();
 }
