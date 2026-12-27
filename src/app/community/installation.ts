@@ -1,0 +1,184 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { exportJWK, generateKeyPair, importJWK, SignJWT, type JWK } from 'jose';
+
+export interface CommunityConfig {
+  base: string;
+  publishableKey: string;
+  release: string | (() => Promise<string>);
+  github?: () => Promise<{ auth_code: string; code_verifier: string }>;
+}
+
+export interface Credentials {
+  privateKey: JWK;
+  access: string;
+  refresh: string;
+  expires: number;
+  // Persist intent before sending so an interrupted upload can still be withdrawn.
+  summary?: string;
+}
+
+export interface Vault {
+  load(): Promise<Credentials | undefined>;
+  save(value: Credentials): Promise<void>;
+}
+
+const hash = (s: string) => createHash('sha256').update(s).digest('base64url');
+
+export async function createProof(
+  credentials: Credentials,
+  url: string,
+  method: string,
+  body: string,
+  release: string
+) {
+  const { kty, crv, x, y } = credentials.privateKey;
+  const key = await importJWK(credentials.privateKey, 'ES256');
+  return new SignJWT({
+    htu: url,
+    htm: method,
+    ath: hash(credentials.access),
+    body_hash: hash(body),
+    release,
+  })
+    .setProtectedHeader({
+      alg: 'ES256',
+      typ: 'dpop+jwt',
+      jwk: { kty, crv, x, y },
+    })
+    .setJti(randomUUID())
+    .setIssuedAt()
+    .sign(key);
+}
+
+export class Installation {
+  private queue = Promise.resolve();
+  constructor(
+    private config: CommunityConfig,
+    private vault: Vault
+  ) {}
+
+  // Refresh tokens rotate. Serialise the daily check and upload/withdrawal,
+  // including persistence, so concurrent startup work cannot fork an identity.
+  private run<T>(fn: () => Promise<T>) {
+    const result = this.queue.then(fn);
+    this.queue = result.then(
+      () => undefined,
+      () => undefined
+    );
+    return result;
+  }
+
+  private async session(
+    saved?: Credentials,
+    force = false
+  ): Promise<Credentials> {
+    if (saved && !force && saved.expires > Date.now() + 60000) return saved;
+    const grant = saved
+      ? 'token?grant_type=refresh_token'
+      : this.config.github
+        ? 'token?grant_type=pkce'
+        : 'signup';
+    const payload = saved
+      ? { refresh_token: saved.refresh }
+      : ((await this.config.github?.()) ?? { data: {} });
+    const auth = await fetch(this.config.base + '/auth/v1/' + grant, {
+      method: 'POST',
+      headers: {
+        apikey: this.config.publishableKey,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+      redirect: 'error',
+      signal: AbortSignal.timeout(10000),
+    });
+    // Never re-enrol on denial, an expired refresh grant or a network error.
+    if (!auth.ok) throw Error('Community authentication unavailable');
+    const data = await auth.json();
+    if (
+      typeof data.access_token !== 'string' ||
+      !data.access_token ||
+      typeof data.refresh_token !== 'string' ||
+      !data.refresh_token ||
+      !Number.isFinite(data.expires_in) ||
+      data.expires_in <= 0
+    )
+      throw Error('Invalid community session');
+    const privateKey =
+      saved?.privateKey ??
+      (await exportJWK(
+        (await generateKeyPair('ES256', { extractable: true })).privateKey
+      ));
+    const next = {
+      ...saved,
+      privateKey,
+      access: data.access_token,
+      refresh: data.refresh_token,
+      expires: Date.now() + data.expires_in * 1000,
+    };
+    await this.vault.save(next);
+    return next;
+  }
+
+  private async send(
+    saved: Credentials,
+    method: string,
+    body = '',
+    allowed?: () => Promise<boolean>
+  ) {
+    const url = this.config.base + '/functions/v1/pit-timing';
+    const release =
+      typeof this.config.release === 'string'
+        ? this.config.release
+        : await this.config.release();
+    let credentials = saved;
+    for (let attempt = 0; ; attempt++) {
+      const proof = await createProof(credentials, url, method, body, release);
+      if (allowed && !(await allowed()))
+        return new Response(null, { status: 403 });
+      const response = await fetch(url, {
+        method,
+        headers: {
+          apikey: this.config.publishableKey,
+          authorization: 'Bearer ' + credentials.access,
+          dpop: proof,
+          'content-type': 'application/json',
+        },
+        body: body || undefined,
+        redirect: 'error',
+        signal: AbortSignal.timeout(10000),
+      });
+      if (response.status !== 401 || attempt > 0) return response;
+      await response.body?.cancel();
+      credentials = await this.session(credentials, true);
+    }
+  }
+
+  download = () =>
+    this.run(async () =>
+      this.send(await this.session(await this.vault.load()), 'GET')
+    );
+
+  sync(body: string | undefined, allowed: () => Promise<boolean>) {
+    return this.run(async () => {
+      const saved = await this.vault.load();
+      if (!body || !(await allowed())) {
+        if (!saved?.summary) return;
+        const response = await this.send(await this.session(saved), 'DELETE');
+        if (response.status === 204) await this.ack(undefined);
+        return;
+      }
+      const digest = hash(body);
+      if (saved?.summary === digest || Buffer.byteLength(body) > 65536) return;
+      const credentials = await this.session(saved);
+      credentials.summary = 'pending';
+      await this.vault.save(credentials);
+      const response = await this.send(credentials, 'PUT', body, allowed);
+      if (response.status === 204) await this.ack(digest);
+    });
+  }
+
+  private async ack(summary: string | undefined) {
+    const latest = await this.vault.load();
+    if (latest) await this.vault.save({ ...latest, summary });
+  }
+}

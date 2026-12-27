@@ -38,6 +38,10 @@ export default defineConfig({
     tsconfigPaths: true,
   },
   define: {
+    COMMUNITY_PROJECT: JSON.stringify(process.env.COMMUNITY_PROJECT || ''),
+    COMMUNITY_PUBLISHABLE_KEY: JSON.stringify(
+      process.env.COMMUNITY_PUBLISHABLE_KEY || ''
+    ),
     APP_GIT_HASH: JSON.stringify(getGitHash()),
     POSTHOG_KEY: JSON.stringify(process.env.POSTHOG_KEY || ''),
   },

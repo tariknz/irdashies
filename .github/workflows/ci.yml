@@ -204,6 +204,10 @@ jobs:
     name: Build and sign Windows artifacts
     needs: [build, release-gate]
     if: needs.release-gate.outputs.should_release == 'true'
+    outputs:
+      digest: ${{ steps.signed.outputs.digest }}
+      signer: ${{ steps.signed.outputs.signer }}
+      version: ${{ steps.signed.outputs.version }}
     runs-on: windows-latest
     permissions:
       actions: read
@@ -243,6 +247,8 @@ jobs:
       - name: Package unsigned Windows application
         run: npx electron-forge package
         env:
+          COMMUNITY_PROJECT: ${{ vars.COMMUNITY_PROJECT }}
+          COMMUNITY_PUBLISHABLE_KEY: ${{ vars.COMMUNITY_PUBLISHABLE_KEY }}
           POSTHOG_KEY: ${{ secrets.POSTHOG_KEY }}
 
       - name: Verify packaged native iRacing addon
@@ -309,6 +315,7 @@ jobs:
           output-artifact-directory: signed-squirrel-package
 
       - name: Rebuild Squirrel installer from signed package
+        id: signed
         shell: pwsh
         run: |
           ./tools/signing/rebuild-squirrel.ps1 `
@@ -363,3 +370,27 @@ jobs:
         run: npx electron-forge release --from-make
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  register-release:
+    needs: release
+    if: github.repository == 'tariknz/irdashies' && github.ref == 'refs/heads/main' && inputs.signing_smoke_test != true && vars.COMMUNITY_PROJECT != ''
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/github-script@v8
+        env:
+          PROJECT: ${{ vars.COMMUNITY_PROJECT }}
+          DIGEST: ${{ needs.release.outputs.digest }}
+          SIGNER: ${{ needs.release.outputs.signer }}
+          VERSION: ${{ needs.release.outputs.version }}
+        with:
+          script: |
+            const { PROJECT, DIGEST, VERSION, SIGNER } = process.env;
+            if (!/^[a-z]{20}$/.test(PROJECT)) throw Error('Invalid community project');
+            const url = 'https://' + PROJECT + '.supabase.co/functions/v1/register-release';
+            const token = await core.getIDToken([url, DIGEST, VERSION, SIGNER].join('/'));
+            const response = await fetch(url, {
+              method: 'POST', redirect: 'error', headers: { Authorization: 'Bearer ' + token }
+            });
+            if (response.status !== 204) throw Error('Release registration failed ' + response.status);

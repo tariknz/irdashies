@@ -43,6 +43,11 @@ const isPct = (value: unknown) => isNumber(value) && value >= 0 && value <= 1;
 const hasContext = (value: Record<string, unknown>) =>
   isNumber(value.at) &&
   typeof value.build === 'string' &&
+  (value.raceKind === undefined ||
+    value.raceKind === 'ai' ||
+    value.raceKind === 'hosted' ||
+    value.raceKind === 'other' ||
+    value.raceKind === 'official') &&
   isNumber(value.seriesId) &&
   isNumber(value.trackId) &&
   isNumber(value.carId) &&
@@ -79,11 +84,6 @@ export const isTransitSample = (value: unknown): value is PitTransitSample =>
   isObject(value) &&
   hasContext(value) &&
   (value.source === 'player' || value.source === 'opponent') &&
-  (value.raceKind === undefined ||
-    value.raceKind === 'ai' ||
-    value.raceKind === 'hosted' ||
-    value.raceKind === 'other' ||
-    value.raceKind === 'official') &&
   (value.observation === undefined ||
     (value.source === 'opponent' &&
       value.raceKind === 'official' &&

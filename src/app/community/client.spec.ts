@@ -1,0 +1,205 @@
+import { expect, it, vi, beforeEach, afterEach } from 'vitest';
+import { app, safeStorage } from 'electron';
+import { tmpdir } from 'node:os';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { config, encryptedVault, syncSummary } from './client';
+import { Installation } from './installation';
+import { getAnalyticsOptOut, getPitTimingSharing } from '../storage/analytics';
+vi.mock('electron', () => ({
+  app: { isPackaged: false, getPath: () => '.' },
+  safeStorage: {
+    isAsyncEncryptionAvailable: vi.fn(async () => true),
+    getSelectedStorageBackend: () => 'os',
+    encryptStringAsync: async (s: string) =>
+      Buffer.from(s.split('').reverse().join('')),
+    decryptStringAsync: async (b: Buffer) => ({
+      result: b.toString().split('').reverse().join(''),
+    }),
+  },
+}));
+vi.mock('../storage/analytics', () => ({
+  getAnalyticsOptOut: vi.fn(() => false),
+  getPitTimingSharing: vi.fn(async () => true),
+}));
+const client = new Installation(
+  { base: 'https://example.test', release: 'local', publishableKey: 'public' },
+  { load: async () => undefined, save: async () => undefined }
+);
+const sync = vi.spyOn(client, 'sync').mockResolvedValue();
+beforeEach(() => {
+  sync.mockClear();
+  vi.mocked(getAnalyticsOptOut).mockReturnValue(false);
+  vi.mocked(getPitTimingSharing).mockResolvedValue(true);
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+it('only allows explicit local or isolated staging targets in development', () => {
+  vi.stubEnv('IRDASHIES_DEV_PUBLISHABLE_KEY', 'sb_publishable_test');
+  vi.stubEnv('IRDASHIES_DEV_PROJECT', 'a'.repeat(20));
+  vi.stubEnv('IRDASHIES_COMMUNITY', 'production');
+  expect(config(app.isPackaged)).toBeUndefined();
+  vi.stubEnv('IRDASHIES_COMMUNITY', 'local');
+  expect(config(false)?.base).toBe('http://127.0.0.1:54321');
+  vi.stubEnv('IRDASHIES_COMMUNITY', 'staging');
+  expect(config(false)?.github).toBeTypeOf('function');
+  vi.stubEnv('IRDASHIES_TELEMETRY_REPLAY', '1');
+  expect(config(false)).toBeUndefined();
+});
+it('refuses plaintext storage and never replaces an unreadable credential', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'installation-'));
+  try {
+    const file = join(folder, 'session');
+    const vault = encryptedVault(file);
+    const session = {
+      access: 'accesssecret',
+      refresh: 'refreshsecret',
+      privateKey: { kty: 'EC' },
+      expires: 1,
+    };
+    await vault.save(session);
+    expect(await readFile(file, 'utf8')).not.toContain(session.refresh);
+    expect(await vault.load()).toEqual(session);
+    vi.mocked(safeStorage.isAsyncEncryptionAvailable).mockResolvedValueOnce(
+      false
+    );
+    await expect(vault.load()).rejects.toThrow();
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+it('only sends official player service summaries and rechecks opt-outs', async () => {
+  const { getPitStopModelStore } = await import('../storage/pitStopModel');
+  const store = getPitStopModelStore();
+  const original = store.read();
+  vi.spyOn(store, 'read').mockReturnValue({
+    ...original,
+    service: {
+      'imsa:173': [
+        {
+          at: 123,
+          raceKind: 'official',
+          build: 'private',
+          seriesId: 5,
+          trackId: 434,
+          carId: 173,
+          carClassId: 2708,
+          ruleSet: 'imsa',
+          serviceSeconds: 7,
+          stationarySeconds: 8,
+          fuelAddedLitres: 15,
+          fuelSeconds: 6,
+          tankLitres: 100,
+          tankPct: 1,
+          tyresChanged: 0,
+          repairSeconds: 0,
+          optionalRepairSeconds: 0,
+          fastRepair: false,
+          tearOff: true,
+        },
+      ],
+    },
+  });
+  await syncSummary(client);
+  expect(JSON.parse(sync.mock.calls[0][0] ?? '')).toEqual({
+    schema: 2,
+    timings: {
+      'fuel10:imsa:173': { seconds: 4, count: 1 },
+      'overhead:imsa:173': { seconds: 2, count: 1 },
+    },
+  });
+  vi.mocked(getAnalyticsOptOut).mockReturnValue(true);
+  expect(await sync.mock.calls[0][1]()).toBe(false);
+  await syncSummary(client);
+  expect(sync.mock.calls[1][0]).toBeUndefined();
+});
+it('sends only an aggregated spectator report', async () => {
+  const { getPitStopModelStore } = await import('../storage/pitStopModel');
+  const store = getPitStopModelStore();
+  vi.spyOn(store, 'read').mockReturnValue({
+    ...store.read(),
+    service: {},
+    transit: {
+      example: [0, 1, 2].map((carIdx) => ({
+        source: 'opponent',
+        raceKind: 'official',
+        trackId: 127,
+        carClassId: 5,
+        pitSpeedLimitKph: 72.42,
+        windowSeconds: 50,
+        stationarySeconds: 10,
+        referenceSeconds: 17,
+        at: 42,
+        build: 'private',
+        seriesId: 92,
+        ruleSet: 'default',
+        carId: 3,
+        entryPct: 0.9,
+        exitPct: 0.05,
+        windowStartPct: 0.85,
+        windowEndPct: 0.1,
+        observation: {
+          subSessionId: 12345678,
+          sessionNum: 2,
+          carIdx,
+          lap: 7,
+          classAfter: 3,
+        },
+      })),
+    },
+  });
+  await syncSummary(client);
+  expect(JSON.parse(sync.mock.calls[0][0] ?? '')).toEqual({
+    schema: 2,
+    timings: {},
+    observations: [
+      {
+        race: expect.stringMatching(/^[a-f0-9]{24}$/),
+        key: '127:5:724',
+        seconds: 23,
+        count: 3,
+      },
+    ],
+  });
+});
+it('keeps unlabelled and AI samples local', async () => {
+  const { getPitStopModelStore } = await import('../storage/pitStopModel');
+  const store = getPitStopModelStore();
+  vi.spyOn(store, 'read').mockReturnValue({
+    ...store.read(),
+    transit: {
+      example: [
+        {
+          source: 'player',
+          raceKind: 'official',
+          trackId: 127,
+          carClassId: 5,
+          pitSpeedLimitKph: 72.42,
+          windowSeconds: 50,
+          stationarySeconds: 10,
+          referenceSeconds: 17,
+          at: 42,
+          build: 'private',
+          seriesId: 0,
+          ruleSet: 'default',
+          carId: 3,
+          entryPct: 0.9,
+          exitPct: 0.05,
+          windowStartPct: 0.85,
+          windowEndPct: 0.1,
+        },
+      ],
+    },
+  });
+  await syncSummary(client);
+  expect(JSON.parse(sync.mock.calls[0][0] ?? '')).toEqual({
+    schema: 2,
+    timings: { '127:5:724': { seconds: 23, count: 1 } },
+  });
+  for (const raceKind of [undefined, 'ai'] as const) {
+    store.read().transit.example[0].raceKind = raceKind;
+    await syncSummary(client);
+    expect(sync.mock.calls.at(-1)?.[0]).toBeUndefined();
+  }
+});
