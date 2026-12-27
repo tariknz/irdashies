@@ -988,7 +988,7 @@ export class OverlayManager {
     );
   }
 
-  private isSettingsWebContents(webContents: Electron.WebContents): boolean {
+  public isSettingsWebContents(webContents: Electron.WebContents): boolean {
     const win = this.currentSettingsWindow;
     return !!win && !win.isDestroyed() && win.webContents.id === webContents.id;
   }

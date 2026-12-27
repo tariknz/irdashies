@@ -15,7 +15,7 @@ import { PostHogProvider } from '../analytics';
 const eventUuid = 'a1111111-1111-4111-8111-111111111111';
 const event: EventMessage = {
   distinctId: 'test-installation',
-  event: 'pit_lane_calibration',
+  event: 'radar_pole_side',
   uuid: eventUuid,
   timestamp: new Date('2026-01-01T00:00:00.000Z'),
   properties: { data_hash: 'a'.repeat(64), track_count: 0, tracks: {} },

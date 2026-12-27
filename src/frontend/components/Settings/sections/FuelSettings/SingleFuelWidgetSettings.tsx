@@ -216,6 +216,16 @@ export const SingleFuelWidgetSettings = ({
                       onChange={handleConfigChange}
                     />
 
+                    <SettingsSection title={t('settings.pitRejoin.title')}>
+                      <p className="text-sm text-slate-400">
+                        {t('settings.pitRejoin.description')}
+                      </p>
+                      <SettingProp path="rejoinPosition" />
+                      <SettingProp path="rejoinTraffic" />
+                      <SettingProp path="rejoinIdentity" />
+                      <SettingProp path="rejoinWhen" />
+                      <SettingProp path="rejoinShowLoss" />
+                    </SettingsSection>
                     <PitStrategySection
                       settings={settings}
                       onChange={handleConfigChange}

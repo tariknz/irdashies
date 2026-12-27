@@ -10,6 +10,7 @@ import {
 import { SessionVisibility } from '../components/SessionVisibility';
 import { SettingsSection } from '../components/SettingSection';
 import { SettingDivider } from '../components/SettingDivider';
+import { SettingToggleRow } from '../components/SettingToggleRow';
 import { SettingProps, settingPropFor } from '../components/SettingProp';
 import { useT } from '@irdashies/i18n';
 
@@ -97,6 +98,32 @@ export const FlatTrackMapSettings = ({
                     <SettingProp path="trackOutlineWidth" />
 
                     <SettingProp path="invertTrackColors" />
+
+                    <SettingDivider />
+
+                    <SettingToggleRow
+                      title={t('settings.pitExitEstimate.title')}
+                      description={t('settings.pitExitEstimate.description')}
+                      enabled={
+                        settings.config.pitExitEstimate?.enabled ?? false
+                      }
+                      onToggle={(newValue) =>
+                        handleConfigChange({
+                          pitExitEstimate: {
+                            showWhen:
+                              settings.config.pitExitEstimate?.showWhen ??
+                              'always',
+                            enabled: newValue,
+                          },
+                        })
+                      }
+                    />
+
+                    {settings.config.pitExitEstimate?.enabled && (
+                      <SettingsSection>
+                        <SettingProp path="pitExitEstimate.showWhen" />
+                      </SettingsSection>
+                    )}
                   </SettingsSection>
                 </>
               )}

@@ -20,6 +20,14 @@ const isPct = (value: unknown): value is number | null =>
     value >= 0 &&
     value <= 1);
 
+const markers = [
+  ['pitEntryPct', 'pitEntrySource'],
+  ['pitExitPct', 'pitExitSource'],
+  ['pitRoadEntryPct', 'pitRoadEntrySource'],
+  ['pitRoadExitPct', 'pitRoadExitSource'],
+] as const;
+const fields = new Set<string>(markers.flat());
+
 const isTrackData = (
   trackId: string,
   value: unknown
@@ -33,14 +41,13 @@ const isTrackData = (
     return false;
   const record = value as Record<string, unknown>;
   return (
-    Object.keys(record).every((key) =>
-      ['pitEntryPct', 'pitExitPct', 'pitEntrySource', 'pitExitSource'].includes(
-        key
-      )
-    ) &&
-    [record.pitEntrySource, record.pitExitSource].every(
-      (source) =>
-        source === undefined || source === 'manual' || source === 'confirmed'
+    Object.keys(record).every((key) => fields.has(key)) &&
+    markers.every(
+      ([pct, source]) =>
+        (record[pct] === undefined || isPct(record[pct])) &&
+        (record[source] === undefined ||
+          record[source] === 'manual' ||
+          record[source] === 'confirmed')
     ) &&
     Object.hasOwn(record, 'pitEntryPct') &&
     Object.hasOwn(record, 'pitExitPct') &&
@@ -55,11 +62,14 @@ interface LoadedPitLaneData {
 }
 
 function clearEmptySources(data: SavedPitLaneData): boolean {
-  const clearEntry = data.pitEntryPct === null && data.pitEntrySource;
-  const clearExit = data.pitExitPct === null && data.pitExitSource;
-  if (clearEntry) delete data.pitEntrySource;
-  if (clearExit) delete data.pitExitSource;
-  return !!(clearEntry || clearExit);
+  let changed = false;
+  for (const [pct, source] of markers) {
+    if (data[pct] == null && data[source]) {
+      Reflect.deleteProperty(data, source);
+      changed = true;
+    }
+  }
+  return changed;
 }
 
 /** Shared cache prevents concurrent read/modify/write calls losing other tracks. */
@@ -70,8 +80,18 @@ export class PitLaneDataStore {
   private dirty = false;
   private editing = false;
   private readonly incompleteReadTracks = new Set<string>();
+  private readonly listeners = new Set<(trackId: string) => void>();
 
   constructor(private readonly filePath: string) {}
+
+  onChange(listener: (trackId: string) => void) {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private notify(trackId: string) {
+    for (const listener of this.listeners) listener(trackId);
+  }
 
   private load(): Promise<LoadedPitLaneData> {
     if (this.loading) return this.loading;
@@ -150,12 +170,12 @@ export class PitLaneDataStore {
     const existing = data.get(trackId);
     // Old renderer clients may still send single, unconfirmed observations.
     if (
-      (update.pitEntryPct !== undefined &&
-        existing?.pitEntrySource &&
-        (existing.pitEntrySource === 'manual' || !update.pitEntrySource)) ||
-      (update.pitExitPct !== undefined &&
-        existing?.pitExitSource &&
-        (existing.pitExitSource === 'manual' || !update.pitExitSource))
+      markers.some(
+        ([pct, source]) =>
+          update[pct] !== undefined &&
+          existing?.[source] &&
+          (existing[source] === 'manual' || !update[source])
+      )
     )
       return false;
     data.set(trackId, {
@@ -170,6 +190,7 @@ export class PitLaneDataStore {
         logger.error('Failed to write pitLaneData.json', safeReadError(error))
       );
     }, 250);
+    this.notify(trackId);
     return true;
   }
 
@@ -197,6 +218,7 @@ export class PitLaneDataStore {
       if (existing) data.set(trackId, existing);
       throw error;
     }
+    this.notify(trackId);
   }
 
   async flush(): Promise<void> {
@@ -312,12 +334,9 @@ export class PitLaneDataStore {
       const before = previous.get(trackId);
       if (clearEmptySources(value)) tagged = true;
       // A user may edit one position without overriding the opposite line.
-      for (const [pct, source] of [
-        ['pitEntryPct', 'pitEntrySource'],
-        ['pitExitPct', 'pitExitSource'],
-      ] as const) {
+      for (const [pct, source] of markers) {
         if (
-          value[pct] !== null &&
+          value[pct] != null &&
           value[pct] !== before?.[pct] &&
           value[source] !== 'manual'
         ) {
@@ -333,10 +352,11 @@ export class PitLaneDataStore {
       const after = next.get(trackId);
       if (
         this.incompleteReadTracks.has(trackId) ||
-        before?.pitEntryPct !== after?.pitEntryPct ||
-        before?.pitExitPct !== after?.pitExitPct ||
-        before?.pitEntrySource !== after?.pitEntrySource ||
-        before?.pitExitSource !== after?.pitExitSource
+        markers.some(
+          ([pct, source]) =>
+            before?.[pct] !== after?.[pct] ||
+            before?.[source] !== after?.[source]
+        )
       ) {
         changes.push({ trackId, data: after ?? null });
       }
@@ -351,6 +371,7 @@ export class PitLaneDataStore {
     this.incompleteReadTracks.clear();
     this.loading = Promise.resolve({ data: next, writable: true });
     this.editing = false;
+    for (const { trackId } of changes) this.notify(trackId);
     return changes;
   }
 }
@@ -359,6 +380,8 @@ const store = new PitLaneDataStore(
   path.join(app.getPath('userData'), 'pitLaneData.json')
 );
 export const getPitLaneDataForTrack = (trackId: string) => store.get(trackId);
+export const onPitLaneChange = (listener: (trackId: string) => void) =>
+  store.onChange(listener);
 export const updatePitLaneDataForTrack = (
   trackId: string,
   data: Partial<SavedPitLaneData>

@@ -1,8 +1,39 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { readData, writeData } from './storage';
+import { readData, readPreference, writeData, writeDataAsync } from './storage';
 
-vi.mock('./storage', () => ({ readData: vi.fn(), writeData: vi.fn() }));
+vi.mock('./storage', () => ({
+  readData: vi.fn(),
+  writeData: vi.fn(),
+  readPreference: vi.fn(),
+  writeDataAsync: vi.fn(),
+}));
 vi.mock('../logger', () => ({ default: { error: vi.fn() } }));
+
+describe('pit timing sharing', () => {
+  it.each([
+    [undefined, undefined, true],
+    [undefined, '0', false],
+    [false, undefined, false],
+    [false, '1', false],
+    [true, undefined, true],
+    ['false', undefined, false],
+    [null, undefined, false],
+  ] as const)(
+    'resolves preference %s with pilot flag %s to %s',
+    async (stored, flag, expected) => {
+      vi.stubEnv('IRDASHIES_SHARE_PIT_TIMINGS', flag);
+      try {
+        vi.mocked(readPreference).mockResolvedValueOnce(stored);
+        const { getPitTimingSharing } = await import('./analytics');
+        expect(await getPitTimingSharing()).toBe(expected);
+        expect(readPreference).toHaveBeenCalledWith('sharePitTimings');
+        expect(writeDataAsync).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    }
+  );
+});
 
 describe('analytics consent cache', () => {
   beforeEach(() => {

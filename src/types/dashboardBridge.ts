@@ -103,6 +103,9 @@ export interface DashboardBridge {
   getWheelImageAsDataUrl?: (filename: string) => Promise<string | null>;
   /** Browser source transport only. Notifies subscribers when a socket opens. */
   onConnectionOpened?: (callback: () => void) => () => void;
+  /** Consent is only available in the desktop Settings window. */
+  getPitTimingSharing?: () => Promise<boolean>;
+  setPitTimingSharing?: (enabled: boolean) => Promise<void>;
   getAnalyticsOptOut: () => Promise<boolean>;
   setAnalyticsOptOut: (optOut: boolean) => Promise<void>;
   getCycleProfiles?: () => Promise<boolean>;

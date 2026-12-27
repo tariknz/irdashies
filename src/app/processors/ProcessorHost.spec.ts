@@ -74,6 +74,71 @@ const definition = <K extends ProcessorChannel>(
 });
 
 describe('ProcessorHost', () => {
+  it('records only the required channels during a live race without widgets', () => {
+    const bus = new ChannelBus();
+    const pit = fakeProcessor('pit-stop-estimate.snapshot', 10);
+    const lap = fakeProcessor('reference-laps.snapshot', 60);
+    const fuel = fakeProcessor('fuel.projection', 10);
+    const host = new ProcessorHost({
+      bus,
+      metrics: metrics(),
+      definitions: [
+        definition(lap.channel, () => lap),
+        definition(fuel.channel, () => fuel),
+        {
+          ...definition(pit.channel, () => pit, [lap.channel, fuel.channel]),
+          sessionRecorder: {
+            when: (_, num) => num === 1,
+            dependencies: [lap.channel],
+          },
+        },
+      ],
+    });
+    const tick = (t: number) =>
+      host.onFrame({ SessionTick: { value: [t] } } as Telemetry, true);
+    host.enterSession(false);
+    host.onSession({} as Session, 0);
+    tick(1);
+    expect(pit.onFrame).not.toHaveBeenCalled();
+    host.onSession({} as Session, 1);
+    tick(12);
+    expect(lap.onFrame).toHaveBeenCalledOnce();
+    expect(pit.onFrame).toHaveBeenCalledOnce();
+    expect(fuel.init).not.toHaveBeenCalled();
+    host.onSession({} as Session, 2);
+    tick(24);
+    host.enterSession(true);
+    host.onSession({} as Session, 1);
+    tick(36);
+    expect(pit.onFrame).toHaveBeenCalledOnce();
+    expect(lap.onFrame).toHaveBeenCalledOnce();
+    host.dispose();
+    bus.dispose();
+  });
+
+  it('keeps a local validation recorder and its dependencies running without an overlay', () => {
+    const bus = new ChannelBus();
+    const pit = fakeProcessor('pit-stop-estimate.snapshot', 10);
+    const lap = fakeProcessor('reference-laps.snapshot', 10);
+    const host = new ProcessorHost({
+      bus,
+      metrics: metrics(),
+      definitions: [
+        definition(lap.channel, () => lap),
+        {
+          ...definition(pit.channel, () => pit, [lap.channel]),
+          recordWithoutSubscribers: true,
+        },
+      ],
+    });
+    host.onFrame({ SessionTick: { value: [1] } } as Telemetry, true);
+    expect(lap.onFrame).toHaveBeenCalledOnce();
+    expect(pit.onFrame).toHaveBeenCalledOnce();
+    expect(bus.subscriberCount(pit.channel)).toBe(0);
+    host.dispose();
+    bus.dispose();
+  });
+
   it.each(['lap-trace.sample', 'driver-controls.snapshot'] as const)(
     'delivers every changed %s sample when several SDK ticks arrive together',
     (channel) => {

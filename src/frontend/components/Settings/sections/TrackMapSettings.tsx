@@ -299,6 +299,32 @@ export const TrackMapSettings = ({
                         <SettingProp path="turnLabels.labelFontSize" />
                       </SettingsSection>
                     )}
+
+                    <SettingDivider />
+
+                    <SettingToggleRow
+                      title={t('settings.pitExitEstimate.title')}
+                      description={t('settings.pitExitEstimate.description')}
+                      enabled={
+                        settings.config.pitExitEstimate?.enabled ?? false
+                      }
+                      onToggle={(newValue) =>
+                        handleConfigChange({
+                          pitExitEstimate: {
+                            showWhen:
+                              settings.config.pitExitEstimate?.showWhen ??
+                              'always',
+                            enabled: newValue,
+                          },
+                        })
+                      }
+                    />
+
+                    {settings.config.pitExitEstimate?.enabled && (
+                      <SettingsSection>
+                        <SettingProp path="pitExitEstimate.showWhen" />
+                      </SettingsSection>
+                    )}
                   </SettingsSection>
                 )}
 

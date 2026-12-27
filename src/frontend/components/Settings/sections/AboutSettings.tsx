@@ -8,7 +8,10 @@ import { useT } from '@irdashies/i18n';
 export const AboutSettings = () => {
   const t = useT('settings');
   const { version, bridge } = useDashboard();
-  const [analyticsEnabled, setAnalyticsEnabled] = useState<boolean>(true);
+  const [analyticsEnabled, setAnalyticsEnabled] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const [sharingError, setSharingError] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   useEffect(() => {
@@ -16,8 +19,10 @@ export const AboutSettings = () => {
       try {
         const optOut = await bridge.getAnalyticsOptOut();
         setAnalyticsEnabled(optOut === false);
+        setSharing((await bridge.getPitTimingSharing?.()) === true);
       } catch (error) {
-        logger.error('Failed to load analytics opt-out setting:', error);
+        setSharingError(true);
+        logger.error('Failed to load analytics preferences:', error);
       } finally {
         setIsLoading(false);
       }
@@ -25,6 +30,21 @@ export const AboutSettings = () => {
 
     loadOptOut();
   }, [bridge]);
+
+  const handleTimingChange = async (checked: boolean) => {
+    if (!bridge.setPitTimingSharing) return;
+    setSaving(true);
+    try {
+      await bridge.setPitTimingSharing(checked);
+      setSharing(checked);
+      setSharingError(false);
+    } catch (error) {
+      setSharingError(true);
+      logger.error('Failed to save pit timing preference:', error);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const handleAnalyticsChange = async (checked: boolean) => {
     try {
@@ -249,6 +269,41 @@ export const AboutSettings = () => {
               </p>
             </label>
           </div>
+          {bridge.getPitTimingSharing && bridge.setPitTimingSharing && (
+            <div className="flex items-start gap-3 p-4 bg-slate-800/50 rounded-lg border border-slate-700">
+              <input
+                type="checkbox"
+                id="share-pit-timings"
+                checked={sharing}
+                onChange={(e) => handleTimingChange(e.target.checked)}
+                disabled={
+                  isLoading || saving || (!analyticsEnabled && !sharing)
+                }
+                className="mt-1 w-4 h-4 text-accent-600 bg-slate-700 border-settings-boundary rounded focus:ring-accent-500 focus:ring-2 disabled:opacity-50"
+              />
+              <label
+                htmlFor="share-pit-timings"
+                className="flex-1 text-sm text-slate-300 cursor-pointer"
+              >
+                <span className="font-medium">
+                  {t('about.pitTiming.title')}
+                </span>
+                <p className="mt-1 text-slate-400">
+                  {t('about.pitTiming.description')}
+                </p>
+                {!analyticsEnabled && !isLoading && (
+                  <p className="mt-2 text-slate-300">
+                    {t('about.pitTiming.disabled')}
+                  </p>
+                )}
+                {sharingError && (
+                  <p role="alert" className="mt-2 text-red-300">
+                    {t('about.pitTiming.error')}
+                  </p>
+                )}
+              </label>
+            </div>
+          )}
         </div>
       </div>
     </div>
