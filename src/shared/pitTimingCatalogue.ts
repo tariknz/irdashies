@@ -1,4 +1,4 @@
-export type CommunityTable = Record<
+export type PitTimingCatalogue = Record<
   string,
   { seconds: number; spread: number; contributors: number; source?: 'baseline' }
 >;
@@ -34,7 +34,7 @@ export const MIN_CONTRIBUTORS = 5;
 
 // Validate the whole catalogue before replacing the previous one. A partial or incompatible
 // update must never evict a known-good catalogue.
-export function parseCatalogue(value: unknown): CommunityTable | null {
+export function parseCatalogue(value: unknown): PitTimingCatalogue | null {
   if (
     !record(value) ||
     (value.version !== 1 && value.version !== 2) ||
@@ -42,7 +42,7 @@ export function parseCatalogue(value: unknown): CommunityTable | null {
     Object.keys(value).length !== 2
   )
     return null;
-  const table: CommunityTable = {};
+  const table: PitTimingCatalogue = {};
   for (const [key, row] of Object.entries(value.timings)) {
     const observed = key.startsWith('observed:');
     if (!record(row)) return null;

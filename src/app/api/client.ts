@@ -2,14 +2,14 @@ import { app, safeStorage } from 'electron';
 import { parseEnv } from 'node:util';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { readFile, writeFile, rename, rm } from 'node:fs/promises';
+import { readFile, writeFile, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
-  CommunityAccessDenied,
+  ApiAccessDenied,
   MAX_SUMMARY_BYTES,
   Installation,
   type Vault,
-  type CommunityConfig,
+  type ApiConfig,
 } from './installation';
 import { readPitLaneMarkers } from './pitLaneMarkers';
 import logger from '../logger';
@@ -23,15 +23,15 @@ import { getPitStopModelStore } from '../storage/pitStopModel';
 import {
   summarizeTiming,
   summarizeObservations,
-} from '../processors/pitStop/communityTiming';
+} from '../processors/pitStop/pitTimingCatalogue';
 
-declare const COMMUNITY_PROJECT: string;
-declare const COMMUNITY_PUBLISHABLE_KEY: string;
+declare const IRDASHIES_API_PROJECT: string;
+declare const IRDASHIES_API_PUBLISHABLE_KEY: string;
 
 export async function config(
   packaged: boolean,
-  keyFile = '.env.community.local'
-): Promise<(Omit<CommunityConfig, 'release'> & { mode: string }) | undefined> {
+  keyFile = '.env.api.local'
+): Promise<(Omit<ApiConfig, 'release'> & { mode: string }) | undefined> {
   if (
     process.env.IRDASHIES_TELEMETRY_REPLAY ||
     process.env.IRDASHIES_LMU_REPLAY ||
@@ -39,7 +39,9 @@ export async function config(
   )
     return;
   if (!packaged) {
-    const mode = process.env.IRDASHIES_COMMUNITY;
+    // Honour an existing local/off setting until the developer updates it.
+    const mode =
+      process.env.IRDASHIES_API_MODE ?? process.env.IRDASHIES_COMMUNITY;
     if (mode === 'local' && process.env.IRDASHIES_DEV_PUBLISHABLE_KEY)
       return {
         mode,
@@ -79,8 +81,8 @@ export async function config(
       return;
     }
   }
-  const project = COMMUNITY_PROJECT;
-  const publishableKey = COMMUNITY_PUBLISHABLE_KEY;
+  const project = IRDASHIES_API_PROJECT;
+  const publishableKey = IRDASHIES_API_PUBLISHABLE_KEY;
   if (
     !/^[a-z]{20}$/.test(project) ||
     !publishableKey.startsWith('sb_publishable_')
@@ -238,10 +240,10 @@ export function startSummarySync(client: Installation) {
         deniedDelay = retryDelay;
       } catch (error) {
         let delay = retryDelay;
-        if (error instanceof CommunityAccessDenied) {
+        if (error instanceof ApiAccessDenied) {
           if (deniedDelay === retryDelay)
             logger.error(
-              `[Community] Access denied (HTTP ${error.status}). Retrying pit timing sync. Any pending withdrawal remains unconfirmed.`
+              `[irDashies API] Access denied (HTTP ${error.status}). Retrying pit timing sync. Any pending withdrawal remains unconfirmed.`
             );
           delay = deniedDelay;
           deniedDelay = Math.min(2 * deniedDelay, 60 * 60_000);
@@ -263,11 +265,24 @@ export function startSummarySync(client: Installation) {
   };
 }
 
-export async function communityClient(directory: string) {
+async function installationVault(directory: string, scope: string) {
+  // Keep using a previous installation's vault, including any pending DELETE.
+  // Only a confirmed missing file permits creating a new identity.
+  const legacy = join(directory, 'community-' + scope + '.bin');
+  try {
+    await stat(legacy);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT')
+      return encryptedVault(join(directory, 'api-' + scope + '.bin'));
+  }
+  return encryptedVault(legacy);
+}
+
+export async function createApiClient(directory: string) {
   const options = await config(app.isPackaged);
   if (!options) return;
   const scope = options.mode + '-' + new URL(options.base).hostname;
-  const vault = encryptedVault(join(directory, 'community-' + scope + '.bin'));
+  const vault = await installationVault(directory, scope);
   // Share the executable digest between catalogue reads and summary sync.
   const client = new Installation(
     {

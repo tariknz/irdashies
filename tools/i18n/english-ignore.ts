@@ -125,9 +125,8 @@ export const IGNORE: readonly IgnoreRule[] = [
     text: /^\w+$/,
   },
   {
-    reason:
-      'Community timing request headers, HTTP method and signing algorithm',
-    file: /^src\/app\/community\/installation\.ts$/,
+    reason: 'irDashies API request headers, HTTP method and signing algorithm',
+    file: /^src\/app\/api\/installation\.ts$/,
     usage:
       /^(field:(authorization|method|alg)|call:(importJWK|generateKeyPair))$/,
     text: /^(Bearer \{\{access\}\}|POST|ES256)$/,

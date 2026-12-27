@@ -3,7 +3,7 @@ import { exportJWK, generateKeyPair, importJWK, SignJWT, type JWK } from 'jose';
 
 export const MAX_SUMMARY_BYTES = 64 * 1024;
 
-export interface CommunityConfig {
+export interface ApiConfig {
   base: string;
   useApiDomain?: boolean;
   publishableKey: string;
@@ -21,10 +21,10 @@ export interface Credentials {
   summary?: string;
 }
 
-export class CommunityAccessDenied extends Error {
+export class ApiAccessDenied extends Error {
   constructor(readonly status: number) {
     super();
-    this.name = 'CommunityAccessDenied';
+    this.name = 'ApiAccessDenied';
   }
 }
 
@@ -65,7 +65,7 @@ export class Installation {
   private queue = Promise.resolve();
   private readonly downloads = new AbortController();
   constructor(
-    private config: CommunityConfig,
+    private config: ApiConfig,
     private vault: Vault
   ) {}
 
@@ -112,8 +112,8 @@ export class Installation {
     });
     // Never re-enrol on denial, an expired refresh grant or a network error.
     if (saved && [400, 401, 403, 422].includes(auth.status))
-      throw new CommunityAccessDenied(auth.status);
-    if (!auth.ok) throw Error('Community authentication unavailable');
+      throw new ApiAccessDenied(auth.status);
+    if (!auth.ok) throw Error('irDashies API authentication unavailable');
     const data = await auth.json();
     if (
       typeof data.access_token !== 'string' ||
@@ -123,7 +123,7 @@ export class Installation {
       !Number.isFinite(data.expires_in) ||
       data.expires_in <= 0
     )
-      throw Error('Invalid community session');
+      throw Error('Invalid irDashies API session');
     const privateKey =
       saved?.privateKey ??
       (await exportJWK(
@@ -185,7 +185,7 @@ export class Installation {
           (response.status === 401 || response.status === 403)
         ) {
           await response.body?.cancel();
-          throw new CommunityAccessDenied(response.status);
+          throw new ApiAccessDenied(response.status);
         }
         return response;
       }
@@ -228,7 +228,8 @@ export class Installation {
         const credentials =
           saved.expires > Date.now() ? saved : await this.session(saved);
         const response = await this.send(credentials, 'DELETE');
-        if (response.status !== 204) throw Error('Community withdrawal failed');
+        if (response.status !== 204)
+          throw Error('Pit timing withdrawal failed');
         await this.ack(undefined);
         return;
       }
@@ -247,7 +248,7 @@ export class Installation {
         response.status === 429 ||
         response.status >= 500
       )
-        throw Error('Community upload temporarily unavailable');
+        throw Error('Pit timing upload temporarily unavailable');
       if (response.status === 204) await this.ack(digest);
     });
   }

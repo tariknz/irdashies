@@ -12,7 +12,7 @@ vi.mock('@irdashies/context', () => ({
   useDashboard: () => ({ bridge, version: 'test' }),
 }));
 const timing = () =>
-  screen.getByRole('checkbox', { name: /Share iRacing pit stop times/ });
+  screen.getByRole('checkbox', { name: /^Pit Timing Sharing/ });
 
 beforeEach(() => {
   vi.clearAllMocks();

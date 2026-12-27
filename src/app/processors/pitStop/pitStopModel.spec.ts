@@ -266,16 +266,16 @@ describe('resolveLaneLoss', () => {
     expect(resolveLaneLoss(input)?.source).toBe('model');
   });
 
-  it('keeps a community baseline ahead of opponent observations', () => {
+  it('keeps a consensus estimate ahead of opponent observations', () => {
     const file = emptyFile();
-    const input = { ...base, file, community: { seconds: 23, spread: 2 } };
+    const input = { ...base, file, catalogue: { seconds: 23, spread: 2 } };
     file.transit['10:20'] = [transit()];
-    expect(resolveLaneLoss(input)?.source).toBe('community');
+    expect(resolveLaneLoss(input)?.source).toBe('consensus');
     file.transit['10:20'].push(transit({ at: 2, windowSeconds: 76 }));
     expect(resolveLaneLoss({ ...base, file })?.source).toBe('model');
     file.transit['10:20'].push(transit({ at: 3, windowSeconds: 61 }));
     expect(resolveLaneLoss(input)).toMatchObject({
-      source: 'community',
+      source: 'consensus',
       seconds: 23,
     });
   });
@@ -339,13 +339,13 @@ describe('resolveLaneLoss', () => {
     expect(resolveLaneLoss({ ...base, file })?.seconds).toBeCloseTo(27);
   });
 
-  it('prefers local measurements at the current limit, then a community estimate', () => {
+  it('prefers local measurements at the current limit, then a consensus estimate', () => {
     const file = emptyFile();
     file.transit['10:20'] = [transit({ source: 'player' })];
-    const input = { ...base, file, community: { seconds: 23, spread: 2 } };
+    const input = { ...base, file, catalogue: { seconds: 23, spread: 2 } };
     expect(resolveLaneLoss(input)?.source).toBe('learnedCar');
     expect(resolveLaneLoss({ ...input, pitSpeedLimitKph: 80 })).toMatchObject({
-      source: 'community',
+      source: 'consensus',
       nearSeconds: 21,
       farSeconds: 25,
     });
@@ -359,7 +359,7 @@ describe('resolveLaneLoss', () => {
       nominalLapSeconds: 90,
       raceKind: 'official' as const,
       baseline: { seconds: 21, spread: 4 },
-      communityObserved: { seconds: 25, spread: 2 },
+      catalogueObserved: { seconds: 25, spread: 2 },
     };
     expect(resolveLaneLoss(input)).toMatchObject({
       source: 'observed',
@@ -371,9 +371,9 @@ describe('resolveLaneLoss', () => {
       modelLaneLoss(input)
     );
     expect(
-      resolveLaneLoss({ ...input, community: { seconds: 23, spread: 2 } })
+      resolveLaneLoss({ ...input, catalogue: { seconds: 23, spread: 2 } })
         ?.source
-    ).toBe('community');
+    ).toBe('consensus');
     file.transit['10:20'] = [transit({ source: 'player' })];
     expect(resolveLaneLoss(input)?.source).toBe('learnedCar');
   });

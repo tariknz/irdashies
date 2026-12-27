@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readPitLaneMarkers } from './pitLaneMarkers';
 
-describe('community pit lane markers', () => {
+describe('pit lane markers for the API', () => {
   let directory: string;
   const save = (text: string) =>
     writeFile(join(directory, 'pitLaneData.json'), text);

@@ -25,7 +25,7 @@ const ALL_TYRES = 0b1111;
 const SPREAD_SECONDS: Record<PitEstimateSource, number> = {
   baseline: 5,
   observed: 3,
-  community: 3,
+  consensus: 3,
   override: 0.5,
   learnedCar: 1,
   learnedClass: 2,
@@ -205,8 +205,8 @@ export interface LaneLossInput {
   raceKind?: PitTransitSample['raceKind'];
   maxStationarySeconds?: number;
   nominalLapSeconds?: number;
-  community?: { seconds: number; spread: number } & PitTransitionLoss;
-  communityObserved?: { seconds: number; spread: number };
+  catalogue?: { seconds: number; spread: number } & PitTransitionLoss;
+  catalogueObserved?: { seconds: number; spread: number };
   baseline?: { seconds: number; spread: number };
 }
 
@@ -291,7 +291,7 @@ export function transitionLoss(
 }
 
 export const resolveLaneLoss = (input: LaneLossInput): Estimate | null => {
-  const { file, trackId, carId, carClassId, reference, community } = input;
+  const { file, trackId, carId, carClassId, reference, catalogue } = input;
   const player: PitTransitSample[] = [];
   const opponents: PitTransitSample[] = [];
   for (const [key, samples] of Object.entries(file.transit)) {
@@ -336,20 +336,20 @@ export const resolveLaneLoss = (input: LaneLossInput): Estimate | null => {
     }
     return learned;
   }
-  if (community) {
-    const { seconds, spread } = community;
+  if (catalogue) {
+    const { seconds, spread } = catalogue;
     return {
       seconds,
       nearSeconds: Math.max(0, seconds - spread),
       farSeconds: seconds + spread,
-      source: 'community',
-      approachSeconds: community.approachSeconds,
-      mergeSeconds: community.mergeSeconds,
+      source: 'consensus',
+      approachSeconds: catalogue.approachSeconds,
+      mergeSeconds: catalogue.mergeSeconds,
     };
   }
 
-  if (input.raceKind === 'official' && input.communityObserved) {
-    const { seconds, spread } = input.communityObserved;
+  if (input.raceKind === 'official' && input.catalogueObserved) {
+    const { seconds, spread } = input.catalogueObserved;
     const band = Math.max(spread, SPREAD_SECONDS.observed);
     return {
       source: 'observed',
@@ -483,7 +483,7 @@ export const adjustModelApproach = (
 // Service
 
 export interface ServiceRuleInput {
-  community?: {
+  catalogue?: {
     tenLitreSeconds?: number;
     fuelBaselineSpread?: number;
     tyreBaselineSpread?: number;
@@ -646,11 +646,11 @@ export const resolveServiceRule = (
   } else if (classRate !== null) {
     rule.fuelLitresPerSecond = classRate;
     fuelRateSource = 'learnedClass';
-  } else if (input.community?.tenLitreSeconds) {
-    rule.fuelLitresPerSecond = 10 / input.community.tenLitreSeconds;
+  } else if (input.catalogue?.tenLitreSeconds) {
+    rule.fuelLitresPerSecond = 10 / input.catalogue.tenLitreSeconds;
     fuelRateSource =
-      input.community.fuelBaselineSpread === undefined
-        ? 'community'
+      input.catalogue.fuelBaselineSpread === undefined
+        ? 'consensus'
         : 'baseline';
   }
 
@@ -665,9 +665,9 @@ export const resolveServiceRule = (
   } else if (classOverhead !== null) {
     rule.overheadSeconds = classOverhead;
     overheadSource = 'learnedClass';
-  } else if (input.community?.overheadSeconds !== undefined) {
-    rule.overheadSeconds = input.community.overheadSeconds;
-    overheadSource = 'community';
+  } else if (input.catalogue?.overheadSeconds !== undefined) {
+    rule.overheadSeconds = input.catalogue.overheadSeconds;
+    overheadSource = 'consensus';
   }
   if (override?.overheadSeconds !== undefined) {
     rule.overheadSeconds = override.overheadSeconds;
@@ -697,14 +697,14 @@ export const resolveServiceRule = (
     rule.fourTyreSeconds = classTyres;
     tyreSource = 'learnedClass';
   } else if (
-    input.community?.fourTyreStopSeconds &&
-    input.community.fourTyreStopSeconds > rule.overheadSeconds
+    input.catalogue?.fourTyreStopSeconds &&
+    input.catalogue.fourTyreStopSeconds > rule.overheadSeconds
   ) {
     rule.fourTyreSeconds =
-      input.community.fourTyreStopSeconds - rule.overheadSeconds;
+      input.catalogue.fourTyreStopSeconds - rule.overheadSeconds;
     tyreSource =
-      input.community.tyreBaselineSpread === undefined
-        ? 'community'
+      input.catalogue.tyreBaselineSpread === undefined
+        ? 'consensus'
         : 'baseline';
   }
 
@@ -722,11 +722,11 @@ export const resolveServiceRule = (
     fuelRateSource,
     fuelBaselineSpread:
       fuelRateSource === 'baseline'
-        ? input.community?.fuelBaselineSpread
+        ? input.catalogue?.fuelBaselineSpread
         : undefined,
     tyreBaselineSpread:
       tyreSource === 'baseline'
-        ? input.community?.tyreBaselineSpread
+        ? input.catalogue?.tyreBaselineSpread
         : undefined,
     tyreSource,
     overheadSource,

@@ -1,7 +1,7 @@
 import {
   bounds,
   limits,
-  type CommunityTable,
+  type PitTimingCatalogue,
 } from '../../../shared/pitTimingCatalogue';
 import { createHash } from 'node:crypto';
 import type { PitStopModelFile, PitServiceSample } from '@irdashies/types';
@@ -42,11 +42,11 @@ for (const [classId, cars] of [
 // Keys use tenths of a km/h. A whole-number session limit can differ from
 // a converted catalogue limit by up to half a km/h. Bound the lookup to
 // eleven keys and decline an ambiguous nearest match.
-function laneSeed(table: CommunityTable, prefix: string, kph: number) {
+function laneSeed(table: PitTimingCatalogue, prefix: string, kph: number) {
   const speed = Math.round(kph * 10);
   const exact = table[prefix + speed];
   if (exact?.source === 'baseline') return exact;
-  let closest: CommunityTable[string] | undefined;
+  let closest: PitTimingCatalogue[string] | undefined;
   let distance = Infinity;
   for (let offset = -5; offset <= 5; offset++) {
     if (!offset) continue;
@@ -60,8 +60,8 @@ function laneSeed(table: CommunityTable, prefix: string, kph: number) {
   return closest;
 }
 
-export function communityLane(
-  table: CommunityTable,
+export function catalogueLane(
+  table: PitTimingCatalogue,
   track: number,
   carClass: number,
   kph: number,
@@ -82,7 +82,7 @@ export function communityLane(
     baseline ??= laneSeed(table, 'layout:' + track + ':', kph);
   }
   return {
-    community:
+    catalogue:
       exact && !exact.source
         ? {
             ...exact,
@@ -90,7 +90,7 @@ export function communityLane(
             mergeSeconds: table['merge:' + key]?.seconds,
           }
         : undefined,
-    communityObserved: table['observed:' + key],
+    catalogueObserved: table['observed:' + key],
     baseline,
   };
 }
@@ -102,8 +102,8 @@ function serviceKey(car: number, tag: string) {
   return family + ':' + car;
 }
 
-export function communityService(
-  table: CommunityTable,
+export function catalogueService(
+  table: PitTimingCatalogue,
   car: number,
   tag: string
 ) {

@@ -2,7 +2,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { CommunityTimingCache, startCommunityTiming } from './communityTiming';
+import {
+  PitTimingCatalogueCache,
+  startPitTimingCatalogue,
+} from './pitTimingCatalogue';
 import { MAX_CATALOGUE_BYTES } from '../../shared/pitTimingCatalogue';
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -34,7 +37,7 @@ it('drains a refresh in progress without scheduling another one after shutdown',
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   const response = Promise.withResolvers<Response>();
   request.mockReturnValueOnce(response.promise);
-  const timing = startCommunityTiming(folder, {
+  const timing = startPitTimingCatalogue(folder, {
     cacheName: 'pit-timing.json',
     download: request,
     stop: vi.fn(async () => undefined),
@@ -54,7 +57,7 @@ it('refreshes on launch even with recent consensus and clears the timer on shutd
   const recent = new Date(Date.now() - 1000);
   await utimes(file, recent, recent);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-  const timing = startCommunityTiming(folder, {
+  const timing = startPitTimingCatalogue(folder, {
     cacheName: 'pit-timing.json',
     download: request,
     stop: vi.fn(async () => undefined),
@@ -67,14 +70,14 @@ it('refreshes on launch even with recent consensus and clears the timer on shutd
 });
 
 it('loads offline consensus on restart and skips repeat checks in one session', async () => {
-  const cache = new CommunityTimingCache(file, request);
+  const cache = new PitTimingCatalogueCache(file, request);
   await cache.load();
   expect(cache.read()).toBeUndefined();
   request.mockResolvedValueOnce(new Response(catalogue));
   await cache.refresh();
   expect(cache.read()).toEqual(timings);
   await cache.refresh();
-  const restarted = new CommunityTimingCache(file, request);
+  const restarted = new PitTimingCatalogueCache(file, request);
   await restarted.load();
   expect(restarted.read()).toEqual(timings);
   expect(request).toHaveBeenCalledTimes(1);
@@ -82,7 +85,7 @@ it('loads offline consensus on restart and skips repeat checks in one session', 
 
 it('repairs a corrupt file and replaces stale tables instead of retaining withdrawn rows', async () => {
   await writeFile(file, '{');
-  const cache = new CommunityTimingCache(file, request);
+  const cache = new PitTimingCatalogueCache(file, request);
   await cache.load();
   request.mockResolvedValueOnce(new Response(catalogue));
   await cache.refresh();
@@ -90,7 +93,7 @@ it('repairs a corrupt file and replaces stale tables instead of retaining withdr
   await utimes(file, 1, 1);
   const next = { ['observed:' + key]: entry };
   request.mockResolvedValueOnce(Response.json({ version: 1, timings: next }));
-  const restarted = new CommunityTimingCache(file, request);
+  const restarted = new PitTimingCatalogueCache(file, request);
   await restarted.load();
   await restarted.refresh();
   expect(restarted.read()).toEqual(next);
@@ -100,7 +103,7 @@ it('repairs a corrupt file and replaces stale tables instead of retaining withdr
 it('keeps the last good catalogue on failure, truncation or incompatible data', async () => {
   await writeFile(file, catalogue);
   await utimes(file, 1, 1);
-  const cache = new CommunityTimingCache(file, request);
+  const cache = new PitTimingCatalogueCache(file, request);
   await cache.load();
   request.mockRejectedValueOnce(Error('offline'));
   await cache.refresh();
@@ -133,7 +136,7 @@ it('keeps the last good catalogue on failure, truncation or incompatible data', 
 it('evicts a stale catalogue only after explicit withdrawal from the service', async () => {
   await writeFile(file, catalogue);
   await utimes(file, 1, 1);
-  const cache = new CommunityTimingCache(file, request);
+  const cache = new PitTimingCatalogueCache(file, request);
   await cache.load();
   request.mockResolvedValueOnce(Response.json({ version: 1, withdrawn: true }));
   await cache.refresh();
@@ -144,7 +147,7 @@ it('evicts a stale catalogue only after explicit withdrawal from the service', a
 it('rejects a withdrawn file across restarts if it was locked during deletion', async () => {
   await writeFile(file, catalogue);
   await utimes(file, 1, 1);
-  const cache = new CommunityTimingCache(file, request);
+  const cache = new PitTimingCatalogueCache(file, request);
   await cache.load();
   expect(cache.read()).toEqual(timings);
   vi.mocked(rm).mockRejectedValueOnce(Error('locked'));
@@ -152,12 +155,12 @@ it('rejects a withdrawn file across restarts if it was locked during deletion', 
   await cache.refresh();
   expect(cache.read()).toBeUndefined();
   expect(await readFile(file, 'utf8')).toBe(catalogue);
-  const restarted = new CommunityTimingCache(file, request);
+  const restarted = new PitTimingCatalogueCache(file, request);
   await restarted.load();
   expect(restarted.read()).toBeUndefined();
   request.mockResolvedValueOnce(new Response(catalogue));
   await restarted.refresh();
-  const next = new CommunityTimingCache(file, request);
+  const next = new PitTimingCatalogueCache(file, request);
   await next.load();
   expect(next.read()).toEqual(timings);
 });
@@ -165,7 +168,7 @@ it('rejects a withdrawn file across restarts if it was locked during deletion', 
 it('overwrites a withdrawn catalogue if neither deletion nor a marker is possible', async () => {
   await writeFile(file, catalogue);
   await utimes(file, 1, 1);
-  const cache = new CommunityTimingCache(file, request);
+  const cache = new PitTimingCatalogueCache(file, request);
   await cache.load();
   vi.mocked(rm).mockRejectedValueOnce(Error('cannot delete'));
   vi.mocked(writeFile).mockRejectedValueOnce(Error('cannot create marker'));
@@ -176,7 +179,7 @@ it('overwrites a withdrawn catalogue if neither deletion nor a marker is possibl
     version: 1,
     withdrawn: true,
   });
-  const restarted = new CommunityTimingCache(file, request);
+  const restarted = new PitTimingCatalogueCache(file, request);
   await restarted.load();
   expect(restarted.read()).toBeUndefined();
 });
@@ -184,7 +187,7 @@ it('overwrites a withdrawn catalogue if neither deletion nor a marker is possibl
 it('retries a withdrawal on disk while offline after all writes failed', async () => {
   await writeFile(file, catalogue);
   await utimes(file, 1, 1);
-  const cache = new CommunityTimingCache(file, request);
+  const cache = new PitTimingCatalogueCache(file, request);
   await cache.load();
   vi.mocked(rm).mockRejectedValueOnce(Error('locked'));
   vi.mocked(writeFile)
@@ -201,7 +204,7 @@ it('retries a withdrawal on disk while offline after all writes failed', async (
 
 it('uses a validated download immediately and retries failed marker cleanup without a new GET', async () => {
   await writeFile(file + '.withdrawn', '');
-  const cache = new CommunityTimingCache(file, request);
+  const cache = new PitTimingCatalogueCache(file, request);
   await cache.load();
   vi.mocked(rm).mockRejectedValueOnce(Error('locked marker'));
   request.mockResolvedValueOnce(new Response(catalogue));
@@ -209,7 +212,7 @@ it('uses a validated download immediately and retries failed marker cleanup with
   expect(cache.read()).toEqual(timings);
   await cache.refresh();
   expect(request).toHaveBeenCalledTimes(1);
-  const restarted = new CommunityTimingCache(file, request);
+  const restarted = new PitTimingCatalogueCache(file, request);
   await restarted.load();
   expect(restarted.read()).toEqual(timings);
 });
@@ -217,14 +220,14 @@ it('uses a validated download immediately and retries failed marker cleanup with
 it('keeps database seeds in memory and only caches qualified votes', async () => {
   const seed = { seconds: 22, spread: 4, contributors: 0, source: 'baseline' };
   const seeds = { 'layout:10:600': seed };
-  const cache = new CommunityTimingCache(file, request);
+  const cache = new PitTimingCatalogueCache(file, request);
   request.mockResolvedValueOnce(
     Response.json({ version: 2, timings: { ...seeds, ...timings } })
   );
   await cache.refresh();
   expect(cache.read()).toEqual({ ...seeds, ...timings });
   expect(await readFile(file, 'utf8')).toBe(catalogue);
-  const next = new CommunityTimingCache(file, request);
+  const next = new PitTimingCatalogueCache(file, request);
   await next.load();
   expect(next.read()).toEqual(timings);
   request.mockResolvedValueOnce(Response.json({ version: 2, timings: seeds }));
@@ -232,14 +235,14 @@ it('keeps database seeds in memory and only caches qualified votes', async () =>
   expect(next.read()).toEqual(seeds);
   await expect(readFile(file)).rejects.toMatchObject({ code: 'ENOENT' });
   await writeFile(file, JSON.stringify({ version: 2, timings: seeds }));
-  const offline = new CommunityTimingCache(file, request);
+  const offline = new PitTimingCatalogueCache(file, request);
   await offline.load();
   expect(offline.read()).toBeUndefined();
 });
 
 it('uses only cached consensus for the weekend when startup is offline', async () => {
   await writeFile(file, catalogue);
-  const cache = new CommunityTimingCache(file, request);
+  const cache = new PitTimingCatalogueCache(file, request);
   await cache.load();
   expect(cache.forSession()).toBeUndefined();
   request.mockRejectedValueOnce(Error('offline'));
@@ -248,7 +251,7 @@ it('uses only cached consensus for the weekend when startup is offline', async (
 });
 
 it('keeps a cold session open for a successful retry after registration', async () => {
-  const cache = new CommunityTimingCache(file, request);
+  const cache = new PitTimingCatalogueCache(file, request);
   request
     .mockResolvedValueOnce(new Response(null, { status: 403 }))
     .mockResolvedValueOnce(new Response(catalogue));
@@ -260,7 +263,7 @@ it('keeps a cold session open for a successful retry after registration', async 
 
 it('allows the database to withdraw all timings including seeds', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
-  const cache = new CommunityTimingCache(file, request);
+  const cache = new PitTimingCatalogueCache(file, request);
   const seed = { source: 'baseline', seconds: 22, spread: 4, contributors: 0 };
   request.mockResolvedValueOnce(
     Response.json({

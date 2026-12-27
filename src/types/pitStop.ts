@@ -19,7 +19,7 @@ export interface PitServiceRule {
 export type PitEstimateSource =
   | 'baseline'
   | 'observed'
-  | 'community'
+  | 'consensus'
   | 'override'
   | 'learnedCar'
   | 'learnedClass'
