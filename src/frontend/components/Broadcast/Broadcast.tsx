@@ -1,3 +1,5 @@
+import { useGrid } from '@irdashies/domain/broadcast/useGrid';
+import { useWidgetOfType } from '@irdashies/domain/widgetInstance';
 import { ManufacturerLogoContext } from '../shared/CarManufacturer/ManufacturerLogoContext';
 import { useMemo } from 'react';
 import {
@@ -56,6 +58,18 @@ const ordinalKey = (n: number) =>
   ORDINAL_KEYS[n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? ORDINAL_KEYS[0];
 
 export const Broadcast = () => {
+  const widget = useWidgetOfType('startinggrid');
+  const settings = useBroadcastConfig('startinggrid');
+  return widget?.enabled && settings?.hideTower ? (
+    <GuardedTower />
+  ) : (
+    <BroadcastTower />
+  );
+};
+function GuardedTower() {
+  return useGrid().frame ? null : <BroadcastTower />;
+}
+const BroadcastTower = () => {
   const settings = useBroadcastConfig('broadcast');
   const isSessionVisible = useSessionVisibility(settings?.sessionVisibility);
   const trackName = useTrackDisplayName();

@@ -120,6 +120,7 @@ export const WIDGET_SECTIONS = {
   BroadcastSettings: ['broadcast'],
   BroadcastTickerSettings: ['broadcastticker'],
   BroadcastWeatherSettings: ['broadcastweather'],
+  StartingGridSettings: ['startinggrid'],
   // Drawn on the page of every broadcast module.
   ...Object.fromEntries(
     [
@@ -137,6 +138,7 @@ export const WIDGET_SECTIONS = {
         'broadcastpodium',
         'broadcastticker',
         'broadcastweather',
+        'startinggrid',
       ],
     ])
   ),

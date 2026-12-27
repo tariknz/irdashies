@@ -9,6 +9,7 @@ export default {
   // directly through window.channelBridge and only publish when something
   // happens, so they are deliberately not declared as required inputs.
   channels: [
+    'grid.playback',
     'lap-times.snapshot',
     'lap-history.snapshot',
     'pit-stops.snapshot',

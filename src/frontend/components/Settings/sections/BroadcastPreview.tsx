@@ -9,6 +9,8 @@ import type {
   BroadcastTickerConfig,
   BroadcastWeatherConfig,
 } from '@irdashies/types';
+import { GridPreview } from '../../StartingGrid/GridPreview';
+import type { StartingGridConfig } from '@irdashies/types';
 import { TowerView } from '../../Broadcast/Broadcast';
 import { TickerView } from '../../BroadcastTicker/BroadcastTicker';
 import { EventCard } from '../../BroadcastEvents/BroadcastEvents';
@@ -92,6 +94,12 @@ export const BroadcastPreview = ({ module }: { module: string }) => {
 
   const preview = () => {
     switch (module) {
+      case 'startinggrid':
+        return (
+          <div style={{ width: 736, zoom: 0.38 }}>
+            <GridPreview config={config<StartingGridConfig>(module)} />
+          </div>
+        );
       case 'broadcastticker':
         return (
           <TickerView
