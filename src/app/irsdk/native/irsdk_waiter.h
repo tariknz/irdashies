@@ -143,6 +143,21 @@ class FrameWaiter {
   }
 
   static bool publisherPresent() {
+    // The same replay executable can publish to either mapping. Never retain
+    // the marker across checks, so a crashed publisher releases it on exit.
+#if defined(IRDASHIES_IRSDK_REPLAY_NAMES)
+    constexpr auto marker = IRDASHIES_IRSDK_ISOLATED_REPLAY_OWNER;
+#else
+    constexpr auto marker = IRDASHIES_IRSDK_PRODUCTION_REPLAY_OWNER;
+#endif
+    if (HANDLE owner = OpenEventW(SYNCHRONIZE, FALSE, marker)) {
+      CloseHandle(owner);
+      return true;
+    }
+    if (GetLastError() != ERROR_FILE_NOT_FOUND) return true;
+#if defined(IRDASHIES_IRSDK_REPLAY_NAMES)
+    return false;
+#else
     DWORD sessionId;
     if (!ProcessIdToSessionId(GetCurrentProcessId(), &sessionId)) return true;
     const HANDLE processes = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -152,13 +167,7 @@ class FrameWaiter {
     process.dwSize = sizeof(process);
     BOOL found = Process32FirstW(processes, &process);
     while (found) {
-      const bool replay = _wcsicmp(process.szExeFile, L"irsdk_replay.exe") == 0;
-#if defined(IRDASHIES_IRSDK_REPLAY_NAMES)
-      const bool simulator = false;
-#else
-      const bool simulator = _wcsicmp(process.szExeFile, L"iRacingSim64DX11.exe") == 0;
-#endif
-      if (simulator || replay) {
+      if (_wcsicmp(process.szExeFile, L"iRacingSim64DX11.exe") == 0) {
         DWORD publisherSession;
         if (!ProcessIdToSessionId(process.th32ProcessID, &publisherSession) ||
             publisherSession == sessionId) break;
@@ -169,6 +178,7 @@ class FrameWaiter {
     const bool present = found || GetLastError() != ERROR_NO_MORE_FILES;
     CloseHandle(processes);
     return present;
+#endif
   }
 
   void run() {

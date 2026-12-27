@@ -36,17 +36,20 @@ std::atomic_bool stopRequested = false;
 struct SharedObjectNames {
   const wchar_t* mapping;
   const wchar_t* event;
+  const wchar_t* replayOwner;
   const char* owner;
 };
 
 constexpr SharedObjectNames kIRacingObjectNames = {
     IRDASHIES_IRSDK_PRODUCTION_MAPPING_NAME,
     IRDASHIES_IRSDK_PRODUCTION_EVENT_NAME,
+    IRDASHIES_IRSDK_PRODUCTION_REPLAY_OWNER,
     "iRacing"};
 
 constexpr SharedObjectNames kIsolatedReplayObjectNames = {
     IRDASHIES_IRSDK_REPLAY_MAPPING_NAME,
     IRDASHIES_IRSDK_REPLAY_EVENT_NAME,
+    IRDASHIES_IRSDK_ISOLATED_REPLAY_OWNER,
     "irDashies replay"};
 
 BOOL WINAPI handleConsoleSignal(DWORD signal) {
@@ -612,6 +615,7 @@ class SharedPublisher {
     if (mappingHandle_ != nullptr) {
       CloseHandle(mappingHandle_);
     }
+    if (ownerHandle_) CloseHandle(ownerHandle_);
   }
 
   bool initialize(
@@ -668,6 +672,11 @@ class SharedPublisher {
       return false;
     }
 
+    ownerHandle_ = CreateEventW(nullptr, TRUE, FALSE, names.replayOwner);
+    if (!ownerHandle_) {
+      error = windowsError("CreateEvent for replay owner");
+      return false;
+    }
     mappingSize_ = mappingSize;
     std::memset(mapping_, 0, static_cast<std::size_t>(mappingSize_));
     std::memcpy(mapping_, &tape.sdkHeader(), sizeof(irsdk_header));
@@ -811,6 +820,7 @@ class SharedPublisher {
 
   HANDLE mappingHandle_ = nullptr;
   HANDLE eventHandle_ = nullptr;
+  HANDLE ownerHandle_ = nullptr;
   char* mapping_ = nullptr;
   irsdk_header* header_ = nullptr;
   std::uint64_t mappingSize_ = 0;
