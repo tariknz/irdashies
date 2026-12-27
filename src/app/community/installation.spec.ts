@@ -1,7 +1,11 @@
 import { it, vi, expect, afterEach } from 'vitest';
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import { decodeProtectedHeader, importJWK, jwtVerify } from 'jose';
-import { Installation, type Credentials } from './installation';
+import {
+  CommunityAccessDenied,
+  Installation,
+  type Credentials,
+} from './installation';
 
 const developer = {
   id: 'cbfc599b-64e2-47d4-9fc4-b349692872ab',
@@ -173,7 +177,7 @@ it('retries an interrupted write and withdrawal without silently recreating a de
   await expect(client().sync(undefined, yes)).rejects.toThrow(
     'withdrawal failed'
   );
-  expect((await vault.load())?.summary).toBe('pending');
+  expect((await vault.load())?.summary).toBe('withdrawing');
   request.mockResolvedValueOnce(ok());
   await client().sync(undefined, yes);
   expect((await vault.load())?.summary).toBeUndefined();
@@ -184,6 +188,86 @@ it('retries an interrupted write and withdrawal without silently recreating a de
     'DELETE',
     'DELETE',
   ]);
+});
+it.each([408, 429, 503])(
+  'keeps uploads retryable after HTTP %i',
+  async (status) => {
+    const { client, vault, request } = setup();
+    request
+      .mockResolvedValueOnce(auth())
+      .mockResolvedValueOnce(new Response(null, { status }))
+      .mockResolvedValueOnce(ok());
+    await expect(client().sync('{}', yes)).rejects.toThrow(
+      'upload temporarily unavailable'
+    );
+    expect((await vault.load())?.summary).toBe('pending');
+    await client().sync('{}', yes);
+    await client().sync('{}', yes);
+    expect(request.mock.calls.map(([, opts]) => opts?.method)).toEqual([
+      'POST',
+      'PUT',
+      'PUT',
+    ]);
+  }
+);
+it('restores an identical summary after DELETE succeeds but its acknowledgement is lost', async () => {
+  const { client, vault, request } = setup();
+  request.mockResolvedValueOnce(auth()).mockResolvedValueOnce(ok());
+  await client().sync('{}', yes);
+  const digest = (await vault.load())?.summary;
+  let marker;
+  request.mockImplementationOnce(async () => {
+    marker = (await vault.load())?.summary;
+    throw Error('response lost');
+  });
+  await expect(client().sync(undefined, yes)).rejects.toThrow('response lost');
+  expect(marker).toBe('withdrawing');
+  request.mockResolvedValueOnce(ok());
+  await client().sync('{}', yes);
+  expect(request.mock.calls.map(([, opts]) => opts?.method)).toEqual([
+    'POST',
+    'PUT',
+    'DELETE',
+    'PUT',
+  ]);
+  expect((await vault.load())?.summary).toBe(digest);
+});
+it('uses the final seconds of a valid session for withdrawal without refreshing', async () => {
+  const { client, vault, request } = setup();
+  request
+    .mockResolvedValueOnce(auth())
+    .mockResolvedValueOnce(ok())
+    .mockResolvedValueOnce(ok());
+  await client().sync('{}', yes);
+  const saved = await vault.load();
+  if (!saved) throw Error('Missing session');
+  await vault.save({ ...saved, expires: Date.now() + 30000 });
+  await client().sync(undefined, yes);
+  expect(request.mock.calls.map(([, opts]) => opts?.method)).toEqual([
+    'POST',
+    'PUT',
+    'DELETE',
+  ]);
+  expect((await vault.load())?.summary).toBeUndefined();
+});
+it('keeps a withdrawal outstanding on rejected refresh without replacing the identity', async () => {
+  const { client, vault, request } = setup();
+  request.mockResolvedValueOnce(auth()).mockResolvedValueOnce(ok());
+  await client().sync('{}', yes);
+  const saved = await vault.load();
+  if (!saved) throw Error('Missing session');
+  await vault.save({ ...saved, expires: 0 });
+  request.mockResolvedValueOnce(new Response(null, { status: 400 }));
+  await expect(client().sync(undefined, yes)).rejects.toBeInstanceOf(
+    CommunityAccessDenied
+  );
+  expect(await vault.load()).toMatchObject({
+    summary: 'withdrawing',
+    refresh: saved.refresh,
+    privateKey: saved.privateKey,
+  });
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(request.mock.calls[2][0]).toContain('grant_type=refresh_token');
 });
 it('rechecks consent after authentication and skips enrolment just to withdraw', async () => {
   const { client, request } = setup();

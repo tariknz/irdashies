@@ -7,7 +7,7 @@ import { MAX_CATALOGUE_BYTES } from '../../shared/pitTimingCatalogue';
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const fs = await importOriginal<typeof import('node:fs/promises')>();
-  return { ...fs, rm: vi.fn(fs.rm) };
+  return { ...fs, rm: vi.fn(fs.rm), writeFile: vi.fn(fs.writeFile) };
 });
 
 const key = '10:30:600';
@@ -158,4 +158,56 @@ it('rejects a withdrawn file across restarts if it was locked during deletion', 
   const next = new CommunityTimingCache(file, request);
   await next.load();
   expect(next.read()).toEqual(timings);
+});
+
+it('overwrites a withdrawn catalogue if neither deletion nor a marker is possible', async () => {
+  await writeFile(file, catalogue);
+  await utimes(file, 1, 1);
+  const cache = new CommunityTimingCache(file, request);
+  await cache.load();
+  vi.mocked(rm).mockRejectedValueOnce(Error('cannot delete'));
+  vi.mocked(writeFile).mockRejectedValueOnce(Error('cannot create marker'));
+  request.mockResolvedValueOnce(Response.json({ version: 1, withdrawn: true }));
+  await cache.refresh();
+  expect(cache.read()).toBeUndefined();
+  expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({
+    version: 1,
+    withdrawn: true,
+  });
+  const restarted = new CommunityTimingCache(file, request);
+  await restarted.load();
+  expect(restarted.read()).toBeUndefined();
+});
+
+it('retries a withdrawal on disk while offline after all writes failed', async () => {
+  await writeFile(file, catalogue);
+  await utimes(file, 1, 1);
+  const cache = new CommunityTimingCache(file, request);
+  await cache.load();
+  vi.mocked(rm).mockRejectedValueOnce(Error('locked'));
+  vi.mocked(writeFile)
+    .mockRejectedValueOnce(Error('locked'))
+    .mockRejectedValueOnce(Error('locked'));
+  request.mockResolvedValueOnce(Response.json({ version: 1, withdrawn: true }));
+  expect(await cache.refresh()).toBe(5 * 60_000);
+  await cache.load();
+  expect(cache.read()).toBeUndefined();
+  await cache.refresh();
+  expect(request).toHaveBeenCalledTimes(1);
+  await expect(readFile(file)).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
+it('uses a validated download immediately and retries failed marker cleanup without a new GET', async () => {
+  await writeFile(file + '.withdrawn', '');
+  const cache = new CommunityTimingCache(file, request);
+  await cache.load();
+  vi.mocked(rm).mockRejectedValueOnce(Error('locked marker'));
+  request.mockResolvedValueOnce(new Response(catalogue));
+  expect(await cache.refresh()).toBe(5 * 60_000);
+  expect(cache.read()).toEqual(timings);
+  await cache.refresh();
+  expect(request).toHaveBeenCalledTimes(1);
+  const restarted = new CommunityTimingCache(file, request);
+  await restarted.load();
+  expect(restarted.read()).toEqual(timings);
 });
