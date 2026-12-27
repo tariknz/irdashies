@@ -35,9 +35,9 @@ const NO_AROUND: Traffic = {
 };
 
 export interface TrafficPlan {
-  entryTraffic?: PitRejoinTraffic;
-  repairTraffic?: PitRejoinTraffic;
-  releaseTraffic?: PitRejoinTraffic;
+  heldTraffic?: PitRejoinTraffic;
+  heldAt?: 'repair' | 'release';
+  refreshTraffic?: boolean;
   serviceChanged?: boolean;
 }
 // Copy only the published display fields. Never retain an entire snapshot
@@ -72,6 +72,7 @@ export class RejoinTraffic {
   race?: RaceField;
   lastTraffic: Traffic = NO_AROUND;
   private entryGaps = new Float64Array(0);
+  private projectedPasses = new Uint8Array(0);
 
   constructor(
     private readonly session: Readonly<PitSession>,
@@ -82,6 +83,7 @@ export class RejoinTraffic {
   resetProgress() {
     this.clearForecast();
     this.entryGaps.fill(NaN);
+    this.projectedPasses.fill(0);
     this.fractions.length =
       this.completedLaps.length =
       this.missingLapTime.length =
@@ -92,6 +94,16 @@ export class RejoinTraffic {
 
   clearForecast() {
     this.lastTraffic = NO_AROUND;
+  }
+
+  affectsRejoin(idx: number, plan: TrafficPlan) {
+    const player = this.race?.classOf(this.session.playerCarIdx);
+    if (player === undefined || this.race?.classOf(idx) !== player)
+      return false;
+    const pair = plan.heldTraffic?.classTraffic;
+    return (
+      pair?.ahead === idx || pair?.behind === idx || !!this.projectedPasses[idx]
+    );
   }
 
   clearReferences() {
@@ -328,7 +340,10 @@ export class RejoinTraffic {
       next.set(this.entryGaps);
       this.entryGaps = next;
     }
+    if (!plan && this.projectedPasses.length < pcts.length)
+      this.projectedPasses = new Uint8Array(pcts.length);
     const traffic = projectTraffic({
+      projectedPasses: plan ? undefined : this.projectedPasses,
       race: this.race,
       sameClass: (idx) =>
         this.session.cars.get(idx)?.carClassId === player.carClassId,
@@ -558,10 +573,19 @@ export class RejoinTraffic {
         // If the menu changes to a repair decision, the original estimate
         // omits that wait. Hold the new finish order through the end of
         // repairs. The alternative "leave now" continues to move with time.
-        if (leaveNow) plan.repairTraffic ??= displayTraffic(live);
-        if (progress.leftStall) plan.releaseTraffic ??= displayTraffic(live);
-        fuelTraffic =
-          plan.releaseTraffic ?? plan.repairTraffic ?? plan.entryTraffic;
+        const stage = progress.leftStall
+          ? 'release'
+          : leaveNow && !plan.heldAt
+            ? 'repair'
+            : plan.heldAt;
+        // A confirmed rival stop can change order between these milestones.
+        // Reuse the live projection once, then hold the new gaps steady.
+        if (stage !== plan.heldAt || plan.refreshTraffic) {
+          plan.heldTraffic = displayTraffic(live);
+          plan.heldAt = stage;
+          plan.refreshTraffic = false;
+        }
+        fuelTraffic = plan.heldTraffic;
       }
     }
     this.lastTraffic = traffic;

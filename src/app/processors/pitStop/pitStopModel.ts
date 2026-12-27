@@ -1082,6 +1082,8 @@ export interface TrafficInput {
   tieSeconds?: number;
   /** Caller-owned scratch space. Keep the last forecast at entry until exit. */
   entryGaps?: Float64Array;
+  /** Same-class runners expected to pass during this stop, by car index. */
+  projectedPasses?: Uint8Array;
   inStop?: boolean;
 }
 
@@ -1144,6 +1146,7 @@ const considerNeighbour = (
  * slower one is caught. Gaps are in seconds on the player's reference lap.
  */
 export const projectTraffic = (input: TrafficInput): Traffic => {
+  input.projectedPasses?.fill(0);
   const {
     playerPct,
     offsetPct,
@@ -1276,6 +1279,14 @@ export const projectTraffic = (input: TrafficInput): Traffic => {
       const ahead = moving
         ? aheadOfPlayer(carIdx, projected, prior, tieSeconds, entryGap)
         : current > 0;
+      if (
+        input.projectedPasses &&
+        running &&
+        sameClass &&
+        current <= 0 &&
+        ahead
+      )
+        input.projectedPasses[carIdx] = 1;
       // A class neighbour need not also be the closest car on track. When
       // they're on our lap, keep both views on the same side of a close call.
       if (previous && Math.abs(projected) < tieSeconds) closeRaceOrder = ahead;

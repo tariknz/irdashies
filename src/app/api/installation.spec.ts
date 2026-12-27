@@ -11,6 +11,7 @@ import {
 
 const developer = {
   id: 'cbfc599b-64e2-47d4-9fc4-b349692872ab',
+  canWrite: false,
   loadKey: async () =>
     generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({
       format: 'jwk',
@@ -403,7 +404,7 @@ it('rechecks consent after authentication and skips enrolment just to withdraw',
   );
   expect(request).toHaveBeenCalledTimes(1);
 });
-it('rejects developer writes and never falls back to anonymous signup', async () => {
+it('rejects developer writes by default and never falls back to anonymous signup', async () => {
   const { client, config, request } = setup();
   config.release = 'developer';
   await expect(client().download()).rejects.toThrow(
@@ -416,4 +417,42 @@ it('rejects developer writes and never falls back to anonymous signup', async ()
   request.mockResolvedValueOnce(new Response(null, { status: 401 }));
   expect((await client().download()).status).toBe(401);
   expect(request).toHaveBeenCalledOnce();
+});
+
+it('signs developer uploads and withdrawals without persisting the private key', async () => {
+  const key = await developer.loadKey();
+  const writer = { ...developer, canWrite: true, loadKey: async () => key };
+  const { client, config, request, vault } = setup(writer);
+  config.release = 'developer';
+  config.publishableKey = '';
+  request.mockResolvedValueOnce(ok()).mockResolvedValueOnce(ok());
+  await client().sync('{}', yes);
+  expect((await vault.load())?.privateKey).toEqual({});
+  await client().sync('{}', yes);
+  await client().sync('{}', async () => false);
+  expect((await vault.load())?.summary).toBeUndefined();
+  expect(request.mock.calls.map(([, init]) => init?.method)).toEqual([
+    'PUT',
+    'DELETE',
+  ]);
+  for (const [url, init] of request.mock.calls) {
+    const headers = new Headers(init?.headers);
+    expect(headers.get('authorization')).toBe('Bearer ' + developer.id);
+    expect(headers.has('apikey')).toBe(false);
+    const proof = headers.get('dpop');
+    if (!proof) throw Error('Missing developer proof');
+    expect(decodeProtectedHeader(proof).jwk).not.toHaveProperty('d');
+    const { payload } = await jwtVerify(
+      proof,
+      await importJWK(
+        { kty: key.kty, crv: key.crv, x: key.x, y: key.y },
+        'ES256'
+      )
+    );
+    expect(payload).toMatchObject({
+      release: 'developer',
+      htu: url,
+      htm: init?.method,
+    });
+  }
 });

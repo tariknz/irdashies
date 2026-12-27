@@ -208,8 +208,17 @@ export class PitPrediction {
       ...this.traffic.lastTraffic,
     };
     this.stopPlan = this.lastPlan;
-    if (this.stopPlan) this.stopPlan.entryTraffic = displayTraffic(latest);
+    if (this.stopPlan) this.stopPlan.heldTraffic = displayTraffic(latest);
     this.tyres = newTyreClock();
+  }
+
+  rivalsEntered(indices: readonly number[]) {
+    const plan = this.stopPlan;
+    // A long optional repair can span multiple pit cycles. Keep the
+    // finish-repairs order stable until the player leaves the stall.
+    if (!plan || plan.heldAt === 'repair') return;
+    if (indices.some((idx) => this.traffic.affectsRejoin(idx, plan)))
+      plan.refreshTraffic = true;
   }
 
   captureExit(include: Include) {

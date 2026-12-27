@@ -58,7 +58,8 @@ function project(
   field: ObserverField,
   idx: number,
   loss: number,
-  end: number | null
+  end: number | null,
+  projectedPasses?: Uint8Array
 ) {
   const reference = field.laps.get(idx);
   if (!reference || !reference.isCleanLap) return;
@@ -75,6 +76,7 @@ function project(
     fallbackLapSeconds: null,
     playerLapSeconds: lapSeconds(reference),
     carPcts: field.pcts,
+    projectedPasses,
     carLapSeconds: (i) => {
       const lap = field.laps.get(i);
       return lap ? lapSeconds(lap) : 0;
@@ -88,6 +90,8 @@ interface Entry {
   lap: number;
   classId: number;
   predicted?: Traffic;
+  projectedPasses?: Uint8Array;
+  revisedClass?: number;
   before?: number;
 }
 
@@ -112,13 +116,44 @@ export class PitObserver {
         ? median(history.map((row) => row.loss))
         : null;
     const loss = typical === null ? 0 : Math.max(0, typical - approachLoss);
-    const projection = project(field, idx, loss, history?.at(-1)?.end ?? null);
+    const projectedPasses =
+      typical === null ? undefined : new Uint8Array(field.pcts.length);
+    const projection = project(
+      field,
+      idx,
+      loss,
+      history?.at(-1)?.end ?? null,
+      projectedPasses
+    );
     this.entries.set(idx, {
       lap,
       classId,
       before: projection?.position?.classBefore,
       predicted: typical === null ? undefined : projection,
+      projectedPasses,
+      revisedClass:
+        typical === null ? undefined : projection?.position?.classAfter,
     });
+  }
+
+  /** A later stop cancels only a pass we predicted at entry. Never
+   * re-score the entry forecast or use the order after the car leaves. */
+  committed(
+    idx: number,
+    classId: number | undefined,
+    inLane: (i: number) => boolean
+  ) {
+    for (const [car, entry] of this.entries) {
+      if (
+        entry.classId === classId &&
+        entry.revisedClass !== undefined &&
+        entry.projectedPasses?.[idx] &&
+        inLane(car)
+      ) {
+        entry.projectedPasses[idx] = 0;
+        entry.revisedClass--;
+      }
+    }
   }
 
   finish(
@@ -150,6 +185,7 @@ export class PitObserver {
       classBefore: entry.before,
       classAfter: actual?.position?.classAfter,
       predictedClass: predicted?.position?.classAfter,
+      revisedClass: entry.revisedClass,
     };
     if (before && after && result.predictedClass && result.classAfter) {
       result.aheadCorrect = before.ahead === after.ahead;

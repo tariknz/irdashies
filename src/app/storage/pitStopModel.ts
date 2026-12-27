@@ -66,6 +66,7 @@ const validObservation = (o: unknown) =>
     o.classBefore,
     o.classAfter,
     o.predictedClass,
+    o.revisedClass,
     o.aheadGapError,
     o.behindGapError,
   ].every((v) => v === undefined || isNumber(v)) &&

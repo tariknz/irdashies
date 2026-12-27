@@ -6,6 +6,7 @@ import type {
   PitTransitSample,
   ReferenceLap,
 } from '@irdashies/types';
+import { PitObserver, type ObserverField } from './observer';
 import {
   adjustModelApproach,
   advanceTyres,
@@ -1051,6 +1052,69 @@ describe('rejoinSplitSeconds', () => {
     expect(rejoinSplitSeconds(40, 100, 110, 72, 38)).toBeNull();
     expect(rejoinSplitSeconds(40, 100, 100, 70, 30)).toBeNull();
     expect(rejoinSplitSeconds(40, 100, 100, 60.1, 39)).toBeNull();
+  });
+});
+
+describe('PitObserver', () => {
+  it('keeps the entry forecast separate from later stops in the same pit cycle', () => {
+    // Reduced Road America lap 12. Five rivals follow the leader into
+    // the lane over 27 seconds. Only completed stops can inform the forecast.
+    const observer = new PitObserver();
+    const pcts = [0.954, 0.93, 0.85, 0.78, 0.75, 0.73];
+    const field: ObserverField = {
+      race: { playerIdx: 5, completed: pcts.map(() => 11), classOf: () => 1 },
+      pcts,
+      onPitRoad: pcts.map(() => false),
+      laps: new Map(pcts.map((_, i) => [i, referenceLap(123)])),
+    };
+    for (const i of [3, 4]) {
+      observer.enter(field, i, 10, 1);
+      const stop = observer.finish(field, i, 1, 2, 42.6, 0.132);
+      expect(stop?.predictedClass).toBeUndefined();
+      expect(stop?.revisedClass).toBeUndefined();
+    }
+    const onPitRoad = pcts.map((_, i) => i === 0);
+    observer.enter({ ...field, onPitRoad }, 0, 12, 1);
+    for (let i = 1; i < pcts.length; i++) {
+      onPitRoad[i] = true;
+      observer.committed(i, 1, (car) => onPitRoad[car]);
+    }
+    onPitRoad[0] = false;
+    const exit = {
+      ...field,
+      onPitRoad,
+      pcts: [0.132, 0.05, 0.02, 0.01, 0.005, 0.001],
+      race: { ...field.race, completed: pcts.map(() => 12) },
+    };
+    expect(observer.finish(exit, 0, 1, 2, 42.9, 0.132)).toMatchObject({
+      classBefore: 1,
+      predictedClass: 6,
+      revisedClass: 1,
+      classAfter: 1,
+    });
+    // Ignore a different class, duplicate events and commitments after exit.
+    observer.enter(
+      { ...field, onPitRoad: [true, false, false, false, false, false] },
+      0,
+      13,
+      1
+    );
+    observer.committed(1, 2, () => true);
+    observer.committed(2, 1, () => true);
+    observer.committed(2, 1, () => true);
+    observer.committed(3, 1, () => false);
+    expect(observer.finish(exit, 0, 1, 2, 42.9, 0.132)).toMatchObject({
+      predictedClass: 6,
+      revisedClass: 5,
+    });
+    // The same field with rivals already committed at entry holds P1.
+    observer.enter({ ...field, onPitRoad }, 0, 14, 1);
+    expect(observer.finish(exit, 0, 1, 2, 42.9, 0.132)?.predictedClass).toBe(1);
+    observer.reset();
+    observer.enter(field, 0, 15, 1);
+    expect(
+      observer.finish(exit, 0, 1, 2, 42.9, 0.132)?.revisedClass
+    ).toBeUndefined();
   });
 });
 

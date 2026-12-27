@@ -75,14 +75,23 @@ export async function config(
         mode: 'developer',
         base: API_ORIGIN,
         publishableKey: '',
-        developer: { id, loadKey: async () => key },
+        developer: {
+          id,
+          canWrite: env.IRDASHIES_DEV_WRITE === '1',
+          loadKey: async () => key,
+        },
       };
     } catch {
       return;
     }
   }
   const publishableKey = IRDASHIES_API_PUBLISHABLE_KEY;
-  if (!validPublishableKey(publishableKey)) return;
+  if (!validPublishableKey(publishableKey)) {
+    logger.warn(
+      'Pit timing downloads and sharing disabled. This build was packaged without a valid IRDASHIES_API_PUBLISHABLE_KEY.'
+    );
+    return;
+  }
   return { mode: 'production', base: API_ORIGIN, publishableKey };
 }
 
@@ -294,7 +303,10 @@ export async function createApiClient(directory: string) {
   const options = await config(app.isPackaged);
   if (!options) return;
   const scope = options.mode + '-' + new URL(options.base).hostname;
-  const vault = encryptedVault(join(directory, 'api-' + scope + '.bin'));
+  const owner = options.developer ? '-' + options.developer.id : '';
+  const vault = encryptedVault(
+    join(directory, 'api-' + scope + owner + '.bin')
+  );
   // Share the executable digest between catalogue reads and summary sync.
   const client = new Installation(
     {
@@ -304,8 +316,11 @@ export async function createApiClient(directory: string) {
     },
     vault
   );
-  // Development sessions never publish the user's local race history.
-  const sync = app.isPackaged ? startSummarySync(client) : undefined;
+  // Unpackaged builds also need a separate server-side write grant.
+  const sync =
+    app.isPackaged || options.developer?.canWrite
+      ? startSummarySync(client)
+      : undefined;
   return {
     watchSessions: sync?.watchSessions,
     cacheName: app.isPackaged

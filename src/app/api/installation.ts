@@ -9,7 +9,7 @@ export interface ApiConfig {
   base: string;
   publishableKey: string;
   release: string | (() => Promise<string>);
-  developer?: { id: string; loadKey(): Promise<JWK> };
+  developer?: { id: string; canWrite?: boolean; loadKey(): Promise<JWK> };
 }
 
 export interface Credentials {
@@ -214,7 +214,7 @@ export class Installation {
   }
 
   sync(body: string | undefined, allowed: () => Promise<boolean>) {
-    if (this.config.release === 'developer')
+    if (this.config.release === 'developer' && !this.config.developer?.canWrite)
       throw Error('Developer access is read-only');
     return this.run(async () => {
       const saved = await this.vault.load();
@@ -229,7 +229,9 @@ export class Installation {
         // Use the remaining lifetime even inside the normal refresh window.
         // A 401 still gets one refresh attempt in send().
         const credentials =
-          saved.expires > Date.now() ? saved : await this.session(saved);
+          !this.config.developer && saved.expires > Date.now()
+            ? saved
+            : await this.session(saved);
         const response = await this.send(credentials, 'DELETE');
         if (response.status !== 204)
           throw Error('Pit timing withdrawal failed');
@@ -244,7 +246,11 @@ export class Installation {
         return;
       const credentials = await this.session(saved);
       credentials.summary = 'pending';
-      await this.vault.save(credentials);
+      // The developer key stays in the checkout. Its vault only needs
+      // acknowledgement state, including an interrupted PUT or DELETE.
+      await this.vault.save(
+        this.config.developer ? { ...credentials, privateKey: {} } : credentials
+      );
       const response = await this.send(credentials, 'PUT', body, allowed);
       if (
         response.status === 408 ||
