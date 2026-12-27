@@ -1,17 +1,14 @@
+import { importedLapSlots } from './importedLapSlots';
+import type { LapTraceText } from './lapTraceText';
 import type { IbtImportResult, LapTraceRecord } from '@irdashies/types';
 import { LAP_TRACE_SCHEMA_VERSION } from '@irdashies/types';
-import { SampleBuffer, normalisePct } from './lapSamples';
+import {
+  SampleBuffer,
+  normalisePct,
+} from '@irdashies/shared/lapTrace/lapSamples';
 
-/**
- * Sentinel key for the single imported-.ibt slot, mirroring the Garage 61 one.
- *
- * An imported lap is stored globally rather than under the track and car it
- * was driven on, so it can be plotted whatever session is running. Comparing a
- * lap from another circuit is rarely useful, but refusing to show the file the
- * driver just picked is worse than letting them see it and decide.
- */
-export const IBT_IMPORT_TRACK_ID = -62;
-export const IBT_IMPORT_CAR_PATH = '__ibt_import__';
+export type IbtLapResult =
+  { ok: true; record: LapTraceRecord } | { ok: false; error: LapTraceText };
 
 /**
  * Converts the fastest-lap samples returned by the main-process .ibt parser
@@ -26,7 +23,7 @@ export const IBT_IMPORT_CAR_PATH = '__ibt_import__';
 export function ibtSamplesToLapTrace(
   result: IbtImportResult,
   importedAt: number = Date.now()
-): LapTraceRecord {
+): IbtLapResult {
   const { samples, trackLengthM } = result;
   const n = samples.pct.length;
 
@@ -42,11 +39,11 @@ export function ibtSamplesToLapTrace(
       samples.absActive[i] ? 1 : 0
     );
     if (pushed === 'full') {
-      throw new Error('The .ibt lap has too many samples to import');
+      return { ok: false, error: { key: 'import.ibt.tooManySamples' } };
     }
   }
   if (buffer.length < 2) {
-    throw new Error('The .ibt lap contains no usable samples');
+    return { ok: false, error: { key: 'import.ibt.noSamples' } };
   }
 
   const label = buildLabel(result);
@@ -61,20 +58,20 @@ export function ibtSamplesToLapTrace(
       car: result.carScreenName,
       track: result.trackDisplayName,
     },
-    trackId: IBT_IMPORT_TRACK_ID,
+    trackId: importedLapSlots.manual.trackId,
     // Blank rather than the file's own layout: the record is not keyed to a
     // layout any more, and a real name here would make the load-time guard
     // reject it everywhere but the circuit it came from. The layout still
     // reaches the widget through `source.track`.
     trackConfigName: '',
-    carPath: IBT_IMPORT_CAR_PATH,
+    carPath: importedLapSlots.manual.carPath,
     trackLengthM,
     lapTimeSec: result.lapTimeSec,
     samples: buffer.toRecordSamples(),
     recordedAt: importedAt,
   };
 
-  return record;
+  return { ok: true, record };
 }
 
 function buildLabel(result: IbtImportResult): string {

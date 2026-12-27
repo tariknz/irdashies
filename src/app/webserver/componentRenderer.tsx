@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { ChannelSubscriptions } from '../../shared/channelSubscriptions';
 import {
-  channelRegistry,
   DEFAULT_SIM_WIDGET_SUPPORT,
   type ActiveSimulator,
   type ChannelBridge,
@@ -40,13 +40,23 @@ export class WebSocketBridge
   private telemetryCallbacks: Set<(data: Telemetry) => void>;
   private sessionCallbacks: Set<(data: Session) => void>;
   private runningCallbacks: Set<(running: boolean) => void>;
-  private channelCallbacks = new Map<
-    ChannelName,
-    Set<{
-      callback: (data: ChannelPayloads[ChannelName]) => void;
-      rate?: number;
-    }>
-  >();
+  private readonly channelSubscriptions = new ChannelSubscriptions(
+    (channel, requestedRateHz) => {
+      if (this.socket?.readyState === WebSocket.OPEN)
+        this.socket.send(
+          JSON.stringify({
+            type: 'channelSubscribe',
+            data: { channel, requestedRateHz },
+          })
+        );
+    },
+    (channel) => {
+      if (this.socket?.readyState === WebSocket.OPEN)
+        this.socket.send(
+          JSON.stringify({ type: 'channelUnsubscribe', data: { channel } })
+        );
+    }
+  );
   private isConnecting: boolean;
   private connectionPromise: Promise<void> | null;
   private isConnected: boolean;
@@ -74,11 +84,20 @@ export class WebSocketBridge
   private widgetToggleCallbacks = new Set<
     (widgetId: string, hide: boolean) => void
   >();
+  private languageCallbacks = new Set<(language: string) => void>();
+  /**
+   * The sim's running state, so a late subscriber is told at once: the page
+   * renders after initialState landed, and only changes follow it.
+   */
+  private currentIsRunning: boolean | undefined;
+  /** The overlay language, so a late subscriber is told at once. */
+  private currentLanguage: string | undefined;
   private racePlanCallbacks = new Set<(state: RacePlanState) => void>();
+  private connectionOpenedCallbacks = new Set<() => void>();
   /** Counts pushes so a reconnect seed older than a push is dropped. */
   private racePlanPushCount = 0;
 
-  constructor() {
+  constructor(private readonly profileId?: string) {
     this.telemetryCallbacks = new Set();
     this.sessionCallbacks = new Set();
     this.runningCallbacks = new Set();
@@ -195,13 +214,7 @@ export class WebSocketBridge
             });
           }
           if (state.isRunning !== undefined) {
-            this.runningCallbacks.forEach((cb) => {
-              try {
-                cb(state.isRunning);
-              } catch (e) {
-                logger.error('Error in running state callback:', e);
-              }
-            });
+            this.publishRunningState(state.isRunning);
           }
           if (state.isDemoMode !== undefined) {
             this.currentIsDemoMode = state.isDemoMode;
@@ -216,6 +229,7 @@ export class WebSocketBridge
           if (state.simulator !== undefined) {
             this.publishSimulator(state.simulator);
           }
+          this.publishLanguage(state.language);
           if (Array.isArray(state.hiddenWidgets)) {
             // A reconnect may follow a toggle we missed; resync both ways.
             const next = new Set<string>(state.hiddenWidgets);
@@ -236,13 +250,7 @@ export class WebSocketBridge
           break;
         case 'channel': {
           const channel = data?.channel as ChannelName;
-          this.channelCallbacks.get(channel)?.forEach((consumer) => {
-            try {
-              consumer.callback(data.payload);
-            } catch (e) {
-              logger.error('Error in channel callback:', e);
-            }
-          });
+          this.channelSubscriptions.deliver(channel, data.payload);
           break;
         }
         case 'sessionData':
@@ -255,13 +263,7 @@ export class WebSocketBridge
           });
           break;
         case 'runningState':
-          this.runningCallbacks.forEach((cb) => {
-            try {
-              cb(data);
-            } catch (e) {
-              logger.error('Error in running state callback:', e);
-            }
-          });
+          this.publishRunningState(data);
           break;
         case 'dashboardUpdated': {
           const {
@@ -294,6 +296,9 @@ export class WebSocketBridge
         case 'simulatorChanged':
           this.publishSimulator(data ?? null);
           break;
+        case 'languageChanged':
+          this.publishLanguage(data);
+          break;
         case 'widgetToggleHide':
           if (typeof data?.widgetId === 'string') {
             this.publishWidgetToggle(data.widgetId, !!data.hide);
@@ -322,6 +327,7 @@ export class WebSocketBridge
   }
 
   private attemptReconnect() {
+    if (!this.wsUrl) return;
     if (this.reconnectAttempts >= this.maxReconnectAttempts) {
       logger.error('Max reconnection attempts reached');
       return;
@@ -372,14 +378,22 @@ export class WebSocketBridge
         const ws = new WebSocket(wsUrlConverted);
         this.socket = ws;
 
+        const connectionTimeout = setTimeout(() => {
+          if (this.socket === ws && this.isConnecting) {
+            this.isConnecting = false;
+            ws.close();
+            reject(new Error('Connection timeout'));
+          }
+        }, 10000);
+
         ws.onopen = () => {
+          clearTimeout(connectionTimeout);
+          if (this.socket !== ws) return;
           debugLog('Connected to bridge');
           this.isConnecting = false;
           this.isConnected = true;
           this.reconnectAttempts = 0;
-          for (const channel of this.channelCallbacks.keys()) {
-            this.sendChannelSubscription(channel);
-          }
+          this.channelSubscriptions.reconnect();
           if (this.telemetryCallbacks.size > 0) {
             this.sendTelemetryInspectorSubscription('telemetryInspector', true);
           }
@@ -400,7 +414,7 @@ export class WebSocketBridge
               }
             });
           }
-          if (this.channelCallbacks.has('pit-lane.reset')) {
+          if (this.channelSubscriptions.has('pit-lane.reset')) {
             // A reset can happen while this browser is disconnected. Events
             // cannot be replayed, so seed the current calibration on reconnect.
             void this.getCurrentTrackPitLaneInfo()
@@ -409,9 +423,10 @@ export class WebSocketBridge
               )
               .then((calibration) => {
                 if (!calibration || this.socket !== ws) return;
-                this.channelCallbacks
-                  .get('pit-lane.reset')
-                  ?.forEach((consumer) => consumer.callback(calibration));
+                this.channelSubscriptions.deliver(
+                  'pit-lane.reset',
+                  calibration
+                );
               })
               .catch((error) =>
                 logger.warn(
@@ -421,13 +436,22 @@ export class WebSocketBridge
               );
           }
           resolve();
+          this.connectionOpenedCallbacks.forEach((callback) => {
+            try {
+              callback();
+            } catch (error) {
+              logger.error('Error in connection opened callback:', error);
+            }
+          });
         };
 
         ws.onmessage = (event) => {
-          this.handleMessage(event);
+          if (this.socket === ws) this.handleMessage(event);
         };
 
         ws.onerror = (error) => {
+          clearTimeout(connectionTimeout);
+          if (this.socket !== ws) return;
           logger.error('WebSocket error:', error);
           if (this.isConnecting) {
             this.isConnecting = false;
@@ -437,23 +461,17 @@ export class WebSocketBridge
         };
 
         ws.onclose = () => {
+          clearTimeout(connectionTimeout);
+          reject(new Error('WebSocket closed before connecting'));
+          if (this.socket !== ws) return;
           debugLog('Disconnected from bridge');
           this.isConnected = false;
           this.socket = null;
           this.connectionPromise = null;
 
-          if (!this.isConnecting) {
-            this.attemptReconnect();
-          }
+          this.isConnecting = false;
+          this.attemptReconnect();
         };
-
-        setTimeout(() => {
-          if (this.isConnecting) {
-            this.isConnecting = false;
-            ws.close();
-            reject(new Error('Connection timeout'));
-          }
-        }, 10000);
       } catch (error) {
         this.isConnecting = false;
         reject(error);
@@ -468,49 +486,16 @@ export class WebSocketBridge
     callback: (payload: ChannelPayloads[K]) => void,
     requestedRateHz?: number
   ): () => void {
-    let callbacks = this.channelCallbacks.get(channel);
-    if (!callbacks) {
-      callbacks = new Set();
-      this.channelCallbacks.set(channel, callbacks);
-    }
-    const consumer = {
-      callback: callback as (data: ChannelPayloads[ChannelName]) => void,
-      rate: requestedRateHz,
-    };
-    callbacks.add(consumer);
-    this.sendChannelSubscription(channel);
-    let active = true;
-    return () => {
-      if (!active) return;
-      active = false;
-      callbacks?.delete(consumer);
-      if (callbacks?.size === 0) {
-        this.channelCallbacks.delete(channel);
-        if (this.socket?.readyState === WebSocket.OPEN) {
-          this.socket.send(
-            JSON.stringify({ type: 'channelUnsubscribe', data: { channel } })
-          );
+    return this.channelSubscriptions.subscribe(
+      channel,
+      (payload) => {
+        try {
+          callback(payload);
+        } catch (error) {
+          logger.error('Error in channel callback:', error);
         }
-      } else {
-        this.sendChannelSubscription(channel);
-      }
-    };
-  }
-
-  private sendChannelSubscription(channel: ChannelName): void {
-    if (this.socket?.readyState !== WebSocket.OPEN) return;
-    const definition = channelRegistry[channel];
-    const defaultRate =
-      definition.kind === 'snapshot' ? definition.defaultRateHz : undefined;
-    const rates = [...(this.channelCallbacks.get(channel) ?? [])]
-      .map((consumer) => consumer.rate ?? defaultRate)
-      .filter((rate): rate is number => rate !== undefined);
-    const requestedRateHz = rates.length > 0 ? Math.max(...rates) : undefined;
-    this.socket.send(
-      JSON.stringify({
-        type: 'channelSubscribe',
-        data: { channel, requestedRateHz },
-      })
+      },
+      requestedRateHz
     );
   }
 
@@ -561,6 +546,7 @@ export class WebSocketBridge
   ): (() => void) | undefined {
     if (!callback) return undefined;
     this.runningCallbacks.add(callback);
+    if (this.currentIsRunning !== undefined) callback(this.currentIsRunning);
     return () => this.runningCallbacks.delete(callback);
   }
 
@@ -600,23 +586,40 @@ export class WebSocketBridge
   }
 
   stop(): void {
+    this.wsUrl = '';
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
     if (this.socket) {
-      this.socket.close();
+      const socket = this.socket;
       this.socket = null;
+      this.connectionPromise = null;
       this.isConnected = false;
+      this.isConnecting = false;
+      socket.close();
     }
     this.telemetryCallbacks.clear();
     this.sessionCallbacks.clear();
     this.runningCallbacks.clear();
-    this.channelCallbacks.clear();
+    this.channelSubscriptions.clear();
     this.dashboardUpdateCallbacks.clear();
     this.demoModeCallbacks.clear();
     this.simulatorCallbacks.clear();
     this.racePlanCallbacks.clear();
+    this.languageCallbacks.clear();
+    this.connectionOpenedCallbacks.clear();
+  }
+
+  private publishRunningState(running: boolean): void {
+    this.currentIsRunning = running;
+    this.runningCallbacks.forEach((cb) => {
+      try {
+        cb(running);
+      } catch (e) {
+        logger.error('Error in running state callback:', e);
+      }
+    });
   }
 
   private publishSimulator(simulator: ActiveSimulator | null): void {
@@ -639,7 +642,8 @@ export class WebSocketBridge
    */
   private request<T>(type: string, fallback: T, data?: unknown): Promise<T> {
     return new Promise<T>((resolve) => {
-      if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
+      const socket = this.socket;
+      if (!socket || socket.readyState !== WebSocket.OPEN) {
         resolve(fallback);
         return;
       }
@@ -648,7 +652,7 @@ export class WebSocketBridge
         try {
           const message = JSON.parse(event.data);
           if (message.type === type && message.requestId === requestId) {
-            this.socket?.removeEventListener('message', handler);
+            socket.removeEventListener('message', handler);
             clearTimeout(timeout);
             resolve((message.data ?? fallback) as T);
           }
@@ -657,11 +661,11 @@ export class WebSocketBridge
         }
       };
       const timeout = setTimeout(() => {
-        this.socket?.removeEventListener('message', handler);
+        socket.removeEventListener('message', handler);
         resolve(fallback);
       }, 5000);
-      this.socket.addEventListener('message', handler);
-      this.socket.send(JSON.stringify({ type, requestId, data }));
+      socket.addEventListener('message', handler);
+      socket.send(JSON.stringify({ type, requestId, data }));
     });
   }
 
@@ -926,6 +930,28 @@ export class WebSocketBridge
         logger.error('Error in widget toggle callback:', e);
       }
     });
+  }
+
+  private publishLanguage(language: unknown) {
+    if (typeof language !== 'string' || language === this.currentLanguage)
+      return;
+    this.currentLanguage = language;
+    this.languageCallbacks.forEach((cb) => {
+      try {
+        cb(language);
+      } catch (e) {
+        logger.error('Error in language callback:', e);
+      }
+    });
+  }
+
+  /** The app's overlay language: now, once the server has sent it, and later. */
+  onLanguage(callback: (language: string) => void): () => void {
+    this.languageCallbacks.add(callback);
+    if (this.currentLanguage) callback(this.currentLanguage);
+    return () => {
+      this.languageCallbacks.delete(callback);
+    };
   }
 
   /** Per-widget hotkey hide/show, mirroring the overlay windows. */
@@ -1261,6 +1287,19 @@ export class WebSocketBridge
       }
     });
   }
+
+  getWheelImageAsDataUrl = (filename: string): Promise<string | null> =>
+    this.request<string | null>('getWheelImageAsDataUrl', null, {
+      filename,
+      profileId: this.profileId,
+    });
+
+  onConnectionOpened = (callback: () => void): (() => void) => {
+    this.connectionOpenedCallbacks.add(callback);
+    return () => {
+      this.connectionOpenedCallbacks.delete(callback);
+    };
+  };
 
   async getPlayerIconImageAsDataUrl(imagePath: string): Promise<string | null> {
     return new Promise((resolve) => {

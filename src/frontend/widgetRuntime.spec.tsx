@@ -18,9 +18,10 @@ const widget = (id: string, type?: string): DashboardWidget => ({
 });
 
 describe('widget runtime metadata', () => {
-  it('discovers Fuel as a channel-only widget', () => {
+  it('allows Fuel to resolve pit neighbours from session drivers', () => {
     expect(getWidgetRuntimeDefinition('fuel')).toMatchObject({
-      channels: ['fuel.projection'],
+      sessionData: true,
+      channels: ['fuel.projection', 'pit-stop-estimate.snapshot'],
     });
     expect(rendererNeedsTelemetryInspector([widget('fuel')])).toBe(false);
   });
@@ -97,6 +98,7 @@ describe('widget runtime metadata', () => {
     expect(getWidgetRuntimeDefinition('standings')).toMatchObject({
       channels: [
         'lap-times.snapshot',
+        'tyre-history.snapshot',
         'reference-laps.snapshot',
         'radio.snapshot',
         'session-timing.snapshot',
@@ -104,11 +106,12 @@ describe('widget runtime metadata', () => {
         'standings.snapshot',
         'track-state.snapshot',
       ],
-      channelRates: { 'radio.snapshot': 25 },
+      channelRates: { 'radio.snapshot': 25, 'tyre-history.snapshot': 2 },
     });
     expect(getWidgetRuntimeDefinition('relative')).toMatchObject({
       channels: [
         'lap-times.snapshot',
+        'tyre-history.snapshot',
         'radio.snapshot',
         'session-timing.snapshot',
         'session-bar.snapshot',
@@ -116,7 +119,7 @@ describe('widget runtime metadata', () => {
         'standings.snapshot',
         'track-state.snapshot',
       ],
-      channelRates: { 'radio.snapshot': 25 },
+      channelRates: { 'radio.snapshot': 25, 'tyre-history.snapshot': 2 },
     });
   });
 

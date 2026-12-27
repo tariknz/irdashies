@@ -1,9 +1,11 @@
+import { ManufacturerLogoStyleRow } from '../components/ManufacturerLogoStyleRow';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
 import { BroadcastModuleDescription } from './BroadcastModuleDescription';
 import { changeMarker } from '../components/ChangedMark';
 import { SettingsSection } from '../components/SettingSection';
 import { SettingSliderRow } from '../components/SettingSliderRow';
 import { SettingButtonGroupRow } from '../components/SettingButtonGroupRow';
+import { useT } from '@irdashies/i18n';
 import { useDashboard } from '@irdashies/context';
 import { getWidgetDefaultConfig } from '@irdashies/types';
 import type {
@@ -15,12 +17,13 @@ const SETTING_ID = 'broadcastpodium';
 
 const defaultConfig = getWidgetDefaultConfig('broadcastpodium');
 
-const STYLE_OPTIONS: { label: string; value: BroadcastPodiumStyle }[] = [
-  { label: 'Steps', value: 'steps' },
-  { label: 'Trophies', value: 'trophy' },
+const STYLE_OPTIONS: { labelKey: string; value: BroadcastPodiumStyle }[] = [
+  { labelKey: 'settings.style.steps', value: 'steps' },
+  { labelKey: 'settings.style.trophies', value: 'trophy' },
 ];
 
 export const BroadcastPodiumSettings = ({ obsUrl }: { obsUrl?: string }) => {
+  const t = useT('widgets/broadcastpodium');
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
     (w) => w.id === SETTING_ID
@@ -32,17 +35,16 @@ export const BroadcastPodiumSettings = ({ obsUrl }: { obsUrl?: string }) => {
   };
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   return (
     <BaseSettingsSection
       disableInternalScroll
-      title="Broadcast Podium"
+      title={t('settings.page.title')}
       description={
         <BroadcastModuleDescription obsUrl={obsUrl}>
-          The top three of each class on steps, up after the checkered flag of a
-          race. Demo mode shows it all the time so it can be placed.
+          {t('settings.page.description')}
         </BroadcastModuleDescription>
       }
       settings={settings}
@@ -55,21 +57,36 @@ export const BroadcastPodiumSettings = ({ obsUrl }: { obsUrl?: string }) => {
           handleConfigChange
         );
         return (
-          <SettingsSection title="Widget options" scaleWidgetId={SETTING_ID}>
+          <SettingsSection
+            title={t('common:settingsPage.widgetOptions')}
+            scaleWidgetId={SETTING_ID}
+          >
+            {mark(
+              ['manufacturerLogoStyle'],
+              <ManufacturerLogoStyleRow
+                value={settings.config.manufacturerLogoStyle}
+                onChange={(manufacturerLogoStyle) =>
+                  handleConfigChange({ manufacturerLogoStyle })
+                }
+              />
+            )}
             {mark(
               ['style'],
               <SettingButtonGroupRow<BroadcastPodiumStyle>
-                title="Style"
-                description="Gold, silver and bronze steps, or a trophy for each place."
+                title={t('settings.style.title')}
+                description={t('settings.style.description')}
                 value={settings.config.style}
-                options={STYLE_OPTIONS}
+                options={STYLE_OPTIONS.map(({ labelKey, value }) => ({
+                  label: t(labelKey),
+                  value,
+                }))}
                 onChange={(v) => handleConfigChange({ style: v })}
               />
             )}
             {mark(
               ['background'],
               <SettingSliderRow
-                title="Background Opacity"
+                title={t('common:settingsPage.backgroundOpacity')}
                 value={settings.config.background.opacity}
                 units="%"
                 min={0}

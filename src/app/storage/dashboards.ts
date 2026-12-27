@@ -2,23 +2,45 @@ import type {
   DashboardLayout,
   DashboardWidget,
   DashboardProfile,
+  ProfileLeague,
 } from '@irdashies/types';
-import { emitDashboardUpdated, emitDashboardsSaved } from './dashboardEvents';
+import {
+  emitBeforeProfileChange,
+  emitDashboardUpdated,
+  emitDashboardsSaved,
+} from './dashboardEvents';
 import {
   defaultDashboard,
   deepMergeConfig,
+  normalizeProfileLeague,
+  normalizeReactiveColumns,
   normalizeWidgetScale,
   WIDGET_SCALE,
 } from '@irdashies/types';
-import { readData, writeData } from './storage';
-import { writeFile, mkdir, readFile, unlink, rename } from 'node:fs/promises';
+import { readData, readDataAsync, writeData, writeDataAsync } from './storage';
+import {
+  writeFile,
+  mkdir,
+  readFile,
+  unlink,
+  readdir,
+  stat,
+} from 'node:fs/promises';
 import { resolve, basename, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { app } from 'electron';
-import { randomUUID, createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { isWheelImageFilename } from '@irdashies/shared/wheelImage';
 import logger from '../logger';
+import { publishImageAsset } from './publishImageAsset';
 import { migrateLegacyStreamChat } from './streamChatMigration';
+import {
+  isHashedGarageCover,
+  referencedGarageCovers,
+  unusedGarageCovers,
+} from './garageCoverCleanup';
 import { migrateLapTraceLayout } from './lapTraceLayoutMigration';
+import { migrateFasterCarsDisplayOrder } from './fasterCarsDisplayOrderMigration';
 
 const DASHBOARDS_KEY = 'dashboards';
 const PROFILES_KEY = 'profiles';
@@ -198,6 +220,38 @@ const toStoredWidget = (value: unknown): DashboardWidget | undefined => {
   return repaired;
 };
 
+type StoredGeneralSettings = NonNullable<DashboardLayout['generalSettings']> & {
+  settingsTheme?: unknown;
+};
+
+const COLOR_PALETTES: readonly unknown[] = [
+  'default',
+  'black',
+  'zinc',
+  'stone',
+];
+const COMPACT_MODES: readonly unknown[] = ['off', 'compact', 'ultra'];
+
+const sanitizeGeneralSettings = (
+  settings: StoredGeneralSettings
+): StoredGeneralSettings => {
+  delete settings.settingsTheme;
+  const colorPalette: unknown = settings.colorPalette;
+  if (colorPalette !== undefined && !COLOR_PALETTES.includes(colorPalette)) {
+    settings.colorPalette = 'default';
+  }
+  const compactMode: unknown = settings.compactMode;
+  if (compactMode === true) {
+    settings.compactMode = 'compact';
+  } else if (
+    compactMode !== undefined &&
+    !COMPACT_MODES.includes(compactMode)
+  ) {
+    settings.compactMode = 'off';
+  }
+  return settings;
+};
+
 /**
  * A stored dashboard with what it predates filled in: widgets added since,
  * general settings and config values from the defaults, and the config
@@ -221,23 +275,10 @@ export const withDashboardDefaults = (
       !storedWidgets.find((widget) => widget.id === defaultWidget.id)
   );
 
-  const savedColorPalette: unknown = dashboard.generalSettings?.colorPalette;
-  const generalSettings: DashboardLayout['generalSettings'] & {
-    settingsTheme?: unknown;
-  } = {
+  const generalSettings = sanitizeGeneralSettings({
     ...defaultDashboard.generalSettings,
     ...dashboard.generalSettings,
-  };
-  delete generalSettings.settingsTheme;
-  if (
-    savedColorPalette !== undefined &&
-    savedColorPalette !== 'default' &&
-    savedColorPalette !== 'black' &&
-    savedColorPalette !== 'zinc' &&
-    savedColorPalette !== 'stone'
-  ) {
-    generalSettings.colorPalette = 'default';
-  }
+  });
 
   return {
     ...dashboard,
@@ -253,11 +294,29 @@ export const withDashboardDefaults = (
       const saved =
         type === 'laptrace'
           ? migrateLapTraceLayout(widget.config)
-          : widget.config;
+          : type === 'fastercarsfrombehind'
+            ? migrateFasterCarsDisplayOrder(widget.config)
+            : widget.config;
       const merged = deepMergeConfig(defaults, saved) as Record<
         string,
         unknown
       >;
+      if (type === 'standings' || type === 'relative') {
+        merged.reactiveColumns = normalizeReactiveColumns(
+          merged.reactiveColumns
+        );
+      }
+      if (type === 'input') {
+        const wheel = (
+          merged.steer as { config?: Record<string, unknown> } | undefined
+        )?.config;
+        if (wheel && typeof wheel === 'object') {
+          delete wheel.customImage;
+          if (!isWheelImageFilename(wheel.customImageFilename)) {
+            delete wheel.customImageFilename;
+          }
+        }
+      }
       return {
         ...widget,
         config:
@@ -343,6 +402,12 @@ export const getDashboard = (id: string) => {
   return dashboards[id] ?? null;
 };
 
+export const getDashboardAsync = async (id: string) => {
+  const dashboards =
+    await readDataAsync<Record<string, DashboardLayout>>(DASHBOARDS_KEY);
+  return dashboards?.[id] ?? null;
+};
+
 export const updateDashboardWidget = (
   updatedWidget: DashboardWidget,
   dashboardId = 'default'
@@ -370,24 +435,10 @@ export const saveDashboard = (
   const dashboards = listDashboards();
   const existingDashboard = dashboards[id];
 
-  // Merge the existing dashboard with the new value to preserve structure
-  const mergedGeneralSettings: DashboardLayout['generalSettings'] & {
-    settingsTheme?: unknown;
-  } = {
+  const mergedGeneralSettings = sanitizeGeneralSettings({
     ...existingDashboard?.generalSettings,
     ...value.generalSettings,
-  };
-  delete mergedGeneralSettings.settingsTheme;
-  const savedColorPalette: unknown = mergedGeneralSettings.colorPalette;
-  if (
-    savedColorPalette !== undefined &&
-    savedColorPalette !== 'default' &&
-    savedColorPalette !== 'black' &&
-    savedColorPalette !== 'zinc' &&
-    savedColorPalette !== 'stone'
-  ) {
-    mergedGeneralSettings.colorPalette = 'default';
-  }
+  });
   const mergedDashboard: DashboardLayout = {
     ...existingDashboard,
     ...value,
@@ -431,7 +482,6 @@ export const resetDashboard = (
   }
 
   if (resetEverything) {
-    // Completely reset to default dashboard
     saveDashboard(dashboardId, defaultDashboard);
     return defaultDashboard;
   } else {
@@ -458,16 +508,47 @@ export const resetDashboard = (
   }
 };
 
-export const saveGarageCoverImage = async (
-  buffer: Uint8Array
-): Promise<string> => {
+const removeUnusedGarageCovers = async (
+  assetsPath: string,
+  keep: string
+): Promise<void> => {
+  try {
+    const referenced = referencedGarageCovers(Object.values(listDashboards()));
+    const names = (await readdir(assetsPath)).filter(isHashedGarageCover);
+    const files = await Promise.all(
+      names.map(async (name) => ({
+        name,
+        mtimeMs: (await stat(resolve(assetsPath, name))).mtimeMs,
+      }))
+    );
+    for (const name of unusedGarageCovers(
+      files,
+      referenced,
+      keep,
+      Date.now()
+    )) {
+      await unlink(resolve(assetsPath, name));
+    }
+  } catch (err) {
+    logger.warn('[GarageCover] Could not remove unused cover images', err);
+  }
+};
+
+let coverWrites: Promise<unknown> = Promise.resolve();
+
+export const saveGarageCoverImage = (buffer: Uint8Array): Promise<string> => {
+  const write = coverWrites.then(() => writeGarageCoverImage(buffer));
+  coverWrites = write.catch(() => undefined);
+  return write;
+};
+
+const writeGarageCoverImage = async (buffer: Uint8Array): Promise<string> => {
   try {
     const userDataPath = app.getPath('userData');
     const assetsPath = resolve(userDataPath, 'frontend', 'assets', 'img');
 
     await mkdir(assetsPath, { recursive: true });
 
-    // Detect image type from file signature (magic bytes)
     let extension = 'png'; // default
 
     if (buffer.length >= 4) {
@@ -504,7 +585,8 @@ export const saveGarageCoverImage = async (
       }
     }
 
-    const imagePath = resolve(assetsPath, `custom-cover.${extension}`);
+    const hash = createHash('sha1').update(buffer).digest('hex').slice(0, 10);
+    const imagePath = resolve(assetsPath, `custom-cover-${hash}.${extension}`);
     logger.info(
       '[GarageCover] Writing to:',
       imagePath,
@@ -513,8 +595,8 @@ export const saveGarageCoverImage = async (
     );
     await writeFile(imagePath, buffer);
     logger.info('[GarageCover] File written successfully');
+    await removeUnusedGarageCovers(assetsPath, basename(imagePath));
 
-    // Return the file path so it can be persisted in the dashboard
     return imagePath;
   } catch (err) {
     logger.error('[GarageCover] Error saving image:', err);
@@ -528,7 +610,9 @@ export const getGarageCoverImageAsDataUrl = async (
   try {
     const userDataPath = app.getPath('userData');
     const allowedBase = resolve(userDataPath, 'frontend', 'assets', 'img');
-    const imagePath = resolve(allowedBase, basename(imageFilenameOrPath));
+    const filename = basename(imageFilenameOrPath);
+    if (isWheelImageFilename(filename.toLowerCase())) return null;
+    const imagePath = resolve(allowedBase, filename);
     if (!imagePath.startsWith(allowedBase + sep)) {
       logger.warn(
         'Blocked path traversal attempt in getGarageCoverImageAsDataUrl:',
@@ -540,7 +624,6 @@ export const getGarageCoverImageAsDataUrl = async (
     const buffer = await readFile(imagePath);
     const base64 = Buffer.from(buffer).toString('base64');
 
-    // Detect MIME type from file extension
     const extension = imagePath.toLowerCase().split('.').pop() || 'png';
     const mimeTypeMap: Record<string, string> = {
       png: 'image/png',
@@ -564,32 +647,6 @@ const playerIconErrorDetails = (error: unknown) => ({
     .replaceAll(app.getPath('userData'), '<userData>')
     .replaceAll(homedir(), '<home>'),
 });
-
-/**
- * Icon saves in flight, by destination path.
- *
- * Identical uploads share one content-named destination. Two renames replacing
- * the same file at once can fail on Windows with EPERM, so a save whose path is
- * already being published waits for that one instead of racing it: the name is
- * the content hash, so it publishes the same bytes.
- */
-const playerIconWrites = new Map<string, Promise<void>>();
-
-const publishPlayerIcon = async (
-  assetsPath: string,
-  imagePath: string,
-  buffer: Uint8Array
-): Promise<void> => {
-  // A failed replacement (even re-uploading identical contents) must not
-  // truncate an existing image. Publish the completed file atomically.
-  const temporaryPath = resolve(assetsPath, `.player-icon-${randomUUID()}.tmp`);
-  try {
-    await writeFile(temporaryPath, buffer);
-    await rename(temporaryPath, imagePath);
-  } finally {
-    await unlink(temporaryPath).catch(() => undefined);
-  }
-};
 
 // Profiles and in-flight settings updates can share an uploaded image. Keep
 // image files when replacing/removing icons; unused uploads remain on disk.
@@ -648,14 +705,7 @@ export const savePlayerIconImage = async (
     const hash = createHash('sha1').update(buffer).digest('hex').slice(0, 10);
     const imagePath = resolve(assetsPath, `player-icon-${hash}.${extension}`);
 
-    let write = playerIconWrites.get(imagePath);
-    if (!write) {
-      write = publishPlayerIcon(assetsPath, imagePath, buffer).finally(() =>
-        playerIconWrites.delete(imagePath)
-      );
-      playerIconWrites.set(imagePath, write);
-    }
-    await write;
+    await publishImageAsset(imagePath, buffer);
     logger.info('[PlayerIcon] File written successfully');
 
     return imagePath;
@@ -679,7 +729,9 @@ export const getPlayerIconImageAsDataUrl = async (
   try {
     const userDataPath = app.getPath('userData');
     const allowedBase = resolve(userDataPath, 'frontend', 'assets', 'img');
-    const imagePath = resolve(allowedBase, basename(imageFilenameOrPath));
+    const filename = basename(imageFilenameOrPath);
+    if (isWheelImageFilename(filename.toLowerCase())) return null;
+    const imagePath = resolve(allowedBase, filename);
     if (!imagePath.startsWith(allowedBase + sep)) {
       logger.warn(
         'Blocked path traversal attempt in getPlayerIconImageAsDataUrl:',
@@ -755,7 +807,6 @@ const getOrCreateDefaultProfile = (): DashboardProfile => {
 export const listProfiles = (): DashboardProfile[] => {
   const profiles = readData<Record<string, DashboardProfile>>(PROFILES_KEY);
   if (!profiles) {
-    // Ensure Default exists
     getOrCreateDefaultProfile();
     return [getOrCreateDefaultProfile()];
   }
@@ -793,7 +844,6 @@ export const createProfile = (name: string): DashboardProfile => {
   profiles[profileId] = newProfile;
   writeData(PROFILES_KEY, profiles);
 
-  // Create a new dashboard for this profile based on the default
   saveDashboard(profileId, { ...defaultDashboard });
 
   return newProfile;
@@ -807,7 +857,6 @@ export const deleteProfile = (profileId: string): void => {
     throw new Error('Cannot delete the Default');
   }
 
-  // Remove the profile
   const profiles = readData<Record<string, DashboardProfile>>(PROFILES_KEY);
   if (profiles && profiles[profileId]) {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -815,7 +864,6 @@ export const deleteProfile = (profileId: string): void => {
     writeData(PROFILES_KEY, remainingProfiles);
   }
 
-  // Remove the associated dashboard
   const dashboards = listDashboards();
   if (dashboards[profileId]) {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -824,7 +872,6 @@ export const deleteProfile = (profileId: string): void => {
     emitDashboardsSaved();
   }
 
-  // If this was the current profile, switch to default
   const currentProfileId = getCurrentProfileId();
   if (currentProfileId === profileId) {
     // Don't emit events when auto-switching during deletion
@@ -864,7 +911,6 @@ export const updateProfileTheme = (
   writeData(PROFILES_KEY, profiles);
   logger.info('[updateProfileTheme] Saved profile, checking if current...');
 
-  // Get the current profile ID and emit dashboard update if this is the active profile
   const currentProfileId = getCurrentProfileId();
   logger.info(
     '[updateProfileTheme] Current profile ID:',
@@ -910,12 +956,12 @@ export const cloneProfile = (sourceProfileId: string): DashboardProfile => {
     themeSettings: sourceProfile.themeSettings
       ? { ...sourceProfile.themeSettings }
       : undefined,
+    ...(sourceProfile.league ? { league: { ...sourceProfile.league } } : {}),
   };
 
   profiles[profileId] = newProfile;
   writeData(PROFILES_KEY, profiles);
 
-  // Copy the source dashboard to the new profile
   const sourceDashboard = getDashboard(sourceProfileId) || defaultDashboard;
   saveDashboard(profileId, structuredClone(sourceDashboard));
 
@@ -937,13 +983,31 @@ export const renameProfile = (profileId: string, newName: string): void => {
   writeData(PROFILES_KEY, profiles);
 };
 
+export const getProfileLeague = (
+  profileId: string
+): ProfileLeague | undefined =>
+  normalizeProfileLeague(getProfile(profileId)?.league);
+
+export const saveProfileLeague = async (
+  profileId: string,
+  league: ProfileLeague
+): Promise<void> => {
+  const profiles = readData<Record<string, DashboardProfile>>(PROFILES_KEY);
+  if (!profiles || !profiles[profileId]) {
+    throw new Error(`Profile ${profileId} not found`);
+  }
+  await writeDataAsync(PROFILES_KEY, {
+    ...profiles,
+    [profileId]: { ...profiles[profileId], league: { ...league } },
+  });
+};
+
 /**
  * Get the currently active profile ID
  */
 export const getCurrentProfileId = (): string => {
   const currentProfileId = readData<string>(CURRENT_PROFILE_KEY);
   if (!currentProfileId) {
-    // Ensure Default exists and set it as current
     getOrCreateDefaultProfile();
     // Use silent mode to avoid emitting events during initialization
     setCurrentProfile('default', true);
@@ -961,6 +1025,10 @@ export const setCurrentProfile = (profileId: string, silent = false): void => {
   const profile = getProfile(profileId);
   if (!profile) {
     throw new Error(`Profile ${profileId} not found`);
+  }
+  const previousProfileId = readData<string>(CURRENT_PROFILE_KEY);
+  if (previousProfileId && previousProfileId !== profileId) {
+    emitBeforeProfileChange();
   }
 
   // Fill in what the stored dashboard predates (e.g. it was imported or saved

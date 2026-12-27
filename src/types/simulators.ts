@@ -10,20 +10,15 @@
  * unavailable rather than pretending it does not exist.
  */
 
-/** The simulator the user has pinned, or 'auto' to detect it at runtime. */
-export type SimulatorPreference = 'auto' | 'iracing' | 'lmu';
-
-/** A simulator actually selected — 'auto' has been resolved away. */
-export type ActiveSimulator = 'iracing' | 'lmu';
+export const SIMULATOR_IDS = ['iracing', 'lmu'] as const;
+export type ActiveSimulator = (typeof SIMULATOR_IDS)[number];
+export type SimulatorPreference = 'auto' | ActiveSimulator;
 
 /** Human-readable names, used in the settings dropdown and header. */
 export const SIMULATOR_LABELS: Record<ActiveSimulator, string> = {
   iracing: 'iRacing',
   lmu: 'Le Mans Ultimate',
 };
-
-/** Every known simulator id, in the order the settings dropdown lists them. */
-export const SIMULATOR_IDS: ActiveSimulator[] = ['iracing', 'lmu'];
 
 /**
  * Whether a simulator reports an iRacing-style numeric rating.
@@ -84,7 +79,9 @@ export const SIMULATOR_RATING_COLUMNS: Record<
  * A saved column order still lists `lmuBadge`, and with nothing to draw it
  * would otherwise leave an empty column whenever no sim is running.
  */
-const UNAVAILABLE_RATING_COLUMNS: readonly string[] = ['lmuBadge'];
+const UNAVAILABLE_RATING_COLUMNS = RATING_COLUMN_IDS.filter((id) =>
+  SIMULATOR_IDS.every((sim) => !SIMULATOR_RATING_COLUMNS[sim].includes(id))
+);
 
 /**
  * The rating columns to hide for the running simulator.

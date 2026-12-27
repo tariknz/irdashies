@@ -10,6 +10,7 @@ import type {
   DashboardWidget,
   ContainerBoundsInfo,
   GantryConfig,
+  ProfileTransition,
 } from '@irdashies/types';
 import {
   fitLayoutToDisplay,
@@ -35,9 +36,22 @@ import {
  * Windows Run entry on every launch after the user had turned it off.
  */
 const activeDashboard = () => getDashboard(getCurrentProfileId());
+
+// The renderer draws the header and drag region on every platform.
+// The overlay exposes the native controls' safe area to the renderer,
+// including the traffic lights on the left on macOS.
+const APP_HEADER_TITLE_BAR = {
+  titleBarStyle: 'hidden',
+  titleBarOverlay: {
+    color: '#141a21',
+    symbolColor: '#cad5e2',
+    // Leave the 48px renderer header's bottom border below native controls.
+    height: 47,
+  },
+} satisfies BrowserWindowConstructorOptions;
 import { getChromiumFlags, parseCustomSwitches } from './storage/chromiumFlags';
 import {
-  flushWindowMovementOnShutdown,
+  flushWindowMovementSaves,
   markCorrectedBounds,
   trackGantryWindowMovement,
   trackSettingsWindowMovement,
@@ -56,6 +70,7 @@ import {
   readSettingsWindowBounds,
 } from './storage/settingsWindowBounds';
 import logger from './logger';
+import { mainText } from './i18n/mainLanguage';
 import { createRendererPerfArguments } from './perfRendererArguments';
 import {
   refreshSessionDataForVisibleWindow,
@@ -176,9 +191,15 @@ export class OverlayManager {
   private skipTaskbar = true;
   private overlayAlwaysOnTop = true;
   private hasSingleInstanceLock = false;
+  private resolveLanguageReady!: () => void;
+  /** Windows ask for their language as they open; see markLanguageReady. */
+  private readonly languageReady = new Promise<void>((resolve) => {
+    this.resolveLanguageReady = resolve;
+  });
   private onWindowReadyCallbacks = new Set<(windowId: string) => void>();
   private rendererDataSubscriptions?: RendererDataSubscriptions;
   private latestSessionData: unknown;
+  private latestProfileTransition?: ProfileTransition;
   private displayChangeTimer?: ReturnType<typeof setTimeout>;
   private watchingDisplays = false;
   /**
@@ -271,33 +292,11 @@ export class OverlayManager {
     if (this.individualWindows) {
       this.syncWidgetWindows(dashboardLayout);
     } else {
-      // Determine which displays have widgets assigned (by center-point)
-      const displaysWithWidgets = new Set<number>();
-      for (const widget of dashboardLayout.widgets) {
-        if (!this.isOnOverlay(widget)) continue;
-        const centerX = widget.layout.x + widget.layout.width / 2;
-        const centerY = widget.layout.y + widget.layout.height / 2;
-        for (const display of allDisplays) {
-          const { x, y, width, height } = display.bounds;
-          if (
-            centerX >= x &&
-            centerX < x + width &&
-            centerY >= y &&
-            centerY < y + height
-          ) {
-            displaysWithWidgets.add(display.id);
-            break;
-          }
-        }
-      }
-
-      if (
-        !this.isLocked ||
-        dashboardLayout.widgets.some((widget) => this.isOnOverlay(widget))
-      ) {
-        displaysWithWidgets.add(primaryDisplay.id);
-      }
-
+      const displaysWithWidgets = this.overlayDisplayIds(
+        dashboardLayout,
+        allDisplays,
+        primaryDisplay.id
+      );
       for (const display of allDisplays) {
         if (!displaysWithWidgets.has(display.id)) {
           logger.info(
@@ -542,7 +541,6 @@ export class OverlayManager {
         cb(widget ? String(windowId) : `display-${display.id}`)
       );
 
-      // Apply shrink-wrap after initial setup when not in edit mode
       if (this.isLocked) {
         this.updateOverlayBounds();
       }
@@ -627,6 +625,9 @@ export class OverlayManager {
   /** Seed state after a renderer mounts, including windows rebuilt in edit mode. */
   public sendOverlayState(sender: Electron.WebContents): void {
     if (sender.isDestroyed()) return;
+    if (this.latestProfileTransition) {
+      sender.send('profileTransition', this.latestProfileTransition);
+    }
     sender.send('editModeToggled', !this.isLocked);
     for (const [id, win] of this.displayWindows) {
       if (win.isDestroyed() || win.webContents.id !== sender.id) continue;
@@ -734,7 +735,6 @@ export class OverlayManager {
       maxY = Math.max(maxY, widget.layout.y + widget.layout.height);
     }
 
-    // Clamp to display bounds
     const x = Math.max(displayBounds.x, Math.floor(minX - pad));
     const y = Math.max(displayBounds.y, Math.floor(minY - pad));
     const right = Math.min(
@@ -778,10 +778,8 @@ export class OverlayManager {
         if (info) info.widgetLayout = layout;
         targetBounds = this.individualWidgetBounds(layout);
       } else if (!this.isLocked) {
-        // Edit mode: expand to full display
         targetBounds = fullBounds;
       } else {
-        // Locked: shrink-wrap to widget bounding box
         const widgetBounds = this.computeWidgetBounds(
           displayId,
           this.currentDashboard,
@@ -911,7 +909,6 @@ export class OverlayManager {
     if (key === 'sessionData') this.latestSessionData = value;
     if (key === 'runningState') this.latestRunningState = Boolean(value);
 
-    // Send to all display overlay windows
     for (const win of this.displayWindows.values()) {
       this.sendToOverlayWindow(win, key, value, false, ...args);
     }
@@ -928,7 +925,6 @@ export class OverlayManager {
       return;
     }
 
-    // Send to settings window
     if (
       this.currentSettingsWindow &&
       !this.currentSettingsWindow.isDestroyed()
@@ -969,6 +965,11 @@ export class OverlayManager {
     return this.latestRunningState;
   }
 
+  public publishProfileTransition(transition: ProfileTransition): void {
+    this.latestProfileTransition = transition.hidden ? transition : undefined;
+    this.publishMessage('profileTransition', transition);
+  }
+
   /**
    * Sends the cached session to a subscribed sender window. Visible windows
    * only, except the Gantry and the settings window, which are fed while
@@ -987,7 +988,7 @@ export class OverlayManager {
     );
   }
 
-  private isSettingsWebContents(webContents: Electron.WebContents): boolean {
+  public isSettingsWebContents(webContents: Electron.WebContents): boolean {
     const win = this.currentSettingsWindow;
     return !!win && !win.isDestroyed() && win.webContents.id === webContents.id;
   }
@@ -1073,7 +1074,7 @@ export class OverlayManager {
   public quitApp(): void {
     if (this.isQuitting) return;
 
-    flushWindowMovementOnShutdown();
+    flushWindowMovementSaves();
     this.isQuitting = true;
     this.closeAllOverlays();
 
@@ -1091,6 +1092,24 @@ export class OverlayManager {
     }
 
     app.quit();
+  }
+
+  private overlayDisplayIds(
+    dashboard: DashboardLayout,
+    displays: Electron.Display[],
+    primaryId: number
+  ): Set<number> {
+    const ids = new Set<number>();
+    if (!this.isLocked) ids.add(primaryId);
+    for (const widget of dashboard.widgets) {
+      if (!this.isOnOverlay(widget)) continue;
+      ids.add(primaryId);
+      const assigned = displays.find((display) =>
+        isLayoutOnDisplay(widget.layout, display.bounds)
+      );
+      if (assigned) ids.add(assigned.id);
+    }
+    return ids;
   }
 
   public ensureDisplayWindows(dashboardLayout: DashboardLayout): void {
@@ -1112,31 +1131,11 @@ export class OverlayManager {
     const allDisplays = screen.getAllDisplays();
     const primaryDisplay = screen.getPrimaryDisplay();
 
-    const displaysWithWidgets = new Set<number>();
-    for (const widget of dashboardLayout.widgets) {
-      if (!this.isOnOverlay(widget)) continue;
-      const centerX = widget.layout.x + widget.layout.width / 2;
-      const centerY = widget.layout.y + widget.layout.height / 2;
-      for (const display of allDisplays) {
-        const { x, y, width, height } = display.bounds;
-        if (
-          centerX >= x &&
-          centerX < x + width &&
-          centerY >= y &&
-          centerY < y + height
-        ) {
-          displaysWithWidgets.add(display.id);
-          break;
-        }
-      }
-    }
-    if (
-      !this.isLocked ||
-      dashboardLayout.widgets.some((widget) => this.isOnOverlay(widget))
-    ) {
-      displaysWithWidgets.add(primaryDisplay.id);
-    }
-
+    const displaysWithWidgets = this.overlayDisplayIds(
+      dashboardLayout,
+      allDisplays,
+      primaryDisplay.id
+    );
     if (this.isLocked) {
       for (const [displayId, window] of this.displayWindows) {
         if (typeof displayId !== 'number' || displaysWithWidgets.has(displayId))
@@ -1156,7 +1155,6 @@ export class OverlayManager {
       this.createWindowForDisplay(display, isPrimary);
     }
 
-    // Shrink-wrap windows when not in edit mode
     if (this.isLocked) {
       this.updateOverlayBounds();
     }
@@ -1307,7 +1305,7 @@ export class OverlayManager {
 
     new Notification({
       title: 'irDashies',
-      body: 'Settings window is still accessible via the system tray icon',
+      body: mainText()('notification.settingsInTray.body'),
     }).show();
     writeData('trayNotificationShown', true);
   }
@@ -1338,11 +1336,22 @@ export class OverlayManager {
     app.on('second-instance', () => {
       // A second launch can arrive while the first is still initializing.
       void app.whenReady().then(async () => {
-        await initializeSettingsWindowBounds();
+        await Promise.all([
+          initializeSettingsWindowBounds(),
+          this.languageReady,
+        ]);
         this.focusSettingsWindow();
       });
     });
     return true;
+  }
+
+  /**
+   * Startup calls this once the language bridge answers. A Settings window a
+   * second launch opens earlier would miss its language subscription.
+   */
+  public markLanguageReady(): void {
+    this.resolveLanguageReady();
   }
 
   /**
@@ -1395,6 +1404,7 @@ export class OverlayManager {
     const browserWindow = new BrowserWindow({
       title: 'irDashies - Gantry',
       frame: true,
+      ...APP_HEADER_TITLE_BAR,
       ...(bounds ?? { width: 1400, height: 800 }),
       autoHideMenuBar: true,
       icon: getIconPath(),
@@ -1589,22 +1599,12 @@ export class OverlayManager {
 
     const startHidden = options?.startHidden ?? false;
 
-    // Load saved window bounds
     const savedBounds = loadWindowBounds();
     const defaultOptions: BrowserWindowConstructorOptions = {
       title: `irDashies - Settings`,
       frame: true,
       backgroundColor: '#141a21',
-      // The renderer draws the header and drag region on every platform.
-      // The overlay exposes the native controls' safe area to the renderer,
-      // including the traffic lights on the left on macOS.
-      titleBarStyle: 'hidden',
-      titleBarOverlay: {
-        color: '#141a21',
-        symbolColor: '#cad5e2',
-        // Leave the 48px renderer header's bottom border below native controls.
-        height: 47,
-      },
+      ...APP_HEADER_TITLE_BAR,
       ...defaultSettingsWindowBounds(screen.getPrimaryDisplay().workArea),
       autoHideMenuBar: true,
       acceptFirstMouse: true,
@@ -1620,7 +1620,6 @@ export class OverlayManager {
       },
     };
 
-    // Create the browser window with saved bounds if available
     const browserWindow = new BrowserWindow(
       savedBounds ? { ...defaultOptions, ...savedBounds } : defaultOptions
     );
@@ -1648,10 +1647,8 @@ export class OverlayManager {
       browserWindow.setAlwaysOnTop(true, 'screen-saver', 2);
     }
 
-    // Track window movement and resizing to save bounds
     trackSettingsWindowMovement(browserWindow);
 
-    // and load the index.html of the app.
     const hash = widgetType ? `/settings/${widgetType}` : `/settings`;
     if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
       browserWindow.loadURL(`${MAIN_WINDOW_VITE_DEV_SERVER_URL}#${hash}`);

@@ -1,6 +1,7 @@
-import { Meta, StoryObj } from '@storybook/react-vite';
+import { type Decorator, Meta, StoryObj } from '@storybook/react-vite';
 import { expect } from 'storybook/test';
 import { Relative } from './Relative';
+import { REACTIVE_COLUMNS } from './reactiveColumns';
 import {
   TelemetryDecorator,
   DynamicTelemetrySelector,
@@ -11,24 +12,21 @@ import {
   buildCaptureSnapshots,
 } from '@irdashies/storybook';
 import {
-  DashboardProvider,
-  SessionProvider,
-  StoryTelemetryProvider,
   useDrivingState,
   usePitLapStoreUpdater,
   usePushToPassStore,
-  useSessionTimingStore,
   useWeekendInfoNumCarClasses,
   type P2PDisplayState,
 } from '@irdashies/context';
-import { mockDashboardBridge } from '@irdashies/storybook';
-import { generateMockDataFromPath } from '../../../app/bridge/iracingSdk/mock-data/generateMockData';
 import type {
-  DashboardBridge,
   GeneralSettingsType,
   RelativeWidgetSettings,
 } from '@irdashies/types';
-import { getWidgetDefaultConfig, SessionState } from '@irdashies/types';
+import {
+  EMPTY_SESSION_TIMING,
+  getWidgetDefaultConfig,
+  SessionState,
+} from '@irdashies/types';
 import { useState, useMemo } from 'react';
 import { DriverInfoRow } from './components/DriverInfoRow/DriverInfoRow';
 import { SessionBar } from './components/SessionBar/SessionBar';
@@ -39,74 +37,6 @@ import {
   useHighlightColor,
 } from './hooks';
 import type { ResolvedDriverTag } from './hooks/useDriverTagMap';
-
-// Create a custom decorator that combines TelemetryDecoratorWithConfig with generalSettings override
-function TelemetryDecoratorWithConfigAndGeneralSettings(
-  path?: string,
-  widgetConfigOverrides?: Record<string, Record<string, unknown>>,
-  generalSettingsOverride?: Record<string, unknown>
-) {
-  const decorator =
-    function TelemetryDecoratorWithConfigAndGeneralSettingsInner(
-      Story: React.ComponentType
-    ) {
-      const mockBridge: DashboardBridge = {
-        ...mockDashboardBridge,
-        resetDashboard: async (resetEverything: boolean) => {
-          const baseDashboard =
-            await mockDashboardBridge.resetDashboard(resetEverything);
-          return {
-            ...baseDashboard,
-            generalSettings: {
-              ...baseDashboard.generalSettings,
-              ...generalSettingsOverride,
-            },
-          };
-        },
-        dashboardUpdated: (callback) => {
-          mockDashboardBridge.dashboardUpdated((dashboard) => {
-            const modifiedWidgets = dashboard.widgets.map((widget) => {
-              const configOverride = widgetConfigOverrides?.[widget.id];
-              if (configOverride) {
-                return {
-                  ...widget,
-                  config: {
-                    ...widget.config,
-                    ...configOverride,
-                  },
-                };
-              }
-              return widget;
-            });
-
-            callback({
-              ...dashboard,
-              widgets: modifiedWidgets,
-              generalSettings: {
-                ...dashboard.generalSettings,
-                ...generalSettingsOverride,
-              },
-            });
-          });
-          return () => {
-            // No-op cleanup function
-          };
-        },
-      };
-
-      return (
-        <>
-          <SessionProvider bridge={generateMockDataFromPath(path)} />
-          <StoryTelemetryProvider bridge={generateMockDataFromPath(path)} />
-          <DashboardProvider bridge={mockBridge}>
-            <Story />
-          </DashboardProvider>
-        </>
-      );
-    };
-  decorator.displayName = 'TelemetryDecoratorWithConfigAndGeneralSettings';
-  return decorator;
-}
 
 // Custom component that renders relative standings without header/footer session bars
 const RelativeWithoutHeaderFooter = () => {
@@ -123,18 +53,17 @@ const RelativeWithoutHeaderFooter = () => {
   // Always render 2 * buffer + 1 rows (buffer above + player + buffer below)
   const totalRows = 2 * buffer + 1;
 
-  // Memoize findIndex to avoid recalculating on every render
   const playerIndex = useMemo(
     () => standings.findIndex((result) => result.isPlayer),
     [standings]
   );
 
-  // Memoize rows array creation to avoid recreating on every render
   const rows = useMemo(() => {
-    // If no player found, return empty rows
     if (playerIndex === -1) {
       return Array.from({ length: totalRows }, (_, index) => (
         <DriverInfoRow
+          hasDriverRatings
+          isAI={false}
           key={`empty-${index}`}
           carIdx={0}
           classColor={0}
@@ -173,18 +102,17 @@ const RelativeWithoutHeaderFooter = () => {
       ));
     }
 
-    // Create an array of fixed size with placeholder rows
     return Array.from({ length: totalRows }, (_, index) => {
-      // Calculate the actual index in the standings array
       // Center the player in the middle of the display
       const centerIndex = Math.floor(totalRows / 2); // buffer
       const actualIndex = index - centerIndex + playerIndex;
       const result = standings[actualIndex];
 
       if (!result) {
-        // If no result, render a dummy row with visibility hidden
         return (
           <DriverInfoRow
+            hasDriverRatings
+            isAI={false}
             key={`placeholder-${index}`}
             carIdx={0}
             classColor={0}
@@ -224,6 +152,8 @@ const RelativeWithoutHeaderFooter = () => {
 
       return (
         <DriverInfoRow
+          hasDriverRatings
+          isAI={false}
           key={result.carIdx}
           carIdx={result.carIdx}
           classColor={result.carClass.color}
@@ -299,21 +229,17 @@ const RelativeWithoutHeaderFooter = () => {
     highlightColor,
   ]);
 
-  // Show only when on track setting
   if (settings?.showOnlyWhenOnTrack && !isDriving) {
     return <></>;
   }
 
-  // If no player found, render empty table with consistent height
   if (playerIndex === -1) {
     return (
       <div className="w-full h-full">
         <TitleBar titleBarSettings={settings?.titleBar} />
-        {/* No SessionBar here */}
         <table className="w-full table-auto text-sm border-separate border-spacing-y-0.5">
           <tbody>{rows}</tbody>
         </table>
-        {/* No SessionFooter here */}
       </div>
     );
   }
@@ -326,11 +252,9 @@ const RelativeWithoutHeaderFooter = () => {
       }}
     >
       <TitleBar titleBarSettings={settings?.titleBar} />
-      {/* No SessionBar here */}
       <table className="w-full table-auto text-sm border-separate border-spacing-y-0.5">
         <tbody>{rows}</tbody>
       </table>
-      {/* No SessionFooter here */}
     </div>
   );
 };
@@ -418,6 +342,44 @@ export const Primary: Story = {
   ],
 };
 
+/** Reactive columns: the widget fits its content and grows to the left. */
+export const ReactiveColumns: Story = {
+  decorators: [
+    TelemetryDecoratorWithConfig(undefined, {
+      relative: {
+        reactiveColumns: Object.keys(REACTIVE_COLUMNS),
+        lapTimeDeltas: { enabled: true, numLaps: 3 },
+        sessionVisibility: {
+          race: true,
+          loneQualify: true,
+          openQualify: true,
+          practice: true,
+          offlineTesting: true,
+        },
+      },
+    }),
+  ],
+};
+
+export const RowSeparators: Story = {
+  decorators: [
+    TelemetryDecoratorWithConfig(undefined, {
+      relative: {
+        rowSeparators: true,
+        headerBar: { enabled: true },
+        footerBar: { enabled: true },
+        sessionVisibility: {
+          race: true,
+          loneQualify: true,
+          openQualify: true,
+          practice: true,
+          offlineTesting: true,
+        },
+      },
+    }),
+  ],
+};
+
 export const DynamicTelemetry: Story = {
   decorators: [
     (Story, context) => {
@@ -457,6 +419,35 @@ export const MultiClassPCCWithClio: Story = {
       },
     }),
   ],
+};
+
+const strengthOfFieldCapture = '/test-data/1767346240219';
+
+export const StrengthOfField: StoryObj<{ showStrengthOfField: boolean }> = {
+  args: { showStrengthOfField: true },
+  argTypes: { showStrengthOfField: { control: 'boolean' } },
+  decorators: [
+    CaptureChannelDecorator(strengthOfFieldCapture),
+    (Story, context) =>
+      TelemetryDecoratorWithConfig(strengthOfFieldCapture, {
+        relative: {
+          headerBar: {
+            ...getWidgetDefaultConfig('relative').headerBar,
+            strengthOfField: {
+              enabled: context.args.showStrengthOfField === true,
+            },
+          },
+          footerBar: { enabled: true },
+        },
+      })(Story, context),
+  ],
+  play: async ({ args, canvas }) => {
+    if (args.showStrengthOfField) {
+      await expect(
+        await canvas.findByTitle('Strength of Field')
+      ).toHaveTextContent('1353');
+    }
+  },
 };
 
 export const SupercarsRace: Story = {
@@ -633,6 +624,20 @@ export const TeamSession: Story = {
   ],
 };
 
+export const ReactiveTeamNames: Story = {
+  decorators: [
+    CaptureChannelDecorator('/test-data/1763227688917'),
+    TelemetryDecoratorWithConfig('/test-data/1763227688917', {
+      relative: {
+        driverName: { enabled: false },
+        teamName: { enabled: true },
+        pitStatus: { enabled: true },
+        reactiveColumns: ['pitStatus'],
+      },
+    }),
+  ],
+};
+
 // Component that renders relative standings without header bar but with footer
 const RelativeWithoutHeader = () => {
   const settings = useRelativeSettings();
@@ -648,18 +653,17 @@ const RelativeWithoutHeader = () => {
   // Always render 2 * buffer + 1 rows (buffer above + player + buffer below)
   const totalRows = 2 * buffer + 1;
 
-  // Memoize findIndex to avoid recalculating on every render
   const playerIndex = useMemo(
     () => standings.findIndex((result) => result.isPlayer),
     [standings]
   );
 
-  // Memoize rows array creation to avoid recreating on every render
   const rows = useMemo(() => {
-    // If no player found, return empty rows
     if (playerIndex === -1) {
       return Array.from({ length: totalRows }, (_, index) => (
         <DriverInfoRow
+          hasDriverRatings
+          isAI={false}
           key={`empty-${index}`}
           carIdx={0}
           classColor={0}
@@ -698,18 +702,17 @@ const RelativeWithoutHeader = () => {
       ));
     }
 
-    // Create an array of fixed size with placeholder rows
     return Array.from({ length: totalRows }, (_, index) => {
-      // Calculate the actual index in the standings array
       // Center the player in the middle of the display
       const centerIndex = Math.floor(totalRows / 2); // buffer
       const actualIndex = index - centerIndex + playerIndex;
       const result = standings[actualIndex];
 
       if (!result) {
-        // If no result, render a dummy row with visibility hidden
         return (
           <DriverInfoRow
+            hasDriverRatings
+            isAI={false}
             key={`placeholder-${index}`}
             carIdx={0}
             classColor={0}
@@ -749,6 +752,8 @@ const RelativeWithoutHeader = () => {
 
       return (
         <DriverInfoRow
+          hasDriverRatings
+          isAI={false}
           key={result.carIdx}
           carIdx={result.carIdx}
           classColor={result.carClass.color}
@@ -824,21 +829,17 @@ const RelativeWithoutHeader = () => {
     highlightColor,
   ]);
 
-  // Show only when on track setting
   if (settings?.showOnlyWhenOnTrack && !isDriving) {
     return <></>;
   }
 
-  // If no player found, render empty table with consistent height
   if (playerIndex === -1) {
     return (
       <div className="w-full h-full">
         <TitleBar titleBarSettings={settings?.titleBar} />
-        {/* No SessionBar here */}
         <table className="w-full table-auto text-sm border-separate border-spacing-y-0.5">
           <tbody>{rows}</tbody>
         </table>
-        {/* Keep SessionBar here */}
         {settings?.footerBar && (
           <SessionBar settings={settings.footerBar} position="footer" />
         )}
@@ -854,11 +855,9 @@ const RelativeWithoutHeader = () => {
       }}
     >
       <TitleBar titleBarSettings={settings?.titleBar} />
-      {/* No SessionBar here */}
       <table className="w-full table-auto text-sm border-separate border-spacing-y-0.5">
         <tbody>{rows}</tbody>
       </table>
-      {/* Keep SessionBar here */}
       {settings?.footerBar && (
         <SessionBar settings={settings.footerBar} position="footer" />
       )}
@@ -891,18 +890,17 @@ const RelativeWithoutFooter = () => {
   // Always render 2 * buffer + 1 rows (buffer above + player + buffer below)
   const totalRows = 2 * buffer + 1;
 
-  // Memoize findIndex to avoid recalculating on every render
   const playerIndex = useMemo(
     () => standings.findIndex((result) => result.isPlayer),
     [standings]
   );
 
-  // Memoize rows array creation to avoid recreating on every render
   const rows = useMemo(() => {
-    // If no player found, return empty rows
     if (playerIndex === -1) {
       return Array.from({ length: totalRows }, (_, index) => (
         <DriverInfoRow
+          hasDriverRatings
+          isAI={false}
           key={`empty-${index}`}
           carIdx={0}
           classColor={0}
@@ -941,18 +939,17 @@ const RelativeWithoutFooter = () => {
       ));
     }
 
-    // Create an array of fixed size with placeholder rows
     return Array.from({ length: totalRows }, (_, index) => {
-      // Calculate the actual index in the standings array
       // Center the player in the middle of the display
       const centerIndex = Math.floor(totalRows / 2); // buffer
       const actualIndex = index - centerIndex + playerIndex;
       const result = standings[actualIndex];
 
       if (!result) {
-        // If no result, render a dummy row with visibility hidden
         return (
           <DriverInfoRow
+            hasDriverRatings
+            isAI={false}
             key={`placeholder-${index}`}
             carIdx={0}
             classColor={0}
@@ -992,6 +989,8 @@ const RelativeWithoutFooter = () => {
 
       return (
         <DriverInfoRow
+          hasDriverRatings
+          isAI={false}
           key={result.carIdx}
           carIdx={result.carIdx}
           classColor={result.carClass.color}
@@ -1067,24 +1066,20 @@ const RelativeWithoutFooter = () => {
     highlightColor,
   ]);
 
-  // Show only when on track setting
   if (settings?.showOnlyWhenOnTrack && !isDriving) {
     return <></>;
   }
 
-  // If no player found, render empty table with consistent height
   if (playerIndex === -1) {
     return (
       <div className="w-full h-full">
         <TitleBar titleBarSettings={settings?.titleBar} />
-        {/* Keep SessionBar here */}
         {settings?.headerBar && (
           <SessionBar settings={settings.headerBar} position="header" />
         )}
         <table className="w-full table-auto text-sm border-separate border-spacing-y-0.5">
           <tbody>{rows}</tbody>
         </table>
-        {/* No SessionFooter here */}
       </div>
     );
   }
@@ -1097,14 +1092,12 @@ const RelativeWithoutFooter = () => {
       }}
     >
       <TitleBar titleBarSettings={settings?.titleBar} />
-      {/* Keep SessionBar here */}
       {settings?.headerBar && (
         <SessionBar settings={settings.headerBar} position="header" />
       )}
       <table className="w-full table-auto text-sm border-separate border-spacing-y-0.5">
         <tbody>{rows}</tbody>
       </table>
-      {/* No SessionFooter here */}
     </div>
   );
 };
@@ -1116,7 +1109,7 @@ export const NoFooter: Story = {
 
 export const CompactMode: Story = {
   decorators: [
-    TelemetryDecoratorWithConfigAndGeneralSettings(
+    TelemetryDecoratorWithConfig(
       undefined,
       {
         relative: {
@@ -1140,7 +1133,7 @@ export const CompactMode: Story = {
 
 export const CompactUltraMode: Story = {
   decorators: [
-    TelemetryDecoratorWithConfigAndGeneralSettings(
+    TelemetryDecoratorWithConfig(
       undefined,
       {
         relative: {
@@ -1205,6 +1198,8 @@ const relativeConfig = {
 } as import('@irdashies/types').RelativeWidgetSettings['config'];
 
 const hiddenRowBaseProps = {
+  hasDriverRatings: true,
+  isAI: false,
   classColor: 0xffffff,
   name: '',
   isPlayer: false,
@@ -1227,6 +1222,8 @@ const SingleRelativeDriverWithTagComponent = () => (
         <DriverInfoRow carIdx={11} {...hiddenRowBaseProps} />
         <DriverInfoRow carIdx={12} {...hiddenRowBaseProps} />
         <DriverInfoRow
+          hasDriverRatings
+          isAI={false}
           carIdx={1}
           carNumber="99"
           classColor={0xff5888}
@@ -1316,6 +1313,8 @@ const SingleRelativeDriverWithTagReorderedComponent = () => (
           displayOrder={reorderedDisplayOrder}
         />
         <DriverInfoRow
+          hasDriverRatings
+          isAI={false}
           carIdx={1}
           carNumber="99"
           classColor={0xff5888}
@@ -1463,6 +1462,8 @@ const RelativePushToPassComponent = () => (
       <tbody>
         {p2pRelativeDrivers.map((driver, i) => (
           <DriverInfoRow
+            hasDriverRatings
+            isAI={false}
             key={i}
             carIdx={i}
             classColor={0xffc906}
@@ -1495,6 +1496,23 @@ export const PushToPass: Story = {
     layout: 'padded',
   },
 };
+
+const withPushToPassTiming: Decorator = (Story, context) =>
+  ChannelSnapshotDecorator({
+    ...context.loaded.capture,
+    'session-timing.snapshot': {
+      ...EMPTY_SESSION_TIMING,
+      sessionType: 'Race',
+      state: SessionState.Racing,
+      currentLap: 3,
+      totalLaps: 15,
+      time: 447,
+      timeTotal: 1200,
+      greenFlagTimestamp: 0,
+      isFixedLapRace: false,
+      totalRaceLaps: 0,
+    },
+  })(Story, context);
 
 const largePushToPassDecorator = (
   compactMode: GeneralSettingsType['compactMode']
@@ -1538,32 +1556,20 @@ const renderDefaultSizeRelative = () => (
 );
 
 export const LargePushToPassCounts: Story = {
+  loaders: [async () => ({ capture: await buildCaptureSnapshots() })],
   beforeEach: () => {
     const { displayStates } = usePushToPassStore.getState();
-    const timing = useSessionTimingStore.getState();
     usePushToPassStore.setState({
       displayStates: Array.from({ length: 64 }, () => ({
         status: 'inactive',
         count: 1000,
       })),
     });
-    useSessionTimingStore.setState({
-      sessionType: 'Race',
-      state: SessionState.Racing,
-      currentLap: 3,
-      totalLaps: 15,
-      time: 447,
-      timeTotal: 1200,
-      greenFlagTimestamp: 0,
-      isFixedLapRace: false,
-      totalRaceLaps: 0,
-    });
     return () => {
       usePushToPassStore.setState({ displayStates });
-      useSessionTimingStore.setState(timing);
     };
   },
-  decorators: [largePushToPassDecorator('off')],
+  decorators: [withPushToPassTiming, largePushToPassDecorator('off')],
   render: () => (
     <RelativeOverlayFrame className="overlay-theme-3xl h-[344px] w-[660px]" />
   ),
@@ -1602,12 +1608,12 @@ export const LargePushToPassCounts: Story = {
 
 export const LargePushToPassCountsCompact: Story = {
   ...LargePushToPassCounts,
-  decorators: [largePushToPassDecorator('compact')],
+  decorators: [withPushToPassTiming, largePushToPassDecorator('compact')],
 };
 
 export const LargePushToPassCountsUltra: Story = {
   ...LargePushToPassCounts,
-  decorators: [largePushToPassDecorator('ultra')],
+  decorators: [withPushToPassTiming, largePushToPassDecorator('ultra')],
 };
 
 export const LargePushToPassCountsDefaultSize: Story = {

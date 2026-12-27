@@ -11,7 +11,7 @@ import { createChannelRendererBridge } from './channelRendererBridge';
 export const exposeWidgetPreviewBridge = () =>
   defineBridge<WidgetPreviewBridge>('widgetPreviewBridge', {
     ...createChannelRendererBridge(WIDGET_PREVIEW_IPC),
-    connect: () => ipcRenderer.invoke(WIDGET_PREVIEW_IPC.connect),
+    connect: (demo) => ipcRenderer.invoke(WIDGET_PREVIEW_IPC.connect, demo),
     disconnect: () => ipcRenderer.invoke(WIDGET_PREVIEW_IPC.disconnect),
     getTelemetry: () => ipcRenderer.invoke(WIDGET_PREVIEW_IPC.telemetry),
     onStatus: createSharedSubscription({

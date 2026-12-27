@@ -3,7 +3,10 @@ import { DriverInfoRow } from './DriverInfoRow';
 import { useCurrentSessionType } from '@irdashies/context';
 import type { StandingsWidgetSettings } from '@irdashies/types';
 import { CAR_ID_TO_CAR_MANUFACTURER } from '../../../shared/CarManufacturer/carManufacturerMapping';
-import { TelemetryDecorator } from '@irdashies/storybook';
+import {
+  ChannelSnapshotDecorator,
+  TelemetryDecorator,
+} from '@irdashies/storybook';
 import type { ResolvedDriverTag } from '../../hooks/useDriverTagMap';
 
 export default {
@@ -25,6 +28,8 @@ type Story = StoryObj<typeof DriverInfoRow>;
 
 export const Primary: Story = {
   args: {
+    hasDriverRatings: true,
+    isAI: false,
     carIdx: 1,
     carNumber: '999',
     name: 'John Doe',
@@ -59,6 +64,42 @@ export const Primary: Story = {
     penalty: false,
     slowdown: false,
   },
+};
+
+export const TyreHistory: Story = {
+  decorators: [
+    ChannelSnapshotDecorator({
+      'tyre-history.snapshot': {
+        cars: { 1: { count: 2, all: [0, 0], changes: [0] } },
+        countsAvailable: true,
+      },
+    }),
+  ],
+  render: () => (
+    <>
+      {(['stack', 'trail', 'dots'] as const).map((displayMode) => (
+        <DriverInfoRow
+          key={displayMode}
+          {...(Primary.args as React.ComponentProps<typeof DriverInfoRow>)}
+          carId={218}
+          name={displayMode}
+          displayOrder={['driverName', 'compound']}
+          config={
+            {
+              driverName: { enabled: true },
+              compound: {
+                enabled: true,
+                history: 'all',
+                displayMode,
+                iconStyle: 'letter',
+                showPitCount: true,
+              },
+            } as StandingsWidgetSettings['config']
+          }
+        />
+      ))}
+    </>
+  ),
 };
 
 export const RowOpacity: Story = {
@@ -534,6 +575,8 @@ const Relative = () => {
         <tbody>
           {standings.map((result) => (
             <DriverInfoRow
+              hasDriverRatings
+              isAI={false}
               key={result.carIdx}
               carIdx={result.carIdx}
               classColor={result.carClass.color}
@@ -625,6 +668,8 @@ const AllBadgeFormats = () => {
         <tbody>
           {badgeFormats.map((badgeFormat, index) => (
             <DriverInfoRow
+              hasDriverRatings
+              isAI={false}
               key={index}
               carIdx={index + 1}
               carNumber={`${index + 1}`}
@@ -1487,6 +1532,8 @@ const AllFlagCombinations = () => {
         <tbody>
           {flagCombinations.map((combo, index) => (
             <DriverInfoRow
+              hasDriverRatings
+              isAI={false}
               key={index}
               carIdx={index + 1}
               carNumber={`${index + 1}`}
@@ -1573,6 +1620,8 @@ const LmuFinishBadges = () => {
         <tbody>
           {rows.map((row, index) => (
             <DriverInfoRow
+              hasDriverRatings
+              isAI={false}
               key={row.label}
               carIdx={index + 1}
               carNumber={`${index + 10}`}
@@ -1628,6 +1677,8 @@ const AllCarsComponent = () => {
         <tbody>
           {carEntries.map(({ id, name }, index) => (
             <DriverInfoRow
+              hasDriverRatings
+              isAI={false}
               key={id}
               carIdx={index + 1}
               carNumber={`${id}`}
@@ -1692,6 +1743,8 @@ const IMSACarsComponent = () => {
         <tbody>
           {imsaCars.map((car, index) => (
             <DriverInfoRow
+              hasDriverRatings
+              isAI={false}
               key={car.id}
               carIdx={index + 1}
               carNumber={`${car.id}`}

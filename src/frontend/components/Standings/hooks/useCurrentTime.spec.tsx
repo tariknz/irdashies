@@ -88,17 +88,9 @@ describe('useCurrentTime', () => {
 
   it('clears its timeout on unmount', () => {
     vi.setSystemTime(new Date(2026, 4, 8, 12, 0, 30, 0));
-    const clearSpy = vi.spyOn(globalThis, 'clearTimeout');
-
+    const initialTimers = vi.getTimerCount();
     const { unmount } = renderHook(() => useCurrentTime());
     unmount();
-
-    expect(clearSpy).toHaveBeenCalled();
-    // After unmount, no further timers should fire — advancing time should not throw or update state.
-    expect(() => {
-      act(() => {
-        vi.advanceTimersByTime(5 * 60_000);
-      });
-    }).not.toThrow();
+    expect(vi.getTimerCount()).toBe(initialTimers);
   });
 });

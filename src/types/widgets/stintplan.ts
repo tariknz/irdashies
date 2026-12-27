@@ -2,6 +2,8 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'stintplan',
+  // Race plans name drivers by iRacing customer ID.
+  simulators: ['iracing'],
   name: 'Stint Plan',
   category: 'Session & Weather',
   enabled: false,

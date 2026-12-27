@@ -15,7 +15,7 @@ export function SettingActionButton({
     <button
       type="button"
       onClick={onClick}
-      className="min-h-9 px-3 py-1.5 text-sm font-semibold border border-settings-boundary bg-slate-800 hover:border-accent-400 text-slate-200 rounded-md transition-colors"
+      className="settings-control-size text-sm font-semibold border border-settings-boundary bg-slate-800 hover:border-accent-400 text-slate-200 rounded-md transition-colors"
     >
       {label}
     </button>

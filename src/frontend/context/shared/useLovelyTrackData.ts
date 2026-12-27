@@ -1,8 +1,7 @@
 import { useMemo } from 'react';
-import { useSessionStore } from '@irdashies/context';
-import { loadLmuTrackData, loadTrackData } from '@irdashies/utils/trackData';
+import { useSessionStore } from '../SessionStore/SessionStore';
+import { loadSessionTrackData } from '@irdashies/utils/trackData';
 import type { LovelyTrackInfo, LovelyTrackSection } from '@irdashies/types';
-import { lmuTrackDataId } from '@irdashies/types';
 import { mapLovelyToTrackData } from '@irdashies/utils/lovelyTrackData';
 
 interface LovelyTrackData {
@@ -42,11 +41,7 @@ export const useLovelyTrackData = (): LovelyTrackData => {
   return useMemo(() => {
     if (!trackName) return EMPTY;
 
-    const alias = lmuTrackDataId(trackName);
-    const raw =
-      loadLmuTrackData(trackName) ??
-      (alias ? loadTrackData(alias) : null) ??
-      loadTrackData(trackName);
+    const raw = loadSessionTrackData(trackName);
     if (!raw) return EMPTY;
 
     return mapLovelyToTrackData(raw);

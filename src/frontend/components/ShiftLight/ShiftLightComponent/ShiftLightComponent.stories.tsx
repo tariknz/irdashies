@@ -30,13 +30,11 @@ const RandomRPMDemo = () => {
           return prev - 50;
         });
       } else {
-        // Acceleration phase - fast realistic rev up
         setRpm((prev) => {
           const accelerationRate = 120; // Fast acceleration like real life
           const next = prev + accelerationRate;
 
           if (next >= 8500) {
-            // Hit rev limiter
             setIsRevLimiter(true);
             setRevLimiterTimer(2000); // 2 seconds
             return 8500;

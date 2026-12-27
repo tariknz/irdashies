@@ -16,8 +16,12 @@ import {
 } from './ChannelSnapshotStore';
 import { useWidgetChannelRate } from '../../widgetRuntime';
 
+const emptyBridge: ChannelBridge = { subscribe: () => () => undefined };
+
 export interface ChannelSelectorOptions<Selected> {
   rateHz?: number;
+  /** Change the delivery rate while keeping the selection and its last snapshot. */
+  rateHzForSelection?: (selected: Selected | undefined) => number | undefined;
   bridge?: ChannelBridge;
   enabled?: boolean;
   equality?: ChannelEquality<Selected>;
@@ -30,7 +34,7 @@ export const useChannelSelector = <K extends ChannelName, Selected>(
 ): Selected | undefined => {
   const configuredRateHz = useWidgetChannelRate(channel);
   const effectiveRateHz = options.rateHz ?? configuredRateHz;
-  const effectiveBridge = options.bridge ?? window.channelBridge;
+  const effectiveBridge = options.bridge ?? window.channelBridge ?? emptyBridge;
   const enabled = options.enabled ?? true;
   const equality = options.equality ?? Object.is;
   const store = useMemo(
@@ -45,7 +49,16 @@ export const useChannelSelector = <K extends ChannelName, Selected>(
     [store, effectiveRateHz, enabled]
   );
   selection.updateSelector(selector, equality);
-  return useSyncExternalStore(selection.subscribe, selection.getSnapshot);
+  const selected = useSyncExternalStore(
+    selection.subscribe,
+    selection.getSnapshot
+  );
+  const requestedRateHz =
+    options.rateHzForSelection?.(selected) ?? effectiveRateHz;
+  useEffect(() => {
+    selection.setRateHz(requestedRateHz);
+  }, [selection, requestedRateHz]);
+  return selected;
 };
 
 export const useChannelListener = <K extends ChannelName, Selected>(
@@ -56,7 +69,7 @@ export const useChannelListener = <K extends ChannelName, Selected>(
 ): void => {
   const configuredRateHz = useWidgetChannelRate(channel);
   const effectiveRateHz = options.rateHz ?? configuredRateHz;
-  const effectiveBridge = options.bridge ?? window.channelBridge;
+  const effectiveBridge = options.bridge ?? window.channelBridge ?? emptyBridge;
   const enabled = options.enabled ?? true;
   const select = useEffectEvent(selector);
   const isEqual = useEffectEvent(options.equality ?? Object.is);

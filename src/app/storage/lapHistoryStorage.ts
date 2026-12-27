@@ -1,8 +1,16 @@
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import type { LapHistorySnapshot } from '@irdashies/types';
+import { copySnapshot, MAX_HISTORY_SESSIONS } from '../eventHistory';
 import logger from '../logger';
-import { listArchiveFiles, pruneArchiveFile } from './sessionArchiveFiles';
+import {
+  createArchiveWriter,
+  isArchiveFileId,
+  listArchiveFiles,
+  pruneArchiveFile,
+  removeArchiveFile,
+  type ArchiveWriter,
+} from './sessionArchiveFiles';
 
 /**
  * Persisted lap history for one event (one SubSessionID), with one entry per
@@ -28,7 +36,7 @@ interface LegacyPersistedLapHistory {
 const SCHEMA_VERSION = 2;
 const LEGACY_SCHEMA_VERSION = 1;
 
-export const MAX_SESSIONS_PER_FILE = 16;
+export const MAX_SESSIONS_PER_FILE = MAX_HISTORY_SESSIONS;
 
 function getStorageDir(): string {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -45,8 +53,10 @@ function getPathForLog(filePath: string): string {
 }
 
 function hasSessionId(sessionId: string): boolean {
-  if (sessionId.trim()) return true;
-  logger.warn('[LapHistoryStorage] Ignored operation without a session ID');
+  if (isArchiveFileId(sessionId)) return true;
+  logger.warn(
+    '[LapHistoryStorage] Ignored operation with an invalid session ID'
+  );
   return false;
 }
 
@@ -60,15 +70,7 @@ const WRITE_DEBOUNCE_MS = 2_000;
 /** Retention: the current race plus one previous race. Older files are pruned. */
 const PREVIOUS_SESSIONS_KEPT = 1;
 
-let tempFileSequence = 0;
-
-function getTempFilePath(filePath: string): string {
-  tempFileSequence += 1;
-  return `${filePath}.${process.pid}.${tempFileSequence}.tmp`;
-}
-
 interface SessionCache {
-  filePath: string;
   /**
    * Live snapshot and the session it was saved for. Serialised at write time,
    * never copied per crossing. Skipped once its buffers move to another
@@ -80,9 +82,7 @@ interface SessionCache {
   sealed: Map<number, LapHistorySnapshot>;
   /** Merges the sessions already on disk. Writes wait for it. */
   loaded: Promise<void>;
-  writeTimer: NodeJS.Timeout | null;
-  writeInFlight: Promise<void> | null;
-  deleting: boolean;
+  writer: ArchiveWriter;
 }
 
 const caches = new Map<string, SessionCache>();
@@ -116,7 +116,11 @@ const isLapHistorySnapshot = (value: unknown): value is LapHistorySnapshot => {
     !isNumberArray(candidate.lap, slots) ||
     !isNumberArray(candidate.sessionTime, slots) ||
     !isNumberArray(candidate.classPosition, slots) ||
-    !isNumberArray(candidate.flags, slots)
+    !isNumberArray(candidate.flags, slots) ||
+    (candidate.position !== undefined &&
+      !isNumberArray(candidate.position, slots)) ||
+    (candidate.dropped !== undefined &&
+      !isNumberArray(candidate.dropped, candidate.carCount))
   ) {
     return false;
   }
@@ -211,17 +215,6 @@ export function migrateLapHistoryFile(
 const hasCrossings = (snapshot: LapHistorySnapshot): boolean =>
   snapshot.count.some((count) => count > 0);
 
-/** A copy that no longer shares buffers with the live processor. */
-const copySnapshot = (snapshot: LapHistorySnapshot): LapHistorySnapshot => ({
-  ...snapshot,
-  count: [...snapshot.count],
-  start: [...snapshot.start],
-  lap: [...snapshot.lap],
-  sessionTime: [...snapshot.sessionTime],
-  classPosition: [...snapshot.classPosition],
-  flags: [...snapshot.flags],
-});
-
 /** Builds the file body. Keeps the newest sessions when over the cap. */
 export function serializeLapHistory(
   sessions: ReadonlyMap<number, LapHistorySnapshot>
@@ -241,15 +234,20 @@ export function serializeLapHistory(
 /** The snapshot exposes its buffers read-only; writers hold the real arrays. */
 const writable = (values: readonly number[]): number[] => values as number[];
 
-function copyInto(target: readonly number[], source: readonly number[]): void {
+function copyInto(
+  target: readonly number[],
+  source: readonly number[] | undefined,
+  length: number
+): void {
   const out = writable(target);
-  for (let i = 0; i < out.length; i += 1) out[i] = source[i] ?? 0;
+  out.length = length;
+  for (let i = 0; i < length; i += 1) out[i] = source?.[i] ?? 0;
 }
 
 /**
  * Copies the stored crossings for the target's session into its preallocated
- * buffers, so a running processor can be rehydrated in place. Returns false
- * when that session is not stored or its layout does not fit the target.
+ * buffers, extending them in place if the archive has more car slots.
+ * Per-car ring capacity must match so the stored indices stay valid.
  */
 export function rehydrateLapHistory(
   stored: PersistedLapHistory,
@@ -258,21 +256,37 @@ export function rehydrateLapHistory(
   if (target.sessionNum === null) return false;
   const history = stored.sessions[String(target.sessionNum)];
   if (!history) return false;
-  if (
-    history.capacity !== target.capacity ||
-    history.carCount !== target.carCount
-  ) {
+  if (history.capacity !== target.capacity) {
     logger.warn(
       `[LapHistoryStorage] Ignored history sized ${history.carCount}x${history.capacity}; target holds ${target.carCount}x${target.capacity}`
     );
     return false;
   }
-  copyInto(target.count, history.count);
-  copyInto(target.start, history.start);
-  copyInto(target.lap, history.lap);
-  copyInto(target.sessionTime, history.sessionTime);
-  copyInto(target.classPosition, history.classPosition);
-  copyInto(target.flags, history.flags);
+  const cars = Math.max(history.carCount, target.carCount);
+  const slots = cars * target.capacity;
+  copyInto(target.count, history.count, cars);
+  copyInto(target.start, history.start, cars);
+  copyInto(target.lap, history.lap, slots);
+  copyInto(target.sessionTime, history.sessionTime, slots);
+  copyInto(target.classPosition, history.classPosition, slots);
+  copyInto(target.flags, history.flags, slots);
+  if (target.dropped) {
+    // History saved before this was recorded: a ring that has moved its
+    // start on has overwritten crossings.
+    copyInto(
+      target.dropped,
+      history.dropped ??
+        history.count.map((count, carIdx) =>
+          count >= history.capacity && history.start[carIdx] !== 0 ? 1 : 0
+        ),
+      cars
+    );
+  }
+  if (history.position || target.position) {
+    target.position ??= [];
+    copyInto(target.position, history.position, slots);
+  }
+  target.carCount = cars;
   target.sessionNum = history.sessionNum;
   return true;
 }
@@ -312,81 +326,39 @@ async function readLapHistoryFile(
   }
 }
 
-async function writeToDisk(filePath: string, payload: string): Promise<void> {
-  const tempFilePath = getTempFilePath(filePath);
-  try {
-    await fsp.mkdir(path.dirname(filePath), { recursive: true });
-    await fsp.writeFile(tempFilePath, payload);
-    await fsp.rename(tempFilePath, filePath);
-  } catch (err) {
-    logger.error('[LapHistoryStorage] Failed to write lap history file:', err);
-    await fsp.unlink(tempFilePath).catch(() => undefined);
+async function serializeSession(entry: SessionCache): Promise<string | null> {
+  await entry.loaded;
+  const sessions = new Map(entry.sealed);
+  const live = entry.live;
+  if (
+    live &&
+    entry.liveSessionNum !== null &&
+    live.sessionNum === entry.liveSessionNum &&
+    hasCrossings(live)
+  ) {
+    sessions.set(entry.liveSessionNum, live);
   }
-}
-
-/** Serialises the cached snapshot and writes it, tracked so callers can wait. */
-function runFlush(entry: SessionCache): Promise<void> {
-  const task = (entry.writeInFlight ?? Promise.resolve())
-    .then(() => entry.loaded)
-    .then(() => {
-      if (entry.deleting) return;
-      const sessions = new Map(entry.sealed);
-      const live = entry.live;
-      if (
-        live &&
-        entry.liveSessionNum !== null &&
-        live.sessionNum === entry.liveSessionNum &&
-        hasCrossings(live)
-      ) {
-        sessions.set(entry.liveSessionNum, live);
-      }
-      if (sessions.size === 0) return;
-      // Stringify now: the live snapshot keeps mutating during the write.
-      const payload = JSON.stringify(serializeLapHistory(sessions));
-      return writeToDisk(entry.filePath, payload);
-    });
-  const trackedTask = task.finally(() => {
-    if (entry.writeInFlight === trackedTask) entry.writeInFlight = null;
-  });
-  entry.writeInFlight = trackedTask;
-  return trackedTask;
-}
-
-async function flushPending(entry: SessionCache): Promise<void> {
-  if (entry.writeTimer) {
-    clearTimeout(entry.writeTimer);
-    entry.writeTimer = null;
-    await runFlush(entry);
-    return;
-  }
-  if (entry.writeInFlight) {
-    await entry.writeInFlight;
-  }
-}
-
-function scheduleWrite(entry: SessionCache): void {
-  if (entry.deleting) return;
-  if (entry.writeTimer) clearTimeout(entry.writeTimer);
-  entry.writeTimer = setTimeout(() => {
-    entry.writeTimer = null;
-    void runFlush(entry);
-  }, WRITE_DEBOUNCE_MS);
+  if (sessions.size === 0) return null;
+  // Stringify now: the live snapshot keeps mutating during the write.
+  return JSON.stringify(serializeLapHistory(sessions));
 }
 
 async function ensureCache(filePath: string): Promise<SessionCache> {
   const removal = removals.get(filePath);
-  if (removal) await removal;
+  if (removal) await Promise.allSettled([removal]);
   const cached = caches.get(filePath);
   if (cached) return cached;
   const entry: SessionCache = {
-    filePath,
     live: null,
     liveSessionNum: null,
     sealed: new Map(),
     loaded: Promise.resolve(),
-    writeTimer: null,
-    writeInFlight: null,
-    deleting: false,
+    writer: createArchiveWriter(
+      filePath,
+      WRITE_DEBOUNCE_MS,
+      () => serializeSession(entry),
+      '[LapHistoryStorage]'
+    ),
   };
   // Sessions already in memory are newer than the file.
   entry.loaded = readLapHistoryFile(filePath).then((stored) => {
@@ -407,7 +379,7 @@ export async function loadLapHistory(
   if (!hasSessionId(sessionId)) return null;
   const filePath = getFilePath(sessionId, storageDir);
   const entry = caches.get(filePath);
-  if (entry) await flushPending(entry);
+  if (entry) await entry.writer.flush();
   return readLapHistoryFile(filePath);
 }
 
@@ -455,7 +427,7 @@ async function saveLapHistoryInternal(
     entry.live = snapshot;
     entry.liveSessionNum = sessionNum;
   }
-  scheduleWrite(entry);
+  entry.writer.schedule();
 }
 
 const trackSave = (operation: Promise<void>): Promise<void> => {
@@ -498,24 +470,7 @@ export async function clearLapHistory(
   if (!hasSessionId(sessionId)) return;
   const filePath = getFilePath(sessionId, storageDir);
 
-  const entry = caches.get(filePath);
-  if (entry) {
-    await flushPending(entry);
-    entry.live = null;
-    entry.liveSessionNum = null;
-    entry.sealed.clear();
-  }
-
-  try {
-    await fsp.unlink(filePath);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
-      logger.error(
-        '[LapHistoryStorage] Failed to delete lap history file:',
-        err
-      );
-    }
-  }
+  await removeArchiveFile(filePath, caches, removals);
 }
 
 export function listSessionFiles(
@@ -533,9 +488,8 @@ export async function pruneOldSessions(
   currentSessionId: string,
   storageDir = getStorageDir()
 ): Promise<void> {
-  const currentFilePath = currentSessionId.trim()
-    ? getFilePath(currentSessionId, storageDir)
-    : null;
+  if (!hasSessionId(currentSessionId)) return;
+  const currentFilePath = getFilePath(currentSessionId, storageDir);
   const files = (await listSessionFiles(storageDir)).filter(
     (f) => f !== currentFilePath
   );
@@ -556,13 +510,13 @@ export async function flushLapHistoryOnShutdown(): Promise<void> {
   while (pendingSaves.size > 0) {
     await Promise.all([...pendingSaves]);
   }
-  for (const entry of caches.values()) {
-    if (entry.writeTimer) {
-      clearTimeout(entry.writeTimer);
-      entry.writeTimer = null;
-    }
-  }
-  await Promise.all([...caches.values()].map((entry) => runFlush(entry)));
+  await Promise.all(
+    [...caches.values()].map((entry) => {
+      if (entry.live) entry.writer.schedule();
+      return entry.writer.flush();
+    })
+  );
+  await Promise.allSettled(removals.values());
 }
 
 /**
@@ -570,16 +524,15 @@ export async function flushLapHistoryOnShutdown(): Promise<void> {
  * assert on-disk state without depending on the real debounce delay.
  */
 export async function __awaitPendingWrite(): Promise<void> {
-  await Promise.all([...caches.values()].map(flushPending));
+  await Promise.all([...caches.values()].map((entry) => entry.writer.flush()));
 }
 
 /** Test-only: resets module state between specs. */
 export function __resetForTests(): void {
   for (const entry of caches.values()) {
-    if (entry.writeTimer) clearTimeout(entry.writeTimer);
+    void entry.writer.pause();
   }
   caches.clear();
   removals.clear();
   pendingSaves.clear();
-  tempFileSequence = 0;
 }

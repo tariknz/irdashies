@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { DownloadSimple, CaretDown } from '@phosphor-icons/react';
+import { trackSiteEvent } from '../utils/siteAnalytics';
 
 const SPEED_LINE_WIDTHS = [112, 167, 93, 185, 140, 158];
 
@@ -137,6 +138,14 @@ export function Hero() {
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
             <a
               href={downloadUrl}
+              onClick={() =>
+                trackSiteEvent('download_clicked', {
+                  destination:
+                    downloadUrl === RELEASES_PAGE_URL
+                      ? 'releases'
+                      : 'installer',
+                })
+              }
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 px-8 py-3 bg-red-600 hover:bg-red-700 text-white font-bold uppercase tracking-wide text-sm rounded-sm transition-colors"

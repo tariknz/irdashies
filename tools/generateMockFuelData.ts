@@ -22,7 +22,6 @@
 import { writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
-// Configuration
 const TRACK_LENGTH = 2.5; // miles
 const LAP_TIME_BASE = 90; // seconds
 const FUEL_PER_LAP_BASE = 2.1; // liters
@@ -47,7 +46,6 @@ interface TelemetrySnapshot {
   CarIdxLastLapTime: number[];
 }
 
-// Session flags
 const GREEN_FLAG = 0x00000001;
 const YELLOW_FLAG = 0x00002000;
 const CHECKERED_FLAG = 0x00000100;
@@ -60,12 +58,10 @@ function generateNormalRace(): TelemetrySnapshot[] {
 
   console.log('Generating normal race scenario...');
 
-  // Generate telemetry for each lap
   for (let lap = 1; lap <= TOTAL_RACE_LAPS; lap++) {
     const lapTime = LAP_TIME_BASE + (Math.random() - 0.5) * 2; // ±1 second variation
     const fuelUsed = FUEL_PER_LAP_BASE + (Math.random() - 0.5) * 0.2; // ±0.1L variation
 
-    // Generate snapshots throughout the lap
     const snapshotsPerLap = 20;
     for (let i = 0; i < snapshotsPerLap; i++) {
       const lapDistPct = i / snapshotsPerLap;
@@ -124,7 +120,6 @@ function generatePitStopRace(): TelemetrySnapshot[] {
     const lapTime = LAP_TIME_BASE + (Math.random() - 0.5) * 2;
     const fuelUsed = FUEL_PER_LAP_BASE + (Math.random() - 0.5) * 0.2;
 
-    // Check if this is pit lap
     if (lap === pitLap) {
       // Generate in-lap (entering pits)
       const snapshotsPerLap = 20;
@@ -160,7 +155,6 @@ function generatePitStopRace(): TelemetrySnapshot[] {
       sessionTime += lapTime;
       fuelLevel -= fuelUsed;
 
-      // Pit stop - refuel to full tank
       sessionTime += pitDuration;
 
       // Out-lap (exiting pits)
@@ -202,7 +196,6 @@ function generatePitStopRace(): TelemetrySnapshot[] {
       fuelLevel -= outLapFuel;
       currentLap++;
     } else {
-      // Normal lap
       const snapshotsPerLap = 20;
       for (let i = 0; i < snapshotsPerLap; i++) {
         const lapDistPct = i / snapshotsPerLap;
@@ -364,7 +357,6 @@ function generateFuelSavingRace(): TelemetrySnapshot[] {
   return snapshots;
 }
 
-// Convert snapshots to full telemetry format
 function snapshotsToTelemetry(snapshots: TelemetrySnapshot[]) {
   return snapshots.map((snapshot) => ({
     SessionTime: {
@@ -505,7 +497,6 @@ function snapshotsToTelemetry(snapshots: TelemetrySnapshot[]) {
   }));
 }
 
-// Main execution
 async function main() {
   const scenario = process.argv[2] || 'normal';
 
@@ -533,7 +524,6 @@ async function main() {
 
   const telemetry = snapshotsToTelemetry(snapshots);
 
-  // Create output directory
   const outputDir = path.join(
     process.cwd(),
     'test-data',
@@ -542,11 +532,9 @@ async function main() {
   );
   await mkdir(outputDir, { recursive: true });
 
-  // Write telemetry file
   const telemetryPath = path.join(outputDir, 'telemetry-sequence.json');
   await writeFile(telemetryPath, JSON.stringify(telemetry, null, 2), 'utf-8');
 
-  // Write metadata
   const metadata = {
     scenario: scenarioName,
     totalSnapshots: snapshots.length,

@@ -1,0 +1,20 @@
+{
+  "bands": "Int · Meio · Ext",
+  "corner.frontLeft.short": "FE",
+  "corner.frontRight.short": "FD",
+  "corner.rearLeft.short": "TE",
+  "corner.rearRight.short": "TD",
+  "settings.coldBelow.description": "Temperatura em °C. Mudar a unidade de apresentação não altera os limiares.",
+  "settings.coldBelow.title": "Frio abaixo de",
+  "settings.hotAbove.title": "Quente acima de",
+  "settings.replaceBelow.title": "Trocar quando for igual ou inferior a",
+  "settings.temperatureBands.title": "Faixas de temperatura",
+  "settings.treadBands.title": "Faixas do rasto",
+  "settings.useFahrenheit": "Usar Fahrenheit",
+  "settings.usePsi": "Usar PSI",
+  "settings.wornBelow.description": "Percentagem de rasto restante.",
+  "settings.wornBelow.title": "Gasto quando for igual ou inferior a",
+  "state.live": "Em tempo real",
+  "state.pitSnapshot": "Dados da box",
+  "title": "Pneus"
+}

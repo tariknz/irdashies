@@ -43,6 +43,7 @@ export interface SessionInfo {
   SessionRunGroupsUsed: number;
   ResultsPositions: SessionResultsPosition[] | null;
   ResultsFastestLap: SessionResultsFastestLap[];
+  LeagueSimLeaderCarIdx?: number;
   QualifyPositions?: SessionQualifyPosition[];
   ResultsAverageLapTime: number;
   ResultsNumCautionFlags: number;

@@ -1,7 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import type {
   RacePlanBridge,
-  RacePlanFetchError,
   RacePlanFetchStatus,
   RacePlanListing,
   RacePlanState,
@@ -13,43 +12,45 @@ import { SettingsSection } from '../components/SettingSection';
 import { SettingSelectRow } from '../components/SettingSelectRow';
 import { SettingNumberRow } from '../components/SettingNumberRow';
 import { SettingActionButton } from '../components/SettingActionButton';
+import { useDateLocale, useT, type Translate } from '@irdashies/i18n';
 
 const STATUS_TEXT: Record<RacePlanFetchStatus, string> = {
-  idle: 'Not loaded yet',
-  ok: 'Up to date',
-  unauthorized: 'iRacePlan rejected the API key',
-  'not-found': 'iRacePlan has no planning with this ID',
-  network: 'Could not reach iRacePlan',
-  'invalid-response': 'iRacePlan sent data irDashies could not read',
+  idle: 'racePlan.status.idle',
+  ok: 'racePlan.status.ok',
+  unauthorized: 'racePlan.status.unauthorized',
+  'not-found': 'racePlan.status.not-found',
+  network: 'racePlan.status.network',
+  'invalid-response': 'racePlan.status.invalid-response',
 };
-
-const chooseErrorText = (
-  status: RacePlanFetchError,
-  planningId: number | null
-) =>
-  status === 'not-found'
-    ? `iRacePlan has no planning with ID ${planningId}. Check the number at the end of the planning's address in iRacePlan.`
-    : `${STATUS_TEXT[status]}. The planning was not changed.`;
 
 const INPUT_CLASS =
   'rounded-md bg-slate-900 border border-slate-600 focus:border-accent-500 focus:outline-none text-white px-2 py-1';
 
-const formatTime = (ms: number) =>
-  new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const formatTime = (ms: number, locale: string | undefined) =>
+  new Date(ms).toLocaleTimeString(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 
-const formatDate = (iso: string) =>
-  new Date(iso).toLocaleDateString([], {
+const formatDate = (iso: string, locale: string | undefined) =>
+  new Date(iso).toLocaleDateString(locale, {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
   });
 
-const listingLabel = (listing: RacePlanListing) =>
+const listingLabel = (
+  listing: RacePlanListing,
+  t: Translate,
+  locale: string | undefined
+) =>
   [
-    listing.isTeam ? `${listing.name} (team)` : listing.name,
+    listing.isTeam
+      ? t('racePlan.planning.teamListing', { name: listing.name })
+      : listing.name,
     listing.trackName,
     listing.car,
-    listing.startAt ? formatDate(listing.startAt) : null,
+    listing.startAt ? formatDate(listing.startAt, locale) : null,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -61,17 +62,22 @@ interface RacePlanSettingsProps {
 export const RacePlanSettings = ({
   bridge = window.racePlanBridge,
 }: RacePlanSettingsProps = {}) => {
+  const t = useT('settings');
   const state = useRacePlanState(bridge);
 
   if (!bridge) {
     return (
       <div className="px-4 text-sm text-slate-400">
-        Race plans are only available in the desktop app.
+        {t('racePlan.desktopOnly')}
       </div>
     );
   }
   if (!state) {
-    return <div className="px-4 text-sm text-slate-400">Loading...</div>;
+    return (
+      <div className="px-4 text-sm text-slate-400">
+        {t('common:action.loading')}
+      </div>
+    );
   }
   return <RacePlanSettingsContent bridge={bridge} state={state} />;
 };
@@ -83,6 +89,8 @@ const RacePlanSettingsContent = ({
   bridge: RacePlanBridge;
   state: RacePlanState;
 }) => {
+  const t = useT('settings');
+  const locale = useDateLocale();
   const [apiKey, setApiKey] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [planningError, setPlanningError] = useState<string | null>(null);
@@ -97,6 +105,7 @@ const RacePlanSettingsContent = ({
     setPlanningError(null);
   };
 
+  /** `failure` is the translation key of the message to show. */
   const run = async (action: () => Promise<unknown>, failure: string) => {
     setBusy(true);
     setError(null);
@@ -104,7 +113,7 @@ const RacePlanSettingsContent = ({
       await action();
     } catch (err) {
       logger.error(`[RacePlan] ${failure}`, err);
-      setError(failure);
+      setError(t(failure));
     } finally {
       setBusy(false);
     }
@@ -115,12 +124,12 @@ const RacePlanSettingsContent = ({
     return run(async () => {
       await bridge.setApiKey(apiKey);
       setApiKey('');
-    }, 'Could not save the API key');
+    }, 'racePlan.apiKey.saveError');
   };
 
   const clearKey = () => {
     invalidateListings();
-    return run(() => bridge.clearApiKey(), 'Could not clear the API key');
+    return run(() => bridge.clearApiKey(), 'racePlan.apiKey.clearError');
   };
 
   const loadListings = () => {
@@ -134,11 +143,11 @@ const RacePlanSettingsContent = ({
       if (!result || request !== listingsRequest.current) return;
       if (result.status !== 'ok') {
         setListings(null);
-        setPlanningError(STATUS_TEXT[result.status]);
+        setPlanningError(t(STATUS_TEXT[result.status]));
         return;
       }
       setListings(result.plannings);
-    }, 'Could not load your plannings');
+    }, 'racePlan.planning.loadError');
   };
 
   /** Resolves true once the planning has loaded and is in use. */
@@ -149,18 +158,20 @@ const RacePlanSettingsContent = ({
       const result = await bridge.choosePlanning(planningId);
       if (result.status === 'superseded') return;
       if (result.status !== 'ok') {
-        setPlanningError(chooseErrorText(result.status, planningId));
+        setPlanningError(
+          t(`racePlan.chooseError.${result.status}`, { planningId })
+        );
         return;
       }
       chosen = true;
-    }, 'Could not change the planning');
+    }, 'racePlan.planning.changeError');
     return chosen;
   };
 
   const applyManualId = async () => {
     const id = Number(manualId);
     if (!Number.isSafeInteger(id) || id <= 0) {
-      setPlanningError('A planning ID is a whole number, e.g. 12345678.');
+      setPlanningError(t('racePlan.planningId.invalid'));
       return;
     }
     // Keep the typed ID on failure so it can be corrected.
@@ -175,7 +186,7 @@ const RacePlanSettingsContent = ({
     const options = [...(listings ?? [])]
       .sort((a, b) => Number(b.isTeam) - Number(a.isTeam))
       .map((listing) => ({
-        label: listingLabel(listing),
+        label: listingLabel(listing, t, locale),
         value: String(listing.id),
       }));
     if (
@@ -183,12 +194,14 @@ const RacePlanSettingsContent = ({
       !options.some((o) => o.value === String(config.planningId))
     ) {
       options.unshift({
-        label: planning?.sessionName ?? `Planning ${config.planningId}`,
+        label:
+          planning?.sessionName ??
+          t('racePlan.planning.numbered', { planningId: config.planningId }),
         value: String(config.planningId),
       });
     }
-    return [{ label: 'None', value: '' }, ...options];
-  }, [listings, config.planningId, planning?.sessionName]);
+    return [{ label: t('racePlan.planning.none'), value: '' }, ...options];
+  }, [listings, config.planningId, planning?.sessionName, t, locale]);
 
   const stintsPerDriver = useMemo(() => {
     if (!planning || !strategy) return [];
@@ -200,53 +213,58 @@ const RacePlanSettingsContent = ({
       key: driverId ?? 0,
       name:
         driverId === null
-          ? 'Unassigned'
+          ? t('racePlan.unassigned')
           : (planning.drivers.find((d) => d.iracingId === driverId)?.name ??
-            `Driver ${driverId}`),
+            t('racePlan.driver', { id: driverId })),
       count,
     }));
-  }, [planning, strategy]);
+  }, [planning, strategy, t]);
 
   const statusLine =
     state.status !== 'ok' && planning && state.fetchedAt !== null
-      ? `${STATUS_TEXT[state.status]}. Showing the plan saved at ${formatTime(state.fetchedAt)}.`
+      ? t(`racePlan.savedPlan.${state.status}`, {
+          time: formatTime(state.fetchedAt, locale),
+        })
       : state.status === 'ok' && state.fetchedAt !== null
-        ? `Up to date, last loaded at ${formatTime(state.fetchedAt)}.`
-        : STATUS_TEXT[state.status];
+        ? t('racePlan.upToDate', {
+            fetchedAt: formatTime(state.fetchedAt, locale),
+          })
+        : t(STATUS_TEXT[state.status]);
 
   return (
     <div className="flex flex-col h-full">
       <div className="flex-1 overflow-y-auto min-h-0 pb-4 space-y-6">
         <p className="text-sm text-slate-400 px-4">
-          Show an endurance race plan from iRacePlan in irDashies. These
-          settings apply to every profile.
+          {t('racePlan.description')}
         </p>
 
-        <SettingsSection title="iRacePlan account">
+        <SettingsSection title={t('racePlan.account.title')}>
           {!state.canStoreApiKey && (
             <p className="text-sm text-amber-400">
-              This PC cannot encrypt the API key, so it cannot be saved.
+              {t('racePlan.account.cannotEncrypt')}
             </p>
           )}
           {state.hasApiKey ? (
             <SettingActionButton
-              title="API key"
-              description="Saved and encrypted on this PC."
-              label="Clear"
+              title={t('racePlan.apiKey.title')}
+              description={t('racePlan.apiKey.description')}
+              label={t('common:action.clear')}
               onClick={() => void clearKey()}
             />
           ) : (
             <div className="flex items-center justify-between gap-4">
               <div className="max-w-[60%]">
-                <h4 className="text-md font-medium text-slate-300">API key</h4>
+                <h4 className="text-md font-medium text-slate-300">
+                  {t('racePlan.apiKey.title')}
+                </h4>
                 <p className="text-sm text-slate-500 mt-1">
-                  Create one in your iRacePlan account settings.
+                  {t('racePlan.apiKey.hint')}
                 </p>
               </div>
               <div className="flex items-center gap-2">
                 <input
                   type="password"
-                  aria-label="API key"
+                  aria-label={t('racePlan.apiKey.title')}
                   autoComplete="off"
                   className={`${INPUT_CLASS} w-56 font-mono`}
                   value={apiKey}
@@ -259,23 +277,23 @@ const RacePlanSettingsContent = ({
                   onClick={() => void saveKey()}
                   className="px-3 py-1 text-sm skew-ui settings-heading font-semibold border border-slate-600 hover:border-accent-500 text-slate-300 rounded-md transition-colors disabled:opacity-50"
                 >
-                  Save
+                  {t('common:action.save')}
                 </button>
               </div>
             </div>
           )}
         </SettingsSection>
 
-        <SettingsSection title="Planning">
+        <SettingsSection title={t('racePlan.planning.title')}>
           {!state.hasApiKey ? (
             <p className="text-sm text-slate-400">
-              Save your API key first to choose a planning.
+              {t('racePlan.planning.needsApiKey')}
             </p>
           ) : (
             <>
               <SettingSelectRow
-                title="Planning"
-                description="The event to follow."
+                title={t('racePlan.planning.title')}
+                description={t('racePlan.planning.description')}
                 value={
                   config.planningId === null ? '' : String(config.planningId)
                 }
@@ -285,26 +303,25 @@ const RacePlanSettingsContent = ({
                 }
               />
               <SettingActionButton
-                title="Find my plannings"
-                description="Lists your 100 most recent plannings from iRacePlan."
-                label="Load list"
+                title={t('racePlan.findMyPlannings.title')}
+                description={t('racePlan.findMyPlannings.description')}
+                label={t('racePlan.findMyPlannings.action')}
                 onClick={() => void loadListings()}
               />
               <div className="flex items-center justify-between gap-4">
                 <div className="max-w-[60%]">
                   <h4 className="text-md font-medium text-slate-300">
-                    Planning ID
+                    {t('racePlan.planningId.title')}
                   </h4>
                   <p className="text-sm text-slate-500 mt-1">
-                    The number at the end of the planning&apos;s address in
-                    iRacePlan.
+                    {t('racePlan.planningId.description')}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
                     inputMode="numeric"
-                    aria-label="Planning ID"
+                    aria-label={t('racePlan.planningId.title')}
                     className={`${INPUT_CLASS} w-32 font-mono text-right`}
                     value={manualId}
                     onChange={(e) => setManualId(e.target.value.trim())}
@@ -315,7 +332,9 @@ const RacePlanSettingsContent = ({
                     onClick={() => void applyManualId()}
                     className="px-3 py-1 text-sm skew-ui settings-heading font-semibold border border-slate-600 hover:border-accent-500 text-slate-300 rounded-md transition-colors disabled:opacity-50"
                   >
-                    {busy ? 'Checking...' : 'Use'}
+                    {busy
+                      ? t('racePlan.checking')
+                      : t('racePlan.planningId.use')}
                   </button>
                 </div>
               </div>
@@ -328,7 +347,7 @@ const RacePlanSettingsContent = ({
           )}
           {planning && (
             <SettingSelectRow
-              title="Strategy"
+              title={t('racePlan.strategy.title')}
               value={String(state.strategyId ?? '')}
               options={planning.strategies.map((s) => ({
                 label: s.name,
@@ -337,21 +356,21 @@ const RacePlanSettingsContent = ({
               onChange={(value) =>
                 void run(
                   () => bridge.setConfig({ strategyId: Number(value) }),
-                  'Could not change the strategy'
+                  'racePlan.strategy.changeError'
                 )
               }
             />
           )}
         </SettingsSection>
 
-        <SettingsSection title="Updates">
+        <SettingsSection title={t('racePlan.updates.title')}>
           <SettingNumberRow
-            title="Refresh every"
-            description="Changes made in iRacePlan show up after the next refresh."
+            title={t('racePlan.refresh.title')}
+            description={t('racePlan.refresh.description')}
             value={config.refreshMinutes}
             min={RACE_PLAN_REFRESH_MINUTES.min}
             max={RACE_PLAN_REFRESH_MINUTES.max}
-            units="min"
+            units={t('common:unit.minute')}
             onChange={(minutes) => {
               const refreshMinutes = Math.round(minutes);
               if (
@@ -361,44 +380,53 @@ const RacePlanSettingsContent = ({
                 return;
               void run(
                 () => bridge.setConfig({ refreshMinutes }),
-                'Could not change the refresh interval'
+                'racePlan.refresh.changeError'
               );
             }}
           />
           <SettingActionButton
-            title="Status"
+            title={t('racePlan.status.title')}
             description={statusLine}
-            label="Refresh now"
+            label={t('racePlan.refresh.now')}
             onClick={() =>
-              void run(() => bridge.refreshNow(), 'Could not refresh the plan')
+              void run(() => bridge.refreshNow(), 'racePlan.refresh.error')
             }
           />
           {error && <p className="text-sm text-red-400">{error}</p>}
         </SettingsSection>
 
         {planning && strategy && (
-          <SettingsSection title="Summary">
+          <SettingsSection title={t('racePlan.summary.title')}>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-              <dt className="text-slate-500">Event</dt>
+              <dt className="text-slate-500">{t('racePlan.summary.event')}</dt>
               <dd className="text-slate-300">{planning.sessionName}</dd>
               {planning.trackName && (
                 <>
-                  <dt className="text-slate-500">Track</dt>
+                  <dt className="text-slate-500">
+                    {t('racePlan.summary.track')}
+                  </dt>
                   <dd className="text-slate-300">{planning.trackName}</dd>
                 </>
               )}
               {planning.car && (
                 <>
-                  <dt className="text-slate-500">Car</dt>
+                  <dt className="text-slate-500">
+                    {t('racePlan.summary.car')}
+                  </dt>
                   <dd className="text-slate-300">{planning.car}</dd>
                 </>
               )}
-              <dt className="text-slate-500">Race start</dt>
+              <dt className="text-slate-500">
+                {t('racePlan.summary.raceStart')}
+              </dt>
               <dd className="text-slate-300">
-                {formatDate(new Date(strategy.raceStartMs).toISOString())}{' '}
-                {formatTime(strategy.raceStartMs)}
+                {formatDate(
+                  new Date(strategy.raceStartMs).toISOString(),
+                  locale
+                )}{' '}
+                {formatTime(strategy.raceStartMs, locale)}
               </dd>
-              <dt className="text-slate-500">Stints</dt>
+              <dt className="text-slate-500">{t('racePlan.summary.stints')}</dt>
               <dd className="text-slate-300">{strategy.stints.length}</dd>
             </dl>
             <ul className="text-sm space-y-1">
@@ -406,7 +434,7 @@ const RacePlanSettingsContent = ({
                 <li key={driver.key} className="flex justify-between">
                   <span className="text-slate-300">{driver.name}</span>
                   <span className="text-slate-500">
-                    {driver.count} {driver.count === 1 ? 'stint' : 'stints'}
+                    {t('racePlan.summary.stintCount', { count: driver.count })}
                   </span>
                 </li>
               ))}

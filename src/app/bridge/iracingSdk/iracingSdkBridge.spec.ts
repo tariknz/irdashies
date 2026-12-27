@@ -58,6 +58,8 @@ vi.mock('../../logger', () => ({
 import logger from '../../logger';
 import { createSessionLifecycle } from '../../sessionLifecycle';
 import { publishIRacingSDKEvents } from './iracingSdkBridge';
+import { setLeagueSettings } from '../../league/leagueRuntime';
+import { EMPTY_LEAGUE_SETTINGS, LEAGUE_CLASS_ID_BASE } from '@irdashies/types';
 
 describe('publishIRacingSDKEvents session polling', () => {
   beforeEach(() => {
@@ -77,6 +79,8 @@ describe('publishIRacingSDKEvents session polling', () => {
   });
 
   afterEach(() => {
+    // Module state: a failed league test must not leave league mode on.
+    setLeagueSettings(EMPTY_LEAGUE_SETTINGS);
     vi.clearAllTimers();
     vi.useRealTimers();
   });
@@ -341,6 +345,67 @@ describe('publishIRacingSDKEvents session polling', () => {
         ([channel]) => channel === 'sessionData'
       )
     ).toHaveLength(2);
+
+    bridge.stop();
+  });
+
+  it('publishes league classes, fixes telemetry up and republishes on a league change', async () => {
+    const raw = {
+      DriverInfo: {
+        DriverCarIdx: 0,
+        Drivers: [{ CarIdx: 0, CarNumber: '7', CarClassID: 5 }],
+      },
+      SessionInfo: { Sessions: [] },
+    } as unknown as Session;
+    mockGetSessionData.mockReturnValue(raw);
+    const telemetry = {
+      CarIdxClass: { value: [5] },
+      CarIdxPosition: { value: [1] },
+      CarIdxClassPosition: { value: [1] },
+    } as unknown as Telemetry;
+    mockGetTelemetry.mockReturnValue(telemetry);
+    const league = {
+      id: 'l',
+      name: 'L',
+      classes: [{ id: 'c', name: 'Pro', color: '#ff0000', speed: 1 }],
+      rules: [
+        {
+          id: 'r',
+          conditions: [{ type: 'driver' as const, value: '#7' }],
+          classId: 'c',
+        },
+      ],
+      ignoreRules: [],
+      fallback: 'sim' as const,
+    };
+    setLeagueSettings({
+      enabled: true,
+      activeLeagueId: 'l',
+      leagues: [league],
+    });
+    const lifecycle = createSessionLifecycle();
+    const lifecycleSession = vi.spyOn(lifecycle, '_onSession');
+    const overlayManager = createOverlayManager();
+    const bridge = await publishIRacingSDKEvents(
+      overlayManager as never,
+      lifecycle
+    );
+    const published = () =>
+      overlayManager.publishMessage.mock.calls
+        .filter(([channel]) => channel === 'sessionData')
+        .map(([, session]) => session as Session);
+
+    expect(published()).toHaveLength(1);
+    expect(published()[0].DriverInfo.Drivers[0].CarClassID).toBe(
+      LEAGUE_CLASS_ID_BASE
+    );
+    expect(lifecycleSession).toHaveBeenCalledWith(raw);
+    expect(telemetry.CarIdxClass.value).toEqual([LEAGUE_CLASS_ID_BASE]);
+
+    setLeagueSettings(EMPTY_LEAGUE_SETTINGS);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(published()).toHaveLength(2);
+    expect(published()[1]).toBe(raw);
 
     bridge.stop();
   });

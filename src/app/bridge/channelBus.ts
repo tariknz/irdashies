@@ -17,6 +17,8 @@ export const CHANNEL_DELIVERY = 'channels:delivery';
  */
 export interface RendererTarget {
   readonly id: number;
+  /** Assigned by the host to app windows allowed to request faster processing. */
+  readonly allowProcessorRateIncrease?: boolean;
   isDestroyed(): boolean;
   isVisible(): boolean;
   send(channel: string, name: string, payload: unknown): void;
@@ -50,6 +52,7 @@ interface Subscription {
   rateHz: number | 'event';
   active: boolean;
   lastDeliveredAt?: number;
+  nextFrameAt?: number;
   pending?: unknown;
   timer?: TimerHandle;
 }
@@ -119,11 +122,19 @@ export class ChannelBus {
     const existing = this.subscriptions.get(channel)?.get(target.id);
     if (existing) {
       existing.target = target;
+      const rateChanged = existing.rateHz !== rateHz;
+      if (rateChanged) existing.nextFrameAt = undefined;
       existing.rateHz = rateHz;
       existing.timer?.cancel();
       existing.timer = undefined;
       const active = isVisibilityGated(definition) ? target.isVisible() : true;
-      this.setSubscriptionActive(channel, existing, active);
+      if (
+        !this.setSubscriptionActive(channel, existing, active) &&
+        rateChanged &&
+        active
+      ) {
+        this.notifySubscriberCount(channel);
+      }
       if (existing.pending !== undefined && active) {
         this.queueDelivery(channel, existing, existing.pending);
       }
@@ -175,6 +186,23 @@ export class ChannelBus {
   publish<K extends ChannelName>(channel: K, payload: ChannelPayloads[K]): void;
   publish(channel: string, payload: unknown): void;
   publish(channel: string, payload: unknown): void {
+    this.publishSnapshotOrEvent(channel, payload, false);
+  }
+
+  // Already paced by the 60 Hz source. A delayed batch contains distinct
+  // recorder samples that a second wall-clock throttle would collapse.
+  publishSample<K extends 'lap-trace.sample' | 'driver-controls.snapshot'>(
+    channel: K,
+    payload: ChannelPayloads[K]
+  ): void {
+    this.publishSnapshotOrEvent(channel, payload, true);
+  }
+
+  private publishSnapshotOrEvent(
+    channel: string,
+    payload: unknown,
+    sourcePaced: boolean
+  ): void {
     const definition = this.definition(channel);
     this.incrementChannel(this.channelPublicationCounts, channel);
     const subscribers = this.subscriptions.get(channel);
@@ -201,7 +229,14 @@ export class ChannelBus {
       }
       this.onPublish?.(rendererId, channel);
       this.increment(this.publicationCounts, rendererId, channel);
-      this.queueDelivery(channel, subscription, payload);
+      if (sourcePaced && subscription.rateHz === 60) {
+        subscription.timer?.cancel();
+        subscription.timer = undefined;
+        subscription.pending = undefined;
+        this.deliver(channel, subscription, payload);
+      } else {
+        this.queueDelivery(channel, subscription, payload);
+      }
     }
   }
 
@@ -260,10 +295,8 @@ export class ChannelBus {
   }
 
   /**
-   * Highest delivery rate any visible subscriber currently wants, across all
-   * snapshot channels — undefined when nothing visible is subscribed. The SDK
-   * poll loop reads this to decide whether a 60 Hz consumer (LapTrace's sample
-   * channel, the Input widget) is on screen and worth polling the sim for.
+   * Highest delivery rate any visible subscriber currently wants. The SDK poll
+   * loop uses this rate to choose how often to poll the sim.
    */
   maxActiveRateHz(): number | undefined {
     let max: number | undefined;
@@ -274,6 +307,18 @@ export class ChannelBus {
           max = subscription.rateHz;
         }
       }
+    }
+    return max;
+  }
+
+  maxActiveProcessorRateHz(channel: string): number | undefined {
+    const subscribers = this.subscriptions.get(channel);
+    if (!subscribers) return undefined;
+    let max: number | undefined;
+    for (const { active, target, rateHz } of subscribers.values()) {
+      if (!active || !target.allowProcessorRateIncrease || rateHz === 'event')
+        continue;
+      if (max === undefined || rateHz > max) max = rateHz;
     }
     return max;
   }
@@ -347,13 +392,13 @@ export class ChannelBus {
       this.deliver(channel, subscription, payload);
       return;
     }
-    const intervalMs = 1000 / subscription.rateHz;
     const now = this.now();
-    const elapsed =
-      subscription.lastDeliveredAt === undefined
-        ? intervalMs
-        : now - subscription.lastDeliveredAt;
-    if (elapsed >= intervalMs) {
+    const dueAt =
+      subscription.nextFrameAt ??
+      (subscription.lastDeliveredAt === undefined
+        ? now
+        : subscription.lastDeliveredAt + 1000 / subscription.rateHz);
+    if (now >= dueAt) {
       subscription.timer?.cancel();
       subscription.timer = undefined;
       subscription.pending = undefined;
@@ -378,7 +423,7 @@ export class ChannelBus {
       if (!subscription.active) return;
       subscription.pending = undefined;
       this.deliver(channel, subscription, pending);
-    }, intervalMs - elapsed);
+    }, dueAt - now);
   }
 
   private deliver(
@@ -387,7 +432,18 @@ export class ChannelBus {
     payload: unknown
   ): void {
     subscription.target.send(CHANNEL_DELIVERY, channel, payload);
-    subscription.lastDeliveredAt = this.now();
+    const now = this.now();
+    subscription.lastDeliveredAt = now;
+    if (subscription.rateHz === 60) {
+      // A late 60 Hz delivery must not push every subsequent frame back.
+      // Carry at most half a frame of lateness and rebase after a stall.
+      const period = 1000 / 60;
+      const due = subscription.nextFrameAt ?? now;
+      subscription.nextFrameAt =
+        now - due >= period
+          ? now + period
+          : Math.max(now + period / 2, due + period);
+    }
     this.onDeliver?.(subscription.target.id, channel);
     this.increment(this.deliveryCounts, subscription.target.id, channel);
     this.incrementChannel(this.channelDeliveryCounts, channel);
@@ -447,6 +503,7 @@ export class ChannelBus {
     subscription.timer = undefined;
     subscription.pending = undefined;
     subscription.lastDeliveredAt = undefined;
+    subscription.nextFrameAt = undefined;
     if (!active && this.subscriberCount(channel) === 0) {
       this.clearCachedSnapshot(channel);
     }

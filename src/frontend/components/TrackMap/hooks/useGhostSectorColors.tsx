@@ -6,7 +6,7 @@ import {
   type SectorColor,
 } from '@irdashies/context';
 import type { SectorDeltaConfig } from '@irdashies/types';
-import { computeGhostSectorColor } from '../../SectorDelta/sectorColorUtils';
+import { computeGhostSectorColor } from '@irdashies/domain/sectors/sectorColorUtils';
 
 /**
  * Returns ghost-comparison sector colors when the SectorDelta widget is set to

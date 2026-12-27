@@ -7,6 +7,18 @@ import type {
 } from './dashboardLayout';
 import type { SessionProfileMap } from './sessionProfiles';
 
+export interface ProfileTransition {
+  hidden: boolean;
+  name: string;
+  showBanner?: boolean;
+}
+
+export interface ProfileSwitchBridge {
+  onTransition: (
+    callback: (transition: ProfileTransition) => void
+  ) => () => void;
+}
+
 export interface SaveDashboardOptions {
   forceReload?: boolean;
   /** Skip window refresh - used for layout-only changes in container mode */
@@ -87,6 +99,13 @@ export interface DashboardBridge {
   getGarageCoverImageAsDataUrl: (imagePath: string) => Promise<string | null>;
   savePlayerIconImage: (buffer: Uint8Array) => Promise<string>;
   getPlayerIconImageAsDataUrl: (imagePath: string) => Promise<string | null>;
+  saveWheelImage?: (bytes: Uint8Array) => Promise<string>;
+  getWheelImageAsDataUrl?: (filename: string) => Promise<string | null>;
+  /** Browser source transport only. Notifies subscribers when a socket opens. */
+  onConnectionOpened?: (callback: () => void) => () => void;
+  /** Consent is only available in the desktop Settings window. */
+  getPitTimingSharing?: () => Promise<boolean>;
+  setPitTimingSharing?: (enabled: boolean) => Promise<void>;
   getAnalyticsOptOut: () => Promise<boolean>;
   setAnalyticsOptOut: (optOut: boolean) => Promise<void>;
   getCycleProfiles?: () => Promise<boolean>;

@@ -1,17 +1,12 @@
 import { useMemo } from 'react';
 import {
-  useDashboard,
-  useRacePlanProgressSnapshot,
-  useRacePlanState,
-} from '@irdashies/context';
-import {
   buildStintPlanView,
-  demoRacePlanSnapshot,
-  demoRacePlanState,
   mismatchText,
   progressNotice,
 } from '@irdashies/domain';
 import type { StintPlanConfig } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
+import { useStintPlanData } from './hooks/useStintPlanData';
 import {
   BoxRow,
   DriftRow,
@@ -25,49 +20,44 @@ import {
 
 export type StintPlanProps = Partial<StintPlanConfig> & { embedded?: boolean };
 
-const DEMO_SNAPSHOT = demoRacePlanSnapshot({ driftSec: 134 });
-
 export const StintPlan = ({
   background,
   showElapsedTime = true,
   showFuel = true,
   showNextDriver = true,
 }: StintPlanProps) => {
-  const { isDemoMode } = useDashboard();
-  const liveSnapshot = useRacePlanProgressSnapshot();
-  const livePlan = useRacePlanState();
-  const snapshot = isDemoMode ? DEMO_SNAPSHOT : liveSnapshot;
-  const planState = isDemoMode ? demoRacePlanState : livePlan;
+  const t = useT('widgets/stintplan');
+  const { snapshot, planState } = useStintPlanData();
 
   const view = useMemo(
     () =>
       snapshot
-        ? buildStintPlanView(snapshot, planState, {
+        ? buildStintPlanView(t, snapshot, planState, {
             showElapsed: showElapsedTime,
           })
         : null,
-    [snapshot, planState, showElapsedTime]
+    [t, snapshot, planState, showElapsedTime]
   );
 
   const opacity = background?.opacity ?? 80;
-  const notice = progressNotice(snapshot);
+  const notice = progressNotice(t, snapshot ?? undefined);
   if (notice || !snapshot || !view) {
     return (
       <StintPlanFrame opacity={opacity}>
         <StintPlanNotice
-          title={notice?.title ?? 'Waiting for race plan data'}
+          title={notice?.title ?? t('common:racePlan.waitingForData')}
           hint={notice?.hint ?? null}
         />
       </StintPlanFrame>
     );
   }
 
-  const mismatch = mismatchText(snapshot.mismatches);
+  const mismatch = mismatchText(t, snapshot.mismatches);
   const racing = snapshot.status === 'racing';
   const next =
     showNextDriver && view.nextDriverName && view.nextStart ? (
       <NextRow
-        label={view.nextLabel ?? 'Next'}
+        label={view.nextLabel ?? t('common:racePlan.next')}
         driverName={view.nextDriverName}
         start={view.nextStart}
       />
@@ -79,7 +69,7 @@ export const StintPlan = ({
       {snapshot.status === 'waiting' ? (
         <>
           <StintHeader
-            stintLabel="Waiting for the green flag"
+            stintLabel={t('state.waitingGreenFlag')}
             driverName={null}
             clashes={view.clashes.clashes}
             warnings={view.clashes.warnings}
@@ -90,7 +80,7 @@ export const StintPlan = ({
       ) : (
         <>
           <StintHeader
-            stintLabel={racing ? view.stintLabel : 'Race finished'}
+            stintLabel={racing ? view.stintLabel : t('state.raceFinished')}
             driverName={racing ? view.driverName : null}
             clashes={racing ? view.clashes.clashes : 0}
             warnings={racing ? view.clashes.warnings : 0}

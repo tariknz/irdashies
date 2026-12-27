@@ -7,6 +7,7 @@ import type {
 } from '@irdashies/types';
 import { CHANNEL_DELIVERY, ChannelBus } from '../bridge/channelBridge';
 import { createSessionLifecycle } from '../sessionLifecycle';
+import { StandingsProcessor } from './StandingsProcessor';
 import type { TelemetryProcessor } from './TelemetryProcessor';
 import {
   iracingFrameClock,
@@ -73,6 +74,100 @@ const definition = <K extends ProcessorChannel>(
 });
 
 describe('ProcessorHost', () => {
+  it('records only the required channels during a live race without widgets', () => {
+    const bus = new ChannelBus();
+    const pit = fakeProcessor('pit-stop-estimate.snapshot', 10);
+    const lap = fakeProcessor('reference-laps.snapshot', 60);
+    const fuel = fakeProcessor('fuel.projection', 10);
+    const host = new ProcessorHost({
+      bus,
+      metrics: metrics(),
+      definitions: [
+        definition(lap.channel, () => lap),
+        definition(fuel.channel, () => fuel),
+        {
+          ...definition(pit.channel, () => pit, [lap.channel, fuel.channel]),
+          sessionRecorder: {
+            when: (_, num) => num === 1,
+            dependencies: [lap.channel],
+          },
+        },
+      ],
+    });
+    const tick = (t: number) =>
+      host.onFrame({ SessionTick: { value: [t] } } as Telemetry, true);
+    host.enterSession(false);
+    host.onSession({} as Session, 0);
+    tick(1);
+    expect(pit.onFrame).not.toHaveBeenCalled();
+    host.onSession({} as Session, 1);
+    tick(12);
+    expect(lap.onFrame).toHaveBeenCalledOnce();
+    expect(pit.onFrame).toHaveBeenCalledOnce();
+    expect(fuel.init).not.toHaveBeenCalled();
+    host.onSession({} as Session, 2);
+    tick(24);
+    host.enterSession(true);
+    host.onSession({} as Session, 1);
+    tick(36);
+    expect(pit.onFrame).toHaveBeenCalledOnce();
+    expect(lap.onFrame).toHaveBeenCalledOnce();
+    host.dispose();
+    bus.dispose();
+  });
+
+  it('keeps a local validation recorder and its dependencies running without an overlay', () => {
+    const bus = new ChannelBus();
+    const pit = fakeProcessor('pit-stop-estimate.snapshot', 10);
+    const lap = fakeProcessor('reference-laps.snapshot', 10);
+    const host = new ProcessorHost({
+      bus,
+      metrics: metrics(),
+      definitions: [
+        definition(lap.channel, () => lap),
+        {
+          ...definition(pit.channel, () => pit, [lap.channel]),
+          recordWithoutSubscribers: true,
+        },
+      ],
+    });
+    host.onFrame({ SessionTick: { value: [1] } } as Telemetry, true);
+    expect(lap.onFrame).toHaveBeenCalledOnce();
+    expect(pit.onFrame).toHaveBeenCalledOnce();
+    expect(bus.subscriberCount(pit.channel)).toBe(0);
+    host.dispose();
+    bus.dispose();
+  });
+
+  it.each(['lap-trace.sample', 'driver-controls.snapshot'] as const)(
+    'delivers every changed %s sample when several SDK ticks arrive together',
+    (channel) => {
+      const bus = new ChannelBus({ now: () => 0 });
+      const renderer = target(1);
+      bus.subscribe(renderer, channel, 60);
+      const sample = <K extends ProcessorChannel>(name: K) =>
+        definition(name, () =>
+          fakeProcessor(name, 60, (state) => state.version++)
+        );
+      const host = new ProcessorHost({
+        bus,
+        metrics: metrics(),
+        definitions: [
+          sample('lap-trace.sample'),
+          sample('driver-controls.snapshot'),
+        ],
+      });
+      renderer.send.mockClear();
+      for (const tick of [100, 101, 102, 103]) {
+        host.onFrame({ SessionTick: { value: [tick] } } as Telemetry, true);
+      }
+      expect(renderer.send.mock.calls.map((call) => call[2].version)).toEqual([
+        1, 2, 3, 4,
+      ]);
+      host.dispose();
+    }
+  );
+
   it('runs benchmark processors without renderer subscribers when forced', () => {
     vi.stubEnv('PERF_FORCE_PROCESSOR_DEMAND', '1');
     const bus = new ChannelBus();
@@ -89,7 +184,9 @@ describe('ProcessorHost', () => {
     host.onFrame({} as Telemetry);
 
     expect(processor.onFrame).toHaveBeenCalledTimes(1);
-    expect(bus.metricsSnapshot().channelPublications['standings.snapshot']).toBeGreaterThan(0);
+    expect(
+      bus.metricsSnapshot().channelPublications['standings.snapshot']
+    ).toBeGreaterThan(0);
   });
 
   it('enforces numeric processor cadence using an injected frame clock', () => {
@@ -113,6 +210,81 @@ describe('ProcessorHost', () => {
     }
 
     expect(processor.onFrame).toHaveBeenCalledTimes(3);
+  });
+
+  it('raises a processor cadence only for visible subscribers that request it', () => {
+    const channel = 'relative-gaps.snapshot';
+    const bus = new ChannelBus({ deliveryEnabled: false });
+    const slow = target(1);
+    const fast = { ...target(2), allowProcessorRateIncrease: true };
+    const processor = fakeProcessor(channel, 5);
+    bus.subscribe(slow, channel, 5);
+    bus.subscribe(target(3), channel, 25);
+    const host = new ProcessorHost({
+      bus,
+      metrics: metrics(),
+      definitions: [
+        {
+          ...definition(channel, () => processor),
+          followSubscriberRate: true,
+        },
+      ],
+    });
+    let tick = 0;
+    const runSecond = () => {
+      processor.onFrame.mockClear();
+      for (let frame = 0; frame < 60; frame++) {
+        host.onFrame({ SessionTick: { value: [tick++] } } as Telemetry);
+      }
+      return processor.onFrame.mock.calls.length;
+    };
+
+    expect(runSecond()).toBe(5);
+    bus.subscribe(fast, channel, 25);
+    expect(runSecond()).toBe(25);
+    bus.rendererBecameHidden(fast.id);
+    expect(runSecond()).toBe(5);
+    bus.rendererBecameVisible(fast.id);
+    expect(runSecond()).toBe(25);
+    bus.subscribe(fast, channel, 10);
+    expect(runSecond()).toBe(10);
+    bus.unsubscribe(fast.id, channel);
+    expect(runSecond()).toBe(5);
+    host.dispose();
+  });
+
+  it('anchors a changed cadence to the last processed frame', () => {
+    const channel = 'relative-gaps.snapshot';
+    const bus = new ChannelBus({ deliveryEnabled: false });
+    const renderer = { ...target(1), allowProcessorRateIncrease: true };
+    const processor = fakeProcessor(channel, 5);
+    let now = 0;
+    bus.subscribe(renderer, channel, 25);
+    const host = new ProcessorHost({
+      bus,
+      frameClock: () => now,
+      metrics: metrics(),
+      definitions: [
+        {
+          ...definition(channel, () => processor),
+          followSubscriberRate: true,
+        },
+      ],
+    });
+    const runAt = (time: number) => {
+      now = time;
+      host.onFrame({} as Telemetry);
+    };
+
+    runAt(0);
+    bus.subscribe(renderer, channel, 5);
+    runAt(0.01);
+    bus.subscribe(renderer, channel, 25);
+    runAt(0.02);
+    expect(processor.onFrame).toHaveBeenCalledTimes(1);
+    runAt(0.04);
+    expect(processor.onFrame).toHaveBeenCalledTimes(2);
+    host.dispose();
   });
 
   it('processes frames when the session clock is frozen', () => {
@@ -374,11 +546,15 @@ describe('ProcessorHost', () => {
       metrics: metrics(),
       definitions: [
         definition('reference-laps.snapshot', create, undefined, true),
+        definition('standings.snapshot', () =>
+          fakeProcessor('standings.snapshot', 'event')
+        ),
       ],
     });
     host.onFrame({} as Telemetry);
 
     bus.unsubscribe(firstRenderer.id, 'reference-laps.snapshot');
+    bus.subscribe(target(14), 'standings.snapshot');
     host.onFrame({} as Telemetry);
     const secondRenderer = target(13);
     bus.subscribe(secondRenderer, 'reference-laps.snapshot');
@@ -386,6 +562,46 @@ describe('ProcessorHost', () => {
     expect(pause).toHaveBeenCalledOnce();
     expect(create).toHaveBeenCalledOnce();
     expect(secondRenderer.send).toHaveBeenCalledOnce();
+  });
+
+  it('records a pit stop completed entirely while no overlay subscribes', () => {
+    const bus = new ChannelBus();
+    const lifecycle = createSessionLifecycle();
+    const first = target(1);
+    bus.subscribe(first, 'standings.snapshot');
+    const host = new ProcessorHost({
+      bus,
+      lifecycle,
+      metrics: metrics(),
+      definitions: [
+        {
+          ...definition('standings.snapshot', () => new StandingsProcessor()),
+          processWhileUnsubscribed: true,
+        },
+      ],
+    });
+    const feed = (time: number, lap: number, onPitRoad: boolean) =>
+      host.onFrame({
+        SessionTime: { value: [time] },
+        CarIdxLap: { value: [lap] },
+        CarIdxOnPitRoad: { value: [onPitRoad] },
+        CarIdxTrackSurface: { value: [onPitRoad ? 1 : 3] },
+      } as unknown as Telemetry);
+    feed(10, 1, false);
+    bus.unsubscribe(first.id, 'standings.snapshot');
+    feed(1200, 12, true);
+    feed(1300, 13, false);
+    const second = target(2);
+    bus.subscribe(second, 'standings.snapshot');
+    expect(second.send.mock.calls[0]?.[2]).toMatchObject({
+      carIdxLap: [13],
+      lastPitLap: [12],
+      firstObservedLap: [1],
+    });
+
+    bus.unsubscribe(second.id, 'standings.snapshot');
+    lifecycle._onDisconnect();
+    expect(host.snapshot('standings.snapshot')).toBeUndefined();
   });
 
   it('disposes a processor it drops for lack of subscribers', () => {
@@ -424,18 +640,36 @@ describe('ProcessorHost', () => {
     });
     const session = {} as Session;
 
-    host.onSession(session);
+    host.onSession(session, 2);
     lifecycle._onEnter({ replay: true });
     host.dispose();
     host.dispose();
 
-    expect(processor.init).toHaveBeenCalledWith(session);
+    expect(processor.init).toHaveBeenCalledWith(session, 2);
     expect(processor.onLifecycle).toHaveBeenCalledWith({
       type: 'enter',
       replay: false,
     });
     expect(setSourceReplay).toHaveBeenCalledWith(true);
     expect(processor.onLifecycle).toHaveBeenCalledTimes(2);
+  });
+
+  it('initializes late subscribers with the session number of the stored metadata', () => {
+    const bus = new ChannelBus();
+    const processor = fakeProcessor('session-bar.snapshot', 25);
+    const host = new ProcessorHost({
+      bus,
+      metrics: metrics(),
+      definitions: [definition('session-bar.snapshot', () => processor)],
+    });
+    const session = {} as Session;
+
+    host.onSession(session, 2);
+    expect(processor.init).not.toHaveBeenCalled();
+
+    bus.subscribe(target(1), 'session-bar.snapshot');
+    expect(processor.init).toHaveBeenCalledExactlyOnceWith(session, 2);
+    host.dispose();
   });
 
   it('continues processing when performance instrumentation fails', () => {

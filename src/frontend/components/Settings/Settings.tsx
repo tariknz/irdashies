@@ -1,7 +1,9 @@
 import { useDashboard } from '@irdashies/context';
 import { SettingsLayout } from './SettingsLayout';
+import { useT } from '@irdashies/i18n';
 
 export const Settings = () => {
+  const t = useT('settings');
   const { currentDashboard, onDashboardUpdated } = useDashboard();
 
   if (!currentDashboard || !onDashboardUpdated) {
@@ -11,7 +13,7 @@ export const Settings = () => {
         className="h-10 pr-[124px] [-webkit-app-region:drag]"
         style={{ paddingLeft: 'env(titlebar-area-x, 0px)' }}
       >
-        Loading...
+        {t('common:action.loading')}
       </div>
     );
   }

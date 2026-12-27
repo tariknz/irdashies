@@ -2,18 +2,11 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'broadcast',
+  simulators: ['iracing', 'lmu'],
   name: 'Broadcast Tower',
-  category: 'Broadcast & Streaming',
-  menuLabel: 'Broadcast',
-  // Its row opens the Broadcast menu, with a page per broadcast widget.
-  groupTypes: [
-    'broadcast',
-    'broadcastticker',
-    'broadcastevents',
-    'broadcastweather',
-    'broadcastpodium',
-  ],
+  category: 'Broadcast',
   enabled: false,
+  singleInstance: true,
   layout: {
     x: 20,
     y: 20,
@@ -33,6 +26,7 @@ export default defineWidgetManifest({
     },
   },
   config: {
+    manufacturerLogoStyle: 'colour',
     theme: 'imsa',
     logo: '',
     background: { opacity: 85 },
@@ -65,5 +59,6 @@ export default defineWidgetManifest({
       practice: true,
       offlineTesting: true,
     },
+    excludedCars: [],
   },
 });

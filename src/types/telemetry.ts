@@ -17,7 +17,16 @@ export type Telemetry = {
   LmuCarIdxRelativeLateral?: TelemetryVar<number[]>;
   LmuCarIdxRelativeLongitudinal?: TelemetryVar<number[]>;
   LmuCarIdxRelativeHeading?: TelemetryVar<number[]>;
+  LmuPlayerYaw?: TelemetryVar<(number | null)[]>;
+  LmuRadarMapFrame?: TelemetryVar<number[]>;
+  LmuRadarRoadEdges?: TelemetryVar<number[]>;
+  LmuCarIdxOffTrack?: TelemetryVar<number[]>;
   LmuCarIdxSpeed?: TelemetryVar<number[]>;
+  LmuCarIdxInputs?: TelemetryVar<number[]>;
+  LmuCarIdxLapInvalidated?: TelemetryVar<number[]>;
+  LmuCarIdxCountLapFlag?: TelemetryVar<number[]>;
+  LeagueSimCarIdxPosition?: TelemetryVar<number[]>;
+  LeagueSimCarIdxClassPosition?: TelemetryVar<number[]>;
   /**
    * Compound index per wheel, for every car: four entries per slot at
    * `carIdx * 4 + wheel`, in the sim's wheel order (FL, FR, RL, RR).
@@ -66,6 +75,13 @@ export type Telemetry = {
    * LMU_FINISH_STATUS. From scoring, so it is there for every car.
    */
   LmuCarIdxFinishStatus?: TelemetryVar<number[]>;
+  LmuCarIdxPitState?: TelemetryVar<number[]>;
+  /**
+   * Session time LMU reported each car's latest contact, and how hard it was in
+   * LMU's own unitless scale. -1 for a car with no contact so far.
+   */
+  LmuCarIdxContactTime?: TelemetryVar<number[]>;
+  LmuCarIdxContactStrength?: TelemetryVar<number[]>;
   /**
    * Seconds a time penalty will add to each car's race time. 0 for a clean
    * car and for the two kinds that are served on track rather than paid in
@@ -98,6 +114,17 @@ export type Telemetry = {
    * unknown.
    */
   LmuNotInSession?: TelemetryVar<boolean[]>;
+  /**
+   * True once the session is over for every car: time is up in practice or
+   * qualifying, the sim reported its end, or the player left it. A race waits
+   * for each car, see LmuCarIdxFinishStatus. iRacing never publishes it.
+   */
+  LmuSessionOver?: TelemetryVar<boolean[]>;
+  /**
+   * True while LMU's session clock stands still: paused, or left behind by a
+   * session that ended. iRacing never publishes it.
+   */
+  LmuClockStopped?: TelemetryVar<boolean[]>;
   /**
    * True while LMU's GetGameState says the player is not in the car: at the
    * monitor, or out of any session or game. The driving gate reads it before
@@ -164,3 +191,12 @@ export type TelemetryVar<T extends (number | boolean | null)[]> = Pick<
   TelemetryVariable<T>,
   'value'
 >;
+
+export const LMU_CAR_INPUTS_STRIDE = 4;
+
+export const LMU_CAR_INPUT = {
+  elapsedTime: 0,
+  throttle: 1,
+  brake: 2,
+  absActive: 3,
+} as const;

@@ -9,43 +9,48 @@ import {
   NewspaperIcon,
   ArrowClockwiseIcon,
   FlagCheckeredIcon,
-  ListNumbersIcon,
-  SubtitlesIcon,
-  MegaphoneIcon,
-  CloudSunIcon,
-  TrophyIcon,
   GearSixIcon,
+  TrophyIcon,
 } from '@phosphor-icons/react';
 import type { Icon } from '@phosphor-icons/react';
 import { WIDGET_MANIFESTS } from '@irdashies/types';
 import type { WidgetCategory } from '@irdashies/types';
-import { compareMenuLabels } from './menuLabelOrder';
+import type { Translate } from '@irdashies/i18n';
 
 export interface MenuItem {
   to: string;
   path: string;
+  /** A key of the settings translation file; `translateMenuItem` reads it. */
   label: string;
+  /** A widget's name in English, which the menu's search finds as well. */
+  englishLabel?: string;
   widgetType?: string;
   category?: WidgetCategory;
-  /** Widgets that share this item's page; it shows On while any of them is. */
-  groupTypes?: string[];
   icon?: Icon;
-  /** Left out of the overlay list: reached through the Broadcast menu. */
   hideInMenu?: boolean;
 }
+
+export const BROADCAST_SETTINGS_PAGE = '/settings/broadcast-settings';
+export const LEAGUE_SETTINGS_PAGE = '/settings/league';
 
 export const generalItems: MenuItem[] = [
   {
     to: '/settings/general',
     path: '/general',
-    label: 'General',
+    label: 'menu.item.general',
     icon: SlidersHorizontalIcon,
   },
   {
     to: '/settings/keybindings',
     path: '/keybindings',
-    label: 'Key Bindings',
+    label: 'menu.item.keyBindings',
     icon: KeyboardIcon,
+  },
+  {
+    to: BROADCAST_SETTINGS_PAGE,
+    path: '/broadcast-settings',
+    label: 'menu.item.broadcastSettings',
+    icon: GearSixIcon,
   },
 ];
 
@@ -53,133 +58,104 @@ export const toolItems: MenuItem[] = [
   {
     to: '/settings/profiles',
     path: '/profiles',
-    label: 'Profiles',
+    label: 'menu.item.profiles',
     icon: UsersIcon,
   },
   {
     to: '/settings/driver-tags',
     path: '/driver-tags',
-    label: 'Driver Tags',
+    label: 'menu.item.driverTags',
     icon: TagIcon,
   },
   {
     to: '/settings/race-plan',
     path: '/race-plan',
-    label: 'Race Plan',
+    label: 'menu.item.racePlan',
     icon: FlagCheckeredIcon,
+  },
+  {
+    to: LEAGUE_SETTINGS_PAGE,
+    path: '/league',
+    label: 'menu.item.league',
+    icon: TrophyIcon,
   },
   {
     to: '/settings/car-setup',
     path: '/car-setup',
-    label: 'Setup Comparison',
+    label: 'menu.item.setupComparison',
     icon: ScalesIcon,
   },
 ];
 
+/** In no order: the menu sorts the names in the language they are shown in. */
 export const widgetItems: MenuItem[] = WIDGET_MANIFESTS.map(
-  ({ id, name, menuLabel, category, hideInMenu, groupTypes }) => ({
+  ({ id, name, menuLabel, category, hideInMenu }) => ({
     to: `/settings/${id}`,
     path: `/${id}`,
-    label: menuLabel ?? name,
+    label: `widget.${id}.${menuLabel === undefined ? 'name' : 'menuLabel'}`,
+    englishLabel: menuLabel ?? name,
     widgetType: id,
     category,
-    ...(groupTypes && { groupTypes }),
     ...(hideInMenu && { hideInMenu }),
   })
-).sort((a, b) => compareMenuLabels(a.label, b.label));
-
-export const BROADCAST_SETTINGS_PAGE = '/settings/broadcast-settings';
-
-export const broadcastItems: MenuItem[] = [
-  {
-    to: '/settings/broadcast',
-    path: '/broadcast',
-    label: 'Tower',
-    widgetType: 'broadcast',
-    icon: ListNumbersIcon,
-  },
-  {
-    to: '/settings/broadcastticker',
-    path: '/broadcastticker',
-    label: 'Ticker',
-    widgetType: 'broadcastticker',
-    icon: SubtitlesIcon,
-  },
-  {
-    to: '/settings/broadcastevents',
-    path: '/broadcastevents',
-    label: 'Events',
-    widgetType: 'broadcastevents',
-    icon: MegaphoneIcon,
-  },
-  {
-    to: '/settings/broadcastweather',
-    path: '/broadcastweather',
-    label: 'Weather',
-    widgetType: 'broadcastweather',
-    icon: CloudSunIcon,
-  },
-  {
-    to: '/settings/broadcastpodium',
-    path: '/broadcastpodium',
-    label: 'Podium',
-    widgetType: 'broadcastpodium',
-    icon: TrophyIcon,
-  },
-  {
-    to: BROADCAST_SETTINGS_PAGE,
-    path: '/broadcast-settings',
-    label: 'Settings',
-    icon: GearSixIcon,
-  },
-];
+);
 
 /**
- * Whether the settings menu offers a switch for this widget: it is listed
- * there on its own, in the overlay list or the Broadcast menu, and exists in
- * the dashboard. The widget's page leaves its own switch out then, so there
- * is one place to flip it.
+ * Whether the widget has a switch in the overlay list. Its settings page
+ * omits its own switch when the menu provides one.
  */
 export const menuHasToggle = (
   widgetType: string,
   dashboardWidgetIds: readonly string[]
 ): boolean =>
   dashboardWidgetIds.includes(widgetType) &&
-  (widgetItems.some(
-    (item) =>
-      item.widgetType === widgetType && !item.hideInMenu && !item.groupTypes
-  ) ||
-    broadcastItems.some((item) => item.widgetType === widgetType));
+  widgetItems.some(
+    (item) => item.widgetType === widgetType && !item.hideInMenu
+  );
 
 export const bottomItems: MenuItem[] = [
   {
     to: '/settings/advanced',
     path: '/advanced',
-    label: 'Advanced',
+    label: 'menu.item.advanced',
     icon: WrenchIcon,
   },
   {
     to: '/settings/updates',
     path: '/updates',
-    label: 'Updates',
+    label: 'menu.item.updates',
     icon: ArrowClockwiseIcon,
   },
   {
     to: '/settings/release-notes',
     path: '/release-notes',
-    label: 'Release notes',
+    label: 'menu.item.releaseNotes',
     icon: NewspaperIcon,
   },
-  { to: '/settings/about', path: '/about', label: 'About', icon: InfoIcon },
+  {
+    to: '/settings/about',
+    path: '/about',
+    label: 'menu.item.about',
+    icon: InfoIcon,
+  },
 ];
+
+/** The item with its label in the language of `t`. */
+export const translateMenuItem = (item: MenuItem, t: Translate): MenuItem => ({
+  ...item,
+  label: t(item.label),
+});
+
+/** The label for files and logs, which stay in English. */
+export const widgetEnglishLabel = (widgetType: string): string =>
+  widgetItems.find((item) => item.widgetType === widgetType)?.englishLabel ??
+  widgetType;
 
 /**
  * Friendly label for a widget given its type (falls back to the raw type when
  * the widget isn't in the settings menu).
  */
-export function widgetLabel(widgetType: string): string {
-  return (
-    widgetItems.find((item) => item.widgetType === widgetType)?.label ??
-    widgetType
-  );
+export function widgetLabel(widgetType: string, t: Translate): string {
+  const item = widgetItems.find((item) => item.widgetType === widgetType);
+  return item ? t(item.label) : widgetType;
 }

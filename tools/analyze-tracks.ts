@@ -1,6 +1,6 @@
 import fs from 'fs';
 import { readTrackDrawings } from './track-drawings';
-import { BROKEN_TRACKS } from '../src/frontend/domain/track/tracks/brokenTracks';
+import { getBrokenTrackInfo } from '../src/frontend/domain/track/tracks/brokenTracks';
 
 interface TrackInfo {
   track_id: number;
@@ -16,34 +16,21 @@ interface AnalysisResult {
   missingActive: number;
   missingBoth: number;
   explicitlyBroken: number;
-  brokenByIssue: Record<string, number>;
-}
-
-interface BrokenTracksByIssue {
-  'non-continuous': number;
-  'no position': number;
-  'two paths': number;
-  'figure 8': number;
 }
 
 export const analyzeTracks = async (): Promise<void> => {
   const tracksData = await readTrackDrawings();
 
-  // Known broken track IDs from brokenTracks.ts (manually extracted)
-  const knownBrokenIds = BROKEN_TRACKS.map((track) => track.id);
-
-  // Read track info for names
   const trackInfo: TrackInfo[] = JSON.parse(
     fs.readFileSync('./asset-data/track-info.json', 'utf8')
   );
 
-  // Create a map of track IDs to track names
   const trackIdToName: Record<number, string> = {};
   trackInfo.forEach((track) => {
     trackIdToName[track.track_id] = track.track_name;
   });
 
-  // Analyze tracks
+  const issueCounts = new Map<string, number>();
   const analysis: AnalysisResult = {
     total: 0,
     working: 0,
@@ -52,7 +39,6 @@ export const analyzeTracks = async (): Promise<void> => {
     missingActive: 0,
     missingBoth: 0,
     explicitlyBroken: 0,
-    brokenByIssue: {},
   };
 
   Object.entries(tracksData).forEach(([trackId, trackData]) => {
@@ -61,14 +47,14 @@ export const analyzeTracks = async (): Promise<void> => {
     const id = parseInt(trackId);
     const trackName = trackIdToName[id] || `Track ${id}`;
 
-    // Check if track is explicitly marked as broken
-    if (knownBrokenIds.includes(id)) {
+    const problem = getBrokenTrackInfo(id);
+    if (problem) {
+      issueCounts.set(problem.issue, (issueCounts.get(problem.issue) ?? 0) + 1);
       analysis.explicitlyBroken++;
       analysis.broken++;
       return;
     }
 
-    // Check for missing critical data
     const hasStartFinish = trackData?.startFinish?.point;
     const hasActive = trackData?.active?.inside;
 
@@ -91,33 +77,6 @@ export const analyzeTracks = async (): Promise<void> => {
     }
   });
 
-  // Count broken tracks by issue type
-  const brokenTracksByIssue: BrokenTracksByIssue = {
-    'non-continuous': 0,
-    'no position': 0,
-    'two paths': 0,
-    'figure 8': 0,
-  };
-
-  knownBrokenIds.forEach((id) => {
-    // Determine issue type based on known broken tracks
-    if (
-      [
-        168, 173, 175, 176, 202, 207, 209, 211, 217, 388, 239, 240, 242, 246,
-        247,
-      ].includes(id)
-    ) {
-      brokenTracksByIssue['non-continuous']++;
-    } else if ([193].includes(id)) {
-      brokenTracksByIssue['no position']++;
-    } else if ([437, 452].includes(id)) {
-      brokenTracksByIssue['two paths']++;
-    } else if ([506].includes(id)) {
-      brokenTracksByIssue['figure 8']++;
-    }
-  });
-
-  // Generate the table
   console.log('\n=== TRACK ANALYSIS SUMMARY ===\n');
 
   console.log('| Category | Count | Percentage |');
@@ -148,13 +107,11 @@ export const analyzeTracks = async (): Promise<void> => {
 
   console.log('| Issue Type | Count | Percentage of Broken |');
   console.log('|------------|-------|---------------------|');
-  Object.entries(brokenTracksByIssue).forEach(([issue, count]) => {
-    if (count > 0) {
-      console.log(
-        `| ${issue} | ${count} | ${((count / analysis.broken) * 100).toFixed(1)}% |`
-      );
-    }
-  });
+  for (const [issue, count] of issueCounts) {
+    console.log(
+      `| ${issue} | ${count} | ${((count / analysis.broken) * 100).toFixed(1)}% |`
+    );
+  }
 
   console.log('\n=== DETAILED BREAKDOWN ===\n');
   console.log(`Total tracks analyzed: ${analysis.total}`);

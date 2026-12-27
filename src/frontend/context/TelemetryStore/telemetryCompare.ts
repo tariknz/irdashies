@@ -20,7 +20,6 @@ export const arrayCompare = (a?: unknown[], b?: unknown[]) => {
   if (!a || !b) return false; // Only one is undefined or null
   if (a.length !== b.length) return false; // Array lengths differ
 
-  // Compare array values
   for (let i = 0; i < a.length; i++) {
     if (a[i] !== b[i]) {
       return false;
@@ -38,8 +37,8 @@ export const arrayCompare = (a?: unknown[], b?: unknown[]) => {
  */
 export const arrayCompareRounded = (
   precision: number,
-  a?: number[],
-  b?: number[]
+  a?: readonly number[],
+  b?: readonly number[]
 ) => {
   if (!a && !b) return true;
   if (!a || !b) return false;

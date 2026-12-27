@@ -9,10 +9,8 @@ declare global {
 }
 
 export interface PersonalBestStore {
-  // Data
   personalBests: Record<string, number>; // key: "${trackId}:${carName}", value: time
 
-  // Actions
   getPersonalBest: (
     trackId: string | number,
     carName: string
@@ -32,6 +30,8 @@ export interface PersonalBestStore {
     time: number
   ) => void;
 }
+
+const sentBests = new Map<string, number>();
 
 const generateKey = (trackId: string | number, carName: string): string => {
   return `${trackId}:${carName}`;
@@ -124,6 +124,9 @@ export const usePersonalBestStore = create<PersonalBestStore>((set, get) => {
 
     setPersonalBest: async (trackId, carName, time) => {
       const key = generateKey(trackId, carName);
+      const sent = sentBests.get(key);
+      if (sent !== undefined && sent <= time) return;
+      sentBests.set(key, time);
       try {
         if (!window.personalBestBridge) {
           throw new Error('Personal best bridge not available');
@@ -139,7 +142,6 @@ export const usePersonalBestStore = create<PersonalBestStore>((set, get) => {
         ) {
           return;
         }
-        // Update local store from authoritative persisted value
         set((state) => {
           const currentBest = state.personalBests[key];
           if (currentBest == null || persistedBest < currentBest) {
@@ -153,6 +155,7 @@ export const usePersonalBestStore = create<PersonalBestStore>((set, get) => {
           return state;
         });
       } catch (error) {
+        if (sentBests.get(key) === time) sentBests.delete(key);
         logger.error(
           `[PersonalBestStore] Failed to set personal best for ${carName} at track ${trackId}:`,
           error

@@ -83,9 +83,9 @@ describe('irsdk-node', () => {
     sdk = new IRacingSDK();
     // Wait for SDK to be ready
     await sdk.ready();
-    // Get the mock SDK instance
     mockSdk = await getSdkOrMock();
     delete mockSdk.getTelemetryDataView;
+    delete mockSdk.getSessionVersionNum;
     vi.clearAllMocks();
     vi.mocked(mockSdk.isRunning).mockReturnValue(true);
     vi.mocked(mockSdk.waitForData).mockReturnValue(true);
@@ -138,6 +138,68 @@ describe('irsdk-node', () => {
     expect(next.LapDistPct.value).toEqual([0.25]);
   });
 
+  it('reuses one frame object while the variable layout is unchanged', () => {
+    const buffer = new ArrayBuffer(16);
+    const bytes = new DataView(buffer);
+    const variable = (offset: number) => ({
+      value: new Uint8Array(buffer, offset, 4),
+      varType: 4,
+    });
+    const layout = {
+      Speed: variable(0),
+      Throttle: variable(4),
+    } as unknown as NativeTelemetryDataView;
+    const getTelemetryDataView = vi.fn().mockReturnValue(layout);
+    mockSdk.getTelemetryDataView = getTelemetryDataView;
+
+    bytes.setFloat32(0, 10, true);
+    const first = sdk.getTelemetry();
+    bytes.setFloat32(0, 20, true);
+    const next = sdk.getTelemetry();
+    expect(next).toBe(first);
+    expect(next.Speed.value).toEqual([20]);
+
+    getTelemetryDataView.mockReturnValue({
+      Speed: variable(0),
+    } as unknown as NativeTelemetryDataView);
+    const changed = sdk.getTelemetry();
+    expect(changed).not.toBe(first);
+    expect(Object.keys(changed)).toEqual(['Speed']);
+  });
+
+  it('reuses the parsed session without copying the text while the revision is unchanged', () => {
+    let revision = 3;
+    mockSdk.getSessionVersionNum = vi.fn(() => revision);
+    Object.defineProperty(mockSdk, 'currDataVersion', {
+      get: () => revision,
+      configurable: true,
+    });
+    vi.mocked(mockSdk.getSessionData).mockReturnValue(
+      'WeekendInfo:\n  TrackID: 1\n'
+    );
+
+    const first = sdk.getSessionData();
+    expect(sdk.getSessionData()).toBe(first);
+    expect(mockSdk.getSessionData).toHaveBeenCalledTimes(1);
+
+    revision = 4;
+    vi.mocked(mockSdk.getSessionData).mockReturnValue(
+      'WeekendInfo:\n  TrackID: 2\n'
+    );
+    expect(sdk.getSessionData()?.WeekendInfo?.TrackID).toBe(2);
+    expect(mockSdk.getSessionData).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads the session text every time when the SDK has no revision call', () => {
+    vi.mocked(mockSdk.getSessionData).mockReturnValue(
+      'WeekendInfo:\n  TrackID: 1\n'
+    );
+
+    const first = sdk.getSessionData();
+    expect(sdk.getSessionData()).toBe(first);
+    expect(mockSdk.getSessionData).toHaveBeenCalledTimes(2);
+  });
+
   it.each(sessionFixtureDirectories)(
     'should round-trip tracked session data fixture %s',
     async (directory) => {
@@ -172,8 +234,6 @@ DriverInfo:
 
     const result = sdk.getSessionData();
 
-    expect(result).toBeDefined();
-    expect(result?.WeekendInfo).toBeDefined();
     expect(result?.WeekendInfo?.TrackName).toBe('test track');
     expect(result?.DriverInfo?.Drivers[0]?.UserName).toBe('test');
   });
@@ -196,7 +256,6 @@ DriverInfo:
 
     const result = sdk.getSessionData();
 
-    expect(result).toBeDefined();
     expect(result?.DriverInfo?.Drivers[0]?.UserName).toBe(null);
     expect(result?.DriverInfo?.Drivers[0]?.AbbrevName).toBe(null);
     expect(result?.DriverInfo?.Drivers[0]?.Initials).toBe(null);
@@ -220,7 +279,6 @@ DriverInfo:
 
     const result = sdk.getSessionData();
 
-    expect(result).toBeDefined();
     expect(result?.DriverInfo?.Drivers[0]?.UserName).toBe(null);
     expect(result?.DriverInfo?.Drivers[0]?.AbbrevName).toBe(null);
     expect(result?.DriverInfo?.Drivers[0]?.Initials).toBe(null);
@@ -245,7 +303,6 @@ folderB\\carSetupDir\\setup_name.sto
 
     const result = sdk.getSessionData();
 
-    expect(result).toBeDefined();
     expect(result?.WeekendInfo?.TrackName).toBe('nurburgring combinedlong');
     expect(result?.DriverInfo?.DriverSetupName).toContain('setupRoot');
     expect(result?.DriverInfo?.DriverSetupName).toContain('setup_name.sto');
@@ -269,7 +326,6 @@ DriverInfo:
 
     const result = sdk.getSessionData();
 
-    expect(result).toBeDefined();
     expect(result?.DriverInfo?.Drivers[0]?.TeamName).toBe("Mike's Team");
     expect(result?.DriverInfo?.Drivers[0]?.UserName).toBe("Coolio O'Brien");
   });
@@ -288,7 +344,6 @@ DriverInfo:
 
     const result = sdk.getSessionData();
 
-    expect(result).toBeDefined();
     expect(result?.DriverInfo?.Drivers[0]?.UserName).toBe('? ?');
     expect(result?.DriverInfo?.Drivers[0]?.AbbrevName).toBe(null);
   });
@@ -307,7 +362,6 @@ DriverInfo:
 
     const result = sdk.getSessionData();
 
-    expect(result).toBeDefined();
     expect(result?.DriverInfo?.Drivers[0]?.UserName).toBe('? ?');
     expect(result?.DriverInfo?.Drivers[0]?.AbbrevName).toBe('?? ?');
     expect(result?.DriverInfo?.Drivers[0]?.Initials).toBe('?');
@@ -328,7 +382,6 @@ DriverInfo:
 
     const result = sdk.getSessionData();
 
-    expect(result).toBeDefined();
     expect(result?.DriverInfo?.Drivers[0]?.TeamName).toBe(
       '- BLACKSUIT - Catteam Agency'
     );
@@ -349,7 +402,6 @@ DriverInfo:
 
     const result = sdk.getSessionData();
 
-    expect(result).toBeDefined();
     expect(result?.DriverInfo?.Drivers[0]?.UserName).toBe('?');
     expect(result?.DriverInfo?.Drivers[0]?.AbbrevName).toBe('Anonymous');
     expect(result?.DriverInfo?.Drivers[0]?.Initials).toBe('A');
@@ -741,7 +793,10 @@ CarSetup:
   });
 
   describe('getTelemetry', () => {
-    const TelemetryVar = (varType: number, value: ArrayBuffer | Uint8Array) => ({
+    const TelemetryVar = (
+      varType: number,
+      value: ArrayBuffer | Uint8Array
+    ) => ({
       name: 'Speed',
       description: '',
       unit: '',
@@ -763,6 +818,52 @@ CarSetup:
       expect(sdk.getTelemetry().Speed.value).toEqual([10]);
       values[0] = 20;
       expect(sdk.getTelemetry().Speed.value).toEqual([20]);
+    });
+
+    it('refreshes a replaced view and type inside the same native frame', () => {
+      const raw = {
+        Speed: TelemetryVar(4, new Uint8Array(new Float32Array([12]).buffer)),
+      };
+      mockSdk.getTelemetryDataView = vi.fn().mockReturnValue(raw);
+      const speed = sdk.getTelemetry().Speed.value;
+      expect(speed).toEqual([12]);
+
+      raw.Speed.value = new Uint8Array(new Float32Array([7, 8]).buffer);
+      expect(sdk.getTelemetry().Speed.value).toBe(speed);
+      expect(speed).toEqual([7, 8]);
+
+      raw.Speed.varType = 2;
+      expect(sdk.getTelemetry().Speed.value).toEqual(
+        Array.from(new Int32Array(raw.Speed.value.buffer))
+      );
+      expect(speed).toEqual([7, 8]);
+    });
+
+    it('keeps outputs distinct when variables change order', () => {
+      const Speed = TelemetryVar(4, new Float32Array([12]).buffer);
+      const RPM = TelemetryVar(4, new Float32Array([3000]).buffer);
+      vi.mocked(mockSdk.getTelemetryData)
+        .mockReturnValueOnce({ Speed, RPM } as unknown as TelemetryVarList)
+        .mockReturnValueOnce({ RPM, Speed } as unknown as TelemetryVarList);
+
+      const first = sdk.getTelemetry();
+      const next = sdk.getTelemetry();
+      expect(first.Speed.value).toEqual([12]);
+      expect(first.RPM.value).toEqual([3000]);
+      expect(next.Speed.value).toEqual([12]);
+      expect(next.RPM.value).toEqual([3000]);
+    });
+
+    it('reads in-place changes to plain mock arrays', () => {
+      const values = [1, 2];
+      vi.mocked(mockSdk.getTelemetryData).mockReturnValue({
+        Speed: { varType: 4, value: values },
+      } as TelemetryVarList);
+      const first = sdk.getTelemetry();
+      values.splice(0, 2, 3);
+      const next = sdk.getTelemetry();
+      expect(next.Speed.value).toBe(first.Speed.value);
+      expect(next.Speed.value).toEqual([3]);
     });
 
     it('picks up a new variable layout when the native frame changes', () => {
@@ -944,7 +1045,7 @@ CarSetup:
       values[0] = 2;
       const second = sdk.getTelemetry();
 
-      expect(second).not.toBe(first);
+      expect(second).toBe(first);
       expect(second.Speed.value).toBe(retained);
       expect(retained).toEqual([2]);
     });

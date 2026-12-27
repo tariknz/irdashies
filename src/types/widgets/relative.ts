@@ -1,8 +1,14 @@
-import { numberOptions, timeFormatOptions } from './properties';
+import { defaultSessionBar } from '../sessionBar';
+import {
+  compoundProperties,
+  numberOptions,
+  timeFormatOptions,
+} from './properties';
 import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'relative',
+  simulators: ['iracing', 'lmu'],
   name: 'Relative',
   category: 'Standings',
   enabled: true,
@@ -13,6 +19,7 @@ export default defineWidgetManifest({
     height: 300,
   },
   config: {
+    manufacturerLogoStyle: 'colour',
     buffer: 3,
     useLivePosition: false,
     background: {
@@ -21,6 +28,8 @@ export default defineWidgetManifest({
     foreground: {
       opacity: 70,
     },
+    reactiveColumns: [],
+    rowSeparators: false,
     position: {
       enabled: true,
     },
@@ -33,6 +42,7 @@ export default defineWidgetManifest({
     driverName: {
       enabled: true,
       showStatusBadges: true,
+      reactiveStatusBadges: true,
       removeNumbersFromName: false,
     },
     teamName: {
@@ -78,6 +88,10 @@ export default defineWidgetManifest({
     },
     compound: {
       enabled: false,
+      displayMode: 'stack',
+      history: 'current',
+      iconStyle: 'original',
+      showPitCount: false,
     },
     lapTimeDeltas: {
       enabled: false,
@@ -127,188 +141,8 @@ export default defineWidgetManifest({
         enabled: true,
       },
     },
-    headerBar: {
-      enabled: true,
-      sessionName: {
-        enabled: true,
-      },
-      sessionTime: {
-        enabled: true,
-        mode: 'Remaining',
-      },
-      sessionLaps: {
-        enabled: true,
-      },
-      incidentCount: {
-        enabled: true,
-      },
-      brakeBias: {
-        enabled: true,
-      },
-      localTime: {
-        enabled: false,
-      },
-      sessionClockTime: {
-        enabled: false,
-      },
-      trackWetness: {
-        enabled: false,
-      },
-      trackState: { enabled: false },
-      precipitation: {
-        enabled: false,
-      },
-      humidity: {
-        enabled: false,
-      },
-      airTemperature: {
-        enabled: false,
-        unit: 'Metric',
-      },
-      trackTemperature: {
-        enabled: false,
-        unit: 'Metric',
-      },
-      wind: {
-        enabled: false,
-      },
-      trackName: {
-        enabled: false,
-      },
-      fuelLevel: {
-        enabled: false,
-      },
-      lastLap: {
-        enabled: false,
-      },
-      bestLap: {
-        enabled: false,
-      },
-      topSpeed: {
-        enabled: false,
-      },
-      manufacturerPosition: {
-        enabled: false,
-      },
-      classRank: {
-        enabled: false,
-      },
-      displayOrder: [
-        'sessionName',
-        'sessionTime',
-        'sessionLaps',
-        'incidentCount',
-        'brakeBias',
-        'localTime',
-        'sessionClockTime',
-        'trackWetness',
-        'trackState',
-        'precipitation',
-        'humidity',
-        'airTemperature',
-        'trackTemperature',
-        'wind',
-        'trackName',
-        'fuelLevel',
-        'lastLap',
-        'bestLap',
-        'topSpeed',
-        'manufacturerPosition',
-        'classRank',
-        'trackLimits',
-      ],
-    },
-    footerBar: {
-      enabled: true,
-      sessionName: {
-        enabled: false,
-      },
-      sessionTime: {
-        enabled: false,
-        mode: 'Remaining',
-      },
-      sessionLaps: {
-        enabled: true,
-      },
-      incidentCount: {
-        enabled: false,
-      },
-      brakeBias: {
-        enabled: false,
-      },
-      localTime: {
-        enabled: true,
-      },
-      sessionClockTime: {
-        enabled: false,
-      },
-      trackWetness: {
-        enabled: true,
-      },
-      trackState: { enabled: false },
-      precipitation: {
-        enabled: false,
-      },
-      humidity: {
-        enabled: false,
-      },
-      airTemperature: {
-        enabled: true,
-        unit: 'Metric',
-      },
-      trackTemperature: {
-        enabled: true,
-        unit: 'Metric',
-      },
-      wind: {
-        enabled: false,
-      },
-      trackName: {
-        enabled: false,
-      },
-      fuelLevel: {
-        enabled: false,
-      },
-      lastLap: {
-        enabled: false,
-      },
-      bestLap: {
-        enabled: false,
-      },
-      topSpeed: {
-        enabled: false,
-      },
-      manufacturerPosition: {
-        enabled: false,
-      },
-      classRank: {
-        enabled: false,
-      },
-      displayOrder: [
-        'sessionName',
-        'sessionTime',
-        'sessionLaps',
-        'incidentCount',
-        'brakeBias',
-        'localTime',
-        'sessionClockTime',
-        'trackWetness',
-        'trackState',
-        'precipitation',
-        'humidity',
-        'airTemperature',
-        'trackTemperature',
-        'wind',
-        'trackName',
-        'fuelLevel',
-        'lastLap',
-        'bestLap',
-        'topSpeed',
-        'manufacturerPosition',
-        'classRank',
-        'trackLimits',
-      ],
-    },
+    headerBar: { ...defaultSessionBar('header'), brakeBias: { enabled: true } },
+    footerBar: defaultSessionBar('footer'),
     showOnlyWhenOnTrack: false,
     hideDriversInPitStall: false,
     sessionVisibility: {
@@ -331,6 +165,7 @@ export default defineWidgetManifest({
     },
   },
   properties: {
+    ...compoundProperties,
     'avgLapTime.numLaps': {
       type: 'number',
       control: 'input',
@@ -465,6 +300,11 @@ export default defineWidgetManifest({
         { value: 'lapsSinceLastPit', label: 'Laps since last pit' },
       ],
     },
+    rowSeparators: {
+      type: 'boolean',
+      label: 'Row Separators',
+      description: 'Draw a faint line under every driver row.',
+    },
     'driverName.removeNumbersFromName': {
       type: 'boolean',
       label: 'Remove Numbers From Names',
@@ -472,6 +312,12 @@ export default defineWidgetManifest({
     'driverName.showStatusBadges': {
       type: 'boolean',
       label: 'Status Badges',
+    },
+    'driverName.reactiveStatusBadges': {
+      type: 'boolean',
+      label: 'Badges Add Width',
+      description:
+        'With Hide when empty on, status badges widen the name column. Uncheck to keep the name column at a fixed width.',
     },
     'carManufacturer.hideIfSingleMake': {
       type: 'boolean',

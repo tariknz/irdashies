@@ -7,33 +7,36 @@ import type {
 import { create, useStore } from 'zustand';
 import { useStoreWithEqualityFn } from 'zustand/traditional';
 import { arrayShallowCompare } from './arrayShallowCompare';
+import { setLeagueSingleClassColor } from '@irdashies/utils/colors';
 import { shallow } from 'zustand/shallow';
 
 interface SessionState {
   session: Session | null;
   setSession: (session: Session) => void;
   resetSession: () => void;
-  greenFlagTimestamp: number | null;
-  setGreenFlagTimestamp: (time: number | null) => void;
-  checkeredLap: number | null;
-  setCheckeredLap: (lap: number | null) => void;
 }
 
 export const useSessionStore = create<SessionState>((set) => ({
   session: null as Session | null,
   setSession: (session: Session) => set({ session }),
   resetSession: () => set({ session: null }),
-  greenFlagTimestamp: null as number | null,
-  setGreenFlagTimestamp: (time: number | null) =>
-    set({ greenFlagTimestamp: time }),
-  checkeredLap: null as number | null,
-  setCheckeredLap: (lap: number | null) => set({ checkeredLap: lap }),
 }));
+
+useSessionStore.subscribe((state) =>
+  setLeagueSingleClassColor(state.session?.DriverInfo?.LeagueSingleClassColor)
+);
 
 export const useSessionDrivers = () =>
   useStoreWithEqualityFn(
     useSessionStore,
     (state) => state.session?.DriverInfo?.Drivers,
+    arrayShallowCompare
+  );
+
+export const useSessionLeagueHiddenDrivers = () =>
+  useStoreWithEqualityFn(
+    useSessionStore,
+    (state) => state.session?.DriverInfo?.LeagueHiddenDrivers,
     arrayShallowCompare
   );
 
@@ -209,18 +212,6 @@ export const useCarIdxClassEstLapTime = () =>
     },
     shallow
   );
-
-export const useGreenFlagTimestamp = () =>
-  useStore(useSessionStore, (state) => state.greenFlagTimestamp);
-
-export const useSetGreenFlagTimestamp = () =>
-  useStore(useSessionStore, (state) => state.setGreenFlagTimestamp);
-
-export const useCheckeredLap = () =>
-  useStore(useSessionStore, (state) => state.checkeredLap);
-
-export const useSetCheckeredLap = () =>
-  useStore(useSessionStore, (state) => state.setCheckeredLap);
 
 export const useCarSetup = () =>
   useStore(useSessionStore, (state) => state.session?.CarSetup);

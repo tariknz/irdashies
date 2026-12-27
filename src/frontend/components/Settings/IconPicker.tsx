@@ -2,6 +2,7 @@ import { CaretDownIcon } from '@phosphor-icons/react';
 import { SettingsPopover } from './components/SettingsPopover';
 import { useState, useRef, useMemo, memo, createElement, useId } from 'react';
 import { PHOSPHOR_ICON_ENTRIES } from '@irdashies/utils/phosphorIconMap';
+import { useT } from '@irdashies/i18n';
 
 interface IconPickerProps {
   value?: string;
@@ -16,6 +17,7 @@ export const IconPicker = memo(function IconPicker({
   color,
   weight,
 }: IconPickerProps) {
+  const t = useT('settings');
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
@@ -30,15 +32,8 @@ export const IconPicker = memo(function IconPicker({
   const filteredIcons = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return PHOSPHOR_ICON_ENTRIES.slice(0, 120);
-    return PHOSPHOR_ICON_ENTRIES.filter(
-      (e) =>
-        e.name.toLowerCase().includes(q) ||
-        e.tags.some((t) =>
-          t
-            .replace(/^\*|\*$/g, '')
-            .toLowerCase()
-            .includes(q)
-        )
+    return PHOSPHOR_ICON_ENTRIES.filter(({ name }) =>
+      name.toLowerCase().includes(q)
     ).slice(0, 240);
   }, [search]);
 
@@ -50,7 +45,7 @@ export const IconPicker = memo(function IconPicker({
     <div className="relative">
       <button
         ref={triggerRef}
-        aria-label="Driver group icon"
+        aria-label={t('iconPicker.trigger.ariaLabel')}
         aria-expanded={isOpen}
         aria-controls={isOpen ? panelId : undefined}
         type="button"
@@ -70,7 +65,9 @@ export const IconPicker = memo(function IconPicker({
           {value ? (
             value
           ) : (
-            <span className="text-slate-400">Select an Icon</span>
+            <span className="text-slate-400">
+              {t('iconPicker.selectAnIcon')}
+            </span>
           )}
         </span>
         <CaretDownIcon size={16} className="shrink-0 text-slate-400" />
@@ -81,7 +78,7 @@ export const IconPicker = memo(function IconPicker({
         anchorRef={triggerRef}
         initialFocusRef={searchRef}
         id={panelId}
-        label="Driver group icons"
+        label={t('iconPicker.driverGroupIcons')}
         onClose={() => {
           setIsOpen(false);
           setSearch('');
@@ -91,17 +88,19 @@ export const IconPicker = memo(function IconPicker({
           <div className="p-2 border-b border-settings-boundary space-y-1">
             <input
               ref={searchRef}
-              aria-label="Search driver group icons"
+              aria-label={t('iconPicker.search.ariaLabel')}
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search icons..."
+              placeholder={t('iconPicker.search.placeholder')}
               className="settings-field w-full placeholder-slate-400"
             />
             <p className="text-xs text-slate-500">
               {search.trim()
-                ? `${filteredIcons.length} result${filteredIcons.length !== 1 ? 's' : ''}`
-                : `Showing first 120 of ${PHOSPHOR_ICON_ENTRIES.length} — search to filter`}
+                ? t('iconPicker.results', { count: filteredIcons.length })
+                : t('iconPicker.resultsLimited', {
+                    total: PHOSPHOR_ICON_ENTRIES.length,
+                  })}
             </p>
           </div>
 
@@ -117,7 +116,7 @@ export const IconPicker = memo(function IconPicker({
                 }}
                 className="settings-button-danger"
               >
-                Clear selection
+                {t('iconPicker.clearSelection')}
               </button>
             </div>
           )}

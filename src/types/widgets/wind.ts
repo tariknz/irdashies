@@ -3,6 +3,8 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'wind',
+  // LMU simulates no wind. Its wind vector is always zero.
+  simulators: ['iracing'],
   name: 'Wind',
   category: 'Session & Weather',
   enabled: false,

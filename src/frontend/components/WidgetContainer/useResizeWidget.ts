@@ -44,11 +44,14 @@ export function useResizeWidget({
   const [isResizing, setIsResizing] = useState(false);
   const [activeDirection, setActiveDirection] =
     useState<ResizeDirection | null>(null);
+  if (!enabled && isResizing) {
+    setIsResizing(false);
+    setActiveDirection(null);
+  }
   const resizeStateRef = useRef<ResizeState | null>(null);
   const layoutRef = useRef(layout);
   const snapStateRef = useRef<ViewportGridSnapState>({});
 
-  // Keep layout ref updated
   useEffect(() => {
     layoutRef.current = layout;
   }, [layout]);
@@ -115,10 +118,12 @@ export function useResizeWidget({
 
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
 
     return () => {
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
     };
   }, [isResizing, minWidth, minHeight, onLayoutChange, snapOptions]);
 

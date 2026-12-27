@@ -101,7 +101,6 @@ export const usePushToPassStore = create<PushToPassState>((set, get) => ({
         newCooldownEndTimes[carIdx] = sessionTime + config.cooldownInterval;
       }
 
-      // Cooldown expired
       const cooldownEnd = newCooldownEndTimes[carIdx];
       if (
         cooldownEnd !== null &&

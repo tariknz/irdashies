@@ -9,14 +9,16 @@ import type { LmuRawTelemetry } from './native';
 import { mapLmuSectorTimes, mapLmuTelemetry } from './mapTelemetry';
 import { fixture } from './rawFixture';
 import { createLmuLapDistanceState } from './lapDistance';
+import { createLmuSessionLengthState } from './sessionLength';
+import { createLmuSessionIdentity } from './sessionIdentity';
 
 describe('mapLmuTelemetry', () => {
   it('maps session scalars', () => {
     const t = mapLmuTelemetry(fixture());
     // Both clocks are the player's 100 Hz mElapsedTime, not scoring's 5 Hz
     // mCurrentET (1250.5 in the fixture). See the session-clock specs below.
-    expect(t.SessionTick.value[0]).toBe(250.4);
-    expect(t.SessionTime.value[0]).toBe(250.4);
+    expect(t.SessionTick.value[0]).toBe(1250.4);
+    expect(t.SessionTime.value[0]).toBe(1250.4);
     expect(t.SessionTimeTotal.value[0]).toBe(3600);
     expect(t.SessionTimeRemain.value[0]).toBe(2349.5);
     // The fixture is session 1 -- practice -- which is always timed, so both
@@ -27,6 +29,166 @@ describe('mapLmuTelemetry', () => {
     expect(t.SessionNum.value[0]).toBe(1);
     expect(t.SessionState.value[0]).toBe(3);
     expect(t.SessionTimeOfDay.value[0]).toBe(0.45);
+  });
+
+  it('reports the race length as SessionTimeTotal through the green', () => {
+    const state = createLmuSessionLengthState();
+    const frame = (
+      gamePhase: number,
+      currentET: number,
+      endET: number,
+      sessionTimeRemaining: number
+    ): LmuRawTelemetry => ({
+      ...fixture(),
+      session: 10,
+      gamePhase,
+      currentET,
+      elapsedTime: currentET,
+      endET,
+      sessionTimeRemaining,
+    });
+    const totals = [
+      frame(3, 67, -2147483648, 1800),
+      frame(3, 127.2, 128, 1800),
+      frame(5, 127.8, 1928, 1799.8),
+      frame(5, 237.8, 1928, 1689.8),
+    ].map(
+      (raw) =>
+        mapLmuTelemetry(
+          raw,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          state
+        ).SessionTimeTotal.value[0]
+    );
+
+    expect(totals).toEqual([1800, 1800, 1800, 1800]);
+  });
+
+  it('keeps the race length through the green with the bridge session identity', () => {
+    const state = createLmuSessionLengthState();
+    let now = 0;
+    const identity = createLmuSessionIdentity({ now: () => now });
+    const frame = (
+      gamePhase: number,
+      currentET: number,
+      endET: number,
+      sessionTimeRemaining: number
+    ): LmuRawTelemetry => ({
+      ...fixture(),
+      session: 10,
+      gamePhase,
+      currentET,
+      elapsedTime: currentET,
+      endET,
+      sessionTimeRemaining,
+    });
+    const totals = [
+      frame(0, 10, 64, 1800),
+      frame(3, 67, -2147483648, 1800),
+      frame(3, 127.2, 128, 1800),
+      frame(5, 127.8, 1928, 1799.8),
+      frame(5, 237.8, 1928, 1689.8),
+    ].map((raw) => {
+      now = raw.currentET * 1000;
+      identity.observe({
+        trackName: raw.trackName,
+        session: raw.session,
+        serverName: raw.serverName,
+        currentET: raw.currentET,
+      });
+      return mapLmuTelemetry(
+        raw,
+        undefined,
+        undefined,
+        undefined,
+        identity,
+        undefined,
+        undefined,
+        undefined,
+        state
+      ).SessionTimeTotal.value[0];
+    });
+
+    expect(totals).toEqual([1800, 1800, 1800, 1800, 1800]);
+  });
+
+  describe('LmuSessionOver', () => {
+    const over = (
+      change: Partial<ReturnType<typeof fixture>>,
+      gameState?: 'driving' | 'notInSession' | 'notInGame',
+      sessionEnded = false
+    ) => {
+      const raw = { ...fixture(), ...change };
+      const identity = createLmuSessionIdentity();
+      identity.observe({
+        trackName: raw.trackName,
+        session: raw.session,
+        currentET: raw.currentET,
+        sessionEnded,
+      });
+      return mapLmuTelemetry(
+        raw,
+        undefined,
+        undefined,
+        undefined,
+        identity,
+        undefined,
+        undefined,
+        gameState
+      ).LmuSessionOver?.value[0];
+    };
+
+    it.each([
+      ['practice under way', { session: 1, gamePhase: 5 }, false],
+      ['practice time up', { session: 1, gamePhase: 8 }, true],
+      ['qualifying time up', { session: 5, gamePhase: 8 }, true],
+      // The leader is home, the rest are still racing.
+      ['race flag shown', { session: 10, gamePhase: 8 }, false],
+    ])('%s: %s', (_, change, expected) => {
+      expect(over(change)).toBe(expected);
+    });
+
+    it('ends a race when the sim says so or the player leaves it', () => {
+      const race = { session: 10, gamePhase: 5 };
+      expect(over(race, 'driving')).toBe(false);
+      expect(over(race, 'driving', true)).toBe(true);
+      expect(over(race, 'notInSession')).toBe(true);
+      expect(over(race, 'notInGame')).toBe(true);
+    });
+  });
+
+  it('does not open a session on the clock of the one before', () => {
+    const clock = (elapsedTime: number, currentET: number) =>
+      mapLmuTelemetry({ ...fixture(), elapsedTime, currentET }).SessionTime
+        .value[0];
+    expect(clock(100.12, 100)).toBe(100.12);
+    expect(clock(102.4, 100)).toBe(102.4);
+    // Loading the race: the player's clock still reads qualifying's end.
+    expect(clock(665.58, 0)).toBe(0);
+  });
+
+  it('says when the session clock stands still', () => {
+    const stopped = (clockStopped?: boolean) =>
+      mapLmuTelemetry(
+        fixture(),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        clockStopped
+      ).LmuClockStopped?.value[0];
+    expect(stopped()).toBe(false);
+    expect(stopped(true)).toBe(true);
   });
 
   it('maps game phase to iRacing session state', () => {
@@ -121,6 +283,22 @@ describe('mapLmuTelemetry', () => {
     expect(t.dcPitSpeedLimiterToggle.value[0]).toBe(false);
     expect(t.EngineWarnings.value[0] & EngineWarnings.PitSpeedLimiter).toBe(
       EngineWarnings.PitSpeedLimiter
+    );
+  });
+
+  it('sets WaterTempWarning while LMU reports the engine overheating', () => {
+    const hot = mapLmuTelemetry({
+      ...fixture(),
+      speedLimiter: 1,
+      overheating: true,
+    });
+    const cool = mapLmuTelemetry({ ...fixture(), overheating: false });
+
+    expect(hot.EngineWarnings.value[0]).toBe(
+      EngineWarnings.PitSpeedLimiter | EngineWarnings.WaterTempWarning
+    );
+    expect(cool.EngineWarnings.value[0] & EngineWarnings.WaterTempWarning).toBe(
+      0
     );
   });
 
@@ -582,7 +760,7 @@ describe('mapLmuTelemetry lap-distance reconstruction', () => {
     let previous = -Infinity;
     for (let i = 0; i < 200; i += 1) {
       const raw = fixture();
-      raw.elapsedTime = 250.4 + i * 0.008;
+      raw.elapsedTime = 1250.4 + i * 0.008;
       const value = mapLmuTelemetry(raw, state).LapDistPct?.value[0] as number;
       expect(value).toBeGreaterThanOrEqual(previous);
       previous = value;
@@ -596,12 +774,12 @@ describe('mapLmuTelemetry session clock', () => {
     // sample inside a 200 ms window with an identical time.
     const raw = fixture();
     raw.currentET = 1250.5;
-    raw.elapsedTime = 250.4;
+    raw.elapsedTime = 1250.4;
 
     const t = mapLmuTelemetry(raw);
 
-    expect(t.SessionTime?.value[0]).toBe(250.4);
-    expect(t.SessionTick?.value[0]).toBe(250.4);
+    expect(t.SessionTime?.value[0]).toBe(1250.4);
+    expect(t.SessionTick?.value[0]).toBe(1250.4);
   });
 
   it('falls back to scoring when there is no player car', () => {
@@ -1384,6 +1562,31 @@ describe('mapLmuTelemetry penalty kinds', () => {
   });
 });
 
+describe('mapLmuTelemetry contacts', () => {
+  it('publishes the contacts it is given, and no channel without them', () => {
+    const contacts = {
+      time: { value: [-1, 1249.5] },
+      strength: { value: [-1, 2630] },
+    };
+    const t = mapLmuTelemetry(
+      fixture(),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      contacts
+    );
+    expect(t.LmuCarIdxContactTime).toBe(contacts.time);
+    expect(t.LmuCarIdxContactStrength).toBe(contacts.strength);
+    expect(mapLmuTelemetry(fixture()).LmuCarIdxContactTime).toBeUndefined();
+  });
+});
+
 describe('mapLmuTelemetry finish status', () => {
   it("publishes each car's mFinishStatus as it stands", () => {
     // 0 none, 1 finished, 2 DNF, 3 DQ: the codes go out unchanged and the
@@ -1453,5 +1656,58 @@ describe('mapLmuTelemetry per-car speed', () => {
 
   it('leaves the channel absent without per-car speeds', () => {
     expect(mapLmuTelemetry(fixture()).LmuCarIdxSpeed).toBeUndefined();
+  });
+});
+
+describe('mapLmuTelemetry per-car inputs', () => {
+  const withInputs = () => ({
+    ...fixture(),
+    vehElapsedTime: Float64Array.from([100.5, 101.25, 99]),
+    vehUnfilteredThrottle: Float64Array.from([1, 0.25, 0.5]),
+    vehUnfilteredBrake: Float64Array.from([0, 0.75, 0.5]),
+    vehGear: Int32Array.from([5, 2, -1]),
+    vehAbsActive: Uint8Array.from([0, 1, 1]),
+    vehLapInvalidated: Uint8Array.from([0, 1, 0]),
+    vehCountLapFlag: Uint8Array.from([2, 2, 1]),
+    vehTelemetryAvailable: Uint8Array.from([1, 1, 0]),
+  });
+
+  it("packs each car's clock, pedals and ABS, with -1 where it reported no telemetry", () => {
+    expect(mapLmuTelemetry(withInputs()).LmuCarIdxInputs?.value).toEqual([
+      100.5, 1, 0, 0, 101.25, 0.25, 0.75, 1, -1, -1, -1, 0,
+    ]);
+  });
+
+  it('reuses two arrays for the inputs instead of allocating each poll', () => {
+    const at = (elapsed: number) =>
+      mapLmuTelemetry({
+        ...withInputs(),
+        vehElapsedTime: Float64Array.from([elapsed, 101.25, 99]),
+      }).LmuCarIdxInputs;
+
+    const first = at(200);
+    expect(at(200)).toBe(first);
+    const second = at(201);
+    expect(second).not.toBe(first);
+    expect(second?.value[0]).toBe(201);
+    const third = at(202);
+    expect(third).toBe(first);
+    expect(third?.value[0]).toBe(202);
+    expect(at(203)?.value).toBe(second?.value);
+  });
+
+  it("publishes each car's gear, lap-void flag and count-lap flag", () => {
+    const t = mapLmuTelemetry(withInputs());
+    expect(t.CarIdxGear?.value).toEqual([5, 2, -1]);
+    expect(t.LmuCarIdxLapInvalidated?.value).toEqual([0, 1, 0]);
+    expect(t.LmuCarIdxCountLapFlag?.value).toEqual([2, 2, 1]);
+  });
+
+  it('leaves the channels absent, and gears empty, without per-car inputs', () => {
+    const t = mapLmuTelemetry(fixture());
+    expect(t.LmuCarIdxInputs).toBeUndefined();
+    expect(t.LmuCarIdxLapInvalidated).toBeUndefined();
+    expect(t.LmuCarIdxCountLapFlag).toBeUndefined();
+    expect(t.CarIdxGear?.value).toEqual([]);
   });
 });

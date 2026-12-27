@@ -7,6 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
+import { useT } from '@irdashies/i18n';
 
 export type SplitPaneOrientation = 'horizontal' | 'vertical';
 
@@ -54,6 +55,7 @@ export const SplitPane = memo(
     defaultPercent = 50,
     minPercent = 15,
   }: SplitPaneProps) => {
+    const t = useT('widgets/gantry');
     const vertical = orientation === 'vertical';
     const containerRef = useRef<HTMLDivElement>(null);
     const [percent, setPercent] = useState(() =>
@@ -205,7 +207,7 @@ export const SplitPane = memo(
           onLostPointerCapture={handlePointerUp}
           onKeyDown={handleKeyDown}
           onDoubleClick={handleDoubleClick}
-          title="Drag to resize. Double-click to reset."
+          title={t('split.resize.tooltip')}
           // Taken out of flex flow so the panes split exactly percent /
           // (100 - percent) of the container, not of container-minus-divider.
           className={[

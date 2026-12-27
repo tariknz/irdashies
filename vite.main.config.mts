@@ -2,6 +2,17 @@ import { defineConfig } from 'vite';
 import { execSync } from 'node:child_process';
 import path from 'node:path';
 import fs from 'node:fs';
+import { validPublishableKey } from './src/app/api/releaseSettings';
+
+const publishableKey = process.env.IRDASHIES_API_PUBLISHABLE_KEY ?? '';
+if (
+  process.env.IRDASHIES_REQUIRE_API === 'true' &&
+  !validPublishableKey(publishableKey)
+) {
+  throw new Error(
+    'Set a valid IRDASHIES_API_PUBLISHABLE_KEY before packaging a release.'
+  );
+}
 
 // Get git hash
 const getGitHash = () => {
@@ -38,6 +49,7 @@ export default defineConfig({
     tsconfigPaths: true,
   },
   define: {
+    IRDASHIES_API_PUBLISHABLE_KEY: JSON.stringify(publishableKey),
     APP_GIT_HASH: JSON.stringify(getGitHash()),
     POSTHOG_KEY: JSON.stringify(process.env.POSTHOG_KEY || ''),
   },

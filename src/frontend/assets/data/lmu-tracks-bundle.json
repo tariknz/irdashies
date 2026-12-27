@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "timestamp": 1791419136420,
+  "timestamp": 1797037690195,
   "tracks": {
     "algarve international circuit": {
       "name": "Autódromo Internacional do Algarve",
@@ -173,10 +173,6 @@
               "time": 28
             },
             {
-              "name": "sng10",
-              "time": 40
-            },
-            {
               "name": "pit",
               "time": 82
             }
@@ -185,10 +181,6 @@
             {
               "name": "dt",
               "time": 28
-            },
-            {
-              "name": "sng10",
-              "time": 40
             },
             {
               "name": "pit",
@@ -201,22 +193,14 @@
               "time": 28
             },
             {
-              "name": "sng10",
-              "time": 40
-            },
-            {
               "name": "pit",
               "time": 86
             }
           ],
-          "hyper": [
+          "hyp": [
             {
               "name": "dt",
               "time": 28
-            },
-            {
-              "name": "sng10",
-              "time": 40
             },
             {
               "name": "pit",
@@ -231,8 +215,8 @@
       "trackId": "autodromo enzo e dino ferrari",
       "country": "IT",
       "length": 4900,
-      "pitentry": 0.93,
-      "pitexit": 0.04,
+      "pitentry": 0.933,
+      "pitexit": 0.045,
       "turn": [
         {
           "number": 1,
@@ -421,25 +405,17 @@
           "gt3": [
             {
               "name": "dt",
-              "time": 33
-            },
-            {
-              "name": "sng10",
-              "time": 45
+              "time": 24
             },
             {
               "name": "pit",
-              "time": 87
+              "time": 73
             }
           ],
           "gte": [
             {
               "name": "dt",
               "time": 33
-            },
-            {
-              "name": "sng10",
-              "time": 45
             },
             {
               "name": "pit",
@@ -449,25 +425,17 @@
           "lmp2": [
             {
               "name": "dt",
-              "time": 33
-            },
-            {
-              "name": "sng10",
-              "time": 45
+              "time": 25
             },
             {
               "name": "pit",
-              "time": 91
+              "time": 88
             }
           ],
-          "hyper": [
+          "hyp": [
             {
               "name": "dt",
               "time": 33
-            },
-            {
-              "name": "sng10",
-              "time": 45
             },
             {
               "name": "pit",
@@ -482,8 +450,8 @@
       "trackId": "autódromo josé carlos pace",
       "country": "BR",
       "length": 4273,
-      "pitentry": 0.98,
-      "pitexit": 0.07,
+      "pitentry": 0.985,
+      "pitexit": 0.077,
       "turn": [
         {
           "number": 1,
@@ -643,25 +611,17 @@
           "gt3": [
             {
               "name": "dt",
-              "time": 23
-            },
-            {
-              "name": "sng10",
-              "time": 35
+              "time": 17
             },
             {
               "name": "pit",
-              "time": 77
+              "time": 63
             }
           ],
           "gte": [
             {
               "name": "dt",
               "time": 23
-            },
-            {
-              "name": "sng10",
-              "time": 35
             },
             {
               "name": "pit",
@@ -671,29 +631,21 @@
           "lmp2": [
             {
               "name": "dt",
-              "time": 23
-            },
-            {
-              "name": "sng10",
-              "time": 35
+              "time": 17
             },
             {
               "name": "pit",
-              "time": 81
+              "time": 66
             }
           ],
-          "hyper": [
+          "hyp": [
             {
               "name": "dt",
-              "time": 23
-            },
-            {
-              "name": "sng10",
-              "time": 35
+              "time": 18
             },
             {
               "name": "pit",
-              "time": 78
+              "time": 62
             }
           ]
         }
@@ -704,8 +656,8 @@
       "trackId": "autodromo nazionale monza",
       "country": "IT",
       "length": 5780,
-      "pitentry": 0.98,
-      "pitexit": 0.05,
+      "pitentry": 0.985,
+      "pitexit": 0.057,
       "turn": [
         {
           "number": 1,
@@ -828,25 +780,17 @@
           "gt3": [
             {
               "name": "dt",
-              "time": 25
-            },
-            {
-              "name": "sng10",
-              "time": 37
+              "time": 19
             },
             {
               "name": "pit",
-              "time": 79
+              "time": 62
             }
           ],
           "gte": [
             {
               "name": "dt",
               "time": 25
-            },
-            {
-              "name": "sng10",
-              "time": 37
             },
             {
               "name": "pit",
@@ -859,26 +803,18 @@
               "time": 25
             },
             {
-              "name": "sng10",
-              "time": 37
-            },
-            {
               "name": "pit",
               "time": 83
             }
           ],
-          "hyper": [
+          "hyp": [
             {
               "name": "dt",
-              "time": 25
-            },
-            {
-              "name": "sng10",
-              "time": 37
+              "time": 20
             },
             {
               "name": "pit",
-              "time": 80
+              "time": 58
             }
           ]
         }
@@ -1119,10 +1055,6 @@
               "time": 25
             },
             {
-              "name": "sng10",
-              "time": 37
-            },
-            {
               "name": "pit",
               "time": 79
             }
@@ -1131,10 +1063,6 @@
             {
               "name": "dt",
               "time": 25
-            },
-            {
-              "name": "sng10",
-              "time": 37
             },
             {
               "name": "pit",
@@ -1147,22 +1075,14 @@
               "time": 25
             },
             {
-              "name": "sng10",
-              "time": 37
-            },
-            {
               "name": "pit",
               "time": 83
             }
           ],
-          "hyper": [
+          "hyp": [
             {
               "name": "dt",
               "time": 25
-            },
-            {
-              "name": "sng10",
-              "time": 37
             },
             {
               "name": "pit",
@@ -1177,7 +1097,7 @@
       "trackId": "bahrain international circuit",
       "country": "BH",
       "length": 5386,
-      "pitentry": 0.99,
+      "pitentry": 0.993,
       "pitexit": 0.07,
       "turn": [
         {
@@ -1332,25 +1252,17 @@
           "gt3": [
             {
               "name": "dt",
-              "time": 25
-            },
-            {
-              "name": "sng10",
-              "time": 37
+              "time": 19
             },
             {
               "name": "pit",
-              "time": 79
+              "time": 61
             }
           ],
           "gte": [
             {
               "name": "dt",
               "time": 25
-            },
-            {
-              "name": "sng10",
-              "time": 37
             },
             {
               "name": "pit",
@@ -1363,26 +1275,18 @@
               "time": 25
             },
             {
-              "name": "sng10",
-              "time": 37
-            },
-            {
               "name": "pit",
               "time": 83
             }
           ],
-          "hyper": [
+          "hyp": [
             {
               "name": "dt",
-              "time": 25
-            },
-            {
-              "name": "sng10",
-              "time": 37
+              "time": 20
             },
             {
               "name": "pit",
-              "time": 80
+              "time": 65
             }
           ]
         }
@@ -1514,10 +1418,6 @@
               "time": 25
             },
             {
-              "name": "sng10",
-              "time": 37
-            },
-            {
               "name": "pit",
               "time": 79
             }
@@ -1526,10 +1426,6 @@
             {
               "name": "dt",
               "time": 25
-            },
-            {
-              "name": "sng10",
-              "time": 37
             },
             {
               "name": "pit",
@@ -1542,22 +1438,14 @@
               "time": 25
             },
             {
-              "name": "sng10",
-              "time": 37
-            },
-            {
               "name": "pit",
               "time": 83
             }
           ],
-          "hyper": [
+          "hyp": [
             {
               "name": "dt",
               "time": 25
-            },
-            {
-              "name": "sng10",
-              "time": 37
             },
             {
               "name": "pit",
@@ -1572,7 +1460,7 @@
       "trackId": "bahrain paddock circuit",
       "country": "BH",
       "length": 3511,
-      "pitentry": 0.98,
+      "pitentry": 0.989,
       "pitexit": 0.1,
       "turn": [
         {
@@ -1690,10 +1578,6 @@
               "time": 25
             },
             {
-              "name": "sng10",
-              "time": 37
-            },
-            {
               "name": "pit",
               "time": 79
             }
@@ -1702,10 +1586,6 @@
             {
               "name": "dt",
               "time": 25
-            },
-            {
-              "name": "sng10",
-              "time": 37
             },
             {
               "name": "pit",
@@ -1718,26 +1598,28 @@
               "time": 25
             },
             {
-              "name": "sng10",
-              "time": 37
-            },
-            {
               "name": "pit",
               "time": 83
             }
           ],
-          "hyper": [
+          "hyp": [
             {
               "name": "dt",
               "time": 25
             },
             {
-              "name": "sng10",
-              "time": 37
-            },
-            {
               "name": "pit",
               "time": 80
+            }
+          ],
+          "lmp3": [
+            {
+              "name": "pit",
+              "time": 52
+            },
+            {
+              "name": "dt",
+              "time": 19
             }
           ]
         }
@@ -1748,8 +1630,8 @@
       "trackId": "circuit de la sarthe mulsanne",
       "country": "FR",
       "length": 1360,
-      "pitentry": 0.99,
-      "pitexit": 0.03,
+      "pitentry": 0.989,
+      "pitexit": 0.029,
       "turn": [
         {
           "number": 1,
@@ -1951,10 +1833,6 @@
               "time": 32
             },
             {
-              "name": "sng10",
-              "time": 44
-            },
-            {
               "name": "pit",
               "time": 86
             }
@@ -1963,10 +1841,6 @@
             {
               "name": "dt",
               "time": 32
-            },
-            {
-              "name": "sng10",
-              "time": 44
             },
             {
               "name": "pit",
@@ -1979,26 +1853,18 @@
               "time": 32
             },
             {
-              "name": "sng10",
-              "time": 44
-            },
-            {
               "name": "pit",
               "time": 97
             }
           ],
-          "hyper": [
+          "hyp": [
             {
               "name": "dt",
-              "time": 32
-            },
-            {
-              "name": "sng10",
-              "time": 44
+              "time": 23
             },
             {
               "name": "pit",
-              "time": 87
+              "time": 65
             }
           ]
         }
@@ -2009,8 +1875,8 @@
       "trackId": "circuit de la sarthe",
       "country": "FR",
       "length": 13623,
-      "pitentry": 0.99,
-      "pitexit": 0.03,
+      "pitentry": 0.989,
+      "pitexit": 0.029,
       "turn": [
         {
           "number": 1,
@@ -2232,25 +2098,17 @@
           "gt3": [
             {
               "name": "dt",
-              "time": 32
-            },
-            {
-              "name": "sng10",
-              "time": 44
+              "time": 21
             },
             {
               "name": "pit",
-              "time": 86
+              "time": 79
             }
           ],
           "gte": [
             {
               "name": "dt",
               "time": 32
-            },
-            {
-              "name": "sng10",
-              "time": 44
             },
             {
               "name": "pit",
@@ -2263,22 +2121,14 @@
               "time": 32
             },
             {
-              "name": "sng10",
-              "time": 44
-            },
-            {
               "name": "pit",
               "time": 97
             }
           ],
-          "hyper": [
+          "hyp": [
             {
               "name": "dt",
               "time": 32
-            },
-            {
-              "name": "sng10",
-              "time": 44
             },
             {
               "name": "pit",
@@ -2293,8 +2143,8 @@
       "trackId": "circuit de spa-francorchamps endurance",
       "country": "BE",
       "length": 6981,
-      "pitentry": 0.97,
-      "pitexit": 0.11,
+      "pitentry": 0.973,
+      "pitexit": 0.119,
       "turn": [
         {
           "number": 1,
@@ -2498,25 +2348,17 @@
           "gt3": [
             {
               "name": "dt",
-              "time": 60
-            },
-            {
-              "name": "sng10",
-              "time": 72
+              "time": 38
             },
             {
               "name": "pit",
-              "time": 114
+              "time": 85
             }
           ],
           "gte": [
             {
               "name": "dt",
               "time": 60
-            },
-            {
-              "name": "sng10",
-              "time": 72
             },
             {
               "name": "pit",
@@ -2529,26 +2371,18 @@
               "time": 60
             },
             {
-              "name": "sng10",
-              "time": 72
-            },
-            {
               "name": "pit",
               "time": 118
             }
           ],
-          "hyper": [
+          "hyp": [
             {
               "name": "dt",
-              "time": 60
-            },
-            {
-              "name": "sng10",
-              "time": 72
+              "time": 40
             },
             {
               "name": "pit",
-              "time": 115
+              "time": 102
             }
           ]
         }
@@ -2559,7 +2393,7 @@
       "trackId": "circuit de spa-francorchamps",
       "country": "BE",
       "length": 6981,
-      "pitentry": 0.97,
+      "pitentry": 0.973,
       "pitexit": 0.03,
       "turn": [
         {
@@ -2764,25 +2598,17 @@
           "gt3": [
             {
               "name": "dt",
-              "time": 23
-            },
-            {
-              "name": "sng10",
-              "time": 35
+              "time": 15
             },
             {
               "name": "pit",
-              "time": 77
+              "time": 70
             }
           ],
           "gte": [
             {
               "name": "dt",
               "time": 23
-            },
-            {
-              "name": "sng10",
-              "time": 35
             },
             {
               "name": "pit",
@@ -2795,26 +2621,28 @@
               "time": 23
             },
             {
-              "name": "sng10",
-              "time": 35
-            },
-            {
               "name": "pit",
               "time": 81
             }
           ],
-          "hyper": [
+          "hyp": [
             {
               "name": "dt",
               "time": 23
             },
             {
-              "name": "sng10",
-              "time": 35
-            },
-            {
               "name": "pit",
               "time": 78
+            }
+          ],
+          "lmp3": [
+            {
+              "name": "pit",
+              "time": 75
+            },
+            {
+              "name": "dt",
+              "time": 15
             }
           ]
         }
@@ -2825,8 +2653,8 @@
       "trackId": "circuit of the americas",
       "country": "US",
       "length": 5497,
-      "pitentry": 0.99,
-      "pitexit": 0.07,
+      "pitentry": 0.995,
+      "pitexit": 0.074,
       "turn": [
         {
           "number": 1,
@@ -3020,25 +2848,17 @@
           "gt3": [
             {
               "name": "dt",
-              "time": 25
-            },
-            {
-              "name": "sng10",
-              "time": 37
+              "time": 17
             },
             {
               "name": "pit",
-              "time": 79
+              "time": 43
             }
           ],
           "gte": [
             {
               "name": "dt",
               "time": 25
-            },
-            {
-              "name": "sng10",
-              "time": 37
             },
             {
               "name": "pit",
@@ -3048,25 +2868,17 @@
           "lmp2": [
             {
               "name": "dt",
-              "time": 25
-            },
-            {
-              "name": "sng10",
-              "time": 37
+              "time": 18
             },
             {
               "name": "pit",
-              "time": 83
+              "time": 54
             }
           ],
-          "hyper": [
+          "hyp": [
             {
               "name": "dt",
               "time": 25
-            },
-            {
-              "name": "sng10",
-              "time": 37
             },
             {
               "name": "pit",
@@ -3274,10 +3086,6 @@
               "time": 25
             },
             {
-              "name": "sng10",
-              "time": 37
-            },
-            {
               "name": "pit",
               "time": 79
             }
@@ -3286,10 +3094,6 @@
             {
               "name": "dt",
               "time": 25
-            },
-            {
-              "name": "sng10",
-              "time": 37
             },
             {
               "name": "pit",
@@ -3302,22 +3106,14 @@
               "time": 25
             },
             {
-              "name": "sng10",
-              "time": 37
-            },
-            {
               "name": "pit",
               "time": 83
             }
           ],
-          "hyper": [
+          "hyp": [
             {
               "name": "dt",
               "time": 25
-            },
-            {
-              "name": "sng10",
-              "time": 37
             },
             {
               "name": "pit",
@@ -3485,10 +3281,6 @@
               "time": 29
             },
             {
-              "name": "sng10",
-              "time": 41
-            },
-            {
               "name": "pit",
               "time": 83
             }
@@ -3497,10 +3289,6 @@
             {
               "name": "dt",
               "time": 29
-            },
-            {
-              "name": "sng10",
-              "time": 41
             },
             {
               "name": "pit",
@@ -3513,22 +3301,14 @@
               "time": 29
             },
             {
-              "name": "sng10",
-              "time": 41
-            },
-            {
               "name": "pit",
               "time": 87
             }
           ],
-          "hyper": [
+          "hyp": [
             {
               "name": "dt",
               "time": 29
-            },
-            {
-              "name": "sng10",
-              "time": 41
             },
             {
               "name": "pit",
@@ -3543,7 +3323,7 @@
       "trackId": "fuji speedway",
       "country": "JP",
       "length": 4535,
-      "pitentry": 0.99,
+      "pitentry": 0.992,
       "pitexit": 0.1,
       "turn": [
         {
@@ -3710,25 +3490,17 @@
           "gt3": [
             {
               "name": "dt",
-              "time": 29
-            },
-            {
-              "name": "sng10",
-              "time": 41
+              "time": 22
             },
             {
               "name": "pit",
-              "time": 83
+              "time": 77
             }
           ],
           "gte": [
             {
               "name": "dt",
               "time": 29
-            },
-            {
-              "name": "sng10",
-              "time": 41
             },
             {
               "name": "pit",
@@ -3738,29 +3510,21 @@
           "lmp2": [
             {
               "name": "dt",
-              "time": 29
-            },
-            {
-              "name": "sng10",
-              "time": 41
+              "time": 23
             },
             {
               "name": "pit",
-              "time": 87
+              "time": 42
             }
           ],
-          "hyper": [
+          "hyp": [
             {
               "name": "dt",
-              "time": 29
-            },
-            {
-              "name": "sng10",
-              "time": 41
+              "time": 23
             },
             {
               "name": "pit",
-              "time": 84
+              "time": 69
             }
           ]
         }
@@ -3932,10 +3696,6 @@
               "time": 30
             },
             {
-              "name": "sng10",
-              "time": 42
-            },
-            {
               "name": "pit",
               "time": 84
             }
@@ -3944,10 +3704,6 @@
             {
               "name": "dt",
               "time": 30
-            },
-            {
-              "name": "sng10",
-              "time": 42
             },
             {
               "name": "pit",
@@ -3960,22 +3716,14 @@
               "time": 30
             },
             {
-              "name": "sng10",
-              "time": 42
-            },
-            {
               "name": "pit",
               "time": 88
             }
           ],
-          "hyper": [
+          "hyp": [
             {
               "name": "dt",
               "time": 30
-            },
-            {
-              "name": "sng10",
-              "time": 42
             },
             {
               "name": "pit",
@@ -4111,10 +3859,6 @@
               "time": 30
             },
             {
-              "name": "sng10",
-              "time": 42
-            },
-            {
               "name": "pit",
               "time": 84
             }
@@ -4123,10 +3867,6 @@
             {
               "name": "dt",
               "time": 30
-            },
-            {
-              "name": "sng10",
-              "time": 42
             },
             {
               "name": "pit",
@@ -4139,22 +3879,14 @@
               "time": 30
             },
             {
-              "name": "sng10",
-              "time": 42
-            },
-            {
               "name": "pit",
               "time": 88
             }
           ],
-          "hyper": [
+          "hyp": [
             {
               "name": "dt",
               "time": 30
-            },
-            {
-              "name": "sng10",
-              "time": 42
             },
             {
               "name": "pit",
@@ -4169,8 +3901,8 @@
       "trackId": "monza curva grande circuit",
       "country": "IT",
       "length": 5745,
-      "pitentry": 0.98,
-      "pitexit": 0.05,
+      "pitentry": 0.985,
+      "pitexit": 0.057,
       "turn": [
         {
           "number": 1,
@@ -4279,10 +4011,6 @@
               "time": 25
             },
             {
-              "name": "sng10",
-              "time": 37
-            },
-            {
               "name": "pit",
               "time": 79
             }
@@ -4291,10 +4019,6 @@
             {
               "name": "dt",
               "time": 25
-            },
-            {
-              "name": "sng10",
-              "time": 37
             },
             {
               "name": "pit",
@@ -4307,26 +4031,28 @@
               "time": 25
             },
             {
-              "name": "sng10",
-              "time": 37
-            },
-            {
               "name": "pit",
               "time": 83
             }
           ],
-          "hyper": [
+          "hyp": [
             {
               "name": "dt",
               "time": 25
             },
             {
-              "name": "sng10",
-              "time": 37
-            },
-            {
               "name": "pit",
               "time": 80
+            }
+          ],
+          "lmp3": [
+            {
+              "name": "pit",
+              "time": 41
+            },
+            {
+              "name": "dt",
+              "time": 19
             }
           ]
         }
@@ -4338,7 +4064,7 @@
       "country": "US",
       "length": 5820,
       "pitentry": 0.72,
-      "pitexit": 0.82,
+      "pitexit": 0.817,
       "turn": [
         {
           "number": 1,
@@ -4516,25 +4242,17 @@
           "gt3": [
             {
               "name": "dt",
-              "time": 33
-            },
-            {
-              "name": "sng10",
-              "time": 45
+              "time": 21
             },
             {
               "name": "pit",
-              "time": 87
+              "time": 74
             }
           ],
           "gte": [
             {
               "name": "dt",
               "time": 33
-            },
-            {
-              "name": "sng10",
-              "time": 45
             },
             {
               "name": "pit",
@@ -4544,29 +4262,31 @@
           "lmp2": [
             {
               "name": "dt",
-              "time": 33
-            },
-            {
-              "name": "sng10",
-              "time": 45
+              "time": 23
             },
             {
               "name": "pit",
-              "time": 91
+              "time": 82
             }
           ],
-          "hyper": [
+          "hyp": [
             {
               "name": "dt",
               "time": 33
             },
             {
-              "name": "sng10",
-              "time": 45
-            },
-            {
               "name": "pit",
               "time": 88
+            }
+          ],
+          "lmp3": [
+            {
+              "name": "pit",
+              "time": 66
+            },
+            {
+              "name": "dt",
+              "time": 22
             }
           ]
         }
@@ -4577,7 +4297,7 @@
       "trackId": "sebring school circuit",
       "country": "US",
       "length": 3083,
-      "pitentry": 0.47,
+      "pitentry": 0.467,
       "pitexit": 0.65,
       "turn": [
         {
@@ -4663,25 +4383,17 @@
           "gt3": [
             {
               "name": "dt",
-              "time": 33
-            },
-            {
-              "name": "sng10",
-              "time": 45
+              "time": 21
             },
             {
               "name": "pit",
-              "time": 87
+              "time": 62
             }
           ],
           "gte": [
             {
               "name": "dt",
               "time": 33
-            },
-            {
-              "name": "sng10",
-              "time": 45
             },
             {
               "name": "pit",
@@ -4694,28 +4406,277 @@
               "time": 33
             },
             {
-              "name": "sng10",
-              "time": 45
-            },
-            {
               "name": "pit",
               "time": 91
             }
           ],
-          "hyper": [
+          "hyp": [
             {
               "name": "dt",
               "time": 33
-            },
-            {
-              "name": "sng10",
-              "time": 45
             },
             {
               "name": "pit",
               "time": 88
             }
           ]
+        }
+      ]
+    },
+    "paul ricard - elms": {
+      "name": "Circuit Paul Ricard",
+      "trackId": "paul ricard - elms",
+      "country": "FR",
+      "year": 2024,
+      "length": 5807,
+      "pitentry": 0.933,
+      "pitexit": 0.046,
+      "turn": [
+        {
+          "number": 1,
+          "name": "S de la Verrerie",
+          "direction": 1,
+          "scale": 3,
+          "start": 0.093,
+          "marker": 0.111,
+          "end": 0.12
+        },
+        {
+          "number": 2,
+          "name": "S de la Verrerie",
+          "direction": 0,
+          "scale": 3,
+          "start": 0.12,
+          "marker": 0.129,
+          "end": 0.143
+        },
+        {
+          "number": 3,
+          "name": "Virage de l'Hôtel",
+          "direction": 0,
+          "scale": 2,
+          "start": 0.207,
+          "marker": 0.228,
+          "end": 0.232
+        },
+        {
+          "number": 4,
+          "name": "Virage de l'Hôtel",
+          "direction": 1,
+          "scale": 2,
+          "start": 0.233,
+          "marker": 0.246,
+          "end": 0.252
+        },
+        {
+          "number": 5,
+          "name": "Virage du Camp",
+          "direction": 1,
+          "scale": 3,
+          "start": 0.253,
+          "marker": 0.264,
+          "end": 0.269
+        },
+        {
+          "number": 6,
+          "name": "Virage de la Sainte-Baume",
+          "direction": 1,
+          "scale": 3,
+          "start": 0.271,
+          "marker": 0.286,
+          "end": 0.313
+        },
+        {
+          "number": 7,
+          "name": "Mistral",
+          "direction": 0,
+          "scale": 5,
+          "start": 0.318,
+          "marker": 0.328,
+          "end": 0.35
+        },
+        {
+          "number": 8,
+          "name": "Chicane Nord",
+          "direction": 0,
+          "scale": 2,
+          "start": 0.497,
+          "marker": 0.508,
+          "end": 0.514
+        },
+        {
+          "number": 9,
+          "name": "Chicane Nord",
+          "direction": 1,
+          "scale": 2,
+          "start": 0.516,
+          "marker": 0.524,
+          "end": 0.54
+        },
+        {
+          "number": 10,
+          "name": "Courbe de Signes",
+          "direction": 1,
+          "scale": 5,
+          "start": 0.641,
+          "marker": 0.666,
+          "end": 0.705
+        },
+        {
+          "number": 11,
+          "name": "Double Droite du Beausset",
+          "direction": 1,
+          "scale": 4,
+          "start": 0.717,
+          "marker": 0.732,
+          "end": 0.745
+        },
+        {
+          "number": 11,
+          "name": "Double Droite du Beausset",
+          "direction": 1,
+          "scale": 4,
+          "start": 0.75,
+          "marker": 0.774,
+          "end": 0.795
+        },
+        {
+          "number": 12,
+          "name": "Virage de Bendor",
+          "direction": 0,
+          "scale": 2,
+          "start": 0.803,
+          "marker": 0.831,
+          "end": 0.851
+        },
+        {
+          "number": 13,
+          "name": "Courbe du Garlaban",
+          "direction": 1,
+          "scale": 3,
+          "start": 0.853,
+          "marker": 0.878,
+          "end": 0.893
+        },
+        {
+          "number": 14,
+          "name": "Virage du Lac",
+          "direction": 0,
+          "scale": 2,
+          "start": 0.895,
+          "marker": 0.909,
+          "end": 0.932
+        },
+        {
+          "number": 15,
+          "name": "Virage du Pont",
+          "direction": 1,
+          "scale": 2,
+          "start": 0.933,
+          "marker": 0.942,
+          "end": 0.959
+        }
+      ],
+      "straight": [
+        {
+          "name": "Ligne Droite des Stands",
+          "start": 0.959,
+          "end": 0.086
+        },
+        {
+          "name": "Ligne Droite du Mistral",
+          "start": 0.348,
+          "end": 0.497
+        },
+        {
+          "name": "Ligne Droite du Mistral",
+          "start": 0.54,
+          "end": 0.641
+        }
+      ],
+      "sector": [
+        {
+          "name": "1",
+          "marker": 0.275
+        },
+        {
+          "name": "2",
+          "marker": 0.605
+        },
+        {
+          "name": "3",
+          "marker": 1
+        }
+      ]
+    },
+    "watkins glen short": {
+      "name": "Watkins Glen Short",
+      "trackId": "watkins glen short",
+      "country": "US",
+      "length": 3933,
+      "pitentry": 0.935,
+      "pitexit": 0.059,
+      "turn": [
+        {
+          "name": "The 90",
+          "direction": 1,
+          "start": 0.045,
+          "marker": 0.094,
+          "end": 0.12
+        },
+        {
+          "name": "Esses",
+          "start": 0.124,
+          "marker": 0.17,
+          "end": 0.353
+        },
+        {
+          "name": "Inner Loop",
+          "start": 0.457,
+          "marker": 0.518,
+          "end": 0.55
+        },
+        {
+          "name": "Outer Loop",
+          "direction": 1,
+          "start": 0.55,
+          "marker": 0.579,
+          "end": 0.668
+        },
+        {
+          "name": "Turn 10",
+          "direction": 0,
+          "start": 0.783,
+          "marker": 0.825,
+          "end": 0.86
+        },
+        {
+          "name": "Turn 11",
+          "direction": 1,
+          "start": 0.868,
+          "marker": 0.891,
+          "end": 0.93
+        }
+      ],
+      "straight": [
+        {
+          "name": "Back Straight",
+          "start": 0.353,
+          "end": 0.457
+        }
+      ],
+      "sector": [
+        {
+          "name": "1",
+          "marker": 0.344
+        },
+        {
+          "name": "2",
+          "marker": 0.737
+        },
+        {
+          "name": "3",
+          "marker": 1
         }
       ]
     }

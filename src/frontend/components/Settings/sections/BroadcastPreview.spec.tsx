@@ -18,6 +18,7 @@ describe('BroadcastPreview', () => {
     ['broadcastevents', 'Incident'],
     ['broadcastweather', 'Conditions'],
     ['broadcastpodium', 'Podium'],
+    ['startinggrid', 'Dadswell'],
   ])('draws %s on made-up cars', (module, text) => {
     render(<BroadcastPreview module={module} />);
     expect(screen.getAllByText(new RegExp(text, 'i')).length).toBeGreaterThan(

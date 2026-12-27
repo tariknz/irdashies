@@ -1,0 +1,18 @@
+{
+  "carsInGap.caution_other": "注意 · {{count}}台",
+  "carsInGap.hold_other": "待機 · {{count}}台",
+  "gap": "ギャップ {{seconds}}s",
+  "manifest.careGap.description": "コース復帰時に注意が必要な、後方車両との距離です。次の車両がこのギャップより離れると「クリア」と表示されます",
+  "manifest.careGap.label": "注意のギャップ",
+  "manifest.displayMode.label": "表示モード",
+  "manifest.displayMode.options.classic.label": "クラシック",
+  "manifest.displayMode.options.closing-bar.label": "接近バー",
+  "manifest.showAtSpeed.description": "この速度以下になると、コース復帰インジケーターを表示します",
+  "manifest.showAtSpeed.label": "表示する速度",
+  "manifest.stopGap.description": "コースに復帰すると危険な、後方車両との距離です",
+  "manifest.stopGap.label": "待機のギャップ",
+  "settings.page.description": "コース復帰インジケーターの設定を行います。注意：ガレージ、ピットボックス、ピットロードにいる間は自動的に非表示になります。",
+  "settings.page.title": "コース復帰インジケーター",
+  "state.clear": "クリア",
+  "state.hold": "待機"
+}

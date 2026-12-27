@@ -464,6 +464,8 @@ const RelativeWithReorderableConfig = () => {
           <tbody>
             {standings.map((result) => (
               <DriverInfoRow
+                hasDriverRatings
+                isAI={false}
                 key={result.carIdx}
                 carIdx={result.carIdx}
                 classColor={result.carClass.color}

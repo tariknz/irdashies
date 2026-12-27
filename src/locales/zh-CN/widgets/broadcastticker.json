@@ -1,0 +1,9 @@
+{
+  "page.fastestLap": "最快圈",
+  "page.manufacturers": "厂商",
+  "page.standings": "排名",
+  "settings.page.description": "屏幕底部的滚动字幕。每滚动完一整轮就切换到下一项：排名、最快圈，然后是每个厂商成绩最好的赛车。",
+  "settings.page.title": "转播滚动字幕",
+  "settings.secondsPerCar": "每辆车显示秒数",
+  "settings.translucent.description": "让整个组件（包括文字）变淡，减少对直播画面的遮挡。"
+}

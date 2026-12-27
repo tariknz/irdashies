@@ -1,7 +1,9 @@
 import { useId } from 'react';
+import { useT } from '@irdashies/i18n';
 
 interface SettingNumberRowProps {
   title: string;
+  compact?: boolean;
   description?: string;
   details?: string;
   value: number;
@@ -15,6 +17,7 @@ interface SettingNumberRowProps {
 
 export function SettingNumberRow({
   title,
+  compact = false,
   description,
   details,
   value,
@@ -24,11 +27,20 @@ export function SettingNumberRow({
   units,
   onChange,
 }: SettingNumberRowProps) {
+  const t = useT('settings');
   const descriptionId = useId();
   return (
     <div className="flex min-h-9 flex-wrap items-center justify-between gap-4">
       <div className="min-w-0 flex-1 basis-40">
-        <h4 className="text-md font-medium text-slate-300">{title}</h4>
+        <h4
+          className={
+            compact
+              ? 'text-sm text-slate-300'
+              : 'text-md font-medium text-slate-300'
+          }
+        >
+          {title}
+        </h4>
         {description && (
           <p id={descriptionId} className="text-sm text-slate-400 mt-1">
             {description}
@@ -37,7 +49,7 @@ export function SettingNumberRow({
         {details && (
           <details className="mt-1 text-sm text-slate-400">
             <summary className="min-h-9 cursor-pointer py-2 text-slate-300">
-              Why adjust this?
+              {t('control.whyAdjustThis')}
             </summary>
             <p className="pb-2 leading-relaxed">{details}</p>
           </details>

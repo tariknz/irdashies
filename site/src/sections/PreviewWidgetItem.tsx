@@ -1,16 +1,9 @@
-import {
-  useState,
-  useCallback,
-  useEffect,
-  useRef,
-  memo,
-  type ReactNode,
-  type CSSProperties,
-} from 'react';
+import { memo, type ReactNode, type CSSProperties } from 'react';
 import { ResizeIcon, GearIcon, XIcon } from '@phosphor-icons/react';
 import { useDashboard, useGeneralSettings } from '@irdashies/context';
+import { WidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
 import { WidgetRuntimeProvider } from '@irdashies/frontend/widgetRuntime';
-import { Gantry } from '@irdashies/frontend/components/Gantry/Gantry';
+import gantryWidget from '@irdashies/frontend/components/Gantry/widget';
 import {
   GantryDockHost,
   useGantryDock,
@@ -18,8 +11,7 @@ import {
 import { GantrySessionHoldProvider } from '@irdashies/frontend/components/Gantry/hooks/useGantrySessionHold';
 import { WidgetErrorBoundary } from '../components/WidgetErrorBoundary';
 import {
-  useDragWidget,
-  useResizeWidget,
+  useWidgetLayoutEditor,
   ResizeHandles,
 } from '@irdashies/frontend/components/WidgetContainer';
 
@@ -35,7 +27,13 @@ export interface WidgetPosition {
  * Reads theme settings from the dashboard's generalSettings via useGeneralSettings,
  * mirroring the real ThemeManager behaviour.
  */
-export function WidgetFrame({ children }: { children: ReactNode }) {
+export function WidgetFrame({
+  children,
+  fit = 1,
+}: {
+  children: ReactNode;
+  fit?: number;
+}) {
   const generalSettings = useGeneralSettings();
   const fontSize = generalSettings?.fontSize ?? 'sm';
   const colorPalette = generalSettings?.colorPalette ?? 'default';
@@ -50,24 +48,24 @@ export function WidgetFrame({ children }: { children: ReactNode }) {
         `overlay-theme-color-${colorPalette}`,
         `overlay-theme-font-face-${fontType}`,
         `overlay-theme-font-weight-${fontWeight}`,
-        'w-full h-full overflow-hidden',
+        'w-full h-full origin-top-left overflow-hidden',
       ].join(' ')}
+      style={
+        fit === 1
+          ? undefined
+          : {
+              width: `${100 / fit}%`,
+              height: `${100 / fit}%`,
+              transform: `scale(${fit})`,
+            }
+      }
     >
       {children}
     </div>
   );
 }
 
-/**
- * Look up a widget's config from the dashboard. Mirrors how OverlayContainer
- * spreads `widget.config` as props onto the registered widget component, so
- * widgets that take config as direct props (e.g. SectorDelta) get it here too.
- */
-export function useWidgetConfig(widgetId: string): Record<string, unknown> {
-  const { currentDashboard } = useDashboard();
-  const widget = currentDashboard?.widgets?.find((w) => w.id === widgetId);
-  return (widget?.config ?? {}) as Record<string, unknown>;
-}
+const Gantry = gantryWidget.component;
 
 function PreviewGantry() {
   const dock = useGantryDock();
@@ -88,10 +86,17 @@ export function PreviewWidgetContent({
   widgetId: string;
   component: React.ComponentType<unknown>;
 }) {
-  const config = useWidgetConfig(widgetId);
+  const { currentDashboard } = useDashboard();
+  const widget = currentDashboard?.widgets.find((item) => item.id === widgetId);
   return (
     <WidgetRuntimeProvider widgetType={widgetId}>
-      {widgetId === 'gantry' ? <PreviewGantry /> : <Component {...config} />}
+      <WidgetScale scale={widget?.scale}>
+        {widgetId === 'gantry' ? (
+          <PreviewGantry />
+        ) : (
+          <Component {...widget?.config} />
+        )}
+      </WidgetScale>
     </WidgetRuntimeProvider>
   );
 }
@@ -104,6 +109,7 @@ export const PreviewWidgetItem = memo(function PreviewWidgetItem({
   label,
   component: Component,
   position,
+  fit,
   isSelected,
   onPositionChange,
   onSelect,
@@ -114,69 +120,25 @@ export const PreviewWidgetItem = memo(function PreviewWidgetItem({
   label: string;
   component: React.ComponentType<unknown>;
   position: WidgetPosition;
+  fit?: number;
   isSelected: boolean;
   onPositionChange: (id: string, pos: WidgetPosition) => void;
   onSelect: (id: string) => void;
   onDisable: (id: string) => void;
   onOpenSettings: (id: string) => void;
 }) {
-  const [localLayout, setLocalLayout] = useState(position);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined
-  );
-
-  useEffect(() => {
-    setLocalLayout(position);
-  }, [position]);
-
-  const handleLayoutChange = useCallback(
-    (newLayout: WidgetPosition) => {
-      setLocalLayout(newLayout);
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-      debounceRef.current = setTimeout(() => {
-        onPositionChange(widgetId, newLayout);
-      }, 100);
-    },
-    [widgetId, onPositionChange]
-  );
-
-  const flushPendingSave = useCallback(() => {
-    if (debounceRef.current) {
-      clearTimeout(debounceRef.current);
-      debounceRef.current = undefined;
-    }
-    onPositionChange(widgetId, localLayout);
-  }, [widgetId, localLayout, onPositionChange]);
-
-  const { isDragging, dragHandleProps } = useDragWidget({
-    layout: localLayout,
-    onLayoutChange: handleLayoutChange,
+  const {
+    displayedLayout: localLayout,
+    dragHandleProps,
+    getResizeHandleProps,
+  } = useWidgetLayoutEditor({
+    id: widgetId,
+    layout: position,
     enabled: true,
+    onLayoutChange: onPositionChange,
   });
 
-  const { isResizing, getResizeHandleProps } = useResizeWidget({
-    layout: localLayout,
-    onLayoutChange: handleLayoutChange,
-    enabled: true,
-  });
-
-  const isInteracting = isDragging || isResizing;
-  const prevInteractingRef = useRef(isInteracting);
-
-  useEffect(() => {
-    const wasInteracting = prevInteractingRef.current;
-    prevInteractingRef.current = isInteracting;
-    if (wasInteracting && !isInteracting) {
-      flushPendingSave();
-    }
-  }, [isInteracting, flushPendingSave]);
-
-  useEffect(() => {
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    };
-  }, []);
-
+  const edgesOnly = widgetId === 'blindspotmonitor' && !isSelected;
   const containerStyle: CSSProperties = {
     position: 'absolute',
     left: localLayout.x,
@@ -186,7 +148,12 @@ export const PreviewWidgetItem = memo(function PreviewWidgetItem({
   };
 
   return (
-    <div style={containerStyle} data-widget-id={widgetId}>
+    <div
+      className={edgesOnly ? 'pointer-events-none' : 'pointer-events-auto'}
+      style={containerStyle}
+      data-widget-id={widgetId}
+      data-race-widget={widgetId}
+    >
       <div
         {...dragHandleProps}
         className="w-full h-full overflow-hidden text-white relative"
@@ -229,7 +196,7 @@ export const PreviewWidgetItem = memo(function PreviewWidgetItem({
           </div>
         )}
         {/* Widget content */}
-        <WidgetFrame>
+        <WidgetFrame fit={fit}>
           <WidgetErrorBoundary widgetName={label}>
             {/* Same wrapper the app uses in OverlayContainer: without it,
                 useWidgetChannelRate finds no definition and every
@@ -238,6 +205,13 @@ export const PreviewWidgetItem = memo(function PreviewWidgetItem({
             <PreviewWidgetContent widgetId={widgetId} component={Component} />
           </WidgetErrorBoundary>
         </WidgetFrame>
+        {/* Keep the space between the two blind spot indicators click-through. */}
+        {edgesOnly && (
+          <>
+            <div className="pointer-events-auto absolute inset-y-0 left-0 w-6" />
+            <div className="pointer-events-auto absolute inset-y-0 right-0 w-6" />
+          </>
+        )}
       </div>
 
       <ResizeHandles getResizeHandleProps={getResizeHandleProps} />

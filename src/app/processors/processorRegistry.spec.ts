@@ -15,10 +15,12 @@ import { createProcessorDefinitions } from './processorRegistry';
 const RUNTIME_OWNED_CHANNELS = [
   'lap-history.snapshot',
   'pit-stops.snapshot',
+  'tyre-history.snapshot',
   'replay.context',
   'replay.timecode',
   'streamchat.messages',
   'streamchat.emotes',
+  'grid.playback',
 ];
 
 describe('processor registry', () => {
@@ -57,6 +59,48 @@ describe('processor registry', () => {
     }
   });
 
+  it('keeps recording the session best while Lap Trace is hidden', () => {
+    const definitions = createProcessorDefinitions({
+      referenceLapPersistence: {
+        load: () => null,
+        save: () => undefined,
+      },
+    });
+    const sessionBest = definitions.find(
+      ({ channel }) => channel === 'lap-trace.session-best'
+    );
+
+    expect(sessionBest?.processWhileHidden).toBe(true);
+    expect(sessionBest?.processWhileUnsubscribed).toBeFalsy();
+  });
+
+  it('retains race-long state when the last subscriber switches profile', () => {
+    const definitions = createProcessorDefinitions({
+      referenceLapPersistence: {
+        load: () => null,
+        save: () => undefined,
+      },
+    });
+    const retained = new Set(
+      definitions
+        .filter(
+          ({ retainWhenInactive, processWhileUnsubscribed }) =>
+            retainWhenInactive || processWhileUnsubscribed
+        )
+        .map(({ channel }) => channel)
+    );
+
+    for (const channel of [
+      'lap-times.snapshot',
+      'standings.snapshot',
+      'session-timing.snapshot',
+      'race-plan.progress',
+      'fuel.projection',
+    ]) {
+      expect(retained).toContain(channel);
+    }
+  });
+
   it('declares the processor dependency graph explicitly', () => {
     const definitions = createProcessorDefinitions({
       referenceLapPersistence: {
@@ -78,4 +122,14 @@ describe('processor registry', () => {
       'lap-times.snapshot',
     ]);
   });
+});
+
+it('ships a regression suite for every concrete processor', () => {
+  const implementations = Object.keys(import.meta.glob('./*Processor.ts'));
+  const suites = import.meta.glob('./*Processor.spec.ts');
+  for (const file of implementations.filter(
+    (file) => file !== './TelemetryProcessor.ts'
+  )) {
+    expect(suites, file).toHaveProperty([file.replace(/\.ts$/, '.spec.ts')]);
+  }
 });

@@ -74,6 +74,41 @@ const fuelAtFinishLayout: LayoutNode = {
   widgets: ['fuelHeader', 'fuelGauge', 'fuelAtFinish'],
 };
 
+const sideBySideLayout: LayoutNode = {
+  id: 'fuel-side-by-side',
+  type: 'split',
+  direction: 'row',
+  children: [
+    {
+      id: 'fuel-side-by-side-main',
+      type: 'split',
+      direction: 'col',
+      weight: 2,
+      children: [
+        {
+          id: 'fuel-side-by-side-gauge',
+          type: 'box',
+          direction: 'col',
+          widgets: ['fuelHeader', 'fuelGauge'],
+        },
+        {
+          id: 'fuel-side-by-side-grid',
+          type: 'box',
+          direction: 'col',
+          widgets: ['fuelGrid'],
+        },
+      ],
+    },
+    {
+      id: 'fuel-side-by-side-finish',
+      type: 'box',
+      direction: 'col',
+      weight: 1,
+      widgets: ['fuelAtFinish'],
+    },
+  ],
+};
+
 const baselineArgs = {
   ...defaultFuelCalculatorSettings,
   showOnlyWhenOnTrack: false,
@@ -114,6 +149,8 @@ const previewProjection = {
     lastLapDistPct: 0.55,
     lastSessionFlags: 0,
     wasOnPitRoad: false,
+    lapStartVirtualEnergy: 0,
+    accumulatedEnergyRefill: 0,
   },
 };
 
@@ -151,6 +188,34 @@ export const Primary: Story = {
     ),
   ],
   args: { ...baselineArgs, previewData: demoFuelData },
+};
+
+/** LMU energy-limited car: VE gauge, VE consumption row and fuel ratio advice. */
+export const LmuVirtualEnergy: Story = {
+  decorators: [
+    (Story) => (
+      <MockFuelDataProvider>
+        <Story />
+      </MockFuelDataProvider>
+    ),
+    TelemetryDecorator(),
+  ],
+  args: {
+    ...baselineArgs,
+    previewData: {
+      ...demoFuelData,
+      isEnergyLimited: true,
+      virtualEnergy: 62,
+      maxVirtualEnergy: 100,
+      avgVirtualEnergyPerLap: 4.1,
+      lastLapVirtualEnergyUsage: 4.2,
+      lapsWithEnergy: 15.1,
+      energyToFinish: 78,
+      energyToAdd: 16,
+      currentFuelRatio: 0.9,
+      recommendedFuelRatio: 0.51,
+    },
+  },
 };
 
 /** Guards the widest consumption label at a font size that exceeded the old fixed column. */
@@ -349,6 +414,10 @@ export const FuelAtFinish: Story = {
     layoutTree: fuelAtFinishLayout,
     previewData: demoFuelData,
   },
+};
+
+export const SideBySideGroups: Story = {
+  args: { layoutTree: sideBySideLayout },
 };
 
 /** Confirms unit formatting without changing the strategy layout. */

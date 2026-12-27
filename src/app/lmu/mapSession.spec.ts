@@ -182,6 +182,9 @@ describe('mapLmuSession', () => {
     ['Glickenhaus 007 LMH', 'glickenhaus'],
     ['Vanwall Vandervell 680', 'vanwall'],
     ['Oreca 07 Gibson', 'oreca'],
+    ['Hyper_Cadillac Hertz Team Jota 2025', 'hertzteamjota'],
+    ['Hertz Team Jota', 'hertzteamjota'],
+    ['JOTA 2024', 'hertzteamjota'],
   ])('resolves the LMU-only model %s to %s', (model, manufacturer) => {
     // These had no logo id at all until LMU got a manufacturer sheet of its
     // own: iRacing has none of these marques, so there was no cell to point
@@ -228,6 +231,15 @@ describe('mapLmuSession', () => {
       10008, 10010,
     ]);
     expect(lmp3.filter((id) => others.includes(id) && id !== 0)).toEqual([]);
+  });
+
+  it('gives the Camaro the Chevrolet badge and keeps the Corvette its own', () => {
+    const manufacturerOf = (model: string) =>
+      LMU_MANUFACTURERS.find((entry) => entry.id === resolveLmuCarId(model))
+        ?.manufacturer;
+
+    expect(manufacturerOf('Chevrolet Camaro ZL1')).toBe('chevrolet');
+    expect(manufacturerOf('Chevrolet Corvette Z06 LMGT3.')).toBe('corvette');
   });
 
   it('builds qualifying results with per-class ranking', () => {
@@ -414,6 +426,36 @@ describe('mapLmuSession car classes', () => {
     expect(driverClass(s, 0)?.CarClassColor).toBe(0);
   });
 
+  it('shows the Innovative class as IC in its own colour', () => {
+    const raw = fixture();
+    raw.drivers[0].className = 'Innovative';
+    raw.drivers[1].className = 'IC';
+
+    const s = mapLmuSession(raw);
+
+    for (const idx of [0, 1]) {
+      expect(driverClass(s, idx)?.CarClassShortName).toBe('IC');
+      expect(driverClass(s, idx)?.CarClassColor).toBe(
+        LMU_CLASS_COLOURS.Innovative
+      );
+    }
+  });
+
+  it('ranks the Innovative class between LMP3 and LMGT3', () => {
+    const raw = fixture();
+    raw.drivers[0].className = 'LMP3';
+    raw.drivers[1].className = 'Innovative';
+    raw.drivers[2].className = 'GT3';
+
+    const s = mapLmuSession(raw);
+    const speeds = [0, 1, 2].map(
+      (i) => driverClass(s, i)?.CarClassRelSpeed ?? 0
+    );
+
+    expect(speeds[0]).toBeGreaterThan(speeds[1]);
+    expect(speeds[1]).toBeGreaterThan(speeds[2]);
+  });
+
   it('keeps an unknown class name rather than dropping it', () => {
     const raw = fixture();
     raw.drivers[0].className = 'Garage56';
@@ -541,6 +583,45 @@ describe('mapLmuSession driver nationality', () => {
 
     const driver = s.DriverInfo.Drivers.find((d) => d.UserName === nameOf(raw));
     expect(driver?.LmuRating?.countryCode).toBe('FR');
+  });
+
+  it('matches nationality when the teams payload differs only by case', () => {
+    const raw = fixture();
+    const name = nameOf(raw);
+    const s = mapLmuSession(raw, null, {
+      nationalities: { [name.toUpperCase()]: 'DE' },
+    });
+
+    const driver = s.DriverInfo.Drivers.find((d) => d.UserName === name);
+    expect(driver?.LmuRating?.countryCode).toBe('DE');
+  });
+
+  it('prefers an exact name over a case-folded one', () => {
+    const raw = fixture();
+    const name = nameOf(raw);
+    const s = mapLmuSession(raw, null, {
+      nationalities: { [name.toUpperCase()]: 'DE', [name]: 'FR' },
+    });
+
+    const driver = s.DriverInfo.Drivers.find((d) => d.UserName === name);
+    expect(driver?.LmuRating?.countryCode).toBe('FR');
+  });
+
+  it('skips the case-folded fallback when it is ambiguous', () => {
+    const raw = fixture();
+    const name = nameOf(raw);
+    expect(new Set([name, name.toUpperCase(), name.toLowerCase()]).size).toBe(
+      3
+    );
+    const s = mapLmuSession(raw, null, {
+      nationalities: {
+        [name.toUpperCase()]: 'DE',
+        [name.toLowerCase()]: 'IT',
+      },
+    });
+
+    const driver = s.DriverInfo.Drivers.find((d) => d.UserName === name);
+    expect(driver?.LmuRating?.countryCode).toBeUndefined();
   });
 
   it('leaves drivers the teams payload does not name alone', () => {
@@ -911,14 +992,14 @@ describe('mapLmuSession results positions', () => {
     return raw;
   };
 
-  it('orders a practice session by best lap time', () => {
+  it('orders a practice session by the place LMU gives', () => {
     // The standings widget builds its rows from these, not from the per-car
     // telemetry channels -- leaving them null is what left it in car-number
     // order for a whole session.
     const raw = withDrivers([
-      { bestLapTime: 95.5 },
-      { bestLapTime: 93.2 },
-      { bestLapTime: 97.1 },
+      { place: 2, bestLapTime: 95.5 },
+      { place: 1, bestLapTime: 93.2 },
+      { place: 3, bestLapTime: 97.1 },
     ]);
 
     expect(resultsOf(raw).map((r) => r.CarIdx)).toEqual([
@@ -928,33 +1009,39 @@ describe('mapLmuSession results positions', () => {
     ]);
   });
 
-  it('reorders when a driver improves', () => {
-    const slow = resultsOf(
-      withDrivers([
-        { bestLapTime: 95.5 },
-        { bestLapTime: 93.2 },
-        { bestLapTime: 97.1 },
-      ])
+  it('reorders when LMU moves a driver up', () => {
+    const before = resultsOf(
+      withDrivers([{ place: 2 }, { place: 1 }, { place: 3 }])
     );
-    const improved = resultsOf(
-      withDrivers([
-        { bestLapTime: 92.0 },
-        { bestLapTime: 93.2 },
-        { bestLapTime: 97.1 },
-      ])
+    const after = resultsOf(
+      withDrivers([{ place: 1 }, { place: 2 }, { place: 3 }])
     );
 
-    expect(slow[0].CarIdx).not.toBe(improved[0].CarIdx);
-    expect(improved[0].Position).toBe(1);
+    expect(before[0].CarIdx).not.toBe(after[0].CarIdx);
+    expect(after[0].Position).toBe(1);
   });
 
-  it('leaves a driver with no time out of the results entirely', () => {
-    // createDriverStandings keeps them visible at the bottom in car-number
-    // order, which is the right place for a car that has not run.
+  it('keeps a practice driver with no time where LMU places them', () => {
+    // LMU ranks a car without a valid lap after the timed ones, on laps done
+    // and track position; the relative shows the same place.
     const raw = withDrivers([
-      { bestLapTime: 95.5 },
-      { bestLapTime: 0 },
-      { bestLapTime: 97.1 },
+      { place: 1, bestLapTime: 95.5 },
+      { place: 3, bestLapTime: 0 },
+      { place: 2, bestLapTime: 0 },
+    ]);
+
+    expect(resultsOf(raw).map((r) => r.CarIdx)).toEqual([
+      raw.drivers[0].id,
+      raw.drivers[2].id,
+      raw.drivers[1].id,
+    ]);
+  });
+
+  it('leaves out a driver LMU has not placed', () => {
+    const raw = withDrivers([
+      { place: 1, bestLapTime: 95.5 },
+      { place: 0, bestLapTime: 0 },
+      { place: 2, bestLapTime: 97.1 },
     ]);
 
     const carIdxs = resultsOf(raw).map((r) => r.CarIdx);

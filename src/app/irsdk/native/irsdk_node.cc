@@ -27,6 +27,12 @@ Napi::Object iRacingSdkNode::Init(Napi::Env env, Napi::Object exports)
     InstanceMethod("startSDK", &iRacingSdkNode::StartSdk),
     InstanceMethod("stopSDK", &iRacingSdkNode::StopSdk),
     InstanceMethod("waitForData", &iRacingSdkNode::WaitForData),
+#ifndef IRDASHIES_TAPE_CONTROLS
+    InstanceMethod("startFrameWaiter", &iRacingSdkNode::StartFrameWaiter),
+    InstanceMethod("setFrameRate", &iRacingSdkNode::SetFrameRate),
+    InstanceMethod("readFrame", &iRacingSdkNode::ReadFrame),
+    InstanceMethod("takeFrameStats", &iRacingSdkNode::TakeFrameStats),
+#endif
     InstanceMethod("broadcast", &iRacingSdkNode::BroadcastMessage),
 #ifdef IRDASHIES_TAPE_CONTROLS
     InstanceMethod("getTapeReplayStatus", &iRacingSdkNode::GetTapeReplayStatus),
@@ -96,6 +102,9 @@ void iRacingSdkNode::SetEnableLogging(const Napi::CallbackInfo &info, const Napi
 // SDK Control
 Napi::Value iRacingSdkNode::StartSdk(const Napi::CallbackInfo &info)
 {
+#ifndef IRDASHIES_TAPE_CONTROLS
+  if (_waiter) return Napi::Boolean::New(info.Env(), _waiter->connected());
+#endif
   printf("Starting SDK...\n");
   if (!irsdk_isConnected()) {
     bool result = irsdk_startup();
@@ -107,6 +116,13 @@ Napi::Value iRacingSdkNode::StartSdk(const Napi::CallbackInfo &info)
 
 Napi::Value iRacingSdkNode::StopSdk(const Napi::CallbackInfo &info)
 {
+#ifndef IRDASHIES_TAPE_CONTROLS
+  if (_waiter) {
+    napi_remove_env_cleanup_hook(info.Env(), CleanupWaiter, this);
+    _waiter.reset();
+    Unref();
+  }
+#endif
   irsdk_shutdown();
   this->_capture = {};
   this->ResetTelemetryCache();
@@ -117,6 +133,9 @@ Napi::Value iRacingSdkNode::StopSdk(const Napi::CallbackInfo &info)
 
 Napi::Value iRacingSdkNode::WaitForData(const Napi::CallbackInfo &info)
 {
+#ifndef IRDASHIES_TAPE_CONTROLS
+  if (_waiter) return Napi::Boolean::New(info.Env(), false);
+#endif
   // Figure out the time to wait
   // This will default to the timeout set on the class
   Napi::Number timeout;
@@ -154,6 +173,67 @@ Napi::Value iRacingSdkNode::WaitForData(const Napi::CallbackInfo &info)
   }
   return Napi::Boolean::New(info.Env(), false);
 }
+
+#ifndef IRDASHIES_TAPE_CONTROLS
+static int frameRate(const Napi::CallbackInfo& info) {
+  if (!info.Length() || !info[0].IsNumber()) return 0;
+  const double hz = info[0].As<Napi::Number>().DoubleValue();
+  return hz >= 25 && hz <= 60 ? static_cast<int>(hz) : 0;
+}
+
+void iRacingSdkNode::CleanupWaiter(void* instance) {
+  static_cast<iRacingSdkNode*>(instance)->_waiter.reset();
+}
+
+Napi::Value iRacingSdkNode::StartFrameWaiter(const Napi::CallbackInfo& info) {
+  const int hz = frameRate(info);
+  if (_waiter || !hz || info.Length() != 2 || !info[1].IsFunction())
+    return Napi::Boolean::New(info.Env(), false);
+
+  // Release the startup probe's view. Only the waiter owns live handles now.
+  irsdk_shutdown();
+  _capture.valid = false;
+  _sessionData = nullptr;
+  _lastSessionCt = -1;
+  auto waiter = std::make_unique<irdashies::irsdk::FrameWaiter>();
+  if (!waiter->start(info.Env(), info[1], hz) ||
+      napi_add_env_cleanup_hook(info.Env(), CleanupWaiter, this) != napi_ok)
+    return Napi::Boolean::New(info.Env(), false);
+  Ref(); // Keep the cleanup hook's target alive until stopSDK or env teardown.
+  _waiter = std::move(waiter);
+  return Napi::Boolean::New(info.Env(), true);
+}
+
+Napi::Value iRacingSdkNode::SetFrameRate(const Napi::CallbackInfo& info) {
+  const int hz = frameRate(info);
+  if (_waiter && hz) _waiter->setRate(hz);
+  return info.Env().Undefined();
+}
+
+Napi::Value iRacingSdkNode::ReadFrame(const Napi::CallbackInfo& info) {
+  const bool hadFrame = _capture.valid;
+  const auto previous = _capture.header;
+  const int result = _waiter ? _waiter->read(_capture) : 0;
+  if (result == -1 || (result == 1 && (!hadFrame ||
+      !irdashies::irsdk::sameLayout(previous, _capture.header)))) {
+    ResetTelemetryCache();
+    _lastSessionCt = -1;
+    _sessionData = nullptr;
+  }
+  return Napi::Number::New(info.Env(), result);
+}
+
+Napi::Value iRacingSdkNode::TakeFrameStats(const Napi::CallbackInfo& info) {
+  if (!_waiter) return info.Env().Undefined();
+  const auto stats = _waiter->takeStats();
+  auto result = Napi::Object::New(info.Env());
+  result.Set("captured", static_cast<double>(stats.captured));
+  result.Set("skipped", static_cast<double>(stats.skipped));
+  result.Set("overflow", static_cast<double>(stats.overflow));
+  result.Set("sampledOut", static_cast<double>(stats.sampledOut));
+  return result;
+}
+#endif
 
 #ifdef IRDASHIES_TAPE_CONTROLS
 Napi::Value iRacingSdkNode::GetTapeReplayStatus(const Napi::CallbackInfo &info)
@@ -277,12 +357,18 @@ Napi::Value iRacingSdkNode::BroadcastMessage(const Napi::CallbackInfo &info)
 // SDK State Getters
 Napi::Value iRacingSdkNode::IsRunning(const Napi::CallbackInfo &info)
 {
+#ifndef IRDASHIES_TAPE_CONTROLS
+  if (_waiter) return Napi::Boolean::New(info.Env(), _waiter->connected());
+#endif
   bool result = irsdk_isConnected();
   return Napi::Boolean::New(info.Env(), result);
 }
 
 Napi::Value iRacingSdkNode::GetSessionVersionNum(const Napi::CallbackInfo &info)
 {
+#ifndef IRDASHIES_TAPE_CONTROLS
+  if (_waiter) return Napi::Number::New(info.Env(), _capture.valid ? _capture.header.sessionInfoUpdate : -1);
+#endif
   int sessVer = irsdk_getSessionInfoStrUpdate();
   return Napi::Number::New(info.Env(), sessVer);
 }
@@ -465,6 +551,12 @@ std::string ConvertToUTF8(const char* input) {
 
 Napi::Value iRacingSdkNode::GetSessionData(const Napi::CallbackInfo &info)
 {
+#ifndef IRDASHIES_TAPE_CONTROLS
+  if (_waiter) {
+    _lastSessionCt = _capture.valid ? _capture.header.sessionInfoUpdate : -1;
+    return Napi::String::New(info.Env(), ConvertToUTF8(_waiter->sessionText()));
+  }
+#endif
   int latestUpdate = irsdk_getSessionInfoStrUpdate();
   if (this->_lastSessionCt != latestUpdate) {
     printf("Session data has been updated (prev: %d, new: %d)\n", this->_lastSessionCt, latestUpdate);

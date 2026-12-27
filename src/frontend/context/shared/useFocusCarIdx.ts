@@ -19,12 +19,9 @@ export const useFocusCarIdx = (): number | undefined => {
   const driverCarIdx = useDriverCarIdx();
   const camCarIdx = useTrackStateSelector(trackStateSelectors.focusCarIdx);
 
-  // If we have a valid camera target, always use that
-  // This works in all scenarios: racing, spectating, replays, spotting
   if (camCarIdx !== undefined && camCarIdx !== null && camCarIdx >= 0) {
     return camCarIdx;
   }
 
-  // Fallback to driver's car index if no camera target
   return driverCarIdx;
 };

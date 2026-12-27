@@ -57,6 +57,68 @@ describe('ReferenceLapProcessor', () => {
     expect(save).toHaveBeenCalledOnce();
   });
 
+  it('saves, loads and publishes a league class car under its sim class', () => {
+    const save = vi.fn();
+    const load = vi.fn(() => null);
+    const processor = new ReferenceLapProcessor({ load, save });
+    const leagueSession = session();
+    leagueSession.DriverInfo.Drivers = [
+      { CarIdx: 0, CarClassID: 900001, SimCarClassID: 12 } as never,
+    ];
+    processor.init(leagueSession);
+    runCleanLap(processor, frame);
+
+    expect(load).toHaveBeenCalledWith(7, 9, 12);
+    expect(save).toHaveBeenCalledWith(7, 9, 12, expect.anything());
+    expect(processor.snapshot().persistedLaps[0][0]).toBe(12);
+  });
+
+  it('shares one sim class lap between league classes and ignores league remaps', () => {
+    const stored = { startTime: 0, finishTime: 50 } as never;
+    const load = vi.fn(() => stored);
+    const processor = new ReferenceLapProcessor({ load, save: vi.fn() });
+    const leagueSession = session();
+    leagueSession.DriverInfo.Drivers = [
+      { CarIdx: 0, CarClassID: 900000, SimCarClassID: 12 } as never,
+      { CarIdx: 1, CarClassID: 900001, SimCarClassID: 12 } as never,
+    ];
+    processor.init(leagueSession);
+    expect(load).toHaveBeenCalledOnce();
+    expect(processor.snapshot().persistedLaps).toEqual([[12, stored]]);
+
+    const remapped = session();
+    remapped.DriverInfo.Drivers = [
+      { CarIdx: 0, CarClassID: 900001, SimCarClassID: 12 } as never,
+      { CarIdx: 1, CarClassID: 900000, SimCarClassID: 12 } as never,
+    ];
+    const version = processor.snapshot().version;
+    processor.init(remapped);
+    expect(load).toHaveBeenCalledOnce();
+    expect(processor.snapshot().version).toBe(version);
+  });
+
+  it('keeps each sim class lap apart in a league class mixing sim classes', () => {
+    const save = vi.fn();
+    const fasterCarLap = { startTime: 0, finishTime: 40 } as never;
+    const load = vi.fn((_series: number, _track: number, classId: number) =>
+      classId === 12 ? fasterCarLap : null
+    );
+    const processor = new ReferenceLapProcessor({ load, save });
+    const mixed = session();
+    mixed.DriverInfo.Drivers = [
+      { CarIdx: 1, CarClassID: 900000, SimCarClassID: 12 } as never,
+      { CarIdx: 0, CarClassID: 900000, SimCarClassID: 13 } as never,
+    ];
+    processor.init(mixed);
+    runCleanLap(processor, frame);
+
+    const snapshot = processor.snapshot();
+    expect(snapshot.bestLaps.map(([carIdx]) => carIdx)).toEqual([0]);
+    expect(new Map(snapshot.persistedLaps).get(12)).toBe(fasterCarLap);
+    expect(new Map(snapshot.persistedLaps).get(13)?.finishTime).toBe(60);
+    expect(save).toHaveBeenCalledWith(7, 9, 13, expect.anything());
+  });
+
   it('records a km/h speed trace on the player lap only', () => {
     const twoCarSession = session();
     twoCarSession.DriverInfo.DriverCarIdx = 0;

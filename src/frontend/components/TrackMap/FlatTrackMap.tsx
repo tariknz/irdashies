@@ -2,13 +2,15 @@ import { useDriverProgress } from './hooks/useDriverProgress';
 import { useFlatTrackMapSettings } from './hooks/useFlatTrackMapSettings';
 import { useHighlightColor } from './hooks/useHighlightColor';
 import { useTrackId } from './hooks/useTrackId';
+import { usePitExitMarker } from './hooks/usePitExitMarker';
 import { FlatTrackMapCanvas } from './FlatTrackMapCanvas';
-import { useTrackDrawing } from '@irdashies/domain/track';
+import { useSessionTrackDrawing } from '@irdashies/domain/track';
 import {
   useSessionVisibility,
   useTrackStateSnapshot,
 } from '@irdashies/context';
 import { useDriverLivePositions } from '@irdashies/domain';
+import { useT } from '@irdashies/i18n';
 
 const debug = import.meta.env.DEV || import.meta.env.MODE === 'storybook';
 
@@ -16,6 +18,7 @@ const debug = import.meta.env.DEV || import.meta.env.MODE === 'storybook';
 const EMBEDDED_MAX_FPS = 30;
 
 export const FlatTrackMap = ({ embedded = false }: { embedded?: boolean }) => {
+  const t = useT('widgets/flatmap');
   const trackId = useTrackId();
   const { drivers: driversTrackData } = useDriverProgress();
   const settings = useFlatTrackMapSettings();
@@ -24,9 +27,10 @@ export const FlatTrackMap = ({ embedded = false }: { embedded?: boolean }) => {
   const driverLivePositions = useDriverLivePositions({
     enabled: (settings?.displayMode ?? 'carNumber') === 'livePosition',
   });
+  const pitExit = usePitExitMarker(settings?.pitExitEstimate);
 
   const sessionVisible = useSessionVisibility(settings?.sessionVisibility);
-  const trackDrawing = useTrackDrawing(
+  const trackDrawing = useSessionTrackDrawing(
     sessionVisible && (!settings?.showOnlyWhenOnTrack || isOnTrack)
       ? trackId
       : undefined
@@ -34,7 +38,6 @@ export const FlatTrackMap = ({ embedded = false }: { embedded?: boolean }) => {
 
   if (!sessionVisible) return <></>;
 
-  // Hide if showOnlyWhenOnTrack is enabled and player is not on track
   if (settings?.showOnlyWhenOnTrack && !isOnTrack) {
     return <></>;
   }
@@ -42,7 +45,7 @@ export const FlatTrackMap = ({ embedded = false }: { embedded?: boolean }) => {
   if (!trackId || !trackDrawing) {
     return debug ? (
       <div className="w-full h-full flex items-center justify-center text-white">
-        <p>No track data available</p>
+        <p>{t('noTrackData')}</p>
       </div>
     ) : (
       <></>
@@ -68,6 +71,7 @@ export const FlatTrackMap = ({ embedded = false }: { embedded?: boolean }) => {
         invertTrackColors={settings?.invertTrackColors ?? false}
         driverLivePositions={driverLivePositions}
         maxFps={embedded ? EMBEDDED_MAX_FPS : undefined}
+        pitExit={pitExit}
       />
     </div>
   );

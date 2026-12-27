@@ -1,20 +1,20 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import type {
   BrakeCueTone,
   LapTraceColors,
   LapTraceSound,
 } from '@irdashies/types';
 import { getChannelSnapshotStore, useLapTraceStore } from '@irdashies/context';
+import { useT } from '@irdashies/i18n';
 import {
-  playBrakeCue,
-  primeBrakeCueAudio,
-  setBrakeCueOutputDevice,
+  playBrakeCueOn,
+  primeBrakeCueAudioOn,
 } from '@irdashies/utils/brakeCueAudio';
 import type { LapTraceSamples } from '@irdashies/types';
 import {
   normalisePct,
   valueAtDistance,
-} from '@irdashies/utils/lapTrace/lapSamples';
+} from '@irdashies/shared/lapTrace/lapSamples';
 import {
   createBrakeCueLatch,
   createBrakeCueOutput,
@@ -111,6 +111,16 @@ export const useBrakeCue = (
     carDistanceMOverride,
   }: BrakeCueOptions
 ): void => {
+  const t = useT('widgets/laptrace');
+  // The readout changes every few frames, so its words are looked up here once
+  // and a frame only puts the metres between them.
+  const readout = useMemo(() => {
+    const [beforeMetres, afterMetres = ''] = t('common:measure.metres.short', {
+      value: '|',
+    }).split('|');
+    return { brake: t('brakeCue.brake.short'), beforeMetres, afterMetres };
+  }, [t]);
+
   const sample = useRef({
     lapDistPct: -1,
     speedMs: 0,
@@ -158,12 +168,7 @@ export const useBrakeCue = (
 
   useEffect(() => {
     resetBrakeCueLatch(latch.current);
-    if (playAudio && volume > 0) {
-      // Select the device before priming, so the context is opened on the
-      // right sink rather than being switched after the fact.
-      setBrakeCueOutputDevice(audioDeviceId);
-      primeBrakeCueAudio();
-    }
+    if (playAudio && volume > 0) primeBrakeCueAudioOn(audioDeviceId);
 
     const horizontal = isBrakeCueHorizontal(side);
 
@@ -204,7 +209,8 @@ export const useBrakeCue = (
           !!referenceLap,
       });
 
-      if (out.fire && playAudio) playBrakeCue(out.fire, volume, cues);
+      if (out.fire && playAudio)
+        playBrakeCueOn(audioDeviceId, out.fire, volume, cues);
 
       if (!showBars) return;
 
@@ -259,9 +265,9 @@ export const useBrakeCue = (
       if (distanceEl) {
         const text =
           out.tone === 'red'
-            ? 'BRAKE'
+            ? readout.brake
             : Number.isFinite(out.distanceM)
-              ? `${Math.max(0, Math.round(out.distanceM))}m`
+              ? `${readout.beforeMetres}${Math.max(0, Math.round(out.distanceM))}${readout.afterMetres}`
               : '';
         if (text !== lastDistanceText) {
           distanceEl.textContent = text;
@@ -304,5 +310,6 @@ export const useBrakeCue = (
     cues,
     colors,
     carDistanceMOverride,
+    readout,
   ]);
 };

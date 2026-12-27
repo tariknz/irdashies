@@ -9,8 +9,11 @@ import type {
 import type { ReplayContextSnapshot } from './replayContext';
 import type { ReplayTimecodeSnapshot } from './replayTimecode';
 import type { RacePlanProgressSnapshot } from './racePlanProgress';
-import type { PitStopsSnapshot } from './pitStops';
+import type { PitStopsSnapshot, TyreHistoryUpdate } from './pitStops';
+import type { CameraStateSnapshot } from './camera';
 import type { PitLaneCalibration } from '../pitLane';
+import type { SessionBestLapSnapshot } from '../lapTrace';
+import type { PitStopEstimateSnapshot } from '../pitStop';
 
 export type SessionLifecycleEvent =
   | { type: 'enter'; replay: boolean }
@@ -29,6 +32,7 @@ export interface ChannelPayloads {
   'lap-times.snapshot': LapTimesSnapshot;
   'lap-log.snapshot': LapLogSnapshot;
   'lap-history.snapshot': LapHistorySnapshot;
+  'pit-stop-estimate.snapshot': PitStopEstimateSnapshot;
   'reference-laps.snapshot': ReferenceLapsSnapshot;
   'radar.snapshot': RadarSnapshot;
   'radio.snapshot': RadioSnapshot;
@@ -38,7 +42,9 @@ export interface ChannelPayloads {
   'session-bar.snapshot': SessionBarSnapshot;
   'standings.snapshot': StandingsSnapshot;
   'track-state.snapshot': TrackStateSnapshot;
+  'map-driver-status.snapshot': MapDriverStatusSnapshot;
   'lap-trace.sample': LapTraceSampleSnapshot;
+  'lap-trace.session-best': SessionBestLapSnapshot;
   'session.lifecycle': SessionLifecycleEvent;
   'raceControl.incidents': Incident;
   /**
@@ -52,6 +58,19 @@ export interface ChannelPayloads {
   'streamchat.emotes': StreamChatEmotesSnapshot;
   'race-plan.progress': RacePlanProgressSnapshot;
   'pit-stops.snapshot': PitStopsSnapshot;
+  'grid.playback': import('../gridPlayback').GridPlayback;
+  'tyre-history.snapshot': TyreHistoryUpdate | null;
+  'camera.state': CameraStateSnapshot;
+}
+
+export type MapDriverStatus = 'repair' | 'penalty' | 'slowdown';
+export type MapDriverStatusByCarIdx = Readonly<
+  Partial<Record<number, MapDriverStatus>>
+>;
+
+export interface MapDriverStatusSnapshot {
+  readonly statusByCarIdx: MapDriverStatusByCarIdx | null;
+  readonly version: number;
 }
 
 export interface TrackStateSnapshot {
@@ -157,6 +176,16 @@ export interface LapTraceSampleSnapshot {
    * supported sim has one working signal.
    */
   simLapInvalidated: boolean;
+  /**
+   * The player's car is off the track surface (PlayerTrackSurface OffTrack).
+   * Both sims publish it; iRacing counts it from four wheels off.
+   */
+  offTrack: boolean;
+  /**
+   * LMU's track-limits penalty points for the player, cumulative; 0 on a sim
+   * without them. A rise marks where on the lap a track-limits strike landed.
+   */
+  trackLimitsPoints: number;
   version: number;
 }
 
@@ -200,9 +229,13 @@ export interface RadarCar {
    * Where `lane` came from: the standing-start grid or the pace line (both
    * known from the sim), the spotter calling this car alongside, a side
    * remembered after the overlap ended, a guess that two rivals level with
-   * each other must be side by side, or nothing (drawn in our lane).
+   * each other must be side by side, a measured world position, or nothing
+   * (drawn in our lane).
    */
-  laneSource: 'none' | 'grid' | 'pace' | 'spotter' | 'memory' | 'pair';
+  laneSource:
+    'none' | 'grid' | 'pace' | 'spotter' | 'memory' | 'pair' | 'world';
+  lateralM?: number;
+  headingRad?: number;
   onPitRoad: boolean;
   offTrack: boolean;
 }
@@ -264,6 +297,8 @@ export interface RadarSnapshot {
    * is half a lane over. 0 outside formations.
    */
   roadLane: number;
+  mapFrame?: readonly number[] | null;
+  roadEdges?: readonly number[] | null;
   /** Only cars within the processor's range, nearest first. */
   cars: readonly RadarCar[];
   /**
@@ -284,15 +319,13 @@ export interface RadarSnapshot {
  * that judgement so consumers do not each re-derive it.
  */
 export interface CarSystemAdjustment {
-  /** Telemetry variable name, e.g. 'dcABS'. Stable identity for the row. */
-  key: string;
   /**
-   * The catalogue name, e.g. 'ABS'. Not necessarily what is on screen: a car
-   * that wires this channel to a different control renames it at render, via
-   * `resolveCarSystemDefinition`. Resolving it here instead would mean giving
-   * the processor a car identity it does not otherwise need.
+   * Telemetry variable name, e.g. 'dcABS'. Stable identity for the row. Its
+   * name on screen comes from the catalogue at render, in the window's
+   * language and via `resolveCarSystemDefinition`, because a car can wire the
+   * channel to a different control.
    */
-  label: string;
+  key: string;
   value: number;
   /** True only when the car's scale is unsigned and the value is 0. */
   isOff: boolean;
@@ -405,6 +438,7 @@ export interface SessionBarSnapshot {
   playerOverallPosition: number;
   playerClassPosition: number;
   playerClassSize: number;
+  playerStrengthOfField?: number;
   competitorCarIds: readonly number[];
   competitorPositions: readonly number[];
   lastLapTopSpeed: number | null;
@@ -472,6 +506,18 @@ export interface LapHistorySnapshot {
   sessionTime: readonly number[];
   /** In-class position at the crossing. 0 when unknown. */
   classPosition: readonly number[];
+  /**
+   * Overall race position at the crossing, recorded from the sim while league
+   * mode is active so the display can rank the cars of each league class.
+   * Absent when league mode has not been active this session; 0 when unknown.
+   */
+  position?: readonly number[];
+  /**
+   * 1 for each car, indexed by CarIdx, whose ring has overwritten crossings,
+   * so its oldest retained crossing is not its first. Absent in history
+   * saved before it was recorded.
+   */
+  dropped?: readonly number[];
   /** LAP_CROSSING_* bit flags. */
   flags: readonly number[];
   sessionNum: number | null;
@@ -495,6 +541,22 @@ export interface SessionTimingSnapshot {
   version: number;
 }
 
+export const EMPTY_SESSION_TIMING: Readonly<SessionTimingSnapshot> = {
+  state: 0,
+  currentLap: 0,
+  totalLaps: 0,
+  time: 0,
+  timeTotal: 0,
+  timeRemaining: 0,
+  greenFlagTimestamp: 0,
+  isFixedLapRace: true,
+  totalRaceLaps: 0,
+  totalRaceTime: 0,
+  adjustedRaceTime: 0,
+  sessionNum: null,
+  version: 0,
+};
+
 export interface RadioSnapshot {
   /** Cars transmitting on the current SDK frame, excluding the idle sentinel. */
   transmittingCarIdxs: readonly number[];
@@ -516,11 +578,14 @@ export interface StandingsSnapshot {
   carIdxF2Time: number[];
   carIdxPosition: number[];
   carIdxClassPosition: number[];
+  carIdxSimPosition?: number[];
+  carIdxSimClassPosition?: number[];
   carIdxBestLapTime: number[];
   carIdxLastLapTime: number[];
   carIdxEstTime: number[];
   carIdxOnPitRoad: boolean[];
   carIdxLap: number[];
+  carIdxLapCompleted: number[];
   carIdxLapDistPct: number[];
   carIdxTrackSurface: number[];
   carIdxTireCompound: number[];
@@ -564,6 +629,7 @@ export interface StandingsSnapshot {
    * `lmuFinishStateFromCode` turns an entry into something to draw.
    */
   carIdxFinishStatus: number[];
+  carIdxPitState: number[];
   /**
    * Seconds a time penalty will add, per car. 0 for a clean car and for the
    * two kinds served on track. Empty wherever `carIdxPenaltyKind` is.
@@ -586,6 +652,7 @@ export interface StandingsSnapshot {
   sessionTime: number;
   sessionState: number;
   lastPitLap: (number | undefined)[];
+  firstObservedLap: (number | undefined)[];
   previousCarTrackSurface: (number | undefined)[];
   /** Current calculated in-class position, indexed by CarIdx. */
   liveClassPosition: (number | undefined)[];
@@ -660,6 +727,10 @@ export interface FuelProjectionEngineSnapshot {
   lastLapDistPct: number;
   lastSessionFlags: number;
   wasOnPitRoad: boolean;
+  /** Virtual energy at the start of the current lap, percent. 0 = no VE car. */
+  lapStartVirtualEnergy: number;
+  /** Virtual energy topped up during the current lap, percent. */
+  accumulatedEnergyRefill: number;
 }
 
 export interface FuelProjectionSnapshot {
@@ -690,6 +761,20 @@ export interface FuelProjectionSnapshot {
   fuelTankCapacity?: number;
   completedLaps: readonly FuelLapData[];
   engine: FuelProjectionEngineSnapshot;
+  /**
+   * Virtual energy remaining, as a percent of the car's budget. Only set for
+   * LMU cars whose shared-memory block exports it; undefined everywhere else.
+   * A fuel-limited LMU car reports 0, so "> 0" is the energy-car test.
+   */
+  virtualEnergyPct?: number;
+  /** The budget virtualEnergyPct counts down from (LMU REST, usually 100). */
+  maxVirtualEnergy?: number;
+  /** Setup fuel ratio in litres per percent of virtual energy (LMU garage). */
+  fuelRatio?: number;
+  /** Virtual energy used so far in the current lap, percent. */
+  currentLapVirtualEnergyUsage?: number;
+  /** Virtual energy used on the most recent completed lap, percent. */
+  lastLapVirtualEnergyUsage?: number;
 }
 
 export type ChannelName = keyof ChannelPayloads;
@@ -727,6 +812,11 @@ export const channelRegistry = {
     kind: 'snapshot',
     defaultRateHz: 5,
     maxRateHz: 25,
+  },
+  'pit-stop-estimate.snapshot': {
+    kind: 'snapshot',
+    defaultRateHz: 10,
+    maxRateHz: 10,
   },
   'lap-times.snapshot': {
     kind: 'snapshot',
@@ -807,10 +897,27 @@ export const channelRegistry = {
     defaultRateHz: 25,
     maxRateHz: 25,
   },
+  'map-driver-status.snapshot': {
+    kind: 'snapshot',
+    defaultRateHz: 5,
+    maxRateHz: 5,
+  },
   'lap-trace.sample': {
     kind: 'snapshot',
     defaultRateHz: 60,
     maxRateHz: 60,
+  },
+  'lap-trace.session-best': {
+    kind: 'snapshot',
+    defaultRateHz: 2,
+    maxRateHz: 2,
+  },
+  'grid.playback': { kind: 'snapshot', defaultRateHz: 10, maxRateHz: 10 },
+  // Publishes on change only: the sim switched camera group, camera or car.
+  'camera.state': {
+    kind: 'snapshot',
+    defaultRateHz: 5,
+    maxRateHz: 10,
   },
   'session.lifecycle': { kind: 'event' },
   'raceControl.incidents': { kind: 'event' },
@@ -855,7 +962,28 @@ export const channelRegistry = {
     defaultRateHz: 2,
     maxRateHz: 4,
   },
+  'tyre-history.snapshot': {
+    kind: 'snapshot',
+    defaultRateHz: 2,
+    maxRateHz: 2,
+  },
 } as const satisfies ChannelRegistry;
+
+export function requestedChannelRate(
+  channel: ChannelName,
+  consumers: Iterable<{ readonly rateHz?: number }>
+): number | undefined {
+  const definition = channelRegistry[channel];
+  const defaultRate =
+    definition.kind === 'snapshot' ? definition.defaultRateHz : undefined;
+  let highest: number | undefined;
+  for (const consumer of consumers) {
+    const rate = consumer.rateHz ?? defaultRate;
+    if (rate !== undefined)
+      highest = highest === undefined ? rate : Math.max(highest, rate);
+  }
+  return highest;
+}
 
 export interface ChannelBridge {
   subscribe<K extends ChannelName>(

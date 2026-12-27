@@ -41,6 +41,7 @@ describe('ReplayDirectorRuntime', () => {
         changeReplaySpeed: vi.fn(),
         triggerReplaySessionSearch: vi.fn(),
         changeCameraNumber: vi.fn(),
+        changeReplayPosition: vi.fn(),
       };
       vi.mocked(getCurrentBridge).mockReturnValue(
         bridge as unknown as IrSdkSourceBridge
@@ -85,15 +86,22 @@ describe('ReplayDirectorRuntime', () => {
         playSpeed,
         slowMotion
       );
-      expect(bridge.triggerReplaySessionSearch).toHaveBeenCalledExactlyOnceWith(
-        2,
-        120950
-      );
-      expect(bridge.changeCameraNumber).toHaveBeenCalledExactlyOnceWith(
-        '042',
-        3,
-        5
-      );
+      if (playSpeed === 0) {
+        expect(bridge.changeReplayPosition).toHaveBeenCalledExactlyOnceWith(
+          0,
+          6000
+        );
+      } else
+        expect(
+          bridge.triggerReplaySessionSearch
+        ).toHaveBeenCalledExactlyOnceWith(2, 120950);
+      expect(bridge.changeCameraNumber).not.toHaveBeenCalled();
+      telemetryCallback({
+        IsReplayPlaying: { value: [false] },
+        ReplayFrameNumEnd: { value: [96964] },
+        ReplaySessionNum: { value: [-1] },
+        SessionNum: { value: [-1] },
+      } as unknown as Telemetry);
       const elapsed = playSpeed === 2 ? 1 : 4;
       vi.setSystemTime(elapsed * 1000);
       telemetryCallback({
@@ -110,6 +118,16 @@ describe('ReplayDirectorRuntime', () => {
         })
       );
       const speed = slowMotion ? 1 / playSpeed : playSpeed;
+      telemetryCallback({
+        ...departure,
+        ReplaySessionTime: { value: [120.95 + elapsed * speed] },
+        CamCarIdx: { value: [1] },
+      } as unknown as Telemetry);
+      expect(bridge.changeCameraNumber).toHaveBeenCalledExactlyOnceWith(
+        '042',
+        3,
+        5
+      );
       telemetryCallback({
         ...departure,
         ReplaySessionTime: { value: [120.95 + elapsed * speed] },
@@ -170,6 +188,43 @@ describe('ReplayDirectorRuntime', () => {
       runtime.dispose();
     }
   );
+
+  it('clears the cut and publishes inactive on an event change or disconnect', async () => {
+    const bridge = {
+      onSessionData: vi.fn<IrSdkSourceBridge['onSessionData']>(),
+      onTelemetry: vi.fn<IrSdkSourceBridge['onTelemetry']>(),
+      triggerReplaySessionSearch: vi.fn(),
+      changeReplaySpeed: vi.fn(),
+    };
+    vi.mocked(getCurrentBridge).mockReturnValue(
+      bridge as unknown as IrSdkSourceBridge
+    );
+    const bus = new ChannelBus();
+    const lifecycle = createSessionLifecycle();
+    const runtime = new ReplayDirectorRuntime(bus, lifecycle, () => null);
+    subscribe(bus);
+    const publish = vi.spyOn(bus, 'publish');
+    const session = (id: number) =>
+      bridge.onSessionData.mock.calls[0][0]({
+        WeekendInfo: { SubSessionID: id },
+      } as Session);
+    session(10);
+    for (const reset of [() => session(11), () => lifecycle._onDisconnect()]) {
+      bridge.onTelemetry.mock.calls[0][0]({
+        IsReplayPlaying: { value: [true] },
+      } as unknown as Telemetry);
+      runtime.cut();
+      reset();
+      expect(publish).toHaveBeenLastCalledWith(
+        'replay.timecode',
+        expect.objectContaining({ active: false })
+      );
+      await runtime.backToProgram();
+      expect(bridge.triggerReplaySessionSearch).not.toHaveBeenCalled();
+    }
+    runtime.dispose();
+    bus.dispose();
+  });
 
   it('detaches both listeners on every swap and skips idle frames', () => {
     const off = vi.fn();

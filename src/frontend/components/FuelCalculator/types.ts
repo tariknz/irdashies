@@ -1,9 +1,8 @@
-import type {
-  SessionVisibilitySettings,
-  LayoutNode,
+export type {
   FuelLapData,
+  FuelConfig as FuelCalculatorSettings,
+  BoxConfig,
 } from '@irdashies/types';
-export type { FuelLapData };
 
 /**
  * Complete fuel calculation result
@@ -31,6 +30,8 @@ export interface FuelCalculation {
   maxLapUsage: number;
   /** Estimated number of laps possible with current fuel */
   lapsWithFuel: number;
+  /** Laps possible within both fuel and virtual energy; undefined until verified */
+  lapsWithBudget?: number;
   /** Number of laps remaining in the session */
   lapsRemaining: number;
   /** Total laps in the session */
@@ -41,6 +42,8 @@ export interface FuelCalculation {
   fuelToFinish: number;
   /** Amount of fuel to add at next pit stop (liters) */
   fuelToAdd: number;
+  /** Fuel level expected at the planned energy stop (liters) */
+  plannedStopFuel?: number;
   /** Earliest lap to pit (current lap + 1) */
   pitWindowOpen: number;
   /** Latest lap to pit before running out of fuel */
@@ -77,113 +80,32 @@ export interface FuelCalculation {
   fuelStatus?: 'safe' | 'caution' | 'danger';
   /** Minimum and maximum number of laps estimated in the session at the current pace */
   lapsRange?: [number, number];
-}
-
-/**
- * Fuel calculator widget settings
- */
-export interface FuelCalculatorSettings {
-  showOnlyWhenOnTrack: boolean;
-  /** Fuel units to display */
-  fuelUnits: 'L' | 'gal';
-  /** Layout style */
-  layout: 'vertical' | 'horizontal';
-  /** Show detailed consumption breakdown */
-  showConsumption: boolean;
-  /** Show fuel level */
-  showFuelLevel: boolean;
-  /** Show laps remaining */
-  showLapsRemaining: boolean;
-  /** Show minimum fuel consumption */
-  showMin: boolean;
-  /** Show live current lap consumption */
-  showCurrentLap: boolean;
-  showQualifyConsumption?: boolean;
-  /** Show consumption for last lap */
-  showLastLap: boolean;
-  /** Show average over last 3 laps */
-  show3LapAvg: boolean;
-  /** Show average over last 10 laps */
-  show10LapAvg: boolean;
-  /** Show maximum fuel consumption */
-  showMax: boolean;
-  /** Show pit window information */
-  showPitWindow: boolean;
-  /** Show endurance strategy (total pit stops for entire session) */
-  showEnduranceStrategy: boolean;
-  /** Show fuel scenarios (target consumption for different lap counts) */
-  showFuelScenarios: boolean;
-  /** Show fuel required for min/avg/max consumption */
-  showFuelRequired: boolean;
-  /** Show fuel history */
-  showFuelHistory: boolean;
-  /** Fuel history display type */
-  fuelHistoryType: 'line' | 'histogram' | 'table';
-  /** Number of completed laps shown in the history table. */
-  fuelHistoryLapCount?: number;
-  /** Safety margin percentage (0-1) */
-  safetyMargin: number;
-  manualTarget?: number;
-  /** Background opacity (0-100) */
-  background: { opacity: number };
-  /** Display mode for fuel required column: 'toFinish' shows total fuel needed, 'toAdd' shows fuel to add at stop */
-  fuelRequiredMode: 'toFinish' | 'toAdd';
-  enableTargetPitLap?: boolean;
-  targetPitLap?: number;
-  targetPitLapBasis?: 'avg' | 'avg10' | 'last' | 'max' | 'min' | 'qual';
-
-  /** Number of laps to use for AVG calculation (default: 3) */
-  avgLapsCount?: number;
-  useGeneralFontSize?: boolean;
-  useGeneralCompactMode?: boolean;
-
-  sessionVisibility: SessionVisibilitySettings;
+  /** Current virtual energy, percent of budget (LMU energy-limited cars only) */
+  virtualEnergy?: number;
+  /** The virtual energy budget in percent (LMU, usually 100) */
+  maxVirtualEnergy?: number;
+  /** Whether the car runs on a virtual-energy budget (LMU Hypercar/LMDh) */
+  isEnergyLimited?: boolean;
+  /** True when an energy-limited car lacks a current reading or measured usage */
+  energyUnverified?: boolean;
+  /** Virtual energy used on the most recent completed lap (percent) */
+  lastLapVirtualEnergyUsage?: number;
+  /** Average virtual energy consumption per lap (percent) */
+  avgVirtualEnergyPerLap?: number;
+  /** Estimated laps possible with the current virtual energy */
+  lapsWithEnergy?: number;
+  /** Virtual energy needed to finish the race (percent) */
+  energyToFinish?: number;
+  /** Virtual energy to add at the next pit stop (percent) */
+  energyToAdd?: number;
+  /** Fuel ratio from the garage setup (litres per percent of virtual energy) */
+  currentFuelRatio?: number;
   /**
-   * Box Layout Configuration
-   * Defines the structure of boxes and which widgets they contain
+   * Recommended fuel ratio (litres per percent of virtual energy) from
+   * measured consumption -- the ratio at which fuel and virtual energy run
+   * out on the same lap.
    */
-  layoutConfig?: BoxConfig[];
-  /** Recursive Layout Tree (Supersedes layoutConfig) */
-  layoutTree?: LayoutNode;
-  /** Per-widget styling overrides (e.g. fontSize) */
-  widgetStyles?: Record<
-    string,
-    {
-      fontSize?: number;
-      labelFontSize?: number;
-      valueFontSize?: number;
-      barFontSize?: number;
-      height?: number;
-    }
-  >;
-  /** Order of rows in the consumption grid (curr, avg, max, last, min) */
-  consumptionGridOrder?: string[];
-  /** Percentage thresholds for fuel status colors (0-100) */
-  fuelStatusThresholds?: {
-    green: number;
-    amber: number;
-    red: number;
-  };
-  /** Basis for fuel status coloring consumption calculation */
-  fuelStatusBasis?: 'last' | 'avg' | 'min' | 'max';
-  /** Number of laps remaining that triggers Red status regardless of percentage */
-  fuelStatusRedLaps?: number;
-  /** Whether to use persistence for lap history */
-  enableStorage?: boolean;
-  /** Whether to enable debug logging to file */
-  enableLogging?: boolean;
-  /** Whether to show the fuel status border color (green/orange/red) */
-  showFuelStatusBorder?: boolean;
-}
-
-export interface BoxConfig {
-  id: string;
-  /** Layout flow for widgets in this box */
-  flow?: 'vertical' | 'horizontal';
-  /** Width of the box relative to container */
-  width?: '1/1' | '1/2' | '1/3' | '1/4';
-  /** Widgets contained in this box, in order */
-  widgets: string[];
+  recommendedFuelRatio?: number;
 }
 
 /** Available widgets for the Fuel Calculator */

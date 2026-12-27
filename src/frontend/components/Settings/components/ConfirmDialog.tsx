@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
 import { TrashIcon } from '@phosphor-icons/react';
+import { useT } from '@irdashies/i18n';
 
 interface ConfirmDialogProps {
   isOpen: boolean;
@@ -7,8 +8,10 @@ interface ConfirmDialogProps {
   message: string;
   confirmText?: string;
   cancelText?: string;
+  secondaryText?: string;
   onConfirm: () => void;
   onCancel: () => void;
+  onSecondary?: () => void;
   variant?: 'danger' | 'warning' | 'info';
 }
 
@@ -16,17 +19,23 @@ export const ConfirmDialog = ({
   isOpen,
   title,
   message,
-  confirmText = 'Confirm',
-  cancelText = 'Cancel',
+  confirmText,
+  cancelText,
+  secondaryText,
   onConfirm,
   onCancel,
+  onSecondary,
   variant = 'danger',
 }: ConfirmDialogProps) => {
+  const t = useT('common');
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const messageId = useId();
+  // With a second choice the confirm button may undo something, as Replace
+  // does, so the safe Cancel takes the first focus there too.
+  const focusCancel = variant === 'danger' || Boolean(secondaryText);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -50,10 +59,7 @@ export const ConfirmDialog = ({
       branch = branch.parentElement;
       if (branch === document.body) break;
     }
-    (variant === 'danger'
-      ? cancelButtonRef
-      : confirmButtonRef
-    ).current?.focus();
+    (focusCancel ? cancelButtonRef : confirmButtonRef).current?.focus();
 
     return () => {
       for (const { element, inert } of background) {
@@ -69,7 +75,7 @@ export const ConfirmDialog = ({
         opener.focus();
       else fallback?.focus();
     };
-  }, [isOpen, variant]);
+  }, [isOpen, focusCancel]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -137,13 +143,11 @@ export const ConfirmDialog = ({
         isOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
       }`}
     >
-      {/* Backdrop */}
       <div
         className="absolute inset-0 bg-black/60 transition-opacity duration-200"
         onClick={onCancel}
       />
 
-      {/* Dialog */}
       <div
         ref={dialogRef}
         role="dialog"
@@ -156,7 +160,6 @@ export const ConfirmDialog = ({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="p-6">
-          {/* Header */}
           <div className="flex items-center mb-4">
             {styles.icon && (
               <span className="text-2xl mr-3">{styles.icon}</span>
@@ -164,22 +167,25 @@ export const ConfirmDialog = ({
             <h3 className="text-lg font-semibold text-white">{title}</h3>
           </div>
 
-          {/* Content */}
           <div className="mb-6">
             <p id={messageId} className="text-slate-300 leading-relaxed">
               {message}
             </p>
           </div>
 
-          {/* Actions */}
           <div className="flex justify-end space-x-3">
             <button
               ref={cancelButtonRef}
               onClick={onCancel}
               className="settings-button"
             >
-              {cancelText}
+              {cancelText ?? t('action.cancel')}
             </button>
+            {secondaryText && onSecondary && (
+              <button onClick={onSecondary} className="settings-button">
+                {secondaryText}
+              </button>
+            )}
             <button
               ref={confirmButtonRef}
               onClick={onConfirm}
@@ -188,7 +194,7 @@ export const ConfirmDialog = ({
               {variant === 'danger' && (
                 <TrashIcon size={16} aria-hidden="true" />
               )}
-              {confirmText}
+              {confirmText ?? t('action.confirm')}
             </button>
           </div>
         </div>

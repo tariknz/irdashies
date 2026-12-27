@@ -24,7 +24,7 @@ Use a user-specified output path when provided; otherwise write to `~/Desktop/ir
 
 ### Hard limit: 2000 characters
 
-Check the character count with `wc -m` after writing. If over 2000, trim until it fits.
+Run `npm run release-notes:check-discord -- "<path>" <version>` on the saved draft. It checks the Discord length limit, closing release link and maintainer credits.
 
 ### Format
 

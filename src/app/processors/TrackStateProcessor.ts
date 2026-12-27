@@ -51,20 +51,6 @@ const copyBooleanArray = (
   return changed;
 };
 
-const copyRoundedPositionArray = (
-  target: number[],
-  source: readonly number[]
-): boolean => {
-  let changed = target.length !== source.length;
-  if (target.length !== source.length) target.length = source.length;
-  for (let index = 0; index < source.length; index += 1) {
-    const current = Math.round(source[index] * 1000) / 1000;
-    if (target[index] !== current) changed = true;
-    target[index] = current;
-  }
-  return changed;
-};
-
 export class TrackStateProcessor implements TelemetryProcessor<TrackStateSnapshot> {
   readonly channel = 'track-state.snapshot';
   readonly tickRateHz = 25;
@@ -109,7 +95,7 @@ export class TrackStateProcessor implements TelemetryProcessor<TrackStateSnapsho
   onFrame(frame: Telemetry): void {
     let changed = false;
     changed =
-      copyRoundedPositionArray(
+      copyArray(
         this.latest.carIdxLapDistPct as number[],
         arrayValue<number>(frame, 'CarIdxLapDistPct')
       ) || changed;

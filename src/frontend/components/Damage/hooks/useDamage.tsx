@@ -1,12 +1,21 @@
 import { useMemo } from 'react';
-import { useCarConditionSnapshot } from '@irdashies/context';
+import {
+  useCarConditionSnapshot,
+  useTrackStateSelector,
+} from '@irdashies/context';
+import type { TrackStateSnapshot } from '@irdashies/types';
 import type { DamageSnapshot } from '../logic';
+import { demoable } from '@irdashies/frontend/widgetDemo/demoable';
+
+const selectEngineWarnings = (snapshot: TrackStateSnapshot) =>
+  snapshot.engineWarnings;
 
 const positive = (value: number | undefined) =>
   value !== undefined && value > 0 ? value : undefined;
 
-export const useDamage = (): DamageSnapshot => {
+const useLiveDamage = (): DamageSnapshot => {
   const car = useCarConditionSnapshot();
+  const engineWarnings = useTrackStateSelector(selectEngineWarnings);
   return useMemo(
     () => ({
       dentSeverity: car?.dentSeverity ? [...car.dentSeverity] : [],
@@ -26,7 +35,10 @@ export const useDamage = (): DamageSnapshot => {
       repairNeeded: car?.repairNeeded === true,
       optRepairNeeded: car?.optRepairNeeded === true,
       bodyDetached: car?.bodyDetached === true,
+      engineWarnings: engineWarnings ?? 0,
     }),
-    [car]
+    [car, engineWarnings]
   );
 };
+
+export const useDamage = demoable(useLiveDamage);

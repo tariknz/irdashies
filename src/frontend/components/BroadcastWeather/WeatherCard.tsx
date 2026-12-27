@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo } from 'react';
 import { shallow } from 'zustand/shallow';
 import {
   CloudRainIcon,
@@ -6,25 +6,25 @@ import {
   SunIcon,
   WindIcon,
 } from '@phosphor-icons/react';
-import { useSessionBarSelector } from '@irdashies/context';
+import { useT, type Translate } from '@irdashies/i18n';
+import { simValueKey } from '../../../locales/valueKey';
+import { useSessionBarSelector, useSessionStore } from '@irdashies/context';
 import type { SessionBarSnapshot } from '@irdashies/types';
-import {
-  describeWeatherChange,
-  RAIN_STOP,
-  type WeatherSample,
-} from './weatherChange';
+import { RAIN_STOP, type WeatherSample } from './weatherChange';
 import { BroadcastEnter } from '../shared/Broadcast/BroadcastEnter';
+import { useWeatherPopup, type WeatherPopup } from './hooks/useWeatherPopup';
 import { useTrackRubberedState } from '@irdashies/domain/weather/useTrackRubberedState';
 
-const WETNESS_LABELS = [
-  '-',
-  'Dry',
-  'Mostly Dry',
-  'Very Lightly Wet',
-  'Lightly Wet',
-  'Moderately Wet',
-  'Very Wet',
-  'Extremely Wet',
+/** By iRacing's TrackWetness; 0 is unknown. */
+const WETNESS_KEYS = [
+  undefined,
+  'common:trackWetness.dry',
+  'common:trackWetness.mostlyDry',
+  'common:trackWetness.veryLightlyWet',
+  'common:trackWetness.lightlyWet',
+  'common:trackWetness.moderatelyWet',
+  'common:trackWetness.veryWet',
+  'common:trackWetness.extremelyWet',
 ];
 
 const selectWeather = (s: SessionBarSnapshot) =>
@@ -63,69 +63,19 @@ const useWeatherSample = () => {
   return { sample, metric: units !== 0 };
 };
 
-interface Popup {
-  headline: string;
-  id: number;
-}
-
-/**
- * Pops the card up on start, whenever conditions change enough to matter,
- * and every `intervalMinutes` (0 = only on change). It hides itself after
- * `showSeconds`.
- */
-const useWeatherPopup = (
-  sample: WeatherSample | undefined,
-  intervalMinutes: number,
-  showSeconds: number
-) => {
-  const [popup, setPopup] = useState<Popup | null>(null);
-  // Conditions as viewers last saw them; slow drifts add up against this.
-  const seen = useRef<WeatherSample | undefined>(undefined);
-  const latest = useRef(sample);
-
-  useEffect(() => {
-    latest.current = sample;
-    if (!sample) return;
-    const headline = seen.current
-      ? describeWeatherChange(seen.current, sample)
-      : 'Conditions';
-    if (!headline) return;
-    seen.current = sample;
-    setPopup((p) => ({ headline, id: (p?.id ?? 0) + 1 }));
-  }, [sample]);
-
-  useEffect(() => {
-    if (!intervalMinutes) return;
-    const id = setInterval(() => {
-      if (!latest.current) return;
-      seen.current = latest.current;
-      setPopup((p) => ({ headline: 'Weather update', id: (p?.id ?? 0) + 1 }));
-    }, intervalMinutes * 60_000);
-    return () => clearInterval(id);
-  }, [intervalMinutes]);
-
-  useEffect(() => {
-    if (!popup) return;
-    const id = setTimeout(() => setPopup(null), showSeconds * 1000);
-    return () => clearTimeout(id);
-  }, [popup, showSeconds]);
-
-  return popup;
-};
-
-const temp = (c: number | undefined, metric: boolean) =>
+const temp = (t: Translate, c: number | undefined, metric: boolean) =>
   c === undefined
     ? '-'
     : metric
-      ? `${c}°C`
-      : `${Math.round((c * 9) / 5 + 32)}°F`;
+      ? t('common:measure.celsius', { value: c })
+      : t('common:measure.fahrenheit', { value: Math.round((c * 9) / 5 + 32) });
 
-const wind = (ms: number | undefined, metric: boolean) =>
+const wind = (t: Translate, ms: number | undefined, metric: boolean) =>
   ms === undefined
     ? '-'
     : metric
-      ? `${Math.round(ms * 3.6)} km/h`
-      : `${Math.round(ms * 2.237)} mph`;
+      ? t('common:measure.kilometresPerHour', { value: Math.round(ms * 3.6) })
+      : t('common:measure.milesPerHour', { value: Math.round(ms * 2.237) });
 
 /** Sun turns, rain falls, a wet track pulses. */
 const WeatherIcon = ({ sample }: { sample: WeatherSample }) => {
@@ -180,7 +130,15 @@ export const WeatherCard = ({
 }) => {
   const { sample, metric } = useWeatherSample();
   const rubber = useTrackRubberedState();
-  const popup = useWeatherPopup(sample, intervalMinutes, showSeconds);
+  const sessionId = useSessionStore(
+    (state) => state.session?.WeekendInfo?.SubSessionID
+  );
+  const popup = useWeatherPopup(
+    sample,
+    intervalMinutes,
+    showSeconds,
+    sessionId
+  );
   if (!popup || !sample) return null;
 
   return (
@@ -200,42 +158,55 @@ export const WeatherView = ({
   metric,
   rubber,
 }: {
-  popup: Popup;
+  popup: WeatherPopup;
   sample: WeatherSample;
   metric: boolean;
+  /** The simulator's own word. */
   rubber?: string;
 }) => {
+  const t = useT('widgets/broadcastweather');
+  const wetnessKey = WETNESS_KEYS[sample.wetness];
   return (
     <BroadcastEnter
       id={popup.id}
       className="overflow-hidden rounded-sm bg-slate-950/(--bg-opacity) text-white"
     >
       <div className="flex justify-between bg-linear-to-r from-sky-700 to-slate-900 px-2 py-0.5 font-bold italic uppercase">
-        <span>Weather</span>
-        <span className="text-cyan-300">{popup.headline}</span>
+        <span>{t('card.title')}</span>
+        <span className="text-cyan-300">{t(`headline.${popup.headline}`)}</span>
       </div>
       <div className="flex items-center gap-3 px-2 py-2 uppercase">
         <WeatherIcon sample={sample} />
         <div className="grid flex-1 grid-cols-3 gap-x-3 gap-y-1 text-sm tabular-nums">
-          <Stat label="Air" value={temp(sample.airTemp, metric)} />
-          <Stat label="Track" value={temp(sample.trackTemp, metric)} />
+          <Stat label={t('card.air')} value={temp(t, sample.airTemp, metric)} />
           <Stat
-            label="Rain"
+            label={t('card.track')}
+            value={temp(t, sample.trackTemp, metric)}
+          />
+          <Stat
+            label={t('card.rain')}
             value={`${Math.round(sample.precipitation * 100)}%`}
           />
           <div className="col-span-2">
             <Stat
-              label="Surface"
-              value={WETNESS_LABELS[sample.wetness] ?? '-'}
+              label={t('card.surface')}
+              value={wetnessKey ? t(wetnessKey) : '-'}
             />
           </div>
           <div className="flex items-end gap-1">
             <WindIcon size={14} className="mb-0.5 text-white/50" />
-            <span className="font-bold">{wind(sample.windSpeed, metric)}</span>
+            <span className="font-bold">
+              {wind(t, sample.windSpeed, metric)}
+            </span>
           </div>
           {rubber && (
             <div className="col-span-3">
-              <Stat label="Rubber" value={rubber} />
+              <Stat
+                label={t('card.rubber')}
+                value={t(`common:trackRubber.${simValueKey(rubber)}`, {
+                  defaultValue: rubber,
+                })}
+              />
             </div>
           )}
         </div>

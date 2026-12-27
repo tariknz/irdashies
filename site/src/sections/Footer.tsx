@@ -1,4 +1,5 @@
 import { GithubLogo, DiscordLogo } from '@phosphor-icons/react';
+import { trackSiteEvent } from '../utils/siteAnalytics';
 
 export function Footer() {
   return (
@@ -14,6 +15,11 @@ export function Footer() {
         <div className="flex items-center gap-6">
           <a
             href="https://github.com/tariknz/irdashies"
+            onClick={() =>
+              trackSiteEvent('community_link_clicked', {
+                destination: 'github',
+              })
+            }
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-white transition-colors"
@@ -23,6 +29,11 @@ export function Footer() {
           </a>
           <a
             href="https://discord.gg/YMAqduF2Ft"
+            onClick={() =>
+              trackSiteEvent('community_link_clicked', {
+                destination: 'discord',
+              })
+            }
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-white transition-colors"

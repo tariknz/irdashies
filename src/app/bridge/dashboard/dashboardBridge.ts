@@ -35,9 +35,15 @@ import {
   withDashboardDefaults,
 } from '../../storage/dashboards';
 import { writeData } from '../../storage/storage';
+import {
+  getWheelImageAsDataUrl,
+  saveWheelImage,
+} from '../../storage/wheelImages';
 import { OverlayManager } from '../../overlayManager';
 import { loadSimWidgetSupport } from '../../storage/simWidgetSupport';
 import {
+  getPitTimingSharing,
+  setPitTimingSharing,
   getAnalyticsOptOut as getAnalyticsOptOutStorage,
   setAnalyticsOptOut as setAnalyticsOptOutStorage,
 } from '../../storage/analytics';
@@ -57,6 +63,7 @@ import {
 } from '@irdashies/types';
 import { Analytics } from '../../analytics';
 import logger from '../../logger';
+import { mainText } from '../../i18n/mainLanguage';
 
 const PROFILE_TRIGGER_KEYS: ProfileTriggerKey[] = [
   ...SESSION_PROFILE_KEYS,
@@ -112,7 +119,6 @@ const getEditableDriverTagSettings = () =>
     getDashboard(getCurrentProfileId())?.generalSettings?.driverTagSettings
   );
 
-// Store callbacks for dashboard updates
 const dashboardUpdateCallbacks = new Set<DashboardUpdateListener>();
 const demoModeCallbacks = new Set<(isDemoMode: boolean) => void>();
 
@@ -174,14 +180,12 @@ export const dashboardBridge: DashboardBridge = {
     );
   },
   getDashboardForProfile: async (profileId: string) => {
-    // Check if profile exists first
     const profile = getProfile(profileId);
     if (!profile) {
       logger.info('[dashboardBridge] Profile not found:', profileId);
       return null;
     }
 
-    // Normalize and persist stored dashboards; create a default if missing.
     const dashboard = getOrCreateDefaultDashboardForProfile(profileId);
 
     return mergeDriverTagsIntoLayout(dashboard, getDriverTagSettings());
@@ -195,7 +199,6 @@ export const dashboardBridge: DashboardBridge = {
   setAnalyticsOptOut: async (optOut: boolean) => {
     setAnalyticsOptOutStorage(optOut);
   },
-  // Profile management
   listProfiles: async () => {
     return listProfiles();
   },
@@ -239,6 +242,8 @@ export const dashboardBridge: DashboardBridge = {
   getPlayerIconImageAsDataUrl: (imagePath: string) => {
     return getPlayerIconImageAsDataUrl(imagePath);
   },
+  saveWheelImage,
+  getWheelImageAsDataUrl,
   exportDashboardToFile: async () => false,
   importDashboardFromFile: async () => null,
   openLogFolder: async () => undefined,
@@ -252,7 +257,7 @@ export const dashboardBridge: DashboardBridge = {
     return getEditableDriverTagSettings();
   },
   saveDriverTagSettings: async (settings: DriverTagSettings) => {
-    saveDriverTagSettings(settings);
+    await saveDriverTagSettings(settings);
   },
   openWidgetSettings: async () => {
     // Not used by component server
@@ -287,7 +292,6 @@ export async function publishDashboardUpdates(
       profileId,
       saveId
     );
-    // Notify component server bridge subscribers
     dashboardUpdateCallbacks.forEach((callback) => {
       try {
         callback(merged, profileId, saveId);
@@ -324,11 +328,11 @@ export async function publishDashboardUpdates(
     const showBanner = getShowProfileBannerStorage();
     const HIDE_MS = 120; // let the renderer hide before we resize
     const SETTLE_MS = 80; // let the new layout settle before revealing
-    overlayManager.publishMessage('profileTransition', { hidden: true, name });
+    overlayManager.publishProfileTransition({ hidden: true, name });
     hideTimer = setTimeout(() => {
       applyDashboard(merged, profileId, saveId);
       settleTimer = setTimeout(() => {
-        overlayManager.publishMessage('profileTransition', {
+        overlayManager.publishProfileTransition({
           hidden: false,
           name,
           showBanner,
@@ -364,7 +368,6 @@ export async function publishDashboardUpdates(
         writeData('dashboards', existingDashboards);
         // Create windows for any new displays the widget may have been dragged to
         overlayManager.ensureDisplayWindows(dashboard);
-        // Still notify renderer of the update
         overlayManager.publishMessage(
           'dashboardUpdated',
           dashboard,
@@ -444,6 +447,12 @@ export async function publishDashboardUpdates(
       throw err;
     }
   });
+  ipcMain.handle('saveWheelImage', (_, bytes: unknown) =>
+    saveWheelImage(bytes)
+  );
+  ipcMain.handle('getWheelImageAsDataUrl', (_, filename: unknown) =>
+    getWheelImageAsDataUrl(filename)
+  );
 
   ipcMain.handle(
     'getPlayerIconImageAsDataUrl',
@@ -457,6 +466,17 @@ export async function publishDashboardUpdates(
     }
   );
   ipcMain.handle('getSimWidgetSupport', () => loadSimWidgetSupport());
+
+  ipcMain.handle(
+    'getPitTimingSharing',
+    ({ sender }) =>
+      overlayManager.isSettingsWebContents(sender) && getPitTimingSharing()
+  );
+  ipcMain.handle('setPitTimingSharing', ({ sender }, enabled: unknown) => {
+    if (!overlayManager.isSettingsWebContents(sender))
+      throw new Error('Only Settings can change pit timing sharing');
+    return setPitTimingSharing(enabled);
+  });
 
   ipcMain.handle('getAnalyticsOptOut', () => {
     return getAnalyticsOptOutStorage();
@@ -490,7 +510,6 @@ export async function publishDashboardUpdates(
     setShowProfileBannerStorage(enabled)
   );
 
-  // Profile management IPC handlers
   ipcMain.handle('listProfiles', () => {
     return listProfiles();
   });
@@ -523,11 +542,9 @@ export async function publishDashboardUpdates(
     return getProfile(currentProfileId);
   });
 
-  ipcMain.handle('getDashboardForProfile', async (_, profileId: string) => {
-    const dashboard = await dashboardBridge.getDashboardForProfile(profileId);
-    if (!dashboard) return dashboard;
-    return mergeDriverTagsIntoLayout(dashboard, getDriverTagSettings());
-  });
+  ipcMain.handle('getDashboardForProfile', (_, profileId: string) =>
+    dashboardBridge.getDashboardForProfile(profileId)
+  );
 
   ipcMain.handle(
     'updateProfileTheme',
@@ -538,7 +555,6 @@ export async function publishDashboardUpdates(
     ) => {
       updateProfileTheme(profileId, themeSettings);
 
-      // If updating the current profile, force refresh overlays
       const currentProfileId = getCurrentProfileId();
       if (profileId === currentProfileId) {
         const dashboard = getDashboard(profileId);
@@ -554,7 +570,7 @@ export async function publishDashboardUpdates(
     async (_, dashboard: DashboardLayout) => {
       const { dialog } = await import('electron');
       const { canceled, filePath } = await dialog.showSaveDialog({
-        title: 'Export Dashboard',
+        title: mainText()('dialog.exportDashboard.title'),
         defaultPath: 'dashboard.json',
         filters: [{ name: 'JSON', extensions: ['json'] }],
       });
@@ -586,9 +602,14 @@ export async function publishDashboardUpdates(
     }
 
     const { canceled, filePath } = await dialog.showSaveDialog({
-      title: 'Export Log File',
+      title: mainText()('dialog.exportLogFile.title'),
       defaultPath: 'irdashies.log',
-      filters: [{ name: 'Log Files', extensions: ['log', 'txt'] }],
+      filters: [
+        {
+          name: mainText()('dialog.filter.logFiles'),
+          extensions: ['log', 'txt'],
+        },
+      ],
     });
     if (canceled || !filePath) return false;
 
@@ -599,7 +620,7 @@ export async function publishDashboardUpdates(
   ipcMain.handle('importDashboardFromFile', async () => {
     const { dialog } = await import('electron');
     const { canceled, filePaths } = await dialog.showOpenDialog({
-      title: 'Import Dashboard',
+      title: mainText()('dialog.importDashboard.title'),
       filters: [{ name: 'JSON', extensions: ['json'] }],
       properties: ['openFile'],
     });
@@ -630,36 +651,39 @@ export async function publishDashboardUpdates(
     return getEditableDriverTagSettings();
   });
 
-  ipcMain.handle('saveDriverTagSettings', (_, settings: DriverTagSettings) => {
-    saveDriverTagSettings(settings);
+  ipcMain.handle(
+    'saveDriverTagSettings',
+    async (_, settings: DriverTagSettings) => {
+      await saveDriverTagSettings(settings);
 
-    // Refresh Electron overlay windows (active profile only)
-    const currentProfileId = getCurrentProfileId();
-    const currentDashboard = getDashboard(currentProfileId);
-    if (currentDashboard) {
-      const merged = mergeDriverTagsIntoLayout(currentDashboard, settings);
-      overlayManager.publishMessage(
-        'dashboardUpdated',
-        merged,
-        currentProfileId
-      );
-    }
+      // Refresh Electron overlay windows (active profile only)
+      const currentProfileId = getCurrentProfileId();
+      const currentDashboard = getDashboard(currentProfileId);
+      if (currentDashboard) {
+        const merged = mergeDriverTagsIntoLayout(currentDashboard, settings);
+        overlayManager.publishMessage(
+          'dashboardUpdated',
+          merged,
+          currentProfileId
+        );
+      }
 
-    // Notify all profiles' browser views (e.g. OBS stream overlays).
-    // Driver tag settings are global, so every profile's view needs refreshing.
-    listProfiles().forEach((profile) => {
-      const dashboard = getDashboard(profile.id);
-      if (!dashboard) return;
-      const merged = mergeDriverTagsIntoLayout(dashboard, settings);
-      dashboardUpdateCallbacks.forEach((callback) => {
-        try {
-          callback(merged, profile.id);
-        } catch {
-          // ignore
-        }
+      // Notify all profiles' browser views (e.g. OBS stream overlays).
+      // Driver tag settings are global, so every profile's view needs refreshing.
+      listProfiles().forEach((profile) => {
+        const dashboard = getDashboard(profile.id);
+        if (!dashboard) return;
+        const merged = mergeDriverTagsIntoLayout(dashboard, settings);
+        dashboardUpdateCallbacks.forEach((callback) => {
+          try {
+            callback(merged, profile.id);
+          } catch {
+            // ignore
+          }
+        });
       });
-    });
-  });
+    }
+  );
 }
 
 /**

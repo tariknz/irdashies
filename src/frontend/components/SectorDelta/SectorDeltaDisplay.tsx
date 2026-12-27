@@ -6,13 +6,14 @@ import {
   useTrackStateSelector,
 } from '@irdashies/context';
 import { useReferenceLapSectorTimes } from '@irdashies/context';
+import { useT } from '@irdashies/i18n';
 import type { SectorDeltaConfig } from '@irdashies/types';
 import type { TimeFormat } from '@irdashies/types';
 import type { SectorColor } from '@irdashies/context';
 import { useCarouselWindow } from './hooks/useCarouselWindow';
 import { LiveDelta } from './components/LiveDelta';
 import { SectorProgressIndicator } from './components/SectorProgressIndicator';
-import { computeGhostSectorColor } from './sectorColorUtils';
+import { computeGhostSectorColor } from '@irdashies/domain/sectors/sectorColorUtils';
 
 type SectorDeltaProps = SectorDeltaConfig;
 
@@ -79,8 +80,9 @@ export const SectorDeltaDisplay = ({
   maxSectorsShown,
   alwaysScroll = false,
   data,
-  demo = false,
-}: SectorDeltaProps & { data: SectorDeltaData; demo?: boolean }) => {
+  sample = false,
+}: SectorDeltaProps & { data: SectorDeltaData; sample?: boolean }) => {
+  const t = useT('widgets/sectordelta');
   const {
     sectors,
     sectorColors,
@@ -96,7 +98,7 @@ export const SectorDeltaDisplay = ({
   const { refSectorTimes, hasReferenceLap } = useReferenceLapSectorTimes();
 
   const useGhost =
-    !demo && ghostComparison === 'prefer-ghost' && hasReferenceLap;
+    !sample && ghostComparison === 'prefer-ghost' && hasReferenceLap;
 
   const currentSectorStart = sectors[currentSectorIdx]?.SectorStartPct ?? 0;
   const currentSectorEnd = sectors[currentSectorIdx + 1]?.SectorStartPct ?? 1;
@@ -171,7 +173,7 @@ export const SectorDeltaDisplay = ({
         style={isWindowed ? { width: slotWidth } : undefined}
       >
         <span className="text-xs font-semibold text-slate-400 leading-none mb-0.5">
-          S{sector.SectorNum + 1}
+          {t('sector.short', { number: sector.SectorNum + 1 })}
         </span>
         <span
           className={[
@@ -181,7 +183,7 @@ export const SectorDeltaDisplay = ({
           ].join(' ')}
         >
           <span>
-            {isCurrent && !demo ? (
+            {isCurrent && !sample ? (
               <LiveDelta dp={dp} fallback={fallback} />
             ) : (
               fallback

@@ -1,11 +1,12 @@
-import { memo } from 'react';
+import { memo, useMemo } from 'react';
+import { useT } from '@irdashies/i18n';
 
 export interface PitCountdownBarProps {
   distance: number; // Distance in meters
   maxDistance: number; // Maximum distance for progress calculation
   orientation: 'horizontal' | 'vertical' | undefined;
   color: string; // RGB color string
-  targetName: string; // "Pit Entry" | "Pitbox" | "Pit Exit"
+  targetName: string; // In the user's language, such as "Pit Entry"
 }
 
 export const PitCountdownBar = memo(
@@ -16,13 +17,21 @@ export const PitCountdownBar = memo(
     color,
     targetName,
   }: PitCountdownBarProps) => {
+    const t = useT('widgets/pitlanehelper');
     // Calculate progress percentage (0-100)
     const progressPercent = Math.max(
       0,
       Math.min(100, ((maxDistance - distance) / maxDistance) * 100)
     );
 
-    const valueLabel = distance > 0 ? `${Math.round(distance)}m` : 'here';
+    const metres = distance > 0 ? Math.round(distance) : null;
+    const valueLabel = useMemo(
+      () =>
+        metres === null
+          ? t('countdown.here.short')
+          : t('common:measure.metres.short', { value: metres }),
+      [t, metres]
+    );
 
     if (orientation === 'vertical') {
       return (
@@ -35,7 +44,6 @@ export const PitCountdownBar = memo(
               className="absolute bottom-0 w-full transition-all duration-200 ease-out"
               style={{ height: `${progressPercent}%`, backgroundColor: color }}
             />
-            {/* Limit marker at top */}
             <div
               className="absolute w-full border-t-2 border-white/70"
               style={{ top: '0%' }}
@@ -62,7 +70,6 @@ export const PitCountdownBar = memo(
             className="absolute left-0 top-0 h-full transition-all duration-200 ease-out"
             style={{ width: `${progressPercent}%`, backgroundColor: color }}
           />
-          {/* Limit marker at right */}
           <div
             className="absolute h-full border-r-2 border-white/70"
             style={{ right: '0%' }}

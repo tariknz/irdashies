@@ -4,7 +4,6 @@ import {
   DashboardProvider,
   RunningStateProvider,
   SectorTimingUpdater,
-  SessionTimingUpdater,
   useContainerOffset,
   useHiddenWidgetIds,
   usePitLapStoreUpdater,
@@ -14,6 +13,7 @@ import {
   useWidgetsForThisDisplay,
 } from '@irdashies/context';
 import { WidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
+import { WidgetInstanceProvider } from '@irdashies/domain/widgetInstance';
 import { widgetUpdaterNeeds } from '@irdashies/domain/widgetUpdaterNeeds';
 import { getWidget } from '../WidgetIndex';
 import { ErrorBoundary } from '../components/ErrorBoundary/ErrorBoundary';
@@ -58,7 +58,6 @@ export const IndividualWidgetView = ({
         {needs.sectorTiming && <SectorTimingUpdater />}
         {needs.pushToPass && <PushToPassUpdater />}
         {needs.pitLap && <PitLapUpdater />}
-        <SessionTimingUpdater soloWidgetType={type} />
         <div
           data-widget-id={widget.id}
           className="absolute pointer-events-none [contain:layout_style_paint]"
@@ -69,10 +68,12 @@ export const IndividualWidgetView = ({
             height: widget.layout.height,
           }}
         >
-          <WidgetScale scale={widget.scale}>
+          <WidgetScale scale={widget.scale} corners={widget.corners}>
             {running || widget.alwaysEnabled ? (
               <ErrorBoundary label={`widget:${type}`} resetAfterMs={2000}>
-                <Widget {...widget.config} />
+                <WidgetInstanceProvider widget={widget}>
+                  <Widget {...widget.config} />
+                </WidgetInstanceProvider>
               </ErrorBoundary>
             ) : null}
           </WidgetScale>

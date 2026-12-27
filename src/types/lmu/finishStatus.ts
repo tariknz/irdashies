@@ -17,6 +17,14 @@
  */
 export type LmuFinishState = 'FINISHED' | 'DNF' | 'DQ';
 
+/** The text of a badge that is written out, in the translation files. */
+export const LMU_OUT_TEXT_KEYS: Readonly<
+  Record<Exclude<LmuFinishState, 'FINISHED'>, string>
+> = {
+  DNF: 'common:finish.dnf.short',
+  DQ: 'common:finish.disqualified.short',
+};
+
 /** The sim's codes, as `mFinishStatus` carries them. */
 export const LMU_FINISH_STATUS = {
   none: 0,

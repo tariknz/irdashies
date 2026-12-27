@@ -1,0 +1,14 @@
+{
+  "manifest.barThickness.description": "ウィジェットの色付きバーの太さ（px）です。",
+  "manifest.barThickness.label": "バーの太さ",
+  "manifest.maxDistance.description": "ウィジェットを表示する、低速車両までの最大距離です。",
+  "manifest.maxDistance.label": "最大距離（m）",
+  "manifest.showOnlyWhenOnTrack.description": "有効にすると、走行中のみウィジェットを表示します",
+  "manifest.showOnlyWhenOnTrack.label": "走行中のみ表示",
+  "manifest.slowSpeedThreshold.description": "低速車両と見なし、ウィジェットを表示する速度のしきい値です。",
+  "manifest.slowSpeedThreshold.label": "低速のしきい値（km/h）",
+  "manifest.stoppedSpeedThreshold.description": "停止車両と見なし、バーを赤にする速度のしきい値です。",
+  "manifest.stoppedSpeedThreshold.label": "停止のしきい値（km/h）",
+  "settings.page.description": "前方の低速車両を知らせるインジケーターを表示します",
+  "settings.page.title": "前方の低速車両"
+}

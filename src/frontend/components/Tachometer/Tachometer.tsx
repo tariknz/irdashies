@@ -12,7 +12,6 @@ export const Tachometer = () => {
   const sessionVisible = useSessionVisibility(settings?.sessionVisibility);
   if (!sessionVisible) return <></>;
 
-  // Show only when on track setting
   if (settings?.showOnlyWhenOnTrack && !isDriving) {
     return <></>;
   }

@@ -2,6 +2,8 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { LapHistoryBridge, LapHistorySnapshot } from '@irdashies/types';
 import { useArchivedLapHistory } from './useArchivedLapHistory';
+import { useSessionStore } from '../SessionStore/SessionStore';
+import type { Session } from '@irdashies/types';
 
 const history = (sessionNum: number) =>
   ({ sessionNum, version: 1 }) as LapHistorySnapshot;
@@ -13,6 +15,39 @@ const installBridge = (getArchived: LapHistoryBridge['getArchived']) => {
 describe('useArchivedLapHistory', () => {
   afterEach(() => {
     delete window.lapHistoryBridge;
+    useSessionStore.getState().resetSession();
+  });
+
+  it('shows the league classes of the replay session loaded for it', async () => {
+    const archived: LapHistorySnapshot = {
+      carCount: 3,
+      capacity: 1,
+      count: [1, 1, 1],
+      start: [0, 0, 0],
+      lap: [1, 1, 1],
+      sessionTime: [90, 91, 92],
+      classPosition: [1, 1, 2],
+      position: [1, 2, 3],
+      flags: [0, 0, 0],
+      sessionNum: 2,
+      version: 1,
+    };
+    installBridge(vi.fn(() => Promise.resolve(archived)));
+    useSessionStore.getState().setSession({
+      DriverInfo: {
+        Drivers: [
+          { CarIdx: 1, CarClassID: 900000, SimCarClassID: 7, UserName: 'B' },
+          { CarIdx: 2, CarClassID: 900000, SimCarClassID: 8, UserName: 'C' },
+        ],
+        LeagueHiddenDrivers: [{ CarIdx: 0, CarClassID: 7, UserName: 'A' }],
+      },
+    } as unknown as Session);
+
+    const { result } = renderHook(() => useArchivedLapHistory(2, 'event'));
+
+    await waitFor(() => expect(result.current?.sessionNum).toBe(2));
+    expect(result.current?.classPosition).toEqual([0, 1, 2]);
+    expect(archived.classPosition).toEqual([1, 1, 2]);
   });
 
   it('loads nothing for a null session', () => {

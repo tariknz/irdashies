@@ -330,16 +330,74 @@ describe('ReplayTimecodeProcessor', () => {
     expect(p.getCue()?.sessionNum).toBe(0);
   });
 
-  it('atLiveEdge when frame >= frameEnd - LIVE_EDGE_FRAMES', () => {
+  it('atLiveEdge in the final second', () => {
     const p = new ReplayTimecodeProcessor();
-    p.onFrame(frame({ ReplayFrameNum: 9941, ReplayFrameNumEnd: 10001 }));
+    p.onFrame(frame({ ReplayFrameNum: 9941, ReplayFrameNumEnd: 60 }));
     expect(p.snapshot().atLiveEdge).toBe(true);
   });
 
   it('not atLiveEdge when further back', () => {
     const p = new ReplayTimecodeProcessor();
-    p.onFrame(frame({ ReplayFrameNum: 9000, ReplayFrameNumEnd: 10000 }));
+    p.onFrame(frame({ ReplayFrameNum: 9000, ReplayFrameNumEnd: 61 }));
     expect(p.snapshot().atLiveEdge).toBe(false);
+  });
+
+  it('keeps a delayed program in its own session when live rolls over', () => {
+    const p = new ReplayTimecodeProcessor(() => 0);
+    p.onFrame(frame({ SessionNum: 0, SessionTime: 1000 }));
+    p.cut();
+    p.onFrame(frame({ SessionNum: 1, SessionTime: 1 }));
+    expect(p.programTarget()?.sessionNum).toBe(0);
+  });
+
+  it('does not follow the simulator clock during a saved replay seek', () => {
+    const p = new ReplayTimecodeProcessor(() => 0);
+    p.onFrame(frame({ SessionNum: 0, SessionTime: 100 }));
+    p.onFrame(
+      frame({
+        SessionNum: 1,
+        SessionTime: 80,
+        ReplaySessionNum: 1,
+        ReplaySessionTime: 80,
+        ReplayFrameNum: 5000,
+      })
+    );
+    expect(p.programTarget()?.sessionNum).toBe(0);
+  });
+
+  it('restarts FPS measurement across a continuous session boundary', () => {
+    let now = 0;
+    const p = new ReplayTimecodeProcessor(() => now);
+    p.onFrame(frame());
+    now = 1000;
+    p.onFrame(
+      frame({ ReplaySessionNum: 1, ReplaySessionTime: 0, ReplayFrameNum: 1060 })
+    );
+    now = 103000;
+    p.onFrame(
+      frame({
+        ReplaySessionNum: 1,
+        ReplaySessionTime: 102,
+        ReplayFrameNum: 7180,
+      })
+    );
+    expect(p.measuredFps()).toBe(60);
+  });
+
+  it('allows adopting the playhead if a return expires without telemetry', () => {
+    let now = 0;
+    const p = new ReplayTimecodeProcessor(() => now);
+    p.onFrame(frame());
+    p.cut();
+    p.requestReturn({
+      sessionNum: 0,
+      sessionTime: 100,
+      playSpeed: 1,
+      slowMotion: false,
+      restoreCamera: false,
+    });
+    now = 11000;
+    expect(p.stayHere()).toBe(true);
   });
 
   it('LIVE_EDGE_FRAMES boundary check', () => {

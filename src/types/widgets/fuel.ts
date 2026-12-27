@@ -1,7 +1,9 @@
+import { DEFAULT_FUEL_LAYOUT_TREE } from '../fuelLayout';
 import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'fuel',
+  simulators: ['iracing', 'lmu'],
   name: 'Fuel Calculator',
   category: 'Fuel',
   enabled: false,
@@ -17,6 +19,7 @@ export default defineWidgetManifest({
     layout: 'vertical',
     showConsumption: true,
     showFuelLevel: true,
+    showVirtualEnergy: true,
     showLapsRemaining: true,
     showMin: true,
     showCurrentLap: true,
@@ -25,6 +28,11 @@ export default defineWidgetManifest({
     show10LapAvg: false,
     showMax: true,
     showPitWindow: true,
+    rejoinTraffic: 'class',
+    rejoinIdentity: 'both',
+    rejoinWhen: 'always',
+    rejoinShowLoss: true,
+    rejoinPosition: 'class',
     showEnduranceStrategy: true,
     showFuelScenarios: true,
     showFuelRequired: true,
@@ -54,19 +62,7 @@ export default defineWidgetManifest({
       offlineTesting: true,
     },
     layoutConfig: [],
-    layoutTree: {
-      id: 'root-fuel-default',
-      type: 'split',
-      direction: 'col',
-      children: [
-        {
-          id: 'box-1',
-          type: 'box',
-          direction: 'col',
-          widgets: ['fuelHeader', 'fuelGauge', 'fuelGrid'],
-        },
-      ],
-    },
+    layoutTree: DEFAULT_FUEL_LAYOUT_TREE,
     consumptionGridOrder: [
       'curr',
       'avg',
@@ -158,6 +154,12 @@ export default defineWidgetManifest({
       max: 50,
       step: 0.1,
     },
+    showVirtualEnergy: {
+      type: 'boolean',
+      label: 'Show Virtual Energy',
+      description:
+        'LMU Hypercar/LMDh: show virtual energy use, laps and the recommended fuel ratio.',
+    },
     showOnlyWhenOnTrack: {
       type: 'boolean',
       label: 'Show only when on track',
@@ -179,6 +181,46 @@ export default defineWidgetManifest({
       label: 'Enable Debug Logging',
       description: 'Log comprehensive data to file for troubleshooting.',
     },
+    rejoinPosition: {
+      type: 'enum',
+      label: 'Race position change',
+      control: 'select',
+      options: [
+        { value: 'class', label: 'In class' },
+        { value: 'overall', label: 'Overall' },
+        { value: 'both', label: 'Class and overall' },
+        { value: 'off', label: 'Off' },
+      ],
+    },
+    rejoinTraffic: {
+      type: 'enum',
+      label: 'Drivers ahead and behind',
+      control: 'select',
+      options: [
+        { value: 'class', label: 'My class (race order)' },
+        { value: 'all', label: 'All classes (track order)' },
+      ],
+    },
+    rejoinIdentity: {
+      type: 'enum',
+      label: 'Driver label',
+      control: 'select',
+      options: [
+        { value: 'both', label: 'Number and name' },
+        { value: 'number', label: 'Car number' },
+        { value: 'name', label: 'Driver name' },
+      ],
+    },
+    rejoinWhen: {
+      type: 'enum',
+      label: 'Show prediction',
+      control: 'select',
+      options: [
+        { value: 'always', label: 'Whenever available' },
+        { value: 'needed', label: 'When fuel is needed or pitting' },
+      ],
+    },
+    rejoinShowLoss: { type: 'boolean', label: 'Show time lost' },
     enableTargetPitLap: {
       type: 'boolean',
       label: 'Fixed Target Lap',

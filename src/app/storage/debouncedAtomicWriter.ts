@@ -1,34 +1,26 @@
-import fsp from 'node:fs/promises';
+import { writeFileAtomically } from './atomicFile';
 
-/** One in-flight write and one dirty flag, regardless of how often saves arrive. */
-export function createDebouncedAtomicWriter(options: {
-  filePath: string;
-  serialize(): string;
-  onSuccess(): void;
-  onError(error: unknown): void;
-}) {
+export function createDebouncedWrite(
+  delayMs: number,
+  save: () => Promise<void>,
+  onError: (error: unknown) => void
+) {
   let dirty = false;
   let timer: NodeJS.Timeout | undefined;
   let ready = false;
+  let paused = false;
   let inFlight: Promise<void> | undefined;
-  const tempPath = `${options.filePath}.${process.pid}.tmp`;
 
   const write = (): Promise<void> => {
     if (inFlight) return inFlight;
-    if (!dirty) return Promise.resolve();
+    if (!dirty || paused) return Promise.resolve();
     dirty = false;
     const operation = (async () => {
       try {
-        const payload = options.serialize();
-        await fsp.writeFile(tempPath, payload, 'utf8');
-        // Node replaces an existing file on Windows too. If a scanner/lock
-        // prevents that, fail safely: never unlink the destination to retry.
-        await fsp.rename(tempPath, options.filePath);
-        options.onSuccess();
+        await save();
       } catch (error) {
         dirty = true;
-        await fsp.unlink(tempPath).catch(() => undefined);
-        options.onError(error);
+        onError(error);
       }
     })();
     const tracked = operation.finally(() => {
@@ -42,20 +34,33 @@ export function createDebouncedAtomicWriter(options: {
     return tracked;
   };
 
-  return {
-    schedule() {
-      dirty = true;
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => {
-        timer = undefined;
-        if (inFlight) ready = true;
-        else void write();
-      }, 250);
-    },
-    cancel() {
-      if (timer) clearTimeout(timer);
+  const schedule = () => {
+    dirty = true;
+    if (paused) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
       timer = undefined;
-      ready = false;
+      if (inFlight) ready = true;
+      else void write();
+    }, delayMs);
+  };
+  const cancel = () => {
+    if (timer) clearTimeout(timer);
+    timer = undefined;
+    ready = false;
+    return inFlight ?? Promise.resolve();
+  };
+
+  return {
+    schedule,
+    cancel,
+    pause() {
+      paused = true;
+      return cancel();
+    },
+    resume() {
+      paused = false;
+      if (dirty) schedule();
     },
     async flush() {
       if (timer) clearTimeout(timer);
@@ -66,4 +71,20 @@ export function createDebouncedAtomicWriter(options: {
       await write();
     },
   };
+}
+
+export function createDebouncedAtomicWriter(options: {
+  filePath: string;
+  serialize(): string;
+  onSuccess(): void;
+  onError(error: unknown): void;
+}) {
+  return createDebouncedWrite(
+    250,
+    async () => {
+      await writeFileAtomically(options.filePath, options.serialize());
+      options.onSuccess();
+    },
+    options.onError
+  );
 }

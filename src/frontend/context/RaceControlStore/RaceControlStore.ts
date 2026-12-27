@@ -1,4 +1,6 @@
+import { useMemo } from 'react';
 import { create } from 'zustand';
+import { leagueIncidents, useLeagueView } from '../SessionStore/leagueView';
 import { useStoreWithEqualityFn } from 'zustand/traditional';
 import { shallow } from 'zustand/shallow';
 import { IncidentType, resolveSessionFilter } from '../../../types/raceControl';
@@ -100,25 +102,51 @@ export const useRaceControlStore = create<RaceControlState>((set, get) => ({
 export const currentHydrationEpoch = () =>
   useRaceControlStore.getState().hydrationEpoch;
 
+export const filterIncidents = (
+  incidents: readonly Incident[],
+  filters: {
+    activeTypeFilters: ReadonlySet<IncidentType>;
+    driverFilter: number | null;
+  },
+  sessionNum: number | null
+): Incident[] =>
+  incidents.filter(
+    (i) =>
+      filters.activeTypeFilters.has(i.type) &&
+      (filters.driverFilter === null || i.carIdx === filters.driverFilter) &&
+      (sessionNum === null || i.sessionNum === sessionNum)
+  );
+
 /**
  * Incidents that pass the type, driver and session filters. The caller passes
  * the live session number so "current session" resolves without this store
  * reading telemetry.
  */
-export const useFilteredIncidents = (currentSessionNum: number | null = null) =>
-  useStoreWithEqualityFn(
+export const useAllIncidents = () => {
+  const incidents = useRaceControlStore((s) => s.incidents);
+  const view = useLeagueView();
+  return useMemo(
+    () => (view ? leagueIncidents(incidents, view) : incidents),
+    [incidents, view]
+  );
+};
+
+export const useFilteredIncidents = (
+  currentSessionNum: number | null = null
+) => {
+  const incidents = useStoreWithEqualityFn(
     useRaceControlStore,
-    (s) => {
-      const sessionNum = resolveSessionFilter(
-        s.sessionFilter,
-        currentSessionNum
-      );
-      return s.incidents.filter(
-        (i) =>
-          s.activeTypeFilters.has(i.type) &&
-          (s.driverFilter === null || i.carIdx === s.driverFilter) &&
-          (sessionNum === null || i.sessionNum === sessionNum)
-      );
-    },
+    (s) =>
+      filterIncidents(
+        s.incidents,
+        s,
+        resolveSessionFilter(s.sessionFilter, currentSessionNum)
+      ),
     shallow
   );
+  const view = useLeagueView();
+  return useMemo(
+    () => (view ? leagueIncidents(incidents, view) : incidents),
+    [incidents, view]
+  );
+};

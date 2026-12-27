@@ -1,10 +1,7 @@
+import { importedLapSlots } from './importedLapSlots';
 import { describe, it, expect } from 'vitest';
 import type { IbtImportResult } from '@irdashies/types';
-import {
-  IBT_IMPORT_CAR_PATH,
-  IBT_IMPORT_TRACK_ID,
-  ibtSamplesToLapTrace,
-} from './ibtLapImport';
+import { ibtSamplesToLapTrace } from './ibtLapImport';
 import { hydrateLapTrace } from './hydrateLapTrace';
 
 const makeResult = (
@@ -46,9 +43,15 @@ const makeResult = (
   };
 };
 
+const importedRecord = (...args: Parameters<typeof ibtSamplesToLapTrace>) => {
+  const result = ibtSamplesToLapTrace(...args);
+  if (!result.ok) throw new Error(result.error.key);
+  return result.record;
+};
+
 describe('ibtSamplesToLapTrace', () => {
   it('produces a manual-source record with one sample per row', () => {
-    const record = ibtSamplesToLapTrace(makeResult(), 1000);
+    const record = importedRecord(makeResult(), 1000);
 
     expect(record.source.kind).toBe('manual');
     expect(record.source.ref).toBe('spa gp - mycar.ibt');
@@ -56,8 +59,8 @@ describe('ibtSamplesToLapTrace', () => {
     // Stored in one global slot rather than under the track and car it was
     // driven on, so the imported lap shows whatever session is running. The
     // real identity survives on `source` for the widget's label.
-    expect(record.trackId).toBe(IBT_IMPORT_TRACK_ID);
-    expect(record.carPath).toBe(IBT_IMPORT_CAR_PATH);
+    expect(record.trackId).toBe(importedLapSlots.manual.trackId);
+    expect(record.carPath).toBe(importedLapSlots.manual.carPath);
     // Blank, or the load-time layout guard would reject it off its own track.
     expect(record.trackConfigName).toBe('');
     expect(record.source.track).toBe('Spa');
@@ -79,7 +82,7 @@ describe('ibtSamplesToLapTrace', () => {
   });
 
   it('yields the braking zone as a brake-on event on hydrate', () => {
-    const record = ibtSamplesToLapTrace(makeResult());
+    const record = importedRecord(makeResult());
     const { events } = hydrateLapTrace(record);
     expect(events.brakeOnM.length).toBe(1);
     // The single braking zone starts near the middle of a 3700 m lap.
@@ -94,18 +97,21 @@ describe('ibtSamplesToLapTrace', () => {
     // Freeze the car for a few rows: same position, clock still running.
     for (let i = 100; i < 105; i++)
       result.samples.pct[i] = result.samples.pct[99];
-    const record = ibtSamplesToLapTrace(result);
+    const record = importedRecord(result);
     expect(record.samples.length).toBe(395);
   });
 
   it('refuses a lap with no drivable samples', () => {
     const result = makeResult();
     result.samples.pct.fill(0.5);
-    expect(() => ibtSamplesToLapTrace(result)).toThrow(/no usable samples/i);
+    expect(ibtSamplesToLapTrace(result)).toEqual({
+      ok: false,
+      error: { key: 'import.ibt.noSamples' },
+    });
   });
 
   it('falls back to the file name for the label when names are absent', () => {
-    const record = ibtSamplesToLapTrace(
+    const record = importedRecord(
       makeResult({
         driverName: undefined,
         carScreenName: undefined,

@@ -15,9 +15,8 @@ vi.mock('@irdashies/utils/logger', () => ({
 }));
 
 vi.mock('@irdashies/utils/brakeCueAudio', () => ({
-  playBrakeCue: vi.fn(),
-  primeBrakeCueAudio: vi.fn(),
-  setBrakeCueOutputDevice: vi.fn(),
+  playBrakeCueOn: vi.fn(),
+  primeBrakeCueAudioOn: vi.fn(),
 }));
 
 const TRACK_LENGTH_M = 5000;

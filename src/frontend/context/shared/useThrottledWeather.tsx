@@ -1,6 +1,7 @@
 import type { SessionBarSnapshot } from '@irdashies/types';
 import { shallow } from 'zustand/shallow';
 import { useSessionBarSelector } from '../ChannelStore';
+import { demoable } from '@irdashies/frontend/widgetDemo/demoable';
 
 export interface WeatherData {
   trackMoisture: number | undefined;
@@ -39,7 +40,7 @@ const selectWeather = (snapshot: SessionBarSnapshot) =>
  * array. It does not follow CamCarIdx when spectating, so windYaw always
  * reflects the player's own car heading.
  */
-export const useThrottledWeather = (): WeatherData => {
+const useLiveThrottledWeather = (): WeatherData => {
   const data =
     useSessionBarSelector(selectWeather, { equality: shallow }) ??
     EMPTY_WEATHER;
@@ -53,3 +54,5 @@ export const useThrottledWeather = (): WeatherData => {
     precipitation: data[5],
   };
 };
+
+export const useThrottledWeather = demoable(useLiveThrottledWeather);

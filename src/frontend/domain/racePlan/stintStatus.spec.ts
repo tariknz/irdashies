@@ -11,6 +11,9 @@ import {
   planStint,
   recentUnplannedStops,
 } from './stintStatus';
+import { windowLanguage } from '../../i18n/windowLanguage';
+
+const t = windowLanguage.getSnapshot().translator('common');
 
 describe('boxState', () => {
   it('is box now on the box lap and counts down before it', () => {
@@ -32,23 +35,23 @@ describe('boxState', () => {
   });
 
   it('labels each state', () => {
-    expect(boxLabel({ kind: 'box-now' })).toBe('Box this lap');
-    expect(boxLabel({ kind: 'box-in', laps: 3 })).toBe('Box in 3');
-    expect(boxLabel({ kind: 'unknown' })).toBe('Box lap unknown');
+    expect(boxLabel(t, { kind: 'box-now' })).toBe('Box this lap');
+    expect(boxLabel(t, { kind: 'box-in', laps: 3 })).toBe('Box in 3');
+    expect(boxLabel(t, { kind: 'unknown' })).toBe('Box lap unknown');
   });
 });
 
 describe('drift', () => {
   it('reads behind, ahead or on plan', () => {
-    expect(driftText(134)).toBe('+2:14 behind plan');
-    expect(driftText(-45)).toBe('-0:45 ahead of plan');
-    expect(driftText(0.4)).toBe('On plan');
-    expect(driftText(3600 + 62)).toBe('+1:01:02 behind plan');
+    expect(driftText(t, 134)).toBe('+2:14 behind plan');
+    expect(driftText(t, -45)).toBe('-0:45 ahead of plan');
+    expect(driftText(t, 0.4)).toBe('On plan');
+    expect(driftText(t, 3600 + 62)).toBe('+1:01:02 behind plan');
   });
 
   it('is null when unknown', () => {
-    expect(driftText(null)).toBeNull();
-    expect(driftText(Number.NaN)).toBeNull();
+    expect(driftText(t, null)).toBeNull();
+    expect(driftText(t, Number.NaN)).toBeNull();
   });
 
   it('gives a level for colouring', () => {
@@ -110,18 +113,18 @@ const stop = (
 
 describe('stops', () => {
   it('describes a stop', () => {
-    expect(describeStop(stop(147))).toBe(
+    expect(describeStop(t, stop(147))).toBe(
       'Stop lap 147: fuel, no driver change'
     );
-    expect(describeStop(stop(90, { fuelAdded: 0, driverChanged: true }))).toBe(
-      'Stop lap 90: no fuel, driver change'
-    );
     expect(
-      describeStop(stop(12, { fuelAdded: null, compoundChanged: true }))
+      describeStop(t, stop(90, { fuelAdded: 0, driverChanged: true }))
+    ).toBe('Stop lap 90: no fuel, driver change');
+    expect(
+      describeStop(t, stop(12, { fuelAdded: null, compoundChanged: true }))
     ).toBe('Stop lap 12: fuel unknown, no driver change, tyre change');
-    expect(describeStop(stop(12, { fuelAdded: null, fuelAssumed: true }))).toBe(
-      'Stop lap 12: fuel (assumed), no driver change'
-    );
+    expect(
+      describeStop(t, stop(12, { fuelAdded: null, fuelAssumed: true }))
+    ).toBe('Stop lap 12: fuel (assumed), no driver change');
   });
 
   it('lists recent unplanned stops, newest first', () => {

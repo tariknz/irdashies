@@ -1,9 +1,10 @@
 import { useId, useRef, useState } from 'react';
 import { CaretDownIcon } from '@phosphor-icons/react';
 import { SettingsPopover } from './SettingsPopover';
+import { useT } from '@irdashies/i18n';
 
 export interface FormatSelectProps<T extends string> {
-  /** Shown above the control, e.g. the simulator the formats belong to. */
+  /** Shown beside the control, e.g. the simulator the formats belong to. */
   label: string;
   value: T;
   options: readonly T[];
@@ -32,20 +33,21 @@ export const FormatSelect = <T extends string>({
   renderOption,
   onChange,
 }: FormatSelectProps<T>) => {
+  const t = useT('settings');
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const listId = useId();
 
   return (
-    <div className="relative flex items-center gap-2">
-      <span className="text-xs text-slate-400 shrink-0">{label}</span>
+    <div className="relative settings-option-row">
+      <span>{t('control.ratingFormat', { label })}</span>
       <button
         ref={trigger}
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
-        aria-label={`${label} rating format`}
+        aria-label={t('control.ratingFormat', { label })}
         onClick={() => setOpen((wasOpen) => !wasOpen)}
         onKeyDown={(event) => {
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -64,7 +66,7 @@ export const FormatSelect = <T extends string>({
         anchorRef={trigger}
         onClose={() => setOpen(false)}
         role="listbox"
-        label={`${label} rating formats`}
+        label={t('control.ratingFormats', { label })}
         id={listId}
       >
         {options.map((option, index) => (
@@ -104,7 +106,7 @@ export const FormatSelect = <T extends string>({
               setOpen(false);
               trigger.current?.focus();
             }}
-            className={`flex min-h-9 items-center justify-start rounded border px-2 py-1 cursor-pointer ${
+            className={`settings-control-size flex items-center justify-start rounded-md border cursor-pointer ${
               option === value
                 ? 'border-accent-500 bg-accent-500/10'
                 : 'border-transparent hover:bg-slate-800'

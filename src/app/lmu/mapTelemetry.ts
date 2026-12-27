@@ -2,6 +2,8 @@ import {
   CarLeftRight,
   EngineWarnings,
   GlobalFlags,
+  LMU_CAR_INPUT,
+  LMU_CAR_INPUTS_STRIDE,
   SessionState,
   TIMED_SESSION_LAPS,
   type Telemetry,
@@ -18,8 +20,14 @@ import { lmuTrackLimitsChannel, lmuTrackLimitsMax } from './trackLimits';
 import { lmuEnergyChannel } from './fuelEnergy';
 import { lmuSessionUniqueId, type LmuSessionIdentity } from './sessionIdentity';
 import {
+  lmuSessionTimeTotal,
+  type LmuSessionLengthState,
+} from './sessionLength';
+import {
   estimateLmuLapDistPct,
+  LMU_PHASE_BEFORE_START_LINE,
   lmuCompletedLaps,
+  lmuProgressLaps,
   type LmuLapDistanceState,
 } from './lapDistance';
 import {
@@ -34,6 +42,9 @@ import {
   createLmuClassPositionState,
   updateLmuClassPositions,
 } from './classPosition';
+import { lmuOffTrackFlags } from './trackWidth';
+import type { LmuContactCells } from './contactReports';
+import { lmuSessionClock } from './sessionClock';
 
 type Raw = import('./native').LmuRawTelemetry;
 
@@ -50,6 +61,9 @@ const PHASE_TO_SESSION_STATE: Record<number, number> = {
   9: SessionState.Racing,
 };
 
+/** `mGamePhase` once the session is over. */
+const LMU_PHASE_SESSION_OVER = 8;
+
 /** Matches TrackLocation.NotInWorld, which consumers test with `> -1`. */
 const TRACK_NOT_IN_WORLD = -1;
 const TRACK_IN_PIT_STALL = 1;
@@ -63,6 +77,10 @@ interface HeldCell<T> {
 }
 
 const heldCells = new Map<string, HeldCell<unknown>>();
+const heldRings = new Map<
+  string,
+  { cells: [HeldCell<number>, HeldCell<number>]; current: number }
+>();
 const scratchArrays = new Map<string, unknown[]>();
 const NO_VALUES: readonly never[] = [];
 
@@ -127,6 +145,28 @@ const holdArray = <T>(
   const next: HeldCell<T> = { value: copy(source) };
   heldCells.set(key, next);
   return next;
+};
+
+const holdNumbersInPlace = (
+  key: string,
+  values: ArrayLike<number>
+): HeldCell<number> => {
+  let ring = heldRings.get(key);
+  if (!ring) {
+    ring = { cells: [{ value: [] }, { value: [] }], current: -1 };
+    heldRings.set(key, ring);
+  }
+  if (ring.current >= 0 && sameValues(ring.cells[ring.current].value, values)) {
+    return ring.cells[ring.current];
+  }
+  const next = ring.current === 0 ? 1 : 0;
+  const target = ring.cells[next].value;
+  for (let index = 0; index < values.length; index += 1) {
+    target[index] = values[index];
+  }
+  target.length = values.length;
+  ring.current = next;
+  return ring.cells[next];
 };
 
 const fillWith = <T>(
@@ -274,6 +314,27 @@ function carSpeeds(
   return out;
 }
 
+function carInputs(raw: Raw, out: number[]): number[] {
+  const cars = raw.vehIds.length;
+  for (let carIdx = 0; carIdx < cars; carIdx += 1) {
+    const base = carIdx * LMU_CAR_INPUTS_STRIDE;
+    const available = raw.vehTelemetryAvailable[carIdx] === 1;
+    out[base + LMU_CAR_INPUT.elapsedTime] = available
+      ? (raw.vehElapsedTime?.[carIdx] ?? -1)
+      : -1;
+    out[base + LMU_CAR_INPUT.throttle] = available
+      ? (raw.vehUnfilteredThrottle?.[carIdx] ?? -1)
+      : -1;
+    out[base + LMU_CAR_INPUT.brake] = available
+      ? (raw.vehUnfilteredBrake?.[carIdx] ?? -1)
+      : -1;
+    out[base + LMU_CAR_INPUT.absActive] =
+      available && raw.vehAbsActive?.[carIdx] === 1 ? 1 : 0;
+  }
+  out.length = cars * LMU_CAR_INPUTS_STRIDE;
+  return out;
+}
+
 function trackLocations(raw: Raw, out: number[]): number[] {
   for (let carIdx = 0; carIdx < raw.vehInPits.length; carIdx += 1) {
     out[carIdx] = trackLocation(raw, carIdx);
@@ -404,7 +465,15 @@ export function mapLmuTelemetry(
    * inferences from shared memory stand, as they did before. See
    * gameState.ts.
    */
-  gameState?: LmuGameState
+  gameState?: LmuGameState,
+  sessionLengthState?: LmuSessionLengthState,
+  /** The session clock stands still, whether or not the sim still writes. */
+  clockStopped?: boolean,
+  /**
+   * Each car's latest contact, read by the caller from LMU's results text.
+   * Omitted, the two contact channels are absent.
+   */
+  contacts?: LmuContactCells
 ): Telemetry {
   const playerIdx =
     raw.playerHasVehicle && raw.playerVehicleIdx >= 0
@@ -430,6 +499,8 @@ export function mapLmuTelemetry(
           completedLaps: raw.vehTotalLaps[playerIdx],
           speedMs: raw.speed ?? 0,
           trackLengthM: raw.lapDist ?? 0,
+          beforeStartLine:
+            raw.vehIndividualPhase?.[playerIdx] === LMU_PHASE_BEFORE_START_LINE,
         })
       : scoringLapDistPct;
   // The player's completed laps to go with that position, for LapCompleted
@@ -437,6 +508,10 @@ export function mapLmuTelemetry(
   const playerCompletedLaps =
     lapDistanceState && playerIdx >= 0
       ? lmuCompletedLaps(lapDistanceState)
+      : null;
+  const playerProgressLaps =
+    lapDistanceState && playerIdx >= 0
+      ? lmuProgressLaps(lapDistanceState)
       : null;
   // The estimator passes the negative "no car here" sentinel straight through;
   // clamping here keeps the published value inside the [0, 1] contract this
@@ -457,13 +532,7 @@ export function mapLmuTelemetry(
   // rate limits, which cannot throttle on a clock that stands still; the LMU
   // bridge passes sessionSecondsFrameClock because this is seconds, not
   // iRacing's 60 Hz ticks.
-  //
-  // mElapsedTime is absent with no player car (spectating, garage), hence the
-  // fallback.
-  const sessionClock =
-    typeof raw.elapsedTime === 'number' && raw.elapsedTime >= 0
-      ? raw.elapsedTime
-      : raw.currentET;
+  const sessionClock = lmuSessionClock(raw);
   // Only a race can be lap-limited; practice and qualifying are always timed,
   // and an endurance race usually is too. In those, mMaxLaps is not a lap
   // count -- rF2 signals "no limit" with a value far beyond any real race, so
@@ -493,9 +562,9 @@ export function mapLmuTelemetry(
     estimatedLapDistPct >= 0
   ) {
     carIdxLapDistPct[playerIdx] = lapDistPct;
-    if (playerCompletedLaps !== null) {
+    if (playerProgressLaps !== null) {
       for (const laps of carIdxLaps) {
-        if (playerIdx < laps.length) laps[playerIdx] = playerCompletedLaps;
+        if (playerIdx < laps.length) laps[playerIdx] = playerProgressLaps;
       }
     }
   }
@@ -514,6 +583,7 @@ export function mapLmuTelemetry(
         completedLaps: raw.vehTotalLaps,
         elapsedTimes: raw.vehElapsedTime,
         telemetryAvailable: raw.vehTelemetryAvailable,
+        individualPhases: raw.vehIndividualPhase,
         trackLengthM: raw.lapDist,
         playerCarIdx: playerIdx,
       },
@@ -527,9 +597,7 @@ export function mapLmuTelemetry(
   updateLmuClassPositions(classPositionState, {
     classes: raw.vehClass,
     places: raw.vehPlaces,
-    bestLapTimes: raw.vehBestLapTime,
     lapDistPcts: raw.vehLapDistPct,
-    isRace: isLmuRaceSession(raw.session),
   });
   // Boundary note: a handful of generated Telemetry keys (e.g. SessionTime) are
   // typed with an `undefined[]` value shape although the iRacing native layer
@@ -552,7 +620,10 @@ export function mapLmuTelemetry(
     ),
     SessionTime: num('SessionTime', sessionClock),
     SessionTimeRemain: num('SessionTimeRemain', raw.sessionTimeRemaining),
-    SessionTimeTotal: num('SessionTimeTotal', raw.endET),
+    SessionTimeTotal: num(
+      'SessionTimeTotal',
+      lmuSessionTimeTotal(raw, sessionLengthState, sessionIdentity?.current())
+    ),
     SessionLapsRemain: num(
       'SessionLapsRemain',
       hasLapLimit
@@ -679,7 +750,7 @@ export function mapLmuTelemetry(
       lapTimes(scratch('CarIdxBestLapTime'), raw.vehBestLapTime),
       copyNumbers
     ),
-    CarIdxGear: holdArray('CarIdxGear', undefined, copyNumbers),
+    CarIdxGear: holdArray('CarIdxGear', raw.vehGear, copyNumbers),
     // The front-left of each car, which is all a one-value-per-car channel can
     // say about a grid that may be on four different compounds. The whole set
     // goes out beside it as LmuCarIdxWheelCompounds.
@@ -717,6 +788,11 @@ export function mapLmuTelemetry(
     LmuCarIdxFinishStatus: holdArray(
       'LmuCarIdxFinishStatus',
       raw.vehFinishStatus,
+      copyNumbers
+    ),
+    LmuCarIdxPitState: holdArray(
+      'LmuCarIdxPitState',
+      raw.vehPitState,
       copyNumbers
     ),
     LmuCarIdxEnergyRemaining: holdArray(
@@ -779,11 +855,47 @@ export function mapLmuTelemetry(
       'LmuBlindSpotRightLongitudinal',
       blindSpot?.rightLongitudinalM ?? null
     ),
+    LmuPlayerYaw: hold('LmuPlayerYaw', relativePositions?.playerYaw ?? null),
+    LmuCarIdxOffTrack: holdArray(
+      'LmuCarIdxOffTrack',
+      lmuOffTrackFlags(
+        raw.vehPathLateral,
+        raw.vehTrackEdge,
+        raw.vehInPits,
+        raw.vehInGarageStall,
+        scratch('LmuCarIdxOffTrack')
+      ),
+      copyNumbers
+    ),
   };
   if (raw.vehSpeed) {
     t.LmuCarIdxSpeed = holdArray(
       'LmuCarIdxSpeed',
       carSpeeds(raw, raw.vehSpeed, scratch('LmuCarIdxSpeed')),
+      copyNumbers
+    );
+  }
+  if (raw.vehUnfilteredThrottle) {
+    t.LmuCarIdxInputs = holdNumbersInPlace(
+      'LmuCarIdxInputs',
+      carInputs(raw, scratch('LmuCarIdxInputs'))
+    );
+  }
+  if (raw.vehLapInvalidated) {
+    t.LmuCarIdxLapInvalidated = holdArray(
+      'LmuCarIdxLapInvalidated',
+      raw.vehLapInvalidated,
+      copyNumbers
+    );
+  }
+  if (contacts) {
+    t.LmuCarIdxContactTime = contacts.time;
+    t.LmuCarIdxContactStrength = contacts.strength;
+  }
+  if (raw.vehCountLapFlag) {
+    t.LmuCarIdxCountLapFlag = holdArray(
+      'LmuCarIdxCountLapFlag',
+      raw.vehCountLapFlag,
       copyNumbers
     );
   }
@@ -1080,9 +1192,9 @@ export function mapLmuTelemetry(
   );
   t.EngineWarnings = num(
     'EngineWarnings',
-    raw.speedLimiterActive || raw.speedLimiter
+    (raw.speedLimiterActive || raw.speedLimiter
       ? EngineWarnings.PitSpeedLimiter
-      : 0
+      : 0) | (raw.overheating ? EngineWarnings.WaterTempWarning : 0)
   );
   t.ShiftGrindRPM = num('ShiftGrindRPM', raw.engineMaxRPM ?? 0);
   t.ThrottleRaw = num('ThrottleRaw', raw.unfilteredThrottle);
@@ -1173,10 +1285,17 @@ export function mapLmuTelemetry(
   // Only the sim's own word, not an inference: this hides widgets, and a
   // guess from a frozen block is not enough to do that on. Outside a game is
   // further out of a session still.
-  t.LmuNotInSession = bool(
-    'LmuNotInSession',
-    gameState === 'notInSession' || gameState === 'notInGame'
+  const notInSession =
+    gameState === 'notInSession' || gameState === 'notInGame';
+  t.LmuNotInSession = bool('LmuNotInSession', notInSession);
+  t.LmuSessionOver = bool(
+    'LmuSessionOver',
+    notInSession ||
+      (sessionIdentity?.ended() ?? false) ||
+      (raw.gamePhase === LMU_PHASE_SESSION_OVER &&
+        !isLmuRaceSession(raw.session))
   );
+  t.LmuClockStopped = bool('LmuClockStopped', clockStopped ?? false);
   // The sim's word that the player is not in the car. IsOnTrack already says
   // so, but the driving gate ORs in the pit flags, and a car left in the pit
   // lane or stall keeps those set, live, while the player sits at the monitor.

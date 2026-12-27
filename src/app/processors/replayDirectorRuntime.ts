@@ -1,4 +1,8 @@
-import type { Session, Telemetry } from '@irdashies/types';
+import {
+  ReplayPositionCommand,
+  type Session,
+  type Telemetry,
+} from '@irdashies/types';
 import type { ChannelBus } from '../bridge/channelBus';
 import type { SessionLifecycle } from '../sessionLifecycle';
 import { ReplayTimecodeProcessor } from './ReplayTimecodeProcessor';
@@ -16,6 +20,7 @@ export class ReplayDirectorRuntime {
   private subscribers: number;
   private unsubscribeSession?: () => void;
   private unsubscribeTelemetry?: () => void;
+  private eventId?: number;
   private driverInfo: Session['DriverInfo'] | undefined;
   private readonly disconnects: (() => void)[] = [];
 
@@ -28,11 +33,8 @@ export class ReplayDirectorRuntime {
     this.subscribers = bus.subscriberCount(CHANNEL);
 
     this.disconnects.push(
-      lifecycle.onEnter(() => this.processor.reset()),
-      lifecycle.onDisconnect(() => {
-        this.driverInfo = undefined;
-        this.processor.reset();
-      }),
+      lifecycle.onEnter(() => this.resetPlayback()),
+      lifecycle.onDisconnect(() => this.resetSource()),
       bus.onSubscriberCountChanged((channel, count) => {
         if (channel !== CHANNEL) return;
         const gained = count > 0 && this.subscribers === 0;
@@ -46,13 +48,29 @@ export class ReplayDirectorRuntime {
     this.disconnects.push(onBridgeChanged(() => this.wireSource()));
   }
 
+  private resetPlayback(): void {
+    this.processor.reset();
+    if (this.subscribers) this.bus.publish(CHANNEL, this.processor.snapshot());
+  }
+
+  private resetSource(): void {
+    this.eventId = undefined;
+    this.driverInfo = undefined;
+    this.resetPlayback();
+  }
+
   private wireSource(): void {
     this.unsubscribeSession?.();
     this.unsubscribeTelemetry?.();
-    this.processor.reset();
-    this.driverInfo = undefined;
+    this.resetSource();
     const bridge = getCurrentBridge();
     this.unsubscribeSession = bridge?.onSessionData((session) => {
+      const id = session.WeekendInfo?.SubSessionID;
+      if (id != null) {
+        if (this.eventId !== undefined && id !== this.eventId)
+          this.resetPlayback();
+        this.eventId = id;
+      }
       this.driverInfo = session.DriverInfo;
     });
     this.unsubscribeTelemetry = bridge?.onTelemetry((telemetry: Telemetry) => {
@@ -110,21 +128,28 @@ export class ReplayDirectorRuntime {
     }
 
     bridge.changeReplaySpeed(cue.playSpeed, cue.slowMotion);
-    bridge.triggerReplaySessionSearch(
-      cue.sessionNum,
-      Math.round(cue.sessionTime * 1000)
-    );
-    bridge.changeCameraNumber(
-      driver.CarNumber,
-      cue.camGroupNum,
-      cue.camCameraNum
-    );
+    // Session-time searches can land several frames early in a paused replay.
+    if (cue.playSpeed === 0 && cue.frame >= 0) {
+      bridge.changeReplayPosition(ReplayPositionCommand.Begin, cue.frame);
+    } else {
+      bridge.triggerReplaySessionSearch(
+        cue.sessionNum,
+        Math.round(cue.sessionTime * 1000)
+      );
+    }
+    const applyCamera = () =>
+      bridge.changeCameraNumber(
+        driver.CarNumber,
+        cue.camGroupNum,
+        cue.camCameraNum
+      );
     this.processor.requestReturn({
       sessionNum: cue.sessionNum,
       sessionTime: cue.sessionTime,
       playSpeed: cue.playSpeed,
       slowMotion: cue.slowMotion,
       restoreCamera: true,
+      applyCamera,
     });
   }
 

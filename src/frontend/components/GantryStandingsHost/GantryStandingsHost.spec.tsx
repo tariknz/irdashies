@@ -18,7 +18,6 @@ vi.mock('@irdashies/context', () => ({
   ],
   usePitLapStoreUpdater: () => undefined,
   usePushToPassStoreUpdater: () => undefined,
-  SessionTimingUpdater: () => null,
 }));
 
 vi.mock('@irdashies/domain/sessionHold/useSessionHold', () => ({

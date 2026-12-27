@@ -2,8 +2,9 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'streamchat',
+  simulators: ['iracing', 'lmu'],
   name: 'Stream Chat',
-  category: 'Broadcast & Streaming',
+  category: 'Streaming',
   alwaysEnabled: true,
   enabled: false,
   layout: {

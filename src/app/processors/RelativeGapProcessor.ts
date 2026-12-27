@@ -93,6 +93,10 @@ export class RelativeGapProcessor implements TelemetryProcessor<RelativeGapsSnap
     for (const driver of this.drivers) {
       if (driver) this.driversByCarIdx.set(driver.CarIdx, driver);
     }
+    for (const driver of session.DriverInfo?.LeagueHiddenDrivers ?? []) {
+      if (driver && !this.driversByCarIdx.has(driver.CarIdx))
+        this.driversByCarIdx.set(driver.CarIdx, driver);
+    }
     const driverCarIdx = session.DriverInfo?.DriverCarIdx;
     this.driverCarIdx =
       typeof driverCarIdx === 'number' && driverCarIdx >= 0
@@ -166,12 +170,14 @@ export class RelativeGapProcessor implements TelemetryProcessor<RelativeGapsSnap
       const aheadIdx = targetAhead ? opponentIdx : focusCarIdx;
       const behindIdx = targetAhead ? focusCarIdx : opponentIdx;
       const behindDriver = this.driverAt(behindIdx);
+      const behindClassId =
+        behindDriver?.SimCarClassID ?? behindDriver?.CarClassID ?? -1;
       const behindLap = laps[behindIdx];
       const usePersistence = typeof behindLap !== 'number' || behindLap <= 3;
       const referenceLap = usePersistence
-        ? this.persistedLaps.get(behindDriver?.CarClassID ?? -1)
+        ? this.persistedLaps.get(behindClassId)
         : (this.bestLaps.get(behindIdx) ??
-          this.persistedLaps.get(behindDriver?.CarClassID ?? -1));
+          this.persistedLaps.get(behindClassId));
       const anyoneOnPitRoad = Boolean(pitRoad[aheadIdx] || pitRoad[behindIdx]);
       this.deltas[opponentIdx] =
         anyoneOnPitRoad || !referenceLap || referenceLap.finishTime < 0

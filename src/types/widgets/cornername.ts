@@ -2,6 +2,7 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'cornername',
+  simulators: ['iracing', 'lmu'],
   name: 'Corner Names',
   category: 'Track & Navigation',
   enabled: false,

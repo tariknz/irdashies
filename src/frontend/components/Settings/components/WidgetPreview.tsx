@@ -16,6 +16,8 @@ import { usePreviewViewport } from './usePreviewViewport';
 import { usePreviewResize } from './usePreviewResize';
 import { useWidgetPreviewSession } from './useWidgetPreviewSession';
 import { ResizeHandles } from '@irdashies/domain/widgetPresentation/ResizeHandle';
+import { Trans } from 'react-i18next';
+import { useT } from '@irdashies/i18n';
 
 export const WidgetPreview = ({
   widgetId,
@@ -26,6 +28,7 @@ export const WidgetPreview = ({
   adaptive?: boolean;
   fillHeight?: boolean;
 }) => {
+  const t = useT('settings');
   const { currentDashboard } = useDashboard();
   const widget = useMemo(
     () => currentDashboard && resolvePreviewWidget(currentDashboard, widgetId),
@@ -117,7 +120,7 @@ export const WidgetPreview = ({
     <dialog
       ref={dialog}
       open
-      aria-label={`${name} preview`}
+      aria-label={t('preview.region.ariaLabel', { name })}
       onCancel={(event) => {
         event.preventDefault();
         setExpanded(false);
@@ -130,23 +133,27 @@ export const WidgetPreview = ({
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 px-3 py-2">
         <div className="flex items-center gap-2 text-sm font-medium">
-          Preview{' '}
-          <span className="rounded bg-accent-400/10 px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-accent-300">
-            Demo
-          </span>
-          <span className="text-xs font-normal text-slate-400">
-            {width} × {height} · {Math.round(scale * 100)}%
-          </span>
+          <Trans
+            t={t}
+            i18nKey="preview.title"
+            values={{ width, height, scale: Math.round(scale * 100) }}
+            components={{
+              1: (
+                <span className="rounded bg-accent-400/10 px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-accent-300" />
+              ),
+              2: <span className="text-xs font-normal text-slate-400" />,
+            }}
+          />
         </div>
         <div className="flex items-center gap-1">
           <button
             type="button"
             className={button}
             aria-pressed={zoom === 'fit'}
-            title="Fit and center preview"
+            title={t('preview.fit.title')}
             onClick={() => setZoom('fit')}
           >
-            Fit
+            {t('preview.fit.label')}
           </button>
           <button
             type="button"
@@ -159,16 +166,20 @@ export const WidgetPreview = ({
           <button
             type="button"
             className={button}
-            aria-label="Light preview background"
+            aria-label={t('preview.lightBackground.ariaLabel')}
             aria-pressed={light}
             onClick={() => setLight(!light)}
           >
-            Background
+            {t('preview.background')}
           </button>
           <button
             type="button"
             className={button}
-            aria-label={preview.playing ? 'Pause preview' : 'Play preview'}
+            aria-label={
+              preview.playing
+                ? t('preview.pause.ariaLabel')
+                : t('preview.play.ariaLabel')
+            }
             onClick={preview.togglePlaying}
           >
             {preview.playing ? <PauseIcon size={16} /> : <PlayIcon size={16} />}
@@ -176,7 +187,11 @@ export const WidgetPreview = ({
           <button
             type="button"
             className={button}
-            aria-label={expanded ? 'Collapse preview' : 'Expand preview'}
+            aria-label={
+              expanded
+                ? t('preview.collapse.ariaLabel')
+                : t('preview.expand.ariaLabel')
+            }
             onClick={() => setExpanded(!expanded)}
           >
             {expanded ? (
@@ -190,8 +205,8 @@ export const WidgetPreview = ({
       <div
         ref={stage}
         role="region"
-        aria-label={`${name} preview canvas`}
-        aria-description="Scroll to zoom. Drag to pan. Use arrow keys to move and Home to center."
+        aria-label={t('preview.canvas.ariaLabel', { name })}
+        aria-description={t('preview.canvas.ariaDescription')}
         data-resizing={resizing || panning || undefined}
         tabIndex={0}
         onPointerDown={(event) => {
@@ -281,7 +296,7 @@ export const WidgetPreview = ({
             >
               <iframe
                 ref={preview.ref}
-                title={`${name} demo`}
+                title={t('preview.demoFrame.title', { name })}
                 onLoad={preview.onLoad}
                 src={
                   new URL('index-widget-preview.html', window.location.href)
@@ -312,12 +327,12 @@ export const WidgetPreview = ({
             className="flex h-full items-center justify-center gap-3 p-6 text-center text-sm text-slate-400"
             role="status"
           >
-            {preview.error ||
-              (!preview.available &&
-                'Preview is available in the desktop app.')}
+            {preview.error
+              ? t(preview.error)
+              : !preview.available && t('preview.desktopOnly')}
             {preview.error && (
               <button type="button" className={button} onClick={preview.retry}>
-                Try again
+                {t('common:action.tryAgain')}
               </button>
             )}
           </div>
@@ -327,7 +342,7 @@ export const WidgetPreview = ({
             className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-slate-400"
             role="status"
           >
-            Loading preview…
+            {t('preview.loading')}
           </div>
         )}
         {/* Stopped by the Pause button, in the car, or with the window
@@ -338,22 +353,18 @@ export const WidgetPreview = ({
             role="status"
           >
             <span className="rounded-md bg-slate-800/90 px-2 py-1 text-xs text-slate-300 shadow">
-              Preview paused
+              {t('preview.paused')}
             </span>
           </div>
         )}
       </div>
       <div className="flex shrink-0 items-center gap-2 border-t border-slate-700 px-3 py-1.5 text-xs text-slate-400">
-        <p className="flex-1">
-          Scroll to zoom. Drag to pan. Edges resize the demo frame. Sample data;
-          session visibility filters are ignored. Your overlay layout is
-          unchanged.
-        </p>
+        <p className="flex-1">{t('preview.help')}</p>
         <button
           type="button"
           className={button}
-          aria-label="Reset preview size"
-          title="Restore saved widget dimensions"
+          aria-label={t('preview.resetSize.ariaLabel')}
+          title={t('preview.resetSize.title')}
           disabled={width === savedWidth && height === savedHeight}
           onClick={() => {
             setFrameSize(null);

@@ -1,6 +1,7 @@
 import { memo, useState } from 'react';
 import { FilmStrip, Info, X } from '@phosphor-icons/react';
 import { useReplayContextSnapshot } from '@irdashies/context';
+import { useT } from '@irdashies/i18n';
 
 export type GantryReplayBannerProvenance =
   'archived' | 'localNotArchived' | 'foreign';
@@ -10,16 +11,16 @@ interface GantryReplayBannerProps {
   onDismiss: () => void;
 }
 
+/** Translation keys. */
 const MESSAGES: Record<GantryReplayBannerProvenance, string> = {
-  archived: 'Replay — showing events recorded on this PC during the session.',
-  localNotArchived:
-    "irDashies wasn't recording when this session ran, so there is no event log for this replay. Standings still follow the replay.",
-  foreign:
-    'This replay was recorded on another computer. Event history is only available for sessions irDashies recorded on this PC. Standings still follow the replay.',
+  archived: 'replayBanner.archived',
+  localNotArchived: 'replayBanner.notRecorded',
+  foreign: 'replayBanner.otherComputer',
 };
 
 export const GantryReplayBanner = memo(
   ({ provenance, onDismiss }: GantryReplayBannerProps) => {
+    const t = useT('widgets/gantry');
     const Icon = provenance === 'archived' ? FilmStrip : Info;
     return (
       <div
@@ -27,10 +28,10 @@ export const GantryReplayBanner = memo(
         className="settings-shell flex items-center gap-2 px-4 py-1.5 bg-slate-800 border-b border-slate-700 text-sm text-slate-300 shrink-0"
       >
         <Icon size={16} className="text-amber-400 shrink-0" />
-        <span className="flex-1 min-w-0">{MESSAGES[provenance]}</span>
+        <span className="flex-1 min-w-0">{t(MESSAGES[provenance])}</span>
         <button
           type="button"
-          aria-label="Dismiss replay message"
+          aria-label={t('replayBanner.dismiss.ariaLabel')}
           onClick={onDismiss}
           className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-slate-400 transition-colors hover:bg-slate-700 hover:text-slate-200"
         >

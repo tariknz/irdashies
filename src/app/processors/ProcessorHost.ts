@@ -74,6 +74,14 @@ export interface ProcessorDefinition<K extends ProcessorChannel> {
   readonly channel: K;
   readonly dependencies?: readonly ProcessorChannel[];
   readonly retainWhenInactive?: boolean;
+  /** Local recording explicitly requested without any renderer subscription. */
+  readonly recordWithoutSubscribers?: boolean;
+  /** Background recording can use a subset of the display dependencies. */
+  readonly sessionRecorder?: {
+    when: (session: Session, sessionNum?: number) => boolean;
+    dependencies: readonly ProcessorChannel[];
+  };
+  readonly processWhileUnsubscribed?: boolean;
   /**
    * Keep processing frames while every subscribed window is hidden. Demand then
    * follows registered subscriptions instead of visible ones, so state built up
@@ -82,6 +90,8 @@ export interface ProcessorDefinition<K extends ProcessorChannel> {
    * visible again. Off by default so a hidden window costs nothing.
    */
   readonly processWhileHidden?: boolean;
+  /** Allow visible subscribers to raise the declared processor cadence. */
+  readonly followSubscriberRate?: boolean;
   readonly metricsPrefix: string;
   create(
     context: ProcessorFactoryContext
@@ -99,6 +109,7 @@ interface RuntimeState {
     ProcessorChannel
   >;
   tickSchedule: TickSchedule;
+  tickRateHz?: number;
   lastPublishedToken?: unknown;
 }
 
@@ -222,6 +233,7 @@ export class ProcessorHost {
   private readonly logError: (message: string, error: unknown) => void;
   private readonly states: readonly RuntimeState[];
   private readonly statesByChannel = new Map<ProcessorChannel, RuntimeState>();
+  private readonly recording = new Set<ProcessorChannel>();
   private readonly directDemand = new Set<ProcessorChannel>();
   private readonly forceDemand: boolean;
   private activeDemand = new Set<ProcessorChannel>();
@@ -233,7 +245,7 @@ export class ProcessorHost {
   /** Channels whose first populated publish has been logged. Debug aid only. */
   private readonly firstPopulatedPublishLogged = new Set<ProcessorChannel>();
   private readonly disconnects: (() => void)[] = [];
-  private latestSession?: Session;
+  private latestSession?: { data: Session; sessionNum?: number };
   private sourceReplay?: boolean;
   private disposed = false;
 
@@ -281,10 +293,11 @@ export class ProcessorHost {
             this.directDemand.delete(processorChannel);
           }
           this.reconcileDemand();
+          this.updateTickRate(state);
           // Seed the first visible window. For a processWhileHidden processor
           // this is the only way a re-shown window sees what it missed.
           if (!wasVisible && activeCount > 0 && state.processor) {
-            this.publishIfChanged(state, true);
+            this.publishIfChanged(state, 'force');
           }
         }
       )
@@ -292,13 +305,7 @@ export class ProcessorHost {
 
     if (options.lifecycle) {
       this.disconnects.push(
-        options.lifecycle.onEnter(({ replay }) => {
-          this.sourceReplay = replay;
-          this.dispatchLifecycle({
-            type: 'enter',
-            replay: replay && !this.aggregateReplay,
-          });
-        }),
+        options.lifecycle.onEnter(({ replay }) => this.enterSession(replay)),
         options.lifecycle.onSessionNumChange(() =>
           this.dispatchLifecycle({ type: 'sessionNumChange' })
         ),
@@ -313,23 +320,52 @@ export class ProcessorHost {
     this.reconcileDemand();
     for (const channel of this.directDemand) {
       const state = this.statesByChannel.get(channel);
-      if (state?.processor) this.publishIfChanged(state, true);
+      if (state?.processor) this.publishIfChanged(state, 'force');
     }
   }
 
-  onSession(session: Session): void {
+  enterSession(replay: boolean): void {
     if (this.disposed) return;
-    this.latestSession = session;
+    this.sourceReplay = replay;
+    if (replay && this.recording.size) {
+      this.recording.clear();
+      this.reconcileDemand();
+    }
+    this.dispatchLifecycle({
+      type: 'enter',
+      replay: replay && !this.aggregateReplay,
+    });
+  }
+
+  onSession(session: Session, sessionNum?: number): void {
+    if (this.disposed) return;
+    this.latestSession = { data: session, sessionNum };
     for (const state of this.states) {
       if (!state.processor) continue;
       const succeeded = this.runSafely(state, 'init', () =>
-        state.processor?.init(session)
+        state.processor?.init(session, sessionNum)
       );
       if (succeeded) this.publishIfChanged(state);
     }
+    // Reconcile on session changes only. Newly activated processors are
+    // initialised by activate() from latestSession, exactly once.
+    let changed = false;
+    for (const { definition } of this.states) {
+      const recorder = definition.sessionRecorder;
+      if (!recorder) continue;
+      const active =
+        !this.aggregateReplay &&
+        !this.sourceReplay &&
+        recorder.when(session, sessionNum);
+      if (active === this.recording.has(definition.channel)) continue;
+      changed = true;
+      if (active) this.recording.add(definition.channel);
+      else this.recording.delete(definition.channel);
+    }
+    if (changed) this.reconcileDemand();
   }
 
-  onFrame(frame: Telemetry): void {
+  onFrame(frame: Telemetry, sourcePaced = false): void {
     if (this.disposed) return;
     const frameTime = this.frameClock(frame);
     for (const state of this.states) {
@@ -337,7 +373,11 @@ export class ProcessorHost {
       if (
         !processor ||
         !this.activeDemand.has(state.definition.channel) ||
-        !takeTick(state.tickSchedule, processor.tickRateHz, frameTime)
+        !takeTick(
+          state.tickSchedule,
+          state.tickRateHz ?? processor.tickRateHz,
+          frameTime
+        )
       ) {
         continue;
       }
@@ -347,7 +387,8 @@ export class ProcessorHost {
         () => processor.onFrame(frame),
         'Processing'
       );
-      if (succeeded) this.publishIfChanged(state);
+      if (succeeded)
+        this.publishIfChanged(state, sourcePaced ? 'sample' : 'normal');
     }
   }
 
@@ -366,7 +407,7 @@ export class ProcessorHost {
         this.runSafely(state, 'dispose', () =>
           state.processor?.onLifecycle({ type: 'disconnect' })
         );
-        this.publishIfChanged(state, true);
+        this.publishIfChanged(state, 'force');
       }
       this.deactivate(state);
     }
@@ -379,8 +420,9 @@ export class ProcessorHost {
     this.sourceReplay = undefined;
   }
 
-  private reconcileDemand(): void {
+  private reconcileDemand(keepUnsubscribed = true): void {
     if (this.disposed) return;
+    const previousDemand = this.activeDemand;
     const desired = new Set<ProcessorChannel>();
     const include = (channel: ProcessorChannel): void => {
       if (desired.has(channel)) return;
@@ -391,12 +433,32 @@ export class ProcessorHost {
       }
     };
     for (const channel of this.directDemand) include(channel);
+    for (const { definition, processor } of this.states) {
+      if (definition.recordWithoutSubscribers) include(definition.channel);
+      if (
+        keepUnsubscribed &&
+        processor &&
+        definition.processWhileUnsubscribed
+      ) {
+        include(definition.channel);
+      }
+    }
+    for (const channel of this.recording) {
+      if (desired.has(channel)) continue;
+      const recorder =
+        this.statesByChannel.get(channel)?.definition.sessionRecorder;
+      for (const dep of recorder?.dependencies ?? []) include(dep);
+      desired.add(channel);
+    }
     this.activeDemand = desired;
 
     for (const state of [...this.states].reverse()) {
       if (state.processor && !desired.has(state.definition.channel)) {
-        if (state.definition.retainWhenInactive) this.suspend(state);
-        else this.deactivate(state);
+        if (state.definition.retainWhenInactive) {
+          if (previousDemand.has(state.definition.channel)) this.suspend(state);
+        } else {
+          this.deactivate(state);
+        }
       }
     }
     for (const state of this.states) {
@@ -423,7 +485,9 @@ export class ProcessorHost {
           `Processor channel mismatch: expected ${state.definition.channel}, received ${processor.channel}`
         );
       }
-      if (this.latestSession) processor.init(this.latestSession);
+      if (this.latestSession) {
+        processor.init(this.latestSession.data, this.latestSession.sessionNum);
+      }
       if (this.sourceReplay !== undefined) {
         this.setReplaySource(processor, this.sourceReplay);
         processor.onLifecycle({
@@ -435,6 +499,27 @@ export class ProcessorHost {
     });
     if (!succeeded) state.processor = undefined;
     state.tickSchedule = {};
+    this.updateTickRate(state);
+  }
+
+  private updateTickRate(state: RuntimeState): void {
+    const baseRateHz = state.processor?.tickRateHz;
+    if (
+      !state.definition.followSubscriberRate ||
+      typeof baseRateHz !== 'number'
+    )
+      return;
+
+    const subscriberRateHz = this.bus.maxActiveProcessorRateHz(
+      state.definition.channel
+    );
+    const tickRateHz = Math.max(baseRateHz, subscriberRateHz ?? baseRateHz);
+    if (tickRateHz === state.tickRateHz) return;
+    state.tickRateHz = tickRateHz;
+    const { lastRunAt } = state.tickSchedule;
+    if (lastRunAt !== undefined) {
+      state.tickSchedule.nextDueAt = lastRunAt + 1 / tickRateHz;
+    }
   }
 
   private deactivate(state: RuntimeState): void {
@@ -442,6 +527,7 @@ export class ProcessorHost {
     this.runSafely(state, 'deactivate', () => processor?.dispose?.());
     state.processor = undefined;
     state.tickSchedule = {};
+    state.tickRateHz = undefined;
     state.lastPublishedToken = undefined;
     // Log the first publishes again after a reconnect, so a mid-run rejoin is
     // as traceable as the first startup.
@@ -451,9 +537,7 @@ export class ProcessorHost {
   }
 
   private suspend(state: RuntimeState): void {
-    const pausable = state.processor as
-      (TelemetryProcessor<unknown> & { pause?: () => void }) | undefined;
-    this.runSafely(state, 'suspend', () => pausable?.pause?.());
+    this.runSafely(state, 'suspend', () => state.processor?.pause?.());
     state.tickSchedule = {};
     state.lastPublishedToken = undefined;
     this.bus.clearSnapshot(state.definition.channel);
@@ -476,9 +560,16 @@ export class ProcessorHost {
       state.tickSchedule = {};
       if (succeeded) this.publishIfChanged(state);
     }
+    if (event.type === 'disconnect') {
+      this.recording.clear();
+      this.reconcileDemand(false);
+    }
   }
 
-  private publishIfChanged(state: RuntimeState, force = false): void {
+  private publishIfChanged(
+    state: RuntimeState,
+    mode: 'normal' | 'sample' | 'force' = 'normal'
+  ): void {
     const processor = state.processor;
     if (!processor || !this.directDemand.has(state.definition.channel)) return;
     let snapshot: ChannelPayloads[ProcessorChannel] | undefined;
@@ -487,11 +578,25 @@ export class ProcessorHost {
     });
     if (!snapshotSucceeded || snapshot === undefined) return;
     const token = snapshotToken(snapshot);
-    if (!force && token === state.lastPublishedToken) return;
+    if (mode !== 'force' && token === state.lastPublishedToken) return;
     const succeeded = this.runSafely(
       state,
       'publication',
-      () => this.bus.publish(state.definition.channel, snapshot),
+      () => {
+        const channel = state.definition.channel;
+        if (
+          mode === 'sample' &&
+          (channel === 'lap-trace.sample' ||
+            channel === 'driver-controls.snapshot')
+        ) {
+          this.bus.publishSample(
+            channel,
+            snapshot as ChannelPayloads[typeof channel]
+          );
+        } else {
+          this.bus.publish(channel, snapshot);
+        }
+      },
       'Publication'
     );
     if (succeeded) {

@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { CarData } from '../../../utils/carData';
 import type { ShiftPointSettings } from '@irdashies/types';
 import { EngineWarnings } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
 
 export interface TachometerProps {
   rpm: number;
@@ -70,10 +71,20 @@ export const Tachometer = ({
   oilEdgeOffset = 0,
   waterEdgeOffset = 0,
 }: TachometerProps) => {
+  const t = useT('widgets/tachometer');
+  // Drawn on each rpm change, so looked up once per language.
+  const texts = useMemo(
+    () => ({
+      oil: t('display.oil.short'),
+      water: t('display.water.short'),
+      rpm: t('display.rpm.short'),
+      shift: t('display.shift.short'),
+    }),
+    [t]
+  );
   const [flash, setFlash] = useState(false);
   const [customShiftFlash, setCustomShiftFlash] = useState(false);
 
-  // Ensure RPM is within valid range
   const clampedRpm = Math.max(0, Math.min(rpm || 0, maxRpm));
 
   // Calculate effective thresholds with fallbacks
@@ -88,6 +99,14 @@ export const Tachometer = ({
   // Use car-specific LED count if available
   const effectiveNumLights =
     carData?.ledNumber || (ledColors ? ledColors.length - 1 : numLights);
+
+  const ledLabels = useMemo(
+    () =>
+      Array.from({ length: effectiveNumLights }, (_, i) =>
+        t('display.led.ariaLabel', { number: i + 1 })
+      ),
+    [t, effectiveNumLights]
+  );
 
   // Settings are keyed by the canonical bundled car ID.
   const carId = carData?.carId ?? carPath;
@@ -107,7 +126,6 @@ export const Tachometer = ({
 
   // Calculate activation thresholds for each light with distinct values
   const getActivationThreshold = (ledIndex: number) => {
-    // Use car-specific thresholds if available
     if (gearRpmThresholds && gearRpmThresholds[ledIndex + 1]) {
       return gearRpmThresholds[ledIndex + 1]; // Skip first element (redline), LEDs start at index 1
     }
@@ -139,7 +157,6 @@ export const Tachometer = ({
     // Always show all lights when at or above shift point
     if (clampedRpm >= effectiveShiftRpm) return effectiveNumLights;
 
-    // Use car-specific thresholds if available
     if (gearRpmThresholds && gearRpmThresholds.length > 1) {
       // Count how many thresholds are met (skip first element which is redline)
       let activeCount = 0;
@@ -184,7 +201,6 @@ export const Tachometer = ({
 
   const activeLights = getActiveLights();
 
-  // Get custom shift indicator style for RPM text box
   const getRpmBoxStyle = () => {
     if (!shouldShowCustomShift) return {};
 
@@ -361,7 +377,6 @@ export const Tachometer = ({
     <div
       className={`@container-[size] flex ${rpmOrientation === 'horizontal' ? 'flex-row' : rpmOrientation === 'top' ? 'flex-col-reverse' : 'flex-col'} justify-center items-center w-full h-full gap-2`}
     >
-      {/* LED lights */}
       <div
         id="ledcontainer"
         className={`bg-slate-800/(--bg-opacity) flex relative items-center justify-center rounded-full`}
@@ -374,7 +389,7 @@ export const Tachometer = ({
         {showOilTemp &&
           renderTempBox(
             'oil',
-            'OIL',
+            texts.oil,
             oilTemp,
             oilWarning,
             oilTempPosition,
@@ -386,7 +401,7 @@ export const Tachometer = ({
         {showWaterTemp &&
           renderTempBox(
             'water',
-            'H₂O',
+            texts.water,
             waterTemp,
             waterWarning,
             waterTempPosition,
@@ -394,7 +409,7 @@ export const Tachometer = ({
             waterEdgeOffset
           )}
 
-        {Array.from({ length: effectiveNumLights }, (_, i) => (
+        {ledLabels.map((label, i) => (
           <div
             key={i}
             className="aspect-square p-0.5"
@@ -410,12 +425,11 @@ export const Tachometer = ({
                   ? `0 0 4px ${getLedColor(i)}`
                   : 'none',
               }}
-              aria-label={`LED ${i + 1}`}
+              aria-label={label}
             />
           </div>
         ))}
 
-        {/* RPM display - Horinztonal - shows when showRpmText is true OR when custom shift points exist */}
         {shouldShowRpmBox && rpmOrientation === 'horizontal' && (
           <div
             id="rpm-text"
@@ -429,23 +443,22 @@ export const Tachometer = ({
             {showRpmText && (
               <>
                 {shouldShowCustomShift ? (
-                  <span className="font-bold">SHIFT</span>
+                  <span className="font-bold">{texts.shift}</span>
                 ) : (
                   <>
                     {Math.round(clampedRpm).toLocaleString('en-US')}
-                    <span className="text-[0.6em] ml-2">RPM</span>
+                    <span className="text-[0.6em] ml-2">{texts.rpm}</span>
                   </>
                 )}
               </>
             )}
             {!showRpmText && shouldShowCustomShift && (
-              <span className="font-bold">SHIFT</span>
+              <span className="font-bold">{texts.shift}</span>
             )}
           </div>
         )}
       </div>
 
-      {/* RPM display - Vertical - shows when showRpmText is true OR when custom shift points exist */}
       {shouldShowRpmBox && rpmOrientation !== 'horizontal' && (
         <div
           id="rpm-text"
@@ -459,17 +472,17 @@ export const Tachometer = ({
           {showRpmText && (
             <>
               {shouldShowCustomShift ? (
-                <span className="font-bold">SHIFT</span>
+                <span className="font-bold">{texts.shift}</span>
               ) : (
                 <>
                   {Math.round(clampedRpm).toLocaleString('en-US')}
-                  <span className="text-[0.6em] ml-2">RPM</span>
+                  <span className="text-[0.6em] ml-2">{texts.rpm}</span>
                 </>
               )}
             </>
           )}
           {!showRpmText && shouldShowCustomShift && (
-            <span className="font-bold">SHIFT</span>
+            <span className="font-bold">{texts.shift}</span>
           )}
         </div>
       )}

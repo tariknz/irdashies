@@ -12,8 +12,13 @@ interface RunningStateContextProps {
   running: boolean;
 }
 
+type RunningStateSource = Pick<
+  IrSdkBridge,
+  'onRunningState' | 'getRunningState'
+>;
+
 interface RunningStateProviderProps {
-  bridge: IrSdkBridge | Promise<IrSdkBridge>;
+  bridge: RunningStateSource | Promise<RunningStateSource>;
   children: ReactNode;
 }
 
@@ -21,15 +26,6 @@ const RunningStateContext = createContext<RunningStateContextProps | undefined>(
   undefined
 );
 
-/**
- * Provides the running state of the iRacing SDK. This context is used to
- * conditionally render components based on whether iRacing is running.
- * This gets updates of the sim running state from the iRacing SDK bridge.
- *
- * @param bridge The iRacing SDK bridge
- * @param children The children to render
- * @returns The running state context provider
- */
 export const RunningStateProvider = ({
   bridge,
   children,
@@ -40,16 +36,12 @@ export const RunningStateProvider = ({
     let cancelled = false;
     let unsub: (() => void) | undefined;
 
-    const attach = (resolved: IrSdkBridge) => {
-      // True once a change has arrived. The snapshot below is of the moment it
-      // was asked for, so anything newer must win -- a state change landing
-      // while the request is in flight would otherwise be overwritten by the
-      // older answer.
+    const attach = (resolved: RunningStateSource) => {
+      if (cancelled) return;
       let sawChange = false;
 
-      // Subscribed before the snapshot is requested, so a change that lands
-      // while it is in flight is seen rather than missed.
       unsub = resolved.onRunningState((isRunning) => {
+        if (cancelled) return;
         sawChange = true;
         setRunning(isRunning);
       });
@@ -70,25 +62,18 @@ export const RunningStateProvider = ({
     };
 
     if (bridge instanceof Promise) {
-      bridge.then((resolved) => {
-        if (cancelled) {
-          resolved.stop();
-          return;
-        }
-        attach(resolved);
-      });
-      return () => {
-        cancelled = true;
-        if (unsub) unsub();
-        bridge.then((resolved) => resolved.stop());
-      };
+      void bridge
+        .then(attach)
+        .catch((error) =>
+          logger.warn('Failed to subscribe to the running state', error)
+        );
+    } else {
+      attach(bridge);
     }
 
-    attach(bridge);
     return () => {
       cancelled = true;
-      if (unsub) unsub();
-      bridge.stop();
+      unsub?.();
     };
   }, [bridge]);
 

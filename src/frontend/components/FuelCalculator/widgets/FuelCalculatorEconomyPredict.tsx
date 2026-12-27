@@ -1,5 +1,6 @@
 import React from 'react';
-import { fuelDisplayValue } from '../fuelCalculations';
+import { useT } from '@irdashies/i18n';
+import { fuelDisplayValue } from '@irdashies/domain/units/fuel';
 import type { FuelCalculation, FuelCalculatorSettings } from '../types';
 
 interface FuelCalculatorWidgetProps {
@@ -27,7 +28,7 @@ export const FuelCalculatorEconomyPredict: React.FC<
   customStyles,
   compactMode,
 }) => {
-  // Custom style handling for separate label/value sizes
+  const t = useT('widgets/fuel');
   const widgetStyle =
     customStyles || (widgetId && settings?.widgetStyles?.[widgetId]) || {};
   // Use slightly larger default value font size for readability
@@ -54,7 +55,7 @@ export const FuelCalculatorEconomyPredict: React.FC<
         className={`flex items-center justify-center w-full rounded bg-slate-900/40 text-slate-500 italic`}
         style={{ fontSize: labelFontSize, minHeight: '30px' }}
       >
-        Needs Fuel Data
+        {t('economyPredict.needsFuelData')}
       </div>
     );
   }
@@ -90,7 +91,7 @@ export const FuelCalculatorEconomyPredict: React.FC<
               className={`${textColor} uppercase leading-none`}
               style={{ fontSize: labelFontSize }}
             >
-              L{absoluteTargetLap}
+              {t('common:lap.number.short', { lap: absoluteTargetLap })}
             </span>
             <span
               className={`${valueColor} mt-0.5 whitespace-nowrap leading-none tabular-nums`}
@@ -98,7 +99,9 @@ export const FuelCalculatorEconomyPredict: React.FC<
             >
               {fuelPerLap}
               <span className="ml-0.5 text-[0.7em] text-slate-500">
-                {settings?.fuelUnits || 'L'}/lap
+                {t('economyPredict.fuelPerLap', {
+                  fuel: settings?.fuelUnits || 'L',
+                })}
               </span>
             </span>
           </div>

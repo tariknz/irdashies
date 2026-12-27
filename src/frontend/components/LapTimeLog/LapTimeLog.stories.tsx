@@ -61,7 +61,6 @@ const mockConfig = (
   return {
     ...baseConfig,
     ...overrides,
-    // Deep merge for nested objects
     delta: { ...baseConfig.delta, ...overrides.delta },
     history: { ...baseConfig.history, ...overrides.history },
   };

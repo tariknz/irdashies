@@ -3,7 +3,6 @@ import { render, screen } from '@testing-library/react';
 import { ThemeManager } from './ThemeManager';
 import { useGeneralSettings } from '@irdashies/context';
 
-// Mock the hooks
 vi.mock('@irdashies/context', () => ({
   useGeneralSettings: vi.fn(),
 }));
@@ -50,11 +49,31 @@ describe('ThemeManager', () => {
 
     const { container } = render(<ThemeManager>{mockChildren}</ThemeManager>);
 
-    // Should render with default classes
     const wrapper = container.querySelector('.overlay-window');
     expect(wrapper).toBeInTheDocument();
     expect(wrapper).toHaveClass('overlay-theme-sm');
   });
+
+  it.each([
+    [undefined, '1'],
+    [100, '1'],
+    [0, '0'],
+    [250, '2.5'],
+    [999, '4'],
+    [-50, '0'],
+    [Number.NaN, '1'],
+  ])(
+    'turns Corner Radius %s into a corner scale of %s',
+    (cornerRadius, expected) => {
+      window.location.hash = '';
+      vi.mocked(useGeneralSettings).mockReturnValue({ cornerRadius });
+
+      const { container } = render(<ThemeManager>{mockChildren}</ThemeManager>);
+
+      const wrapper = container.querySelector('.overlay-window') as HTMLElement;
+      expect(wrapper.style.getPropertyValue('--corner-scale')).toBe(expected);
+    }
+  );
 
   it('handles undefined useGeneralSettings return value', () => {
     window.location.hash = '';
@@ -62,7 +81,6 @@ describe('ThemeManager', () => {
 
     const { container } = render(<ThemeManager>{mockChildren}</ThemeManager>);
 
-    // Should render with default classes
     const wrapper = container.querySelector('.overlay-window');
     expect(wrapper).toBeInTheDocument();
     expect(wrapper).toHaveClass('overlay-theme-sm');

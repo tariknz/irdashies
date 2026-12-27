@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useT } from '@irdashies/i18n';
 
 /**
  * True when `value` differs from `defaults`, looking only at the keys the
@@ -22,6 +23,27 @@ export const differsFromDefault = (
   return value !== defaults;
 };
 
+const ChangedDot = ({
+  settings,
+  onReset,
+}: {
+  settings: string;
+  onReset: () => void;
+}) => {
+  const t = useT('settings');
+  return (
+    <button
+      type="button"
+      title={t('page.changed.title')}
+      aria-label={t('page.changed.ariaLabel', { settings })}
+      className="absolute -left-6 -top-0.5 flex h-6 w-6 items-center justify-center rounded group"
+      onClick={onReset}
+    >
+      <span className="h-2 w-2 rounded-full bg-accent-400 group-hover:bg-accent-300" />
+    </button>
+  );
+};
+
 /**
  * Radar's changed marker for any settings page: wrap a row with the config
  * keys it edits, and an accent dot shows while any of them differs from the
@@ -40,21 +62,16 @@ export const changeMarker =
     return (
       <div className="relative">
         {changed && (
-          <button
-            type="button"
-            title="Changed: click to reset"
-            aria-label={`Reset ${keys.join(', ')}`}
-            className="absolute -left-6 -top-0.5 flex h-6 w-6 items-center justify-center rounded group"
-            onClick={() =>
+          <ChangedDot
+            settings={keys.join(', ')}
+            onReset={() =>
               set(
                 Object.fromEntries(
                   keys.map((key) => [key, defaults[key]])
                 ) as Partial<T>
               )
             }
-          >
-            <span className="h-2 w-2 rounded-full bg-accent-400 group-hover:bg-accent-300" />
-          </button>
+          />
         )}
         {children}
       </div>

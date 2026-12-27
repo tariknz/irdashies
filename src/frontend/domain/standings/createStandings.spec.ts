@@ -6,8 +6,11 @@ import {
   augmentStandingsWithPositionChange,
   augmentStandingsWithGap,
   augmentStandingsWithInterval,
+  lapForProgress,
 } from './createStandings';
+import { augmentStandingsWithIRating } from './createStandings';
 import type { Standings } from './createStandings';
+import { calculateIRatingGain } from '@irdashies/utils/iratingGain';
 import { useReferenceLapStore } from '@irdashies/context';
 import type {
   Session,
@@ -77,6 +80,43 @@ describe('createStandings', () => {
 
   const mockCurrentSession: SessionInfo =
     mockSessionData.SessionInfo.Sessions[0];
+
+  it('assigns unranked cars by number after the highest known class position', () => {
+    const baseDriver = mockSessionData.DriverInfo.Drivers[0];
+    const drivers = ['42', '7', '12', '3'].map((CarNumber, index) => ({
+      ...baseDriver,
+      CarIdx: index + 1,
+      CarNumber,
+    }));
+    const baseResult = mockCurrentSession.ResultsPositions?.[0];
+    if (!baseResult) throw new Error('Missing fixture result');
+    const results = [0, 1, 3, 2].map((CarIdx) => ({
+      ...baseResult,
+      CarIdx,
+      Position: CarIdx + 2,
+      ClassPosition: CarIdx < 2 ? CarIdx : -1,
+      LastTime: 100 + CarIdx,
+    }));
+    const standings = createDriverStandings(
+      { drivers },
+      {},
+      {
+        sessionType: 'Practice',
+        resultsPositions: results,
+      },
+      [],
+      [],
+      []
+    );
+    expect(
+      standings.map((s) => [s.carIdx, s.position, s.classPosition, s.lastTime])
+    ).toEqual([
+      [1, 3, 2, 101],
+      [4, 6, 3, -1],
+      [2, 4, 4, 102],
+      [3, 5, 5, 103],
+    ]);
+  });
 
   it('should create standings with correct data', () => {
     const standings = createStandings(
@@ -599,6 +639,28 @@ describe('createStandings', () => {
         'Race'
       );
       expect(result[0][1][1].gap?.value).toBeUndefined();
+    });
+
+    it('race: gives no lap gap to a car still short of the start line behind a leader who crossed', () => {
+      const grouped: [string, Standings[]][] = [
+        [
+          '1',
+          [
+            makeStanding(0, 0, true, 'Race'),
+            makeStanding(1, 0.8, true, 'Race'),
+          ],
+        ],
+      ];
+      const result = augmentStandingsWithGap(
+        grouped,
+        [0, -1],
+        [0.01, 0.97],
+        [false, false],
+        [0, 0],
+        false,
+        'Race'
+      );
+      expect(Math.abs(result[0][1][1].gap?.laps ?? NaN)).toBe(0);
     });
 
     it('race: hides gap when driver is not on track', () => {
@@ -1577,8 +1639,171 @@ describe('createDriverStandings and the LMU finish status', () => {
     expect(rows.find((r) => r.carIdx === 0)?.dnf).toBe(true);
   });
 
+  it.each([true, false])(
+    'shows repair, black flag and slowdown per car (results: %s)',
+    (withResults) => {
+      const REPAIR = 0x00100000;
+      const BLACK = 0x00010000;
+      const FURLED = 0x00080000;
+      const rows = build(
+        { carIdxSessionFlags: [0, REPAIR, BLACK, FURLED] },
+        withResults
+      );
+      const row = (carIdx: number) => rows.find((r) => r.carIdx === carIdx);
+
+      expect(row(0)).toMatchObject({
+        repair: false,
+        penalty: false,
+        slowdown: false,
+      });
+      expect(row(1)?.repair).toBe(true);
+      expect(row(2)?.penalty).toBe(true);
+      expect(row(3)?.slowdown).toBe(true);
+    }
+  );
+
   it('is absent on a sim that reports none', () => {
     const rows = build({}, true);
     expect(rows.every((r) => r.finishState === undefined)).toBe(true);
+  });
+});
+
+describe('lapForProgress', () => {
+  it('counts lap 0 as 1, as before', () => {
+    expect(lapForProgress(0, 0.5)).toBe(1);
+    expect(lapForProgress(undefined, 0.5)).toBe(1);
+    expect(lapForProgress(3, 0.5)).toBe(3);
+  });
+
+  it('counts a car on track still short of the start line one below', () => {
+    expect(lapForProgress(-1, 0.97)).toBe(0);
+  });
+
+  it('leaves a car that is not on track as it is', () => {
+    expect(lapForProgress(-1, -1)).toBe(-1);
+  });
+});
+
+describe('augmentStandingsWithIRating with a league in force', () => {
+  const standing = (carIdx: number, rating: number, classPosition: number) =>
+    ({
+      carIdx,
+      classPosition,
+      driver: { rating },
+    }) as unknown as Standings;
+  const driver = (
+    CarIdx: number,
+    IRating: number,
+    SimCarClassID: number
+  ): Driver =>
+    ({
+      CarIdx,
+      IRating,
+      CarClassID: 900000,
+      SimCarClassID,
+    }) as unknown as Driver;
+  const change = (
+    results: { carIdx: number; rating: number; rank: number }[],
+    carIdx: number
+  ) =>
+    calculateIRatingGain(
+      results.map(({ carIdx: driver, rating, rank }) => ({
+        driver,
+        finishRank: rank,
+        startIRating: rating,
+        started: true,
+      }))
+    ).find((result) => result.raceResult.driver === carIdx)?.iratingChange;
+
+  it('predicts each sim class over all its starters, hidden cars included', () => {
+    const grouped: [string, Standings[]][] = [
+      ['900000', [standing(1, 1500, 1), standing(0, 2000, 2)]],
+    ];
+    const field = {
+      drivers: [driver(0, 2000, 1), driver(1, 1500, 2), driver(2, 3000, 1)],
+      classPositions: [2, 1, 1],
+    };
+
+    const [[, standings]] = augmentStandingsWithIRating(grouped, field);
+    const byCar = new Map(standings.map((s) => [s.carIdx, s.iratingChange]));
+    expect(byCar.get(0)).toBe(
+      change(
+        [
+          { carIdx: 2, rating: 3000, rank: 1 },
+          { carIdx: 0, rating: 2000, rank: 2 },
+        ],
+        0
+      )
+    );
+    expect(byCar.get(1)).toBe(
+      change([{ carIdx: 1, rating: 1500, rank: 1 }], 1)
+    );
+  });
+
+  it('keeps the shown classes and positions without a league', () => {
+    const grouped: [string, Standings[]][] = [
+      ['1', [standing(1, 1500, 1), standing(0, 2000, 2)]],
+    ];
+    const expected = change(
+      [
+        { carIdx: 1, rating: 1500, rank: 1 },
+        { carIdx: 0, rating: 2000, rank: 2 },
+      ],
+      0
+    );
+    const [[, standings]] = augmentStandingsWithIRating(grouped);
+    expect(standings.find((s) => s.carIdx === 0)?.iratingChange).toBe(expected);
+    const [[, withheld]] = augmentStandingsWithIRating(grouped, {
+      drivers: [driver(0, 2000, 1), driver(1, 1500, 1)],
+      classPositions: [],
+    });
+    expect(withheld.map((s) => s.iratingChange)).toEqual([
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('withholds a class whose sim positions are missing or have gaps', () => {
+    const grouped: [string, Standings[]][] = [
+      [
+        '900000',
+        [standing(0, 1500, 1), standing(1, 1500, 2), standing(2, 1500, 3)],
+      ],
+    ];
+    const field = (classPositions: number[]) => ({
+      drivers: [driver(0, 1500, 1), driver(1, 1500, 1), driver(2, 1500, 1)],
+      classPositions,
+    });
+    const changes = (classPositions: number[]) =>
+      augmentStandingsWithIRating(grouped, field(classPositions))[0][1].map(
+        (s) => s.iratingChange
+      );
+
+    expect(changes([0, 0, 0])).toEqual([undefined, undefined, undefined]);
+    expect(changes([0, 0, 3])).toEqual([undefined, undefined, undefined]);
+    expect(changes([1, 2, 3]).every((value) => typeof value === 'number')).toBe(
+      true
+    );
+  });
+
+  it('counts unranked cars of a class as non-starters', () => {
+    const grouped: [string, Standings[]][] = [
+      [
+        '900000',
+        [standing(0, 1500, 1), standing(1, 1500, 0), standing(2, 1500, 0)],
+      ],
+    ];
+    const [[, standings]] = augmentStandingsWithIRating(grouped, {
+      drivers: [driver(0, 1500, 1), driver(1, 1500, 1), driver(2, 1500, 1)],
+      classPositions: [1, 0, 0],
+    });
+    const expected = calculateIRatingGain([
+      { driver: 0, finishRank: 1, startIRating: 1500, started: true },
+      { driver: 1, finishRank: 2, startIRating: 1500, started: false },
+      { driver: 2, finishRank: 3, startIRating: 1500, started: false },
+    ]);
+    expect(standings.map((s) => s.iratingChange)).toEqual(
+      expected.map((result) => result.iratingChange)
+    );
   });
 });

@@ -1,0 +1,9 @@
+Manufacturer logos - not for redistribution
+
+This notice covers car_manufacturer.png and lmu_car_manufacturer.png,
+including the logos in both sprite sheets.
+
+The irDashies MIT licence does not apply to this artwork. The logos
+belong to their respective owners and are used for identification.
+irDashies grants no permission to redistribute them. Any separate
+permissions or licence terms from the rights holders still apply.

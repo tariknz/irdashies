@@ -38,6 +38,8 @@ declare global {
     releaseNotesBridge?: import('./types/releaseNotes').ReleaseNotesBridge;
     appUpdatesBridge?: import('./types/appUpdates').AppUpdatesBridge;
     chromiumFlagsBridge: ChromiumFlagsBridge;
+    /** Absent outside the Electron preload, e.g. the browser server. */
+    languageBridge?: import('./types/language').LanguageBridge;
     raceControlBridge: RaceControlBridge;
     /** Absent outside the Electron preload, e.g. the browser server. */
     lapHistoryBridge?: LapHistoryBridge;
@@ -46,5 +48,6 @@ declare global {
     /** Absent outside the Electron preload, e.g. the browser server. */
     racePlanBridge?: import('./types/racePlan').RacePlanBridge;
     replayDirectorBridge?: import('./types/replayDirector').ReplayDirectorBridge;
+    leagueBridge?: import('./types/league').LeagueBridge;
   }
 }

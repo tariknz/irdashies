@@ -4,7 +4,7 @@ import type {
   TagGroup,
 } from '@irdashies/types';
 import { app } from 'electron';
-import fs from 'node:fs';
+import { openCachedJsonFile } from './cachedJsonFile';
 import path from 'node:path';
 
 const getFilePath = () =>
@@ -109,16 +109,28 @@ export const normalizeDriverTagSettings = (
   };
 };
 
-export const getDriverTagSettings = (): DriverTagSettings | undefined => {
-  try {
-    return normalizeDriverTagSettings(
-      JSON.parse(fs.readFileSync(getFilePath(), 'utf8'))
-    );
-  } catch {
-    return undefined;
-  }
+let file:
+  | ReturnType<typeof openCachedJsonFile<DriverTagSettings | undefined>>
+  | undefined;
+
+function driverTagFile() {
+  return (file ??= openCachedJsonFile<DriverTagSettings | undefined>(
+    getFilePath(),
+    undefined,
+    normalizeDriverTagSettings
+  ));
+}
+
+export const initializeDriverTagSettings = () => driverTagFile().ready;
+
+export const getDriverTagSettings = () =>
+  structuredClone(driverTagFile().get());
+
+export const saveDriverTagSettings = (settings: DriverTagSettings) => {
+  const normalized = normalizeDriverTagSettings(settings);
+  if (!normalized)
+    return Promise.reject(new TypeError('Invalid driver tag settings'));
+  return driverTagFile().update(() => normalized);
 };
 
-export const saveDriverTagSettings = (settings: DriverTagSettings): void => {
-  fs.writeFileSync(getFilePath(), JSON.stringify(settings));
-};
+export const flushDriverTagSettings = () => file?.flush();

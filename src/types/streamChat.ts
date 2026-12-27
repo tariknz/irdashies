@@ -11,7 +11,8 @@ export type StreamChatBadgeKind =
 
 export interface StreamChatBadge {
   kind: StreamChatBadgeKind;
-  label: string;
+  /** The platform's own text; without one the window names the kind. */
+  label?: string;
   /** Custom badge image (YouTube member badges); other kinds use an icon. */
   imageUrl?: string;
 }

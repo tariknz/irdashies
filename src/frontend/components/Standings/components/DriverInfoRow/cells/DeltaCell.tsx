@@ -1,9 +1,12 @@
 import { memo } from 'react';
 import type { Gap } from '@irdashies/domain';
+import type { Translate } from '@irdashies/i18n';
 import { formatGap } from '@irdashies/utils/time';
 import { buildDeltaPlaceholder } from './deltaPlaceholder';
 
 interface DeltaCellProps {
+  /** The row's texts, so that no cell reads the language on its own. */
+  t: Translate;
   delta?: number | Gap;
   showForUndefined?: string;
   decimalPlaces?: number;
@@ -11,8 +14,33 @@ interface DeltaCellProps {
   showSign?: boolean;
 }
 
+// Row memoization compares exactly what the cell displays. Leave the fallback
+// to the cell since it also depends on the leader and header settings. The
+// comparison leaves `t` out: the bare laps differ exactly when the text does,
+// and it runs for every row on every update.
+export const formatDeltaValue = (
+  delta: DeltaCellProps['delta'],
+  decimalPlaces: number,
+  showSign = false,
+  t?: Translate
+): string | undefined => {
+  if (delta === undefined) return undefined;
+  if (typeof delta === 'number') return formatGap(delta, decimalPlaces);
+  const { laps } = delta;
+  if (laps !== 0) {
+    const signed = showSign && laps > 0;
+    if (!t) return `${signed ? '+' : ''}${laps}L`;
+    return signed
+      ? t('common:lap.behind.short', { laps })
+      : t('common:lap.count.short', { laps });
+  }
+  if (delta.value === undefined) return undefined;
+  return `${showSign && delta.value > 0 ? '+' : ''}${formatGap(delta.value, decimalPlaces)}`;
+};
+
 export const DeltaCell = memo(
   ({
+    t,
     delta,
     showForUndefined,
     decimalPlaces = 2,
@@ -25,32 +53,10 @@ export const DeltaCell = memo(
         : compactMode === 'compact'
           ? 'px-1'
           : 'px-2';
-    // Helper function to check if delta is a Gap object
-    const isGapObject = (val: number | Gap | undefined): val is Gap => {
-      return typeof val === 'object' && val !== undefined && 'laps' in val;
-    };
-
-    const undefinedPlaceholder =
-      showForUndefined ?? buildDeltaPlaceholder(decimalPlaces);
-
-    // Determine what to display
-    let displayValue: string = undefinedPlaceholder;
-
-    if (delta !== undefined) {
-      if (isGapObject(delta)) {
-        // It's a Gap object
-        if (delta.laps !== 0) {
-          // Show lap difference
-          displayValue = `${showSign && delta.laps > 0 ? '+' : ''}${delta.laps}L`;
-        } else if (delta.value !== undefined) {
-          // Show time difference from Gap.value
-          displayValue = `${showSign && delta.value > 0 ? '+' : ''}${formatGap(delta.value, decimalPlaces)}`;
-        }
-      } else {
-        // It's a plain number - show time difference
-        displayValue = formatGap(delta, decimalPlaces);
-      }
-    }
+    const displayValue =
+      formatDeltaValue(delta, decimalPlaces, showSign, t) ??
+      showForUndefined ??
+      buildDeltaPlaceholder(decimalPlaces);
 
     return (
       <td

@@ -31,13 +31,61 @@ layer(base);
   font-weight: var(--font-weight-extrabold);
 }
 
+/* General Corner Radius: --corner-scale multiplies every overlay's
+   Tailwind radius (1 = default, 0 = square). rounded-full stays a circle. */
+.overlay-window {
+  --radius-xs: calc(0.125rem * var(--corner-scale, 1));
+  --radius-sm: calc(0.25rem * var(--corner-scale, 1));
+  --radius-md: calc(0.375rem * var(--corner-scale, 1));
+  --radius-lg: calc(0.5rem * var(--corner-scale, 1));
+  --radius-xl: calc(0.75rem * var(--corner-scale, 1));
+  --radius-2xl: calc(1rem * var(--corner-scale, 1));
+}
+
+.overlay-window .rounded {
+  border-radius: calc(0.25rem * var(--corner-scale, 1));
+}
+
+/* A widget's own corners override the general radius on its outer background:
+   the rounded block surfaces with no rounded ancestor inside the widget.
+   @scope keeps both checks within the widget's own boundary, so a rounded
+   host around it (a Gantry panel) does not count, and a widget nested inside
+   with its own corners is left to its own rule. Inline badges (spans) are
+   never treated as a background, so a widget without a rounded background
+   keeps its look. */
+@scope ([data-widget-corners]) to ([data-widget-corners]) {
+  :is(
+      .rounded,
+      .rounded-xs,
+      .rounded-sm,
+      .rounded-md,
+      .rounded-lg,
+      .rounded-xl,
+      .rounded-2xl
+    ):not(span):not(
+      :scope
+        :is(
+          .rounded,
+          .rounded-xs,
+          .rounded-sm,
+          .rounded-md,
+          .rounded-lg,
+          .rounded-xl,
+          .rounded-2xl
+        )
+        *
+    ) {
+    border-radius: var(--corner-tl) var(--corner-tr) var(--corner-br)
+      var(--corner-bl);
+  }
+}
 @theme {
   --color-settings-page: #1b222b;
   --color-settings-control: #242c36;
   --color-settings-hover: #343d49;
   --color-settings-boundary: #8794a6;
   --color-settings-track: #8794a6;
-  --font-sans: 'Lato', sans-serif;
+  --font-sans: 'Lato' var(--font-script-fallback,), sans-serif;
   --color-accent-100: var(--color-blue-100);
   --color-accent-200: var(--color-blue-200);
   --color-accent-300: var(--color-blue-300);
@@ -49,6 +97,7 @@ layer(base);
   --color-on-accent: #fff;
   --animate-pulse-border: pulse-border 1s infinite;
   --animate-blink: blink 1s infinite;
+  --animate-corner-flash: corner-flash 400ms ease-in-out 3;
   --text-xs: 10px;
   --text-sm: 12px;
   --text-md: 13px;
@@ -87,6 +136,16 @@ layer(base);
     }
     50% {
       opacity: 0;
+    }
+  }
+
+  @keyframes corner-flash {
+    0%,
+    100% {
+      background-color: transparent;
+    }
+    50% {
+      background-color: #4ade8066;
     }
   }
 
@@ -152,10 +211,15 @@ layer(base);
   }
 }
 
+/* Standard height and padding for fields, buttons and selectable options. */
+@utility settings-control-size {
+  @apply min-h-9 px-3 py-1.5;
+}
+
 /* Explicit settings control roles: a boundary must never become a fill.
    Opt-in utility for legacy action buttons while preserving native semantics. */
 @utility settings-button {
-  @apply inline-flex min-h-9 items-center justify-center gap-2 rounded-md border border-settings-boundary bg-settings-control px-3 py-1.5 text-sm font-normal text-slate-200 transition-colors;
+  @apply settings-control-size inline-flex items-center justify-center gap-2 rounded-md border border-settings-boundary bg-settings-control text-sm font-normal text-slate-200 transition-colors;
   &:hover {
     background-color: var(--color-settings-hover);
   }
@@ -179,9 +243,21 @@ layer(base);
   }
 }
 
+/* The sortable item owns the inset and vertical gap for all its options. */
+@utility settings-option-row {
+  @apply flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-slate-300;
+  & > select {
+    @apply w-44 max-w-full;
+  }
+}
+
+@utility settings-picker-trigger {
+  @apply flex min-h-7 min-w-0 max-w-full items-center gap-1.5 rounded-md px-2 text-xs text-slate-300 hover:bg-slate-800 hover:text-white;
+}
+
 /* Opt-in text, number and select fields; never applied to overlay inputs. */
 @utility settings-field {
-  @apply min-h-9 min-w-0 rounded-md border border-settings-boundary bg-settings-control px-3 py-1.5 text-sm font-normal text-slate-200 transition-colors;
+  @apply settings-control-size min-w-0 rounded-md border border-settings-boundary bg-settings-control text-sm font-normal text-slate-200 transition-colors;
   &:is(select):not([multiple]) {
     @apply appearance-none pr-9;
     /* Phosphor's regular CaretDown, inset to match the field's text padding. */
@@ -213,10 +289,30 @@ html {
   color-scheme: dark;
 }
 
+/* The font that draws a script the chosen font lacks: without it, Russian in
+   Lato would use whichever system font Chromium finds. The value starts with
+   a comma, so that in a language without one the font lists stay as written.
+   Canvas text uses the same fonts from i18n/fontStack.ts. */
+:root:lang(ru, uk, be, bg, sr, mk) {
+  --font-script-fallback: , 'Noto Sans';
+}
+:root:lang(zh) {
+  --font-script-fallback: , 'Microsoft YaHei UI';
+}
+:root:lang(ja) {
+  --font-script-fallback: , 'Yu Gothic UI';
+}
+:root:lang(ko) {
+  --font-script-fallback: , 'Malgun Gothic';
+}
+
 /* Settings owns its type and palette. Overlay preferences remain on the
    overlay-window ancestor and must never determine these interface roles. */
 .settings-shell {
-  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-family:
+    'Segoe UI' var(--font-script-fallback,),
+    system-ui,
+    sans-serif;
   font-size: 14px;
   font-weight: 400;
   line-height: 1.5;
@@ -296,23 +392,33 @@ html {
 }
 
 .overlay-window.overlay-theme-font-face-lato {
-  font-family: 'Lato', sans-serif;
+  font-family:
+    'Lato' var(--font-script-fallback,),
+    sans-serif;
 }
 
 .overlay-window.overlay-theme-font-face-notosans {
-  font-family: 'Noto Sans', sans-serif;
+  font-family:
+    'Noto Sans' var(--font-script-fallback,),
+    sans-serif;
 }
 
 .overlay-window.overlay-theme-font-face-figtree {
-  font-family: 'Figtree', sans-serif;
+  font-family:
+    'Figtree' var(--font-script-fallback,),
+    sans-serif;
 }
 
 .overlay-window.overlay-theme-font-face-inter {
-  font-family: 'Inter', sans-serif;
+  font-family:
+    'Inter' var(--font-script-fallback,),
+    sans-serif;
 }
 
 .overlay-window.overlay-theme-font-face-roboto {
-  font-family: 'Roboto', sans-serif;
+  font-family:
+    'Roboto' var(--font-script-fallback,),
+    sans-serif;
 }
 
 /* Theme classes for different font sizes */

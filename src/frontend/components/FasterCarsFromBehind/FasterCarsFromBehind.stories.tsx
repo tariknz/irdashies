@@ -13,6 +13,8 @@ import {
   TelemetryDecoratorWithConfig,
   mockDashboardBridge,
 } from '@irdashies/storybook';
+import { DemoModeContext } from '@irdashies/frontend/widgetDemo/demoable';
+import { WidgetDemoProvider } from '@irdashies/frontend/widgetDemo/WidgetDemoProvider';
 
 const demoBridge = {
   ...mockDashboardBridge,
@@ -97,6 +99,19 @@ export const DemoMode: Story = {
     TelemetryDecorator('/test-data/1747384033336'),
     CaptureChannelDecorator('/test-data/1747384033336'),
   ],
+};
+
+export const SettingsPreview: Story = {
+  render: () => (
+    <DemoModeContext.Provider value>
+      <WidgetDemoProvider widgetType="fastercarsfrombehind">
+        <div style={{ width: 405, height: 120 }}>
+          <FasterCarsFromBehind />
+        </div>
+      </WidgetDemoProvider>
+    </DemoModeContext.Provider>
+  ),
+  decorators: [displayDecorator()],
 };
 
 export const Display: Story = {
@@ -185,12 +200,36 @@ export const WithBadges: Story = {
   decorators: [displayDecorator('ultra', true)],
 };
 
+export const FullRowProgress: Story = {
+  ...MultipleDrivers,
+  decorators: [
+    displayDecorator('off', false, { progressBarPosition: 'fullRow' }),
+  ],
+};
+
 export const ReorderedRow: Story = {
   ...MultipleDrivers,
   decorators: [
     displayDecorator('off', true, {
       displayOrder: ['distance', 'badge', 'driverName'],
     }),
+  ],
+};
+
+export const PositionColumn: Story = {
+  ...MultipleDrivers,
+  decorators: [
+    displayDecorator('off', false, {
+      showClassPosition: false,
+      showPosition: true,
+    }),
+  ],
+};
+
+export const WithoutClass: Story = {
+  ...MultipleDrivers,
+  decorators: [
+    displayDecorator('off', false, { showClass: false, showPosition: true }),
   ],
 };
 

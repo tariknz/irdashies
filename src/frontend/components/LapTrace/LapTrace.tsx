@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from 'react';
-import type { LapTraceConfig } from '@irdashies/types';
+import { TrophyIcon } from '@phosphor-icons/react';
+import type { LapTraceConfig, LapTraceSource } from '@irdashies/types';
 import {
   DEFAULT_AUDIO_OUTPUT_DEVICE_ID,
   DEFAULT_LAP_TRACE_COLORS,
@@ -11,16 +12,20 @@ import {
   useLapTraceInvalidReason,
   useLapTraceRecordingPercent,
   useLapTraceStore,
-  useSessionVisibility,
+  useLeagueDriverName,
   useTrackStateSelector,
 } from '@irdashies/context';
+import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
+import { useT } from '@irdashies/i18n';
 import { formatTime } from '@irdashies/utils/time';
 import { resolveSpeedUnit, speedFromMs } from '@irdashies/utils/units';
 import {
   BRAKE_CUE_MIN_PEAK_DEFAULT,
   selectBrakeCuePoints,
 } from '../../domain/lapTrace/brakeCuePoints';
+import garage61Logo from '../../assets/img/garage61-logo.png';
 import { LapTracePlot } from './LapTracePlot';
+import { useReferenceLap } from './hooks/useReferenceLap';
 import { BrakeCue } from './components/BrakeCue';
 import { isBrakeCueHorizontal } from './components/BrakeCueBars';
 import { LapTraceLayout } from './components/LapTraceLayout';
@@ -28,9 +33,14 @@ import {
   LastCornerPanel,
   LAST_CORNER_DEFAULT_FONT_SIZE,
 } from './components/LastCornerPanel';
-import { invalidLapMessage } from './invalidLapMessage';
+import { invalidLapMessageKey } from './invalidLapMessage';
+import { useTrackHasCorners } from '@irdashies/domain/lapTrace/useTrackHasCorners';
 import { useLapTraceSettings } from './hooks/useLapTraceSettings';
-import { lapTraceElementSide, resolveLapTraceLayoutTree } from './layoutTree';
+import {
+  lapTraceBarSide,
+  lapTraceElementSide,
+  resolveLapTraceLayoutTree,
+} from './layoutTree';
 import {
   layoutTreeHas,
   withoutRepeatedElements,
@@ -38,12 +48,21 @@ import {
 import {
   useLastCornerComparison,
   useLastCornerLabels,
-  useTrackHasCorners,
 } from './hooks/useLastCornerComparison';
 
 export type LapTraceProps = Partial<LapTraceConfig> & {
   /** Story/testing hook: pin the car to a fixed distance along the lap. */
   carDistanceMOverride?: number;
+};
+
+/**
+ * Laps recorded here carry an English label in their file, so it is worded by
+ * kind. An imported lap is labelled with names and shows them as they are.
+ */
+const SOURCE_LABEL_KEYS: Partial<Record<LapTraceSource, string>> = {
+  best: 'reference.personalBest',
+  optimal: 'reference.optimalLap',
+  session: 'reference.sessionBest',
 };
 
 /** Stable identity so the countdown's effects do not restart every render. */
@@ -56,6 +75,7 @@ const EMPTY_CUE_POINTS = new Float32Array(0);
  * reference or not.
  */
 const RecordingProgress = () => {
+  const t = useT('widgets/laptrace');
   const percent = useLapTraceRecordingPercent();
   return (
     <>
@@ -66,9 +86,46 @@ const RecordingProgress = () => {
         />
       </div>
       <span className="text-slate-500 text-[10px] tabular-nums">
-        Recording {percent}%
+        {t('trace.recordingPercent', { percent })}
       </span>
     </>
+  );
+};
+
+const SessionBestNoticeBanner = () => {
+  const t = useT('widgets/laptrace');
+  const notice = useLapTraceStore((s) => s.sessionBestNotice);
+  if (!notice) return null;
+  const text = t('trace.newSessionBestByDriver', { driver: notice.driverName });
+  return (
+    <span
+      className="ml-auto flex min-w-0 items-center gap-1 text-[10px] text-emerald-300"
+      title={text}
+    >
+      <TrophyIcon size={10} weight="fill" className="flex-none" />
+      <span className="truncate">{text}</span>
+    </span>
+  );
+};
+
+const PendingSessionBest = () => {
+  const t = useT('widgets/laptrace');
+  const lapTimeSec = useLapTraceStore((s) =>
+    s.pendingReference?.source.kind === 'session'
+      ? s.pendingReference.lapTimeSec
+      : null
+  );
+  if (lapTimeSec === null || !(lapTimeSec > 0)) return null;
+  const text = t('trace.newSessionBestWaiting', {
+    time: formatTime(lapTimeSec),
+  });
+  return (
+    <span
+      className="min-w-0 truncate text-[10px] text-sky-300 tabular-nums"
+      title={text}
+    >
+      {text}
+    </span>
   );
 };
 
@@ -79,6 +136,7 @@ const RecordingProgress = () => {
  * ghost so the two can be read against each other directly.
  */
 export const LapTrace = (props: LapTraceProps) => {
+  const t = useT('widgets/laptrace');
   const settings = useLapTraceSettings();
   const config = { ...settings, ...props };
 
@@ -93,14 +151,34 @@ export const LapTrace = (props: LapTraceProps) => {
   const showCorners = layoutTreeHas(tree, 'corners');
   const showBars = layoutTreeHas(tree, 'brakeCue');
   // Beside the plot the panel and the strip run full height, above or below
-  // it they run across. Without the trace in the layout, they run full height.
+  // it they run across. Without the trace, the panel runs full height and the
+  // strip follows its place against the panel.
   const lastCornerPosition = lapTraceElementSide(tree, 'corners') ?? 'right';
-  const barSide = lapTraceElementSide(tree, 'brakeCue') ?? 'right';
+  const barSide = lapTraceBarSide(tree, !!config.brakeCueForceLine);
 
   const { isDriving } = useDrivingState();
-  const isSessionVisible = useSessionVisibility(config.sessionVisibility);
+  const isSessionVisible = useWidgetVisibility(config.sessionVisibility);
+  const visible = useWidgetVisibility(
+    config.sessionVisibility,
+    !config.showOnlyWhenOnTrack || isDriving
+  );
 
-  const referenceLap = useLapTraceStore((s) => s.referenceLap);
+  const referenceLap = useReferenceLap();
+  const referenceDriver = useLeagueDriverName(
+    referenceLap?.source.kind === 'session'
+      ? referenceLap.source.driver
+      : undefined
+  );
+  const sourceLabelKey =
+    referenceLap && SOURCE_LABEL_KEYS[referenceLap.source.kind];
+  const sourceLabel = sourceLabelKey
+    ? t(sourceLabelKey)
+    : referenceLap?.source.label;
+  const referenceLabel =
+    referenceLap?.source.kind === 'session' && referenceDriver
+      ? `${sourceLabel} · ${referenceDriver}`
+      : sourceLabel;
+
   const referenceError = useLapTraceStore((s) => s.referenceError);
   const trackLengthM = useLapTraceStore((s) => s.trackLengthM);
   const invalidReason = useLapTraceInvalidReason();
@@ -126,11 +204,16 @@ export const LapTrace = (props: LapTraceProps) => {
     lastCornerLabelStyle
   );
   const trackHasCorners = useTrackHasCorners();
+  // The optimal lap is built corner by corner; without the track's corners
+  // the recorder shows the personal best instead, and says so here.
+  const optimalUnavailable =
+    config.referenceSource === 'optimal' && trackHasCorners === false;
   const lastCornerEntries = useMemo(
     () =>
       lastCorners.map((entry) => ({
         sectionId: entry.sectionId,
         label: entry.label,
+        cornerTimeSec: entry.cornerTimeSec,
         timeDeltaSec: entry.timeDeltaSec,
         brakePointDeltaM: entry.brakePointDeltaM,
         apexSpeedDelta: speedFromMs(entry.apexSpeedDeltaMs, speedUnit),
@@ -159,6 +242,8 @@ export const LapTrace = (props: LapTraceProps) => {
       showTime={config.showLastCornerTime}
       showBrakeDelta={config.showLastCornerBrakeDelta}
       showApexSpeed={config.showLastCornerApexSpeed}
+      showTotalTime={config.showLastCornerTotalTime ?? false}
+      flashFaster={config.lastCornerFlashFaster ?? false}
       displayOrder={config.lastCornerDisplayOrder}
       cornerLabels={cornerLabels}
       fontSize={config.lastCornerFontSize ?? LAST_CORNER_DEFAULT_FONT_SIZE}
@@ -226,8 +311,7 @@ export const LapTrace = (props: LapTraceProps) => {
     }
   };
 
-  if (!isSessionVisible) return null;
-  if (config.showOnlyWhenOnTrack && !isDriving) return null;
+  if (!visible) return null;
 
   return (
     <div
@@ -245,15 +329,37 @@ export const LapTrace = (props: LapTraceProps) => {
             width so lap time stays readable. */}
         <span
           className="text-slate-400 uppercase tracking-wide max-w-[65%] truncate text-[9px]"
-          title={referenceLap?.source.label ?? undefined}
+          title={referenceLabel ?? undefined}
         >
-          {referenceLap?.source.label ?? 'Lap Trace'}
+          {referenceLabel ?? t('trace.lapTrace')}
         </span>
         {referenceLap && referenceLap.lapTimeSec > 0 && (
           <span className="text-amber-300 font-semibold tabular-nums">
             {formatTime(referenceLap.lapTimeSec)}
           </span>
         )}
+        {referenceLap?.source.kind === 'garage61' && (
+          <img
+            src={garage61Logo}
+            // A product name, the same in every language.
+            // eslint-disable-next-line architecture/translated-ui-text
+            alt="Garage 61"
+            title={t('trace.garage61ReferenceLap')}
+            data-testid="garage61-logo"
+            className="h-3 w-3 flex-none self-center"
+          />
+        )}
+        {optimalUnavailable && (
+          <span
+            data-testid="optimal-unavailable"
+            className="min-w-0 truncate text-[9px] text-slate-500"
+            title={t('trace.noCornerDataShowingBest')}
+          >
+            {t('trace.noCornerDataShowingBest')}
+          </span>
+        )}
+        <PendingSessionBest />
+        <SessionBestNoticeBanner />
       </div>
 
       {referenceLap ? (
@@ -268,7 +374,7 @@ export const LapTrace = (props: LapTraceProps) => {
       ) : (
         <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-1 text-center">
           <span className="text-slate-400 text-xs">
-            {referenceError ?? 'Drive a clean lap to record a reference'}
+            {t(referenceError ?? 'trace.driveCleanLapRecordReference')}
           </span>
           {/* A reference that failed to load is the more serious problem and
               keeps the line above to itself; below it goes either the live
@@ -279,7 +385,7 @@ export const LapTrace = (props: LapTraceProps) => {
             trackLengthM > 0 &&
             (invalidReason ? (
               <span className="text-slate-500 text-[10px]">
-                {invalidLapMessage(invalidReason)}
+                {t(invalidLapMessageKey(invalidReason))}
               </span>
             ) : (
               <RecordingProgress />

@@ -58,6 +58,7 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
   private readonly actualTrackSurface: number[] = [];
   private readonly classBuffers = new Map<number, number[]>();
   private readonly activeClassIds: number[] = [];
+  private readonly leagueHiddenCarIdxs = new Set<number>();
   private readonly resultClassPosition: number[] = [];
   private readonly resultLapsComplete: number[] = [];
   /**
@@ -74,6 +75,8 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
   private readonly checkeredLapSnapshot: (number | undefined)[] = [];
   private checkeredSnapshotActive = false;
   private p1CarIdx: number | null = null;
+  private readonly simPositions: number[] = [];
+  private readonly simClassPositions: number[] = [];
   private p1LapAtCheckered: number | null = null;
   private sortLaps: unknown[] = [];
   private sortSessionState = 0;
@@ -83,6 +86,9 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
   init(session: Session): void {
     this.session = session;
     this.resultsSessionKey = null;
+    this.leagueHiddenCarIdxs.clear();
+    for (const driver of session.DriverInfo?.LeagueHiddenDrivers ?? [])
+      this.leagueHiddenCarIdxs.add(driver.CarIdx);
     const driverCarIdx = session.DriverInfo?.DriverCarIdx;
     this.driverCarIdx =
       typeof driverCarIdx === 'number' && driverCarIdx >= 0
@@ -128,6 +134,11 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
 
     copyBooleanArray(frame, 'CarIdxOnPitRoad', this.latest.carIdxOnPitRoad);
     copyNumberArray(frame, 'CarIdxLap', this.latest.carIdxLap);
+    copyNumberArray(
+      frame,
+      'CarIdxLapCompleted',
+      this.latest.carIdxLapCompleted
+    );
     copyNumberArray(
       frame,
       'CarIdxTrackSurface',
@@ -197,6 +208,7 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
       'LmuCarIdxFinishStatus',
       this.latest.carIdxFinishStatus
     );
+    copyNumberArray(frame, 'LmuCarIdxPitState', this.latest.carIdxPitState);
     this.latest.penaltySeconds =
       numberValue(frame, 'LmuPenaltySeconds') ?? undefined;
     copyBooleanArray(frame, 'CarIdxP2P_Status', this.latest.carIdxP2PStatus);
@@ -205,10 +217,25 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
     this.latest.sessionTime = sessionTime;
     this.latest.sessionState = sessionState;
     this.latest.sessionNum = sessionNum;
+    copyNumberArray(
+      frame,
+      'LeagueSimCarIdxClassPosition',
+      this.simClassPositions
+    );
+    if (this.simClassPositions.length > 0)
+      this.latest.carIdxSimClassPosition = this.simClassPositions;
+    else if (this.latest.carIdxSimClassPosition)
+      delete this.latest.carIdxSimClassPosition;
+    copyNumberArray(frame, 'LeagueSimCarIdxPosition', this.simPositions);
+    if (this.simPositions.length > 0)
+      this.latest.carIdxSimPosition = this.simPositions;
+    else if (this.latest.carIdxSimPosition)
+      delete this.latest.carIdxSimPosition;
     this.raceFinish.update(
       this.latest,
       frame.CarIdxLapCompleted?.value,
-      this.session
+      this.session,
+      this.simPositions.length > 0 ? this.simPositions : undefined
     );
     if (this.raceFinish.timings.length > 0)
       this.latest.finalRaceTiming = this.raceFinish.timings;
@@ -222,13 +249,22 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
       carIdxTrackSurface.length
     );
     this.latest.lastPitLap.length = maxLength;
+    this.latest.firstObservedLap.length = maxLength;
     this.latest.previousCarTrackSurface.length = maxLength;
     this.actualTrackSurface.length = maxLength;
     for (let carIdx = 0; carIdx < maxLength; carIdx += 1) {
-      if (carIdxOnPitRoad[carIdx]) {
-        this.latest.lastPitLap[carIdx] = carIdxLap[carIdx];
-      }
+      const lap = carIdxLap[carIdx];
       const surface = carIdxTrackSurface[carIdx] ?? -1;
+      if (
+        surface > TrackLocation.NotInWorld &&
+        this.latest.firstObservedLap[carIdx] === undefined &&
+        lap >= 0
+      ) {
+        this.latest.firstObservedLap[carIdx] = lap;
+      }
+      if (carIdxOnPitRoad[carIdx]) {
+        this.latest.lastPitLap[carIdx] = lap;
+      }
       if (
         surface >= 0 &&
         sessionState < SessionState.Checkered &&
@@ -283,11 +319,16 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
     this.latest.carIdxF2Time.length = 0;
     this.latest.carIdxPosition.length = 0;
     this.latest.carIdxClassPosition.length = 0;
+    this.simPositions.length = 0;
+    this.simClassPositions.length = 0;
+    delete this.latest.carIdxSimClassPosition;
+    delete this.latest.carIdxSimPosition;
     this.latest.carIdxBestLapTime.length = 0;
     this.latest.carIdxLastLapTime.length = 0;
     this.latest.carIdxEstTime.length = 0;
     this.latest.carIdxOnPitRoad.length = 0;
     this.latest.carIdxLap.length = 0;
+    this.latest.carIdxLapCompleted.length = 0;
     this.latest.carIdxLapDistPct.length = 0;
     this.latest.carIdxTrackSurface.length = 0;
     this.latest.carIdxTireCompound.length = 0;
@@ -299,6 +340,7 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
     this.latest.carIdxPenaltyKind.length = 0;
     this.latest.carIdxPenaltySeconds.length = 0;
     this.latest.carIdxFinishStatus.length = 0;
+    this.latest.carIdxPitState.length = 0;
     this.latest.penaltySeconds = undefined;
     this.latest.trackLimitsPointsMax = 0;
     this.latest.carIdxP2PStatus.length = 0;
@@ -307,6 +349,7 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
     this.latest.sessionTime = 0;
     this.latest.sessionState = 0;
     this.latest.lastPitLap.length = 0;
+    this.latest.firstObservedLap.length = 0;
     this.latest.previousCarTrackSurface.length = 0;
     this.latest.liveClassPosition.length = 0;
     this.latest.version = version;
@@ -324,6 +367,7 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
       carIdxEstTime: [],
       carIdxOnPitRoad: [],
       carIdxLap: [],
+      carIdxLapCompleted: [],
       carIdxLapDistPct: [],
       carIdxTrackSurface: [],
       carIdxTireCompound: [],
@@ -335,6 +379,7 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
       carIdxPenaltyKind: [],
       carIdxPenaltySeconds: [],
       carIdxFinishStatus: [],
+      carIdxPitState: [],
       penaltySeconds: undefined,
       trackLimitsPointsMax: 0,
       carIdxP2PStatus: [],
@@ -343,6 +388,7 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
       sessionTime: 0,
       sessionState: 0,
       lastPitLap: [],
+      firstObservedLap: [],
       previousCarTrackSurface: [],
       liveClassPosition: [],
       version: 0,
@@ -371,11 +417,15 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
       this.resultsSessionKey = resultsKey;
       this.resultClassPosition.length = 0;
       this.resultLapsComplete.length = 0;
-      this.p1CarIdx = null;
+      this.p1CarIdx = session.LeagueSimLeaderCarIdx ?? null;
       for (const result of session.ResultsPositions ?? []) {
         this.resultClassPosition[result.CarIdx] = result.ClassPosition;
         this.resultLapsComplete[result.CarIdx] = result.LapsComplete;
-        if (result.Position === 1) this.p1CarIdx = result.CarIdx;
+        if (
+          result.Position === 1 &&
+          session.LeagueSimLeaderCarIdx === undefined
+        )
+          this.p1CarIdx = result.CarIdx;
       }
     }
 
@@ -435,6 +485,9 @@ export class StandingsProcessor implements TelemetryProcessor<StandingsSnapshot>
         this.lastProgress[carIdx] = rawProgress;
         this.effectiveProgress[carIdx] = rawProgress;
       }
+      // Tracked above while hidden too: a car a league shows again must not be
+      // judged towed, or held at old progress, from before it was hidden.
+      if (this.leagueHiddenCarIdxs.has(carIdx)) continue;
       let drivers = this.classBuffers.get(classId);
       if (!drivers) {
         drivers = [];

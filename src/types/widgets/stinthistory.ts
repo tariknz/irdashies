@@ -2,6 +2,7 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'stinthistory',
+  simulators: [],
   name: 'Stint History',
   category: 'Lap Timing',
   enabled: false,

@@ -6,13 +6,13 @@ import {
   ReferenceStoreProvider,
   RunningStateProvider,
   SectorTimingUpdater,
-  SessionTimingUpdater,
   useLapTraceRecorder,
   useSessionStore,
   useTelemetryStore,
 } from '@irdashies/context';
 import {
   channelRegistry,
+  type ActiveSimulator,
   type IrSdkBridge,
   type LapTraceConfig,
   type Session,
@@ -24,6 +24,8 @@ import type {
   WidgetPreviewRequest,
 } from './types/widgetPreview';
 import { createPreviewFrameBridge } from '@irdashies/domain/widgetPreview/frameBridge';
+import { effectiveReferenceSource } from '@irdashies/domain/lapTrace/effectiveReferenceSource';
+import { useTrackHasCorners } from '@irdashies/domain/lapTrace/useTrackHasCorners';
 import { createPreviewDashboardBridge } from '@irdashies/domain/widgetPreview/dashboardBridge';
 import { createPreviewStorage } from '@irdashies/domain/widgetPreview/previewStorage';
 import {
@@ -33,8 +35,11 @@ import {
 import { getWidget } from './frontend/WidgetIndex';
 import { WidgetRuntimeProvider } from './frontend/widgetRuntime';
 import { WidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
+import { WidgetInstanceProvider } from '@irdashies/domain/widgetInstance';
 import { ThemeManager } from './frontend/components/ThemeManager/ThemeManager';
 import { ErrorBoundary } from './frontend/components/ErrorBoundary/ErrorBoundary';
+import { LanguageProvider, useT } from './frontend/i18n';
+import { startPreviewLanguage } from './frontend/i18n/previewLanguage';
 const GantryPreview = lazy(() =>
   import('./frontend/windows/GantryWindow').then((module) => ({
     default: module.GantryContent,
@@ -94,7 +99,10 @@ let dashboard: ReturnType<typeof createPreviewDashboardBridge> | undefined;
 let currentType: string | undefined;
 let assetId = 0;
 const assets = new Map<number, (dataUrl: string | null) => void>();
-const readAsset = (kind: 'garageCover' | 'playerIcon', filename: string) =>
+const readAsset = (
+  kind: Extract<WidgetPreviewRequest, { type: 'preview:asset' }>['kind'],
+  filename: string
+) =>
   new Promise<string | null>((resolve) => {
     const requestId = ++assetId;
     const timer = setTimeout(() => {
@@ -109,10 +117,35 @@ const readAsset = (kind: 'garageCover' | 'playerIcon', filename: string) =>
     send({ type: 'preview:asset', kind, filename, requestId });
   });
 
-const LapTraceRecorder = ({ config }: { config: LapTraceConfig }) => {
-  useLapTraceRecorder(config.referenceSource ?? 'best');
+const LapTraceRecorder = ({
+  config,
+  simulator,
+}: {
+  config: LapTraceConfig;
+  simulator: ActiveSimulator | null;
+}) => {
+  const trackHasCorners = useTrackHasCorners();
+  useLapTraceRecorder(
+    effectiveReferenceSource(
+      config.referenceSource ?? 'best',
+      simulator,
+      trackHasCorners
+    )
+  );
   return null;
 };
+
+const DisplayError = () => (
+  <p className="p-4 text-sm text-slate-300">
+    {useT('settings')('preview.displayError')}
+  </p>
+);
+
+const LoadingWidget = () => (
+  <p className="p-4 text-sm text-slate-400">
+    {useT('settings')('preview.loadingWidget')}
+  </p>
+);
 
 function renderPreview(config: WidgetPreviewConfig, session?: Session) {
   const widget = resolvePreviewWidget(config.dashboard, config.widgetId);
@@ -123,54 +156,53 @@ function renderPreview(config: WidgetPreviewConfig, session?: Session) {
   currentType = type;
   const value = previewDashboard(config.dashboard, widget);
   if (!dashboard) {
-    dashboard = createPreviewDashboardBridge(value, { readAsset });
+    dashboard = createPreviewDashboardBridge(value, {
+      readAsset,
+      simulator: config.simulator,
+    });
     window.dashboardBridge = dashboard.bridge;
-  } else dashboard.update(value);
+  } else dashboard.update(value, config.simulator ?? null);
   if (session) {
     useSessionStore.getState().setSession(session);
     storage.updateSession(session);
   }
   root.render(
-    <DashboardProvider bridge={dashboard.bridge}>
-      <RunningStateProvider bridge={source}>
-        <ThemeManager>
-          <WidgetRuntimeProvider widgetType={type}>
-            <ReferenceStoreProvider bridge={channels.bridge} />
-            <SessionTimingUpdater soloWidgetType={type} />
-            <SectorTimingUpdater enabled={['map', 'flatmap'].includes(type)} />
-            {type === 'laptrace' && (
-              <LapTraceRecorder
-                config={widget.config as unknown as LapTraceConfig}
+    <LanguageProvider>
+      <DashboardProvider bridge={dashboard.bridge}>
+        <RunningStateProvider bridge={source}>
+          <ThemeManager>
+            <WidgetRuntimeProvider widgetType={type}>
+              <ReferenceStoreProvider bridge={channels.bridge} />
+              <SectorTimingUpdater
+                enabled={['map', 'flatmap'].includes(type)}
               />
-            )}
-            <WidgetScale scale={widget.scale}>
-              <ErrorBoundary
-                label={`preview:${type}`}
-                fallback={
-                  <p className="p-4 text-sm text-slate-300">
-                    This preview could not be displayed.
-                  </p>
-                }
-              >
-                <Suspense
-                  fallback={
-                    <p className="p-4 text-sm text-slate-400">
-                      Loading widget…
-                    </p>
-                  }
+              {type === 'laptrace' && (
+                <LapTraceRecorder
+                  config={widget.config as unknown as LapTraceConfig}
+                  simulator={config.simulator ?? null}
+                />
+              )}
+              <WidgetScale scale={widget.scale} corners={widget.corners}>
+                <ErrorBoundary
+                  label={`preview:${type}`}
+                  fallback={<DisplayError />}
                 >
-                  {type === 'gantry' ? (
-                    <GantryPreview />
-                  ) : (
-                    <Widget {...value.widgets[0].config} />
-                  )}
-                </Suspense>
-              </ErrorBoundary>
-            </WidgetScale>
-          </WidgetRuntimeProvider>
-        </ThemeManager>
-      </RunningStateProvider>
-    </DashboardProvider>
+                  <Suspense fallback={<LoadingWidget />}>
+                    {type === 'gantry' ? (
+                      <GantryPreview />
+                    ) : (
+                      <WidgetInstanceProvider widget={value.widgets[0]}>
+                        <Widget {...value.widgets[0].config} />
+                      </WidgetInstanceProvider>
+                    )}
+                  </Suspense>
+                </ErrorBoundary>
+              </WidgetScale>
+            </WidgetRuntimeProvider>
+          </ThemeManager>
+        </RunningStateProvider>
+      </DashboardProvider>
+    </LanguageProvider>
   );
 }
 
@@ -210,4 +242,5 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
     channels.receive(message.channel, payload);
   }
 });
-send({ type: 'preview:ready' });
+// The host sends the widget once it hears `ready`, so the language is first.
+void startPreviewLanguage().finally(() => send({ type: 'preview:ready' }));

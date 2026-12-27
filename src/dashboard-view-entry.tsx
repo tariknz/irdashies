@@ -12,9 +12,10 @@ import type {
   RacePlanBridge,
 } from '@irdashies/types';
 import { RendererDataProviders } from './frontend/components/RendererDataProviders/RendererDataProviders';
+import { LanguageProvider } from './frontend/i18n';
+import { startBrowserLanguage } from './frontend/i18n/startWindowLanguage';
 import { LapTraceUpdater } from './frontend/components/OverlayContainer/LapTraceUpdater';
 
-// Get profileId from URL params
 const urlParams = new URLSearchParams(window.location.search);
 const profileId = urlParams.get('profile') || undefined;
 logger.info('[DashboardView] URL profile parameter:', profileId);
@@ -30,8 +31,12 @@ if (debugMode) {
 
 async function initializeDashboardView() {
   const { WebSocketBridge } = await import('./app/webserver/componentRenderer');
-  const bridge = new WebSocketBridge();
+  const bridge = new WebSocketBridge(profileId);
 
+  const closeBridge = (event: PageTransitionEvent) => {
+    if (!event.persisted) bridge.stop();
+  };
+  window.addEventListener('pagehide', closeBridge);
   await bridge.connect(wsUrl);
   window.irsdkBridge = bridge;
   window.channelBridge = bridge;
@@ -71,6 +76,8 @@ async function initializeDashboardView() {
     refreshNow: readOnly,
   } satisfies RacePlanBridge;
 
+  await startBrowserLanguage((callback) => bridge.onLanguage(callback));
+
   const rootElement = document.getElementById('root');
   if (!rootElement) {
     throw new Error('Root element not found');
@@ -79,24 +86,26 @@ async function initializeDashboardView() {
   const root = createRoot(rootElement);
 
   root.render(
-    <HashRouter>
-      <DashboardProvider
-        bridge={bridge as DashboardBridge}
-        profileId={profileId}
-      >
-        <RunningStateProvider bridge={bridge}>
-          <RendererDataProviders browser widgetId={soloWidgetId} />
-          {/* The lap trace widget draws nothing without its recorder: the
+    <LanguageProvider>
+      <HashRouter>
+        <DashboardProvider
+          bridge={bridge as DashboardBridge}
+          profileId={profileId}
+        >
+          <RunningStateProvider bridge={bridge}>
+            <RendererDataProviders browser widgetId={soloWidgetId} />
+            {/* The lap trace widget draws nothing without its recorder: the
               recorder is what allocates the active lap and feeds it from
               telemetry. DashboardView renders the widget but mounts no
               updaters of its own. */}
-          <LapTraceUpdater browser />
-          <ThemeManager>
-            <DashboardView soloWidgetId={soloWidgetId} />
-          </ThemeManager>
-        </RunningStateProvider>
-      </DashboardProvider>
-    </HashRouter>
+            <LapTraceUpdater browser />
+            <ThemeManager>
+              <DashboardView soloWidgetId={soloWidgetId} />
+            </ThemeManager>
+          </RunningStateProvider>
+        </DashboardProvider>
+      </HashRouter>
+    </LanguageProvider>
   );
 }
 

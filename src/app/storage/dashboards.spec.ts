@@ -9,16 +9,21 @@ import {
   updateDashboardWidget,
   withDashboardDefaults,
   resetDashboard,
+  cloneProfile,
+  getProfileLeague,
+  saveProfileLeague,
 } from './dashboards';
 import { defaultDashboard } from '@irdashies/types';
 import { DashboardLayout } from '@irdashies/types';
 
 const mockReadData = vi.hoisted(() => vi.fn());
 const mockWriteData = vi.hoisted(() => vi.fn());
+const mockWriteDataAsync = vi.hoisted(() => vi.fn());
 
 vi.mock('./storage', () => ({
   readData: mockReadData,
   writeData: mockWriteData,
+  writeDataAsync: mockWriteDataAsync,
 }));
 
 const mockLoggerWarn = vi.hoisted(() => vi.fn());
@@ -33,8 +38,10 @@ vi.mock('../logger', () => ({
 }));
 
 const mockEmitDashboardUpdated = vi.hoisted(() => vi.fn());
+const mockEmitBeforeProfileChange = vi.hoisted(() => vi.fn());
 
 vi.mock('./dashboardEvents', () => ({
+  emitBeforeProfileChange: mockEmitBeforeProfileChange,
   emitDashboardUpdated: mockEmitDashboardUpdated,
   emitDashboardsSaved: vi.fn(),
 }));
@@ -44,6 +51,7 @@ describe('dashboards', () => {
     mockReadData.mockReset();
     mockWriteData.mockReset();
     mockEmitDashboardUpdated.mockReset();
+    mockEmitBeforeProfileChange.mockReset();
     mockLoggerWarn.mockReset();
     // Setup intelligent mock for readData that handles different keys
     mockReadData.mockImplementation((key: string) => {
@@ -56,6 +64,90 @@ describe('dashboards', () => {
       // For 'dashboards' key and others, return null by default
       return null;
     });
+  });
+
+  it('defaults older Car Systems widgets to Classic and keeps instance preferences', () => {
+    const layout = { x: 10, y: 20, width: 420, height: 70 };
+    const config = {
+      rows: ['dcABS', 'dcTractionControl'],
+      showUnsupportedRows: false,
+    };
+    const dashboard = withDashboardDefaults({
+      widgets: [
+        { id: 'carsystems', enabled: true, layout, config },
+        {
+          id: 'carsystems-2',
+          type: 'carsystems',
+          enabled: true,
+          layout,
+          config: { ...config, layout: 'brakeBias', labelStyle: 'outline' },
+        },
+      ],
+    });
+    expect(dashboard.widgets[0]).toMatchObject({
+      layout,
+      config: { ...config, layout: 'classic', labelStyle: 'filled' },
+    });
+    expect(dashboard.widgets[1].config).toMatchObject({
+      ...config,
+      layout: 'brakeBias',
+      labelStyle: 'outline',
+    });
+  });
+
+  it('repairs malformed Hide when empty preferences while filling dashboard defaults', () => {
+    const layout = { x: 0, y: 0, width: 400, height: 200 };
+    const dashboard = withDashboardDefaults({
+      widgets: [
+        {
+          id: 'standings',
+          enabled: true,
+          layout,
+          config: { reactiveColumns: 'pitStatus' },
+        },
+        {
+          id: 'relative-2',
+          type: 'relative',
+          enabled: true,
+          layout,
+          config: { reactiveColumns: ['delta', 42] },
+        },
+      ],
+    });
+    expect(dashboard.widgets[0].config?.reactiveColumns).toEqual([]);
+    expect(dashboard.widgets[1].config?.reactiveColumns).toEqual(['delta']);
+  });
+
+  it('keeps only managed steering wheel filenames when loading dashboards', () => {
+    const filename = `steering-wheel-${'a'.repeat(64)}.png`;
+    const layout = { x: 0, y: 0, width: 396, height: 92 };
+    const dashboard = withDashboardDefaults({
+      widgets: [filename, 'external.png'].map((customImageFilename, index) => ({
+        id: `input-${index}`,
+        type: 'input',
+        enabled: true,
+        layout,
+        config: {
+          steer: {
+            config: {
+              style: 'custom',
+              color: 'dark',
+              customImageFilename,
+              customImage: 'old inline image',
+            },
+          },
+        },
+      })),
+    });
+    expect(dashboard.widgets[0].config?.steer).toMatchObject({
+      config: { style: 'custom', color: 'dark', customImageFilename: filename },
+    });
+    expect(dashboard.widgets[0].config).not.toHaveProperty(
+      'steer.config.customImage'
+    );
+    expect(dashboard.widgets[1].config).not.toHaveProperty(
+      'steer.config.customImageFilename'
+    );
   });
 
   describe('Twitch Chat to Stream Chat migration', () => {
@@ -690,6 +782,13 @@ describe('dashboards', () => {
         background: { ...(defaults.background as object), opacity: 40 },
       });
       expect(mockWriteData).toHaveBeenCalledWith('currentProfile', 'race');
+      expect(mockEmitBeforeProfileChange).toHaveBeenCalledExactlyOnceWith();
+      const switchWrite = mockWriteData.mock.calls.findIndex(
+        ([key]) => key === 'currentProfile'
+      );
+      expect(
+        mockEmitBeforeProfileChange.mock.invocationCallOrder[0]
+      ).toBeLessThan(mockWriteData.mock.invocationCallOrder[switchWrite]);
     });
   });
 
@@ -839,6 +938,33 @@ describe('dashboards', () => {
     });
   });
 
+  it.each(['relative', 'standings'] as const)(
+    'adds Strength of Field to a saved %s header order',
+    (id) => {
+      const displayOrder = ['incidentCount', 'sessionTime', 'sessionLaps'];
+      const dashboard = withDashboardDefaults({
+        widgets: [
+          {
+            id,
+            enabled: true,
+            layout: { x: 0, y: 0, width: 402, height: 300 },
+            config: { headerBar: { displayOrder } },
+          },
+        ],
+      });
+      const widget = dashboard.widgets.find((widget) => widget.id === id);
+      const header = widget?.config?.headerBar as {
+        displayOrder: string[];
+        strengthOfField: { enabled: boolean };
+      };
+      expect(header.strengthOfField).toEqual({ enabled: false });
+      expect(header.displayOrder).toContain('strengthOfField');
+      expect(
+        header.displayOrder.filter((id) => displayOrder.includes(id))
+      ).toEqual(displayOrder);
+    }
+  );
+
   describe('Lap trace layout migration', () => {
     const layout = { x: 20, y: 40, width: 400, height: 120 };
     const lapTraceIn = (dashboard: DashboardLayout) =>
@@ -880,6 +1006,48 @@ describe('dashboards', () => {
       const defaults = defaultDashboard.widgets.find((w) => w.id === 'laptrace')
         ?.config as Record<string, unknown>;
       expect(lapTraceIn(migrated).layoutTree).toEqual(defaults.layoutTree);
+    });
+  });
+
+  describe('Faster Cars display order migration', () => {
+    const layout = { x: 0, y: 0, width: 405, height: 120 };
+    const orderAfterLoad = (displayOrder: unknown) =>
+      withDashboardDefaults({
+        widgets: [
+          {
+            id: 'fastercarsfrombehind',
+            enabled: true,
+            layout,
+            config: { displayOrder },
+          },
+        ],
+      }).widgets.find((w) => w.id === 'fastercarsfrombehind')?.config
+        ?.displayOrder;
+
+    it('keeps the class first in an order saved before it could move', () => {
+      expect(orderAfterLoad(['distance', 'driverName', 'badge'])).toEqual([
+        'class',
+        'distance',
+        'driverName',
+        'badge',
+        'position',
+      ]);
+    });
+
+    it('keeps a class the user has placed', () => {
+      expect(
+        orderAfterLoad(['distance', 'driverName', 'class', 'badge'])
+      ).toEqual(['distance', 'driverName', 'class', 'badge', 'position']);
+    });
+
+    it('replaces a saved value that is not a list with the default order', () => {
+      expect(orderAfterLoad('distance')).toEqual([
+        'class',
+        'driverName',
+        'badge',
+        'distance',
+        'position',
+      ]);
     });
   });
 
@@ -1091,6 +1259,97 @@ describe('dashboards', () => {
         'default'
       );
     });
+
+    it.each([
+      [true, 'compact'],
+      [false, 'off'],
+      ['legacy-mode', 'off'],
+    ])(
+      'replaces a saved compact mode of %s with %s and keeps it on the next load',
+      (saved, expected) => {
+        const dashboard = {
+          ...defaultDashboard,
+          generalSettings: {
+            ...defaultDashboard.generalSettings,
+            compactMode: saved,
+          },
+        } as unknown as DashboardLayout;
+        mockReadData.mockImplementation((key: string) => {
+          if (key === 'currentProfile') return 'default';
+          if (key === 'profiles')
+            return { default: { id: 'default', name: 'Default' } };
+          if (key === 'dashboards') return { default: dashboard };
+          return null;
+        });
+
+        expect(getOrCreateDefaultDashboard().generalSettings?.compactMode).toBe(
+          expected
+        );
+
+        const firstWrite = mockWriteData.mock.calls.find(
+          ([key]) => key === 'dashboards'
+        )?.[1] as Record<string, DashboardLayout>;
+        expect(firstWrite.default.generalSettings?.compactMode).toBe(expected);
+
+        mockReadData.mockImplementation((key: string) => {
+          if (key === 'currentProfile') return 'default';
+          if (key === 'profiles')
+            return { default: { id: 'default', name: 'Default' } };
+          if (key === 'dashboards') return firstWrite;
+          return null;
+        });
+        mockWriteData.mockReset();
+
+        getOrCreateDefaultDashboard();
+
+        expect(mockWriteData).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each(['off', 'compact', 'ultra'] as const)(
+      'keeps a saved compact mode of %s',
+      (compactMode) => {
+        const dashboard: DashboardLayout = {
+          ...defaultDashboard,
+          generalSettings: { ...defaultDashboard.generalSettings, compactMode },
+        };
+        mockReadData.mockImplementation((key: string) => {
+          if (key === 'currentProfile') return 'default';
+          if (key === 'profiles')
+            return { default: { id: 'default', name: 'Default' } };
+          if (key === 'dashboards') return { default: dashboard };
+          return null;
+        });
+
+        expect(getOrCreateDefaultDashboard().generalSettings?.compactMode).toBe(
+          compactMode
+        );
+      }
+    );
+
+    it('replaces a legacy compact mode kept by a save that does not change it', () => {
+      const existing = {
+        widgets: [],
+        generalSettings: { fontSize: 'sm', compactMode: true },
+      } as unknown as DashboardLayout;
+      mockReadData.mockImplementation((key: string) => {
+        if (key === 'dashboards') return { custom: existing };
+        return null;
+      });
+
+      saveDashboard('custom', {
+        widgets: [],
+        generalSettings: { fontSize: 'lg' },
+      });
+
+      const written = mockWriteData.mock.calls.find(
+        ([key]) => key === 'dashboards'
+      )?.[1] as Record<string, DashboardLayout>;
+      expect(written.custom.generalSettings).toEqual({
+        fontSize: 'lg',
+        compactMode: 'compact',
+      });
+    });
   });
 
   describe('defaultDashboard widgets', () => {
@@ -1109,5 +1368,55 @@ describe('dashboards', () => {
       expect(flatMapWidget).toBeDefined();
       expect(flatMapWidget?.config?.showOnlyWhenOnTrack).toBe(false);
     });
+  });
+});
+
+describe('profile league', () => {
+  const profiles = {
+    default: { id: 'default', name: 'Default' },
+    league: {
+      id: 'league',
+      name: 'League night',
+      league: { enabled: true, leagueId: 'cup', extra: 1 },
+    },
+  };
+
+  beforeEach(() => {
+    mockReadData.mockReset();
+    mockWriteData.mockReset();
+    mockWriteDataAsync.mockReset().mockResolvedValue(undefined);
+    mockReadData.mockImplementation((key: string) =>
+      key === 'profiles' ? structuredClone(profiles) : null
+    );
+  });
+
+  it('reads the league kept with a profile, and none for one without', () => {
+    expect(getProfileLeague('league')).toEqual({
+      enabled: true,
+      leagueId: 'cup',
+    });
+    expect(getProfileLeague('default')).toBeUndefined();
+    expect(getProfileLeague('missing')).toBeUndefined();
+  });
+
+  it('saves the league with the profile without changing the others', async () => {
+    await saveProfileLeague('default', { enabled: true, leagueId: 'cup' });
+    expect(mockWriteDataAsync).toHaveBeenCalledWith('profiles', {
+      ...profiles,
+      default: {
+        id: 'default',
+        name: 'Default',
+        league: { enabled: true, leagueId: 'cup' },
+      },
+    });
+    await expect(
+      saveProfileLeague('missing', { enabled: false, leagueId: null })
+    ).rejects.toThrow('Profile missing not found');
+  });
+
+  it('copies the league to a cloned profile', () => {
+    const clone = cloneProfile('league');
+    expect(clone.league).toEqual({ enabled: true, leagueId: 'cup', extra: 1 });
+    expect(clone.league).not.toBe(profiles.league.league);
   });
 });

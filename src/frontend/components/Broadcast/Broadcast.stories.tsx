@@ -1,7 +1,6 @@
 import { Meta, StoryObj } from '@storybook/react-vite';
 import { Broadcast, TowerView } from './Broadcast';
 import { DEMO_GROUPS } from '@irdashies/domain/broadcast/demoField';
-import { SessionTimingStoreUpdater } from '@irdashies/context';
 import {
   CaptureChannelDecorator,
   ChannelSnapshotDecorator,
@@ -19,7 +18,6 @@ type Story = StoryObj<typeof Broadcast>;
 export const Primary: Story = {
   render: () => (
     <div className="w-[280px]">
-      <SessionTimingStoreUpdater enabled={true} />
       <Broadcast />
     </div>
   ),

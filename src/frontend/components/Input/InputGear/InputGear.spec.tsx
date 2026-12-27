@@ -3,23 +3,6 @@ import { describe, it, expect } from 'vitest';
 import { InputGear } from './InputGear';
 
 describe('InputGear', () => {
-  it('renders without crashing', () => {
-    const { container } = render(
-      <InputGear
-        gear={1}
-        speedMs={10}
-        settings={{
-          size: 100,
-          unit: 'auto',
-          showspeed: true,
-          showspeedunit: true,
-          swapSpeedUnit: false,
-        }}
-      />
-    );
-    expect(container).toBeInTheDocument();
-  });
-
   it('displays the correct gear text', () => {
     const { getByText } = render(
       <InputGear

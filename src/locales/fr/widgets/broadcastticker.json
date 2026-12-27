@@ -1,0 +1,9 @@
+{
+  "page.fastestLap": "Meilleurs tours",
+  "page.manufacturers": "Constructeurs",
+  "page.standings": "Classement",
+  "settings.page.description": "Bandeau défilant en bas de l'écran. Après chaque passage complet, il passe à la suite : classement, meilleurs tours, puis la meilleure voiture de chaque constructeur.",
+  "settings.page.title": "Bandeau TV",
+  "settings.secondsPerCar": "Secondes par voiture",
+  "settings.translucent.description": "Atténue tout le widget, texte compris, pour qu'il masque moins le stream."
+}

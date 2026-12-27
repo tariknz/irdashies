@@ -1,9 +1,11 @@
 import { useContext, useEffect, useState, type ComponentType } from 'react';
+import { useT } from '@irdashies/i18n';
 import { useDashboard } from '@irdashies/context';
 import { BroadcastSettings } from './BroadcastSettings';
 import { BroadcastTickerSettings } from './BroadcastTickerSettings';
 import { BroadcastEventsSettings } from './BroadcastEventsSettings';
 import { BroadcastWeatherSettings } from './BroadcastWeatherSettings';
+import { StartingGridSettings } from './StartingGridSettings';
 import { BroadcastPodiumSettings } from './BroadcastPodiumSettings';
 import { BroadcastPreview } from './BroadcastPreview';
 import { SettingsPreviewContext } from '@irdashies/domain/widgetPreview/settingsPreviewContext';
@@ -17,8 +19,7 @@ import {
 
 /**
  * The broadcast modules stay separate widgets, so each keeps its own place in
- * Edit Layout and its own /widget URL. Each has a page of its own in the
- * Broadcast menu; the pages share a live preview.
+ * Edit Layout, its own /widget URL, and its own settings page.
  */
 const MODULE_SECTIONS: Record<
   BroadcastModuleType,
@@ -29,6 +30,7 @@ const MODULE_SECTIONS: Record<
   broadcastevents: BroadcastEventsSettings,
   broadcastweather: BroadcastWeatherSettings,
   broadcastpodium: BroadcastPodiumSettings,
+  startinggrid: StartingGridSettings,
 };
 
 export const BroadcastGroupSettings = ({
@@ -36,6 +38,7 @@ export const BroadcastGroupSettings = ({
 }: {
   active: BroadcastModuleType;
 }) => {
+  const t = useT('widgets/broadcast');
   const { currentDashboard, currentProfile, bridge, onDashboardUpdated } =
     useDashboard();
   const sharedPreview = useContext(SettingsPreviewContext);
@@ -81,7 +84,7 @@ export const BroadcastGroupSettings = ({
                 className="settings-button"
                 onClick={resetModule}
               >
-                Reset module
+                {t('settings.resetModule')}
               </button>
             </div>
           )}
@@ -120,8 +123,8 @@ export const BroadcastGroupSettings = ({
 };
 
 /**
- * The settings page for all five broadcast widgets. One component type for
- * every module, so moving between them in the Broadcast menu updates `active`
+ * The settings page for all broadcast widgets. One component type for
+ * every module, so moving between them in the widget menu updates `active`
  * instead of remounting the page (which reset the detected component-server
  * port and its OBS URL).
  */

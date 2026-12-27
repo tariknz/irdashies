@@ -1,3 +1,4 @@
+import { useT } from '@irdashies/i18n';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
 import {
   deepMergeConfig,
@@ -11,6 +12,9 @@ import { SessionVisibility } from '../components/SessionVisibility';
 import { SettingDivider } from '../components/SettingDivider';
 import { SettingProps, settingPropFor } from '../components/SettingProp';
 import { SettingsSection } from '../components/SettingSection';
+import { SettingsTabBar } from '../components/SettingsTabBar';
+import { TabButton } from '../components/TabButton';
+import { useStoredTab } from '../hooks/useStoredTab';
 
 const SETTING_ID = 'damage';
 const SettingProp = settingPropFor(SETTING_ID);
@@ -23,27 +27,36 @@ const withDefaults = (config: unknown) =>
     config
   ) as unknown as DamageWidgetSettings['config'];
 
-export const DamageSettings = () => {
+export const DamageSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
+  const t = useT('widgets/damage');
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   );
   const savedConfig = savedSettings && withDefaults(savedSettings.config);
   const settings: DamageWidgetSettings =
     savedSettings && savedConfig && isConfigValid(properties, savedConfig)
       ? { enabled: savedSettings.enabled, config: savedConfig }
       : { enabled: false, config: defaultConfig };
+  const [activeTab, setActiveTab] = useStoredTab('damageTab', [
+    'display',
+    'visibility',
+  ]);
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   return (
     <BaseSettingsSection
-      title="Damage"
-      description="Top-down damage silhouette matched to your car class (GT, prototype, open-wheel, hatch, stock, truck). LMU: panel dents. iRacing: repair flags and tyre wear."
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings}
-      widgetId={SETTING_ID}
+      widgetId={widgetId}
     >
       {(handleConfigChange) => (
         <SettingProps
@@ -52,21 +65,52 @@ export const DamageSettings = () => {
           onChange={handleConfigChange}
         >
           <div className="space-y-4">
-            <SettingsSection title="Display" scaleWidgetId={SETTING_ID}>
-              <SettingProp path="background.opacity" />
-              <SettingProp path="showIntegrity" />
-              <SettingProp path="showStats" />
-            </SettingsSection>
+            <SettingsTabBar>
+              <TabButton
+                id="display"
+                activeTab={activeTab}
+                setActiveTab={setActiveTab}
+              >
+                {t('common:settingsPage.tab.display')}
+              </TabButton>
+              <TabButton
+                id="visibility"
+                activeTab={activeTab}
+                setActiveTab={setActiveTab}
+              >
+                {t('common:settingsPage.tab.visibility')}
+              </TabButton>
+            </SettingsTabBar>
 
-            <SettingsSection title="Visibility">
-              <SessionVisibility
-                sessionVisibility={settings.config.sessionVisibility}
-                handleConfigChange={handleConfigChange}
-              />
-              <SettingDivider />
-              <SettingProp path="showOnlyWhenOnTrack" />
-              <SettingProp path="showOnlyWhenDamaged" />
-            </SettingsSection>
+            {activeTab === 'display' && (
+              <SettingsSection
+                title={t('common:settingsPage.display')}
+                scaleWidgetId={widgetId}
+              >
+                <SettingProp path="background.opacity" />
+                <SettingProp path="showIntegrity" />
+                <SettingProp path="showStats" />
+                <SettingProp path="showTyreWear" />
+                <SettingProp path="showCornerBadges" />
+                {settings.config.showCornerBadges && (
+                  <SettingsSection>
+                    <SettingProp path="showCornerPct" />
+                  </SettingsSection>
+                )}
+              </SettingsSection>
+            )}
+
+            {activeTab === 'visibility' && (
+              <SettingsSection title={t('common:settingsPage.visibility')}>
+                <SessionVisibility
+                  sessionVisibility={settings.config.sessionVisibility}
+                  handleConfigChange={handleConfigChange}
+                />
+                <SettingDivider />
+                <SettingProp path="showOnlyWhenOnTrack" />
+                <SettingProp path="showOnlyWhenDamaged" />
+              </SettingsSection>
+            )}
           </div>
         </SettingProps>
       )}

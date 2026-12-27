@@ -6,6 +6,11 @@ export interface FuelLapData {
   lapNumber: number;
   /** Fuel consumed during this lap (liters) */
   fuelUsed: number;
+  /**
+   * Virtual energy consumed during this lap, as a percent of the car's
+   * budget. Only present for LMU energy-limited cars.
+   */
+  virtualEnergyUsed?: number;
   /** Lap time in seconds */
   lapTime: number;
   /** Whether this lap was under green flag conditions */

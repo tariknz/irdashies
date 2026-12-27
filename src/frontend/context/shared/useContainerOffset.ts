@@ -15,13 +15,9 @@ export const useContainerOffset = (): { x: number; y: number } => {
   const { containerBoundsInfo } = useDashboard();
 
   if (!containerBoundsInfo) {
-    // No bounds info yet - assume no offset needed (single monitor or not ready)
     return { x: 0, y: 0 };
   }
 
-  // Transform from screen space to container space:
-  // Widget coords assume primary display at (0,0), but container may start at negative coords
-  // Example: container at x=-1920, widget at x=100 → needs to be at 100-(-1920)=2020 in container
   const offsetX = -containerBoundsInfo.expected.x;
   const offsetY = -containerBoundsInfo.expected.y;
 

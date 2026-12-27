@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { GlobalFlags, IncidentType, type Incident } from '@irdashies/types';
 import {
   carEvents,
-  demoEvent,
   emptyCarTracker,
   eventFromIncident,
   flagKind,
+  withClassBestOf,
 } from './eventDetection';
 import type { Standings } from '@irdashies/domain';
 
@@ -43,68 +43,30 @@ describe('flagKind', () => {
   });
 });
 
-describe('demoEvent', () => {
-  it('cycles kinds and cars, skipping disabled kinds', () => {
-    const enabled = { offTrack: false, yellow: false };
-    expect(demoEvent(0, [5, 6], enabled)).toMatchObject({
-      kind: 'crash',
-      carIdx: 5,
-    });
-    expect(demoEvent(1, [5, 6], enabled)).toMatchObject({
-      kind: 'fastestLap',
-      carIdx: 6,
-      detail: '1:47.382',
-    });
-  });
-
-  it('gives field-wide flags no car', () => {
-    const only = (kind: string) =>
-      Object.fromEntries(
-        [
-          'crash',
-          'offTrack',
-          'slowdown',
-          'blackFlag',
-          'yellow',
-          'caution',
-          'fastestLap',
-          'pitStop',
-          'meatball',
-          'disqualified',
-          'finalLap',
-          'checkered',
-        ].map((k) => [k, k === kind])
-      );
-    expect(demoEvent(0, [1], only('caution'))?.carIdx).toBe(undefined);
-    expect(demoEvent(0, [1], only('finalLap'))?.carIdx).toBe(undefined);
-    expect(demoEvent(0, [1], only('checkered'))?.carIdx).toBe(1);
-  });
-
-  it('returns nothing when every kind is off', () => {
-    const off = {
-      crash: false,
-      offTrack: false,
-      slowdown: false,
-      blackFlag: false,
-      yellow: false,
-      caution: false,
-      fastestLap: false,
-      pitStop: false,
-      meatball: false,
-      disqualified: false,
-      finalLap: false,
-      checkered: false,
-    };
-    expect(demoEvent(0, [1], off)).toBe(undefined);
-  });
-});
-
 describe('flagKind finish flags', () => {
   it('reports the white and checkered flags', () => {
     expect(flagKind(0, GlobalFlags.White)).toBe('finalLap');
     expect(flagKind(GlobalFlags.White, GlobalFlags.Checkered)).toBe(
       'checkered'
     );
+  });
+});
+
+describe('withClassBestOf', () => {
+  it('rebuilds each class best from the given field and keeps the cars', () => {
+    const tracker = emptyCarTracker();
+    tracker.classBest.set(1, 90);
+    tracker.cars.set(4, { onPitRoad: true, repair: false, dnf: false });
+    const field = [
+      { carIdx: 4, fastestTime: 95, carClass: { id: 1 } },
+      { carIdx: 5, fastestTime: 93, carClass: { id: 1 } },
+      { carIdx: 6, fastestTime: 0, carClass: { id: 2 } },
+    ] as Standings[];
+
+    const next = withClassBestOf(tracker, field);
+
+    expect([...next.classBest]).toEqual([[1, 93]]);
+    expect(next.cars).toBe(tracker.cars);
   });
 });
 
@@ -124,14 +86,14 @@ describe('carEvents', () => {
   const run = (frames: Partial<Standings>[][], step = 1000) => {
     let tracker = emptyCarTracker();
     const kinds: string[][] = [];
-    const details: (string | undefined)[][] = [];
+    const pitTimes: (number | undefined)[][] = [];
     frames.forEach((frame, i) => {
       const out = carEvents(tracker, frame.map(car), i * step);
       tracker = out.tracker;
       kinds.push(out.events.map((e) => e.kind));
-      details.push(out.events.map((e) => e.detail));
+      pitTimes.push(out.events.map((e) => e.pitLaneSeconds));
     });
-    return { kinds, details };
+    return { kinds, pitTimes };
   };
 
   it('sets a baseline first, so a mid-race open stays quiet', () => {
@@ -140,12 +102,12 @@ describe('carEvents', () => {
   });
 
   it('times a pit stop from entry to exit', () => {
-    const { kinds, details } = run(
+    const { kinds, pitTimes } = run(
       [[{}], [{ onPitRoad: true }], [{ onPitRoad: true }], [{}]],
       10_000
     );
     expect(kinds[3]).toEqual(['pitStop']);
-    expect(details[3]).toEqual(['Pit lane 20.0s']);
+    expect(pitTimes[3]).toEqual([20]);
   });
 
   it('skips a pit exit whose entry it never saw', () => {
@@ -171,5 +133,23 @@ describe('carEvents', () => {
       [{ repair: true, dnf: true }],
     ]);
     expect(kinds).toEqual([[], ['meatball'], ['disqualified'], []]);
+  });
+
+  it('does not report a DNF finish as a disqualification', () => {
+    const { kinds } = run([
+      [{}],
+      [{ dnf: true, finishState: 'DNF' }],
+      [{ dnf: true, finishState: 'DNF' }],
+    ]);
+    expect(kinds).toEqual([[], [], []]);
+  });
+
+  it('reports a DQ finish state as a disqualification', () => {
+    const { kinds } = run([
+      [{}],
+      [{ dnf: true, finishState: 'DQ' }],
+      [{ dnf: true, finishState: 'DQ' }],
+    ]);
+    expect(kinds).toEqual([[], ['disqualified'], []]);
   });
 });

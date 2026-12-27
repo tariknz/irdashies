@@ -10,16 +10,22 @@ import { TabButton } from '../components/TabButton';
 import { SettingsTabBar } from '../components/SettingsTabBar';
 import { SettingsSection } from '../components/SettingSection';
 import { SettingProps, settingPropFor } from '../components/SettingProp';
+import { useT } from '@irdashies/i18n';
 
 const SETTING_ID = 'rejoin';
 const SettingProp = settingPropFor(SETTING_ID);
 
 const defaultConfig = getWidgetDefaultConfig('rejoin');
 
-export const RejoinIndicatorSettings = () => {
+export const RejoinIndicatorSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
+  const t = useT('widgets/rejoin');
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   ) as RejoinIndicatorWidgetSettings | undefined;
   const settings: RejoinIndicatorWidgetSettings = {
     enabled: savedSettings?.enabled ?? false,
@@ -34,15 +40,15 @@ export const RejoinIndicatorSettings = () => {
   ]);
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   return (
     <BaseSettingsSection
-      title="Rejoin Indicator"
-      description="Configure settings for the Rejoin Indicator. Note: The widget automatically hides while you're in the garage, in a pit stall, or on pit road."
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings}
-      widgetId={SETTING_ID}
+      widgetId={widgetId}
     >
       {(handleConfigChange) => (
         <SettingProps
@@ -51,32 +57,31 @@ export const RejoinIndicatorSettings = () => {
           onChange={handleConfigChange}
         >
           <div className="space-y-4">
-            {/* Tabs */}
             <SettingsTabBar>
               <TabButton
                 id="options"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Options
+                {t('common:settingsPage.tab.options')}
               </TabButton>
               <TabButton
                 id="visibility"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Visibility
+                {t('common:settingsPage.tab.visibility')}
               </TabButton>
             </SettingsTabBar>
 
             <div>
-              {/* DISPLAY TAB */}
               {activeTab === 'options' && (
                 <>
                   <SettingsSection
-                    title="Widget options"
-                    scaleWidgetId={SETTING_ID}
+                    title={t('common:settingsPage.widgetOptions')}
+                    scaleWidgetId={widgetId}
                   >
+                    <SettingProp path="displayMode" />
                     <SettingProp path="showAtSpeed" />
                     <SettingProp path="careGap" />
                     <SettingProp path="stopGap" />
@@ -84,9 +89,10 @@ export const RejoinIndicatorSettings = () => {
                 </>
               )}
 
-              {/* VISIBILITY TAB */}
               {activeTab === 'visibility' && (
-                <SettingsSection title="Session Visibility">
+                <SettingsSection
+                  title={t('common:settingsPage.sessionVisibility')}
+                >
                   <SessionVisibility
                     sessionVisibility={settings.config.sessionVisibility}
                     handleConfigChange={handleConfigChange}

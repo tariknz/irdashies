@@ -10,21 +10,28 @@ import {
 import { SessionVisibility } from '../components/SessionVisibility';
 import { SettingsSection } from '../components/SettingSection';
 import { SettingDivider } from '../components/SettingDivider';
+import { SettingToggleRow } from '../components/SettingToggleRow';
 import { SettingProps, settingPropFor } from '../components/SettingProp';
+import { useT } from '@irdashies/i18n';
 
 const SETTING_ID = 'flatmap';
 const SettingProp = settingPropFor(SETTING_ID);
 
 const defaultConfig = getWidgetDefaultConfig('flatmap');
 
-export const FlatTrackMapSettings = () => {
+export const FlatTrackMapSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
+  const t = useT('widgets/flatmap');
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   ) as FlatTrackMapWidgetSettings | undefined;
   const settings: FlatTrackMapWidgetSettings = {
     enabled:
-      currentDashboard?.widgets.find((w) => w.id === SETTING_ID)?.enabled ??
+      currentDashboard?.widgets.find((w) => w.id === widgetId)?.enabled ??
       false,
     config:
       (savedSettings?.config as FlatTrackMapWidgetSettings['config']) ??
@@ -38,15 +45,15 @@ export const FlatTrackMapSettings = () => {
   ]);
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   return (
     <BaseSettingsSection
-      title="Flat Track Map"
-      description="Configure flat track map visualization settings."
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings}
-      widgetId="flatmap"
+      widgetId={widgetId}
     >
       {(handleConfigChange) => (
         <SettingProps
@@ -55,51 +62,74 @@ export const FlatTrackMapSettings = () => {
           onChange={handleConfigChange}
         >
           <div className="space-y-4">
-            {/* Tabs */}
             <SettingsTabBar>
               <TabButton
                 id="track"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Track
+                {t('common:settingsPage.tab.track')}
               </TabButton>
               <TabButton
                 id="drivers"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Drivers
+                {t('common:settingsPage.tab.drivers')}
               </TabButton>
               <TabButton
                 id="visibility"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Visibility
+                {t('common:settingsPage.tab.visibility')}
               </TabButton>
             </SettingsTabBar>
 
             <div>
-              {/* TRACK TAB */}
               {activeTab === 'track' && (
                 <>
                   <SettingsSection
-                    title="Track Settings"
-                    scaleWidgetId="flatmap"
+                    title={t('common:settingsPage.trackSettings')}
+                    scaleWidgetId={widgetId}
                   >
                     <SettingProp path="trackLineWidth" />
 
                     <SettingProp path="trackOutlineWidth" />
 
                     <SettingProp path="invertTrackColors" />
+
+                    <SettingDivider />
+
+                    <SettingToggleRow
+                      title={t('settings.pitExitEstimate.title')}
+                      description={t('settings.pitExitEstimate.description')}
+                      enabled={
+                        settings.config.pitExitEstimate?.enabled ?? false
+                      }
+                      onToggle={(newValue) =>
+                        handleConfigChange({
+                          pitExitEstimate: {
+                            showWhen:
+                              settings.config.pitExitEstimate?.showWhen ??
+                              'always',
+                            enabled: newValue,
+                          },
+                        })
+                      }
+                    />
+
+                    {settings.config.pitExitEstimate?.enabled && (
+                      <SettingsSection>
+                        <SettingProp path="pitExitEstimate.showWhen" />
+                      </SettingsSection>
+                    )}
                   </SettingsSection>
                 </>
               )}
 
-              {/* DRIVERS TAB */}
               {activeTab === 'drivers' && (
-                <SettingsSection title="Driver Circles">
+                <SettingsSection title={t('common:settingsPage.driverCircles')}>
                   <SettingProp path="showCarNumbers" />
 
                   {settings.config.showCarNumbers && (
@@ -120,9 +150,10 @@ export const FlatTrackMapSettings = () => {
                 </SettingsSection>
               )}
 
-              {/* VISIBILITY TAB */}
               {activeTab === 'visibility' && (
-                <SettingsSection title="Session Visibility">
+                <SettingsSection
+                  title={t('common:settingsPage.sessionVisibility')}
+                >
                   <SessionVisibility
                     sessionVisibility={settings.config.sessionVisibility}
                     handleConfigChange={handleConfigChange}

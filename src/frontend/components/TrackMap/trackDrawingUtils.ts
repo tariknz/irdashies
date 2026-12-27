@@ -1,6 +1,13 @@
 import { getColor } from '@irdashies/utils/colors';
-import { TrackDrawing, TrackDriver, TurnLabels } from './TrackCanvas';
-import type { Sector } from '@irdashies/types';
+import { TrackLocation } from '@irdashies/types';
+import type { TrackDriver } from './TrackCanvas';
+import type { TrackDrawing } from '@irdashies/domain/track';
+import type {
+  MapDriverStatus,
+  MapDriverStatusByCarIdx,
+  Sector,
+  TrackMapConfig,
+} from '@irdashies/types';
 import type { SectorColor } from '@irdashies/context';
 
 export interface TextMetricsCache {
@@ -44,9 +51,43 @@ export const setupCanvasContext = (
   }
 };
 
+/** The approach and merge extend beyond the speed-limit flags in iRacing. */
+export const positionOnPitRoad = (
+  road: NonNullable<TrackDrawing['pitRoad']>,
+  progress: number,
+  onPitRoad: boolean,
+  surface: number | undefined,
+  output: { x: number; y: number }
+): boolean => {
+  if (
+    !onPitRoad &&
+    surface !== TrackLocation.ApproachingPits &&
+    surface !== TrackLocation.InPitStall
+  )
+    return false;
+
+  // Use lap progress, not time spent in the lane, so stalls and seeks work too.
+  if (road.length < 2 || !(progress >= 0 && progress <= 1)) return false;
+  const pct = progress < road[0].progress ? progress + 1 : progress;
+  if (pct > road[road.length - 1].progress) return false;
+  let low = 1;
+  let high = road.length - 1;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (pct > road[mid].progress) low = mid + 1;
+    else high = mid;
+  }
+  const start = road[low - 1];
+  const end = road[low];
+  const amount = (pct - start.progress) / (end.progress - start.progress);
+  output.x = start.x + (end.x - start.x) * amount;
+  output.y = start.y + (end.y - start.y) * amount;
+  return true;
+};
+
 export const drawTrack = (
   ctx: CanvasRenderingContext2D,
-  path2DObjects: { inside: Path2D | null },
+  path2DObjects: { inside: Path2D | null; pitRoad?: Path2D },
   invertTrackColors: boolean,
   trackLineWidth: number,
   trackOutlineWidth: number,
@@ -56,6 +97,20 @@ export const drawTrack = (
 
   const outlineColor = invertTrackColors ? 'white' : 'black';
   const trackColor = invertTrackColors ? 'black' : 'white';
+
+  if (path2DObjects.pitRoad) {
+    ctx.save();
+    ctx.lineJoin = 'round';
+    if (!isMinimal) {
+      ctx.strokeStyle = outlineColor;
+      ctx.lineWidth = trackOutlineWidth * 0.65;
+      ctx.stroke(path2DObjects.pitRoad);
+    }
+    ctx.strokeStyle = invertTrackColors ? '#475569' : '#cbd5e1';
+    ctx.lineWidth = trackLineWidth * 0.65;
+    ctx.stroke(path2DObjects.pitRoad);
+    ctx.restore();
+  }
 
   if (!isMinimal) {
     // Draw outline first
@@ -102,7 +157,7 @@ export const drawStartFinishLine = (
 export const drawTurnNames = (
   ctx: CanvasRenderingContext2D,
   turns: TrackDrawing['turns'],
-  turnLabels: TurnLabels
+  turnLabels: TrackMapConfig['turnLabels']
 ) => {
   if (!turnLabels.enabled || !turns) return;
 
@@ -185,6 +240,9 @@ export const compareDriverDrawOrder = (
   return safePosition(b.sessionPosition) - safePosition(a.sessionPosition);
 };
 
+const OFF_TRACK_STROKE_WIDTH = 10;
+const LEADER_STROKE_WIDTH = 4;
+
 export const drawDrivers = (
   ctx: CanvasRenderingContext2D,
   positionedDriverData:
@@ -199,7 +257,8 @@ export const drawDrivers = (
   displayMode: 'carNumber' | 'sessionPosition' | 'livePosition' = 'carNumber',
   driverLivePositions: Record<number, number>,
   carIdxIsOnPitRoad?: readonly boolean[],
-  hidePlayer?: boolean
+  hidePlayer?: boolean,
+  statusByCarIdx?: MapDriverStatusByCarIdx
 ) => {
   // Arrays are pre-sorted by the RAF caller to avoid per-frame allocations.
   const positionedDrivers = Array.isArray(positionedDriverData)
@@ -212,9 +271,23 @@ export const drawDrivers = (
     const color = driverColors[driver.CarIdx];
     if (!color) return;
 
-    if (isPlayer && hidePlayer) return;
-
+    const status = statusByCarIdx?.[driver.CarIdx];
+    const offTrack = !!driversOffTrack[driver.CarIdx];
     const circleRadius = isPlayer ? playerCircleSize : driverCircleSize;
+    if (isPlayer && hidePlayer) {
+      if (status) {
+        // Leave the status stroke outside the custom image drawn over the car.
+        drawDriverStatusRing(
+          ctx,
+          position,
+          circleRadius + OFF_TRACK_STROKE_WIDTH / 2,
+          status,
+          offTrack
+        );
+      }
+      return;
+    }
+
     const fontSize = circleRadius * (trackmapFontSize / 100);
     const originalColor = color.fill;
     let fillColor = color.fill;
@@ -229,7 +302,8 @@ export const drawDrivers = (
 
     // on pit road?
     const onPitRoad = !!carIdxIsOnPitRoad?.[driver.CarIdx];
-    if (onPitRoad) {
+    // Keep the player identifiable among multiple P markers in the lane.
+    if (onPitRoad && !(isPlayer && entry.onPitRoadPath)) {
       fillColor = '#999999';
       textColor = 'white';
     }
@@ -239,10 +313,11 @@ export const drawDrivers = (
     ctx.arc(position.x, position.y, circleRadius, 0, 2 * Math.PI);
     ctx.fill();
 
-    // draw a border?
-    if (driversOffTrack[driver.CarIdx]) {
+    if (status) {
+      drawDriverStatusRing(ctx, position, circleRadius, status, offTrack);
+    } else if (offTrack) {
       ctx.strokeStyle = getColor('yellow', 400);
-      ctx.lineWidth = 10;
+      ctx.lineWidth = OFF_TRACK_STROKE_WIDTH;
       ctx.stroke();
     } else if (
       !isPlayer &&
@@ -251,7 +326,7 @@ export const drawDrivers = (
       livePosition === 1
     ) {
       ctx.strokeStyle = originalColor;
-      ctx.lineWidth = 4;
+      ctx.lineWidth = LEADER_STROKE_WIDTH;
       ctx.stroke();
     }
 
@@ -291,8 +366,52 @@ export const drawDrivers = (
 
 export type PositionedTrackDriver = TrackDriver & {
   position: { x: number; y: number };
+  onPitRoadPath?: boolean;
   sessionPosition?: number;
   textMetricsCache?: TextMetricsCache;
+};
+
+const drawDriverStatusRing = (
+  ctx: CanvasRenderingContext2D,
+  { x, y }: PositionedTrackDriver['position'],
+  radius: number,
+  status: MapDriverStatus,
+  offTrack: boolean
+) => {
+  ctx.lineWidth = OFF_TRACK_STROKE_WIDTH;
+  if (offTrack) {
+    ctx.strokeStyle = getColor('yellow', 400);
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI);
+    ctx.stroke();
+  }
+
+  ctx.beginPath();
+  if (status === 'slowdown') {
+    // Leave the lower half solid on an off-track car.
+    for (let quadrant = offTrack ? 2 : 0; quadrant < 4; quadrant++) {
+      const start = (quadrant * Math.PI) / 2;
+      ctx.moveTo(x + Math.cos(start) * radius, y + Math.sin(start) * radius);
+      ctx.arc(x, y, radius, start, start + Math.PI / 3);
+    }
+  } else {
+    ctx.arc(x, y, radius, offTrack ? Math.PI : 0, 2 * Math.PI);
+  }
+
+  if (status === 'penalty') {
+    // Edge the same black stroke to keep it visible over dark surfaces.
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = OFF_TRACK_STROKE_WIDTH + 4;
+    ctx.stroke();
+    ctx.lineWidth = OFF_TRACK_STROKE_WIDTH;
+  }
+  ctx.strokeStyle =
+    status === 'repair'
+      ? '#fb923c'
+      : status === 'penalty'
+        ? '#000000'
+        : '#facc15';
+  ctx.stroke();
 };
 
 // ---------------------------------------------------------------------------
@@ -495,5 +614,208 @@ export const drawSectorColors = (
     ctx.stroke();
   }
 
+  ctx.restore();
+};
+
+const PIT_EXIT_BAND_STEPS = 32;
+const PIT_EXIT_LABEL = 'PIT';
+
+const wrapLap = (progress: number) => ((progress % 1) + 1) % 1;
+
+export interface PitExitDrawing {
+  offsetPct: number;
+  nearPct: number;
+  farPct: number;
+  state: 'ok' | 'calibrating' | 'unreliable';
+}
+
+type Project = (progress: number, output: { x: number; y: number }) => void;
+
+/**
+ * The likely rejoin range as a shaded stretch of the track, drawn under the
+ * cars. Dark on a light track and light on a dark one, so it never reads as a
+ * class colour.
+ */
+export const drawPitExitRange = (
+  ctx: CanvasRenderingContext2D,
+  marker: PitExitDrawing,
+  anchorProgress: number,
+  project: Project,
+  width: number,
+  trackIsDark: boolean,
+  scratch: { x: number; y: number }
+) => {
+  const from = wrapLap(anchorProgress - marker.farPct);
+  const span = wrapLap(marker.farPct - marker.nearPct);
+  if (span <= 0) return;
+
+  ctx.save();
+  ctx.shadowColor = 'transparent';
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  let previous = -1;
+  for (let step = 0; step <= PIT_EXIT_BAND_STEPS; step++) {
+    const progress = wrapLap(from + (span * step) / PIT_EXIT_BAND_STEPS);
+    if (step === 0) {
+      project(progress, scratch);
+      ctx.moveTo(scratch.x, scratch.y);
+    } else {
+      if (progress < previous) {
+        project(1, scratch);
+        ctx.lineTo(scratch.x, scratch.y);
+        project(0, scratch);
+        ctx.moveTo(scratch.x, scratch.y);
+      }
+      if (progress > 0) {
+        project(progress, scratch);
+        ctx.lineTo(scratch.x, scratch.y);
+      }
+    }
+    previous = progress;
+  }
+  ctx.strokeStyle = trackIsDark
+    ? 'rgba(255, 255, 255, 0.55)'
+    : 'rgba(0, 0, 0, 0.45)';
+  ctx.lineWidth = width;
+  ctx.stroke();
+  ctx.restore();
+};
+
+interface AxisRange {
+  min: number;
+  max: number;
+}
+
+interface VisibleArea {
+  x: AxisRange;
+  y: AxisRange;
+}
+
+const spanOf = (values: number[]): AxisRange => ({
+  min: Math.min(...values),
+  max: Math.max(...values),
+});
+
+const visibleArea = (ctx: CanvasRenderingContext2D): VisibleArea | null => {
+  const canvas = ctx.canvas;
+  if (!canvas?.width || typeof ctx.getTransform !== 'function') return null;
+  const inverse = ctx.getTransform().inverse();
+  const corners = [
+    [0, 0],
+    [canvas.width, 0],
+    [0, canvas.height],
+    [canvas.width, canvas.height],
+  ];
+  return {
+    x: spanOf(
+      corners.map(([px, py]) => inverse.a * px + inverse.c * py + inverse.e)
+    ),
+    y: spanOf(
+      corners.map(([px, py]) => inverse.b * px + inverse.d * py + inverse.f)
+    ),
+  };
+};
+
+const keepInside = (
+  centre: number,
+  size: number,
+  range: AxisRange | undefined
+): number => {
+  if (!range || range.max - range.min < size) return centre;
+  return Math.min(range.max - size / 2, Math.max(range.min + size / 2, centre));
+};
+
+/**
+ * The rejoin point as a white ring with a black edge and a "PIT" tag, drawn
+ * over the cars, with the cars either side listed below it. It relies on shape
+ * and contrast, not colour, so it stands out from every class colour. Dashed
+ * while calibrating; dashed and faded under caution.
+ */
+export const drawPitExitMarker = (
+  ctx: CanvasRenderingContext2D,
+  marker: PitExitDrawing,
+  anchorProgress: number,
+  project: Project,
+  radius: number,
+  fontSize: number,
+  scratch: { x: number; y: number },
+  trafficLines: readonly string[] = []
+) => {
+  project(wrapLap(anchorProgress - marker.offsetPct), scratch);
+  const { x, y } = scratch;
+  const dash = marker.state === 'ok' ? [] : [radius * 0.6, radius * 0.35];
+
+  ctx.save();
+  ctx.shadowColor = 'transparent';
+  ctx.globalAlpha = marker.state === 'unreliable' ? 0.6 : 1;
+  ctx.setLineDash(dash);
+
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.strokeStyle = 'black';
+  ctx.lineWidth = radius * 0.55;
+  ctx.stroke();
+  ctx.strokeStyle = 'white';
+  ctx.lineWidth = radius * 0.28;
+  ctx.stroke();
+
+  ctx.setLineDash([]);
+  ctx.font = `bold ${fontSize}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const padX = fontSize * 0.35;
+  const height = fontSize * 1.3;
+  const width = fontSize * 2.2 + padX * 2;
+  const visible = visibleArea(ctx);
+  const tagX = keepInside(x, width, visible?.x);
+  const tagMiddle = keepInside(
+    y - radius - radius * 0.3 - height / 2,
+    height,
+    visible?.y
+  );
+  const top = tagMiddle - height / 2;
+  ctx.fillStyle = 'black';
+  ctx.beginPath();
+  ctx.roundRect(tagX - width / 2, top, width, height, height * 0.3);
+  ctx.fill();
+  ctx.fillStyle = 'white';
+  ctx.fillText(PIT_EXIT_LABEL, tagX, tagMiddle);
+
+  if (trafficLines.length > 0) {
+    const lineHeight = fontSize * 1.2;
+    let widest = 0;
+    for (const line of trafficLines) {
+      widest = Math.max(widest, ctx.measureText(line).width);
+    }
+    const boxWidth = widest + padX * 2;
+    const boxHeight = lineHeight * trafficLines.length + fontSize * 0.3;
+    const boxTop =
+      keepInside(
+        y + radius + radius * 0.3 + boxHeight / 2,
+        boxHeight,
+        visible?.y
+      ) -
+      boxHeight / 2;
+    const boxX = keepInside(x, boxWidth, visible?.x);
+    ctx.fillStyle = 'black';
+    ctx.beginPath();
+    ctx.roundRect(
+      boxX - boxWidth / 2,
+      boxTop,
+      boxWidth,
+      boxHeight,
+      lineHeight * 0.3
+    );
+    ctx.fill();
+    ctx.fillStyle = 'white';
+    trafficLines.forEach((line, index) => {
+      ctx.fillText(
+        line,
+        boxX,
+        boxTop + fontSize * 0.15 + lineHeight * (index + 0.5)
+      );
+    });
+  }
   ctx.restore();
 };

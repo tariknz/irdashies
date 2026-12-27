@@ -1,4 +1,5 @@
-import { formatFuel } from '../fuelCalculations';
+import { useT } from '@irdashies/i18n';
+import { formatFuel } from '@irdashies/domain/units/fuel';
 import { FuelLapData } from '../types';
 import { demoFuelGraph } from '../demoData';
 
@@ -15,6 +16,7 @@ interface ConsumptionGraphWidgetProps {
   consumptionGraphType: 'line' | 'histogram';
   fuelUnits: 'L' | 'gal';
   showConsumptionGraph: boolean;
+  preview?: boolean;
   editMode?: boolean;
   manualTarget?: number;
   height?: number;
@@ -28,12 +30,14 @@ export const ConsumptionGraphWidget = ({
   consumptionGraphType,
   fuelUnits,
   showConsumptionGraph,
+  preview = false,
   manualTarget,
   height,
   labelFontSize,
   valueFontSize,
   barFontSize,
 }: ConsumptionGraphWidgetProps) => {
+  const t = useT('widgets/fuel');
   if (!showConsumptionGraph) return null;
 
   // Determine if we should show dummy data
@@ -72,13 +76,23 @@ export const ConsumptionGraphWidget = ({
         className="text-slate-400 uppercase mb-1 flex justify-between items-center px-1"
         style={{ fontSize: titleSize }}
       >
-        <span className="font-bold tracking-tight">Fuel History</span>
+        <span className="font-bold tracking-tight">
+          {t('consumptionGraph.title')}
+        </span>
         {isDummy && (
           <span
             className="text-amber-500 font-bold animate-pulse"
             style={{ fontSize: axisLabelSize }}
           >
-            TRACKING...
+            {t('consumptionGraph.tracking')}
+          </span>
+        )}
+        {!isDummy && preview && (
+          <span
+            className="text-amber-400 font-bold"
+            style={{ fontSize: axisLabelSize }}
+          >
+            {t('consumptionGraph.preview')}
           </span>
         )}
       </div>
@@ -95,7 +109,6 @@ export const ConsumptionGraphWidget = ({
 
               return (
                 <div className="w-full h-full flex items-end justify-center gap-px relative px-1">
-                  {/* Average Line */}
                   <div
                     className="absolute left-0 right-0 border-t border-dashed border-yellow-400/80 z-10 pointer-events-none"
                     style={{ bottom: `${avgYPct}%` }}
@@ -104,11 +117,10 @@ export const ConsumptionGraphWidget = ({
                       className="absolute right-1 bottom-0.5 text-yellow-400 font-bold opacity-80 uppercase"
                       style={{ fontSize: axisLabelSize }}
                     >
-                      avg
+                      {t('consumptionGraph.averageLine.short')}
                     </span>
                   </div>
 
-                  {/* Target Line */}
                   {manualTarget && manualTarget > 0 && (
                     <div
                       className="absolute left-0 right-0 border-t border-cyan-400/80 z-20 pointer-events-none"
@@ -118,12 +130,11 @@ export const ConsumptionGraphWidget = ({
                         className="absolute left-1 bottom-0.5 text-cyan-400 font-bold opacity-80 uppercase"
                         style={{ fontSize: axisLabelSize }}
                       >
-                        tgt
+                        {t('consumptionGraph.targetLine.short')}
                       </span>
                     </div>
                   )}
 
-                  {/* Histogram Bars */}
                   {displayValues.map((fuel: number, i: number) => {
                     const heightPct = Math.max((fuel / yMax) * 100, 4);
                     // Use target for color comparison if available, else average
@@ -142,7 +153,6 @@ export const ConsumptionGraphWidget = ({
                         style={{ height: `${heightPct}%` }}
                       >
                         <div className="w-full h-full bg-white/10" />
-                        {/* Difference Label */}
                         {manualTarget && manualTarget > 0 && (
                           <div className="absolute inset-0 flex items-center justify-center overflow-hidden pointer-events-none">
                             <span
@@ -165,7 +175,7 @@ export const ConsumptionGraphWidget = ({
               if (displayValues.length < 2) {
                 return (
                   <div className="h-full w-full flex items-center justify-center text-[10px] text-slate-500 italic">
-                    Recording lap data...
+                    {t('consumptionGraph.recording')}
                   </div>
                 );
               }
@@ -184,7 +194,6 @@ export const ConsumptionGraphWidget = ({
                     className="absolute left-0 right-0 border-t border-dashed border-yellow-400/30 z-0"
                     style={{ bottom: `${(avgFuel / yMax) * 100}%` }}
                   />
-                  {/* Target Line - Line Chart */}
                   {manualTarget && manualTarget > 0 && (
                     <div
                       className="absolute left-0 right-0 border-t border-cyan-400/50 z-0"
@@ -220,7 +229,7 @@ export const ConsumptionGraphWidget = ({
           className="text-slate-500 font-normal uppercase"
           style={{ fontSize: legendLabelSize }}
         >
-          Avg
+          {t('consumptionGraph.average.short')}
         </span>
         {formatFuel(avgFuel, fuelUnits)}
         {manualTarget && manualTarget > 0 && (
@@ -230,7 +239,7 @@ export const ConsumptionGraphWidget = ({
               className="text-cyan-500 font-normal uppercase"
               style={{ fontSize: legendLabelSize }}
             >
-              Tgt
+              {t('consumptionGraph.target.short')}
             </span>
             <span className="text-cyan-400">
               {formatFuel(manualTarget, fuelUnits)}

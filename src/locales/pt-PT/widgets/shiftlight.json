@@ -1,0 +1,11 @@
+{
+  "display.rpm.short": "RPM",
+  "display.shift.short": "PASSAR",
+  "manifest.background.opacity.label": "Opacidade do fundo",
+  "manifest.showOnlyWhenOnTrack.description": "Se ativado, a Luz de passagem de caixa só é mostrada durante a condução",
+  "manifest.showOnlyWhenOnTrack.label": "Mostrar só em pista",
+  "manifest.showRpmText.label": "Mostrar texto das RPM",
+  "settings.customShiftPoints.description": "Se ativado, são mostrados os pontos de passagem de caixa personalizados",
+  "settings.page.description": "Configure a Luz de passagem de caixa. Sugestão: ative \"Mostrar texto das RPM\" para ver onde fica o widget.",
+  "settings.page.title": "Luz de passagem de caixa"
+}

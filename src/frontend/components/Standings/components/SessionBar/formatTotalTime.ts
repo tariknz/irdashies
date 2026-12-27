@@ -1,10 +1,26 @@
+import type { Translate } from '@irdashies/i18n';
+
+const TIME_KEYS = {
+  short: {
+    hours: 'common:timeWithUnit.hours',
+    minutes: 'common:timeWithUnit.minutes',
+    seconds: 'common:timeWithUnit.seconds',
+  },
+  minimal: {
+    hours: 'common:timeWithUnit.hours.short',
+    minutes: 'common:timeWithUnit.minutes.short',
+    seconds: 'common:timeWithUnit.seconds.short',
+  },
+} as const;
+
 // compact=true (total time): trims trailing zero components, never shows seconds
 // compact=false (elapsed/remaining): always shows full HH:MM:SS
 export const formatTotalTime = (
   seconds: number,
   totalFormat: 'hh:mm' | 'minimal',
   compact: boolean,
-  labelStyle: 'none' | 'short' | 'minimal'
+  labelStyle: 'none' | 'short' | 'minimal',
+  t: Translate
 ): string => {
   if (seconds < 0) return '-';
   const totalSecs = Math.floor(seconds);
@@ -49,9 +65,9 @@ export const formatTotalTime = (
     }
   }
 
-  if (labelStyle === 'short')
-    result += hours > 0 ? ' hrs' : minutes > 0 ? ' mins' : ' secs';
-  else if (labelStyle === 'minimal')
-    result += hours > 0 ? ' h' : minutes > 0 ? ' m' : ' s';
-  return result;
+  const keys = labelStyle === 'none' ? undefined : TIME_KEYS[labelStyle];
+  // Also for a saved style this build does not know.
+  if (!keys) return result;
+  const unit = hours > 0 ? 'hours' : minutes > 0 ? 'minutes' : 'seconds';
+  return t(keys[unit], { time: result });
 };

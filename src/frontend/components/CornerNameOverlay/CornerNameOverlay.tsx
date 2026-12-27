@@ -24,9 +24,7 @@ export const CornerNameOverlay = ({
       className="w-full rounded-sm p-2 relative overflow-hidden"
       style={{ backgroundColor: `rgba(15, 23, 42, ${opacity})` }}
     >
-      {/* Main content */}
       <div className="flex items-center gap-2">
-        {/* Corner number badge */}
         {showCornerNumber && section.corner_number && (
           <div className="flex items-center justify-center px-1.5 py-0.5 rounded bg-sky-500/30 border border-sky-400/50">
             <span
@@ -38,7 +36,6 @@ export const CornerNameOverlay = ({
           </div>
         )}
 
-        {/* Section name */}
         <div className="flex flex-col min-w-0">
           <span
             className="text-white font-semibold leading-tight truncate"
@@ -48,7 +45,6 @@ export const CornerNameOverlay = ({
           </span>
         </div>
 
-        {/* Track percentage */}
         {showTrackPct && (
           <span
             className="text-slate-400 tabular-nums ml-auto"
@@ -59,7 +55,6 @@ export const CornerNameOverlay = ({
         )}
       </div>
 
-      {/* Progress bar */}
       {showProgressBar && (
         <div className="mt-1.5 h-1 w-full bg-slate-700/60 rounded-full overflow-hidden">
           <div

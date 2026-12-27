@@ -1,5 +1,6 @@
 import type { TrackGeometry } from '@irdashies/domain/track';
 import type { DiveHint } from './radarHints';
+import type { RadarText } from './radarText';
 import type { RadarArcStyle, RadarHazardKind } from '@irdashies/types';
 
 export interface RadarDrawCar {
@@ -12,6 +13,8 @@ export interface RadarDrawCar {
   relativeSpeed: number;
   /** Lane from the spotter, for the debug labels. */
   lane: number;
+  world?: boolean;
+  heading?: number;
   offTrack: boolean;
   /** Body size in metres. */
   length: number;
@@ -27,12 +30,21 @@ export type WarningLevel = 'none' | 'close' | 'alongside';
  * How worried to be about a rival: alongside once the bodies overlap along
  * the track, close inside `cautionDistance` metres of bumper-to-bumper gap.
  */
+export const WORLD_WARNING_MAX_LATERAL_M = 10;
+
 export const warningLevel = (
   dist: number,
   carLength: number,
   playerLength: number,
-  cautionDistance: number
+  cautionDistance: number,
+  measuredLateralM?: number
 ): WarningLevel => {
+  if (
+    measuredLateralM !== undefined &&
+    Math.abs(measuredLateralM) > WORLD_WARNING_MAX_LATERAL_M
+  ) {
+    return 'none';
+  }
   const gap = Math.abs(dist) - (carLength + playerLength) / 2;
   if (gap <= 0) return 'alongside';
   if (gap < cautionDistance) return 'close';
@@ -137,6 +149,7 @@ export interface RadarScene {
   cars: readonly RadarDrawCar[];
   follow: RadarDrawFollow | null;
   style: RadarStyle;
+  text: RadarText;
   /** Seconds, for the pulse on cars alongside. */
   time: number;
   /** Metres we have driven, for the moving dashes. */
@@ -153,4 +166,6 @@ export interface RadarScene {
   poleSideNotice?: 'left' | 'right' | null;
   /** Middle of the road from our car, in lanes, positive to the right. */
   roadLane?: number;
+  mapFrame?: readonly number[] | null;
+  roadEdges?: readonly number[] | null;
 }

@@ -1,0 +1,9 @@
+{
+  "settings.page.description": "각 클래스의 상위 세 명을 시상대에 표시하며 레이스의 체커기가 나온 뒤 나타납니다. 데모 모드에서는 위치를 정할 수 있도록 항상 표시됩니다.",
+  "settings.page.title": "중계 포디움",
+  "settings.style.description": "금, 은, 동 시상대 또는 순위별 트로피로 표시합니다.",
+  "settings.style.steps": "시상대",
+  "settings.style.title": "스타일",
+  "settings.style.trophies": "트로피",
+  "title": "포디움"
+}

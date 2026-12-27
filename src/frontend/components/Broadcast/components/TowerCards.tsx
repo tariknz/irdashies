@@ -5,6 +5,7 @@ import {
   useSessionBarSelector,
 } from '@irdashies/context';
 import type { Standings } from '@irdashies/domain';
+import { useT, type Translate } from '@irdashies/i18n';
 import { formatTime } from '@irdashies/utils/time';
 import { CarManufacturer } from '../../shared/CarManufacturer/CarManufacturer';
 import { classColor, driverName } from '../../shared/Broadcast/format';
@@ -12,10 +13,14 @@ import { classColor, driverName } from '../../shared/Broadcast/format';
 const KMH_PER_MPH = 1.609344;
 
 /** Speed arrives in km/h; iRacing's DisplayUnits 0 means imperial. */
-export const formatSpeed = (kmh: number, displayUnits?: number | null) =>
+export const formatSpeed = (
+  t: Translate,
+  kmh: number,
+  displayUnits?: number | null
+) =>
   displayUnits === 0
-    ? `${Math.round(kmh / KMH_PER_MPH)} mph`
-    : `${Math.round(kmh)} km/h`;
+    ? t('common:measure.milesPerHour', { value: Math.round(kmh / KMH_PER_MPH) })
+    : t('common:measure.kilometresPerHour', { value: Math.round(kmh) });
 
 export const BattleCard = ({
   standing,
@@ -23,29 +28,34 @@ export const BattleCard = ({
 }: {
   standing: Standings;
   showGap: boolean;
-}) => (
-  <div>
-    <div className="flex h-12 items-center justify-center bg-slate-800/(--bg-opacity) text-[2.5rem]">
-      {standing.carId !== undefined && (
-        <CarManufacturer carId={standing.carId} />
-      )}
-    </div>
-    <div
-      className={`flex items-center gap-2 px-2 py-0.5 font-bold italic uppercase text-slate-900 ${classColor(standing.carClass.color)}`}
-    >
-      <span>{standing.classPosition}.</span>
-      <span>{standing.driver.carNum}</span>
-      <span className="flex-1 truncate">{driverName(standing, 'surname')}</span>
-      {showGap && standing.interval !== undefined && (
-        <span className="tabular-nums">
-          {typeof standing.interval === 'number'
-            ? `-${standing.interval.toFixed(3)}`
-            : `${standing.interval.laps}L`}
+}) => {
+  const t = useT('widgets/broadcast');
+  return (
+    <div>
+      <div className="flex h-12 items-center justify-center bg-slate-800/(--bg-opacity) text-[2.5rem]">
+        {standing.carId !== undefined && (
+          <CarManufacturer carId={standing.carId} />
+        )}
+      </div>
+      <div
+        className={`flex items-center gap-2 px-2 py-0.5 font-bold italic uppercase text-slate-900 ${classColor(standing.carClass.color)}`}
+      >
+        <span>{standing.classPosition}.</span>
+        <span>{standing.driver.carNum}</span>
+        <span className="flex-1 truncate">
+          {driverName(standing, 'surname')}
         </span>
-      )}
+        {showGap && standing.interval !== undefined && (
+          <span className="tabular-nums">
+            {typeof standing.interval === 'number'
+              ? `-${standing.interval.toFixed(3)}`
+              : t('common:lap.count.short', { laps: standing.interval.laps })}
+          </span>
+        )}
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 /** Lower third for the car on camera; reads speed itself so speed ticks
     re-render only this card, not the tower. */
@@ -58,6 +68,7 @@ export const FocusCard = ({
   showLastLap?: boolean;
   showBestLap?: boolean;
 }) => {
+  const t = useT('widgets/broadcast');
   const speed = useCarIdxSpeed()[standing.carIdx];
   const displayUnits = useSessionBarSelector(sessionBarSelectors.displayUnits);
   return (
@@ -93,18 +104,24 @@ export const FocusCard = ({
         <div className="flex gap-4 border-t border-white/10 px-2 py-1 text-sm tabular-nums">
           {showLastLap && (
             <span>
-              <span className="text-white/50">LAST </span>
+              <span className="text-white/50">
+                {t('focusCard.last.short')}{' '}
+              </span>
               {formatTime(standing.lastTime, 'full') || '-'}
             </span>
           )}
           {showBestLap && (
             <span>
-              <span className="text-white/50">BEST </span>
+              <span className="text-white/50">
+                {t('focusCard.best.short')}{' '}
+              </span>
               {formatTime(standing.fastestTime, 'full') || '-'}
             </span>
           )}
           {speed !== undefined && (
-            <span className="ml-auto">{formatSpeed(speed, displayUnits)}</span>
+            <span className="ml-auto">
+              {formatSpeed(t, speed, displayUnits)}
+            </span>
           )}
         </div>
       )}

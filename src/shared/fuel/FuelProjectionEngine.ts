@@ -1,3 +1,4 @@
+import { isGreenFlag, validateLap } from './lapValidity';
 import type { FuelLapData } from '@irdashies/types';
 
 const MIN_LAP_TIME = 10;
@@ -21,6 +22,12 @@ export interface FuelEngineFrame {
   sessionFlags: number;
   sessionNum?: number;
   sessionTime: number;
+  /**
+   * Virtual energy remaining, percent of budget. LMU energy-limited cars
+   * only; undefined on every other sim and on fuel-limited LMU cars is 0,
+   * which disables the tracking below the same way an absent value does.
+   */
+  virtualEnergy?: number;
 }
 
 export interface FuelEngineHistory {
@@ -44,6 +51,8 @@ export interface FuelEngineState {
   lastLapDistPct: number;
   lastSessionFlags: number;
   wasOnPitRoad: boolean;
+  lapStartVirtualEnergy: number;
+  accumulatedEnergyRefill: number;
 }
 
 export interface FuelProjectionInput {
@@ -57,12 +66,6 @@ export interface FuelProjectionInput {
   qualifyConsumption: number | null;
 }
 
-export type FuelLapValidator = (
-  fuelUsed: number,
-  lapTime: number,
-  recentLaps: FuelLapData[]
-) => boolean;
-
 const defaultState = (): FuelEngineState => ({
   accumulatedRefuel: 0,
   isLapDistPctReset: false,
@@ -72,6 +75,8 @@ const defaultState = (): FuelEngineState => ({
   lastLapDistPct: 0,
   lastSessionFlags: 0,
   wasOnPitRoad: false,
+  lapStartVirtualEnergy: 0,
+  accumulatedEnergyRefill: 0,
 });
 
 const createState = (
@@ -90,6 +95,10 @@ const createState = (
     lastSessionFlags:
       initialState.lastSessionFlags ?? defaults.lastSessionFlags,
     wasOnPitRoad: initialState.wasOnPitRoad ?? defaults.wasOnPitRoad,
+    lapStartVirtualEnergy:
+      initialState.lapStartVirtualEnergy ?? defaults.lapStartVirtualEnergy,
+    accumulatedEnergyRefill:
+      initialState.accumulatedEnergyRefill ?? defaults.accumulatedEnergyRefill,
   };
 };
 
@@ -103,10 +112,12 @@ export class FuelProjectionEngine {
   private state: FuelEngineState;
   private previousFuelLevel?: number;
   private lastRefuelTime?: number;
+  private previousVirtualEnergy?: number;
   private lastSessionTime?: number;
   private wasTowedDuringLap = false;
   private wasOnPitRoadDuringLap = false;
   private isLapFullyGreen = true;
+  private skipNextLapSample = false;
   private lastProjectedUsage: number | null = null;
   private smoothedProjectedUsage = 0;
   private lastSmoothedLap = -1;
@@ -127,18 +138,23 @@ export class FuelProjectionEngine {
     this.state = createState(initialState);
     this.previousFuelLevel = undefined;
     this.lastRefuelTime = undefined;
+    this.previousVirtualEnergy = undefined;
     this.lastSessionTime = undefined;
     this.wasTowedDuringLap = false;
     this.wasOnPitRoadDuringLap = false;
     this.isLapFullyGreen = true;
+    this.skipNextLapSample = false;
     this.resetProjection();
+  }
+
+  discardPartialLap(): void {
+    this.reset();
+    this.skipNextLapSample = true;
   }
 
   onFrame(
     frame: FuelEngineFrame,
     history: FuelEngineHistory,
-    validateLap: FuelLapValidator,
-    isGreenFlag: (flags: number) => boolean,
     settings: FuelEngineSettings
   ): readonly FuelEngineCommand[] {
     const commands: FuelEngineCommand[] = [];
@@ -170,6 +186,23 @@ export class FuelProjectionEngine {
       }
     }
     this.previousFuelLevel = frame.fuelLevel;
+
+    if (
+      this.previousVirtualEnergy !== undefined &&
+      frame.virtualEnergy !== undefined
+    ) {
+      const energyDelta = frame.virtualEnergy - this.previousVirtualEnergy;
+      if (energyDelta > 0) {
+        this.state.accumulatedEnergyRefill += energyDelta;
+      }
+    }
+    this.previousVirtualEnergy = frame.virtualEnergy;
+
+    if (this.skipNextLapSample && this.lastSessionTime === undefined) {
+      this.startLap(frame);
+      this.lastSessionTime = frame.sessionTime;
+      return commands;
+    }
 
     if (frame.lap < this.state.lastLap) {
       if (
@@ -210,11 +243,25 @@ export class FuelProjectionEngine {
     const completedLap = frame.lap - 1;
     const fuelUsed =
       this.state.lapStartFuel + this.state.accumulatedRefuel - frame.fuelLevel;
-    if (completedLap >= 1 && fuelUsed > 0 && lapTime >= MIN_LAP_TIME) {
+    if (
+      !this.skipNextLapSample &&
+      completedLap >= 1 &&
+      fuelUsed > 0 &&
+      lapTime >= MIN_LAP_TIME
+    ) {
       const wasTowed = this.wasTowedDuringLap;
-      const isOutlier = !validateLap(fuelUsed, lapTime, [
-        ...history.getRecentLaps(10),
-      ]);
+      const isOutlier = !validateLap(
+        fuelUsed,
+        lapTime,
+        history.getRecentLaps(10)
+      );
+      const virtualEnergyUsed =
+        frame.virtualEnergy !== undefined &&
+        this.state.lapStartVirtualEnergy > 0
+          ? this.state.lapStartVirtualEnergy +
+            this.state.accumulatedEnergyRefill -
+            frame.virtualEnergy
+          : undefined;
       const lap: FuelLapData = {
         lapNumber: completedLap,
         fuelUsed,
@@ -226,11 +273,15 @@ export class FuelProjectionEngine {
         wasTowed,
         timestamp: this.clock.now(),
         sessionNum: frame.sessionNum,
+        ...(virtualEnergyUsed !== undefined && virtualEnergyUsed > 0
+          ? { virtualEnergyUsed }
+          : {}),
       };
       commands.push({ type: 'lapCompleted', lap });
       if (settings.persistLaps) commands.push({ type: 'saveLap', lap });
     }
 
+    this.skipNextLapSample = false;
     this.wasTowedDuringLap = false;
     this.wasOnPitRoadDuringLap = false;
     this.isLapFullyGreen = isGreenFlag(frame.sessionFlags);
@@ -263,6 +314,7 @@ export class FuelProjectionEngine {
     let projected = historicalReference;
     if (
       input.currentFuel <= input.lapStartFuel &&
+      !this.skipNextLapSample &&
       !this.state.isLapDistPctReset &&
       input.lapDistPct <= 0.99 &&
       input.lapDistPct >= 0.001
@@ -313,6 +365,8 @@ export class FuelProjectionEngine {
     this.state.lastLap = lap;
     this.state.wasOnPitRoad = frame.onPitRoad;
     this.state.accumulatedRefuel = 0;
+    this.state.lapStartVirtualEnergy = frame.virtualEnergy ?? 0;
+    this.state.accumulatedEnergyRefill = 0;
     this.logger.debug(`Fuel lap ${lap} started`);
   }
 

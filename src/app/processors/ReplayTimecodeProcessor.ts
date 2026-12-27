@@ -23,6 +23,7 @@ interface ReplayCue {
 
 interface PendingReturn {
   restoreCamera: boolean;
+  applyCamera?: () => void;
   sessionNum: number;
   sessionTime: number;
   playSpeed: number;
@@ -46,6 +47,7 @@ export class ReplayTimecodeProcessor {
   private sessionTime = 0;
   private frame = 0;
   private programStartMs = 0;
+  private liveSessionTime: number | undefined;
   private liveSessionNum: number | undefined;
   private playSpeed = 1;
   private slowMotion = false;
@@ -69,6 +71,14 @@ export class ReplayTimecodeProcessor {
     const isReplayPlaying =
       (telemetry.IsReplayPlaying?.value?.[0] as boolean | undefined) ?? false;
 
+    // iRacing briefly reports no session while loading a frame seek.
+    if (
+      telemetry.ReplaySessionNum?.value?.[0] === -1 &&
+      telemetry.SessionNum?.value?.[0] === -1 &&
+      (telemetry.ReplayFrameNumEnd?.value?.[0] ?? 0) > 0
+    )
+      return false;
+
     if (!isReplayPlaying) {
       if (this.active) {
         this.reset();
@@ -78,9 +88,10 @@ export class ReplayTimecodeProcessor {
     }
 
     const rawFrame =
-      (telemetry.ReplayFrameNum?.value?.[0] as number | undefined) ?? 0;
+      (telemetry.ReplayFrameNum?.value?.[0] as number | undefined) ?? -1;
     const rawFrameEnd =
-      (telemetry.ReplayFrameNumEnd?.value?.[0] as number | undefined) ?? 0;
+      (telemetry.ReplayFrameNumEnd?.value?.[0] as number | undefined) ??
+      Infinity;
     const rawPlaySpeed =
       (telemetry.ReplayPlaySpeed?.value?.[0] as number | undefined) ?? 1;
     const rawSlowMotion =
@@ -132,28 +143,38 @@ export class ReplayTimecodeProcessor {
         telemetry.ReplaySessionNum?.value?.[0] === pending.sessionNum &&
         telemetry.ReplaySessionTime?.value?.[0] != null &&
         Math.abs(rawSessionTimeF - expectedTime) < 1 &&
-        telemetry.ReplayPlaySpeed?.value?.[0] === pending.playSpeed &&
-        telemetry.ReplayPlaySlowMotion?.value?.[0] === pending.slowMotion &&
         (!pending.restoreCamera ||
+          cue.playSpeed !== 0 ||
+          cue.frame < 0 ||
+          rawFrame === cue.frame) &&
+        telemetry.ReplayPlaySpeed?.value?.[0] === pending.playSpeed &&
+        telemetry.ReplayPlaySlowMotion?.value?.[0] === pending.slowMotion
+      ) {
+        // A frame seek can overwrite a camera command sent in the same tick.
+        if (pending.applyCamera) {
+          pending.applyCamera();
+          pending.applyCamera = undefined;
+        } else if (
+          !pending.restoreCamera ||
           (telemetry.CamCarIdx?.value?.[0] === cue.camCarIdx &&
             telemetry.CamGroupNumber?.value?.[0] === cue.camGroupNum &&
-            telemetry.CamCameraNumber?.value?.[0] === cue.camCameraNum))
-      ) {
-        this.pendingReturn = null;
-        this.cue = null;
-        confirmed = true;
+            telemetry.CamCameraNumber?.value?.[0] === cue.camCameraNum)
+        ) {
+          this.pendingReturn = null;
+          this.cue = null;
+          confirmed = true;
+        }
       }
     }
-    if (isSeek) {
+    if (isSeek || rawSessionNum !== this.sessionNum) {
       this.fpsBaseFrame = null;
       this.fpsBaseSessionTime = null;
-      if (!confirmed) this.cut(this.lastFrameWallMs ?? wallMs);
+      if (isSeek && !confirmed) this.cut(this.lastFrameWallMs ?? wallMs);
     }
     this.lastFrameWallMs = wallMs;
     this.measureFps(rawFrame, rawSessionTimeF);
 
-    const atLiveEdge =
-      rawFrameEnd > 0 && rawFrame >= rawFrameEnd - LIVE_EDGE_FRAMES;
+    const atLiveEdge = rawFrameEnd >= 0 && rawFrameEnd <= LIVE_EDGE_FRAMES;
     const liveSessionNum = telemetry.SessionNum?.value?.[0];
     const liveSessionTime = telemetry.SessionTime?.value?.[0];
     let newProgramSessionNum: number;
@@ -168,7 +189,7 @@ export class ReplayTimecodeProcessor {
         rawSessionNum > this.programSessionNum &&
         this.sessionNum === this.programSessionNum &&
         rawFrame >= this.frame &&
-        Math.abs(this.sessionTime - this.programSessionTime) <= 1
+        Math.abs(Math.floor(this.sessionTime) - this.programSessionTime) <= 1
       ) {
         newProgramSessionNum = rawSessionNum;
         this.programStartMs = wallMs - rawSessionTimeF * 1000;
@@ -176,6 +197,11 @@ export class ReplayTimecodeProcessor {
         liveSessionNum !== undefined &&
         liveSessionTime !== undefined &&
         this.liveSessionNum === this.programSessionNum &&
+        this.liveSessionTime !== undefined &&
+        Math.abs(Math.floor(this.liveSessionTime) - this.programSessionTime) <=
+          1 &&
+        // In a saved replay a seek also moves the simulator session clock.
+        liveSessionNum !== rawSessionNum &&
         liveSessionNum > this.programSessionNum
       ) {
         newProgramSessionNum = liveSessionNum;
@@ -203,6 +229,7 @@ export class ReplayTimecodeProcessor {
     this.sessionTime = rawSessionTimeF;
     this.frame = rawFrame;
     this.liveSessionNum = liveSessionNum;
+    this.liveSessionTime = liveSessionTime;
     this.playSpeed = rawPlaySpeed;
     this.slowMotion = rawSlowMotion;
     this.atLiveEdge = atLiveEdge;
@@ -290,7 +317,13 @@ export class ReplayTimecodeProcessor {
   }
 
   stayHere(): boolean {
-    if (!this.cue || this.pendingReturn) return false;
+    if (!this.cue) return false;
+    if (
+      this.pendingReturn &&
+      this.now() - this.pendingReturn.wallMs <= RETURN_TIMEOUT_SECONDS * 1000
+    )
+      return false;
+    this.pendingReturn = null;
     this.cue = null;
     this.programState = 'onProgram';
     this.programSessionNum = this.sessionNum;
@@ -305,6 +338,8 @@ export class ReplayTimecodeProcessor {
     this.pendingReturn = null;
     this.programState = 'onProgram';
     this.active = false;
+    this.liveSessionNum = undefined;
+    this.liveSessionTime = undefined;
     this.fps = FPS_DEFAULT;
     this.fpsBaseFrame = null;
     this.fpsBaseSessionTime = null;

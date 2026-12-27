@@ -1,0 +1,20 @@
+{
+  "carsInGap.caution_one": "Prudence · {{count}} voiture",
+  "carsInGap.caution_other": "Prudence · {{count}} voitures",
+  "carsInGap.hold_one": "Attendez · {{count}} voiture",
+  "carsInGap.hold_other": "Attendez · {{count}} voitures",
+  "gap": "{{seconds}}s d'écart",
+  "manifest.careGap.description": "Écart avec la voiture derrière en dessous duquel il faut être prudent en revenant en piste. Remarque : l'état Libre s'affiche quand la prochaine voiture est au-delà de cet écart",
+  "manifest.careGap.label": "Écart de prudence",
+  "manifest.displayMode.label": "Mode d'affichage",
+  "manifest.displayMode.options.classic.label": "Classique",
+  "manifest.displayMode.options.closing-bar.label": "Barre de rapprochement",
+  "manifest.showAtSpeed.description": "Affiche l'indicateur de retour en piste quand vous roulez à cette vitesse ou moins",
+  "manifest.showAtSpeed.label": "Vitesse d'affichage",
+  "manifest.stopGap.description": "Écart avec la voiture derrière en dessous duquel revenir en piste n'est pas sûr",
+  "manifest.stopGap.label": "Écart d'attente",
+  "settings.page.description": "Configurez l'indicateur de retour en piste. Remarque : le widget se masque automatiquement lorsque vous êtes au garage, à un emplacement de stand ou dans la voie des stands.",
+  "settings.page.title": "Indicateur de retour en piste",
+  "state.clear": "Libre",
+  "state.hold": "Attendez"
+}

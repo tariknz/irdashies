@@ -341,7 +341,6 @@ export const NavigationPrototype = ({
           </nav>
         )}
         <div className="flex min-h-0 flex-1">
-          {/* Left Column - Widget Menu */}
           <ResearchMenu
             variant={variant}
             returnTo={lastOverlay.current}
@@ -349,7 +348,6 @@ export const NavigationPrototype = ({
             profileShortcut={profileShortcut}
           />
 
-          {/* Right Column - Widget Settings */}
           <main
             id="settings-content"
             ref={mainRef}

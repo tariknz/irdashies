@@ -1,6 +1,7 @@
 import { memo, useState } from 'react';
 import { CaretDown, CaretRight } from '@phosphor-icons/react';
 import type { PitStopRow, PitTeamSummary } from '@irdashies/domain';
+import { useT, type Translate } from '@irdashies/i18n';
 import { PitStopLog, type PitStopReplay } from './PitStopLog';
 import { formatSigned, formatStopSeconds } from './pitStopFormat';
 
@@ -42,6 +43,25 @@ const byPosition = (a: PitTeamSummary, b: PitTeamSummary) =>
   (a.car?.classPosition || 999) - (b.car?.classPosition || 999) ||
   a.carIdx - b.carIdx;
 
+const stopsToggleLabel = (
+  open: boolean,
+  { car, carIdx }: PitTeamSummary,
+  t: Translate
+) =>
+  car
+    ? t(
+        open
+          ? 'pitStops.teamTable.hideStops.ariaLabel'
+          : 'pitStops.teamTable.showStops.ariaLabel',
+        { carNumber: car.carNumber }
+      )
+    : t(
+        open
+          ? 'pitStops.teamTable.hideStopsByIndex.ariaLabel'
+          : 'pitStops.teamTable.showStopsByIndex.ariaLabel',
+        { index: carIdx }
+      );
+
 /** One row per team: stops, time in the pits and stint length, against yours. */
 export const PitTeamTable = memo(
   ({
@@ -52,6 +72,7 @@ export const PitTeamTable = memo(
     showClass,
     replay,
   }: PitTeamTableProps) => {
+    const t = useT('widgets/gantry');
     const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
     const toggle = (carIdx: number) =>
       setExpanded((current) => {
@@ -64,7 +85,7 @@ export const PitTeamTable = memo(
     if (summaries.length === 0) {
       return (
         <div className="flex h-full items-center justify-center text-sm text-slate-400">
-          No pit stops yet.
+          {t('pitStops.empty')}
         </div>
       );
     }
@@ -75,17 +96,41 @@ export const PitTeamTable = memo(
         <thead>
           <tr>
             <th className={HEADER} />
-            <th className={HEADER}>Pos</th>
-            <th className={HEADER}>Car</th>
-            {showClass && <th className={HEADER}>Class</th>}
-            <th className={HEADER}>Team</th>
-            <th className={HEADER}>Stops</th>
-            <th className={HEADER}>Pit lane total</th>
-            <th className={HEADER}>Avg stopped</th>
-            <th className={HEADER}>Avg stint</th>
-            <th className={HEADER}>Last stop</th>
-            <th className={HEADER}>Next stop</th>
-            <th className={HEADER}>Drivers</th>
+            <th className={HEADER}>
+              {t('pitStops.teamTable.header.position.short')}
+            </th>
+            <th className={HEADER}>
+              {t('pitStops.teamTable.header.car.short')}
+            </th>
+            {showClass && (
+              <th className={HEADER}>
+                {t('pitStops.teamTable.header.class.short')}
+              </th>
+            )}
+            <th className={HEADER}>
+              {t('pitStops.teamTable.header.team.short')}
+            </th>
+            <th className={HEADER}>
+              {t('pitStops.teamTable.header.stops.short')}
+            </th>
+            <th className={HEADER}>
+              {t('pitStops.teamTable.header.pitLaneTotal.short')}
+            </th>
+            <th className={HEADER}>
+              {t('pitStops.teamTable.header.averageStopped.short')}
+            </th>
+            <th className={HEADER}>
+              {t('pitStops.teamTable.header.averageStint.short')}
+            </th>
+            <th className={HEADER}>
+              {t('pitStops.teamTable.header.lastStop.short')}
+            </th>
+            <th className={HEADER}>
+              {t('pitStops.teamTable.header.nextStop.short')}
+            </th>
+            <th className={HEADER}>
+              {t('pitStops.teamTable.header.drivers.short')}
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -110,9 +155,7 @@ export const PitTeamTable = memo(
                   <button
                     type="button"
                     aria-expanded={open}
-                    aria-label={`${open ? 'Hide' : 'Show'} stops for ${
-                      car ? `#${car.carNumber}` : `car ${summary.carIdx}`
-                    }`}
+                    aria-label={stopsToggleLabel(open, summary, t)}
                     onClick={(event) => {
                       event.stopPropagation();
                       toggle(summary.carIdx);
@@ -126,7 +169,9 @@ export const PitTeamTable = memo(
                   {car?.classPosition ? `P${car.classPosition}` : '-'}
                 </td>
                 <td className="px-2 py-1 font-semibold">
-                  {car ? `#${car.carNumber}` : `car ${summary.carIdx}`}
+                  {car
+                    ? `#${car.carNumber}`
+                    : t('pitStops.carByIndex', { index: summary.carIdx })}
                 </td>
                 {showClass && (
                   <td className="px-2 py-1 text-slate-400">
@@ -137,7 +182,7 @@ export const PitTeamTable = memo(
                   {car?.teamName ?? ''}
                   {summary.inPitLane && (
                     <span className="ml-2 rounded-sm bg-yellow-500/20 px-2 py-px text-xs font-semibold text-yellow-400">
-                      In pits
+                      {t('pitStops.teamTable.inPits.short')}
                     </span>
                   )}
                 </td>
@@ -161,30 +206,39 @@ export const PitTeamTable = memo(
                 <td className="px-2 py-1 whitespace-nowrap">
                   {summary.averageStintLaps === null
                     ? '-'
-                    : `${summary.averageStintLaps.toFixed(1)} laps`}
+                    : t('pitStops.teamTable.averageStint.short', {
+                        laps: summary.averageStintLaps.toFixed(1),
+                      })}
                 </td>
                 <td className="px-2 py-1 whitespace-nowrap">
                   {summary.lastStopLap === null
                     ? '-'
-                    : `Lap ${summary.lastStopLap}`}
+                    : t('pitStops.teamTable.lastStop.short', {
+                        lap: summary.lastStopLap,
+                      })}
                   {summary.lapsSinceStop !== null && (
                     <span className="ml-1 text-xs text-slate-400">
-                      ({summary.lapsSinceStop} ago)
+                      {t('pitStops.teamTable.lapsAgo.short', {
+                        laps: summary.lapsSinceStop,
+                      })}
                     </span>
                   )}
                 </td>
                 <td className="px-2 py-1 whitespace-nowrap">
                   {summary.nextStopLap === null
                     ? '-'
-                    : `≈ Lap ${summary.nextStopLap}`}
+                    : t('pitStops.teamTable.nextStop.short', {
+                        lap: summary.nextStopLap,
+                      })}
                 </td>
                 <td className="px-2 py-1 max-w-48">
                   <div className="truncate">
                     {summary.drivers.join(', ') || '-'}
                   </div>
                   <div className="text-xs text-slate-400">
-                    {summary.driverChanges} change
-                    {summary.driverChanges === 1 ? '' : 's'}
+                    {t('pitStops.teamTable.driverChangeCount', {
+                      count: summary.driverChanges,
+                    })}
                   </div>
                 </td>
               </tr>,

@@ -18,26 +18,71 @@ export type SuspDamageTier =
   'ok' | 'light' | 'medium' | 'heavy' | 'totaled' | 'detached';
 
 export const BODY_FILL: Record<BodyDamageTier, string> = {
-  ok: '#64748b',
+  ok: '#52525b',
   light: '#facc15',
   heavy: '#ef4444',
-  detached: '#0f172a',
+  detached: '#27272a',
 };
 
+export const SUSP_OK_ACCENT = '#2dd4bf';
+
 export const SUSP_FILL: Record<SuspDamageTier, string> = {
-  ok: '#10b981',
+  ok: '#2dd4bf',
   light: '#facc15',
   medium: '#f97316',
-  heavy: '#d946ef',
-  totaled: '#2563eb',
-  detached: '#0f172a',
+  heavy: '#ef4444',
+  totaled: '#ef4444',
+  detached: '#27272a',
 };
+
+/** Keys of the corner names, in the order of the readings. */
+export const CORNER_KEYS = [
+  'corner.frontLeft.short',
+  'corner.frontRight.short',
+  'corner.rearLeft.short',
+  'corner.rearRight.short',
+] as const;
+export const CORNER_OK_BG = '#134e4a';
 
 export const bodyTier = (severity: number): BodyDamageTier => {
   if (severity >= DETACHED_SEVERITY) return 'detached';
   if (severity === 2) return 'heavy';
   if (severity === 1) return 'light';
   return 'ok';
+};
+
+const BODY_TIER_RANK: Record<BodyDamageTier, number> = {
+  ok: 0,
+  light: 1,
+  heavy: 2,
+  detached: 3,
+};
+
+export const worstBodyTier = (
+  ...severities: readonly number[]
+): BodyDamageTier => {
+  let worst: BodyDamageTier = 'ok';
+  for (const severity of severities) {
+    const tier = bodyTier(severity);
+    if (BODY_TIER_RANK[tier] > BODY_TIER_RANK[worst]) worst = tier;
+  }
+  return worst;
+};
+
+export const panelIntegrity = (severity: number): number => {
+  if (!Number.isFinite(severity) || severity <= 0) return 1;
+  return Math.max(0, Math.min(1, 1 - Math.min(severity, 2) / 2));
+};
+
+export const panelsIntegrity = (
+  severities: readonly number[]
+): number | null => {
+  if (severities.length === 0) return null;
+  const total = severities.reduce(
+    (sum, severity) => sum + (1 - panelIntegrity(severity)),
+    0
+  );
+  return Math.max(0, 1 - total / severities.length);
 };
 
 export const suspTier = (
@@ -127,6 +172,34 @@ export const formatIntegrityPct = (value: number | null): string => {
   return `${Math.round(value * 100)}%`;
 };
 
+export const cornerIntegrity = (
+  detached: boolean,
+  suspensionDamage: number | undefined,
+  tyreWear: number | undefined,
+  preferSuspension: boolean
+): number | null => {
+  if (detached) return 0;
+  if (preferSuspension) {
+    if (
+      suspensionDamage === undefined ||
+      !Number.isFinite(suspensionDamage) ||
+      suspensionDamage < 0
+    ) {
+      return null;
+    }
+    if (suspensionDamage < SUSP_THRESHOLDS.light) return 1;
+    return Math.max(0, Math.min(1, 1 - suspensionDamage));
+  }
+  if (tyreWear === undefined || !Number.isFinite(tyreWear)) return null;
+  if (isPunctured(tyreWear)) return 0;
+  return null;
+};
+
+export const formatDamagedPct = (value: number | null): string | null => {
+  if (value === null || value >= 0.995) return null;
+  return formatIntegrityPct(value);
+};
+
 export const iracingBodyTier = (
   repairNeeded: boolean,
   optRepairNeeded: boolean
@@ -148,6 +221,7 @@ export interface DamageSnapshot {
   repairNeeded: boolean;
   optRepairNeeded: boolean;
   bodyDetached: boolean;
+  engineWarnings?: number;
 }
 
 export const lmuDents = (data: DamageSnapshot): readonly number[] =>
@@ -186,8 +260,8 @@ export const hasCarDamage = (data: DamageSnapshot): boolean => {
   return false;
 };
 
-export const DEMO_DAMAGE: DamageSnapshot = {
-  dentSeverity: [0, 1, 0, 0, 1, 0, 0, 2],
+export const SAMPLE_DAMAGE: DamageSnapshot = {
+  dentSeverity: [1, 0, 2, 0, 0, 0, 1, 0],
   wheelDetached: [false, false, false, false],
   suspensionDamage: [0.01, 0.2, 0.05, 0.5],
   tyreWear: [0.92, 0.88, 0.005, 0.75],
@@ -198,23 +272,7 @@ export const DEMO_DAMAGE: DamageSnapshot = {
   repairNeeded: true,
   optRepairNeeded: true,
   bodyDetached: false,
-};
-
-export const getDemoDamage = (elapsedSec = 0): DamageSnapshot => {
-  const repairCycle = 20;
-  const optCycle = 8;
-  const repairTime = Math.max(
-    0,
-    repairCycle - (elapsedSec % (repairCycle + 2))
-  );
-  const optRepairTime = Math.max(0, optCycle - (elapsedSec % (optCycle + 2)));
-  return {
-    ...DEMO_DAMAGE,
-    repairTime,
-    optRepairTime,
-    repairNeeded: repairTime > 0,
-    optRepairNeeded: optRepairTime > 0,
-  };
+  engineWarnings: 0x01,
 };
 
 export const UNDAMAGED: DamageSnapshot = {
@@ -229,4 +287,5 @@ export const UNDAMAGED: DamageSnapshot = {
   repairNeeded: false,
   optRepairNeeded: false,
   bodyDetached: false,
+  engineWarnings: 0,
 };

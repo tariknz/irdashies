@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LapInvalidReason } from '@irdashies/types';
-import { invalidLapMessage } from './invalidLapMessage';
+import { windowLanguage } from '../../i18n/windowLanguage';
+import { invalidLapMessageKey } from './invalidLapMessage';
 
 /**
  * Every reason the recorder can produce. Listed by hand rather than derived,
@@ -20,9 +21,15 @@ const ALL_REASONS: LapInvalidReason[] = [
   'too-long',
 ];
 
-describe('invalidLapMessage', () => {
+const t = windowLanguage.getSnapshot().translator('widgets/laptrace');
+const invalidLapMessage = (reason: LapInvalidReason): string =>
+  t(invalidLapMessageKey(reason));
+
+describe('invalidLapMessageKey', () => {
   it.each(ALL_REASONS)('has something to say about %s', (reason) => {
-    expect(invalidLapMessage(reason)).toBeTruthy();
+    const key = invalidLapMessageKey(reason);
+    expect(key).toBeTruthy();
+    expect(invalidLapMessage(reason)).not.toBe(key);
   });
 
   it('distinguishes leaving the pits from entering them', () => {

@@ -373,6 +373,62 @@ describe('GantrySettings keep on top', () => {
   });
 });
 
+const cameraButtonsSwitch = () =>
+  screen.getByRole('switch', { name: 'Show camera buttons' });
+
+describe('GantrySettings camera buttons', () => {
+  beforeEach(() => {
+    mocks.onDashboardUpdated.mockClear();
+    localStorage.clear();
+  });
+
+  it('is on, on the right, when the saved config has no camera block', () => {
+    mocks.setDashboard(dashboardWith('all'));
+    render(<GantrySettings />);
+
+    expect(cameraButtonsSwitch()).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('button', { name: 'Right' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+  });
+
+  // Storage merges the manifest defaults in on load, so the block is whole.
+  const withDefaults = (overrides: Record<string, unknown> = {}) =>
+    dashboardFor(
+      deepMergeConfig(
+        getWidgetDefaultConfig('gantry') as unknown as Record<string, unknown>,
+        gantryConfig(overrides)
+      ) as Record<string, unknown>
+    );
+
+  it('writes the side without touching the rest of the config', () => {
+    mocks.setDashboard(withDefaults({ sessionRetention: 10 }));
+    render(<GantrySettings />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Left' }));
+
+    expect(savedGantryConfig().cameraSelector).toEqual({
+      enabled: true,
+      side: 'left',
+    });
+    expect(savedGantryConfig().sessionRetention).toBe(10);
+  });
+
+  it('turns the buttons off and hides the side choice', () => {
+    mocks.setDashboard(withDefaults());
+    render(<GantrySettings />);
+
+    fireEvent.click(cameraButtonsSwitch());
+
+    expect(savedGantryConfig().cameraSelector).toEqual({
+      enabled: false,
+      side: 'right',
+    });
+    expect(screen.queryByText('Camera buttons side')).toBeNull();
+  });
+});
+
 describe('GantrySettings driver name', () => {
   beforeEach(() => {
     mocks.onDashboardUpdated.mockClear();

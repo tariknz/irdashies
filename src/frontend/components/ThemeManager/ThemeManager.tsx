@@ -10,8 +10,12 @@ const isSettingsPage = () => {
 };
 
 export const ThemeManager = ({ children }: PropsWithChildren) => {
-  const { fontSize, colorPalette, fontType, fontWeight } =
+  const { fontSize, colorPalette, fontType, fontWeight, cornerRadius } =
     useGeneralSettings() || {};
+  const cornerScale =
+    typeof cornerRadius === 'number' && Number.isFinite(cornerRadius)
+      ? Math.min(400, Math.max(0, cornerRadius)) / 100
+      : 1;
 
   // Don't apply theme changes to the settings page since
   // they share the same theme as the rest of the overlays
@@ -28,6 +32,7 @@ export const ThemeManager = ({ children }: PropsWithChildren) => {
         overlay-theme-font-face-${fontType ?? 'lato'}
         overlay-theme-font-weight-${fontWeight ?? 'normal'}
       `}
+      style={{ ['--corner-scale' as string]: cornerScale }}
     >
       {children}
     </div>

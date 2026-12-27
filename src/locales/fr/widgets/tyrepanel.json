@@ -1,0 +1,20 @@
+{
+  "bands": "Int · Mil · Ext",
+  "corner.frontLeft.short": "AVG",
+  "corner.frontRight.short": "AVD",
+  "corner.rearLeft.short": "ARG",
+  "corner.rearRight.short": "ARD",
+  "settings.coldBelow.description": "Température en °C. Changer l'unité d'affichage ne modifie pas les seuils.",
+  "settings.coldBelow.title": "Froid en dessous de",
+  "settings.hotAbove.title": "Chaud au-dessus de",
+  "settings.replaceBelow.title": "À remplacer si ≤",
+  "settings.temperatureBands.title": "Plages de température",
+  "settings.treadBands.title": "Plages de gomme restante",
+  "settings.useFahrenheit": "Utiliser les degrés Fahrenheit",
+  "settings.usePsi": "Utiliser les PSI",
+  "settings.wornBelow.description": "Pourcentage de gomme restante.",
+  "settings.wornBelow.title": "Usé si ≤",
+  "state.live": "Direct",
+  "state.pitSnapshot": "Relevé au stand",
+  "title": "Pneus"
+}

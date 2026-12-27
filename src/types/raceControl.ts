@@ -138,8 +138,12 @@ export interface CarIncidentState {
    * Duration is measured against these rather than counting frames.
    */
   slowSinceSessionTime: number | null;
+  /** A gradual stop is pending only once it has met the slow debounce. */
+  towCheck: 'braking' | 'pending' | null;
   offTrackSinceSessionTime: number | null;
   onPitRoadSinceSessionTime: number | null;
+  /** A first position jump needs a stall at the same location to confirm a tow. */
+  unconfirmedPitJump: boolean;
   /**
    * Latches so a sustained condition reports once per occurrence rather than
    * once per cooldown window. Cleared when the condition ends, and set during
@@ -149,6 +153,11 @@ export interface CarIncidentState {
   pitEntryReported: boolean;
   offTrackReported: boolean;
   slowReported: boolean;
+  /** LMU only: the latest contact seen, and the latest hard enough to matter. */
+  lmuContactSeen?: number;
+  lmuContactTime?: number;
+  /** LMU only: outstanding penalties last seen. */
+  lmuPenalties?: number;
   /** Last incident time by type, in telemetry session seconds. */
   lastIncidentTime: Record<string, number>;
   hasPrevFrame: boolean;
@@ -172,8 +181,19 @@ export interface RaceControlBridge {
   replayIncident: (incident: Incident, seconds: number) => Promise<void>;
   /** Jumps the replay to a pit stop, always on the Far Chase camera. */
   replayPitStop: (stop: PitStopReplayTarget, seconds: number) => Promise<void>;
-  /** Points the sim's camera at a car, without moving the replay position. */
+  /**
+   * Points the sim's camera at a car, keeping the current camera group and
+   * replay position.
+   */
   focusDriver: (carNumber: string) => Promise<void>;
+  /**
+   * Switches the sim to a camera group from the session's CameraInfo, keeping
+   * the car the camera is pointed at.
+   */
+  gridCommand?: (
+    command: import('./gridPlayback').GridCommand
+  ) => Promise<void>;
+  switchCamera: (groupNum: number) => Promise<void>;
   clearIncidents: () => Promise<void>;
   /** Resolves false when the Gantry widget is disabled and nothing opened. */
   showGantryWindow: () => Promise<boolean>;

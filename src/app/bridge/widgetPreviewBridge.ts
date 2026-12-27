@@ -1,6 +1,7 @@
 import { BrowserWindow, ipcMain, type WebContents } from 'electron';
 import { channelRegistry } from '@irdashies/types';
 import {
+  isWidgetPreviewDemo,
   WIDGET_PREVIEW_IPC,
   WIDGET_PREVIEW_STATUS_SUBSCRIPTION,
   type WidgetPreviewStatus,
@@ -209,8 +210,10 @@ export function setupWidgetPreviewBridge(
     return channel;
   };
 
-  ipcMain.handle(WIDGET_PREVIEW_IPC.connect, (event) => {
+  ipcMain.handle(WIDGET_PREVIEW_IPC.connect, (event, demo: unknown) => {
     requireMainFrame(event);
+    if (demo !== undefined && !isWidgetPreviewDemo(demo))
+      throw new Error('Invalid preview demo');
     const sender = event.sender;
     const page = open(sender);
     closeDemo(page);
@@ -227,7 +230,8 @@ export function setupWidgetPreviewBridge(
             sender.send(WIDGET_PREVIEW_IPC.delivery, channel, payload),
         },
         metrics,
-        (message, error) => logger.error(message, error)
+        (message, error) => logger.error(message, error),
+        { demo }
       );
     } catch (error) {
       // The previous demo is gone either way.

@@ -31,6 +31,9 @@ jobs:
         run: npm ci
 
       - name: Build site
+        env:
+          VITE_POSTHOG_SITE_KEY: ${{ vars.VITE_POSTHOG_SITE_KEY }}
+          VITE_POSTHOG_SITE_HOST: https://eu.i.posthog.com
         run: npm run site:build
 
       - uses: actions/upload-pages-artifact@v5

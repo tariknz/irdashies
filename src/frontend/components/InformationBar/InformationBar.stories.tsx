@@ -1,13 +1,11 @@
 import { Meta, StoryObj } from '@storybook/react-vite';
 import { ComponentProps } from 'react';
-import type { ComponentType } from 'react';
 import { SessionBar } from '../Standings/components/SessionBar/SessionBar';
 import {
   ChannelSnapshotDecorator,
   TelemetryDecorator,
 } from '@irdashies/storybook';
 import { getWidgetDefaultConfig, SessionBarConfig } from '@irdashies/types';
-import { SessionTimingStoreUpdater } from '@irdashies/context';
 
 /**
  * InformationBar wraps the core SessionBar logic into a standalone widget.
@@ -17,12 +15,6 @@ const meta: Meta = {
   title: 'widgets/InformationBar',
   component: SessionBar,
   decorators: [
-    (Story: ComponentType) => (
-      <>
-        <SessionTimingStoreUpdater enabled={true} />
-        <Story />
-      </>
-    ),
     TelemetryDecorator(),
     ChannelSnapshotDecorator({
       'session-bar.snapshot': {

@@ -51,8 +51,8 @@ export async function publishAutoDetectedSdkEvents(
   const telemetryCallbacks = new Set<(value: Telemetry) => void>();
   const sessionCallbacks = new Set<(value: Session) => void>();
   const runningStateCallbacks = new Set<(value: boolean) => void>();
-  let lastSession: Session | undefined;
   let lastRunningState: boolean | undefined;
+  let latestSession: Session | undefined;
 
   const definitions = getSimDefinitions();
 
@@ -141,8 +141,8 @@ export async function publishAutoDetectedSdkEvents(
     // the previous sim's state -- "running" for a bridge that is not attached.
     // Undefined means the subscriber simply waits, which is the honest answer
     // for the window where no simulator is attached.
-    lastSession = undefined;
     lastRunningState = undefined;
+    latestSession = undefined;
   };
 
   /**
@@ -251,12 +251,12 @@ export async function publishAutoDetectedSdkEvents(
         telemetryCallbacks.forEach((callback) => callback(value))
       ),
       bridge.onSessionData((value) => {
-        lastSession = value;
+        latestSession = value;
         sessionCallbacks.forEach((callback) => callback(value));
       }),
       bridge.onRunningState((value) => {
-        if (!value) lastSession = undefined;
         lastRunningState = value;
+        if (!value) latestSession = undefined;
         runningStateCallbacks.forEach((callback) => callback(value));
         if (value) {
           sawRunning = true;
@@ -347,7 +347,7 @@ export async function publishAutoDetectedSdkEvents(
     },
     onSessionData: (callback) => {
       sessionCallbacks.add(callback);
-      if (lastSession) callback(lastSession);
+      if (latestSession) callback(latestSession);
       return () => sessionCallbacks.delete(callback);
     },
     onRunningState: (callback) => {

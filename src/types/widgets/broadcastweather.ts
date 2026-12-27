@@ -2,11 +2,12 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'broadcastweather',
+  simulators: ['iracing', 'lmu'],
   name: 'Broadcast Weather',
-  category: 'Broadcast & Streaming',
+  category: 'Broadcast',
   // Reached through the Broadcast menu.
-  hideInMenu: true,
   enabled: false,
+  singleInstance: true,
   layout: {
     x: 320,
     y: 20,

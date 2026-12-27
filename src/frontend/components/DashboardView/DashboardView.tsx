@@ -1,43 +1,26 @@
+import { useState, useMemo, useCallback, memo, CSSProperties } from 'react';
 import {
-  useState,
-  useMemo,
-  useEffect,
-  useRef,
-  useCallback,
-  memo,
-  CSSProperties,
-} from 'react';
-import {
-  useActiveSimulator,
   useDashboard,
-  useSimWidgetSupport,
   useHiddenWidgetIds,
-  SessionTimingUpdater,
-  isGantryOnly,
+  useWidgetsForThisDisplay,
 } from '@irdashies/context';
 import { getWidget } from '../../WidgetIndex';
 import { getWidgetName } from '../../constants/widgetNames';
 import { ResizeIcon, XIcon } from '@phosphor-icons/react';
-import type { DashboardWidget } from '@irdashies/types';
-import { isWidgetDisabledForSim } from '@irdashies/types';
-import { useDragWidget, useResizeWidget } from '../WidgetContainer';
+import type { DashboardWidget, WidgetLayout } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
+import { useWidgetLayoutEditor } from '../WidgetContainer/useWidgetLayoutEditor';
 import { ResizeHandles } from '../WidgetContainer/ResizeHandle';
-import logger from '@irdashies/utils/logger';
 import { WidgetRuntimeProvider } from '../../widgetRuntime';
 import { WidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
-
-interface WidgetPosition {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
+import { WidgetInstanceProvider } from '@irdashies/domain/widgetInstance';
 
 interface DashboardWidgetItemProps {
   widget: DashboardWidget;
-  position: WidgetPosition;
+  position: WidgetLayout;
   showBorder: boolean;
-  onPositionChange: (widgetId: string, position: WidgetPosition) => void;
+  hidden: boolean;
+  onPositionChange: (widgetId: string, position: WidgetLayout) => void;
   onClick: (widgetId: string) => void;
   onCloseBorder: () => void;
 }
@@ -47,81 +30,29 @@ const DashboardWidgetItem = memo(
     widget,
     position,
     showBorder,
+    hidden,
     onPositionChange,
     onClick,
     onCloseBorder,
   }: DashboardWidgetItemProps) => {
-    const [localLayout, setLocalLayout] = useState(position);
-    const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(
-      undefined
-    );
-
-    // Sync local state when position prop changes externally
-    useEffect(() => {
-      setLocalLayout(position);
-    }, [position]);
-
-    const handleLayoutChange = useCallback(
-      (newLayout: WidgetPosition) => {
-        setLocalLayout(newLayout);
-
-        if (debounceRef.current) {
-          clearTimeout(debounceRef.current);
-        }
-        debounceRef.current = setTimeout(() => {
-          onPositionChange(widget.id, newLayout);
-        }, 100);
-      },
-      [widget.id, onPositionChange]
-    );
-
-    // Flush pending save when interaction ends
-    const flushPendingSave = useCallback(() => {
-      if (debounceRef.current) {
-        clearTimeout(debounceRef.current);
-        debounceRef.current = undefined;
-      }
-      onPositionChange(widget.id, localLayout);
-    }, [widget.id, localLayout, onPositionChange]);
-
-    const { isDragging, dragHandleProps } = useDragWidget({
-      layout: localLayout,
-      onLayoutChange: handleLayoutChange,
-      enabled: true,
+    const t = useT('settings');
+    const {
+      displayedLayout: localLayout,
+      dragHandleProps,
+      getResizeHandleProps,
+    } = useWidgetLayoutEditor({
+      id: widget.id,
+      layout: position,
+      enabled: !hidden,
+      onLayoutChange: onPositionChange,
+      arrowKeysEnabled: showBorder && !hidden,
     });
-
-    const { isResizing, getResizeHandleProps } = useResizeWidget({
-      layout: localLayout,
-      onLayoutChange: handleLayoutChange,
-      enabled: true,
-    });
-
-    const isInteracting = isDragging || isResizing;
-    const prevInteractingRef = useRef(isInteracting);
-
-    useEffect(() => {
-      const wasInteracting = prevInteractingRef.current;
-      prevInteractingRef.current = isInteracting;
-
-      if (wasInteracting && !isInteracting) {
-        flushPendingSave();
-      }
-    }, [isInteracting, flushPendingSave]);
-
-    useEffect(() => {
-      return () => {
-        if (debounceRef.current) {
-          clearTimeout(debounceRef.current);
-        }
-      };
-    }, []);
-
     const WidgetComponent = getWidget(widget.type || widget.id);
-    if (!WidgetComponent) {
+    if (!WidgetComponent || hidden) {
       return null;
     }
 
-    const widgetName = getWidgetName(widget.id);
+    const widgetName = getWidgetName(widget.id, t);
 
     const containerStyle: CSSProperties = {
       position: 'absolute',
@@ -133,13 +64,11 @@ const DashboardWidgetItem = memo(
 
     return (
       <div style={containerStyle} data-widget-id={widget.id}>
-        {/* Drag handle - full widget area */}
         <div
           {...dragHandleProps}
           className="w-full h-full overflow-hidden text-white relative"
           onClick={() => onClick(widget.id)}
         >
-          {/* Border when clicked */}
           {showBorder && (
             <div className="absolute inset-0 border-dashed border-2 border-sky-500 pointer-events-none z-20 flex items-start justify-end p-2">
               <div className="flex items-center gap-2 bg-sky-500 text-white text-sm font-semibold px-2 py-1 rounded">
@@ -151,14 +80,13 @@ const DashboardWidgetItem = memo(
                     onCloseBorder();
                   }}
                   className="pointer-events-auto ml-2 hover:bg-sky-600 rounded p-1 transition-colors"
-                  title="Close"
+                  title={t('common:action.close')}
                 >
                   <XIcon size={16} />
                 </button>
               </div>
             </div>
           )}
-          {/* Widget content */}
           <div
             className="w-full h-full p-2"
             style={{
@@ -175,15 +103,16 @@ const DashboardWidgetItem = memo(
             `}</style>
             <div className="widget-content w-full h-full">
               <WidgetRuntimeProvider widgetType={widget.type || widget.id}>
-                <WidgetScale scale={widget.scale}>
-                  <WidgetComponent {...widget.config} />
+                <WidgetScale scale={widget.scale} corners={widget.corners}>
+                  <WidgetInstanceProvider widget={widget}>
+                    <WidgetComponent {...widget.config} />
+                  </WidgetInstanceProvider>
                 </WidgetScale>
               </WidgetRuntimeProvider>
             </div>
           </div>
         </div>
 
-        {/* Resize handles */}
         <ResizeHandles getResizeHandleProps={getResizeHandleProps} />
       </div>
     );
@@ -205,6 +134,7 @@ interface SoloWidgetViewProps {
  * are set by whatever is showing the page rather than saved to the dashboard.
  */
 const SoloWidgetView = ({ widgetId, widgets }: SoloWidgetViewProps) => {
+  const t = useT('settings');
   const widget = useMemo(
     () => widgets.find((w) => w.id === widgetId),
     [widgets, widgetId]
@@ -219,9 +149,9 @@ const SoloWidgetView = ({ widgetId, widgets }: SoloWidgetViewProps) => {
     return (
       <div className="flex items-center justify-center h-screen bg-slate-900 text-white">
         <div className="text-center">
-          <div className="text-xl mb-2">Unknown widget</div>
+          <div className="text-xl mb-2">{t('overlay.unknownWidget')}</div>
           <div className="text-sm text-gray-400">
-            This profile has no widget called &quot;{widgetId}&quot;
+            {t('overlay.unknownWidget.description', { widgetId })}
           </div>
         </div>
       </div>
@@ -234,13 +164,14 @@ const SoloWidgetView = ({ widgetId, widgets }: SoloWidgetViewProps) => {
       style={{ background: 'transparent' }}
       data-widget-id={widget.id}
     >
-      <SessionTimingUpdater soloWidgetType={widget.type || widget.id} />
       <div className="w-full h-full overflow-hidden text-white">
         {/* Hidden by its hotkey; the page stays up so the source keeps its slot. */}
         {!hiddenWidgetIds.has(widget.id) && (
           <WidgetRuntimeProvider widgetType={widget.type || widget.id}>
-            <WidgetScale scale={widget.scale}>
-              <WidgetComponent {...widget.config} />
+            <WidgetScale scale={widget.scale} corners={widget.corners}>
+              <WidgetInstanceProvider widget={widget}>
+                <WidgetComponent {...widget.config} />
+              </WidgetInstanceProvider>
             </WidgetScale>
           </WidgetRuntimeProvider>
         )}
@@ -264,21 +195,23 @@ interface DashboardViewProps {
 }
 
 export const DashboardView = ({ soloWidgetId }: DashboardViewProps = {}) => {
-  const { currentDashboard, bridge, currentProfile } = useDashboard();
-  const simulator = useActiveSimulator();
-  const simWidgetSupport = useSimWidgetSupport();
+  const t = useT('settings');
+  const {
+    currentDashboard,
+    currentProfile,
+    dashboardProfileId,
+    onDashboardUpdated,
+  } = useDashboard();
+  const browserWidgets = useWidgetsForThisDisplay(true);
   // Per-widget hotkeys, so a commentator can switch widgets on the stream.
   const hiddenWidgetIds = useHiddenWidgetIds();
-  const [widgetPositions, setWidgetPositions] = useState<
-    Record<string, WidgetPosition>
-  >({});
+  const cascade = useMemo(
+    () => ({ profileId: dashboardProfileId, reservedSlots: new Set<string>() }),
+    [dashboardProfileId]
+  );
   const [showBorderForWidget, setShowBorderForWidget] = useState<string | null>(
     null
   );
-  const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const pendingSaveRef = useRef<Record<string, WidgetPosition> | null>(null);
-  const isSavingRef = useRef(false);
-
   const handleWidgetClick = useCallback((widgetId: string) => {
     setShowBorderForWidget(widgetId);
   }, []);
@@ -287,39 +220,29 @@ export const DashboardView = ({ soloWidgetId }: DashboardViewProps = {}) => {
     setShowBorderForWidget(null);
   }, []);
 
-  // Filter enabled widgets and deduplicate by ID. A widget the running sim
-  // cannot support is dropped here too, so it behaves exactly as if it were
-  // switched off -- without touching the user's saved enabled setting.
   const enabledWidgets = useMemo(() => {
-    if (!currentDashboard?.widgets) {
-      return [];
-    }
     const seen = new Set<string>();
-    const filtered = currentDashboard.widgets.filter((w) => {
-      if (!w.enabled || isGantryOnly(w) || seen.has(w.id)) return false;
-      if (isWidgetDisabledForSim(simWidgetSupport, w.type ?? w.id, simulator))
-        return false;
-      seen.add(w.id);
+    return browserWidgets.filter(({ id }) => {
+      if (seen.has(id)) return false;
+      seen.add(id);
       return true;
     });
-    return filtered;
-  }, [currentDashboard, simulator, simWidgetSupport]);
+  }, [browserWidgets]);
 
-  // Initialize widget positions from dashboard config or use defaults
   const initialPositions = useMemo(() => {
     if (!currentDashboard) return {};
 
-    const positions: Record<string, WidgetPosition> = {};
+    const positions: Record<string, WidgetLayout> = {};
     let offsetX = 20;
     let offsetY = 20;
 
     enabledWidgets.forEach((widget) => {
       const widgetConfig = widget.config as Record<string, unknown>;
       const browserPos = widgetConfig?.browserPosition as
-        WidgetPosition | undefined;
+        WidgetLayout | undefined;
 
-      // Use saved browserPosition if available, otherwise use layout dimensions from Electron config
-      if (browserPos && typeof browserPos.x === 'number') {
+      const hasPosition = browserPos && typeof browserPos.x === 'number';
+      if (hasPosition) {
         positions[widget.id] = browserPos;
       } else {
         positions[widget.id] = {
@@ -328,12 +251,12 @@ export const DashboardView = ({ soloWidgetId }: DashboardViewProps = {}) => {
           width: widget.layout?.width ?? 400,
           height: widget.layout?.height ?? 300,
         };
+      }
 
-        // Cascade widgets slightly if no saved position
+      if (!hasPosition || cascade.reservedSlots.has(widget.id)) {
         offsetX += 30;
         offsetY += 30;
 
-        // Wrap to top if too far down
         if (offsetY > 500) {
           offsetX += 450;
           offsetY = 20;
@@ -342,101 +265,46 @@ export const DashboardView = ({ soloWidgetId }: DashboardViewProps = {}) => {
     });
 
     return positions;
-  }, [currentDashboard, enabledWidgets]);
-
-  const savePositions = useCallback(
-    async (positions: Record<string, WidgetPosition>) => {
-      if (!currentDashboard?.widgets || !currentProfile) return;
-
-      try {
-        const updatedWidgets = currentDashboard.widgets.map((widget) => {
-          const widgetPosition = positions[widget.id];
-          if (!widgetPosition) return widget;
-
-          return {
-            ...widget,
-            config: {
-              ...widget.config,
-              browserPosition: widgetPosition,
-            },
-          };
-        });
-
-        const updatedDashboard = {
-          ...currentDashboard,
-          widgets: updatedWidgets,
-        };
-
-        bridge.saveDashboard(updatedDashboard, {
-          profileId: currentProfile.id,
-        });
-      } catch (error) {
-        logger.error('Failed to save widget positions:', error);
-      }
-    },
-    [currentDashboard, currentProfile, bridge]
-  );
-
-  const processPendingSave = useCallback(async () => {
-    if (isSavingRef.current || !pendingSaveRef.current) return;
-
-    const positionsToSave = pendingSaveRef.current;
-    pendingSaveRef.current = null;
-    isSavingRef.current = true;
-
-    try {
-      await savePositions(positionsToSave);
-    } finally {
-      isSavingRef.current = false;
-      // Process any new pending saves that came in while we were saving
-      if (pendingSaveRef.current) {
-        setTimeout(() => processPendingSave(), 0);
-      }
-    }
-  }, [savePositions]);
+  }, [currentDashboard, enabledWidgets, cascade]);
 
   const handlePositionChange = useCallback(
-    (widgetId: string, position: WidgetPosition) => {
-      setWidgetPositions((prev) => {
-        // Initialize from initial positions if empty
-        const base = Object.keys(prev).length === 0 ? initialPositions : prev;
-        const newPositions = {
-          ...base,
-          [widgetId]: position,
-        };
-
-        // Queue this save - it will be processed after debounce delay
-        pendingSaveRef.current = newPositions;
-
-        // Debounce the actual save operation
-        if (saveTimeoutRef.current) {
-          clearTimeout(saveTimeoutRef.current);
-        }
-
-        saveTimeoutRef.current = setTimeout(() => {
-          processPendingSave();
-        }, 250);
-
-        return newPositions;
-      });
+    (widgetId: string, position: WidgetLayout) => {
+      const widget = currentDashboard?.widgets.find(
+        (item) => item.id === widgetId
+      );
+      if (!widget || !cascade.profileId) return;
+      if (
+        typeof (widget.config?.browserPosition as WidgetLayout | undefined)
+          ?.x !== 'number'
+      )
+        cascade.reservedSlots.add(widgetId);
+      onDashboardUpdated?.(
+        (latest) => {
+          if (!latest.widgets.some((item) => item.id === widgetId))
+            return latest;
+          return {
+            ...latest,
+            widgets: latest.widgets.map((item) =>
+              item.id === widgetId
+                ? {
+                    ...item,
+                    config: { ...item.config, browserPosition: position },
+                  }
+                : item
+            ),
+          };
+        },
+        { profileId: cascade.profileId }
+      );
     },
-    [initialPositions, processPendingSave]
+    [currentDashboard, cascade, onDashboardUpdated]
   );
-
-  // Cleanup timeout on unmount
-  useEffect(() => {
-    return () => {
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current);
-      }
-    };
-  }, []);
 
   if (!currentDashboard || !currentProfile) {
     return (
       <div className="flex items-center justify-center h-screen bg-slate-900 text-white">
         <div className="text-center">
-          <div className="text-xl">Loading dashboard...</div>
+          <div className="text-xl">{t('overlay.loadingDashboard')}</div>
         </div>
       </div>
     );
@@ -456,21 +324,17 @@ export const DashboardView = ({ soloWidgetId }: DashboardViewProps = {}) => {
       className="w-full h-screen overflow-hidden relative"
       style={{ background: 'transparent' }}
     >
-      <SessionTimingUpdater />
       {enabledWidgets.map((widget) => {
-        // Hidden by its hotkey; skipped here so the cascade of unsaved
-        // positions does not shift.
-        if (hiddenWidgetIds.has(widget.id)) return null;
-        const position =
-          widgetPositions[widget.id] ?? initialPositions[widget.id];
+        const position = initialPositions[widget.id];
         if (!position) return null;
 
         return (
           <DashboardWidgetItem
-            key={widget.id}
+            key={JSON.stringify([dashboardProfileId, widget.id])}
             widget={widget}
             position={position}
             showBorder={showBorderForWidget === widget.id}
+            hidden={hiddenWidgetIds.has(widget.id)}
             onPositionChange={handlePositionChange}
             onClick={handleWidgetClick}
             onCloseBorder={handleCloseBorder}
@@ -481,9 +345,9 @@ export const DashboardView = ({ soloWidgetId }: DashboardViewProps = {}) => {
       {enabledWidgets.length === 0 && (
         <div className="flex items-center justify-center h-full">
           <div className="text-center text-gray-400">
-            <div className="text-xl mb-2">No overlays enabled</div>
+            <div className="text-xl mb-2">{t('overlay.noOverlaysEnabled')}</div>
             <div className="text-sm">
-              Enable overlays in Settings to see them here
+              {t('overlay.noOverlaysEnabled.description')}
             </div>
           </div>
         </div>

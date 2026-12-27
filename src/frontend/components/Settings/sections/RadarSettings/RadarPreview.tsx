@@ -2,10 +2,11 @@ import { useMemo } from 'react';
 import type { RadarConfig } from '@irdashies/types';
 import { colorNumToHex } from '@irdashies/utils/colors';
 import { RadarDisplay } from '../../../Radar/components/RadarDisplay';
-import { useDemoRadarFrame } from '../../../Radar/hooks/useDemoRadarFrame';
-import { demoAppearance } from '../../../Radar/radarDemo';
+import { useRadarPreviewFrame } from '../../../Radar/hooks/useRadarPreviewFrame';
+import { previewAppearance } from '../../../Radar/radarPreviewScene';
 import { paler } from '../../../Radar/radarColors';
 import { radarStyleFrom } from '../../../Radar/radarStyle';
+import { useT } from '@irdashies/i18n';
 
 /**
  * Demo cars that show off each section: the pack beside and ahead for close
@@ -34,7 +35,8 @@ export const RadarPreview = ({
   /** Section open in the settings, to show only its part of the demo. */
   scene?: string | null;
 }) => {
-  const demo = useDemoRadarFrame(true);
+  const t = useT('widgets/radar');
+  const demo = useRadarPreviewFrame(true);
   const frame = useMemo(() => {
     const only = scene ? SCENE_CARS[scene] : undefined;
     if (!demo || !only) return demo;
@@ -54,7 +56,7 @@ export const RadarPreview = ({
   const customFill =
     colorNumToHex(config.rivalCustomColor ?? undefined) ?? paler(playerFill);
   const appearance = useMemo(
-    () => demoAppearance(config.rivalColorMode, customFill, size),
+    () => previewAppearance(config.rivalColorMode, customFill, size),
     [config.rivalColorMode, customFill, size]
   );
   const style = useMemo(() => {
@@ -82,7 +84,7 @@ export const RadarPreview = ({
         background:
           'repeating-linear-gradient(100deg, #3f4a3a 0 24px, #45503f 24px 52px)',
       }}
-      aria-label="Radar preview"
+      aria-label={t('settings.preview.ariaLabel')}
     >
       <RadarDisplay
         frame={frame}

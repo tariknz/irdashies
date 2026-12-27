@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "timestamp": 1791419133812,
+  "timestamp": 1797037684619,
   "tracks": {
     "adelaide": {
       "name": "Adelaide Street Circuit",
@@ -195,8 +195,8 @@
       "country": "ES",
       "year": 1995,
       "length": 4670,
-      "pitentry": 0.915,
-      "pitexit": 0.098,
+      "pitentry": 0.99,
+      "pitexit": 0.07,
       "turn": [
         {
           "name": "Elf",
@@ -289,6 +289,20 @@
         {
           "name": "3",
           "marker": 1
+        }
+      ],
+      "time": [
+        {
+          "gt3": [
+            {
+              "name": "pit",
+              "time": 70
+            },
+            {
+              "name": "dt",
+              "time": 11
+            }
+          ]
         }
       ]
     },
@@ -396,8 +410,8 @@
       "trackId": "bathurst",
       "country": "AU",
       "length": 6140,
-      "pitentry": 0.95,
-      "pitexit": 0.072,
+      "pitentry": 0.001,
+      "pitexit": 0.05,
       "turn": [
         {
           "start": 0.046,
@@ -509,6 +523,20 @@
         {
           "marker": 1,
           "name": "6"
+        }
+      ],
+      "time": [
+        {
+          "gt3": [
+            {
+              "name": "pit",
+              "time": 38
+            },
+            {
+              "name": "dt",
+              "time": 14
+            }
+          ]
         }
       ]
     },
@@ -1024,12 +1052,22 @@
         {
           "gt3": [
             {
-              "name": "sg30",
+              "name": "pit",
               "time": 73
             },
             {
               "name": "dt",
               "time": 40
+            }
+          ],
+          "gtp": [
+            {
+              "name": "pit",
+              "time": 62
+            },
+            {
+              "name": "dt",
+              "time": 18
             }
           ]
         }
@@ -1041,7 +1079,9 @@
           "rotation": 52,
           "scale": 1.5
         }
-      ]
+      ],
+      "pitentry": 0.959,
+      "pitexit": 0.099
     },
     "donington gp": {
       "name": "Donington Park Racing Circuit - GP",
@@ -1475,8 +1515,8 @@
       "name": "Imola",
       "trackId": "imola gp",
       "country": "IT",
-      "pitentry": 0.908,
-      "pitexit": 0.068,
+      "pitentry": 0.933,
+      "pitexit": 0.046,
       "length": 4909,
       "year": 2021,
       "turn": [
@@ -1608,6 +1648,26 @@
               "name": "dt",
               "time": 43
             }
+          ],
+          "f296": [
+            {
+              "name": "pit",
+              "time": 67
+            },
+            {
+              "name": "dt",
+              "time": 18
+            }
+          ],
+          "f4": [
+            {
+              "name": "pit",
+              "time": 25
+            },
+            {
+              "name": "dt",
+              "time": 18
+            }
           ]
         }
       ],
@@ -1725,8 +1785,8 @@
       "country": "BR",
       "year": 2017,
       "length": 4220,
-      "pitentry": 0.95,
-      "pitexit": 0.195,
+      "pitentry": 0,
+      "pitexit": 0.069,
       "turn": [
         {
           "start": 0.045,
@@ -1822,6 +1882,30 @@
         {
           "marker": 1,
           "name": "5"
+        }
+      ],
+      "time": [
+        {
+          "lmp3": [
+            {
+              "name": "pit",
+              "time": 49
+            },
+            {
+              "name": "dt",
+              "time": 8
+            }
+          ],
+          "gt3": [
+            {
+              "name": "pit",
+              "time": 34
+            },
+            {
+              "name": "dt",
+              "time": 8
+            }
+          ]
         }
       ]
     },
@@ -2232,8 +2316,8 @@
       "trackId": "lemans full",
       "country": "FR",
       "length": 13550,
-      "pitentry": 0.962,
-      "pitexit": 0.03,
+      "pitentry": 0.99,
+      "pitexit": 0.027,
       "turn": [
         {
           "start": 0.04,
@@ -2383,6 +2467,20 @@
         {
           "marker": 1,
           "name": "7"
+        }
+      ],
+      "time": [
+        {
+          "gt3": [
+            {
+              "name": "pit",
+              "time": 86
+            },
+            {
+              "name": "dt",
+              "time": 20
+            }
+          ]
         }
       ]
     },
@@ -2655,8 +2753,8 @@
       "trackId": "limerock 2019 gp",
       "country": "US",
       "length": 2340,
-      "pitentry": 0.9,
-      "pitexit": 0.046,
+      "pitentry": 0.925,
+      "pitexit": 0.038,
       "turn": [
         {
           "start": 0.077,
@@ -2732,6 +2830,20 @@
         {
           "marker": 1,
           "name": "4"
+        }
+      ],
+      "time": [
+        {
+          "gr86": [
+            {
+              "name": "pit",
+              "time": 57
+            },
+            {
+              "name": "dt",
+              "time": 17
+            }
+          ]
         }
       ]
     },
@@ -2832,7 +2944,7 @@
         {
           "gt3": [
             {
-              "name": "sg30",
+              "name": "pit",
               "time": 70
             },
             {
@@ -2916,6 +3028,180 @@
           "name": "3"
         }
       ]
+    },
+    "mexicocity gp": {
+      "name": "Autódromo Hermanos Rodríguez - Grand Prix",
+      "trackId": "mexicocity gp",
+      "country": "MX",
+      "length": 4239,
+      "turn": [
+        {
+          "start": 0.276,
+          "marker": 0.2855,
+          "end": 0.294,
+          "direction": 1,
+          "scale": 2,
+          "name": "Esses Moisés Solana"
+        },
+        {
+          "start": 0.297,
+          "marker": 0.3015,
+          "end": 0.309,
+          "direction": 0,
+          "scale": 3,
+          "name": "Esses Moisés Solana"
+        },
+        {
+          "start": 0.311,
+          "marker": 0.3155,
+          "end": 0.323,
+          "direction": 1,
+          "scale": 3,
+          "name": "Esses Moisés Solana"
+        },
+        {
+          "start": 0.473,
+          "marker": 0.4815,
+          "end": 0.488,
+          "direction": 0,
+          "scale": 2,
+          "name": "Ese del Lago"
+        },
+        {
+          "start": 0.49,
+          "marker": 0.4955,
+          "end": 0.503,
+          "direction": 1,
+          "scale": 2,
+          "name": "Ese del Lago"
+        },
+        {
+          "start": 0.521,
+          "marker": 0.5295,
+          "end": 0.54,
+          "direction": 1,
+          "scale": 1,
+          "name": "Horquilla"
+        },
+        {
+          "start": 0.596,
+          "marker": 0.6065,
+          "end": 0.62,
+          "direction": 0,
+          "scale": 3,
+          "name": "Esses"
+        },
+        {
+          "start": 0.624,
+          "marker": 0.6335,
+          "end": 0.64,
+          "direction": 1,
+          "scale": 5,
+          "name": "Esses"
+        },
+        {
+          "start": 0.642,
+          "marker": 0.6635,
+          "end": 0.673,
+          "direction": 0,
+          "scale": 4,
+          "name": "Esses"
+        },
+        {
+          "start": 0.685,
+          "marker": 0.6935,
+          "end": 0.708,
+          "direction": 1,
+          "scale": 5,
+          "name": "T10"
+        },
+        {
+          "start": 0.711,
+          "marker": 0.7165,
+          "end": 0.737,
+          "direction": 0,
+          "scale": 5,
+          "name": "T11"
+        },
+        {
+          "start": 0.843,
+          "marker": 0.8475,
+          "end": 0.867,
+          "direction": 1,
+          "scale": 3,
+          "name": "T12"
+        },
+        {
+          "start": 0.887,
+          "marker": 0.8935,
+          "end": 0.899,
+          "direction": 0,
+          "scale": 1,
+          "name": "Foro Sol"
+        },
+        {
+          "start": 0.903,
+          "marker": 0.9065,
+          "end": 0.911,
+          "direction": 1,
+          "scale": 2,
+          "name": "T14"
+        },
+        {
+          "start": 0.918,
+          "marker": 0.9205,
+          "end": 0.922,
+          "direction": 0,
+          "scale": 6,
+          "name": "T15"
+        },
+        {
+          "start": 0.926,
+          "marker": 0.9345,
+          "end": 0.944,
+          "direction": 1,
+          "scale": 2,
+          "name": "T16"
+        },
+        {
+          "start": 0.944,
+          "marker": 0.9455,
+          "end": 0.973,
+          "direction": 1,
+          "scale": 5,
+          "name": "Peraltada"
+        }
+      ],
+      "sector": [
+        {
+          "marker": 0.4479,
+          "name": "1"
+        },
+        {
+          "marker": 0.8086,
+          "name": "2"
+        },
+        {
+          "marker": 1,
+          "name": "3"
+        }
+      ],
+      "time": [
+        {
+          "gt3": [
+            {
+              "name": "pit",
+              "time": 60
+            },
+            {
+              "name": "dt",
+              "time": 10
+            }
+          ]
+        }
+      ],
+      "pitentry": 0.985,
+      "pitexit": 0.075
     },
     "misano gp": {
       "name": "Misano Grand Prix",
@@ -3105,15 +3391,31 @@
           "marker": 1,
           "name": "7"
         }
-      ]
+      ],
+      "time": [
+        {
+          "gt3": [
+            {
+              "name": "pit",
+              "time": 37
+            },
+            {
+              "name": "dt",
+              "time": 13
+            }
+          ]
+        }
+      ],
+      "pitentry": 0.99,
+      "pitexit": 0.033
     },
     "monza full": {
       "name": "Monza Full",
       "trackId": "monza full",
       "country": "IT",
       "length": 5750,
-      "pitentry": 0.966,
-      "pitexit": 0.061,
+      "pitentry": 0.982,
+      "pitexit": 0.058,
       "turn": [
         {
           "start": 0.143,
@@ -3178,12 +3480,32 @@
         {
           "gt3": [
             {
-              "name": "sg30",
-              "time": 48
+              "name": "pit",
+              "time": 33
             },
             {
               "name": "dt",
-              "time": 43
+              "time": 13
+            }
+          ],
+          "lmp3": [
+            {
+              "name": "pit",
+              "time": 44
+            },
+            {
+              "name": "dt",
+              "time": 13
+            }
+          ],
+          "lmp2": [
+            {
+              "name": "pit",
+              "time": 32
+            },
+            {
+              "name": "dt",
+              "time": 13
             }
           ]
         }
@@ -4002,7 +4324,7 @@
         {
           "name": "Caracciola-Karussell",
           "start": 0.576,
-          "marker": 0.57,
+          "marker": 0.582,
           "end": 0.588
         },
         {
@@ -4038,7 +4360,7 @@
         {
           "name": "Pflanzgarten",
           "start": 0.729,
-          "marker": 0.645,
+          "marker": 0.745,
           "end": 0.77
         },
         {
@@ -4060,12 +4382,6 @@
           "end": 0.852
         },
         {
-          "name": "Doettinger Hoehe",
-          "start": 0.855,
-          "marker": 0.9,
-          "end": 0.94
-        },
-        {
           "name": "Antoniusbuche",
           "start": 0.945,
           "marker": 0.952,
@@ -4082,6 +4398,14 @@
           "start": 0.973,
           "marker": 0.99,
           "end": 1
+        }
+      ],
+      "straight": [
+        {
+          "name": "Doettinger Hoehe",
+          "start": 0.855,
+          "marker": 0.9,
+          "end": 0.94
         }
       ],
       "sector": [
@@ -4630,8 +4954,8 @@
       "trackId": "oschersleben gp",
       "country": "DE",
       "length": 3610,
-      "pitentry": 0.89,
-      "pitexit": 0.144,
+      "pitentry": 0.983,
+      "pitexit": 0.074,
       "turn": [
         {
           "start": 0.1,
@@ -4704,6 +5028,20 @@
         {
           "marker": 1,
           "name": "3"
+        }
+      ],
+      "time": [
+        {
+          "cup": [
+            {
+              "name": "pit",
+              "time": 46
+            },
+            {
+              "name": "dt",
+              "time": 14
+            }
+          ]
         }
       ]
     },
@@ -5333,8 +5671,8 @@
       "trackId": "roadamerica 2026 full",
       "country": "US",
       "length": 6410,
-      "pitentry": 0.925,
-      "pitexit": 0.056,
+      "pitentry": 0.954,
+      "pitexit": 0.055,
       "turn": [
         {
           "start": 0.08,
@@ -5442,7 +5780,21 @@
           "name": "6"
         }
       ],
-      "year": 2026
+      "year": 2026,
+      "time": [
+        {
+          "gte": [
+            {
+              "name": "pit",
+              "time": 40
+            },
+            {
+              "name": "dt",
+              "time": 19
+            }
+          ]
+        }
+      ]
     },
     "roadamerica bend": {
       "name": "Road America Bend",
@@ -5680,8 +6032,8 @@
       "country": "US",
       "year": 2017,
       "length": 4060,
-      "pitentry": 0.94,
-      "pitexit": 0.131,
+      "pitentry": 0.957,
+      "pitexit": 0.088,
       "turn": [
         {
           "start": 0.049,
@@ -5770,6 +6122,20 @@
         {
           "marker": 1,
           "name": "4"
+        }
+      ],
+      "time": [
+        {
+          "gr86": [
+            {
+              "name": "pit",
+              "time": 47
+            },
+            {
+              "name": "dt",
+              "time": 16
+            }
+          ]
         }
       ]
     },
@@ -5981,8 +6347,8 @@
       "trackId": "sebring international",
       "country": "US",
       "length": 5954,
-      "pitentry": 0.962,
-      "pitexit": 0.08,
+      "pitentry": 0.973,
+      "pitexit": 0.048,
       "turn": [
         {
           "name": "Turn One",
@@ -6136,7 +6502,31 @@
           "gt3": [
             {
               "name": "dt",
-              "time": 25
+              "time": 19
+            },
+            {
+              "name": "pit",
+              "time": 36
+            }
+          ],
+          "gtp": [
+            {
+              "name": "pit",
+              "time": 33
+            },
+            {
+              "name": "dt",
+              "time": 16
+            }
+          ],
+          "lmp2": [
+            {
+              "name": "pit",
+              "time": 32
+            },
+            {
+              "name": "dt",
+              "time": 15
             }
           ]
         }
@@ -6670,8 +7060,8 @@
       "trackId": "spa 2024 up",
       "country": "BE",
       "length": 6930,
-      "pitentry": 0.971,
-      "pitexit": 0.065,
+      "pitentry": 0.988,
+      "pitexit": 0.041,
       "turn": [
         {
           "start": 0.046,
@@ -6777,6 +7167,30 @@
         {
           "marker": 1,
           "name": "5"
+        }
+      ],
+      "time": [
+        {
+          "gt4": [
+            {
+              "name": "pit",
+              "time": 65
+            },
+            {
+              "name": "dt",
+              "time": 11
+            }
+          ],
+          "mx5": [
+            {
+              "name": "pit",
+              "time": 66
+            },
+            {
+              "name": "dt",
+              "time": 9
+            }
+          ]
         }
       ]
     },
@@ -7130,8 +7544,8 @@
       "trackId": "spielberg gp",
       "country": "AT",
       "length": 4280,
-      "pitentry": 0.89,
-      "pitexit": 0.112,
+      "pitentry": 0.982,
+      "pitexit": 0.066,
       "turn": [
         {
           "start": 0.075,
@@ -7181,6 +7595,20 @@
         {
           "marker": 1,
           "name": "3"
+        }
+      ],
+      "time": [
+        {
+          "gte": [
+            {
+              "name": "pit",
+              "time": 25
+            },
+            {
+              "name": "dt",
+              "time": 11
+            }
+          ]
         }
       ]
     },
@@ -7342,8 +7770,8 @@
       "country": "US",
       "year": 2014,
       "length": 3200,
-      "pitentry": 0.96,
-      "pitexit": 0.02,
+      "pitentry": 0.879,
+      "pitexit": 0.949,
       "turn": [
         {
           "start": 0.141,
@@ -7389,6 +7817,20 @@
           "marker": 1,
           "name": "3"
         }
+      ],
+      "time": [
+        {
+          "gr86": [
+            {
+              "name": "pit",
+              "time": 45
+            },
+            {
+              "name": "dt",
+              "time": 8
+            }
+          ]
+        }
       ]
     },
     "summit summit short": {
@@ -7417,8 +7859,8 @@
       "country": "JP",
       "year": 2009,
       "length": 5750,
-      "pitentry": 0.962,
-      "pitexit": 0.07,
+      "pitentry": 0.994,
+      "pitexit": 0.063,
       "turn": [
         {
           "start": 0.104,
@@ -7508,6 +7950,30 @@
         {
           "marker": 1,
           "name": "6"
+        }
+      ],
+      "time": [
+        {
+          "gt3": [
+            {
+              "name": "pit",
+              "time": 27
+            },
+            {
+              "name": "dt",
+              "time": 11
+            }
+          ],
+          "gte": [
+            {
+              "name": "pit",
+              "time": 28
+            },
+            {
+              "name": "dt",
+              "time": 12
+            }
+          ]
         }
       ]
     },
@@ -8138,8 +8604,8 @@
       "trackId": "virginia 2022 grand",
       "country": "US",
       "length": 6598,
-      "pitentry": 0.922,
-      "pitexit": 0.013,
+      "pitentry": 0.945,
+      "pitexit": 0.998,
       "turn": [
         {
           "start": 0.051,
@@ -8379,6 +8845,20 @@
         {
           "marker": 1,
           "name": "6"
+        }
+      ],
+      "time": [
+        {
+          "gr86": [
+            {
+              "name": "pit",
+              "time": 89
+            },
+            {
+              "name": "dt",
+              "time": 14
+            }
+          ]
         }
       ]
     },
@@ -8725,21 +9205,9 @@
       ],
       "time": [
         {
-          "SUP": [
+          "sup": [
             {
-              "name": "tyres+60L",
-              "time": 38
-            },
-            {
-              "name": "tyres+80L",
-              "time": 46
-            },
-            {
-              "name": "tyres+100L",
-              "time": 66
-            },
-            {
-              "name": "tyres",
+              "name": "pit",
               "time": 35
             }
           ]
@@ -8839,7 +9307,7 @@
         {
           "gt3": [
             {
-              "name": "sg30",
+              "name": "pit",
               "time": 78
             },
             {
@@ -8884,7 +9352,23 @@
           "marker": 1,
           "name": "5"
         }
-      ]
+      ],
+      "time": [
+        {
+          "gr86": [
+            {
+              "name": "pit",
+              "time": 34
+            },
+            {
+              "name": "dt",
+              "time": 23
+            }
+          ]
+        }
+      ],
+      "pitentry": 0.953,
+      "pitexit": 0.041
     },
     "winton club": {
       "name": "Winton Motor Raceway - Club Circuit",
@@ -9067,8 +9551,8 @@
       "trackId": "zandvoort 2023 gp",
       "country": "NL",
       "length": 4210,
-      "pitentry": 0.965,
-      "pitexit": 0.095,
+      "pitentry": 0.993,
+      "pitexit": 0.049,
       "turn": [
         {
           "start": 0.05,
@@ -9146,6 +9630,40 @@
         {
           "marker": 1,
           "name": "3"
+        }
+      ],
+      "time": [
+        {
+          "sr8": [
+            {
+              "name": "pit",
+              "time": 49
+            },
+            {
+              "name": "dt",
+              "time": 13
+            }
+          ],
+          "gr86": [
+            {
+              "name": "pit",
+              "time": 57
+            },
+            {
+              "name": "dt",
+              "time": 14
+            }
+          ],
+          "cup": [
+            {
+              "name": "pit",
+              "time": 72
+            },
+            {
+              "name": "dt",
+              "time": 11
+            }
+          ]
         }
       ]
     },

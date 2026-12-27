@@ -1,3 +1,4 @@
+import { useT } from '@irdashies/i18n';
 import { memo } from 'react';
 import { formatTimecode } from '@irdashies/types';
 import { useReplayTimecodeSnapshot } from '@irdashies/context';
@@ -28,6 +29,7 @@ export const GantryProgramBar = memo(
     liveSessionTime,
     isCutAway,
   }: GantryProgramBarProps) => {
+    const t = useT('widgets/gantry');
     const liveDot = (
       <span
         aria-hidden="true"
@@ -47,31 +49,37 @@ export const GantryProgramBar = memo(
               className={buttonClass}
             >
               {liveDot}
-              Go live
-            </button>
-            <span>Live: {formatTimecode(liveSessionTime)}</span>
-            <span>Current: {formatTimecode(sessionTime)}</span>
-            <button type="button" onClick={onStayHere} className={buttonClass}>
-              Make current live
+              {t('program.goLive')}
             </button>
             <span>
-              Cutaway:{' '}
-              {cutawaySessionTime === null
-                ? ''
-                : formatTimecode(cutawaySessionTime)}
+              {t('program.liveTime', { time: formatTimecode(liveSessionTime) })}
+            </span>
+            <span>
+              {t('program.currentTime', { time: formatTimecode(sessionTime) })}
+            </span>
+            <button type="button" onClick={onStayHere} className={buttonClass}>
+              {t('program.stay')}
+            </button>
+            <span>
+              {t('program.cutawayTime', {
+                time:
+                  cutawaySessionTime === null
+                    ? ''
+                    : formatTimecode(cutawaySessionTime),
+              })}
             </span>
             <button
               type="button"
               onClick={onResumeAtCut}
               className={buttonClass}
             >
-              Return to cutaway
+              {t('program.resume')}
             </button>
           </>
         ) : (
           <span className={controlClass + ' border-transparent'}>
             {liveDot}
-            Live
+            {t('program.live')}
           </span>
         )}
       </div>

@@ -1,4 +1,4 @@
-import { useSessionType } from '@irdashies/context';
+import { useSessionType } from '../SessionStore/SessionStore';
 import { trackStateSelectors, useTrackStateSelector } from '../ChannelStore';
 
 export type SessionType =

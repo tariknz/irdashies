@@ -43,6 +43,26 @@ function makeIncident(id: string): Incident {
 // So the storage module should accept an optional storageDir param for testability
 
 describe('incidentStorage', () => {
+  it('never merges, clears or prunes a legacy zero-ID incident log', async () => {
+    const storage = await import('./incidentStorage');
+    const file = path.join(tmpDir, 'incidents-0.json');
+    const original = JSON.stringify([makeIncident('old')]);
+    fs.writeFileSync(file, original);
+    fs.utimesSync(file, 1, 1);
+    expect(await storage.loadIncidents('0', tmpDir)).toEqual([]);
+    expect(await storage.listArchivedIncidentSessions('0', tmpDir)).toEqual([]);
+    await storage.appendIncident('0', makeIncident('new'), tmpDir);
+    await storage.appendIncident('live:2', makeIncident('new'), tmpDir);
+    await storage.clearIncidents('0', tmpDir);
+    await storage.flushIncidentsOnShutdown();
+    expect(fs.readFileSync(file, 'utf8')).toBe(original);
+    for (let i = 1; i <= 5; i++)
+      fs.writeFileSync(path.join(tmpDir, `incidents-${i}.json`), original);
+    await storage.pruneOldSessions(5, tmpDir);
+    expect(fs.readFileSync(file, 'utf8')).toBe(original);
+    expect(fs.readdirSync(tmpDir)).toHaveLength(6);
+  });
+
   it('loadIncidents returns [] when no file exists', async () => {
     const { loadIncidents } = await import('./incidentStorage');
     const result = await loadIncidents('session123', tmpDir);
@@ -147,6 +167,43 @@ describe('incidentStorage', () => {
     expect(fs.existsSync(path.join(tmpDir, 'incidents-session123.json'))).toBe(
       false
     );
+  });
+
+  it('keeps read-only and cleared sessions off disk at shutdown', async () => {
+    const {
+      loadIncidents,
+      appendIncident,
+      clearIncidents,
+      flushIncidentsOnShutdown,
+    } = await import('./incidentStorage');
+    await loadIncidents('viewed', tmpDir);
+    await appendIncident('cleared', makeIncident('1'), tmpDir);
+    await clearIncidents('cleared', tmpDir);
+    await flushIncidentsOnShutdown();
+    expect(fs.readdirSync(tmpDir)).toEqual([]);
+  });
+
+  it('reports a failed clear and keeps pending incidents for a later save', async () => {
+    const {
+      appendIncident,
+      clearIncidents,
+      loadIncidents,
+      flushIncidentsOnShutdown,
+    } = await import('./incidentStorage');
+    const file = path.join(tmpDir, 'incidents-locked.json');
+    await appendIncident('locked', makeIncident('first'), tmpDir);
+    fs.mkdirSync(file);
+    await expect(clearIncidents('locked', tmpDir)).rejects.toThrow();
+    expect(
+      (await loadIncidents('locked', tmpDir)).map((incident) => incident.id)
+    ).toEqual(['first']);
+    fs.rmdirSync(file);
+    await flushIncidentsOnShutdown();
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toMatchObject([
+      { id: 'first' },
+    ]);
+    await clearIncidents('locked', tmpDir);
+    expect(fs.existsSync(file)).toBe(false);
   });
 
   it('pruneOldSessions keeps all when retention is "all"', async () => {

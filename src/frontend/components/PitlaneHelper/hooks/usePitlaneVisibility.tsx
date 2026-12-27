@@ -72,7 +72,6 @@ export const usePitlaneVisibility = (): boolean => {
       // Calculate distance from pit exit to player
       let distanceFromExit = (playerPct - pitExitPct) * trackLength;
 
-      // Handle wrap-around
       if (distanceFromExit < -trackLength * 0.5) {
         distanceFromExit += trackLength;
       } else if (distanceFromExit > trackLength * 0.5) {
@@ -123,7 +122,6 @@ export const usePitlaneVisibility = (): boolean => {
     // Calculate distance to pitbox
     let distanceToPitbox = (pitboxPct - playerPct) * trackLength;
 
-    // Handle wrap-around
     const halfTrack = trackLength * 0.5;
     const wrapThreshold = halfTrack + 10;
 

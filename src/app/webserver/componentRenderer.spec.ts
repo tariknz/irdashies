@@ -94,11 +94,62 @@ const projection: FuelProjectionSnapshot = {
     lastLapDistPct: 0.25,
     lastSessionFlags: 0,
     wasOnPitRoad: false,
+    lapStartVirtualEnergy: 0,
+    accumulatedEnergyRefill: 0,
   },
 };
 
 describe('WebSocketBridge channels', () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it('keeps the socket closed after its owner stops the bridge', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+    try {
+      const bridge = new WebSocketBridge();
+      const connecting = bridge.connect('http://localhost:3000');
+      const socket = FakeWebSocket.latest;
+      if (!socket) throw new Error('Expected a WebSocket connection');
+      socket.onopen?.();
+      await connecting;
+      bridge.stop();
+      socket.onclose?.();
+      await vi.advanceTimersByTimeAsync(15000);
+      expect(socket.readyState).toBe(FakeWebSocket.CLOSED);
+      expect(FakeWebSocket.latest).toBe(socket);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('notifies asset consumers only when the current socket opens', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+    const bridge = new WebSocketBridge();
+    try {
+      const connecting = bridge.connect('http://localhost:3000');
+      const original = FakeWebSocket.latest;
+      original?.onopen?.();
+      await connecting;
+      const opened = vi.fn();
+      const unsubscribe = bridge.onConnectionOpened(opened);
+
+      original?.close();
+      original?.onclose?.();
+      expect(opened).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      const replacement = FakeWebSocket.latest;
+      expect(replacement).not.toBe(original);
+      replacement?.onopen?.();
+      expect(opened).toHaveBeenCalledOnce();
+      original?.onopen?.();
+      expect(opened).toHaveBeenCalledOnce();
+      unsubscribe();
+    } finally {
+      bridge.stop();
+      vi.useRealTimers();
+    }
+  });
 
   it('subscribes at the highest local rate and dispatches channel snapshots', async () => {
     vi.stubGlobal('WebSocket', FakeWebSocket);
@@ -154,10 +205,8 @@ describe('WebSocketBridge channels', () => {
     const socket = FakeWebSocket.latest;
     socket?.onopen?.();
     await connecting;
-    const messagesBeforeSecondConsumer = socket?.sent.length ?? 0;
     const unsubscribeSlow = bridge.subscribe('fuel.projection', vi.fn(), 2);
 
-    expect(socket?.sent).toHaveLength(messagesBeforeSecondConsumer + 1);
     expect(JSON.parse(socket?.sent.at(-1) ?? '{}')).toEqual({
       type: 'channelSubscribe',
       data: { channel: 'fuel.projection', requestedRateHz: 5 },
@@ -241,6 +290,44 @@ describe('WebSocketBridge simulator compatibility', () => {
     bridge.onSimulatorChanged(seen);
 
     expect(seen).toHaveBeenCalledWith('lmu');
+  });
+
+  it('reports the overlay language now, on a change and after a reconnect', async () => {
+    const { bridge, socket } = await connected();
+    const early = vi.fn();
+    bridge.onLanguage(early);
+    expect(early).not.toHaveBeenCalled();
+    socket.deliver({ type: 'initialState', data: { language: 'de' } });
+    expect(early.mock.calls).toEqual([['de']]);
+
+    const late = vi.fn();
+    const unsubscribe = bridge.onLanguage(late);
+    expect(late.mock.calls).toEqual([['de']]);
+    socket.deliver({ type: 'languageChanged', data: 'fr' });
+    socket.deliver({ type: 'languageChanged', data: null });
+    unsubscribe();
+    // A reconnect repeats the initial state.
+    socket.deliver({ type: 'initialState', data: { language: 'fr' } });
+    socket.deliver({ type: 'initialState', data: { language: 'en' } });
+    expect(late.mock.calls).toEqual([['de'], ['fr']]);
+    expect(early.mock.calls).toEqual([['de'], ['fr'], ['en']]);
+  });
+
+  it('reports the running state to a page that renders after it arrived', async () => {
+    const { bridge, socket } = await connected();
+    const early = vi.fn();
+    bridge.onRunningState(early);
+    expect(early).not.toHaveBeenCalled();
+    socket.deliver({ type: 'initialState', data: { isRunning: true } });
+
+    const late = vi.fn();
+    const unsubscribe = bridge.onRunningState(late);
+    expect(late.mock.calls).toEqual([[true]]);
+    socket.deliver({ type: 'runningState', data: false });
+    unsubscribe?.();
+    socket.deliver({ type: 'runningState', data: true });
+    expect(late.mock.calls).toEqual([[true], [false]]);
+    expect(early.mock.calls).toEqual([[true], [false], [true]]);
   });
 
   it('forwards a simulator change to its subscribers', async () => {

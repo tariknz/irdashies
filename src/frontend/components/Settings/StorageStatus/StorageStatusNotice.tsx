@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { WarningCircleIcon } from '@phosphor-icons/react';
+import { useT } from '@irdashies/i18n';
 
 export const StorageStatusNotice = () => {
+  const t = useT('settings');
   const [diskFull, setDiskFull] = useState(false);
   useEffect(
     () =>
@@ -19,11 +21,8 @@ export const StorageStatusNotice = () => {
     >
       <WarningCircleIcon size={22} className="shrink-0" />
       <div>
-        <p className="font-semibold">Disk full — data cannot be saved</p>
-        <p className="text-sm">
-          Fuel history or reference laps cannot be saved. Free disk space to
-          resume saving.
-        </p>
+        <p className="font-semibold">{t('storageNotice.diskFull.title')}</p>
+        <p className="text-sm">{t('storageNotice.diskFull.description')}</p>
       </div>
     </div>
   );

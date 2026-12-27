@@ -3,6 +3,7 @@ import type {
   Session,
   Telemetry,
 } from '@irdashies/types';
+import { isArchivableSubSessionId, isTemporaryEvent } from '../eventHistory';
 import type { ChannelBus } from '../bridge/channelBus';
 import type { SessionLifecycle } from '../sessionLifecycle';
 import {
@@ -38,8 +39,8 @@ export class ReplayContextRuntime {
   private readonly processor: ReplayContextProcessor;
   private subscribers = 0;
   private lastSessionKey = '';
-  private readonly changeListeners = new Set<
-    (snapshot: ReplayContextSnapshot) => void
+  private readonly replayFileListeners = new Set<
+    (isReplayFile: boolean) => void
   >();
   private readonly disconnects: (() => void)[];
 
@@ -51,7 +52,11 @@ export class ReplayContextRuntime {
     private readonly knownUserIds: KnownUserIdRecorder,
     private readonly options: ReplayContextRuntimeOptions
   ) {
-    this.processor = new ReplayContextProcessor(archive, knownUserIds);
+    this.processor = new ReplayContextProcessor(
+      archive,
+      knownUserIds,
+      options.isLiveSource
+    );
     this.disconnects = [
       this.processor.onChange((snapshot) => this.onChanged(snapshot)),
       lifecycle.onEnter((event) =>
@@ -94,25 +99,38 @@ export class ReplayContextRuntime {
     return this.processor.snapshot();
   }
 
-  /** False while a replay file is loaded that irDashies did not record. */
-  canReadArchive(): boolean {
-    const { mode, provenance } = this.processor.snapshot();
-    return mode !== 'replayFile' || provenance === 'archived';
+  /** Temporary history is only available during the live event that owns it. */
+  canReadArchive(eventId?: string): boolean {
+    const { mode, provenance, subSessionId } = this.processor.snapshot();
+    if (!this.options.isLiveSource()) return false;
+    if (eventId && isTemporaryEvent(eventId)) {
+      return (
+        mode !== 'replayFile' &&
+        !!subSessionId &&
+        !isArchivableSubSessionId(subSessionId)
+      );
+    }
+    return (
+      isArchivableSubSessionId(subSessionId) &&
+      (eventId === undefined || eventId === subSessionId) &&
+      (mode !== 'replayFile' || provenance === 'archived')
+    );
   }
 
   isReplayFile(): boolean {
     return this.processor.snapshot().mode === 'replayFile';
   }
 
-  onChange(cb: (snapshot: ReplayContextSnapshot) => void): () => void {
-    this.changeListeners.add(cb);
-    return () => this.changeListeners.delete(cb);
+  watchReplayFile(listener: (isReplayFile: boolean) => void): () => void {
+    listener(this.isReplayFile());
+    this.replayFileListeners.add(listener);
+    return () => this.replayFileListeners.delete(listener);
   }
 
   dispose(): void {
     this.disconnects.forEach((disconnect) => disconnect());
     this.disconnects.length = 0;
-    this.changeListeners.clear();
+    this.replayFileListeners.clear();
   }
 
   /** Logs what the §4.1 spike needs to check, once per session identity. */
@@ -148,9 +166,9 @@ export class ReplayContextRuntime {
       `[ReplayContext] mode=${snapshot.mode} provenance=${snapshot.provenance} subSessionId=${snapshot.subSessionId || '(none)'} archivedSessions=[${snapshot.archivedSessionNums.join(',')}]`
     );
     this.bus.publish(CHANNEL, snapshot);
-    for (const cb of this.changeListeners) {
+    for (const listener of this.replayFileListeners) {
       try {
-        cb(snapshot);
+        listener(snapshot.mode === 'replayFile');
       } catch (err) {
         logger.error('[ReplayContext] Change listener failed:', err);
       }

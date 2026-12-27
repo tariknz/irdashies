@@ -5,6 +5,7 @@ import type {
   Telemetry,
 } from '@irdashies/types';
 import type { ReferenceLapPersistence } from './ReferenceLapProcessor';
+import { CameraStateProcessor } from './CameraStateProcessor';
 import { CarSpeedsProcessor } from './CarSpeedsProcessor';
 import { BlindSpotProcessor } from './BlindSpotProcessor';
 import { DriverControlsProcessor } from './DriverControlsProcessor';
@@ -12,11 +13,22 @@ import { FuelProjectionProcessor } from './FuelProjectionProcessor';
 import { LapLogProcessor } from './LapLogProcessor';
 import { LapTimesProcessor } from './LapTimesProcessor';
 import { LapTraceSampleProcessor } from './LapTraceSampleProcessor';
+import {
+  SessionBestLapProcessor,
+  type SessionBestLapStore,
+} from './SessionBestLapProcessor';
+import { SessionBestLapHolder } from '../services/sessionBestLapHolder';
+import {
+  memoryOverlay,
+  PitStopEstimateProcessor,
+  type PitStopEstimateDependencies,
+} from './PitStopEstimateProcessor';
 import type {
   AnyProcessorDefinition,
   ProcessorMetrics,
   ProcessorDefinition,
 } from './ProcessorHost';
+import { officialRace } from './pitStop/observer';
 import { ProcessorHost } from './ProcessorHost';
 import type { ChannelBus } from '../bridge/channelBus';
 import type { SessionLifecycle } from '../sessionLifecycle';
@@ -38,14 +50,20 @@ import { CarDynamicsProcessor } from './CarDynamicsProcessor';
 import { SessionTimingProcessor } from './SessionTimingProcessor';
 import { StandingsProcessor } from './StandingsProcessor';
 import { TrackStateProcessor } from './TrackStateProcessor';
+import { MapDriverStatusProcessor } from './MapDriverStatusProcessor';
 import type { PoleSideSettings } from '@irdashies/types';
 
 interface ProcessorRegistryOptions {
   referenceLapPersistence: ReferenceLapPersistence;
+  fuelClock?: () => number;
   /** The radar's dev tuning from the current dashboard; defaults without. */
   radarTuning?: () => RadarProcessorTuning;
   /** The player's own pole side per track; the table's without. */
   radarPoleSides?: PoleSideSettings;
+  sessionBest?: {
+    store: SessionBestLapStore;
+    maxDrivers: () => number;
+  };
   /** The race plan in use and its history; without it there is no plan. */
   racePlan?: {
     getPlan: () => RacePlanSelection | null;
@@ -53,6 +71,19 @@ interface ProcessorRegistryOptions {
     /** Epoch milliseconds; defaults to Date.now. */
     now?: () => number;
   };
+  validatePitStops?: boolean;
+  /** Learned pit timings. Without it the pit exit estimate stays hidden. */
+  pitStopEstimate?: Pick<
+    PitStopEstimateDependencies,
+    | 'persistence'
+    | 'pitLane'
+    | 'onPitLaneChange'
+    | 'personalBest'
+    | 'report'
+    | 'now'
+    | 'pitTimingCatalogue'
+    | 'catalogueWithdrawal'
+  >;
 }
 
 interface DefaultProcessorHostOptions extends ProcessorRegistryOptions {
@@ -78,15 +109,21 @@ const noLapTimes: LapTimesSnapshot = {
   version: 0,
 };
 
+const tapeClock = () => 0;
+
 const defineProcessor = <K extends AnyProcessorDefinition['channel']>(
   definition: ProcessorDefinition<K>
 ): ProcessorDefinition<K> => definition;
 
 export const createProcessorDefinitions = ({
   referenceLapPersistence,
+  fuelClock,
   radarTuning,
   radarPoleSides,
   racePlan,
+  sessionBest,
+  pitStopEstimate,
+  validatePitStops,
 }: ProcessorRegistryOptions): readonly AnyProcessorDefinition[] => [
   defineProcessor({
     channel: 'blind-spot.snapshot',
@@ -95,13 +132,16 @@ export const createProcessorDefinitions = ({
   }),
   defineProcessor({
     channel: 'fuel.projection',
+    retainWhenInactive: true,
     metricsPrefix: 'fuelProjection',
-    create: ({ sourceReplay }) => new FuelProjectionProcessor({ sourceReplay }),
+    create: ({ sourceReplay }) =>
+      new FuelProjectionProcessor({ sourceReplay, clock: fuelClock }),
   }),
   defineProcessor({
     channel: 'lap-times.snapshot',
     // Gantry's last-lap columns need the history built while it was minimised.
     processWhileHidden: true,
+    processWhileUnsubscribed: true,
     metricsPrefix: 'lapTimes',
     create: () => new LapTimesProcessor(),
   }),
@@ -124,11 +164,46 @@ export const createProcessorDefinitions = ({
   defineProcessor({
     channel: 'relative-gaps.snapshot',
     dependencies: ['reference-laps.snapshot'],
+    followSubscriberRate: true,
     metricsPrefix: 'relativeGap',
     create: ({ snapshot }) =>
       new RelativeGapProcessor({
         snapshot: () => snapshot('reference-laps.snapshot') ?? noReferenceLaps,
       }),
+  }),
+  defineProcessor({
+    channel: 'pit-stop-estimate.snapshot',
+    dependencies: [
+      'reference-laps.snapshot',
+      'fuel.projection',
+      'lap-times.snapshot',
+    ],
+    // Keep learning from other cars' stops while the map is minimised.
+    processWhileHidden: true,
+    recordWithoutSubscribers: validatePitStops,
+    sessionRecorder: pitStopEstimate && {
+      when: officialRace,
+      dependencies: ['reference-laps.snapshot'],
+    },
+    metricsPrefix: 'pitStopEstimate',
+    create: ({ aggregateReplay, snapshot }) =>
+      new PitStopEstimateProcessor(
+        pitStopEstimate
+          ? {
+              // Tape playback gets only the inputs it can use offline.
+              ...(aggregateReplay
+                ? {
+                    pitLane: pitStopEstimate.pitLane,
+                    persistence: memoryOverlay(pitStopEstimate.persistence),
+                    now: tapeClock,
+                  }
+                : pitStopEstimate),
+              referenceLaps: () => snapshot('reference-laps.snapshot'),
+              fuel: () => snapshot('fuel.projection'),
+              lapTimes: () => snapshot('lap-times.snapshot'),
+            }
+          : null
+      ),
   }),
   defineProcessor({
     channel: 'sector-timing.snapshot',
@@ -140,6 +215,7 @@ export const createProcessorDefinitions = ({
     metricsPrefix: 'standings',
     // Retain finish crossings when subscribed overlays are temporarily hidden.
     processWhileHidden: true,
+    processWhileUnsubscribed: true,
     create: () => new StandingsProcessor(),
   }),
   defineProcessor({
@@ -155,6 +231,7 @@ export const createProcessorDefinitions = ({
   defineProcessor({
     channel: 'session-timing.snapshot',
     dependencies: ['lap-times.snapshot'],
+    retainWhenInactive: true,
     metricsPrefix: 'sessionTiming',
     create: ({ snapshot }) =>
       new SessionTimingProcessor(
@@ -163,6 +240,7 @@ export const createProcessorDefinitions = ({
   }),
   defineProcessor({
     channel: 'session-bar.snapshot',
+    retainWhenInactive: true,
     metricsPrefix: 'sessionBar',
     create: () => new SessionBarProcessor(),
   }),
@@ -192,9 +270,32 @@ export const createProcessorDefinitions = ({
     create: () => new TrackStateProcessor(),
   }),
   defineProcessor({
+    channel: 'map-driver-status.snapshot',
+    metricsPrefix: 'mapDriverStatus',
+    create: () => new MapDriverStatusProcessor(),
+  }),
+  defineProcessor({
+    channel: 'camera.state',
+    metricsPrefix: 'cameraState',
+    create: () => new CameraStateProcessor(),
+  }),
+  defineProcessor({
     channel: 'lap-trace.sample',
     metricsPrefix: 'lapTraceSample',
     create: () => new LapTraceSampleProcessor(),
+  }),
+  defineProcessor({
+    channel: 'lap-trace.session-best',
+    processWhileHidden: true,
+    metricsPrefix: 'sessionBestLap',
+    create: ({ aggregateReplay }) =>
+      new SessionBestLapProcessor({
+        store:
+          sessionBest && !aggregateReplay
+            ? sessionBest.store
+            : new SessionBestLapHolder(),
+        maxDrivers: sessionBest?.maxDrivers,
+      }),
   }),
   defineProcessor({
     channel: 'lap-log.snapshot',
@@ -205,6 +306,7 @@ export const createProcessorDefinitions = ({
     channel: 'race-plan.progress',
     // Stint history is built over the whole race, so a minimised Gantry keeps it.
     processWhileHidden: true,
+    processWhileUnsubscribed: true,
     metricsPrefix: 'racePlanProgress',
     create: ({ aggregateReplay, sourceReplay }) =>
       new RacePlanProgressProcessor({

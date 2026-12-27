@@ -1,5 +1,6 @@
 import {
   channelRegistry,
+  requestedChannelRate,
   type ChannelBridge,
   type ChannelName,
   type ChannelPayloads,
@@ -51,7 +52,7 @@ export class ChannelSelectionStore<
     private readonly parent: ChannelSnapshotStore<K>,
     selector: ChannelSelector<K, Selected>,
     equality: ChannelEquality<Selected>,
-    readonly rateHz?: number,
+    public rateHz?: number,
     private readonly enabled = true
   ) {
     this.selector = selector;
@@ -82,6 +83,12 @@ export class ChannelSelectionStore<
     this.selector = selector;
     this.equality = equality;
     this.parent.refresh(this);
+  }
+
+  setRateHz(rateHz: number | undefined): void {
+    if (this.rateHz === rateHz) return;
+    this.rateHz = rateHz;
+    this.parent.updateRate(this);
   }
 
   evaluate(
@@ -198,6 +205,10 @@ export class ChannelSnapshotStore<K extends ChannelName> {
     selection.refresh(this.now());
   }
 
+  updateRate(selection: ChannelSelection<K>): void {
+    if (this.selections.has(selection)) this.syncBridgeSubscription();
+  }
+
   report(error: unknown): void {
     try {
       this.onError(error);
@@ -227,7 +238,7 @@ export class ChannelSnapshotStore<K extends ChannelName> {
       return;
     }
 
-    const requestedRateHz = this.aggregateRateHz();
+    const requestedRateHz = requestedChannelRate(this.channel, this.selections);
     if (this.unsubscribeBridge && this.subscribedRateHz === requestedRateHz) {
       return;
     }
@@ -241,23 +252,6 @@ export class ChannelSnapshotStore<K extends ChannelName> {
     this.unsubscribeBridge = nextUnsubscribe;
     this.subscribedRateHz = requestedRateHz;
     previousUnsubscribe?.();
-  }
-
-  private aggregateRateHz(): number | undefined {
-    const definition = channelRegistry[this.channel];
-    const defaultRateHz =
-      definition.kind === 'snapshot' ? definition.defaultRateHz : undefined;
-    let requestedRateHz: number | undefined;
-    for (const selection of this.selections) {
-      const currentRateHz = selection.rateHz ?? defaultRateHz;
-      if (
-        currentRateHz !== undefined &&
-        (requestedRateHz === undefined || currentRateHz > requestedRateHz)
-      ) {
-        requestedRateHz = currentRateHz;
-      }
-    }
-    return requestedRateHz;
   }
 }
 

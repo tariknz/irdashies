@@ -22,6 +22,7 @@ import { SettingsMenu } from './SettingsMenu';
 import { AppUpdateStatusProvider } from './AppUpdateStatusContext';
 import { AppUpdateNotice } from './components/AppUpdateNotice';
 import { HeaderProfilePicker } from './components/HeaderProfilePicker';
+import { LeagueModeLink } from './components/LeagueModeLink';
 import { settingsPageKind, type SettingsPageKind } from './settingsPageKind';
 import { widgetSettingsType } from './widgetSettingsType';
 import {
@@ -35,6 +36,7 @@ import { ReleaseNotesStatusProvider } from './ReleaseNotes/ReleaseNotesStatusCon
 import { ReleaseNotesAnnouncement } from './ReleaseNotes/ReleaseNotesAnnouncement';
 import { GitHubStarPrompt } from './GitHubStarPrompt/GitHubStarPrompt';
 import { SettingsPreviewPanelContext } from '@irdashies/domain/widgetPreview/settingsPreviewContext';
+import { useT } from '@irdashies/i18n';
 
 /** How many overlay pages Back to overlays can walk back through. */
 const VISITED_OVERLAYS = 20;
@@ -43,17 +45,15 @@ const VISITED_OVERLAYS = 20;
 const RESTORED = { restoredWidgetPage: true };
 
 const PAGE_HEADINGS: Record<SettingsPageKind, string> = {
-  app: 'App settings',
-  tool: 'Tools',
-  broadcast: 'Broadcast Settings',
-  overlay: 'Overlay Settings',
+  app: 'layout.area.app',
+  tool: 'layout.area.tool',
+  overlay: 'layout.area.overlay',
 };
 
 const MAIN_LABELS: Record<SettingsPageKind, string> = {
-  app: 'App settings page',
-  tool: 'Tools page',
-  broadcast: 'Broadcast settings page',
-  overlay: 'Overlay settings page',
+  app: 'layout.areaPage.app',
+  tool: 'layout.areaPage.tool',
+  overlay: 'layout.areaPage.overlay',
 };
 
 export const SettingsLayout = () => (
@@ -63,7 +63,8 @@ export const SettingsLayout = () => (
 );
 
 const SettingsLayoutContent = () => {
-  const previewPanelWidth = useState(420);
+  const t = useT('settings');
+  const previewPanelWidth = useState<number>();
   const { bridge, isDemoMode, toggleDemoMode, currentDashboard } =
     useDashboard();
   // Without a trailing slash: TrailingSlashRedirect at the route sees to it.
@@ -75,12 +76,10 @@ const SettingsLayoutContent = () => {
   const pageKind = settingsPageKind(pathname);
   const appPage = pageKind === 'app';
   const toolPage = pageKind === 'tool';
-  const broadcastPage = pageKind === 'broadcast';
   const lastApp = useRef('/settings/general');
   // Tool pages are neither overlays nor app settings: they keep their own
   // last page, so Back to overlays never lands on one.
   const lastTool = useRef('/settings/profiles');
-  const lastBroadcast = useRef('/settings/broadcast');
   // The widget page open when irDashies last quit, read once at start.
   const [storedWidgetPage] = useState(readLastWidgetPage);
   // The overlay pages visited this session, oldest first.
@@ -116,8 +115,7 @@ const SettingsLayoutContent = () => {
   useEffect(() => {
     if (appPage) lastApp.current = pathname;
     else if (toolPage) lastTool.current = pathname;
-    else if (broadcastPage) lastBroadcast.current = pathname;
-  }, [appPage, toolPage, broadcastPage, pathname]);
+  }, [appPage, toolPage, pathname]);
   // Only a page that counts goes on the way back or is kept to reopen:
   // passing through the Telemetry Inspector changes neither.
   useEffect(() => {
@@ -195,7 +193,7 @@ const SettingsLayoutContent = () => {
   };
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   // Settings open on the widget page left last, while it can be reopened.
@@ -203,14 +201,10 @@ const SettingsLayoutContent = () => {
   // Back to overlays: the latest overlay page visited this session that
   // still exists. A profile switch can take a layout copy away without
   // remounting this, and then the one before it is the way back.
-  const leavesForOverlays = (path: string) =>
-    !broadcastPage || settingsPageKind(path) !== 'broadcast';
   const overlayReturn =
     visitedOverlays.current.findLast(
-      (path) =>
-        existingWidgetPage(path, hasWidgetPage) !== undefined &&
-        leavesForOverlays(path)
-    ) ?? (leavesForOverlays(startPage) ? startPage : DEFAULT_WIDGET_PAGE);
+      (path) => existingWidgetPage(path, hasWidgetPage) !== undefined
+    ) ?? startPage;
 
   return (
     <ReleaseNotesStatusProvider>
@@ -223,14 +217,14 @@ const SettingsLayoutContent = () => {
           }}
           className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:rounded-md focus:bg-slate-800 focus:px-4 focus:py-2 focus:text-slate-200 [-webkit-app-region:no-drag]"
         >
-          Skip to settings
+          {t('layout.skipToSettings')}
         </a>
         {!appPage && (
           <Link
             to={lastApp.current}
             className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:rounded-md focus:bg-slate-800 focus:px-4 focus:py-2 focus:text-slate-200 [-webkit-app-region:no-drag]"
           >
-            Go to App settings
+            {t('layout.goAppSettings')}
           </Link>
         )}
         <ReleaseNotesAnnouncement />
@@ -247,7 +241,7 @@ const SettingsLayoutContent = () => {
               'calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 1rem)',
           }}
         >
-          <h1 className="sr-only">{PAGE_HEADINGS[pageKind]}</h1>
+          <h1 className="sr-only">{t(PAGE_HEADINGS[pageKind])}</h1>
           <div className="flex min-w-0 items-center gap-3">
             <img src={logo} alt="" className="h-7 w-7 shrink-0" />
             <span className="hidden shrink-0 text-lg font-semibold tracking-[-0.04em] text-white md:inline">
@@ -258,6 +252,7 @@ const SettingsLayoutContent = () => {
                 if (pathname === '/settings/profiles') mainRef.current?.focus();
               }}
             />
+            <LeagueModeLink />
           </div>
           <div className="hidden min-w-0 items-center justify-self-center gap-2 text-xs text-slate-400 sm:flex">
             {simulatorName && (
@@ -266,7 +261,9 @@ const SettingsLayoutContent = () => {
                   className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400"
                   aria-hidden="true"
                 />
-                <span className="truncate">{simulatorName} connected</span>
+                <span className="truncate">
+                  {t('layout.simulatorConnected', { simulator: simulatorName })}
+                </span>
               </>
             )}
           </div>
@@ -274,25 +271,37 @@ const SettingsLayoutContent = () => {
             <button
               type="button"
               onClick={toggleDemoMode}
-              aria-label={isDemoMode ? 'Exit Demo' : 'Demo Mode'}
-              title={isDemoMode ? 'Exit Demo' : 'Demo Mode'}
+              aria-label={
+                isDemoMode
+                  ? t('layout.demoMode.exit')
+                  : t('layout.demoMode.enter')
+              }
+              title={
+                isDemoMode
+                  ? t('layout.demoMode.exit')
+                  : t('layout.demoMode.enter')
+              }
               aria-pressed={isDemoMode}
               className="flex min-h-8 items-center gap-2 rounded-md border border-settings-boundary bg-slate-800 px-2 py-1 text-sm font-semibold transition-colors hover:border-accent-400 lg:px-3 aria-pressed:border-accent-400 aria-pressed:text-accent-300"
             >
               <PresentationChartIcon size={16} weight="bold" />
               <span className="hidden lg:inline">
-                {isDemoMode ? 'Exit Demo' : 'Demo Mode'}
+                {isDemoMode
+                  ? t('layout.demoMode.exit')
+                  : t('layout.demoMode.enter')}
               </span>
             </button>
             <button
               type="button"
               onClick={handleToggleLock}
-              aria-label="Edit Layout"
-              title={`Edit Layout (${editModeAccelerator})`}
+              aria-label={t('layout.editLayout')}
+              title={t('layout.editLayout.title', {
+                shortcut: editModeAccelerator,
+              })}
               className="flex min-h-8 items-center gap-2 rounded-md border border-settings-boundary bg-slate-800 px-2 py-1 text-sm font-semibold transition-colors hover:border-accent-400 lg:px-3"
             >
               <LockIcon size={16} weight="bold" />
-              <span className="hidden lg:inline">Edit Layout</span>
+              <span className="hidden lg:inline">{t('layout.editLayout')}</span>
               <kbd className="ml-1 hidden rounded bg-black/20 px-1 text-xs lg:inline">
                 {editModeAccelerator}
               </kbd>
@@ -302,24 +311,21 @@ const SettingsLayoutContent = () => {
         <AppUpdateNotice />
         <StorageStatusNotice />
         <div className="flex min-h-0 flex-1">
-          {/* Left Column - Widget Menu */}
           <SettingsMenu
             appTo={lastApp.current}
             toolsTo={lastTool.current}
-            broadcastTo={lastBroadcast.current}
             returnTo={overlayReturn}
           />
 
-          {/* Right Column - Widget Settings */}
           <main
             id="settings-content"
             ref={mainRef}
             tabIndex={-1}
-            aria-label={MAIN_LABELS[pageKind]}
+            aria-label={t(MAIN_LABELS[pageKind])}
             className="min-w-0 flex-1 bg-slate-900 px-4 pt-4 pb-3 focus:outline-none lg:px-7 lg:pt-7"
           >
             <div
-              className={`mx-auto flex h-full flex-col overflow-hidden ${appPage ? 'max-w-[960px]' : 'max-w-[1440px]'}`}
+              className={`mx-auto flex h-full w-full flex-col overflow-hidden ${appPage ? 'max-w-[960px]' : ''} ${toolPage ? 'max-w-[1440px]' : ''}`}
             >
               <SettingsPreviewPanelContext value={previewPanelWidth}>
                 <Routes>

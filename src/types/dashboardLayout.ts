@@ -1,4 +1,5 @@
 import type { SimulatorPreference } from './simulators';
+import type { ProfileLeague } from './league';
 
 /**
  * Represents the layout of a widget on a dashboard.
@@ -14,6 +15,13 @@ export interface WidgetLayout {
   height: number;
 }
 
+export interface WidgetCorners {
+  tl: number;
+  tr: number;
+  br: number;
+  bl: number;
+}
+
 export interface DashboardWidget {
   /** Unique instance ID of the widget. */
   id: string;
@@ -27,6 +35,8 @@ export interface DashboardWidget {
   layout: WidgetLayout;
   /** Content scale in percent, independent of the layout. Unset means 100%. */
   scale?: number;
+  /** Per-corner radius in px, overriding the general Corner Radius. */
+  corners?: WidgetCorners;
   /** Configuration for the widget. */
   config?: Record<string, unknown>;
   /**
@@ -122,6 +132,8 @@ export interface GeneralSettingsType {
    */
   simulator?: SimulatorPreference;
   compactMode?: 'off' | 'compact' | 'ultra';
+  /** Overlay corner roundness in percent of the default; 0 is square. */
+  cornerRadius?: number;
   overlayAlwaysOnTop?: boolean;
   /** Experimental individual windows while locked; unset retains display windows. */
   overlayWindowMode?: 'display' | 'widget';
@@ -134,6 +146,8 @@ export interface GeneralSettingsType {
   editMode?: {
     pixelDistances?: boolean;
     snapToGrid?: boolean;
+    /** Resizing a widget in Edit Layout scales its content too. Off by default. */
+    resizeScalesContent?: boolean;
   };
   /** Driver tag groups and assignments for overlays */
   driverTagSettings?: DriverTagSettings;
@@ -157,6 +171,7 @@ export interface DashboardProfile {
     fontSize?: FontSize;
     colorPalette?: GeneralSettingsType['colorPalette'];
   };
+  league?: ProfileLeague;
 }
 
 export interface DashboardLayout {

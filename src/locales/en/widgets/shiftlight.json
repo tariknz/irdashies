@@ -1,0 +1,11 @@
+{
+  "display.rpm.short": "RPM",
+  "display.shift.short": "SHIFT",
+  "manifest.background.opacity.label": "Background Opacity",
+  "manifest.showOnlyWhenOnTrack.description": "If enabled, Shift Light will only be shown when driving",
+  "manifest.showOnlyWhenOnTrack.label": "Show only when on track",
+  "manifest.showRpmText.label": "Show RPM Text",
+  "settings.customShiftPoints.description": "If enabled, custom shift points will be displayed",
+  "settings.page.description": "Configure the Shift Light. Hint: enable 'Show RPM Text' to see where the box is.",
+  "settings.page.title": "Shift Light"
+}

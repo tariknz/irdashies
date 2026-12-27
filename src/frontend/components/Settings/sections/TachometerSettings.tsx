@@ -1,4 +1,5 @@
 import { useStoredTab } from '../hooks/useStoredTab';
+import { useT } from '@irdashies/i18n';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
 import {
   TachometerWidgetSettings,
@@ -7,7 +8,10 @@ import {
 import { useDashboard } from '@irdashies/context';
 import { SessionVisibility } from '../components/SessionVisibility';
 import { SettingsSection } from '../components/SettingSection';
-import { SettingToggleRow } from '../components/SettingToggleRow';
+import {
+  SettingCheckboxRow,
+  SettingToggleRow,
+} from '../components/SettingToggleRow';
 import { SettingDivider } from '../components/SettingDivider';
 import { TabButton } from '../components/TabButton';
 import { SettingsTabBar } from '../components/SettingsTabBar';
@@ -21,10 +25,15 @@ const SettingProp = settingPropFor(SETTING_ID);
 
 const defaultConfig = getWidgetDefaultConfig('tachometer');
 
-export const TachometerSettings = () => {
+export const TachometerSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
+  const t = useT('widgets/tachometer');
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   ) as TachometerWidgetSettings | undefined;
   const settings: TachometerWidgetSettings = {
     enabled: savedSettings?.enabled ?? false,
@@ -40,15 +49,15 @@ export const TachometerSettings = () => {
   ]);
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   return (
     <BaseSettingsSection
-      title="Tachometer"
-      description="Configure the tachometer."
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings}
-      widgetId="tachometer"
+      widgetId={widgetId}
     >
       {(handleConfigChange) => {
         const config = settings.config;
@@ -69,35 +78,36 @@ export const TachometerSettings = () => {
             onChange={handleConfigChange}
           >
             <div className="space-y-6">
-              {/* Tabs */}
               <SettingsTabBar>
                 <TabButton
                   id="display"
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Display
+                  {t('common:settingsPage.tab.display')}
                 </TabButton>
                 <TabButton
                   id="options"
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Custom Shift Points
+                  {t('common:settingsPage.tab.customShiftPoints')}
                 </TabButton>
                 <TabButton
                   id="visibility"
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Visibility
+                  {t('common:settingsPage.tab.visibility')}
                 </TabButton>
               </SettingsTabBar>
 
-              {/* DISPLAY TAB */}
               {activeTab === 'display' && (
                 <>
-                  <SettingsSection title="Display" scaleWidgetId={SETTING_ID}>
+                  <SettingsSection
+                    title={t('common:settingsPage.display')}
+                    scaleWidgetId={widgetId}
+                  >
                     <SettingProp path="background.opacity" />
 
                     <SettingProp path="showRpmText" />
@@ -110,7 +120,7 @@ export const TachometerSettings = () => {
                     <SettingDivider />
 
                     <SettingToggleRow
-                      title="Show Oil Temperature"
+                      title={t('settings.showOilTemperature')}
                       enabled={oilTempEnabled}
                       onToggle={(newValue) =>
                         handleConfigChange({
@@ -126,11 +136,14 @@ export const TachometerSettings = () => {
                     {oilTempEnabled && (
                       <SettingsSection>
                         <SettingButtonGroupRow<'top' | 'bottom'>
-                          title="Oil Position"
+                          title={t('settings.oilPosition')}
                           value={oilTempPosition}
                           options={[
-                            { label: 'Top', value: 'top' },
-                            { label: 'Bottom', value: 'bottom' },
+                            { label: t('settings.position.top'), value: 'top' },
+                            {
+                              label: t('settings.position.bottom'),
+                              value: 'bottom',
+                            },
                           ]}
                           onChange={(v) =>
                             handleConfigChange({
@@ -143,7 +156,7 @@ export const TachometerSettings = () => {
                           }
                         />
                         <SettingSliderRow
-                          title="Oil Edge Offset"
+                          title={t('settings.oilEdgeOffset')}
                           value={oilTempEdgeOffset}
                           units="%"
                           min={0}
@@ -163,7 +176,7 @@ export const TachometerSettings = () => {
                     )}
 
                     <SettingToggleRow
-                      title="Show Water Temperature"
+                      title={t('settings.showWaterTemperature')}
                       enabled={waterTempEnabled}
                       onToggle={(newValue) =>
                         handleConfigChange({
@@ -179,11 +192,14 @@ export const TachometerSettings = () => {
                     {waterTempEnabled && (
                       <SettingsSection>
                         <SettingButtonGroupRow<'top' | 'bottom'>
-                          title="Water Position"
+                          title={t('settings.waterPosition')}
                           value={waterTempPosition}
                           options={[
-                            { label: 'Top', value: 'top' },
-                            { label: 'Bottom', value: 'bottom' },
+                            { label: t('settings.position.top'), value: 'top' },
+                            {
+                              label: t('settings.position.bottom'),
+                              value: 'bottom',
+                            },
                           ]}
                           onChange={(v) =>
                             handleConfigChange({
@@ -196,7 +212,7 @@ export const TachometerSettings = () => {
                           }
                         />
                         <SettingSliderRow
-                          title="Water Edge Offset"
+                          title={t('settings.waterEdgeOffset')}
                           value={waterTempEdgeOffset}
                           units="%"
                           min={0}
@@ -216,8 +232,8 @@ export const TachometerSettings = () => {
                     )}
 
                     {anyTempEnabled && (
-                      <SettingToggleRow
-                        title="Swap Oil/Water Sides"
+                      <SettingCheckboxRow
+                        title={t('settings.swapOilWaterSides')}
                         enabled={tempSwapSides}
                         onToggle={(newValue) =>
                           handleConfigChange({
@@ -230,22 +246,26 @@ export const TachometerSettings = () => {
                 </>
               )}
 
-              {/* OPTIONS TAB */}
               {activeTab === 'options' && (
-                <SettingsSection title="Custom Shift Points">
+                <SettingsSection
+                  title={t('common:settingsPage.customShiftPoints')}
+                >
                   <CustomShiftPointsSection
                     shiftPoints={config.shiftPointSettings}
                     onChange={(shiftPointSettings) =>
                       handleConfigChange({ shiftPointSettings })
                     }
-                    enableDescription="If enabled, custom shift points will be displayed on the tachometer"
+                    enableDescription={t(
+                      'settings.customShiftPoints.description'
+                    )}
                   />
                 </SettingsSection>
               )}
 
-              {/* VISIBILITY TAB */}
               {activeTab === 'visibility' && (
-                <SettingsSection title="Session Visibility">
+                <SettingsSection
+                  title={t('common:settingsPage.sessionVisibility')}
+                >
                   <SessionVisibility
                     sessionVisibility={settings.config.sessionVisibility}
                     handleConfigChange={handleConfigChange}

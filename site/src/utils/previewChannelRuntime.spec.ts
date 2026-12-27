@@ -8,27 +8,16 @@ import type {
 } from '@irdashies/types';
 import {
   createPreviewChannelRuntime,
-  shieldSourceFromStop,
+  createSitePreviewBridge,
 } from './previewChannelRuntime';
+import { render } from '@testing-library/react';
+import { createElement } from 'react';
+import { RunningStateProvider } from '../../../src/frontend/context/RunningStateContext/RunningStateContext';
 import mockTelemetry from '../../../src/app/irsdk/node/utils/mock-data/telemetry.json';
 import mockSession from '../../../src/app/irsdk/node/utils/mock-data/session.json';
 import { GlobalFlags, SessionState } from '@irdashies/types';
-import { generateMockData } from '../../../src/app/bridge/iracingSdk/mock-data/generateMockData';
+import { generateMockData } from '../../../src/app/demo/generateMockData';
 
-/**
- * The site has no Electron main process, so these assert that the real
- * ChannelBus + processors actually run in-page and feed widgets. The bug this
- * guards: widgets migrated to channels while the site still had no
- * `window.channelBridge`, so every preview widget threw on mount.
- */
-
-/**
- * Processors return a single mutated snapshot object rather than a fresh one
- * per tick, so assertions must capture scalar values at delivery time — a
- * retained reference reflects whatever the processor holds now, not what was
- * delivered. `ChannelBus` also throttles to the channel rate, so simulated
- * time must advance between frames to produce separate deliveries.
- */
 const DELIVERY_INTERVAL_MS = 60; // driver-controls.snapshot defaults to 25Hz
 
 const flushDeliveries = () => vi.advanceTimersByTimeAsync(DELIVERY_INTERVAL_MS);
@@ -38,7 +27,6 @@ const setValue = (frame: Telemetry, key: string, value: number): void => {
     value;
 };
 
-/** Fresh frame with a distinct throttle and an advancing session clock. */
 const frameAt = (sessionTime: number, throttle: number): Telemetry => {
   const frame = structuredClone(mockTelemetry) as unknown as Telemetry;
   setValue(frame, 'SessionTime', sessionTime);
@@ -94,6 +82,27 @@ describe('createPreviewChannelRuntime', () => {
     vi.useRealTimers();
   });
 
+  it('releases the previous widget demo on switch and stops on disconnect', async () => {
+    const bridge = createSitePreviewBridge(document.createElement('div'));
+    const before = vi.getTimerCount();
+    await bridge.connect('full');
+    const first = vi.fn();
+    bridge.subscribe('driver-controls.snapshot', first);
+    await flushDeliveries();
+    expect(first).toHaveBeenCalled();
+    const count = first.mock.calls.length;
+
+    await bridge.connect('steadyPlayer');
+    const next = vi.fn();
+    bridge.subscribe('driver-controls.snapshot', next);
+    await flushDeliveries();
+    expect(first).toHaveBeenCalledTimes(count);
+    expect(next).toHaveBeenCalled();
+    await bridge.disconnect();
+    expect(await bridge.getTelemetry()).toBeNull();
+    expect(vi.getTimerCount()).toBe(before);
+  });
+
   it('feeds an active race to fuel calculations instead of the fixture checkered state', async () => {
     const source = generateMockData();
     const runtime = createPreviewChannelRuntime(source);
@@ -126,6 +135,25 @@ describe('createPreviewChannelRuntime', () => {
     expect(throttles).toContain(0.25);
 
     unsubscribe();
+    runtime.dispose();
+  });
+
+  it('can deliver a channel after rejecting an invalid subscription rate', async () => {
+    const fake = createFakeSource();
+    const runtime = createPreviewChannelRuntime(fake.source);
+    const rejected = vi.fn();
+    runtime.bridge.subscribe('driver-controls.snapshot', rejected, NaN);
+    const received = vi.fn();
+    runtime.bridge.subscribe('driver-controls.snapshot', received, 25);
+
+    fake.emitSession(mockSession as unknown as Session);
+    fake.emitFrame(frameAt(100, 0.33));
+    await flushDeliveries();
+
+    expect(received).toHaveBeenCalledWith(
+      expect.objectContaining({ throttle: 0.33 })
+    );
+    expect(rejected).not.toHaveBeenCalled();
     runtime.dispose();
   });
 
@@ -254,12 +282,7 @@ describe('createPreviewChannelRuntime', () => {
     runtime.dispose();
   });
 
-  it('survives a consumer calling stop() on the shared source', async () => {
-    // Regression: generateMockData's stop() clears every callback and clears
-    // its interval handles without nulling them, so its "start only once"
-    // guards block any restart — one stop() kills telemetry permanently.
-    // RunningStateProvider calls stop() on unmount and StrictMode unmounts
-    // once on mount, so the preview lost telemetry before it ever rendered.
+  it('keeps the shared source running when a provider unmounts', async () => {
     const fake = createFakeSource();
     let stopCalls = 0;
     const destructiveSource: IrSdkSourceBridge = {
@@ -270,17 +293,20 @@ describe('createPreviewChannelRuntime', () => {
       },
     };
 
-    const runtime = createPreviewChannelRuntime(
-      shieldSourceFromStop(destructiveSource)
-    );
+    const runtime = createPreviewChannelRuntime(destructiveSource);
     const throttles: (number | undefined)[] = [];
     const unsubscribe = runtime.bridge.subscribe(
       'driver-controls.snapshot',
       (payload: DriverControlsSnapshot) => throttles.push(payload.throttle)
     );
 
-    // What RunningStateProvider does on unmount.
-    shieldSourceFromStop(destructiveSource).stop();
+    const provider = render(
+      createElement(RunningStateProvider, {
+        bridge: destructiveSource,
+        children: null,
+      })
+    );
+    provider.unmount();
 
     fake.emitSession(mockSession as unknown as Session);
     fake.emitFrame(frameAt(100, 0.33));

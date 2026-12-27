@@ -8,6 +8,7 @@ import {
 import { TrackLocation } from '@irdashies/types';
 import type { LapEntry } from '../demoData';
 import { useLapTimeLogSettings } from './useLapTimeLogSettings';
+import { demoable } from '@irdashies/frontend/widgetDemo/demoable';
 
 /**
  * A lap counts as pitted if the car was in the pit lane or its box at any point
@@ -45,7 +46,7 @@ export const isOffTrackSurface = (surface: number): boolean =>
 const MAX_HISTORY_ENTRIES = 60;
 const FREEZE_TIME = 5;
 
-export const useLapTimeLog = (embedded = false) => {
+const useLiveLapTimeLog = (embedded = false) => {
   // reset functions
   const resetSessionState = () => {
     setHistory([]);
@@ -71,16 +72,19 @@ export const useLapTimeLog = (embedded = false) => {
     () => session?.DriverInfo?.Drivers ?? [],
     [session?.DriverInfo?.Drivers]
   );
+  const hiddenDrivers = session?.DriverInfo?.LeagueHiddenDrivers;
   const playerCarIdx = useDriverCarIdx();
   const playerCarName = useMemo(() => {
     if (playerCarIdx === null || playerCarIdx === undefined) return 'unknown';
-    const driver = drivers[playerCarIdx];
+    const driver =
+      drivers.find((d) => d.CarIdx === playerCarIdx) ??
+      hiddenDrivers?.find((d) => d.CarIdx === playerCarIdx);
     // Personal bests are kept per car. Under LMU CarPath is the livery's .VEH
     // file, so a second livery of the same car would start a new record;
     // CarModel names the car itself there. iRacing sets no CarModel, so its
     // records stay keyed by CarPath as before.
     return driver?.CarModel ?? driver?.CarPath ?? 'unknown';
-  }, [playerCarIdx, drivers]);
+  }, [playerCarIdx, drivers, hiddenDrivers]);
 
   // States
   const [history, setHistory] = useState<LapEntry[]>([]);
@@ -96,7 +100,7 @@ export const useLapTimeLog = (embedded = false) => {
   const lastLapTime = snapshot?.lastLapTime ?? 0;
   const bestLapTime = snapshot?.bestLapTime ?? 0;
   const carIdxBestLapTime = snapshot?.carIdxBestLapTime;
-  const sessionNum = snapshot?.sessionNum ?? 0;
+  const sessionNum = snapshot?.sessionNum ?? null;
   const sessionTime = snapshot?.sessionTime ?? 0;
   const playerTrackSurface = snapshot?.playerTrackSurface ?? 0;
   const incidentCount = snapshot?.incidentCount ?? 0;
@@ -162,6 +166,7 @@ export const useLapTimeLog = (embedded = false) => {
       incidentsAtLapStart.current = incidentCount;
       referenceAtStartOfLap.current = 0;
       lastDeltaUpdate.current = 0;
+      prevLapDistPct.current = 0;
       isTransitioning.current = false;
       resetSessionState();
     }
@@ -183,6 +188,10 @@ export const useLapTimeLog = (embedded = false) => {
 
   // 3. live tracking during the lap
   useEffect(() => {
+    // A browser source can mount before its first frame. The processor also
+    // clears its snapshot on disconnect. Neither has a live track surface.
+    if (sessionNum === null) return;
+
     // 3a. get valid time for current lap
     const newDisplayTime = isTransitioning.current ? undefined : currentLapTime;
     setDisplayTime(newDisplayTime);
@@ -225,6 +234,7 @@ export const useLapTimeLog = (embedded = false) => {
     // is scored, so sampling it at the crossing would miss the stop entirely.
     setIsPitted((prev) => prev || isPitSurface(playerTrackSurface));
   }, [
+    sessionNum,
     currentLapTime,
     liveDelta,
     deltaCheck,
@@ -307,3 +317,7 @@ export const useLapTimeLog = (embedded = false) => {
     settings: settings,
   };
 };
+
+export type LapTimeLogData = ReturnType<typeof useLiveLapTimeLog>;
+
+export const useLapTimeLog = demoable(useLiveLapTimeLog);

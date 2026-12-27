@@ -2,13 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PitStopsView } from './GantryPitStops';
-import { demoPitStopData } from './pitStopsDemo';
+import { samplePitStopData } from './pitStopsSample';
 
 const renderView = (
   overrides: Partial<Parameters<typeof PitStopsView>[0]> = {}
 ) => {
   const props = {
-    data: demoPitStopData(),
+    data: samplePitStopData(),
     followedCarIdx: null,
     classFilter: null,
     onClassFilterChange: vi.fn(),
@@ -55,6 +55,18 @@ describe('PitStopsView', () => {
   it('marks a drive-through', () => {
     renderView({ classFilter: '2' });
     expect(screen.getByText('Drive-through')).toBeTruthy();
+  });
+
+  it('does not call a visit the end of the session cut short a drive-through', () => {
+    const data = samplePitStopData();
+    const rows = data.rows.map((row) =>
+      row.stop.stallTime === null
+        ? { ...row, stop: { ...row.stop, endedWithSession: true } }
+        : row
+    );
+    renderView({ data: { ...data, rows }, classFilter: '2' });
+    expect(bodyRows()).toHaveLength(13);
+    expect(screen.queryByText('Drive-through')).toBeNull();
   });
 
   it('expands a team to its stops', () => {
@@ -122,7 +134,7 @@ describe('PitStopsView', () => {
   });
 
   it('says when there are no stops', () => {
-    renderView({ data: demoPitStopData({ empty: true }) });
+    renderView({ data: samplePitStopData({ empty: true }) });
     expect(screen.getByText('No pit stops yet.')).toBeTruthy();
   });
 });

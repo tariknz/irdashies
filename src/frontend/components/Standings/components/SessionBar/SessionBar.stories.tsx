@@ -1,5 +1,4 @@
 import { Meta, StoryObj } from '@storybook/react-vite';
-import type { ComponentType } from 'react';
 import { SessionBar } from './SessionBar';
 import { getIncidentDisplay } from './getIncidentDisplay';
 import {
@@ -7,19 +6,12 @@ import {
   TelemetryDecorator,
 } from '@irdashies/storybook';
 import { getWidgetDefaultConfig } from '@irdashies/types';
-import { SessionTimingStoreUpdater } from '@irdashies/context';
 
 export default {
   component: SessionBar,
   title: 'widgets/Standings/components/SessionBar',
   decorators: [
     TelemetryDecorator(),
-    (Story: ComponentType) => (
-      <>
-        <SessionTimingStoreUpdater enabled={true} />
-        <Story />
-      </>
-    ),
     ChannelSnapshotDecorator({
       'session-bar.snapshot': {
         sessionName: 'Race',

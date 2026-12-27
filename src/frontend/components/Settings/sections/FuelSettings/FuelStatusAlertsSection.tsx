@@ -1,4 +1,5 @@
 import { FuelWidgetSettings, getWidgetDefaultConfig } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
 import { SettingsSection } from '../../components/SettingSection';
 import { settingPropFor } from '../../components/SettingProp';
 
@@ -15,18 +16,19 @@ export const FuelStatusAlertsSection = ({
   settings,
   onChange,
 }: FuelStatusAlertsSectionProps) => {
+  const t = useT('widgets/fuel');
   return (
-    <SettingsSection title="Fuel Status Alerts">
-      {/* Border Color Toggle */}
+    <SettingsSection title={t('settings.alerts.title')}>
       <SettingProp path="showFuelStatusBorder" />
 
       <div className="space-y-3">
-        {/* Green Threshold */}
         <div className="flex items-center justify-between">
-          <span className="text-sm text-slate-300">Green Threshold (%)</span>
+          <span className="text-sm text-slate-300">
+            {t('settings.alerts.greenThreshold')}
+          </span>
           <div className="flex items-center gap-2">
             <input
-              aria-label="Green Threshold (%)"
+              aria-label={t('settings.alerts.greenThreshold')}
               type="range"
               min="0"
               max="100"
@@ -52,12 +54,13 @@ export const FuelStatusAlertsSection = ({
           </div>
         </div>
 
-        {/* Amber Threshold */}
         <div className="flex items-center justify-between ">
-          <span className="text-sm text-slate-300">Amber Threshold (%)</span>
+          <span className="text-sm text-slate-300">
+            {t('settings.alerts.amberThreshold')}
+          </span>
           <div className="flex items-center gap-2">
             <input
-              aria-label="Amber Threshold (%)"
+              aria-label={t('settings.alerts.amberThreshold')}
               type="range"
               min="0"
               max="100"

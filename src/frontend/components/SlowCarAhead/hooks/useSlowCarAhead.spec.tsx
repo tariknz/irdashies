@@ -1,10 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
 import {
   TrackLocation,
   type ActiveSimulator,
+  type ChannelBridge,
   type Driver,
   type SlowCarAheadConfig,
+  type TrackStateSnapshot,
 } from '@irdashies/types';
 import { useSlowCarAhead } from './useSlowCarAhead';
 
@@ -16,23 +18,19 @@ const mocks = vi.hoisted(() => ({
   lapDistPct: [] as number[],
   onPitRoad: [] as boolean[],
   trackSurface: [] as number[],
-  offTrack: [] as boolean[],
   speeds: [] as number[],
   settings: {} as SlowCarAheadConfig,
 }));
 
-vi.mock('@irdashies/context', () => ({
+vi.mock('@irdashies/context', async () => ({
   useActiveSimulator: () => mocks.simulator,
-  useCarIdxOffTrack: () => mocks.offTrack,
   useCarIdxSpeed: () => mocks.speeds,
   useFocusCarIdx: () => mocks.focusCarIdx,
   useSessionDrivers: () => mocks.drivers,
   useTrackLength: () => mocks.trackLength,
-  useTrackStateSnapshot: () => ({
-    carIdxLapDistPct: mocks.lapDistPct,
-    carIdxOnPitRoad: mocks.onPitRoad,
-    carIdxTrackSurface: mocks.trackSurface,
-  }),
+  useTrackStateSelector: (
+    await import('@irdashies/frontend/context/ChannelStore/useTrackStateSnapshot')
+  ).useTrackStateSelector,
 }));
 
 vi.mock('./useSlowCarAheadSettings', () => ({
@@ -63,7 +61,6 @@ const setup = (cars: CarSetup[]) => {
   mocks.lapDistPct = new Array(size).fill(-1);
   mocks.onPitRoad = new Array(size).fill(false);
   mocks.trackSurface = new Array(size).fill(TrackLocation.NotInWorld);
-  mocks.offTrack = new Array(size).fill(false);
   mocks.speeds = new Array(size).fill(0);
   mocks.drivers = cars.map(
     (car) =>
@@ -77,13 +74,32 @@ const setup = (cars: CarSetup[]) => {
   for (const car of cars) {
     mocks.lapDistPct[car.carIdx] = car.pct;
     mocks.onPitRoad[car.carIdx] = car.onPitRoad ?? false;
-    mocks.trackSurface[car.carIdx] = car.surface ?? TrackLocation.OnTrack;
-    mocks.offTrack[car.carIdx] = car.offTrack ?? false;
+    mocks.trackSurface[car.carIdx] =
+      car.surface ??
+      (car.offTrack ? TrackLocation.OffTrack : TrackLocation.OnTrack);
     mocks.speeds[car.carIdx] = car.speed;
   }
 };
 
-const render = () => renderHook(() => useSlowCarAhead()).result.current;
+let publishTrackState: ((snapshot: TrackStateSnapshot) => void) | undefined;
+
+const publish = (changes: Partial<TrackStateSnapshot> = {}) =>
+  act(() =>
+    publishTrackState?.({
+      carIdxLapDistPct: mocks.lapDistPct,
+      carIdxOnPitRoad: mocks.onPitRoad,
+      carIdxTrackSurface: mocks.trackSurface,
+      ...changes,
+    } as TrackStateSnapshot)
+  );
+
+const render = () => {
+  const { result, unmount } = renderHook(() => useSlowCarAhead());
+  publish();
+  const warning = result.current;
+  unmount();
+  return warning;
+};
 
 const PIT_OR_ABSENT_SURFACES = [
   ['in its pit stall', TrackLocation.InPitStall],
@@ -93,6 +109,17 @@ const PIT_OR_ABSENT_SURFACES = [
 
 describe('useSlowCarAhead', () => {
   beforeEach(() => {
+    const bridge: ChannelBridge = {
+      subscribe(channel, onSnapshot) {
+        if (channel === 'track-state.snapshot') {
+          publishTrackState = onSnapshot as typeof publishTrackState;
+        }
+        return () => {
+          publishTrackState = undefined;
+        };
+      },
+    };
+    vi.stubGlobal('channelBridge', bridge);
     mocks.simulator = 'iracing';
     mocks.trackLength = 1000;
     mocks.focusCarIdx = PLAYER_IDX;
@@ -113,6 +140,8 @@ describe('useSlowCarAhead', () => {
     setup([player()]);
   });
 
+  afterEach(() => vi.unstubAllGlobals());
+
   it('returns a slow car within range with its distance', () => {
     setup([player(), { carIdx: 3, pct: 0.6, speed: 30 }]);
 
@@ -122,6 +151,54 @@ describe('useSlowCarAhead', () => {
     expect(result?.distance).toBeCloseTo(100);
     expect(result?.isStopped).toBe(false);
     expect(result?.isOffTrack).toBe(false);
+  });
+
+  it('updates at metre precision on a long track without rendering invisible changes', () => {
+    mocks.trackLength = 7000;
+    setup([player({ pct: 0.5 }), { carIdx: 1, pct: 0.52, speed: 0 }]);
+    let renders = 0;
+    const { result } = renderHook(() => {
+      renders += 1;
+      return useSlowCarAhead();
+    });
+
+    publish();
+    expect(result.current?.distance).toBeCloseTo(140);
+    const initialRenders = renders;
+
+    // These readings were all identical after rounding each lap position to 0.001.
+    publish({ carIdxLapDistPct: [0.50002, 0.52], sessionTime: 1 });
+    expect(renders).toBe(initialRenders);
+
+    publish({ carIdxLapDistPct: [0.5002, 0.52], sessionTime: 1.04 });
+    expect(result.current?.distance).toBeCloseTo(138.6);
+    expect(renders).toBe(initialRenders + 1);
+
+    // A cleared track snapshot removes the alert until the track data returns.
+    publish({
+      carIdxLapDistPct: [],
+      carIdxTrackSurface: [],
+      carIdxOnPitRoad: [],
+    });
+    expect(result.current).toBeNull();
+    publish();
+    expect(result.current?.distance).toBeCloseTo(140);
+  });
+
+  it('updates the alert on speed changes between position snapshots', () => {
+    setup([player(), { carIdx: 1, pct: 0.6, speed: 80 }]);
+    const { result, rerender } = renderHook(() => useSlowCarAhead());
+
+    publish();
+    expect(result.current).toBeNull();
+
+    mocks.speeds = [150, 30];
+    rerender();
+    expect(result.current?.isStopped).toBe(false);
+
+    mocks.speeds = [150, 0];
+    rerender();
+    expect(result.current?.isStopped).toBe(true);
   });
 
   it('picks the nearest of several slow cars', () => {
@@ -182,7 +259,7 @@ describe('useSlowCarAhead', () => {
   );
 
   it.each([true, false])(
-    'reports isOffTrack=%s from the off-track array',
+    'reports isOffTrack=%s from the track surface',
     (offTrack) => {
       setup([player(), { carIdx: 1, pct: 0.6, speed: 0, offTrack }]);
 

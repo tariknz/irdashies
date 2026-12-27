@@ -6,6 +6,7 @@
 #include <string>
 #include "lmu_struct.h"
 #include "lmu_source.h"
+#include "typed_array_pool.h"
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -32,7 +33,7 @@ private:
     bool CaptureSnapshot();
     bool IsLive() const;
     int VehicleCount() const;
-    void FillVehicleArrays(Napi::Object &out) const;
+    void FillVehicleArrays(Napi::Object &out);
     void Unmap();
 
     irdashies::lmu::LmuSource _source;
@@ -42,6 +43,7 @@ private:
     Napi::Reference<Napi::Uint8Array> _wheelDetached;
     Napi::Reference<Napi::Uint8Array> _dentSeverity;
     Napi::Reference<Napi::Float64Array> _lastImpactPos;
+    irdashies::lmu::VehicleArrayPool _vehicleArrays;
 };
 
 #endif

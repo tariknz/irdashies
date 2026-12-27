@@ -53,6 +53,8 @@ describe('IratingChangeCell', () => {
         <tbody>
           <DriverInfoRow
             {...({
+              hasDriverRatings: true,
+              isAI: false,
               carIdx: 1,
               classColor: 0xff0000,
               name: 'A Driver',

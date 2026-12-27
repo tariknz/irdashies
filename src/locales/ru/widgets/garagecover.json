@@ -1,0 +1,13 @@
+{
+  "alt": "Заставка гаража",
+  "settings.browserSourceUrl": "URL браузерного источника:",
+  "settings.image.ariaLabel": "Изображение для гаража",
+  "settings.image.preview.alt": "Предпросмотр заставки гаража",
+  "settings.image.remove": "Убрать изображение",
+  "settings.image.replace": "Нажмите или перетащите, чтобы заменить изображение",
+  "settings.image.select": "или нажмите, чтобы выбрать изображение",
+  "settings.image.title": "Изображение для гаража",
+  "settings.note": "<1>Примечание:</1> заставка гаража предназначена для стримов. Она появляется, только когда в iRacing открыто окно гаража.",
+  "settings.page.description": "Настройте виджет заставки, который появляется, когда вы в гараже.",
+  "settings.page.title": "Заставка гаража"
+}

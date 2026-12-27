@@ -2,11 +2,12 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'broadcastevents',
+  simulators: ['iracing', 'lmu'],
   name: 'Broadcast Events',
-  category: 'Broadcast & Streaming',
+  category: 'Broadcast',
   // Reached through the Broadcast menu.
-  hideInMenu: true,
   enabled: false,
+  singleInstance: true,
   layout: {
     x: 720,
     y: 40,
@@ -14,6 +15,7 @@ export default defineWidgetManifest({
     height: 120,
   },
   config: {
+    manufacturerLogoStyle: 'colour',
     background: { opacity: 90 },
     showSeconds: 8,
     kinds: {

@@ -12,6 +12,9 @@ import logger from '../../logger';
 import type { SessionLifecycle } from '../../sessionLifecycle';
 import type { ChannelBus } from '../channelBridge';
 import { createDefaultProcessorHost } from '../../processors/processorRegistry';
+import { createLeagueAdapter } from '../../league/leagueRuntime';
+import { sessionBestLapHolder } from '../../services/sessionBestLapStore';
+import { getSessionBestMaxDrivers } from '../../storage/sessionBestSettings';
 import { sessionSecondsFrameClock } from '../../processors/ProcessorHost';
 import { mapLmuSession } from '../../lmu/mapSession';
 import { isLmuAiEntry, lmuPlayerSlot } from '../../lmu/aiControl';
@@ -20,7 +23,15 @@ import {
   lmuSessionSignature,
 } from '../../lmu/sessionSignature';
 import { createRosterGate } from '../../lmu/rosterSettle';
-import { createLmuSessionIdentity } from '../../lmu/sessionIdentity';
+import {
+  CLOCK_TOLERANCE_SECONDS,
+  createLmuSessionIdentity,
+} from '../../lmu/sessionIdentity';
+import { LmuSessionRecordStore } from '../../lmu/sessionRecordStore';
+import {
+  createLmuSessionLengthState,
+  resetLmuSessionLengthState,
+} from '../../lmu/sessionLength';
 import { createLmuDataFreeze } from '../../lmu/dataFreeze';
 import { describeLmuGameState, type LmuGameState } from '../../lmu/gameState';
 import {
@@ -32,7 +43,15 @@ import {
   shouldHoldLmuRunningState,
 } from '../../lmu/runningState';
 import { mapLmuTelemetry } from '../../lmu/mapTelemetry';
+import { lmuSessionClock } from '../../lmu/sessionClock';
 import { lmuRelativePositionsAvailable } from '../../lmu/proximity';
+import {
+  LmuMapRegistration,
+  MAP_REGISTRATION_MAX_ATTEMPTS,
+  MAP_REGISTRATION_RETRY_S,
+  radarMapFrame,
+  type MapRegistrationStatus,
+} from '../../lmu/mapRegistration';
 import {
   createLmuLapDistanceState,
   resetLmuLapDistanceState,
@@ -45,19 +64,23 @@ import { lmuRestOrigin } from '../../lmu/rest/constants';
 import { createLmuRestTransport } from '../../lmu/rest/httpJson';
 import { createLmuRestPoller } from '../../lmu/rest/poller';
 import { createLmuRestData } from '../../lmu/rest/state';
-import { LMU_TEAMS_TASK_ID } from '../../lmu/rest/tasks';
+import { LMU_TEAMS_TASK_ID, LMU_TRACKMAP_TASK_ID } from '../../lmu/rest/tasks';
 import { createLmuTapeRestTransport } from '../../lmu/rest/tapeTransport';
 import { createLmuLiveStandings } from '../../lmu/liveStandings/client';
 import { lmuLivePenaltyChannels } from '../../lmu/liveStandings/penalties';
 import { createLmuWebSocket } from '../../lmu/liveStandings/socket';
 import type { LmuLivePenaltyChannels } from '../../lmu/liveStandings/penalties';
-import {
-  loadLmuTrackMap,
-  LmuTrackMapRecorder,
-  LmuTrackMapStorage,
-  tinyPedalTrackMapDirectories,
-} from '../../lmu/trackMap';
+import { LmuTrackMapRecorder, LmuTrackMapStorage } from '../../lmu/trackMap';
 import { LmuSectorBoundaryLearner } from '../../lmu/sectorBoundaries';
+import {
+  LmuWorldTrackSource,
+  LmuWorldTrackStorage,
+  worldTrackFitsLap,
+} from '../../lmu/worldTrack';
+import { LmuTrackWidth } from '../../lmu/trackWidth';
+import { defaultLmuTrackGeometry } from '../../lmu/bundledTrackGeometry';
+import { LmuSampleGate } from '../../lmu/sampleGate';
+import { LmuContactReports } from '../../lmu/contactReports';
 import { createRaceosClient, type RaceosClient } from '../../lmu/raceos/client';
 import { raceosUsername } from '../../lmu/raceos/parse';
 import { createLmuTapeRatingClient } from '../../lmu/raceos/tapeRatings';
@@ -203,6 +226,10 @@ const gridUsernames = (raw: {
  * maps both into iRacing-shaped telemetry and session data, and publishes
  * them to the overlays. Resolves to the bridge the app drives, as for iRacing.
  */
+const NO_MAP_FRAME: { value: number[] } = { value: [] };
+const NO_ROAD_EDGES: { value: number[] } = { value: [] };
+const TRACKMAP_BURST_RETRY_MS = 120_000;
+
 export async function publishLmuSDKEvents(
   overlayManager: OverlayManager,
   lifecycle?: SessionLifecycle,
@@ -214,10 +241,76 @@ export async function publishLmuSDKEvents(
   const { NativeLmu } = await import('../../lmu/native');
   const sdk = new NativeLmu();
   const mapRecorder = new LmuTrackMapRecorder();
-  const sectorBoundaries = new LmuSectorBoundaryLearner();
-  const mapStorage = new LmuTrackMapStorage(
-    path.join(app.getPath('userData'), 'lmu-track-maps.json')
+  const mapRegistration = new LmuMapRegistration();
+  let lastMapRegistrationStatus: MapRegistrationStatus = 'collecting';
+  const bundledGeometry = defaultLmuTrackGeometry();
+  const learnBundledTracks = process.env.IRDASHIES_LMU_LEARN === '1';
+  if (learnBundledTracks) {
+    logger.info(
+      '[lmuSdkBridge] IRDASHIES_LMU_LEARN=1: learning track width and sector boundaries on bundled tracks too'
+    );
+  }
+  const sectorBoundaries = new LmuSectorBoundaryLearner(
+    (trackName, lapDistM) =>
+      bundledGeometry.sectorBoundaries(trackName, lapDistM),
+    learnBundledTracks
   );
+  const worldTrackLogger = {
+    info: (message: string) => logger.info(message),
+    warn: (message: string) => logger.warn(message),
+  };
+  const mapStorage = new LmuTrackMapStorage(
+    path.join(app.getPath('userData'), 'lmu-track-maps.json'),
+    worldTrackLogger
+  );
+  const worldTrackStorage = new LmuWorldTrackStorage(
+    path.join(app.getPath('userData'), 'lmu-world-tracks.json'),
+    worldTrackLogger
+  );
+  const isTapeReplay = Boolean(process.env.IRDASHIES_LMU_REPLAY);
+  // A tape's clock is not today's, and replaying one must not replace the
+  // session the player was last in.
+  const sessionRecords = isTapeReplay
+    ? undefined
+    : new LmuSessionRecordStore(
+        path.join(app.getPath('userData'), 'lmu-session.json'),
+        worldTrackLogger
+      );
+  const [previousSession] = await Promise.all([
+    sessionRecords?.load(),
+    mapStorage.restore(),
+    worldTrackStorage.restore(),
+  ]);
+  const sampleGate = new LmuSampleGate();
+  const contactReports = new LmuContactReports();
+  const worldTracks = new LmuWorldTrackSource(
+    worldTrackStorage,
+    worldTrackLogger,
+    bundledGeometry,
+    () => sampleGate.describe()
+  );
+  const trackWidth = new LmuTrackWidth(
+    {
+      loadTrackWidth: (trackName) =>
+        worldTracks.storedMatchesActive
+          ? worldTrackStorage.loadTrackWidth(trackName)
+          : undefined,
+      saveTrackWidth: (trackName, width) => {
+        worldTracks.ensureStored();
+        return worldTrackStorage.saveTrackWidth(trackName, width);
+      },
+    },
+    worldTrackLogger,
+    bundledGeometry,
+    learnBundledTracks
+  );
+  const radarFrame: { value: number[] } = { value: [] };
+  const roadEdges: { value: number[] } = { value: [] };
+  let latestLapDistM = 0;
+  let lastTrackMapBurstAt = Number.NEGATIVE_INFINITY;
+  let trackMapBurstRereads = false;
+  let lastScoringET = Number.NaN;
+  let lastSessionNumber: number | undefined;
 
   // Properties LMU serves over its local REST API. The poller runs on its own
   // timers; this loop only ever reads the object it fills, synchronously. See
@@ -228,7 +321,6 @@ export async function publishLmuSDKEvents(
   // rather than hit a port the sim is not serving. Everything above the
   // transport is identical either way, which is the point of injecting it:
   // a replay exercises the real poller, not a shortcut around it.
-  const isTapeReplay = Boolean(process.env.IRDASHIES_LMU_REPLAY);
   const restTransport = isTapeReplay
     ? createLmuTapeRestTransport(sdk)
     : createLmuRestTransport(lmuRestOrigin());
@@ -279,12 +371,17 @@ export async function publishLmuSDKEvents(
           lifecycle,
           metrics: perfMetrics,
           aggregateReplay: false,
+          fuelClock: Date.now,
           // The LMU mapping puts session seconds into SessionTick.
           frameClock: sessionSecondsFrameClock,
           logError: (message, error) => logger.error(message, error),
           referenceLapPersistence: {
             load: referenceLapStorage.getReferenceLap,
             save: referenceLapStorage.saveReferenceLap,
+          },
+          sessionBest: {
+            store: sessionBestLapHolder,
+            maxDrivers: getSessionBestMaxDrivers,
           },
         })
       : undefined;
@@ -320,10 +417,13 @@ export async function publishLmuSDKEvents(
    * mappers, so the frame and the snapshot cannot disagree about it.
    *
    * Stateful because LMU gives no unique id and the only way to tell a server
-   * rolling its practice session from the same session continuing is that the
-   * clock and the lap count go backwards. See sessionIdentity.ts.
+   * rolling its practice session from the same session continuing is what the
+   * clock and the lap count do. See sessionIdentity.ts.
    */
-  const sessionIdentity = createLmuSessionIdentity();
+  const sessionIdentity = createLmuSessionIdentity({
+    previous: previousSession,
+    onRecord: (record) => sessionRecords?.save(record),
+  });
   /**
    * Whether the sim has stopped writing shared memory.
    *
@@ -342,13 +442,17 @@ export async function publishLmuSDKEvents(
    */
   const nationalityWatch = createLmuNationalityWatch();
   let activeTrackName = '';
+  let activeLapDistM: number | undefined;
   let trackMap: LmuTrackMap | null = null;
+  let publishedTrackMap: LmuTrackMap | null = null;
+  let sentTrackMap: LmuTrackMap | null = null;
   let lastBlindSpotDataIssue: string | null | undefined;
   // Lifts the player's lap fraction from LMU's 5 Hz scoring block to the poll
   // rate. Held across frames, and reset only at the two real discontinuities
   // below -- never on the grace-hold path, where re-anchoring mid-lap would
   // drop the estimate back a few centimetres and silently cost a sample.
   const lapDistanceState = createLmuLapDistanceState();
+  const sessionLengthState = createLmuSessionLengthState();
   // Per-car integrators, so opponents get a poll-rate lap position too rather
   // than the 5 Hz scoring steps everything downstream would differentiate.
   const opponentLapDistanceState = createLmuOpponentLapDistanceState();
@@ -415,6 +519,12 @@ export async function publishLmuSDKEvents(
   const telemetryCallbacks = new Set<(value: Telemetry) => void>();
   const sessionCallbacks = new Set<(value: Session) => void>();
   const runningStateCallbacks = new Set<(value: boolean) => void>();
+  const league = createLeagueAdapter();
+  let latestRawSession: Session | null = null;
+  let leagueChanged = false;
+  const unsubscribeLeague = league.onChange(() => {
+    leagueChanged = true;
+  });
 
   const publishRunningState = (isSimRunning: boolean) => {
     if (isSimRunning === lastRunningState) return;
@@ -422,6 +532,46 @@ export async function publishLmuSDKEvents(
     logger.info('[lmuSdkBridge] Sending running state to window', isSimRunning);
     overlayManager.publishMessage('runningState', isSimRunning);
     runningStateCallbacks.forEach((callback) => callback(isSimRunning));
+  };
+
+  const publishSession = (
+    session: Session,
+    sessionNum: number,
+    tickTime: number
+  ) => {
+    leagueChanged = false;
+    latestRawSession = session;
+    const leagueSession = league.session(session);
+    latestSession = leagueSession;
+    // The other half: a whole-snapshot structured clone to every visible
+    // overlay window, plus whatever the lifecycle and the processors do
+    // with it. Measured apart from the build because the two are fixed by
+    // different things.
+    perfMetrics.markStart('publishSession');
+    const publishStartedAt = performance.now();
+    lifecycle?._onSession(session, sessionNum);
+    processorHost?.onSession(leagueSession);
+    overlayManager.publishMessage('sessionData', leagueSession);
+    sentTrackMap = publishedTrackMap;
+    const publishMs = performance.now() - publishStartedAt;
+    perfMetrics.markEnd('publishSession');
+
+    // Reported without PERF_METRICS, because by the time someone wants
+    // this number the sim has already stuttered and they are reading the
+    // log they have rather than relaunching to collect a better one.
+    const total = mapSessionMs + publishMs;
+    if (
+      total >= SLOW_SESSION_MS &&
+      tickTime - lastSlowSessionLog >= SLOW_SESSION_LOG_INTERVAL_MS
+    ) {
+      lastSlowSessionLog = tickTime;
+      logger.warn(
+        `[lmuSdkBridge] Slow session update: ${total.toFixed(1)}ms ` +
+          `(build ${mapSessionMs.toFixed(1)}ms, publish ${publishMs.toFixed(1)}ms) ` +
+          `for ${session.DriverInfo?.Drivers?.length ?? 0} drivers`
+      );
+    }
+    sessionCallbacks.forEach((callback) => callback(leagueSession));
   };
 
   // Held so stop() can let go of it. setupBridge rebuilds this bridge on every
@@ -453,6 +603,8 @@ export async function publishLmuSDKEvents(
     let lastSessionPollTime = Number.NEGATIVE_INFINITY;
     let wasRunning = false;
     let unavailableSince: number | null = null;
+    /** The session id moved and the snapshot naming it is not out yet. */
+    let sessionDue = false;
     let lastSlowIterationLog = Number.NEGATIVE_INFINITY;
     let worstIteration = 0;
     let worstRead = 0;
@@ -461,6 +613,7 @@ export async function publishLmuSDKEvents(
     while (!shouldStop) {
       const pollStartedAt = performance.now();
       const shouldPollSession =
+        sessionDue ||
         pollStartedAt - lastSessionPollTime >= SESSION_POLL_INTERVAL;
       perfMetrics.markStart('processTelemetry');
       perfMetrics.markStart(
@@ -498,15 +651,20 @@ export async function publishLmuSDKEvents(
           );
           publishRunningState(false);
           latestSession = null;
+          latestRawSession = null;
+          league.reset();
+          sentTrackMap = null;
           overlayManager.clearLatestSessionData?.();
           leaveLifecycle();
           wasRunning = false;
           lastSessionSignature = null;
           resetLmuLapDistanceState(lapDistanceState);
           resetLmuOpponentLapDistanceState(opponentLapDistanceState);
-          sectorBoundaries.reset(activeTrackName);
+          resetLmuSessionLengthState(sessionLengthState);
+          sectorBoundaries.reset(activeTrackName, activeLapDistM);
           rosterGate.reset();
           sessionIdentity.reset();
+          sessionDue = false;
           dataFreeze.reset();
           nationalityWatch.reset();
           // Cleared with the REST data below, so its going is not news.
@@ -534,27 +692,32 @@ export async function publishLmuSDKEvents(
 
       if (raw.trackName !== activeTrackName) {
         activeTrackName = raw.trackName;
-        const loadedMap = loadLmuTrackMap(
-          activeTrackName,
-          mapStorage,
-          tinyPedalTrackMapDirectories()
-        );
+        trackWidth.setTrack(activeTrackName);
+        worldTracks.setTrack(activeTrackName, raw.lapDist);
+        sampleGate.reset();
+        lastScoringET = Number.NaN;
+        lastSessionNumber = undefined;
+        restData.worldTrack = undefined;
+        lastTrackMapBurstAt = Number.NEGATIVE_INFINITY;
+        trackMapBurstRereads = true;
+        const storedMap = worldTracks.map
+          ? null
+          : mapStorage.load(activeTrackName);
+        const loadedMap = worldTracks.map
+          ? {
+              map: worldTracks.map,
+              source:
+                worldTracks.source === 'bundle'
+                  ? 'bundled world track'
+                  : 'world track cache',
+            }
+          : storedMap
+            ? { map: storedMap, source: 'storage' }
+            : null;
         trackMap = loadedMap?.map ?? null;
-        if (loadedMap?.source === 'tinyPedal') {
-          try {
-            mapStorage.save(activeTrackName, loadedMap.map);
-            logger.info(
-              `[lmuSdkBridge] Imported track map for ${activeTrackName} from ${loadedMap.filePath}`
-            );
-          } catch (error) {
-            logger.error(
-              '[lmuSdkBridge] Failed to save imported track map',
-              error
-            );
-          }
-        }
         mapRecorder.reset(activeTrackName);
-        sectorBoundaries.reset(activeTrackName);
+        activeLapDistM = raw.lapDist;
+        sectorBoundaries.reset(activeTrackName, activeLapDistM);
         // Session settings and the forecast are fetched once per activation,
         // and a new track means a new session.
         restPoller.invalidateOnce();
@@ -564,7 +727,7 @@ export async function publishLmuSDKEvents(
         resetLmuOpponentLapDistanceState(opponentLapDistanceState);
         lastSessionSignature = null;
         logger.info(
-          `[lmuSdkBridge] Track ${activeTrackName}; map ${trackMap ? 'loaded' : 'not found; recording starts at the next finish-line crossing'}`
+          `[lmuSdkBridge] Track ${activeTrackName}; map ${loadedMap ? `loaded (${loadedMap.source})` : 'not found; recording starts at the next finish-line crossing'}`
         );
       }
 
@@ -608,8 +771,8 @@ export async function publishLmuSDKEvents(
         trackName: raw.trackName,
         session: raw.session,
         serverName: raw.serverName,
-        endET: raw.endET,
         currentET: raw.currentET,
+        gamePhase: raw.gamePhase,
         playerLaps:
           raw.playerHasVehicle && raw.playerVehicleIdx >= 0
             ? raw.vehTotalLaps?.[raw.playerVehicleIdx]
@@ -618,8 +781,15 @@ export async function publishLmuSDKEvents(
           raw.playerHasVehicle && raw.playerVehicleIdx >= 0
             ? raw.playerVehicleIdx
             : undefined,
-        sessionStartEvents: raw.sessionStartEvents,
-        sessionEndEvents: raw.sessionEndEvents,
+        sessionEnded: raw.sessionEnded,
+      });
+      // Before anything can skip this pass: LMU shows each block of results
+      // for one scoring update only.
+      const contacts = contactReports.update({
+        sessionId: sessionIdentity.current(),
+        currentET: raw.currentET,
+        sessionTime: lmuSessionClock(raw),
+        resultsStream: raw.resultsStream,
       });
       // Where the player is, as the sim says, polled once a second. When it
       // is known it alone decides in-car and in-session in the frame below;
@@ -647,28 +817,30 @@ export async function publishLmuSDKEvents(
       }
 
       const sessionChange = sessionIdentity.lastChange();
-      // The frame takes the new id at once; the snapshot has to as well, or
-      // its SubSessionID keeps naming the session before. Its signature sees
-      // neither the epoch nor the server or length in the stamp, so an
-      // online practice that ends with the clock and grid standing still
-      // would never be rebuilt.
       if (sessionChange) {
+        // The frame takes the new id at once, so the snapshot has to as well,
+        // with nothing held back for the grid to settle. Until it is
+        // published, every store that keys on SubSessionID would file this
+        // session's frames under the last one.
+        sessionDue = true;
         lastSessionSignature = null;
-        mapRecorder.reset(activeTrackName);
-      }
-      if (sessionChange && sessionChange !== 'stamp') {
-        // 'event' is the sim's own StartSession/EndSession callback. The other
-        // two are inferences from the clock or the lap count, and worth
-        // telling apart in the log when one of them fires instead.
-        // A stamp change is already obvious from the track or session-type
-        // lines around it. These two are not: nothing else in the log would
-        // say why every consumer just reset.
+        rosterGate.reset();
+        // The same session picked up again keeps what it has learned so far,
+        // and a placeholder for no track has nothing to throw away.
+        if (sessionChange !== 'resumed' && sessionChange !== 'unnamed') {
+          mapRecorder.reset(activeTrackName);
+          mapRegistration.restart();
+          worldTracks.restart();
+          sampleGate.reset();
+        }
+        // Nothing else in the log would say why every consumer just reset, or
+        // why one did not.
         logger.info(
-          sessionChange === 'event'
-            ? `[lmuSdkBridge] Session boundary reported by the sim; ` +
-                `id=${sessionIdentity.current()}`
-            : `[lmuSdkBridge] New session detected from the ${sessionChange} ` +
-                `going backwards; id=${sessionIdentity.current()}`
+          sessionChange === 'resumed'
+            ? `[lmuSdkBridge] Same session as before; id=${sessionIdentity.current()}`
+            : sessionChange === 'unnamed'
+              ? `[lmuSdkBridge] No track yet; id=${sessionIdentity.current()}`
+              : `[lmuSdkBridge] New session (${sessionChange}); id=${sessionIdentity.current()}`
         );
       }
 
@@ -720,6 +892,7 @@ export async function publishLmuSDKEvents(
           // does and cannot be shown to have changed.
           perfMetrics.markStart('mapSession');
           const mapStartedAt = performance.now();
+          publishedTrackMap = trackMap;
           session = mapLmuSession(
             rawSession,
             trackMap,
@@ -784,6 +957,23 @@ export async function publishLmuSDKEvents(
         );
       }
 
+      // Ahead of the frame that carries the new id, for the same reason. A
+      // change seen on a telemetry read has no snapshot to send, so its frame
+      // is held and the next pass reads the session. A second read here could
+      // land in a later session than the one the id was given for.
+      if (sessionDue) {
+        if (!session) {
+          perfMetrics.markEnd('processTelemetry');
+          await new Promise((resolve) =>
+            setTimeout(resolve, TELEMETRY_POLL_INTERVAL)
+          );
+          continue;
+        }
+        publishSession(session, raw.session, tickTime);
+        session = null;
+        sessionDue = false;
+      }
+
       perfMetrics.markStart('lifecycleTelemetry');
       const telemetry = mapLmuTelemetry(
         raw,
@@ -798,7 +988,10 @@ export async function publishLmuSDKEvents(
         sessionIdentity,
         frozen,
         penaltyChannels,
-        gameState
+        gameState,
+        sessionLengthState,
+        dataFreeze.clockStopped(),
+        contacts
       );
       lifecycle?._onTelemetry(telemetry);
       perfMetrics.markEnd('lifecycleTelemetry');
@@ -842,6 +1035,149 @@ export async function publishLmuSDKEvents(
           `[lmuSdkBridge] Learned sector boundaries for ${activeTrackName}: S2 ${s2?.toFixed(4)}, S3 ${s3?.toFixed(4)}`
         );
       }
+      latestLapDistM = raw.lapDist;
+      perfMetrics.markStart('lmuWorldTrack');
+      // The same tolerance as the session id, so a step back that keeps the
+      // session does not throw away what it has registered.
+      const sessionRestarted =
+        (lastSessionNumber !== undefined &&
+          raw.session !== lastSessionNumber) ||
+        raw.currentET < lastScoringET - CLOCK_TOLERANCE_SECONDS;
+      lastSessionNumber = raw.session;
+      lastScoringET = raw.currentET;
+      if (sessionRestarted) {
+        mapRegistration.restart();
+        worldTracks.restart();
+        sampleGate.reset();
+      }
+      sampleGate.update({
+        time: pollStartedAt / 1000,
+        lapDistM: raw.lapDist,
+        live:
+          telemetry.LmuDataStale?.value[0] !== true &&
+          telemetry.LmuNotInSession?.value[0] !== true,
+        pcts: telemetry.CarIdxLapDistPct?.value ?? [],
+        scoringPcts: raw.vehLapDistPct,
+        speeds: raw.vehSpeed,
+      });
+      if (
+        worldTracks.update({
+          restTrack: restData.worldTrack,
+          time: pollStartedAt / 1000,
+          lapDistM: raw.lapDist,
+          posX: raw.vehPosX,
+          posZ: raw.vehPosZ,
+          available: raw.vehTelemetryAvailable,
+          pcts: telemetry.CarIdxLapDistPct?.value ?? [],
+          inPits: raw.vehInPits,
+          speeds: raw.vehSpeed,
+          valid: sampleGate.valid,
+        })
+      ) {
+        trackMap = worldTracks.map;
+        lastSessionSignature = null;
+      }
+      if (
+        worldTracks.wantsLiveTrack &&
+        pollStartedAt - lastTrackMapBurstAt >= TRACKMAP_BURST_RETRY_MS
+      ) {
+        lastTrackMapBurstAt = pollStartedAt;
+        restPoller.burst(LMU_TRACKMAP_TASK_ID, {
+          delayMs: 0,
+          rereadBody: trackMapBurstRereads,
+          isComplete: () =>
+            worldTrackFitsLap(restData.worldTrack, latestLapDistM),
+        });
+        trackMapBurstRereads = false;
+      }
+      perfMetrics.markEnd('lmuWorldTrack');
+      perfMetrics.markStart('lmuMapRegistration');
+      const worldFit = worldTracks.fit;
+      const mapFit =
+        worldFit ??
+        mapRegistration.update({
+          map: trackMap,
+          time: pollStartedAt / 1000,
+          trackLengthM: raw.lapDist,
+          posX: raw.vehPosX,
+          posZ: raw.vehPosZ,
+          available: raw.vehTelemetryAvailable,
+          pcts: telemetry.CarIdxLapDistPct?.value ?? [],
+          inPits: raw.vehInPits,
+          speeds: raw.vehSpeed,
+          valid: sampleGate.valid,
+        });
+      if (!worldFit && mapRegistration.status !== lastMapRegistrationStatus) {
+        lastMapRegistrationStatus = mapRegistration.status;
+        const attempt = mapRegistration.fit ?? mapRegistration.lastAttempt;
+        const skipped = sampleGate.describe();
+        const detail = attempt
+          ? `rms ${attempt.rmsM.toFixed(2)} m, ${attempt.metresPerUnit.toFixed(3)} m per map unit${attempt.mirrored ? ', mirrored' : ''}, ${Math.round((attempt.inlierShare ?? 1) * 100)}% of samples kept, ${attempt.samples} samples`
+          : 'no fit';
+        if (mapRegistration.status === 'accepted') {
+          logger.info(
+            `[lmuSdkBridge] Track map registered for ${activeTrackName}: ${detail}`
+          );
+        } else if (mapRegistration.status === 'rejected') {
+          const message = `[lmuSdkBridge] Track map does not match world positions for ${activeTrackName} (attempt ${mapRegistration.attempt} of ${MAP_REGISTRATION_MAX_ATTEMPTS}): ${detail}${skipped ? `; ${skipped}` : ''}`;
+          if (mapRegistration.finallyRejected) logger.warn(message);
+          else
+            logger.info(
+              `${message}; trying again in ${MAP_REGISTRATION_RETRY_S} s`
+            );
+        }
+      }
+      const radarPlayerIdx = raw.playerHasVehicle ? raw.playerVehicleIdx : -1;
+      const radarPlayerYaw = telemetry.LmuPlayerYaw?.value[0];
+      const mapFrame =
+        mapFit &&
+        trackMap === sentTrackMap &&
+        radarPlayerIdx >= 0 &&
+        typeof radarPlayerYaw === 'number'
+          ? radarMapFrame(
+              mapFit,
+              raw.vehPosX[radarPlayerIdx],
+              raw.vehPosZ[radarPlayerIdx],
+              radarPlayerYaw,
+              radarFrame.value
+            )
+          : null;
+      telemetry.LmuRadarMapFrame = mapFrame ? radarFrame : NO_MAP_FRAME;
+      perfMetrics.markEnd('lmuMapRegistration');
+      perfMetrics.markStart('lmuTrackWidth');
+      trackWidth.update({
+        map: trackMap,
+        fit: mapFit,
+        cacheable: worldFit !== null && mapFit === worldFit,
+        time: pollStartedAt / 1000,
+        scoringTime: raw.currentET,
+        lapDistM: raw.lapDist,
+        posX: raw.vehPosX,
+        posZ: raw.vehPosZ,
+        scoringPosX: raw.vehScoringPosX,
+        scoringPosZ: raw.vehScoringPosZ,
+        playerIdx: radarPlayerIdx,
+        available: raw.vehTelemetryAvailable,
+        pcts: telemetry.CarIdxLapDistPct?.value ?? [],
+        scoringPcts: raw.vehLapDistPct,
+        inPits: raw.vehInPits,
+        pitStates: raw.vehPitState,
+        speeds: raw.vehSpeed,
+        pathLateral: raw.vehPathLateral,
+        trackEdge: raw.vehTrackEdge,
+        valid: sampleGate.valid,
+      });
+      const radarPlayerPct = telemetry.CarIdxLapDistPct?.value[radarPlayerIdx];
+      telemetry.LmuRadarRoadEdges =
+        mapFrame &&
+        typeof radarPlayerPct === 'number' &&
+        trackWidth.fillRoadEdges(radarPlayerPct, roadEdges.value)
+          ? roadEdges
+          : NO_ROAD_EDGES;
+      perfMetrics.markEnd('lmuTrackWidth');
+      perfMetrics.markStart('leagueFrame');
+      league.frame(telemetry);
+      perfMetrics.markEnd('leagueFrame');
       processorHost?.onFrame(telemetry);
 
       if (
@@ -859,37 +1195,13 @@ export async function publishLmuSDKEvents(
       telemetryCallbacks.forEach((callback) => callback(telemetry));
       perfMetrics.tick(telemetry);
 
-      if (session) {
-        latestSession = session;
-        // The other half: a whole-snapshot structured clone to every visible
-        // overlay window, plus whatever the lifecycle and the processors do
-        // with it. Measured apart from the build because the two are fixed by
-        // different things.
-        perfMetrics.markStart('publishSession');
-        const publishStartedAt = performance.now();
-        lifecycle?._onSession(session);
-        processorHost?.onSession(session);
-        overlayManager.publishMessage('sessionData', session);
-        const publishMs = performance.now() - publishStartedAt;
-        perfMetrics.markEnd('publishSession');
-
-        // Reported without PERF_METRICS, because by the time someone wants
-        // this number the sim has already stuttered and they are reading the
-        // log they have rather than relaunching to collect a better one.
-        const total = mapSessionMs + publishMs;
-        if (
-          total >= SLOW_SESSION_MS &&
-          tickTime - lastSlowSessionLog >= SLOW_SESSION_LOG_INTERVAL_MS
-        ) {
-          lastSlowSessionLog = tickTime;
-          logger.warn(
-            `[lmuSdkBridge] Slow session update: ${total.toFixed(1)}ms ` +
-              `(build ${mapSessionMs.toFixed(1)}ms, publish ${publishMs.toFixed(1)}ms) ` +
-              `for ${session.DriverInfo?.Drivers?.length ?? 0} drivers`
-          );
-        }
-        sessionCallbacks.forEach((callback) => callback(session));
+      if (!session && leagueChanged && latestRawSession) {
+        session = latestRawSession;
+        // Republished as it was, not rebuilt: the slow-session log must not
+        // charge it with the last rebuild's time.
+        mapSessionMs = 0;
       }
+      if (session) publishSession(session, raw.session, tickTime);
 
       perfMetrics.markEnd('processTelemetry');
 
@@ -938,6 +1250,8 @@ export async function publishLmuSDKEvents(
     // a dead source is still feeding them.
     if (lastRunningState) {
       latestSession = null;
+      latestRawSession = null;
+      sentTrackMap = null;
       overlayManager.clearLatestSessionData?.();
       leaveLifecycle();
     }
@@ -976,7 +1290,14 @@ export async function publishLmuSDKEvents(
       // counted the next sim as shown on track before its first frame said so.
       leaveLifecycle();
       unsubscribeOverlayReady?.();
+      unsubscribeLeague();
       restPoller.stop();
+      trackWidth.flush();
+      void Promise.all([
+        mapStorage.close(),
+        worldTrackStorage.close(),
+        sessionRecords?.close(),
+      ]);
       ratingClient.reset();
       // Cache writes are debounced behind an unref'd timer, so a rating
       // resolved in the last second before a quit is only on disk if it is
@@ -989,6 +1310,8 @@ export async function publishLmuSDKEvents(
       // Dropped too, so nothing can replay this bridge's last session after it
       // has gone.
       latestSession = null;
+      latestRawSession = null;
+      sentTrackMap = null;
       overlayManager.clearLatestSessionData?.();
       sdk.stop();
       telemetryCallbacks.clear();

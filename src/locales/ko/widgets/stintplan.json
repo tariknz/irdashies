@@ -1,0 +1,18 @@
+{
+  "availabilityWarning_other": "참가 가능 시간 경고 {{count}}건",
+  "clash_other": "드라이버 참가 가능 시간과 {{count}}건 겹침",
+  "fuel.actual": "실제",
+  "fuel.litresPerLap": "L/랩",
+  "fuel.target": "목표",
+  "manifest.background.opacity.label": "배경 불투명도",
+  "manifest.showElapsedTime.description": "현지 시각 옆에 레이스 경과 시간을 표시합니다. 예: 01:42 (+12:42)",
+  "manifest.showElapsedTime.label": "레이스 경과 시간 표시",
+  "manifest.showFuel.description": "플랜의 랩당 연료와 실제 측정값을 비교합니다. 팀 차량의 연료를 볼 수 없으면 숨겨집니다.",
+  "manifest.showFuel.label": "연료 목표 표시",
+  "manifest.showNextDriver.description": "다음 드라이버와 그 스틴트가 시작되는 시점을 표시합니다.",
+  "manifest.showNextDriver.label": "다음 드라이버 표시",
+  "settings.page.description": "레이스 플랜 대비 내 차의 현재 위치를 보여 줍니다. 스틴트, 박스 랩, 연료 목표, 다음 드라이버, 플랜과의 차이를 표시합니다. 도구 → 레이스 플랜에서 만든 레이스 플랜이 필요합니다.",
+  "settings.page.title": "스틴트 플랜",
+  "state.raceFinished": "레이스 종료",
+  "state.waitingGreenFlag": "녹기를 기다리는 중"
+}

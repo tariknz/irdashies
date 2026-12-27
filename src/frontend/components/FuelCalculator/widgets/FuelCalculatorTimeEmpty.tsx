@@ -1,4 +1,5 @@
 import React from 'react';
+import { useT } from '@irdashies/i18n';
 import type { FuelCalculation, FuelCalculatorSettings } from '../types';
 import { getFuelStatusColors } from './FuelCalculatorGauge';
 
@@ -25,7 +26,7 @@ export const FuelCalculatorTimeEmpty: React.FC<FuelCalculatorWidgetProps> = ({
   customStyles,
   compactMode,
 }) => {
-  // Custom style handling for separate label/value sizes
+  const t = useT('widgets/fuel');
   const widgetStyle =
     customStyles || (widgetId && settings?.widgetStyles?.[widgetId]) || {};
   const labelFontSize = widgetStyle.labelFontSize
@@ -68,7 +69,7 @@ export const FuelCalculatorTimeEmpty: React.FC<FuelCalculatorWidgetProps> = ({
           className="text-slate-400 uppercase"
           style={{ fontSize: labelFontSize }}
         >
-          Time Empty
+          {t('timeEmpty.title')}
         </span>
         <span
           className="font-mono font-bold text-white tracking-widest"

@@ -1,0 +1,13 @@
+{
+  "alt": "Garagen-Abdeckung",
+  "settings.browserSourceUrl": "URL der Browserquelle:",
+  "settings.image.ariaLabel": "Garagenbild",
+  "settings.image.preview.alt": "Vorschau des Garagenbilds",
+  "settings.image.remove": "Bild entfernen",
+  "settings.image.replace": "Zum Ersetzen klicken oder ein Bild hierher ziehen",
+  "settings.image.select": "oder klicke, um ein Bild auszuwählen",
+  "settings.image.title": "Garagenbild",
+  "settings.note": "<1>Hinweis:</1> Die Garagen-Abdeckung ist zum Streamen gedacht. Sie erscheint nur, wenn du in iRacing das Garagenfenster geöffnet hast.",
+  "settings.page.description": "Einstellungen für die Garagen-Abdeckung, die angezeigt wird, wenn du in der Garage bist.",
+  "settings.page.title": "Garagen-Abdeckung"
+}

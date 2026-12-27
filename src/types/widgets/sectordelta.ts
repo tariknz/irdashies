@@ -2,6 +2,8 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'sectordelta',
+  // LMU sector lines are learned after the player crosses both. Until then the widget uses nominal thirds.
+  simulators: ['iracing', 'lmu'],
   name: 'Sector Delta',
   category: 'Lap Timing',
   enabled: false,

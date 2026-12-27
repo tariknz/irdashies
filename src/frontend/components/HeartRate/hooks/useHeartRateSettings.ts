@@ -1,15 +1,16 @@
-import { useDashboard } from '@irdashies/context';
 import { getWidgetDefaultConfig, deepMergeConfig } from '@irdashies/types';
-import type { HeartRateConfig, HeartRateWidgetSettings } from '@irdashies/types';
+import type {
+  HeartRateConfig,
+  HeartRateWidgetSettings,
+} from '@irdashies/types';
+import { useWidgetOfType } from '@irdashies/domain/widgetInstance';
 
 const defaultConfig = getWidgetDefaultConfig('heartrate');
 
 export const useHeartRateSettings = (): HeartRateWidgetSettings => {
-  const { currentDashboard } = useDashboard();
+  const widgetInstance = useWidgetOfType('heartrate');
 
-  const saved = currentDashboard?.widgets.find((w) => w.id === 'heartrate') as
-    | HeartRateWidgetSettings
-    | undefined;
+  const saved = widgetInstance as HeartRateWidgetSettings | undefined;
 
   if (saved && typeof saved === 'object') {
     return {

@@ -5,6 +5,8 @@
 #include <climits>
 #include <cstddef>
 #include <cstring>
+#include <memory>
+#include <string>
 #include <vector>
 
 #include "irsdk_defines.h"
@@ -108,13 +110,43 @@ inline bool validLayout(const irsdk_header& header, std::size_t mappingBytes) {
   return true;
 }
 
+// The SDK can revise session text on a paused tick. Retry once before queuing
+// it, but never pair an older frame with a revision from a later tick.
+template <typename Read>
+std::shared_ptr<const std::string> copySession(Read read, std::size_t bytes,
+                                               irsdk_header& frame) {
+  auto revision = frame;
+  for (int attempt = 0; attempt < 2; ++attempt) {
+    const auto length = static_cast<std::size_t>(revision.sessionInfoLen);
+    const auto offset = static_cast<std::size_t>(revision.sessionInfoOffset);
+    if (!length || length > maxFrameBytes || !byteRange(offset, length, bytes)) return {};
+    auto text = std::make_shared<std::string>(length, '\0');
+    if (!read(offset, &(*text)[0], length)) return {};
+    std::atomic_thread_fence(std::memory_order_seq_cst);
+    irsdk_header check{};
+    if (!read(0, &check, sizeof(check)) || !(check.status & irsdk_stConnected) ||
+        !sameLayout(frame, check)) return {};
+    if (check.sessionInfoUpdate == revision.sessionInfoUpdate &&
+        check.sessionInfoLen == revision.sessionInfoLen) {
+      frame.sessionInfoUpdate = revision.sessionInfoUpdate;
+      frame.sessionInfoLen = revision.sessionInfoLen;
+      return text;
+    }
+    for (int i = 0; i < frame.numBuf; ++i) {
+      if (check.varBuf[i].tickCount != frame.varBuf[i].tickCount) return {};
+    }
+    revision = check;
+  }
+  return {};
+}
+
 // Read receives (offset, destination, length). The mapping owner guarantees its
 // lifetime and bounds; all copy sizes/offsets come from a validated local header,
 // never from a second load of the producer's mutable header. Keeping this core
 // platform-independent also lets sanitizers exercise the actual capture code.
 template <typename Read>
 bool captureFrame(Read read, std::size_t mappingBytes, int& lastTick,
-                  irsdk_capture* capture) {
+                  irsdk_capture* capture, bool drainPending = false) {
   if (mappingBytes > maxMappingBytes) mappingBytes = maxMappingBytes;
   for (int attempt = 0; attempt < 2; ++attempt) {
     irsdk_header before{};
@@ -131,10 +163,19 @@ bool captureFrame(Read read, std::size_t mappingBytes, int& lastTick,
     for (int i = 1; i < before.numBuf; ++i) {
       if (before.varBuf[i].tickCount > before.varBuf[latest].tickCount) latest = i;
     }
-    const int tick = before.varBuf[latest].tickCount;
     // A reconnect can replace the layout while paused at the same source tick.
     if (capture && capture->header.ver != 0 &&
         !sameLayout(capture->header, before)) lastTick = INT_MAX;
+    // A live event may cover several writes. Consume still-resident ticks in
+    // order, but never backfill a new connection or a replaced layout.
+    if (drainPending && lastTick != INT_MAX) {
+      for (int i = 0; i < before.numBuf; ++i) {
+        const int candidate = before.varBuf[i].tickCount;
+        if (candidate > lastTick && candidate < before.varBuf[latest].tickCount)
+          latest = i;
+      }
+    }
+    const int tick = before.varBuf[latest].tickCount;
     // Retain the SDK's backward-tick resynchronization and paused-tick behavior.
     if (lastTick != INT_MAX && tick <= lastTick) {
       if (tick < lastTick) {

@@ -1,4 +1,5 @@
-import { memo } from 'react';
+import { memo, useMemo } from 'react';
+import { useT } from '@irdashies/i18n';
 import { resolveSpeedUnit, speedFromMs } from '@irdashies/utils/units';
 
 export interface InputGearProps {
@@ -19,6 +20,16 @@ export interface InputGearProps {
 
 export const InputGear = memo(
   ({ gear, speedMs, unit, flashColor, settings }: InputGearProps) => {
+    const t = useT('widgets/input');
+    const texts = useMemo(
+      () => ({
+        reverse: t('common:gear.reverse.short'),
+        neutral: t('common:gear.neutral.short'),
+        'km/h': t('common:unit.kilometresPerHour'),
+        mph: t('common:unit.milesPerHour'),
+      }),
+      [t]
+    );
     // 'none' is vestigial — the settings UI only offers auto/mph/km/h — but the
     // type still permits it, and it previously fell through to mph. Kept that
     // way rather than quietly changing behaviour for a hand-edited config.
@@ -30,12 +41,12 @@ export const InputGear = memo(
     let gearText;
     switch (gear) {
       case -1:
-        gearText = 'R';
+        gearText = texts.reverse;
         break;
       case 0:
       case null:
       case undefined:
-        gearText = 'N';
+        gearText = texts.neutral;
         break;
       default:
         gearText = `${gear}`;
@@ -64,7 +75,6 @@ export const InputGear = memo(
           </div>
           {settings.swapSpeedUnit ? (
             <>
-              {/* Swapped: unit on top (same size as default unit), speed on bottom (same size as default speed) */}
               {settings.showspeed && settings.showspeedunit && (
                 <div
                   className="text-gray-400 leading-none"
@@ -72,7 +82,7 @@ export const InputGear = memo(
                     fontSize: `min(${displaySize * (displayMultiplier / 4)}cqh, ${displaySize * 25}cqw)`,
                   }}
                 >
-                  {displayUnit}
+                  {texts[displayUnit]}
                 </div>
               )}
               {settings.showspeed && (
@@ -88,7 +98,6 @@ export const InputGear = memo(
             </>
           ) : (
             <>
-              {/* Default: speed on top, unit on bottom */}
               {settings.showspeed && (
                 <div
                   className="text-gray-200 leading-none"
@@ -106,7 +115,7 @@ export const InputGear = memo(
                     fontSize: `min(${displaySize * (displayMultiplier / 4)}cqh, ${displaySize * 25}cqw)`,
                   }}
                 >
-                  {displayUnit}
+                  {texts[displayUnit]}
                 </div>
               )}
             </>

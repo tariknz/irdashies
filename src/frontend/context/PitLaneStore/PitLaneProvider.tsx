@@ -6,7 +6,7 @@ export interface PitLaneProviderProps {
 }
 
 /**
- * Provider that monitors telemetry to detect pit entry/exit positions.
+ * Shares pit lane positions across widgets in this window.
  * Should be mounted once at the app level.
  */
 export const PitLaneProvider = ({ bridge }: PitLaneProviderProps) => {

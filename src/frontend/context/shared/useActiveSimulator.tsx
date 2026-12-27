@@ -92,7 +92,7 @@ export const useAvailableSimulators = (): ActiveSimulator[] => {
     let cancelled = false;
     const request = bridge?.getAvailableSimulators?.();
     if (!request) {
-      setAvailable(SIMULATOR_IDS);
+      setAvailable([...SIMULATOR_IDS]);
       return;
     }
     void request.then((value) => {

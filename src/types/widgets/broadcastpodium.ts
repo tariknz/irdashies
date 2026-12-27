@@ -2,11 +2,12 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'broadcastpodium',
+  simulators: ['iracing', 'lmu'],
   name: 'Broadcast Podium',
-  category: 'Broadcast & Streaming',
+  category: 'Broadcast',
   // Reached through the Broadcast menu.
-  hideInMenu: true,
   enabled: false,
+  singleInstance: true,
   layout: {
     x: 320,
     y: 180,
@@ -14,6 +15,7 @@ export default defineWidgetManifest({
     height: 400,
   },
   config: {
+    manufacturerLogoStyle: 'colour',
     background: { opacity: 90 },
     style: 'steps',
   },

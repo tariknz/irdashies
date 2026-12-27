@@ -2,6 +2,7 @@ import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
   id: 'steeringmeter',
+  simulators: [],
   name: 'Steering Meter',
   category: 'Car & Controls',
   enabled: false,

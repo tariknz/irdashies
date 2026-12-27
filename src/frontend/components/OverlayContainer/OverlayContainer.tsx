@@ -5,22 +5,30 @@ import {
   useResetOnDisconnect,
   useWidgetsForThisDisplay,
   rendersInOwnWindow,
-  SessionTimingUpdater,
   SectorTimingUpdater,
   useHiddenWidgetIds,
 } from '@irdashies/context';
-import type { WidgetLayout } from '@irdashies/types';
+import { widgetAllowsInstances, type WidgetLayout } from '@irdashies/types';
 import { WidgetContainer } from '../WidgetContainer';
+import { withWidgetLayout } from '../WidgetContainer/resizeScale';
 import { getWidget } from '../../WidgetIndex';
 import { XIcon } from '@phosphor-icons/react';
 import { ErrorBoundary } from '../ErrorBoundary/ErrorBoundary';
 import { PushToPassUpdater } from './PushToPassUpdater';
 import { PitLapUpdater } from './PitLapUpdater';
 import { WidgetRuntimeProvider } from '../../widgetRuntime';
+import { WidgetInstanceProvider } from '@irdashies/domain/widgetInstance';
+import { useT } from '@irdashies/i18n';
 
 export const OverlayContainer = memo(() => {
-  const { currentDashboard, editMode, onDashboardUpdated, bridge } =
-    useDashboard();
+  const t = useT('settings');
+  const {
+    currentDashboard,
+    dashboardProfileId,
+    editMode,
+    onDashboardUpdated,
+    bridge,
+  } = useDashboard();
   const { running } = useRunningState();
   useResetOnDisconnect(running);
 
@@ -31,54 +39,45 @@ export const OverlayContainer = memo(() => {
     bridge.toggleLockOverlays();
   }, [bridge]);
 
-  // Use refs so handleLayoutChange is stable and doesn't cause all
-  // WidgetContainers to re-render when any single widget is moved
   const dashboardRef = useRef(currentDashboard);
-  const onDashboardUpdatedRef = useRef(onDashboardUpdated);
   useEffect(() => {
     dashboardRef.current = currentDashboard;
   }, [currentDashboard]);
-  useEffect(() => {
-    onDashboardUpdatedRef.current = onDashboardUpdated;
-  }, [onDashboardUpdated]);
-
-  const handleDisableWidget = useCallback((widgetId: string) => {
-    const dashboard = dashboardRef.current;
-    const updateFn = onDashboardUpdatedRef.current;
-    if (!dashboard || !updateFn) return;
-
-    const updatedWidgets = dashboard.widgets.map((w) =>
-      w.id === widgetId ? { ...w, enabled: false } : w
-    );
-    updateFn({ ...dashboard, widgets: updatedWidgets });
-  }, []);
+  const handleDisableWidget = useCallback(
+    (widgetId: string) => {
+      onDashboardUpdated?.(
+        (latest) => ({
+          ...latest,
+          widgets: latest.widgets.map((widget) =>
+            widget.id === widgetId ? { ...widget, enabled: false } : widget
+          ),
+        }),
+        { profileId: dashboardProfileId }
+      );
+    },
+    [onDashboardUpdated, dashboardProfileId]
+  );
 
   const handleOpenWidgetSettings = useCallback(
     (widgetId: string) => {
       const dashboard = dashboardRef.current;
       const widget = dashboard?.widgets.find((w) => w.id === widgetId);
       const widgetType = widget?.type || widgetId;
-      bridge.openWidgetSettings?.(widgetType);
+      bridge.openWidgetSettings?.(
+        widgetAllowsInstances(widgetType) ? widgetId : widgetType
+      );
     },
     [bridge]
   );
 
   const handleLayoutChange = useCallback(
-    (widgetId: string, layout: WidgetLayout) => {
-      const dashboard = dashboardRef.current;
-      const updateFn = onDashboardUpdatedRef.current;
-      if (!dashboard || !updateFn) return;
-
-      const updatedWidgets = dashboard.widgets.map((widget) =>
-        widget.id === widgetId ? { ...widget, layout } : widget
-      );
-
-      updateFn(
-        { ...dashboard, widgets: updatedWidgets },
-        { skipWindowRefresh: true }
+    (widgetId: string, layout: WidgetLayout, scale?: number) => {
+      onDashboardUpdated?.(
+        (latest) => withWidgetLayout(latest, widgetId, layout, scale),
+        { profileId: dashboardProfileId, skipWindowRefresh: true }
       );
     },
-    []
+    [onDashboardUpdated, dashboardProfileId]
   );
 
   const enabledForThisDisplay = useWidgetsForThisDisplay();
@@ -119,7 +118,6 @@ export const OverlayContainer = memo(() => {
       />
       <PushToPassUpdater />
       <PitLapUpdater />
-      <SessionTimingUpdater />
       {widgetsForThisDisplay.map((widget, index) => {
         // Transiently hidden via a per-widget hotkey — skip rendering.
         if (hiddenWidgetIds.has(widget.id)) {
@@ -133,7 +131,7 @@ export const OverlayContainer = memo(() => {
 
         return (
           <WidgetContainer
-            key={widget.id}
+            key={JSON.stringify([dashboardProfileId, widget.id])}
             widget={widget}
             siblingLayouts={siblingLayoutsByWidgetId.get(widget.id)}
             editMode={editMode}
@@ -148,7 +146,9 @@ export const OverlayContainer = memo(() => {
                 resetAfterMs={2000}
               >
                 <WidgetRuntimeProvider widgetType={widget.type || widget.id}>
-                  <WidgetComponent {...widget.config} />
+                  <WidgetInstanceProvider widget={widget}>
+                    <WidgetComponent {...widget.config} />
+                  </WidgetInstanceProvider>
                 </WidgetRuntimeProvider>
               </ErrorBoundary>
             ) : null}
@@ -156,14 +156,13 @@ export const OverlayContainer = memo(() => {
         );
       })}
 
-      {/* Exit edit mode button - centered, 50px from top */}
       {editMode && (
         <button
           onClick={handleExitEditMode}
           className="pointer-events-auto fixed top-12.5 left-1/2 -translate-x-1/2 z-[9999] flex items-center gap-2 px-3 py-2 bg-sky-500 hover:bg-sky-600 text-white rounded shadow-lg transition-colors cursor-pointer"
         >
           <XIcon size={18} weight="bold" />
-          <span className="text-sm font-medium">Exit Edit Mode</span>
+          <span className="text-sm font-medium">{t('editMode.exit')}</span>
         </button>
       )}
     </div>

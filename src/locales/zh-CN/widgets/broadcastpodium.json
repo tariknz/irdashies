@@ -1,0 +1,9 @@
+{
+  "settings.page.description": "每个组别的前三名登上领奖台，在正赛挥动方格旗后显示。演示模式下会一直显示，方便摆放位置。",
+  "settings.page.title": "转播领奖台",
+  "settings.style.description": "金、银、铜色台阶，或每个名次一座奖杯。",
+  "settings.style.steps": "台阶",
+  "settings.style.title": "样式",
+  "settings.style.trophies": "奖杯",
+  "title": "领奖台"
+}

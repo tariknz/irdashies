@@ -10,7 +10,9 @@ export function parsePreviewRequest(
   if (value.type === 'preview:asset') {
     if (
       !('kind' in value) ||
-      (value.kind !== 'garageCover' && value.kind !== 'playerIcon') ||
+      (value.kind !== 'garageCover' &&
+        value.kind !== 'playerIcon' &&
+        value.kind !== 'steeringWheel') ||
       !('filename' in value) ||
       typeof value.filename !== 'string' ||
       value.filename.length > 255 ||

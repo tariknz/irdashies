@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { useSessionLapsTiming } from '@irdashies/context';
+import { useT } from '@irdashies/i18n';
 import { SessionState } from '@irdashies/types';
 import { formatLapTotal } from '../../formatLapTotal';
 import { sessionBarItemWrapperClass } from '../../sessionBarItemWrapperClass';
@@ -7,6 +8,7 @@ import type { SessionBarItemProps } from '../../sessionBarItemTypes';
 
 export const SessionLapsItem = memo(
   ({ settings, standalone }: SessionBarItemProps) => {
+    const t = useT('widgets/standings');
     const {
       sessionType: session,
       currentLap,
@@ -30,27 +32,18 @@ export const SessionLapsItem = memo(
           )
         : lapDisplay;
 
-    let content: React.ReactNode;
+    let total: string | undefined;
     if (state >= SessionState.Checkered && effectiveTotal > 0) {
-      content = (
-        <>
-          L{lapValue} / {Math.ceil(effectiveTotal).toFixed(0)}
-        </>
-      );
+      total = Math.ceil(effectiveTotal).toFixed(0);
     } else if (lapsTotal > 0) {
-      content = isFixedLapRace ? (
-        <>
-          L{lapValue} / {lapsTotal.toFixed(0)}
-        </>
-      ) : (
-        <>
-          L{lapValue} /{' '}
-          {overrun ? effectiveTotal.toFixed(0) : formatLapTotal(lapsTotal)}
-        </>
-      );
-    } else {
-      content = <>L{lapDisplay}</>;
+      if (isFixedLapRace) total = lapsTotal.toFixed(0);
+      else if (overrun) total = effectiveTotal.toFixed(0);
+      else total = formatLapTotal(lapsTotal);
     }
+    const content =
+      total === undefined
+        ? t('common:lap.number.short', { lap: lapDisplay })
+        : t('sessionBar.lapOfTotal.short', { lap: lapValue, total });
 
     return (
       <div className={sessionBarItemWrapperClass(standalone)}>

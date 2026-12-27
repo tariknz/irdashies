@@ -1,6 +1,6 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CarSystemsSnapshot } from '@irdashies/types';
+import type { CarSystemsConfig, CarSystemsSnapshot } from '@irdashies/types';
 import * as Context from '@irdashies/context';
 import { CarSystems } from './CarSystems';
 
@@ -18,15 +18,17 @@ vi.mock('@irdashies/context', async (importOriginal) => {
 });
 
 const DEFAULT_SETTINGS = {
+  layout: 'classic',
+  labelStyle: 'filled',
   rows: ['dcBrakeBias', 'dcABS'],
   showUnsupportedRows: true,
   showOffRows: true,
   background: { opacity: 80 },
   showOnlyWhenOnTrack: false,
-};
+} satisfies Partial<CarSystemsConfig>;
 
 // Prefixed so Vitest allows the hoisted vi.mock factory to close over it.
-const mockSettings = { ...DEFAULT_SETTINGS };
+const mockSettings: Partial<CarSystemsConfig> = { ...DEFAULT_SETTINGS };
 
 vi.mock('./hooks/useCarSystemsSettings', () => ({
   useCarSystemsSettings: () => mockSettings,
@@ -36,7 +38,6 @@ const snapshot: CarSystemsSnapshot = {
   adjustments: [
     {
       key: 'dcBrakeBias',
-      label: 'Brake Bias',
       value: 54.5,
       isOff: false,
       precision: 1,
@@ -44,7 +45,6 @@ const snapshot: CarSystemsSnapshot = {
     },
     {
       key: 'dcABS',
-      label: 'ABS',
       value: 3,
       isOff: false,
       precision: 0,
@@ -74,7 +74,7 @@ const inCar = (carPath: string | undefined) => {
   );
 };
 
-describe('CarSystems per-car labels', () => {
+describe('CarSystems', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     Object.assign(mockSettings, DEFAULT_SETTINGS);
@@ -88,6 +88,65 @@ describe('CarSystems per-car labels', () => {
       { compactMode: 'normal' } as any
     );
     vi.mocked(Context.useSessionVisibility).mockReturnValue(true);
+  });
+
+  it('keeps the classic headers as the number of supported systems changes', () => {
+    inCar('bmwm4gt3');
+    mockSettings.showUnsupportedRows = false;
+    const { rerender } = render(<CarSystems />);
+    expect(screen.getByText('BB')).toHaveClass('bg-red-600');
+    expect(screen.getByText('ABS')).toHaveClass('bg-green-600');
+
+    vi.mocked(Context.useCarSystemsSnapshot).mockReturnValue({
+      ...snapshot,
+      adjustments: snapshot.adjustments.slice(0, 1),
+    });
+    rerender(<CarSystems />);
+    expect(screen.getByText('BB')).toHaveClass('bg-red-600');
+    expect(screen.queryByText('ABS')).not.toBeInTheDocument();
+  });
+
+  it('outlines Classic labels without filling them and mutes unavailable systems', () => {
+    inCar('bmwm4gt3');
+    mockSettings.rows = ['dcBrakeBias', 'dcABS', 'dcTractionControl'];
+    mockSettings.labelStyle = 'outline';
+    render(<CarSystems />);
+    expect(screen.getByText('BB')).toHaveClass('inset-ring-red-400');
+    expect(screen.getByText('BB')).not.toHaveClass('bg-red-600');
+    expect(screen.getByText('ABS')).toHaveClass('inset-ring-green-400');
+    expect(screen.getByText('TC')).toHaveClass('inset-ring-slate-500/60');
+    expect(screen.getByText('--')).toBeInTheDocument();
+  });
+
+  it('keeps focus mode with more than five systems and with bias hidden', () => {
+    inCar('bmwm4gt3');
+    mockSettings.layout = 'brakeBias';
+    mockSettings.rows = [
+      'dcABS',
+      'dcBrakeBias',
+      'dcTractionControl',
+      'dcTractionControl2',
+      'dcThrottleShape',
+      'dcEnginePower',
+    ];
+    const { rerender } = render(<CarSystems />);
+    expect(screen.getByText('Brake Bias')).toBeInTheDocument();
+    expect(screen.getByText('54.5%')).toBeInTheDocument();
+    expect(screen.getByText('PWR')).toBeInTheDocument();
+
+    vi.mocked(Context.useCarSystemsSnapshot).mockReturnValue({
+      ...snapshot,
+      adjustments: snapshot.adjustments.slice(1),
+    });
+    rerender(<CarSystems />);
+    expect(screen.getByText('Brake Bias')).toBeInTheDocument();
+    expect(screen.getAllByText('--')).toHaveLength(5);
+
+    mockSettings.showUnsupportedRows = false;
+    rerender(<CarSystems />);
+    expect(screen.queryByText('Brake Bias')).not.toBeInTheDocument();
+    expect(screen.getByText('ABS')).not.toHaveClass('bg-green-600');
+    expect(screen.getByText('3')).toBeInTheDocument();
   });
 
   it('uses the catalogue name on a car that does not rename the channel', () => {
@@ -126,7 +185,6 @@ describe('CarSystems per-car labels', () => {
       adjustments: [
         {
           key: 'dcBrakeBias',
-          label: 'Brake Bias',
           value: 52,
           isOff: false,
           precision: 1,
@@ -134,7 +192,6 @@ describe('CarSystems per-car labels', () => {
         },
         {
           key: 'dcPeakBrakeBias',
-          label: 'Rear Brake Valve',
           value: 3,
           isOff: false,
           precision: 0,
@@ -157,7 +214,6 @@ describe('CarSystems per-car labels', () => {
       adjustments: [
         {
           key: 'dcBrakeBias',
-          label: 'Brake Bias',
           value: 54.5,
           isOff: false,
           precision: 1,
@@ -165,7 +221,6 @@ describe('CarSystems per-car labels', () => {
         },
         {
           key: 'dcABS',
-          label: 'ABS',
           value: 0,
           isOff: true,
           precision: 0,
@@ -189,7 +244,6 @@ describe('CarSystems per-car labels', () => {
       adjustments: [
         {
           key: 'dcABS',
-          label: 'ABS',
           value: 0,
           isOff: true,
           precision: 0,
@@ -210,5 +264,74 @@ describe('CarSystems per-car labels', () => {
     render(<CarSystems />);
 
     expect(screen.getByText('ABS')).toBeInTheDocument();
+  });
+
+  it('colors each changed value by direction and expires fields independently', () => {
+    vi.useFakeTimers();
+    try {
+      inCar('bmwm4gt3');
+      const { rerender } = render(<CarSystems />);
+      expect(screen.queryByText('Increased')).not.toBeInTheDocument();
+      expect(screen.queryByText('Decreased')).not.toBeInTheDocument();
+
+      const changed = {
+        ...snapshot,
+        version: 2,
+        adjustments: [
+          { ...snapshot.adjustments[0], value: 55 },
+          { ...snapshot.adjustments[1], value: 2 },
+        ],
+      };
+      vi.mocked(Context.useCarSystemsSnapshot).mockReturnValue(changed);
+      rerender(<CarSystems />);
+      expect(screen.getByText('55.0%')).toHaveClass('text-green-300');
+      expect(screen.getByText('2')).toHaveClass('text-red-300');
+      expect(screen.getByText('Increased')).toBeInTheDocument();
+      expect(screen.getByText('Decreased')).toBeInTheDocument();
+
+      act(() => vi.advanceTimersByTime(1000));
+      vi.mocked(Context.useCarSystemsSnapshot).mockReturnValue({
+        ...changed,
+        version: 3,
+        adjustments: [
+          changed.adjustments[0],
+          { ...changed.adjustments[1], value: 3 },
+        ],
+      });
+      rerender(<CarSystems />);
+      expect(screen.getByText('3')).toHaveClass('text-green-300');
+      expect(screen.queryByText('Decreased')).not.toBeInTheDocument();
+
+      act(() => vi.advanceTimersByTime(2000));
+      expect(screen.getByText('55.0%')).not.toHaveClass('text-green-300');
+      expect(screen.getByText('3')).toHaveClass('text-green-300');
+
+      act(() => vi.advanceTimersByTime(1000));
+      expect(screen.getByText('3')).not.toHaveClass('text-green-300');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps first readings, session resets, and changes below display precision neutral', () => {
+    inCar('bmwm4gt3');
+    const { rerender } = render(<CarSystems />);
+
+    vi.mocked(Context.useCarSystemsSnapshot).mockReturnValue({
+      ...snapshot,
+      version: 2,
+      adjustments: [{ ...snapshot.adjustments[0], value: 54.51 }],
+    });
+    rerender(<CarSystems />);
+    expect(screen.getByText('54.5%')).not.toHaveClass('text-green-300');
+
+    vi.mocked(Context.useCarSystemsSnapshot).mockReturnValue({
+      ...snapshot,
+      version: 3,
+      sessionNum: 1,
+      adjustments: [{ ...snapshot.adjustments[0], value: 56 }],
+    });
+    rerender(<CarSystems />);
+    expect(screen.getByText('56.0%')).not.toHaveClass('text-green-300');
   });
 });

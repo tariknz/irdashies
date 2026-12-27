@@ -7,6 +7,7 @@ import {
   useSessionStore,
 } from './SessionStore';
 import type { Session } from '@irdashies/types';
+import { getTailwindStyle } from '@irdashies/utils/colors';
 
 describe('SessionStore', () => {
   describe('useSessionDrivers', () => {
@@ -161,5 +162,19 @@ describe('SessionStore', () => {
       const { result } = renderHook(() => useSessionList());
       expect(result.current).toBeUndefined();
     });
+  });
+
+  it('lets single-class overlays draw a lone league class in its color', () => {
+    const session = (color?: number) =>
+      ({
+        DriverInfo: { Drivers: [], LeagueSingleClassColor: color },
+      }) as unknown as Session;
+    useSessionStore.getState().setSession(session(0x123abc));
+    expect(getTailwindStyle(0x123abc, 0x33ceff).canvasFill).toBe('#123abc');
+    useSessionStore.getState().setSession(session());
+    expect(getTailwindStyle(0x123abc, 0x33ceff).classHeader).toBe(
+      'bg-blue-500 border-blue-500'
+    );
+    useSessionStore.getState().resetSession();
   });
 });

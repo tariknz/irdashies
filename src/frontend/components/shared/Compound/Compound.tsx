@@ -1,5 +1,7 @@
 import { memo } from 'react';
 import { useDriverTires } from '@irdashies/context';
+import { englishCommon, type Translate } from '@irdashies/i18n';
+import { compoundShows } from './compoundShows';
 
 interface Tire {
   TireIndex: number;
@@ -8,6 +10,7 @@ interface Tire {
 
 interface CompoundProps {
   tireCompound: number;
+  carId?: number;
   /**
    * The four wheels, FL, FR, RL, RR, where the sim reports them per wheel.
    *
@@ -18,12 +21,26 @@ interface CompoundProps {
    */
   wheelCompounds?: readonly number[];
   mockTires?: Tire[];
+  marker?: 'ring' | 'letter' | 'stack' | 'dot';
+  /**
+   * The texts of the widget drawing it. English by default, for a widget that
+   * is not translated yet.
+   */
+  t?: Translate;
 }
 
 /** Grey, but visibly a compound: named something this build does not know. */
 const UNRECOGNISED = '#888888';
 /** Darker grey: no compound at all. The renderer's existing default. */
 const NO_DATA = '#4d4d4d';
+
+export const CATERHAM_420R_CAR_ID = 218;
+
+// iRacing publishes the player's tyre catalogue even in mixed-car sessions.
+const CATERHAM_COMPOUNDS: Partial<Record<number, readonly string[]>> = {
+  217: ['All-weather'],
+  [CATERHAM_420R_CAR_ID]: ['Dry', 'Wet'],
+};
 
 const COMPOUND_COLORS: Record<string, string> = {
   Hard: '#ffffff',
@@ -33,6 +50,7 @@ const COMPOUND_COLORS: Record<string, string> = {
   Alternate: '#d40000',
   Wet: '#078cd1',
   Dry: '#4d4d4d',
+  'All-weather': '#9aafc8',
 };
 
 /**
@@ -43,11 +61,11 @@ const COMPOUND_COLORS: Record<string, string> = {
  * first on purpose: "Hard Wet" is a wet, and matching "hard" first would paint
  * it as a dry.
  */
-const COMPOUND_PATTERNS: readonly [readonly string[], string][] = [
-  [['wet', 'rain'], '#078cd1'],
-  [['hard'], '#ffffff'],
-  [['medium', 'med'], '#f0d700'],
-  [['soft'], '#d40000'],
+const COMPOUND_PATTERNS: readonly [readonly string[], string, string][] = [
+  [['wet', 'rain'], '#078cd1', 'W'],
+  [['hard'], '#ffffff', 'H'],
+  [['medium', 'med'], '#f0d700', 'M'],
+  [['soft'], '#d40000', 'S'],
 ];
 
 const colorForName = (name: string | undefined): string => {
@@ -81,13 +99,62 @@ const nameFor = (
   return raw;
 };
 
-const Tyre = ({ color }: { color: string }) => (
+const letterForName = (name: string | undefined): string => {
+  if (!name) return '?';
+  if (COMPOUND_COLORS[name]) return name[0];
+  const color = colorForName(name);
+  return COMPOUND_PATTERNS.find(([, c]) => c === color)?.[2] ?? '?';
+};
+
+// A letter keeps adjacent compounds distinguishable at small scales.
+const TyreMarker = ({
+  name,
+  marker,
+  t,
+}: {
+  name?: string;
+  marker: NonNullable<CompoundProps['marker']>;
+  t: Translate;
+}) => {
+  const color = name === 'Dry' ? '#808080' : colorForName(name);
+  // The simulator names the compound; only a missing one is worded here.
+  const label = name ?? t('common:compound.unknown');
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      className={
+        marker === 'dot'
+          ? 'inline-block size-[0.48em] rounded-full'
+          : 'inline-grid size-[1.2em] place-items-center rounded-full border-solid bg-[#111419] font-bold leading-none text-white shadow-[0_0_0_1px_#0009]'
+      }
+      style={
+        marker === 'dot'
+          ? { background: color }
+          : {
+              borderColor: color,
+              borderWidth: marker === 'letter' ? '0.14em' : '0.22em',
+            }
+      }
+    >
+      {marker === 'letter' && (
+        <span className="text-[0.68em]">{letterForName(name)}</span>
+      )}
+    </span>
+  );
+};
+
+const Tyre = ({ name }: { name?: string }) => (
   <svg
     viewBox="0 0 100 100"
     className="inline-block w-[1.2em] h-[1.2em] shrink-0"
     width="100%"
     height="100%"
+    role={name ? 'img' : undefined}
+    aria-label={name}
   >
+    {name && <title>{name}</title>}
     <circle
       cx="50"
       cy="50"
@@ -109,7 +176,7 @@ const Tyre = ({ color }: { color: string }) => (
       cx="50"
       cy="50"
       r="20"
-      stroke={color}
+      stroke={colorForName(name)}
       strokeWidth="12"
       fill="none"
     />
@@ -149,9 +216,17 @@ const WheelDots = ({ colors }: { colors: readonly string[] }) => (
 );
 
 export const Compound = memo(
-  ({ tireCompound, wheelCompounds, mockTires }: CompoundProps) => {
+  ({
+    tireCompound,
+    carId,
+    wheelCompounds,
+    mockTires,
+    marker,
+    t = englishCommon,
+  }: CompoundProps) => {
     const sessionDriverTires = useDriverTires();
     const tires = mockTires || sessionDriverTires;
+    if (!compoundShows(tireCompound, wheelCompounds)) return null;
 
     const wheels = wheelCompounds?.length === 4 ? wheelCompounds : undefined;
     const uniform =
@@ -171,11 +246,15 @@ export const Compound = memo(
     // split view would show, so switching between the two views cannot change
     // the colour.
     const index = uniform && wheels ? wheels[0] : tireCompound;
-    if (index < 0) {
-      return null;
-    }
 
-    return <Tyre color={colorForName(nameFor(tires, index)) || NO_DATA} />;
+    const carCompound =
+      carId === undefined ? undefined : CATERHAM_COMPOUNDS[carId]?.[index];
+    const name = carCompound ?? nameFor(tires, index);
+    return marker ? (
+      <TyreMarker name={name} marker={marker} t={t} />
+    ) : (
+      <Tyre name={name} />
+    );
   }
 );
 

@@ -5,7 +5,7 @@ import {
   SESSION_BAR_ITEM_COMPONENTS,
   isSessionBarItemEnabled,
 } from './sessionBarItemRegistry';
-import { isSessionBarItemKey } from './sessionBarItemTypes';
+import { isSessionBarItemKey } from '@irdashies/types';
 
 interface SessionBarProps {
   settings: SessionBarConfig;

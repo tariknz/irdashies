@@ -450,4 +450,15 @@ describe('player icon reads', () => {
     expect(await storage.getPlayerIconImageAsDataUrl('..')).toBeNull();
     expect(io.readFile).not.toHaveBeenCalled();
   });
+
+  it('does not return earlier steering wheel assets through the shared image readers', async () => {
+    const filename = `steering-wheel-${'a'.repeat(64)}.png`;
+    await put(filename);
+
+    expect(await storage.getGarageCoverImageAsDataUrl(filename)).toBeNull();
+    expect(
+      await storage.getPlayerIconImageAsDataUrl(filename.toUpperCase())
+    ).toBeNull();
+    expect(io.readFile).not.toHaveBeenCalled();
+  });
 });

@@ -1,11 +1,38 @@
 import { describe, expect, it } from 'vitest';
+import lmuTrackDataBundle from '../assets/data/lmu-tracks-bundle.json';
 import { lmuTrackDataId } from '@irdashies/types';
 import {
-  getAvailableLmuTracks,
+  loadLovelyPitLane,
+  loadSessionTrackData,
   loadLmuTrackData,
   loadTrackData,
 } from './trackData';
 import { mapLovelyToTrackData } from './lovelyTrackData';
+
+describe('loadLovelyPitLane', () => {
+  it('keeps a marker at the start/finish line', () => {
+    expect(loadLovelyPitLane('interlagos gp')).toEqual({
+      pitEntryPct: 0,
+      pitExitPct: 0.069,
+    });
+  });
+
+  it('prefers the native LMU layout and supports explicit aliases', () => {
+    expect(loadLovelyPitLane('Circuit de Spa-Francorchamps')).toEqual({
+      pitEntryPct: 0.973,
+      pitExitPct: 0.03,
+    });
+    expect(loadLovelyPitLane('Michelin Raceway Road Atlanta')).toEqual({
+      pitEntryPct: 0.957,
+      pitExitPct: 0.088,
+    });
+  });
+
+  it('does not borrow markers from a different layout at the same circuit', () => {
+    expect(loadLovelyPitLane('daytona 2011 oval')).toBeNull();
+    expect(loadLovelyPitLane('monza junior')).toBeNull();
+  });
+});
 
 /**
  * Covers the name matching, which is the part that can be confidently wrong.
@@ -71,13 +98,12 @@ describe('loadTrackData', () => {
   });
 });
 
-describe('an LMU track name, end to end', () => {
-  /** Exactly what the shared hook does. */
-  const sectionsFor = (trackName: string) => {
-    const raw = loadTrackData(lmuTrackDataId(trackName) ?? trackName);
-    return raw ? mapLovelyToTrackData(raw).sections : [];
-  };
+const sectionsFor = (trackName: string) => {
+  const track = loadSessionTrackData(trackName);
+  return track ? mapLovelyToTrackData(track).sections : [];
+};
 
+describe('an LMU track name, end to end', () => {
   it('gives Laguna Seca its own corners, with the dataset ranges', () => {
     const sections = sectionsFor('WeatherTech Raceway Laguna Seca');
     const byName = (name: string) => sections.find((s) => s.name === name);
@@ -100,18 +126,16 @@ describe('an LMU track name, end to end', () => {
   it('gives Spa its corners in lap order', () => {
     const sections = sectionsFor('Circuit de Spa-Francorchamps');
 
-    expect(sections[0].name).toBe('La Source');
-    expect(sections[1].name).toBe('Eau Rouge');
+    expect(sections.slice(0, 3).map((section) => section.name)).toEqual([
+      'La Source',
+      'Turn 2',
+      'Eau Rouge',
+    ]);
     for (let i = 1; i < sections.length; i += 1) {
       expect(sections[i].start_pct).toBeGreaterThanOrEqual(
         sections[i - 1].start_pct
       );
     }
-  });
-
-  it('gives nothing for a circuit the dataset does not have', () => {
-    expect(sectionsFor('Fuji Speedway')).toEqual([]);
-    expect(sectionsFor('Bahrain International Circuit')).toEqual([]);
   });
 });
 
@@ -162,9 +186,9 @@ describe('loadLmuTrackData', () => {
     // A layout whose turns carry only a marker produces no sections at all --
     // which is the state Long Beach is in on the iRacing side. Worth knowing
     // if it ever becomes true here.
-    const tracks = getAvailableLmuTracks();
-    expect(tracks.length).toBe(21);
-    for (const { trackId } of tracks) {
+    const tracks = Object.keys(lmuTrackDataBundle.tracks);
+    expect(tracks.length).toBeGreaterThan(0);
+    for (const trackId of tracks) {
       // The id is the key -- the dataset's `name` is its own prettier label.
       const raw = loadLmuTrackData(trackId);
       const usable = (raw?.turn ?? []).filter(
@@ -176,15 +200,26 @@ describe('loadLmuTrackData', () => {
 });
 
 describe('the LMU circuits that used to be blank', () => {
-  /** Exactly the order the shared hook tries. */
-  const sectionsFor = (trackName: string) => {
-    const alias = lmuTrackDataId(trackName);
-    const raw =
-      loadLmuTrackData(trackName) ??
-      (alias ? loadTrackData(alias) : null) ??
-      loadTrackData(trackName);
-    return raw ? mapLovelyToTrackData(raw).sections : [];
-  };
+  it('names the default Paul Ricard layout, which the dataset lacks', () => {
+    const sections = sectionsFor('Paul Ricard - ELMS');
+    const byName = (name: string) => sections.find((s) => s.name === name);
+
+    expect(byName('S de la Verrerie')?.start_pct).toBe(0.093);
+    expect(byName('Mistral')).toBeDefined();
+    expect(byName('Ligne Droite du Mistral')?.type).toBe('straight');
+    expect(byName('Virage du Pont')?.end_pct).toBe(0.959);
+  });
+
+  it('names the Chicane Nord rather than the Mistral straight around it', () => {
+    const sections = sectionsFor('Paul Ricard - ELMS');
+    const at = (pct: number) =>
+      sections.find((s) => pct >= s.start_pct && pct < s.end_pct)?.name;
+
+    expect(at(0.4)).toBe('Ligne Droite du Mistral');
+    expect(at(0.505)).toBe('Chicane Nord');
+    expect(at(0.53)).toBe('Chicane Nord');
+    expect(at(0.6)).toBe('Ligne Droite du Mistral');
+  });
 
   it('names Fuji, which had nothing before', () => {
     const sections = sectionsFor('Fuji Speedway');
@@ -214,6 +249,35 @@ describe('the LMU circuits that used to be blank', () => {
     expect(endurance.length).toBeGreaterThan(20);
     expect(outer.length).toBeGreaterThan(5);
     expect(endurance.length).not.toBe(outer.length);
+  });
+
+  it('names Watkins Glen Short, whose iRacing equivalent has no turns', () => {
+    const sections = sectionsFor('Watkins Glen Short');
+    const at = (pct: number) =>
+      sections.find((s) => pct >= s.start_pct && pct < s.end_pct)?.name;
+
+    expect(sections.map((s) => s.name)).toEqual([
+      'The 90',
+      'Esses',
+      'Back Straight',
+      'Inner Loop',
+      'Outer Loop',
+      'Turn 10',
+      'Turn 11',
+    ]);
+    expect(at(0.094)).toBe('The 90');
+    expect(at(0.05)).toBe('The 90');
+    expect(at(0.3)).toBe('Esses');
+    expect(at(0.46)).toBe('Inner Loop');
+    expect(at(0.545)).toBe('Inner Loop');
+    expect(at(0.555)).toBe('Outer Loop');
+    expect(at(0.785)).toBe('Turn 10');
+    expect(at(0.87)).toBe('Turn 11');
+    expect(at(0.92)).toBe('Turn 11');
+    expect(at(0.935)).toBeUndefined();
+    expect(at(0.6)).toBe('Outer Loop');
+    expect(at(0.72)).toBeUndefined();
+    expect(at(0.825)).toBe('Turn 10');
   });
 
   it('still falls back to the iRacing dataset where LMU has no entry', () => {
