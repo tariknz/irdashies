@@ -1,3 +1,4 @@
+import { RebuildBatch } from '../storage/rebuildArchive';
 import type {
   ActiveSimulator,
   Incident,
@@ -71,8 +72,10 @@ export class ReplayRebuildRuntime {
   private observedSpeed = 1;
   private observedSlow = false;
   private bookmark?: { frame: number | null; speed: number; slow: boolean };
+  private restoring?: { frame: number; deadline: number };
   private completed?: ReplayRebuildStatus;
   private captureReplay() {
+    this.restoring = undefined;
     this.bookmark = {
       frame: this.observedReplayFrame,
       speed: this.observedSpeed,
@@ -94,22 +97,36 @@ export class ReplayRebuildRuntime {
     private readonly getSourceBridge: () => IrSdkSourceBridge | undefined,
     private readonly replaceIncidents: (
       subSessionId: string,
-      incidents: readonly Incident[]
+      incidents: readonly Incident[],
+      batch: RebuildBatch
     ) => Promise<void>,
     private readonly replaceLaps: (
       id: string,
-      snapshots: ReadonlyMap<number, LapHistorySnapshot>
+      snapshots: ReadonlyMap<number, LapHistorySnapshot>,
+      batch: RebuildBatch
     ) => Promise<void>,
     private readonly replaceStops: (
       id: number,
-      sessions: ReadonlyMap<number, readonly PitStopRecord[]>
+      sessions: ReadonlyMap<number, readonly PitStopRecord[]>,
+      batch: RebuildBatch
     ) => Promise<void>,
     private readonly onRebuildComplete: (
-      record: ReplayRebuildRecord
+      record: ReplayRebuildRecord,
+      batch: RebuildBatch
     ) => Promise<void>,
     private readonly onReplayContextRefresh: () => void | Promise<void>,
-    private readonly getThresholds?: () => IncidentThresholds | undefined
+    private readonly getThresholds?: () => IncidentThresholds | undefined,
+    private readonly canFinishEarly: () => boolean = () => true
   ) {}
+
+  ownsPlayback() {
+    return (
+      this.state.kind === 'running' ||
+      this.state.kind === 'preparing' ||
+      this.state.kind === 'writing' ||
+      (this.restoring !== undefined && Date.now() < this.restoring.deadline)
+    );
+  }
 
   watchSubscribers() {
     let active = false;
@@ -130,6 +147,7 @@ export class ReplayRebuildRuntime {
 
   onSourceChanged(): void {
     this.currentSession = null;
+    this.restoring = undefined;
     this.bookmark = undefined;
     this.observedSpeed = 1;
     this.observedSlow = false;
@@ -158,6 +176,17 @@ export class ReplayRebuildRuntime {
   }
 
   onFrame(frame: Telemetry): void {
+    // Suppress the director until the SDK has left the scan position.
+    if (this.restoring) {
+      const position = frame.ReplayFrameNum?.value?.[0];
+      if (
+        Date.now() < this.restoring.deadline &&
+        (position === undefined ||
+          Math.abs(position - this.restoring.frame) > FRAME_JUMP_TOLERANCE)
+      )
+        return;
+      this.restoring = undefined;
+    }
     this.observedSpeed = frame.ReplayPlaySpeed?.value?.[0] ?? 1;
     this.observedSlow = frame.ReplayPlaySlowMotion?.value?.[0] ?? false;
     this.observedReplayFrame = frame.ReplayFrameNum?.value?.[0] ?? null;
@@ -166,7 +195,8 @@ export class ReplayRebuildRuntime {
 
     const replayFrame = frame.ReplayFrameNum?.value?.[0] ?? 0;
     const replaySpeed = frame.ReplayPlaySpeed?.value?.[0] ?? 0;
-    const sessionNum = frame.SessionNum?.value?.[0] ?? 0;
+    const sessionNum = frame.SessionNum?.value?.[0];
+    if (sessionNum === undefined || sessionNum < 0) return;
     const sessionTime = frame.SessionTime?.value?.[0] ?? 0;
     // The SDK counts back from the end independently of the absolute playhead.
     const remaining = frame.ReplayFrameNumEnd?.value?.[0];
@@ -326,7 +356,11 @@ export class ReplayRebuildRuntime {
 
   finishScan(): void {
     const st = this.state;
-    if (st.kind !== 'running' || st.sessionStartFrame === null) {
+    if (
+      st.kind !== 'running' ||
+      st.sessionStartFrame === null ||
+      !this.canFinishEarly()
+    ) {
       return;
     }
     st.sessionNums = st.sessionNums.slice(0, st.currentSessionIdx + 1);
@@ -510,12 +544,13 @@ export class ReplayRebuildRuntime {
 
     logger.info(`[ReplayRebuild] Writing results for ${subSessionId}`);
 
+    const batch = new RebuildBatch();
     try {
-      await this.replaceStops(Number(subSessionId), progress.pitStops);
+      await this.replaceStops(Number(subSessionId), progress.pitStops, batch);
       if (subSessionId !== this.eventId) return;
-      await this.replaceLaps(subSessionId, progress.lapSnapshots);
+      await this.replaceLaps(subSessionId, progress.lapSnapshots, batch);
       if (subSessionId !== this.eventId) return;
-      await this.replaceIncidents(subSessionId, progress.incidents);
+      await this.replaceIncidents(subSessionId, progress.incidents, batch);
       if (subSessionId !== this.eventId) return;
       let lapsTotal = 0;
       for (const snap of progress.lapSnapshots.values()) {
@@ -533,7 +568,8 @@ export class ReplayRebuildRuntime {
           return { sessionNum: sn, lapsFound: laps, lapsInResults: laps };
         }),
       };
-      await this.onRebuildComplete(record);
+      await this.onRebuildComplete(record, batch);
+      await batch.commit(() => subSessionId === this.eventId);
       if (subSessionId !== this.eventId) return;
       await this.onReplayContextRefresh();
       if (subSessionId !== this.eventId) return;
@@ -568,6 +604,7 @@ export class ReplayRebuildRuntime {
         ? err
         : new Error('Failed to persist replay results', { cause: err });
     } finally {
+      batch.release();
       if (subSessionId !== this.eventId) this.reset();
       else this.restoreReplay();
     }
@@ -617,8 +654,13 @@ export class ReplayRebuildRuntime {
     this.observedReplayFrame = saved.frame;
     this.observedSpeed = saved.speed;
     this.observedSlow = saved.slow;
-    if (saved.frame !== null)
+    if (saved.frame !== null) {
+      this.restoring = {
+        frame: saved.frame,
+        deadline: Date.now() + SEEK_TIMEOUT_MS,
+      };
       bridge.changeReplayPosition(ReplayPositionCommand.Begin, saved.frame);
+    }
     bridge.changeReplaySpeed(saved.speed, saved.slow);
   }
 
@@ -651,7 +693,7 @@ export class ReplayRebuildRuntime {
           sessionNum,
           sessionIndex: idx,
           totalSessions: total,
-          canFinishScan: st.sessionStartFrame !== null,
+          canFinishScan: st.sessionStartFrame !== null && this.canFinishEarly(),
           lapsFound,
         };
       }

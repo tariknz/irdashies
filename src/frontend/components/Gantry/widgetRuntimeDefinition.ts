@@ -9,6 +9,7 @@ export default {
   // directly through window.channelBridge and only publish when something
   // happens, so they are deliberately not declared as required inputs.
   channels: [
+    'grid.playback',
     'lap-times.snapshot',
     'lap-history.snapshot',
     'pit-stops.snapshot',
@@ -16,6 +17,7 @@ export default {
     'track-state.snapshot',
     'radio.snapshot',
     'replay.context',
+    'replay.timecode',
     'camera.state',
   ],
   // 5 Hz - the supported sortable rate for standings.
@@ -33,6 +35,7 @@ export default {
     'pit-stops.snapshot': 2,
     // Publishes only when a replay loads or its provenance resolves.
     'replay.context': 1,
+    'replay.timecode': 2,
     // Publishes only when the sim changes camera; 5 Hz keeps clicks responsive.
     'camera.state': 5,
   },

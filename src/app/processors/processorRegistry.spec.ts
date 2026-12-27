@@ -18,8 +18,10 @@ const RUNTIME_OWNED_CHANNELS = [
   'tyre-history.snapshot',
   'replay.context',
   'replay.rebuild',
+  'replay.timecode',
   'streamchat.messages',
   'streamchat.emotes',
+  'grid.playback',
 ];
 
 describe('processor registry', () => {

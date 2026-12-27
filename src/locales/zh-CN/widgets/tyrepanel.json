@@ -1,0 +1,20 @@
+{
+  "bands": "内 · 中 · 外",
+  "corner.frontLeft.short": "左前",
+  "corner.frontRight.short": "右前",
+  "corner.rearLeft.short": "左后",
+  "corner.rearRight.short": "右后",
+  "settings.coldBelow.description": "温度单位为 °C。更改显示单位不会改变阈值。",
+  "settings.coldBelow.title": "低温阈值",
+  "settings.hotAbove.title": "高温阈值",
+  "settings.replaceBelow.title": "需更换阈值",
+  "settings.temperatureBands.title": "温度区间",
+  "settings.treadBands.title": "胎面区间",
+  "settings.useFahrenheit": "使用华氏度",
+  "settings.usePsi": "使用 PSI",
+  "settings.wornBelow.description": "剩余胎面百分比。",
+  "settings.wornBelow.title": "磨损阈值",
+  "state.live": "实时",
+  "state.pitSnapshot": "进站快照",
+  "title": "轮胎"
+}

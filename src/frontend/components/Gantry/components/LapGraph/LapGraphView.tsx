@@ -14,6 +14,7 @@ import {
 import { useCurrentSessionType } from '@irdashies/context';
 import { getTailwindStyle } from '@irdashies/utils/colors';
 import type { LapGraphAxisFit, NameFormat } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
 import {
   DriverName as formatDriverName,
   extractDriverName,
@@ -57,13 +58,11 @@ interface Props {
   onPinsChange: (pins: readonly number[]) => void;
 }
 
-const CLASS_FILTER_TOOLTIP =
-  "Chooses which car class the graph plots. Everything is measured against that class's leader, so only one class is shown at a time.";
-
+/** Translation keys. */
 const PANEL_TITLES: Record<LapGraphMode, string> = {
-  trace: 'Race trace',
-  position: 'Class position',
-  gap: 'Gap to class leader',
+  trace: 'lapGraph.raceTrace',
+  position: 'lapGraph.classPosition',
+  gap: 'lapGraph.gapToClassLeader',
 };
 
 const GROUP_LABEL_CLASS = 'text-sm text-slate-400';
@@ -76,6 +75,7 @@ const toggleClass = (isActive: boolean): string =>
       : 'border-settings-boundary bg-transparent text-slate-300 hover:border-slate-400',
   ].join(' ');
 
+/** `label` and `tooltip` are translation keys. */
 const MODE_OPTIONS: {
   mode: LapGraphMode;
   label: string;
@@ -83,24 +83,22 @@ const MODE_OPTIONS: {
 }[] = [
   {
     mode: 'trace',
-    label: 'Trace',
-    tooltip:
-      'Time gained or lost against the reference lap, added up over the race. A flat line means running at reference pace. A step down is a pit stop.',
+    label: 'lapGraph.axis.trace.label',
+    tooltip: 'lapGraph.axis.trace.tooltip',
   },
   {
     mode: 'position',
-    label: 'Position',
-    tooltip:
-      'Class position at the end of each lap. Position 1 sits at the top. Pit stops and being lapped do not distort it.',
+    label: 'lapGraph.axis.position.label',
+    tooltip: 'lapGraph.axis.position.tooltip',
   },
   {
     mode: 'gap',
-    label: 'Gap',
-    tooltip:
-      'Seconds behind the class leader at the same lap count. Below zero means ahead of them.',
+    label: 'lapGraph.axis.gap.label',
+    tooltip: 'lapGraph.axis.gap.tooltip',
   },
 ];
 
+/** `label` and `tooltip` are translation keys. */
 const AXIS_FIT_OPTIONS: {
   axisFit: LapGraphAxisFit;
   label: string;
@@ -108,15 +106,13 @@ const AXIS_FIT_OPTIONS: {
 }[] = [
   {
     axisFit: 'shown',
-    label: 'Shown',
-    tooltip:
-      'Sizes the axis to your car and the pinned cars only. A car far off the pace rides along the edge instead of squashing the battle you are watching.',
+    label: 'lapGraph.range.shown.label',
+    tooltip: 'lapGraph.range.shown.tooltip',
   },
   {
     axisFit: 'all',
-    label: 'All',
-    tooltip:
-      'Sizes the axis to every car in the class, including the faint ones in the background.',
+    label: 'lapGraph.range.all.label',
+    tooltip: 'lapGraph.range.all.tooltip',
   },
 ];
 
@@ -158,19 +154,16 @@ const positionsSignature = (drivers: ClassDrivers): string =>
     .map((d) => `${d.carIdx}:${d.classPosition ?? d.position ?? ''}`)
     .join(',');
 
+/** The translation key of the text above the plot. */
 const axisCaptionFor = (
   mode: LapGraphMode,
   reference: { seconds: number; source: 'median' | 'fastest' } | undefined
 ): string => {
-  if (mode === 'position') return 'Class position, 1 at the top.';
-  if (mode === 'gap') {
-    return 'Seconds behind the class leader, lower is better. Below zero is ahead of them.';
-  }
-  const basis =
-    reference?.source === 'fastest'
-      ? "the class leader's fastest lap so far"
-      : "the class leader's median green lap, excluding the opening lap";
-  return `Seconds gained or lost against reference pace, from the first racing lap. Higher is better, and a flat line is running at that pace. Reference is ${basis}.`;
+  if (mode === 'position') return 'lapGraph.summary.position';
+  if (mode === 'gap') return 'lapGraph.summary.gap';
+  return reference?.source === 'fastest'
+    ? 'lapGraph.summary.trace.fastestReference'
+    : 'lapGraph.summary.trace.medianReference';
 };
 
 export const LapGraphView = memo(
@@ -185,6 +178,7 @@ export const LapGraphView = memo(
     chosenPins,
     onPinsChange,
   }: Props) => {
+    const t = useT('widgets/gantry');
     const {
       standingsByClass,
       qualifyingResults,
@@ -392,10 +386,7 @@ export const LapGraphView = memo(
       return { series, reference };
     }, [history, mode, members, leaderCarIdx, qualifyingGrid]);
 
-    const axisCaption = useMemo(
-      () => axisCaptionFor(mode, built.reference),
-      [mode, built.reference]
-    );
+    const axisCaption = t(axisCaptionFor(mode, built.reference));
 
     // Positions move on every standings tick. They are read here rather than
     // carried on `members`, so a place swap re-sorts the side list without
@@ -433,21 +424,23 @@ export const LapGraphView = memo(
       // eslint-disable-next-line @eslint-react/exhaustive-deps
     }, [members, built.series, positionsKey, qualifyingGrid]);
 
+    /** A translation key. */
     const emptyMessage = useMemo(() => {
       if (sessionType && sessionType !== 'Race') {
-        return 'The lap graph is available during a race.';
+        return 'lapGraph.empty.onlyDuringRace';
       }
       if (isReplayFile && !isArchivedReplay) {
-        return 'No lap history was recorded on this PC for this replay.';
+        return 'lapGraph.empty.noHistoryForReplay';
       }
       if (isArchivedReplay && !hasArchivedHistory) {
-        return 'No laps were recorded on this PC for this session.';
+        return 'lapGraph.empty.noHistoryForSession';
       }
-      if (!activeClass || leaderCarIdx === null) return 'Waiting for the grid.';
+      if (!activeClass || leaderCarIdx === null)
+        return 'lapGraph.empty.waitingForGrid';
       if (mode === 'trace' && !built.reference) {
-        return 'Waiting for the class leader to set a reference pace.';
+        return 'lapGraph.empty.waitingForReference';
       }
-      return 'Waiting for the first completed lap.';
+      return 'lapGraph.empty.waitingForFirstLap';
     }, [
       sessionType,
       isReplayFile,
@@ -460,25 +453,28 @@ export const LapGraphView = memo(
     ]);
 
     return (
-      <GantryPanel label="Lap graph">
+      <GantryPanel label={t('lapGraph.title')}>
         <div className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2 border-b border-slate-700 px-4 py-2.5">
           <h2 className="mr-auto text-lg leading-snug font-semibold text-slate-200">
-            {PANEL_TITLES[mode]}
+            {t(PANEL_TITLES[mode])}
           </h2>
           {isMultiClass && (
             <div className="flex items-center gap-2">
-              <Tooltip placement="bottom" content={CLASS_FILTER_TOOLTIP}>
+              <Tooltip
+                placement="bottom"
+                content={t('lapGraph.classFilter.tooltip')}
+              >
                 <span
                   tabIndex={0}
                   className={`${GROUP_LABEL_CLASS} cursor-help rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-400`}
                 >
-                  Class
+                  {t('lapGraph.classFilter.label')}
                 </span>
               </Tooltip>
               <div
                 className="flex items-center gap-1.5"
                 role="group"
-                aria-label="Lap graph car class"
+                aria-label={t('lapGraph.classFilter.ariaLabel')}
               >
                 {classes.map((cls) => (
                   <button
@@ -506,17 +502,19 @@ export const LapGraphView = memo(
           )}
 
           <div className="flex items-center gap-2">
-            <span className={GROUP_LABEL_CLASS}>Y axis</span>
+            <span className={GROUP_LABEL_CLASS}>
+              {t('lapGraph.axis.label')}
+            </span>
             <div
               className="flex items-center gap-1.5"
               role="group"
-              aria-label="Lap graph y axis mode"
+              aria-label={t('lapGraph.axis.ariaLabel')}
             >
               {MODE_OPTIONS.map((option) => (
                 <Tooltip
                   key={option.mode}
                   placement="bottom"
-                  content={option.tooltip}
+                  content={t(option.tooltip)}
                 >
                   <button
                     type="button"
@@ -524,7 +522,7 @@ export const LapGraphView = memo(
                     onClick={() => onModeChange(option.mode)}
                     className={toggleClass(option.mode === mode)}
                   >
-                    {option.label}
+                    {t(option.label)}
                   </button>
                 </Tooltip>
               ))}
@@ -533,17 +531,19 @@ export const LapGraphView = memo(
 
           {mode !== 'position' && (
             <div className="flex items-center gap-2">
-              <span className={GROUP_LABEL_CLASS}>Range</span>
+              <span className={GROUP_LABEL_CLASS}>
+                {t('lapGraph.range.label')}
+              </span>
               <div
                 className="flex items-center gap-1.5"
                 role="group"
-                aria-label="Lap graph y axis range"
+                aria-label={t('lapGraph.range.ariaLabel')}
               >
                 {AXIS_FIT_OPTIONS.map((option) => (
                   <Tooltip
                     key={option.axisFit}
                     placement="bottom"
-                    content={option.tooltip}
+                    content={t(option.tooltip)}
                   >
                     <button
                       type="button"
@@ -551,7 +551,7 @@ export const LapGraphView = memo(
                       onClick={() => onAxisFitChange(option.axisFit)}
                       className={toggleClass(option.axisFit === axisFit)}
                     >
-                      {option.label}
+                      {t(option.label)}
                     </button>
                   </Tooltip>
                 ))}
@@ -564,7 +564,7 @@ export const LapGraphView = memo(
           <div className="min-w-0 flex-1 p-3">
             {built.series.length === 0 ? (
               <div className="flex h-full items-center justify-center px-4 text-center text-sm text-slate-400">
-                {emptyMessage}
+                {t(emptyMessage)}
               </div>
             ) : (
               <LapGraphCanvas
@@ -581,11 +581,11 @@ export const LapGraphView = memo(
             )}
           </div>
           <aside
-            aria-label="Drivers"
+            aria-label={t('lapGraph.driverList.ariaLabel')}
             className="flex w-[260px] max-w-[40%] shrink-0 flex-col overflow-hidden border-l border-slate-700"
           >
             <div className="shrink-0 px-4 pt-3 pb-1.5 text-xs font-semibold tracking-[0.06em] text-slate-300 uppercase">
-              Drivers
+              {t('lapGraph.driverList.title')}
             </div>
             <LapGraphDriverList
               drivers={roster}

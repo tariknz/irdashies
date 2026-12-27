@@ -1,0 +1,16 @@
+{
+  "manifest.background.opacity.label": "Hintergrunddeckkraft",
+  "manifest.sessionVisibility.loneQualify.label": "Einzelqualifying",
+  "manifest.sessionVisibility.offlineTesting.label": "Offline-Test",
+  "manifest.sessionVisibility.openQualify.label": "Offenes Qualifying",
+  "manifest.sessionVisibility.practice.label": "Training",
+  "manifest.sessionVisibility.race.label": "Rennen",
+  "manifest.showOnlyWhenOnTrack.description": "Wenn aktiviert, wird der Wind nur beim Fahren angezeigt",
+  "manifest.showOnlyWhenOnTrack.label": "Nur auf der Strecke anzeigen",
+  "manifest.units.label": "Geschwindigkeitseinheit",
+  "manifest.units.options.Imperial.label": "mph",
+  "manifest.units.options.Metric.label": "km/h",
+  "manifest.units.options.auto.label": "Automatisch",
+  "settings.page.description": "Zeigt Windrichtung und Windgeschwindigkeit.",
+  "title": "Wind"
+}

@@ -1,0 +1,15 @@
+{
+  "manifest.fontSize.description": "Базовый размер шрифта названий поворотов (px)",
+  "manifest.fontSize.label": "Размер шрифта",
+  "manifest.showCornerNumber.description": "Показывать значок с номером поворота (например, П1, П3)",
+  "manifest.showCornerNumber.label": "Показывать номер поворота",
+  "manifest.showProgressBar.description": "Показывать, какая часть текущего участка пройдена",
+  "manifest.showProgressBar.label": "Показывать полосу прогресса",
+  "manifest.showTrackPct.description": "Показывать, какая часть круга пройдена, в процентах",
+  "manifest.showTrackPct.label": "Показывать процент круга",
+  "settings.appearance": "Внешний вид",
+  "settings.opacity.title": "Непрозрачность",
+  "settings.page.description": "Показывает название текущего участка трассы, номер поворота и пройденную часть участка. Данные трасс взяты из lovely-track-data.",
+  "settings.page.title": "Названия поворотов",
+  "settings.tab.appearance": "Внешний вид"
+}

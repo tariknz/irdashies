@@ -1,0 +1,11 @@
+{
+  "display.rpm.short": "RPM",
+  "display.shift.short": "SHIFT",
+  "manifest.background.opacity.label": "背景の不透明度",
+  "manifest.showOnlyWhenOnTrack.description": "有効にすると、走行中のみシフトライトを表示します",
+  "manifest.showOnlyWhenOnTrack.label": "走行中のみ表示",
+  "manifest.showRpmText.label": "RPMの文字を表示",
+  "settings.customShiftPoints.description": "有効にすると、カスタムシフトポイントを表示します",
+  "settings.page.description": "シフトライトを設定します。ヒント：「RPMの文字を表示」を有効にすると、ボックスの位置を確認できます。",
+  "settings.page.title": "シフトライト"
+}

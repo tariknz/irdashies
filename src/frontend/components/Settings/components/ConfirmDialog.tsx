@@ -39,7 +39,9 @@ export const ConfirmDialog = ({
     if (!isOpen) return;
 
     const opener = document.activeElement;
-    const fallback = rootRef.current?.closest<HTMLElement>('main');
+    const fallback = rootRef.current?.closest<HTMLElement>(
+      '[data-dialog-focus-fallback], main'
+    );
     const background: { element: HTMLElement; inert: string | null }[] = [];
     // Make every sibling along the ancestor chain inert, preserving existing
     // inert state. This covers both nested settings and portalled dialogs.

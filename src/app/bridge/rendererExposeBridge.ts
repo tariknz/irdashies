@@ -51,7 +51,11 @@ import {
   createSubscriptionBridgeClient,
   defineBridge,
 } from './defineBridge';
-import type { TapeReplayBridge, ReplayRebuildBridge } from '@irdashies/types';
+import type {
+  TapeReplayBridge,
+  ReplayRebuildBridge,
+  ReplayDirectorBridge,
+} from '@irdashies/types';
 // The module itself, not the barrel: preload needs this one list, not every
 // default the types package exports.
 import { RENDERER_PERF_MEASURE_NAMES } from '../../types/performance';
@@ -328,6 +332,9 @@ export function exposeBridge() {
       ipcRenderer.invoke('saveWheelImage', bytes),
     getWheelImageAsDataUrl: (filename: string) =>
       ipcRenderer.invoke('getWheelImageAsDataUrl', filename),
+    getPitTimingSharing: () => ipcRenderer.invoke('getPitTimingSharing'),
+    setPitTimingSharing: (enabled) =>
+      ipcRenderer.invoke('setPitTimingSharing', enabled),
     getAnalyticsOptOut: () => {
       return ipcRenderer.invoke('getAnalyticsOptOut');
     },
@@ -581,6 +588,8 @@ export function exposeBridge() {
     switchCamera: (groupNum: number) =>
       ipcRenderer.invoke('raceControl:switchCamera', groupNum),
     clearIncidents: () => ipcRenderer.invoke('raceControl:clearIncidents'),
+    gridCommand: (command) =>
+      ipcRenderer.invoke('raceControl:gridCommand', command),
     showGantryWindow: () => ipcRenderer.invoke('raceControl:showGantryWindow'),
   });
   defineBridge<LapHistoryBridge>('lapHistoryBridge', {
@@ -593,5 +602,12 @@ export function exposeBridge() {
     resume: () => ipcRenderer.invoke('replayRebuild:resume'),
     cancel: () => ipcRenderer.invoke('replayRebuild:cancel'),
     finishScan: () => ipcRenderer.invoke('replayRebuild:finishScan'),
+  });
+  defineBridge<ReplayDirectorBridge>('replayDirectorBridge', {
+    backToProgram: (cutId) =>
+      ipcRenderer.invoke('replayDirector:backToProgram', cutId),
+    resumeAtCut: (cutId) =>
+      ipcRenderer.invoke('replayDirector:resumeAtCut', cutId),
+    stayHere: (cutId) => ipcRenderer.invoke('replayDirector:stayHere', cutId),
   });
 }

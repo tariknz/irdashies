@@ -18,15 +18,26 @@ import {
   type GantrySessionData,
 } from '../../hooks/useGantrySessionData';
 import type { NameFormat } from '@irdashies/types';
+import { useT, type Translate } from '@irdashies/i18n';
 
 interface Props {
   followedCarIdx: number | null;
 }
 
-const DELTA_TOOLTIPS = [
-  "How that driver's third-most-recent lap compared with your lap of the same age. Green means they were slower than you, red means faster.",
-  "How that driver's second-most-recent lap compared with your lap of the same age. Green means they were slower than you, red means faster.",
-  "How that driver's last completed lap compared with your last lap. Green means they were slower than you, red means faster.",
+/** Translation keys, oldest lap first. */
+const DELTA_COLUMNS = [
+  {
+    label: 'standings.header.delta3.short',
+    tip: 'standings.header.delta3.tooltip',
+  },
+  {
+    label: 'standings.header.delta2.short',
+    tip: 'standings.header.delta2.tooltip',
+  },
+  {
+    label: 'standings.header.delta1.short',
+    tip: 'standings.header.delta1.tooltip',
+  },
 ];
 
 const HeaderCell = memo(
@@ -66,92 +77,118 @@ const COL = {
   delta: 'w-10 shrink-0',
 } as const;
 
-const StandingsHeader = memo(() => (
-  <div className="sticky top-0 z-20 flex h-[26px] items-center border-y border-slate-700 bg-slate-900 px-2 text-xs text-slate-400">
-    <HeaderCell
-      label="P"
-      tip="Running order within the car class. Rows are grouped by class, leader first."
-      className={COL.position}
-    />
-    <HeaderCell
-      label="#"
-      tip="Car number. The coloured bar to its left is the car's class."
-      className={`${COL.carNumber} border-transparent`}
-    />
-    <HeaderCell
-      label="Driver"
-      tip="Driver name, in the format set on the Gantry options tab. Click any row to point the sim camera at that car — this only does anything in a replay or while spectating."
-      className={`${COL.name} text-left`}
-    />
-    <HeaderCell
-      label="T"
-      tip="Tyre compound currently fitted, for cars that report one."
-      className={`${COL.compound} text-center`}
-    />
-    <HeaderCell
-      label="iR"
-      tip="Driver's iRating at the start of the event."
-      className={`${COL.rating} text-right`}
-    />
-    <HeaderCell
-      label="Pit"
-      tip="Shows PIT while the car is on pit road, and DNF once it has retired or been disqualified."
-      className={COL.pit}
-    />
-    <HeaderCell
-      label="Gap"
-      tip="Time behind the class leader. A value such as 1L means whole laps down; the leader's own row reads 'gap'."
-      className={`${COL.gap} text-right`}
-    />
-    <HeaderCell
-      label="Int"
-      tip="Time behind the car directly ahead in class. The leader's own row reads 'int'."
-      className={`${COL.interval} text-right`}
-    />
-    <HeaderCell
-      label="Best"
-      tip="Fastest lap this car has set in the session. Purple marks the fastest lap set by anyone."
-      className={`${COL.best} text-right`}
-    />
-    <HeaderCell
-      label="Last"
-      tip="Most recently completed lap. Purple is a session best, green is that driver's personal best."
-      className={`${COL.last} text-right`}
-    />
-    {(['L-3', 'L-2', 'L-1'] as const).map((label, i) => (
+const StandingsHeader = memo(() => {
+  const t = useT('widgets/gantry');
+  return (
+    <div className="sticky top-0 z-20 flex h-[26px] items-center border-y border-slate-700 bg-slate-900 px-2 text-xs text-slate-400">
       <HeaderCell
-        key={label}
-        label={label}
-        tip={DELTA_TOOLTIPS[i]}
-        className={`${COL.delta} text-right`}
+        label={t('standings.header.position.short')}
+        tip={t('standings.header.position.tooltip')}
+        className={COL.position}
       />
-    ))}
-  </div>
-));
+      <HeaderCell
+        label="#"
+        tip={t('standings.header.carNumber.tooltip')}
+        className={`${COL.carNumber} border-transparent`}
+      />
+      <HeaderCell
+        label={t('standings.header.driver.short')}
+        tip={t('standings.header.driver.tooltip')}
+        className={`${COL.name} text-left`}
+      />
+      <HeaderCell
+        label={t('standings.header.tyre.short')}
+        tip={t('standings.header.tyre.tooltip')}
+        className={`${COL.compound} text-center`}
+      />
+      <HeaderCell
+        label={t('standings.header.iRating.short')}
+        tip={t('standings.header.iRating.tooltip')}
+        className={`${COL.rating} text-right`}
+      />
+      <HeaderCell
+        label={t('standings.header.pit.short')}
+        tip={t('standings.header.pit.tooltip')}
+        className={COL.pit}
+      />
+      <HeaderCell
+        label={t('standings.header.gap.short')}
+        tip={t('standings.header.gap.tooltip')}
+        className={`${COL.gap} text-right`}
+      />
+      <HeaderCell
+        label={t('standings.header.interval.short')}
+        tip={t('standings.header.interval.tooltip')}
+        className={`${COL.interval} text-right`}
+      />
+      <HeaderCell
+        label={t('standings.header.best.short')}
+        tip={t('standings.header.best.tooltip')}
+        className={`${COL.best} text-right`}
+      />
+      <HeaderCell
+        label={t('standings.header.last.short')}
+        tip={t('standings.header.last.tooltip')}
+        className={`${COL.last} text-right`}
+      />
+      {DELTA_COLUMNS.map(({ label, tip }) => (
+        <HeaderCell
+          key={label}
+          label={t(label)}
+          tip={t(tip)}
+          className={`${COL.delta} text-right`}
+        />
+      ))}
+    </div>
+  );
+});
 StandingsHeader.displayName = 'StandingsHeader';
+
+/** The words of every row, looked up once for the whole table. */
+interface RowTexts {
+  t: Translate;
+  pit: string;
+  dnf: string;
+  leaderGap: string;
+  leaderInterval: string;
+}
 
 const formatGap = (
   gap: Gap | undefined,
-  position: number | undefined
+  position: number | undefined,
+  texts: RowTexts
 ): string => {
-  if (position === 1) return 'gap';
+  if (position === 1) return texts.leaderGap;
   if (gap === undefined) return '-';
-  if (gap.laps !== 0) return `${gap.laps}L`;
+  if (gap.laps !== 0)
+    return texts.t('common:lap.count.short', { laps: gap.laps });
   if (gap.value !== undefined) return gap.value.toFixed(1);
   return '-';
 };
 
 const formatInterval = (
   interval: number | Gap | undefined,
-  position: number | undefined
+  position: number | undefined,
+  texts: RowTexts
 ): string => {
-  if (position === 1) return 'int';
+  if (position === 1) return texts.leaderInterval;
   if (interval === undefined) return '-';
-  if (typeof interval === 'object') return formatGap(interval, position);
+  if (typeof interval === 'object') return formatGap(interval, position, texts);
   return interval.toFixed(1);
 };
 
 export const GantryStandings = memo(({ followedCarIdx }: Props) => {
+  const t = useT('widgets/gantry');
+  const texts = useMemo<RowTexts>(
+    () => ({
+      t,
+      pit: t('standings.badge.pit.short'),
+      dnf: t('standings.badge.dnf.short'),
+      leaderGap: t('standings.leaderGap.short'),
+      leaderInterval: t('standings.leaderInterval.short'),
+    }),
+    [t]
+  );
   // Resolved here and passed down, so the rows stay driven by props rather
   // than reaching into context themselves.
   const simulator = useActiveSimulator();
@@ -175,7 +212,7 @@ export const GantryStandings = memo(({ followedCarIdx }: Props) => {
   const isMultiClass = standingsByClass.length > 1;
 
   return (
-    <GantryPanel title="Standings">
+    <GantryPanel title={t('standings.title')}>
       {/* One scroller for the header and the rows. A narrow window scrolls both
           together instead of shrinking the columns out of line. */}
       <div className="flex-1 min-h-0 overflow-auto scroll-pt-[26px]">
@@ -198,7 +235,7 @@ export const GantryStandings = memo(({ followedCarIdx }: Props) => {
                   }}
                 >
                   <Tooltip
-                    content="Car class group. Position, gap and interval are all worked out within the class, not against the whole field."
+                    content={t('standings.classGroup.tooltip')}
                     placement="bottom"
                   >
                     <span
@@ -221,6 +258,7 @@ export const GantryStandings = memo(({ followedCarIdx }: Props) => {
                     nameFormat={nameFormat}
                     onFocusDriver={handleFocusDriver}
                     showRatings={showRatings}
+                    texts={texts}
                   />
                 ))}
               </div>
@@ -230,7 +268,7 @@ export const GantryStandings = memo(({ followedCarIdx }: Props) => {
             <div>
               <div className="flex h-[26px] items-center border-b border-slate-700 bg-slate-900 px-2">
                 <span className="text-xs font-semibold uppercase tracking-[0.06em] text-slate-400">
-                  Excluded Cars
+                  {t('standings.excludedCars')}
                 </span>
               </div>
               {excludedCars.map((driver) => (
@@ -244,6 +282,7 @@ export const GantryStandings = memo(({ followedCarIdx }: Props) => {
                   nameFormat={nameFormat}
                   onFocusDriver={handleFocusDriver}
                   showRatings={showRatings}
+                  texts={texts}
                 />
               ))}
             </div>
@@ -265,6 +304,7 @@ interface GantryDriverRowProps {
   onFocusDriver: (carNumber: string) => void;
   /** False when the running simulator has no driver-rating system. */
   showRatings: boolean;
+  texts: RowTexts;
 }
 
 const GantryDriverRow = memo(
@@ -277,6 +317,7 @@ const GantryDriverRow = memo(
     nameFormat,
     onFocusDriver,
     showRatings,
+    texts,
   }: GantryDriverRowProps) => {
     const isPlayer = driver.isPlayer;
     const isFollowed = driver.carIdx === followedCarIdx;
@@ -291,6 +332,12 @@ const GantryDriverRow = memo(
       nameFormat
     );
 
+    const { t } = texts;
+    const rowTitle = useMemo(
+      () => t('standings.row.tooltip', { name: driver.driver.name }),
+      [t, driver.driver.name]
+    );
+
     const bestTimeStr = formatTime(driver.fastestTime);
     const lastTimeStr = formatTime(driver.lastTime);
 
@@ -303,14 +350,14 @@ const GantryDriverRow = memo(
       return offset >= 0 ? lapDeltas[offset] : undefined;
     });
 
-    const pitLabel = driver.onPitRoad ? 'PIT' : driver.dnf ? 'DNF' : '';
+    const pitLabel = driver.onPitRoad ? texts.pit : driver.dnf ? texts.dnf : '';
 
     return (
       <div
         ref={isFollowed ? followedRef : undefined}
         role="button"
         tabIndex={0}
-        title={`Click to point the sim camera at ${driver.driver.name} (works in a replay or while spectating)`}
+        title={rowTitle}
         onClick={() => onFocusDriver(driver.driver.carNum)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -373,12 +420,17 @@ const GantryDriverRow = memo(
           )}
         </span>
         <span className={`${COL.gap} text-right`}>
-          {formatGap(driver.gap, driver.classPosition ?? driver.position)}
+          {formatGap(
+            driver.gap,
+            driver.classPosition ?? driver.position,
+            texts
+          )}
         </span>
         <span className={`${COL.interval} text-right`}>
           {formatInterval(
             driver.interval,
-            driver.classPosition ?? driver.position
+            driver.classPosition ?? driver.position,
+            texts
           )}
         </span>
         <span

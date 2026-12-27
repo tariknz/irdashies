@@ -157,7 +157,8 @@ const resolveWatchedCarNumber = (
 export const setupRaceControlBridge = (
   runtime: IncidentRuntimeHandle,
   initialDashboard?: DashboardLayout,
-  archive: ArchiveAccess = ALWAYS_READABLE
+  archive: ArchiveAccess = ALWAYS_READABLE,
+  onBeforeReplayJump?: () => boolean | undefined
 ) => {
   let retention: 'all' | 5 | 10 | 20 = 'all';
   let cameraGroupName: string = DEFAULT_INCIDENT_CAMERA_GROUP;
@@ -328,6 +329,7 @@ export const setupRaceControlBridge = (
     }
     const bridge = getCurrentBridge();
     if (!bridge) return;
+    if (onBeforeReplayJump?.() === false) return;
     const targetTimeMs = Math.max(
       0,
       Math.round((target.sessionTime - seconds) * 1000)

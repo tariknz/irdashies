@@ -395,6 +395,12 @@ export interface TrackMapConfig {
     enabled: boolean;
   };
   playerIcon?: { enabled: boolean; fileName: string };
+  pitExitEstimate?: PitExitEstimateSettings;
+}
+
+export interface PitExitEstimateSettings {
+  enabled: boolean;
+  showWhen: 'always' | 'fuelStopNeeded';
 }
 
 export interface FlatTrackMapConfig {
@@ -410,6 +416,7 @@ export interface FlatTrackMapConfig {
   invertLeaderColor: boolean;
   showOnlyWhenOnTrack: boolean;
   sessionVisibility: SessionVisibilitySettings;
+  pitExitEstimate?: PitExitEstimateSettings;
 }
 
 export interface SteerConfig {
@@ -569,6 +576,11 @@ export interface BoxConfig {
 }
 
 export interface FuelConfig {
+  rejoinTraffic?: 'class' | 'all';
+  rejoinIdentity?: 'both' | 'name' | 'number';
+  rejoinShowLoss?: boolean;
+  rejoinPosition?: 'class' | 'overall' | 'both' | 'off';
+  rejoinWhen?: 'always' | 'needed';
   showOnlyWhenOnTrack: boolean;
   fuelUnits: 'L' | 'gal';
   layout: 'vertical' | 'horizontal';
@@ -1542,6 +1554,29 @@ export type BroadcastWeatherWidgetSettings =
   BaseWidgetSettings<BroadcastWeatherConfig>;
 
 /** Podium places drawn as metal steps or as trophies. */
+export interface StartingGridConfig {
+  mode: 'overall' | 'classes' | 'mine' | 'selected';
+  effect: 'scroll' | 'slide' | 'fade';
+  finish: 'hide' | 'loop' | 'hold';
+  surface: 'dark' | 'blur' | 'clear';
+  selectedClass: string;
+  stagger: boolean;
+  automatic: boolean;
+  hideTower: boolean;
+  nicknames: boolean;
+  rows: number;
+  rowSeconds: number;
+  pageSeconds: number;
+  transition: number;
+  initialHold: number;
+  finalHold: number;
+  panelColor: string;
+  cardColor: string;
+  poleColor: string;
+  panelOpacity: number;
+  cardOpacity: number;
+  blur: number;
+}
 export type BroadcastPodiumStyle = 'steps' | 'trophy';
 
 /** Podium of each class after the checkered flag of a race. */
@@ -1701,6 +1736,7 @@ export interface WidgetConfigMap {
   broadcastticker: BroadcastTickerConfig;
   broadcastevents: BroadcastEventsConfig;
   broadcastweather: BroadcastWeatherConfig;
+  startinggrid: StartingGridConfig;
   broadcastpodium: BroadcastPodiumConfig;
   stinthistory: StintHistoryConfig;
   frictioncircle: CompactTelemetryWidgetConfig;

@@ -2,7 +2,11 @@ import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import logger from '../logger';
 import { isArchivableSubSessionId } from '../eventHistory';
-import { serializeRebuild, writeRebuild } from './rebuildArchive';
+import {
+  serializeRebuild,
+  stageRebuild,
+  type RebuildBatch,
+} from './rebuildArchive';
 
 export interface ReplayRebuildRecord {
   subSessionId: string;
@@ -53,13 +57,20 @@ const isRecord = (value: unknown): value is ReplayRebuildRecord => {
 
 export async function saveRebuildRecord(
   record: ReplayRebuildRecord,
-  storageDir = getStorageDir()
+  storageDir = getStorageDir(),
+  batch?: RebuildBatch
 ): Promise<void> {
   const file = getFilePath(record.subSessionId, storageDir);
   if (file === null) throw new Error('Invalid rebuild event ID');
-  await serializeRebuild(file, async () => {
-    await writeRebuild(file, record);
-  });
+  await stageRebuild(batch, (target) =>
+    serializeRebuild(
+      file,
+      async () => {
+        target.stage(file, JSON.stringify(record));
+      },
+      target
+    )
+  );
 }
 
 export async function loadRebuildRecord(

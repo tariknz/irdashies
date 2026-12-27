@@ -1,3 +1,4 @@
+import type { RebuildBatch } from './rebuildArchive';
 import { createSessionHistoryStore } from './sessionHistoryStore';
 import path from 'node:path';
 import type {
@@ -203,9 +204,11 @@ export function sanitizePitStopHistory(value: unknown): StoredRecord[] | null {
 }
 
 export interface PitStopHistoryStore {
+  listSessions(subSessionId: number): Promise<number[]>;
   replaceEvent(
     subSessionId: number,
-    sessions: ReadonlyMap<number, readonly PitStopRecord[]>
+    sessions: ReadonlyMap<number, readonly PitStopRecord[]>,
+    batch?: RebuildBatch
   ): Promise<void>;
   /** True if the previous file was readable or absent. */
   load(): Promise<boolean>;
@@ -251,7 +254,14 @@ export function createPitStopHistoryStore(
           }
         : null;
     },
-    async replaceEvent(subSessionId, sessions) {
+    async listSessions(id) {
+      if (!(await history.load())) return [];
+      return history
+        .filter((row) => row.subSessionId === id)
+        .map((row) => row.sessionNum);
+    },
+    async replaceEvent(subSessionId, sessions, batch) {
+      if (!(await history.load())) throw new Error('Unreadable pit history');
       if (!isId(subSessionId)) throw new Error('Invalid pit event');
       const capture: StoredRecord[] = [];
       for (const [sessionNum, stops] of sessions) {
@@ -264,11 +274,17 @@ export function createPitStopHistoryStore(
             sessionNum,
             savedAt: now(),
             stops: finished,
+            tyres: history.find(
+              (row) =>
+                row.subSessionId === subSessionId &&
+                row.sessionNum === sessionNum
+            )?.tyres,
           });
       }
       await history.replaceWhere(
         (row) => row.subSessionId === subSessionId,
-        capture
+        capture,
+        batch
       );
     },
     save(key, { stops, tyres }) {

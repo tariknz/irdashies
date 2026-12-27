@@ -94,6 +94,7 @@ export const WIDGET_SETTINGS: Record<
   broadcastevents: BroadcastSettingsPage,
   broadcastweather: BroadcastSettingsPage,
   broadcastpodium: BroadcastSettingsPage,
+  startinggrid: BroadcastSettingsPage,
   gantry: GantrySettings,
   damage: DamageSettings,
   ...drivingMetricSettingsPages,

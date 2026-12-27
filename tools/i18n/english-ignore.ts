@@ -20,6 +20,11 @@ export const IGNORE: readonly IgnoreRule[] = [
     file: /(CountryFlag|carManufacturerMapping|seriesMapping|nationality|lmu\/cars|iracingCarClasses|trackAliases|brokenTracks|gantryPitStops)\.tsx?$/,
   },
   {
+    reason: 'Car names and simulator IDs used to select pit service rules',
+    file: /\/pitStop\/pitServiceRules\.ts$/,
+    usage: /^field:(name|carIds)$/,
+  },
+  {
     reason: 'Car class names and codes',
     file: /(getCarClassDisplayName|formatClassLabel|lmu\/mapSession)\.ts$/,
     text: /^(GT3|LMP2|LMP3|GTP|HYPR|LGT3|LGTE|SUPR|LMGT3|LMGTE|IC|Hypercar|Innovative|Sports Car|LMU)$/,
@@ -84,9 +89,15 @@ export const IGNORE: readonly IgnoreRule[] = [
     text: /^Shortcut already bound to /,
   },
   {
+    reason: 'Pit stop learning exclusions in the diagnostic report',
+    file: /\/processors\/pitStop\/(PitStopRecorder|pitStopModel)\.ts$/,
+    usage: /^(field:overheadExcluded|return)$/,
+    text: /^(invalid stop|no service|tyres requested|no measured fuel flow|unexplained delay)$/,
+  },
+  {
     reason: 'Error codes in logs',
     file: /src\/app\/storage\//,
-    text: /^UNKNOWN$/,
+    text: /^(UNKNOWN|EFBIG)$/,
   },
   {
     reason: 'Debug drawing, switched on by developers',
@@ -112,6 +123,13 @@ export const IGNORE: readonly IgnoreRule[] = [
     reason: 'Column names of an imported file',
     file: /garage61CsvImport\.ts$/,
     text: /^\w+$/,
+  },
+  {
+    reason: 'irDashies API request headers, HTTP method and signing algorithm',
+    file: /^src\/app\/api\/installation\.ts$/,
+    usage:
+      /^(field:(authorization|method|alg)|call:(importJWK|generateKeyPair))$/,
+    text: /^(Bearer \{\{access\}\}|POST|ES256)$/,
   },
   {
     reason: 'Web requests and replies',
@@ -177,7 +195,7 @@ export const IGNORE: readonly IgnoreRule[] = [
   // Code.
   {
     reason: 'CSS, SVG and script',
-    text: /^(\.[\w-]+(::| \{)|(min|max)\(|oklch\(from |\dpx |0 25px|@layer |<userData>|M\{\{|L\{\{(x|lastX|playerX)|translateX|\{\{inside\}\} Z|w-max |inline-block |\[&|border[ -]|bg-|text-|stroke |markers |\(\(\) => |const \{ )/,
+    text: /^(\.[\w-]+(::| \{)|(min|max|blur)\(|oklch\(from |\dpx |0 25px|@layer |<userData>|M\{\{|L\{\{(x|lastX|playerX)|translateX|\{\{inside\}\} Z|w-max |inline-block |\[&|border[ -]|bg-|text-|stroke |markers |\(\(\) => |const \{ )/,
   },
   {
     reason: 'CSS, SVG and script',

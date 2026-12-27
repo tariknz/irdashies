@@ -7,12 +7,14 @@ import type {
   StreamChatMessagesSnapshot,
 } from '../streamChat';
 import type { ReplayContextSnapshot } from './replayContext';
+import type { ReplayTimecodeSnapshot } from './replayTimecode';
 import type { RacePlanProgressSnapshot } from './racePlanProgress';
 import type { PitStopsSnapshot, TyreHistoryUpdate } from './pitStops';
 import type { CameraStateSnapshot } from './camera';
 import type { ReplayRebuildSnapshot } from './replayRebuild';
 import type { PitLaneCalibration } from '../pitLane';
 import type { SessionBestLapSnapshot } from '../lapTrace';
+import type { PitStopEstimateSnapshot } from '../pitStop';
 
 export type SessionLifecycleEvent =
   | { type: 'enter'; replay: boolean }
@@ -31,6 +33,7 @@ export interface ChannelPayloads {
   'lap-times.snapshot': LapTimesSnapshot;
   'lap-log.snapshot': LapLogSnapshot;
   'lap-history.snapshot': LapHistorySnapshot;
+  'pit-stop-estimate.snapshot': PitStopEstimateSnapshot;
   'reference-laps.snapshot': ReferenceLapsSnapshot;
   'radar.snapshot': RadarSnapshot;
   'radio.snapshot': RadioSnapshot;
@@ -52,10 +55,12 @@ export interface ChannelPayloads {
    */
   'raceControl.sessionId': string;
   'replay.context': ReplayContextSnapshot;
+  'replay.timecode': ReplayTimecodeSnapshot;
   'streamchat.messages': StreamChatMessagesSnapshot;
   'streamchat.emotes': StreamChatEmotesSnapshot;
   'race-plan.progress': RacePlanProgressSnapshot;
   'pit-stops.snapshot': PitStopsSnapshot;
+  'grid.playback': import('../gridPlayback').GridPlayback;
   'tyre-history.snapshot': TyreHistoryUpdate | null;
   'camera.state': CameraStateSnapshot;
   'replay.rebuild': ReplayRebuildSnapshot;
@@ -811,6 +816,11 @@ export const channelRegistry = {
     defaultRateHz: 5,
     maxRateHz: 25,
   },
+  'pit-stop-estimate.snapshot': {
+    kind: 'snapshot',
+    defaultRateHz: 10,
+    maxRateHz: 10,
+  },
   'lap-times.snapshot': {
     kind: 'snapshot',
     defaultRateHz: 5,
@@ -905,6 +915,7 @@ export const channelRegistry = {
     defaultRateHz: 2,
     maxRateHz: 2,
   },
+  'grid.playback': { kind: 'snapshot', defaultRateHz: 10, maxRateHz: 10 },
   // Publishes on change only: the sim switched camera group, camera or car.
   'camera.state': {
     kind: 'snapshot',
@@ -950,6 +961,13 @@ export const channelRegistry = {
   },
   // Rebuild progress published at ~2 Hz; idle state has negligible traffic.
   'replay.rebuild': {
+    kind: 'snapshot',
+    defaultRateHz: 2,
+    maxRateHz: 4,
+  },
+  // Publishes on visible change: a displayed second, state or flag change.
+  // About once per second while a replay is active.
+  'replay.timecode': {
     kind: 'snapshot',
     defaultRateHz: 2,
     maxRateHz: 4,

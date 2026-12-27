@@ -41,6 +41,7 @@ export const useRaceControlBridge = () => {
     let lastSessionId: string | undefined;
 
     const load = () => {
+      if (previewActive.current) return;
       const generation = ++loadGeneration;
       // Snapshot the epoch first: if the list is cleared while this request is
       // in flight, the response is stale and gets dropped instead of
@@ -49,7 +50,12 @@ export const useRaceControlBridge = () => {
       bridge
         .getIncidents()
         .then((snapshot) => {
-          if (cancelled || generation !== loadGeneration) return;
+          if (
+            cancelled ||
+            previewActive.current ||
+            generation !== loadGeneration
+          )
+            return;
           // A manual clear while this request was in flight wins over disk.
           if (currentHydrationEpoch() !== epoch) return;
           // An empty ID means disconnected. Preserve the completed session so

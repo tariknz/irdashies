@@ -122,7 +122,11 @@ describe('ReplayRebuildRuntime', () => {
         )
       ).toBe(true)
     );
-    expect(replaceIncidents).toHaveBeenCalledWith('123', streamed);
+    expect(replaceIncidents).toHaveBeenCalledWith(
+      '123',
+      streamed,
+      expect.anything()
+    );
     expect(bridge.changeReplayPosition).toHaveBeenCalled();
   });
 
@@ -140,7 +144,7 @@ describe('ReplayRebuildRuntime', () => {
     runtime.onFrame(frame(0, 0));
     runtime.finishScan();
     await runtime.flushOnShutdown();
-    expect(save).toHaveBeenCalledExactlyOnceWith('123', []);
+    expect(save).toHaveBeenCalledExactlyOnceWith('123', [], expect.anything());
   });
 
   it('waits through CoolDown and advances on the next session frame', async () => {
@@ -386,7 +390,7 @@ it('waits for history persistence on shutdown and never reports completion after
   expect(complete).toHaveBeenCalledOnce();
 });
 
-it('overwrites three old stops after Finish scan at the first stop', async () => {
+it('protects existing stops from an early finish', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'rebuild-pits-'));
   try {
     const file = path.join(dir, 'pits.json');
@@ -402,7 +406,9 @@ it('overwrites three old stops after Finish scan at the first stop', async () =>
         vi.fn(),
         store.replaceEvent,
         complete,
-        vi.fn()
+        vi.fn(),
+        undefined,
+        () => visits === 3
       );
       runtime.onSession(session());
       await runtime.start([0]);
@@ -413,14 +419,14 @@ it('overwrites three old stops after Finish scan at the first stop', async () =>
       }
       runtime.finishScan();
       await runtime.flushOnShutdown();
-      expect(complete).toHaveBeenCalledOnce();
+      expect(complete).toHaveBeenCalledTimes(visits === 3 ? 1 : 0);
       const reopened = createPitStopHistoryStore(file);
       await reopened.load();
       return reopened.get(key)?.stops;
     };
     const before = await scan(3);
     expect(before).toHaveLength(3);
-    expect(await scan(1)).toHaveLength(1);
+    expect(await scan(1)).toEqual(before);
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
@@ -464,6 +470,11 @@ it('restores absolute position and paused or slow playback on interruption and a
   runtime.onFrame(frame(500, 8));
   expect(bridge.changeReplayPosition).toHaveBeenLastCalledWith(0, 610);
   expect(bridge.changeReplaySpeed).toHaveBeenLastCalledWith(0, false);
+  expect(runtime.ownsPlayback()).toBe(true);
+  runtime.onFrame(frame(0, 0));
+  expect(runtime.ownsPlayback()).toBe(true);
+  runtime.onFrame(paused);
+  expect(runtime.ownsPlayback()).toBe(false);
   const slow = frame(900, 15);
   runtime.onFrame({
     ...slow,
@@ -810,12 +821,12 @@ it('keeps each pit session and its stops stable while the event write waits', as
     await vi.waitFor((): void => {
       expect(replace).toHaveBeenCalledOnce();
     });
-    const original = structuredClone(replace.mock.calls[0]);
+    const original = structuredClone(replace.mock.calls[0].slice(0, 2));
     runtime.onFrame(frame(90, 60, true, SessionState.Racing, 1));
     await expect(runtime.start([1])).rejects.toThrow('already in progress');
     release.resolve(undefined);
     await runtime.flushOnShutdown();
-    expect(replace.mock.calls[0]).toEqual(original);
+    expect(replace.mock.calls[0].slice(0, 2)).toEqual(original);
     expect(replace).toHaveBeenCalledOnce();
     const reopened = createPitStopHistoryStore(file);
     await reopened.load();

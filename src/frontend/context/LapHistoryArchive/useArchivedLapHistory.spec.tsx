@@ -48,17 +48,15 @@ describe('useArchivedLapHistory', () => {
     expect(result.current).toBe(loaded);
     expect(get).toHaveBeenCalledTimes(2);
     act(() =>
-      useReplayRebuildStore
-        .getState()
-        .setSnapshot({
-          version: 5,
-          status: {
-            kind: 'done',
-            incidentsTotal: 2,
-            lapsTotal: 4,
-            completedAt: 6,
-          },
-        })
+      useReplayRebuildStore.getState().setSnapshot({
+        version: 5,
+        status: {
+          kind: 'done',
+          incidentsTotal: 2,
+          lapsTotal: 4,
+          completedAt: 6,
+        },
+      })
     );
     await waitFor(() => expect(get).toHaveBeenCalledTimes(3));
     unmount();

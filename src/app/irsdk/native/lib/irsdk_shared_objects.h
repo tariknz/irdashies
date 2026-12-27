@@ -12,4 +12,8 @@
 #define IRDASHIES_IRSDK_REPLAY_MAPPING_NAME \
   _T("Local\\IRDashiesReplayMemMapFileName")
 
+// Only the replay publisher holds these open for the lifetime of its mapping.
+#define IRDASHIES_IRSDK_PRODUCTION_REPLAY_OWNER L"Local\\IRDashiesProductionReplayOwner"
+#define IRDASHIES_IRSDK_ISOLATED_REPLAY_OWNER L"Local\\IRDashiesIsolatedReplayOwner"
+
 #endif

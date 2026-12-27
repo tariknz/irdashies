@@ -1,0 +1,18 @@
+{
+  "availabilityWarning_other": "参加可否に関する警告{{count}}件",
+  "clash_other": "ドライバーの参加可能時間との重複{{count}}件",
+  "fuel.actual": "実績",
+  "fuel.litresPerLap": "L/周",
+  "fuel.target": "目標",
+  "manifest.background.opacity.label": "背景の不透明度",
+  "manifest.showElapsedTime.description": "現地時刻の横にレース時間を表示します。例：01:42 (+12:42)",
+  "manifest.showElapsedTime.label": "レース経過時間を表示",
+  "manifest.showFuel.description": "プランの1周あたりの燃料と実測値を比較します。チームの車両の燃料を取得できない場合は表示されません。",
+  "manifest.showFuel.label": "燃料目標を表示",
+  "manifest.showNextDriver.description": "次に運転するドライバーと、スティントの開始時刻を表示します。",
+  "manifest.showNextDriver.label": "次のドライバーを表示",
+  "settings.page.description": "レースプランに対する自車の状況を表示します。スティント、ピットインする周、燃料目標、次のドライバー、プランとのずれを確認できます。「ツール」の「レースプラン」でプランを設定する必要があります。",
+  "settings.page.title": "スティントプラン",
+  "state.raceFinished": "レース終了",
+  "state.waitingGreenFlag": "グリーンフラッグを待っています"
+}

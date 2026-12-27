@@ -1,3 +1,8 @@
+import {
+  stageRebuild,
+  serializeRebuild,
+  type RebuildBatch,
+} from './rebuildArchive';
 import * as fsp from 'node:fs/promises';
 import path from 'node:path';
 import logger from '../logger';
@@ -98,28 +103,40 @@ export function createSessionHistoryStore<T>({
     flush: writer.flush,
     async replaceWhere(
       matches: (record: T) => boolean,
-      replacement: T[]
+      replacement: T[],
+      batch?: RebuildBatch
     ): Promise<void> {
       if (!(await load())) throw new Error('Unreadable session history');
-      await writer.flush();
-      await writer.pause();
-      try {
-        const next = [
-          ...replacement,
-          ...records.filter((record) => !matches(record)),
-        ];
-        const payload = JSON.stringify({ version, sessions: next });
-        if (next.length > maxSessions || Buffer.byteLength(payload) > maxBytes)
-          throw new Error('Session history full');
-        await fsp.mkdir(path.dirname(filePath), { recursive: true });
-        await writeFileAtomically(filePath, payload);
-        // A queued live save can write the old pit history back over the scan.
-        // If stops are missing, rescan after the pending save finishes.
-        if (!writer.isDirty()) records = next;
-      } finally {
-        writer.resume();
-      }
+      await stageRebuild(batch, (target) =>
+        serializeRebuild(
+          filePath,
+          async () => {
+            await writer.flush();
+            await writer.pause();
+            target.hold(writer.resume);
+            if (replacement.length > maxSessions)
+              throw new Error('Session history full');
+            const next = [
+              ...replacement,
+              ...records.filter((record) => !matches(record)),
+            ].slice(0, maxSessions);
+            const payload = JSON.stringify({ version, sessions: next });
+            if (Buffer.byteLength(payload) > maxBytes)
+              throw new Error('Session history full');
+            target.stage(
+              filePath,
+              payload,
+              () => {
+                records = next;
+              },
+              () => !writer.isDirty()
+            );
+          },
+          target
+        )
+      );
     },
+    filter: (predicate: (record: T) => boolean) => records.filter(predicate),
     find: (predicate: (record: T) => boolean) => records.find(predicate),
     save(record: T) {
       records = [

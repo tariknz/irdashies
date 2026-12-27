@@ -1,0 +1,13 @@
+{
+  "embed.title": "HypeRate 심박수",
+  "sample.bpm": "BPM",
+  "sample.description": "예시입니다. 실제 모양은 HypeRate에서 가져옵니다.",
+  "settings.page.description": "HypeRate를 통해 실시간 심박수를 표시합니다. API 키는 필요 없습니다.",
+  "settings.page.title": "심박수",
+  "settings.sessionId.description": "HypeRate 공유 링크 끝에 있는 코드를 사용하세요. 예: KiY.",
+  "settings.sessionId.label": "세션 ID",
+  "settings.sessionId.placeholder": "예: KiY",
+  "settings.widgetTheme.description": "HypeRate 위젯 링크나 이름을 붙여넣으세요. 세션 ID는 자동으로 입력됩니다. 비워 두면 기본 하트 애니메이션을 사용합니다.",
+  "settings.widgetTheme.label": "위젯/테마 <1>(선택 사항)</1>",
+  "settings.widgetTheme.placeholder": "예: Bouncing_Heart_Widget"
+}

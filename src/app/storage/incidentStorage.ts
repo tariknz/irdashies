@@ -3,7 +3,11 @@ import * as path from 'node:path';
 import { IncidentType, type Incident } from '../../types/raceControl';
 import { MAX_INCIDENTS_PER_SESSION } from '../eventHistory';
 import logger from '../logger';
-import { serializeRebuild, writeRebuild } from './rebuildArchive';
+import {
+  serializeRebuild,
+  stageRebuild,
+  type RebuildBatch,
+} from './rebuildArchive';
 import {
   createArchiveWriter,
   isArchiveFileId,
@@ -197,28 +201,40 @@ export function appendIncident(
 export async function replaceIncidents(
   sessionId: string,
   incidents: readonly Incident[],
-  storageDir = getStorageDir()
+  storageDir = getStorageDir(),
+  batch?: RebuildBatch
 ): Promise<void> {
   if (!hasSessionId(sessionId)) return;
   const filePath = getFilePath(sessionId, storageDir);
-  await serializeRebuild(filePath, async () => {
-    const entry = await ensureCache(filePath);
-    // pause() waits for an in-flight shutdown flush and blocks new flushes
-    // through the atomic rename, so an older snapshot cannot land afterwards.
-    await entry.writer.pause();
-    try {
-      if (incidents.length > MAX_INCIDENTS_PER_SESSION)
-        throw new Error('Incident archive full');
-      const capture = [...incidents];
-      await writeRebuild(filePath, capture);
-      entry.incidents = capture;
-    } catch (error) {
-      logger.error('[IncidentStorage] Failed to replace incidents:', error);
-      throw new Error('Failed to persist rebuilt incidents', { cause: error });
-    } finally {
-      entry.writer.resume();
-    }
-  });
+  try {
+    await stageRebuild(batch, (target) =>
+      serializeRebuild(
+        filePath,
+        async () => {
+          const entry = await ensureCache(filePath);
+          // pause() waits for an in-flight shutdown flush and blocks new flushes
+          // through the atomic rename, so an older snapshot cannot land afterwards.
+          await entry.writer.pause();
+          target.hold(entry.writer.resume);
+          if (incidents.length > MAX_INCIDENTS_PER_SESSION)
+            throw new Error('Incident archive full');
+          const capture = [...incidents];
+          target.stage(
+            filePath,
+            JSON.stringify(capture),
+            () => {
+              entry.incidents = capture;
+            },
+            () => caches.get(filePath) === entry
+          );
+        },
+        target
+      )
+    );
+  } catch (error) {
+    logger.error('[IncidentStorage] Failed to replace incidents:', error);
+    throw new Error('Failed to persist rebuilt incidents', { cause: error });
+  }
 }
 
 export async function clearIncidents(

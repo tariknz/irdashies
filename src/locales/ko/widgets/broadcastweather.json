@@ -1,0 +1,20 @@
+{
+  "card.air": "기온",
+  "card.rain": "비",
+  "card.rubber": "러버",
+  "card.surface": "노면 상태",
+  "card.title": "날씨",
+  "card.track": "노면 온도",
+  "headline.conditions": "날씨 상황",
+  "headline.rainStarted": "비 시작",
+  "headline.rainStopped": "비 그침",
+  "headline.trackDrying": "노면이 마르는 중",
+  "headline.trackGettingWetter": "노면이 젖어 가는 중",
+  "headline.trackTempFalling": "노면 온도 하강 중",
+  "headline.trackTempRising": "노면 온도 상승 중",
+  "headline.update": "날씨 업데이트",
+  "settings.alsoEvery": "추가 표시 간격(0 = 변화가 있을 때만)",
+  "settings.page.description": "비가 시작되거나 그칠 때, 노면이 젖거나 마를 때, 노면 온도가 3도 변할 때 애니메이션 카드로 알려 줍니다.",
+  "settings.page.title": "중계 날씨",
+  "settings.showFor": "표시 시간"
+}

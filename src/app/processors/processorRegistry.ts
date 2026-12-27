@@ -18,11 +18,17 @@ import {
   type SessionBestLapStore,
 } from './SessionBestLapProcessor';
 import { SessionBestLapHolder } from '../services/sessionBestLapHolder';
+import {
+  memoryOverlay,
+  PitStopEstimateProcessor,
+  type PitStopEstimateDependencies,
+} from './PitStopEstimateProcessor';
 import type {
   AnyProcessorDefinition,
   ProcessorMetrics,
   ProcessorDefinition,
 } from './ProcessorHost';
+import { officialRace } from './pitStop/observer';
 import { ProcessorHost } from './ProcessorHost';
 import type { ChannelBus } from '../bridge/channelBus';
 import type { SessionLifecycle } from '../sessionLifecycle';
@@ -65,6 +71,19 @@ interface ProcessorRegistryOptions {
     /** Epoch milliseconds; defaults to Date.now. */
     now?: () => number;
   };
+  validatePitStops?: boolean;
+  /** Learned pit timings. Without it the pit exit estimate stays hidden. */
+  pitStopEstimate?: Pick<
+    PitStopEstimateDependencies,
+    | 'persistence'
+    | 'pitLane'
+    | 'onPitLaneChange'
+    | 'personalBest'
+    | 'report'
+    | 'now'
+    | 'pitTimingCatalogue'
+    | 'catalogueWithdrawal'
+  >;
 }
 
 interface DefaultProcessorHostOptions extends ProcessorRegistryOptions {
@@ -90,6 +109,8 @@ const noLapTimes: LapTimesSnapshot = {
   version: 0,
 };
 
+const tapeClock = () => 0;
+
 const defineProcessor = <K extends AnyProcessorDefinition['channel']>(
   definition: ProcessorDefinition<K>
 ): ProcessorDefinition<K> => definition;
@@ -101,6 +122,8 @@ export const createProcessorDefinitions = ({
   radarPoleSides,
   racePlan,
   sessionBest,
+  pitStopEstimate,
+  validatePitStops,
 }: ProcessorRegistryOptions): readonly AnyProcessorDefinition[] => [
   defineProcessor({
     channel: 'blind-spot.snapshot',
@@ -147,6 +170,40 @@ export const createProcessorDefinitions = ({
       new RelativeGapProcessor({
         snapshot: () => snapshot('reference-laps.snapshot') ?? noReferenceLaps,
       }),
+  }),
+  defineProcessor({
+    channel: 'pit-stop-estimate.snapshot',
+    dependencies: [
+      'reference-laps.snapshot',
+      'fuel.projection',
+      'lap-times.snapshot',
+    ],
+    // Keep learning from other cars' stops while the map is minimised.
+    processWhileHidden: true,
+    recordWithoutSubscribers: validatePitStops,
+    sessionRecorder: pitStopEstimate && {
+      when: officialRace,
+      dependencies: ['reference-laps.snapshot'],
+    },
+    metricsPrefix: 'pitStopEstimate',
+    create: ({ aggregateReplay, snapshot }) =>
+      new PitStopEstimateProcessor(
+        pitStopEstimate
+          ? {
+              // Tape playback gets only the inputs it can use offline.
+              ...(aggregateReplay
+                ? {
+                    pitLane: pitStopEstimate.pitLane,
+                    persistence: memoryOverlay(pitStopEstimate.persistence),
+                    now: tapeClock,
+                  }
+                : pitStopEstimate),
+              referenceLaps: () => snapshot('reference-laps.snapshot'),
+              fuel: () => snapshot('fuel.projection'),
+              lapTimes: () => snapshot('lap-times.snapshot'),
+            }
+          : null
+      ),
   }),
   defineProcessor({
     channel: 'sector-timing.snapshot',

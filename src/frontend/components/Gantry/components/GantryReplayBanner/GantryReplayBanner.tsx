@@ -1,3 +1,4 @@
+import { useT } from '@irdashies/i18n';
 import { memo, useState } from 'react';
 import { FilmStrip, Info, Spinner, X } from '@phosphor-icons/react';
 import {
@@ -22,17 +23,15 @@ interface GantryReplayBannerProps {
 }
 
 const MESSAGES: Record<GantryReplayBannerProvenance, string> = {
-  archived: 'Replay — showing events recorded on this PC during the session.',
-  localNotArchived:
-    "irDashies wasn't recording when this session ran, so there is no event log for this replay. Standings still follow the replay.",
-  foreign:
-    'This replay was recorded on another computer. Event history is only available for sessions irDashies recorded on this PC. Standings still follow the replay.',
-  reconstructed:
-    'Event log rebuilt from this replay. Incidents and lap history were reconstructed in a background scan.',
+  archived: 'replayBanner.archived',
+  localNotArchived: 'replayBanner.notRecorded',
+  foreign: 'replayBanner.otherComputer',
+  reconstructed: 'replayBanner.reconstructed',
 };
 
 export const GantryReplayBanner = memo(
   ({ simulator, provenance, onDismiss }: GantryReplayBannerProps) => {
+    const t = useT('widgets/gantry');
     const [failureVersion, setFailureVersion] = useState<number | null>(null);
     const [startingVersion, setStartingVersion] = useState<number | null>(null);
     const [confirming, setConfirming] = useState(false);
@@ -65,18 +64,17 @@ export const GantryReplayBanner = memo(
       rebuildStatus.kind === 'writing';
     const isInterrupted = rebuildStatus.kind === 'interrupted';
     const retry = isInterrupted && rebuildStatus.retry;
-    const requestFailed =
-      'Couldn’t update the event log. Check that the replay has a valid event ID and the archive is writable.';
+    const requestFailed = t('replayBanner.requestFailed');
     const message =
       canRebuild && failureVersion === rebuildSnapshot.version
         ? requestFailed
         : retry
-          ? 'Couldn’t save the event log. Retry to save the pending results.'
+          ? t('replayBanner.saveFailed')
           : isRunning
-            ? 'Rebuilding the event log. Incidents appear below as they are found.'
+            ? t('replayBanner.scanning')
             : isInterrupted
-              ? 'Rebuild paused. Resume to continue scanning.'
-              : MESSAGES[provenance];
+              ? t('replayBanner.paused')
+              : t(MESSAGES[provenance]);
 
     const run = async (action: () => Promise<void> | undefined) => {
       setFailureVersion(null);
@@ -100,16 +98,22 @@ export const GantryReplayBanner = memo(
       run(() => window.replayRebuildBridge?.finishScan());
 
     const progressText = (() => {
-      if (rebuildStatus.kind === 'preparing') return 'Preparing…';
+      if (rebuildStatus.kind === 'preparing')
+        return t('replayBanner.preparing');
       if (rebuildStatus.kind === 'sweeping')
-        return `Scanning session ${rebuildStatus.sessionIndex + 1}/${rebuildStatus.totalSessions}…`;
-      if (rebuildStatus.kind === 'writing') return 'Writing results…';
+        return t('replayBanner.progress', {
+          sessionIndex: rebuildStatus.sessionIndex + 1,
+          totalSessions: rebuildStatus.totalSessions,
+        });
+      if (rebuildStatus.kind === 'writing') return t('replayBanner.writing');
       return null;
     })();
 
     return (
       <div
         role="status"
+        tabIndex={-1}
+        data-dialog-focus-fallback
         className="settings-shell flex flex-col gap-1 px-4 py-1.5 bg-slate-800 border-b border-slate-700 text-sm text-slate-300 shrink-0"
       >
         <div className="flex items-center gap-2">
@@ -126,15 +130,15 @@ export const GantryReplayBanner = memo(
                   onClick={() => setConfirming(true)}
                   className="shrink-0 rounded px-2 py-0.5 text-xs font-medium bg-amber-600/20 text-amber-300 hover:bg-amber-600/40 transition-colors"
                 >
-                  Rebuild event log
+                  {t('replayBanner.rebuild')}
                 </button>
                 <ConfirmDialog
                   variant="warning"
                   focusCancel
                   isOpen={confirming}
-                  title="Overwrite existing capture?"
-                  message="Scanning from the beginning will overwrite the existing capture for this event. Do you want to continue?"
-                  confirmText="Overwrite and scan"
+                  title={t('replayBanner.confirm.title')}
+                  message={t('replayBanner.confirm.message')}
+                  confirmText={t('replayBanner.confirm.overwrite')}
                   onCancel={() => setConfirming(false)}
                   onConfirm={handleRebuild}
                 />
@@ -146,7 +150,7 @@ export const GantryReplayBanner = memo(
               onClick={handleResume}
               className="shrink-0 rounded px-2 py-0.5 text-xs font-medium bg-amber-600/20 text-amber-300 hover:bg-amber-600/40 transition-colors"
             >
-              {retry ? 'Retry save' : 'Resume rebuild'}
+              {retry ? t('replayBanner.retry') : t('replayBanner.resume')}
             </button>
           )}
           {canRebuild &&
@@ -158,7 +162,7 @@ export const GantryReplayBanner = memo(
                 onClick={handleFinishScan}
                 className="shrink-0 rounded px-2 py-0.5 text-xs font-medium bg-amber-600/20 text-amber-300 hover:bg-amber-600/40 transition-colors"
               >
-                Finish scan
+                {t('replayBanner.finish')}
               </button>
             )}
           {canRebuild &&
@@ -168,13 +172,13 @@ export const GantryReplayBanner = memo(
                 onClick={handleCancel}
                 className="shrink-0 rounded px-2 py-0.5 text-xs font-medium bg-slate-600/40 text-slate-300 hover:bg-slate-600/60 transition-colors"
               >
-                Cancel
+                {t('common:action.cancel')}
               </button>
             )}
           {!isRunning && !isInterrupted && (
             <button
               type="button"
-              aria-label="Dismiss replay message"
+              aria-label={t('replayBanner.dismiss.ariaLabel')}
               onClick={onDismiss}
               className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-slate-400 transition-colors hover:bg-slate-700 hover:text-slate-200"
             >

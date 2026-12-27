@@ -9,6 +9,10 @@
   "manifest.invertLeaderColor.label": "Use Inverted Color for the Leader",
   "manifest.invertTrackColors.description": "Swap black and white colors for the track",
   "manifest.invertTrackColors.label": "Invert Track Colors",
+  "manifest.pitExitEstimate.showWhen.description": "When to show where you would rejoin after a stop",
+  "manifest.pitExitEstimate.showWhen.label": "Show Pit Exit Estimate",
+  "manifest.pitExitEstimate.showWhen.options.always.label": "Always in races",
+  "manifest.pitExitEstimate.showWhen.options.fuelStopNeeded.label": "Only when a fuel stop is needed",
   "manifest.playerCircleSize.description": "Size of the circle for your car (matches curved track map scale)",
   "manifest.playerCircleSize.label": "Player Circle Size",
   "manifest.showCarNumbers.description": "Display car numbers on driver circles",
@@ -25,5 +29,7 @@
   "manifest.useHighlightColor.label": "Use Highlight Color for Player",
   "noTrackData": "No track data available",
   "settings.page.description": "Configure flat track map visualization settings.",
-  "settings.page.title": "Flat Track Map"
+  "settings.page.title": "Flat Track Map",
+  "settings.pitExitEstimate.description": "Show where you would rejoin, and the likely range, if you pitted now. Learns from every stop it sees, so it improves over a race and between races.",
+  "settings.pitExitEstimate.title": "Pit Exit Estimate"
 }

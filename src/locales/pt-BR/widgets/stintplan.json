@@ -1,0 +1,20 @@
+{
+  "availabilityWarning_one": "{{count}} aviso de disponibilidade",
+  "availabilityWarning_other": "{{count}} avisos de disponibilidade",
+  "clash_one": "{{count}} conflito com a disponibilidade dos pilotos",
+  "clash_other": "{{count}} conflitos com a disponibilidade dos pilotos",
+  "fuel.actual": "Real",
+  "fuel.litresPerLap": "L/volta",
+  "fuel.target": "Alvo",
+  "manifest.background.opacity.label": "Opacidade do fundo",
+  "manifest.showElapsedTime.description": "Mostra o tempo de corrida ao lado da hora local, por exemplo 01:42 (+12:42).",
+  "manifest.showElapsedTime.label": "Mostrar tempo decorrido da corrida",
+  "manifest.showFuel.description": "Compara o combustível por volta do plano com o valor medido. Fica oculto quando não é possível ver o combustível do carro da equipe.",
+  "manifest.showFuel.label": "Mostrar alvo de combustível",
+  "manifest.showNextDriver.description": "Mostra quem pilota a seguir e quando começa o stint dele.",
+  "manifest.showNextDriver.label": "Mostrar próximo piloto",
+  "settings.page.description": "Onde o seu carro está em relação ao plano de corrida: stint, volta do box, alvo de combustível, quem pilota a seguir e o quanto você está fora do plano. Precisa de um plano de corrida em Ferramentas, Plano de corrida.",
+  "settings.page.title": "Plano de stints",
+  "state.raceFinished": "Corrida encerrada",
+  "state.waitingGreenFlag": "Aguardando a bandeira verde"
+}

@@ -1,4 +1,8 @@
-import { serializeRebuild, writeRebuild } from './rebuildArchive';
+import {
+  serializeRebuild,
+  stageRebuild,
+  type RebuildBatch,
+} from './rebuildArchive';
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import type { LapHistorySnapshot } from '@irdashies/types';
@@ -541,7 +545,8 @@ export function __resetForTests(): void {
 export async function replaceLapHistory(
   sessionId: string,
   snapshots: ReadonlyMap<number, LapHistorySnapshot>,
-  storageDir = getStorageDir()
+  storageDir = getStorageDir(),
+  batch?: RebuildBatch
 ): Promise<void> {
   if (!isArchiveFileId(sessionId) || snapshots.size > MAX_SESSIONS_PER_FILE)
     throw new Error('Invalid rebuild lap history');
@@ -557,20 +562,26 @@ export async function replaceLapHistory(
     sessions.set(num, copySnapshot(snapshot));
   }
   const file = getFilePath(sessionId, storageDir);
-  await serializeRebuild(file, async () => {
-    const entry = await ensureCache(file);
-    await entry.loaded;
-    await entry.writer.flush();
-    await entry.writer.pause();
-    try {
-      if (entry.live || entry.writer.isDirty())
-        throw new Error('Lap history still being recorded');
-      await writeRebuild(file, serializeLapHistory(sessions));
-      // A live seal during this write can restore older laps. If that happens,
-      // rescan the replay after recording stops.
-      if (!entry.writer.isDirty()) entry.sealed = sessions;
-    } finally {
-      entry.writer.resume();
-    }
-  });
+  await stageRebuild(batch, (target) =>
+    serializeRebuild(
+      file,
+      async () => {
+        const entry = await ensureCache(file);
+        await entry.loaded;
+        await entry.writer.flush();
+        await entry.writer.pause();
+        target.hold(entry.writer.resume);
+        target.stage(
+          file,
+          JSON.stringify(serializeLapHistory(sessions)),
+          () => {
+            entry.sealed = sessions;
+          },
+          () =>
+            caches.get(file) === entry && !entry.live && !entry.writer.isDirty()
+        );
+      },
+      target
+    )
+  );
 }

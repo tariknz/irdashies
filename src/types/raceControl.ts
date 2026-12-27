@@ -128,11 +128,12 @@ export const isSameIncident = (a: Incident, b: Incident): boolean => {
     return false;
   const startA = conditionStart(a);
   const startB = conditionStart(b);
-  const delta =
-    startA !== undefined && startB !== undefined
-      ? startA - startB
-      : a.sessionTime - b.sessionTime;
-  return Math.abs(delta) < INCIDENT_THRESHOLD_BOUNDS.cooldownSeconds.min;
+  if (startA !== undefined && startB !== undefined)
+    return Math.abs(startA - startB) < 1 / 60;
+  return (
+    Math.abs(a.sessionTime - b.sessionTime) <
+    INCIDENT_THRESHOLD_BOUNDS.cooldownSeconds.min
+  );
 };
 
 /** Which sessions the incident feed shows: every one, the live one, or one by number. */
@@ -227,6 +228,9 @@ export interface RaceControlBridge {
    * Switches the sim to a camera group from the session's CameraInfo, keeping
    * the car the camera is pointed at.
    */
+  gridCommand?: (
+    command: import('./gridPlayback').GridCommand
+  ) => Promise<void>;
   switchCamera: (groupNum: number) => Promise<void>;
   clearIncidents: () => Promise<void>;
   /** Resolves false when the Gantry widget is disabled and nothing opened. */

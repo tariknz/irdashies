@@ -1,0 +1,11 @@
+{
+  "display.rpm.short": "RPM",
+  "display.shift.short": "换挡",
+  "manifest.background.opacity.label": "背景不透明度",
+  "manifest.showOnlyWhenOnTrack.description": "启用后，仅在驾驶时显示换挡灯",
+  "manifest.showOnlyWhenOnTrack.label": "仅在赛道上时显示",
+  "manifest.showRpmText.label": "显示转速文字",
+  "settings.customShiftPoints.description": "启用后，将显示自定义换挡点",
+  "settings.page.description": "配置换挡灯。提示：启用“显示转速文字”可查看其区域位置。",
+  "settings.page.title": "换挡灯"
+}

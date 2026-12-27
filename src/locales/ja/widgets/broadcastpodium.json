@@ -1,0 +1,9 @@
+{
+  "settings.page.description": "各クラスの上位3台を表彰台に並べ、レースのチェッカーフラッグ後に表示します。デモモードでは、配置できるように常に表示されます。",
+  "settings.page.title": "中継表彰台",
+  "settings.style.description": "金・銀・銅の台、または順位ごとのトロフィーです。",
+  "settings.style.steps": "表彰台",
+  "settings.style.title": "スタイル",
+  "settings.style.trophies": "トロフィー",
+  "title": "表彰台"
+}
