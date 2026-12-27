@@ -1,11 +1,16 @@
 import { it, vi, expect, afterEach } from 'vitest';
-import { createHash } from 'node:crypto';
+import { createHash, generateKeyPairSync } from 'node:crypto';
 import { decodeProtectedHeader, importJWK, jwtVerify } from 'jose';
 import { Installation, type Credentials } from './installation';
 
-function setup(
-  github?: () => Promise<{ auth_code: string; code_verifier: string }>
-) {
+const developer = {
+  id: 'cbfc599b-64e2-47d4-9fc4-b349692872ab',
+  loadKey: async () =>
+    generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({
+      format: 'jwk',
+    }),
+};
+function setup(dev?: typeof developer) {
   let state: Credentials | undefined;
   const vault = {
     load: async () => structuredClone(state),
@@ -17,7 +22,7 @@ function setup(
     base: 'https://example.test',
     release: 'e'.repeat(64),
     publishableKey: 'sb_publishable_test',
-    github,
+    developer: dev,
   };
   const client = () => new Installation(config, vault);
   const request = vi.fn<typeof fetch>();
@@ -37,42 +42,47 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 it('only sends the synthetic fixture to authenticated staging and withdraws it', async () => {
-  const { config, client, request, vault } = setup(async () => ({
-    auth_code: 'code',
-    code_verifier: 'verifier',
-  }));
+  const { config, client, request, vault } = setup(developer);
   await expect(client().testStaging()).rejects.toThrow(
-    'Staging login required'
+    'Staging developer key required'
   );
   expect(request).not.toHaveBeenCalled();
   config.release = 'staging';
-  request
-    .mockResolvedValueOnce(auth())
-    .mockResolvedValueOnce(ok())
-    .mockResolvedValueOnce(ok());
+  request.mockResolvedValueOnce(ok()).mockResolvedValueOnce(ok());
   await client().testStaging();
   expect(request.mock.calls.map(([, options]) => options?.method)).toEqual([
-    'POST',
     'PUT',
     'DELETE',
   ]);
-  expect(JSON.parse(String(request.mock.calls[1][1]?.body))).toEqual({
+  expect(JSON.parse(String(request.mock.calls[0][1]?.body))).toEqual({
     schema: 2,
     timings: { '127:4011:724': { seconds: 21.49, count: 4 } },
   });
-  expect((await vault.load())?.summary).toBeUndefined();
+  expect(await vault.load()).toBeUndefined();
+  for (const [, opts] of request.mock.calls) {
+    const headers = new Headers(opts?.headers);
+    expect(headers.get('authorization')).toBe('Bearer ' + developer.id);
+    expect(
+      decodeProtectedHeader(headers.get('dpop') ?? '').jwk
+    ).not.toHaveProperty('d');
+  }
 });
 it('does not delete a previous snapshot after a rejected fixture upload', async () => {
-  const { config, client, request } = setup(async () => ({
-    auth_code: 'code',
-    code_verifier: 'verifier',
-  }));
+  const { config, client, request } = setup(developer);
   config.release = 'staging';
-  request
-    .mockResolvedValueOnce(auth())
-    .mockResolvedValueOnce(new Response(null, { status: 403 }));
+  request.mockResolvedValueOnce(new Response(null, { status: 403 }));
   await expect(client().testStaging()).rejects.toThrow('Staging upload failed');
   expect(request.mock.calls.at(-1)?.[1]?.method).toBe('PUT');
+});
+it('reports a failed staging withdrawal even if the upload succeeded', async () => {
+  const { config, client, request } = setup(developer);
+  config.release = 'staging';
+  request
+    .mockResolvedValueOnce(ok())
+    .mockResolvedValueOnce(new Response(null, { status: 503 }));
+  await expect(client().testStaging()).rejects.toThrow(
+    'Staging withdrawal failed'
+  );
 });
 it('serialises enrollment, signs each operation and persists the same key across refresh and restart', async () => {
   const { client, vault, request, config } = setup();
@@ -155,13 +165,19 @@ it('rechecks consent after authentication and skips enrolment just to withdraw',
   );
   expect(request).toHaveBeenCalledTimes(1);
 });
-it('staging requires the browser grant and never falls back to anonymous signup', async () => {
-  const github = vi
-    .fn()
-    .mockResolvedValue({ auth_code: 'code', code_verifier: 'verifier' });
-  const { client, request } = setup(github);
-  request.mockResolvedValueOnce(new Response(null, { status: 400 }));
-  await expect(client().download()).rejects.toThrow();
+it('never falls back to anonymous signup or uploads real summaries on staging', async () => {
+  const { client, config, request } = setup();
+  config.release = 'staging';
+  await expect(client().download()).rejects.toThrow(
+    'Staging developer key required'
+  );
+  expect(() => client().sync('{}', yes)).toThrow('synthetic fixtures');
+  expect(request).not.toHaveBeenCalled();
+  config.developer = developer;
+  request.mockResolvedValueOnce(new Response(null, { status: 401 }));
+  expect((await client().download()).status).toBe(401);
   expect(request).toHaveBeenCalledTimes(1);
-  expect(request.mock.calls[0][0]).toContain('grant_type=pkce');
+  expect(request.mock.calls[0][0]).toBe(
+    config.base + '/functions/v1/pit-timing'
+  );
 });

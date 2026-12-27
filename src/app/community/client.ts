@@ -1,10 +1,10 @@
-import { app, safeStorage, shell } from 'electron';
+import { app, safeStorage } from 'electron';
+import { parseEnv } from 'node:util';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { readFile, writeFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Installation, type Vault, type CommunityConfig } from './installation';
-import { githubLogin } from './maintainer';
 import logger from '../logger';
 import {
   getAnalyticsOptOut,
@@ -49,14 +49,39 @@ export function config(
   )
     return;
   const base = 'https://' + project + '.supabase.co';
+  if (mode === 'staging') {
+    const id = process.env.IRDASHIES_DEV_ID;
+    if (!id || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id))
+      return;
+    return {
+      mode,
+      base,
+      publishableKey,
+      developer: {
+        id,
+        async loadKey() {
+          const env = parseEnv(await readFile('.env.staging.local', 'utf8'));
+          if (
+            env.IRDASHIES_DEV_PROJECT !== project ||
+            env.IRDASHIES_DEV_ID !== id ||
+            !env.IRDASHIES_DEV_KEY
+          )
+            throw Error('Staging settings changed');
+          try {
+            return JSON.parse(
+              Buffer.from(env.IRDASHIES_DEV_KEY, 'base64url').toString()
+            );
+          } catch {
+            throw Error('Invalid staging developer key');
+          }
+        },
+      },
+    };
+  }
   return {
     mode,
     base,
     publishableKey,
-    github:
-      mode === 'staging'
-        ? () => githubLogin(base, (url) => shell.openExternal(url))
-        : undefined,
   };
 }
 
