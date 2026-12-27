@@ -3,7 +3,7 @@ import { app, safeStorage } from 'electron';
 import { tmpdir } from 'node:os';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { config, encryptedVault, syncSummary } from './client';
+import { communityClient, config, encryptedVault, syncSummary } from './client';
 import { Installation } from './installation';
 import { getAnalyticsOptOut, getPitTimingSharing } from '../storage/analytics';
 vi.mock('../logger', () => ({ default: { info: vi.fn(), error: vi.fn() } }));
@@ -12,8 +12,9 @@ vi.mock('electron', () => ({
   safeStorage: {
     isAsyncEncryptionAvailable: vi.fn(async () => true),
     getSelectedStorageBackend: () => 'os',
-    encryptStringAsync: async (s: string) =>
-      Buffer.from(s.split('').reverse().join('')),
+    encryptStringAsync: vi.fn(async (s: string) =>
+      Buffer.from(s.split('').reverse().join(''))
+    ),
     decryptStringAsync: async (b: Buffer) => ({
       result: b.toString().split('').reverse().join(''),
     }),
@@ -22,6 +23,8 @@ vi.mock('electron', () => ({
 vi.mock('../storage/analytics', () => ({
   getAnalyticsOptOut: vi.fn(() => false),
   getPitTimingSharing: vi.fn(async () => true),
+  onAnalyticsOptOutChanged: () => vi.fn(),
+  onPitTimingSharingChanged: () => vi.fn(),
 }));
 const client = new Installation(
   { base: 'https://example.test', release: 'local', publishableKey: 'public' },
@@ -71,6 +74,60 @@ it('refuses plaintext storage and never replaces an unreadable credential', asyn
     );
     await expect(vault.load()).rejects.toThrow();
   } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+it('drains a stalled refresh token write before quitting and skips queued downloads', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'community-quit-'));
+  const saving = Promise.withResolvers<undefined>();
+  const resume = Promise.withResolvers<undefined>();
+  try {
+    vi.stubEnv('IRDASHIES_COMMUNITY', 'local');
+    vi.stubEnv('IRDASHIES_DEV_PUBLISHABLE_KEY', 'test');
+    const vault = encryptedVault(join(folder, 'community-local-127.0.0.1.bin'));
+    await vault.save({
+      privateKey: { kty: 'EC' },
+      access: 'expired',
+      refresh: 'old',
+      expires: 0,
+    });
+    const request = vi.fn().mockResolvedValueOnce(
+      Response.json({
+        access_token: 'fresh',
+        refresh_token: 'rotated',
+        expires_in: 3600,
+      })
+    );
+    vi.stubGlobal('fetch', request);
+    vi.mocked(safeStorage.encryptStringAsync).mockImplementationOnce(
+      async (s) => {
+        saving.resolve(undefined);
+        await resume.promise;
+        return Buffer.from(s.split('').reverse().join(''));
+      }
+    );
+    const community = communityClient(folder);
+    if (!community) throw Error('Expected a local community client');
+    const downloads = Promise.allSettled([
+      community.download(),
+      community.download(),
+    ]);
+    await saving.promise;
+    const finished = vi.fn();
+    const stopped = community.stop().then(finished);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(finished).not.toHaveBeenCalled();
+    resume.resolve(undefined);
+    await stopped;
+    expect((await vault.load())?.refresh).toBe('rotated');
+    expect(await downloads).toMatchObject([
+      { status: 'rejected', reason: { name: 'AbortError' } },
+      { status: 'rejected', reason: { name: 'AbortError' } },
+    ]);
+    expect(request).toHaveBeenCalledTimes(1);
+  } finally {
+    resume.resolve(undefined);
+    vi.unstubAllGlobals();
     await rm(folder, { recursive: true, force: true });
   }
 });

@@ -52,6 +52,7 @@ export async function createProof(
 
 export class Installation {
   private queue = Promise.resolve();
+  private readonly downloads = new AbortController();
   constructor(
     private config: CommunityConfig,
     private vault: Vault
@@ -132,6 +133,8 @@ export class Installation {
     body = '',
     allowed?: () => Promise<boolean>
   ) {
+    const signal = method === 'GET' ? this.downloads.signal : undefined;
+    signal?.throwIfAborted();
     const url = this.config.base + '/functions/v1/pit-timing';
     const release =
       typeof this.config.release === 'string'
@@ -152,19 +155,32 @@ export class Installation {
         },
         body: body || undefined,
         redirect: 'error',
-        signal: AbortSignal.timeout(10000),
+        signal: signal
+          ? AbortSignal.any([signal, AbortSignal.timeout(10000)])
+          : AbortSignal.timeout(10000),
       });
       if (response.status !== 401 || attempt > 0 || release === 'staging')
         return response;
       await response.body?.cancel();
+      signal?.throwIfAborted();
       credentials = await this.session(credentials, true);
     }
   }
 
   download = () =>
-    this.run(async () =>
-      this.send(await this.session(await this.vault.load()), 'GET')
-    );
+    this.run(async () => {
+      this.downloads.signal.throwIfAborted();
+      const saved = await this.vault.load();
+      this.downloads.signal.throwIfAborted();
+      return this.send(await this.session(saved), 'GET');
+    });
+
+  stopDownloads() {
+    // Cancel reads, but never interrupt an Auth response or the vault write
+    // that persists a rotated refresh token.
+    this.downloads.abort();
+    return this.queue;
+  }
 
   async testStaging() {
     if (this.config.release !== 'staging' || !this.config.developer) {

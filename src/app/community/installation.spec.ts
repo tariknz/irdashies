@@ -41,6 +41,30 @@ const yes = async () => true;
 afterEach(() => {
   vi.unstubAllGlobals();
 });
+it('aborts a slow catalogue GET on shutdown without discarding the saved session', async () => {
+  const { client, request, vault } = setup();
+  const started = Promise.withResolvers<undefined>();
+  request
+    .mockResolvedValueOnce(auth())
+    .mockImplementationOnce(async (_, options) => {
+      const signal = options?.signal;
+      if (!signal) throw Error('Expected a cancellable request');
+      started.resolve(undefined);
+      return new Promise<Response>((_, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), {
+          once: true,
+        });
+      });
+    });
+  const instance = client();
+  const result = expect(instance.download()).rejects.toMatchObject({
+    name: 'AbortError',
+  });
+  await started.promise;
+  await instance.stopDownloads();
+  await result;
+  expect((await vault.load())?.refresh).toBe('refresh1');
+});
 it('only sends the synthetic fixture to authenticated staging and withdraws it', async () => {
   const { config, client, request, vault } = setup(developer);
   await expect(client().testStaging()).rejects.toThrow(

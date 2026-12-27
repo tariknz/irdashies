@@ -189,10 +189,10 @@ export function communityClient(directory: string) {
       ? 'pit-timing.json'
       : 'pit-timing-' + scope + '.json',
     download: client.download,
-    stop: () => {
+    stop: async () => {
       stopAnalytics();
       stopSharing();
-      return pending;
+      await Promise.all([pending, client.stopDownloads()]);
     },
   };
 }
