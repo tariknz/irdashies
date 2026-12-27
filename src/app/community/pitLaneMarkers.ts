@@ -1,7 +1,5 @@
-import { app } from 'electron';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import logger from '../logger';
 import type { PitLaneTrackData } from '@irdashies/types';
 
 const MAX_TRACKS = 10_000;
@@ -42,6 +40,12 @@ const calibrationFrom = (
       if (!isPosition(pct)) return undefined;
       if (pct !== null) road[key] = pct;
     }
+    if (
+      calibration.pitEntryPct === null &&
+      calibration.pitExitPct === null &&
+      !Object.keys(road).length
+    )
+      continue;
     tracks[trackId] = {
       ...road,
       pitEntryPct: calibration.pitEntryPct,
@@ -52,14 +56,11 @@ const calibrationFrom = (
 };
 
 /** A bounded, asynchronous startup read; this never writes or repairs the file. */
-export const readPitLaneCalibrationForAnalytics = async (): Promise<
-  Record<string, PitLaneTrackData> | undefined
-> => {
+export const readPitLaneMarkers = async (
+  directory: string
+): Promise<Record<string, PitLaneTrackData>> => {
   try {
-    const handle = await fs.open(
-      path.join(app.getPath('userData'), 'pitLaneData.json'),
-      'r'
-    );
+    const handle = await fs.open(path.join(directory, 'pitLaneData.json'), 'r');
     try {
       // Read one byte beyond the cap to distinguish an oversized file from a
       // complete one, without trusting stat() while the file might be edited.
@@ -75,25 +76,18 @@ export const readPitLaneCalibrationForAnalytics = async (): Promise<
         if (bytesRead === 0) break;
         length += bytesRead;
       }
-      if (length > MAX_FILE_BYTES) {
-        logger.warn('[Analytics] Skipping oversized pit lane calibration');
-        return undefined;
-      }
-      const parsed: unknown = JSON.parse(buffer.toString('utf8', 0, length));
-      const tracks = calibrationFrom(parsed);
-      if (!tracks) {
-        logger.warn('[Analytics] Skipping invalid pit lane calibration');
-      }
+      if (length > MAX_FILE_BYTES) throw Error();
+      const tracks = calibrationFrom(
+        JSON.parse(buffer.toString('utf8', 0, length))
+      );
+      if (!tracks) throw Error();
       return tracks;
     } finally {
       await handle.close();
     }
   } catch (error: unknown) {
-    if (!isRecord(error) || error.code !== 'ENOENT') {
-      // This warning can be forwarded to PostHog. Do not include paths, raw
-      // JSON, or exception messages from the user-managed calibration file.
-      logger.warn('[Analytics] Could not read pit lane calibration');
-    }
-    return undefined;
+    if (isRecord(error) && error.code === 'ENOENT') return {};
   }
+  // Retry without replacing the last upload or forwarding paths and raw JSON.
+  throw Error('Could not read pit lane markers');
 };

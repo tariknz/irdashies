@@ -16,7 +16,6 @@ import { createLogPathScrubber } from './analytics/logMessage';
 import logger from './logger';
 import type ElectronLog from 'electron-log';
 import type { LogMessage } from 'electron-log';
-import { readPitLaneCalibrationForAnalytics } from './analytics/pitLaneCalibration';
 import {
   MAX_POLE_SIDE_PROPERTIES_BYTES,
   buildRadarPoleSideReport,
@@ -25,10 +24,6 @@ import {
   loadRadarPoleSideOverrides,
   radarPoleSideOverrides,
 } from './storage/radarPoleSideOverrides';
-import {
-  readPitLaneAnalyticsCheckpoint,
-  writePitLaneAnalyticsCheckpoint,
-} from './storage/pitLaneAnalyticsCheckpoint';
 import { getSimulatorUsageStore } from './storage/simulatorUsage';
 import {
   buildSimulatorUsageProperties,
@@ -46,7 +41,6 @@ const POLE_SIDE_REPORT_DELAY_MS = 60 * 1000;
 const DEDUP_WINDOW_MS = 60 * 60 * 1000;
 const DEDUP_KEY_LENGTH = 30;
 const DEDUP_MAX_ENTRIES = 5000;
-const MAX_CALIBRATION_PROPERTIES_BYTES = 512 * 1024;
 
 /**
  * Names the connected simulator on an exception PostHog captured by itself,
@@ -136,8 +130,6 @@ export class Analytics {
   private provider: AnalyticsProvider | null = null;
   private userId: string | undefined;
   private pendingUserId: string | undefined;
-  private pitLaneCalibrationAttempted = false;
-  private pitLaneCalibrationTask: Promise<void> | undefined;
   private radarPoleSideTask: Promise<void> | undefined;
   private poleSideEvent: { hash: string; uuid: string } | undefined;
   private radarPoleSideTimer: ReturnType<typeof setTimeout> | undefined;
@@ -330,18 +322,7 @@ export class Analytics {
       event: 'app_started',
     });
 
-    // Startup must not wait for optional filesystem or network work. Keep the
-    // caught task available to callers that explicitly need it to settle.
-    this.pitLaneCalibrationTask ??= this.capturePitLaneCalibration(
-      userId,
-      version
-    ).catch(() => {
-      logger.warn('[Analytics] Could not publish pit lane calibration');
-    });
-    // After the pit lane report, so startup does one thing at a time.
-    this.radarPoleSideTask ??= this.pitLaneCalibrationTask.then(() =>
-      this.captureRadarPoleSides(userId, version)
-    );
+    this.radarPoleSideTask ??= this.captureRadarPoleSides(userId, version);
     this.reportRadarPoleSidesAfterFlips(userId, version);
   }
 
@@ -508,100 +489,6 @@ export class Analytics {
       }
     } catch {
       logger.warn('[Analytics] Could not publish radar pole side report');
-    }
-  }
-
-  waitForCalibrationUpload(): Promise<void> {
-    return this.pitLaneCalibrationTask ?? Promise.resolve();
-  }
-
-  private async capturePitLaneCalibration(
-    userId: string,
-    version: string
-  ): Promise<void> {
-    if (
-      !this.provider ||
-      getAnalyticsOptOut() ||
-      this.pitLaneCalibrationAttempted
-    ) {
-      return;
-    }
-    this.pitLaneCalibrationAttempted = true;
-    try {
-      const tracks = await readPitLaneCalibrationForAnalytics();
-      if (!tracks || getAnalyticsOptOut()) return;
-      // Tuples fix field order and numeric sorting makes JSON formatting,
-      // object key order, ignored fields, and app version irrelevant.
-      const canonical = Object.keys(tracks)
-        .sort((a, b) => Number(a) - Number(b))
-        .map((id) => {
-          const { pitEntryPct, pitExitPct, pitRoadEntryPct, pitRoadExitPct } =
-            tracks[id];
-          const row = [id, pitEntryPct, pitExitPct];
-          // Preserve acknowledged hashes for cone-only files.
-          if (pitRoadEntryPct != null || pitRoadExitPct != null)
-            row.push(pitRoadEntryPct ?? null, pitRoadExitPct ?? null);
-          return row;
-        });
-      const dataHash = crypto
-        .createHash('sha256')
-        .update(JSON.stringify(canonical))
-        .digest('hex');
-      const properties = {
-        version,
-        data_hash: dataHash,
-        track_count: Object.keys(tracks).length,
-        tracks,
-      };
-      // Leave headroom for SDK metadata below PostHog's 1 MB event limit.
-      if (
-        Buffer.byteLength(JSON.stringify(properties), 'utf8') >
-        MAX_CALIBRATION_PROPERTIES_BYTES
-      ) {
-        logger.warn(
-          '[Analytics] Skipping oversized pit lane calibration event'
-        );
-        return;
-      }
-      const checkpoint = await readPitLaneAnalyticsCheckpoint(userId);
-      if (
-        !checkpoint ||
-        (checkpoint.lastAcknowledgedHash === dataHash && !checkpoint.pending) ||
-        getAnalyticsOptOut()
-      ) {
-        return;
-      }
-      const pending =
-        checkpoint.pending?.hash === dataHash
-          ? checkpoint.pending
-          : {
-              hash: dataHash,
-              distinctId: userId,
-              uuid: crypto.randomUUID(),
-              timestamp: new Date().toISOString(),
-            };
-      if (
-        pending !== checkpoint.pending &&
-        !(await writePitLaneAnalyticsCheckpoint({ ...checkpoint, pending }))
-      ) {
-        return;
-      }
-      if (getAnalyticsOptOut()) return;
-      await this.provider.captureConfirmed({
-        distinctId: userId,
-        event: 'pit_lane_calibration',
-        uuid: pending.uuid,
-        timestamp: new Date(pending.timestamp),
-        properties,
-      });
-      if (getAnalyticsOptOut()) return;
-      await writePitLaneAnalyticsCheckpoint({
-        version: 1,
-        distinctId: userId,
-        lastAcknowledgedHash: dataHash,
-      });
-    } catch {
-      logger.warn('[Analytics] Could not publish pit lane calibration');
     }
   }
 }

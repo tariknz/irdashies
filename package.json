@@ -10,10 +10,8 @@
   "main": ".vite/build/main.cjs",
   "scripts": {
     "start": "electron-forge start --enable-logging",
-    "dev:staging": "node tools/dev-staging.mjs",
+    "dev:key": "node tools/dev-key.mjs",
     "pit:observations": "tsx tools/pit-observations.ts",
-    "pit:aggregate": "tsx tools/aggregate-pit-timing.ts",
-    "pit:publish": "tsx tools/publish-pit-timing.ts",
     "pit:validate": "tsx tools/pit-validation.ts",
     "pit:results": "tsx tools/pit-validation.ts",
     "pit:eval": "tsx tools/pit-rejoin-eval.ts",

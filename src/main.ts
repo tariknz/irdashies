@@ -528,7 +528,7 @@ void app.whenReady().then(async () => {
   );
   await loadPitStopModel();
   const directory = app.getPath('userData');
-  const community = communityClient(directory);
+  const community = await communityClient(directory);
   if (community) {
     const timing = startCommunityTiming(directory, community);
     stopCommunity = timing.stop;

@@ -34,7 +34,7 @@ async function download(response: Response) {
   }
   const data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
   if (
-    data?.version === 1 &&
+    (data?.version === 1 || data?.version === 2) &&
     data.withdrawn === true &&
     Object.keys(data).length === 2
   )
@@ -44,7 +44,8 @@ async function download(response: Response) {
 
 export class CommunityTimingCache {
   private table?: CommunityTable;
-  private checkedAt = 0;
+  private checkedAt = -Infinity;
+  private pending = true;
   private dirty = false;
 
   constructor(
@@ -53,6 +54,7 @@ export class CommunityTimingCache {
   ) {}
 
   read = () => this.table;
+  forSession = () => (this.pending ? undefined : (this.table ?? EMPTY));
 
   async load() {
     if (this.dirty) return;
@@ -66,24 +68,27 @@ export class CommunityTimingCache {
       }
       const file = await open(this.file, 'r');
       try {
-        const { size, mtimeMs } = await file.stat();
+        const { size } = await file.stat();
         if (size > MAX_CATALOGUE_BYTES) return;
-        const table = parseCatalogue(JSON.parse(await file.readFile('utf8')));
-        if (table) {
-          this.table = table;
-          this.checkedAt = mtimeMs;
-        }
+        // Disk holds consensus only. Fetch the database baselines on each launch.
+        const data = JSON.parse(await file.readFile('utf8'));
+        if (data?.version === 1) this.table = parseCatalogue(data) ?? undefined;
       } finally {
         await file.close();
       }
     } catch {
-      // First run or corrupt cache. Continue using bundled estimates.
+      // First run or corrupt cache. Use local learning and the model.
     }
   }
 
   private async persist() {
     const marker = this.file + '.withdrawn';
-    if (!this.table) {
+    const consensus = Object.fromEntries(
+      Object.entries(this.table ?? {}).filter(
+        ([, row]) => row.source !== 'baseline'
+      )
+    );
+    if (!Object.keys(consensus).length) {
       try {
         await rm(this.file, { force: true });
       } catch {
@@ -102,10 +107,7 @@ export class CommunityTimingCache {
     }
     const temp = this.file + '.' + process.pid + '.tmp';
     try {
-      await writeFile(
-        temp,
-        JSON.stringify({ version: 1, timings: this.table })
-      );
+      await writeFile(temp, JSON.stringify({ version: 1, timings: consensus }));
       await rename(temp, this.file);
       await rm(marker, { force: true });
     } finally {
@@ -128,6 +130,7 @@ export class CommunityTimingCache {
         // An offline or invalid update leaves the last validated state intact.
       }
     }
+    this.pending = false;
     const delay = due ? DAY : DAY - age;
     if (this.dirty) {
       try {
@@ -142,8 +145,9 @@ export class CommunityTimingCache {
   }
 }
 
+const EMPTY: CommunityTable = {};
 let cache: CommunityTimingCache | undefined;
-export const getCommunityTiming = () => cache?.read();
+export const getCommunityTiming = () => (cache ? cache.forSession() : EMPTY);
 
 export function startCommunityTiming(
   directory: string,

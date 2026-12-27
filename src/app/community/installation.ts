@@ -1,8 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { exportJWK, generateKeyPair, importJWK, SignJWT, type JWK } from 'jose';
 
+export const MAX_SUMMARY_BYTES = 64 * 1024;
+
 export interface CommunityConfig {
   base: string;
+  useApiDomain?: boolean;
   publishableKey: string;
   release: string | (() => Promise<string>);
   developer?: { id: string; loadKey(): Promise<JWK> };
@@ -81,9 +84,9 @@ export class Installation {
     saved?: Credentials,
     force = false
   ): Promise<Credentials> {
-    if (this.config.release === 'staging') {
+    if (this.config.release === 'developer') {
       const developer = this.config.developer;
-      if (!developer) throw Error('Staging developer key required');
+      if (!developer) throw Error('Registered developer key required');
       // Only the public developer ID travels in the bearer header. The
       // request proof must match the key registered for that ID.
       return {
@@ -145,7 +148,10 @@ export class Installation {
   ) {
     const signal = method === 'GET' ? this.downloads.signal : undefined;
     signal?.throwIfAborted();
-    const url = this.config.base + '/functions/v1/pit-timing';
+    const base = this.config.useApiDomain
+      ? 'https://api.irdashies.com'
+      : this.config.base;
+    const url = base + '/functions/v1/pit-timing';
     const release =
       typeof this.config.release === 'string'
         ? this.config.release
@@ -158,9 +164,13 @@ export class Installation {
       const response = await fetch(url, {
         method,
         headers: {
-          apikey: this.config.publishableKey,
+          ...(this.config.publishableKey
+            ? { apikey: this.config.publishableKey }
+            : {}),
           authorization: 'Bearer ' + credentials.access,
           dpop: proof,
+          ...(this.config.useApiDomain ? { 'x-irdashies-api': 'v1' } : {}),
+          ...(method === 'GET' ? { 'x-pit-catalogue-version': '2' } : {}),
           'content-type': 'application/json',
         },
         body: body || undefined,
@@ -169,7 +179,7 @@ export class Installation {
           ? AbortSignal.any([signal, AbortSignal.timeout(10000)])
           : AbortSignal.timeout(10000),
       });
-      if (response.status !== 401 || attempt > 0 || release === 'staging')
+      if (response.status !== 401 || attempt > 0 || release === 'developer')
         return response;
       await response.body?.cancel();
       signal?.throwIfAborted();
@@ -180,7 +190,7 @@ export class Installation {
   download = () =>
     this.run(async () => {
       this.downloads.signal.throwIfAborted();
-      const saved = await this.vault.load();
+      const saved = this.config.developer ? undefined : await this.vault.load();
       this.downloads.signal.throwIfAborted();
       return this.send(await this.session(saved), 'GET');
     });
@@ -192,26 +202,9 @@ export class Installation {
     return this.queue;
   }
 
-  async testStaging() {
-    if (this.config.release !== 'staging' || !this.config.developer) {
-      throw Error('Staging developer key required');
-    }
-    const fixture = JSON.stringify({
-      schema: 2,
-      timings: { '127:4011:724': { seconds: 21.49, count: 4 } },
-    });
-    await this.run(async () => {
-      const credentials = await this.session();
-      if ((await this.send(credentials, 'PUT', fixture)).status !== 204)
-        throw Error('Staging upload failed');
-      if ((await this.send(credentials, 'DELETE')).status !== 204)
-        throw Error('Staging withdrawal failed');
-    });
-  }
-
   sync(body: string | undefined, allowed: () => Promise<boolean>) {
-    if (this.config.release === 'staging')
-      throw Error('Staging only accepts synthetic fixtures');
+    if (this.config.release === 'developer')
+      throw Error('Developer access is read-only');
     return this.run(async () => {
       const saved = await this.vault.load();
       if (!body || !(await allowed())) {
@@ -234,7 +227,11 @@ export class Installation {
         return;
       }
       const digest = hash(body);
-      if (saved?.summary === digest || Buffer.byteLength(body) > 65536) return;
+      if (
+        saved?.summary === digest ||
+        Buffer.byteLength(body) > MAX_SUMMARY_BYTES
+      )
+        return;
       const credentials = await this.session(saved);
       credentials.summary = 'pending';
       await this.vault.save(credentials);

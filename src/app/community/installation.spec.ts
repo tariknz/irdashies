@@ -24,6 +24,7 @@ function setup(dev?: typeof developer) {
   };
   const config = {
     base: 'https://example.test',
+    useApiDomain: false,
     release: 'e'.repeat(64),
     publishableKey: 'sb_publishable_test',
     developer: dev,
@@ -69,51 +70,32 @@ it('aborts a slow catalogue GET on shutdown without discarding the saved session
   await result;
   expect((await vault.load())?.refresh).toBe('refresh1');
 });
-it('only sends the synthetic fixture to authenticated staging and withdraws it', async () => {
+it('downloads the production catalogue with a developer signature without signing up or persisting the key', async () => {
   const { config, client, request, vault } = setup(developer);
-  await expect(client().testStaging()).rejects.toThrow(
-    'Staging developer key required'
-  );
-  expect(request).not.toHaveBeenCalled();
-  config.release = 'staging';
-  request.mockResolvedValueOnce(ok()).mockResolvedValueOnce(ok());
-  await client().testStaging();
-  expect(request.mock.calls.map(([, options]) => options?.method)).toEqual([
-    'PUT',
-    'DELETE',
-  ]);
-  expect(JSON.parse(String(request.mock.calls[0][1]?.body))).toEqual({
-    schema: 2,
-    timings: { '127:4011:724': { seconds: 21.49, count: 4 } },
-  });
+  config.release = 'developer';
+  config.useApiDomain = true;
+  config.publishableKey = '';
+  request.mockResolvedValueOnce(Response.json({ version: 2, timings: {} }));
+  expect((await client().download()).status).toBe(200);
+  expect(request).toHaveBeenCalledOnce();
+  const [url, options] = request.mock.calls[0];
+  expect(url).toBe('https://api.irdashies.com/functions/v1/pit-timing');
+  expect(options?.method).toBe('GET');
+  const headers = new Headers(options?.headers);
+  expect(headers.get('authorization')).toBe('Bearer ' + developer.id);
+  expect(headers.has('apikey')).toBe(false);
+  expect(headers.get('x-irdashies-api')).toBe('v1');
+  const proof = headers.get('dpop') ?? '';
+  const { jwk } = decodeProtectedHeader(proof);
+  if (!jwk) throw Error('Missing developer public key');
+  expect(jwk).not.toHaveProperty('d');
+  const { payload } = await jwtVerify(proof, await importJWK(jwk, 'ES256'));
+  expect(payload).toMatchObject({ release: 'developer', htu: url, htm: 'GET' });
   expect(await vault.load()).toBeUndefined();
-  for (const [, opts] of request.mock.calls) {
-    const headers = new Headers(opts?.headers);
-    expect(headers.get('authorization')).toBe('Bearer ' + developer.id);
-    expect(
-      decodeProtectedHeader(headers.get('dpop') ?? '').jwk
-    ).not.toHaveProperty('d');
-  }
-});
-it('does not delete a previous snapshot after a rejected fixture upload', async () => {
-  const { config, client, request } = setup(developer);
-  config.release = 'staging';
-  request.mockResolvedValueOnce(new Response(null, { status: 403 }));
-  await expect(client().testStaging()).rejects.toThrow('Staging upload failed');
-  expect(request.mock.calls.at(-1)?.[1]?.method).toBe('PUT');
-});
-it('reports a failed staging withdrawal even if the upload succeeded', async () => {
-  const { config, client, request } = setup(developer);
-  config.release = 'staging';
-  request
-    .mockResolvedValueOnce(ok())
-    .mockResolvedValueOnce(new Response(null, { status: 503 }));
-  await expect(client().testStaging()).rejects.toThrow(
-    'Staging withdrawal failed'
-  );
 });
 it('serialises enrollment, signs each operation and persists the same key across refresh and restart', async () => {
   const { client, vault, request, config } = setup();
+  config.useApiDomain = true;
   request
     .mockResolvedValueOnce(auth())
     .mockResolvedValueOnce(ok())
@@ -143,7 +125,12 @@ it('serialises enrollment, signs each operation and persists the same key across
   for (const [url, opts] of request.mock.calls.filter(([u]) =>
     String(u).endsWith('/pit-timing')
   )) {
+    expect(url).toBe('https://api.irdashies.com/functions/v1/pit-timing');
     const headers = new Headers(opts?.headers);
+    expect(headers.get('x-irdashies-api')).toBe('v1');
+    expect(headers.get('x-pit-catalogue-version')).toBe(
+      opts?.method === 'GET' ? '2' : null
+    );
     const proof = headers.get('dpop') ?? '';
     const { jwk } = decodeProtectedHeader(proof);
     if (!jwk) throw Error('Missing public key');
@@ -280,19 +267,18 @@ it('rechecks consent after authentication and skips enrolment just to withdraw',
   );
   expect(request).toHaveBeenCalledTimes(1);
 });
-it('never falls back to anonymous signup or uploads real summaries on staging', async () => {
+it('rejects developer writes and never falls back to anonymous signup', async () => {
   const { client, config, request } = setup();
-  config.release = 'staging';
+  config.release = 'developer';
+  config.useApiDomain = true;
   await expect(client().download()).rejects.toThrow(
-    'Staging developer key required'
+    'Registered developer key required'
   );
-  expect(() => client().sync('{}', yes)).toThrow('synthetic fixtures');
-  expect(request).not.toHaveBeenCalled();
   config.developer = developer;
+  expect(() => client().sync('{}', yes)).toThrow('read-only');
+  expect(() => client().sync(undefined, yes)).toThrow('read-only');
+  expect(request).not.toHaveBeenCalled();
   request.mockResolvedValueOnce(new Response(null, { status: 401 }));
   expect((await client().download()).status).toBe(401);
-  expect(request).toHaveBeenCalledTimes(1);
-  expect(request.mock.calls[0][0]).toBe(
-    config.base + '/functions/v1/pit-timing'
-  );
+  expect(request).toHaveBeenCalledOnce();
 });

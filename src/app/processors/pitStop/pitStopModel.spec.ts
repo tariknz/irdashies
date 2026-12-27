@@ -350,7 +350,7 @@ describe('resolveLaneLoss', () => {
       farSeconds: 25,
     });
   });
-  it('ranks local learning and player consensus above bundled and observed times', () => {
+  it('ranks local learning and applicable consensus above seeded timings', () => {
     const file = emptyFile();
     const input = {
       ...base,
@@ -358,29 +358,18 @@ describe('resolveLaneLoss', () => {
       reference: null,
       nominalLapSeconds: 90,
       raceKind: 'official' as const,
-      baseline: { source: 'measured' as const, seconds: 21 },
+      baseline: { seconds: 21, spread: 4 },
       communityObserved: { seconds: 25, spread: 2 },
     };
     expect(resolveLaneLoss(input)).toMatchObject({
-      source: 'measured',
-      seconds: 21,
-      nearSeconds: 19,
-      farSeconds: 23,
-    });
-    expect(
-      resolveLaneLoss({
-        ...input,
-        baseline: { source: 'observed', seconds: 22 },
-      })
-    ).toMatchObject({
       source: 'observed',
       seconds: 25,
       nearSeconds: 22,
       farSeconds: 28,
     });
-    expect(
-      resolveLaneLoss({ ...input, baseline: undefined, raceKind: 'ai' })?.source
-    ).toBe('model');
+    expect(resolveLaneLoss({ ...input, raceKind: 'ai' })).toEqual(
+      modelLaneLoss(input)
+    );
     expect(
       resolveLaneLoss({ ...input, community: { seconds: 23, spread: 2 } })
         ?.source
@@ -388,36 +377,37 @@ describe('resolveLaneLoss', () => {
     file.transit['10:20'] = [transit({ source: 'player' })];
     expect(resolveLaneLoss(input)?.source).toBe('learnedCar');
   });
-  it.each(['measured', 'observed', 'calculated'] as const)(
-    'prefers the live braking profile to a %s baseline when the lap and markers are available',
-    (source) => {
-      const input = {
-        ...base,
-        file: emptyFile(),
-        raceKind: 'official' as const,
-        baseline: { source, seconds: 33 },
-      };
-      expect(resolveLaneLoss({ ...input, reference: null })?.source).toBe(
-        source
-      );
-      expect(resolveLaneLoss({ ...input, entryPct: null })?.source).toBe(
-        source
-      );
-      expect(resolveLaneLoss(input)).toEqual(modelLaneLoss(input));
-    }
-  );
-  it('gives a calculated baseline the full model uncertainty band', () => {
+
+  it('prefers geometry with either nominal pace or a reference lap to a seed', () => {
     const input = {
       ...base,
       file: emptyFile(),
-      baseline: { source: 'calculated' as const, seconds: 33 },
+      baseline: { seconds: 33, spread: 3.5 },
+    };
+    const cold = { ...input, reference: null, nominalLapSeconds: 100 };
+    expect(resolveLaneLoss(cold)?.source).toBe('model');
+    expect(resolveLaneLoss(cold)).toEqual(modelLaneLoss(cold));
+    expect(resolveLaneLoss(input)).toEqual(modelLaneLoss(input));
+  });
+
+  it('falls back to the seed and its uncertainty without pace or usable markers', () => {
+    const input = {
+      ...base,
+      file: emptyFile(),
+      baseline: { seconds: 33, spread: 3.5 },
     };
     expect(resolveLaneLoss({ ...input, reference: null })).toMatchObject({
-      source: 'calculated',
+      source: 'baseline',
       seconds: 33,
-      nearSeconds: 28,
-      farSeconds: 38,
+      nearSeconds: 29.5,
+      farSeconds: 36.5,
     });
+    expect(resolveLaneLoss({ ...input, entryPct: null })?.source).toBe(
+      'baseline'
+    );
+    expect(resolveLaneLoss({ ...input, exitPct: input.entryPct })?.source).toBe(
+      'baseline'
+    );
   });
   it('models the loss when nothing has been learned', () => {
     const result = resolveLaneLoss({ ...base, file: emptyFile() });

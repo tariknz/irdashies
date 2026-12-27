@@ -1,7 +1,7 @@
 import { expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { app, safeStorage } from 'electron';
+import { safeStorage } from 'electron';
 import { tmpdir } from 'node:os';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   cachedExecutableDigest,
@@ -12,6 +12,8 @@ import {
   syncSummary,
 } from './client';
 import { CommunityAccessDenied, Installation } from './installation';
+import { readPitLaneMarkers } from './pitLaneMarkers';
+vi.mock('./pitLaneMarkers', () => ({ readPitLaneMarkers: vi.fn() }));
 import logger from '../logger';
 import { getAnalyticsOptOut, getPitTimingSharing } from '../storage/analytics';
 vi.mock('../logger', () => ({ default: { info: vi.fn(), error: vi.fn() } }));
@@ -41,6 +43,7 @@ const client = new Installation(
 const sync = vi.spyOn(client, 'sync').mockResolvedValue();
 beforeEach(() => {
   sync.mockClear();
+  vi.mocked(readPitLaneMarkers).mockReset().mockResolvedValue({});
   vi.mocked(getAnalyticsOptOut).mockReturnValue(false);
   vi.mocked(getPitTimingSharing).mockResolvedValue(true);
 });
@@ -84,21 +87,59 @@ it('reports a rejected session without retrying it on a timer', async () => {
   );
   await stop();
 });
-it('only allows explicit local or isolated staging targets in development', () => {
-  vi.stubEnv('IRDASHIES_DEV_PUBLISHABLE_KEY', 'sb_publishable_test');
-  vi.stubEnv('IRDASHIES_DEV_PROJECT', 'a'.repeat(20));
-  vi.stubEnv('IRDASHIES_COMMUNITY', 'production');
-  expect(config(app.isPackaged)).toBeUndefined();
-  vi.stubEnv('IRDASHIES_COMMUNITY', 'local');
-  expect(config(false)?.base).toBe('http://127.0.0.1:54321');
-  vi.stubEnv('IRDASHIES_COMMUNITY', 'staging');
-  vi.stubEnv('IRDASHIES_DEV_ID', '');
-  expect(config(false)).toBeUndefined();
+it('routes production pit requests through the proxy and keeps the existing Auth and vault host', async () => {
+  vi.stubGlobal('COMMUNITY_PROJECT', 'a'.repeat(20));
+  vi.stubGlobal('COMMUNITY_PUBLISHABLE_KEY', 'sb_publishable_test');
+  try {
+    expect(await config(true)).toMatchObject({
+      mode: 'production',
+      base: 'https://' + 'a'.repeat(20) + '.supabase.co',
+      useApiDomain: true,
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+it('uses only a configured developer key for live reads and keeps replays offline', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'community-dev-'));
+  const file = join(folder, '.env.community.local');
   const id = 'cbfc599b-64e2-47d4-9fc4-b349692872ab';
-  vi.stubEnv('IRDASHIES_DEV_ID', id);
-  expect(config(false)?.developer?.id).toBe(id);
-  vi.stubEnv('IRDASHIES_TELEMETRY_REPLAY', '1');
-  expect(config(false)).toBeUndefined();
+  const key = { kty: 'EC', crv: 'P-256', x: 'x', y: 'y', d: 'private' };
+  vi.stubEnv('IRDASHIES_COMMUNITY', undefined);
+  try {
+    expect(await config(false, file)).toBeUndefined();
+    await writeFile(
+      file,
+      'IRDASHIES_DEV_ID=' + id + '\nIRDASHIES_DEV_KEY=invalid'
+    );
+    expect(await config(false, file)).toBeUndefined();
+    await writeFile(
+      file,
+      'IRDASHIES_DEV_ID=' +
+        id +
+        '\nIRDASHIES_DEV_KEY=' +
+        Buffer.from(JSON.stringify(key)).toString('base64url')
+    );
+    const options = await config(false, file);
+    expect(options).toMatchObject({
+      mode: 'developer',
+      useApiDomain: true,
+      developer: { id },
+    });
+    expect(await options?.developer?.loadKey()).toEqual(key);
+    for (const mode of ['production', 'staging', 'off']) {
+      vi.stubEnv('IRDASHIES_COMMUNITY', mode);
+      expect(await config(false, file)).toBeUndefined();
+    }
+    vi.stubEnv('IRDASHIES_COMMUNITY', 'local');
+    vi.stubEnv('IRDASHIES_DEV_PUBLISHABLE_KEY', 'test');
+    expect((await config(false, file))?.base).toBe('http://127.0.0.1:54321');
+    vi.stubEnv('IRDASHIES_COMMUNITY', 'developer');
+    vi.stubEnv('IRDASHIES_TELEMETRY_REPLAY', '1');
+    expect(await config(false, file)).toBeUndefined();
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
 });
 it('refuses plaintext storage and never replaces an unreadable credential', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'installation-'));
@@ -151,7 +192,7 @@ it('drains a stalled refresh token write before quitting and skips queued downlo
         return Buffer.from(s.split('').reverse().join(''));
       }
     );
-    const community = communityClient(folder);
+    const community = await communityClient(folder);
     if (!community) throw Error('Expected a local community client');
     const downloads = Promise.allSettled([
       community.download(),
@@ -175,6 +216,48 @@ it('drains a stalled refresh token write before quitting and skips queued downlo
     vi.unstubAllGlobals();
     await rm(folder, { recursive: true, force: true });
   }
+});
+const markers = {
+  '127': { pitEntryPct: 0.98, pitExitPct: 0.03, pitRoadEntryPct: 0.99 },
+};
+it('includes markers without any race history and withdraws a cleared calibration', async () => {
+  vi.mocked(readPitLaneMarkers).mockResolvedValueOnce(markers);
+  await syncSummary(client);
+  expect(JSON.parse(sync.mock.calls[0][0] ?? '')).toEqual({
+    schema: 2,
+    timings: {},
+    markers,
+  });
+  await syncSummary(client);
+  expect(sync.mock.calls[1][0]).toBeUndefined();
+});
+it('never reads markers with sharing disabled and checks consent after reading', async () => {
+  vi.mocked(getPitTimingSharing).mockResolvedValueOnce(false);
+  await syncSummary(client);
+  expect(readPitLaneMarkers).not.toHaveBeenCalled();
+  vi.mocked(readPitLaneMarkers).mockImplementationOnce(async () => {
+    vi.mocked(getAnalyticsOptOut).mockReturnValue(true);
+    return markers;
+  });
+  await syncSummary(client);
+  await syncSummary(client);
+  expect(readPitLaneMarkers).toHaveBeenCalledOnce();
+  expect(sync.mock.calls.map(([body]) => body)).toEqual([
+    undefined,
+    undefined,
+    undefined,
+  ]);
+});
+it('retries a failed marker read without withdrawing the previous snapshot', async () => {
+  vi.useFakeTimers();
+  vi.mocked(readPitLaneMarkers)
+    .mockRejectedValueOnce(Error('read failed'))
+    .mockResolvedValueOnce(markers);
+  const stop = startSummarySync(client);
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  await stop();
+  expect(sync).toHaveBeenCalledOnce();
+  expect(JSON.parse(sync.mock.calls[0][0] ?? '').markers).toEqual(markers);
 });
 it('only sends official player service summaries and rechecks opt-outs', async () => {
   const { getPitStopModelStore } = await import('../storage/pitStopModel');
@@ -217,10 +300,22 @@ it('only sends official player service summaries and rechecks opt-outs', async (
       'overhead:imsa:173': { seconds: 2, count: 1 },
     },
   });
-  vi.mocked(getAnalyticsOptOut).mockReturnValue(true);
-  expect(await sync.mock.calls[0][1]()).toBe(false);
+  const many = Object.fromEntries(
+    Array.from({ length: 2000 }, (_, i) => [i + 1, markers['127']])
+  );
+  vi.mocked(readPitLaneMarkers).mockResolvedValue(many);
   await syncSummary(client);
-  expect(sync.mock.calls[1][0]).toBeUndefined();
+  const body = sync.mock.calls[1][0] ?? '';
+  expect(Buffer.byteLength(body)).toBeLessThanOrEqual(65536);
+  expect(JSON.parse(body).timings).toEqual(
+    JSON.parse(sync.mock.calls[0][0] ?? '').timings
+  );
+  expect(JSON.parse(body).markers['1']).toEqual(markers['127']);
+  expect(JSON.parse(body).markers['2000']).toBeUndefined();
+  vi.mocked(getAnalyticsOptOut).mockReturnValue(true);
+  expect(await sync.mock.calls[1][1]()).toBe(false);
+  await syncSummary(client);
+  expect(sync.mock.calls[2][0]).toBeUndefined();
 });
 it('sends only an aggregated spectator report', async () => {
   const { getPitStopModelStore } = await import('../storage/pitStopModel');

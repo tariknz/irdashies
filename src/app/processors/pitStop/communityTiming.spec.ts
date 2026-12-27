@@ -1,9 +1,14 @@
+import { parseCatalogue } from '../../../shared/pitTimingCatalogue';
 import { it, expect } from 'vitest';
-import { resolveServiceRule, serviceSeconds } from './pitStopModel';
+import {
+  resolveServiceRule,
+  serviceSeconds,
+  serviceEstimate,
+} from './pitStopModel';
 import {
   summarizeTiming,
   summarizeObservations,
-  aggregateTiming,
+  communityLane,
   communityService,
   timingKey,
 } from './communityTiming';
@@ -34,7 +39,7 @@ it('shares only measured player transits with a known reference and a stop', () 
     '127:car-173:724': { seconds: 23, count: 1 },
   });
 });
-it('publishes transition medians separately with the same consensus threshold', () => {
+it('summarizes approach and merge separately from the lane loss', () => {
   const m = model();
   const sample = {
     source: 'player',
@@ -54,33 +59,7 @@ it('publishes transition medians separately with the same consensus threshold', 
   const timings = summarizeTiming(m);
   expect(timings['approach:127:5:724']).toEqual({ seconds: -0.25, count: 1 });
   expect(timings['merge:127:5:724']).toEqual({ seconds: 1.75, count: 1 });
-  const events = Array.from({ length: 5 }, (_, i) => ({
-    distinct_id: String(i),
-    properties: { schema: 2, timings },
-  }));
-  expect(aggregateTiming(events.slice(0, 4))).toEqual({});
-  expect(aggregateTiming(events)['approach:127:5:724']).toMatchObject({
-    seconds: -0.25,
-    contributors: 5,
-  });
-});
-
-it('replaces old contributions and requires five independent agreeing sources', () => {
-  const event = (id: number, seconds: number) => ({
-    distinct_id: String(id),
-    properties: { timings: { '127:5:724': { seconds, count: 1 } } },
-  });
-  const events = [
-    event(1, 45),
-    event(1, 23),
-    event(2, 22),
-    event(3, 23),
-    event(4, 24),
-  ];
-  expect(aggregateTiming(events)).toEqual({});
-  expect(aggregateTiming([...events, event(5, 23), event(6, 169)])).toEqual({
-    '127:5:724': { seconds: 23, contributors: 5, spread: 2 },
-  });
+  expect(timings['127:5:724']).toEqual({ seconds: 23, count: 1 });
 });
 
 const model = (): PitStopModelFile => ({
@@ -123,12 +102,6 @@ const summary = {
   'overhead:imsa:173': { count: 1, seconds: 2 },
   'tyres4:imsa:173': { count: 1, seconds: 23 },
 };
-const votes = Array.from({ length: 5 }, (_, i) => ({
-  event: 'pit_timing_summary',
-  distinct_id: 'private-' + i,
-  timestamp: '2026-12-01T00:00:00Z',
-  properties: { schema: 2, timings: summary },
-}));
 
 it('does not put every unclassified car into the same lane bucket', () => {
   expect(timingKey(145, 0, 72, 160)).toBe('145:car-160:720');
@@ -156,48 +129,13 @@ it('isolates fuel, overhead and four-tyre times without exporting raw details', 
   expect(summarizeTiming(file)).toEqual(summary);
 });
 
-it('gives each installation one vote even for large histories and out-of-order exports', () => {
-  const removed = {
-    ...votes[0],
-    timestamp: '2026-12-02T00:00:00Z',
-    properties: { schema: 2, timings: {} },
-  };
-  expect(aggregateTiming([removed, ...votes])).toEqual({});
-  expect(aggregateTiming([...votes.slice(0, 4), ...votes.slice(0, 4)])).toEqual(
-    {}
-  );
-  const unrelated = { ...votes[0], event: 'other' };
-  const pilot = { ...votes[0], properties: { schema: 1, timings: summary } };
-  expect(
-    aggregateTiming([null, {}, unrelated, pilot, ...votes.slice(1)])
-  ).toEqual({});
-  const malicious = {
-    ...votes[0],
-    properties: {
-      schema: 2,
-      timings: { 'fuel10:imsa:173': { seconds: 20, count: 10000 } },
-    },
-  };
-  expect(aggregateTiming([malicious, ...votes.slice(1)])).toEqual({});
-  const outlier = { ...malicious, distinct_id: 'outlier' };
-  const table = aggregateTiming([...votes, outlier]);
-  expect(table['fuel10:imsa:173']).toEqual({
-    seconds: 4,
-    spread: 0.1,
-    contributors: 5,
-  });
-  expect(JSON.stringify(table)).not.toContain('private');
-  expect(
-    aggregateTiming([
-      ...votes,
-      outlier,
-      { ...outlier, distinct_id: 'another' },
-    ])['fuel10:imsa:173']
-  ).toBeUndefined();
-});
-
 it('matches car and rules, counts the hold once, and yields per component to local samples and overrides', () => {
-  const table = aggregateTiming(votes);
+  const table = {
+    'fuel10:imsa:173': { seconds: 4, spread: 0.1, contributors: 5 },
+    'overhead:imsa:173': { seconds: 2, spread: 0.25, contributors: 5 },
+    'tyres4:imsa:173': { seconds: 23, spread: 1, contributors: 5 },
+  };
+  expect(parseCatalogue({ version: 2, timings: table })).toEqual(table);
   const file = model();
   const input = {
     file,
@@ -290,21 +228,163 @@ it('shares only consensus lane loss from different cars, without raw identifiers
   expect(summarizeObservations(observations(1, [1, 1, 2]))).toEqual([]);
   expect(summarizeObservations(observations(1, [1, 2, 4]))).toEqual([]);
 });
-it('requires independent races and installations, including for overlapping spectator feeds', () => {
-  const event = (id: number, ...races: number[]) => ({
-    distinct_id: String(id),
-    properties: {
-      timings: {},
-      schema: 2,
-      observations: races.flatMap((r) =>
-        summarizeObservations(observations(r))
-      ),
-    },
+
+const seed = {
+  source: 'baseline',
+  seconds: 22,
+  spread: 4,
+  contributors: 0,
+} as const;
+const vote = { seconds: 18, spread: 2, contributors: 5 };
+it('uses only matching layouts and speed limits after the exact class lookup', () => {
+  const table = {
+    'layout:127:724': seed,
+    '127:4011:724': { ...seed, seconds: 21 },
+    '127:4029:724': vote,
+  };
+  expect(parseCatalogue({ version: 2, timings: table })).toEqual(table);
+  expect(communityLane(table, 127, 4011, 72.42, 173).baseline?.seconds).toBe(
+    21
+  );
+  expect(communityLane(table, 127, 4029, 72.42, 173)).toMatchObject({
+    community: vote,
+    baseline: undefined,
   });
-  const ids = [1, 2, 3, 4, 5];
-  expect(aggregateTiming(ids.map((id) => event(id, 1)))).toEqual({});
-  expect(aggregateTiming([event(1, ...ids)])).toEqual({});
-  expect(aggregateTiming(ids.map((id) => event(id, id)))).toEqual({
-    'observed:434:2708:720': { seconds: 23, contributors: 5, spread: 2 },
+  expect(communityLane(table, 127, 0, 72.42, 173).baseline).toEqual(seed);
+  expect(communityLane(table, 127, 4011, 80, 173).baseline).toBeUndefined();
+  expect(communityLane(table, 128, 4011, 72.42, 173).baseline).toBeUndefined();
+});
+it('matches a rounded speed only to a unique nearby seed on the same layout', () => {
+  const table = { 'layout:145:724': seed };
+  const lookup = (speed: number) => communityLane(table, 145, 0, speed, 160);
+  expect(lookup(72).baseline).toBe(seed);
+  expect(lookup(72.9).baseline).toBe(seed);
+  expect(lookup(72.91).baseline).toBeUndefined();
+  expect(lookup(71.89).baseline).toBeUndefined();
+  expect(lookup(80).baseline).toBeUndefined();
+  const nearby = { ...table, 'layout:145:716': { ...seed, seconds: 24 } };
+  expect(communityLane(nearby, 145, 0, 72, 160).baseline).toBeUndefined();
+  expect(communityLane(nearby, 145, 0, 72.1, 160).baseline).toBe(seed);
+  const exact = { ...nearby, 'layout:145:720': { ...seed, seconds: 25 } };
+  expect(communityLane(exact, 145, 0, 72, 160).baseline?.seconds).toBe(25);
+});
+
+it('infers only a compatible AI seed for a missing class and preserves car-specific votes', () => {
+  const imsa = { ...seed, seconds: 21 };
+  const layout = { ...seed, seconds: 26 };
+  const table = {
+    '434:2708:644': seed,
+    '434:4011:644': imsa,
+    'layout:434:644': layout,
+  };
+  expect(communityLane(table, 434, 0, 64.37, 173, 'imsa').baseline).toBe(imsa);
+  expect(communityLane(table, 434, 0, 64.37, 173, 'default').baseline).toBe(
+    seed
+  );
+  expect(communityLane(table, 434, 0, 64.37, 176, 'imsa').baseline).toBe(seed);
+  expect(communityLane(table, 434, 0, 64.37, 173).baseline).toBe(layout);
+  expect(communityLane(table, 434, 0, 64.37, 9999, 'imsa').baseline).toBe(
+    layout
+  );
+  expect(communityLane(table, 434, 4029, 64.37, 173, 'imsa').baseline).toBe(
+    layout
+  );
+  expect(communityLane(table, 434, 2708, 64.37, 173, 'imsa').baseline).toBe(
+    seed
+  );
+  expect(
+    communityLane(
+      { ...table, '434:car-173:644': vote },
+      434,
+      0,
+      64.37,
+      173,
+      'imsa'
+    )
+  ).toMatchObject({
+    community: vote,
+    baseline: undefined,
+  });
+  expect(timingKey(434, 0, 64.37, 173)).toBe('434:car-173:644');
+});
+
+it('never borrows votes, observed times or transitions for an inferred class or speed', () => {
+  const table = {
+    '434:4011:644': vote,
+    'approach:434:4011:644': vote,
+    'observed:434:4011:644': vote,
+    '434:2708:644': seed,
+  };
+  expect(communityLane(table, 434, 0, 64.37, 173, 'imsa')).toEqual({
+    baseline: seed,
+    community: undefined,
+    communityObserved: undefined,
+  });
+  expect(communityLane(table, 434, 4011, 64, 173)).toEqual({
+    baseline: undefined,
+    community: undefined,
+    communityObserved: undefined,
+  });
+  expect(communityLane(table, 434, 2708, 64, 173).baseline).toBe(seed);
+});
+
+it('requires explicit v2 seeds with zero votes and restricted keys', () => {
+  const key = '127:4011:724';
+  expect(parseCatalogue({ version: 1, timings: { [key]: seed } })).toBeNull();
+  for (const timings of [
+    { [key]: { ...seed, contributors: 5 } },
+    { [key]: { ...vote, contributors: 0 } },
+    { 'layout:127:724': vote },
+    { 'observed:127:4011:724': seed },
+    { '127:car-173:724': seed },
+    { 'tyres4:imsa:173': seed },
+    { 'fuel10:default:173': { ...seed, spread: 2 } },
+    { 'overhead:default:173': { ...seed, seconds: 2, spread: 1 } },
+  ])
+    expect(parseCatalogue({ version: 2, timings })).toBeNull();
+});
+it('uses database service spreads only for the matching car and rules', () => {
+  const timings = {
+    'fuel10:default:173': { ...seed, seconds: 4, spread: 0.4 },
+    'tyres4:default:173': seed,
+  };
+  expect(parseCatalogue({ version: 2, timings })).toEqual(timings);
+  const input = {
+    file: model(),
+    carId: 173,
+    carClassId: 2708,
+    ruleSet: 'default',
+    carPath: 'ferrari296gt3',
+    tankLitres: 100,
+    community: communityService(timings, 173, 'default'),
+  };
+  const rule = resolveServiceRule(input);
+  expect(rule).toMatchObject({
+    fuelRateSource: 'baseline',
+    tyreSource: 'baseline',
+    rule: { fuelLitresPerSecond: 2.5 },
+  });
+  expect(
+    serviceSeconds(rule.rule, { tyres: 4, fuelLitres: 0, repairSeconds: 0 })
+  ).toBe(22);
+  const band = (fuelLitres: number) => {
+    const value = serviceEstimate(rule, {
+      tyres: 0,
+      fuelLitres,
+      repairSeconds: 0,
+    });
+    return value.farSeconds - value.seconds;
+  };
+  expect(band(30) - band(10)).toBeCloseTo(0.8);
+  expect(
+    communityService(timings, 173, 'imsa')?.tenLitreSeconds
+  ).toBeUndefined();
+  expect(
+    communityService(timings, 160, 'default')?.fourTyreStopSeconds
+  ).toBeUndefined();
+  input.file.overrides['default:173'] = { fuelLitresPerSecond: 2 };
+  expect(resolveServiceRule(input)).toMatchObject({
+    fuelRateSource: 'override',
+    fuelBaselineSpread: undefined,
   });
 });
