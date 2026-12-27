@@ -74,7 +74,7 @@ export const median = (values: readonly number[]): number | null => {
     : (sorted[mid - 1] + sorted[mid]) / 2;
 };
 
-const wrap01 = (value: number) => ((value % 1) + 1) % 1;
+export const wrap01 = (value: number) => ((value % 1) + 1) % 1;
 
 /** Forward distance from `from` to `to`, as a lap fraction in [0, 1). */
 export const forwardPct = (from: number, to: number) => wrap01(to - from);

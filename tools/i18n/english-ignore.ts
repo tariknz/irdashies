@@ -90,7 +90,7 @@ export const IGNORE: readonly IgnoreRule[] = [
   },
   {
     reason: 'Pit stop learning exclusions in the diagnostic report',
-    file: /\/processors\/(PitStopEstimateProcessor|pitStop\/pitStopModel)\.ts$/,
+    file: /\/processors\/pitStop\/(PitStopRecorder|pitStopModel)\.ts$/,
     usage: /^(field:overheadExcluded|return)$/,
     text: /^(invalid stop|no service|tyres requested|no measured fuel flow|unexplained delay)$/,
   },
