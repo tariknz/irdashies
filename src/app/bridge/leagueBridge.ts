@@ -22,6 +22,7 @@ import {
 import { onDashboardUpdated } from '../storage/dashboardEvents';
 import { setLeagueSettings } from '../league/leagueRuntime';
 import logger from '../logger';
+import { mainText } from '../i18n/mainLanguage';
 
 export const LEAGUE_SETTINGS_EVENT = 'league:settings';
 
@@ -166,7 +167,7 @@ export function setupLeagueBridge() {
     const league = normalizeLeague(value);
     if (!league) throw new TypeError('Invalid league');
     const { canceled, filePath } = await dialog.showSaveDialog({
-      title: 'Export League',
+      title: mainText()('dialog.exportLeague.title'),
       defaultPath: exportFileName(league.name),
       filters: [{ name: 'JSON', extensions: ['json'] }],
     });

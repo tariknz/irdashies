@@ -1,9 +1,19 @@
-import { render } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { ManufacturerLogoContext } from './ManufacturerLogoContext';
+import { render, fireEvent } from '@testing-library/react';
+import { assert, describe, expect, it, vi } from 'vitest';
 import { LMU_CAR_ID_BASE, LMU_MANUFACTURERS } from '@irdashies/types';
 import { CarManufacturer } from './CarManufacturer';
 import { LMU_MANUFACTURER_SPRITE_POSITIONS } from './lmuManufacturerSpritePositions';
 import { CAR_MANUFACTURER_SPRITE_POSITIONS } from './carManufacturerSpritePositions';
+
+vi.mock('./manufacturerArtwork', async (original) => ({
+  ...(await original<typeof import('./manufacturerArtwork')>()),
+  images: new Map([
+    ['lamborghini.svg', '/lamborghini.svg'],
+    ['lamborghini-mono.svg', '/lamborghini-mono.svg'],
+    ['lmu-ferrari.svg', '/lmu-ferrari.svg'],
+  ]),
+}));
 
 /**
  * Which manufacturer sheet a car is drawn from.
@@ -20,6 +30,27 @@ const sheetOf = (carId: number): string | undefined => {
 };
 
 describe('CarManufacturer and the two sheets', () => {
+  it('switches styles without changing the car and honours explicit PNG', () => {
+    const badge = (style: 'colour' | 'monochrome' | 'png') => (
+      <ManufacturerLogoContext value={style}>
+        <CarManufacturer carId={220} />
+      </ManufacturerLogoContext>
+    );
+    const { container, rerender } = render(badge('monochrome'));
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(
+      '/lamborghini-mono.svg'
+    );
+    rerender(badge('png'));
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.querySelector('span')?.style.backgroundImage).toContain(
+      '/car_manufacturer.png'
+    );
+    rerender(badge('colour'));
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(
+      '/lamborghini.svg'
+    );
+  });
+
   it('draws an LMU car from the LMU sheet', () => {
     const oreca = LMU_MANUFACTURERS.find((m) => m.manufacturer === 'oreca');
     expect(oreca).toBeDefined();
@@ -28,10 +59,53 @@ describe('CarManufacturer and the two sheets', () => {
 
   it('draws the Temerario GT3 with the iRacing Lamborghini badge', () => {
     const { container } = render(<CarManufacturer carId={220} />);
+    const image = container.querySelector('img');
+    expect(image?.getAttribute('src')).toBe('/lamborghini.svg');
+    assert(image);
+    fireEvent.error(image);
     const badge = container.querySelector('span');
     const { x, y } = CAR_MANUFACTURER_SPRITE_POSITIONS.lamborghini;
     expect(badge?.style.backgroundImage).toContain('/car_manufacturer.png');
     expect(badge?.style.backgroundPosition).toBe(`${-x}em ${-y}em`);
+  });
+
+  it('falls back to the LMU sprite on error and tries the next badge on car change', () => {
+    const ferrari = LMU_MANUFACTURERS.find((m) => m.manufacturer === 'ferrari');
+    assert(ferrari);
+    const { container, rerender } = render(
+      <CarManufacturer carId={ferrari.id} />
+    );
+    const image = container.querySelector('img');
+    assert(image);
+    expect(image.getAttribute('src')).toBe('/lmu-ferrari.svg');
+    fireEvent.error(image);
+    expect(container.querySelector('span')?.style.backgroundImage).toContain(
+      'lmu_car_manufacturer.png'
+    );
+    rerender(<CarManufacturer carId={220} />);
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(
+      '/lamborghini.svg'
+    );
+  });
+
+  it.each([21, 179])(
+    'uses the iRacing PNG for car %i without a vector',
+    (id) => {
+      expect(sheetOf(id)).toContain('/car_manufacturer.png');
+    }
+  );
+
+  it.each([
+    'adess',
+    'glickenhaus',
+    'hertzteamjota',
+    'isottafraschini',
+    'oreca',
+    'vanwall',
+  ])('uses the LMU PNG for %s without a vector', (key) => {
+    const car = LMU_MANUFACTURERS.find((m) => m.manufacturer === key);
+    assert(car);
+    expect(sheetOf(car.id)).toContain('lmu_car_manufacturer.png');
   });
 
   it('has a sprite cell for every LMU marque it claims to know', () => {

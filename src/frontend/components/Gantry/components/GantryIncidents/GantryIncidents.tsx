@@ -13,18 +13,13 @@ import {
   type IncidentSessionInfo,
 } from '@irdashies/domain';
 import type { TrackStateSnapshot } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
 import { IncidentRow } from './IncidentRow';
 import { SessionSeparatorRow } from './SessionSeparatorRow';
 import { GantryPanel } from '../GantryPanel/GantryPanel';
 import { Tooltip } from '../Tooltip/Tooltip';
 import { useGantrySessionData } from '../../hooks/useGantrySessionData';
 import { useIncidentFeed } from './useIncidentFeed';
-
-const SETTINGS_HINT =
-  'Thresholds live in Settings > Gantry > Incident Detection.';
-
-const FILTERS_COMBINE_HINT =
-  'Combines with the session and driver filters below.';
 
 const NO_SESSIONS: readonly IncidentSessionInfo[] = [];
 
@@ -34,41 +29,40 @@ const selectIsReplayPlaying = (snapshot: TrackStateSnapshot) =>
 const parseSessionFilter = (value: string): IncidentSessionFilter =>
   value === 'all' || value === 'current' ? value : Number(value);
 
+/** `label` and `description` are translation keys. */
 const CHIP_STYLES: Record<
   IncidentType,
   { label: string; dotOn: string; dotOff: string; description: string }
 > = {
   [IncidentType.Crash]: {
-    label: 'Crash',
+    label: 'incidents.type.crash.label',
     dotOn: 'border-red-400 bg-red-400',
     dotOff: 'border-red-400',
-    description: `Raised when a car stops suddenly from speed, crawls for several seconds during a race, or goes off alongside another car. ${SETTINGS_HINT}`,
+    description: 'incidents.type.crash.description',
   },
   [IncidentType.OffTrack]: {
-    label: 'Off Track',
+    label: 'incidents.type.offTrack.label',
     dotOn: 'border-yellow-400 bg-yellow-400',
     dotOff: 'border-yellow-400',
-    description: `Raised when a car leaves the racing surface on its own for longer than the debounce window. ${SETTINGS_HINT}`,
+    description: 'incidents.type.offTrack.description',
   },
   [IncidentType.Slowdown]: {
-    label: 'Slowdown',
+    label: 'incidents.type.slowdown.label',
     dotOn: 'border-orange-400 bg-orange-400',
     dotOff: 'border-orange-400',
-    description:
-      'Raised when iRacing waves the furled black flag at a car, which is normally a track-limits slowdown penalty.',
+    description: 'incidents.type.slowdown.description',
   },
   [IncidentType.PitEntry]: {
-    label: 'Pit Entry',
+    label: 'incidents.type.pitEntry.label',
     dotOn: 'border-blue-400 bg-blue-400',
     dotOff: 'border-blue-400',
-    description: `Raised once a car has stayed on pit road long enough to count as a real stop rather than a brush past the entry. ${SETTINGS_HINT}`,
+    description: 'incidents.type.pitEntry.description',
   },
   [IncidentType.BlackFlag]: {
-    label: 'Black Flag',
+    label: 'incidents.type.blackFlag.label',
     dotOn: 'border-slate-300 bg-slate-300',
     dotOff: 'border-slate-300',
-    description:
-      'Raised the moment race control shows a car the black flag or disqualifies it.',
+    description: 'incidents.type.blackFlag.description',
   },
 };
 
@@ -81,6 +75,7 @@ const CHIP_ORDER: IncidentType[] = [
 ];
 
 export const GantryIncidents = memo(() => {
+  const t = useT('widgets/gantry');
   const activeTypeFilters = useRaceControlStore((s) => s.activeTypeFilters);
   const toggleTypeFilter = useRaceControlStore((s) => s.toggleTypeFilter);
   const driverFilter = useRaceControlStore((s) => s.driverFilter);
@@ -104,16 +99,18 @@ export const GantryIncidents = memo(() => {
         // A past session picked on its own has no live group to show.
         selectedSessionNum === null || selectedSessionNum === currentSessionNum
           ? currentSessionNum
-          : null
+          : null,
+        t
       ),
-    [incidents, sessions, selectedSessionNum, currentSessionNum]
+    [incidents, sessions, selectedSessionNum, currentSessionNum, t]
   );
 
   const pickedSessionNum =
     typeof sessionFilter === 'number' ? sessionFilter : null;
   const sessionOptions = useMemo(
-    () => buildSessionFilterOptions(allIncidents, sessions, pickedSessionNum),
-    [allIncidents, sessions, pickedSessionNum]
+    () =>
+      buildSessionFilterOptions(allIncidents, sessions, pickedSessionNum, t),
+    [allIncidents, sessions, pickedSessionNum, t]
   );
 
   const driverOptions = useMemo(
@@ -126,16 +123,16 @@ export const GantryIncidents = memo(() => {
 
   return (
     <GantryPanel
-      title="Incidents"
+      title={t('incidents.title')}
       aside={
         <span className="text-sm text-slate-400 tabular-nums">
-          {incidents.length} shown
+          {t('incidents.shownCount', { shown: incidents.length })}
         </span>
       }
     >
       <div
         role="group"
-        aria-label="Incident types"
+        aria-label={t('incidents.types.ariaLabel')}
         className="flex flex-shrink-0 flex-wrap gap-1.5 px-4 pb-2"
       >
         {CHIP_ORDER.map((type) => {
@@ -145,7 +142,12 @@ export const GantryIncidents = memo(() => {
             <Tooltip
               key={type}
               placement="bottom"
-              content={`${style.description} Click to ${isActive ? 'hide' : 'show'} them in the feed. ${FILTERS_COMBINE_HINT}`}
+              content={t(
+                isActive
+                  ? 'incidents.type.hide.tooltip'
+                  : 'incidents.type.show.tooltip',
+                { description: t(style.description) }
+              )}
             >
               <button
                 type="button"
@@ -165,7 +167,7 @@ export const GantryIncidents = memo(() => {
                     isActive ? style.dotOn : style.dotOff,
                   ].join(' ')}
                 />
-                {style.label}
+                {t(style.label)}
                 {isActive && (
                   <Check
                     aria-hidden="true"
@@ -181,23 +183,25 @@ export const GantryIncidents = memo(() => {
 
       <div className="grid flex-shrink-0 grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b border-slate-700 px-4 pb-3">
         <label htmlFor={sessionId} className="text-sm text-slate-400">
-          Session
+          {t('incidents.sessionFilter.label')}
         </label>
         <Tooltip
           placement="bottom"
-          content="Narrows the feed to one session. Current session follows the live session, or the session of the replay. Combines with the type and driver filters."
+          content={t('incidents.sessionFilter.tooltip')}
         >
           <select
             id={sessionId}
-            aria-label="Filter incidents by session"
+            aria-label={t('incidents.sessionFilter.ariaLabel')}
             value={String(sessionFilter)}
             onChange={(e) =>
               setSessionFilter(parseSessionFilter(e.target.value))
             }
             className="settings-field"
           >
-            <option value="all">All sessions</option>
-            <option value="current">Current session</option>
+            <option value="all">{t('incidents.sessionFilter.all')}</option>
+            <option value="current">
+              {t('incidents.sessionFilter.current')}
+            </option>
             {sessionOptions.map(({ sessionNum, label, count }) => (
               <option key={sessionNum} value={sessionNum}>
                 {label} ({count})
@@ -206,15 +210,15 @@ export const GantryIncidents = memo(() => {
           </select>
         </Tooltip>
         <label htmlFor={driverId} className="text-sm text-slate-400">
-          Driver
+          {t('incidents.driverFilter.label')}
         </label>
         <Tooltip
           placement="bottom"
-          content="Narrows the feed to a single driver. Only drivers who have already triggered an incident in the selected session are listed. Combines with the type and session filters."
+          content={t('incidents.driverFilter.tooltip')}
         >
           <select
             id={driverId}
-            aria-label="Filter incidents by driver"
+            aria-label={t('incidents.driverFilter.ariaLabel')}
             value={driverFilter ?? ''}
             onChange={(e) =>
               setDriverFilter(
@@ -223,7 +227,7 @@ export const GantryIncidents = memo(() => {
             }
             className="settings-field"
           >
-            <option value="">All Drivers</option>
+            <option value="">{t('incidents.driverFilter.all')}</option>
             {driverOptions.map(({ carIdx, driverName }) => (
               <option key={carIdx} value={carIdx}>
                 {driverName}
@@ -236,7 +240,7 @@ export const GantryIncidents = memo(() => {
       <div className="min-h-0 flex-1 overflow-y-auto">
         {rows.length === 0 ? (
           <div className="flex h-full items-center justify-center text-sm text-slate-400">
-            No incidents
+            {t('incidents.empty')}
           </div>
         ) : (
           rows.map((row) =>

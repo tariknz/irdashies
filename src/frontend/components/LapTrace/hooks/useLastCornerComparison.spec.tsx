@@ -7,6 +7,8 @@ import type {
 } from '@irdashies/types';
 import { getChannelSnapshotStore, useLapTraceStore } from '@irdashies/context';
 import { hydrateLapTrace } from '@irdashies/utils/lapTrace/hydrateLapTrace';
+import { LanguageProvider } from '@irdashies/i18n';
+import { windowLanguage } from '../../../i18n/windowLanguage';
 import { makeSyntheticLapTrace } from '../fixtures/syntheticLap';
 import {
   MAX_LAST_CORNER_HISTORY,
@@ -992,6 +994,111 @@ describe('useLastCornerComparison', () => {
         'acque_minerali_b',
         'acque_minerali_a',
       ]);
+    });
+
+    it('keeps the history when the label style changes', () => {
+      mockSections.mockReturnValue(splitPair());
+      const { result, rerender } = renderHook(
+        ({ style }: { style: 'name' | 'number' }) =>
+          useLastCornerComparison(true, style),
+        { initialProps: { style: 'name' as 'name' | 'number' } }
+      );
+
+      drive(0.1, 0.29);
+      const completed = result.current.map((e) => e.completedAt);
+      rerender({ style: 'number' });
+
+      expect(result.current.map((e) => e.label)).toEqual(['T1B', 'T1A']);
+      expect(result.current.map((e) => e.completedAt)).toEqual(completed);
+    });
+
+    it('keeps the history when the language changes', async () => {
+      mockSections.mockReturnValue(splitPair());
+      const { result } = renderHook(
+        () => useLastCornerComparison(true, 'number'),
+        { wrapper: LanguageProvider }
+      );
+
+      drive(0.1, 0.29);
+      const completed = result.current.map((e) => e.completedAt);
+      try {
+        await act(() => windowLanguage.setLanguage('en-XA'));
+        // Relabelled in the new language, not cleared.
+        expect(result.current.map((e) => e.completedAt)).toEqual(completed);
+        expect(result.current[0]?.label).not.toBe('T1B');
+        expect(result.current[0]?.label).toMatch(/B$/);
+      } finally {
+        await act(() => windowLanguage.setLanguage('en'));
+      }
+    });
+
+    it('labels each of two corners that share an id as itself', () => {
+      // Algarve has two separate corners named Turn 4, both with the id turn_4.
+      mockSections.mockReturnValue([
+        corner({
+          section_id: 'turn_4',
+          name: 'Turn 4',
+          corner_number: undefined,
+          start_pct: 0.2,
+          end_pct: 0.25,
+        }),
+        corner({
+          section_id: 'turn_5',
+          name: 'Turn 5',
+          corner_number: undefined,
+          start_pct: 0.3,
+          end_pct: 0.35,
+        }),
+        corner({
+          section_id: 'turn_4',
+          name: 'Turn 4',
+          corner_number: undefined,
+          start_pct: 0.4,
+          end_pct: 0.45,
+        }),
+      ]);
+      const { result } = renderHook(() =>
+        useLastCornerComparison(true, 'number')
+      );
+
+      drive(0.1, 0.26);
+
+      expect(result.current.map((e) => e.label)).toEqual(['T1']);
+    });
+
+    it('never shows a corner of the last track with a label of the new one', () => {
+      mockSections.mockReturnValue([
+        corner({
+          section_id: 'turn_1',
+          name: 'Tosa',
+          corner_number: undefined,
+          start_pct: 0.2,
+          end_pct: 0.25,
+        }),
+      ]);
+      const shown: string[][] = [];
+      const { result, rerender } = renderHook(() => {
+        const entries = useLastCornerComparison(true);
+        shown.push(entries.map((e) => e.label));
+        return entries;
+      });
+
+      drive(0.1, 0.26);
+      expect(result.current).toHaveLength(1);
+      // Another track whose corner has the same id.
+      mockSections.mockReturnValue([
+        corner({
+          section_id: 'turn_1',
+          name: 'Elsewhere',
+          corner_number: undefined,
+          start_pct: 0.2,
+          end_pct: 0.25,
+        }),
+      ]);
+      rerender();
+
+      expect(shown.flat()).not.toContain('Elsewhere');
+      expect(result.current).toEqual([]);
     });
 
     it('uses the track data turn numbers where it has them', () => {

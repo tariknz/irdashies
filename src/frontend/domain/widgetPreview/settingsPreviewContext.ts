@@ -5,7 +5,7 @@ export const SettingsPreviewContext = createContext<string | undefined>(
   undefined
 );
 
-/** Session-only panel width, shared when navigating between settings pages. */
+/** Session-only panel width override. Undefined lets the layout size the preview. */
 export const SettingsPreviewPanelContext = createContext<
-  [number, Dispatch<SetStateAction<number>>] | undefined
+  [number | undefined, Dispatch<SetStateAction<number | undefined>>] | undefined
 >(undefined);

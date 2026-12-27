@@ -100,7 +100,10 @@ export function watchGrid(bus: ChannelBus) {
   }
   return {
     command,
-    reset,
+    reset() {
+      // A profile switch clears presentation choices, but the race continues.
+      publish(initial(current.gridding));
+    },
     dispose() {
       remove();
       bus.removeRenderer(target.id);

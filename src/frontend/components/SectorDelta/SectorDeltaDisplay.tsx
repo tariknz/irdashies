@@ -6,6 +6,7 @@ import {
   useTrackStateSelector,
 } from '@irdashies/context';
 import { useReferenceLapSectorTimes } from '@irdashies/context';
+import { useT } from '@irdashies/i18n';
 import type { SectorDeltaConfig } from '@irdashies/types';
 import type { TimeFormat } from '@irdashies/types';
 import type { SectorColor } from '@irdashies/context';
@@ -81,6 +82,7 @@ export const SectorDeltaDisplay = ({
   data,
   sample = false,
 }: SectorDeltaProps & { data: SectorDeltaData; sample?: boolean }) => {
+  const t = useT('widgets/sectordelta');
   const {
     sectors,
     sectorColors,
@@ -171,7 +173,7 @@ export const SectorDeltaDisplay = ({
         style={isWindowed ? { width: slotWidth } : undefined}
       >
         <span className="text-xs font-semibold text-slate-400 leading-none mb-0.5">
-          S{sector.SectorNum + 1}
+          {t('sector.short', { number: sector.SectorNum + 1 })}
         </span>
         <span
           className={[

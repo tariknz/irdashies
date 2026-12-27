@@ -11,6 +11,7 @@ import { SessionVisibility } from '../components/SessionVisibility';
 import { TabButton } from '../components/TabButton';
 import { SettingsTabBar } from '../components/SettingsTabBar';
 import { SettingProps, settingPropFor } from '../components/SettingProp';
+import { useT } from '@irdashies/i18n';
 
 const SETTING_ID = 'cornername';
 const SettingProp = settingPropFor(SETTING_ID);
@@ -22,6 +23,7 @@ export const CornerNameSettings = ({
 }: {
   widgetId?: string;
 }) => {
+  const t = useT('widgets/cornername');
   const { currentDashboard } = useDashboard();
 
   const savedSettings = currentDashboard?.widgets.find(
@@ -41,12 +43,12 @@ export const CornerNameSettings = ({
     'visibility',
   ]);
 
-  if (!currentDashboard) return <>Loading...</>;
+  if (!currentDashboard) return <>{t('common:action.loading')}</>;
 
   return (
     <BaseSettingsSection
-      title="Corner Names"
-      description="Displays the current track section name, corner number, and progress through the section. Track data sourced from lovely-track-data."
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings}
       widgetId={widgetId}
     >
@@ -63,28 +65,31 @@ export const CornerNameSettings = ({
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Display
+                {t('common:settingsPage.tab.display')}
               </TabButton>
               <TabButton
                 id="styling"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Appearance
+                {t('settings.tab.appearance')}
               </TabButton>
               <TabButton
                 id="visibility"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Visibility
+                {t('common:settingsPage.tab.visibility')}
               </TabButton>
             </SettingsTabBar>
 
             <div>
               {activeTab === 'display' && (
                 <>
-                  <SettingsSection title="Display" scaleWidgetId={widgetId}>
+                  <SettingsSection
+                    title={t('common:settingsPage.display')}
+                    scaleWidgetId={widgetId}
+                  >
                     <SettingProp path="showCornerNumber" />
                     <SettingProp path="showProgressBar" />
                     <SettingProp path="showTrackPct" />
@@ -93,12 +98,14 @@ export const CornerNameSettings = ({
               )}
 
               {activeTab === 'styling' && (
-                <SettingsSection title="Appearance">
+                <SettingsSection title={t('settings.appearance')}>
                   <SettingProp path="fontSize" />
 
                   <SettingSliderRow
-                    title="Opacity"
-                    description="Background opacity of the overlay"
+                    title={t('settings.opacity.title')}
+                    description={t(
+                      'common:settingsPage.backgroundOpacity.description'
+                    )}
                     value={Math.round(settings.config.opacity * 100)}
                     units="%"
                     min={20}
@@ -110,7 +117,9 @@ export const CornerNameSettings = ({
               )}
 
               {activeTab === 'visibility' && (
-                <SettingsSection title="Session Visibility">
+                <SettingsSection
+                  title={t('common:settingsPage.sessionVisibility')}
+                >
                   <SessionVisibility
                     sessionVisibility={settings.config.sessionVisibility}
                     handleConfigChange={handleConfigChange}

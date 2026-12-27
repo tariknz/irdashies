@@ -29,6 +29,52 @@ afterEach(async () => {
 });
 
 describe('PitLaneDataStore', () => {
+  it('notifies listeners after learning, reloading and clearing a track', async () => {
+    const changed = vi.fn();
+    const unsubscribe = store.onChange(changed);
+    await store.update('47', { pitEntryPct: 0.91 });
+    await store.flush();
+    await writeFile(
+      file,
+      JSON.stringify({ '47': { pitEntryPct: 0.92, pitExitPct: null } })
+    );
+    await store.reload();
+    await store.reload();
+    expect(await store.update('47', { pitEntryPct: 0.93 })).toBe(false);
+    await store.clear('47');
+    expect(changed.mock.calls).toEqual([['47'], ['47'], ['47']]);
+    unsubscribe();
+    await store.update('47', { pitEntryPct: 0.91 });
+    expect(changed).toHaveBeenCalledTimes(3);
+  });
+
+  it('preserves the cone pair and protects separately edited road boundaries', async () => {
+    await writeFile(file, JSON.stringify(original));
+    await store.update('47', {
+      pitRoadExitPct: 0.09,
+      pitRoadExitSource: 'confirmed',
+    });
+    await store.flush();
+    const saved = JSON.parse(await readFile(file, 'utf8'));
+    expect(saved['47']).toMatchObject({
+      ...original['47'],
+      pitRoadExitPct: 0.09,
+    });
+    saved['47'].pitRoadEntryPct = 0.88;
+    await writeFile(file, JSON.stringify(saved));
+    const changes = await store.reload();
+    expect(changes).toEqual([
+      { trackId: '47', data: { ...saved['47'], pitRoadEntrySource: 'manual' } },
+    ]);
+    expect(
+      await store.update('47', {
+        pitRoadEntryPct: 0.87,
+        pitRoadEntrySource: 'confirmed',
+      })
+    ).toBe(false);
+    expect((await store.get('47'))?.pitRoadEntryPct).toBe(0.88);
+  });
+
   it('loads existing legacy calibration and partial null values', async () => {
     await writeFile(
       file,
@@ -111,9 +157,12 @@ describe('PitLaneDataStore', () => {
   });
 
   it('reports a failed reset and retains the previous cached calibration', async () => {
+    const changed = vi.fn();
+    store.onChange(changed);
     await writeFile(file, JSON.stringify(original));
     vi.spyOn(fsp, 'writeFile').mockRejectedValueOnce(new Error('disk full'));
     await expect(store.clear('47')).rejects.toThrow('disk full');
+    expect(changed).not.toHaveBeenCalled();
     expect(await store.get('47')).toEqual(original['47']);
   });
 

@@ -91,7 +91,11 @@ export interface SessionLifecycle {
   // Internal — called by iracingSdkBridge on each SDK tick.
   _onEnter: (event: SessionEnterEvent) => void;
   _onTelemetry: (telemetry: Telemetry) => void;
-  _onSession: (session: Session) => void;
+  /**
+   * `sessionNum` is for a source that publishes a new event's session info
+   * before the first frame carrying its number, as LMU does.
+   */
+  _onSession: (session: Session, sessionNum?: number) => void;
   _onDisconnect: () => void;
 }
 
@@ -239,7 +243,7 @@ export function createSessionLifecycle(): SessionLifecycle {
       resolveWatchingState(telemetry);
     },
 
-    _onSession(session) {
+    _onSession(session, sessionNum) {
       // Moving between subsessions — open practice into the race event, say —
       // does not disconnect the SDK, so none of the per-event state below is
       // otherwise cleared. Two things go wrong when it survives: session
@@ -263,6 +267,13 @@ export function createSessionLifecycle(): SessionLifecycle {
           logger.info(
             `[sessionLifecycle] SubSession changed: ${lastSubSessionId} -> ${subSessionId}`
           );
+          // Told now, since the frame that follows finds no number to compare.
+          if (
+            sessionNum !== undefined &&
+            lastSessionNum !== -1 &&
+            sessionNum !== lastSessionNum
+          )
+            fireAll(sessionNumChangeCallbacks);
           sessionTypesByNum.clear();
           lastSessionType = undefined;
           lastSessionNum = -1;

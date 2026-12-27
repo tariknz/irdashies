@@ -7,6 +7,7 @@ import { SessionVisibility } from '../components/SessionVisibility';
 import { TabButton } from '../components/TabButton';
 import { SettingsTabBar } from '../components/SettingsTabBar';
 import { useStoredTab } from '../hooks/useStoredTab';
+import { useT } from '@irdashies/i18n';
 import { useDashboard } from '@irdashies/context';
 import { getWidgetDefaultConfig } from '@irdashies/types';
 import type { BroadcastWeatherWidgetSettings } from '@irdashies/types';
@@ -17,14 +18,15 @@ const defaultConfig = getWidgetDefaultConfig('broadcastweather');
 
 type ModuleTab = 'options' | 'visibility';
 
-const TABS: { id: ModuleTab; label: string }[] = [
-  { id: 'options', label: 'Options' },
-  { id: 'visibility', label: 'Visibility' },
+const TABS: { id: ModuleTab; labelKey: string }[] = [
+  { id: 'options', labelKey: 'common:settingsPage.tab.options' },
+  { id: 'visibility', labelKey: 'common:settingsPage.tab.visibility' },
 ];
 
 const TAB_IDS = TABS.map((tab) => tab.id);
 
 export const BroadcastWeatherSettings = ({ obsUrl }: { obsUrl?: string }) => {
+  const t = useT('widgets/broadcastweather');
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
     (w) => w.id === SETTING_ID
@@ -37,7 +39,7 @@ export const BroadcastWeatherSettings = ({ obsUrl }: { obsUrl?: string }) => {
   const [tab, setTab] = useStoredTab(`${SETTING_ID}Tab`, TAB_IDS);
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   const { config } = settings;
@@ -45,11 +47,10 @@ export const BroadcastWeatherSettings = ({ obsUrl }: { obsUrl?: string }) => {
   return (
     <BaseSettingsSection
       disableInternalScroll
-      title="Broadcast Weather"
+      title={t('settings.page.title')}
       description={
         <BroadcastModuleDescription obsUrl={obsUrl}>
-          Pops up with an animated card when rain starts or stops, the track
-          gets wetter or dries, or track temperature swings by 3 degrees.
+          {t('settings.page.description')}
         </BroadcastModuleDescription>
       }
       settings={settings}
@@ -60,27 +61,27 @@ export const BroadcastWeatherSettings = ({ obsUrl }: { obsUrl?: string }) => {
         return (
           <div className="space-y-4">
             <SettingsTabBar>
-              {TABS.map(({ id, label }) => (
+              {TABS.map(({ id, labelKey }) => (
                 <TabButton
                   key={id}
                   id={id}
                   activeTab={tab}
                   setActiveTab={setTab}
                 >
-                  {label}
+                  {t(labelKey)}
                 </TabButton>
               ))}
             </SettingsTabBar>
 
             {tab === 'options' && (
               <SettingsSection
-                title="Widget options"
+                title={t('common:settingsPage.widgetOptions')}
                 scaleWidgetId={SETTING_ID}
               >
                 {mark(
                   ['background'],
                   <SettingSliderRow
-                    title="Background Opacity"
+                    title={t('common:settingsPage.backgroundOpacity')}
                     value={config.background.opacity}
                     units="%"
                     min={0}
@@ -94,9 +95,9 @@ export const BroadcastWeatherSettings = ({ obsUrl }: { obsUrl?: string }) => {
                 {mark(
                   ['intervalMinutes'],
                   <SettingSliderRow
-                    title="Also Every (0 = Only On Change)"
+                    title={t('settings.alsoEvery')}
                     value={config.intervalMinutes}
-                    units="min"
+                    units={t('common:unit.minute')}
                     min={0}
                     max={30}
                     step={1}
@@ -106,9 +107,9 @@ export const BroadcastWeatherSettings = ({ obsUrl }: { obsUrl?: string }) => {
                 {mark(
                   ['showSeconds'],
                   <SettingSliderRow
-                    title="Show For"
+                    title={t('settings.showFor')}
                     value={config.showSeconds}
-                    units="s"
+                    units={t('common:unit.second')}
                     min={5}
                     max={30}
                     step={1}
@@ -119,7 +120,7 @@ export const BroadcastWeatherSettings = ({ obsUrl }: { obsUrl?: string }) => {
             )}
 
             {tab === 'visibility' && (
-              <SettingsSection title="Visibility">
+              <SettingsSection title={t('common:settingsPage.visibility')}>
                 {mark(
                   ['sessionVisibility'],
                   <SessionVisibility

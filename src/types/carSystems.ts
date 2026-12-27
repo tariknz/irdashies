@@ -16,10 +16,10 @@
 export interface CarSystemDefinition {
   /** Telemetry variable name, e.g. 'dcABS'. Stable identity for the column. */
   key: string;
-  /** Full label, used in settings. */
-  label: string;
-  /** Abbreviation for the column header, where space is tight. */
-  short: string;
+  /** Key of the full label, used in settings, in `widgets/carsystems.json`. */
+  labelKey: string;
+  /** Key of the abbreviation for the column header, where space is tight. */
+  shortKey: string;
   /** Decimal places the value is meaningful to. */
   precision: number;
   /** Appended on display. */
@@ -54,8 +54,8 @@ export interface CarSystemDefinition {
 export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
   {
     key: 'dcBrakeBias',
-    label: 'Brake Bias',
-    short: 'BB',
+    labelKey: 'system.brakeBias',
+    shortKey: 'system.brakeBias.short',
     precision: 1,
     unit: '%',
     chip: 'bg-red-600',
@@ -65,8 +65,8 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
   // so 0.1 a click and one decimal.
   {
     key: 'dcBrakeBiasFine',
-    label: 'Brake Bias Fine',
-    short: 'BBF',
+    labelKey: 'system.brakeBiasFine',
+    shortKey: 'system.brakeBiasFine.short',
     precision: 1,
     // Centred on zero, so declared rather than observed - see the weight
     // jacker. A car sat on a neutral trim would otherwise read as switched off.
@@ -80,8 +80,8 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
   // on the same frame.
   {
     key: 'dcBrakeMisc',
-    label: 'Brake Bias Target',
-    short: 'BBT',
+    labelKey: 'system.brakeBiasTarget',
+    shortKey: 'system.brakeBiasTarget.short',
     precision: 0,
     // Centred on zero, and the W13 publishes it sitting at 0 for a whole
     // session, which is exactly the case observation cannot rescue.
@@ -103,64 +103,64 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
   // said to have a valve is worth confirming rather than assuming.
   {
     key: 'dcPeakBrakeBias',
-    label: 'Rear Brake Valve',
-    short: 'RBV',
+    labelKey: 'system.rearBrakeValve',
+    shortKey: 'system.rearBrakeValve.short',
     precision: 0,
     chip: 'bg-rose-700',
     outline: 'inset-ring-rose-500',
   },
   {
     key: 'dcABS',
-    label: 'ABS',
-    short: 'ABS',
+    labelKey: 'system.abs',
+    shortKey: 'system.abs.short',
     precision: 0,
     chip: 'bg-green-600',
     outline: 'inset-ring-green-400',
   },
   {
     key: 'dcTractionControl',
-    label: 'Traction Control',
-    short: 'TC',
+    labelKey: 'system.tractionControl',
+    shortKey: 'system.tractionControl.short',
     precision: 0,
     chip: 'bg-blue-700',
     outline: 'inset-ring-blue-500',
   },
   {
     key: 'dcTractionControl2',
-    label: 'Traction Control 2',
-    short: 'TC2',
+    labelKey: 'system.tractionControl2',
+    shortKey: 'system.tractionControl2.short',
     precision: 0,
     chip: 'bg-sky-600',
     outline: 'inset-ring-sky-400',
   },
   {
     key: 'LmuTCCut',
-    label: 'TC Cut (LMU only)',
-    short: 'TCC',
+    labelKey: 'system.tcCutLmu',
+    shortKey: 'system.tcCut.short',
     precision: 0,
     chip: 'bg-sky-700',
     outline: 'inset-ring-sky-500',
   },
   {
     key: 'LmuTCSlip',
-    label: 'TC Slip (LMU only)',
-    short: 'TCS',
+    labelKey: 'system.tcSlipLmu',
+    shortKey: 'system.tcSlip.short',
     precision: 0,
     chip: 'bg-sky-800',
     outline: 'inset-ring-sky-600',
   },
   {
     key: 'dcThrottleShape',
-    label: 'Throttle Shape',
-    short: 'THR',
+    labelKey: 'system.throttleShape',
+    shortKey: 'system.throttleShape.short',
     precision: 0,
     chip: 'bg-purple-600',
     outline: 'inset-ring-purple-400',
   },
   {
     key: 'dcEnginePower',
-    label: 'Engine Power',
-    short: 'PWR',
+    labelKey: 'system.enginePower',
+    shortKey: 'system.enginePower.short',
     precision: 0,
     chip: 'bg-violet-700',
     outline: 'inset-ring-violet-500',
@@ -168,8 +168,8 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
   // The W13's engine braking dial, 1..12.
   {
     key: 'dcEngineBraking',
-    label: 'Engine Braking',
-    short: 'EB',
+    labelKey: 'system.engineBraking',
+    shortKey: 'system.engineBraking.short',
     precision: 0,
     chip: 'bg-violet-800',
     outline: 'inset-ring-violet-600',
@@ -179,48 +179,48 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
   // that name rather than needing an override for a single case.
   {
     key: 'dcPowerSteering',
-    label: 'Power Steering Assist',
-    short: 'PS',
+    labelKey: 'system.powerSteeringAssist',
+    shortKey: 'system.powerSteeringAssist.short',
     precision: 0,
     chip: 'bg-zinc-700',
     outline: 'inset-ring-zinc-500',
   },
   {
     key: 'dcFuelMixture',
-    label: 'Fuel Mixture',
-    short: 'FUEL',
+    labelKey: 'system.fuelMixture',
+    shortKey: 'system.fuelMixture.short',
     precision: 0,
     chip: 'bg-amber-600',
     outline: 'inset-ring-amber-400',
   },
   {
     key: 'dcAntiRollFront',
-    label: 'ARB Front',
-    short: 'ARBF',
+    labelKey: 'system.arbFront',
+    shortKey: 'system.arbFront.short',
     precision: 0,
     chip: 'bg-teal-600',
     outline: 'inset-ring-teal-400',
   },
   {
     key: 'dcAntiRollRear',
-    label: 'ARB Rear',
-    short: 'ARBR',
+    labelKey: 'system.arbRear',
+    shortKey: 'system.arbRear.short',
     precision: 0,
     chip: 'bg-teal-700',
     outline: 'inset-ring-teal-500',
   },
   {
     key: 'dcDiffEntry',
-    label: 'Diff Entry',
-    short: 'DIFE',
+    labelKey: 'system.diffEntry',
+    shortKey: 'system.diffEntry.short',
     precision: 0,
     chip: 'bg-indigo-600',
     outline: 'inset-ring-indigo-400',
   },
   {
     key: 'dcDiffMiddle',
-    label: 'Diff Mid',
-    short: 'DIFM',
+    labelKey: 'system.diffMid',
+    shortKey: 'system.diffMid.short',
     precision: 0,
     chip: 'bg-indigo-700',
     outline: 'inset-ring-indigo-500',
@@ -229,8 +229,8 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
   // as Entry / MID / HISPD, and dcDiffExit is the one that tracks HISPD.
   {
     key: 'dcDiffExit',
-    label: 'Diff High Speed',
-    short: 'DIFH',
+    labelKey: 'system.diffHighSpeed',
+    shortKey: 'system.diffHighSpeed.short',
     precision: 0,
     chip: 'bg-indigo-800',
     outline: 'inset-ring-indigo-600',
@@ -248,16 +248,16 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
   // ten steps, regen 0.5..1 in six, so one decimal is exactly right.
   {
     key: 'dcMGUKDeployFixed',
-    label: 'Deploy Level',
-    short: 'DEP',
+    labelKey: 'system.deployLevel',
+    shortKey: 'system.deployLevel.short',
     precision: 1,
     chip: 'bg-orange-600',
     outline: 'inset-ring-orange-400',
   },
   {
     key: 'dcMGUKRegenGain',
-    label: 'Regen Level',
-    short: 'REGEN',
+    labelKey: 'system.regenLevel',
+    shortKey: 'system.regenLevel.short',
     precision: 1,
     chip: 'bg-emerald-600',
     outline: 'inset-ring-emerald-400',
@@ -272,8 +272,8 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
   // photographed at each step; the one sweep so far did not.
   {
     key: 'dcMGUKDeployMode',
-    label: 'Deploy Mode',
-    short: 'MODE',
+    labelKey: 'system.deployMode',
+    shortKey: 'system.deployMode.short',
     precision: 0,
     chip: 'bg-orange-700',
     outline: 'inset-ring-orange-500',
@@ -285,8 +285,8 @@ export const CAR_SYSTEM_ADJUSTMENTS: readonly CarSystemDefinition[] = [
   // only ever sit blank, so it is not offered.
   {
     key: 'dcWeightJackerRight',
-    label: 'Weight Jacker',
-    short: 'JACK',
+    labelKey: 'system.weightJacker',
+    shortKey: 'system.weightJacker.short',
     precision: 0,
     // Runs -20..20 in 41 steps, confirmed by sweeping it in the IR18 at
     // Daytona, and 0 is the middle of that range rather than the bottom of it.
@@ -339,8 +339,8 @@ export const DEFAULT_CAR_SYSTEM_ROWS: readonly string[] = [
  * plainer reason that they describe the channel, which has not changed.
  */
 export interface CarSystemLabelOverride {
-  label: string;
-  short: string;
+  labelKey: string;
+  shortKey: string;
 }
 
 /**
@@ -380,14 +380,32 @@ export const CAR_SYSTEM_LABEL_OVERRIDES: Readonly<
   // and the separate dcBrakeMisc alongside it is the brake bias target. The two
   // were swept independently and never moved on the same frame.
   cadillacvseriesrgtp: {
-    dcABS: { label: 'Brake Migration', short: 'MIGR' },
-    dcTractionControl: { label: 'TC Slip', short: 'TCS' },
-    dcTractionControl2: { label: 'TC Gain', short: 'TCG' },
+    dcABS: {
+      labelKey: 'system.brakeMigration',
+      shortKey: 'system.brakeMigration.short',
+    },
+    dcTractionControl: {
+      labelKey: 'system.tcSlip',
+      shortKey: 'system.tcSlip.short',
+    },
+    dcTractionControl2: {
+      labelKey: 'system.tcGain',
+      shortKey: 'system.tcGain.short',
+    },
   },
   porsche963gtp: {
-    dcABS: { label: 'Brake Migration', short: 'MIGR' },
-    dcTractionControl: { label: 'TC Slip', short: 'TCS' },
-    dcTractionControl2: { label: 'TC Gain', short: 'TCG' },
+    dcABS: {
+      labelKey: 'system.brakeMigration',
+      shortKey: 'system.brakeMigration.short',
+    },
+    dcTractionControl: {
+      labelKey: 'system.tcSlip',
+      shortKey: 'system.tcSlip.short',
+    },
+    dcTractionControl2: {
+      labelKey: 'system.tcGain',
+      shortKey: 'system.tcGain.short',
+    },
   },
   // PROVISIONAL - the capture matches the class, the photograph is missing.
   //
@@ -398,17 +416,26 @@ export const CAR_SYSTEM_LABEL_OVERRIDES: Readonly<
   // photographed for it, so unlike its two classmates the naming is reasoned
   // rather than read. Confirm by photographing the black box.
   bmwlmdh: {
-    dcABS: { label: 'Brake Migration', short: 'MIGR' },
+    dcABS: {
+      labelKey: 'system.brakeMigration',
+      shortKey: 'system.brakeMigration.short',
+    },
   },
   // The one car seen using the valve channel for something else. The Clio and
   // the TCR both carry it as a rear brake valve, which is why that is the
   // catalogue name and this is the override rather than the other way round.
   mercedesw13: {
-    dcPeakBrakeBias: { label: 'Brake Migration', short: 'MIGR' },
+    dcPeakBrakeBias: {
+      labelKey: 'system.brakeMigration',
+      shortKey: 'system.brakeMigration.short',
+    },
   },
   // The IR18 has no fuel mixture dial. The channel carries its engine map.
   dallarair18: {
-    dcFuelMixture: { label: 'Engine Map', short: 'MAP' },
+    dcFuelMixture: {
+      labelKey: 'system.engineMap',
+      shortKey: 'system.engineMap.short',
+    },
   },
 };
 

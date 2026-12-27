@@ -1,4 +1,5 @@
 import { importedLapSlots } from './importedLapSlots';
+import type { LapTraceText } from './lapTraceText';
 import { csvParseRows } from 'd3-dsv';
 import type { LapTraceRecord } from '@irdashies/types';
 import { LAP_TRACE_SCHEMA_VERSION } from '@irdashies/types';
@@ -47,7 +48,7 @@ const MIN_INTEGRATION_SPEED_MS = 0.5;
 const WRAP_PCT = 0.5;
 
 export type Garage61ParseResult =
-  { ok: true; record: LapTraceRecord } | { ok: false; message: string };
+  { ok: true; record: LapTraceRecord } | { ok: false; error: LapTraceText };
 
 interface Garage61Row {
   /** Normalised into [0, 1) — see lapSamples.normalisePct. */
@@ -167,13 +168,19 @@ export function parseGarage61Csv(
   if (missing.length > 0) {
     return {
       ok: false,
-      message: `Garage 61 CSV is missing required column(s): ${missing.join(', ')}`,
+      error: {
+        key: 'import.garage61.missingColumns',
+        values: { columns: missing.join(', ') },
+      },
     };
   }
   if (parsed.length < MIN_ROWS) {
     return {
       ok: false,
-      message: `Garage 61 CSV has too few rows (${parsed.length}) to build a lap trace`,
+      error: {
+        key: 'import.garage61.tooFewRows',
+        values: { rows: parsed.length },
+      },
     };
   }
 
@@ -208,7 +215,7 @@ export function parseGarage61Csv(
   if (!Number.isFinite(trackLengthM) || trackLengthM <= 0) {
     return {
       ok: false,
-      message: 'Could not derive a track length from the CSV GPS data',
+      error: { key: 'import.garage61.noTrackLength' },
     };
   }
 
@@ -250,14 +257,14 @@ export function parseGarage61Csv(
     if (pushed === 'full') {
       return {
         ok: false,
-        message: 'Garage 61 CSV has too many rows to import as one lap',
+        error: { key: 'import.garage61.tooManyRows' },
       };
     }
   }
   if (buffer.length < 2) {
     return {
       ok: false,
-      message: 'Garage 61 CSV does not contain a drivable lap',
+      error: { key: 'import.garage61.noDrivableLap' },
     };
   }
 

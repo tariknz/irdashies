@@ -1,5 +1,8 @@
 import { mockDashboardUpdater } from '../mockDashboardUpdater';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
+import { LanguageProvider } from '@irdashies/i18n';
+import { windowLanguage } from '../../../i18n/windowLanguage';
+import { SessionVisibility } from './SessionVisibility';
 import userEvent from '@testing-library/user-event';
 import { assert, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
@@ -231,5 +234,57 @@ describe('widget instances', () => {
     expect(
       screen.queryByRole('button', { name: /^Instance\b/ })
     ).not.toBeInTheDocument();
+  });
+});
+
+describe('page language', () => {
+  const page = (widgetId: string) =>
+    render(
+      <LanguageProvider>
+        <BaseSettingsSection
+          title={widgetId}
+          description=""
+          widgetId={widgetId}
+          settings={{ enabled: true, config: {} }}
+        >
+          <SessionVisibility
+            sessionVisibility={{
+              race: true,
+              loneQualify: true,
+              openQualify: true,
+              practice: true,
+              offlineTesting: true,
+            }}
+            handleConfigChange={vi.fn()}
+            sessions={['practice']}
+          />
+        </BaseSettingsSection>
+      </LanguageProvider>
+    );
+
+  it('keeps the rows of a widget that is not translated in English', async () => {
+    try {
+      await act(() => windowLanguage.setLanguage('en-XA'));
+      // Not a real widget, so never in TRANSLATED_WIDGETS: real ones join it
+      // group by group until none is left untranslated.
+      const untranslated = page('not-yet-translated');
+      // The page's own row stays English; the Settings chrome around it does not.
+      expect(
+        within(untranslated.container).getByText('Practice')
+      ).toBeInTheDocument();
+      expect(
+        within(untranslated.container).queryByRole('button', {
+          name: 'Reset Position',
+        })
+      ).not.toBeInTheDocument();
+      untranslated.unmount();
+
+      const relative = page('relative');
+      expect(
+        within(relative.container).queryByText('Practice')
+      ).not.toBeInTheDocument();
+    } finally {
+      await act(() => windowLanguage.setLanguage('en'));
+    }
   });
 });

@@ -656,6 +656,7 @@ export const augmentStandingsWithIRating = (
 /**
  * This method will augment the standings with gap calculations to class leader
  * Gap = driver_delta - class_leader_delta (both relative to session leader)
+ * Once a race has a live order, gaps are the live intervals added up instead.
  */
 export const augmentStandingsWithGap = (
   groupedStandings: [string, Standings[]][],
@@ -664,7 +665,9 @@ export const augmentStandingsWithGap = (
   carIdxOnPitRoad: boolean[],
   carIdxEstTime: number[],
   useLivePositionStandings: boolean,
-  sessionType?: string
+  sessionType?: string,
+  hasLiveOrder = false,
+  carIdxLapCompleted: number[] = []
 ): [string, Standings[]][] => {
   const isRace = sessionType === 'Race';
 
@@ -680,6 +683,19 @@ export const augmentStandingsWithGap = (
     const classLeader = classStandings[0];
     if (!classLeader) {
       return [classId, classStandings];
+    }
+    if (isRace && hasLiveOrder && refLapStore) {
+      return [
+        classId,
+        accumulateLiveRaceGaps(
+          classStandings,
+          carIdxLap,
+          carIdxLapDistPct,
+          carIdxOnPitRoad,
+          refLapStore,
+          carIdxLapCompleted
+        ),
+      ];
     }
     // In race sessions, bail early if the class leader has no delta (no data yet).
     // In qualifying/practice, the class leader always has undefined delta (they're
@@ -761,12 +777,17 @@ export const augmentStandingsWithGap = (
 
         const gap = {
           value: gapValue ? Math.abs(gapValue) : undefined,
-          // NOTE: iRacing shows laps behind as a negative number
-          laps: -Math.floor(
-            classLeaderLapNumber +
-              classLeaderTrackPctForLaps -
-              (driverLapNumber + carIdxLapDistPct[driverStanding.carIdx])
-          ),
+          // NOTE: iRacing shows laps behind as a negative number. A car passing
+          // the leader before the order updates is not a lap ahead.
+          laps:
+            Math.min(
+              0,
+              -Math.floor(
+                classLeaderLapNumber +
+                  classLeaderTrackPctForLaps -
+                  (driverLapNumber + carIdxLapDistPct[driverStanding.carIdx])
+              )
+            ) || 0,
         };
 
         return { ...driverStanding, gap };
@@ -895,16 +916,12 @@ const onStartingLap = (
 ): boolean =>
   lapsCompleted === undefined ? (lap ?? -1) <= 1 : lapsCompleted < 1;
 
-const calculateLiveRaceInterval = (
+const liveTrackSeparation = (
   ahead: Standings,
   behind: Standings,
   laps: number[],
-  pcts: number[],
-  showLapDifferences: boolean,
-  carIdxOnPitRoad: boolean[],
-  refLapStore: ReturnType<typeof useReferenceLapStore.getState>,
-  lapsCompleted: number[]
-): number | Gap | undefined => {
+  pcts: number[]
+) => {
   const aheadOnLine = pcts[ahead.carIdx] === 1;
   const behindOnLine = pcts[behind.carIdx] === 1;
   const aheadLap = laps[ahead.carIdx] + (aheadOnLine ? 1 : 0);
@@ -930,6 +947,22 @@ const calculateLiveRaceInterval = (
   const wrapsAtStartFinish = aheadPct < behindPct;
   const wholeLaps = aheadLap - behindLap - (wrapsAtStartFinish ? 1 : 0);
   if (wholeLaps < 0) return undefined;
+  return { aheadPct, behindPct, wrapsAtStartFinish, wholeLaps };
+};
+
+const calculateLiveRaceInterval = (
+  ahead: Standings,
+  behind: Standings,
+  laps: number[],
+  pcts: number[],
+  showLapDifferences: boolean,
+  carIdxOnPitRoad: boolean[],
+  refLapStore: ReturnType<typeof useReferenceLapStore.getState>,
+  lapsCompleted: number[]
+): number | Gap | undefined => {
+  const separation = liveTrackSeparation(ahead, behind, laps, pcts);
+  if (!separation) return undefined;
+  const { aheadPct, behindPct, wrapsAtStartFinish, wholeLaps } = separation;
   if (showLapDifferences && wholeLaps > 0)
     return { value: undefined, laps: -wholeLaps };
 
@@ -958,6 +991,48 @@ const calculateLiveRaceInterval = (
   }
   const interval = wholeLaps * lapTime + fractionTime;
   return Number.isFinite(interval) && interval >= 0 ? interval : undefined;
+};
+
+/**
+ * Adds up the live intervals from the class leader back to each car. A car
+ * without a usable interval stays blank and is skipped, so the next car is
+ * measured from the last one that has a gap.
+ */
+const accumulateLiveRaceGaps = (
+  classStandings: Standings[],
+  laps: number[],
+  pcts: number[],
+  carIdxOnPitRoad: boolean[],
+  refLapStore: ReturnType<typeof useReferenceLapStore.getState>,
+  lapsCompleted: number[]
+): Standings[] => {
+  const leader = classStandings[0];
+  let previous = leader;
+  let total = 0;
+  return classStandings.map((driver) => {
+    if (driver === leader)
+      return { ...driver, gap: { value: undefined, laps: 0 } };
+
+    const interval = calculateLiveRaceInterval(
+      previous,
+      driver,
+      laps,
+      pcts,
+      false,
+      carIdxOnPitRoad,
+      refLapStore,
+      lapsCompleted
+    );
+    const lapsDown =
+      liveTrackSeparation(leader, driver, laps, pcts)?.wholeLaps ?? 0;
+    const gap: Gap = { value: undefined, laps: -lapsDown || 0 };
+    if (typeof interval === 'number') {
+      total += interval;
+      previous = driver;
+      gap.value = total;
+    }
+    return { ...driver, gap };
+  });
 };
 
 /**

@@ -6,7 +6,7 @@ import {
   type Incident,
 } from '@irdashies/types';
 import type { Standings } from '@irdashies/domain';
-import { BroadcastEvents } from './BroadcastEvents';
+import { BroadcastEvents, EventCard } from './BroadcastEvents';
 import type { ReactNode } from 'react';
 import { DemoModeContext } from '@irdashies/frontend/widgetDemo/demoable';
 
@@ -72,6 +72,23 @@ const STANDINGS = vi.hoisted(() => [
     ],
   ],
 ]) as unknown as [string, Standings[]][];
+
+describe('EventCard', () => {
+  it('words the lap and the pit lane time', () => {
+    const { container } = render(
+      <EventCard
+        event={{
+          id: 'pit',
+          kind: 'pitStop',
+          carNumber: '44',
+          lap: 12,
+          pitLaneSeconds: 38.42,
+        }}
+      />
+    );
+    expect(container).toHaveTextContent('Pit Stop44 · Lap 12Pit lane 38.4s');
+  });
+});
 
 describe('BroadcastEvents', () => {
   beforeEach(() => vi.useFakeTimers());

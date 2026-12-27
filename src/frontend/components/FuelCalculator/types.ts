@@ -30,6 +30,8 @@ export interface FuelCalculation {
   maxLapUsage: number;
   /** Estimated number of laps possible with current fuel */
   lapsWithFuel: number;
+  /** Laps possible within both fuel and virtual energy; undefined until verified */
+  lapsWithBudget?: number;
   /** Number of laps remaining in the session */
   lapsRemaining: number;
   /** Total laps in the session */
@@ -40,6 +42,8 @@ export interface FuelCalculation {
   fuelToFinish: number;
   /** Amount of fuel to add at next pit stop (liters) */
   fuelToAdd: number;
+  /** Fuel level expected at the planned energy stop (liters) */
+  plannedStopFuel?: number;
   /** Earliest lap to pit (current lap + 1) */
   pitWindowOpen: number;
   /** Latest lap to pit before running out of fuel */
@@ -76,6 +80,32 @@ export interface FuelCalculation {
   fuelStatus?: 'safe' | 'caution' | 'danger';
   /** Minimum and maximum number of laps estimated in the session at the current pace */
   lapsRange?: [number, number];
+  /** Current virtual energy, percent of budget (LMU energy-limited cars only) */
+  virtualEnergy?: number;
+  /** The virtual energy budget in percent (LMU, usually 100) */
+  maxVirtualEnergy?: number;
+  /** Whether the car runs on a virtual-energy budget (LMU Hypercar/LMDh) */
+  isEnergyLimited?: boolean;
+  /** True when an energy-limited car lacks a current reading or measured usage */
+  energyUnverified?: boolean;
+  /** Virtual energy used on the most recent completed lap (percent) */
+  lastLapVirtualEnergyUsage?: number;
+  /** Average virtual energy consumption per lap (percent) */
+  avgVirtualEnergyPerLap?: number;
+  /** Estimated laps possible with the current virtual energy */
+  lapsWithEnergy?: number;
+  /** Virtual energy needed to finish the race (percent) */
+  energyToFinish?: number;
+  /** Virtual energy to add at the next pit stop (percent) */
+  energyToAdd?: number;
+  /** Fuel ratio from the garage setup (litres per percent of virtual energy) */
+  currentFuelRatio?: number;
+  /**
+   * Recommended fuel ratio (litres per percent of virtual energy) from
+   * measured consumption -- the ratio at which fuel and virtual energy run
+   * out on the same lap.
+   */
+  recommendedFuelRatio?: number;
 }
 
 /** Available widgets for the Fuel Calculator */

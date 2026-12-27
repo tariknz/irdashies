@@ -9,6 +9,7 @@ import {
   type RejoinIndicatorConfig,
 } from '@irdashies/types';
 import { speedFromMs } from '@irdashies/utils/units';
+import { useT } from '@irdashies/i18n';
 import { getClosingBarMarkers, getClosingBarWidth } from './closingBar';
 import { useRejoinSettings } from './hooks/useRejoinSettings';
 import { useRejoinGap } from './hooks/useRejoinGap';
@@ -55,6 +56,7 @@ export const RejoinIndicatorDisplay = ({
   displayMode?: RejoinIndicatorConfig['displayMode'];
   careGap?: number;
 }) => {
+  const t = useT('widgets/rejoin');
   const background =
     gap.status === 'clear'
       ? 'bg-green-700'
@@ -62,15 +64,21 @@ export const RejoinIndicatorDisplay = ({
         ? 'bg-amber-600'
         : 'bg-red-700';
 
-  let label = 'Hold';
+  let label = t('state.hold');
   let detail = '';
   if (gap.status === 'clear') {
-    label = 'Clear';
-    if (gap.seconds !== null) detail = `${gap.seconds.toFixed(1)}s gap`;
+    label = t('state.clear');
+    if (gap.seconds !== null)
+      detail = t('gap', { seconds: gap.seconds.toFixed(1) });
   } else if ('cars' in gap) {
-    const action = gap.status === 'caution' ? 'Caution' : 'Hold';
-    label = `${action} · ${gap.cars} ${gap.cars === 1 ? 'car' : 'cars'}`;
-    if (gap.seconds >= 0.05) detail = `${gap.seconds.toFixed(1)}s`;
+    label = t(
+      gap.status === 'caution' ? 'carsInGap.caution' : 'carsInGap.hold',
+      { count: gap.cars }
+    );
+    if (gap.seconds >= 0.05)
+      detail = t('common:measure.seconds.short', {
+        value: gap.seconds.toFixed(1),
+      });
   }
 
   if (displayMode === 'closing-bar') {
@@ -82,7 +90,7 @@ export const RejoinIndicatorDisplay = ({
       : gap.status === 'caution'
         ? 'bg-amber-500'
         : 'bg-red-600';
-    const readout = clear ? 'Clear' : detail || 'Hold';
+    const readout = clear ? t('state.clear') : detail || t('state.hold');
     // Mirror the whole right rail so each tick stays aligned with its partner.
     const rail = (
       <div

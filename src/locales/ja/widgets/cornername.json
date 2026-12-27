@@ -1,0 +1,15 @@
+{
+  "manifest.fontSize.description": "コーナー名の基準となる文字サイズ（px）",
+  "manifest.fontSize.label": "文字サイズ",
+  "manifest.showCornerNumber.description": "コーナー番号のバッジ（T1、T3など）を表示します",
+  "manifest.showCornerNumber.label": "コーナー番号を表示",
+  "manifest.showProgressBar.description": "現在の区間の進行度を表示します",
+  "manifest.showProgressBar.label": "進行バーを表示",
+  "manifest.showTrackPct.description": "コース全体での位置をパーセントで表示します",
+  "manifest.showTrackPct.label": "コース上の位置（%）を表示",
+  "settings.appearance": "外観",
+  "settings.opacity.title": "不透明度",
+  "settings.page.description": "現在のコース区間の名前、コーナー番号、区間の進行度を表示します。コースデータはlovely-track-dataのものを使用しています。",
+  "settings.page.title": "コーナー名",
+  "settings.tab.appearance": "外観"
+}

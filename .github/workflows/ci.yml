@@ -204,6 +204,10 @@ jobs:
     name: Build and sign Windows artifacts
     needs: [build, release-gate]
     if: needs.release-gate.outputs.should_release == 'true'
+    outputs:
+      digest: ${{ steps.signed.outputs.digest }}
+      signer: ${{ steps.signed.outputs.signer }}
+      version: ${{ steps.signed.outputs.version }}
     runs-on: windows-latest
     permissions:
       actions: read
@@ -240,9 +244,21 @@ jobs:
       # the signed full package keeps the embedded installer payload and the
       # RELEASES checksum consistent for fresh installs and auto-updates.
 
+      - name: Check release registration URL before signing
+        if: github.repository == 'tariknz/irdashies' && github.ref == 'refs/heads/main' && inputs.signing_smoke_test != true
+        shell: pwsh
+        env:
+          REGISTER_URL: ${{ vars.IRDASHIES_API_REGISTER_RELEASE_URL }}
+        run: |
+          if ($env:REGISTER_URL -cnotmatch '^https://[a-z0-9.-]+/[a-zA-Z0-9/_-]+$') {
+            throw 'Set a valid IRDASHIES_API_REGISTER_RELEASE_URL before signing a release.'
+          }
+
       - name: Package unsigned Windows application
         run: npx electron-forge package
         env:
+          IRDASHIES_REQUIRE_API: ${{ github.repository == 'tariknz/irdashies' && inputs.signing_smoke_test != true }}
+          IRDASHIES_API_PUBLISHABLE_KEY: ${{ vars.IRDASHIES_API_PUBLISHABLE_KEY }}
           POSTHOG_KEY: ${{ secrets.POSTHOG_KEY }}
 
       - name: Verify packaged native iRacing addon
@@ -309,6 +325,7 @@ jobs:
           output-artifact-directory: signed-squirrel-package
 
       - name: Rebuild Squirrel installer from signed package
+        id: signed
         shell: pwsh
         run: |
           ./tools/signing/rebuild-squirrel.ps1 `
@@ -358,8 +375,31 @@ jobs:
           if-no-files-found: error
           path: out/make/squirrel.windows/x64/*
 
-      - name: Publish signed release
+      - name: Upload signed release draft
         if: inputs.signing_smoke_test != true
         run: npx electron-forge release --from-make
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  register-release:
+    needs: release
+    if: github.repository == 'tariknz/irdashies' && github.ref == 'refs/heads/main' && inputs.signing_smoke_test != true
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/github-script@v8
+        env:
+          REGISTER_URL: ${{ vars.IRDASHIES_API_REGISTER_RELEASE_URL }}
+          DIGEST: ${{ needs.release.outputs.digest }}
+          SIGNER: ${{ needs.release.outputs.signer }}
+          VERSION: ${{ needs.release.outputs.version }}
+        with:
+          script: |
+            const { REGISTER_URL: url, DIGEST, VERSION, SIGNER } = process.env;
+            if (new URL(url).protocol !== 'https:') throw Error('Invalid release registration URL');
+            const token = await core.getIDToken([url, DIGEST, VERSION, SIGNER].join('/'));
+            const response = await fetch(url, {
+              method: 'POST', redirect: 'error', headers: { Authorization: 'Bearer ' + token }
+            });
+            if (response.status !== 204) throw Error('Release registration failed ' + response.status);

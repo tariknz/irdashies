@@ -4,6 +4,7 @@ import {
   leagueSettingsForProfile,
   normalizeProfileLeague,
   compileLeagueCarPattern,
+  hasRiskyLeagueCarRepetition,
   leagueCarPatternProblem,
   normalizeLeague,
   normalizeLeagueSettings,
@@ -152,11 +153,20 @@ describe('compileLeagueCarPattern', () => {
     expect(compileLeagueCarPattern('(')).toBeNull();
   });
 
-  it('refuses patterns that can backtrack for a long time', () => {
-    for (const risky of [
+  it('detects exponential backtracking without compiling the patterns', () => {
+    for (const pattern of [
       '(a|aa)+$',
       '^(\\w+\\s?)*$',
       '(a+)+b',
+      '((.|..))+Z',
+      '(?:a|aa)*Z',
+    ]) {
+      expect(hasRiskyLeagueCarRepetition(pattern)).toBe(true);
+    }
+  });
+
+  it('refuses patterns that can backtrack for a long time', () => {
+    for (const risky of [
       '((ab)*c)+',
       '(x|y){2,}',
       '^(.*){40}Z$',
@@ -168,10 +178,8 @@ describe('compileLeagueCarPattern', () => {
       'a'.repeat(201),
       '.?'.repeat(30) + '!',
       '^(.?){40}Z$',
-      '((.|..))+Z',
       '(gt3|gt4)+',
       '(a|b)(c|d)(e|f)(g|h)',
-      '(?:a|aa)*Z',
       '.*.*.*!',
       'porsche.*|.*.*.*!',
     ]) {

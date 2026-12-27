@@ -38,20 +38,29 @@ export interface KeybindingEntry {
 
 export type KeybindingsMap = Record<KeybindingActionId, KeybindingEntry>;
 
+/** Why a shortcut does not work. The settings page puts it into words. */
+export interface KeybindingProblem {
+  reason: keyof typeof KEYBINDING_MESSAGES;
+  /** For a duplicate: the action that has the shortcut already. */
+  usedBy?: { id: KeybindingActionId; label: string };
+}
+
 /** Runtime registration failures; omitted bindings have no error. Never persisted. */
 export type KeybindingRegistrationErrors = Partial<
-  Record<KeybindingActionId, string>
+  Record<KeybindingActionId, KeybindingProblem>
 >;
 
+/** Keys of the settings translation file: the page shows them translated. */
 export const KEYBINDING_MESSAGES = {
-  invalid: 'Invalid keyboard shortcut. Choose another combination.',
-  unavailable:
-    'Shortcut unavailable—may be used by another application. Choose another combination.',
-  error:
-    'Could not register shortcut. Try again or check the application logs.',
+  invalid: 'keybindings.error.invalid',
+  unavailable: 'keybindings.error.unavailable',
+  error: 'keybindings.error.failed',
+  duplicate: 'keybindings.error.duplicate',
+  invalidButton: 'keybindings.error.invalidButton',
 } as const;
 
-export type KeybindingUpdateResult = KeybindingsMap | { error: string };
+export type KeybindingUpdateResult =
+  KeybindingsMap | { error: KeybindingProblem };
 
 /** Bridge methods exposed to the renderer for keybinding management */
 export interface KeybindingsBridge {

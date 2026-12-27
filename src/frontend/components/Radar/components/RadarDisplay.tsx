@@ -1,7 +1,15 @@
 import { useCanvasCleanup } from '@irdashies/domain/canvas/useCanvasCleanup';
 import { RadarRingsLayer } from '../radarDrawRings';
 import { useNativeWindowVisibility } from '@irdashies/context';
-import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { useLanguage, useT } from '@irdashies/i18n';
 import { perfMetrics } from '@irdashies/utils/perfMetrics';
 import { advanceFrameDeadline } from '@irdashies/utils/frameDeadline';
 import { useWidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
@@ -17,6 +25,7 @@ import {
 import { cornerInside, DiveTracker, type DiveHint } from '../radarHints';
 import { advanceMapFrame } from '../radarProjection';
 import { extrapolatedDist } from '../radarModel';
+import { radarText } from '../radarText';
 import type { RadarHazard } from '@irdashies/types';
 
 export interface RadarFrameCar {
@@ -120,6 +129,9 @@ export const RadarDisplay = memo(
     laneGapM = 0.7,
     dive = NO_DIVES,
   }: RadarDisplayProps) => {
+    const t = useT('widgets/radar');
+    const language = useLanguage();
+    const text = useMemo(() => radarText(t, language), [t, language]);
     const widgetScale = useWidgetScale();
     const nativeVisible = useNativeWindowVisibility();
     const containerRef = useRef<HTMLDivElement>(null);
@@ -132,6 +144,7 @@ export const RadarDisplay = memo(
       appearance,
       geometry,
       style,
+      text,
       extrapolationS,
       laneGapM,
       dive,
@@ -143,12 +156,22 @@ export const RadarDisplay = memo(
         appearance,
         geometry,
         style,
+        text,
         extrapolationS,
         laneGapM,
         dive,
         at: performance.now(),
       };
-    }, [frame, appearance, geometry, style, extrapolationS, laneGapM, dive]);
+    }, [
+      frame,
+      appearance,
+      geometry,
+      style,
+      text,
+      extrapolationS,
+      laneGapM,
+      dive,
+    ]);
 
     useLayoutEffect(() => {
       const container = containerRef.current;
@@ -235,7 +258,7 @@ export const RadarDisplay = memo(
           follow.carIdx = isPaceCar ? null : carIdx;
           follow.dist = tracked ? tracked.dist : dist;
           follow.label = isPaceCar
-            ? 'PACE'
+            ? current.text.pace
             : current.appearance.get(carIdx)?.label
               ? `#${current.appearance.get(carIdx)?.label}`
               : '';
@@ -296,6 +319,7 @@ export const RadarDisplay = memo(
             cars,
             follow: followTarget,
             style: look,
+            text: current.text,
             time: started / 1000,
             travelled,
             frameMs,

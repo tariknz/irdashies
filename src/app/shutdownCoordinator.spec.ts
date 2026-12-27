@@ -90,4 +90,34 @@ describe('createBeforeQuitHandler', () => {
     expect(harness.quit).toHaveBeenCalledOnce();
     vi.useRealTimers();
   });
+
+  it('bounds the credential drain independently even when another flush fails immediately', async () => {
+    vi.useFakeTimers();
+    try {
+      const quit = vi.fn();
+      const reportFailure = vi.fn();
+      const stop = vi.fn(() => new Promise<void>(() => undefined));
+      const handler = createBeforeQuitHandler({
+        prepareToQuit: vi.fn(),
+        shutdown: async () => {
+          throw Error('flush failed');
+        },
+        timeoutMs: 100,
+        credentialDrain: { stop, timeoutMs: 300 },
+        quit,
+        reportFailure,
+      });
+      handler({ preventDefault: vi.fn() });
+      handler({ preventDefault: vi.fn() });
+      await vi.advanceTimersByTimeAsync(299);
+      expect(reportFailure).toHaveBeenCalledOnce();
+      expect(stop).toHaveBeenCalledOnce();
+      expect(quit).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(reportFailure).toHaveBeenCalledTimes(2);
+      expect(quit).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

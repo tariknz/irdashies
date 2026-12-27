@@ -8,6 +8,7 @@ import {
   useDrivingState,
   useGeneralSettings,
 } from '@irdashies/context';
+import { useT } from '@irdashies/i18n';
 import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
 import { useLapTimeLog } from './hooks/useLapTimeLog';
 import type { LapEntry } from './demoData';
@@ -91,6 +92,18 @@ export const LapTimeLogDisplay = ({
   history?: LapEntry[];
   embedded?: boolean;
 }) => {
+  const t = useT('widgets/laptimelog');
+  // The lap clock redraws this many times a second, so the labels are looked
+  // up only when the language or the laps change.
+  const labels = useMemo(
+    () => ({
+      personal: t('delta.personal.short'),
+      session: t('delta.session.short'),
+      lastLap: t('lastLap.short'),
+    }),
+    [t]
+  );
+
   // sort laps
   const sortedHistory = useMemo(() => {
     if (!history) return [];
@@ -110,6 +123,11 @@ export const LapTimeLogDisplay = ({
     settings.history.hidePittedLaps,
     settings.history.hideCautionLaps,
   ]);
+
+  const lapLabels = useMemo(
+    () => sortedHistory.map(({ lap }) => t('lap.short', { lap })),
+    [sortedHistory, t]
+  );
 
   // predicted lap time
   const predicted =
@@ -256,7 +274,7 @@ export const LapTimeLogDisplay = ({
           <div className="flex w-full gap-1">
             {settings.showAllTimeLap && (
               <LapTimeCell
-                label="PERSONAL"
+                label={labels.personal}
                 time={alltimelap}
                 alltime={alltimelap}
                 settings={settings}
@@ -264,7 +282,7 @@ export const LapTimeLogDisplay = ({
             )}
             {settings.showBestLap && (
               <LapTimeCell
-                label="SESSION"
+                label={labels.session}
                 time={bestlap}
                 best={bestlap}
                 overall={overall}
@@ -274,7 +292,7 @@ export const LapTimeLogDisplay = ({
             )}
             {settings.showLastLap && (
               <LapTimeCell
-                label="LAST LAP"
+                label={labels.lastLap}
                 time={lastlap}
                 best={bestlap}
                 overall={overall}
@@ -295,10 +313,10 @@ export const LapTimeLogDisplay = ({
               />
             ) : (
               <>
-                {sortedHistory.map((entry) => (
+                {sortedHistory.map((entry, index) => (
                   <LapTimeRow
                     key={entry.lap} // Critical for React performance
-                    label={`LAP ${entry.lap}`}
+                    label={lapLabels[index]}
                     time={entry.time}
                     delta={entry.delta}
                     dirty={entry.dirty}

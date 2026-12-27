@@ -12,6 +12,7 @@ import type { PitStopsSnapshot, TyreHistoryUpdate } from './pitStops';
 import type { CameraStateSnapshot } from './camera';
 import type { PitLaneCalibration } from '../pitLane';
 import type { SessionBestLapSnapshot } from '../lapTrace';
+import type { PitStopEstimateSnapshot } from '../pitStop';
 
 export type SessionLifecycleEvent =
   | { type: 'enter'; replay: boolean }
@@ -30,6 +31,7 @@ export interface ChannelPayloads {
   'lap-times.snapshot': LapTimesSnapshot;
   'lap-log.snapshot': LapLogSnapshot;
   'lap-history.snapshot': LapHistorySnapshot;
+  'pit-stop-estimate.snapshot': PitStopEstimateSnapshot;
   'reference-laps.snapshot': ReferenceLapsSnapshot;
   'radar.snapshot': RadarSnapshot;
   'radio.snapshot': RadioSnapshot;
@@ -315,15 +317,13 @@ export interface RadarSnapshot {
  * that judgement so consumers do not each re-derive it.
  */
 export interface CarSystemAdjustment {
-  /** Telemetry variable name, e.g. 'dcABS'. Stable identity for the row. */
-  key: string;
   /**
-   * The catalogue name, e.g. 'ABS'. Not necessarily what is on screen: a car
-   * that wires this channel to a different control renames it at render, via
-   * `resolveCarSystemDefinition`. Resolving it here instead would mean giving
-   * the processor a car identity it does not otherwise need.
+   * Telemetry variable name, e.g. 'dcABS'. Stable identity for the row. Its
+   * name on screen comes from the catalogue at render, in the window's
+   * language and via `resolveCarSystemDefinition`, because a car can wire the
+   * channel to a different control.
    */
-  label: string;
+  key: string;
   value: number;
   /** True only when the car's scale is unsigned and the value is 0. */
   isOff: boolean;
@@ -725,6 +725,10 @@ export interface FuelProjectionEngineSnapshot {
   lastLapDistPct: number;
   lastSessionFlags: number;
   wasOnPitRoad: boolean;
+  /** Virtual energy at the start of the current lap, percent. 0 = no VE car. */
+  lapStartVirtualEnergy: number;
+  /** Virtual energy topped up during the current lap, percent. */
+  accumulatedEnergyRefill: number;
 }
 
 export interface FuelProjectionSnapshot {
@@ -755,6 +759,20 @@ export interface FuelProjectionSnapshot {
   fuelTankCapacity?: number;
   completedLaps: readonly FuelLapData[];
   engine: FuelProjectionEngineSnapshot;
+  /**
+   * Virtual energy remaining, as a percent of the car's budget. Only set for
+   * LMU cars whose shared-memory block exports it; undefined everywhere else.
+   * A fuel-limited LMU car reports 0, so "> 0" is the energy-car test.
+   */
+  virtualEnergyPct?: number;
+  /** The budget virtualEnergyPct counts down from (LMU REST, usually 100). */
+  maxVirtualEnergy?: number;
+  /** Setup fuel ratio in litres per percent of virtual energy (LMU garage). */
+  fuelRatio?: number;
+  /** Virtual energy used so far in the current lap, percent. */
+  currentLapVirtualEnergyUsage?: number;
+  /** Virtual energy used on the most recent completed lap, percent. */
+  lastLapVirtualEnergyUsage?: number;
 }
 
 export type ChannelName = keyof ChannelPayloads;
@@ -792,6 +810,11 @@ export const channelRegistry = {
     kind: 'snapshot',
     defaultRateHz: 5,
     maxRateHz: 25,
+  },
+  'pit-stop-estimate.snapshot': {
+    kind: 'snapshot',
+    defaultRateHz: 10,
+    maxRateHz: 10,
   },
   'lap-times.snapshot': {
     kind: 'snapshot',

@@ -6,6 +6,7 @@ import { useRadarPreviewFrame } from '../../../Radar/hooks/useRadarPreviewFrame'
 import { previewAppearance } from '../../../Radar/radarPreviewScene';
 import { paler } from '../../../Radar/radarColors';
 import { radarStyleFrom } from '../../../Radar/radarStyle';
+import { useT } from '@irdashies/i18n';
 
 /**
  * Demo cars that show off each section: the pack beside and ahead for close
@@ -34,6 +35,7 @@ export const RadarPreview = ({
   /** Section open in the settings, to show only its part of the demo. */
   scene?: string | null;
 }) => {
+  const t = useT('widgets/radar');
   const demo = useRadarPreviewFrame(true);
   const frame = useMemo(() => {
     const only = scene ? SCENE_CARS[scene] : undefined;
@@ -82,7 +84,7 @@ export const RadarPreview = ({
         background:
           'repeating-linear-gradient(100deg, #3f4a3a 0 24px, #45503f 24px 52px)',
       }}
-      aria-label="Radar preview"
+      aria-label={t('settings.preview.ariaLabel')}
     >
       <RadarDisplay
         frame={frame}

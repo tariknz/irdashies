@@ -1,9 +1,14 @@
+import type { Translate } from '@irdashies/i18n';
+
 export const formatTemperature = (
   tempC: number | undefined,
-  unit: 'Metric' | 'Imperial'
+  unit: 'Metric' | 'Imperial',
+  t: Translate
 ): string => {
   if (tempC === undefined) return '';
-  const displayTemp = unit === 'Imperial' ? (tempC * 9) / 5 + 32 : tempC;
-  const unitLabel = unit === 'Imperial' ? 'F' : 'C';
-  return `${displayTemp.toFixed(0)}°${unitLabel}`;
+  return unit === 'Imperial'
+    ? t('common:measure.fahrenheit', {
+        value: ((tempC * 9) / 5 + 32).toFixed(0),
+      })
+    : t('common:measure.celsius', { value: tempC.toFixed(0) });
 };

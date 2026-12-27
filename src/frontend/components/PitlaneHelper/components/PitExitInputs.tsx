@@ -1,4 +1,5 @@
-import { memo } from 'react';
+import { memo, useMemo } from 'react';
+import { useT } from '@irdashies/i18n';
 import { useDriverControlsSnapshot } from '@irdashies/context';
 
 export interface PitExitInputsProps {
@@ -32,6 +33,9 @@ const InputBarColumn = ({ value, color, label }: InputBarColumnProps) => (
  */
 export const PitExitInputs = memo(
   ({ showThrottle, showClutch }: PitExitInputsProps) => {
+    const t = useT('widgets/pitlanehelper');
+    const clutchLabel = useMemo(() => t('input.clutch.short'), [t]);
+    const throttleLabel = useMemo(() => t('input.throttle.short'), [t]);
     const controls = useDriverControlsSnapshot();
     const throttle = controls?.throttle ?? 0;
     const clutchRaw = controls?.clutch ?? 1;
@@ -49,14 +53,14 @@ export const PitExitInputs = memo(
           <InputBarColumn
             value={clutch}
             color="rgb(59, 130, 246)"
-            label="clt"
+            label={clutchLabel}
           />
         )}
         {showThrottle && (
           <InputBarColumn
             value={throttle}
             color="rgb(34, 197, 94)"
-            label="thr"
+            label={throttleLabel}
           />
         )}
       </>

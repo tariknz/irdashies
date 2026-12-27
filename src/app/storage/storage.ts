@@ -109,23 +109,36 @@ export const readDataAsync = async <T>(
   return (cache.get(filePath) ?? loaded)[key] as T | undefined;
 };
 
+/** A missing setting can use its default. An unreadable one must be retried. */
+export const readPreference = async (key: string): Promise<unknown> => {
+  const loaded = cache.get(FILEPATH) ?? (await loadContents(FILEPATH));
+  return (cache.get(FILEPATH) ?? loaded)[key];
+};
+
 const toContents = (raw: unknown): Contents => {
   if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
     return raw as Contents;
   }
-  logger.warn('Config file does not contain an object');
-  return {};
+  throw new Error('Config file does not contain an object');
 };
 
-const parseDataAsync = async (filePath: string): Promise<Contents> => {
-  const defaultData: Contents = {};
+const loadContents = async (filePath: string): Promise<Contents> => {
   try {
     const data = await fsp.readFile(filePath, 'utf8');
     return toContents(JSON.parse(data));
   } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
+    throw error;
+  }
+};
+
+const parseDataAsync = async (filePath: string): Promise<Contents> => {
+  try {
+    return await loadContents(filePath);
+  } catch (error) {
     logger.warn('Failed to read config file', error);
     logger.warn('Creating new config file');
-    return defaultData;
+    return {};
   }
 };
 

@@ -333,7 +333,7 @@ const repeatsMoreThanOnce = (pattern: string, index: number) => {
   return bounds[3] === '' || Number(bounds[3]) > 1;
 };
 
-const hasRiskyRepetition = (pattern: string) => {
+export const hasRiskyLeagueCarRepetition = (pattern: string) => {
   if (/\\[1-9]|\\k</.test(pattern)) return true;
   const alternating: boolean[] = [];
   let choices = 0;
@@ -397,7 +397,7 @@ export const leagueCarPatternProblem = (
     return 'invalid';
   }
   return pattern.length > LEAGUE_PATTERN_MAX_LENGTH ||
-    hasRiskyRepetition(pattern)
+    hasRiskyLeagueCarRepetition(pattern)
     ? 'risky'
     : undefined;
 };

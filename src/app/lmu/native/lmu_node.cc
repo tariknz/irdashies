@@ -2,6 +2,7 @@
 #include "lmu_source.h"
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 #include <string>
 
@@ -43,6 +44,28 @@ void SetVect3(Napi::Object &obj, const char *key, const LMUVect3 &v)
   arr[1] = v.y;
   arr[2] = v.z;
   obj.Set(key, arr);
+}
+
+// LMU fills the event block with a list: each word holds the number of an
+// event it is reporting, and unused words hold 16, one past the last event.
+// LMUEvent's field names give those numbers by position, but the fields are
+// not counters, and most of them read 16 for good.
+bool ReportsEndSession(const LMUEvent &events)
+{
+  constexpr uint32_t kUnused = 16;
+  constexpr uint32_t kEndSession =
+      offsetof(LMUEvent, SME_END_SESSION) / sizeof(uint32_t);
+  uint32_t words[kUnused];
+  static_assert(sizeof(words) == sizeof(events), "one word per event");
+  std::memcpy(words, &events, sizeof(words));
+  bool found = false;
+  for (const uint32_t word : words)
+  {
+    if (word > kUnused)
+      return false;
+    found = found || word == kEndSession;
+  }
+  return found;
 }
 } // namespace
 
@@ -421,11 +444,7 @@ Napi::Value LmuSdkNode::Read(const Napi::CallbackInfo &info)
   const auto &scoring = _snapshot.scoring.scoringInfo;
 
   out.Set("gameVersion", _snapshot.generic.gameVersion);
-  // The sim's own session callbacks, as counters it bumps. LMU calls
-  // EndSession when a session finishes -- which is the only unambiguous
-  // statement that it did, and nothing was reading it.
-  out.Set("sessionStartEvents", _snapshot.generic.events.SME_START_SESSION);
-  out.Set("sessionEndEvents", _snapshot.generic.events.SME_END_SESSION);
+  out.Set("sessionEnded", ReportsEndSession(_snapshot.generic.events));
   // Scoring's write counter, for telling a session that has stopped being
   // scored from one that is simply quiet.
   out.Set("scoringUpdates", _snapshot.generic.events.SME_UPDATE_SCORING);
@@ -434,6 +453,11 @@ Napi::Value LmuSdkNode::Read(const Napi::CallbackInfo &info)
   SetString(out, "serverName", scoring.mServerName, sizeof(scoring.mServerName));
   out.Set("session", scoring.mSession);
   out.Set("currentET", scoring.mCurrentET);
+  // Empty after most scoring updates, so the string is only made when there is
+  // something to read.
+  const auto &results = _snapshot.scoring.scoringStream;
+  if (results[0] != 0)
+    SetString(out, "resultsStream", reinterpret_cast<const char *>(results), sizeof(results));
   out.Set("endET", scoring.mEndET);
   out.Set("maxLaps", scoring.mMaxLaps);
   out.Set("lapDist", scoring.mLapDist);

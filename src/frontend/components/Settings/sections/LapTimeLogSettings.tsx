@@ -5,6 +5,7 @@ import {
   getWidgetDefaultConfig,
 } from '@irdashies/types';
 import { useDashboard } from '@irdashies/context';
+import { useT } from '@irdashies/i18n';
 import { SessionVisibility } from '../components/SessionVisibility';
 import { TabButton } from '../components/TabButton';
 import { SettingsTabBar } from '../components/SettingsTabBar';
@@ -22,6 +23,7 @@ export const LapTimeLogSettings = ({
 }: {
   widgetId?: string;
 }) => {
+  const t = useT('widgets/laptimelog');
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
     (w) => w.id === widgetId
@@ -40,13 +42,13 @@ export const LapTimeLogSettings = ({
   ]);
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   return (
     <BaseSettingsSection
-      title="Lap Timer"
-      description="Configure settings for the Lap Timer widget. Select the lap times you want to see and the display options."
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings}
       widgetId={widgetId}
     >
@@ -63,28 +65,31 @@ export const LapTimeLogSettings = ({
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Display
+                {t('common:settingsPage.tab.display')}
               </TabButton>
               <TabButton
                 id="options"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Options
+                {t('common:settingsPage.tab.options')}
               </TabButton>
               <TabButton
                 id="visibility"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Visibility
+                {t('common:settingsPage.tab.visibility')}
               </TabButton>
             </SettingsTabBar>
 
             <div>
               {activeTab === 'display' && (
                 <>
-                  <SettingsSection title="Display" scaleWidgetId={widgetId}>
+                  <SettingsSection
+                    title={t('common:settingsPage.display')}
+                    scaleWidgetId={widgetId}
+                  >
                     <SettingProp path="showCurrentLap" />
 
                     <SettingProp path="showPredictedLap" />
@@ -121,7 +126,7 @@ export const LapTimeLogSettings = ({
               )}
 
               {activeTab === 'options' && (
-                <SettingsSection title="Options">
+                <SettingsSection title={t('common:settingsPage.options')}>
                   <SettingProp path="background.opacity" />
 
                   <SettingProp path="foreground.opacity" />
@@ -135,7 +140,9 @@ export const LapTimeLogSettings = ({
               )}
 
               {activeTab === 'visibility' && (
-                <SettingsSection title="Session Visibility">
+                <SettingsSection
+                  title={t('common:settingsPage.sessionVisibility')}
+                >
                   <SessionVisibility
                     sessionVisibility={settings.config.sessionVisibility}
                     handleConfigChange={handleConfigChange}

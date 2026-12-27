@@ -1,6 +1,7 @@
 import { nativeImage, Tray, Menu } from 'electron';
 import { OverlayManager } from './overlayManager';
 import { KeybindingManager } from './keybindingManager';
+import { mainLanguage, mainText } from './i18n/mainLanguage';
 import path from 'node:path';
 
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string;
@@ -41,29 +42,34 @@ class Taskbar {
   }
 
   public buildContextMenu(): void {
+    const t = mainText();
     const bindings = this.keybindingManager.getBindings();
 
     const contextMenu = Menu.buildFromTemplate([
       {
-        label: 'Settings',
+        label: t('tray.settings'),
         click: () => {
           this.overlayManager.focusSettingsWindow();
         },
       },
       {
-        label: `Lock / Unlock (${bindings['toggle-edit-mode'].accelerator})`,
+        label: t('tray.lock', {
+          accelerator: bindings['toggle-edit-mode'].accelerator,
+        }),
         click: () => {
           this.overlayManager.toggleLockOverlays();
         },
       },
       {
-        label: `Save Current Telemetry (${bindings['save-telemetry'].accelerator})`,
+        label: t('tray.saveTelemetry', {
+          accelerator: bindings['save-telemetry'].accelerator,
+        }),
         click: () => {
           this.keybindingManager.triggerAction('save-telemetry');
         },
       },
       {
-        label: 'Quit',
+        label: t('tray.quit'),
         click: () => {
           this.overlayManager.quitApp();
         },
@@ -75,6 +81,8 @@ class Taskbar {
 }
 
 let taskbarInstance: Taskbar | undefined;
+// Electron cannot relabel a menu, so a new language makes a new one.
+mainLanguage.subscribe(() => rebuildTaskbarMenu());
 
 export const setupTaskbar = (
   overlayManager: OverlayManager,

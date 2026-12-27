@@ -92,6 +92,26 @@ describe('applyFuelSettings', () => {
     null
   );
 
+  const lmuSnapshot = (
+    overrides: Partial<FuelProjectionSnapshot> = {}
+  ): FuelProjectionSnapshot => ({
+    ...snapshot(
+      Array.from({ length: 8 }, (_, index) => ({
+        ...lap(8 - index, 4),
+        virtualEnergyUsed: 4,
+      }))
+    ),
+    currentLap: 9,
+    sessionLaps: 84,
+    fuelLevel: 19.1,
+    virtualEnergyPct: 23,
+    maxVirtualEnergy: 100,
+    fuelRatio: 0.83,
+    fuelTankCapacity: 120,
+    sessionLapsRemain: 66.5,
+    ...overrides,
+  });
+
   it('averages the number of laps the instance asks for', () => {
     expect(applyFuelSettings(basis, 0.3, { avgLapsCount: 1 })?.avgLaps).toBe(3);
     expect(applyFuelSettings(basis, 0.3, { avgLapsCount: 3 })?.avgLaps).toBe(2);
@@ -177,6 +197,156 @@ describe('applyFuelSettings', () => {
     const large = applyFuelSettings(basis, 1.3)?.fuelToFinish ?? 0;
 
     expect(large - small).toBeCloseTo(1 * 1.3);
+  });
+
+  it('counts stops across declining virtual-energy refills', () => {
+    const calculation = applyFuelSettings(
+      buildFuelBasis(
+        lmuSnapshot({
+          fuelLevelPct: 19.1 / 120,
+          sessionLapsRemain: 66.5,
+        }),
+        [],
+        null
+      ),
+      0
+    );
+
+    expect(calculation?.stopsRemaining).toBe(5);
+  });
+
+  it('does not publish an incomplete virtual-energy stop plan', () => {
+    const calculation = applyFuelSettings(
+      buildFuelBasis(lmuSnapshot({ sessionLapsRemain: 199.5 }), [], null),
+      0
+    );
+
+    expect(calculation?.stopsRemaining).toBeUndefined();
+  });
+
+  it('derives fuel to add from the bounded virtual-energy refill', () => {
+    const calculation = applyFuelSettings(
+      buildFuelBasis(
+        lmuSnapshot({
+          fuelLevelPct: 19.1 / 120,
+          sessionLapsRemain: 25.5,
+        }),
+        [],
+        null
+      ),
+      0
+    );
+
+    expect(calculation?.energyToAdd).toBeCloseTo(89, 5);
+    expect(calculation?.fuelToAdd).toBeCloseTo(89 * 0.83, 5);
+    expect(calculation?.fuelToAdd).toBeLessThan(85.15);
+  });
+
+  it('plans the first energy stop at the pit-window close', () => {
+    const calculation = applyFuelSettings(
+      buildFuelBasis(
+        lmuSnapshot({
+          completedLaps: Array.from({ length: 8 }, (_, index) => ({
+            ...lap(8 - index, 5),
+            virtualEnergyUsed: 5,
+          })),
+          currentLap: 9,
+          lapDistPct: 0.5,
+          fuelLevel: 100,
+          fuelLevelPct: 1,
+          virtualEnergyPct: 100,
+          fuelRatio: 1,
+          fuelTankCapacity: 100,
+          sessionLapsRemain: 37.5,
+        }),
+        [],
+        null
+      ),
+      0
+    );
+
+    expect(calculation?.pitWindowClose).toBe(25);
+    expect(calculation?.stopsRemaining).toBe(2);
+    expect(calculation?.energyToAdd).toBeCloseTo(80, 5);
+    expect(calculation?.plannedStopFuel).toBeCloseTo(20, 5);
+    expect(calculation?.fuelToAdd).toBeCloseTo(80, 5);
+  });
+
+  it('leaves energy-dependent advice unknown until consumption is measured', () => {
+    const calculation = applyFuelSettings(
+      buildFuelBasis(
+        lmuSnapshot({
+          completedLaps: Array.from({ length: 8 }, (_, index) =>
+            lap(8 - index, 4)
+          ),
+          fuelLevel: 100,
+          fuelLevelPct: 1,
+          virtualEnergyPct: 80,
+          sessionLapsRemain: 5.5,
+        }),
+        [],
+        null
+      ),
+      0
+    );
+
+    expect(calculation?.energyUnverified).toBe(true);
+    expect(calculation?.canFinish).toBe(false);
+    expect(calculation?.stopsRemaining).toBeUndefined();
+    expect(calculation?.lapsWithBudget).toBeUndefined();
+    expect(calculation?.targetScenarios).toEqual([]);
+  });
+
+  it('bounds target pit scenarios by virtual energy when it is tighter than fuel', () => {
+    const calculation = applyFuelSettings(
+      buildFuelBasis(
+        lmuSnapshot({
+          fuelLevel: 100,
+          fuelLevelPct: 100 / 120,
+          virtualEnergyPct: 20,
+          sessionLapsRemain: 10.5,
+        }),
+        [],
+        null
+      ),
+      0
+    );
+
+    expect(calculation?.lapsWithBudget).toBeCloseTo(5, 5);
+    expect(
+      calculation?.targetScenarios?.map((scenario) => scenario.laps)
+    ).toEqual([4, 5, 6]);
+    expect(
+      calculation?.targetScenarios?.filter(
+        (scenario) => scenario.isCurrentTarget
+      )
+    ).toMatchObject([{ laps: 5 }]);
+  });
+
+  it('shows the planned virtual-energy fuel addition on multi-stop races', () => {
+    const calculation = applyFuelSettings(
+      buildFuelBasis(
+        lmuSnapshot({
+          completedLaps: Array.from({ length: 8 }, (_, index) => ({
+            ...lap(8 - index, 5),
+            virtualEnergyUsed: 5,
+          })),
+          fuelLevel: 100,
+          fuelLevelPct: 1,
+          virtualEnergyPct: 100,
+          fuelRatio: 1,
+          fuelTankCapacity: 100,
+          sessionLapsRemain: 54.5,
+        }),
+        [],
+        null
+      ),
+      0
+    );
+
+    expect(calculation?.stopsRemaining).toBe(2);
+    expect(calculation?.energyToAdd).toBeCloseTo(80, 5);
+    expect(calculation?.fuelToAdd).toBeCloseTo(80, 5);
   });
 
   it('leaves the basis untouched', () => {

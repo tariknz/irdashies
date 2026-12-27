@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { KeybindingActionId, KeybindingsMap } from '@irdashies/types';
-import { KEYBINDING_MESSAGES } from '@irdashies/types';
 
 const mockLoggerError = vi.hoisted(() => vi.fn());
 
@@ -132,7 +131,7 @@ describe('keybindingsBridge keybindings:update', () => {
     (status) => {
       mockCheckAccelerator.mockReturnValue(status);
       expect(invokeUpdate('toggle-hide-ui', 'Pause')).toEqual({
-        error: KEYBINDING_MESSAGES[status],
+        error: { reason: status },
       });
       expect(mockUpdateKeybinding).not.toHaveBeenCalled();
       expect(mockReloadBindings).not.toHaveBeenCalled();
@@ -205,7 +204,7 @@ describe('keybindingsBridge keybindings:update', () => {
 
   it('rejects an unknown gamepad token without persisting', () => {
     expect(invokeUpdate('toggle-edit-mode', 'gamepad:nope')).toMatchObject({
-      error: expect.stringContaining('Invalid controller'),
+      error: { reason: 'invalidButton' },
     });
     expect(mockUpdateKeybinding).not.toHaveBeenCalled();
     expect(mockLoggerError).not.toHaveBeenCalled();
@@ -214,7 +213,10 @@ describe('keybindingsBridge keybindings:update', () => {
   it('surfaces storage conflict errors to the caller', () => {
     mockCheckAccelerator.mockReturnValue('available');
     expect(invokeUpdate('toggle-edit-mode', 'Alt+H')).toMatchObject({
-      error: expect.stringContaining('already bound'),
+      error: {
+        reason: 'duplicate',
+        usedBy: { id: 'toggle-hide-ui' },
+      },
     });
     expect(mockUpdateKeybinding).not.toHaveBeenCalled();
     expect(mockCheckAccelerator).not.toHaveBeenCalled();

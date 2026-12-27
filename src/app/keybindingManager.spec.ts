@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { KeybindingsMap } from '@irdashies/types';
-import { KEYBINDING_MESSAGES } from '@irdashies/types';
 
 const mockLoggerError = vi.hoisted(() => vi.fn());
 const mockLoggerInfo = vi.hoisted(() => vi.fn());
@@ -123,9 +122,9 @@ describe('KeybindingManager', () => {
         'Pause',
         expect.any(Function)
       );
-      expect(manager.getRegistrationErrors()['toggle-hide-ui']).toBe(
-        KEYBINDING_MESSAGES.invalid
-      );
+      expect(manager.getRegistrationErrors()['toggle-hide-ui']).toEqual({
+        reason: 'invalid',
+      });
       expect(mockLoggerError).not.toHaveBeenCalled();
     });
 
@@ -144,9 +143,9 @@ describe('KeybindingManager', () => {
       const manager = new KeybindingManager(fakeOverlayManager);
       manager.registerAll();
 
-      expect(manager.getRegistrationErrors()['toggle-edit-mode']).toBe(
-        KEYBINDING_MESSAGES.unavailable
-      );
+      expect(manager.getRegistrationErrors()['toggle-edit-mode']).toEqual({
+        reason: 'unavailable',
+      });
       expect(mockLoggerError).not.toHaveBeenCalled();
       mockRegister.mockReturnValue(true);
       manager.registerAll();
@@ -265,8 +264,8 @@ describe('KeybindingManager', () => {
       mockRegister.mockReturnValue(true);
       const manager = new KeybindingManager(fakeOverlayManager);
       manager.registerAll();
-      expect(manager.getRegistrationErrors()['toggle-edit-mode']).toContain(
-        'already bound'
+      expect(manager.getRegistrationErrors()['toggle-edit-mode']).toMatchObject(
+        { reason: 'duplicate', usedBy: { id: 'toggle-hide-ui' } }
       );
       expect(mockRegister).not.toHaveBeenCalledWith(
         `${alias}+H`,

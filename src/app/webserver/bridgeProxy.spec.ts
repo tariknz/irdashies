@@ -14,6 +14,7 @@ import type {
 import { ChannelBus } from '../bridge/channelBus';
 import logger from '../logger';
 import { createBridgeProxy } from './bridgeProxy';
+import { applyLanguagePreference } from '../services/language';
 import { setRacePlanSource } from '../services/racePlanSource';
 import { getDashboardAsync } from '../storage/dashboards';
 
@@ -638,5 +639,27 @@ describe('browser race plan state', () => {
 
     subscriber.close();
     expect(listeners.size).toBe(0);
+  });
+});
+
+describe('browser language', () => {
+  const available = ['en', 'de'];
+  afterEach(() => {
+    applyLanguagePreference({ app: null, overlay: null }, [], available);
+  });
+
+  it('sends the overlay language on connecting and when it changes', () => {
+    applyLanguagePreference({ app: 'en', overlay: 'de' }, [], available);
+    const { wss } = createBridgeProxy(new Server(), makeSource().bridge);
+    const client = new Client();
+    wss.emit('connection', client);
+    expect(client.messages('initialState')[0]?.data).toMatchObject({
+      language: 'de',
+    });
+    applyLanguagePreference({ app: 'de', overlay: 'en' }, [], available);
+    expect(client.messages('languageChanged')).toEqual([
+      { type: 'languageChanged', data: 'en' },
+    ]);
+    client.close();
   });
 });

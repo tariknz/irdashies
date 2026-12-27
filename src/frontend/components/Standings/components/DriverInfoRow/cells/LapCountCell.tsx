@@ -1,6 +1,9 @@
 import { memo } from 'react';
+import type { Translate } from '@irdashies/i18n';
 
 interface LapCountCellProps {
+  /** The row's texts, so that no cell reads the language on its own. */
+  t: Translate;
   lap?: number;
   /**
    * True when the stint lap is unknown (overlay joined mid-session, no observed
@@ -13,6 +16,7 @@ interface LapCountCellProps {
 
 export const LapCountCell = memo(
   ({
+    t,
     lap,
     unknown = false,
     showBorder = true,
@@ -34,7 +38,7 @@ export const LapCountCell = memo(
               unknown ? 'text-white/50' : '',
             ].join(' ')}
           >
-            {unknown ? 'L-' : `L${lap}`}
+            {t('common:lap.number.short', { lap: unknown ? '-' : lap })}
           </span>
         ) : null}
       </td>

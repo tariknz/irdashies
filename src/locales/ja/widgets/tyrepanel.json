@@ -1,0 +1,20 @@
+{
+  "bands": "内 · 中 · 外",
+  "corner.frontLeft.short": "FL",
+  "corner.frontRight.short": "FR",
+  "corner.rearLeft.short": "RL",
+  "corner.rearRight.short": "RR",
+  "settings.coldBelow.description": "°C単位の温度です。表示単位を変更しても、しきい値は変わりません。",
+  "settings.coldBelow.title": "低温と見なす温度（未満）",
+  "settings.hotAbove.title": "高温と見なす温度（超）",
+  "settings.replaceBelow.title": "交換が必要な残量（以下）",
+  "settings.temperatureBands.title": "温度の範囲",
+  "settings.treadBands.title": "トレッドの範囲",
+  "settings.useFahrenheit": "華氏を使用",
+  "settings.usePsi": "PSIを使用",
+  "settings.wornBelow.description": "残りトレッドの割合（%）です。",
+  "settings.wornBelow.title": "摩耗と見なす残量（以下）",
+  "state.live": "ライブ",
+  "state.pitSnapshot": "ピットでの計測値",
+  "title": "タイヤ"
+}

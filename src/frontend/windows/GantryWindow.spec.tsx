@@ -3,13 +3,17 @@ import { render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { GantryContent } from './GantryWindow';
 
-const { passThrough } = vi.hoisted(() => ({
+const { sim, passThrough } = vi.hoisted(() => ({
+  sim: { notInSession: false },
   passThrough: ({ children }: { children?: ReactNode }) => children,
 }));
 
 vi.mock('@irdashies/context', () => ({
   useRunningState: () => ({ running: true }),
   useResetOnDisconnect: vi.fn(),
+  useTrackStateSelector: (
+    select: (state: { notInSession: boolean }) => unknown
+  ) => select(sim),
   useDashboard: () => ({
     currentDashboard: {
       widgets: [
@@ -36,7 +40,13 @@ vi.mock('../components/GantryStandingsHost/GantryStandingsHost', () => ({
   useGantryStandings: () => ({ status: 'loading' }),
 }));
 vi.mock('../components/Gantry/hooks/useGantrySessionHold', () => ({
-  GantrySessionHoldProvider: passThrough,
+  GantrySessionHoldProvider: ({
+    running,
+    children,
+  }: {
+    running: boolean;
+    children?: ReactNode;
+  }) => <div data-testid="hold" data-running={running} children={children} />,
 }));
 vi.mock('../components/ThemeManager/ThemeManager', () => ({
   ThemeManager: passThrough,
@@ -54,4 +64,14 @@ it("applies the Gantry's own corners in its standalone window", () => {
   expect(
     screen.getByText('Gantry body').closest('[data-widget-scale]')
   ).toHaveAttribute('data-widget-scale', '120');
+});
+
+it('holds the last session once LMU has left it, though LMU is still open', () => {
+  const { rerender } = render(<GantryContent />);
+  expect(screen.getByTestId('hold').dataset.running).toBe('true');
+
+  sim.notInSession = true;
+  rerender(<GantryContent />);
+  expect(screen.getByTestId('hold').dataset.running).toBe('false');
+  sim.notInSession = false;
 });

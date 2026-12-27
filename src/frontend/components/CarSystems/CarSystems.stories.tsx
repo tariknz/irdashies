@@ -18,12 +18,10 @@ import { CarSystems } from './CarSystems';
 
 const adjustment = (
   key: string,
-  label: string,
   value: number,
   extra: Partial<CarSystemAdjustment> = {}
 ): CarSystemAdjustment => ({
   key,
-  label,
   value,
   isOff: false,
   precision: 0,
@@ -31,7 +29,7 @@ const adjustment = (
 });
 
 const brakeBias = (value: number) =>
-  adjustment('dcBrakeBias', 'Brake Bias', value, {
+  adjustment('dcBrakeBias', value, {
     precision: 1,
     unit: '%',
   });
@@ -82,10 +80,10 @@ type Story = StoryObj<typeof CarSystems>;
 
 const gt3 = snapshot([
   brakeBias(54.5),
-  adjustment('dcABS', 'ABS', 2),
-  adjustment('dcTractionControl', 'TC', 3),
-  adjustment('dcTractionControl2', 'TC2', 5),
-  adjustment('dcThrottleShape', 'Throttle Shape', 1),
+  adjustment('dcABS', 2),
+  adjustment('dcTractionControl', 3),
+  adjustment('dcTractionControl2', 5),
+  adjustment('dcThrottleShape', 1),
 ]);
 
 export const Gt3: Story = story(gt3);
@@ -95,13 +93,10 @@ export const Outline: Story = story(gt3, { labelStyle: 'outline' });
 export const BrakeBiasFocus: Story = story(gt3, { layout: 'brakeBias' });
 
 const largeTextStory = (layout: CarSystemsConfig['layout']): Story => ({
-  ...story(
-    snapshot([
-      ...gt3.adjustments,
-      adjustment('dcEnginePower', 'Engine Power', 4),
-    ]),
-    { layout, rows: [...ROWS, 'dcEnginePower'] }
-  ),
+  ...story(snapshot([...gt3.adjustments, adjustment('dcEnginePower', 4)]), {
+    layout,
+    rows: [...ROWS, 'dcEnginePower'],
+  }),
   render: () => (
     <div
       data-testid="car-systems-frame"
@@ -124,10 +119,10 @@ export const ClassicLargeText = largeTextStory('classic');
 // Combine the longest signed and fractional readings to stress both tracks.
 const longReadings = snapshot([
   brakeBias(54.6),
-  adjustment('dcBrakeBiasFine', 'Brake Bias Fine', -1, { precision: 1 }),
-  adjustment('dcWeightJackerRight', 'Weight Jacker', -20),
-  adjustment('dcMGUKRegenGain', 'Regen Level', 0.9, { precision: 1 }),
-  adjustment('dcTractionControl', 'TC', 12),
+  adjustment('dcBrakeBiasFine', -1, { precision: 1 }),
+  adjustment('dcWeightJackerRight', -20),
+  adjustment('dcMGUKRegenGain', 0.9, { precision: 1 }),
+  adjustment('dcTractionControl', 12),
 ]);
 
 export const NarrowBrakeBiasFocus: Story = {
@@ -188,10 +183,10 @@ const createAdjustmentDemo = () => {
         ? gt3.adjustments
         : [
             brakeBias(55),
-            adjustment('dcABS', 'ABS', 1),
-            adjustment('dcTractionControl', 'TC', 4),
-            adjustment('dcTractionControl2', 'TC2', 4),
-            adjustment('dcThrottleShape', 'Throttle Shape', 2),
+            adjustment('dcABS', 1),
+            adjustment('dcTractionControl', 4),
+            adjustment('dcTractionControl2', 4),
+            adjustment('dcThrottleShape', 2),
           ];
       latest = { ...gt3, version: latest.version + 1, adjustments };
       listeners.forEach((listener) => listener(latest));
@@ -260,8 +255,8 @@ export const Ir18Hybrid: Story = {
   ...story(
     snapshot([
       brakeBias(46.8),
-      adjustment('dcMGUKDeployFixed', 'Deploy Level', 1, { precision: 1 }),
-      adjustment('dcMGUKRegenGain', 'Regen Level', 0.7, { precision: 1 }),
+      adjustment('dcMGUKDeployFixed', 1, { precision: 1 }),
+      adjustment('dcMGUKRegenGain', 0.7, { precision: 1 }),
     ]),
     {
       rows: [
@@ -285,8 +280,8 @@ export const AssistsOff: Story = {
   ...story(
     snapshot([
       brakeBias(52),
-      adjustment('dcABS', 'ABS', 0, { isOff: true }),
-      adjustment('dcTractionControl', 'TC', 0, { isOff: true }),
+      adjustment('dcABS', 0, { isOff: true }),
+      adjustment('dcTractionControl', 0, { isOff: true }),
     ])
   ),
 };
@@ -299,8 +294,8 @@ export const SignedScale: Story = {
   ...story(
     snapshot([
       brakeBias(51.5),
-      adjustment('dcABS', 'ABS', 0),
-      adjustment('dcTractionControl', 'TC', 4),
+      adjustment('dcABS', 0),
+      adjustment('dcTractionControl', 4),
     ])
   ),
 };
@@ -310,14 +305,14 @@ export const AllRows: Story = {
   ...story(
     snapshot([
       brakeBias(53.5),
-      adjustment('dcABS', 'ABS', 4),
-      adjustment('dcTractionControl', 'TC', 6),
-      adjustment('dcTractionControl2', 'TC2', 2),
-      adjustment('dcThrottleShape', 'Throttle Shape', 3),
-      adjustment('dcEnginePower', 'Engine Power', 5),
-      adjustment('dcFuelMixture', 'Fuel Mixture', 2),
-      adjustment('dcAntiRollFront', 'ARB Front', 4),
-      adjustment('dcAntiRollRear', 'ARB Rear', 3),
+      adjustment('dcABS', 4),
+      adjustment('dcTractionControl', 6),
+      adjustment('dcTractionControl2', 2),
+      adjustment('dcThrottleShape', 3),
+      adjustment('dcEnginePower', 5),
+      adjustment('dcFuelMixture', 2),
+      adjustment('dcAntiRollFront', 4),
+      adjustment('dcAntiRollRear', 3),
     ]),
     {
       rows: [
@@ -349,13 +344,13 @@ export const BrakeFamily: Story = {
   ...story(
     snapshot([
       brakeBias(52.0),
-      adjustment('dcBrakeBiasFine', 'Brake Bias Fine', 0, { precision: 1 }),
-      adjustment('dcBrakeMisc', 'Brake Bias Target', 0),
-      adjustment('dcPeakBrakeBias', 'Rear Brake Valve', 3),
-      adjustment('dcDiffEntry', 'Diff Entry', 3),
-      adjustment('dcDiffMiddle', 'Diff Mid', 2),
-      adjustment('dcDiffExit', 'Diff High Speed', 3),
-      adjustment('dcEngineBraking', 'Engine Braking', 3),
+      adjustment('dcBrakeBiasFine', 0, { precision: 1 }),
+      adjustment('dcBrakeMisc', 0),
+      adjustment('dcPeakBrakeBias', 3),
+      adjustment('dcDiffEntry', 3),
+      adjustment('dcDiffMiddle', 2),
+      adjustment('dcDiffExit', 3),
+      adjustment('dcEngineBraking', 3),
     ]),
     {
       rows: [
@@ -385,8 +380,8 @@ export const LiveReadingsOnly: Story = {
   ...story(
     snapshot([
       brakeBias(50.0),
-      adjustment('dcABS', 'ABS', 2),
-      adjustment('dcTractionControl', 'Traction Control', 0, { isOff: true }),
+      adjustment('dcABS', 2),
+      adjustment('dcTractionControl', 0, { isOff: true }),
     ]),
     { showUnsupportedRows: false, showOffRows: false }
   ),

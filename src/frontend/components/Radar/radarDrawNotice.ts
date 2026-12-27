@@ -1,4 +1,5 @@
 import { MIN_TEXT_PX } from './radarDrawShared';
+import type { RadarText } from './radarText';
 
 const NOTICE_COLOR = '#f8fafc';
 const NOTICE_BACKDROP = 'rgba(15, 23, 42, 0.8)';
@@ -7,12 +8,13 @@ const NOTICE_BACKDROP = 'rgba(15, 23, 42, 0.8)';
 export const drawPoleSideNotice = (
   ctx: CanvasRenderingContext2D,
   size: number,
-  side: 'left' | 'right'
+  side: 'left' | 'right',
+  { fonts, pole }: RadarText
 ) => {
   const fontSize = Math.max(MIN_TEXT_PX + 2, Math.round(size / 14));
-  const text = side === 'left' ? 'POLE LEFT' : 'POLE RIGHT';
+  const text = pole[side];
   ctx.save();
-  ctx.font = `bold ${fontSize}px Lato, sans-serif`;
+  ctx.font = `bold ${fontSize}px ${fonts}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const width = ctx.measureText(text).width + fontSize;

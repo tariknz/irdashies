@@ -4,7 +4,8 @@ import { useMemo } from 'react';
 import { getCarClassDisplayName } from './getCarClassDisplayName';
 
 export interface CarClassStats {
-  shortName: string;
+  /** Undefined without a name; see `carClassLabel`. */
+  shortName: string | undefined;
   color: number;
   total: number;
   sof: number | undefined;
@@ -50,10 +51,7 @@ export const useCarClassStats = () => {
             return [
               classId,
               {
-                shortName: getCarClassDisplayName(
-                  Number(classId),
-                  stats.drivers
-                ),
+                shortName: getCarClassDisplayName(stats.drivers),
                 color: stats.color,
                 total: stats.total,
                 sof: calculateStrengthOfField(

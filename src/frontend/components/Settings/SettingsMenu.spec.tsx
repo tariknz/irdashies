@@ -43,7 +43,9 @@ vi.mock('./ReleaseNotes/ReleaseNotesStatusContext', () => ({
 
 // Keep component behavior independent of the full catalog. The registry spec
 // checks real manifests, labels and menu entries together.
-vi.mock('./menuItems', () => ({
+vi.mock('./menuItems', async (importOriginal) => ({
+  translateMenuItem: (await importOriginal<typeof import('./menuItems')>())
+    .translateMenuItem,
   generalItems: [
     { to: '/settings/general', path: '/general', label: 'General' },
     {

@@ -421,11 +421,11 @@ describe('LapTrace', () => {
 
   it('keeps a failed reference load ahead of a scruffy lap', async () => {
     await seedLap([{ lapDistPct: 0, onPitRoad: true }]);
-    useLapTraceStore.setState({ referenceError: 'No lap imported' });
+    useLapTraceStore.setState({ referenceError: 'reference.loadFailed' });
 
     render(<LapTrace {...baseProps} />);
 
-    expect(screen.getByText('No lap imported')).toBeTruthy();
+    expect(screen.getByText('Could not load lap')).toBeTruthy();
     expect(screen.queryByText(/Out-lap/i)).toBeNull();
   });
 
@@ -1120,7 +1120,7 @@ describe('LapTrace', () => {
       trackLengthM: record.trackLengthM,
       referenceLap: {
         ...hydrateLapTrace(record),
-        source: { ...record.source, label: longName },
+        source: { ...record.source, kind: 'garage61', label: longName },
       },
       referenceError: null,
     });

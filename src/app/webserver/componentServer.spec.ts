@@ -180,6 +180,19 @@ describe('single-widget routes', () => {
     }
   });
 
+  it('passes ?lang= on to the page, escaped, and only when it is given', async () => {
+    for (const path of ['/dashboard', '/widget/carsystems']) {
+      expect((await request(path)).body, path).not.toContain('lang=');
+      expect((await request(`${path}?lang=pt-BR`)).body, path).toContain(
+        '&amp;lang=pt-BR&amp;'
+      );
+    }
+    const hostile = await request('/dashboard?lang=%22%3E%3Cscript%3E%26x=1');
+    expect(hostile.body).toContain('lang=%22%3E%3Cscript%3E%26x%3D1&amp;');
+    const renamed = await request('/component/twitchchat?lang=de');
+    expect(renamed.headers['location']).toBe('/widget/streamchat?lang=de');
+  });
+
   it('leaves /dashboard drawing every widget, with no widget parameter', async () => {
     const res = await request('/dashboard');
 

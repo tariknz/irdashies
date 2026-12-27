@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { useT } from '@irdashies/i18n';
 import type { FuelCalculatorSettings, FuelCalculation } from '../types';
 import { MAX_LAP_HISTORY } from '@irdashies/context';
 import { formatFuel } from '@irdashies/domain/units/fuel';
@@ -27,6 +28,7 @@ export const FuelHistory: React.FC<FuelCalculatorWidgetProps> = ({
   customStyles,
   compactMode = 'off',
 }) => {
+  const t = useT('widgets/fuel');
   // Custom style handling
   const widgetStyle = useMemo(
     () =>
@@ -75,21 +77,23 @@ export const FuelHistory: React.FC<FuelCalculatorWidgetProps> = ({
           className="mb-1 flex items-center justify-between text-xs font-bold uppercase text-slate-400"
           style={{ fontSize: labelFontSize }}
         >
-          <span>Fuel History</span>
-          {history.sample && <span className="text-amber-400">Preview</span>}
+          <span>{t('history.title')}</span>
+          {history.sample && (
+            <span className="text-amber-400">{t('history.preview')}</span>
+          )}
         </div>
         <table className="w-full text-sm tabular-nums">
-          <caption className="sr-only">Fuel used per completed lap</caption>
+          <caption className="sr-only">{t('history.description')}</caption>
           <thead
             className="text-xs text-slate-400"
             style={{ fontSize: labelFontSize }}
           >
             <tr className="border-b border-slate-700/50">
               <th scope="col" className="py-1 text-left font-normal">
-                Lap
+                {t('history.lap')}
               </th>
               <th scope="col" className="py-1 text-right font-normal">
-                Fuel Used
+                {t('history.fuelUsed')}
               </th>
             </tr>
           </thead>
@@ -113,7 +117,7 @@ export const FuelHistory: React.FC<FuelCalculatorWidgetProps> = ({
                   colSpan={2}
                   className="py-2 text-center text-xs text-slate-400"
                 >
-                  Waiting for a completed lap
+                  {t('history.waiting')}
                 </td>
               </tr>
             )}

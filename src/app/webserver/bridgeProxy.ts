@@ -23,6 +23,7 @@ import { getDashboardAsync } from '../storage/dashboards';
 import logger from '../logger';
 import { getHiddenWidgets, onWidgetHiddenChanged } from '../widgetVisibility';
 import type { ChannelBus } from '../bridge/channelBridge';
+import { getLanguageState, onLanguageChanged } from '../services/language';
 import { getRacePlanState, onRacePlanState } from '../services/racePlanSource';
 import { isWheelImageFilename } from '@irdashies/shared/wheelImage';
 
@@ -166,6 +167,8 @@ export function createBridgeProxy(
     broadcast('widgetToggleHide', { widgetId, hide })
   );
 
+  onLanguageChanged(({ overlay }) => broadcast('languageChanged', overlay));
+
   if (dashboardBridge) {
     dashboardBridge.dashboardUpdated((dashboard, profileId, saveId) => {
       currentDashboard = dashboard;
@@ -210,6 +213,7 @@ export function createBridgeProxy(
           isDemoMode,
           simulator: activeSimulator,
           hiddenWidgets: getHiddenWidgets(),
+          language: getLanguageState().overlay,
         },
       })
     );

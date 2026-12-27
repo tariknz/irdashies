@@ -26,6 +26,7 @@ import {
 } from '@irdashies/context';
 import type { LapGraphMode } from '@irdashies/domain';
 import { simulatorDisplayName, type LapGraphAxisFit } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
 
 type GantryView = 'standings-incidents' | 'lap-graph' | 'pit-stops';
 
@@ -47,6 +48,7 @@ export interface GantryProps {
 }
 
 export const Gantry = memo(({ dock, standings }: GantryProps) => {
+  const t = useT('widgets/gantry');
   const [activeView, setActiveView] = useState<GantryView>(
     'standings-incidents'
   );
@@ -115,11 +117,11 @@ export const Gantry = memo(({ dock, standings }: GantryProps) => {
           {activeView === 'standings-incidents' && (
             <div className="flex flex-1 min-h-0 p-3">
               <SplitPane
-                label="Standings and incidents split"
+                label={t('split.standingsAndIncidents.ariaLabel')}
                 storageKey={SPLIT_STORAGE_KEY}
                 left={
                   standings ? (
-                    <GantryPanel title="Standings" overlayContent>
+                    <GantryPanel title={t('standings.title')} overlayContent>
                       {standings(followedCarIdx)}
                     </GantryPanel>
                   ) : (
@@ -130,7 +132,7 @@ export const Gantry = memo(({ dock, standings }: GantryProps) => {
                   dock ? (
                     <SplitPane
                       orientation="vertical"
-                      label="Incidents and docked panels split"
+                      label={t('split.incidentsAndDockedPanels.ariaLabel')}
                       storageKey={DOCK_SPLIT_STORAGE_KEY}
                       defaultPercent={60}
                       left={<GantryIncidents />}

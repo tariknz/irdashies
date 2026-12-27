@@ -20,6 +20,7 @@ import { getWidgetName } from '../../constants/widgetNames';
 import { ResizeIcon, GearIcon, XIcon } from '@phosphor-icons/react';
 import { useContainerOffset, useDashboard } from '@irdashies/context';
 import { perfMetrics } from '@irdashies/utils/perfMetrics';
+import { useT } from '@irdashies/i18n';
 
 export interface WidgetContainerProps {
   widget: DashboardWidget;
@@ -48,6 +49,7 @@ export const WidgetContainer = memo(
     onOpenSettings,
     children,
   }: WidgetContainerProps) => {
+    const t = useT('settings');
     const { id, layout } = widget;
     const containerOffset = useContainerOffset();
     const { containerBoundsInfo, currentDashboard } = useDashboard();
@@ -132,7 +134,7 @@ export const WidgetContainer = memo(
       pointerEvents: editMode ? 'auto' : 'none',
     };
 
-    const widgetName = getWidgetName(id);
+    const widgetName = getWidgetName(id, t);
 
     return (
       <div style={containerStyle} data-widget-id={id}>
@@ -211,8 +213,10 @@ export const WidgetContainer = memo(
                     className="p-0.5 hover:bg-sky-600 rounded"
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={() => onOpenSettings(id)}
-                    title={`Open settings for ${widgetName}`}
-                    aria-label={`Open settings for ${widgetName}`}
+                    title={t('editMode.openSettings', { widget: widgetName })}
+                    aria-label={t('editMode.openSettings', {
+                      widget: widgetName,
+                    })}
                   >
                     <GearIcon size={14} />
                   </button>
@@ -222,8 +226,10 @@ export const WidgetContainer = memo(
                     className="p-0.5 hover:bg-sky-600 rounded"
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={() => onDisable(id)}
-                    title={`Disable ${widgetName}`}
-                    aria-label={`Disable ${widgetName}`}
+                    title={t('editMode.disableWidget', { widget: widgetName })}
+                    aria-label={t('editMode.disableWidget', {
+                      widget: widgetName,
+                    })}
                   >
                     <XIcon size={14} />
                   </button>

@@ -39,6 +39,7 @@ const serverImportPatterns = [
       '@irdashies/frontend/*',
       '@irdashies/utils/*',
       '@irdashies/context',
+      '@irdashies/i18n',
     ],
     message: 'Use the main-process bridge or shared types.',
   },
@@ -70,6 +71,29 @@ export default defineConfig([
     rules: {
       'architecture/widget-imports': 'error',
       'architecture/plain-ui-text': 'error',
+    },
+  },
+  {
+    // Off for a widget until src/locales/translatedWidgets.ts lists it.
+    files: ['src/frontend/components/**/*.{ts,tsx}'],
+    ignores: ['**/*.spec.*', '**/*.stories.*', '**/widgetDemo.ts'],
+    rules: { 'architecture/translated-ui-text': 'error' },
+  },
+  {
+    // The app's own interface. A settings page that belongs to a widget
+    // follows its widget, as above.
+    files: [
+      'src/frontend/components/Settings/**/*.{ts,tsx}',
+      'src/frontend/components/{DashboardView,EditMode,OverlayContainer,WidgetContainer,TapeReplayControls}/**/*.{ts,tsx}',
+    ],
+    ignores: [
+      '**/*.spec.*',
+      '**/*.stories.*',
+      // Prototypes shown in Storybook only.
+      'src/frontend/components/Settings/navigationResearch/**',
+    ],
+    rules: {
+      'architecture/translated-ui-text': ['error', { interface: true }],
     },
   },
   {
@@ -201,6 +225,7 @@ export default defineConfig([
                 '**/app/**',
                 '**/frontend/**',
                 '@irdashies/context',
+                '@irdashies/i18n',
                 '@irdashies/domain',
                 '@irdashies/domain/*',
                 '@irdashies/utils/*',

@@ -7,10 +7,13 @@ import { layoutTreeHas, resolveLayoutTree } from '@irdashies/domain/layoutTree';
 
 export type { LapTraceElementId } from '@irdashies/types';
 
-export const LAP_TRACE_ELEMENTS: { id: LapTraceElementId; label: string }[] = [
-  { id: 'plot', label: 'Trace' },
-  { id: 'corners', label: 'Last Corner' },
-  { id: 'brakeCue', label: 'Countdown Bars/Line' },
+export const LAP_TRACE_ELEMENTS: {
+  id: LapTraceElementId;
+  labelKey: string;
+}[] = [
+  { id: 'plot', labelKey: 'layout.element.trace' },
+  { id: 'corners', labelKey: 'layout.element.lastCorner' },
+  { id: 'brakeCue', labelKey: 'layout.element.countdown' },
 ];
 
 /** Which side of the trace an element sits on. */

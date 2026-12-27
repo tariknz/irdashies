@@ -1,11 +1,12 @@
-import { memo } from 'react';
+import { memo, useMemo } from 'react';
+import { useT } from '@irdashies/i18n';
 
 export interface PitCountdownBarProps {
   distance: number; // Distance in meters
   maxDistance: number; // Maximum distance for progress calculation
   orientation: 'horizontal' | 'vertical' | undefined;
   color: string; // RGB color string
-  targetName: string; // "Pit Entry" | "Pitbox" | "Pit Exit"
+  targetName: string; // In the user's language, such as "Pit Entry"
 }
 
 export const PitCountdownBar = memo(
@@ -16,13 +17,21 @@ export const PitCountdownBar = memo(
     color,
     targetName,
   }: PitCountdownBarProps) => {
+    const t = useT('widgets/pitlanehelper');
     // Calculate progress percentage (0-100)
     const progressPercent = Math.max(
       0,
       Math.min(100, ((maxDistance - distance) / maxDistance) * 100)
     );
 
-    const valueLabel = distance > 0 ? `${Math.round(distance)}m` : 'here';
+    const metres = distance > 0 ? Math.round(distance) : null;
+    const valueLabel = useMemo(
+      () =>
+        metres === null
+          ? t('countdown.here.short')
+          : t('common:measure.metres.short', { value: metres }),
+      [t, metres]
+    );
 
     if (orientation === 'vertical') {
       return (

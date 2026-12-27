@@ -13,6 +13,7 @@ export default defineWidgetManifest({
     height: 227,
   },
   config: {
+    showPitRoad: false,
     turnLabels: {
       enabled: false,
       labelType: 'both',
@@ -40,8 +41,18 @@ export default defineWidgetManifest({
     styling: { isMinimalTrack: false, isMinimalCar: false },
     sectorColoring: { enabled: false },
     playerIcon: { enabled: false, fileName: '' },
+    pitExitEstimate: { enabled: false, showWhen: 'always' },
   },
   properties: {
+    'pitExitEstimate.showWhen': {
+      type: 'enum',
+      label: 'Show Pit Exit Estimate',
+      description: 'When to show where you would rejoin after a stop',
+      options: [
+        { value: 'always', label: 'Always in races' },
+        { value: 'fuelStopNeeded', label: 'Only when a fuel stop is needed' },
+      ],
+    },
     trackLineWidth: {
       type: 'number',
       label: 'Track Line Width',
@@ -65,6 +76,12 @@ export default defineWidgetManifest({
       type: 'boolean',
       label: 'Invert Track Colors',
       description: 'Swap black and white colors for the track',
+    },
+    showPitRoad: {
+      type: 'boolean',
+      label: 'Show Pit Road',
+      description:
+        'Draw the pit lane and route cars along it on supported iRacing layouts.',
     },
     'turnLabels.labelType': {
       type: 'enum',

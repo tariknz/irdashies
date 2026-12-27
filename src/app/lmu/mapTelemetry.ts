@@ -43,6 +43,8 @@ import {
   updateLmuClassPositions,
 } from './classPosition';
 import { lmuOffTrackFlags } from './trackWidth';
+import type { LmuContactCells } from './contactReports';
+import { lmuSessionClock } from './sessionClock';
 
 type Raw = import('./native').LmuRawTelemetry;
 
@@ -58,6 +60,9 @@ const PHASE_TO_SESSION_STATE: Record<number, number> = {
   8: SessionState.CoolDown,
   9: SessionState.Racing,
 };
+
+/** `mGamePhase` once the session is over. */
+const LMU_PHASE_SESSION_OVER = 8;
 
 /** Matches TrackLocation.NotInWorld, which consumers test with `> -1`. */
 const TRACK_NOT_IN_WORLD = -1;
@@ -461,7 +466,14 @@ export function mapLmuTelemetry(
    * gameState.ts.
    */
   gameState?: LmuGameState,
-  sessionLengthState?: LmuSessionLengthState
+  sessionLengthState?: LmuSessionLengthState,
+  /** The session clock stands still, whether or not the sim still writes. */
+  clockStopped?: boolean,
+  /**
+   * Each car's latest contact, read by the caller from LMU's results text.
+   * Omitted, the two contact channels are absent.
+   */
+  contacts?: LmuContactCells
 ): Telemetry {
   const playerIdx =
     raw.playerHasVehicle && raw.playerVehicleIdx >= 0
@@ -520,13 +532,7 @@ export function mapLmuTelemetry(
   // rate limits, which cannot throttle on a clock that stands still; the LMU
   // bridge passes sessionSecondsFrameClock because this is seconds, not
   // iRacing's 60 Hz ticks.
-  //
-  // mElapsedTime is absent with no player car (spectating, garage), hence the
-  // fallback.
-  const sessionClock =
-    typeof raw.elapsedTime === 'number' && raw.elapsedTime >= 0
-      ? raw.elapsedTime
-      : raw.currentET;
+  const sessionClock = lmuSessionClock(raw);
   // Only a race can be lap-limited; practice and qualifying are always timed,
   // and an endurance race usually is too. In those, mMaxLaps is not a lap
   // count -- rF2 signals "no limit" with a value far beyond any real race, so
@@ -616,7 +622,7 @@ export function mapLmuTelemetry(
     SessionTimeRemain: num('SessionTimeRemain', raw.sessionTimeRemaining),
     SessionTimeTotal: num(
       'SessionTimeTotal',
-      lmuSessionTimeTotal(raw, sessionLengthState)
+      lmuSessionTimeTotal(raw, sessionLengthState, sessionIdentity?.current())
     ),
     SessionLapsRemain: num(
       'SessionLapsRemain',
@@ -881,6 +887,10 @@ export function mapLmuTelemetry(
       raw.vehLapInvalidated,
       copyNumbers
     );
+  }
+  if (contacts) {
+    t.LmuCarIdxContactTime = contacts.time;
+    t.LmuCarIdxContactStrength = contacts.strength;
   }
   if (raw.vehCountLapFlag) {
     t.LmuCarIdxCountLapFlag = holdArray(
@@ -1275,10 +1285,17 @@ export function mapLmuTelemetry(
   // Only the sim's own word, not an inference: this hides widgets, and a
   // guess from a frozen block is not enough to do that on. Outside a game is
   // further out of a session still.
-  t.LmuNotInSession = bool(
-    'LmuNotInSession',
-    gameState === 'notInSession' || gameState === 'notInGame'
+  const notInSession =
+    gameState === 'notInSession' || gameState === 'notInGame';
+  t.LmuNotInSession = bool('LmuNotInSession', notInSession);
+  t.LmuSessionOver = bool(
+    'LmuSessionOver',
+    notInSession ||
+      (sessionIdentity?.ended() ?? false) ||
+      (raw.gamePhase === LMU_PHASE_SESSION_OVER &&
+        !isLmuRaceSession(raw.session))
   );
+  t.LmuClockStopped = bool('LmuClockStopped', clockStopped ?? false);
   // The sim's word that the player is not in the car. IsOnTrack already says
   // so, but the driving gate ORs in the pit flags, and a car left in the pit
   // lane or stall keeps those set, live, while the player sits at the monitor.

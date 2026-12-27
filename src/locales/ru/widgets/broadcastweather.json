@@ -1,0 +1,20 @@
+{
+  "card.air": "Воздух",
+  "card.rain": "Дождь",
+  "card.rubber": "Накатка",
+  "card.surface": "Покрытие",
+  "card.title": "Погода",
+  "card.track": "Трасса",
+  "headline.conditions": "Условия",
+  "headline.rainStarted": "Начался дождь",
+  "headline.rainStopped": "Дождь закончился",
+  "headline.trackDrying": "Трасса подсыхает",
+  "headline.trackGettingWetter": "Трасса намокает",
+  "headline.trackTempFalling": "Трасса остывает",
+  "headline.trackTempRising": "Трасса нагревается",
+  "headline.update": "Сводка погоды",
+  "settings.alsoEvery": "Также каждые (0 = только при изменении)",
+  "settings.page.description": "Анимированная карточка появляется, когда дождь начинается или заканчивается, трасса намокает или подсыхает либо её температура меняется на 3 градуса.",
+  "settings.page.title": "Трансляция: погода",
+  "settings.showFor": "Показывать в течение"
+}

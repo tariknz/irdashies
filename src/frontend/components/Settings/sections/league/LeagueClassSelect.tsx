@@ -2,6 +2,7 @@ import { useId, useRef, useState } from 'react';
 import { CaretDownIcon } from '@phosphor-icons/react';
 import type { LeagueClass } from '@irdashies/types';
 import { SettingsPopover } from '../../components/SettingsPopover';
+import { useT } from '@irdashies/i18n';
 
 const Swatch = ({ color }: { color: string }) => (
   <span
@@ -10,9 +11,6 @@ const Swatch = ({ color }: { color: string }) => (
     style={{ backgroundColor: color }}
   />
 );
-
-const className = (leagueClass: LeagueClass) =>
-  leagueClass.name || 'Unnamed class';
 
 export const LeagueClassSelect = ({
   label,
@@ -27,6 +25,9 @@ export const LeagueClassSelect = ({
   classes: LeagueClass[];
   onChange: (classId: string | undefined) => void;
 }) => {
+  const t = useT('settings');
+  const className = (leagueClass: LeagueClass) =>
+    leagueClass.name || t('league.unnamedClass');
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const listId = useId();
@@ -71,7 +72,7 @@ export const LeagueClassSelect = ({
         <span className="flex min-w-0 flex-1 items-center gap-2">
           {selected && <Swatch color={selected.color} />}
           <span className="truncate">
-            {selected ? className(selected) : 'No class'}
+            {selected ? className(selected) : t('league.noClass')}
           </span>
         </span>
         <CaretDownIcon
@@ -84,14 +85,14 @@ export const LeagueClassSelect = ({
         anchorRef={triggerRef}
         onClose={() => setOpen(false)}
         id={listId}
-        label={`${label} options`}
+        label={t('control.listOptions.ariaLabel', { label })}
         minWidth={160}
       >
         {option(
           'none',
           !selected,
           () => choose(undefined),
-          <span className="truncate">No class</span>
+          <span className="truncate">{t('league.noClass')}</span>
         )}
         {classes.map((leagueClass) =>
           option(

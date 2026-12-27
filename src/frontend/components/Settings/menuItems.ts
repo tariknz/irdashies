@@ -15,12 +15,15 @@ import {
 import type { Icon } from '@phosphor-icons/react';
 import { WIDGET_MANIFESTS } from '@irdashies/types';
 import type { WidgetCategory } from '@irdashies/types';
-import { compareMenuLabels } from './menuLabelOrder';
+import type { Translate } from '@irdashies/i18n';
 
 export interface MenuItem {
   to: string;
   path: string;
+  /** A key of the settings translation file; `translateMenuItem` reads it. */
   label: string;
+  /** A widget's name in English, which the menu's search finds as well. */
+  englishLabel?: string;
   widgetType?: string;
   category?: WidgetCategory;
   icon?: Icon;
@@ -34,19 +37,19 @@ export const generalItems: MenuItem[] = [
   {
     to: '/settings/general',
     path: '/general',
-    label: 'General',
+    label: 'menu.item.general',
     icon: SlidersHorizontalIcon,
   },
   {
     to: '/settings/keybindings',
     path: '/keybindings',
-    label: 'Key Bindings',
+    label: 'menu.item.keyBindings',
     icon: KeyboardIcon,
   },
   {
     to: BROADCAST_SETTINGS_PAGE,
     path: '/broadcast-settings',
-    label: 'Broadcast Settings',
+    label: 'menu.item.broadcastSettings',
     icon: GearSixIcon,
   },
 ];
@@ -55,45 +58,47 @@ export const toolItems: MenuItem[] = [
   {
     to: '/settings/profiles',
     path: '/profiles',
-    label: 'Profiles',
+    label: 'menu.item.profiles',
     icon: UsersIcon,
   },
   {
     to: '/settings/driver-tags',
     path: '/driver-tags',
-    label: 'Driver Tags',
+    label: 'menu.item.driverTags',
     icon: TagIcon,
   },
   {
     to: '/settings/race-plan',
     path: '/race-plan',
-    label: 'Race Plan',
+    label: 'menu.item.racePlan',
     icon: FlagCheckeredIcon,
   },
   {
     to: LEAGUE_SETTINGS_PAGE,
     path: '/league',
-    label: 'League',
+    label: 'menu.item.league',
     icon: TrophyIcon,
   },
   {
     to: '/settings/car-setup',
     path: '/car-setup',
-    label: 'Setup Comparison',
+    label: 'menu.item.setupComparison',
     icon: ScalesIcon,
   },
 ];
 
+/** In no order: the menu sorts the names in the language they are shown in. */
 export const widgetItems: MenuItem[] = WIDGET_MANIFESTS.map(
   ({ id, name, menuLabel, category, hideInMenu }) => ({
     to: `/settings/${id}`,
     path: `/${id}`,
-    label: menuLabel ?? name,
+    label: `widget.${id}.${menuLabel === undefined ? 'name' : 'menuLabel'}`,
+    englishLabel: menuLabel ?? name,
     widgetType: id,
     category,
     ...(hideInMenu && { hideInMenu }),
   })
-).sort((a, b) => compareMenuLabels(a.label, b.label));
+);
 
 /**
  * Whether the widget has a switch in the overlay list. Its settings page
@@ -112,31 +117,45 @@ export const bottomItems: MenuItem[] = [
   {
     to: '/settings/advanced',
     path: '/advanced',
-    label: 'Advanced',
+    label: 'menu.item.advanced',
     icon: WrenchIcon,
   },
   {
     to: '/settings/updates',
     path: '/updates',
-    label: 'Updates',
+    label: 'menu.item.updates',
     icon: ArrowClockwiseIcon,
   },
   {
     to: '/settings/release-notes',
     path: '/release-notes',
-    label: 'Release notes',
+    label: 'menu.item.releaseNotes',
     icon: NewspaperIcon,
   },
-  { to: '/settings/about', path: '/about', label: 'About', icon: InfoIcon },
+  {
+    to: '/settings/about',
+    path: '/about',
+    label: 'menu.item.about',
+    icon: InfoIcon,
+  },
 ];
+
+/** The item with its label in the language of `t`. */
+export const translateMenuItem = (item: MenuItem, t: Translate): MenuItem => ({
+  ...item,
+  label: t(item.label),
+});
+
+/** The label for files and logs, which stay in English. */
+export const widgetEnglishLabel = (widgetType: string): string =>
+  widgetItems.find((item) => item.widgetType === widgetType)?.englishLabel ??
+  widgetType;
 
 /**
  * Friendly label for a widget given its type (falls back to the raw type when
  * the widget isn't in the settings menu).
  */
-export function widgetLabel(widgetType: string): string {
-  return (
-    widgetItems.find((item) => item.widgetType === widgetType)?.label ??
-    widgetType
-  );
+export function widgetLabel(widgetType: string, t: Translate): string {
+  const item = widgetItems.find((item) => item.widgetType === widgetType);
+  return item ? t(item.label) : widgetType;
 }

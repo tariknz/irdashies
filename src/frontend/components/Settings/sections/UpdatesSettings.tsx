@@ -3,33 +3,34 @@ import { ArrowClockwiseIcon, DownloadSimpleIcon } from '@phosphor-icons/react';
 import type { AppUpdateStatus } from '@irdashies/types';
 import logger from '@irdashies/utils/logger';
 import { useAppUpdateStatus } from '../AppUpdateStatusContext';
+import { useT } from '@irdashies/i18n';
 
+/** The translation key of the message, or an empty string for none. */
 const getUpdateMessage = (status: AppUpdateStatus): string => {
-  if (!status.canUpdate) return 'This build does not support in-app updates.';
+  if (!status.canUpdate) return 'updates.unsupported';
   switch (status.phase) {
     case 'checking':
-      return 'Checking the update feed…';
+      return 'updates.phase.checking';
     case 'downloading':
-      return 'Downloading the update…';
+      return 'updates.phase.downloading';
     case 'ready':
-      return 'The update is ready. Restart irDashies to apply it.';
+      return 'updates.phase.ready';
     case 'restarting':
-      return 'Restarting irDashies…';
+      return 'updates.phase.restarting';
     case 'no-update':
       return status.newerVersionAvailable
-        ? 'The latest release is not available for this installation yet.'
-        : 'No update is available for this installation.';
+        ? 'updates.latestNotAvailable'
+        : 'updates.noUpdate';
     case 'error':
-      return 'Could not check for or download an update. Try again.';
+      return 'updates.downloadError';
     case 'restart-error':
-      return 'Could not restart irDashies to install the update. Try again.';
+      return 'updates.restartError';
   }
-  return status.newerVersionAvailable
-    ? 'A newer release is listed on GitHub.'
-    : '';
+  return status.newerVersionAvailable ? 'updates.newerRelease' : '';
 };
 
 export const UpdatesSettings = () => {
+  const t = useT('settings');
   const bridge = window.appUpdatesBridge;
   const status = useAppUpdateStatus();
   const [busy, setBusy] = useState(false);
@@ -53,25 +54,32 @@ export const UpdatesSettings = () => {
     status?.phase === 'checking' ||
     status?.phase === 'downloading' ||
     status?.phase === 'restarting';
+  const updateMessage = status && getUpdateMessage(status);
   return (
     <div className="h-full overflow-y-auto">
       <h2 className="mb-5 border-b border-slate-700 pb-5 pt-1 text-xl font-semibold tracking-tight text-white">
-        Updates
+        {t('updates.title')}
       </h2>
       {bridge && status ? (
         <div className="flex flex-col gap-5">
           <dl className="grid max-w-lg grid-cols-2 gap-4">
             <div>
-              <dt className="text-sm text-slate-300">Installed version</dt>
+              <dt className="text-sm text-slate-300">
+                {t('updates.installedVersion')}
+              </dt>
               <dd className="mt-1 font-semibold text-white">
                 {status.currentVersion}
               </dd>
             </div>
             <div>
-              <dt className="text-sm text-slate-300">Latest version</dt>
+              <dt className="text-sm text-slate-300">
+                {t('updates.latestVersion')}
+              </dt>
               <dd className="mt-1 font-semibold text-white">
                 {status.latestVersion ??
-                  (status.checkingLatest ? 'Checking…' : 'Unavailable')}
+                  (status.checkingLatest
+                    ? t('updates.checking')
+                    : t('updates.unavailable'))}
               </dd>
             </div>
           </dl>
@@ -85,25 +93,23 @@ export const UpdatesSettings = () => {
                 onChange={({ target: { checked } }) =>
                   void run(
                     () => bridge.setAutoUpdate(checked),
-                    'Could not save the automatic update preference. Try again.'
+                    t('updates.automatic.saveError')
                   )
                 }
                 className="mt-0.5 size-4 accent-accent-500"
                 aria-describedby="automatic-updates-description"
               />
-              <span>Automatic updates</span>
+              <span>{t('updates.automatic.title')}</span>
             </label>
             <p
               id="automatic-updates-description"
               className="ml-7 mt-1 text-sm text-slate-400"
             >
-              Download updates in the background and show a notice in Settings
-              when they’re ready.
+              {t('updates.automatic.description')}
             </p>
             {status.preferenceSaveFailed && (
               <p role="alert" className="ml-7 mt-1 text-sm text-amber-200">
-                Could not save this preference. It may reset the next time
-                irDashies starts.
+                {t('updates.automatic.storageError')}
               </p>
             )}
           </div>
@@ -115,16 +121,13 @@ export const UpdatesSettings = () => {
                 className="settings-button"
                 disabled={busy || status.checkingLatest}
                 onClick={() =>
-                  void run(
-                    bridge.checkLatest,
-                    'Could not check for updates. Try again.'
-                  )
+                  void run(bridge.checkLatest, t('updates.checkError'))
                 }
               >
                 <ArrowClockwiseIcon size={16} />
                 {status.checkingLatest
-                  ? 'Checking for updates…'
-                  : 'Check for updates'}
+                  ? t('updates.checkingForUpdates')
+                  : t('updates.checkForUpdates')}
               </button>
               {status.canUpdate && (
                 <button
@@ -134,7 +137,7 @@ export const UpdatesSettings = () => {
                   onClick={() =>
                     void run(
                       () => bridge.install(ready ? 'restart' : 'download'),
-                      'Could not start the update. Try again.'
+                      t('updates.startError')
                     )
                   }
                 >
@@ -144,29 +147,26 @@ export const UpdatesSettings = () => {
                     <DownloadSimpleIcon size={16} />
                   )}
                   {ready
-                    ? 'Restart and install'
+                    ? t('updates.restartAndInstall')
                     : status.newerVersionAvailable
-                      ? 'Download update'
-                      : 'Check and download'}
+                      ? t('updates.downloadUpdate')
+                      : t('updates.checkAndDownload')}
                 </button>
               )}
             </div>
             <p role="status" className="text-sm text-slate-300">
-              {getUpdateMessage(status)}
+              {updateMessage && t(updateMessage)}
             </p>
             {(error || status.latestCheckFailed) && (
               <p role="alert" className="text-sm text-amber-200">
-                {error ||
-                  'Could not look up the latest version. Try checking again.'}
+                {error || t('updates.latestVersionError')}
               </p>
             )}
           </div>
         </div>
       ) : (
         <p role="status" className="text-slate-300">
-          {bridge
-            ? 'Loading update settings…'
-            : 'Updates are available in the desktop app.'}
+          {bridge ? t('updates.loading') : t('updates.desktopOnly')}
         </p>
       )}
     </div>

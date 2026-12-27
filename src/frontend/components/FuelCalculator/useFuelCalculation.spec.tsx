@@ -69,6 +69,8 @@ const projection: FuelProjectionSnapshot = {
     lastLapDistPct: 0.00005058342503616586,
     lastSessionFlags: 268697600,
     wasOnPitRoad: false,
+    lapStartVirtualEnergy: 0,
+    accumulatedEnergyRefill: 0,
   },
 };
 
@@ -101,6 +103,51 @@ describe('useFuelCalculation channel parity', () => {
     expect(result.current?.lastLapUsage).toBeCloseTo(3.6420249938964844);
     expect(result.current?.avgLaps).toBeCloseTo(3.6037120819091797);
     expect(result.current?.currentLap).toBe(3);
+  });
+
+  it('computes virtual energy metrics and recommended fuel ratio for LMU', async () => {
+    const lmuProjection: FuelProjectionSnapshot = {
+      ...projection,
+      virtualEnergyPct: 40,
+      maxVirtualEnergy: 100,
+      fuelRatio: 0.9,
+      completedLaps: [
+        { ...projection.completedLaps[0], virtualEnergyUsed: 4.2 },
+        { ...projection.completedLaps[1], virtualEnergyUsed: 4.0 },
+      ],
+    };
+    window.channelBridge = {
+      subscribe: <K extends ChannelName>(
+        _channel: K,
+        callback: (payload: ChannelPayloads[K]) => void
+      ) => {
+        callback(lmuProjection as ChannelPayloads[K]);
+        return () => undefined;
+      },
+    };
+
+    const { result } = renderHook(() =>
+      useFuelCalculation(defaultFuelCalculatorSettings.safetyMargin, {
+        ...defaultFuelCalculatorSettings,
+        enableStorage: false,
+        enableLogging: false,
+      })
+    );
+
+    await waitFor(() => expect(result.current).not.toBeNull());
+    const calc = result.current;
+    expect(calc?.isEnergyLimited).toBe(true);
+    expect(calc?.virtualEnergy).toBe(40);
+    expect(calc?.avgVirtualEnergyPerLap).toBeCloseTo(4.1, 5);
+    expect(calc?.lapsWithEnergy).toBeCloseTo(40 / 4.1, 5);
+    expect(calc?.currentFuelRatio).toBe(0.9);
+    // avg fuel per lap / avg VE per lap = litres per percent of VE
+    expect(calc?.recommendedFuelRatio).toBeCloseTo(
+      (calc?.avgLaps ?? 0) / 4.1,
+      5
+    );
+    expect(calc?.energyToFinish).toBeGreaterThan(40);
+    expect(calc?.energyToAdd).toBeCloseTo((calc?.energyToFinish ?? 0) - 40, 5);
   });
 
   it.each([32767, 30])(

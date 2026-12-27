@@ -1,4 +1,5 @@
 import { useContext, useEffect, useState, type ComponentType } from 'react';
+import { useT } from '@irdashies/i18n';
 import { useDashboard } from '@irdashies/context';
 import { BroadcastSettings } from './BroadcastSettings';
 import { BroadcastTickerSettings } from './BroadcastTickerSettings';
@@ -37,6 +38,7 @@ export const BroadcastGroupSettings = ({
 }: {
   active: BroadcastModuleType;
 }) => {
+  const t = useT('widgets/broadcast');
   const { currentDashboard, currentProfile, bridge, onDashboardUpdated } =
     useDashboard();
   const sharedPreview = useContext(SettingsPreviewContext);
@@ -82,7 +84,7 @@ export const BroadcastGroupSettings = ({
                 className="settings-button"
                 onClick={resetModule}
               >
-                Reset module
+                {t('settings.resetModule')}
               </button>
             </div>
           )}

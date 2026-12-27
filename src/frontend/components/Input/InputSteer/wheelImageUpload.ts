@@ -15,10 +15,11 @@ export const MAX_WHEEL_SOURCE_DIMENSION = 4096;
 
 export type WheelImageResult =
   | { ok: true; bytes: Uint8Array; width: number; height: number }
+  /** `error` is a key of the settings translation file. */
   | { ok: false; error: string };
 
 const fail = (error: string): WheelImageResult => ({ ok: false, error });
-const UNREADABLE = 'This image could not be read.';
+const UNREADABLE = 'wheelImage.error.unreadable';
 
 /** Width and height from a PNG's header (its first chunk, IHDR). */
 export const readPngSize = async (file: Blob) =>
@@ -35,7 +36,7 @@ export const prepareWheelImage = async (
   file: File
 ): Promise<WheelImageResult> => {
   if (file.size > MAX_WHEEL_FILE_BYTES) {
-    return fail('Choose an image smaller than 5 MB.');
+    return fail('wheelImage.error.tooManyBytes');
   }
   let size: Awaited<ReturnType<typeof readPngSize>>;
   try {
@@ -43,15 +44,13 @@ export const prepareWheelImage = async (
   } catch {
     return fail(UNREADABLE);
   }
-  if (!size) return fail('Choose a PNG image.');
+  if (!size) return fail('wheelImage.error.notPng');
   if (!size.width || !size.height) return fail(UNREADABLE);
   if (
     size.width > MAX_WHEEL_SOURCE_DIMENSION ||
     size.height > MAX_WHEEL_SOURCE_DIMENSION
   ) {
-    return fail(
-      `Choose an image no larger than ${MAX_WHEEL_SOURCE_DIMENSION} x ${MAX_WHEEL_SOURCE_DIMENSION} px.`
-    );
+    return fail('wheelImage.error.tooManyPixels');
   }
 
   let bitmap: ImageBitmap;

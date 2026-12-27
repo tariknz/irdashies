@@ -1,4 +1,6 @@
-import { useMemo, useState, useEffect } from 'react';
+import { Fragment, useMemo, useState, useEffect } from 'react';
+import { useT } from '@irdashies/i18n';
+import { FuelPitRejoin } from './widgets/FuelPitRejoin';
 import { useDashboard, useFuelProjectionSnapshot } from '@irdashies/context';
 import {
   FuelCalculatorHeader,
@@ -46,6 +48,7 @@ export const FuelCalculatorDisplay = ({
   fuelData,
   ...settings
 }: FuelCalculatorSettings & { fuelData: FuelCalculation | null }) => {
+  const t = useT('widgets/fuel');
   // Visual Edit Mode & Demo Mode
   const { editMode, currentDashboard } = useDashboard();
   const generalSettings = currentDashboard?.generalSettings;
@@ -192,7 +195,7 @@ export const FuelCalculatorDisplay = ({
       ...frozenFuelData,
       fuelLevel: level,
       lapsWithFuel,
-      pitWindowClose: frozenFuelData.currentLap + lapsWithFuel - 1,
+      pitWindowClose: frozenFuelData.pitWindowClose,
       fuelAtFinish,
       targetScenarios: frozenFuelData.targetScenarios,
       maxQualify: qualifyConsumption,
@@ -202,7 +205,8 @@ export const FuelCalculatorDisplay = ({
   const hasSettings = !!settings;
 
   // Safety fallback
-  if (!hasSettings) return <div className="text-red-500">Missing Settings</div>;
+  if (!hasSettings)
+    return <div className="text-red-500">{t('display.missingSettings')}</div>;
 
   if (!editMode && settings?.showOnlyWhenOnTrack && !isOnTrack) return null;
   if (!editMode && !isSessionVisible) return <></>;
@@ -233,6 +237,19 @@ export const FuelCalculatorDisplay = ({
             liveFuelLevel={currentFuelLevel}
             predictiveUsage={predictiveUsage}
             displayData={frozenDisplayData}
+          />
+        );
+      case 'fuelPitRejoin':
+        return (
+          <FuelPitRejoin
+            rejoinPosition={settings.rejoinPosition}
+            rejoinTraffic={settings.rejoinTraffic}
+            rejoinWhen={settings.rejoinWhen}
+            rejoinShowLoss={settings.rejoinShowLoss}
+            rejoinIdentity={settings.rejoinIdentity}
+            labelSize={derivedFontStyles[widgetId]?.labelFontSize}
+            valueSize={derivedFontStyles[widgetId]?.valueFontSize}
+            compact={derivedCompactMode !== 'off'}
           />
         );
       case 'fuelScenarios':
@@ -280,7 +297,7 @@ export const FuelCalculatorDisplay = ({
     }
   };
 
-  const RecursiveWidgetRenderer = ({ node }: { node: LayoutNode }) => {
+  const renderLayout = (node: LayoutNode): React.ReactNode => {
     if (!node || !node.type) return null;
     if (node.type === 'box') {
       const isHorizontalBox = node.direction === 'row';
@@ -312,7 +329,7 @@ export const FuelCalculatorDisplay = ({
           style={{ flex: `${node.weight || 1} 1 0%` }}
         >
           {node.children?.map((child: LayoutNode) => (
-            <RecursiveWidgetRenderer key={child.id} node={child} />
+            <Fragment key={child.id}>{renderLayout(child)}</Fragment>
           ))}
         </div>
       );
@@ -345,9 +362,9 @@ export const FuelCalculatorDisplay = ({
       }}
     >
       {layoutTree ? (
-        <RecursiveWidgetRenderer node={layoutTree} />
+        renderLayout(layoutTree)
       ) : (
-        <div className="text-red-500">Layout Error</div>
+        <div className="text-red-500">{t('display.layoutError')}</div>
       )}
     </div>
   );

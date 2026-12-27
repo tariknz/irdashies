@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createLmuSessionIdentity,
   lmuSessionUniqueId,
+  type LmuSessionRecord,
 } from './sessionIdentity';
 import { mapLmuSession } from './mapSession';
 import { mapLmuTelemetry } from './mapTelemetry';
@@ -62,169 +63,176 @@ describe('lmuSessionUniqueId', () => {
   });
 });
 
+/** An identity on a clock the test moves, in seconds. */
+const setup = (previous: LmuSessionRecord | null = null, startAt = 1000) => {
+  const time = { seconds: startAt };
+  const records: LmuSessionRecord[] = [];
+  const identity = createLmuSessionIdentity({
+    now: () => time.seconds * 1000,
+    previous,
+    onRecord: (record) => records.push(record),
+  });
+  return { identity, records, time };
+};
+
 describe('createLmuSessionIdentity', () => {
   const sample = {
     trackName: 'Algarve International Circuit',
     session: 1,
     serverName: 'Some Server',
-    endET: 3600,
     currentET: 100,
+    gamePhase: 5,
     playerLaps: 2,
+    playerSlot: 0,
   };
 
   it('holds steady while a session runs on', () => {
-    const identity = createLmuSessionIdentity();
+    const { identity, time } = setup();
     const first = identity.observe(sample);
-    const later = identity.observe({
-      ...sample,
-      currentET: 900,
-      playerLaps: 7,
-    });
-    expect(later).toBe(first);
+    expect(identity.lastChange()).toBe('stamp');
+    time.seconds += 800;
+    expect(identity.observe({ ...sample, currentET: 900, playerLaps: 7 })).toBe(
+      first
+    );
     expect(identity.lastChange()).toBeNull();
   });
 
-  it('declares one when the sim reports a session boundary', () => {
-    // Ending an online practice bumps EndSession and changes nothing else:
-    // the window stays open, the clock stops rather than resets, and the grid
-    // empties one driver at a time. Nothing else here would have noticed.
-    const identity = createLmuSessionIdentity();
-    const before = identity.observe({
-      ...sample,
-      sessionStartEvents: 1,
-      sessionEndEvents: 0,
-    });
-    const after = identity.observe({
-      ...sample,
-      sessionStartEvents: 1,
-      sessionEndEvents: 1,
-    });
-    expect(after).not.toBe(before);
-    expect(identity.lastChange()).toBe('event');
-  });
-
-  it('declares one when the sim reports a session starting', () => {
-    const identity = createLmuSessionIdentity();
-    const before = identity.observe({ ...sample, sessionStartEvents: 1 });
-    const after = identity.observe({ ...sample, sessionStartEvents: 2 });
-    expect(after).not.toBe(before);
-    expect(identity.lastChange()).toBe('event');
-  });
-
-  it('holds steady while the counters do, clock running on', () => {
-    const identity = createLmuSessionIdentity();
-    const first = identity.observe({
-      ...sample,
-      sessionStartEvents: 1,
-      sessionEndEvents: 0,
-    });
-    expect(
-      identity.observe({
+  it('gives one id from the grid to the finish', () => {
+    // Phases and clock from the Imola race, whose end time changed three
+    // times on the way and used to give it four ids.
+    const { identity, time } = setup();
+    const ids = [
+      [0, 10],
+      [3, 67],
+      [3, 127.2],
+      [5, 127.8],
+      [5, 1900],
+      [8, 1940],
+      [8, 1990],
+    ].map(([gamePhase, currentET]) => {
+      time.seconds = 1000 + currentET;
+      return identity.observe({
         ...sample,
-        currentET: 2000,
-        sessionStartEvents: 1,
-        sessionEndEvents: 0,
-      })
-    ).toBe(first);
-    expect(identity.lastChange()).toBeNull();
+        session: 10,
+        gamePhase,
+        currentET,
+      });
+    });
+    expect(new Set(ids).size).toBe(1);
   });
 
-  it('prefers the sim’s word over the clock heuristic', () => {
-    // Both fire at once on a roll; the log should say which it was, and the
-    // sim stating it is better evidence than this inferring it.
-    const identity = createLmuSessionIdentity();
-    identity.observe({ ...sample, currentET: 3500, sessionEndEvents: 0 });
-    identity.observe({ ...sample, currentET: 1, sessionEndEvents: 1 });
-    expect(identity.lastChange()).toBe('event');
+  it('gives a new id when the track, type or server changes', () => {
+    for (const other of [
+      { trackName: 'Spa' },
+      { session: 10 },
+      { serverName: 'Another Server' },
+    ]) {
+      const { identity } = setup();
+      const before = identity.observe(sample);
+      expect(identity.observe({ ...sample, ...other })).not.toBe(before);
+      expect(identity.lastChange()).toBe('stamp');
+    }
   });
 
-  it('ignores a sim that reports no counters at all', () => {
-    // A build that does not fill them falls through to the heuristics.
-    const identity = createLmuSessionIdentity();
-    const first = identity.observe(sample);
-    expect(identity.observe({ ...sample, currentET: 200 })).toBe(first);
-    expect(identity.lastChange()).toBeNull();
-  });
-
-  it('declares a new session when the clock goes backwards', () => {
-    // The case nothing else can see: a server rolling its practice session.
-    // Same track, same type, same server, same length -- only the clock says.
-    const identity = createLmuSessionIdentity();
+  it('gives a new id when the clock goes backwards', () => {
+    const { identity, time } = setup();
     const before = identity.observe({ ...sample, currentET: 3500 });
-    const after = identity.observe({ ...sample, currentET: 4 });
-    expect(after).not.toBe(before);
+    time.seconds += 1;
+    expect(identity.observe({ ...sample, currentET: 4 })).not.toBe(before);
     expect(identity.lastChange()).toBe('clock');
+    const after = identity.current();
+    time.seconds += 1;
+    expect(identity.observe({ ...sample, currentET: 5 })).toBe(after);
+    expect(identity.lastChange()).toBeNull();
   });
 
-  it('declares one when the lap count goes backwards', () => {
-    // Catches a roll whose clock happens to land near where the last ended.
-    const identity = createLmuSessionIdentity();
-    const before = identity.observe({ ...sample, playerLaps: 11 });
-    const after = identity.observe({ ...sample, playerLaps: 0 });
-    expect(after).not.toBe(before);
-    expect(identity.lastChange()).toBe('laps');
+  it('never gives a restarted race the id of the race before', () => {
+    const { identity, time } = setup();
+    const seen = new Set<number>();
+    for (let race = 0; race < 4; race += 1) {
+      seen.add(identity.observe({ ...sample, session: 10, currentET: 5 }));
+      time.seconds += 300;
+      identity.observe({ ...sample, session: 10, currentET: 305 });
+    }
+    expect(seen.size).toBe(4);
+  });
+
+  it('gives a new id to a session that starts again after it was over', () => {
+    // Its clock can land close to where the last one ended.
+    const { identity, time } = setup();
+    const before = identity.observe({ ...sample, gamePhase: 8 });
+    time.seconds += 5;
+    expect(
+      identity.observe({ ...sample, gamePhase: 0, currentET: 101 })
+    ).not.toBe(before);
+    expect(identity.lastChange()).toBe('restart');
+  });
+
+  it('keeps the id when a finished session is paused and resumed', () => {
+    const { identity } = setup();
+    const before = identity.observe({ ...sample, gamePhase: 8 });
+    identity.observe({ ...sample, gamePhase: 9 });
+    expect(identity.observe({ ...sample, gamePhase: 8 })).toBe(before);
+  });
+
+  it('gives a new id when the clock runs ahead of real time', () => {
+    // Another server without a name, further into the same kind of session.
+    const { identity, time } = setup();
+    const before = identity.observe(sample);
+    time.seconds += 60;
+    expect(identity.observe({ ...sample, currentET: 900 })).not.toBe(before);
+    expect(identity.lastChange()).toBe('jump');
+  });
+
+  it('keeps the id after leaving to the menu and rejoining', () => {
+    const { identity, time } = setup();
+    const before = identity.observe(sample);
+    // The last frame stays readable the whole time.
+    for (let minute = 0; minute < 40; minute += 1) {
+      time.seconds += 60;
+      identity.observe(sample);
+    }
+    expect(identity.observe({ ...sample, currentET: 100 + 40 * 60 })).toBe(
+      before
+    );
+  });
+
+  it('gives a new id to a later session joined from the menu', () => {
+    const { identity, time } = setup();
+    const before = identity.observe(sample);
+    time.seconds += 40 * 60;
+    expect(identity.observe({ ...sample, currentET: 700 })).not.toBe(before);
+  });
+
+  it('keeps the id through a long pause', () => {
+    const { identity, time } = setup();
+    const before = identity.observe(sample);
+    time.seconds += 3600;
+    expect(identity.observe({ ...sample, currentET: 100.2 })).toBe(before);
   });
 
   it('tolerates the clock jittering on a 5 Hz source', () => {
     // Scoring publishes at 5 Hz and the loop reads it at 125, so a repeated
     // or slightly stale read is ordinary and must not look like a new session.
-    const identity = createLmuSessionIdentity();
+    const { identity } = setup();
     const first = identity.observe({ ...sample, currentET: 100 });
     expect(identity.observe({ ...sample, currentET: 99.2 })).toBe(first);
     expect(identity.observe({ ...sample, currentET: 98.5 })).toBe(first);
     expect(identity.lastChange()).toBeNull();
   });
 
-  it('settles after a roll instead of advancing every tick', () => {
-    const identity = createLmuSessionIdentity();
-    identity.observe({ ...sample, currentET: 3500 });
-    const rolled = identity.observe({ ...sample, currentET: 2 });
-    expect(identity.observe({ ...sample, currentET: 3 })).toBe(rolled);
-    expect(identity.observe({ ...sample, currentET: 10 })).toBe(rolled);
-    expect(identity.lastChange()).toBeNull();
-  });
-
-  it('gives each roll its own id, not just the first', () => {
-    const identity = createLmuSessionIdentity();
-    const seen = new Set<number>();
-    for (let roll = 0; roll < 3; roll += 1) {
-      identity.observe({ ...sample, currentET: 3500 });
-      seen.add(identity.observe({ ...sample, currentET: 1 }));
-    }
-    expect(seen.size).toBe(3);
-  });
-
-  it('declares one when the session length changes', () => {
-    // A different length is a different session even at the same type.
-    const identity = createLmuSessionIdentity();
-    const before = identity.observe(sample);
-    const after = identity.observe({ ...sample, endET: 1800 });
-    expect(after).not.toBe(before);
-    expect(identity.lastChange()).toBe('stamp');
-  });
-
-  it('declares one on a track change', () => {
-    const identity = createLmuSessionIdentity();
-    const before = identity.observe(sample);
-    const after = identity.observe({ ...sample, trackName: 'Spa' });
-    expect(after).not.toBe(before);
-    expect(identity.lastChange()).toBe('stamp');
-  });
-
-  it('returns to a session it has already seen', () => {
-    // Practice -> race -> practice. The first practice's id comes back, and
-    // with it whatever was stored under it, which is the point of a stable id.
-    const identity = createLmuSessionIdentity();
-    const practice = identity.observe(sample);
-    identity.observe({ ...sample, session: 10 });
-    expect(identity.observe(sample)).toBe(practice);
+  it('gives a new id when the lap count goes backwards in one slot', () => {
+    const { identity } = setup();
+    const before = identity.observe({ ...sample, playerLaps: 11 });
+    expect(identity.observe({ ...sample, playerLaps: 0 })).not.toBe(before);
+    expect(identity.lastChange()).toBe('laps');
   });
 
   it('keeps the session when the player rejoins in another slot', () => {
     // Dropped from the server after 12 laps and back in the same practice:
     // LMU hands out a new slot whose count starts at 0. Reconnecting to the
     // same event is the same session and should keep its history.
-    const identity = createLmuSessionIdentity();
+    const { identity } = setup();
     const first = identity.observe({
       ...sample,
       playerLaps: 12,
@@ -237,45 +245,171 @@ describe('createLmuSessionIdentity', () => {
     expect(identity.lastChange()).toBeNull();
   });
 
-  it('still declares one when the same slot goes backwards', () => {
-    const identity = createLmuSessionIdentity();
-    const before = identity.observe({
-      ...sample,
-      playerLaps: 11,
-      playerSlot: 4,
-    });
-    const after = identity.observe({ ...sample, playerLaps: 0, playerSlot: 4 });
-    expect(after).not.toBe(before);
-    expect(identity.lastChange()).toBe('laps');
+  it('ignores a blank track or server while the sim fills them in', () => {
+    const { identity } = setup();
+    const first = identity.observe({ ...sample, serverName: '' });
+    expect(identity.observe(sample)).toBe(first);
+    expect(identity.observe({ ...sample, trackName: '' })).toBe(first);
+    expect(identity.observe(sample)).toBe(first);
   });
 
-  it('ignores a missing player lap count rather than reading it as zero', () => {
-    // Spectating or sitting in the garage is not a lap count going backwards.
-    const identity = createLmuSessionIdentity();
-    const first = identity.observe(sample);
-    expect(identity.observe({ ...sample, playerLaps: undefined })).toBe(first);
-    expect(identity.observe({ ...sample, playerLaps: 3 })).toBe(first);
+  it('keeps the id when the sim reports the end, and says it ended', () => {
+    // The results stay on screen until the next session loads.
+    const { identity, time } = setup();
+    const before = identity.observe(sample);
+    expect(identity.ended()).toBe(false);
+    expect(identity.observe({ ...sample, sessionEnded: true })).toBe(before);
+    expect(identity.observe(sample)).toBe(before);
+    expect(identity.ended()).toBe(true);
+    // Rejoined: the clock runs on.
+    time.seconds += 60;
+    expect(identity.observe({ ...sample, currentET: 160 })).toBe(before);
+    expect(identity.ended()).toBe(false);
   });
 
   it('has no id before the first observation', () => {
-    // Which is why the bridge observes before it maps a session: reading
-    // current() first published SubSessionID 0 on the first snapshot of a run,
-    // then a spurious session change on the next one.
-    const identity = createLmuSessionIdentity();
+    const { identity } = setup();
     expect(identity.current()).toBe(0);
-  });
-
-  it('never reports the reserved zero once observed', () => {
-    const identity = createLmuSessionIdentity();
     expect(identity.observe({})).toBeGreaterThan(0);
   });
 
-  it('forgets everything on reset', () => {
-    const identity = createLmuSessionIdentity();
-    identity.observe(sample);
-    identity.reset();
-    expect(identity.current()).toBe(0);
+  it('says when it gives a no-track read an id, so a snapshot can name it', () => {
+    const { identity } = setup();
+    const unnamed = identity.observe({ ...sample, trackName: '' });
+    expect(identity.lastChange()).toBe('unnamed');
+    expect(identity.observe({ ...sample, trackName: '' })).toBe(unnamed);
     expect(identity.lastChange()).toBeNull();
+    expect(identity.observe(sample)).not.toBe(unnamed);
+    expect(identity.lastChange()).toBe('stamp');
+    // Once a session is named, a no-track read keeps its id quietly.
+    const named = identity.current();
+    expect(identity.observe({ ...sample, trackName: '' })).toBe(named);
+    expect(identity.lastChange()).toBeNull();
+  });
+
+  describe('across a gap in reading', () => {
+    const stored = (change: Partial<LmuSessionRecord> = {}) => ({
+      id: 4242,
+      trackName: sample.trackName,
+      session: sample.session,
+      serverName: sample.serverName,
+      clock: 100,
+      movedAt: 1_000_000,
+      seenAt: 1_000_000,
+      over: false,
+      endedAt: null,
+      ...change,
+    });
+
+    it('keeps the id over an app restart in the same session', () => {
+      const { identity } = setup(stored(), 1000 + 120);
+      // A blank first read must not use up the stored session.
+      identity.observe({ ...sample, trackName: '' });
+      expect(identity.observe({ ...sample, currentET: 220 })).toBe(4242);
+      expect(identity.lastChange()).toBe('resumed');
+      identity.observe({ ...sample, currentET: 220 });
+      expect(identity.lastChange()).toBeNull();
+    });
+
+    it.each([
+      ['the clock is behind', { currentET: 10 }, 120, {}],
+      ['the clock is too far ahead', { currentET: 900 }, 120, {}],
+      ['the reading is from the day before', { currentET: 500 }, 86_400, {}],
+      ['a new practice stands at the same clock', {}, 86_400, {}],
+      ['the stored session was over', { currentET: 105 }, 120, { over: true }],
+      ['it is another track', { trackName: 'Spa' }, 120, {}],
+    ])('gives a new id when %s', (_, change, gap, record) => {
+      const { identity } = setup(stored(record), 1000 + gap);
+      expect(identity.observe({ ...sample, ...change })).not.toBe(4242);
+    });
+
+    it('keeps the id when the sim drops out and comes back', () => {
+      const { identity, time } = setup();
+      const before = identity.observe(sample);
+      identity.reset();
+      expect(identity.current()).toBe(0);
+      expect(identity.lastChange()).toBeNull();
+      time.seconds += 30;
+      expect(identity.observe({ ...sample, currentET: 130 })).toBe(before);
+    });
+
+    it('keeps the id over an app restart during a long pause', () => {
+      const before = setup();
+      const id = before.identity.observe(sample);
+      for (let minute = 0; minute < 40; minute += 1) {
+        before.time.seconds += 60;
+        before.identity.observe({ ...sample, gamePhase: 9 });
+      }
+      const record = before.records.at(-1) ?? null;
+      expect(record).toMatchObject({ clock: 100, movedAt: 1_000_000 });
+
+      const at = before.time.seconds + 60;
+      // Still paused, and resumed while the app was closed.
+      for (const currentET of [100, 150]) {
+        const { identity } = setup(record, at);
+        expect(identity.observe({ ...sample, currentET })).toBe(id);
+        expect(identity.lastChange()).toBe('resumed');
+      }
+      // Further on than the time unread allows: a later session.
+      const { identity } = setup(record, at);
+      expect(identity.observe({ ...sample, currentET: 700 })).not.toBe(id);
+    });
+
+    it('keeps the id over a short dropout during a long pause', () => {
+      const { identity, time } = setup();
+      const before = identity.observe(sample);
+      time.seconds += 3600;
+      identity.observe(sample);
+      identity.reset();
+      time.seconds += 30;
+      expect(identity.observe(sample)).toBe(before);
+    });
+
+    it('remembers over an app restart that the session ended', () => {
+      const before = setup();
+      const id = before.identity.observe(sample);
+      before.time.seconds += 5;
+      before.identity.observe({ ...sample, sessionEnded: true });
+      const record = before.records.at(-1) ?? null;
+      expect(record).toMatchObject({ id, endedAt: 100 });
+
+      const { identity, records, time } = setup(record, 1000 + 60);
+      expect(identity.ended()).toBe(false);
+      expect(identity.observe(sample)).toBe(id);
+      expect(identity.ended()).toBe(true);
+      // Rejoined: the clock runs on, and that is stored at once too.
+      time.seconds += 5;
+      expect(identity.observe({ ...sample, currentET: 105 })).toBe(id);
+      expect(identity.ended()).toBe(false);
+      expect(records.at(-1)).toMatchObject({ clock: 105, endedAt: null });
+    });
+
+    it('remembers the end over a dropout, but not for the next session', () => {
+      const { identity, time } = setup();
+      identity.observe({ ...sample, sessionEnded: true });
+      identity.reset();
+      expect(identity.ended()).toBe(false);
+      time.seconds += 5;
+      identity.observe(sample);
+      expect(identity.ended()).toBe(true);
+      identity.observe({ ...sample, session: 10 });
+      expect(identity.ended()).toBe(false);
+    });
+
+    it('hands over a record at once, then only now and then', () => {
+      const { identity, records, time } = setup();
+      const id = identity.observe(sample);
+      expect(records).toEqual([
+        expect.objectContaining({ id, clock: 100, over: false }),
+      ]);
+      for (let second = 1; second <= 60; second += 1) {
+        time.seconds += 1;
+        identity.observe({ ...sample, currentET: 100 + second });
+      }
+      expect(records.map((record) => record.clock)).toEqual([100, 130, 160]);
+      identity.observe({ ...sample, currentET: 160, gamePhase: 8 });
+      expect(records.at(-1)).toMatchObject({ clock: 160, over: true });
+    });
   });
 });
 
@@ -291,7 +425,6 @@ describe('both mappers report the same session', () => {
       trackName: raw.trackName,
       session: raw.session,
       serverName: raw.serverName,
-      endET: raw.endET,
       currentET: raw.currentET,
       playerLaps: 3,
     });
@@ -317,7 +450,6 @@ describe('both mappers report the same session', () => {
         trackName: raw.trackName,
         session: raw.session,
         serverName: raw.serverName,
-        endET: raw.endET,
         currentET,
       });
 

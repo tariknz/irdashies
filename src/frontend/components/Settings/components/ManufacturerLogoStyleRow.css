@@ -1,0 +1,69 @@
+/* Keep native select behaviour and a text-only fallback in older browsers. */
+@supports (appearance: base-select) {
+  .manufacturer-logo-style,
+  .manufacturer-logo-style::picker(select) {
+    appearance: base-select;
+  }
+
+  .manufacturer-logo-style {
+    width: 14rem;
+    gap: 10px;
+  }
+
+  .manufacturer-logo-style::picker-icon {
+    display: none;
+  }
+
+  .manufacturer-logo-style::picker(select) {
+    margin-block: 4px;
+    border: 1px solid var(--color-settings-boundary);
+    border-radius: 6px;
+    background: var(--color-settings-control);
+    color: var(--color-slate-200);
+  }
+
+  .manufacturer-logo-style option {
+    padding: 4px 12px;
+    gap: 10px;
+  }
+
+  .manufacturer-logo-style option:is(:checked, :hover, :focus-visible) {
+    background: var(--color-slate-700);
+  }
+
+  .manufacturer-logo-style option::checkmark {
+    order: 1;
+    margin-left: auto;
+  }
+
+  .manufacturer-logo-style::before,
+  .manufacturer-logo-style option::before {
+    content: '';
+    flex: none;
+    width: 36px;
+    height: 22px;
+    background: center / 36px no-repeat;
+  }
+
+  :is(
+      .manufacturer-logo-style,
+      .manufacturer-logo-style option
+    )[data-logo='colour']::before {
+    background-image: url('../../../assets/img/manufacturers/ford.svg');
+  }
+
+  :is(
+      .manufacturer-logo-style,
+      .manufacturer-logo-style option
+    )[data-logo='monochrome']::before {
+    background-image: url('../../../assets/img/manufacturers/ford-mono.svg');
+    filter: brightness(0) invert(1);
+  }
+
+  :is(
+      .manufacturer-logo-style,
+      .manufacturer-logo-style option
+    )[data-logo='png']::before {
+    background-image: url('../../../../../tools/car_logos/logos/ford.png');
+  }
+}

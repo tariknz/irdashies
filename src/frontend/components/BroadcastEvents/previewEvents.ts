@@ -15,9 +15,9 @@ const DEMO_KINDS: readonly EventKind[] = [
   'checkered',
 ];
 
-const DEMO_DETAIL: Partial<Record<EventKind, string>> = {
-  fastestLap: '1:47.382',
-  pitStop: 'Pit lane 38.4s',
+const DEMO_DETAIL: Partial<Record<EventKind, Partial<BroadcastEvent>>> = {
+  fastestLap: { lapTime: '1:47.382' },
+  pitStop: { pitLaneSeconds: 38.4 },
 };
 
 /** Flags that belong to the whole field rather than one car. */
@@ -44,6 +44,6 @@ export const previewEvent = (
     kind,
     carIdx,
     lap: n + 1,
-    detail: DEMO_DETAIL[kind],
+    ...DEMO_DETAIL[kind],
   };
 };

@@ -758,6 +758,231 @@ describe('IncidentProcessor', () => {
     });
   });
 
+  describe('on LMU', () => {
+    const TICK = 0.05;
+    interface LmuCar {
+      kmh?: number;
+      off?: boolean;
+      pit?: boolean;
+      garage?: boolean;
+      finish?: number;
+      penalties?: number;
+      contact?: [time: number, strength: number];
+    }
+    const setup = () => {
+      const processor = new IncidentProcessor();
+      processor.init(raceSession());
+      const incidents: Incident[] = [];
+      let time = 100;
+      let progress = 0.2;
+      const lmuFrame = (
+        car: LmuCar,
+        { over = false, state = SessionState.Racing } = {}
+      ) =>
+        frame({
+          SessionTime: { value: [time] },
+          SessionState: { value: [state] },
+          CarIdxLapDistPct: { value: [progress] },
+          CarIdxTrackSurface: {
+            value: [
+              car.garage ? TrackLocation.InPitStall : TrackLocation.OnTrack,
+            ],
+          },
+          CarIdxOnPitRoad: { value: [car.pit === true || car.garage === true] },
+          LmuCarIdxSpeed: { value: [(car.kmh ?? 150) / 3.6] },
+          LmuCarIdxOffTrack: { value: [car.off ? 1 : 0] },
+          LmuCarIdxFinishStatus: { value: [car.finish ?? 0] },
+          LmuCarIdxPenalties: { value: [car.penalties ?? 0] },
+          LmuCarIdxContactTime: { value: [car.contact?.[0] ?? 0] },
+          LmuCarIdxContactStrength: { value: [car.contact?.[1] ?? 0] },
+          LmuSessionOver: { value: [over] },
+        });
+      const read = (built: Telemetry) => {
+        processor.onFrame(built);
+        incidents.push(...processor.snapshot());
+      };
+      const drive = (
+        seconds: number,
+        car: LmuCar = {},
+        options: { over?: boolean; state?: number; readsPerTick?: number } = {}
+      ) => {
+        for (let i = 0; i < Math.round(seconds / TICK); i += 1) {
+          time += TICK;
+          progress += ((car.kmh ?? 150) / 3.6) * (TICK / 5000);
+          const built = lmuFrame(car, options);
+          for (let n = 0; n < (options.readsPerTick ?? 1); n += 1) read(built);
+        }
+      };
+      /** Hard race braking, 75 km/h per second, to a standstill. */
+      const stop = (from = 150, car: LmuCar = {}) => {
+        for (let kmh = from; kmh > 0; kmh -= 75 * TICK)
+          drive(TICK, { ...car, kmh });
+      };
+      return {
+        incidents,
+        types: () => incidents.map((incident) => incident.type),
+        drive,
+        stop,
+        now: () => time,
+        moveTo: (pct: number) => {
+          progress = pct;
+        },
+      };
+    };
+
+    it('keeps detecting when the same clock reading arrives twice', () => {
+      const car = setup();
+      car.drive(2, {}, { readsPerTick: 2 });
+      car.drive(1, { off: true }, { readsPerTick: 2 });
+      car.drive(1, { kmh: 80, pit: true }, { readsPerTick: 2 });
+      expect(car.types()).toEqual([
+        IncidentType.OffTrack,
+        IncidentType.PitEntry,
+      ]);
+    });
+
+    it('reports a car off track, but not on the way to the grid or once finished', () => {
+      const car = setup();
+      car.drive(1, { off: true }, { state: SessionState.ParadeLaps });
+      car.drive(1);
+      expect(car.types()).toEqual([]);
+      car.drive(1, { off: true });
+      expect(car.types()).toEqual([IncidentType.OffTrack]);
+      car.drive(6);
+      car.drive(1, { off: true, finish: 1 });
+      expect(car.types()).toEqual([IncidentType.OffTrack]);
+    });
+
+    it('reports a hard contact once and leaves a light one out', () => {
+      const car = setup();
+      car.drive(2);
+      car.drive(2, { contact: [car.now(), 1082] });
+      expect(car.types()).toEqual([]);
+      car.drive(2, { contact: [car.now(), 2630] });
+      expect(car.types()).toEqual([IncidentType.Crash]);
+      expect(car.incidents[0].debug?.trigger).toBe('impact');
+    });
+
+    it('ignores a contact from before the car was first seen', () => {
+      const car = setup();
+      car.drive(10, { contact: [95, 4000] });
+      expect(car.types()).toEqual([]);
+    });
+
+    it('does not report the stop a contact caused as a second crash', () => {
+      const car = setup();
+      car.drive(2);
+      const contact: [number, number] = [car.now(), 3764];
+      car.drive(5, { contact });
+      car.stop(150, { contact });
+      car.drive(12, { kmh: 0, contact });
+      expect(car.types()).toEqual([IncidentType.Crash]);
+    });
+
+    it('lists a car sliding off after its crash as off track, not as another crash', () => {
+      const session = raceSession();
+      const driver = session.DriverInfo.Drivers[0];
+      session.DriverInfo.Drivers.push({ ...driver, CarIdx: 1, CarNumber: '7' });
+      const processor = new IncidentProcessor();
+      processor.init(session);
+      const seen: string[] = [];
+      for (let i = 0; i < 200; i += 1) {
+        const time = 100 + i * TICK;
+        const progress = 0.2 + i * 0.0004;
+        const hit = time > 102;
+        processor.onFrame(
+          frame({
+            SessionTime: { value: [time] },
+            CarIdxLapDistPct: { value: [progress, progress] },
+            CarIdxLap: { value: [3, 3] },
+            CarIdxTrackSurface: {
+              value: [TrackLocation.OnTrack, TrackLocation.OnTrack],
+            },
+            CarIdxSessionFlags: { value: [0, 0] },
+            CarIdxOnPitRoad: { value: [false, false] },
+            LmuCarIdxOffTrack: { value: [time > 107.2 ? 1 : 0, 0] },
+            LmuCarIdxFinishStatus: { value: [0, 0] },
+            LmuCarIdxContactTime: {
+              value: [hit ? 102 : 0, time > 107 ? 107 : 0],
+            },
+            LmuCarIdxContactStrength: {
+              value: [hit ? 3000 : 0, time > 107 ? 3000 : 0],
+            },
+          })
+        );
+        for (const incident of processor.snapshot())
+          seen.push(`${incident.carIdx} ${incident.type}`);
+      }
+      expect(seen).toEqual(['0 Crash', '1 Crash', '0 OffTrack']);
+    });
+
+    it('does not report a driver who stops and returns to the garage', () => {
+      const car = setup();
+      car.drive(2);
+      car.stop();
+      car.drive(6, { kmh: 0 });
+      car.moveTo(0.95);
+      car.drive(5, { kmh: 0, garage: true });
+      expect(car.types()).toEqual([]);
+    });
+
+    it('reports a car that stays stopped, or drives on after a stop', () => {
+      const stranded = setup();
+      stranded.drive(2);
+      stranded.stop();
+      stranded.drive(7, { kmh: 0 });
+      expect(stranded.types()).toEqual([]);
+      stranded.drive(20, { kmh: 0 });
+      expect(stranded.types()).toEqual([IncidentType.Crash]);
+
+      const spun = setup();
+      spun.drive(2);
+      spun.stop();
+      spun.drive(3, { kmh: 0 });
+      spun.drive(3, { kmh: 60 });
+      expect(spun.types()).toEqual([IncidentType.Crash]);
+    });
+
+    it('does not wait for the garage after contact', () => {
+      const car = setup();
+      car.drive(2);
+      const contact: [number, number] = [car.now(), 400];
+      car.stop(150, { contact });
+      car.drive(2, { kmh: 0, contact });
+      expect(car.types()).toEqual([IncidentType.Crash]);
+    });
+
+    it('leaves out the drive in after the finish and after time is up', () => {
+      const finished = setup();
+      finished.drive(2, { finish: 1 });
+      finished.drive(5, { kmh: 80, pit: true, finish: 1 });
+      expect(finished.types()).toEqual([]);
+
+      const timeUp = setup();
+      timeUp.drive(2);
+      timeUp.drive(5, { kmh: 80, pit: true }, { over: true });
+      expect(timeUp.types()).toEqual([]);
+    });
+
+    it('still reports a car racing to the line after the leader has finished', () => {
+      const car = setup();
+      car.drive(2, {}, { state: SessionState.CoolDown });
+      car.stop();
+      car.drive(10, { kmh: 0 }, { state: SessionState.CoolDown });
+      expect(car.types()).toEqual([IncidentType.Crash]);
+    });
+
+    it('reports each new penalty, but not one already there or served', () => {
+      const car = setup();
+      car.drive(2, { penalties: 1 });
+      expect(car.types()).toEqual([]);
+      car.drive(6, { penalties: 2 });
+      expect(car.types()).toEqual([IncidentType.BlackFlag]);
+      car.drive(6, { penalties: 1 });
+      expect(car.types()).toEqual([IncidentType.BlackFlag]);
+    });
+  });
+
   it('clears car state when entering a session', () => {
     const processor = new IncidentProcessor();
     processor.init(raceSession());

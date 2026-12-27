@@ -4,6 +4,7 @@ import {
   type Session,
   type Telemetry,
 } from '@irdashies/types';
+import { PitRoadBoundaries } from './pitStop/PitRoadBoundaries';
 import { simSessionOf } from '../league/simSession';
 import { parseTrackLength } from './RadarProcessor';
 
@@ -40,6 +41,9 @@ class Crossings {
 
 /** One observer for the whole grid. Only confirmed positions leave the processor. */
 export class PitLaneProcessor {
+  private readonly road = new PitRoadBoundaries();
+  private readonly roadEntry = new Crossings();
+  private readonly roadExit = new Crossings();
   private readonly entry = new Crossings();
   private readonly exit = new Crossings();
   private readonly drivers = new Set<number>();
@@ -70,6 +74,9 @@ export class PitLaneProcessor {
   reset() {
     this.lastTime = undefined;
     this.previousPct.length = 0;
+    this.road.reset();
+    this.roadEntry.reset();
+    this.roadExit.reset();
     this.entry.reset();
     this.exit.reset();
   }
@@ -103,7 +110,13 @@ export class PitLaneProcessor {
     if (time === this.lastTime) return;
     const dt = time - (this.lastTime ?? time);
     this.lastTime = time;
-    if (this.entry.confirmed && this.exit.confirmed) return;
+    if (
+      this.entry.confirmed &&
+      this.exit.confirmed &&
+      this.roadEntry.confirmed &&
+      this.roadExit.confirmed
+    )
+      return;
 
     let update: Partial<PitLaneTrackData> | undefined;
     const count = Math.min(flags.length, positions.length, surfaces.length);
@@ -119,9 +132,36 @@ export class PitLaneProcessor {
       this.previousPct[car] = pct;
       this.previousPit[car] = inPit;
       this.previousSurface[car] = to;
+      if (!this.drivers.has(car)) {
+        this.road.clear(car);
+        continue;
+      }
+      const outer = this.road.observe(
+        car,
+        time,
+        dt,
+        prev,
+        pct,
+        from,
+        to,
+        wasIn,
+        inPit,
+        this.length
+      );
+      if (outer) {
+        const boundary = (inPit ? this.roadEntry : this.roadExit).observe(
+          car,
+          outer.time,
+          outer.pct,
+          this.length
+        );
+        if (boundary !== undefined) {
+          update ??= {};
+          update[inPit ? 'pitRoadEntryPct' : 'pitRoadExitPct'] = boundary;
+        }
+      }
       if (
         wasIn === inPit ||
-        !this.drivers.has(car) ||
         !Number.isFinite(prev) ||
         !Number.isFinite(pct) ||
         prev < 0 ||

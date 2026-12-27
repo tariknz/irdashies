@@ -4,6 +4,7 @@ import { ToggleSwitch } from './ToggleSwitch';
 import { ReorderControls } from './ReorderControls';
 import { SettingCheckboxRow } from './SettingToggleRow';
 import { SortableItemProps } from '../../SortableList';
+import { useT } from '@irdashies/i18n';
 
 interface DraggableSettingItemProps {
   label: string;
@@ -32,6 +33,7 @@ export function DraggableSettingItem({
   hideWhenEmpty,
   children,
 }: DraggableSettingItemProps) {
+  const t = useT('settings');
   const [expanded, setExpanded] = useState<boolean>();
   if (!enabled && expanded !== undefined) setExpanded(undefined);
 
@@ -61,7 +63,7 @@ export function DraggableSettingItem({
         >
           <div
             {...dragHandleProps}
-            title={`Drag to reorder ${label}`}
+            title={t('control.dragToReorder', { label })}
             className="grid h-9 w-6 shrink-0 cursor-grab place-items-center rounded text-slate-400 hover:bg-settings-hover hover:text-slate-100 active:cursor-grabbing"
           >
             <DotsSixVerticalIcon size={18} weight="bold" aria-hidden />
@@ -70,7 +72,7 @@ export function DraggableSettingItem({
             <button
               type="button"
               className="flex min-h-9 min-w-0 flex-1 items-center gap-1.5 rounded text-left hover:text-accent-200"
-              aria-label={`${label} options`}
+              aria-label={t('control.itemOptions.ariaLabel', { label })}
               aria-expanded={open}
               onClick={() => setExpanded(!open)}
             >
@@ -108,14 +110,14 @@ export function DraggableSettingItem({
         {open && (
           <div
             role="group"
-            aria-label={`${label} settings`}
+            aria-label={t('control.itemSettings.ariaLabel', { label })}
             className="relative flex flex-col gap-2 py-1 pl-8 before:absolute before:inset-y-1 before:left-3 before:w-px before:bg-slate-700"
           >
             {children}
             {hideWhenEmpty && (
               <SettingCheckboxRow
-                title="Hide when empty"
-                description="The overlay resizes as columns appear or disappear."
+                title={t('control.hideWhenEmpty.title')}
+                description={t('control.hideWhenEmpty.description')}
                 {...hideWhenEmpty}
               />
             )}

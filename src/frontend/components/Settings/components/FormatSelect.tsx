@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import { CaretDownIcon } from '@phosphor-icons/react';
 import { SettingsPopover } from './SettingsPopover';
+import { useT } from '@irdashies/i18n';
 
 export interface FormatSelectProps<T extends string> {
   /** Shown beside the control, e.g. the simulator the formats belong to. */
@@ -32,20 +33,21 @@ export const FormatSelect = <T extends string>({
   renderOption,
   onChange,
 }: FormatSelectProps<T>) => {
+  const t = useT('settings');
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const listId = useId();
 
   return (
     <div className="relative settings-option-row">
-      <span>{label} rating format</span>
+      <span>{t('control.ratingFormat', { label })}</span>
       <button
         ref={trigger}
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
-        aria-label={`${label} rating format`}
+        aria-label={t('control.ratingFormat', { label })}
         onClick={() => setOpen((wasOpen) => !wasOpen)}
         onKeyDown={(event) => {
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -64,7 +66,7 @@ export const FormatSelect = <T extends string>({
         anchorRef={trigger}
         onClose={() => setOpen(false)}
         role="listbox"
-        label={`${label} rating formats`}
+        label={t('control.ratingFormats', { label })}
         id={listId}
       >
         {options.map((option, index) => (

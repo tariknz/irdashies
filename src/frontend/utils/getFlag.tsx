@@ -1,20 +1,21 @@
 import { GlobalFlags } from '@irdashies/types';
 
-export type FlagLabel =
-  | 'BLACK FLAG'
-  | 'CHECKERED'
-  | 'RED'
-  | 'DISQUALIFIED'
-  | 'MEATBALL'
-  | 'YELLOW'
-  | 'GREEN'
-  | 'BLUE FLAG'
-  | 'DEBRIS'
-  | 'WHITE'
-  | 'NO FLAG';
+/** Its words are `common:flag.<name>`. */
+export type FlagName =
+  | 'black'
+  | 'checkered'
+  | 'red'
+  | 'disqualified'
+  | 'meatball'
+  | 'yellow'
+  | 'green'
+  | 'blue'
+  | 'debris'
+  | 'white'
+  | 'none';
 
 export interface FlagInfo {
-  label: FlagLabel;
+  flag: FlagName;
   color: string;
 }
 
@@ -36,21 +37,21 @@ export const getFlag = (sessionFlags: number): FlagInfo => {
 
   // 1. ABSOLUTE PRIORITY Too important in iracing to put any other flag above it
   if (sessionFlags & (GlobalFlags.Black | GlobalFlags.Furled)) {
-    return { label: 'BLACK FLAG', color: 'bg-black text-white' };
+    return { flag: 'black', color: 'bg-black text-white' };
   }
 
   // 2. CRITICAL SESSION STATUS
   if (sessionFlags & GlobalFlags.Checkered)
-    return { label: 'CHECKERED', color: 'bg-white text-black' };
+    return { flag: 'checkered', color: 'bg-white text-black' };
   if (sessionFlags & GlobalFlags.Red)
-    return { label: 'RED', color: 'bg-red-600' };
+    return { flag: 'red', color: 'bg-red-600' };
   if (sessionFlags & GlobalFlags.Disqualify)
-    return { label: 'DISQUALIFIED', color: 'bg-black text-red-600' };
+    return { flag: 'disqualified', color: 'bg-black text-red-600' };
 
   // 3. MECHANICAL / MEATBALL
   const meatballMask = GlobalFlags.Servicible | GlobalFlags.Repair;
   if ((sessionFlags & meatballMask) === meatballMask) {
-    return { label: 'MEATBALL', color: 'bg-orange-600' };
+    return { flag: 'meatball', color: 'bg-orange-600' };
   }
 
   // 4. TRACK CAUTIONS
@@ -61,21 +62,21 @@ export const getFlag = (sessionFlags: number): FlagInfo => {
       GlobalFlags.Caution |
       GlobalFlags.CautionWaving)
   ) {
-    return { label: 'YELLOW', color: 'bg-yellow-400 text-black' };
+    return { flag: 'yellow', color: 'bg-yellow-400 text-black' };
   }
 
   // 5. RACING STATE
   if (sessionFlags & (GlobalFlags.Green | GlobalFlags.StartGo)) {
-    return { label: 'GREEN', color: 'bg-green-600' };
+    return { flag: 'green', color: 'bg-green-600' };
   }
 
   // 6. INFO FLAGS
   if (sessionFlags & GlobalFlags.Blue)
-    return { label: 'BLUE FLAG', color: 'bg-blue-600' };
+    return { flag: 'blue', color: 'bg-blue-600' };
   if (sessionFlags & GlobalFlags.Debris)
-    return { label: 'DEBRIS', color: 'bg-yellow-400' };
+    return { flag: 'debris', color: 'bg-yellow-400' };
   if (sessionFlags & GlobalFlags.White)
-    return { label: 'WHITE', color: 'bg-white text-black' };
+    return { flag: 'white', color: 'bg-white text-black' };
 
-  return { label: 'NO FLAG', color: 'bg-slate-500' };
+  return { flag: 'none', color: 'bg-slate-500' };
 };

@@ -3,6 +3,7 @@ import type {
   RacePlanProjectedStint,
   RacePlanning,
 } from '@irdashies/types';
+import type { Translate } from '@irdashies/i18n';
 import { elapsedToEpochMs, formatClock } from './projection';
 
 /** `clash`: the driver is unavailable. `warning`: they are only maybe available. */
@@ -26,20 +27,37 @@ const CHECKED = new Set<RacePlanProjectedStint['status']>([
   'upcoming',
 ]);
 
+const WINDOW_TEXT: Record<
+  RacePlanClashLevel,
+  { from: string; until: string; between: string }
+> = {
+  clash: {
+    from: 'common:racePlan.unavailableFrom',
+    until: 'common:racePlan.unavailableUntil',
+    between: 'common:racePlan.unavailableBetween',
+  },
+  warning: {
+    from: 'common:racePlan.maybeUnavailableFrom',
+    until: 'common:racePlan.maybeUnavailableUntil',
+    between: 'common:racePlan.maybeUnavailableBetween',
+  },
+};
+
 const windowText = (
+  t: Translate,
   level: RacePlanClashLevel,
   window: RacePlanAvailability,
   stintStartMs: number,
   stintEndMs: number,
   timeZone: string | undefined
 ) => {
-  const what = level === 'clash' ? 'unavailable' : 'maybe unavailable';
+  const keys = WINDOW_TEXT[level];
   const from = formatClock(window.startMs, timeZone);
   const until = formatClock(window.endMs, timeZone);
-  if (window.endMs >= stintEndMs) return `${what} from ${from}`;
+  if (window.endMs >= stintEndMs) return t(keys.from, { from });
   // A window that ends mid-stint is told by when the driver is back.
-  if (window.startMs <= stintStartMs) return `${what} until ${until}`;
-  return `${what} ${from}–${until}`;
+  if (window.startMs <= stintStartMs) return t(keys.until, { until });
+  return t(keys.between, { from, until });
 };
 
 /**
@@ -48,6 +66,7 @@ const windowText = (
  * described.
  */
 export const findStintClash = (
+  t: Translate,
   stint: RacePlanProjectedStint,
   availability: readonly RacePlanAvailability[],
   raceStartMs: number | null | undefined,
@@ -69,16 +88,20 @@ export const findStintClash = (
 
   const level: RacePlanClashLevel =
     window.status === 'unavailable' ? 'clash' : 'warning';
-  const projected = `Projected ${formatClock(startMs, timeZone)}–${formatClock(endMs, timeZone)}`;
+  const projected = t('common:racePlan.projected', {
+    start: formatClock(startMs, timeZone),
+    end: formatClock(endMs, timeZone),
+  });
   return {
     stintNumber: stint.number,
     level,
-    description: `${projected}, ${windowText(level, window, startMs, endMs, timeZone)}`,
+    description: `${projected}, ${windowText(t, level, window, startMs, endMs, timeZone)}`,
   };
 };
 
 /** Clashes and warnings for every stint that has not finished, in stint order. */
 export const findClashes = (
+  t: Translate,
   stints: readonly RacePlanProjectedStint[],
   planning: RacePlanning | null | undefined,
   raceStartMs: number | null | undefined,
@@ -92,7 +115,7 @@ export const findClashes = (
     const windows =
       stint.driverId === null ? undefined : availability.get(stint.driverId);
     const clash = windows
-      ? findStintClash(stint, windows, raceStartMs, timeZone)
+      ? findStintClash(t, stint, windows, raceStartMs, timeZone)
       : null;
     return clash ? [clash] : [];
   });
@@ -106,11 +129,17 @@ export interface RacePlanClashSummary {
 }
 
 export const summarizeClashes = (
+  t: Translate,
   clashes: readonly RacePlanStintClash[]
 ): RacePlanClashSummary => ({
   clashes: clashes.filter((clash) => clash.level === 'clash').length,
   warnings: clashes.filter((clash) => clash.level === 'warning').length,
   text: clashes
-    .map((clash) => `Stint ${clash.stintNumber}: ${clash.description}`)
+    .map((clash) =>
+      t('common:racePlan.stintClash', {
+        number: clash.stintNumber,
+        clash: clash.description,
+      })
+    )
     .join('\n'),
 });

@@ -15,6 +15,7 @@ export default defineWidgetManifest({
     height: 120,
   },
   config: {
+    manufacturerLogoStyle: 'colour',
     background: { opacity: 90 },
     showSeconds: 8,
     kinds: {

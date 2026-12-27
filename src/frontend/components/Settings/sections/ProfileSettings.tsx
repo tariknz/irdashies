@@ -22,6 +22,7 @@ import {
   TrashIcon,
   ArrowSquareOutIcon,
 } from '@phosphor-icons/react';
+import { useDateLocale, useT } from '@irdashies/i18n';
 
 interface SessionProfileRowProps {
   triggerKey: ProfileTriggerKey;
@@ -39,32 +40,37 @@ const SessionProfileRow = ({
   value,
   disabled,
   onChange,
-}: SessionProfileRowProps) => (
-  <div className="flex items-center justify-between gap-4">
-    <label
-      htmlFor={`session-profile-${triggerKey}`}
-      className="text-md font-medium text-slate-300"
-    >
-      {label}
-    </label>
-    <select
-      id={`session-profile-${triggerKey}`}
-      value={value}
-      disabled={disabled}
-      onChange={(e) => onChange(triggerKey, e.target.value)}
-      className="settings-field  min-w-52 disabled:opacity-50 disabled:cursor-not-allowed"
-    >
-      <option value="">Don&apos;t switch</option>
-      {profiles.map((profile) => (
-        <option key={profile.id} value={profile.id}>
-          {profile.name}
-        </option>
-      ))}
-    </select>
-  </div>
-);
+}: SessionProfileRowProps) => {
+  const t = useT('settings');
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <label
+        htmlFor={`session-profile-${triggerKey}`}
+        className="text-md font-medium text-slate-300"
+      >
+        {label}
+      </label>
+      <select
+        id={`session-profile-${triggerKey}`}
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(triggerKey, e.target.value)}
+        className="settings-field  min-w-52 disabled:opacity-50 disabled:cursor-not-allowed"
+      >
+        <option value="">{t('profiles.dontSwitch')}</option>
+        {profiles.map((profile) => (
+          <option key={profile.id} value={profile.id}>
+            {profile.name}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+};
 
 export const ProfileSettings = () => {
+  const t = useT('settings');
+  const locale = useDateLocale();
   const {
     currentDashboard,
     currentProfile,
@@ -216,9 +222,7 @@ export const ProfileSettings = () => {
       })
       .catch((err) => {
         logger.warn('Failed to load the browser source port', err);
-        setServerPortError(
-          'Could not load browser source URLs. Close and reopen Profiles to try again.'
-        );
+        setServerPortError(t('profiles.serverPortError'));
       });
     // eslint-disable-next-line @eslint-react/exhaustive-deps
   }, []);
@@ -230,7 +234,7 @@ export const ProfileSettings = () => {
 
   const handleCreateProfile = async () => {
     if (!newProfileName.trim()) {
-      setError('Profile name cannot be empty');
+      setError(t('profiles.emptyNameError'));
       return;
     }
 
@@ -240,7 +244,8 @@ export const ProfileSettings = () => {
       await createProfile(newProfileName.trim());
       setNewProfileName('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create profile');
+      logger.error('Failed to create profile:', err);
+      setError(t('profiles.createError'));
     } finally {
       setIsCreating(false);
     }
@@ -248,7 +253,7 @@ export const ProfileSettings = () => {
 
   const handleDeleteProfile = async (profileId: string) => {
     if (profileId === 'default') {
-      setError('Cannot delete the Default profile');
+      setError(t('profiles.deleteDefaultError'));
       return;
     }
 
@@ -270,7 +275,8 @@ export const ProfileSettings = () => {
     try {
       await deleteProfile(profileId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete profile');
+      logger.error('Failed to delete profile:', err);
+      setError(t('profiles.deleteError'));
     }
   };
 
@@ -285,7 +291,8 @@ export const ProfileSettings = () => {
       setEditingProfileId(cloned.id);
       setEditingProfileName(cloned.name);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to clone profile');
+      logger.error('Failed to clone profile:', err);
+      setError(t('profiles.cloneError'));
     }
   };
 
@@ -297,7 +304,7 @@ export const ProfileSettings = () => {
 
   const handleSaveEdit = async (profileId: string) => {
     if (!editingProfileName.trim()) {
-      setError('Profile name cannot be empty');
+      setError(t('profiles.emptyNameError'));
       return;
     }
 
@@ -307,7 +314,8 @@ export const ProfileSettings = () => {
       setEditingProfileId(null);
       setEditingProfileName('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to rename profile');
+      logger.error('Failed to rename profile:', err);
+      setError(t('profiles.renameError'));
     }
   };
 
@@ -322,7 +330,8 @@ export const ProfileSettings = () => {
     try {
       await switchProfile(profileId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to switch profile');
+      logger.error('Failed to switch profile:', err);
+      setError(t('profiles.switchError'));
     }
   };
 
@@ -330,12 +339,9 @@ export const ProfileSettings = () => {
     <div className="flex flex-col h-full">
       <div className="flex-none border-b border-slate-700 px-1 pb-5 pt-1">
         <h2 className="mb-1 text-xl font-semibold tracking-tight text-white">
-          Configuration Profiles
+          {t('profiles.title')}
         </h2>
-        <p className="text-slate-400">
-          Manage different dashboard configurations for various scenarios. Each
-          profile stores separate widget configurations and layouts.
-        </p>
+        <p className="text-slate-400">{t('profiles.description')}</p>
       </div>
 
       <div className="min-h-0 flex-1 space-y-6 overflow-y-auto pt-5 pr-1 [scrollbar-gutter:stable]">
@@ -347,7 +353,7 @@ export const ProfileSettings = () => {
 
         <div className="bg-slate-800/50 border border-slate-700 rounded-lg p-4 space-y-3">
           <h3 className="text-lg font-semibold text-white">
-            Create New Profile
+            {t('profiles.createNewProfile')}
           </h3>
           <div className="flex gap-2">
             <input
@@ -357,8 +363,8 @@ export const ProfileSettings = () => {
               onKeyDown={(e) => {
                 if (e.key === 'Enter') handleCreateProfile();
               }}
-              aria-label="New profile name"
-              placeholder="Enter profile name..."
+              aria-label={t('profiles.newProfileName.ariaLabel')}
+              placeholder={t('profiles.newProfileName.placeholder')}
               disabled={isCreating}
               className="settings-field flex-1  disabled:opacity-50"
             />
@@ -367,25 +373,24 @@ export const ProfileSettings = () => {
               disabled={isCreating || !newProfileName.trim()}
               className="bg-accent-600 hover:bg-accent-700 disabled:bg-settings-control disabled:text-slate-400 disabled:cursor-not-allowed text-on-accent px-4 py-2 rounded font-medium transition-colors"
             >
-              {isCreating ? 'Creating...' : 'Create'}
+              {isCreating ? t('profiles.creating') : t('profiles.create')}
             </button>
           </div>
         </div>
 
         <div className="bg-slate-800/50 border border-slate-700 rounded-lg overflow-hidden">
           <div className="px-4 py-3 bg-slate-700/50 border-b border-settings-boundary">
-            <h3 className="text-lg font-semibold text-white">Your Profiles</h3>
+            <h3 className="text-lg font-semibold text-white">
+              {t('profiles.yourProfiles.title')}
+            </h3>
             <p className="text-sm text-slate-400 mt-1">
-              Browser and OBS widget positions are saved separately from the
-              desktop layout. Use Actions &gt; Edit Browser Layout to drag and
-              resize widgets for OBS, then copy the same profile URL into your
-              browser source.
+              {t('profiles.yourProfiles.description')}
             </p>
           </div>
           <div className="divide-y divide-slate-700 overflow-y-auto min-h-0">
             {profiles.length === 0 ? (
               <div className="px-4 py-8 text-center text-slate-400">
-                No profiles found. Create your first profile above.
+                {t('profiles.empty')}
               </div>
             ) : (
               profiles.map((profile) => {
@@ -403,13 +408,15 @@ export const ProfileSettings = () => {
                       {isActive && (
                         <div
                           className="w-2 h-2 bg-accent-500 rounded-full"
-                          title="Active Profile"
+                          title={t('profiles.activeProfile')}
                         />
                       )}
                       {isEditing ? (
                         <input
                           type="text"
-                          aria-label={`Name for ${profile.name}`}
+                          aria-label={t('profiles.rename.ariaLabel', {
+                            name: profile.name,
+                          })}
                           value={editingProfileName}
                           onChange={(e) =>
                             setEditingProfileName(e.target.value)
@@ -428,8 +435,11 @@ export const ProfileSettings = () => {
                           </div>
                           {profile.lastModified && (
                             <div className="text-xs text-slate-500">
-                              Modified:{' '}
-                              {new Date(profile.lastModified).toLocaleString()}
+                              {t('profiles.modified', {
+                                date: new Date(
+                                  profile.lastModified
+                                ).toLocaleString(locale),
+                              })}
                             </div>
                           )}
                         </div>
@@ -443,13 +453,13 @@ export const ProfileSettings = () => {
                             onClick={() => handleSaveEdit(profile.id)}
                             className="settings-button-primary"
                           >
-                            Save
+                            {t('common:action.save')}
                           </button>
                           <button
                             onClick={handleCancelEdit}
                             className="settings-button"
                           >
-                            Cancel
+                            {t('common:action.cancel')}
                           </button>
                         </>
                       ) : (
@@ -459,7 +469,7 @@ export const ProfileSettings = () => {
                               onClick={() => handleSwitchProfile(profile.id)}
                               className="settings-button-primary"
                             >
-                              Switch
+                              {t('profiles.switch')}
                             </button>
                           )}
 
@@ -471,9 +481,9 @@ export const ProfileSettings = () => {
                                 )
                               }
                               className="settings-button"
-                              title="Copy browser URL for this profile"
+                              title={t('profiles.copyUrl.tooltip')}
                             >
-                              Copy URL
+                              {t('profiles.copyUrl.label')}
                             </button>
                           )}
 
@@ -496,7 +506,7 @@ export const ProfileSettings = () => {
                               }}
                               className="settings-button"
                             >
-                              Actions
+                              {t('profiles.actions')}
                               <CaretDownIcon size={12} />
                             </button>
                           </div>
@@ -504,7 +514,9 @@ export const ProfileSettings = () => {
                             open={openDropdownId === profile.id}
                             anchorRef={popupAnchor}
                             onClose={() => setOpenDropdownId(null)}
-                            label={`${profile.name} actions`}
+                            label={t('profiles.actionsFor.ariaLabel', {
+                              name: profile.name,
+                            })}
                             id={`profile-actions-${profile.id}`}
                           >
                             {browserUrlsReady && (
@@ -514,10 +526,10 @@ export const ProfileSettings = () => {
                                 rel="noopener noreferrer"
                                 onClick={() => setOpenDropdownId(null)}
                                 className="flex min-h-9 w-full items-center gap-2 rounded px-3 py-1.5 text-left text-sm text-slate-200 hover:bg-settings-hover"
-                                title="Open this profile in your browser to arrange its OBS widgets"
+                                title={t('profiles.editBrowserLayout.tooltip')}
                               >
                                 <ArrowSquareOutIcon size={14} />
-                                Edit Browser Layout
+                                {t('profiles.editBrowserLayout.label')}
                               </a>
                             )}
                             <button
@@ -529,7 +541,7 @@ export const ProfileSettings = () => {
                               className="flex min-h-9 w-full items-center gap-2 rounded px-3 py-1.5 text-left text-sm text-slate-200 hover:bg-settings-hover"
                             >
                               <CopySimpleIcon size={14} />
-                              Clone
+                              {t('profiles.clone')}
                             </button>
                             <button
                               onClick={() => {
@@ -540,7 +552,7 @@ export const ProfileSettings = () => {
                               className="flex min-h-9 w-full items-center gap-2 rounded px-3 py-1.5 text-left text-sm text-slate-200 hover:bg-settings-hover"
                             >
                               <PencilSimpleIcon size={14} />
-                              Rename
+                              {t('common:action.rename')}
                             </button>
                             {profile.id !== 'default' && (
                               <button
@@ -552,7 +564,7 @@ export const ProfileSettings = () => {
                                 className="flex min-h-9 w-full items-center gap-2 rounded px-3 py-1.5 text-left text-sm text-red-300 hover:bg-settings-hover"
                               >
                                 <TrashIcon size={14} />
-                                Delete
+                                {t('common:action.delete')}
                               </button>
                             )}
                           </SettingsPopover>
@@ -573,11 +585,10 @@ export const ProfileSettings = () => {
                 id="cycle-profiles-label"
                 className="text-md font-medium text-slate-300"
               >
-                Cycle Profiles
+                {t('profiles.cycle.title')}
               </h4>
               <p className="text-sm text-slate-400">
-                When switching profiles with the keyboard shortcut, wrap around
-                from the last profile back to the first (and vice versa).
+                {t('profiles.cycle.description')}
               </p>
             </div>
             <ToggleSwitch
@@ -593,11 +604,10 @@ export const ProfileSettings = () => {
                 id="show-profile-banner-label"
                 className="text-md font-medium text-slate-300"
               >
-                Show Profile Name Banner
+                {t('profiles.nameBanner.title')}
               </h4>
               <p className="text-sm text-slate-400">
-                Briefly display the profile name on the overlay when switching
-                profiles.
+                {t('profiles.nameBanner.description')}
               </p>
             </div>
             <ToggleSwitch
@@ -611,14 +621,10 @@ export const ProfileSettings = () => {
         <div className="bg-slate-800/50 border border-slate-700 rounded-lg p-4 space-y-3">
           <div>
             <h3 className="text-lg font-semibold text-white mb-2">
-              Switch Profile By Session
+              {t('profiles.bySession.title')}
             </h3>
             <p className="text-sm text-slate-400 mb-3">
-              Set a profile for each session type and it is applied
-              automatically as the event moves from practice through to the
-              race. A session left on Don&apos;t switch keeps whatever profile
-              you are already on, so to come back to a layout, map that session
-              to it rather than leaving it unset.
+              {t('profiles.bySession.description')}
             </p>
           </div>
 
@@ -627,7 +633,7 @@ export const ProfileSettings = () => {
               <SessionProfileRow
                 key={key}
                 triggerKey={key}
-                label={SESSION_PROFILE_LABELS[key]}
+                label={t(SESSION_PROFILE_LABELS[key])}
                 profiles={profiles}
                 value={sessionProfileMap[key] ?? ''}
                 disabled={!sessionProfileMapLoaded}
@@ -643,23 +649,25 @@ export const ProfileSettings = () => {
               disabled={!sessionProfileMapLoaded || !currentProfile}
               className="text-sm text-accent-400 hover:text-accent-300 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              Use {currentProfile?.name ?? 'current profile'} for all sessions
+              {currentProfile
+                ? t('profiles.bySession.useNamed', {
+                    name: currentProfile.name,
+                  })
+                : t('profiles.bySession.useCurrent')}
             </button>
           </div>
 
           <div className="border-t border-slate-700 pt-3 space-y-2">
             <SessionProfileRow
               triggerKey={SPOTTING_TRIGGER_KEY}
-              label={SPOTTING_TRIGGER_LABEL}
+              label={t(SPOTTING_TRIGGER_LABEL)}
               profiles={profiles}
               value={sessionProfileMap[SPOTTING_TRIGGER_KEY] ?? ''}
               disabled={!sessionProfileMapLoaded}
               onChange={handleSessionProfileChange}
             />
             <p className="text-sm text-slate-400">
-              Applied while you are in a session but not in the car, whichever
-              session type it is, and handed back as soon as you are driving
-              again.
+              {t('profiles.bySession.spottingDescription')}
             </p>
           </div>
         </div>
@@ -668,12 +676,10 @@ export const ProfileSettings = () => {
         {currentProfile && !webServerEnabled && (
           <div className="bg-slate-800/50 border border-slate-700 rounded-lg p-4">
             <h3 className="text-lg font-semibold text-white mb-2">
-              OBS Browser Source
+              {t('profiles.browserSource.title')}
             </h3>
             <p className="text-sm text-slate-400">
-              The built-in web server is turned off, so browser source URLs are
-              unavailable. Re-enable it under Settings &rarr; General &rarr;
-              Enable Web Server (requires restart).
+              {t('profiles.browserSource.serverOff')}
             </p>
           </div>
         )}
@@ -681,13 +687,13 @@ export const ProfileSettings = () => {
         {currentProfile && webServerEnabled && serverPort === null && (
           <div className="bg-slate-800/50 border border-slate-700 rounded-lg p-4">
             <h3 className="text-lg font-semibold text-white mb-2">
-              OBS Browser Source
+              {t('profiles.browserSource.title')}
             </h3>
             <p
               className="text-sm text-slate-400"
               role={serverPortError ? 'alert' : 'status'}
             >
-              {serverPortError ?? 'Loading browser source URLs...'}
+              {serverPortError ?? t('profiles.browserSource.loading')}
             </p>
           </div>
         )}
@@ -696,17 +702,16 @@ export const ProfileSettings = () => {
           <div className="bg-slate-800/50 border border-slate-700 rounded-lg p-4 space-y-3">
             <div>
               <h3 className="text-lg font-semibold text-white mb-2">
-                OBS Browser Source
+                {t('profiles.browserSource.title')}
               </h3>
               <p className="text-sm text-slate-400 mb-3">
-                Use the URL below for OBS browser sources. OBS requires IP
-                addresses instead of localhost.
+                {t('profiles.browserSource.description')}
               </p>
             </div>
 
             <div className="space-y-2">
               <div className="text-xs font-medium text-slate-300 mb-2">
-                Localhost (Development)
+                {t('profiles.browserSource.localhost')}
               </div>
               <div className="flex gap-2">
                 <input
@@ -723,14 +728,14 @@ export const ProfileSettings = () => {
                   }}
                   className="border border-settings-boundary bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded text-sm font-medium transition-colors whitespace-nowrap"
                 >
-                  Copy
+                  {t('common:action.copy')}
                 </button>
               </div>
             </div>
 
             <div className="space-y-2">
               <div className="text-xs font-medium text-slate-300 mb-2">
-                IP Address (OBS/Streaming)
+                {t('profiles.browserSource.ipAddress')}
               </div>
               <div className="flex gap-2">
                 <input
@@ -747,33 +752,36 @@ export const ProfileSettings = () => {
                   }}
                   className="bg-accent-600 hover:bg-accent-700 text-on-accent px-3 py-2 rounded text-sm font-medium transition-colors whitespace-nowrap"
                 >
-                  Copy for OBS
+                  {t('profiles.browserSource.copyForObs')}
                 </button>
               </div>
               <p className="text-xs text-slate-500">
-                Note: This URL uses your server&apos;s IP address ({serverIP}).
-                Works in OBS browser sources and from other machines.
+                {t('profiles.browserSource.note', { serverIP })}
               </p>
             </div>
           </div>
         )}
 
         <div className="bg-slate-800/40 border border-slate-700 rounded-lg p-4">
-          <h4 className="text-slate-200 font-semibold mb-2">About Profiles</h4>
+          <h4 className="text-slate-200 font-semibold mb-2">
+            {t('profiles.about.title')}
+          </h4>
           <ul className="text-sm text-slate-400 space-y-1 list-disc list-inside">
-            <li>Each profile has its own widget configurations and layouts</li>
-            <li>Switch between profiles to use different dashboard setups</li>
-            <li>The Default cannot be deleted</li>
-            <li>Profile changes are automatically saved</li>
+            <li>{t('profiles.about.separate')}</li>
+            <li>{t('profiles.about.switch')}</li>
+            <li>{t('profiles.about.default')}</li>
+            <li>{t('profiles.about.autoSave')}</li>
           </ul>
         </div>
 
         <ConfirmDialog
           isOpen={confirmDelete.isOpen}
-          title="Delete Profile"
-          message={`Are you sure you want to delete the profile "${confirmDelete.profileName}"? This action cannot be undone and all widget configurations for this profile will be permanently lost.`}
-          confirmText="Delete Profile"
-          cancelText="Keep Profile"
+          title={t('profiles.deleteProfile.title')}
+          message={t('profiles.deleteProfile.message', {
+            profileName: confirmDelete.profileName,
+          })}
+          confirmText={t('profiles.deleteProfile.title')}
+          cancelText={t('profiles.deleteProfile.cancel')}
           onConfirm={handleConfirmDelete}
           onCancel={handleCancelDelete}
           variant="danger"

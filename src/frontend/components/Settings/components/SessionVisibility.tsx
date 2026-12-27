@@ -1,9 +1,9 @@
 import {
   BaseWidgetSettings,
   DEFAULT_SESSION_KEYS,
-  SESSION_VISIBILITY_LABELS,
   SessionVisibilitySettings,
 } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
 import { SettingToggleRow } from '../components/SettingToggleRow';
 
 type SessionKey = keyof SessionVisibilitySettings;
@@ -20,12 +20,13 @@ export const SessionVisibility = ({
   handleConfigChange,
   sessions = DEFAULT_SESSION_KEYS,
 }: SessionVisibilityProps) => {
+  const t = useT('common');
   return (
     <div className="space-y-4">
       {sessions.map((key) => (
         <SettingToggleRow
           key={key}
-          title={SESSION_VISIBILITY_LABELS[key]}
+          title={t(`sessionType.${key}`)}
           enabled={sessionVisibility[key] ?? true}
           onToggle={(enabled) =>
             handleConfigChange({

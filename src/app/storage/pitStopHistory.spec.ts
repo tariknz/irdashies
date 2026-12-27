@@ -66,6 +66,7 @@ describe('pit stop history store', () => {
       wheelsIn: [1, 1, 0, 0],
       wheelsOut: [0, 0, 1, 1],
       interrupted: true,
+      endedWithSession: true,
     });
     store.save(key, { stops: [saved] });
     await store.flush();

@@ -14,6 +14,7 @@ import {
 import { Play } from '@phosphor-icons/react';
 import { useElementSize } from '@irdashies/context';
 import type { LapGraphAxisFit } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
 import { useWidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
 import {
   formatAxisValue,
@@ -209,6 +210,7 @@ interface ReadoutProps {
  * The plot pushes updates through the imperative handle.
  */
 const LapGraphReadout = memo(({ handle, mode, bounds }: ReadoutProps) => {
+  const t = useT('widgets/gantry');
   const [state, setState] = useState<ReadoutState | null>(null);
   useImperativeHandle(handle, () => ({ show: setState }), []);
 
@@ -226,7 +228,7 @@ const LapGraphReadout = memo(({ handle, mode, bounds }: ReadoutProps) => {
       style={anchor}
     >
       <div className="text-slate-500 font-bold uppercase tracking-wider mb-1">
-        Lap {state.lap}
+        {t('lapGraph.lap', { lap: state.lap })}
       </div>
       <table>
         <tbody>
@@ -267,6 +269,7 @@ export const LapGraphCanvas = memo(
     axisFit,
     gapMaxSeconds,
   }: LapGraphCanvasProps) => {
+    const t = useT('widgets/gantry');
     const widgetScale = useWidgetScale();
     const plotRef = useRef<HTMLDivElement>(null);
     const brushRef = useRef<HTMLDivElement>(null);
@@ -698,11 +701,14 @@ export const LapGraphCanvas = memo(
           <div className="flex items-center gap-2 shrink-0">
             {geometry.offScaleCount > 0 && (
               <span className="text-slate-500 tabular-nums">
-                {`${geometry.offScaleCount} off scale`}
+                {t('lapGraph.offScale', { cars: geometry.offScaleCount })}
               </span>
             )}
             <span className="text-slate-500 tabular-nums">
-              {`Laps ${Math.ceil(geometry.window.start)}-${Math.floor(geometry.window.end)}`}
+              {t('lapGraph.lapRange', {
+                start: Math.ceil(geometry.window.start),
+                end: Math.floor(geometry.window.end),
+              })}
             </span>
             <button
               type="button"
@@ -716,7 +722,7 @@ export const LapGraphCanvas = memo(
               ].join(' ')}
             >
               <Play size={12} weight="fill" />
-              Follow live
+              {t('lapGraph.followLive')}
             </button>
           </div>
         </div>
@@ -739,7 +745,7 @@ export const LapGraphCanvas = memo(
           <div
             ref={plotRef}
             tabIndex={0}
-            aria-label="Lap graph plot"
+            aria-label={t('lapGraph.plot.ariaLabel')}
             className="relative flex-1 min-h-0 text-slate-400 touch-none cursor-crosshair rounded-sm focus-visible:outline-2 focus-visible:outline-accent-400"
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
@@ -777,7 +783,7 @@ export const LapGraphCanvas = memo(
             />
             {!hasData && (
               <div className="absolute inset-0 flex items-center justify-center text-slate-500">
-                Waiting for lap data.
+                {t('lapGraph.waitingLapData')}
               </div>
             )}
             <LapGraphReadout
@@ -805,11 +811,11 @@ export const LapGraphCanvas = memo(
 
         <div className="flex h-10 shrink-0 pt-1">
           <div className="w-14 shrink-0 flex items-start justify-end pr-1.5 text-slate-500">
-            Race
+            {t('lapGraph.race')}
           </div>
           <div
             ref={brushRef}
-            aria-label="Lap window overview"
+            aria-label={t('lapGraph.overview.ariaLabel')}
             className="relative flex-1 rounded-sm bg-slate-900/40 touch-none cursor-ew-resize"
             onPointerDown={handleBrushDown}
             onPointerMove={handleBrushMove}

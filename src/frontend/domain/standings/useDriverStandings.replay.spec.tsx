@@ -296,6 +296,40 @@ describe('class standings over a real multiclass field', () => {
     expect(sawAGap).toBe(true);
   });
 
+  it('adds the live intervals up into each gap, with P2 showing the same in both', () => {
+    const { result } = renderHook(
+      () =>
+        useDriverStandings(
+          config({
+            gap: { enabled: true },
+            interval: { enabled: true, displayMode: 'time' },
+          }),
+          { showAll: true, livePositions: true }
+        ),
+      { wrapper: harness.wrapper }
+    );
+
+    let p2Checked = 0;
+    let othersChecked = 0;
+    for (const [, drivers] of result.current) {
+      drivers.forEach((driver, index) => {
+        if (index === 0) return;
+        if (index === 1) {
+          expect(driver.gap?.value).toBe(driver.interval);
+          if (driver.interval !== undefined) p2Checked++;
+          return;
+        }
+        const previousGap = drivers[index - 1].gap?.value;
+        if (typeof driver.interval !== 'number' || previousGap === undefined)
+          return;
+        expect(driver.gap?.value).toBeCloseTo(previousGap + driver.interval, 6);
+        othersChecked++;
+      });
+    }
+    expect(p2Checked).toBeGreaterThan(0);
+    expect(othersChecked).toBeGreaterThan(5);
+  });
+
   it('reports interval as the gap to the car ahead', () => {
     const { result } = renderHook(
       () =>

@@ -1,5 +1,6 @@
 ﻿import { useState } from 'react';
 import { useFuelStore } from '@irdashies/context';
+import { useT } from '@irdashies/i18n';
 import { SettingsSection } from '../../components/SettingSection';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import logger from '@irdashies/utils/logger';
@@ -8,6 +9,7 @@ import { settingPropFor } from '../../components/SettingProp';
 const SettingProp = settingPropFor('fuel');
 
 export const HistoricalStorageSection = () => {
+  const t = useT('widgets/fuel');
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<{ error: boolean; text: string } | null>(
@@ -21,27 +23,29 @@ export const HistoricalStorageSection = () => {
       await window.fuelCalculatorBridge.clearAllHistory();
       useFuelStore.getState().clearAllData();
       useFuelStore.getState().setQualifyConsumption(null);
-      setResult({ error: false, text: 'Fuel history cleared successfully.' });
+      setResult({ error: false, text: t('settings.storage.cleared') });
     } catch (err) {
       logger.error('Failed to clear fuel history:', err);
       setResult({
         error: true,
-        text: 'Failed to clear fuel history. Try again.',
+        text: t('settings.storage.clearFailed'),
       });
     } finally {
       setPending(false);
     }
   };
   return (
-    <SettingsSection title="Historical Storage">
+    <SettingsSection title={t('settings.storage.title')}>
       <SettingProp path="enableStorage" />
       <SettingProp path="enableLogging" />
       <div className="space-y-3 border-t border-slate-700 pt-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex-1">
-            <span className="text-sm text-slate-300">Clear Data Storage</span>
+            <span className="text-sm text-slate-300">
+              {t('settings.storage.clear.title')}
+            </span>
             <p className="text-sm text-slate-400">
-              Wipe all saved fuel consumption history from the database.
+              {t('settings.storage.clear.description')}
             </p>
           </div>
           <button
@@ -50,7 +54,9 @@ export const HistoricalStorageSection = () => {
             onClick={() => setConfirmOpen(true)}
             className="settings-button-danger"
           >
-            {pending ? 'Clearing…' : 'Clear All History'}
+            {pending
+              ? t('settings.storage.clearing')
+              : t('settings.storage.clearAll')}
           </button>
         </div>
         {result && (
@@ -66,9 +72,9 @@ export const HistoricalStorageSection = () => {
       </div>
       <ConfirmDialog
         isOpen={confirmOpen}
-        title="Clear all fuel history?"
-        message="This deletes all saved fuel consumption history. This cannot be undone."
-        confirmText="Clear All History"
+        title={t('settings.storage.confirm.title')}
+        message={t('settings.storage.confirm.message')}
+        confirmText={t('settings.storage.clearAll')}
         onConfirm={() => void clearHistory()}
         onCancel={() => setConfirmOpen(false)}
       />

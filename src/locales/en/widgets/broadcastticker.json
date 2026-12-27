@@ -1,0 +1,9 @@
+{
+  "page.fastestLap": "Fastest Lap",
+  "page.manufacturers": "Manufacturers",
+  "page.standings": "Standings",
+  "settings.page.description": "Scrolling bottom-of-screen ticker. After each full loop it moves on: standings, fastest laps, then the best car of each manufacturer.",
+  "settings.page.title": "Broadcast Ticker",
+  "settings.secondsPerCar": "Seconds Per Car",
+  "settings.translucent.description": "Fade the whole widget, text included, so it hides less of the stream."
+}

@@ -1,0 +1,13 @@
+{
+  "alt": "Cubierta del garaje",
+  "settings.browserSourceUrl": "URL de fuente de navegador:",
+  "settings.image.ariaLabel": "Imagen del garaje",
+  "settings.image.preview.alt": "Vista previa del garaje",
+  "settings.image.remove": "Quitar imagen",
+  "settings.image.replace": "Haz clic o arrastra para reemplazar la imagen",
+  "settings.image.select": "o haz clic para elegir una imagen",
+  "settings.image.title": "Imagen del garaje",
+  "settings.note": "<1>Nota:</1> La cubierta del garaje está pensada para usarla mientras haces streaming. Solo aparece cuando tienes abierta la ventana del garaje en iRacing.",
+  "settings.page.description": "Configura la cubierta que se muestra cuando estás en el garaje.",
+  "settings.page.title": "Cubierta del garaje"
+}

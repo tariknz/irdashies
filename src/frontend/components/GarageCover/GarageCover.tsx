@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
+import { useT } from '@irdashies/i18n';
 import { useGarageCoverSettings } from './hooks/useGarageCoverSettings';
 import { useGarageCoverImage } from './hooks/useGarageCoverImage';
 import { useGarageState } from './hooks/useGarageState';
 import logoSvg from '../../assets/icons/logo.svg';
 
 export const GarageCover = () => {
+  const t = useT('widgets/garagecover');
   const [isInGarageDirect, isGarageVisible, isOnTrack] = useGarageState();
 
   // Combining both garage-specific flags ensures the fastest possible
@@ -48,7 +50,7 @@ export const GarageCover = () => {
     <div className="w-full h-full flex items-center justify-center rounded-sm bg-slate-800">
       <img
         src={imageUrl || logoSvg}
-        alt="Garage Cover"
+        alt={t('alt')}
         className="w-full h-full object-contain"
       />
     </div>

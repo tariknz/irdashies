@@ -1,3 +1,5 @@
+import type { Translate } from '@irdashies/i18n';
+
 /** Plot geometry in SVG viewBox units. */
 export const VIEW_WIDTH = 1000;
 export const VIEW_HEIGHT = 180;
@@ -20,9 +22,9 @@ export const PLOT_H = PLOT_BOTTOM - PLOT_TOP;
 export const SCALE_MARGIN = 0.05;
 
 /** Gear text by raw iRacing gear + 1, so -1 -> 'R' and 0 -> 'N'. */
-export const GEAR_LABELS = Object.freeze([
-  'R',
-  'N',
+export const gearLabels = (t: Translate): readonly string[] => [
+  t('common:gear.reverse.short'),
+  t('common:gear.neutral.short'),
   '1',
   '2',
   '3',
@@ -32,7 +34,7 @@ export const GEAR_LABELS = Object.freeze([
   '7',
   '8',
   '9',
-]);
+];
 
 /**
  * Height of the optional ABS strip, just under the trace band and above the

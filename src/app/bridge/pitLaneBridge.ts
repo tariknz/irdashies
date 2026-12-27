@@ -19,6 +19,7 @@ import type {
 } from '@irdashies/types';
 import type { OverlayManager } from '../overlayManager';
 import type { ChannelBus } from './channelBus';
+import { mainText } from '../i18n/mainLanguage';
 import { DEMO_PIT_LANE, DEMO_TRACK_ID } from '../demo/demoPitLane';
 
 const isTrackId = (value: unknown): value is string =>
@@ -113,7 +114,9 @@ export const createPitLaneBridge = (
     return {
       trackId,
       trackName:
-        weekend?.TrackDisplayName || weekend?.TrackName || `Track ${trackId}`,
+        weekend?.TrackDisplayName ||
+        weekend?.TrackName ||
+        mainText()('pitLane.track', { id: trackId }),
     };
   };
 
@@ -144,7 +147,21 @@ export const createPitLaneBridge = (
           changes.pitExitPct = update.pitExitPct;
           changes.pitExitSource = 'confirmed';
         }
-        if (!changes.pitEntrySource && !changes.pitExitSource) return;
+        if (
+          update.pitRoadEntryPct != null &&
+          saved?.pitRoadEntrySource !== 'manual'
+        ) {
+          changes.pitRoadEntryPct = update.pitRoadEntryPct;
+          changes.pitRoadEntrySource = 'confirmed';
+        }
+        if (
+          update.pitRoadExitPct != null &&
+          saved?.pitRoadExitSource !== 'manual'
+        ) {
+          changes.pitRoadExitPct = update.pitRoadExitPct;
+          changes.pitRoadExitSource = 'confirmed';
+        }
+        if (!Object.keys(changes).length) return;
         if (await updatePitLaneDataForTrack(trackId, changes)) {
           publishReset(trackId, await calibrationFor(trackId));
         }
@@ -196,7 +213,11 @@ export const createPitLaneBridge = (
       const data = await serialize(() => calibrationFor(track.trackId));
       return {
         ...track,
-        hasCalibration: data?.pitEntryPct != null || data?.pitExitPct != null,
+        hasCalibration:
+          data?.pitEntryPct != null ||
+          data?.pitExitPct != null ||
+          data?.pitRoadEntryPct != null ||
+          data?.pitRoadExitPct != null,
         learningPaused: isPitLaneDataEditing(),
       };
     },

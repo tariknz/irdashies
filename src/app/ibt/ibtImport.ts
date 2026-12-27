@@ -211,7 +211,8 @@ export const parseIbtFile = async (
         header.ver > 0 && header.ver < 100
           ? 'unsupported-version'
           : 'bad-signature',
-        `Unsupported .ibt version (${header.ver})`
+        `Unsupported .ibt version (${header.ver})`,
+        { version: header.ver }
       );
     }
     validateHeaderBounds(header, size);
@@ -245,7 +246,8 @@ export const parseIbtFile = async (
     if (missing.length > 0) {
       throw new IbtImportError(
         'missing-channels',
-        `The .ibt file is missing required channel(s): ${missing.join(', ')}`
+        `The .ibt file is missing required channel(s): ${missing.join(', ')}`,
+        { channels: missing.join(', ') }
       );
     }
     const optional: Record<string, IbtVarHeader | undefined> = {};

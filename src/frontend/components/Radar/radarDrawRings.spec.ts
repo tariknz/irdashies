@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RadarRingsLayer, drawRadarRings } from './radarDrawRings';
 import { radarStyleFrom } from './radarStyle';
+import { radarText } from './radarText';
+import { windowLanguage } from '../../i18n/windowLanguage';
 import { getWidgetDefaultConfig } from '@irdashies/types';
+
+const TEXT = radarText(
+  windowLanguage.getSnapshot().translator('widgets/radar'),
+  'en'
+);
 const context = () =>
   ({
     save: vi.fn(),
@@ -35,13 +42,13 @@ describe('static Radar rings layer', () => {
     } as unknown as HTMLCanvasElement;
     const layer = new RadarRingsLayer(1.875, () => canvas);
     const look = style();
-    for (let i = 0; i < 60; i++) layer.draw(target, 301, look);
+    for (let i = 0; i < 60; i++) layer.draw(target, 301, look, TEXT);
     expect(cached.fillText).toHaveBeenCalledTimes(4);
     expect(target.fillText).not.toHaveBeenCalled();
     expect(target.drawImage).toHaveBeenCalledTimes(60);
     expect(canvas.width).toBe(Math.round(301 * 1.875));
     expect(cached.setTransform).toHaveBeenCalledWith(1.875, 0, 0, 1.875, 0, 0);
-    layer.draw(target, 301, { ...look, backgroundOpacity: 10 });
+    layer.draw(target, 301, { ...look, backgroundOpacity: 10 }, TEXT);
     expect(cached.fillText).toHaveBeenCalledTimes(4);
     for (const next of [
       { ...look, metric: !look.metric },
@@ -49,18 +56,25 @@ describe('static Radar rings layer', () => {
       { ...look, range: 60 },
     ]) {
       const before = vi.mocked(cached.fillText).mock.calls.length;
-      layer.draw(target, 301, next);
+      layer.draw(target, 301, next, TEXT);
       expect(vi.mocked(cached.fillText).mock.calls.length).toBeGreaterThan(
         before
       );
     }
+    // Back to `look` first, so the next draw changes only the text.
+    layer.draw(target, 301, look, TEXT);
+    const beforeLanguage = vi.mocked(cached.fillText).mock.calls.length;
+    layer.draw(target, 301, look, { ...TEXT, metres: '\uE000 м' });
+    expect(vi.mocked(cached.fillText).mock.calls.length).toBeGreaterThan(
+      beforeLanguage
+    );
     const beforeResize = vi.mocked(cached.fillText).mock.calls.length;
-    layer.draw(target, 302, look);
+    layer.draw(target, 302, look, TEXT);
     expect(vi.mocked(cached.fillText).mock.calls.length).toBeGreaterThan(
       beforeResize
     );
     const blits = vi.mocked(target.drawImage).mock.calls.length;
-    layer.draw(target, 302, { ...look, ringSpacing: 0 });
+    layer.draw(target, 302, { ...look, ringSpacing: 0 }, TEXT);
     expect(target.drawImage).toHaveBeenCalledTimes(blits);
     layer.dispose();
   });
@@ -68,12 +82,12 @@ describe('static Radar rings layer', () => {
     const reference = context(),
       target = context(),
       look = style();
-    drawRadarRings(reference, 150, 149, look, 149 / look.range);
+    drawRadarRings(reference, 150, 149, look, TEXT, 149 / look.range);
     const layer = new RadarRingsLayer(
       1,
       () => ({ getContext: () => null }) as unknown as HTMLCanvasElement
     );
-    layer.draw(target, 300, look);
+    layer.draw(target, 300, look, TEXT);
     expect(target.fillText).toHaveBeenCalledTimes(4);
     expect(target.font).toBe(reference.font);
     expect(target.textBaseline).toBe(reference.textBaseline);
@@ -94,9 +108,9 @@ describe('static Radar rings layer', () => {
       1,
       () => ({ getContext: () => cached }) as unknown as HTMLCanvasElement
     );
-    layer.draw(target, 300, style());
+    layer.draw(target, 300, style(), TEXT);
     fonts.dispatchEvent(new Event('loadingdone'));
-    layer.draw(target, 300, style());
+    layer.draw(target, 300, style(), TEXT);
     expect(cached.fillText).toHaveBeenCalledTimes(8);
     try {
       layer.dispose();

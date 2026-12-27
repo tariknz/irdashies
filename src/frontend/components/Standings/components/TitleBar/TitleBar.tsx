@@ -8,6 +8,8 @@ import { SessionState } from '@irdashies/types';
 import { useMemo } from 'react';
 import { seriesMapping } from '../../../../utils/seriesMapping';
 import { useHighlightColor } from '@irdashies/domain';
+import { useT } from '@irdashies/i18n';
+import { sessionText } from '@irdashies/utils/sessionText';
 import { useSessionLapCount } from '../../hooks/useSessionLapCount';
 
 interface TitleBarProps {
@@ -24,13 +26,17 @@ export const TitleBar = ({ titleBarSettings }: TitleBarProps) => {
 };
 
 const EnabledTitleBar = ({ titleBarSettings }: Required<TitleBarProps>) => {
+  const t = useT('common');
   const seriesId = useWeekendInfoSeriesID();
   const sessionType = useCurrentSessionType();
 
   // Use series name if available, otherwise fall back to session type
-  const displayText = seriesId
-    ? seriesMapping[seriesId.toString()] || sessionType
-    : sessionType || 'Unknown Session';
+  const seriesName = seriesId ? seriesMapping[seriesId.toString()] : undefined;
+  const sessionName = sessionType && sessionText(sessionType, t);
+  const displayText =
+    seriesName ||
+    sessionName ||
+    (seriesId ? undefined : t('sessionType.unknown'));
 
   return (
     <div className="relative bg-slate-900/70 text-sm px-3 py-2 flex justify-center items-center">

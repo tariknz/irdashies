@@ -1,4 +1,5 @@
 import { useStoredTab } from '../hooks/useStoredTab';
+import { useT } from '@irdashies/i18n';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
 import {
   CAR_SYSTEM_ADJUSTMENTS,
@@ -33,6 +34,7 @@ export const CarSystemsSettings = ({
 }: {
   widgetId?: string;
 }) => {
+  const t = useT('widgets/carsystems');
   const { currentDashboard } = useDashboard();
 
   const savedSettings = currentDashboard?.widgets.find(
@@ -52,7 +54,7 @@ export const CarSystemsSettings = ({
     'visibility',
   ]);
 
-  if (!currentDashboard) return <>Loading...</>;
+  if (!currentDashboard) return <>{t('common:action.loading')}</>;
 
   const rows = settings.config.rows ?? [];
 
@@ -76,8 +78,8 @@ export const CarSystemsSettings = ({
 
   return (
     <BaseSettingsSection
-      title="Car Systems"
-      description="Brake bias, ABS, traction control and the other adjustments your car exposes."
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings as CarSystemsWidgetSettings}
       widgetId={widgetId}
     >
@@ -94,21 +96,24 @@ export const CarSystemsSettings = ({
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Options
+                {t('common:settingsPage.tab.options')}
               </TabButton>
               <TabButton
                 id="visibility"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Visibility
+                {t('common:settingsPage.tab.visibility')}
               </TabButton>
             </SettingsTabBar>
 
             <div>
               {activeTab === 'options' && (
                 <>
-                  <SettingsSection title="Display" scaleWidgetId={widgetId}>
+                  <SettingsSection
+                    title={t('common:settingsPage.display')}
+                    scaleWidgetId={widgetId}
+                  >
                     <SettingProp path="layout" />
                     {settings.config.layout !== 'brakeBias' && (
                       <SettingProp path="labelStyle" />
@@ -118,18 +123,18 @@ export const CarSystemsSettings = ({
                     <SettingProp path="showOffRows" />
                   </SettingsSection>
 
-                  <SettingsSection title="Systems">
+                  <SettingsSection title={t('settings.systems')}>
                     {SELECTABLE_ROWS.map((adjustment) => (
                       <SettingToggleRow
                         key={adjustment.key}
-                        title={adjustment.label}
+                        title={t(adjustment.labelKey)}
                         // Settings configures every car at once, so rows keep
                         // their catalogue name here. Saying so matters for the
                         // ones a car renames, otherwise the driver enables "ABS"
                         // and a column headed MIGR appears.
                         description={
                           carSystemIsRenamedSomewhere(adjustment.key)
-                            ? 'Named differently on some cars, which control the widget follows.'
+                            ? t('settings.system.differentNames.description')
                             : undefined
                         }
                         enabled={rows.includes(adjustment.key)}
@@ -143,7 +148,9 @@ export const CarSystemsSettings = ({
               )}
 
               {activeTab === 'visibility' && (
-                <SettingsSection title="Session Visibility">
+                <SettingsSection
+                  title={t('common:settingsPage.sessionVisibility')}
+                >
                   <SessionVisibility
                     sessionVisibility={settings.config.sessionVisibility}
                     handleConfigChange={handleConfigChange}

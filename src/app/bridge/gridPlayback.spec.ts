@@ -74,6 +74,17 @@ it.each([
     }
   }
 );
+it('clears a manual show when the first frame after a profile switch is green', () => {
+  const { bus, grid, target, seen, step, frame } = setup();
+  bus.subscribe(target, 'grid.playback');
+  frame(SessionState.ParadeLaps, 80);
+  grid.reset();
+  grid.command({ action: 'show' });
+  step();
+  expect(seen.at(-1)?.mode).toBe('manual');
+  frame(SessionState.Racing, 81);
+  expect(seen.at(-1)).toMatchObject({ mode: 'auto', gridding: false });
+});
 it('seeds the first grid subscriber from cached timing after an inactive profile reset', () => {
   const { bus, grid, target, seen, frame } = setup();
   bus.subscribe(

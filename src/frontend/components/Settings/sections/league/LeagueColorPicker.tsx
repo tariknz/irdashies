@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import { SettingsPopover } from '../../components/SettingsPopover';
 import { LEAGUE_COLOR_SWATCHES } from './leagueEdits';
+import { useT } from '@irdashies/i18n';
 
 export const LeagueColorPicker = ({
   label,
@@ -11,6 +12,7 @@ export const LeagueColorPicker = ({
   value: string;
   onChange: (color: string) => void;
 }) => {
+  const t = useT('settings');
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
@@ -44,7 +46,7 @@ export const LeagueColorPicker = ({
         anchorRef={triggerRef}
         onClose={() => setOpen(false)}
         id={panelId}
-        label={`${label} options`}
+        label={t('control.listOptions.ariaLabel', { label })}
         minWidth={216}
       >
         <div className="grid grid-cols-6 gap-1 p-1">
@@ -52,9 +54,9 @@ export const LeagueColorPicker = ({
             <button
               key={swatch.hex}
               type="button"
-              aria-label={swatch.name}
+              aria-label={t(swatch.name)}
               aria-pressed={swatch.hex === current}
-              title={`${swatch.name} ${swatch.hex}`}
+              title={`${t(swatch.name)} ${swatch.hex}`}
               onClick={() => choose(swatch.hex)}
               className={`size-7 rounded-sm border ${
                 swatch.hex === current
@@ -68,12 +70,12 @@ export const LeagueColorPicker = ({
         <label className="flex items-center gap-2 border-t border-slate-700 px-2 pb-1 pt-2 text-sm text-slate-300">
           <input
             type="color"
-            aria-label="Custom color"
+            aria-label={t('league.customColor')}
             value={value}
             onChange={(event) => onChange(event.target.value)}
             className="h-7 w-10 cursor-pointer rounded border border-settings-boundary bg-slate-900 p-0.5"
           />
-          Custom color
+          {t('league.customColor')}
         </label>
       </SettingsPopover>
     </>

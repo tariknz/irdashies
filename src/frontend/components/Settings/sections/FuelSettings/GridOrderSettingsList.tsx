@@ -1,5 +1,6 @@
 import { SortableList } from '../../../SortableList';
 import { FuelWidgetSettings } from '@irdashies/types';
+import { useT, type Translate } from '@irdashies/i18n';
 import { SettingNumberRow } from '../../components/SettingNumberRow';
 import { DraggableSettingItem } from '../../components/DraggableSettingItem';
 
@@ -9,18 +10,37 @@ interface SortableRow {
   configKey: keyof FuelWidgetSettings['config'];
 }
 
-export const getSortableRows = (avgLapsCount: number): SortableRow[] => [
-  { id: 'curr', label: 'Current Lap', configKey: 'showCurrentLap' },
+export const getSortableRows = (
+  avgLapsCount: number,
+  t: Translate
+): SortableRow[] => [
+  {
+    id: 'curr',
+    label: t('settings.grid.currentLap'),
+    configKey: 'showCurrentLap',
+  },
   {
     id: 'avg',
-    label: `Average (${avgLapsCount} Lap)`,
+    label: t('settings.grid.averageLaps', { laps: avgLapsCount }),
     configKey: 'show3LapAvg',
   },
-  { id: 'avg10', label: 'Average (10 Lap)', configKey: 'show10LapAvg' },
-  { id: 'max', label: 'Max Consumption', configKey: 'showMax' },
-  { id: 'last', label: 'Last Lap', configKey: 'showLastLap' },
-  { id: 'min', label: 'Min Consumption', configKey: 'showMin' },
-  { id: 'qual', label: 'Qualify Max', configKey: 'showQualifyConsumption' },
+  {
+    id: 'avg10',
+    label: t('settings.grid.average10Laps'),
+    configKey: 'show10LapAvg',
+  },
+  { id: 'max', label: t('settings.grid.max'), configKey: 'showMax' },
+  {
+    id: 'last',
+    label: t('common:settingsPage.lastLap'),
+    configKey: 'showLastLap',
+  },
+  { id: 'min', label: t('settings.grid.min'), configKey: 'showMin' },
+  {
+    id: 'qual',
+    label: t('settings.grid.qualifyMax'),
+    configKey: 'showQualifyConsumption',
+  },
 ];
 
 export const GridOrderSettingsList = ({
@@ -34,7 +54,8 @@ export const GridOrderSettingsList = ({
   settings: FuelWidgetSettings;
   handleConfigChange: (changes: Partial<FuelWidgetSettings['config']>) => void;
 }) => {
-  const rows = getSortableRows(settings.config.avgLapsCount || 3);
+  const t = useT('widgets/fuel');
+  const rows = getSortableRows(settings.config.avgLapsCount || 3, t);
   const validIds = rows.map((r: SortableRow) => r.id);
   const items = itemsOrder
     .filter((id) => validIds.includes(id))
@@ -71,7 +92,7 @@ export const GridOrderSettingsList = ({
             {row.id === 'avg' && isEnabled && (
               <SettingNumberRow
                 compact
-                title="Average Laps"
+                title={t('settings.grid.averageLapsCount')}
                 value={settings.config.avgLapsCount ?? 3}
                 min={1}
                 max={50}

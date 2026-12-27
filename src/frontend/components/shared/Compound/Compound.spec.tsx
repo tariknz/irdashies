@@ -7,6 +7,8 @@ import {
   type TyreHistoryUpdate,
   type Session,
 } from '@irdashies/types';
+import { LanguageProvider, useT } from '@irdashies/i18n';
+import { windowLanguage } from '../../../i18n/windowLanguage';
 import { Compound } from './Compound';
 import {
   CompoundCell,
@@ -423,5 +425,34 @@ describe('Compound', () => {
       <Compound tireCompound={1} wheelCompounds={[3, 3]} mockTires={TIRES} />
     );
     expect(shape(container)).toEqual({ glyphs: 1, dots: 0 });
+  });
+});
+
+describe('Compound in another overlay language', () => {
+  afterEach(async () => {
+    await act(() => windowLanguage.setLanguage('en'));
+  });
+
+  it('stays English unless the widget drawing it passes its own texts', async () => {
+    await act(() => windowLanguage.setLanguage('en-XA'));
+    // Index 9 is not in the catalogue, so the marker names a missing tyre.
+    const Translated = () => (
+      <Compound
+        tireCompound={9}
+        mockTires={TIRES}
+        marker="letter"
+        t={useT('widgets/standings')}
+      />
+    );
+    render(
+      <LanguageProvider>
+        <Compound tireCompound={9} mockTires={TIRES} marker="letter" />
+        <Translated />
+      </LanguageProvider>
+    );
+    const [untranslated, translated] = screen.getAllByRole('img');
+    expect(untranslated).toHaveAccessibleName('Unknown tyre');
+    expect(translated).not.toHaveAccessibleName('Unknown tyre');
+    expect(translated.getAttribute('aria-label')).toMatch(/\S/);
   });
 });

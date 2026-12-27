@@ -1,0 +1,14 @@
+{
+  "manifest.barThickness.description": "Dicke des farbigen Balkens im Widget (px).",
+  "manifest.barThickness.label": "Balkendicke",
+  "manifest.maxDistance.description": "Größte Entfernung des langsamen Autos, bei der das Widget noch sichtbar ist.",
+  "manifest.maxDistance.label": "Maximale Entfernung (m)",
+  "manifest.showOnlyWhenOnTrack.description": "Wenn aktiviert, wird das Widget nur beim Fahren angezeigt",
+  "manifest.showOnlyWhenOnTrack.label": "Nur auf der Strecke anzeigen",
+  "manifest.slowSpeedThreshold.description": "Unterhalb dieser Geschwindigkeit gilt ein Auto als langsam und das Widget erscheint.",
+  "manifest.slowSpeedThreshold.label": "Schwelle für langsame Autos (km/h)",
+  "manifest.stoppedSpeedThreshold.description": "Unterhalb dieser Geschwindigkeit gilt ein Auto als stehend und der Balken wird rot.",
+  "manifest.stoppedSpeedThreshold.label": "Schwelle für stehende Autos (km/h)",
+  "settings.page.description": "Zeigt langsame Autos vor dir an",
+  "settings.page.title": "Langsames Auto voraus"
+}

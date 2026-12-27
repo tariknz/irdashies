@@ -184,7 +184,10 @@ export type RelativeBadgeFormat =
 // Widget config types
 // ===========================
 
+export type ManufacturerLogoStyle = 'colour' | 'monochrome' | 'png';
+
 export interface StandingsConfig {
+  manufacturerLogoStyle?: ManufacturerLogoStyle;
   customClassOrdering: boolean;
   /**
    * Columns hidden until some driver has data for them. While any is
@@ -275,6 +278,7 @@ export interface AverageLapTimeConfig {
 }
 
 export interface RelativeConfig {
+  manufacturerLogoStyle?: ManufacturerLogoStyle;
   buffer: number;
   /**
    * Columns hidden until some driver has data for them. While any is
@@ -366,6 +370,7 @@ export interface WindConfig {
 }
 
 export interface TrackMapConfig {
+  showPitRoad?: boolean;
   turnLabels: {
     enabled: boolean;
     labelType: 'names' | 'numbers' | 'both';
@@ -390,6 +395,12 @@ export interface TrackMapConfig {
     enabled: boolean;
   };
   playerIcon?: { enabled: boolean; fileName: string };
+  pitExitEstimate?: PitExitEstimateSettings;
+}
+
+export interface PitExitEstimateSettings {
+  enabled: boolean;
+  showWhen: 'always' | 'fuelStopNeeded';
 }
 
 export interface FlatTrackMapConfig {
@@ -405,6 +416,7 @@ export interface FlatTrackMapConfig {
   invertLeaderColor: boolean;
   showOnlyWhenOnTrack: boolean;
   sessionVisibility: SessionVisibilitySettings;
+  pitExitEstimate?: PitExitEstimateSettings;
 }
 
 export interface SteerConfig {
@@ -564,11 +576,18 @@ export interface BoxConfig {
 }
 
 export interface FuelConfig {
+  rejoinTraffic?: 'class' | 'all';
+  rejoinIdentity?: 'both' | 'name' | 'number';
+  rejoinShowLoss?: boolean;
+  rejoinPosition?: 'class' | 'overall' | 'both' | 'off';
+  rejoinWhen?: 'always' | 'needed';
   showOnlyWhenOnTrack: boolean;
   fuelUnits: 'L' | 'gal';
   layout: 'vertical' | 'horizontal';
   showConsumption: boolean;
   showFuelLevel: boolean;
+  /** Show virtual energy and recommended fuel ratio (LMU energy-limited cars) */
+  showVirtualEnergy?: boolean;
   showLapsRemaining: boolean;
   showMin: boolean;
   showCurrentLap: boolean;
@@ -1480,6 +1499,7 @@ export interface ExcludedCar {
 
 /** TV-style leaderboard and focus-car card, meant for OBS capture. */
 export interface BroadcastConfig {
+  manufacturerLogoStyle?: ManufacturerLogoStyle;
   theme: BroadcastTheme;
   /**
    * Series logo above the tower title, as an image data URL. Stored inline so
@@ -1561,6 +1581,7 @@ export type BroadcastPodiumStyle = 'steps' | 'trophy';
 
 /** Podium of each class after the checkered flag of a race. */
 export interface BroadcastPodiumConfig {
+  manufacturerLogoStyle?: ManufacturerLogoStyle;
   background: { opacity: number };
   style: BroadcastPodiumStyle;
 }
@@ -1570,6 +1591,7 @@ export type BroadcastPodiumWidgetSettings =
 
 /** Scrolling bottom-of-screen ticker that cycles standings views. */
 export interface BroadcastTickerConfig {
+  manufacturerLogoStyle?: ManufacturerLogoStyle;
   background: { opacity: number };
   /** Fades the whole widget, text included, so it covers less of the stream. */
   translucent: { enabled: boolean; opacity: number };
@@ -1583,6 +1605,7 @@ export type BroadcastTickerWidgetSettings =
 
 /** Race control popups: incidents and flags, with the driver involved. */
 export interface BroadcastEventsConfig {
+  manufacturerLogoStyle?: ManufacturerLogoStyle;
   background: { opacity: number };
   /** How long each event stays up; queued events follow one by one. */
   showSeconds: number;
@@ -1611,6 +1634,7 @@ export type BroadcastEventsWidgetSettings =
 // ===========================
 
 export interface InformationBarConfig extends SessionBarConfig {
+  manufacturerLogoStyle?: ManufacturerLogoStyle;
   background: { opacity: number };
   foreground: { opacity: number };
   showOnlyWhenOnTrack: boolean;

@@ -8,6 +8,7 @@
 #include <string>
 #include <node_api.h>
 #include <windows.h>
+#include <tlhelp32.h>
 
 #include "lib/irsdk_capture.h"
 
@@ -20,6 +21,7 @@ namespace irdashies { namespace irsdk {
 class FrameWaiter {
   using Clock = std::chrono::steady_clock;
   using Session = std::shared_ptr<const std::string>;
+  static constexpr auto publisherCheckInterval = std::chrono::seconds(1);
   struct Frame {
     irsdk_capture capture;
     Session session;
@@ -140,6 +142,45 @@ class FrameWaiter {
     }
   }
 
+  static bool publisherPresent() {
+    // The same replay executable can publish to either mapping. Never retain
+    // the marker across checks, so a crashed publisher releases it on exit.
+#if defined(IRDASHIES_IRSDK_REPLAY_NAMES)
+    constexpr auto marker = IRDASHIES_IRSDK_ISOLATED_REPLAY_OWNER;
+#else
+    constexpr auto marker = IRDASHIES_IRSDK_PRODUCTION_REPLAY_OWNER;
+#endif
+    if (HANDLE owner = OpenEventW(SYNCHRONIZE, FALSE, marker)) {
+      CloseHandle(owner);
+      return true;
+    }
+    if (GetLastError() != ERROR_FILE_NOT_FOUND) return true;
+#if defined(IRDASHIES_IRSDK_REPLAY_NAMES)
+    return false;
+#else
+    DWORD sessionId;
+    if (!ProcessIdToSessionId(GetCurrentProcessId(), &sessionId)) return true;
+    const HANDLE processes = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (processes == INVALID_HANDLE_VALUE) return true;
+
+    PROCESSENTRY32W process{};
+    process.dwSize = sizeof(process);
+    BOOL found = Process32FirstW(processes, &process);
+    while (found) {
+      if (_wcsicmp(process.szExeFile, L"iRacingSim64DX11.exe") == 0) {
+        DWORD publisherSession;
+        if (!ProcessIdToSessionId(process.th32ProcessID, &publisherSession) ||
+            publisherSession == sessionId) break;
+      }
+      found = Process32NextW(processes, &process);
+    }
+    // Only infer an exit after successfully checking the process list.
+    const bool present = found || GetLastError() != ERROR_NO_MORE_FILES;
+    CloseHandle(processes);
+    return present;
+#endif
+  }
+
   void run() {
     // Only used if the SDK signal stays set. Ordinary updates wait solely
     // on the SDK event and the interruptible shutdown event.
@@ -150,8 +191,10 @@ class FrameWaiter {
       HANDLE mapping = OpenFileMapping(FILE_MAP_READ, FALSE, IRSDK_MEMMAPFILENAME);
       const char* data = mapping ? static_cast<const char*>(
           MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0)) : nullptr;
-      HANDLE event = data ? OpenEvent(SYNCHRONIZE, FALSE, IRSDK_DATAVALIDEVENTNAME) : nullptr;
-      if (data) listen(data, irsdk_readableViewSize(data), event, timer);
+      // Another reader may still have the old mapping open after an exit.
+      const bool hasPublisher = data && publisherPresent();
+      HANDLE event = hasPublisher ? OpenEvent(SYNCHRONIZE, FALSE, IRSDK_DATAVALIDEVENTNAME) : nullptr;
+      if (hasPublisher) listen(data, irsdk_readableViewSize(data), event, timer);
       if (event) CloseHandle(event);
       if (data) UnmapViewOfFile(data);
       if (mapping) CloseHandle(mapping);
@@ -163,7 +206,7 @@ class FrameWaiter {
         notify();
       }
       firstAttempt = false;
-      if (WaitForSingleObject(stopEvent, data ? 100 : 1000) != WAIT_TIMEOUT) break;
+      if (WaitForSingleObject(stopEvent, hasPublisher ? 100 : 1000) != WAIT_TIMEOUT) break;
     }
     if (timer) CloseHandle(timer);
   }
@@ -197,6 +240,7 @@ class FrameWaiter {
     int lastTick = INT_MAX, previousRate = 0;
     int64_t nextDue = 0;
     auto lastFrame = Clock::now();
+    auto nextPublisherCheck = lastFrame + publisherCheckInterval;
     // The mapping may be present just before the first connected tick.
     // Wait on the event once before releasing an inactive view for retry.
     if (bytes < sizeof(irsdk_header)) return;
@@ -244,6 +288,12 @@ class FrameWaiter {
         spare.capture.header = header;
         lastFrame = started;
         if (due) notify();
+      }
+      // The mapping can outlive a publisher that exits without clearing its
+      // connected flag. A paused publisher can also stop advancing ticks.
+      if (started - lastFrame >= publisherCheckInterval && started >= nextPublisherCheck) {
+        if (!publisherPresent()) return;
+        nextPublisherCheck = started + publisherCheckInterval;
       }
       if (!waitForUpdate(event, timer, started,
               started - lastFrame >= std::chrono::milliseconds(100))) return;

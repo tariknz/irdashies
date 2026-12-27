@@ -1,0 +1,20 @@
+{
+  "bands": "Внутр. · Центр · Внешн.",
+  "corner.frontLeft.short": "ПЛ",
+  "corner.frontRight.short": "ПП",
+  "corner.rearLeft.short": "ЗЛ",
+  "corner.rearRight.short": "ЗП",
+  "settings.coldBelow.description": "Температура в °C. Смена единиц отображения не меняет пороги.",
+  "settings.coldBelow.title": "Холодные ниже",
+  "settings.hotAbove.title": "Горячие выше",
+  "settings.replaceBelow.title": "Менять при значении не выше",
+  "settings.temperatureBands.title": "Диапазоны температуры",
+  "settings.treadBands.title": "Диапазоны протектора",
+  "settings.useFahrenheit": "Использовать °F",
+  "settings.usePsi": "Использовать psi",
+  "settings.wornBelow.description": "Остаток протектора в процентах.",
+  "settings.wornBelow.title": "Изношены при значении не выше",
+  "state.live": "Сейчас",
+  "state.pitSnapshot": "С пит-стопа",
+  "title": "Шины"
+}

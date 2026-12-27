@@ -5,6 +5,7 @@ import {
   getWidgetDefaultConfig,
 } from '@irdashies/types';
 import { useDashboard } from '@irdashies/context';
+import { useT } from '@irdashies/i18n';
 import { TabButton } from '../components/TabButton';
 import { SettingsTabBar } from '../components/SettingsTabBar';
 import { SessionVisibility } from '../components/SessionVisibility';
@@ -27,6 +28,7 @@ export const SectorDeltaSettings = ({
 }: {
   widgetId?: string;
 }) => {
+  const t = useT('widgets/sectordelta');
   const { currentDashboard } = useDashboard();
 
   const savedSettings = currentDashboard?.widgets.find(
@@ -46,12 +48,12 @@ export const SectorDeltaSettings = ({
     'visibility',
   ]);
 
-  if (!currentDashboard) return <>Loading...</>;
+  if (!currentDashboard) return <>{t('common:action.loading')}</>;
 
   return (
     <BaseSettingsSection
-      title="Sector Delta"
-      description="Per-sector timing deltas colored by performance."
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings as SectorDeltaWidgetSettings}
       widgetId={widgetId}
     >
@@ -68,29 +70,34 @@ export const SectorDeltaSettings = ({
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Options
+                {t('common:settingsPage.tab.options')}
               </TabButton>
               <TabButton
                 id="visibility"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Visibility
+                {t('common:settingsPage.tab.visibility')}
               </TabButton>
             </SettingsTabBar>
 
             <div>
               {activeTab === 'options' && (
                 <>
-                  <SettingsSection title="Display" scaleWidgetId={widgetId}>
+                  <SettingsSection
+                    title={t('common:settingsPage.display')}
+                    scaleWidgetId={widgetId}
+                  >
                     <SettingProp path="background.opacity" />
                     <SettingProp path="timeFormat" />
                     <SettingProp path="ghostComparison" />
                     <SettingProp path="trackIncidentSectors" />
                     <SettingProp path="alwaysScroll" />
                     <SettingToggleRow
-                      title="Limit visible sectors"
-                      description="Show only a fixed number of sectors at once. On tracks with more sectors, the widget becomes a sliding carousel centered on your current sector."
+                      title={t('settings.limitVisibleSectors.title')}
+                      description={t(
+                        'settings.limitVisibleSectors.description'
+                      )}
                       enabled={settings.config.maxSectorsShown != null}
                       onToggle={(v) =>
                         handleConfigChange({
@@ -100,8 +107,8 @@ export const SectorDeltaSettings = ({
                     />
                     {settings.config.maxSectorsShown != null && (
                       <SettingSliderRow
-                        title="Max Sectors Shown"
-                        description="Number of sector cards visible at once. The current sector is centered in the window."
+                        title={t('settings.maxSectorsShown.title')}
+                        description={t('settings.maxSectorsShown.description')}
                         value={settings.config.maxSectorsShown}
                         min={3}
                         max={12}
@@ -115,10 +122,12 @@ export const SectorDeltaSettings = ({
 
                   <SettingDivider />
 
-                  <SettingsSection title="Color Thresholds">
+                  <SettingsSection title={t('settings.colorThresholds')}>
                     <SettingToggleRow
-                      title="Customize thresholds"
-                      description="Override the default color thresholds (green: 0.5%, yellow: 1.0%)."
+                      title={t('settings.customizeThresholds.title')}
+                      description={t(
+                        'settings.customizeThresholds.description'
+                      )}
                       enabled={settings.config.thresholds != null}
                       onToggle={(v) =>
                         handleConfigChange({
@@ -139,8 +148,8 @@ export const SectorDeltaSettings = ({
                     {settings.config.thresholds != null && (
                       <>
                         <SettingSliderRow
-                          title="Green limit"
-                          description="Sectors within this % of session best show green."
+                          title={t('settings.greenLimit.title')}
+                          description={t('settings.greenLimit.description')}
                           value={
                             settings.config.thresholds.green ?? DEFAULT_GREEN
                           }
@@ -166,8 +175,8 @@ export const SectorDeltaSettings = ({
                           }}
                         />
                         <SettingSliderRow
-                          title="Yellow limit"
-                          description="Sectors within this % of session best show yellow. Above = red."
+                          title={t('settings.yellowLimit.title')}
+                          description={t('settings.yellowLimit.description')}
                           value={
                             settings.config.thresholds.yellow ?? DEFAULT_YELLOW
                           }
@@ -199,7 +208,9 @@ export const SectorDeltaSettings = ({
               )}
 
               {activeTab === 'visibility' && (
-                <SettingsSection title="Session Visibility">
+                <SettingsSection
+                  title={t('common:settingsPage.sessionVisibility')}
+                >
                   <SessionVisibility
                     sessionVisibility={settings.config.sessionVisibility}
                     handleConfigChange={handleConfigChange}

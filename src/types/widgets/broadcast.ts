@@ -26,6 +26,7 @@ export default defineWidgetManifest({
     },
   },
   config: {
+    manufacturerLogoStyle: 'colour',
     theme: 'imsa',
     logo: '',
     background: { opacity: 85 },

@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { demoable } from '@irdashies/frontend/widgetDemo/demoable';
-import { describeWeatherChange, type WeatherSample } from '../weatherChange';
+import {
+  describeWeatherChange,
+  type WeatherHeadline,
+  type WeatherSample,
+} from '../weatherChange';
 
 export interface WeatherPopup {
-  headline: string;
+  headline: WeatherHeadline;
   id: number;
 }
 
@@ -32,7 +36,7 @@ const useLiveWeatherPopup = (
     if (!sample) return;
     const headline = seen.current
       ? describeWeatherChange(seen.current, sample)
-      : 'Conditions';
+      : 'conditions';
     if (!headline) return;
     seen.current = sample;
     setPopup((p) => ({ headline, id: (p?.id ?? 0) + 1 }));
@@ -43,7 +47,7 @@ const useLiveWeatherPopup = (
     const id = setInterval(() => {
       if (!latest.current) return;
       seen.current = latest.current;
-      setPopup((p) => ({ headline: 'Weather update', id: (p?.id ?? 0) + 1 }));
+      setPopup((p) => ({ headline: 'update', id: (p?.id ?? 0) + 1 }));
     }, intervalMinutes * 60_000);
     return () => clearInterval(id);
   }, [intervalMinutes]);

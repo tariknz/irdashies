@@ -7,6 +7,7 @@ import {
 import { drawPoleSideNotice } from './radarDrawNotice';
 import { overlapOf } from './radarHints';
 import { formatDistance, speedIn } from './radarStyle';
+import { fillText } from './radarText';
 import { WORLD_WARNING_MAX_LATERAL_M, warningLevel } from './radarDrawTypes';
 import type { RadarScene, RadarStyle } from './radarDrawTypes';
 
@@ -301,7 +302,7 @@ export const drawRadar = (
   scene: RadarScene,
   ringsLayer?: RadarRingsLayer
 ) => {
-  const { size, style } = scene;
+  const { size, style, text } = scene;
   const centre = size / 2;
   const radius = size / 2 - 1;
   const pixelsPerMetre = radius / style.range;
@@ -343,8 +344,8 @@ export const drawRadar = (
     drawCrosshair(ctx, centre, radius, style, pixelsPerMetre, scene.travelled);
   }
   if (style.showRings) {
-    if (ringsLayer) ringsLayer.draw(ctx, size, style);
-    else drawRadarRings(ctx, centre, radius, style, pixelsPerMetre);
+    if (ringsLayer) ringsLayer.draw(ctx, size, style, text);
+    else drawRadarRings(ctx, centre, radius, style, text, pixelsPerMetre);
   }
 
   const length = style.carLength * pixelsPerMetre;
@@ -352,7 +353,7 @@ export const drawRadar = (
   const labelSize = Math.round(Math.min(width * 0.85, length * 0.5));
   const showLabels = style.showCarNumbers && labelSize >= style.minLabelPx;
   if (showLabels) {
-    ctx.font = `bold ${labelSize}px Lato, sans-serif`;
+    ctx.font = `bold ${labelSize}px ${text.fonts}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
   }
@@ -393,13 +394,14 @@ export const drawRadar = (
         carLength,
         carWidth,
         style,
+        text,
         flash,
         hintFont,
         centre
       );
       // The triangle changed the font; put the car-number one back.
       if (showLabels) {
-        ctx.font = `bold ${labelSize}px Lato, sans-serif`;
+        ctx.font = `bold ${labelSize}px ${text.fonts}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
       }
@@ -526,19 +528,20 @@ export const drawRadar = (
         const color =
           dive.level === 'dive' ? style.alongsideColor : style.closeColor;
         const closing = speedIn(dive.closingKmh / 3.6, style.metric);
-        const text =
+        const closingText =
           dive.level === 'dive'
-            ? `+${closing} ${dive.secondsToSide.toFixed(1)}s`
+            ? fillText(text.dive, closing, dive.secondsToSide.toFixed(1))
             : `+${closing}`;
         // On the side away from where it is heading.
         const away = dive.side > 0 ? -1 : 1;
         drawHintText(
           ctx,
-          text,
+          closingText,
           carX + away * (carWidth / 2 + 4),
           carY,
           color,
           hintFont,
+          text.fonts,
           away > 0 ? 'left' : 'right'
         );
       }
@@ -564,11 +567,12 @@ export const drawRadar = (
       const outward = pose.x >= centre ? 1 : -1;
       drawHintText(
         ctx,
-        formatDistance(gap, style.metric),
+        formatDistance(gap, style.metric, text),
         pose.x + outward * (carWidth / 2 + 4),
         pose.y,
         color,
         hintFont,
+        text.fonts,
         outward > 0 ? 'left' : 'right'
       );
     }
@@ -614,7 +618,7 @@ export const drawRadar = (
       if (showLabels) {
         ctx.fillStyle = '#0f172a';
         ctx.fillText(
-          follow.carIdx === null ? 'PC' : follow.label,
+          follow.carIdx === null ? text.paceCarNumber : follow.label,
           pose.x,
           pose.y
         );
@@ -645,7 +649,7 @@ export const drawRadar = (
   ctx.globalAlpha = 1;
   if (follow && followBeyondRange) {
     projector.project(follow.dist, roadX, pose);
-    drawFollowPointer(ctx, centre, radius, follow, style.metric);
+    drawFollowPointer(ctx, centre, radius, follow, style.metric, text);
   }
   const hazards = scene.hazards;
   if (hazards && hazards.length > 0) {
@@ -665,13 +669,14 @@ export const drawRadar = (
         hazards[beyond],
         others,
         style,
+        text,
         flash,
         roadX
       );
     }
   }
   if (scene.poleSideNotice) {
-    drawPoleSideNotice(ctx, size, scene.poleSideNotice);
+    drawPoleSideNotice(ctx, size, scene.poleSideNotice, text);
   }
   if (style.debugLabels || style.showFrameTime) {
     drawDebug(ctx, size, style, scene.frameMs);

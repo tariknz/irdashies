@@ -149,6 +149,8 @@ const previewProjection = {
     lastLapDistPct: 0.55,
     lastSessionFlags: 0,
     wasOnPitRoad: false,
+    lapStartVirtualEnergy: 0,
+    accumulatedEnergyRefill: 0,
   },
 };
 
@@ -186,6 +188,34 @@ export const Primary: Story = {
     ),
   ],
   args: { ...baselineArgs, previewData: demoFuelData },
+};
+
+/** LMU energy-limited car: VE gauge, VE consumption row and fuel ratio advice. */
+export const LmuVirtualEnergy: Story = {
+  decorators: [
+    (Story) => (
+      <MockFuelDataProvider>
+        <Story />
+      </MockFuelDataProvider>
+    ),
+    TelemetryDecorator(),
+  ],
+  args: {
+    ...baselineArgs,
+    previewData: {
+      ...demoFuelData,
+      isEnergyLimited: true,
+      virtualEnergy: 62,
+      maxVirtualEnergy: 100,
+      avgVirtualEnergyPerLap: 4.1,
+      lastLapVirtualEnergyUsage: 4.2,
+      lapsWithEnergy: 15.1,
+      energyToFinish: 78,
+      energyToAdd: 16,
+      currentFuelRatio: 0.9,
+      recommendedFuelRatio: 0.51,
+    },
+  },
 };
 
 /** Guards the widest consumption label at a font size that exceeded the old fixed column. */

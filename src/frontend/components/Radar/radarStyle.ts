@@ -3,6 +3,7 @@ import { colorNumToHex } from '@irdashies/utils/colors';
 import type { RadarStyle } from './radarDraw';
 import type { CarSize } from '@irdashies/domain/radar/carSizes';
 import { OVERLAP_MARKS } from './radarHints';
+import { fillText, type RadarText } from './radarText';
 
 const FEET_PER_METRE = 3.28084;
 const MPH_PER_MS = 2.23694;
@@ -11,13 +12,28 @@ const MPH_PER_MS = 2.23694;
 export const speedIn = (metresPerSecond: number, metric: boolean): number =>
   Math.round(metresPerSecond * (metric ? 3.6 : MPH_PER_MS));
 
-export const speedUnit = (metric: boolean) => (metric ? 'km/h' : 'mph');
+/** The same with its unit. */
+export const formatSpeed = (
+  metresPerSecond: number,
+  metric: boolean,
+  text: RadarText
+): string =>
+  fillText(
+    metric ? text.kilometresPerHour : text.milesPerHour,
+    speedIn(metresPerSecond, metric)
+  );
 
 /** A distance for the disc: tenths under 10, whole numbers above. */
-export const formatDistance = (metres: number, metric: boolean): string => {
+export const formatDistance = (
+  metres: number,
+  metric: boolean,
+  text: RadarText
+): string => {
   const value = metric ? metres : metres * FEET_PER_METRE;
-  const text = value < 10 ? value.toFixed(1) : String(Math.round(value));
-  return `${text}${metric ? 'm' : 'ft'}`;
+  return fillText(
+    metric ? text.metres : text.feet,
+    value < 10 ? value.toFixed(1) : Math.round(value)
+  );
 };
 
 /** What the drawing needs from the saved settings; `player` is our size. */

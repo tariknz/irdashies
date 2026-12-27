@@ -1,4 +1,5 @@
 import { useDashboard } from '@irdashies/context';
+import { useT } from '@irdashies/i18n';
 import {
   getWidgetDefaultConfig,
   type StrategyTimelineWidgetSettings,
@@ -25,18 +26,19 @@ export const StrategyTimelineSettings = ({
 }: {
   widgetId?: string;
 }) => {
+  const t = useT('widgets/strategytimeline');
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
     (w) => w.id === widgetId
   ) as StrategyTimelineWidgetSettings | undefined;
   const settings = fromSaved(savedSettings);
 
-  if (!currentDashboard) return <>Loading...</>;
+  if (!currentDashboard) return <>{t('common:action.loading')}</>;
 
   return (
     <BaseSettingsSection
-      title="Strategy Timeline"
-      description="The team's view of the race plan: who drives when, projected against the race so far, with clashes against driver availability. It can also be docked in the Gantry. Needs a race plan from Tools, Race Plan."
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings}
       widgetId={widgetId}
     >
@@ -46,7 +48,10 @@ export const StrategyTimelineSettings = ({
           config={settings.config}
           onChange={handleConfigChange}
         >
-          <SettingsSection title="Display" scaleWidgetId={widgetId}>
+          <SettingsSection
+            title={t('common:settingsPage.display')}
+            scaleWidgetId={widgetId}
+          >
             <SettingProp path="showElapsedTime" />
             <SettingProp path="showStrip" />
             <SettingProp path="showDoneStints" />

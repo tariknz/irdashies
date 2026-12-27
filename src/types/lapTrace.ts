@@ -318,6 +318,31 @@ export interface IbtLapSamples {
   absActive: Float32Array;
 }
 
+/** Why the main process could not hand over a lap from an .ibt file. */
+export type IbtImportErrorCode =
+  | 'unreadable'
+  | 'bad-signature'
+  | 'unsupported-version'
+  | 'truncated'
+  | 'missing-channels'
+  | 'no-session-info'
+  | 'no-valid-lap'
+  | 'lap-too-large';
+
+/** `failed` is an unexpected error, with the details in the log. */
+export type LapTraceImportErrorCode =
+  IbtImportErrorCode | 'failed' | 'csv-unreadable';
+
+/**
+ * A picked file that could not be imported. A code rather than a sentence,
+ * because the window that shows it words it in its own language.
+ */
+export interface LapTraceImportFailure {
+  error: LapTraceImportErrorCode;
+  /** For the sentence, such as the missing channels. */
+  values?: Record<string, string | number>;
+}
+
 /**
  * Result of parsing an .ibt: the session identity (from the file's own YAML, so
  * the lap keys to the right track/car) plus the single fastest valid lap. The
@@ -434,7 +459,9 @@ export interface LapTraceBridge {
    * renderer turns the returned samples into a LapTraceRecord (ibtLapImport),
    * mirroring the Garage 61 CSV path.
    */
-  pickAndParseIbtLap: () => Promise<IbtImportResult | null>;
+  pickAndParseIbtLap: () => Promise<
+    IbtImportResult | LapTraceImportFailure | null
+  >;
 
   /**
    * Fetch a lap from the Garage 61 API. Lives in main rather than the renderer
@@ -453,7 +480,9 @@ export interface LapTraceBridge {
    * I/O, since the CSV domain logic lives under src/frontend/domain and is
    * not importable from src/app.
    */
-  pickGarage61Csv: () => Promise<{ fileName: string; csvText: string } | null>;
+  pickGarage61Csv: () => Promise<
+    { fileName: string; csvText: string } | LapTraceImportFailure | null
+  >;
 
   /**
    * Tell every window to reload its currently-selected reference lap. The

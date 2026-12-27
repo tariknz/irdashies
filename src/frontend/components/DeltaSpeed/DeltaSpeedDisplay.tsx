@@ -4,6 +4,7 @@ import {
   useSessionVisibility,
   useTrackStateSelector,
 } from '@irdashies/context';
+import { useT } from '@irdashies/i18n';
 import type { DeltaSpeedConfig } from '@irdashies/types';
 import { resolveSpeedUnit } from '@irdashies/utils/units';
 import { DeltaSpeedBox } from './components/DeltaSpeedBox';
@@ -22,6 +23,7 @@ export const DeltaSpeedDisplay = ({
   sessionVisibility,
   deltaKph,
 }: DeltaSpeedConfig & { deltaKph: number | null }) => {
+  const t = useT('widgets/deltaspeed');
   const isOnTrack = useTrackStateSelector(trackStateSelectors.isOnTrack);
   // 0 = imperial, 1 = metric
   const displayUnits = useTrackStateSelector(trackStateSelectors.displayUnits);
@@ -59,7 +61,7 @@ export const DeltaSpeedDisplay = ({
         // benOfficial2's Delta Bar, but a widget that silently occupies no
         // space is indistinguishable from one that is broken or misconfigured.
         <div className="flex h-full w-full items-center justify-center">
-          <span className="text-sm text-white/40">No clean lap</span>
+          <span className="text-sm text-white/40">{t('noCleanLap')}</span>
         </div>
       ) : (
         <DeltaSpeedBox

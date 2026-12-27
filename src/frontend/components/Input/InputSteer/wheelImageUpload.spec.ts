@@ -80,7 +80,7 @@ describe('prepareWheelImage', () => {
     );
     expect(await prepareWheelImage(jpeg)).toEqual({
       ok: false,
-      error: 'Choose a PNG image.',
+      error: 'wheelImage.error.notPng',
     });
     expect(decode).not.toHaveBeenCalled();
   });
@@ -88,7 +88,7 @@ describe('prepareWheelImage', () => {
   it('refuses an image too large to decode, from its header alone', async () => {
     expect(await prepareWheelImage(pngFile(5000, 100))).toEqual({
       ok: false,
-      error: 'Choose an image no larger than 4096 x 4096 px.',
+      error: 'wheelImage.error.tooManyPixels',
     });
     expect(decode).not.toHaveBeenCalled();
   });
@@ -97,7 +97,7 @@ describe('prepareWheelImage', () => {
     decode.mockRejectedValueOnce(new Error('broken'));
     expect(await prepareWheelImage(pngFile(100, 100))).toEqual({
       ok: false,
-      error: 'This image could not be read.',
+      error: 'wheelImage.error.unreadable',
     });
   });
 
@@ -107,7 +107,7 @@ describe('prepareWheelImage', () => {
     });
     expect(await prepareWheelImage(big)).toEqual({
       ok: false,
-      error: 'Choose an image smaller than 5 MB.',
+      error: 'wheelImage.error.tooManyBytes',
     });
     expect(decode).not.toHaveBeenCalled();
   });
@@ -136,7 +136,7 @@ describe('prepareWheelImage when reading fails', () => {
     } as unknown as Blob);
     expect(await prepareWheelImage(unreadable)).toEqual({
       ok: false,
-      error: 'This image could not be read.',
+      error: 'wheelImage.error.unreadable',
     });
   });
 
@@ -148,7 +148,7 @@ describe('prepareWheelImage when reading fails', () => {
     );
     expect(await prepareWheelImage(pngFile(200, 150))).toEqual({
       ok: false,
-      error: 'This image could not be read.',
+      error: 'wheelImage.error.unreadable',
     });
     expect(close).toHaveBeenCalled();
   });

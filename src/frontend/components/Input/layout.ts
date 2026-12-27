@@ -5,12 +5,16 @@ export { hasLayoutTree, isEmptyLayoutTree } from '@irdashies/domain/layoutTree';
 
 export type InputElementId = 'trace' | 'bar' | 'gear' | 'abs' | 'steer';
 
-export const INPUT_ELEMENTS: { id: InputElementId; label: string }[] = [
-  { id: 'trace', label: 'Trace' },
-  { id: 'bar', label: 'Bar' },
-  { id: 'gear', label: 'Gear' },
-  { id: 'abs', label: 'ABS' },
-  { id: 'steer', label: 'Steer' },
+export const INPUT_ELEMENTS: {
+  id: InputElementId;
+  /** Key of the name in `widgets/input.json`. */
+  labelKey: string;
+}[] = [
+  { id: 'trace', labelKey: 'layout.trace' },
+  { id: 'bar', labelKey: 'layout.bar' },
+  { id: 'gear', labelKey: 'layout.gear' },
+  { id: 'abs', labelKey: 'layout.abs' },
+  { id: 'steer', labelKey: 'layout.steer' },
 ];
 
 type LegacyLayoutConfig = Pick<

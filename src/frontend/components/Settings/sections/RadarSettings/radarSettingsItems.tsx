@@ -9,6 +9,7 @@ import {
   type RadarTuning,
 } from '@irdashies/types';
 import logger from '@irdashies/utils/logger';
+import type { Translate } from '@irdashies/i18n';
 import { SessionVisibility } from '../../components/SessionVisibility';
 import { SettingButtonGroupRow } from '../../components/SettingButtonGroupRow';
 import { SettingSelectRow } from '../../components/SettingSelectRow';
@@ -34,6 +35,7 @@ export const RADAR_DEFAULTS = getWidgetDefaultConfig('radar');
 export type SettingsLevel = 0 | 1 | 2;
 
 export interface ItemContext {
+  t: Translate;
   /** The config as the profile being edited sees it. */
   view: RadarConfig;
   set: (change: Partial<RadarConfig>) => void;
@@ -43,12 +45,14 @@ export interface ItemContext {
   setTuning: (change: Partial<RadarTuning>) => void;
 }
 
+type ItemText = (t: Translate) => string;
+
 export interface RadarSettingItem {
   id: string;
   level: SettingsLevel;
   /** Also what the search matches, with the description. */
-  title: string;
-  description?: string;
+  title: ItemText;
+  description?: ItemText;
   /** Settings this row edits, for the changed marker and the resets. */
   keys?: (keyof RadarConfig)[];
   tuningKeys?: (keyof RadarTuning)[];
@@ -61,11 +65,11 @@ export type RadarSectionGroup = 'radar' | 'modules' | 'other' | 'dev';
 
 export interface RadarSettingSection {
   id: string;
-  title: string;
+  title: ItemText;
   /** Where the section sits in the side list. */
   group: RadarSectionGroup;
   /** One line under the title. */
-  summary?: string;
+  summary?: ItemText;
   /**
    * The module's on/off switch, shown in the section header. While it is
    * off the section's settings are hidden.
@@ -88,7 +92,8 @@ type NumberKey = {
 export const RADAR_MISSING_SPECS: string[] = [];
 
 /**
- * Label, description and range of a config setting live in the manifest.
+ * Description and range of a config setting live in the manifest, and its
+ * texts under the same names in the translation file.
  * A missing spec hides that one row instead of failing the whole page.
  */
 const specOf = <T extends PropertySpec['type']>(key: string, type: T) => {
@@ -103,10 +108,21 @@ const specOf = <T extends PropertySpec['type']>(key: string, type: T) => {
 const hiddenItem = (key: string): RadarSettingItem => ({
   id: key,
   level: 2,
-  title: key,
+  title: () => key,
   hidden: () => true,
   render: () => null,
 });
+
+const specLabel =
+  (key: string): ItemText =>
+  (t) =>
+    t(`manifest.${key}.label`);
+
+const specDescription = (
+  key: string,
+  spec: PropertySpec
+): ItemText | undefined =>
+  spec.description ? (t) => t(`manifest.${key}.description`) : undefined;
 
 const toggle = (
   level: SettingsLevel,
@@ -115,19 +131,20 @@ const toggle = (
 ): RadarSettingItem => {
   const spec = specOf(key, 'boolean');
   if (!spec) return hiddenItem(key);
-  const { label, description } = spec;
+  const title = specLabel(key);
+  const description = specDescription(key, spec);
   const Row = hidden ? SettingCheckboxRow : SettingToggleRow;
   return {
     id: key,
     level,
-    title: label,
+    title,
     description,
     keys: [key],
     hidden,
-    render: ({ view, set }) => (
+    render: ({ t, view, set }) => (
       <Row
-        title={label}
-        description={description}
+        title={title(t)}
+        description={description?.(t)}
         enabled={view[key]}
         onToggle={(value) => set({ [key]: value })}
       />
@@ -146,18 +163,20 @@ const slider = (
     logger.warn(`radar: ${key} is not a slider`);
   }
   if (!spec || spec.control === 'input') return hiddenItem(key);
-  const { label, description, min, max, step, units } = spec;
+  const { min, max, step, units } = spec;
+  const title = specLabel(key);
+  const description = specDescription(key, spec);
   return {
     id: key,
     level,
-    title: label,
+    title,
     description,
     keys: [key],
     hidden,
-    render: ({ view, set }) => (
+    render: ({ t, view, set }) => (
       <SettingSliderRow
-        title={label}
-        description={description}
+        title={title(t)}
+        description={description?.(t)}
         value={view[key]}
         min={min}
         max={max}
@@ -175,20 +194,20 @@ type NumericTuningKey = {
 
 const tuningNumber = (
   key: NumericTuningKey,
-  description: string,
+  descriptionKey: string,
   min: number,
   max: number,
   step: number
 ): RadarSettingItem => ({
   id: `tuning.${key}`,
   level: 2,
-  title: key,
-  description,
+  title: () => key,
+  description: (t) => t(descriptionKey),
   tuningKeys: [key],
-  render: ({ view, setTuning }) => (
+  render: ({ t, view, setTuning }) => (
     <NumberRow
       title={key}
-      description={description}
+      description={t(descriptionKey)}
       value={view.tuning[key]}
       min={min}
       max={max}
@@ -200,18 +219,18 @@ const tuningNumber = (
 
 const tuningToggle = (
   key: 'debugLabels' | 'showFrameTime',
-  title: string,
-  description: string
+  titleKey: string,
+  descriptionKey: string
 ): RadarSettingItem => ({
   id: `tuning.${key}`,
   level: 2,
-  title,
-  description,
+  title: (t) => t(titleKey),
+  description: (t) => t(descriptionKey),
   tuningKeys: [key],
-  render: ({ view, setTuning }) => (
+  render: ({ t, view, setTuning }) => (
     <SettingToggleRow
-      title={title}
-      description={description}
+      title={t(titleKey)}
+      description={t(descriptionKey)}
       enabled={view.tuning[key]}
       onToggle={(value) => setTuning({ [key]: value })}
     />
@@ -232,9 +251,12 @@ const autoHideOff = (view: RadarConfig) => !view.autoHide;
 
 /** Warn early, normally or late: bumper gaps for the amber warning. */
 const SENSITIVITY = [
-  { label: 'Early', value: '10' },
-  { label: 'Normal', value: String(RADAR_DEFAULTS.cautionDistance) },
-  { label: 'Late', value: '4' },
+  { labelKey: 'settings.urgency.early', value: '10' },
+  {
+    labelKey: 'settings.urgency.normal',
+    value: String(RADAR_DEFAULTS.cautionDistance),
+  },
+  { labelKey: 'settings.urgency.late', value: '4' },
 ];
 
 const PALETTES = {
@@ -250,25 +272,25 @@ const arcCard = (
   key: BooleanKey,
   styleKey: ArcStyleKey,
   module: BooleanKey,
-  title: string,
-  description: string,
+  moduleTitleKey: string,
+  descriptionKey: string,
   bearing: number
 ): RadarSettingItem => ({
   id: key,
   level: 0,
-  title: `${title} Arc`,
-  description,
+  title: (t) => t('settings.moduleArc.title', { module: t(moduleTitleKey) }),
+  description: (t) => t(descriptionKey),
   keys: [key, styleKey],
-  render: ({ view, set }) => (
+  render: ({ t, view, set }) => (
     <ArcEventCard
-      title={title}
-      description={description}
+      title={t(moduleTitleKey)}
+      description={t(descriptionKey)}
       enabled={view[key]}
       onToggle={(value) => set({ [key]: value })}
       style={view[styleKey]}
       onStyle={(value) => set({ [styleKey]: value })}
       moduleOff={!view[module]}
-      moduleName={title}
+      moduleName={t(moduleTitleKey)}
       color={hex(view.alongsideColor)}
       bearing={bearing}
       thickness={view.arcThickness}
@@ -280,22 +302,22 @@ const arcCard = (
 const arcLength = (
   minKey: NumberKey,
   maxKey: NumberKey,
-  title: string,
+  moduleTitleKey: string,
   arcKey: BooleanKey,
   module: BooleanKey,
-  description = 'Half the arc either side of the car: for one far off, and one right beside you.'
+  descriptionKey = 'settings.arcLength.description'
 ): RadarSettingItem => ({
   id: minKey,
   level: 1,
-  title: `${title} Arc Length`,
-  description,
+  title: (t) => t('settings.arcLength.title', { module: t(moduleTitleKey) }),
+  description: (t) => t(descriptionKey),
   keys: [minKey, maxKey],
   hidden: (view) => !view[arcKey] || !view[module],
-  render: ({ view, set }) => (
+  render: ({ t, view, set }) => (
     <div className="space-y-2 pl-3 border-l-2 border-slate-700">
       <SettingSliderRow
-        title={`${title} Arc, Smallest`}
-        description={description}
+        title={t('settings.arcLength.smallest', { module: t(moduleTitleKey) })}
+        description={t(descriptionKey)}
         value={view[minKey]}
         units="°"
         min={2}
@@ -306,7 +328,7 @@ const arcLength = (
         }
       />
       <SettingSliderRow
-        title={`${title} Arc, Largest`}
+        title={t('settings.arcLength.largest', { module: t(moduleTitleKey) })}
         value={view[maxKey]}
         units="°"
         min={4}
@@ -323,24 +345,23 @@ const arcLength = (
 export const RADAR_SECTIONS: RadarSettingSection[] = [
   {
     id: 'visibility',
-    title: 'When to Show',
+    title: (t) => t('settings.whenToShow'),
     group: 'radar',
     items: [
       {
         id: 'autoHide',
         level: 0,
-        title: 'Show Radar',
-        description:
-          'Only when a car is near keeps the radar off screen the rest of the time.',
+        title: (t) => t('settings.showRadar.title'),
+        description: (t) => t('settings.showRadar.description'),
         keys: ['autoHide'],
-        render: ({ view, set }) => (
+        render: ({ t, view, set }) => (
           <SettingButtonGroupRow
-            title="Show Radar"
-            description="Only when a car is near keeps the radar off screen the rest of the time."
+            title={t('settings.showRadar.title')}
+            description={t('settings.showRadar.description')}
             value={view.autoHide ? 'near' : 'always'}
             options={[
-              { label: 'Always', value: 'always' },
-              { label: 'When a car is near', value: 'near' },
+              { label: t('settings.showRadar.always'), value: 'always' },
+              { label: t('settings.showRadar.whenCarNear'), value: 'near' },
             ]}
             onChange={(value) => set({ autoHide: value === 'near' })}
           />
@@ -349,16 +370,16 @@ export const RADAR_SECTIONS: RadarSettingSection[] = [
       {
         id: 'showDistance',
         level: 1,
-        title: 'Show Within',
-        description: 'The radar appears when a car comes this close.',
+        title: (t) => t('settings.showWithin.title'),
+        description: (t) => t('settings.showWithin.description'),
         keys: ['showDistance'],
         hidden: autoHideOff,
-        render: ({ view, set }) => (
+        render: ({ t, view, set }) => (
           <SettingSliderRow
-            title="Show Within"
-            description="The radar appears when a car comes this close."
+            title={t('settings.showWithin.title')}
+            description={t('settings.showWithin.description')}
             value={view.showDistance}
-            units="m"
+            units={t('common:unit.metre')}
             min={5}
             max={100}
             step={1}
@@ -374,17 +395,16 @@ export const RADAR_SECTIONS: RadarSettingSection[] = [
       {
         id: 'hideDistance',
         level: 1,
-        title: 'Hide Beyond',
-        description:
-          'The radar leaves once every car is further than this. Kept above Show Within so it does not blink.',
+        title: (t) => t('settings.hideBeyond.title'),
+        description: (t) => t('settings.hideBeyond.description'),
         keys: ['hideDistance'],
         hidden: autoHideOff,
-        render: ({ view, set }) => (
+        render: ({ t, view, set }) => (
           <SettingSliderRow
-            title="Hide Beyond"
-            description="The radar leaves once every car is further than this. Kept above Show Within so it does not blink."
+            title={t('settings.hideBeyond.title')}
+            description={t('settings.hideBeyond.description')}
             value={view.hideDistance}
-            units="m"
+            units={t('common:unit.metre')}
             min={view.showDistance}
             max={120}
             step={1}
@@ -399,12 +419,14 @@ export const RADAR_SECTIONS: RadarSettingSection[] = [
       {
         id: 'sessionVisibility',
         level: 0,
-        title: 'Sessions',
-        description: 'Race, qualifying, practice, warmup, testing.',
+        title: (t) => t('settings.sessions.title'),
+        description: (t) => t('settings.sessions.description'),
         keys: ['sessionVisibility'],
-        render: ({ view, set }) => (
+        render: ({ t, view, set }) => (
           <div className="space-y-3">
-            <h4 className="text-md font-medium text-slate-300">Sessions</h4>
+            <h4 className="text-md font-medium text-slate-300">
+              {t('settings.sessions.title')}
+            </h4>
             <SessionVisibility
               sessionVisibility={view.sessionVisibility}
               sessions={RADAR_SESSIONS}
@@ -419,18 +441,18 @@ export const RADAR_SECTIONS: RadarSettingSection[] = [
   },
   {
     id: 'look',
-    title: 'Look',
+    title: (t) => t('common:settingsPage.look'),
     group: 'radar',
     items: [
       slider(0, 'range'),
       {
         id: 'background',
         level: 0,
-        title: 'Background Opacity',
+        title: (t) => t('common:settingsPage.backgroundOpacity'),
         keys: ['background'],
-        render: ({ view, set }) => (
+        render: ({ t, view, set }) => (
           <SettingSliderRow
-            title="Background Opacity"
+            title={t('common:settingsPage.backgroundOpacity')}
             value={view.background.opacity}
             units="%"
             min={0}
@@ -447,19 +469,18 @@ export const RADAR_SECTIONS: RadarSettingSection[] = [
       {
         id: 'rivalColorMode',
         level: 0,
-        title: 'Rival Colour',
-        description:
-          'Colour rivals by licence (as on the rating badge), by car class, or all the same.',
+        title: (t) => t('settings.rivalColour.title'),
+        description: (t) => t('settings.rivalColour.description'),
         keys: ['rivalColorMode'],
-        render: ({ view, set }) => (
+        render: ({ t, view, set }) => (
           <SettingSelectRow
-            title="Rival Colour"
-            description="Colour rivals by licence (as on the rating badge), by car class, or all the same."
+            title={t('settings.rivalColour.title')}
+            description={t('settings.rivalColour.description')}
             value={view.rivalColorMode}
             options={[
-              { label: 'Licence (safety rating)', value: 'safety' },
-              { label: 'Car class', value: 'class' },
-              { label: 'Custom', value: 'custom' },
+              { label: t('settings.rivalColour.licence'), value: 'safety' },
+              { label: t('settings.rivalColour.carClass'), value: 'class' },
+              { label: t('settings.preset.custom'), value: 'custom' },
             ]}
             onChange={(value) => set({ rivalColorMode: value })}
           />
@@ -468,7 +489,7 @@ export const RADAR_SECTIONS: RadarSettingSection[] = [
       {
         id: 'rivalCustomColor',
         level: 0,
-        title: 'Rival Fill',
+        title: (t) => t('settings.rivalFill.title'),
         keys: ['rivalCustomColor'],
         hidden: (view) => view.rivalColorMode !== 'custom',
         render: ({ view, set }) => (
@@ -482,11 +503,11 @@ export const RADAR_SECTIONS: RadarSettingSection[] = [
       {
         id: 'playerColor',
         level: 1,
-        title: 'Your Car',
+        title: (t) => t('settings.yourCar'),
         keys: ['playerColor'],
-        render: ({ view, set }) => (
+        render: ({ t, view, set }) => (
           <ColorRow
-            title="Your Car"
+            title={t('settings.yourCar')}
             value={view.playerColor}
             onChange={(value) => set({ playerColor: value })}
           />
@@ -507,24 +528,23 @@ export const RADAR_SECTIONS: RadarSettingSection[] = [
   },
   {
     id: 'arcs',
-    title: 'Arcs',
+    title: (t) => t('settings.arcs.title'),
     group: 'radar',
-    summary:
-      'Marks on the rim towards a car worth watching. Every arc is here: whether it shows, how it looks and how long it is.',
+    summary: (t) => t('settings.arcs.summary'),
     items: [
       slider(0, 'arcThickness'),
       arcCard(
         'warningArcs',
         'warningArcStyle',
         'showWarnings',
-        'Close Cars',
-        'Towards a car close by or alongside.',
+        'settings.closeCars',
+        'settings.closeCars.arc.description',
         Math.PI
       ),
       arcLength(
         'arcMinDeg',
         'arcMaxDeg',
-        'Close Cars',
+        'settings.closeCars',
         'warningArcs',
         'showWarnings'
       ),
@@ -532,14 +552,14 @@ export const RADAR_SECTIONS: RadarSettingSection[] = [
         'diveArcs',
         'diveArcStyle',
         'showDiveWarning',
-        'Dive-Bomb',
-        'Towards a car closing fast from behind or diving in.',
+        'settings.diveBomb',
+        'settings.diveBomb.arc.description',
         Math.PI * 0.62
       ),
       arcLength(
         'diveArcMinDeg',
         'diveArcMaxDeg',
-        'Dive-Bomb',
+        'settings.diveBomb',
         'diveArcs',
         'showDiveWarning'
       ),
@@ -547,42 +567,44 @@ export const RADAR_SECTIONS: RadarSettingSection[] = [
         'hazardArcs',
         'hazardArcStyle',
         'showHazards',
-        'Hazards Ahead',
-        'Under the hazard triangle. Off leaves the triangle and the distance.',
+        'settings.hazardsAhead',
+        'settings.hazardsAhead.arc.description',
         -Math.PI / 2
       ),
       arcLength(
         'hazardArcMinDeg',
         'hazardArcMaxDeg',
-        'Hazards Ahead',
+        'settings.hazardsAhead',
         'hazardArcs',
         'showHazards',
-        'Far off at the smallest, at the edge of the disc at the largest.'
+        'settings.hazardsAhead.arcLength.description'
       ),
     ],
   },
   {
     id: 'warnings',
-    title: 'Close Cars',
+    title: (t) => t('settings.closeCars'),
     group: 'modules',
-    summary:
-      'Outlines on the car and arcs on the rim: amber when a car is close, pulsing red when it is alongside.',
+    summary: (t) => t('settings.closeCars.summary'),
     master: 'showWarnings',
     arc: { on: 'warningArcs', style: 'warningArcStyle' },
     items: [
       {
         id: 'sensitivity',
         level: 0,
-        title: 'Warn',
-        description: 'How close a car gets before it turns amber.',
+        title: (t) => t('settings.warn.title'),
+        description: (t) => t('settings.warn.description'),
         keys: ['cautionDistance'],
         hidden: (view) => !view.showWarnings,
-        render: ({ view, set }) => (
+        render: ({ t, view, set }) => (
           <SettingButtonGroupRow
-            title="Warn"
-            description="How close a car gets before it turns amber."
+            title={t('settings.warn.title')}
+            description={t('settings.warn.description')}
             value={String(view.cautionDistance)}
-            options={SENSITIVITY}
+            options={SENSITIVITY.map(({ labelKey, value }) => ({
+              label: t(labelKey),
+              value,
+            }))}
             onChange={(value) => set({ cautionDistance: Number(value) })}
           />
         ),
@@ -592,19 +614,19 @@ export const RADAR_SECTIONS: RadarSettingSection[] = [
       {
         id: 'warningColors',
         level: 1,
-        title: 'Warning Colours',
-        description: 'Close and alongside.',
+        title: (t) => t('settings.warningColours.title'),
+        description: (t) => t('settings.warningColours.description'),
         keys: ['closeColor', 'alongsideColor'],
         hidden: (view) => !view.showWarnings,
-        render: ({ view, set }) => (
+        render: ({ t, view, set }) => (
           <div className="space-y-3">
             <ColorPickRow
-              title="Close"
+              title={t('settings.warningColours.close')}
               value={view.closeColor}
               onChange={(value) => set({ closeColor: value })}
             />
             <ColorPickRow
-              title="Alongside"
+              title={t('settings.warningColours.alongside')}
               value={view.alongsideColor}
               onChange={(value) => set({ alongsideColor: value })}
             />
@@ -614,14 +636,14 @@ export const RADAR_SECTIONS: RadarSettingSection[] = [
                 className="px-3 py-1 text-sm bg-settings-control hover:bg-settings-hover text-slate-300 rounded-md"
                 onClick={() => set(PALETTES.standard)}
               >
-                Standard
+                {t('settings.warningColours.standard')}
               </button>
               <button
                 type="button"
                 className="px-3 py-1 text-sm bg-settings-control hover:bg-settings-hover text-slate-300 rounded-md"
                 onClick={() => set(PALETTES.colourBlind)}
               >
-                Colour-blind friendly
+                {t('settings.warningColours.colourBlindFriendly')}
               </button>
             </div>
           </div>
@@ -632,28 +654,33 @@ export const RADAR_SECTIONS: RadarSettingSection[] = [
   },
   {
     id: 'overlap',
-    title: 'Overlap',
+    title: (t) => t('settings.overlap.title'),
     group: 'modules',
-    summary:
-      'A strip along the side a car is on, showing how far it reaches along your car. It turns red once the car is owed room. When you attack, it shows on their car how far along it you reach.',
+    summary: (t) => t('settings.overlap.summary'),
     master: 'showOverlap',
     items: [
       {
         id: 'overlapThreshold',
         level: 0,
-        title: 'Room Owed From',
-        description: 'How far alongside a car must be before it is owed room.',
+        title: (t) => t('settings.roomOwedFrom.title'),
+        description: (t) => t('settings.roomOwedFrom.description'),
         keys: ['overlapThreshold'],
         hidden: (view) => !view.showOverlap,
-        render: ({ view, set }) => (
+        render: ({ t, view, set }) => (
           <SettingButtonGroupRow
-            title="Room Owed From"
-            description="How far alongside a car must be before it is owed room."
+            title={t('settings.roomOwedFrom.title')}
+            description={t('settings.roomOwedFrom.description')}
             value={view.overlapThreshold}
             options={[
-              { label: 'Rear wheel', value: 'rearWheel' },
-              { label: 'Door', value: 'door' },
-              { label: 'Front wheel', value: 'frontWheel' },
+              {
+                label: t('settings.roomOwedFrom.rearWheel'),
+                value: 'rearWheel',
+              },
+              { label: t('settings.roomOwedFrom.door'), value: 'door' },
+              {
+                label: t('settings.roomOwedFrom.frontWheel'),
+                value: 'frontWheel',
+              },
             ]}
             onChange={(value) =>
               set({
@@ -668,10 +695,9 @@ export const RADAR_SECTIONS: RadarSettingSection[] = [
   },
   {
     id: 'dive',
-    title: 'Dive-Bomb',
+    title: (t) => t('settings.diveBomb'),
     group: 'modules',
-    summary:
-      'Warns about a car coming up much faster from behind before it gets to your side: amber while it closes, then pulsing red and a dashed outline where it is about to be. Off under yellow, behind the pace car and on pit road.',
+    summary: (t) => t('settings.diveBomb.summary'),
     master: 'showDiveWarning',
     arc: { on: 'diveArcs', style: 'diveArcStyle' },
     items: [
@@ -683,10 +709,9 @@ export const RADAR_SECTIONS: RadarSettingSection[] = [
   },
   {
     id: 'hazards',
-    title: 'Hazards Ahead',
+    title: (t) => t('settings.hazardsAhead'),
     group: 'modules',
-    summary:
-      'Marks a car ahead that crashed, crawls, went off or is coming back on, before it comes into view: a triangle on the rim in its direction along the track, with how far it is. Brings the radar up when auto-hide has it away. Off under a full-course caution and behind the pace car.',
+    summary: (t) => t('settings.hazardsAhead.summary'),
     master: 'showHazards',
     arc: { on: 'hazardArcs', style: 'hazardArcStyle' },
     items: [
@@ -701,7 +726,7 @@ export const RADAR_SECTIONS: RadarSettingSection[] = [
   },
   {
     id: 'sizes',
-    title: 'Car Sizes',
+    title: (t) => t('settings.carSizes'),
     group: 'other',
     items: [
       toggle(1, 'sizeByClass'),
@@ -710,8 +735,8 @@ export const RADAR_SECTIONS: RadarSettingSection[] = [
       {
         id: 'classSizes',
         level: 1,
-        title: 'Class Sizes',
-        description: 'Length and width for each class in this session.',
+        title: (t) => t('settings.classSizes.title'),
+        description: (t) => t('settings.classSizes.description'),
         keys: ['classSizes'],
         hidden: (view) => !view.sizeByClass,
         render: ({ view, set }) => (
@@ -727,89 +752,71 @@ export const RADAR_SECTIONS: RadarSettingSection[] = [
   {
     id: 'processing',
     group: 'dev',
-    title: 'Processing',
+    title: (t) => t('settings.processing.title'),
     dev: true,
     items: [
       tuningNumber(
         'speedSmoothing',
-        'Weight of the newest sample in the per-car speed average at 25 updates a second, 0-1. Lower is smoother but lags.',
+        'settings.processing.speedSmoothing',
         0.05,
         1,
         0.05
       ),
       tuningNumber(
         'extrapolationS',
-        'Seconds a car is moved on between snapshots, at most.',
+        'settings.processing.extrapolation',
         0,
         0.5,
         0.01
       ),
-      tuningNumber(
-        'laneRate',
-        'Lanes per second a car slides when its lane changes.',
-        0.5,
-        20,
-        0.5
-      ),
-      tuningNumber(
-        'laneGapM',
-        'Metres between cars in neighbouring lanes.',
-        0,
-        3,
-        0.1
-      ),
+      tuningNumber('laneRate', 'settings.processing.laneSlide', 0.5, 20, 0.5),
+      tuningNumber('laneGapM', 'settings.processing.laneWidth', 0, 3, 0.1),
       tuningNumber(
         'overlapSearchM',
-        'Metres searched for the cars the spotter calls, when none overlap.',
+        'settings.processing.spotterRange',
         5.5,
         20,
         0.5
       ),
       tuningNumber(
         'gridMaxSpeedMs',
-        'Below this speed, in m/s, cars count as parked on the grid.',
+        'settings.processing.gridSpeed',
         0,
         10,
         0.5
       ),
-      tuningNumber(
-        'minLabelPx',
-        'Car numbers are left out on cars drawn smaller than this, in px.',
-        4,
-        20,
-        1
-      ),
+      tuningNumber('minLabelPx', 'settings.processing.minNumberSize', 4, 20, 1),
     ],
   },
   {
     id: 'debug',
     group: 'dev',
-    title: 'Debug',
+    title: (t) => t('settings.debug.title'),
     dev: true,
     items: [
       tuningToggle(
         'debugLabels',
-        'Car Index and Lane',
-        'Write each car index and lane next to it on the radar.'
+        'settings.debug.carIndex.title',
+        'settings.debug.carIndex.description'
       ),
       tuningToggle(
         'showFrameTime',
-        'Frame Time',
-        'Write how long a frame takes to draw.'
+        'settings.debug.frameTime.title',
+        'settings.debug.frameTime.description'
       ),
     ],
   },
   {
     id: 'tools',
     group: 'dev',
-    title: 'Tools',
+    title: (t) => t('settings.tools'),
     dev: true,
     items: [
       {
         id: 'json',
         level: 2,
-        title: 'Export / Import',
-        description: 'The whole radar config as JSON, to share or attach.',
+        title: (t) => t('settings.exportImport'),
+        description: (t) => t('settings.exportImport.description'),
         render: ({ config, setConfig }) => (
           <ConfigJson config={config} onApply={setConfig} />
         ),
@@ -821,14 +828,14 @@ export const RADAR_SECTIONS: RadarSettingSection[] = [
 /** Looks to start from; each sets these and leaves the rest alone. */
 export const RADAR_PRESETS: {
   id: string;
-  title: string;
-  description: string;
+  title: ItemText;
+  description: ItemText;
   values: Partial<RadarConfig>;
 }[] = [
   {
     id: 'minimal',
-    title: 'Minimal',
-    description: 'Cars only',
+    title: (t) => t('settings.preset.minimal.title'),
+    description: (t) => t('settings.preset.minimal.description'),
     values: {
       showTrackMap: false,
       showRings: false,
@@ -840,14 +847,14 @@ export const RADAR_PRESETS: {
   },
   {
     id: 'standard',
-    title: 'Standard',
-    description: 'The defaults',
+    title: (t) => t('settings.preset.standard.title'),
+    description: (t) => t('settings.preset.standard.description'),
     values: {},
   },
   {
     id: 'detailed',
-    title: 'Detailed',
-    description: 'Road, rings, numbers',
+    title: (t) => t('settings.preset.detailed.title'),
+    description: (t) => t('settings.preset.detailed.description'),
     values: {
       showTrackMap: true,
       mapOpacity: 55,
@@ -917,9 +924,10 @@ export const resetChange = (
 export const matchesQuery = (
   item: RadarSettingItem,
   section: RadarSettingSection,
-  query: string
+  query: string,
+  t: Translate
 ) =>
   !RADAR_MISSING_SPECS.includes(item.id) &&
-  `${item.title} ${item.description ?? ''} ${section.title}`
+  `${item.title(t)} ${item.description?.(t) ?? ''} ${section.title(t)}`
     .toLowerCase()
     .includes(query);

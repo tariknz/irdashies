@@ -1,6 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { WeatherCard } from './WeatherCard';
+import { WeatherCard, WeatherView } from './WeatherCard';
 
 const ctx = vi.hoisted(() => ({
   subSessionId: 1 as number | undefined,
@@ -22,6 +22,24 @@ vi.mock('@irdashies/domain/weather/useTrackRubberedState', () => ({
 }));
 
 const card = () => <WeatherCard intervalMinutes={0} showSeconds={30} />;
+
+describe('WeatherView', () => {
+  it.each([
+    ['Moderately High Usage', 'moderately high usage'],
+    ['brand new state', 'brand new state'],
+  ])('shows the rubber state %s', (rubber, text) => {
+    render(
+      <WeatherView
+        popup={{ id: 1, headline: 'conditions' }}
+        sample={{ wetness: 3, precipitation: 0 }}
+        metric
+        rubber={rubber}
+      />
+    );
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.getByText('Very Lightly Wet')).toBeInTheDocument();
+  });
+});
 
 describe('WeatherCard', () => {
   beforeEach(() => {

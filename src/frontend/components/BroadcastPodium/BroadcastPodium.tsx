@@ -1,3 +1,4 @@
+import { ManufacturerLogoContext } from '../shared/CarManufacturer/ManufacturerLogoContext';
 import { useSessionTimeTiming } from '@irdashies/context';
 import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
 import { useDriverStandings } from '@irdashies/domain/standings/useDriverStandings';
@@ -27,7 +28,7 @@ export const BroadcastPodium = () => {
   if (!visible) return null;
   if (groups.length === 0) return null;
 
-  return (
+  const content = (
     <BroadcastEnter
       id="podium"
       className="w-full text-sm"
@@ -37,5 +38,12 @@ export const BroadcastPodium = () => {
     >
       <PodiumCard groups={groups} look={settings?.style} />
     </BroadcastEnter>
+  );
+  return (
+    <ManufacturerLogoContext
+      value={settings?.manufacturerLogoStyle ?? 'colour'}
+    >
+      {content}
+    </ManufacturerLogoContext>
   );
 };

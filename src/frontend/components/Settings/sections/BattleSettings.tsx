@@ -2,6 +2,7 @@ import { useStoredTab } from '../hooks/useStoredTab';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
 import { BattleWidgetSettings, getWidgetDefaultConfig } from '@irdashies/types';
 import { useDashboard } from '@irdashies/context';
+import { useT } from '@irdashies/i18n';
 import { TabButton } from '../components/TabButton';
 import { SettingsTabBar } from '../components/SettingsTabBar';
 import { SortableList } from '../../SortableList';
@@ -16,31 +17,43 @@ const SettingProp = settingPropFor(SETTING_ID);
 
 interface SortableSetting {
   id: string;
-  label: string;
+  labelKey: string;
   configKey: keyof BattleWidgetSettings['config'];
   hasSubSetting?: boolean;
 }
 
 const sortableSettings: SortableSetting[] = [
-  { id: 'position', label: 'Position', configKey: 'position' },
-  { id: 'carNumber', label: 'Car Number', configKey: 'carNumber' },
-  { id: 'driverName', label: 'Driver Name', configKey: 'driverName' },
-  { id: 'stint', label: 'Stint', configKey: 'stint' },
+  {
+    id: 'position',
+    labelKey: 'common:settingsPage.position',
+    configKey: 'position',
+  },
+  {
+    id: 'carNumber',
+    labelKey: 'common:settingsPage.carNumber',
+    configKey: 'carNumber',
+  },
+  {
+    id: 'driverName',
+    labelKey: 'common:settingsPage.driverName',
+    configKey: 'driverName',
+  },
+  { id: 'stint', labelKey: 'settings.item.stint', configKey: 'stint' },
   {
     id: 'lastTime',
-    label: 'Last Time',
+    labelKey: 'common:settingsPage.lastTime',
     configKey: 'lastTime',
     hasSubSetting: true,
   },
   {
     id: 'speed',
-    label: 'Speed',
+    labelKey: 'common:settingsPage.speed',
     configKey: 'speed',
     hasSubSetting: true,
   },
   {
     id: 'gap',
-    label: 'Gap / Prev / Delta',
+    labelKey: 'settings.item.gapPrevDelta',
     configKey: 'gap',
     hasSubSetting: true,
   },
@@ -63,6 +76,7 @@ const DisplaySettingsList = ({
   settings,
   handleConfigChange,
 }: DisplaySettingsListProps) => {
+  const t = useT('widgets/battle');
   const items = itemsOrder
     .map((id) => sortableSettings.find((s) => s.id === id))
     .filter((s): s is SortableSetting => s != null);
@@ -78,7 +92,7 @@ const DisplaySettingsList = ({
         return (
           <DraggableSettingItem
             key={setting.id}
-            label={setting.label}
+            label={t(setting.labelKey)}
             enabled={isEnabled}
             onToggle={(enabled) => {
               const cv = settings.config[setting.configKey] as {
@@ -118,6 +132,7 @@ export const BattleSettings = ({
 }: {
   widgetId?: string;
 }) => {
+  const t = useT('widgets/battle');
   const { currentDashboard } = useDashboard();
 
   const savedSettings = currentDashboard?.widgets.find(
@@ -138,12 +153,12 @@ export const BattleSettings = ({
     'visibility',
   ]);
 
-  if (!currentDashboard) return <>Loading...</>;
+  if (!currentDashboard) return <>{t('common:action.loading')}</>;
 
   return (
     <BaseSettingsSection
-      title="Battle"
-      description="Shows the cars immediately ahead and behind the player with gap information"
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings as BattleWidgetSettings}
       widgetId={widgetId}
     >
@@ -160,30 +175,33 @@ export const BattleSettings = ({
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Display
+                {t('common:settingsPage.tab.display')}
               </TabButton>
               <TabButton
                 id="options"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Options
+                {t('common:settingsPage.tab.options')}
               </TabButton>
               <TabButton
                 id="visibility"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Visibility
+                {t('common:settingsPage.tab.visibility')}
               </TabButton>
             </SettingsTabBar>
 
             <div>
               {activeTab === 'display' && (
                 <>
-                  <SettingsSection title="Display" scaleWidgetId={widgetId}>
+                  <SettingsSection
+                    title={t('common:settingsPage.display')}
+                    scaleWidgetId={widgetId}
+                  >
                     <h4 className="text-md font-medium text-slate-200">
-                      Columns
+                      {t('common:settingsPage.columns')}
                     </h4>
                     <DisplaySettingsList
                       itemsOrder={
@@ -201,7 +219,7 @@ export const BattleSettings = ({
               )}
 
               {activeTab === 'options' && (
-                <SettingsSection title="Options">
+                <SettingsSection title={t('common:settingsPage.options')}>
                   <SettingProp path="background.opacity" />
 
                   <SettingDivider />
@@ -211,7 +229,9 @@ export const BattleSettings = ({
               )}
 
               {activeTab === 'visibility' && (
-                <SettingsSection title="Session Visibility">
+                <SettingsSection
+                  title={t('common:settingsPage.sessionVisibility')}
+                >
                   <SessionVisibility
                     sessionVisibility={settings.config.sessionVisibility}
                     handleConfigChange={handleConfigChange}

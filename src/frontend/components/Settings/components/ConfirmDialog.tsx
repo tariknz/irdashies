@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
 import { TrashIcon } from '@phosphor-icons/react';
+import { useT } from '@irdashies/i18n';
 
 interface ConfirmDialogProps {
   isOpen: boolean;
@@ -18,14 +19,15 @@ export const ConfirmDialog = ({
   isOpen,
   title,
   message,
-  confirmText = 'Confirm',
-  cancelText = 'Cancel',
+  confirmText,
+  cancelText,
   secondaryText,
   onConfirm,
   onCancel,
   onSecondary,
   variant = 'danger',
 }: ConfirmDialogProps) => {
+  const t = useT('common');
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -177,7 +179,7 @@ export const ConfirmDialog = ({
               onClick={onCancel}
               className="settings-button"
             >
-              {cancelText}
+              {cancelText ?? t('action.cancel')}
             </button>
             {secondaryText && onSecondary && (
               <button onClick={onSecondary} className="settings-button">
@@ -192,7 +194,7 @@ export const ConfirmDialog = ({
               {variant === 'danger' && (
                 <TrashIcon size={16} aria-hidden="true" />
               )}
-              {confirmText}
+              {confirmText ?? t('action.confirm')}
             </button>
           </div>
         </div>

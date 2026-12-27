@@ -1,9 +1,10 @@
 import type { LmuBadgeFormat, LmuDriverRating } from '@irdashies/types';
+import { englishCommon, type Translate } from '@irdashies/i18n';
 import {
-  DriverRatingBadge,
+  DriverRatingBadgeView,
   type DriverRatingBadgeProps,
 } from './DriverRatingBadge';
-import { LmuRatingBadge, lmuHasRanks } from './LmuRatingBadge';
+import { LmuRatingBadgeView, lmuHasRanks } from './LmuRatingBadge';
 
 export interface RatingBadgeProps {
   license?: string;
@@ -39,7 +40,9 @@ export interface RatingBadgeProps {
   isMinimal?: boolean;
 }
 
-export const RatingBadge = ({
+/** Draws the badge with the texts of its table row. */
+export const RatingBadgeView = ({
+  t,
   license,
   rating,
   lmuRating,
@@ -48,7 +51,7 @@ export const RatingBadge = ({
   hasDriverRatings = true,
   isAI,
   isMinimal,
-}: RatingBadgeProps) =>
+}: RatingBadgeProps & { t: Translate }) =>
   lmuHasRanks(lmuRating) ? (
     // Its own setting: the iRacing formats describe a licence and an
     // iRating, which maps onto nothing in a named rank with a tier.
@@ -56,7 +59,8 @@ export const RatingBadge = ({
     // Keyed on there being a rank, not on the LmuRating existing: an
     // entry can carry a country with no rank, and that badge draws
     // nothing for it -- which would swallow the AI placeholder below.
-    <LmuRatingBadge
+    <LmuRatingBadgeView
+      t={t}
       rating={lmuRating}
       isMinimal={isMinimal}
       format={lmuFormat}
@@ -70,10 +74,19 @@ export const RatingBadge = ({
     // whole grid "AI" and called a human an AI until their rank arrived
     // -- but the placeholder itself is still what an AI should show, so
     // it is reached only for an entry the sim says it drives.
-    <DriverRatingBadge
+    <DriverRatingBadgeView
+      t={t}
       license={license}
       rating={rating}
       format={badgeFormat}
       isMinimal={isMinimal}
     />
   ) : null;
+
+/**
+ * In English, for a widget that is not translated yet. A translated widget
+ * draws RatingBadgeView with its own texts.
+ */
+export const RatingBadge = (props: RatingBadgeProps) => (
+  <RatingBadgeView {...props} t={englishCommon} />
+);

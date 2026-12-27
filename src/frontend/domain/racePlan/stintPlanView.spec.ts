@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { demoRacePlanSnapshot, demoRacePlanState } from './demoData';
 import { buildStintPlanView } from './stintPlanView';
+import { windowLanguage } from '../../i18n/windowLanguage';
+
+const t = windowLanguage.getSnapshot().translator('common');
 
 const options = { timeZone: 'UTC' };
 
 describe('buildStintPlanView', () => {
   it('describes the stint in the car', () => {
     const view = buildStintPlanView(
+      t,
       demoRacePlanSnapshot({ driftSec: 134, fuelPerLap: 1.08 }),
       demoRacePlanState,
       options
@@ -41,13 +45,14 @@ describe('buildStintPlanView', () => {
     const snapshot = demoRacePlanSnapshot();
     const index = snapshot.currentStintIndex ?? 0;
     snapshot.stints[index] = { ...snapshot.stints[index], planNumber: 3 };
-    const view = buildStintPlanView(snapshot, state, options);
+    const view = buildStintPlanView(t, snapshot, state, options);
     expect(view.stintLabel).toBe('Stint 4/23');
     expect(view.fuelTarget).toBe('1.00');
   });
 
   it('is on the box lap', () => {
     const view = buildStintPlanView(
+      t,
       demoRacePlanSnapshot({ lapsInStint: 33 }),
       demoRacePlanState
     );
@@ -57,6 +62,7 @@ describe('buildStintPlanView', () => {
 
   it('has no fuel figures when the fuel cannot be seen', () => {
     const view = buildStintPlanView(
+      t,
       demoRacePlanSnapshot({ fuelVisible: false }),
       demoRacePlanState
     );
@@ -67,6 +73,7 @@ describe('buildStintPlanView', () => {
 
   it('counts clashes', () => {
     const view = buildStintPlanView(
+      t,
       demoRacePlanSnapshot({ driftSec: 900 }),
       demoRacePlanState
     );
@@ -76,6 +83,7 @@ describe('buildStintPlanView', () => {
 
   it('gives the first stint before green', () => {
     const view = buildStintPlanView(
+      t,
       demoRacePlanSnapshot({ status: 'waiting' }),
       demoRacePlanState,
       options
@@ -90,7 +98,7 @@ describe('buildStintPlanView', () => {
   });
 
   it('works without a planning', () => {
-    const view = buildStintPlanView(demoRacePlanSnapshot(), null);
+    const view = buildStintPlanView(t, demoRacePlanSnapshot(), null);
     expect(view.driverName).toBe('Unknown driver');
     expect(view.fuelTarget).toBeNull();
   });

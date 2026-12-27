@@ -5,6 +5,7 @@ import {
   getWidgetDefaultConfig,
 } from '@irdashies/types';
 import { useDashboard } from '@irdashies/context';
+import { useT } from '@irdashies/i18n';
 import { TabButton } from '../components/TabButton';
 import { SettingsTabBar } from '../components/SettingsTabBar';
 import { SessionVisibility } from '../components/SessionVisibility';
@@ -23,6 +24,7 @@ export const DeltaSpeedSettings = ({
 }: {
   widgetId?: string;
 }) => {
+  const t = useT('widgets/deltaspeed');
   const { currentDashboard } = useDashboard();
 
   const savedSettings = currentDashboard?.widgets.find(
@@ -42,12 +44,12 @@ export const DeltaSpeedSettings = ({
     'visibility',
   ]);
 
-  if (!currentDashboard) return <>Loading...</>;
+  if (!currentDashboard) return <>{t('common:action.loading')}</>;
 
   return (
     <BaseSettingsSection
-      title="Delta Speed"
-      description="Live speed difference against your session best clean lap at this point on track."
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings as DeltaSpeedWidgetSettings}
       widgetId={widgetId}
     >
@@ -64,30 +66,36 @@ export const DeltaSpeedSettings = ({
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Options
+                {t('common:settingsPage.tab.options')}
               </TabButton>
               <TabButton
                 id="visibility"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Visibility
+                {t('common:settingsPage.tab.visibility')}
               </TabButton>
             </SettingsTabBar>
 
             <div>
               {activeTab === 'options' && (
                 <>
-                  <SettingsSection title="Display" scaleWidgetId={widgetId}>
+                  <SettingsSection
+                    title={t('common:settingsPage.display')}
+                    scaleWidgetId={widgetId}
+                  >
                     <SettingProp path="background.opacity" />
                     <SettingSelectRow
-                      title="Units"
-                      description="Unit for the numeric readout. Auto follows iRacing's own display units setting."
+                      title={t('common:settingsPage.units')}
+                      description={t('settings.units.description')}
                       value={settings.config.unit ?? 'km/h'}
                       options={[
-                        { label: 'km/h', value: 'km/h' },
-                        { label: 'mph', value: 'mph' },
-                        { label: 'Auto', value: 'auto' },
+                        {
+                          label: t('common:unit.kilometresPerHour'),
+                          value: 'km/h',
+                        },
+                        { label: t('common:unit.milesPerHour'), value: 'mph' },
+                        { label: t('common:settingsPage.auto'), value: 'auto' },
                       ]}
                       onChange={(v) => handleConfigChange({ unit: v })}
                     />
@@ -103,7 +111,9 @@ export const DeltaSpeedSettings = ({
               )}
 
               {activeTab === 'visibility' && (
-                <SettingsSection title="Session Visibility">
+                <SettingsSection
+                  title={t('common:settingsPage.sessionVisibility')}
+                >
                   <SessionVisibility
                     sessionVisibility={settings.config.sessionVisibility}
                     handleConfigChange={handleConfigChange}

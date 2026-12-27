@@ -18,6 +18,7 @@ import { WeatherHumidity } from './WeatherHumidity/WeatherHumidity';
 import { WeatherPrecipitation } from './WeatherPrecipitation/WeatherPrecipitation';
 import { useMemo } from 'react';
 import { RoadHorizonIcon, ThermometerIcon } from '@phosphor-icons/react';
+import { useT } from '@irdashies/i18n';
 
 type WeatherColumnId =
   | 'trackTemp'
@@ -29,6 +30,7 @@ type WeatherColumnId =
   | 'trackState';
 
 export const Weather = () => {
+  const t = useT('widgets/weather');
   const settings = useWeatherSettings();
   const displayUnits = useSessionBarSelector(sessionBarSelectors.displayUnits);
   const isOnTrack = useTrackStateSelector(trackStateSelectors.isOnTrack);
@@ -125,7 +127,7 @@ export const Weather = () => {
         return (
           <WeatherTemp
             key={id}
-            title="Track"
+            title={t('temperature.track')}
             value={trackTemp}
             icon={RoadHorizonIcon}
             variant={componentVariant}
@@ -135,7 +137,7 @@ export const Weather = () => {
         return (
           <WeatherTemp
             key={id}
-            title="Air"
+            title={t('temperature.air')}
             value={airTemp}
             icon={ThermometerIcon}
             variant={componentVariant}

@@ -1,53 +1,58 @@
 import { render } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
 import { DriverStatusBadges } from './DriverStatusBadges';
+import { windowLanguage } from '../../../../../i18n/windowLanguage';
+
+const t = windowLanguage.getSnapshot().translator('widgets/standings');
 
 describe('DriverStatusBadges', () => {
   it('renders nothing when no status flags are set', () => {
-    const { container } = render(<DriverStatusBadges />);
+    const { container } = render(<DriverStatusBadges t={t} />);
 
     expect(container.innerHTML).toBe('');
   });
 
   it('renders DNF when dnf is true', () => {
-    const { container } = render(<DriverStatusBadges dnf />);
+    const { container } = render(<DriverStatusBadges t={t} dnf />);
 
     expect(container.textContent).toContain('DNF');
   });
 
   it('renders TOW when tow is true', () => {
-    const { container } = render(<DriverStatusBadges tow />);
+    const { container } = render(<DriverStatusBadges t={t} tow />);
 
     expect(container.textContent).toContain('TOW');
   });
 
   it('renders PIT when pit is true', () => {
-    const { container } = render(<DriverStatusBadges pit />);
+    const { container } = render(<DriverStatusBadges t={t} pit />);
 
     expect(container.textContent).toContain('PIT');
   });
 
   it('renders REQ when a pit is requested and the car is still out', () => {
-    const { container } = render(<DriverStatusBadges pitRequested />);
+    const { container } = render(<DriverStatusBadges t={t} pitRequested />);
 
     expect(container.textContent).toContain('REQ');
   });
 
   it('hides REQ once the car is already in the pits', () => {
-    const { container } = render(<DriverStatusBadges pit pitRequested />);
+    const { container } = render(<DriverStatusBadges t={t} pit pitRequested />);
 
     expect(container.textContent).toContain('PIT');
     expect(container.textContent).not.toContain('REQ');
   });
 
   it('renders OUT when out is true', () => {
-    const { container } = render(<DriverStatusBadges out />);
+    const { container } = render(<DriverStatusBadges t={t} out />);
 
     expect(container.textContent).toContain('OUT');
   });
 
   it('renders last pit lap when lastPit is true', () => {
-    const { container } = render(<DriverStatusBadges lastPit lastPitLap={2} />);
+    const { container } = render(
+      <DriverStatusBadges t={t} lastPit lastPitLap={2} />
+    );
 
     expect(container.textContent).toContain('L 2');
   });
@@ -55,6 +60,7 @@ describe('DriverStatusBadges', () => {
   it('renders pit time when showPitTime is enabled', () => {
     const { container } = render(
       <DriverStatusBadges
+        t={t}
         lastPit
         lastPitLap={4}
         pitStopDuration={12}
@@ -68,6 +74,7 @@ describe('DriverStatusBadges', () => {
   it('renders pit time when showPitTime is enabled, pit longer than a minute', () => {
     const { container } = render(
       <DriverStatusBadges
+        t={t}
         lastPit
         lastPitLap={4}
         pitStopDuration={75}
@@ -80,7 +87,7 @@ describe('DriverStatusBadges', () => {
 
   it('renders repair, penalty, and slowdown badges', () => {
     const { container } = render(
-      <DriverStatusBadges repair penalty slowdown />
+      <DriverStatusBadges t={t} repair penalty slowdown />
     );
 
     expect(container.querySelectorAll('span.border-gray-500')).toHaveLength(3);
@@ -91,6 +98,7 @@ describe('DriverStatusBadges', () => {
       // pitted lap 5, now lap 7 — without fix this would show L3
       const { container } = render(
         <DriverStatusBadges
+          t={t}
           lastPit
           lastPitLap={5}
           lap={7}
@@ -106,6 +114,7 @@ describe('DriverStatusBadges', () => {
     it('shows L3 on 3rd lap out when pitExitAfterSF is true', () => {
       const { container } = render(
         <DriverStatusBadges
+          t={t}
           lastPit
           lastPitLap={5}
           lap={8}
@@ -121,6 +130,7 @@ describe('DriverStatusBadges', () => {
       // pitted lap 5, now lap 7 — normal track shows L3
       const { container } = render(
         <DriverStatusBadges
+          t={t}
           lastPit
           lastPitLap={5}
           lap={7}
@@ -135,8 +145,8 @@ describe('DriverStatusBadges', () => {
 });
 
 describe('DriverStatusBadges penalty kind', () => {
-  const badges = (props: Parameters<typeof DriverStatusBadges>[0]) =>
-    render(<DriverStatusBadges {...props} />).container;
+  const badges = (props: Omit<Parameters<typeof DriverStatusBadges>[0], 't'>) =>
+    render(<DriverStatusBadges t={t} {...props} />).container;
 
   it('shows DT for a drive-through and SG for a stop-go', () => {
     expect(badges({ penaltyKind: 'DT' }).textContent).toContain('DT');
@@ -201,7 +211,7 @@ describe('DriverStatusBadges penalty kind', () => {
   describe("LMU's finish status", () => {
     it('draws a checkered flag for a finished car', () => {
       const { getByTestId, getByLabelText } = render(
-        <DriverStatusBadges finishState="FINISHED" />
+        <DriverStatusBadges t={t} finishState="FINISHED" />
       );
 
       expect(getByTestId('finish-flag')).toBeTruthy();
@@ -211,7 +221,7 @@ describe('DriverStatusBadges penalty kind', () => {
     it('writes DNF and DQ out, in the penalty badge style', () => {
       for (const state of ['DNF', 'DQ'] as const) {
         const { container, unmount } = render(
-          <DriverStatusBadges finishState={state} />
+          <DriverStatusBadges t={t} finishState={state} />
         );
         const badge = container.querySelector('span');
         expect(badge?.textContent).toBe(state);
@@ -223,7 +233,7 @@ describe('DriverStatusBadges penalty kind', () => {
 
     it('replaces the penalty badge for a car that is out', () => {
       const dq = render(
-        <DriverStatusBadges finishState="DQ" penaltyKind="DT" />
+        <DriverStatusBadges t={t} finishState="DQ" penaltyKind="DT" />
       );
       expect(dq.container.textContent).toBe('DQ');
       expect(
@@ -233,7 +243,7 @@ describe('DriverStatusBadges penalty kind', () => {
 
     it('draws the checkered flag beside a penalty still carried', () => {
       const { container } = render(
-        <DriverStatusBadges finishState="FINISHED" penaltyKind="SG" />
+        <DriverStatusBadges t={t} finishState="FINISHED" penaltyKind="SG" />
       );
       const row = container.firstElementChild;
       const flag = container.querySelector('[data-testid="finish-flag"]');
@@ -246,7 +256,9 @@ describe('DriverStatusBadges penalty kind', () => {
     });
 
     it('leaves the penalty badge alone for a car still running', () => {
-      const { container } = render(<DriverStatusBadges penaltyKind="SG" />);
+      const { container } = render(
+        <DriverStatusBadges t={t} penaltyKind="SG" />
+      );
       expect(container.textContent).toBe('SG');
     });
   });

@@ -20,6 +20,7 @@ import {
   type ResolvedGantryStandings,
   type StandingsWidgetSettings,
 } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
 import { getWidget } from '../../WidgetIndex';
 import { WidgetRuntimeProvider } from '../../widgetRuntime';
 import { ErrorBoundary } from '../ErrorBoundary/ErrorBoundary';
@@ -70,12 +71,17 @@ const StandingsUpdaters = ({ config }: { config: StandingsConfig }) => {
   return null;
 };
 
-const STANDINGS_ERROR = (
-  <div className="h-full flex flex-col items-center justify-center gap-2 p-3 text-center text-xs text-slate-400">
-    <WarningIcon size={18} className="text-slate-500" />
-    <p>The standings hit a problem. They will try again shortly.</p>
-  </div>
-);
+const StandingsError = () => {
+  const t = useT('widgets/gantry');
+  return (
+    <div className="h-full flex flex-col items-center justify-center gap-2 p-3 text-center text-xs text-slate-400">
+      <WarningIcon size={18} className="text-slate-500" />
+      <p>{t('standingsHost.failed')}</p>
+    </div>
+  );
+};
+
+const STANDINGS_ERROR = <StandingsError />;
 
 interface GantryStandingsHostProps {
   widget: DashboardWidget;
@@ -90,6 +96,7 @@ interface GantryStandingsHostProps {
  */
 export const GantryStandingsHost = memo(
   ({ widget, source, followedCarIdx }: GantryStandingsHostProps) => {
+    const t = useT('widgets/gantry');
     const { running } = useRunningState();
     const { holding } = useSessionHold();
     const drivers = useSessionDrivers();
@@ -159,7 +166,7 @@ export const GantryStandingsHost = memo(
             </>
           ) : (
             <div className="h-full flex items-center justify-center p-3 text-xs text-slate-400">
-              Waiting for iRacing.
+              {t('dock.waitingForIRacing')}
             </div>
           )}
         </WidgetRuntimeProvider>

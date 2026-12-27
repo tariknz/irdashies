@@ -19,14 +19,21 @@ import { useStartFinishLine } from './hooks/useStartFinishLine';
 import {
   setupCanvasContext,
   drawTrack,
+  positionOnPitRoad,
   drawStartFinishLine,
   drawTurnNames,
   drawDrivers,
   drawSectorColors,
   drawSectorDividers,
+  drawPitExitMarker,
+  drawPitExitRange,
   compareDriverDrawOrder,
   type PositionedTrackDriver,
 } from './trackDrawingUtils';
+import {
+  pitExitTrafficLines,
+  type PitExitMarker,
+} from './hooks/usePitExitMarker';
 import {
   progressToTrackPoint,
   useProgressAnimation,
@@ -49,6 +56,7 @@ export interface TrackProps {
   driverIdentities?: DriverIdentity[];
   turnLabels?: TrackMapConfig['turnLabels'];
   showCarNumbers?: boolean;
+  showPitRoad?: boolean;
   driverStatus?: MapDriverStatusByCarIdx;
   displayMode?: 'carNumber' | 'sessionPosition' | 'livePosition';
   invertTrackColors?: boolean;
@@ -69,6 +77,7 @@ export interface TrackProps {
   driverLivePositions?: Record<number, number>;
   /** Caps redraws, e.g. for a map docked in the Gantry. */
   maxFps?: number;
+  pitExit?: PitExitMarker | null;
 }
 
 export interface TrackDriver extends DriverIdentity {
@@ -110,6 +119,7 @@ const LoadedTrackCanvas = ({
   driverIdentities,
   turnLabels = DEFAULT_TURN_LABELS,
   showCarNumbers = true,
+  showPitRoad = false,
   driverStatus,
   displayMode = 'carNumber',
   invertTrackColors = false,
@@ -129,6 +139,7 @@ const LoadedTrackCanvas = ({
   playerIconDataUrl: rawPlayerIconDataUrl = null,
   driverLivePositions = {},
   maxFps,
+  pitExit = null,
   trackDrawing,
 }: TrackProps & { trackDrawing: TrackDrawing }) => {
   const playerIconDataUrl = useMemo(
@@ -150,8 +161,9 @@ const LoadedTrackCanvas = ({
   const shouldShow = shouldShowTrack(trackId, trackDrawing);
 
   const driversOffTrack = useCarIdxOffTrack();
-  const carIdxIsOnPitRoad =
-    useTrackStateSnapshot()?.carIdxOnPitRoad ?? EMPTY_PIT_STATE;
+  const trackState = useTrackStateSnapshot();
+  const carIdxIsOnPitRoad = trackState?.carIdxOnPitRoad ?? EMPTY_PIT_STATE;
+  const pitRoad = showPitRoad ? trackDrawing.pitRoad : undefined;
 
   // Memoize Path2D objects to avoid re-creating them on every render
   const insidePath = trackDrawing?.active?.inside;
@@ -161,14 +173,46 @@ const LoadedTrackCanvas = ({
   const totalLength = trackDrawing?.active?.totalLength;
   const sfDirection = trackDrawing?.startFinish?.direction;
   const sfIntersectionLength = trackDrawing?.startFinish?.point?.length;
+  const pitExitPointRef = useRef({ x: 0, y: 0 });
+  const pitExitTraffic = useMemo(
+    () =>
+      pitExit
+        ? pitExitTrafficLines(
+            pitExit,
+            (carIdx) =>
+              drivers.find((entry) => entry.driver.CarIdx === carIdx)?.driver
+                .CarNumber
+          )
+        : [],
+    [pitExit, drivers]
+  );
+  const projectProgress = useMemo(
+    () =>
+      trackPathPoints && totalLength && sfIntersectionLength !== undefined
+        ? (progress: number, output: { x: number; y: number }) =>
+            progressToTrackPoint(
+              progress,
+              trackPathPoints,
+              totalLength,
+              sfIntersectionLength,
+              sfDirection,
+              output
+            )
+        : null,
+    [trackPathPoints, totalLength, sfIntersectionLength, sfDirection]
+  );
   const path2DObjects = useMemo(() => {
     if (!insidePath || !startFinishLinePath) return null;
 
+    const pitPath = pitRoad?.length
+      ? new Path2D('M' + pitRoad.map(({ x, y }) => `${x},${y}`).join('L'))
+      : undefined;
     return {
       inside: new Path2D(insidePath),
       startFinish: new Path2D(startFinishLinePath),
+      pitRoad: pitPath,
     };
-  }, [insidePath, startFinishLinePath]);
+  }, [insidePath, startFinishLinePath, pitRoad]);
 
   // Fall back to deriving identities from drivers when not provided (e.g. stories)
   const resolvedIdentities = driverIdentities ?? drivers;
@@ -230,6 +274,7 @@ const LoadedTrackCanvas = ({
           classPosition,
           sessionPosition: classPosition,
           position: { x: 0, y: 0 },
+          onPitRoadPath: false,
           textMetricsCache: { font: '', text: '', visualOffset: 0 },
           interpolationIndex,
         })
@@ -435,6 +480,17 @@ const LoadedTrackCanvas = ({
         if (entry.interpolationIndex >= count) continue;
         const progress = progressValues[entry.interpolationIndex];
         entry.progress = progress;
+        const carIdx = entry.driver.CarIdx;
+        entry.onPitRoadPath =
+          !!pitRoad &&
+          positionOnPitRoad(
+            pitRoad,
+            progress,
+            carIdxIsOnPitRoad[carIdx],
+            trackState?.carIdxTrackSurface?.[carIdx],
+            entry.position
+          );
+        if (entry.onPitRoadPath) continue;
         progressToTrackPoint(
           progress,
           trackPathPoints,
@@ -462,6 +518,23 @@ const LoadedTrackCanvas = ({
       const offsetY = (canvasSize.height - TRACK_DRAWING_HEIGHT * scale) / 2;
 
       setupCanvasContext(ctx, scale, offsetX, offsetY, isMinimalCar);
+      let pitExitAnchor = -1;
+      if (pitExit && projectProgress) {
+        for (const entry of positionedDrivers) {
+          if (entry.driver.CarIdx !== pitExit.anchorCarIdx) continue;
+          pitExitAnchor = entry.progress;
+          drawPitExitRange(
+            ctx,
+            pitExit,
+            pitExitAnchor,
+            projectProgress,
+            trackLineWidth,
+            invertTrackColors,
+            pitExitPointRef.current
+          );
+          break;
+        }
+      }
       const hasIconOverlay = !!playerIconDataUrl;
       drawDrivers(
         ctx,
@@ -479,6 +552,18 @@ const LoadedTrackCanvas = ({
         hasIconOverlay,
         driverStatus
       );
+      if (pitExit && projectProgress && pitExitAnchor >= 0) {
+        drawPitExitMarker(
+          ctx,
+          pitExit,
+          pitExitAnchor,
+          projectProgress,
+          playerCircleSize * 1.35,
+          playerCircleSize * 0.8 * (trackmapFontSize / 100),
+          pitExitPointRef.current,
+          pitExitTraffic
+        );
+      }
       ctx.restore();
 
       // Position the icon overlay imperatively — mutating transform/dimensions

@@ -2,6 +2,7 @@ import { PropsWithChildren } from 'react';
 import { useDashboard } from '@irdashies/context';
 import { ResizeIcon } from '@phosphor-icons/react';
 import { getWidgetName } from '../../constants/widgetNames';
+import { useT } from '@irdashies/i18n';
 
 /**
  * Extract widget ID from the current URL hash
@@ -21,6 +22,7 @@ function getWidgetIdFromUrl(): string | null {
 }
 
 export const EditMode = ({ children }: PropsWithChildren) => {
+  const t = useT('settings');
   const { editMode, currentDashboard } = useDashboard();
   if (editMode) {
     const widgetId = getWidgetIdFromUrl();
@@ -28,7 +30,7 @@ export const EditMode = ({ children }: PropsWithChildren) => {
     const widgetDef = currentDashboard?.widgets.find((w) => w.id === widgetId);
     const componentType = widgetDef?.type || widgetId;
 
-    const widgetName = componentType ? getWidgetName(componentType) : null;
+    const widgetName = componentType ? getWidgetName(componentType, t) : null;
 
     return (
       <div className="relative w-full h-full">
@@ -36,7 +38,7 @@ export const EditMode = ({ children }: PropsWithChildren) => {
           <div className="flex items-center gap-2 absolute top-0 right-0 py-1 px-2 bg-sky-500 text-white cursor-move">
             <ResizeIcon />
             <span>
-              {widgetName ?? 'Edit Mode'}
+              {widgetName ?? t('editMode.title')}
               {widgetId && componentType && widgetId !== componentType && (
                 <span className="ml-1 text-xs opacity-80 font-mono">
                   ({widgetId})

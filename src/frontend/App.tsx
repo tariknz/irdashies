@@ -1,6 +1,12 @@
 import { lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ErrorBoundary } from './components/ErrorBoundary/ErrorBoundary';
+import { LanguageProvider } from './i18n';
+import { servePreviewLanguage } from './i18n/servePreviewLanguage';
+import {
+  startWindowLanguage,
+  windowLanguageRole,
+} from './i18n/startWindowLanguage';
 
 const SettingsWindow = lazy(() => import('./windows/SettingsWindow'));
 const GantryWindow = lazy(() => import('./windows/GantryWindow'));
@@ -37,15 +43,22 @@ const App = () => {
         ? 'settings'
         : 'overlay';
   return (
-    <ErrorBoundary label={label} resetAfterMs={isTape ? undefined : 2000}>
-      <Suspense fallback={null}>
-        <Content />
-      </Suspense>
-    </ErrorBoundary>
+    <LanguageProvider>
+      <ErrorBoundary label={label} resetAfterMs={isTape ? undefined : 2000}>
+        <Suspense fallback={null}>
+          <Content />
+        </Suspense>
+      </ErrorBoundary>
+    </LanguageProvider>
   );
 };
 
 const el = document.getElementById('app');
 if (!el) throw new Error('No #app element found');
 export default App;
-createRoot(el).render(<App />);
+const root = createRoot(el);
+if (window.location.hash.startsWith('#/settings')) servePreviewLanguage();
+// The language first, so the window never shows English before it.
+void startWindowLanguage(windowLanguageRole(window.location.hash)).finally(() =>
+  root.render(<App />)
+);

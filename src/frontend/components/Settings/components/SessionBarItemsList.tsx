@@ -1,8 +1,9 @@
-import { useCallback } from 'react';
+import { type ReactNode, useCallback } from 'react';
 import { SettingCheckboxRow } from './SettingToggleRow';
 import { DraggableSettingItem } from './DraggableSettingItem';
 import { SortableList } from '../../SortableList';
 import { SESSION_BAR_ITEM_LABELS } from '../sessionBarConstants';
+import { useT } from '@irdashies/i18n';
 
 export interface SessionBarItemConfig {
   enabled: boolean;
@@ -16,6 +17,7 @@ export interface SessionBarItemConfig {
 }
 
 interface SessionBarItemsListProps {
+  manufacturerLogoStyleRow?: ReactNode;
   items: string[];
   onReorder: (newOrder: string[]) => void;
   getItemConfig: (id: string) => SessionBarItemConfig | undefined;
@@ -24,10 +26,12 @@ interface SessionBarItemsListProps {
 
 export const SessionBarItemsList = ({
   items,
+  manufacturerLogoStyleRow,
   onReorder,
   getItemConfig,
   updateItemConfig,
 }: SessionBarItemsListProps) => {
+  const t = useT('settings');
   // Move targets and announcements describe the rows users can actually see.
   const wrappedItems = items
     .filter((id) => Boolean(getItemConfig(id)))
@@ -57,16 +61,18 @@ export const SessionBarItemsList = ({
           <DraggableSettingItem
             key={item.id}
             sortableProps={sortableProps}
-            label={SESSION_BAR_ITEM_LABELS[item.id]}
+            label={t(SESSION_BAR_ITEM_LABELS[item.id])}
             enabled={itemConfig.enabled}
             onToggle={(enabled) => updateItemConfig(item.id, { enabled })}
           >
             {(item.id === 'airTemperature' || item.id === 'trackTemperature') &&
               itemConfig.enabled && (
                 <label className="settings-option-row">
-                  <span>Units</span>
+                  <span>{t('sessionBar.units.label')}</span>
                   <select
-                    aria-label={`${SESSION_BAR_ITEM_LABELS[item.id]} units`}
+                    aria-label={t('sessionBar.units.ariaLabel', {
+                      item: t(SESSION_BAR_ITEM_LABELS[item.id]),
+                    })}
                     value={itemConfig.unit ?? 'Metric'}
                     onChange={(e) =>
                       updateItemConfig(item.id, {
@@ -75,15 +81,19 @@ export const SessionBarItemsList = ({
                     }
                     className="settings-field"
                   >
-                    <option value="Metric">°C</option>
-                    <option value="Imperial">°F</option>
+                    <option value="Metric">
+                      {t('sessionBar.units.celsius')}
+                    </option>
+                    <option value="Imperial">
+                      {t('sessionBar.units.fahrenheit')}
+                    </option>
                   </select>
                 </label>
               )}
 
             {item.id === 'wind' && itemConfig.enabled && (
               <div className="settings-option-row">
-                <span>Speed position</span>
+                <span>{t('sessionBar.speedPosition')}</span>
                 <div className="flex gap-2">
                   {(['left', 'right'] as const).map((pos) => {
                     const currentPos = itemConfig.speedPosition ?? 'right';
@@ -107,7 +117,11 @@ export const SessionBarItemsList = ({
                           updateItemConfig(item.id, { speedPosition: pos })
                         }
                         aria-pressed={currentPos === pos}
-                        aria-label={`Wind speed on ${pos}`}
+                        aria-label={t(
+                          pos === 'left'
+                            ? 'sessionBar.windSpeedLeft.ariaLabel'
+                            : 'sessionBar.windSpeedRight.ariaLabel'
+                        )}
                         className="settings-button aria-pressed:border-accent-400 aria-pressed:bg-accent-400/10 aria-pressed:text-accent-200"
                       >
                         {pos === 'left' ? (
@@ -130,9 +144,11 @@ export const SessionBarItemsList = ({
 
             {item.id === 'sessionLaps' && itemConfig.enabled && (
               <label className="settings-option-row">
-                <span>Mode</span>
+                <span>{t('sessionBar.mode.label')}</span>
                 <select
-                  aria-label={`${SESSION_BAR_ITEM_LABELS[item.id]} mode`}
+                  aria-label={t('sessionBar.mode.ariaLabel', {
+                    item: t(SESSION_BAR_ITEM_LABELS[item.id]),
+                  })}
                   value={itemConfig.mode ?? 'Elapsed'}
                   onChange={(e) =>
                     updateItemConfig(item.id, {
@@ -141,23 +157,28 @@ export const SessionBarItemsList = ({
                   }
                   className="settings-field"
                 >
-                  <option value="Elapsed">Elapsed</option>
-                  <option value="Remaining">Remaining</option>
+                  <option value="Elapsed">
+                    {t('sessionBar.mode.elapsed')}
+                  </option>
+                  <option value="Remaining">
+                    {t('sessionBar.mode.remaining')}
+                  </option>
                 </select>
               </label>
             )}
 
             {item.id === 'manufacturerPosition' && itemConfig.enabled && (
               <>
+                {manufacturerLogoStyleRow}
                 <SettingCheckboxRow
-                  title="Hide if single make in session"
+                  title={t('sessionBar.hideIfSingleMake')}
                   enabled={itemConfig.hideIfSingleMake ?? false}
                   onToggle={(v) =>
                     updateItemConfig(item.id, { hideIfSingleMake: v })
                   }
                 />
                 <SettingCheckboxRow
-                  title="Hide if only driver of that make"
+                  title={t('sessionBar.hideIfOnlyDriver')}
                   enabled={itemConfig.hideIfSingleDriver ?? false}
                   onToggle={(v) =>
                     updateItemConfig(item.id, { hideIfSingleDriver: v })
@@ -169,9 +190,11 @@ export const SessionBarItemsList = ({
             {item.id === 'sessionTime' && itemConfig.enabled && (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 <label className="flex min-w-0 flex-col gap-1 text-sm text-slate-300">
-                  <span>Mode</span>
+                  <span>{t('sessionBar.mode.label')}</span>
                   <select
-                    aria-label={`${SESSION_BAR_ITEM_LABELS[item.id]} mode`}
+                    aria-label={t('sessionBar.mode.ariaLabel', {
+                      item: t(SESSION_BAR_ITEM_LABELS[item.id]),
+                    })}
                     value={itemConfig.mode ?? 'Remaining'}
                     onChange={(e) =>
                       updateItemConfig(item.id, {
@@ -180,14 +203,20 @@ export const SessionBarItemsList = ({
                     }
                     className="settings-field w-full"
                   >
-                    <option value="Remaining">Remaining</option>
-                    <option value="Elapsed">Elapsed</option>
+                    <option value="Remaining">
+                      {t('sessionBar.mode.remaining')}
+                    </option>
+                    <option value="Elapsed">
+                      {t('sessionBar.mode.elapsed')}
+                    </option>
                   </select>
                 </label>
                 <label className="flex min-w-0 flex-col gap-1 text-sm text-slate-300">
-                  <span>Format</span>
+                  <span>{t('sessionBar.format.label')}</span>
                   <select
-                    aria-label={`${SESSION_BAR_ITEM_LABELS[item.id]} total format`}
+                    aria-label={t('sessionBar.format.ariaLabel', {
+                      item: t(SESSION_BAR_ITEM_LABELS[item.id]),
+                    })}
                     value={itemConfig.totalFormat ?? 'minimal'}
                     onChange={(e) =>
                       updateItemConfig(item.id, {
@@ -201,9 +230,11 @@ export const SessionBarItemsList = ({
                   </select>
                 </label>
                 <label className="flex min-w-0 flex-col gap-1 text-sm text-slate-300">
-                  <span>Labels</span>
+                  <span>{t('sessionBar.labels.label')}</span>
                   <select
-                    aria-label={`${SESSION_BAR_ITEM_LABELS[item.id]} label style`}
+                    aria-label={t('sessionBar.labels.ariaLabel', {
+                      item: t(SESSION_BAR_ITEM_LABELS[item.id]),
+                    })}
                     value={itemConfig.labelStyle ?? 'minimal'}
                     onChange={(e) =>
                       updateItemConfig(item.id, {
@@ -213,9 +244,13 @@ export const SessionBarItemsList = ({
                     }
                     className="settings-field w-full"
                   >
-                    <option value="minimal">Minimal Labels</option>
-                    <option value="short">Short Labels</option>
-                    <option value="none">Hide Labels</option>
+                    <option value="minimal">
+                      {t('sessionBar.labels.minimal')}
+                    </option>
+                    <option value="short">
+                      {t('sessionBar.labels.short-labels')}
+                    </option>
+                    <option value="none">{t('sessionBar.labels.hide')}</option>
                   </select>
                 </label>
               </div>

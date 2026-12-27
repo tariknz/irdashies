@@ -119,17 +119,22 @@ describeOnWindows('iRacing native record/replay boundary', () => {
       input = path.join(temporaryDirectory, 'fixture.irdt');
       await execFileAsync(executable, ['fixture', '--output', input]);
     }
-    const child = spawn(executable, ['play', '--input', input, '--step'], {
-      stdio: 'pipe',
-    });
-    publisher = child;
-    const output = new ProcessOutput(child);
-    await output.waitFor(/READY/);
-    const next = async (frame: number) => {
-      await sendCommand(child, 'next');
-      await output.waitFor(new RegExp(`FRAME ${frame} `));
-    };
-    await next(1);
+    const tape = input;
+    async function startPublisher() {
+      const child = spawn(executable, ['play', '--input', tape, '--step'], {
+        stdio: 'pipe',
+      });
+      publisher = child;
+      const output = new ProcessOutput(child);
+      await output.waitFor(/READY/);
+      const next = async (frame: number) => {
+        await sendCommand(child, 'next');
+        await output.waitFor(new RegExp(`FRAME ${frame} `));
+      };
+      await next(1);
+      return { next, child, output };
+    }
+    const playback = await startPublisher();
     const addon = createRequire(import.meta.url)(
       path.join(release, 'irsdk_node_replay.node')
     ) as {
@@ -137,7 +142,7 @@ describeOnWindows('iRacing native record/replay boundary', () => {
     };
     const sdk = new addon.iRacingSdkNode();
     sdk.startSDK();
-    return { sdk, next, child, output };
+    return { sdk, ...playback, startPublisher };
   }
 
   it('reports a disconnect when the publisher exits between detection and the first waiter frame', async () => {
@@ -197,6 +202,41 @@ describeOnWindows('iRacing native record/replay boundary', () => {
       sdk.stopSDK();
     }
   });
+
+  it('keeps a paused publisher connected and clears its stale mapping after it exits', async () => {
+    const { sdk, child, startPublisher } = await openWaiter();
+    try {
+      const wake = vi.fn();
+      expect(sdk.startFrameWaiter(60, wake)).toBe(true);
+      await vi.waitFor(() => expect(wake).toHaveBeenCalledOnce());
+      expect(sdk.readFrame()).toBe(1);
+
+      // Stepped playback leaves the header connected without advancing ticks.
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      expect(sdk.isRunning()).toBe(true);
+      expect(sdk.readFrame()).toBe(0);
+
+      // Terminate the process without clearing the connected bit. The reader
+      // still owns a view, so Windows keeps the mapping and its last frame alive.
+      const closed = once(child, 'close');
+      expect(child.kill()).toBe(true);
+      await closed;
+      publisher = undefined;
+      await vi.waitFor(() => expect(wake).toHaveBeenCalledTimes(2), {
+        timeout: 3500,
+      });
+      expect(sdk.isRunning()).toBe(false);
+      expect(sdk.readFrame()).toBe(-1);
+      expect(sdk.readFrame()).toBe(0);
+
+      await startPublisher();
+      await vi.waitFor(() => expect(wake).toHaveBeenCalledTimes(3));
+      expect(sdk.isRunning()).toBe(true);
+      expect(sdk.readFrame()).toBe(1);
+    } finally {
+      sdk.stopSDK();
+    }
+  }, 10000);
 
   const curated = path.resolve('test-data/telemetry/ai-race-10min.irdt');
   it.skipIf((statSync(curated, { throwIfNoEntry: false })?.size ?? 0) < 1024)(

@@ -116,6 +116,20 @@ export class FuelProjectionProcessor implements TelemetryProcessor<FuelProjectio
     const driverInfo = this.session?.DriverInfo;
     const maxFuel = driverInfo?.DriverCarFuelMaxLtr;
     const maxFuelPct = driverInfo?.DriverCarMaxFuelPct;
+    // The pit-menu flag is the capability source; fuel-only cars can still
+    // expose a positive REST maxVirtualEnergy.
+    const hasVirtualEnergyBudget = booleanValue(
+      frame,
+      'LmuRefuelTargetIsVirtualEnergy'
+    );
+    const veFraction = frame.LmuVirtualEnergy?.value?.[0];
+    const virtualEnergyPct =
+      typeof veFraction === 'number' &&
+      Number.isFinite(veFraction) &&
+      veFraction >= 0 &&
+      veFraction <= 1
+        ? veFraction * 100
+        : undefined;
     this.updateClassLapTimes(frame);
     const raceProjection = this.calculateRaceProjection(
       frame,
@@ -132,6 +146,7 @@ export class FuelProjectionProcessor implements TelemetryProcessor<FuelProjectio
         sessionFlags: value(frame, 'SessionFlags'),
         sessionNum,
         sessionTime,
+        virtualEnergy: virtualEnergyPct,
       },
       { getRecentLaps: (count) => this.laps.slice(0, count) },
       { persistLaps: this.persistLaps }
@@ -190,6 +205,19 @@ export class FuelProjectionProcessor implements TelemetryProcessor<FuelProjectio
           : maxFuel,
       completedLaps: this.laps,
       engine,
+      virtualEnergyPct,
+      maxVirtualEnergy: hasVirtualEnergyBudget ? 100 : undefined,
+      fuelRatio: this.session?.LmuRest?.fuelRatio,
+      currentLapVirtualEnergyUsage:
+        engine.lapStartVirtualEnergy > 0 && virtualEnergyPct !== undefined
+          ? Math.max(
+              0,
+              engine.lapStartVirtualEnergy +
+                engine.accumulatedEnergyRefill -
+                virtualEnergyPct
+            )
+          : undefined,
+      lastLapVirtualEnergyUsage: this.laps[0]?.virtualEnergyUsed,
     };
   }
 

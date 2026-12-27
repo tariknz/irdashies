@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import type { CameraGroup } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
 
 export type CameraSelectorGroup = Pick<CameraGroup, 'GroupNum' | 'GroupName'>;
 
@@ -15,19 +16,20 @@ export interface GantryCameraSelectorProps {
 
 export const GantryCameraSelector = memo(
   ({ groups, activeGroupNum, side, onSelect }: GantryCameraSelectorProps) => {
+    const t = useT('widgets/gantry');
     // The selected rule sits on the edge facing the content.
     const ruleClasses = side === 'right' ? 'border-l-2' : 'border-r-2';
 
     return (
       <aside
-        aria-label="Cameras"
+        aria-label={t('camera.ariaLabel')}
         className={[
           'flex w-40 shrink-0 flex-col overflow-hidden border-slate-700 bg-slate-900',
           side === 'right' ? 'border-l' : 'border-r',
         ].join(' ')}
       >
         <div className="shrink-0 px-3 pt-3 pb-1.5 text-xs font-semibold tracking-[0.06em] text-slate-300 uppercase">
-          Cameras
+          {t('camera.title')}
         </div>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-2">
           {groups.map((group) => {

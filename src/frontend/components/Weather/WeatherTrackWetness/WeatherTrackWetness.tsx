@@ -1,20 +1,20 @@
 import { DropIcon, SunIcon, WavesIcon } from '@phosphor-icons/react';
 import { memo } from 'react';
+import { useT } from '@irdashies/i18n';
 
 // Track wetness constants
 const MIN_WETNESS = 1;
 const MAX_WETNESS = 7; // Extremely Wet
 const DEFAULT_WETNESS = 0;
-const FALLBACK_TRACK_STATE = 'N/A';
 const WETNESS_LEVELS: Record<number, string> = {
-  0: '',
-  1: 'Dry',
-  2: 'Mostly Dry',
-  3: 'Very Lightly Wet',
-  4: 'Lightly Wet',
-  5: 'Moderately Wet',
-  6: 'Very Wet',
-  7: 'Extremely Wet',
+  0: 'notAvailable',
+  1: 'common:trackWetness.dry',
+  2: 'common:trackWetness.mostlyDry',
+  3: 'common:trackWetness.veryLightlyWet',
+  4: 'common:trackWetness.lightlyWet',
+  5: 'common:trackWetness.moderatelyWet',
+  6: 'common:trackWetness.veryWet',
+  7: 'common:trackWetness.extremelyWet',
 };
 
 export interface WeatherTrackWetnessProps {
@@ -24,6 +24,7 @@ export interface WeatherTrackWetnessProps {
 
 export const WeatherTrackWetness = memo(
   ({ trackMoisture, variant = 'default' }: WeatherTrackWetnessProps) => {
+    const t = useT('widgets/weather');
     // Calculate wetness percentage (0-100%)
     const normalizedMoisture = trackMoisture || MIN_WETNESS;
     const wetnessScale = MAX_WETNESS - MIN_WETNESS;
@@ -32,11 +33,9 @@ export const WeatherTrackWetness = memo(
 
     // Get the descriptive state of track wetness
     const safeTrackMoisture = trackMoisture ?? DEFAULT_WETNESS;
-    const trackState =
-      safeTrackMoisture in WETNESS_LEVELS
-        ? WETNESS_LEVELS[safeTrackMoisture]
-        : 'Unknown';
-    const trackStateLabel = trackState || FALLBACK_TRACK_STATE;
+    const trackStateLabel = t(
+      WETNESS_LEVELS[safeTrackMoisture] ?? 'wetness.unknown'
+    );
 
     if (variant === 'compact') {
       return (
@@ -56,7 +55,9 @@ export const WeatherTrackWetness = memo(
         <div className="bg-slate-800/70 px-2 py-1 rounded-sm min-w-0">
           <div className="flex items-center gap-x-1.5 text-sm">
             <WavesIcon size={12} className="flex-none text-white/50" />
-            <span className="truncate min-w-0 text-white/60">Wetness</span>
+            <span className="truncate min-w-0 text-white/60">
+              {t('wetness.title')}
+            </span>
             <div className="flex-none whitespace-nowrap text-right font-medium capitalize">
               {trackStateLabel}
             </div>

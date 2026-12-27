@@ -2,7 +2,6 @@ import { render, screen, cleanup, act } from '@testing-library/react';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import {
   HERO_HOLD_MS,
-  LAST_CORNER_UNAVAILABLE_TEXT,
   LastCornerPanel,
   type LastCornerPanelEntry,
 } from './LastCornerPanel';
@@ -137,7 +136,9 @@ describe('LastCornerPanel', () => {
       <LastCornerPanel {...defaultProps} entries={[]} count={3} unavailable />
     );
 
-    expect(screen.getByText(LAST_CORNER_UNAVAILABLE_TEXT)).toBeTruthy();
+    expect(
+      screen.getByText('Corners are not available for this track and layout')
+    ).toBeTruthy();
     expect(panel().children).toHaveLength(1);
     // The same size as the three rows, so the trace beside it stays put.
     expect(panel().style.height).toBe(`${3 * (16 + 2)}px`);

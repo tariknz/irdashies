@@ -6,6 +6,7 @@ import {
 import { getTailwindStyle } from '@irdashies/utils/colors';
 import type { PitStopRow } from '@irdashies/domain';
 import type { TrackStateSnapshot } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
 import { GantryPanel } from '../GantryPanel/GantryPanel';
 import { Tooltip } from '../Tooltip/Tooltip';
 import { LiveSeconds, PitTimersPaused } from './LiveSeconds';
@@ -40,16 +41,20 @@ const toggleClass = (active: boolean) =>
   ].join(' ');
 const LABEL = 'text-sm text-slate-400';
 
+/** Translation keys. */
 const PANEL_TITLES: Record<PitStopsMode, string> = {
-  stops: 'Pit stops',
-  teams: 'Team strategy',
+  stops: 'pitStops.log.title',
+  teams: 'pitStops.teamTable.title',
 };
 
 const MODE_TOOLTIPS: Record<PitStopsMode, string> = {
-  stops:
-    'Every stop, newest first: when it happened, how long the car spent in the pit lane and stopped, and any driver change.',
-  teams:
-    'One row per team: how many stops, how long in the pits and how long their stints run, compared with your car. Click a team to see its stops.',
+  stops: 'pitStops.log.description',
+  teams: 'pitStops.teamTable.description',
+};
+
+const MODE_LABELS: Record<PitStopsMode, string> = {
+  stops: 'pitStops.view.stops',
+  teams: 'pitStops.view.teams',
 };
 
 const selectIsReplayPlaying = (snapshot: TrackStateSnapshot) =>
@@ -57,10 +62,11 @@ const selectIsReplayPlaying = (snapshot: TrackStateSnapshot) =>
 
 const PitLaneNow = memo(
   ({ rows, receivedAt }: { rows: PitStopRow[]; receivedAt: number }) => {
+    const t = useT('widgets/gantry');
     if (rows.length === 0) return null;
     return (
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-700 bg-yellow-500/10 px-4 py-2">
-        <span className={LABEL}>In pit lane</span>
+        <span className={LABEL}>{t('pitStops.metric.inPitLane')}</span>
         {rows.map((row) => (
           <span
             key={row.stop.id}
@@ -72,13 +78,15 @@ const PitLaneNow = memo(
             <span className="font-semibold">
               #{row.car?.carNumber ?? row.stop.carIdx}
             </span>
-            <span className="text-slate-400">lane</span>
+            <span className="text-slate-400">{t('pitStops.metric.lane')}</span>
             <LiveSeconds
               seconds={row.pitLaneSeconds}
               running
               since={receivedAt}
             />
-            <span className="text-slate-400">stopped</span>
+            <span className="text-slate-400">
+              {t('pitStops.metric.stopped')}
+            </span>
             <LiveSeconds
               seconds={row.stop.stallTime === null ? null : row.stallSeconds}
               running={row.stop.stallEnteredAt !== null}
@@ -110,6 +118,7 @@ export const PitStopsView = memo(
     /** Recording is paused, so stops in progress stop counting. */
     timersPaused?: boolean;
   }) => {
+    const t = useT('widgets/gantry');
     const { rows, summaries, classes, receivedAt } = data;
     const replay: PitStopReplay = useMemo(
       () => ({ sessionNum: data.sessionNum, available: isReplayPlaying }),
@@ -168,21 +177,21 @@ export const PitStopsView = memo(
 
     return (
       <PitTimersPaused value={timersPaused}>
-        <GantryPanel label="Pit stops">
+        <GantryPanel label={t('pitStops.title')}>
           <div className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2 border-b border-slate-700 px-4 py-2.5">
             <h2 className="mr-auto text-lg leading-snug font-semibold text-slate-200">
-              {PANEL_TITLES[mode]}
+              {t(PANEL_TITLES[mode])}
             </h2>
             <div
               className="flex items-center gap-1.5"
               role="group"
-              aria-label="Pit stops view"
+              aria-label={t('pitStops.view.ariaLabel')}
             >
               {(['stops', 'teams'] as PitStopsMode[]).map((option) => (
                 <Tooltip
                   key={option}
                   placement="bottom"
-                  content={MODE_TOOLTIPS[option]}
+                  content={t(MODE_TOOLTIPS[option])}
                 >
                   <button
                     type="button"
@@ -190,7 +199,7 @@ export const PitStopsView = memo(
                     onClick={() => onModeChange(option)}
                     className={toggleClass(mode === option)}
                   >
-                    {option === 'stops' ? 'Stops' : 'Teams'}
+                    {t(MODE_LABELS[option])}
                   </button>
                 </Tooltip>
               ))}
@@ -198,11 +207,11 @@ export const PitStopsView = memo(
 
             {isMultiClass && (
               <div className="flex items-center gap-2">
-                <span className={LABEL}>Class</span>
+                <span className={LABEL}>{t('pitStops.classFilter.label')}</span>
                 <div
                   className="flex items-center gap-1.5"
                   role="group"
-                  aria-label="Pit stops car class"
+                  aria-label={t('pitStops.classFilter.ariaLabel')}
                 >
                   {classes.map((cls) => (
                     <button
@@ -231,7 +240,7 @@ export const PitStopsView = memo(
                     onClick={() => onClassFilterChange(ALL_CLASSES)}
                     className={toggleClass(activeClass === ALL_CLASSES)}
                   >
-                    All
+                    {t('pitStops.classFilter.all')}
                   </button>
                 </div>
               </div>
@@ -239,9 +248,9 @@ export const PitStopsView = memo(
 
             {mode === 'stops' && (
               <div className="flex items-center gap-2">
-                <span className={LABEL}>Team</span>
+                <span className={LABEL}>{t('pitStops.teamFilter.label')}</span>
                 <select
-                  aria-label="Pit stops team"
+                  aria-label={t('pitStops.teamFilter.ariaLabel')}
                   value={team ?? ''}
                   onChange={(event) =>
                     onTeamFilterChange(
@@ -250,7 +259,7 @@ export const PitStopsView = memo(
                   }
                   className="settings-field max-w-60"
                 >
-                  <option value="">All teams</option>
+                  <option value="">{t('pitStops.teamFilter.all')}</option>
                   {teamOptions.map((summary) => (
                     <option key={summary.carIdx} value={summary.carIdx}>
                       #{summary.car?.carNumber} {summary.car?.teamName}
@@ -261,7 +270,7 @@ export const PitStopsView = memo(
             )}
 
             <span className="text-sm text-slate-400 tabular-nums">
-              {logRows.length} stop{logRows.length === 1 ? '' : 's'}
+              {t('pitStops.stopCount', { count: logRows.length })}
             </span>
           </div>
 
@@ -298,8 +307,10 @@ PitStopsView.displayName = 'PitStopsView';
 export const GantryPitStops = memo((props: ViewState) => {
   const data = usePitStopData();
   const isReplayPlaying = Boolean(useTrackStateSelector(selectIsReplayPlaying));
-  // Matches when the main process stops recording stops.
-  const timersPaused = useReplayContextSnapshot().mode === 'replayFile';
+  // Matches when the main process stops recording stops, or the sim's clock
+  // stops under them.
+  const isReplayFile = useReplayContextSnapshot().mode === 'replayFile';
+  const timersPaused = isReplayFile || data.clockStopped === true;
   return (
     <PitStopsView
       {...props}

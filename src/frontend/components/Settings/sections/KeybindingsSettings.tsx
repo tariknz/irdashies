@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react';
+import { KEYBINDING_MESSAGES } from '@irdashies/types';
 import type {
   KeybindingActionId,
   KeybindingEntry,
+  KeybindingProblem,
   KeybindingsMap,
+  StaticKeybindingActionId,
 } from '@irdashies/types';
 import {
   isGamepadBinding,
@@ -14,29 +17,66 @@ import {
 } from '@irdashies/shared';
 import { useDashboard } from '@irdashies/context';
 import logger from '@irdashies/utils/logger';
-import { widgetItems, widgetLabel } from '../menuItems';
+import { widgetEnglishLabel, widgetLabel } from '../menuItems';
+import { compareMenuLabels } from '../menuLabelOrder';
+import { useLanguage, useT, type Translate } from '@irdashies/i18n';
 
 const HAT_DIRECTION_LABELS: Record<string, string> = {
-  up: 'Up',
-  upright: 'Up Right',
-  right: 'Right',
-  downright: 'Down Right',
-  down: 'Down',
-  downleft: 'Down Left',
-  left: 'Left',
-  upleft: 'Up Left',
+  up: 'keybindings.direction.up',
+  upright: 'keybindings.direction.upRight',
+  right: 'keybindings.direction.right',
+  downright: 'keybindings.direction.downRight',
+  down: 'keybindings.direction.down',
+  downleft: 'keybindings.direction.downLeft',
+  left: 'keybindings.direction.left',
+  upleft: 'keybindings.direction.upLeft',
+};
+
+/** The names of Electron's keys; letters, digits and F keys stay as they are. */
+const KEY_LABELS: Record<string, string | undefined> = {
+  Alt: 'keybindings.key.alt',
+  Shift: 'keybindings.key.shift',
+  Space: 'keybindings.key.space',
+  Plus: 'keybindings.key.plus',
+  Delete: 'keybindings.key.delete',
+  Insert: 'keybindings.key.insert',
+  Home: 'keybindings.key.home',
+  End: 'keybindings.key.end',
+  PageUp: 'keybindings.key.pageUp',
+  PageDown: 'keybindings.key.pageDown',
+  Escape: 'keybindings.key.escape',
+  Return: 'keybindings.key.enter',
+  Tab: 'keybindings.key.tab',
+  Backspace: 'keybindings.key.backspace',
+  Up: 'keybindings.direction.up',
+  Down: 'keybindings.direction.down',
+  Left: 'keybindings.direction.left',
+  Right: 'keybindings.direction.right',
+};
+
+/** The key bindings file keeps English names, so these come by action. */
+const ACTION_TEXTS: Record<StaticKeybindingActionId, string> = {
+  'toggle-hide-ui': 'keybindings.action.toggleUi',
+  'toggle-edit-mode': 'keybindings.action.editLayout',
+  'save-telemetry': 'keybindings.action.saveTelemetry',
+  'prev-profile': 'keybindings.action.previousProfile',
+  'next-profile': 'keybindings.action.nextProfile',
+  'radar-flip-pole-side': 'keybindings.action.flipPoleSide',
 };
 
 /** Format a gamepad control id ("btn5", "hat0_up") into a human label. */
-function formatGamepadControl(control: string): string {
+function formatGamepadControl(control: string, t: Translate): string {
   const button = /^btn(\d+)$/.exec(control);
-  if (button) return `Button ${button[1]}`;
+  if (button) return t('keybindings.controller.button', { button: button[1] });
 
   const hat = /^hat(\d+)_([a-z]+)$/.exec(control);
   if (hat) {
-    const label = HAT_DIRECTION_LABELS[hat[2]] ?? hat[2];
+    const label = HAT_DIRECTION_LABELS[hat[2]];
+    const direction = label ? t(label) : hat[2];
     // Hat 0 is the d-pad on every controller seen so far; name it as such.
-    return hat[1] === '0' ? `D-pad ${label}` : `Hat ${hat[1]} ${label}`;
+    return hat[1] === '0'
+      ? t('keybindings.controller.dPad', { direction })
+      : t('keybindings.controller.hat', { hat: hat[1], direction });
   }
 
   return control;
@@ -49,12 +89,12 @@ function formatGamepadControl(control: string): string {
  *   "gamepad:btn5"                -> "Pad: Button 5"
  *   "gamepad:hat0_up"             -> "Pad: D-pad Up"
  */
-function formatGamepadToken(token: string): string {
+function formatGamepadToken(token: string, t: Translate): string {
   const parsed = parseGamepadToken(token);
-  if (!parsed) return 'Pad: ?';
+  if (!parsed) return t('keybindings.controller.unknown');
 
-  const prefix = parsed.device || 'Pad';
-  return `${prefix}: ${formatGamepadControl(parsed.button)}`;
+  const prefix = parsed.device || t('keybindings.controller.fallbackName');
+  return `${prefix}: ${formatGamepadControl(parsed.button, t)}`;
 }
 
 // Every modifier KeyboardEvent.key value (W3C UI Events). A bare modifier press
@@ -130,11 +170,12 @@ function keyEventToAccelerator(e: KeyboardEvent): string | null {
  * A gamepad combo (chord) renders each button joined by " + ", e.g.
  * "Pad: Button 0 + Pad: Button 5".
  */
-function formatAccelerator(accelerator: string): string {
+function formatAccelerator(accelerator: string, t: Translate): string {
   if (isGamepadBinding(accelerator)) {
     const tokens = parseGamepadTokens(accelerator);
-    if (tokens) return tokens.map(formatGamepadToken).join(' + ');
-    return formatGamepadToken(accelerator);
+    if (tokens)
+      return tokens.map((token) => formatGamepadToken(token, t)).join(' + ');
+    return formatGamepadToken(accelerator, t);
   }
 
   const isMac =
@@ -146,28 +187,57 @@ function formatAccelerator(accelerator: string): string {
     .map((part) => {
       switch (part) {
         case 'CommandOrControl':
-          return isMac ? 'Cmd' : 'Ctrl';
+          return isMac ? t('keybindings.key.cmd') : t('keybindings.key.ctrl');
         case 'Control':
-          return 'Ctrl';
+          return t('keybindings.key.ctrl');
         case 'Meta':
-          return isMac ? 'Cmd' : 'Win';
+          return isMac ? t('keybindings.key.cmd') : t('keybindings.key.win');
         default:
-          return part;
+          return KEY_LABELS[part] ? t(KEY_LABELS[part]) : part;
       }
     })
     .join(' + ');
 }
 
+/** The name of an action; `savedLabel` is the English one in its file. */
+const actionLabel = (
+  id: KeybindingActionId,
+  savedLabel: string,
+  t: Translate
+): string => {
+  if (!isWidgetToggleActionId(id)) {
+    const texts = ACTION_TEXTS[id as StaticKeybindingActionId];
+    return texts ? t(`${texts}.label`) : savedLabel;
+  }
+  const widgetId = id.slice(id.indexOf(':') + 1);
+  const label = widgetLabel(widgetId, t);
+  return label === widgetId ? savedLabel : label;
+};
+
+const problemText = ({ reason, usedBy }: KeybindingProblem, t: Translate) =>
+  t(KEYBINDING_MESSAGES[reason], {
+    action: usedBy && actionLabel(usedBy.id, usedBy.label, t),
+  });
+
 interface KeyRecorderProps {
   actionId: KeybindingActionId;
   entry: KeybindingEntry;
+  /** The action's name in the user's language. */
+  label: string;
   onUpdated: (bindings: KeybindingsMap) => void;
 }
 
-const KeyRecorder = ({ actionId, entry, onUpdated }: KeyRecorderProps) => {
+const KeyRecorder = ({
+  actionId,
+  entry,
+  label,
+  onUpdated,
+}: KeyRecorderProps) => {
+  const t = useT('settings');
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [registrationError, setRegistrationError] = useState<string>();
+  const [registrationError, setRegistrationError] =
+    useState<KeybindingProblem>();
   const refreshRegistrationError = useCallback(() => {
     window.keybindingsBridge
       ?.getRegistrationErrors?.()
@@ -213,15 +283,16 @@ const KeyRecorder = ({ actionId, entry, onUpdated }: KeyRecorderProps) => {
           }
         );
         if ('error' in result) {
-          setError(`${formatAccelerator(accelerator)}: ${result.error}`);
+          setError(
+            `${formatAccelerator(accelerator, t)}: ${problemText(result.error, t)}`
+          );
         } else {
           setError(null);
           onUpdated(result);
         }
       } catch (err) {
-        setError(
-          err instanceof Error ? err.message : 'Failed to set keybinding'
-        );
+        logger.error('Failed to set keybinding:', err);
+        setError(t('keybindings.setError'));
       }
       await stopRecording();
     };
@@ -255,7 +326,7 @@ const KeyRecorder = ({ actionId, entry, onUpdated }: KeyRecorderProps) => {
       window.removeEventListener('keydown', handleKeyDown, true);
       unsubscribeGamepad?.();
     };
-  }, [recording, actionId, onUpdated, stopRecording]);
+  }, [recording, actionId, onUpdated, stopRecording, t]);
 
   // Click outside cancels recording
   useEffect(() => {
@@ -302,7 +373,9 @@ const KeyRecorder = ({ actionId, entry, onUpdated }: KeyRecorderProps) => {
     <div className="flex max-w-[280px] shrink-0 flex-wrap items-center justify-end gap-2">
       <button
         ref={recorderRef}
-        aria-label={`Change shortcut for ${entry.label}`}
+        aria-label={t('keybindings.changeShortcut.ariaLabel', {
+          action: label,
+        })}
         type="button"
         onClick={recording ? undefined : startRecording}
         className={[
@@ -313,17 +386,17 @@ const KeyRecorder = ({ actionId, entry, onUpdated }: KeyRecorderProps) => {
         ].join(' ')}
       >
         {recording
-          ? 'Press keys...'
+          ? t('keybindings.pressKeys')
           : entry.accelerator
-            ? formatAccelerator(entry.accelerator)
-            : 'Not set'}
+            ? formatAccelerator(entry.accelerator, t)
+            : t('keybindings.notSet')}
       </button>
       {!entry.isDefault && (
         <button
           type="button"
           onClick={handleReset}
           className="p-1 text-slate-400 hover:text-white transition-colors cursor-pointer"
-          title="Reset to default"
+          title={t('keybindings.resetToDefault')}
         >
           <ArrowCounterClockwiseIcon size={14} />
         </button>
@@ -333,7 +406,7 @@ const KeyRecorder = ({ actionId, entry, onUpdated }: KeyRecorderProps) => {
           role="status"
           className="basis-full text-right text-xs text-amber-300"
         >
-          {error || registrationError}
+          {error || (registrationError && problemText(registrationError, t))}
         </span>
       )}
     </div>
@@ -343,20 +416,47 @@ const KeyRecorder = ({ actionId, entry, onUpdated }: KeyRecorderProps) => {
 interface BindingRowProps {
   actionId: KeybindingActionId;
   entry: KeybindingEntry;
+  /** The widget a show/hide action belongs to. */
+  widgetType?: string;
   onUpdated: (bindings: KeybindingsMap) => void;
 }
 
-export const BindingRow = ({ actionId, entry, onUpdated }: BindingRowProps) => (
-  <div className="flex items-center justify-between gap-4 px-4 py-3 rounded bg-slate-700/50 hover:bg-slate-700/70 transition-colors">
-    <div className="flex min-w-0 flex-col gap-0.5">
-      <span className="text-sm font-medium text-white">{entry.label}</span>
-      <span className="text-xs text-slate-400">{entry.description}</span>
+export const BindingRow = ({
+  actionId,
+  entry,
+  widgetType,
+  onUpdated,
+}: BindingRowProps) => {
+  const t = useT('settings');
+  const action = isWidgetToggleActionId(actionId)
+    ? undefined
+    : ACTION_TEXTS[actionId as StaticKeybindingActionId];
+  const widget = widgetType && widgetLabel(widgetType, t);
+  const label = action ? t(`${action}.label`) : widget || entry.label;
+  const description = action
+    ? t(`${action}.description`)
+    : widget
+      ? t('keybindings.widgetVisibility.action', { widget })
+      : entry.description;
+  return (
+    <div className="flex items-center justify-between gap-4 px-4 py-3 rounded bg-slate-700/50 hover:bg-slate-700/70 transition-colors">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-sm font-medium text-white">{label}</span>
+        <span className="text-xs text-slate-400">{description}</span>
+      </div>
+      <KeyRecorder
+        actionId={actionId}
+        entry={entry}
+        label={label}
+        onUpdated={onUpdated}
+      />
     </div>
-    <KeyRecorder actionId={actionId} entry={entry} onUpdated={onUpdated} />
-  </div>
-);
+  );
+};
 
 export const KeybindingsSettings = () => {
+  const t = useT('settings');
+  const language = useLanguage();
   const [bindings, setBindings] = useState<KeybindingsMap | null>(null);
   const { currentDashboard } = useDashboard();
 
@@ -374,7 +474,7 @@ export const KeybindingsSettings = () => {
   };
 
   if (!bindings) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   // The stored map may also contain dynamic widget toggles; the static section
@@ -385,16 +485,14 @@ export const KeybindingsSettings = () => {
 
   // One bindable show/hide toggle per widget instance in the current dashboard.
   // Derived live, so newly-added widgets automatically appear with no defaults.
-  // Ordered to match the settings menu (widgetItems); unknown types sort last.
-  const menuOrder = (widget: { type?: string; id: string }) => {
-    const index = widgetItems.findIndex(
-      (item) => item.widgetType === (widget.type ?? widget.id)
-    );
-    return index === -1 ? widgetItems.length : index;
-  };
-  const widgets = [...(currentDashboard?.widgets ?? [])].sort(
-    (a, b) => menuOrder(a) - menuOrder(b)
-  );
+  // Ordered as in the settings menu.
+  const widgets = (currentDashboard?.widgets ?? [])
+    .map((widget) => ({
+      id: widget.id,
+      type: widget.type ?? widget.id,
+      label: widgetLabel(widget.type ?? widget.id, t),
+    }))
+    .sort((a, b) => compareMenuLabels(a.label, b.label, language));
 
   return (
     <div className="flex flex-col h-full">
@@ -402,12 +500,10 @@ export const KeybindingsSettings = () => {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="mb-1 text-xl font-semibold tracking-tight text-white">
-              Key Bindings
+              {t('keybindings.title')}
             </h2>
             <p className="text-slate-400 text-sm">
-              Customize keyboard shortcuts. Click a binding then press a new key
-              combination, or hold two or more controller buttons together for a
-              combo.
+              {t('keybindings.description')}
             </p>
           </div>
           <button
@@ -415,7 +511,7 @@ export const KeybindingsSettings = () => {
             onClick={handleResetAll}
             className="min-h-9 rounded-md border border-settings-boundary bg-slate-800 px-3 py-1.5 text-sm text-slate-200 transition-colors hover:border-accent-400 cursor-pointer whitespace-nowrap"
           >
-            Reset All
+            {t('keybindings.resetAll')}
           </button>
         </div>
       </div>
@@ -435,20 +531,21 @@ export const KeybindingsSettings = () => {
         {widgets.length > 0 && (
           <>
             <h3 className="text-sm font-semibold text-slate-300 mt-6 mb-2 px-1">
-              Widget Visibility
+              {t('keybindings.widgetVisibility.title')}
             </h3>
             <p className="text-xs text-slate-400 mb-2 px-1">
-              Assign a key or controller button to show / hide an individual
-              widget. Unbound by default.
+              {t('keybindings.widgetVisibility.description')}
             </p>
             <div className="flex flex-col gap-1">
               {widgets.map((widget) => {
                 const actionId = widgetToggleActionId(widget.id);
-                const label = widgetLabel(widget.type ?? widget.id);
+                // Saved with the binding, so in English.
+                const name = widgetEnglishLabel(widget.type);
                 const entry: KeybindingEntry = bindings[actionId] ?? {
                   accelerator: '',
-                  label,
-                  description: `Show / hide the ${label} widget`,
+                  label: name,
+                  // eslint-disable-next-line architecture/translated-ui-text
+                  description: `Show / hide the ${name} widget`,
                   isDefault: true,
                 };
                 return (
@@ -456,6 +553,7 @@ export const KeybindingsSettings = () => {
                     key={actionId}
                     actionId={actionId}
                     entry={entry}
+                    widgetType={widget.type}
                     onUpdated={setBindings}
                   />
                 );

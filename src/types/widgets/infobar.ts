@@ -14,6 +14,7 @@ export default defineWidgetManifest({
     height: 60,
   },
   config: {
+    manufacturerLogoStyle: 'colour',
     enabled: true,
     sessionName: { enabled: true },
     sessionTime: {

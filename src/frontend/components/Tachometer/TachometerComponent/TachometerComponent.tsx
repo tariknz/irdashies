@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { CarData } from '../../../utils/carData';
 import type { ShiftPointSettings } from '@irdashies/types';
 import { EngineWarnings } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
 
 export interface TachometerProps {
   rpm: number;
@@ -70,6 +71,17 @@ export const Tachometer = ({
   oilEdgeOffset = 0,
   waterEdgeOffset = 0,
 }: TachometerProps) => {
+  const t = useT('widgets/tachometer');
+  // Drawn on each rpm change, so looked up once per language.
+  const texts = useMemo(
+    () => ({
+      oil: t('display.oil.short'),
+      water: t('display.water.short'),
+      rpm: t('display.rpm.short'),
+      shift: t('display.shift.short'),
+    }),
+    [t]
+  );
   const [flash, setFlash] = useState(false);
   const [customShiftFlash, setCustomShiftFlash] = useState(false);
 
@@ -87,6 +99,14 @@ export const Tachometer = ({
   // Use car-specific LED count if available
   const effectiveNumLights =
     carData?.ledNumber || (ledColors ? ledColors.length - 1 : numLights);
+
+  const ledLabels = useMemo(
+    () =>
+      Array.from({ length: effectiveNumLights }, (_, i) =>
+        t('display.led.ariaLabel', { number: i + 1 })
+      ),
+    [t, effectiveNumLights]
+  );
 
   // Settings are keyed by the canonical bundled car ID.
   const carId = carData?.carId ?? carPath;
@@ -369,7 +389,7 @@ export const Tachometer = ({
         {showOilTemp &&
           renderTempBox(
             'oil',
-            'OIL',
+            texts.oil,
             oilTemp,
             oilWarning,
             oilTempPosition,
@@ -381,7 +401,7 @@ export const Tachometer = ({
         {showWaterTemp &&
           renderTempBox(
             'water',
-            'H₂O',
+            texts.water,
             waterTemp,
             waterWarning,
             waterTempPosition,
@@ -389,7 +409,7 @@ export const Tachometer = ({
             waterEdgeOffset
           )}
 
-        {Array.from({ length: effectiveNumLights }, (_, i) => (
+        {ledLabels.map((label, i) => (
           <div
             key={i}
             className="aspect-square p-0.5"
@@ -405,7 +425,7 @@ export const Tachometer = ({
                   ? `0 0 4px ${getLedColor(i)}`
                   : 'none',
               }}
-              aria-label={`LED ${i + 1}`}
+              aria-label={label}
             />
           </div>
         ))}
@@ -423,17 +443,17 @@ export const Tachometer = ({
             {showRpmText && (
               <>
                 {shouldShowCustomShift ? (
-                  <span className="font-bold">SHIFT</span>
+                  <span className="font-bold">{texts.shift}</span>
                 ) : (
                   <>
                     {Math.round(clampedRpm).toLocaleString('en-US')}
-                    <span className="text-[0.6em] ml-2">RPM</span>
+                    <span className="text-[0.6em] ml-2">{texts.rpm}</span>
                   </>
                 )}
               </>
             )}
             {!showRpmText && shouldShowCustomShift && (
-              <span className="font-bold">SHIFT</span>
+              <span className="font-bold">{texts.shift}</span>
             )}
           </div>
         )}
@@ -452,17 +472,17 @@ export const Tachometer = ({
           {showRpmText && (
             <>
               {shouldShowCustomShift ? (
-                <span className="font-bold">SHIFT</span>
+                <span className="font-bold">{texts.shift}</span>
               ) : (
                 <>
                   {Math.round(clampedRpm).toLocaleString('en-US')}
-                  <span className="text-[0.6em] ml-2">RPM</span>
+                  <span className="text-[0.6em] ml-2">{texts.rpm}</span>
                 </>
               )}
             </>
           )}
           {!showRpmText && shouldShowCustomShift && (
-            <span className="font-bold">SHIFT</span>
+            <span className="font-bold">{texts.shift}</span>
           )}
         </div>
       )}

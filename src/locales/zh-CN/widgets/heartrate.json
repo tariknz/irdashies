@@ -1,0 +1,13 @@
+{
+  "embed.title": "HypeRate 心率",
+  "sample.bpm": "BPM",
+  "sample.description": "仅为示例。实际外观由 HypeRate 决定。",
+  "settings.page.description": "通过 HypeRate 显示实时心率，无需 API 密钥。",
+  "settings.page.title": "心率",
+  "settings.sessionId.description": "使用 HypeRate 分享链接末尾的代码，例如 KiY。",
+  "settings.sessionId.label": "会话 ID",
+  "settings.sessionId.placeholder": "例如 KiY",
+  "settings.widgetTheme.description": "粘贴 HypeRate 组件的链接或名称。会话 ID 会自动填入；留空则使用默认的动态爱心。",
+  "settings.widgetTheme.label": "组件/主题<1>（可选）</1>",
+  "settings.widgetTheme.placeholder": "例如 Bouncing_Heart_Widget"
+}

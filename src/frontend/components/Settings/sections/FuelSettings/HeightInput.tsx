@@ -1,4 +1,5 @@
 import { FuelWidgetSettings } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
 
 export const HeightInput = ({
   widgetId,
@@ -9,6 +10,7 @@ export const HeightInput = ({
   settings: FuelWidgetSettings;
   onChange: (change: Partial<FuelWidgetSettings['config']>) => void;
 }) => {
+  const t = useT('widgets/fuel');
   const style = settings.config.widgetStyles?.[widgetId];
   const height = style?.height;
 
@@ -16,7 +18,7 @@ export const HeightInput = ({
     <div className="flex items-center gap-2">
       <input
         type="range"
-        aria-label={`${widgetId} height`}
+        aria-label={t('settings.height.ariaLabel', { widget: widgetId })}
         min="40"
         max="300"
         step="5"

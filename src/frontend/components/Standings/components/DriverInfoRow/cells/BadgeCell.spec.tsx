@@ -5,13 +5,16 @@ import {
   type ActiveSimulator,
 } from '@irdashies/types';
 import { BadgeCell } from './BadgeCell';
+import { windowLanguage } from '../../../../../i18n/windowLanguage';
+
+const t = windowLanguage.getSnapshot().translator('widgets/standings');
 
 /**
  * Renders the cell as the widget does: the sim capability arrives as a prop,
  * resolved once per widget, so nothing here touches context.
  */
 const cell = (
-  props: Parameters<typeof BadgeCell>[0],
+  props: Omit<Parameters<typeof BadgeCell>[0], 't'>,
   simulator: ActiveSimulator | null = null
 ) =>
   render(
@@ -19,6 +22,7 @@ const cell = (
       <tbody>
         <tr>
           <BadgeCell
+            t={t}
             {...props}
             hasDriverRatings={simulatorHasDriverRatings(simulator)}
           />
@@ -139,7 +143,7 @@ describe('BadgeCell default', () => {
       <table>
         <tbody>
           <tr>
-            <BadgeCell license="" rating={0} />
+            <BadgeCell t={t} license="" rating={0} />
           </tr>
         </tbody>
       </table>

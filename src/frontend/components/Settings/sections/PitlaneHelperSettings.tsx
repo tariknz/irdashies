@@ -5,6 +5,7 @@ import { SettingsTabBar } from '../components/SettingsTabBar';
 import type { PitlaneHelperWidgetSettings } from '@irdashies/types';
 import { getWidgetDefaultConfig } from '@irdashies/types';
 import { useDashboard } from '@irdashies/context';
+import { useT } from '@irdashies/i18n';
 import { SettingsSection } from '../components/SettingSection';
 import { SettingToggleRow } from '../components/SettingToggleRow';
 import { SessionVisibility } from '../components/SessionVisibility';
@@ -21,6 +22,7 @@ export const PitlaneHelperSettings = ({
 }: {
   widgetId?: string;
 }) => {
+  const t = useT('widgets/pitlanehelper');
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
     (w) => w.id === widgetId
@@ -40,13 +42,13 @@ export const PitlaneHelperSettings = ({
   ]);
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   return (
     <BaseSettingsSection
-      title="Pitlane Helper"
-      description="Assists with pit entry by showing speed delta, pitbox position, and warnings."
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings}
       widgetId={widgetId}
     >
@@ -63,21 +65,21 @@ export const PitlaneHelperSettings = ({
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Options
+                {t('common:settingsPage.tab.options')}
               </TabButton>
               <TabButton
                 id="visibility"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Visibility
+                {t('common:settingsPage.tab.visibility')}
               </TabButton>
               <TabButton
                 id="calibration"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Calibration
+                {t('settings.tab.calibration')}
               </TabButton>
             </SettingsTabBar>
 
@@ -85,12 +87,14 @@ export const PitlaneHelperSettings = ({
               {activeTab === 'options' && (
                 <>
                   <SettingsSection
-                    title="Widget options"
+                    title={t('common:settingsPage.widgetOptions')}
                     scaleWidgetId={widgetId}
                   >
                     <SettingToggleRow
-                      title="Show when approaching pit"
-                      description="Display overlay before entering pit lane"
+                      title={t('settings.showWhenApproachingPit.title')}
+                      description={t(
+                        'settings.showWhenApproachingPit.description'
+                      )}
                       enabled={settings.config.showMode === 'approaching'}
                       onToggle={(enabled) =>
                         handleConfigChange({
@@ -138,7 +142,7 @@ export const PitlaneHelperSettings = ({
                     <SettingProp path="background.opacity" />
                   </SettingsSection>
 
-                  <SettingsSection title="Warnings">
+                  <SettingsSection title={t('settings.warnings')}>
                     <SettingProp path="enablePitLimiterWarning" />
 
                     <SettingProp path="showPitlaneTraffic" />
@@ -152,13 +156,13 @@ export const PitlaneHelperSettings = ({
                     )}
                   </SettingsSection>
 
-                  <SettingsSection title="Pit Exit Inputs">
+                  <SettingsSection title={t('settings.pitExitInputs')}>
                     <SettingProp path="showPitExitInputs" />
 
                     {settings.config.showPitExitInputs && (
                       <SettingsSection>
                         <SettingToggleRow
-                          title="Show Throttle"
+                          title={t('settings.showThrottle')}
                           enabled={
                             settings.config.pitExitInputs?.throttle ?? true
                           }
@@ -173,7 +177,7 @@ export const PitlaneHelperSettings = ({
                           }
                         />
                         <SettingToggleRow
-                          title="Show Clutch"
+                          title={t('settings.showClutch')}
                           enabled={
                             settings.config.pitExitInputs?.clutch ?? true
                           }
@@ -196,7 +200,9 @@ export const PitlaneHelperSettings = ({
               )}
 
               {activeTab === 'visibility' && (
-                <SettingsSection title="Session Visibility">
+                <SettingsSection
+                  title={t('common:settingsPage.sessionVisibility')}
+                >
                   <SessionVisibility
                     sessionVisibility={settings.config.sessionVisibility}
                     handleConfigChange={handleConfigChange}

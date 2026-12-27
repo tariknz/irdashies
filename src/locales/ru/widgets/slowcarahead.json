@@ -1,0 +1,14 @@
+{
+  "manifest.barThickness.description": "Толщина цветной полосы виджета (px).",
+  "manifest.barThickness.label": "Толщина полосы",
+  "manifest.maxDistance.description": "Наибольшее расстояние до медленной машины, при котором виджет виден.",
+  "manifest.maxDistance.label": "Максимальное расстояние (m)",
+  "manifest.showOnlyWhenOnTrack.description": "Если включено, виджет виден, только когда вы за рулём",
+  "manifest.showOnlyWhenOnTrack.label": "Показывать только на трассе",
+  "manifest.slowSpeedThreshold.description": "Скорость, ниже которой машина считается медленной и появляется виджет.",
+  "manifest.slowSpeedThreshold.label": "Порог медленной езды (km/h)",
+  "manifest.stoppedSpeedThreshold.description": "Скорость, ниже которой машина считается стоящей и полоса становится красной.",
+  "manifest.stoppedSpeedThreshold.label": "Порог остановки (km/h)",
+  "settings.page.description": "Показывает индикатор медленных машин впереди",
+  "settings.page.title": "Медленная машина впереди"
+}

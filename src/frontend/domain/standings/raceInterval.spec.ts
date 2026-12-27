@@ -80,7 +80,9 @@ function calculate(
     data.pits,
     estimates,
     true,
-    'Race'
+    'Race',
+    true,
+    lapsCompleted
   );
   return augmentStandingsWithInterval(
     gaps,
@@ -312,5 +314,148 @@ it('can show a whole-lap difference without usable timing data', () => {
   expect(calculate(data, true)[10].interval).toEqual({
     value: undefined,
     laps: -1,
+  });
+});
+
+describe('P2 gap and interval', () => {
+  const runP2 = (data: Field, estimates?: number[], showLaps = false) =>
+    calculate(data, showLaps, estimates)[1];
+
+  it.each(['no reference lap', 'P2 on pit road'])(
+    'match with live positions and %s',
+    (scenario) => {
+      useReferenceLapStore.setState({
+        getReferenceLap: () =>
+          scenario === 'no reference lap'
+            ? { ...referenceLap, finishTime: -1 }
+            : referenceLap,
+      });
+      const data = field();
+      data.pits[1] = scenario === 'P2 on pit road';
+      const estimates = data.pcts.map((pct) => pct * 100);
+      estimates[1] = 60;
+      const p2 = runP2(data, estimates);
+      expect(p2.interval).toBeCloseTo(3.333, 3);
+      expect(p2.gap).toEqual({ value: p2.interval, laps: 0 });
+    }
+  );
+
+  it('are both blank while P2 is ahead on track of the live leader', () => {
+    useReferenceLapStore.setState({ getReferenceLap: () => referenceLap });
+    const data = field();
+    data.pcts[1] = 0.81;
+    const p2 = runP2(data);
+    expect(p2.interval).toBeUndefined();
+    expect(p2.gap).toEqual({ value: undefined, laps: 0 });
+  });
+
+  it('match when the leader has no result time yet', () => {
+    useReferenceLapStore.setState({ getReferenceLap: () => referenceLap });
+    const data = field();
+    data.standings[0].delta = undefined;
+    const p2 = runP2(data);
+    expect(p2.interval).toBeCloseTo(3.333, 3);
+    expect(p2.gap?.value).toBe(p2.interval);
+  });
+
+  it('keep the lap count in both columns when P2 is lapped', () => {
+    useReferenceLapStore.setState({ getReferenceLap: () => referenceLap });
+    const data = field();
+    data.laps[1] = 9;
+    const p2 = runP2(data, undefined, true);
+    expect(p2.interval).toEqual({ value: undefined, laps: -1 });
+    expect(p2.gap?.laps).toBe(-1);
+  });
+
+  it('match without live positions when P2 passes before the order updates', () => {
+    const data = field();
+    data.pcts[1] = 0.81;
+    const gaps = augmentStandingsWithGap(
+      [['1', data.standings]],
+      data.laps,
+      data.pcts,
+      data.pits,
+      [],
+      false,
+      'Race'
+    );
+    const p2 = augmentStandingsWithInterval(
+      gaps,
+      data.laps,
+      data.pcts
+    )[0][1][1];
+    expect(p2.interval).toBeCloseTo(3.333, 3);
+    expect(p2.gap).toEqual({ value: p2.interval, laps: 0 });
+  });
+});
+
+describe('gaps down the field', () => {
+  const noReference = { ...referenceLap, finishTime: -1 };
+  // Later cars have quicker reference laps, so measuring each one straight
+  // back from the leader would put some of them ahead of the car in front.
+  const ownPace = (carIdx: number): ReferenceLap => {
+    const lapTime = 130 - carIdx * 5;
+    return {
+      ...referenceLap,
+      finishTime: lapTime,
+      times: Float32Array.from({ length: 100 }, (_, i) => (i * lapTime) / 100),
+      tangents: new Float32Array(100).fill(lapTime),
+    };
+  };
+
+  it.each([
+    ['reference laps', ownPace],
+    ['no reference laps', () => noReference],
+  ] as const)(
+    'grow by the interval at every position with %s',
+    (_, getReferenceLap) => {
+      useReferenceLapStore.setState({ getReferenceLap });
+      const data = field();
+      data.pits[4] = true;
+      const estimates = data.pcts.map(() => 60);
+      const rows = calculate(data, false, estimates);
+      expect(rows[0].gap).toEqual({ value: undefined, laps: 0 });
+      for (let i = 1; i < rows.length; i++) {
+        const interval = rows[i].interval as number;
+        expect(interval).toBeGreaterThan(0);
+        expect(rows[i].gap?.value).toBeCloseTo(
+          (rows[i - 1].gap?.value ?? 0) + interval,
+          6
+        );
+      }
+    }
+  );
+
+  it('skip a car that is off track without losing the cars behind', () => {
+    useReferenceLapStore.setState({ getReferenceLap: () => referenceLap });
+    const data = field();
+    const before = calculate(data);
+    data.standings[3].onTrack = false;
+    const after = calculate(data);
+    expect(after[3].gap).toEqual({ value: undefined, laps: 0 });
+    expect(after[4].gap?.value).toBeCloseTo(before[4].gap?.value ?? NaN, 3);
+    expect(after[9].gap?.value).toBeCloseTo(before[9].gap?.value ?? NaN, 3);
+  });
+
+  it('are blank for everyone while the leader is off track', () => {
+    useReferenceLapStore.setState({ getReferenceLap: () => referenceLap });
+    const data = field();
+    data.standings[0].onTrack = false;
+    for (const row of calculate(data))
+      expect(row.gap).toEqual({ value: undefined, laps: 0 });
+  });
+
+  it('count laps down from the leader, not from the car ahead', () => {
+    useReferenceLapStore.setState({ getReferenceLap: () => referenceLap });
+    const data = field();
+    data.laps[9] = 9;
+    data.laps[10] = 9;
+    data.pcts[10] = 0.47;
+    const rows = calculate(data, true);
+    expect(rows[10].interval).toBeCloseTo(3, 3);
+    expect(rows[8].gap?.laps).toBe(0);
+    expect(rows[9].gap?.laps).toBe(-1);
+    expect(rows[10].gap?.laps).toBe(-1);
+    expect(rows[10].gap?.value).toBeCloseTo(133, 3);
   });
 });

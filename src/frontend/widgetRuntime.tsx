@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, useContext, useMemo } from 'react';
 import type { ChannelName } from '@irdashies/types';
 import { WidgetDemoProvider } from './widgetDemo/WidgetDemoProvider';
+import { WidgetLanguageOwner } from '@irdashies/i18n';
 
 export type WidgetRatePreset =
   'driverFocused' | 'gapTiming' | 'informational' | 'static';
@@ -103,9 +104,12 @@ export const WidgetRuntimeProvider = ({
   const definition = getWidgetRuntimeDefinition(widgetType);
   return (
     <WidgetRuntimeContext.Provider value={definition}>
-      <WidgetDemoProvider widgetType={widgetType}>
-        {children}
-      </WidgetDemoProvider>
+      {/* Everything the widget draws follows its translation, shared parts too. */}
+      <WidgetLanguageOwner value={widgetType}>
+        <WidgetDemoProvider widgetType={widgetType}>
+          {children}
+        </WidgetDemoProvider>
+      </WidgetLanguageOwner>
     </WidgetRuntimeContext.Provider>
   );
 };

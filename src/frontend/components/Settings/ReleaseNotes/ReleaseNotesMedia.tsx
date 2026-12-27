@@ -1,6 +1,7 @@
 import { createContext, useContext, useState } from 'react';
 import type { ReactNode } from 'react';
 import { defaultSchema, type Options } from 'rehype-sanitize';
+import { useT } from '@irdashies/i18n';
 
 /** Keep the normal Markdown schema, plus the small media subset GitHub emits. */
 export const releaseNotesSchema: Options = {
@@ -66,6 +67,7 @@ export const ReleaseNotesMedia = ({
   poster,
   sources = [],
 }: ReleaseNotesMediaProps) => {
+  const t = useT('settings');
   const linked = useContext(insideLink);
   const safeSrc = releaseMediaUrl(src);
   const safeSources = sources.filter((source) => releaseMediaUrl(source.src));
@@ -76,10 +78,10 @@ export const ReleaseNotesMedia = ({
   if (!safeSrc) return alt ? <span>{alt}</span> : null;
   const image = kind === 'image' || tryImage;
   const label = image
-    ? 'Open image'
+    ? t('releaseNotes.media.openImage')
     : kind === 'video'
-      ? 'Open video'
-      : 'Open attachment';
+      ? t('releaseNotes.media.openVideo')
+      : t('releaseNotes.media.openAttachment');
   return (
     <span className="my-3 block max-w-full">
       {failed ? (
@@ -87,12 +89,12 @@ export const ReleaseNotesMedia = ({
           role="status"
           className="block rounded bg-slate-900/50 p-3 text-slate-400"
         >
-          Media could not be loaded. Open it on GitHub to view it.
+          {t('releaseNotes.media.loadError')}
         </span>
       ) : image ? (
         <img
           src={safeSrc}
-          alt={alt || 'Release screenshot'}
+          alt={alt || t('releaseNotes.media.releaseScreenshot')}
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
@@ -106,7 +108,7 @@ export const ReleaseNotesMedia = ({
           playsInline
           poster={releaseMediaUrl(poster) ?? undefined}
           src={safeSources.length ? undefined : safeSrc}
-          aria-label={alt || 'Release video'}
+          aria-label={alt || t('releaseNotes.media.releaseVideo.ariaLabel')}
           onError={failVideo}
           className="block max-h-[28rem] w-full rounded bg-slate-950 object-contain"
         >
@@ -118,7 +120,7 @@ export const ReleaseNotesMedia = ({
               onError={index === safeSources.length - 1 ? failVideo : undefined}
             />
           ))}
-          Your browser cannot play this video.
+          {t('releaseNotes.media.unsupportedVideo')}
         </video>
       )}
       {!linked && (

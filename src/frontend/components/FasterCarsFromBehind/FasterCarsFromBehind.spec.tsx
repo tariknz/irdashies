@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
+import { LanguageProvider } from '@irdashies/i18n';
+import { windowLanguage } from '../../i18n/windowLanguage';
 import {
   useActiveSimulator,
   useDrivingState,
@@ -438,6 +440,24 @@ describe('FasterCarsFromBehind', () => {
       vi.mocked(useCarBehind).mockReturnValue([{ ...lmuCar, isAI: true }]);
       render(<FasterCarsFromBehind />, { wrapper: Host });
       expect(screen.getByText('AI')).toBeInTheDocument();
+    });
+
+    it('shows the badge in the widget language', async () => {
+      vi.mocked(useActiveSimulator).mockReturnValue('lmu');
+      vi.mocked(useCarBehind).mockReturnValue([{ ...lmuCar, isAI: true }]);
+      await act(() => windowLanguage.setLanguage('en-XA'));
+      try {
+        render(
+          <LanguageProvider>
+            <FasterCarsFromBehind />
+          </LanguageProvider>,
+          { wrapper: Host }
+        );
+        const [row] = screen.getAllByRole('listitem');
+        expect(within(row).queryByText('AI')).not.toBeInTheDocument();
+      } finally {
+        await act(() => windowLanguage.setLanguage('en'));
+      }
     });
 
     it('keeps the iRacing badge and AI placeholder under iRacing', () => {

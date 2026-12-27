@@ -1,35 +1,33 @@
 import { useEffect, useRef } from 'react';
 import type { RadarArcStyle } from '@irdashies/types';
 import { ToggleSwitch } from '../../components/ToggleSwitch';
+import { useT } from '@irdashies/i18n';
 import { arcThicknessPx, paintRimArc } from '../../../Radar/radarArcs';
 
 export const ARC_STYLES: {
   value: RadarArcStyle;
-  label: string;
-  description: string;
+  labelKey: string;
+  descriptionKey: string;
 }[] = [
   {
     value: 'arc',
-    label: 'Arc',
-    description: 'A solid arc on the rim.',
+    labelKey: 'settings.arcStyle.arc.label',
+    descriptionKey: 'settings.arcStyle.arc.description',
   },
   {
     value: 'segments',
-    label: 'Segments',
-    description:
-      'Three short strokes; the more urgent, the more of them light.',
+    labelKey: 'settings.arcStyle.segments.label',
+    descriptionKey: 'settings.arcStyle.segments.description',
   },
   {
     value: 'glow',
-    label: 'Glow',
-    description:
-      'A soft band in from the rim, with no hard edge. Calmer to see.',
+    labelKey: 'settings.arcStyle.glow.label',
+    descriptionKey: 'settings.arcStyle.glow.description',
   },
   {
     value: 'sector',
-    label: 'Sector',
-    description:
-      'A see-through wedge from your car towards the other: the direction reads even from the corner of your eye.',
+    labelKey: 'settings.arcStyle.sector.label',
+    descriptionKey: 'settings.arcStyle.sector.description',
   },
 ];
 
@@ -125,6 +123,7 @@ export const ArcEventCard = ({
   bearing,
   thickness,
 }: ArcEventCardProps) => {
+  const t = useT('widgets/radar');
   const picked = ARC_STYLES.find((option) => option.value === style);
   return (
     <div className="rounded-lg border border-slate-700 p-3 space-y-3">
@@ -133,7 +132,7 @@ export const ArcEventCard = ({
           <h4 className="text-md font-medium text-slate-300">{title}</h4>
           <p className="text-sm text-slate-500">
             {moduleOff
-              ? `${moduleName} is off, so this arc never shows.`
+              ? t('settings.arcCard.moduleOff', { module: moduleName })
               : description}
           </p>
         </div>
@@ -141,14 +140,16 @@ export const ArcEventCard = ({
           enabled={enabled}
           onToggle={onToggle}
           disabled={moduleOff}
-          disabledReason={`Turn ${moduleName} on first`}
+          disabledReason={t('settings.arcCard.turnOnFirst', {
+            module: moduleName,
+          })}
         />
       </div>
       {enabled && !moduleOff && (
         <>
           <div
             role="radiogroup"
-            aria-label={`${title} style`}
+            aria-label={t('settings.arcCard.style.ariaLabel', { title })}
             className="grid grid-cols-2 sm:grid-cols-4 gap-2"
           >
             {ARC_STYLES.map((option, index) => (
@@ -191,12 +192,12 @@ export const ArcEventCard = ({
                   bearing={bearing}
                   thickness={thickness}
                 />
-                {option.label}
+                {t(option.labelKey)}
               </button>
             ))}
           </div>
           {picked && (
-            <p className="text-sm text-slate-500">{picked.description}</p>
+            <p className="text-sm text-slate-500">{t(picked.descriptionKey)}</p>
           )}
         </>
       )}

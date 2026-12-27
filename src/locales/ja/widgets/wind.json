@@ -1,0 +1,16 @@
+{
+  "manifest.background.opacity.label": "背景の不透明度",
+  "manifest.sessionVisibility.loneQualify.label": "単独予選",
+  "manifest.sessionVisibility.offlineTesting.label": "オフラインテスト",
+  "manifest.sessionVisibility.openQualify.label": "オープン予選",
+  "manifest.sessionVisibility.practice.label": "練習走行",
+  "manifest.sessionVisibility.race.label": "レース",
+  "manifest.showOnlyWhenOnTrack.description": "有効にすると、走行中のみ風を表示します",
+  "manifest.showOnlyWhenOnTrack.label": "走行中のみ表示",
+  "manifest.units.label": "速度の単位",
+  "manifest.units.options.Imperial.label": "mph",
+  "manifest.units.options.Metric.label": "km/h",
+  "manifest.units.options.auto.label": "自動",
+  "settings.page.description": "風向と風速を表示します。",
+  "title": "風"
+}

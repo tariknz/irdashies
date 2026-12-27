@@ -10,19 +10,21 @@ export type ImportedLapSource = Exclude<
  * was driven on, so it can be plotted whatever session is running. Comparing a
  * lap from another circuit is rarely useful, but refusing to show the file the
  * driver just picked is worse than letting them see it and decide.
+ *
+ * `missingKey` is the text to show while the slot is empty.
  */
 export const importedLapSlots = {
   garage61: {
     trackId: -61,
     carPath: '__garage61_import__',
-    missingMessage: 'Import a Garage 61 lap in Settings to use this',
+    missingKey: 'reference.importGarage61InSettings',
   },
   manual: {
     trackId: -62,
     carPath: '__ibt_import__',
-    missingMessage: 'Import an .ibt lap in Settings to use this',
+    missingKey: 'reference.importIbtInSettings',
   },
 } satisfies Record<
   ImportedLapSource,
-  { trackId: number; carPath: string; missingMessage: string }
+  { trackId: number; carPath: string; missingKey: string }
 >;

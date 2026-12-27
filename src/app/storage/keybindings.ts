@@ -1,4 +1,8 @@
-import type { KeybindingActionId, KeybindingsMap } from '@irdashies/types';
+import type {
+  KeybindingActionId,
+  KeybindingProblem,
+  KeybindingsMap,
+} from '@irdashies/types';
 import { DEFAULT_KEYBINDINGS } from '@irdashies/types';
 import {
   isGamepadBinding,
@@ -73,25 +77,37 @@ function normalizeKeyboardAccelerator(
     .join('+');
 }
 
-export class KeybindingConflictError extends Error {}
+type KeybindingOwner = NonNullable<KeybindingProblem['usedBy']>;
+
+export class KeybindingConflictError extends Error {
+  constructor(readonly usedBy: KeybindingOwner) {
+    super(`Shortcut already bound to "${usedBy.label}" in irDashies.`);
+  }
+}
 
 /** Find app-owned duplicates before attempting an OS registration. */
 export function findKeybindingConflict(
   bindings: Partial<KeybindingsMap>,
   actionId: KeybindingActionId,
   accelerator: string
-): string | undefined {
+): KeybindingOwner | undefined {
   if (!accelerator) return;
   const normalize = (value: string) =>
     isGamepadBinding(value)
       ? value
       : normalizeKeyboardAccelerator(value, process.platform === 'darwin');
-  return Object.entries(bindings).find(
+  const owner = Object.entries(bindings).find(
     ([id, entry]) =>
       entry &&
       id !== actionId &&
       normalize(entry.accelerator) === normalize(accelerator)
-  )?.[1]?.label;
+  );
+  return (
+    owner && {
+      id: owner[0] as KeybindingActionId,
+      label: owner[1]?.label ?? '',
+    }
+  );
 }
 
 export function updateKeybinding(
@@ -102,11 +118,7 @@ export function updateKeybinding(
   const bindings = getKeybindings();
 
   const conflict = findKeybindingConflict(bindings, actionId, accelerator);
-  if (conflict !== undefined) {
-    throw new KeybindingConflictError(
-      `Shortcut already bound to "${conflict}" in irDashies. Choose another combination.`
-    );
-  }
+  if (conflict) throw new KeybindingConflictError(conflict);
 
   const factory =
     DEFAULT_KEYBINDINGS[actionId as keyof typeof DEFAULT_KEYBINDINGS];

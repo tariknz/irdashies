@@ -1,6 +1,12 @@
 import { SettingsSection } from '../components/SettingSection';
 import { useState } from 'react';
 import { getWidgetDefaultConfig } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
+import {
+  SESSION_PROPERTIES,
+  TELEMETRY_PROPERTIES,
+  watchedLabel,
+} from '../../TelemetryInspector/quickProperties';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
 import { useDashboard } from '@irdashies/context';
 import { TrashIcon, PlusIcon } from '@phosphor-icons/react';
@@ -25,76 +31,12 @@ interface TelemetryInspectorWidgetSettings {
 
 const defaultConfig = getWidgetDefaultConfig('telemetryinspector');
 
-// Common telemetry properties for quick add
-const commonTelemetryProperties = [
-  { path: 'Speed', label: 'Speed' },
-  { path: 'RPM', label: 'RPM' },
-  { path: 'Gear', label: 'Gear' },
-  { path: 'Throttle', label: 'Throttle' },
-  { path: 'Brake', label: 'Brake' },
-  { path: 'Clutch', label: 'Clutch' },
-  { path: 'SteeringWheelAngle', label: 'Steering Angle' },
-  { path: 'Lap', label: 'Lap' },
-  { path: 'LapDist', label: 'Lap Distance' },
-  { path: 'LapDistPct', label: 'Lap Distance %' },
-  { path: 'SessionTime', label: 'Session Time' },
-  { path: 'SessionTimeRemain', label: 'Time Remaining' },
-  { path: 'FuelLevel', label: 'Fuel Level' },
-  { path: 'FuelLevelPct', label: 'Fuel Level %' },
-  { path: 'FuelUsePerHour', label: 'Fuel Use/Hour' },
-  { path: 'IsOnTrack', label: 'Is On Track' },
-  { path: 'CarIdxLapDistPct', label: 'Car Lap Dist %' },
-  { path: 'CarIdxOnPitRoad', label: 'Car On Pit Road' },
-  { path: 'CarIdxPosition', label: 'Car Position' },
-  { path: 'PlayerCarPosition', label: 'Player Position' },
-  { path: 'PlayerCarClassPosition', label: 'Player Class Position' },
-  { path: 'AirTemp', label: 'Air Temperature' },
-  { path: 'TrackTemp', label: 'Track Temperature' },
-  { path: 'TrackTempCrew', label: 'Track Temp (Crew)' },
-  // LMU only. Absent under iRacing, where they read N/A.
-  { path: 'LmuPitStopTime', label: 'LMU Pit Stop Time' },
-  { path: 'LmuRepairTime', label: 'LMU Repair Time' },
-  { path: 'LmuRefuelTarget', label: 'LMU Refuel Target' },
-  {
-    path: 'LmuRefuelTargetIsVirtualEnergy',
-    label: 'LMU Refuel Is Virtual Energy',
-  },
-  { path: 'LmuVirtualEnergy', label: 'LMU Virtual Energy' },
-  { path: 'LmuStateOfCharge', label: 'LMU State Of Charge' },
-  { path: 'LmuRegen', label: 'LMU Regen' },
-  { path: 'LmuBrakeWear', label: 'LMU Brake Wear' },
-  { path: 'LmuSuspensionDamage', label: 'LMU Suspension Damage' },
-  { path: 'LmuAeroDamage', label: 'LMU Aero Damage' },
-  { path: 'LmuDentSeverity', label: 'LMU Dent Severity' },
-  { path: 'LmuWheelDetached', label: 'LMU Wheel Detached' },
-  { path: 'LmuBodyDetached', label: 'LMU Body Detached' },
-  { path: 'LmuLastImpactET', label: 'LMU Last Impact ET' },
-  { path: 'LmuLastImpactPos', label: 'LMU Last Impact Pos' },
-];
-
-// Common session properties for quick add
-const commonSessionProperties = [
-  { path: 'WeekendInfo.TrackName', label: 'Track Name' },
-  { path: 'WeekendInfo.TrackLength', label: 'Track Length' },
-  { path: 'WeekendInfo.TeamRacing', label: 'Team Racing' },
-  { path: 'WeekendInfo.NumCarClasses', label: 'Num Car Classes' },
-  { path: 'WeekendInfo.EventType', label: 'Event Type' },
-  { path: 'DriverInfo.DriverCarIdx', label: 'Driver Car Index' },
-  { path: 'DriverInfo.DriverPitTrkPct', label: 'Pit Track %' },
-  // LMU only, from its REST API.
-  { path: 'DriverInfo.DriverCarFuelMaxLtr', label: 'Fuel Capacity (L)' },
-  { path: 'LmuRest.timeScale', label: 'LMU Time Scale' },
-  { path: 'LmuRest.maxVirtualEnergy', label: 'LMU Max Virtual Energy' },
-  { path: 'LmuRest.privateQualifying', label: 'LMU Private Qualifying' },
-  { path: 'LmuRest.fuelRatio', label: 'LMU Fuel Ratio (L per % VE)' },
-  { path: 'LmuRest.fuelLevelMax', label: 'LMU Fuel Slider Max (L)' },
-];
-
 export const TelemetryInspectorSettings = ({
   embedded = false,
 }: {
   embedded?: boolean;
 }) => {
+  const t = useT('widgets/telemetryinspector');
   const GroupHeading = embedded ? 'h4' : 'h3';
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
@@ -113,15 +55,15 @@ export const TelemetryInspectorSettings = ({
   });
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   return (
     <BaseSettingsSection
       headingLevel={embedded ? 'h3' : 'h2'}
       disableInternalScroll={embedded}
-      title="Telemetry Inspector"
-      description="Debug widget to display raw telemetry and session values. Add properties to watch."
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings}
       widgetId={SETTING_ID}
       previewWidgetId={SETTING_ID}
@@ -149,61 +91,70 @@ export const TelemetryInspectorSettings = ({
         return (
           <div className="space-y-4">
             <SettingsSection
-              title={`Watched Properties (${properties.length})`}
+              title={t('settings.watched.title', { total: properties.length })}
               headingLevel={GroupHeading}
               scaleWidgetId={SETTING_ID}
             >
               {properties.length === 0 ? (
                 <p className="text-sm text-slate-400">
-                  No properties configured. Add some below.
+                  {t('settings.watched.empty')}
                 </p>
               ) : (
                 <div className="space-y-1 max-h-48 overflow-y-auto">
-                  {properties.map((prop, index) => (
-                    <div
-                      key={`${prop.source}-${prop.path}-${index}`}
-                      className="flex items-center justify-between gap-2 border-b border-slate-700 py-1.5"
-                    >
-                      <div className="flex min-w-0 flex-wrap items-center gap-2">
-                        <span
-                          className={`text-xs px-1.5 py-0.5 rounded ${
-                            prop.source === 'telemetry'
-                              ? 'bg-accent-600 text-on-accent'
-                              : 'bg-green-600 text-green-100'
-                          }`}
-                        >
-                          {prop.source === 'telemetry' ? 'T' : 'S'}
-                        </span>
-                        <span className="text-sm text-slate-300">
-                          {prop.label || prop.path}
-                        </span>
-                        {prop.label && (
-                          <span className="text-xs text-slate-500">
-                            ({prop.path})
-                          </span>
-                        )}
-                      </div>
-                      <button
-                        onClick={() => removeProperty(index)}
-                        type="button"
-                        aria-label={`Remove ${prop.label || prop.path}`}
-                        className="settings-button h-9 w-9 shrink-0 p-0"
+                  {properties.map((prop, index) => {
+                    const label = watchedLabel(prop, t);
+                    return (
+                      <div
+                        key={`${prop.source}-${prop.path}-${index}`}
+                        className="flex items-center justify-between gap-2 border-b border-slate-700 py-1.5"
                       >
-                        <TrashIcon size={16} className="text-red-400" />
-                      </button>
-                    </div>
-                  ))}
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                          <span
+                            className={`text-xs px-1.5 py-0.5 rounded ${
+                              prop.source === 'telemetry'
+                                ? 'bg-accent-600 text-on-accent'
+                                : 'bg-green-600 text-green-100'
+                            }`}
+                          >
+                            {t(
+                              prop.source === 'telemetry'
+                                ? 'settings.source.telemetry.short'
+                                : 'settings.source.session.short'
+                            )}
+                          </span>
+                          <span className="text-sm text-slate-300">
+                            {label || prop.path}
+                          </span>
+                          {label && (
+                            <span className="text-xs text-slate-500">
+                              ({prop.path})
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          onClick={() => removeProperty(index)}
+                          type="button"
+                          aria-label={t('settings.watched.remove.ariaLabel', {
+                            label: label || prop.path,
+                          })}
+                          className="settings-button h-9 w-9 shrink-0 p-0"
+                        >
+                          <TrashIcon size={16} className="text-red-400" />
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </SettingsSection>
 
             <div className="space-y-2 border-t border-settings-boundary pt-4">
               <GroupHeading className="text-sm font-semibold text-slate-200">
-                Add Custom Property
+                {t('settings.addCustom.title')}
               </GroupHeading>
               <div className="grid grid-cols-2 items-end gap-3">
                 <label className="flex min-w-0 flex-col gap-1 text-sm text-slate-300">
-                  Source
+                  {t('common:settingsPage.source')}
                   <select
                     value={newProperty.source}
                     onChange={(e) =>
@@ -214,15 +165,19 @@ export const TelemetryInspectorSettings = ({
                     }
                     className="settings-field"
                   >
-                    <option value="telemetry">Telemetry</option>
-                    <option value="session">Session</option>
+                    <option value="telemetry">
+                      {t('settings.source.telemetry.label')}
+                    </option>
+                    <option value="session">
+                      {t('common:settingsPage.session')}
+                    </option>
                   </select>
                 </label>
                 <label className="flex min-w-0 flex-col gap-1 text-sm text-slate-300">
-                  Property path
+                  {t('settings.addCustom.path.label')}
                   <input
                     type="text"
-                    placeholder="Property path (e.g., Speed)"
+                    placeholder={t('settings.addCustom.path.placeholder')}
                     value={newProperty.path}
                     onChange={(e) =>
                       setNewProperty({ ...newProperty, path: e.target.value })
@@ -231,10 +186,10 @@ export const TelemetryInspectorSettings = ({
                   />
                 </label>
                 <label className="flex min-w-0 flex-col gap-1 text-sm text-slate-300">
-                  Label (optional)
+                  {t('settings.addCustom.label.placeholder')}
                   <input
                     type="text"
-                    placeholder="Label (optional)"
+                    placeholder={t('settings.addCustom.label.placeholder')}
                     value={newProperty.label ?? ''}
                     onChange={(e) =>
                       setNewProperty({ ...newProperty, label: e.target.value })
@@ -252,24 +207,24 @@ export const TelemetryInspectorSettings = ({
                   type="button"
                   className="settings-button-primary"
                 >
-                  <PlusIcon size={16} /> Add property
+                  <PlusIcon size={16} /> {t('settings.addCustom.submit')}
                 </button>
               </div>
             </div>
 
             <div className="space-y-2 border-t border-settings-boundary pt-4">
               <GroupHeading className="text-sm font-semibold text-slate-200">
-                Quick Add - Telemetry
+                {t('settings.quickAdd.telemetry')}
               </GroupHeading>
               <div className="flex flex-wrap gap-1">
-                {commonTelemetryProperties.map((prop) => (
+                {TELEMETRY_PROPERTIES.map((prop) => (
                   <button
                     key={prop.path}
                     onClick={() =>
                       addProperty({
                         source: 'telemetry',
                         path: prop.path,
-                        label: prop.label,
+                        label: prop.saved,
                       })
                     }
                     disabled={properties.some(
@@ -279,7 +234,7 @@ export const TelemetryInspectorSettings = ({
                     )}
                     className="settings-button"
                   >
-                    {prop.label}
+                    {t(prop.labelKey)}
                   </button>
                 ))}
               </div>
@@ -287,17 +242,17 @@ export const TelemetryInspectorSettings = ({
 
             <div className="space-y-2">
               <GroupHeading className="text-sm font-semibold text-slate-200">
-                Quick Add - Session
+                {t('settings.quickAdd.session')}
               </GroupHeading>
               <div className="flex flex-wrap gap-1">
-                {commonSessionProperties.map((prop) => (
+                {SESSION_PROPERTIES.map((prop) => (
                   <button
                     key={prop.path}
                     onClick={() =>
                       addProperty({
                         source: 'session',
                         path: prop.path,
-                        label: prop.label,
+                        label: prop.saved,
                       })
                     }
                     disabled={properties.some(
@@ -307,18 +262,20 @@ export const TelemetryInspectorSettings = ({
                     )}
                     className="settings-button"
                   >
-                    {prop.label}
+                    {t(prop.labelKey)}
                   </button>
                 ))}
               </div>
             </div>
 
             <div className="flex items-center justify-between border-t border-settings-boundary pt-4">
-              <span className="text-sm text-slate-300">Background Opacity</span>
+              <span className="text-sm text-slate-300">
+                {t('common:settingsPage.backgroundOpacity')}
+              </span>
               <div className="flex items-center gap-2">
                 <input
                   type="range"
-                  aria-label="Background Opacity"
+                  aria-label={t('common:settingsPage.backgroundOpacity')}
                   min="0"
                   max="100"
                   value={settings.config.background?.opacity ?? 80}

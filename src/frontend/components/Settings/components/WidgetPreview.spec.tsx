@@ -214,6 +214,23 @@ describe('settings widget preview', () => {
     expect(toggleDemo).not.toHaveBeenCalled();
   });
 
+  it('names all eight resize handles', () => {
+    render(<WidgetPreview widgetId="broadcastticker" />);
+    for (const name of [
+      'top',
+      'bottom',
+      'left',
+      'right',
+      'top left',
+      'top right',
+      'bottom left',
+      'bottom right',
+    ])
+      expect(
+        screen.getByRole('button', { name: `Resize widget ${name}` })
+      ).toBeInTheDocument();
+  });
+
   it('resizes only the demo frame, including at a fitted scale, and resets its dimensions', () => {
     render(<WidgetPreview widgetId="broadcastticker" />);
     const frame = screen.getByTitle('Broadcast Ticker demo');
