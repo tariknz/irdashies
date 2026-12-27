@@ -3,7 +3,14 @@ import { app, safeStorage } from 'electron';
 import { tmpdir } from 'node:os';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { communityClient, config, encryptedVault, syncSummary } from './client';
+import {
+  cachedExecutableDigest,
+  communityClient,
+  config,
+  encryptedVault,
+  startSummarySync,
+  syncSummary,
+} from './client';
 import { Installation } from './installation';
 import { getAnalyticsOptOut, getPitTimingSharing } from '../storage/analytics';
 vi.mock('../logger', () => ({ default: { info: vi.fn(), error: vi.fn() } }));
@@ -38,6 +45,30 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.useRealTimers();
+});
+it('retries a failed executable read and caches the successful digest', async () => {
+  const read = vi
+    .fn()
+    .mockRejectedValueOnce(Error('locked'))
+    .mockResolvedValue('digest');
+  const digest = cachedExecutableDigest(read);
+  await expect(digest()).rejects.toThrow('locked');
+  expect(await digest()).toBe('digest');
+  expect(await digest()).toBe('digest');
+  expect(read).toHaveBeenCalledTimes(2);
+});
+it('retries an offline withdrawal without restarting and stops retrying on quit', async () => {
+  vi.useFakeTimers();
+  vi.mocked(getAnalyticsOptOut).mockReturnValue(true);
+  sync
+    .mockRejectedValueOnce(Error('offline'))
+    .mockRejectedValueOnce(Error('offline'));
+  const stop = startSummarySync(client);
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  expect(sync.mock.calls.map(([body]) => body)).toEqual([undefined, undefined]);
+  await stop();
+  expect(vi.getTimerCount()).toBe(0);
 });
 it('only allows explicit local or isolated staging targets in development', () => {
   vi.stubEnv('IRDASHIES_DEV_PUBLISHABLE_KEY', 'sb_publishable_test');
@@ -138,8 +169,9 @@ it('only sends official player service summaries and rechecks opt-outs', async (
   vi.spyOn(store, 'read').mockReturnValue({
     ...original,
     service: {
-      'imsa:173': [
-        {
+      'imsa:173': ['Race', 'Open Qualify', 'Practice', undefined].map(
+        (sessionType) => ({
+          sessionType,
           at: 123,
           raceKind: 'official',
           build: 'private',
@@ -159,8 +191,8 @@ it('only sends official player service summaries and rechecks opt-outs', async (
           optionalRepairSeconds: 0,
           fastRepair: false,
           tearOff: true,
-        },
-      ],
+        })
+      ),
     },
   });
   await syncSummary(client);

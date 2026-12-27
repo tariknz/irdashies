@@ -88,6 +88,7 @@ export interface PitTransitSample extends PitSampleContext, PitTransitionLoss {
 /** What happened in the box. Recorded for the player's car only. */
 export interface PitServiceSample extends PitSampleContext {
   raceKind?: PitRaceKind;
+  sessionType?: string;
   /** Time `PitstopActive` was set. */
   serviceSeconds: number;
   /** Time stopped in the box. Absent on samples from before it was recorded. */

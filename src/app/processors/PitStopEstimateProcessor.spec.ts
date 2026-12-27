@@ -1867,11 +1867,24 @@ describe('PitStopEstimateProcessor', () => {
     );
   });
 
-  it('excludes qualifying from lane learning', () => {
+  it('keeps qualifying service local and excludes it from lane learning', () => {
     const store = memoryStore();
     const processor = create(store);
-    processor.init(session('Open Qualify'));
-    drive(processor, drivingCar(0.3), pittingCar);
+    const qualifying = session('Open Qualify');
+    Object.assign(qualifying.WeekendInfo, {
+      Official: 1,
+      SubSessionID: 12345,
+      SimMode: 'full',
+    });
+    processor.init(qualifying);
+    drive(processor, pittingCar, drivingCar(0.3));
+    expect(store.addService).toHaveBeenCalledWith(
+      'default:20',
+      expect.objectContaining({
+        raceKind: 'official',
+        sessionType: 'Open Qualify',
+      })
+    );
     expect(processor.snapshot().state).toBe('hidden');
     expect(store.addTransit).not.toHaveBeenCalled();
   });

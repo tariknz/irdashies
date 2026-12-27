@@ -103,6 +103,7 @@ export const isTransitSample = (value: unknown): value is PitTransitSample =>
 export const isServiceSample = (value: unknown): value is PitServiceSample =>
   isObject(value) &&
   hasContext(value) &&
+  (value.sessionType === undefined || typeof value.sessionType === 'string') &&
   isNumber(value.serviceSeconds) &&
   (value.stationarySeconds === undefined ||
     isNumber(value.stationarySeconds)) &&

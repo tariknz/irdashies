@@ -5,6 +5,11 @@ import { tmpdir } from 'node:os';
 import { CommunityTimingCache, startCommunityTiming } from './communityTiming';
 import { MAX_CATALOGUE_BYTES } from '../../shared/pitTimingCatalogue';
 
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('node:fs/promises')>();
+  return { ...fs, rm: vi.fn(fs.rm) };
+});
+
 const key = '10:30:600';
 const entry = { seconds: 19, spread: 2, contributors: 5 };
 const timings = { [key]: entry };
@@ -45,6 +50,8 @@ it('drains a refresh in progress without scheduling another one after shutdown',
 
 it('clears an existing daily timer on shutdown', async () => {
   await writeFile(file, catalogue);
+  const recent = new Date(Date.now() - 1000);
+  await utimes(file, recent, recent);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   const timing = startCommunityTiming(folder, {
     cacheName: 'pit-timing.json',
@@ -130,4 +137,25 @@ it('evicts a stale catalogue only after explicit withdrawal from the service', a
   await cache.refresh();
   expect(cache.read()).toBeUndefined();
   await expect(readFile(file)).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
+it('rejects a withdrawn file across restarts if it was locked during deletion', async () => {
+  await writeFile(file, catalogue);
+  await utimes(file, 1, 1);
+  const cache = new CommunityTimingCache(file, request);
+  await cache.load();
+  expect(cache.read()).toEqual(timings);
+  vi.mocked(rm).mockRejectedValueOnce(Error('locked'));
+  request.mockResolvedValueOnce(Response.json({ version: 1, withdrawn: true }));
+  await cache.refresh();
+  expect(cache.read()).toBeUndefined();
+  expect(await readFile(file, 'utf8')).toBe(catalogue);
+  const restarted = new CommunityTimingCache(file, request);
+  await restarted.load();
+  expect(restarted.read()).toBeUndefined();
+  request.mockResolvedValueOnce(new Response(catalogue));
+  await restarted.refresh();
+  const next = new CommunityTimingCache(file, request);
+  await next.load();
+  expect(next.read()).toEqual(timings);
 });

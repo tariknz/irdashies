@@ -1,4 +1,4 @@
-import { open, rename, rm, writeFile } from 'node:fs/promises';
+import { open, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   MAX_CATALOGUE_BYTES,
@@ -54,6 +54,13 @@ export class CommunityTimingCache {
 
   async load() {
     try {
+      // A locked file may have survived an explicit withdrawal.
+      try {
+        await stat(this.file + '.withdrawn');
+        return;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') return;
+      }
       const file = await open(this.file, 'r');
       try {
         const { size, mtimeMs } = await file.stat();
@@ -78,12 +85,17 @@ export class CommunityTimingCache {
     try {
       const timings = await download(await this.request());
       if (timings === 'withdrawn') {
-        await rm(this.file, { force: true });
         this.table = undefined;
+        try {
+          await rm(this.file, { force: true });
+        } catch {
+          await writeFile(this.file + '.withdrawn', '');
+        }
         this.checkedAt = Date.now();
       } else if (timings) {
         await writeFile(temp, JSON.stringify({ version: 1, timings }));
         await rename(temp, this.file);
+        await rm(this.file + '.withdrawn', { force: true });
         this.table = timings;
         this.checkedAt = Date.now();
       }

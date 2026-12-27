@@ -146,6 +146,40 @@ export async function syncSummary(client: Installation) {
   return client.sync(body, allowed);
 }
 
+export function cachedExecutableDigest(read = executableDigest) {
+  // Installation serialises requests. Cache only a successful read.
+  let digest: string | undefined;
+  return async () => (digest ??= await read());
+}
+
+export function startSummarySync(client: Installation) {
+  let pending = Promise.resolve();
+  let retry: NodeJS.Timeout | undefined;
+  let stopped = false;
+  function reconcile() {
+    if (stopped) return;
+    pending = pending.then(async () => {
+      clearTimeout(retry);
+      try {
+        await syncSummary(client);
+      } catch {
+        // Re-read consent on retry. Never replay a previously built payload.
+        if (!stopped) retry = setTimeout(reconcile, 5 * 60_000).unref();
+      }
+    });
+  }
+  const stopAnalytics = onAnalyticsOptOutChanged(reconcile);
+  const stopSharing = onPitTimingSharingChanged(reconcile);
+  reconcile();
+  return () => {
+    stopped = true;
+    clearTimeout(retry);
+    stopAnalytics();
+    stopSharing();
+    return pending;
+  };
+}
+
 export function communityClient(directory: string) {
   const options = config(app.isPackaged);
   if (!options) return;
@@ -153,31 +187,22 @@ export function communityClient(directory: string) {
   const vault = encryptedVault(join(directory, 'community-' + scope + '.bin'));
   // Most launches have an unchanged summary and a fresh cache. Only read
   // the signed executable when an authenticated request is actually due.
-  let digest: Promise<string> | undefined;
   const client = new Installation(
     {
       ...options,
       release:
-        options.mode === 'production'
-          ? () => (digest ??= executableDigest())
-          : options.mode,
+        options.mode === 'production' ? cachedExecutableDigest() : options.mode,
     },
     vault
   );
-  let pending: Promise<void> = Promise.resolve();
-  function reconcile() {
-    // Development sessions never publish the user's local race history.
-    if (!app.isPackaged) return;
-    pending = pending.then(() => syncSummary(client)).catch(() => undefined);
-  }
-  const stopAnalytics = onAnalyticsOptOutChanged(reconcile);
-  const stopSharing = onPitTimingSharingChanged(reconcile);
-  reconcile();
+  // Development sessions never publish the user's local race history.
+  const stopSync = app.isPackaged ? startSummarySync(client) : undefined;
+  let fixture: Promise<void> | undefined;
   if (
     options.mode === 'staging' &&
     process.env.IRDASHIES_STAGING_FIXTURE === '1'
   ) {
-    pending = client.testStaging().then(
+    fixture = client.testStaging().then(
       () =>
         logger.info('[Staging] Uploaded and removed a synthetic pit timing.'),
       () =>
@@ -190,9 +215,7 @@ export function communityClient(directory: string) {
       : 'pit-timing-' + scope + '.json',
     download: client.download,
     stop: async () => {
-      stopAnalytics();
-      stopSharing();
-      await Promise.all([pending, client.stopDownloads()]);
+      await Promise.all([stopSync?.(), fixture, client.stopDownloads()]);
     },
   };
 }
