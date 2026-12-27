@@ -115,7 +115,7 @@
   "racePlan.maybeUnavailableFrom": "{{from}} 起可能无法上场",
   "racePlan.maybeUnavailableUntil": "{{until}} 前可能无法上场",
   "racePlan.next": "下一个",
-  "racePlan.nextStintIn": "下一个 Stint：{{countdown}}（{{time}}）",
+  "racePlan.nextStintIn": "你的下一个 Stint：{{countdown}}（{{time}}）",
   "racePlan.noMoreStints": "自己没有剩余的 Stint",
   "racePlan.noPlan": "未加载比赛计划",
   "racePlan.notInReplays": "回放中不跟踪比赛计划",

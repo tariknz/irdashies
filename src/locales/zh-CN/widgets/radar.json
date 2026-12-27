@@ -75,7 +75,7 @@
   "settings.arcCard.moduleOff": "{{module}} 已关闭，因此此弧线不会显示。",
   "settings.arcCard.style.ariaLabel": "{{title}} 样式",
   "settings.arcCard.turnOnFirst": "请先开启 {{module}}",
-  "settings.arcLength.description": "赛车两侧各占弧线的一半：分别对应远处的赛车和紧挨在旁的赛车。",
+  "settings.arcLength.description": "以赛车方向为中心、向两侧各延伸的半弧角度。远处的赛车使用最小值，紧挨在旁的赛车使用最大值。",
   "settings.arcLength.largest": "{{module}} 弧线（最大）",
   "settings.arcLength.smallest": "{{module}} 弧线（最小）",
   "settings.arcLength.title": "{{module}} 弧线长度",
