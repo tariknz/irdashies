@@ -1,3 +1,4 @@
+import type { Translate } from '@irdashies/i18n';
 import {
   getWidgetDefaultConfig,
   leagueClassKeyOf,
@@ -78,7 +79,8 @@ export function entries(
   drivers: Driver[] | undefined,
   results: SessionResults[] | undefined,
   excluded: ReadonlySet<number>,
-  nicknames: boolean
+  nicknames: boolean,
+  t: Translate
 ) {
   const roster = new Map(drivers?.map((d) => [d.CarIdx, d]));
   const zeroBased = results?.some((r) => r.Position === 0);
@@ -108,7 +110,7 @@ export function entries(
     if (pole) poles.set(key, time);
     const best = poles.get(key) ?? 0;
     const result = !(time > 0 && Number.isFinite(time))
-      ? 'No time'
+      ? t('noTime')
       : pole || !(best > 0) || time < best
         ? formatTime(time)
         : '+' + (time - best).toFixed(3);
@@ -117,7 +119,7 @@ export function entries(
       position: r.Position,
       classPosition: r.ClassPosition + 1,
       key,
-      label: d.CarClassShortName || 'Class ' + d.CarClassID,
+      label: d.CarClassShortName || t('classNumber', { number: d.CarClassID }),
       color: d.CarClassColor,
       name,
       team: d.TeamName,

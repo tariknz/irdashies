@@ -1,3 +1,4 @@
+import { useT } from '@irdashies/i18n';
 import { useDashboard, useSessionDrivers } from '@irdashies/context';
 import { leagueClassKeyOf, type StartingGridConfig } from '@irdashies/types';
 import {
@@ -14,6 +15,7 @@ import { SettingSliderRow } from '../components/SettingSliderRow';
 import { useBroadcastExcludedCarIdxs } from '@irdashies/domain/broadcast/useBroadcastExcludedCarIdxs';
 
 export function StartingGridSettings({ obsUrl }: { obsUrl?: string }) {
+  const t = useT('widgets/startinggrid');
   const { currentDashboard } = useDashboard();
   const drivers = useSessionDrivers();
   const excluded = useBroadcastExcludedCarIdxs();
@@ -29,13 +31,11 @@ export function StartingGridSettings({ obsUrl }: { obsUrl?: string }) {
   return (
     <BaseSettingsSection<StartingGridConfig>
       disableInternalScroll
-      title="Starting Grid"
+      title={t('settings.page.title')}
       widgetId="startinggrid"
       description={
         <BroadcastModuleDescription obsUrl={obsUrl}>
-          Show qualifying results from the Gantry during warmup or gridding. The
-          grid closes at green. You can show it again until the leader starts
-          lap 2.
+          {t('settings.page.description')}
         </BroadcastModuleDescription>
       }
       settings={{ enabled: widget?.enabled ?? false, config: c }}
@@ -75,27 +75,30 @@ export function StartingGridSettings({ obsUrl }: { obsUrl?: string }) {
         );
         return (
           <>
-            <SettingsSection title="Grid" scaleWidgetId="startinggrid">
+            <SettingsSection
+              title={t('settings.grid')}
+              scaleWidgetId="startinggrid"
+            >
               <SettingSelectRow<StartingGridConfig['mode']>
-                title="Class display"
+                title={t('settings.mode')}
                 value={c.mode}
                 options={[
-                  { label: 'Overall', value: 'overall' },
-                  { label: 'By Class', value: 'classes' },
-                  { label: 'My Class Only', value: 'mine' },
-                  { label: 'Selected Class', value: 'selected' },
+                  { label: t('settings.overall'), value: 'overall' },
+                  { label: t('settings.classes'), value: 'classes' },
+                  { label: t('settings.mine'), value: 'mine' },
+                  { label: t('settings.selected'), value: 'selected' },
                 ]}
                 onChange={(v) => set({ mode: v })}
               />
               {c.mode === 'selected' && (
                 <SettingSelectRow
-                  title="Class"
+                  title={t('settings.class')}
                   value={c.selectedClass}
                   options={[
                     {
                       label: classes.size
-                        ? 'Choose a class'
-                        : 'Waiting for session',
+                        ? t('settings.choose')
+                        : t('settings.waiting'),
                       value: '',
                     },
                     ...[...classes].map(([value, label]) => ({ value, label })),
@@ -104,62 +107,64 @@ export function StartingGridSettings({ obsUrl }: { obsUrl?: string }) {
                 />
               )}
               <SettingToggleRow
-                title="Show automatically during gridding"
+                title={t('settings.automatic')}
                 enabled={c.automatic}
                 onToggle={(v) => set({ automatic: v })}
               />
               <SettingToggleRow
-                title="Hide Broadcast tower while grid is visible"
+                title={t('settings.hideTower')}
                 enabled={c.hideTower}
                 onToggle={(v) => set({ hideTower: v })}
               />
               <SettingToggleRow
-                title="Use League Mode nicknames"
+                title={t('settings.nicknames')}
                 enabled={c.nicknames}
                 onToggle={(v) => set({ nicknames: v })}
               />
               <SettingToggleRow
-                title="Stagger the right column"
+                title={t('settings.stagger')}
                 enabled={c.stagger}
                 onToggle={(v) => set({ stagger: v })}
               />
-              {slider('rows', 'Visible rows', '')}
+              {slider('rows', t('settings.rows'), '')}
             </SettingsSection>
-            <SettingsSection title="Playback">
+            <SettingsSection title={t('settings.playback')}>
               <SettingSelectRow<StartingGridConfig['effect']>
-                title="Motion"
+                title={t('settings.effect')}
                 value={c.effect}
                 options={[
-                  { label: 'Continuous scroll', value: 'scroll' },
-                  { label: 'Paged slide', value: 'slide' },
-                  { label: 'Paged crossfade', value: 'fade' },
+                  { label: t('settings.scroll'), value: 'scroll' },
+                  { label: t('settings.slide'), value: 'slide' },
+                  { label: t('settings.fade'), value: 'fade' },
                 ]}
                 onChange={(v) => set({ effect: v })}
               />
               <SettingSelectRow<StartingGridConfig['finish']>
-                title="After the final row"
+                title={t('settings.finish')}
                 value={c.finish}
                 options={[
-                  { label: 'Hide', value: 'hide' },
-                  { label: 'Loop', value: 'loop' },
-                  { label: 'Hold final group', value: 'hold' },
+                  { label: t('settings.hide'), value: 'hide' },
+                  { label: t('settings.loop'), value: 'loop' },
+                  { label: t('settings.hold'), value: 'hold' },
                 ]}
                 onChange={(v) => set({ finish: v })}
               />
-              {c.effect === 'scroll' && slider('rowSeconds', 'Time per row')}
-              {slider('pageSeconds', 'Page hold')}
-              {slider('transition', 'Transition duration')}
-              {slider('initialHold', 'Initial hold')}
-              {c.finish !== 'hold' && slider('finalHold', 'Final hold')}
+              {c.effect === 'scroll' &&
+                slider('rowSeconds', t('settings.rowSeconds'))}
+              {slider('pageSeconds', t('settings.pageSeconds'))}
+              {slider('transition', t('settings.transition'))}
+              {slider('initialHold', t('settings.initialHold'))}
+              {c.finish !== 'hold' &&
+                slider('finalHold', t('settings.finalHold'))}
             </SettingsSection>
-            <SettingsSection title="Appearance">
+            <SettingsSection title={t('settings.appearance')}>
               <SettingSelectRow<StartingGridConfig['surface']>
-                title="Background"
+                title={t('settings.surface')}
                 value={c.surface}
                 options={[
-                  { label: 'Dark', value: 'dark' },
-                  { label: 'Translucent black with blur', value: 'blur' },
-                  { label: 'Clear', value: 'clear' },
+                  { label: t('settings.dark'), value: 'dark' },
+                  { label: t('settings.blur'), value: 'blur' },
+                  { label: t('settings.clear'), value: 'clear' },
                 ]}
                 onChange={(v) =>
                   set({
@@ -171,19 +176,19 @@ export function StartingGridSettings({ obsUrl }: { obsUrl?: string }) {
               />
               <details className="space-y-4">
                 <summary className="cursor-pointer font-semibold text-slate-200">
-                  Advanced Appearance
+                  {t('settings.advanced')}
                 </summary>
                 {c.surface !== 'clear' && (
                   <>
-                    {color('panelColor', 'Background colour')}
-                    {slider('panelOpacity', 'Background opacity', '%')}
+                    {color('panelColor', t('settings.panelColor'))}
+                    {slider('panelOpacity', t('settings.panelOpacity'), '%')}
                   </>
                 )}
                 {c.surface === 'blur' &&
-                  slider('blur', 'Blur where supported', ' px')}
-                {color('cardColor', 'Driver card colour')}
-                {slider('cardOpacity', 'Driver card opacity', '%')}
-                {color('poleColor', 'Pole highlight')}
+                  slider('blur', t('settings.blurRadius'), ' px')}
+                {color('cardColor', t('settings.cardColor'))}
+                {slider('cardOpacity', t('settings.cardOpacity'), '%')}
+                {color('poleColor', t('settings.poleColor'))}
               </details>
             </SettingsSection>
           </>

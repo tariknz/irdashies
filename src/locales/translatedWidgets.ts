@@ -63,6 +63,7 @@ export const TRANSLATED_WIDGETS: readonly WidgetId[] = [
   'broadcastpodium',
   'broadcastticker',
   'broadcastweather',
+  'startinggrid',
   'streamchat',
   'heartrate',
   'garagecover',

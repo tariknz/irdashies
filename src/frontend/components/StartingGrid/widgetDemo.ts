@@ -7,7 +7,7 @@ import {
 import { useGrid, usePresentation } from '@irdashies/domain/broadcast/useGrid';
 import { useBroadcastConfig } from '@irdashies/domain/broadcast/useBroadcastConfig';
 import { gridConfig } from '@irdashies/domain/broadcast/gridModel';
-import { sample } from './sample';
+import { sample } from './demoData';
 
 function useDemoGrid() {
   const config = useBroadcastConfig('startinggrid');

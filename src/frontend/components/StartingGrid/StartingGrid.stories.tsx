@@ -2,7 +2,7 @@ import { applyGridCommand } from '@irdashies/shared/gridPlayback';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import type { GridPlayback, StartingGridConfig } from '@irdashies/types';
-import { sample } from './sample';
+import { sample } from './demoData';
 import { GridPreview } from './GridPreview';
 import { GridPanel } from '../shared/Broadcast/GridControls';
 import { GridView } from './StartingGrid';

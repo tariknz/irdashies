@@ -3,7 +3,7 @@ import type { StartingGridConfig, GridPlayback } from '@irdashies/types';
 import { gridConfig } from '@irdashies/domain/broadcast/gridModel';
 import { usePresentation } from '@irdashies/domain/broadcast/useGrid';
 import { GridView } from './StartingGrid';
-import { sample } from './sample';
+import { sample } from './demoData';
 export function GridPreview({
   config,
   still = false,

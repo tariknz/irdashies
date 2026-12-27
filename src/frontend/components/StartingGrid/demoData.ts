@@ -29,15 +29,20 @@ const teams = [
   'RCG Racing',
   'Alliance',
 ];
+const classes = [
+  { key: 'pro', name: 'Pro', color: 0xffbe55 },
+  { key: 'am', name: 'Pro-Am', color: 0x46d4e8 },
+];
 export const sample: Entry[] = Array.from({ length: 24 }, (_, i) => {
   const n = i % 12;
+  const carClass = classes[Math.floor(i / 12)];
   return {
     id: i,
     position: i + 1,
     classPosition: n + 1,
-    key: i < 12 ? 'pro' : 'am',
-    label: i < 12 ? 'Pro' : 'Pro-Am',
-    color: i < 12 ? 0xffbe55 : 0x46d4e8,
+    key: carClass.key,
+    label: carClass.name,
+    color: carClass.color,
     name: names[n],
     team: teams[n],
     number: String(

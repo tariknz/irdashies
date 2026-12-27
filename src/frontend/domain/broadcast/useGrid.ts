@@ -1,3 +1,4 @@
+import { useT } from '@irdashies/i18n';
 import { useMemo, useEffect, useReducer } from 'react';
 import {
   useChannelSnapshot,
@@ -58,6 +59,7 @@ function clock() {
   return Date.now();
 }
 export const useGrid = demoable(function useLiveGrid() {
+  const t = useT('widgets/startinggrid');
   const config = useBroadcastConfig('startinggrid');
   const c = useMemo(() => gridConfig(config), [config]);
   const drivers = useSessionDrivers();
@@ -77,9 +79,10 @@ export const useGrid = demoable(function useLiveGrid() {
         drivers,
         normalizeQualifyingResults(raw, heat),
         exclusions,
-        c.nicknames
+        c.nicknames,
+        t
       ),
-    [drivers, raw, heat, exclusions, c.nicknames]
+    [drivers, raw, heat, exclusions, c.nicknames, t]
   );
   const playback = useChannelSnapshot('grid.playback', 10);
   const hidden = useHiddenWidgetIds().has('startinggrid');

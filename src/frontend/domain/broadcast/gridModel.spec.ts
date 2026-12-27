@@ -1,3 +1,4 @@
+import { windowLanguage } from '@irdashies/frontend/i18n/windowLanguage';
 import { describe, it, expect } from 'vitest';
 import {
   SessionState,
@@ -14,6 +15,7 @@ import {
   jump,
 } from './gridModel';
 
+const t = windowLanguage.getSnapshot().translator('widgets/startinggrid');
 const drivers = Array.from(
   { length: 15 },
   (_, i) =>
@@ -35,7 +37,7 @@ const results = drivers.map(
       FastestTime: i === 14 ? -1 : 90 + i / 8,
     }) as SessionResults
 );
-const field = entries(drivers, results, new Set(), true);
+const field = entries(drivers, results, new Set(), true, t);
 const playing: GridPlayback = {
   started: 1000,
   offset: 0,
@@ -133,12 +135,13 @@ describe('Starting Grid', () => {
         drivers,
         results.map((r) => ({ ...r, Position: r.Position + 1 })),
         new Set(),
-        true
+        true,
+        t
       )
     ).toEqual(field);
   });
   it('uses the shipped exclusion ranks and class poles before calculating gaps', () => {
-    const clean = entries(drivers, results, new Set([0]), false);
+    const clean = entries(drivers, results, new Set([0]), false, t);
     expect(clean[0]).toMatchObject({
       name: 'Driver 1',
       position: 1,

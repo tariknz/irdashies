@@ -4,7 +4,7 @@ import { GridPanel } from '../shared/Broadcast/GridControls';
 import { usePresentation } from '@irdashies/domain/broadcast/useGrid';
 import { gridConfig } from '@irdashies/domain/broadcast/gridModel';
 import { GridView } from './StartingGrid';
-import { sample } from './sample';
+import { sample } from './demoData';
 
 const c = gridConfig({
   rows: 3,
