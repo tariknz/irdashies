@@ -13,6 +13,7 @@ import { SplitPane } from './components/SplitPane/SplitPane';
 import { GantryPanel } from './components/GantryPanel/GantryPanel';
 import { useGantryAlwaysOnTop } from './hooks/useGantryAlwaysOnTop';
 import { GantryReplayNotice } from './components/GantryReplayBanner/GantryReplayBanner';
+import { GantryProgramBarContainer } from './components/GantryProgramBar/GantryProgramBar';
 import { GantrySessionEndedNotice } from './components/GantrySessionEndedNotice/GantrySessionEndedNotice';
 import { GantryCameraLayout } from './components/GantryCameraSelector';
 import { useHeld } from './hooks/useGantrySessionHold';
@@ -21,6 +22,7 @@ import {
   useActiveSimulator,
   useRaceControlBridge,
   useReplayContextUpdater,
+  useReplayTimecodeUpdater,
   useRunningState,
   useSessionDrivers,
 } from '@irdashies/context';
@@ -70,6 +72,7 @@ export const Gantry = memo(({ dock, standings }: GantryProps) => {
   const [pitTeamFilter, setPitTeamFilter] = useState<number | null>(null);
 
   useReplayContextUpdater();
+  useReplayTimecodeUpdater();
   useRaceControlBridge(); // subscribe to incidents on mount
 
   const activeSimulator = useActiveSimulator();
@@ -107,6 +110,7 @@ export const Gantry = memo(({ dock, standings }: GantryProps) => {
         alwaysOnTop={alwaysOnTop}
         onAlwaysOnTopChange={setAlwaysOnTop}
       />
+      <GantryProgramBarContainer />
       {running && <GridControls />}
       <GantryReplayNotice />
       <GantrySessionEndedNotice />

@@ -342,6 +342,8 @@
   "instances.list.ariaLabel": "인스턴스",
   "instances.namedGantry": "{{id}}(갠트리)",
   "instances.new": "새 인스턴스",
+  "keybindings.action.backToProgram.description": "장면 전환 후 라이브 방송으로 돌아갑니다",
+  "keybindings.action.backToProgram.label": "Gantry: 방송으로 복귀",
   "keybindings.action.editLayout.description": "오버레이 위치를 바꿀 수 있도록 잠그거나 잠금을 해제합니다",
   "keybindings.action.editLayout.label": "레이아웃 편집",
   "keybindings.action.flipPoleSide.description": "현재 트랙에서 레이더의 폴 라인 사이드를 반대로 바꾸고 기억합니다",

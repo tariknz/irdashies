@@ -344,6 +344,8 @@
   "instances.list.ariaLabel": "Instanzen",
   "instances.namedGantry": "{{id}} (Gantry)",
   "instances.new": "Neue Instanz",
+  "keybindings.action.backToProgram.description": "Nach dem Umschnitt zum laufenden Programm zurückkehren",
+  "keybindings.action.backToProgram.label": "Gantry: Zurück zum Programm",
   "keybindings.action.editLayout.description": "Overlays zum Verschieben entsperren oder wieder sperren",
   "keybindings.action.editLayout.label": "Layout bearbeiten",
   "keybindings.action.flipPoleSide.description": "Die Seite der Pole-Linie im Radar für die aktuelle Strecke wechseln und merken",

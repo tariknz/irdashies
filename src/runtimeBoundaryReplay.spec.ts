@@ -38,6 +38,7 @@ type RuntimeOwnedChannelName =
   | 'pit-stops.snapshot'
   | 'tyre-history.snapshot'
   | 'replay.context'
+  | 'replay.timecode'
   | 'streamchat.messages'
   | 'grid.playback'
   | 'streamchat.emotes';

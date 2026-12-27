@@ -348,6 +348,8 @@
   "instances.list.ariaLabel": "Экземпляры",
   "instances.namedGantry": "{{id}} (мостик)",
   "instances.new": "Новый экземпляр",
+  "keybindings.action.backToProgram.description": "Вернуться к прямому эфиру после повтора",
+  "keybindings.action.backToProgram.label": "Gantry: Вернуться в эфир",
   "keybindings.action.editLayout.description": "Закрепить или открепить оверлеи, чтобы переместить их",
   "keybindings.action.editLayout.label": "Редактировать компоновку",
   "keybindings.action.flipPoleSide.description": "Поменять на радаре сторону поула для текущей трассы и запомнить её",

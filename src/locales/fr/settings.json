@@ -344,6 +344,8 @@
   "instances.list.ariaLabel": "Instances",
   "instances.namedGantry": "{{id}} (Gantry)",
   "instances.new": "Nouvelle instance",
+  "keybindings.action.backToProgram.description": "Revenir au programme en direct après un décrochage",
+  "keybindings.action.backToProgram.label": "Gantry: Retour au programme",
   "keybindings.action.editLayout.description": "Verrouiller ou déverrouiller les overlays pour les repositionner",
   "keybindings.action.editLayout.label": "Modifier la disposition",
   "keybindings.action.flipPoleSide.description": "Inverser le côté de la pole sur le radar pour le circuit actuel et le mémoriser",

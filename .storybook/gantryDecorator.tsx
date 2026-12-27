@@ -43,6 +43,7 @@ export type GantryChannels = Pick<
   | 'lap-times.snapshot'
   | 'lap-history.snapshot'
   | 'radio.snapshot'
+  | 'replay.timecode'
   | 'camera.state'
 >;
 
@@ -65,6 +66,22 @@ export const gantryChannelSnapshots = (
   },
   'lap-history.snapshot': sprintLapHistory,
   'radio.snapshot': { transmittingCarIdxs: [], version: 0 },
+  'replay.timecode': {
+    active: false,
+    sessionNum: 0,
+    sessionTime: 0,
+    atLiveEdge: false,
+    program: {
+      state: 'onProgram',
+      sessionNum: 0,
+      sessionTime: 0,
+      cutId: null,
+      cutawaySessionTime: null,
+      offsetSeconds: 0,
+      wasLive: false,
+    },
+    version: 0,
+  },
   // TV1 in the bundled mock session.
   'camera.state': { carIdx: 0, groupNum: 11, cameraNum: 1, version: 1 },
   ...overrides,

@@ -61,6 +61,7 @@ const ACTION_TEXTS: Record<StaticKeybindingActionId, string> = {
   'save-telemetry': 'keybindings.action.saveTelemetry',
   'prev-profile': 'keybindings.action.previousProfile',
   'next-profile': 'keybindings.action.nextProfile',
+  'gantry-back-to-program': 'keybindings.action.backToProgram',
   'radar-flip-pole-side': 'keybindings.action.flipPoleSide',
 };
 

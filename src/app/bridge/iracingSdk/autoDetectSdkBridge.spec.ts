@@ -45,6 +45,7 @@ function fakeSim(id: ActiveSimulator, priority: number) {
     },
     stop: vi.fn(),
     changeCameraNumber: () => undefined,
+    changeReplaySpeed: () => undefined,
     changeReplayPosition: () => undefined,
     triggerReplaySessionSearch: () => undefined,
   };
@@ -81,6 +82,29 @@ describe('publishAutoDetectedSdkEvents', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.resetModules();
+  });
+
+  it('replays the current roster only while the simulator is connected', async () => {
+    const sim = fakeSim('iracing', 100);
+    sim.probe.active = true;
+    const subscribe = vi.fn<IrSdkSourceBridge['onSessionData']>();
+    sim.bridge.onSessionData = subscribe;
+    vi.doMock('./sims/registry', () => ({
+      getSimDefinitions: () => [sim.definition],
+    }));
+    const { publishAutoDetectedSdkEvents } =
+      await import('./autoDetectSdkBridge');
+    const facade = await publishAutoDetectedSdkEvents(overlayManager);
+    await vi.waitFor(() => expect(subscribe).toHaveBeenCalled());
+    const session = { DriverInfo: { Drivers: [] } } as unknown as Session;
+    subscribe.mock.calls[0][0](session);
+    const listener = vi.fn();
+    facade.onSessionData(listener)?.();
+    expect(listener).toHaveBeenCalledExactlyOnceWith(session);
+    sim.emitRunningState(false);
+    facade.onSessionData(listener);
+    expect(listener).toHaveBeenCalledOnce();
+    facade.stop();
   });
 
   it('selects the simulator that probes as active', async () => {

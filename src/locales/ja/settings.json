@@ -342,6 +342,8 @@
   "instances.list.ariaLabel": "インスタンス",
   "instances.namedGantry": "{{id}}（ガントリー）",
   "instances.new": "新しいインスタンス",
+  "keybindings.action.backToProgram.description": "切り替え前の番組の現在位置に戻る",
+  "keybindings.action.backToProgram.label": "Gantry: 番組に戻る",
   "keybindings.action.editLayout.description": "オーバーレイをロック/ロック解除して位置を変更します",
   "keybindings.action.editLayout.label": "レイアウトを編集",
   "keybindings.action.flipPoleSide.description": "現在のコースについて、レーダーのポールラインの左右を入れ替え、記憶します",

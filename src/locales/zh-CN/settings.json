@@ -342,6 +342,8 @@
   "instances.list.ariaLabel": "实例",
   "instances.namedGantry": "{{id}}（指挥台）",
   "instances.new": "新建实例",
+  "keybindings.action.backToProgram.description": "切出后返回节目的直播位置",
+  "keybindings.action.backToProgram.label": "Gantry: 返回节目",
   "keybindings.action.editLayout.description": "锁定或解锁叠加层以调整位置",
   "keybindings.action.editLayout.label": "编辑布局",
   "keybindings.action.flipPoleSide.description": "切换雷达在当前赛道上的杆位侧，并记住该设置",

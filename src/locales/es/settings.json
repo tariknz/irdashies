@@ -344,6 +344,8 @@
   "instances.list.ariaLabel": "Instancias",
   "instances.namedGantry": "{{id}} (Gantry)",
   "instances.new": "Instancia nueva",
+  "keybindings.action.backToProgram.description": "Volver al programa en directo después de un corte",
+  "keybindings.action.backToProgram.label": "Gantry: Volver al programa",
   "keybindings.action.editLayout.description": "Bloquea o desbloquea los overlays para cambiarlos de sitio",
   "keybindings.action.editLayout.label": "Editar diseño",
   "keybindings.action.flipPoleSide.description": "Cambia el lado de la línea de la pole en el radar para el circuito actual y lo recuerda",

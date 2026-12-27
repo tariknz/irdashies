@@ -348,6 +348,8 @@
   "instances.list.ariaLabel": "Instances",
   "instances.namedGantry": "{{id}} (Gantry)",
   "instances.new": "New instance",
+  "keybindings.action.backToProgram.description": "Return the replay to live program after a cut-away",
+  "keybindings.action.backToProgram.label": "Gantry: Back to Program",
   "keybindings.action.editLayout.description": "Lock or unlock overlays for repositioning",
   "keybindings.action.editLayout.label": "Edit Layout",
   "keybindings.action.flipPoleSide.description": "Swap the pole line side on the radar for the current track and remember it",

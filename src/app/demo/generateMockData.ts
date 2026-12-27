@@ -878,6 +878,7 @@ export function generateMockData(
     },
     // eslint-disable-next-line @typescript-eslint/no-empty-function
     changeReplayPosition: () => {},
+    changeReplaySpeed: () => undefined,
     // eslint-disable-next-line @typescript-eslint/no-empty-function
     triggerReplaySessionSearch: () => {},
   };
