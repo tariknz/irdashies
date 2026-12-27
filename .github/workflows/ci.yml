@@ -247,6 +247,7 @@ jobs:
       - name: Package unsigned Windows application
         run: npx electron-forge package
         env:
+          IRDASHIES_REQUIRE_API: ${{ github.repository == 'tariknz/irdashies' && inputs.signing_smoke_test != true }}
           IRDASHIES_API_PROJECT: ${{ vars.IRDASHIES_API_PROJECT }}
           IRDASHIES_API_PUBLISHABLE_KEY: ${{ vars.IRDASHIES_API_PUBLISHABLE_KEY }}
           POSTHOG_KEY: ${{ secrets.POSTHOG_KEY }}
@@ -373,7 +374,7 @@ jobs:
 
   register-release:
     needs: release
-    if: github.repository == 'tariknz/irdashies' && github.ref == 'refs/heads/main' && inputs.signing_smoke_test != true && vars.IRDASHIES_API_PROJECT != ''
+    if: github.repository == 'tariknz/irdashies' && github.ref == 'refs/heads/main' && inputs.signing_smoke_test != true
     runs-on: ubuntu-latest
     permissions:
       id-token: write

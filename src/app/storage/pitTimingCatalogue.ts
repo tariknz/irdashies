@@ -143,8 +143,9 @@ export class PitTimingCatalogueCache {
         denied = error instanceof ApiAccessDenied;
       }
     }
-    // Allow a delayed release registration to recover a cold start.
-    this.pending = denied && !this.table;
+    // Only pin an empty result after an explicit withdrawal. A failed first
+    // download can still recover during the same weekend.
+    this.pending = !this.table && this.checkedAt === -Infinity;
     const delay = denied ? 60 * 60_000 : due ? DAY : DAY - age;
     if (this.dirty) {
       try {

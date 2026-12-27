@@ -14,6 +14,7 @@ import {
   type ApiConfig,
 } from './installation';
 import { readPitLaneMarkers } from './pitLaneMarkers';
+import { validReleaseApiSettings } from './releaseSettings';
 import logger from '../logger';
 import {
   getAnalyticsOptOut,
@@ -85,11 +86,7 @@ export async function config(
   }
   const project = IRDASHIES_API_PROJECT;
   const publishableKey = IRDASHIES_API_PUBLISHABLE_KEY;
-  if (
-    !/^[a-z]{20}$/.test(project) ||
-    !publishableKey.startsWith('sb_publishable_')
-  )
-    return;
+  if (!validReleaseApiSettings(project, publishableKey)) return;
   const base = 'https://' + project + '.supabase.co';
   return {
     mode: 'production',
