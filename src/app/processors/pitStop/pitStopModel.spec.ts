@@ -821,6 +821,29 @@ describe('liveServiceEstimate', () => {
     });
   });
 
+  it('scales fuel uncertainty by the litres left once service starts', () => {
+    const resolved = { ...resolve(), fuelBaselineSpread: 0.4 };
+    const request = { ...nothing, fuelLitres: 80 };
+    const stop = {
+      ...live,
+      request,
+      stationarySeconds: 30,
+      tyresLeftSeconds: 0,
+      fuelAddedLitres: 70,
+    };
+    const estimate = liveServiceEstimate(resolved, stop);
+    expect(estimate.seconds).toBeCloseTo(35);
+    expect(estimate.nearSeconds).toBeCloseTo(34.6);
+    expect(estimate.farSeconds).toBeCloseTo(35.4);
+    expect(
+      liveServiceEstimate(resolved, {
+        ...stop,
+        active: false,
+        stationarySeconds: 0,
+      })
+    ).toEqual(serviceEstimate(resolved, request));
+  });
+
   it('narrows the range as the work runs out', () => {
     const result = liveServiceEstimate(resolve(), {
       ...live,
