@@ -5,7 +5,7 @@ export interface CommunityConfig {
   base: string;
   publishableKey: string;
   release: string | (() => Promise<string>);
-  github?: () => Promise<{ auth_code: string; code_verifier: string }>;
+  developer?: { id: string; loadKey(): Promise<JWK> };
 }
 
 export interface Credentials {
@@ -72,15 +72,22 @@ export class Installation {
     saved?: Credentials,
     force = false
   ): Promise<Credentials> {
+    if (this.config.release === 'staging') {
+      const developer = this.config.developer;
+      if (!developer) throw Error('Staging developer key required');
+      // Only the public developer ID travels in the bearer header. The
+      // request proof must match the key registered for that ID.
+      return {
+        privateKey: await developer.loadKey(),
+        access: developer.id,
+        refresh: '',
+        expires: 0,
+        summary: saved?.summary,
+      };
+    }
     if (saved && !force && saved.expires > Date.now() + 60000) return saved;
-    const grant = saved
-      ? 'token?grant_type=refresh_token'
-      : this.config.github
-        ? 'token?grant_type=pkce'
-        : 'signup';
-    const payload = saved
-      ? { refresh_token: saved.refresh }
-      : ((await this.config.github?.()) ?? { data: {} });
+    const grant = saved ? 'token?grant_type=refresh_token' : 'signup';
+    const payload = saved ? { refresh_token: saved.refresh } : { data: {} };
     const auth = await fetch(this.config.base + '/auth/v1/' + grant, {
       method: 'POST',
       headers: {
@@ -147,7 +154,8 @@ export class Installation {
         redirect: 'error',
         signal: AbortSignal.timeout(10000),
       });
-      if (response.status !== 401 || attempt > 0) return response;
+      if (response.status !== 401 || attempt > 0 || release === 'staging')
+        return response;
       await response.body?.cancel();
       credentials = await this.session(credentials, true);
     }
@@ -159,24 +167,25 @@ export class Installation {
     );
 
   async testStaging() {
-    if (this.config.release !== 'staging' || !this.config.github) {
-      throw Error('Staging login required');
+    if (this.config.release !== 'staging' || !this.config.developer) {
+      throw Error('Staging developer key required');
     }
     const fixture = JSON.stringify({
       schema: 2,
       timings: { '127:4011:724': { seconds: 21.49, count: 4 } },
     });
-    const allowed = async () => true;
-    await this.sync(fixture, allowed);
-    if ((await this.vault.load())?.summary !== hash(fixture)) {
-      throw Error('Staging upload failed');
-    }
-    await this.sync(undefined, allowed);
-    if ((await this.vault.load())?.summary)
-      throw Error('Staging withdrawal failed');
+    await this.run(async () => {
+      const credentials = await this.session();
+      if ((await this.send(credentials, 'PUT', fixture)).status !== 204)
+        throw Error('Staging upload failed');
+      if ((await this.send(credentials, 'DELETE')).status !== 204)
+        throw Error('Staging withdrawal failed');
+    });
   }
 
   sync(body: string | undefined, allowed: () => Promise<boolean>) {
+    if (this.config.release === 'staging')
+      throw Error('Staging only accepts synthetic fixtures');
     return this.run(async () => {
       const saved = await this.vault.load();
       if (!body || !(await allowed())) {

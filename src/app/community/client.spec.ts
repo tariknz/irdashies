@@ -44,7 +44,11 @@ it('only allows explicit local or isolated staging targets in development', () =
   vi.stubEnv('IRDASHIES_COMMUNITY', 'local');
   expect(config(false)?.base).toBe('http://127.0.0.1:54321');
   vi.stubEnv('IRDASHIES_COMMUNITY', 'staging');
-  expect(config(false)?.github).toBeTypeOf('function');
+  vi.stubEnv('IRDASHIES_DEV_ID', '');
+  expect(config(false)).toBeUndefined();
+  const id = 'cbfc599b-64e2-47d4-9fc4-b349692872ab';
+  vi.stubEnv('IRDASHIES_DEV_ID', id);
+  expect(config(false)?.developer?.id).toBe(id);
   vi.stubEnv('IRDASHIES_TELEMETRY_REPLAY', '1');
   expect(config(false)).toBeUndefined();
 });
