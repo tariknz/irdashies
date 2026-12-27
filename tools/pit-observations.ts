@@ -55,10 +55,8 @@ function report(model: PitStopModelFile) {
       const gaps = scored
         .flatMap((o) => [o.aheadGapError, o.behindGapError])
         .filter((n): n is number => n !== undefined);
-      const score = (matches: (o: PitObservation) => boolean) =>
-        scored.length
-          ? scored.filter(matches).length + '/' + scored.length
-          : '-';
+      const score = (matches: (o: PitObservation) => boolean, rows = scored) =>
+        rows.length ? rows.filter(matches).length + '/' + rows.length : '-';
       return {
         track,
         class: carClass,
@@ -66,8 +64,12 @@ function report(model: PitStopModelFile) {
         stops: g.observations.length,
         'lane loss (s)': median(g.lane)?.toFixed(2),
         'stopped (s)': median(g.stationary)?.toFixed(2),
-        position: score((o) => o.predictedClass === o.classAfter),
-        'both neighbours': score(
+        'entry position': score((o) => o.predictedClass === o.classAfter),
+        'revised position': score(
+          (o) => o.revisedClass === o.classAfter,
+          scored.filter((o) => o.revisedClass !== undefined)
+        ),
+        'entry neighbours': score(
           (o) => o.aheadCorrect === true && o.behindCorrect === true
         ),
         'gap MAE (s)': gaps.length

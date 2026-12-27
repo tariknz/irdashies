@@ -1413,6 +1413,58 @@ describe('PitStopEstimateProcessor', () => {
     expect(at(1010).fuelTraffic).toBeUndefined();
   });
 
+  it('refreshes held fuel traffic once when a class rival follows into the pits', () => {
+    const processor = create(memoryStore(learnedFile()));
+    const at = (tick: number) => {
+      const t = tick / 10;
+      processor.onFrame({
+        ...frame(t, pittingCar(t), pittingCar(t - 15)),
+        SessionState: { value: [SessionState.Racing] },
+        CarIdxLapCompleted: { value: [2, 2] },
+      } as unknown as Telemetry);
+      return processor.snapshot();
+    };
+    for (let i = 0; i < 400; i++) at(i);
+    const entry = at(400).fuelTraffic;
+    expect(entry?.position?.classAfter).toBe(2);
+    for (let i = 401; i < 550; i++) expect(at(i).fuelTraffic).toBe(entry);
+    const revised = at(550).fuelTraffic;
+    expect(revised?.position).toMatchObject({ classBefore: 1, classAfter: 1 });
+    expect(revised?.classTraffic?.behind).toBe(OPPONENT);
+    expect(entry?.position?.classAfter).toBe(2);
+    for (let i = 551; i < 700; i++) expect(at(i).fuelTraffic).toBe(revised);
+  });
+
+  it.each(['repair', 'other class'])(
+    'keeps held traffic stable when a rival enters during a stop (%s)',
+    (scenario) => {
+      const processor = create(memoryStore(learnedFile()));
+      if (scenario === 'other class') {
+        const race = session();
+        race.DriverInfo.Drivers[OPPONENT].CarClassID = 31;
+        processor.init(race);
+      }
+      const at = (tick: number) => {
+        const t = tick / 10;
+        processor.onFrame({
+          ...frame(t, pittingCar(t), pittingCar(t - 15)),
+          SessionState: { value: [SessionState.Racing] },
+          CarIdxLapCompleted: { value: [2, 2] },
+          PitSvFlags: { value: [scenario === 'repair' ? 0 : 0x1f] },
+          PitOptRepairLeft: {
+            value: [scenario === 'repair' && t >= 52 ? 190 : 0],
+          },
+        } as unknown as Telemetry);
+        return processor.snapshot();
+      };
+      for (let i = 0; i < 549; i++) at(i);
+      const held = at(549);
+      expect(held.fuelTraffic).toBeDefined();
+      if (scenario === 'repair') expect(held.leaveNow).toBeDefined();
+      expect(at(550).fuelTraffic).toBe(held.fuelTraffic);
+    }
+  );
+
   it('drops the held traffic on seek, session change and disconnect', () => {
     for (const reset of ['seek', 'session', 'disconnect']) {
       const processor = create(memoryStore(learnedFile()));

@@ -73,10 +73,20 @@ export class PitStopRecorder {
       onPitRoad,
       laps: this.traffic.bestLaps,
     };
+    const inLane = (idx: number) => !!detector.opponentStop(idx);
+    const player = this.session.playerCarIdx;
+    if (events.playerEntered && inLane(player))
+      this.observer.committed(
+        player,
+        observerField.race.classOf(player),
+        inLane
+      );
     for (const idx of events.opponentsEntered) {
       const stop = detector.opponentStop(idx);
+      if (!stop) continue;
+      this.observer.committed(idx, observerField.race.classOf(idx), inLane);
       const reference = this.traffic.bestLaps.get(idx);
-      if (!stop || !reference) continue;
+      if (!reference) continue;
       const expected = spanSeconds(reference, stop.windowStartPct, pcts[idx]);
       const approach =
         expected === null

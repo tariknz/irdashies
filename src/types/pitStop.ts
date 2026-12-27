@@ -54,6 +54,8 @@ export interface PitObservation {
   classBefore?: number;
   classAfter?: number;
   predictedClass?: number;
+  /** Entry position forecast updated for confirmed rival stops before exit. */
+  revisedClass?: number;
   aheadCorrect?: boolean;
   behindCorrect?: boolean;
   aheadGapError?: number;

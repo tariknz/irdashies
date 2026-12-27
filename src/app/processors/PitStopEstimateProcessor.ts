@@ -341,7 +341,13 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     }
     if (!onPitRoad[this.session.playerCarIdx]) prediction.captureExit(include);
 
-    if (events.opponentsEntered.length || events.completed.length) {
+    if (
+      events.playerEntered ||
+      events.opponentsEntered.length ||
+      events.completed.length
+    ) {
+      if (prediction.inStop && events.opponentsEntered.length)
+        prediction.rivalsEntered(events.opponentsEntered);
       const field = recorder.observe(
         events,
         this.detector,
