@@ -19,7 +19,9 @@ import { readPitLaneMarkers } from './pitLaneMarkers';
 vi.mock('./pitLaneMarkers', () => ({ readPitLaneMarkers: vi.fn() }));
 import logger from '../logger';
 import { getAnalyticsOptOut, getPitTimingSharing } from '../storage/analytics';
-vi.mock('../logger', () => ({ default: { info: vi.fn(), error: vi.fn() } }));
+vi.mock('../logger', () => ({
+  default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+}));
 vi.mock('electron', () => ({
   app: { isPackaged: false, getPath: () => '.' },
   safeStorage: {
@@ -105,6 +107,9 @@ it.each(['', 'sb_secret_test', 'sb_publishable_', 'sb_publishable_test '])(
     vi.stubGlobal('IRDASHIES_API_PUBLISHABLE_KEY', key);
     try {
       expect(await config(true)).toBeUndefined();
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Pit timing downloads and sharing disabled. This build was packaged without a valid IRDASHIES_API_PUBLISHABLE_KEY.'
+      );
     } finally {
       vi.unstubAllGlobals();
     }
@@ -146,9 +151,11 @@ it('uses only a configured developer key for live reads and keeps replays offlin
     expect(options).toMatchObject({
       mode: 'developer',
       base: 'https://api.irdashies.com',
-      developer: { id },
+      developer: { id, canWrite: false },
     });
     expect(await options?.developer?.loadKey()).toEqual(key);
+    await writeFile(file, '\nIRDASHIES_DEV_WRITE=1\n', { flag: 'a' });
+    expect((await config(false, file))?.developer?.canWrite).toBe(true);
     for (const mode of ['production', 'staging', 'off']) {
       vi.stubEnv('IRDASHIES_API_MODE', mode);
       expect(await config(false, file)).toBeUndefined();
