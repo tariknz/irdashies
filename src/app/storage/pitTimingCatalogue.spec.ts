@@ -261,6 +261,23 @@ it('keeps a cold session open for a successful retry after registration', async 
   expect(cache.forSession()).toEqual(timings);
 });
 
+it.each([false, true])(
+  'keeps a cold session open after an offline retry (initial denial: %s)',
+  async (denied) => {
+    const cache = new PitTimingCatalogueCache(file, request);
+    if (denied) {
+      request.mockResolvedValueOnce(new Response(null, { status: 403 }));
+      await cache.refresh();
+    }
+    request.mockRejectedValueOnce(Error('offline'));
+    expect(await cache.refresh()).toBe(24 * 60 * 60_000);
+    expect(cache.forSession()).toBeUndefined();
+    request.mockResolvedValueOnce(new Response(catalogue));
+    await cache.refresh();
+    expect(cache.forSession()).toEqual(timings);
+  }
+);
+
 it('allows the database to withdraw all timings including seeds', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   const cache = new PitTimingCatalogueCache(file, request);

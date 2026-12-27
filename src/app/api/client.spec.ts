@@ -99,6 +99,21 @@ it('backs off a denied withdrawal and recovers without restarting', async () => 
   );
   await stop();
 });
+it.each([
+  ['', 'sb_publishable_test'],
+  ['a'.repeat(20), ''],
+  ['a'.repeat(20), 'sb_secret_test'],
+  ['a'.repeat(20), 'sb_publishable_'],
+  ['a'.repeat(20), 'sb_publishable_test '],
+])('rejects invalid packaged API settings (%s, %s)', async (project, key) => {
+  vi.stubGlobal('IRDASHIES_API_PROJECT', project);
+  vi.stubGlobal('IRDASHIES_API_PUBLISHABLE_KEY', key);
+  try {
+    expect(await config(true)).toBeUndefined();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 it('routes production pit requests through the proxy and keeps the existing Auth and vault host', async () => {
   vi.stubGlobal('IRDASHIES_API_PROJECT', 'a'.repeat(20));
   vi.stubGlobal('IRDASHIES_API_PUBLISHABLE_KEY', 'sb_publishable_test');
