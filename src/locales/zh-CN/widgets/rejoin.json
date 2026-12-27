@@ -1,0 +1,18 @@
+{
+  "carsInGap.caution_other": "注意 · {{count}} 辆车",
+  "carsInGap.hold_other": "等待 · {{count}} 辆车",
+  "gap": "差距 {{seconds}}s",
+  "manifest.careGap.description": "返回赛道时需要小心的与后车距离。注意：后车距离大于此值时显示“安全”状态",
+  "manifest.careGap.label": "注意距离",
+  "manifest.displayMode.label": "显示方式",
+  "manifest.displayMode.options.classic.label": "经典",
+  "manifest.displayMode.options.closing-bar.label": "接近条",
+  "manifest.showAtSpeed.description": "车速等于或低于此值时显示返回赛道提示组件",
+  "manifest.showAtSpeed.label": "显示速度",
+  "manifest.stopGap.description": "返回赛道不安全的与后车距离",
+  "manifest.stopGap.label": "停止距离",
+  "settings.page.description": "配置返回赛道提示。注意：在车库、维修位或维修区内时，该组件会自动隐藏。",
+  "settings.page.title": "返回赛道提示",
+  "state.clear": "安全",
+  "state.hold": "等待"
+}

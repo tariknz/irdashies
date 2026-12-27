@@ -1,0 +1,9 @@
+{
+  "manifest.background.opacity.label": "背景不透明度",
+  "manifest.foreground.opacity.label": "场次栏不透明度",
+  "manifest.showOnlyWhenOnTrack.description": "不在车内时隐藏该组件",
+  "manifest.showOnlyWhenOnTrack.label": "仅在赛道上时显示",
+  "settings.displayOrder.description": "为信息栏启用项目并调整顺序。",
+  "settings.page.description": "独立的信息栏，显示场次和计时信息。",
+  "settings.page.title": "信息栏"
+}
