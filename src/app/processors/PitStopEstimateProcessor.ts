@@ -45,8 +45,9 @@ export interface PitStopEstimateDependencies extends PredictionInputs {
   referenceLaps: () => ReferenceLapsSnapshot | undefined;
   /** Each car's recent pace, so cars move at their own speed during a stop. */
   lapTimes?: () => LapTimesSnapshot | undefined;
-  /** Load both sources once per layout, outside the telemetry loop. */
+  /** Load both sources on session or marker changes, outside the telemetry loop. */
   pitLane?: (trackId: string, layout: string) => Promise<PitLaneInputs | null>;
+  onPitLaneChange?: (listener: (trackId: string) => void) => () => void;
   personalBest?: (
     layout: string,
     car: string,
@@ -117,7 +118,7 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
   private personalKey = '';
   private personalRequest = 0;
   private calibrationTrack = '';
-  private calibrationScope = '';
+  private readonly unsubscribeCalibration?: () => void;
   private calibrationRequest = 0;
 
   private readonly session = new PitSession();
@@ -145,6 +146,11 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
         this.traffic,
         dependencies
       );
+      this.unsubscribeCalibration = dependencies.onPitLaneChange?.(
+        (trackId) => {
+          if (trackId === this.calibrationTrack) this.loadCalibration(trackId);
+        }
+      );
     }
   }
 
@@ -156,7 +162,12 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       this.resetSession();
     }
     const subSessionId = this.session.subSessionId;
-    this.loadCalibration(subSessionId);
+    const trackId = String(this.session.trackId);
+    if (trackId !== this.calibrationTrack) {
+      this.session.calibration = null;
+      this.calibrationTrack = trackId;
+      this.loadCalibration(trackId);
+    }
     const player = this.session.cars.get(this.session.playerCarIdx);
     const user = session.DriverInfo?.DriverUserID;
     const key = JSON.stringify([
@@ -188,22 +199,14 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     }
   }
 
-  private loadCalibration(scope: string) {
+  private loadCalibration(trackId: string) {
     const pitLane = this.dependencies?.pitLane;
-    const trackId = String(this.session.trackId);
-    if (
-      !pitLane ||
-      (trackId === this.calibrationTrack && scope === this.calibrationScope)
-    )
-      return;
-    if (trackId !== this.calibrationTrack) this.session.calibration = null;
-    this.calibrationTrack = trackId;
-    this.calibrationScope = scope;
+    if (!pitLane) return;
     const request = ++this.calibrationRequest;
     pitLane(trackId, this.session.layout)
       .then((data) => {
         if (request !== this.calibrationRequest) return;
-        this.session.calibration = data ?? this.session.calibration;
+        this.session.calibration = data;
         this.prediction?.invalidate();
       })
       .catch(() => undefined);
@@ -214,8 +217,12 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     this.session.personal = null;
     this.personalKey = '';
     this.calibrationTrack = '';
-    this.calibrationScope = '';
     this.calibrationRequest++;
+  }
+
+  dispose(): void {
+    this.unsubscribeCalibration?.();
+    this.forgetCalibrationLookup();
   }
 
   onFrame(frame: Telemetry): void {

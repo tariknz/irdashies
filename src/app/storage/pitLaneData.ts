@@ -80,8 +80,18 @@ export class PitLaneDataStore {
   private dirty = false;
   private editing = false;
   private readonly incompleteReadTracks = new Set<string>();
+  private readonly listeners = new Set<(trackId: string) => void>();
 
   constructor(private readonly filePath: string) {}
+
+  onChange(listener: (trackId: string) => void) {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private notify(trackId: string) {
+    for (const listener of this.listeners) listener(trackId);
+  }
 
   private load(): Promise<LoadedPitLaneData> {
     if (this.loading) return this.loading;
@@ -180,6 +190,7 @@ export class PitLaneDataStore {
         logger.error('Failed to write pitLaneData.json', safeReadError(error))
       );
     }, 250);
+    this.notify(trackId);
     return true;
   }
 
@@ -207,6 +218,7 @@ export class PitLaneDataStore {
       if (existing) data.set(trackId, existing);
       throw error;
     }
+    this.notify(trackId);
   }
 
   async flush(): Promise<void> {
@@ -359,6 +371,7 @@ export class PitLaneDataStore {
     this.incompleteReadTracks.clear();
     this.loading = Promise.resolve({ data: next, writable: true });
     this.editing = false;
+    for (const { trackId } of changes) this.notify(trackId);
     return changes;
   }
 }
@@ -367,6 +380,8 @@ const store = new PitLaneDataStore(
   path.join(app.getPath('userData'), 'pitLaneData.json')
 );
 export const getPitLaneDataForTrack = (trackId: string) => store.get(trackId);
+export const onPitLaneChange = (listener: (trackId: string) => void) =>
+  store.onChange(listener);
 export const updatePitLaneDataForTrack = (
   trackId: string,
   data: Partial<SavedPitLaneData>

@@ -258,6 +258,7 @@ export async function publishIRacingSDKEvents(
               pitTimingCatalogue: getPitTimingCatalogue,
               catalogueWithdrawal: getCatalogueWithdrawal,
               persistence: pitStopModelStorage.getPitStopModelStore(),
+              onPitLaneChange: pitLaneStorage?.onPitLaneChange,
               pitLane: async (id, layout) => {
                 const saved = await pitLaneStorage
                   ?.getPitLaneDataForTrack(id)

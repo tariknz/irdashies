@@ -14,6 +14,7 @@ import { GlobalFlags, TrackLocation, SessionState } from '@irdashies/types';
 import type { PitStopModelPersistence } from '../storage/pitStopModel';
 import {
   memoryOverlay,
+  type PitStopEstimateDependencies,
   PitStopEstimateProcessor,
 } from './PitStopEstimateProcessor';
 import {
@@ -1502,14 +1503,19 @@ describe('PitStopEstimateProcessor', () => {
   describe('pit lane calibration lookup', () => {
     const lane: PitLaneTrackData = { pitEntryPct: 0.9, pitExitPct: 0.05 };
     const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+    type Subscribe = NonNullable<
+      PitStopEstimateDependencies['onPitLaneChange']
+    >;
     const withLookup = (
-      pitLane: (trackId: string) => Promise<PitLaneTrackData | null>
+      pitLane: (trackId: string) => Promise<PitLaneTrackData | null>,
+      onPitLaneChange?: Subscribe
     ) => {
       const processor = new PitStopEstimateProcessor({
         persistence: memoryStore(),
         referenceLaps: () => references,
         fuel: () => undefined,
         pitLane: async (id) => ({ saved: await pitLane(id) }),
+        onPitLaneChange,
       });
       processor.onLifecycle({ type: 'enter', replay: false });
       return processor;
@@ -1595,6 +1601,57 @@ describe('PitStopEstimateProcessor', () => {
         pitEntryPct: pittingCar(39.9).pct,
         pitExitPct: pittingCar(90).pct,
       });
+    });
+
+    it('refreshes only the current track after edits and resets without a new session', async () => {
+      const unsubscribe = vi.fn();
+      const subscribe = vi.fn<Subscribe>(() => unsubscribe);
+      const lookup = vi
+        .fn()
+        .mockResolvedValueOnce(lane)
+        .mockResolvedValueOnce({ ...lane, pitExitPct: 0.1 })
+        .mockResolvedValue(null);
+      const processor = withLookup(lookup, subscribe);
+      processor.init(session());
+      await settle();
+      const before = lossAt(processor, 1);
+      if (before === null) throw new Error('Expected an initial forecast');
+      const changed = subscribe.mock.calls[0][0];
+      changed('20');
+      processor.init(session());
+      expect(lookup).toHaveBeenCalledOnce();
+      changed('10');
+      await settle();
+      expect(lossAt(processor, 2)).toBeCloseTo(before + 10);
+      changed('10');
+      await settle();
+      expect(lossAt(processor, 3)).toBeNull();
+      processor.onLifecycle({ type: 'disconnect' });
+      changed('10');
+      expect(lookup).toHaveBeenCalledTimes(3);
+      processor.dispose();
+      expect(unsubscribe).toHaveBeenCalledOnce();
+    });
+
+    it('keeps an active countdown on its entry plan when markers change', async () => {
+      const subscribe = vi.fn<Subscribe>(() => vi.fn());
+      const lookup = vi
+        .fn()
+        .mockResolvedValueOnce(lane)
+        .mockResolvedValue({ ...lane, pitExitPct: 0.1 });
+      const updated = withLookup(lookup, subscribe);
+      const original = withLookup(async () => lane);
+      for (const processor of [updated, original]) processor.init(session());
+      await settle();
+      for (const processor of [updated, original])
+        drive(processor, pittingCar, drivingCar(0.2), 45);
+      expect(updated.snapshot().inStop).toBe(true);
+      subscribe.mock.calls[0][0]('10');
+      await settle();
+      expect(lookup).toHaveBeenCalledTimes(2);
+      for (const processor of [updated, original])
+        drive(processor, pittingCar, drivingCar(0.2), 55, false, 45.1);
+      expect(updated.snapshot()).toEqual(original.snapshot());
     });
 
     it('reads again in a new connection after a failed read', async () => {

@@ -77,6 +77,7 @@ interface ProcessorRegistryOptions {
     PitStopEstimateDependencies,
     | 'persistence'
     | 'pitLane'
+    | 'onPitLaneChange'
     | 'personalBest'
     | 'report'
     | 'now'

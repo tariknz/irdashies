@@ -47,6 +47,7 @@ const mocks = vi.hoisted(() => {
     pitLane: vi.fn<(trackId: string) => Promise<PitLaneTrackData | null>>(
       async () => ({ pitEntryPct: 0.9, pitExitPct: 0.05 })
     ),
+    onPitLaneChange: vi.fn(() => () => undefined),
     appendPitStopReport: vi.fn<(report: PitStopReport) => Promise<void>>(
       async () => undefined
     ),
@@ -101,6 +102,7 @@ vi.mock('../../storage/pitStopModel', () => ({
 }));
 vi.mock('../../storage/pitLaneData', () => ({
   getPitLaneDataForTrack: mocks.pitLane,
+  onPitLaneChange: mocks.onPitLaneChange,
 }));
 vi.mock('../../storage/pitStopReports', () => ({
   appendPitStopReport: mocks.appendPitStopReport,
@@ -733,6 +735,7 @@ describe('pit stop estimate during tape playback', () => {
     const calibrationLoss = calibrationOnly.snapshot().lossSeconds;
 
     expect(mocks.pitLane).toHaveBeenCalledWith('10');
+    expect(mocks.onPitLaneChange).not.toHaveBeenCalled();
     expect(states.has('calibrating')).toBe(true);
     expect(offsetSeen).toBe(true);
     expect(calibrationLoss).not.toBeNull();
@@ -771,6 +774,7 @@ describe('pit stop estimate during tape playback', () => {
   it('saves the report for the same stop outside tape playback', async () => {
     await runStop(false);
 
+    expect(mocks.onPitLaneChange).toHaveBeenCalledOnce();
     expect(mocks.appendPitStopReport).toHaveBeenCalledOnce();
     expect(mocks.addService).toHaveBeenCalledOnce();
   });
