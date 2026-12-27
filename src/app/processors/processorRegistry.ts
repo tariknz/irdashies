@@ -81,6 +81,7 @@ interface ProcessorRegistryOptions {
     | 'report'
     | 'now'
     | 'communityTiming'
+    | 'communityWithdrawal'
   >;
 }
 
@@ -192,6 +193,9 @@ export const createProcessorDefinitions = ({
               communityTiming: aggregateReplay
                 ? undefined
                 : pitStopEstimate.communityTiming,
+              communityWithdrawal: aggregateReplay
+                ? undefined
+                : pitStopEstimate.communityWithdrawal,
               persistence: aggregateReplay
                 ? memoryOverlay(pitStopEstimate.persistence)
                 : pitStopEstimate.persistence,

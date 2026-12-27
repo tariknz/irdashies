@@ -365,7 +365,7 @@ jobs:
           if-no-files-found: error
           path: out/make/squirrel.windows/x64/*
 
-      - name: Publish signed release
+      - name: Upload signed release draft
         if: inputs.signing_smoke_test != true
         run: npx electron-forge release --from-make
         env:

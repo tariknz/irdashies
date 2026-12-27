@@ -1,5 +1,6 @@
 import { open, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { CommunityAccessDenied } from '../community/installation';
 import {
   MAX_CATALOGUE_BYTES,
   parseCatalogue,
@@ -47,6 +48,10 @@ export class CommunityTimingCache {
   private checkedAt = -Infinity;
   private pending = true;
   private dirty = false;
+  private withdrawal = new AbortController();
+
+  // A session can pin an older table across multiple normal refreshes.
+  withdrawalSignal = () => this.withdrawal.signal;
 
   constructor(
     private readonly file: string,
@@ -118,20 +123,29 @@ export class CommunityTimingCache {
   async refresh() {
     const age = Date.now() - this.checkedAt;
     const due = age < 0 || age >= DAY;
+    let denied = false;
     if (due) {
       try {
-        const timings = await download(await this.request());
+        const response = await this.request();
+        denied = response.status === 401 || response.status === 403;
+        const timings = await download(response);
         if (timings) {
+          if (timings === 'withdrawn') {
+            this.withdrawal.abort();
+            this.withdrawal = new AbortController();
+          }
           this.table = timings === 'withdrawn' ? undefined : timings;
           this.checkedAt = Date.now();
           this.dirty = true;
         }
-      } catch {
+      } catch (error) {
         // An offline or invalid update leaves the last validated state intact.
+        denied = error instanceof CommunityAccessDenied;
       }
     }
-    this.pending = false;
-    const delay = due ? DAY : DAY - age;
+    // Allow a delayed release registration to recover a cold start.
+    this.pending = denied && !this.table;
+    const delay = denied ? 60 * 60_000 : due ? DAY : DAY - age;
     if (this.dirty) {
       try {
         await this.persist();
@@ -148,6 +162,7 @@ export class CommunityTimingCache {
 const EMPTY: CommunityTable = {};
 let cache: CommunityTimingCache | undefined;
 export const getCommunityTiming = () => (cache ? cache.forSession() : EMPTY);
+export const getCommunityWithdrawal = () => cache?.withdrawalSignal();
 
 export function startCommunityTiming(
   directory: string,

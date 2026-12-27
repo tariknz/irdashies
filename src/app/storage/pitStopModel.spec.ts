@@ -250,6 +250,26 @@ describe('PitStopModelStore', () => {
     expect(await readFile(file, 'utf8')).toBe(original);
   });
 
+  it.each(['{', '{"version":2}', '{"version":1,"transit":[]}'])(
+    'retries an unavailable sharing snapshot after repair (%s)',
+    async (invalid) => {
+      await writeFile(file, invalid);
+      await store.load();
+      await expect(store.readForSharing()).rejects.toThrow('model unavailable');
+      await writeFile(
+        file,
+        JSON.stringify({
+          version: 1,
+          transit: { '10:20': [transit()] },
+          service: {},
+        })
+      );
+      expect((await store.readForSharing()).transit['10:20']).toEqual([
+        transit(),
+      ]);
+    }
+  );
+
   it('pauses learning rather than overwrite a broken file', async () => {
     await writeFile(file, '{ not json');
     await store.load();

@@ -1,5 +1,8 @@
 import { IRacingSDK } from '../../irsdk';
-import { getCommunityTiming } from '../../storage/communityTiming';
+import {
+  getCommunityTiming,
+  getCommunityWithdrawal,
+} from '../../storage/communityTiming';
 import { OverlayManager } from '../../overlayManager';
 import { TelemetryPerfMetrics } from '../../perfMetrics';
 import {
@@ -253,6 +256,7 @@ export async function publishIRacingSDKEvents(
             },
             pitStopEstimate: pitStopModelStorage && {
               communityTiming: getCommunityTiming,
+              communityWithdrawal: getCommunityWithdrawal,
               persistence: pitStopModelStorage.getPitStopModelStore(),
               pitLane: async (id, layout) => {
                 const saved = await pitLaneStorage

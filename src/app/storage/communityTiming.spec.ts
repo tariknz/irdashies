@@ -247,6 +247,17 @@ it('uses only cached consensus for the weekend when startup is offline', async (
   expect(cache.forSession()).toEqual(timings);
 });
 
+it('keeps a cold session open for a successful retry after registration', async () => {
+  const cache = new CommunityTimingCache(file, request);
+  request
+    .mockResolvedValueOnce(new Response(null, { status: 403 }))
+    .mockResolvedValueOnce(new Response(catalogue));
+  expect(await cache.refresh()).toBe(60 * 60_000);
+  expect(cache.forSession()).toBeUndefined();
+  await cache.refresh();
+  expect(cache.forSession()).toEqual(timings);
+});
+
 it('allows the database to withdraw all timings including seeds', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   const cache = new CommunityTimingCache(file, request);
@@ -259,9 +270,16 @@ it('allows the database to withdraw all timings including seeds', async () => {
   );
   const delay = await cache.refresh();
   expect(cache.forSession()?.['layout:10:600']).toEqual(seed);
+  const pinned = cache.withdrawalSignal();
+  vi.setSystemTime(Date.now() + delay);
+  request.mockResolvedValueOnce(new Response(catalogue));
+  await cache.refresh();
+  expect(pinned.aborted).toBe(false);
   vi.setSystemTime(Date.now() + delay);
   request.mockResolvedValueOnce(Response.json({ version: 2, withdrawn: true }));
   await cache.refresh();
+  expect(pinned.aborted).toBe(true);
+  expect(cache.withdrawalSignal().aborted).toBe(false);
   expect(cache.forSession()).toEqual({});
   await expect(readFile(file)).rejects.toMatchObject({ code: 'ENOENT' });
 });

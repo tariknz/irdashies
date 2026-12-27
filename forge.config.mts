@@ -73,6 +73,8 @@ const config: ForgeConfig = {
           owner: 'tariknz',
           name: 'irdashies',
         },
+        // CI registers the signed payload before a maintainer publishes it.
+        draft: true,
         prerelease: true,
       },
     },
