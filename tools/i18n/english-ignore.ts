@@ -125,6 +125,14 @@ export const IGNORE: readonly IgnoreRule[] = [
     text: /^\w+$/,
   },
   {
+    reason:
+      'Community timing request headers, HTTP method and signing algorithm',
+    file: /^src\/app\/community\/installation\.ts$/,
+    usage:
+      /^(field:(authorization|method|alg)|call:(importJWK|generateKeyPair))$/,
+    text: /^(Bearer \{\{access\}\}|POST|ES256)$/,
+  },
+  {
     reason: 'Web requests and replies',
     file: /src\/app\/(webserver\/componentServer|lmu\/(raceos|rest|liveStandings)\/\w+|services\/iracePlanClient)\.ts$/,
     text: /^(GET|POST|SUB|Bearer \{\{apiKey\}\}|Access-Control-[\w-]+|Origin, X-Requested-With.*|Content-(Type|Length)|Cache-Control|Location|Not Found|Bad Request|Component server is running|Missing filename|Image not found|Failed to load image)$/,
