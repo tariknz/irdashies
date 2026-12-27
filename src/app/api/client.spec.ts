@@ -72,7 +72,7 @@ it('retries an offline withdrawal without restarting and stops retrying on quit'
   sync
     .mockRejectedValueOnce(Error('offline'))
     .mockRejectedValueOnce(Error('offline'));
-  const stop = startSummarySync(client);
+  const { stop } = startSummarySync(client);
   await vi.advanceTimersByTimeAsync(5 * 60_000);
   expect(sync.mock.calls.map(([body]) => body)).toEqual([undefined, undefined]);
   await stop();
@@ -84,7 +84,7 @@ it('backs off a denied withdrawal and recovers without restarting', async () => 
   sync
     .mockRejectedValueOnce(new ApiAccessDenied(400))
     .mockRejectedValueOnce(new ApiAccessDenied(403));
-  const stop = startSummarySync(client);
+  const { stop } = startSummarySync(client);
   await vi.advanceTimersByTimeAsync(10 * 60_000);
   expect(sync).toHaveBeenCalledTimes(2);
   await vi.advanceTimersByTimeAsync(5 * 60_000);
@@ -213,6 +213,7 @@ it.each(['api', 'community'])(
       );
       const api = await createApiClient(folder);
       if (!api) throw Error('Expected a local API client');
+      expect(api.watchSessions).toBeUndefined();
       const downloads = Promise.allSettled([api.download(), api.download()]);
       await saving.promise;
       const finished = vi.fn();
@@ -237,11 +238,92 @@ it.each(['api', 'community'])(
 const markers = {
   '127': { pitEntryPct: 0.98, pitExitPct: 0.03, pitRoadEntryPct: 0.99 },
 };
+
+function watchSessions() {
+  vi.useFakeTimers();
+  const offConnection = vi.fn();
+  const offReplay = vi.fn();
+  const { watchSessions: watch, stop } = startSummarySync(client);
+  const connection = vi
+    .fn<Parameters<typeof watch>[0]>()
+    .mockReturnValue(offConnection);
+  const watchReplayFile = vi
+    .fn<Parameters<typeof watch>[1]['watchReplayFile']>()
+    .mockReturnValue(offReplay);
+  watch(connection, { watchReplayFile });
+  return {
+    connected: connection.mock.calls[0][0],
+    replay: watchReplayFile.mock.calls[0][0],
+    offConnection,
+    offReplay,
+    stop,
+  };
+}
+
+it('checks once after 30 seconds disconnected and never on an hourly schedule', async () => {
+  const { connected, stop } = watchSessions();
+  connected('iracing');
+  await vi.advanceTimersByTimeAsync(3 * 60 * 60_000);
+  expect(sync).toHaveBeenCalledOnce();
+  vi.mocked(readPitLaneMarkers).mockResolvedValue(markers);
+  connected(undefined);
+  await vi.advanceTimersByTimeAsync(29_999);
+  expect(sync).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(JSON.parse(sync.mock.calls[1][0] ?? '').markers).toEqual(markers);
+  await vi.advanceTimersByTimeAsync(24 * 60 * 60_000);
+  expect(sync).toHaveBeenCalledTimes(2);
+  await stop();
+});
+
+it('cancels a brief dropout, ignores replay files and LMU, and unsubscribes on quit', async () => {
+  const { connected, replay, offConnection, offReplay, stop } = watchSessions();
+  connected('iracing');
+  connected(undefined);
+  await vi.advanceTimersByTimeAsync(20_000);
+  connected('iracing');
+  await vi.advanceTimersByTimeAsync(30_000);
+  replay(true);
+  replay(false);
+  connected(undefined);
+  replay(true);
+  connected('iracing');
+  connected(undefined);
+  replay(false);
+  await vi.advanceTimersByTimeAsync(30_000);
+  connected('lmu');
+  connected(undefined);
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(sync).toHaveBeenCalledOnce();
+  connected('iracing');
+  connected(undefined);
+  await stop();
+  expect(offConnection).toHaveBeenCalledOnce();
+  expect(offReplay).toHaveBeenCalledOnce();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('checks the current sharing preference when the disconnect delay expires', async () => {
+  const { connected, stop } = watchSessions();
+  vi.mocked(readPitLaneMarkers).mockResolvedValue(markers);
+  connected('iracing');
+  await vi.advanceTimersByTimeAsync(0);
+  connected(undefined);
+  vi.mocked(getPitTimingSharing).mockResolvedValue(false);
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(readPitLaneMarkers).toHaveBeenCalledOnce();
+  expect(sync.mock.calls.map(([body]) => body)).toEqual([
+    expect.any(String),
+    undefined,
+  ]);
+  await stop();
+});
+
 it('rechecks sharing before retrying a denied upload', async () => {
   vi.useFakeTimers();
   vi.mocked(readPitLaneMarkers).mockResolvedValue(markers);
   sync.mockRejectedValueOnce(new ApiAccessDenied(403));
-  const stop = startSummarySync(client);
+  const { stop } = startSummarySync(client);
   await vi.advanceTimersByTimeAsync(0);
   vi.mocked(getAnalyticsOptOut).mockReturnValue(true);
   await vi.advanceTimersByTimeAsync(5 * 60_000);
@@ -331,7 +413,7 @@ it('retries a failed marker read without withdrawing the previous snapshot', asy
   vi.mocked(readPitLaneMarkers)
     .mockRejectedValueOnce(Error('read failed'))
     .mockResolvedValueOnce(markers);
-  const stop = startSummarySync(client);
+  const { stop } = startSummarySync(client);
   await vi.advanceTimersByTimeAsync(5 * 60_000);
   await stop();
   expect(sync).toHaveBeenCalledOnce();

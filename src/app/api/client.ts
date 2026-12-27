@@ -4,6 +4,8 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { readFile, writeFile, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { ActiveSimulator } from '@irdashies/types';
+import type { ReplayContextRuntime } from '../processors/replayContextRuntime';
 import {
   ApiAccessDenied,
   MAX_SUMMARY_BYTES,
@@ -256,12 +258,49 @@ export function startSummarySync(client: Installation) {
   const stopAnalytics = onAnalyticsOptOutChanged(reconcile);
   const stopSharing = onPitTimingSharingChanged(reconcile);
   reconcile();
-  return () => {
-    stopped = true;
-    clearTimeout(retry);
-    stopAnalytics();
-    stopSharing();
-    return pending;
+
+  let stopSessions: (() => void) | undefined;
+  return {
+    watchSessions(
+      onConnectedSimulatorChanged: (
+        listener: (simulator: ActiveSimulator | undefined) => void
+      ) => () => void,
+      replay: Pick<ReplayContextRuntime, 'watchReplayFile'>
+    ) {
+      if (stopped || stopSessions) return;
+      let live = false;
+      let replayFile = false;
+      let disconnect: NodeJS.Timeout | undefined;
+      // The connection feed excludes demos and telemetry tapes. A native
+      // iRacing replay still connects, so exclude it separately below.
+      const offConnection = onConnectedSimulatorChanged((simulator) => {
+        if (simulator === 'iracing') {
+          clearTimeout(disconnect);
+          live = !replayFile;
+        } else if (live) {
+          live = false;
+          // Allow a temporary SDK dropout to reconnect and marker writes to settle.
+          disconnect = setTimeout(reconcile, 30_000).unref();
+        }
+      });
+      const offReplay = replay.watchReplayFile((isFile) => {
+        replayFile = isFile;
+        if (isFile) live = false;
+      });
+      stopSessions = () => {
+        clearTimeout(disconnect);
+        offConnection();
+        offReplay();
+      };
+    },
+    stop() {
+      stopped = true;
+      clearTimeout(retry);
+      stopSessions?.();
+      stopAnalytics();
+      stopSharing();
+      return pending;
+    },
   };
 }
 
@@ -293,14 +332,15 @@ export async function createApiClient(directory: string) {
     vault
   );
   // Development sessions never publish the user's local race history.
-  const stopSync = app.isPackaged ? startSummarySync(client) : undefined;
+  const sync = app.isPackaged ? startSummarySync(client) : undefined;
   return {
+    watchSessions: sync?.watchSessions,
     cacheName: app.isPackaged
       ? 'pit-timing.json'
       : 'pit-timing-' + scope + '.json',
     download: client.download,
     stop: async () => {
-      await Promise.all([stopSync?.(), client.stopDownloads()]);
+      await Promise.all([sync?.stop(), client.stopDownloads()]);
     },
   };
 }
