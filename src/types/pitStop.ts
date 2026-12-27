@@ -17,9 +17,8 @@ export interface PitServiceRule {
 }
 
 export type PitEstimateSource =
-  | 'measured'
+  | 'baseline'
   | 'observed'
-  | 'calculated'
   | 'community'
   | 'override'
   | 'learnedCar'

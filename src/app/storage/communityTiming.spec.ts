@@ -48,7 +48,8 @@ it('drains a refresh in progress without scheduling another one after shutdown',
   expect(vi.getTimerCount()).toBe(0);
 });
 
-it('clears an existing daily timer on shutdown', async () => {
+it('refreshes on launch even with recent consensus and clears the timer on shutdown', async () => {
+  request.mockResolvedValueOnce(new Response(catalogue));
   await writeFile(file, catalogue);
   const recent = new Date(Date.now() - 1000);
   await utimes(file, recent, recent);
@@ -59,22 +60,22 @@ it('clears an existing daily timer on shutdown', async () => {
     stop: vi.fn(async () => undefined),
   });
   await timing.ready;
-  expect(vi.getTimerCount()).toBe(1);
+  await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
   await timing.stop();
   expect(vi.getTimerCount()).toBe(0);
-  expect(request).not.toHaveBeenCalled();
+  expect(request).toHaveBeenCalledTimes(1);
 });
 
-it('downloads via the authenticated client, persists a cold start and skips fresh checks', async () => {
+it('loads offline consensus on restart and skips repeat checks in one session', async () => {
   const cache = new CommunityTimingCache(file, request);
   await cache.load();
   expect(cache.read()).toBeUndefined();
   request.mockResolvedValueOnce(new Response(catalogue));
   await cache.refresh();
   expect(cache.read()).toEqual(timings);
+  await cache.refresh();
   const restarted = new CommunityTimingCache(file, request);
   await restarted.load();
-  await restarted.refresh();
   expect(restarted.read()).toEqual(timings);
   expect(request).toHaveBeenCalledTimes(1);
 });
@@ -89,9 +90,10 @@ it('repairs a corrupt file and replaces stale tables instead of retaining withdr
   await utimes(file, 1, 1);
   const next = { ['observed:' + key]: entry };
   request.mockResolvedValueOnce(Response.json({ version: 1, timings: next }));
-  await cache.load();
-  await cache.refresh();
-  expect(cache.read()).toEqual(next);
+  const restarted = new CommunityTimingCache(file, request);
+  await restarted.load();
+  await restarted.refresh();
+  expect(restarted.read()).toEqual(next);
   expect(JSON.parse(await readFile(file, 'utf8')).timings).toEqual(next);
 });
 
@@ -106,7 +108,7 @@ it('keeps the last good catalogue on failure, truncation or incompatible data', 
     new Response(catalogue, { status: 500 }),
     new Response('{'),
     new Response(catalogue + ' '.repeat(MAX_CATALOGUE_BYTES)),
-    Response.json({ version: 2, timings }),
+    Response.json({ version: 3, timings }),
     Response.json({ version: 1, timings: {} }),
     ...[
       { ...entry, seconds: 180 },
@@ -210,4 +212,56 @@ it('uses a validated download immediately and retries failed marker cleanup with
   const restarted = new CommunityTimingCache(file, request);
   await restarted.load();
   expect(restarted.read()).toEqual(timings);
+});
+
+it('keeps database seeds in memory and only caches qualified votes', async () => {
+  const seed = { seconds: 22, spread: 4, contributors: 0, source: 'baseline' };
+  const seeds = { 'layout:10:600': seed };
+  const cache = new CommunityTimingCache(file, request);
+  request.mockResolvedValueOnce(
+    Response.json({ version: 2, timings: { ...seeds, ...timings } })
+  );
+  await cache.refresh();
+  expect(cache.read()).toEqual({ ...seeds, ...timings });
+  expect(await readFile(file, 'utf8')).toBe(catalogue);
+  const next = new CommunityTimingCache(file, request);
+  await next.load();
+  expect(next.read()).toEqual(timings);
+  request.mockResolvedValueOnce(Response.json({ version: 2, timings: seeds }));
+  await next.refresh();
+  expect(next.read()).toEqual(seeds);
+  await expect(readFile(file)).rejects.toMatchObject({ code: 'ENOENT' });
+  await writeFile(file, JSON.stringify({ version: 2, timings: seeds }));
+  const offline = new CommunityTimingCache(file, request);
+  await offline.load();
+  expect(offline.read()).toBeUndefined();
+});
+
+it('uses only cached consensus for the weekend when startup is offline', async () => {
+  await writeFile(file, catalogue);
+  const cache = new CommunityTimingCache(file, request);
+  await cache.load();
+  expect(cache.forSession()).toBeUndefined();
+  request.mockRejectedValueOnce(Error('offline'));
+  await cache.refresh();
+  expect(cache.forSession()).toEqual(timings);
+});
+
+it('allows the database to withdraw all timings including seeds', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const cache = new CommunityTimingCache(file, request);
+  const seed = { source: 'baseline', seconds: 22, spread: 4, contributors: 0 };
+  request.mockResolvedValueOnce(
+    Response.json({
+      version: 2,
+      timings: { ...timings, 'layout:10:600': seed },
+    })
+  );
+  const delay = await cache.refresh();
+  expect(cache.forSession()?.['layout:10:600']).toEqual(seed);
+  vi.setSystemTime(Date.now() + delay);
+  request.mockResolvedValueOnce(Response.json({ version: 2, withdrawn: true }));
+  await cache.refresh();
+  expect(cache.forSession()).toEqual({});
+  await expect(readFile(file)).rejects.toMatchObject({ code: 'ENOENT' });
 });

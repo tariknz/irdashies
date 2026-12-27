@@ -73,10 +73,8 @@ import {
   type RaceField,
   type ResolvedServiceRule,
 } from './pitStop/pitStopModel';
-import { communityService, timingKey } from './pitStop/communityTiming';
+import { communityLane, communityService } from './pitStop/communityTiming';
 import type { CommunityTable } from '../../shared/pitTimingCatalogue';
-import baselines from './pitStop/communityBaselines.json';
-import { laneBaseline } from './pitStop/laneBaselines';
 import { PitObserver, raceKind, type ObserverField } from './pitStop/observer';
 import { ruleSetKey } from './pitStop/pitServiceRules';
 
@@ -388,9 +386,10 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       this.layout !== (weekend?.TrackName ?? '');
     // Pin the catalogue for the whole weekend, including session YAML updates.
     if (!this.community || changedWeekend) {
-      this.community = this.isReplay()
-        ? baselines
-        : (this.dependencies?.communityTiming?.() ?? baselines);
+      this.community =
+        this.isReplay() || !this.dependencies?.communityTiming
+          ? {}
+          : (this.dependencies.communityTiming() ?? null);
     }
     if (changedWeekend) {
       this.forgetCalibrationLookup();
@@ -1263,6 +1262,12 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     fallbackLap: number | null
   ) {
     const deps = this.dependencies as PitStopEstimateDependencies;
+    // A cold launch can enter a session before the authenticated GET returns.
+    // Pin the first result once, without changing an active stop plan.
+    if (this.community === null && !this.isReplay() && deps.communityTiming) {
+      this.community = deps.communityTiming() ?? null;
+      if (this.community) this.resolvedFor = null;
+    }
     const file = deps.persistence.read();
     if (
       this.resolvedFor === file &&
@@ -1284,12 +1289,9 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       entryPct === null ? null : wrap01(entryPct - window.before);
     this.approachLength = window.before + ENTRY_TOLERANCE_PCT;
     this.resolvedEnd = exitPct === null ? null : wrap01(exitPct + window.after);
+    const table = this.community ?? {};
     this.resolvedService = resolveServiceRule({
-      community: communityService(
-        this.community ?? baselines,
-        player.carId,
-        this.ruleSet
-      ),
+      community: communityService(table, player.carId, this.ruleSet),
       file,
       ruleSet: this.ruleSet,
       carId: player.carId,
@@ -1301,31 +1303,16 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       this.resolvedService.rule,
       this.tankLitres * this.tankPct
     );
-    const key = timingKey(
-      this.trackId,
-      player.carClassId,
-      this.pitSpeedLimitKph,
-      player.carId
-    );
-    const table: CommunityTable = this.community ?? baselines;
     const input = {
       raceKind: this.kind,
       maxStationarySeconds: this.maxStopSeconds,
-      community: table[key]
-        ? {
-            ...table[key],
-            approachSeconds: table['approach:' + key]?.seconds,
-            mergeSeconds: table['merge:' + key]?.seconds,
-          }
-        : undefined,
-      communityObserved: table['observed:' + key],
-      baseline: laneBaseline(
+      ...communityLane(
+        table,
         this.trackId,
-        this.trackLengthMetres,
+        player.carClassId,
         this.pitSpeedLimitKph,
-        player,
-        this.kind,
-        this.markers
+        player.carId,
+        this.kind === 'ai' ? this.ruleSet : undefined
       ),
       nominalLapSeconds: fallbackLap ?? 0,
       file,
@@ -1508,17 +1495,18 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
     };
 
     const weak =
-      lane.source === 'measured' ||
+      lane.source === 'baseline' ||
       lane.source === 'observed' ||
-      lane.source === 'calculated' ||
       lane.source === 'model' ||
       lane.source === 'community' ||
       lane.source === 'otherCars' ||
       (request.fuelLitres > 0 &&
         (service.fuelRateSource === 'generic' ||
+          service.fuelRateSource === 'baseline' ||
           service.fuelRateSource === 'community')) ||
       (request.tyres > 0 &&
         (service.tyreSource === 'generic' ||
+          service.tyreSource === 'baseline' ||
           service.tyreSource === 'community')) ||
       ((request.fuelLitres > 0 || request.tyres > 0) &&
         service.overheadSource === 'community');

@@ -313,6 +313,80 @@ describe('PitStopEstimateProcessor', () => {
     expect(communityTiming).toHaveBeenCalledTimes(2);
   });
 
+  it('accepts a late cold-start baseline and pins it through the weekend', () => {
+    const seed = (seconds: number) => ({
+      'layout:10:600': {
+        seconds,
+        spread: 3,
+        contributors: 0,
+        source: 'baseline' as const,
+      },
+    });
+    const communityTiming = vi.fn().mockReturnValue(undefined);
+    const processor = new PitStopEstimateProcessor({
+      persistence: memoryStore(),
+      referenceLaps: () => undefined,
+      fuel: () => undefined,
+      communityTiming,
+    });
+    const predict = (time: number) => {
+      const f = frame(time, drivingCar(0.05)(time), drivingCar(0.87)(time));
+      f.PitSvFlags.value[0] = 0;
+      processor.onFrame(f);
+      return processor.snapshot().lossSeconds;
+    };
+    processor.onLifecycle({ type: 'enter', replay: false });
+    processor.init(session());
+    expect(predict(0)).not.toBe(19);
+    communityTiming.mockReturnValue(seed(19));
+    expect(predict(1)).toBe(19);
+    communityTiming.mockReturnValue(seed(25));
+    expect(predict(2)).toBe(19);
+    processor.onLifecycle({ type: 'disconnect' });
+    processor.onLifecycle({ type: 'enter', replay: false });
+    processor.init(session());
+    expect(predict(3)).toBe(25);
+  });
+
+  it('uses a matching class seed only while the class-zero session is AI', () => {
+    const info = session();
+    info.WeekendInfo.AltAssetTag = 'IMSA';
+    info.DriverInfo.Drivers[PLAYER].CarID = 173;
+    for (const driver of info.DriverInfo.Drivers) driver.CarClassID = 0;
+    const processor = new PitStopEstimateProcessor({
+      persistence: memoryStore(),
+      referenceLaps: () => undefined,
+      fuel: () => undefined,
+      communityTiming: () => ({
+        '10:4011:604': {
+          seconds: 19,
+          spread: 3,
+          contributors: 0,
+          source: 'baseline',
+        },
+        'layout:10:600': {
+          seconds: 25,
+          spread: 4,
+          contributors: 0,
+          source: 'baseline',
+        },
+      }),
+    });
+    const predict = (time: number) => {
+      processor.init(info);
+      const f = frame(time, drivingCar(0.05)(time), drivingCar(0.87)(time));
+      f.PitSvFlags.value[0] = 0;
+      processor.onFrame(f);
+      return processor.snapshot().lossSeconds;
+    };
+    processor.onLifecycle({ type: 'enter', replay: false });
+    info.DriverInfo.Drivers[OPPONENT].CarIsAI = 1;
+    expect(predict(0)).toBe(19);
+    expect(info.DriverInfo.Drivers[PLAYER].CarClassID).toBe(0);
+    info.DriverInfo.Drivers[OPPONENT].CarIsAI = 0;
+    expect(predict(1)).toBe(25);
+  });
+
   it('stays hidden without dependencies', () => {
     const processor = new PitStopEstimateProcessor(null);
     processor.init(session());

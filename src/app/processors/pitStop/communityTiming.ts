@@ -1,7 +1,6 @@
 import {
   bounds,
   limits,
-  MIN_CONTRIBUTORS,
   type CommunityTable,
 } from '../../../shared/pitTimingCatalogue';
 import { createHash } from 'node:crypto';
@@ -24,6 +23,78 @@ export const timingKey = (
     ':'
   );
 
+// iRacing car IDs grouped by the classes used in the lane catalogue. A
+// single-class AI grid can report class 0 for every car. Only infer a class
+// for a seed lookup, never for race order, driver votes or observations.
+const aiClasses = new Map<number, number>();
+for (const [classId, cars] of [
+  [100, [92, 93, 102, 109, 127]], // GTE
+  [2523, [128]], // Dallara P217
+  [2708, [132, 156, 169, 173, 176, 184, 185, 188, 194, 206, 220]], // GT3
+  [3188, [148]], // FIA F4
+  [4012, [160]], // GR86
+  [4018, [165]], // Ligier JS P320
+  [4029, [159, 168, 170, 174, 196, 212]], // GTP
+] as const) {
+  for (const car of cars) aiClasses.set(car, classId);
+}
+
+// Keys use tenths of a km/h. A whole-number session limit can differ from
+// a converted catalogue limit by up to half a km/h. Bound the lookup to
+// eleven keys and decline an ambiguous nearest match.
+function laneSeed(table: CommunityTable, prefix: string, kph: number) {
+  const speed = Math.round(kph * 10);
+  const exact = table[prefix + speed];
+  if (exact?.source === 'baseline') return exact;
+  let closest: CommunityTable[string] | undefined;
+  let distance = Infinity;
+  for (let offset = -5; offset <= 5; offset++) {
+    if (!offset) continue;
+    const candidate = table[prefix + (speed + offset)];
+    if (candidate?.source !== 'baseline') continue;
+    const delta = Math.abs(kph * 10 - (speed + offset));
+    if (delta > 5 || delta > distance) continue;
+    closest = delta === distance ? undefined : candidate;
+    distance = delta;
+  }
+  return closest;
+}
+
+export function communityLane(
+  table: CommunityTable,
+  track: number,
+  carClass: number,
+  kph: number,
+  car: number,
+  aiRuleSet?: string
+) {
+  const key = timingKey(track, carClass, kph, car);
+  const exact = table[key];
+  let baseline = exact?.source === 'baseline' ? exact : undefined;
+  if (!exact && kph > 0 && Number.isFinite(kph)) {
+    const group =
+      carClass === 0 && aiRuleSet !== undefined ? aiClasses.get(car) : carClass;
+    // IMSA GT3 excludes the Audi R8 EVO II (176). Prefer its series-specific
+    // estimate for eligible cars, then the general GT3 class.
+    if (carClass === 0 && group === 2708 && car !== 176 && aiRuleSet === 'imsa')
+      baseline = laneSeed(table, track + ':4011:', kph);
+    if (group) baseline ??= laneSeed(table, track + ':' + group + ':', kph);
+    baseline ??= laneSeed(table, 'layout:' + track + ':', kph);
+  }
+  return {
+    community:
+      exact && !exact.source
+        ? {
+            ...exact,
+            approachSeconds: table['approach:' + key]?.seconds,
+            mergeSeconds: table['merge:' + key]?.seconds,
+          }
+        : undefined,
+    communityObserved: table['observed:' + key],
+    baseline,
+  };
+}
+
 // Never send a free-form asset tag or assume every unknown tag is default.
 function serviceKey(car: number, tag: string) {
   const family = ruleFamilyFromTag(tag);
@@ -38,10 +109,14 @@ export function communityService(
 ) {
   const key = serviceKey(car, tag);
   if (!key) return;
+  const fuel = table['fuel10:' + key];
+  const tyres = table['tyres4:' + key];
   return {
-    tenLitreSeconds: table['fuel10:' + key]?.seconds,
+    tenLitreSeconds: fuel?.seconds,
+    fuelBaselineSpread: fuel?.source === 'baseline' ? fuel.spread : undefined,
     overheadSeconds: table['overhead:' + key]?.seconds,
-    fourTyreStopSeconds: table['tyres4:' + key]?.seconds,
+    fourTyreStopSeconds: tyres?.seconds,
+    tyreBaselineSpread: tyres?.source === 'baseline' ? tyres.spread : undefined,
   };
 }
 
@@ -231,147 +306,4 @@ export function summarizeObservations(model: PitStopModelFile): RaceSummary[] {
   return summary.sort(
     (a, b) => a.race.localeCompare(b.race) || a.key.localeCompare(b.key)
   );
-}
-
-const record = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === 'object' && !Array.isArray(value);
-
-// PostHog exports, oldest first unless all events have timestamps. Each
-// installation replaces its previous snapshot, even when a bucket disappears.
-export function aggregateTiming(events: readonly unknown[]): CommunityTable {
-  const latest = new Map<
-    string,
-    {
-      time: number;
-      rows: Record<string, unknown>;
-      pilot: boolean;
-      observations: unknown[];
-    }
-  >();
-  for (const event of events) {
-    if (
-      !record(event) ||
-      (event.event !== undefined && event.event !== 'pit_timing_summary') ||
-      typeof event.distinct_id !== 'string' ||
-      !event.distinct_id.trim() ||
-      !record(event.properties)
-    )
-      continue;
-    const { timings, schema, observations } = event.properties;
-    if (
-      !record(timings) ||
-      (schema !== undefined && schema !== 1 && schema !== 2)
-    )
-      continue;
-    const time =
-      typeof event.timestamp === 'string' ? Date.parse(event.timestamp) : 0;
-    if (
-      !Number.isFinite(time) ||
-      (latest.get(event.distinct_id)?.time ?? 0) > time
-    )
-      continue;
-    latest.set(event.distinct_id, {
-      time,
-      rows: timings,
-      pilot: schema !== 2,
-      observations:
-        schema === 2 && Array.isArray(observations) ? observations : [],
-    });
-  }
-  const buckets: Buckets = new Map();
-  const observed: Buckets = new Map();
-  const races = new Map<string, { observer: string; row: RaceSummary }>();
-  for (const [observer, { rows, pilot, observations }] of latest) {
-    for (const row of observations) {
-      if (
-        !record(row) ||
-        typeof row.race !== 'string' ||
-        !/^[0-9a-f]{24}$/.test(row.race) ||
-        typeof row.key !== 'string' ||
-        bounds(row.key) !== limits.lane ||
-        typeof row.count !== 'number' ||
-        !Number.isSafeInteger(row.count) ||
-        row.count < 3 ||
-        row.count > 64 ||
-        typeof row.seconds !== 'number' ||
-        !(row.seconds > 0 && row.seconds < 180)
-      )
-        continue;
-      const id = row.race + ':' + row.key;
-      const prior = races.get(id);
-      // Keep the observation with the most cars. Break ties consistently
-      // across differently ordered exports.
-      if (
-        !prior ||
-        row.count > prior.row.count ||
-        (row.count === prior.row.count && observer < prior.observer)
-      )
-        races.set(id, {
-          observer,
-          row: {
-            race: row.race,
-            key: row.key,
-            count: row.count,
-            seconds: row.seconds,
-          },
-        });
-    }
-    for (const [key, row] of Object.entries(rows)) {
-      if (
-        !record(row) ||
-        typeof row.seconds !== 'number' ||
-        typeof row.count !== 'number' ||
-        !Number.isSafeInteger(row.count) ||
-        row.count < 1 ||
-        (pilot && (bounds(key) !== limits.lane || key.includes('car-')))
-      )
-        continue;
-      add(buckets, key, row.seconds);
-    }
-  }
-  // After deduplicating races, give each installation at most one vote
-  // per lane. Never pool spectator estimates with player measurements.
-  const perObserver = new Map<string, Buckets>();
-  for (const { observer, row } of races.values()) {
-    const votes = perObserver.get(observer) ?? new Map<string, number[]>();
-    add(votes, row.key, row.seconds);
-    perObserver.set(observer, votes);
-  }
-  for (const votes of perObserver.values())
-    for (const [key, values] of votes) {
-      const seconds = median(values);
-      if (seconds !== null) add(observed, key, seconds);
-    }
-  return { ...consensus(buckets, ''), ...consensus(observed, 'observed:') };
-}
-
-function consensus(buckets: Buckets, prefix: string) {
-  const result: CommunityTable = {};
-  for (const [key, values] of [...buckets].sort(([a], [b]) =>
-    a.localeCompare(b)
-  )) {
-    const range = bounds(key);
-    if (!range) continue;
-    const mid = median(values);
-    if (mid === null) continue;
-    const agreed = values.filter(
-      (value) => Math.abs(value - mid) <= range.tolerance
-    );
-    if (
-      agreed.length < MIN_CONTRIBUTORS ||
-      agreed.length < values.length * 0.75
-    )
-      continue;
-    const seconds = median(agreed) ?? mid;
-    const spread = agreed.reduce(
-      (max, x) => Math.max(max, Math.abs(x - seconds)),
-      range.floor
-    );
-    result[prefix + key] = {
-      seconds: Number(seconds.toFixed(3)),
-      spread: Number(spread.toFixed(3)),
-      contributors: agreed.length,
-    };
-  }
-  return result;
 }

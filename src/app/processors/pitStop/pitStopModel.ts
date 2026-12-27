@@ -16,7 +16,6 @@ import {
   resolveTableRule,
   ruleFamilyFromTag,
 } from './pitServiceRules';
-import type { LaneBaseline } from './laneBaselines';
 
 /** Estimates use the median of this many most recent samples. */
 export const RECENT_SAMPLES = 5;
@@ -24,9 +23,8 @@ const ALL_TYRES = 0b1111;
 
 /** Half-widths of the uncertainty band, in seconds, by source. */
 const SPREAD_SECONDS: Record<PitEstimateSource, number> = {
-  measured: 2,
+  baseline: 5,
   observed: 3,
-  calculated: 5,
   community: 3,
   override: 0.5,
   learnedCar: 1,
@@ -209,7 +207,7 @@ export interface LaneLossInput {
   nominalLapSeconds?: number;
   community?: { seconds: number; spread: number } & PitTransitionLoss;
   communityObserved?: { seconds: number; spread: number };
-  baseline?: LaneBaseline;
+  baseline?: { seconds: number; spread: number };
 }
 
 export interface Estimate extends PitTransitionLoss {
@@ -350,34 +348,31 @@ export const resolveLaneLoss = (input: LaneLossInput): Estimate | null => {
     };
   }
 
-  // A live reference captures the current braking and acceleration profile.
-  // Keep that correction once both the lap and the lane geometry are usable.
+  if (input.raceKind === 'official' && input.communityObserved) {
+    const { seconds, spread } = input.communityObserved;
+    const band = Math.max(spread, SPREAD_SECONDS.observed);
+    return {
+      source: 'observed',
+      seconds,
+      nearSeconds: Math.max(0, seconds - band),
+      farSeconds: seconds + band,
+    };
+  }
+  // Even before a reference lap is available, the lane markers and nominal
+  // pace can give us a usable estimate. Reserve seeds for gaps in that model.
   const geometry = modelLaneLoss(input);
-  const baseline = reference && geometry ? undefined : input.baseline;
-  const { communityObserved } = input;
-  if (baseline?.source === 'measured')
-    return fromLosses([baseline.seconds], baseline.source);
-  if (input.raceKind === 'official') {
-    if (communityObserved) {
-      const { seconds, spread } = communityObserved;
-      const band = Math.max(spread, SPREAD_SECONDS.observed);
-      return {
-        source: 'observed',
-        seconds,
-        nearSeconds: Math.max(0, seconds - band),
-        farSeconds: seconds + band,
-      };
-    }
-    if (baseline?.source === 'observed')
-      return fromLosses([baseline.seconds], baseline.source);
+  if (!geometry && input.baseline) {
+    const { seconds, spread } = input.baseline;
+    return {
+      source: 'baseline',
+      seconds,
+      nearSeconds: Math.max(0, seconds - spread),
+      farSeconds: seconds + spread,
+    };
   }
 
   // Even several AI cars can agree on a much slower route through the lane.
   // Require independent support and check their median against the geometry.
-  const formula =
-    baseline?.source === 'calculated'
-      ? fromLosses([baseline.seconds], baseline.source)
-      : geometry;
   for (const pool of [
     opponents.filter(sameCar),
     opponents.filter(sameClass),
@@ -391,18 +386,18 @@ export const resolveLaneLoss = (input: LaneLossInput): Estimate | null => {
     )
       continue;
     const others = median(losses) as number;
-    if (!formula)
+    if (!geometry)
       return {
         seconds: others,
         nearSeconds: Math.max(0, others - 5),
         farSeconds: others + 5,
         source: 'otherCars',
       };
-    if (Math.abs(others - formula.seconds) > LANE_AGREEMENT_SECONDS)
-      return formula;
-    return fromLosses([(others + formula.seconds) / 2], 'otherCars');
+    if (Math.abs(others - geometry.seconds) > LANE_AGREEMENT_SECONDS)
+      return geometry;
+    return fromLosses([(others + geometry.seconds) / 2], 'otherCars');
   }
-  return formula;
+  return geometry;
 };
 
 const ROAD_ATLANTA = { entry: 0.957, exit: 0.088, metres: 505.58 };
@@ -490,6 +485,8 @@ export const adjustModelApproach = (
 export interface ServiceRuleInput {
   community?: {
     tenLitreSeconds?: number;
+    fuelBaselineSpread?: number;
+    tyreBaselineSpread?: number;
     overheadSeconds?: number;
     fourTyreStopSeconds?: number;
   };
@@ -504,6 +501,8 @@ export interface ServiceRuleInput {
 export interface ResolvedServiceRule {
   rule: PitServiceRule;
   fuelRateSource: PitEstimateSource;
+  fuelBaselineSpread?: number;
+  tyreBaselineSpread?: number;
   tyreSource: PitEstimateSource;
   overheadSource: PitEstimateSource;
   tableRow: string | null;
@@ -649,7 +648,10 @@ export const resolveServiceRule = (
     fuelRateSource = 'learnedClass';
   } else if (input.community?.tenLitreSeconds) {
     rule.fuelLitresPerSecond = 10 / input.community.tenLitreSeconds;
-    fuelRateSource = 'community';
+    fuelRateSource =
+      input.community.fuelBaselineSpread === undefined
+        ? 'community'
+        : 'baseline';
   }
 
   const override = file.overrides[serviceKey(ruleSet, carId)];
@@ -700,7 +702,10 @@ export const resolveServiceRule = (
   ) {
     rule.fourTyreSeconds =
       input.community.fourTyreStopSeconds - rule.overheadSeconds;
-    tyreSource = 'community';
+    tyreSource =
+      input.community.tyreBaselineSpread === undefined
+        ? 'community'
+        : 'baseline';
   }
 
   if (override?.fuelLitresPerSecond !== undefined) {
@@ -715,6 +720,14 @@ export const resolveServiceRule = (
   return {
     rule,
     fuelRateSource,
+    fuelBaselineSpread:
+      fuelRateSource === 'baseline'
+        ? input.community?.fuelBaselineSpread
+        : undefined,
+    tyreBaselineSpread:
+      tyreSource === 'baseline'
+        ? input.community?.tyreBaselineSpread
+        : undefined,
     tyreSource,
     overheadSource,
     tableRow: table?.rowId ?? null,
@@ -780,8 +793,14 @@ export const longestStopSeconds = (rule: PitServiceRule, tankLitres: number) =>
 
 const workSpread = (resolved: ResolvedServiceRule, request: ServiceRequest) =>
   Math.max(
-    request.fuelLitres > 0 ? SPREAD_SECONDS[resolved.fuelRateSource] : 0,
-    request.tyres > 0 ? SPREAD_SECONDS[resolved.tyreSource] : 0
+    request.fuelLitres > 0
+      ? resolved.fuelBaselineSpread === undefined
+        ? SPREAD_SECONDS[resolved.fuelRateSource]
+        : (resolved.fuelBaselineSpread * request.fuelLitres) / 10
+      : 0,
+    request.tyres > 0
+      ? (resolved.tyreBaselineSpread ?? SPREAD_SECONDS[resolved.tyreSource])
+      : 0
   );
 
 const serviceSource = (
@@ -914,7 +933,9 @@ export const liveServiceEstimate = (
     work,
     Math.max(
       workSpread(resolved, request),
-      live.tyresLeftSeconds > 0 ? SPREAD_SECONDS[resolved.tyreSource] : 0
+      live.tyresLeftSeconds > 0
+        ? (resolved.tyreBaselineSpread ?? SPREAD_SECONDS[resolved.tyreSource])
+        : 0
     )
   );
   const base = Math.max(stationarySeconds + hold, rule.overheadSeconds);
