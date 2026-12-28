@@ -1,17 +1,69 @@
 // @vitest-environment node
 import { readFile } from 'node:fs/promises';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createRaceSource, loadRecording } from './raceRecording';
+import { FuelProjectionProcessor } from '../../../src/app/processors/FuelProjectionProcessor';
+import {
+  clipAtTime,
+  createRaceSource,
+  loadRecording,
+  RACE_SCENES,
+} from './raceRecording';
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('plays the two Road Atlanta cuts on their original 60 Hz session clocks', async () => {
+it('plays the Road Atlanta clips on their original 60 Hz session clocks', async () => {
   const asset = await readFile('site/public/road-atlanta.json.gz');
   vi.stubGlobal('fetch', async () => new Response(new Uint8Array(asset)));
   const clips = await loadRecording(new AbortController().signal);
+  const starts = [1694.25, 1862.25, 1743, 498, 2421, 2493];
+  expect(clips.map((clip) => clip.start)).toEqual([0, 30, 43, 93, 108, 123]);
+  expect(clips.at(-1)?.end).toBe(137);
+  expect(clips.map((clip) => clipAtTime(clips, clip.start).scene)).toEqual(
+    RACE_SCENES
+  );
+  const pit = clips[2];
+  const processor = new FuelProjectionProcessor({
+    initialFuel: createRaceSource(pit).initialFuel,
+  });
+  processor.init(pit.session);
+  const entry = createRaceSource(pit);
+  entry.onTelemetry((frame) => processor.onFrame(frame));
+  entry.advance(0);
+  expect(processor.snapshot().fuelTankCapacity).toBeCloseTo(52);
+  expect(processor.snapshot().lastLapUsage).toBe(pit.fuelLaps[0].fuelUsed);
+  expect(processor.snapshot().projectedLapUsage).toBeCloseTo(2.624, 2);
+  entry.stop();
+  expect(clips[3].fields.PlayerCarTeamIncidentCount[0][0]).toBe(0);
+  expect(clips[3].fields.PlayerCarTeamIncidentCount.at(-1)?.[0]).toBe(1);
+  expect(pit.session.DriverInfo.DriverPitTrkPct).toBeGreaterThan(0);
+  expect(pit.fields.PlayerCarInPitStall[28 * 60][0]).toBe(true);
+  expect(
+    Number(pit.fields.FuelLevel[37 * 60][0]) -
+      Number(pit.fields.FuelLevel[26 * 60][0])
+  ).toBeCloseTo(20, 0);
+  expect(clips[3].fields.PlayerCarMyIncidentCount.at(-1)?.[0]).toBe(1);
   for (const [index, clip] of clips.entries()) {
     const source = createRaceSource(clip);
-    const start = index === 0 ? 1694.25 : 1862.25;
+    expect(source.reference.lapTimeSec).toBeCloseTo(
+      index === 3 ? 80.368 : 79.039,
+      2
+    );
+    expect(source.reference.samples.distanceM.at(-1)).toBeCloseTo(4056, 0);
+    const history = source.getInputHistory(400);
+    expect(history).toHaveLength(400);
+    expect(source.getInputHistory(1000)).toHaveLength(1000);
+    expect(new Set(history.map((sample) => sample.steer)).size).toBeGreaterThan(
+      1
+    );
+    expect(source.initialFuel.laps).toHaveLength(index === 3 ? 1 : 10);
+    expect(
+      source.initialFuel.laps.every(
+        (lap) =>
+          lap.fuelUsed > 2 &&
+          lap.timestamp < Number(clip.fields.SessionTime[0][0]) * 1000
+      )
+    ).toBe(true);
+    const start = starts[index];
     const samples: unknown[] = [];
     source.onSessionData((session) => {
       expect(session.WeekendInfo.TrackID).toBe(127);
@@ -29,6 +81,9 @@ it('plays the two Road Atlanta cuts on their original 60 Hz session clocks', asy
     source.advance(0);
     source.advance(0);
     source.advance(1 / 30);
+    expect(source.getInputHistory(1)[0].throttle).toBe(
+      clip.fields.Throttle[0][0]
+    );
     expect(samples).toHaveLength(3);
     samples.forEach((value, tick) =>
       expect(value).toBeCloseTo(start + tick / 60, 5)
@@ -39,5 +94,17 @@ it('plays the two Road Atlanta cuts on their original 60 Hz session clocks', asy
     source.stop();
     source.advance(3);
     expect(samples.at(-1)).toBeCloseTo(start + 2, 5);
+
+    // Pausing on a cut can mount several widgets after the seek completes.
+    const paused: number[] = [];
+    source.onTelemetry((frame) =>
+      paused.push(Number(frame.SessionTime.value[0]))
+    );
+    source.refresh();
+    source.refresh();
+    await Promise.resolve();
+    expect(paused).toHaveLength(1);
+    expect(paused[0]).toBeCloseTo(start + 3, 5);
+    source.stop();
   }
 });

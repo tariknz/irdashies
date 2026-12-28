@@ -28,7 +28,14 @@ export interface FuelProjectionPersistence {
   saveLap(lap: FuelLapData): void;
 }
 
+export interface FuelProjectionSeed {
+  laps: readonly FuelLapData[];
+  lapStart: { lastLap: number; lapStartFuel: number; lapCrossingTime: number };
+}
+
 export interface FuelProjectionProcessorOptions {
+  /** Completed laps preceding the first frame of a recorded clip, newest first. */
+  initialFuel?: FuelProjectionSeed;
   persistence?: FuelProjectionPersistence;
   persistLaps?: boolean;
   clock?: () => number;
@@ -72,6 +79,7 @@ export class FuelProjectionProcessor implements TelemetryProcessor<FuelProjectio
   private clockMilliseconds = 0;
   private readonly engine: FuelProjectionEngine;
   private readonly laps: FuelLapData[] = [];
+  private initialFuel?: FuelProjectionSeed;
   private readonly persistence: FuelProjectionPersistence;
   private readonly persistLaps: boolean;
   private lastCommands: readonly FuelEngineCommand[] = [];
@@ -83,6 +91,7 @@ export class FuelProjectionProcessor implements TelemetryProcessor<FuelProjectio
   private latest: FuelProjectionSnapshot;
 
   constructor(options: FuelProjectionProcessorOptions = {}) {
+    this.initialFuel = options.initialFuel;
     this.persistence = options.persistence ?? noPersistence;
     this.persistLaps = options.persistLaps ?? false;
     this.sourceReplay = options.sourceReplay ?? false;
@@ -110,6 +119,25 @@ export class FuelProjectionProcessor implements TelemetryProcessor<FuelProjectio
     const lap = value(frame, 'Lap');
     const lapDistPct = value(frame, 'LapDistPct');
     const sessionNum = value(frame, 'SessionNum');
+    if (this.initialFuel) {
+      const { laps, lapStart } = this.initialFuel;
+      // A refuel before the clip started makes this partial lap unusable.
+      if (
+        lapStart.lastLap === lap &&
+        lapStart.lapCrossingTime <= sessionTime &&
+        lapStart.lapStartFuel >= fuelLevel
+      ) {
+        this.engine.reset({ ...lapStart, lastLapDistPct: lapDistPct });
+      } else {
+        this.engine.discardPartialLap();
+      }
+      for (const completed of laps) {
+        if (completed.sessionNum === sessionNum && completed.lapNumber < lap)
+          this.laps.push(completed);
+        if (this.laps.length >= MAX_LAP_HISTORY) break;
+      }
+      this.initialFuel = undefined;
+    }
     const sessionInfo = this.session?.SessionInfo?.Sessions?.find(
       (candidate) => candidate.SessionNum === sessionNum
     );

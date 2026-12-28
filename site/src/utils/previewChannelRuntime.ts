@@ -1,3 +1,4 @@
+import type { FuelProjectionSeed } from '../../../src/app/processors/FuelProjectionProcessor';
 import {
   type ChannelBridge,
   type ChannelName,
@@ -37,7 +38,9 @@ const noopMetrics = {
 
 export function createPreviewChannelRuntime(
   source:
-    Pick<IrSdkSourceBridge, 'onSessionData' | 'onTelemetry'> | WidgetPreviewDemo
+    | Pick<IrSdkSourceBridge, 'onSessionData' | 'onTelemetry'>
+    | WidgetPreviewDemo,
+  initialFuel?: FuelProjectionSeed
 ): PreviewChannelRuntime {
   let disposed = false;
 
@@ -75,7 +78,7 @@ export function createPreviewChannelRuntime(
     target,
     noopMetrics,
     (message, error) => logger.error(message, error),
-    typeof source === 'string' ? { demo: source } : { source }
+    typeof source === 'string' ? { demo: source } : { source, initialFuel }
   );
 
   const subscriptions = new ChannelSubscriptions(

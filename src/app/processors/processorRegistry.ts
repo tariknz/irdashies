@@ -9,7 +9,10 @@ import { CameraStateProcessor } from './CameraStateProcessor';
 import { CarSpeedsProcessor } from './CarSpeedsProcessor';
 import { BlindSpotProcessor } from './BlindSpotProcessor';
 import { DriverControlsProcessor } from './DriverControlsProcessor';
-import { FuelProjectionProcessor } from './FuelProjectionProcessor';
+import {
+  FuelProjectionProcessor,
+  type FuelProjectionSeed,
+} from './FuelProjectionProcessor';
 import { LapLogProcessor } from './LapLogProcessor';
 import { LapTimesProcessor } from './LapTimesProcessor';
 import { LapTraceSampleProcessor } from './LapTraceSampleProcessor';
@@ -56,6 +59,7 @@ import type { PoleSideSettings } from '@irdashies/types';
 interface ProcessorRegistryOptions {
   referenceLapPersistence: ReferenceLapPersistence;
   fuelClock?: () => number;
+  initialFuel?: FuelProjectionSeed;
   /** The radar's dev tuning from the current dashboard; defaults without. */
   radarTuning?: () => RadarProcessorTuning;
   /** The player's own pole side per track; the table's without. */
@@ -118,6 +122,7 @@ const defineProcessor = <K extends AnyProcessorDefinition['channel']>(
 export const createProcessorDefinitions = ({
   referenceLapPersistence,
   fuelClock,
+  initialFuel,
   radarTuning,
   radarPoleSides,
   racePlan,
@@ -135,7 +140,11 @@ export const createProcessorDefinitions = ({
     retainWhenInactive: true,
     metricsPrefix: 'fuelProjection',
     create: ({ sourceReplay }) =>
-      new FuelProjectionProcessor({ sourceReplay, clock: fuelClock }),
+      new FuelProjectionProcessor({
+        sourceReplay,
+        clock: fuelClock,
+        initialFuel,
+      }),
   }),
   defineProcessor({
     channel: 'lap-times.snapshot',

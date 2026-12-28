@@ -1,5 +1,12 @@
 import { useCanvasCleanup } from '@irdashies/domain/canvas/useCanvasCleanup';
-import { memo, useEffect, useLayoutEffect, useRef } from 'react';
+import {
+  createContext,
+  memo,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+} from 'react';
 import { useWidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
 import { perfMetrics } from '@irdashies/utils/perfMetrics';
 import {
@@ -13,11 +20,22 @@ export interface InputTraceProps {
   settings?: Partial<InputTraceSettings>;
 }
 
+/** A recording can supply samples immediately before the displayed frame. */
+export const InputTraceHistory = createContext<
+  ((limit: number) => readonly InputTraceInput[]) | undefined
+>(undefined);
+
 /** Canvas trace sampled on input updates and painted on animation frames. */
 export const InputTrace = memo(({ input, settings }: InputTraceProps) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useCanvasCleanup(canvasRef);
   const drawingRef = useRef<InputTraceDrawing | null>(null);
+  const history = useContext(InputTraceHistory);
+  const seedRef = useRef<{
+    drawing: InputTraceDrawing;
+    history: typeof history;
+    limit: number;
+  }>(undefined);
   const widgetScale = useWidgetScale();
 
   useLayoutEffect(() => {
@@ -62,12 +80,23 @@ export const InputTrace = memo(({ input, settings }: InputTraceProps) => {
     const drawing = drawingRef.current;
     if (!drawing) return;
     drawing.configure(settings);
+    const limit = drawing.sampleCapacity - 1;
+    const seed = seedRef.current;
+    if (
+      history &&
+      (seed?.drawing !== drawing ||
+        seed.history !== history ||
+        seed.limit !== limit)
+    ) {
+      for (const sample of history(limit)) drawing.sample(sample);
+      seedRef.current = { drawing, history, limit };
+    }
     drawing.sample(input);
     const handle = requestAnimationFrame(() =>
       perfMetrics.measure('inputTraceFrame', drawing.paint)
     );
     return () => cancelAnimationFrame(handle);
-  }, [input, settings]);
+  }, [history, input, settings]);
 
   return (
     <canvas ref={canvasRef} className="block w-full h-full min-w-0 min-h-0" />
