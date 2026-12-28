@@ -350,6 +350,30 @@ it('opens on the original, switches session lists, and rejects stale selections'
     processor.selectCapture(processor.snapshot().version, true)
   ).toThrow();
 });
+it('invalidates pit snapshots on source switches and same-session rescans', async () => {
+  const processor = new ReplayContextProcessor(
+    archiveOf({ '81269102': [2] }),
+    knownUsers(),
+    () => true,
+    archiveOf({ '81269102': [2] })
+  );
+  processor.init(session({ simMode: 'replay' }));
+  await settle();
+  const original = processor.snapshot();
+  processor.selectCapture(original.version, true);
+  const rebuilt = processor.snapshot();
+  expect(rebuilt.version).toBeGreaterThan(original.version);
+  await processor.reloadArchive();
+  const rescanned = processor.snapshot();
+  expect(rescanned).toMatchObject({
+    provenance: 'reconstructed',
+    archivedSessionNums: [2],
+  });
+  expect(rescanned.version).toBeGreaterThan(rebuilt.version);
+  processor.selectCapture(rescanned.version, false);
+  expect(processor.snapshot().version).toBeGreaterThan(rescanned.version);
+});
+
 it('opens a rebuilt-only event without inventing an original', async () => {
   const processor = new ReplayContextProcessor(
     archiveOf(),

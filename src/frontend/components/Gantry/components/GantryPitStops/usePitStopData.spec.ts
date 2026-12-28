@@ -98,7 +98,8 @@ describe('usePitStopData', () => {
           leagueClassPositionOut: 2,
         })),
       })
-      .mockResolvedValueOnce(null);
+      .mockResolvedValueOnce(snapshot(2))
+      .mockResolvedValueOnce(snapshot(3));
     mocks.replayVersion = 1;
     window.replayRebuildBridge = {
       getStops,
@@ -135,9 +136,16 @@ describe('usePitStopData', () => {
       mocks.replayVersion = 2;
       rerender();
       expect(result.current.sessionNum).toBeNull();
+      await waitFor(() => expect(result.current.sessionNum).toBe(0));
+      // A rescan advances the context version with the same provenance.
+      mocks.replayVersion = 3;
+      rerender();
+      expect(result.current.sessionNum).toBeNull();
+      await waitFor(() => expect(result.current.sessionNum).toBe(0));
       expect(getStops.mock.calls).toEqual([
         [1, 0],
         [2, 0],
+        [3, 0],
       ]);
     } finally {
       mocks.replayVersion = 0;

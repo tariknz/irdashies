@@ -75,8 +75,18 @@ export function createSessionHistoryStore<T>({
     }
   }
 
+  // A fresh reader must wait for the whole rebuild to commit or roll back
+  // before caching the file. Already loaded stores publish only on commit.
+  async function readCommitted() {
+    let readable = false;
+    await serializeRebuild(filePath, async () => {
+      readable = await read();
+    });
+    return readable;
+  }
+
   const load = () =>
-    (loaded ??= read().then((readable) => {
+    (loaded ??= readCommitted().then((readable) => {
       if (!readable) loaded = undefined;
       return readable;
     }));
