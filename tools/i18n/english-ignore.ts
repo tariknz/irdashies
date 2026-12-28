@@ -20,6 +20,11 @@ export const IGNORE: readonly IgnoreRule[] = [
     file: /(CountryFlag|carManufacturerMapping|seriesMapping|nationality|lmu\/cars|iracingCarClasses|trackAliases|brokenTracks|gantryPitStops)\.tsx?$/,
   },
   {
+    reason: 'Track ids the bundled dataset misspells',
+    file: /frontend\/utils\/trackData\.ts$/,
+    usage: /^field:(navarra speedmedium|oulton intbrittens|spielberg north)$/,
+  },
+  {
     reason: 'Car names and simulator IDs used to select pit service rules',
     file: /\/pitStop\/pitServiceRules\.ts$/,
     usage: /^field:(name|carIds)$/,
