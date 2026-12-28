@@ -104,6 +104,8 @@ export function createPreviewStorage() {
       };
     },
     getGarage61SearchInfo: async () => null,
+    getDetectedCorners: async () => null,
+    saveDetectedCorners: async () => undefined,
     getSessionBestLap: async () => null,
     clearSessionBest: async () => false,
   };

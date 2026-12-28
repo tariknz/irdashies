@@ -264,7 +264,7 @@ describe('LapTrace', () => {
     expect(screen.queryByTestId('garage61-logo')).toBeNull();
   });
 
-  it('says the optimal lap needs corner data on a track without it', () => {
+  it('says why the best lap is shown for an optimal lap that cannot be yet', () => {
     seedReference();
     useSessionStore.setState({
       session: {
@@ -275,10 +275,23 @@ describe('LapTrace', () => {
     const { unmount } = render(
       <LapTrace {...baseProps} referenceSource="optimal" />
     );
-    expect(screen.getByTestId('optimal-unavailable').textContent).toBe(
-      'No corner data for this track: showing My best lap'
+    const note = () => screen.queryByTestId('optimal-unavailable')?.textContent;
+    expect(note()).toBe("Detecting this track's corners: showing My best lap");
+
+    act(() => useLapTraceStore.setState({ detectionLaps: 3 }));
+    expect(note()).toBe('No corner data for this track: showing My best lap');
+
+    act(() =>
+      useLapTraceStore.setState({
+        detectedCorners: [{ brakeM: 900, slowestM: 1000, laps: 3 }],
+      })
     );
+    expect(note()).toBe('Optimal lap not complete yet: showing My best lap');
+
+    act(() => useLapTraceStore.setState({ optimalComplete: true }));
+    expect(note()).toBeUndefined();
     unmount();
+    useLapTraceStore.setState({ optimalComplete: false });
 
     render(<LapTrace {...baseProps} referenceSource="best" />);
     expect(screen.queryByTestId('optimal-unavailable')).toBeNull();
@@ -668,20 +681,36 @@ describe('LapTrace', () => {
       expect(document.querySelector('svg')).toBeTruthy();
     });
 
-    it('says the corners are not available when the track and layout have none', () => {
+    it('says how far corner detection is on a track without corner data', () => {
       const withTrack = (TrackName: string) =>
         useSessionStore.setState({
           session: { WeekendInfo: { TrackName } } as Session,
         });
-      const message = () => screen.queryByTestId('last-corner-unavailable');
+      const message = () => screen.queryByTestId('last-corner-notice');
       const tree = split('row', [box('corners'), box('plot')]);
 
-      // A track the bundled data does not know: said even before the first
-      // corner is driven, since no lap will ever bring the corners.
+      // A track the bundled data does not know: its corners are looked for in
+      // the driver's braking, and the panel says how that is going.
       seedReference();
       withTrack('no such track layout');
       const { unmount } = render(<LapTrace {...baseProps} layoutTree={tree} />);
-      expect(message()).toBeTruthy();
+      act(() => useLapTraceStore.setState({ detectionLaps: 1 }));
+      expect(message()?.textContent).toBe(
+        'No corner data for this track. Detecting corners from your braking: 1 of 3 clean laps'
+      );
+      // Three clean laps without braking: there is nothing to detect.
+      act(() => useLapTraceStore.setState({ detectionLaps: 3 }));
+      expect(message()?.textContent).toBe(
+        'Corners are not available for this track and layout'
+      );
+      act(() =>
+        useLapTraceStore.setState({
+          detectedCorners: [{ brakeM: 900, slowestM: 1000, laps: 3 }],
+        })
+      );
+      expect(message()?.textContent).toBe(
+        'No corner data for this track. Corners detected from your braking.'
+      );
       unmount();
 
       // A known track and layout: the rows, no message.

@@ -131,17 +131,24 @@ describe('LastCornerPanel', () => {
     expect(screen.queryByText('-0.14')).toBeNull();
   });
 
-  it('says the corners are not available, in the box the rows would fill', () => {
-    render(
-      <LastCornerPanel {...defaultProps} entries={[]} count={3} unavailable />
+  it('says a notice below the rows, and keeps its size when it changes', () => {
+    const notices = ['Short.', 'A much longer notice. '.repeat(6).trim()];
+    const props = { ...defaultProps, count: 3, notices };
+    const { rerender } = render(
+      <LastCornerPanel {...props} entries={[]} notice={notices[0]} />
     );
 
-    expect(
-      screen.getByText('Corners are not available for this track and layout')
-    ).toBeTruthy();
-    expect(panel().children).toHaveLength(1);
-    // The same size as the three rows, so the trace beside it stays put.
-    expect(panel().style.height).toBe(`${3 * (16 + 2)}px`);
+    // The three rows keep their slots, and the notice comes last.
+    expect(panel().children).toHaveLength(4);
+    expect(panel().lastElementChild?.textContent).toBe(notices[0]);
+    const height = parseFloat(panel().style.height);
+    expect(height).toBeGreaterThan(3 * (16 + 2));
+
+    rerender(
+      <LastCornerPanel {...props} entries={[entry()]} notice={notices[1]} />
+    );
+    expect(panel().lastElementChild?.textContent).toBe(notices[1]);
+    expect(parseFloat(panel().style.height)).toBe(height);
   });
 
   it('pads a partial history up to the configured count', () => {

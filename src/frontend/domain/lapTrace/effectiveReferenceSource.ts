@@ -6,8 +6,8 @@ import type { ActiveSimulator, LapTraceSource } from '@irdashies/types';
  *
  * - The same-car session best comes from LMU's per-car inputs, which iRacing
  *   does not publish.
- * - The optimal lap is built corner by corner, so it needs the track's corners
- *   in the bundled track data.
+ * - The optimal lap is built corner by corner, so it needs the track's corners:
+ *   see useOptimalLapAvailable.
  *
  * The saved choice is kept, and applies again where it can. Before the sim or
  * the track is known the saved choice stands, so nothing briefly loads the
@@ -16,10 +16,10 @@ import type { ActiveSimulator, LapTraceSource } from '@irdashies/types';
 export const effectiveReferenceSource = (
   saved: LapTraceSource,
   simulator: ActiveSimulator | null,
-  trackHasCorners?: boolean
+  optimalLapAvailable?: boolean
 ): LapTraceSource =>
   (saved === 'session' && simulator === 'iracing') ||
-  (saved === 'optimal' && trackHasCorners === false)
+  (saved === 'optimal' && optimalLapAvailable === false)
     ? 'best'
     : saved;
 

@@ -222,6 +222,47 @@ export const LatestCornerEmphasis: Story = {
   args: { latestScale: 1.5 },
 };
 
+const DETECTING =
+  'No corner data for this track. Detecting corners from your braking: 1 of 3 clean laps';
+const DETECTED =
+  'No corner data for this track. Corners detected from your braking.';
+const NONE = 'Corners are not available for this track and layout';
+const notices = [DETECTING, DETECTED, NONE];
+
+/** A track without corner data, before three clean laps have been driven. */
+export const DetectingCorners: Story = {
+  args: { entries: [], latestScale: 1.4, notice: DETECTING, notices },
+};
+
+/** The same track once its corners are known. The panel keeps its size. */
+export const DetectedCorners: Story = {
+  args: { latestScale: 1.4, notice: DETECTED, notices },
+};
+
+/** Three clean laps without braking, as on an oval: nothing to detect. */
+export const NoCornersToDetect: Story = {
+  args: { entries: [], latestScale: 1.4, notice: NONE, notices },
+};
+
+/** Beside the trace in a short widget: the oldest rows make way for the notice. */
+export const DetectedCornersShort: Story = {
+  args: {
+    placement: 'right',
+    latestScale: 1.4,
+    showApexSpeed: false,
+    notice: DETECTED,
+    notices,
+  },
+  decorators: [
+    (Story) => (
+      <div className="flex h-[84px] w-[396px] flex-row gap-1.5 bg-slate-900 p-1.5">
+        <Story />
+        <div className="flex-1 rounded-sm bg-slate-800/60" />
+      </div>
+    ),
+  ],
+};
+
 const timedSequence: LastCornerPanelEntry[] = [
   { ...sequence[0], cornerTimeSec: 4.32 },
   { ...sequence[1], cornerTimeSec: 6.18 },

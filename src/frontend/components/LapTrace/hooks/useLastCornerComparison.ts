@@ -3,13 +3,14 @@ import type { LovelyTrackSection } from '@irdashies/types';
 import {
   getChannelSnapshotStore,
   subscribeLapFinishing,
+  useLapCorners,
   useLapTraceStore,
   useLovelyTrackData,
 } from '@irdashies/context';
 import { useT, type Translate } from '@irdashies/i18n';
 import { compareCorner } from '../../../domain/lapTrace/cornerComparison';
 import type { SamplePoint } from '../../../domain/lapTrace/optimalLap';
-import { keptCornerSections } from '../../../domain/lapTrace/trackCorners';
+import { brakePointsWithin } from '../../../domain/lapTrace/detectedCorners';
 import {
   assignCornerBrakePoints,
   brakeReleasesFor,
@@ -197,19 +198,20 @@ const labelCorners = (
 const NO_LABELS: string[] = [];
 
 /**
- * Every corner on the current track, in lap order. Memoised on the bundled
- * track data alone, so the two hooks below share one pass over it per track
- * rather than each doing their own.
+ * Every corner on the current track, in lap order: from the bundled track data,
+ * or detected from the driver's braking where that has none.
  */
-const useTrackCorners = (enabled: boolean): PanelCorner[] => {
+const useTrackCorners = (
+  enabled: boolean
+): { corners: PanelCorner[]; detected: boolean } => {
   const { sections } = useLovelyTrackData();
+  const { corners, detected } = useLapCorners(sections);
 
-  return useMemo(() => {
+  return useMemo(
     // Nothing below is worth doing for a panel that is switched off.
-    if (!enabled) return [];
-
-    return splitCorners(keptCornerSections(sections));
-  }, [sections, enabled]);
+    () => ({ corners: enabled ? splitCorners(corners) : [], detected }),
+    [corners, detected, enabled]
+  );
 };
 
 /** The label of each corner, parallel to `corners`. */
@@ -239,7 +241,9 @@ export const useLastCornerLabels = (
   enabled: boolean,
   labelStyle: LastCornerLabelStyle = 'name'
 ): string[] => {
-  return useCornerLabels(useTrackCorners(enabled), labelStyle);
+  const { corners, detected } = useTrackCorners(enabled);
+  // A detected corner has no name, only its number.
+  return useCornerLabels(corners, detected ? 'number' : labelStyle);
 };
 
 export const useLastCornerComparison = (
@@ -256,8 +260,10 @@ export const useLastCornerComparison = (
   const referenceLap = useLapTraceStore((s) => s.referenceLap);
   const trackLengthM = useLapTraceStore((s) => s.trackLengthM);
 
-  const corners = useTrackCorners(enabled);
-  const labels = useCornerLabels(corners, labelStyle);
+  const { corners, detected } = useTrackCorners(enabled);
+  const labels = useCornerLabels(corners, detected ? 'number' : labelStyle);
+  // A detected corner already includes the run-up to its braking.
+  const lookbackM = detected ? 0 : BRAKE_POINT_LOOKBACK_M;
 
   /**
    * The reference lap's brake point for each corner, parallel to `corners`.
@@ -273,6 +279,7 @@ export const useLastCornerComparison = (
     const brakePointsM = referenceLap
       ? selectBrakeCuePoints(referenceLap, { minPeak: brakeCueMinPeak })
       : NO_BRAKE_POINTS;
+    if (detected) return brakePointsWithin(corners, brakePointsM, trackLengthM);
     return assignCornerBrakePoints({
       cornerStartPcts: corners.map((c) => c.start_pct),
       cornerEndPcts: corners.map((c) => c.end_pct),
@@ -291,7 +298,7 @@ export const useLastCornerComparison = (
       trackLengthM,
       maxLeadM: BRAKE_POINT_LOOKBACK_M,
     });
-  }, [corners, referenceLap, trackLengthM, brakeCueMinPeak]);
+  }, [corners, detected, referenceLap, trackLengthM, brakeCueMinPeak]);
 
   const [entries, setEntries] = useState<RecordedCorner[]>(NOTHING_RECORDED);
   const entriesRef = useRef<RecordedCorner[]>(NOTHING_RECORDED);
@@ -402,7 +409,7 @@ export const useLastCornerComparison = (
               driverBrakeOnCount: activeLap.events.brakeOnCount,
               cornerStartM: corner.start_pct * trackLengthM,
               cornerEndM: corner.end_pct * trackLengthM,
-              lookbackM: BRAKE_POINT_LOOKBACK_M,
+              lookbackM,
             });
 
       return {
@@ -547,7 +554,7 @@ export const useLastCornerComparison = (
       p.lapSerial = -1;
       replayRef.current = false;
     };
-  }, [corners, enabled, clearHistory, addCompletedCorner]);
+  }, [corners, enabled, lookbackM, clearHistory, addCompletedCorner]);
 
   // Labelled when shown, so a new label style or language relabels the
   // history instead of clearing it. A corner of another track is not in

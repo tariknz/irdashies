@@ -226,6 +226,17 @@ export class OptimalLapTracker {
     return this.spans.length > 0 && this.best.every((slice) => slice !== null);
   }
 
+  /**
+   * Whether a lap before this one still has improvements to merge. Changing
+   * the segments now would drop them.
+   */
+  hasUnmergedLaps(currentSerial: number): boolean {
+    return (
+      this.candidates.some((c) => c.lapSerial < currentSerial) ||
+      [...this.staged.keys()].some((serial) => serial < currentSerial)
+    );
+  }
+
   /** The optimal lap time: the sum of the segment times. */
   get lapTimeSec(): number {
     return this.isComplete

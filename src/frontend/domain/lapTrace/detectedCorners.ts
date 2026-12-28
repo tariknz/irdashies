@@ -1,0 +1,288 @@
+/**
+ * Corners found from the driver's own braking, for tracks whose corners are not
+ * in the bundled track data.
+ *
+ * Every clean lap is judged once, after the line. A braking zone seen on
+ * CONFIRM_LAPS clean laps in a row becomes a corner; a corner the driver no
+ * longer brakes for is removed. The laps judged are the driver's own, never the
+ * reference, which may be imported or change on any lap.
+ */
+
+import type {
+  DetectedCorner,
+  DetectedCorners,
+  LapTraceEvents,
+  LapTraceSamples,
+  LovelyTrackSection,
+} from '@irdashies/types';
+import {
+  indexAtOrBefore,
+  maxOver,
+  valueAtDistance,
+} from '@irdashies/shared/lapTrace/lapSamples';
+import { MAX_DETECTED_CORNERS } from '@irdashies/shared/lapTrace/detectedCornersRecord';
+import { PEDAL_ON_THRESHOLD } from '@irdashies/utils/lapTrace/pedalEvents';
+import {
+  BRAKE_CUE_ZONE_SEARCH_M,
+  selectBrakeCuePoints,
+} from './brakeCuePoints';
+
+/** Clean laps in a row a braking zone must show on to become a corner. */
+export const CONFIRM_LAPS = 3;
+
+/** Laps slower than this share of the best lap neither add nor remove corners. */
+export const MAX_LAP_TIME_RATIO = 1.07;
+
+/** How far apart two laps can slow down and still mean the same corner. */
+export const CORNER_MATCH_M = 50;
+
+/** Track counted as the corner before its brake point and after its slowest. */
+export const CORNER_MARGIN_M = 100;
+
+/**
+ * Where a corner next to the start line begins. A lap's first sample lands up
+ * to a few metres past the line, and a corner is only timed from its start.
+ */
+const FIRST_SAMPLE_M = 5;
+
+export const NO_DETECTED_CORNERS: DetectedCorners = { corners: [], laps: 0 };
+
+export interface JudgedLap {
+  samples: LapTraceSamples;
+  events: LapTraceEvents;
+  trackLengthM: number;
+}
+
+/** Whether a lap is quick enough to judge, against the best lap before it. */
+export const isLapJudged = (lapTimeSec: number, bestLapTimeSec: number) =>
+  lapTimeSec > 0 && !(lapTimeSec > bestLapTimeSec * MAX_LAP_TIME_RATIO);
+
+export const isConfirmed = (corner: DetectedCorner) =>
+  corner.laps >= CONFIRM_LAPS;
+
+interface BrakingZone {
+  brakeM: number;
+  slowestM: number;
+}
+
+/** Where the car is slowest over [fromM, toM]. */
+const slowestPointM = (
+  samples: LapTraceSamples,
+  fromM: number,
+  toM: number
+): number => {
+  let slowestM = fromM;
+  let slowest = valueAtDistance(samples, samples.speed, fromM);
+  for (
+    let i = indexAtOrBefore(samples, fromM) + 1;
+    i < samples.length && samples.distanceM[i] <= toM;
+    i += 1
+  ) {
+    if (samples.speed[i] < slowest) {
+      slowest = samples.speed[i];
+      slowestM = samples.distanceM[i];
+    }
+  }
+  return slowestM;
+};
+
+/** The lap's braking zones, in order. One that crosses the line is left out. */
+const brakingZones = (lap: JudgedLap, minPeak: number): BrakingZone[] => {
+  const { samples, events } = lap;
+  const brakeOnM = selectBrakeCuePoints(lap, { minPeak });
+  const lastReleaseM = events.brakeOffM[events.brakeOffM.length - 1] ?? -1;
+  const zones: BrakingZone[] = [];
+  brakeOnM.forEach((brakeM, i) => {
+    if (brakeM >= lastReleaseM) return;
+    const toM = Math.min(
+      brakeM + BRAKE_CUE_ZONE_SEARCH_M,
+      brakeOnM[i + 1] ?? lap.trackLengthM
+    );
+    zones.push({ brakeM, slowestM: slowestPointM(samples, brakeM, toM) });
+  });
+  return zones;
+};
+
+/** The zone each corner matches, nearest pairs first, each used once. */
+const matchZones = (
+  corners: readonly DetectedCorner[],
+  zones: readonly BrakingZone[]
+): Map<number, number> => {
+  const pairs = corners
+    .flatMap((corner, c) =>
+      zones.map((zone, z) => ({
+        c,
+        z,
+        apartM: Math.abs(corner.slowestM - zone.slowestM),
+      }))
+    )
+    .filter((pair) => pair.apartM <= CORNER_MATCH_M)
+    .sort((a, b) => a.apartM - b.apartM);
+  const matches = new Map<number, number>();
+  const taken = new Set<number>();
+  for (const { c, z } of pairs) {
+    if (matches.has(c) || taken.has(z)) continue;
+    matches.set(c, z);
+    taken.add(z);
+  }
+  return matches;
+};
+
+export interface CornerStretch {
+  startM: number;
+  endM: number;
+}
+
+/**
+ * The stretch of road each corner covers. Where two would overlap they meet
+ * midway between the first one's slowest point and the next one's brake point.
+ */
+export const cornerStretches = (
+  corners: readonly DetectedCorner[],
+  trackLengthM: number
+): CornerStretch[] => {
+  const stretches = corners.map(({ brakeM, slowestM }) => ({
+    startM: Math.max(FIRST_SAMPLE_M, brakeM - CORNER_MARGIN_M),
+    endM: Math.min(trackLengthM, slowestM + CORNER_MARGIN_M),
+  }));
+  for (let i = 1; i < stretches.length; i += 1) {
+    if (stretches[i].startM >= stretches[i - 1].endM) continue;
+    const meetM = (corners[i - 1].slowestM + corners[i].brakeM) / 2;
+    stretches[i - 1].endM = meetM;
+    stretches[i].startM = meetM;
+  }
+  return stretches;
+};
+
+const brakedWithin = (
+  { samples }: JudgedLap,
+  { startM, endM }: CornerStretch,
+  minPeak: number
+): boolean => {
+  const peak = maxOver(
+    samples,
+    samples.brake,
+    Math.max(startM, samples.distanceM[0]),
+    Math.min(endM, samples.distanceM[samples.length - 1])
+  );
+  // At a setting of 0 a foot off the pedal is still no braking. An unknown
+  // peak removes nothing.
+  return !(peak < Math.max(minPeak, PEDAL_ON_THRESHOLD));
+};
+
+/**
+ * The corners after one more clean lap. `minPeak` is the Minimum Brake Pressure
+ * setting, so a corner is what the rest of the widget calls a braking zone.
+ */
+export const judgeLap = (
+  known: DetectedCorners,
+  lap: JudgedLap,
+  minPeak: number
+): DetectedCorners => {
+  if (lap.samples.length < 2) return known;
+  const zones = brakingZones(lap, minPeak);
+  const matches = matchZones(known.corners, zones);
+  const matchedZones = new Set(matches.values());
+
+  const confirmed = known.corners.filter(isConfirmed);
+  const stretches = cornerStretches(confirmed, lap.trackLengthM);
+
+  const kept = known.corners.flatMap((corner, c): DetectedCorner[] => {
+    const z = matches.get(c);
+    if (isConfirmed(corner)) {
+      const stretch = stretches[confirmed.indexOf(corner)];
+      return z !== undefined || brakedWithin(lap, stretch, minPeak)
+        ? [corner]
+        : [];
+    }
+    if (z === undefined) return [];
+    const laps = corner.laps + 1;
+    const average = (mean: number, value: number) =>
+      mean + (value - mean) / laps;
+    return [
+      {
+        brakeM: average(corner.brakeM, zones[z].brakeM),
+        slowestM: average(corner.slowestM, zones[z].slowestM),
+        laps,
+      },
+    ];
+  });
+
+  const added = zones
+    .filter(
+      (zone, z) =>
+        !matchedZones.has(z) &&
+        !stretches.some(
+          ({ startM, endM }) => zone.slowestM >= startM && zone.slowestM < endM
+        )
+    )
+    .map((zone) => ({ ...zone, laps: 1 }));
+
+  return {
+    corners: [...kept, ...added]
+      .sort((a, b) => a.slowestM - b.slowestM)
+      .slice(0, MAX_DETECTED_CORNERS),
+    laps: Math.min(CONFIRM_LAPS, known.laps + 1),
+  };
+};
+
+/**
+ * How far detection is before the first corner is confirmed: clean laps so far,
+ * or CONFIRM_LAPS once enough were driven and there is no braking to go on.
+ */
+export const detectionLaps = ({ corners, laps }: DetectedCorners): number =>
+  corners.length > 0
+    ? Math.max(...corners.map((corner) => corner.laps))
+    : Math.min(CONFIRM_LAPS, laps);
+
+/** The list placed on a track length that differs slightly between sessions. */
+export const rescaleCorners = (
+  known: DetectedCorners,
+  ratio: number
+): DetectedCorners =>
+  ratio === 1
+    ? known
+    : {
+        ...known,
+        corners: known.corners.map((corner) => ({
+          ...corner,
+          brakeM: corner.brakeM * ratio,
+          slowestM: corner.slowestM * ratio,
+        })),
+      };
+
+/** Confirmed corners in the shape the bundled track data has. */
+export const detectedSections = (
+  confirmed: readonly DetectedCorner[],
+  trackLengthM: number
+): LovelyTrackSection[] => {
+  if (!(trackLengthM > 0)) return [];
+  return cornerStretches(confirmed, trackLengthM).map(
+    ({ startM, endM }, i) => ({
+      section_id: `detected-${i + 1}`,
+      name: `T${i + 1}`,
+      type: 'corner',
+      start_pct: startM / trackLengthM,
+      end_pct: endM / trackLengthM,
+      length_pct: (endM - startM) / trackLengthM,
+    })
+  );
+};
+
+/**
+ * The reference lap's brake point for each corner: the first inside its stretch.
+ * A detected stretch already includes the run-up to its braking, so nothing is
+ * searched for before it.
+ */
+export const brakePointsWithin = (
+  sections: readonly LovelyTrackSection[],
+  brakePointsM: Float32Array,
+  trackLengthM: number
+): (number | null)[] =>
+  sections.map(
+    ({ start_pct, end_pct }) =>
+      brakePointsM.find(
+        (pointM) =>
+          pointM >= start_pct * trackLengthM && pointM < end_pct * trackLengthM
+      ) ?? null
+  );

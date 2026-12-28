@@ -1,0 +1,394 @@
+import { act, cleanup, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type {
+  ChannelBridge,
+  DetectedCornersRecord,
+  LapTraceBridge,
+  LapTraceRecord,
+  LapTraceSampleSnapshot,
+  LapTraceSource,
+  Session,
+} from '@irdashies/types';
+import { effectiveReferenceSource } from '../../domain/lapTrace/effectiveReferenceSource';
+import { useOptimalLapAvailable } from '../../domain/lapTrace/useOptimalLapAvailable';
+import { useLastCornerComparison } from '../../components/LapTrace/hooks/useLastCornerComparison';
+import { makeSyntheticLapTrace } from '../../domain/lapTrace/syntheticLap';
+import { useSessionStore } from '../SessionStore/SessionStore';
+import { runPendingLapTraceWork, useLapTraceStore } from './LapTraceStore';
+import { useLapTraceRecorder } from './useLapTraceRecorder';
+
+vi.mock('@irdashies/utils/logger', () => ({
+  default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+const TRACK_M = 4000;
+const CORNERS = [1000, 2500];
+
+/** What is on disk: it outlives the recorder, as it does the app. */
+let laps: Map<string, LapTraceRecord>;
+let corners: Map<string, DetectedCornersRecord>;
+let bridge: LapTraceBridge;
+const readCorners =
+  vi.fn<
+    (trackId: number, carPath: string) => Promise<DetectedCornersRecord | null>
+  >();
+let deliver: ((sample: LapTraceSampleSnapshot) => void)[];
+let clock: number;
+let lastLapTime: number;
+let incidentCount: number;
+let version = 0;
+
+const settle = () =>
+  act(async () => {
+    runPendingLapTraceWork();
+    for (let i = 0; i < 20; i += 1) await Promise.resolve();
+  });
+
+const setSession = ({
+  trackName = 'no such track',
+  carPath = 'gt3',
+  trackId = 2,
+  subSessionId = 3,
+} = {}) =>
+  act(async () => {
+    useSessionStore.setState({
+      session: {
+        WeekendInfo: {
+          TrackName: trackName,
+          TrackID: trackId,
+          SubSessionID: subSessionId,
+          TrackLength: `${TRACK_M / 1000} km`,
+          TrackConfigName: 'Full',
+        },
+        DriverInfo: {
+          DriverCarIdx: 0,
+          Drivers: [{ CarIdx: 0, CarPath: carPath }],
+        },
+      } as unknown as Session,
+    });
+  });
+
+const send = (sample: Partial<LapTraceSampleSnapshot>) => {
+  const full: LapTraceSampleSnapshot = {
+    sessionTime: clock,
+    lapDistPct: 0,
+    throttle: 1,
+    brake: 0,
+    speed: 60,
+    gear: 4,
+    brakeAbsActive: false,
+    onPitRoad: false,
+    isOnTrack: true,
+    sessionNum: 0,
+    lastLapTime,
+    lapCompleted: 0,
+    incidentCount,
+    simLapInvalidated: false,
+    offTrack: false,
+    trackLimitsPoints: 0,
+    ...sample,
+    version: ++version,
+  };
+  for (const callback of [...deliver]) callback(full);
+};
+
+/** Where the car is on its lap, and when that lap started. */
+let positionM: number;
+let lapStart: number;
+let lapsDriven: number;
+
+/** To the end of the lap being driven, then a second into the next one. */
+const drive = async (
+  apexesM: number[],
+  { topSpeedMs = 60, incidents = 0 } = {}
+) => {
+  const { samples } = makeSyntheticLapTrace({
+    trackLengthM: TRACK_M,
+    sampleSpacingM: 2,
+    cornerApexesM: apexesM,
+    apexSpeedsMs: [40],
+    topSpeedMs,
+  });
+  act(() => {
+    for (let i = 1; i < samples.length; i += 1) {
+      if (samples.distanceM[i] <= positionM) continue;
+      clock += samples.timeSec[i] - samples.timeSec[i - 1];
+      if (samples.distanceM[i] === 600) incidentCount += incidents;
+      send({
+        lapDistPct: samples.distanceM[i] / TRACK_M,
+        throttle: samples.throttle[i],
+        brake: samples.brake[i],
+        speed: samples.speed[i],
+      });
+    }
+  });
+  lapsDriven += 1;
+  for (positionM = 1; positionM < 70; positionM += 2) {
+    clock += 2 / topSpeedMs;
+    act(() => {
+      if (positionM === 1) {
+        // The official time arrives a few frames later, and no two are equal.
+        const lapTimeSec = clock - lapStart + lapsDriven * 1e-4;
+        lapStart = clock;
+        send({ lapDistPct: positionM / TRACK_M });
+        lastLapTime = lapTimeSec;
+      } else {
+        send({ lapDistPct: positionM / TRACK_M });
+      }
+    });
+    await settle();
+  }
+};
+
+const mount = async (source: LapTraceSource = 'best') => {
+  const view = renderHook(() => {
+    const available = useOptimalLapAvailable();
+    useLapTraceRecorder(effectiveReferenceSource(source, 'iracing', available));
+    return useLastCornerComparison(true, 'name');
+  });
+  await settle();
+  return view;
+};
+
+const state = () => useLapTraceStore.getState();
+const slowest = () =>
+  state().detectedCorners.map(({ slowestM }) => Math.round(slowestM / 10) * 10);
+
+describe('corner detection while driving', () => {
+  beforeEach(async () => {
+    laps = new Map();
+    corners = new Map();
+    readCorners.mockReset();
+    readCorners.mockImplementation(
+      async (id, car) => corners.get(`${id}:${car}`) ?? null
+    );
+    bridge = {
+      getLapTrace: vi.fn(
+        async (id, car, kind) => laps.get(`${id}:${car}:${kind}`) ?? null
+      ),
+      saveLapTrace: vi.fn(async (id, car, kind, record) => {
+        laps.set(`${id}:${car}:${kind}`, record);
+      }),
+      clearLapTrace: vi.fn(async (id, car, kind) => {
+        laps.delete(`${id}:${car}:${kind}`);
+      }),
+      getDetectedCorners: readCorners,
+      saveDetectedCorners: vi.fn(async (id, car, record) => {
+        corners.set(`${id}:${car}`, structuredClone(record));
+      }),
+      onReferenceUpdated: () => () => undefined,
+      onClearBestLap: () => () => undefined,
+    } as unknown as LapTraceBridge;
+    window.lapTraceBridge = bridge;
+    deliver = [];
+    window.channelBridge = {
+      subscribe: (channel: string, callback: (value: unknown) => void) => {
+        if (channel !== 'lap-trace.sample') return () => undefined;
+        deliver.push(callback);
+        return () => {
+          deliver = deliver.filter((other) => other !== callback);
+        };
+      },
+    } as unknown as ChannelBridge;
+    clock = 100;
+    lapStart = 100;
+    positionM = 0;
+    lapsDriven = 0;
+    incidentCount = 0;
+    lastLapTime = 0;
+    state().reset();
+    await setSession();
+  });
+
+  afterEach(() => {
+    cleanup();
+    delete window.lapTraceBridge;
+    delete (window as { channelBridge?: ChannelBridge }).channelBridge;
+    state().reset();
+    useSessionStore.getState().resetSession();
+  });
+
+  it('finds the corners in three clean laps, then lists them as T1 and T2', async () => {
+    const { result } = await mount();
+    await drive(CORNERS);
+    expect(state().detectionLaps).toBe(1);
+    await drive(CORNERS);
+    expect(state().detectionLaps).toBe(2);
+    expect(slowest()).toEqual([]);
+
+    await drive(CORNERS);
+    expect(slowest()).toEqual(CORNERS);
+
+    await drive(CORNERS);
+    expect(result.current.map((entry) => entry.label)).toEqual(['T2', 'T1']);
+    expect(result.current.every((entry) => entry.brakePointDeltaM === 0)).toBe(
+      true
+    );
+  });
+
+  it('carries on after a restart, unconfirmed laps included', async () => {
+    const first = await mount();
+    await drive(CORNERS);
+    await drive(CORNERS);
+    first.unmount();
+
+    await mount();
+    expect(state().detectionLaps).toBe(2);
+    await drive(CORNERS);
+    expect(slowest()).toEqual(CORNERS);
+  });
+
+  it('removes a corner taken without braking, on screen and on disk', async () => {
+    await mount();
+    for (let i = 0; i < 3; i += 1) await drive(CORNERS);
+    await drive([1000]);
+
+    expect(slowest()).toEqual([1000]);
+    expect(corners.get('2:gt3')?.corners).toHaveLength(1);
+  });
+
+  it('ignores laps over 107% of the best, and laps that are not clean', async () => {
+    await mount();
+    for (let i = 0; i < 3; i += 1) await drive(CORNERS);
+
+    await drive([1000], { topSpeedMs: 45 });
+    await drive([1000], { incidents: 1 });
+    expect(slowest()).toEqual(CORNERS);
+  });
+
+  it('keeps one list per car, and keeps it through a new session', async () => {
+    await mount();
+    for (let i = 0; i < 3; i += 1) await drive(CORNERS);
+
+    await setSession({ subSessionId: 4 });
+    await settle();
+    expect(slowest()).toEqual(CORNERS);
+
+    await setSession({ carPath: 'gt4' });
+    await settle();
+    expect(slowest()).toEqual([]);
+
+    await setSession({ carPath: 'gt3' });
+    await settle();
+    expect(slowest()).toEqual(CORNERS);
+  });
+
+  it('reads the list back after a disconnect', async () => {
+    await mount();
+    for (let i = 0; i < 3; i += 1) await drive(CORNERS);
+    act(() => state().reset());
+    expect(slowest()).toEqual([]);
+
+    act(() => send({ lapDistPct: 0.1 }));
+    await settle();
+    expect(slowest()).toEqual(CORNERS);
+  });
+
+  it('judges no lap until the stored list has been read, nor saves over a failed read', async () => {
+    let finishRead: (record: null) => void = () => undefined;
+    readCorners.mockReturnValueOnce(
+      new Promise((resolve) => (finishRead = resolve))
+    );
+    const first = await mount();
+    await drive(CORNERS);
+    expect(state().detectionLaps).toBe(0);
+    expect(bridge.saveDetectedCorners).not.toHaveBeenCalled();
+    await act(async () => finishRead(null));
+    first.unmount();
+
+    readCorners.mockRejectedValueOnce(new Error('x'));
+    await mount();
+    await drive(CORNERS);
+    expect(state().detectionLaps).toBe(1);
+    expect(bridge.saveDetectedCorners).not.toHaveBeenCalled();
+  });
+
+  it('ignores a list from another layout', async () => {
+    corners.set('2:gt3', {
+      schemaVersion: 1,
+      trackConfigName: 'Short',
+      trackLengthM: TRACK_M,
+      laps: 3,
+      corners: [{ brakeM: 100, slowestM: 200, laps: 3 }],
+    });
+    await mount();
+    expect(slowest()).toEqual([]);
+  });
+
+  it('never runs on a track with corner data', async () => {
+    await setSession({ trackName: 'lagunaseca' });
+    await mount();
+    for (let i = 0; i < 3; i += 1) await drive(CORNERS);
+    expect(slowest()).toEqual([]);
+    expect(bridge.saveDetectedCorners).not.toHaveBeenCalled();
+  });
+
+  describe('with the optimal lap chosen', () => {
+    const shown = () => state().referenceLap?.source.kind;
+
+    it('shows the best lap until the first optimal lap is complete', async () => {
+      await mount('optimal');
+      for (let i = 0; i < 3; i += 1) {
+        await drive(CORNERS);
+        expect(shown()).toBe('best');
+      }
+      // The corners are known; the optimal lap is built from here on.
+      expect(slowest()).toEqual(CORNERS);
+      await drive(CORNERS);
+      await drive(CORNERS);
+      expect(shown()).toBe('optimal');
+    });
+
+    it('keeps the optimal lap when a corner is removed', async () => {
+      await mount('optimal');
+      for (let i = 0; i < 5; i += 1) await drive(CORNERS);
+      const before = state().referenceLap?.lapTimeSec ?? 0;
+
+      await drive([1000]);
+      expect(slowest()).toEqual([1000]);
+      expect(shown()).toBe('optimal');
+      // The lap that removed it was the quicker one there, and still counts.
+      expect(state().referenceLap?.lapTimeSec).toBeLessThan(before);
+      expect(laps.get('2:gt3:optimal')?.lapTimeSec).toBeLessThan(before);
+    });
+
+    it('falls back to the best lap when no corner is left, and keeps the file', async () => {
+      await mount('optimal');
+      for (let i = 0; i < 5; i += 1) await drive(CORNERS);
+      await drive([]);
+      expect(slowest()).toEqual([]);
+      expect(shown()).toBe('best');
+      expect(laps.has('2:gt3:optimal')).toBe(true);
+    });
+
+    it.each(['corners', 'optimal lap'])(
+      'brings back the optimal lap after a restart when the %s load last',
+      async (last) => {
+        const first = await mount('optimal');
+        for (let i = 0; i < 5; i += 1) await drive(CORNERS);
+        first.unmount();
+
+        let release: () => void = () => undefined;
+        const held = new Promise<void>((resolve) => (release = resolve));
+        if (last === 'corners') {
+          readCorners.mockImplementation(async (id, car) => {
+            await held;
+            return corners.get(`${id}:${car}`) ?? null;
+          });
+        } else {
+          vi.mocked(bridge.getLapTrace).mockImplementation(
+            async (id, car, kind) => {
+              if (kind === 'optimal') await held;
+              return laps.get(`${id}:${car}:${kind}`) ?? null;
+            }
+          );
+        }
+        await mount('optimal');
+        expect(shown()).toBe('best');
+        await act(async () => release());
+        await settle();
+        expect(shown()).toBe('optimal');
+      }
+    );
+  });
+});

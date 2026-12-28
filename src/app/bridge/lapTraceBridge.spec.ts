@@ -22,6 +22,14 @@ vi.mock('../storage/lapTraces', () => ({
   clearLapTrace: mockClearLapTrace,
 }));
 
+const mockGetDetectedCorners = vi.hoisted(() => vi.fn());
+const mockSaveDetectedCorners = vi.hoisted(() => vi.fn());
+
+vi.mock('../storage/detectedCorners', () => ({
+  getDetectedCorners: mockGetDetectedCorners,
+  saveDetectedCorners: mockSaveDetectedCorners,
+}));
+
 const mockGetGarage61LastFolder = vi.hoisted(() => vi.fn());
 const mockSetGarage61LastFolder = vi.hoisted(() => vi.fn());
 const mockGetIbtLastFolder = vi.hoisted(() => vi.fn());
@@ -131,13 +139,59 @@ describe('lapTraceBridge', () => {
       'lapTrace:fetchFromGarage61',
       'lapTrace:get',
       'lapTrace:getCurrentBestLapInfo',
+      'lapTrace:getDetectedCorners',
       'lapTrace:getGarage61SearchInfo',
       'lapTrace:getSessionBestLap',
       'lapTrace:pickAndParseIbt',
       'lapTrace:pickGarage61Csv',
       'lapTrace:requestClearOptimalLap',
       'lapTrace:save',
+      'lapTrace:saveDetectedCorners',
     ]);
+  });
+
+  describe('detected corners', () => {
+    const record = {
+      schemaVersion: 1,
+      trackConfigName: 'Full',
+      trackLengthM: 4000,
+      laps: 3,
+      corners: [{ brakeM: 500, slowestM: 620, laps: 3 }],
+    };
+    const save = (...args: unknown[]) =>
+      handlers.get('lapTrace:saveDetectedCorners')?.({}, ...args);
+
+    it('saves and reads a valid list', async () => {
+      await save(12, 'car', record);
+      expect(mockSaveDetectedCorners).toHaveBeenCalledWith(12, 'car', record);
+
+      mockGetDetectedCorners.mockResolvedValue(record);
+      await expect(
+        handlers.get('lapTrace:getDetectedCorners')?.({}, 12, 'car')
+      ).resolves.toEqual(record);
+    });
+
+    it.each([
+      ['no track', 0, 'car', record],
+      ['no car', 12, '', record],
+      ['another schema', 12, 'car', { ...record, schemaVersion: 2 }],
+      ['no track length', 12, 'car', { ...record, trackLengthM: 0 }],
+      [
+        'a corner without a position',
+        12,
+        'car',
+        { ...record, corners: [{ brakeM: Number.NaN, slowestM: 1, laps: 1 }] },
+      ],
+      [
+        'too many corners',
+        12,
+        'car',
+        { ...record, corners: Array(257).fill(record.corners[0]) },
+      ],
+    ])('refuses a list with %s', async (_name, trackId, carPath, value) => {
+      await expect(save(trackId, carPath, value)).rejects.toThrow(TypeError);
+      expect(mockSaveDetectedCorners).not.toHaveBeenCalled();
+    });
   });
 
   describe('lapTrace:getGarage61SearchInfo', () => {

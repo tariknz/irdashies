@@ -1,0 +1,191 @@
+import { describe, expect, it } from 'vitest';
+import type { DetectedCorners } from '@irdashies/types';
+import { deriveEvents } from '@irdashies/utils/lapTrace/pedalEvents';
+import { makeSyntheticLapTrace } from './syntheticLap';
+import {
+  NO_DETECTED_CORNERS,
+  brakePointsWithin,
+  cornerStretches,
+  detectedSections,
+  detectionLaps,
+  isConfirmed,
+  isLapJudged,
+  judgeLap,
+  rescaleCorners,
+} from './detectedCorners';
+
+const TRACK_M = 4000;
+const MIN_PEAK = 0.05;
+
+/** A clean lap that brakes for a corner at each of these distances. */
+const lapWith = (
+  apexesM: number[],
+  options: { apexSpeedMs?: number; brakeScale?: number } = {}
+) => {
+  const { samples, trackLengthM } = makeSyntheticLapTrace({
+    trackLengthM: TRACK_M,
+    cornerApexesM: apexesM,
+    apexSpeedsMs: [options.apexSpeedMs ?? 45],
+    topSpeedMs: 60,
+  });
+  if (options.brakeScale !== undefined) {
+    for (let i = 0; i < samples.length; i += 1) {
+      samples.brake[i] *= options.brakeScale;
+    }
+  }
+  return { samples, events: deriveEvents(samples), trackLengthM };
+};
+
+const judge = (
+  laps: ReturnType<typeof lapWith>[],
+  from: DetectedCorners = NO_DETECTED_CORNERS,
+  minPeak = MIN_PEAK
+) => laps.reduce((known, lap) => judgeLap(known, lap, minPeak), from);
+
+const confirmedAt = (known: DetectedCorners) =>
+  known.corners
+    .filter(isConfirmed)
+    .map(({ slowestM }) => Math.round(slowestM / 10) * 10);
+
+describe('judgeLap', () => {
+  const lap = lapWith([1000, 2500]);
+
+  it('confirms a corner on the third clean lap in a row', () => {
+    const two = judge([lap, lap]);
+    expect(confirmedAt(two)).toEqual([]);
+    expect(detectionLaps(two)).toBe(2);
+    expect(confirmedAt(judge([lap], two))).toEqual([1000, 2500]);
+  });
+
+  it('takes laps that brake a little apart as the same corner', () => {
+    const known = judge([lapWith([985]), lapWith([1000]), lapWith([1015])]);
+    expect(confirmedAt(known)).toEqual([1000]);
+  });
+
+  it('starts over when a lap does not brake for it', () => {
+    const known = judge([lap, lap, lapWith([1000]), lap, lap]);
+    expect(confirmedAt(known)).toEqual([1000]);
+    expect(confirmedAt(judge([lap], known))).toEqual([1000, 2500]);
+  });
+
+  it('removes a confirmed corner once a lap has no braking there', () => {
+    const known = judge([lap, lap, lap]);
+    const without = judge([lapWith([1000])], known);
+    expect(confirmedAt(without)).toEqual([1000]);
+    // It returns after three laps, like any other.
+    expect(confirmedAt(judge([lap, lap], without))).toEqual([1000]);
+    expect(confirmedAt(judge([lap, lap, lap], without))).toEqual([1000, 2500]);
+  });
+
+  it('counts a brush below the Minimum Brake Pressure as no braking', () => {
+    const known = judge([lap, lap, lap], undefined, 0.15);
+    const brushed = lapWith([1000, 2500], { brakeScale: 0.1 });
+    expect(confirmedAt(judge([brushed], known, 0.15))).toEqual([]);
+    expect(confirmedAt(judge([brushed], known, 0.05))).toEqual([1000, 2500]);
+  });
+
+  it('still removes a flat-out corner with the pressure set to 0', () => {
+    const known = judge([lap, lap, lap], undefined, 0);
+    expect(confirmedAt(judge([lapWith([1000])], known, 0))).toEqual([1000]);
+  });
+
+  it('keeps both halves of a chicane braked for only once', () => {
+    const chicane = lapWith([1000, 1090]);
+    const known = judge([chicane, chicane, chicane]);
+    expect(known.corners.filter(isConfirmed)).toHaveLength(2);
+
+    // One long braking zone that covers both: neither was taken flat.
+    const { samples, trackLengthM } = lapWith([1000, 1090]);
+    for (let i = 0; i < samples.length; i += 1) {
+      const d = samples.distanceM[i];
+      if (d > 940 && d < 1090) samples.brake[i] = 0.5;
+    }
+    const once = { samples, events: deriveEvents(samples), trackLengthM };
+    expect(judge([once], known).corners.filter(isConfirmed)).toHaveLength(2);
+  });
+
+  it('leaves out a corner whose braking crosses the start line', () => {
+    const across = lapWith([20, 2000]);
+    expect(confirmedAt(judge([across, across, across]))).toEqual([2000]);
+  });
+
+  it('finds nothing on a track driven flat out', () => {
+    const flat = lapWith([]);
+    const known = judge([flat, flat, flat, flat]);
+    expect(known.corners).toEqual([]);
+    expect(detectionLaps(known)).toBe(3);
+  });
+});
+
+describe('isLapJudged', () => {
+  it('leaves out laps over 107% of the best', () => {
+    expect(isLapJudged(107, 100)).toBe(true);
+    expect(isLapJudged(107.1, 100)).toBe(false);
+    expect(isLapJudged(100, Number.POSITIVE_INFINITY)).toBe(true);
+    expect(isLapJudged(-1, 100)).toBe(false);
+  });
+});
+
+describe('cornerStretches', () => {
+  const corner = (brakeM: number, slowestM: number) => ({
+    brakeM,
+    slowestM,
+    laps: 3,
+  });
+
+  it('covers 100 m before the braking to 100 m after the slowest point', () => {
+    expect(cornerStretches([corner(900, 1000)], TRACK_M)).toEqual([
+      { startM: 800, endM: 1100 },
+    ]);
+  });
+
+  it('meets midway where two would overlap', () => {
+    expect(
+      cornerStretches([corner(900, 1000), corner(1040, 1080)], TRACK_M)
+    ).toEqual([
+      { startM: 800, endM: 1020 },
+      { startM: 1020, endM: 1180 },
+    ]);
+  });
+
+  it('stays inside the lap', () => {
+    expect(
+      cornerStretches([corner(60, 90), corner(3900, 3960)], TRACK_M)
+    ).toEqual([
+      { startM: 5, endM: 190 },
+      { startM: 3800, endM: TRACK_M },
+    ]);
+  });
+});
+
+describe('detectedSections', () => {
+  const corners = [
+    { brakeM: 900, slowestM: 1000, laps: 3 },
+    { brakeM: 2400, slowestM: 2500, laps: 3 },
+  ];
+
+  it('numbers the corners from the start line', () => {
+    const sections = detectedSections(corners, TRACK_M);
+    expect(sections.map(({ name }) => name)).toEqual(['T1', 'T2']);
+    expect(sections[1]).toMatchObject({ start_pct: 0.575, end_pct: 0.65 });
+    expect(
+      detectedSections(corners.slice(1), TRACK_M).map(({ name }) => name)
+    ).toEqual(['T1']);
+  });
+
+  it('gives each corner the first brake point inside it', () => {
+    const sections = detectedSections(corners, TRACK_M);
+    expect(
+      brakePointsWithin(sections, Float32Array.of(700, 910, 990), TRACK_M)
+    ).toEqual([910, null]);
+  });
+});
+
+it('moves the corners with a slightly different track length', () => {
+  const known = { corners: [{ brakeM: 100, slowestM: 200, laps: 2 }], laps: 2 };
+  expect(rescaleCorners(known, 1.01).corners[0]).toEqual({
+    brakeM: 101,
+    slowestM: 202,
+    laps: 2,
+  });
+});

@@ -10,8 +10,8 @@ vi.mock('@irdashies/context', () => ({
   useWidgetsForThisDisplay: vi.fn(() => []),
 }));
 
-vi.mock('@irdashies/domain/lapTrace/useTrackHasCorners', () => ({
-  useTrackHasCorners: vi.fn(() => undefined),
+vi.mock('@irdashies/domain/lapTrace/useOptimalLapAvailable', () => ({
+  useOptimalLapAvailable: vi.fn(() => undefined),
 }));
 
 import {
@@ -19,7 +19,7 @@ import {
   useLapTraceRecorder,
   useWidgetsForThisDisplay,
 } from '@irdashies/context';
-import { useTrackHasCorners } from '@irdashies/domain/lapTrace/useTrackHasCorners';
+import { useOptimalLapAvailable } from '@irdashies/domain/lapTrace/useOptimalLapAvailable';
 import { LapTraceUpdater } from './LapTraceUpdater';
 
 const layout = { x: 0, y: 0, width: 100, height: 100 };
@@ -67,7 +67,7 @@ describe('LapTraceUpdater', () => {
     render(<LapTraceUpdater browser />);
 
     expect(useWidgetsForThisDisplay).toHaveBeenCalledWith(true);
-    expect(useLapTraceRecorder).toHaveBeenCalledWith('best', true);
+    expect(useLapTraceRecorder).toHaveBeenCalledWith('best', true, undefined);
   });
 
   it('runs the recorder for the configured reference source', () => {
@@ -83,7 +83,11 @@ describe('LapTraceUpdater', () => {
     render(<LapTraceUpdater />);
 
     expect(useLapTraceRecorder).toHaveBeenCalledTimes(1);
-    expect(useLapTraceRecorder).toHaveBeenCalledWith('garage61', true);
+    expect(useLapTraceRecorder).toHaveBeenCalledWith(
+      'garage61',
+      true,
+      undefined
+    );
   });
 
   it('falls back to the best lap when no reference source is configured', () => {
@@ -91,7 +95,7 @@ describe('LapTraceUpdater', () => {
 
     render(<LapTraceUpdater />);
 
-    expect(useLapTraceRecorder).toHaveBeenCalledWith('best', true);
+    expect(useLapTraceRecorder).toHaveBeenCalledWith('best', true, undefined);
   });
 
   it('records without saving where only another instance is shown', () => {
@@ -107,7 +111,11 @@ describe('LapTraceUpdater', () => {
 
     render(<LapTraceUpdater />);
 
-    expect(useLapTraceRecorder).toHaveBeenCalledWith('session', false);
+    expect(useLapTraceRecorder).toHaveBeenCalledWith(
+      'session',
+      false,
+      undefined
+    );
   });
 
   it('saves from an instance while the default Lap Trace is off', () => {
@@ -123,7 +131,22 @@ describe('LapTraceUpdater', () => {
 
     render(<LapTraceUpdater />);
 
-    expect(useLapTraceRecorder).toHaveBeenCalledWith('best', true);
+    expect(useLapTraceRecorder).toHaveBeenCalledWith('best', true, undefined);
+  });
+
+  it('passes on the minimum brake pressure, for detecting corners', () => {
+    mockWidgets([
+      {
+        id: 'laptrace',
+        enabled: true,
+        layout,
+        config: { brakeCueMinPeak: 0.12 },
+      },
+    ]);
+
+    render(<LapTraceUpdater />);
+
+    expect(useLapTraceRecorder).toHaveBeenCalledWith('best', true, 0.12);
   });
 
   it('renders nothing at all', () => {
@@ -155,27 +178,47 @@ describe('LapTraceUpdater reference source per sim', () => {
 
     render(<LapTraceUpdater />);
 
-    expect(useLapTraceRecorder).toHaveBeenLastCalledWith('best', true);
+    expect(useLapTraceRecorder).toHaveBeenLastCalledWith(
+      'best',
+      true,
+      undefined
+    );
   });
 
   it('keeps the session best under LMU, and before a sim is detected', () => {
     vi.mocked(useActiveSimulator).mockReturnValue(null);
     const { rerender } = render(<LapTraceUpdater />);
-    expect(useLapTraceRecorder).toHaveBeenLastCalledWith('session', true);
+    expect(useLapTraceRecorder).toHaveBeenLastCalledWith(
+      'session',
+      true,
+      undefined
+    );
 
     vi.mocked(useActiveSimulator).mockReturnValue('lmu');
     rerender(<LapTraceUpdater />);
-    expect(useLapTraceRecorder).toHaveBeenLastCalledWith('session', true);
+    expect(useLapTraceRecorder).toHaveBeenLastCalledWith(
+      'session',
+      true,
+      undefined
+    );
   });
 
   it('returns to the session best when the sim changes from iRacing to LMU', () => {
     vi.mocked(useActiveSimulator).mockReturnValue('iracing');
     const { rerender } = render(<LapTraceUpdater />);
-    expect(useLapTraceRecorder).toHaveBeenLastCalledWith('best', true);
+    expect(useLapTraceRecorder).toHaveBeenLastCalledWith(
+      'best',
+      true,
+      undefined
+    );
 
     vi.mocked(useActiveSimulator).mockReturnValue('lmu');
     rerender(<LapTraceUpdater />);
-    expect(useLapTraceRecorder).toHaveBeenLastCalledWith('session', true);
+    expect(useLapTraceRecorder).toHaveBeenLastCalledWith(
+      'session',
+      true,
+      undefined
+    );
   });
 });
 
@@ -192,21 +235,33 @@ describe('LapTraceUpdater optimal lap', () => {
     ]);
   });
 
-  it('records against the optimal lap where the track has corners', () => {
-    vi.mocked(useTrackHasCorners).mockReturnValue(true);
+  it('records against the optimal lap where it can be shown', () => {
+    vi.mocked(useOptimalLapAvailable).mockReturnValue(true);
     render(<LapTraceUpdater />);
-    expect(useLapTraceRecorder).toHaveBeenLastCalledWith('optimal', true);
+    expect(useLapTraceRecorder).toHaveBeenLastCalledWith(
+      'optimal',
+      true,
+      undefined
+    );
   });
 
-  it('records against the personal best on a track without corner data', () => {
-    vi.mocked(useTrackHasCorners).mockReturnValue(false);
+  it('records against the personal best until the optimal lap can be shown', () => {
+    vi.mocked(useOptimalLapAvailable).mockReturnValue(false);
     render(<LapTraceUpdater />);
-    expect(useLapTraceRecorder).toHaveBeenLastCalledWith('best', true);
+    expect(useLapTraceRecorder).toHaveBeenLastCalledWith(
+      'best',
+      true,
+      undefined
+    );
   });
 
   it('keeps the optimal lap until the track is known', () => {
-    vi.mocked(useTrackHasCorners).mockReturnValue(undefined);
+    vi.mocked(useOptimalLapAvailable).mockReturnValue(undefined);
     render(<LapTraceUpdater />);
-    expect(useLapTraceRecorder).toHaveBeenLastCalledWith('optimal', true);
+    expect(useLapTraceRecorder).toHaveBeenLastCalledWith(
+      'optimal',
+      true,
+      undefined
+    );
   });
 });

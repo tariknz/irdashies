@@ -11,7 +11,8 @@ import { findSessionDriver } from '../SessionStore/leagueView';
 import { getChannelSnapshotStore } from '../ChannelStore/ChannelSnapshotStore';
 import { useLapTraceStore } from './LapTraceStore';
 import { useLovelyTrackData } from '../shared/useLovelyTrackData';
-import { keptCornerSections } from '@irdashies/domain/lapTrace/trackCorners';
+import { useLapCorners } from './useLapCorners';
+import { BRAKE_CUE_MIN_PEAK_DEFAULT } from '@irdashies/domain/lapTrace/brakeCuePoints';
 import { segmentSpans } from '@irdashies/domain/lapTrace/optimalLap';
 
 const readOnlyBridges = new WeakMap<LapTraceBridge, LapTraceBridge>();
@@ -23,6 +24,7 @@ const readOnly = (bridge: LapTraceBridge): LapTraceBridge => {
       ...bridge,
       saveLapTrace: async () => undefined,
       clearLapTrace: async () => undefined,
+      saveDetectedCorners: async () => undefined,
     };
     readOnlyBridges.set(bridge, wrapped);
   }
@@ -50,19 +52,31 @@ const recorderBridge = (persist: boolean) => {
  */
 export const useLapTraceRecorder = (
   referenceSource: LapTraceSource,
-  persist = true
+  persist = true,
+  /** The Minimum Brake Pressure setting: what counts as a braking zone. */
+  minBrakePeak = BRAKE_CUE_MIN_PEAK_DEFAULT
 ) => {
   const sourceRef = useRef(referenceSource);
 
-  // The optimal lap is cut into one segment per corner. Both inputs change
-  // only with the track, so this re-runs once per track, not per frame.
+  // The optimal lap is cut into one segment per corner. The inputs change with
+  // the track, or when a corner is detected or removed, never per frame.
   const { sections } = useLovelyTrackData();
   const trackLengthM = useLapTraceStore((state) => state.trackLengthM);
   const trackId = useLapTraceStore((state) => state.trackId);
   const trackConfigName = useLapTraceStore((state) => state.trackConfigName);
+  const trackIsKnown = useSessionStore(
+    (state) => !!state.session?.WeekendInfo?.TrackName
+  );
+  const { corners, detected } = useLapCorners(sections);
+  const detecting = trackIsKnown && detected;
+  useEffect(() => {
+    useLapTraceStore
+      .getState()
+      .setCornerDetection(detecting ? { minPeak: minBrakePeak } : null);
+  }, [detecting, minBrakePeak]);
   const segments = useMemo(
-    () => segmentSpans(keptCornerSections(sections), trackLengthM),
-    [sections, trackLengthM]
+    () => segmentSpans(corners, trackLengthM),
+    [corners, trackLengthM]
   );
   useEffect(() => {
     useLapTraceStore.getState().setOptimalSegments(segments);
@@ -76,8 +90,9 @@ export const useLapTraceRecorder = (
     const wasPersisting = persisted.current;
     persisted.current = persist;
     if (persist && !wasPersisting) {
-      const { reloadBestLapTime, reloadOptimalLap } =
+      const { reloadBestLapTime, reloadOptimalLap, reloadDetectedCorners } =
         useLapTraceStore.getState();
+      void reloadDetectedCorners(window.lapTraceBridge);
       void reloadBestLapTime(window.lapTraceBridge);
       void reloadOptimalLap(window.lapTraceBridge);
     } else if (!persist && wasPersisting) {

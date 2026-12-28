@@ -36,6 +36,7 @@ import type {
   RacePlanBridge,
   RacePlanState,
   LapTraceCarKey,
+  DetectedCornersRecord,
 } from '@irdashies/types';
 import {
   isRendererPerfMetricsEnabled,
@@ -562,6 +563,19 @@ export function exposeBridge() {
       ipcRenderer.invoke('lapTrace:getCurrentBestLapInfo'),
     getGarage61SearchInfo: () =>
       ipcRenderer.invoke('lapTrace:getGarage61SearchInfo'),
+    getDetectedCorners: (trackId: number, carPath: string) =>
+      ipcRenderer.invoke('lapTrace:getDetectedCorners', trackId, carPath),
+    saveDetectedCorners: (
+      trackId: number,
+      carPath: string,
+      record: DetectedCornersRecord
+    ) =>
+      ipcRenderer.invoke(
+        'lapTrace:saveDetectedCorners',
+        trackId,
+        carPath,
+        record
+      ),
     getSessionBestLap: () => ipcRenderer.invoke('lapTrace:getSessionBestLap'),
     clearSessionBest: (keyId: string) =>
       ipcRenderer.invoke('lapTrace:clearSessionBest', keyId),
