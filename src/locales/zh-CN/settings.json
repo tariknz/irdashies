@@ -522,7 +522,7 @@
   "league.leagueModeActive": "联赛模式：{{name}}",
   "league.leagueName.ariaLabel": "联赛名称",
   "league.leagues": "联赛",
-  "league.loadFromFile": "从文件加载",
+  "league.loadFromFile": "从文件加载 (JSON / CSV)",
   "league.nameOfClass.ariaLabel": "组别 {{number}} 的名称",
   "league.nameOfClass.placeholder": "组别名称",
   "league.neverHideOwnCar.description": "即使某条规则或后备设置会将其隐藏。",

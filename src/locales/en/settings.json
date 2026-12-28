@@ -537,7 +537,7 @@
   "league.leagueModeActive": "League mode: {{name}}",
   "league.leagueName.ariaLabel": "League name",
   "league.leagues": "Leagues",
-  "league.loadFromFile": "Load from file",
+  "league.loadFromFile": "Load from file (JSON / CSV)",
   "league.nameOfClass.ariaLabel": "Name of class {{number}}",
   "league.nameOfClass.placeholder": "Class name",
   "league.neverHideOwnCar.description": "Even if a rule or the fallback would hide it.",

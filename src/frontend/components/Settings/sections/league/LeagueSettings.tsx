@@ -291,9 +291,7 @@ export const LeagueSettings = ({
     }
   };
 
-  const importCsv = async (file: File) => {
-    if (!league) return;
-    const leagueId = league.id;
+  const importCsv = async (file: File, leagueId?: string) => {
     const profileId = settings.profileId;
     let text: string;
     try {
@@ -310,18 +308,30 @@ export const LeagueSettings = ({
       return;
     }
     const base = latestSettings.current;
-    const target = base?.leagues.find((entry) => entry.id === leagueId);
+    const target =
+      leagueId === undefined
+        ? createLeague(
+            file.name
+              .replace(/\.(csv|txt)$/i, '')
+              .trim()
+              .slice(0, 80) || t('league.newLeague')
+          )
+        : base?.leagues.find((entry) => entry.id === leagueId);
     if (!base || !target || base.profileId !== profileId) {
       setStatus(t('league.status.csvLeagueChanged'));
       return;
     }
     const result = applyLeagueCsv(target, rows);
-    update({
-      ...base,
-      leagues: base.leagues.map((entry) =>
-        entry.id === leagueId ? result.league : entry
-      ),
-    });
+    if (leagueId === undefined) {
+      addLeague(result.league, base);
+    } else {
+      update({
+        ...base,
+        leagues: base.leagues.map((entry) =>
+          entry.id === leagueId ? result.league : entry
+        ),
+      });
+    }
     const counts = {
       count: rows.length,
       added: result.rulesAdded,
@@ -430,12 +440,15 @@ export const LeagueSettings = ({
               <input
                 ref={importRef}
                 type="file"
-                accept=".json,application/json"
+                aria-label={t('league.loadFromFile')}
+                accept=".json,.csv,.txt,application/json,text/csv,text/plain"
                 className="hidden"
                 onChange={(event) => {
                   const file = event.target.files?.[0];
                   event.target.value = '';
-                  if (file) void importLeague(file);
+                  if (!file) return;
+                  if (/\.(csv|txt)$/i.test(file.name)) void importCsv(file);
+                  else void importLeague(file);
                 }}
               />
               <button
@@ -668,7 +681,7 @@ export const LeagueSettings = ({
                   onChange={(event) => {
                     const file = event.target.files?.[0];
                     event.target.value = '';
-                    if (file) void importCsv(file);
+                    if (file) void importCsv(file, league.id);
                   }}
                 />
               </div>

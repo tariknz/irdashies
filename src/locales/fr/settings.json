@@ -533,7 +533,7 @@
   "league.leagueModeActive": "Mode ligue : {{name}}",
   "league.leagueName.ariaLabel": "Nom de la ligue",
   "league.leagues": "Ligues",
-  "league.loadFromFile": "Charger depuis un fichier",
+  "league.loadFromFile": "Charger depuis un fichier (JSON / CSV)",
   "league.nameOfClass.ariaLabel": "Nom de la classe {{number}}",
   "league.nameOfClass.placeholder": "Nom de la classe",
   "league.neverHideOwnCar.description": "Même si une règle ou le comportement par défaut la masquerait.",

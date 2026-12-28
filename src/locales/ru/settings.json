@@ -555,7 +555,7 @@
   "league.leagueModeActive": "Режим лиги: {{name}}",
   "league.leagueName.ariaLabel": "Название лиги",
   "league.leagues": "Лиги",
-  "league.loadFromFile": "Загрузить из файла",
+  "league.loadFromFile": "Загрузить из файла (JSON / CSV)",
   "league.nameOfClass.ariaLabel": "Название класса {{number}}",
   "league.nameOfClass.placeholder": "Название класса",
   "league.neverHideOwnCar.description": "Даже если её скрывает правило или вариант по умолчанию.",

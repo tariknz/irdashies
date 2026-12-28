@@ -485,7 +485,9 @@ describe('LeagueSettings', () => {
         leagues: [league(), league({ id: 'monday', name: 'Monday Sprint' })],
       });
       const { container, unmount } = render(<LeagueSettings bridge={bridge} />);
-      await screen.findByRole('button', { name: 'Load from file' });
+      await screen.findByRole('button', {
+        name: 'Load from file (JSON / CSV)',
+      });
       const input = container.querySelector<HTMLInputElement>(
         'input[accept^=".json"]'
       );
@@ -551,7 +553,7 @@ describe('LeagueSettings', () => {
       leagues: [league()],
     });
     const { container } = render(<LeagueSettings bridge={bridge} />);
-    await screen.findByRole('button', { name: 'Load from file' });
+    await screen.findByRole('button', { name: 'Load from file (JSON / CSV)' });
     const input = container.querySelector<HTMLInputElement>(
       'input[accept^=".json"]'
     );
@@ -722,6 +724,58 @@ describe('LeagueSettings', () => {
       screen.queryByRole('button', { name: 'Monday Sprint' })
     ).not.toBeInTheDocument();
     expect(chooser).toHaveFocus();
+  });
+
+  it.each([{ leagues: [] }, { leagues: [league()] }])(
+    'creates a separate league from CSV with $leagues',
+    async ({ leagues }) => {
+      const bridge = createBridge({
+        enabled: false,
+        activeLeagueId: leagues[0]?.id ?? null,
+        leagues,
+      });
+      render(<LeagueSettings bridge={bridge} />);
+      const button = await screen.findByRole('button', {
+        name: 'Load from file (JSON / CSV)',
+      });
+      const input = screen.getByLabelText('Load from file (JSON / CSV)');
+      expect(input.getAttribute('accept')).toContain('.csv');
+      const click = vi.spyOn(input, 'click');
+      fireEvent.click(button);
+      expect(click).toHaveBeenCalledOnce();
+      fireEvent.change(input, {
+        target: { files: [new File(['123;Pro;ff0000;2'], 'Winter Cup.CSV')] },
+      });
+      await waitFor(() => expect(bridge.saveSettings).toHaveBeenCalledOnce());
+      const saved = lastSaved(bridge);
+      expect(saved.leagues.slice(0, -1)).toEqual(leagues);
+      expect(saved.leagues.at(-1)).toMatchObject({
+        id: saved.activeLeagueId,
+        name: 'Winter Cup',
+        classes: [{ name: 'Pro' }],
+      });
+      expect(saved.leagues.at(-1)?.rules).toHaveLength(1);
+      expect(saved.enabled).toBe(false);
+    }
+  );
+
+  it('does not create a league for a CSV without drivers', async () => {
+    const bridge = createBridge({
+      enabled: false,
+      activeLeagueId: null,
+      leagues: [],
+    });
+    render(<LeagueSettings bridge={bridge} />);
+    fireEvent.change(
+      await screen.findByLabelText('Load from file (JSON / CSV)'),
+      {
+        target: { files: [new File([''], 'empty.csv')] },
+      }
+    );
+    expect(
+      await screen.findByText('No drivers found in that CSV file.')
+    ).toBeInTheDocument();
+    expect(bridge.saveSettings).not.toHaveBeenCalled();
   });
 
   it('imports drivers and classes from a CSV file', async () => {
