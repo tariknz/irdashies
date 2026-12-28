@@ -31,6 +31,7 @@ const SEEK_TIMEOUT_MS = 5000;
 const PUBLISH_INTERVAL_MS = 500;
 
 interface RebuildProgress {
+  startFrames: Map<number, number>;
   thresholds?: IncidentThresholds;
   incidents: Incident[];
   byCar: Map<number, Incident[]>;
@@ -47,6 +48,7 @@ type RebuildState =
       currentSessionIdx: number;
       progress: RebuildProgress;
       sessionStartFrame: number | null;
+      staleFrame?: number;
     }
   | {
       kind: 'interrupted';
@@ -246,11 +248,20 @@ export class ReplayRebuildRuntime {
         position !== undefined && fromFrame !== null && position < fromFrame;
       const enteredTarget =
         fromSession !== null && fromSession >= 0 && fromSession < targetSession;
+      // On a paused cross-session seek iRacing can report the previous
+      // session's clock until playback resumes. Verify the frame instead.
+      const knownStart = st.progress.startFrames.get(targetSession);
+      const nearStart =
+        enteredTarget &&
+        knownStart !== undefined &&
+        position !== undefined &&
+        Math.abs(position - knownStart) <= FRAME_JUMP_TOLERANCE;
       const arrived =
         position === 0 ||
         (!atTapeEnd &&
           sessionNum === targetSession &&
           (rewound ||
+            nearStart ||
             ((fromFrame === null || enteredTarget) &&
               Math.abs(sessionTime - targetTime) <= 5)));
       if (!arrived) return;
@@ -274,7 +285,16 @@ export class ReplayRebuildRuntime {
       this.lastReplayFrame = null;
       // iRacing can drop a seek if speed is sent in the same SDK tick.
       this.getSourceBridge()?.changeReplaySpeed(REBUILD_SPEEDS.sweep, false);
+      // A stale timestamp would suppress incidents until the race clock
+      // catches up. Wait for playback to advance before feeding processors.
+      if (nearStart && Math.abs(sessionTime - targetTime) > 5) {
+        st.staleFrame = replayFrame;
+        return;
+      }
     }
+
+    if (st.staleFrame === replayFrame) return;
+    st.staleFrame = undefined;
 
     if (
       st.sessionStartFrame !== null &&
@@ -342,6 +362,7 @@ export class ReplayRebuildRuntime {
 
     this.captureReplay();
     this.startSweep(sessionNums, 0, {
+      startFrames: new Map(),
       thresholds: this.getThresholds?.(),
       incidents: [],
       byCar: new Map(),
@@ -484,6 +505,8 @@ export class ReplayRebuildRuntime {
 
     if (st.sessionStartFrame === null && sessionNum === targetSession) {
       st.sessionStartFrame = replayFrame;
+      if (!st.progress.startFrames.has(targetSession))
+        st.progress.startFrames.set(targetSession, replayFrame);
     }
 
     if (sessionNum === targetSession) {

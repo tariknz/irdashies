@@ -1,15 +1,27 @@
-import { renderHook } from '@testing-library/react';
+import { renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PitStopsSnapshot } from '@irdashies/types';
 import { usePitStopData } from './usePitStopData';
 
 const mocks = vi.hoisted(() => ({
+  replayVersion: 0,
   snapshot: null as PitStopsSnapshot | null,
   standingsByClass: [] as unknown[],
   excludedCars: [] as unknown[],
 }));
 
 vi.mock('@irdashies/context', () => ({
+  useReplayContextSnapshot: () =>
+    mocks.replayVersion
+      ? {
+          mode: 'replayFile',
+          subSessionId: '1001',
+          version: mocks.replayVersion,
+          provenance: mocks.replayVersion === 1 ? 'archived' : 'reconstructed',
+        }
+      : { mode: 'live' },
+  useTrackStateSelector: () => 0,
+  trackStateSelectors: { sessionNum: () => null },
   usePitStopsSnapshot: () => mocks.snapshot,
   useSessionDrivers: () => [],
 }));
@@ -60,6 +72,35 @@ describe('usePitStopData', () => {
     expect(result.current.receivedAt).toBeGreaterThan(first);
   });
 
+  it('reloads the current pit session without displaying the other capture', async () => {
+    const getStops = vi
+      .fn()
+      .mockResolvedValueOnce(snapshot(1))
+      .mockResolvedValueOnce(null);
+    mocks.replayVersion = 1;
+    window.replayRebuildBridge = {
+      getStops,
+      selectCapture: vi.fn(),
+      start: vi.fn(),
+      resume: vi.fn(),
+      cancel: vi.fn(),
+      finishScan: vi.fn(),
+    };
+    try {
+      const { result, rerender } = renderHook(() => usePitStopData());
+      await waitFor(() => expect(result.current.sessionNum).toBe(0));
+      mocks.replayVersion = 2;
+      rerender();
+      expect(result.current.sessionNum).toBeNull();
+      expect(getStops.mock.calls).toEqual([
+        [1, 0],
+        [2, 0],
+      ]);
+    } finally {
+      mocks.replayVersion = 0;
+      window.replayRebuildBridge = undefined;
+    }
+  });
   it('drops the stops of excluded cars', () => {
     const stop = (id: number, carIdx: number) =>
       ({

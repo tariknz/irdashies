@@ -1,5 +1,11 @@
-import { useMemo, useState } from 'react';
-import { usePitStopsSnapshot, useSessionDrivers } from '@irdashies/context';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  useReplayContextSnapshot,
+  useTrackStateSelector,
+  trackStateSelectors,
+  usePitStopsSnapshot,
+  useSessionDrivers,
+} from '@irdashies/context';
 import {
   buildPitStopRows,
   summarisePitTeams,
@@ -7,7 +13,10 @@ import {
   type PitStopRow,
   type PitTeamSummary,
 } from '@irdashies/domain';
-import { sanitizeGantryPitStops } from '@irdashies/types';
+import {
+  type PitStopsSnapshot,
+  sanitizeGantryPitStops,
+} from '@irdashies/types';
 import { useGantrySessionData } from '../../hooks/useGantrySessionData';
 import { useGantrySettings } from '../../hooks/useGantrySettings';
 import { useHeld } from '../../hooks/useGantrySessionHold';
@@ -39,7 +48,40 @@ const isEmptyRoster = (drivers: readonly unknown[] | undefined) =>
 
 /** Stops, the cars that made them and the team summary, for the Pit Stops tab. */
 const useLivePitStopData = (): PitStopData => {
-  const snapshot = usePitStopsSnapshot();
+  const live = usePitStopsSnapshot();
+  const { mode, version, provenance, subSessionId } =
+    useReplayContextSnapshot();
+  const sessionNum = useTrackStateSelector(trackStateSelectors.sessionNum);
+  const [archive, setArchive] = useState<PitStopsSnapshot | null>(null);
+  const replay = mode === 'replayFile';
+  useEffect(() => {
+    if (
+      !replay ||
+      sessionNum == null ||
+      sessionNum < 0 ||
+      !(provenance === 'archived' || provenance === 'reconstructed')
+    )
+      return;
+    let cancelled = false;
+    window.replayRebuildBridge
+      ?.getStops(version, sessionNum)
+      .then((data) => {
+        if (!cancelled) setArchive(data);
+      })
+      .catch(() => {
+        if (!cancelled) setArchive(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [replay, version, sessionNum, provenance]);
+  const snapshot = replay
+    ? archive?.version === version &&
+      archive.subSessionId === Number(subSessionId) &&
+      archive.sessionNum === sessionNum
+      ? archive
+      : null
+    : live;
   const { standingsByClass, excludedCars } = useGantrySessionData();
   const roster = useHeld(useSessionDrivers(), isEmptyRoster);
   const settings = useGantrySettings();

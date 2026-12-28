@@ -1,3 +1,4 @@
+import type { PitStopsSnapshot } from './channels/pitStops';
 export type ReplayRebuildStatus =
   | { kind: 'idle'; disconnected?: boolean }
   | { kind: 'preparing' }
@@ -31,6 +32,11 @@ export interface ReplayRebuildSnapshot {
 }
 
 export interface ReplayRebuildBridge {
+  selectCapture: (version: number, rebuilt: boolean) => Promise<void>;
+  getStops: (
+    version: number,
+    sessionNum: number
+  ) => Promise<PitStopsSnapshot | null>;
   start: (sessionNums: number[]) => Promise<void>;
   resume: () => Promise<void>;
   cancel: () => Promise<void>;

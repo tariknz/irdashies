@@ -32,6 +32,7 @@ const MESSAGES: Record<GantryReplayBannerProvenance, string> = {
 export const GantryReplayBanner = memo(
   ({ simulator, provenance, onDismiss }: GantryReplayBannerProps) => {
     const t = useT('widgets/gantry');
+    const { version, hasBothCaptures } = useReplayContextSnapshot();
     const [failureVersion, setFailureVersion] = useState<number | null>(null);
     const [startingVersion, setStartingVersion] = useState<number | null>(null);
     const [confirming, setConfirming] = useState(false);
@@ -119,6 +120,37 @@ export const GantryReplayBanner = memo(
         <div className="flex items-center gap-2">
           <Icon size={16} className="text-amber-400 shrink-0" />
           <span className="flex-1 min-w-0">{message}</span>
+          {canRebuild && hasBothCaptures && !isRunning && !isInterrupted && (
+            <div
+              role="group"
+              aria-label={t('replayBanner.source')}
+              className="inline-flex shrink-0 rounded-md border border-slate-600 p-0.5"
+            >
+              {(['archived', 'reconstructed'] as const).map((source) => (
+                <button
+                  key={source}
+                  type="button"
+                  aria-pressed={provenance === source}
+                  className="rounded px-2 py-0.5 text-xs font-medium text-slate-300 hover:bg-slate-700 aria-pressed:bg-slate-600 aria-pressed:text-white"
+                  onClick={() => {
+                    if (provenance !== source)
+                      void run(() =>
+                        window.replayRebuildBridge?.selectCapture(
+                          version,
+                          source === 'reconstructed'
+                        )
+                      );
+                  }}
+                >
+                  {t(
+                    source === 'archived'
+                      ? 'replayBanner.original'
+                      : 'replayBanner.rebuilt'
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
           {canRebuild &&
             !isRunning &&
             !isInterrupted &&
@@ -175,7 +207,7 @@ export const GantryReplayBanner = memo(
                 {t('common:action.cancel')}
               </button>
             )}
-          {!isRunning && !isInterrupted && (
+          {!hasBothCaptures && !isRunning && !isInterrupted && (
             <button
               type="button"
               aria-label={t('replayBanner.dismiss.ariaLabel')}

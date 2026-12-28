@@ -68,6 +68,32 @@ describe('useRaceControlBridge', () => {
     /* eslint-enable @typescript-eslint/no-explicit-any */
   });
 
+  it('replaces the feed when switching between original and rebuilt history', async () => {
+    const select = (provenance: 'archived' | 'reconstructed') =>
+      useReplayContextStore.getState().setSnapshot({
+        ...INITIAL_REPLAY_CONTEXT,
+        mode: 'replayFile',
+        provenance,
+        subSessionId: '111',
+        hasBothCaptures: true,
+      });
+    select('archived');
+    window.raceControlBridge = {
+      getIncidents: vi.fn(async () =>
+        snapshot('111', [
+          incident(useReplayContextStore.getState().snapshot.provenance, 100),
+        ])
+      ),
+    } as unknown as typeof window.raceControlBridge;
+    renderHook(() => useRaceControlBridge());
+    const feed = () =>
+      useRaceControlStore.getState().incidents.map((i) => i.id);
+    await waitFor(() => expect(feed()).toEqual(['archived']));
+    select('reconstructed');
+    await waitFor(() => expect(feed()).toEqual(['reconstructed']));
+    select('archived');
+    await waitFor(() => expect(feed()).toEqual(['archived']));
+  });
   it('does not throw when neither bridge is available', () => {
     expect(() => renderHook(() => useRaceControlBridge())).not.toThrow();
   });

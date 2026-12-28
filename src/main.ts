@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { setupStorageStatusBridge } from './app/bridge/storageStatusBridge';
 import { setupWidgetPreviewBridge } from './app/bridge/widgetPreviewBridge';
 import { setupWindowVisibilityBridge } from './app/bridge/windowVisibilityBridge';
@@ -94,6 +95,7 @@ import { setupRaceControlBridge } from './app/bridge/raceControlBridge';
 import { setupRacePlanBridge } from './app/bridge/racePlanBridge';
 import { flushRacePlanHistoryOnShutdown } from './app/storage/racePlanHistory';
 import {
+  createPitStopHistoryStore,
   flushPitStopHistoryOnShutdown,
   getPitStopHistoryStore,
 } from './app/storage/pitStopHistory';
@@ -136,6 +138,7 @@ import { setupReplayRebuildBridge } from './app/bridge/replayRebuildBridge';
 import {
   saveRebuildRecord,
   createRebuildIndex,
+  getRebuildDirectory,
 } from './app/storage/replayRebuilds';
 import { ReplayDirectorRuntime } from './app/processors/replayDirectorRuntime';
 import { setupReplayDirectorBridge } from './app/bridge/replayDirectorBridge';
@@ -318,7 +321,13 @@ function setupLapHistoryRuntime(
     canReadArchive: (id) => replayContext.canReadArchive(id),
     getTemporaryHistory: (num) => runtime.getTemporaryHistory(num),
     load: (sessionId, sessionNum) =>
-      loadArchivedLapHistory(sessionId, sessionNum),
+      loadArchivedLapHistory(
+        sessionId,
+        sessionNum,
+        replayContext.snapshot().provenance === 'reconstructed'
+          ? getRebuildDirectory()
+          : undefined
+      ),
   });
 
   const unsubscribeDemand = watchLapHistoryDemand(
@@ -628,7 +637,13 @@ void app.whenReady().then(async () => {
   setupRaceControlBridge(
     incidents,
     dashboard,
-    { canReadArchive: (id) => replayContextRuntime.canReadArchive(id) },
+    {
+      canReadArchive: (id) => replayContextRuntime.canReadArchive(id),
+      incidentDirectory: () =>
+        replayContextRuntime.snapshot().provenance === 'reconstructed'
+          ? getRebuildDirectory()
+          : undefined,
+    },
     () => {
       if (replayRebuildRuntime?.ownsPlayback()) return false;
       replayDirectorRuntimeHandle?.cut();
@@ -637,6 +652,10 @@ void app.whenReady().then(async () => {
   );
   setupLapHistoryRuntime(dashboard, replayContextRuntime);
   setupPitStopRuntime(dashboard, replayContextRuntime);
+  const rebuiltPits = (id: number) =>
+    createPitStopHistoryStore(
+      join(getRebuildDirectory(), 'pits-' + id + '.json')
+    );
   const runtime = new ReplayRebuildRuntime(
     channelBus,
     () =>
@@ -644,10 +663,11 @@ void app.whenReady().then(async () => {
         ? getActiveSimulator()
         : undefined,
     () => getCurrentBridge(),
-    (id, events, batch) => replaceIncidents(id, events, undefined, batch),
-    (id, laps, batch) => replaceLapHistory(id, laps, undefined, batch),
-    (id, sessions, batch) =>
-      getPitStopHistoryStore().replaceEvent(id, sessions, batch),
+    (id, events, batch) =>
+      replaceIncidents(id, events, getRebuildDirectory(), batch),
+    (id, laps, batch) =>
+      replaceLapHistory(id, laps, getRebuildDirectory(), batch),
+    (id, sessions, batch) => rebuiltPits(id).replaceEvent(id, sessions, batch),
     (record, batch) => saveRebuildRecord(record, undefined, batch),
     () => replayContextRuntime.reloadArchive(),
     () => incidents.getThresholds(),
@@ -678,7 +698,39 @@ void app.whenReady().then(async () => {
     stopStatus();
     stopRemoval();
   };
-  setupReplayRebuildBridge(runtime);
+  setupReplayRebuildBridge(runtime, {
+    async selectCapture(version, rebuilt) {
+      replayContextRuntime.selectCapture(version, rebuilt);
+    },
+    async getStops(version, sessionNum) {
+      const ctx = replayContextRuntime.snapshot();
+      if (
+        ctx.mode !== 'replayFile' ||
+        ctx.version !== version ||
+        !replayContextRuntime.canReadArchive(ctx.subSessionId)
+      )
+        return null;
+      const subSessionId = Number(ctx.subSessionId);
+      const store =
+        ctx.provenance === 'reconstructed'
+          ? rebuiltPits(subSessionId)
+          : getPitStopHistoryStore();
+      if (
+        !(await store.load()) ||
+        replayContextRuntime.snapshot().version !== version
+      )
+        return null;
+      const stops = store.get({ subSessionId, sessionNum })?.stops ?? [];
+      return {
+        subSessionId,
+        sessionNum,
+        sessionTime: 0,
+        clockStopped: true,
+        stops: [...stops],
+        version,
+      };
+    },
+  });
   disposeStreamChat = setupStreamChat(channelBus, listDashboards);
   // Returns false when the Gantry widget is disabled, so Settings can explain
   // why the button did nothing instead of appearing to be broken.

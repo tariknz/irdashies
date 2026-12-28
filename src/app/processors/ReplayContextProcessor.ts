@@ -18,8 +18,7 @@ export interface ArchiveIndex {
 }
 
 export interface RebuildIndex {
-  /** True when a completed rebuild record exists for the SubSessionID. */
-  has(subSessionId: string): Promise<boolean>;
+  has(subSessionId: string): Promise<number[]>;
 }
 
 export interface KnownUserIds {
@@ -90,7 +89,8 @@ export class ReplayContextProcessor implements TelemetryProcessor<
   private userId: number | null = null;
   private archived: number[] = [];
   private archiveAllowed = true;
-  private rebuilt = false;
+  private rebuilt: number[] = [];
+  private showRebuilt = false;
   private lookupPending = false;
   /** Bumped per identity change so a late lookup cannot land on a new replay. */
   private lookupToken = 0;
@@ -139,7 +139,8 @@ export class ReplayContextProcessor implements TelemetryProcessor<
     this.subSessionId = '';
     this.userId = null;
     this.archived = [];
-    this.rebuilt = false;
+    this.rebuilt = [];
+    this.showRebuilt = false;
     this.lookupPending = false;
     this.lookupToken += 1;
     this.update();
@@ -151,7 +152,7 @@ export class ReplayContextProcessor implements TelemetryProcessor<
   }
 
   async reloadArchive(): Promise<void> {
-    const lookup = this.startLookup();
+    const lookup = this.startLookup(true);
     this.update();
     await lookup;
   }
@@ -172,10 +173,18 @@ export class ReplayContextProcessor implements TelemetryProcessor<
     });
   }
 
-  private startLookup(): Promise<void> | undefined {
+  selectCapture(version: number, rebuilt: boolean) {
+    if (this.latest.version !== version || !this.latest.hasBothCaptures)
+      throw new Error('Replay capture changed');
+    this.showRebuilt = rebuilt;
+    this.update();
+  }
+
+  private startLookup(preferRebuilt = false): Promise<void> | undefined {
     this.lookupToken += 1;
     this.archived = [];
-    this.rebuilt = false;
+    this.rebuilt = [];
+    this.showRebuilt = false;
     this.lookupPending = false;
     if (!this.archiveAllowed || this.mode() !== 'replayFile') return;
     if (!isArchivableSubSessionId(this.subSessionId)) return;
@@ -191,16 +200,17 @@ export class ReplayContextProcessor implements TelemetryProcessor<
       rebuildIndex
         ? rebuildIndex.has(this.subSessionId).catch((err: unknown) => {
             logger.warn('[ReplayContext] Rebuild lookup failed:', err);
-            return false;
+            return [];
           })
-        : Promise.resolve(false),
+        : Promise.resolve([]),
     ]).then(([sessionNums, rebuilt]) => {
       if (token !== this.lookupToken) return;
       this.lookupPending = false;
       this.archived = toSessionNums(
         Array.isArray(sessionNums) ? sessionNums : []
       );
-      this.rebuilt = rebuilt;
+      this.rebuilt = toSessionNums(rebuilt);
+      this.showRebuilt = preferRebuilt || !this.archived.length;
       this.update();
     });
   }
@@ -208,7 +218,7 @@ export class ReplayContextProcessor implements TelemetryProcessor<
   private provenance(mode: ReplayMode): ReplayProvenance {
     if (mode !== 'replayFile') return 'none';
     if (!this.archiveAllowed || this.lookupPending) return 'none';
-    if (this.rebuilt) return 'reconstructed';
+    if (this.showRebuilt && this.rebuilt.length) return 'reconstructed';
     if (this.archived.length > 0) return 'archived';
     return this.userId !== null && this.knownUserIds.has(this.userId)
       ? 'localNotArchived'
@@ -219,11 +229,18 @@ export class ReplayContextProcessor implements TelemetryProcessor<
     const mode = this.mode();
     const provenance = this.provenance(mode);
     const archivedSessionNums =
-      provenance === 'archived' || provenance === 'reconstructed'
-        ? this.archived
-        : INITIAL.archivedSessionNums;
+      provenance === 'reconstructed'
+        ? this.rebuilt
+        : provenance === 'archived'
+          ? this.archived
+          : INITIAL.archivedSessionNums;
+    const hasBothCaptures =
+      mode === 'replayFile' &&
+      this.archived.length > 0 &&
+      this.rebuilt.length > 0;
     const previous = this.latest;
     if (
+      !!previous.hasBothCaptures === hasBothCaptures &&
       previous.mode === mode &&
       previous.provenance === provenance &&
       previous.subSessionId === this.subSessionId &&
@@ -236,6 +253,7 @@ export class ReplayContextProcessor implements TelemetryProcessor<
       provenance,
       subSessionId: this.subSessionId,
       archivedSessionNums,
+      ...(hasBothCaptures && { hasBothCaptures }),
       version: previous.version + 1,
     };
     for (const listener of this.listeners) {

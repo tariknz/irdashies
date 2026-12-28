@@ -22,5 +22,6 @@ export interface ReplayContextSnapshot {
   subSessionId: string;
   /** Session numbers with archived incidents or lap history. */
   archivedSessionNums: readonly number[];
+  hasBothCaptures?: boolean;
   version: number;
 }

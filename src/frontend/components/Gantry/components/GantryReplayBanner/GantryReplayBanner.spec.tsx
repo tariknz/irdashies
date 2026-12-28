@@ -116,6 +116,8 @@ describe('GantryReplayBanner', () => {
   it('offers Finish scan while scoring is being scanned', () => {
     const finishScan = vi.fn().mockResolvedValue(undefined);
     window.replayRebuildBridge = {
+      selectCapture: vi.fn(),
+      getStops: vi.fn(),
       start: vi.fn(),
       resume: vi.fn(),
       cancel: vi.fn(),
@@ -156,6 +158,8 @@ describe('GantryReplayBanner', () => {
     (provenance, name) => {
       const start = vi.fn();
       window.replayRebuildBridge = {
+        selectCapture: vi.fn(),
+        getStops: vi.fn(),
         start,
         resume: vi.fn(),
         cancel: vi.fn(),
@@ -169,16 +173,12 @@ describe('GantryReplayBanner', () => {
         />
       );
       fireEvent.click(screen.getByRole('button', { name }));
-      expect(
-        screen.getByText(/will overwrite the existing capture/i)
-      ).toBeTruthy();
+      expect(screen.getByText(/keeps the original recording/i)).toBeTruthy();
       expect(start).not.toHaveBeenCalled();
       const cancel = screen.getByRole('button', { name: 'Cancel' });
       expect(document.activeElement).toBe(cancel);
       fireEvent.click(cancel);
-      expect(
-        screen.queryByText(/will overwrite the existing capture/i)
-      ).toBeNull();
+      expect(screen.queryByText(/keeps the original recording/i)).toBeNull();
       expect(start).not.toHaveBeenCalled();
     }
   );
@@ -186,6 +186,8 @@ describe('GantryReplayBanner', () => {
   it('blocks a second start before the scan status arrives', async () => {
     const start = vi.fn().mockResolvedValue(undefined);
     window.replayRebuildBridge = {
+      selectCapture: vi.fn(),
+      getStops: vi.fn(),
       start,
       resume: vi.fn(),
       cancel: vi.fn(),
@@ -200,7 +202,7 @@ describe('GantryReplayBanner', () => {
     );
     const button = screen.getByRole('button', { name: 'Rebuild event log' });
     fireEvent.click(button);
-    fireEvent.click(screen.getByRole('button', { name: 'Overwrite and scan' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start scan' }));
     await Promise.resolve();
     fireEvent.click(button);
     expect(start).toHaveBeenCalledOnce();
@@ -208,6 +210,8 @@ describe('GantryReplayBanner', () => {
 
   it('shows rejected starts and keeps the action available', async () => {
     window.replayRebuildBridge = {
+      selectCapture: vi.fn(),
+      getStops: vi.fn(),
       start: vi.fn().mockRejectedValue(new Error('invalid ID')),
       resume: vi.fn(),
       cancel: vi.fn(),
@@ -221,7 +225,7 @@ describe('GantryReplayBanner', () => {
       />
     );
     fireEvent.click(screen.getByRole('button', { name: 'Rebuild event log' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Overwrite and scan' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start scan' }));
     expect(await screen.findByText(/Couldn’t update/)).toBeTruthy();
     expect(
       screen.getByRole('button', { name: 'Rebuild event log' })
@@ -231,6 +235,8 @@ describe('GantryReplayBanner', () => {
   it('keeps paused controls visible and retries a failed save', () => {
     const resume = vi.fn().mockResolvedValue(undefined);
     window.replayRebuildBridge = {
+      selectCapture: vi.fn(),
+      getStops: vi.fn(),
       start: vi.fn(),
       resume,
       cancel: vi.fn(),
@@ -289,6 +295,8 @@ describe('GantryReplayBanner', () => {
   it('scans practice, qualifying, and race from the session list', () => {
     const start = vi.fn().mockResolvedValue(undefined);
     window.replayRebuildBridge = {
+      selectCapture: vi.fn(),
+      getStops: vi.fn(),
       start,
       resume: vi.fn(),
       cancel: vi.fn(),
@@ -314,7 +322,7 @@ describe('GantryReplayBanner', () => {
       />
     );
     fireEvent.click(screen.getByRole('button', { name: 'Rebuild event log' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Overwrite and scan' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start scan' }));
 
     expect(start).toHaveBeenCalledExactlyOnceWith([0, 1, 2]);
   });
@@ -353,4 +361,46 @@ describe('GantryReplayNotice', () => {
       'recorded on this PC'
     );
   });
+});
+
+it('keeps both sources accessible and sends the version of the visible event', async () => {
+  const selectCapture = vi.fn().mockResolvedValue(undefined);
+  window.replayRebuildBridge = {
+    selectCapture,
+    getStops: vi.fn(),
+    start: vi.fn(),
+    resume: vi.fn(),
+    cancel: vi.fn(),
+    finishScan: vi.fn(),
+  };
+  useReplayContextStore.getState().setSnapshot({
+    ...INITIAL_REPLAY_CONTEXT,
+    mode: 'replayFile',
+    provenance: 'archived',
+    version: 73,
+    hasBothCaptures: true,
+  });
+  try {
+    const { unmount } = render(
+      <GantryReplayBanner
+        simulator="iracing"
+        provenance="archived"
+        onDismiss={vi.fn()}
+      />
+    );
+    expect(
+      screen
+        .getByRole('button', { name: 'Original' })
+        .getAttribute('aria-pressed')
+    ).toBe('true');
+    expect(
+      screen.queryByRole('button', { name: 'Dismiss replay message' })
+    ).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Rebuilt' }));
+    expect(selectCapture).toHaveBeenCalledWith(73, true);
+    unmount();
+  } finally {
+    window.replayRebuildBridge = undefined;
+    useReplayContextStore.getState().reset();
+  }
 });

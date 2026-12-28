@@ -103,8 +103,10 @@ export const useRaceControlBridge = () => {
       if (mode !== 'replayFile' || provenance === prev.snapshot.provenance) {
         return;
       }
-      if (provenance === 'archived' || provenance === 'reconstructed') load();
-      else if (provenance !== 'none') resetForSession();
+      if (provenance === 'archived' || provenance === 'reconstructed') {
+        if (!previewActive.current) resetForSession();
+        load();
+      } else if (provenance !== 'none') resetForSession();
     });
     const unsubscribeRebuild = useReplayRebuildStore.subscribe(
       (state, prev) => {

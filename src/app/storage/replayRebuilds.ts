@@ -19,10 +19,10 @@ export interface ReplayRebuildRecord {
 
 const FILE_PREFIX = 'rebuild-';
 
-function getStorageDir(): string {
+export function getRebuildDirectory(): string {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { app } = require('electron') as typeof import('electron');
-  return path.join(app.getPath('userData'), 'replay-rebuilds');
+  return path.join(app.getPath('userData'), 'replay-rebuilds', 'captures');
 }
 
 function getFilePath(subSessionId: string, storageDir: string): string | null {
@@ -57,7 +57,7 @@ const isRecord = (value: unknown): value is ReplayRebuildRecord => {
 
 export async function saveRebuildRecord(
   record: ReplayRebuildRecord,
-  storageDir = getStorageDir(),
+  storageDir = getRebuildDirectory(),
   batch?: RebuildBatch
 ): Promise<void> {
   const file = getFilePath(record.subSessionId, storageDir);
@@ -75,7 +75,7 @@ export async function saveRebuildRecord(
 
 export async function loadRebuildRecord(
   subSessionId: string,
-  storageDir = getStorageDir()
+  storageDir = getRebuildDirectory()
 ): Promise<ReplayRebuildRecord | null> {
   const filePath = getFilePath(subSessionId, storageDir);
   if (filePath === null) return null;
@@ -95,9 +95,9 @@ export async function loadRebuildRecord(
 
 export function createRebuildIndex() {
   return {
-    async has(subSessionId: string): Promise<boolean> {
+    async has(subSessionId: string): Promise<number[]> {
       const record = await loadRebuildRecord(subSessionId);
-      return record !== null;
+      return record?.sessionNums ?? [];
     },
   };
 }

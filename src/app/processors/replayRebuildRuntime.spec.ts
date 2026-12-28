@@ -3,8 +3,13 @@ import path from 'node:path';
 import os from 'node:os';
 import { createPitStopHistoryStore } from '../storage/pitStopHistory';
 import { describe, expect, it, vi } from 'vitest';
-import type { IrSdkSourceBridge, Session, Telemetry } from '@irdashies/types';
-import { IncidentType } from '@irdashies/types';
+import type {
+  Incident,
+  IrSdkSourceBridge,
+  Session,
+  Telemetry,
+} from '@irdashies/types';
+import { IncidentType, isSameIncident } from '@irdashies/types';
 import { SessionState, TrackLocation } from '../../types/irSdk/enums';
 import type { ChannelBus } from '../bridge/channelBus';
 import { defaultIncidentThresholds } from './IncidentProcessor';
@@ -548,6 +553,37 @@ it('restores the paused bookmark once on shutdown during a sweep', async () => {
   expect(bridge.changeReplaySpeed).toHaveBeenLastCalledWith(0, false);
 });
 
+it('resumes a paused cross-session seek at the observed start despite a stale clock', async () => {
+  const { runtime, bridge } = scanHarness();
+  const paused = frame(571, 128);
+  paused.ReplayPlaySpeed.value[0] = 0;
+  runtime.onFrame(paused);
+  await runtime.start([0, 2]);
+  runtime.onFrame(frame(0, 119));
+  runtime.onFrame(frame(34416, 0.27, false, SessionState.Racing, 2));
+  runtime.onFrame(frame(45000, 176, false, SessionState.Racing, 2));
+  expect(runtime.getSnapshot().status.kind).toBe('interrupted');
+  runtime.onFrame(paused);
+  runtime.onFrame(paused);
+  await runtime.resume();
+  bridge.changeReplaySpeed.mockClear();
+  const landed = frame(34410, 491, false, SessionState.Racing, 2);
+  landed.ReplayPlaySpeed.value[0] = 0;
+  runtime.onFrame({
+    ...landed,
+    ReplayFrameNum: { value: [41000] },
+  } as Telemetry);
+  expect(bridge.changeReplaySpeed).not.toHaveBeenCalled();
+  runtime.onFrame(landed);
+  expect(bridge.changeReplaySpeed).toHaveBeenCalledWith(16, false);
+  runtime.onFrame(landed);
+  expect(runtime.getSnapshot().status).toMatchObject({ canFinishScan: false });
+  runtime.onFrame(frame(34426, 0.45, false, SessionState.Racing, 2));
+  expect(runtime.getSnapshot().status).toMatchObject({ canFinishScan: true });
+  await runtime.cancel();
+  expect(bridge.changeReplayPosition).toHaveBeenLastCalledWith(0, 571);
+});
+
 it('interrupts a backwards session seek and preserves the bookmark on immediate resume', async () => {
   const { runtime, bridge, complete } = scanHarness();
   const paused = frame(750, 10);
@@ -863,6 +899,24 @@ it('does not accept forward playback reaching the tape end as a rewind', async (
   await runtime.cancel();
   expect(complete).not.toHaveBeenCalled();
 });
+it('matches the same sustained stop across passes with different detection delays', () => {
+  const slow = (sessionTime: number, slowForSeconds: number) =>
+    ({
+      sessionNum: 2,
+      carIdx: 25,
+      type: IncidentType.Crash,
+      sessionTime,
+      debug: {
+        trigger: 'sustained-slow',
+        carStateAtDetection: { slowForSeconds },
+      },
+    }) as Incident;
+  const first = slow(325.87666, 2.4);
+  expect(isSameIncident(first, slow(325.25, 1.87))).toBe(true);
+  expect(isSameIncident(first, slow(327, 1))).toBe(false);
+  expect(isSameIncident(slow(1, 0.1), slow(1.4, 0.3))).toBe(false);
+});
+
 it('deduplicates pit entry samples shifted on resume', async () => {
   const { runtime, bus } = scanHarness();
   const pass = (offset: number) => {

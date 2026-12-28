@@ -137,6 +137,10 @@ export class ReplayContextRuntime {
     this.processor.refresh();
   }
 
+  selectCapture(version: number, rebuilt: boolean) {
+    this.processor.selectCapture(version, rebuilt);
+  }
+
   reloadArchive(): Promise<void> {
     return this.processor.reloadArchive();
   }

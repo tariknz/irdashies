@@ -1,7 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, type ComponentProps } from 'react';
 import { GantryReplayBanner } from './GantryReplayBanner';
-import { useReplayRebuildStore } from '@irdashies/context';
+import {
+  useReplayContextStore,
+  useReplayRebuildStore,
+} from '@irdashies/context';
 import { GantryChannelDecorator } from '@irdashies/storybook';
 
 const meta: Meta<typeof GantryReplayBanner> = {
@@ -12,7 +15,7 @@ const meta: Meta<typeof GantryReplayBanner> = {
   argTypes: {
     provenance: {
       control: 'radio',
-      options: ['archived', 'localNotArchived', 'foreign'],
+      options: ['reconstructed', 'archived', 'localNotArchived', 'foreign'],
       description: 'Where the loaded replay came from.',
     },
     onDismiss: { action: 'dismissed' },
@@ -45,7 +48,16 @@ export const Foreign: Story = {
   args: { provenance: 'foreign' },
 };
 
+const BothCaptures = (props: ComponentProps<typeof GantryReplayBanner>) => {
+  useEffect(() => {
+    const { snapshot, setSnapshot } = useReplayContextStore.getState();
+    setSnapshot({ ...snapshot, hasBothCaptures: true });
+    return () => setSnapshot(snapshot);
+  }, []);
+  return <GantryReplayBanner {...props} />;
+};
 export const Reconstructed: Story = {
+  render: (args) => <BothCaptures {...args} />,
   args: { provenance: 'reconstructed' },
 };
 

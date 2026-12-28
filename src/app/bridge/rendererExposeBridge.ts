@@ -597,6 +597,10 @@ export function exposeBridge() {
       ipcRenderer.invoke('lapHistory:getArchived', sessionNum),
   });
   defineBridge<ReplayRebuildBridge>('replayRebuildBridge', {
+    selectCapture: (version, rebuilt) =>
+      ipcRenderer.invoke('replayRebuild:selectCapture', version, rebuilt),
+    getStops: (version, num) =>
+      ipcRenderer.invoke('replayRebuild:getStops', version, num),
     start: (sessionNums: number[]) =>
       ipcRenderer.invoke('replayRebuild:start', sessionNums),
     resume: () => ipcRenderer.invoke('replayRebuild:resume'),
