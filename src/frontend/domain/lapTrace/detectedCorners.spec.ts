@@ -104,6 +104,67 @@ describe('judgeLap', () => {
     expect(judge([once], known).corners.filter(isConfirmed)).toHaveLength(2);
   });
 
+  /** A lap of 60 m/s but for the given [distance, speed, brake] points. */
+  const lapThrough = (points: [number, number, number][]) => {
+    const { samples, trackLengthM } = lapWith([]);
+    for (let i = 0; i < samples.length; i += 1) {
+      const d = samples.distanceM[i];
+      const next = points.findIndex(([atM]) => atM > d);
+      samples.speed[i] = 60;
+      samples.brake[i] = 0;
+      if (next <= 0) continue;
+      const [fromM, fromSpeed, brake] = points[next - 1];
+      const [toM, toSpeed] = points[next];
+      samples.speed[i] =
+        fromSpeed + ((toSpeed - fromSpeed) * (d - fromM)) / (toM - fromM);
+      samples.brake[i] = brake;
+    }
+    return { samples, events: deriveEvents(samples), trackLengthM };
+  };
+
+  it('counts braking again in the same corner as one corner', () => {
+    const once = lapThrough([
+      [900, 60, 0.8],
+      [1000, 40, 0],
+      [1200, 60, 0],
+    ]);
+    // Eases off, gains 2 m/s, and brakes again before the slowest point.
+    const twice = lapThrough([
+      [900, 60, 0.8],
+      [970, 45, 0],
+      [985, 47, 0.5],
+      [1030, 40, 0],
+      [1200, 60, 0],
+    ]);
+    const known = judge([once, twice, once]);
+    expect(known.corners).toHaveLength(1);
+    expect(confirmedAt(known)).toEqual([1010]);
+    expect(judge([twice, twice, twice]).corners).toHaveLength(1);
+  });
+
+  it('counts braking after speeding up as the next corner', () => {
+    const two = lapThrough([
+      [900, 60, 0.8],
+      [970, 45, 0],
+      [1020, 51, 0.5],
+      [1070, 40, 0],
+      [1300, 60, 0],
+    ]);
+    expect(confirmedAt(judge([two, two, two]))).toEqual([970, 1070]);
+  });
+
+  it('matches a long corner whose slowest point moves with each lap', () => {
+    const longCorner = (slowestM: number) =>
+      lapThrough([
+        [500, 60, 0.6],
+        [slowestM, 40, 0],
+        [900, 60, 0],
+      ]);
+    const known = judge([longCorner(590), longCorner(690), longCorner(650)]);
+    expect(known.corners).toHaveLength(1);
+    expect(confirmedAt(known)).toEqual([640]);
+  });
+
   it('leaves out a corner whose braking crosses the start line', () => {
     const across = lapWith([20, 2000]);
     expect(confirmedAt(judge([across, across, across]))).toEqual([2000]);

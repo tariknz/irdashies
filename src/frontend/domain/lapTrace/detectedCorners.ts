@@ -33,8 +33,21 @@ export const CONFIRM_LAPS = 3;
 /** Laps slower than this share of the best lap neither add nor remove corners. */
 export const MAX_LAP_TIME_RATIO = 1.07;
 
-/** How far apart two laps can slow down and still mean the same corner. */
+/**
+ * How far apart two laps can slow down and still mean the same corner. In a
+ * long corner the slowest point moves further than this from lap to lap, so
+ * laps whose braking overlaps match too.
+ */
 export const CORNER_MATCH_M = 50;
+
+/**
+ * Speed regained before braking again that makes it another corner, in m/s
+ * (~15 km/h). Below it the driver eased off and braked again in the same one.
+ * On recorded laps of Road America, Laguna Seca and four Garage 61 tracks the
+ * car regained at most 9 km/h within a corner and at least 25 km/h before the
+ * next. A chicane taken without speeding up between its halves is one corner.
+ */
+export const NEXT_CORNER_SPEED_GAIN_MS = 4.2;
 
 /** Track counted as the corner before its brake point and after its slowest. */
 export const CORNER_MARGIN_M = 100;
@@ -86,11 +99,16 @@ const slowestPointM = (
   return slowestM;
 };
 
-/** The lap's braking zones, in order. One that crosses the line is left out. */
+/**
+ * The lap's braking zones, in order, one per corner however often the driver
+ * brakes in it. One that crosses the line is left out.
+ */
 const brakingZones = (lap: JudgedLap, minPeak: number): BrakingZone[] => {
   const { samples, events } = lap;
   const brakeOnM = selectBrakeCuePoints(lap, { minPeak });
   const lastReleaseM = events.brakeOffM[events.brakeOffM.length - 1] ?? -1;
+  const speedAt = (distanceM: number) =>
+    valueAtDistance(samples, samples.speed, distanceM);
   const zones: BrakingZone[] = [];
   brakeOnM.forEach((brakeM, i) => {
     if (brakeM >= lastReleaseM) return;
@@ -98,7 +116,18 @@ const brakingZones = (lap: JudgedLap, minPeak: number): BrakingZone[] => {
       brakeM + BRAKE_CUE_ZONE_SEARCH_M,
       brakeOnM[i + 1] ?? lap.trackLengthM
     );
-    zones.push({ brakeM, slowestM: slowestPointM(samples, brakeM, toM) });
+    const slowestM = slowestPointM(samples, brakeM, toM);
+    const previous = zones[zones.length - 1];
+    if (previous) {
+      const slowest = speedAt(previous.slowestM);
+      const regained =
+        maxOver(samples, samples.speed, previous.slowestM, brakeM) - slowest;
+      if (regained < NEXT_CORNER_SPEED_GAIN_MS) {
+        if (speedAt(slowestM) < slowest) previous.slowestM = slowestM;
+        return;
+      }
+    }
+    zones.push({ brakeM, slowestM });
   });
   return zones;
 };
@@ -114,9 +143,11 @@ const matchZones = (
         c,
         z,
         apartM: Math.abs(corner.slowestM - zone.slowestM),
+        overlaps:
+          corner.brakeM < zone.slowestM && zone.brakeM < corner.slowestM,
       }))
     )
-    .filter((pair) => pair.apartM <= CORNER_MATCH_M)
+    .filter(({ apartM, overlaps }) => overlaps || apartM <= CORNER_MATCH_M)
     .sort((a, b) => a.apartM - b.apartM);
   const matches = new Map<number, number>();
   const taken = new Set<number>();
