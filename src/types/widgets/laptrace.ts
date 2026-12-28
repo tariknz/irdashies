@@ -54,7 +54,6 @@ export default defineWidgetManifest({
     lastCornerFontSize: 10,
     lastCornerLatestScale: 1.4,
     lastCornerCount: 3,
-    cornerSpeedsColorComparison: false,
     brakeCueAudio: false,
     brakeCueOutputDeviceId: DEFAULT_AUDIO_OUTPUT_DEVICE_ID,
     brakeCueVolume: 0.6,
@@ -218,12 +217,6 @@ export default defineWidgetManifest({
       min: 1,
       max: 5,
       step: 1,
-    },
-    cornerSpeedsColorComparison: {
-      type: 'boolean',
-      label: 'Color by Previous Lap',
-      description:
-        'Show the latest speed in green when it is faster than the previous lap and red when it is slower.',
     },
     brakeCueLastBar: {
       type: 'enum',

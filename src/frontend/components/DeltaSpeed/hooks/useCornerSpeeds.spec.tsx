@@ -1,6 +1,6 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { ChannelBridge, LapTraceSampleSnapshot } from '@irdashies/types';
+import type { ChannelBridge, TrackStateSnapshot } from '@irdashies/types';
 import { useCornerSpeeds } from './useCornerSpeeds';
 
 vi.mock('@irdashies/context', async (original) => ({
@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 it('renders only when a corner speed changes, and unsubscribes', () => {
-  let receive: ((snapshot: LapTraceSampleSnapshot) => void) | undefined;
+  let receive: ((snapshot: TrackStateSnapshot) => void) | undefined;
   const off = vi.fn();
   window.channelBridge = {
     subscribe: (_channel, callback) => {
@@ -27,7 +27,7 @@ it('renders only when a corner speed changes, and unsubscribes', () => {
   const rendered = vi.fn();
   const hook = renderHook(() => {
     rendered();
-    return useCornerSpeeds();
+    return useCornerSpeeds(true);
   });
   let frame = 0;
   const drive = (speeds: number[]) =>
@@ -41,7 +41,7 @@ it('renders only when a corner speed changes, and unsubscribes', () => {
           onPitRoad: false,
           isOnTrack: true,
           sessionNum: 0,
-        } as LapTraceSampleSnapshot);
+        } as TrackStateSnapshot);
       })
     );
 

@@ -13,7 +13,6 @@ export const LAP_TRACE_ELEMENTS: {
 }[] = [
   { id: 'plot', labelKey: 'layout.element.trace' },
   { id: 'corners', labelKey: 'layout.element.lastCorner' },
-  { id: 'cornerSpeeds', labelKey: 'layout.element.cornerSpeeds' },
   { id: 'brakeCue', labelKey: 'layout.element.countdown' },
 ];
 
@@ -84,8 +83,8 @@ export const lapTraceElementSide = (
  * of bars (left or right) or as one line across (top or bottom).
  *
  * Read against the trace, or against the corner panel when the layout has no
- * trace, or else the corner speeds, so a strip under or over either runs
- * across too. Alone, it runs as bars. Forced to a line, it keeps its side above or below and otherwise
+ * trace, so a strip under or over the panel runs across too. Alone, it runs
+ * as bars. Forced to a line, it keeps its side above or below and otherwise
  * counts as below.
  */
 export const lapTraceBarSide = (
@@ -94,8 +93,7 @@ export const lapTraceBarSide = (
 ): LapTraceElementSide => {
   const side =
     lapTraceElementSide(tree, 'brakeCue') ??
-    lapTraceElementSide(tree, 'brakeCue', 'corners') ??
-    lapTraceElementSide(tree, 'brakeCue', 'cornerSpeeds');
+    lapTraceElementSide(tree, 'brakeCue', 'corners');
   if (forceLine) return side === 'top' ? 'top' : 'bottom';
   return side ?? 'right';
 };

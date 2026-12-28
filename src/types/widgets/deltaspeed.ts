@@ -24,6 +24,8 @@ export default defineWidgetManifest({
     updateThresholdKph: 0.3,
     updateThresholdMph: 0.2,
     showNumber: true,
+    showCornerSpeeds: false,
+    cornerSpeedsColorComparison: false,
     showOnlyWhenOnTrack: true,
     sessionVisibility: {
       race: true,
@@ -106,6 +108,18 @@ export default defineWidgetManifest({
       type: 'boolean',
       label: 'Show number',
       description: 'Show the numeric delta inside the box.',
+    },
+    showCornerSpeeds: {
+      type: 'boolean',
+      label: 'Corner Speeds',
+      description:
+        'Show the top speed before braking and the lowest speed in the latest corner under the delta, each next to the previous lap. Make the widget taller to fit them.',
+    },
+    cornerSpeedsColorComparison: {
+      type: 'boolean',
+      label: 'Color by Previous Lap',
+      description:
+        'Show the latest speed in green when it is faster than the previous lap and red when it is slower.',
     },
     showOnlyWhenOnTrack: {
       type: 'boolean',

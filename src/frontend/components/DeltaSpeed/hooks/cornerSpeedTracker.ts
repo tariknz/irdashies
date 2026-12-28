@@ -1,4 +1,4 @@
-import type { LapTraceSampleSnapshot } from '@irdashies/types';
+import type { TrackStateSnapshot } from '@irdashies/types';
 
 /**
  * Finds the top speed before each braking zone and the lowest speed in each
@@ -15,7 +15,7 @@ export const MIN_SPEED_CHANGE_MS = 5 / 3.6;
 /** How far a braking or exit point may move and still be the same corner. */
 export const MATCH_DISTANCE_M = 100;
 
-/** Further than a car moves between frames, even in a stutter: a tow or reset. */
+/** Further than a car moves between samples, even in a stutter: a tow or reset. */
 export const MAX_JUMP_M = 200;
 
 export interface CornerSpeedPair {
@@ -31,7 +31,7 @@ export interface CornerSpeeds {
 }
 
 export type CornerSpeedSample = Pick<
-  LapTraceSampleSnapshot,
+  TrackStateSnapshot,
   | 'sessionTime'
   | 'lapDistPct'
   | 'speed'

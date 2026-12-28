@@ -218,12 +218,6 @@ describe('lapTraceBarSide', () => {
     ).toBe('left');
   });
 
-  it('runs across under the corner speeds when they are all there is', () => {
-    expect(
-      lapTraceBarSide(split('col', [box(['cornerSpeeds']), box(['brakeCue'])]))
-    ).toBe('bottom');
-  });
-
   it('runs as bars when alone, unless forced to a line', () => {
     const alone = split('col', [box(['brakeCue'])]);
     expect(lapTraceBarSide(alone)).toBe('right');

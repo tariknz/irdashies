@@ -33,8 +33,6 @@ import {
   LastCornerPanel,
   LAST_CORNER_DEFAULT_FONT_SIZE,
 } from './components/LastCornerPanel';
-import { CornerSpeedsPanel } from './components/CornerSpeedsPanel';
-import { useCornerSpeeds } from './hooks/useCornerSpeeds';
 import { invalidLapMessageKey } from './invalidLapMessage';
 import { useTrackHasCorners } from '@irdashies/domain/lapTrace/useTrackHasCorners';
 import { useLapTraceSettings } from './hooks/useLapTraceSettings';
@@ -151,11 +149,7 @@ export const LapTrace = (props: LapTraceProps) => {
     [config.layoutTree]
   );
   const showCorners = layoutTreeHas(tree, 'corners');
-  const showCornerSpeeds = layoutTreeHas(tree, 'cornerSpeeds');
   const showBars = layoutTreeHas(tree, 'brakeCue');
-  // Every element but the corner speeds is drawn against the reference lap.
-  const needsReference =
-    !showCornerSpeeds || showCorners || showBars || layoutTreeHas(tree, 'plot');
   // Beside the plot the panel and the strip run full height, above or below
   // it they run across. Without the trace, the panel runs full height and the
   // strip follows its place against the panel.
@@ -209,9 +203,6 @@ export const LapTrace = (props: LapTraceProps) => {
     lastCornerEnabled,
     lastCornerLabelStyle
   );
-  // Tracked here rather than in the panel, which moves when a reference lap
-  // arrives and would lose the previous lap's speeds.
-  const cornerSpeeds = useCornerSpeeds(showCornerSpeeds && isSessionVisible);
   const trackHasCorners = useTrackHasCorners();
   // The optimal lap is built corner by corner; without the track's corners
   // the recorder shows the personal best instead, and says so here.
@@ -258,14 +249,6 @@ export const LapTrace = (props: LapTraceProps) => {
       fontSize={config.lastCornerFontSize ?? LAST_CORNER_DEFAULT_FONT_SIZE}
       latestScale={config.lastCornerLatestScale ?? 1.4}
       unavailable={trackHasCorners === false}
-    />
-  ) : null;
-
-  const cornerSpeedsPanel = showCornerSpeeds ? (
-    <CornerSpeedsPanel
-      speeds={cornerSpeeds}
-      unit={speedUnit}
-      colorComparison={config.cornerSpeedsColorComparison}
     />
   ) : null;
 
@@ -321,8 +304,6 @@ export const LapTrace = (props: LapTraceProps) => {
         return plot;
       case 'corners':
         return lastCornerPanel;
-      case 'cornerSpeeds':
-        return cornerSpeedsPanel;
       case 'brakeCue':
         return brakeCue;
       default:
@@ -381,7 +362,7 @@ export const LapTrace = (props: LapTraceProps) => {
         <SessionBestNoticeBanner />
       </div>
 
-      {referenceLap || !needsReference ? (
+      {referenceLap ? (
         <>
           <LapTraceLayout
             tree={tree}
@@ -391,30 +372,24 @@ export const LapTrace = (props: LapTraceProps) => {
           {!showBars && brakeCue}
         </>
       ) : (
-        <div className="flex min-h-0 flex-1 gap-1.5">
-          <div className="flex-1 min-h-0 min-w-0 flex flex-col items-center justify-center gap-1 text-center">
-            <span className="text-slate-400 text-xs">
-              {t(referenceError ?? 'trace.driveCleanLapRecordReference')}
-            </span>
-            {/* A reference that failed to load is the more serious problem and
+        <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-1 text-center">
+          <span className="text-slate-400 text-xs">
+            {t(referenceError ?? 'trace.driveCleanLapRecordReference')}
+          </span>
+          {/* A reference that failed to load is the more serious problem and
               keeps the line above to itself; below it goes either the live
               recording progress or, once the lap in progress has been written
               off, why it can no longer be recorded. Showing a bar fill towards
               a reference that will never be saved is the thing to avoid. */}
-            {!referenceError &&
-              trackLengthM > 0 &&
-              (invalidReason ? (
-                <span className="text-slate-500 text-[10px]">
-                  {t(invalidLapMessageKey(invalidReason))}
-                </span>
-              ) : (
-                <RecordingProgress />
-              ))}
-          </div>
-          {/* Needs no reference, so it shows while the first is recorded. */}
-          {cornerSpeedsPanel && (
-            <div className="flex w-16 flex-none">{cornerSpeedsPanel}</div>
-          )}
+          {!referenceError &&
+            trackLengthM > 0 &&
+            (invalidReason ? (
+              <span className="text-slate-500 text-[10px]">
+                {t(invalidLapMessageKey(invalidReason))}
+              </span>
+            ) : (
+              <RecordingProgress />
+            ))}
         </div>
       )}
     </div>

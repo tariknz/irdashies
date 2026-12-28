@@ -109,8 +109,7 @@ Compares your current lap against a saved reference to show where you gain or lo
 - Compare throttle, braking, and gear changes against the reference, with ABS activity where available
 - Configurable audio or visual countdowns to reference braking points, with audio-device selection and a minimum brake-pressure filter adjustable from 0% to 25%
 - Corner feedback showing time gained or lost, braking distance, and minimum speed where corner data is available
-- Optional corner speeds: top speed before braking and lowest speed in the corner, each next to the previous lap, with optional green/red comparison colors. Needs no reference lap or corner data
-- Layout editor to arrange Trace, Last Corner, Corner Speeds, and Countdown Bars in rows or columns and omit panels you do not need
+- Layout editor to arrange Trace, Last Corner, and Countdown Bars in rows or columns and omit panels you do not need
 
 <img src="./docs/assets/laptrace.png" alt="Lap Trace with corner feedback, reference traces, and braking countdown bars arranged side by side" width="660">
 
@@ -580,6 +579,7 @@ Compares your current speed with your session-best clean lap at the same point o
 - Colour indicator fades toward green when faster and red when slower
 - Optional numeric speed difference, with Auto, km/h, or mph units
 - Shows "No clean lap" until a usable reference is available
+- Optional corner speeds that stay on screen until the next corner: top speed before braking and lowest speed in the corner, each next to the previous lap, with optional green/red comparison colours
 
 <img src="./docs/assets/deltaspeed.png" alt="Delta Speed showing the speed gained against the reference lap" width="184">
 

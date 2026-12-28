@@ -106,6 +106,10 @@ export const DeltaSpeedSettings = ({
                     <SettingProp path="updateThresholdKph" />
                     <SettingProp path="updateThresholdMph" />
                     <SettingProp path="showNumber" />
+                    <SettingProp path="showCornerSpeeds" />
+                    {settings.config.showCornerSpeeds && (
+                      <SettingProp path="cornerSpeedsColorComparison" />
+                    )}
                   </SettingsSection>
                 </>
               )}

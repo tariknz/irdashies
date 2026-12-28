@@ -29,8 +29,7 @@ const isWeighted = (node: LayoutNode): boolean =>
  * Its free room goes to the plot when it holds it. Without the plot, it goes
  * to the countdown strip when the strip runs along the container (the bars
  * of a column stacked under the panel beside the trace), and otherwise to the
- * corner panel or the corner speeds, so a layout with no trace still fills
- * the widget.
+ * corner panel, so a layout with no trace still fills the widget.
  */
 const containerOf = (node: LayoutNode, barsVertical: boolean): Container => {
   const barsAlong = barsVertical
@@ -42,9 +41,7 @@ const containerOf = (node: LayoutNode, barsVertical: boolean): Container => {
       ? 'brakeCue'
       : layoutTreeHas(node, 'corners')
         ? 'corners'
-        : layoutTreeHas(node, 'cornerSpeeds')
-          ? 'cornerSpeeds'
-          : 'brakeCue';
+        : 'brakeCue';
   return {
     direction: node.direction,
     filler,
@@ -71,8 +68,6 @@ const containerOf = (node: LayoutNode, barsVertical: boolean): Container => {
  *   A line forced to run along a row it does not fill, beside the trace,
  *   takes a third of the row, since a line sized to its content is only its
  *   readout.
- * - The corner speeds scale their text to their box, so they have no natural
- *   size: their entry keeps 64px of a row, or 20px of a column for one line.
  *
  * Only the root, which the widget gives everything under its header, fills
  * regardless.
@@ -101,17 +96,13 @@ const entrySizing = (
     return 'flex-none basis-1/3 min-w-0 min-h-0';
   }
   const keepsBars = holds('brakeCue') && !parent.barsAlong;
-  const main = holds('cornerSpeeds')
+  const main = keepsBars
     ? row
       ? 'min-w-16'
       : 'min-h-5'
-    : keepsBars
-      ? row
-        ? 'min-w-16'
-        : 'min-h-5'
-      : row
-        ? 'min-w-0'
-        : 'min-h-0';
+    : row
+      ? 'min-w-0'
+      : 'min-h-0';
   const grow = holds('corners') ? 'flex-initial' : 'flex-none';
   return `${grow} ${main} ${cross}`;
 };
@@ -217,10 +208,7 @@ export interface LapTraceLayoutProps {
    * or one bar across (above or below it).
    */
   barsVertical: boolean;
-  /**
-   * The plot ('plot'), the corner panel ('corners'), the corner speeds
-   * ('cornerSpeeds') or the strip ('brakeCue').
-   */
+  /** The plot ('plot'), the corner panel ('corners') or the strip ('brakeCue'). */
   renderElement: (id: string) => ReactNode;
 }
 

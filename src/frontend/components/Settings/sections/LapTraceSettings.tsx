@@ -252,7 +252,6 @@ export const LapTraceSettings = ({
     [settings.config.layoutTree]
   );
   const cornersInLayout = layoutTreeHas(currentTree, 'corners');
-  const cornerSpeedsInLayout = layoutTreeHas(currentTree, 'cornerSpeeds');
   const barsInLayout = layoutTreeHas(currentTree, 'brakeCue');
   const barSide = lapTraceBarSide(
     withoutRepeatedElements(currentTree),
@@ -1110,24 +1109,6 @@ export const LapTraceSettings = ({
                       {/* In every placement: above or below the trace too, a
                         tall enough widget shows each of these rows. */}
                       <SettingProp path="lastCornerCount" />
-                    </>
-                  )}
-                </SettingsSection>
-              )}
-
-              {activeTab === 'corner' && (
-                <SettingsSection title={t('settings.cornerSpeeds')}>
-                  <p className="text-xs text-slate-400">
-                    {t('settings.cornerSpeeds.description')}
-                  </p>
-                  {cornerSpeedsInLayout && (
-                    <>
-                      {/* One unit for both; Last Corner shows it when it is
-                        in the layout. */}
-                      {!cornersInLayout && (
-                        <SettingProp path="lastCornerSpeedUnit" />
-                      )}
-                      <SettingProp path="cornerSpeedsColorComparison" />
                     </>
                   )}
                 </SettingsSection>

@@ -15,9 +15,11 @@ import type {
   ChannelPayloads,
   TrackStateSnapshot,
 } from '@irdashies/types';
+import { WithWidgetDemo } from '@irdashies/frontend/widgetDemo/demoable';
 import { DeltaSpeed } from './DeltaSpeed';
 import { buildMockSpeedLap } from './mockSpeedLap';
 import { mockTrackState } from './mockTrackState';
+import deltaSpeedDemo from './widgetDemo';
 
 export default {
   component: DeltaSpeed,
@@ -155,6 +157,30 @@ export const LiveMph: Story = {
 export const LiveBarOnly: Story = {
   ...Live,
   args: { showNumber: false },
+};
+
+/** Demo values, at a height that fits the corner speeds. */
+export const WithCornerSpeeds: Story = {
+  args: { showCornerSpeeds: true, cornerSpeedsColorComparison: true },
+  render: (args) => (
+    <WithWidgetDemo demo={deltaSpeedDemo}>
+      <div className="h-30 w-40">
+        <DeltaSpeed {...args} />
+      </div>
+    </WithWidgetDemo>
+  ),
+};
+
+/** One line of corner speeds when the widget is short. */
+export const WithCornerSpeedsShort: Story = {
+  ...WithCornerSpeeds,
+  render: (args) => (
+    <WithWidgetDemo demo={deltaSpeedDemo}>
+      <div className="h-20 w-40">
+        <DeltaSpeed {...args} />
+      </div>
+    </WithWidgetDemo>
+  ),
 };
 
 /**
