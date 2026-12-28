@@ -469,11 +469,12 @@ it('restores absolute position and paused or slow playback on interruption and a
   runtime.onFrame(frame(0, 0));
   runtime.onFrame(frame(500, 8));
   expect(bridge.changeReplayPosition).toHaveBeenLastCalledWith(0, 610);
-  expect(bridge.changeReplaySpeed).toHaveBeenLastCalledWith(0, false);
+  expect(bridge.changeReplaySpeed).toHaveBeenLastCalledWith(16, false);
   expect(runtime.ownsPlayback()).toBe(true);
   runtime.onFrame(frame(0, 0));
   expect(runtime.ownsPlayback()).toBe(true);
   runtime.onFrame(paused);
+  expect(bridge.changeReplaySpeed).toHaveBeenLastCalledWith(0, false);
   expect(runtime.ownsPlayback()).toBe(false);
   const slow = frame(900, 15);
   runtime.onFrame({
@@ -483,6 +484,7 @@ it('restores absolute position and paused or slow playback on interruption and a
   await runtime.resume();
   await runtime.cancel();
   expect(bridge.changeReplayPosition).toHaveBeenLastCalledWith(0, 900);
+  runtime.onFrame(slow);
   expect(bridge.changeReplaySpeed).toHaveBeenLastCalledWith(16, true);
 });
 
@@ -560,6 +562,7 @@ it('interrupts a backwards session seek and preserves the bookmark on immediate 
   await runtime.cancel();
   expect(complete).not.toHaveBeenCalled();
   expect(bridge.changeReplayPosition).toHaveBeenLastCalledWith(0, 750);
+  runtime.onFrame(paused);
   expect(bridge.changeReplaySpeed).toHaveBeenLastCalledWith(0, false);
 });
 
@@ -750,11 +753,12 @@ it.each(['lmu', undefined] as const)(
 );
 
 it('waits for the seek when an early frame repeats before frame zero', async (): Promise<void> => {
-  const { runtime } = scanHarness();
+  const { runtime, bridge } = scanHarness();
   const early = frame(60, 1);
   runtime.onFrame(early);
   await runtime.start([0]);
   runtime.onFrame(early);
+  expect(bridge.changeReplaySpeed).not.toHaveBeenCalled();
   expect(runtime.getSnapshot().status).toMatchObject({ canFinishScan: false });
   runtime.onFrame(frame(0, 0));
   expect(runtime.getSnapshot().status).toMatchObject({

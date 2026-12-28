@@ -72,7 +72,12 @@ export class ReplayRebuildRuntime {
   private observedSpeed = 1;
   private observedSlow = false;
   private bookmark?: { frame: number | null; speed: number; slow: boolean };
-  private restoring?: { frame: number; deadline: number };
+  private restoring?: {
+    frame: number;
+    deadline: number;
+    speed: number;
+    slow: boolean;
+  };
   private completed?: ReplayRebuildStatus;
   private captureReplay() {
     this.restoring = undefined;
@@ -185,7 +190,10 @@ export class ReplayRebuildRuntime {
           Math.abs(position - this.restoring.frame) > FRAME_JUMP_TOLERANCE)
       )
         return;
+      const saved = this.restoring;
       this.restoring = undefined;
+      this.getSourceBridge()?.changeReplaySpeed(saved.speed, saved.slow);
+      return;
     }
     this.observedSpeed = frame.ReplayPlaySpeed?.value?.[0] ?? 1;
     this.observedSlow = frame.ReplayPlaySlowMotion?.value?.[0] ?? false;
@@ -250,6 +258,8 @@ export class ReplayRebuildRuntime {
       }
       this.clearPendingSeek();
       this.lastReplayFrame = null;
+      // iRacing can drop a seek if speed is sent in the same SDK tick.
+      this.getSourceBridge()?.changeReplaySpeed(REBUILD_SPEEDS.sweep, false);
     }
 
     if (
@@ -378,7 +388,18 @@ export class ReplayRebuildRuntime {
   async flushOnShutdown(): Promise<void> {
     // Invalidate pending playback commands before restoring the bookmark.
     if (this.state.kind !== 'writing') this.state = { kind: 'idle' };
+    const hadBookmark = !!this.bookmark;
     this.restoreReplay();
+    // Shutdown has detached the telemetry listener. Allow the position command
+    // to reach the simulator before restoring speed without a frame callback.
+    const restore = this.restoring;
+    if (hadBookmark && restore) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      if (this.restoring === restore) {
+        this.restoring = undefined;
+        this.getSourceBridge()?.changeReplaySpeed(restore.speed, restore.slow);
+      }
+    }
     const failure = await this.finishing;
     if (failure !== undefined) throw failure;
   }
@@ -433,8 +454,7 @@ export class ReplayRebuildRuntime {
           ),
         };
         bridge.triggerReplaySessionSearch(sessionNum, 0);
-      }
-      bridge.changeReplaySpeed(REBUILD_SPEEDS.sweep, false);
+      } else bridge.changeReplaySpeed(REBUILD_SPEEDS.sweep, false);
     }
     this.publish();
   }
@@ -656,10 +676,12 @@ export class ReplayRebuildRuntime {
     this.observedSlow = saved.slow;
     if (saved.frame !== null) {
       this.restoring = {
+        ...saved,
         frame: saved.frame,
         deadline: Date.now() + SEEK_TIMEOUT_MS,
       };
       bridge.changeReplayPosition(ReplayPositionCommand.Begin, saved.frame);
+      return;
     }
     bridge.changeReplaySpeed(saved.speed, saved.slow);
   }
