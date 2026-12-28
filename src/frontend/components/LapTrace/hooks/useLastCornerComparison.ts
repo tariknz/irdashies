@@ -10,7 +10,10 @@ import {
 import { useT, type Translate } from '@irdashies/i18n';
 import { compareCorner } from '../../../domain/lapTrace/cornerComparison';
 import type { SamplePoint } from '../../../domain/lapTrace/optimalLap';
-import { brakePointsWithin } from '../../../domain/lapTrace/detectedCorners';
+import {
+  DETECTED_BRAKE_LOOKBACK_M,
+  brakePointsWithin,
+} from '../../../domain/lapTrace/detectedCorners';
 import {
   assignCornerBrakePoints,
   brakeReleasesFor,
@@ -262,8 +265,9 @@ export const useLastCornerComparison = (
 
   const { corners, detected } = useTrackCorners(enabled);
   const labels = useCornerLabels(corners, detected ? 'number' : labelStyle);
-  // A detected corner already includes the run-up to its braking.
-  const lookbackM = detected ? 0 : BRAKE_POINT_LOOKBACK_M;
+  const lookbackM = detected
+    ? DETECTED_BRAKE_LOOKBACK_M
+    : BRAKE_POINT_LOOKBACK_M;
 
   /**
    * The reference lap's brake point for each corner, parallel to `corners`.

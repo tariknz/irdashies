@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { DetectedCorners } from '@irdashies/types';
 import { deriveEvents } from '@irdashies/utils/lapTrace/pedalEvents';
+import { compareCornerBrakePoint } from './cornerBrakePointDelta';
+import { cornerRange } from './cornerComparison';
 import { makeSyntheticLapTrace } from './syntheticLap';
 import {
+  DETECTED_BRAKE_LOOKBACK_M,
   NO_DETECTED_CORNERS,
   brakePointsWithin,
   cornerStretches,
@@ -219,6 +222,23 @@ describe('cornerStretches', () => {
   });
 });
 
+it('gives every corner of a quarter-mile oval a stretch that can be timed', () => {
+  const trackLengthM = 402;
+  const { samples } = makeSyntheticLapTrace({
+    trackLengthM,
+    cornerApexesM: [120, 320],
+    apexSpeedsMs: [20],
+    topSpeedMs: 32,
+  });
+  const lap = { samples, events: deriveEvents(samples), trackLengthM };
+  const { corners } = judge([lap, lap, lap]);
+  const sections = detectedSections(corners.filter(isConfirmed), trackLengthM);
+  expect(sections).toHaveLength(2);
+  for (const { start_pct, end_pct } of sections) {
+    expect(cornerRange(start_pct, end_pct, trackLengthM)).not.toBeNull();
+  }
+});
+
 describe('detectedSections', () => {
   const corners = [
     { brakeM: 900, slowestM: 1000, laps: 3 },
@@ -232,6 +252,30 @@ describe('detectedSections', () => {
     expect(
       detectedSections(corners.slice(1), TRACK_M).map(({ name }) => name)
     ).toEqual(['T1']);
+  });
+
+  it('finds braking that starts right after the line', () => {
+    const sections = detectedSections(
+      [{ brakeM: 20, slowestM: 90, laps: 3 }],
+      TRACK_M
+    );
+    const [referenceBrakeM] = brakePointsWithin(
+      sections,
+      Float32Array.of(3),
+      TRACK_M
+    );
+    expect(referenceBrakeM).toBe(3);
+    expect(
+      compareCornerBrakePoint({
+        referenceBrakeM: 20,
+        trackLengthM: TRACK_M,
+        driverBrakeOnM: Float32Array.of(2),
+        driverBrakeOnCount: 1,
+        cornerStartM: sections[0].start_pct * TRACK_M,
+        cornerEndM: sections[0].end_pct * TRACK_M,
+        lookbackM: DETECTED_BRAKE_LOOKBACK_M,
+      })
+    ).toBe(-18);
   });
 
   it('gives each corner the first brake point inside it', () => {

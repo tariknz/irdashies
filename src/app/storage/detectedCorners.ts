@@ -29,14 +29,25 @@ let file: ReturnType<typeof open> | undefined;
 // Never a bare number, so the file keeps the order the lists were saved in.
 const keyOf = (trackId: number, carPath: string) => `${trackId}:${carPath}`;
 
-/** The corners detected on a track with a car, or null when there are none. */
+/** Throws when the file could not be read; the next call reads it again. */
+const checkRead = (opened: ReturnType<typeof open>) => {
+  if (!opened.readFailed()) return;
+  if (file === opened) file = undefined;
+  throw new Error('The detected corners file could not be read');
+};
+
+/**
+ * The corners detected on a track with a car, or null when there are none.
+ * Rejects when the file could not be read, so nothing is saved over it.
+ */
 export const getDetectedCorners = async (
   trackId: number,
   carPath: string
 ): Promise<DetectedCornersRecord | null> => {
-  file ??= open();
-  await file.flush();
-  const lists = file.get();
+  const opened = (file ??= open());
+  await opened.flush();
+  checkRead(opened);
+  const lists = opened.get();
   const key = keyOf(trackId, carPath);
   return Object.hasOwn(lists, key) ? lists[key] : null;
 };
@@ -46,8 +57,9 @@ export const saveDetectedCorners = (
   carPath: string,
   record: DetectedCornersRecord
 ): Promise<void> => {
-  file ??= open();
-  return file.update((lists) => {
+  const opened = (file ??= open());
+  return opened.update((lists) => {
+    checkRead(opened);
     const key = keyOf(trackId, carPath);
     const others = Object.entries(lists).filter(([other]) => other !== key);
     return Object.fromEntries([

@@ -53,10 +53,23 @@ export const NEXT_CORNER_SPEED_GAIN_MS = 4.2;
 export const CORNER_MARGIN_M = 100;
 
 /**
+ * Most of a lap that margin may take. On a quarter-mile oval 100 m either side
+ * makes a corner over half the lap, which is never compared.
+ */
+const MAX_MARGIN_LAP_FRACTION = 0.1;
+
+/**
  * Where a corner next to the start line begins. A lap's first sample lands up
  * to a few metres past the line, and a corner is only timed from its start.
  */
 const FIRST_SAMPLE_M = 5;
+
+/**
+ * How far before a detected corner its brake point may sit. The corner already
+ * includes the run-up to its braking; only the metres left out after the line
+ * are missing from it.
+ */
+export const DETECTED_BRAKE_LOOKBACK_M = FIRST_SAMPLE_M;
 
 export const NO_DETECTED_CORNERS: DetectedCorners = { corners: [], laps: 0 };
 
@@ -172,9 +185,13 @@ export const cornerStretches = (
   corners: readonly DetectedCorner[],
   trackLengthM: number
 ): CornerStretch[] => {
+  const marginM = Math.min(
+    CORNER_MARGIN_M,
+    trackLengthM * MAX_MARGIN_LAP_FRACTION
+  );
   const stretches = corners.map(({ brakeM, slowestM }) => ({
-    startM: Math.max(FIRST_SAMPLE_M, brakeM - CORNER_MARGIN_M),
-    endM: Math.min(trackLengthM, slowestM + CORNER_MARGIN_M),
+    startM: Math.max(FIRST_SAMPLE_M, brakeM - marginM),
+    endM: Math.min(trackLengthM, slowestM + marginM),
   }));
   for (let i = 1; i < stretches.length; i += 1) {
     if (stretches[i].startM >= stretches[i - 1].endM) continue;
@@ -301,9 +318,8 @@ export const detectedSections = (
 };
 
 /**
- * The reference lap's brake point for each corner: the first inside its stretch.
- * A detected stretch already includes the run-up to its braking, so nothing is
- * searched for before it.
+ * The reference lap's brake point for each corner: the first inside its stretch,
+ * or up to DETECTED_BRAKE_LOOKBACK_M before it.
  */
 export const brakePointsWithin = (
   sections: readonly LovelyTrackSection[],
@@ -314,6 +330,7 @@ export const brakePointsWithin = (
     ({ start_pct, end_pct }) =>
       brakePointsM.find(
         (pointM) =>
-          pointM >= start_pct * trackLengthM && pointM < end_pct * trackLengthM
+          pointM >= start_pct * trackLengthM - DETECTED_BRAKE_LOOKBACK_M &&
+          pointM < end_pct * trackLengthM
       ) ?? null
   );

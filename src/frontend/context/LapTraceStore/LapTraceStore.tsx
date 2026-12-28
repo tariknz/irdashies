@@ -991,6 +991,9 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
           cornersLoaded = true;
           showKnownCorners(set, get);
         });
+    } else if (!cornersSavable) {
+      // The last read failed: try again, so this session can save them.
+      void get().reloadDetectedCorners(bridge);
     }
 
     // The optimal lap carries on from the one stored for this track and car,

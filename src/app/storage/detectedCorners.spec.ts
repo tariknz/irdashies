@@ -59,6 +59,21 @@ describe('detected corners storage', () => {
     expect(await getDetectedCorners(1, 'gt3')).toEqual(record(100));
   });
 
+  it('never saves over a file it could not read, and reads it later', async () => {
+    // A folder in its place fails to read as a locked file does.
+    await fs.mkdir(file());
+    const early = saveDetectedCorners(2, 'gt3', record(300));
+    await expect(early).rejects.toThrow();
+    await expect(getDetectedCorners(1, 'gt3')).rejects.toThrow();
+
+    await fs.rmdir(file());
+    await fs.writeFile(file(), JSON.stringify({ '1:gt3': record(100) }));
+    expect(await getDetectedCorners(1, 'gt3')).toEqual(record(100));
+    await saveDetectedCorners(2, 'gt3', record(300));
+    restart();
+    expect(await getDetectedCorners(1, 'gt3')).toEqual(record(100));
+  });
+
   it('skips a damaged list and keeps the others', async () => {
     await fs.writeFile(
       file(),

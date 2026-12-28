@@ -321,13 +321,16 @@ export const useLapTraceRecorder = (
     };
   }, []);
 
-  // Reload the reference when the user switches source in settings.
+  // Reload the reference when the user switches source in settings, or when the
+  // optimal lap can be shown from now on. A browser source has no bridge: the
+  // store then shows the lap it built itself.
   useEffect(() => {
-    const bridge = recorderBridge(persistRef.current);
-    if (!bridge) return;
     void useLapTraceStore
       .getState()
-      .setReferenceFromSource(bridge, referenceSource);
+      .setReferenceFromSource(
+        recorderBridge(persistRef.current),
+        referenceSource
+      );
   }, [referenceSource]);
 
   useEffect(() => {

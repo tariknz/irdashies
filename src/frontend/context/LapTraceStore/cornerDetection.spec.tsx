@@ -301,6 +301,13 @@ describe('corner detection while driving', () => {
     await drive(CORNERS);
     expect(state().detectionLaps).toBe(1);
     expect(bridge.saveDetectedCorners).not.toHaveBeenCalled();
+
+    // The next session reads it again, and saves from then on.
+    await setSession({ subSessionId: 4 });
+    await settle();
+    await drive(CORNERS);
+    expect(state().detectionLaps).toBe(2);
+    expect(corners.get('2:gt3')?.laps).toBe(2);
   });
 
   it('ignores a list from another layout', async () => {
@@ -336,6 +343,14 @@ describe('corner detection while driving', () => {
       expect(slowest()).toEqual(CORNERS);
       await drive(CORNERS);
       await drive(CORNERS);
+      expect(shown()).toBe('optimal');
+    });
+
+    it('shows it in a browser source, which cannot read stored laps', async () => {
+      delete window.lapTraceBridge;
+      await mount('optimal');
+      for (let i = 0; i < 5; i += 1) await drive(CORNERS);
+      expect(slowest()).toEqual(CORNERS);
       expect(shown()).toBe('optimal');
     });
 
