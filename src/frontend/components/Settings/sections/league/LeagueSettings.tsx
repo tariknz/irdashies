@@ -259,6 +259,22 @@ export const LeagueSettings = ({
     setStatus(t('league.status.replaced', { league: leagueLabel(loaded, t) }));
   };
 
+  const confirmNameConflict = (loaded: League, base: LeagueSettingsValue) => {
+    const name = leagueLabel(loaded, t).toLowerCase();
+    const existing = base.leagues.find(
+      (entry) => leagueLabel(entry, t).toLowerCase() === name
+    );
+    if (existing) {
+      setPendingImport({
+        league: loaded,
+        existingId: existing.id,
+        profileId: base.profileId,
+      });
+      return true;
+    }
+    return false;
+  };
+
   const importLeague = async (file: File) => {
     const profileId = settings.profileId;
     try {
@@ -273,27 +289,14 @@ export const LeagueSettings = ({
         setStatus(t('league.status.profileChanged'));
         return;
       }
-      const name = leagueLabel(parsed, t).toLowerCase();
-      const existing = base.leagues.find(
-        (entry) => leagueLabel(entry, t).toLowerCase() === name
-      );
-      if (existing) {
-        setPendingImport({
-          league: parsed,
-          existingId: existing.id,
-          profileId: base.profileId,
-        });
-        return;
-      }
+      if (confirmNameConflict(parsed, base)) return;
       loadAsNew(parsed, base);
     } catch {
       setStatus(t('league.status.notALeague'));
     }
   };
 
-  const importCsv = async (file: File) => {
-    if (!league) return;
-    const leagueId = league.id;
+  const importCsv = async (file: File, leagueId?: string) => {
     const profileId = settings.profileId;
     let text: string;
     try {
@@ -310,18 +313,31 @@ export const LeagueSettings = ({
       return;
     }
     const base = latestSettings.current;
-    const target = base?.leagues.find((entry) => entry.id === leagueId);
+    const target =
+      leagueId === undefined
+        ? createLeague(
+            file.name
+              .replace(/\.(csv|txt)$/i, '')
+              .trim()
+              .slice(0, 80) || t('league.newLeague')
+          )
+        : base?.leagues.find((entry) => entry.id === leagueId);
     if (!base || !target || base.profileId !== profileId) {
       setStatus(t('league.status.csvLeagueChanged'));
       return;
     }
     const result = applyLeagueCsv(target, rows);
-    update({
-      ...base,
-      leagues: base.leagues.map((entry) =>
-        entry.id === leagueId ? result.league : entry
-      ),
-    });
+    if (leagueId === undefined) {
+      if (confirmNameConflict(result.league, base)) return;
+      addLeague(result.league, base);
+    } else {
+      update({
+        ...base,
+        leagues: base.leagues.map((entry) =>
+          entry.id === leagueId ? result.league : entry
+        ),
+      });
+    }
     const counts = {
       count: rows.length,
       added: result.rulesAdded,
@@ -422,6 +438,7 @@ export const LeagueSettings = ({
               <button
                 type="button"
                 onClick={() => importRef.current?.click()}
+                title={t('league.loadFromFileTooltip')}
                 className="settings-button"
               >
                 <UploadSimpleIcon size={14} aria-hidden="true" />
@@ -430,12 +447,15 @@ export const LeagueSettings = ({
               <input
                 ref={importRef}
                 type="file"
-                accept=".json,application/json"
+                aria-label={t('league.loadFromFileTooltip')}
+                accept=".json,.csv,.txt,application/json,text/csv,text/plain"
                 className="hidden"
                 onChange={(event) => {
                   const file = event.target.files?.[0];
                   event.target.value = '';
-                  if (file) void importLeague(file);
+                  if (!file) return;
+                  if (/\.(csv|txt)$/i.test(file.name)) void importCsv(file);
+                  else void importLeague(file);
                 }}
               />
               <button
@@ -668,7 +688,7 @@ export const LeagueSettings = ({
                   onChange={(event) => {
                     const file = event.target.files?.[0];
                     event.target.value = '';
-                    if (file) void importCsv(file);
+                    if (file) void importCsv(file, league.id);
                   }}
                 />
               </div>

@@ -523,6 +523,7 @@
   "league.leagueName.ariaLabel": "리그 이름",
   "league.leagues": "리그",
   "league.loadFromFile": "파일에서 불러오기",
+  "league.loadFromFileTooltip": "파일에서 불러오기 (JSON / CSV)",
   "league.nameOfClass.ariaLabel": "클래스 {{number}}의 이름",
   "league.nameOfClass.placeholder": "클래스 이름",
   "league.neverHideOwnCar.description": "규칙이나 규칙이 없을 때의 설정에 따라 숨겨질 경우에도 숨기지 않습니다.",
