@@ -1,4 +1,3 @@
-import type { FuelProjectionSeed } from '../processors/FuelProjectionProcessor';
 import type { IrSdkSourceBridge, Session, Telemetry } from '@irdashies/types';
 import type { WidgetPreviewDemo } from '../../types/widgetPreview';
 import { ChannelBus, type RendererTarget } from './channelBus';
@@ -17,18 +16,13 @@ export interface WidgetPreviewRuntimeOptions {
   demo?: WidgetPreviewDemo;
   /** The frames to run on, in place of the demo. */
   source?: PreviewSource;
-  initialFuel?: FuelProjectionSeed;
 }
 
 export function createWidgetPreviewRuntime(
   target: RendererTarget,
   metrics: ProcessorMetrics,
   logError: (message: string, error: unknown) => void,
-  {
-    demo = 'full',
-    source: suppliedSource,
-    initialFuel,
-  }: WidgetPreviewRuntimeOptions = {}
+  { demo = 'full', source: suppliedSource }: WidgetPreviewRuntimeOptions = {}
 ) {
   const previewTyres =
     !suppliedSource && demo === 'tyres' ? createPreviewTyres() : undefined;
@@ -43,7 +37,6 @@ export function createWidgetPreviewRuntime(
     bus,
     metrics,
     logError,
-    initialFuel,
     referenceLapPersistence: { load: () => null, save: () => undefined },
   });
   const pitStops = new PitStopProcessor();

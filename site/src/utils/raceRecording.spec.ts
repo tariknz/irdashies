@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { readFile } from 'node:fs/promises';
 import { afterEach, expect, it, vi } from 'vitest';
+import { createRecordedFuelProjection } from './recordedFuel';
 import { FuelProjectionProcessor } from '../../../src/app/processors/FuelProjectionProcessor';
 import {
   clipAtTime,
@@ -22,16 +23,16 @@ it('plays the Road Atlanta clips on their original 60 Hz session clocks', async 
     RACE_SCENES
   );
   const pit = clips[2];
-  const processor = new FuelProjectionProcessor({
-    initialFuel: createRaceSource(pit).initialFuel,
-  });
+  const processor = new FuelProjectionProcessor();
   processor.init(pit.session);
   const entry = createRaceSource(pit);
   entry.onTelemetry((frame) => processor.onFrame(frame));
   entry.advance(0);
-  expect(processor.snapshot().fuelTankCapacity).toBeCloseTo(52);
-  expect(processor.snapshot().lastLapUsage).toBe(pit.fuelLaps[0].fuelUsed);
-  expect(processor.snapshot().projectedLapUsage).toBeCloseTo(2.624, 2);
+  const snapshot = structuredClone(processor.snapshot());
+  createRecordedFuelProjection(entry.initialFuel)(snapshot);
+  expect(snapshot.fuelTankCapacity).toBeCloseTo(52);
+  expect(snapshot.lastLapUsage).toBe(pit.fuelLaps[0].fuelUsed);
+  expect(snapshot.projectedLapUsage).toBeCloseTo(2.624, 2);
   entry.stop();
   expect(clips[3].fields.PlayerCarTeamIncidentCount[0][0]).toBe(0);
   expect(clips[3].fields.PlayerCarTeamIncidentCount.at(-1)?.[0]).toBe(1);

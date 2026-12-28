@@ -134,9 +134,7 @@ export const FuelCalculatorHeader: React.FC<FuelCalculatorWidgetProps> = ({
             className="text-white font-bold tabular-nums"
             style={{ fontSize: valueFontSize }}
           >
-            {stopsRemaining === 0
-              ? '--'
-              : t('common:lap.number.short', { lap: pitWindowOpen })}
+            {t('common:lap.number.short', { lap: pitWindowOpen })}
           </span>
         </div>
         <div className="flex items-baseline gap-1 whitespace-nowrap pb-px">

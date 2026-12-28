@@ -1,4 +1,7 @@
-import type { FuelProjectionSeed } from '../../../src/app/processors/FuelProjectionProcessor';
+import {
+  createRecordedFuelProjection,
+  type RecordedFuel,
+} from './recordedFuel';
 import {
   type ChannelBridge,
   type ChannelName,
@@ -40,10 +43,11 @@ export function createPreviewChannelRuntime(
   source:
     | Pick<IrSdkSourceBridge, 'onSessionData' | 'onTelemetry'>
     | WidgetPreviewDemo,
-  initialFuel?: FuelProjectionSeed
+  initialFuel?: RecordedFuel
 ): PreviewChannelRuntime {
   let disposed = false;
 
+  const projectFuel = initialFuel && createRecordedFuelProjection(initialFuel);
   const target: RendererTarget = {
     id: 1,
     isDestroyed: () => disposed,
@@ -70,6 +74,8 @@ export function createPreviewChannelRuntime(
       // The settings iframe gets this copy from postMessage already.
       const snapshot =
         typeof source === 'string' ? payload : structuredClone(payload);
+      if (channel === 'fuel.projection' && projectFuel)
+        projectFuel(snapshot as ChannelPayloads['fuel.projection']);
       subscriptions.deliver(channel, snapshot as ChannelPayloads[ChannelName]);
     },
   };
@@ -78,7 +84,7 @@ export function createPreviewChannelRuntime(
     target,
     noopMetrics,
     (message, error) => logger.error(message, error),
-    typeof source === 'string' ? { demo: source } : { source, initialFuel }
+    typeof source === 'string' ? { demo: source } : { source }
   );
 
   const subscriptions = new ChannelSubscriptions(

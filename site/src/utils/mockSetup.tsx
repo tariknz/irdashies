@@ -5,7 +5,6 @@ import {
   useSessionStore,
   useTelemetryStore,
 } from '@irdashies/context';
-import { InputTraceHistory } from '@irdashies/frontend/components/Input/InputTrace/InputTrace';
 import { createPreviewChannelRuntime } from './previewChannelRuntime';
 import { createPreviewStorage } from './previewStorage';
 import type { createRaceSource } from './raceRecording';
@@ -57,9 +56,7 @@ export function LivePreviewProvider({
   return (
     <RunningStateProvider bridge={bridge}>
       <SessionProvider bridge={bridge} />
-      <InputTraceHistory.Provider value={bridge.getInputHistory}>
-        {children}
-      </InputTraceHistory.Provider>
+      {children}
     </RunningStateProvider>
   );
 }

@@ -30,7 +30,7 @@ import {
   type RejoinTraffic,
   type TrafficPlan,
 } from './RejoinTraffic';
-import { catalogueLane, catalogueService } from './pitTimingLookup';
+import { catalogueLane, catalogueService } from './pitTimingCatalogue';
 import {
   advanceTyres,
   adjustModelApproach,

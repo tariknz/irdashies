@@ -81,6 +81,21 @@ const compactLayout = {
 } satisfies Partial<Record<WidgetId, number[] | undefined>>;
 
 const widgets = defaultDashboard.widgets.map((widget) => {
+  // A pit window can extend beyond these short clips. Keep the preview
+  // focused on live tank level, range and recorded consumption.
+  if (widget.id === 'fuel')
+    return {
+      ...widget,
+      config: {
+        ...getWidgetDefaultConfig('fuel'),
+        layoutTree: {
+          id: 'race-fuel',
+          type: 'box' as const,
+          direction: 'col' as const,
+          widgets: ['fuelGauge', 'fuelGrid'],
+        },
+      },
+    };
   if (widget.id === 'radar')
     return {
       ...widget,

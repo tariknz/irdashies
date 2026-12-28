@@ -1,3 +1,4 @@
+import { bindInputHistory } from '../shims/recordedInput';
 import { RacePoster } from '../components/RacePoster';
 import {
   type ReactNode,
@@ -25,10 +26,20 @@ import {
 } from '../utils/raceRecording';
 
 // Keep placeholder values out of view until the first sample after a cut.
-function RaceOverlay({ children }: { children: ReactNode }) {
+function RaceOverlay({
+  children,
+  source,
+}: {
+  children: ReactNode;
+  source: ReturnType<typeof createRaceSource>;
+}) {
   const ready = useTrackStateSelector((state) => state.sessionTime > 0);
   return (
     <div
+      data-recorded-race
+      ref={(element) => {
+        if (element) bindInputHistory(element, source.getInputHistory);
+      }}
       className="pointer-events-none absolute inset-0"
       style={{ visibility: ready ? 'visible' : 'hidden' }}
     >
@@ -266,7 +277,7 @@ export function RacePreview({
               key={playback.generation}
               recording={playback.source}
             >
-              <RaceOverlay>{children}</RaceOverlay>
+              <RaceOverlay source={playback.source}>{children}</RaceOverlay>
             </LivePreviewProvider>
           )}
           {!started && <RacePoster />}

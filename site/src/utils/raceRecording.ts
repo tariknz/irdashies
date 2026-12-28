@@ -1,4 +1,4 @@
-import type { FuelProjectionSeed } from '../../../src/app/processors/FuelProjectionProcessor';
+import type { RecordedFuel } from './recordedFuel';
 import {
   LAP_TRACE_SCHEMA_VERSION,
   type LapTraceRecord,
@@ -32,7 +32,7 @@ interface Clip {
   fields: Record<string, Row[]>;
   inputLeadIn: InputRow[];
   fuelLaps: FuelLapData[];
-  lapStart: FuelProjectionSeed['lapStart'];
+  lapStart: RecordedFuel['lapStart'];
 }
 export type Recording = (Clip & { reference: LapTraceRecord })[];
 
