@@ -995,12 +995,12 @@ describe('LapHistoryRuntime', () => {
     runtime.onFrame(frame({ sessionNum: 1, sessionTime: 190, laps: [5] }));
 
     const sealed: { sessionNum: number | null; count: number }[] = [];
-    persistence.seal.mockImplementation((_id, snapshot) =>
+    persistence.seal.mockImplementation((_id, snapshot) => {
       sealed.push({
         sessionNum: snapshot.sessionNum,
         count: crossingCount(snapshot, 0),
-      })
-    );
+      });
+    });
     lifecycle._onTelemetry(frame({ sessionNum: 2, laps: [5] }));
 
     // Captured before the reset, so qualifying is still in the buffers.

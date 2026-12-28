@@ -523,6 +523,7 @@
   "league.leagueName.ariaLabel": "リーグ名",
   "league.leagues": "リーグ",
   "league.loadFromFile": "ファイルから読み込む",
+  "league.loadFromFileTooltip": "ファイルから読み込む (JSON / CSV)",
   "league.nameOfClass.ariaLabel": "クラス{{number}}の名前",
   "league.nameOfClass.placeholder": "クラス名",
   "league.neverHideOwnCar.description": "ルールや未一致時の設定で非表示になる場合でも表示します。",

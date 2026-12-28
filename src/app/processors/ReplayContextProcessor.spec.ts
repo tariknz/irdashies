@@ -220,6 +220,35 @@ describe('ReplayContextProcessor', () => {
     expect(archive.has).toHaveBeenCalledTimes(1);
   });
 
+  it('reloads rebuilt history without reopening the replay', async () => {
+    const archive = {
+      has: vi
+        .fn<ArchiveIndex['has']>()
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([0]),
+    };
+    const rebuild = {
+      has: vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([0]),
+    };
+    const processor = new ReplayContextProcessor(
+      archive,
+      knownUsers(),
+      () => true,
+      rebuild
+    );
+
+    processor.init(session({ simMode: 'replay' }));
+    await settle();
+    expect(processor.snapshot().provenance).toBe('foreign');
+
+    processor.reloadArchive();
+    await settle();
+    expect(processor.snapshot()).toMatchObject({
+      provenance: 'reconstructed',
+      archivedSessionNums: [0],
+    });
+  });
+
   it('re-resolves provenance when known users arrive late', async () => {
     const ids: number[] = [];
     const processor = new ReplayContextProcessor(archiveOf(), {
@@ -287,4 +316,76 @@ describe('ReplayContextProcessor', () => {
 
     expect(good).toHaveBeenCalledTimes(1);
   });
+});
+
+it('opens on the original, switches session lists, and rejects stale selections', async () => {
+  const processor = new ReplayContextProcessor(
+    archiveOf({ '81269102': [0, 1, 2] }),
+    knownUsers(),
+    () => true,
+    archiveOf({ '81269102': [2] })
+  );
+  processor.init(session({ simMode: 'replay' }));
+  await settle();
+  const original = processor.snapshot();
+  expect(original).toMatchObject({
+    provenance: 'archived',
+    archivedSessionNums: [0, 1, 2],
+    hasBothCaptures: true,
+  });
+  processor.selectCapture(original.version, true);
+  expect(processor.snapshot()).toMatchObject({
+    provenance: 'reconstructed',
+    archivedSessionNums: [2],
+  });
+  expect(() => processor.selectCapture(original.version, false)).toThrow();
+  processor.selectCapture(processor.snapshot().version, false);
+  expect(processor.snapshot().archivedSessionNums).toEqual([0, 1, 2]);
+  await processor.reloadArchive();
+  expect(processor.snapshot().provenance).toBe('reconstructed');
+  processor.init(session({ simMode: 'replay', subSessionId: 888 }));
+  await settle();
+  expect(processor.snapshot().provenance).toBe('foreign');
+  expect(() =>
+    processor.selectCapture(processor.snapshot().version, true)
+  ).toThrow();
+});
+it('invalidates pit snapshots on source switches and same-session rescans', async () => {
+  const processor = new ReplayContextProcessor(
+    archiveOf({ '81269102': [2] }),
+    knownUsers(),
+    () => true,
+    archiveOf({ '81269102': [2] })
+  );
+  processor.init(session({ simMode: 'replay' }));
+  await settle();
+  const original = processor.snapshot();
+  processor.selectCapture(original.version, true);
+  const rebuilt = processor.snapshot();
+  expect(rebuilt.version).toBeGreaterThan(original.version);
+  await processor.reloadArchive();
+  const rescanned = processor.snapshot();
+  expect(rescanned).toMatchObject({
+    provenance: 'reconstructed',
+    archivedSessionNums: [2],
+  });
+  expect(rescanned.version).toBeGreaterThan(rebuilt.version);
+  processor.selectCapture(rescanned.version, false);
+  expect(processor.snapshot().version).toBeGreaterThan(rescanned.version);
+});
+
+it('opens a rebuilt-only event without inventing an original', async () => {
+  const processor = new ReplayContextProcessor(
+    archiveOf(),
+    knownUsers(),
+    () => true,
+    archiveOf({ '81269102': [1, 2] })
+  );
+  processor.init(session({ simMode: 'replay' }));
+  await settle();
+  expect(processor.snapshot()).toMatchObject({
+    provenance: 'reconstructed',
+    archivedSessionNums: [1, 2],
+  });
+  expect(processor.snapshot().hasBothCaptures).toBeFalsy();
 });

@@ -694,6 +694,7 @@ export class IncidentDetector {
           );
           this.emit({
             ...this.createIncidentBase(carIdx, snap, IncidentType.PitEntry),
+            startedAt: state.onPitRoadSinceSessionTime,
             debug,
           });
         }

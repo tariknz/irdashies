@@ -17,6 +17,7 @@ const RUNTIME_OWNED_CHANNELS = [
   'pit-stops.snapshot',
   'tyre-history.snapshot',
   'replay.context',
+  'replay.rebuild',
   'replay.timecode',
   'streamchat.messages',
   'streamchat.emotes',

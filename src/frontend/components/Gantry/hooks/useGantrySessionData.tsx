@@ -118,7 +118,9 @@ export const GantrySessionDataProvider = ({
   const sessions = useHeld(useSessionList(), isEmptySessionList);
   const isReplayFile = replayContext.mode === 'replayFile';
   const isArchivedReplay =
-    isReplayFile && replayContext.provenance === 'archived';
+    isReplayFile &&
+    (replayContext.provenance === 'archived' ||
+      replayContext.provenance === 'reconstructed');
   // Recording is paused in a replay file, so an archived replay shows the
   // session under the replay cursor from the archive instead.
   const archivedSnapshot = useArchivedLapHistory(

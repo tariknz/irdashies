@@ -123,6 +123,7 @@ export const copySnapshot = (
 ): LapHistorySnapshot => ({
   ...snapshot,
   count: [...snapshot.count],
+  ...(snapshot.dropped ? { dropped: [...snapshot.dropped] } : {}),
   start: [...snapshot.start],
   lap: [...snapshot.lap],
   sessionTime: [...snapshot.sessionTime],

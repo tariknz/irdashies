@@ -5,7 +5,11 @@ import {
   resolveSessionFilter,
   type IncidentSessionFilter,
 } from '@irdashies/types';
-import { useRaceControlStore, useTrackStateSelector } from '@irdashies/context';
+import {
+  useRaceControlStore,
+  useReplayContextSnapshot,
+  useTrackStateSelector,
+} from '@irdashies/context';
 import {
   buildDriverFilterOptions,
   buildIncidentFeedRows,
@@ -83,6 +87,7 @@ export const GantryIncidents = memo(() => {
   const sessionFilter = useRaceControlStore((s) => s.sessionFilter);
   const setSessionFilter = useRaceControlStore((s) => s.setSessionFilter);
   const isReplayPlaying = Boolean(useTrackStateSelector(selectIsReplayPlaying));
+  const showEmptySessions = useReplayContextSnapshot().mode === 'replayFile';
   const sessions = useGantrySessionData().sessions ?? NO_SESSIONS;
   const { allIncidents, currentSessionNum, incidents } = useIncidentFeed();
 
@@ -100,17 +105,31 @@ export const GantryIncidents = memo(() => {
         selectedSessionNum === null || selectedSessionNum === currentSessionNum
           ? currentSessionNum
           : null,
-        t
+        t,
+        showEmptySessions && selectedSessionNum === null
       ),
-    [incidents, sessions, selectedSessionNum, currentSessionNum, t]
+    [
+      incidents,
+      sessions,
+      selectedSessionNum,
+      currentSessionNum,
+      t,
+      showEmptySessions,
+    ]
   );
 
   const pickedSessionNum =
     typeof sessionFilter === 'number' ? sessionFilter : null;
   const sessionOptions = useMemo(
     () =>
-      buildSessionFilterOptions(allIncidents, sessions, pickedSessionNum, t),
-    [allIncidents, sessions, pickedSessionNum, t]
+      buildSessionFilterOptions(
+        allIncidents,
+        sessions,
+        pickedSessionNum,
+        t,
+        showEmptySessions
+      ),
+    [allIncidents, sessions, pickedSessionNum, t, showEmptySessions]
   );
 
   const driverOptions = useMemo(

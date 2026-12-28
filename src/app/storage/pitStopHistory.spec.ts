@@ -4,6 +4,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import type { PitStopRecord } from '@irdashies/types';
 import logger from '../logger';
+import * as atomicFile from './atomicFile';
+import { stageRebuild } from './rebuildArchive';
 import {
   MAX_PIT_STOP_HISTORY_SESSIONS,
   createPitStopHistoryStore,
@@ -47,6 +49,33 @@ const stop = (overrides: Partial<PitStopRecord> = {}): PitStopRecord => ({
 const key = { subSessionId: 5001, sessionNum: 2 };
 
 describe('pit stop history store', () => {
+  it('keeps a fresh reader from caching a replacement rolled back by a later failure', async () => {
+    const store = createPitStopHistoryStore(file);
+    store.save(key, { stops: [stop()] });
+    await store.flush();
+    const reader = createPitStopHistoryStore(file);
+    let reading: Promise<boolean> | undefined;
+    const write = atomicFile.writeFileAtomically;
+    vi.spyOn(atomicFile, 'writeFileAtomically')
+      .mockImplementationOnce(async (target, payload) => {
+        await write(target, payload);
+        reading = reader.load();
+      })
+      .mockRejectedValueOnce(new Error('marker failed'));
+    await expect(
+      stageRebuild(undefined, async (batch) => {
+        await store.replaceEvent(
+          key.subSessionId,
+          new Map([[2, [stop({ id: 2 })]]]),
+          batch
+        );
+        batch.stage(path.join(tmpDir, 'marker'), 'done');
+      })
+    ).rejects.toThrow('marker failed');
+    expect(await reading).toBe(true);
+    expect(reader.get(key)?.stops).toEqual([stop()]);
+  });
+
   it('saves finished stops and reads them back after a restart', async () => {
     const store = createPitStopHistoryStore(file);
     await store.load();
@@ -217,4 +246,17 @@ describe('pit stop history store', () => {
     await reopened.load();
     expect(reopened.get(key)).toEqual({ stops: [stop()] });
   });
+});
+
+it('clears old pit sessions only for the rebuilt event', async () => {
+  const store = createPitStopHistoryStore(file);
+  for (const subSessionId of [123, 456])
+    store.save({ subSessionId, sessionNum: 0 }, { stops: [stop()] });
+  await store.replaceEvent(123, new Map());
+  const reopened = createPitStopHistoryStore(file);
+  await reopened.load();
+  expect(reopened.get({ subSessionId: 123, sessionNum: 0 })).toBeNull();
+  expect(reopened.get({ subSessionId: 456, sessionNum: 0 })?.stops).toEqual([
+    stop(),
+  ]);
 });
