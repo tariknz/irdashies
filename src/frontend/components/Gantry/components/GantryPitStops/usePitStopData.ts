@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  leaguePitStops,
+  useLeagueView,
   useReplayContextSnapshot,
   useTrackStateSelector,
   trackStateSelectors,
@@ -75,13 +77,22 @@ const useLivePitStopData = (): PitStopData => {
       cancelled = true;
     };
   }, [replay, version, sessionNum, provenance]);
-  const snapshot = replay
-    ? archive?.version === version &&
-      archive.subSessionId === Number(subSessionId) &&
-      archive.sessionNum === sessionNum
+  const view = useLeagueView();
+  const selectedArchive =
+    replay &&
+    archive?.version === version &&
+    archive.subSessionId === Number(subSessionId) &&
+    archive.sessionNum === sessionNum
       ? archive
-      : null
-    : live;
+      : null;
+  const replaySnapshot = useMemo(
+    () =>
+      selectedArchive && view
+        ? leaguePitStops(selectedArchive, view)
+        : selectedArchive,
+    [selectedArchive, view]
+  );
+  const snapshot = replay ? replaySnapshot : live;
   const { standingsByClass, excludedCars } = useGantrySessionData();
   const roster = useHeld(useSessionDrivers(), isEmptyRoster);
   const settings = useGantrySettings();

@@ -1,16 +1,21 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PitStopsSnapshot } from '@irdashies/types';
+import type { useLeagueView } from '@irdashies/context';
 import { usePitStopData } from './usePitStopData';
 
 const mocks = vi.hoisted(() => ({
   replayVersion: 0,
+  view: undefined as ReturnType<typeof useLeagueView>,
   snapshot: null as PitStopsSnapshot | null,
   standingsByClass: [] as unknown[],
   excludedCars: [] as unknown[],
 }));
 
-vi.mock('@irdashies/context', () => ({
+vi.mock('@irdashies/context', async (importOriginal) => ({
+  leaguePitStops: (await importOriginal<typeof import('@irdashies/context')>())
+    .leaguePitStops,
+  useLeagueView: () => mocks.view,
   useReplayContextSnapshot: () =>
     mocks.replayVersion
       ? {
@@ -75,7 +80,24 @@ describe('usePitStopData', () => {
   it('reloads the current pit session without displaying the other capture', async () => {
     const getStops = vi
       .fn()
-      .mockResolvedValueOnce(snapshot(1))
+      .mockResolvedValueOnce({
+        ...snapshot(1),
+        stops: [4, 9].map((carIdx) => ({
+          id: carIdx,
+          carIdx,
+          kind: 'service',
+          lap: 5,
+          entryTime: 50,
+          exitTime: 80,
+          driverNameIn: 'Anna',
+          driverNameOut: 'Anna',
+          classPositionIn: 4,
+          classPositionOut: 5,
+          leagueClass: 'cup/pro',
+          leagueClassPositionIn: 1,
+          leagueClassPositionOut: 2,
+        })),
+      })
       .mockResolvedValueOnce(null);
     mocks.replayVersion = 1;
     window.replayRebuildBridge = {
@@ -89,6 +111,27 @@ describe('usePitStopData', () => {
     try {
       const { result, rerender } = renderHook(() => usePitStopData());
       await waitFor(() => expect(result.current.sessionNum).toBe(0));
+      expect(result.current.rows).toHaveLength(2);
+      mocks.view = {
+        classOf: new Map(),
+        classKeyOf: new Map([[4, 'cup/pro']]),
+        hidden: new Set([9]),
+        nicknames: new Map([['Anna', 'Ace']]),
+      };
+      rerender();
+      expect(result.current.rows.map((row) => row.stop)).toMatchObject([
+        {
+          carIdx: 4,
+          driverNameIn: 'Ace',
+          driverNameOut: 'Ace',
+          classPositionIn: 1,
+          classPositionOut: 2,
+        },
+      ]);
+      mocks.view = undefined;
+      rerender();
+      expect(result.current.rows).toHaveLength(2);
+      expect(result.current.rows[0].stop.driverNameIn).toBe('Anna');
       mocks.replayVersion = 2;
       rerender();
       expect(result.current.sessionNum).toBeNull();
@@ -98,6 +141,7 @@ describe('usePitStopData', () => {
       ]);
     } finally {
       mocks.replayVersion = 0;
+      mocks.view = undefined;
       window.replayRebuildBridge = undefined;
     }
   });
