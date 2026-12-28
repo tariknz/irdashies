@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PitStopsSnapshot } from '@irdashies/types';
 import type { useLeagueView } from '@irdashies/context';
@@ -78,28 +78,31 @@ describe('usePitStopData', () => {
   });
 
   it('reloads the current pit session without displaying the other capture', async () => {
+    const older = Promise.withResolvers<PitStopsSnapshot>();
+    const newer = Promise.withResolvers<PitStopsSnapshot>();
+    const original = {
+      ...snapshot(1),
+      stops: [4, 9].map((carIdx) => ({
+        id: carIdx,
+        carIdx,
+        kind: 'service',
+        lap: 5,
+        entryTime: 50,
+        exitTime: 80,
+        driverNameIn: 'Anna',
+        driverNameOut: 'Anna',
+        classPositionIn: 4,
+        classPositionOut: 5,
+        leagueClass: 'cup/pro',
+        leagueClassPositionIn: 1,
+        leagueClassPositionOut: 2,
+      })),
+    };
     const getStops = vi
       .fn()
-      .mockResolvedValueOnce({
-        ...snapshot(1),
-        stops: [4, 9].map((carIdx) => ({
-          id: carIdx,
-          carIdx,
-          kind: 'service',
-          lap: 5,
-          entryTime: 50,
-          exitTime: 80,
-          driverNameIn: 'Anna',
-          driverNameOut: 'Anna',
-          classPositionIn: 4,
-          classPositionOut: 5,
-          leagueClass: 'cup/pro',
-          leagueClassPositionIn: 1,
-          leagueClassPositionOut: 2,
-        })),
-      })
-      .mockResolvedValueOnce(snapshot(2))
-      .mockResolvedValueOnce(snapshot(3));
+      .mockResolvedValueOnce(original)
+      .mockReturnValueOnce(older.promise)
+      .mockReturnValueOnce(newer.promise);
     mocks.replayVersion = 1;
     window.replayRebuildBridge = {
       getStops,
@@ -136,12 +139,21 @@ describe('usePitStopData', () => {
       mocks.replayVersion = 2;
       rerender();
       expect(result.current.sessionNum).toBeNull();
-      await waitFor(() => expect(result.current.sessionNum).toBe(0));
       // A rescan advances the context version with the same provenance.
       mocks.replayVersion = 3;
       rerender();
       expect(result.current.sessionNum).toBeNull();
-      await waitFor(() => expect(result.current.sessionNum).toBe(0));
+      await act(async () => {
+        newer.resolve({
+          ...snapshot(3),
+          stops: [original.stops[1] as PitStopsSnapshot['stops'][number]],
+        });
+      });
+      expect(result.current.rows.map((row) => row.stop.carIdx)).toEqual([9]);
+      await act(async () => {
+        older.resolve(snapshot(2));
+      });
+      expect(result.current.rows.map((row) => row.stop.carIdx)).toEqual([9]);
       expect(getStops.mock.calls).toEqual([
         [1, 0],
         [2, 0],

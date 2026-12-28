@@ -57,7 +57,7 @@ type RebuildState =
       currentSessionIdx: number;
       progress: RebuildProgress;
     }
-  | { kind: 'writing' };
+  | { kind: 'writing'; detached: boolean };
 
 export class ReplayRebuildRuntime {
   private state: RebuildState = { kind: 'idle' };
@@ -161,6 +161,9 @@ export class ReplayRebuildRuntime {
   }
 
   onSourceChanged(): void {
+    // Finish saving the old capture, but never change the new replay's
+    // selection or offer it a retry, even if it has the same event ID.
+    if (this.state.kind === 'writing') this.state.detached = true;
     this.currentSession = null;
     this.restoring = undefined;
     this.bookmark = undefined;
@@ -594,7 +597,8 @@ export class ReplayRebuildRuntime {
     sessionNums: number[],
     progress: RebuildProgress
   ): Promise<Error | undefined> {
-    this.state = { kind: 'writing' };
+    const writing = { kind: 'writing' as const, detached: false };
+    this.state = writing;
     this.publish();
 
     const subSessionId = this.eventId;
@@ -630,13 +634,10 @@ export class ReplayRebuildRuntime {
       // Refresh reads the same files through their queues.
       batch.release();
       if (subSessionId !== this.eventId) return;
-      await this.onReplayContextRefresh();
+      if (!writing.detached) await this.onReplayContextRefresh();
       if (subSessionId !== this.eventId) return;
       this.state = { kind: 'idle' };
-      if (
-        this.currentSession?.WeekendInfo?.SubSessionID?.toString() ===
-        subSessionId
-      )
+      if (!writing.detached)
         this.completed = {
           kind: 'done',
           incidentsTotal: progress.incidents.length,
@@ -647,17 +648,15 @@ export class ReplayRebuildRuntime {
     } catch (err) {
       if (subSessionId !== this.eventId) return;
       logger.error('[ReplayRebuild] Failed to write results:', err);
-      this.state =
-        this.currentSession?.WeekendInfo?.SubSessionID?.toString() ===
-        subSessionId
-          ? {
-              kind: 'interrupted',
-              retry: 'finish',
-              sessionNums,
-              currentSessionIdx: sessionNums.length - 1,
-              progress,
-            }
-          : { kind: 'idle' };
+      this.state = !writing.detached
+        ? {
+            kind: 'interrupted',
+            retry: 'finish',
+            sessionNums,
+            currentSessionIdx: sessionNums.length - 1,
+            progress,
+          }
+        : { kind: 'idle' };
       this.publish();
       return err instanceof Error
         ? err

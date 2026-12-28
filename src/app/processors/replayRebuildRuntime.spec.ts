@@ -602,6 +602,29 @@ it('interrupts a backwards session seek and preserves the bookmark on immediate 
   expect(bridge.changeReplaySpeed).toHaveBeenLastCalledWith(0, false);
 });
 
+it.each([123, 456])(
+  'finishes the old save without selecting Rebuilt on the next replay (%i)',
+  async (id) => {
+    const pending = Promise.withResolvers<undefined>();
+    const replace = vi.fn().mockReturnValue(pending.promise);
+    const { runtime, complete, refresh, bridge } = scanHarness(replace);
+    await runtime.start([0]);
+    runtime.onFrame(frame(0, 0));
+    runtime.finishScan();
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledOnce());
+    if (id === 123) runtime.onSourceChanged();
+    const next = session();
+    next.WeekendInfo.SubSessionID = id;
+    runtime.onSession(next);
+    pending.resolve(undefined);
+    await runtime.flushOnShutdown();
+    expect(complete.mock.calls[0][0].subSessionId).toBe('123');
+    expect(refresh).not.toHaveBeenCalled();
+    expect(bridge.changeReplayPosition).not.toHaveBeenCalled();
+    expect(runtime.getSnapshot().status.kind).toBe('idle');
+  }
+);
+
 it.each(['buffered', 'writing'])(
   'does not recreate cleared incidents from a %s scan',
   async (phase) => {
