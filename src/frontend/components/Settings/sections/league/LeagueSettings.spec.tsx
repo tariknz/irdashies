@@ -759,6 +759,34 @@ describe('LeagueSettings', () => {
     }
   );
 
+  it('can retry a CSV after only the shared roster was saved without duplicating it', async () => {
+    const bridge = createBridge({
+      enabled: false,
+      activeLeagueId: null,
+      leagues: [league()],
+    });
+    render(<LeagueSettings bridge={bridge} />);
+    fireEvent.change(
+      await screen.findByLabelText('Load from file (JSON / CSV)'),
+      {
+        target: { files: [new File(['123;Pro'], 'sunday cup.csv')] },
+      }
+    );
+    const dialog = await screen.findByRole('dialog', {
+      name: 'League already exists',
+    });
+    expect(bridge.saveSettings).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Replace' }));
+    await waitFor(() => expect(bridge.saveSettings).toHaveBeenCalledOnce());
+    const saved = lastSaved(bridge);
+    expect(saved.activeLeagueId).toBe('sunday');
+    expect(saved.leagues).toHaveLength(1);
+    expect(saved.leagues[0]).toMatchObject({
+      id: 'sunday',
+      classes: [{ name: 'Pro' }],
+    });
+  });
+
   it('does not create a league for a CSV without drivers', async () => {
     const bridge = createBridge({
       enabled: false,

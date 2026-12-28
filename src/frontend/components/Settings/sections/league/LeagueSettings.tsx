@@ -259,6 +259,22 @@ export const LeagueSettings = ({
     setStatus(t('league.status.replaced', { league: leagueLabel(loaded, t) }));
   };
 
+  const confirmNameConflict = (loaded: League, base: LeagueSettingsValue) => {
+    const name = leagueLabel(loaded, t).toLowerCase();
+    const existing = base.leagues.find(
+      (entry) => leagueLabel(entry, t).toLowerCase() === name
+    );
+    if (existing) {
+      setPendingImport({
+        league: loaded,
+        existingId: existing.id,
+        profileId: base.profileId,
+      });
+      return true;
+    }
+    return false;
+  };
+
   const importLeague = async (file: File) => {
     const profileId = settings.profileId;
     try {
@@ -273,18 +289,7 @@ export const LeagueSettings = ({
         setStatus(t('league.status.profileChanged'));
         return;
       }
-      const name = leagueLabel(parsed, t).toLowerCase();
-      const existing = base.leagues.find(
-        (entry) => leagueLabel(entry, t).toLowerCase() === name
-      );
-      if (existing) {
-        setPendingImport({
-          league: parsed,
-          existingId: existing.id,
-          profileId: base.profileId,
-        });
-        return;
-      }
+      if (confirmNameConflict(parsed, base)) return;
       loadAsNew(parsed, base);
     } catch {
       setStatus(t('league.status.notALeague'));
@@ -323,6 +328,7 @@ export const LeagueSettings = ({
     }
     const result = applyLeagueCsv(target, rows);
     if (leagueId === undefined) {
+      if (confirmNameConflict(result.league, base)) return;
       addLeague(result.league, base);
     } else {
       update({
