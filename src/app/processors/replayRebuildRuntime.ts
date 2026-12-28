@@ -63,15 +63,22 @@ export class ReplayRebuildRuntime {
   private lastPublishMs = 0;
   private lastReplayFrame: number | null = null;
   private observedReplayFrame: number | null = null;
+  private observedSession: number | null = null;
   private pendingSeek: {
     sessionNum: number;
     sessionTime: number;
     fromFrame: number | null;
+    fromSession: number | null;
     timer: ReturnType<typeof setTimeout>;
   } | null = null;
   private observedSpeed = 1;
   private observedSlow = false;
-  private bookmark?: { frame: number | null; speed: number; slow: boolean };
+  private bookmark?: {
+    session: number | null;
+    frame: number | null;
+    speed: number;
+    slow: boolean;
+  };
   private restoring?: {
     frame: number;
     deadline: number;
@@ -82,6 +89,7 @@ export class ReplayRebuildRuntime {
   private captureReplay() {
     this.restoring = undefined;
     this.bookmark = {
+      session: this.observedSession,
       frame: this.observedReplayFrame,
       speed: this.observedSpeed,
       slow: this.observedSlow,
@@ -158,6 +166,7 @@ export class ReplayRebuildRuntime {
     this.observedSlow = false;
     this.completed = undefined;
     this.observedReplayFrame = null;
+    this.observedSession = null;
     if (
       this.state.kind === 'running' ||
       this.state.kind === 'interrupted' ||
@@ -195,6 +204,7 @@ export class ReplayRebuildRuntime {
       this.getSourceBridge()?.changeReplaySpeed(saved.speed, saved.slow);
       return;
     }
+    this.observedSession = frame.SessionNum?.value?.[0] ?? null;
     this.observedSpeed = frame.ReplayPlaySpeed?.value?.[0] ?? 1;
     this.observedSlow = frame.ReplayPlaySlowMotion?.value?.[0] ?? false;
     this.observedReplayFrame = frame.ReplayFrameNum?.value?.[0] ?? null;
@@ -227,18 +237,22 @@ export class ReplayRebuildRuntime {
         sessionNum: targetSession,
         sessionTime: targetTime,
         fromFrame,
+        fromSession,
       } = this.pendingSeek;
-      // A clip can begin well into a session, including when already parked
-      // at its first frame. Only an explicit SDK frame zero proves that start.
-      // Forward playback may reach the end before the SDK applies the rewind.
+      // A clipped file may start well into the session and skip frame zero.
+      // Forward progress alone never confirms a seek within the same session.
+      const position = frame.ReplayFrameNum?.value?.[0];
+      const rewound =
+        position !== undefined && fromFrame !== null && position < fromFrame;
+      const enteredTarget =
+        fromSession !== null && fromSession >= 0 && fromSession < targetSession;
       const arrived =
-        frame.ReplayFrameNum?.value?.[0] === 0 ||
+        position === 0 ||
         (!atTapeEnd &&
           sessionNum === targetSession &&
-          Math.abs(sessionTime - targetTime) <= 5 &&
-          (fromFrame === null ||
-            replayFrame < fromFrame ||
-            (st.currentSessionIdx > 0 && replayFrame > fromFrame)));
+          (rewound ||
+            ((fromFrame === null || enteredTarget) &&
+              Math.abs(sessionTime - targetTime) <= 5)));
       if (!arrived) return;
       if (sessionNum !== targetSession) {
         // Clips can start in a later phase than SessionInfo lists.
@@ -388,12 +402,11 @@ export class ReplayRebuildRuntime {
   async flushOnShutdown(): Promise<void> {
     // Invalidate pending playback commands before restoring the bookmark.
     if (this.state.kind !== 'writing') this.state = { kind: 'idle' };
-    const hadBookmark = !!this.bookmark;
     this.restoreReplay();
     // Shutdown has detached the telemetry listener. Allow the position command
     // to reach the simulator before restoring speed without a frame callback.
     const restore = this.restoring;
-    if (hadBookmark && restore) {
+    if (restore) {
       await new Promise((resolve) => setTimeout(resolve, 500));
       if (this.restoring === restore) {
         this.restoring = undefined;
@@ -447,6 +460,7 @@ export class ReplayRebuildRuntime {
           sessionNum,
           sessionTime: 0,
           fromFrame: this.observedReplayFrame,
+          fromSession: this.observedSession,
           // A missing phase can leave the SDK parked with no further frames.
           timer: setTimeout(
             () => this.interrupt('missingSession'),
@@ -674,6 +688,7 @@ export class ReplayRebuildRuntime {
     // A quick Resume may precede the next SDK sample. Until then the last
     // observation belongs to the sweep, not the restored playback.
     this.observedReplayFrame = saved.frame;
+    this.observedSession = saved.session;
     this.observedSpeed = saved.speed;
     this.observedSlow = saved.slow;
     if (saved.frame !== null) {

@@ -778,6 +778,7 @@ it.each(['start', 'resume'] as const)(
       runtime.onFrame(frame(0, 0));
       runtime.onFrame(frame(600, 10));
       expect(runtime.getSnapshot().status.kind).toBe('interrupted');
+      runtime.onFrame(frame(600, 10)); // Finish the prior bookmark restoration.
       bridge.triggerReplaySessionSearch.mockClear();
       bridge.changeReplaySpeed.mockClear();
     }
@@ -880,4 +881,40 @@ it('deduplicates pit entry samples shifted on resume', async () => {
     )
   ).toHaveLength(1);
   await runtime.cancel();
+});
+
+it.each([
+  { source: 0, target: 0, position: 16, time: 30 },
+  { source: 0, target: 1, position: 1000, time: 0 },
+])(
+  'accepts a seek from session $source to $target at frame $position',
+  async ({ source, target, position, time }) => {
+    const { runtime, bridge } = scanHarness();
+    runtime.onFrame(frame(600, 100, false, SessionState.Racing, source));
+    await runtime.start([target]);
+    runtime.onFrame(frame(position, time, false, SessionState.Racing, target));
+    expect(runtime.getSnapshot().status).toMatchObject({
+      kind: 'sweeping',
+      sessionNum: target,
+      canFinishScan: true,
+    });
+    expect(bridge.changeReplaySpeed).toHaveBeenCalledWith(16, false);
+    await runtime.cancel();
+  }
+);
+
+it('restores paused playback when shutdown immediately follows cancellation', async () => {
+  const { runtime, bridge } = scanHarness();
+  const paused = frame(600, 10);
+  paused.ReplayPlaySpeed.value[0] = 0;
+  runtime.onFrame(paused);
+  await runtime.start([0]);
+  runtime.onFrame(frame(0, 0));
+  await runtime.cancel();
+  await runtime.flushOnShutdown();
+  expect(bridge.changeReplayPosition).toHaveBeenCalledExactlyOnceWith(0, 600);
+  expect(bridge.changeReplaySpeed.mock.calls).toEqual([
+    [16, false],
+    [0, false],
+  ]);
 });
