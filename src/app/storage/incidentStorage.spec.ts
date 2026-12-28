@@ -158,6 +158,21 @@ describe('incidentStorage', () => {
     expect(onDisk[0].id).toBe('1');
   });
 
+  it('reports a failed replacement instead of treating it as a completed scan', async () => {
+    const { replaceIncidents } = await import('./incidentStorage');
+    const blockedDir = path.join(tmpDir, 'blocked');
+    fs.writeFileSync(blockedDir, 'file');
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+
+    await expect(
+      replaceIncidents('replay123', [makeIncident('new')], blockedDir)
+    ).rejects.toThrow('Failed to persist rebuilt incidents');
+
+    warn.mockRestore();
+    error.mockRestore();
+  });
+
   it('clearIncidents removes the session file', async () => {
     const { appendIncident, clearIncidents, loadIncidents } =
       await import('./incidentStorage');
@@ -371,4 +386,22 @@ describe('incidentStorage', () => {
     ) as Incident[];
     expect(onDisk.map((incident) => incident.id)).toEqual(['old', 'new']);
   });
+});
+
+it('replaces pending and stored incidents, including an empty scan', async () => {
+  const {
+    appendIncident,
+    replaceIncidents,
+    loadIncidents,
+    flushIncidentsOnShutdown,
+  } = await import('./incidentStorage');
+  await appendIncident('123', makeIncident('old'), tmpDir);
+  const fresh = makeIncident('new');
+  await replaceIncidents('123', [fresh], tmpDir);
+  expect(await loadIncidents('123', tmpDir)).toEqual([fresh]);
+  await replaceIncidents('123', [], tmpDir);
+  await flushIncidentsOnShutdown();
+  expect(
+    JSON.parse(fs.readFileSync(path.join(tmpDir, 'incidents-123.json'), 'utf8'))
+  ).toEqual([]);
 });

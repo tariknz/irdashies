@@ -1,3 +1,4 @@
+import type { RebuildBatch } from './rebuildArchive';
 import { createSessionHistoryStore } from './sessionHistoryStore';
 import path from 'node:path';
 import type {
@@ -203,6 +204,12 @@ export function sanitizePitStopHistory(value: unknown): StoredRecord[] | null {
 }
 
 export interface PitStopHistoryStore {
+  listSessions(subSessionId: number): Promise<number[]>;
+  replaceEvent(
+    subSessionId: number,
+    sessions: ReadonlyMap<number, readonly PitStopRecord[]>,
+    batch?: RebuildBatch
+  ): Promise<void>;
   /** True if the previous file was readable or absent. */
   load(): Promise<boolean>;
   /** The finished stops and counts saved for a session, from memory. */
@@ -211,6 +218,13 @@ export interface PitStopHistoryStore {
   save(key: PitStopSessionKey, archive: PitStopArchive): void;
   /** Writes any pending change now. */
   flush(): Promise<void>;
+}
+
+function finishedStops(stops: readonly PitStopRecord[]): PitStopRecord[] {
+  return stops
+    .filter((stop) => stop.exitTime !== null)
+    .slice(-PIT_STOP_CAPACITY)
+    .map((stop) => ({ ...stop, stallEnteredAt: null }));
 }
 
 export function createPitStopHistoryStore(
@@ -240,12 +254,44 @@ export function createPitStopHistoryStore(
           }
         : null;
     },
+    async listSessions(id) {
+      if (!(await history.load())) return [];
+      return history
+        .filter((row) => row.subSessionId === id)
+        .map((row) => row.sessionNum);
+    },
+    async replaceEvent(subSessionId, sessions, batch) {
+      const revision = history.liveRevision();
+      if (!(await history.load())) throw new Error('Unreadable pit history');
+      if (!isId(subSessionId)) throw new Error('Invalid pit event');
+      const capture: StoredRecord[] = [];
+      for (const [sessionNum, stops] of sessions) {
+        if (!isInt(sessionNum) || sessionNum < 0)
+          throw new Error('Invalid pit session');
+        const finished = finishedStops(stops);
+        if (finished.length)
+          capture.push({
+            subSessionId,
+            sessionNum,
+            savedAt: now(),
+            stops: finished,
+            tyres: history.find(
+              (row) =>
+                row.subSessionId === subSessionId &&
+                row.sessionNum === sessionNum
+            )?.tyres,
+          });
+      }
+      await history.replaceWhere(
+        (row) => row.subSessionId === subSessionId,
+        capture,
+        batch,
+        revision
+      );
+    },
     save(key, { stops, tyres }) {
       if (!isId(key.subSessionId) || !isInt(key.sessionNum)) return;
-      const finished = stops
-        .filter((stop) => stop.exitTime !== null)
-        .slice(-PIT_STOP_CAPACITY)
-        .map((stop) => ({ ...stop, stallEnteredAt: null }));
+      const finished = finishedStops(stops);
       if (finished.length === 0) return;
       const next: StoredRecord = {
         subSessionId: key.subSessionId,

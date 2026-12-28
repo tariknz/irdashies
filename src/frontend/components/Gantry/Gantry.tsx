@@ -22,6 +22,7 @@ import {
   useActiveSimulator,
   useRaceControlBridge,
   useReplayContextUpdater,
+  useReplayRebuildUpdater,
   useReplayTimecodeUpdater,
   useRunningState,
   useSessionDrivers,
@@ -72,6 +73,7 @@ export const Gantry = memo(({ dock, standings }: GantryProps) => {
   const [pitTeamFilter, setPitTeamFilter] = useState<number | null>(null);
 
   useReplayContextUpdater();
+  useReplayRebuildUpdater();
   useReplayTimecodeUpdater();
   useRaceControlBridge(); // subscribe to incidents on mount
 

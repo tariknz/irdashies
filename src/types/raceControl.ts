@@ -95,8 +95,57 @@ export interface Incident {
   type: IncidentType;
   lapDistPct: number;
   timestamp: number;
+  /** First observed session time of a pit visit, before its detection delay. */
+  startedAt?: number;
   debug?: IncidentDebugSnapshot;
 }
+
+// Match the start of a sustained condition, keeping detection time for display.
+// Older pit archives only recorded the configured delay, not the observed start.
+function conditionStart(incident: Incident): number | undefined {
+  if (Number.isFinite(incident.startedAt)) return incident.startedAt;
+  const debug = incident.debug;
+  if (!debug) return undefined;
+  const elapsed =
+    debug.trigger === 'pit-entry'
+      ? debug.thresholds?.pitEntryDurationSeconds
+      : debug.trigger === 'off-track'
+        ? debug.carStateAtDetection?.offTrackForSeconds
+        : debug.trigger === 'sustained-slow'
+          ? debug.carStateAtDetection?.slowForSeconds
+          : undefined;
+  return elapsed !== undefined && Number.isFinite(elapsed) && elapsed >= 0
+    ? incident.sessionTime - elapsed
+    : undefined;
+}
+
+export const isSameIncident = (a: Incident, b: Incident): boolean => {
+  if (
+    a.sessionNum !== b.sessionNum ||
+    a.carIdx !== b.carIdx ||
+    a.type !== b.type
+  )
+    return false;
+  const startA = conditionStart(a);
+  const startB = conditionStart(b);
+  if (startA !== undefined && startB !== undefined)
+    // At 16x, adjacent 60 Hz samples span about 267 ms of replay time.
+    // Compare detection times too so distinct sustained conditions survive.
+    return (
+      Math.abs(startA - startB) < 1 / 60 ||
+      (Math.abs(startA - startB) <= 16 / 60 &&
+        (Math.abs(a.sessionTime - b.sessionTime) <= 16 / 60 ||
+          // Speed averaging can delay detection across passes even though
+          // the same slow period started within one sample on both passes.
+          (a.debug?.trigger === 'sustained-slow' &&
+            b.debug?.trigger === 'sustained-slow' &&
+            Math.max(startA, startB) < Math.min(a.sessionTime, b.sessionTime))))
+    );
+  return (
+    Math.abs(a.sessionTime - b.sessionTime) <
+    INCIDENT_THRESHOLD_BOUNDS.cooldownSeconds.min
+  );
+};
 
 /** Which sessions the incident feed shows: every one, the live one, or one by number. */
 export type IncidentSessionFilter = 'all' | 'current' | number;

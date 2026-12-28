@@ -49,5 +49,6 @@ declare global {
     racePlanBridge?: import('./types/racePlan').RacePlanBridge;
     replayDirectorBridge?: import('./types/replayDirector').ReplayDirectorBridge;
     leagueBridge?: import('./types/league').LeagueBridge;
+    replayRebuildBridge?: import('./types/replayRebuild').ReplayRebuildBridge;
   }
 }

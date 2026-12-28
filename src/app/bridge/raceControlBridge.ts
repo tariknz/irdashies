@@ -35,6 +35,7 @@ export interface IncidentRuntimeHandle {
 
 /** Whether the archive for the current SubSessionID may be shown. */
 export interface ArchiveAccess {
+  incidentDirectory?: () => string | undefined;
   canReadArchive: (eventId: string) => boolean;
 }
 
@@ -158,7 +159,7 @@ export const setupRaceControlBridge = (
   runtime: IncidentRuntimeHandle,
   initialDashboard?: DashboardLayout,
   archive: ArchiveAccess = ALWAYS_READABLE,
-  onBeforeReplayJump?: () => void
+  onBeforeReplayJump?: () => boolean | undefined
 ) => {
   let retention: 'all' | 5 | 10 | 20 = 'all';
   let cameraGroupName: string = DEFAULT_INCIDENT_CAMERA_GROUP;
@@ -257,8 +258,12 @@ export const setupRaceControlBridge = (
     }
     if (!isArchivableSubSessionId(sessionId))
       return { sessionId, incidents: [] };
-    return loadIncidents(sessionId).then((incidents) =>
+    const directory = archive.incidentDirectory?.();
+    return (
+      directory ? loadIncidents(sessionId, directory) : loadIncidents(sessionId)
+    ).then((incidents) =>
       runtime.getCurrentSessionId() === sessionId &&
+      directory === archive.incidentDirectory?.() &&
       archive.canReadArchive(sessionId)
         ? { sessionId, incidents }
         : { sessionId: '', incidents: [] }
@@ -272,7 +277,10 @@ export const setupRaceControlBridge = (
     if (!archive.canReadArchive(sessionId)) return undefined;
     if (isTemporaryEvent(sessionId)) return runtime.clearTemporaryIncidents();
     if (!isArchivableSubSessionId(sessionId)) return undefined;
-    return clearIncidents(sessionId);
+    const directory = archive.incidentDirectory?.();
+    return directory
+      ? clearIncidents(sessionId, directory)
+      : clearIncidents(sessionId);
   });
 
   ipcMain.handle('raceControl:focusDriver', (_event, carNumber: unknown) => {
@@ -329,7 +337,7 @@ export const setupRaceControlBridge = (
     }
     const bridge = getCurrentBridge();
     if (!bridge) return;
-    onBeforeReplayJump?.();
+    if (onBeforeReplayJump?.() === false) return;
     const targetTimeMs = Math.max(
       0,
       Math.round((target.sessionTime - seconds) * 1000)

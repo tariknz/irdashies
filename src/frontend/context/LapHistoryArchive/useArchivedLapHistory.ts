@@ -1,3 +1,5 @@
+import { useReplayContextStore } from '../ReplayContextStore';
+import { useReplayRebuildStore } from '../ReplayRebuildStore/ReplayRebuildStore';
 import { useEffect, useMemo, useState } from 'react';
 import type { LapHistorySnapshot } from '@irdashies/types';
 import logger from '@irdashies/utils/logger';
@@ -18,7 +20,10 @@ export const useArchivedLapHistory = (
   eventId = ''
 ): LapHistorySnapshot | null => {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const key = sessionNum === null ? '' : `${eventId}:${sessionNum}`;
+  const revision = useReplayRebuildStore((state) => state.completedVersion);
+  const source = useReplayContextStore((state) => state.snapshot.provenance);
+  const key =
+    sessionNum === null ? '' : `${eventId}:${sessionNum}:${revision}:${source}`;
 
   useEffect(() => {
     const bridge = window.lapHistoryBridge;

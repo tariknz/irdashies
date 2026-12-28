@@ -343,6 +343,21 @@ describe('camera group across a bridge change', () => {
     dashboardListeners.clear();
   });
 
+  it('blocks replay jumps while the scanner controls playback', () => {
+    const { runtime } = createRuntime();
+    const { bridge } = createBridge();
+    vi.mocked(getCurrentBridge).mockReturnValue(
+      bridge as unknown as ReturnType<typeof getCurrentBridge>
+    );
+    setupRaceControlBridge(runtime, undefined, undefined, () => false);
+    handlers.get('raceControl:replayPitStop')?.(
+      {},
+      { sessionNum: 2, sessionTime: 1000, carNumber: '7' },
+      5
+    );
+    expect(bridge.changeCameraNumber).not.toHaveBeenCalled();
+    expect(bridge.triggerReplaySessionSearch).not.toHaveBeenCalled();
+  });
   it('does not carry a camera group across a bridge swap', () => {
     // Camera group numbers are session-specific. After the bridge is replaced -
     // toggling demo mode, or the SDK reconnecting - the old session must not be
