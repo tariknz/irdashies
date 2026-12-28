@@ -438,6 +438,7 @@ export const LeagueSettings = ({
               <button
                 type="button"
                 onClick={() => importRef.current?.click()}
+                title={t('league.loadFromFileTooltip')}
                 className="settings-button"
               >
                 <UploadSimpleIcon size={14} aria-hidden="true" />
@@ -446,7 +447,7 @@ export const LeagueSettings = ({
               <input
                 ref={importRef}
                 type="file"
-                aria-label={t('league.loadFromFile')}
+                aria-label={t('league.loadFromFileTooltip')}
                 accept=".json,.csv,.txt,application/json,text/csv,text/plain"
                 className="hidden"
                 onChange={(event) => {

@@ -486,7 +486,7 @@ describe('LeagueSettings', () => {
       });
       const { container, unmount } = render(<LeagueSettings bridge={bridge} />);
       await screen.findByRole('button', {
-        name: 'Load from file (JSON / CSV)',
+        name: 'Load from file',
       });
       const input = container.querySelector<HTMLInputElement>(
         'input[accept^=".json"]'
@@ -553,7 +553,7 @@ describe('LeagueSettings', () => {
       leagues: [league()],
     });
     const { container } = render(<LeagueSettings bridge={bridge} />);
-    await screen.findByRole('button', { name: 'Load from file (JSON / CSV)' });
+    await screen.findByRole('button', { name: 'Load from file' });
     const input = container.querySelector<HTMLInputElement>(
       'input[accept^=".json"]'
     );
@@ -736,8 +736,9 @@ describe('LeagueSettings', () => {
       });
       render(<LeagueSettings bridge={bridge} />);
       const button = await screen.findByRole('button', {
-        name: 'Load from file (JSON / CSV)',
+        name: 'Load from file',
       });
+      expect(button).toHaveAttribute('title', 'Load from file (JSON / CSV)');
       const input = screen.getByLabelText('Load from file (JSON / CSV)');
       expect(input.getAttribute('accept')).toContain('.csv');
       const click = vi.spyOn(input, 'click');
