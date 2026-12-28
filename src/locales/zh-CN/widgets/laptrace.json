@@ -28,6 +28,7 @@
   "invalidLap.spin": "检测到打转 — 无法记录此圈",
   "invalidLap.tooLong": "单圈过长，无法记录",
   "lastCorner.detected": "此赛道没有弯道数据。已根据你的刹车检测出弯道。",
+  "lastCorner.detectedImported": "此赛道没有弯道数据。已根据导入的单圈检测出弯道。",
   "lastCorner.detecting": "此赛道没有弯道数据。正在根据你的刹车检测弯道：干净圈 {{laps}}/{{total}}",
   "lastCorner.notAvailable": "此赛道及布局没有弯道数据",
   "layout.element.countdown": "倒计时条/线",

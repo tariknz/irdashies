@@ -9,6 +9,7 @@ import {
   NO_DETECTED_CORNERS,
   brakePointsWithin,
   cornerStretches,
+  cornersFromLap,
   detectedSections,
   detectionLaps,
   isConfirmed,
@@ -179,6 +180,16 @@ describe('judgeLap', () => {
     expect(known.corners).toEqual([]);
     expect(detectionLaps(known)).toBe(3);
   });
+});
+
+it('takes every corner of an imported lap at once', () => {
+  const lap = lapWith([1000, 2500]);
+  const corners = cornersFromLap(lap, MIN_PEAK);
+  expect(corners.every(isConfirmed)).toBe(true);
+  expect(corners).toEqual(
+    judge([lap, lap, lap]).corners.map((corner) => ({ ...corner, laps: 3 }))
+  );
+  expect(cornersFromLap(lapWith([]), MIN_PEAK)).toEqual([]);
 });
 
 describe('isLapJudged', () => {

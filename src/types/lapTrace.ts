@@ -279,6 +279,8 @@ export interface LapTraceRecord {
  * produce a LapTraceRecord.
  */
 export interface LapTraceView extends LapTraceRecord {
+  /** The length the lap was stored with, when it was rescaled to this track. */
+  storedTrackLengthM?: number;
   /** Min/max over the samples, for speed normalisation. */
   speedMinMs: number;
   speedMaxMs: number;

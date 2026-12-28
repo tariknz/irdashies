@@ -5,7 +5,8 @@
  * Every clean lap is judged once, after the line. A braking zone seen on
  * CONFIRM_LAPS clean laps in a row becomes a corner; a corner the driver no
  * longer brakes for is removed. The laps judged are the driver's own, never the
- * reference, which may be imported or change on any lap.
+ * reference, which may be imported or change on any lap. Until there are enough
+ * of them, the panel can list an imported lap's corners: see cornersFromLap.
  */
 
 import type {
@@ -273,6 +274,20 @@ export const judgeLap = (
     laps: Math.min(CONFIRM_LAPS, known.laps + 1),
   };
 };
+
+/**
+ * The corners one lap brakes for, taken as they are. For an imported lap, which
+ * is a whole lap someone chose to compare against.
+ */
+export const cornersFromLap = (
+  lap: JudgedLap,
+  minPeak: number
+): DetectedCorner[] =>
+  lap.samples.length < 2
+    ? []
+    : brakingZones(lap, minPeak)
+        .slice(0, MAX_DETECTED_CORNERS)
+        .map((zone) => ({ ...zone, laps: CONFIRM_LAPS }));
 
 /**
  * How far detection is before the first corner is confirmed: clean laps so far,

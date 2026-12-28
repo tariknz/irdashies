@@ -28,6 +28,7 @@
   "invalidLap.spin": "スピンを検出 — この周は記録できません",
   "invalidLap.tooLong": "ラップが長すぎて記録できません",
   "lastCorner.detected": "このコースのコーナーデータはありません。ブレーキングからコーナーを検出しました。",
+  "lastCorner.detectedImported": "このコースのコーナーデータはありません。インポートしたラップからコーナーを検出しました。",
   "lastCorner.detecting": "このコースのコーナーデータはありません。ブレーキングからコーナーを検出中：クリーンラップ {{laps}}/{{total}}",
   "lastCorner.notAvailable": "このコースとレイアウトではコーナー情報を利用できません",
   "layout.element.countdown": "カウントダウンのバー/ライン",

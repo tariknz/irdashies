@@ -28,6 +28,7 @@
   "invalidLap.spin": "Trompo detectado: esta vuelta no se puede registrar",
   "invalidLap.tooLong": "Vuelta demasiado larga para registrarla",
   "lastCorner.detected": "No hay datos de curvas para este circuito. Curvas detectadas a partir de tus frenadas.",
+  "lastCorner.detectedImported": "No hay datos de curvas para este circuito. Curvas detectadas a partir de la vuelta importada.",
   "lastCorner.detecting": "No hay datos de curvas para este circuito. Detectando curvas a partir de tus frenadas: {{laps}} de {{total}} vueltas limpias",
   "lastCorner.notAvailable": "Las curvas no están disponibles para este circuito y trazado",
   "layout.element.countdown": "Barras/línea de cuenta atrás",

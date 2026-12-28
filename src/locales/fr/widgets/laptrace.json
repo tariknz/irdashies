@@ -28,6 +28,7 @@
   "invalidLap.spin": "Tête-à-queue détecté — ce tour ne peut pas être enregistré",
   "invalidLap.tooLong": "Tour trop long pour être enregistré",
   "lastCorner.detected": "Aucune donnée de virages pour ce circuit. Virages détectés à partir de vos freinages.",
+  "lastCorner.detectedImported": "Aucune donnée de virages pour ce circuit. Virages détectés à partir du tour importé.",
   "lastCorner.detecting": "Aucune donnée de virages pour ce circuit. Détection des virages à partir de vos freinages : {{laps}} tours propres sur {{total}}",
   "lastCorner.notAvailable": "Les virages ne sont pas disponibles pour ce tracé",
   "layout.element.countdown": "Barres/ligne de compte à rebours",

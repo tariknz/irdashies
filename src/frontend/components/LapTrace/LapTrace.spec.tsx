@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type {
   ChannelBridge,
   LapTraceSampleSnapshot,
+  LapTraceView,
   LayoutNode,
   Session,
   TrackStateSnapshot,
@@ -698,6 +699,17 @@ describe('LapTrace', () => {
       expect(message()?.textContent).toBe(
         'No corner data for this track. Detecting corners from your braking: 1 of 3 clean laps'
       );
+      // An imported lap has corners of its own, until the driver's are known.
+      const own = useLapTraceStore.getState().referenceLap as LapTraceView;
+      const imported = {
+        ...own,
+        source: { ...own.source, kind: 'garage61' as const },
+      };
+      act(() => useLapTraceStore.setState({ referenceLap: imported }));
+      expect(message()?.textContent).toBe(
+        'No corner data for this track. Corners detected from the imported lap.'
+      );
+      act(() => useLapTraceStore.setState({ referenceLap: own }));
       // Three clean laps without braking: there is nothing to detect.
       act(() => useLapTraceStore.setState({ detectionLaps: 3 }));
       expect(message()?.textContent).toBe(

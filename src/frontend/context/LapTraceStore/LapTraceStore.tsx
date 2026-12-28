@@ -383,7 +383,7 @@ function snapshotActiveLap(
 function adaptStoredRecord(
   record: LapTraceRecord,
   state: LapTraceState
-): LapTraceRecord | null {
+): (LapTraceRecord & Pick<LapTraceView, 'storedTrackLengthM'>) | null {
   if (record.schemaVersion !== LAP_TRACE_SCHEMA_VERSION) {
     logger.info(
       `[LapTrace] Ignoring saved lap from schema ${record.schemaVersion}`
@@ -412,6 +412,7 @@ function adaptStoredRecord(
     return {
       ...record,
       trackLengthM: state.trackLengthM,
+      storedTrackLengthM: record.trackLengthM,
       samples: scaleDistances(
         record.samples,
         state.trackLengthM / record.trackLengthM

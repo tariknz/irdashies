@@ -28,6 +28,7 @@
   "invalidLap.spin": "Dreher erkannt: Diese Runde kann nicht aufgezeichnet werden",
   "invalidLap.tooLong": "Runde zu lang zum Aufzeichnen",
   "lastCorner.detected": "Keine Kurvendaten für diese Strecke. Kurven anhand deiner Bremsungen erkannt.",
+  "lastCorner.detectedImported": "Keine Kurvendaten für diese Strecke. Kurven anhand der importierten Runde erkannt.",
   "lastCorner.detecting": "Keine Kurvendaten für diese Strecke. Kurven werden anhand deiner Bremsungen erkannt: {{laps}} von {{total}} sauberen Runden",
   "lastCorner.notAvailable": "Für diese Strecke und dieses Layout sind keine Kurven verfügbar",
   "layout.element.countdown": "Countdown-Balken/-Linie",

@@ -9,6 +9,7 @@ import type {
   LapTraceSource,
   Session,
 } from '@irdashies/types';
+import { importedLapSlots } from '@irdashies/utils/lapTrace/importedLapSlots';
 import { effectiveReferenceSource } from '../../domain/lapTrace/effectiveReferenceSource';
 import { useOptimalLapAvailable } from '../../domain/lapTrace/useOptimalLapAvailable';
 import { useLastCornerComparison } from '../../components/LapTrace/hooks/useLastCornerComparison';
@@ -224,6 +225,85 @@ describe('corner detection while driving', () => {
     expect(result.current.every((entry) => entry.brakePointDeltaM === 0)).toBe(
       true
     );
+  });
+
+  /** An imported lap on disk that brakes for these corners. */
+  const importLap = (
+    apexesM: number[],
+    kind: 'garage61' | 'manual',
+    trackLengthM = TRACK_M
+  ) => {
+    const lap = makeSyntheticLapTrace({
+      trackLengthM,
+      sampleSpacingM: 2,
+      cornerApexesM: apexesM,
+      apexSpeedsMs: [40],
+      topSpeedMs: 60,
+    });
+    const { trackId, carPath } = importedLapSlots[kind];
+    laps.set(`${trackId}:${carPath}:${kind}`, {
+      ...lap,
+      trackId,
+      trackConfigName: '',
+      carPath,
+      source: { ...lap.source, kind },
+    });
+  };
+  const labels = (entries: { label: string }[]) =>
+    entries.map((entry) => entry.label);
+
+  it.each(['garage61', 'manual'] as const)(
+    'lists the corners of an imported %s lap from the first lap',
+    async (kind) => {
+      importLap(CORNERS, kind);
+      const { result } = await mount(kind);
+      await drive(CORNERS);
+
+      expect(labels(result.current)).toEqual(['T2', 'T1']);
+      expect(
+        result.current.every((entry) => entry.brakePointDeltaM === 0)
+      ).toBe(true);
+      // They are not the driver's: nothing of them is kept.
+      expect(slowest()).toEqual([]);
+      expect(corners.get('2:gt3')).toMatchObject({ laps: 1 });
+    }
+  );
+
+  it("lists the imported lap's corners until the driver's own are known", async () => {
+    importLap([1000, 1800, 2500], 'garage61');
+    const { result } = await mount('garage61');
+    // 1800 is taken flat, and stays listed until the third clean lap.
+    await drive(CORNERS);
+    await drive(CORNERS);
+    expect(labels(result.current).slice(0, 3)).toEqual(['T3', 'T2', 'T1']);
+
+    await drive(CORNERS);
+    expect(slowest()).toEqual(CORNERS);
+    await drive(CORNERS);
+    expect(labels(result.current)).toEqual(['T2', 'T1']);
+  });
+
+  it('leaves out the corners of an imported lap from another track', async () => {
+    importLap(CORNERS, 'garage61', TRACK_M * 1.1);
+    const other = await mount('garage61');
+    await drive(CORNERS);
+    expect(state().referenceLap).not.toBeNull();
+    expect(other.result.current).toEqual([]);
+  });
+
+  it('takes an imported lap whose length is a little off', async () => {
+    importLap(CORNERS, 'garage61', TRACK_M * 1.02);
+    const { result } = await mount('garage61');
+    await drive(CORNERS);
+    expect(labels(result.current)).toEqual(['T2', 'T1']);
+  });
+
+  it('uses no imported lap that is not the chosen reference', async () => {
+    importLap(CORNERS, 'garage61');
+    const { result } = await mount('best');
+    await drive(CORNERS);
+    await drive(CORNERS);
+    expect(result.current).toEqual([]);
   });
 
   it('carries on after a restart, unconfirmed laps included', async () => {

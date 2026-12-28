@@ -213,9 +213,10 @@ export const LapTrace = (props: LapTraceProps) => {
   // one fixed width for the session rather than resizing as history builds.
   const cornerLabels = useLastCornerLabels(
     lastCornerEnabled,
-    lastCornerLabelStyle
+    lastCornerLabelStyle,
+    brakeCueMinPeak
   );
-  const cornerDetection = useCornerDetectionStatus();
+  const cornerDetection = useCornerDetectionStatus(brakeCueMinPeak);
   const optimalLapAvailable = useOptimalLapAvailable();
   // The optimal lap is built corner by corner; until the track's corners are
   // known and each has been driven, the recorder shows the personal best

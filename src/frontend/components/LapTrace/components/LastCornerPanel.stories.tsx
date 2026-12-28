@@ -226,8 +226,10 @@ const DETECTING =
   'No corner data for this track. Detecting corners from your braking: 1 of 3 clean laps';
 const DETECTED =
   'No corner data for this track. Corners detected from your braking.';
+const IMPORTED =
+  'No corner data for this track. Corners detected from the imported lap.';
 const NONE = 'Corners are not available for this track and layout';
-const notices = [DETECTING, DETECTED, NONE];
+const notices = [DETECTING, DETECTED, NONE, IMPORTED];
 
 /** A track without corner data, before three clean laps have been driven. */
 export const DetectingCorners: Story = {
@@ -237,6 +239,11 @@ export const DetectingCorners: Story = {
 /** The same track once its corners are known. The panel keeps its size. */
 export const DetectedCorners: Story = {
   args: { latestScale: 1.4, notice: DETECTED, notices },
+};
+
+/** An imported reference lap gives the corners before any lap is driven. */
+export const CornersFromImportedLap: Story = {
+  args: { latestScale: 1.4, notice: IMPORTED, notices },
 };
 
 /** Three clean laps without braking, as on an oval: nothing to detect. */

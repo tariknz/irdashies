@@ -108,7 +108,7 @@ Compares your current lap against a saved reference to show where you gain or lo
 - Import reference laps from iRacing `.ibt` telemetry files or Garage 61 CSV laps
 - Compare throttle, braking, and gear changes against the reference, with ABS activity where available
 - Configurable audio or visual countdowns to reference braking points, with audio-device selection and a minimum brake-pressure filter adjustable from 0% to 25%
-- Corner feedback showing time gained or lost, braking distance, and minimum speed. On tracks without corner data, corners are detected from your braking over three clean laps
+- Corner feedback showing time gained or lost, braking distance, and minimum speed. On tracks without corner data, corners are detected from your braking over three clean laps, or from an imported reference lap until then
 - Layout editor to arrange Trace, Last Corner, and Countdown Bars in rows or columns and omit panels you do not need
 
 <img src="./docs/assets/laptrace.png" alt="Lap Trace with corner feedback, reference traces, and braking countdown bars arranged side by side" width="660">

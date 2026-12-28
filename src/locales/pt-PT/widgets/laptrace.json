@@ -28,6 +28,7 @@
   "invalidLap.spin": "Pião detetado: esta volta não pode ser registada",
   "invalidLap.tooLong": "Volta demasiado longa para ser registada",
   "lastCorner.detected": "Sem dados das curvas para esta pista. Curvas detetadas pelas suas travagens.",
+  "lastCorner.detectedImported": "Sem dados das curvas para esta pista. Curvas detetadas pela volta importada.",
   "lastCorner.detecting": "Sem dados das curvas para esta pista. A detetar curvas pelas suas travagens: {{laps}} de {{total}} voltas limpas",
   "lastCorner.notAvailable": "As curvas não estão disponíveis para esta pista e este traçado",
   "layout.element.countdown": "Barras/linha da contagem decrescente",

@@ -28,6 +28,7 @@
   "invalidLap.spin": "Rodada detectada: esta volta não pode ser registrada",
   "invalidLap.tooLong": "Volta longa demais para ser registrada",
   "lastCorner.detected": "Sem dados de curvas para esta pista. Curvas detectadas pelas suas frenagens.",
+  "lastCorner.detectedImported": "Sem dados de curvas para esta pista. Curvas detectadas pela volta importada.",
   "lastCorner.detecting": "Sem dados de curvas para esta pista. Detectando curvas pelas suas frenagens: {{laps}} de {{total}} voltas limpas",
   "lastCorner.notAvailable": "As curvas não estão disponíveis para esta pista e este traçado",
   "layout.element.countdown": "Barras/linha de contagem regressiva",

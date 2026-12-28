@@ -28,6 +28,7 @@
   "invalidLap.spin": "Spin detected — this lap can't be recorded",
   "invalidLap.tooLong": "Lap too long to record",
   "lastCorner.detected": "No corner data for this track. Corners detected from your braking.",
+  "lastCorner.detectedImported": "No corner data for this track. Corners detected from the imported lap.",
   "lastCorner.detecting": "No corner data for this track. Detecting corners from your braking: {{laps}} of {{total}} clean laps",
   "lastCorner.notAvailable": "Corners are not available for this track and layout",
   "layout.element.countdown": "Countdown Bars/Line",

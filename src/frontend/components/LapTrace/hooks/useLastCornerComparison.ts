@@ -9,10 +9,12 @@ import {
 } from '@irdashies/context';
 import { useT, type Translate } from '@irdashies/i18n';
 import { compareCorner } from '../../../domain/lapTrace/cornerComparison';
+import { useImportedLapCorners } from './useImportedLapCorners';
 import type { SamplePoint } from '../../../domain/lapTrace/optimalLap';
 import {
   DETECTED_BRAKE_LOOKBACK_M,
   brakePointsWithin,
+  detectedSections,
 } from '../../../domain/lapTrace/detectedCorners';
 import {
   assignCornerBrakePoints,
@@ -202,13 +204,21 @@ const NO_LABELS: string[] = [];
 
 /**
  * Every corner on the current track, in lap order: from the bundled track data,
- * or detected from the driver's braking where that has none.
+ * or where that has none, detected from the driver's braking or, until enough
+ * laps are driven, from the imported reference lap's.
  */
 const useTrackCorners = (
-  enabled: boolean
+  enabled: boolean,
+  brakeCueMinPeak: number
 ): { corners: PanelCorner[]; detected: boolean } => {
   const { sections } = useLovelyTrackData();
-  const { corners, detected } = useLapCorners(sections);
+  const { corners: ownCorners, detected } = useLapCorners(sections);
+  const trackLengthM = useLapTraceStore((s) => s.trackLengthM);
+  const imported = useImportedLapCorners(enabled && detected, brakeCueMinPeak);
+  const corners = useMemo(
+    () => (imported ? detectedSections(imported, trackLengthM) : ownCorners),
+    [imported, ownCorners, trackLengthM]
+  );
 
   return useMemo(
     // Nothing below is worth doing for a panel that is switched off.
@@ -242,9 +252,10 @@ const useCornerLabels = (
  */
 export const useLastCornerLabels = (
   enabled: boolean,
-  labelStyle: LastCornerLabelStyle = 'name'
+  labelStyle: LastCornerLabelStyle = 'name',
+  brakeCueMinPeak: number = BRAKE_CUE_MIN_PEAK_DEFAULT
 ): string[] => {
-  const { corners, detected } = useTrackCorners(enabled);
+  const { corners, detected } = useTrackCorners(enabled, brakeCueMinPeak);
   // A detected corner has no name, only its number.
   return useCornerLabels(corners, detected ? 'number' : labelStyle);
 };
@@ -263,7 +274,7 @@ export const useLastCornerComparison = (
   const referenceLap = useLapTraceStore((s) => s.referenceLap);
   const trackLengthM = useLapTraceStore((s) => s.trackLengthM);
 
-  const { corners, detected } = useTrackCorners(enabled);
+  const { corners, detected } = useTrackCorners(enabled, brakeCueMinPeak);
   const labels = useCornerLabels(corners, detected ? 'number' : labelStyle);
   const lookbackM = detected
     ? DETECTED_BRAKE_LOOKBACK_M

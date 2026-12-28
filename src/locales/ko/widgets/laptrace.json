@@ -28,6 +28,7 @@
   "invalidLap.spin": "스핀 감지 — 이 랩은 기록할 수 없습니다",
   "invalidLap.tooLong": "랩이 너무 길어 기록할 수 없습니다",
   "lastCorner.detected": "이 트랙에는 코너 데이터가 없습니다. 내 제동에서 코너를 감지했습니다.",
+  "lastCorner.detectedImported": "이 트랙에는 코너 데이터가 없습니다. 가져온 랩에서 코너를 감지했습니다.",
   "lastCorner.detecting": "이 트랙에는 코너 데이터가 없습니다. 내 제동에서 코너 감지 중: 클린 랩 {{laps}}/{{total}}",
   "lastCorner.notAvailable": "이 트랙과 레이아웃에는 코너 정보가 없습니다",
   "layout.element.countdown": "카운트다운 막대/선",
