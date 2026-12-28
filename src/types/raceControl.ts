@@ -129,7 +129,13 @@ export const isSameIncident = (a: Incident, b: Incident): boolean => {
   const startA = conditionStart(a);
   const startB = conditionStart(b);
   if (startA !== undefined && startB !== undefined)
-    return Math.abs(startA - startB) < 1 / 60;
+    // At 16x, adjacent 60 Hz samples span about 267 ms of replay time.
+    // Compare detection times too so distinct sustained conditions survive.
+    return (
+      Math.abs(startA - startB) < 1 / 60 ||
+      (Math.abs(startA - startB) <= 16 / 60 &&
+        Math.abs(a.sessionTime - b.sessionTime) <= 16 / 60)
+    );
   return (
     Math.abs(a.sessionTime - b.sessionTime) <
     INCIDENT_THRESHOLD_BOUNDS.cooldownSeconds.min

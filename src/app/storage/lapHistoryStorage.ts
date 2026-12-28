@@ -383,9 +383,12 @@ export async function loadLapHistory(
 ): Promise<PersistedLapHistory | null> {
   if (!hasSessionId(sessionId)) return null;
   const filePath = getFilePath(sessionId, storageDir);
-  const entry = caches.get(filePath);
-  if (entry) await entry.writer.flush();
-  return readLapHistoryFile(filePath);
+  let stored: PersistedLapHistory | null = null;
+  await serializeRebuild(filePath, async () => {
+    await caches.get(filePath)?.writer.flush();
+    stored = await readLapHistoryFile(filePath);
+  });
+  return stored;
 }
 
 /** One stored session of an event, or null when it was not recorded. */

@@ -132,7 +132,12 @@ export const useRaceControlBridge = () => {
           previewActive.current = false;
           // A disconnect resets the rebuild store to version zero. Keep
           // its visible feed available for post-session review.
-          if (state.snapshot.version === 0) return;
+          if (
+            state.snapshot.version === 0 ||
+            (state.snapshot.status.kind === 'idle' &&
+              state.snapshot.status.disconnected)
+          )
+            return;
           resetForSession();
           const provenance =
             useReplayContextStore.getState().snapshot.provenance;

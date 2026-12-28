@@ -32,6 +32,7 @@ export function createSessionHistoryStore<T>({
 }: SessionHistoryOptions<T>) {
   const fileName = path.basename(filePath);
   let records: T[] = [];
+  let liveRevision = 0;
   let loaded: Promise<boolean> | undefined;
   const describeError = (error: unknown) =>
     error instanceof Error
@@ -101,10 +102,12 @@ export function createSessionHistoryStore<T>({
   return {
     load,
     flush: writer.flush,
+    liveRevision: () => liveRevision,
     async replaceWhere(
       matches: (record: T) => boolean,
       replacement: T[],
-      batch?: RebuildBatch
+      batch?: RebuildBatch,
+      expectedRevision = liveRevision
     ): Promise<void> {
       if (!(await load())) throw new Error('Unreadable session history');
       await stageRebuild(batch, (target) =>
@@ -129,7 +132,7 @@ export function createSessionHistoryStore<T>({
               () => {
                 records = next;
               },
-              () => !writer.isDirty()
+              () => liveRevision === expectedRevision && !writer.isDirty()
             );
           },
           target
@@ -139,6 +142,7 @@ export function createSessionHistoryStore<T>({
     filter: (predicate: (record: T) => boolean) => records.filter(predicate),
     find: (predicate: (record: T) => boolean) => records.find(predicate),
     save(record: T) {
+      liveRevision++;
       records = [
         record,
         ...records.filter((saved) => !sameSession(saved, record)),

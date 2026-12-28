@@ -847,3 +847,37 @@ it('keeps each pit session and its stops stable while the event write waits', as
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+it('does not accept forward playback reaching the tape end as a rewind', async () => {
+  const { runtime, complete, bridge } = scanHarness();
+  runtime.onFrame(frame(1000, 100));
+  await runtime.start([0]);
+  runtime.onFrame(
+    frame(1160, 103, false, SessionState.Racing, 0, TrackLocation.OnTrack, 1)
+  );
+  expect(runtime.getSnapshot().status).toMatchObject({
+    kind: 'sweeping',
+    canFinishScan: false,
+  });
+  expect(bridge.changeReplaySpeed).not.toHaveBeenCalled();
+  await runtime.cancel();
+  expect(complete).not.toHaveBeenCalled();
+});
+it('deduplicates pit entry samples shifted on resume', async () => {
+  const { runtime, bus } = scanHarness();
+  const pass = (offset: number) => {
+    runtime.onFrame(frame(0, 0));
+    runtime.onFrame(frame(60, 1 + offset, true));
+    runtime.onFrame(frame(110, 1.9 + offset, true));
+  };
+  await runtime.start([0]);
+  pass(0);
+  runtime.onFrame(frame(600, 10));
+  await runtime.resume();
+  pass(0.05);
+  expect(
+    bus.publish.mock.calls.filter(
+      ([channel]) => channel === 'replay.rebuild.incident'
+    )
+  ).toHaveLength(1);
+  await runtime.cancel();
+});

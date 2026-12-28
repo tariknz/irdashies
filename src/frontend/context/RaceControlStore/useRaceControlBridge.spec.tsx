@@ -133,6 +133,10 @@ describe('useRaceControlBridge', () => {
       .getState()
       .setSnapshot({ status: { kind: 'preparing' }, version: 1 });
     publish('replay.rebuild.incident', incident('preview', 100));
+    useReplayRebuildStore.getState().setSnapshot({
+      status: { kind: 'idle', disconnected: true },
+      version: 2,
+    });
     useReplayRebuildStore.getState().reset();
     expect(useRaceControlStore.getState().incidents.map((i) => i.id)).toEqual([
       'preview',

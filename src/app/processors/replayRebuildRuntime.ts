@@ -230,16 +230,16 @@ export class ReplayRebuildRuntime {
       } = this.pendingSeek;
       // A clip can begin well into a session, including when already parked
       // at its first frame. Only an explicit SDK frame zero proves that start.
-      // Playback can advance before the SDK seeks. If a near-end frame passes
-      // this check and ends the scan early, pause at the start and rescan.
+      // Forward playback may reach the end before the SDK applies the rewind.
       const arrived =
         frame.ReplayFrameNum?.value?.[0] === 0 ||
-        Math.abs(sessionTime - targetTime) <= 5 ||
-        (fromFrame !== null &&
-          Math.abs(replayFrame - fromFrame) > FRAME_JUMP_TOLERANCE);
-      // The SDK can repeat the pre-search sample even within the time
-      // tolerance. Only frame zero is already at the start of the clip.
-      if (!arrived || (replayFrame === fromFrame && replayFrame > 0)) return;
+        (!atTapeEnd &&
+          sessionNum === targetSession &&
+          Math.abs(sessionTime - targetTime) <= 5 &&
+          (fromFrame === null ||
+            replayFrame < fromFrame ||
+            (st.currentSessionIdx > 0 && replayFrame > fromFrame)));
+      if (!arrived) return;
       if (sessionNum !== targetSession) {
         // Clips can start in a later phase than SessionInfo lists.
         const idx = st.sessionNums.indexOf(
@@ -590,6 +590,8 @@ export class ReplayRebuildRuntime {
       };
       await this.onRebuildComplete(record, batch);
       await batch.commit(() => subSessionId === this.eventId);
+      // Refresh reads the same files through their queues.
+      batch.release();
       if (subSessionId !== this.eventId) return;
       await this.onReplayContextRefresh();
       if (subSessionId !== this.eventId) return;
@@ -690,7 +692,9 @@ export class ReplayRebuildRuntime {
     const st = this.state;
     switch (st.kind) {
       case 'idle':
-        return { kind: 'idle' };
+        return this.currentSession
+          ? { kind: 'idle' }
+          : { kind: 'idle', disconnected: true };
       case 'preparing':
         return { kind: 'preparing' };
       case 'writing':

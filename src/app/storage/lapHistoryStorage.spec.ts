@@ -813,7 +813,17 @@ it('replaces every session of the event with the fresh lap capture', async () =>
   );
   const scan = makeSnapshot();
   append(scan, 0, crossing(2));
-  await replaceLapHistory('123', new Map([[0, scan]]), tmpDir);
+  const { RebuildBatch } = await import('./rebuildArchive');
+  const batch = new RebuildBatch();
+  await replaceLapHistory('123', new Map([[0, scan]]), tmpDir, batch);
+  const read = loadLapHistory('123', tmpDir);
+  const observed = vi.fn();
+  void read.then(observed);
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  expect(observed).not.toHaveBeenCalled();
+  await batch.commit();
+  batch.release();
+  expect((await read)?.sessions).toEqual({ 0: scan });
   __resetForTests();
   expect((await loadLapHistory('123', tmpDir))?.sessions).toEqual({ 0: scan });
 });

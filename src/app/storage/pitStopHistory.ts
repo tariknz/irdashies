@@ -261,6 +261,7 @@ export function createPitStopHistoryStore(
         .map((row) => row.sessionNum);
     },
     async replaceEvent(subSessionId, sessions, batch) {
+      const revision = history.liveRevision();
       if (!(await history.load())) throw new Error('Unreadable pit history');
       if (!isId(subSessionId)) throw new Error('Invalid pit event');
       const capture: StoredRecord[] = [];
@@ -284,7 +285,8 @@ export function createPitStopHistoryStore(
       await history.replaceWhere(
         (row) => row.subSessionId === subSessionId,
         capture,
-        batch
+        batch,
+        revision
       );
     },
     save(key, { stops, tyres }) {

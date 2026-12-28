@@ -85,7 +85,7 @@ export class RebuildBatch {
     }
   }
   release() {
-    for (const resume of this.releases) resume();
+    for (const resume of this.releases.splice(0)) resume();
     this.finished.resolve(undefined);
   }
 }

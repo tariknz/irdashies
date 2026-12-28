@@ -1,5 +1,5 @@
 export type ReplayRebuildStatus =
-  | { kind: 'idle' }
+  | { kind: 'idle'; disconnected?: boolean }
   | { kind: 'preparing' }
   | {
       kind: 'sweeping';

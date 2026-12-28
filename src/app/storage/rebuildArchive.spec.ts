@@ -40,7 +40,9 @@ it('respects retention and rejects a scan racing a live save', async () => {
       sanitize: () => [],
       sameSession: (a, b) => a === b,
     });
+    const stale = store.replaceWhere(() => true, ['stale']);
     store.save('old');
+    await expect(stale).rejects.toThrow('Archive changed');
     store.save('recent');
     await store.replaceWhere(() => false, ['scan']);
     expect(JSON.parse(await readFile(filePath, 'utf8')).sessions).toEqual([
