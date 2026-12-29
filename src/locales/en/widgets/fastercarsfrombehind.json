@@ -28,7 +28,7 @@
   "manifest.progressBarPosition.options.underRow.label": "Under the Row",
   "manifest.removeNumbersFromName.description": "Remove numbers from the displayed driver name.",
   "manifest.removeNumbersFromName.label": "Remove Numbers From Names",
-  "manifest.showBadge.description": "Display the driver's iRacing licence and iRating, or their LMU rank.",
+  "manifest.showBadge.description": "Display the driver's iRacing license and iRating, or their LMU rank.",
   "manifest.showBadge.label": "Rating",
   "manifest.showClass.description": "Display the faster car's class.",
   "manifest.showClass.label": "Show Class",

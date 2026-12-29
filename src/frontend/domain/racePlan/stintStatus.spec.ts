@@ -121,7 +121,7 @@ describe('stops', () => {
     ).toBe('Stop lap 90: no fuel, driver change');
     expect(
       describeStop(t, stop(12, { fuelAdded: null, compoundChanged: true }))
-    ).toBe('Stop lap 12: fuel unknown, no driver change, tyre change');
+    ).toBe('Stop lap 12: fuel unknown, no driver change, tire change');
     expect(
       describeStop(t, stop(12, { fuelAdded: null, fuelAssumed: true }))
     ).toBe('Stop lap 12: fuel (assumed), no driver change');

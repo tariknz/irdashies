@@ -138,9 +138,9 @@ export default defineWidgetManifest({
     fuelUnits: {
       type: 'enum',
       label: 'Fuel Units',
-      description: 'Show fuel in litres or gallons.',
+      description: 'Show fuel in liters or gallons.',
       options: [
-        { value: 'L', label: 'Litres (L)' },
+        { value: 'L', label: 'Liters (L)' },
         { value: 'gal', label: 'Gallons (gal)' },
       ],
       control: 'select',

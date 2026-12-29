@@ -119,7 +119,7 @@ export default defineWidgetManifest({
     range: {
       type: 'number',
       label: 'Range',
-      description: 'Metres from your car to the edge of the radar.',
+      description: 'Meters from your car to the edge of the radar.',
       min: 10,
       max: 100,
       step: 5,
@@ -156,7 +156,7 @@ export default defineWidgetManifest({
       type: 'number',
       label: 'Edge Fade',
       description:
-        'How much of the radar fades out towards the edge, so cars ease in and out. 0% for a hard edge.',
+        'How much of the radar fades out toward the edge, so cars ease in and out. 0% for a hard edge.',
       min: 0,
       max: 100,
       step: 5,
@@ -182,7 +182,7 @@ export default defineWidgetManifest({
     },
     axisMotion: {
       type: 'boolean',
-      label: 'Moving Centre Line',
+      label: 'Moving Center Line',
       description:
         'The dashes of the line ahead run past at your speed, like road markings.',
     },
@@ -238,7 +238,7 @@ export default defineWidgetManifest({
     },
     overlapShowPercent: {
       type: 'boolean',
-      label: 'Overlap in Per Cent',
+      label: 'Overlap in Percent',
       description: 'Write the overlap next to the strip.',
     },
     diveMinClosingKmh: {
@@ -330,7 +330,7 @@ export default defineWidgetManifest({
       type: 'number',
       label: 'Default Car Length',
       description:
-        'iRacing does not report car sizes. Used for classes the radar does not recognise.',
+        'iRacing does not report car sizes. Used for classes the radar does not recognize.',
       min: 3,
       max: 6,
       step: 0.1,

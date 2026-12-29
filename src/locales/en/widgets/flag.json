@@ -15,7 +15,7 @@
   "manifest.matrixMode.options.uniform.label": "Uniform (1x1)",
   "manifest.showLabel.description": "Toggle display of the flag name text",
   "manifest.showLabel.label": "Show Flag Label",
-  "manifest.showNoFlagState.description": "Display 'no flag' (grey leds) when no flags are waved",
+  "manifest.showNoFlagState.description": "Display 'no flag' (gray leds) when no flags are waved",
   "manifest.showNoFlagState.label": "Show No Flag State",
   "manifest.showOnlyWhenOnTrack.description": "If enabled, flags will only be shown when driving",
   "manifest.showOnlyWhenOnTrack.label": "Show only when on track",

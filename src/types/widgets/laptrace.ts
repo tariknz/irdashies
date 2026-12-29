@@ -140,7 +140,7 @@ export default defineWidgetManifest({
       type: 'boolean',
       label: 'Brake Points',
       description:
-        "A dotted vertical line through the plot at the exact point the reference (and, while you're driving, your own lap) applied and released the brake. Interpolated between telemetry samples, so it's accurate to well under a metre \u2014 finer than the trace itself can be.",
+        "A dotted vertical line through the plot at the exact point the reference (and, while you're driving, your own lap) applied and released the brake. Interpolated between telemetry samples, so it's accurate to well under a meter \u2014 finer than the trace itself can be.",
     },
     showThrottlePointMarkers: {
       type: 'boolean',
@@ -158,13 +158,13 @@ export default defineWidgetManifest({
       type: 'boolean',
       label: 'ABS',
       description:
-        'Colour your brake trace where ABS took over, the same yellow the Input widget uses',
+        'Color your brake trace where ABS took over, the same yellow the Input widget uses',
     },
     absStyle: {
       type: 'enum',
       label: 'ABS Style',
       description:
-        "'Bar' fills your brake trace down to the axis where ABS engaged, the same as the Input Trace widget, and blends colour with a filled reference trace it overlaps. 'Overlay' just colours the line.",
+        "'Bar' fills your brake trace down to the axis where ABS engaged, the same as the Input Trace widget, and blends color with a filled reference trace it overlaps. 'Overlay' just colors the line.",
       options: [
         { value: 'bar', label: 'Bar (fill under curve)' },
         { value: 'overlay', label: 'Overlay' },
@@ -175,7 +175,7 @@ export default defineWidgetManifest({
       type: 'boolean',
       label: 'ABS Strip',
       description:
-        'Also mark where ABS engaged as a bar beneath the traces, easier to spot than the trace colour alone',
+        'Also mark where ABS engaged as a bar beneath the traces, easier to spot than the trace color alone',
     },
     referenceFilled: {
       type: 'boolean',
@@ -223,7 +223,7 @@ export default defineWidgetManifest({
       type: 'enum',
       label: 'Final Bar',
       description:
-        'Which end the last bar sits at \u2014 the one that turns red at the brake point. The strip drains towards it.',
+        'Which end the last bar sits at \u2014 the one that turns red at the brake point. The strip drains toward it.',
       options: [
         { value: 'top', label: 'Top' },
         { value: 'bottom', label: 'Bottom' },

@@ -3,7 +3,7 @@ import { defineWidgetManifest } from './types';
 export default defineWidgetManifest({
   id: 'tyrepanel',
   simulators: ['lmu'],
-  name: 'Tyre Panel',
+  name: 'Tire Panel',
   category: 'Car & Controls',
   enabled: false,
   layout: { x: 1040, y: 350, width: 300, height: 180 },

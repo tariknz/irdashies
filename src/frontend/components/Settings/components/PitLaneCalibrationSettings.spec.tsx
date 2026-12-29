@@ -55,7 +55,7 @@ describe('PitLaneCalibrationSettings', () => {
     render(<PitLaneCalibrationSettings bridge={bridge} />);
     await screen.findByText('Laguna Seca');
     expect(screen.getByText(/Lovely Track Data/)).toHaveTextContent(
-      /Two crossings within 5 metres/
+      /Two crossings within 5 meters/
     );
     fireEvent.click(screen.getByRole('button', { name: 'Reset calibration' }));
     expect(screen.getByText('Reset pit lane calibration?')).toBeInTheDocument();

@@ -15,7 +15,7 @@ export const compoundProperties = {
     label: 'Tire History',
     control: 'select',
     description:
-      'Show every pit stop, only compound changes, or just the latest tyre.',
+      'Show every pit stop, only compound changes, or just the latest tire.',
     options: [
       { value: 'current', label: 'Latest only' },
       { value: 'all', label: 'All pit stops' },
@@ -24,10 +24,10 @@ export const compoundProperties = {
   },
   'compound.iconStyle': {
     type: 'enum',
-    label: 'Tyre Icon',
+    label: 'Tire Icon',
     options: [
-      { value: 'original', label: 'Original tyre' },
-      { value: 'ring', label: 'Coloured ring' },
+      { value: 'original', label: 'Original tire' },
+      { value: 'ring', label: 'Colored ring' },
       { value: 'letter', label: 'Ring with letter' },
     ],
   },

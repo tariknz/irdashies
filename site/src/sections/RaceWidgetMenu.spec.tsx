@@ -12,7 +12,7 @@ it('groups iRacing widgets alphabetically and lets visitors filter and toggle th
     />
   );
   fireEvent.click(screen.getByText('All widgets'));
-  expect(screen.queryByText('Tyre Panel')).not.toBeInTheDocument();
+  expect(screen.queryByText('Tire Panel')).not.toBeInTheDocument();
   const groups = screen.getAllByRole('group', { name: /.+/ });
   expect(groups.length).toBeGreaterThan(1);
   for (const group of groups) {

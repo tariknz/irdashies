@@ -51,7 +51,7 @@ beforeEach(() => {
 });
 
 describe('DrivingMetricSettings', () => {
-  it('splits the Tyre Panel into an Options tab and a Visibility tab', async () => {
+  it('splits the Tire Panel into an Options tab and a Visibility tab', async () => {
     render(<DrivingMetricSettings id="tyrepanel" />);
 
     expect(screen.getByRole('button', { name: 'Options' })).toBeTruthy();

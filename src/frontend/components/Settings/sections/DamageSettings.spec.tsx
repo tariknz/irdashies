@@ -42,7 +42,7 @@ describe('DamageSettings', () => {
 
     expect(screen.getByText('Show Corner Badges')).toBeInTheDocument();
     expect(
-      screen.getByText('Show Tyre % In Corner Badges')
+      screen.getByText('Show Tire % In Corner Badges')
     ).toBeInTheDocument();
   });
 
@@ -51,6 +51,6 @@ describe('DamageSettings', () => {
     render(<DamageSettings />);
 
     expect(screen.getByText('Show Corner Badges')).toBeInTheDocument();
-    expect(screen.queryByText('Show Tyre % In Corner Badges')).toBeNull();
+    expect(screen.queryByText('Show Tire % In Corner Badges')).toBeNull();
   });
 });
