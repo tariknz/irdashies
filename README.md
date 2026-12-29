@@ -579,6 +579,7 @@ Compares your current speed with your session-best clean lap at the same point o
 - Colour indicator fades toward green when faster and red when slower
 - Optional numeric speed difference, with Auto, km/h, or mph units
 - Shows "No clean lap" until a usable reference is available
+- Optional corner speeds that stay on screen until the next corner: top speed before braking and lowest speed in the corner, each next to the previous lap, with optional green/red comparison colours
 
 <img src="./docs/assets/deltaspeed.png" alt="Delta Speed showing the speed gained against the reference lap" width="184">
 

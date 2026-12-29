@@ -170,6 +170,17 @@ describe('DeltaSpeed', () => {
     expect(screen.getByText('mph')).toBeInTheDocument();
   });
 
+  it('shows corner speeds only when turned on, even with no clean lap', () => {
+    seedAll({ speed: 50, lapDistPct: REF_PCT, isOnTrack: true }, false);
+
+    const { rerender } = render(<DeltaSpeed {...baseConfig} />);
+    expect(screen.queryByTestId('corner-speeds-panel')).toBeNull();
+
+    rerender(<DeltaSpeed {...baseConfig} showCornerSpeeds />);
+    expect(screen.getByTestId('corner-speeds-panel')).toBeInTheDocument();
+    expect(screen.getByText('No clean lap')).toBeInTheDocument();
+  });
+
   it('hides when off track and showOnlyWhenOnTrack is set', () => {
     seedAll({
       speed: speedForDelta(4.2),

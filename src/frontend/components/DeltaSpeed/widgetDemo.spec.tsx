@@ -30,6 +30,19 @@ describe('Delta Speed demo data', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('fills the corner speeds when they are turned on', () => {
+    seedTrackState();
+    render(
+      <WithWidgetDemo demo={deltaSpeedDemo}>
+        <DeltaSpeed
+          {...getWidgetDefaultConfig('deltaspeed')}
+          showCornerSpeeds
+        />
+      </WithWidgetDemo>
+    );
+    expect(screen.getByTestId('max-current')).toHaveTextContent('197');
+  });
+
   it('shows live data outside the demo', () => {
     seedTrackState();
     render(<DeltaSpeed {...getWidgetDefaultConfig('deltaspeed')} />);

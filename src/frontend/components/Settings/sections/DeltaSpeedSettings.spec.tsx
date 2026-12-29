@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { DashboardLayout } from '@irdashies/types';
 import { DeltaSpeedSettings } from './DeltaSpeedSettings';
@@ -79,6 +79,22 @@ describe('DeltaSpeedSettings', () => {
     // captured on the first render, and the next edit would persist that over
     // the saved config.
     expect(unitValue()).toBe('mph');
+  });
+
+  it('offers the comparison colours only while corner speeds are on', () => {
+    const color = { name: 'Color by Previous Lap' };
+    const dashboard = dashboardWith('km/h');
+    mocks.setDashboard(dashboard);
+    render(<DeltaSpeedSettings />);
+    expect(screen.queryByRole('switch', color)).toBeNull();
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Corner Speeds' }));
+    const update = mocks.onDashboardUpdated.mock.lastCall?.[0];
+    const saved = update(dashboard);
+    expect(saved.widgets[0].config.showCornerSpeeds).toBe(true);
+
+    act(() => mocks.setDashboard(saved));
+    expect(screen.getByRole('switch', color)).toBeInTheDocument();
   });
 
   it('re-seeds when the dashboard is swapped for another profile', () => {

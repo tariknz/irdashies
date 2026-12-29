@@ -1154,6 +1154,13 @@ export interface DeltaSpeedConfig {
   updateThresholdMph: number;
   /** Show the numeric delta inside the box. */
   showNumber: boolean;
+  /**
+   * Show the top speed before braking and the lowest speed in the latest
+   * corner under the delta, each next to the previous lap.
+   */
+  showCornerSpeeds?: boolean;
+  /** Colour the latest corner speeds green or red against the previous lap. */
+  cornerSpeedsColorComparison?: boolean;
   showOnlyWhenOnTrack: boolean;
   sessionVisibility: SessionVisibilitySettings;
 }
