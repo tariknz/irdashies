@@ -61,6 +61,7 @@ import {
   flushReferenceLapsOnShutdown,
 } from './app/storage/referenceLaps';
 import { flushLapTracesOnShutdown } from './app/storage/lapTraces';
+import { flushDetectedCornersOnShutdown } from './app/storage/detectedCorners';
 import {
   flushPitStopModelOnShutdown,
   loadPitStopModel,
@@ -957,6 +958,7 @@ const handleBeforeQuit = createBeforeQuitHandler({
     // coordinator deadline before the process exits.
     await waitForShutdownWrites([
       flushLapTracesOnShutdown(),
+      flushDetectedCornersOnShutdown(),
       pitLaneRuntime?.flush(),
       flushPitStopModelOnShutdown(),
       flushPitStopReportsOnShutdown(),

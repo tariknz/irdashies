@@ -412,7 +412,7 @@ describe('LapTraceSettings', () => {
       screen.getByRole('option', { name: 'My optimal lap (corner by corner)' })
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/My best lap is shown instead/)
+      screen.getByText(/My best lap is shown until then/)
     ).toBeInTheDocument();
 
     fireEvent.click(await screen.findByText('Reset my optimal lap'));

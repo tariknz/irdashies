@@ -34,7 +34,11 @@ import {
   LAST_CORNER_DEFAULT_FONT_SIZE,
 } from './components/LastCornerPanel';
 import { invalidLapMessageKey } from './invalidLapMessage';
-import { useTrackHasCorners } from '@irdashies/domain/lapTrace/useTrackHasCorners';
+import { useOptimalLapAvailable } from '@irdashies/domain/lapTrace/useOptimalLapAvailable';
+import {
+  useCornerDetectionStatus,
+  type CornerDetectionStatus,
+} from './hooks/useCornerDetectionStatus';
 import { useLapTraceSettings } from './hooks/useLapTraceSettings';
 import {
   lapTraceBarSide,
@@ -64,6 +68,14 @@ const SOURCE_LABEL_KEYS: Partial<Record<LapTraceSource, string>> = {
   optimal: 'reference.optimalLap',
   session: 'reference.sessionBest',
 };
+
+/** Why the personal best is shown while the optimal lap is chosen. */
+const OPTIMAL_UNAVAILABLE_KEYS: Record<CornerDetectionStatus['state'], string> =
+  {
+    detecting: 'trace.detectingCornersShowingBest',
+    detected: 'trace.optimalNotCompleteShowingBest',
+    none: 'trace.noCornerDataShowingBest',
+  };
 
 /** Stable identity so the countdown's effects do not restart every render. */
 const EMPTY_CUE_POINTS = new Float32Array(0);
@@ -201,13 +213,20 @@ export const LapTrace = (props: LapTraceProps) => {
   // one fixed width for the session rather than resizing as history builds.
   const cornerLabels = useLastCornerLabels(
     lastCornerEnabled,
-    lastCornerLabelStyle
+    lastCornerLabelStyle,
+    brakeCueMinPeak
   );
-  const trackHasCorners = useTrackHasCorners();
-  // The optimal lap is built corner by corner; without the track's corners
-  // the recorder shows the personal best instead, and says so here.
+  const cornerDetection = useCornerDetectionStatus(brakeCueMinPeak);
+  const optimalLapAvailable = useOptimalLapAvailable();
+  // The optimal lap is built corner by corner; until the track's corners are
+  // known and each has been driven, the recorder shows the personal best
+  // instead, and says so here.
   const optimalUnavailable =
-    config.referenceSource === 'optimal' && trackHasCorners === false;
+    config.referenceSource === 'optimal' &&
+    optimalLapAvailable === false &&
+    cornerDetection
+      ? t(OPTIMAL_UNAVAILABLE_KEYS[cornerDetection.state])
+      : null;
   const lastCornerEntries = useMemo(
     () =>
       lastCorners.map((entry) => ({
@@ -248,7 +267,8 @@ export const LapTrace = (props: LapTraceProps) => {
       cornerLabels={cornerLabels}
       fontSize={config.lastCornerFontSize ?? LAST_CORNER_DEFAULT_FONT_SIZE}
       latestScale={config.lastCornerLatestScale ?? 1.4}
-      unavailable={trackHasCorners === false}
+      notice={cornerDetection?.notice}
+      notices={cornerDetection?.notices}
     />
   ) : null;
 
@@ -353,9 +373,9 @@ export const LapTrace = (props: LapTraceProps) => {
           <span
             data-testid="optimal-unavailable"
             className="min-w-0 truncate text-[9px] text-slate-500"
-            title={t('trace.noCornerDataShowingBest')}
+            title={optimalUnavailable}
           >
-            {t('trace.noCornerDataShowingBest')}
+            {optimalUnavailable}
           </span>
         )}
         <PendingSessionBest />

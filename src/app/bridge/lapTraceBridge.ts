@@ -1,5 +1,10 @@
 import { ipcMain } from 'electron';
+import { isDetectedCornersRecord } from '@irdashies/shared/lapTrace/detectedCornersRecord';
 import { clearLapTrace, getLapTrace, saveLapTrace } from '../storage/lapTraces';
+import {
+  getDetectedCorners,
+  saveDetectedCorners,
+} from '../storage/detectedCorners';
 import {
   getGarage61LastFolder,
   setGarage61LastFolder,
@@ -357,6 +362,31 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
         throw new TypeError('Invalid payload for lapTrace:clear');
       }
       await clearLapTrace(trackId, carPath, kind);
+    }
+  );
+
+  ipcMain.handle(
+    'lapTrace:getDetectedCorners',
+    (_, trackId: unknown, carPath: unknown) => {
+      if (!isCarKey({ trackId, carPath })) {
+        throw new TypeError('Invalid payload for lapTrace:getDetectedCorners');
+      }
+      return getDetectedCorners(trackId as number, carPath as string);
+    }
+  );
+
+  ipcMain.handle(
+    'lapTrace:saveDetectedCorners',
+    async (_, trackId: unknown, carPath: unknown, record: unknown) => {
+      if (!isCarKey({ trackId, carPath }) || !isDetectedCornersRecord(record)) {
+        throw new TypeError('Invalid payload for lapTrace:saveDetectedCorners');
+      }
+      try {
+        await saveDetectedCorners(trackId as number, carPath as string, record);
+      } catch (e) {
+        logger.error('[Main] Failed to save detected corners:', e);
+        throw e;
+      }
     }
   );
 

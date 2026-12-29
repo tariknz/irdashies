@@ -42,6 +42,7 @@ export * from './shared';
 export * from './PersonalBestStore/PersonalBestStore';
 export * from './LapTraceStore/LapTraceStore';
 export * from './LapTraceStore/useLapTraceRecorder';
+export * from './LapTraceStore/useLapCorners';
 export * from './CarSpeedStore/TopSpeedStore';
 export * from './CarSpeedStore/TopSpeedStoreUpdater';
 export * from './TrackTemperatureStore/TrackTemperatureStore';

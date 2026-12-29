@@ -3,13 +3,20 @@ import type { LovelyTrackSection } from '@irdashies/types';
 import {
   getChannelSnapshotStore,
   subscribeLapFinishing,
+  useLapCorners,
   useLapTraceStore,
   useLovelyTrackData,
+  type LapCornerSource,
 } from '@irdashies/context';
 import { useT, type Translate } from '@irdashies/i18n';
 import { compareCorner } from '../../../domain/lapTrace/cornerComparison';
+import { useImportedLapCorners } from './useImportedLapCorners';
 import type { SamplePoint } from '../../../domain/lapTrace/optimalLap';
-import { keptCornerSections } from '../../../domain/lapTrace/trackCorners';
+import {
+  DETECTED_BRAKE_LOOKBACK_M,
+  brakePointsWithin,
+  detectedSections,
+} from '../../../domain/lapTrace/detectedCorners';
 import {
   assignCornerBrakePoints,
   brakeReleasesFor,
@@ -197,20 +204,38 @@ const labelCorners = (
 const NO_LABELS: string[] = [];
 
 /**
- * Every corner on the current track, in lap order. Memoised on the bundled
- * track data alone, so the two hooks below share one pass over it per track
- * rather than each doing their own.
+ * Every corner on the current track, in lap order: from the bundled track data
+ * or the track's map, or where there is neither, detected from the driver's
+ * braking or, until enough laps are driven, from the imported reference lap's.
  */
-const useTrackCorners = (enabled: boolean): PanelCorner[] => {
+const useTrackCorners = (
+  enabled: boolean,
+  brakeCueMinPeak: number
+): { corners: PanelCorner[]; source: LapCornerSource } => {
   const { sections } = useLovelyTrackData();
+  const { corners: ownCorners, source } = useLapCorners(sections);
+  const trackLengthM = useLapTraceStore((s) => s.trackLengthM);
+  const imported = useImportedLapCorners(
+    enabled && source === 'braking',
+    brakeCueMinPeak
+  );
+  const corners = useMemo(
+    () => (imported ? detectedSections(imported, trackLengthM) : ownCorners),
+    [imported, ownCorners, trackLengthM]
+  );
 
-  return useMemo(() => {
+  return useMemo(
     // Nothing below is worth doing for a panel that is switched off.
-    if (!enabled) return [];
-
-    return splitCorners(keptCornerSections(sections));
-  }, [sections, enabled]);
+    () => ({ corners: enabled ? splitCorners(corners) : [], source }),
+    [corners, source, enabled]
+  );
 };
+
+/** Only the track data names its corners; the others have just a number. */
+const labelStyleFor = (
+  source: LapCornerSource,
+  labelStyle: LastCornerLabelStyle
+): LastCornerLabelStyle => (source === 'data' ? labelStyle : 'number');
 
 /** The label of each corner, parallel to `corners`. */
 const useCornerLabels = (
@@ -237,9 +262,11 @@ const useCornerLabels = (
  */
 export const useLastCornerLabels = (
   enabled: boolean,
-  labelStyle: LastCornerLabelStyle = 'name'
+  labelStyle: LastCornerLabelStyle = 'name',
+  brakeCueMinPeak: number = BRAKE_CUE_MIN_PEAK_DEFAULT
 ): string[] => {
-  return useCornerLabels(useTrackCorners(enabled), labelStyle);
+  const { corners, source } = useTrackCorners(enabled, brakeCueMinPeak);
+  return useCornerLabels(corners, labelStyleFor(source, labelStyle));
 };
 
 export const useLastCornerComparison = (
@@ -256,8 +283,14 @@ export const useLastCornerComparison = (
   const referenceLap = useLapTraceStore((s) => s.referenceLap);
   const trackLengthM = useLapTraceStore((s) => s.trackLengthM);
 
-  const corners = useTrackCorners(enabled);
-  const labels = useCornerLabels(corners, labelStyle);
+  const { corners, source } = useTrackCorners(enabled, brakeCueMinPeak);
+  const labels = useCornerLabels(corners, labelStyleFor(source, labelStyle));
+  // A corner detected from braking includes its braking; one from the track
+  // data or the map starts after it.
+  const detected = source === 'braking';
+  const lookbackM = detected
+    ? DETECTED_BRAKE_LOOKBACK_M
+    : BRAKE_POINT_LOOKBACK_M;
 
   /**
    * The reference lap's brake point for each corner, parallel to `corners`.
@@ -273,6 +306,7 @@ export const useLastCornerComparison = (
     const brakePointsM = referenceLap
       ? selectBrakeCuePoints(referenceLap, { minPeak: brakeCueMinPeak })
       : NO_BRAKE_POINTS;
+    if (detected) return brakePointsWithin(corners, brakePointsM, trackLengthM);
     return assignCornerBrakePoints({
       cornerStartPcts: corners.map((c) => c.start_pct),
       cornerEndPcts: corners.map((c) => c.end_pct),
@@ -291,7 +325,7 @@ export const useLastCornerComparison = (
       trackLengthM,
       maxLeadM: BRAKE_POINT_LOOKBACK_M,
     });
-  }, [corners, referenceLap, trackLengthM, brakeCueMinPeak]);
+  }, [corners, detected, referenceLap, trackLengthM, brakeCueMinPeak]);
 
   const [entries, setEntries] = useState<RecordedCorner[]>(NOTHING_RECORDED);
   const entriesRef = useRef<RecordedCorner[]>(NOTHING_RECORDED);
@@ -402,7 +436,7 @@ export const useLastCornerComparison = (
               driverBrakeOnCount: activeLap.events.brakeOnCount,
               cornerStartM: corner.start_pct * trackLengthM,
               cornerEndM: corner.end_pct * trackLengthM,
-              lookbackM: BRAKE_POINT_LOOKBACK_M,
+              lookbackM,
             });
 
       return {
@@ -547,7 +581,7 @@ export const useLastCornerComparison = (
       p.lapSerial = -1;
       replayRef.current = false;
     };
-  }, [corners, enabled, clearHistory, addCompletedCorner]);
+  }, [corners, enabled, lookbackM, clearHistory, addCompletedCorner]);
 
   // Labelled when shown, so a new label style or language relabels the
   // history instead of clearing it. A corner of another track is not in

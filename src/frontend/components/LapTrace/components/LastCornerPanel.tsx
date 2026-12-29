@@ -307,6 +307,67 @@ const heightOfRows = (
   return height;
 };
 
+/**
+ * Chinese, Japanese and Korean characters, their punctuation included, fill a
+ * whole em, and a line can break between any two.
+ */
+const FULL_WIDTH =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\u30fc\uff00-\uff60]/u;
+
+/** What a line keeps together: a word, or one full-width character. */
+const NOTICE_WORDS = new RegExp(
+  `${FULL_WIDTH.source}|(?:(?!${FULL_WIDTH.source})\\S)+`,
+  'gu'
+);
+
+const CYRILLIC = /\p{Script=Cyrillic}/u;
+
+/** Slack on the estimated widths, so a line breaks early rather than late. */
+const NOTICE_WIDTH_SLACK = 1.02;
+
+const noticeWordWidthEm = (word: string): number =>
+  [...word].reduce((width, character) => {
+    if (FULL_WIDTH.test(character)) return width + 1;
+    // Cyrillic is drawn in a wider font than Latin.
+    if (CYRILLIC.test(character)) return width + 0.62;
+    return width + labelWidthEm(character);
+  }, 0) * NOTICE_WIDTH_SLACK;
+
+/** Lines a text wraps to at a width, broken where the browser would. */
+const noticeLinesFor = (text: string, widthEm: number): number => {
+  let lines = 0;
+  let usedEm = Number.POSITIVE_INFINITY;
+  let endedAt = 0;
+  for (const match of text.matchAll(NOTICE_WORDS)) {
+    const wordEm = noticeWordWidthEm(match[0]);
+    const gapEm = match.index > endedAt ? labelWidthEm(' ') : 0;
+    endedAt = match.index + match[0].length;
+    if (usedEm + gapEm + wordEm > widthEm) {
+      lines += 1;
+      usedEm = wordEm;
+    } else {
+      usedEm += gapEm + wordEm;
+    }
+  }
+  return lines;
+};
+
+/**
+ * Height in px the notice needs at a width, for the longest of its texts, so
+ * the panel does not change size when one replaces another.
+ */
+const noticeHeightFor = (
+  notices: readonly string[],
+  widthPx: number,
+  fontSize: number
+): number => {
+  const lines = Math.max(
+    0,
+    ...notices.map((text) => noticeLinesFor(text, widthPx / fontSize))
+  );
+  return Math.ceil(lines * fontSize * LABEL_LINE_EM);
+};
+
 interface LastCornerChipProps {
   column: Exclude<LastCornerDisplayColumn, 'corner'>;
   entry: LastCornerPanelEntry | null;
@@ -503,12 +564,15 @@ export interface LastCornerPanelProps {
    */
   latestScale?: number;
   /**
-   * The track and layout have no corner data, so no corner can ever show.
-   * The panel says so in its own box rather than sitting blank, which reads
-   * as broken.
+   * Said at the bottom of the panel on a track without corner data: that its
+   * corners are being detected, were detected, or cannot be.
    */
-  unavailable?: boolean;
+  notice?: string;
+  /** Every notice this track can bring; the panel has room for the longest. */
+  notices?: string[];
 }
+
+const NO_NOTICES: string[] = [];
 
 /**
  * The recently completed corners, newest at the top, every one measured
@@ -536,9 +600,9 @@ export const LastCornerPanel = ({
   cornerLabels,
   fontSize = LAST_CORNER_DEFAULT_FONT_SIZE,
   latestScale = 1,
-  unavailable = false,
+  notice,
+  notices = notice ? [notice] : NO_NOTICES,
 }: LastCornerPanelProps) => {
-  const t = useT('widgets/laptrace');
   const container = useRef<HTMLDivElement>(null);
   const requested = Math.max(1, count);
   const [visible, setVisible] = useState(requested);
@@ -606,6 +670,15 @@ export const LastCornerPanel = ({
    */
   const heroOffset = heroExpired ? 1 : 0;
 
+  // Keyed on its content, like the columns above.
+  const noticesKey = notices.join('\n');
+  const noticeTexts = useMemo(
+    () => (noticesKey ? noticesKey.split('\n') : NO_NOTICES),
+    [noticesKey]
+  );
+
+  const hasNotice = !!notice;
+
   useEffect(() => {
     const el = container.current;
     if (!el || typeof ResizeObserver === 'undefined') {
@@ -627,12 +700,22 @@ export const LastCornerPanel = ({
         fontSize,
         latestFontSize
       ).heroFontSize;
-      const available = el.clientHeight;
+      // The notice keeps its place; the oldest rows give way to it.
+      const available =
+        el.clientHeight -
+        (width === null ? 0 : noticeHeightFor(noticeTexts, width, fontSize));
       const labelAt = (slot: number) => entries[slot - heroOffset]?.label;
       // At least one line always shows: a panel that has been switched on but
-      // renders nothing reads as broken rather than as short of room.
-      let fitting = 1;
+      // renders nothing reads as broken rather than as short of room. An empty
+      // row gives way to the notice, which says more than it does.
+      const noticeOnly =
+        hasNotice &&
+        entries.length === 0 &&
+        width !== null &&
+        heightOfRows(1, hero, fontSize, labelAt, labelEm) > available;
+      let fitting = noticeOnly ? 0 : 1;
       while (
+        !noticeOnly &&
         fitting < requested &&
         heightOfRows(fitting + 1, hero, fontSize, labelAt, labelEm) <= available
       ) {
@@ -653,6 +736,8 @@ export const LastCornerPanel = ({
     latestFontSize,
     heroOffset,
     labelEm,
+    noticeTexts,
+    hasNotice,
   ]);
 
   // With a single slot the hero *is* the history, so retiring it would leave
@@ -679,13 +764,19 @@ export const LastCornerPanel = ({
   // single slot keeps its hero after the hold, so it measures that corner,
   // not the empty one behind it.
   const naturalOffset = heroExpired && requested > 1 ? 1 : 0;
-  const naturalHeight = heightOfRows(
-    requested,
-    latestFontSize,
-    fontSize,
-    (slot) => entries[slot - naturalOffset]?.label,
-    labelEm
+  const noticeHeight = noticeHeightFor(
+    noticeTexts,
+    givenWidth ?? naturalWidth,
+    fontSize
   );
+  const naturalHeight =
+    heightOfRows(
+      requested,
+      latestFontSize,
+      fontSize,
+      (slot) => entries[slot - naturalOffset]?.label,
+      labelEm
+    ) + noticeHeight;
 
   return (
     <div
@@ -703,16 +794,7 @@ export const LastCornerPanel = ({
         maxHeight: '100%',
       }}
     >
-      {/* In the box the rows would have had, so the trace beside it does not
-          move between a track with corners and one without. */}
-      {unavailable ? (
-        <span
-          data-testid="last-corner-unavailable"
-          className="leading-tight text-slate-400"
-        >
-          {t('lastCorner.notAvailable')}
-        </span>
-      ) : (
+      {
         // Keyed by slot, not by section: the same corner legitimately appears
         // twice once history spans a lap boundary, and these are fixed
         // positions (newest first) rather than a reorderable list. A flashing
@@ -743,6 +825,14 @@ export const LastCornerPanel = ({
             />
           );
         })
+      }
+      {notice && (
+        <p
+          data-testid="last-corner-notice"
+          className="mt-auto flex-none leading-tight text-slate-400"
+        >
+          {notice}
+        </p>
       )}
     </div>
   );

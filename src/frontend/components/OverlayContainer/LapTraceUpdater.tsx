@@ -7,7 +7,7 @@ import {
   useWidgetsForThisDisplay,
 } from '@irdashies/context';
 import { effectiveReferenceSource } from '@irdashies/domain/lapTrace/effectiveReferenceSource';
-import { useTrackHasCorners } from '@irdashies/domain/lapTrace/useTrackHasCorners';
+import { useOptimalLapAvailable } from '@irdashies/domain/lapTrace/useOptimalLapAvailable';
 
 /**
  * Runs the lap-trace recorder for this window. Renders nothing.
@@ -31,14 +31,14 @@ import { useTrackHasCorners } from '@irdashies/domain/lapTrace/useTrackHasCorner
  *
  * The source is the one that can be supplied: a session best chosen for LMU
  * falls back to the personal best under iRacing, and so does the optimal lap
- * on a track without corner data.
+ * on a track without corner data until its corners have been detected.
  */
 const RECORDER_OFF: LapTraceSource | null = null;
 
 export const LapTraceUpdater = ({ browser = false }: { browser?: boolean }) => {
   const widgets = useWidgetsForThisDisplay(browser);
   const simulator = useActiveSimulator();
-  const trackHasCorners = useTrackHasCorners();
+  const optimalLapAvailable = useOptimalLapAvailable();
   const { currentDashboard } = useDashboard();
   const ownerId = useMemo(() => {
     const laptraces = (currentDashboard?.widgets ?? []).filter(
@@ -47,7 +47,7 @@ export const LapTraceUpdater = ({ browser = false }: { browser?: boolean }) => {
     return (laptraces.find((w) => w.id === 'laptrace') ?? laptraces[0])?.id;
   }, [currentDashboard]);
 
-  const { referenceSource, persist } = useMemo(() => {
+  const { referenceSource, persist, minBrakePeak } = useMemo(() => {
     const laptraces = widgets.filter((w) => (w.type ?? w.id) === 'laptrace');
     const widget =
       laptraces.find((w) => w.id === ownerId) ??
@@ -59,14 +59,19 @@ export const LapTraceUpdater = ({ browser = false }: { browser?: boolean }) => {
       referenceSource: effectiveReferenceSource(
         config?.referenceSource ?? 'best',
         simulator,
-        trackHasCorners
+        optimalLapAvailable
       ),
       persist: ownerId === undefined || widget.id === ownerId,
+      minBrakePeak: config?.brakeCueMinPeak,
     };
-  }, [widgets, ownerId, simulator, trackHasCorners]);
+  }, [widgets, ownerId, simulator, optimalLapAvailable]);
 
   return referenceSource ? (
-    <Recorder referenceSource={referenceSource} persist={persist} />
+    <Recorder
+      referenceSource={referenceSource}
+      persist={persist}
+      minBrakePeak={minBrakePeak}
+    />
   ) : null;
 };
 
@@ -78,10 +83,12 @@ export const LapTraceUpdater = ({ browser = false }: { browser?: boolean }) => {
 const Recorder = ({
   referenceSource,
   persist,
+  minBrakePeak,
 }: {
   referenceSource: LapTraceSource;
   persist: boolean;
+  minBrakePeak?: number;
 }) => {
-  useLapTraceRecorder(referenceSource, persist);
+  useLapTraceRecorder(referenceSource, persist, minBrakePeak);
   return null;
 };

@@ -131,17 +131,24 @@ describe('LastCornerPanel', () => {
     expect(screen.queryByText('-0.14')).toBeNull();
   });
 
-  it('says the corners are not available, in the box the rows would fill', () => {
-    render(
-      <LastCornerPanel {...defaultProps} entries={[]} count={3} unavailable />
+  it('says a notice below the rows, and keeps its size when it changes', () => {
+    const notices = ['Short.', 'A much longer notice. '.repeat(6).trim()];
+    const props = { ...defaultProps, count: 3, notices };
+    const { rerender } = render(
+      <LastCornerPanel {...props} entries={[]} notice={notices[0]} />
     );
 
-    expect(
-      screen.getByText('Corners are not available for this track and layout')
-    ).toBeTruthy();
-    expect(panel().children).toHaveLength(1);
-    // The same size as the three rows, so the trace beside it stays put.
-    expect(panel().style.height).toBe(`${3 * (16 + 2)}px`);
+    // The three rows keep their slots, and the notice comes last.
+    expect(panel().children).toHaveLength(4);
+    expect(panel().lastElementChild?.textContent).toBe(notices[0]);
+    const height = parseFloat(panel().style.height);
+    expect(height).toBeGreaterThan(3 * (16 + 2));
+
+    rerender(
+      <LastCornerPanel {...props} entries={[entry()]} notice={notices[1]} />
+    );
+    expect(panel().lastElementChild?.textContent).toBe(notices[1]);
+    expect(parseFloat(panel().style.height)).toBe(height);
   });
 
   it('pads a partial history up to the configured count', () => {
@@ -413,7 +420,11 @@ describe('LastCornerPanel', () => {
   describe('in less width than its columns need', () => {
     // jsdom lays nothing out, so drive the measurement: a ResizeObserver that
     // only lets the panel measure once, and the width a layout gave it.
-    const measured = (width: number, panel: React.ReactElement) => {
+    const measured = (
+      width: number,
+      panel: React.ReactElement,
+      height = 500
+    ) => {
       class FakeResizeObserver {
         observe() {
           /* measurement is driven by the size stubs below */
@@ -428,7 +439,7 @@ describe('LastCornerPanel', () => {
         .mockReturnValue(width);
       const clientHeight = vi
         .spyOn(HTMLElement.prototype, 'clientHeight', 'get')
-        .mockReturnValue(500);
+        .mockReturnValue(height);
       try {
         render(panel);
       } finally {
@@ -446,6 +457,58 @@ describe('LastCornerPanel', () => {
       fontSize: 10,
       latestScale: 1.4,
     };
+
+    // The empty newest row is 22px and its gap 2px, the notice line 13px.
+    it.each([
+      [24, [], 0],
+      [36, [], 0],
+      [37, [], 1],
+      [24, [entry()], 1],
+    ])(
+      'lets the notice replace the empty row in %i px',
+      (height, entries, rows) => {
+        const panelOf = (
+          <LastCornerPanel
+            {...props}
+            count={3}
+            entries={entries}
+            notice="Short."
+          />
+        );
+        measured(400, panelOf, height);
+        const notice = screen.getByTestId('last-corner-notice');
+        expect(panel().children).toHaveLength(rows + 1);
+        expect(panel().lastElementChild).toBe(notice);
+      }
+    );
+
+    // As drawn in the fonts these scripts fall back to, which are wider than
+    // Latin: 19.8em is the panel with one of its columns switched off.
+    it.each([
+      [
+        'Для этой трассы нет данных о поворотах. Определение поворотов по вашим торможениям: чистых кругов 2 из 3',
+        198,
+        4,
+      ],
+      [
+        'Для этой трассы нет данных о поворотах. Повороты взяты с карты трассы.',
+        198,
+        3,
+      ],
+      [
+        'このコースのコーナーデータはありません。コースマップからコーナーを取得しました。',
+        198,
+        3,
+      ],
+    ])('leaves room for every line of a notice: %s', (notice, width, lines) => {
+      measured(width, <LastCornerPanel {...props} />);
+      const rowsPx = parseFloat(panel().style.height);
+      cleanup();
+      measured(width, <LastCornerPanel {...props} notice={notice} />);
+      expect(parseFloat(panel().style.height) - rowsPx).toBe(
+        Math.ceil(lines * props.fontSize * 1.25)
+      );
+    });
 
     it('draws the columns that fit, dropping from the end of the order', () => {
       measured(100, <LastCornerPanel {...props} />);

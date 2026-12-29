@@ -154,7 +154,11 @@ const LayoutPreview = ({
               cornersUnavailable ? [] : entries.map((entry) => entry.label)
             }
             latestScale={1.4}
-            unavailable={cornersUnavailable}
+            notice={
+              cornersUnavailable
+                ? 'Corners are not available for this track and layout'
+                : undefined
+            }
           />
         );
       case 'brakeCue':
