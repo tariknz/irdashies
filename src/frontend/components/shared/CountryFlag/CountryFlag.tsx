@@ -264,14 +264,13 @@ const getCountryCodeFromFlairId = (flairId: number): string => {
 };
 
 /**
- * One driver's flag, or nothing.
+ * One driver's flag, or the UN "no affiliation" flag when there is none.
  *
  * A sim that names the country outright (LMU) is drawn from that code. An
  * iRacing flair id is looked up, with the iRacing logo for an id the table
  * does not know, as before. With neither -- every LMU AI, which has no
- * nationality and no flair id -- nothing is drawn: a caller guarding on its
- * own inputs rendered the digit 0 into the row instead, since a falsy number
- * left of `&&` reaches the DOM as text.
+ * nationality and no flair id -- the UN flag is drawn instead of nothing,
+ * so a driver's row still carries a flag placeholder.
  */
 export const CountryFlag: React.FC<CountryFlagProps> = ({
   flairId,
@@ -280,7 +279,7 @@ export const CountryFlag: React.FC<CountryFlagProps> = ({
   if (countryCode) {
     return <span className={`fi fi-${countryCode.toLowerCase()}`} />;
   }
-  if (!flairId) return null;
+  if (!flairId) return <span className="fi fi-un" />;
 
   const code = getCountryCodeFromFlairId(flairId);
   if (!code) {
