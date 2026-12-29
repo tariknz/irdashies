@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { readdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -419,6 +419,53 @@ describe('pit lane initial-read write protection', () => {
       expect(await store.get('181')).toEqual(original['181']);
     }
   );
+
+  it.each([
+    '{unfinished JSON',
+    JSON.stringify({ ...original, '5': { pitEntryPct: 3, pitExitPct: 0.1 } }),
+  ])(
+    'backs up damaged initial data before persisting confirmed learning (%s)',
+    async (bytes) => {
+      await writeFile(file, bytes);
+      await store.update('47', {
+        pitEntryPct: 0.8,
+        pitEntrySource: 'confirmed',
+      });
+      await store.flush();
+      const backups = (await readdir(directory)).filter((name) =>
+        name.endsWith('.bak')
+      );
+      expect(backups).toHaveLength(1);
+      expect(await readFile(path.join(directory, backups[0]), 'utf8')).toBe(
+        bytes
+      );
+      const saved = JSON.parse(await readFile(file, 'utf8'));
+      expect(saved['47'].pitEntryPct).toBe(0.8);
+      expect(saved['5']).toBeUndefined();
+      if (bytes.includes('181')) expect(saved['181']).toEqual(original['181']);
+    }
+  );
+
+  it('never replaces the original when backup fails', async () => {
+    await writeFile(file, '{broken');
+    vi.spyOn(fsp, 'writeFile').mockRejectedValueOnce(new Error('disk full'));
+    await expect(
+      store.update('47', { pitEntryPct: 0.8, pitEntrySource: 'confirmed' })
+    ).rejects.toThrow('disk full');
+    await store.flush();
+    expect(await readFile(file, 'utf8')).toBe('{broken');
+  });
+
+  it('rejects out-of-range learned positions without poisoning storage', async () => {
+    await writeFile(file, JSON.stringify(original));
+    expect(
+      await store.update('47', {
+        pitEntryPct: 1.5,
+        pitEntrySource: 'confirmed',
+      })
+    ).toBe(false);
+    expect(await store.get('47')).toEqual(original['47']);
+  });
 
   it('does not rewrite a read-only session at shutdown', async () => {
     const bytes = JSON.stringify(original);

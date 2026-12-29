@@ -430,7 +430,8 @@ export const updateDashboardWidget = (
 export const saveDashboard = (
   id: string | 'default',
   value: DashboardLayout,
-  saveId?: string
+  saveId?: string,
+  persist: typeof writeData = writeData
 ) => {
   const dashboards = listDashboards();
   const existingDashboard = dashboards[id];
@@ -449,8 +450,7 @@ export const saveDashboard = (
   if (isDashboardChanged(existingDashboard, mergedDashboard)) {
     dashboards[id] = mergedDashboard;
     logger.info('[saveDashboard] Writing to storage for profile:', id);
-    writeData(DASHBOARDS_KEY, dashboards);
-    logger.info('[saveDashboard] Saved successfully to storage');
+    persist(DASHBOARDS_KEY, dashboards);
     emitDashboardsSaved();
 
     // Only emit dashboard updated event if this is the currently active profile

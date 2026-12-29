@@ -2,6 +2,7 @@ import { app } from 'electron';
 import fs from 'node:fs';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import logger from '../logger';
 
 const dataPath = app.getPath('userData');
@@ -13,17 +14,46 @@ type Contents = Record<string, unknown>;
 // newer value written by another writer. Writes are serialized per file.
 const cache = new Map<string, Contents>();
 const writeQueue = new Map<string, Promise<void>>();
+// Dragging a widget can outpace disk writes. Share one pending snapshot per
+// file until serialization starts, then allow one more behind the active write.
+const queuedSnapshots = new Map<string, Promise<void>>();
 // writeDataAsync calls that have not finished yet, including ones still
 // reading the file and so not yet in writeQueue.
 const pendingAsyncWrites = new Set<Promise<void>>();
 
 const persist = (filePath: string): Promise<void> => {
+  const queued = queuedSnapshots.get(filePath);
+  if (queued) return queued;
   const previous = writeQueue.get(filePath) ?? Promise.resolve();
   const next = previous
     .catch(() => undefined)
-    .then(() =>
-      fsp.writeFile(filePath, JSON.stringify(cache.get(filePath)), 'utf8')
-    );
+    .then(async () => {
+      queuedSnapshots.delete(filePath);
+      const temp = filePath + '.' + process.pid + '.tmp';
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await fsp.writeFile(
+            temp,
+            JSON.stringify(cache.get(filePath)),
+            'utf8'
+          );
+          await fsp.rename(temp, filePath);
+          return;
+        } catch (error) {
+          const code = (error as NodeJS.ErrnoException).code;
+          if (
+            attempt >= 2 ||
+            !code ||
+            !['UNKNOWN', 'EBUSY', 'EACCES', 'EPERM'].includes(code)
+          ) {
+            await fsp.unlink(temp).catch(() => undefined);
+            throw error;
+          }
+          await delay(50 * (attempt + 1));
+        }
+      }
+    });
+  queuedSnapshots.set(filePath, next);
   const tail = next.catch(() => undefined);
   writeQueue.set(filePath, tail);
   void tail.then(() => {
@@ -83,9 +113,7 @@ const writeDataAsyncInner = async (
   value: unknown,
   filePath: string
 ): Promise<void> => {
-  const loaded = cache.has(filePath)
-    ? undefined
-    : await parseDataAsync(filePath);
+  const loaded = cache.has(filePath) ? undefined : await loadContents(filePath);
   // Re-check after the await: another writer may have populated the cache.
   const contents = cache.get(filePath) ?? loaded ?? {};
   contents[key] = value;
@@ -146,7 +174,10 @@ const parseData = (filePath: string): Contents => {
   const defaultData: Contents = {};
   try {
     const data = fs.readFileSync(filePath, 'utf8');
-    return toContents(JSON.parse(data));
+    const contents = toContents(JSON.parse(data));
+    // Keep startup reads available to queued dashboard saves immediately.
+    cache.set(filePath, contents);
+    return contents;
   } catch (error) {
     logger.warn('Failed to read config file', error);
     logger.warn('Creating new config file');

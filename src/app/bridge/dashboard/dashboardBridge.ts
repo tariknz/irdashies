@@ -34,7 +34,11 @@ import {
   getOrCreateDefaultDashboardForProfile,
   withDashboardDefaults,
 } from '../../storage/dashboards';
-import { writeData } from '../../storage/storage';
+import { writeDataAsync } from '../../storage/storage';
+import {
+  reportStorageResult,
+  storageErrorCode,
+} from '../../storage/storageStatus';
 import {
   getWheelImageAsDataUrl,
   saveWheelImage,
@@ -122,9 +126,21 @@ const getEditableDriverTagSettings = () =>
 const dashboardUpdateCallbacks = new Set<DashboardUpdateListener>();
 const demoModeCallbacks = new Set<(isDemoMode: boolean) => void>();
 
-/**
- * Main dashboard bridge instance exposed to component server
- */
+// Renderer saves are fire-and-forget. Keep the latest layout in the cache
+// while the serialized storage queue handles retries and shutdown flushing.
+function queueDashboardSave(key: string, value: unknown) {
+  void writeDataAsync(key, value).then(
+    () => reportStorageResult('config'),
+    (error) => {
+      reportStorageResult('config', error);
+      logger.error('Failed to persist dashboard settings', {
+        code: storageErrorCode(error),
+      });
+    }
+  );
+}
+
+/** Main dashboard bridge instance exposed to component server. */
 export const dashboardBridge: DashboardBridge = {
   onEditModeToggled: () => {
     // Not used by component server, but required by interface
@@ -143,7 +159,7 @@ export const dashboardBridge: DashboardBridge = {
   ) => {
     const targetProfileId = options?.profileId || getCurrentProfileId();
     const saveId = readSaveId(options);
-    saveDashboard(targetProfileId, dashboard, saveId);
+    saveDashboard(targetProfileId, dashboard, saveId, queueDashboardSave);
     const savedDashboard =
       getDashboard(targetProfileId) ?? withDashboardDefaults(dashboard);
     if (dashboardUpdateCallbacks.size > 0) {
@@ -365,7 +381,7 @@ export async function publishDashboardUpdates(
         // Save without emitting event to avoid window recreation
         const existingDashboards = listDashboards();
         existingDashboards[currentProfileId] = dashboard;
-        writeData('dashboards', existingDashboards);
+        queueDashboardSave('dashboards', existingDashboards);
         // Create windows for any new displays the widget may have been dragged to
         overlayManager.ensureDisplayWindows(dashboard);
         overlayManager.publishMessage(
@@ -377,7 +393,7 @@ export async function publishDashboardUpdates(
         return;
       }
 
-      saveDashboard(currentProfileId, dashboard, saveId);
+      saveDashboard(currentProfileId, dashboard, saveId, queueDashboardSave);
       if (options?.forceReload) {
         overlayManager.forceRefreshOverlays(dashboard);
       }

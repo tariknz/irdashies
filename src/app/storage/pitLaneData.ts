@@ -1,6 +1,7 @@
 import { app } from 'electron';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import type { SavedPitLaneData } from '@irdashies/types';
 import logger from '../logger';
 
@@ -28,37 +29,41 @@ const markers = [
 ] as const;
 const fields = new Set<string>(markers.flat());
 
+type Rejection = 'trackId' | 'shape' | 'unknownField' | 'marker';
+
+function invalidRecord(trackId: string, value: unknown): Rejection | undefined {
+  if (!/^[1-9]\d{0,9}$/.test(trackId)) return 'trackId';
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    Array.isArray(value) ||
+    !Object.hasOwn(value, 'pitEntryPct') ||
+    !Object.hasOwn(value, 'pitExitPct')
+  )
+    return 'shape';
+  const record = value as Record<string, unknown>;
+  if (Object.keys(record).some((key) => !fields.has(key)))
+    return 'unknownField';
+  for (const [pct, source] of markers) {
+    if (
+      (Object.hasOwn(record, pct) && !isPct(record[pct])) ||
+      (record[source] !== undefined &&
+        record[source] !== 'manual' &&
+        record[source] !== 'confirmed')
+    )
+      return 'marker';
+  }
+}
+
 const isTrackData = (
   trackId: string,
   value: unknown
-): value is SavedPitLaneData => {
-  if (
-    !/^[1-9]\d{0,9}$/.test(trackId) ||
-    !value ||
-    typeof value !== 'object' ||
-    Array.isArray(value)
-  )
-    return false;
-  const record = value as Record<string, unknown>;
-  return (
-    Object.keys(record).every((key) => fields.has(key)) &&
-    markers.every(
-      ([pct, source]) =>
-        (record[pct] === undefined || isPct(record[pct])) &&
-        (record[source] === undefined ||
-          record[source] === 'manual' ||
-          record[source] === 'confirmed')
-    ) &&
-    Object.hasOwn(record, 'pitEntryPct') &&
-    Object.hasOwn(record, 'pitExitPct') &&
-    isPct(record.pitEntryPct) &&
-    isPct(record.pitExitPct)
-  );
-};
+): value is SavedPitLaneData => invalidRecord(trackId, value) === undefined;
 
 interface LoadedPitLaneData {
   data: Map<string, SavedPitLaneData>;
   writable: boolean;
+  damagedFile?: Buffer;
 }
 
 function clearEmptySources(data: SavedPitLaneData): boolean {
@@ -75,6 +80,7 @@ function clearEmptySources(data: SavedPitLaneData): boolean {
 /** Shared cache prevents concurrent read/modify/write calls losing other tracks. */
 export class PitLaneDataStore {
   private loading?: Promise<LoadedPitLaneData>;
+  private recovering?: Promise<LoadedPitLaneData>;
   private timer?: ReturnType<typeof setTimeout>;
   private writing: Promise<void> = Promise.resolve();
   private dirty = false;
@@ -97,25 +103,34 @@ export class PitLaneDataStore {
     if (this.loading) return this.loading;
     const loading = (async (): Promise<LoadedPitLaneData> => {
       const data = new Map<string, SavedPitLaneData>();
+      let bytes: Buffer | undefined;
       try {
-        const parsed: unknown = JSON.parse(
-          await fsp.readFile(this.filePath, 'utf8')
-        );
+        bytes = await fsp.readFile(this.filePath);
+        const parsed: unknown = JSON.parse(bytes.toString('utf8'));
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
           throw new TypeError('Invalid pit lane data');
         }
         const entries = Object.entries(parsed);
         let writable = entries.length <= MAX_CALIBRATION_TRACKS;
+        const rejected = { trackId: 0, shape: 0, unknownField: 0, marker: 0 };
         for (const [key, value] of entries) {
           if (isTrackData(key, value)) {
             clearEmptySources(value);
             data.set(key, value);
-          } else writable = false;
+          } else {
+            writable = false;
+            const reason = invalidRecord(key, value);
+            if (reason) rejected[reason]++;
+          }
         }
-        if (!writable)
-          logger.warn(
-            'Invalid records in pitLaneData.json; keeping calibration read-only'
-          );
+        if (!writable) {
+          const oversized = entries.length > MAX_CALIBRATION_TRACKS;
+          logger.warn('Invalid records in pitLaneData.json', {
+            oversized,
+            rejected,
+          });
+          if (!oversized) return { data, writable, damagedFile: bytes };
+        }
         return { data, writable };
       } catch (error) {
         if (
@@ -129,12 +144,14 @@ export class PitLaneDataStore {
           'Failed to read pitLaneData.json; using empty data',
           safeReadError(error)
         );
+        if (error instanceof SyntaxError && bytes)
+          return { data, writable: false, damagedFile: bytes };
       }
       return { data, writable: false };
     })();
     this.loading = loading;
-    // Failed or partial reads may be displayed, but never become the basis of
-    // a write. Retry the real file before any later read or mutation.
+    // Retry incomplete reads on the next access. Only confirmed learning
+    // can promote a backed-up, validated subset to writable storage.
     void loading.then((result) => {
       if (!result.writable) {
         // A renderer may have displayed valid entries from this incomplete
@@ -153,13 +170,46 @@ export class PitLaneDataStore {
     return (await this.load()).data.get(trackId) ?? null;
   }
 
+  // Only confirmed learning can repair a damaged initial file. External edits,
+  // failed reads, oversized files and legacy client updates stay protected.
+  private async recover(loaded: LoadedPitLaneData, bytes: Buffer) {
+    const backup = this.filePath + '.' + randomUUID() + '.bak';
+    await fsp.writeFile(backup, bytes, { flag: 'wx' });
+    const current = await fsp.readFile(this.filePath);
+    if (this.editing || !current.equals(bytes)) return loaded;
+    const repaired = { data: loaded.data, writable: true };
+    this.loading = Promise.resolve(repaired);
+    logger.warn(
+      'Backed up damaged pitLaneData.json before recovering valid tracks',
+      {
+        recovered: loaded.data.size,
+      }
+    );
+    return repaired;
+  }
+
   async update(
     trackId: string,
     update: Partial<SavedPitLaneData>
   ): Promise<boolean> {
     if (this.editing) return false;
-    const { data, writable } = await this.load();
+    let loaded = await this.load();
     if (this.editing) return false;
+    if (
+      loaded.damagedFile &&
+      markers.some(
+        ([pct, source]) => update[source] === 'confirmed' && update[pct] != null
+      )
+    ) {
+      this.recovering ??= this.recover(loaded, loaded.damagedFile).finally(
+        () => {
+          this.recovering = undefined;
+        }
+      );
+      loaded = await this.recovering;
+    }
+    if (this.editing) return false;
+    const { data, writable } = loaded;
     if (!writable)
       throw new Error(
         'Calibration file could not be read safely. Open or repair it before changing calibration.'
@@ -178,10 +228,12 @@ export class PitLaneDataStore {
       )
     )
       return false;
-    data.set(trackId, {
+    const next = {
       ...(existing ?? { pitEntryPct: null, pitExitPct: null }),
       ...update,
-    });
+    };
+    if (!isTrackData(trackId, next)) return false;
+    data.set(trackId, next);
     this.dirty = true;
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => {

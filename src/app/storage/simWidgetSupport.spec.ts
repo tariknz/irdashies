@@ -110,6 +110,25 @@ describe('simWidgetSupport storage', () => {
     expect(mockLoggerError).not.toHaveBeenCalled();
   });
 
+  it('backs up a truncated file before reseeding', async () => {
+    mockReadFile.mockResolvedValue('{"version":');
+    await loadSimWidgetSupport();
+    expect(mockWriteFile).toHaveBeenNthCalledWith(
+      1,
+      expect.stringMatching(/\.bak$/),
+      '{"version":',
+      { flag: 'wx' }
+    );
+    expect(mockRename).toHaveBeenCalledOnce();
+  });
+
+  it('preserves truncated data if the backup fails', async () => {
+    mockReadFile.mockResolvedValue('{"version":');
+    mockWriteFile.mockRejectedValueOnce(new Error('disk full'));
+    await loadSimWidgetSupport();
+    expect(mockRename).not.toHaveBeenCalled();
+  });
+
   it('falls back to the defaults when the file is malformed', async () => {
     mockReadFile.mockResolvedValue('{ not json');
 

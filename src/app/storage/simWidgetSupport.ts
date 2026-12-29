@@ -1,6 +1,7 @@
 import { app } from 'electron';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import {
   DEFAULT_SIM_WIDGET_SUPPORT,
   SIM_WIDGET_SUPPORT_VERSION,
@@ -71,8 +72,30 @@ const readConfig = async (): Promise<SimWidgetSupportConfig> => {
 
   let raw: unknown;
   try {
-    raw = JSON.parse(text);
+    raw = JSON.parse(text.replace(/^\uFEFF/, ''));
   } catch (error) {
+    // An interrupted write may leave a JSON prefix. Preserve it before
+    // reseeding and leave other syntax errors for the user to correct.
+    if (
+      error instanceof SyntaxError &&
+      /unexpected end of JSON input/i.test(error.message)
+    ) {
+      try {
+        await fs.writeFile(target + '.' + randomUUID() + '.bak', text, {
+          flag: 'wx',
+        });
+        if ((await fs.readFile(target, 'utf8')) === text) {
+          logger.warn(
+            '[simWidgetSupport] Backed up truncated widget support file; restoring defaults'
+          );
+          return seed(target);
+        }
+      } catch (backupError) {
+        logger.warn('[simWidgetSupport] Could not back up truncated file', {
+          code: errorCode(backupError),
+        });
+      }
+    }
     // A malformed file must not take the app down; fall back to the defaults
     // and say so, because the user's edit is silently not in effect.
     logger.error(

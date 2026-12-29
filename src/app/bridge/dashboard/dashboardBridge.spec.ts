@@ -76,6 +76,7 @@ const exportedDashboard: DashboardLayout = {
 
 beforeEach(() => {
   mocks.writeData.mockClear();
+  mocks.writeDataAsync.mockReset().mockResolvedValue(undefined);
   mocks.refresh.mockClear();
   mocks.publish.mockClear();
   mocks.closeOrCreate.mockReset();
@@ -193,7 +194,7 @@ describe('driver tag settings', () => {
 
 describe('dashboard save callbacks', () => {
   it('broadcasts the normalized dashboard persisted by storage', () => {
-    mocks.writeData.mockImplementation((key, value) => {
+    mocks.writeDataAsync.mockImplementation(async (key, value) => {
       if (key === 'dashboards') {
         mocks.dashboards = value as Record<string, DashboardLayout>;
       }
@@ -321,11 +322,24 @@ describe('dashboard import scaling', () => {
     expect(imported.widgets[0].config).not.toHaveProperty('scale');
   });
 
+  it('reports a failed renderer save without an uncaught exception', async () => {
+    const { getStorageStatus } = await import('../../storage/storageStatus');
+    mocks.writeDataAsync.mockRejectedValueOnce(
+      Object.assign(new Error(), { code: 'ENOSPC' })
+    );
+    mocks.listeners.get('saveDashboard')?.(null, exportedDashboard);
+    await Promise.resolve();
+    expect(getStorageStatus().diskFull).toBe(true);
+    mocks.listeners.get('saveDashboard')?.(null, { widgets: [] });
+    await Promise.resolve();
+    expect(getStorageStatus().diskFull).toBe(false);
+  });
+
   it('migrates pasted JSON before saving and refreshing the overlays', () => {
     mocks.listeners.get('saveDashboard')?.(null, exportedDashboard, {
       forceReload: true,
     });
-    const [key, dashboards] = mocks.writeData.mock.lastCall as [
+    const [key, dashboards] = mocks.writeDataAsync.mock.lastCall as [
       string,
       Record<string, DashboardLayout>,
     ];
