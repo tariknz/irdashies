@@ -299,11 +299,11 @@ export class PitLaneDataStore {
       try {
         const current = await fsp.readFile(this.filePath);
         if (!current.equals(recovery.recoveryBaseline)) {
+          recovery.writable = false;
+          this.loading = undefined;
           throw new Error('Calibration changed during recovery');
         }
       } catch (error) {
-        recovery.writable = false;
-        this.loading = undefined;
         await fsp.unlink(temporaryPath).catch(() => undefined);
         throw error;
       }

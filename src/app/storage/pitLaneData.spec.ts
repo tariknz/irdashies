@@ -446,6 +446,22 @@ describe('pit lane initial-read write protection', () => {
     }
   );
 
+  it('retries confirmed learning after a transient recovery baseline read error', async () => {
+    await writeFile(file, '{broken');
+    await store.update('47', { pitEntryPct: 0.8, pitEntrySource: 'confirmed' });
+    vi.spyOn(fsp, 'readFile').mockRejectedValueOnce(
+      Object.assign(new Error(), { code: 'EBUSY' })
+    );
+    await expect(store.flush()).rejects.toMatchObject({ code: 'EBUSY' });
+    expect(await readFile(file, 'utf8')).toBe('{broken');
+    expect(await readdir(directory)).not.toContain('pitLaneData.json.tmp');
+    await store.flush();
+    expect(JSON.parse(await readFile(file, 'utf8'))['47']).toMatchObject({
+      pitEntryPct: 0.8,
+      pitEntrySource: 'confirmed',
+    });
+  });
+
   it('keeps a repair made during the learning debounce and drops the stale cache', async () => {
     await writeFile(file, '{broken');
     await store.update('47', { pitEntryPct: 0.8, pitEntrySource: 'confirmed' });

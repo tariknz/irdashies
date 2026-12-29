@@ -4,6 +4,7 @@ import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import logger from '../logger';
+import { queueConfigChange } from './configChange';
 import { reportStorageResult, storageErrorCode } from './storageStatus';
 
 const dataPath = app.getPath('userData');
@@ -74,6 +75,7 @@ export const writeData = (
   const contents = cache.get(filePath) ?? parseData(filePath);
   contents[key] = value;
   cache.set(filePath, contents);
+  if (queueConfigChange(() => persist(filePath))) return;
   // A pending rename could overwrite a direct write. Publish to the cache
   // immediately, but join the same shutdown-tracked queue while it is busy.
   if (writeQueue.has(filePath)) {

@@ -1,5 +1,6 @@
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
+import { saveConfigChange } from './configChange';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
@@ -58,6 +59,32 @@ it('preserves the last good file on permanent failure and accepts a later save',
     profiles: ['race'],
     dashboards: { race: 2 },
   });
+});
+
+it('propagates failure to a settings request queued behind a dashboard rename', async () => {
+  const rename = fs.rename.bind(fs);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const calls = vi
+    .spyOn(fs, 'rename')
+    .mockImplementationOnce(async (from, to) => {
+      await gate;
+      await rename(from, to);
+    })
+    .mockRejectedValueOnce(Object.assign(new Error(), { code: 'ENOSPC' }));
+  const dashboard = writeDataAsync('dashboards', { race: 1 }, file);
+  await vi.waitFor(() => expect(calls).toHaveBeenCalledOnce());
+  const shortcut = saveConfigChange(() =>
+    writeData('keybindings', { key: 'F8' }, file)
+  );
+  release();
+  await dashboard;
+  await expect(shortcut).rejects.toMatchObject({ code: 'ENOSPC' });
+  expect(JSON.parse(await fs.readFile(file, 'utf8'))).not.toHaveProperty(
+    'keybindings'
+  );
 });
 
 it('orders a profile change behind a paused dashboard rename', async () => {

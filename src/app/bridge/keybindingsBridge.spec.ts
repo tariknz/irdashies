@@ -145,12 +145,27 @@ describe('keybindingsBridge keybindings:update', () => {
     }
   );
 
-  it('persists and reloads when the accelerator is valid', () => {
+  it('rejects the IPC request without reloading shortcuts on a queued save failure', async () => {
+    const { queueConfigChange } = await import('../storage/configChange');
+    mockCheckAccelerator.mockReturnValue('available');
+    mockUpdateKeybinding.mockImplementationOnce(() => {
+      queueConfigChange(() =>
+        Promise.reject(Object.assign(new Error(), { code: 'ENOSPC' }))
+      );
+      return sampleBindings();
+    });
+    await expect(invokeUpdate('toggle-hide-ui', 'Alt+J')).rejects.toMatchObject(
+      { code: 'ENOSPC' }
+    );
+    expect(mockReloadBindings).not.toHaveBeenCalled();
+  });
+
+  it('persists and reloads when the accelerator is valid', async () => {
     mockCheckAccelerator.mockReturnValue('available');
     const next = sampleBindings();
     mockUpdateKeybinding.mockReturnValue(next);
 
-    const result = invokeUpdate('toggle-hide-ui', 'Alt+J');
+    const result = await invokeUpdate('toggle-hide-ui', 'Alt+J');
 
     expect(result).toBe(next);
     expect(mockUpdateKeybinding).toHaveBeenCalledWith(
@@ -161,13 +176,13 @@ describe('keybindingsBridge keybindings:update', () => {
     expect(mockReloadBindings).toHaveBeenCalledOnce();
   });
 
-  it('forwards the meta (label/description) for a dynamic widget binding', () => {
+  it('forwards the meta (label/description) for a dynamic widget binding', async () => {
     mockCheckAccelerator.mockReturnValue('available');
     const next = sampleBindings();
     mockUpdateKeybinding.mockReturnValue(next);
     const meta = { label: 'Standings', description: 'Show / hide Standings' };
 
-    invokeUpdate('toggle-widget:standings', 'Alt+1', meta);
+    await invokeUpdate('toggle-widget:standings', 'Alt+1', meta);
 
     expect(mockUpdateKeybinding).toHaveBeenCalledWith(
       'toggle-widget:standings',
@@ -191,11 +206,11 @@ describe('keybindingsBridge keybindings:update', () => {
     expect(mockReloadBindings).not.toHaveBeenCalled();
   });
 
-  it('accepts a valid gamepad token without keyboard validation', () => {
+  it('accepts a valid gamepad token without keyboard validation', async () => {
     const next = sampleBindings();
     mockUpdateKeybinding.mockReturnValue(next);
 
-    const result = invokeUpdate('toggle-edit-mode', 'gamepad:btn0');
+    const result = await invokeUpdate('toggle-edit-mode', 'gamepad:btn0');
 
     expect(result).toBe(next);
     // Gamepad tokens skip the Electron accelerator check entirely.
