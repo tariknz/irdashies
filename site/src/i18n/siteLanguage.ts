@@ -10,6 +10,17 @@ import {
   pseudoCatalogue,
 } from '@irdashies/shared/i18n/pseudo';
 
+const loaders = import.meta.glob<Catalogue>(
+  ['../../../src/locales/*/site.json', '!../../../src/locales/en/site.json'],
+  { import: 'default' }
+);
+
+// A built page such as `/de/` holds its own texts, see `languagePages.ts`.
+const inPage = document.querySelector<HTMLScriptElement>('script[data-texts]');
+if (inPage)
+  loaders[`../../../src/locales/${inPage.dataset.texts}/site.json`] =
+    async () => JSON.parse(inPage.text) as Catalogue;
+
 // Only the page's own texts. The app's store in `@irdashies/i18n` bundles every
 // English widget file, so it stays in the previews, which load when needed.
 const translations = createTranslations({
@@ -17,10 +28,7 @@ const translations = createTranslations({
     eager: true,
     import: 'default',
   }),
-  loaders: import.meta.glob<Catalogue>(
-    ['../../../src/locales/*/site.json', '!../../../src/locales/en/site.json'],
-    { import: 'default' }
-  ),
+  loaders,
   onLoadError: (file, error) =>
     console.error(`[Language] Could not load ${file}`, error),
 });

@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import type { Plugin } from 'vite';
 import { languagePath } from './src/i18n/languagePath.ts';
@@ -8,10 +8,11 @@ const LOCALES = path.resolve(import.meta.dirname, '../src/locales');
 
 type Texts = Record<string, string>;
 
-const readTexts = (language: string) =>
-  JSON.parse(
-    readFileSync(path.join(LOCALES, language, 'site.json'), 'utf8')
-  ) as Texts;
+/** Empty while a language has no `site.json`: its page then shows English. */
+export const readTexts = (language: string): Texts => {
+  const file = path.join(LOCALES, language, 'site.json');
+  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+};
 
 /** The folders with a `language.json`, as in the app. */
 export const pageLanguages = (): string[] =>
@@ -30,6 +31,9 @@ const escapeHtml = (text: string) =>
     .replaceAll('"', '&quot;')
     .replaceAll('<', '&lt;');
 
+const addToHead = (html: string, lines: string) =>
+  html.replace('  </head>', () => lines + '  </head>');
+
 /** Tells search engines which addresses are the same page. */
 export function addAlternates(html: string, languages: string[]): string {
   const link = (language: string, address: string) =>
@@ -39,8 +43,20 @@ export function addAlternates(html: string, languages: string[]): string {
     // The bare address picks the visitor's language.
     link('x-default', '/'),
   ].join('');
-  return html.replace('  </head>', () => links + '  </head>');
+  return addToHead(html, links);
 }
+
+/**
+ * Puts a page's texts in it, for `siteLanguage.ts`. Without a file to wait for
+ * it draws at once, so a reload returns to where the visitor was.
+ */
+export const addTexts = (html: string, language: string, texts: Texts) =>
+  addToHead(
+    html,
+    `    <script type="application/json" data-texts="${language}">${JSON.stringify(
+      texts
+    ).replaceAll('<', '\\u003c')}</script>\n`
+  );
 
 /** The English page with the language, title and description of another. */
 export function translatePage(
@@ -77,12 +93,16 @@ export function languagePages(): Plugin {
       const html = addAlternates(String(index.source), languages);
       index.source = html;
       const english = readTexts('en');
-      for (const language of languages)
+      for (const language of languages) {
+        const texts = readTexts(language);
+        const page = translatePage(html, language, english, texts);
         this.emitFile({
           type: 'asset',
           fileName: `${languagePath(language).slice(1)}index.html`,
-          source: translatePage(html, language, english, readTexts(language)),
+          // The script has the English texts.
+          source: language === 'en' ? page : addTexts(page, language, texts),
         });
+      }
     },
   };
 }

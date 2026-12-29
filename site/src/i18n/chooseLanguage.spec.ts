@@ -118,6 +118,19 @@ it('describes the page in its language', async () => {
   description.remove();
 });
 
+it('takes the texts from the page when they are in it', async () => {
+  const script = document.createElement('script');
+  script.type = 'application/json';
+  script.dataset.texts = 'de';
+  script.text = '{"page.title":"Im Dokument"}';
+  document.head.append(script);
+  vi.resetModules();
+  const fresh = await import('./siteLanguage');
+  script.remove();
+  await fresh.siteLanguage.setLanguage('de');
+  expect(document.title).toBe('Im Dokument');
+});
+
 it('shows the last of two quick choices', async () => {
   await Promise.all([chooseLanguage('ru'), chooseLanguage('ko')]);
   expect(shown()).toBe('ko');

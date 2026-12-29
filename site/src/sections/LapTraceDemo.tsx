@@ -291,9 +291,10 @@ async function followPage() {
   if (window.parent === window) return;
   const follow = () =>
     siteLanguage.setLanguage(windowLanguage.getSnapshot().language);
+  // First, so a change while the texts load is not missed.
+  windowLanguage.subscribe(() => void follow());
   await startPreviewLanguage();
   await follow();
-  windowLanguage.subscribe(() => void follow());
 }
 
 const root = document.getElementById('root');

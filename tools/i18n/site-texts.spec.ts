@@ -1,10 +1,12 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   addAlternates,
+  addTexts,
   pageLanguages,
+  readTexts,
   translatePage,
 } from '../../site/languagePages';
 import {
@@ -14,8 +16,10 @@ import {
 
 const root = path.resolve(import.meta.dirname, '../..');
 const read = (file: string) => readFileSync(path.join(root, file), 'utf8');
+const localePath = (language: string, file: string) =>
+  path.join(root, 'src/locales', language, `${file}.json`);
 const texts = (language: string, file: string) =>
-  JSON.parse(read(`src/locales/${language}/${file}.json`)) as Record<
+  JSON.parse(readFileSync(localePath(language, file), 'utf8')) as Record<
     string,
     string
   >;
@@ -54,8 +58,24 @@ it('escapes the texts of a page', () => {
   expect(page.split('content="A &amp; B"')).toHaveLength(3);
 });
 
+it('puts the texts in the page, whatever they contain', () => {
+  const texts = { a: '</script><b> $&', b: '日本語' };
+  const page = addTexts(read('site/index.html'), 'ja', texts);
+  const [, json] = /data-texts="ja">(.*?)<\/script>/.exec(page) ?? [];
+  expect(JSON.parse(json)).toEqual(texts);
+});
+
+it('builds a page for a language that has no site.json yet', () => {
+  expect(readTexts('xx')).toEqual({});
+  const english = readTexts('en');
+  const page = translatePage(read('site/index.html'), 'xx', english, {});
+  expect(page).toContain('<html lang="xx">');
+  expect(page).toContain(`<title>${english['page.title']}</title>`);
+});
+
 describe.each(languageCodes(availableLanguages))('%s', (language) => {
-  const site = texts(language, 'site');
+  // What a visitor reads: English where a text is not translated.
+  const site = { ...readTexts('en'), ...readTexts(language) };
 
   // A visitor looks for these words in the app.
   it.each([
@@ -66,7 +86,9 @@ describe.each(languageCodes(availableLanguages))('%s', (language) => {
     ['features.obs.alt', 'settings', 'Copy for OBS'],
   ])('%s quotes the %s text "%s"', (key, file, label) => {
     const english = texts('en', file);
-    const app = texts(language, file);
+    const app = existsSync(localePath(language, file))
+      ? texts(language, file)
+      : {};
     const labels = Object.keys(english)
       .filter((name) => english[name] === label)
       .map((name) => app[name] ?? label);
