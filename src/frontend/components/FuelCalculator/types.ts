@@ -8,6 +8,8 @@ export type {
  * Complete fuel calculation result
  */
 export interface FuelCalculation {
+  /** Consumption is available but race distance is still unknown. */
+  rangeOnly?: boolean;
   /** Current fuel level (liters) */
   fuelLevel: number;
   /** Fuel used on the most recent completed lap (liters) */

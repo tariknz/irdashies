@@ -258,7 +258,8 @@ export class PitPrediction {
       {
         pitEntryPct: circularMedian(entries),
         pitExitPct: circularMedian(exits),
-      }
+      },
+      this.session.calibration?.community
     );
     // A cold start can precede the asynchronous calibration lookup. Keep
     // measured and configured endpoints authoritative when they arrive.

@@ -134,3 +134,26 @@ describe('energy-aware pit strategy widgets', () => {
     expect(screen.getByText('+75.00 L')).toHaveClass('text-emerald-400');
   });
 });
+
+it('distinguishes unknown energy refill from a verified zero', () => {
+  const data = {
+    ...demoFuelData,
+    isEnergyLimited: true,
+    virtualEnergy: 40,
+    avgVirtualEnergyPerLap: 5,
+    lapsWithEnergy: 8,
+    energyToAdd: 0,
+  };
+  const grid = (rangeOnly: boolean) => (
+    <FuelCalculatorConsumptionGrid
+      fuelData={data}
+      displayData={{ ...data, rangeOnly }}
+    />
+  );
+  const view = render(grid(true));
+  expect(
+    screen.getByText('5.0%').parentElement?.lastElementChild
+  ).toHaveTextContent('--');
+  view.rerender(grid(false));
+  expect(screen.getByText('+0%')).toBeInTheDocument();
+});

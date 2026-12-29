@@ -228,7 +228,7 @@ it('serialises enrollment, signs each operation and persists the same key across
     const headers = new Headers(opts?.headers);
     expect(headers.get('x-irdashies-api')).toBe('v1');
     expect(headers.get('x-pit-catalogue-version')).toBe(
-      opts?.method === 'GET' ? '2' : null
+      opts?.method === 'GET' ? '3' : null
     );
     const proof = headers.get('dpop') ?? '';
     const { jwk } = decodeProtectedHeader(proof);

@@ -449,6 +449,8 @@ export function exposeBridge() {
   });
 
   defineBridge<FuelCalculatorBridge>('fuelCalculatorBridge', {
+    getCommunityConsumption: (trackId: string | number, carName: string) =>
+      ipcRenderer.invoke('fuel:getCommunityConsumption', trackId, carName),
     getHistoricalLaps: (trackId: string | number, carName: string) => {
       return ipcRenderer.invoke('fuel:getHistoricalLaps', trackId, carName);
     },

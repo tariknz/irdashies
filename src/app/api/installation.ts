@@ -173,7 +173,7 @@ export class Installation {
           ...(this.config.base === API_ORIGIN
             ? { 'x-irdashies-api': 'v1' }
             : {}),
-          ...(method === 'GET' ? { 'x-pit-catalogue-version': '2' } : {}),
+          ...(method === 'GET' ? { 'x-pit-catalogue-version': '3' } : {}),
           'content-type': 'application/json',
         },
         body: body || undefined,

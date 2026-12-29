@@ -9,6 +9,7 @@ import {
   isPitLaneDataEditing,
   resumePitLaneDataLearning,
 } from '../storage/pitLaneData';
+import { getCommunityPitMarkers } from '../storage/pitTimingCatalogue';
 import { PitLaneProcessor } from '../processors/PitLaneProcessor';
 import logger from '../logger';
 import type {
@@ -44,6 +45,7 @@ const isUpdate = (
 
 export type MainPitLaneBridge = PitLaneBridge & {
   refreshCalibrations(): Promise<void>;
+  refreshCommunity(trackId: string): Promise<void>;
   onSession(session: Session): void;
   onFrame(frame: Telemetry): void;
   resetLearning(): void;
@@ -90,6 +92,8 @@ export const createPitLaneBridge = (
         ? { ...DEMO_PIT_LANE }
         : null
       : getPitLaneDataForTrack(trackId);
+  const communityFor = (id: string) =>
+    isDemoMode() ? undefined : getCommunityPitMarkers(id);
   const publishReset = (
     trackId: string,
     data: Awaited<ReturnType<typeof calibrationFor>>
@@ -102,6 +106,7 @@ export const createPitLaneBridge = (
       sourceId,
       revision,
       data,
+      community: communityFor(trackId),
     });
   };
   const currentTrack = () => {
@@ -183,6 +188,7 @@ export const createPitLaneBridge = (
           sourceId,
           revision: revisions.get(trackId) ?? 0,
           data: await calibrationFor(trackId),
+          community: communityFor(trackId),
         };
       });
     },
@@ -278,6 +284,12 @@ export const createPitLaneBridge = (
             isDemoMode() ? await calibrationFor(trackId) : data
           );
         }
+      });
+    },
+    async refreshCommunity(trackId) {
+      if (!revisions.has(trackId) || isDemoMode()) return;
+      await serialize(async () => {
+        publishReset(trackId, await calibrationFor(trackId));
       });
     },
     async refreshCalibrations() {

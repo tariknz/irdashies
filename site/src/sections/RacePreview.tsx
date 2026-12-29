@@ -1,9 +1,11 @@
+import { bindInputHistory } from '../shims/recordedInput';
 import { RacePoster } from '../components/RacePoster';
 import {
   type ReactNode,
   type Ref,
   useCallback,
   useEffect,
+  useRef,
   useState,
 } from 'react';
 import {
@@ -17,16 +19,28 @@ import { WidgetErrorBoundary } from '../components/WidgetErrorBoundary';
 import { LivePreviewProvider } from '../utils/mockSetup';
 import {
   createRaceSource,
-  INCIDENT_START,
-  loadRecording,
+  sceneIndexAt,
+  createRecordingCache,
+  RACE_SCENES,
+  type RaceScene,
   type Recording,
 } from '../utils/raceRecording';
 
 // Keep placeholder values out of view until the first sample after a cut.
-function RaceOverlay({ children }: { children: ReactNode }) {
+function RaceOverlay({
+  children,
+  source,
+}: {
+  children: ReactNode;
+  source: ReturnType<typeof createRaceSource>;
+}) {
   const ready = useTrackStateSelector((state) => state.sessionTime > 0);
   return (
     <div
+      data-recorded-race
+      ref={(element) => {
+        if (element) bindInputHistory(element, source.getInputHistory);
+      }}
       className="pointer-events-none absolute inset-0"
       style={{ visibility: ready ? 'visible' : 'hidden' }}
     >
@@ -46,36 +60,58 @@ function RaceOverlay({ children }: { children: ReactNode }) {
 
 function useRacePlayback(
   video: HTMLVideoElement | null,
+  selectedIndex: number,
+  index: number,
+  changeScene: (index: number) => void,
+  cache: React.RefObject<ReturnType<typeof createRecordingCache> | null>,
   recording?: Recording
 ) {
   const [playback, setPlayback] = useState<{
     source: ReturnType<typeof createRaceSource>;
+    scene: RaceScene;
     generation: number;
   }>();
   useEffect(() => {
     if (!video || !recording) return;
+    let prefetched = false;
     let active: ReturnType<typeof createRaceSource> | undefined;
-    let index = -1;
-    let generation = 0;
+
     let lastTime = -1;
     let animation = 0;
     const sync = () => {
       cancelAnimationFrame(animation);
-      if (video.seeking || (!active && video.paused)) return;
+      if (video.seeking) return;
       const time = video.currentTime;
-      const next = time >= INCIDENT_START ? 1 : 0;
+      if (time < recording.start || time >= recording.end) {
+        if (selectedIndex >= 0) video.currentTime = recording.start;
+        else {
+          const next = sceneIndexAt(time);
+          if (next !== index) {
+            changeScene(next);
+          }
+        }
+        return;
+      }
       if (
-        !active ||
-        next !== index ||
-        time < lastTime ||
-        time - lastTime > 0.5
+        !prefetched &&
+        selectedIndex < 0 &&
+        !video.paused &&
+        recording.end - time < 6
       ) {
-        index = next;
-        active = createRaceSource(recording[index]);
-        setPlayback({ source: active, generation: ++generation });
+        prefetched = true;
+        cache.current?.prefetch(index);
+      }
+      if (!active || time < lastTime || time - lastTime > 0.5) {
+        const source = createRaceSource(recording);
+        active = source;
+        setPlayback((previous) => ({
+          source,
+          scene: recording.scene,
+          generation: (previous?.generation ?? 0) + 1,
+        }));
       }
       lastTime = time;
-      active.advance(time - (index === 1 ? INCIDENT_START : 0));
+      active.advance(time - recording.start);
       if (!video.paused) animation = requestAnimationFrame(sync);
     };
     const seek = () => {
@@ -84,14 +120,14 @@ function useRacePlayback(
     };
     video.addEventListener('play', sync);
     video.addEventListener('seeked', seek);
-    sync();
+    if (!video.paused || video.played.length || selectedIndex >= 0) sync();
     return () => {
       cancelAnimationFrame(animation);
       video.removeEventListener('play', sync);
       video.removeEventListener('seeked', seek);
     };
-  }, [recording, video]);
-  return playback;
+  }, [selectedIndex, index, changeScene, cache, recording, video]);
+  return playback?.scene === recording?.scene ? playback : undefined;
 }
 
 export function RacePreview({
@@ -101,6 +137,7 @@ export function RacePreview({
   stacked,
   canvasRef,
   clearSelection,
+  onSceneChange,
 }: {
   toolbar: ReactNode;
   children: ReactNode;
@@ -108,9 +145,14 @@ export function RacePreview({
   stacked: boolean;
   canvasRef: Ref<HTMLDivElement>;
   clearSelection: () => void;
+  onSceneChange: (scene: RaceScene) => void;
 }) {
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
-  const [recording, setRecording] = useState<Recording>();
+  const cache = useRef<ReturnType<typeof createRecordingCache> | null>(null);
+  const [index, setIndex] = useState(0);
+  const [loaded, setRecording] = useState<Recording>();
+  const recording = loaded?.scene === RACE_SCENES[index] ? loaded : undefined;
+  const [selectedIndex, setSelectedIndex] = useState(-1);
   const [error, setError] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [started, setStarted] = useState(false);
@@ -118,20 +160,50 @@ export function RacePreview({
     () => !matchMedia('(prefers-reduced-motion: reduce)').matches
   );
   const [visible, setVisible] = useState(false);
-  const playback = useRacePlayback(video, recording);
+  const changeScene = useCallback(
+    (next: number) => {
+      const ready = cache.current?.peek(next);
+      // Cross preloaded cuts without interrupting video or flashing a loader.
+      if (!ready) video?.pause();
+      setRecording(ready);
+      setIndex(next);
+      setError(false);
+    },
+    [video]
+  );
+  const playback = useRacePlayback(
+    video,
+    selectedIndex,
+    index,
+    changeScene,
+    cache,
+    recording
+  );
+  const scene = playback?.scene;
+  useEffect(() => {
+    if (scene) onSceneChange(scene);
+  }, [scene, onSceneChange]);
   const showInstruments = stacked && (wanted || started) && !error;
 
   useEffect(() => {
-    const controller = new AbortController();
-    loadRecording(controller.signal)
+    const recordings = createRecordingCache();
+    cache.current = recordings;
+    return () => recordings.dispose();
+  }, []);
+  useEffect(() => {
+    let current = true;
+    cache.current
+      ?.select(index)
       .then((data) => {
-        if (!controller.signal.aborted) setRecording(data);
+        if (current) setRecording(data);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setError(true);
+        if (current) setError(true);
       });
-    return () => controller.abort();
-  }, []);
+    return () => {
+      current = false;
+    };
+  }, [index]);
   useEffect(() => {
     if (!video) return;
     let onScreen = !window.IntersectionObserver;
@@ -188,6 +260,28 @@ export function RacePreview({
             <Play size={18} weight="fill" />
           )}
         </button>
+        <select
+          aria-label="Race clip"
+          value={selectedIndex}
+          disabled={!video}
+          onChange={(event) => {
+            const choice = Number(event.target.value);
+            const target = Math.max(0, choice);
+            if (video) {
+              if (target !== index) changeScene(target);
+              video.currentTime = RACE_SCENES[target].start;
+            }
+            setSelectedIndex(choice);
+          }}
+          className="max-w-full rounded-sm border border-slate-600 bg-slate-800 px-2 py-1 text-sm text-white"
+        >
+          <option value={-1}>All clips</option>
+          {RACE_SCENES.map(({ label }, index) => (
+            <option key={label} value={index}>
+              {label}
+            </option>
+          ))}
+        </select>
         {toolbar}
       </div>
       <div
@@ -227,7 +321,7 @@ export function RacePreview({
               key={playback.generation}
               recording={playback.source}
             >
-              <RaceOverlay>{children}</RaceOverlay>
+              <RaceOverlay source={playback.source}>{children}</RaceOverlay>
             </LivePreviewProvider>
           )}
           {!started && <RacePoster />}

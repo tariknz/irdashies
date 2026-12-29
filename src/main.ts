@@ -38,6 +38,7 @@ import {
   followTelemetrySource,
   isLiveHistorySource,
 } from './app/bridge/iracingSdk/telemetrySource';
+import { FuelDatabase } from './app/storage/fuelDatabase';
 import { setupFuelCalculatorBridge } from './app/bridge/fuelCalculatorBridge';
 import { OverlayManager } from './app/overlayManager';
 import {
@@ -576,7 +577,11 @@ void app.whenReady().then(async () => {
   );
   await loadPitStopModel();
   const directory = app.getPath('userData');
-  const api = await createApiClient(directory);
+  const fuelDb = new FuelDatabase();
+  fuelDatabase = fuelDb;
+  const api = await createApiClient(directory, () =>
+    fuelDb.consumptionSummary()
+  );
   if (api) {
     const timing = startPitTimingCatalogue(directory, api);
     stopPitTimingCatalogue = timing.stop;
@@ -598,7 +603,6 @@ void app.whenReady().then(async () => {
     getSessionLifecycle()
   );
   app.once('will-quit', disposeWidgetPreviews);
-  fuelDatabase = setupFuelCalculatorBridge();
   personalBestDatabase = setupPersonalBestLapTimesBridge();
   setupLapTraceBridge(overlayManager);
   setupGarage61SearchSession(dashboard);
@@ -610,6 +614,7 @@ void app.whenReady().then(async () => {
     dashboard,
     rebuildIndex
   );
+  setupFuelCalculatorBridge(fuelDb, () => replayContextRuntime.isReplayFile());
   api?.watchSessions?.(onConnectedSimulatorChanged, replayContextRuntime);
   pitLaneRuntime = setupPitLaneRuntime(
     overlayManager,

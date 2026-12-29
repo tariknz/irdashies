@@ -3,7 +3,7 @@
  * Applies renderer settings to the main-process fuel projection snapshot.
  */
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   selectLapHistorySize,
   useFuelBasis,
@@ -64,6 +64,36 @@ function useFuelEngine(
   const isOnTrack = projection?.isOnTrack;
   const isRace = projection?.sessionType === 'Race';
   const trackId = projection?.trackId;
+
+  const car = projection?.carName;
+  const replay = projection?.isReplay;
+  const [baseline, setBaseline] = useState<{
+    track: string | number;
+    car: string;
+    value: FuelBasis['community'];
+  }>();
+  useEffect(() => {
+    const read = window.fuelCalculatorBridge?.getCommunityConsumption;
+    if (!loadHistory || replay || trackId === undefined || !car || !read)
+      return;
+    let current = true;
+    read(trackId, car)
+      .then((value) => {
+        if (current) setBaseline({ track: trackId, car, value });
+      })
+      .catch(logger.error);
+    return () => {
+      current = false;
+    };
+  }, [loadHistory, replay, trackId, car]);
+  const community =
+    loadHistory &&
+    !replay &&
+    baseline &&
+    baseline.track === trackId &&
+    baseline.car === car
+      ? baseline.value
+      : undefined;
 
   // Store actions (stable references)
   const updateSessionInfo = useFuelStore((state) => state.updateSessionInfo);
@@ -424,11 +454,12 @@ function useFuelEngine(
         ? buildFuelBasis(
             projection,
             useFuelStore.getState().getLapHistory(),
-            qualifyConsumption
+            qualifyConsumption,
+            community
           )
         : null,
     // eslint-disable-next-line @eslint-react/exhaustive-deps
-    [active, projection, qualifyConsumption, lapHistorySize]
+    [active, projection, qualifyConsumption, lapHistorySize, community]
   );
 
   useEffect(() => {

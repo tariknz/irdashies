@@ -24,6 +24,7 @@ export interface FuelLapStatistics {
  * Fuel Calculator instances to apply their own settings to.
  */
 export interface FuelBasis {
+  community?: { fuel?: number; energy?: number };
   fuelLevel?: number;
   fuelLevelPct?: number;
   lap?: number;

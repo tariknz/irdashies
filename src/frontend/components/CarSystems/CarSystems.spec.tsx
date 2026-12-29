@@ -90,6 +90,49 @@ describe('CarSystems', () => {
     vi.mocked(Context.useSessionVisibility).mockReturnValue(true);
   });
 
+  it.each([
+    'toyotagr86',
+    'bmwm2g87',
+    'renaultcliocup',
+    'caterham caterham420r',
+  ])(
+    'only hides fixed brake bias on %s when unavailable systems are hidden',
+    (carPath) => {
+      inCar(carPath);
+      const { rerender } = render(<CarSystems />);
+      expect(screen.getByText('54.5%')).toBeInTheDocument();
+
+      mockSettings.showUnsupportedRows = false;
+      rerender(<CarSystems />);
+      expect(screen.queryByText('BB')).not.toBeInTheDocument();
+      expect(screen.queryByText('54.5%')).not.toBeInTheDocument();
+      expect(screen.getByText('ABS')).toBeInTheDocument();
+    }
+  );
+
+  it('keeps the rear valve and restores the same bias reading on a car change', () => {
+    mockSettings.rows = ['dcBrakeBias', 'dcPeakBrakeBias'];
+    mockSettings.showUnsupportedRows = false;
+    mockSettings.layout = 'brakeBias';
+    vi.mocked(Context.useCarSystemsSnapshot).mockReturnValue({
+      ...snapshot,
+      adjustments: [
+        { ...snapshot.adjustments[0], value: 50 },
+        { key: 'dcPeakBrakeBias', value: 7, precision: 0, isOff: false },
+      ],
+    });
+    inCar('Caterham Caterham420R');
+    const { rerender } = render(<CarSystems />);
+    expect(screen.queryByText('50.0%')).not.toBeInTheDocument();
+    expect(screen.getByText('RBV')).toBeInTheDocument();
+    expect(screen.getByText('7')).toBeInTheDocument();
+
+    inCar('audirs3lms');
+    rerender(<CarSystems />);
+    expect(screen.getByText('50.0%')).toBeInTheDocument();
+    expect(screen.getByText('RBV')).toBeInTheDocument();
+  });
+
   it('keeps the classic headers as the number of supported systems changes', () => {
     inCar('bmwm4gt3');
     mockSettings.showUnsupportedRows = false;
