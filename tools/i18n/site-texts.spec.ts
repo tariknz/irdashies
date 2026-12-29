@@ -3,6 +3,11 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  addAlternates,
+  pageLanguages,
+  translatePage,
+} from '../../site/languagePages';
+import {
   availableLanguages,
   languageCodes,
 } from '../../src/shared/i18n/languages';
@@ -20,6 +25,33 @@ it('has the English title and description of index.html', () => {
   const site = texts('en', 'site');
   expect(page).toContain(`<title>${site['page.title']}</title>`);
   expect(page.split(`content="${site['page.description']}"`)).toHaveLength(3);
+});
+
+it('builds a page for each language of the app', () => {
+  expect(pageLanguages().sort()).toEqual(
+    languageCodes(availableLanguages).sort()
+  );
+});
+
+it('links the pages of all languages, and the one that picks', () => {
+  const page = addAlternates(read('site/index.html'), ['en', 'pt-BR']);
+  expect(page.match(/<link rel="alternate"[^>]*>/g)).toEqual([
+    '<link rel="alternate" hreflang="en" href="https://www.irdashies.com/en/" />',
+    '<link rel="alternate" hreflang="pt-BR" href="https://www.irdashies.com/pt-br/" />',
+    '<link rel="alternate" hreflang="x-default" href="https://www.irdashies.com/" />',
+  ]);
+});
+
+it('escapes the texts of a page', () => {
+  const page = translatePage(
+    read('site/index.html'),
+    'fr',
+    texts('en', 'site'),
+    { 'page.title': '$& <b> "é"', 'page.description': 'A & B' }
+  );
+  expect(page).toContain('<html lang="fr">');
+  expect(page).toContain('<title>$&amp; &lt;b> &quot;é&quot;</title>');
+  expect(page.split('content="A &amp; B"')).toHaveLength(3);
 });
 
 describe.each(languageCodes(availableLanguages))('%s', (language) => {

@@ -58,10 +58,10 @@ irdashies.com shows the same languages. Its own texts are in `site.json`; its
 widget previews and their names use the app's files. The page opens in the
 visitor's browser language, and the menu at the top changes it. To check a
 language, run `npm run site` and open
-[localhost:5174/?lang=de](http://localhost:5174/?lang=de).
+[localhost:5174/de/](http://localhost:5174/de/).
 
 The order of that menu is in `site/src/i18n/languageOrder.ts`. A new language
-comes last until it has a place there. In development, `?lang=en-XA` shows a
+comes last until it has a place there. In development, `/en-xa/` shows a
 made-up test language that makes untranslated text stand out.
 
 Texts of the site's own components come from `useSiteT()` in

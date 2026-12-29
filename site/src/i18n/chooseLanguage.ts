@@ -5,6 +5,7 @@ import {
   matchLanguage,
   selectableLanguages,
 } from '@irdashies/shared/i18n/languages';
+import { languagePath } from './languagePath';
 import { siteLanguage } from './siteLanguage';
 
 const STORAGE_KEY = 'irdashies:language';
@@ -34,13 +35,24 @@ function saveLanguage(language: string) {
   }
 }
 
+/** `/de/` in the address, whatever follows it. */
+const addressLanguage = () =>
+  available(location.pathname.split('/')[1] ?? null);
+
+/** Names the language in the address, and keeps the rest of it. */
+function showInAddress(language: string) {
+  const url = new URL(location.href);
+  url.pathname = languagePath(language);
+  history.replaceState(history.state, '', url);
+}
+
 /**
- * The language to open the page in: `?lang=de` in its address, then the
- * visitor's own choice, then the closest to the browser's languages. Only a
- * choice is saved, so a shared link never changes the language for later.
+ * The language to open the page in: that of the address, such as `/de/`, then
+ * the visitor's own choice, then the closest to the browser's languages. Only
+ * a choice is saved, so a shared link never changes the language for later.
  */
 export const initialLanguage = (): string =>
-  available(new URLSearchParams(location.search).get('lang')) ??
+  addressLanguage() ??
   available(savedLanguage()) ??
   closestLanguage(navigator.languages, languageCodes(availableLanguages));
 
@@ -49,9 +61,11 @@ export const initialLanguage = (): string =>
  * first. On a slow connection it does, and changes when they arrive.
  */
 export async function startSiteLanguage(): Promise<void> {
+  const language = initialLanguage();
+  showInAddress(language);
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
-    siteLanguage.setLanguage(initialLanguage()),
+    siteLanguage.setLanguage(language),
     new Promise((resolve) => {
       timer = setTimeout(resolve, START_TIMEOUT_MS);
     }),
@@ -59,13 +73,9 @@ export async function startSiteLanguage(): Promise<void> {
   clearTimeout(timer);
 }
 
-/** The visitor's choice: saved, and it replaces a `?lang=` in the address. */
+/** The visitor's choice: saved, and shown in the address. */
 export function chooseLanguage(language: string): Promise<void> {
   saveLanguage(language);
-  const url = new URL(location.href);
-  if (url.searchParams.has('lang')) {
-    url.searchParams.delete('lang');
-    history.replaceState(history.state, '', url);
-  }
+  showInAddress(language);
   return siteLanguage.setLanguage(language);
 }

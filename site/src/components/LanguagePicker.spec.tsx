@@ -22,7 +22,7 @@ it('names each language in that language', () => {
     'lang',
     'de'
   );
-  // The made-up test language is for developers, by `?lang=en-XA` only.
+  // The made-up test language is for developers, at `/en-xa/` only.
   expect(options.map(({ value }) => value)).not.toContain('en-XA');
 });
 

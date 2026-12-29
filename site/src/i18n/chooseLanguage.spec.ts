@@ -43,17 +43,17 @@ it('prefers the address, then the saved choice, then the browser', async () => {
   expect(initialLanguage()).toBe('de');
   await chooseLanguage('fr');
   expect(initialLanguage()).toBe('fr');
-  open('/?lang=ja');
+  open('/ja/');
   expect(initialLanguage()).toBe('ja');
   open('/');
   expect(initialLanguage()).toBe('fr');
 });
 
-it.each(['?lang=xx', '?lang=', '?lang=../en', '?lang=%00'])(
-  'ignores the unknown language in "%s"',
-  (search) => {
+it.each(['/xx/', '/index.html', '/%00/', '//', '/?lang=de'])(
+  'finds no language in "%s"',
+  (address) => {
     browser('es');
-    open('/' + search);
+    open(address === '//' ? location.origin + '//' : address);
     expect(initialLanguage()).toBe('es');
   }
 );
@@ -65,7 +65,7 @@ it('ignores a saved language the site no longer has', () => {
 });
 
 it('does not save the language of a shared link', async () => {
-  open('/?lang=de');
+  open('/de/');
   await startSiteLanguage();
   expect(shown()).toBe('de');
   expect(localStorage).toHaveLength(0);
@@ -83,12 +83,28 @@ it('works while the browser blocks storage', async () => {
   expect(shown()).toBe('de');
 });
 
-it('removes only ?lang= from the address, which the choice replaces', async () => {
-  open('/?ref=forum&lang=ja#features');
-  await chooseLanguage('de');
-  expect(location.pathname + location.search + location.hash).toBe(
-    '/?ref=forum#features'
-  );
+const address = () => location.pathname + location.search + location.hash;
+
+it.each([
+  ['/', '/de/'],
+  ['/?ref=forum#features', '/de/?ref=forum#features'],
+  ['/pt-BR/#preview', '/pt-br/#preview'],
+  ['/fr', '/fr/'],
+  ['/en/index.html', '/en/'],
+])('names the language in the address: %s becomes %s', async (from, to) => {
+  browser('de');
+  open(from);
+  await startSiteLanguage();
+  expect(address()).toBe(to);
+});
+
+it('changes only the language in the address on a choice', async () => {
+  open('/ja/?ref=forum#features');
+  const pages = history.length;
+  await chooseLanguage('zh-CN');
+  expect(address()).toBe('/zh-cn/?ref=forum#features');
+  // Back leaves the site; it does not go through the languages.
+  expect(history.length).toBe(pages);
 });
 
 it('describes the page in its language', async () => {
