@@ -17,7 +17,7 @@ import {
 } from '@irdashies/types';
 import { TabButton } from '@irdashies/frontend/components/Settings/components/TabButton';
 import { SettingsLoader } from '@irdashies/frontend/components/Settings/SettingsLoader';
-import { servePreviewLanguage } from '@irdashies/frontend/i18n/servePreviewLanguage';
+import { LanguageProvider } from '@irdashies/i18n';
 import { createPreviewDashboardBridge } from '@irdashies/domain/widgetPreview/dashboardBridge';
 import { DashboardReady } from '../components/DashboardReady';
 import { WidgetErrorBoundary } from '../components/WidgetErrorBoundary';
@@ -164,9 +164,7 @@ export default function WidgetExplorer() {
     if (!container.current) return;
     const bridge = createSitePreviewBridge(container.current);
     window.widgetPreviewBridge = bridge;
-    const stopLanguage = servePreviewLanguage('en');
     return () => {
-      stopLanguage();
       void bridge.disconnect();
       delete window.widgetPreviewBridge;
     };
@@ -203,18 +201,20 @@ export default function WidgetExplorer() {
           ref={container}
           className="flex h-248 flex-col overflow-hidden rounded-lg border border-slate-700 bg-slate-900 lg:h-180 xl:grid xl:grid-cols-[14rem_minmax(0,1fr)] xl:grid-rows-1"
         >
-          <MemoryRouter initialEntries={['/settings/relative']}>
-            <DashboardProvider key={simulator} bridge={dashboard}>
-              <DashboardReady>
-                <Routes>
-                  <Route
-                    path="/settings/:widgetId"
-                    element={<WidgetBrowser groups={groups} />}
-                  />
-                </Routes>
-              </DashboardReady>
-            </DashboardProvider>
-          </MemoryRouter>
+          <LanguageProvider>
+            <MemoryRouter initialEntries={['/settings/relative']}>
+              <DashboardProvider key={simulator} bridge={dashboard}>
+                <DashboardReady>
+                  <Routes>
+                    <Route
+                      path="/settings/:widgetId"
+                      element={<WidgetBrowser groups={groups} />}
+                    />
+                  </Routes>
+                </DashboardReady>
+              </DashboardProvider>
+            </MemoryRouter>
+          </LanguageProvider>
         </div>
       </div>
     </section>

@@ -13,18 +13,24 @@ export const isLanguageMessage = (
   'type' in value &&
   value.type === MESSAGE_TYPE;
 
+/** The language of a page without the preload. */
+export interface PageLanguage {
+  current(): string;
+  subscribe(listener: () => void): () => void;
+}
+
 /**
  * In the page that holds the frames: answers them, and keeps them current.
- * Settings follows the overlay language. The website has no language setting,
- * so it passes a fixed one; without an answer a frame waits before it starts.
+ * Settings follows the overlay language; the website passes its own. Without
+ * an answer a frame waits before it starts.
  *
  * Apart from the frame's side, so the website does not load the texts.
  */
-export function servePreviewLanguage(fixed?: string): () => void {
+export function servePreviewLanguage(page?: PageLanguage): () => void {
   const bridge = window.languageBridge;
-  if (!fixed && !bridge) return () => undefined;
+  if (!page && !bridge) return () => undefined;
   const frames = new Set<Window>();
-  let language = fixed;
+  let language = page?.current();
   const send = (frame: Window) => {
     if (language) frame.postMessage({ type: MESSAGE_TYPE, language }, '*');
   };
@@ -39,14 +45,15 @@ export function servePreviewLanguage(fixed?: string): () => void {
     frames.add(frame);
     send(frame);
   };
+  const change = (next: string) => {
+    language = next;
+    forgetClosed();
+    frames.forEach(send);
+  };
   window.addEventListener('message', receive);
-  const unsubscribe = fixed
-    ? undefined
-    : bridge?.onChanged((state) => {
-        language = state.overlay;
-        forgetClosed();
-        frames.forEach(send);
-      });
+  const unsubscribe = page
+    ? page.subscribe(() => change(page.current()))
+    : bridge?.onChanged((state) => change(state.overlay));
   return () => {
     window.removeEventListener('message', receive);
     unsubscribe?.();

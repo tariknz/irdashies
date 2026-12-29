@@ -5,6 +5,10 @@ import {
   type Translate,
 } from '@irdashies/shared/i18n/translations';
 import { createLanguageStore } from '@irdashies/shared/i18n/languageStore';
+import {
+  PSEUDO_LANGUAGE,
+  pseudoCatalogue,
+} from '@irdashies/shared/i18n/pseudo';
 
 // Only the page's own texts. The app's store in `@irdashies/i18n` bundles every
 // English widget file, so it stays in the previews, which load when needed.
@@ -20,6 +24,9 @@ const translations = createTranslations({
   onLoadError: (file, error) =>
     console.error(`[Language] Could not load ${file}`, error),
 });
+
+if (import.meta.env.MODE !== 'production')
+  translations.addGeneratedLanguage(PSEUDO_LANGUAGE.code, pseudoCatalogue);
 
 /** As in `index.html`, for the browser tab, screen readers and fonts. */
 function describePage(language: string) {
@@ -41,3 +48,5 @@ const useSiteSnapshot = () =>
 
 /** The page's texts, from `src/locales/<language>/site.json`. */
 export const useSiteT = (): Translate => useSiteSnapshot().translator('site');
+
+export const useSiteLanguage = (): string => useSiteSnapshot().language;

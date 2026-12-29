@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, Suspense, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Pause, Play } from '@phosphor-icons/react';
 import { DashboardProvider, useLapTraceStore } from '@irdashies/context';
@@ -7,12 +7,15 @@ import {
   lapTraceTreeFromLegacy,
   LAP_TRACE_SCHEMA_VERSION,
 } from '@irdashies/types';
+import { LanguageProvider } from '@irdashies/i18n';
+import { startPreviewLanguage } from '@irdashies/frontend/i18n/previewLanguage';
+import { windowLanguage } from '@irdashies/frontend/i18n/windowLanguage';
 import { LapTrace } from '@irdashies/frontend/components/LapTrace/LapTrace';
 import { createPreviewDashboardBridge } from '@irdashies/domain/widgetPreview/dashboardBridge';
 import { createPreviewFrameBridge } from '@irdashies/domain/widgetPreview/frameBridge';
 import { SampleBuffer } from '@irdashies/shared/lapTrace/lapSamples';
 import { DashboardReady } from '../components/DashboardReady';
-import { useSiteT } from '../i18n/siteLanguage';
+import { siteLanguage, useSiteT } from '../i18n/siteLanguage';
 import { WidgetFrame } from './PreviewWidgetItem';
 import { corners } from './lapTraceCorners';
 import { best, driver } from './lapTraceLaps.json';
@@ -244,7 +247,9 @@ function LapTraceDemo({ corner }: { corner: Corner }) {
         </div>
       </div>
       <div className="min-h-0 flex-1 rounded-md border border-slate-700 bg-slate-950 p-1 sm:p-2">
-        <TraceWidget />
+        <Suspense>
+          <TraceWidget />
+        </Suspense>
       </div>
       <div className="flex items-center gap-3">
         <button
@@ -281,6 +286,16 @@ function LapTraceDemo({ corner }: { corner: Corner }) {
   );
 }
 
+/** The page that holds this frame gives the language, now and later. */
+async function followPage() {
+  if (window.parent === window) return;
+  const follow = () =>
+    siteLanguage.setLanguage(windowLanguage.getSnapshot().language);
+  await startPreviewLanguage();
+  await follow();
+  windowLanguage.subscribe(() => void follow());
+}
+
 const root = document.getElementById('root');
 if (root) {
   const app = createRoot(root);
@@ -288,14 +303,16 @@ if (root) {
     const corner =
       corners.find(({ name }) => name === location.hash.slice(1)) ?? corners[1];
     app.render(
-      <DashboardProvider bridge={bridge}>
-        <DashboardReady>
-          <LapTraceDemo key={corner.name} corner={corner} />
-        </DashboardReady>
-      </DashboardProvider>
+      <LanguageProvider>
+        <DashboardProvider bridge={bridge}>
+          <DashboardReady>
+            <LapTraceDemo key={corner.name} corner={corner} />
+          </DashboardReady>
+        </DashboardProvider>
+      </LanguageProvider>
     );
   };
-  void seedLaps().then(() => {
+  void Promise.all([seedLaps(), followPage()]).then(() => {
     render();
     window.addEventListener('hashchange', render);
   });

@@ -48,6 +48,7 @@
   "hero.releaseNotes": "Release notes",
   "hero.seeItInAction": "See it in action",
   "hero.tagline": "Free, open-source iRacing overlays. Standings, track maps, fuel strategy, and input traces.",
+  "language.label": "Language",
   "lapTrace.corner.ariaLabel": "Road Atlanta corner",
   "lapTrace.demo.title": "Lap Trace at Road Atlanta",
   "lapTrace.description": "Compare your braking, throttle and gear changes with your fastest clean lap. Import an iRacing .ibt file or a faster lap from Garage 61 as a CSV.",

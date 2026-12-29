@@ -14,7 +14,7 @@ import {
 import { WIDGET_MAP } from '@irdashies/frontend/WidgetIndex';
 import { getWidgetName } from '@irdashies/frontend/constants/widgetNames';
 import { DashboardProvider, useDashboard } from '@irdashies/context';
-import { useT } from '@irdashies/i18n';
+import { LanguageProvider, useT } from '@irdashies/i18n';
 import {
   defaultDashboard,
   getWidgetDefaultConfig,
@@ -235,11 +235,13 @@ export function LivePreview() {
       }).bridge
   );
   return (
-    <DashboardProvider bridge={bridge}>
-      <DashboardReady>
-        <PreviewEditor />
-      </DashboardReady>
-    </DashboardProvider>
+    <LanguageProvider>
+      <DashboardProvider bridge={bridge}>
+        <DashboardReady>
+          <PreviewEditor />
+        </DashboardReady>
+      </DashboardProvider>
+    </LanguageProvider>
   );
 }
 

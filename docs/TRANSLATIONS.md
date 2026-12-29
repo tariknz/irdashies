@@ -15,8 +15,8 @@ lists the languages: a folder with a `language.json` appears in
    ```
 
 2. Copy the English files you want to translate into the folder, keeping their
-   names (`common.json`, `settings.json`, `main.json`, `widgets/<id>.json`),
-   and translate the values. Never change a key.
+   names (`common.json`, `settings.json`, `main.json`, `site.json`,
+   `widgets/<id>.json`), and translate the values. Never change a key.
 3. Check the files:
 
    ```sh
@@ -51,6 +51,18 @@ letters. For another script, such as Greek, add a font to
 - A label must never push out a lap time, gap, position or driver name.
 - Some help texts quote a label, such as "All" or "gap". Use the same word in
   both.
+
+## The website
+
+irdashies.com shows the same languages. Its own texts are in `site.json`; its
+widget previews and their names use the app's files. The page opens in the
+visitor's browser language, and the menu at the top changes it. To check a
+language, run `npm run site` and open
+[localhost:5174/?lang=de](http://localhost:5174/?lang=de).
+
+Texts of the site's own components come from `useSiteT()` in
+`site/src/i18n/siteLanguage.ts`. OpenKneeboard's menu names stay English, and
+a quoted app label must match the app's own file; a test compares them.
 
 ## Change English text
 
