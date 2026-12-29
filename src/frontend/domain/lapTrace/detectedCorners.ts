@@ -108,7 +108,7 @@ interface BrakingZone {
 }
 
 /** Where the car is slowest over [fromM, toM]. */
-const slowestPointM = (
+export const slowestPointM = (
   samples: LapTraceSamples,
   fromM: number,
   toM: number

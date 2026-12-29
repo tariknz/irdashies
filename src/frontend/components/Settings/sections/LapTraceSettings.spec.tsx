@@ -102,6 +102,21 @@ describe('LapTraceSettings', () => {
     expect(saved()?.showLastCornerTotalTime).toBe(true);
   });
 
+  it('switches the top braking speed column on, and only that', () => {
+    withLayout(cornersBesidePlot);
+    const saved = savedConfig();
+    render(<LapTraceSettings />);
+
+    const toggle = screen.getByRole('switch', {
+      name: 'Top Braking Speed Delta',
+    });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(toggle);
+
+    expect(saved()?.showLastCornerBrakingSpeed).toBe(true);
+    expect(saved()?.showLastCornerApexSpeed).toBe(true);
+  });
+
   it('switches on the flash for corners faster than the reference', () => {
     withLayout(cornersBesidePlot);
     const saved = savedConfig();
@@ -128,11 +143,12 @@ describe('LapTraceSettings', () => {
     const switches = screen
       .getAllByRole('switch')
       .map((toggle) => toggle.getAttribute('aria-label'));
-    expect(switches.slice(0, 4)).toEqual([
+    expect(switches.slice(0, 5)).toEqual([
       'Corner Time Delta',
       'Brake Point Delta',
       'Min Speed Delta',
       'Corner Time',
+      'Top Braking Speed Delta',
     ]);
   });
 

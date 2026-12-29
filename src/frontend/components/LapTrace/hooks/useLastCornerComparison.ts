@@ -9,7 +9,12 @@ import {
   type LapCornerSource,
 } from '@irdashies/context';
 import { useT, type Translate } from '@irdashies/i18n';
-import { compareCorner } from '../../../domain/lapTrace/cornerComparison';
+import {
+  compareCorner,
+  cornerRange,
+  type CornerRange,
+} from '../../../domain/lapTrace/cornerComparison';
+import { compareTopBrakingSpeed } from '../../../domain/lapTrace/topBrakingSpeed';
 import { useImportedLapCorners } from './useImportedLapCorners';
 import type { SamplePoint } from '../../../domain/lapTrace/optimalLap';
 import {
@@ -21,6 +26,7 @@ import {
   assignCornerBrakePoints,
   brakeReleasesFor,
   compareCornerBrakePoint,
+  driverCornerBrakePointM,
 } from '../../../domain/lapTrace/cornerBrakePointDelta';
 import {
   BRAKE_CUE_MIN_PEAK_DEFAULT,
@@ -67,6 +73,11 @@ export interface LastCornerEntry {
    * far off to pair — leaves the rest of the entry intact.
    */
   brakePointDeltaM: number | null;
+  /**
+   * Highest speed just before braking for this corner, the driver's minus the
+   * reference's. Null when either of them did not brake for it.
+   */
+  brakingSpeedDeltaMs: number | null;
   /** `Date.now()` at completion, so the panel can retire the hero on a timer. */
   completedAt: number;
 }
@@ -237,6 +248,18 @@ const labelStyleFor = (
   labelStyle: LastCornerLabelStyle
 ): LastCornerLabelStyle => (source === 'data' ? labelStyle : 'number');
 
+/** The corner before one, the lap's last for its first; null if it has none. */
+const rangeBefore = (
+  corners: readonly PanelCorner[],
+  idx: number,
+  trackLengthM: number
+): CornerRange | null => {
+  if (corners.length < 2) return null;
+  const { start_pct, end_pct } =
+    corners[(idx + corners.length - 1) % corners.length];
+  return cornerRange(start_pct, end_pct, trackLengthM);
+};
+
 /** The label of each corner, parallel to `corners`. */
 const useCornerLabels = (
   corners: readonly PanelCorner[],
@@ -373,6 +396,7 @@ export const useLastCornerComparison = (
         timeDeltaSec: number;
         apexSpeedDeltaMs: number;
         brakePointDeltaM: number | null;
+        brakingSpeedDeltaMs: number | null;
       } | null
     ) => {
       if (!deltas) return;
@@ -396,15 +420,17 @@ export const useLastCornerComparison = (
     let resuming = false;
 
     const computeFor = (
-      corner: LovelyTrackSection,
-      referenceBrakeM: number | null,
+      idx: number,
       driverCrossing?: SamplePoint
     ): {
       cornerTimeSec: number;
       timeDeltaSec: number;
       apexSpeedDeltaMs: number;
       brakePointDeltaM: number | null;
+      brakingSpeedDeltaMs: number | null;
     } | null => {
+      const corner = corners[idx];
+      const referenceBrakeM = brakePointsRef.current[idx];
       // Read fresh: the active lap's buffer is reset in place at each lap
       // boundary, so a captured reference risks reading a rewound buffer.
       const { trackLengthM, referenceLap, activeLap } =
@@ -426,10 +452,10 @@ export const useLastCornerComparison = (
       // Every corner driven is listed. A corner the reference took flat has
       // no brake point to compare against, and simply shows no brake delta
       // rather than being dropped.
-      const brakePointDeltaM =
+      const braking =
         referenceBrakeM === null
           ? null
-          : compareCornerBrakePoint({
+          : {
               referenceBrakeM,
               trackLengthM,
               driverBrakeOnM: activeLap.events.brakeOnM,
@@ -437,13 +463,22 @@ export const useLastCornerComparison = (
               cornerStartM: corner.start_pct * trackLengthM,
               cornerEndM: corner.end_pct * trackLengthM,
               lookbackM,
-            });
+            };
 
       return {
         cornerTimeSec: comparison.driverTimeSec,
         timeDeltaSec: comparison.timeDeltaSec,
         apexSpeedDeltaMs: comparison.apexSpeedDeltaMs,
-        brakePointDeltaM,
+        brakePointDeltaM: braking && compareCornerBrakePoint(braking),
+        brakingSpeedDeltaMs:
+          braking &&
+          compareTopBrakingSpeed({
+            driverSamples: activeLap.samples,
+            referenceSamples: referenceLap.samples,
+            driverBrakeM: driverCornerBrakePointM(braking),
+            referenceBrakeM: braking.referenceBrakeM,
+            previousCorner: rangeBefore(corners, idx, trackLengthM),
+          }),
       };
     };
 
@@ -501,7 +536,7 @@ export const useLastCornerComparison = (
         // rounds up to the line. Other corners wait for sample coverage.
         if (corner.end_pct === 1 || endM > lastM) break;
 
-        const deltas = computeFor(corner, brakePointsRef.current[idx]);
+        const deltas = computeFor(idx);
         if (deltas) {
           p.nextIdx = idx + 1;
           addCompletedCorner(corner, deltas);
@@ -542,10 +577,7 @@ export const useLastCornerComparison = (
               return;
             }
             const corner = corners[finishIdx];
-            addCompletedCorner(
-              corner,
-              computeFor(corner, brakePointsRef.current[finishIdx], crossing)
-            );
+            addCompletedCorner(corner, computeFor(finishIdx, crossing));
           });
 
     // Whether a replay is playing is the one thing the sample channel does not

@@ -194,10 +194,27 @@ export interface CornerBrakePointDeltaInput {
 }
 
 /**
- * Positive means the driver braked later than the reference, negative
- * earlier — same numeric sign the old header readout used. The panel colours
+ * Metres between two brake points: positive means the driver braked later than
+ * the reference, negative earlier — same numeric sign the old header readout used. The panel colours
  * positive/later green, which is the opposite of the old header's colouring
  * for this same sign; that mapping lives in LastCornerPanel.tsx, not here.
+ *
+ * Null when the driver has no brake point for the corner: see
+ * driverCornerBrakePointM.
+ */
+export function compareCornerBrakePoint(
+  input: CornerBrakePointDeltaInput
+): number | null {
+  const driverBrakeM = driverCornerBrakePointM(input);
+  return driverBrakeM === null
+    ? null
+    : Math.round(
+        signedLapDelta(input.referenceBrakeM, driverBrakeM, input.trackLengthM)
+      );
+}
+
+/**
+ * Where the driver braked for a corner, in metres.
  *
  * The driver's application is looked for in the corner's own approach — from
  * `lookbackM` before its start through to its end, the same reach
@@ -215,7 +232,7 @@ export interface CornerBrakePointDeltaInput {
  * Returns null when the driver braked nowhere in that stretch. That is
  * independent of (and must not blank) the corner's time/apex-speed result.
  */
-export function compareCornerBrakePoint({
+export function driverCornerBrakePointM({
   referenceBrakeM,
   trackLengthM,
   driverBrakeOnM,
@@ -252,9 +269,5 @@ export function compareCornerBrakePoint({
       best = i;
     }
   }
-  if (best < 0) return null;
-
-  return Math.round(
-    signedLapDelta(referenceBrakeM, driverBrakeOnM[best], trackLengthM)
-  );
+  return best < 0 ? null : driverBrakeOnM[best];
 }

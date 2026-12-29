@@ -144,6 +144,21 @@ export const TimeOnly: Story = {
   args: { showBrakeDelta: false, showApexSpeed: false },
 };
 
+/**
+ * The top speed just before braking beside the other columns. T3 was taken
+ * without braking, so it has neither that nor a brake-point delta.
+ */
+export const TopBrakingSpeed: Story = {
+  args: {
+    showBrakingSpeed: true,
+    entries: [
+      { ...sequence[0], brakingSpeedDelta: 3.4 },
+      { ...sequence[1], brakingSpeedDelta: -1.7 },
+      { ...sequence[2], brakePointDeltaM: null, brakingSpeedDelta: null },
+    ],
+  },
+};
+
 /** Brake-point delta switched off, the way it renders for anyone who only wants time/speed. */
 export const NoBrakePointDelta: Story = {
   args: { showBrakeDelta: false },

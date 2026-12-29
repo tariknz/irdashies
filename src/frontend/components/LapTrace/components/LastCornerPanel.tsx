@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLineUpIcon,
   ClockIcon,
   GaugeIcon,
   RulerIcon,
@@ -23,6 +24,8 @@ export interface LastCornerPanelEntry {
   brakePointDeltaM: number | null;
   /** Already converted to `speedUnit` by the caller. */
   apexSpeedDelta: number | null;
+  /** Highest speed just before braking, in `speedUnit` like the one above. */
+  brakingSpeedDelta?: number | null;
   /**
    * `Date.now()` when this corner was completed, used to retire the hero after
    * HERO_HOLD_MS. Optional: without it the entry never ages, which is what a
@@ -57,7 +60,7 @@ const ROW_GAP_PX = 2;
  * Each metric budget covers that chip's icon (1em), its widest realistic
  * value, its unit, and the two 0.15em gaps between them, measured against
  * Lato's advance widths with tabular numerals. Apex speed is the widest of the
- * three because "km/h" is nearly four characters of unit on its own; brake is
+ * four because "km/h" is nearly four characters of unit on its own; brake is
  * the narrowest. They are deliberately sized to the content rather than
  * rounded up generously: the panel sits beside the trace, and every em spent
  * here is trace the driver does not get.
@@ -126,6 +129,7 @@ const metricWidthEm: Record<
 > = {
   cornerTime: SIDE_TOTAL_EM,
   cornerTimeDelta: SIDE_TIME_EM,
+  brakingSpeedDelta: SIDE_APEX_EM,
   brakePointDelta: SIDE_BRAKE_EM,
   apexSpeedDelta: SIDE_APEX_EM,
 };
@@ -157,9 +161,9 @@ const labelClassFor = (labelLines: number) =>
 
 /**
  * Green always means "you were better", which is why the good direction is a
- * parameter rather than a copy of the ternary per metric. The three metrics
- * don't agree on which sign that is: less time is good (negative), more apex
- * speed is good (positive), and braking later than the reference reads as
+ * parameter rather than a copy of the ternary per metric. The metrics don't
+ * agree on which sign that is: less time is good (negative), more speed before
+ * the braking or at the apex is good (positive), and braking later than the reference reads as
  * good (positive) too — so a red +0.22s can and will sit beside a green +7m
  * and a green +2.4km/h. Colour is the invariant a driver reads at a glance;
  * the sign and unit are there for when they have time to look properly.
@@ -197,13 +201,15 @@ const visibleColumnsFor = (
   showTime: boolean,
   showBrakeDelta: boolean,
   showApexSpeed: boolean,
-  showTotalTime: boolean
+  showTotalTime: boolean,
+  showBrakingSpeed: boolean
 ): LastCornerDisplayColumn[] =>
   displayOrder.filter(
     (column) =>
       column === 'corner' ||
       (column === 'cornerTime' && showTotalTime) ||
       (column === 'cornerTimeDelta' && showTime) ||
+      (column === 'brakingSpeedDelta' && showBrakingSpeed) ||
       (column === 'brakePointDelta' && showBrakeDelta) ||
       (column === 'apexSpeedDelta' && showApexSpeed)
   );
@@ -434,11 +440,13 @@ const LastCornerChip = ({
         </span>
       );
     }
-    const value = entry?.apexSpeedDelta;
+    const braking = column === 'brakingSpeedDelta';
+    const value = braking ? entry?.brakingSpeedDelta : entry?.apexSpeedDelta;
     if (value == null) return null;
+    const Icon = braking ? ArrowLineUpIcon : GaugeIcon;
     return (
       <span className={chipClass(value, false)}>
-        <GaugeIcon size={iconSize} weight="bold" className="text-slate-500" />
+        <Icon size={iconSize} weight="bold" className="text-slate-500" />
         {formatSpeedDelta(value)}
         <span className="font-normal text-slate-500">
           {t(
@@ -546,6 +554,7 @@ export interface LastCornerPanelProps {
   showBrakeDelta: boolean;
   showApexSpeed: boolean;
   showTotalTime?: boolean;
+  showBrakingSpeed?: boolean;
   flashFaster?: boolean;
   displayOrder?: LastCornerDisplayColumn[];
   /**
@@ -595,6 +604,7 @@ export const LastCornerPanel = ({
   showBrakeDelta,
   showApexSpeed,
   showTotalTime = false,
+  showBrakingSpeed = false,
   flashFaster = false,
   displayOrder: configuredDisplayOrder,
   cornerLabels,
@@ -617,7 +627,8 @@ export const LastCornerPanel = ({
     showTime,
     showBrakeDelta,
     showApexSpeed,
-    showTotalTime
+    showTotalTime,
+    showBrakingSpeed
   ).join(' ');
   const columns = useMemo(
     () => columnsKey.split(' ') as LastCornerDisplayColumn[],

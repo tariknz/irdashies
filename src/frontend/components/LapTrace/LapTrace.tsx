@@ -236,6 +236,10 @@ export const LapTrace = (props: LapTraceProps) => {
         timeDeltaSec: entry.timeDeltaSec,
         brakePointDeltaM: entry.brakePointDeltaM,
         apexSpeedDelta: speedFromMs(entry.apexSpeedDeltaMs, speedUnit),
+        brakingSpeedDelta:
+          entry.brakingSpeedDeltaMs === null
+            ? null
+            : speedFromMs(entry.brakingSpeedDeltaMs, speedUnit),
         completedAt: entry.completedAt,
       })),
     [lastCorners, speedUnit]
@@ -261,6 +265,7 @@ export const LapTrace = (props: LapTraceProps) => {
       showTime={config.showLastCornerTime}
       showBrakeDelta={config.showLastCornerBrakeDelta}
       showApexSpeed={config.showLastCornerApexSpeed}
+      showBrakingSpeed={config.showLastCornerBrakingSpeed ?? false}
       showTotalTime={config.showLastCornerTotalTime ?? false}
       flashFaster={config.lastCornerFlashFaster ?? false}
       displayOrder={config.lastCornerDisplayOrder}

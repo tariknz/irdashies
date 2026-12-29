@@ -46,6 +46,7 @@ export default defineWidgetManifest({
     showLastCornerTime: true,
     showLastCornerBrakeDelta: true,
     showLastCornerApexSpeed: true,
+    showLastCornerBrakingSpeed: false,
     showLastCornerTotalTime: false,
     lastCornerFlashFaster: false,
     lastCornerDisplayOrder: [...LAST_CORNER_DISPLAY_ORDER],
@@ -195,7 +196,7 @@ export default defineWidgetManifest({
     },
     lastCornerSpeedUnit: {
       type: 'enum',
-      label: 'Min Speed Unit',
+      label: 'Speed Unit',
       options: [
         { value: 'auto', label: 'Auto (follow iRacing)' },
         { value: 'km/h', label: 'km/h' },
