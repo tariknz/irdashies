@@ -451,8 +451,8 @@ describe('Compound in another overlay language', () => {
       </LanguageProvider>
     );
     const [untranslated, translated] = screen.getAllByRole('img');
-    expect(untranslated).toHaveAccessibleName('Unknown tyre');
-    expect(translated).not.toHaveAccessibleName('Unknown tyre');
+    expect(untranslated).toHaveAccessibleName('Unknown tire');
+    expect(translated).not.toHaveAccessibleName('Unknown tire');
     expect(translated.getAttribute('aria-label')).toMatch(/\S/);
   });
 });

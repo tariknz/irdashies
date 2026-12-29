@@ -73,7 +73,7 @@ export default defineWidgetManifest({
       type: 'boolean',
       label: 'Rating',
       description:
-        "Display the driver's iRacing licence and iRating, or their LMU rank.",
+        "Display the driver's iRacing license and iRating, or their LMU rank.",
     },
     numberDriversBehind: {
       type: 'enum',

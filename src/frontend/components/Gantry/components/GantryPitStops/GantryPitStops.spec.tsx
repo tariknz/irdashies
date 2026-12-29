@@ -101,7 +101,7 @@ describe('PitStopsView', () => {
   it('does not show an estimated service', () => {
     renderView();
     expect(screen.queryByText(/estimate/i)).toBeNull();
-    expect(screen.queryByText(/tyres/i)).toBeNull();
+    expect(screen.queryByText(/tires/i)).toBeNull();
   });
 
   it('disables the replay buttons while the sim is live', () => {

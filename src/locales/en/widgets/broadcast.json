@@ -31,7 +31,7 @@
   "settings.obsUrl": "OBS URL for this module: <1>{{url}}</1>",
   "settings.page.bestLap.description": "Personal best lap time for each driver.",
   "settings.page.bestLap.label": "Best Lap",
-  "settings.page.description": "TV-style timing tower that cycles between names, per-class intervals with close battles, positions gained, pit laps and tyres, plus a card for the car on camera.",
+  "settings.page.description": "TV-style timing tower that cycles between names, per-class intervals with close battles, positions gained, pit laps and tires, plus a card for the car on camera.",
   "settings.page.gained.description": "Places gained since the start. Races only.",
   "settings.page.gained.label": "+/- Start",
   "settings.page.intervals.description": "One page per class, with the closest battle under it.",
@@ -43,7 +43,7 @@
   "settings.page.names.label": "Names",
   "settings.page.title": "Broadcast Tower",
   "settings.page.tyres.description": "Current compound, when the car has a choice.",
-  "settings.page.tyres.label": "Tyres",
+  "settings.page.tyres.label": "Tires",
   "settings.pageTime": "Page Time",
   "settings.pages.description": "Rotate through the pages you pick, or keep one page up.",
   "settings.pages.rotate": "Rotate",
@@ -88,6 +88,6 @@
   "tower.page.intervals": "Intervals",
   "tower.page.lastLap": "Last Lap",
   "tower.page.lastPit": "Last Pit",
-  "tower.page.tyres": "Tyres",
+  "tower.page.tyres": "Tires",
   "tower.repair.short": "Repair"
 }

@@ -52,23 +52,23 @@ export default defineWidgetManifest({
       type: 'boolean',
       label: 'Show Integrity Bars',
       description:
-        'Show aero, body, suspension and tyre integrity bars and repair times under the silhouette.',
+        'Show aero, body, suspension and tire integrity bars and repair times under the silhouette.',
     },
     showTyreWear: {
       type: 'boolean',
-      label: 'Show Tyre Wear',
+      label: 'Show Tire Wear',
       description:
-        'Colour each wheel by its remaining tread. A puncture or a lost wheel still shows when off.',
+        'Color each wheel by its remaining tread. A puncture or a lost wheel still shows when off.',
     },
     showCornerBadges: {
       type: 'boolean',
       label: 'Show Corner Badges',
       description:
-        'Show the LF, RF, LR and RR badges under the car, coloured by each wheel and its suspension.',
+        'Show the LF, RF, LR and RR badges under the car, colored by each wheel and its suspension.',
     },
     showCornerPct: {
       type: 'boolean',
-      label: 'Show Tyre % In Corner Badges',
+      label: 'Show Tire % In Corner Badges',
       description:
         'Show the remaining tread next to LF, RF, LR and RR, when the sim reports it.',
     },

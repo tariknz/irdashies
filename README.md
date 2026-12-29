@@ -57,7 +57,7 @@ Choose **Auto**, **iRacing**, or **Le Mans Ultimate** in **Settings > General > 
 
 **Supported overlays** include Standings, Relative, Input, Lap Trace, Pitlane Helper, Corner Names, Battle, Flag, Information Bar, Faster Cars From Behind, Slow Car Ahead, Shift Light, Sector Delta, Weather, Lap Timer, Delta Speed, Garage Cover, Heart Rate, and Stream Chat. Telemetry Inspector is also available for diagnostics. The Gantry, the iRacePlan widgets, Broadcast overlays, Fuel Calculator, both track maps, Radar, Car Systems, and Tachometer are iRacing-only.
 
-- Standings use class colours and manufacturer badges, with best-lap ordering in practice and position ordering in races. The Rating column shows LMU driver and safety ranks and marks AI entries. Country flags and ranks can take a few seconds to appear after drivers join. Team names and car numbers come from LMU. Standings and Relative show finish, DNF, and disqualification badges, and can display LMU track-limits points.
+- Standings use class colors and manufacturer badges, with best-lap ordering in practice and position ordering in races. The Rating column shows LMU driver and safety ranks and marks AI entries. Country flags and ranks can take a few seconds to appear after drivers join. Team names and car numbers come from LMU. Standings and Relative show finish, DNF, and disqualification badges, and can display LMU track-limits points.
 - Corner Names depends on available LMU track data. Without it, Lap Trace takes the corners from the track map, or detects them from your braking until there is one. Unnamed turns use turn numbers where provided.
 - Lap Trace saves clean LMU laps once the official lap time arrives. Reference imports support iRacing `.ibt` files and Garage 61 CSV laps.
 - Input and Lap Trace need your own car's telemetry, which can be unavailable while spectating or in the garage. Overlays set to show only while driving stay visible when you pause on track and hide when you return to the session monitor.
@@ -91,7 +91,7 @@ Displays the throttle, clutch, and brake input traces, as well as the current ge
 - Customizable display order for all components
 - Drag-and-drop layout editor to arrange traces, bars, steering, gear, and ABS indicators
 - Multiple Input widgets with independent layouts, including a gear-only layout for a detached gear indicator
-- Optional background shift flash at redline or custom Tachometer shift points, with a configurable colour
+- Optional background shift flash at redline or custom Tachometer shift points, with a configurable color
 - Adjustable background opacity
 - Option to show only when on track
 - Session visibility settings (Race, Lone Qualify, Open Qualify, Practice, Offline Testing)
@@ -140,7 +140,7 @@ A standalone shift indicator for drivers who do not need the full Tachometer wid
 **Features:**
 
 - Automatic shift cues or custom shift points for each car and gear
-- Glow, border, or pulse indicators with configurable colour
+- Glow, border, or pulse indicators with configurable color
 - Optional RPM readout
 
 <img src="./docs/assets/shiftlight.png" alt="Shift Light indicating when to change gear" width="324">
@@ -431,7 +431,7 @@ Displays visual indicators on the left and right sides of the screen when cars a
 - Adjustable background opacity
 - Only displays when on track
 - Real-time position tracking based on lap distance
-- Standard bar or compact Simple mode, with configurable indicator size, position, car count, and colours
+- Standard bar or compact Simple mode, with configurable indicator size, position, car count, and colors
 
 ![Blind Spot Monitor](./docs/assets/blindspot-monitor.png)
 
@@ -444,7 +444,7 @@ Shows nearby rivals ahead, behind, and alongside your car. iRacing positions are
 - Nearby traffic display with bumper-to-bumper gaps and grid or pace-line formations
 - Configurable warnings for close rivals, fast-closing cars, and hazards ahead, including slow, crashed, and rejoining cars
 - Warnings stay quiet during formation and full-course cautions
-- Appearance presets, road or oval profiles, colours, distance rings, car numbers, and warning labels
+- Appearance presets, road or oval profiles, colors, distance rings, car numbers, and warning labels
 - Live settings preview and configurable session visibility, including warmup
 
 ![Radar showing nearby cars and hazard warnings](./docs/assets/radar.gif)
@@ -524,9 +524,9 @@ Helps you manage your pit stops with clear visual guidance. It assists with spee
 
 **Features:**
 
-- Speed Limit Assistant: Vertical colour-coded indicator (Green/Amber/Red) showing proximity to the pit speed limit, toggleable speed bar with decimal precision and selectable speed unit (Auto/MPH/KM/H).
+- Speed Limit Assistant: Vertical color-coded indicator (Green/Amber/Red) showing proximity to the pit speed limit, toggleable speed bar with decimal precision and selectable speed unit (Auto/MPH/KM/H).
 - Pitbox Countdown: A distance tracker and progress bar show exactly how far you are from your pit stall.
-- Countdown Bars: Colour-coded progress bars for pit entry, pitbox, and pit exit distances (Green -> Yellow -> Blue).
+- Countdown Bars: Color-coded progress bars for pit entry, pitbox, and pit exit distances (Green -> Yellow -> Blue).
   - Configurable vertical/horizontal orientation with side-by-side layout option
   - Three semantic rows (32x80px) for compact display
 - Pit Exit Inputs: Throttle/clutch display to optimize pit exits with phase-based visibility options.
@@ -555,16 +555,16 @@ Helps you manage your pit stops with clear visual guidance. It assists with spee
 
 ### Sector Delta
 
-Displays per-sector timing deltas for the current lap, colour-coded by performance against a ghost lap or your session best. Sectors are shown as a strip that can scroll continuously with the current sector pinned to the centre.
+Displays per-sector timing deltas for the current lap, color-coded by performance against a ghost lap or your session best. Sectors are shown as a strip that can scroll continuously with the current sector pinned to the center.
 
 **Features:**
 
-- Per-sector deltas coloured green/yellow/red based on performance vs reference
+- Per-sector deltas colored green/yellow/red based on performance vs reference
 - Comparison source: ghost lap when available, or session best only
-- Continuous scrolling strip with the current sector position-pinned to the centre
+- Continuous scrolling strip with the current sector position-pinned to the center
 - Option to limit the number of visible sectors (sliding carousel)
 - Track incident sectors: sectors where you picked up incidents are flagged with a warning icon
-- Configurable colour thresholds (green and yellow limits as a percentage of session best)
+- Configurable color thresholds (green and yellow limits as a percentage of session best)
 - Time format with configurable decimal precision
 - Adjustable background opacity
 
@@ -576,7 +576,7 @@ Compares your current speed with your session-best clean lap at the same point o
 
 **Features:**
 
-- Colour indicator fades toward green when faster and red when slower
+- Color indicator fades toward green when faster and red when slower
 - Optional numeric speed difference, with Auto, km/h, or mph units
 - Shows "No clean lap" until a usable reference is available
 
@@ -709,7 +709,7 @@ A resizable race control window with live standings, an automatic incident feed,
 - Review recorded incidents and lap history while watching an iRacing replay; history follows the selected replay session and requires recordings made by irDashies on this PC
 - Final standings and lap graphs remain available after iRacing closes, including when switching tabs, until the next session loads or irDashies closes
 - Standings list
-  - Grouped by car class: position, car number, driver name, tyre compound, iRating, pit/DNF status
+  - Grouped by car class: position, car number, driver name, tire compound, iRating, pit/DNF status
   - Gap to the class leader, interval to the car ahead, best lap and last lap
   - Lap deltas for the last three laps, each compared against your own lap of the same age (green means they were slower than you, red means faster)
   - Configurable driver name format
@@ -725,7 +725,7 @@ A resizable race control window with live standings, an automatic incident feed,
   - Threshold speeds shown in mph, km/h, or auto (always stored in km/h, so switching units never changes detection)
 - Lap Graph
   - Three y axes: Race Trace (time gained or lost against the class leader's reference pace), Position (class position at the end of each lap), and Gap (seconds behind the class leader)
-  - Consistent driver colours and dash patterns, with matching swatches in the driver list
+  - Consistent driver colors and dash patterns, with matching swatches in the driver list
   - Class selector for multi-class sessions
   - Pin drivers from the side list, or let auto-pin follow the player, the class leader, and the cars around the player
   - Hover the chart for a crosshair readout of the nearby lines; hover a name to lift that driver's line above the field
@@ -756,7 +756,7 @@ TV-style overlays for iRacing streams, configured together in **Settings > Broad
 
 **Features:**
 
-- **Tower** shows multi-class standings with rotating or fixed pages for names, gaps, position changes, pit stops, tyres, last laps, and best laps. It also has optional pre-race and post-race screens and a focused-driver card with its own last- and best-lap controls.
+- **Tower** shows multi-class standings with rotating or fixed pages for names, gaps, position changes, pit stops, tires, last laps, and best laps. It also has optional pre-race and post-race screens and a focused-driver card with its own last- and best-lap controls.
 - **Ticker:** A scrolling standings strip for the bottom of your broadcast
 - **Events:** Timed alerts for incidents, flags, fastest laps, pit stops, and race milestones, with selectable event types
 - **Weather:** A weather panel shown at configurable intervals
@@ -923,7 +923,7 @@ To view the components in Storybook, run the following command:
 npm run storybook
 ```
 
-This allows you to easily develop, test, and visualise the widgets/overlays in isolation.
+This allows you to easily develop, test, and visualize the widgets/overlays in isolation.
 
 Open `http://localhost:6006`. Stories use mock telemetry or saved channel snapshots, so you can develop the UI without a simulator installed.
 

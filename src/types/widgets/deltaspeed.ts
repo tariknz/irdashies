@@ -45,9 +45,9 @@ export default defineWidgetManifest({
     },
     scaleKph: {
       type: 'number',
-      label: 'Full Colour At (km/h)',
+      label: 'Full Color At (km/h)',
       description:
-        'Delta at which the background reaches full colour. Lower values make small differences more visible.',
+        'Delta at which the background reaches full color. Lower values make small differences more visible.',
       min: 5,
       max: 50,
       step: 1,
@@ -55,7 +55,7 @@ export default defineWidgetManifest({
     },
     scaleMph: {
       type: 'number',
-      label: 'Full Colour At (mph)',
+      label: 'Full Color At (mph)',
       description:
         'The same limit used when displaying mph, kept separate so both stay whole numbers.',
       min: 3,

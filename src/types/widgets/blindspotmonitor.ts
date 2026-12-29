@@ -87,7 +87,7 @@ export default defineWidgetManifest({
       type: 'number',
       label: 'Vertical Position',
       description:
-        'Vertical placement within the widget. 0% = top, 50% = centre, 100% = bottom.',
+        'Vertical placement within the widget. 0% = top, 50% = center, 100% = bottom.',
       min: 0,
       max: 100,
       step: 1,
@@ -100,9 +100,9 @@ export default defineWidgetManifest({
     },
     thresholdColorsEnabled: {
       type: 'boolean',
-      label: 'Colour by Car Count',
+      label: 'Color by Car Count',
       description:
-        'Use different colours based on how many cars are in your blind spot.',
+        'Use different colors based on how many cars are in your blind spot.',
     },
     distAhead: {
       type: 'number',

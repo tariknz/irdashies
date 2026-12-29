@@ -64,7 +64,7 @@ describe('DamageDisplay', () => {
     expect(screen.getAllByText('70%')).toHaveLength(2);
     expect(screen.getByText('Body')).toBeTruthy();
     expect(screen.getByText('Susp')).toBeTruthy();
-    expect(screen.getByText('Tyre')).toBeTruthy();
+    expect(screen.getByText('Tire')).toBeTruthy();
     expect(screen.getByText('Repair 12.5s')).toBeTruthy();
     expect(screen.getByText('Opt 4.0s')).toBeTruthy();
   });

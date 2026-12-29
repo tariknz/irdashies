@@ -61,7 +61,7 @@
   "settings.calibration.file.reload": "Reload file",
   "settings.calibration.file.reloading": "Reloading…",
   "settings.calibration.file.title": "Calibration file",
-  "settings.calibration.intro": "irDashies starts with Lovely Track Data and uses older saved positions where markers are missing. Two crossings within 5 metres of each other confirm a new entry or exit position.",
+  "settings.calibration.intro": "irDashies starts with Lovely Track Data and uses older saved positions where markers are missing. Two crossings within 5 meters of each other confirm a new entry or exit position.",
   "settings.calibration.learningPaused": "Automatic learning is paused while editing. Save changes, then Reload file to resume learning and enable Reset.",
   "settings.calibration.noCalibration": "No saved calibration for this track.",
   "settings.calibration.notConnected": "Connect to a simulator session to reset calibration for the current track.",

@@ -42,7 +42,7 @@ const features = [
     title: 'Appearance',
     icon: Palette,
     description:
-      'Set fonts, text size, background colours and highlights for your overlays.',
+      'Set fonts, text size, background colors and highlights for your overlays.',
     image: themes,
     alt: 'Font size preview, compact mode, black theme and red highlight settings',
   },
@@ -50,7 +50,7 @@ const features = [
     title: 'Driver Tags',
     icon: Tag,
     description:
-      'Mark drivers with custom colours and icons in Standings and Relative.',
+      'Mark drivers with custom colors and icons in Standings and Relative.',
     image: tags,
     alt: 'Default driver tags and custom groups for teammates and league drivers',
   },
@@ -60,7 +60,7 @@ const features = [
     description:
       'Save iRacing setup snapshots and compare the settings that changed between runs.',
     image: setup,
-    alt: 'Three setup snapshots with changes in tyre pressure and temperature highlighted',
+    alt: 'Three setup snapshots with changes in tire pressure and temperature highlighted',
   },
   {
     title: 'VR with OpenKneeboard',

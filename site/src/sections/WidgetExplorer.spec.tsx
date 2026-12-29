@@ -56,17 +56,17 @@ it('filters both pickers and keeps only compatible selections across simulators'
 
   expect(await screen.findByText('iracing')).toBeInTheDocument();
   expect(link('Wind')).toBeInTheDocument();
-  expect(option('Tyre Panel')).toBeNull();
+  expect(option('Tire Panel')).toBeNull();
   fireEvent.change(picker(), { target: { value: 'radar' } });
   switchTo('LMU');
   expect(await screen.findByText('lmu')).toBeInTheDocument();
   expect(picker()).toHaveValue('radar');
   expect(option('Wind')).toBeNull();
   expect(link('Wind')).toBeNull();
-  fireEvent.click(screen.getByRole('link', { name: 'Tyre Panel' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Tire Panel' }));
   expect(picker()).toHaveValue('tyrepanel');
   switchTo('iRacing');
   expect(await screen.findByText('iracing')).toBeInTheDocument();
   expect(picker()).toHaveValue('relative');
-  expect(link('Tyre Panel')).toBeNull();
+  expect(link('Tire Panel')).toBeNull();
 });

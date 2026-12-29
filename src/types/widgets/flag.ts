@@ -79,7 +79,7 @@ export default defineWidgetManifest({
     showNoFlagState: {
       type: 'boolean',
       label: 'Show No Flag State',
-      description: "Display 'no flag' (grey leds) when no flags are waved",
+      description: "Display 'no flag' (gray leds) when no flags are waved",
     },
     enableGlow: {
       type: 'boolean',

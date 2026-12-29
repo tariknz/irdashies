@@ -38,21 +38,21 @@ describe('pitServiceOptions', () => {
     const options = pitServiceOptions(60, CLIO_PIT_PROFILE);
     expect(options.map(textOf)).toEqual([
       'Fuel 59 L',
-      'Fuel 37 L + front tyres',
-      'Fuel 37 L + rear tyres',
-      'Fuel 20 L + 4 tyres',
+      'Fuel 37 L + front tires',
+      'Fuel 37 L + rear tires',
+      'Fuel 20 L + 4 tires',
     ]);
   });
 
   it('treats a stop the length of a tyre change as tyres only', () => {
     const labels = pitServiceOptions(40.8, CLIO_PIT_PROFILE).map(textOf);
-    expect(labels).toContain('4 tyres only');
+    expect(labels).toContain('4 tires only');
   });
 
   it('rules out more fuel than the tank holds', () => {
     const options = pitServiceOptions(78, CLIO_PIT_PROFILE);
     expect(options.some((option) => option.tyres === null)).toBe(false);
-    expect(options.map(textOf)).toContain('Fuel 37 L + 4 tyres');
+    expect(options.map(textOf)).toContain('Fuel 37 L + 4 tires');
   });
 
   it('skips tyre changes the car does not offer', () => {
@@ -64,7 +64,7 @@ describe('pitServiceOptions', () => {
 describe('estimatePitService', () => {
   it('matches the Clio table for fuel and four tyres', () => {
     const result = estimate(78, { stintLaps: 18, profile: withFuelUse });
-    expect(textOf(result)).toBe('Fuel 37 L + 4 tyres');
+    expect(textOf(result)).toBe('Fuel 37 L + 4 tires');
     expect(result.confident).toBe(true);
   });
 
@@ -91,7 +91,7 @@ describe('estimatePitService', () => {
       stintLaps: 18,
       profile: withFuelUse,
     });
-    expect(textOf(result)).toBe('Driver change, Fuel 37 L + 4 tyres');
+    expect(textOf(result)).toBe('Driver change, Fuel 37 L + 4 tires');
   });
 
   it('names drive-throughs, tows and empty stops', () => {

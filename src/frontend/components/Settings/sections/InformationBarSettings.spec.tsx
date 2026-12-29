@@ -163,7 +163,7 @@ describe('Information Bar shared items', () => {
       within(selector)
         .getAllByRole('option')
         .map((option) => option.textContent)
-    ).toEqual(['Coloured SVG', 'Monochrome SVG', 'Original PNG']);
+    ).toEqual(['Colored SVG', 'Monochrome SVG', 'Original PNG']);
     fireEvent.change(selector, { target: { value: 'png' } });
     expect(savedConfig()?.manufacturerLogoStyle).toBe('png');
   });
