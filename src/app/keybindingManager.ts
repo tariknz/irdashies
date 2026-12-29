@@ -23,6 +23,7 @@ export class KeybindingManager {
   private bindings: KeybindingsMap;
   private actionHandlers: Map<KeybindingActionId, () => void>;
   private hideState = false;
+  private recording = false;
   private registrationErrors: KeybindingRegistrationErrors = {};
 
   /** Owns the gamepad token -> action map, capture mode, and WebHID host. */
@@ -200,6 +201,7 @@ export class KeybindingManager {
    * first action owning a keyboard shortcut or aborting on a failed binding.
    */
   public registerAll(): void {
+    if (this.recording) return;
     const errors: KeybindingRegistrationErrors = {};
     const owners: Partial<KeybindingsMap> = {};
     this.gamepad.syncBindings(this.bindings);
@@ -276,11 +278,13 @@ export class KeybindingManager {
 
   /** Enter capture mode: the next pad presses are reported to `onCapture` for rebinding. */
   public startGamepadCapture(onCapture: (token: string) => void): void {
+    this.recording = true;
     this.gamepad.startCapture(onCapture);
   }
 
   /** Leave capture mode; pad presses resume triggering actions. */
   public stopGamepadCapture(): void {
+    this.recording = false;
     this.gamepad.stopCapture();
   }
 
@@ -313,9 +317,11 @@ export class KeybindingManager {
     if (handler) handler();
   }
 
-  public reloadBindings(): KeybindingsMap {
+  public reloadBindings(
+    bindings: KeybindingsMap = getKeybindings()
+  ): KeybindingsMap {
     this.unregisterAll();
-    this.bindings = getKeybindings();
+    this.bindings = bindings;
     this.registerAll();
     return this.bindings;
   }

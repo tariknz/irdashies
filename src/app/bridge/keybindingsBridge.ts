@@ -92,7 +92,7 @@ export function setupKeybindingsBridge(
         return saveConfigChange(() =>
           updateKeybinding(actionId, accelerator, meta)
         ).then((result) => {
-          keybindingManager.reloadBindings();
+          keybindingManager.reloadBindings(result);
           rebuildTaskbarMenu();
           return result;
         });
@@ -110,7 +110,7 @@ export function setupKeybindingsBridge(
     async (_, actionId: KeybindingActionId) => {
       assertSupportedAction(actionId);
       const result = await saveConfigChange(() => resetKeybinding(actionId));
-      keybindingManager.reloadBindings();
+      keybindingManager.reloadBindings(result);
       rebuildTaskbarMenu();
       return result;
     }
@@ -118,7 +118,7 @@ export function setupKeybindingsBridge(
 
   ipcMain.handle('keybindings:resetAll', async () => {
     const result = await saveConfigChange(resetAllKeybindings);
-    keybindingManager.reloadBindings();
+    keybindingManager.reloadBindings(result);
     rebuildTaskbarMenu();
     return result;
   });

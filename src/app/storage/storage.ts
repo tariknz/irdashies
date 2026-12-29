@@ -27,10 +27,16 @@ type ConfigChange = (contents: Readonly<Contents>) => Contents;
 
 // Destructive changes get their own queue slot. Stage them on a copy and
 // reapply to the latest cache only after rename, preserving concurrent edits.
-export const commitConfigChange = (change: ConfigChange) =>
-  persist(FILEPATH, change);
+export const commitConfigChange = (
+  change: ConfigChange,
+  beforePublish?: () => void
+) => persist(FILEPATH, change, beforePublish);
 
-const persist = (filePath: string, change?: ConfigChange): Promise<void> => {
+const persist = (
+  filePath: string,
+  change?: ConfigChange,
+  beforePublish?: () => void
+): Promise<void> => {
   const queued = queuedSnapshots.get(filePath);
   if (queued && !change) return queued;
   const previous = writeQueue.get(filePath) ?? Promise.resolve();
@@ -53,10 +59,7 @@ const persist = (filePath: string, change?: ConfigChange): Promise<void> => {
             'utf8'
           );
           await fsp.rename(temp, filePath);
-          if (change)
-            cache.set(filePath, change(cache.get(filePath) ?? current));
-          if (filePath === FILEPATH) reportStorageResult('config');
-          return;
+          break;
         } catch (error) {
           const code = (error as NodeJS.ErrnoException).code;
           const retryable =
@@ -72,6 +75,19 @@ const persist = (filePath: string, change?: ConfigChange): Promise<void> => {
           await delay(50 * (attempt + 1));
         }
       }
+      if (change) {
+        // Disk has committed. Flush placement callbacks against the outgoing
+        // profile before publishing the new cache, outside the retry loop.
+        try {
+          beforePublish?.();
+        } catch (error) {
+          logger.error('Config transition listener failed', {
+            code: storageErrorCode(error),
+          });
+        }
+        cache.set(filePath, change(cache.get(filePath) ?? {}));
+      }
+      if (filePath === FILEPATH) reportStorageResult('config');
     });
   if (change) queuedSnapshots.delete(filePath);
   else queuedSnapshots.set(filePath, next);
@@ -133,10 +149,9 @@ export const writeDataAsync = (
  * shutdown so the process cannot exit while config.json is mid-write.
  */
 export const flushStorageWritesOnShutdown = async (): Promise<void> => {
-  while (pendingAsyncWrites.size > 0) {
-    await Promise.all([...pendingAsyncWrites]);
+  while (pendingAsyncWrites.size || writeQueue.size) {
+    await Promise.all([...pendingAsyncWrites, ...writeQueue.values()]);
   }
-  await Promise.all([...writeQueue.values()]);
 };
 
 const writeDataAsyncInner = async (

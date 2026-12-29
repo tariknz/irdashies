@@ -860,29 +860,33 @@ export const createProfile = (name: string): DashboardProfile => {
  */
 export const deleteProfile = async (profileId: string): Promise<void> => {
   if (profileId === 'default') throw new Error('Cannot delete the Default');
-  if (getCurrentProfileId() === profileId) emitBeforeProfileChange();
 
   let switchedToDefault = false;
-  await commitConfigChange((contents) => {
-    // Re-evaluate at commit time in case a shortcut switched profiles during I/O.
-    switchedToDefault = contents[CURRENT_PROFILE_KEY] === profileId;
-    const profiles = {
-      ...(contents[PROFILES_KEY] as Record<string, DashboardProfile>),
-    };
-    const dashboards = {
-      ...(contents[DASHBOARDS_KEY] as Record<string, DashboardLayout>),
-    };
-    Reflect.deleteProperty(profiles, profileId);
-    Reflect.deleteProperty(dashboards, profileId);
-    return {
-      ...contents,
-      [PROFILES_KEY]: profiles,
-      [DASHBOARDS_KEY]: dashboards,
-      [CURRENT_PROFILE_KEY]: switchedToDefault
-        ? 'default'
-        : contents[CURRENT_PROFILE_KEY],
-    };
-  });
+  await commitConfigChange(
+    (contents) => {
+      const profiles = {
+        ...(contents[PROFILES_KEY] as Record<string, DashboardProfile>),
+      };
+      const dashboards = {
+        ...(contents[DASHBOARDS_KEY] as Record<string, DashboardLayout>),
+      };
+      Reflect.deleteProperty(profiles, profileId);
+      Reflect.deleteProperty(dashboards, profileId);
+      return {
+        ...contents,
+        [PROFILES_KEY]: profiles,
+        [DASHBOARDS_KEY]: dashboards,
+        [CURRENT_PROFILE_KEY]:
+          contents[CURRENT_PROFILE_KEY] === profileId
+            ? 'default'
+            : contents[CURRENT_PROFILE_KEY],
+      };
+    },
+    () => {
+      switchedToDefault = getCurrentProfileId() === profileId;
+      if (switchedToDefault) emitBeforeProfileChange();
+    }
+  );
   emitDashboardsSaved();
   if (switchedToDefault && getCurrentProfileId() === 'default') {
     const dashboard = getDashboard('default');

@@ -102,6 +102,23 @@ const bindingsWithBadAccelerator = (): KeybindingsMap => ({
 });
 
 describe('KeybindingManager', () => {
+  it('keeps shortcuts disabled while recording and registers only the completed snapshot afterwards', () => {
+    mockGetKeybindings.mockReturnValue(bindingsWithBadAccelerator());
+    const manager = new KeybindingManager(fakeOverlayManager);
+    const saved = bindingsWithBadAccelerator();
+    saved['toggle-edit-mode'] = {
+      ...saved['toggle-edit-mode'],
+      accelerator: 'Alt+J',
+    };
+    manager.startGamepadCapture(vi.fn());
+    manager.reloadBindings(saved);
+    expect(mockRegister).not.toHaveBeenCalled();
+    manager.stopGamepadCapture();
+    manager.registerAll();
+    expect(mockRegister).toHaveBeenCalledWith('Alt+J', expect.any(Function));
+    expect(mockRegister).not.toHaveBeenCalledWith('F6', expect.any(Function));
+  });
+
   it('reports a queued write failure when cycling profiles by shortcut', async () => {
     const { queueConfigChange } = await import('./storage/configChange');
     const failure = Object.assign(new Error(), { code: 'ENOSPC' });

@@ -391,8 +391,11 @@ export class PitLaneDataStore {
     // atomic write must finish before we read; no queued old save follows it.
     await this.writing.catch(() => undefined);
     this.writing = Promise.resolve();
-    this.dirty = false;
-    const previous = (await this.load()).data;
+    const loaded = await this.load();
+    // Recovery writes recheck the original bytes before replacement. Preserve
+    // them through a failed reload, without retrying unguarded stale edits.
+    if (!loaded.recoveryBaseline) this.dirty = false;
+    const previous = loaded.data;
     const parsed: unknown = parseCalibration(
       await fsp.readFile(this.filePath, 'utf8')
     );
@@ -446,6 +449,7 @@ export class PitLaneDataStore {
     }
     // Commit tags atomically only after validating the whole file.
     if (tagged) await this.write(next);
+    this.dirty = false;
     this.incompleteReadTracks.clear();
     this.loading = Promise.resolve({ data: next, writable: true });
     this.editing = false;

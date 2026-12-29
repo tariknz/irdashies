@@ -160,6 +160,33 @@ describe('keybindingsBridge keybindings:update', () => {
     expect(mockReloadBindings).not.toHaveBeenCalled();
   });
 
+  it('reloads the completed update even with a later reset pending', async () => {
+    const { queueConfigChange } = await import('../storage/configChange');
+    mockCheckAccelerator.mockReturnValue('available');
+    const saved = sampleBindings();
+    saved['toggle-hide-ui'] = {
+      ...saved['toggle-hide-ui'],
+      accelerator: 'Alt+J',
+    };
+    mockUpdateKeybinding.mockReturnValue(saved);
+    const update = invokeUpdate('toggle-hide-ui', 'Alt+J');
+    let reject!: (error: Error) => void;
+    mockResetAllKeybindings.mockImplementationOnce(() => {
+      queueConfigChange(
+        () =>
+          new Promise<void>((_, fail) => {
+            reject = fail;
+          })
+      );
+      return sampleBindings();
+    });
+    const reset = handlers.get('keybindings:resetAll')?.({});
+    await update;
+    reject(new Error('disk full'));
+    await expect(reset).rejects.toThrow('disk full');
+    expect(mockReloadBindings).toHaveBeenCalledExactlyOnceWith(saved);
+  });
+
   it('persists and reloads when the accelerator is valid', async () => {
     mockCheckAccelerator.mockReturnValue('available');
     const next = sampleBindings();

@@ -157,7 +157,11 @@ it.each(['race', 'default'])(
         currentProfile,
       };
       await fs.writeFile(file, JSON.stringify(initial));
-      const { deleteProfile } = await import('./dashboards');
+      const { deleteProfile, getCurrentProfileId } =
+        await import('./dashboards');
+      const { onBeforeProfileChange } = await import('./dashboardEvents');
+      const before = vi.fn(() => getCurrentProfileId());
+      onBeforeProfileChange(before);
       const storage = await import('./storage');
       vi.spyOn(fs, 'rename').mockRejectedValueOnce(
         Object.assign(new Error(), { code: 'ENOSPC' })
@@ -165,6 +169,7 @@ it.each(['race', 'default'])(
       await expect(deleteProfile('race')).rejects.toMatchObject({
         code: 'ENOSPC',
       });
+      expect(before).not.toHaveBeenCalled();
       expect(storage.readData('profiles')).toEqual(initial.profiles);
       expect(storage.readData('dashboards')).toEqual(initial.dashboards);
       expect(storage.readData('currentProfile')).toBe(currentProfile);
@@ -177,6 +182,9 @@ it.each(['race', 'default'])(
         deleteProfile('race'),
         storage.writeDataAsync('showProfileBanner', true),
       ]);
+      expect(before.mock.results.map((r) => r.value)).toEqual(
+        currentProfile === 'race' ? ['race'] : []
+      );
       expect(JSON.parse(await fs.readFile(file, 'utf8'))).toEqual({
         profiles: { default: initial.profiles.default },
         dashboards: { default: initial.dashboards.default },
@@ -189,60 +197,98 @@ it.each(['race', 'default'])(
   }
 );
 
-it('preserves a profile switch made while deleting the active profile', async () => {
-  vi.resetModules();
-  vi.doMock('electron', () => ({ app: { getPath: () => dir } }));
+it('drains a second queued change accepted during shutdown', async () => {
+  readData('profiles', file);
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
-  try {
-    await fs.writeFile(
-      file,
-      JSON.stringify({
-        profiles: {
-          default: { id: 'default' },
-          race: { id: 'race' },
-          practice: { id: 'practice' },
-        },
-        dashboards: {
-          default: { widgets: [] },
-          race: { widgets: [] },
-          practice: { widgets: [] },
-        },
-        currentProfile: 'race',
-      })
-    );
-    const { deleteProfile, setCurrentProfile, getCurrentProfileId } =
-      await import('./dashboards');
-    const { onDashboardUpdated } = await import('./dashboardEvents');
-    const updated = vi.fn();
-    onDashboardUpdated(updated);
-    const { saveConfigChange } = await import('./configChange');
-    const rename = fs.rename.bind(fs);
-    const calls = vi
-      .spyOn(fs, 'rename')
-      .mockImplementationOnce(async (from, to) => {
-        await gate;
-        await rename(from, to);
-      });
-    const deleting = deleteProfile('race');
-    await vi.waitFor(() => expect(calls).toHaveBeenCalledOnce());
-    const switching = saveConfigChange(() =>
-      setCurrentProfile('practice', true)
-    );
-    release();
-    await Promise.all([deleting, switching]);
-    expect(getCurrentProfileId()).toBe('practice');
-    expect(updated).not.toHaveBeenCalled();
-    const disk = JSON.parse(await fs.readFile(file, 'utf8'));
-    expect(disk.currentProfile).toBe('practice');
-    expect(disk.dashboards).not.toHaveProperty('race');
-  } finally {
-    release();
-    vi.doUnmock('electron');
-  }
+  const rename = fs.rename.bind(fs);
+  const calls = vi
+    .spyOn(fs, 'rename')
+    .mockImplementationOnce(async (from, to) => {
+      await gate;
+      await rename(from, to);
+    });
+  const first = saveConfigChange(() => writeData('a', 1, file));
+  await vi.waitFor(() => expect(calls).toHaveBeenCalledOnce());
+  const draining = flushStorageWritesOnShutdown();
+  let saved = false;
+  const second = saveConfigChange(() => writeData('b', 2, file)).then(() => {
+    saved = true;
+  });
+  release();
+  await draining;
+  const completed = saved;
+  await Promise.all([first, second]);
+  expect(completed).toBe(true);
 });
+
+it.each([
+  ['race', 'practice', 'practice'],
+  ['practice', 'race', 'default'],
+])(
+  'handles a switch from %s to %s while deleting race',
+  async (initial, target, expected) => {
+    vi.resetModules();
+    vi.doMock('electron', () => ({ app: { getPath: () => dir } }));
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    try {
+      await fs.writeFile(
+        file,
+        JSON.stringify({
+          profiles: {
+            default: { id: 'default' },
+            race: { id: 'race' },
+            practice: { id: 'practice' },
+          },
+          dashboards: {
+            default: { widgets: [] },
+            race: { widgets: [] },
+            practice: { widgets: [] },
+          },
+          currentProfile: initial,
+        })
+      );
+      const { deleteProfile, setCurrentProfile, getCurrentProfileId } =
+        await import('./dashboards');
+      const { onDashboardUpdated, onBeforeProfileChange } =
+        await import('./dashboardEvents');
+      const updated = vi.fn();
+      onDashboardUpdated(updated);
+      const { saveConfigChange } = await import('./configChange');
+      const rename = fs.rename.bind(fs);
+      const calls = vi
+        .spyOn(fs, 'rename')
+        .mockImplementationOnce(async (from, to) => {
+          await gate;
+          await rename(from, to);
+        });
+      const deleting = deleteProfile('race');
+      await vi.waitFor(() => expect(calls).toHaveBeenCalledOnce());
+      const switching = saveConfigChange(() => setCurrentProfile(target, true));
+      // A placement change during the pending rename must still flush against race.
+      const placement = vi.fn(() => getCurrentProfileId());
+      onBeforeProfileChange(placement);
+      release();
+      await Promise.all([deleting, switching]);
+      expect(getCurrentProfileId()).toBe(expected);
+      expect(placement.mock.results.map((r) => r.value)).toEqual(
+        expected === 'default' ? ['race'] : []
+      );
+      expect(updated).toHaveBeenCalledTimes(expected === 'default' ? 1 : 0);
+      const disk = JSON.parse(await fs.readFile(file, 'utf8'));
+      expect(disk.currentProfile).toBe(expected);
+      expect(disk.dashboards).not.toHaveProperty('race');
+    } finally {
+      release();
+      vi.doUnmock('electron');
+    }
+  }
+);
 
 it('never overwrites a configuration it could not parse', async () => {
   await fs.writeFile(file, '{unfinished');

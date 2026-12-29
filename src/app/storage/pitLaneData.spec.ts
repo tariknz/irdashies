@@ -472,6 +472,7 @@ describe('pit lane initial-read write protection', () => {
     await expect(store.flush()).rejects.toMatchObject({ code: 'EBUSY' });
     expect(await readFile(file, 'utf8')).toBe('{broken');
     expect(await readdir(directory)).not.toContain('pitLaneData.json.tmp');
+    await expect(store.reload()).rejects.toThrow();
     await store.flush();
     expect(JSON.parse(await readFile(file, 'utf8'))['47']).toMatchObject({
       pitEntryPct: 0.8,
