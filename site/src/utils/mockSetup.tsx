@@ -5,14 +5,10 @@ import {
   useSessionStore,
   useTelemetryStore,
 } from '@irdashies/context';
-import type { IrSdkSourceBridge } from '@irdashies/types';
 import { createPreviewChannelRuntime } from './previewChannelRuntime';
 import { createPreviewStorage } from './previewStorage';
-
-type PreviewSource = Pick<
-  IrSdkSourceBridge,
-  'onRunningState' | 'onSessionData' | 'onTelemetry' | 'stop'
->;
+import type { createRaceSource } from './raceRecording';
+type PreviewSource = ReturnType<typeof createRaceSource>;
 
 interface LivePreviewProviderProps {
   recording: PreviewSource;
@@ -30,15 +26,27 @@ export function LivePreviewProvider({
     const source = recording;
     const storage = createPreviewStorage();
     window.fuelCalculatorBridge = storage.fuel;
+    const { reference } = source;
+    void storage.lapTrace.saveLapTrace(
+      reference.trackId,
+      reference.carPath,
+      'best',
+      reference
+    );
     window.lapTraceBridge = storage.lapTrace;
     window.raceControlBridge = storage.raceControl;
-    const stopSession = source.onSessionData(storage.updateSession);
-    const runtime = createPreviewChannelRuntime(source);
-    window.channelBridge = runtime.bridge;
+    source.onSessionData(storage.updateSession);
+    const runtime = createPreviewChannelRuntime(source, source.initialFuel);
+    window.channelBridge = {
+      subscribe(channel, callback, rate) {
+        const release = runtime.bridge.subscribe(channel, callback, rate);
+        source.refresh();
+        return release;
+      },
+    };
     setBridge(source);
     return () => {
       runtime.dispose();
-      stopSession?.();
       source.stop();
       useSessionStore.getState().resetSession();
       useTelemetryStore.getState().resetTelemetry();

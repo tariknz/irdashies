@@ -1,4 +1,4 @@
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, normalizePath, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/postcss';
 import path from 'node:path';
@@ -61,6 +61,25 @@ function previewModules(): Plugin {
     },
     async resolveId(source, importer, options) {
       if (!importer || source === LOGGER_STUB) return null;
+      if (
+        source === './inputTraceDrawing' &&
+        importer.endsWith('/InputTrace/InputTrace.tsx')
+      ) {
+        return normalizePath(
+          path.resolve(import.meta.dirname, 'src/shims/recordedInput.ts')
+        );
+      }
+      // Only the desktop catalogue exporter hashes observations. The site
+      // imports the lane lookup from that module, never the exporter.
+      if (
+        source === 'node:crypto' &&
+        importer.endsWith('/pitStop/pitTimingCatalogue.ts')
+      ) {
+        return path.resolve(
+          import.meta.dirname,
+          'src/shims/catalogueCrypto.ts'
+        );
+      }
       const resolved = await this.resolve(source, importer, {
         ...options,
         skipSelf: true,
