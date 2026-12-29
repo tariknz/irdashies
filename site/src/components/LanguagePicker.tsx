@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CaretDown, Globe } from '@phosphor-icons/react';
-import { selectableLanguages } from '@irdashies/shared/i18n/languages';
 import { chooseLanguage } from '../i18n/chooseLanguage';
+import { menuLanguages } from '../i18n/languageOrder';
 import { useSiteLanguage, useSiteT } from '../i18n/siteLanguage';
 
 export function LanguagePicker() {
@@ -25,7 +25,7 @@ export function LanguagePicker() {
         }}
         className="cursor-pointer appearance-none rounded-sm bg-transparent py-2 pr-8 pl-10 text-sm font-medium"
       >
-        {selectableLanguages.map(({ code, name }) => (
+        {menuLanguages.map(({ code, name }) => (
           <option
             key={code}
             value={code}

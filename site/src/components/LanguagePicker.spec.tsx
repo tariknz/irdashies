@@ -22,6 +22,8 @@ it('names each language in that language', () => {
     'lang',
     'de'
   );
+  // The made-up test language is for developers, by `?lang=en-XA` only.
+  expect(options.map(({ value }) => value)).not.toContain('en-XA');
 });
 
 it('shows the choice at once, then the page and its previews follow', async () => {
