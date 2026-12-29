@@ -515,3 +515,43 @@ it.each([
     ).toMatchObject({ rangeOnly: true, fuelStatus });
   }
 );
+
+it.each(['Practice', 'Offline Testing', 'Lone Qualify', 'Open Qualify'])(
+  'keeps timed %s range separate from session distance until pace is known',
+  (sessionType) => {
+    const project = (fuelLevel: number, laps: FuelLapData[] = []) =>
+      applyFuelSettings(
+        buildFuelBasis(
+          {
+            ...snapshot(laps),
+            sessionType,
+            fuelLevel,
+            fuelLevelPct: fuelLevel / 100,
+            sessionLaps: 'unlimited',
+            sessionLapsRemain: TIMED_SESSION_LAPS,
+            isFixedLapRace: false,
+            calculatedTotalRaceLaps: 0,
+          },
+          [],
+          null,
+          { fuel: 4 }
+        ),
+        0
+      );
+    for (const level of [20, 40]) {
+      expect(project(level)).toMatchObject({
+        rangeOnly: true,
+        lapsWithFuel: level / 4,
+        lapsRemaining: 0,
+        totalLaps: 0,
+        stopsRemaining: undefined,
+        fuelStatus: 'safe',
+      });
+    }
+    expect(project(15)?.fuelStatus).toBe('caution');
+    expect(project(3)?.fuelStatus).toBe('danger');
+    const measured = project(20, [lap(4, 4)]);
+    expect(measured?.rangeOnly).toBeFalsy();
+    expect(measured?.lapsRemaining).toBe(11);
+  }
+);

@@ -519,14 +519,13 @@ export const applyFuelSettings = (
   const finalLap = sessionFlags !== undefined && isFinalLap(sessionFlags);
   if (
     energyOnly ||
-    (isRace &&
-      !laps &&
+    (!laps &&
       !finalLap &&
       !hasRaceDistance &&
       sessionLapsRemain === TIMED_SESSION_LAPS)
   ) {
     // Community consumption gives tank range, never pace. Keep the strategy
-    // unknown until the race projection or a measured lap supplies distance.
+    // unknown until a session projection or a measured lap supplies distance.
     return {
       ...emptyCalculation,
       rangeOnly: true,
