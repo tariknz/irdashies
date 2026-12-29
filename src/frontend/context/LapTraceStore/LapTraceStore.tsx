@@ -487,7 +487,7 @@ let cornersSavable = false;
 /** The newest re-read of the stored corners; an older one is dropped. */
 let cornersReloadGeneration = 0;
 let reloadingCorners = false;
-/** `cornersLoaded` when that re-read began, for when it is abandoned. */
+/** What `cornersLoaded` goes back to when that re-read is abandoned. */
 let cornersLoadedBeforeReload = false;
 /**
  * The fastest clean lap since the session began. Laps are judged against it
@@ -1000,7 +1000,9 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     if (!sameCorners) {
       void readStoredCorners(bridge, get())
         .then((stored) => {
-          if (generation !== sessionGeneration) return;
+          // Loaded already: a re-read begun later has finished, and laps may
+          // have been judged since.
+          if (generation !== sessionGeneration || cornersLoaded) return;
           knownCorners = stored ?? NO_DETECTED_CORNERS;
           cornersSavable = true;
         })
@@ -1008,8 +1010,11 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
           logger.warn('[LapTrace] Failed to load detected corners', e);
         })
         .finally(() => {
-          if (generation !== sessionGeneration) return;
-          cornersLoaded = true;
+          if (generation !== sessionGeneration || cornersLoaded) return;
+          // A re-read still in flight replaces the list, so no lap is judged
+          // until it is done or abandoned.
+          if (reloadingCorners) cornersLoadedBeforeReload = true;
+          else cornersLoaded = true;
           showKnownCorners(set, get);
         });
     } else if (!cornersSavable) {
@@ -1637,8 +1642,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     if (!reloadingCorners) return;
     cornersReloadGeneration++;
     reloadingCorners = false;
-    // The session's first read may have finished meanwhile.
-    cornersLoaded ||= cornersLoadedBeforeReload;
+    cornersLoaded = cornersLoadedBeforeReload;
   },
 
   clearOptimalLap: async (bridge) => {

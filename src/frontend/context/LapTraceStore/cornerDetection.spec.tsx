@@ -481,6 +481,68 @@ describe('corner detection while driving', () => {
     expect(corners.get('900001:gt3')?.laps).toBe(2);
   });
 
+  describe('when saving starts during the first read', () => {
+    const reads: ((record: DetectedCornersRecord | null) => void)[] = [];
+    const finish = async (read: number) => {
+      await act(async () => reads[read](null));
+      await settle();
+    };
+    const start = async () => {
+      reads.length = 0;
+      readCorners.mockImplementation(
+        () => new Promise((resolve) => reads.push(resolve))
+      );
+      const { rerender } = renderHook(
+        ({ persist }) => useLapTraceRecorder('best', persist),
+        { initialProps: { persist: false } }
+      );
+      await settle();
+      rerender({ persist: true });
+      await settle();
+      expect(reads).toHaveLength(2);
+      return rerender;
+    };
+
+    it('judges no lap until the re-read is done as well', async () => {
+      await start();
+      await finish(0);
+      await drive(CORNERS);
+      expect(state().detectionLaps).toBe(0);
+      expect(bridge.saveDetectedCorners).not.toHaveBeenCalled();
+
+      await finish(1);
+      await drive(CORNERS);
+      expect(state().detectionLaps).toBe(1);
+      expect(corners.get('900001:gt3')?.laps).toBe(1);
+    });
+
+    it('keeps a lap judged after the re-read when the first read ends last', async () => {
+      await start();
+      await finish(1);
+      await drive(CORNERS);
+      expect(state().detectionLaps).toBe(1);
+
+      await finish(0);
+      expect(state().detectionLaps).toBe(1);
+      await drive(CORNERS);
+      expect(corners.get('900001:gt3')?.laps).toBe(2);
+    });
+
+    it.each([['before'], ['after']])(
+      'carries on when saving stops again %s the first read ends',
+      async (stops) => {
+        const rerender = await start();
+        if (stops === 'before') rerender({ persist: false });
+        await finish(0);
+        if (stops === 'after') rerender({ persist: false });
+        await finish(1);
+        await drive(CORNERS);
+        expect(state().detectionLaps).toBe(1);
+        expect(bridge.saveDetectedCorners).not.toHaveBeenCalled();
+      }
+    );
+  });
+
   it('ignores a list from another layout', async () => {
     corners.set('900001:gt3', {
       schemaVersion: 1,
