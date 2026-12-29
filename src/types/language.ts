@@ -2,7 +2,12 @@ import type { WidgetId } from './widgetId';
 
 /** A translation file: `src/locales/<language>/<namespace>.json`. */
 export type TranslationNamespace =
-  'common' | 'settings' | 'main' | `widgets/${WidgetId}`;
+  | 'common'
+  | 'settings'
+  | 'main'
+  /** The website's own texts, which the app does not load. */
+  | 'site'
+  | `widgets/${WidgetId}`;
 
 /** App-wide, not part of a profile. */
 export interface LanguagePreference {

@@ -15,6 +15,7 @@ import {
   Minus,
   X,
 } from '@phosphor-icons/react';
+import { useSiteT } from '../i18n/siteLanguage';
 import logo from '@irdashies/frontend/assets/icons/logo.svg';
 import { settingsPageKind } from '@irdashies/frontend/components/Settings/settingsPageKind';
 
@@ -64,6 +65,7 @@ function fitPanel(
 }
 
 function SettingsContent({ onClose, request }: SettingsContentProps) {
+  const t = useSiteT();
   const { pathname } = useLocation();
   const appPage = settingsPageKind(pathname) === 'app';
   const navigate = useNavigate();
@@ -199,7 +201,7 @@ function SettingsContent({ onClose, request }: SettingsContentProps) {
     <dialog
       ref={dialogRef}
       open
-      aria-label="Preview settings"
+      aria-label={t('settingsPanel.ariaLabel')}
       aria-modal="false"
       onCancel={(event) => {
         event.preventDefault();
@@ -243,11 +245,15 @@ function SettingsContent({ onClose, request }: SettingsContentProps) {
                     minimized ? 'sr-only' : 'text-xs font-medium text-slate-400'
                   }
                 >
-                  {appPage ? 'App settings' : 'Overlay Settings'}
+                  {t(
+                    appPage
+                      ? 'settingsPanel.title.app'
+                      : 'settingsPanel.title.overlay'
+                  )}
                 </h1>
               </div>
               <p className={minimized ? 'sr-only' : 'text-xs text-slate-400'}>
-                Changes appear live. Drag to move.
+                {t('settingsPanel.hint')}
               </p>
             </div>
           </div>
@@ -257,19 +263,23 @@ function SettingsContent({ onClose, request }: SettingsContentProps) {
                 if (minimized) setBounds((previous) => fitPanel(previous));
                 setMinimized((previous) => !previous);
               }}
-              aria-label={minimized ? 'Restore settings' : 'Minimize settings'}
-              title={
+              aria-label={t(
                 minimized
-                  ? 'Restore settings'
-                  : 'Minimize settings to see the preview'
-              }
+                  ? 'settingsPanel.restore'
+                  : 'settingsPanel.minimize.ariaLabel'
+              )}
+              title={t(
+                minimized
+                  ? 'settingsPanel.restore'
+                  : 'settingsPanel.minimize.tooltip'
+              )}
               className="flex min-h-9 min-w-9 items-center justify-center rounded-md text-slate-300 hover:bg-settings-hover hover:text-white"
             >
               {minimized ? <ArrowsOutSimple size={18} /> : <Minus size={18} />}
             </button>
             <button
               onClick={onClose}
-              aria-label="Close settings"
+              aria-label={t('settingsPanel.close.ariaLabel')}
               className="flex min-h-9 min-w-9 items-center justify-center rounded-md border border-settings-boundary bg-settings-control text-slate-300 transition-colors hover:bg-settings-hover hover:text-white"
             >
               <X size={18} />
@@ -290,7 +300,7 @@ function SettingsContent({ onClose, request }: SettingsContentProps) {
               className="flex min-h-9 items-center gap-2 rounded-md px-2 text-sm text-slate-300 hover:bg-settings-hover hover:text-white"
             >
               <List size={18} />
-              Choose widget
+              {t('settingsPanel.chooseWidget')}
             </button>
           </div>
           <div className="relative flex min-h-0 flex-1">
@@ -315,13 +325,17 @@ function SettingsContent({ onClose, request }: SettingsContentProps) {
             <main
               ref={mainRef}
               tabIndex={-1}
-              aria-label={
-                appPage ? 'App settings page' : 'Overlay settings page'
-              }
+              aria-label={t(
+                appPage
+                  ? 'settingsPanel.page.app.ariaLabel'
+                  : 'settingsPanel.page.overlay.ariaLabel'
+              )}
               className="min-w-0 flex-1 bg-slate-900 p-4 focus:outline-none"
             >
               <div className="mx-auto flex h-full max-w-[960px] flex-col overflow-hidden">
-                <Suspense fallback={<p role="status">Loading settings...</p>}>
+                <Suspense
+                  fallback={<p role="status">{t('settingsPanel.loading')}</p>}
+                >
                   <SettingsLoader previewMode />
                 </Suspense>
               </div>
@@ -330,8 +344,8 @@ function SettingsContent({ onClose, request }: SettingsContentProps) {
         </div>
         {!minimized && (
           <button
-            aria-label="Resize settings"
-            title="Drag to resize, or use arrow keys"
+            aria-label={t('settingsPanel.resize.ariaLabel')}
+            title={t('settingsPanel.resize.tooltip')}
             className="absolute bottom-0 right-0 flex h-6 w-6 touch-none cursor-se-resize items-end justify-end rounded-tl bg-slate-950 text-slate-400 hover:text-white focus-visible:outline-2 focus-visible:outline-accent-400"
             onPointerDown={(event) => startInteraction(event, 'resize')}
             onPointerMove={moveInteraction}
@@ -386,6 +400,7 @@ export function PreviewSettingsButton({
   defaultWidget = 'relative',
   onClose,
 }: PreviewSettingsButtonProps) {
+  const t = useSiteT();
   const [request, setRequest] = useState<PreviewSettingsRequest | null>(
     openRequest ?? null
   );
@@ -405,7 +420,7 @@ export function PreviewSettingsButton({
         className="flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-[10px] font-bold uppercase tracking-wide text-white border border-red-600 bg-red-600/20 hover:bg-red-600/40 hover:border-red-500 transition-colors"
       >
         <GearSix size={12} weight="bold" />
-        Configure
+        {t('race.configure')}
       </button>
 
       {request && (

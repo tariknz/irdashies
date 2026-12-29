@@ -34,6 +34,7 @@ const translations = createTranslations({
       '!../../locales/en/**',
       '!**/language.json',
       '!**/main.json',
+      '!**/site.json',
     ],
     { import: 'default' }
   ),

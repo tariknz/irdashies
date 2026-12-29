@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   ArrowUpRight,
   CaretDown,
@@ -11,7 +11,10 @@ import {
   UserCircleGear,
   VirtualReality,
   Wrench,
+  type Icon,
 } from '@phosphor-icons/react';
+import { SiteHeading, SiteTrans } from '../i18n/SiteTrans';
+import { useSiteT } from '../i18n/siteLanguage';
 import lapTimer from '../../../docs/assets/laptimer.png';
 import league from '../assets/features/league.png';
 import profiles from '../assets/features/profiles.png';
@@ -21,122 +24,70 @@ import keys from '../assets/features/keys.png';
 import setup from '../assets/features/setup.png';
 import tags from '../assets/features/tags.png';
 
-const features = [
+/** Their texts are `features.<id>.title`, `.description` and `.alt`. */
+const features: readonly {
+  id: string;
+  icon: Icon;
+  image?: string;
+  preview?: ReactNode;
+  link?: { href: string; label: string };
+}[] = [
+  { id: 'league', icon: Trophy, image: league },
+  { id: 'profiles', icon: UserCircleGear, image: profiles },
+  { id: 'appearance', icon: Palette, image: themes },
+  { id: 'driverTags', icon: Tag, image: tags },
+  { id: 'setupComparison', icon: Wrench, image: setup },
   {
-    title: 'League Mode',
-    icon: Trophy,
-    description:
-      'Create custom classes, assign drivers by rule and show nicknames across overlays.',
-    image: league,
-    alt: 'League settings with Sunday Cup selected and Pro and Am classes',
-  },
-  {
-    title: 'Profiles',
-    icon: UserCircleGear,
-    description:
-      'Switch profiles automatically for practice, qualifying, racing and spotting.',
-    image: profiles,
-    alt: 'Default and Endurance profiles with layout switching controls',
-  },
-  {
-    title: 'Appearance',
-    icon: Palette,
-    description:
-      'Set fonts, text size, background colors and highlights for your overlays.',
-    image: themes,
-    alt: 'Font size preview, compact mode, black theme and red highlight settings',
-  },
-  {
-    title: 'Driver Tags',
-    icon: Tag,
-    description:
-      'Mark drivers with custom colors and icons in Standings and Relative.',
-    image: tags,
-    alt: 'Default driver tags and custom groups for teammates and league drivers',
-  },
-  {
-    title: 'Setup Comparison',
-    icon: Wrench,
-    description:
-      'Save iRacing setup snapshots and compare the settings that changed between runs.',
-    image: setup,
-    alt: 'Three setup snapshots with changes in tire pressure and temperature highlighted',
-  },
-  {
-    title: 'VR with OpenKneeboard',
+    id: 'vr',
     icon: VirtualReality,
-    description: (
-      <>
-        See live overlays in your headset, even if you hide them on your
-        monitor. No OBS setup required.
-        <a
-          href="https://openkneeboard.com/"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-2 flex w-fit items-center gap-1 font-bold text-slate-200 hover:text-white"
-        >
-          Get OpenKneeboard <ArrowUpRight weight="bold" />
-        </a>
-      </>
-    ),
     preview: <OpenKneeboardPreview />,
+    link: { href: 'https://openkneeboard.com/', label: 'openKneeboard.get' },
   },
-  {
-    title: 'OBS & Streamlabs',
-    icon: Monitor,
-    description:
-      'Add your profile URL as a browser source and arrange stream overlays separately from your desktop layout.',
-    image: obs,
-    alt: 'Profile browser source addresses and Copy for OBS button',
-  },
-  {
-    title: 'Key Bindings',
-    icon: Keyboard,
-    description:
-      'Bind keyboard shortcuts or wheel buttons to toggle widgets, edit layouts and switch profiles.',
-    image: keys,
-    alt: 'Keyboard shortcuts for editing the layout and switching profiles',
-  },
+  { id: 'obs', icon: Monitor, image: obs },
+  { id: 'keyBindings', icon: Keyboard, image: keys },
 ];
 
+const BOLD = { 1: <strong />, 2: <strong /> };
+const ADDRESS_AND_BOLD = {
+  1: <code className="text-white select-all" />,
+  2: <strong />,
+};
+
 function OpenKneeboardPreview() {
+  const t = useSiteT();
   return (
     <div className="overflow-hidden rounded-lg border border-slate-700 bg-slate-900">
       <div className="p-4 sm:p-6">
-        <h3 className="font-bold text-white">Set up OpenKneeboard</h3>
+        <h3 className="font-bold text-white">{t('openKneeboard.title')}</h3>
         <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm marker:font-bold marker:text-red-400">
           <li className="pl-1">
-            With irDashies running, open{' '}
-            <code className="text-white select-all">http://localhost:3000</code>{' '}
-            in your browser and copy a link under{' '}
-            <strong>Single widgets</strong>.
+            <SiteTrans
+              i18nKey="openKneeboard.step.copyLink"
+              components={ADDRESS_AND_BOLD}
+            />
           </li>
           <li className="pl-1">
-            In OpenKneeboard, go to <strong>Settings → Tabs</strong>, add a{' '}
-            <strong>Web Dashboard</strong> tab and paste the link.
+            <SiteTrans i18nKey="openKneeboard.step.addTab" components={BOLD} />
           </li>
           <li className="pl-1">
-            Use <strong>Settings → VR</strong> to size and position the overlay
-            in your cockpit.
+            <SiteTrans
+              i18nKey="openKneeboard.step.position"
+              components={BOLD}
+            />
           </li>
         </ol>
         <details className="mt-3 text-sm text-slate-400">
           <summary className="cursor-pointer hover:text-white">
-            Can’t open the widget list?
+            {t('openKneeboard.help.title')}
           </summary>
-          <p className="mt-2">
-            Check that Enable Web Server is on in irDashies under Settings →
-            General. Restart irDashies if you turn it on. If the localhost URL
-            under Tools → Profiles shows a different port, use it in place of
-            3000.
-          </p>
+          <p className="mt-2">{t('openKneeboard.help.description')}</p>
         </details>
       </div>
       <div className="relative">
         <img src="/road-atlanta.jpg" alt="" className="aspect-video w-full" />
         <img
           src={lapTimer}
-          alt="Example of the Lap Timer overlay on the right side of the cockpit at Road Atlanta"
+          alt={t('openKneeboard.example.alt')}
           className="absolute right-[5%] bottom-[8%] w-[26%] rounded-md shadow-lg"
         />
       </div>
@@ -145,6 +96,7 @@ function OpenKneeboardPreview() {
 }
 
 export function Features() {
+  const t = useSiteT();
   const [selected, setSelected] = useState(features[0]);
   return (
     <section
@@ -156,18 +108,22 @@ export function Features() {
           id="features-title"
           className="text-2xl font-black uppercase tracking-tight text-white md:text-3xl"
         >
-          Additional <span className="text-red-600">Features</span>
+          <SiteHeading i18nKey="features.title" />
         </h2>
         {selected.image && (
           <a
             href={selected.image}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label={'Open full-size screenshot of ' + selected.title}
+            aria-label={t('screenshot.open.ariaLabel', {
+              name: t(`features.${selected.id}.title`),
+            })}
             className="flex min-h-11 min-w-11 items-center justify-center gap-2 text-sm font-bold text-slate-300 transition-colors hover:text-white"
           >
             <MagnifyingGlassPlus size={18} weight="bold" />
-            <span className="hidden sm:inline">View full size</span>
+            <span className="hidden sm:inline">
+              {t('screenshot.viewFullSize')}
+            </span>
           </a>
         )}
       </div>
@@ -176,12 +132,12 @@ export function Features() {
           <div
             className="hidden gap-1 md:grid"
             role="group"
-            aria-label="Additional features"
+            aria-label={t('features.list.ariaLabel')}
           >
             {features.map((feature) => (
               <button
                 type="button"
-                key={feature.title}
+                key={feature.id}
                 aria-pressed={selected === feature}
                 aria-controls="feature-preview"
                 onClick={() => setSelected(feature)}
@@ -191,7 +147,7 @@ export function Features() {
                   size={17}
                   className="shrink-0 text-slate-400 group-aria-pressed:text-red-500"
                 />
-                {feature.title}
+                {t(`features.${feature.id}.title`)}
               </button>
             ))}
           </div>
@@ -201,16 +157,18 @@ export function Features() {
               className="pointer-events-none absolute left-3 text-red-500"
             />
             <select
-              aria-label="Feature"
+              aria-label={t('features.select.ariaLabel')}
               aria-controls="feature-preview"
-              value={selected.title}
+              value={selected.id}
               onChange={(event) =>
                 setSelected(features[event.currentTarget.selectedIndex])
               }
               className="min-h-11 w-full appearance-none rounded-md border border-slate-700 bg-slate-900 px-10 text-base font-bold text-white"
             >
-              {features.map(({ title }) => (
-                <option key={title}>{title}</option>
+              {features.map(({ id }) => (
+                <option key={id} value={id}>
+                  {t(`features.${id}.title`)}
+                </option>
               ))}
             </select>
             <CaretDown
@@ -222,7 +180,17 @@ export function Features() {
             aria-live="polite"
             className="mt-3 text-sm leading-relaxed text-slate-400 md:mt-5 md:border-t md:border-slate-800 md:pt-4"
           >
-            {selected.description}
+            {t(`features.${selected.id}.description`)}
+            {selected.link && (
+              <a
+                href={selected.link.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-2 flex w-fit items-center gap-1 font-bold text-slate-200 hover:text-white"
+              >
+                {t(selected.link.label)} <ArrowUpRight weight="bold" />
+              </a>
+            )}
           </p>
         </div>
         <div id="feature-preview">
@@ -235,7 +203,7 @@ export function Features() {
             >
               <img
                 src={selected.image}
-                alt={selected.alt}
+                alt={t(`features.${selected.id}.alt`)}
                 width={980}
                 height={720}
                 loading="lazy"

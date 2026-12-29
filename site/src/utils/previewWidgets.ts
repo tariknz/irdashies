@@ -6,6 +6,9 @@ import {
   type DashboardBridge,
   type WidgetId,
 } from '@irdashies/types';
+import type { Translate } from '@irdashies/i18n';
+import { getWidgetName } from '@irdashies/frontend/constants/widgetNames';
+import { simValueKey } from '../../../src/locales/valueKey';
 
 /**
  * Widgets registered in the app but deliberately kept out of the live
@@ -54,19 +57,47 @@ export function widgetGroups(simulator: ActiveSimulator) {
   })).filter((group) => group.widgets.length);
 }
 
-export function filterWidgetGroups(
+/**
+ * The groups with their names in the language of `t`, the `settings` texts,
+ * and sorted by them. The search also finds the English names, which forums
+ * and guides use.
+ */
+export function nameWidgetGroups(
   groups: ReturnType<typeof widgetGroups>,
+  t: Translate,
+  language: string
+) {
+  const { compare } = new Intl.Collator(language);
+  return groups.map(({ category, widgets }) => {
+    const categoryName = t(`category.${simValueKey(category)}`);
+    return {
+      category,
+      name: categoryName,
+      widgets: widgets
+        .map(({ id, name: english, menuLabel }) => {
+          const name = getWidgetName(id, t);
+          return {
+            id,
+            name,
+            words: [name, english, menuLabel, categoryName, category],
+          };
+        })
+        .sort((a, b) => compare(a.name, b.name)),
+    };
+  });
+}
+
+export function filterWidgetGroups(
+  groups: ReturnType<typeof nameWidgetGroups>,
   search: string
 ) {
   const query = search.trim().toLowerCase();
   if (!query) return groups;
   return groups
-    .map(({ category, widgets }) => ({
-      category,
-      widgets: widgets.filter(({ name, menuLabel }) =>
-        [name, menuLabel, category].some((label) =>
-          label?.toLowerCase().includes(query)
-        )
+    .map(({ widgets, ...group }) => ({
+      ...group,
+      widgets: widgets.filter(({ words }) =>
+        words.some((word) => word?.toLowerCase().includes(query))
       ),
     }))
     .filter((group) => group.widgets.length);

@@ -39,6 +39,11 @@ export const IGNORE: readonly IgnoreRule[] = [
     text: /^(iRacing|Twitch|YouTube|HypeRate|Garage 61|irdashies|IMSA|WEC|F1|Le Mans Ultimate|irDashies|ir<1>Dashies<\/1>|irDashies \{\{version\}\}|Lato|Noto Sans|Figtree|Inter|Roboto)$/,
   },
   {
+    reason: 'Product, service, series and font names',
+    file: /^site\//,
+    text: /^(GitHub|Discord|LMU)$/,
+  },
+  {
     reason:
       'Region codes, and the name and filler of the made-up test language',
     file: /shared\/i18n\/(languages|pseudo)\.ts$/,
@@ -87,6 +92,11 @@ export const IGNORE: readonly IgnoreRule[] = [
     reason: 'Log messages and their parts',
     file: /(lmu\/rest\/tasks|src\/widgetPreview|IndividualWidgetWindow|OverlayContainer|DockPanel|GantryStandingsHost|frontend\/App|iracingSdkBridge)\.tsx?$/,
     text: /^(\[\w+\] |telemetry replay$|(preview|widget|gantry-dock):\{\{type\}\}$|gantry-standings$|tape replay$)/,
+  },
+  {
+    reason: 'Log messages and their parts',
+    file: /RacePreview\.tsx$/,
+    text: /^Preview telemetry$/,
   },
   {
     reason: 'Errors for developers and logs; the interface shows its own text',
@@ -176,6 +186,11 @@ export const IGNORE: readonly IgnoreRule[] = [
     text: /^(\.\.?\/[\w./]+|https?:\/\/\S+|dashboard\.json)$/,
   },
   {
+    reason: 'Module paths and URLs',
+    file: /PreviewSettingsPanel\.tsx$/,
+    text: /^@irdashies\//,
+  },
+  {
     reason: 'File type names',
     text: /^(JSON|CSV)$/,
   },
@@ -195,6 +210,12 @@ export const IGNORE: readonly IgnoreRule[] = [
     reason: 'Sample data in a preview',
     file: /(BadgeFormatPreview|DriverNamePreview|BroadcastPreview|radarPreviewScene|DriverInfoRow)\.tsx?$/,
     text: /^([A-DR] \d.*|B|\d.*k|.*Verstappen.*|Preview Raceway|Rain started|Conditions)$/,
+  },
+
+  {
+    reason: 'The recorded laps on the website',
+    file: /^site\/src\/(sections\/(LapTraceDemo\.tsx|lapTraceCorners\.ts)|utils\/raceRecording\.ts)$/,
+    text: /^(Full|Road Atlanta|BMW M4 GT3|T\d+(A\/B)?|Clutch|Personal [Bb]est)$/,
   },
 
   // Code.
