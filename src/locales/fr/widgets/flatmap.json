@@ -9,6 +9,10 @@
   "manifest.invertLeaderColor.label": "Couleur inversée pour le leader",
   "manifest.invertTrackColors.description": "Inverse le noir et le blanc de la piste",
   "manifest.invertTrackColors.label": "Inverser les couleurs de la piste",
+  "manifest.pitExitEstimate.showWhen.description": "Quand afficher l'endroit où vous ressortiriez après un arrêt",
+  "manifest.pitExitEstimate.showWhen.label": "Afficher l'estimation de sortie des stands",
+  "manifest.pitExitEstimate.showWhen.options.always.label": "Toujours en course",
+  "manifest.pitExitEstimate.showWhen.options.fuelStopNeeded.label": "Seulement si un ravitaillement est nécessaire",
   "manifest.playerCircleSize.description": "Taille du cercle de votre voiture (même échelle que la carte du circuit)",
   "manifest.playerCircleSize.label": "Taille du cercle du joueur",
   "manifest.showCarNumbers.description": "Affiche les numéros de voiture sur les cercles des pilotes",
@@ -25,5 +29,7 @@
   "manifest.useHighlightColor.label": "Couleur de mise en évidence pour le joueur",
   "noTrackData": "Aucune donnée de circuit disponible",
   "settings.page.description": "Configurez l'affichage de la carte linéaire du circuit.",
-  "settings.page.title": "Carte linéaire du circuit"
+  "settings.page.title": "Carte linéaire du circuit",
+  "settings.pitExitEstimate.description": "Affiche l'endroit où vous ressortiriez, avec la marge probable, si vous rentriez aux stands maintenant. L'estimation apprend de chaque arrêt observé ; elle s'améliore donc au fil de la course et d'une course à l'autre.",
+  "settings.pitExitEstimate.title": "Estimation de sortie des stands"
 }
