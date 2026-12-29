@@ -140,6 +140,32 @@ describe('trackBends', () => {
     }
   });
 
+  it('covers both ends of a short oval that is one bend, wherever its line is', () => {
+    const [path, lengthM] = pathOf([30], [240, 180], [30], [240, 180]);
+    for (let lineM = 0; lineM < lengthM; lineM += 9) {
+      const bends = trackBends({ ...path, startFinishLength: lineM }, lengthM);
+      expect(bends.length).toBeGreaterThan(1);
+      expect(bends[0].startM).toBeLessThan(30);
+      expect(lengthM - bends[bends.length - 1].endM).toBeLessThan(30);
+      bends.slice(1).forEach(({ startM }, i) => {
+        expect(startM - bends[i].endM).toBeLessThan(30);
+      });
+    }
+  });
+
+  it('ends a corner on the line when it stops just before it', () => {
+    const [path, lengthM] = pathOf(...square());
+    let atLine = 0;
+    // The first corner ends at about 590 m.
+    for (let lineM = 560; lineM < 620; lineM += 1) {
+      const bends = trackBends({ ...path, startFinishLength: lineM }, lengthM);
+      const [section] = bendSections(bends.slice(-1), lengthM);
+      if (section.end_pct === 1) atLine += 1;
+      else expect(section.end_pct * lengthM).toBeLessThanOrEqual(lengthM - 5);
+    }
+    expect(atLine).toBeGreaterThan(5);
+  });
+
   it('reads a map from an LMU session', () => {
     const lmu = getTrackPathData(1, closeLmuTrackLoop(stadiumMap(4000)));
     const bends = lmu ? trackBends(lmu, 4000) : [];

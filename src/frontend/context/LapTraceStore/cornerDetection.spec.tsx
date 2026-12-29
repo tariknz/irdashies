@@ -396,6 +396,30 @@ describe('corner detection while driving', () => {
     expect(corners.get('900001:gt3')?.laps).toBe(2);
   });
 
+  it('detects corners when the saved best lap cannot be read, and removes none', async () => {
+    vi.mocked(bridge.getLapTrace).mockImplementation(async (id, car, kind) => {
+      if (kind === 'best') throw new Error('locked');
+      return laps.get(`${id}:${car}:${kind}`) ?? null;
+    });
+    await mount();
+    await drive(CORNERS);
+    // Over 107% of the fastest lap so far: it does not start the count again.
+    await drive([1000], { topSpeedMs: 45 });
+    expect(state().detectionLaps).toBe(1);
+    await drive(CORNERS);
+    await drive(CORNERS);
+    expect(slowest()).toEqual(CORNERS);
+
+    await drive([1000]);
+    expect(slowest()).toEqual(CORNERS);
+    expect(bridge.saveLapTrace).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      'best',
+      expect.anything()
+    );
+  });
+
   it('ignores a list from another layout', async () => {
     corners.set('900001:gt3', {
       schemaVersion: 1,

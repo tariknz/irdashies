@@ -61,7 +61,9 @@ const MAX_MARGIN_LAP_FRACTION = 0.1;
 
 /**
  * Where a corner next to the start line begins. A lap's first sample lands up
- * to a few metres past the line, and a corner is only timed from its start.
+ * to a few metres past the line, and a corner is only timed from its start. Its
+ * last sample falls as far short of the line, so a corner that ends this close
+ * to it ends on it, where the crossing completes the timing.
  */
 const FIRST_SAMPLE_M = 5;
 
@@ -190,10 +192,13 @@ export const cornerStretches = (
     CORNER_MARGIN_M,
     trackLengthM * MAX_MARGIN_LAP_FRACTION
   );
-  const stretches = corners.map(({ brakeM, slowestM }) => ({
-    startM: Math.max(FIRST_SAMPLE_M, brakeM - marginM),
-    endM: Math.min(trackLengthM, slowestM + marginM),
-  }));
+  const stretches = corners.map(({ brakeM, slowestM }) => {
+    const endM = slowestM + marginM;
+    return {
+      startM: Math.max(FIRST_SAMPLE_M, brakeM - marginM),
+      endM: endM > trackLengthM - FIRST_SAMPLE_M ? trackLengthM : endM,
+    };
+  });
   for (let i = 1; i < stretches.length; i += 1) {
     if (stretches[i].startM >= stretches[i - 1].endM) continue;
     const meetM = (corners[i - 1].slowestM + corners[i].brakeM) / 2;
@@ -222,11 +227,14 @@ const brakedWithin = (
 /**
  * The corners after one more clean lap. `minPeak` is the Minimum Brake Pressure
  * setting, so a corner is what the rest of the widget calls a braking zone.
+ * `mayRemove` is false when the lap cannot be measured against the driver's
+ * best: it may be a slow one, so it does not remove a confirmed corner.
  */
 export const judgeLap = (
   known: DetectedCorners,
   lap: JudgedLap,
-  minPeak: number
+  minPeak: number,
+  mayRemove = true
 ): DetectedCorners => {
   if (lap.samples.length < 2) return known;
   const zones = brakingZones(lap, minPeak);
@@ -235,12 +243,19 @@ export const judgeLap = (
 
   const confirmed = known.corners.filter(isConfirmed);
   const stretches = cornerStretches(confirmed, lap.trackLengthM);
+  // More braking around a confirmed corner is that corner's, unless the lap
+  // braked for it as well: then it is another corner, close to it.
+  const unmatchedStretches = stretches.filter(
+    (_, i) => !matches.has(known.corners.indexOf(confirmed[i]))
+  );
 
   const kept = known.corners.flatMap((corner, c): DetectedCorner[] => {
     const z = matches.get(c);
     if (isConfirmed(corner)) {
       const stretch = stretches[confirmed.indexOf(corner)];
-      return z !== undefined || brakedWithin(lap, stretch, minPeak)
+      return !mayRemove ||
+        z !== undefined ||
+        brakedWithin(lap, stretch, minPeak)
         ? [corner]
         : [];
     }
@@ -261,7 +276,7 @@ export const judgeLap = (
     .filter(
       (zone, z) =>
         !matchedZones.has(z) &&
-        !stretches.some(
+        !unmatchedStretches.some(
           ({ startM, endM }) => zone.slowestM >= startM && zone.slowestM < endM
         )
     )

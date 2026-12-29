@@ -478,6 +478,11 @@ let cornersToShow = false;
 let cornersLoaded = false;
 /** False when that read failed: what is stored must not be overwritten. */
 let cornersSavable = false;
+/**
+ * The fastest clean lap since the session began. Laps are judged against it
+ * while the stored best is not known, because reading it failed or is not done.
+ */
+let fastestCleanLapSec = Number.POSITIVE_INFINITY;
 
 const showKnownCorners = (
   set: StoreApi<LapTraceState>['setState'],
@@ -698,7 +703,8 @@ function detectCornersLater(
   get: StoreApi<LapTraceState>['getState'],
   bridge: LapTraceBridge | undefined,
   { samples, trackLengthM }: LapTraceRecord,
-  { minPeak }: { minPeak: number }
+  { minPeak }: { minPeak: number },
+  mayRemove: boolean
 ) {
   const generation = sessionGeneration;
   const writeAt = optimalWriteGeneration;
@@ -707,7 +713,8 @@ function detectCornersLater(
     knownCorners = judgeLap(
       knownCorners,
       { samples, events: deriveEvents(samples), trackLengthM },
-      minPeak
+      minPeak,
+      mayRemove
     );
     cornersToShow = true;
     if (writeAt === optimalWriteGeneration) saveKnownCorners(bridge, get());
@@ -920,6 +927,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     promotedBest = null;
     reloadingBest = false;
     heldBest = null;
+    fastestCleanLapSec = Number.POSITIVE_INFINITY;
     referenceGeneration++;
 
     // The segments come from the track's corners and length, supplied by the
@@ -1097,13 +1105,22 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     if (step.notify) set({ activeLap: lap });
 
     // Measured against the best lap before this one.
-    if (
-      finalised &&
-      cornerDetection &&
-      state.bestLapLoaded &&
-      isLapJudged(lastLapTime, state.bestLapTimeSec)
-    ) {
-      detectCornersLater(get, bridge, finalised.payload, cornerDetection);
+    if (finalised) {
+      const bestSec = state.bestLapLoaded
+        ? state.bestLapTimeSec
+        : Math.min(state.bestLapTimeSec, fastestCleanLapSec);
+      if (cornerDetection && isLapJudged(lastLapTime, bestSec)) {
+        detectCornersLater(
+          get,
+          bridge,
+          finalised.payload,
+          cornerDetection,
+          state.bestLapLoaded
+        );
+      }
+      if (lastLapTime > 0 && lastLapTime < fastestCleanLapSec) {
+        fastestCleanLapSec = lastLapTime;
+      }
     }
 
     if (sample.sessionTime >= 0 && optimal.observe(lap, sample.sessionTime)) {

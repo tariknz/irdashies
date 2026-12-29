@@ -157,6 +157,29 @@ describe('judgeLap', () => {
     expect(confirmedAt(judge([two, two, two]))).toEqual([970, 1070]);
   });
 
+  it('adds a second corner close after a confirmed one, once it is braked for', () => {
+    const one = judge(Array.from({ length: 3 }, () => lapWith([1000])));
+    const both = lapWith([1000, 1080], { apexSpeedMs: 40 });
+    expect(cornersFromLap(both, MIN_PEAK)).toHaveLength(2);
+
+    expect(confirmedAt(judge([both, both], one))).toEqual([1000]);
+    const known = judge([both, both, both], one);
+    expect(confirmedAt(known)).toEqual([1000, 1080]);
+    expect(confirmedAt(judge([lapWith([1000])], known))).toEqual([1000]);
+  });
+
+  it('adds nothing for braking near a confirmed corner that is not braked for', () => {
+    const one = judge(Array.from({ length: 3 }, () => lapWith([1000])));
+    const later = lapWith([1080], { apexSpeedMs: 40 });
+    expect(judge([later, later, later], one).corners).toEqual(one.corners);
+  });
+
+  it('removes no confirmed corner on a lap that cannot be measured', () => {
+    const known = judge([lap, lap, lap]);
+    const next = judgeLap(known, lapWith([1000]), MIN_PEAK, false);
+    expect(confirmedAt(next)).toEqual([1000, 2500]);
+  });
+
   it('matches a long corner whose slowest point moves with each lap', () => {
     const longCorner = (slowestM: number) =>
       lapThrough([
@@ -230,6 +253,13 @@ describe('cornerStretches', () => {
       { startM: 5, endM: 190 },
       { startM: 3800, endM: TRACK_M },
     ]);
+  });
+
+  it('ends on the line when it would stop just before it', () => {
+    const endOf = (slowestM: number) =>
+      cornerStretches([corner(3800, slowestM)], TRACK_M)[0].endM;
+    expect(endOf(3899)).toBe(TRACK_M);
+    expect(endOf(3890)).toBe(3990);
   });
 });
 

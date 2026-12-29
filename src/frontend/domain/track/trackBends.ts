@@ -34,7 +34,9 @@ const MARGIN_M = 30;
 
 /**
  * Where a corner next to the start line begins. A lap's first sample lands up
- * to a few metres past the line, and a corner is only timed from its start.
+ * to a few metres past the line, and a corner is only timed from its start. Its
+ * last sample falls as far short of the line, so a corner that ends this close
+ * to it ends on it, where the crossing completes the timing.
  */
 const FIRST_SAMPLE_M = 5;
 
@@ -114,9 +116,28 @@ const findBends = (
 };
 
 /**
+ * A bend placed in one lap. One that crosses the start line is cut there and
+ * its longer part kept, because a corner cannot be timed across two laps. Both
+ * parts are kept of a bend too long to be one corner: on a short oval the whole
+ * lap can be one bend, and the shorter part is then a whole end of the track.
+ */
+const cutAtLine = (
+  { startM, endM }: TrackBend,
+  trackLengthM: number
+): TrackBend[] => {
+  if (startM >= trackLengthM) {
+    return [{ startM: startM - trackLengthM, endM: endM - trackLengthM }];
+  }
+  if (endM <= trackLengthM) return [{ startM, endM }];
+  const before = { startM, endM: trackLengthM };
+  const after = { startM: 0, endM: endM - trackLengthM };
+  if (endM - startM > trackLengthM * MAX_LAP_FRACTION) return [before, after];
+  return [after.endM > trackLengthM - startM ? after : before];
+};
+
+/**
  * The corners of a track in lap order, from its map; none overlap, and none
- * crosses the start line: a bend that does is cut there and its longer part
- * kept, because a corner cannot be timed across two laps.
+ * crosses the start line.
  */
 export const trackBends = (
   path: TrackPathData,
@@ -142,18 +163,10 @@ export const trackBends = (
   });
 
   return withMargins
-    .map(({ startM, endM }): TrackBend => {
-      if (startM >= trackLengthM) {
-        return { startM: startM - trackLengthM, endM: endM - trackLengthM };
-      }
-      if (endM <= trackLengthM) return { startM, endM };
-      return endM - trackLengthM > trackLengthM - startM
-        ? { startM: 0, endM: endM - trackLengthM }
-        : { startM, endM: trackLengthM };
-    })
+    .flatMap((bend) => cutAtLine(bend, trackLengthM))
     .map(({ startM, endM }) => ({
       startM: Math.max(FIRST_SAMPLE_M, startM),
-      endM,
+      endM: endM > trackLengthM - FIRST_SAMPLE_M ? trackLengthM : endM,
     }))
     .filter(({ startM, endM }) => endM - startM >= MIN_LENGTH_M)
     .flatMap(({ startM, endM }) => {
@@ -163,7 +176,9 @@ export const trackBends = (
       const partM = (endM - startM) / parts;
       return Array.from({ length: parts }, (_, i) => ({
         startM: startM + i * partM,
-        endM: startM + (i + 1) * partM,
+        // Adding the parts up can miss the end by a rounding error, and a
+        // corner that ends at the line is only timed when it ends exactly there.
+        endM: i === parts - 1 ? endM : startM + (i + 1) * partM,
       }));
     })
     .sort((a, b) => a.startM - b.startM);
