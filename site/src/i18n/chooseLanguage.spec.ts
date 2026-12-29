@@ -107,6 +107,20 @@ it('changes only the language in the address on a choice', async () => {
   expect(history.length).toBe(pages);
 });
 
+it('keeps the chosen language when going back on the page', async () => {
+  open('/en/');
+  await startSiteLanguage();
+  history.pushState(null, '', '#preview');
+  await chooseLanguage('de');
+  const back = new Promise((resolve) =>
+    window.addEventListener('popstate', resolve, { once: true })
+  );
+  history.back();
+  await back;
+  expect(address()).toBe('/de/');
+  expect(shown()).toBe('de');
+});
+
 it('describes the page in its language', async () => {
   const description = document.createElement('meta');
   description.name = 'description';

@@ -135,7 +135,7 @@
   "settingsPanel.page.overlay.ariaLabel": "Página de configurações dos overlays",
   "settingsPanel.resize.ariaLabel": "Redimensionar as configurações",
   "settingsPanel.resize.tooltip": "Arraste para redimensionar ou use as setas do teclado",
-  "settingsPanel.restore": "Restaurar as configurações",
+  "settingsPanel.restore": "Mostrar as configurações",
   "settingsPanel.title.app": "Configurações do aplicativo",
   "settingsPanel.title.overlay": "Configurações dos overlays",
   "widgets.description": "Escolha um widget e teste suas configurações com dados de corrida de exemplo. As mudanças ficam só nesta prévia.",

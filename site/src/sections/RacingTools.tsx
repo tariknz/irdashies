@@ -180,7 +180,7 @@ const metrics = [
     rows: [
       { label: 'performance.cpu', values: ['—', '0.37%', '0.60%', '0.75%'] },
       { label: 'performance.gpu', values: ['—', '0.06%', '1.23%', '0.11%'] },
-      { label: 'performance.ram', values: ['—', '349', '193', '1,105'] },
+      { label: 'performance.ram', values: ['—', '349', '193', '1105'] },
     ],
   },
 ];

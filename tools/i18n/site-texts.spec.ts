@@ -75,7 +75,8 @@ it('builds a page for a language that has no site.json yet', () => {
 
 describe.each(languageCodes(availableLanguages))('%s', (language) => {
   // What a visitor reads: English where a text is not translated.
-  const site = { ...readTexts('en'), ...readTexts(language) };
+  const translated = readTexts(language);
+  const site = { ...readTexts('en'), ...translated };
 
   // A visitor looks for these words in the app.
   it.each([
@@ -86,9 +87,11 @@ describe.each(languageCodes(availableLanguages))('%s', (language) => {
     ['features.obs.alt', 'settings', 'Copy for OBS'],
   ])('%s quotes the %s text "%s"', (key, file, label) => {
     const english = texts('en', file);
-    const app = existsSync(localePath(language, file))
-      ? texts(language, file)
-      : {};
+    // An English text quotes the English label.
+    const app =
+      key in translated && existsSync(localePath(language, file))
+        ? texts(language, file)
+        : {};
     const labels = Object.keys(english)
       .filter((name) => english[name] === label)
       .map((name) => app[name] ?? label);

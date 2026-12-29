@@ -135,7 +135,7 @@
   "settingsPanel.page.overlay.ariaLabel": "오버레이 설정 페이지",
   "settingsPanel.resize.ariaLabel": "설정 크기 조정",
   "settingsPanel.resize.tooltip": "드래그하거나 화살표 키로 크기 조정",
-  "settingsPanel.restore": "설정 복원",
+  "settingsPanel.restore": "설정 다시 표시",
   "settingsPanel.title.app": "앱 설정",
   "settingsPanel.title.overlay": "오버레이 설정",
   "widgets.description": "위젯을 골라 샘플 레이스 데이터로 설정을 시험해 보세요. 변경 사항은 이 미리보기에만 적용됩니다.",

@@ -135,7 +135,7 @@
   "settingsPanel.page.overlay.ariaLabel": "Página de ajustes de los overlays",
   "settingsPanel.resize.ariaLabel": "Cambiar el tamaño de los ajustes",
   "settingsPanel.resize.tooltip": "Arrastra para cambiar el tamaño o usa las flechas del teclado",
-  "settingsPanel.restore": "Restaurar los ajustes",
+  "settingsPanel.restore": "Mostrar los ajustes",
   "settingsPanel.title.app": "Ajustes de la app",
   "settingsPanel.title.overlay": "Ajustes de los overlays",
   "widgets.description": "Elige un widget y prueba sus ajustes con datos de carrera de ejemplo. Los cambios se quedan en esta vista previa.",

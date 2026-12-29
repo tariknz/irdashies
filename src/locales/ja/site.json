@@ -135,7 +135,7 @@
   "settingsPanel.page.overlay.ariaLabel": "オーバーレイ設定のページ",
   "settingsPanel.resize.ariaLabel": "設定のサイズを変更",
   "settingsPanel.resize.tooltip": "ドラッグまたは矢印キーでサイズを変更",
-  "settingsPanel.restore": "設定を元に戻す",
+  "settingsPanel.restore": "設定を再表示",
   "settingsPanel.title.app": "アプリ設定",
   "settingsPanel.title.overlay": "オーバーレイ設定",
   "widgets.description": "ウィジェットを選び、サンプルのレースデータで設定を試せます。変更はこのプレビュー内だけに反映されます。",

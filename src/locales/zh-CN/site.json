@@ -135,7 +135,7 @@
   "settingsPanel.page.overlay.ariaLabel": "叠加层设置页面",
   "settingsPanel.resize.ariaLabel": "调整设置窗口大小",
   "settingsPanel.resize.tooltip": "拖动或使用方向键调整大小",
-  "settingsPanel.restore": "恢复设置",
+  "settingsPanel.restore": "重新显示设置",
   "settingsPanel.title.app": "应用设置",
   "settingsPanel.title.overlay": "叠加层设置",
   "widgets.description": "选择一个组件，用示例比赛数据试用其设置。更改只保留在此预览中。",

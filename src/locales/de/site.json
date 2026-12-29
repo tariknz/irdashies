@@ -135,7 +135,7 @@
   "settingsPanel.page.overlay.ariaLabel": "Seite der Overlay-Einstellungen",
   "settingsPanel.resize.ariaLabel": "Größe der Einstellungen ändern",
   "settingsPanel.resize.tooltip": "Zum Ändern der Größe ziehen oder die Pfeiltasten verwenden",
-  "settingsPanel.restore": "Einstellungen wiederherstellen",
+  "settingsPanel.restore": "Einstellungen wieder anzeigen",
   "settingsPanel.title.app": "App-Einstellungen",
   "settingsPanel.title.overlay": "Overlay-Einstellungen",
   "widgets.description": "Wähle ein Widget und probiere seine Einstellungen mit Beispieldaten aus einem Rennen aus. Änderungen bleiben in dieser Vorschau.",

@@ -39,12 +39,19 @@ function saveLanguage(language: string) {
 const addressLanguage = () =>
   available(location.pathname.split('/')[1] ?? null);
 
+let inAddress = 'en';
+
 /** Names the language in the address, and keeps the rest of it. */
 function showInAddress(language: string) {
+  inAddress = language;
   const url = new URL(location.href);
   url.pathname = languagePath(language);
-  history.replaceState(history.state, '', url);
+  if (url.href !== location.href) history.replaceState(history.state, '', url);
 }
+
+// Back to an entry made before a choice, such as `/en/` from `/de/#preview`,
+// stays on the page: its language remains and the address follows.
+const keepInAddress = () => showInAddress(inAddress);
 
 /**
  * The language to open the page in: that of the address, such as `/de/`, then
@@ -63,6 +70,7 @@ export const initialLanguage = (): string =>
 export async function startSiteLanguage(): Promise<void> {
   const language = initialLanguage();
   showInAddress(language);
+  window.addEventListener('popstate', keepInAddress);
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
     siteLanguage.setLanguage(language),
