@@ -246,6 +246,41 @@ describe('cornerStretches', () => {
     ]);
   });
 
+  it('starts a corner ahead of its braking when the one before was slowest further on', () => {
+    // The first was confirmed at 1000; later laps are slowest at 930 and brake
+    // again at 949.
+    const corners = [corner(899, 1000), corner(949, 1080)];
+    expect(cornerStretches(corners, TRACK_M)).toEqual([
+      { startM: 799, endM: 929 },
+      { startM: 929, endM: 1180 },
+    ]);
+    // Brake points close together share the track between them.
+    expect(
+      cornerStretches([corner(899, 1000), corner(919, 1080)], TRACK_M)[1].startM
+    ).toBe(909);
+
+    const sections = detectedSections(corners, TRACK_M);
+    const references = brakePointsWithin(
+      sections,
+      Float32Array.of(859, 949),
+      TRACK_M
+    );
+    expect(references).toEqual([859, 949]);
+    // The driver brakes for the second one 12 m earlier than the reference.
+    const deltas = sections.map(({ start_pct, end_pct }, i) =>
+      compareCornerBrakePoint({
+        referenceBrakeM: references[i] ?? Number.NaN,
+        trackLengthM: TRACK_M,
+        driverBrakeOnM: Float32Array.of(864, 937),
+        driverBrakeOnCount: 2,
+        cornerStartM: start_pct * TRACK_M,
+        cornerEndM: end_pct * TRACK_M,
+        lookbackM: DETECTED_BRAKE_LOOKBACK_M,
+      })
+    );
+    expect(deltas).toEqual([5, -12]);
+  });
+
   it('stays inside the lap', () => {
     expect(
       cornerStretches([corner(60, 90), corner(3900, 3960)], TRACK_M)

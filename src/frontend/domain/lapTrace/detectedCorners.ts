@@ -74,6 +74,13 @@ const MAX_STRETCH_LAP_FRACTION = 0.45;
 const FIRST_SAMPLE_M = 5;
 
 /**
+ * Track kept before a corner's brake point when the corner before it was
+ * confirmed with its slowest point further on than that. A driver who brakes
+ * there a little earlier than usual still brakes inside the corner.
+ */
+const MIN_BRAKE_ROOM_M = 20;
+
+/**
  * How far before a detected corner its brake point may sit. The corner already
  * includes the run-up to its braking; only the metres left out after the line
  * are missing from it.
@@ -187,8 +194,21 @@ export interface CornerStretch {
 }
 
 /**
+ * Where two corners that overlap meet: midway between the first one's slowest
+ * point and the next one's brake point. A confirmed corner keeps its position,
+ * so a next one learnt from later laps can brake before that slowest point.
+ * They then meet ahead of its braking, which must stay inside it.
+ */
+const meetingPointM = (first: DetectedCorner, next: DetectedCorner): number => {
+  const brakesApartM = next.brakeM - first.brakeM;
+  return next.brakeM < first.slowestM && brakesApartM > 0
+    ? next.brakeM - Math.min(MIN_BRAKE_ROOM_M, brakesApartM / 2)
+    : (first.slowestM + next.brakeM) / 2;
+};
+
+/**
  * The stretch of road each corner covers. Where two would overlap they meet
- * midway between the first one's slowest point and the next one's brake point.
+ * between them: see meetingPointM.
  * One too long to compare even without a margin keeps its end, where the car
  * is slowest.
  */
@@ -212,7 +232,7 @@ export const cornerStretches = (
   });
   for (let i = 1; i < stretches.length; i += 1) {
     if (stretches[i].startM >= stretches[i - 1].endM) continue;
-    const meetM = (corners[i - 1].slowestM + corners[i].brakeM) / 2;
+    const meetM = meetingPointM(corners[i - 1], corners[i]);
     stretches[i - 1].endM = Math.min(stretches[i - 1].endM, meetM);
     stretches[i].startM = Math.max(stretches[i].startM, meetM);
   }

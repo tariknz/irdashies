@@ -420,7 +420,11 @@ describe('LastCornerPanel', () => {
   describe('in less width than its columns need', () => {
     // jsdom lays nothing out, so drive the measurement: a ResizeObserver that
     // only lets the panel measure once, and the width a layout gave it.
-    const measured = (width: number, panel: React.ReactElement) => {
+    const measured = (
+      width: number,
+      panel: React.ReactElement,
+      height = 500
+    ) => {
       class FakeResizeObserver {
         observe() {
           /* measurement is driven by the size stubs below */
@@ -435,7 +439,7 @@ describe('LastCornerPanel', () => {
         .mockReturnValue(width);
       const clientHeight = vi
         .spyOn(HTMLElement.prototype, 'clientHeight', 'get')
-        .mockReturnValue(500);
+        .mockReturnValue(height);
       try {
         render(panel);
       } finally {
@@ -453,6 +457,30 @@ describe('LastCornerPanel', () => {
       fontSize: 10,
       latestScale: 1.4,
     };
+
+    // The empty newest row is 22px and its gap 2px, the notice line 13px.
+    it.each([
+      [24, [], 0],
+      [36, [], 0],
+      [37, [], 1],
+      [24, [entry()], 1],
+    ])(
+      'lets the notice replace the empty row in %i px',
+      (height, entries, rows) => {
+        const panelOf = (
+          <LastCornerPanel
+            {...props}
+            count={3}
+            entries={entries}
+            notice="Short."
+          />
+        );
+        measured(400, panelOf, height);
+        const notice = screen.getByTestId('last-corner-notice');
+        expect(panel().children).toHaveLength(rows + 1);
+        expect(panel().lastElementChild).toBe(notice);
+      }
+    );
 
     // As drawn in the fonts these scripts fall back to, which are wider than
     // Latin: 19.8em is the panel with one of its columns switched off.

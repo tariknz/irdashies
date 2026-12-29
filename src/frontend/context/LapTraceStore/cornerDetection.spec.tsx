@@ -440,6 +440,47 @@ describe('corner detection while driving', () => {
     }
   );
 
+  it('does not count a slow lap towards a corner after the best lap is cleared', async () => {
+    await mount();
+    await drive(CORNERS);
+    await drive(CORNERS);
+    await act(async () => state().clearBestLap(bridge));
+
+    await drive(CORNERS, { topSpeedMs: 45 });
+    expect(state().detectionLaps).toBe(2);
+    expect(slowest()).toEqual([]);
+    expect(corners.get('900001:gt3')?.laps).toBe(2);
+  });
+
+  it('writes nothing once it stops saving during a re-read, and keeps detecting', async () => {
+    const { rerender } = renderHook(
+      ({ persist }) => useLapTraceRecorder('best', persist),
+      { initialProps: { persist: false } }
+    );
+    await settle();
+    await drive(CORNERS);
+    expect(state().detectionLaps).toBe(1);
+
+    let finishRead: (record: null) => void = () => undefined;
+    readCorners.mockReturnValueOnce(
+      new Promise((resolve) => (finishRead = resolve))
+    );
+    rerender({ persist: true });
+    rerender({ persist: false });
+    await act(async () => finishRead(null));
+    await settle();
+    expect(bridge.saveDetectedCorners).not.toHaveBeenCalled();
+
+    await drive(CORNERS);
+    expect(state().detectionLaps).toBe(2);
+    expect(bridge.saveDetectedCorners).not.toHaveBeenCalled();
+
+    // Saving again, it reads the list and writes what was found meanwhile.
+    rerender({ persist: true });
+    await settle();
+    expect(corners.get('900001:gt3')?.laps).toBe(2);
+  });
+
   it('ignores a list from another layout', async () => {
     corners.set('900001:gt3', {
       schemaVersion: 1,

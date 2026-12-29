@@ -298,6 +298,12 @@ export interface LapTraceState {
   reloadDetectedCorners: (bridge: LapTraceBridge | undefined) => Promise<void>;
 
   /**
+   * Abandon a corner re-read still in flight when this window stops saving
+   * them, so its result can no longer write. The corners known here stay.
+   */
+  cancelDetectedCornersReload: () => void;
+
+  /**
    * Delete the optimal lap for the track/car currently loaded and start it
    * again from the next laps driven. Clears the on-screen reference too when
    * 'optimal' is the active source.
@@ -478,9 +484,14 @@ let cornersToShow = false;
 let cornersLoaded = false;
 /** False when that read failed: what is stored must not be overwritten. */
 let cornersSavable = false;
+/** The newest re-read of the stored corners; an older one is dropped. */
+let cornersReloadGeneration = 0;
+let reloadingCorners = false;
+/** `cornersLoaded` when that re-read began, for when it is abandoned. */
+let cornersLoadedBeforeReload = false;
 /**
  * The fastest clean lap since the session began. Laps are judged against it
- * while the stored best is not known, because reading it failed or is not done.
+ * while no best is known: reading it failed or is not done, or it was cleared.
  */
 let fastestCleanLapSec = Number.POSITIVE_INFINITY;
 
@@ -926,6 +937,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     const generation = ++sessionGeneration;
     promotedBest = null;
     reloadingBest = false;
+    reloadingCorners = false;
     heldBest = null;
     fastestCleanLapSec = Number.POSITIVE_INFINITY;
     referenceGeneration++;
@@ -1106,14 +1118,15 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
 
     // Measured against the best lap before this one.
     if (finalised) {
-      const bestSec = state.bestLapLoaded
+      // Without a known best (not read, cleared or none stored) the fastest
+      // lap of the session stands in. That may be a slow one itself, or there
+      // is none and any lap passes, so such a lap must not remove corners.
+      const mayRemove =
+        state.bestLapLoaded && Number.isFinite(state.bestLapTimeSec);
+      const bestSec = mayRemove
         ? state.bestLapTimeSec
         : Math.min(state.bestLapTimeSec, fastestCleanLapSec);
       if (cornerDetection && isLapJudged(lastLapTime, bestSec)) {
-        // Without a best to measure against, any lap passes, so a slow one
-        // must not remove corners.
-        const mayRemove =
-          state.bestLapLoaded && Number.isFinite(state.bestLapTimeSec);
         detectCornersLater(
           get,
           bridge,
@@ -1595,10 +1608,15 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
   reloadDetectedCorners: async (bridge) => {
     if (!bridge || get().trackId === null) return;
     const generation = sessionGeneration;
+    const reload = ++cornersReloadGeneration;
+    const current = () =>
+      generation === sessionGeneration && reload === cornersReloadGeneration;
+    if (!reloadingCorners) cornersLoadedBeforeReload = cornersLoaded;
+    reloadingCorners = true;
     cornersLoaded = false;
     try {
       const stored = await readStoredCorners(bridge, get());
-      if (generation !== sessionGeneration) return;
+      if (!current()) return;
       cornersSavable = true;
       if (stored) {
         knownCorners = stored;
@@ -1607,11 +1625,20 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
         saveKnownCorners(bridge, get());
       }
     } catch (e) {
-      if (generation !== sessionGeneration) return;
+      if (!current()) return;
       cornersSavable = false;
       logger.warn('[LapTrace] Failed to reload detected corners', e);
     }
+    reloadingCorners = false;
     cornersLoaded = true;
+  },
+
+  cancelDetectedCornersReload: () => {
+    if (!reloadingCorners) return;
+    cornersReloadGeneration++;
+    reloadingCorners = false;
+    // The session's first read may have finished meanwhile.
+    cornersLoaded ||= cornersLoadedBeforeReload;
   },
 
   clearOptimalLap: async (bridge) => {
@@ -1644,6 +1671,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     cornersToShow = false;
     cornersLoaded = false;
     cornersSavable = false;
+    reloadingCorners = false;
     promotedBest = null;
     reloadingBest = false;
     heldBest = null;

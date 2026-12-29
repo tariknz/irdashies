@@ -677,6 +677,8 @@ export const LastCornerPanel = ({
     [noticesKey]
   );
 
+  const hasNotice = !!notice;
+
   useEffect(() => {
     const el = container.current;
     if (!el || typeof ResizeObserver === 'undefined') {
@@ -704,9 +706,16 @@ export const LastCornerPanel = ({
         (width === null ? 0 : noticeHeightFor(noticeTexts, width, fontSize));
       const labelAt = (slot: number) => entries[slot - heroOffset]?.label;
       // At least one line always shows: a panel that has been switched on but
-      // renders nothing reads as broken rather than as short of room.
-      let fitting = 1;
+      // renders nothing reads as broken rather than as short of room. An empty
+      // row gives way to the notice, which says more than it does.
+      const noticeOnly =
+        hasNotice &&
+        entries.length === 0 &&
+        width !== null &&
+        heightOfRows(1, hero, fontSize, labelAt, labelEm) > available;
+      let fitting = noticeOnly ? 0 : 1;
       while (
+        !noticeOnly &&
         fitting < requested &&
         heightOfRows(fitting + 1, hero, fontSize, labelAt, labelEm) <= available
       ) {
@@ -728,6 +737,7 @@ export const LastCornerPanel = ({
     heroOffset,
     labelEm,
     noticeTexts,
+    hasNotice,
   ]);
 
   // With a single slot the hero *is* the history, so retiring it would leave
