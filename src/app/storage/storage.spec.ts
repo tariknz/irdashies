@@ -142,6 +142,108 @@ it.each(['direct', 'queued'])(
   }
 );
 
+it.each(['race', 'default'])(
+  'does not replay a failed profile deletion during an unrelated save (active %s)',
+  async (currentProfile) => {
+    vi.resetModules();
+    vi.doMock('electron', () => ({ app: { getPath: () => dir } }));
+    try {
+      const initial = {
+        profiles: { default: { id: 'default' }, race: { id: 'race' } },
+        dashboards: {
+          default: { widgets: [] },
+          race: { widgets: [{ id: 'fuel' }] },
+        },
+        currentProfile,
+      };
+      await fs.writeFile(file, JSON.stringify(initial));
+      const { deleteProfile } = await import('./dashboards');
+      const storage = await import('./storage');
+      vi.spyOn(fs, 'rename').mockRejectedValueOnce(
+        Object.assign(new Error(), { code: 'ENOSPC' })
+      );
+      await expect(deleteProfile('race')).rejects.toMatchObject({
+        code: 'ENOSPC',
+      });
+      expect(storage.readData('profiles')).toEqual(initial.profiles);
+      expect(storage.readData('dashboards')).toEqual(initial.dashboards);
+      expect(storage.readData('currentProfile')).toBe(currentProfile);
+      await storage.writeDataAsync('showProfileBanner', false);
+      expect(JSON.parse(await fs.readFile(file, 'utf8'))).toEqual({
+        ...initial,
+        showProfileBanner: false,
+      });
+      await Promise.all([
+        deleteProfile('race'),
+        storage.writeDataAsync('showProfileBanner', true),
+      ]);
+      expect(JSON.parse(await fs.readFile(file, 'utf8'))).toEqual({
+        profiles: { default: initial.profiles.default },
+        dashboards: { default: initial.dashboards.default },
+        currentProfile: 'default',
+        showProfileBanner: true,
+      });
+    } finally {
+      vi.doUnmock('electron');
+    }
+  }
+);
+
+it('preserves a profile switch made while deleting the active profile', async () => {
+  vi.resetModules();
+  vi.doMock('electron', () => ({ app: { getPath: () => dir } }));
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  try {
+    await fs.writeFile(
+      file,
+      JSON.stringify({
+        profiles: {
+          default: { id: 'default' },
+          race: { id: 'race' },
+          practice: { id: 'practice' },
+        },
+        dashboards: {
+          default: { widgets: [] },
+          race: { widgets: [] },
+          practice: { widgets: [] },
+        },
+        currentProfile: 'race',
+      })
+    );
+    const { deleteProfile, setCurrentProfile, getCurrentProfileId } =
+      await import('./dashboards');
+    const { onDashboardUpdated } = await import('./dashboardEvents');
+    const updated = vi.fn();
+    onDashboardUpdated(updated);
+    const { saveConfigChange } = await import('./configChange');
+    const rename = fs.rename.bind(fs);
+    const calls = vi
+      .spyOn(fs, 'rename')
+      .mockImplementationOnce(async (from, to) => {
+        await gate;
+        await rename(from, to);
+      });
+    const deleting = deleteProfile('race');
+    await vi.waitFor(() => expect(calls).toHaveBeenCalledOnce());
+    const switching = saveConfigChange(() =>
+      setCurrentProfile('practice', true)
+    );
+    release();
+    await Promise.all([deleting, switching]);
+    expect(getCurrentProfileId()).toBe('practice');
+    expect(updated).not.toHaveBeenCalled();
+    const disk = JSON.parse(await fs.readFile(file, 'utf8'));
+    expect(disk.currentProfile).toBe('practice');
+    expect(disk.dashboards).not.toHaveProperty('race');
+  } finally {
+    release();
+    vi.doUnmock('electron');
+  }
+});
+
 it('never overwrites a configuration it could not parse', async () => {
   await fs.writeFile(file, '{unfinished');
   await expect(writeDataAsync('dashboards', {}, file)).rejects.toThrow();

@@ -7,6 +7,9 @@ import logger from '../logger';
 
 const MAX_CALIBRATION_TRACKS = 10000;
 
+const parseCalibration = (text: string): unknown =>
+  JSON.parse(text.replace(/^\uFEFF/, ''));
+
 const safeReadError = (error: unknown): unknown =>
   error instanceof SyntaxError
     ? 'Invalid JSON'
@@ -107,7 +110,7 @@ export class PitLaneDataStore {
       let bytes: Buffer | undefined;
       try {
         bytes = await fsp.readFile(this.filePath);
-        const parsed: unknown = JSON.parse(bytes.toString('utf8'));
+        const parsed: unknown = parseCalibration(bytes.toString('utf8'));
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
           throw new TypeError('Invalid pit lane data');
         }
@@ -390,7 +393,7 @@ export class PitLaneDataStore {
     this.writing = Promise.resolve();
     this.dirty = false;
     const previous = (await this.load()).data;
-    const parsed: unknown = JSON.parse(
+    const parsed: unknown = parseCalibration(
       await fsp.readFile(this.filePath, 'utf8')
     );
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))

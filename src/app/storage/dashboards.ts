@@ -17,7 +17,13 @@ import {
   normalizeWidgetScale,
   WIDGET_SCALE,
 } from '@irdashies/types';
-import { readData, readDataAsync, writeData, writeDataAsync } from './storage';
+import {
+  commitConfigChange,
+  readData,
+  readDataAsync,
+  writeData,
+  writeDataAsync,
+} from './storage';
 import {
   writeFile,
   mkdir,
@@ -852,35 +858,35 @@ export const createProfile = (name: string): DashboardProfile => {
 /**
  * Delete a profile and its associated dashboard
  */
-export const deleteProfile = (profileId: string): void => {
-  if (profileId === 'default') {
-    throw new Error('Cannot delete the Default');
-  }
+export const deleteProfile = async (profileId: string): Promise<void> => {
+  if (profileId === 'default') throw new Error('Cannot delete the Default');
+  if (getCurrentProfileId() === profileId) emitBeforeProfileChange();
 
-  const profiles = readData<Record<string, DashboardProfile>>(PROFILES_KEY);
-  if (profiles && profiles[profileId]) {
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { [profileId]: removed, ...remainingProfiles } = profiles;
-    writeData(PROFILES_KEY, remainingProfiles);
-  }
-
-  const dashboards = listDashboards();
-  if (dashboards[profileId]) {
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { [profileId]: removed, ...remainingDashboards } = dashboards;
-    writeData(DASHBOARDS_KEY, remainingDashboards);
-    emitDashboardsSaved();
-  }
-
-  const currentProfileId = getCurrentProfileId();
-  if (currentProfileId === profileId) {
-    // Don't emit events when auto-switching during deletion
-    setCurrentProfile('default', true);
-    // But do emit one update event for the new dashboard
+  let switchedToDefault = false;
+  await commitConfigChange((contents) => {
+    // Re-evaluate at commit time in case a shortcut switched profiles during I/O.
+    switchedToDefault = contents[CURRENT_PROFILE_KEY] === profileId;
+    const profiles = {
+      ...(contents[PROFILES_KEY] as Record<string, DashboardProfile>),
+    };
+    const dashboards = {
+      ...(contents[DASHBOARDS_KEY] as Record<string, DashboardLayout>),
+    };
+    Reflect.deleteProperty(profiles, profileId);
+    Reflect.deleteProperty(dashboards, profileId);
+    return {
+      ...contents,
+      [PROFILES_KEY]: profiles,
+      [DASHBOARDS_KEY]: dashboards,
+      [CURRENT_PROFILE_KEY]: switchedToDefault
+        ? 'default'
+        : contents[CURRENT_PROFILE_KEY],
+    };
+  });
+  emitDashboardsSaved();
+  if (switchedToDefault && getCurrentProfileId() === 'default') {
     const dashboard = getDashboard('default');
-    if (dashboard) {
-      emitDashboardUpdated(dashboard);
-    }
+    if (dashboard) emitDashboardUpdated(dashboard);
   }
 };
 

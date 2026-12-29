@@ -221,7 +221,7 @@ export const dashboardBridge: DashboardBridge = {
     return saveConfigChange(() => cloneProfile(profileId));
   },
   deleteProfile: async (profileId: string) => {
-    await saveConfigChange(() => deleteProfile(profileId));
+    await deleteProfile(profileId);
   },
   renameProfile: async (profileId: string, newName: string) => {
     await saveConfigChange(() => renameProfile(profileId, newName));

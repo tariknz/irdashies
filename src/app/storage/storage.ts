@@ -23,23 +23,38 @@ const queuedSnapshots = new Map<string, Promise<void>>();
 // reading the file and so not yet in writeQueue.
 const pendingAsyncWrites = new Set<Promise<void>>();
 
-const persist = (filePath: string): Promise<void> => {
+type ConfigChange = (contents: Readonly<Contents>) => Contents;
+
+// Destructive changes get their own queue slot. Stage them on a copy and
+// reapply to the latest cache only after rename, preserving concurrent edits.
+export const commitConfigChange = (change: ConfigChange) =>
+  persist(FILEPATH, change);
+
+const persist = (filePath: string, change?: ConfigChange): Promise<void> => {
   const queued = queuedSnapshots.get(filePath);
-  if (queued) return queued;
+  if (queued && !change) return queued;
   const previous = writeQueue.get(filePath) ?? Promise.resolve();
   const next = previous
     .catch(() => undefined)
     .then(async () => {
-      queuedSnapshots.delete(filePath);
+      if (queuedSnapshots.get(filePath) === next)
+        queuedSnapshots.delete(filePath);
+      if (!cache.has(filePath)) {
+        const loaded = await loadContents(filePath);
+        if (!cache.has(filePath)) cache.set(filePath, loaded);
+      }
       const temp = filePath + '.' + process.pid + '.tmp';
       for (let attempt = 0; ; attempt++) {
         try {
+          const current = cache.get(filePath) ?? {};
           await fsp.writeFile(
             temp,
-            JSON.stringify(cache.get(filePath)),
+            JSON.stringify(change ? change(current) : current),
             'utf8'
           );
           await fsp.rename(temp, filePath);
+          if (change)
+            cache.set(filePath, change(cache.get(filePath) ?? current));
           if (filePath === FILEPATH) reportStorageResult('config');
           return;
         } catch (error) {
@@ -58,7 +73,8 @@ const persist = (filePath: string): Promise<void> => {
         }
       }
     });
-  queuedSnapshots.set(filePath, next);
+  if (change) queuedSnapshots.delete(filePath);
+  else queuedSnapshots.set(filePath, next);
   const tail = next.catch(() => undefined);
   writeQueue.set(filePath, tail);
   void tail.then(() => {
