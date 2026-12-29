@@ -41,11 +41,12 @@ const persist = (filePath: string): Promise<void> => {
           return;
         } catch (error) {
           const code = (error as NodeJS.ErrnoException).code;
-          if (
-            attempt >= 2 ||
-            !code ||
-            !['UNKNOWN', 'EBUSY', 'EACCES', 'EPERM'].includes(code)
-          ) {
+          const retryable =
+            code === 'UNKNOWN' ||
+            code === 'EBUSY' ||
+            code === 'EACCES' ||
+            code === 'EPERM';
+          if (attempt >= 2 || !retryable) {
             await fsp.unlink(temp).catch(() => undefined);
             throw error;
           }
