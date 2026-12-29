@@ -11,7 +11,8 @@ export const isLiveHistorySource = () =>
 
 export function followTelemetrySource(
   onSession: (session: Session) => void,
-  onFrame: (telemetry: Telemetry) => void
+  onFrame: (telemetry: Telemetry) => void,
+  onSourceChanged?: () => void
 ): () => void {
   let unsubscribeSession: (() => void) | undefined;
   let unsubscribeTelemetry: (() => void) | undefined;
@@ -24,6 +25,7 @@ export function followTelemetrySource(
   };
   const bindSource = () => {
     unsubscribeSource();
+    onSourceChanged?.();
     const bridge = getCurrentBridge();
     unsubscribeSession = bridge?.onSessionData(onSession);
     unsubscribeTelemetry = bridge?.onTelemetry(onFrame);

@@ -534,6 +534,7 @@
   "league.leagueName.ariaLabel": "Nome da liga",
   "league.leagues": "Ligas",
   "league.loadFromFile": "Carregar de ficheiro",
+  "league.loadFromFileTooltip": "Carregar de ficheiro (JSON / CSV)",
   "league.nameOfClass.ariaLabel": "Nome da classe {{number}}",
   "league.nameOfClass.placeholder": "Nome da classe",
   "league.neverHideOwnCar.description": "Mesmo que uma regra ou a opção de recurso o ocultasse.",

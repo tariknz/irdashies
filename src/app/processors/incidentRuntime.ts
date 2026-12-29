@@ -26,6 +26,7 @@ export interface IncidentRuntimeOptions {
 
 export class IncidentRuntime {
   private readonly processor: IncidentProcessor;
+  private thresholds?: IncidentThresholds;
   private enabled = true;
   private replayPaused = false;
   private readonly event = new HistoryEvent();
@@ -114,7 +115,12 @@ export class IncidentRuntime {
     this.metrics.markEnd('incidentPublication');
   }
 
+  getThresholds(): IncidentThresholds | undefined {
+    return this.thresholds;
+  }
+
   updateThresholds(thresholds: IncidentThresholds): void {
+    this.thresholds = thresholds;
     this.processor.updateThresholds(thresholds);
   }
 

@@ -1,3 +1,8 @@
+import {
+  serializeRebuild,
+  stageRebuild,
+  type RebuildBatch,
+} from './rebuildArchive';
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import type { LapHistorySnapshot } from '@irdashies/types';
@@ -378,9 +383,12 @@ export async function loadLapHistory(
 ): Promise<PersistedLapHistory | null> {
   if (!hasSessionId(sessionId)) return null;
   const filePath = getFilePath(sessionId, storageDir);
-  const entry = caches.get(filePath);
-  if (entry) await entry.writer.flush();
-  return readLapHistoryFile(filePath);
+  let stored: PersistedLapHistory | null = null;
+  await serializeRebuild(filePath, async () => {
+    await caches.get(filePath)?.writer.flush();
+    stored = await readLapHistoryFile(filePath);
+  });
+  return stored;
 }
 
 /** One stored session of an event, or null when it was not recorded. */
@@ -535,4 +543,48 @@ export function __resetForTests(): void {
   caches.clear();
   removals.clear();
   pendingSaves.clear();
+}
+
+export async function replaceLapHistory(
+  sessionId: string,
+  snapshots: ReadonlyMap<number, LapHistorySnapshot>,
+  storageDir = getStorageDir(),
+  batch?: RebuildBatch
+): Promise<void> {
+  if (!isArchiveFileId(sessionId) || snapshots.size > MAX_SESSIONS_PER_FILE)
+    throw new Error('Invalid rebuild lap history');
+  const sessions = new Map<number, LapHistorySnapshot>();
+  for (const [num, snapshot] of snapshots) {
+    if (!hasCrossings(snapshot)) continue;
+    if (
+      !isSessionKey(String(num)) ||
+      snapshot.sessionNum !== num ||
+      !isLapHistorySnapshot(snapshot)
+    )
+      throw new Error('Invalid rebuild lap session');
+    sessions.set(num, copySnapshot(snapshot));
+  }
+  const file = getFilePath(sessionId, storageDir);
+  await stageRebuild(batch, (target) =>
+    serializeRebuild(
+      file,
+      async () => {
+        const entry = await ensureCache(file);
+        await entry.loaded;
+        await entry.writer.flush();
+        await entry.writer.pause();
+        target.hold(entry.writer.resume);
+        target.stage(
+          file,
+          JSON.stringify(serializeLapHistory(sessions)),
+          () => {
+            entry.sealed = sessions;
+          },
+          () =>
+            caches.get(file) === entry && !entry.live && !entry.writer.isDirty()
+        );
+      },
+      target
+    )
+  );
 }

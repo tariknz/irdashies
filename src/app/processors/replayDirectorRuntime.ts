@@ -18,6 +18,7 @@ const CHANNEL = 'replay.timecode';
 export class ReplayDirectorRuntime {
   private readonly processor: ReplayTimecodeProcessor;
   private subscribers: number;
+  private suspended = false;
   private unsubscribeSession?: () => void;
   private unsubscribeTelemetry?: () => void;
   private eventId?: number;
@@ -27,7 +28,8 @@ export class ReplayDirectorRuntime {
   constructor(
     private readonly bus: ChannelBus,
     lifecycle: SessionLifecycle,
-    private readonly getTapeReplayStatus: () => unknown
+    private readonly getTapeReplayStatus: () => unknown,
+    private readonly scanning: () => boolean = () => false
   ) {
     this.processor = new ReplayTimecodeProcessor();
     this.subscribers = bus.subscriberCount(CHANNEL);
@@ -74,6 +76,12 @@ export class ReplayDirectorRuntime {
       this.driverInfo = session.DriverInfo;
     });
     this.unsubscribeTelemetry = bridge?.onTelemetry((telemetry: Telemetry) => {
+      if (this.scanning()) {
+        if (!this.suspended) this.resetPlayback();
+        this.suspended = true;
+        return;
+      }
+      this.suspended = false;
       if ((!this.subscribers && !this.processor.getCue()) || this.isInactive())
         return;
       const changed = this.processor.onFrame(telemetry);
@@ -83,7 +91,7 @@ export class ReplayDirectorRuntime {
   }
 
   private isInactive(): boolean {
-    return this.getTapeReplayStatus() !== null;
+    return this.scanning() || this.getTapeReplayStatus() !== null;
   }
 
   cut(): void {

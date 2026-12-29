@@ -5,6 +5,7 @@ export * from './SessionStore/SessionStore';
 export {
   findSessionDriver,
   leagueIncidents,
+  leaguePitStops,
   useLeagueDriverName,
   useLeagueView,
 } from './SessionStore/leagueView';
@@ -48,4 +49,5 @@ export * from './TrackTemperatureStore/TrackTemperatureStore';
 export * from './TrackTemperatureStore/TrackTemperatureStoreUpdater';
 
 export { useNativeWindowVisibility } from './shared/useNativeWindowVisibility';
+export * from './ReplayRebuildStore';
 export * from './ReplayTimecodeStore';

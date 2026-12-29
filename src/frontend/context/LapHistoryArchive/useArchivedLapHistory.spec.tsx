@@ -1,4 +1,9 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import {
+  useReplayContextStore,
+  INITIAL_REPLAY_CONTEXT,
+} from '../ReplayContextStore';
+import { useReplayRebuildStore } from '../ReplayRebuildStore/ReplayRebuildStore';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { LapHistoryBridge, LapHistorySnapshot } from '@irdashies/types';
 import { useArchivedLapHistory } from './useArchivedLapHistory';
@@ -14,8 +19,75 @@ const installBridge = (getArchived: LapHistoryBridge['getArchived']) => {
 
 describe('useArchivedLapHistory', () => {
   afterEach(() => {
+    useReplayContextStore.getState().reset();
     delete window.lapHistoryBridge;
     useSessionStore.getState().resetSession();
+  });
+
+  it('refetches the same session on a source change', async () => {
+    const select = (provenance: 'archived' | 'reconstructed') =>
+      act(() =>
+        useReplayContextStore.getState().setSnapshot({
+          ...INITIAL_REPLAY_CONTEXT,
+          mode: 'replayFile',
+          provenance,
+          subSessionId: '123',
+        })
+      );
+    select('archived');
+    installBridge(
+      vi
+        .fn()
+        .mockResolvedValueOnce(history(2))
+        .mockResolvedValueOnce({ ...history(2), version: 5 })
+    );
+    const { result } = renderHook(() => useArchivedLapHistory(2, '123'));
+    await waitFor(() => expect(result.current).toEqual(history(2)));
+    select('reconstructed');
+    await waitFor(() => expect(result.current?.version).toBe(5));
+  });
+  it('reloads the same session once a rescan completes', async () => {
+    const get = vi.fn().mockResolvedValue(history(2));
+    installBridge(get);
+    const { unmount, result } = renderHook(() =>
+      useArchivedLapHistory(2, '123')
+    );
+    await waitFor(() => expect(get).toHaveBeenCalledOnce());
+    act(() =>
+      useReplayRebuildStore.getState().setSnapshot({
+        version: 3,
+        status: {
+          kind: 'done',
+          incidentsTotal: 1,
+          lapsTotal: 3,
+          completedAt: 5,
+        },
+      })
+    );
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(result.current).toEqual(history(2)));
+    const loaded = result.current;
+    act(() =>
+      useReplayRebuildStore
+        .getState()
+        .setSnapshot({ version: 4, status: { kind: 'preparing' } })
+    );
+    expect(result.current).toBe(loaded);
+    expect(get).toHaveBeenCalledTimes(2);
+    act(() =>
+      useReplayRebuildStore.getState().setSnapshot({
+        version: 5,
+        status: {
+          kind: 'done',
+          incidentsTotal: 2,
+          lapsTotal: 4,
+          completedAt: 6,
+        },
+      })
+    );
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(3));
+    unmount();
+    useReplayRebuildStore.getState().reset();
   });
 
   it('shows the league classes of the replay session loaded for it', async () => {
