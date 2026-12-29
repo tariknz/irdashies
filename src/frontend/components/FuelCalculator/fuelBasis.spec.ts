@@ -404,3 +404,65 @@ it('uses community consumption before a measured lap without inventing a lap or 
   });
   expect(project({ ...energy, isReplay: true })?.avgLaps).toBe(0);
 });
+
+it.each([37, 77])(
+  'keeps community range separate from timed race distance with %i L',
+  (fuelLevel) => {
+    const timed = {
+      ...snapshot([]),
+      currentLap: 1,
+      sessionState: SessionState.Racing,
+      sessionLaps: 'unlimited',
+      sessionLapsRemain: TIMED_SESSION_LAPS,
+      sessionTimeRemain: 3600,
+      calculatedTotalRaceLaps: 0,
+      isFixedLapRace: false,
+      fuelLevel,
+      virtualEnergyPct: 40,
+      maxVirtualEnergy: 100,
+    };
+    const project = (data: FuelProjectionSnapshot) =>
+      applyFuelSettings(
+        buildFuelBasis(data, [], null, { fuel: 4, energy: 5 }),
+        0
+      );
+    for (const currentLap of [1, 0]) {
+      expect(project({ ...timed, currentLap })).toMatchObject({
+        rangeOnly: true,
+        avgLaps: 4,
+        lapsWithFuel: fuelLevel / 4,
+        lapsWithBudget: 8,
+        lapsRemaining: 0,
+        totalLaps: 0,
+        canFinish: false,
+        stopsRemaining: undefined,
+        targetScenarios: [],
+        fuelToFinish: 0,
+      });
+    }
+    expect(
+      project({
+        ...timed,
+        virtualEnergyPct: undefined,
+        maxVirtualEnergy: undefined,
+      })
+    ).toMatchObject({
+      rangeOnly: true,
+      canFinish: false,
+      stopsRemaining: undefined,
+      lapsWithBudget: fuelLevel / 4,
+    });
+    expect(
+      project({
+        ...timed,
+        hasValidRaceEstimate: true,
+        calculatedTotalRaceLaps: 41,
+        estimatedLapsRemaining: 40,
+      })
+    ).toMatchObject({
+      lapsRemaining: 40,
+      totalLaps: 41,
+      canFinish: false,
+    });
+  }
+);

@@ -64,6 +64,7 @@ export const FuelCalculatorConsumptionGrid: React.FC<
 
   const isTesting =
     sessionType === 'Offline Testing' || sessionType === 'Practice';
+  const rangeOnly = liveFuelData?.rangeOnly || displayData?.rangeOnly;
   const isRace = sessionType === 'Race';
 
   const frozenLapsRemaining = displayData?.lapsRemaining || 0;
@@ -173,7 +174,7 @@ export const FuelCalculatorConsumptionGrid: React.FC<
     isValid: boolean;
     hideRefuel?: boolean;
   }) => {
-    if (!data.isValid || data.hideRefuel) return '--';
+    if (rangeOnly || !data.isValid || data.hideRefuel) return '--';
     return `+${fmtFuel(data.refuel)}`;
   };
 
@@ -181,7 +182,7 @@ export const FuelCalculatorConsumptionGrid: React.FC<
     fitsInTank: boolean;
     isValid: boolean;
   }) => {
-    if (!data.isValid) return 'text-slate-300';
+    if (rangeOnly || !data.isValid) return 'text-slate-300';
     return data.fitsInTank ? 'text-emerald-400' : 'text-red-400';
   };
 
@@ -201,7 +202,8 @@ export const FuelCalculatorConsumptionGrid: React.FC<
   const avg10 = displayData?.avg10Laps || 0;
   const pitWindowOpen = frozenPitWindowOpen;
   const pitWindowClose = displayData?.pitWindowClose ?? 0;
-  const hasStrategy = isRace && avg > 0 && !displayData?.energyUnverified;
+  const hasStrategy =
+    !rangeOnly && isRace && avg > 0 && !displayData?.energyUnverified;
 
   const showVirtualEnergy =
     (settings?.showVirtualEnergy ?? true) && !!displayData?.isEnergyLimited;

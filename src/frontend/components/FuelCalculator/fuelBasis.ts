@@ -472,6 +472,27 @@ export const applyFuelSettings = (
     totalLaps = Math.ceil(calculatedTotalRaceLaps);
     lapsRemaining = estimatedLapsRemaining;
     lapsRemainingRefuel = lapsRemaining;
+  } else if (isRace && !laps && sessionLapsRemain === TIMED_SESSION_LAPS) {
+    // Community consumption gives tank range, never pace. Keep the strategy
+    // unknown until the race projection or a measured lap supplies distance.
+    return {
+      ...emptyCalculation,
+      rangeOnly: true,
+      avgLaps,
+      lapsWithFuel,
+      lapsWithEnergy,
+      lapsWithBudget: energyUnverified
+        ? undefined
+        : Math.min(lapsWithFuel, lapsWithEnergy ?? Infinity),
+      avgVirtualEnergyPerLap: useEnergyBudget
+        ? avgVirtualEnergyPerLap
+        : undefined,
+      energyUnverified,
+      lapsRemaining: 0,
+      totalLaps: 0,
+      stopsRemaining: undefined,
+      confidence: 'very-low',
+    };
   } else if (basis.raceStartTimeRemaining !== undefined) {
     // Stored laps can supply pace before the simulator has a class estimate.
     // Neither the grid countdown nor the range of the tank is a race limit.
@@ -987,6 +1008,7 @@ export const finishedRace = (
   calculation: FuelCalculation
 ): FuelCalculation => ({
   ...calculation,
+  rangeOnly: false,
   lapsRemaining: 0,
   fuelToFinish: 0,
   fuelToAdd: 0,

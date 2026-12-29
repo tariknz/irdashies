@@ -171,6 +171,7 @@ export const FuelCalculatorDisplay = ({
         // 4. The last finished lap count has changed (crucial for catching the update after crossing the line)
         if (
           !prev ||
+          prev.rangeOnly !== fuelData.rangeOnly ||
           prev.currentLap !== fuelData.currentLap ||
           (prev.avgLaps === 0 && fuelData.avgLaps > 0) ||
           (prev.energyUnverified &&
@@ -257,6 +258,7 @@ export const FuelCalculatorDisplay = ({
           />
         );
       case 'fuelScenarios':
+        if (fuelData?.rangeOnly || frozenFuelData?.rangeOnly) return null;
         return (
           <FuelCalculatorPitScenarios
             {...widgetProps}
@@ -270,6 +272,7 @@ export const FuelCalculatorDisplay = ({
       case 'historyGraph':
         return <FuelHistory {...widgetProps} />;
       case 'fuelTargetMessage':
+        if (fuelData?.rangeOnly || frozenFuelData?.rangeOnly) return null;
         return (
           <FuelCalculatorTargetMessage
             {...widgetProps}
@@ -281,6 +284,7 @@ export const FuelCalculatorDisplay = ({
         return <FuelCalculatorConfidence {...widgetProps} />;
 
       case 'fuelEconomyPredict':
+        if (fuelData?.rangeOnly || frozenFuelData?.rangeOnly) return null;
         return (
           <FuelCalculatorEconomyPredict
             {...widgetProps}
@@ -289,6 +293,7 @@ export const FuelCalculatorDisplay = ({
           />
         );
       case 'fuelAtFinish':
+        if (fuelData?.rangeOnly || frozenFuelData?.rangeOnly) return null;
         return (
           <FuelCalculatorFinishFuel
             {...widgetProps}
