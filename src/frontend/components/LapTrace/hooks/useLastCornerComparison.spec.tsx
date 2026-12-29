@@ -1170,6 +1170,26 @@ describe('useLastCornerComparison', () => {
       expect(result.current[0]?.brakePointDeltaM).toBe(7);
     });
 
+    it('reports how much faster the driver was just before braking', () => {
+      seedReferenceWithBrakeEvent(950);
+      const { result } = renderHook(() => useLastCornerComparison(true));
+      drive(0.1, 0.19, REFERENCE_SPEED_MS + 3);
+      setLiveBrakeOn(957);
+      drive(0.1905, 0.26, REFERENCE_SPEED_MS + 1);
+
+      // The reference is at 20 m/s up to its brake point, then 8 m/s slower.
+      expect(result.current[0]?.brakingSpeedDeltaMs).toBeCloseTo(3);
+    });
+
+    it('has no braking speed where either of them did not brake', () => {
+      seedReferenceWithBrakeEvent(950);
+      const { result } = renderHook(() => useLastCornerComparison(true));
+      drive(0.1, 0.26);
+
+      expect(result.current[0]).toBeDefined();
+      expect(result.current[0]?.brakingSpeedDeltaMs).toBeNull();
+    });
+
     it('reports how many metres earlier the driver braked than the reference', () => {
       seedReferenceWithBrakeEvent(980);
       const { result } = renderHook(() => useLastCornerComparison(true));

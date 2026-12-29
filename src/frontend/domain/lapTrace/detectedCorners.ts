@@ -112,7 +112,7 @@ interface BrakingZone {
 }
 
 /** Where the car is slowest over [fromM, toM]. */
-const slowestPointM = (
+export const slowestPointM = (
   samples: LapTraceSamples,
   fromM: number,
   toM: number
@@ -129,7 +129,10 @@ const slowestPointM = (
       slowestM = samples.distanceM[i];
     }
   }
-  return slowestM;
+  // Still slowing down at the end, which can lie between two samples.
+  return valueAtDistance(samples, samples.speed, toM) < slowest
+    ? toM
+    : slowestM;
 };
 
 /**
@@ -393,18 +396,25 @@ export const detectedSections = (
 
 /**
  * The reference lap's brake point for each corner: the first inside its stretch,
- * or up to DETECTED_BRAKE_LOOKBACK_M before it.
+ * or up to DETECTED_BRAKE_LOOKBACK_M before it. Where the next corner starts at
+ * its end, a point that close to it is the next one's alone.
  */
 export const brakePointsWithin = (
   sections: readonly LovelyTrackSection[],
   brakePointsM: Float32Array,
   trackLengthM: number
 ): (number | null)[] =>
-  sections.map(
-    ({ start_pct, end_pct }) =>
-      brakePointsM.find(
-        (pointM) =>
-          pointM >= start_pct * trackLengthM - DETECTED_BRAKE_LOOKBACK_M &&
-          pointM < end_pct * trackLengthM
-      ) ?? null
-  );
+  sections.map(({ start_pct, end_pct }, i) => {
+    const fromM = start_pct * trackLengthM - DETECTED_BRAKE_LOOKBACK_M;
+    const next = sections[i + 1];
+    const endM = end_pct * trackLengthM;
+    const toM = next
+      ? Math.min(
+          endM,
+          next.start_pct * trackLengthM - DETECTED_BRAKE_LOOKBACK_M
+        )
+      : endM;
+    return (
+      brakePointsM.find((pointM) => pointM >= fromM && pointM < toM) ?? null
+    );
+  });

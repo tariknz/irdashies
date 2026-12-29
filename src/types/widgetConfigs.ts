@@ -1246,11 +1246,16 @@ export interface LapTraceConfig {
    * Positive (green) means the driver carried more.
    */
   showLastCornerApexSpeed: boolean;
+  /**
+   * Delta between the highest speed each lap reached just before braking for
+   * the corner. Positive (green) means the driver arrived faster.
+   */
+  showLastCornerBrakingSpeed: boolean;
   showLastCornerTotalTime: boolean;
   lastCornerFlashFaster: boolean;
   /** Column order for the last-corner history panel. */
   lastCornerDisplayOrder?: LastCornerDisplayColumn[];
-  /** Unit for the apex-speed delta. 'auto' follows iRacing's DisplayUnits. */
+  /** Unit for both speed deltas. 'auto' follows iRacing's DisplayUnits. */
   lastCornerSpeedUnit: 'mph' | 'km/h' | 'auto';
   /**
    * How a corner is named. 'name' uses the track data's own name and wraps it
@@ -1330,6 +1335,7 @@ export type LastCornerDisplayColumn =
   | 'corner'
   | 'cornerTime'
   | 'cornerTimeDelta'
+  | 'brakingSpeedDelta'
   | 'brakePointDelta'
   | 'apexSpeedDelta';
 

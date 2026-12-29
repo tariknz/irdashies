@@ -132,6 +132,7 @@ const LAST_CORNER_DISPLAY_LABEL_KEYS = {
   corner: 'settings.column.corner',
   cornerTime: 'settings.column.cornerTime',
   cornerTimeDelta: 'settings.column.cornerTimeDelta',
+  brakingSpeedDelta: 'settings.column.brakingSpeedDelta',
   brakePointDelta: 'settings.column.brakePointDelta',
   apexSpeedDelta: 'settings.column.minSpeedDelta',
 } as const;
@@ -1068,6 +1069,8 @@ export const LapTraceSettings = ({
                                   settings.config.showLastCornerTotalTime) ||
                                 (item.id === 'cornerTimeDelta' &&
                                   settings.config.showLastCornerTime) ||
+                                (item.id === 'brakingSpeedDelta' &&
+                                  settings.config.showLastCornerBrakingSpeed) ||
                                 (item.id === 'brakePointDelta' &&
                                   settings.config.showLastCornerBrakeDelta) ||
                                 (item.id === 'apexSpeedDelta' &&
@@ -1083,6 +1086,10 @@ export const LapTraceSettings = ({
                                 } else if (item.id === 'cornerTimeDelta') {
                                   handleConfigChange({
                                     showLastCornerTime: enabled,
+                                  });
+                                } else if (item.id === 'brakingSpeedDelta') {
+                                  handleConfigChange({
+                                    showLastCornerBrakingSpeed: enabled,
                                   });
                                 } else if (item.id === 'brakePointDelta') {
                                   handleConfigChange({

@@ -122,6 +122,40 @@ describe('LastCornerPanel', () => {
     expect(screen.queryByText('+2.4')).toBeNull();
   });
 
+  it('shows the top braking speed only when switched on, green when faster', () => {
+    const entries = [entry({ brakingSpeedDelta: 3.1 })];
+    const { rerender } = render(
+      <LastCornerPanel {...defaultProps} entries={entries} />
+    );
+    expect(screen.queryByText('+3.1')).toBeNull();
+
+    rerender(
+      <LastCornerPanel {...defaultProps} entries={entries} showBrakingSpeed />
+    );
+    expect(colourOf('+3.1')).toContain('text-green-400');
+    // Beside the minimum speed, not instead of it.
+    expect(screen.getByText('+2.4')).toBeTruthy();
+
+    rerender(
+      <LastCornerPanel
+        {...defaultProps}
+        entries={[entry({ brakingSpeedDelta: -3.1 })]}
+        showBrakingSpeed
+      />
+    );
+    expect(colourOf('-3.1')).toContain('text-red-400');
+
+    // The reference or the driver took the corner without braking.
+    rerender(
+      <LastCornerPanel
+        {...defaultProps}
+        entries={[entry({ brakingSpeedDelta: null })]}
+        showBrakingSpeed
+      />
+    );
+    expect(screen.getAllByText('km/h')).toHaveLength(1);
+  });
+
   it('renders every configured slot even with no history yet', () => {
     render(<LastCornerPanel {...defaultProps} entries={[]} count={3} />);
 

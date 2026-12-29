@@ -1,5 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { LastCornerPanel, type LastCornerPanelEntry } from './LastCornerPanel';
+import { useT } from '@irdashies/i18n';
+import {
+  LastCornerPanel,
+  type LastCornerPanelEntry,
+  type LastCornerPanelProps,
+} from './LastCornerPanel';
 
 const entry = (
   sectionId: string,
@@ -144,6 +149,21 @@ export const TimeOnly: Story = {
   args: { showBrakeDelta: false, showApexSpeed: false },
 };
 
+/**
+ * The top speed just before braking beside the other columns. T3 was taken
+ * without braking, so it has neither that nor a brake-point delta.
+ */
+export const TopBrakingSpeed: Story = {
+  args: {
+    showBrakingSpeed: true,
+    entries: [
+      { ...sequence[0], brakingSpeedDelta: 3.4 },
+      { ...sequence[1], brakingSpeedDelta: -1.7 },
+      { ...sequence[2], brakePointDeltaM: null, brakingSpeedDelta: null },
+    ],
+  },
+};
+
 /** Brake-point delta switched off, the way it renders for anyone who only wants time/speed. */
 export const NoBrakePointDelta: Story = {
   args: { showBrakeDelta: false },
@@ -222,40 +242,70 @@ export const LatestCornerEmphasis: Story = {
   args: { latestScale: 1.5 },
 };
 
-const DETECTING =
-  'No corner data for this track. Detecting corners from your braking: 1 of 3 clean laps';
-const DETECTED =
-  'No corner data for this track. Corners detected from your braking.';
-const IMPORTED =
-  'No corner data for this track. Corners detected from the imported lap.';
-const FROM_MAP =
-  'No corner data for this track. Corners taken from the track map.';
-const NONE = 'Corners are not available for this track and layout';
-const notices = [DETECTING, DETECTED, NONE, IMPORTED];
+type NoticeState =
+  'detecting' | 'detected' | 'none' | 'imported' | 'fromTrackMap';
+
+/** The panel with a notice in the language chosen in the toolbar. */
+const PanelWithNotice = ({
+  state,
+  ...props
+}: LastCornerPanelProps & { state: NoticeState }) => {
+  const t = useT('widgets/laptrace');
+  const { fromTrackMap, ...whileDetecting } = {
+    detecting: t('lastCorner.detecting', { laps: 1, total: 3 }),
+    detected: t('lastCorner.detected'),
+    none: t('lastCorner.notAvailable'),
+    imported: t('lastCorner.detectedImported'),
+    fromTrackMap: t('lastCorner.fromTrackMap'),
+  };
+  return state === 'fromTrackMap' ? (
+    <LastCornerPanel
+      {...props}
+      notice={fromTrackMap}
+      notices={[fromTrackMap]}
+    />
+  ) : (
+    <LastCornerPanel
+      {...props}
+      notice={whileDetecting[state]}
+      notices={Object.values(whileDetecting)}
+    />
+  );
+};
+
+const withNotice = (state: NoticeState): Story['render'] =>
+  function NoticeStory(args) {
+    return <PanelWithNotice {...args} state={state} />;
+  };
 
 /** A track without corner data, before three clean laps have been driven. */
 export const DetectingCorners: Story = {
-  args: { entries: [], latestScale: 1.4, notice: DETECTING, notices },
+  args: { entries: [], latestScale: 1.4 },
+  render: withNotice('detecting'),
 };
 
 /** The same track once its corners are known. The panel keeps its size. */
 export const DetectedCorners: Story = {
-  args: { latestScale: 1.4, notice: DETECTED, notices },
+  args: { latestScale: 1.4 },
+  render: withNotice('detected'),
 };
 
 /** With a map of the track, its bends are the corners from the first lap. */
 export const CornersFromTrackMap: Story = {
-  args: { latestScale: 1.4, notice: FROM_MAP, notices: [FROM_MAP] },
+  args: { latestScale: 1.4 },
+  render: withNotice('fromTrackMap'),
 };
 
 /** An imported reference lap gives the corners before any lap is driven. */
 export const CornersFromImportedLap: Story = {
-  args: { latestScale: 1.4, notice: IMPORTED, notices },
+  args: { latestScale: 1.4 },
+  render: withNotice('imported'),
 };
 
 /** Three clean laps without braking, as on an oval: nothing to detect. */
 export const NoCornersToDetect: Story = {
-  args: { entries: [], latestScale: 1.4, notice: NONE, notices },
+  args: { entries: [], latestScale: 1.4 },
+  render: withNotice('none'),
 };
 
 /** Beside the trace in a short widget: the oldest rows make way for the notice. */
@@ -264,9 +314,8 @@ export const DetectedCornersShort: Story = {
     placement: 'right',
     latestScale: 1.4,
     showApexSpeed: false,
-    notice: DETECTED,
-    notices,
   },
+  render: withNotice('detected'),
   decorators: [
     (Story) => (
       <div className="flex h-[84px] w-[396px] flex-row gap-1.5 bg-slate-900 p-1.5">

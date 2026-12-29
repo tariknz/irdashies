@@ -107,7 +107,11 @@ let lapsDriven: number;
 /** To the end of the lap being driven, then a second into the next one. */
 const drive = async (
   apexesM: number[],
-  { topSpeedMs = 60, incidents = 0 } = {}
+  {
+    topSpeedMs = 60,
+    incidents = 0,
+    onLine = undefined as (() => Promise<void>) | undefined,
+  } = {}
 ) => {
   const { samples } = makeSyntheticLapTrace({
     trackLengthM: TRACK_M,
@@ -143,6 +147,7 @@ const drive = async (
         send({ lapDistPct: positionM / TRACK_M });
       }
     });
+    if (positionM === 1) await onLine?.();
     await settle();
   }
 };
@@ -686,6 +691,39 @@ describe('corner detection while driving', () => {
       // The lap that removed it was the quicker one there, and still counts.
       expect(state().referenceLap?.lapTimeSec).toBeLessThan(before);
       expect(laps.get('900001:gt3:optimal')?.lapTimeSec).toBeLessThan(before);
+    });
+
+    it('keeps the lap just finished when other corners are read at the line', async () => {
+      const { rerender } = renderHook(
+        ({ persist }) => useLapTraceRecorder('optimal', persist),
+        { initialProps: { persist: false } }
+      );
+      await settle();
+      for (let i = 0; i < 5; i += 1) await drive(CORNERS);
+      expect(shown()).toBe('optimal');
+      const before = state().referenceLap?.lapTimeSec ?? 0;
+
+      // Another window knows one of the corners only.
+      const stored: DetectedCornersRecord = {
+        schemaVersion: 1,
+        trackConfigName: 'Full',
+        trackLengthM: TRACK_M,
+        laps: 3,
+        corners: state()
+          .detectedCorners.slice(0, 1)
+          .map((corner) => ({ ...corner })),
+      };
+      let finishRead: (record: DetectedCornersRecord) => void = () => undefined;
+      readCorners.mockReturnValueOnce(
+        new Promise((resolve) => (finishRead = resolve))
+      );
+      rerender({ persist: true });
+      await drive(CORNERS, {
+        topSpeedMs: 62,
+        onLine: () => act(async () => finishRead(stored)),
+      });
+      expect(slowest()).toEqual([1000]);
+      expect(state().referenceLap?.lapTimeSec).toBeLessThan(before);
     });
 
     it('falls back to the best lap when no corner is left, and keeps the file', async () => {
