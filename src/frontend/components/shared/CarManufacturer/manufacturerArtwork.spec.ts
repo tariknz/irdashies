@@ -7,12 +7,21 @@ const artwork = import.meta.glob<string>(
 );
 
 it('keeps badges scalable without expensive first-paint effects', () => {
+  const parser = new DOMParser();
+  const namespace = 'http://www.w3.org/2000/svg';
   // Gradient and mask shaders stalled other overlays when a new make appeared.
   for (const [file, svg] of Object.entries(artwork)) {
-    expect(svg, file).toMatch(/<svg\b[^>]*\bviewBox=/);
-    expect(svg, file).not.toMatch(
-      /<(image|linearGradient|radialGradient|mask)\b/i
-    );
+    const document = parser.parseFromString(svg, 'image/svg+xml');
+    const root = document.documentElement;
+    expect(root.namespaceURI, file).toBe(namespace);
+    expect(root.localName, file).toBe('svg');
+    expect(root.getAttribute('viewBox'), file).toBeTruthy();
+    for (const tag of ['image', 'linearGradient', 'radialGradient', 'mask']) {
+      expect(
+        document.getElementsByTagNameNS(namespace, tag),
+        file
+      ).toHaveLength(0);
+    }
   }
 });
 
