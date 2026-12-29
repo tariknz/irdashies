@@ -1,6 +1,8 @@
 import { IRacingSDK } from '../../irsdk';
 import {
   getPitTimingCatalogue,
+  getCommunityPitMarkers,
+  onCommunityPitMarkersChanged,
   getCatalogueWithdrawal,
 } from '../../storage/pitTimingCatalogue';
 import { OverlayManager } from '../../overlayManager';
@@ -258,7 +260,16 @@ export async function publishIRacingSDKEvents(
               pitTimingCatalogue: getPitTimingCatalogue,
               catalogueWithdrawal: getCatalogueWithdrawal,
               persistence: pitStopModelStorage.getPitStopModelStore(),
-              onPitLaneChange: pitLaneStorage?.onPitLaneChange,
+              onPitLaneChange: (listener) => {
+                const offLocal = pitLaneStorage?.onPitLaneChange(listener);
+                const offCommunity = isTapeReplay
+                  ? undefined
+                  : onCommunityPitMarkersChanged(listener);
+                return () => {
+                  offLocal?.();
+                  offCommunity?.();
+                };
+              },
               pitLane: async (id, layout) => {
                 const saved = await pitLaneStorage
                   ?.getPitLaneDataForTrack(id)
@@ -269,8 +280,11 @@ export async function publishIRacingSDKEvents(
                     );
                     return null;
                   });
+                const community = isTapeReplay
+                  ? undefined
+                  : getCommunityPitMarkers(id);
                 if (saved?.pitEntrySource && saved.pitExitSource)
-                  return { saved };
+                  return { saved, community };
                 const { tracks } =
                   await import('../../../frontend/assets/data/tracks-bundle.json');
                 const track = (
@@ -281,6 +295,7 @@ export async function publishIRacingSDKEvents(
                 )[layout];
                 return {
                   saved,
+                  community,
                   lovely: {
                     pitEntryPct: track?.pitentry ?? null,
                     pitExitPct: track?.pitexit ?? null,

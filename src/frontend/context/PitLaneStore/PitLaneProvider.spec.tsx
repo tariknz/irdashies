@@ -62,6 +62,38 @@ const setLayout = (TrackName: string) =>
   );
 
 describe('PitLaneProvider layout selection', () => {
+  it('applies late community updates and withdrawals without persisting them as local crossings', async () => {
+    setLayout('interlagos gp');
+    render(<PitLaneProvider bridge={bridge} />);
+    await waitFor(() => expect(callbacks.size).toBe(1));
+    const publish = (
+      revision: number,
+      community?: PitLaneCalibration['community']
+    ) =>
+      act(() =>
+        callbacks.forEach((callback) =>
+          callback({
+            trackId: '47',
+            sourceId: 'test-source',
+            revision,
+            community,
+            data: { ...learned, pitExitSource: 'manual' },
+          })
+        )
+      );
+    publish(1, { pitEntryPct: 0.97, pitExitPct: 0.03 });
+    expect(usePitLaneStore.getState()).toMatchObject({
+      pitEntryPct: 0.97,
+      pitExitPct: learned.pitExitPct,
+    });
+    publish(2);
+    expect(usePitLaneStore.getState()).toMatchObject({
+      pitEntryPct: 0,
+      pitExitPct: learned.pitExitPct,
+    });
+    expect(bridge.updatePitLaneData).not.toHaveBeenCalled();
+  });
+
   it('starts with Lovely, then applies confirmations and edits independently', async () => {
     setLayout('interlagos gp');
     render(<PitLaneProvider bridge={bridge} />);

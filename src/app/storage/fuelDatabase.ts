@@ -1,7 +1,8 @@
 import { app } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
-import type { FuelLapData } from '../../types';
+import { summarizeConsumption, type SavedLap } from './consumption';
+import type { ActiveSimulator, FuelLapData } from '../../types';
 import logger from '../logger';
 import { createDebouncedAtomicWriter } from './debouncedAtomicWriter';
 import { reportStorageResult, storageErrorCode } from './storageStatus';
@@ -10,7 +11,7 @@ const MAX_FUEL_CONTEXTS = 500;
 const MAX_LAPS_PER_CONTEXT = 10;
 
 interface FuelStorageFormat {
-  laps: Record<string, FuelLapData[]>;
+  laps: Record<string, SavedLap[]>;
   /** Oldest to newest saved context, shared by laps and qualifying settings. */
   contextOrder?: string[];
   settings: Record<string, { qualifyMax: number | null }>;
@@ -103,7 +104,16 @@ export class FuelDatabase {
     return `${trackId}:${carName}`;
   }
 
-  public saveLap(trackId: string | number, carName: string, lap: FuelLapData) {
+  public consumptionSummary() {
+    return summarizeConsumption(this.data.laps);
+  }
+
+  public saveLap(
+    trackId: string | number,
+    carName: string,
+    lap: FuelLapData,
+    liveSimulator?: ActiveSimulator
+  ) {
     const key = this.getContextKey(trackId, carName);
     const history = this.data.laps[key] ?? [];
     if (
@@ -116,7 +126,7 @@ export class FuelDatabase {
     )
       return;
 
-    const saved = { ...lap, isHistorical: true };
+    const saved = { ...lap, liveSimulator, isHistorical: true };
     const newest = [saved, ...history]
       .sort((a, b) => b.timestamp - a.timestamp)
       .slice(0, MAX_LAPS_PER_CONTEXT);

@@ -7,6 +7,21 @@ import {
   type PitTimingCatalogue,
 } from '../../shared/pitTimingCatalogue';
 
+import type { ActiveSimulator } from '@irdashies/types';
+import {
+  consumptionKey,
+  parseConsumption,
+  type ConsumptionTable,
+} from './consumption';
+
+import {
+  parseMarkers,
+  positions,
+  changedTracks,
+  type MarkerTable,
+} from './communityPitMarkers';
+
+const MAX_DOWNLOAD_BYTES = MAX_CATALOGUE_BYTES * 3;
 const DAY = 24 * 60 * 60 * 1000;
 const DISK_RETRY = 5 * 60 * 1000;
 
@@ -14,7 +29,7 @@ async function download(response: Response) {
   if (
     response.status !== 200 ||
     !response.body ||
-    Number(response.headers.get('content-length')) > MAX_CATALOGUE_BYTES
+    Number(response.headers.get('content-length')) > MAX_DOWNLOAD_BYTES
   ) {
     await response.body?.cancel();
     return null;
@@ -27,23 +42,54 @@ async function download(response: Response) {
     const { value, done } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > MAX_CATALOGUE_BYTES) {
+    if (size > MAX_DOWNLOAD_BYTES) {
       await reader.cancel();
       return null;
     }
     chunks.push(Buffer.from(value));
   }
   const data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  if (size > MAX_CATALOGUE_BYTES && data?.version !== 3) return null;
+  return parseDownload(data);
+}
+
+function parseDownload(document: unknown) {
+  const combined =
+    document &&
+    typeof document === 'object' &&
+    'version' in document &&
+    document.version === 3;
+  if (
+    combined &&
+    (!('consumption' in document) ||
+      !('pit' in document) ||
+      Object.keys(document).length !== ('markers' in document ? 4 : 3))
+  )
+    return null;
+  const consumption =
+    combined && 'consumption' in document
+      ? parseConsumption(document.consumption)
+      : {};
+  const markers =
+    combined && 'markers' in document ? parseMarkers(document.markers) : {};
+  if (!consumption || !markers) return null;
+  const data = combined && 'pit' in document ? document.pit : document;
+  if (!data || typeof data !== 'object' || !('version' in data)) return null;
   if (
     (data?.version === 1 || data?.version === 2) &&
+    'withdrawn' in data &&
     data.withdrawn === true &&
     Object.keys(data).length === 2
   )
-    return 'withdrawn';
-  return parseCatalogue(data);
+    return { timings: 'withdrawn' as const, consumption, markers };
+  const timings = parseCatalogue(data);
+  return timings ? { timings, consumption, markers } : null;
 }
 
 export class PitTimingCatalogueCache {
+  consumption: ConsumptionTable = {};
+  markers: MarkerTable = {};
+  initialRefresh?: Promise<void>;
   private table?: PitTimingCatalogue;
   private checkedAt = -Infinity;
   private pending = true;
@@ -74,10 +120,21 @@ export class PitTimingCatalogueCache {
       const file = await open(this.file, 'r');
       try {
         const { size } = await file.stat();
-        if (size > MAX_CATALOGUE_BYTES) return;
+        if (size > MAX_DOWNLOAD_BYTES) return;
         // Disk holds consensus only. Fetch the database baselines on each launch.
         const data = JSON.parse(await file.readFile('utf8'));
-        if (data?.version === 1) this.table = parseCatalogue(data) ?? undefined;
+        if (
+          data?.version === 1 ||
+          (data?.version === 3 && data.pit?.version === 1)
+        ) {
+          const result = parseDownload(data);
+          if (result) {
+            this.consumption = result.consumption;
+            this.markers = result.markers;
+            this.table =
+              result.timings === 'withdrawn' ? undefined : result.timings;
+          }
+        }
       } finally {
         await file.close();
       }
@@ -93,7 +150,10 @@ export class PitTimingCatalogueCache {
         ([, row]) => row.source !== 'baseline'
       )
     );
-    if (!Object.keys(consensus).length) {
+    const hasCommunityData =
+      Object.keys(this.consumption).length > 0 ||
+      Object.keys(this.markers).length > 0;
+    if (!Object.keys(consensus).length && !hasCommunityData) {
       try {
         await rm(this.file, { force: true });
       } catch {
@@ -112,7 +172,22 @@ export class PitTimingCatalogueCache {
     }
     const temp = this.file + '.' + process.pid + '.tmp';
     try {
-      await writeFile(temp, JSON.stringify({ version: 1, timings: consensus }));
+      const pit = Object.keys(consensus).length
+        ? { version: 1, timings: consensus }
+        : { version: 1, withdrawn: true };
+      await writeFile(
+        temp,
+        JSON.stringify(
+          hasCommunityData
+            ? {
+                version: 3,
+                pit,
+                consumption: this.consumption,
+                markers: this.markers,
+              }
+            : pit
+        )
+      );
       await rename(temp, this.file);
       await rm(marker, { force: true });
     } finally {
@@ -128,8 +203,11 @@ export class PitTimingCatalogueCache {
       try {
         const response = await this.request();
         denied = response.status === 401 || response.status === 403;
-        const timings = await download(response);
-        if (timings) {
+        const result = await download(response);
+        if (result) {
+          const { timings, consumption } = result;
+          this.consumption = consumption;
+          this.markers = result.markers;
           if (timings === 'withdrawn') {
             this.withdrawal.abort();
             this.withdrawal = new AbortController();
@@ -162,6 +240,31 @@ export class PitTimingCatalogueCache {
 
 const EMPTY: PitTimingCatalogue = {};
 let cache: PitTimingCatalogueCache | undefined;
+const markerListeners = new Set<(id: string) => void>();
+export const getCommunityPitMarkers = (id: string) =>
+  positions(cache?.markers[id]);
+export function onCommunityPitMarkersChanged(listener: (id: string) => void) {
+  markerListeners.add(listener);
+  return () => markerListeners.delete(listener);
+}
+export async function getCommunityConsumption(
+  sim: ActiveSimulator,
+  context: string
+) {
+  const key = consumptionKey(sim, context);
+  const current = cache;
+  if (!current) return;
+  // The calculator only asks once per context. On a cold start, wait for the
+  // in-flight catalogue request without holding up the personal history read.
+  if (
+    !current.consumption['fuel:' + key] &&
+    !current.consumption['energy:' + key]
+  )
+    await current.initialRefresh;
+  const fuel = current.consumption['fuel:' + key]?.estimate;
+  const energy = current.consumption['energy:' + key]?.estimate;
+  return fuel || energy ? { fuel, energy } : undefined;
+}
 export const getPitTimingCatalogue = () => (cache ? cache.forSession() : EMPTY);
 export const getCatalogueWithdrawal = () => cache?.withdrawalSignal();
 
@@ -183,11 +286,18 @@ export function startPitTimingCatalogue(
   let active: Promise<void> | undefined;
   function refresh() {
     if (stopped) return;
+    const previous = current.markers;
     active = current.refresh().then((delay) => {
+      if (!stopped && previous !== current.markers) {
+        for (const id of changedTracks(previous, current.markers)) {
+          for (const notify of markerListeners) notify(id);
+        }
+      }
       if (!stopped) timer = setTimeout(refresh, Math.ceil(delay)).unref();
     });
   }
   const ready = current.load().then(refresh);
+  current.initialRefresh = ready.then(() => active);
   return {
     ready,
     async stop() {

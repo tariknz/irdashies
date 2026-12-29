@@ -1620,40 +1620,46 @@ describe('PitStopEstimateProcessor', () => {
       expect(onTrack - approaching).toBeCloseTo(4, 1);
     });
 
-    it('reports the entry forecast separately from the crossings learned during that stop', async () => {
-      const report = vi.fn<(stop: PitStopReport) => void>();
-      const processor = new PitStopEstimateProcessor({
-        persistence: memoryStore(),
-        referenceLaps: () => references,
-        fuel: () => undefined,
-        pitLane: async () => ({
-          lovely: { pitEntryPct: 0.904, pitExitPct: 0.052 },
-          saved: {
-            pitEntryPct: 0.998,
-            pitExitPct: 0.053,
-            pitExitSource: 'manual',
-          },
-        }),
-        report,
-      });
-      processor.onLifecycle({ type: 'enter', replay: false });
-      processor.init(session());
-      await settle();
-      drive(processor, pittingCar, drivingCar(0.2));
-      const validation = report.mock.calls[0][0].validation;
-      expect(validation?.forecastMarkers).toEqual({
-        pitEntryPct: 0.904,
-        pitEntrySource: 'lovely',
-        pitExitPct: 0.053,
-        pitExitSource: 'manual',
-      });
-      // The detector brackets the lane with the last off-road-flag frame
-      // before entering and the first frame back out.
-      expect(validation?.measuredMarkers).toEqual({
-        pitEntryPct: pittingCar(39.9).pct,
-        pitExitPct: pittingCar(90).pct,
-      });
-    });
+    it.each([false, true])(
+      'reports the forecast separately from learned crossings (community: %s)',
+      async (community) => {
+        const report = vi.fn<(stop: PitStopReport) => void>();
+        const processor = new PitStopEstimateProcessor({
+          persistence: memoryStore(),
+          referenceLaps: () => references,
+          fuel: () => undefined,
+          pitLane: async () => ({
+            lovely: { pitEntryPct: 0.904, pitExitPct: 0.052 },
+            community: community
+              ? { pitEntryPct: 0.901, pitExitPct: 0.054 }
+              : undefined,
+            saved: {
+              pitEntryPct: 0.998,
+              pitExitPct: 0.053,
+              pitExitSource: 'manual',
+            },
+          }),
+          report,
+        });
+        processor.onLifecycle({ type: 'enter', replay: false });
+        processor.init(session());
+        await settle();
+        drive(processor, pittingCar, drivingCar(0.2));
+        const validation = report.mock.calls[0][0].validation;
+        expect(validation?.forecastMarkers).toEqual({
+          pitEntryPct: community ? 0.901 : 0.904,
+          pitEntrySource: community ? 'community' : 'lovely',
+          pitExitPct: 0.053,
+          pitExitSource: 'manual',
+        });
+        // The detector brackets the lane with the last off-road-flag frame
+        // before entering and the first frame back out.
+        expect(validation?.measuredMarkers).toEqual({
+          pitEntryPct: pittingCar(39.9).pct,
+          pitExitPct: pittingCar(90).pct,
+        });
+      }
+    );
 
     it('refreshes only the current track after edits and resets without a new session', async () => {
       const unsubscribe = vi.fn();

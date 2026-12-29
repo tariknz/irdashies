@@ -3,9 +3,13 @@ import { mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
+  getCommunityConsumption,
+  getCommunityPitMarkers,
+  onCommunityPitMarkersChanged,
   PitTimingCatalogueCache,
   startPitTimingCatalogue,
 } from './pitTimingCatalogue';
+import { consumptionKey } from './consumption';
 import { MAX_CATALOGUE_BYTES } from '../../shared/pitTimingCatalogue';
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -302,4 +306,106 @@ it('allows the database to withdraw all timings including seeds', async () => {
   expect(cache.withdrawalSignal().aborted).toBe(false);
   expect(cache.forSession()).toEqual({});
   await expect(readFile(file)).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
+it('keeps consumption offline independently of pit withdrawals and rejects low contributor counts', async () => {
+  const cache = new PitTimingCatalogueCache(file, request);
+  const key = 'fuel:lmu:' + 'b'.repeat(24);
+  const consumption = { [key]: { estimate: 3.5, contributors: 5 } };
+  const doc = { version: 3, pit: { version: 2, withdrawn: true }, consumption };
+  request.mockResolvedValueOnce(Response.json(doc));
+  await cache.refresh();
+  const reloaded = new PitTimingCatalogueCache(file, request);
+  await reloaded.load();
+  expect(reloaded.consumption).toEqual(consumption);
+  request.mockResolvedValueOnce(
+    Response.json({
+      ...doc,
+      consumption: { [key]: { estimate: 5, contributors: 2 } },
+    })
+  );
+  await reloaded.refresh();
+  expect(reloaded.consumption).toEqual(consumption);
+  request.mockResolvedValueOnce(Response.json({ ...doc, consumption: {} }));
+  await reloaded.refresh();
+  expect(reloaded.consumption).toEqual({});
+});
+
+it('resolves an early calculator request on the first download and isolates simulator contexts', async () => {
+  const response = Promise.withResolvers<Response>();
+  request.mockReturnValueOnce(response.promise);
+  const timing = startPitTimingCatalogue(folder, {
+    cacheName: 'pit-timing.json',
+    download: request,
+    stop: async () => undefined,
+  });
+  await timing.ready;
+  const baseline = getCommunityConsumption('lmu', 'track:car');
+  const key = 'fuel:' + consumptionKey('lmu', 'track:car');
+  response.resolve(
+    Response.json({
+      version: 3,
+      pit: { version: 2, timings },
+      consumption: { [key]: { estimate: 2.9, contributors: 6 } },
+    })
+  );
+  expect(await baseline).toEqual({ fuel: 2.9 });
+  expect(await getCommunityConsumption('iracing', 'track:car')).toBeUndefined();
+  await timing.stop();
+});
+
+it('distributes independent markers, caches them offline and notifies removals only for affected tracks', async () => {
+  const point = { estimate: 0, contributors: 5 };
+  const markers = {
+    47: { pitEntryPct: point, pitRoadExitPct: { ...point, estimate: 0.05 } },
+  };
+  const doc = {
+    version: 3,
+    pit: { version: 2, withdrawn: true },
+    consumption: {},
+    markers,
+  };
+  const notify = vi.fn();
+  const off = onCommunityPitMarkersChanged(notify);
+  const refresh = async (payload: unknown) => {
+    request.mockResolvedValueOnce(Response.json(payload));
+    const timing = startPitTimingCatalogue(folder, {
+      cacheName: 'pit-timing.json',
+      download: request,
+      stop: async () => undefined,
+    });
+    await timing.ready;
+    await vi.waitFor(() => expect(request).toHaveBeenCalled());
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith('47'));
+    await timing.stop();
+  };
+  try {
+    await refresh(doc);
+    expect(getCommunityPitMarkers('47')).toEqual({
+      pitEntryPct: 0,
+      pitExitPct: null,
+      pitRoadEntryPct: null,
+      pitRoadExitPct: 0.05,
+    });
+    expect(getCommunityPitMarkers('48')).toBeUndefined();
+    const offline = new PitTimingCatalogueCache(file, request);
+    await offline.load();
+    expect(offline.markers).toEqual(markers);
+    for (const bad of [
+      { ...point, contributors: 4 },
+      { ...point, estimate: 1.2 },
+      { ...point, driver: 'test' },
+    ]) {
+      request.mockResolvedValueOnce(
+        Response.json({ ...doc, markers: { 47: { pitExitPct: bad } } })
+      );
+      await offline.refresh();
+      expect(offline.markers).toEqual(markers);
+    }
+    notify.mockClear();
+    await refresh({ ...doc, markers: {} });
+    expect(getCommunityPitMarkers('47')).toBeUndefined();
+  } finally {
+    off();
+  }
 });

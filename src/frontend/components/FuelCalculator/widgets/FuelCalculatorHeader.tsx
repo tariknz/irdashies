@@ -90,7 +90,7 @@ export const FuelCalculatorHeader: React.FC<FuelCalculatorWidgetProps> = ({
     });
 
   // If no data (avgLaps is 0), show --
-  if ((fuelData.avgLaps || 0) <= 0) {
+  if (fuelData.rangeOnly || (fuelData.avgLaps || 0) <= 0) {
     lapsText = '--';
   }
 
@@ -134,7 +134,9 @@ export const FuelCalculatorHeader: React.FC<FuelCalculatorWidgetProps> = ({
             className="text-white font-bold tabular-nums"
             style={{ fontSize: valueFontSize }}
           >
-            {t('common:lap.number.short', { lap: pitWindowOpen })}
+            {fuelData.rangeOnly
+              ? '--'
+              : t('common:lap.number.short', { lap: pitWindowOpen })}
           </span>
         </div>
         <div className="flex items-baseline gap-1 whitespace-nowrap pb-px">

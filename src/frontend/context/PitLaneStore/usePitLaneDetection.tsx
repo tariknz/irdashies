@@ -51,7 +51,12 @@ export const usePitLaneDetection = (
           .getState()
           .setCurrentTrack(
             trackId,
-            resolvePitLane(lovely, calibration.data),
+            resolvePitLane(
+              lovely,
+              calibration.data,
+              undefined,
+              calibration.community
+            ),
             knownRevision,
             knownSourceId
           );
