@@ -238,11 +238,14 @@ export const cornerStretches = (
     if (stretches[i].startM >= stretches[i - 1].endM) continue;
     // On a short lap either may start well after its own brake point: the first
     // one then keeps the track up to the next, and never less than a corner.
-    const meetM = Math.max(
+    const firstStartM = stretches[i - 1].startM;
+    let meetM = Math.max(
       meetingPointM(corners[i - 1], corners[i]),
-      stretches[i].startM,
-      stretches[i - 1].startM + MIN_STRETCH_M
+      stretches[i].startM
     );
+    if (meetM - firstStartM < MIN_CORNER_LENGTH_M) {
+      meetM = firstStartM + MIN_STRETCH_M;
+    }
     stretches[i - 1].endM = Math.min(stretches[i - 1].endM, meetM);
     stretches[i].startM = Math.max(stretches[i].startM, meetM);
   }

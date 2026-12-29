@@ -295,6 +295,21 @@ describe('cornerStretches', () => {
     ]);
   });
 
+  it('keeps corners 10 m apart comparable to the last one', () => {
+    const trackLengthM = 400;
+    const corners = Array.from({ length: 33 }, (_, i) =>
+      corner(50 + 10 * i, 54 + 10 * i)
+    );
+    const sections = detectedSections(corners, trackLengthM);
+    {
+      const { start_pct, end_pct } = sections[32];
+      expect(cornerRange(start_pct, end_pct, trackLengthM)).toEqual({
+        startM: 367,
+        endM: 400,
+      });
+    }
+  });
+
   it('stays inside the lap', () => {
     expect(
       cornerStretches([corner(60, 90), corner(3900, 3960)], TRACK_M)

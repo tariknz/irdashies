@@ -480,15 +480,27 @@ let cornerDetection: { minPeak: number } | null = null;
  */
 let knownCorners: DetectedCorners = NO_DETECTED_CORNERS;
 let cornersToShow = false;
-/** False until the stored corners have been read; no lap is judged meanwhile. */
+/**
+ * False until the stored corners have been read, and during any later read of
+ * them: no lap is judged meanwhile, so no result can replace one.
+ */
 let cornersLoaded = false;
 /** False when that read failed: what is stored must not be overwritten. */
 let cornersSavable = false;
-/** The newest re-read of the stored corners; an older one is dropped. */
-let cornersReloadGeneration = 0;
-let reloadingCorners = false;
-/** What `cornersLoaded` goes back to when that re-read is abandoned. */
-let cornersLoadedBeforeReload = false;
+/**
+ * The reads of the stored corners for this track and car, numbered as they
+ * begin. More than one is in flight when this window starts saving during the
+ * session's first read, and they can end in any order.
+ */
+const newCornerReads = () => ({
+  begun: 0,
+  inFlight: 0,
+  /** The read the known corners come from; an older one is dropped. */
+  installed: 0,
+  /** Re-reads up to this one were abandoned. */
+  abandoned: 0,
+});
+let cornerReads = newCornerReads();
 /**
  * The fastest clean lap since the session began. Laps are judged against it
  * while no best is known: reading it failed or is not done, or it was cleared.
@@ -553,6 +565,43 @@ async function readStoredCorners(
     { corners: stored.corners, laps: stored.laps },
     trackLengthM / stored.trackLengthM
   );
+}
+
+/** Read the stored corners; `reread` when this window starts saving them. */
+async function loadCorners(
+  set: StoreApi<LapTraceState>['setState'],
+  get: StoreApi<LapTraceState>['getState'],
+  bridge: LapTraceBridge,
+  reread: boolean
+) {
+  const reads = cornerReads;
+  const read = ++reads.begun;
+  reads.inFlight++;
+  cornersLoaded = false;
+  let stored: DetectedCorners | null = null;
+  let failure: unknown;
+  try {
+    stored = await readStoredCorners(bridge, get());
+  } catch (e) {
+    failure = e ?? new Error('unknown');
+  }
+  if (reads !== cornerReads) return;
+  reads.inFlight--;
+  cornersLoaded = reads.inFlight === 0;
+  if (read < reads.installed || (reread && read <= reads.abandoned)) return;
+  if (failure) {
+    cornersSavable = false;
+    logger.warn('[LapTrace] Failed to load detected corners', failure);
+    return;
+  }
+  reads.installed = read;
+  cornersSavable = true;
+  if (stored) {
+    knownCorners = stored;
+    showKnownCorners(set, get);
+  } else if (knownCorners.laps > 0) {
+    saveKnownCorners(bridge, get());
+  }
 }
 
 type LapFinishingListener = (
@@ -937,7 +986,6 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     const generation = ++sessionGeneration;
     promotedBest = null;
     reloadingBest = false;
-    reloadingCorners = false;
     heldBest = null;
     fastestCleanLapSec = Number.POSITIVE_INFINITY;
     referenceGeneration++;
@@ -967,6 +1015,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
       knownCorners = NO_DETECTED_CORNERS;
       cornersLoaded = false;
       cornersSavable = false;
+      cornerReads = newCornerReads();
     }
     showKnownCorners(set, get);
 
@@ -998,25 +1047,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     }
 
     if (!sameCorners) {
-      void readStoredCorners(bridge, get())
-        .then((stored) => {
-          // Loaded already: a re-read begun later has finished, and laps may
-          // have been judged since.
-          if (generation !== sessionGeneration || cornersLoaded) return;
-          knownCorners = stored ?? NO_DETECTED_CORNERS;
-          cornersSavable = true;
-        })
-        .catch((e: unknown) => {
-          logger.warn('[LapTrace] Failed to load detected corners', e);
-        })
-        .finally(() => {
-          if (generation !== sessionGeneration || cornersLoaded) return;
-          // A re-read still in flight replaces the list, so no lap is judged
-          // until it is done or abandoned.
-          if (reloadingCorners) cornersLoadedBeforeReload = true;
-          else cornersLoaded = true;
-          showKnownCorners(set, get);
-        });
+      void loadCorners(set, get, bridge, false);
     } else if (!cornersSavable) {
       // The last read failed: try again, so this session can save them.
       void get().reloadDetectedCorners(bridge);
@@ -1612,37 +1643,11 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
 
   reloadDetectedCorners: async (bridge) => {
     if (!bridge || get().trackId === null) return;
-    const generation = sessionGeneration;
-    const reload = ++cornersReloadGeneration;
-    const current = () =>
-      generation === sessionGeneration && reload === cornersReloadGeneration;
-    if (!reloadingCorners) cornersLoadedBeforeReload = cornersLoaded;
-    reloadingCorners = true;
-    cornersLoaded = false;
-    try {
-      const stored = await readStoredCorners(bridge, get());
-      if (!current()) return;
-      cornersSavable = true;
-      if (stored) {
-        knownCorners = stored;
-        showKnownCorners(set, get);
-      } else if (knownCorners.laps > 0) {
-        saveKnownCorners(bridge, get());
-      }
-    } catch (e) {
-      if (!current()) return;
-      cornersSavable = false;
-      logger.warn('[LapTrace] Failed to reload detected corners', e);
-    }
-    reloadingCorners = false;
-    cornersLoaded = true;
+    await loadCorners(set, get, bridge, true);
   },
 
   cancelDetectedCornersReload: () => {
-    if (!reloadingCorners) return;
-    cornersReloadGeneration++;
-    reloadingCorners = false;
-    cornersLoaded = cornersLoadedBeforeReload;
+    cornerReads.abandoned = cornerReads.begun;
   },
 
   clearOptimalLap: async (bridge) => {
@@ -1675,7 +1680,7 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
     cornersToShow = false;
     cornersLoaded = false;
     cornersSavable = false;
-    reloadingCorners = false;
+    cornerReads = newCornerReads();
     promotedBest = null;
     reloadingBest = false;
     heldBest = null;

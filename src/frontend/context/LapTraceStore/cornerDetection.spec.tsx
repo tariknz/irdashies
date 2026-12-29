@@ -482,15 +482,35 @@ describe('corner detection while driving', () => {
   });
 
   describe('when saving starts during the first read', () => {
-    const reads: ((record: DetectedCornersRecord | null) => void)[] = [];
-    const finish = async (read: number) => {
-      await act(async () => reads[read](null));
+    type Finish = (record: DetectedCornersRecord | null | Error) => void;
+    const reads: Finish[] = [];
+    const finish = async (
+      read: number,
+      result: Parameters<Finish>[0] = null
+    ) => {
+      await act(async () => reads[read](result));
       await settle();
     };
+    const listOf = (laps: number): DetectedCornersRecord => ({
+      schemaVersion: 1,
+      trackConfigName: 'Full',
+      trackLengthM: TRACK_M,
+      laps,
+      corners: CORNERS.map((slowestM) => ({
+        brakeM: slowestM - 60,
+        slowestM,
+        laps,
+      })),
+    });
     const start = async () => {
       reads.length = 0;
       readCorners.mockImplementation(
-        () => new Promise((resolve) => reads.push(resolve))
+        () =>
+          new Promise((resolve, reject) =>
+            reads.push((result) =>
+              result instanceof Error ? reject(result) : resolve(result)
+            )
+          )
       );
       const { rerender } = renderHook(
         ({ persist }) => useLapTraceRecorder('best', persist),
@@ -516,16 +536,35 @@ describe('corner detection while driving', () => {
       expect(corners.get('900001:gt3')?.laps).toBe(1);
     });
 
-    it('keeps a lap judged after the re-read when the first read ends last', async () => {
+    it('keeps the re-read list when the first read ends last', async () => {
       await start();
-      await finish(1);
+      await finish(1, listOf(2));
+      await finish(0, listOf(1));
+      expect(state().detectionLaps).toBe(2);
       await drive(CORNERS);
-      expect(state().detectionLaps).toBe(1);
+      expect(slowest()).toEqual(CORNERS);
+      expect(corners.get('900001:gt3')?.laps).toBe(3);
+    });
 
-      await finish(0);
-      expect(state().detectionLaps).toBe(1);
+    it('keeps it when saving stops and starts again before the first read ends', async () => {
+      const rerender = await start();
+      await finish(1, listOf(2));
+      rerender({ persist: false });
+      rerender({ persist: true });
+      await finish(0, listOf(1));
+      rerender({ persist: false });
+      await finish(2, listOf(1));
+      expect(state().detectionLaps).toBe(2);
+      expect(bridge.saveDetectedCorners).not.toHaveBeenCalled();
+    });
+
+    it('takes the first read when the re-read fails', async () => {
+      await start();
+      await finish(1, new Error('locked'));
+      await finish(0, listOf(2));
+      expect(state().detectionLaps).toBe(2);
       await drive(CORNERS);
-      expect(corners.get('900001:gt3')?.laps).toBe(2);
+      expect(corners.get('900001:gt3')?.laps).toBe(3);
     });
 
     it.each([['before'], ['after']])(
