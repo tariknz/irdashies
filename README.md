@@ -58,7 +58,7 @@ Choose **Auto**, **iRacing**, or **Le Mans Ultimate** in **Settings > General > 
 **Supported overlays** include Standings, Relative, Input, Lap Trace, Pitlane Helper, Corner Names, Battle, Flag, Information Bar, Faster Cars From Behind, Slow Car Ahead, Shift Light, Sector Delta, Weather, Lap Timer, Delta Speed, Garage Cover, Heart Rate, and Stream Chat. Telemetry Inspector is also available for diagnostics. The Gantry, the iRacePlan widgets, Broadcast overlays, Fuel Calculator, both track maps, Radar, Car Systems, and Tachometer are iRacing-only.
 
 - Standings use class colours and manufacturer badges, with best-lap ordering in practice and position ordering in races. The Rating column shows LMU driver and safety ranks and marks AI entries. Country flags and ranks can take a few seconds to appear after drivers join. Team names and car numbers come from LMU. Standings and Relative show finish, DNF, and disqualification badges, and can display LMU track-limits points.
-- Corner Names depends on available LMU track data. Without it, Lap Trace detects corners from your braking. Unnamed turns use turn numbers where provided.
+- Corner Names depends on available LMU track data. Without it, Lap Trace takes the corners from the track map, or detects them from your braking until there is one. Unnamed turns use turn numbers where provided.
 - Lap Trace saves clean LMU laps once the official lap time arrives. Reference imports support iRacing `.ibt` files and Garage 61 CSV laps.
 - Input and Lap Trace need your own car's telemetry, which can be unavailable while spectating or in the garage. Overlays set to show only while driving stay visible when you pause on track and hide when you return to the session monitor.
 - Lap positions are estimated between updates; cars without full telemetry may update in larger steps. Automatic units are metric, and Pitlane Helper currently uses a fixed 60 km/h pit limit.
@@ -108,7 +108,7 @@ Compares your current lap against a saved reference to show where you gain or lo
 - Import reference laps from iRacing `.ibt` telemetry files or Garage 61 CSV laps
 - Compare throttle, braking, and gear changes against the reference, with ABS activity where available
 - Configurable audio or visual countdowns to reference braking points, with audio-device selection and a minimum brake-pressure filter adjustable from 0% to 25%
-- Corner feedback showing time gained or lost, braking distance, and minimum speed. On tracks without corner data, corners are detected from your braking over three clean laps, or from an imported reference lap until then
+- Corner feedback showing time gained or lost, braking distance, and minimum speed. On tracks without corner data, corners come from the shape of the track map. Without a map, they are detected from your braking over three clean laps, or from an imported reference lap until then
 - Layout editor to arrange Trace, Last Corner, and Countdown Bars in rows or columns and omit panels you do not need
 
 <img src="./docs/assets/laptrace.png" alt="Lap Trace with corner feedback, reference traces, and braking countdown bars arranged side by side" width="660">

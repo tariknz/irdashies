@@ -1,9 +1,12 @@
 import { useMemo } from 'react';
-import { useLapTraceStore } from '@irdashies/context';
+import {
+  useLapCorners,
+  useLapTraceStore,
+  useLovelyTrackData,
+} from '@irdashies/context';
 import { useT } from '@irdashies/i18n';
 import { CONFIRM_LAPS } from '../../../domain/lapTrace/detectedCorners';
 import { useImportedLapCorners } from './useImportedLapCorners';
-import { useTrackHasCorners } from '../../../domain/lapTrace/useTrackHasCorners';
 
 export interface CornerDetectionStatus {
   /** `none`: enough clean laps, and no braking to find a corner from. */
@@ -14,19 +17,28 @@ export interface CornerDetectionStatus {
   notices: string[];
 }
 
-/** How far corner detection is, or null on a track with corner data. */
+/**
+ * Where the corners come from on a track without corner data: its map, or the
+ * driver's braking and how far that is. Null on a track with corner data, and
+ * until it is known.
+ */
 export const useCornerDetectionStatus = (
   brakeCueMinPeak: number
 ): CornerDetectionStatus | null => {
   const t = useT('widgets/laptrace');
-  const trackHasCorners = useTrackHasCorners();
+  const { sections } = useLovelyTrackData();
+  const { source } = useLapCorners(sections);
   const hasDetected = useLapTraceStore((s) => s.detectedCorners.length > 0);
   const laps = useLapTraceStore((s) => s.detectionLaps);
   const imported =
-    useImportedLapCorners(trackHasCorners === false, brakeCueMinPeak) !== null;
+    useImportedLapCorners(source === 'braking', brakeCueMinPeak) !== null;
 
   return useMemo(() => {
-    if (trackHasCorners !== false) return null;
+    if (source === 'map') {
+      const notice = t('lastCorner.fromTrackMap');
+      return { state: 'detected', notice, notices: [notice] };
+    }
+    if (source !== 'braking') return null;
     const texts = {
       detecting: t('lastCorner.detecting', { laps, total: CONFIRM_LAPS }),
       detected: t('lastCorner.detected'),
@@ -43,5 +55,5 @@ export const useCornerDetectionStatus = (
       notice: imported ? importedText : texts[state],
       notices: [...Object.values(texts), importedText],
     };
-  }, [trackHasCorners, hasDetected, laps, imported, t]);
+  }, [source, hasDetected, laps, imported, t]);
 };

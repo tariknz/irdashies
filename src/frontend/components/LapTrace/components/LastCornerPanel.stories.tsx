@@ -228,6 +228,8 @@ const DETECTED =
   'No corner data for this track. Corners detected from your braking.';
 const IMPORTED =
   'No corner data for this track. Corners detected from the imported lap.';
+const FROM_MAP =
+  'No corner data for this track. Corners taken from the track map.';
 const NONE = 'Corners are not available for this track and layout';
 const notices = [DETECTING, DETECTED, NONE, IMPORTED];
 
@@ -239,6 +241,11 @@ export const DetectingCorners: Story = {
 /** The same track once its corners are known. The panel keeps its size. */
 export const DetectedCorners: Story = {
   args: { latestScale: 1.4, notice: DETECTED, notices },
+};
+
+/** With a map of the track, its bends are the corners from the first lap. */
+export const CornersFromTrackMap: Story = {
+  args: { latestScale: 1.4, notice: FROM_MAP, notices: [FROM_MAP] },
 };
 
 /** An imported reference lap gives the corners before any lap is driven. */

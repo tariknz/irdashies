@@ -2,8 +2,13 @@ import { useEffect, useState } from 'react';
 import type { TrackDrawing } from './trackDrawing';
 import { loadTrackDrawing } from './trackDrawingLoader';
 
-/** Undefined disables loading, e.g. when the widget is hidden or disconnected. */
-export const useTrackDrawing = (trackId: number | undefined) => {
+/**
+ * The bundled drawing of a track: undefined while it is loading, null when
+ * there is none. An undefined id disables loading, and has no drawing.
+ */
+export const useTrackDrawingWhenLoaded = (
+  trackId: number | undefined
+): TrackDrawing | null | undefined => {
   const [loaded, setLoaded] = useState<{
     trackId: number;
     drawing: TrackDrawing | null;
@@ -20,6 +25,12 @@ export const useTrackDrawing = (trackId: number | undefined) => {
     };
   }, [trackId]);
 
+  if (trackId === undefined) return null;
   // Never show the old track while its replacement is loading.
-  return loaded && loaded.trackId === trackId ? loaded.drawing : null;
+  return loaded?.trackId === trackId ? loaded.drawing : undefined;
 };
+
+/** Undefined disables loading, e.g. when the widget is hidden or disconnected. */
+export const useTrackDrawing = (
+  trackId: number | undefined
+): TrackDrawing | null => useTrackDrawingWhenLoaded(trackId) ?? null;

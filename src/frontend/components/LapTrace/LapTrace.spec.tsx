@@ -14,6 +14,7 @@ import { hydrateLapTrace } from '@irdashies/utils/lapTrace/hydrateLapTrace';
 import { lapTraceTreeFromLegacy } from '@irdashies/types';
 import { LapTrace } from './LapTrace';
 import { makeSyntheticLapTrace } from './fixtures/syntheticLap';
+import { stadiumMap } from '../../domain/track/stadiumMapFixture';
 import {
   demoValuesOf,
   WidgetDemoValuesProvider,
@@ -722,6 +723,18 @@ describe('LapTrace', () => {
       );
       expect(message()?.textContent).toBe(
         'No corner data for this track. Corners detected from your braking.'
+      );
+      // The track's map comes first, whatever the braking showed.
+      act(() =>
+        useSessionStore.setState({
+          session: {
+            WeekendInfo: { TrackName: 'no such track layout', TrackID: 900001 },
+            LmuTrackMap: stadiumMap(4000),
+          } as Session,
+        })
+      );
+      expect(message()?.textContent).toBe(
+        'No corner data for this track. Corners taken from the track map.'
       );
       unmount();
 

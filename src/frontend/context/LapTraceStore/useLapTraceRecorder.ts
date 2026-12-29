@@ -64,11 +64,9 @@ export const useLapTraceRecorder = (
   const trackLengthM = useLapTraceStore((state) => state.trackLengthM);
   const trackId = useLapTraceStore((state) => state.trackId);
   const trackConfigName = useLapTraceStore((state) => state.trackConfigName);
-  const trackIsKnown = useSessionStore(
-    (state) => !!state.session?.WeekendInfo?.TrackName
-  );
-  const { corners, detected } = useLapCorners(sections);
-  const detecting = trackIsKnown && detected;
+  const { corners, source } = useLapCorners(sections);
+  // Laps are judged for corners only where nothing else supplies them.
+  const detecting = source === 'braking';
   useEffect(() => {
     useLapTraceStore
       .getState()

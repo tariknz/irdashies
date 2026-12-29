@@ -7,6 +7,7 @@ import type {
   LapTraceRecord,
   LapTraceSampleSnapshot,
   LapTraceSource,
+  LmuTrackMap,
   Session,
 } from '@irdashies/types';
 import { importedLapSlots } from '@irdashies/utils/lapTrace/importedLapSlots';
@@ -15,6 +16,7 @@ import { useOptimalLapAvailable } from '../../domain/lapTrace/useOptimalLapAvail
 import { useLastCornerComparison } from '../../components/LapTrace/hooks/useLastCornerComparison';
 import { makeSyntheticLapTrace } from '../../domain/lapTrace/syntheticLap';
 import { useSessionStore } from '../SessionStore/SessionStore';
+import { stadiumMap } from '../../domain/track/stadiumMapFixture';
 import { runPendingLapTraceWork, useLapTraceStore } from './LapTraceStore';
 import { useLapTraceRecorder } from './useLapTraceRecorder';
 
@@ -24,6 +26,8 @@ vi.mock('@irdashies/utils/logger', () => ({
 
 const TRACK_M = 4000;
 const CORNERS = [1000, 2500];
+/** No iRacing track: there is no map to take the corners from. */
+const NO_MAP_ID = 900001;
 
 /** What is on disk: it outlives the recorder, as it does the app. */
 let laps: Map<string, LapTraceRecord>;
@@ -48,8 +52,9 @@ const settle = () =>
 const setSession = ({
   trackName = 'no such track',
   carPath = 'gt3',
-  trackId = 2,
+  trackId = NO_MAP_ID,
   subSessionId = 3,
+  lmuMap = undefined as LmuTrackMap | undefined,
 } = {}) =>
   act(async () => {
     useSessionStore.setState({
@@ -65,6 +70,7 @@ const setSession = ({
           DriverCarIdx: 0,
           Drivers: [{ CarIdx: 0, CarPath: carPath }],
         },
+        LmuTrackMap: lmuMap,
       } as unknown as Session,
     });
   });
@@ -265,7 +271,7 @@ describe('corner detection while driving', () => {
       ).toBe(true);
       // They are not the driver's: nothing of them is kept.
       expect(slowest()).toEqual([]);
-      expect(corners.get('2:gt3')).toMatchObject({ laps: 1 });
+      expect(corners.get('900001:gt3')).toMatchObject({ laps: 1 });
     }
   );
 
@@ -324,7 +330,7 @@ describe('corner detection while driving', () => {
     await drive([1000]);
 
     expect(slowest()).toEqual([1000]);
-    expect(corners.get('2:gt3')?.corners).toHaveLength(1);
+    expect(corners.get('900001:gt3')?.corners).toHaveLength(1);
   });
 
   it('ignores laps over 107% of the best, and laps that are not clean', async () => {
@@ -387,11 +393,11 @@ describe('corner detection while driving', () => {
     await settle();
     await drive(CORNERS);
     expect(state().detectionLaps).toBe(2);
-    expect(corners.get('2:gt3')?.laps).toBe(2);
+    expect(corners.get('900001:gt3')?.laps).toBe(2);
   });
 
   it('ignores a list from another layout', async () => {
-    corners.set('2:gt3', {
+    corners.set('900001:gt3', {
       schemaVersion: 1,
       trackConfigName: 'Short',
       trackLengthM: TRACK_M,
@@ -408,6 +414,55 @@ describe('corner detection while driving', () => {
     for (let i = 0; i < 3; i += 1) await drive(CORNERS);
     expect(slowest()).toEqual([]);
     expect(bridge.saveDetectedCorners).not.toHaveBeenCalled();
+  });
+
+  describe('on a track with a map', () => {
+    // Bends at 750-1250 m and 2750-3250 m.
+    const lmuMap = stadiumMap(TRACK_M);
+
+    it('lists its corners on the first lap, one taken flat included, and judges nothing', async () => {
+      await setSession({ lmuMap });
+      importLap([1000], 'garage61');
+      const { result } = await mount('garage61');
+      for (let i = 0; i < 3; i += 1) {
+        await drive([1000]);
+        expect(labels(result.current).slice(0, 2)).toEqual(['T2', 'T1']);
+      }
+      expect(
+        result.current.slice(0, 2).map((entry) => entry.brakePointDeltaM)
+      ).toEqual([null, 0]);
+      expect(state().detectionLaps).toBe(0);
+      expect(bridge.saveDetectedCorners).not.toHaveBeenCalled();
+    });
+
+    it.each(['no such track', 'lagunaseca'])(
+      'has the optimal lap as soon on %s as with corner data',
+      async (trackName) => {
+        await setSession({ trackName, lmuMap });
+        await mount('optimal');
+        const kinds = [];
+        for (let i = 0; i < 3; i += 1) {
+          await drive(CORNERS);
+          kinds.push(state().referenceLap?.source.kind);
+        }
+        // The first lap here starts just past the line, so it has no start.
+        expect(kinds).toEqual([undefined, 'optimal', 'optimal']);
+      }
+    );
+
+    it('takes over from the braking when the map arrives during the session', async () => {
+      const { result } = await mount();
+      for (let i = 0; i < 4; i += 1) await drive(CORNERS);
+      expect(result.current).toHaveLength(2);
+
+      await setSession({ lmuMap });
+      await settle();
+      expect(result.current).toEqual([]);
+      await drive([1000]);
+      expect(labels(result.current)).toEqual(['T2', 'T1']);
+      // The list from the braking stays as it was.
+      expect(slowest()).toEqual(CORNERS);
+    });
   });
 
   describe('with the optimal lap chosen', () => {
@@ -444,7 +499,7 @@ describe('corner detection while driving', () => {
       expect(shown()).toBe('optimal');
       // The lap that removed it was the quicker one there, and still counts.
       expect(state().referenceLap?.lapTimeSec).toBeLessThan(before);
-      expect(laps.get('2:gt3:optimal')?.lapTimeSec).toBeLessThan(before);
+      expect(laps.get('900001:gt3:optimal')?.lapTimeSec).toBeLessThan(before);
     });
 
     it('falls back to the best lap when no corner is left, and keeps the file', async () => {
@@ -453,7 +508,7 @@ describe('corner detection while driving', () => {
       await drive([]);
       expect(slowest()).toEqual([]);
       expect(shown()).toBe('best');
-      expect(laps.has('2:gt3:optimal')).toBe(true);
+      expect(laps.has('900001:gt3:optimal')).toBe(true);
     });
 
     it.each(['corners', 'optimal lap'])(
