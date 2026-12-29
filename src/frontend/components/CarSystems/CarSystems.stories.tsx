@@ -51,10 +51,11 @@ const ROWS = [
 
 const story = (
   systems: CarSystemsSnapshot,
-  config: Record<string, unknown> = {}
+  config: Record<string, unknown> = {},
+  capture = '/test-data/1747384033336'
 ) => ({
   decorators: [
-    TelemetryDecoratorWithConfig('/test-data/1747384033336', {
+    TelemetryDecoratorWithConfig(capture, {
       carsystems: { rows: ROWS, showUnsupportedRows: true, ...config },
     }),
     ChannelSnapshotDecorator({ 'car-systems.snapshot': systems }),
@@ -368,13 +369,8 @@ export const BrakeFamily: Story = {
 };
 
 /**
- * A Toyota GR86 with both filters off. The car publishes brake bias, ABS and a
- * single traction control and nothing else, and here its traction control is
- * switched off - so the five configured rows collapse to the two that are
- * actually telling the driver something.
- *
- * The two filters answer different questions. TC2 and THR are gone because the
- * GR86 has no such adjustments; TC is gone because the driver turned it off.
+ * Only ABS remains. The GR86 reports a fixed 50% bias, lacks TC2 and THR,
+ * and the driver has switched TC off.
  */
 export const LiveReadingsOnly: Story = {
   ...story(
@@ -383,6 +379,7 @@ export const LiveReadingsOnly: Story = {
       adjustment('dcABS', 2),
       adjustment('dcTractionControl', 0, { isOff: true }),
     ]),
-    { showUnsupportedRows: false, showOffRows: false }
+    { showUnsupportedRows: false, showOffRows: false },
+    '/test-data/1769296540072'
   ),
 };
