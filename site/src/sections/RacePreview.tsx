@@ -5,6 +5,7 @@ import {
   type Ref,
   useCallback,
   useEffect,
+  useRef,
   useState,
 } from 'react';
 import {
@@ -18,8 +19,8 @@ import { WidgetErrorBoundary } from '../components/WidgetErrorBoundary';
 import { LivePreviewProvider } from '../utils/mockSetup';
 import {
   createRaceSource,
-  clipAtTime,
-  loadRecording,
+  sceneIndexAt,
+  createRecordingCache,
   RACE_SCENES,
   type RaceScene,
   type Recording,
@@ -60,6 +61,9 @@ function RaceOverlay({
 function useRacePlayback(
   video: HTMLVideoElement | null,
   selectedIndex: number,
+  index: number,
+  changeScene: (index: number) => void,
+  cache: React.RefObject<ReturnType<typeof createRecordingCache> | null>,
   recording?: Recording
 ) {
   const [playback, setPlayback] = useState<{
@@ -69,37 +73,45 @@ function useRacePlayback(
   }>();
   useEffect(() => {
     if (!video || !recording) return;
-    const selected = recording[selectedIndex];
+    let prefetched = false;
     let active: ReturnType<typeof createRaceSource> | undefined;
-    let clip: Recording[number] | undefined;
+
     let lastTime = -1;
     let animation = 0;
     const sync = () => {
       cancelAnimationFrame(animation);
       if (video.seeking) return;
       const time = video.currentTime;
-      if (selected && (time < selected.start || time >= selected.end)) {
-        video.currentTime = selected.start;
+      if (time < recording.start || time >= recording.end) {
+        if (selectedIndex >= 0) video.currentTime = recording.start;
+        else {
+          const next = sceneIndexAt(time);
+          if (next !== index) {
+            changeScene(next);
+          }
+        }
         return;
       }
-      const next = clipAtTime(recording, time);
       if (
-        !active ||
-        next !== clip ||
-        time < lastTime ||
-        time - lastTime > 0.5
+        !prefetched &&
+        selectedIndex < 0 &&
+        !video.paused &&
+        recording.end - time < 6
       ) {
-        clip = next;
-        const source = createRaceSource(clip);
+        prefetched = true;
+        cache.current?.prefetch(index);
+      }
+      if (!active || time < lastTime || time - lastTime > 0.5) {
+        const source = createRaceSource(recording);
         active = source;
         setPlayback((previous) => ({
           source,
-          scene: next.scene,
+          scene: recording.scene,
           generation: (previous?.generation ?? 0) + 1,
         }));
       }
       lastTime = time;
-      active.advance(time - next.start);
+      active.advance(time - recording.start);
       if (!video.paused) animation = requestAnimationFrame(sync);
     };
     const seek = () => {
@@ -108,15 +120,14 @@ function useRacePlayback(
     };
     video.addEventListener('play', sync);
     video.addEventListener('seeked', seek);
-    if (selected) video.currentTime = selected.start;
-    else if (!video.paused || video.played.length) sync();
+    if (!video.paused || video.played.length || selectedIndex >= 0) sync();
     return () => {
       cancelAnimationFrame(animation);
       video.removeEventListener('play', sync);
       video.removeEventListener('seeked', seek);
     };
-  }, [selectedIndex, recording, video]);
-  return playback;
+  }, [selectedIndex, index, changeScene, cache, recording, video]);
+  return playback?.scene === recording?.scene ? playback : undefined;
 }
 
 export function RacePreview({
@@ -137,7 +148,10 @@ export function RacePreview({
   onSceneChange: (scene: RaceScene) => void;
 }) {
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
-  const [recording, setRecording] = useState<Recording>();
+  const cache = useRef<ReturnType<typeof createRecordingCache> | null>(null);
+  const [index, setIndex] = useState(0);
+  const [loaded, setRecording] = useState<Recording>();
+  const recording = loaded?.scene === RACE_SCENES[index] ? loaded : undefined;
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const [error, setError] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -146,7 +160,25 @@ export function RacePreview({
     () => !matchMedia('(prefers-reduced-motion: reduce)').matches
   );
   const [visible, setVisible] = useState(false);
-  const playback = useRacePlayback(video, selectedIndex, recording);
+  const changeScene = useCallback(
+    (next: number) => {
+      const ready = cache.current?.peek(next);
+      // Cross preloaded cuts without interrupting video or flashing a loader.
+      if (!ready) video?.pause();
+      setRecording(ready);
+      setIndex(next);
+      setError(false);
+    },
+    [video]
+  );
+  const playback = useRacePlayback(
+    video,
+    selectedIndex,
+    index,
+    changeScene,
+    cache,
+    recording
+  );
   const scene = playback?.scene;
   useEffect(() => {
     if (scene) onSceneChange(scene);
@@ -154,16 +186,24 @@ export function RacePreview({
   const showInstruments = stacked && (wanted || started) && !error;
 
   useEffect(() => {
-    const controller = new AbortController();
-    loadRecording(controller.signal)
+    const recordings = createRecordingCache();
+    cache.current = recordings;
+    return () => recordings.dispose();
+  }, []);
+  useEffect(() => {
+    let current = true;
+    cache.current
+      ?.select(index)
       .then((data) => {
-        if (!controller.signal.aborted) setRecording(data);
+        if (current) setRecording(data);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setError(true);
+        if (current) setError(true);
       });
-    return () => controller.abort();
-  }, []);
+    return () => {
+      current = false;
+    };
+  }, [index]);
   useEffect(() => {
     if (!video) return;
     let onScreen = !window.IntersectionObserver;
@@ -223,11 +263,15 @@ export function RacePreview({
         <select
           aria-label="Race clip"
           value={selectedIndex}
-          disabled={!recording || error}
+          disabled={!video}
           onChange={(event) => {
-            const index = Number(event.target.value);
-            if (video && index === -1) video.currentTime = 0;
-            setSelectedIndex(index);
+            const choice = Number(event.target.value);
+            const target = Math.max(0, choice);
+            if (video) {
+              if (target !== index) changeScene(target);
+              video.currentTime = RACE_SCENES[target].start;
+            }
+            setSelectedIndex(choice);
           }}
           className="max-w-full rounded-sm border border-slate-600 bg-slate-800 px-2 py-1 text-sm text-white"
         >

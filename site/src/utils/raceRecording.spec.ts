@@ -4,22 +4,37 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createRecordedFuelProjection } from './recordedFuel';
 import { FuelProjectionProcessor } from '../../../src/app/processors/FuelProjectionProcessor';
 import {
-  clipAtTime,
+  sceneIndexAt,
   createRaceSource,
-  loadRecording,
+  createRecordingCache,
+  decodeBytes,
   RACE_SCENES,
 } from './raceRecording';
 
 afterEach(() => vi.unstubAllGlobals());
 
 it('plays the Road Atlanta clips on their original 60 Hz session clocks', async () => {
-  const asset = await readFile('site/public/road-atlanta.json.gz');
-  vi.stubGlobal('fetch', async () => new Response(new Uint8Array(asset)));
-  const clips = await loadRecording(new AbortController().signal);
+  const fetchAsset = vi.fn(
+    async (url: string) =>
+      new Response(new Uint8Array(await readFile('site/public' + url)))
+  );
+  vi.stubGlobal('fetch', fetchAsset);
+  const cache = createRecordingCache();
+  const clips = [await cache.select(0)];
+  expect(fetchAsset).toHaveBeenCalledTimes(2);
+  cache.prefetch(0);
+  clips.push(await cache.select(1));
+  expect(cache.peek(0)).toBeUndefined();
+  expect(cache.peek(1)).toBe(clips[1]);
+  expect(fetchAsset).toHaveBeenCalledTimes(3);
+  for (let i = 2; i < RACE_SCENES.length; i++)
+    clips.push(await cache.select(i));
+  expect(await cache.select(0)).not.toBe(clips[0]);
+  cache.dispose();
   const starts = [1694.25, 1862.25, 1743, 498, 2421, 2493];
   expect(clips.map((clip) => clip.start)).toEqual([0, 30, 43, 93, 108, 123]);
   expect(clips.at(-1)?.end).toBe(137);
-  expect(clips.map((clip) => clipAtTime(clips, clip.start).scene)).toEqual(
+  expect(clips.map((clip) => RACE_SCENES[sceneIndexAt(clip.start)])).toEqual(
     RACE_SCENES
   );
   const pit = clips[2];
@@ -108,4 +123,37 @@ it('plays the Road Atlanta clips on their original 60 Hz session clocks', async 
     expect(paused[0]).toBeCloseTo(start + 3, 5);
     source.stop();
   }
+});
+
+it('aborts superseded clips and cancels the remaining requests on disposal', async () => {
+  const requests = new Map<string, AbortSignal>();
+  vi.stubGlobal(
+    'fetch',
+    (url: string, { signal }: RequestInit) =>
+      new Promise<Response>((_, reject) => {
+        if (!signal) throw new Error('Expected cancellable request');
+        requests.set(url, signal);
+        signal.addEventListener('abort', () => reject(signal.reason), {
+          once: true,
+        });
+      })
+  );
+  const cache = createRecordingCache();
+  const first = cache.select(0);
+  const last = cache.select(5);
+  await expect(first).rejects.toMatchObject({ name: 'AbortError' });
+  expect(requests.get('/road-atlanta/clip-5.json.gz')?.aborted).toBe(false);
+  expect(requests.get('/road-atlanta/lap-1.json.gz')?.aborted).toBe(false);
+  cache.dispose();
+  await expect(last).rejects.toMatchObject({ name: 'AbortError' });
+  expect([...requests.values()].every((signal) => signal.aborted)).toBe(true);
+});
+
+it('preserves the same telemetry bytes without native base64 support', () => {
+  const expected = [0, 1, 127, 128, 254, 255];
+  expect([...decodeBytes('AAF/gP7/')]).toEqual(expected);
+  class LegacyBytes extends Uint8Array {}
+  Object.defineProperty(LegacyBytes, 'fromBase64', { value: undefined });
+  vi.stubGlobal('Uint8Array', LegacyBytes);
+  expect([...decodeBytes('AAF/gP7/')]).toEqual(expected);
 });

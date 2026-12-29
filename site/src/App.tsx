@@ -1,4 +1,5 @@
 import { lazy } from 'react';
+import { preload } from 'react-dom';
 import { GithubLogo } from '@phosphor-icons/react';
 import { trackSiteEvent } from './utils/siteAnalytics';
 import { DeferredPreview } from './components/DeferredPreview';
@@ -9,9 +10,21 @@ import { RacingTools } from './sections/RacingTools';
 import { Community } from './sections/Community';
 import { Footer } from './sections/Footer';
 
-const LivePreview = lazy(() =>
-  import('./sections/LivePreview').then((m) => ({ default: m.LivePreview }))
-);
+const LivePreview = lazy(() => {
+  // Start the opening telemetry alongside the widget bundle, only once
+  // DeferredPreview has brought the race into view.
+  preload('/road-atlanta/clip-0.json.gz', {
+    as: 'fetch',
+    crossOrigin: 'anonymous',
+  });
+  preload('/road-atlanta/lap-1.json.gz', {
+    as: 'fetch',
+    crossOrigin: 'anonymous',
+  });
+  return import('./sections/LivePreview').then((m) => ({
+    default: m.LivePreview,
+  }));
+});
 const WidgetExplorer = lazy(() => import('./sections/WidgetExplorer'));
 
 export function App() {

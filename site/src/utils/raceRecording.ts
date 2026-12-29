@@ -14,12 +14,12 @@ const TICKS_PER_SECOND = 60;
 const CONTROL_RATE = channelRegistry['driver-controls.snapshot'].defaultRateHz;
 // Order matches the video. Durations come from each cut's 60 Hz telemetry.
 export const RACE_SCENES = [
-  { label: 'Multiclass traffic', widgets: [] },
-  { label: 'Slow car ahead', widgets: [] },
-  { label: 'Pit stop', widgets: ['fuel', 'pitlanehelper'] },
-  { label: 'Off-track', widgets: ['tachometer'] },
-  { label: 'Turn 1 incident', widgets: ['flag'] },
-  { label: 'Race finish', widgets: ['flag', 'fuel'] },
+  { start: 0, label: 'Multiclass traffic', widgets: [] },
+  { start: 30, label: 'Slow car ahead', widgets: [] },
+  { start: 43, label: 'Pit stop', widgets: ['fuel', 'pitlanehelper'] },
+  { start: 93, label: 'Off-track', widgets: ['tachometer'] },
+  { start: 108, label: 'Turn 1 incident', widgets: ['flag'] },
+  { start: 123, label: 'Race finish', widgets: ['flag', 'fuel'] },
 ] as const;
 export type RaceScene = (typeof RACE_SCENES)[number];
 type InputRow = [number, number, number, number, number];
@@ -34,7 +34,18 @@ interface Clip {
   fuelLaps: FuelLapData[];
   lapStart: RecordedFuel['lapStart'];
 }
-export type Recording = (Clip & { reference: LapTraceRecord })[];
+export type Recording = Clip & { reference: LapTraceRecord };
+
+export function decodeBytes(encoded: string) {
+  const bytes = Uint8Array as typeof Uint8Array & {
+    fromBase64?: (value: string) => Uint8Array<ArrayBuffer>;
+  };
+  if (bytes.fromBase64) return bytes.fromBase64(encoded);
+  const binary = atob(encoded);
+  const result = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) result[i] = binary.charCodeAt(i);
+  return result;
+}
 
 interface PackedClip extends Omit<Clip, 'start' | 'end' | 'scene' | 'fields'> {
   fields: Record<string, (Row | null)[] | string>;
@@ -55,7 +66,7 @@ function unpackClip(
     // The two dense car arrays (lap fraction and estimated time) contain
     // the original SDK float32 bytes, in frame order, encoded as base64.
     if (typeof rows === 'string') {
-      const bytes = Uint8Array.from(atob(rows), (c) => c.charCodeAt(0));
+      const bytes = decodeBytes(rows);
       const values = new Float32Array(bytes.buffer);
       const width = values.length / count;
       if (!Number.isInteger(width) || width === 0)
@@ -101,9 +112,7 @@ function unpackClip(
 
 // Channel-major float32 samples from two complete laps on the same tape.
 function decodeLap(encoded: string): LapTraceRecord['samples'] {
-  const data = new Float32Array(
-    Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0)).buffer
-  );
+  const data = new Float32Array(decodeBytes(encoded).buffer);
   const length = data.length / 7;
   if (!Number.isInteger(length) || !length)
     throw new Error('Invalid reference lap');
@@ -120,8 +129,10 @@ function decodeLap(encoded: string): LapTraceRecord['samples'] {
   };
 }
 
-export async function loadRecording(signal: AbortSignal): Promise<Recording> {
-  const response = await fetch('/road-atlanta.json.gz', { signal });
+async function loadAsset<T>(name: string, signal: AbortSignal): Promise<T> {
+  const response = await fetch('/road-atlanta/' + name + '.json.gz', {
+    signal,
+  });
   if (!response.ok) throw new Error('Telemetry unavailable');
   // Some static hosts serve .gz with Content-Encoding already applied.
   const bytes = new Uint8Array(await response.arrayBuffer());
@@ -130,45 +141,123 @@ export async function loadRecording(signal: AbortSignal): Promise<Recording> {
     bytes[0] === 0x1f
       ? body.pipeThrough(new DecompressionStream('gzip'))
       : body;
-  const { clips, references }: { clips: PackedClip[]; references: string[] } =
-    await new Response(json).json();
-  const samples = references.map(decodeLap);
-  if (clips.length !== RACE_SCENES.length) throw new Error('Missing race clip');
-  let start = 0;
-  return clips.map((packed, index) => {
-    const clip = unpackClip(packed, start, RACE_SCENES[index]);
-    start = clip.end;
-    const { DriverInfo, WeekendInfo } = clip.session;
-    const car = DriverInfo.Drivers.find(
-      (d) => d.CarIdx === DriverInfo.DriverCarIdx
-    );
-    if (!car) throw new Error('Missing player car');
-    // The early clip precedes the faster personal best set on lap 12.
-    const lapTimeSec = Number(clip.fields.LapBestLapTime[0][0]);
-    const best = samples.find(
-      (s) => Math.abs(s.timeSec[s.length - 1] - lapTimeSec) < 0.05
-    );
-    if (!best) throw new Error('Missing reference lap');
-    const reference: LapTraceRecord = {
-      schemaVersion: LAP_TRACE_SCHEMA_VERSION,
-      source: { kind: 'best', label: 'Personal Best', importedAt: 0 },
-      trackId: WeekendInfo.TrackID,
-      trackConfigName: WeekendInfo.TrackConfigName ?? '',
-      carPath: car.CarPath,
-      trackLengthM: parseFloat(WeekendInfo.TrackLength) * 1000,
-      lapTimeSec,
-      samples: best,
-      recordedAt: 0,
-    };
-    return { ...clip, reference };
-  });
+  return new Response(json).json();
 }
 
-export function clipAtTime(recording: Recording, time: number) {
-  return recording.findLast((clip) => clip.start <= time) ?? recording[0];
+export function sceneIndexAt(time: number) {
+  return Math.max(
+    0,
+    RACE_SCENES.findLastIndex((scene) => scene.start <= time)
+  );
 }
 
-export function createRaceSource(clip: Recording[number]) {
+async function loadClip(
+  index: number,
+  signal: AbortSignal,
+  best: Promise<LapTraceRecord['samples']>
+): Promise<Recording> {
+  const scene = RACE_SCENES[index];
+  const [packed, samples] = await Promise.all([
+    loadAsset<PackedClip>('clip-' + index, signal),
+    best,
+  ]);
+  signal.throwIfAborted();
+  const clip = unpackClip(packed, scene.start, scene);
+  if (clip.end !== (RACE_SCENES[index + 1]?.start ?? 137))
+    throw new Error('Invalid clip duration');
+  const { DriverInfo, WeekendInfo } = clip.session;
+  const car = DriverInfo.Drivers.find(
+    (d) => d.CarIdx === DriverInfo.DriverCarIdx
+  );
+  if (!car) throw new Error('Missing player car');
+  // The early clip precedes the faster personal best set on lap 12.
+  const lapTimeSec = Number(clip.fields.LapBestLapTime[0][0]);
+  if (Math.abs(samples.timeSec[samples.length - 1] - lapTimeSec) >= 0.05)
+    throw new Error('Missing reference lap');
+  const reference: LapTraceRecord = {
+    schemaVersion: LAP_TRACE_SCHEMA_VERSION,
+    source: { kind: 'best', label: 'Personal Best', importedAt: 0 },
+    trackId: WeekendInfo.TrackID,
+    trackConfigName: WeekendInfo.TrackConfigName ?? '',
+    carPath: car.CarPath,
+    trackLengthM: parseFloat(WeekendInfo.TrackLength) * 1000,
+    lapTimeSec,
+    samples,
+    recordedAt: 0,
+  };
+  return { ...clip, reference };
+}
+
+// Keep the two small personal bests shared, but retain at most the current
+// scene and its immediate successor. Abort obsolete requests on rapid seeks.
+export function createRecordingCache() {
+  const lifetime = new AbortController();
+  const laps = new Map<number, Promise<LapTraceRecord['samples']>>();
+  const clips = new Map<
+    number,
+    {
+      controller: AbortController;
+      result: Promise<Recording>;
+      ready?: Recording;
+    }
+  >();
+  function load(index: number) {
+    const existing = clips.get(index);
+    if (existing) return existing.result;
+    const controller = new AbortController();
+    const lap = index === 3 ? 0 : 1;
+    let reference = laps.get(lap);
+    if (!reference) {
+      reference = loadAsset<string>('lap-' + lap, lifetime.signal)
+        .then(decodeLap)
+        .catch((error) => {
+          laps.delete(lap);
+          throw error;
+        });
+      laps.set(lap, reference);
+    }
+    const result = loadClip(index, controller.signal, reference)
+      .then((clip) => {
+        const entry = clips.get(index);
+        if (entry?.controller === controller) entry.ready = clip;
+        return clip;
+      })
+      .catch((error) => {
+        if (clips.get(index)?.controller === controller) clips.delete(index);
+        throw error;
+      });
+    clips.set(index, { controller, result });
+    return result;
+  }
+  return {
+    peek(index: number) {
+      return clips.get(index)?.ready;
+    },
+    select(index: number) {
+      for (const [key, entry] of clips) {
+        if (key !== index) {
+          entry.controller.abort();
+          clips.delete(key);
+        }
+      }
+      return load(index);
+    },
+    prefetch(index: number) {
+      if (clips.has(index))
+        void load((index + 1) % RACE_SCENES.length).catch(() => {
+          /* Retry when selected. */
+        });
+    },
+    dispose() {
+      lifetime.abort();
+      for (const entry of clips.values()) entry.controller.abort();
+      clips.clear();
+      laps.clear();
+    },
+  };
+}
+
+export function createRaceSource(clip: Recording) {
   const listeners = new Set<(frame: Telemetry) => void>();
   const fields = Object.entries(clip.fields).map(([name, rows]) => ({
     name,
