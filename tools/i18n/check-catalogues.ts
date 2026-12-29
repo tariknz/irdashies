@@ -1,4 +1,5 @@
 /** Checks the translation files in `src/locales`; see check-catalogues.spec.ts. */
+import { isEnglishVariant } from '../../src/locales/translatedWidgets';
 
 export interface CatalogueReport {
   /** Mistakes in a file. They fail the test. */
@@ -8,6 +9,10 @@ export interface CatalogueReport {
 }
 
 type Texts = Map<string, string>;
+
+/** American words that a variant such as British English changes. */
+const AMERICAN_WORDS =
+  /\b(pit (road|stall)|tires?|(kilo)?meters?|liters?|(\w+-)?color\w*|center\w*|curbs?|gray|licenses?|neighbor\w*|toward|checkered|labeled|traveling|fueling|\w+([^\Ws]iz|lyz)(e|es|ed|ing|ation))\b/i;
 
 const PLURAL_CATEGORIES = ['zero', 'one', 'two', 'few', 'many', 'other'];
 const KEY = new RegExp(
@@ -261,9 +266,13 @@ export function checkCatalogues(
       const bases = new Set(
         [...(files.get(namespace)?.keys() ?? [])].map(withoutPlural)
       );
-      for (const base of new Set([...source.keys()].map(withoutPlural)))
-        if (!bases.has(base))
+      for (const base of new Set([...source.keys()].map(withoutPlural))) {
+        if (bases.has(base)) continue;
+        const text = source.get(base) ?? source.get(`${base}_other`) ?? '';
+        // The rest is the same in both kinds of English.
+        if (!isEnglishVariant(language) || AMERICAN_WORDS.test(text))
           (missing[language] ??= []).push(`${namespace}:${base}`);
+      }
     }
   }
 

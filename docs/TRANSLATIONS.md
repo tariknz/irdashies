@@ -36,6 +36,14 @@ letters. For another script, such as Greek, add a font to
 `src/frontend/i18n/fontStack.ts` and to `--font-script-fallback` in
 `theme.css`; a test keeps the two equal.
 
+### British English
+
+`en-GB` is a variant of `en`, which is American English. Its files hold only the
+texts that differ, such as "Tyre" for "Tire", "pit lane" for "pit road" and "pit
+box" for "pit stall"; all others come from `en`, and a file without a difference
+is left out. The catalogue test lists American words that have no British text
+yet.
+
 ## Write a translation
 
 - Use the words sim racers use. Terms such as DNF, ABS or stint stay English

@@ -50,6 +50,8 @@ const scriptOf = (tag: string): string | undefined =>
   parseLocale(tag)?.maximize().script;
 
 const EUROPEAN_PORTUGUESE_REGIONS = new Set(['PT', 'AO', 'MZ']);
+/** Where English is spelled the British way. */
+const BRITISH_ENGLISH_REGIONS = new Set(['GB', 'IE', 'AU', 'NZ', 'IN', 'ZA']);
 
 /**
  * The available language closest to a requested one, or undefined. Languages
@@ -71,6 +73,11 @@ export function matchLanguage(
       ? 'pt-PT'
       : 'pt-BR';
     return exact ?? available.find((candidate) => candidate === code);
+  }
+  if (!exact && wanted.language === 'en') {
+    const british = BRITISH_ENGLISH_REGIONS.has(wanted.region ?? '');
+    if (british && available.includes('en-GB')) return 'en-GB';
+    if (available.includes(SOURCE_LANGUAGE)) return SOURCE_LANGUAGE;
   }
   const script = scriptOf(requested);
   return (

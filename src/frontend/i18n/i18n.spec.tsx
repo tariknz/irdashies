@@ -152,6 +152,28 @@ it('bundles the English file of every widget a window can show translated', () =
     expect(i18n.hasResourceBundle('en', namespace), namespace).toBe(true);
 });
 
+it('shows a widget without a British file in British English', async () => {
+  const translations = createTranslations({
+    english: {
+      '/locales/en/common.json': { tire: 'Tire', laps: 'Laps' },
+      '/locales/en/widgets/relative.json': { position: 'Position' },
+    },
+    loaders: {
+      '/locales/en-GB/common.json': () => Promise.resolve({ tire: 'Tyre' }),
+    },
+    onLoadError: vi.fn(),
+    translatedWidgets: ['relative'],
+  });
+  await translations.load('en-GB', ['widgets/relative']);
+  expect(translations.widgetLanguage('en-GB', 'relative')).toBe('en-GB');
+  const t = translations.translator('en-GB', 'widgets/relative');
+  expect([t('position'), t('common:tire'), t('common:laps')]).toEqual([
+    'Position',
+    'Tyre',
+    'Laps',
+  ]);
+});
+
 it('keeps a widget that is not translated in English, shared parts too', async () => {
   // German has Standings and common only, not Relative or the Information Bar.
   const translations = createTranslations({

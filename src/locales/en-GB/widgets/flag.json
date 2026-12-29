@@ -1,0 +1,4 @@
+{
+  "manifest.matrixMode.description": "Choose between 8x8, 16x16, or uniform colour rendering.",
+  "manifest.showNoFlagState.description": "Display 'no flag' (grey leds) when no flags are waved"
+}

@@ -9,7 +9,7 @@ import {
 } from './languages';
 import { PSEUDO_LANGUAGE } from './pseudo';
 
-const ALL = 'de en es fr ja ko pt-BR pt-PT ru zh-CN'.split(' ');
+const ALL = 'de en en-GB es fr ja ko pt-BR pt-PT ru zh-CN'.split(' ');
 
 describe('matchLanguage', () => {
   it.each([
@@ -17,7 +17,13 @@ describe('matchLanguage', () => {
     ['de-AT', 'de'],
     ['DE-at', 'de'],
     ['es-419', 'es'],
-    ['en-GB', 'en'],
+    ['en', 'en'],
+    ['en-US', 'en'],
+    ['en-CA', 'en'],
+    ['en-GB', 'en-GB'],
+    ['en-gb', 'en-GB'],
+    ['en-AU', 'en-GB'],
+    ['en-NZ', 'en-GB'],
     ['pt-PT', 'pt-PT'],
     ['pt-AO', 'pt-PT'],
     ['pt-MZ', 'pt-PT'],
@@ -57,6 +63,7 @@ describe('matchLanguage', () => {
     expect(matchLanguage('pt-PT', ['en', 'pt-BR'])).toBeUndefined();
     expect(matchLanguage('pt-BR', ['en', 'pt-PT'])).toBeUndefined();
     expect(matchLanguage('de-DE', ['en'])).toBeUndefined();
+    expect(matchLanguage('en-GB', ['de', 'en'])).toBe('en');
   });
 });
 

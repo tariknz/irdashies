@@ -1,0 +1,9 @@
+{
+  "manifest.invertLeaderColor.description": "Use an alternate colour for the leader car instead of class colour",
+  "manifest.invertLeaderColor.label": "Use Inverted Colour for the Leader",
+  "manifest.invertTrackColors.description": "Swap black and white colours for the track",
+  "manifest.invertTrackColors.label": "Invert Track Colours",
+  "manifest.useHighlightColor.description": "Use your custom highlight colour for the player car instead of class colour",
+  "manifest.useHighlightColor.label": "Use Highlight Colour for Player",
+  "settings.page.description": "Configure flat track map visualisation settings."
+}

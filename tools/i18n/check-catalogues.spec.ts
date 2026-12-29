@@ -76,6 +76,20 @@ describe('checkCatalogues', () => {
     });
   });
 
+  it('reports only American words as missing in British English', () => {
+    const files = {
+      'en/language.json': '{"name":"English"}',
+      'en/common.json':
+        '{"a":"Tire color","b":"Resize 4 sizes","c":"Customize","d":"On pit road"}',
+      'en-GB/language.json': '{"name":"English (UK)"}',
+      'en-GB/common.json': '{"a":"Tyre colour"}',
+    };
+    expect(checkCatalogues(files, options)).toEqual({
+      errors: [],
+      missing: { 'en-GB': ['common:c', 'common:d'] },
+    });
+  });
+
   it.each<[string, Record<string, unknown>, string]>([
     ['a value that is not a text', { title: 4 }, 'title: not a text'],
     ['an empty text', { title: ' ' }, 'title: empty'],

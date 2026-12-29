@@ -9,6 +9,7 @@ import {
  */
 export const LANGUAGE_ORDER: readonly string[] = [
   'en', // English
+  'en-GB', // English (UK)
   'zh-CN', // Simplified Chinese
   'es', // Spanish
   'pt-BR', // Portuguese (Brazil)

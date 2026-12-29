@@ -1,0 +1,8 @@
+{
+  "compound.unknown": "Unknown tyre",
+  "flag.checkered": "CHEQUERED",
+  "flag.checkered.short": "CHEQUERED",
+  "racePlan.stop.tyreChange": "tyre change",
+  "settingsPage.logoColour": "Coloured SVG",
+  "settingsPage.tireCompound": "Tyre Compound"
+}
