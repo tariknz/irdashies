@@ -42,3 +42,11 @@ export function resolvePitLane(
   );
   return { pitEntryPct, pitExitPct, pitEntrySource, pitExitSource };
 }
+
+export function resolveRoadBoundary(
+  saved: number | null | undefined,
+  source: SavedPitLaneData['pitRoadEntrySource'],
+  community: number | null | undefined
+) {
+  return saved != null && source ? saved : (community ?? saved);
+}

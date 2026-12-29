@@ -309,8 +309,14 @@ export const applyFuelSettings = (
     currentFuelRatio: fuelRatio && fuelRatio > 0 ? fuelRatio : undefined,
   };
 
+  const energyOnly =
+    !laps &&
+    !basis.community?.fuel &&
+    emptyEnergyLimited &&
+    virtualEnergyPct !== undefined &&
+    !!basis.community?.energy;
   if (
-    (!laps && !basis.community?.fuel) ||
+    (!laps && !basis.community?.fuel && !energyOnly) ||
     fuelLevel === undefined ||
     lap === undefined ||
     sessionLapsRemain === undefined
@@ -369,7 +375,7 @@ export const applyFuelSettings = (
     }
   }
 
-  if (avgFuelPerLapBase <= 0) {
+  if (avgFuelPerLapBase <= 0 && !energyOnly) {
     // Emergency Live Estimation (First Lap)
     // Allow early estimation if we have traveled at least 5% of the lap and used some fuel
     if (currentLapUsage > 0 && (lapDistPct || 0) > 0.05) {
@@ -442,6 +448,107 @@ export const applyFuelSettings = (
     ? avgMeasuredFuelPerLap / avgVirtualEnergyPerLap
     : undefined;
 
+  // Calculate fuel status with trend awareness
+  const statusThresholds = settings?.fuelStatusThresholds || {
+    green: 60,
+    amber: 30,
+    red: 10,
+  };
+  const statusBasis = settings?.fuelStatusBasis || 'avg';
+  const redLapsThreshold = settings?.fuelStatusRedLaps ?? 3;
+
+  let fuelStatus: 'safe' | 'caution' | 'danger' = 'safe';
+
+  const currentFuelPctValue = (fuelLevelPct ?? 0) * 100;
+  const { sessionType } = basis;
+
+  const isQualifyingOrPractice =
+    sessionType &&
+    ['Lone Qualify', 'Open Qualify', 'Practice', 'Offline Testing'].includes(
+      sessionType
+    );
+
+  const effectiveStatusThresholds = isQualifyingOrPractice
+    ? { green: 20, amber: 10, red: 5 }
+    : statusThresholds;
+
+  if (currentFuelPctValue >= effectiveStatusThresholds.green) {
+    fuelStatus = 'safe';
+  } else if (currentFuelPctValue >= effectiveStatusThresholds.amber) {
+    fuelStatus = 'caution';
+  } else {
+    fuelStatus = 'danger';
+  }
+
+  // Laps remaining override with trend-adjusted consumption
+  const basisUsageValue = !laps
+    ? trendAdjustedConsumption
+    : statusBasis === 'max'
+      ? maxLapUsage
+      : statusBasis === 'min'
+        ? minLapUsage
+        : statusBasis === 'last'
+          ? lastLapUsage
+          : trendAdjustedConsumption;
+
+  const lapsLeftOnBasisFuel =
+    basisUsageValue > 0 ? fuelLevel / basisUsageValue : 0;
+  const lapsLeftOnBasis = energyOnly
+    ? (lapsWithEnergy ?? 0)
+    : useEnergyBudget
+      ? Math.min(lapsLeftOnBasisFuel, lapsWithEnergy ?? 0)
+      : lapsLeftOnBasisFuel;
+
+  const effectiveRedLaps = isQualifyingOrPractice
+    ? Math.min(redLapsThreshold, 1)
+    : redLapsThreshold;
+
+  if (
+    lapsLeftOnBasis < effectiveRedLaps &&
+    (lapsLeftOnBasis > 0 || useEnergyBudget)
+  ) {
+    fuelStatus = 'danger';
+  } else if (
+    isQualifyingOrPractice &&
+    lapsLeftOnBasis < 2 &&
+    fuelStatus === 'safe'
+  ) {
+    fuelStatus = 'caution';
+  }
+
+  const finalLap = sessionFlags !== undefined && isFinalLap(sessionFlags);
+  if (
+    energyOnly ||
+    (isRace &&
+      !laps &&
+      !finalLap &&
+      !hasRaceDistance &&
+      sessionLapsRemain === TIMED_SESSION_LAPS)
+  ) {
+    // Community consumption gives tank range, never pace. Keep the strategy
+    // unknown until the race projection or a measured lap supplies distance.
+    return {
+      ...emptyCalculation,
+      rangeOnly: true,
+      fuelStatus,
+      avgLaps,
+      lapsWithFuel,
+      lapsWithEnergy,
+      lapsWithBudget:
+        energyOnly || energyUnverified
+          ? undefined
+          : Math.min(lapsWithFuel, lapsWithEnergy ?? Infinity),
+      avgVirtualEnergyPerLap: useEnergyBudget
+        ? avgVirtualEnergyPerLap
+        : undefined,
+      energyUnverified,
+      lapsRemaining: 0,
+      totalLaps: 0,
+      stopsRemaining: undefined,
+      confidence: 'very-low',
+    };
+  }
+
   // Calculate remaining distance in current lap
   const currentLapRemainingPct = Math.max(0, 1 - (lapDistPct || 0));
 
@@ -455,7 +562,7 @@ export const applyFuelSettings = (
   let totalLaps = configuredLaps;
 
   // Check for white/checkered flag
-  if (sessionFlags !== undefined && isFinalLap(sessionFlags)) {
+  if (finalLap) {
     const remainingDistance = Math.max(0, 1 - (lapDistPct || 0));
     lapsRemaining = remainingDistance;
     lapsRemainingRefuel = remainingDistance;
@@ -472,27 +579,6 @@ export const applyFuelSettings = (
     totalLaps = Math.ceil(calculatedTotalRaceLaps);
     lapsRemaining = estimatedLapsRemaining;
     lapsRemainingRefuel = lapsRemaining;
-  } else if (isRace && !laps && sessionLapsRemain === TIMED_SESSION_LAPS) {
-    // Community consumption gives tank range, never pace. Keep the strategy
-    // unknown until the race projection or a measured lap supplies distance.
-    return {
-      ...emptyCalculation,
-      rangeOnly: true,
-      avgLaps,
-      lapsWithFuel,
-      lapsWithEnergy,
-      lapsWithBudget: energyUnverified
-        ? undefined
-        : Math.min(lapsWithFuel, lapsWithEnergy ?? Infinity),
-      avgVirtualEnergyPerLap: useEnergyBudget
-        ? avgVirtualEnergyPerLap
-        : undefined,
-      energyUnverified,
-      lapsRemaining: 0,
-      totalLaps: 0,
-      stopsRemaining: undefined,
-      confidence: 'very-low',
-    };
   } else if (basis.raceStartTimeRemaining !== undefined) {
     // Stored laps can supply pace before the simulator has a class estimate.
     // Neither the grid countdown nor the range of the tank is a race limit.
@@ -751,72 +837,6 @@ export const applyFuelSettings = (
     Math.max(0, Math.floor(lapsRemaining * 0.9)), // -10%
     Math.ceil(lapsRemaining * 1.1) + 1, // +10%
   ];
-
-  // Calculate fuel status with trend awareness
-  const statusThresholds = settings?.fuelStatusThresholds || {
-    green: 60,
-    amber: 30,
-    red: 10,
-  };
-  const statusBasis = settings?.fuelStatusBasis || 'avg';
-  const redLapsThreshold = settings?.fuelStatusRedLaps ?? 3;
-
-  let fuelStatus: 'safe' | 'caution' | 'danger' = 'safe';
-
-  const currentFuelPctValue = (fuelLevelPct ?? 0) * 100;
-  const { sessionType } = basis;
-
-  const isQualifyingOrPractice =
-    sessionType &&
-    ['Lone Qualify', 'Open Qualify', 'Practice', 'Offline Testing'].includes(
-      sessionType
-    );
-
-  const effectiveStatusThresholds = isQualifyingOrPractice
-    ? { green: 20, amber: 10, red: 5 }
-    : statusThresholds;
-
-  if (currentFuelPctValue >= effectiveStatusThresholds.green) {
-    fuelStatus = 'safe';
-  } else if (currentFuelPctValue >= effectiveStatusThresholds.amber) {
-    fuelStatus = 'caution';
-  } else {
-    fuelStatus = 'danger';
-  }
-
-  // Laps remaining override with trend-adjusted consumption
-  const basisUsageValue = !laps
-    ? trendAdjustedConsumption
-    : statusBasis === 'max'
-      ? maxLapUsage
-      : statusBasis === 'min'
-        ? minLapUsage
-        : statusBasis === 'last'
-          ? lastLapUsage
-          : trendAdjustedConsumption;
-
-  const lapsLeftOnBasisFuel =
-    basisUsageValue > 0 ? fuelLevel / basisUsageValue : 0;
-  const lapsLeftOnBasis = useEnergyBudget
-    ? Math.min(lapsLeftOnBasisFuel, lapsWithEnergy ?? 0)
-    : lapsLeftOnBasisFuel;
-
-  const effectiveRedLaps = isQualifyingOrPractice
-    ? Math.min(redLapsThreshold, 1)
-    : redLapsThreshold;
-
-  if (
-    lapsLeftOnBasis < effectiveRedLaps &&
-    (lapsLeftOnBasis > 0 || useEnergyBudget)
-  ) {
-    fuelStatus = 'danger';
-  } else if (
-    isQualifyingOrPractice &&
-    lapsLeftOnBasis < 2 &&
-    fuelStatus === 'safe'
-  ) {
-    fuelStatus = 'caution';
-  }
 
   // Calculate stops remaining with trend adjustment
   let stopsRemaining: number | undefined;

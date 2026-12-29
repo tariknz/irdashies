@@ -210,7 +210,10 @@ export const FuelCalculatorConsumptionGrid: React.FC<
   const veLevel = displayData?.virtualEnergy;
   const vePerLap = displayData?.avgVirtualEnergyPerLap ?? 0;
   const veLaps = displayData?.lapsWithEnergy;
-  const veToAdd = displayData?.energyToAdd ?? 0;
+  const veToAdd =
+    rangeOnly || isTesting || vePerLap <= 0
+      ? undefined
+      : displayData?.energyToAdd;
   const veBudget = displayData?.maxVirtualEnergy ?? 100;
   const currentRatio =
     liveFuelData?.currentFuelRatio ?? displayData?.currentFuelRatio;
@@ -566,10 +569,10 @@ export const FuelCalculatorConsumptionGrid: React.FC<
             {veLaps !== undefined ? veLaps.toFixed(1) : '--'}
           </div>
           <div
-            className={`${veToAdd > veBudget ? 'text-red-400' : 'text-emerald-400'} text-center ${actionCellCls} font-bold`}
+            className={`${veToAdd === undefined ? 'text-slate-300' : veToAdd > veBudget ? 'text-red-400' : 'text-emerald-400'} text-center ${actionCellCls} font-bold`}
             style={{ fontSize: valueFontSize }}
           >
-            {isTesting || vePerLap <= 0
+            {veToAdd === undefined
               ? '--'
               : `+${veToAdd > 0 ? Math.ceil(veToAdd) : 0}%`}
           </div>

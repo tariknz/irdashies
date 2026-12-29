@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolvePitLane } from './pitLane';
+import { resolvePitLane, resolveRoadBoundary } from './pitLane';
 
 describe('pit lane marker priority', () => {
   const lovely = { pitEntryPct: 0.954, pitExitPct: 0.055 };
@@ -76,4 +76,11 @@ it('uses community positions ahead of bundled and legacy markers but preserves o
     pitExitPct: 0.06,
     pitExitSource: 'community',
   });
+});
+
+it('prefers tagged road boundaries, then community positions, then legacy values', () => {
+  expect(resolveRoadBoundary(0.97, 'manual', 0)).toBe(0.97);
+  expect(resolveRoadBoundary(0, 'confirmed', 0.99)).toBe(0);
+  expect(resolveRoadBoundary(0.97, undefined, 0)).toBe(0);
+  expect(resolveRoadBoundary(0.97, undefined, null)).toBe(0.97);
 });

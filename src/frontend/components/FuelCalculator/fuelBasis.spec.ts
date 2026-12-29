@@ -466,3 +466,52 @@ it.each([37, 77])(
     });
   }
 );
+
+it('shows community energy range without inventing fuel consumption or a combined strategy', () => {
+  const data = { ...snapshot([]), virtualEnergyPct: 40, maxVirtualEnergy: 100 };
+  const result = applyFuelSettings(
+    buildFuelBasis(data, [], null, { energy: 5 }),
+    0
+  );
+  expect(result).toMatchObject({
+    avgVirtualEnergyPerLap: 5,
+    lapsWithEnergy: 8,
+    rangeOnly: true,
+    avgLaps: 0,
+    canFinish: false,
+  });
+  expect(result?.lapsWithBudget).toBeUndefined();
+  expect(result?.stopsRemaining).toBeUndefined();
+  expect(result?.energyToAdd).toBeUndefined();
+  expect(
+    applyFuelSettings(buildFuelBasis(snapshot([]), [], null, { energy: 5 }), 0)
+      ?.isEnergyLimited
+  ).toBe(false);
+});
+
+it.each([
+  [1, 0.8, 40, 'danger'],
+  [40, 0.8, 5, 'danger'],
+  [40, 0.4, 40, 'caution'],
+  [40, 0.8, 40, 'safe'],
+] as const)(
+  'keeps warnings for %i L, %f tank fraction and %i percent energy without pace',
+  (fuelLevel, fuelLevelPct, virtualEnergyPct, fuelStatus) => {
+    const data = {
+      ...snapshot([]),
+      fuelLevel,
+      fuelLevelPct,
+      virtualEnergyPct,
+      maxVirtualEnergy: 100,
+      sessionLapsRemain: TIMED_SESSION_LAPS,
+      sessionLaps: 'unlimited',
+      isFixedLapRace: false,
+    };
+    expect(
+      applyFuelSettings(
+        buildFuelBasis(data, [], null, { fuel: 4, energy: 5 }),
+        0
+      )
+    ).toMatchObject({ rangeOnly: true, fuelStatus });
+  }
+);
