@@ -9,6 +9,7 @@ import {
 } from '@irdashies/context';
 import {
   CAR_SYSTEM_ADJUSTMENTS,
+  carHasFixedBrakeBias,
   resolveCarSystemDefinition,
   type CarSystemAdjustment,
 } from '@irdashies/types';
@@ -196,6 +197,7 @@ export const CarSystems = () => {
 
   const columns = useMemo(() => {
     const configured = settings?.rows ?? [];
+    const fixedBrakeBias = carHasFixedBrakeBias(carPath);
     return (
       configured
         .map((key) => {
@@ -219,7 +221,9 @@ export const CarSystems = () => {
         )
         .filter(
           (column) =>
-            settings?.showUnsupportedRows || column.adjustment !== undefined
+            settings?.showUnsupportedRows ||
+            (column.adjustment !== undefined &&
+              !(fixedBrakeBias && column.key === 'dcBrakeBias'))
         )
         // A system the driver switched off is hidden separately from one the car
         // never had: the GR86 shows a blank TC2 because it has no second traction

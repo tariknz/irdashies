@@ -351,6 +351,19 @@ export interface CarSystemLabelOverride {
 export const normalizeCarPath = (carPath: string): string =>
   carPath.toLowerCase().replace(/[^a-z0-9]/g, '');
 
+// These cars publish dcBrakeBias without a driver-adjustable bias dial.
+// The Clio and 420R have a separate rear brake valve (dcPeakBrakeBias).
+const FIXED_BRAKE_BIAS_CARS = new Set([
+  'toyotagr86',
+  'renaultcliocup',
+  'caterhamcaterham420r',
+  // Provisional: both G87 captures show 50% and no bias in the setup.
+  'bmwm2g87',
+]);
+
+export const carHasFixedBrakeBias = (carPath: string | undefined): boolean =>
+  !!carPath && FIXED_BRAKE_BIAS_CARS.has(normalizeCarPath(carPath));
+
 /**
  * Per-car renames, keyed by normalized `DriverInfo.Drivers[].CarPath`, then by
  * telemetry key.
