@@ -1110,12 +1110,16 @@ export const useLapTraceStore = create<LapTraceState>((set, get) => ({
         ? state.bestLapTimeSec
         : Math.min(state.bestLapTimeSec, fastestCleanLapSec);
       if (cornerDetection && isLapJudged(lastLapTime, bestSec)) {
+        // Without a best to measure against, any lap passes, so a slow one
+        // must not remove corners.
+        const mayRemove =
+          state.bestLapLoaded && Number.isFinite(state.bestLapTimeSec);
         detectCornersLater(
           get,
           bridge,
           finalised.payload,
           cornerDetection,
-          state.bestLapLoaded
+          mayRemove
         );
       }
       if (lastLapTime > 0 && lastLapTime < fastestCleanLapSec) {

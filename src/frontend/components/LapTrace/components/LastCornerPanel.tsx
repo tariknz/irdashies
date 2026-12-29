@@ -307,26 +307,64 @@ const heightOfRows = (
   return height;
 };
 
-/** Chinese, Japanese and Korean characters fill a whole em. */
+/**
+ * Chinese, Japanese and Korean characters, their punctuation included, fill a
+ * whole em, and a line can break between any two.
+ */
 const FULL_WIDTH =
-  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\u30fc\uff00-\uff60]/u;
+
+/** What a line keeps together: a word, or one full-width character. */
+const NOTICE_WORDS = new RegExp(
+  `${FULL_WIDTH.source}|(?:(?!${FULL_WIDTH.source})\\S)+`,
+  'gu'
+);
+
+const CYRILLIC = /\p{Script=Cyrillic}/u;
+
+/** Slack on the estimated widths, so a line breaks early rather than late. */
+const NOTICE_WIDTH_SLACK = 1.02;
+
+const noticeWordWidthEm = (word: string): number =>
+  [...word].reduce((width, character) => {
+    if (FULL_WIDTH.test(character)) return width + 1;
+    // Cyrillic is drawn in a wider font than Latin.
+    if (CYRILLIC.test(character)) return width + 0.62;
+    return width + labelWidthEm(character);
+  }, 0) * NOTICE_WIDTH_SLACK;
+
+/** Lines a text wraps to at a width, broken where the browser would. */
+const noticeLinesFor = (text: string, widthEm: number): number => {
+  let lines = 0;
+  let usedEm = Number.POSITIVE_INFINITY;
+  let endedAt = 0;
+  for (const match of text.matchAll(NOTICE_WORDS)) {
+    const wordEm = noticeWordWidthEm(match[0]);
+    const gapEm = match.index > endedAt ? labelWidthEm(' ') : 0;
+    endedAt = match.index + match[0].length;
+    if (usedEm + gapEm + wordEm > widthEm) {
+      lines += 1;
+      usedEm = wordEm;
+    } else {
+      usedEm += gapEm + wordEm;
+    }
+  }
+  return lines;
+};
 
 /**
  * Height in px the notice needs at a width, for the longest of its texts, so
- * the panel does not change size when one replaces another. Lines break
- * between words, so a line holds a little less than its width.
+ * the panel does not change size when one replaces another.
  */
 const noticeHeightFor = (
   notices: readonly string[],
   widthPx: number,
   fontSize: number
 ): number => {
-  let lines = 0;
-  for (const text of notices) {
-    const wide = text.match(FULL_WIDTH)?.length ?? 0;
-    const widthEm = labelWidthEm(text) + wide * 0.48;
-    lines = Math.max(lines, Math.ceil((widthEm * 1.1 * fontSize) / widthPx));
-  }
+  const lines = Math.max(
+    0,
+    ...notices.map((text) => noticeLinesFor(text, widthPx / fontSize))
+  );
   return Math.ceil(lines * fontSize * LABEL_LINE_EM);
 };
 

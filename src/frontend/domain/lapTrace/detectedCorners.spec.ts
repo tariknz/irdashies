@@ -261,6 +261,25 @@ describe('cornerStretches', () => {
     expect(endOf(3899)).toBe(TRACK_M);
     expect(endOf(3890)).toBe(3990);
   });
+
+  // On 800 m, 100 m either side of the first makes it over half the lap. The
+  // last two are too long to compare whole.
+  it.each([
+    [[corner(209, 455)]],
+    [[corner(300, 640)]],
+    [[corner(200, 600)]],
+    [[corner(120, 180), corner(200, 600)]],
+  ])('keeps a long corner on a short lap comparable: %j', (corners) => {
+    const trackLengthM = 800;
+    const stretches = cornerStretches(corners, trackLengthM);
+    stretches.forEach(({ startM, endM }, i) => {
+      expect(
+        cornerRange(startM / trackLengthM, endM / trackLengthM, trackLengthM)
+      ).not.toBeNull();
+      expect(endM).toBeGreaterThanOrEqual(corners[i].slowestM);
+      if (i > 0) expect(startM).toBeGreaterThanOrEqual(stretches[i - 1].endM);
+    });
+  });
 });
 
 it('gives every corner of a quarter-mile oval a stretch that can be timed', () => {

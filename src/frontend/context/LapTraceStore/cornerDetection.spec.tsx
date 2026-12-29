@@ -420,6 +420,26 @@ describe('corner detection while driving', () => {
     );
   });
 
+  it.each(['cleared', 'missing'])(
+    'keeps its corners on a slow lap when the best lap is %s',
+    async (best) => {
+      const first = await mount();
+      for (let i = 0; i < 3; i += 1) await drive(CORNERS);
+      if (best === 'cleared') {
+        await act(async () => state().clearBestLap(bridge));
+      } else {
+        first.unmount();
+        laps.clear();
+        await mount();
+      }
+      expect(state().bestLapLoaded).toBe(true);
+
+      await drive([1000], { topSpeedMs: 45 });
+      expect(slowest()).toEqual(CORNERS);
+      expect(corners.get('900001:gt3')?.corners).toHaveLength(2);
+    }
+  );
+
   it('ignores a list from another layout', async () => {
     corners.set('900001:gt3', {
       schemaVersion: 1,

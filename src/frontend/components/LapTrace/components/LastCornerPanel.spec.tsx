@@ -454,6 +454,34 @@ describe('LastCornerPanel', () => {
       latestScale: 1.4,
     };
 
+    // As drawn in the fonts these scripts fall back to, which are wider than
+    // Latin: 19.8em is the panel with one of its columns switched off.
+    it.each([
+      [
+        'Для этой трассы нет данных о поворотах. Определение поворотов по вашим торможениям: чистых кругов 2 из 3',
+        198,
+        4,
+      ],
+      [
+        'Для этой трассы нет данных о поворотах. Повороты взяты с карты трассы.',
+        198,
+        3,
+      ],
+      [
+        'このコースのコーナーデータはありません。コースマップからコーナーを取得しました。',
+        198,
+        3,
+      ],
+    ])('leaves room for every line of a notice: %s', (notice, width, lines) => {
+      measured(width, <LastCornerPanel {...props} />);
+      const rowsPx = parseFloat(panel().style.height);
+      cleanup();
+      measured(width, <LastCornerPanel {...props} notice={notice} />);
+      expect(parseFloat(panel().style.height) - rowsPx).toBe(
+        Math.ceil(lines * props.fontSize * 1.25)
+      );
+    });
+
     it('draws the columns that fit, dropping from the end of the order', () => {
       measured(100, <LastCornerPanel {...props} />);
       expect(screen.getByText('-0.14')).toBeTruthy();

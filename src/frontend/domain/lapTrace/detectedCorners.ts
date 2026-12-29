@@ -60,6 +60,12 @@ export const CORNER_MARGIN_M = 100;
 const MAX_MARGIN_LAP_FRACTION = 0.1;
 
 /**
+ * Most of a lap a corner may cover. One over half the lap is never compared, so
+ * a long braking zone on a short lap gets a smaller margin.
+ */
+const MAX_STRETCH_LAP_FRACTION = 0.45;
+
+/**
  * Where a corner next to the start line begins. A lap's first sample lands up
  * to a few metres past the line, and a corner is only timed from its start. Its
  * last sample falls as far short of the line, so a corner that ends this close
@@ -183,27 +189,32 @@ export interface CornerStretch {
 /**
  * The stretch of road each corner covers. Where two would overlap they meet
  * midway between the first one's slowest point and the next one's brake point.
+ * One too long to compare even without a margin keeps its end, where the car
+ * is slowest.
  */
 export const cornerStretches = (
   corners: readonly DetectedCorner[],
   trackLengthM: number
 ): CornerStretch[] => {
-  const marginM = Math.min(
-    CORNER_MARGIN_M,
-    trackLengthM * MAX_MARGIN_LAP_FRACTION
-  );
+  const maxLengthM = trackLengthM * MAX_STRETCH_LAP_FRACTION;
   const stretches = corners.map(({ brakeM, slowestM }) => {
+    const spareM = Math.max(0, maxLengthM - (slowestM - brakeM));
+    const marginM = Math.min(
+      CORNER_MARGIN_M,
+      trackLengthM * MAX_MARGIN_LAP_FRACTION,
+      spareM / 2
+    );
     const endM = slowestM + marginM;
     return {
-      startM: Math.max(FIRST_SAMPLE_M, brakeM - marginM),
+      startM: Math.max(FIRST_SAMPLE_M, brakeM - marginM, slowestM - maxLengthM),
       endM: endM > trackLengthM - FIRST_SAMPLE_M ? trackLengthM : endM,
     };
   });
   for (let i = 1; i < stretches.length; i += 1) {
     if (stretches[i].startM >= stretches[i - 1].endM) continue;
     const meetM = (corners[i - 1].slowestM + corners[i].brakeM) / 2;
-    stretches[i - 1].endM = meetM;
-    stretches[i].startM = meetM;
+    stretches[i - 1].endM = Math.min(stretches[i - 1].endM, meetM);
+    stretches[i].startM = Math.max(stretches[i].startM, meetM);
   }
   return stretches;
 };
