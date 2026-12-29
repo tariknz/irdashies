@@ -394,6 +394,23 @@ describe('sessionProfileSwitcher', () => {
       expect(subscriberCount()).toBe(0);
     });
 
+    it('reports queued save failures and continues switching profiles', async () => {
+      const { emitSessionType, switchProfile } = setup({
+        race: 'race',
+        practice: 'quali',
+      });
+      const failure = Object.assign(new Error(), { code: 'ENOSPC' });
+      switchProfile.mockRejectedValueOnce(failure);
+      emitSessionType('Race');
+      emitSessionType('Practice');
+      await Promise.resolve();
+      expect(mockLoggerError).toHaveBeenCalledWith(
+        '[sessionProfile] Failed to persist profile switch:',
+        failure
+      );
+      expect(switchProfile).toHaveBeenLastCalledWith('quali');
+    });
+
     it('keeps working when switching throws', () => {
       const harness = makeLifecycle();
       const switchProfile = vi.fn(() => {

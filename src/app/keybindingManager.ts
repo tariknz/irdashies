@@ -15,6 +15,7 @@ import {
 import { getKeybindings, findKeybindingConflict } from './storage/keybindings';
 import { OverlayManager } from './overlayManager';
 import logger from './logger';
+import { saveConfigChange } from './storage/configChange';
 import { toggleWidgetHidden } from './widgetVisibility';
 import { GamepadManager } from './gamepad/gamepadManager';
 
@@ -104,7 +105,7 @@ export class KeybindingManager {
       // setCurrentProfile emits dashboardUpdated, which live-updates the
       // existing overlay windows (closeOrCreateWindows + publishMessage). No
       // destroy/recreate — see publishDashboardUpdates in dashboardBridge.
-      setCurrentProfile(target.id);
+      await saveConfigChange(() => setCurrentProfile(target.id));
     } catch (error) {
       logger.error('Error switching profile via keybind:', error);
     }

@@ -19,7 +19,7 @@ export interface SessionProfileSwitcherDeps {
   getCurrentProfileId: () => string;
   onProfileChange?: (listener: () => void) => () => void;
   profileExists: (profileId: string) => boolean;
-  switchProfile: (profileId: string) => void;
+  switchProfile: (profileId: string) => void | Promise<void>;
   dwellMs?: number;
 }
 
@@ -92,7 +92,16 @@ export const createSessionProfileSwitcher = (
     );
     applying = true;
     try {
-      deps.switchProfile(profileId);
+      // Only guard the synchronous profile notification. A pending disk write
+      // must not suppress a later session transition.
+      deps
+        .switchProfile(profileId)
+        ?.catch((error) =>
+          logger.error(
+            '[sessionProfile] Failed to persist profile switch:',
+            error
+          )
+        );
     } catch (err) {
       logger.error('[sessionProfile] Failed to switch profile:', err);
     } finally {

@@ -28,6 +28,14 @@ vi.mock('electron', () => ({
   },
 }));
 
+const mockSetCurrentProfile = vi.hoisted(() => vi.fn());
+vi.mock('./storage/dashboards', () => ({
+  listProfiles: () => [{ id: 'default' }, { id: 'race' }],
+  getCurrentProfileId: () => 'default',
+  setCurrentProfile: mockSetCurrentProfile,
+}));
+vi.mock('./storage/appSettings', () => ({ getCycleProfiles: () => true }));
+
 const mockGetKeybindings = vi.hoisted(() => vi.fn());
 
 vi.mock('./storage/storage', () => ({
@@ -94,6 +102,24 @@ const bindingsWithBadAccelerator = (): KeybindingsMap => ({
 });
 
 describe('KeybindingManager', () => {
+  it('reports a queued write failure when cycling profiles by shortcut', async () => {
+    const { queueConfigChange } = await import('./storage/configChange');
+    const failure = Object.assign(new Error(), { code: 'ENOSPC' });
+    mockSetCurrentProfile.mockImplementationOnce(() => {
+      queueConfigChange(() => Promise.reject(failure));
+    });
+    mockGetKeybindings.mockReturnValue(bindingsWithBadAccelerator());
+    const manager = new KeybindingManager(fakeOverlayManager);
+    manager.triggerAction('next-profile');
+    await vi.waitFor(() =>
+      expect(mockLoggerError).toHaveBeenCalledWith(
+        'Error switching profile via keybind:',
+        failure
+      )
+    );
+    expect(mockSetCurrentProfile).toHaveBeenCalledWith('race');
+  });
+
   beforeEach(() => {
     mockLoggerError.mockReset();
     mockLoggerInfo.mockReset();

@@ -22,7 +22,6 @@ import {
   getCurrentProfileId,
   getProfile,
   listDashboards,
-  setCurrentProfile,
 } from './app/storage/dashboards';
 import { migrateLegacyWheelImages } from './app/storage/wheelImages';
 import { getSessionProfileMap } from './app/storage/appSettings';
@@ -906,7 +905,7 @@ void app.whenReady().then(async () => {
     getCurrentProfileId,
     onProfileChange: onDashboardUpdated,
     profileExists: (profileId) => getProfile(profileId) !== null,
-    switchProfile: (profileId) => setCurrentProfile(profileId),
+    switchProfile: dashboardBridge.switchProfile,
   });
   setupKeybindingsBridge(keybindingManager);
 
