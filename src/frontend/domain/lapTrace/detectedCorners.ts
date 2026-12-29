@@ -27,6 +27,7 @@ import {
   BRAKE_CUE_ZONE_SEARCH_M,
   selectBrakeCuePoints,
 } from './brakeCuePoints';
+import { MIN_CORNER_LENGTH_M } from './cornerComparison';
 
 /** Clean laps in a row a braking zone must show on to become a corner. */
 export const CONFIRM_LAPS = 3;
@@ -79,6 +80,9 @@ const FIRST_SAMPLE_M = 5;
  * there a little earlier than usual still brakes inside the corner.
  */
 const MIN_BRAKE_ROOM_M = 20;
+
+/** Shortest stretch left to a corner by the next one: just over the minimum. */
+const MIN_STRETCH_M = MIN_CORNER_LENGTH_M + 1;
 
 /**
  * How far before a detected corner its brake point may sit. The corner already
@@ -232,7 +236,16 @@ export const cornerStretches = (
   });
   for (let i = 1; i < stretches.length; i += 1) {
     if (stretches[i].startM >= stretches[i - 1].endM) continue;
-    const meetM = meetingPointM(corners[i - 1], corners[i]);
+    // On a short lap either may start well after its own brake point: the first
+    // one then keeps the track up to the next, and never less than a corner.
+    const firstStartM = stretches[i - 1].startM;
+    let meetM = Math.max(
+      meetingPointM(corners[i - 1], corners[i]),
+      stretches[i].startM
+    );
+    if (meetM - firstStartM < MIN_CORNER_LENGTH_M) {
+      meetM = firstStartM + MIN_STRETCH_M;
+    }
     stretches[i - 1].endM = Math.min(stretches[i - 1].endM, meetM);
     stretches[i].startM = Math.max(stretches[i].startM, meetM);
   }

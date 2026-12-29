@@ -281,6 +281,35 @@ describe('cornerStretches', () => {
     expect(deltas).toEqual([5, -12]);
   });
 
+  it('leaves the first of two overlapping corners a stretch that can be timed', () => {
+    // On 400 m both are cut to 180 m, the first to start at 120, well past its
+    // braking and past where the two would meet.
+    expect(cornerStretches([corner(9, 300), corner(135.7, 350)], 400)).toEqual([
+      { startM: 120, endM: 170 },
+      { startM: 170, endM: 350 },
+    ]);
+    // Here the next one could start before the first, which keeps 11 m.
+    expect(cornerStretches([corner(9, 300), corner(125, 301)], 400)).toEqual([
+      { startM: 120, endM: 131 },
+      { startM: 131, endM: 303 },
+    ]);
+  });
+
+  it('keeps corners 10 m apart comparable to the last one', () => {
+    const trackLengthM = 400;
+    const corners = Array.from({ length: 33 }, (_, i) =>
+      corner(50 + 10 * i, 54 + 10 * i)
+    );
+    const sections = detectedSections(corners, trackLengthM);
+    {
+      const { start_pct, end_pct } = sections[32];
+      expect(cornerRange(start_pct, end_pct, trackLengthM)).toEqual({
+        startM: 367,
+        endM: 400,
+      });
+    }
+  });
+
   it('stays inside the lap', () => {
     expect(
       cornerStretches([corner(60, 90), corner(3900, 3960)], TRACK_M)
