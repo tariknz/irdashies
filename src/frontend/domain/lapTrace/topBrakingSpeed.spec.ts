@@ -91,6 +91,57 @@ describe('topBrakingSpeedMs', () => {
     ).toBeCloseTo(60);
   });
 
+  it('gives nothing when the lap starts inside the stretch', () => {
+    const joinedAt = (startM: number, speeds: [number, number][]) => {
+      const samples = lapAt(speeds);
+      return {
+        ...samples,
+        length: samples.length - startM,
+        distanceM: samples.distanceM.subarray(startM),
+        speed: samples.speed.subarray(startM),
+      };
+    };
+    const straight: [number, number][] = [
+      [0, 50],
+      [900, 60],
+      [999, 58],
+      [1050, 30],
+    ];
+    expect(topBrakingSpeedMs(joinedAt(970, straight), 999, null)).toBeNull();
+    expect(topBrakingSpeedMs(joinedAt(890, straight), 999, null)).toBeCloseTo(
+      60
+    );
+    // Joined inside the corner before, already past its slowest point.
+    const before = { startM: 850, endM: 980 };
+    const esses: [number, number][] = [
+      [0, 60],
+      [920, 40],
+      [1000, 45],
+      [1050, 30],
+    ];
+    expect(topBrakingSpeedMs(joinedAt(940, esses), 1000, before)).toBeNull();
+    // Joined before that point, everything needed is there.
+    expect(topBrakingSpeedMs(joinedAt(910, esses), 1000, before)).toBeCloseTo(
+      45
+    );
+  });
+
+  it('starts between two samples where the corner before ends still slowing', () => {
+    const samples = lapAt([[0, 50]]);
+    const distances = [0, 5, 10, 15, 20, 25, 30];
+    const speeds = [50, 49.5, 49, 48.5, 48, 48.5, 49];
+    distances.forEach((d, i) => {
+      samples.distanceM[i] = d;
+      samples.speed[i] = speeds[i];
+    });
+    expect(
+      topBrakingSpeedMs({ ...samples, length: distances.length }, 25, {
+        startM: 0,
+        endM: 12.5,
+      })
+    ).toBeCloseTo(48.75);
+  });
+
   it('gives nothing for a stretch the lap does not have', () => {
     const samples = lapAt([[0, 50]]);
     expect(

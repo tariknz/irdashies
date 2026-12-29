@@ -3,6 +3,7 @@
  */
 
 import {
+  MAX_SAMPLE_GAP_M,
   indexAtOrBefore,
   maxOver,
   samplesCover,
@@ -27,7 +28,8 @@ export const TOP_SPEED_WINDOW_M = 100;
  * esses that lies less than TOP_SPEED_WINDOW_M back, so only the track after
  * its slowest point counts.
  *
- * Null when the lap has no samples for that stretch, or a gap in them.
+ * Null when the lap has no samples for the whole stretch, as after a tow. Only
+ * the start line may cut it short: no lap holds the track before it.
  */
 export const topBrakingSpeedMs = (
   samples: LapTraceSamples,
@@ -38,14 +40,19 @@ export const topBrakingSpeedMs = (
     return null;
   }
   const firstM = samples.distanceM[0];
-  let fromM = Math.max(firstM, brakePointM - TOP_SPEED_WINDOW_M);
+  let fromM = Math.max(0, brakePointM - TOP_SPEED_WINDOW_M);
   if (previousCorner && previousCorner.startM < brakePointM) {
     const slowestM = slowestPointM(
       samples,
       Math.max(firstM, previousCorner.startM),
       Math.min(previousCorner.endM, brakePointM)
     );
-    fromM = Math.max(fromM, slowestM);
+    // A lap that starts inside that corner may have been slowest before it.
+    if (slowestM > firstM) fromM = Math.max(fromM, slowestM);
+  }
+  if (fromM < firstM) {
+    if (firstM > MAX_SAMPLE_GAP_M) return null;
+    fromM = firstM;
   }
   if (!samplesCover(samples, fromM, brakePointM)) return null;
   const topMs = maxOver(samples, samples.speed, fromM, brakePointM);
