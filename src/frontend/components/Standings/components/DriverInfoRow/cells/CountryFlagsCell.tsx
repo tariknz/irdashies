@@ -21,15 +21,12 @@ export const CountryFlagsCell = memo(
         data-column="countryFlags"
         className={`w-auto whitespace-nowrap ${pxClass}`}
       >
-        {/*
-          Unguarded on purpose. `(countryCode || flairId) && ...` rendered the
-          *number* 0 into the cell whenever a driver had neither -- which is
-          every AI under LMU, since it has no nationality and no flair id. A
-          falsy non-boolean left of `&&` reaches the DOM as text.
-
-          CountryFlag returns null when there is no country to draw, so the
-          decision belongs there.
-        */}
+        {/* Unguarded on purpose: a caller guarding with `{countryCode ||
+         * flairId && ...}` rendered the *number* 0 into the cell whenever a
+         * driver had neither -- every LMU AI, which has no nationality and
+         * no flair id. A falsy non-boolean left of `&&` reaches the DOM as
+         * text. CountryFlag now draws the UN flag when there is no country,
+         * so the cell never leaks a 0. */}
         <CountryFlag flairId={flairId ?? 0} countryCode={countryCode} />
       </td>
     );

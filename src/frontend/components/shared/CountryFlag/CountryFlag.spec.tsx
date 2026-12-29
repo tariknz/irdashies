@@ -29,10 +29,9 @@ describe('CountryFlag', () => {
     expect(container.firstChild).not.toBeNull();
   });
 
-  it('draws nothing for a driver with no country at all', () => {
+  it('draws the UN flag for a driver with no country at all', () => {
     // An LMU AI: no nationality, and no flair id either.
     const container = flag({ flairId: 0 });
-    expect(container.firstChild).toBeNull();
-    expect(container.textContent).toBe('');
+    expect(container.querySelector('.fi.fi-un')).not.toBeNull();
   });
 });
