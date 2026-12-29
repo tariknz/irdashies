@@ -374,3 +374,33 @@ describe('finishedRace', () => {
     });
   });
 });
+
+it('uses community consumption before a measured lap without inventing a lap or enabling VE on fuel-only cars', () => {
+  const community = { fuel: 4, energy: 5 };
+  const empty = snapshot([]);
+  const project = (data: FuelProjectionSnapshot) =>
+    applyFuelSettings(buildFuelBasis(data, [], null, community), 0);
+  expect(project(empty)).toMatchObject({
+    avgLaps: 4,
+    lapsWithFuel: 10,
+    lastLapUsage: 0,
+    isEnergyLimited: false,
+    confidence: 'very-low',
+  });
+  const energy = { ...empty, virtualEnergyPct: 40, maxVirtualEnergy: 100 };
+  expect(project(energy)).toMatchObject({
+    lapsWithBudget: 8,
+    avgVirtualEnergyPerLap: 5,
+  });
+  expect(
+    project({
+      ...energy,
+      completedLaps: [{ ...lap(1, 2), virtualEnergyUsed: 4 }],
+    })
+  ).toMatchObject({
+    avgLaps: 2,
+    lapsWithBudget: 10,
+    avgVirtualEnergyPerLap: 4,
+  });
+  expect(project({ ...energy, isReplay: true })?.avgLaps).toBe(0);
+});

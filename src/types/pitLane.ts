@@ -15,7 +15,13 @@ export interface SavedPitLaneData extends PitLaneTrackData {
 }
 
 export type PitMarkerSource =
-  'manual' | 'confirmed' | 'observed' | 'lovely' | 'legacy' | 'geometry';
+  | 'manual'
+  | 'confirmed'
+  | 'observed'
+  | 'community'
+  | 'lovely'
+  | 'legacy'
+  | 'geometry';
 
 /** The exact layout fractions used for a forecast, independent of later learning. */
 export interface PitLaneMarkers extends PitLaneTrackData {
@@ -46,6 +52,8 @@ export interface PitLaneCalibration {
   /** Reset generation. Saves from an older generation cannot restore old data. */
   revision: number;
   data: SavedPitLaneData | null;
+  /** Read-only fallback. Never include these positions in local submissions. */
+  community?: PitLaneTrackData;
 }
 
 export interface CurrentTrackPitLaneInfo {

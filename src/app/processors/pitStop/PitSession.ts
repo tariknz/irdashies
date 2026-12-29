@@ -17,6 +17,7 @@ const FALLBACK_WINDOW_PCT = 0.05;
 export interface PitLaneInputs {
   saved?: SavedPitLaneData | null;
   lovely?: PitLaneTrackData | null;
+  community?: PitLaneTrackData;
 }
 
 export interface CarInfo {

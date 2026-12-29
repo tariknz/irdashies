@@ -285,7 +285,7 @@ it('checks once after 30 seconds disconnected and never on an hourly schedule', 
   await stop();
 });
 
-it('cancels a brief dropout, ignores replay files and LMU, and unsubscribes on quit', async () => {
+it('cancels a brief dropout, ignores replay files, syncs LMU, and unsubscribes on quit', async () => {
   const { connected, replay, offConnection, offReplay, stop } = watchSessions();
   connected('iracing');
   connected(undefined);
@@ -300,10 +300,11 @@ it('cancels a brief dropout, ignores replay files and LMU, and unsubscribes on q
   connected(undefined);
   replay(false);
   await vi.advanceTimersByTimeAsync(30_000);
+  expect(sync).toHaveBeenCalledOnce();
   connected('lmu');
   connected(undefined);
   await vi.advanceTimersByTimeAsync(30_000);
-  expect(sync).toHaveBeenCalledOnce();
+  expect(sync).toHaveBeenCalledTimes(2);
   connected('iracing');
   connected(undefined);
   await stop();
@@ -639,4 +640,21 @@ it('keeps unlabelled and AI samples local', async () => {
     await syncSummary(client);
     expect(sync.mock.calls.at(-1)?.[0]).toBeUndefined();
   }
+});
+
+it('bounds consumption-only submissions and honours the same opt-out before reading them', async () => {
+  const consumption = Object.fromEntries(
+    Array.from({ length: 1000 }, (_, i) => [
+      'fuel:lmu:' + String(i).padStart(24, '0'),
+      3.2,
+    ])
+  );
+  const body = encodeSummary({}, [], {}, 65536, consumption) ?? '';
+  expect(Buffer.byteLength(body)).toBeLessThan(65536);
+  expect(Object.keys(JSON.parse(body).consumption).length).toBeGreaterThan(0);
+  const read = vi.fn(() => consumption);
+  vi.mocked(getPitTimingSharing).mockResolvedValue(false);
+  await syncSummary(client, read);
+  expect(read).not.toHaveBeenCalled();
+  expect(sync.mock.calls[0][0]).toBeUndefined();
 });

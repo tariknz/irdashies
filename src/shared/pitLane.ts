@@ -9,10 +9,12 @@ function marker(
   saved: number | null | undefined,
   source: SavedPitLaneData['pitEntrySource'],
   observed: number | null | undefined,
+  community: number | null | undefined,
   lovely: number | null | undefined
 ): [number | null, PitMarkerSource | null] {
   if (saved != null && source) return [saved, source];
   if (observed != null) return [observed, 'observed'];
+  if (community != null) return [community, 'community'];
   if (lovely != null && lovely >= 0 && lovely <= 1) return [lovely, 'lovely'];
   return saved == null ? [null, null] : [saved, 'legacy'];
 }
@@ -21,18 +23,21 @@ function marker(
 export function resolvePitLane(
   lovely?: PitLaneTrackData | null,
   saved?: SavedPitLaneData | null,
-  observed?: PitLaneTrackData
+  observed?: PitLaneTrackData,
+  community?: PitLaneTrackData
 ): PitLaneMarkers {
   const [pitEntryPct, pitEntrySource] = marker(
     saved?.pitEntryPct,
     saved?.pitEntrySource,
     observed?.pitEntryPct,
+    community?.pitEntryPct,
     lovely?.pitEntryPct
   );
   const [pitExitPct, pitExitSource] = marker(
     saved?.pitExitPct,
     saved?.pitExitSource,
     observed?.pitExitPct,
+    community?.pitExitPct,
     lovely?.pitExitPct
   );
   return { pitEntryPct, pitExitPct, pitEntrySource, pitExitSource };

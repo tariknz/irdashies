@@ -136,7 +136,11 @@ async function executableDigest() {
   return digest.digest('hex');
 }
 
-export async function syncSummary(client: Installation) {
+type ConsumptionSource = () => Record<string, number>;
+export async function syncSummary(
+  client: Installation,
+  consumption?: ConsumptionSource
+) {
   const allowed = async () =>
     !getAnalyticsOptOut() &&
     (await getPitTimingSharing()) &&
@@ -150,7 +154,9 @@ export async function syncSummary(client: Installation) {
     encodeSummary(
       summarizeTiming(model, true),
       summarizeObservations(model),
-      markers
+      markers,
+      MAX_SUMMARY_BYTES,
+      consumption?.()
     ),
     allowed
   );
@@ -160,10 +166,26 @@ export function encodeSummary(
   timings: ReturnType<typeof summarizeTiming>,
   observations: ReturnType<typeof summarizeObservations>,
   markers: Awaited<ReturnType<typeof readPitLaneMarkers>>,
-  maxBytes = MAX_SUMMARY_BYTES
+  maxBytes = MAX_SUMMARY_BYTES,
+  consumption: Record<string, number> = {}
 ) {
+  // Reserve at most a quarter of the signed snapshot for consumption,
+  // leaving room for pit timing data even on high-mileage installations.
+  const usage: Record<string, number> = {};
+  let space = Math.floor(maxBytes / 4);
+  for (const [key, value] of Object.entries(consumption)) {
+    space -= Buffer.byteLength(JSON.stringify({ [key]: value }));
+    if (space < 0) break;
+    usage[key] = value;
+  }
+  const hasUsage = Object.keys(usage).length > 0;
   const entries = Object.entries(timings);
-  if (!entries.length && !observations.length && !Object.keys(markers).length)
+  if (
+    !entries.length &&
+    !observations.length &&
+    !Object.keys(markers).length &&
+    !hasUsage
+  )
     return undefined;
 
   const selected: typeof timings = {};
@@ -171,6 +193,7 @@ export function encodeSummary(
   const summary = {
     schema: 2,
     timings: selected,
+    consumption: hasUsage ? usage : undefined,
     observations: observations.length ? races : undefined,
   };
   let remaining = maxBytes - Buffer.byteLength(JSON.stringify(summary));
@@ -222,7 +245,10 @@ export function cachedExecutableDigest(read = executableDigest) {
   return async () => (digest ??= await read());
 }
 
-export function startSummarySync(client: Installation) {
+export function startSummarySync(
+  client: Installation,
+  consumption?: ConsumptionSource
+) {
   const retryDelay = 5 * 60_000;
   let deniedDelay = retryDelay;
   let pending = Promise.resolve();
@@ -233,7 +259,7 @@ export function startSummarySync(client: Installation) {
     pending = pending.then(async () => {
       clearTimeout(retry);
       try {
-        await syncSummary(client);
+        await syncSummary(client, consumption);
         deniedDelay = retryDelay;
       } catch (error) {
         let delay = retryDelay;
@@ -269,7 +295,7 @@ export function startSummarySync(client: Installation) {
       // The connection feed excludes demos and telemetry tapes. A native
       // iRacing replay still connects, so exclude it separately below.
       const offConnection = onConnectedSimulatorChanged((simulator) => {
-        if (simulator === 'iracing') {
+        if (simulator === 'iracing' || simulator === 'lmu') {
           clearTimeout(disconnect);
           live = !replayFile;
         } else if (live) {
@@ -299,7 +325,10 @@ export function startSummarySync(client: Installation) {
   };
 }
 
-export async function createApiClient(directory: string) {
+export async function createApiClient(
+  directory: string,
+  consumption?: ConsumptionSource
+) {
   const options = await config(app.isPackaged);
   if (!options) return;
   const scope = options.mode + '-' + new URL(options.base).hostname;
@@ -319,7 +348,7 @@ export async function createApiClient(directory: string) {
   // Unpackaged builds also need a separate server-side write grant.
   const sync =
     app.isPackaged || options.developer?.canWrite
-      ? startSummarySync(client)
+      ? startSummarySync(client, consumption)
       : undefined;
   return {
     watchSessions: sync?.watchSessions,

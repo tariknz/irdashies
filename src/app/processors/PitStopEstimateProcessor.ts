@@ -300,8 +300,12 @@ export class PitStopEstimateProcessor implements TelemetryProcessor<
       playerTowing: (numberAt(frame, 'PlayerCarTowTime') ?? 0) > 0,
       playerReversing: (numberAt(frame, 'Gear') ?? 0) < 0,
       trackLengthMetres: this.session.trackLengthMetres,
-      roadEntryPct: this.session.calibration?.saved?.pitRoadEntryPct,
-      roadExitPct: this.session.calibration?.saved?.pitRoadExitPct,
+      roadEntryPct:
+        this.session.calibration?.saved?.pitRoadEntryPct ??
+        this.session.calibration?.community?.pitRoadEntryPct,
+      roadExitPct:
+        this.session.calibration?.saved?.pitRoadExitPct ??
+        this.session.calibration?.community?.pitRoadExitPct,
       beforePct: window.before,
       afterPct: window.after,
     };

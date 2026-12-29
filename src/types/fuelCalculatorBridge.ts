@@ -32,6 +32,10 @@ export interface FuelLapData {
 }
 
 export interface FuelCalculatorBridge {
+  getCommunityConsumption?: (
+    trackId: string | number,
+    carName: string
+  ) => Promise<import('./fuelBasis').FuelBasis['community']>;
   /**
    * Get the last 10 laps for a specific track and car
    */

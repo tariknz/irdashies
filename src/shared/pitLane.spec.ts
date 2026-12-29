@@ -48,3 +48,32 @@ describe('pit lane marker priority', () => {
     });
   });
 });
+
+it('uses community positions ahead of bundled and legacy markers but preserves observations and local corrections', () => {
+  const community = { pitEntryPct: 0, pitExitPct: 0.06 };
+  const lovely = { pitEntryPct: 0.95, pitExitPct: 0.05 };
+  const saved = {
+    pitEntryPct: 0.91,
+    pitExitPct: 0.04,
+    pitExitSource: 'confirmed' as const,
+  };
+  expect(resolvePitLane(lovely, saved, undefined, community)).toEqual({
+    pitEntryPct: 0,
+    pitEntrySource: 'community',
+    pitExitPct: 0.04,
+    pitExitSource: 'confirmed',
+  });
+  expect(
+    resolvePitLane(
+      lovely,
+      null,
+      { pitEntryPct: 0.92, pitExitPct: null },
+      community
+    )
+  ).toEqual({
+    pitEntryPct: 0.92,
+    pitEntrySource: 'observed',
+    pitExitPct: 0.06,
+    pitExitSource: 'community',
+  });
+});

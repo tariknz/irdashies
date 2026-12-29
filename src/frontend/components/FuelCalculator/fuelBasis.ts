@@ -42,7 +42,8 @@ const INTRINSIC_MARGIN_VALUE = 0.25;
 export const buildFuelBasis = (
   projection: FuelProjectionSnapshot | undefined,
   storedLaps: readonly FuelLapData[],
-  qualifyConsumption: number | null
+  qualifyConsumption: number | null,
+  community?: FuelBasis['community']
 ): FuelBasis => {
   const fuelLevel = projection?.fuelLevel;
   const fuelLevelPct = projection?.fuelLevelPct;
@@ -98,6 +99,8 @@ export const buildFuelBasis = (
   ) {
     return basis;
   }
+
+  if (!projection?.isReplay && community) basis.community = community;
 
   const liveLapNumbers = new Set(
     projection?.completedLaps.map((completed) => completed.lapNumber) ?? []
@@ -307,7 +310,7 @@ export const applyFuelSettings = (
   };
 
   if (
-    !laps ||
+    (!laps && !basis.community?.fuel) ||
     fuelLevel === undefined ||
     lap === undefined ||
     sessionLapsRemain === undefined
@@ -326,7 +329,19 @@ export const applyFuelSettings = (
     fuelTankCapacity,
     avgLapTime,
     consumptionTrend,
-  } = laps;
+  } = laps ?? {
+    lapsToUse: [],
+    validLapCount: 0,
+    lastLapUsage: 0,
+    avg10Laps: 0,
+    avgAllGreenLaps: 0,
+    minLapUsage: 0,
+    maxLapUsage: 0,
+    fuelTankCapacity:
+      emptyCalculation.fuelTankCapacity ?? DEFAULT_TANK_CAPACITY,
+    avgLapTime: 0,
+    consumptionTrend: 0,
+  };
 
   const avgLapsCount = settings?.avgLapsCount || 3;
   const lastLapsForAvg = lapsToUse.slice(0, avgLapsCount);
@@ -334,7 +349,7 @@ export const applyFuelSettings = (
   const avgLaps =
     lastLapsForAvg.length > 0
       ? calculateSimpleAverage(lastLapsForAvg)
-      : lastLapUsage;
+      : lastLapUsage || qualifyConsumption || basis.community?.fuel || 0;
 
   // Use customizable average as primary metric
   let avgFuelPerLapBase = avgLaps;
@@ -402,7 +417,9 @@ export const applyFuelSettings = (
     recentVeLaps.length > 0
       ? recentVeLaps.reduce((sum, l) => sum + (l.virtualEnergyUsed ?? 0), 0) /
         recentVeLaps.length
-      : 0;
+      : isEnergyLimited
+        ? (basis.community?.energy ?? 0)
+        : 0;
   const avgMeasuredFuelPerLap =
     recentVeLaps.length > 0
       ? recentVeLaps.reduce((sum, l) => sum + l.fuelUsed, 0) /
@@ -596,7 +613,10 @@ export const applyFuelSettings = (
     return 'very-low';
   };
 
-  const confidence = calculateConfidence();
+  const confidence =
+    useEnergyBudget && !recentVeLaps.length
+      ? 'very-low'
+      : calculateConfidence();
 
   // Adjust safety margin based on confidence
   const confidenceMultiplier =
@@ -744,8 +764,9 @@ export const applyFuelSettings = (
   }
 
   // Laps remaining override with trend-adjusted consumption
-  const basisUsageValue =
-    statusBasis === 'max'
+  const basisUsageValue = !laps
+    ? trendAdjustedConsumption
+    : statusBasis === 'max'
       ? maxLapUsage
       : statusBasis === 'min'
         ? minLapUsage

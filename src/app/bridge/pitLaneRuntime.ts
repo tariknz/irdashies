@@ -1,6 +1,7 @@
 import log from '../logger';
 import type { PerformanceSections } from '../perfMetrics';
 import type { ReplayContextRuntime } from '../processors/replayContextRuntime';
+import { onCommunityPitMarkersChanged } from '../storage/pitTimingCatalogue';
 import { flushPitLaneDataOnShutdown } from '../storage/pitLaneData';
 import type { ChannelBus } from './channelBus';
 import {
@@ -27,6 +28,13 @@ export function setupPitLaneRuntime(
   let liveSession = false;
   let hasDemand = bus.registeredSubscriberCount(CHANNEL) > 0;
 
+  const stopCommunity = onCommunityPitMarkersChanged((id) => {
+    void bridge
+      .refreshCommunity(id)
+      .catch((error) =>
+        log.error('[PitLane] Failed to refresh community markers:', error)
+      );
+  });
   const stopMock = onMockSourceChanged(() => {
     liveSession = false;
     bridge
@@ -68,6 +76,7 @@ export function setupPitLaneRuntime(
       stopDemand();
       stopDisconnect();
       stopMock();
+      stopCommunity();
     },
     async flush() {
       // A queued confirmation can schedule a debounced write.
