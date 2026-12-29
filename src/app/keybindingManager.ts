@@ -15,7 +15,6 @@ import {
 import { getKeybindings, findKeybindingConflict } from './storage/keybindings';
 import { OverlayManager } from './overlayManager';
 import logger from './logger';
-import { saveConfigChange } from './storage/configChange';
 import { toggleWidgetHidden } from './widgetVisibility';
 import { GamepadManager } from './gamepad/gamepadManager';
 
@@ -81,14 +80,14 @@ export class KeybindingManager {
   // module graph (electron isn't fully mocked in keybinding unit tests).
   private async cycleProfile(direction: 1 | -1): Promise<void> {
     try {
-      const { listProfiles, getCurrentProfileId, setCurrentProfile } =
+      const { listProfiles, getRequestedProfileId, setCurrentProfile } =
         await import('./storage/dashboards');
       const { getCycleProfiles } = await import('./storage/appSettings');
 
       const profiles = listProfiles();
       if (profiles.length < 2) return;
 
-      const currentId = getCurrentProfileId();
+      const currentId = getRequestedProfileId();
       const currentIndex = profiles.findIndex((p) => p.id === currentId);
       const cycle = getCycleProfiles();
 
@@ -106,7 +105,7 @@ export class KeybindingManager {
       // setCurrentProfile emits dashboardUpdated, which live-updates the
       // existing overlay windows (closeOrCreateWindows + publishMessage). No
       // destroy/recreate — see publishDashboardUpdates in dashboardBridge.
-      await saveConfigChange(() => setCurrentProfile(target.id));
+      await setCurrentProfile(target.id);
     } catch (error) {
       logger.error('Error switching profile via keybind:', error);
     }

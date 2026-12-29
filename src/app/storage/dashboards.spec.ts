@@ -23,6 +23,18 @@ const mockWriteDataAsync = vi.hoisted(() => vi.fn());
 vi.mock('./storage', () => ({
   readData: mockReadData,
   writeData: mockWriteData,
+  commitConfigChange: async (
+    change: (data: Record<string, unknown>) => Record<string, unknown>,
+    before: () => void
+  ) => {
+    const next = change({
+      profiles: mockReadData('profiles'),
+      dashboards: mockReadData('dashboards'),
+    });
+    before();
+    Object.assign(mockReadData('dashboards'), next.dashboards);
+    mockWriteData('currentProfile', next.currentProfile);
+  },
   writeDataAsync: mockWriteDataAsync,
 }));
 
@@ -743,7 +755,7 @@ describe('dashboards', () => {
   });
 
   describe('setCurrentProfile', () => {
-    it('fills in the stored dashboard before emitting it', () => {
+    it('fills in the stored dashboard before emitting it', async () => {
       const stored: Record<string, DashboardLayout> = {
         default: defaultDashboard,
         race: {
@@ -766,7 +778,7 @@ describe('dashboards', () => {
         return null;
       });
 
-      setCurrentProfile('race');
+      await setCurrentProfile('race');
 
       const defaults = defaultDashboard.widgets.find(
         (w) => w.id === 'tachometer'

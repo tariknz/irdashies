@@ -135,6 +135,7 @@ it.each(['direct', 'queued'])(
       expect(getStorageStatus().diskFull).toBe(true);
       if (mode === 'direct') storage.writeData('banner', false);
       else await storage.writeDataAsync('banner', false);
+      await storage.flushStorageWritesOnShutdown();
       expect(getStorageStatus().diskFull).toBe(false);
     } finally {
       vi.doUnmock('electron');
@@ -289,6 +290,141 @@ it.each([
     }
   }
 );
+
+it('backs up the exact damaged bytes before an idle settings save', async () => {
+  const bytes = Buffer.from('{unfinished');
+  await fs.writeFile(file, bytes);
+  readData('profiles', file);
+  writeData('banner', true, file);
+  await flushStorageWritesOnShutdown();
+  const backup = (await fs.readdir(dir)).find((name) => name.endsWith('.bak'));
+  expect(backup).toBeDefined();
+  expect(await fs.readFile(path.join(dir, backup ?? ''))).toEqual(bytes);
+  expect(JSON.parse(await fs.readFile(file, 'utf8'))).toEqual({ banner: true });
+});
+
+it('leaves damaged config intact when the backup fails', async () => {
+  await fs.writeFile(file, '{damaged');
+  const realWrite = fs.writeFile;
+  vi.spyOn(fs, 'writeFile')
+    .mockImplementationOnce(realWrite)
+    .mockRejectedValueOnce(Object.assign(new Error(), { code: 'ENOSPC' }));
+  await expect(
+    saveConfigChange(() => writeData('banner', true, file))
+  ).rejects.toMatchObject({ code: 'ENOSPC' });
+  expect(await fs.readFile(file, 'utf8')).toBe('{damaged');
+  expect(readData('banner', file)).toBeUndefined();
+});
+
+it('preserves the destination if the idle write fails after truncation', async () => {
+  const realWrite = fs.writeFile;
+  vi.spyOn(fs, 'writeFile').mockImplementationOnce(async (target) => {
+    await realWrite(target, '{');
+    throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+  });
+  writeData('banner', true, file);
+  await flushStorageWritesOnShutdown();
+  expect(await fs.readdir(dir)).toEqual(['config.json']);
+  expect(JSON.parse(await fs.readFile(file, 'utf8'))).toEqual({
+    profiles: ['race'],
+  });
+  expect(readData('banner', file)).toBeUndefined();
+});
+
+it.each([true, false])(
+  'rolls back a rejected binding without losing later edits (same key %s)',
+  async (same) => {
+    writeData('keybindings', 'old', file);
+    await flushStorageWritesOnShutdown();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const calls = vi.spyOn(fs, 'rename').mockImplementationOnce(async () => {
+      await gate;
+      throw Object.assign(new Error(), { code: 'ENOSPC' });
+    });
+    const first = saveConfigChange(() =>
+      writeData('keybindings', 'rejected', file)
+    );
+    await vi.waitFor(() => expect(calls).toHaveBeenCalledOnce());
+    const second = writeDataAsync(same ? 'keybindings' : 'other', 'new', file);
+    release();
+    await expect(first).rejects.toMatchObject({ code: 'ENOSPC' });
+    await second;
+    expect(readData('keybindings', file)).toBe(same ? 'new' : 'old');
+    await writeDataAsync('banner', true, file);
+    expect(JSON.parse(await fs.readFile(file, 'utf8')).keybindings).toBe(
+      same ? 'new' : 'old'
+    );
+  }
+);
+
+it('excludes later settings from snapshots ahead of their queue slot', async () => {
+  vi.resetModules();
+  vi.doMock('electron', () => ({ app: { getPath: () => dir } }));
+  try {
+    const storage = await import('./storage');
+    storage.readData('profiles');
+    const realRename = fs.rename;
+    vi.spyOn(fs, 'rename')
+      .mockImplementationOnce(realRename)
+      .mockImplementationOnce(realRename)
+      .mockRejectedValueOnce(Object.assign(new Error(), { code: 'ENOSPC' }));
+    const first = storage.writeDataAsync('banner', true);
+    const transition = storage.commitConfigChange((contents) => ({
+      ...contents,
+      currentProfile: 'race',
+    }));
+    const last = storage.writeDataAsync('banner', false);
+    await expect(last).rejects.toMatchObject({ code: 'ENOSPC' });
+    await Promise.all([first, transition]);
+    expect(storage.readData('banner')).toBe(true);
+    expect(JSON.parse(await fs.readFile(file, 'utf8'))).toEqual({
+      profiles: ['race'],
+      banner: true,
+      currentProfile: 'race',
+    });
+  } finally {
+    vi.doUnmock('electron');
+  }
+});
+
+it('keeps the old profile and emits nothing if switching fails', async () => {
+  vi.resetModules();
+  vi.doMock('electron', () => ({ app: { getPath: () => dir } }));
+  try {
+    await fs.writeFile(
+      file,
+      JSON.stringify({
+        profiles: { default: { id: 'default' }, race: { id: 'race' } },
+        currentProfile: 'default',
+      })
+    );
+    const { setCurrentProfile, getCurrentProfileId } =
+      await import('./dashboards');
+    const { onDashboardUpdated, onBeforeProfileChange } =
+      await import('./dashboardEvents');
+    const storage = await import('./storage');
+    const notify = vi.fn();
+    onDashboardUpdated(notify);
+    onBeforeProfileChange(notify);
+    vi.spyOn(fs, 'rename').mockRejectedValueOnce(
+      Object.assign(new Error(), { code: 'ENOSPC' })
+    );
+    await expect(setCurrentProfile('race')).rejects.toMatchObject({
+      code: 'ENOSPC',
+    });
+    expect(notify).not.toHaveBeenCalled();
+    expect(getCurrentProfileId()).toBe('default');
+    await storage.writeDataAsync('banner', true);
+    expect(JSON.parse(await fs.readFile(file, 'utf8')).currentProfile).toBe(
+      'default'
+    );
+  } finally {
+    vi.doUnmock('electron');
+  }
+});
 
 it('never overwrites a configuration it could not parse', async () => {
   await fs.writeFile(file, '{unfinished');

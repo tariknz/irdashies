@@ -87,6 +87,7 @@ export class PitLaneDataStore {
   private recovering?: Promise<LoadedPitLaneData>;
   private timer?: ReturnType<typeof setTimeout>;
   private writing: Promise<void> = Promise.resolve();
+  private reloading?: Promise<void>;
   private dirty = false;
   private editing = false;
   private readonly incompleteReadTracks = new Set<string>();
@@ -316,6 +317,7 @@ export class PitLaneDataStore {
   }
 
   private async flushWrites(): Promise<void> {
+    while (this.reloading) await this.reloading;
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
     if (!this.loading) return;
@@ -382,15 +384,30 @@ export class PitLaneDataStore {
   }
 
   /** Reload is deliberately strict: invalid external edits never replace good data. */
-  async reload(): Promise<
+  reload(): Promise<
     readonly { trackId: string; data: SavedPitLaneData | null }[]
   > {
+    const result = this.writing
+      .catch(() => undefined)
+      .then(() => this.reloadFromDisk());
+    // Include validation and the optional tagged write in the same barrier.
+    // A failed reload still lets shutdown retry guarded recovery data.
+    const barrier = result.then(
+      () => undefined,
+      () => undefined
+    );
+    this.writing = this.reloading = barrier;
+    void barrier.then(() => {
+      if (this.reloading === barrier) this.reloading = undefined;
+    });
+    return result;
+  }
+
+  private async reloadFromDisk() {
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
     // External edits take precedence over a debounced save. An already-started
     // atomic write must finish before we read; no queued old save follows it.
-    await this.writing.catch(() => undefined);
-    this.writing = Promise.resolve();
     const loaded = await this.load();
     // Recovery writes recheck the original bytes before replacement. Preserve
     // them through a failed reload, without retrying unguarded stale edits.

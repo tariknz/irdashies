@@ -297,6 +297,40 @@ describe('pit lane calibration file editing', () => {
     }
   });
 
+  it('blocks shutdown flush through the tagged reload replacement', async () => {
+    await writeFile(file, JSON.stringify(original));
+    await store.get('47');
+    await writeFile(
+      file,
+      JSON.stringify({ '47': { pitEntryPct: 0.5, pitExitPct: 0.9 } })
+    );
+    const rename = fsp.rename.bind(fsp);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const calls = vi
+      .spyOn(fsp, 'rename')
+      .mockImplementationOnce(async (from, to) => {
+        await gate;
+        await rename(from, to);
+      });
+    const reload = store.reload();
+    await vi.waitFor(() => expect(calls).toHaveBeenCalledOnce());
+    const done = vi.fn();
+    const flush = store.flush().then(done);
+    try {
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(done).not.toHaveBeenCalled();
+    } finally {
+      release();
+      await Promise.all([reload, flush]);
+    }
+    expect(JSON.parse(await readFile(file, 'utf8'))['47'].pitEntrySource).toBe(
+      'manual'
+    );
+  });
+
   it('waits for an in-flight atomic write before reading saved external edits', async () => {
     await writeFile(file, JSON.stringify(original));
     await store.update('47', { pitEntryPct: 0.91 });

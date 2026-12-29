@@ -227,7 +227,7 @@ export const dashboardBridge: DashboardBridge = {
     await saveConfigChange(() => renameProfile(profileId, newName));
   },
   switchProfile: async (profileId: string) => {
-    await saveConfigChange(() => setCurrentProfile(profileId));
+    await setCurrentProfile(profileId);
   },
   getCurrentProfile: async () => {
     const currentProfileId = getCurrentProfileId();

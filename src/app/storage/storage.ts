@@ -2,6 +2,7 @@ import { app } from 'electron';
 import fs from 'node:fs';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import logger from '../logger';
 import { queueConfigChange } from './configChange';
@@ -15,6 +16,37 @@ type Contents = Record<string, unknown>;
 // Latest known contents per file, so a stale disk snapshot never overwrites a
 // newer value written by another writer. Writes are serialized per file.
 const cache = new Map<string, Contents>();
+const damaged = new Map<string, Buffer>();
+// Reuse the serialized snapshot for rollback and overlapping transactions.
+const committed = new Map<string, string>();
+const owners = new Map<string, Map<string, Promise<void>>>();
+
+function restoreKeys(filePath: string, keys: string[]) {
+  const current = cache.get(filePath);
+  if (!current || !keys.length) return;
+  const saved = JSON.parse(committed.get(filePath) ?? '{}') as Contents;
+  for (const key of keys) {
+    if (Object.hasOwn(saved, key)) current[key] = saved[key];
+    else Reflect.deleteProperty(current, key);
+  }
+}
+
+// A transaction closes the preceding batch. Remember its edits in case a
+// later request changes the same keys before that batch starts writing.
+const sealed = new WeakMap<Promise<void>, Contents>();
+
+function snapshot(filePath: string, batch: Promise<void>): Contents {
+  const current = cache.get(filePath) ?? {};
+  const pending = owners.get(filePath);
+  if (
+    !pending ||
+    !Array.from(pending.values()).some((owner) => owner !== batch)
+  )
+    return current;
+  const saved = JSON.parse(committed.get(filePath) ?? '{}') as Contents;
+  return { ...saved, ...sealed.get(batch) };
+}
+
 const writeQueue = new Map<string, Promise<void>>();
 // Dragging a widget can outpace disk writes. Share one pending snapshot per
 // file until serialization starts, then allow one more behind the active write.
@@ -50,15 +82,28 @@ const persist = (
         if (!cache.has(filePath)) cache.set(filePath, loaded);
       }
       const temp = filePath + '.' + process.pid + '.tmp';
+      const current = snapshot(filePath, next);
+      const bytes = JSON.stringify(change ? change(current) : current);
+      const original = damaged.get(filePath);
+      let backedUp = false;
       for (let attempt = 0; ; attempt++) {
         try {
-          const current = cache.get(filePath) ?? {};
-          await fsp.writeFile(
-            temp,
-            JSON.stringify(change ? change(current) : current),
-            'utf8'
-          );
+          await fsp.writeFile(temp, bytes, 'utf8');
+          if (original) {
+            if (!backedUp) {
+              await fsp.writeFile(
+                filePath + '.' + randomUUID() + '.bak',
+                original,
+                { flag: 'wx' }
+              );
+              backedUp = true;
+            }
+            if (!(await fsp.readFile(filePath)).equals(original))
+              throw new Error('Damaged configuration changed during recovery');
+          }
           await fsp.rename(temp, filePath);
+          damaged.delete(filePath);
+          committed.set(filePath, bytes);
           break;
         } catch (error) {
           const code = (error as NodeJS.ErrnoException).code;
@@ -89,9 +134,33 @@ const persist = (
       }
       if (filePath === FILEPATH) reportStorageResult('config');
     });
-  if (change) queuedSnapshots.delete(filePath);
-  else queuedSnapshots.set(filePath, next);
-  const tail = next.catch(() => undefined);
+  if (change) {
+    if (queued) {
+      const current = cache.get(filePath) ?? {};
+      const edits: Contents = {};
+      for (const [key, owner] of owners.get(filePath) ?? []) {
+        if (owner === queued) edits[key] = current[key];
+      }
+      sealed.set(queued, edits);
+    }
+    queuedSnapshots.delete(filePath);
+  } else queuedSnapshots.set(filePath, next);
+  const settle = (failed: boolean) => {
+    const pending = owners.get(filePath);
+    if (!pending) return;
+    const rejected: string[] = [];
+    for (const [key, owner] of pending) {
+      if (owner !== next) continue;
+      pending.delete(key);
+      if (failed) rejected.push(key);
+    }
+    if (!pending.size) owners.delete(filePath);
+    restoreKeys(filePath, rejected);
+  };
+  const tail = next.then(
+    () => settle(false),
+    () => settle(true)
+  );
   writeQueue.set(filePath, tail);
   void tail.then(() => {
     if (writeQueue.get(filePath) === tail) writeQueue.delete(filePath);
@@ -99,32 +168,28 @@ const persist = (
   return next;
 };
 
+function persistKey(filePath: string, key: string) {
+  const next = persist(filePath);
+  let pending = owners.get(filePath);
+  if (!pending) owners.set(filePath, (pending = new Map()));
+  pending.set(key, next);
+  return next;
+}
+
 export const writeData = (
   key: string,
   value: unknown,
   filePath: string = FILEPATH
 ) => {
-  const contents = cache.get(filePath) ?? parseData(filePath);
+  const contents = cache.get(filePath) ?? parseData(filePath, true);
   contents[key] = value;
   cache.set(filePath, contents);
-  if (queueConfigChange(() => persist(filePath))) return;
-  // A pending rename could overwrite a direct write. Publish to the cache
-  // immediately, but join the same shutdown-tracked queue while it is busy.
-  if (writeQueue.has(filePath)) {
-    void persist(filePath).catch((error) =>
-      logger.error('Failed to persist queued settings', {
-        code: storageErrorCode(error),
-      })
-    );
-    return;
-  }
-  try {
-    fs.writeFileSync(filePath, JSON.stringify(contents));
-  } catch (error) {
-    if (filePath === FILEPATH) reportStorageResult('config', error);
-    throw error;
-  }
-  if (filePath === FILEPATH) reportStorageResult('config');
+  if (queueConfigChange(() => persistKey(filePath, key))) return;
+  void persistKey(filePath, key).catch((error) =>
+    logger.error('Failed to persist settings', {
+      code: storageErrorCode(error),
+    })
+  );
 };
 
 /**
@@ -164,7 +229,7 @@ const writeDataAsyncInner = async (
   const contents = cache.get(filePath) ?? loaded ?? {};
   contents[key] = value;
   cache.set(filePath, contents);
-  await persist(filePath);
+  await persistKey(filePath, key);
 };
 
 export const readData = <T>(
@@ -199,7 +264,10 @@ const toContents = (raw: unknown): Contents => {
 const loadContents = async (filePath: string): Promise<Contents> => {
   try {
     const data = await fsp.readFile(filePath, 'utf8');
-    return toContents(JSON.parse(data));
+    const contents = toContents(JSON.parse(data.replace(/^\uFEFF/, '')));
+    if (!cache.has(filePath))
+      committed.set(filePath, data.replace(/^\uFEFF/, ''));
+    return contents;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
     throw error;
@@ -216,17 +284,26 @@ const parseDataAsync = async (filePath: string): Promise<Contents> => {
   }
 };
 
-const parseData = (filePath: string): Contents => {
-  const defaultData: Contents = {};
+const parseData = (filePath: string, forWrite = false): Contents => {
+  let bytes: Buffer;
   try {
-    const data = fs.readFileSync(filePath, 'utf8');
-    const contents = toContents(JSON.parse(data));
-    // Keep startup reads available to queued dashboard saves immediately.
+    bytes = fs.readFileSync(filePath);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
+    if (forWrite) throw error;
+    logger.warn('Failed to read config file', {
+      code: storageErrorCode(error),
+    });
+    return {};
+  }
+  try {
+    const text = bytes.toString('utf8').replace(/^\uFEFF/, '');
+    const contents = toContents(JSON.parse(text));
+    committed.set(filePath, text);
     cache.set(filePath, contents);
     return contents;
-  } catch (error) {
-    logger.warn('Failed to read config file', error);
-    logger.warn('Creating new config file');
-    return defaultData;
+  } catch {
+    if (forWrite) damaged.set(filePath, bytes);
+    return {};
   }
 };

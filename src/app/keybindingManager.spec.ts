@@ -31,7 +31,7 @@ vi.mock('electron', () => ({
 const mockSetCurrentProfile = vi.hoisted(() => vi.fn());
 vi.mock('./storage/dashboards', () => ({
   listProfiles: () => [{ id: 'default' }, { id: 'race' }],
-  getCurrentProfileId: () => 'default',
+  getRequestedProfileId: () => 'default',
   setCurrentProfile: mockSetCurrentProfile,
 }));
 vi.mock('./storage/appSettings', () => ({ getCycleProfiles: () => true }));
@@ -120,11 +120,8 @@ describe('KeybindingManager', () => {
   });
 
   it('reports a queued write failure when cycling profiles by shortcut', async () => {
-    const { queueConfigChange } = await import('./storage/configChange');
     const failure = Object.assign(new Error(), { code: 'ENOSPC' });
-    mockSetCurrentProfile.mockImplementationOnce(() => {
-      queueConfigChange(() => Promise.reject(failure));
-    });
+    mockSetCurrentProfile.mockRejectedValueOnce(failure);
     mockGetKeybindings.mockReturnValue(bindingsWithBadAccelerator());
     const manager = new KeybindingManager(fakeOverlayManager);
     manager.triggerAction('next-profile');
