@@ -402,6 +402,25 @@ describe('detectedSections', () => {
     ).toBe(-18);
   });
 
+  it('gives a brake point just before a shared boundary to one corner only', () => {
+    // The reference took the first flat and braked early for the second.
+    const sections = detectedSections(
+      [
+        { brakeM: 900, slowestM: 1000, laps: 3 },
+        { brakeM: 1080, slowestM: 1120, laps: 3 },
+      ],
+      TRACK_M
+    );
+    expect(sections.map(({ end_pct }) => end_pct * TRACK_M)).toEqual([
+      1040, 1220,
+    ]);
+    const within = (...pointsM: number[]) =>
+      brakePointsWithin(sections, Float32Array.from(pointsM), TRACK_M);
+    expect(within(1038)).toEqual([null, 1038]);
+    expect(within(905, 1038)).toEqual([905, 1038]);
+    expect(within(1030)).toEqual([1030, null]);
+  });
+
   it('gives each corner the first brake point inside it', () => {
     const sections = detectedSections(corners, TRACK_M);
     expect(

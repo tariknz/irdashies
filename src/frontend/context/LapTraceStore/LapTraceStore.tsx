@@ -598,7 +598,13 @@ async function loadCorners(
   cornersSavable = true;
   if (stored) {
     knownCorners = stored;
-    showKnownCorners(set, get);
+    // Right after the line the finished lap may still wait to be merged into
+    // the optimal lap; collectPlayerFrame then shows them once it is.
+    cornersToShow = true;
+    const lap = get().activeLap;
+    if (!lap || !optimal.hasUnmergedLaps(lap.lapSerial)) {
+      showKnownCorners(set, get);
+    }
   } else if (knownCorners.laps > 0) {
     saveKnownCorners(bridge, get());
   }
