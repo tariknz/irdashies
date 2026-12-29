@@ -526,14 +526,20 @@ export class OverlayManager {
       if (!browserWindow.isDestroyed()) browserWindow.destroy();
 
       // Give Electron time to clean up and slow repeated crash/restart cycles.
-      setTimeout(() => {
+      const retry = () => {
         if (this.isQuitting || this.overlayGeneration !== generation) return;
+        const remaining = now + retryMs - Date.now();
+        if (remaining > 0) {
+          setTimeout(retry, remaining);
+          return;
+        }
         logger.info(
           `[OverlayManager] Recreating renderer for display ${display.id}`
         );
         if (this.currentDashboard)
           this.ensureDisplayWindows(this.currentDashboard);
-      }, retryMs);
+      };
+      setTimeout(retry, retryMs);
     });
 
     browserWindow.on('unresponsive', () => {

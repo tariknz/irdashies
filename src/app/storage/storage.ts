@@ -4,6 +4,7 @@ import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import logger from '../logger';
+import { reportStorageResult, storageErrorCode } from './storageStatus';
 
 const dataPath = app.getPath('userData');
 const FILEPATH = path.join(dataPath, 'config.json');
@@ -38,6 +39,7 @@ const persist = (filePath: string): Promise<void> => {
             'utf8'
           );
           await fsp.rename(temp, filePath);
+          if (filePath === FILEPATH) reportStorageResult('config');
           return;
         } catch (error) {
           const code = (error as NodeJS.ErrnoException).code;
@@ -48,6 +50,7 @@ const persist = (filePath: string): Promise<void> => {
             code === 'EPERM';
           if (attempt >= 2 || !retryable) {
             await fsp.unlink(temp).catch(() => undefined);
+            if (filePath === FILEPATH) reportStorageResult('config', error);
             throw error;
           }
           await delay(50 * (attempt + 1));
@@ -71,14 +74,23 @@ export const writeData = (
   const contents = cache.get(filePath) ?? parseData(filePath);
   contents[key] = value;
   cache.set(filePath, contents);
-  fs.writeFileSync(filePath, JSON.stringify(contents));
-  // An async write still in flight may land after this one with older data;
-  // queue a rewrite of the latest contents behind it.
+  // A pending rename could overwrite a direct write. Publish to the cache
+  // immediately, but join the same shutdown-tracked queue while it is busy.
   if (writeQueue.has(filePath)) {
-    persist(filePath).catch((error) =>
-      logger.warn('Failed to rewrite config file', error)
+    void persist(filePath).catch((error) =>
+      logger.error('Failed to persist queued settings', {
+        code: storageErrorCode(error),
+      })
     );
+    return;
   }
+  try {
+    fs.writeFileSync(filePath, JSON.stringify(contents));
+  } catch (error) {
+    if (filePath === FILEPATH) reportStorageResult('config', error);
+    throw error;
+  }
+  if (filePath === FILEPATH) reportStorageResult('config');
 };
 
 /**

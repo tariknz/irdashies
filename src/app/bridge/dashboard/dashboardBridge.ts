@@ -35,10 +35,7 @@ import {
   withDashboardDefaults,
 } from '../../storage/dashboards';
 import { writeDataAsync } from '../../storage/storage';
-import {
-  reportStorageResult,
-  storageErrorCode,
-} from '../../storage/storageStatus';
+import { storageErrorCode } from '../../storage/storageStatus';
 import {
   getWheelImageAsDataUrl,
   saveWheelImage,
@@ -129,15 +126,11 @@ const demoModeCallbacks = new Set<(isDemoMode: boolean) => void>();
 // Renderer saves are fire-and-forget. Keep the latest layout in the cache
 // while the serialized storage queue handles retries and shutdown flushing.
 function queueDashboardSave(key: string, value: unknown) {
-  void writeDataAsync(key, value).then(
-    () => reportStorageResult('config'),
-    (error) => {
-      reportStorageResult('config', error);
-      logger.error('Failed to persist dashboard settings', {
-        code: storageErrorCode(error),
-      });
-    }
-  );
+  void writeDataAsync(key, value).catch((error) => {
+    logger.error('Failed to persist dashboard settings', {
+      code: storageErrorCode(error),
+    });
+  });
 }
 
 /** Main dashboard bridge instance exposed to component server. */

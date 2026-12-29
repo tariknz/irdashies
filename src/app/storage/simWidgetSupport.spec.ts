@@ -122,6 +122,20 @@ describe('simWidgetSupport storage', () => {
     expect(mockRename).toHaveBeenCalledOnce();
   });
 
+  it('preserves an external edit made while recovery defaults are being written', async () => {
+    mockReadFile.mockResolvedValue('{"version":');
+    mockWriteFile
+      .mockResolvedValueOnce(undefined)
+      .mockImplementationOnce(async () => {
+        mockReadFile.mockResolvedValue(
+          JSON.stringify({ version: SIM_WIDGET_SUPPORT_VERSION })
+        );
+      });
+    await loadSimWidgetSupport();
+    expect(mockRename).not.toHaveBeenCalled();
+    expect(mockUnlink).toHaveBeenCalledOnce();
+  });
+
   it('preserves truncated data if the backup fails', async () => {
     mockReadFile.mockResolvedValue('{"version":');
     mockWriteFile.mockRejectedValueOnce(new Error('disk full'));

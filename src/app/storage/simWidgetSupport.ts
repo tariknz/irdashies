@@ -84,12 +84,10 @@ const readConfig = async (): Promise<SimWidgetSupportConfig> => {
         await fs.writeFile(target + '.' + randomUUID() + '.bak', text, {
           flag: 'wx',
         });
-        if ((await fs.readFile(target, 'utf8')) === text) {
-          logger.warn(
-            '[simWidgetSupport] Backed up truncated widget support file; restoring defaults'
-          );
-          return seed(target);
-        }
+        logger.warn(
+          '[simWidgetSupport] Backed up truncated widget support file; restoring defaults'
+        );
+        return seed(target, text);
       } catch (backupError) {
         logger.warn('[simWidgetSupport] Could not back up truncated file', {
           code: errorCode(backupError),
@@ -162,7 +160,10 @@ const readConfig = async (): Promise<SimWidgetSupportConfig> => {
  * A write that fails is logged and otherwise ignored -- the defaults are
  * returned either way, so the only cost is doing this again next launch.
  */
-const seed = async (target: string): Promise<SimWidgetSupportConfig> => {
+const seed = async (
+  target: string,
+  baseline?: string
+): Promise<SimWidgetSupportConfig> => {
   const seeded = { ...DEFAULT_SIM_WIDGET_SUPPORT };
   const temp = `${target}.${process.pid}.tmp`;
   try {
@@ -174,6 +175,13 @@ const seed = async (target: string): Promise<SimWidgetSupportConfig> => {
         2
       )
     );
+    if (
+      baseline !== undefined &&
+      (await fs.readFile(target, 'utf8')) !== baseline
+    ) {
+      await fs.unlink(temp).catch(() => undefined);
+      return seeded;
+    }
     await fs.rename(temp, target);
     logger.info(`[simWidgetSupport] Wrote ${FILENAME} with defaults`);
   } catch (error) {

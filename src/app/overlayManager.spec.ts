@@ -653,7 +653,11 @@ describe('individual overlay windows', () => {
       };
       const count = createdWindows.length;
       crash(createdWindows[0]);
+      // Simulate the timer firing 20 ms before the wall-clock deadline.
+      vi.setSystemTime(Date.now() - 20);
       vi.advanceTimersByTime(1000);
+      expect(createdWindows).toHaveLength(count);
+      vi.advanceTimersByTime(20);
       expect(createdWindows).toHaveLength(count + 1);
       crash(createdWindows[count]);
       manager.ensureDisplayWindows(dashboard());

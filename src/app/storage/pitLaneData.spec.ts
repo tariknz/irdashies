@@ -446,6 +446,17 @@ describe('pit lane initial-read write protection', () => {
     }
   );
 
+  it('keeps a repair made during the learning debounce and drops the stale cache', async () => {
+    await writeFile(file, '{broken');
+    await store.update('47', { pitEntryPct: 0.8, pitEntrySource: 'confirmed' });
+    await writeFile(file, JSON.stringify(original));
+    await expect(store.flush()).rejects.toThrow('changed during recovery');
+    expect(await store.get('47')).toEqual(original['47']);
+    await store.flush();
+    expect(await readFile(file, 'utf8')).toBe(JSON.stringify(original));
+    expect(await readdir(directory)).not.toContain('pitLaneData.json.tmp');
+  });
+
   it('never replaces the original when backup fails', async () => {
     await writeFile(file, '{broken');
     vi.spyOn(fsp, 'writeFile').mockRejectedValueOnce(new Error('disk full'));

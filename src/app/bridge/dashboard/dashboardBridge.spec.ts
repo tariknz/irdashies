@@ -323,16 +323,16 @@ describe('dashboard import scaling', () => {
   });
 
   it('reports a failed renderer save without an uncaught exception', async () => {
-    const { getStorageStatus } = await import('../../storage/storageStatus');
+    const { default: logger } = await import('../../logger');
     mocks.writeDataAsync.mockRejectedValueOnce(
       Object.assign(new Error(), { code: 'ENOSPC' })
     );
     mocks.listeners.get('saveDashboard')?.(null, exportedDashboard);
     await Promise.resolve();
-    expect(getStorageStatus().diskFull).toBe(true);
-    mocks.listeners.get('saveDashboard')?.(null, { widgets: [] });
-    await Promise.resolve();
-    expect(getStorageStatus().diskFull).toBe(false);
+    expect(logger.error).toHaveBeenCalledWith(
+      'Failed to persist dashboard settings',
+      { code: 'ENOSPC' }
+    );
   });
 
   it('migrates pasted JSON before saving and refreshing the overlays', () => {

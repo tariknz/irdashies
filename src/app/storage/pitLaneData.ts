@@ -64,6 +64,7 @@ interface LoadedPitLaneData {
   data: Map<string, SavedPitLaneData>;
   writable: boolean;
   damagedFile?: Buffer;
+  recoveryBaseline?: Buffer;
 }
 
 function clearEmptySources(data: SavedPitLaneData): boolean {
@@ -177,7 +178,11 @@ export class PitLaneDataStore {
     await fsp.writeFile(backup, bytes, { flag: 'wx' });
     const current = await fsp.readFile(this.filePath);
     if (this.editing || !current.equals(bytes)) return loaded;
-    const repaired = { data: loaded.data, writable: true };
+    const repaired = {
+      data: loaded.data,
+      writable: true,
+      recoveryBaseline: bytes,
+    };
     this.loading = Promise.resolve(repaired);
     logger.warn(
       'Backed up damaged pitLaneData.json before recovering valid tracks',
@@ -281,13 +286,30 @@ export class PitLaneDataStore {
     await this.flushWrites();
   }
 
-  private async write(data: Map<string, SavedPitLaneData>) {
+  private async write(
+    data: Map<string, SavedPitLaneData>,
+    recovery?: LoadedPitLaneData
+  ) {
     const temporaryPath = this.filePath + '.tmp';
     await fsp.writeFile(
       temporaryPath,
       JSON.stringify(Object.fromEntries(data), null, 2)
     );
+    if (recovery?.recoveryBaseline) {
+      try {
+        const current = await fsp.readFile(this.filePath);
+        if (!current.equals(recovery.recoveryBaseline)) {
+          throw new Error('Calibration changed during recovery');
+        }
+      } catch (error) {
+        recovery.writable = false;
+        this.loading = undefined;
+        await fsp.unlink(temporaryPath).catch(() => undefined);
+        throw error;
+      }
+    }
     await fsp.rename(temporaryPath, this.filePath);
+    if (recovery) delete recovery.recoveryBaseline;
   }
 
   private async flushWrites(): Promise<void> {
@@ -303,16 +325,17 @@ export class PitLaneDataStore {
     const write = this.writing
       .catch(() => undefined)
       .then(async () => {
-        const { data, writable } = await loading;
-        if (!writable)
+        const loaded = await loading;
+        if (!loaded.writable)
           throw new Error('Calibration file could not be read safely.');
-        await this.write(data);
+        await this.write(loaded.data, loaded);
       });
     this.writing = write;
     try {
       await write;
     } catch (error) {
-      this.dirty = true;
+      if (this.loading === loading) this.dirty = true;
+      else if (this.writing === write) this.writing = Promise.resolve();
       throw error;
     }
   }

@@ -6,10 +6,11 @@ import {
   flushStorageWritesOnShutdown,
   readData,
   writeDataAsync,
+  writeData,
 } from './storage';
 
 vi.mock('electron', () => ({ app: { getPath: () => '/mock/userData' } }));
-vi.mock('../logger', () => ({ default: { warn: vi.fn() } }));
+vi.mock('../logger', () => ({ default: { warn: vi.fn(), error: vi.fn() } }));
 
 let dir: string;
 let file: string;
@@ -58,6 +59,61 @@ it('preserves the last good file on permanent failure and accepts a later save',
     dashboards: { race: 2 },
   });
 });
+
+it('orders a profile change behind a paused dashboard rename', async () => {
+  const rename = fs.rename.bind(fs);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const calls = vi
+    .spyOn(fs, 'rename')
+    .mockImplementationOnce(async (from, to) => {
+      await gate;
+      await rename(from, to);
+    });
+  const pending = writeDataAsync('dashboards', { race: 1 }, file);
+  await vi.waitFor(() => expect(calls).toHaveBeenCalledOnce());
+  try {
+    writeData('currentProfile', 'race', file);
+    expect(readData('currentProfile', file)).toBe('race');
+    expect(JSON.parse(await fs.readFile(file, 'utf8'))).toEqual({
+      profiles: ['race'],
+    });
+  } finally {
+    release();
+  }
+  await pending;
+  await flushStorageWritesOnShutdown();
+  expect(JSON.parse(await fs.readFile(file, 'utf8'))).toEqual({
+    profiles: ['race'],
+    dashboards: { race: 1 },
+    currentProfile: 'race',
+  });
+});
+
+it.each(['direct', 'queued'])(
+  'clears config disk-full status after a successful %s preference write',
+  async (mode) => {
+    vi.resetModules();
+    vi.doMock('electron', () => ({ app: { getPath: () => dir } }));
+    try {
+      const storage = await import('./storage');
+      const { getStorageStatus } = await import('./storageStatus');
+      vi.spyOn(fs, 'rename').mockRejectedValueOnce(
+        Object.assign(new Error(), { code: 'ENOSPC' })
+      );
+      await expect(storage.writeDataAsync('dashboards', {})).rejects.toThrow();
+      await storage.flushStorageWritesOnShutdown();
+      expect(getStorageStatus().diskFull).toBe(true);
+      if (mode === 'direct') storage.writeData('banner', false);
+      else await storage.writeDataAsync('banner', false);
+      expect(getStorageStatus().diskFull).toBe(false);
+    } finally {
+      vi.doUnmock('electron');
+    }
+  }
+);
 
 it('never overwrites a configuration it could not parse', async () => {
   await fs.writeFile(file, '{unfinished');
