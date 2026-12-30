@@ -1,0 +1,15 @@
+{
+  "manifest.fontSize.description": "Základná veľkosť písma názvov zákrut (px)",
+  "manifest.fontSize.label": "Veľkosť písma",
+  "manifest.showCornerNumber.description": "Zobraziť odznak s číslom zákruty (napr. Z1, Z3)",
+  "manifest.showCornerNumber.label": "Zobraziť číslo zákruty",
+  "manifest.showProgressBar.description": "Zobraziť postup aktuálnym úsekom",
+  "manifest.showProgressBar.label": "Zobraziť ukazovateľ postupu",
+  "manifest.showTrackPct.description": "Zobraziť celkovú pozíciu na trati v percentách",
+  "manifest.showTrackPct.label": "Zobraziť percentá trate",
+  "settings.appearance": "Vzhľad",
+  "settings.opacity.title": "Krytie",
+  "settings.page.description": "Zobrazuje názov aktuálneho úseku trate, číslo zákruty a postup úsekom. Dáta tratí pochádzajú z lovely-track-data.",
+  "settings.page.title": "Názvy zákrut",
+  "settings.tab.appearance": "Vzhľad"
+}

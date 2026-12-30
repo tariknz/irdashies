@@ -1,0 +1,9 @@
+{
+  "page.fastestLap": "Najrýchlejšie kolo",
+  "page.manufacturers": "Výrobcovia",
+  "page.standings": "Poradie",
+  "settings.page.description": "Bežiaca lišta dole na obrazovke. Po každom celom obehu pokračuje ďalej: poradie, najrýchlejšie kolá, potom najlepšie auto každého výrobcu.",
+  "settings.page.title": "Vysielanie: Ticker",
+  "settings.secondsPerCar": "Sekúnd na auto",
+  "settings.translucent.description": "Spriehľadní celý widget vrátane textu, aby menej zakrýval stream."
+}
