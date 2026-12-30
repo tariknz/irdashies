@@ -1,24 +1,52 @@
 # irDashies
 
-Protect simulator frame time and telemetry correctness. Before a non-trivial
-change, read the relevant [architecture rules](docs/ARCHITECTURE_RULES.md).
-Use a feature branch and preserve existing dashboards and profiles.
-For independent code reviews, follow [REVIEW.md](REVIEW.md).
+- Node.js 24+; install exactly with `npm ci`.
+- Electron main process is `src/main.ts`; renderer routing starts at `src/frontend/App.tsx`.
+- Main telemetry derivation is the processor registry/channel system in `src/app/processors/processorRegistry.ts`; contracts live in `src/types/`, shared renderer logic in `src/frontend/domain/`.
+- Before a non-trivial data/render/storage change, read `docs/ARCHITECTURE_RULES.md` and follow it.
+- Preserve iRacing replay and LMU live/replay behavior; lifecycle changes must cover disconnect, simulator/session switches, replay seek/restart, and profile switches.
+- Use typed channels and narrow selectors. Keep full precision internally; round only display-selector equality checks.
+- Keep synchronous I/O out of startup/frame paths. Processor histories must be bounded and owned copies; use async/debounced persistence and flush writes on quit.
+- For native, SDK, processor, IPC, subscription, or frequent-render changes, explain the expected frame/render/IPC cost and the rate/visibility control. Back performance claims with the existing replay/perf tooling.
 
-- Use typed channels and narrow selectors. Keep full precision for control
-  animation, frame deltas, lap recording and fuel calculations. Limit display
-  updates to the precision and rate the widget needs.
-- Keep synchronous I/O out of the frame loop and main process after startup.
-  Reuse buffers, bound histories and flush pending writes on quit.
-- Test lifecycle changes across disconnects, session switches and replay seeks.
-  Run `npm run test:replay:curated` for telemetry changes. Investigate mismatches
-  before updating expected snapshots.
-- For per-frame work, IPC delivery or frequent rendering, explain the expected
-  impact and how you limit the cost. Support performance improvement claims
-  with relevant before/after measurements or a report. Full benchmarks are optional.
+## Key Abstractions
 
-Follow [the design system](DESIGN_SYSTEM.md) for settings. Show UI changes to
-the requester. Attach Before and After screenshots to the PR for existing UI,
-and After only for new UI. Check only validation you performed.
+- **Session** (`src/types/session.ts`): Unified state for current sim sessions.
+- **Telemetry** (`src/types/telemetry.ts`): Live telemetry schema.
+- **useDashboard()** (`src/frontend/domain/dashboard/useDashboard.ts`): Main layout controller.
+- **useSessionStore** (`src/frontend/domain/session/useSessionStore.ts`): Live session state hook.
+- **Avoid Circular Imports**: Watch out for dependency cycles in `src/types/` (e.g., `types/enum.ts -> types/irSdk/enums.ts -> types/irSdkBridge.ts -> types/index.ts -> types/enum.ts`).
 
-For PR publication, babysitting, or release notes, follow the matching repository workflow in `.agents/skills/`.
+## Commands
+
+- `npm start` — run Electron; Windows live telemetry needs a simulator, macOS uses mocked data.
+- `npm run storybook` — isolated renderer/settings development.
+- `npm run lint` — TypeScript, ESLint, architecture lint; run this first for ordinary changes.
+- `npx vitest run --no-coverage <file-or-pattern>` — run focused Vitest tests.
+- `npm run verify` — standard lint plus core type/shared/processor/widget tests.
+- `npm run verify:telemetry` — processor/session/tape replay-focused validation.
+- `npm run verify:ui` — renderer tests plus Storybook build.
+- `npm run test:replay:curated` — required telemetry verification; update snapshots only after inspecting the mismatch and field/hash diff.
+- `npm run verify:replay` — curated replay validation plus replay snapshot verifier.
+- `npm run verify:full` — lint, full tests, replay, Storybook, and platform checks.
+- `npm run build-storybook` for renderer-only Storybook changes.
+
+## UI work
+
+- Follow `DESIGN_SYSTEM.md` for settings. Reuse existing settings primitives and semantic tokens; do not restyle overlays through settings styles.
+- Show UI changes to the requester. Existing UI needs Before/After screenshots in PRs; new UI needs After only.
+- Pre-commit formatting/lint is staged-file based via `.lintstagedrc.js`.
+
+## Native/telemetry
+
+- Native addon build: `npm run irsdk:build`.
+- Replay recordings need Git LFS: `git lfs pull --include="test-data/telemetry/ai-race-10min.irdt"`.
+- Native capture/tape changes: `bash tools/test-native-capture.sh`.
+- LMU and iRacing replay tools are Windows executables under `build/Release/`; app replay launchers are in `tools/`.
+
+## Repository-specific workflows
+
+- Independent code reviews follow `REVIEW.md`.
+- PR publication, PR babysitting, and release notes follow `.agents/skills/` workflows.
+- Feature branches are required; preserve existing dashboards and profiles.
+- CI executes lint, Storybook, tests, replay, and native/release checks under `.github/workflows/ci.yml`; do not assume replay or native validation ran if only `npm run lint` or unit tests ran.
