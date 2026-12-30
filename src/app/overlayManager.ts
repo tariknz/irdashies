@@ -128,6 +128,10 @@ export class OverlayManager {
   private displayFullBounds = new Map<number | string, Electron.Rectangle>();
   private individualWindows = false;
   private overlayGeneration = 0;
+  private readonly rendererFailures = new Map<
+    number | string,
+    { at: number; count: number; retryAt: number }
+  >();
   private currentSettingsWindow: BrowserWindow | undefined;
   private gantryWindow: BrowserWindow | undefined;
   /** Last-applied enabled state, so syncGantryWindow only acts on changes. */
@@ -325,9 +329,12 @@ export class OverlayManager {
     display: Electron.Display,
     isPrimary: boolean,
     widget?: DashboardWidget
-  ): BrowserWindow {
+  ): BrowserWindow | undefined {
     const windowId = widget ? `widget:${widget.id}` : display.id;
     const generation = this.overlayGeneration;
+    const createdAt = Date.now();
+    const failure = this.rendererFailures.get(windowId);
+    if (failure && createdAt < failure.retryAt) return;
     const existing = this.displayWindows.get(windowId);
     if (existing && !existing.isDestroyed()) {
       return existing;
@@ -484,31 +491,55 @@ export class OverlayManager {
     });
 
     browserWindow.webContents.on('render-process-gone', (_event, details) => {
-      logger.error(
-        `[OverlayManager] Renderer process gone for display ${display.id}${isPrimary ? ' (PRIMARY)' : ''}: reason=${details.reason}, exitCode=${details.exitCode}`
-      );
-
       if (
         this.isQuitting ||
         this.displayWindows.get(windowId) !== browserWindow
       )
         return;
 
+      const now = Date.now();
+      const previous = this.rendererFailures.get(windowId);
+      const count =
+        previous && now - previous.at < 60000 ? previous.count + 1 : 1;
+      const retryMs = Math.min(30000, 1000 * 2 ** (count - 1));
+      for (const [id, failure] of this.rendererFailures) {
+        if (now - failure.at >= 60000) this.rendererFailures.delete(id);
+      }
+      this.rendererFailures.set(windowId, {
+        at: now,
+        count,
+        retryAt: now + retryMs,
+      });
+      logger.error(
+        `[OverlayManager] Renderer process gone for display ${display.id}${isPrimary ? ' (PRIMARY)' : ''}: reason=${details.reason}, exitCode=${details.exitCode}`,
+        {
+          mode: widget ? 'widget' : 'display',
+          uptimeMs: now - createdAt,
+          count,
+          retryMs,
+        }
+      );
       // Clean up stale entry so recreate doesn't early-return
       this.displayWindows.delete(windowId);
       this.displayBoundsInfo.delete(windowId);
       this.displayFullBounds.delete(windowId);
-      browserWindow.close();
+      if (!browserWindow.isDestroyed()) browserWindow.destroy();
 
-      // Small delay so Electron can fully clean up before a new window is created
-      setTimeout(() => {
+      // Give Electron time to clean up and slow repeated crash/restart cycles.
+      const retry = () => {
         if (this.isQuitting || this.overlayGeneration !== generation) return;
+        const remaining = now + retryMs - Date.now();
+        if (remaining > 0) {
+          setTimeout(retry, remaining);
+          return;
+        }
         logger.info(
           `[OverlayManager] Recreating renderer for display ${display.id}`
         );
         if (this.currentDashboard)
           this.ensureDisplayWindows(this.currentDashboard);
-      }, 1000);
+      };
+      setTimeout(retry, retryMs);
     });
 
     browserWindow.on('unresponsive', () => {
@@ -1057,6 +1088,7 @@ export class OverlayManager {
    */
   public closeAllOverlays(): void {
     this.overlayGeneration++;
+    this.rendererFailures.clear();
     for (const win of this.displayWindows.values()) {
       if (!win.isDestroyed()) {
         win.close();

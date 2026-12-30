@@ -93,8 +93,10 @@ async function listenOnAvailablePort(
       return await tryListen(server, port, host);
     } catch (err) {
       const nodeErr = err as NodeJS.ErrnoException;
-      if (nodeErr.code === 'EADDRINUSE') {
-        logger.warn(`Port ${port} is in use, trying next...`);
+      if (nodeErr.code === 'EADDRINUSE' || nodeErr.code === 'EACCES') {
+        logger.warn(
+          `Port ${port} unavailable (${nodeErr.code}), trying next...`
+        );
         continue;
       }
       throw err;
@@ -561,18 +563,9 @@ export async function startComponentServer(
       logger.warn('Failed to initialize WebSocket bridge:', err);
     }
   }
-  httpServer.on('error', (error: NodeJS.ErrnoException) => {
-    logger.error('Server error:', error);
-    if (error.code === 'EACCES') {
-      logger.error(`   Permission denied to bind to port ${actualPort}`);
-      logger.error(
-        `   Try running as administrator or use a port number above 1024`
-      );
-    }
-  });
-
   try {
     actualPort = await listenOnAvailablePort(httpServer, bindHost);
+    httpServer.on('error', (error) => logger.error('Server error:', error));
     logger.info(
       `Component server running on http://${SERVER_IP}:${actualPort}`
     );

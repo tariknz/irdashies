@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GeneralSettingsType } from '@irdashies/types';
 
@@ -108,6 +109,34 @@ async function startWith(generalSettings: GeneralSettingsType | undefined) {
 
 describe('startComponentServer web server flag', () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it.each(['EACCES', 'EADDRINUSE'])(
+    'falls back on %s unless a port is pinned',
+    async (code) => {
+      vi.stubGlobal('MAIN_WINDOW_VITE_NAME', 'main_window');
+      const server = new EventEmitter();
+      const bind = vi.fn((port: number) => {
+        if (port === 3000)
+          server.emit('error', Object.assign(new Error(), { code }));
+        else server.emit('listening');
+      });
+      createServer.mockReturnValue(Object.assign(server, { listen: bind }));
+      getDashboard.mockReturnValue({ widgets: [], generalSettings: {} });
+      const { startComponentServer, getComponentServerPort } =
+        await import('./componentServer');
+      try {
+        vi.stubEnv('COMPONENT_PORT', '');
+        await startComponentServer();
+        expect(getComponentServerPort()).toBe(3001);
+        expect(bind).toHaveBeenCalledTimes(2);
+        vi.stubEnv('COMPONENT_PORT', '3000');
+        await startComponentServer();
+        expect(bind).toHaveBeenCalledTimes(3);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    }
+  );
 
   it('starts when enableWebServer is absent (default on, existing installs)', async () => {
     await startWith({ enableNetworkAccess: false });
