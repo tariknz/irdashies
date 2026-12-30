@@ -139,7 +139,19 @@ export class ReferenceLapProcessor implements TelemetryProcessor<ReferenceLapsSn
   private persistenceEnabled = true;
   private latest: ReferenceLapsSnapshot = this.emptySnapshot();
 
-  constructor(private readonly persistence: ReferenceLapPersistence) {}
+  // At 16x and 60 Hz a car at 360 km/h covers 27 m per sample.
+  // Keep the wider buckets isolated from live Relative and its disk cache.
+  static forReplaySweep() {
+    return new ReferenceLapProcessor(
+      { load: () => null, save: () => undefined },
+      'sweep'
+    );
+  }
+
+  constructor(
+    private readonly persistence: ReferenceLapPersistence,
+    private readonly mode: 'live' | 'sweep' = 'live'
+  ) {}
 
   init(leagueSession: Session): void {
     const session = simSessionOf(leagueSession);
@@ -162,7 +174,9 @@ export class ReferenceLapProcessor implements TelemetryProcessor<ReferenceLapsSn
     this.seriesId = seriesId;
     this.trackId = trackId;
     this.sessionIdentity = sessionIdentity;
-    this.pointsCount = Math.ceil(trackLength / TARGET_SPACING_METERS);
+    this.pointsCount = Math.ceil(
+      trackLength / (this.mode === 'sweep' ? 32 : TARGET_SPACING_METERS)
+    );
     this.interval = Number.parseFloat((1 / this.pointsCount).toFixed(6));
     this.activeLaps.clear();
     this.bestLaps.clear();
@@ -221,35 +235,31 @@ export class ReferenceLapProcessor implements TelemetryProcessor<ReferenceLapsSn
         trackPct >= INVALIDATION_START_PCT;
       const clean = !pitRoad?.[carIdx] && !invalidated;
       const active = this.activeLaps.get(carIdx);
-      if (!active) {
-        this.activeLaps.set(
-          carIdx,
-          createLap(
-            this.pointsCount,
-            this.interval,
-            sessionTime,
-            trackPct,
-            clean,
-            wetness
-          )
+      const crossed = active && active.lastTrackedPct > 0.95 && trackPct < 0.05;
+      if (active && active.trackWetness !== wetness) active.trackWetness = -1;
+      if (!active || crossed) {
+        if (active) {
+          active.finishTime = sessionTime;
+          this.promote(driver, active);
+        }
+        const lap = createLap(
+          this.pointsCount,
+          this.interval,
+          sessionTime,
+          trackPct,
+          clean,
+          wetness
         );
-        continue;
-      }
-      if (active.trackWetness !== wetness) active.trackWetness = -1;
-      if (active.lastTrackedPct > 0.95 && trackPct < 0.05) {
-        active.finishTime = sessionTime;
-        this.promote(driver, active);
-        this.activeLaps.set(
-          carIdx,
-          createLap(
-            this.pointsCount,
-            this.interval,
-            sessionTime,
-            trackPct,
-            clean,
-            wetness
-          )
-        );
+        // The next frame may already be in the second bucket.
+        if (
+          this.mode === 'sweep' &&
+          lap.isCleanLap &&
+          bucketIndex(trackPct, this.pointsCount) === 0
+        ) {
+          lap.pointPos[0] = trackPct;
+          lap.times[0] = 0;
+        }
+        this.activeLaps.set(carIdx, lap);
         continue;
       }
       if (!clean) active.isCleanLap = false;
