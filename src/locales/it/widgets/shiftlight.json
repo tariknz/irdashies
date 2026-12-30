@@ -1,0 +1,11 @@
+{
+  "display.rpm.short": "RPM",
+  "display.shift.short": "CAMBIA",
+  "manifest.background.opacity.label": "Opacità dello sfondo",
+  "manifest.showOnlyWhenOnTrack.description": "Se attivo, Luce di cambiata viene mostrata solo mentre guidi",
+  "manifest.showOnlyWhenOnTrack.label": "Mostra solo in pista",
+  "manifest.showRpmText.label": "Mostra testo dei giri motore",
+  "settings.customShiftPoints.description": "Se attivo, vengono mostrati i punti di cambiata personalizzati",
+  "settings.page.description": "Configura la Luce di cambiata. Suggerimento: attiva 'Mostra testo dei giri motore' per vedere dove si trova il riquadro.",
+  "settings.page.title": "Luce di cambiata"
+}

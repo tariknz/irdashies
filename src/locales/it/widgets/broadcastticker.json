@@ -1,0 +1,9 @@
+{
+  "page.fastestLap": "Giro più veloce",
+  "page.manufacturers": "Costruttori",
+  "page.standings": "Classifica",
+  "settings.page.description": "Ticker che scorre in fondo allo schermo. Dopo ogni giro completo passa oltre: classifica, giri più veloci, poi la migliore auto di ogni costruttore.",
+  "settings.page.title": "Broadcast Ticker",
+  "settings.secondsPerCar": "Secondi per auto",
+  "settings.translucent.description": "Rende trasparente tutto il widget, testo compreso, così copre meno lo stream."
+}

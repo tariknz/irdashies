@@ -19,6 +19,7 @@ export const LANGUAGE_ORDER: readonly string[] = [
   'fr', // French
   'ru', // Russian
   'cs', // Czech
+  'it', // Italian
   'ja', // Japanese
   'sk', // Slovak
 ];
