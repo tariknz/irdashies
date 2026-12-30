@@ -25,6 +25,7 @@ export const TRANSLATED_WIDGETS: readonly WidgetId[] = [
   // Fuel and pit
   'fuel',
   'pitlanehelper',
+  'pitstrategy',
   'stintplan',
   'strategytimeline',
 

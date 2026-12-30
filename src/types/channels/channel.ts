@@ -41,6 +41,7 @@ export interface ChannelPayloads {
   'session-timing.snapshot': SessionTimingSnapshot;
   'session-bar.snapshot': SessionBarSnapshot;
   'standings.snapshot': StandingsSnapshot;
+  'pit-strategy.snapshot': import('../pitStrategy').StrategySnapshot;
   'track-state.snapshot': TrackStateSnapshot;
   'map-driver-status.snapshot': MapDriverStatusSnapshot;
   'lap-trace.sample': LapTraceSampleSnapshot;
@@ -887,6 +888,7 @@ export const channelRegistry = {
     defaultRateHz: 5,
     maxRateHz: 10,
   },
+  'pit-strategy.snapshot': { kind: 'snapshot', defaultRateHz: 1, maxRateHz: 2 },
   'standings.snapshot': {
     kind: 'snapshot',
     defaultRateHz: 5,

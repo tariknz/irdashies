@@ -50,6 +50,7 @@ import { widgetSettingsType } from './widgetSettingsType';
 import { drivingMetricSettingsPages } from './sections/DrivingMetricSettings';
 import { DamageSettings } from './sections/DamageSettings';
 import { StintPlanSettings } from './sections/StintPlanSettings';
+import { PitStrategySettings } from './sections/PitStrategySettings';
 import { StrategyTimelineSettings } from './sections/StrategyTimelineSettings';
 import { useT } from '@irdashies/i18n';
 
@@ -100,6 +101,7 @@ export const WIDGET_SETTINGS: Record<
   ...drivingMetricSettingsPages,
   stintplan: StintPlanSettings,
   strategytimeline: StrategyTimelineSettings,
+  pitstrategy: PitStrategySettings,
 };
 
 interface SettingsLoaderProps {

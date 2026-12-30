@@ -58,6 +58,7 @@ const SNAPSHOT_CHANNELS = [
   'lap-times.snapshot',
   'lap-log.snapshot',
   'pit-stop-estimate.snapshot',
+  'pit-strategy.snapshot',
   'reference-laps.snapshot',
   'radar.snapshot',
   'radio.snapshot',
