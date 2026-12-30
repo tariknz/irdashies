@@ -1,7 +1,6 @@
 import { app } from 'electron';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
 import {
   DEFAULT_SIM_WIDGET_SUPPORT,
   SIM_WIDGET_SUPPORT_VERSION,
@@ -74,29 +73,9 @@ const readConfig = async (): Promise<SimWidgetSupportConfig> => {
   try {
     raw = JSON.parse(text.replace(/^\uFEFF/, ''));
   } catch (error) {
-    // An interrupted write may leave a JSON prefix. Preserve it before
-    // reseeding and leave other syntax errors for the user to correct.
-    if (
-      error instanceof SyntaxError &&
-      /unexpected end of JSON input/i.test(error.message)
-    ) {
-      try {
-        await fs.writeFile(target + '.' + randomUUID() + '.bak', text, {
-          flag: 'wx',
-        });
-        logger.warn(
-          '[simWidgetSupport] Backed up truncated widget support file; restoring defaults'
-        );
-        return seed(target, text);
-      } catch (backupError) {
-        logger.warn('[simWidgetSupport] Could not back up truncated file', {
-          code: errorCode(backupError),
-        });
-      }
-    }
     // A malformed file must not take the app down; fall back to the defaults
     // and say so, because the user's edit is silently not in effect.
-    logger.error(
+    logger.warn(
       `[simWidgetSupport] Failed to parse ${FILENAME}; using the defaults`,
       {
         reason: (error as Error)?.message,
@@ -160,10 +139,7 @@ const readConfig = async (): Promise<SimWidgetSupportConfig> => {
  * A write that fails is logged and otherwise ignored -- the defaults are
  * returned either way, so the only cost is doing this again next launch.
  */
-const seed = async (
-  target: string,
-  baseline?: string
-): Promise<SimWidgetSupportConfig> => {
+const seed = async (target: string): Promise<SimWidgetSupportConfig> => {
   const seeded = { ...DEFAULT_SIM_WIDGET_SUPPORT };
   const temp = `${target}.${process.pid}.tmp`;
   try {
@@ -175,13 +151,6 @@ const seed = async (
         2
       )
     );
-    if (
-      baseline !== undefined &&
-      (await fs.readFile(target, 'utf8')) !== baseline
-    ) {
-      await fs.unlink(temp).catch(() => undefined);
-      return seeded;
-    }
     await fs.rename(temp, target);
     logger.info(`[simWidgetSupport] Wrote ${FILENAME} with defaults`);
   } catch (error) {

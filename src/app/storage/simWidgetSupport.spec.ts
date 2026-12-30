@@ -110,57 +110,39 @@ describe('simWidgetSupport storage', () => {
     expect(mockLoggerError).not.toHaveBeenCalled();
   });
 
-  it('backs up a truncated file before reseeding', async () => {
-    mockReadFile.mockResolvedValue('{"version":');
-    await loadSimWidgetSupport();
-    expect(mockWriteFile).toHaveBeenNthCalledWith(
-      1,
-      expect.stringMatching(/\.bak$/),
-      '{"version":',
-      { flag: 'wx' }
+  it('keeps hand-edited settings with a UTF-8 BOM', async () => {
+    mockReadFile.mockResolvedValue(
+      '\uFEFF' +
+        JSON.stringify({
+          version: SIM_WIDGET_SUPPORT_VERSION,
+          message: 'custom',
+        })
     );
-    expect(mockRename).toHaveBeenCalledOnce();
-  });
-
-  it('preserves an external edit made while recovery defaults are being written', async () => {
-    mockReadFile.mockResolvedValue('{"version":');
-    mockWriteFile
-      .mockResolvedValueOnce(undefined)
-      .mockImplementationOnce(async () => {
-        mockReadFile.mockResolvedValue(
-          JSON.stringify({ version: SIM_WIDGET_SUPPORT_VERSION })
-        );
-      });
-    await loadSimWidgetSupport();
-    expect(mockRename).not.toHaveBeenCalled();
-    expect(mockUnlink).toHaveBeenCalledOnce();
-  });
-
-  it('preserves truncated data if the backup fails', async () => {
-    mockReadFile.mockResolvedValue('{"version":');
-    mockWriteFile.mockRejectedValueOnce(new Error('disk full'));
-    await loadSimWidgetSupport();
-    expect(mockRename).not.toHaveBeenCalled();
-  });
-
-  it('falls back to the defaults when the file is malformed', async () => {
-    mockReadFile.mockResolvedValue('{ not json');
-
-    expect(await loadSimWidgetSupport()).toEqual(DEFAULT_SIM_WIDGET_SUPPORT);
-    // The user's edit is silently not in effect, so it has to be said.
-    expect(mockLoggerError).toHaveBeenCalledWith(
-      expect.stringContaining('Failed to parse simWidgetSupport.json'),
-      expect.objectContaining({
-        reason: expect.any(String),
-        bytes: 10,
-        startsWithBrace: true,
-        endsWithBrace: false,
-        modified: '2026-11-09T03:38:52.000Z',
-      })
-    );
-    // Nothing is overwritten: the file is theirs to repair.
+    expect((await loadSimWidgetSupport()).message).toBe('custom');
     expect(mockWriteFile).not.toHaveBeenCalled();
   });
+
+  it.each(['{ not json', '{"version":'])(
+    'keeps malformed files intact (%s)',
+    async (text) => {
+      mockReadFile.mockResolvedValue(text);
+
+      expect(await loadSimWidgetSupport()).toEqual(DEFAULT_SIM_WIDGET_SUPPORT);
+      // The user's edit is silently not in effect, so it has to be said.
+      expect(mockLoggerWarn).toHaveBeenCalledWith(
+        expect.stringContaining('Failed to parse simWidgetSupport.json'),
+        expect.objectContaining({
+          reason: expect.any(String),
+          bytes: text.length,
+          startsWithBrace: true,
+          endsWithBrace: false,
+          modified: '2026-11-09T03:38:52.000Z',
+        })
+      );
+      // Nothing is overwritten: the file is theirs to repair.
+      expect(mockWriteFile).not.toHaveBeenCalled();
+    }
+  );
 
   it.each(['', '  \r\n'])(
     'replaces an empty file with the defaults (%j)',

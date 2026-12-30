@@ -1,14 +1,10 @@
 import { app } from 'electron';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
 import type { SavedPitLaneData } from '@irdashies/types';
 import logger from '../logger';
 
 const MAX_CALIBRATION_TRACKS = 10000;
-
-const parseCalibration = (text: string): unknown =>
-  JSON.parse(text.replace(/^\uFEFF/, ''));
 
 const safeReadError = (error: unknown): unknown =>
   error instanceof SyntaxError
@@ -32,42 +28,37 @@ const markers = [
 ] as const;
 const fields = new Set<string>(markers.flat());
 
-type Rejection = 'trackId' | 'shape' | 'unknownField' | 'marker';
-
-function invalidRecord(trackId: string, value: unknown): Rejection | undefined {
-  if (!/^[1-9]\d{0,9}$/.test(trackId)) return 'trackId';
-  if (
-    !value ||
-    typeof value !== 'object' ||
-    Array.isArray(value) ||
-    !Object.hasOwn(value, 'pitEntryPct') ||
-    !Object.hasOwn(value, 'pitExitPct')
-  )
-    return 'shape';
-  const record = value as Record<string, unknown>;
-  if (Object.keys(record).some((key) => !fields.has(key)))
-    return 'unknownField';
-  for (const [pct, source] of markers) {
-    if (
-      (Object.hasOwn(record, pct) && !isPct(record[pct])) ||
-      (record[source] !== undefined &&
-        record[source] !== 'manual' &&
-        record[source] !== 'confirmed')
-    )
-      return 'marker';
-  }
-}
-
 const isTrackData = (
   trackId: string,
   value: unknown
-): value is SavedPitLaneData => invalidRecord(trackId, value) === undefined;
+): value is SavedPitLaneData => {
+  if (
+    !/^[1-9]\d{0,9}$/.test(trackId) ||
+    !value ||
+    typeof value !== 'object' ||
+    Array.isArray(value)
+  )
+    return false;
+  const record = value as Record<string, unknown>;
+  return (
+    Object.keys(record).every((key) => fields.has(key)) &&
+    markers.every(
+      ([pct, source]) =>
+        (record[pct] === undefined || isPct(record[pct])) &&
+        (record[source] === undefined ||
+          record[source] === 'manual' ||
+          record[source] === 'confirmed')
+    ) &&
+    Object.hasOwn(record, 'pitEntryPct') &&
+    Object.hasOwn(record, 'pitExitPct') &&
+    isPct(record.pitEntryPct) &&
+    isPct(record.pitExitPct)
+  );
+};
 
 interface LoadedPitLaneData {
   data: Map<string, SavedPitLaneData>;
   writable: boolean;
-  damagedFile?: Buffer;
-  recoveryBaseline?: Buffer;
 }
 
 function clearEmptySources(data: SavedPitLaneData): boolean {
@@ -84,10 +75,8 @@ function clearEmptySources(data: SavedPitLaneData): boolean {
 /** Shared cache prevents concurrent read/modify/write calls losing other tracks. */
 export class PitLaneDataStore {
   private loading?: Promise<LoadedPitLaneData>;
-  private recovering?: Promise<LoadedPitLaneData>;
   private timer?: ReturnType<typeof setTimeout>;
   private writing: Promise<void> = Promise.resolve();
-  private reloading?: Promise<void>;
   private dirty = false;
   private editing = false;
   private readonly incompleteReadTracks = new Set<string>();
@@ -108,34 +97,25 @@ export class PitLaneDataStore {
     if (this.loading) return this.loading;
     const loading = (async (): Promise<LoadedPitLaneData> => {
       const data = new Map<string, SavedPitLaneData>();
-      let bytes: Buffer | undefined;
       try {
-        bytes = await fsp.readFile(this.filePath);
-        const parsed: unknown = parseCalibration(bytes.toString('utf8'));
+        const parsed: unknown = JSON.parse(
+          (await fsp.readFile(this.filePath, 'utf8')).replace(/^\uFEFF/, '')
+        );
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
           throw new TypeError('Invalid pit lane data');
         }
         const entries = Object.entries(parsed);
         let writable = entries.length <= MAX_CALIBRATION_TRACKS;
-        const rejected = { trackId: 0, shape: 0, unknownField: 0, marker: 0 };
         for (const [key, value] of entries) {
           if (isTrackData(key, value)) {
             clearEmptySources(value);
             data.set(key, value);
-          } else {
-            writable = false;
-            const reason = invalidRecord(key, value);
-            if (reason) rejected[reason]++;
-          }
+          } else writable = false;
         }
-        if (!writable) {
-          const oversized = entries.length > MAX_CALIBRATION_TRACKS;
-          logger.warn('Invalid records in pitLaneData.json', {
-            oversized,
-            rejected,
-          });
-          if (!oversized) return { data, writable, damagedFile: bytes };
-        }
+        if (!writable)
+          logger.warn(
+            'Invalid records in pitLaneData.json; keeping calibration read-only'
+          );
         return { data, writable };
       } catch (error) {
         if (
@@ -149,14 +129,12 @@ export class PitLaneDataStore {
           'Failed to read pitLaneData.json; using empty data',
           safeReadError(error)
         );
-        if (error instanceof SyntaxError && bytes)
-          return { data, writable: false, damagedFile: bytes };
       }
       return { data, writable: false };
     })();
     this.loading = loading;
-    // Retry incomplete reads on the next access. Only confirmed learning
-    // can promote a backed-up, validated subset to writable storage.
+    // Failed or partial reads may be displayed, but never become the basis of
+    // a write. Retry the real file before any later read or mutation.
     void loading.then((result) => {
       if (!result.writable) {
         // A renderer may have displayed valid entries from this incomplete
@@ -175,50 +153,20 @@ export class PitLaneDataStore {
     return (await this.load()).data.get(trackId) ?? null;
   }
 
-  // Only confirmed learning can repair a damaged initial file. External edits,
-  // failed reads, oversized files and legacy client updates stay protected.
-  private async recover(loaded: LoadedPitLaneData, bytes: Buffer) {
-    const backup = this.filePath + '.' + randomUUID() + '.bak';
-    await fsp.writeFile(backup, bytes, { flag: 'wx' });
-    const current = await fsp.readFile(this.filePath);
-    if (this.editing || !current.equals(bytes)) return loaded;
-    const repaired = {
-      data: loaded.data,
-      writable: true,
-      recoveryBaseline: bytes,
-    };
-    this.loading = Promise.resolve(repaired);
-    logger.warn(
-      'Backed up damaged pitLaneData.json before recovering valid tracks',
-      {
-        recovered: loaded.data.size,
-      }
-    );
-    return repaired;
-  }
-
   async update(
     trackId: string,
     update: Partial<SavedPitLaneData>
   ): Promise<boolean> {
     if (this.editing) return false;
-    let loaded = await this.load();
+    const { data, writable } = await this.load();
     if (this.editing) return false;
+    // Automatic learning can wait for a repair. The failed load already
+    // warned and released the cache so the next observation retries.
     if (
-      loaded.damagedFile &&
-      markers.some(
-        ([pct, source]) => update[source] === 'confirmed' && update[pct] != null
-      )
-    ) {
-      this.recovering ??= this.recover(loaded, loaded.damagedFile).finally(
-        () => {
-          this.recovering = undefined;
-        }
-      );
-      loaded = await this.recovering;
-    }
-    if (this.editing) return false;
-    const { data, writable } = loaded;
+      !writable &&
+      markers.some(([, source]) => update[source] === 'confirmed')
+    )
+      return false;
     if (!writable)
       throw new Error(
         'Calibration file could not be read safely. Open or repair it before changing calibration.'
@@ -237,12 +185,10 @@ export class PitLaneDataStore {
       )
     )
       return false;
-    const next = {
+    data.set(trackId, {
       ...(existing ?? { pitEntryPct: null, pitExitPct: null }),
       ...update,
-    };
-    if (!isTrackData(trackId, next)) return false;
-    data.set(trackId, next);
+    });
     this.dirty = true;
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
@@ -290,34 +236,16 @@ export class PitLaneDataStore {
     await this.flushWrites();
   }
 
-  private async write(
-    data: Map<string, SavedPitLaneData>,
-    recovery?: LoadedPitLaneData
-  ) {
+  private async write(data: Map<string, SavedPitLaneData>) {
     const temporaryPath = this.filePath + '.tmp';
     await fsp.writeFile(
       temporaryPath,
       JSON.stringify(Object.fromEntries(data), null, 2)
     );
-    if (recovery?.recoveryBaseline) {
-      try {
-        const current = await fsp.readFile(this.filePath);
-        if (!current.equals(recovery.recoveryBaseline)) {
-          recovery.writable = false;
-          this.loading = undefined;
-          throw new Error('Calibration changed during recovery');
-        }
-      } catch (error) {
-        await fsp.unlink(temporaryPath).catch(() => undefined);
-        throw error;
-      }
-    }
     await fsp.rename(temporaryPath, this.filePath);
-    if (recovery) delete recovery.recoveryBaseline;
   }
 
   private async flushWrites(): Promise<void> {
-    while (this.reloading) await this.reloading;
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
     if (!this.loading) return;
@@ -330,17 +258,16 @@ export class PitLaneDataStore {
     const write = this.writing
       .catch(() => undefined)
       .then(async () => {
-        const loaded = await loading;
-        if (!loaded.writable)
+        const { data, writable } = await loading;
+        if (!writable)
           throw new Error('Calibration file could not be read safely.');
-        await this.write(loaded.data, loaded);
+        await this.write(data);
       });
     this.writing = write;
     try {
       await write;
     } catch (error) {
-      if (this.loading === loading) this.dirty = true;
-      else if (this.writing === write) this.writing = Promise.resolve();
+      this.dirty = true;
       throw error;
     }
   }
@@ -384,37 +311,19 @@ export class PitLaneDataStore {
   }
 
   /** Reload is deliberately strict: invalid external edits never replace good data. */
-  reload(): Promise<
+  async reload(): Promise<
     readonly { trackId: string; data: SavedPitLaneData | null }[]
   > {
-    const result = this.writing
-      .catch(() => undefined)
-      .then(() => this.reloadFromDisk());
-    // Include validation and the optional tagged write in the same barrier.
-    // A failed reload still lets shutdown retry guarded recovery data.
-    const barrier = result.then(
-      () => undefined,
-      () => undefined
-    );
-    this.writing = this.reloading = barrier;
-    void barrier.then(() => {
-      if (this.reloading === barrier) this.reloading = undefined;
-    });
-    return result;
-  }
-
-  private async reloadFromDisk() {
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
     // External edits take precedence over a debounced save. An already-started
     // atomic write must finish before we read; no queued old save follows it.
-    const loaded = await this.load();
-    // Recovery writes recheck the original bytes before replacement. Preserve
-    // them through a failed reload, without retrying unguarded stale edits.
-    if (!loaded.recoveryBaseline) this.dirty = false;
-    const previous = loaded.data;
-    const parsed: unknown = parseCalibration(
-      await fsp.readFile(this.filePath, 'utf8')
+    await this.writing.catch(() => undefined);
+    this.writing = Promise.resolve();
+    this.dirty = false;
+    const previous = (await this.load()).data;
+    const parsed: unknown = JSON.parse(
+      (await fsp.readFile(this.filePath, 'utf8')).replace(/^\uFEFF/, '')
     );
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
       throw new Error('Calibration must be a JSON object keyed by track ID.');
@@ -466,7 +375,6 @@ export class PitLaneDataStore {
     }
     // Commit tags atomically only after validating the whole file.
     if (tagged) await this.write(next);
-    this.dirty = false;
     this.incompleteReadTracks.clear();
     this.loading = Promise.resolve({ data: next, writable: true });
     this.editing = false;
