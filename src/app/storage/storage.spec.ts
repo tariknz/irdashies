@@ -457,6 +457,62 @@ it('never publishes a failed reset or replays it during a later save', async () 
   }
 });
 
+it.each([true, false])(
+  'publishes a reset after an earlier dashboard save rolls back (full %s)',
+  async (full) => {
+    vi.resetModules();
+    vi.doMock('electron', () => ({ app: { getPath: () => dir } }));
+    try {
+      const race = { widgets: [{ id: 'original', scale: 75 }] };
+      await fs.writeFile(
+        file,
+        JSON.stringify({
+          currentProfile: 'race',
+          profiles: { race: { id: 'race' } },
+          dashboards: { race },
+        })
+      );
+      const { resetDashboard, getDashboard } = await import('./dashboards');
+      const { onDashboardUpdated, onDashboardsSaved } =
+        await import('./dashboardEvents');
+      const { writeDataAsync } = await import('./storage');
+      const { defaultDashboard } = await import('@irdashies/types');
+      const updated = vi.fn();
+      const saved = vi.fn();
+      onDashboardUpdated(updated);
+      onDashboardsSaved(saved);
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const rename = vi.spyOn(fs, 'rename').mockImplementationOnce(async () => {
+        await gate;
+        throw Object.assign(new Error(), { code: 'ENOSPC' });
+      });
+      const previous = writeDataAsync('dashboards', {
+        race: { widgets: [{ id: 'rejected', scale: 80 }] },
+      });
+      await vi.waitFor(() => expect(rename).toHaveBeenCalled());
+      const reset = resetDashboard(full, 'race');
+      release();
+      await expect(previous).rejects.toMatchObject({ code: 'ENOSPC' });
+      const result = await reset;
+      if (full) expect(result).toEqual(defaultDashboard);
+      else
+        expect(result.widgets).toMatchObject([{ id: 'original', scale: 100 }]);
+      expect(getDashboard('race')).toEqual(result);
+      expect(saved).toHaveBeenCalledOnce();
+      expect(updated).toHaveBeenCalledExactlyOnceWith(result, undefined);
+      await writeDataAsync('banner', true);
+      expect(
+        JSON.parse(await fs.readFile(file, 'utf8')).dashboards.race
+      ).toEqual(JSON.parse(JSON.stringify(result)));
+    } finally {
+      vi.doUnmock('electron');
+    }
+  }
+);
+
 it('keeps an edit made while a reset is committing', async () => {
   vi.resetModules();
   vi.doMock('electron', () => ({ app: { getPath: () => dir } }));

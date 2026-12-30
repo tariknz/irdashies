@@ -482,12 +482,7 @@ export const resetDashboard = async (
   resetEverything = false,
   dashboardId = 'default'
 ) => {
-  const dashboard = getDashboard(dashboardId);
-  if (!dashboard) {
-    throw new Error('Dashboard not found');
-  }
-
-  const makeReset = (): DashboardLayout => {
+  const makeReset = (dashboard: DashboardLayout): DashboardLayout => {
     if (resetEverything) return defaultDashboard;
     // Reset only widget configurations while preserving positions and enabled states
     const resetDashboard: DashboardLayout = {
@@ -509,30 +504,34 @@ export const resetDashboard = async (
 
     return resetDashboard;
   };
-  const reset = makeReset();
-  if (!isDashboardChanged(dashboard, reset)) return dashboard;
-  let staged = false;
+  let staged: { source: DashboardLayout; reset: DashboardLayout } | undefined;
   await commitConfigChange((contents) => {
     const layouts = contents[DASHBOARDS_KEY] as Record<string, DashboardLayout>;
-    if (!layouts?.[dashboardId]) {
-      if (staged) return contents;
-      throw new Error('Dashboard not found');
+    const current = layouts?.[dashboardId];
+    if (!staged) {
+      // Earlier saves may have rolled back while this reset waited in the queue.
+      if (!current) throw new Error('Dashboard not found');
+      staged = { source: current, reset: makeReset(current) };
+    } else if (
+      !current ||
+      (current !== staged.source &&
+        JSON.stringify(current) !== JSON.stringify(staged.source))
+    ) {
+      // The disk snapshot may be a copy. Preserve a genuinely newer live layout.
+      return contents;
     }
-    // The second invocation publishes the committed layout. Keep an edit
-    // made while the rename was pending in the live cache.
-    if (staged && layouts[dashboardId] !== dashboard) return contents;
-    staged = true;
     return {
       ...contents,
-      [DASHBOARDS_KEY]: { ...layouts, [dashboardId]: reset },
+      [DASHBOARDS_KEY]: { ...layouts, [dashboardId]: staged.reset },
     };
   });
+  if (!staged) throw new Error('Dashboard reset was not staged');
   const latest = getDashboard(dashboardId);
-  if (latest === reset) {
+  if (latest === staged.reset && isDashboardChanged(staged.source, latest)) {
     emitDashboardsSaved();
-    if (getCurrentProfileId() === dashboardId) emitDashboardUpdated(reset);
+    if (getCurrentProfileId() === dashboardId) emitDashboardUpdated(latest);
   }
-  return latest ?? reset;
+  return latest ?? staged.reset;
 };
 
 const removeUnusedGarageCovers = async (
