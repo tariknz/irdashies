@@ -1,0 +1,20 @@
+{
+  "card.air": "Vzduch",
+  "card.rain": "Déšť",
+  "card.rubber": "Guma",
+  "card.surface": "Povrch",
+  "card.title": "Počasí",
+  "card.track": "Trať",
+  "headline.conditions": "Podmínky",
+  "headline.rainStarted": "Začalo pršet",
+  "headline.rainStopped": "Přestalo pršet",
+  "headline.trackDrying": "Trať osychá",
+  "headline.trackGettingWetter": "Trať je mokřejší",
+  "headline.trackTempFalling": "Teplota trati klesá",
+  "headline.trackTempRising": "Teplota trati stoupá",
+  "headline.update": "Přehled počasí",
+  "settings.alsoEvery": "Také každých (0 = jen při změně)",
+  "settings.page.description": "Objeví se s animovanou kartou, když začne nebo přestane pršet, trať mokne či osychá nebo se teplota trati změní o 3 stupně.",
+  "settings.page.title": "Vysílání: Počasí",
+  "settings.showFor": "Doba zobrazení"
+}

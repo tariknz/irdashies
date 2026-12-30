@@ -1,0 +1,9 @@
+{
+  "manifest.background.opacity.label": "Krytí pozadí",
+  "manifest.foreground.opacity.label": "Krytí lišty session",
+  "manifest.showOnlyWhenOnTrack.description": "Skrýt widget, když nejsi v autě",
+  "manifest.showOnlyWhenOnTrack.label": "Zobrazit jen na trati",
+  "settings.displayOrder.description": "Zapni položky informační lišty a změň jejich pořadí.",
+  "settings.page.description": "Samostatná lišta s informacemi o session a časech.",
+  "settings.page.title": "Informační lišta"
+}

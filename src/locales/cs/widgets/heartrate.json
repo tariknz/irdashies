@@ -1,0 +1,13 @@
+{
+  "embed.title": "Tep z HypeRate",
+  "sample.bpm": "BPM",
+  "sample.description": "Jen ukázka. Skutečný vzhled dodává HypeRate.",
+  "settings.page.description": "Zobrazí tvůj aktuální tep přes HypeRate — bez API klíče.",
+  "settings.page.title": "Tepová frekvence",
+  "settings.sessionId.description": "Použij kód na konci svého odkazu pro sdílení z HypeRate, například KiY.",
+  "settings.sessionId.label": "ID session",
+  "settings.sessionId.placeholder": "např. KiY",
+  "settings.widgetTheme.description": "Vlož odkaz na widget HypeRate nebo jeho název. ID session se doplní automaticky; pro výchozí animované srdce nech prázdné.",
+  "settings.widgetTheme.label": "Widget / motiv <1>(nepovinné)</1>",
+  "settings.widgetTheme.placeholder": "např. Bouncing_Heart_Widget"
+}

@@ -1,0 +1,11 @@
+{
+  "display.rpm.short": "RPM",
+  "display.shift.short": "ŘAĎ",
+  "manifest.background.opacity.label": "Krytí pozadí",
+  "manifest.showOnlyWhenOnTrack.description": "Pokud je zapnuto, Kontrolka řazení se zobrazuje jen při jízdě",
+  "manifest.showOnlyWhenOnTrack.label": "Zobrazit jen na trati",
+  "manifest.showRpmText.label": "Zobrazit text otáček",
+  "settings.customShiftPoints.description": "Pokud je zapnuto, zobrazí se vlastní body řazení",
+  "settings.page.description": "Nastavení Kontrolky řazení. Tip: zapni „Zobrazit text otáček“ a uvidíš, kde se rámeček nachází.",
+  "settings.page.title": "Kontrolka řazení"
+}
