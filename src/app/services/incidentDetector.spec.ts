@@ -162,6 +162,8 @@ const seedCarState = (
   recentPeakSpeed: 0,
   impactPendingSince: null,
   relativeSlow: false,
+  crashActive: false,
+  recoverySince: null,
   slowSinceSessionTime: null,
   towCheck: null,
   offTrackSinceSessionTime: null,
@@ -382,6 +384,25 @@ describe('impact detection', () => {
     const crashes = incidents.filter((i) => i.type === IncidentType.Crash);
     expect(crashes).toHaveLength(1);
     expect(crashes[0].debug?.trigger).toBe('impact');
+  });
+
+  it.each([
+    [30, 1],
+    [90, 2],
+  ])('rearms after sustained recovery at %i km/h', (speed, count) => {
+    const detector = new IncidentDetector(defaultThresholds, false);
+    const incidents: Incident[] = [];
+    detector.onIncident((i) => incidents.push(i));
+    detector.updateSession(raceSession());
+    drive(detector, [
+      ...warmUp(100),
+      ...warmUp(0, 4),
+      ...warmUp(speed, 4),
+      ...warmUp(0, 4),
+    ]);
+    expect(incidents.filter((i) => i.type === IncidentType.Crash)).toHaveLength(
+      count
+    );
   });
 
   it('reports a high-speed crash once, not an impact plus a sustained-slow', () => {

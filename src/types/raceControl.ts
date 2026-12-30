@@ -189,6 +189,8 @@ export interface CarIncidentState {
   slowSinceSessionTime: number | null;
   /** Keep a rolling slowdown separate from the absolute stop/tow debounce. */
   relativeSlow: boolean;
+  crashActive: boolean;
+  recoverySince: number | null;
   /** A gradual stop is pending only once it has met the slow debounce. */
   towCheck: 'braking' | 'pending' | null;
   offTrackSinceSessionTime: number | null;
