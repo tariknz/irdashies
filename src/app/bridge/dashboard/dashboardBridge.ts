@@ -145,11 +145,11 @@ async function persistDashboard(
   }
 }
 
-function stillCurrent(
+function isLatestSave(
   id: string,
   saved: DashboardLayout | undefined
 ): saved is DashboardLayout {
-  return !!saved && getCurrentProfileId() === id && getDashboard(id) === saved;
+  return !!saved && getDashboard(id) === saved;
 }
 
 /** Main dashboard bridge instance exposed to component server. */
@@ -176,7 +176,8 @@ export const dashboardBridge: DashboardBridge = {
       dashboard,
       saveId
     );
-    if (!stillCurrent(targetProfileId, savedDashboard)) return;
+    // Browser and OBS clients can pin a profile independently of Electron.
+    if (!isLatestSave(targetProfileId, savedDashboard)) return;
     if (dashboardUpdateCallbacks.size > 0) {
       dashboardUpdateCallbacks.forEach((callback) => {
         try {
@@ -401,7 +402,11 @@ export async function publishDashboardUpdates(
         saveId,
         options?.skipWindowRefresh
       );
-      if (!stillCurrent(currentProfileId, saved)) return;
+      if (
+        currentProfileId !== getCurrentProfileId() ||
+        !isLatestSave(currentProfileId, saved)
+      )
+        return;
       if (options?.skipWindowRefresh) {
         // Create windows for any new displays the widget may have been dragged to
         overlayManager.ensureDisplayWindows(dashboard);

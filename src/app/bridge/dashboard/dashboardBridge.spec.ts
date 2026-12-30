@@ -195,6 +195,26 @@ describe('driver tag settings', () => {
 });
 
 describe('dashboard save callbacks', () => {
+  it('broadcasts pinned browser edits without changing the active overlays', async () => {
+    const callback = vi.fn();
+    const unsubscribe = dashboardBridge.dashboardUpdated(callback);
+    try {
+      await dashboardBridge.saveDashboard(exportedDashboard, {
+        profileId: 'practice',
+        saveId: 'browser:1',
+      });
+      expect(callback).toHaveBeenCalledExactlyOnceWith(
+        mocks.dashboards.practice,
+        'practice',
+        'browser:1'
+      );
+      expect(mocks.publish).not.toHaveBeenCalled();
+      expect(mocks.closeOrCreate).not.toHaveBeenCalled();
+    } finally {
+      unsubscribe?.();
+    }
+  });
+
   it('broadcasts the normalized dashboard persisted by storage', async () => {
     const callback = vi.fn();
     const unsubscribe = dashboardBridge.dashboardUpdated(callback);
