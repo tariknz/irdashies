@@ -1,0 +1,16 @@
+{
+  "manifest.background.opacity.label": "Krycie tła",
+  "manifest.sessionVisibility.loneQualify.label": "Kwalifikacje indywidualne",
+  "manifest.sessionVisibility.offlineTesting.label": "Testy offline",
+  "manifest.sessionVisibility.openQualify.label": "Kwalifikacje otwarte",
+  "manifest.sessionVisibility.practice.label": "Trening",
+  "manifest.sessionVisibility.race.label": "Wyścig",
+  "manifest.showOnlyWhenOnTrack.description": "Po włączeniu wiatr jest pokazywany tylko podczas jazdy",
+  "manifest.showOnlyWhenOnTrack.label": "Pokazuj tylko na torze",
+  "manifest.units.label": "Jednostki prędkości",
+  "manifest.units.options.Imperial.label": "mph",
+  "manifest.units.options.Metric.label": "km/h",
+  "manifest.units.options.auto.label": "Automatycznie",
+  "settings.page.description": "Pokazuje kierunek i prędkość wiatru.",
+  "title": "Wiatr"
+}

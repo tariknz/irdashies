@@ -1,0 +1,20 @@
+{
+  "card.air": "Powietrze",
+  "card.rain": "Deszcz",
+  "card.rubber": "Guma",
+  "card.surface": "Nawierzchnia",
+  "card.title": "Pogoda",
+  "card.track": "Tor",
+  "headline.conditions": "Warunki",
+  "headline.rainStarted": "Zaczęło padać",
+  "headline.rainStopped": "Przestało padać",
+  "headline.trackDrying": "Tor przesycha",
+  "headline.trackGettingWetter": "Tor coraz bardziej mokry",
+  "headline.trackTempFalling": "Temp. toru spada",
+  "headline.trackTempRising": "Temp. toru rośnie",
+  "headline.update": "Aktualizacja pogody",
+  "settings.alsoEvery": "Również co (0 = tylko przy zmianie)",
+  "settings.page.description": "Pojawia się z animowaną kartą, gdy zaczyna lub przestaje padać, tor staje się bardziej mokry lub przesycha albo temperatura toru zmienia się o 3 stopnie.",
+  "settings.page.title": "Transmisja: Pogoda",
+  "settings.showFor": "Czas pokazywania"
+}
