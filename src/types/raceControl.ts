@@ -193,6 +193,8 @@ export interface CarIncidentState {
   recoverySince: number | null;
   /** A gradual stop is pending only once it has met the slow debounce. */
   towCheck: 'braking' | 'pending' | null;
+  /** Most recent observed excursion, independent of notification cooldowns. */
+  lastOffTrackTime: number | null;
   offTrackSinceSessionTime: number | null;
   onPitRoadSinceSessionTime: number | null;
   /** A first position jump needs a stall at the same location to confirm a tow. */

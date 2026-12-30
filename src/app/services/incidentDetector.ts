@@ -193,6 +193,7 @@ export class IncidentDetector {
       // slowReported stays latched. It cannot be re-derived from a single
       // seeded frame, so clearing it lets an already-reported stopped car
       // fire a second Crash after a rewind. The car re-arms it when it moves.
+      state.lastOffTrackTime = null;
       state.offTrackSinceSessionTime = null;
       state.onPitRoadSinceSessionTime = null;
       state.unconfirmedPitJump = false;
@@ -340,6 +341,7 @@ export class IncidentDetector {
         crashActive: false,
         recoverySince: null,
         towCheck: null,
+        lastOffTrackTime: null,
         offTrackSinceSessionTime: null,
         onPitRoadSinceSessionTime: null,
         unconfirmedPitJump: false,
@@ -626,6 +628,9 @@ export class IncidentDetector {
       const state = this.getOrCreateState(carIdx);
       const surface = snap.carIdxTrackSurface[carIdx] ?? TrackLocation.OnTrack;
       const onPitRoad = snap.carIdxOnPitRoad[carIdx] ?? false;
+      if (onPitRoad) state.lastOffTrackTime = null;
+      else if (surface === TrackLocation.OffTrack)
+        state.lastOffTrackTime = snap.sessionTime;
       const lmuFinished =
         lmu !== undefined &&
         (lmu.sessionOver || (lmu.finishStatus[carIdx] ?? 0) > 0);
@@ -748,6 +753,7 @@ export class IncidentDetector {
       // trajectory, so measuring across the join would invent an enormous
       // acceleration and then an enormous deceleration. Drop it and start over.
       if (jumped) {
+        state.lastOffTrackTime = null;
         state.recentPositions.length = 0;
         state.impactPendingSince = null;
         // Whatever the car was doing before it was moved is no longer true
@@ -1038,11 +1044,8 @@ export class IncidentDetector {
                 snap.trackWetness ?? 0,
                 // A first-pass estimate alone can mistake avoidance braking
                 // for a spin. Require an excursion during the slowdown.
-                surface === TrackLocation.OffTrack ||
-                  snap.sessionTime -
-                    (state.lastIncidentTime[IncidentType.OffTrack] ??
-                      -Infinity) <=
-                    CONTACT_WINDOW_S
+                state.lastOffTrackTime !== null &&
+                  snap.sessionTime - state.lastOffTrackTime <= CONTACT_WINDOW_S
               )
             : 0;
         const threshold = Math.max(absolute, expected * 0.25);
