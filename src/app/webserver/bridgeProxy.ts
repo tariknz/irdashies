@@ -62,6 +62,11 @@ export function createBridgeProxy(
   pitLaneBridge?: PitLaneBridge
 ) {
   const wss = new WebSocketServer({ server: httpServer });
+  // ws forwards HTTP bind errors before tryListen sees them. An unhandled
+  // error here would interrupt HTTP event dispatch and prevent retries.
+  wss.on('error', (error) => {
+    if (httpServer.listening) logger.error('WebSocket server error', error);
+  });
 
   const clients = new Set<WebSocket>();
   const inspectorStreams = new Map<
