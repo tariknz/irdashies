@@ -17,7 +17,13 @@ import {
   normalizeWidgetScale,
   WIDGET_SCALE,
 } from '@irdashies/types';
-import { readData, readDataAsync, writeData, writeDataAsync } from './storage';
+import {
+  commitConfigChange,
+  readData,
+  readDataAsync,
+  writeData,
+  writeDataAsync,
+} from './storage';
 import {
   writeFile,
   mkdir,
@@ -430,7 +436,8 @@ export const updateDashboardWidget = (
 export const saveDashboard = (
   id: string | 'default',
   value: DashboardLayout,
-  saveId?: string
+  saveId?: string,
+  persist: typeof writeData = writeData
 ) => {
   const dashboards = listDashboards();
   const existingDashboard = dashboards[id];
@@ -449,8 +456,7 @@ export const saveDashboard = (
   if (isDashboardChanged(existingDashboard, mergedDashboard)) {
     dashboards[id] = mergedDashboard;
     logger.info('[saveDashboard] Writing to storage for profile:', id);
-    writeData(DASHBOARDS_KEY, dashboards);
-    logger.info('[saveDashboard] Saved successfully to storage');
+    persist(DASHBOARDS_KEY, dashboards);
     emitDashboardsSaved();
 
     // Only emit dashboard updated event if this is the currently active profile
@@ -852,35 +858,39 @@ export const createProfile = (name: string): DashboardProfile => {
 /**
  * Delete a profile and its associated dashboard
  */
-export const deleteProfile = (profileId: string): void => {
-  if (profileId === 'default') {
-    throw new Error('Cannot delete the Default');
-  }
+export const deleteProfile = async (profileId: string): Promise<void> => {
+  if (profileId === 'default') throw new Error('Cannot delete the Default');
 
-  const profiles = readData<Record<string, DashboardProfile>>(PROFILES_KEY);
-  if (profiles && profiles[profileId]) {
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { [profileId]: removed, ...remainingProfiles } = profiles;
-    writeData(PROFILES_KEY, remainingProfiles);
-  }
-
-  const dashboards = listDashboards();
-  if (dashboards[profileId]) {
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { [profileId]: removed, ...remainingDashboards } = dashboards;
-    writeData(DASHBOARDS_KEY, remainingDashboards);
-    emitDashboardsSaved();
-  }
-
-  const currentProfileId = getCurrentProfileId();
-  if (currentProfileId === profileId) {
-    // Don't emit events when auto-switching during deletion
-    setCurrentProfile('default', true);
-    // But do emit one update event for the new dashboard
-    const dashboard = getDashboard('default');
-    if (dashboard) {
-      emitDashboardUpdated(dashboard);
+  let switchedToDefault = false;
+  await commitConfigChange(
+    (contents) => {
+      const profiles = {
+        ...(contents[PROFILES_KEY] as Record<string, DashboardProfile>),
+      };
+      const dashboards = {
+        ...(contents[DASHBOARDS_KEY] as Record<string, DashboardLayout>),
+      };
+      Reflect.deleteProperty(profiles, profileId);
+      Reflect.deleteProperty(dashboards, profileId);
+      return {
+        ...contents,
+        [PROFILES_KEY]: profiles,
+        [DASHBOARDS_KEY]: dashboards,
+        [CURRENT_PROFILE_KEY]:
+          contents[CURRENT_PROFILE_KEY] === profileId
+            ? 'default'
+            : contents[CURRENT_PROFILE_KEY],
+      };
+    },
+    () => {
+      switchedToDefault = getCurrentProfileId() === profileId;
+      if (switchedToDefault) emitBeforeProfileChange();
     }
+  );
+  emitDashboardsSaved();
+  if (switchedToDefault && getCurrentProfileId() === 'default') {
+    const dashboard = getDashboard('default');
+    if (dashboard) emitDashboardUpdated(dashboard);
   }
 };
 
@@ -1021,39 +1031,68 @@ export const getCurrentProfileId = (): string => {
  * @param profileId - The profile ID to set as current
  * @param silent - If true, don't emit dashboard update events (used during initialization)
  */
-export const setCurrentProfile = (profileId: string, silent = false): void => {
-  const profile = getProfile(profileId);
-  if (!profile) {
-    throw new Error(`Profile ${profileId} not found`);
+export const setCurrentProfile = (
+  profileId: string,
+  silent = false
+): void | Promise<void> => {
+  if (!getProfile(profileId)) throw new Error(`Profile ${profileId} not found`);
+  if (silent) {
+    if (readData<string>(CURRENT_PROFILE_KEY) !== profileId)
+      emitBeforeProfileChange();
+    writeData(CURRENT_PROFILE_KEY, profileId);
+    return;
   }
-  const previousProfileId = readData<string>(CURRENT_PROFILE_KEY);
-  if (previousProfileId && previousProfileId !== profileId) {
-    emitBeforeProfileChange();
-  }
-
-  // Fill in what the stored dashboard predates (e.g. it was imported or saved
-  // by an older version). Saved while the profile is still inactive, so the
-  // save doesn't emit; the emit below then carries the filled-in dashboard.
-  let dashboard = getDashboard(profileId) || defaultDashboard;
-  if (!silent && dashboard !== defaultDashboard) {
-    try {
-      const filled = withDashboardDefaults(dashboard);
-      saveDashboard(profileId, filled);
-      dashboard = filled;
-    } catch (error) {
-      logger.warn(
-        '[setCurrentProfile] Could not fill in defaults for profile:',
-        profileId,
-        error
-      );
-    }
-  }
-
-  writeData(CURRENT_PROFILE_KEY, profileId);
-
-  // Reload the dashboard for this profile
-  // Only emit update if not in silent mode
-  if (!silent) {
-    emitDashboardUpdated(dashboard);
-  }
+  return switchProfile(profileId);
 };
+
+let requestedProfile: { id: string } | undefined;
+export const getRequestedProfileId = () =>
+  requestedProfile?.id ?? getCurrentProfileId();
+
+async function switchProfile(profileId: string) {
+  const request = { id: profileId };
+  requestedProfile = request;
+  try {
+    let source: DashboardLayout | undefined;
+    let filled: DashboardLayout | undefined;
+    await commitConfigChange(
+      (contents) => {
+        const profiles = contents[PROFILES_KEY] as Record<
+          string,
+          DashboardProfile
+        >;
+        if (!profiles?.[profileId])
+          throw new Error(`Profile ${profileId} not found`);
+        const dashboards = contents[DASHBOARDS_KEY] as
+          Record<string, DashboardLayout> | undefined;
+        const dashboard = dashboards?.[profileId];
+        if (dashboard && dashboard !== source) {
+          source = dashboard;
+          try {
+            filled = withDashboardDefaults(dashboard);
+          } catch (error) {
+            logger.warn(
+              '[setCurrentProfile] Could not fill in defaults for profile:',
+              profileId,
+              error
+            );
+            filled = dashboard;
+          }
+        }
+        return {
+          ...contents,
+          [CURRENT_PROFILE_KEY]: profileId,
+          ...(dashboard && filled
+            ? { [DASHBOARDS_KEY]: { ...dashboards, [profileId]: filled } }
+            : {}),
+        };
+      },
+      () => {
+        if (getCurrentProfileId() !== profileId) emitBeforeProfileChange();
+      }
+    );
+    emitDashboardUpdated(getDashboard(profileId) ?? defaultDashboard);
+  } finally {
+    if (requestedProfile === request) requestedProfile = undefined;
+  }
+}

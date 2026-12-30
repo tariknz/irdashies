@@ -19,7 +19,7 @@ export interface SessionProfileSwitcherDeps {
   getCurrentProfileId: () => string;
   onProfileChange?: (listener: () => void) => () => void;
   profileExists: (profileId: string) => boolean;
-  switchProfile: (profileId: string) => void;
+  switchProfile: (profileId: string) => void | Promise<void>;
   dwellMs?: number;
 }
 
@@ -55,7 +55,7 @@ export const createSessionProfileSwitcher = (
   let sessionKey: ProfileTriggerKey | undefined;
   let spotting: 'inactive' | 'active' | 'overridden' = 'inactive';
   let dwellTimer: ReturnType<typeof setTimeout> | undefined;
-  let applying = false;
+  const applying = new Set<{ id: string }>();
   let lastProfileId = deps.getCurrentProfileId();
 
   const clearDwell = () => {
@@ -75,7 +75,11 @@ export const createSessionProfileSwitcher = (
     const profileId = map[trigger];
     if (!profileId) return;
 
-    if (profileId === deps.getCurrentProfileId()) return;
+    if (
+      profileId ===
+      (Array.from(applying).at(-1)?.id ?? deps.getCurrentProfileId())
+    )
+      return;
 
     if (!deps.profileExists(profileId)) {
       // The profile was deleted after being mapped. Staying put is safer than
@@ -90,13 +94,25 @@ export const createSessionProfileSwitcher = (
     logger.info(
       `[sessionProfile] ${reason}: switching to profile ${profileId} for ${trigger}`
     );
-    applying = true;
+    // A later session may request the original profile before the first
+    // switch commits. Track the targets until their notifications arrive.
+    const request = { id: profileId };
+    applying.add(request);
     try {
-      deps.switchProfile(profileId);
+      const result = deps.switchProfile(profileId);
+      if (!result) applying.delete(request);
+      else
+        void result
+          .catch((error) =>
+            logger.error(
+              '[sessionProfile] Failed to persist profile switch:',
+              error
+            )
+          )
+          .finally(() => applying.delete(request));
     } catch (err) {
+      applying.delete(request);
       logger.error('[sessionProfile] Failed to switch profile:', err);
-    } finally {
-      applying = false;
     }
   };
 
@@ -163,7 +179,10 @@ export const createSessionProfileSwitcher = (
     const profileId = deps.getCurrentProfileId();
     if (profileId === lastProfileId) return;
     lastProfileId = profileId;
-    if (!applying && dwellTimer !== undefined) {
+    if (
+      dwellTimer !== undefined &&
+      !Array.from(applying).some((request) => request.id === profileId)
+    ) {
       clearDwell();
       spotting = 'overridden';
     }

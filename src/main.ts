@@ -22,7 +22,6 @@ import {
   getCurrentProfileId,
   getProfile,
   listDashboards,
-  setCurrentProfile,
 } from './app/storage/dashboards';
 import { migrateLegacyWheelImages } from './app/storage/wheelImages';
 import { getSessionProfileMap } from './app/storage/appSettings';
@@ -761,6 +760,23 @@ void app.whenReady().then(async () => {
     await mod.register?.({ overlayManager });
   }
 
+  // Register dashboard IPC before any window can request profiles.
+  onBeforeProfileChange(flushWindowMovementSaves);
+  await publishDashboardUpdates(
+    overlayManager,
+    analytics,
+    perfRun.enabled
+      ? (updatedDashboard) => {
+          const appliedDashboard = createPerfDashboard(
+            updatedDashboard,
+            perfRun
+          );
+          updatePerfDashboardMetadata(appliedDashboard);
+          return appliedDashboard;
+        }
+      : undefined
+  );
+
   await startComponentServer(
     bridge,
     dashboardBridge,
@@ -872,21 +888,6 @@ void app.whenReady().then(async () => {
   }
 
   setupTaskbar(overlayManager, keybindingManager);
-  onBeforeProfileChange(flushWindowMovementSaves);
-  await publishDashboardUpdates(
-    overlayManager,
-    analytics,
-    perfRun.enabled
-      ? (updatedDashboard) => {
-          const appliedDashboard = createPerfDashboard(
-            updatedDashboard,
-            perfRun
-          );
-          updatePerfDashboardMetadata(appliedDashboard);
-          return appliedDashboard;
-        }
-      : undefined
-  );
   // Deliberately after publishDashboardUpdates: switching a profile emits
   // 'dashboardUpdated', and that listener is what actually applies it to the
   // windows. Wired any earlier — telemetry starts flowing back at
@@ -904,7 +905,7 @@ void app.whenReady().then(async () => {
     getCurrentProfileId,
     onProfileChange: onDashboardUpdated,
     profileExists: (profileId) => getProfile(profileId) !== null,
-    switchProfile: (profileId) => setCurrentProfile(profileId),
+    switchProfile: dashboardBridge.switchProfile,
   });
   setupKeybindingsBridge(keybindingManager);
 

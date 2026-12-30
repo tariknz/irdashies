@@ -212,6 +212,30 @@ describe('sessionProfileSwitcher', () => {
       expect(switchProfile).toHaveBeenCalledWith('race');
     });
 
+    it('queues a return to the current profile during a pending switch', () => {
+      const { emitSessionType, switchProfile } = setup({
+        race: 'race',
+        practice: 'default',
+      });
+      switchProfile.mockResolvedValueOnce(undefined);
+      emitSessionType('Race');
+      emitSessionType('Practice');
+      expect(switchProfile.mock.calls).toEqual([['race'], ['default']]);
+    });
+
+    it('keeps spotting dwell active when an automatic switch commits', () => {
+      const { emitSessionType, emitDriving, switchProfile, setProfile } = setup(
+        { race: 'race', spotting: 'spotter' }
+      );
+      switchProfile.mockResolvedValueOnce(undefined);
+      emitSessionType('Race');
+      emitDriving(true);
+      emitDriving(false);
+      setProfile('race');
+      vi.advanceTimersByTime(SPOTTING_DWELL_MS);
+      expect(switchProfile).toHaveBeenLastCalledWith('spotter');
+    });
+
     it('returns to a mapped session type after an unmapped one', () => {
       // The full round trip: an unmapped session in the middle does not
       // prevent the next mapped one from applying.
@@ -392,6 +416,23 @@ describe('sessionProfileSwitcher', () => {
       switcher.dispose();
 
       expect(subscriberCount()).toBe(0);
+    });
+
+    it('reports queued save failures and continues switching profiles', async () => {
+      const { emitSessionType, switchProfile } = setup({
+        race: 'race',
+        practice: 'quali',
+      });
+      const failure = Object.assign(new Error(), { code: 'ENOSPC' });
+      switchProfile.mockRejectedValueOnce(failure);
+      emitSessionType('Race');
+      emitSessionType('Practice');
+      await Promise.resolve();
+      expect(mockLoggerError).toHaveBeenCalledWith(
+        '[sessionProfile] Failed to persist profile switch:',
+        failure
+      );
+      expect(switchProfile).toHaveBeenLastCalledWith('quali');
     });
 
     it('keeps working when switching throws', () => {

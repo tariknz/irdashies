@@ -1,3 +1,4 @@
+import { saveConfigChange } from '../../storage/configChange';
 import type {
   DashboardBridge,
   DashboardLayout,
@@ -34,7 +35,8 @@ import {
   getOrCreateDefaultDashboardForProfile,
   withDashboardDefaults,
 } from '../../storage/dashboards';
-import { writeData } from '../../storage/storage';
+import { writeDataAsync } from '../../storage/storage';
+import { storageErrorCode } from '../../storage/storageStatus';
 import {
   getWheelImageAsDataUrl,
   saveWheelImage,
@@ -122,9 +124,17 @@ const getEditableDriverTagSettings = () =>
 const dashboardUpdateCallbacks = new Set<DashboardUpdateListener>();
 const demoModeCallbacks = new Set<(isDemoMode: boolean) => void>();
 
-/**
- * Main dashboard bridge instance exposed to component server
- */
+// Renderer saves are fire-and-forget. Keep the latest layout in the cache
+// while the serialized storage queue handles retries and shutdown flushing.
+function queueDashboardSave(key: string, value: unknown) {
+  void writeDataAsync(key, value).catch((error) => {
+    logger.error('Failed to persist dashboard settings', {
+      code: storageErrorCode(error),
+    });
+  });
+}
+
+/** Main dashboard bridge instance exposed to component server. */
 export const dashboardBridge: DashboardBridge = {
   onEditModeToggled: () => {
     // Not used by component server, but required by interface
@@ -143,7 +153,7 @@ export const dashboardBridge: DashboardBridge = {
   ) => {
     const targetProfileId = options?.profileId || getCurrentProfileId();
     const saveId = readSaveId(options);
-    saveDashboard(targetProfileId, dashboard, saveId);
+    saveDashboard(targetProfileId, dashboard, saveId, queueDashboardSave);
     const savedDashboard =
       getDashboard(targetProfileId) ?? withDashboardDefaults(dashboard);
     if (dashboardUpdateCallbacks.size > 0) {
@@ -158,7 +168,9 @@ export const dashboardBridge: DashboardBridge = {
   },
   resetDashboard: async (resetEverything: boolean) => {
     const currentProfileId = getCurrentProfileId();
-    return resetDashboard(resetEverything, currentProfileId);
+    return saveConfigChange(() =>
+      resetDashboard(resetEverything, currentProfileId)
+    );
   },
   toggleLockOverlays: async () => {
     return false;
@@ -197,25 +209,25 @@ export const dashboardBridge: DashboardBridge = {
     return getAnalyticsOptOutStorage();
   },
   setAnalyticsOptOut: async (optOut: boolean) => {
-    setAnalyticsOptOutStorage(optOut);
+    await saveConfigChange(() => setAnalyticsOptOutStorage(optOut));
   },
   listProfiles: async () => {
     return listProfiles();
   },
   createProfile: async (name: string) => {
-    return createProfile(name);
+    return saveConfigChange(() => createProfile(name));
   },
   cloneProfile: async (profileId: string) => {
-    return cloneProfile(profileId);
+    return saveConfigChange(() => cloneProfile(profileId));
   },
   deleteProfile: async (profileId: string) => {
-    deleteProfile(profileId);
+    await deleteProfile(profileId);
   },
   renameProfile: async (profileId: string, newName: string) => {
-    renameProfile(profileId, newName);
+    await saveConfigChange(() => renameProfile(profileId, newName));
   },
   switchProfile: async (profileId: string) => {
-    setCurrentProfile(profileId);
+    await setCurrentProfile(profileId);
   },
   getCurrentProfile: async () => {
     const currentProfileId = getCurrentProfileId();
@@ -225,7 +237,7 @@ export const dashboardBridge: DashboardBridge = {
     profileId: string,
     themeSettings: DashboardProfile['themeSettings']
   ) => {
-    updateProfileTheme(profileId, themeSettings);
+    await saveConfigChange(() => updateProfileTheme(profileId, themeSettings));
   },
   stop: () => {
     return;
@@ -365,7 +377,7 @@ export async function publishDashboardUpdates(
         // Save without emitting event to avoid window recreation
         const existingDashboards = listDashboards();
         existingDashboards[currentProfileId] = dashboard;
-        writeData('dashboards', existingDashboards);
+        queueDashboardSave('dashboards', existingDashboards);
         // Create windows for any new displays the widget may have been dragged to
         overlayManager.ensureDisplayWindows(dashboard);
         overlayManager.publishMessage(
@@ -377,7 +389,7 @@ export async function publishDashboardUpdates(
         return;
       }
 
-      saveDashboard(currentProfileId, dashboard, saveId);
+      saveDashboard(currentProfileId, dashboard, saveId, queueDashboardSave);
       if (options?.forceReload) {
         overlayManager.forceRefreshOverlays(dashboard);
       }
@@ -397,10 +409,13 @@ export async function publishDashboardUpdates(
     event.sender.send('dashboardUpdated', merged, currentProfileId);
   });
 
-  ipcMain.handle('resetDashboard', (_, resetEverything: boolean) => {
-    const currentProfileId = getCurrentProfileId();
-    const result = resetDashboard(resetEverything, currentProfileId);
-    overlayManager.forceRefreshOverlays(result);
+  ipcMain.handle('resetDashboard', async (_, resetEverything: boolean) => {
+    const profileId = getCurrentProfileId();
+    const result = await dashboardBridge.resetDashboard(resetEverything);
+    // A profile switch or newer layout can overtake the disk write.
+    if (profileId === getCurrentProfileId()) {
+      overlayManager.forceRefreshOverlays(getDashboard(profileId) ?? result);
+    }
     return result;
   });
 
@@ -482,8 +497,8 @@ export async function publishDashboardUpdates(
     return getAnalyticsOptOutStorage();
   });
 
-  ipcMain.handle('setAnalyticsOptOut', (_, optOut: boolean) => {
-    setAnalyticsOptOutStorage(optOut);
+  ipcMain.handle('setAnalyticsOptOut', async (_, optOut: boolean) => {
+    await dashboardBridge.setAnalyticsOptOut(optOut);
     analytics.capture({
       event: 'analytics_opt_out_changed',
       properties: {
@@ -495,19 +510,21 @@ export async function publishDashboardUpdates(
   ipcMain.handle('getCycleProfiles', () => getCycleProfilesStorage());
 
   ipcMain.handle('setCycleProfiles', (_, enabled: boolean) =>
-    setCycleProfilesStorage(enabled)
+    saveConfigChange(() => setCycleProfilesStorage(enabled))
   );
 
   ipcMain.handle('getSessionProfileMap', () => getSessionProfileMapStorage());
 
   ipcMain.handle('setSessionProfileMap', (_, map: unknown) =>
-    setSessionProfileMapStorage(sanitiseSessionProfileMap(map))
+    saveConfigChange(() =>
+      setSessionProfileMapStorage(sanitiseSessionProfileMap(map))
+    )
   );
 
   ipcMain.handle('getShowProfileBanner', () => getShowProfileBannerStorage());
 
   ipcMain.handle('setShowProfileBanner', (_, enabled: boolean) =>
-    setShowProfileBannerStorage(enabled)
+    saveConfigChange(() => setShowProfileBannerStorage(enabled))
   );
 
   ipcMain.handle('listProfiles', () => {
@@ -515,26 +532,26 @@ export async function publishDashboardUpdates(
   });
 
   ipcMain.handle('createProfile', (_, name: string) => {
-    return createProfile(name);
+    return dashboardBridge.createProfile(name);
   });
 
   ipcMain.handle('cloneProfile', (_, profileId: string) => {
-    return cloneProfile(profileId);
+    return dashboardBridge.cloneProfile(profileId);
   });
 
   ipcMain.handle('deleteProfile', (_, profileId: string) => {
-    deleteProfile(profileId);
+    return dashboardBridge.deleteProfile(profileId);
   });
 
   ipcMain.handle('renameProfile', (_, profileId: string, newName: string) => {
-    renameProfile(profileId, newName);
+    return dashboardBridge.renameProfile(profileId, newName);
   });
 
   ipcMain.handle('switchProfile', (_, profileId: string) => {
     // setCurrentProfile emits dashboardUpdated → publishDashboardUpdates
     // live-updates overlays (closeOrCreateWindows + publishMessage). No
     // destroy/recreate, so the switch is near-instant.
-    setCurrentProfile(profileId);
+    return dashboardBridge.switchProfile(profileId);
   });
 
   ipcMain.handle('getCurrentProfile', () => {
@@ -548,12 +565,12 @@ export async function publishDashboardUpdates(
 
   ipcMain.handle(
     'updateProfileTheme',
-    (
+    async (
       _,
       profileId: string,
       themeSettings: DashboardProfile['themeSettings']
     ) => {
-      updateProfileTheme(profileId, themeSettings);
+      await dashboardBridge.updateProfileTheme(profileId, themeSettings);
 
       const currentProfileId = getCurrentProfileId();
       if (profileId === currentProfileId) {
