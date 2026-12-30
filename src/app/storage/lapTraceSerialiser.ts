@@ -42,28 +42,59 @@ const makeSerialiser =
 
 export const serialiseLapTraceInThread = makeSerialiser(SAMPLE_PRECISION);
 
+// Reference laps require the original Float32 values. Encode in the worker
+// so the atomic writer can use the transferred bytes without copying JSON.
+type ReferenceData = Record<string, object | string>;
+
+const encodeReferenceLaps = (value: ReferenceData) => {
+  // Convert the channels once per lap. A JSON replacer would also run for
+  // every individual sample. Keep the source intact for in-thread fallback.
+  const data = { ...value };
+  for (const [key, lap] of Object.entries(value)) {
+    if (typeof lap !== 'object' || !lap) continue;
+    const fields: Record<string, unknown> = { ...lap };
+    for (const [name, field] of Object.entries(fields)) {
+      if (field instanceof Float32Array) fields[name] = Array.from(field);
+    }
+    data[key] = fields;
+  }
+  return new TextEncoder().encode(JSON.stringify(data, null, 2));
+};
+
 const WORKER_SOURCE = `
 const { parentPort } = require('node:worker_threads');
 const serialise = (${makeSerialiser.toString()})(${JSON.stringify(SAMPLE_PRECISION)});
-parentPort.on('message', ({ id, value }) => {
+const encodeReferences = (${encodeReferenceLaps.toString()});
+parentPort.on('message', ({ id, value, kind }) => {
   try {
-    parentPort.postMessage({ id, json: serialise(value) });
+    if (kind === 'references') {
+      const bytes = encodeReferences(value);
+      parentPort.postMessage({ id, bytes }, [bytes.buffer]);
+    } else {
+      parentPort.postMessage({ id, json: serialise(value) });
+    }
   } catch (error) {
     parentPort.postMessage({ id, error: String((error && error.message) || error) });
   }
 });
 `;
 
-interface Pending {
-  resolve: (json: string) => void;
+type Pending = (
+  | { kind: 'trace'; value: unknown; resolve: (json: string) => void }
+  | {
+      kind: 'references';
+      value: ReferenceData;
+      resolve: (bytes: Uint8Array) => void;
+    }
+) & {
   reject: (error: Error) => void;
-  value: unknown;
-}
+};
 
 /** Serialise in this thread, settling the job either way. */
 const settleInThread = (job: Pending) => {
   try {
-    job.resolve(serialiseLapTraceInThread(job.value));
+    if (job.kind === 'references') job.resolve(encodeReferenceLaps(job.value));
+    else job.resolve(serialiseLapTraceInThread(job.value));
   } catch (error) {
     job.reject(error instanceof Error ? error : new Error(String(error)));
   }
@@ -96,14 +127,22 @@ const startWorker = (): Worker | null => {
     const started = new Worker(WORKER_SOURCE, { eval: true });
     started.on(
       'message',
-      (message: { id: number; json?: string; error?: string }) => {
+      (message: {
+        id: number;
+        json?: string;
+        bytes?: Uint8Array;
+        error?: string;
+      }) => {
         const job = pending.get(message.id);
         if (!job) return;
         pending.delete(message.id);
         // The same conversion failed in the worker: the value cannot be
         // written, so the save fails rather than trying again here.
-        if (typeof message.json === 'string') job.resolve(message.json);
-        else job.reject(new Error(message.error ?? 'Lap trace not serialised'));
+        if (job.kind === 'references' && message.bytes)
+          job.resolve(message.bytes);
+        else if (job.kind === 'trace' && typeof message.json === 'string')
+          job.resolve(message.json);
+        else job.reject(new Error(message.error ?? 'Lap data not serialised'));
       }
     );
     started.on('error', failOver);
@@ -119,25 +158,31 @@ const startWorker = (): Worker | null => {
   return worker;
 };
 
-/**
- * Serialise a lap trace off the main thread. Converting tens of thousands of
- * floats to text takes ~20 ms, which would otherwise block the main process
- * at every new best lap. Falls back to this thread if the worker cannot run.
- * Rejects if the value cannot be converted to JSON.
- */
-export const serialiseLapTrace = (value: unknown): Promise<string> => {
+const submit = (job: Pending) => {
   const target = startWorker();
-  if (!target) return Promise.resolve(serialiseLapTraceInThread(value));
-  return new Promise<string>((resolve, reject) => {
-    const id = nextId++;
-    pending.set(id, { resolve, reject, value });
-    try {
-      target.postMessage({ id, value });
-    } catch (error) {
-      failOver(error);
-    }
-  });
+  if (!target) return settleInThread(job);
+  const id = nextId++;
+  pending.set(id, job);
+  try {
+    target.postMessage({ id, kind: job.kind, value: job.value });
+  } catch {
+    // A structured clone failure only affects this job.
+    pending.delete(id);
+    settleInThread(job);
+  }
 };
+
+export const serialiseLapTrace = (value: unknown): Promise<string> =>
+  new Promise((resolve, reject) =>
+    submit({ kind: 'trace', value, resolve, reject })
+  );
+
+export const serialiseReferenceLaps = (
+  value: ReferenceData
+): Promise<Uint8Array> =>
+  new Promise((resolve, reject) =>
+    submit({ kind: 'references', value, resolve, reject })
+  );
 
 /** Stop the worker. For tests. */
 export const __stopLapTraceSerialiser = async (): Promise<void> => {

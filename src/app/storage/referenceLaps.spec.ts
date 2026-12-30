@@ -205,7 +205,9 @@ describe('referenceLaps storage', () => {
       await __awaitPendingWrite();
 
       expect(mockWriteFile).toHaveBeenCalledTimes(1);
-      const written = JSON.parse(mockWriteFile.mock.calls[0][1] as string);
+      const written = JSON.parse(
+        new TextDecoder().decode(mockWriteFile.mock.calls[0][1])
+      );
       expect(written['1_2_3'].finishTime).toBe(57);
     });
 
@@ -215,7 +217,9 @@ describe('referenceLaps storage', () => {
 
       await __awaitPendingWrite();
 
-      const written = JSON.parse(mockWriteFile.mock.calls[0][1] as string);
+      const written = JSON.parse(
+        new TextDecoder().decode(mockWriteFile.mock.calls[0][1])
+      );
       expect(written['1_2_3'].finishTime).toBe(60);
       expect(written['1_2_4'].finishTime).toBe(70);
     });
@@ -228,7 +232,9 @@ describe('referenceLaps storage', () => {
 
       expect(mockWriteFileSync).not.toHaveBeenCalled();
       expect(mockWriteFile).toHaveBeenCalledTimes(1);
-      const written = JSON.parse(mockWriteFile.mock.calls[0][1] as string);
+      const written = JSON.parse(
+        new TextDecoder().decode(mockWriteFile.mock.calls[0][1])
+      );
       expect(written['1_2_3'].finishTime).toBe(60);
     });
 
@@ -308,9 +314,7 @@ describe('referenceLaps storage', () => {
 
       expect(mockWriteFile).toHaveBeenCalledTimes(2);
       const finalPayload = JSON.parse(
-        mockWriteFile.mock.calls[
-          mockWriteFile.mock.calls.length - 1
-        ][1] as string
+        new TextDecoder().decode(mockWriteFile.mock.calls.at(-1)?.[1])
       );
       expect(finalPayload['1_2_3'].finishTime).toBe(57);
     });

@@ -7,6 +7,7 @@ import logger from '../logger';
 import {
   __stopLapTraceSerialiser,
   serialiseLapTrace,
+  serialiseReferenceLaps,
   serialiseLapTraceInThread,
 } from './lapTraceSerialiser';
 
@@ -40,6 +41,38 @@ describe('lap trace serialiser', () => {
     );
     // Not the in-thread fallback, which warns when it takes over.
     expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('keeps reference samples at full precision alongside rounded traces', async () => {
+    const times = new Float32Array([0.12345678, 1.2345678]);
+    const original = Array.from(times);
+    const [bytes, trace] = await Promise.all([
+      serialiseReferenceLaps({ lap: { times }, version: '1.0.0' }),
+      serialiseLapTrace(record()),
+    ]);
+    expect(new TextDecoder().decode(bytes)).toBe(
+      JSON.stringify({ lap: { times: original }, version: '1.0.0' }, null, 2)
+    );
+    expect(Array.from(times)).toEqual(original);
+    expect(JSON.parse(trace).samples.throttle).toEqual([0.34, 1]);
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('retains precision when the worker cannot accept a job', async () => {
+    const post = vi
+      .spyOn(Worker.prototype, 'postMessage')
+      .mockImplementationOnce(() => {
+        throw new Error('unavailable');
+      });
+    try {
+      const times = new Float32Array([0.12345678]);
+      const bytes = await serialiseReferenceLaps({ lap: { times } });
+      expect(JSON.parse(new TextDecoder().decode(bytes)).lap.times).toEqual(
+        Array.from(times)
+      );
+    } finally {
+      post.mockRestore();
+    }
   });
 
   it('keeps answering in order for several laps at once', async () => {
