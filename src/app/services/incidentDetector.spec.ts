@@ -161,6 +161,7 @@ const seedCarState = (
   recentPositions: [],
   recentPeakSpeed: 0,
   impactPendingSince: null,
+  relativeSlow: false,
   slowSinceSessionTime: null,
   towCheck: null,
   offTrackSinceSessionTime: null,

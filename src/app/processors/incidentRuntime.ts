@@ -1,6 +1,7 @@
 import type {
   Incident,
   IncidentThresholds,
+  ReferenceLapsSnapshot,
   Session,
   Telemetry,
 } from '@irdashies/types';
@@ -27,6 +28,10 @@ export interface IncidentRuntimeOptions {
 export class IncidentRuntime {
   private readonly processor: IncidentProcessor;
   private thresholds?: IncidentThresholds;
+  private references?: {
+    release(): void;
+    read(): ReferenceLapsSnapshot | undefined;
+  };
   private enabled = true;
   private replayPaused = false;
   private readonly event = new HistoryEvent();
@@ -45,7 +50,11 @@ export class IncidentRuntime {
     // Subscriber count does not gate this processor: an enabled Gantry keeps
     // collecting when its window is closed. The dashboard enabled state is
     // handled separately so users who never enable Gantry pay no frame cost.
-    this.processor = new IncidentProcessor({ isDev: options.isDev ?? false });
+    this.references = bus.retainSnapshot('reference-laps.snapshot');
+    this.processor = new IncidentProcessor({
+      isDev: options.isDev ?? false,
+      referenceLaps: () => this.references?.read(),
+    });
     this.disconnects = [
       lifecycle.onEnter((event) => {
         this.tapeReplay = event.replay;
@@ -127,6 +136,10 @@ export class IncidentRuntime {
   updateEnabled(enabled: boolean): void {
     if (enabled === this.enabled) return;
     this.enabled = enabled;
+    this.references?.release();
+    this.references = enabled
+      ? this.bus.retainSnapshot('reference-laps.snapshot')
+      : undefined;
     if (enabled) this.processor.resetDetectionHistory();
   }
 
@@ -161,6 +174,7 @@ export class IncidentRuntime {
   }
 
   dispose(): void {
+    this.references?.release();
     this.disconnects.forEach((disconnect) => disconnect());
   }
 

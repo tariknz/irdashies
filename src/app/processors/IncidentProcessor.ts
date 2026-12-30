@@ -1,4 +1,5 @@
 import type {
+  ReferenceLapsSnapshot,
   Session,
   SessionLifecycleEvent,
   Telemetry,
@@ -34,6 +35,7 @@ export const defaultIncidentThresholds: IncidentThresholds = {
 const defaultThresholds = defaultIncidentThresholds;
 
 export interface IncidentProcessorOptions {
+  referenceLaps?: () => ReferenceLapsSnapshot | undefined;
   thresholds?: IncidentThresholds;
   isDev?: boolean;
 }
@@ -56,7 +58,7 @@ export class IncidentProcessor implements TelemetryProcessor<Incident[]> {
   /** Reused every frame, so LMU's surfaces allocate nothing. */
   private readonly lmuSurfaces: number[] = [];
 
-  constructor(options: IncidentProcessorOptions = {}) {
+  constructor(private readonly options: IncidentProcessorOptions = {}) {
     const thresholds = options.thresholds ?? defaultThresholds;
     this.detector = new IncidentDetector(thresholds, options.isDev ?? false);
     this.detector.onIncident((incident) => {
@@ -129,6 +131,9 @@ export class IncidentProcessor implements TelemetryProcessor<Incident[]> {
       carIdxSessionFlags: frame.CarIdxSessionFlags?.value ?? [],
       carIdxOnPitRoad: frame.CarIdxOnPitRoad?.value ?? [],
       carIdxSpeedMs: frame.LmuCarIdxSpeed?.value,
+      referenceLaps: this.options.referenceLaps?.(),
+      trackWetness: frame.TrackWetness?.value?.[0] ?? 0,
+      sessionFlags: frame.SessionFlags?.value?.[0] ?? 0,
       raceFinishTimings: this.raceFinish.timings,
       lmu,
     };

@@ -4,7 +4,8 @@ import type {
   CarIncidentState,
   IncidentDebugSnapshot,
 } from '../../types/raceControl';
-import type { RaceFinishTiming } from '@irdashies/types';
+import { IncidentPace } from './incidentPace';
+import type { ReferenceLapsSnapshot, RaceFinishTiming } from '@irdashies/types';
 import { IncidentType } from '../../types/raceControl';
 import {
   TrackLocation,
@@ -96,6 +97,9 @@ export interface LmuIncidentSignals {
 }
 
 interface TelemetrySnapshot {
+  referenceLaps?: ReferenceLapsSnapshot;
+  trackWetness?: number;
+  sessionFlags?: number;
   sessionTime: number;
   sessionNum: number;
   sessionState: number;
@@ -115,6 +119,7 @@ interface TelemetrySnapshot {
 type IncidentListener = (incident: Incident) => void;
 
 export class IncidentDetector {
+  private readonly pace = new IncidentPace();
   private carStates = new Map<number, CarIncidentState>();
   private listeners = new Set<IncidentListener>();
   private sessionDrivers = new Map<
@@ -124,6 +129,7 @@ export class IncidentDetector {
       carNumber: string;
       teamName: string;
       isPaceCar: boolean;
+      classId: number;
       isSpectator: boolean;
     }
   >();
@@ -223,6 +229,8 @@ export class IncidentDetector {
           CarNumber: string;
           TeamName: string;
           CarIsPaceCar: number;
+          SimCarClassID?: number;
+          CarClassID?: number;
           IsSpectator?: number;
         }[];
       };
@@ -261,6 +269,7 @@ export class IncidentDetector {
         carNumber: d.CarNumber,
         teamName: d.TeamName,
         isPaceCar: d.CarIsPaceCar === 1,
+        classId: d.SimCarClassID ?? d.CarClassID ?? -1,
         isSpectator: d.IsSpectator === 1,
       });
     });
@@ -324,6 +333,7 @@ export class IncidentDetector {
         recentPeakSpeed: 0,
         impactPendingSince: null,
         slowSinceSessionTime: null,
+        relativeSlow: false,
         towCheck: null,
         offTrackSinceSessionTime: null,
         onPitRoadSinceSessionTime: null,
@@ -585,6 +595,20 @@ export class IncidentDetector {
       ? lmu.sessionOver
       : snap.sessionState === SessionState.CoolDown;
     const numCars = snap.carIdxLapDistPct.length;
+    const refs = snap.referenceLaps;
+    this.pace.update(
+      refs?.sessionNum === snap.sessionNum || refs?.sessionNum === null
+        ? refs
+        : undefined
+    );
+    const usePace =
+      !lmu &&
+      !!refs &&
+      snap.sessionState === SessionState.Racing &&
+      !(
+        (snap.sessionFlags ?? 0) &
+        (GlobalFlags.Caution | GlobalFlags.CautionWaving)
+      );
 
     for (let carIdx = 0; carIdx < numCars; carIdx++) {
       const driver = this.sessionDrivers.get(carIdx);
@@ -944,11 +968,35 @@ export class IncidentDetector {
         state.towCheck = null;
         state.slowReported = false;
       } else if (hasSpeedSample) {
-        if (state.currentAvgSpeed < this.thresholds.slowSpeedThreshold) {
-          // Only the initial approach can start a braking candidate.
-          if (state.slowSinceSessionTime === null) {
+        // A queue can be well below racing pace. Only start a relative
+        // slowdown after losing at least a third the recent (decaying) peak.
+        const absolute = this.thresholds.slowSpeedThreshold;
+        const expected =
+          usePace &&
+          absolute > 0 &&
+          ((state.relativeSlow && state.slowSinceSessionTime !== null) ||
+            state.currentAvgSpeed * 1.5 < state.recentPeakSpeed)
+            ? this.pace.speed(
+                carIdx,
+                driver.classId,
+                lapDistPct,
+                trackLengthM,
+                snap.trackWetness ?? 0
+              )
+            : 0;
+        const threshold = Math.max(absolute, expected * 0.25);
+        if (state.currentAvgSpeed < threshold) {
+          // A moving slowdown may become a stop. Start the normal tow
+          // confirmation from that crossing, preserving the report latch.
+          const relativeSlow = state.currentAvgSpeed >= absolute;
+          if (
+            state.slowSinceSessionTime === null ||
+            state.relativeSlow !== relativeSlow
+          ) {
+            state.relativeSlow = relativeSlow;
             state.slowSinceSessionTime = snap.sessionTime;
             state.towCheck =
+              !relativeSlow &&
               surface === TrackLocation.OnTrack &&
               impact !== null &&
               impact.rate > 0 &&
@@ -990,7 +1038,7 @@ export class IncidentDetector {
                 state,
                 snap,
                 'sustained-slow',
-                `avgSpeed ${state.currentAvgSpeed.toFixed(1)} km/h < threshold ${this.thresholds.slowSpeedThreshold} km/h for ${slowFor.toFixed(2)}s`
+                `avgSpeed ${state.currentAvgSpeed.toFixed(1)} km/h < threshold ${threshold.toFixed(1)} km/h for ${slowFor.toFixed(2)}s`
               );
             }
           }
