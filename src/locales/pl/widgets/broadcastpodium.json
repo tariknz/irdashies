@@ -1,0 +1,9 @@
+{
+  "settings.page.description": "Pierwsza trójka każdej klasy na stopniach, pokazywana po fladze w szachownicę. W trybie demo widoczne cały czas, aby można było je ustawić.",
+  "settings.page.title": "Transmisja: Podium",
+  "settings.style.description": "Złote, srebrne i brązowe stopnie albo trofeum za każde miejsce.",
+  "settings.style.steps": "Stopnie",
+  "settings.style.title": "Styl",
+  "settings.style.trophies": "Trofea",
+  "title": "Podium"
+}

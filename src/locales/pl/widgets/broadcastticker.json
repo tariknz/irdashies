@@ -1,0 +1,9 @@
+{
+  "page.fastestLap": "Najszybsze okrążenie",
+  "page.manufacturers": "Producenci",
+  "page.standings": "Klasyfikacja",
+  "settings.page.description": "Przewijany pasek na dole ekranu. Po każdym pełnym przebiegu przechodzi dalej: klasyfikacja, najszybsze okrążenia, potem najlepsze auto każdego producenta.",
+  "settings.page.title": "Transmisja: Ticker",
+  "settings.secondsPerCar": "Sekund na auto",
+  "settings.translucent.description": "Zwiększa przezroczystość całego widgetu wraz z tekstem, aby mniej zasłaniał stream."
+}

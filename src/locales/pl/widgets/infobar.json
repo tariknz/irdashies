@@ -1,0 +1,9 @@
+{
+  "manifest.background.opacity.label": "Krycie tła",
+  "manifest.foreground.opacity.label": "Krycie paska sesji",
+  "manifest.showOnlyWhenOnTrack.description": "Ukrywa widget, gdy nie jesteś w aucie",
+  "manifest.showOnlyWhenOnTrack.label": "Pokazuj tylko na torze",
+  "settings.displayOrder.description": "Włącz elementy paska informacji i zmień ich kolejność.",
+  "settings.page.description": "Osobny pasek z informacjami o sesji i czasach.",
+  "settings.page.title": "Pasek informacji"
+}

@@ -1,0 +1,13 @@
+{
+  "alt": "Zasłona garażu",
+  "settings.browserSourceUrl": "URL źródła przeglądarki:",
+  "settings.image.ariaLabel": "Obraz garażu",
+  "settings.image.preview.alt": "Podgląd garażu",
+  "settings.image.remove": "Usuń obraz",
+  "settings.image.replace": "Kliknij lub przeciągnij, aby zastąpić obraz",
+  "settings.image.select": "lub kliknij, aby wybrać obraz",
+  "settings.image.title": "Obraz garażu",
+  "settings.note": "<1>Uwaga:</1> Zasłona garażu jest przeznaczona do streamowania. Pojawia się tylko, gdy w iRacing jest otwarte okno garażu.",
+  "settings.page.description": "Ustawienia widgetu zasłony garażu, pokazywanego w garażu.",
+  "settings.page.title": "Zasłona garażu"
+}
