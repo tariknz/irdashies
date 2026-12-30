@@ -405,6 +405,23 @@ describe('impact detection', () => {
     );
   });
 
+  it('rearms when remote positions update every other tick', () => {
+    const detector = new IncidentDetector(defaultThresholds, false);
+    const incidents: Incident[] = [];
+    detector.onIncident((i) => incidents.push(i));
+    detector.updateSession(raceSession());
+    const recovery = Array.from({ length: 200 }, (_, i) => (i % 2 ? 180 : 0));
+    drive(detector, [
+      ...warmUp(100),
+      ...warmUp(0, 4),
+      ...recovery,
+      ...warmUp(0, 4),
+    ]);
+    expect(incidents.filter((i) => i.type === IncidentType.Crash)).toHaveLength(
+      2
+    );
+  });
+
   it('reports a high-speed crash once, not an impact plus a sustained-slow', () => {
     const detector = new IncidentDetector(defaultThresholds, false);
     const incidents: Incident[] = [];

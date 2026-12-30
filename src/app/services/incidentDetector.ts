@@ -838,7 +838,11 @@ export class IncidentDetector {
           speedSample !== null &&
           !jumped &&
           deltaTime <= SPEED_BASELINE_S &&
-          jumpPct > 0 &&
+          // Remote positions may repeat between updates. The speed baseline
+          // must still show motion and the last movement must be recent.
+          jumpPct >= 0 &&
+          snap.sessionTime - state.lastPositionChangeSessionTime <
+            SPEED_BASELINE_S &&
           speedSample >= Math.max(45, this.thresholds.slowSpeedThreshold)
         ) {
           state.recoverySince ??= snap.sessionTime;
