@@ -1,11 +1,12 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
+const mockLoggerInfo = vi.hoisted(() => vi.fn());
 const mockLoggerWarn = vi.hoisted(() => vi.fn());
 const mockLoggerError = vi.hoisted(() => vi.fn());
 
 vi.mock('../logger', () => ({
   default: {
-    info: vi.fn(),
+    info: mockLoggerInfo,
     warn: mockLoggerWarn,
     error: mockLoggerError,
     debug: vi.fn(),
@@ -45,6 +46,12 @@ vi.mock('../storage/appSettings', () => ({
 
 vi.mock('../storage/garage61SearchSession', () => ({
   getGarage61SearchSession: mockGetGarage61SearchSession,
+}));
+
+const mockGetActiveSimulator = vi.hoisted(() => vi.fn());
+
+vi.mock('./iracingSdk/setup', () => ({
+  getActiveSimulator: mockGetActiveSimulator,
 }));
 
 const mockParseIbtFile = vi.hoisted(() => vi.fn());
@@ -119,6 +126,7 @@ const validRecord = (n = 4) => ({
 describe('lapTraceBridge', () => {
   beforeEach(() => {
     handlers.clear();
+    mockLoggerInfo.mockReset();
     mockLoggerWarn.mockReset();
     mockLoggerError.mockReset();
     mockGetLapTrace.mockReset();
@@ -129,6 +137,8 @@ describe('lapTraceBridge', () => {
     mockGetGarage61LastFolder.mockReset();
     mockSetGarage61LastFolder.mockReset();
     mockGetGarage61SearchSession.mockReset();
+    mockGetActiveSimulator.mockReset();
+    mockGetActiveSimulator.mockReturnValue('iracing');
     setupLapTraceBridge();
   });
 
@@ -246,6 +256,30 @@ describe('lapTraceBridge', () => {
       setupWith(sessionOn(418, 999999));
 
       expect(await call('lapTrace:getGarage61SearchInfo')).toBeNull();
+    });
+
+    it('logs a combination without an id once, not on every poll', async () => {
+      setupWith(sessionOn(999999, 194));
+
+      await call('lapTrace:getGarage61SearchInfo');
+      await call('lapTrace:getGarage61SearchInfo');
+
+      expect(mockLoggerInfo).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not look anything up while LMU is the simulator', async () => {
+      mockGetActiveSimulator.mockReturnValue('lmu');
+      // Ids that would resolve, live and stored: only the simulator rules
+      // them out.
+      mockGetGarage61SearchSession.mockResolvedValue({
+        trackId: 418,
+        carId: 194,
+      });
+      setupWith(sessionOn(418, 194));
+
+      expect(await call('lapTrace:getGarage61SearchInfo')).toBeNull();
+      expect(mockGetGarage61SearchSession).not.toHaveBeenCalled();
+      expect(mockLoggerInfo).not.toHaveBeenCalled();
     });
 
     it('returns null when nothing is being driven and nothing was stored', async () => {

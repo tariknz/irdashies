@@ -28,6 +28,7 @@ import {
 import { parseIbtFile } from '../ibt/ibtImport';
 import { IbtImportError } from '../ibt/ibtErrors';
 import type { OverlayManager } from '../overlayManager';
+import { getActiveSimulator } from './iracingSdk/setup';
 import logger from '../logger';
 import { mainText } from '../i18n/mainLanguage';
 import { sessionBestKeyForSession } from '../services/sessionBestKey';
@@ -89,6 +90,14 @@ export const getGarage61SearchInfoFromSession = (
   if (!isGarage61Id(trackId) || !isGarage61Id(carId)) return null;
   return { trackId, carId };
 };
+
+/**
+ * Garage 61 only covers iRacing. Another sim's track and car ids are made up
+ * by irDashies, so they must be neither looked up nor remembered. An unknown
+ * simulator (still probing, demo mode) does not rule Garage 61 out.
+ */
+export const isGarage61Simulator = (): boolean =>
+  (getActiveSimulator() ?? 'iracing') === 'iracing';
 
 const isArrayLike = (value: unknown): value is ArrayLike<unknown> =>
   ArrayBuffer.isView(value) || Array.isArray(value);
@@ -277,7 +286,12 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
   // half is unknown — a track or car newer than the bundled table, or no
   // session yet — and the caller falls back to the plain search page rather
   // than building a link to the wrong combination.
+  //
+  // Settings polls this every two seconds, so a combination without an id is
+  // logged once rather than on every poll.
+  let lastUnlisted: string | undefined;
   ipcMain.handle('lapTrace:getGarage61SearchInfo', async () => {
+    if (!isGarage61Simulator()) return null;
     const iracing =
       getGarage61SearchInfoFromSession(
         overlayManager?.getLatestSessionData() as Session | undefined
@@ -287,9 +301,11 @@ export const setupLapTraceBridge = (overlayManager?: OverlayManager) => {
     const trackId = GARAGE61_TRACK_IDS[iracing.trackId];
     const carId = GARAGE61_CAR_IDS[iracing.carId];
     if (trackId === undefined || carId === undefined) {
-      logger.info(
-        `[LapTrace] No Garage 61 id for iRacing track ${iracing.trackId} / car ${iracing.carId}`
-      );
+      const unlisted = `track ${iracing.trackId} / car ${iracing.carId}`;
+      if (unlisted !== lastUnlisted) {
+        lastUnlisted = unlisted;
+        logger.info(`[LapTrace] No Garage 61 id for iRacing ${unlisted}`);
+      }
       return null;
     }
     return { trackId, carId };

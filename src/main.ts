@@ -55,6 +55,7 @@ import { setupLogBridge } from './app/bridge/logBridge';
 import { setupPersonalBestLapTimesBridge } from './app/bridge/personalBestLapTimesBridge';
 import {
   getGarage61SearchInfoFromSession,
+  isGarage61Simulator,
   setupLapTraceBridge,
 } from './app/bridge/lapTraceBridge';
 import {
@@ -478,6 +479,7 @@ function setupGarage61SearchSession(initialDashboard: DashboardLayout): void {
     const bridge = getCurrentBridge();
     if (!bridge) return;
     unsubscribeSession = bridge.onSessionData((session: Session) => {
+      if (!isGarage61Simulator()) return;
       const info = getGarage61SearchInfoFromSession(session);
       if (info) saveGarage61SearchSession(info);
     });
