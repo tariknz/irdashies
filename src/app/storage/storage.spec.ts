@@ -1,4 +1,4 @@
-import { promises as fs } from 'node:fs';
+import syncFs, { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -116,11 +116,71 @@ it.each(['direct', 'queued'])(
   }
 );
 
+it.each(['EBUSY', 'EPERM'])(
+  'retries a locked config after %s without losing profiles',
+  async (code) => {
+    const lock = Object.assign(new Error(), { code });
+    vi.spyOn(syncFs, 'readFileSync').mockImplementationOnce(() => {
+      throw lock;
+    });
+    expect(() => writeData('banner', true, file)).toThrow(lock);
+    vi.spyOn(fs, 'readFile').mockRejectedValueOnce(lock);
+    await expect(writeDataAsync('banner', true, file)).rejects.toThrow(lock);
+    if (code === 'EBUSY') writeData('banner', true, file);
+    else await writeDataAsync('banner', true, file);
+    expect(JSON.parse(await fs.readFile(file, 'utf8'))).toEqual({
+      profiles: ['race'],
+      banner: true,
+    });
+  }
+);
+
+it('uses defaults during a startup lock and reads the real profile after release', async () => {
+  vi.resetModules();
+  vi.doMock('electron', () => ({ app: { getPath: () => dir } }));
+  try {
+    const { getOrCreateDefaultDashboard, getCurrentProfileId } =
+      await import('./dashboards');
+    const { defaultDashboard } = await import('@irdashies/types');
+    await fs.writeFile(file, JSON.stringify({ currentProfile: 'race' }));
+    const read = vi.spyOn(syncFs, 'readFileSync').mockImplementation(() => {
+      throw Object.assign(new Error(), { code: 'EBUSY' });
+    });
+    expect(getOrCreateDefaultDashboard()).toBe(defaultDashboard);
+    read.mockRestore();
+    expect(getCurrentProfileId()).toBe('race');
+  } finally {
+    vi.doUnmock('electron');
+  }
+});
+
+it('isolates a failed rename from a pending dashboard save', async () => {
+  vi.resetModules();
+  vi.doMock('electron', () => ({ app: { getPath: () => dir } }));
+  try {
+    const profiles = { race: { id: 'race', name: 'Original' } };
+    await fs.writeFile(file, JSON.stringify({ profiles }));
+    const storage = await import('./storage');
+    const { renameProfile } = await import('./dashboards');
+    storage.readData('profiles');
+    const save = storage.writeDataAsync('dashboards', { race: {} });
+    vi.spyOn(syncFs, 'writeFileSync').mockImplementationOnce(() => {
+      throw Object.assign(new Error('full'), { code: 'ENOSPC' });
+    });
+    expect(() => renameProfile('race', 'Rejected')).toThrow('full');
+    await save;
+    expect(JSON.parse(await fs.readFile(file, 'utf8')).profiles).toEqual(
+      profiles
+    );
+  } finally {
+    vi.doUnmock('electron');
+  }
+});
+
 it('never overwrites a configuration it could not parse', async () => {
   await fs.writeFile(file, '{unfinished');
   await expect(writeDataAsync('dashboards', {}, file)).rejects.toThrow();
-  writeData('currentProfile', 'default', file);
-  expect(readData('currentProfile', file)).toBe('default');
+  expect(() => writeData('currentProfile', 'default', file)).toThrow();
   await expect(writeDataAsync('dashboards', {}, file)).rejects.toThrow();
   expect(await fs.readFile(file, 'utf8')).toBe('{unfinished');
 });

@@ -76,7 +76,9 @@ const exportedDashboard: DashboardLayout = {
 
 beforeEach(() => {
   mocks.writeData.mockClear();
-  mocks.writeDataAsync.mockReset().mockResolvedValue(undefined);
+  mocks.writeDataAsync.mockReset().mockImplementation(async (key, value) => {
+    if (key === 'dashboards') mocks.dashboards = value;
+  });
   mocks.refresh.mockClear();
   mocks.publish.mockClear();
   mocks.closeOrCreate.mockReset();
@@ -193,16 +195,11 @@ describe('driver tag settings', () => {
 });
 
 describe('dashboard save callbacks', () => {
-  it('broadcasts the normalized dashboard persisted by storage', () => {
-    mocks.writeDataAsync.mockImplementation(async (key, value) => {
-      if (key === 'dashboards') {
-        mocks.dashboards = value as Record<string, DashboardLayout>;
-      }
-    });
+  it('broadcasts the normalized dashboard persisted by storage', async () => {
     const callback = vi.fn();
     const unsubscribe = dashboardBridge.dashboardUpdated(callback);
 
-    dashboardBridge.saveDashboard(
+    await dashboardBridge.saveDashboard(
       {
         widgets: [],
         generalSettings: { colorPalette: 'legacy' as never },
@@ -263,9 +260,9 @@ describe('dashboard renderer initialization', () => {
     );
   });
 
-  it('carries the save ID through an Electron dashboard broadcast', () => {
+  it('carries the save ID through an Electron dashboard broadcast', async () => {
     const dashboard = { widgets: [], generalSettings: { fontSize: 'lg' } };
-    mocks.listeners.get('saveDashboard')?.(null, dashboard, {
+    await mocks.listeners.get('saveDashboard')?.(null, dashboard, {
       profileId: 'race',
       saveId: 'settings:2',
     });
@@ -322,21 +319,48 @@ describe('dashboard import scaling', () => {
     expect(imported.widgets[0].config).not.toHaveProperty('scale');
   });
 
-  it('reports a failed renderer save without an uncaught exception', async () => {
-    const { default: logger } = await import('../../logger');
-    mocks.writeDataAsync.mockRejectedValueOnce(
-      Object.assign(new Error(), { code: 'ENOSPC' })
-    );
-    mocks.listeners.get('saveDashboard')?.(null, exportedDashboard);
-    await Promise.resolve();
-    expect(logger.error).toHaveBeenCalledWith(
-      'Failed to persist dashboard settings',
-      { code: 'ENOSPC' }
-    );
+  it('does not broadcast an older save that finishes after a new layout', async () => {
+    let release!: () => void;
+    mocks.writeDataAsync.mockImplementationOnce((_, value) => {
+      mocks.dashboards = value;
+      return new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    });
+    const listener = mocks.listeners.get('saveDashboard');
+    if (!listener) throw new Error('Missing save handler');
+    const first = listener(null, exportedDashboard, { forceReload: true });
+    expect(mocks.publish).not.toHaveBeenCalled();
+    await listener(null, { widgets: [] }, { saveId: 'new' });
+    release();
+    await first;
+    expect(mocks.publish).toHaveBeenCalledOnce();
+    expect(mocks.refresh).not.toHaveBeenCalled();
   });
 
-  it('migrates pasted JSON before saving and refreshing the overlays', () => {
-    mocks.listeners.get('saveDashboard')?.(null, exportedDashboard, {
+  it.each([{ forceReload: true }, { skipWindowRefresh: true }])(
+    'does not publish a failed save (%j)',
+    async (options) => {
+      const { default: logger } = await import('../../logger');
+      mocks.writeDataAsync.mockRejectedValueOnce(
+        Object.assign(new Error(), { code: 'ENOSPC' })
+      );
+      await mocks.listeners.get('saveDashboard')?.(
+        null,
+        exportedDashboard,
+        options
+      );
+      expect(mocks.publish).not.toHaveBeenCalled();
+      expect(mocks.refresh).not.toHaveBeenCalled();
+      expect(logger.error).toHaveBeenCalledWith(
+        'Failed to persist dashboard settings',
+        { code: 'ENOSPC' }
+      );
+    }
+  );
+
+  it('migrates pasted JSON before saving and refreshing the overlays', async () => {
+    await mocks.listeners.get('saveDashboard')?.(null, exportedDashboard, {
       forceReload: true,
     });
     const [key, dashboards] = mocks.writeDataAsync.mock.lastCall as [

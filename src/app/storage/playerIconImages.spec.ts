@@ -200,7 +200,9 @@ describe('player icon upload retention', () => {
     cachedDashboards.race = dashboard(basename(old));
     await persist();
     const replacement = await storage.savePlayerIconImage(png(2));
-    mocks.writeData.mockImplementationOnce(() => {
+    mocks.writeData.mockImplementationOnce((_, value) => {
+      // Model an optimistic cache update before the disk failure explicitly.
+      cachedDashboards = value as Record<string, DashboardLayout>;
       throw Object.assign(new Error('config write failed'), { code: 'ENOSPC' });
     });
     expect(() =>

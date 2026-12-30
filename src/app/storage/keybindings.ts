@@ -14,7 +14,11 @@ import { migrateLegacyStreamChatKeybindings } from './streamChatMigration';
 const STORAGE_KEY = 'keybindings';
 
 export function getKeybindings(): KeybindingsMap {
-  const stored = readData<Partial<KeybindingsMap>>(STORAGE_KEY);
+  const stored = readData<Partial<KeybindingsMap>>(
+    STORAGE_KEY,
+    undefined,
+    () => DEFAULT_KEYBINDINGS
+  );
   if (!stored) {
     writeData(STORAGE_KEY, DEFAULT_KEYBINDINGS);
     return { ...DEFAULT_KEYBINDINGS };

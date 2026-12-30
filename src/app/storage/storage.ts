@@ -14,8 +14,6 @@ type Contents = Record<string, unknown>;
 // Latest known contents per file, so a stale disk snapshot never overwrites a
 // newer value written by another writer. Writes are serialized per file.
 const cache = new Map<string, Contents>();
-// Startup can still build the default profile without overwriting unreadable data.
-const readOnly = new Map<string, unknown>();
 const writeQueue = new Map<string, Promise<void>>();
 // writeDataAsync calls that have not finished yet, including ones still
 // reading the file and so not yet in writeQueue.
@@ -78,10 +76,6 @@ export const writeData = (
     ...(cache.get(filePath) ?? parseData(filePath, true)),
     [key]: value,
   };
-  if (readOnly.has(filePath)) {
-    cache.set(filePath, contents);
-    return;
-  }
   fs.writeFileSync(filePath, JSON.stringify(contents));
   cache.set(filePath, contents);
   if (filePath === FILEPATH) reportStorageResult('config');
@@ -128,7 +122,6 @@ const writeDataAsyncInner = async (
   filePath: string
 ): Promise<void> => {
   const loaded = cache.has(filePath) ? undefined : await loadContents(filePath);
-  if (readOnly.has(filePath)) throw readOnly.get(filePath);
   // Re-check after the await: another writer may have populated the cache.
   const contents = cache.get(filePath) ?? loaded ?? {};
   contents[key] = value;
@@ -138,10 +131,11 @@ const writeDataAsyncInner = async (
 
 export const readData = <T>(
   key: string,
-  filePath: string = FILEPATH
+  filePath: string = FILEPATH,
+  onReadError?: () => T
 ): T | undefined => {
   const contents = cache.get(filePath) ?? parseData(filePath);
-  return contents[key] as T;
+  return contents ? (contents[key] as T) : onReadError?.();
 };
 
 export const readDataAsync = async <T>(
@@ -185,21 +179,19 @@ const parseDataAsync = async (filePath: string): Promise<Contents> => {
   }
 };
 
-const parseData = (filePath: string, forWrite = false): Contents => {
-  const defaultData: Contents = {};
+const parseData = (
+  filePath: string,
+  forWrite = false
+): Contents | undefined => {
   try {
     const data = fs.readFileSync(filePath, 'utf8');
     const contents = toContents(JSON.parse(data.replace(/^\uFEFF/, '')));
     cache.set(filePath, contents);
     return contents;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-      if (forWrite) readOnly.set(filePath, error);
-      logger.warn(
-        'Failed to read config file; keeping changes in memory',
-        error
-      );
-    }
-    return defaultData;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
+    if (forWrite) throw error;
+    logger.warn('Failed to read config file', error);
+    return undefined;
   }
 };

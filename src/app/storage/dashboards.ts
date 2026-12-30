@@ -335,7 +335,12 @@ export const withDashboardDefaults = (
 };
 
 export const getOrCreateDefaultDashboardForProfile = (profileId: string) => {
-  const savedDashboard = getDashboard(profileId);
+  const savedDashboard = readData<Record<string, DashboardLayout>>(
+    DASHBOARDS_KEY,
+    undefined,
+    () => ({ [profileId]: defaultDashboard })
+  )?.[profileId];
+  if (savedDashboard === defaultDashboard) return defaultDashboard;
 
   if (savedDashboard) {
     const updatedDashboard = withDashboardDefaults(savedDashboard);
@@ -431,7 +436,7 @@ export const saveDashboard = (
   id: string | 'default',
   value: DashboardLayout,
   saveId?: string,
-  persist: typeof writeData = writeData
+  persist?: typeof writeDataAsync
 ) => {
   const dashboards = listDashboards();
   const existingDashboard = dashboards[id];
@@ -446,27 +451,23 @@ export const saveDashboard = (
     widgets: value.widgets || existingDashboard?.widgets || [],
     generalSettings: mergedGeneralSettings,
   };
-  // Only save and emit if there are actual changes
-  if (isDashboardChanged(existingDashboard, mergedDashboard)) {
-    dashboards[id] = mergedDashboard;
+  // A renderer retry can match an optimistic layout whose write failed.
+  if (persist || isDashboardChanged(existingDashboard, mergedDashboard)) {
+    const next = { ...dashboards, [id]: mergedDashboard };
     logger.info('[saveDashboard] Writing to storage for profile:', id);
-    persist(DASHBOARDS_KEY, dashboards);
-    emitDashboardsSaved();
-
-    // Only emit dashboard updated event if this is the currently active profile
-    // This prevents overlay refreshes when creating/modifying non-active profiles
-    const currentProfileId = getCurrentProfileId();
-    if (id === currentProfileId) {
-      emitDashboardUpdated(mergedDashboard, saveId);
-    } else {
-      logger.info(
-        '[saveDashboard] Not emitting update - not current profile (saved:',
-        id,
-        ', current:',
-        currentProfileId,
-        ')'
-      );
-    }
+    const publish = () => {
+      emitDashboardsSaved();
+      if (id === getCurrentProfileId())
+        emitDashboardUpdated(mergedDashboard, saveId);
+    };
+    if (persist)
+      return persist(DASHBOARDS_KEY, next).then(() => {
+        if (getDashboard(id) !== mergedDashboard) return;
+        publish();
+        return mergedDashboard;
+      });
+    writeData(DASHBOARDS_KEY, next);
+    publish();
   } else {
     logger.info('[saveDashboard] Dashboard unchanged, not saving');
   }
@@ -785,19 +786,23 @@ export const getPlayerIconImageAsDataUrl = async (
  * Get or create the Default if it doesn't exist
  */
 const getOrCreateDefaultProfile = (): DashboardProfile => {
-  const profiles =
-    readData<Record<string, DashboardProfile>>(PROFILES_KEY) || {};
-
-  if (!profiles['default']) {
-    profiles['default'] = {
-      id: 'default',
-      name: 'Default',
-      createdAt: new Date().toISOString(),
-      lastModified: new Date().toISOString(),
-    };
+  const makeDefault = (): DashboardProfile => ({
+    id: 'default',
+    name: 'Default',
+    createdAt: new Date().toISOString(),
+    lastModified: new Date().toISOString(),
+  });
+  const profiles = {
+    ...readData<Record<string, DashboardProfile>>(
+      PROFILES_KEY,
+      undefined,
+      () => ({ default: makeDefault() })
+    ),
+  };
+  if (!profiles.default) {
+    profiles.default = makeDefault();
     writeData(PROFILES_KEY, profiles);
   }
-
   return profiles['default'];
 };
 
@@ -830,8 +835,9 @@ export const getProfile = (profileId: string): DashboardProfile | null => {
  * Create a new profile with a given name
  */
 export const createProfile = (name: string): DashboardProfile => {
-  const profiles =
-    readData<Record<string, DashboardProfile>>(PROFILES_KEY) || {};
+  const profiles = {
+    ...readData<Record<string, DashboardProfile>>(PROFILES_KEY),
+  };
   const profileId = randomUUID();
 
   const newProfile: DashboardProfile = {
@@ -897,8 +903,10 @@ export const updateProfileTheme = (
     'with themeSettings:',
     themeSettings
   );
-  const profiles = readData<Record<string, DashboardProfile>>(PROFILES_KEY);
-  if (!profiles || !profiles[profileId]) {
+  const profiles = {
+    ...readData<Record<string, DashboardProfile>>(PROFILES_KEY),
+  };
+  if (!profiles[profileId]) {
     throw new Error(`Profile ${profileId} not found`);
   }
 
@@ -945,8 +953,9 @@ export const cloneProfile = (sourceProfileId: string): DashboardProfile => {
   const profileId = randomUUID();
   const clonedName = `${sourceProfile.name} - cloned`;
 
-  const profiles =
-    readData<Record<string, DashboardProfile>>(PROFILES_KEY) || {};
+  const profiles = {
+    ...readData<Record<string, DashboardProfile>>(PROFILES_KEY),
+  };
 
   const newProfile: DashboardProfile = {
     id: profileId,
@@ -969,8 +978,10 @@ export const cloneProfile = (sourceProfileId: string): DashboardProfile => {
 };
 
 export const renameProfile = (profileId: string, newName: string): void => {
-  const profiles = readData<Record<string, DashboardProfile>>(PROFILES_KEY);
-  if (!profiles || !profiles[profileId]) {
+  const profiles = {
+    ...readData<Record<string, DashboardProfile>>(PROFILES_KEY),
+  };
+  if (!profiles[profileId]) {
     throw new Error(`Profile ${profileId} not found`);
   }
 
@@ -1006,7 +1017,11 @@ export const saveProfileLeague = async (
  * Get the currently active profile ID
  */
 export const getCurrentProfileId = (): string => {
-  const currentProfileId = readData<string>(CURRENT_PROFILE_KEY);
+  const currentProfileId = readData<string>(
+    CURRENT_PROFILE_KEY,
+    undefined,
+    () => 'default'
+  );
   if (!currentProfileId) {
     getOrCreateDefaultProfile();
     // Use silent mode to avoid emitting events during initialization
