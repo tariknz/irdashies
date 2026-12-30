@@ -160,6 +160,31 @@ describe('keybindingsBridge keybindings:update', () => {
     expect(mockReloadBindings).not.toHaveBeenCalled();
   });
 
+  it('waits for rollback before deriving a second shortcut map', async () => {
+    const { queueConfigChange } = await import('../storage/configChange');
+    mockCheckAccelerator.mockReturnValue('available');
+    let fail!: (err: Error) => void;
+    mockUpdateKeybinding
+      .mockImplementationOnce(() => {
+        queueConfigChange(
+          () =>
+            new Promise<void>((_, reject) => {
+              fail = reject;
+            })
+        );
+        return sampleBindings();
+      })
+      .mockReturnValueOnce(sampleBindings());
+    const first = invokeUpdate('toggle-hide-ui', 'Alt+J');
+    const second = invokeUpdate('toggle-edit-mode', 'Alt+K');
+    expect(mockUpdateKeybinding).toHaveBeenCalledTimes(1);
+    fail(new Error('disk full'));
+    await expect(first).rejects.toThrow('disk full');
+    await second;
+    expect(mockUpdateKeybinding).toHaveBeenCalledTimes(2);
+    expect(mockReloadBindings).toHaveBeenCalledOnce();
+  });
+
   it('reloads the completed update even with a later reset pending', async () => {
     const { queueConfigChange } = await import('../storage/configChange');
     mockCheckAccelerator.mockReturnValue('available');
@@ -182,6 +207,7 @@ describe('keybindingsBridge keybindings:update', () => {
     });
     const reset = handlers.get('keybindings:resetAll')?.({});
     await update;
+    await vi.waitFor(() => expect(reject).toBeDefined());
     reject(new Error('disk full'));
     await expect(reset).rejects.toThrow('disk full');
     expect(mockReloadBindings).toHaveBeenCalledExactlyOnceWith(saved);

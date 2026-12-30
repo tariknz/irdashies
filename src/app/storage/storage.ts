@@ -141,7 +141,7 @@ const persist = (
       for (const [key, owner] of owners.get(filePath) ?? []) {
         if (owner === queued) edits[key] = current[key];
       }
-      sealed.set(queued, edits);
+      sealed.set(queued, structuredClone(edits));
     }
     queuedSnapshots.delete(filePath);
   } else queuedSnapshots.set(filePath, next);

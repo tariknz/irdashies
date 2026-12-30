@@ -390,6 +390,114 @@ it('excludes later settings from snapshots ahead of their queue slot', async () 
   }
 });
 
+it('keeps a later rejected rename out of the sealed profile map', async () => {
+  vi.resetModules();
+  vi.doMock('electron', () => ({ app: { getPath: () => dir } }));
+  try {
+    await fs.writeFile(
+      file,
+      JSON.stringify({ profiles: { race: { id: 'race', name: 'Initial' } } })
+    );
+    const storage = await import('./storage');
+    const { renameProfile } = await import('./dashboards');
+    const { saveConfigChange: save } = await import('./configChange');
+    const realRename = fs.rename;
+    vi.spyOn(fs, 'rename')
+      .mockImplementationOnce(realRename)
+      .mockImplementationOnce(realRename)
+      .mockRejectedValueOnce(Object.assign(new Error(), { code: 'ENOSPC' }));
+    const first = save(() => renameProfile('race', 'First'));
+    const transition = storage.commitConfigChange((contents) => ({
+      ...contents,
+      currentProfile: 'race',
+    }));
+    const last = save(() => renameProfile('race', 'Rejected'));
+    await expect(last).rejects.toMatchObject({ code: 'ENOSPC' });
+    await Promise.all([first, transition]);
+    expect(JSON.parse(await fs.readFile(file, 'utf8')).profiles.race.name).toBe(
+      'First'
+    );
+  } finally {
+    vi.doUnmock('electron');
+  }
+});
+
+it('never publishes a failed reset or replays it during a later save', async () => {
+  vi.resetModules();
+  vi.doMock('electron', () => ({ app: { getPath: () => dir } }));
+  try {
+    const race = { widgets: [{ id: 'custom' }] };
+    await fs.writeFile(
+      file,
+      JSON.stringify({
+        currentProfile: 'race',
+        profiles: { race: { id: 'race' } },
+        dashboards: { race },
+      })
+    );
+    const { resetDashboard, getDashboard } = await import('./dashboards');
+    const { onDashboardUpdated } = await import('./dashboardEvents');
+    const { writeDataAsync } = await import('./storage');
+    const notify = vi.fn();
+    onDashboardUpdated(notify);
+    vi.spyOn(fs, 'rename').mockRejectedValueOnce(
+      Object.assign(new Error(), { code: 'ENOSPC' })
+    );
+    await expect(resetDashboard(true, 'race')).rejects.toMatchObject({
+      code: 'ENOSPC',
+    });
+    expect(notify).not.toHaveBeenCalled();
+    expect(getDashboard('race')).toEqual(race);
+    await writeDataAsync('banner', true);
+    expect(JSON.parse(await fs.readFile(file, 'utf8')).dashboards.race).toEqual(
+      race
+    );
+  } finally {
+    vi.doUnmock('electron');
+  }
+});
+
+it('keeps an edit made while a reset is committing', async () => {
+  vi.resetModules();
+  vi.doMock('electron', () => ({ app: { getPath: () => dir } }));
+  try {
+    await fs.writeFile(
+      file,
+      JSON.stringify({
+        currentProfile: 'race',
+        profiles: { race: { id: 'race' } },
+        dashboards: { race: { widgets: [{ id: 'custom' }] } },
+      })
+    );
+    const { resetDashboard, getDashboard } = await import('./dashboards');
+    const { writeDataAsync } = await import('./storage');
+    let resume!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    const realRename = fs.rename;
+    const rename = vi
+      .spyOn(fs, 'rename')
+      .mockImplementationOnce(async (a, b) => {
+        await gate;
+        await realRename(a, b);
+      });
+    const reset = resetDashboard(true, 'race');
+    await vi.waitFor(() => expect(rename).toHaveBeenCalled());
+    const race = { widgets: [{ id: 'newer' }] };
+    const edit = writeDataAsync('dashboards', { race });
+    resume();
+    await expect(reset).resolves.toEqual(race);
+    await edit;
+    expect(getDashboard('race')).toEqual(race);
+    expect(JSON.parse(await fs.readFile(file, 'utf8')).dashboards.race).toEqual(
+      race
+    );
+  } finally {
+    vi.doUnmock('electron');
+  }
+});
+
 it('keeps the old profile and emits nothing if switching fails', async () => {
   vi.resetModules();
   vi.doMock('electron', () => ({ app: { getPath: () => dir } }));

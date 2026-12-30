@@ -31,7 +31,8 @@ vi.mock('./storage', () => ({
       profiles: mockReadData('profiles'),
       dashboards: mockReadData('dashboards'),
     });
-    before();
+    before?.();
+    if (!before) mockWriteData('dashboards', next.dashboards);
     Object.assign(mockReadData('dashboards'), next.dashboards);
     mockWriteData('currentProfile', next.currentProfile);
   },
@@ -805,7 +806,7 @@ describe('dashboards', () => {
   });
 
   describe('configuration reset', () => {
-    it('resets shared scales, including migrated standings and custom instances, while preserving the layout', () => {
+    it('resets shared scales, including migrated standings and custom instances, while preserving the layout', async () => {
       const layout = { x: 20, y: 40, width: 400, height: 300 };
       const dashboard = withDashboardDefaults({
         widgets: [
@@ -826,13 +827,14 @@ describe('dashboards', () => {
           },
         ],
       });
+      const layouts = { race: dashboard };
       mockReadData.mockImplementation((key: string) => {
         if (key === 'currentProfile') return 'race';
-        if (key === 'dashboards') return { race: dashboard };
+        if (key === 'dashboards') return layouts;
         return null;
       });
 
-      const reset = resetDashboard(false, 'race');
+      const reset = await resetDashboard(false, 'race');
 
       expect(reset.widgets.every((widget) => widget.scale === 100)).toBe(true);
       expect(reset.widgets[0]).toMatchObject({

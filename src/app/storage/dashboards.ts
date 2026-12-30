@@ -478,7 +478,7 @@ export const saveDashboard = (
   }
 };
 
-export const resetDashboard = (
+export const resetDashboard = async (
   resetEverything = false,
   dashboardId = 'default'
 ) => {
@@ -487,10 +487,8 @@ export const resetDashboard = (
     throw new Error('Dashboard not found');
   }
 
-  if (resetEverything) {
-    saveDashboard(dashboardId, defaultDashboard);
-    return defaultDashboard;
-  } else {
+  const makeReset = (): DashboardLayout => {
+    if (resetEverything) return defaultDashboard;
     // Reset only widget configurations while preserving positions and enabled states
     const resetDashboard: DashboardLayout = {
       ...dashboard,
@@ -509,9 +507,32 @@ export const resetDashboard = (
       },
     };
 
-    saveDashboard(dashboardId, resetDashboard);
     return resetDashboard;
+  };
+  const reset = makeReset();
+  if (!isDashboardChanged(dashboard, reset)) return dashboard;
+  let staged = false;
+  await commitConfigChange((contents) => {
+    const layouts = contents[DASHBOARDS_KEY] as Record<string, DashboardLayout>;
+    if (!layouts?.[dashboardId]) {
+      if (staged) return contents;
+      throw new Error('Dashboard not found');
+    }
+    // The second invocation publishes the committed layout. Keep an edit
+    // made while the rename was pending in the live cache.
+    if (staged && layouts[dashboardId] !== dashboard) return contents;
+    staged = true;
+    return {
+      ...contents,
+      [DASHBOARDS_KEY]: { ...layouts, [dashboardId]: reset },
+    };
+  });
+  const latest = getDashboard(dashboardId);
+  if (latest === reset) {
+    emitDashboardsSaved();
+    if (getCurrentProfileId() === dashboardId) emitDashboardUpdated(reset);
   }
+  return latest ?? reset;
 };
 
 const removeUnusedGarageCovers = async (

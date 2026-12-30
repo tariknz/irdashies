@@ -168,9 +168,7 @@ export const dashboardBridge: DashboardBridge = {
   },
   resetDashboard: async (resetEverything: boolean) => {
     const currentProfileId = getCurrentProfileId();
-    return saveConfigChange(() =>
-      resetDashboard(resetEverything, currentProfileId)
-    );
+    return resetDashboard(resetEverything, currentProfileId);
   },
   toggleLockOverlays: async () => {
     return false;
