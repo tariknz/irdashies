@@ -1,6 +1,7 @@
 /**
- * Lato and Figtree have no Cyrillic, and none of the overlay fonts has
- * Chinese, Japanese or Korean, so each script names the font that takes over.
+ * Lato and Figtree have no Cyrillic, Lato lacks Czech and Slovak letters such
+ * as č and ľ, and none of the overlay fonts has Chinese, Japanese or Korean,
+ * so each names the font that takes over.
  * Noto Sans is loaded with the overlay fonts; the others come with Windows.
  *
  * theme.css sets the same fonts as `--font-script-fallback`, keyed on the
@@ -11,7 +12,10 @@ export const SCRIPT_FALLBACKS: readonly {
   languages: readonly string[];
   font: string;
 }[] = [
-  { languages: ['ru', 'uk', 'be', 'bg', 'sr', 'mk'], font: 'Noto Sans' },
+  {
+    languages: ['ru', 'uk', 'be', 'bg', 'sr', 'mk', 'cs', 'sk'],
+    font: 'Noto Sans',
+  },
   { languages: ['zh'], font: 'Microsoft YaHei UI' },
   { languages: ['ja'], font: 'Yu Gothic UI' },
   { languages: ['ko'], font: 'Malgun Gothic' },

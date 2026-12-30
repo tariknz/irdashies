@@ -1,0 +1,20 @@
+{
+  "bands": "Vnitřní · Střed · Vnější",
+  "corner.frontLeft.short": "LP",
+  "corner.frontRight.short": "PP",
+  "corner.rearLeft.short": "LZ",
+  "corner.rearRight.short": "PZ",
+  "settings.coldBelow.description": "Teplota v °C. Změna zobrazovaných jednotek prahové hodnoty nemění.",
+  "settings.coldBelow.title": "Studené pod",
+  "settings.hotAbove.title": "Horké nad",
+  "settings.replaceBelow.title": "Vyměnit při nejvýše",
+  "settings.temperatureBands.title": "Teplotní pásma",
+  "settings.treadBands.title": "Pásma vzorku",
+  "settings.useFahrenheit": "Použít stupně Fahrenheita",
+  "settings.usePsi": "Použít PSI",
+  "settings.wornBelow.description": "Zbývající procento vzorku.",
+  "settings.wornBelow.title": "Opotřebené při nejvýše",
+  "state.live": "Živě",
+  "state.pitSnapshot": "Stav ze zastávky",
+  "title": "Pneumatiky"
+}

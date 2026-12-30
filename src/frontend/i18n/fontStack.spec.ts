@@ -6,6 +6,7 @@ it('names a font for the script of the language', () => {
   expect(canvasFontStack('en')).toBe('Lato, sans-serif');
   expect(canvasFontStack('de')).toBe('Lato, sans-serif');
   expect(canvasFontStack('ru')).toBe('Lato, "Noto Sans", sans-serif');
+  expect(canvasFontStack('cs')).toBe('Lato, "Noto Sans", sans-serif');
   expect(canvasFontStack('zh-CN', 'Inter')).toBe(
     'Inter, "Microsoft YaHei UI", sans-serif'
   );

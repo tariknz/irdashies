@@ -290,10 +290,11 @@ html {
 }
 
 /* The font that draws a script the chosen font lacks: without it, Russian in
-   Lato would use whichever system font Chromium finds. The value starts with
+   Lato would use whichever system font Chromium finds, and so would the Czech
+   and Slovak letters that Lato lacks, such as č and ľ. The value starts with
    a comma, so that in a language without one the font lists stay as written.
    Canvas text uses the same fonts from i18n/fontStack.ts. */
-:root:lang(ru, uk, be, bg, sr, mk) {
+:root:lang(ru, uk, be, bg, sr, mk, cs, sk) {
   --font-script-fallback: , 'Noto Sans';
 }
 :root:lang(zh) {
