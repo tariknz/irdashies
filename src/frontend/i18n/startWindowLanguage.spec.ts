@@ -136,6 +136,44 @@ it('gives a preview frame the overlay language, now and later', async () => {
   expect(bridge.callbacks.size).toBe(0);
 });
 
+it('gives a preview frame the language of a page without the preload', () => {
+  const listeners = new Set<() => void>();
+  let language = 'de';
+  const stop = servePreviewLanguage({
+    current: () => language,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  });
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  const child = frame.contentWindow as Window;
+  const post = vi
+    .spyOn(child, 'postMessage')
+    .mockImplementation(() => undefined);
+  const ask = () =>
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        source: child,
+        data: { type: 'preview:language' },
+      })
+    );
+  const answers = () =>
+    post.mock.calls.map(([data]) => (data as { language: string }).language);
+  // At once, so the frame does not wait.
+  ask();
+  expect(answers()).toEqual(['de']);
+  language = 'fr';
+  listeners.forEach((listener) => listener());
+  expect(answers()).toEqual(['de', 'fr']);
+  stop();
+  ask();
+  expect(answers()).toHaveLength(2);
+  expect(listeners.size).toBe(0);
+  frame.remove();
+});
+
 it('starts a preview frame in the language its host answers', async () => {
   const post = vi
     .spyOn(window.parent, 'postMessage')
@@ -151,4 +189,13 @@ it('starts a preview frame in the language its host answers', async () => {
   await start;
   expect(document.documentElement.lang).toBe('en-XA');
   post.mockRestore();
+});
+
+it('does not load the texts of the website', async () => {
+  const { i18n, ready } = windowLanguage.translations;
+  expect(i18n.hasResourceBundle('en', 'site')).toBe(false);
+  expect(i18n.hasResourceBundle('en', 'settings')).toBe(true);
+  // This waits for the shared `common` only.
+  await ready('de', 'site');
+  expect(i18n.hasResourceBundle('de', 'site')).toBe(false);
 });

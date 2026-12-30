@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths:
       - 'site/**'
+      # The languages it shows, and the names in its previews.
+      - 'src/locales/**'
+      - 'src/shared/i18n/**'
+      - 'src/frontend/i18n/**'
   workflow_dispatch:
 
 permissions:

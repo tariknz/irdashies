@@ -19,6 +19,13 @@ import { ResizeHandles } from '@irdashies/domain/widgetPresentation/ResizeHandle
 import { Trans } from 'react-i18next';
 import { useT } from '@irdashies/i18n';
 
+// Beside the app's page, and at the root of the website, whose own page can be
+// at an address such as `/de/`.
+const PREVIEW_PAGE = new URL(
+  import.meta.env.BASE_URL + 'index-widget-preview.html',
+  window.location.href
+).href;
+
 export const WidgetPreview = ({
   widgetId,
   adaptive = false,
@@ -298,10 +305,7 @@ export const WidgetPreview = ({
                 ref={preview.ref}
                 title={t('preview.demoFrame.title', { name })}
                 onLoad={preview.onLoad}
-                src={
-                  new URL('index-widget-preview.html', window.location.href)
-                    .href
-                }
+                src={PREVIEW_PAGE}
                 sandbox="allow-scripts allow-same-origin"
                 tabIndex={-1}
                 inert

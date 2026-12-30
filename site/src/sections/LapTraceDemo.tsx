@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, Suspense, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Pause, Play } from '@phosphor-icons/react';
 import { DashboardProvider, useLapTraceStore } from '@irdashies/context';
@@ -7,11 +7,13 @@ import {
   lapTraceTreeFromLegacy,
   LAP_TRACE_SCHEMA_VERSION,
 } from '@irdashies/types';
+import { LanguageProvider } from '@irdashies/i18n';
 import { LapTrace } from '@irdashies/frontend/components/LapTrace/LapTrace';
 import { createPreviewDashboardBridge } from '@irdashies/domain/widgetPreview/dashboardBridge';
 import { createPreviewFrameBridge } from '@irdashies/domain/widgetPreview/frameBridge';
 import { SampleBuffer } from '@irdashies/shared/lapTrace/lapSamples';
 import { DashboardReady } from '../components/DashboardReady';
+import { followPage } from '../i18n/followPage';
 import { useSiteT } from '../i18n/siteLanguage';
 import { WidgetFrame } from './PreviewWidgetItem';
 import { corners } from './lapTraceCorners';
@@ -244,7 +246,9 @@ function LapTraceDemo({ corner }: { corner: Corner }) {
         </div>
       </div>
       <div className="min-h-0 flex-1 rounded-md border border-slate-700 bg-slate-950 p-1 sm:p-2">
-        <TraceWidget />
+        <Suspense>
+          <TraceWidget />
+        </Suspense>
       </div>
       <div className="flex items-center gap-3">
         <button
@@ -288,14 +292,16 @@ if (root) {
     const corner =
       corners.find(({ name }) => name === location.hash.slice(1)) ?? corners[1];
     app.render(
-      <DashboardProvider bridge={bridge}>
-        <DashboardReady>
-          <LapTraceDemo key={corner.name} corner={corner} />
-        </DashboardReady>
-      </DashboardProvider>
+      <LanguageProvider>
+        <DashboardProvider bridge={bridge}>
+          <DashboardReady>
+            <LapTraceDemo key={corner.name} corner={corner} />
+          </DashboardReady>
+        </DashboardProvider>
+      </LanguageProvider>
     );
   };
-  void seedLaps().then(() => {
+  void Promise.all([seedLaps(), followPage()]).then(() => {
     render();
     window.addEventListener('hashchange', render);
   });

@@ -5,12 +5,22 @@ import { trackSiteEvent } from './utils/siteAnalytics';
 import { SiteHeading } from './i18n/SiteTrans';
 import { useSiteT } from './i18n/siteLanguage';
 import { DeferredPreview } from './components/DeferredPreview';
+import { LanguagePicker } from './components/LanguagePicker';
 import { RacePoster } from './components/RacePoster';
 import { Hero } from './sections/Hero';
 import { Features } from './sections/Features';
 import { RacingTools } from './sections/RacingTools';
 import { Community } from './sections/Community';
 import { Footer } from './sections/Footer';
+
+/** With the app's texts in the page's language, which a preview draws. */
+async function loadPreview<T>(load: () => Promise<T>): Promise<T> {
+  const [preview] = await Promise.all([
+    load(),
+    import('./i18n/previewLanguage').then((m) => m.previewLanguageReady),
+  ]);
+  return preview;
+}
 
 const LivePreview = lazy(() => {
   // Start the opening telemetry alongside the widget bundle, only once
@@ -23,11 +33,15 @@ const LivePreview = lazy(() => {
     as: 'fetch',
     crossOrigin: 'anonymous',
   });
-  return import('./sections/LivePreview').then((m) => ({
-    default: m.LivePreview,
-  }));
+  return loadPreview(() =>
+    import('./sections/LivePreview').then((m) => ({
+      default: m.LivePreview,
+    }))
+  );
 });
-const WidgetExplorer = lazy(() => import('./sections/WidgetExplorer'));
+const WidgetExplorer = lazy(() =>
+  loadPreview(() => import('./sections/WidgetExplorer'))
+);
 
 export function App() {
   const t = useSiteT();
@@ -45,6 +59,7 @@ export function App() {
         <GithubLogo size={20} weight="fill" />
         GitHub
       </a>
+      <LanguagePicker />
       <Hero />
       <section
         id="preview"
