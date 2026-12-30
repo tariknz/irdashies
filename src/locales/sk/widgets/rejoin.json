@@ -1,0 +1,22 @@
+{
+  "carsInGap.caution_one": "Pozor · {{count}} auto",
+  "carsInGap.caution_few": "Pozor · {{count}} autá",
+  "carsInGap.caution_other": "Pozor · {{count}} áut",
+  "carsInGap.hold_one": "Čakaj · {{count}} auto",
+  "carsInGap.hold_few": "Čakaj · {{count}} autá",
+  "carsInGap.hold_other": "Čakaj · {{count}} áut",
+  "gap": "odstup {{seconds}}s",
+  "manifest.careGap.description": "Odstup od auta za tebou, pri ktorom je pri návrate potrebná opatrnosť. Poznámka: voľno sa ukáže, keď je ďalšie auto nad týmto odstupom",
+  "manifest.careGap.label": "Odstup na opatrnosť",
+  "manifest.displayMode.label": "Režim zobrazenia",
+  "manifest.displayMode.options.classic.label": "Klasické",
+  "manifest.displayMode.options.closing-bar.label": "Pruh približovania",
+  "manifest.showAtSpeed.description": "Zobraziť widget návratu, keď ideš touto rýchlosťou alebo pomalšie",
+  "manifest.showAtSpeed.label": "Zobraziť do rýchlosti",
+  "manifest.stopGap.description": "Odstup od auta za tebou, pri ktorom nie je bezpečné sa vrátiť",
+  "manifest.stopGap.label": "Odstup na čakanie",
+  "settings.page.description": "Nastavenia widgetu Návrat na trať. Poznámka: widget sa automaticky skryje, keď si v garáži, na státí v boxoch alebo v boxovej uličke.",
+  "settings.page.title": "Návrat na trať",
+  "state.clear": "Voľno",
+  "state.hold": "Čakaj"
+}

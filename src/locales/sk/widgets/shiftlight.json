@@ -1,0 +1,11 @@
+{
+  "display.rpm.short": "RPM",
+  "display.shift.short": "RAĎ",
+  "manifest.background.opacity.label": "Krytie pozadia",
+  "manifest.showOnlyWhenOnTrack.description": "Ak je zapnuté, Kontrolka radenia sa zobrazuje len počas jazdy",
+  "manifest.showOnlyWhenOnTrack.label": "Zobraziť len na trati",
+  "manifest.showRpmText.label": "Zobraziť text otáčok",
+  "settings.customShiftPoints.description": "Ak je zapnuté, zobrazia sa vlastné body radenia",
+  "settings.page.description": "Nastavenia Kontrolky radenia. Tip: zapni „Zobraziť text otáčok“ a uvidíš, kde sa rámček nachádza.",
+  "settings.page.title": "Kontrolka radenia"
+}

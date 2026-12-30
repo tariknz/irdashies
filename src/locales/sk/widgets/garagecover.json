@@ -1,0 +1,13 @@
+{
+  "alt": "Zakrytie garáže",
+  "settings.browserSourceUrl": "URL zdroja prehliadača:",
+  "settings.image.ariaLabel": "Obrázok garáže",
+  "settings.image.preview.alt": "Náhľad garáže",
+  "settings.image.remove": "Odobrať obrázok",
+  "settings.image.replace": "Kliknutím alebo potiahnutím obrázok nahradíš",
+  "settings.image.select": "alebo klikni a vyber obrázok",
+  "settings.image.title": "Obrázok garáže",
+  "settings.note": "<1>Poznámka:</1> Zakrytie garáže je určené na streamovanie. Zobrazí sa len vtedy, keď máš v iRacingu otvorené okno garáže.",
+  "settings.page.description": "Nastavenia widgetu zakrytia garáže, ktorý sa zobrazuje v garáži.",
+  "settings.page.title": "Zakrytie garáže"
+}
