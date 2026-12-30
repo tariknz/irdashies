@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { readdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -29,6 +29,23 @@ afterEach(async () => {
 });
 
 describe('PitLaneDataStore', () => {
+  it('retains manual markers and other tracks in BOM-prefixed files on load and reload', async () => {
+    const tracks = {
+      ...original,
+      '47': { ...original['47'], pitEntrySource: 'manual' },
+    };
+    const bytes = '\uFEFF' + JSON.stringify(tracks);
+    await writeFile(file, bytes);
+    await store.update('10', { pitEntryPct: 0.7, pitEntrySource: 'confirmed' });
+    await store.flush();
+    expect(JSON.parse(await readFile(file, 'utf8'))).toMatchObject(tracks);
+    expect(await readdir(directory)).toEqual(['pitLaneData.json']);
+    await store.prepareFile();
+    await writeFile(file, bytes);
+    await store.reload();
+    expect(await store.get('47')).toEqual(tracks['47']);
+  });
+
   it('notifies listeners after learning, reloading and clearing a track', async () => {
     const changed = vi.fn();
     const unsubscribe = store.onChange(changed);
@@ -280,6 +297,40 @@ describe('pit lane calibration file editing', () => {
     }
   });
 
+  it('blocks shutdown flush through the tagged reload replacement', async () => {
+    await writeFile(file, JSON.stringify(original));
+    await store.get('47');
+    await writeFile(
+      file,
+      JSON.stringify({ '47': { pitEntryPct: 0.5, pitExitPct: 0.9 } })
+    );
+    const rename = fsp.rename.bind(fsp);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const calls = vi
+      .spyOn(fsp, 'rename')
+      .mockImplementationOnce(async (from, to) => {
+        await gate;
+        await rename(from, to);
+      });
+    const reload = store.reload();
+    await vi.waitFor(() => expect(calls).toHaveBeenCalledOnce());
+    const done = vi.fn();
+    const flush = store.flush().then(done);
+    try {
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(done).not.toHaveBeenCalled();
+    } finally {
+      release();
+      await Promise.all([reload, flush]);
+    }
+    expect(JSON.parse(await readFile(file, 'utf8'))['47'].pitEntrySource).toBe(
+      'manual'
+    );
+  });
+
   it('waits for an in-flight atomic write before reading saved external edits', async () => {
     await writeFile(file, JSON.stringify(original));
     await store.update('47', { pitEntryPct: 0.91 });
@@ -419,6 +470,81 @@ describe('pit lane initial-read write protection', () => {
       expect(await store.get('181')).toEqual(original['181']);
     }
   );
+
+  it.each([
+    '{unfinished JSON',
+    JSON.stringify({ ...original, '5': { pitEntryPct: 3, pitExitPct: 0.1 } }),
+  ])(
+    'backs up damaged initial data before persisting confirmed learning (%s)',
+    async (bytes) => {
+      await writeFile(file, bytes);
+      await store.update('47', {
+        pitEntryPct: 0.8,
+        pitEntrySource: 'confirmed',
+      });
+      await store.flush();
+      const backups = (await readdir(directory)).filter((name) =>
+        name.endsWith('.bak')
+      );
+      expect(backups).toHaveLength(1);
+      expect(await readFile(path.join(directory, backups[0]), 'utf8')).toBe(
+        bytes
+      );
+      const saved = JSON.parse(await readFile(file, 'utf8'));
+      expect(saved['47'].pitEntryPct).toBe(0.8);
+      expect(saved['5']).toBeUndefined();
+      if (bytes.includes('181')) expect(saved['181']).toEqual(original['181']);
+    }
+  );
+
+  it('retries confirmed learning after a transient recovery baseline read error', async () => {
+    await writeFile(file, '{broken');
+    await store.update('47', { pitEntryPct: 0.8, pitEntrySource: 'confirmed' });
+    vi.spyOn(fsp, 'readFile').mockRejectedValueOnce(
+      Object.assign(new Error(), { code: 'EBUSY' })
+    );
+    await expect(store.flush()).rejects.toMatchObject({ code: 'EBUSY' });
+    expect(await readFile(file, 'utf8')).toBe('{broken');
+    expect(await readdir(directory)).not.toContain('pitLaneData.json.tmp');
+    await expect(store.reload()).rejects.toThrow();
+    await store.flush();
+    expect(JSON.parse(await readFile(file, 'utf8'))['47']).toMatchObject({
+      pitEntryPct: 0.8,
+      pitEntrySource: 'confirmed',
+    });
+  });
+
+  it('keeps a repair made during the learning debounce and drops the stale cache', async () => {
+    await writeFile(file, '{broken');
+    await store.update('47', { pitEntryPct: 0.8, pitEntrySource: 'confirmed' });
+    await writeFile(file, JSON.stringify(original));
+    await expect(store.flush()).rejects.toThrow('changed during recovery');
+    expect(await store.get('47')).toEqual(original['47']);
+    await store.flush();
+    expect(await readFile(file, 'utf8')).toBe(JSON.stringify(original));
+    expect(await readdir(directory)).not.toContain('pitLaneData.json.tmp');
+  });
+
+  it('never replaces the original when backup fails', async () => {
+    await writeFile(file, '{broken');
+    vi.spyOn(fsp, 'writeFile').mockRejectedValueOnce(new Error('disk full'));
+    await expect(
+      store.update('47', { pitEntryPct: 0.8, pitEntrySource: 'confirmed' })
+    ).rejects.toThrow('disk full');
+    await store.flush();
+    expect(await readFile(file, 'utf8')).toBe('{broken');
+  });
+
+  it('rejects out-of-range learned positions without poisoning storage', async () => {
+    await writeFile(file, JSON.stringify(original));
+    expect(
+      await store.update('47', {
+        pitEntryPct: 1.5,
+        pitEntrySource: 'confirmed',
+      })
+    ).toBe(false);
+    expect(await store.get('47')).toEqual(original['47']);
+  });
 
   it('does not rewrite a read-only session at shutdown', async () => {
     const bytes = JSON.stringify(original);
