@@ -77,7 +77,7 @@ export const IGNORE: readonly IgnoreRule[] = [
   {
     reason: 'Errors for developers and logs; the interface shows its own text',
     file: /(lapTraceBridge|bridgeProxy|storage\/dashboards)\.ts$/,
-    text: /^(Pit lane request failed$|Invalid payload|Fetching a lap trace from Garage 61|Default dashboard not found|Dashboard not found)/,
+    text: /^(Pit lane request failed$|Invalid payload|Fetching a lap trace from Garage 61|Default dashboard not found|Dashboard not found|Dashboard reset was not staged$)/,
   },
   {
     reason: 'Log messages and their parts',
