@@ -74,12 +74,16 @@ export function matchLanguage(
       : 'pt-BR';
     return exact ?? available.find((candidate) => candidate === code);
   }
-  if (!exact && wanted.language === 'en') {
+  const script = scriptOf(requested);
+  if (
+    !exact &&
+    wanted.language === 'en' &&
+    script === scriptOf(SOURCE_LANGUAGE)
+  ) {
     const british = BRITISH_ENGLISH_REGIONS.has(wanted.region ?? '');
     if (british && available.includes('en-GB')) return 'en-GB';
     if (available.includes(SOURCE_LANGUAGE)) return SOURCE_LANGUAGE;
   }
-  const script = scriptOf(requested);
   return (
     exact ??
     // A folder may be named by region or script, such as `zh-CN` or

@@ -24,6 +24,9 @@ describe('matchLanguage', () => {
     ['en-gb', 'en-GB'],
     ['en-AU', 'en-GB'],
     ['en-NZ', 'en-GB'],
+    ['en-Latn-GB', 'en-GB'],
+    ['en-Shaw', undefined],
+    ['en-Shaw-GB', undefined],
     ['pt-PT', 'pt-PT'],
     ['pt-AO', 'pt-PT'],
     ['pt-MZ', 'pt-PT'],
@@ -72,6 +75,7 @@ describe('closestLanguage', () => {
     expect(closestLanguage(['sv-SE', 'fr-CA', 'de'], ALL)).toBe('fr');
     expect(closestLanguage(['zh-TW', 'ja-JP'], ALL)).toBe('ja');
     expect(closestLanguage(['zh-TW'], ALL)).toBe('en');
+    expect(closestLanguage(['en-Shaw-GB', 'de'], ALL)).toBe('de');
     expect(closestLanguage([], ALL)).toBe('en');
     expect(closestLanguage(['de-DE'], ['en'])).toBe('en');
   });
