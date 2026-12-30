@@ -27,6 +27,8 @@
   "manifest.steer.config.color.label": "Wheel Color",
   "manifest.steer.config.color.options.dark.label": "Dark",
   "manifest.steer.config.color.options.light.label": "Light",
+  "manifest.steer.config.rotationScale.description": "Match the overlay wheel to your physical wheel. Use 50 if the overlay turns about twice as far as your hands.",
+  "manifest.steer.config.rotationScale.label": "Rotation Scale",
   "manifest.steer.config.style.label": "Wheel Style",
   "manifest.steer.config.style.options.custom.label": "Custom (upload PNG)",
   "manifest.steer.config.style.options.default.label": "Default",

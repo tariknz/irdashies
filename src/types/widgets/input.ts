@@ -49,6 +49,7 @@ export default defineWidgetManifest({
       config: {
         style: 'default',
         color: 'light',
+        rotationScale: 100,
       },
     },
     background: {
@@ -145,6 +146,16 @@ export default defineWidgetManifest({
         { value: 'dark', label: 'Dark' },
       ],
       control: 'select',
+    },
+    'steer.config.rotationScale': {
+      type: 'number',
+      label: 'Rotation Scale',
+      description:
+        'Match the overlay wheel to your physical wheel. Use 50 if the overlay turns about twice as far as your hands.',
+      min: 25,
+      max: 200,
+      step: 1,
+      units: '%',
     },
     'gear.size': {
       type: 'number',

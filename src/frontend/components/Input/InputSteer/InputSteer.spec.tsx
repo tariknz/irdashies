@@ -7,16 +7,26 @@ const IMAGE = 'data:image/png;base64,iVBORw0KGgo=';
 describe('InputSteer custom wheel', () => {
   it('draws the uploaded image and turns it with the steering', () => {
     const { container } = render(
-      <InputSteer
-        wheelStyle="custom"
-        customImage={IMAGE}
-        angleRad={-1.5}
-      />
+      <InputSteer wheelStyle="custom" customImage={IMAGE} angleRad={-1.5} />
     );
     const image = container.querySelector('img');
     expect(image).toHaveAttribute('src', IMAGE);
     // The image sits in the element that the steering angle rotates.
     expect(image?.parentElement?.style.transform).toBe('rotate(1.5rad)');
+  });
+
+  it('scales the custom wheel rotation', () => {
+    const { container } = render(
+      <InputSteer
+        wheelStyle="custom"
+        customImage={IMAGE}
+        angleRad={-1.5}
+        rotationScale={50}
+      />
+    );
+    expect(container.querySelector('img')?.parentElement?.style.transform).toBe(
+      'rotate(0.75rad)'
+    );
   });
 
   it('applies the current angle when switching away from Ring', () => {

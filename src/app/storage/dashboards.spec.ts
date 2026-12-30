@@ -118,6 +118,42 @@ describe('dashboards', () => {
     expect(dashboard.widgets[1].config?.reactiveColumns).toEqual(['delta']);
   });
 
+  it.each([
+    [undefined, 100],
+    ['50', 100],
+    [0, 25],
+    [24, 25],
+    [25, 25],
+    [200, 200],
+    [201, 200],
+  ])(
+    'sanitizes an input rotation scale of %s to %s',
+    (rotationScale, expected) => {
+      const dashboard = withDashboardDefaults({
+        widgets: [
+          {
+            id: 'input',
+            type: 'input',
+            enabled: true,
+            layout: { x: 0, y: 0, width: 396, height: 92 },
+            config: {
+              steer: {
+                config: { style: 'default', color: 'light', rotationScale },
+              },
+            },
+          },
+        ],
+      });
+      expect(
+        (
+          dashboard.widgets[0].config as {
+            steer: { config: { rotationScale: number } };
+          }
+        ).steer.config.rotationScale
+      ).toBe(expected);
+    }
+  );
+
   it('keeps only managed steering wheel filenames when loading dashboards', () => {
     const filename = `steering-wheel-${'a'.repeat(64)}.png`;
     const layout = { x: 0, y: 0, width: 396, height: 92 };
