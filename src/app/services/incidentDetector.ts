@@ -173,6 +173,7 @@ export class IncidentDetector {
    * frame's position and time are no longer adjacent to the next one.
    */
   reseedCarStates(resume?: TelemetrySnapshot): void {
+    this.pace.reset();
     for (const [carIdx, state] of this.carStates) {
       state.recoverySince = null;
       state.hasPrevFrame = false;
@@ -210,6 +211,7 @@ export class IncidentDetector {
   resetCarStates(): number {
     const cleared = this.carStates.size;
     this.carStates.clear();
+    this.pace.reset();
     this.frameBuffers.clear();
     this.lastAnomaly.clear();
     return cleared;
@@ -810,6 +812,23 @@ export class IncidentDetector {
           state.recentPeakSpeed * decay
         );
 
+        if (
+          usePace &&
+          !onPitRoad &&
+          surface === TrackLocation.OnTrack &&
+          !jumped &&
+          jumpPct > 0 &&
+          deltaTime <= SPEED_BASELINE_S
+        ) {
+          this.pace.observe(
+            carIdx,
+            driver.classId,
+            lapDistPct,
+            trackLengthM,
+            snap.trackWetness ?? 0,
+            speedSample
+          );
+        }
         this.pushFrameHistory(carIdx, {
           speed: speedSample,
           lapDistPct,
@@ -1016,7 +1035,14 @@ export class IncidentDetector {
                 driver.classId,
                 lapDistPct,
                 trackLengthM,
-                snap.trackWetness ?? 0
+                snap.trackWetness ?? 0,
+                // A first-pass estimate alone can mistake avoidance braking
+                // for a spin. Require an excursion during the slowdown.
+                surface === TrackLocation.OffTrack ||
+                  snap.sessionTime -
+                    (state.lastIncidentTime[IncidentType.OffTrack] ??
+                      -Infinity) <=
+                    CONTACT_WINDOW_S
               )
             : 0;
         const threshold = Math.max(absolute, expected * 0.25);
