@@ -75,7 +75,7 @@ describe('WheelImageUpload', () => {
     });
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Choose a PNG image.'
+      'Choose a PNG or WebP image.'
     );
     expect(prepareWheelImage).toHaveBeenCalledWith(dropped);
     expect(onChange).not.toHaveBeenCalled();

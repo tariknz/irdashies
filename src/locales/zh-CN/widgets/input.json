@@ -28,7 +28,7 @@
   "manifest.steer.config.color.options.dark.label": "深色",
   "manifest.steer.config.color.options.light.label": "浅色",
   "manifest.steer.config.style.label": "方向盘样式",
-  "manifest.steer.config.style.options.custom.label": "自定义（上传 PNG）",
+  "manifest.steer.config.style.options.custom.label": "自定义（上传 PNG 或 WebP）",
   "manifest.steer.config.style.options.default.label": "默认",
   "manifest.steer.config.style.options.formula.label": "方程式",
   "manifest.steer.config.style.options.lmp.label": "LMP",

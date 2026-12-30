@@ -28,7 +28,7 @@
   "manifest.steer.config.color.options.dark.label": "Dunkel",
   "manifest.steer.config.color.options.light.label": "Hell",
   "manifest.steer.config.style.label": "Lenkradstil",
-  "manifest.steer.config.style.options.custom.label": "Eigenes (PNG hochladen)",
+  "manifest.steer.config.style.options.custom.label": "Eigenes (PNG oder WebP hochladen)",
   "manifest.steer.config.style.options.default.label": "Standard",
   "manifest.steer.config.style.options.formula.label": "Formel",
   "manifest.steer.config.style.options.lmp.label": "LMP",

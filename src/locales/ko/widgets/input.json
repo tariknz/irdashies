@@ -28,7 +28,7 @@
   "manifest.steer.config.color.options.dark.label": "어두움",
   "manifest.steer.config.color.options.light.label": "밝음",
   "manifest.steer.config.style.label": "휠 스타일",
-  "manifest.steer.config.style.options.custom.label": "사용자 지정(PNG 업로드)",
+  "manifest.steer.config.style.options.custom.label": "사용자 지정(PNG 또는 WebP 업로드)",
   "manifest.steer.config.style.options.default.label": "기본",
   "manifest.steer.config.style.options.formula.label": "포뮬러",
   "manifest.steer.config.style.options.lmp.label": "LMP",

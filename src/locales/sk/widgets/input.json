@@ -28,7 +28,7 @@
   "manifest.steer.config.color.options.dark.label": "Tmavá",
   "manifest.steer.config.color.options.light.label": "Svetlá",
   "manifest.steer.config.style.label": "Štýl volantu",
-  "manifest.steer.config.style.options.custom.label": "Vlastný (nahrať PNG)",
+  "manifest.steer.config.style.options.custom.label": "Vlastný (nahrať PNG alebo WebP)",
   "manifest.steer.config.style.options.default.label": "Predvolený",
   "manifest.steer.config.style.options.formula.label": "Formula",
   "manifest.steer.config.style.options.lmp.label": "LMP",

@@ -28,7 +28,7 @@
   "manifest.steer.config.color.options.dark.label": "Ciemny",
   "manifest.steer.config.color.options.light.label": "Jasny",
   "manifest.steer.config.style.label": "Styl kierownicy",
-  "manifest.steer.config.style.options.custom.label": "Własny (prześlij PNG)",
+  "manifest.steer.config.style.options.custom.label": "Własny (prześlij PNG lub WebP)",
   "manifest.steer.config.style.options.default.label": "Domyślny",
   "manifest.steer.config.style.options.formula.label": "Formuła",
   "manifest.steer.config.style.options.lmp.label": "LMP",
