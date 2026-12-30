@@ -1,5 +1,6 @@
 import { bindInputHistory } from '../shims/recordedInput';
 import { RacePoster } from '../components/RacePoster';
+import { useSiteT } from '../i18n/siteLanguage';
 import {
   type ReactNode,
   type Ref,
@@ -147,6 +148,7 @@ export function RacePreview({
   clearSelection: () => void;
   onSceneChange: (scene: RaceScene) => void;
 }) {
+  const t = useSiteT();
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const cache = useRef<ReturnType<typeof createRecordingCache> | null>(null);
   const [index, setIndex] = useState(0);
@@ -242,7 +244,7 @@ export function RacePreview({
     if (visible && wanted && !error) play();
     else video.pause();
   }, [video, recording, visible, wanted, error, play]);
-  const action = playing ? 'Pause race' : 'Play race';
+  const action = t(playing ? 'race.pause' : 'race.play');
   return (
     <>
       <div className="relative z-30 flex shrink-0 flex-wrap items-center gap-1.5 px-2 py-1 bg-slate-900 rounded-t-sm border-b border-slate-700/50">
@@ -261,7 +263,7 @@ export function RacePreview({
           )}
         </button>
         <select
-          aria-label="Race clip"
+          aria-label={t('race.clip.ariaLabel')}
           value={selectedIndex}
           disabled={!video}
           onChange={(event) => {
@@ -275,10 +277,10 @@ export function RacePreview({
           }}
           className="max-w-full rounded-sm border border-slate-600 bg-slate-800 px-2 py-1 text-sm text-white"
         >
-          <option value={-1}>All clips</option>
-          {RACE_SCENES.map(({ label }, index) => (
-            <option key={label} value={index}>
-              {label}
+          <option value={-1}>{t('race.clip.all')}</option>
+          {RACE_SCENES.map(({ id }, index) => (
+            <option key={id} value={index}>
+              {t(`race.clip.${id}`)}
             </option>
           ))}
         </select>
@@ -310,7 +312,7 @@ export function RacePreview({
             loop
             playsInline
             preload="metadata"
-            aria-label="Ferrari 296 GT3 cockpit at Road Atlanta"
+            aria-label={t('race.video.ariaLabel')}
             onError={() => setError(true)}
             onPlay={() => setPlaying(true)}
             onPlaying={() => setStarted(true)}
@@ -330,15 +332,13 @@ export function RacePreview({
               className="absolute inset-0 grid place-content-center bg-slate-950/70 px-4 text-center text-sm"
               role="status"
             >
-              {error
-                ? 'Race unavailable. You can still try the widgets below.'
-                : 'Loading race…'}
+              {t(error ? 'race.unavailable' : 'race.loading')}
             </div>
           )}
           {recording && !error && !started && !playing && !wanted && (
             <button
               className="group absolute inset-x-0 top-0 grid aspect-video w-full place-items-center focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white"
-              aria-label="Start recorded race"
+              aria-label={t('race.start.ariaLabel')}
               onClick={startFromTap}
             >
               <span className="grid size-14 place-items-center rounded-full bg-red-600 text-white shadow-xl shadow-black/50 ring-2 ring-white/90 group-hover:bg-red-500 sm:size-20">

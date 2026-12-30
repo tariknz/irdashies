@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, useLayoutEffect, useRef, useState } from 'react';
 import { MagnifyingGlass } from '@phosphor-icons/react';
 import {
   Link,
@@ -23,7 +23,10 @@ import { DashboardReady } from '../components/DashboardReady';
 import { WidgetErrorBoundary } from '../components/WidgetErrorBoundary';
 import { createSitePreviewBridge } from '../utils/previewChannelRuntime';
 import { filterWidgetGroups, widgetGroups } from '../utils/previewWidgets';
+import { useWidgetGroups } from '../utils/useWidgetGroups';
 import { trackSiteEvent } from '../utils/siteAnalytics';
+import { SiteHeading } from '../i18n/SiteTrans';
+import { useSiteT } from '../i18n/siteLanguage';
 
 function createExplorer(simulator: ActiveSimulator) {
   const { bridge } = createPreviewDashboardBridge(defaultDashboard, {
@@ -37,10 +40,12 @@ function createExplorer(simulator: ActiveSimulator) {
 }
 
 function WidgetBrowser({
-  groups,
+  groups: available,
 }: {
   groups: ReturnType<typeof widgetGroups>;
 }) {
+  const t = useSiteT();
+  const groups = useWidgetGroups(available);
   const { widgetId } = useParams();
   const { currentDashboard } = useDashboard();
   const selected =
@@ -53,11 +58,14 @@ function WidgetBrowser({
   ) {
     return <Navigate to="/settings/relative" replace />;
   }
+  const selectedName = groups
+    .flatMap(({ widgets }) => widgets)
+    .find(({ id }) => id === selected)?.name;
   const filtered = filterWidgetGroups(groups, search);
   return (
     <>
       <nav
-        aria-label="Widgets"
+        aria-label={t('widgets.list.ariaLabel')}
         className="hidden min-h-0 flex-col border-r border-slate-700 bg-slate-950/40 xl:flex"
       >
         <label className="m-3 flex items-center gap-2 rounded-md border border-slate-700 bg-slate-900 px-3 text-slate-400 focus-within:border-slate-400">
@@ -66,21 +74,21 @@ function WidgetBrowser({
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            aria-label="Search widgets"
-            placeholder="Search widgets"
+            aria-label={t('widgets.search')}
+            placeholder={t('widgets.search')}
             className="w-full min-w-0 bg-transparent py-2 text-sm text-white outline-none placeholder:text-slate-400"
           />
         </label>
         <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
           {!filtered.length && (
             <p role="status" className="px-3 py-2 text-sm text-slate-400">
-              No widgets found.
+              {t('widgets.noneFound')}
             </p>
           )}
-          {filtered.map(({ category, widgets }) => (
+          {filtered.map(({ category, name: categoryName, widgets }) => (
             <div key={category} className="mb-4">
               <h3 className="px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                {category}
+                {categoryName}
               </h3>
               {widgets.map(({ id, name }) => (
                 <Link
@@ -104,7 +112,7 @@ function WidgetBrowser({
         </div>
       </nav>
       <label className="flex items-center gap-3 border-b border-slate-700 px-4 py-3 text-sm font-bold xl:hidden">
-        Widget
+        {t('widgets.widget')}
         <select
           value={selected}
           onChange={(event) => {
@@ -117,8 +125,8 @@ function WidgetBrowser({
           }}
           className="min-w-0 flex-1 rounded-md border border-slate-600 bg-slate-800 px-3 py-2 text-base text-white"
         >
-          {groups.map(({ category, widgets }) => (
-            <optgroup key={category} label={category}>
+          {groups.map(({ category, name: categoryName, widgets }) => (
+            <optgroup key={category} label={categoryName}>
               {widgets.map(({ id, name }) => (
                 <option key={id} value={id}>
                   {name}
@@ -129,8 +137,14 @@ function WidgetBrowser({
         </select>
       </label>
       <div className="min-h-0 min-w-0 flex-1 overflow-hidden p-4 sm:p-5">
-        <WidgetErrorBoundary key={widgetId} widgetName={selected ?? 'Widget'}>
-          <SettingsLoader />
+        <WidgetErrorBoundary
+          key={widgetId}
+          widgetName={selectedName ?? t('widgets.widget')}
+        >
+          {/* A texts file that loads hides only the settings. */}
+          <Suspense>
+            <SettingsLoader />
+          </Suspense>
         </WidgetErrorBoundary>
       </div>
     </>
@@ -138,6 +152,7 @@ function WidgetBrowser({
 }
 
 export default function WidgetExplorer() {
+  const t = useSiteT();
   const container = useRef<HTMLDivElement>(null);
   const [simulator, setSimulator] = useState<ActiveSimulator>('iracing');
   const [explorers] = useState(() => ({
@@ -163,15 +178,14 @@ export default function WidgetExplorer() {
           id="widgets-heading"
           className="text-2xl font-black uppercase tracking-tight md:text-3xl"
         >
-          Explore <span className="text-red-600">Widgets</span>
+          <SiteHeading i18nKey="widgets.title" />
         </h2>
         <p className="mt-1 mb-4 text-sm text-slate-400">
-          Pick a widget and try its settings with sample race data. Changes stay
-          in this preview.
+          {t('widgets.description')}
         </p>
         <div
           role="group"
-          aria-label="Widget simulator"
+          aria-label={t('widgets.simulator.ariaLabel')}
           className="settings-shell flex gap-1"
         >
           {SIMULATOR_IDS.map((id) => (

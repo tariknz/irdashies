@@ -1,4 +1,4 @@
-import { memo, type ReactNode, type CSSProperties } from 'react';
+import { memo, Suspense, type ReactNode, type CSSProperties } from 'react';
 import { ResizeIcon, GearIcon, XIcon } from '@phosphor-icons/react';
 import { useDashboard, useGeneralSettings } from '@irdashies/context';
 import { WidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
@@ -10,6 +10,7 @@ import {
 } from '@irdashies/frontend/components/GantryDock/GantryDockHost';
 import { GantrySessionHoldProvider } from '@irdashies/frontend/components/Gantry/hooks/useGantrySessionHold';
 import { WidgetErrorBoundary } from '../components/WidgetErrorBoundary';
+import { useSiteT } from '../i18n/siteLanguage';
 import {
   useWidgetLayoutEditor,
   ResizeHandles,
@@ -91,11 +92,14 @@ export function PreviewWidgetContent({
   return (
     <WidgetRuntimeProvider widgetType={widgetId}>
       <WidgetScale scale={widget?.scale}>
-        {widgetId === 'gantry' ? (
-          <PreviewGantry />
-        ) : (
-          <Component {...widget?.config} />
-        )}
+        {/* A texts file that loads hides only its own widget. */}
+        <Suspense>
+          {widgetId === 'gantry' ? (
+            <PreviewGantry />
+          ) : (
+            <Component {...widget?.config} />
+          )}
+        </Suspense>
       </WidgetScale>
     </WidgetRuntimeProvider>
   );
@@ -127,6 +131,7 @@ export const PreviewWidgetItem = memo(function PreviewWidgetItem({
   onDisable: (id: string) => void;
   onOpenSettings: (id: string) => void;
 }) {
+  const t = useSiteT();
   const {
     displayedLayout: localLayout,
     dragHandleProps,
@@ -177,7 +182,7 @@ export const PreviewWidgetItem = memo(function PreviewWidgetItem({
                   onOpenSettings(widgetId);
                 }}
                 className="ml-1 hover:bg-sky-600 rounded p-0.5 transition-colors"
-                title="Widget settings"
+                title={t('race.widgetSettings.tooltip')}
               >
                 <GearIcon size={14} />
               </button>
@@ -188,7 +193,7 @@ export const PreviewWidgetItem = memo(function PreviewWidgetItem({
                   onDisable(widgetId);
                 }}
                 className="hover:bg-sky-600 rounded p-0.5 transition-colors"
-                title="Disable widget"
+                title={t('race.disableWidget.tooltip')}
               >
                 <XIcon size={14} />
               </button>

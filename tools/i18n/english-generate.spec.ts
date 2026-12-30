@@ -44,6 +44,7 @@ describe('English files', () => {
         'common',
         'main',
         'settings',
+        'site',
         ...WIDGET_MANIFESTS.map(({ id }) => `widgets/${id}`),
       ].sort()
     );

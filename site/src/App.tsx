@@ -2,6 +2,8 @@ import { lazy } from 'react';
 import { preload } from 'react-dom';
 import { GithubLogo } from '@phosphor-icons/react';
 import { trackSiteEvent } from './utils/siteAnalytics';
+import { SiteHeading } from './i18n/SiteTrans';
+import { useSiteT } from './i18n/siteLanguage';
 import { DeferredPreview } from './components/DeferredPreview';
 import { RacePoster } from './components/RacePoster';
 import { Hero } from './sections/Hero';
@@ -28,6 +30,7 @@ const LivePreview = lazy(() => {
 const WidgetExplorer = lazy(() => import('./sections/WidgetExplorer'));
 
 export function App() {
+  const t = useSiteT();
   return (
     <div className="min-h-screen bg-slate-950 text-white font-sans antialiased">
       <a
@@ -53,18 +56,16 @@ export function App() {
             id="race-heading"
             className="text-2xl md:text-3xl font-black uppercase tracking-tight"
           >
-            See It In <span className="text-red-600">Action</span>
+            <SiteHeading i18nKey="race.title" />
           </h2>
-          <p className="text-sm text-slate-400 mt-1">
-            Road Atlanta · Ferrari 296 GT3 · Recorded iRacing telemetry
-          </p>
+          <p className="text-sm text-slate-400 mt-1">{t('race.subtitle')}</p>
         </div>
         <DeferredPreview
           threshold={0.5}
           fallback={
             <a
               href="#preview"
-              aria-label="View race preview"
+              aria-label={t('race.view.ariaLabel')}
               className="relative mx-auto block max-w-7xl overflow-hidden rounded-sm border border-slate-700/50 bg-slate-900 pt-[39px]"
             >
               <div className="aspect-[640/648] motion-reduce:aspect-video md:aspect-video" />
@@ -83,7 +84,7 @@ export function App() {
             className="grid h-298 place-items-center text-sm text-slate-400 lg:h-226"
             role="status"
           >
-            Loading widgets…
+            {t('widgets.loading')}
           </div>
         }
       >

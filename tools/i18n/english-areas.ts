@@ -168,6 +168,9 @@ const AREAS: readonly Area[] = [
     widget('pitlanehelper'),
   ],
 
+  // The website, whose previews also use the app's own names.
+  [/^site\/src\//, 'site', 'settings'],
+
   // The rest of the Settings interface, edit mode and window chrome.
   [/^src\/frontend\/components\//, 'settings'],
   [/^src\//, 'settings', 'main'],
@@ -181,20 +184,33 @@ const NOT_APP_TEXT = [
   /(^|\/)(mock-data|navigationResearch|fixtures|widgetDemo)\//,
   /(^|\/)(widgetDemo|mock[A-Z]\w*|\w*[Ff]ixture|demoData|demoField|\w*Demo|pitStopsSample|previewEvents)\.tsx?$/,
   /^src\/(app\/demo|testing|locales)\//,
+  /^site\/src\/shims\//,
+  // The page does not use these two.
+  /^site\/src\/sections\/(CoachMarks|HowItWorks)\.tsx$/,
 ];
 
+/** Named like sample data, but it draws texts of the website. */
+const SITE_DEMO = 'site/src/sections/LapTraceDemo.tsx';
+
 export const isAppSource = (file: string): boolean =>
-  /^src\/.*\.tsx?$/.test(file) &&
+  /^(site\/)?src\/.*\.tsx?$/.test(file) &&
   !file.endsWith('.d.ts') &&
   // Manifest text is generated and has its own test.
   !MANIFEST.test(file) &&
-  !NOT_APP_TEXT.some((pattern) => pattern.test(file));
+  (file === SITE_DEMO || !NOT_APP_TEXT.some((pattern) => pattern.test(file)));
 
 /** Tracked and new source files that can hold text shown to users. */
 export const listAppSource = (root: string): string[] =>
   execFileSync(
     'git',
-    ['ls-files', '--cached', '--others', '--exclude-standard', 'src'],
+    [
+      'ls-files',
+      '--cached',
+      '--others',
+      '--exclude-standard',
+      'src',
+      'site/src',
+    ],
     { cwd: root, encoding: 'utf8' }
   )
     .split('\n')
