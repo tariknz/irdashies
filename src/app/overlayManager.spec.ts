@@ -46,6 +46,7 @@ class FakeBrowserWindow {
   });
   focus = vi.fn();
   close = vi.fn();
+  destroy = vi.fn();
   setAlwaysOnTop = vi.fn();
   setBounds = vi.fn();
   setPosition = vi.fn();
@@ -635,6 +636,38 @@ describe('individual overlay windows', () => {
         widgetLayout: { x: 280, y: 100, width: 300, height: 200 },
       })
     );
+  });
+
+  it('destroys a crashed renderer and backs off repeated crashes', () => {
+    vi.useFakeTimers();
+    try {
+      const manager = new OverlayManager();
+      manager.createOverlays(dashboard(), { createSettingsWindow: false });
+      const crash = (win: FakeBrowserWindow) => {
+        const handler = win.webContents.on.mock.calls.find(
+          ([name]) => name === 'render-process-gone'
+        )?.[1];
+        expect(handler).toBeDefined();
+        handler(null, { reason: 'crashed', exitCode: -1 });
+        expect(win.destroy).toHaveBeenCalledOnce();
+      };
+      const count = createdWindows.length;
+      crash(createdWindows[0]);
+      // Simulate the timer firing 20 ms before the wall-clock deadline.
+      vi.setSystemTime(Date.now() - 20);
+      vi.advanceTimersByTime(1000);
+      expect(createdWindows).toHaveLength(count);
+      vi.advanceTimersByTime(20);
+      expect(createdWindows).toHaveLength(count + 1);
+      crash(createdWindows[count]);
+      manager.ensureDisplayWindows(dashboard());
+      vi.advanceTimersByTime(1999);
+      expect(createdWindows).toHaveLength(count + 1);
+      vi.advanceTimersByTime(1);
+      expect(createdWindows).toHaveLength(count + 2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not resurrect a crashed widget after a topology change', () => {

@@ -152,6 +152,9 @@ describe('Analytics.setupLogTransport', () => {
       distinctId: 'test-installation',
       properties: { $exception_list: [] },
     };
+    expect(
+      withSimulatorOnException(exception, 'lmu', '3.3.0').properties?.version
+    ).toBe('3.3.0');
     expect(withSimulatorOnException(exception, 'lmu')).toEqual({
       ...exception,
       properties: { $exception_list: [], simulator: 'lmu' },
