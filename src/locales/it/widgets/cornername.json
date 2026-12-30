@@ -1,0 +1,15 @@
+{
+  "manifest.fontSize.description": "Dimensione base del carattere dei nomi delle curve (px)",
+  "manifest.fontSize.label": "Dimensione del carattere",
+  "manifest.showCornerNumber.description": "Mostra il badge con il numero della curva (es. C1, C3)",
+  "manifest.showCornerNumber.label": "Mostra il numero della curva",
+  "manifest.showProgressBar.description": "Mostra l'avanzamento nel tratto attuale",
+  "manifest.showProgressBar.label": "Mostra la barra di avanzamento",
+  "manifest.showTrackPct.description": "Mostra la posizione complessiva in pista in percentuale",
+  "manifest.showTrackPct.label": "Mostra la percentuale di pista",
+  "settings.appearance": "Aspetto",
+  "settings.opacity.title": "Opacità",
+  "settings.page.description": "Mostra il nome del tratto di pista attuale, il numero della curva e l'avanzamento nel tratto. Dati delle piste da lovely-track-data.",
+  "settings.page.title": "Nomi delle curve",
+  "settings.tab.appearance": "Aspetto"
+}

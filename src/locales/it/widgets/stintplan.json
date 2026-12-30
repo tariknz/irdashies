@@ -1,0 +1,20 @@
+{
+  "availabilityWarning_one": "{{count}} avviso di disponibilità",
+  "availabilityWarning_other": "{{count}} avvisi di disponibilità",
+  "clash_one": "{{count}} conflitto con la disponibilità dei piloti",
+  "clash_other": "{{count}} conflitti con la disponibilità dei piloti",
+  "fuel.actual": "Effettivo",
+  "fuel.litresPerLap": "L/giro",
+  "fuel.target": "Target",
+  "manifest.background.opacity.label": "Opacità dello sfondo",
+  "manifest.showElapsedTime.description": "Mostra il tempo di gara accanto all'ora locale, per esempio 01:42 (+12:42).",
+  "manifest.showElapsedTime.label": "Mostra tempo di gara trascorso",
+  "manifest.showFuel.description": "Confronta il carburante per giro del piano con il valore misurato. Nascosto quando il carburante dell'auto del team non è visibile.",
+  "manifest.showFuel.label": "Mostra target carburante",
+  "manifest.showNextDriver.description": "Mostra chi guida dopo e quando inizia il suo stint.",
+  "manifest.showNextDriver.label": "Mostra prossimo pilota",
+  "settings.page.description": "La situazione della tua auto rispetto al piano gara: stint, giro di rientro ai box, target carburante, chi guida dopo e quanto sei lontano dal piano. Richiede un piano gara da Strumenti, Piano gara.",
+  "settings.page.title": "Piano degli stint",
+  "state.raceFinished": "Gara terminata",
+  "state.waitingGreenFlag": "In attesa della bandiera verde"
+}

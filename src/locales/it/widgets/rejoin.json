@@ -1,0 +1,20 @@
+{
+  "carsInGap.caution_one": "Attenzione · {{count}} auto",
+  "carsInGap.caution_other": "Attenzione · {{count}} auto",
+  "carsInGap.hold_one": "Attendi · {{count}} auto",
+  "carsInGap.hold_other": "Attendi · {{count}} auto",
+  "gap": "distacco {{seconds}}s",
+  "manifest.careGap.description": "Distacco dall'auto dietro entro cui serve cautela per rientrare. Nota: lo stato libero compare quando la prossima auto è oltre questo distacco",
+  "manifest.careGap.label": "Distacco di cautela",
+  "manifest.displayMode.label": "Modalità di visualizzazione",
+  "manifest.displayMode.options.classic.label": "Classico",
+  "manifest.displayMode.options.closing-bar.label": "Barra di avvicinamento",
+  "manifest.showAtSpeed.description": "Mostra il widget di rientro quando sei a questa velocità o al di sotto",
+  "manifest.showAtSpeed.label": "Mostra fino alla velocità",
+  "manifest.stopGap.description": "Distacco dall'auto dietro entro cui non è sicuro rientrare",
+  "manifest.stopGap.label": "Distacco di arresto",
+  "settings.page.description": "Configura il widget Rientro in pista. Nota: il widget si nasconde automaticamente quando sei nel garage, in piazzola o in corsia box.",
+  "settings.page.title": "Rientro in pista",
+  "state.clear": "Libero",
+  "state.hold": "Attendi"
+}

@@ -1,0 +1,13 @@
+{
+  "alt": "Copertura garage",
+  "settings.browserSourceUrl": "URL della sorgente browser:",
+  "settings.image.ariaLabel": "Immagine del garage",
+  "settings.image.preview.alt": "Anteprima del garage",
+  "settings.image.remove": "Rimuovi immagine",
+  "settings.image.replace": "Clicca o trascina per sostituire l'immagine",
+  "settings.image.select": "o clicca per selezionare un'immagine",
+  "settings.image.title": "Immagine del garage",
+  "settings.note": "<1>Nota:</1> la copertura garage è pensata per lo streaming. Compare solo quando in iRacing è aperta la finestra del garage.",
+  "settings.page.description": "Configura il widget di copertura che appare quando sei nel garage.",
+  "settings.page.title": "Copertura garage"
+}

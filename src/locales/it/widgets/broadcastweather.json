@@ -1,0 +1,20 @@
+{
+  "card.air": "Aria",
+  "card.rain": "Pioggia",
+  "card.rubber": "Gommatura",
+  "card.surface": "Superficie",
+  "card.title": "Meteo",
+  "card.track": "Pista",
+  "headline.conditions": "Condizioni",
+  "headline.rainStarted": "Ha iniziato a piovere",
+  "headline.rainStopped": "Ha smesso di piovere",
+  "headline.trackDrying": "La pista si asciuga",
+  "headline.trackGettingWetter": "Pista più bagnata",
+  "headline.trackTempFalling": "Temperatura pista in calo",
+  "headline.trackTempRising": "Temperatura pista in aumento",
+  "headline.update": "Aggiornamento meteo",
+  "settings.alsoEvery": "Anche ogni (0 = solo al cambiamento)",
+  "settings.page.description": "Compare con una scheda animata quando inizia o smette di piovere, la pista si bagna o si asciuga, oppure la sua temperatura varia di 3 gradi.",
+  "settings.page.title": "Broadcast Meteo",
+  "settings.showFor": "Mostra per"
+}

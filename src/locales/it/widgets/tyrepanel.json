@@ -1,0 +1,20 @@
+{
+  "bands": "Int. · Centro · Est.",
+  "corner.frontLeft.short": "AS",
+  "corner.frontRight.short": "AD",
+  "corner.rearLeft.short": "PS",
+  "corner.rearRight.short": "PD",
+  "settings.coldBelow.description": "Temperatura in °C. Cambiare unità di visualizzazione non modifica le soglie.",
+  "settings.coldBelow.title": "Fredda sotto",
+  "settings.hotAbove.title": "Calda sopra",
+  "settings.replaceBelow.title": "Sostituire a o sotto",
+  "settings.temperatureBands.title": "Fasce di temperatura",
+  "settings.treadBands.title": "Fasce del battistrada",
+  "settings.useFahrenheit": "Usa Fahrenheit",
+  "settings.usePsi": "Usa PSI",
+  "settings.wornBelow.description": "Percentuale di battistrada rimanente.",
+  "settings.wornBelow.title": "Usurata a o sotto",
+  "state.live": "In diretta",
+  "state.pitSnapshot": "Stato dal pit stop",
+  "title": "Gomme"
+}
