@@ -296,6 +296,128 @@ describe('Tachometer', () => {
     );
   });
 
+  it('falls back to the bundled redline when the shift guess is unreachable', () => {
+    const { container } = render(
+      <Tachometer
+        rpm={6545}
+        maxRpm={8500}
+        shiftRpm={8075}
+        gearRpmThresholds={[
+          6545, 6060, 6060, 6180, 6300, 6420, 6420, 6300, 6180, 6060, 6060,
+        ]}
+        ledColors={lmuPalette}
+        carData={lmuCarData}
+      />
+    );
+    const ledElements = container.querySelectorAll('.rounded-full.border');
+
+    ledElements.forEach((led) => {
+      expect((led as HTMLElement).style.backgroundColor).toBe(
+        'rgb(147, 51, 234)'
+      );
+    });
+  });
+
+  it('keeps a known shift point above the bundled redline', () => {
+    const { container } = render(
+      <Tachometer
+        rpm={8700}
+        maxRpm={9000}
+        shiftRpm={8800}
+        gearRpmThresholds={[
+          8525, 7000, 7100, 7200, 7300, 7400, 7400, 7300, 7200, 7100, 7000,
+        ]}
+        ledColors={lmuPalette}
+        carData={lmuCarData}
+      />
+    );
+    const ledElements = container.querySelectorAll('.rounded-full.border');
+
+    // 8700 is below the known 8800 shift point, so no blink yet.
+    expect((ledElements[0] as HTMLElement).style.backgroundColor).toBe(
+      'rgb(0, 255, 0)'
+    );
+  });
+
+  it('disables the LED transition while the shift blink is active', () => {
+    render(<Tachometer rpm={7650} maxRpm={8500} shiftRpm={7650} />);
+
+    expect(screen.getByLabelText('LED 1')).not.toHaveClass('transition-all');
+  });
+
+  it('disables the LED transition while the limiter is engaged', () => {
+    render(
+      <Tachometer
+        rpm={4000}
+        maxRpm={8000}
+        shiftRpm={7000}
+        engineWarnings={EngineWarnings.PitSpeedLimiter}
+      />
+    );
+
+    expect(screen.getByLabelText('LED 1')).not.toHaveClass('transition-all');
+  });
+
+  it('keeps the LED transition below the shift point', () => {
+    render(<Tachometer rpm={4000} maxRpm={8000} shiftRpm={7000} />);
+
+    expect(screen.getByLabelText('LED 1')).toHaveClass('transition-all');
+  });
+
+  it('keeps the limiter timer running when RPM crosses the shift point', () => {
+    vi.useFakeTimers();
+    const { rerender } = render(
+      <Tachometer
+        rpm={6900}
+        maxRpm={8500}
+        shiftRpm={7000}
+        engineWarnings={EngineWarnings.PitSpeedLimiter}
+      />
+    );
+    const firstLed = screen.getByLabelText('LED 1');
+
+    act(() => vi.advanceTimersByTime(300));
+    rerender(
+      <Tachometer
+        rpm={7100}
+        maxRpm={8500}
+        shiftRpm={7000}
+        engineWarnings={EngineWarnings.PitSpeedLimiter}
+      />
+    );
+    act(() => vi.advanceTimersByTime(100));
+
+    expect(firstLed.style.backgroundColor).toBe('rgb(59, 130, 246)');
+  });
+
+  it('anchors temperature boxes outside a narrow LED bar', () => {
+    const singleLedCar = {
+      ...mockCarData,
+      ledNumber: 1,
+      ledColor: ['#FFFF0000', '#FF00FF00'],
+    };
+    render(
+      <Tachometer
+        rpm={4000}
+        maxRpm={8000}
+        shiftRpm={7000}
+        carData={singleLedCar}
+        showOilTemp
+        showWaterTemp
+        showRpmText
+      />
+    );
+
+    const oil = screen.getByText('OIL').closest('.absolute');
+    const water = screen.getByText('H₂O').closest('.absolute');
+    const anchor = oil?.parentElement;
+
+    expect(anchor).toBe(water?.parentElement);
+    expect(anchor?.id).not.toBe('ledcontainer');
+    expect(anchor).toHaveClass('w-full');
+    expect(anchor?.querySelector('#ledcontainer')).not.toBeNull();
+  });
+
   it('handles zero RPM correctly', () => {
     const { container } = render(<Tachometer rpm={0} maxRpm={8500} />);
     const ledElements = container.querySelectorAll('.rounded-full.border');
