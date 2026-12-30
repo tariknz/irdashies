@@ -11,7 +11,7 @@
   },
   "src/app/storage/storage.ts": {
     "architecture/async-storage": {
-      "count": 1
+      "count": 2
     }
   },
   "src/frontend/components/InformationBar/InformationBar.tsx": {

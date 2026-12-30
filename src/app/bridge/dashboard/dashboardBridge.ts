@@ -1,4 +1,3 @@
-import { saveConfigChange } from '../../storage/configChange';
 import type {
   DashboardBridge,
   DashboardLayout,
@@ -207,25 +206,25 @@ export const dashboardBridge: DashboardBridge = {
     return getAnalyticsOptOutStorage();
   },
   setAnalyticsOptOut: async (optOut: boolean) => {
-    await saveConfigChange(() => setAnalyticsOptOutStorage(optOut));
+    setAnalyticsOptOutStorage(optOut);
   },
   listProfiles: async () => {
     return listProfiles();
   },
   createProfile: async (name: string) => {
-    return saveConfigChange(() => createProfile(name));
+    return createProfile(name);
   },
   cloneProfile: async (profileId: string) => {
-    return saveConfigChange(() => cloneProfile(profileId));
+    return cloneProfile(profileId);
   },
   deleteProfile: async (profileId: string) => {
-    await deleteProfile(profileId);
+    deleteProfile(profileId);
   },
   renameProfile: async (profileId: string, newName: string) => {
-    await saveConfigChange(() => renameProfile(profileId, newName));
+    renameProfile(profileId, newName);
   },
   switchProfile: async (profileId: string) => {
-    await setCurrentProfile(profileId);
+    setCurrentProfile(profileId);
   },
   getCurrentProfile: async () => {
     const currentProfileId = getCurrentProfileId();
@@ -235,7 +234,7 @@ export const dashboardBridge: DashboardBridge = {
     profileId: string,
     themeSettings: DashboardProfile['themeSettings']
   ) => {
-    await saveConfigChange(() => updateProfileTheme(profileId, themeSettings));
+    updateProfileTheme(profileId, themeSettings);
   },
   stop: () => {
     return;
@@ -407,13 +406,10 @@ export async function publishDashboardUpdates(
     event.sender.send('dashboardUpdated', merged, currentProfileId);
   });
 
-  ipcMain.handle('resetDashboard', async (_, resetEverything: boolean) => {
-    const profileId = getCurrentProfileId();
-    const result = await dashboardBridge.resetDashboard(resetEverything);
-    // A profile switch or newer layout can overtake the disk write.
-    if (profileId === getCurrentProfileId()) {
-      overlayManager.forceRefreshOverlays(getDashboard(profileId) ?? result);
-    }
+  ipcMain.handle('resetDashboard', (_, resetEverything: boolean) => {
+    const currentProfileId = getCurrentProfileId();
+    const result = resetDashboard(resetEverything, currentProfileId);
+    overlayManager.forceRefreshOverlays(result);
     return result;
   });
 
@@ -495,8 +491,8 @@ export async function publishDashboardUpdates(
     return getAnalyticsOptOutStorage();
   });
 
-  ipcMain.handle('setAnalyticsOptOut', async (_, optOut: boolean) => {
-    await dashboardBridge.setAnalyticsOptOut(optOut);
+  ipcMain.handle('setAnalyticsOptOut', (_, optOut: boolean) => {
+    setAnalyticsOptOutStorage(optOut);
     analytics.capture({
       event: 'analytics_opt_out_changed',
       properties: {
@@ -508,21 +504,19 @@ export async function publishDashboardUpdates(
   ipcMain.handle('getCycleProfiles', () => getCycleProfilesStorage());
 
   ipcMain.handle('setCycleProfiles', (_, enabled: boolean) =>
-    saveConfigChange(() => setCycleProfilesStorage(enabled))
+    setCycleProfilesStorage(enabled)
   );
 
   ipcMain.handle('getSessionProfileMap', () => getSessionProfileMapStorage());
 
   ipcMain.handle('setSessionProfileMap', (_, map: unknown) =>
-    saveConfigChange(() =>
-      setSessionProfileMapStorage(sanitiseSessionProfileMap(map))
-    )
+    setSessionProfileMapStorage(sanitiseSessionProfileMap(map))
   );
 
   ipcMain.handle('getShowProfileBanner', () => getShowProfileBannerStorage());
 
   ipcMain.handle('setShowProfileBanner', (_, enabled: boolean) =>
-    saveConfigChange(() => setShowProfileBannerStorage(enabled))
+    setShowProfileBannerStorage(enabled)
   );
 
   ipcMain.handle('listProfiles', () => {
@@ -530,26 +524,26 @@ export async function publishDashboardUpdates(
   });
 
   ipcMain.handle('createProfile', (_, name: string) => {
-    return dashboardBridge.createProfile(name);
+    return createProfile(name);
   });
 
   ipcMain.handle('cloneProfile', (_, profileId: string) => {
-    return dashboardBridge.cloneProfile(profileId);
+    return cloneProfile(profileId);
   });
 
   ipcMain.handle('deleteProfile', (_, profileId: string) => {
-    return dashboardBridge.deleteProfile(profileId);
+    deleteProfile(profileId);
   });
 
   ipcMain.handle('renameProfile', (_, profileId: string, newName: string) => {
-    return dashboardBridge.renameProfile(profileId, newName);
+    renameProfile(profileId, newName);
   });
 
   ipcMain.handle('switchProfile', (_, profileId: string) => {
     // setCurrentProfile emits dashboardUpdated → publishDashboardUpdates
     // live-updates overlays (closeOrCreateWindows + publishMessage). No
     // destroy/recreate, so the switch is near-instant.
-    return dashboardBridge.switchProfile(profileId);
+    setCurrentProfile(profileId);
   });
 
   ipcMain.handle('getCurrentProfile', () => {
@@ -563,12 +557,12 @@ export async function publishDashboardUpdates(
 
   ipcMain.handle(
     'updateProfileTheme',
-    async (
+    (
       _,
       profileId: string,
       themeSettings: DashboardProfile['themeSettings']
     ) => {
-      await dashboardBridge.updateProfileTheme(profileId, themeSettings);
+      updateProfileTheme(profileId, themeSettings);
 
       const currentProfileId = getCurrentProfileId();
       if (profileId === currentProfileId) {

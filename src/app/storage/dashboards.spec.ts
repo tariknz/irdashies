@@ -23,19 +23,6 @@ const mockWriteDataAsync = vi.hoisted(() => vi.fn());
 vi.mock('./storage', () => ({
   readData: mockReadData,
   writeData: mockWriteData,
-  commitConfigChange: async (
-    change: (data: Record<string, unknown>) => Record<string, unknown>,
-    before: () => void
-  ) => {
-    const next = change({
-      profiles: mockReadData('profiles'),
-      dashboards: mockReadData('dashboards'),
-    });
-    before?.();
-    if (!before) mockWriteData('dashboards', next.dashboards);
-    Object.assign(mockReadData('dashboards'), next.dashboards);
-    mockWriteData('currentProfile', next.currentProfile);
-  },
   writeDataAsync: mockWriteDataAsync,
 }));
 
@@ -756,7 +743,7 @@ describe('dashboards', () => {
   });
 
   describe('setCurrentProfile', () => {
-    it('fills in the stored dashboard before emitting it', async () => {
+    it('fills in the stored dashboard before emitting it', () => {
       const stored: Record<string, DashboardLayout> = {
         default: defaultDashboard,
         race: {
@@ -779,7 +766,7 @@ describe('dashboards', () => {
         return null;
       });
 
-      await setCurrentProfile('race');
+      setCurrentProfile('race');
 
       const defaults = defaultDashboard.widgets.find(
         (w) => w.id === 'tachometer'
@@ -806,7 +793,7 @@ describe('dashboards', () => {
   });
 
   describe('configuration reset', () => {
-    it('resets shared scales, including migrated standings and custom instances, while preserving the layout', async () => {
+    it('resets shared scales, including migrated standings and custom instances, while preserving the layout', () => {
       const layout = { x: 20, y: 40, width: 400, height: 300 };
       const dashboard = withDashboardDefaults({
         widgets: [
@@ -827,14 +814,13 @@ describe('dashboards', () => {
           },
         ],
       });
-      const layouts = { race: dashboard };
       mockReadData.mockImplementation((key: string) => {
         if (key === 'currentProfile') return 'race';
-        if (key === 'dashboards') return layouts;
+        if (key === 'dashboards') return { race: dashboard };
         return null;
       });
 
-      const reset = await resetDashboard(false, 'race');
+      const reset = resetDashboard(false, 'race');
 
       expect(reset.widgets.every((widget) => widget.scale === 100)).toBe(true);
       expect(reset.widgets[0]).toMatchObject({

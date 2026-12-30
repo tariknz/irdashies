@@ -200,53 +200,6 @@ describe('DashboardContext', () => {
     );
   });
 
-  it.each(['local', 'broadcast'])(
-    'keeps a newer %s edit when a delayed reset completes',
-    async (source) => {
-      let receive!: Parameters<DashboardBridge['dashboardUpdated']>[0];
-      vi.mocked(mockBridge.dashboardUpdated).mockImplementation((callback) => {
-        receive = callback;
-      });
-      let release!: () => void;
-      vi.mocked(mockBridge.resetDashboard).mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            release = () => resolve({ widgets: [] });
-          })
-      );
-      const { result } = renderHook(useDashboard, {
-        wrapper: ({ children }) => (
-          <DashboardProvider bridge={mockBridge}>{children}</DashboardProvider>
-        ),
-      });
-      await act(async () => receive({ widgets: [] }, 'race'));
-      const reset = result.current.resetDashboard(true);
-      const edited = {
-        widgets: [],
-        generalSettings: { fontWeight: 'bold' as const },
-      };
-      await act(async () => {
-        if (source === 'local') result.current.onDashboardUpdated?.(edited);
-        else receive(edited, 'race');
-      });
-      await act(async () => {
-        release();
-        await reset;
-      });
-      expect(result.current.currentDashboard).toEqual(edited);
-      act(() =>
-        result.current.onDashboardUpdated?.((layout) => ({
-          ...layout,
-          widgets: [],
-        }))
-      );
-      expect(mockBridge.saveDashboard).toHaveBeenLastCalledWith(
-        edited,
-        expect.anything()
-      );
-    }
-  );
-
   it('keeps newer edits when an earlier save is broadcast back', async () => {
     let receive!: Parameters<DashboardBridge['dashboardUpdated']>[0];
     vi.mocked(mockBridge.dashboardUpdated).mockImplementation((callback) => {

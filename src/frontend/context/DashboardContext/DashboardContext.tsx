@@ -234,12 +234,7 @@ export const DashboardProvider: React.FC<{
   );
 
   const resetDashboard = async (resetEverything: boolean) => {
-    const beforeReset = latestDashboard.current;
     const result = await bridge.resetDashboard(resetEverything);
-    // A local edit or broadcast may already have superseded the response.
-    if (latestDashboard.current !== beforeReset) {
-      return latestDashboard.current?.dashboard ?? result;
-    }
     const renderedProfileId = dashboardState?.profileId ?? currentProfile?.id;
     if (latestDashboard.current?.profileId === renderedProfileId) {
       setDashboard(result, renderedProfileId);

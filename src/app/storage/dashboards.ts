@@ -17,13 +17,7 @@ import {
   normalizeWidgetScale,
   WIDGET_SCALE,
 } from '@irdashies/types';
-import {
-  commitConfigChange,
-  readData,
-  readDataAsync,
-  writeData,
-  writeDataAsync,
-} from './storage';
+import { readData, readDataAsync, writeData, writeDataAsync } from './storage';
 import {
   writeFile,
   mkdir,
@@ -478,12 +472,19 @@ export const saveDashboard = (
   }
 };
 
-export const resetDashboard = async (
+export const resetDashboard = (
   resetEverything = false,
   dashboardId = 'default'
 ) => {
-  const makeReset = (dashboard: DashboardLayout): DashboardLayout => {
-    if (resetEverything) return defaultDashboard;
+  const dashboard = getDashboard(dashboardId);
+  if (!dashboard) {
+    throw new Error('Dashboard not found');
+  }
+
+  if (resetEverything) {
+    saveDashboard(dashboardId, defaultDashboard);
+    return defaultDashboard;
+  } else {
     // Reset only widget configurations while preserving positions and enabled states
     const resetDashboard: DashboardLayout = {
       ...dashboard,
@@ -502,36 +503,9 @@ export const resetDashboard = async (
       },
     };
 
+    saveDashboard(dashboardId, resetDashboard);
     return resetDashboard;
-  };
-  let staged: { source: DashboardLayout; reset: DashboardLayout } | undefined;
-  await commitConfigChange((contents) => {
-    const layouts = contents[DASHBOARDS_KEY] as Record<string, DashboardLayout>;
-    const current = layouts?.[dashboardId];
-    if (!staged) {
-      // Earlier saves may have rolled back while this reset waited in the queue.
-      if (!current) throw new Error('Dashboard not found');
-      staged = { source: current, reset: makeReset(current) };
-    } else if (
-      !current ||
-      (current !== staged.source &&
-        JSON.stringify(current) !== JSON.stringify(staged.source))
-    ) {
-      // The disk snapshot may be a copy. Preserve a genuinely newer live layout.
-      return contents;
-    }
-    return {
-      ...contents,
-      [DASHBOARDS_KEY]: { ...layouts, [dashboardId]: staged.reset },
-    };
-  });
-  if (!staged) throw new Error('Dashboard reset was not staged');
-  const latest = getDashboard(dashboardId);
-  if (latest === staged.reset && isDashboardChanged(staged.source, latest)) {
-    emitDashboardsSaved();
-    if (getCurrentProfileId() === dashboardId) emitDashboardUpdated(latest);
   }
-  return latest ?? staged.reset;
 };
 
 const removeUnusedGarageCovers = async (
@@ -878,39 +852,35 @@ export const createProfile = (name: string): DashboardProfile => {
 /**
  * Delete a profile and its associated dashboard
  */
-export const deleteProfile = async (profileId: string): Promise<void> => {
-  if (profileId === 'default') throw new Error('Cannot delete the Default');
+export const deleteProfile = (profileId: string): void => {
+  if (profileId === 'default') {
+    throw new Error('Cannot delete the Default');
+  }
 
-  let switchedToDefault = false;
-  await commitConfigChange(
-    (contents) => {
-      const profiles = {
-        ...(contents[PROFILES_KEY] as Record<string, DashboardProfile>),
-      };
-      const dashboards = {
-        ...(contents[DASHBOARDS_KEY] as Record<string, DashboardLayout>),
-      };
-      Reflect.deleteProperty(profiles, profileId);
-      Reflect.deleteProperty(dashboards, profileId);
-      return {
-        ...contents,
-        [PROFILES_KEY]: profiles,
-        [DASHBOARDS_KEY]: dashboards,
-        [CURRENT_PROFILE_KEY]:
-          contents[CURRENT_PROFILE_KEY] === profileId
-            ? 'default'
-            : contents[CURRENT_PROFILE_KEY],
-      };
-    },
-    () => {
-      switchedToDefault = getCurrentProfileId() === profileId;
-      if (switchedToDefault) emitBeforeProfileChange();
-    }
-  );
-  emitDashboardsSaved();
-  if (switchedToDefault && getCurrentProfileId() === 'default') {
+  const profiles = readData<Record<string, DashboardProfile>>(PROFILES_KEY);
+  if (profiles && profiles[profileId]) {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { [profileId]: removed, ...remainingProfiles } = profiles;
+    writeData(PROFILES_KEY, remainingProfiles);
+  }
+
+  const dashboards = listDashboards();
+  if (dashboards[profileId]) {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { [profileId]: removed, ...remainingDashboards } = dashboards;
+    writeData(DASHBOARDS_KEY, remainingDashboards);
+    emitDashboardsSaved();
+  }
+
+  const currentProfileId = getCurrentProfileId();
+  if (currentProfileId === profileId) {
+    // Don't emit events when auto-switching during deletion
+    setCurrentProfile('default', true);
+    // But do emit one update event for the new dashboard
     const dashboard = getDashboard('default');
-    if (dashboard) emitDashboardUpdated(dashboard);
+    if (dashboard) {
+      emitDashboardUpdated(dashboard);
+    }
   }
 };
 
@@ -1051,68 +1021,39 @@ export const getCurrentProfileId = (): string => {
  * @param profileId - The profile ID to set as current
  * @param silent - If true, don't emit dashboard update events (used during initialization)
  */
-export const setCurrentProfile = (
-  profileId: string,
-  silent = false
-): void | Promise<void> => {
-  if (!getProfile(profileId)) throw new Error(`Profile ${profileId} not found`);
-  if (silent) {
-    if (readData<string>(CURRENT_PROFILE_KEY) !== profileId)
-      emitBeforeProfileChange();
-    writeData(CURRENT_PROFILE_KEY, profileId);
-    return;
+export const setCurrentProfile = (profileId: string, silent = false): void => {
+  const profile = getProfile(profileId);
+  if (!profile) {
+    throw new Error(`Profile ${profileId} not found`);
   }
-  return switchProfile(profileId);
+  const previousProfileId = readData<string>(CURRENT_PROFILE_KEY);
+  if (previousProfileId && previousProfileId !== profileId) {
+    emitBeforeProfileChange();
+  }
+
+  // Fill in what the stored dashboard predates (e.g. it was imported or saved
+  // by an older version). Saved while the profile is still inactive, so the
+  // save doesn't emit; the emit below then carries the filled-in dashboard.
+  let dashboard = getDashboard(profileId) || defaultDashboard;
+  if (!silent && dashboard !== defaultDashboard) {
+    try {
+      const filled = withDashboardDefaults(dashboard);
+      saveDashboard(profileId, filled);
+      dashboard = filled;
+    } catch (error) {
+      logger.warn(
+        '[setCurrentProfile] Could not fill in defaults for profile:',
+        profileId,
+        error
+      );
+    }
+  }
+
+  writeData(CURRENT_PROFILE_KEY, profileId);
+
+  // Reload the dashboard for this profile
+  // Only emit update if not in silent mode
+  if (!silent) {
+    emitDashboardUpdated(dashboard);
+  }
 };
-
-let requestedProfile: { id: string } | undefined;
-export const getRequestedProfileId = () =>
-  requestedProfile?.id ?? getCurrentProfileId();
-
-async function switchProfile(profileId: string) {
-  const request = { id: profileId };
-  requestedProfile = request;
-  try {
-    let source: DashboardLayout | undefined;
-    let filled: DashboardLayout | undefined;
-    await commitConfigChange(
-      (contents) => {
-        const profiles = contents[PROFILES_KEY] as Record<
-          string,
-          DashboardProfile
-        >;
-        if (!profiles?.[profileId])
-          throw new Error(`Profile ${profileId} not found`);
-        const dashboards = contents[DASHBOARDS_KEY] as
-          Record<string, DashboardLayout> | undefined;
-        const dashboard = dashboards?.[profileId];
-        if (dashboard && dashboard !== source) {
-          source = dashboard;
-          try {
-            filled = withDashboardDefaults(dashboard);
-          } catch (error) {
-            logger.warn(
-              '[setCurrentProfile] Could not fill in defaults for profile:',
-              profileId,
-              error
-            );
-            filled = dashboard;
-          }
-        }
-        return {
-          ...contents,
-          [CURRENT_PROFILE_KEY]: profileId,
-          ...(dashboard && filled
-            ? { [DASHBOARDS_KEY]: { ...dashboards, [profileId]: filled } }
-            : {}),
-        };
-      },
-      () => {
-        if (getCurrentProfileId() !== profileId) emitBeforeProfileChange();
-      }
-    );
-    emitDashboardUpdated(getDashboard(profileId) ?? defaultDashboard);
-  } finally {
-    if (requestedProfile === request) requestedProfile = undefined;
-  }
-}

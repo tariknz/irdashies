@@ -22,7 +22,6 @@ export class KeybindingManager {
   private bindings: KeybindingsMap;
   private actionHandlers: Map<KeybindingActionId, () => void>;
   private hideState = false;
-  private recording = false;
   private registrationErrors: KeybindingRegistrationErrors = {};
 
   /** Owns the gamepad token -> action map, capture mode, and WebHID host. */
@@ -80,14 +79,14 @@ export class KeybindingManager {
   // module graph (electron isn't fully mocked in keybinding unit tests).
   private async cycleProfile(direction: 1 | -1): Promise<void> {
     try {
-      const { listProfiles, getRequestedProfileId, setCurrentProfile } =
+      const { listProfiles, getCurrentProfileId, setCurrentProfile } =
         await import('./storage/dashboards');
       const { getCycleProfiles } = await import('./storage/appSettings');
 
       const profiles = listProfiles();
       if (profiles.length < 2) return;
 
-      const currentId = getRequestedProfileId();
+      const currentId = getCurrentProfileId();
       const currentIndex = profiles.findIndex((p) => p.id === currentId);
       const cycle = getCycleProfiles();
 
@@ -105,7 +104,7 @@ export class KeybindingManager {
       // setCurrentProfile emits dashboardUpdated, which live-updates the
       // existing overlay windows (closeOrCreateWindows + publishMessage). No
       // destroy/recreate — see publishDashboardUpdates in dashboardBridge.
-      await setCurrentProfile(target.id);
+      setCurrentProfile(target.id);
     } catch (error) {
       logger.error('Error switching profile via keybind:', error);
     }
@@ -200,7 +199,6 @@ export class KeybindingManager {
    * first action owning a keyboard shortcut or aborting on a failed binding.
    */
   public registerAll(): void {
-    if (this.recording) return;
     const errors: KeybindingRegistrationErrors = {};
     const owners: Partial<KeybindingsMap> = {};
     this.gamepad.syncBindings(this.bindings);
@@ -277,13 +275,11 @@ export class KeybindingManager {
 
   /** Enter capture mode: the next pad presses are reported to `onCapture` for rebinding. */
   public startGamepadCapture(onCapture: (token: string) => void): void {
-    this.recording = true;
     this.gamepad.startCapture(onCapture);
   }
 
   /** Leave capture mode; pad presses resume triggering actions. */
   public stopGamepadCapture(): void {
-    this.recording = false;
     this.gamepad.stopCapture();
   }
 
@@ -316,11 +312,9 @@ export class KeybindingManager {
     if (handler) handler();
   }
 
-  public reloadBindings(
-    bindings: KeybindingsMap = getKeybindings()
-  ): KeybindingsMap {
+  public reloadBindings(): KeybindingsMap {
     this.unregisterAll();
-    this.bindings = bindings;
+    this.bindings = getKeybindings();
     this.registerAll();
     return this.bindings;
   }
