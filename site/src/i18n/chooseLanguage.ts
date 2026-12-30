@@ -6,12 +6,9 @@ import {
   selectableLanguages,
 } from '@irdashies/shared/i18n/languages';
 import { languagePath } from './languagePath';
-import { siteLanguage } from './siteLanguage';
+import { siteLanguage, startLanguage } from './siteLanguage';
 
 const STORAGE_KEY = 'irdashies:language';
-
-/** Show the page in English rather than keep it empty longer than this. */
-const START_TIMEOUT_MS = 2000;
 
 const available = (language: string | null): string | undefined =>
   language
@@ -63,22 +60,11 @@ export const initialLanguage = (): string =>
   available(savedLanguage()) ??
   closestLanguage(navigator.languages, languageCodes(availableLanguages));
 
-/**
- * Resolves once the texts have loaded, so the page does not show English
- * first. On a slow connection it does, and changes when they arrive.
- */
 export async function startSiteLanguage(): Promise<void> {
   const language = initialLanguage();
   showInAddress(language);
   window.addEventListener('popstate', keepInAddress);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([
-    siteLanguage.setLanguage(language),
-    new Promise((resolve) => {
-      timer = setTimeout(resolve, START_TIMEOUT_MS);
-    }),
-  ]);
-  clearTimeout(timer);
+  await startLanguage(language);
 }
 
 /** The visitor's choice: saved, and shown in the address. */

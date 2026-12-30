@@ -8,14 +8,13 @@ import {
   LAP_TRACE_SCHEMA_VERSION,
 } from '@irdashies/types';
 import { LanguageProvider } from '@irdashies/i18n';
-import { startPreviewLanguage } from '@irdashies/frontend/i18n/previewLanguage';
-import { windowLanguage } from '@irdashies/frontend/i18n/windowLanguage';
 import { LapTrace } from '@irdashies/frontend/components/LapTrace/LapTrace';
 import { createPreviewDashboardBridge } from '@irdashies/domain/widgetPreview/dashboardBridge';
 import { createPreviewFrameBridge } from '@irdashies/domain/widgetPreview/frameBridge';
 import { SampleBuffer } from '@irdashies/shared/lapTrace/lapSamples';
 import { DashboardReady } from '../components/DashboardReady';
-import { siteLanguage, useSiteT } from '../i18n/siteLanguage';
+import { followPage } from '../i18n/followPage';
+import { useSiteT } from '../i18n/siteLanguage';
 import { WidgetFrame } from './PreviewWidgetItem';
 import { corners } from './lapTraceCorners';
 import { best, driver } from './lapTraceLaps.json';
@@ -284,17 +283,6 @@ function LapTraceDemo({ corner }: { corner: Corner }) {
       </div>
     </div>
   );
-}
-
-/** The page that holds this frame gives the language, now and later. */
-async function followPage() {
-  if (window.parent === window) return;
-  const follow = () =>
-    siteLanguage.setLanguage(windowLanguage.getSnapshot().language);
-  // First, so a change while the texts load is not missed.
-  windowLanguage.subscribe(() => void follow());
-  await startPreviewLanguage();
-  await follow();
 }
 
 const root = document.getElementById('root');

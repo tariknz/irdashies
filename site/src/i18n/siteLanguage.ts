@@ -51,6 +51,24 @@ export const siteLanguage = createLanguageStore(translations, describePage);
 // Uses the file from the start, so a change of language always loads it.
 siteLanguage.getSnapshot().translator('site');
 
+/** Show the page in English rather than keep it empty longer than this. */
+const START_TIMEOUT_MS = 2000;
+
+/**
+ * Resolves once the texts have loaded, so the page does not show English
+ * first. On a slow connection it does, and changes when they arrive.
+ */
+export async function startLanguage(language: string): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    siteLanguage.setLanguage(language),
+    new Promise((resolve) => {
+      timer = setTimeout(resolve, START_TIMEOUT_MS);
+    }),
+  ]);
+  clearTimeout(timer);
+}
+
 const useSiteSnapshot = () =>
   useSyncExternalStore(siteLanguage.subscribe, siteLanguage.getSnapshot);
 
