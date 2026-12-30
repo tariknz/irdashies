@@ -71,11 +71,11 @@ const readConfig = async (): Promise<SimWidgetSupportConfig> => {
 
   let raw: unknown;
   try {
-    raw = JSON.parse(text);
+    raw = JSON.parse(text.replace(/^\uFEFF/, ''));
   } catch (error) {
     // A malformed file must not take the app down; fall back to the defaults
     // and say so, because the user's edit is silently not in effect.
-    logger.error(
+    logger.warn(
       `[simWidgetSupport] Failed to parse ${FILENAME}; using the defaults`,
       {
         reason: (error as Error)?.message,

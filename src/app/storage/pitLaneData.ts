@@ -99,7 +99,7 @@ export class PitLaneDataStore {
       const data = new Map<string, SavedPitLaneData>();
       try {
         const parsed: unknown = JSON.parse(
-          await fsp.readFile(this.filePath, 'utf8')
+          (await fsp.readFile(this.filePath, 'utf8')).replace(/^\uFEFF/, '')
         );
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
           throw new TypeError('Invalid pit lane data');
@@ -160,6 +160,13 @@ export class PitLaneDataStore {
     if (this.editing) return false;
     const { data, writable } = await this.load();
     if (this.editing) return false;
+    // Automatic learning can wait for a repair. The failed load already
+    // warned and released the cache so the next observation retries.
+    if (
+      !writable &&
+      markers.some(([, source]) => update[source] === 'confirmed')
+    )
+      return false;
     if (!writable)
       throw new Error(
         'Calibration file could not be read safely. Open or repair it before changing calibration.'
@@ -316,7 +323,7 @@ export class PitLaneDataStore {
     this.dirty = false;
     const previous = (await this.load()).data;
     const parsed: unknown = JSON.parse(
-      await fsp.readFile(this.filePath, 'utf8')
+      (await fsp.readFile(this.filePath, 'utf8')).replace(/^\uFEFF/, '')
     );
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
       throw new Error('Calibration must be a JSON object keyed by track ID.');

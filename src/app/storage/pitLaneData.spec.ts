@@ -29,6 +29,37 @@ afterEach(async () => {
 });
 
 describe('PitLaneDataStore', () => {
+  it('retains manual markers and other tracks in BOM-prefixed files on load and reload', async () => {
+    const tracks = {
+      ...original,
+      '47': { ...original['47'], pitEntrySource: 'manual' },
+    };
+    const bytes = '\uFEFF' + JSON.stringify(tracks);
+    await writeFile(file, bytes);
+    await store.update('10', { pitEntryPct: 0.7, pitEntrySource: 'confirmed' });
+    await store.flush();
+    expect(JSON.parse(await readFile(file, 'utf8'))).toMatchObject(tracks);
+    await store.prepareFile();
+    await writeFile(file, bytes);
+    await store.reload();
+    expect(await store.get('47')).toEqual(tracks['47']);
+  });
+
+  it('skips automatic learning until the damaged file is repaired', async () => {
+    const update = { pitEntryPct: 0.7, pitEntrySource: 'confirmed' } as const;
+    await writeFile(file, '{unfinished');
+    expect(await store.update('10', update)).toBe(false);
+    await store.flush();
+    expect(await readFile(file, 'utf8')).toBe('{unfinished');
+    await writeFile(file, JSON.stringify(original));
+    expect(await store.update('10', update)).toBe(true);
+    await store.flush();
+    expect(JSON.parse(await readFile(file, 'utf8'))).toMatchObject({
+      ...original,
+      '10': update,
+    });
+  });
+
   it('notifies listeners after learning, reloading and clearing a track', async () => {
     const changed = vi.fn();
     const unsubscribe = store.onChange(changed);
