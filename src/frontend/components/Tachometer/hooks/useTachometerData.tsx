@@ -27,6 +27,9 @@ export const useTachometerData = () => {
     const driver = drivers.find((d) => d.CarIdx === driverCarIdx);
     return driver?.CarPath;
   });
+  const shiftRpmIsEstimate = useSessionStore((state) =>
+    Boolean(state.session?.DriverInfo?.DriverCarSLShiftRPMIsEstimate)
+  );
 
   // Use car-specific maximum RPM from multiple sources in order of preference
   const maxRpm =
@@ -42,6 +45,7 @@ export const useTachometerData = () => {
     gear,
     maxRpm,
     shiftRpm,
+    shiftRpmIsEstimate,
     oilTemp,
     waterTemp,
     engineWarnings,

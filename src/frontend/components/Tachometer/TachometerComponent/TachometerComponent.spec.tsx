@@ -302,6 +302,7 @@ describe('Tachometer', () => {
         rpm={6545}
         maxRpm={8500}
         shiftRpm={8075}
+        shiftRpmIsEstimate
         gearRpmThresholds={[
           6545, 6060, 6060, 6180, 6300, 6420, 6420, 6300, 6180, 6060, 6060,
         ]}
@@ -322,7 +323,7 @@ describe('Tachometer', () => {
     const { container } = render(
       <Tachometer
         rpm={8700}
-        maxRpm={9000}
+        maxRpm={9263}
         shiftRpm={8800}
         gearRpmThresholds={[
           8525, 7000, 7100, 7200, 7300, 7400, 7400, 7300, 7200, 7100, 7000,
@@ -333,7 +334,8 @@ describe('Tachometer', () => {
     );
     const ledElements = container.querySelectorAll('.rounded-full.border');
 
-    // 8700 is below the known 8800 shift point, so no blink yet.
+    // 8800 matches 95% of 9263, but it is a known shift point, not a guess;
+    // 8700 is still below it, so no blink yet.
     expect((ledElements[0] as HTMLElement).style.backgroundColor).toBe(
       'rgb(0, 255, 0)'
     );

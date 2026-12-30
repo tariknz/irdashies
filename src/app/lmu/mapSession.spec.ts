@@ -125,6 +125,7 @@ describe('mapLmuSession', () => {
     const driverInfo = mapLmuSession(hypercar).DriverInfo;
     expect(driverInfo.DriverCarSLFirstRPM).toBe(8190);
     expect(driverInfo.DriverCarSLShiftRPM).toBe(8550);
+    expect(driverInfo.DriverCarSLShiftRPMIsEstimate).toBe(true);
     expect(driverInfo.DriverCarSLLastRPM).toBe(8730);
     expect(driverInfo.DriverCarSLBlinkRPM).toBe(8730);
   });
@@ -162,6 +163,7 @@ describe('mapLmuSession', () => {
     // The fixture's player drives the Ferrari 296 GT3.
     const driverInfo = mapLmuSession(fixture()).DriverInfo;
     expect(driverInfo.DriverCarSLShiftRPM).toBe(7300);
+    expect(driverInfo.DriverCarSLShiftRPMIsEstimate).toBe(false);
   });
 
   it('names each car by its model, apart from the livery', () => {

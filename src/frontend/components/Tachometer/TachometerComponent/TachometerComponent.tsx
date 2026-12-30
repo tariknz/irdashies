@@ -12,6 +12,8 @@ export interface TachometerProps {
   gear?: number;
   /** RPM when LEDs should blink purple (shift point) */
   shiftRpm?: number;
+  /** True when shiftRpm is the LMU 95% fallback, not a known shift point. */
+  shiftRpmIsEstimate?: boolean;
   /** Number of LED lights to display (default: 10) */
   numLights?: number;
   /** Whether to show RPM text display (default: true) */
@@ -49,6 +51,7 @@ export const Tachometer = ({
   gear = 0,
   engineWarnings = 0,
   shiftRpm = 0, // Optional shift RPM (DriverCarSLShiftRPM)
+  shiftRpmIsEstimate = false,
   numLights = 10,
   showRpmText = true,
   rpmOrientation = 'bottom',
@@ -88,15 +91,11 @@ export const Tachometer = ({
   // LMU guesses a shift point at 95% of the rev limit when a car has no known
   // shift point. With no reported rev limit that guess sits above the car's
   // bundled redline and can never be reached, so use the bundled threshold
-  // there. A real shift point still wins even above the bundled redline.
-  // Calculate effective thresholds with fallbacks. The real shift point wins
-  // over a palette's redline so the purple shift signal lands at shift time,
-  // not the rev limit.
+  // there. A known shift point still wins even above the bundled redline.
   const effectiveShiftRpm =
-    shiftRpm &&
+    shiftRpmIsEstimate &&
     bundledRedlineRpm !== undefined &&
-    shiftRpm > bundledRedlineRpm &&
-    shiftRpm === Math.round(maxRpm * 0.95)
+    shiftRpm > bundledRedlineRpm
       ? bundledRedlineRpm
       : shiftRpm || (bundledRedlineRpm ?? maxRpm * 0.9);
   // Blink from the shift point for every car; cars without their own blink
