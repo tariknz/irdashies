@@ -1,0 +1,8 @@
+{
+  "features.appearance.description": "Set fonts, text size, background colours and highlights for your overlays.",
+  "features.driverTags.description": "Mark drivers with custom colours and icons in Standings and Relative.",
+  "features.setupComparison.alt": "Three setup snapshots with changes in tyre pressure and temperature highlighted",
+  "lapTrace.position.value": "{{distance}} metres, {{speed}} kilometres per hour, gear {{gear}}",
+  "settingsPanel.minimize.ariaLabel": "Minimise settings",
+  "settingsPanel.minimize.tooltip": "Minimise settings to see the preview"
+}

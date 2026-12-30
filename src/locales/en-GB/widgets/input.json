@@ -1,0 +1,7 @@
+{
+  "manifest.steer.config.color.label": "Wheel Colour",
+  "settings.downshiftColor": "Downshift Colour",
+  "settings.flashColor": "Flash Colour",
+  "settings.flashGearShift.description": "Briefly colour the gear number on an upshift or downshift",
+  "settings.upshiftColor": "Upshift Colour"
+}

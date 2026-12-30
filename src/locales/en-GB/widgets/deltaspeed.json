@@ -1,0 +1,5 @@
+{
+  "manifest.scaleKph.description": "Delta at which the background reaches full colour. Lower values make small differences more visible.",
+  "manifest.scaleKph.label": "Full Colour At (km/h)",
+  "manifest.scaleMph.label": "Full Colour At (mph)"
+}

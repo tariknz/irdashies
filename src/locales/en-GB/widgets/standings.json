@@ -1,0 +1,21 @@
+{
+  "compound.currentUnknown": "Current tyre unknown",
+  "header.compound.short": "TYRE",
+  "manifest.avgLapTime.excludePitLaps.description": "Average the most recent eligible laps, skipping laps that include the pit lane. Opponent incident invalidations are not available in iRacing.",
+  "manifest.compound.history.description": "Show every pit stop, only compound changes, or just the latest tyre.",
+  "manifest.compound.history.label": "Tyre History",
+  "manifest.compound.iconStyle.label": "Tyre Icon",
+  "manifest.compound.iconStyle.options.original.label": "Original tyre",
+  "manifest.compound.iconStyle.options.ring.label": "Coloured ring",
+  "manifest.customClassOrdering.description": "If enabled, classes are ordered based on the class's leader's overall position (does not override class colours).",
+  "manifest.driverStandings.topDriverDivider.options.highlight.label": "Highlight Colour",
+  "manifest.driverStandings.topDriverDivider.options.theme.label": "Theme Colour",
+  "settings.bottomBorder.description": "Show a coloured bottom border beneath the class header row",
+  "settings.classInfoBackground.description": "Show a coloured background on the SOF and driver count badges",
+  "settings.classNameBackground.description": "Show a coloured background on the class name badge",
+  "settings.minimalLicenseBadge.description": "Use desaturated colours for the iRating/licence badge",
+  "settings.minimalLicenseBadge.title": "Minimal Licence Badge",
+  "settings.numberBackground.description": "Show a coloured background on the car number cell",
+  "settings.numberLeftBorder.description": "Show a coloured left border on the car number cell",
+  "settings.positionBackground.description": "Highlight the player's position cell with a coloured background"
+}

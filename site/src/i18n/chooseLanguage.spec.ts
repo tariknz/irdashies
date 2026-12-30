@@ -26,6 +26,7 @@ afterEach(() => {
 it.each([
   [['de-AT', 'en'], 'de'],
   [['nl', 'fr-CA', 'en'], 'fr'],
+  [['en-GB', 'en'], 'en-GB'],
   [['pt'], 'pt-BR'],
   [['pt-PT'], 'pt-PT'],
   [['zh-Hans'], 'zh-CN'],

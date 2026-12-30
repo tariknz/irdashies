@@ -1,0 +1,7 @@
+{
+  "confidence.worstCase": "Fuelling for <1>{{laps}}</1> laps (worst case)",
+  "consumptionGrid.fuelRatio.description": "Setup ratio → recommended ratio (litres per % of virtual energy)",
+  "manifest.fuelUnits.description": "Show fuel in litres or gallons.",
+  "manifest.fuelUnits.options.L.label": "Litres (L)",
+  "manifest.showFuelStatusBorder.label": "Show Border Colour"
+}

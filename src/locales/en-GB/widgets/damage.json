@@ -1,0 +1,8 @@
+{
+  "manifest.showCornerBadges.description": "Show the LF, RF, LR and RR badges under the car, coloured by each wheel and its suspension.",
+  "manifest.showCornerPct.label": "Show Tyre % In Corner Badges",
+  "manifest.showStats.description": "Show aero, body, suspension and tyre integrity bars and repair times under the silhouette.",
+  "manifest.showTyreWear.description": "Colour each wheel by its remaining tread. A puncture or a lost wheel still shows when off.",
+  "manifest.showTyreWear.label": "Show Tyre Wear",
+  "part.tyre": "Tyre"
+}

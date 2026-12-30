@@ -1,0 +1,9 @@
+{
+  "manifest.alwaysScroll.description": "Keep the strip continuously scrolling with your position pinned to the centre, even when all sectors fit in the widget.",
+  "settings.colorThresholds": "Colour Thresholds",
+  "settings.customizeThresholds.description": "Override the default colour thresholds (green: 0.5%, yellow: 1.0%).",
+  "settings.customizeThresholds.title": "Customise thresholds",
+  "settings.limitVisibleSectors.description": "Show only a fixed number of sectors at once. On tracks with more sectors, the widget becomes a sliding carousel centred on your current sector.",
+  "settings.maxSectorsShown.description": "Number of sector cards visible at once. The current sector is centred in the window.",
+  "settings.page.description": "Per-sector timing deltas coloured by performance."
+}

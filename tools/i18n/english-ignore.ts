@@ -47,7 +47,7 @@ export const IGNORE: readonly IgnoreRule[] = [
     reason:
       'Region codes, and the name and filler of the made-up test language',
     file: /shared\/i18n\/(languages|pseudo)\.ts$/,
-    text: /^(PT|AO|MZ|Pseudo \[Þšéûðö\]|one two three four five six seven eight nine ten)$/,
+    text: /^(PT|AO|MZ|GB|IE|AU|NZ|IN|ZA|Pseudo \[Þšéûðö\]|one two three four five six seven eight nine ten)$/,
   },
   {
     reason: 'Camera group names of the simulator',

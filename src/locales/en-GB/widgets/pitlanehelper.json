@@ -1,0 +1,5 @@
+{
+  "manifest.earlyPitboxThreshold.description": "Distance from pitbox to trigger warning (metres)",
+  "manifest.showInputsPhase.options.always.label": "Always (in the pit lane)",
+  "settings.calibration.intro": "irDashies starts with Lovely Track Data and uses older saved positions where markers are missing. Two crossings within 5 metres of each other confirm a new entry or exit position."
+}
