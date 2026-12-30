@@ -14,12 +14,12 @@ const TICKS_PER_SECOND = 60;
 const CONTROL_RATE = channelRegistry['driver-controls.snapshot'].defaultRateHz;
 // Order matches the video. Durations come from each cut's 60 Hz telemetry.
 export const RACE_SCENES = [
-  { start: 0, label: 'Multiclass traffic', widgets: [] },
-  { start: 30, label: 'Slow car ahead', widgets: [] },
-  { start: 43, label: 'Pit stop', widgets: ['fuel', 'pitlanehelper'] },
-  { start: 93, label: 'Off-track', widgets: ['tachometer'] },
-  { start: 108, label: 'Turn 1 incident', widgets: ['flag'] },
-  { start: 123, label: 'Race finish', widgets: ['flag', 'fuel'] },
+  { start: 0, id: 'traffic', widgets: [] },
+  { start: 30, id: 'slowCar', widgets: [] },
+  { start: 43, id: 'pitStop', widgets: ['fuel', 'pitlanehelper'] },
+  { start: 93, id: 'offTrack', widgets: ['tachometer'] },
+  { start: 108, id: 'incident', widgets: ['flag'] },
+  { start: 123, id: 'finish', widgets: ['flag', 'fuel'] },
 ] as const;
 export type RaceScene = (typeof RACE_SCENES)[number];
 type InputRow = [number, number, number, number, number];
@@ -176,6 +176,7 @@ async function loadClip(
     throw new Error('Missing reference lap');
   const reference: LapTraceRecord = {
     schemaVersion: LAP_TRACE_SCHEMA_VERSION,
+    // eslint-disable-next-line architecture/translated-ui-text -- the widget words it by the kind of lap
     source: { kind: 'best', label: 'Personal Best', importedAt: 0 },
     trackId: WeekendInfo.TrackID,
     trackConfigName: WeekendInfo.TrackConfigName ?? '',

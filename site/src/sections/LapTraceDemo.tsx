@@ -12,6 +12,7 @@ import { createPreviewDashboardBridge } from '@irdashies/domain/widgetPreview/da
 import { createPreviewFrameBridge } from '@irdashies/domain/widgetPreview/frameBridge';
 import { SampleBuffer } from '@irdashies/shared/lapTrace/lapSamples';
 import { DashboardReady } from '../components/DashboardReady';
+import { useSiteT } from '../i18n/siteLanguage';
 import { WidgetFrame } from './PreviewWidgetItem';
 import { corners } from './lapTraceCorners';
 import { best, driver } from './lapTraceLaps.json';
@@ -25,6 +26,8 @@ const { bridge } = createPreviewDashboardBridge(defaultDashboard, {
   demoMode: false,
   simulator: 'iracing',
 });
+const TRACK = 'Road Atlanta';
+const CAR = 'BMW M4 GT3';
 const trackLengthM = 4056.9;
 const stepM = 2.5;
 const lastIndex = 500 / stepM;
@@ -56,6 +59,7 @@ async function seedLaps() {
   fill(reference, best);
   store.showDemoReference({
     schemaVersion: LAP_TRACE_SCHEMA_VERSION,
+    // eslint-disable-next-line architecture/translated-ui-text -- the widget words it by the kind of lap
     source: { kind: 'best', label: 'Personal best', importedAt: 0 },
     trackId: 127,
     trackConfigName: 'Full',
@@ -208,6 +212,7 @@ function usePlayback(corner: Corner) {
 
 function LapTraceDemo({ corner }: { corner: Corner }) {
   const { panel, playing, position, index, toggle, seek } = usePlayback(corner);
+  const t = useSiteT();
   const gear = driver.gear[index];
   const speed = Math.round(driver.speed[index] * 0.036);
   return (
@@ -219,8 +224,8 @@ function LapTraceDemo({ corner }: { corner: Corner }) {
         <div className="flex items-center gap-1.5 min-[375px]:gap-3">
           <Circuit start={corner.startM} position={position} />
           <div>
-            <h3 className="text-sm font-bold sm:text-lg">Road Atlanta</h3>
-            <p className="text-xs text-slate-400 sm:text-sm">BMW M4 GT3</p>
+            <h3 className="text-sm font-bold sm:text-lg">{TRACK}</h3>
+            <p className="text-xs text-slate-400 sm:text-sm">{CAR}</p>
           </div>
         </div>
         <div className="flex items-center gap-2 sm:gap-4">
@@ -231,7 +236,7 @@ function LapTraceDemo({ corner }: { corner: Corner }) {
             </span>
           </span>
           <span
-            aria-label={'Gear ' + gear}
+            aria-label={t('lapTrace.gear.ariaLabel', { gear })}
             className="grid size-8 place-content-center rounded-md border border-slate-600 bg-slate-800 text-lg font-bold sm:size-10 sm:text-2xl"
           >
             {gear}
@@ -244,7 +249,7 @@ function LapTraceDemo({ corner }: { corner: Corner }) {
       <div className="flex items-center gap-3">
         <button
           type="button"
-          aria-label={playing ? 'Pause lap trace' : 'Play lap trace'}
+          aria-label={t(playing ? 'lapTrace.pause' : 'lapTrace.play')}
           onClick={toggle}
           className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-md bg-slate-800 hover:bg-slate-700"
         >
@@ -260,18 +265,16 @@ function LapTraceDemo({ corner }: { corner: Corner }) {
           max={lastIndex}
           value={Math.round(position)}
           onChange={(e) => seek(e.currentTarget.valueAsNumber)}
-          aria-label="Position through the corner"
-          aria-valuetext={
-            Math.round(position * stepM) +
-            ' metres, ' +
-            speed +
-            ' kilometres per hour, gear ' +
-            gear
-          }
+          aria-label={t('lapTrace.position.ariaLabel')}
+          aria-valuetext={t('lapTrace.position.value', {
+            distance: Math.round(position * stepM),
+            speed,
+            gear,
+          })}
           className="h-1.5 min-w-0 flex-1 cursor-pointer accent-red-500"
         />
         <span className="whitespace-nowrap text-xs text-slate-300 sm:text-sm">
-          Lap 3 · 1:21.260
+          {t('lapTrace.lap', { lap: 3, time: '1:21.260' })}
         </span>
       </div>
     </div>

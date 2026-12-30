@@ -1,0 +1,43 @@
+import { useSyncExternalStore } from 'react';
+import {
+  createTranslations,
+  type Catalogue,
+  type Translate,
+} from '@irdashies/shared/i18n/translations';
+import { createLanguageStore } from '@irdashies/shared/i18n/languageStore';
+
+// Only the page's own texts. The app's store in `@irdashies/i18n` bundles every
+// English widget file, so it stays in the previews, which load when needed.
+const translations = createTranslations({
+  english: import.meta.glob<Catalogue>('../../../src/locales/en/site.json', {
+    eager: true,
+    import: 'default',
+  }),
+  loaders: import.meta.glob<Catalogue>(
+    ['../../../src/locales/*/site.json', '!../../../src/locales/en/site.json'],
+    { import: 'default' }
+  ),
+  onLoadError: (file, error) =>
+    console.error(`[Language] Could not load ${file}`, error),
+});
+
+/** As in `index.html`, for the browser tab, screen readers and fonts. */
+function describePage(language: string) {
+  const t = siteLanguage.getSnapshot().translator('site');
+  document.documentElement.lang = language;
+  document.title = t('page.title');
+  document
+    .querySelector('meta[name="description"]')
+    ?.setAttribute('content', t('page.description'));
+}
+
+/** The language of the page. Starts in English, synchronously. */
+export const siteLanguage = createLanguageStore(translations, describePage);
+// Uses the file from the start, so a change of language always loads it.
+siteLanguage.getSnapshot().translator('site');
+
+const useSiteSnapshot = () =>
+  useSyncExternalStore(siteLanguage.subscribe, siteLanguage.getSnapshot);
+
+/** The page's texts, from `src/locales/<language>/site.json`. */
+export const useSiteT = (): Translate => useSiteSnapshot().translator('site');

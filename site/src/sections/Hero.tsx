@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { DownloadSimple, CaretDown } from '@phosphor-icons/react';
 import { trackSiteEvent } from '../utils/siteAnalytics';
+import { SiteTrans } from '../i18n/SiteTrans';
+import { useSiteT } from '../i18n/siteLanguage';
 
 const SPEED_LINE_WIDTHS = [112, 167, 93, 185, 140, 158];
 
@@ -9,6 +11,17 @@ const LATEST_RELEASE_API_URL =
   'https://api.github.com/repos/tariknz/irdashies/releases/latest';
 const DOWNLOAD_URL_CACHE_KEY = 'irdashies:latest-setup-url';
 const RELEASE_VERSION_CACHE_KEY = 'irdashies:latest-release-version';
+
+const SUPPORT_LINK = {
+  1: (
+    <a
+      href="https://github.com/tariknz/irdashies#supported-simulators"
+      target="_blank"
+      rel="noopener noreferrer"
+      className="underline underline-offset-4 hover:text-white"
+    />
+  ),
+};
 
 function readCachedValue(key: string) {
   try {
@@ -65,6 +78,7 @@ function useLatestRelease() {
 export function Hero() {
   const speedLineWidths = useMemo(() => SPEED_LINE_WIDTHS, []);
   const { url: downloadUrl, version } = useLatestRelease();
+  const t = useSiteT();
 
   return (
     <section className="relative min-h-[600px] sm:min-h-[70vh] py-20 flex items-center justify-center overflow-hidden">
@@ -118,19 +132,10 @@ export function Hero() {
 
         {/* Tagline */}
         <p className="text-base text-slate-300 mb-3 max-w-xl mx-auto">
-          Free, open-source iRacing overlays. Standings, track maps, fuel
-          strategy, and input traces.
+          {t('hero.tagline')}
         </p>
         <p className="text-sm text-slate-400 mb-8">
-          Le Mans Ultimate support is in beta.{' '}
-          <a
-            href="https://github.com/tariknz/irdashies#supported-simulators"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline underline-offset-4 hover:text-white"
-          >
-            Supported widgets & setup
-          </a>
+          <SiteTrans i18nKey="hero.lmuBeta" components={SUPPORT_LINK} />
         </p>
 
         {/* CTAs */}
@@ -151,13 +156,13 @@ export function Hero() {
               className="inline-flex items-center gap-2 px-8 py-3 bg-red-600 hover:bg-red-700 text-white font-bold uppercase tracking-wide text-sm rounded-sm transition-colors"
             >
               <DownloadSimple size={20} weight="bold" />
-              Download
+              {t('hero.download')}
             </a>
             <a
               href="#preview"
               className="inline-flex items-center gap-2 px-8 py-3 border border-slate-600 hover:border-slate-400 text-slate-300 hover:text-white font-bold uppercase tracking-wide text-sm rounded-sm transition-colors"
             >
-              See it in action
+              {t('hero.seeItInAction')}
               <CaretDown size={16} weight="bold" />
             </a>
           </div>
@@ -168,9 +173,10 @@ export function Hero() {
               rel="noopener noreferrer"
               className="hover:text-white underline underline-offset-4 transition-colors"
             >
-              {version ?? 'Release notes'}
+              {version ?? t('hero.releaseNotes')}
             </a>
-            {' · Automatic updates'}
+            {' · '}
+            {t('hero.automaticUpdates')}
           </p>
         </div>
       </div>

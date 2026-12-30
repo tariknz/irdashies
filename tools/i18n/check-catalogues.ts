@@ -112,6 +112,7 @@ export function checkCatalogues(
     'common',
     'settings',
     'main',
+    'site',
     ...options.widgetIds.map((id) => `widgets/${id}`),
   ]);
 

@@ -97,6 +97,18 @@ export default defineConfig([
     },
   },
   {
+    files: ['site/src/**/*.{ts,tsx}'],
+    ignores: [
+      '**/*.spec.*',
+      '**/*.stories.*',
+      // The page does not use these two.
+      '**/sections/{CoachMarks,HowItWorks}.tsx',
+    ],
+    rules: {
+      'architecture/translated-ui-text': ['error', { interface: true }],
+    },
+  },
+  {
     files: ['src/app/storage/**/*.{ts,tsx}'],
     ignores: ['**/*.spec.*'],
     rules: { 'architecture/async-storage': 'error' },
