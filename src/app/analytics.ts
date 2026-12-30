@@ -49,12 +49,17 @@ const DEDUP_MAX_ENTRIES = 5000;
  */
 export const withSimulatorOnException = (
   event: EventMessage,
-  simulator: ActiveSimulator | undefined
+  simulator: ActiveSimulator | undefined,
+  version?: string
 ): EventMessage =>
   event.event === '$exception'
     ? {
         ...event,
-        properties: { ...event.properties, simulator: simulator ?? null },
+        properties: {
+          ...event.properties,
+          simulator: simulator ?? null,
+          ...(version ? { version } : {}),
+        },
       }
     : event;
 
@@ -128,6 +133,7 @@ export class PostHogProvider implements AnalyticsProvider {
 
 export class Analytics {
   private provider: AnalyticsProvider | null = null;
+  private appVersion?: string;
   private userId: string | undefined;
   private pendingUserId: string | undefined;
   private radarPoleSideTask: Promise<void> | undefined;
@@ -177,7 +183,11 @@ export class Analytics {
       disableGeoip: false,
       enableExceptionAutocapture: true,
       beforeSend: (event) =>
-        withSimulatorOnException(event, this.connectedSimulator),
+        withSimulatorOnException(
+          event,
+          this.connectedSimulator,
+          this.appVersion
+        ),
     });
 
     this.provider = new PostHogProvider(posthog);
@@ -223,6 +233,7 @@ export class Analytics {
    * between sessions, in demo mode or on a tape.
    */
   setupLogTransport(version: string): void {
+    this.appVersion = version;
     if (!this.provider || getAnalyticsOptOut()) return;
 
     // Resolve identity before installing the transport: storage diagnostics
