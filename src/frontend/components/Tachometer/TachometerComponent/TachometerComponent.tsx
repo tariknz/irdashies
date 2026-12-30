@@ -421,7 +421,7 @@ export const Tachometer = ({
 
         <div
           id="ledcontainer"
-          className={`bg-slate-800/(--bg-opacity) flex items-center justify-center rounded-full`}
+          className={`bg-slate-800/(--bg-opacity) flex relative items-center justify-center rounded-full`}
           style={{
             ['--bg-opacity' as string]: `${opacity ?? 80}%`,
             padding: `4px min(40cqh, ${(42.5 / Math.max(effectiveNumLights, 10)).toFixed(2)}cqw)`,

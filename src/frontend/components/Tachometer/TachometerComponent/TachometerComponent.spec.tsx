@@ -364,6 +364,19 @@ describe('Tachometer', () => {
     expect(screen.getByLabelText('LED 1')).toHaveClass('transition-all');
   });
 
+  it('anchors the horizontal RPM box to the LED bar', () => {
+    const { container } = render(
+      <Tachometer
+        rpm={4000}
+        maxRpm={8000}
+        shiftRpm={7000}
+        rpmOrientation="horizontal"
+      />
+    );
+
+    expect(container.querySelector('#ledcontainer')).toHaveClass('relative');
+  });
+
   it('keeps the limiter timer running when RPM crosses the shift point', () => {
     vi.useFakeTimers();
     const { rerender } = render(
