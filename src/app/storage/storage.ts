@@ -2,6 +2,8 @@ import { app } from 'electron';
 import fs from 'node:fs';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { reportStorageResult } from './storageStatus';
 import logger from '../logger';
 
 const dataPath = app.getPath('userData');
@@ -17,13 +19,46 @@ const writeQueue = new Map<string, Promise<void>>();
 // reading the file and so not yet in writeQueue.
 const pendingAsyncWrites = new Set<Promise<void>>();
 
+// Share one pending save per file while drag events outpace disk writes.
+const queued = new Map<string, Promise<void>>();
+
 const persist = (filePath: string): Promise<void> => {
+  const pending = queued.get(filePath);
+  if (pending) return pending;
   const previous = writeQueue.get(filePath) ?? Promise.resolve();
-  const next = previous
-    .catch(() => undefined)
-    .then(() =>
-      fsp.writeFile(filePath, JSON.stringify(cache.get(filePath)), 'utf8')
-    );
+  const next = previous.then(async () => {
+    queued.delete(filePath);
+    const temp = filePath + '.' + process.pid + '.tmp';
+    const contents = cache.get(filePath);
+    const bytes = JSON.stringify(contents);
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await fsp.writeFile(temp, bytes, 'utf8');
+        // A synchronous settings save already wrote a newer snapshot.
+        if (cache.get(filePath) !== contents) {
+          await fsp.unlink(temp).catch(() => undefined);
+          return;
+        }
+        await fsp.rename(temp, filePath);
+        if (filePath === FILEPATH) reportStorageResult('config');
+        return;
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        const retryable =
+          code === 'UNKNOWN' ||
+          code === 'EBUSY' ||
+          code === 'EACCES' ||
+          code === 'EPERM';
+        if (attempt >= 2 || !retryable) {
+          await fsp.unlink(temp).catch(() => undefined);
+          if (filePath === FILEPATH) reportStorageResult('config', error);
+          throw error;
+        }
+        await delay(50 * (attempt + 1));
+      }
+    }
+  });
+  queued.set(filePath, next);
   const tail = next.catch(() => undefined);
   writeQueue.set(filePath, tail);
   void tail.then(() => {
@@ -37,10 +72,13 @@ export const writeData = (
   value: unknown,
   filePath: string = FILEPATH
 ) => {
-  const contents = cache.get(filePath) ?? parseData(filePath);
-  contents[key] = value;
-  cache.set(filePath, contents);
+  const contents = {
+    ...(cache.get(filePath) ?? parseData(filePath, true)),
+    [key]: value,
+  };
   fs.writeFileSync(filePath, JSON.stringify(contents));
+  cache.set(filePath, contents);
+  if (filePath === FILEPATH) reportStorageResult('config');
   // An async write still in flight may land after this one with older data;
   // queue a rewrite of the latest contents behind it.
   if (writeQueue.has(filePath)) {
@@ -83,9 +121,7 @@ const writeDataAsyncInner = async (
   value: unknown,
   filePath: string
 ): Promise<void> => {
-  const loaded = cache.has(filePath)
-    ? undefined
-    : await parseDataAsync(filePath);
+  const loaded = cache.has(filePath) ? undefined : await loadContents(filePath);
   // Re-check after the await: another writer may have populated the cache.
   const contents = cache.get(filePath) ?? loaded ?? {};
   contents[key] = value;
@@ -95,10 +131,11 @@ const writeDataAsyncInner = async (
 
 export const readData = <T>(
   key: string,
-  filePath: string = FILEPATH
+  filePath: string = FILEPATH,
+  onReadError?: () => T
 ): T | undefined => {
   const contents = cache.get(filePath) ?? parseData(filePath);
-  return contents[key] as T;
+  return contents ? (contents[key] as T) : onReadError?.();
 };
 
 export const readDataAsync = async <T>(
@@ -125,7 +162,7 @@ const toContents = (raw: unknown): Contents => {
 const loadContents = async (filePath: string): Promise<Contents> => {
   try {
     const data = await fsp.readFile(filePath, 'utf8');
-    return toContents(JSON.parse(data));
+    return toContents(JSON.parse(data.replace(/^\uFEFF/, '')));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
     throw error;
@@ -142,14 +179,19 @@ const parseDataAsync = async (filePath: string): Promise<Contents> => {
   }
 };
 
-const parseData = (filePath: string): Contents => {
-  const defaultData: Contents = {};
+const parseData = (
+  filePath: string,
+  forWrite = false
+): Contents | undefined => {
   try {
     const data = fs.readFileSync(filePath, 'utf8');
-    return toContents(JSON.parse(data));
+    const contents = toContents(JSON.parse(data.replace(/^\uFEFF/, '')));
+    cache.set(filePath, contents);
+    return contents;
   } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
+    if (forWrite) throw error;
     logger.warn('Failed to read config file', error);
-    logger.warn('Creating new config file');
-    return defaultData;
+    return undefined;
   }
 };

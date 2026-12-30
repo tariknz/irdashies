@@ -34,7 +34,8 @@ import {
   getOrCreateDefaultDashboardForProfile,
   withDashboardDefaults,
 } from '../../storage/dashboards';
-import { writeData } from '../../storage/storage';
+import { writeDataAsync } from '../../storage/storage';
+import { storageErrorCode } from '../../storage/storageStatus';
 import {
   getWheelImageAsDataUrl,
   saveWheelImage,
@@ -122,9 +123,36 @@ const getEditableDriverTagSettings = () =>
 const dashboardUpdateCallbacks = new Set<DashboardUpdateListener>();
 const demoModeCallbacks = new Set<(isDemoMode: boolean) => void>();
 
-/**
- * Main dashboard bridge instance exposed to component server
- */
+async function persistDashboard(
+  id: string,
+  dashboard: DashboardLayout,
+  saveId?: string,
+  layoutOnly = false
+) {
+  try {
+    if (layoutOnly) {
+      await writeDataAsync('dashboards', {
+        ...listDashboards(),
+        [id]: dashboard,
+      });
+      return dashboard;
+    }
+    return await saveDashboard(id, dashboard, saveId, writeDataAsync);
+  } catch (error) {
+    logger.error('Failed to persist dashboard settings', {
+      code: storageErrorCode(error),
+    });
+  }
+}
+
+function isLatestSave(
+  id: string,
+  saved: DashboardLayout | undefined
+): saved is DashboardLayout {
+  return !!saved && getDashboard(id) === saved;
+}
+
+/** Main dashboard bridge instance exposed to component server. */
 export const dashboardBridge: DashboardBridge = {
   onEditModeToggled: () => {
     // Not used by component server, but required by interface
@@ -137,15 +165,19 @@ export const dashboardBridge: DashboardBridge = {
   reloadDashboard: () => {
     // Not used by component server
   },
-  saveDashboard: (
+  saveDashboard: async (
     dashboard: DashboardLayout,
     options?: SaveDashboardOptions
   ) => {
     const targetProfileId = options?.profileId || getCurrentProfileId();
     const saveId = readSaveId(options);
-    saveDashboard(targetProfileId, dashboard, saveId);
-    const savedDashboard =
-      getDashboard(targetProfileId) ?? withDashboardDefaults(dashboard);
+    const savedDashboard = await persistDashboard(
+      targetProfileId,
+      dashboard,
+      saveId
+    );
+    // Browser and OBS clients can pin a profile independently of Electron.
+    if (!isLatestSave(targetProfileId, savedDashboard)) return;
     if (dashboardUpdateCallbacks.size > 0) {
       dashboardUpdateCallbacks.forEach((callback) => {
         try {
@@ -342,7 +374,11 @@ export async function publishDashboardUpdates(
   });
   ipcMain.on(
     'saveDashboard',
-    (_, savedDashboard: DashboardLayout, options?: SaveDashboardOptions) => {
+    async (
+      _,
+      savedDashboard: DashboardLayout,
+      options?: SaveDashboardOptions
+    ) => {
       const currentProfileId = getCurrentProfileId();
       if (
         options?.profileId !== undefined &&
@@ -360,12 +396,18 @@ export async function publishDashboardUpdates(
         ? withDashboardDefaults(savedDashboard)
         : savedDashboard;
       const saveId = readSaveId(options);
-      // For layout-only changes (drag/resize), skip the window refresh
+      const saved = await persistDashboard(
+        currentProfileId,
+        dashboard,
+        saveId,
+        options?.skipWindowRefresh
+      );
+      if (
+        currentProfileId !== getCurrentProfileId() ||
+        !isLatestSave(currentProfileId, saved)
+      )
+        return;
       if (options?.skipWindowRefresh) {
-        // Save without emitting event to avoid window recreation
-        const existingDashboards = listDashboards();
-        existingDashboards[currentProfileId] = dashboard;
-        writeData('dashboards', existingDashboards);
         // Create windows for any new displays the widget may have been dragged to
         overlayManager.ensureDisplayWindows(dashboard);
         overlayManager.publishMessage(
@@ -377,9 +419,8 @@ export async function publishDashboardUpdates(
         return;
       }
 
-      saveDashboard(currentProfileId, dashboard, saveId);
       if (options?.forceReload) {
-        overlayManager.forceRefreshOverlays(dashboard);
+        overlayManager.forceRefreshOverlays(saved);
       }
     }
   );
