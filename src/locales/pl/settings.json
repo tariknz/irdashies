@@ -982,7 +982,7 @@
   "updates.restartAndInstall": "Uruchom ponownie i zainstaluj",
   "updates.restartError": "Nie udało się ponownie uruchomić irDashies w celu instalacji aktualizacji. Spróbuj ponownie.",
   "updates.startError": "Nie udało się rozpocząć aktualizacji. Spróbuj ponownie.",
-  "updates.title": "Odświeżanie",
+  "updates.title": "Aktualizacje",
   "updates.unavailable": "Niedostępne",
   "updates.unsupported": "Ta kompilacja nie obsługuje aktualizacji w aplikacji.",
   "wheelImage.drop": "Przeciągnij tutaj PNG swojej kierownicy",

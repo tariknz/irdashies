@@ -1,7 +1,7 @@
 {
   "manifest.fontSize.description": "Podstawowy rozmiar czcionki nazw zakrętów (px)",
   "manifest.fontSize.label": "Rozmiar czcionki",
-  "manifest.showCornerNumber.description": "Pokazuje odznakę z numerem zakrętu (np. Z1, Z3)",
+  "manifest.showCornerNumber.description": "Pokazuje odznakę z numerem zakrętu (np. T1, T3)",
   "manifest.showCornerNumber.label": "Pokazuj numer zakrętu",
   "manifest.showProgressBar.description": "Pokazuje postęp w bieżącym odcinku",
   "manifest.showProgressBar.label": "Pokazuj pasek postępu",

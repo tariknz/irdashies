@@ -1,7 +1,7 @@
 {
   "ariaLabel": "Szybsze auta z tyłu",
   "class.unavailable": "Klasa niedostępna",
-  "gap.ariaLabel": "{{seconds}} sekund z tyłu",
+  "gap.ariaLabel": "{{seconds}} sekundy z tyłu",
   "gap.unavailable.ariaLabel": "Odstęp niedostępny",
   "manifest.alignDriverBoxes.label": "Wyrównanie pól kierowców",
   "manifest.alignDriverBoxes.options.Bottom.label": "Do dołu widgetu",
@@ -46,7 +46,7 @@
   "position.unavailable.ariaLabel": "Pozycja w klasie niedostępna",
   "row.classPosition": "pozycja w klasie {{position}}",
   "row.classPositionUnavailable": "pozycja w klasie niedostępna",
-  "settings.distanceThreshold.description": "Minimalny odstęp do szybszego auta, zanim zostanie ono pokazane. Mniejsze wartości pokazują auta bliżej za Tobą.",
+  "settings.distanceThreshold.description": "Maksymalny odstęp, przy którym nakładka pokazuje szybsze auto jadące za Tobą. Mniejsza wartość ogranicza widok do bliższych aut.",
   "settings.distanceThreshold.title": "Próg odstępu",
   "settings.item.class": "Klasa",
   "settings.page.description": "Skonfiguruj widget wykrywający szybsze auta.",
