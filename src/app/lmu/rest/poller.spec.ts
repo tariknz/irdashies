@@ -334,6 +334,30 @@ describe('createLmuRestPoller', () => {
     poller.stop();
   });
 
+  it('invalidates the transport for a reset task and on deactivation', async () => {
+    const invalidate = vi.fn();
+    const resetTransport = vi.fn();
+    const { transport } = makeTransport(() => ok('{"total":30}'));
+    const invalidatedTransport: LmuRestTransport = Object.assign(transport, {
+      invalidate,
+      reset: resetTransport,
+    });
+    const poller = createLmuRestPoller({
+      data: createLmuRestData(),
+      transport: invalidatedTransport,
+      tasks: [repeatTask],
+    });
+
+    poller.setActive(true);
+    await advance(0);
+    poller.resetTask('repeat');
+    expect(invalidate).toHaveBeenCalledWith('/rest/strategy/pitstop-estimate');
+
+    poller.setActive(false);
+    expect(resetTransport).toHaveBeenCalledTimes(1);
+    poller.stop();
+  });
+
   it('drops a response requested before invalidateOnce and asks again', async () => {
     const data = createLmuRestData();
     const pending: ((response: LmuRestResponse) => void)[] = [];

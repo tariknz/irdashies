@@ -70,7 +70,16 @@ export type LmuRestResponse =
     };
 
 /** Injected so specs drive the poller with no server and no sockets. */
-export type LmuRestTransport = (path: string) => Promise<LmuRestResponse>;
+export interface LmuRestTransport {
+  (path: string): Promise<LmuRestResponse>;
+  /**
+   * Drops any cached body for a path when its task is reset at a session
+   * boundary, so a replay cannot serve the previous session's answer again.
+   */
+  invalidate?: (path: string) => void;
+  /** Forgets per-session cache state when the sim disconnects. */
+  reset?: () => void;
+}
 
 export interface LmuRestPollerLogger {
   info: (message: string) => void;
@@ -534,6 +543,7 @@ export function createLmuRestPoller({
         tasks.forEach((task) => {
           stateOf(task).intervalMs = task.baseIntervalMs;
         });
+        transport.reset?.();
         return;
       }
       startAll();
@@ -558,6 +568,7 @@ export function createLmuRestPoller({
       const task = tasks.find((candidate) => candidate.id === taskId);
       if (!task) return;
       generation += 1;
+      transport.invalidate?.(task.path);
       for (const output of task.outputs) {
         if (!output.clear) continue;
         output.clear(data);

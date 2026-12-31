@@ -58,6 +58,64 @@ describe('createLmuTapeRestTransport', () => {
     });
   });
 
+  describe('session invalidation', () => {
+    it('withholds the previous session body until the tape serves a new one', async () => {
+      let body: string | null = '{"0":"1"}';
+      const transport = createLmuTapeRestTransport({
+        readRest: () => body,
+      });
+      await expect(transport('/rest/watch/standings')).resolves.toEqual({
+        ok: true,
+        body: '{"0":"1"}',
+      });
+
+      transport.invalidate?.('/rest/watch/standings');
+      await expect(transport('/rest/watch/standings')).resolves.toEqual({
+        ok: false,
+        reason: 'pending',
+      });
+
+      body = '{"0":"2"}';
+      await expect(transport('/rest/watch/standings')).resolves.toEqual({
+        ok: true,
+        body: '{"0":"2"}',
+      });
+    });
+
+    it('serves a new-session body that landed before invalidation', async () => {
+      let body: string | null = '{"0":"1"}';
+      const transport = createLmuTapeRestTransport({
+        readRest: () => body,
+      });
+      await transport('/rest/watch/standings');
+      body = '{"0":"2"}';
+
+      transport.invalidate?.('/rest/watch/standings');
+      await expect(transport('/rest/watch/standings')).resolves.toEqual({
+        ok: true,
+        body: '{"0":"2"}',
+      });
+    });
+
+    it('forgets stale state on reset, so a looped replay starts clean', async () => {
+      const transport = createLmuTapeRestTransport({
+        readRest: () => '{"0":"1"}',
+      });
+      await transport('/rest/watch/standings');
+      transport.invalidate?.('/rest/watch/standings');
+      await expect(transport('/rest/watch/standings')).resolves.toEqual({
+        ok: false,
+        reason: 'pending',
+      });
+
+      transport.reset?.();
+      await expect(transport('/rest/watch/standings')).resolves.toEqual({
+        ok: true,
+        body: '{"0":"1"}',
+      });
+    });
+  });
+
   describe('a recorded failure', () => {
     const served = (body: string) =>
       createLmuTapeRestTransport({ readRest: () => body })(

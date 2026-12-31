@@ -61,7 +61,12 @@ const recordedFailure = (body: string): LmuRestResponse | undefined => {
 export function createLmuTapeRestTransport(
   source: LmuTapeRestSource
 ): LmuRestTransport {
-  return (path: string): Promise<LmuRestResponse> => {
+  const served = new Map<string, string>();
+  const stale = new Map<string, string>();
+
+  const transport: LmuRestTransport = (
+    path: string
+  ): Promise<LmuRestResponse> => {
     let body: string | null;
     try {
       body = source.readRest(path);
@@ -71,6 +76,32 @@ export function createLmuTapeRestTransport(
       return Promise.resolve({ ok: false, reason: 'network' });
     }
     if (body === null) return Promise.resolve({ ok: false, reason: 'pending' });
+    if (stale.get(path) === body) {
+      return Promise.resolve({ ok: false, reason: 'pending' });
+    }
+    stale.delete(path);
+    served.set(path, body);
     return Promise.resolve(recordedFailure(body) ?? { ok: true, body });
   };
+
+  transport.invalidate = (path: string) => {
+    const last = served.get(path);
+    if (last === undefined) return;
+    let current: string | null;
+    try {
+      current = source.readRest(path);
+    } catch {
+      current = null;
+    }
+    // Keep the previous answer out until the tape records a new one. If the
+    // new session's record already landed before this boundary, serve it.
+    if (current === last) stale.set(path, last);
+  };
+
+  transport.reset = () => {
+    served.clear();
+    stale.clear();
+  };
+
+  return transport;
 }
