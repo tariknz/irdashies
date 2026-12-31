@@ -20,8 +20,10 @@ function localSpeed(
   const n = lap.pointsCount;
   if (n < 5) return 0;
   const centre = Math.floor(pct * n);
-  const a = (centre + n - 2) % n;
-  const b = (centre + 2) % n;
+  // Keep the comparison local even on the coarser replay trace.
+  const radius = Math.max(1, Math.round((20 * n) / length));
+  const a = (centre + n - radius) % n;
+  const b = (centre + radius) % n;
   const wrap = b < a;
   const distance =
     (lap.pointPos[b] - lap.pointPos[a] + (wrap ? 1 : 0)) * length;

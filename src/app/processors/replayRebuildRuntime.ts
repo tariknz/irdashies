@@ -463,10 +463,7 @@ export class ReplayRebuildRuntime {
     this.sweepLapProc = new LapHistoryProcessor();
     this.sweepPitProc = new PitStopProcessor();
     // Rebuild from the swept session only. Never read or replace live laps.
-    this.sweepReferences = new ReferenceLapProcessor({
-      load: () => null,
-      save: () => undefined,
-    });
+    this.sweepReferences = ReferenceLapProcessor.forReplaySweep();
     this.sweepIncidentProc = new IncidentProcessor({
       referenceLaps: () => this.sweepReferences?.snapshot(),
       thresholds: progress.thresholds,
