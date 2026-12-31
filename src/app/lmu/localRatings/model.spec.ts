@@ -24,16 +24,17 @@ describe('estimateLmuRating', () => {
     expect(estimateLmuRating([race({}), race({})])).toBeUndefined();
   });
 
-  it('rates a dead-centre finisher Gold 1', () => {
-    // Percentile 0.5 each: the documented centre of the mapping.
+  it('rates a dead-centre finisher Silver 3, half a bucket below raw centre', () => {
+    // Percentile 0.5 each maps to bucket 6, less the DR calibration offset
+    // of 0.5, so bucket 5: Silver 3 rather than Gold 1.
     const rating = estimateLmuRating([
       race({ classSize: 3, classPosition: 2 }),
       race({ classSize: 3, classPosition: 2 }),
       race({ classSize: 3, classPosition: 2 }),
     ]);
     expect(rating).toEqual({
-      driverRank: 'Gold',
-      driverTier: 1,
+      driverRank: 'Silver',
+      driverTier: 3,
       safetyRank: 'Platinum',
       safetyTier: 3,
     });
@@ -91,24 +92,24 @@ describe('estimateLmuRating', () => {
     expect(rating?.safetyRank).toBeUndefined();
   });
 
-  it('pushes safety down a tier set per contact per race', () => {
-    // One contact a race: score 2/3, which is bucket 8, Gold 3.
+  it('loses 15% of safety per contact episode, board Gold 3 at two a race', () => {
+    // One contact a race: score 0.85, bucket 10, Platinum 2.
     const dirty = estimateLmuRating([
       race({ contacts: 1 }),
       race({ contacts: 1 }),
       race({ contacts: 1 }),
     ]);
-    expect(dirty?.safetyRank).toBe('Gold');
-    expect(dirty?.safetyTier).toBe(3);
+    expect(dirty?.safetyRank).toBe('Platinum');
+    expect(dirty?.safetyTier).toBe(2);
 
-    // Two contacts a race: score 1/3, Silver 2.
+    // Two contacts a race: score 0.70, bucket 8, Gold 3.
     const worse = estimateLmuRating([
       race({ contacts: 2 }),
       race({ contacts: 2 }),
       race({ contacts: 2 }),
     ]);
-    expect(worse?.safetyRank).toBe('Silver');
-    expect(worse?.safetyTier).toBe(2);
+    expect(worse?.safetyRank).toBe('Gold');
+    expect(worse?.safetyTier).toBe(3);
   });
 
   it('sees only the newest races, so history the window dropped cannot weigh', () => {

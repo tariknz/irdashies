@@ -52,11 +52,15 @@ interface PersistedDriver {
 }
 
 interface PersistedLocalRatings {
-  /** 2: driver keys are `storageKey` hashes, not names. */
-  version: 2;
+  /** 3: hashed driver keys plus joker marks and the local player's key. */
+  version: 3;
   drivers: Record<string, PersistedDriver>;
   /** Results file name to mtime ms, as last parsed. */
   files: Record<string, number>;
+  /** Race `at` timestamps marked as event jokers, left out of the estimate. */
+  jokers: number[];
+  /** `storageKey` of the local player, learned from `<isPlayer>1</isPlayer>`. */
+  playerKey?: string;
 }
 
 const isOutcome = (value: unknown): value is LmuRaceOutcome => {
@@ -74,14 +78,22 @@ const isOutcome = (value: unknown): value is LmuRaceOutcome => {
   );
 };
 
-const sanitize = (value: unknown): PersistedLocalRatings => {
-  if (!value || typeof value !== 'object')
-    return { version: 2, drivers: {}, files: {} };
+const emptyPersisted = (): PersistedLocalRatings => ({
+  version: 3,
+  drivers: {},
+  files: {},
+  jokers: [],
+});
+
+const sanitize = (
+  value: unknown,
+  empty: PersistedLocalRatings
+): PersistedLocalRatings => {
+  if (!value || typeof value !== 'object') return empty;
   const persisted = value as Partial<PersistedLocalRatings>;
-  // A version 1 file is keyed by raw names, which nothing can look up any
-  // more; it is discarded rather than migrated, exactly as the raceos cache
-  // did with its own id-keyed version 1.
-  if (persisted.version !== 2) return { version: 2, drivers: {}, files: {} };
+  // Version 1 was keyed by raw names and version 2 holds neither joker marks
+  // nor the player key, so neither can take part in the current estimate.
+  if (persisted.version !== 3) return empty;
   const drivers: Record<string, PersistedDriver> = {};
   if (persisted.drivers && typeof persisted.drivers === 'object') {
     for (const [name, driver] of Object.entries(persisted.drivers)) {
@@ -100,7 +112,14 @@ const sanitize = (value: unknown): PersistedLocalRatings => {
         files[name] = mtime;
     }
   }
-  return { version: 2, drivers, files };
+  const jokers = Array.isArray(persisted.jokers)
+    ? persisted.jokers.filter(
+        (at): at is number => typeof at === 'number' && Number.isFinite(at)
+      )
+    : [];
+  const playerKey =
+    typeof persisted.playerKey === 'string' ? persisted.playerKey : undefined;
+  return { version: 3, drivers, files, jokers, playerKey };
 };
 
 export interface LmuLocalRatingStore {
@@ -114,7 +133,17 @@ export interface LmuLocalRatingStore {
   /** Mtime of a results file as last parsed, or undefined when new. */
   fileMtime(name: string): number | undefined;
   markFile(name: string, mtimeMs: number): void;
-  /** Reads the file. Resolves even when it is missing or corrupt. */
+  /** Whether this race timestamp is marked as an event joker. */
+  isJoker(at: number): boolean;
+  /** Marks or unmarks one race as an event joker. */
+  setJoker(at: number, joker: boolean): void;
+  /** `storageKey` of the local player, learned from the results files. */
+  playerKey(): string | undefined;
+  /** Records the local player's name, hashed. */
+  setPlayer(driver: string): void;
+  /** The local player's kept races, newest last, when known. */
+  playerOutcomes(): readonly LmuRaceOutcome[] | undefined;
+  /** Reads the file once. Later calls are no-ops. */
   load(): Promise<void>;
   /** Writes any pending change now. */
   flush(): Promise<void>;
@@ -124,12 +153,9 @@ export interface LmuLocalRatingStore {
 export function createLmuLocalRatingStore(
   storageDir?: string
 ): LmuLocalRatingStore {
-  let persisted: PersistedLocalRatings = {
-    version: 2,
-    drivers: {},
-    files: {},
-  };
+  let persisted: PersistedLocalRatings = emptyPersisted();
   let dirty = false;
+  let loaded = false;
   let timer: NodeJS.Timeout | undefined;
   let writing: Promise<void> = Promise.resolve();
 
@@ -204,14 +230,47 @@ export function createLmuLocalRatingStore(
       schedule();
     },
 
+    isJoker(at) {
+      return persisted.jokers.includes(at);
+    },
+
+    setJoker(at, joker) {
+      if (!Number.isFinite(at) || joker === persisted.jokers.includes(at)) {
+        return;
+      }
+      const jokers = joker
+        ? [...persisted.jokers, at]
+        : persisted.jokers.filter((value) => value !== at);
+      persisted = { ...persisted, jokers };
+      schedule();
+    },
+
+    playerKey() {
+      return persisted.playerKey;
+    },
+
+    setPlayer(driver) {
+      const key = storageKey(driver);
+      if (key === persisted.playerKey) return;
+      persisted = { ...persisted, playerKey: key };
+      schedule();
+    },
+
+    playerOutcomes() {
+      const key = persisted.playerKey;
+      return key ? persisted.drivers[key]?.races : undefined;
+    },
+
     async load() {
+      if (loaded) return;
+      loaded = true;
       try {
         const text = await fsp.readFile(filePath(), 'utf8');
-        persisted = sanitize(JSON.parse(text));
+        persisted = sanitize(JSON.parse(text), emptyPersisted());
       } catch {
         // No file yet, or unreadable. Either way an empty history is
         // correct: the scan will rebuild it from the results on disk.
-        persisted = { version: 2, drivers: {}, files: {} };
+        persisted = emptyPersisted();
       }
     },
 
@@ -227,6 +286,25 @@ export function createLmuLocalRatingStore(
     size: () => Object.keys(persisted.drivers).length,
   };
 }
+
+/**
+ * One store per storage directory for the whole process: the LMU bridge and
+ * the Settings IPC handler must see the same in-memory history, or a joker
+ * toggle would be written by one instance while the other kept estimating
+ * without it.
+ */
+const sharedStores = new Map<string, LmuLocalRatingStore>();
+
+export const getSharedLmuLocalRatingStore = (
+  storageDir?: string
+): LmuLocalRatingStore => {
+  const key = path.resolve(storageDir ?? getStorageDir());
+  const existing = sharedStores.get(key);
+  if (existing) return existing;
+  const store = createLmuLocalRatingStore(storageDir);
+  sharedStores.set(key, store);
+  return store;
+};
 
 function getStorageDir(): string {
   // eslint-disable-next-line @typescript-eslint/no-require-imports

@@ -105,3 +105,16 @@ export const hasLmuRating = (rating?: LmuDriverRating): boolean =>
     !!rating.safetyRank ||
     !!rating.badge ||
     !!rating.countryCode);
+
+/** One of the local player's recent races, for the joker settings list. */
+export interface LmuEstimatedRace {
+  /** Epoch ms of the results file; identifies the race in the store. */
+  at: number;
+  classSize: number;
+  classPosition?: number;
+  contacts: number;
+  trackLimitPoints: number;
+  laps: number;
+  /** True when the user marked this race as an Event Joker. */
+  joker: boolean;
+}

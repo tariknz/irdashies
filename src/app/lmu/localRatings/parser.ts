@@ -28,7 +28,8 @@ export const canonicalDriverName = (name: string): string => name.trim();
  *   `<ClassPosition>`, `<FinishStatus>` and the driven `<Lap num=` entries.
  * - Per event: `<TrackLimits Driver="..." CurrentPoints="...">` and
  *   `<Incident>Name(car) reported contact (x) with another vehicle Name(car)>`
- *   -- the latter naming both parties, so one report marks two drivers.
+ *   -- the latter naming both parties, with the reports of one collision
+ *   collapsed into a single contact episode per driver.
  *
  * Driver names are canonicalised on the way out -- see
  * `canonicalDriverName` above -- so the estimate joins the standings without
@@ -41,7 +42,9 @@ export interface LmuRaceDriver {
   classSize: number;
   /** 1-based; undefined for a DNF, whose finish carries no skill signal. */
   classPosition?: number;
-  /** Contact reports naming this driver, including reports they filed. */
+  /** True for the local player's own entry in this results file. */
+  isPlayer: boolean;
+  /** Contact episodes this driver was involved in. */
   contacts: number;
   /** Track-limit points accumulated over the race. */
   trackLimitPoints: number;
@@ -60,23 +63,75 @@ const NAME = /<Name>([^<]*)<\/Name>/;
 const CAR_CLASS = /<CarClass>([^<]*)<\/CarClass>/;
 const CLASS_POSITION = /<ClassPosition>(\d+)<\/ClassPosition>/;
 const FINISH_STATUS = /<FinishStatus>([^<]*)<\/FinishStatus>/;
+const IS_PLAYER = /<isPlayer>1<\/isPlayer>/;
 const LAP_ENTRY = /<Lap num=/g;
 
 /**
- * `Name(12) reported contact (192.03) with another vehicle Name(34)`.
+ * `<Incident et="1601.3">Martin Luba(44) reported contact (22.93) with another vehicle Ana diazpro(42)</Incident>`.
  *
  * Names are taken verbatim up to their parenthesised car number; a name
  * containing parentheses would cut short, which costs that driver one
- * uncounted contact rather than anything worse.
+ * uncounted contact rather than anything worse. The `et` is kept so the
+ * burst of reports one collision produces can be collapsed into a single
+ * contact episode.
  */
-const CONTACT =
-  /([^<>()]+?)\((\d+)\) reported contact \(([\d.]+)\) with another vehicle ([^<>()]+?)\((\d+)\)/g;
+const INCIDENT =
+  /<Incident et="([\d.]+)">([^<>()]+?)\(\d+\) reported contact \([^)]*\) with another vehicle ([^<>()]+?)\(\d+\)<\/Incident>/g;
+
+/**
+ * Reports about the same collision -- each driver filing once and a single
+ * side sometimes filing several times within a second or two -- are grouped
+ * into one contact episode. Two collisions between the same pair further
+ * apart than this stay separate.
+ */
+const CONTACT_EPISODE_SECONDS = 5;
 
 const TRACK_LIMITS =
   /<TrackLimits Driver="([^"]*)"[^>]*CurrentPoints="([\d.]+)"/g;
 
 const asInt = (value: string | undefined): number | undefined =>
   value === undefined ? undefined : Number.parseInt(value, 10);
+
+/**
+ * Contact episodes per driver, from the race section's incident lines.
+ *
+ * A contact is one thing that happened to two drivers: both report it, and
+ * one report often repeats within the same second. Counting incident lines
+ * therefore counted one collision several times over -- and once per driver
+ * per report -- which made a single touch look like a disaster. Here a
+ * collision is one episode for each driver involved, however many reports
+ * it generated.
+ */
+const countContactEpisodes = (section: string): Map<string, number> => {
+  const byPair = new Map<string, { at: number; names: [string, string] }[]>();
+  for (const match of section.matchAll(INCIDENT)) {
+    const at = Number.parseFloat(match[1] ?? '');
+    const first = canonicalDriverName(match[2] ?? '');
+    const second = canonicalDriverName(match[3] ?? '');
+    if (!first || !second || !Number.isFinite(at)) continue;
+    // Undirected pair, so both drivers' reports land in the same bucket.
+    const [a, b] = first < second ? [first, second] : [second, first];
+    const key = `${a}\u0000${b}`;
+    const entries = byPair.get(key) ?? [];
+    entries.push({ at, names: [a, b] });
+    byPair.set(key, entries);
+  }
+
+  const episodes = new Map<string, number>();
+  for (const entries of byPair.values()) {
+    entries.sort((left, right) => left.at - right.at);
+    let lastAt = Number.NEGATIVE_INFINITY;
+    for (const entry of entries) {
+      if (entry.at - lastAt > CONTACT_EPISODE_SECONDS) {
+        for (const name of entry.names) {
+          episodes.set(name, (episodes.get(name) ?? 0) + 1);
+        }
+      }
+      lastAt = entry.at;
+    }
+  }
+  return episodes;
+};
 
 /**
  * One results XML to its race, or undefined.
@@ -90,14 +145,7 @@ export function parseLmuResultsXml(text: string): LmuRace | undefined {
   if (!race) return undefined;
   const section = race[1];
 
-  const contacts = new Map<string, number>();
-  for (const match of section.matchAll(CONTACT)) {
-    // Both names count: a report is evidence about two drivers' race.
-    for (const name of [match[1], match[4]]) {
-      const key = canonicalDriverName(name);
-      if (key) contacts.set(key, (contacts.get(key) ?? 0) + 1);
-    }
-  }
+  const contacts = countContactEpisodes(section);
 
   const trackLimitPoints = new Map<string, number>();
   for (const match of section.matchAll(TRACK_LIMITS)) {
@@ -120,6 +168,7 @@ export function parseLmuResultsXml(text: string): LmuRace | undefined {
     parsed.push({
       name,
       className,
+      isPlayer: IS_PLAYER.test(block),
       classPosition: dnf ? undefined : asInt(CLASS_POSITION.exec(block)?.[1]),
       contacts: contacts.get(name) ?? 0,
       trackLimitPoints: trackLimitPoints.get(name) ?? 0,

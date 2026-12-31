@@ -65,6 +65,7 @@ import {
 import { Analytics } from '../../analytics';
 import logger from '../../logger';
 import { mainText } from '../../i18n/mainLanguage';
+import { getSharedLmuLocalRatingStore } from '../../lmu/localRatings/store';
 
 const PROFILE_TRIGGER_KEYS: ProfileTriggerKey[] = [
   ...SESSION_PROFILE_KEYS,
@@ -532,6 +533,39 @@ export async function publishDashboardUpdates(
       },
     });
   });
+
+  ipcMain.handle('getLmuEstimatedRaces', async () => {
+    const store = getSharedLmuLocalRatingStore(app.getPath('userData'));
+    await store.load();
+    const outcomes = store.playerOutcomes() ?? [];
+    return [...outcomes]
+      .map((outcome) => ({ ...outcome, joker: store.isJoker(outcome.at) }))
+      .sort((left, right) => right.at - left.at);
+  });
+
+  ipcMain.handle(
+    'setLmuEstimatedJoker',
+    async ({ sender }, at: unknown, joker: unknown) => {
+      if (!overlayManager.isSettingsWebContents(sender))
+        throw new Error('Only Settings can change LMU jokers');
+      if (
+        typeof at !== 'number' ||
+        !Number.isFinite(at) ||
+        typeof joker !== 'boolean'
+      ) {
+        throw new Error('Invalid LMU joker change');
+      }
+      const store = getSharedLmuLocalRatingStore(app.getPath('userData'));
+      await store.load();
+      // Only a race the local player actually has in their history can be a
+      // joker; anything else arriving over IPC is ignored.
+      if (!store.playerOutcomes()?.some((outcome) => outcome.at === at)) {
+        return;
+      }
+      store.setJoker(at, joker);
+      await store.flush();
+    }
+  );
 
   ipcMain.handle('getCycleProfiles', () => getCycleProfilesStorage());
 

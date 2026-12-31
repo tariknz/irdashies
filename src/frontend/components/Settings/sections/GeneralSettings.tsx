@@ -4,6 +4,7 @@ import { SIMULATOR_IDS, SIMULATOR_LABELS } from '@irdashies/types';
 import type { GeneralSettingsType } from '@irdashies/types';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
 import { LanguageSettings } from './LanguageSettings';
+import { LmuJokerSettings } from './LmuJokerSettings';
 import { useT } from '@irdashies/i18n';
 
 const FONT_PRESETS = {
@@ -852,6 +853,8 @@ export const GeneralSettings = ({ previewMode }: GeneralSettingsProps = {}) => {
             </div>
           </section>
         )}
+
+        {!previewMode && <LmuJokerSettings />}
       </div>
     </div>
   );

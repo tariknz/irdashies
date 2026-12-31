@@ -6,6 +6,7 @@ import type {
   DriverTagSettings,
 } from './dashboardLayout';
 import type { SessionProfileMap } from './sessionProfiles';
+import type { LmuEstimatedRace } from './lmu';
 
 export interface ProfileTransition {
   hidden: boolean;
@@ -139,6 +140,10 @@ export interface DashboardBridge {
   ) => (() => void) | undefined;
   getDriverTagSettings?: () => Promise<DriverTagSettings | undefined>;
   saveDriverTagSettings?: (settings: DriverTagSettings) => Promise<void>;
+  /** The local player's recent LMU races for the joker settings list. */
+  getLmuEstimatedRaces?: () => Promise<LmuEstimatedRace[]>;
+  /** Marks or unmarks one of those races as an LMU Event Joker. */
+  setLmuEstimatedJoker?: (at: number, joker: boolean) => Promise<void>;
   getComponentServerPort?: () => Promise<number>;
   openWidgetSettings?: (widgetType: string) => Promise<void>;
   onNavigateToSettings?: (

@@ -16,16 +16,18 @@ import { LMU_TIERED_RANKS } from '@irdashies/types';
  *   the whole signal; no recency weighting, because a 12-race window is
  *   already short enough for an improving driver to show.
  * - Safety rating: the same mean, over a per-race cleanliness score that
- *   starts at 1 for an untouched race and loses a third of the range per
- *   contact, with track-limit points as a minor term. Contact-based, because
- *   a race's results XML reports contacts but not the consequences the
- *   officials weigh, so a light rub and a crash cost the same.
+ *   starts at 1 for an untouched race and loses 15% per contact episode and
+ *   5% per track-limit point. Contact-based, because a race's results XML
+ *   reports contacts but not the consequences the officials weigh, so a
+ *   light rub and a crash cost the same.
  *
- * Both are mapped onto the 12 buckets Bronze..Platinum x 3 tiers linearly:
- * a dead-centre finisher reads as Gold 1, and every contact a race pushes a
- * driver toward Bronze. That centre sits a little high against the real
- * distribution, but an estimate that reads low for everyone who shares a
- * track is the less useful error.
+ * Both are mapped onto the 12 buckets Bronze..Platinum x 3 tiers linearly,
+ * with one half-bucket downward shift on driver rating. That shift is
+ * calibration against a known player -- finish percentiles read Silver 1
+ * where the official DR was Bronze 3 -- and reflects that finishing
+ * percentile overstates DR: Elo head-to-head already parks you among
+ * drivers of your own strength, so a mid-pack finish there is not evidence
+ * of a mid-pack rank overall.
  *
  * Kept as one pure function over a small immutable record so every threshold
  * is testable and nothing here touches IO, the clock or the logger.
@@ -66,23 +68,36 @@ const finishPercentile = (outcome: LmuRaceOutcome): number | undefined => {
 /**
  * How clean a race was, 0 to 1.
  *
- * One contact costs a third of the range, track-limit points a minor term
- * scaled so a typical race's points cost less than a contact. Contacts count
- * whether the driver filed the report or received it, matching the parser.
+ * One contact episode costs 15% of the range and a track-limit point 5%.
+ * Calibrated against a known player's official SR (Gold 3) whose recent
+ * races had a contact in most of them: the first version, at a third of the
+ * range per incident, read Silver 1. A contact is usually a rub, not a
+ * crash, and the parser now counts each collision once rather than once per
+ * report, so the weight has to be gentler to match.
  */
 const cleanliness = (outcome: LmuRaceOutcome): number => {
-  const penalty = outcome.contacts + 0.05 * outcome.trackLimitPoints;
-  return clamp01(1 - penalty / 3);
+  const penalty = 0.15 * outcome.contacts + 0.05 * outcome.trackLimitPoints;
+  return clamp01(1 - penalty);
 };
+
+/**
+ * Half-bucket downward shift on driver rating; see the header comment for
+ * why. Safety rating needs none: its score is already the calibrated one.
+ */
+const DR_BUCKET_OFFSET = 0.5;
 
 /** Maps a 0..1 score onto the 12 buckets Bronze 1 .. Platinum 3. */
 const rankFromScore = (
-  score: number
+  score: number,
+  bucketOffset = 0
 ): {
   driverRank: LmuTieredRank;
   driverTier: number;
 } => {
-  const bucket = Math.min(11, Math.floor(clamp01(score) * 12));
+  const bucket = Math.min(
+    11,
+    Math.max(0, Math.floor(clamp01(score) * 12 - bucketOffset))
+  );
   return {
     driverRank: LMU_TIERED_RANKS[Math.floor(bucket / 3)],
     driverTier: (bucket % 3) + 1,
@@ -111,7 +126,8 @@ export function estimateLmuRating(
     percentiles.length >= MIN_RACES
       ? rankFromScore(
           percentiles.reduce((sum, value) => sum + value, 0) /
-            percentiles.length
+            percentiles.length,
+          DR_BUCKET_OFFSET
         )
       : undefined;
   const safety =

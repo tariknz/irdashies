@@ -7,6 +7,7 @@ import { estimateLmuRating } from './model';
 import { canonicalDriverName } from './parser';
 import { findLmuResultsDir } from './resultsDir';
 import { createLmuLocalRatingStore } from './store';
+import type { LmuLocalRatingStore } from './store';
 import { parseLmuResultsXml } from './parser';
 
 /**
@@ -45,6 +46,11 @@ export interface LmuLocalRatingClientOptions {
   /** Where the history is persisted; the app's userData by default. */
   storageDir?: string;
   /**
+   * The store to use. Injected by the bridge so the Settings window and the
+   * session loop share one in-memory history and a joker toggle is seen.
+   */
+  store?: LmuLocalRatingStore;
+  /**
    * LMU's results directory. Resolved from Steam by default; injected by
    * tests, which have no Steam.
    */
@@ -82,12 +88,13 @@ export interface LmuLocalRatingClient {
 
 export function createLmuLocalRatingClient({
   storageDir,
+  store: injectedStore,
   resultsDir,
   onResolved,
   now = Date.now,
   scanMinIntervalMs = SCAN_MIN_INTERVAL_MS,
 }: LmuLocalRatingClientOptions): LmuLocalRatingClient {
-  const store = createLmuLocalRatingStore(storageDir);
+  const store = injectedStore ?? createLmuLocalRatingStore(storageDir);
   let dir: string | undefined = resultsDir;
   /** Undefined until the first scan has been asked for. */
   let lastScanAt = 0;
@@ -140,6 +147,7 @@ export function createLmuLocalRatingClient({
               laps: driver.laps,
             };
             store.recordRace(driver.name, outcome);
+            if (driver.isPlayer) store.setPlayer(driver.name);
           }
           folded += 1;
         }
@@ -177,7 +185,9 @@ export function createLmuLocalRatingClient({
   return {
     get(driverName) {
       const outcomes = store.outcomes(canonicalDriverName(driverName));
-      return outcomes ? estimateLmuRating(outcomes) : undefined;
+      if (!outcomes) return undefined;
+      const counted = outcomes.filter((outcome) => !store.isJoker(outcome.at));
+      return estimateLmuRating(counted);
     },
 
     request() {

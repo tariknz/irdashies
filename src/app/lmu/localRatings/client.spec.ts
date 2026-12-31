@@ -11,6 +11,7 @@ import {
   createLmuLocalRatingClient,
   type LmuLocalRatingClient,
 } from './client';
+import { createLmuLocalRatingStore, storageKey } from './store';
 
 /**
  * The whole client over real temporary files: the results directory is
@@ -46,7 +47,7 @@ ${body}
 </RaceResults>
 </rFactorXML>`;
 
-const driverBlock = (name: string, classPosition: number) => {
+const driverBlock = (name: string, classPosition: number, isPlayer = false) => {
   const laps = Array.from(
     { length: 30 },
     (_, index) => `<Lap num="${index + 1}" p="105" et="${index * 90}"/>`
@@ -55,6 +56,7 @@ const driverBlock = (name: string, classPosition: number) => {
 <Name>${name}</Name>
 <Connected>1</Connected>
 <CarClass>LMP2_ELMS</CarClass>
+${isPlayer ? '<isPlayer>1</isPlayer>' : ''}
 <ClassPosition>${classPosition}</ClassPosition>
 <FinishStatus>None</FinishStatus>
 ${laps}
@@ -68,7 +70,7 @@ ${laps}
 const writeRace = (fileName: string, driver: string, classPosition: number) => {
   const body = [
     driverBlock('Pace Setter#1', classPosition === 1 ? 2 : 1),
-    driverBlock(driver, classPosition),
+    driverBlock(driver, classPosition, true),
   ].join('\n');
   return fsp.writeFile(path.join(resultsDir, fileName), raceFile(body), 'utf8');
 };
@@ -94,10 +96,39 @@ describe('local rating client', () => {
 
     await vi.waitFor(() => expect(client.get('Alma#1234')).toBeDefined());
     const rating = client.get('Alma#1234');
-    // Percentiles 1, 1, 0 over a two-car class: mean 2/3, bucket 8, Gold 3.
+    // Percentiles 1, 1, 0 over a two-car class: mean 2/3, raw bucket 8,
+    // less the half-bucket calibration: bucket 7, Gold 2.
     expect(rating?.driverRank).toBe('Gold');
-    expect(rating?.driverTier).toBe(3);
+    expect(rating?.driverTier).toBe(2);
     expect(rating?.safetyRank).toBe('Platinum');
+  });
+
+  it('remembers the player and leaves jokered races out of the estimate', async () => {
+    await writeRace('r1.xml', 'Alma#1234', 1);
+    await writeRace('r2.xml', 'Alma#1234', 1);
+    await writeRace('r3.xml', 'Alma#1234', 1);
+
+    const store = createLmuLocalRatingStore(storageDir);
+    const client = createLmuLocalRatingClient({
+      storageDir,
+      store,
+      resultsDir,
+      now,
+      scanMinIntervalMs: 0,
+    });
+    await client.load();
+
+    await vi.waitFor(() => expect(client.get('Alma#1234')).toBeDefined());
+    expect(store.playerKey()).toBe(storageKey('Alma#1234'));
+
+    const at = store.playerOutcomes()?.[0]?.at;
+    expect(at).toBeDefined();
+    store.setJoker(at as number, true);
+    // Two races left is below MIN_RACES, so the joker empties the estimate.
+    expect(client.get('Alma#1234')).toBeUndefined();
+
+    store.setJoker(at as number, false);
+    expect(client.get('Alma#1234')).toBeDefined();
   });
 
   it('joins on the trimmed name the live standings spell', async () => {

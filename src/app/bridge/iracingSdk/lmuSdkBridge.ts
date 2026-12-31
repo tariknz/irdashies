@@ -89,6 +89,7 @@ import { createTicketFetcher } from '../../lmu/raceos/ticket';
 import { RACEOS_ENABLED } from '../../lmu/raceos/enabled';
 import { LMU_LOCAL_RATINGS_ENABLED } from '../../lmu/localRatings/enabled';
 import { createLmuLocalRatingClient } from '../../lmu/localRatings/client';
+import { getSharedLmuLocalRatingStore } from '../../lmu/localRatings/store';
 import {
   createDriverRatingCache,
   type DriverRatingCache,
@@ -501,6 +502,7 @@ export async function publishLmuSDKEvents(
       );
       const localClient = createLmuLocalRatingClient({
         storageDir: app.getPath('userData'),
+        store: getSharedLmuLocalRatingStore(app.getPath('userData')),
         // The same republish lever as the live service: a race folded in
         // after the current snapshot was published has to be seen, and
         // dropping the signature is how the rest of this bridge does it.

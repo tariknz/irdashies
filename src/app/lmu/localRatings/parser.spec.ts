@@ -82,11 +82,30 @@ describe('parseLmuResultsXml', () => {
     // Two LMP2_ELMS entries, so the class this driver is measured in is 2.
     expect(alma?.classSize).toBe(2);
     expect(alma?.classPosition).toBe(1);
-    // Both contact reports name both parties, so a mutual incident counts
-    // once for each driver.
-    expect(alma?.contacts).toBe(2);
+    expect(alma?.isPlayer).toBe(true);
+    expect(race?.drivers[1]?.isPlayer).toBe(false);
+    // Both reports describe the same collision, so it is one contact episode.
+    expect(alma?.contacts).toBe(1);
     expect(alma?.trackLimitPoints).toBeCloseTo(4.25);
     expect(alma?.laps).toBe(2);
+  });
+
+  it('collapses a burst of reports from one collision into one episode', () => {
+    const xml = raceXml(DNF_DRIVER).replace(
+      '</Stream>',
+      `<Incident et="100.1">Alma#1234(20) reported contact (20) with another vehicle Bert#55(10)</Incident>
+<Incident et="100.3">Alma#1234(20) reported contact (30) with another vehicle Bert#55(10)</Incident>
+<Incident et="100.5">Bert#55(10) reported contact (25) with another vehicle Alma#1234(20)</Incident>
+<Incident et="140.0">Bert#55(10) reported contact (40) with another vehicle Alma#1234(20)</Incident>
+</Stream>`
+    );
+    const race = parseLmuResultsXml(xml);
+    const alma = race?.drivers.find((driver) => driver.name === 'Alma#1234');
+    const bert = race?.drivers.find((driver) => driver.name === 'Bert#55');
+    // The burst is one more episode, the report 40 s later another; plus the
+    // fixture's own collision at 3022 s. Both drivers involved in each.
+    expect(alma?.contacts).toBe(3);
+    expect(bert?.contacts).toBe(3);
   });
 
   it('keeps the # discriminator, which is part of the username', () => {
@@ -100,7 +119,7 @@ describe('parseLmuResultsXml', () => {
     const race = parseLmuResultsXml(raceXml(DNF_DRIVER));
     const bert = race?.drivers.find((driver) => driver.name === 'Bert#55');
     expect(bert?.classPosition).toBeUndefined();
-    expect(bert?.contacts).toBe(2);
+    expect(bert?.contacts).toBe(1);
     expect(bert?.laps).toBe(0);
   });
 

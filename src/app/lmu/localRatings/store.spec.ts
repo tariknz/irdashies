@@ -55,7 +55,7 @@ describe('local rating store', () => {
     );
     expect(text).not.toContain('Alma');
     expect(text).toContain(storageKey('Alma#1234'));
-    expect(text).toContain('"version":2');
+    expect(text).toContain('"version":3');
   });
 
   it('keeps only the newest races for a driver', async () => {
@@ -108,11 +108,54 @@ describe('local rating store', () => {
     expect(store.outcomes('Alma#1234')).toBeUndefined();
   });
 
-  it('drops malformed entries from a hand-edited file', async () => {
+  it('starts empty on a version 2 file, which has no joker or player data', async () => {
     await fsp.writeFile(
       path.join(dir, 'lmu-local-ratings.json'),
       JSON.stringify({
         version: 2,
+        drivers: { [storageKey('Alma#1234')]: { races: [outcome(5)], at: 5 } },
+        files: {},
+      }),
+      'utf8'
+    );
+    const store = createLmuLocalRatingStore(dir);
+    await store.load();
+    expect(store.size()).toBe(0);
+  });
+
+  it('keeps jokers and the player key across a reload', async () => {
+    const store = createLmuLocalRatingStore(dir);
+    store.setPlayer('Alma#1234');
+    store.recordRace('Alma#1234', outcome(now()));
+    store.setJoker(now(), true);
+    await store.flush();
+
+    const reloaded = createLmuLocalRatingStore(dir);
+    await reloaded.load();
+    expect(reloaded.isJoker(now())).toBe(true);
+    expect(reloaded.isJoker(now() + 1)).toBe(false);
+    expect(reloaded.playerOutcomes()).toHaveLength(1);
+  });
+
+  it('unmarks a joker and ignores unknown timestamps', async () => {
+    const store = createLmuLocalRatingStore(dir);
+    store.setJoker(123, true);
+    store.setJoker(123, false);
+    expect(store.isJoker(123)).toBe(false);
+    expect(store.isJoker(999)).toBe(false);
+  });
+
+  it('records the player key only once', async () => {
+    const store = createLmuLocalRatingStore(dir);
+    store.setPlayer('Alma#1234');
+    expect(store.playerKey()).toBe(storageKey('Alma#1234'));
+  });
+
+  it('drops malformed entries from a hand-edited file', async () => {
+    await fsp.writeFile(
+      path.join(dir, 'lmu-local-ratings.json'),
+      JSON.stringify({
+        version: 3,
         drivers: {
           [storageKey('good')]: { races: [outcome(5)], at: 5 },
           noRaces: { races: 'not-an-array', at: 6 },
