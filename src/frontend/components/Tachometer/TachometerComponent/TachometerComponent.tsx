@@ -98,9 +98,6 @@ export const Tachometer = ({
     shiftRpm > bundledRedlineRpm
       ? bundledRedlineRpm
       : shiftRpm || (bundledRedlineRpm ?? maxRpm * 0.9);
-  // Blink from the shift point for every car; cars without their own blink
-  // cadence (283 of 343 LMU cars) get the 200ms default.
-  const blinkInterval = carData?.redlineBlinkInterval || 200;
   const shouldBlink = clampedRpm >= effectiveShiftRpm;
   const pitLimiter = !!(engineWarnings & EngineWarnings.PitSpeedLimiter);
 
@@ -259,10 +256,11 @@ export const Tachometer = ({
   );
   const shouldShowRpmBox = showRpmText || hasCustomShiftPoints;
 
-  // Flash effect: the limiter pattern swaps at a slower cadence than the
-  // shift blink; the limiter wins while engaged. Depend only on the chosen
-  // cadence so crossing the shift point cannot restart the limiter timer.
-  const flashIntervalMs = pitLimiter ? 400 : shouldBlink ? blinkInterval : 0;
+  // Flash effect: every car blinks at the same 100ms shift cadence; the
+  // limiter pattern swaps at a slower 400ms and wins while engaged. Depend
+  // only on the chosen cadence so crossing the shift point cannot restart
+  // the limiter timer.
+  const flashIntervalMs = pitLimiter ? 400 : shouldBlink ? 100 : 0;
   useEffect(() => {
     if (flashIntervalMs <= 0) return;
 

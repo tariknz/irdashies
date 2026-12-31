@@ -176,8 +176,9 @@ describe('Tachometer', () => {
     );
   });
 
-  it('blinks white and purple at the car blink interval', () => {
+  it('blinks white and purple at a fixed 100ms cadence', () => {
     vi.useFakeTimers();
+    // The car publishes a 250ms blink cadence; the fixed cadence wins.
     render(
       <Tachometer
         rpm={8300}
@@ -189,36 +190,11 @@ describe('Tachometer', () => {
     );
     const lastLed = screen.getByLabelText('LED 6');
 
-    act(() => vi.advanceTimersByTime(200));
-    expect(lastLed.style.backgroundColor).toBe('rgb(147, 51, 234)');
-
-    act(() => vi.advanceTimersByTime(50));
+    act(() => vi.advanceTimersByTime(100));
     expect(lastLed.style.backgroundColor).toBe('rgb(255, 255, 255)');
 
-    act(() => vi.advanceTimersByTime(250));
+    act(() => vi.advanceTimersByTime(100));
     expect(lastLed.style.backgroundColor).toBe('rgb(147, 51, 234)');
-  });
-
-  it('blinks at the default 200ms when the car has no blink interval', () => {
-    vi.useFakeTimers();
-    const noBlinkCarData = { ...mockCarData, redlineBlinkInterval: 0 };
-    render(
-      <Tachometer
-        rpm={8300}
-        maxRpm={8500}
-        shiftRpm={7650}
-        ledColors={noBlinkCarData.ledColor}
-        carData={noBlinkCarData}
-      />
-    );
-
-    expect(screen.getByLabelText('LED 6').style.backgroundColor).toBe(
-      'rgb(147, 51, 234)'
-    );
-    act(() => vi.advanceTimersByTime(200));
-    expect(screen.getByLabelText('LED 6').style.backgroundColor).toBe(
-      'rgb(255, 255, 255)'
-    );
   });
 
   const lmuPalette = [
@@ -466,14 +442,19 @@ describe('Tachometer', () => {
     act(() => {
       vi.advanceTimersByTime(100);
     });
+    const firstLed = container.querySelectorAll('.rounded-full.border')[0];
+    // One 100ms tick in: white.
+    expect((firstLed as HTMLElement).style.backgroundColor).toBe(
+      'rgb(255, 255, 255)'
+    );
+
     rerender(<Tachometer rpm={8400} maxRpm={8500} />);
     act(() => {
       vi.advanceTimersByTime(100);
     });
-
-    const firstLed = container.querySelectorAll('.rounded-full.border')[0];
+    // The timer survived the rerender and toggled back to purple.
     expect((firstLed as HTMLElement).style.backgroundColor).toBe(
-      'rgb(255, 255, 255)'
+      'rgb(147, 51, 234)'
     );
   });
 
@@ -484,7 +465,7 @@ describe('Tachometer', () => {
     );
 
     act(() => {
-      vi.advanceTimersByTime(200);
+      vi.advanceTimersByTime(100);
     });
     // 7000 is below the 7650 shift point, so blinking stops and restarts.
     rerender(<Tachometer rpm={7000} maxRpm={8500} />);
