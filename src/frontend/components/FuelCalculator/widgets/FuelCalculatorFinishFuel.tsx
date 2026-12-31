@@ -45,6 +45,20 @@ export const FuelCalculatorFinishFuel: React.FC<
   const padding =
     compactMode === 'ultra' ? '' : compactMode === 'compact' ? 'p-1' : 'p-2';
 
+  const vePerLap = displayData.avgVirtualEnergyPerLap ?? 0;
+  const veAtFinish =
+    (settings?.showVirtualEnergy ?? true) &&
+    displayData.isEnergyLimited &&
+    displayData.virtualEnergy !== undefined &&
+    vePerLap > 0
+      ? displayData.virtualEnergy - displayData.lapsRemaining * vePerLap
+      : undefined;
+  const veIsShort = (veAtFinish ?? 0) < 0;
+  const veValue =
+    veAtFinish !== undefined
+      ? `${veIsShort ? '-' : '+'}${Math.abs(veAtFinish).toFixed(1)}%`
+      : '';
+
   return (
     <div
       className={`${padding} flex items-center justify-between gap-2 border-t border-slate-600/30`}
@@ -56,10 +70,25 @@ export const FuelCalculatorFinishFuel: React.FC<
         {t('finishFuel.title')}
       </span>
       <span
-        className={`shrink-0 font-bold tabular-nums ${isShort ? 'text-red-400' : 'text-emerald-400'}`}
+        className="flex shrink-0 flex-wrap items-baseline justify-end gap-x-1 font-bold tabular-nums"
         style={{ fontSize: valueFontSize }}
       >
-        {isShort ? `-${value}` : `+${value}`}
+        <span className={isShort ? 'text-red-400' : 'text-emerald-400'}>
+          {isShort ? `-${value}` : `+${value}`}
+        </span>
+        {veAtFinish !== undefined && (
+          <>
+            <span className="text-slate-500" aria-hidden="true">
+              ·
+            </span>
+            <span className="text-slate-400">
+              {t('gauge.virtualEnergy.short')}
+            </span>
+            <span className={veIsShort ? 'text-red-400' : 'text-emerald-400'}>
+              {veValue}
+            </span>
+          </>
+        )}
       </span>
     </div>
   );

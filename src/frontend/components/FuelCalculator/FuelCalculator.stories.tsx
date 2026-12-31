@@ -218,6 +218,36 @@ export const LmuVirtualEnergy: Story = {
   },
 };
 
+/** LMU energy-limited car: fuel at end also shows the virtual-energy balance. */
+export const LmuFinishFuel: Story = {
+  decorators: [
+    (Story) => (
+      <MockFuelDataProvider>
+        <Story />
+      </MockFuelDataProvider>
+    ),
+    TelemetryDecorator(),
+  ],
+  args: {
+    ...baselineArgs,
+    layoutTree: fuelAtFinishLayout,
+    previewData: {
+      ...demoFuelData,
+      isEnergyLimited: true,
+      virtualEnergy: 62,
+      maxVirtualEnergy: 100,
+      avgVirtualEnergyPerLap: 4.1,
+      lastLapVirtualEnergyUsage: 4.2,
+      lapsWithEnergy: 15.1,
+      energyToFinish: 78,
+      energyToAdd: 16,
+      currentFuelRatio: 0.9,
+      recommendedFuelRatio: 0.51,
+      fuelAtFinish: -42.3,
+    },
+  },
+};
+
 /** Guards the widest consumption label at a font size that exceeded the old fixed column. */
 export const Avg10AtLargerFontSize: Story = {
   decorators: [
