@@ -174,6 +174,7 @@ export class IncidentDetector {
    */
   reseedCarStates(resume?: TelemetrySnapshot): void {
     for (const [carIdx, state] of this.carStates) {
+      state.recoverySince = null;
       state.hasPrevFrame = false;
       // A pending stop already met the slow duration before review. Keep
       // its timer only at the same on-track position. Clear the position
@@ -334,6 +335,8 @@ export class IncidentDetector {
         impactPendingSince: null,
         slowSinceSessionTime: null,
         relativeSlow: false,
+        crashActive: false,
+        recoverySince: null,
         towCheck: null,
         offTrackSinceSessionTime: null,
         onPitRoadSinceSessionTime: null,
@@ -534,6 +537,8 @@ export class IncidentDetector {
     trigger: IncidentDebugSnapshot['trigger'],
     evidence: string
   ): void {
+    state.crashActive = !snap.lmu;
+    state.recoverySince = null;
     state.lastIncidentTime[IncidentType.Crash] = snap.sessionTime;
     const debug = this.buildDebugSnapshot(
       carIdx,
@@ -822,6 +827,34 @@ export class IncidentDetector {
         );
       }
 
+      // The cooldown alone can expire during a spin or a slow rejoin.
+      // Require a second of sustained on-track progress before rearming.
+      if (state.crashActive) {
+        if (onPitRoad) {
+          state.crashActive = false;
+          state.recoverySince = null;
+        } else if (
+          surface === TrackLocation.OnTrack &&
+          speedSample !== null &&
+          !jumped &&
+          deltaTime <= SPEED_BASELINE_S &&
+          // Remote positions may repeat between updates. The speed baseline
+          // must still show motion and the last movement must be recent.
+          jumpPct >= 0 &&
+          snap.sessionTime - state.lastPositionChangeSessionTime <
+            SPEED_BASELINE_S &&
+          speedSample >= Math.max(45, this.thresholds.slowSpeedThreshold)
+        ) {
+          state.recoverySince ??= snap.sessionTime;
+          if (snap.sessionTime - state.recoverySince >= 1) {
+            state.crashActive = false;
+            state.recoverySince = null;
+          }
+        } else {
+          state.recoverySince = null;
+        }
+      }
+
       // --- Off-track ---
       if (surface === TrackLocation.OffTrack) {
         state.offTrackSinceSessionTime ??= snap.sessionTime;
@@ -833,7 +866,8 @@ export class IncidentDetector {
           // not lost among routine off-tracks.
           const lostSpeed = this.hasLostSpeed(state);
           const partner =
-            lmu && this.isCrashCovered(state, cooldownTime, true)
+            state.crashActive ||
+            (lmu && this.isCrashCovered(state, cooldownTime, true))
               ? null
               : this.findContactPartner(
                   carIdx,
@@ -852,6 +886,7 @@ export class IncidentDetector {
             !this.isCoolingDown(state, type, cooldownTime)
           ) {
             state.offTrackReported = true;
+            if (partner && !lmu) state.crashActive = true;
             state.lastIncidentTime[type] = cooldownTime;
             const debug = this.buildDebugSnapshot(
               carIdx,
@@ -1012,7 +1047,10 @@ export class IncidentDetector {
             slowFor >= this.thresholds.slowDurationSeconds &&
             !state.slowReported
           ) {
-            if (this.isCrashCovered(state, cooldownTime, lmu !== undefined)) {
+            if (
+              state.crashActive ||
+              this.isCrashCovered(state, cooldownTime, lmu !== undefined)
+            ) {
               // A crash already covers this stop - an impact, or an earlier
               // sustained-slow, started the cooldown. Latch now so it is not
               // reported a second time once the cooldown lapses.
@@ -1095,6 +1133,7 @@ export class IncidentDetector {
         const heldFor = snap.sessionTime - state.impactPendingSince;
         if (
           heldFor >= IMPACT_CONFIRM_S &&
+          !state.crashActive &&
           !this.isCoolingDown(state, IncidentType.Crash, cooldownTime)
         ) {
           this.reportCrash(
