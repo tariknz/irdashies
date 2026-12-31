@@ -1,7 +1,8 @@
 import path from 'node:path';
 import { LMU_TIERED_RANKS } from '../src/types/lmu/rating.ts';
 
-const BASE = 'https://rf2-ui-images-prod.s3.eu-west-1.amazonaws.com';
+/** The image host the sim's own UI reads from. */
+const BASE = 'https://cdn.raceos.gg/images';
 
 /** `dr` is the driver rating, `sr` the safety rating. */
 const KINDS = ['dr', 'sr'] as const;
@@ -14,6 +15,11 @@ const BADGES = [
   'sr-clean',
   'sr-warning',
   'sr-probation',
+  'content-creator',
+  's397',
+  'irl-driver',
+  'early-access',
+  'test-driver',
 ] as const;
 
 export const CACHE_DIR = path.resolve('tools/.cache/lmu-rank-art');
