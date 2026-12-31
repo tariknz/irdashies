@@ -70,7 +70,7 @@ export const FuelCalculatorFinishFuel: React.FC<
         {t('finishFuel.title')}
       </span>
       <span
-        className="flex shrink-0 flex-wrap items-baseline justify-end gap-x-1 font-bold tabular-nums"
+        className="flex min-w-0 flex-1 flex-wrap items-baseline justify-end gap-x-1 font-bold tabular-nums"
         style={{ fontSize: valueFontSize }}
       >
         <span className={isShort ? 'text-red-400' : 'text-emerald-400'}>

@@ -50,6 +50,19 @@ describe('FuelCalculatorFinishFuel', () => {
     expect(screen.getByText('-30.0%')).toHaveClass('text-red-400');
   });
 
+  it('lets the fuel and virtual-energy values wrap in a narrow split layout', () => {
+    renderWidget({
+      fuelAtFinish: -42.3,
+      isEnergyLimited: true,
+      virtualEnergy: 80,
+      avgVirtualEnergyPerLap: 4.1,
+      lapsRemaining: 10,
+    });
+    const values = screen.getByText('-42.3 L').parentElement;
+    expect(values).toHaveClass('flex-wrap', 'min-w-0');
+    expect(values).not.toHaveClass('shrink-0');
+  });
+
   it('hides virtual energy when its display setting is off', () => {
     renderWidget(
       {
