@@ -2,6 +2,7 @@ import { ReferenceLap } from '@irdashies/types';
 import { app } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import { serialiseReferenceLaps } from './lapTraceSerialiser';
 import logger from '../logger';
 import { readData } from './storage';
 import { createDebouncedAtomicWriter } from './debouncedAtomicWriter';
@@ -63,16 +64,6 @@ const reviver = (key: string, value: unknown): unknown => {
 };
 
 /**
- * JSON Replacer: Converts Float32Arrays to standard arrays for storage
- */
-const replacer = (key: string, value: unknown): unknown => {
-  if (value instanceof Float32Array) {
-    return Array.from(value);
-  }
-  return value;
-};
-
-/**
  * Lazy-load the file into the in-memory cache on first access. Synchronous
  * by design — this runs once at startup, which is permitted by R6.1.
  */
@@ -97,11 +88,10 @@ const createWriter = () =>
   createDebouncedAtomicWriter({
     filePath,
     serialize: () =>
-      JSON.stringify(
-        { ...Object.fromEntries(loadCache()), version: VERSION },
-        replacer,
-        2
-      ),
+      serialiseReferenceLaps({
+        ...Object.fromEntries(loadCache()),
+        version: VERSION,
+      }),
     onSuccess: () => {
       reportStorageResult('referenceLaps');
       logger.info(

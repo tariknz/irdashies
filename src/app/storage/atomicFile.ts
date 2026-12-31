@@ -2,7 +2,10 @@ import fsp from 'node:fs/promises';
 
 let sequence = 0;
 
-export async function writeFileAtomically(filePath: string, payload: string) {
+export async function writeFileAtomically(
+  filePath: string,
+  payload: string | Uint8Array
+) {
   const temporary = `${filePath}.${process.pid}.${++sequence}.tmp`;
   try {
     await fsp.writeFile(temporary, payload, 'utf8');
